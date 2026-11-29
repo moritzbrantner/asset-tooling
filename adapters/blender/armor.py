@@ -103,6 +103,25 @@ def figure_width(x):
     if FIGURE_FRAME is None:
         return x
     return x * (1 - .5 * (1 - FIGURE_FRAME[2] / MALE_FRAME[2]))
+
+
+# #846: the class outfits other than the Tinker's (#775, with its own placements) and the Warden's (the knight's, #630)
+# were authored on the male figure only. On the female figure their heights and widths map like the knight's, through
+# ``fy`` and ``fx``; every other kit and figure keeps its authored values exactly.
+CLASS_FIT = False
+
+
+def use_class_fit(kit, female):
+    global CLASS_FIT
+    CLASS_FIT = female and kit in CLASS_KITS and kit not in ("class.tinker", "class.warden")
+
+
+def fy(y):
+    return figure_y(y) if CLASS_FIT else y
+
+
+def fx(x):
+    return figure_width(x) if CLASS_FIT else x
 # Pieces whose wearer hides a base mesh node completely (the hidden-body-region list, Q12).
 HIDES = {"soldier.gambeson": [SHIRT], "farmer.smock": [SHIRT], "monk.habit": [SHIRT]}
 # Tunics: the Peasant shirt's surface and skin weights pushed out (material, offset), plus a fitted skirt.
@@ -726,6 +745,9 @@ def tunic_skirt(body, bottom, flare, rows, ripple=None, hang=None, shrink=False)
     widens by ``flare`` only toward the hem (eased, not a cone) and folds softly: ``hang`` is (fold depth, fold count)."""
     hips = body.select(["pelvis", "spine_01", "thigh_l", "thigh_r"], meshes=[SHIRT, LEGS], minimum=.5)
     centre = Vector((0, 0, float(body.array[hips][:, 2].mean())))
+    if CLASS_FIT:
+        # #846: the woman's trousers bulge behind the knee, under a long skirt; it clears her calves too.
+        hips = body.select(["pelvis", "spine_01", "thigh_l", "thigh_r", "calf_l", "calf_r"], meshes=[SHIRT, LEGS], minimum=.5)
     widest = {}
 
     def profile(t, theta, r):
@@ -735,7 +757,7 @@ def tunic_skirt(body, bottom, flare, rows, ripple=None, hang=None, shrink=False)
             depth, folds = hang
             return r + flare * t * t + depth * t * math.cos(theta * folds)
         return r + flare * t + (ripple(theta) if ripple else 0)
-    return ring_grid(body, hips, centre + Vector((0, 1.0, 0)), centre + Vector((0, bottom, 0)), FRONT, Vector((1, 0, 0)),
+    return ring_grid(body, hips, centre + Vector((0, fy(1.0), 0)), centre + Vector((0, fy(bottom), 0)), FRONT, Vector((1, 0, 0)),
                      (0, 1), rows, None, 32, .016, profile, slab=.03, shrink=shrink)
 
 
@@ -1366,7 +1388,8 @@ def drape_surface(body, front, back, clearance=.035, arc=None, rows=14, flare=.0
     shoulder blades instead of following the small of the back. ``arc`` (degrees from the front toward the left
     shoulder) leaves the rest open; ``arms`` keeps the cloth at least that far out at the sides, over the hanging arms;
     the hem flares by ``flare`` and, tattered, ends in uneven points."""
-    allowed = [i for i in body.select(None, meshes=[SHIRT, LEGS], minimum=0) if abs(body.positions[i].x) < .24]
+    allowed = [i for i in body.select(None, meshes=[SHIRT, LEGS], minimum=0) if abs(body.positions[i].x) < fx(.24)]
+    top = fy(MANTLE_TOP)
     points = body.array[allowed]
     radial = numpy.hypot(points[:, 0], points[:, 2] - MANTLE_ZC)
     angles = numpy.arctan2(points[:, 0], points[:, 2] - MANTLE_ZC)
@@ -1381,7 +1404,7 @@ def drape_surface(body, front, back, clearance=.035, arc=None, rows=14, flare=.0
         difference = numpy.abs((angles - theta + math.pi) % (2 * math.pi) - math.pi)
         in_sector = difference <= sector
         for i in range(rows):
-            heights[i, j] = MANTLE_TOP + (hem - MANTLE_TOP) * i / (rows - 1)
+            heights[i, j] = top + (hem - top) * i / (rows - 1)
             near = in_sector & (numpy.abs(points[:, 1] - heights[i, j]) < .025)
             if near.any():
                 radii[i, j] = float(radial[near].max())
@@ -1402,7 +1425,7 @@ def drape_surface(body, front, back, clearance=.035, arc=None, rows=14, flare=.0
             r, y = float(radii[i, j]), float(heights[i, j])
             if previous is not None:
                 r = max(r, previous - slope * (heights[0, j] - heights[-1, j]) / (rows - 1))
-            if arms and y < 1.42:
+            if arms and y < fy(1.42):
                 r = max(r, arms * abs(math.sin(theta)) ** 2)
             previous = r
             drop = 0.0
@@ -1412,7 +1435,7 @@ def drape_surface(body, front, back, clearance=.035, arc=None, rows=14, flare=.0
             elif i == rows - 2:
                 r += flare * .4
             grid[i][j] = Vector((math.sin(theta) * r, y - drop, MANTLE_ZC + math.cos(theta) * r))
-    return {"grid": grid, "closed": arc is None, "axis": (Vector((0, MANTLE_TOP, MANTLE_ZC)), Vector((0, -1, 0))), "thetas": thetas,
+    return {"grid": grid, "closed": arc is None, "axis": (Vector((0, top, MANTLE_ZC)), Vector((0, -1, 0))), "thetas": thetas,
             "ts": list(range(rows))}
 
 
@@ -1485,6 +1508,7 @@ def sash(body, mirror=1, clearance=.03, half=.035, ends=((.13, 1.5), (.15, .99),
     over the apron: ``clearance`` from the body, ``half`` its half-width, ``ends`` its shoulder and hip and its middle's
     height on the figure)."""
     (sx, sy), (hx, hy), my = ends
+    (sx, sy), (hx, hy), my = (fx(sx), fy(sy)), (fx(hx), fy(hy)), fy(my)
     torso = body.select(["spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r", "pelvis"], meshes=[SHIRT], minimum=.5)
     middle = Vector((0, my, float(body.array[torso][:, 2].mean())))
     shoulder, hip = Vector((sx * mirror, sy, 0)), Vector((-hx * mirror, hy, 0))
@@ -1533,7 +1557,7 @@ def class_cloth(body, rig, kit):
         garments.append((f"{kit}.trousers", None, trousers(body, rig, legwear), None))
         garments.append((f"{kit}.sleeves", None, sleeves(rig, jerkin), None))
         garments.append((f"{kit}.sash", "class", sash(body, 1 if kit == "class.ranger" else -1, **JERKIN_SASH), None,
-                         {"torso": True, "follow": ("spine_03", 1.25, 1.40)}))
+                         {"torso": True, "follow": ("spine_03", fy(1.25), fy(1.40))}))
     if kit in CLASS_ROBES:
         garments.append(class_robe(body, kit, .07 if kit == "class.necromancer" else 0.0))
     if kit in HOODS:
@@ -1541,21 +1565,21 @@ def class_cloth(body, rig, kit):
         garments.append((f"{kit}.hood", HOODS[kit]["slot"], surface, mask,
                          {"allowed": {f"{kit}.hood": [SHIRT, HEAD]}, "torso": True, "follow": ("Head", low, high)}))
     # Mantles, the cloak and the cape ride the chest and shoulders; the hanging arms do not drag them.
-    drape = {"exclude": HANGING_ARM, "follow": ("spine_03", 1.12, 1.3)}
+    drape = {"exclude": HANGING_ARM, "follow": ("spine_03", fy(1.12), fy(1.3))}
     if kit == "class.ranger":
         # Open at the chest but wrapped over both shoulders, so it reads from the front too (owner, 2026-10-25).
-        garments.append((f"{kit}.cloak", "wool.olive", drape_surface(body, 1.06, .82, clearance=RANGER_CLOAK_CLEARANCE, arc=(42, 318), rows=16, flare=.04,
-                                                                     slope=.12, arms=.3), None, drape))
+        garments.append((f"{kit}.cloak", "wool.olive", drape_surface(body, fy(1.06), fy(.82), clearance=RANGER_CLOAK_CLEARANCE, arc=(42, 318), rows=16, flare=.04,
+                                                                     slope=.12, arms=fx(.3)), None, drape))
     if kit == "class.rogue":
         # One shoulder: over the left shoulder, across the back and down the left side of the chest.
-        garments.append((f"{kit}.cape", "wool.umber", drape_surface(body, 1.12, 1.02, clearance=.04, arc=(12, 200), rows=12, flare=.03,
-                                                                       slope=.18, tatter=.7, arms=.28), None, drape))
+        garments.append((f"{kit}.cape", "wool.umber", drape_surface(body, fy(1.12), fy(1.02), clearance=.04, arc=(12, 200), rows=12, flare=.03,
+                                                                       slope=.18, tatter=.7, arms=fx(.28)), None, drape))
     if kit == "class.arcanist":
         garments.append((f"{kit}.sleeves", None, sleeves(rig, "sleeve.indigo", flare=.10), None))
-        garments.append((f"{kit}.mantle", "class", drape_surface(body, 1.3, 1.2), None, drape))
+        garments.append((f"{kit}.mantle", "class", drape_surface(body, fy(1.3), fy(1.2)), None, drape))
     if kit == "class.necromancer":
         garments.append((f"{kit}.sleeves", None, sleeves(rig, "sleeve.black", flare=.07, tatter=.8), None))
-        garments.append((f"{kit}.mantle", "class", drape_surface(body, 1.27, 1.15, flare=.035, tatter=.9), None, drape))
+        garments.append((f"{kit}.mantle", "class", drape_surface(body, fy(1.27), fy(1.15), flare=.035, tatter=.9), None, drape))
     if kit == "class.cleric":
         garments.append((f"{kit}.sleeves", None, sleeves(rig, "sleeve.ivory", flare=.03), None))
         # The sun tabard over the robe, with the class colour along its sides and hems (the cloth itself, no decal).
@@ -1576,7 +1600,7 @@ def class_cloth(body, rig, kit):
         garments.append((f"{kit}.tabard", "tabard.white", surface, mask, {"slots": ["class"], "material": edging}))
     if kit == "class.druid":
         garments.append((f"{kit}.sleeves", None, sleeves(rig, "sleeve.moss", flare=.04, tatter=.4), None))
-        cape = drape_surface(body, 1.28, 1.17, flare=.035, tatter=.5)
+        cape = drape_surface(body, fy(1.28), fy(1.17), flare=.035, tatter=.5)
         garments.append((f"{kit}.mantle", "bark", cape, None, {**drape, "slots": ["class"], "decorate": leaves(cape)}))
     if kit == "class.tinker":
         figure, spec = tinker_figure()
@@ -1597,6 +1621,7 @@ def class_cloth(body, rig, kit):
 
 
 def class_belt(body, name, slot, clearance, heights=(.985, 1.03)):
+    heights = (fy(heights[0]), fy(heights[1]))
     waist = body.select(["pelvis", "spine_01", "thigh_l", "thigh_r"], meshes=[SHIRT, LEGS], minimum=.5)
     centre = Vector((0, 0, float(body.array[waist][:, 2].mean())))
     belt = ring_grid(body, waist, centre + Vector((0, heights[0], 0)), centre + Vector((0, heights[1], 0)), FRONT, Vector((1, 0, 0)),
@@ -1615,10 +1640,10 @@ def half_mask(body):
     """The Rogue's cloth half-mask: a band around the lower face from under the chin to just below the eyes."""
     centre, _indices = head_centre(body)
     head = body.select(["Head", "neck_01"], minimum=.5)
-    a = Vector((centre.x, 1.44, centre.z))
+    a = Vector((centre.x, fy(1.44), centre.z))
     reach, columns = math.radians(100), 25
     thetas = [-reach + 2 * reach * j / (columns - 1) for j in range(columns)]
-    ts = [1.552 - a.y + (1.668 - 1.552) * i / 9 for i in range(10)]
+    ts = [fy(1.552) - a.y + (fy(1.668) - fy(1.552)) * i / 9 for i in range(10)]
     radii = fit_radii(body, head, a, UP, FRONT, Vector((1, 0, 0)), ts, thetas, .006, math.radians(5), False) + .008
     grid = [[a + UP * t + (FRONT * math.cos(theta) + Vector((1, 0, 0)) * math.sin(theta)) * float(radii[i, j])
              for j, theta in enumerate(thetas)] for i, t in enumerate(ts)]
@@ -1627,8 +1652,8 @@ def half_mask(body):
 
 def neck_ring(body, height, extra, count):
     """Points around the shirt's neckline at ``height``, ``extra`` outside it (the Necromancer's bone beads)."""
-    shirt = [i for i in body.select(None, meshes=[SHIRT], minimum=0) if abs(body.positions[i].x) < .16]
-    a = Vector((0, height - .02, -.03))
+    shirt = [i for i in body.select(None, meshes=[SHIRT], minimum=0) if abs(body.positions[i].x) < fx(.16)]
+    a = Vector((0, fy(height) - .02, -.03))
     thetas = [2 * math.pi * j / count for j in range(count)]
     radii = fit_radii(body, shirt, a, UP, FRONT, Vector((1, 0, 0)), [.02], thetas, .012, math.pi / count, True)
     return [a + UP * .02 + (FRONT * math.cos(t) + Vector((1, 0, 0)) * math.sin(t)) * (float(radii[0, j]) + extra) for j, t in enumerate(thetas)]
@@ -1675,8 +1700,8 @@ def class_plates(body, rig, kit):
         pieces.append((f"{kit}.mask", "Head", "mask", half_mask(body), None, None, .004))
     if kit == "class.arcanist":
         # The high collar: the back of a flared ring standing up behind the head, lower toward its front ends.
-        shirt = [i for i in body.select(None, meshes=[SHIRT], minimum=0) if abs(body.positions[i].x) < .16]
-        a = Vector((0, 1.51, -.03))
+        shirt = [i for i in body.select(None, meshes=[SHIRT], minimum=0) if abs(body.positions[i].x) < fx(.16)]
+        a = Vector((0, fy(1.51), -.03))
         thetas = [math.radians(-25 + 230 * j / 22) for j in range(23)]
         # Angles from +x toward the back (-z): theta 0 is the left side, 90 degrees the back.
         directions = [Vector((math.cos(t), 0, -math.sin(t))) for t in thetas]
@@ -1694,13 +1719,13 @@ def class_plates(body, rig, kit):
         pieces.append((f"{kit}.bone-collar", "spine_03", "bone", lambda builder: [builder.blob(p, .019, 0, subdivisions=2) for p in beads],
                        None, None, 0))
         for side, s in SIDES:
-            top = shirt_top(body, .15 * s, -.03)
+            top = shirt_top(body, fx(.15) * s, -.03)
             def spikes(builder, s=s, top=top):
                 for k, dz in enumerate((.04, 0, -.04)):
-                    base = Vector((.15 * s, top + .02, -.03 + dz))
+                    base = Vector((fx(.15) * s, top + .02, -.03 + dz))
                     builder.spike(base, base + Vector((.06 * s, .13 - .02 * abs(k - 1), dz * .6)), .018, .0, 0)
             pieces.append((f"{kit}.bone-spikes_{side}", f"clavicle_{side}", "bone", spikes, None, None, 0))
-        clasp = Vector((0, 1.007, front_of(body, [SHIRT, LEGS], 1.0) + .05))
+        clasp = Vector((0, fy(1.007), front_of(body, [SHIRT, LEGS], fy(1.0)) + .05))
         pieces.append((f"{kit}.skull-clasp", "pelvis", "bone", lambda builder: builder.blob(clasp, .034, 0, (1, 1.15, .7), 2), None, None, 0))
     if kit == "class.cleric":
         for name, joint, _slot, surface, mask, apex, thickness in plate_surfaces(body, rig, "knight"):
@@ -1708,7 +1733,7 @@ def class_plates(body, rig, kit):
                 pieces.append((name.replace("knight.", "class.cleric."), joint, "gold", surface, mask, apex, thickness))
         for side, _s in SIDES:
             pieces.append((f"{kit}.cuff_{side}", f"lowerarm_{side}", "gold", forearm_band(body, rig, side, .86, .97, .03, 3), None, None, .003))
-        centre = Vector((0, 1.34, front_of(body, [SHIRT], 1.34) + .05))
+        centre = Vector((0, fy(1.34), front_of(body, [SHIRT], fy(1.34)) + .05))
         thetas = [2 * math.pi * j / 24 for j in range(24)]
         grid = [[centre + Vector((math.cos(t) * r, math.sin(t) * r, .008 * (1 - r / .1))) for t in thetas] for r in (.004, .025, .05)]
         grid.append([centre + Vector((math.cos(t), math.sin(t), 0)) * (.1 if j % 2 == 0 else .066) for j, t in enumerate(thetas)])
@@ -2058,6 +2083,7 @@ def generate(output_path, arguments, inputs):
     female = any(o.type == "MESH" and o.name == FIGURES["female"][0] for o in bpy.context.scene.objects)
     use_figure("female" if female else "male")
     use_frame(rig, female)
+    use_class_fit(kit, female)
     if kit == "tanner" and not female:
         raise ValueError("the tanner kit requires the Female_Peasant base")
     body = Body(rig)
@@ -2136,11 +2162,16 @@ def generate(output_path, arguments, inputs):
                 # Long resident skirts blend toward the pelvis down to the hem, so a striding thigh does not drag the
                 # whole hem with it.
                 amount, top, bottom = SETTLE[name]
+                top, bottom = fy(top), fy(bottom)
                 weights = [follow(w, "pelvis", amount * (top - p[1]) / (top - bottom)) for w, p in zip(weights, builder.points)]
             if name in STRIDE:
                 # Then each side of the skirt swings with the thigh on that side, so a striding knee cannot push through;
                 # only a narrow strip down the middle stretches between them.
                 amount, top, bottom, middle = STRIDE[name]
+                top, bottom = fy(top), fy(bottom)
+                if CLASS_FIT:
+                    # #846: the woman's forward knee reaches further into a long skirt's front in a lunge.
+                    amount = min(1.0, amount + .25)
                 weights = [follow(w, "thigh_l" if p[0] > 0 else "thigh_r", amount * (top - p[1]) / (top - bottom) * min(1.0, abs(p[0]) / middle))
                            for w, p in zip(weights, builder.points)]
             if name == "soldier.sash":
