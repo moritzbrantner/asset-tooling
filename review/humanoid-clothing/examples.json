@@ -16,7 +16,7 @@
         "patch": { "texture": "wool", "colour": "sage" }, "leather": { "texture": "leather.dark", "colour": "saddle" }, "sole": { "texture": "leather.dark", "colour": "black" },
         "metal": { "texture": "iron", "colour": "iron" } },
       "perMesh": { "commoner.cap": { "cloth": { "texture": "wool", "colour": "russet" }, "trim": { "texture": "wool.poor", "colour": "walnut" } },
-        "peasant.trousers": { "cloth": { "texture": "wool.poor", "colour": "ash" } }, "footwear.wraps": { "cloth": { "texture": "linen.poor", "colour": "undyed" }, "trim": { "texture": "wool", "colour": "russet" } } } },
+        "peasant.trousers": { "cloth": { "texture": "wool.poor", "colour": "ash" } }, "footwear.wraps": { "cloth": { "texture": "wool.poor", "colour": "walnut" }, "trim": { "texture": "wool", "colour": "russet" } } } },
     { "id": "commoner.farmer", "label": "Farmer: linen shirt, laced vest, ankle boots", "meshes": ["commoner.shirt", "commoner.vest", "peasant.trousers", "footwear.ankleboots"],
       "zones": { "cloth": { "texture": "linen", "colour": "linen" }, "trim": { "texture": "linen.fine", "colour": "undyed" }, "lining": { "texture": "linen", "colour": "undyed" },
         "leather": { "texture": "leather", "colour": "tan" }, "sole": { "texture": "leather.dark", "colour": "black" }, "metal": { "texture": "iron", "colour": "iron" } },
@@ -54,6 +54,6 @@
     { "id": "commoner.weaver", "label": "Weaver: madder dress, leg wraps", "meshes": ["commoner.dress", "footwear.wraps"],
       "zones": { "cloth": { "texture": "wool.fine", "colour": "madder" }, "trim": { "texture": "wool.fine", "colour": "woad" }, "lining": { "texture": "linen.fine", "colour": "straw" },
         "leather": { "texture": "leather.dark", "colour": "black" }, "sole": { "texture": "leather.dark", "colour": "black" }, "metal": { "texture": "brass", "colour": "brass" } },
-      "perMesh": { "footwear.wraps": { "cloth": { "texture": "wool.poor", "colour": "ash" }, "trim": { "texture": "wool", "colour": "walnut" } } } }
+      "perMesh": { "footwear.wraps": { "cloth": { "texture": "wool", "colour": "charcoal" }, "trim": { "texture": "wool", "colour": "madder" } } } }
   ]
 }

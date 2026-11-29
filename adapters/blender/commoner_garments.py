@@ -27,6 +27,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 RECIPE = "commoner-garments-v1"
 FIGURES = ("male", "female")
@@ -113,20 +114,89 @@ def piece_chunk(piece, part="body"):
 # --- pieces in zones -------------------------------------------------------------------------------------------------
 
 def put(piece, grid, zone, facings=(), facing_depth=.03, lining="lining", band=None, flip=None, planar=False):
-    """The resident ``Piece.add`` in a zone, UVs in metres; the facings it turns inside go to ``lining``. ``planar``
-    maps the faces' UVs from x and y instead (a flat sole plate, whose rings close to a point)."""
+    """The resident ``Piece.add`` in a zone, UVs in metres; the facings turned inside at its open edges go to ``lining``
+    (``facing``). ``planar`` maps the faces' UVs from x and y instead (a flat sole plate, whose rings close to a point)."""
     before = len(piece.faces)
-    piece.add(grid, zone, zone, facings=facings, facing_depth=facing_depth, u_scale=1, v_scale=1, band=band, flip=flip)
-    rows, cols = grid.shape
-    main = (rows - 1) * (cols if grid.closed else cols - 1)
+    piece.add(grid, zone, zone, u_scale=1, v_scale=1, band=band, flip=flip)
     if planar:
         for k in range(before, len(piece.faces)):
             vid, uv, cell, material = piece.faces[k]
             piece.faces[k] = (vid, [(piece.verts[i][0], piece.verts[i][1]) for i in vid], cell, material)
-    if lining:
-        for k in range(before + main, len(piece.faces)):
-            vid, uv, _, _ = piece.faces[k]
-            piece.faces[k] = (vid, uv, lining, lining)
+    for which in facings:
+        facing(piece, grid, which, facing_depth, lining or zone)
+
+
+# --- finished edges, seams and patches ---------------------------------------------------------------------------------
+#
+# Everything laid on a garment sits along the cloth's own normals and takes the skin weights of the cloth under it
+# (interpolated where it falls between rows), so it moves with the cloth in every pose and never sinks into it or lifts
+# off; its rims dip just under the cloth, so no edge of it shows a gap or flickers against it.
+
+def normals(grid):
+    """Unit normals at a grid's points, out of the garment (away from its row centres, decided over the whole grid)."""
+    P = grid.P
+    du = np.roll(P, -1, 1) - np.roll(P, 1, 1) if grid.closed else np.gradient(P, axis=1)
+    dv = np.gradient(P, axis=0)
+    n = np.cross(du, dv)
+    n /= np.maximum(np.linalg.norm(n, axis=2), 1e-12)[..., None]
+    return -n if np.sum(n * (P - grid.centres[:, None, :])) < 0 else n
+
+
+def along(grid, which, dist):
+    """Per column, the point, skin weights and normal ``dist`` metres along the cloth from the grid's ``which`` edge."""
+    P, W, N = grid.P, grid.W, normals(grid)
+    rows = list(range(len(P))) if which == "bottom" else list(range(len(P) - 1, -1, -1))
+    cols = P.shape[1]
+    out_p, out_w, out_n = np.empty((cols, 3)), np.empty((cols, W.shape[2])), np.empty((cols, 3))
+    for c in range(cols):
+        left = dist
+        for a, b in zip(rows[:-1], rows[1:]):
+            seg = np.linalg.norm(P[b, c] - P[a, c])
+            if seg >= left or b == rows[-1]:
+                t = min(1.0, left / max(seg, 1e-9))
+                out_p[c] = P[a, c] + (P[b, c] - P[a, c]) * t
+                out_w[c] = W[a, c] + (W[b, c] - W[a, c]) * t
+                n = N[a, c] + (N[b, c] - N[a, c]) * t
+                out_n[c] = n / max(np.linalg.norm(n), 1e-9)
+                break
+            left -= seg
+    return out_p, out_w, out_n
+
+
+def put_facing_out(piece, P, W, outward, zone, closed, centre=None, planar=False):
+    """Rows ``P`` (rows x cols) with weights ``W`` as faces whose fronts face ``outward`` (one direction per column)."""
+    P = np.asarray(P, float)
+    nxt = np.roll(P[0], -1, 0) if closed else np.vstack([P[0][1:], P[0][-1:] + (P[0][-1] - P[0][-2])])
+    n = np.cross(nxt - P[0], P[1] - P[0])
+    flip = float(np.sum(n * outward)) < 0
+    C = np.repeat((P.mean((0, 1)) if centre is None else centre)[None], len(P), 0)
+    put(piece, R["Grid"](P, np.asarray(W, float), C, closed=closed), zone, lining=None, flip=flip, planar=planar)
+
+
+def binding(piece, grid, which, height, zone="trim", out=.0022, roll=.0025):
+    """A sewn binding over a grid's open edge: an even band ``height`` metres wide on the outside, ``out`` proud of
+    the cloth, folded over the edge ``roll`` past it to the inside."""
+    E, WE, NE = along(grid, which, 0)
+    O, WO, NO = along(grid, which, height)
+    a = O - E
+    a -= NE * np.sum(a * NE, 1)[:, None]
+    a /= np.maximum(np.linalg.norm(a, axis=1), 1e-9)[:, None]
+    # Outside, then folded over the edge to the inside just past it: the edge itself never shows.
+    rows = [O + NO * out, E + NE * out - a * roll * .5, E - NE * (out + .001) - a * roll * .5]
+    weights = [WO, WE, WE]
+    put_facing_out(piece, rows, weights, NE, zone, grid.closed)
+
+
+def facing(piece, grid, which, depth, zone="lining", inset=.003):
+    """The cloth turned inside at an open edge: from the edge ``depth`` metres back up, ``inset`` inside the cloth."""
+    E, WE, NE = along(grid, which, 0)
+    D, WD, ND = along(grid, which, depth)
+    put_facing_out(piece, [E - NE * inset * .5, D - ND * inset], [WE, WD], NE, zone, grid.closed)
+
+
+def rolled_hem(piece, grid, which, zone="cloth"):
+    """A rolled hem: the edge rolled over a narrow band of the cloth itself, finished and even."""
+    binding(piece, grid, which, .009, zone, out=.0018, roll=.002)
 
 
 def to_object(piece, arm, materials):
@@ -187,14 +257,45 @@ def zone_materials():
 
 # --- small shapes ----------------------------------------------------------------------------------------------------
 
-def patch(body, grid, row, col, rows, cols, out=.0025):
-    """A sewn-on patch: the grid's cells [row, row+rows) x [col, col+cols) lifted ``out`` metres off it."""
-    P = grid.P[row:row + rows + 1, col:col + cols + 1].copy()
-    C = grid.centres[row:row + rows + 1]
-    for r in range(len(P)):
-        o = P[r] - C[r]
-        P[r] += o / np.maximum(np.linalg.norm(o, axis=1), 1e-9)[:, None] * out
-    return R["Grid"](P, grid.W[row:row + rows + 1, col:col + cols + 1], C, closed=False)
+def patch(piece, grid, row, col, rows, cols, zone="patch", out=.0025, inset=.004):
+    """A sewn-on patch over the grid's cells [row, row+rows] x [col, col+cols] (columns wrap on a closed grid): its
+    cloth ``out`` proud of the garment along its normals, drawn in ``inset`` from the cells' outline, and a rim folded
+    down under the garment's surface, so its edge is even and it never sinks into the cloth."""
+    N = grid.shape[1]
+    cs = [(col + k) % N for k in range(cols + 1)]
+    P, W, NN = grid.P[row:row + rows + 1][:, cs], grid.W[row:row + rows + 1][:, cs], normals(grid)[row:row + rows + 1][:, cs]
+    # Pull the outline in toward the patch's middle, so a patch never ends exactly on a garment row or column.
+    mid = P.mean((0, 1))
+    k = np.linspace(-1, 1, P.shape[1])
+    j = np.linspace(-1, 1, P.shape[0])
+    edge = np.maximum(np.abs(k)[None, :], np.abs(j)[:, None])
+    toward = mid - P
+    toward /= np.maximum(np.linalg.norm(toward, axis=2), 1e-9)[..., None]
+    top = P + toward * (inset * edge)[..., None] + NN * out
+    put_facing_out(piece, [top[r] for r in range(len(top))], W, NN[0], zone, False)
+    loop = [(0, c) for c in range(P.shape[1])] + [(r, P.shape[1] - 1) for r in range(1, P.shape[0])] + \
+           [(P.shape[0] - 1, c) for c in range(P.shape[1] - 2, -1, -1)] + [(r, 0) for r in range(P.shape[0] - 2, 0, -1)]
+    upper = np.array([top[r, c] for r, c in loop])
+    lower = np.array([P[r, c] + toward[r, c] * inset * edge[r, c] * .6 - NN[r, c] * .001 for r, c in loop])
+    w = np.array([W[r, c] for r, c in loop])
+    outward = upper - upper.mean(0)
+    put_facing_out(piece, [upper, lower], [w, w], outward, zone, True)
+
+
+def placket(piece, grid, width, zone="trim", out=.0018, z_min=-1.0, skip_top=1):
+    """A strip down the front centre of a closed grid (a placket, a lacing panel): ``out`` proud along the cloth's
+    normals, its long edges folded down just under the surface."""
+    R_, N = grid.shape
+    front = N // 2
+    NN = normals(grid)
+    rows, weights = [], []
+    for r in [r for r in range(R_ - skip_top) if grid.P[r, front, 2] >= z_min]:
+        p, n = grid.P[r, front], NN[r, front]
+        side = np.array([1.0, 0, 0]) - n * n[0]
+        side /= max(np.linalg.norm(side), 1e-9)
+        rows.append([p - side * (width / 2 + .002) - n * .0006, p - side * width / 2 + n * out, p + side * width / 2 + n * out, p + side * (width / 2 + .002) - n * .0006])
+        weights.append([grid.W[r, front]] * 4)
+    put_facing_out(piece, np.array(rows), weights, np.repeat(NN[0, front][None], 4, 0), zone, False)
 
 
 def eyelets(piece, grid, width, out, z_min, z_max, count, radius=.0045):
@@ -203,12 +304,11 @@ def eyelets(piece, grid, width, out, z_min, z_max, count, radius=.0045):
     front = N // 2
     zs = np.linspace(z_min, z_max, count)
     left, right = [], []
+    NN = normals(grid)
     for z in zs:
         r = int(np.argmin(np.abs(grid.P[:, front, 2] - z)))
-        p, w, c = grid.P[r, front], grid.W[r, front], grid.centres[r]
-        o = p - c
-        o[2] = 0
-        o /= max(np.linalg.norm(o), 1e-9)
+        p, w = grid.P[r, front], grid.W[r, front]
+        o = NN[r, front]
         for sx, side in ((1, left), (-1, right)):
             q = p + np.array([sx * width / 2, 0, 0]) + o * out
             side.append((q, w))
@@ -225,26 +325,44 @@ def eyelets(piece, grid, width, out, z_min, z_max, count, radius=.0045):
             put(piece, R["Grid"](rings, np.repeat(np.repeat(w[None, None, :], len(rings), 0), 6, 1), centres), "leather", lining=None)
 
 
-def seam(piece, grid, col, out=.0015, width=.006, zone="trim", rows=None):
-    """A raised seam ridge down one column of a closed grid (a back or shoulder seam)."""
-    rows = rows or range(len(grid.P))
+def seam(piece, grid, col, out=.0016, width=.006, zone="cloth", rows=None):
+    """A raised seam down one column of a closed grid (a back, side or shoulder seam): a ridge of the cloth itself
+    ``out`` proud along its normals, rising from just under the surface, so it reads by its relief and never flickers."""
+    rows = list(rows or range(len(grid.P)))
     N = grid.shape[1]
-    P, W, C = [], [], []
+    NN = normals(grid)
+    P, W = [], []
     for r in rows:
-        p = grid.P[r, col % N]
-        nxt, prv = grid.P[r, (col + 1) % N], grid.P[r, (col - 1) % N]
-        side = nxt - prv
+        p, n = grid.P[r, col % N], NN[r, col % N]
+        side = grid.P[r, (col + 1) % N] - grid.P[r, (col - 1) % N]
+        side -= n * np.dot(side, n)
         side /= max(np.linalg.norm(side), 1e-9)
-        o = p - grid.centres[r]
-        o -= side * np.dot(o, side)
-        o /= max(np.linalg.norm(o), 1e-9)
-        P.append([p - side * width / 2 + o * out * .3, p + o * out, p + side * width / 2 + o * out * .3])
+        P.append([p - side * width * .6 - n * .0006, p + n * out, p + side * width * .6 - n * .0006])
         W.append([grid.W[r, col % N]] * 3)
-        C.append(grid.centres[r])
-    put(piece, R["Grid"](np.array(P), np.array(W), np.array(C), closed=False), zone, lining=None)
+    P = np.array(P)
+    put_facing_out(piece, P, W, np.repeat(NN[rows[0], col % N][None], 3, 0), zone, False)
 
 
 # --- body garments ---------------------------------------------------------------------------------------------------
+
+def follow_knees(body, lm, grid, hem, stride, blend, calf, front=.35):
+    """A long skirt's front below the hips follows each thigh more (``front`` more stride at the front centre, and the
+    sides blending over a narrower middle), so a knee raised in a run, a strike or a crouch carries the cloth forward
+    instead of pushing through it. The back and everything above the hips keep the resident weights."""
+    s = lm["height"] / 1.76
+    hip = lm["pelvis"] + .02 * s
+    top = min(float(grid.P[-1, :, 2].mean()), hip)
+    width = lm["hip_x"] * blend
+    d = R["hdir"](R["ring_angles"](grid.shape[1]))
+    for r in range(len(grid.P) - 1):
+        for c in range(grid.shape[1]):
+            x, _, z = grid.P[r, c]
+            f = R["smooth"](0, .8, -d[c, 1])
+            if f <= 0 or z >= hip:
+                continue
+            w = R["skirt_weights"](body, x, z, top, hem, min(.97, stride * (1 + front * f)), width * (1 - .45 * f), calf)
+            k = R["smooth"](hip, hip - .1 * s, z)
+            grid.W[r, c] = grid.W[r, c] * (1 - k) + w * k
 
 def shirt(body, lm, ctx):
     """A linen shirt to the hip: a collar band, a laced neck slit, long sleeves gathered into cuffs, a shoulder seam."""
@@ -254,13 +372,14 @@ def shirt(body, lm, ctx):
     top = R["torso"](body, lm, 64, bottom, R["neck_round"](.03 * s, .006 * s, .26), clearance=.009, ease=R["blouse"](lm, .008, .016 * s, lm["waist"] + .05 * s),
                      collar=.018 * s)
     put(piece, top, "cloth", facings=("bottom",), facing_depth=.025)
-    put(piece, R["edge_band"](top, "top", .02 * s, .0015), "trim", lining=None)
+    rolled_hem(piece, top, "bottom")
+    binding(piece, top, "top", .02 * s)
     for side in (1, -1):
         sl = R["sleeve"](body, lm, side, 16, -.2, 1.94, .01, lambda f: .004 + .012 * R["smooth"](.5, 1.5, f) * (1 - R["smooth"](1.75, 1.94, f)))
         put(piece, sl, "cloth", facings=("top",), facing_depth=.02)
-        put(piece, R["edge_band"](sl, "top", .035 * s, .002), "trim", lining=None)
+        binding(piece, sl, "top", .035 * s)
     # The neck slit: a placket down the front from the collar, laced across.
-    put(piece, R["front_strip"](top, .026 * s, .0016, z_min=lm["neck_top"] - .16 * s, skip_top=0), "trim", lining=None)
+    placket(piece, top, .026 * s, z_min=lm["neck_top"] - .16 * s, skip_top=0)
     eyelets(piece, top, .026 * s, .003, lm["neck_top"] - .13 * s, lm["neck_top"] - .045 * s, 4, radius=.0032)
     ctx["shirt"] = piece
     return piece
@@ -280,16 +399,16 @@ def tunic_short(body, lm, ctx):
     lower = R["skirt"](over, lm, top.P[0], top.W[0], hem, lambda t: .085 * s * t ** .8, folds, stride=.9, rows=8, blend=.6, clear=.03)
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.03)
     put(piece, top, "cloth", facings=("top",), facing_depth=.02)
-    put(piece, R["edge_band"](lower, "bottom", .04 * s, .0025), "trim", lining=None)
-    put(piece, R["edge_band"](top, "top", .025 * s, .002), "trim", lining=None)
+    binding(piece, lower, "bottom", .04 * s)
+    binding(piece, top, "top", .025 * s)
     for side in (1, -1):
         sl = R["sleeve"](body, lm, side, 16, -.2, 1.05, .012, lambda f: .006 + .012 * R["smooth"](.3, 1.05, f))
         put(piece, sl, "cloth", facings=("top",), facing_depth=.025)
-        put(piece, R["edge_band"](sl, "top", .03 * s, .002), "trim", lining=None)
+        binding(piece, sl, "top", .03 * s)
         rows = len(sl.P)
-        put(piece, patch(body, sl, int(rows * .55), 9, max(2, rows // 6), 4, .0022), "patch", lining=None)
+        patch(piece, sl, int(rows * .55), 9, max(2, rows // 6), 4)
     lr = len(lower.P)
-    put(piece, patch(body, lower, 1, 40, max(2, lr // 3), 6, .002), "patch", lining=None)
+    patch(piece, lower, 2, 40, max(2, lr // 3), 6)
     seam(piece, top, 0)
     ctx["tunic.short"] = piece
     return piece
@@ -303,15 +422,16 @@ def tunic_long(body, lm, ctx):
     top = R["torso"](body, lm, 72, waist, R["neck_round"](.025 * s, .006 * s, .38), clearance=.011, ease=R["blouse"](lm, .007, .018 * s, waist + .07 * s))
     hem = lm["ankle"] + .4 * (lm["knee"] - lm["ankle"])
     folds, _ = R["tube_folds"](15, .07, 43, pleats=40, pleat_depth=.03, pleat_until=.35)
-    lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .12 * s * t ** .9, folds, stride=.85, rows=15, blend=1.15, calf=.7, clear=.05)
+    lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .12 * s * t ** .9, folds, stride=.85, rows=15, blend=1.15, calf=.7, clear=.06)
+    follow_knees(body, lm, lower, hem, .85, 1.15, .7)
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.05)
     put(piece, top, "cloth", facings=("top",), facing_depth=.025)
-    put(piece, R["edge_band"](lower, "bottom", .07 * s, .003), "trim", lining=None)
-    put(piece, R["edge_band"](top, "top", .03 * s, .002), "trim", lining=None)
+    binding(piece, lower, "bottom", .07 * s)
+    binding(piece, top, "top", .03 * s)
     for side in (1, -1):
         sl = R["sleeve"](body, lm, side, 18, -.2, 1.95, .011, lambda f: .004 + .016 * R["smooth"](.6, 1.6, f) * (1 - R["smooth"](1.8, 1.95, f)))
         put(piece, sl, "cloth", facings=("top",), facing_depth=.04)
-        put(piece, R["edge_band"](sl, "top", .045 * s, .0022), "trim", lining=None)
+        binding(piece, sl, "top", .045 * s)
     seam(piece, top, 0)
     ctx["tunic.long"] = piece
     return piece
@@ -327,17 +447,18 @@ def dress(body, lm, ctx):
     hem = lm["ankle"] + .015 * s
     folds, valleys = R["tube_folds"](17, .085, 47, pleats=72, pleat_depth=.045, pleat_until=.25)
     lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .13 * s * t ** .7, folds, stride=.85, rows=16, hem_lift=lambda a: .018 * s * valleys(a),
-                       blend=1.15, calf=.7, clear=.065)
+                       blend=1.15, calf=.7, clear=.075)
+    follow_knees(body, lm, lower, hem, .85, 1.15, .7)
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.05)
     put(piece, top, "cloth", facings=("top",), facing_depth=.02)
-    put(piece, R["edge_band"](lower, "bottom", .06 * s, .003), "trim", lining=None)
-    put(piece, R["edge_band"](top, "top", .022 * s, .002), "trim", lining=None)
+    binding(piece, lower, "bottom", .06 * s)
+    binding(piece, top, "top", .022 * s)
     for side in (1, -1):
         sl = R["sleeve"](body, lm, side, 16, -.2, .98, .013, lambda f: .004 + .01 * R["smooth"](.4, .98, f))
         put(piece, sl, "cloth", facings=("top",), facing_depth=.02)
         # The cuff turned back over the sleeve shows its lining.
-        put(piece, R["edge_band"](sl, "top", .05 * s, .004), "lining", lining=None)
-    put(piece, R["front_strip"](top, .03 * s, .0015, skip_top=2), "trim", lining=None)
+        binding(piece, sl, "top", .05 * s, "lining", out=.0035)
+    placket(piece, top, .03 * s, skip_top=2)
     eyelets(piece, top, .03 * s, .003, waist + .03 * s, lm["armpit"] - .01 * s, 6)
     ctx["dress"] = piece
     return piece
@@ -356,14 +477,18 @@ def skirt(body, lm, ctx):
     ring, w = ring[0], w[0]
     hem = lm["ankle"] + .03 * s
     folds, valleys = R["tube_folds"](15, .08, 53, pleats=60, pleat_depth=.04, pleat_until=.2)
-    lower = R["skirt"](body, lm, ring, w, hem, lambda t: .12 * s * t ** 1.0, folds, stride=.85, rows=15, hem_lift=lambda a: .02 * s * valleys(a), blend=1.15, calf=.7, clear=.06)
+    lower = R["skirt"](body, lm, ring, w, hem, lambda t: .12 * s * t ** 1.0, folds, stride=.85, rows=15, hem_lift=lambda a: .02 * s * valleys(a), blend=1.15, calf=.7, clear=.07)
+    follow_knees(body, lm, lower, hem, .85, 1.15, .7)
     put(piece, lower, "cloth", facings=("bottom", "top"), facing_depth=.04)
-    band = R["Grid"](np.array([lower.P[-1] + [0, 0, -.004], lower.P[-1] + [0, 0, .035 * s]]), np.array([lower.W[-1]] * 2),
-                     np.array([lower.centres[-1], lower.centres[-1] + [0, 0, .035 * s]]))
-    band.P[1, :, :2] = band.P[0, :, :2]
-    put(piece, band, "trim", facings=("top",), facing_depth=.01)
+    rolled_hem(piece, lower, "bottom")
+    # The waistband: a band over the gathered top edge, from 1.5 cm down the skirt to 2.5 cm above it, rolled inside.
+    E, WE, NE = along(lower, "top", 0)
+    D, WD, ND = along(lower, "top", .015 * s)
+    up = np.array([0, 0, .025 * s])
+    out = .003
+    put_facing_out(piece, [D + ND * out, E + NE * out + up, E + up * 1.12, E - NE * out + up, E - NE * out], [WD, WE, WE, WE, WE], NE, "trim", True)
     rows = len(lower.P)
-    put(piece, patch(body, lower, rows // 3, 52, max(2, rows // 5), 7, .002), "patch", lining=None)
+    patch(piece, lower, rows // 3, 52, max(2, rows // 5), 7)
     ctx["skirt"] = piece
     return piece
 
@@ -377,8 +502,9 @@ def vest(body, lm, ctx):
     bottom = lm["pelvis"] - .04 * s
     grid = R["torso"](over, lm, 64, bottom, R["neck_round"](.06 * s, 0, .32), clearance=.008, ease=R["constant"](.003), collar=.02 * s)
     put(piece, grid, "cloth", facings=("bottom", "top"), facing_depth=.02)
-    put(piece, R["edge_band"](grid, "bottom", .025 * s, .002), "trim", lining=None)
-    put(piece, R["front_strip"](grid, .02 * s, .0015, skip_top=3), "trim", lining=None)
+    binding(piece, grid, "bottom", .025 * s)
+    binding(piece, grid, "top", .016 * s)
+    placket(piece, grid, .02 * s, skip_top=3)
     eyelets(piece, grid, .045 * s, .004, bottom + .06 * s, lm["armpit"] - .02 * s, 5)
     seam(piece, grid, 0)
     for col in (16, 48):
@@ -390,12 +516,14 @@ def bodice(body, lm, ctx):
     """A laced bodice over the shirt or dress: from the hip to under the arms with shoulder straps, a trimmed top edge,
     tabs at the hem and front lacing through metal eyelets."""
     s = lm["height"] / 1.76
-    over = FitBody(body.arm, ctx["regions"] + [piece_chunk(ctx[n]) for n in ("shirt", "dress")])
+    # Worn over the shirt or the dress and over the skirt's waistband.
+    over = FitBody(body.arm, ctx["regions"] + [piece_chunk(ctx[n]) for n in ("shirt", "dress", "skirt")])
     piece = R["Piece"](over, "commoner.bodice")
     bottom = lm["pelvis"] - .02 * s
-    grid = R["torso"](over, lm, 72, bottom, R["neck_scoop"](.11 * s, .9, .05 * s), clearance=.006, ease=R["constant"](.002), top_rows=4)
+    grid = R["torso"](over, lm, 72, bottom, R["neck_scoop"](.11 * s, .9, .05 * s), clearance=.009, ease=R["constant"](.002), top_rows=4)
     put(piece, grid, "cloth", facings=("bottom", "top"), facing_depth=.015)
-    put(piece, R["edge_band"](grid, "top", .018 * s, .0015), "trim", lining=None)
+    binding(piece, grid, "top", .018 * s)
+    rolled_hem(piece, grid, "bottom")
     eyelets(piece, grid, .05 * s, .003, bottom + .05 * s, grid.P[-1, 36, 2] - .02 * s, 6)
     for col in (9, 27, 45, 63):
         seam(piece, grid, col, width=.005)
@@ -421,11 +549,13 @@ def apron(body, lm, ctx):
     waist = lm["waist"]
     hem = lm["knee"] - .08 * s
     folds, _ = R["tube_folds"](7, .03, 59)
-    lower = R["hanging_panel"](body, lm, layers, waist, hem, 1.0, 22, 9, .012, .55, flare=.02, folds=lambda a, t: folds(a * 3.2, t))
+    # It follows the thighs closely (stride 0.75), as the skirts under it do at the front, so a raised knee carries it.
+    lower = R["hanging_panel"](body, lm, layers, waist, hem, 1.0, 22, 9, .016, .75, flare=.02, folds=lambda a, t: folds(a * 3.2, t))
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.02)
+    rolled_hem(piece, lower, "bottom")
     ties, _, _ = R["ring_band"](body, lm, layers, waist, .03 * s, .004)
     put(piece, ties, "trim", lining=None)
-    put(piece, patch(body, lower, 2, 12, 3, 6, .002), "patch", lining=None)
+    patch(piece, lower, 2, 12, 3, 6)
     # Two hanging tie ends at the back.
     back = ties.P[:, 0].mean(0)
     w = body.weights({"pelvis": 1.0})
@@ -481,7 +611,7 @@ def coif(body, lm, ctx):
 
     grid, centre = head_shell(body, lm, "coif", low, 12, 48, .012 * s)
     put(piece, grid, "cloth", facings=("bottom",), facing_depth=.018)
-    put(piece, R["edge_band"](grid, "bottom", .016 * s, .002), "lining", lining=None)
+    binding(piece, grid, "bottom", .016 * s, "lining")
     seam(piece, grid, 0, rows=range(0, len(grid.P) - 1))
     seam(piece, grid, 24, rows=range(0, len(grid.P) - 1))
     # Ties from below each ear to a knot under the chin.
@@ -596,33 +726,304 @@ def shoe_upper(piece, body, lm, side, top, clearance, zone="leather"):
     return grid
 
 
+def leg_skin(body, side):
+    """One leg's and foot's skin, welded where its region meshes meet: positions, triangles and outward normals."""
+    cache = body.__dict__.setdefault("_leg_skin", {})
+    if side not in cache:
+        own = ((body.part == "feet") | (body.part == "legs")) & (np.sign(body.co[:, 0]) == side)
+        tris = body.tris[own[body.tris].all(1)]
+        idx = np.unique(tris)
+        _, first, inverse = np.unique(np.round(body.co[idx] / 2e-4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+        remap = np.full(len(body.co), -1)
+        remap[idx] = inverse.reshape(-1)
+        co = body.co[idx][first]
+        t = remap[tris]
+        t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
+        fn = np.cross(co[t[:, 1]] - co[t[:, 0]], co[t[:, 2]] - co[t[:, 0]])
+        if np.sum(fn * (co[t].mean(1) - co.mean(0))) < 0:
+            t, fn = t[:, ::-1], -fn
+        vn = np.zeros_like(co)
+        for k in range(3):
+            np.add.at(vn, t[:, k], fn)
+        vn /= np.maximum(np.linalg.norm(vn, axis=1), 1e-12)[:, None]
+        cache[side] = co, t, vn
+    return cache[side]
+
+
+def skin_shell(body, side, clearance, cuts, z_max=.7, notches=(), relax=0):
+    """The skin of one foot and leg moved ``clearance`` out along its normals, then cut by planes: each cut, a (point,
+    normal), removes what lies on the normal's side, so the shell keeps exactly the foot's shape with clean cut edges.
+    A notch, two such planes, removes only what lies on the normal's side of both."""
+    co, t, vn = leg_skin(body, side)
+    bm = bmesh.new()
+    vs = [bm.verts.new(p + n * clearance) for p, n in zip(co, vn)]
+    for tri in t:
+        if co[tri, 2].min() < z_max:
+            try:
+                bm.faces.new([vs[i] for i in tri])
+            except ValueError:
+                pass
+    for v in [v for v in bm.verts if not v.link_faces]:
+        bm.verts.remove(v)
+    if relax:
+        relax_shell(bm, body, side, clearance, relax)
+    for point, normal in cuts:
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-6, plane_co=point, plane_no=normal, clear_outer=True)
+    for planes in notches:
+        for point, normal in planes:
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-6, plane_co=point, plane_no=normal)
+        inside = [f for f in bm.faces if all(np.dot(np.array(f.calc_center_median()) - np.array(p), n) > 0 for p, n in planes)]
+        bmesh.ops.delete(bm, geom=inside, context="FACES")
+    for v in [v for v in bm.verts if not v.link_faces]:
+        bm.verts.remove(v)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=2e-4)
+    bm.normal_update()
+    return bm
+
+
+def decimate(bm, ratio):
+    """A shell with about ``ratio`` of its faces (Blender's collapse decimation), keeping its outline."""
+    mesh = bpy.data.meshes.new("decimate")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("decimate", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    mod = obj.modifiers.new("decimate", "DECIMATE")
+    mod.ratio = ratio
+    mod.use_collapse_triangulate = True
+    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    out = bmesh.new()
+    out.from_mesh(evaluated.to_mesh())
+    evaluated.to_mesh_clear()
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(mesh)
+    out.normal_update()
+    return out
+
+
+def thicken(bm, thickness):
+    """A shell made solid: an inner surface ``thickness`` in along the vertex normals, joined to it round the open
+    edges (a plain offset, so a sliver never throws a spike)."""
+    if not thickness:
+        return bm
+    bm.normal_update()
+    verts, faces = bm.verts[:], bm.faces[:]
+    rims = []
+    for e in [e for e in bm.edges if e.is_boundary]:
+        f = e.link_faces[0]
+        loop = next(l for l in f.loops if l.edge == e)
+        rims.append((loop.vert, loop.link_loop_next.vert))
+    inner = {v: bm.verts.new(v.co - v.normal * thickness) for v in verts}
+    for f in faces:
+        bm.faces.new([inner[v] for v in reversed(f.verts)])
+    for a, b in rims:
+        bm.faces.new([b, a, inner[a], inner[b]])
+    bm.normal_update()
+    return bm
+
+
+def relax_shell(bm, body, side, clearance, iterations):
+    """Smooths a shell over the skin (rounding a toe box over the toes) while keeping it ``clearance`` off the skin."""
+    co, _, vn = leg_skin(body, side)
+    tree = KDTree(len(co))
+    for i, p in enumerate(co):
+        tree.insert(Vector(p), i)
+    tree.balance()
+    bvh = side_bvh(body, side)
+    for k in range(iterations + 2):
+        if k < iterations:
+            bmesh.ops.smooth_vert(bm, verts=bm.verts[:], factor=.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+        for v in bm.verts:
+            loc, normal, _, _ = bvh.find_nearest(v.co)
+            if loc is None:
+                continue
+            n = Vector(normal)
+            if n.dot(Vector(vn[tree.find(loc)[1]])) < 0:
+                n = -n
+            d = (v.co - loc).dot(n)
+            if d < clearance:
+                v.co += n * (clearance - d)
+    bm.normal_update()
+
+
+def add_mesh(piece, body, bm, zone):
+    """A bmesh's faces into the piece, skinned like the body under each vertex, with UVs in metres (projected along
+    each face's main axis)."""
+    index = {}
+    for v in bm.verts:
+        index[v] = len(piece.verts)
+        piece.verts.append(np.array(v.co))
+        piece.weights.append(body.nearest(np.array(v.co))[2])
+    for f in bm.faces:
+        axis = int(np.argmax(np.abs(np.array(f.normal))))
+        keep = [k for k in range(3) if k != axis]
+        piece.faces.append(([index[v] for v in f.verts], [(v.co[keep[0]], v.co[keep[1]]) for v in f.verts], zone, zone))
+    bm.free()
+
+
+def edge_loops(bm):
+    """The shell's open edges as closed loops of points, lowest first."""
+    edges = [e for e in bm.edges if e.is_boundary]
+    nxt = {}
+    for e in edges:
+        a, b = e.verts
+        nxt.setdefault(a, []).append(b)
+        nxt.setdefault(b, []).append(a)
+    loops, seen = [], set()
+    for start in nxt:
+        if start in seen:
+            continue
+        loop, prev, cur = [], None, start
+        while cur not in seen:
+            seen.add(cur)
+            loop.append(np.array(cur.co))
+            step = [v for v in nxt[cur] if v is not prev and v not in seen]
+            if not step:
+                break
+            prev, cur = cur, step[0]
+        if len(loop) > 5:
+            loops.append(np.array(loop))
+    return sorted(loops, key=lambda loop: loop[:, 2].mean())
+
+
+def plan_outline(points, count=64):
+    """The outline in plan (x, y) of points round a foot, as the outermost point in each of ``count`` directions from
+    their middle (a footprint is star-shaped from it)."""
+    pts = np.asarray(points, float)
+    c = pts[:, :2].mean(0)
+    rel = pts[:, :2] - c
+    ang = np.arctan2(rel[:, 1], rel[:, 0])
+    rad = np.linalg.norm(rel, axis=1)
+    out = []
+    for a in np.linspace(-math.pi, math.pi, count, endpoint=False):
+        d = np.abs((ang - a + math.pi) % (2 * math.pi) - math.pi)
+        near = d < 2.5 * math.pi / count
+        r = rad[near].max() if near.any() else 0
+        out.append([c[0] + r * math.cos(a), c[1] + r * math.sin(a), 0])
+    out = np.array(out)
+    r = np.linalg.norm(out[:, :2] - c, axis=1)
+    r = np.maximum(r, (np.roll(r, 1) + np.roll(r, -1)) / 2)
+    return np.stack([c[0] + r * np.cos(np.linspace(-math.pi, math.pi, count, endpoint=False)), c[1] + r * np.sin(np.linspace(-math.pi, math.pi, count, endpoint=False)), np.zeros(count)], -1)
+
+
+def resample(loop, count, closed=True):
+    pts = np.vstack([loop, loop[:1]]) if closed else loop
+    seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    t = np.concatenate([[0], np.cumsum(seg)])
+    ts = np.linspace(0, t[-1], count, endpoint=not closed)
+    return np.array([np.interp(ts, t, pts[:, k]) for k in range(3)]).T
+
+
+def sole_slab(piece, body, outline, z0, z1, spread, zone="sole", count=40):
+    """A sole: the foot's outline (points round it, any height) spread ``spread`` metres out in plan, as a slab from
+    ``z0`` to ``z1`` with rounded edges and flat faces under and over it."""
+    ring = resample(outline, count)
+    ring[:, 2] = 0
+    for _ in range(3):
+        ring = ring * .5 + (np.roll(ring, 1, 0) + np.roll(ring, -1, 0)) * .25
+    if sum(np.cross(ring[k] - ring.mean(0), ring[(k + 1) % count] - ring.mean(0))[2] for k in range(count)) < 0:
+        ring = ring[::-1]
+    tangent = np.roll(ring, -1, 0) - np.roll(ring, 1, 0)
+    outward = np.stack([tangent[:, 1], -tangent[:, 0], np.zeros(count)], -1)
+    outward /= np.maximum(np.linalg.norm(outward, axis=1), 1e-9)[:, None]
+    rim = ring + outward * spread
+    centre = rim.mean(0)
+    w = [body.nearest(np.array([p[0], p[1], .02]))[2] for p in ring]
+    bevel = min(.0025, (z1 - z0) / 4)
+    rows = [rim - outward * bevel + [0, 0, z0], rim + [0, 0, z0 + bevel], rim + [0, 0, z1 - bevel], rim - outward * bevel + [0, 0, z1]]
+    put_facing_out(piece, rows, [w] * 4, outward, zone, True)
+    for z, down in ((z0, True), (z1, False)):
+        edge = rim - outward * bevel
+        plate = [edge + (centre - edge) * f + [0, 0, z] for f in (0, .6, 1)]
+        for p in plate:
+            p[:, 2] = z
+        put_facing_out(piece, plate, [w] * 3, np.repeat([[0, 0, -1.0 if down else 1.0]], count, 0), zone, True, planar=True)
+
+
+def foot_frame(body, lm, side):
+    """The foot's toe and heel (y), its centre line (x) and its instep's top height at ``y``."""
+    feet = body.co[(body.part == "feet") & (np.sign(body.co[:, 0]) == side)]
+    y_toe, y_heel = feet[:, 1].min(), feet[:, 1].max()
+    cx = float(np.median(feet[:, 0]))
+
+    def top(y):
+        near = feet[np.abs(feet[:, 1] - y) < .012]
+        return float(near[:, 2].max()) if len(near) else lm["ankle"]
+    return y_toe, y_heel, cx, top
+
+
+def turnshoe(piece, body, lm, side, clearance, sole_top, throat=.4, heel_top=None, flat_top=None, binding=True):
+    """A turnshoe on one foot: the upper is the foot's own skin ``clearance`` out, cut level at ``sole_top`` and along
+    its topline: from the throat of the vamp (``throat`` of the way from toe to heel, a little under the instep) rising
+    to ``heel_top`` behind the ankle, or level at ``flat_top``. A rolled binding finishes the topline (unless something
+    covers it), a welt covers the seam to the sole. Returns the sole's outline and the topline loop."""
+    s = lm["height"] / 1.76
+    y_toe, y_heel, cx, top = foot_frame(body, lm, side)
+    cuts, notches = [((0, 0, sole_top), (0, 0, -1))], []
+    if flat_top is not None:
+        cuts.append(((0, 0, flat_top), (0, 0, 1)))
+    else:
+        # The vamp stays whole over the toes; behind its edge at the throat the topline runs back, rising to the heel.
+        y0 = y_toe + (y_heel - y_toe) * throat
+        z0 = top(y0) - .012 * s
+        z1 = heel_top if heel_top is not None else lm["ankle"] + .008 * s
+        k = (z1 - z0) / (y_heel - y0)
+        cuts.append(((0, 0, z1 + .05 * s), (0, 0, 1)))
+        notches.append([((0, y0, z0), (0, -k, 1)), ((0, y0, z0), (0, 1, .35))])
+    # Under wraps (no binding) little of it shows, so it can be coarser.
+    shell = decimate(skin_shell(body, side, clearance, cuts, z_max=.3, notches=notches, relax=6), .3 if binding else .2)
+    topline = edge_loops(shell)[-1]
+    bottom = plan_outline([v.co for v in shell.verts if v.co.z < sole_top + .004], 48)
+    add_mesh(piece, body, shell, "leather")
+    if binding:
+        # The rolled binding round the topline, which also hides the leather's raw edge.
+        ring = resample(topline, 48)
+        rings, centres = R["tube"](ring, .0028 * s, 6, closed_path=True)
+        W = np.array([[body.nearest(p)[2]] * 6 for p in ring])
+        put(piece, R["Grid"](rings, np.vstack([W, W[:1]]), centres), "leather", lining=None)
+    # The welt where the upper is turned onto the sole.
+    welt = resample(bottom, 48)
+    welt[:, 2] = sole_top + .0015
+    rings, centres = R["tube"](welt, .003 * s, 4, closed_path=True)
+    W = np.array([[body.nearest(np.array([p[0], p[1], .02]))[2]] * 4 for p in welt])
+    put(piece, R["Grid"](rings, np.vstack([W, W[:1]]), centres), "sole", lining=None)
+    return bottom, topline
+
+
 def shoes(body, lm, ctx):
-    """Turnshoes: low leather shoes over the instep to just below the ankle bone, a strap over the instep with a metal buckle, a seam up the heel."""
+    """Turnshoes: soft leather shoes closed over the toes and the instep to just under the ankle bone, the vamp open at
+    the throat, a rolled binding round the topline, a seam over the toes, a welt and a stitched sole about 1 cm thick."""
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "footwear.shoes")
+    sole_top = .009 * s
     for side in (1, -1):
-        grid = shoe_upper(piece, body, lm, side, lm["ankle"] * .92, .013)
-        put(piece, R["edge_band"](grid, "top", .012 * s, .0015), "trim", lining=None)
-        seam(piece, grid, 0, zone="leather")
-        # The instep strap: across the front at two thirds of the shoe's height, with a buckle on the outside.
-        r = len(grid.P) * 2 // 3
-        N = grid.shape[1]
-        cols = [k % N for k in range(N // 2 - 7, N // 2 + 8)]
-        strap_rows = []
-        for dz in (-.008 * s, .008 * s):
-            row = grid.P[r, cols] + [0, 0, dz]
-            out = row - grid.centres[r]
-            out[:, 2] = 0
-            row = row + out / np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None] * .003
-            strap_rows.append(row)
-        g = R["Grid"](np.array(strap_rows), np.array([grid.W[r, cols]] * 2), np.array([grid.centres[r]] * 2), closed=False)
-        put(piece, g, "leather", lining=None)
-        b = grid.P[r, (N // 2 - 7 * side) % N]
-        o = b - grid.centres[r]
-        o[2] = 0
-        o /= np.linalg.norm(o)
-        put(piece, R["box"](b + o * .006, (.016 * s, .005, .02 * s), grid.W[r, (N // 2 - 7 * side) % N], facing=-o), "metal", lining=None)
+        bottom, topline = turnshoe(piece, body, lm, side, .0055 * s, sole_top)
+        sole_slab(piece, body, bottom, -.002, sole_top + .002, .003 * s)
+        # The seam over the toes, from the throat to the toe: a ridge laid on the vamp.
+        y_toe, y_heel, cx, top = foot_frame(body, lm, side)
+        throat = topline[np.argmin(topline[:, 1])]
+        pts = []
+        for f in np.linspace(0, .92, 12):
+            y = throat[1] + (y_toe - throat[1]) * f
+            hit = shell_hit(body, side, np.array([cx, y, .3]), np.array([0, 0, -1.0]), .0055 * s + .0012)
+            if hit is not None:
+                pts.append(hit)
+        if len(pts) > 3:
+            rings, centres = R["tube"](pts, .0016 * s, 6)
+            W = np.array([[body.nearest(p)[2]] * 6 for p in pts])
+            put(piece, R["Grid"](rings, W, centres), "leather", lining=None)
     return piece
+
+
+def shell_hit(body, side, start, direction, clearance):
+    """Where a ray from ``start`` first meets one leg's skin, ``clearance`` out along the skin's normal."""
+    hit, normal, _, _ = side_bvh(body, side).ray_cast(Vector(start), Vector(direction), 1.0)
+    if hit is None:
+        return None
+    n = np.array(normal)
+    if np.dot(n, -direction) < 0:
+        n = -n
+    return np.array(hit) + n * clearance
 
 
 def ankleboots(body, lm, ctx):
@@ -640,31 +1041,91 @@ def ankleboots(body, lm, ctx):
     return piece
 
 
+def leg_surface(grid):
+    """A function giving, at a height and an angle round the leg (``ring_angles``' convention), the point on a
+    ``foot_rings`` grid, its outward direction and its skin weights (bilinear between rings and columns)."""
+    P, W, C = grid.P, grid.W, grid.centres
+    zs = C[:, 2]
+    cols = P.shape[1]
+
+    def at(z, theta):
+        r = float(np.clip(np.interp(z, zs, np.arange(len(zs))), 0, len(zs) - 1.001))
+        r0, fr = int(r), r - int(r)
+        j = ((theta - math.pi) / (2 * math.pi) * cols) % cols
+        c0, fc = int(j), j - int(j)
+        c1 = (c0 + 1) % cols
+        p = (P[r0, c0] * (1 - fc) + P[r0, c1] * fc) * (1 - fr) + (P[r0 + 1, c0] * (1 - fc) + P[r0 + 1, c1] * fc) * fr
+        w = (W[r0, c0] * (1 - fc) + W[r0, c1] * fc) * (1 - fr) + (W[r0 + 1, c0] * (1 - fc) + W[r0 + 1, c1] * fc) * fr
+        c = C[r0] * (1 - fr) + C[r0 + 1] * fr
+        o = p - c
+        o[2] = 0
+        return p, o / max(np.linalg.norm(o), 1e-9), w
+    return at
+
+
 def wraps(body, lm, ctx):
-    """Leg wraps: cloth bands wound round the shin from a soft leather shoe to below the knee, tied off with a band."""
+    """Leg wraps over soft low shoes: a long cloth strip wound up the shin from the ankle to under the knee, each turn
+    overlapping the one under it (its lower edge lying on top, folded under), cross-gartered with two leather thongs
+    and tied off under the knee with a garter."""
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "footwear.wraps")
     for side in (1, -1):
-        shoe = shoe_upper(piece, body, lm, side, lm["ankle"] * .7, .005)
-        sfx = "l" if side > 0 else "r"
-        start, end = lm["ankle"] * .55, lm["knee"] - .004 * s
-        heights = np.linspace(start, end, int((end - start) / .015) + 1)
-        grid, _ = foot_rings(body, side, heights, .009, cols=28)
-        # The winding: a helix of overlapping bands, each a ridge rising toward its lower edge.
-        cols = grid.shape[1]
-        angles = R["ring_angles"](cols)
-        pitch = .045 * s
-        for r in range(len(grid.P)):
-            z = grid.P[r, :, 2]
-            phase = ((z - start) / pitch + side * (angles - math.pi) / (2 * math.pi)) % 1.0
-            bump = .004 * phase ** 2
-            out = grid.P[r] - grid.centres[r]
-            out[:, 2] = 0
-            grid.P[r] += out / np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None] * bump[:, None]
-        put(piece, grid, "cloth", facings=("top",), facing_depth=.01)
-        # The tie at the top: a narrow band crossed round the leg.
-        band = R["edge_band"](grid, "top", .014 * s, .003)
-        put(piece, band, "trim", lining=None)
+        sole_top = .009 * s
+        bottom, _ = turnshoe(piece, body, lm, side, .009 * s, sole_top, flat_top=lm["ankle"] + .02 * s, binding=False)
+        sole_slab(piece, body, bottom, -.002, sole_top + .002, .003 * s)
+        start, end = lm["ankle"] - .004 * s, lm["knee"] - .035 * s
+        heights = np.arange(start - .03 * s, end + .05 * s, .008)
+        grid, _ = foot_rings(body, side, heights, .0035, cols=48)
+        at = leg_surface(grid)
+        width, pitch = .05 * s, .036 * s
+        turns = (end - start - width) / pitch
+        n = int(turns * 18) + 1
+        thetas = math.pi + side * np.linspace(0, 2 * math.pi * turns, n)
+        # Across the strip: its lower edge folded under, then proud over the turn below, sloping in to its upper edge,
+        # which the next turn covers.
+        across = ((-.5, -.0006), (-.46, .0034), (0, .0022), (.5, .0006))
+        rows, weights, outward = [], [], []
+        for v, lift in across:
+            row, wr = [], []
+            for k, theta in enumerate(thetas):
+                zc = start + width / 2 + (end - start - width) * k / (n - 1)
+                # A little unevenness per turn, as hand-wound strips have.
+                wobble = .0012 * math.sin(theta * 1.7 + side) + .001 * math.sin(theta * .37)
+                p, o, w = at(zc + v * width + wobble, theta)
+                row.append(p + o * lift)
+                wr.append(w)
+                if v == across[0][0]:
+                    outward.append(o)
+            rows.append(row)
+            weights.append(wr)
+        put_facing_out(piece, np.array(rows)[::-1], np.array(weights)[::-1], np.array(outward), "cloth", False)
+        # Cross-gartering: two thongs wound the opposite ways, crossing over the shin and the calf.
+        for hand in (1, -1):
+            pts, ws = [], []
+            cross_turns = 2.25
+            for k, t in enumerate(np.linspace(0, 1, 36)):
+                theta = math.pi + hand * 2 * math.pi * cross_turns * t
+                p, o, w = at(start + .01 * s + (end - start - .02 * s) * t, theta)
+                pts.append(p + o * .0062)
+                ws.append(w)
+            rings, centres = R["tube"](pts, .0021 * s, 4)
+            put(piece, R["Grid"](rings, np.repeat(np.array(ws)[:, None, :], 4, 1), centres), "leather", lining=None)
+        # The garter under the knee, tied at the outside with two hanging ends.
+        zg = end - .006 * s
+        ring_p, ring_o, ring_w = zip(*[at(zg + dz, th) for dz in (-.009 * s, .009 * s) for th in R["ring_angles"](48)])
+        ring_p, ring_w, ring_o = np.array(ring_p).reshape(2, 48, 3), np.array(ring_w).reshape(2, 48, -1), np.array(ring_o).reshape(2, 48, 3)
+        lift = .0055
+        rows = [ring_p[0] + ring_o[0] * .0005, ring_p[0] + ring_o[0] * lift, ring_p[1] + ring_o[1] * lift, ring_p[1] + ring_o[1] * .0005]
+        put_facing_out(piece, rows, [ring_w[0], ring_w[0], ring_w[1], ring_w[1]], ring_o[0], "trim", True)
+        knot_theta = math.pi + side * math.pi / 2
+        p, o, w = at(zg, knot_theta)
+        knot = p + o * (lift + .004)
+        put(piece, R["box"](knot, (.016 * s, .008, .014 * s), w, facing=-o), "trim", lining=None)
+        for dx, length in ((-.006, .06), (.007, .045)):
+            tangent = np.cross([0, 0, 1], o)
+            pts = [knot + tangent * dx * s + o * .002 * math.sin(math.pi * t) + [0, 0, -length * s * t] for t in np.linspace(0, 1, 6)]
+            rings, centres = R["tube"](pts, .0032 * s, 6)
+            put(piece, R["Grid"](rings, np.repeat(np.repeat(w[None, None, :], 6, 1), len(pts), 0), centres), "trim", lining=None)
     return piece
 
 
@@ -673,52 +1134,38 @@ def sandals(body, lm, ctx):
     metal buckle."""
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "footwear.sandals")
+    clearance, thick = .003 * s, .0022 * s
     for side in (1, -1):
-        sfx = "l" if side > 0 else "r"
-        base, _ = foot_rings(body, side, [.008, .016], .004)
-        sole(piece, body, base, .012, spread=.008)
-        foot = body.co[(body.part == "feet") & (np.sign(body.co[:, 0]) == side)]
-        y_toe, y_heel = foot[:, 1].min(), foot[:, 1].max()
-        for t, height in ((.18, .018 * s), (.52, .022 * s)):
-            y = y_toe + (y_heel - y_toe) * t
-            put(piece, foot_band(body, side, y, height, .003), "leather", lining=None)
-        ankle_grid, _ = foot_rings(body, side, [lm["ankle"] * .62, lm["ankle"] * .62 + .016 * s], .004)
-        put(piece, ankle_grid, "leather", lining=None)
-        # The heel strap from the sole up the back to the ankle strap.
-        N = ankle_grid.shape[1]
-        heel_top = ankle_grid.P[0, 0]
-        heel_bottom = base.P[1, 0]
-        rows = np.array([[heel_bottom + [-.007, 0, 0], heel_bottom + [.007, 0, 0]], [heel_top + [-.007, .0, 0], heel_top + [.007, 0, 0]]])
-        rows[:, :, 1] += .002
-        put(piece, R["Grid"](rows, np.array([[base.W[1, 0]] * 2, [ankle_grid.W[0, 0]] * 2]), np.array([base.centres[1], ankle_grid.centres[0]]), closed=False), "leather", lining=None)
-        k = (N // 4 if side > 0 else 3 * N // 4)
-        b = ankle_grid.P[0, k]
-        o = b - ankle_grid.centres[0]
-        o[2] = 0
-        o /= np.linalg.norm(o)
-        put(piece, R["box"](b + o * .004 + [0, 0, .008 * s], (.014 * s, .004, .016 * s), ankle_grid.W[0, k], facing=-o), "metal", lining=None)
+        y_toe, y_heel, cx, top = foot_frame(body, lm, side)
+        length = y_heel - y_toe
+        sole_top = .007 * s
+        # The sole under the bare foot: the footprint's outline (the foot's skin just above the ground), spread out.
+        co, _, _ = leg_skin(body, side)
+        sole_slab(piece, body, plan_outline(co[co[:, 2] < .016 * s]), -.003, sole_top, .006 * s)
+
+        def strap(cuts, zone="leather"):
+            shell = skin_shell(body, side, clearance, [((0, 0, sole_top - .002), (0, 0, -1))] + cuts, z_max=.3)
+            if len(shell.faces):
+                add_mesh(piece, body, thicken(decimate(shell, .4), thick), zone)
+            else:
+                shell.free()
+
+        # Over the toes' roots, and over the instep (slanting back as it rises), each from the sole to the sole.
+        for t, half, tilt in ((.2, .009 * s, 0.0), (.5, .011 * s, .55)):
+            y = y_toe + length * t
+            n = np.array([0, math.cos(tilt), math.sin(tilt)])
+            strap([((0, y + half, sole_top), n), ((0, y - half, sole_top), -n), ((0, 0, lm["ankle"]), (0, 0, 1))])
+        # Round the ankle, over the instep's top.
+        za = lm["ankle"] - .002 * s
+        strap([((0, 0, za + .008 * s), (0, 0, 1)), ((0, 0, za - .008 * s), (0, 0, -1))])
+        # Up the heel from the sole to the ankle strap.
+        strap([((cx + .009 * s, 0, 0), (1, 0, 0)), ((cx - .009 * s, 0, 0), (-1, 0, 0)), ((0, y_heel - .045 * s, 0), (0, -1, 0)), ((0, 0, za + .004 * s), (0, 0, 1))])
+        # The buckle on the outside of the ankle strap.
+        hit = shell_hit(body, side, np.array([cx + side * .2, y_heel - .045 * s, za]), np.array([-side, 0, 0.0]), clearance + thick + .002)
+        if hit is not None:
+            o = np.array([side, 0, 0.0])
+            put(piece, R["box"](hit, (.016 * s, .004, .018 * s), body.nearest(hit)[2], facing=-o), "metal", lining=None)
     return piece
-
-
-def foot_band(body, side, y, height, clearance, cols=28):
-    """A strap round the foot's cross-section across it at ``y`` (forward is -y), passing under the sole."""
-    foot = body.co[(body.part == "feet") & (np.sign(body.co[:, 0]) == side)]
-    sec = foot[np.abs(foot[:, 1] - y) < .012]
-    cx, cz = (sec[:, 0].min() + sec[:, 0].max()) / 2, max(.012, (sec[:, 2].min() + sec[:, 2].max()) / 2)
-    a = 2 * math.pi * np.arange(cols) / cols
-    rows, W = [], []
-    for dy in (-height / 2, height / 2):
-        ring = []
-        for ang in a:
-            d = np.array([math.cos(ang), 0, math.sin(ang)])
-            start = np.array([cx, y + dy, cz]) + d * .2
-            hit, _, _, _ = side_bvh(body, side).ray_cast(Vector(start), Vector(-d), .2)
-            p = (np.array(hit) if hit is not None else np.array([cx, y + dy, cz]) + d * .03) + d * clearance
-            p[2] = max(p[2], .006)
-            ring.append(p)
-        rows.append(ring)
-        W.append([body.nearest(p)[2] for p in ring])
-    return R["Grid"](np.array(rows), np.array(W), np.array([[cx, y - height / 2, cz], [cx, y + height / 2, cz]]))
 
 
 # --- the run ---------------------------------------------------------------------------------------------------------
