@@ -1,0 +1,12 @@
+{
+  "note": "#846, mmorpg#1338: the humanoid garment library. Garment meshes fitted once to the one humanoid rig and both generic bodies (the Ranger clothing of #848 and the Peasant outfit, with material zones, the bodies' morph targets and UVs in metres), the reusable tileable textures per material family (adapters/blender/garment_textures.py) and the colour palette in the descriptor. The budget is just above the first local build (2026-11-29): 12 material names (the meshes' 3 zone materials and the 10 texture layers, `leather` named alike), 6.7 MB texture memory and a 20.2 MB download, most of it the meshes' morph targets.",
+  "script": "scripts/build-humanoid-clothing.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "budget": {
+    "materials": 12,
+    "textureMemoryMB": 7,
+    "downloadMB": 21
+  }
+}

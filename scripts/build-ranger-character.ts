@@ -1250,7 +1250,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
       // #379: the class hoods are the same part, so a hairstyle that needs the hood off hides under them too.
       parts: product === "body" ? [] : [{ id: "outfit.hood", nodes: [look.hood, ...(figure === "male" ? ARMOR_CLASS_HOODS : [])], defaultVisible: true }],
       // #846: the generic body's regions, one node each, so a garment hides the ones it covers.
-      ...(product === "body" ? { bodyRegions: BODY_REGIONS.map(({ id }) => ({ id, node: bodyRegionNode(id) })), clothingKits: [{ release: "ranger-clothing" }] } : {}),
+      ...(product === "body" ? { bodyRegions: BODY_REGIONS.map(({ id }) => ({ id, node: bodyRegionNode(id) })), clothingKits: [{ release: "humanoid-clothing" }] } : {}),
       // #517: the male figure wears the hair kit's hairstyles and beards (their ids are the option ids the presets use).
       ...(figure === "male" ? { hairKit: { release: "hair-kit", provides: ["hair", "facialHair"] } } : {}),
       // #517: the held items and the headwear entries the `headwear` list names are the humanoid-equipment kit's.

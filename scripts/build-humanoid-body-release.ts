@@ -2,7 +2,7 @@
 //   bun scripts/build-humanoid-body-release.ts --out <out> --figure male|female
 // The generic body is the Ranger figure build's `body` product (scripts/build-ranger-character.ts): the Universal Base
 // Characters body in its underwear on the Ranger's rig, split into `body.<region>` nodes, with the Ranger's clips, sockets,
-// face, physique, hair and skins and no clothes. The clothing kits (ranger-clothing) dress it. Like the Ranger release it
+// face, physique, hair and skins and no clothes. The humanoid garment library (humanoid-clothing) dresses it. Like the Ranger release it
 // writes the tar, its export.ref.json and lineage.json, and the per-entry downloads (scripts/pack-downloads.ts) to <out>.
 // The 3d-lab checkout of the pinned `three-d-animation-retarget` processor is ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB;
 // KTX2 encoding needs KTX-Software's `ktx` (ASSET_TOOLING_KTX or on PATH).

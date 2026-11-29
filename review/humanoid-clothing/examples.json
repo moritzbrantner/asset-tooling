@@ -1,0 +1,15 @@
+{
+  "note": "Review and test data, not part of the library (#846, mmorpg#1338): example items as the game would name them, a garment mesh with a texture and a palette colour per material zone. The review images in this folder are rendered from them; the library itself holds no combinations.",
+  "items": [
+    { "id": "ranger", "label": "The Ranger outfit (#848), as painted", "meshes": ["ranger.hood", "ranger.tunic", "ranger.pauldron", "ranger.bracers", "ranger.belts", "ranger.trousers", "ranger.boots"],
+      "zones": { "cloth": { "texture": "wool", "colour": "forest" }, "leather": { "texture": "leather", "colour": "saddle" }, "metal": { "texture": "iron", "colour": "iron" } } },
+    { "id": "ranger.woad", "label": "The same meshes in woad wool, black leather and brass", "meshes": ["ranger.hood", "ranger.tunic", "ranger.pauldron", "ranger.bracers", "ranger.belts", "ranger.trousers", "ranger.boots"],
+      "zones": { "cloth": { "texture": "wool.fine", "colour": "woad" }, "leather": { "texture": "leather.dark", "colour": "black" }, "metal": { "texture": "brass", "colour": "brass" } } },
+    { "id": "peasant", "label": "The Peasant outfit, as painted", "meshes": ["peasant.shirt", "peasant.trousers", "peasant.boots"],
+      "zones": { "cloth": { "texture": "linen", "colour": "linen" }, "leather": { "texture": "leather", "colour": "tan" }, "metal": { "texture": "brass", "colour": "brass" } },
+      "perMesh": { "peasant.trousers": { "cloth": { "texture": "wool", "colour": "walnut" } } } },
+    { "id": "peasant.madder", "label": "The same meshes in patched madder linen and worn wool", "meshes": ["peasant.shirt", "peasant.trousers", "peasant.boots"],
+      "zones": { "cloth": { "texture": "linen.poor", "colour": "madder" }, "leather": { "texture": "leather.dark", "colour": "saddle" }, "metal": { "texture": "iron", "colour": "iron" } },
+      "perMesh": { "peasant.trousers": { "cloth": { "texture": "wool.poor", "colour": "ash" } } } }
+  ]
+}
