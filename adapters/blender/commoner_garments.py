@@ -112,12 +112,17 @@ def piece_chunk(piece, part="body"):
 
 # --- pieces in zones -------------------------------------------------------------------------------------------------
 
-def put(piece, grid, zone, facings=(), facing_depth=.03, lining="lining", band=None, flip=None):
-    """The resident ``Piece.add`` in a zone, UVs in metres; the facings it turns inside go to ``lining``."""
+def put(piece, grid, zone, facings=(), facing_depth=.03, lining="lining", band=None, flip=None, planar=False):
+    """The resident ``Piece.add`` in a zone, UVs in metres; the facings it turns inside go to ``lining``. ``planar``
+    maps the faces' UVs from x and y instead (a flat sole plate, whose rings close to a point)."""
     before = len(piece.faces)
     piece.add(grid, zone, zone, facings=facings, facing_depth=facing_depth, u_scale=1, v_scale=1, band=band, flip=flip)
     rows, cols = grid.shape
     main = (rows - 1) * (cols if grid.closed else cols - 1)
+    if planar:
+        for k in range(before, len(piece.faces)):
+            vid, uv, cell, material = piece.faces[k]
+            piece.faces[k] = (vid, [(piece.verts[i][0], piece.verts[i][1]) for i in vid], cell, material)
     if lining:
         for k in range(before + main, len(piece.faces)):
             vid, uv, _, _ = piece.faces[k]
@@ -249,11 +254,11 @@ def shirt(body, lm, ctx):
     top = R["torso"](body, lm, 64, bottom, R["neck_round"](.03 * s, .006 * s, .26), clearance=.009, ease=R["blouse"](lm, .008, .016 * s, lm["waist"] + .05 * s),
                      collar=.018 * s)
     put(piece, top, "cloth", facings=("bottom",), facing_depth=.025)
-    put(piece, R["edge_band"](top, "top", .02 * s, .0015), "trim", lining=None, band=(0, .02 * s))
+    put(piece, R["edge_band"](top, "top", .02 * s, .0015), "trim", lining=None)
     for side in (1, -1):
         sl = R["sleeve"](body, lm, side, 16, -.2, 1.94, .01, lambda f: .004 + .012 * R["smooth"](.5, 1.5, f) * (1 - R["smooth"](1.75, 1.94, f)))
         put(piece, sl, "cloth", facings=("top",), facing_depth=.02)
-        put(piece, R["edge_band"](sl, "top", .035 * s, .002), "trim", lining=None, band=(0, .035 * s))
+        put(piece, R["edge_band"](sl, "top", .035 * s, .002), "trim", lining=None)
     # The neck slit: a placket down the front from the collar, laced across.
     put(piece, R["front_strip"](top, .026 * s, .0016, z_min=lm["neck_top"] - .16 * s, skip_top=0), "trim", lining=None)
     eyelets(piece, top, .026 * s, .003, lm["neck_top"] - .13 * s, lm["neck_top"] - .045 * s, 4, radius=.0032)
@@ -275,12 +280,12 @@ def tunic_short(body, lm, ctx):
     lower = R["skirt"](over, lm, top.P[0], top.W[0], hem, lambda t: .085 * s * t ** .8, folds, stride=.9, rows=8, blend=.6, clear=.03)
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.03)
     put(piece, top, "cloth", facings=("top",), facing_depth=.02)
-    put(piece, R["edge_band"](lower, "bottom", .04 * s, .0025), "trim", lining=None, band=(0, .04 * s))
-    put(piece, R["edge_band"](top, "top", .025 * s, .002), "trim", lining=None, band=(0, .025 * s))
+    put(piece, R["edge_band"](lower, "bottom", .04 * s, .0025), "trim", lining=None)
+    put(piece, R["edge_band"](top, "top", .025 * s, .002), "trim", lining=None)
     for side in (1, -1):
         sl = R["sleeve"](body, lm, side, 16, -.2, 1.05, .012, lambda f: .006 + .012 * R["smooth"](.3, 1.05, f))
         put(piece, sl, "cloth", facings=("top",), facing_depth=.025)
-        put(piece, R["edge_band"](sl, "top", .03 * s, .002), "trim", lining=None, band=(0, .03 * s))
+        put(piece, R["edge_band"](sl, "top", .03 * s, .002), "trim", lining=None)
         rows = len(sl.P)
         put(piece, patch(body, sl, int(rows * .55), 9, max(2, rows // 6), 4, .0022), "patch", lining=None)
     lr = len(lower.P)
@@ -301,12 +306,12 @@ def tunic_long(body, lm, ctx):
     lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .12 * s * t ** .9, folds, stride=.85, rows=15, blend=1.15, calf=.7, clear=.05)
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.05)
     put(piece, top, "cloth", facings=("top",), facing_depth=.025)
-    put(piece, R["edge_band"](lower, "bottom", .07 * s, .003), "trim", lining=None, band=(0, .07 * s))
-    put(piece, R["edge_band"](top, "top", .03 * s, .002), "trim", lining=None, band=(0, .03 * s))
+    put(piece, R["edge_band"](lower, "bottom", .07 * s, .003), "trim", lining=None)
+    put(piece, R["edge_band"](top, "top", .03 * s, .002), "trim", lining=None)
     for side in (1, -1):
         sl = R["sleeve"](body, lm, side, 18, -.2, 1.95, .011, lambda f: .004 + .016 * R["smooth"](.6, 1.6, f) * (1 - R["smooth"](1.8, 1.95, f)))
         put(piece, sl, "cloth", facings=("top",), facing_depth=.04)
-        put(piece, R["edge_band"](sl, "top", .045 * s, .0022), "trim", lining=None, band=(0, .045 * s))
+        put(piece, R["edge_band"](sl, "top", .045 * s, .0022), "trim", lining=None)
     seam(piece, top, 0)
     ctx["tunic.long"] = piece
     return piece
@@ -325,13 +330,13 @@ def dress(body, lm, ctx):
                        blend=1.15, calf=.7, clear=.065)
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.05)
     put(piece, top, "cloth", facings=("top",), facing_depth=.02)
-    put(piece, R["edge_band"](lower, "bottom", .06 * s, .003), "trim", lining=None, band=(0, .06 * s))
-    put(piece, R["edge_band"](top, "top", .022 * s, .002), "trim", lining=None, band=(0, .022 * s))
+    put(piece, R["edge_band"](lower, "bottom", .06 * s, .003), "trim", lining=None)
+    put(piece, R["edge_band"](top, "top", .022 * s, .002), "trim", lining=None)
     for side in (1, -1):
         sl = R["sleeve"](body, lm, side, 16, -.2, .98, .013, lambda f: .004 + .01 * R["smooth"](.4, .98, f))
         put(piece, sl, "cloth", facings=("top",), facing_depth=.02)
         # The cuff turned back over the sleeve shows its lining.
-        put(piece, R["edge_band"](sl, "top", .05 * s, .004), "lining", lining=None, band=(0, .05 * s))
+        put(piece, R["edge_band"](sl, "top", .05 * s, .004), "lining", lining=None)
     put(piece, R["front_strip"](top, .03 * s, .0015, skip_top=2), "trim", lining=None)
     eyelets(piece, top, .03 * s, .003, waist + .03 * s, lm["armpit"] - .01 * s, 6)
     ctx["dress"] = piece
@@ -356,7 +361,7 @@ def skirt(body, lm, ctx):
     band = R["Grid"](np.array([lower.P[-1] + [0, 0, -.004], lower.P[-1] + [0, 0, .035 * s]]), np.array([lower.W[-1]] * 2),
                      np.array([lower.centres[-1], lower.centres[-1] + [0, 0, .035 * s]]))
     band.P[1, :, :2] = band.P[0, :, :2]
-    put(piece, band, "trim", facings=("top",), facing_depth=.01, band=(0, .035 * s))
+    put(piece, band, "trim", facings=("top",), facing_depth=.01)
     rows = len(lower.P)
     put(piece, patch(body, lower, rows // 3, 52, max(2, rows // 5), 7, .002), "patch", lining=None)
     ctx["skirt"] = piece
@@ -372,7 +377,7 @@ def vest(body, lm, ctx):
     bottom = lm["pelvis"] - .04 * s
     grid = R["torso"](over, lm, 64, bottom, R["neck_round"](.06 * s, 0, .32), clearance=.008, ease=R["constant"](.003), collar=.02 * s)
     put(piece, grid, "cloth", facings=("bottom", "top"), facing_depth=.02)
-    put(piece, R["edge_band"](grid, "bottom", .025 * s, .002), "trim", lining=None, band=(0, .025 * s))
+    put(piece, R["edge_band"](grid, "bottom", .025 * s, .002), "trim", lining=None)
     put(piece, R["front_strip"](grid, .02 * s, .0015, skip_top=3), "trim", lining=None)
     eyelets(piece, grid, .045 * s, .004, bottom + .06 * s, lm["armpit"] - .02 * s, 5)
     seam(piece, grid, 0)
@@ -390,7 +395,7 @@ def bodice(body, lm, ctx):
     bottom = lm["pelvis"] - .02 * s
     grid = R["torso"](over, lm, 72, bottom, R["neck_scoop"](.11 * s, .9, .05 * s), clearance=.006, ease=R["constant"](.002), top_rows=4)
     put(piece, grid, "cloth", facings=("bottom", "top"), facing_depth=.015)
-    put(piece, R["edge_band"](grid, "top", .018 * s, .0015), "trim", lining=None, band=(0, .018 * s))
+    put(piece, R["edge_band"](grid, "top", .018 * s, .0015), "trim", lining=None)
     eyelets(piece, grid, .05 * s, .003, bottom + .05 * s, grid.P[-1, 36, 2] - .02 * s, 6)
     for col in (9, 27, 45, 63):
         seam(piece, grid, col, width=.005)
@@ -419,7 +424,7 @@ def apron(body, lm, ctx):
     lower = R["hanging_panel"](body, lm, layers, waist, hem, 1.0, 22, 9, .012, .55, flare=.02, folds=lambda a, t: folds(a * 3.2, t))
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.02)
     ties, _, _ = R["ring_band"](body, lm, layers, waist, .03 * s, .004)
-    put(piece, ties, "trim", lining=None, band=(0, .03 * s))
+    put(piece, ties, "trim", lining=None)
     put(piece, patch(body, lower, 2, 12, 3, 6, .002), "patch", lining=None)
     # Two hanging tie ends at the back.
     back = ties.P[:, 0].mean(0)
@@ -476,7 +481,7 @@ def coif(body, lm, ctx):
 
     grid, centre = head_shell(body, lm, "coif", low, 12, 48, .012 * s)
     put(piece, grid, "cloth", facings=("bottom",), facing_depth=.018)
-    put(piece, R["edge_band"](grid, "bottom", .016 * s, .002), "lining", lining=None, band=(0, .016 * s))
+    put(piece, R["edge_band"](grid, "bottom", .016 * s, .002), "lining", lining=None)
     seam(piece, grid, 0, rows=range(0, len(grid.P) - 1))
     seam(piece, grid, 24, rows=range(0, len(grid.P) - 1))
     # Ties from below each ear to a knot under the chin.
@@ -577,9 +582,9 @@ def sole(piece, body, grid, thickness, zone="sole", spread=.006):
     # The plate: rings shrinking to the centre, at the ground.
     plate = [lo + (np.array([c[0], c[1], 0]) - lo) * t for t in (0, .5, .85, 1)]
     cen = np.array([[c[0], c[1], .05]] * 4)
-    put(piece, R["Grid"](np.array(plate), np.array([w] * 4), cen), zone, lining=None)
+    put(piece, R["Grid"](np.array(plate), np.array([w] * 4), cen), zone, lining=None, planar=True)
     top = [hi + (np.array([c[0], c[1], thickness]) - hi) * t for t in (0, .6, 1)]
-    put(piece, R["Grid"](np.array(top), np.array([w] * 3), np.array([[c[0], c[1], -.05]] * 3)), zone, lining=None)
+    put(piece, R["Grid"](np.array(top), np.array([w] * 3), np.array([[c[0], c[1], -.05]] * 3)), zone, lining=None, planar=True)
 
 
 def shoe_upper(piece, body, lm, side, top, clearance, zone="leather"):
@@ -597,7 +602,7 @@ def shoes(body, lm, ctx):
     piece = R["Piece"](body, "footwear.shoes")
     for side in (1, -1):
         grid = shoe_upper(piece, body, lm, side, lm["ankle"] * .92, .013)
-        put(piece, R["edge_band"](grid, "top", .012 * s, .0015), "trim", lining=None, band=(0, .012 * s))
+        put(piece, R["edge_band"](grid, "top", .012 * s, .0015), "trim", lining=None)
         seam(piece, grid, 0, zone="leather")
         # The instep strap: across the front at two thirds of the shoe's height, with a buckle on the outside.
         r = len(grid.P) * 2 // 3
@@ -628,7 +633,7 @@ def ankleboots(body, lm, ctx):
     for side in (1, -1):
         top = lm["ankle"] + .055 * s
         grid = shoe_upper(piece, body, lm, side, top, .007)
-        put(piece, R["edge_band"](grid, "top", .03 * s, .004), "lining", lining=None, band=(0, .03 * s))
+        put(piece, R["edge_band"](grid, "top", .03 * s, .004), "lining", lining=None)
         seam(piece, grid, 0, zone="leather")
         put(piece, R["front_strip"](grid, .018 * s, .0015, z_min=lm["ankle"] * .55, skip_top=1), "leather", lining=None)
         eyelets(piece, grid, .026 * s, .002, lm["ankle"] * .7, top - .02 * s, 4, radius=.003)
@@ -659,7 +664,7 @@ def wraps(body, lm, ctx):
         put(piece, grid, "cloth", facings=("top",), facing_depth=.01)
         # The tie at the top: a narrow band crossed round the leg.
         band = R["edge_band"](grid, "top", .014 * s, .003)
-        put(piece, band, "trim", lining=None, band=(0, .014 * s))
+        put(piece, band, "trim", lining=None)
     return piece
 
 
