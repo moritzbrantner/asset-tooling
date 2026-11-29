@@ -19,6 +19,7 @@ import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
+import { RANGER_FEMALE_PROPORTIONS, reproportionDocument } from "../src/humanoid-proportions.js";
 import { addSecondaryChains, type SecondaryChain, type SecondaryChainSpec } from "../src/humanoid-secondary.js";
 import { buildKitPart, exportKitBundle, ktx2Asset, runKitCli, triangles, withKtx2Cache } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
@@ -148,6 +149,28 @@ async function pieceVariant(root: string, asset: AssetRef, node: string, specs: 
   return { glb, chains };
 }
 
+/**
+ * A catalogued outfit glTF with the adult woman's rest proportions applied (`RANGER_FEMALE_PROPORTIONS`). The recipe reads
+ * only the glTF and its buffer, so the texture references are dropped first; the buffer keeps its name.
+ */
+async function reproportionedSource({ gltf, buffer }: { gltf: Uint8Array; buffer: Uint8Array }, bufferUri: string) {
+  const json = JSON.parse(Buffer.from(gltf).toString("utf8"));
+  for (const key of ["images", "textures", "samplers"]) delete json[key];
+  for (const material of json.materials ?? []) {
+    for (const key of ["normalTexture", "occlusionTexture", "emissiveTexture"]) delete material[key];
+    delete material.pbrMetallicRoughness?.baseColorTexture;
+    delete material.pbrMetallicRoughness?.metallicRoughnessTexture;
+  }
+  const io = new NodeIO();
+  const document = await io.readJSON({ json, resources: { [bufferUri]: buffer } });
+  reproportionDocument(document, RANGER_FEMALE_PROPORTIONS);
+  const written = await io.writeJSON(document);
+  const resources = Object.values(written.resources);
+  if (resources.length !== 1) throw new Error("the reproportioned outfit must keep one buffer");
+  written.json.buffers![0]!.uri = bufferUri;
+  return { gltf: new Uint8Array(Buffer.from(JSON.stringify(written.json))), buffer: resources[0]! };
+}
+
 export async function buildResidentClothing({ outDir, log = () => {}, repositoryRoot = path.resolve(import.meta.dir, "..") }: { outDir: string; log?: (line: string) => void; repositoryRoot?: string }) {
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
@@ -169,7 +192,9 @@ export async function buildResidentClothing({ outDir, log = () => {}, repository
   for (const fit of CLOTHING_FIT_NAMES) {
     const { source } = CLOTHING_FITS[fit];
     log(`fit every piece to ${fit} (external.blender.script@1 resident clothing recipe)`);
-    const gltf = await bytesOf(named(`${source}.gltf`).id), buffer = await bytesOf(named(`${source}.bin`).id);
+    const raw = { gltf: await bytesOf(named(`${source}.gltf`).id), buffer: await bytesOf(named(`${source}.bin`).id) };
+    // #846: the adult woman is fitted on her figure's proportions (#561), as `humanoid.ranger.female` imports them.
+    const { gltf, buffer } = fit === "female" ? await reproportionedSource(raw, `${source}.bin`) : raw;
     const built = await buildKitPart(root, {
       workspace: path.join(root, "fits", fit), files: { "resident_clothing.py": recipe.bytes, "young_residents.py": young.bytes, [`${source}.gltf`]: gltf, [`${source}.bin`]: buffer },
       spec: createClothingSpec({ fit, scriptSha256: recipe.sha256, youngSha256: young.sha256, gltfSha256: sha256Bytes(gltf), bufferSha256: sha256Bytes(buffer), blenderVersion: recipe.blenderVersion }),

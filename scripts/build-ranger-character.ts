@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import pLimit from "p-limit";
 import { NodeIO, PropertyType, type Animation, type Document, type Node } from "@gltf-transform/core";
 import { cloneDocument, dedup, prune } from "@gltf-transform/functions";
-import { RANGER_FEMALE_PROPORTIONS, followHead, reproportionDocument, reproportionSockets, type RestChange } from "../src/humanoid-proportions.js";
+import { RANGER_FEMALE_PROPORTIONS, RANGER_MALE_STATURE, followHead, reproportionDocument, reproportionSockets, restStature, type RestChange } from "../src/humanoid-proportions.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, exportAssetBundle } from "../src/asset-bundle.js";
 import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "../src/asset-bundle-pack.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
@@ -871,7 +871,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
     const io = new NodeIO();
     const document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, imported)));
     if (document.getRoot().listSkins().length) restChange = reproportionDocument(document, RANGER_FEMALE_PROPORTIONS);
-    else followHead(document, restChange ?? (() => { throw new Error("import the rig before a head-mounted piece"); })());
+    else followHead(document, restChange ?? (() => { throw new Error("import the rig before a head-mounted piece"); })(), RANGER_FEMALE_PROPORTIONS);
     return (await storeAssetObject(root, { bytes: Buffer.from(await io.writeBinary(document)), kind: imported.kind, mediaType: imported.mediaType, metadata: imported.metadata })).asset;
   };
   /** The figure's sockets. The woman's follow her changed rest pose (#561). */
@@ -888,6 +888,9 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
   const head = single(await cachedSubset(root, { inputs: { source: body }, parameters: { ...RANGER_HEAD_RECIPE, keepMeshes: [...shape.headMeshes] } }));
   log("compose on the outfit skeleton (scene.compose.skinned.gltf@1)");
   const composed = single(await cachedCompose(root, { inputs: { skeleton: outfit, parts: [head] }, parameters: { policy: POLICY } }));
+  // #846: the figure's standing height at rest, hood off, declared as `stature` so a consumer keeps the woman shorter.
+  const statureMeters = restStature(await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, composed))), [RANGER_APPEARANCE[figure].hood]);
+  if (figure === "male" && Math.abs(statureMeters - RANGER_MALE_STATURE) > .005) throw new Error(`the man stands ${statureMeters} m, not RANGER_MALE_STATURE`);
   // #348: the facial variants are morph targets on the head part. The plain composition stays the clip-authoring
   // rig, armour fit target and level-of-detail source; the shipped characters carry the morph targets.
   log("face variants: shape keys in Blender (adapters/blender/face_variants.py), morph targets onto the head part (#348)");
@@ -1299,6 +1302,8 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
           head: FACE_MORPH_NODES.female[0], eyebrows: look.eyebrows }).builds,
         heights: { min: .91, max: 1.09, default: 1, apply: "uniform root scale" },
       } : {}),
+      stature: { meters: round4(statureMeters), ofMale: round4(statureMeters / RANGER_MALE_STATURE),
+        apply: "the rest height, hood off; fit every figure with one scale (collision height over the man's stature) so ofMale is kept" },
       physique: physiqueAppearance(figure,
         [RANGER_BUNDLE_VARIANT, "skin.light", ...kits.flatMap((kit) => kit.variants.map(({ variant }) => variant))],
         [...kits.map((kit) => `armor.${kit.kit}`), ...hair.map((item) => item.key)]),
