@@ -15,14 +15,13 @@ import pLimit from "p-limit";
 import { NodeIO, PropertyType, type Animation, type Document, type Node } from "@gltf-transform/core";
 import { cloneDocument, dedup, prune } from "@gltf-transform/functions";
 import { BODY_REGIONS, bodyRegionNode } from "../src/humanoid-body-regions.js";
-import { bodyRegionsAsset, rangerSourceImporter, withoutMeshes } from "./ranger-sources.ts";
+import { bodyRegionsAsset, buildArmor, rangerSourceImporter, withoutMeshes } from "./ranger-sources.ts";
 import { HUMANOID_BODY_MALE_STATURE, RANGER_FEMALE_PROPORTIONS, RANGER_MALE_STATURE, reproportionSockets, restStature } from "../src/humanoid-proportions.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, exportAssetBundle } from "../src/asset-bundle.js";
 import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "../src/asset-bundle-pack.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { canonicalJson } from "../src/canonical.js";
 import { validateHumanoidSocketDescriptor } from "../src/humanoid-sockets.js";
-import { generateAsset } from "../src/index.js";
 import { generationCacheStatistics } from "../src/core.js";
 import { useSharedGenerationCache } from "./generation-cache.ts";
 import {
@@ -47,7 +46,7 @@ import { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { RANGER_CLIP_FAMILIES, RANGER_SWORD_CLIPS, type ClipFamily, type ClipFamilyContext, type RangerSocket } from "../src/ranger-clips.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../src/image-rgba8.js";
 import { sha256Bytes } from "../src/hash.js";
-import { ARMOR_CLASS_HOODS, ARMOR_CLASS_MATERIAL, ARMOR_FACTION, ARMOR_FACTION_KITS, ARMOR_GREY_SKIN_KITS, ARMOR_KIT_LABELS, ARMOR_FEMALE_OUTFIT_KITS, ARMOR_OUTFIT_KITS, createArmorAssetSpec, readArmorRecipeSource, type ArmorKit, type ArmorOutfitKit, type ArmorOutput } from "../src/armor-recipes.js";
+import { ARMOR_CLASS_HOODS, ARMOR_CLASS_MATERIAL, ARMOR_FACTION, ARMOR_FACTION_KITS, ARMOR_GREY_SKIN_KITS, ARMOR_KIT_LABELS, ARMOR_FEMALE_OUTFIT_KITS, ARMOR_OUTFIT_KITS, type ArmorOutfitKit } from "../src/armor-recipes.js";
 import { FACE_MORPH_NODES, addFaceVariants, applyFaceVariants, faceAppearance } from "../src/face-variants.js";
 import { RANGER_OUTFIT_CHAINS, applySecondaryChains, type SecondaryChain } from "../src/humanoid-secondary.js";
 import { VARIETY_BEARDS, VARIETY_HAIRSTYLES, VARIETY_HEAD_SKIN_ENTRY, applyVarietyKeys, authorVarietyKeys, buildHeadSkins, varietyAppearance, physiqueAppearance } from "../src/male-variety.js";
@@ -797,25 +796,6 @@ async function reindexClip(root: string, extracted: AssetOperationResult, target
     bytes: Buffer.from(`${JSON.stringify(document)}\n`), kind: "animation", mediaType: single(extracted, "animation").mediaType,
     metadata: { operation: "clip-reindex-v1", clip, rigSha256: targetRig.sha256 },
   })).asset;
-}
-
-/** Fit one armour kit's plates or cloth to the base character (adapters/blender/armor.py) and import the GLB. */
-async function buildArmor(root: string, kit: ArmorKit, output: ArmorOutput, target: AssetRef) {
-  const source = await readArmorRecipeSource();
-  const workspace = path.join(root, "armor", `${kit}-${output}`);
-  await mkdir(workspace, { recursive: true });
-  await writeFile(path.join(workspace, "armor.py"), source.bytes);
-  // The recipe fits to the target's geometry and exports only its own pieces and materials: no target textures (#516).
-  const targetBytes = await withoutTextures(new Uint8Array(await resolveAssetObject(root, target)));
-  await writeFile(path.join(workspace, "target.glb"), targetBytes);
-  const spec = createArmorAssetSpec({ assetId: `armor.${kit}.${output}`, parameters: { schemaVersion: 1, kit, output },
-    scriptSha256: source.sha256, targetSha256: sha256Bytes(targetBytes), blenderVersion: source.blenderVersion });
-  const specPath = path.join(workspace, "asset.json");
-  await writeFile(specPath, `${canonicalJson(spec)}\n`);
-  const generated = await generateAsset(specPath);
-  const glb = (await storeAssetObject(root, { bytes: await readFile(path.join(workspace, "armor.glb")), kind: "mesh", mediaType: "model/gltf-binary" })).asset;
-  return { glb: single(await cachedImport(root, { inputs: { source: glb }, parameters: { policy: POLICY } })),
-    observations: (generated.receipt.observations as Json).script as Json };
 }
 
 /**

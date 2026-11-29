@@ -2,13 +2,18 @@
 // (scripts/build-ranger-character.ts) and the Ranger clothing kit (scripts/build-ranger-clothing.ts, #846). A kit reads
 // them here, not through the Ranger build, so a Ranger clip or outfit change does not rebuild it (#517).
 import path from "node:path";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
 import { prune } from "@gltf-transform/functions";
+import { createArmorAssetSpec, readArmorRecipeSource, type ArmorKit, type ArmorOutput } from "../src/armor-recipes.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
+import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
+import { withoutTextures } from "../src/gltf-without-textures.js";
+import { sha256Bytes } from "../src/hash.js";
+import { generateAsset } from "../src/index.js";
 import { bindToRest, splitBodyRegions } from "../src/humanoid-body-regions.js";
 import { RANGER_FEMALE_PROPORTIONS, followHead, reproportionDocument, type RestChange } from "../src/humanoid-proportions.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
@@ -89,6 +94,28 @@ export async function bodyRegionsAsset(root: string, source: AssetRef, headMeshe
   await document.transform(prune({ keepLeaves: true }));
   return (await storeAssetObject(root, { bytes: Buffer.from(await io.writeBinary(document)), kind: source.kind, mediaType: source.mediaType,
     metadata: { operation: "humanoid-body-regions-v1", source: source.sha256, rig: rig.sha256, largestMoveMeters: Math.round(moved * 1e5) / 1e5 } })).asset;
+}
+
+/**
+ * Fit one armour kit's plates or cloth to the base character `target` (adapters/blender/armor.py) and import the GLB.
+ * `workspace` names the folder under `<root>/armor` the recipe runs in (default `<kit>-<output>`).
+ */
+export async function buildArmor(root: string, kit: ArmorKit, output: ArmorOutput, target: AssetRef, workspaceName = `${kit}-${output}`) {
+  const source = await readArmorRecipeSource();
+  const workspace = path.join(root, "armor", workspaceName);
+  await mkdir(workspace, { recursive: true });
+  await writeFile(path.join(workspace, "armor.py"), source.bytes);
+  // The recipe fits to the target's geometry and exports only its own pieces and materials: no target textures (#516).
+  const targetBytes = await withoutTextures(new Uint8Array(await resolveAssetObject(root, target)));
+  await writeFile(path.join(workspace, "target.glb"), targetBytes);
+  const spec = createArmorAssetSpec({ assetId: `armor.${kit}.${output}`, parameters: { schemaVersion: 1, kit, output },
+    scriptSha256: source.sha256, targetSha256: sha256Bytes(targetBytes), blenderVersion: source.blenderVersion });
+  const specPath = path.join(workspace, "asset.json");
+  await writeFile(specPath, `${canonicalJson(spec)}\n`);
+  const generated = await generateAsset(specPath);
+  const glb = (await storeAssetObject(root, { bytes: await readFile(path.join(workspace, "armor.glb")), kind: "mesh", mediaType: "model/gltf-binary" })).asset;
+  return { glb: single(await cachedImport(root, { inputs: { source: glb }, parameters: { policy: POLICY } })),
+    observations: (generated.receipt.observations as Json).script as Json };
 }
 
 /** `composed` without the nodes of the named meshes (the outfit whose skeleton the generic body borrows, #846). */

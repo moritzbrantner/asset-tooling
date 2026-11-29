@@ -9,12 +9,13 @@
 // `ranger.dyed` (the green cloth as neutral shading, tinted by its base colour factor), so loot can recolour any piece.
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
-import { Logger, NodeIO, type Document, type Material, type Primitive } from "@gltf-transform/core";
+import { Logger, NodeIO, type Document } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { prune } from "@gltf-transform/functions";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { canonicalJson } from "../src/canonical.js";
+import { dyedAtlasOf, hsv, splitDyed } from "../src/dyed-atlas.js";
 import { BODY_REGIONS, bodyRegionNode, type BodyRegion } from "../src/humanoid-body-regions.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../src/image-rgba8.js";
 import { exportKitBundle, ktx2Asset, runKitCli, triangles, withKtx2Cache } from "../src/kit-bundle.js";
@@ -63,76 +64,16 @@ function single(result: AssetOperationResult, port = "output"): AssetRef {
   if (!output || Array.isArray(output)) throw new Error(`operation output '${port}' is missing`);
   return output;
 }
-const toLinear = (c: number) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
-const toSrgb = (c: number) => (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055);
-const round4 = (value: number) => Math.round(value * 1e4) / 1e4 + 0;
 
 /**
  * The green cloth of the Ranger atlas: texels whose hue is green (75°–170°) and that are saturated (HSV saturation over
- * 0.3) and not black. Returns the mask, the atlas with those texels as neutral shading (their linear luminance over the
- * cloth's 99th percentile, so the brightest fold is white) and the linear base colour factor that gives the painted
- * green back on average.
+ * 0.3) and not black, as neutral shading (src/dyed-atlas.ts), with the factor that gives the painted green back.
  */
 export function dyedAtlas(image: Rgba8Image) {
-  const { width, height, pixels } = image;
-  const mask = new Uint8Array(width * height);
-  const luminance: number[] = [];
-  for (let index = 0; index < width * height; index += 1) {
-    const r = pixels[index * 4]! / 255, g = pixels[index * 4 + 1]! / 255, b = pixels[index * 4 + 2]! / 255;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b);
-    if (max < .04 || (max - min) / max < .3) continue;
-    const hue = max === r ? 60 * (((g - b) / (max - min)) % 6) : max === g ? 60 * ((b - r) / (max - min) + 2) : 60 * ((r - g) / (max - min) + 4);
-    if (hue < 75 || hue > 170) continue;
-    mask[index] = 1;
-    luminance.push(.2126 * toLinear(r) + .7152 * toLinear(g) + .0722 * toLinear(b));
-  }
-  if (!luminance.length) throw new Error("the Ranger atlas has no green cloth");
-  const sorted = [...luminance].sort((a, b) => a - b);
-  const top = sorted[Math.floor(sorted.length * .99)]!;
-  const out = new Uint8Array(pixels);
-  const sum = [0, 0, 0];
-  let greySum = 0;
-  for (let index = 0; index < width * height; index += 1) {
-    if (!mask[index]) continue;
-    const linear = [0, 1, 2].map((c) => toLinear(pixels[index * 4 + c]! / 255));
-    const grey = Math.min(1, (.2126 * linear[0]! + .7152 * linear[1]! + .0722 * linear[2]!) / top);
-    const encoded = Math.round(toSrgb(grey) * 255);
-    out[index * 4] = out[index * 4 + 1] = out[index * 4 + 2] = encoded;
-    for (const c of [0, 1, 2]) sum[c]! += linear[c]!;
-    greySum += toLinear(encoded / 255);
-  }
-  const factor = sum.map((value) => round4(Math.min(1, value / greySum))) as [number, number, number];
-  return { mask, atlas: { width, height, pixels: out }, factor, texels: luminance.length };
-}
-
-/** Splits every primitive of `material` into its triangles on the dyed cloth (`dyed`) and the rest (`plain`). */
-function splitDyed(document: Document, material: Material, plain: Material, dyed: Material, mask: Uint8Array, size: { width: number; height: number }) {
-  const sample = (u: number, v: number) => {
-    const x = Math.min(size.width - 1, Math.max(0, Math.floor((u - Math.floor(u)) * size.width)));
-    const y = Math.min(size.height - 1, Math.max(0, Math.floor((v - Math.floor(v)) * size.height)));
-    return mask[y * size.width + x]!;
-  };
-  let dyedTriangles = 0;
-  for (const mesh of document.getRoot().listMeshes()) for (const primitive of [...mesh.listPrimitives()]) {
-    if (primitive.getMaterial() !== material) continue;
-    const uv = primitive.getAttribute("TEXCOORD_0")!, indices = primitive.getIndices()!;
-    const list = Array.from(indices.getArray()!), on: number[] = [], off: number[] = [];
-    const a: number[] = [], b: number[] = [], c: number[] = [];
-    for (let t = 0; t < list.length; t += 3) {
-      uv.getElement(list[t]!, a); uv.getElement(list[t + 1]!, b); uv.getElement(list[t + 2]!, c);
-      // The centroid and the three corners vote; ties go to the cloth as painted.
-      const votes = sample((a[0]! + b[0]! + c[0]!) / 3, (a[1]! + b[1]! + c[1]!) / 3) + sample(a[0]!, a[1]!) + sample(b[0]!, b[1]!) + sample(c[0]!, c[1]!);
-      (votes >= 3 ? on : off).push(list[t]!, list[t + 1]!, list[t + 2]!);
-    }
-    dyedTriangles += on.length / 3;
-    const withIndices = (target: Primitive, triangles: number[], into: Material) => target.setMaterial(into).setIndices(document.createAccessor()
-      .setType("SCALAR").setArray(new Uint32Array(triangles)).setBuffer(indices.getBuffer()));
-    if (!on.length) { withIndices(primitive, off, plain); continue; }
-    if (!off.length) { withIndices(primitive, on, dyed); continue; }
-    withIndices(primitive, off, plain);
-    mesh.addPrimitive(withIndices(primitive.clone(), on, dyed));
-  }
-  return dyedTriangles;
+  return dyedAtlasOf(image, (r, g, b) => {
+    const { hue, saturation, value } = hsv(r, g, b);
+    return value >= .04 && saturation >= .3 && hue >= 75 && hue <= 170;
+  }, "Ranger");
 }
 
 export async function buildRangerClothing({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
