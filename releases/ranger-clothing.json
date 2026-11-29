@@ -1,0 +1,12 @@
+{
+  "note": "#846: the Ranger's outfit as separate per-slot pieces (hood, tunic, pauldron, bracers, belts, trousers, boots) fitted to both generic bodies (humanoid-body-male, humanoid-body-female), with the bodies' age, build and physique morph targets, over two shared materials of one atlas (ranger.cloth, and the tintable ranger.dyed). The budget is just above the first local build (2026-11-29): 2 materials, 2.1 MB texture memory and a 14.2 MB download for the 14 variants.",
+  "script": "scripts/build-ranger-clothing.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "budget": {
+    "materials": 2,
+    "textureMemoryMB": 3,
+    "downloadMB": 15
+  }
+}

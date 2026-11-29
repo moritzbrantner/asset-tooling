@@ -1,0 +1,18 @@
+{
+  "note": "#846: the generic male body in underwear on the Ranger's rig, split into body regions, with the Ranger's clips, sockets, face, physique and hair and no clothes; the clothing kits dress it. It is the Ranger figure build's body product, so like humanoid-ranger-male it authors every clip. The budget is just above the first local build (2026-11-29): 25 materials (22 of them the painted head skins), 37.6 MB texture memory and a 39.0 MB download, most of it the clips.",
+  "script": "scripts/build-humanoid-body-release.ts",
+  "blender": true,
+  "lfs": true,
+  "processor": "three-d-animation-retarget",
+  "ktx": true,
+  "timeoutMinutes": 240,
+  "args": [
+    "--figure",
+    "male"
+  ],
+  "budget": {
+    "materials": 25,
+    "textureMemoryMB": 38,
+    "downloadMB": 40
+  }
+}
