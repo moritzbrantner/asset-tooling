@@ -1,6 +1,6 @@
 # Generic human bodies
 
-The generic human bodies of [#846](https://github.com/moritzbrantner/asset-tooling/issues/846) are the two figures every class and resident is dressed on: a man and a woman in underwear, with no class clothing baked in. They are the rolling releases `humanoid-body-male` and `humanoid-body-female` (bundle keys `humanoid.body.male` and `humanoid.body.female`), laid out file by file like the Ranger figures ([release-downloads.md](release-downloads.md)). Clothing comes from the clothing kits, first the [Ranger clothing kit](ranger-clothing.md).
+The generic human bodies of [#846](https://github.com/moritzbrantner/asset-tooling/issues/846) are the two figures every class and resident is dressed on: a man and a woman in underwear, with no class clothing baked in. They are the rolling releases `humanoid-body-male` and `humanoid-body-female` (bundle keys `humanoid.body.male` and `humanoid.body.female`), laid out file by file like the Ranger figures ([release-downloads.md](release-downloads.md)). Clothing comes from the [humanoid garment library](humanoid-clothing.md) ([Dressing a body](#dressing-a-body)).
 
 ```sh
 ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB=<absolute 3d-lab checkout> ASSET_TOOLING_KTX=<ktx CLI> bun scripts/build-humanoid-body-release.ts --out <directory> --figure male|female
@@ -20,7 +20,7 @@ Each body is the `body` product of the Ranger figure build ([`build-ranger-chara
 - **Equipment:** the [humanoid equipment kit](humanoid-equipment.md) (`equipmentKit`), on the Ranger's sockets.
 - **Clips:** the Ranger's whole clip set, one entry and one download per clip family, as on the Ranger figures.
 
-The `humanoid-appearance` descriptor is the Ranger's without the outfits: `skins`, `face`, `builds`/`ages`/`heights`/`skinTones`/`headSkins` (male), `builds`/`heights` (female), `physique`, `stature`, `hair` or `hairKit`, `equipmentKit`, and two new fields: `bodyRegions` (`[{ id, node }]`) and `clothingKits` (`[{ release: "ranger-clothing" }]`). It has no `outfits`, `presets` or `outfit.hood` part. The sockets attachment is the Ranger's under the body's character key.
+The `humanoid-appearance` descriptor is the Ranger's without the outfits: `skins`, `face`, `builds`/`ages`/`heights`/`skinTones`/`headSkins` (male), `builds`/`heights` (female), `physique`, `stature`, `hair` or `hairKit`, `equipmentKit`, and two new fields: `bodyRegions` (`[{ id, node }]`) and `clothingKits` (`[{ release: "humanoid-clothing" }]`). It has no `outfits`, `presets` or `outfit.hood` part. The sockets attachment is the Ranger's under the body's character key.
 
 ## Rest pose and stature
 
@@ -30,14 +30,24 @@ The man's Universal Base Characters body rests 2.4 cm wider at the hips and 2 cm
 
 ## Cost and review
 
-Measured on the first local builds (2026-11-29), `report-kit-costs`: the man 25 materials (22 of them the painted head skins), 37.6 MB of texture memory and a 39.0 MB download; the woman 3 materials, 5.4 MB and 38.9 MB. Most of each download is the clips. The `budget`s in `releases/humanoid-body-<figure>.json` sit just above. The bodies alone and dressed are in [`review/ranger-clothing/`](../review/ranger-clothing/).
+Measured on the first local builds (2026-11-29), `report-kit-costs`: the man 25 materials (22 of them the painted head skins), 37.6 MB of texture memory and a 39.0 MB download; the woman 3 materials, 5.4 MB and 38.9 MB. Most of each download is the clips. The `budget`s in `releases/humanoid-body-<figure>.json` sit just above. The bodies alone and dressed are in [`review/ranger-clothing/`](../review/ranger-clothing/) (#848) and [`review/humanoid-clothing/`](../review/humanoid-clothing/).
+
+
+## Dressing a body
+
+A body wears garment meshes from the [humanoid garment library](humanoid-clothing.md) (mmorpg#1338): one rig, shared clips, and garments as three independent axes, a mesh, a texture per material zone and a colour per zone. What a character wears names one of each; the assets hold no outfits.
+
+1. **Mesh:** load the variant of the body's figure (`humanoid-clothing.<mesh>/male` or `/female`), bind its joints to the body's by name and let the body's clips drive it. Wear at most one mesh per slot.
+2. **Hide:** while it is worn, stop drawing the `body.<region>` nodes the variant `hides` and the parts it `forcesOff` (the hood forces the hair off).
+3. **Morph:** set the body's age, build and physique weights on the mesh's targets of the same names.
+4. **Texture and colour per zone:** each zone (a primitive whose material is named after its family: `cloth`, `leather` or `metal`) samples one layer of its family's texture array (`humanoid-clothing.textures.<family>`, in the descriptor's `families[].textures` order) at `TEXCOORD_0 / metresPerTile` (its UVs are in metres) and multiplies it by a palette colour (linear RGB) through its family's tint channel.
 
 ## Migrating from the Ranger figures (mmorpg#1332)
 
 The `humanoid-ranger-male` and `humanoid-ranger-female` releases stay as they are and keep building, so a consumer switches when it is ready. To switch:
 
-1. Fetch `humanoid-body-<figure>` and `ranger-clothing` file by file, as `scripts/fetch-bundles.sh` fetches the Ranger figures (the index is `humanoid-body-<figure>.index.json`).
+1. Fetch `humanoid-body-<figure>` and `humanoid-clothing` file by file, as `scripts/fetch-bundles.sh` fetches the Ranger figures (the index is `humanoid-body-<figure>.index.json`).
 2. Load `humanoid.body.<figure>/default` (or `skin.light`) instead of the Ranger's `default`; the clips (`humanoid.body.<figure>.clips.<family>.glb`), sockets and `humanoid-clips` are the same by joint name.
-3. Dress it: add each worn piece's variant for the figure (`ranger-clothing.<piece>/<figure>`), bind its joints by name, hide the `body.<region>` nodes the piece's `hides` names and, for the hood, the hair. Set the body's morph weights on the pieces too.
-4. The Ranger archer is all seven Ranger pieces. The other Ranger outfit variants (the Peasant-based class outfits, the knight, the residents) have no body-based equivalent yet: keep reading them from the Ranger releases until their clothing kits exist.
+3. Dress it as above ([Dressing a body](#dressing-a-body)); the merge into one draw per family and the appearance cache are mmorpg#1338 (e).
+4. The Ranger archer is the seven `ranger.*` meshes with wool, leather and iron in forest green, saddle brown and iron ([`review/humanoid-clothing/examples.json`](../review/humanoid-clothing/examples.json)). The `ranger-clothing` kit of #848 is replaced by the library and no longer builds. The other Ranger outfit variants (the Peasant-based class outfits, the knight, the residents) have no library meshes yet: keep reading them from the Ranger releases until they do.
 5. Scale every figure by one factor, the collision height over the man's `stature.meters`, so the woman keeps `ofMale` (#846).

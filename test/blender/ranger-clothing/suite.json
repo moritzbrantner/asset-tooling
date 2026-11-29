@@ -1,9 +1,0 @@
-{
-  "note": "The Ranger clothing kit (#846): both figures' Ranger outfit and Universal Base Characters body from the catalog, one male_variety run each.",
-  "timeout": 25,
-  "ktx": true,
-  "lfs": [
-    "assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**",
-    "assets/canonical/quaternius.universal-base-characters-standard.*/**"
-  ]
-}

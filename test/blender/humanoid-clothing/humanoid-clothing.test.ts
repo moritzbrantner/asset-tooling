@@ -1,0 +1,121 @@
+// The humanoid garment library (docs/humanoid-clothing.md, #846, mmorpg#1338): its three axes are independent data (the
+// meshes, the textures by family, the palette), the zone rule reads the outfits' paintings, and the recipe builds a
+// verified gltf-resources-v1 bundle of every garment mesh on both generic bodies' rig (untextured, one material per
+// zone, UVs in metres, the bodies' morph targets) and of each family's texture layers, within the budget. The build
+// skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+import test from "node:test";
+import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
+import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
+import { BODY_REGIONS, bodyRegionNode } from "../../../src/humanoid-body-regions.js";
+import { FEMALE_VARIETY_MORPH_TARGETS, VARIETY_BODY_TARGETS } from "../../../src/male-variety.js";
+import { buildHumanoidClothing, neutralShade } from "../../../scripts/build-humanoid-clothing.ts";
+import { CLOTHING_JOINT_COUNT } from "../../../scripts/clothing-fit.ts";
+import {
+  GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_SLOTS, GARMENT_TEXTURES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT, HUMANOID_CLOTHING_RELEASE,
+  TEXTURES_VARIANT, familyTexturesKey, garmentMeshKey, zoneOf,
+} from "../../../scripts/humanoid-clothing-library.ts";
+import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
+
+const examples = JSON.parse(await readFile(new URL("../../../review/humanoid-clothing/examples.json", import.meta.url), "utf8"));
+
+test("meshes, textures and colours are three independent axes", () => {
+  assert.equal(HUMANOID_CLOTHING_RELEASE, "humanoid-clothing", "one rolling release, never numbered");
+  const regions = new Set<string>(BODY_REGIONS.map(({ id }) => id));
+  for (const mesh of GARMENT_MESHES) {
+    assert.ok((GARMENT_SLOTS as readonly string[]).includes(mesh.slot), mesh.id);
+    for (const figure of ["male", "female"] as const) for (const region of mesh.hides[figure]) assert.ok(regions.has(region), `${mesh.id}: ${region}`);
+  }
+  const families = GARMENT_FAMILIES.map(({ id }) => id) as string[];
+  assert.deepEqual(GARMENT_FAMILIES.map(({ tint }) => tint), [1, 2, 3], "one tint channel per family, at most three");
+  for (const texture of GARMENT_TEXTURES) assert.ok(families.includes(texture.family) && texture.metresPerTile > 0, texture.id);
+  for (const family of families) assert.ok(GARMENT_TEXTURES.some((texture) => texture.family === family), `${family} has textures`);
+  for (const colour of GARMENT_PALETTE) assert.ok(colour.rgb.every((value) => value >= 0 && value <= 1), colour.id);
+  // The example items are review data: each names a mesh, and per zone a texture of the zone's family and a palette colour.
+  const textures = new Map<string, string>(GARMENT_TEXTURES.map(({ id, family }) => [id, family]));
+  const palette = new Set<string>(GARMENT_PALETTE.map(({ id }) => id));
+  for (const item of examples.items) {
+    for (const mesh of item.meshes) assert.ok(GARMENT_MESHES.some(({ id }) => id === mesh), `${item.id}: ${mesh}`);
+    const zones = [item.zones, ...Object.values(item.perMesh ?? {})] as Record<string, { texture: string; colour: string }>[];
+    for (const spec of zones) for (const [zone, { texture, colour }] of Object.entries(spec)) {
+      assert.equal(textures.get(texture), zone, `${item.id}: ${texture} is a ${zone} texture`);
+      assert.ok(palette.has(colour), `${item.id}: ${colour}`);
+    }
+  }
+});
+
+test("the outfits' paintings map to material zones", () => {
+  assert.equal(zoneOf(.2, .35, .12), "cloth", "the Ranger's green");
+  assert.equal(zoneOf(.6, .56, .44), "cloth", "the Peasant's linen");
+  assert.equal(zoneOf(.4, .22, .1), "leather", "brown leather");
+  assert.equal(zoneOf(.18, .1, .05, true), "cloth", "brown wool on a mesh whose browns are cloth");
+  assert.equal(zoneOf(.7, .72, .74), "metal", "a buckle");
+});
+
+test("a texture's colour becomes neutral shading", () => {
+  const { image, meanShade } = neutralShade({ width: 2, height: 1, pixels: Uint8Array.from([200, 180, 140, 255, 100, 90, 70, 255]) });
+  assert.equal(image.pixels[0], image.pixels[1]);
+  assert.equal(image.pixels[1], image.pixels[2]);
+  assert.ok(image.pixels[0]! > image.pixels[4]!, "keeps its relative shading");
+  assert.ok(meanShade > 0 && meanShade <= 1);
+});
+
+test("the recipe builds a verified library of every mesh on both bodies and every texture layer", {
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_500_000,
+}, async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "humanoid-clothing-"));
+  try {
+    const built = await buildHumanoidClothing({ outDir });
+    await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
+    const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
+    const families = GARMENT_FAMILIES.map(({ id }) => id);
+    assert.deepEqual([...new Set(manifest.assets.map((entry) => entry.key))].sort(),
+      [...GARMENT_MESHES.map(({ id }) => garmentMeshKey(id)), ...families.map((family) => familyTexturesKey(family))].sort());
+    const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, garmentMeshKey(GARMENT_MESHES[0].id), "male", HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
+    assert.deepEqual(descriptor.regions, BODY_REGIONS.map(({ id }) => bodyRegionNode(id)));
+    assert.equal(descriptor.looks, undefined, "no combinations in the library");
+    for (const mesh of descriptor.meshes) {
+      assert.deepEqual(mesh.variants.map((variant: { variant: string }) => variant.variant), ["male", "female"]);
+      assert.ok(mesh.zones.length >= 1 && mesh.zones.every((zone: { family: string }) => families.includes(zone.family as never)), mesh.id);
+    }
+    for (const [key, document] of built.documents) {
+      const figure = key.split("/")[1]!;
+      const skins = document.getRoot().listSkins();
+      assert.equal(skins.length, 1, `${key}: one skin`);
+      assert.equal(skins[0]!.listJoints().length, CLOTHING_JOINT_COUNT, `${key}: the one humanoid rig`);
+      assert.equal(document.getRoot().listTextures().length, 0, `${key}: a mesh carries no textures`);
+      for (const material of document.getRoot().listMaterials()) assert.ok(families.includes(material.getName() as never), `${key}: zone material ${material.getName()}`);
+      for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+        assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TEXCOORD_0"), `${key}: COLOR_0 and TEXCOORD_0`);
+        // UVs in metres: the faces' UV area matches their area at rest.
+        const uv = primitive.getAttribute("TEXCOORD_0")!, position = primitive.getAttribute("POSITION")!, indices = primitive.getIndices()!.getArray()!;
+        let areaUv = 0, area3 = 0;
+        const p = [[], [], []] as number[][], q = [[], [], []] as number[][];
+        for (let t = 0; t < indices.length; t += 3) {
+          for (const k of [0, 1, 2]) { position.getElement(indices[t + k]!, p[k]!); uv.getElement(indices[t + k]!, q[k]!); }
+          const e1 = [0, 1, 2].map((c) => p[1]![c]! - p[0]![c]!), e2 = [0, 1, 2].map((c) => p[2]![c]! - p[0]![c]!);
+          area3 += Math.hypot(e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!) / 2;
+          areaUv += Math.abs((q[1]![0]! - q[0]![0]!) * (q[2]![1]! - q[0]![1]!) - (q[2]![0]! - q[0]![0]!) * (q[1]![1]! - q[0]![1]!)) / 2;
+        }
+        if (indices.length >= 150) assert.ok(areaUv > area3 * .5 && areaUv < area3 * 2, `${key}: UVs in metres (${areaUv} m² of UV for ${area3} m²)`);
+        const targets = mesh.getExtras().targetNames as string[] | undefined;
+        const expected = figure === "female" ? FEMALE_VARIETY_MORPH_TARGETS : VARIETY_BODY_TARGETS;
+        assert.ok(targets && expected.filter((name) => VARIETY_BODY_TARGETS.includes(name)).every((name) => targets.includes(name)), `${key}: the body's build and physique targets`);
+      }
+    }
+    for (const [family, document] of built.textureDocuments) {
+      const names = document.getRoot().listMaterials().map((material) => material.getName());
+      assert.deepEqual(names, GARMENT_TEXTURES.filter((texture) => texture.family === family).map(({ id }) => id), `${family}: layers in array order`);
+      for (const material of document.getRoot().listMaterials()) assert.ok(material.getBaseColorTexture() && material.getNormalTexture(), `${family}/${material.getName()}`);
+    }
+    assert.ok(manifest.assets.some((entry) => entry.key === familyTexturesKey("cloth") && entry.variant === TEXTURES_VARIANT));
+    const budget = KIT_BUDGETS[HUMANOID_CLOTHING_RELEASE];
+    assert.ok(budget, "the release declares a budget");
+    assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), budget), []);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+});

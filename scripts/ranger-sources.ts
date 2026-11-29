@@ -1,5 +1,5 @@
 // The Ranger figures' sources as the builds fitted to them import them: the Ranger figure and generic body build
-// (scripts/build-ranger-character.ts) and the Ranger clothing kit (scripts/build-ranger-clothing.ts, #846). A kit reads
+// (scripts/build-ranger-character.ts) and the humanoid garment library (scripts/clothing-fit.ts, #846). A kit reads
 // them here, not through the Ranger build, so a Ranger clip or outfit change does not rebuild it (#517).
 import path from "node:path";
 import { readFile } from "node:fs/promises";

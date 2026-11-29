@@ -1,0 +1,136 @@
+// The humanoid garment library (#846, mmorpg#1338, docs/humanoid-clothing.md): its three independent axes, as data.
+// - Meshes: garment shapes, each fitted once to the one humanoid rig and both generic bodies, with material zones (each
+//   in one material family, tinted through one tint channel) and the body regions they hide.
+// - Textures: reusable tileable surfaces, one layer each in their family's texture array; any zone of a family can wear
+//   any texture of it.
+// - Colours: a shared palette of tints, applied through a zone's tint channel.
+// What a character wears (a mesh, a texture per zone and colours) is item data in the game, not part of the library.
+// scripts/build-humanoid-clothing.ts builds it; nothing here touches Blender.
+import type { BodyRegion } from "../src/humanoid-body-regions.js";
+import type { RangerFigure } from "../src/ranger-figure.js";
+
+/** One rolling release (Atlas Decision 7.1.5), never numbered. */
+export const HUMANOID_CLOTHING_RELEASE = "humanoid-clothing";
+export const HUMANOID_CLOTHING_TAR_NAME = "humanoid-clothing.kit.tar";
+export const HUMANOID_CLOTHING_DESCRIPTOR_SCHEMA = "humanoid-garment-library-v1";
+export const HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT = "humanoid-clothing-descriptor";
+export const garmentMeshKey = (mesh: string) => `humanoid-clothing.${mesh}`;
+export const familyTexturesKey = (family: string) => `humanoid-clothing.textures.${family}`;
+export const TEXTURES_VARIANT = "default";
+/** Texture layer edge, in pixels (base colour and normal map). */
+export const TEXTURE_SIZE = 512;
+
+/** The equipment slots (docs/armor-recipes.md#equipment-slots-and-tints-820). */
+export const GARMENT_SLOTS = ["helm", "chest", "overgarment", "shoulders", "arms", "gloves", "belt", "legs", "boots"] as const;
+export type GarmentSlot = (typeof GARMENT_SLOTS)[number];
+
+/**
+ * The material families, each one texture array set (base colour and normal map) and one draw once a character's
+ * garments are merged (mmorpg#1338). A zone of a family is tinted through that family's tint channel.
+ */
+export const GARMENT_FAMILIES = [
+  { id: "cloth", tint: 1 },
+  { id: "leather", tint: 2 },
+  { id: "metal", tint: 3 },
+] as const;
+export type GarmentFamily = (typeof GARMENT_FAMILIES)[number]["id"];
+
+/**
+ * The textures, in each family's array order: tileable surfaces painted by adapters/blender/garment_textures.py (the
+ * resident clothing recipe's tile painters, #560), neutral in colour, with how many metres one tile covers on a garment
+ * and the family's roughness and metalness.
+ */
+export const GARMENT_TEXTURES = [
+  { id: "wool", family: "cloth", label: "Twill wool", metresPerTile: .7, roughness: .92, metallic: 0 },
+  { id: "wool.poor", family: "cloth", label: "Faded, patched and darned wool", metresPerTile: .7, roughness: .95, metallic: 0 },
+  { id: "wool.fine", family: "cloth", label: "Fine wool", metresPerTile: .7, roughness: .88, metallic: 0 },
+  { id: "linen", family: "cloth", label: "Plain-woven linen", metresPerTile: .5, roughness: .85, metallic: 0 },
+  { id: "linen.poor", family: "cloth", label: "Worn, patched linen", metresPerTile: .5, roughness: .9, metallic: 0 },
+  { id: "linen.fine", family: "cloth", label: "Fine linen", metresPerTile: .5, roughness: .8, metallic: 0 },
+  { id: "leather", family: "leather", label: "Grained leather", metresPerTile: .5, roughness: .62, metallic: 0 },
+  { id: "leather.dark", family: "leather", label: "Dark, scorched leather", metresPerTile: .5, roughness: .66, metallic: 0 },
+  { id: "brass", family: "metal", label: "Brass", metresPerTile: .1, roughness: .38, metallic: 1 },
+  { id: "iron", family: "metal", label: "Hammered iron", metresPerTile: .15, roughness: .48, metallic: 1 },
+] as const satisfies readonly { id: string; family: GarmentFamily; label: string; metresPerTile: number; roughness: number; metallic: number }[];
+export type GarmentTexture = (typeof GARMENT_TEXTURES)[number];
+
+/**
+ * The colour palette: linear RGB tints a zone's texture is multiplied by. Plant dyes and undyed cloth after the
+ * resident clothing's dyes (#560), the Ranger's and the Peasant's painted colours, leathers and metals.
+ */
+export const GARMENT_PALETTE = [
+  { id: "undyed", label: "Undyed", rgb: [.72, .66, .55] },
+  { id: "linen", label: "Linen", rgb: [.62, .56, .42] },
+  { id: "madder", label: "Madder red", rgb: [.42, .07, .045] },
+  { id: "woad", label: "Woad blue", rgb: [.05, .1, .26] },
+  { id: "weld", label: "Weld yellow", rgb: [.6, .44, .08] },
+  { id: "forest", label: "Forest green", rgb: [.035, .075, .022] },
+  { id: "moss", label: "Moss green", rgb: [.08, .1, .035] },
+  { id: "walnut", label: "Walnut brown", rgb: [.11, .065, .035] },
+  { id: "charcoal", label: "Charcoal", rgb: [.035, .033, .032] },
+  { id: "ash", label: "Ash grey", rgb: [.3, .3, .29] },
+  { id: "tan", label: "Tan leather", rgb: [.32, .18, .075] },
+  { id: "saddle", label: "Saddle brown", rgb: [.15, .072, .032] },
+  { id: "black", label: "Black leather", rgb: [.04, .03, .025] },
+  { id: "brass", label: "Brass", rgb: [.9, .68, .3] },
+  { id: "iron", label: "Iron", rgb: [.55, .55, .55] },
+  { id: "steel", label: "Steel", rgb: [.85, .87, .9] },
+] as const satisfies readonly { id: string; label: string; rgb: readonly [number, number, number] }[];
+
+/**
+ * The garment meshes, in entry order: their slot, the catalogued outfit meshes each figure's mesh is cut from
+ * (docs/humanoid-sources.md), the body regions each figure's mesh covers (hidden while worn) and what else it forces
+ * off. Their faces get their material zone from the outfit's painting under them (`zoneOf`); `brownIsCloth` marks a
+ * mesh whose browns are wool rather than leather. The Ranger meshes are the #848 Ranger clothing kit's pieces. The man's
+ * Peasant shirt has short sleeves and leather wraps at the elbows over his bare forearms (the outfit's own skin goes, so
+ * the body's forearms and hands show); the woman's is a leather bodice over linen sleeves and work gloves.
+ */
+export const GARMENT_MESHES = [
+  { id: "ranger.hood", label: "Ranger's hood", slot: "helm", outfit: "ranger", meshes: { male: ["Male_Ranger_Head_Hood"], female: ["Female_Ranger_Head_Hood"] },
+    hides: { male: [], female: [] }, forcesOff: ["hair"] },
+  { id: "ranger.tunic", label: "Ranger's tunic", slot: "chest", outfit: "ranger", meshes: { male: ["Male_Ranger_Body", "Male_Ranger_Arms"], female: ["Female_Ranger_Body", "Female_Ranger_Arms"] },
+    hides: { male: ["torso", "upperarms", "forearms"], female: ["torso", "upperarms", "forearms"] } },
+  { id: "ranger.pauldron", label: "Ranger's pauldron", slot: "shoulders", outfit: "ranger", meshes: { male: ["Male_Ranger_Acc_Pauldron"], female: ["Female_Ranger_Acc_Pauldrons"] },
+    hides: { male: [], female: [] } },
+  { id: "ranger.bracers", label: "Ranger's bracers", slot: "arms", outfit: "ranger", meshes: { male: ["Male_Ranger_Arms_Bracer"], female: ["Female_Ranger_Arms_Bracer"] },
+    hides: { male: [], female: [] } },
+  { id: "ranger.belts", label: "Ranger's belts", slot: "belt", outfit: "ranger",
+    meshes: { male: ["Male_Ranger_Body_Belt_1", "Male_Ranger_Body_Belt_1.001"], female: ["Female_Ranger_Body_Belt_1", "Female_Ranger_Body_Belt_2"] }, hides: { male: [], female: [] } },
+  { id: "ranger.trousers", label: "Ranger's trousers", slot: "legs", outfit: "ranger", meshes: { male: ["Male_Ranger_Legs"], female: ["Female_Ranger_Legs"] },
+    hides: { male: ["hips", "thighs"], female: ["hips", "thighs"] } },
+  { id: "ranger.boots", label: "Ranger's boots", slot: "boots", outfit: "ranger", meshes: { male: ["Male_Ranger_Feet_Boots"], female: ["Female_Ranger_Feet"] },
+    hides: { male: ["shins", "feet"], female: ["shins", "feet"] } },
+  { id: "peasant.shirt", label: "Peasant shirt", slot: "chest", outfit: "peasant", meshes: { male: ["Male_Peasant_Body", "Male_Peasant_Arms"], female: ["Female_Peasant_Body", "Female_Peasant_Arms"] },
+    hides: { male: ["torso", "upperarms"], female: ["torso", "upperarms", "forearms", "hands"] } },
+  { id: "peasant.trousers", label: "Peasant trousers", slot: "legs", outfit: "peasant", meshes: { male: ["Male_Peasant_Legs"], female: ["Female_Peasant_Legs"] },
+    hides: { male: ["hips", "thighs"], female: ["hips", "thighs"] }, brownIsCloth: true },
+  { id: "peasant.boots", label: "Peasant boots", slot: "boots", outfit: "peasant", meshes: { male: ["Male_Peasant_Feet"], female: ["Female_Peasant_Feet"] },
+    hides: { male: ["shins", "feet"], female: ["shins", "feet"] } },
+] as const satisfies readonly {
+  id: string; label: string; slot: GarmentSlot; outfit: "ranger" | "peasant"; meshes: Record<RangerFigure, readonly string[]>; hides: Record<RangerFigure, readonly BodyRegion[]>;
+  forcesOff?: readonly string[]; brownIsCloth?: boolean;
+}[];
+export type GarmentMesh = (typeof GARMENT_MESHES)[number];
+/** The outfits' painted atlases the zones are read from. */
+export const OUTFIT_ATLASES = { ranger: "T_Ranger_BaseColor.png", peasant: "T_Peasant_BaseColor.png" } as const;
+
+/**
+ * A painted texel's material zone: the Ranger's greens and the Peasant's undyed linen are cloth; light, unsaturated
+ * greys are metal (buckles, rings, studs); every other colour, the browns, is leather, or cloth on a mesh whose browns
+ * are wool (`brownIsCloth`). Channels are 0–1 sRGB.
+ */
+export function zoneOf(r: number, g: number, b: number, brownIsCloth = false): GarmentFamily {
+  const { hue, saturation, value } = hsv(r, g, b);
+  if (saturation >= .25 && hue >= 60 && hue <= 170) return "cloth";
+  if (value > .45 && saturation >= .06 && saturation <= .35 && hue >= 25 && hue <= 75) return "cloth";
+  if (saturation < .2 && value > .35) return "metal";
+  return brownIsCloth ? "cloth" : "leather";
+}
+
+/** A texel's HSV hue (degrees), saturation and value, from 0–1 sRGB channels. */
+export function hsv(r: number, g: number, b: number) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const chroma = max - min;
+  const hue = chroma === 0 ? 0 : max === r ? 60 * (((g - b) / chroma) % 6) : max === g ? 60 * ((b - r) / chroma + 2) : 60 * ((r - g) / chroma + 4);
+  return { hue: hue < 0 ? hue + 360 : hue, saturation: max === 0 ? 0 : chroma / max, value: max };
+}
