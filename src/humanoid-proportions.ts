@@ -13,14 +13,21 @@ const FINGERS = ["index", "middle", "ring", "pinky", "thumb"];
 const MAIN_CHILD: Record<string, string> = { root: "pelvis", pelvis: "spine_01", spine_03: "neck_01", hand_l: "middle_01_l", hand_r: "middle_01_r" };
 
 /**
- * The length that brings the woman's Head joint to 1.463 m (now 1.549 m): 1.70 m tall with her head unchanged, against the
- * men's 1.84 m. `test/hydrated/humanoid-proportions.test.ts` measures it on the real rig.
+ * The length that brings the woman's Head joint to 1.476 m (from 1.549 m): 1.69 m to the crown, 93% of the man's 1.82 m.
+ * `test/hydrated/humanoid-proportions.test.ts` measures it on the real rig.
  */
-export const RANGER_FEMALE_BODY_LENGTH = 0.9415;
+export const RANGER_FEMALE_BODY_LENGTH = 0.95;
+/**
+ * #846: her head shrinks with her body, to 94% of the man's head. Until #846 it kept its source size (98% of his) on a
+ * body 93% of his height, and her hands (84% of her source's, 70% of his) and shoulders (88%, 71% of his) were scaled
+ * from a source that is already smaller than the man: #561 meant 84% of his hand. Head-mounted pieces follow
+ * (`followHead`), so the hair, hood and face keys still fit.
+ */
+export const RANGER_FEMALE_HEAD = 0.96;
 const L = RANGER_FEMALE_BODY_LENGTH;
 export const RANGER_FEMALE_PROPORTIONS: RestProportions = {
-  pelvis: [1, L], spine: [1, L], neck_01: [1, L], clavicle: [.88, .88], upperarm: [.9, L], lowerarm: [.9, L],
-  hand: [.84, .84], fingers: [.84, .84], thigh: [1, L], calf: [1, L],
+  pelvis: [1, L], spine: [1, L], neck_01: [1, L], Head: [RANGER_FEMALE_HEAD, RANGER_FEMALE_HEAD], upperarm: [.9, L], lowerarm: [.9, L],
+  hand: [.99, .99], fingers: [.99, .99], thigh: [1, L], calf: [1, L],
 };
 
 function family(name: string) {
@@ -126,12 +133,20 @@ export function reproportionDocument(document: Document, table: RestProportions)
   return new Map(joints.map((joint) => [joint.getName(), { before: before.get(joint)!, after: after.get(joint)!, rotation: rotation.get(joint)! }]));
 }
 
-/** Static pieces authored in model space on the head (the pack hairstyles) move with the `Head` joint. */
-export function followHead(document: Document, change: RestChange) {
+/**
+ * Static pieces authored in model space on the head (the pack hairstyles) move with the `Head` joint and take its scale
+ * (`table.Head`, uniform) about it, as the head's own vertices do.
+ */
+export function followHead(document: Document, change: RestChange, table: RestProportions = {}) {
   const head = change.get("Head");
   if (!head) throw new Error("the rest change has no Head joint");
-  const delta = sub(head.after, head.before);
-  for (const scene of document.getRoot().listScenes()) for (const node of scene.listChildren()) node.setTranslation(add(node.getTranslation(), delta));
+  const [width, length] = table.Head ?? [1, 1];
+  if (width !== length) throw new Error("a head-mounted piece needs a uniform Head scale");
+  for (const scene of document.getRoot().listScenes()) for (const node of scene.listChildren()) {
+    const offset = sub(node.getTranslation(), head.before);
+    node.setTranslation(add(head.after, [offset[0] * width, offset[1] * width, offset[2] * width]));
+    node.setScale(node.getScale().map((value) => value * width) as Vec3);
+  }
 }
 
 type Socket = { id: string; joint: string; translation: number[] };
@@ -149,4 +164,32 @@ export function reproportionSockets<T extends { sockets: Socket[] }>(descriptor:
     const hand = /^hand_[lr]$/.test(socket.joint) ? table.hand?.[1] : undefined;
     return hand ? { ...socket, translation: socket.translation.map((value) => value * hand) } : socket;
   }) };
+}
+
+/**
+ * #846: the man's standing height at rest (`restStature` of the composed archer, hood off), in metres. Both figures
+ * declare theirs as `stature` in `humanoid-appearance`, with `ofMale` against this, so a consumer that fits every figure
+ * to one collision height can keep the woman shorter instead of stretching her to the man's height. The male build
+ * checks it.
+ */
+export const RANGER_MALE_STATURE = 1.814;
+
+/** Lowest to highest vertex (+Y) of a figure's meshes at rest, leaving out the named nodes (the hood). */
+export function restStature(document: Document, leaveOut: readonly string[] = []): number {
+  let low = Infinity, high = -Infinity;
+  const v: number[] = [];
+  for (const node of document.getRoot().listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh || leaveOut.includes(node.getName()) || leaveOut.includes(mesh.getName())) continue;
+    for (const primitive of mesh.listPrimitives()) {
+      const positions = primitive.getAttribute("POSITION");
+      if (!positions) continue;
+      for (let index = 0; index < positions.getCount(); index += 1) {
+        positions.getElement(index, v);
+        low = Math.min(low, v[1]!); high = Math.max(high, v[1]!);
+      }
+    }
+  }
+  if (!Number.isFinite(low)) throw new Error("restStature needs a mesh");
+  return high - low;
 }
