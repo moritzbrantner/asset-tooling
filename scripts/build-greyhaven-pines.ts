@@ -1,4 +1,4 @@
-// Build the Greyhaven pines kit for mmorpg (docs/greyhaven-pines.md, #569):
+// Build the Greyhaven pines kit for mmorpg (docs/greyhaven-pines.md, #569, #844):
 //   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-pines.ts [--textures full|half] --out <directory>
 // Each piece and level is one external.blender.script@1 run of adapters/blender/greyhaven_pines.py, which reuses the
 // greyhaven-trees recipe (skeleton, bark, clump crown) and the greyhaven-nature fir crown (conifer_crown.py), imported
@@ -16,14 +16,29 @@ import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
-import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, triangles, type KitPart } from "../src/kit-bundle.js";
+import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, SCATTER_LOD_SELECTION, scatterLods, triangles, type KitPart } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
-import { NATURE_LOD_DISTANCES, NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
+import { NATURE_LOD_DISTANCES, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-export const PINE_PIECES = ["scots-pine", "scots-pine-windswept", "spruce", "spruce-young", "pine-dead", "pine-sapling"] as const;
+export const PINE_TREES = [
+  "scots-pine", "scots-pine-windswept", "spruce", "spruce-young", "pine-dead", "pine-sapling",
+  // The cathedral forest's old growth (#844, mmorpg#1302).
+  "spruce-giant", "silver-fir-giant", "scots-pine-giant", "spruce-pole",
+] as const;
+/** Walk-through scatter (#844): the scatter LOD exception, two levels and nothing drawn past 60 m. */
+export const PINE_SCATTER = ["needle-litter"] as const;
+export const PINE_PIECES = [...PINE_TREES, ...PINE_SCATTER] as const;
 export type PinePiece = (typeof PINE_PIECES)[number];
 export const PINE_VARIANTS = ["default", "lod1", "lod2"] as const;
+/** The litter's levels: full detail and the reduced level. */
+export const PINE_SCATTER_VARIANTS = ["default", "lod1"] as const;
+const isScatter = (piece: PinePiece) => (PINE_SCATTER as readonly string[]).includes(piece);
+export const pineVariants = (piece: PinePiece) => (isScatter(piece) ? PINE_SCATTER_VARIANTS : PINE_VARIANTS);
+/** Scatter: no litter patch may exceed a few dozen triangles at full detail. */
+export const PINE_SCATTER_TRIANGLES = 60;
+/** How far the litter lies above its origin (m): the recipe's FLOAT. */
+export const PINE_LITTER_FLOAT = 0.01;
 export const PINES_KEY_PREFIX = "greyhaven-pines.kit";
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const PINES_RELEASE = "greyhaven-pines";
@@ -95,7 +110,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
 
   const built: Built[] = [];
   for (const piece of PINE_PIECES) {
-    for (const [level, variant] of PINE_VARIANTS.entries()) {
+    for (const [level, variant] of pineVariants(piece).entries()) {
       log(`generate ${piece} ${variant}`);
       const part = await buildKitPart(root, {
         workspace: path.join(root, "pieces", `${piece}.${variant}`), files,
@@ -112,9 +127,16 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
     const { document, observations } = levels[0]!;
     const bounds = documentBounds(document);
     const radius = round(Math.hypot(...[0, 1, 2].map((k) => bounds.max[k]! - bounds.min[k]!)) / 2);
+    const footprint = { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) };
+    if (isScatter(piece)) {
+      return {
+        key: pineKey(piece), kind: piece, triangles: triangles(document), bounds, footprint, collision: "none", origin: "patch-centre-on-ground",
+        litterQuads: observations.litterQuads,
+        ...scatterLods(bounds, levels.map((level) => ({ variant: level.variant, triangles: triangles(level.document) }))),
+      };
+    }
     return {
-      key: pineKey(piece), kind: piece, triangles: triangles(document), bounds,
-      footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
+      key: pineKey(piece), kind: piece, triangles: triangles(document), bounds, footprint,
       collisionMesh: observations.collisionMesh,
       lods: {
         boundingSphere: { center: [0, 1, 2].map((k) => round((bounds.min[k]! + bounds.max[k]!) / 2)), radius },
@@ -128,14 +150,13 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
   const descriptor = {
     schema: PINES_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", origin: "trunk-foot",
     placement: "The origin is the trunk's foot on the ground; the root flare runs 0.3 m below it, so a placement on uneven ground stays rooted. "
-      + "The windswept pine leans towards +X; turn it so it leans away from the prevailing wind. Turn and scale each placement; the game owns where trees stand.",
-    collision: "Every piece carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). Crowns are walk-through.",
-    lodSelection: {
-      metric: NATURE_LOD_METRIC, referenceFovYDegrees: NATURE_LOD_REFERENCE_FOV_Y,
-      rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height "
-        + "(radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that "
-        + "level ends for an unscaled instance at referenceFovYDegrees.",
-    },
+      + "The windswept pine leans towards +X; turn it so it leans away from the prevailing wind. Turn and scale each placement; the game owns where trees stand. "
+      + "The giants' buttress roots run up to 3 m out over the ground from the trunk, half sunk. "
+      + `needle-litter's origin is the patch's centre on the ground; it lies flat ${PINE_LITTER_FLOAT * 100} cm above it (overlapping quads a millimetre apart), so it doesn't z-fight the terrain; `
+      + "on a slope, tilt it with the ground or sink the origin a few centimetres.",
+    collision: "Every tree carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). "
+      + "Crowns, limb stubs and buttress roots are walk-through. needle-litter declares `collision: \"none\"`.",
+    lodSelection: SCATTER_LOD_SELECTION,
     assets,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "greyhaven-pines-descriptor", mediaType: "application/json" })).asset;

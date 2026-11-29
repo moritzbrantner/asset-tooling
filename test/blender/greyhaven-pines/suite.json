@@ -1,6 +1,6 @@
 {
-  "note": "The Greyhaven pines (#569): 18 recipe runs, no bakes, from the catalogued Quaternius bark and Poly Haven fir twig atlas.",
-  "timeout": 20,
+  "note": "The Greyhaven pines (#569, #844): 32 recipe runs, no bakes, from the catalogued Quaternius bark and Poly Haven fir twig atlas.",
+  "timeout": 30,
   "ktx": true,
   "lfs": [
     "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**",
