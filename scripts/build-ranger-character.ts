@@ -14,13 +14,13 @@ import { fileURLToPath } from "node:url";
 import pLimit from "p-limit";
 import { NodeIO, PropertyType, type Animation, type Document, type Node } from "@gltf-transform/core";
 import { cloneDocument, dedup, prune } from "@gltf-transform/functions";
-import { RANGER_FEMALE_PROPORTIONS, RANGER_MALE_STATURE, followHead, reproportionDocument, reproportionSockets, restStature, type RestChange } from "../src/humanoid-proportions.js";
+import { BODY_REGIONS, bodyRegionNode } from "../src/humanoid-body-regions.js";
+import { bodyRegionsAsset, rangerSourceImporter, withoutMeshes } from "./ranger-sources.ts";
+import { HUMANOID_BODY_MALE_STATURE, RANGER_FEMALE_PROPORTIONS, RANGER_MALE_STATURE, reproportionSockets, restStature } from "../src/humanoid-proportions.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, exportAssetBundle } from "../src/asset-bundle.js";
 import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "../src/asset-bundle-pack.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { canonicalJson } from "../src/canonical.js";
-import { createAssetCatalog } from "../src/catalog.js";
-import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { validateHumanoidSocketDescriptor } from "../src/humanoid-sockets.js";
 import { generateAsset } from "../src/index.js";
 import { generationCacheStatistics } from "../src/core.js";
@@ -818,8 +818,16 @@ async function buildArmor(root: string, kit: ArmorKit, output: ArmorOutput, targ
     observations: (generated.receipt.observations as Json).script as Json };
 }
 
-export async function buildRangerCharacter({ processorCheckout, outDir, figure = "male", log: emit = () => {} }: {
-  processorCheckout: string; outDir: string; figure?: RangerFigure; log?: (line: string) => void;
+/**
+ * What a figure build makes (#846): `ranger`, the Ranger figure with its outfits, armour and presets; or `body`, the
+ * generic body in underwear (`humanoid.body.<figure>`) with the same rig, clips, sockets, face, physique and hair, and
+ * no clothes, which the clothing kits dress.
+ */
+export type RangerProduct = "ranger" | "body";
+export const HUMANOID_BODY_KEYS = { male: "humanoid.body.male", female: "humanoid.body.female" } as const satisfies Record<RangerFigure, string>;
+
+export async function buildRangerCharacter({ processorCheckout, outDir, figure = "male", product = "ranger", log: emit = () => {} }: {
+  processorCheckout: string; outDir: string; figure?: RangerFigure; product?: RangerProduct; log?: (line: string) => void;
 }) {
   // #427: every line carries the elapsed build time, so a log is a step profile.
   const started = performance.now();
@@ -833,52 +841,16 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
   // a bounded pool. Results are collected first and added in their declared order, so the bundle stays the same.
   const pool = pLimit(rangerJobs());
   const shape = RANGER_FIGURES[figure];
-  const bundleKey = shape.key;
+  const bundleKey = product === "body" ? HUMANOID_BODY_KEYS[figure] : shape.key;
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const processor = await rangerProcessor(path.resolve(processorCheckout));
-  const providers = await readJson("catalog/providers.json");
-  const sources = await readJson("catalog/sources.json");
-  const storage = await readJson("catalog/storage.json");
-  const rawSources: Json[] = sources.sources;
-  const catalog = createAssetCatalog({ providers: providers.providers, sources: sources.sources });
-  const memberId = ({ archive, path: memberPath }: { archive: string; path: string }) => {
-    const matches = rawSources.filter((source) => source.archiveMember?.archive === archive && source.archiveMember?.path === memberPath);
-    if (matches.length !== 1) throw new Error(`'${memberPath}' must be registered exactly once`);
-    return matches[0]!.id as string;
-  };
-  // Adjacent basename, or the one member whose metadata.substitutesFor names the URI (docs/humanoid-sources.md).
-  const resourceId = (archive: string, gltfId: string, uri: string) => {
-    const substitutes = rawSources.filter((source) => source.metadata?.substitutesFor?.some((entry: Json) => entry.member === gltfId && entry.uri === uri));
-    if (substitutes.length === 1) return substitutes[0]!.id as string;
-    const matches = rawSources.filter((source) => source.archiveMember?.archive === archive && path.posix.basename(source.archiveMember.path) === uri);
-    if (matches.length !== 1) throw new Error(`URI '${uri}' must resolve to exactly one member`);
-    return matches[0]!.id as string;
-  };
-  const member = async (sourceId: string) =>
-    (await importAssetCatalogStorageSource({ catalog, storage, sourceId, storageRoot: REPOSITORY_ROOT, objectStoreRoot: root })).asset as AssetRef;
-  let restChange: RestChange | undefined;
-  const importGltf = async (entry: { archive: string; path: string }, overrides: Record<string, AssetRef> = {}) => {
-    const gltfId = memberId(entry);
-    const source = await member(gltfId);
-    const json = JSON.parse((await resolveAssetObject(root, source)).toString("utf8"));
-    const uris: string[] = [...(json.buffers ?? []), ...(json.images ?? [])].map((item: Json) => item.uri);
-    const resources: AssetRef[] = [];
-    for (const uri of uris) resources.push(overrides[uri] ?? await member(resourceId(entry.archive, gltfId, uri)));
-    const imported = single(await cachedImport(root, { inputs: { source, resources }, parameters: { resourceUris: uris, policy: POLICY } }));
-    if (figure !== "female") return imported;
-    // #561: the woman's proportions go in here, so the rig, the clips retargeted onto it and the fitted garments all follow.
-    const io = new NodeIO();
-    const document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, imported)));
-    if (document.getRoot().listSkins().length) restChange = reproportionDocument(document, RANGER_FEMALE_PROPORTIONS);
-    else followHead(document, restChange ?? (() => { throw new Error("import the rig before a head-mounted piece"); })(), RANGER_FEMALE_PROPORTIONS);
-    return (await storeAssetObject(root, { bytes: Buffer.from(await io.writeBinary(document)), kind: imported.kind, mediaType: imported.mediaType, metadata: imported.metadata })).asset;
-  };
+  const { memberId, resourceId, member, importGltf, restChange } = await rangerSourceImporter(root, figure);
   /** The figure's sockets. The woman's follow her changed rest pose (#561). */
   const socketsFor = async (descriptorPath: string) => {
     const bytes = await readFile(path.join(REPOSITORY_ROOT, descriptorPath));
     if (figure !== "female") return bytes;
-    return Buffer.from(`${canonicalJson(reproportionSockets(JSON.parse(bytes.toString("utf8")), restChange!, RANGER_FEMALE_PROPORTIONS))}\n`);
+    return Buffer.from(`${canonicalJson(reproportionSockets(JSON.parse(bytes.toString("utf8")), restChange()!, RANGER_FEMALE_PROPORTIONS))}\n`);
   };
 
   log("import body and outfit (scene.import.gltf@2)");
@@ -886,16 +858,26 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
   const body = await importGltf(shape.body);
   log("subset body to head/face (scene.subset.skinned.gltf@1)");
   const head = single(await cachedSubset(root, { inputs: { source: body }, parameters: { ...RANGER_HEAD_RECIPE, keepMeshes: [...shape.headMeshes] } }));
-  log("compose on the outfit skeleton (scene.compose.skinned.gltf@1)");
-  const composed = single(await cachedCompose(root, { inputs: { skeleton: outfit, parts: [head] }, parameters: { policy: POLICY } }));
+  // #846: the generic body is the UBC body in its underwear: the same head part, and the rest of the body split into
+  // `body.<region>` nodes, on the outfit's skeleton (so the rig, clips and sockets are the Ranger's) without its meshes.
+  const outfitMeshes = (await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, outfit)))).getRoot().listMeshes().map((mesh) => mesh.getName());
+  /** The figure on the outfit's skeleton: the Ranger wears the outfit, the generic body only borrows its rig. */
+  const onRig = async (skeleton: AssetRef, headPart: AssetRef, bodySource: AssetRef) => {
+    if (product === "ranger") return single(await cachedCompose(root, { inputs: { skeleton, parts: [headPart] }, parameters: { policy: POLICY } }));
+    const regions = await bodyRegionsAsset(root, bodySource, shape.headMeshes, skeleton);
+    return withoutMeshes(root, single(await cachedCompose(root, { inputs: { skeleton, parts: [headPart, regions] }, parameters: { policy: POLICY } })), outfitMeshes);
+  };
+  log(`compose on the outfit skeleton (scene.compose.skinned.gltf@1)${product === "body" ? ", the body's regions instead of the outfit (#846)" : ""}`);
+  const composed = await onRig(outfit, head, body);
   // #846: the figure's standing height at rest, hood off, declared as `stature` so a consumer keeps the woman shorter.
   const statureMeters = restStature(await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, composed))), [RANGER_APPEARANCE[figure].hood]);
-  if (figure === "male" && Math.abs(statureMeters - RANGER_MALE_STATURE) > .005) throw new Error(`the man stands ${statureMeters} m, not RANGER_MALE_STATURE`);
+  const maleStature = product === "body" ? HUMANOID_BODY_MALE_STATURE : RANGER_MALE_STATURE;
+  if (figure === "male" && Math.abs(statureMeters - maleStature) > .005) throw new Error(`the man stands ${statureMeters} m, not ${maleStature} m`);
   // #348: the facial variants are morph targets on the head part. The plain composition stays the clip-authoring
   // rig, armour fit target and level-of-detail source; the shipped characters carry the morph targets.
   log("face variants: shape keys in Blender (adapters/blender/face_variants.py), morph targets onto the head part (#348)");
   const face = await addFaceVariants(root, head, bundleKey);
-  const composedFace = single(await cachedCompose(root, { inputs: { skeleton: outfit, parts: [face.glb] }, parameters: { policy: POLICY } }));
+  const composedFace = await onRig(outfit, face.glb, body);
 
   log("extract target rig and source clips (scene.extract.animation.gltf@1)");
   const targetRig = single(await cachedExtract(root, { inputs: { source: composed }, parameters: { hipsJoint: RANGER_HIPS.target, policy: POLICY } }), "rig");
@@ -1060,7 +1042,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
     const bodyLightGlb = await importGltf(shape.body, { [look.skinLight.body.uri]: bodyLight });
     const headLightBase = single(await cachedSubset(root, { inputs: { source: bodyLightGlb }, parameters: { ...RANGER_HEAD_RECIPE, keepMeshes: [...shape.headMeshes] } }));
     const headLight = (await applyFaceVariants(root, headLightBase, face.authored)).glb;
-    const composedLight = single(await cachedCompose(root, { inputs: { skeleton: outfitLight, parts: [headLight] }, parameters: { policy: POLICY } }));
+    const composedLight = await onRig(outfitLight, headLight, bodyLightGlb);
     // Clips ship once, in `default`; the Light character shares its skeleton and plays them by joint name.
     let lightCharacter = await resizeTextures(`${bundleKey}/skin.light`, composedLight);
     if (defaultKeys) {
@@ -1103,7 +1085,8 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
     }
     const hairMaterials = async (asset: AssetRef) => (await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset)))).getRoot().listMaterials().map((material) => material.getName());
     // #117: the soldier and knight outfit variants and their rigid armour entries; #376: the resident outfits.
-    const outfits: Json[] = [{ id: "outfit.archer", variant: RANGER_BUNDLE_VARIANT, label: "Archer" }];
+    // #846: the generic body wears no outfit; the clothing kits dress it.
+    const outfits: Json[] = product === "body" ? [] : [{ id: "outfit.archer", variant: RANGER_BUNDLE_VARIANT, label: "Archer" }];
     const kits: { kit: ArmorOutfitKit; variants: { variant: string; character: AssetRef }[]; plates: AssetRef; cloth: AssetRef; fitTarget: AssetRef; observations: Json[] }[] = [];
     let headSkins: AssetRef | undefined;
     // The Peasant-based outfits: male kits (#117 Q8 onward) and female tanner (#378), both with fitted physique keys.
@@ -1116,13 +1099,14 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
       // #301: the Light skin too; the Peasant outfit's skin texture is the same derived Light texture as the Ranger's.
       // (The female Peasant outfit shows no skin, so only its head changes.)
       const peasantLight = await importGltf(peasantOutfit, { [look.skinLight.outfitUri]: regularLight });
-      const fitTarget = single(await cachedCompose(root, { inputs: { skeleton: peasant, parts: [head] }, parameters: { policy: POLICY } }));
+      // The generic body (#846) is its own fit target: its hair keys follow the body itself.
+      const fitTarget = product === "body" ? composed : single(await cachedCompose(root, { inputs: { skeleton: peasant, parts: [head] }, parameters: { policy: POLICY } }));
       const peasantMeshes = (await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, peasant)))).getRoot().listMeshes().map((mesh) => mesh.getName());
       const { jointNames } = JSON.parse((await resolveAssetObject(root, targetRig)).toString("utf8"));
       // #379: the Necromancer's pale grey skin: the Light body and outfit skin textures desaturated and lifted toward a
       // cool grey (luminance only, so the painted shading stays).
       let peasantGrey: AssetRef | undefined, headGrey: AssetRef | undefined;
-      if (male) {
+      if (male && product === "ranger") {
       log("grey skin textures for the Necromancer (#379)");
       const greyed = async (image: Rgba8Image) => {
         const grey = new Uint8Array(image.pixels.length);
@@ -1224,7 +1208,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
         return { record: { kit, variants, plates: keyedPlates, cloth: cloth.glb, fitTarget, observations: pieces }, outfit, variety: kitVariety };
       };
       // The kits fit in parallel (#427); their entries and outfits keep the declared kit order.
-      for (const fitted of await Promise.all(RANGER_OUTFIT_KITS[figure].map((kit) => pool(() => fitKit(kit))))) {
+      for (const fitted of await Promise.all((product === "body" ? [] : RANGER_OUTFIT_KITS[figure]).map((kit) => pool(() => fitKit(kit))))) {
         kits.push(fitted.record);
         outfits.push(fitted.outfit);
         mergeVariety(fitted.variety);
@@ -1261,10 +1245,12 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
       schema: "humanoid-appearance-v1", character: bundleKey,
       skins: [
         { id: "skin.dark", variant: RANGER_BUNDLE_VARIANT, label: "Dark" },
-        { id: "skin.light", variant: "skin.light", label: "Light", derived: { "outfit-skin": transfer } },
+        { id: "skin.light", variant: "skin.light", label: "Light", ...(product === "body" ? {} : { derived: { "outfit-skin": transfer } }) },
       ],
       // #379: the class hoods are the same part, so a hairstyle that needs the hood off hides under them too.
-      parts: [{ id: "outfit.hood", nodes: [look.hood, ...(figure === "male" ? ARMOR_CLASS_HOODS : [])], defaultVisible: true }],
+      parts: product === "body" ? [] : [{ id: "outfit.hood", nodes: [look.hood, ...(figure === "male" ? ARMOR_CLASS_HOODS : [])], defaultVisible: true }],
+      // #846: the generic body's regions, one node each, so a garment hides the ones it covers.
+      ...(product === "body" ? { bodyRegions: BODY_REGIONS.map(({ id }) => ({ id, node: bodyRegionNode(id) })), clothingKits: [{ release: "ranger-clothing" }] } : {}),
       // #517: the male figure wears the hair kit's hairstyles and beards (their ids are the option ids the presets use).
       ...(figure === "male" ? { hairKit: { release: "hair-kit", provides: ["hair", "facialHair"] } } : {}),
       // #517: the held items and the headwear entries the `headwear` list names are the humanoid-equipment kit's.
@@ -1275,7 +1261,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
         textures: Object.keys(variants).map((id) => ({ id, variant: id })),
         // #380: the tied style's leather tie keeps its colour.
         tintMaterials: (await hairMaterials(variants["hair-1"]!)).filter((name) => name.startsWith("MI_Hair")),
-        requires: { "outfit.hood": false },
+        ...(product === "body" ? {} : { requires: { "outfit.hood": false } }),
       }))) } : {}),
       tints: Object.entries(RANGER_HAIR_TINTS).map(([id, color]) => ({ id: `tint.${id}`, baseColorFactor: [...color, 1], texture: "hair-1" })),
       eyebrows: { nodes: [look.eyebrows], tintMaterials: [...new Set(eyebrowMaterials)].sort(), followsHairTint: true },
@@ -1284,7 +1270,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
       // #376: one complete look per named Greyhaven resident (mmorpg#418).
       // #379: and one starter look per mmorpg class.
       // #378: the female figure's resident (Tanner Hilda Brook).
-      presets: rangerPresets(figure).map((preset) => ({ ...preset, ...(preset.faction ? { faction: [...preset.faction, 1] } : {}) })),
+      presets: (product === "body" ? [] : rangerPresets(figure)).map((preset) => ({ ...preset, ...(preset.faction ? { faction: [...preset.faction, 1] } : {}) })),
       // #348: face, eyes, nose and mouth options as morph weights on every full-detail character variant.
       face: faceAppearance({
         nodes: FACE_MORPH_NODES[figure],
@@ -1302,7 +1288,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
           head: FACE_MORPH_NODES.female[0], eyebrows: look.eyebrows }).builds,
         heights: { min: .91, max: 1.09, default: 1, apply: "uniform root scale" },
       } : {}),
-      stature: { meters: round4(statureMeters), ofMale: round4(statureMeters / RANGER_MALE_STATURE),
+      stature: { meters: round4(statureMeters), ofMale: round4(statureMeters / maleStature),
         apply: "the rest height, hood off; fit every figure with one scale (collision height over the man's stature) so ofMale is kept" },
       physique: physiqueAppearance(figure,
         [RANGER_BUNDLE_VARIANT, "skin.light", ...kits.flatMap((kit) => kit.variants.map(({ variant }) => variant))],
@@ -1310,14 +1296,17 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
       // #391: accessory chains are listed under `outfits[].secondary`, `hair[].secondary` and
       // `facialHair.options[].secondary`.
     };
-    validateAppearancePresets(descriptor, rangerPresets(figure));
+    validateAppearancePresets(descriptor, product === "body" ? [] : rangerPresets(figure));
     const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "humanoid-appearance", mediaType: "application/json" })).asset;
     return { light: lightCharacter, hair, descriptor: descriptorAsset, transfer, composedLight, kits, headSkins };
   };
   const descriptorPath = figure === "female" ? RANGER_FEMALE_SOCKETS_DESCRIPTOR : RANGER_SOCKETS_DESCRIPTOR;
   if (descriptorPath) {
     log(`attach ${descriptorPath} as '${RANGER_SOCKETS_ATTACHMENT}'`);
-    const descriptor = await socketsFor(descriptorPath);
+    const figureSockets = await socketsFor(descriptorPath);
+    // The generic body (#846) has the Ranger's sockets under its own character key.
+    const descriptor = product === "body"
+      ? Buffer.from(`${canonicalJson({ ...JSON.parse(figureSockets.toString("utf8")), character: bundleKey })}\n`) : figureSockets;
     const { jointNames } = JSON.parse((await resolveAssetObject(root, targetRig)).toString("utf8"));
     validateHumanoidSocketDescriptor(JSON.parse(descriptor.toString("utf8")), { joints: jointNames });
     sockets = (await storeAssetObject(root, { bytes: descriptor, kind: "humanoid-sockets", mediaType: "application/json" })).asset;

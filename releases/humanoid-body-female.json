@@ -1,0 +1,18 @@
+{
+  "note": "#846: the generic female body in underwear on the Ranger's rig, split into body regions, with the Ranger's clips, sockets, face, physique and hair and no clothes; the clothing kits dress it. It is the Ranger figure build's body product, so like humanoid-ranger-female it authors every clip. The budget is just above the first local build (2026-11-29): 3 materials, 5.4 MB texture memory and a 38.9 MB download, most of it the clips.",
+  "script": "scripts/build-humanoid-body-release.ts",
+  "blender": true,
+  "lfs": true,
+  "processor": "three-d-animation-retarget",
+  "ktx": true,
+  "timeoutMinutes": 240,
+  "args": [
+    "--figure",
+    "female"
+  ],
+  "budget": {
+    "materials": 3,
+    "textureMemoryMB": 6,
+    "downloadMB": 40
+  }
+}

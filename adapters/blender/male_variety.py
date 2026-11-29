@@ -43,7 +43,9 @@ PHYSIQUE_KEYS = {
     "jawProjection": ("jaw.receding", "jaw.projected"),
 }
 BUST_KEYS = ("bust.small", "bust.full")
-BODY_MESHES = tuple(f"{sex}_Ranger_{part}" for sex in ("Male", "Female") for part in ("Arms", "Body", "Feet", "Feet_Boots", "Legs")) + ("Male_Peasant_Arms", "Male_Peasant_Body", "Male_Peasant_Feet", "Male_Peasant_Legs", "SuperHero_Male", "Female_Peasant_Arms", "Female_Peasant_Body", "Female_Peasant_Feet", "Female_Peasant_Legs", "Superhero_Female")
+BODY_MESHES = tuple(f"{sex}_Ranger_{part}" for sex in ("Male", "Female") for part in ("Arms", "Body", "Feet", "Feet_Boots", "Legs")) + ("Male_Peasant_Arms", "Male_Peasant_Body", "Male_Peasant_Feet", "Male_Peasant_Legs", "SuperHero_Male", "Female_Peasant_Arms", "Female_Peasant_Body", "Female_Peasant_Feet", "Female_Peasant_Legs", "Superhero_Female",
+    # #846: the generic body's region nodes (`body.torso`, `body.hands`, ...), matched by their `body` prefix.
+    "body")
 
 # Skin tones: a multiplier over the light skin base colour (linear), from fair to deep brown.
 SKIN_TONES = {

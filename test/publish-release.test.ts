@@ -70,8 +70,12 @@ describe("publish-release", () => {
     expect(plan(["adapters/blender/zoo_scenery.py"])).toEqual([{ release: "zoo-scenery", blender: true, lfs: false, processor: "", ktx: false, timeout: 60 }]);
     // The Redbrand, hair and textured hair kits read the Ranger figure from src/ranger-figure.ts, not the Ranger build, so a Ranger clip
     // does not rebuild them (#517).
-    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).toEqual(["humanoid-ranger-female", "humanoid-ranger-male"]);
-    expect(plan(["src/ranger-figure.ts"]).map((entry) => entry.release)).toEqual(["hair-kit", "humanoid-ranger-female", "humanoid-ranger-male", "redbrand-kit", "textured-hair-kit"]);
+    // #846: the generic bodies are the same figure build's body product, so they author the same clips.
+    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).toEqual(["humanoid-body-female", "humanoid-body-male", "humanoid-ranger-female", "humanoid-ranger-male"]);
+    expect(plan(["src/ranger-figure.ts"]).map((entry) => entry.release)).toEqual(["hair-kit", "humanoid-body-female", "humanoid-body-male", "humanoid-ranger-female", "humanoid-ranger-male", "ranger-clothing", "redbrand-kit", "textured-hair-kit"]);
+    // #846: the Ranger clothing kit reads the figures' sources (scripts/ranger-sources.ts), not the figure build, so a clip
+    // does not rebuild it.
+    expect(plan(["adapters/blender/hit_clips.py"]).map((entry) => entry.release)).not.toContain("ranger-clothing");
     expect(plan(["docs/outpost-kit.md", "README.md", "consumers.json", ".github/workflows/publish-releases.yml"])).toEqual([]);
     expect(plan("all")).toHaveLength(ROLLING_RELEASES.length);
     // #574: each release's own data file (scripts/release-data.ts) rebuilds only that release.

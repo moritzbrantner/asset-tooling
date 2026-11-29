@@ -173,6 +173,8 @@ export function reproportionSockets<T extends { sockets: Socket[] }>(descriptor:
  * checks it.
  */
 export const RANGER_MALE_STATURE = 1.814;
+/** The generic man's (`humanoid.body.male`, barefoot) standing height at rest; the generic bodies' `ofMale` is against it. */
+export const HUMANOID_BODY_MALE_STATURE = 1.8196;
 
 /** Lowest to highest vertex (+Y) of a figure's meshes at rest, leaving out the named nodes (the hood). */
 export function restStature(document: Document, leaveOut: readonly string[] = []): number {

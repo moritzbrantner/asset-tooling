@@ -69,6 +69,8 @@ The [moss](docs/moss.md) is seven generic pieces of thin, ragged-edged cushion m
 
 The [young residents](docs/young-residents.md) are children and teenagers on the adults' rig, always dressed, with 21 face morph targets and a slider page.
 
+The [generic human bodies](docs/humanoid-bodies.md) (`humanoid-body-male`, `humanoid-body-female`) are the Ranger figures without clothes: the Universal Base Characters bodies in underwear on the Ranger's rig, split into body regions, with its clips, sockets, face, physique and hair. The [Ranger clothing kit](docs/ranger-clothing.md) (`ranger-clothing`) dresses them in the Ranger's outfit as separate per-slot pieces over two shared, recolourable materials.
+
 The [resident clothing kit](docs/resident-clothing.md) dresses the adult and young residents in everyday garments (smocks, smock dress and pinafore, shirt and jerkin, chemise and kirtle, work tunic, work aprons and belts), skinned to each figure's rig with authored folds, #391 skirt and apron chains, poor and better-off finishes and one shared cloth atlas.
 
 The [Shooter combat robot parts](docs/combat-robot-kit.md) are socket-grid robot parts for the Shooter on one metal atlas: three chassis sections and two beams with a coupling on every 20 cm surface cell, a sensor head, a battery, an armor plate with a damaged variant, a hinge and a rotor joint, and a self-contained leg with reference walk clips. Their descriptor defines the socket, frame, origin and joint-axis convention the Shooter's weapon and locomotion kits share.
