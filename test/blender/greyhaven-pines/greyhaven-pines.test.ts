@@ -1,6 +1,6 @@
-// Greyhaven pines (docs/greyhaven-pines.md, #569): the recipe builds a verified gltf-resources-v1 bundle of six upland
-// conifers on one bark atlas and one needle atlas, each rooted at its trunk foot, with LODs that at least halve, far
-// switch distances and trunk collision. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
+// Greyhaven pines (docs/greyhaven-pines.md, #569, #844): the recipe builds a verified gltf-resources-v1 bundle of ten
+// conifers and a needle-litter scatter on one bark atlas and one needle atlas, each tree rooted at its trunk foot, with LODs that at least halve, far
+// switch distances and trunk collision, and the litter on the scatter LOD exception. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
 // hydrated Quaternius bark and Poly Haven fir twig maps (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,8 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
-  PINES_DESCRIPTOR_ATTACHMENT, PINES_MATERIALS, PINES_RELEASE, PINE_LOD_DISTANCES, PINE_PIECES, PINE_TRIANGLES, buildGreyhavenPines, createPineSpec, pineKey,
+  PINES_DESCRIPTOR_ATTACHMENT, PINES_MATERIALS, PINES_RELEASE, PINE_LOD_DISTANCES, PINE_PIECES, PINE_SCATTER, PINE_SCATTER_TRIANGLES, PINE_TREES, PINE_TRIANGLES,
+  buildGreyhavenPines, createPineSpec, pineKey, pineVariants,
 } from "../../../scripts/build-greyhaven-pines.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
@@ -32,7 +33,7 @@ test("the recipe builds a verified kit on two atlases within its limits", {
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
-      PINE_PIECES.flatMap((piece) => ["default", "lod1", "lod2"].map((variant) => `${pineKey(piece)}#${variant}`)).sort());
+      PINE_PIECES.flatMap((piece) => pineVariants(piece).map((variant) => `${pineKey(piece)}#${variant}`)).sort());
 
     // One opaque bark atlas and one cut-out needle atlas, KTX2 and stored once, inside the kit's cost limit.
     const resources = await readdir(path.join(built.bundleDir, "resources"));
@@ -45,7 +46,7 @@ test("the recipe builds a verified kit on two atlases within its limits", {
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, pineKey(PINE_PIECES[0]), "default", PINES_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.equal(descriptor.assets.length, PINE_PIECES.length);
     const tan = Math.tan(30 * Math.PI / 180);
-    for (const asset of descriptor.assets) {
+    for (const asset of descriptor.assets.filter((entry: any) => (PINE_TREES as readonly string[]).includes(entry.kind))) {
       // Rooted at the trunk foot: the flare runs below the ground, and the tree stands up from it.
       assert.ok(asset.bounds.min[1] < -0.2 && asset.bounds.min[1] > -0.5, `${asset.key} roots below the ground`);
       assert.ok(asset.footprint.height > 2, `${asset.key} stands up`);
@@ -74,7 +75,26 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       assert.ok(volume > 0, `${asset.key}: collision winds outward (${volume})`);
     }
     const piece = (kind: string) => descriptor.assets.find((asset: any) => asset.kind === kind);
-    assert.ok(piece("scots-pine").footprint.height > piece("spruce").footprint.height, "the Scots pine is the tallest");
+    assert.ok(piece("scots-pine").footprint.height > piece("spruce").footprint.height, "the Scots pine is taller than the spruce");
+    // The old growth (#844) towers over the upland pines, and its crowns start high on a clean bole.
+    for (const kind of ["spruce-giant", "silver-fir-giant", "scots-pine-giant"]) {
+      assert.ok(piece(kind).footprint.height > 28, `${kind} towers (${piece(kind).footprint.height} m)`);
+    }
+    assert.ok(piece("spruce-pole").footprint.height > 20 && piece("spruce-pole").footprint.height < piece("spruce-giant").footprint.height, "the pole spruce is the middle layer");
+
+    // The needle litter: walk-through, flat, cheap, two levels on the scatter exception.
+    for (const kind of PINE_SCATTER) {
+      const litter = piece(kind);
+      assert.equal(litter.collision, "none");
+      assert.equal(litter.collisionMesh, undefined);
+      assert.equal(litter.maxDistance, 60);
+      assert.ok(litter.bounds.min[1] >= 0 && litter.footprint.height < 0.05, `${kind} lies flat just above the ground`);
+      const [lod0, lod1] = litter.lods.levels;
+      assert.equal(litter.lods.levels.length, 2);
+      assert.ok(lod0.triangles <= PINE_SCATTER_TRIANGLES, `${kind}: ${lod0.triangles} triangles`);
+      assert.ok(lod1.triangles * 2 <= lod0.triangles, `${kind}: lod1 ${lod1.triangles} is at most half of ${lod0.triangles}`);
+      assert.equal(lod1.minScreenSize, 0);
+    }
     assert.ok(piece("scots-pine").footprint.width > piece("scots-pine").footprint.height / 4, "the Scots pine's crown spreads wide");
     assert.ok(piece("spruce-young").footprint.height < piece("spruce").footprint.height / 2, "the young spruce is small");
     assert.ok(piece("pine-sapling").footprint.height < 3, "the sapling is small");
