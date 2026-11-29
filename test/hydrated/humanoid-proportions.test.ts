@@ -36,9 +36,16 @@ test("the woman's Head joint reaches 1.69 m's height, with her rotations and gro
   assert.ok(Math.abs(change.get("Head")!.after[1] - 1.476) < .006, `Head at ${change.get("Head")!.after[1]}`);
   assert.ok(Math.abs(change.get("ball_l")!.after[1] - change.get("ball_l")!.before[1]) < 1e-6, "feet stay on the ground");
   // #846: against the male Ranger rig (shoulder span 0.384 m, hand 0.180 m to the middle finger's last joint), her
-  // shoulders are about 79% and her hand 84%, not the 71% and 70% the source-relative scaling gave.
-  const span = Math.hypot(...[0, 1, 2].map((axis) => change.get("upperarm_l")!.after[axis]! - change.get("upperarm_r")!.after[axis]!));
-  assert.ok(span > .29 && span < .32, `shoulder span ${span}`);
+  // shoulders are about 79% and her hand 84%, not the 71% and 70% the source-relative scaling gave. #846 owner review:
+  // her collarbones are 1.08 long, so her shoulders are about 84% of his.
+  const between = (a: string, b: string, when: "before" | "after") =>
+    Math.hypot(...[0, 1, 2].map((axis) => change.get(a)![when][axis]! - change.get(b)![when][axis]!));
+  const span = between("upperarm_l", "upperarm_r", "after");
+  assert.ok(span > .315 && span < .33, `shoulder span ${span}`);
+  // #846 owner review: her hips were wider than her shoulders. Her pelvis is 0.8 as wide side to side (its depth kept),
+  // so her hip joints sit 0.8 as far apart as her source's, front to back where they were.
+  const hips = between("thigh_l", "thigh_r", "after") / between("thigh_l", "thigh_r", "before");
+  assert.ok(Math.abs(hips - .8) < .02, `hip joints ${hips} of her source's spacing`);
   const hand = Math.hypot(...[0, 1, 2].map((axis) => change.get("middle_03_l")!.after[axis]! - change.get("hand_l")!.after[axis]!));
   // #846 owner review: her hand is now about 77% of his (0.9 of her source's 86%).
   assert.ok(Math.abs(hand / .18 - .77) < .02, `hand ${hand}`);
