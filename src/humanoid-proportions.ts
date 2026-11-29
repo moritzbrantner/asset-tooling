@@ -24,10 +24,18 @@ export const RANGER_FEMALE_BODY_LENGTH = 0.95;
  * (`followHead`), so the hair, hood and face keys still fit.
  */
 export const RANGER_FEMALE_HEAD = 0.96;
+/**
+ * #846 owner review: her hands, (width, length) against her source's. At 0.99 (85% of the man's length) her palm was as
+ * wide and as thick as his above a wrist 70% as deep, so her hands still read large. Now about 77% of his length, the
+ * palm 0.82 and the fingers 0.8 as wide and thick as before. Her hand sockets follow the length, so held items stay in
+ * the palm.
+ */
+export const RANGER_FEMALE_HAND = [.82, .9] as const;
+export const RANGER_FEMALE_FINGERS = [.8, .9] as const;
 const L = RANGER_FEMALE_BODY_LENGTH;
 export const RANGER_FEMALE_PROPORTIONS: RestProportions = {
   pelvis: [1, L], spine: [1, L], neck_01: [1, L], Head: [RANGER_FEMALE_HEAD, RANGER_FEMALE_HEAD], upperarm: [.9, L], lowerarm: [.9, L],
-  hand: [.99, .99], fingers: [.99, .99], thigh: [1, L], calf: [1, L],
+  hand: RANGER_FEMALE_HAND, fingers: RANGER_FEMALE_FINGERS, thigh: [1, L], calf: [1, L],
 };
 
 function family(name: string) {

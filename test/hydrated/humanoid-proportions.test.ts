@@ -40,7 +40,8 @@ test("the woman's Head joint reaches 1.69 m's height, with her rotations and gro
   const span = Math.hypot(...[0, 1, 2].map((axis) => change.get("upperarm_l")!.after[axis]! - change.get("upperarm_r")!.after[axis]!));
   assert.ok(span > .29 && span < .32, `shoulder span ${span}`);
   const hand = Math.hypot(...[0, 1, 2].map((axis) => change.get("middle_03_l")!.after[axis]! - change.get("hand_l")!.after[axis]!));
-  assert.ok(Math.abs(hand / .18 - .84) < .02, `hand ${hand}`);
+  // #846 owner review: her hand is now about 77% of his (0.9 of her source's 86%).
+  assert.ok(Math.abs(hand / .18 - .77) < .02, `hand ${hand}`);
   for (const joint of skin.listJoints()) {
     const expected = rotations.get(joint.getName())!;
     const agreement = Math.abs(joint.getWorldRotation().reduce((sum, value, index) => sum + value * expected[index]!, 0));
