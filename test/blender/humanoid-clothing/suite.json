@@ -1,5 +1,5 @@
 {
-  "note": "The humanoid garment library (#846, mmorpg#1338): both figures' Ranger and Peasant outfits and Universal Base Characters body from the catalog, one male_variety run per figure, and the garment_textures recipe.",
+  "note": "The humanoid garment library (#846, mmorpg#1338): both figures' Ranger and Peasant outfits and Universal Base Characters body from the catalog, the commoner_garments recipe per figure, one male_variety run per figure, and the garment_textures recipe.",
   "timeout": 25,
   "ktx": true,
   "lfs": [

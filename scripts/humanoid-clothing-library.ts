@@ -26,14 +26,31 @@ export type GarmentSlot = (typeof GARMENT_SLOTS)[number];
 
 /**
  * The material families, each one texture array set (base colour and normal map) and one draw once a character's
- * garments are merged (mmorpg#1338). A zone of a family is tinted through that family's tint channel.
+ * garments are merged (mmorpg#1338).
  */
 export const GARMENT_FAMILIES = [
-  { id: "cloth", tint: 1 },
-  { id: "leather", tint: 2 },
-  { id: "metal", tint: 3 },
+  { id: "cloth" },
+  { id: "leather" },
+  { id: "metal" },
 ] as const;
 export type GarmentFamily = (typeof GARMENT_FAMILIES)[number]["id"];
+
+/**
+ * The material zones a garment mesh's faces are in, each sampling a texture of its family and tinted through its own
+ * tint channel, so an item picks a texture and a colour per zone (#846 owner review: trim and lining that vary on their
+ * own). The Quaternius meshes have only the first three, read from their painting; the commoner meshes
+ * (adapters/blender/commoner_garments.py) model the others. A zone's material is named after it.
+ */
+export const GARMENT_ZONES = [
+  { id: "cloth", family: "cloth", tint: 1, label: "The garment's main cloth" },
+  { id: "leather", family: "leather", tint: 2, label: "Leather: straps, laces, uppers" },
+  { id: "metal", family: "metal", tint: 3, label: "Metal: buckles, eyelets, studs" },
+  { id: "trim", family: "cloth", tint: 4, label: "Trim: collars, cuffs, hem bands, waistbands, ties, seams" },
+  { id: "lining", family: "cloth", tint: 5, label: "Lining: the facings turned inside at hems, cuffs and necks, turned-back cuffs" },
+  { id: "patch", family: "cloth", tint: 6, label: "Sewn-on patches and pockets" },
+  { id: "sole", family: "leather", tint: 7, label: "Soles and welts" },
+] as const satisfies readonly { id: string; family: GarmentFamily; tint: number; label: string }[];
+export type GarmentZone = (typeof GARMENT_ZONES)[number]["id"];
 
 /**
  * The textures, in each family's array order: tileable surfaces painted by adapters/blender/garment_textures.py (the
@@ -75,6 +92,11 @@ export const GARMENT_PALETTE = [
   { id: "brass", label: "Brass", rgb: [.9, .68, .3] },
   { id: "iron", label: "Iron", rgb: [.55, .55, .55] },
   { id: "steel", label: "Steel", rgb: [.85, .87, .9] },
+  { id: "russet", label: "Russet", rgb: [.24, .07, .03] },
+  { id: "woad.pale", label: "Pale woad", rgb: [.2, .3, .48] },
+  { id: "madder.pale", label: "Pale madder", rgb: [.55, .22, .16] },
+  { id: "straw", label: "Straw", rgb: [.62, .52, .26] },
+  { id: "sage", label: "Sage green", rgb: [.2, .26, .14] },
 ] as const satisfies readonly { id: string; label: string; rgb: readonly [number, number, number] }[];
 
 /**
@@ -106,10 +128,37 @@ export const GARMENT_MESHES = [
     hides: { male: ["hips", "thighs"], female: ["hips", "thighs"] }, brownIsCloth: true },
   { id: "peasant.boots", label: "Peasant boots", slot: "boots", outfit: "peasant", meshes: { male: ["Male_Peasant_Feet"], female: ["Female_Peasant_Feet"] },
     hides: { male: ["shins", "feet"], female: ["shins", "feet"] } },
+  ...commoner("commoner.shirt", "Linen shirt: collar band, laced neck slit, long sleeves into cuffs", "chest", ["torso", "upperarms", "forearms"]),
+  ...commoner("commoner.tunic.short", "Short tunic to mid-thigh: elbow sleeves, trimmed neck and hem, patches", "chest", ["torso", "upperarms", "hips"]),
+  ...commoner("commoner.tunic.long", "Long tunic to mid-calf: long trimmed sleeves, embroidered hem band, lined", "chest", ["torso", "upperarms", "forearms", "hips", "thighs"]),
+  ...commoner("commoner.dress", "Kirtle: laced bodice, gathered skirt to the ankle, elbow sleeves with turned-back cuffs", "chest", ["torso", "upperarms", "hips", "thighs", "shins"]),
+  ...commoner("commoner.skirt", "Gathered skirt to the ankle: waistband, patch, lined hem", "legs", ["hips", "thighs", "shins"]),
+  ...commoner("commoner.vest", "Vest over a shirt or tunic: laced front, collar, lined armholes, seams", "overgarment", ["torso"]),
+  ...commoner("commoner.bodice", "Laced bodice over a shirt or dress: shoulder straps, trimmed edge, boned seams", "overgarment", ["torso"]),
+  ...commoner("commoner.apron", "Half-apron tied at the waist: pocket, hanging ties", "belt", []),
+  ...commoner("commoner.coif", "Linen coif tied under the chin, crown seam, turned-back edge", "helm", [], ["hair"]),
+  ...commoner("commoner.cap", "Wool cap: soft crown, rolled brim, button", "helm", [], ["hair"]),
+  ...commoner("footwear.shoes", "Turnshoes: low leather shoes, instep strap with a buckle, heel seam", "boots", []),
+  ...commoner("footwear.ankleboots", "Ankle boots: laced through eyelets, turned-down cuff, heel seam", "boots", ["feet"]),
+  ...commoner("footwear.wraps", "Leg wraps wound to the knee over soft shoes, tied off", "boots", ["shins", "feet"]),
+  ...commoner("footwear.sandals", "Sandals: toe, instep and ankle straps, heel strap, buckle", "boots", []),
 ] as const satisfies readonly {
-  id: string; label: string; slot: GarmentSlot; outfit: "ranger" | "peasant"; meshes: Record<RangerFigure, readonly string[]>; hides: Record<RangerFigure, readonly BodyRegion[]>;
+  id: string; label: string; slot: GarmentSlot; outfit: "ranger" | "peasant" | "commoner"; meshes: Record<RangerFigure, readonly string[]>; hides: Record<RangerFigure, readonly BodyRegion[]>;
   forcesOff?: readonly string[]; brownIsCloth?: boolean;
 }[];
+
+/**
+ * A mesh built by adapters/blender/commoner_garments.py (#846 owner review): one node of that name per figure, its
+ * zones modelled (materials named after them) instead of read from a painting, the same regions hidden on both bodies.
+ */
+function commoner<const Id extends string, const Slot extends GarmentSlot, const Hides extends readonly BodyRegion[], const Off extends readonly string[] = []>(
+  id: Id, label: string, slot: Slot, hides: Hides, forcesOff?: Off,
+) {
+  return [{ id, label, slot, outfit: "commoner" as const, meshes: { male: [id] as const, female: [id] as const }, hides: { male: hides, female: hides },
+    ...(forcesOff ? { forcesOff } : {}) }] as const;
+}
+/** The commoner meshes' recipe nodes, in recipe order. */
+export const COMMONER_MESHES = GARMENT_MESHES.filter((mesh) => mesh.outfit === "commoner").map(({ id }) => id);
 export type GarmentMesh = (typeof GARMENT_MESHES)[number];
 /** The outfits' painted atlases the zones are read from. */
 export const OUTFIT_ATLASES = { ranger: "T_Ranger_BaseColor.png", peasant: "T_Peasant_BaseColor.png" } as const;
