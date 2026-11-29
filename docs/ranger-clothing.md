@@ -60,4 +60,4 @@ Review images in [`review/ranger-clothing/`](../review/ranger-clothing/), render
 ## Known limits
 
 - The pieces are the Quaternius Ranger outfit as it is: fitted to its own body, so a hidden region is what keeps the body from showing through. A piece worn without the pieces it was modelled over (the trousers without the boots, the tunic without the trousers) shows its open ends.
-- Other class outfits (the Peasant-based class kits, the knight's plates, the residents' clothes) are fitted to the Peasant outfit, not to these bodies. Until they get their own clothing kits, a consumer keeps reading them from the Ranger releases ([humanoid-bodies.md](humanoid-bodies.md#migrating-from-the-ranger-figures-mmorpg1332)).
+- The Peasant outfit and the class outfits have their own clothing kits ([Peasant](peasant-clothing.md), [class](class-clothing.md)). The knight's plates and the residents' clothes are still fitted to the Peasant outfit only; until they get their own clothing kits, a consumer keeps reading them from the Ranger releases ([humanoid-bodies.md](humanoid-bodies.md#migrating-from-the-ranger-figures-mmorpg1332)).
