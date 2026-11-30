@@ -1,0 +1,115 @@
+// Material playground (#860, docs/procedural-materials.md#playground): the page shell and its browser bundles. Written to
+// dist/pages/workbench/materials/ by scripts/build-catalog-pages.ts and served locally, with the current textures and
+// the fetched bundles beside it, by scripts/material-playground.ts.
+import path from "node:path";
+import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { normalizeMaterialPreset } from "./procedural-materials.ts";
+
+/** Writes `index.html`, `app.js`, `worker.js`, `presets.json` and the Basis transcoder into `outDir`. */
+export async function writeMaterialPlaygroundPage({ repositoryRoot, outDir }: { repositoryRoot: string; outDir: string }) {
+  await mkdir(path.join(outDir, "basis"), { recursive: true });
+  await writeFile(path.join(outDir, "index.html"), renderMaterialPlaygroundHtml(), "utf8");
+  for (const [entry, naming] of [["material-playground.ts", "app.js"], ["material-playground-worker.ts", "worker.js"]] as const) {
+    const build = await Bun.build({
+      entrypoints: [path.join(repositoryRoot, "src", "browser", entry)],
+      outdir: outDir, target: "browser", format: "esm", splitting: false, minify: true, sourcemap: "none", naming,
+    });
+    if (!build.success) throw new Error(`material playground ${naming} failed:\n` + build.logs.map((log) => log.message).join("\n"));
+  }
+  const presetDir = path.join(repositoryRoot, "examples", "procedural-materials", "presets");
+  const presets = [];
+  for (const file of (await readdir(presetDir)).filter((f) => f.endsWith(".json")).sort()) {
+    presets.push(normalizeMaterialPreset(JSON.parse(await readFile(path.join(presetDir, file), "utf8"))));
+  }
+  await writeFile(path.join(outDir, "presets.json"), JSON.stringify(presets) + "\n", "utf8");
+  const basis = path.join(repositoryRoot, "node_modules", "three", "examples", "jsm", "libs", "basis");
+  for (const file of ["basis_transcoder.js", "basis_transcoder.wasm"]) await copyFile(path.join(basis, file), path.join(outDir, "basis", file));
+}
+
+/** Static shell; `src/browser/material-playground.ts` fills the controls. */
+export function renderMaterialPlaygroundHtml(): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Material playground · asset-tooling</title>
+  <meta name="description" content="Seeded procedural material textures: adjust a generator, compare it lit beside the current texture and export its preset.">
+  <style>
+    :root { color-scheme: dark; --bench: #1b1d1a; --panel: #252722; --line: #3d4038; --ink: #ece7d8; --muted: #a6a492; --accent: #d9a441; --bad: #ef8a6f; font-family: ui-sans-serif, system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; background: var(--bench); color: var(--ink); }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: 100vh; }
+    body.sheet { display: block; height: auto; background: #20221e; }
+    #stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+    #view { position: relative; min-height: 0; }
+    #view canvas { display: block; width: 100%; height: 100%; }
+    .tag { position: absolute; top: 10px; padding: 3px 8px; border-radius: 4px; background: rgb(0 0 0 / .55); font-size: .82rem; pointer-events: none; }
+    #tag-current { left: 10px; } #tag-procedural { right: 10px; }
+    #note { position: absolute; bottom: 10px; left: 10px; right: 10px; font-size: .82rem; color: var(--muted); pointer-events: none; text-shadow: 0 1px 2px #000; }
+    #flat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; border-top: 1px solid var(--line); background: var(--panel); }
+    #flat figure { margin: 0; } #flat figcaption { font-size: .78rem; color: var(--muted); padding-bottom: 4px; }
+    #flat canvas { display: block; width: 100%; height: 180px; object-fit: cover; image-rendering: auto; border: 1px solid var(--line); background: #000; }
+    aside { background: var(--panel); border-left: 1px solid var(--line); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    h1 { font-size: 1.2rem; margin: 0; } nav { font-size: .85rem; display: flex; gap: 12px; } a { color: var(--accent); }
+    fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 8px 0 0; display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 5px 8px; align-items: center; }
+    legend { color: var(--accent); font-weight: 650; font-size: .88rem; padding: 0 0 4px; }
+    label { font-size: .82rem; color: var(--muted); }
+    .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+    .row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+    .row output { font: .78rem ui-monospace, monospace; min-width: 3.2rem; text-align: right; color: var(--ink); }
+    input, select, button { font: inherit; font-size: .86rem; color: var(--ink); background: var(--bench); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+    input[type="number"], select { width: 100%; min-width: 0; } input[type="color"] { width: 44px; height: 26px; padding: 1px; }
+    input[aria-invalid="true"] { border-color: var(--bad); }
+    button { cursor: pointer; background: var(--panel); } button:hover { border-color: var(--muted); } button.primary { border-color: var(--accent); }
+    .wide { grid-column: 1 / -1; } .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    #status, .hint { font-size: .8rem; color: var(--muted); margin: 0; } #error { color: var(--bad); font-size: .8rem; margin: 0; }
+    code { font: .76rem ui-monospace, monospace; word-break: break-all; }
+    #sheet-canvas { display: block; }
+  </style>
+</head>
+<body>
+  <main id="stage">
+    <div id="view"><span class="tag" id="tag-current">Current</span><span class="tag" id="tag-procedural">Procedural</span><p id="note"></p></div>
+    <div id="flat">
+      <figure><figcaption id="flat-current-caption">Current texture, tiled 3×3</figcaption><canvas id="flat-current" width="384" height="384"></canvas></figure>
+      <figure><figcaption id="flat-procedural-caption">Procedural, tiled 3×3</figcaption><canvas id="flat-procedural" width="384" height="384"></canvas></figure>
+    </div>
+  </main>
+  <aside>
+    <div><h1>Material playground</h1><nav><a href="../../">Gallery</a><a href="../texture/">Texture workbench</a></nav></div>
+    <p class="hint">Pick a family and a preset, move the sliders, and compare the procedural texture with the current one under the same light. Nothing here changes a released texture.</p>
+    <fieldset id="material"><legend>Material</legend>
+      <label for="family">Family</label><select id="family"></select>
+      <label for="preset">Start from</label><select id="preset"></select>
+      <label for="seed">Seed</label><div class="row"><input id="seed" type="number" min="0" max="4294967295" step="1"><button id="reseed" type="button" title="New random seed">🎲</button></div>
+      <label for="size">Size</label><select id="size"></select>
+      <label for="metresPerTile">Metres per tile</label><div class="row"><input id="metresPerTile" type="range" min="0.05" max="6" step="0.05"><output for="metresPerTile"></output></div>
+    </fieldset>
+    <fieldset id="params"><legend>Generator</legend></fieldset>
+    <fieldset id="look"><legend>Look</legend>
+      <label for="tint">Garment tint</label><select id="tint"></select>
+      <label for="albedo">Colour</label><select id="albedo"><option value="game">As the game draws it</option><option value="albedo">Generator colour</option></select>
+      <label for="reference">Compare with</label><select id="reference"></select>
+    </fieldset>
+    <fieldset id="scene"><legend>View</legend>
+      <label for="shape">Shape</label><select id="shape"></select>
+      <label for="outfit">Outfit</label><select id="outfit"></select>
+      <label for="channel">Flat channel</label><select id="channel"></select>
+      <label for="azimuth">Light direction</label><div class="row"><input id="azimuth" type="range" min="0" max="360" step="1"><output for="azimuth"></output></div>
+      <label for="elevation">Light height</label><div class="row"><input id="elevation" type="range" min="5" max="90" step="1"><output for="elevation"></output></div>
+      <label for="intensity">Light strength</label><div class="row"><input id="intensity" type="range" min="0" max="6" step="0.1"><output for="intensity"></output></div>
+      <div class="wide actions"><button id="camera-close" type="button">Close camera</button><button id="camera-game" type="button">Game camera (12 m)</button></div>
+    </fieldset>
+    <fieldset id="export"><legend>Export</legend>
+      <div class="wide actions"><button id="download" class="primary" type="button">Download preset JSON</button><button id="save" type="button" hidden>Save to presets folder</button><button id="copy" type="button">Copy build command</button></div>
+      <code class="wide" id="command"></code>
+    </fieldset>
+    <p id="status" aria-live="polite"></p><p id="error" aria-live="polite"></p>
+  </aside>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
+`;
+}

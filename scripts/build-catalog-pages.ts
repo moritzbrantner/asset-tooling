@@ -13,6 +13,7 @@ import { renderYoungResidentsHtml, writeYoungResidentsData } from "../src/young-
 import { writeSurfaceTrialPage } from "../src/surface-trial-page.js";
 import { writeTextureWorkbenchPage } from "../src/texture-workbench-page.js";
 import { writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
+import { writeMaterialPlaygroundPage } from "../src/material-playground-page.js";
 import { attachGeneratedGalleryPreviews, extendCatalogGalleryModel } from "../src/generated-gallery-assets.js";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -164,6 +165,8 @@ if (!youngBuild.success) {
 await writeTextureWorkbenchPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "texture") });
 // Terrain workbench (#127): one terrain patch recipe, rebuilt component by component like the CLI (#139).
 await writeTerrainWorkbenchPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "terrain") });
+// Material playground (#860): procedural material presets, compared with the current textures when served locally.
+await writeMaterialPlaygroundPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "materials") });
 
 // Limestone surface trial (#567): baked versus layered rocks. Without both tars the page shows the committed results.
 const surfaceTrial = await writeSurfaceTrialPage({
