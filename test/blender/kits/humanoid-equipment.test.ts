@@ -11,18 +11,34 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, readAssetBundleGltf, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { validateHumanoidItemDescriptor } from "../../../src/humanoid-sockets.js";
 import { EQUIPMENT_RELEASE, buildHumanoidEquipment } from "../../../scripts/build-humanoid-equipment.ts";
-import { RANGER_ARCHERY, RANGER_HEADWEAR, RANGER_HELD_ITEMS, RANGER_ITEM_ATTACHMENT, RANGER_THROWABLES, RANGER_TINKER_ITEMS, RANGER_WEAPONS, SOCKET_ROLES, rangerItemDescriptor } from "../../../scripts/humanoid-equipment.ts";
+import { EQUIPMENT_LOOKS, EQUIPMENT_MORE_ARCHERY, EQUIPMENT_MORE_ITEMS, ITEM_LOOKS_ATTACHMENT, ITEM_LOOKS_SCHEMA, RANGER_ARCHERY, RANGER_HEADWEAR, RANGER_HELD_ITEMS,
+  RANGER_ITEM_ATTACHMENT, RANGER_THROWABLES, RANGER_TINKER_ITEMS, RANGER_WEAPONS, SOCKET_ROLES, itemLooksDescriptor, rangerItemDescriptor } from "../../../scripts/humanoid-equipment.ts";
 import { WEAPON_ROLES } from "../../../src/weapon-recipes.js";
 import { ARCHERY_ROLES } from "../../../src/archery-recipes.js";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
-const ITEMS = [...RANGER_WEAPONS, ...RANGER_ARCHERY, ...RANGER_HEADWEAR, ...RANGER_THROWABLES, ...RANGER_HELD_ITEMS, ...RANGER_TINKER_ITEMS].map(({ key }) => key);
+const MORE = [...EQUIPMENT_MORE_ITEMS, ...EQUIPMENT_MORE_ARCHERY];
+const ITEMS = [...RANGER_WEAPONS, ...RANGER_ARCHERY, ...RANGER_HEADWEAR, ...RANGER_THROWABLES, ...RANGER_HELD_ITEMS, ...RANGER_TINKER_ITEMS, ...MORE]
+  .map(({ key }) => key);
 
 test("the equipment is one rolling release with a budget and the Ranger's item keys", () => {
   assert.equal(EQUIPMENT_RELEASE, "humanoid-equipment");
   assert.ok(KIT_BUDGETS[EQUIPMENT_RELEASE], "the release has a cost budget");
   assert.equal(new Set(ITEMS).size, ITEMS.length);
   for (const key of ITEMS) assert.match(key, /^equipment\./);
+});
+
+test("#857's looks are named kit looks, reduced to each item's own materials", () => {
+  for (const { key, looks } of MORE) {
+    assert.equal(new Set(looks).size, looks.length, key);
+    for (const id of looks) assert.ok(EQUIPMENT_LOOKS[id], `${key}: ${id}`);
+  }
+  const descriptor = itemLooksDescriptor("equipment.sword.short", ["steel", "iron", "leather"], ["bronze", "wood.dark"]);
+  assert.equal(descriptor.schema, ITEM_LOOKS_SCHEMA);
+  // `default` first; `wood.dark` changes none of the sword's materials, so it is left out.
+  assert.deepEqual(descriptor.looks.map((look) => look.id), ["default", "bronze"]);
+  assert.deepEqual(Object.keys(descriptor.looks[1]!.materials).sort(), ["iron", "steel"]);
+  assert.throws(() => itemLooksDescriptor("equipment.sword.short", ["steel"], ["gilt"]), /unknown equipment look/);
 });
 
 test("the recipe builds a verified equipment kit within its limits", {
@@ -111,6 +127,33 @@ test("the recipe builds a verified equipment kit within its limits", {
     assert.deepEqual(byName.trigger.scale, [.25, .25, .25]);
     assert.deepEqual(byName.collision.scale, [.17, .045, .15]);
     for (const name of ["ground", "trigger", "collision"]) assert.deepEqual(byName[name].rotation, [.707107, 0, 0, .707107], name);
+    // #857: the further silhouettes fill a socket role, carry their looks, and their strike segment lies on the item.
+    for (const { key, looks } of MORE) {
+      const entry = manifest.assets.find((candidate) => candidate.key === key)!;
+      assert.deepEqual(entry.attachments.map((attachment: any) => attachment.name), [RANGER_ITEM_ATTACHMENT, ITEM_LOOKS_ATTACHMENT], key);
+      const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", RANGER_ITEM_ATTACHMENT)).toString("utf8"));
+      validateHumanoidItemDescriptor(descriptor);
+      assert.ok([...SOCKET_ROLES, "bow", "crossbow"].includes(descriptor.roles[0]), key);
+      const itemLooks = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", ITEM_LOOKS_ATTACHMENT)).toString("utf8"));
+      assert.equal(itemLooks.schema, ITEM_LOOKS_SCHEMA, key);
+      assert.equal(itemLooks.looks[0].id, "default", key);
+      assert.ok(itemLooks.looks.length >= 3 && itemLooks.looks.every((look: any) => looks.includes(look.id) || look.id === "default"), key);
+      const json = JSON.parse((await readAssetBundleGltf(built.bundleDir, manifest, key, "default")).gltf.toString("utf8"));
+      const materials = json.materials.map((material: any) => material.name);
+      for (const look of itemLooks.looks) for (const name of Object.keys(look.materials)) assert.ok(materials.includes(name), `${key} ${look.id} ${name}`);
+      const frames = Object.fromEntries(descriptor.frames.map((frame: any) => [frame.name, frame.translation]));
+      if (frames["strike.tip"]) {
+        // The segment has a length (a pick's point curves back toward the hand, so the tip need not be farther than the
+        // base), and the tip is inside the item's bounds (1 cm slack).
+        const [tx, ty, tz] = frames["strike.tip"], [bx, by, bz] = frames["strike.base"];
+        assert.ok(Math.hypot(tx - bx, ty - by, tz - bz) >= .05, key);
+        const positions = json.meshes.flatMap((mesh: any) => mesh.primitives.map((primitive: any) => json.accessors[primitive.attributes.POSITION]));
+        for (let axis = 0; axis < 3; axis++) {
+          const lo = Math.min(...positions.map((accessor: any) => accessor.min[axis])), hi = Math.max(...positions.map((accessor: any) => accessor.max[axis]));
+          assert.ok(frames["strike.tip"][axis] >= lo - .01 && frames["strike.tip"][axis] <= hi + .01, `${key} strike.tip axis ${axis}`);
+        }
+      }
+    }
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

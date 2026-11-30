@@ -117,9 +117,100 @@ export const RANGER_TINKER_ITEMS: readonly { key: string; variants: readonly { v
   { key: "equipment.tinker.trap", variants: [{ variant: DEFAULT_VARIANT, item: "tinker.trap" }, { variant: "armed", item: "tinker.trap.armed" },
     { variant: "triggered", item: "tinker.trap.triggered" }] },
 ];
+/**
+ * #857: more silhouettes per weapon family and work tool, from the held-items recipe, each with `strike.base` and
+ * `strike.tip` frames where it has a business end. `looks` names the kit's material looks ({@link EQUIPMENT_LOOKS}) the
+ * item's `humanoid-item-looks` attachment offers besides `default`.
+ */
+type LookSet = readonly string[];
+const METAL_LOOKS: LookSet = ["bronze", "blackened", "ornate", "worn"];
+const FOCUS_LOOKS: LookSet = ["glow.frost", "glow.ember", "glow.venom", "glow.moss", "wood.ash", "wood.dark", "ornate"];
+const TOOL_LOOKS: LookSet = ["worn", "fine", "blackened"];
+const SHIELD_LOOKS: LookSet = ["paint.crimson", "paint.green", "blackened", "worn"];
+export const EQUIPMENT_MORE_ITEMS: readonly { key: string; item: string; looks: LookSet }[] = ([
+  ["sword.short", METAL_LOOKS], ["sword.sabre", METAL_LOOKS], ["sword.great.broad", METAL_LOOKS], ["axe.great.double", METAL_LOOKS],
+  ["axe.double", METAL_LOOKS], ["mace.club", ["blackened", "worn", "wood.dark"]], ["mace.ridged", ["steel", "blackened", "ornate", "worn"]],
+  ["spear.winged", METAL_LOOKS], ["spear.fishing", ["worn", "blackened", "wood.dark"]], ["dagger.rondel", METAL_LOOKS], ["dagger.parrying", METAL_LOOKS],
+  ["wand.carved", FOCUS_LOOKS], ["wand.bone", ["glow.frost", "glow.ember", "glow.moss", "blackened"]], ["focus.orb", ["glow.frost", "glow.venom", "glow.moss", "ornate", "blackened"]],
+  ["staff.forked", ["glow.frost", "glow.ember", "glow.venom", "wood.ash"]], ["staff.ringed", ["bronze", "blackened", "worn", "wood.dark"]],
+  ["shield.tower", SHIELD_LOOKS], ["shield.targe", ["blackened", "ornate", "worn"]],
+  ["tool.pick.poll", TOOL_LOOKS], ["tool.mattock", TOOL_LOOKS], ["tool.axe.felling", TOOL_LOOKS], ["tool.billhook", TOOL_LOOKS], ["tool.cleaver", TOOL_LOOKS],
+  ["tool.knife.flaying", TOOL_LOOKS], ["tool.hammer.smith", TOOL_LOOKS], ["tool.tongs", ["worn", "blackened"]], ["tool.fishing-net", ["worn", "wood.dark"]],
+  ["tool.spade", TOOL_LOOKS], ["tool.torch.cage", ["worn", "blackened"]],
+] as const).map(([item, looks]) => ({ key: `equipment.${item}`, item, looks }));
+/**
+ * #857: a short hunting bow and a light crossbow from the archery recipe's own pieces, with other parameters. The bow
+ * keeps the longbow's `grip`/`nock` skin and draw contract; the crossbow keeps the prod 0.36 m ahead of the hand where
+ * the crossbow has it, so both hands sit where `hand_r.crossbow` and `hand_l.crossbow` put them, on a shorter stock.
+ */
+export const EQUIPMENT_MORE_ARCHERY: readonly { key: string; piece: ArcheryPiece; label: string; parameters: Record<string, unknown>; looks: LookSet }[] = [
+  { key: "equipment.bow.short", piece: "bow.long", label: "bow.short", looks: ["wood.dark", "wood.ash", "worn"],
+    parameters: { ...ARCHERY_PRESETS["bow.long"], length: 1.2, braceHeight: .16, limbWidth: .03, limbSegments: 10 } },
+  { key: "equipment.crossbow.light", piece: "crossbow", label: "crossbow.light", looks: ["blackened", "worn", "fine"],
+    parameters: { ...ARCHERY_PRESETS.crossbow, length: .66, prodSpan: .5 } },
+];
+/** The per-item attachment listing the item's material looks (#857). */
+export const ITEM_LOOKS_ATTACHMENT = "humanoid-item-looks";
+export const ITEM_LOOKS_SCHEMA = "humanoid-item-looks-v1";
+type MaterialLook = { baseColorFactor: [number, number, number, number]; metallicFactor: number; roughnessFactor: number; emissiveFactor?: [number, number, number] };
+const look = (rgb: [number, number, number], metallic: number, roughness: number, glow = false): MaterialLook =>
+  ({ baseColorFactor: [...rgb, 1], metallicFactor: metallic, roughnessFactor: roughness, ...(glow ? { emissiveFactor: rgb } : {}) });
+const GLOWS = ["crystal.blue", "orb.green", "orb.gold", "orb.moss"];
+const glowing = (rgb: [number, number, number]) => Object.fromEntries(GLOWS.map((name) => [name, look(rgb, 0, .2, true)]));
+const DARK_WOOD = look([.07, .036, .018], 0, .85);
+const DARK_LEATHER = look([.045, .03, .022], 0, .75);
+const GOLD = look([.83, .58, .17], 1, .3);
+/**
+ * #857: the kit's material looks. A look replaces the factors of the materials it lists, by the items' own material
+ * names (the weapon recipes' linear colours); an item's other materials keep their own. Item data names a look, so one
+ * mesh serves several drops: an item's `humanoid-item-looks` attachment lists `default` (the mesh as built) and each of
+ * its looks with only the materials that item has.
+ */
+export const EQUIPMENT_LOOKS: Record<string, { label: string; materials: Record<string, MaterialLook> }> = {
+  steel: { label: "Steel", materials: { bronze: look([.62, .64, .66], 1, .32) } },
+  bronze: { label: "Bronze", materials: { steel: look([.5, .26, .09], 1, .4), silver: look([.5, .26, .09], 1, .4), iron: look([.28, .14, .05], 1, .5) } },
+  blackened: { label: "Blackened", materials: {
+    steel: look([.09, .09, .095], 1, .42), silver: look([.09, .09, .095], 1, .42), bronze: look([.09, .09, .095], 1, .42), iron: look([.03, .03, .032], 1, .55),
+    brass: look([.12, .1, .08], 1, .5), leather: DARK_LEATHER, wood: DARK_WOOD, "wood.ash": DARK_WOOD, bone: look([.16, .15, .13], 0, .7),
+  } },
+  ornate: { label: "Ornate", materials: {
+    steel: look([.8, .8, .82], 1, .2), iron: GOLD, brass: GOLD, silver: GOLD, bronze: GOLD, leather: look([.1, .018, .022], 0, .6), wood: DARK_WOOD,
+  } },
+  worn: { label: "Worn", materials: {
+    steel: look([.38, .36, .34], 1, .62), silver: look([.38, .36, .34], 1, .62), iron: look([.25, .12, .06], .6, .82), brass: look([.32, .28, .14], 1, .62),
+    bronze: look([.22, .2, .12], .8, .65), wood: look([.3, .26, .21], 0, .9), "wood.ash": look([.36, .33, .28], 0, .9), "wood.dark": look([.12, .1, .08], 0, .9),
+    leather: look([.28, .18, .11], 0, .85), paint: look([.1, .12, .17], 0, .85), "paint.red": look([.3, .09, .06], 0, .85),
+  } },
+  fine: { label: "Fine", materials: { iron: look([.62, .64, .66], 1, .32), wood: DARK_WOOD, leather: DARK_LEATHER, brass: GOLD } },
+  "wood.ash": { label: "Pale ash", materials: { wood: look([.52, .4, .25], 0, .74), "wood.dark": look([.52, .4, .25], 0, .74) } },
+  "wood.dark": { label: "Dark wood", materials: { wood: DARK_WOOD, "wood.ash": DARK_WOOD } },
+  "glow.frost": { label: "Frost glow", materials: glowing([.3, .7, 1]) },
+  "glow.ember": { label: "Ember glow", materials: glowing([1, .67, .1]) },
+  "glow.venom": { label: "Venom glow", materials: glowing([.2, 1, .25]) },
+  "glow.moss": { label: "Moss glow", materials: glowing([.27, .75, .1]) },
+  "paint.crimson": { label: "Crimson", materials: { paint: look([.42, .045, .03], 0, .55), "paint.red": look([.7, .62, .45], 0, .7) } },
+  "paint.green": { label: "Forest green", materials: { paint: look([.025, .1, .035], 0, .6), "paint.red": look([.62, .44, .1], 0, .6) } },
+};
+/**
+ * An item's `humanoid-item-looks-v1` attachment: `default` and each named look, each look reduced to the item's own
+ * `materials`. A look that would change none of them is left out.
+ */
+export function itemLooksDescriptor(key: string, materials: readonly string[], looks: LookSet) {
+  return {
+    schema: ITEM_LOOKS_SCHEMA, item: key,
+    rule: "A look replaces the glTF pbrMetallicRoughness baseColorFactor, metallicFactor and roughnessFactor (and the emissiveFactor where "
+      + "given) of each material it lists, by material name; the item's other materials keep their own. `default` is the item as built.",
+    looks: [{ id: DEFAULT_VARIANT, label: "Default", materials: {} }, ...looks.flatMap((id) => {
+      const entry = EQUIPMENT_LOOKS[id];
+      if (!entry) throw new Error(`unknown equipment look ${id}`);
+      const own = Object.fromEntries(Object.entries(entry.materials).filter(([name]) => materials.includes(name)));
+      return Object.keys(own).length ? [{ id, label: entry.label, materials: own }] : [];
+    })],
+  };
+}
 type Vec3 = [number, number, number];
 type HeldFrame = Vec3 | { translation: Vec3; rotation: [number, number, number, number]; scale?: Vec3 };
-type HeldObservations = { roles: string[]; frames: Record<string, HeldFrame>; triangleCount: number; bounds: { min: number[]; max: number[] } };
+type HeldObservations = { roles: string[]; frames: Record<string, HeldFrame>; triangleCount: number; bounds: { min: number[]; max: number[] }; materials: string[] };
 
 /**
  * A held item's `humanoid-item-v2` descriptor: its roles, the identity `grip` and any further frames it declares (a
@@ -222,17 +313,22 @@ export function rangerHeadwearAppearance() {
 }
 
 /** Generate one archery-recipe preset through the pinned Blender backend and import it (the bow keeps its skin). */
-async function buildArchery(root: string, piece: ArcheryPiece) {
+async function generateArchery(root: string, piece: ArcheryPiece, parameters: Record<string, unknown> = ARCHERY_PRESETS[piece], label: string = piece) {
   const source = await readArcheryRecipeSource();
-  const workspace = path.join(root, "archery", piece);
+  const workspace = path.join(root, "archery", label);
   await mkdir(workspace, { recursive: true });
   await writeFile(path.join(workspace, "archery.py"), source.bytes);
-  const spec = createArcheryAssetSpec({ assetId: `archery.${piece}`, parameters: ARCHERY_PRESETS[piece], scriptSha256: source.sha256, blenderVersion: source.blenderVersion });
+  const spec = createArcheryAssetSpec({ assetId: `archery.${label}`, parameters, scriptSha256: source.sha256, blenderVersion: source.blenderVersion });
   const specPath = path.join(workspace, "asset.json");
   await writeFile(specPath, `${canonicalJson(spec)}\n`);
-  await generateAsset(specPath);
+  const generated = await generateAsset(specPath);
+  const observations = generated.receipt.observations.script as { materials: string[]; triangleCount: number };
   const glb = (await storeAssetObject(root, { bytes: await readFile(path.join(workspace, "archery.glb")), kind: "mesh", mediaType: "model/gltf-binary" })).asset;
-  return single(await cachedImport(root, { inputs: { source: glb }, parameters: { policy: POLICY } }));
+  return { asset: single(await cachedImport(root, { inputs: { source: glb }, parameters: { policy: POLICY } })), observations };
+}
+
+async function buildArchery(root: string, piece: ArcheryPiece) {
+  return (await generateArchery(root, piece)).asset;
 }
 
 /** The bundle selections, assets and `humanoid-item` attachments of the equipment, and each item's LOD0 asset. */
@@ -313,6 +409,31 @@ export async function buildEquipmentItems(root: string, { headwear, pool, log, r
       out.selections.push({ key, variant });
       out.assets.push(states[state + 1]!.asset);
     }
+  }
+  // #857: the further silhouettes follow every earlier entry, each with its `humanoid-item` descriptor and its looks.
+  const selectWithLooks = async (key: string, asset: AssetRef, descriptor: HumanoidItemDescriptor, materials: readonly string[], looks: LookSet) => {
+    out.items[key] = asset;
+    out.selections.push({ key, variant: DEFAULT_VARIANT, attachments: [{ name: RANGER_ITEM_ATTACHMENT }, { name: ITEM_LOOKS_ATTACHMENT }] });
+    out.assets.push(asset);
+    for (const [kind, value] of [[RANGER_ITEM_ATTACHMENT, descriptor], [ITEM_LOOKS_ATTACHMENT, itemLooksDescriptor(key, materials, looks)]] as const) {
+      out.attachments.push((await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(value)}\n`), kind, mediaType: "application/json" })).asset);
+    }
+  };
+  const more = await Promise.all(EQUIPMENT_MORE_ITEMS.map(({ item }) => pool(() => {
+    log(`generate ${item} (external.blender.script@1 held-items recipe, scene.import.gltf@2)`);
+    return buildHeldItem(root, item);
+  })));
+  for (const [index, { key, looks }] of EQUIPMENT_MORE_ITEMS.entries()) {
+    const { asset, observations } = more[index]!;
+    await selectWithLooks(key, asset, heldItemDescriptor(key, observations), observations.materials, looks);
+  }
+  const moreArchery = await Promise.all(EQUIPMENT_MORE_ARCHERY.map(({ piece, parameters, label }) => pool(() => {
+    log(`generate ${label} (external.blender.script@1 archery recipe, scene.import.gltf@2)`);
+    return generateArchery(root, piece, parameters, label);
+  })));
+  for (const [index, { key, piece, looks }] of EQUIPMENT_MORE_ARCHERY.entries()) {
+    const { asset, observations } = moreArchery[index]!;
+    await selectWithLooks(key, asset, rangerItemDescriptor(key, ARCHERY_ROLES[piece]), observations.materials, looks);
   }
   return out;
 }
