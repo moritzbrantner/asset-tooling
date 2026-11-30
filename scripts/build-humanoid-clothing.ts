@@ -122,6 +122,56 @@ function faceZones(primitive: Primitive, atlas: Rgba8Image, brownIsCloth: boolea
   return zones;
 }
 
+/**
+ * Painted detail read as zones, cleaned up (#846): a face's zone follows the painting under it, so a painted feature
+ * (the leaf on the Ranger's pauldron, studs painted on a bodice) or a face straddling a painted line becomes a blotch
+ * of another zone on one surface. Faces are joined across edges by welded position (UV seams split vertices) into
+ * islands of one zone. An island of one or two faces takes the zone most of its neighbours across an edge have; an
+ * island of up to eight faces next to only one other zone takes that zone (grey painted inside the Peasant bodice's
+ * hem); a small cloth island (at most 64 faces, an eighth of the island round it) whose every edge is shared with
+ * faces of one other zone is cloth-coloured painting on a plate or strap (the leaf on the Ranger's pauldron) and takes
+ * that zone. Metal painted on leather keeps its zone (the bracers' wrist bands, rivets), and so do modelled parts: a
+ * buckle or strap is its own geometry, joined to no other zone's faces. Returns the zones, one per triangle.
+ */
+export function cleanZones<Zone extends string>(positions: ArrayLike<number>, indices: ArrayLike<number>, zones: readonly Zone[]): Zone[] {
+  const out = [...zones];
+  const key = (vertex: number) => [0, 1, 2].map((c) => Math.round(positions[vertex * 3 + c]! * 2e4)).join(",");
+  const corners = out.map((_, t) => [0, 1, 2].map((k) => key(indices[t * 3 + k]!)));
+  const edges = new Map<string, number[]>();
+  const edgeKeys = corners.map((v) => [[0, 1], [1, 2], [2, 0]].map(([a, b]) => [v[a]!, v[b]!].sort().join("|")));
+  edgeKeys.forEach((list, t) => { for (const edge of list) { const faces = edges.get(edge); if (faces) faces.push(t); else edges.set(edge, [t]); } });
+  for (let pass = 0; pass < 4; pass += 1) {
+    const parent = out.map((_, t) => t);
+    const find = (a: number): number => (parent[a] === a ? a : (parent[a] = find(parent[a]!)));
+    for (const faces of edges.values()) for (const t of faces.slice(1)) if (out[t] === out[faces[0]!]) parent[find(t)] = find(faces[0]!);
+    const islands = new Map<number, number[]>();
+    out.forEach((_, t) => { const root = find(t); const list = islands.get(root); if (list) list.push(t); else islands.set(root, [t]); });
+    let changed = false;
+    for (const island of islands.values()) {
+      const zone = out[island[0]!]!;
+      const around = new Map<Zone, number>(), roots = new Map<Zone, Set<number>>();
+      let open = 0;
+      for (const t of island) for (const edge of edgeKeys[t]!) {
+        const faces = edges.get(edge)!;
+        if (faces.length === 1) open += 1;
+        for (const other of faces) if (out[other] !== zone) {
+          around.set(out[other]!, (around.get(out[other]!) ?? 0) + 1);
+          (roots.get(out[other]!) ?? roots.set(out[other]!, new Set()).get(out[other]!)!).add(find(other));
+        }
+      }
+      if (!around.size) continue;
+      const [best] = [...around].sort((a, b) => b[1] - a[1])[0]!;
+      const enclosing = Math.max(...[...roots.get(best)!].map((root) => islands.get(root)!.length));
+      if (island.length <= 2 || (around.size === 1 && (island.length <= 8 || (zone === "cloth" && !open && island.length <= 64 && island.length * 8 <= enclosing)))) {
+        for (const t of island) out[t] = best;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return out;
+}
+
 /** Splits a primitive into one primitive per zone of its faces (`zones`, one per triangle), each with its zone's material. */
 function splitZones(document: Document, primitive: Primitive, zones: readonly GarmentFamily[], materials: ReadonlyMap<GarmentFamily, ReturnType<Document["createMaterial"]>>) {
   const indices = primitive.getIndices()!, list = indices.getArray()!;
@@ -215,7 +265,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
           continue;
         }
         // Zones from the painting under the original UVs; then the UVs in metres; then one primitive per zone.
-        const faces = faceZones(primitive, atlases.get(mesh.outfit)!, brownIsCloth);
+        const faces = cleanZones(primitive.getAttribute("POSITION")!.getArray()!, primitive.getIndices()!.getArray()!, faceZones(primitive, atlases.get(mesh.outfit)!, brownIsCloth));
         uvToMetres(document, primitive);
         for (const [zone, count] of Object.entries(splitZones(document, primitive, faces, materials))) zones[zone] = (zones[zone] ?? 0) + count;
       }

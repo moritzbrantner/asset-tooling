@@ -25,11 +25,11 @@ Each garment mesh is an entry `humanoid-clothing.<mesh>` with the variants `male
 | --- | --- | --- | --- | --- |
 | `ranger.hood` | `helm` | `*_Ranger_Head_Hood` | cloth | none; forces the hair off |
 | `ranger.tunic` | `chest` | `*_Ranger_Body`, `*_Ranger_Arms` (without the outfit's bare hands) | cloth, leather, metal | torso, upper arms, forearms |
-| `ranger.pauldron` | `shoulders` | `*_Ranger_Acc_Pauldron(s)` | metal, cloth (the leaf), leather | none |
-| `ranger.bracers` | `arms` | `*_Ranger_Arms_Bracer` | leather, metal, cloth (10 faces) | none |
-| `ranger.belts` | `belt` | `*_Ranger_Body_Belt_*` | leather, metal, cloth (4 faces) | none |
+| `ranger.pauldron` | `shoulders` | `*_Ranger_Acc_Pauldron(s)` | metal (the painted leaf joins it) | none |
+| `ranger.bracers` | `arms` | `*_Ranger_Arms_Bracer` | leather, metal | none |
+| `ranger.belts` | `belt` | `*_Ranger_Body_Belt_*` | leather, metal | none |
 | `ranger.trousers` | `legs` | `*_Ranger_Legs` | cloth | hips, thighs |
-| `ranger.boots` | `boots` | `*_Ranger_Feet(_Boots)` | leather, metal, cloth (144 faces) | shins, feet |
+| `ranger.boots` | `boots` | `*_Ranger_Feet(_Boots)` | leather, metal, cloth (52 faces by the studs) | shins, feet |
 | `peasant.shirt` | `chest` | `*_Peasant_Body`, `*_Peasant_Arms` | cloth, leather, metal | torso, upper arms; the woman's (bodice, linen sleeves, work gloves) also forearms and hands |
 | `peasant.trousers` | `legs` | `*_Peasant_Legs` | cloth | hips, thighs |
 | `peasant.boots` | `boots` | `*_Peasant_Feet` | leather | shins, feet |
@@ -118,7 +118,7 @@ mmorpg's drop slots map onto them: head `plate.helm`; chest `plate.cuirass` with
   | `patch` | cloth | 6 | sewn-on patches and pockets |
   | `sole` | leather | 7 | soles and welts |
 
-  The Ranger and Peasant meshes have only the first three. Their zones come from the Quaternius painting under each face (`zoneOf` in [`scripts/humanoid-clothing-library.ts`](../scripts/humanoid-clothing-library.ts): the Ranger's greens and the Peasant's undyed linen are cloth, light unsaturated greys are metal, the browns leather, or cloth on a mesh whose browns are wool, the Peasant trousers). Each variant reports its `zoneTriangles`.
+  The Ranger and Peasant meshes have only the first three. Their zones come from the Quaternius painting under each face (`zoneOf` in [`scripts/humanoid-clothing-library.ts`](../scripts/humanoid-clothing-library.ts): the Ranger's greens and the Peasant's undyed linen are cloth, light unsaturated greys are metal, the browns leather, or cloth on a mesh whose browns are wool, the Peasant trousers), then cleaned up (`cleanZones` in [`scripts/build-humanoid-clothing.ts`](../scripts/build-humanoid-clothing.ts), #846): a stray face or two takes its neighbours' zone, a speck of up to eight faces next to one other zone joins it, and a small cloth island closed in by a plate or strap (the pauldron's painted leaf) becomes that plate or strap. Each variant reports its `zoneTriangles`.
 - **UVs:** `TEXCOORD_0` is in metres on the garment at rest. The outfit's UV islands are kept and each is scaled so its UV area equals its surface area, so a tileable texture has the same size on every garment: sample a texture at `TEXCOORD_0 / metresPerTile`.
 - **No levels of detail** yet (mmorpg#1338 d) and **no collision**: garments ride the character capsule.
 
@@ -188,7 +188,7 @@ The class outfits, plates and drop armour (mmorpg#1338 c), rendered the same way
 ## Known limits
 
 - The Ranger and Peasant meshes are the Quaternius outfits as they are, fitted to the pack's regular body: the generic bodies are broader, so a hidden region is what keeps them from showing through, and a mesh worn without the ones it was modelled with shows its open ends.
-- Their painted detail (stitching, painted folds, the pauldron's leaf as a painting) is gone: their faces wear generic surfaces now, and fine painted features became small zones of whatever their colour read as (a few stray cloth faces on the bracers, belts and boots). A zone boundary follows faces, not the painted line.
+- Their painted detail (stitching, painted folds, the pauldron's leaf as a painting) is gone: their faces wear generic surfaces now, and fine painted features that are not cleaned up stay small zones of whatever their colour read as (the boots keep 52 cloth faces by their studs, islands that border both metal and leather). A zone boundary follows faces, not the painted line.
 - The commoner meshes are fitted shells without simulated cloth: an ankle-length skirt stretches between the legs at the peak of a run, and in the walk, run, strike, crouch and kneel clips the hands can swing into a full skirt (long skirts and the apron follow the knees at the front, so the legs stay inside). Turnshoes and sandals leave the feet drawn, so a foot can touch a shoe's inside in a deep bend. Their UVs follow the cloth's rings, so a texture's weave runs round a sleeve or skirt.
 - Mantles, capes and the hood's capelet ride the chest, shaped round arms hanging at the sides: an arm raised high (a sword attack, a cast) passes through a mantle's side. The tabard is fitted over the cuirass, so over a robe (the Cleric) it stands about 1.5 cm off the chest.
 - The Necromancer's grey skin (`outfit.class.necromancer.skin.grey`) is a body variant the generic bodies do not have yet; the Tinker's outfit stays in the Ranger figures (it is not an mmorpg class).
