@@ -52,9 +52,19 @@ MATERIALS = {
     "feather": ((.66, .62, .55), 0.0, .9),
     # #775: the Tinker's flask liquid, an amber volatile that glows faintly.
     "volatile": ((.6, .16, .012), 0.0, .15),
+    # #857: the weapon recipe's silver, charcoal, dark leather, ivory and glows (same names and values), and cast bronze.
+    "silver": ((.5, .52, .58), 1.0, .35),
+    "charcoal": ((.035, .035, .038), 1.0, .55),
+    "leather.dark": ((.045, .03, .022), 0.0, .75),
+    "ivory": ((.9, .88, .81), 0.0, .45),
+    "bronze": ((.5, .26, .09), 1.0, .4),
+    "crystal.blue": ((.3, .7, 1.0), 0.0, .2),
+    "orb.green": ((.2, 1.0, .25), 0.0, .2),
+    "orb.gold": ((1.0, .67, .1), 0.0, .2),
+    "orb.moss": ((.27, .75, .1), 0.0, .2),
 }
 ALPHA = {"glass": .32}
-EMISSIVE = {"ember", "volatile"}
+EMISSIVE = {"ember", "volatile", "crystal.blue", "orb.green", "orb.gold", "orb.moss"}
 SHARP_ANGLE = math.radians(35)
 
 
@@ -1131,6 +1141,502 @@ def tinker_trap(b, state):
                 b.lathe([(-0.002, 0.012), (0.05, 0.011), (0.058, 0.004)], 5, "wood")
                 with b.at(T(0, 0.03, 0) @ rot("X", 90)):
                     b.lathe([(-0.003, 0.016), (0.003, 0.016)], 8, "iron", caps=(False, False))
+
+
+# ---------------------------------------------------------------- more silhouettes (#857)
+# Further weapon and tool shapes on the same grip contract. Each declares ``strike.base`` and ``strike.tip`` frames
+# where it has a business end: the start and the far end of its blade, head or points, so a game can check reach.
+# Their looks (other metals, woods and glows on the same mesh) are data in the kit's `humanoid-item-looks` attachment.
+
+def strap(b, path, half_z, thick, mat, caps=(True, True)):
+    """A band along an (x, y) ``path``: a rectangular section ``2 * thick`` across the path in the X-Y plane and
+    ``2 * half_z`` deep in Z. ``half_z`` and ``thick`` are numbers or one value per point."""
+    n = len(path)
+    hz = half_z if isinstance(half_z, (list, tuple)) else [half_z] * n
+    th = thick if isinstance(thick, (list, tuple)) else [thick] * n
+    rings = []
+    for k, (x, y) in enumerate(path):
+        a, c = path[max(0, k - 1)], path[min(n - 1, k + 1)]
+        dx, dy = c[0] - a[0], c[1] - a[1]
+        length = math.hypot(dx, dy)
+        sx, sy = dy / length, -dx / length  # the travel direction crossed with +Z
+        t, z = th[k], hz[k]
+        rings.append([(x + sx * t, y + sy * t, -z), (x - sx * t, y - sy * t, -z), (x - sx * t, y - sy * t, z), (x + sx * t, y + sy * t, z)])
+    b.loft(rings, mat, caps=caps)
+
+
+def hoop(b, centre, radius, r, mat, n=10, plane="XY", sides=4, arc=(0.0, 1.0)):
+    """A ring of ``n`` rods of radius ``r`` round ``centre`` in ``plane``, or the part of it from ``arc[0]`` to ``arc[1]``
+    of a turn (starting along the plane's first axis)."""
+    cx, cy, cz = centre
+    closed = arc == (0.0, 1.0)
+    count = n if closed else n + 1
+    points = []
+    for k in range(count):
+        a = math.tau * (arc[0] + (arc[1] - arc[0]) * k / n)
+        u, v = radius * math.cos(a), radius * math.sin(a)
+        points.append({"XY": (cx + u, cy + v, cz), "XZ": (cx + u, cy, cz + v), "YZ": (cx, cy + u, cz + v)}[plane])
+    pairs = zip(points, points[1:] + points[:1]) if closed else zip(points, points[1:])
+    for p, q in pairs:
+        b.rod(p, q, r, r, sides, mat)
+
+
+def lozenge_blade(b, base, profile, thickness, mat):
+    """A double-edged blade along +Y from ``base`` through ``profile`` [(u, half width)], u from 0 to 1 over its length
+    ``profile[-1][0]`` metres; the last point is the tip."""
+    rings = []
+    for k, (y, w) in enumerate(profile):
+        if k == len(profile) - 1:
+            rings.append([(0, base + y, 0)])
+            continue
+        t = thickness * (1 - 0.55 * y / profile[-1][0])
+        rings.append([(w, base + y, 0), (0, base + y, -t), (-w, base + y, 0), (0, base + y, t)])
+    b.loft(rings, mat)
+
+
+def sword_short(b):
+    """A militia short sword: a broad leaf blade swelling past its middle, a short bar guard with knobbed ends, a
+    wrapped grip and a flattened mushroom pommel."""
+    wrapped(b, -0.06, 0.04, 0.0145, "leather", step=0.02)
+    b.box((-0.06, 0.04, -0.013), (0.06, 0.06, 0.013), "iron")
+    for x in (-0.066, 0.066):
+        b.ball((x, 0.05, 0), 0.014, "iron", n=6, rows=3)
+    b.ball((0, -0.077, 0), 0.026, "iron", n=8, rows=4, squash=(1, 0.6, 1))
+    lozenge_blade(b, 0.06, [(0.0, 0.026), (0.08, 0.023), (0.2, 0.026), (0.3, 0.031), (0.37, 0.028), (0.42, 0.016), (0.46, 0.0)],
+                  0.0065, "steel")
+
+
+def sword_sabre(b):
+    """A cavalry sabre: a long single-edged blade curving back from its +X edge to a raised point, a knuckle-bow from
+    the guard over the fingers to the pommel, a short back quillon curled toward the blade, a ridged grip."""
+    wrapped(b, -0.07, 0.045, 0.0135, "leather.dark", step=0.018)
+    b.ball((0, -0.08, 0), 0.017, "brass", n=6, rows=3, squash=(1, 1.3, 0.9))
+    b.box((-0.03, 0.045, -0.011), (0.045, 0.063, 0.011), "brass")
+    bow = [(0.045, 0.054), (0.066, 0.03), (0.072, -0.01), (0.066, -0.05), (0.04, -0.08), (0.012, -0.088)]
+    strap(b, bow, 0.006, 0.004, "brass")
+    strap(b, [(-0.028, 0.054), (-0.05, 0.062), (-0.058, 0.08), (-0.05, 0.094)], [0.008, 0.007, 0.006, 0.004], 0.004, "brass")
+    length, rings = 0.8, []
+    for k in range(11):
+        u = k / 10
+        y = 0.063 + length * u
+        x0 = -0.09 * u * u  # the blade sweeps back, the edge on the convex side
+        if k == 10:
+            rings.append([(x0 + 0.004, y, 0)])
+            continue
+        w = 0.017 * (1 - 0.25 * u) if u < 0.8 else 0.017 * 0.8 * ((1 - u) / 0.2) ** 0.7
+        t = 0.0055 * (1 - 0.5 * u)
+        rings.append([(x0 + w, y, 0), (x0, y, -t), (x0 - w * 0.7, y, -t * 0.8), (x0 - w * 0.7, y, t * 0.8), (x0, y, t)])
+    b.loft(rings, "steel")
+
+
+def sword_great_broad(b):
+    """A broad two-handed sword: a long wrapped grip for both hands, quillons angled toward the blade ending in
+    four-lobed rings, short langets over the blade's root, a broad blade with a raised middle and a faceted pommel."""
+    wrapped(b, -0.33, 0.09, 0.018, "leather", step=0.03, n=7)
+    b.ball((0, -0.37, 0), 0.034, "iron", n=6, rows=3, squash=(1, 1.25, 1))
+    b.lathe([(0.09, 0.024), (0.13, 0.024)], 6, "iron")
+    for s in (1, -1):
+        strap(b, [(0.0, 0.11), (0.07 * s, 0.125), (0.12 * s, 0.155), (0.15 * s, 0.19)], [0.015, 0.013, 0.011, 0.01], 0.01, "iron")
+        for k in range(4):
+            a = math.tau * (k + 0.5) / 4
+            b.ball((0.157 * s + 0.016 * math.cos(a), 0.205 + 0.016 * math.sin(a), 0), 0.013, "iron", n=6, rows=3, squash=(1, 1, 0.55))
+    for x in (-0.034, 0.034):
+        b.box((x - 0.004, 0.13, -0.006), (x + 0.004, 0.19, 0.006), "iron")
+    lozenge_blade(b, 0.13, [(0.0, 0.032), (0.3, 0.031), (0.6, 0.029), (0.82, 0.024), (0.9, 0.013), (0.95, 0.0)], 0.009, "steel")
+
+
+def double_bit(b, y, reach, height, thickness, mat="steel", socket=0.024, depth=0.07):
+    """A double-bitted axe head centred on the haft at ``y``: two crescent bits flaring to ``reach`` along ±X, each
+    ``height`` tall at its edge."""
+    with b.at(T(0, y, 0)):
+        h = height / 2
+        # The neck narrows from the socket, the cheeks sweep out in concave curves, the edge bulges in a crescent.
+        lower = [(0.0, -0.035), (reach * 0.28, -0.028), (reach * 0.5, -h * 0.3), (reach * 0.7, -h * 0.62), (reach * 0.86, -h * 0.92), (reach * 0.92, -h)]
+        edge = [(reach * 0.92 + reach * 0.08 * math.sin(math.pi * k / 6), -h * math.cos(math.pi * k / 6)) for k in range(1, 6)]
+        outline = lower + edge + [(x, -y) for x, y in reversed(lower)]
+        for s in (1, -1):
+            b.prism([(x, yy) for x, yy in outline] if s > 0 else [(-x, yy) for x, yy in reversed(outline)], -thickness / 2, thickness / 2, mat)
+        b.lathe([(-depth / 2, socket), (depth / 2, socket)], 6, "iron")
+
+
+def axe_great_double(b):
+    """A double-bitted great axe: two broad crescents on a long haft with langets, a wrapped double grip and an iron
+    butt cap; ``grip.offhand`` 0.22 m under the hand like the other great weapons."""
+    heavy_haft(b, -0.33, 0.98, 0.019)
+    langets(b, 0.72, 0.84, 0.019)
+    double_bit(b, 0.9, 0.24, 0.3, 0.012, depth=0.1, socket=0.026)
+    b.rod((0, 0.95, 0), (0, 1.07, 0), 0.016, 0.0, 4, "iron")
+
+
+def axe_double(b):
+    """A one-handed double-bitted axe on a wrapped haft."""
+    haft(b, -0.14, 0.6, 0.016, grip=0.14)
+    double_bit(b, 0.52, 0.13, 0.16, 0.011)
+    b.lathe([(0.6, 0.017), (0.63, 0.0)], 6, "iron")
+
+
+def mace_club(b):
+    """A heavy club: a tapering wooden head bound with two iron bands and set with two rows of iron studs, over a
+    leather-wrapped grip."""
+    b.lathe([(-0.13, 0.0), (-0.125, 0.019), (-0.1, 0.017), (0.1, 0.018), (0.3, 0.03), (0.5, 0.045), (0.6, 0.044), (0.63, 0.03),
+             (0.64, 0.0)], 8, "wood")
+    wrapped(b, -0.1, 0.08, 0.0175, "leather", step=0.03, n=8)
+    for y, r in ((0.32, 0.031), (0.58, 0.045)):
+        b.lathe([(y - 0.012, r + 0.002), (y + 0.012, r + 0.003)], 8, "iron", caps=(False, False))
+    for row, (y, r) in enumerate(((0.42, 0.039), (0.51, 0.045))):
+        for k in range(6):
+            a = math.tau * (k + 0.5 * row) / 6
+            d = Vector((math.cos(a), 0, -math.sin(a)))
+            b.rod(Vector((0, y, 0)) + d * (r - 0.004), Vector((0, y, 0)) + d * (r + 0.018), 0.009, 0.0, 4, "iron")
+
+
+def mace_ridged(b):
+    """A cast bronze mace: a pear-shaped head of eight rounded ridges with a knob on top, on a dark haft with a
+    bronze collar and pommel."""
+    b.lathe([(-0.135, 0.0), (-0.13, 0.02), (-0.11, 0.022), (-0.1, 0.015)], 6, "bronze", caps=(False, True))
+    haft(b, -0.1, 0.44, 0.015, mat="wood.dark", grip=0.13)
+    b.lathe([(0.4, 0.02), (0.44, 0.022)], 8, "bronze")
+    rings, n = [], 16
+    for y, r in ((0.44, 0.022), (0.46, 0.036), (0.5, 0.048), (0.55, 0.05), (0.59, 0.04), (0.61, 0.022)):
+        ring = []
+        for s in range(n):
+            a = math.tau * s / n
+            rr = r * (1.0 if s % 2 == 0 else 0.78)
+            ring.append((rr * math.cos(a), y, -rr * math.sin(a)))
+        rings.append(ring)
+    rings.append([(0, 0.62, 0)])
+    b.loft(rings, "bronze")
+    b.ball((0, 0.635, 0), 0.014, "bronze", n=6, rows=3)
+
+
+def spear_winged(b):
+    """A winged spear: a leaf head on an iron socket with two lugs (the wings) standing out below it to stop a thrust
+    going too deep, an iron butt spike."""
+    haft(b, -FOOT, 1.14, 0.017)
+    b.lathe([(-FOOT - 0.06, 0.0), (-FOOT, 0.018)], 6, "iron", caps=(False, True))
+    b.lathe([(1.1, 0.021), (1.24, 0.016)], 6, "iron")
+    with b.at(T(0, 1.13, 0)):
+        for s in (1, -1):
+            outline = [(0.01, 0.0), (0.07, 0.035), (0.06, 0.05), (0.01, 0.045)]
+            b.prism(outline if s > 0 else [(-x, y) for x, y in reversed(outline)], -0.006, 0.006, "steel")
+    lozenge_blade(b, 1.24, [(0.0, 0.016), (0.06, 0.028), (0.15, 0.03), (0.24, 0.02), (0.33, 0.0)], 0.0075, "steel")
+
+
+def spear_fishing(b):
+    """A fish spear: three barbed iron tines on a crossbar, the middle one longest, bound to a pale ash shaft."""
+    b.lathe([(-FOOT, 0.015), (1.16, 0.014)], 6, "wood.ash")
+    b.lathe([(-FOOT - 0.02, 0.0), (-FOOT, 0.016)], 6, "iron", caps=(False, True))
+    wrapped(b, 1.1, 1.16, 0.0145, "fuse", step=0.012)
+    b.lathe([(1.16, 0.017), (1.22, 0.014)], 6, "iron")
+    strap(b, [(-0.075, 1.25), (-0.04, 1.225), (0.0, 1.22), (0.04, 1.225), (0.075, 1.25)], 0.008, 0.007, "iron")
+    for x, top in ((-0.075, 1.4), (0.0, 1.46), (0.075, 1.4)):
+        b.rod((x, 1.24 if x else 1.22, 0), (x * 0.9, top, 0), 0.0055, 0.0, 4, "iron")
+        side = 1 if x <= 0 else -1  # the barbs point inward and back
+        with b.at(T(x * 0.9, top - 0.05, 0)):
+            b.prism([(0.0, 0.0), (0.0, 0.02), (side * 0.016, -0.012)] if side > 0 else [(0.0, 0.0), (side * 0.016, -0.012), (0.0, 0.02)],
+                    -0.002, 0.002, "iron")
+
+
+def dagger_rondel(b):
+    """A rondel dagger: round discs for its guard and pommel, a turned wooden grip and a stiff three-sided blade."""
+    b.lathe([(-0.055, 0.0125), (-0.02, 0.0145), (0.02, 0.0145), (0.045, 0.0125)], 7, "wood.dark")
+    for y in (0.045, -0.06):
+        with b.at(T(0, y + (0.006 if y > 0 else -0.006), 0)):
+            b.lathe([(-0.006, 0.036), (0.006, 0.036)], 10, "iron")
+    b.ball((0, -0.074, 0), 0.008, "iron", n=6, rows=3)
+    rings = []
+    for k, (u, w) in enumerate(((0.0, 0.013), (0.06, 0.012), (0.17, 0.008), (0.25, 0.0))):
+        y = 0.051 + u
+        if w == 0:
+            rings.append([(0, y, 0)])
+        else:
+            rings.append([(w, y, 0), (-w * 0.5, y, -w * 0.866), (-w * 0.5, y, w * 0.866)])
+    b.loft(rings, "steel")
+
+
+def dagger_parrying(b):
+    """A parrying dagger for the off hand: long straight quillons with turned-up ends, a side ring over the back of the
+    hand, a wire-bound grip, a broad tapering blade."""
+    wrapped(b, -0.055, 0.04, 0.0135, "iron", step=0.012)
+    b.ball((0, -0.072, 0), 0.02, "iron", n=6, rows=4, squash=(1, 1.2, 1))
+    strap(b, [(-0.1, 0.075), (-0.095, 0.054), (-0.06, 0.047), (0.0, 0.046), (0.06, 0.047), (0.095, 0.054), (0.1, 0.075)],
+          0.007, 0.005, "steel")
+    for x in (-0.1, 0.1):
+        b.ball((x, 0.078, 0), 0.008, "steel", n=6, rows=3)
+    hoop(b, (0, 0.03, 0.03), 0.026, 0.0035, "steel", n=8, plane="YZ")
+    lozenge_blade(b, 0.052, [(0.0, 0.022), (0.1, 0.019), (0.2, 0.014), (0.26, 0.007), (0.3, 0.0)], 0.0065, "steel")
+
+
+def wand_carved(b):
+    """A carved wand: a tapering wooden rod with three spiral-cut bands, brass collars, a knobbed butt and a small
+    six-sided crystal set in a brass cup at the tip."""
+    b.ball((0, -0.085, 0), 0.016, "brass", n=6, rows=3)
+    b.lathe([(-0.075, 0.012), (0.0, 0.0115), (0.12, 0.0095), (0.22, 0.007)], 6, "wood")
+    for y in (-0.07, 0.065, 0.2):
+        b.lathe([(y - 0.006, 0.0125 - y * 0.02), (y + 0.006, 0.0125 - y * 0.02)], 6, "brass", caps=(False, False))
+    wrapped(b, 0.08, 0.18, 0.0095, "wood.dark", step=0.02, n=6)
+    b.lathe([(0.215, 0.008), (0.235, 0.012), (0.24, 0.009)], 6, "brass")
+    b.lathe([(0.232, 0.0), (0.24, 0.007), (0.27, 0.0075), (0.3, 0.0)], 6, "crystal.blue", phase=math.pi / 6)
+
+
+def wand_bone(b):
+    """A bone wand: a knuckled length of bone, a leather grip, and a glowing bead held in three bone claws."""
+    b.lathe([(-0.07, 0.0), (-0.065, 0.013), (-0.05, 0.016), (-0.035, 0.012), (0.06, 0.0115), (0.09, 0.014), (0.105, 0.009), (0.17, 0.0085),
+             (0.19, 0.012), (0.2, 0.0075), (0.25, 0.007)], 7, "bone")
+    wrapped(b, -0.03, 0.05, 0.012, "leather.dark", step=0.016, n=7)
+    b.ball((0, 0.285, 0), 0.017, "orb.green", n=8, rows=4)
+    for k in range(3):
+        with b.at(rot("Y", 120 * k + 30)):
+            strap(b, [(0.009, 0.245), (0.02, 0.27), (0.016, 0.3), (0.004, 0.31)], 0.0035, [0.003, 0.0028, 0.0022, 0.001], "bone")
+
+
+def focus_orb(b):
+    """A caster's focus: a short silver rod with a leather grip, four claws curving up round a glowing orb."""
+    b.lathe([(-0.09, 0.0), (-0.085, 0.015), (-0.07, 0.016), (-0.06, 0.011)], 8, "silver", caps=(False, True))
+    b.lathe([(-0.06, 0.012), (0.2, 0.011)], 8, "silver")
+    wrapped(b, -0.055, 0.06, 0.0115, "leather", step=0.02, n=8)
+    b.lathe([(0.2, 0.01), (0.215, 0.022), (0.23, 0.016)], 8, "silver")
+    b.ball((0, 0.27, 0), 0.04, "orb.gold", n=10, rows=5)
+    for k in range(4):
+        with b.at(rot("Y", 90 * k + 45)):
+            strap(b, [(0.012, 0.225), (0.034, 0.235), (0.046, 0.262), (0.042, 0.29), (0.026, 0.312)], [0.005, 0.0045, 0.004, 0.0035, 0.002],
+                  [0.004, 0.004, 0.0035, 0.003, 0.0015], "silver")
+
+
+def staff_forked(b):
+    """A druid's forked staff: a crooked dark shaft splitting into two prongs that cradle a glowing stone bound in
+    with twine."""
+    path = [(0.0, -FOOT), (0.006, -0.3), (-0.004, 0.2), (0.008, 0.6), (0.0, 0.86)]
+    for (x0, y0), (x1, y1) in zip(path, path[1:]):
+        b.rod((x0, y0, 0), (x1, y1, 0), 0.0185 - 0.002 * (y0 + FOOT) / 1.7, 0.0185 - 0.002 * (y1 + FOOT) / 1.7, 7, "wood.dark")
+    b.ball((0.0, 0.86, 0), 0.02, "wood.dark", n=7, rows=3)
+    for s in (1, -1):
+        strap(b, [(0.0, 0.85), (0.03 * s, 0.9), (0.065 * s, 0.97), (0.06 * s, 1.04), (0.025 * s, 1.08)], [0.016, 0.014, 0.012, 0.01, 0.006],
+              [0.014, 0.012, 0.011, 0.009, 0.005], "wood.dark")
+    b.ball((0, 0.98, 0), 0.046, "orb.moss", n=8, rows=4, squash=(1, 1.15, 0.95))
+    for y in (0.95, 1.01):
+        hoop(b, (0, y, 0), 0.05, 0.0025, "fuse", n=8, plane="XZ")
+    wrapped(b, -0.06, 0.08, 0.0185, "leather", step=0.035, n=7)
+
+
+def staff_ringed(b):
+    """A pilgrim's ringed staff: an iron-shod shaft topped by an iron loop on which four rings hang."""
+    haft(b, -FOOT, 1.0, 0.0185, n=7)
+    b.lathe([(-FOOT - 0.03, 0.0), (-FOOT, 0.02), (-FOOT + 0.06, 0.02)], 7, "iron", caps=(False, True))
+    b.lathe([(0.96, 0.021), (1.03, 0.019), (1.05, 0.012)], 7, "iron")
+    hoop(b, (0, 1.12, 0), 0.075, 0.007, "iron", n=12, plane="XY")
+    for k, a in enumerate((25, 60, 120, 155)):
+        rad = math.radians(a)
+        cx, cy = 0.075 * math.cos(rad), 1.12 + 0.075 * math.sin(rad)
+        hoop(b, (cx, cy - 0.028, 0), 0.026, 0.0035, "iron", n=8, plane="XY" if k % 2 else "YZ")
+    wrapped(b, -0.07, 0.07, 0.0185, "leather", step=0.035, n=7)
+
+
+def shield_handles(b, half=0.06, strap_x=(0.13, 0.17)):
+    """The hand handle along Y at the grip and the forearm strap toward +X, behind a shield face at z > 0.03."""
+    b.box((-0.012, -half, -0.012), (0.012, half, 0.012), "leather")
+    for y in (-half, half):
+        b.box((-0.012, y - 0.008, -0.012), (0.012, y + 0.008, 0.032), "leather")
+    b.box((strap_x[0], -0.06, 0.012), (strap_x[1], 0.06, 0.032), "leather")
+
+
+def shield_tower(b):
+    """A tall curved tower shield: a planked board curving round the bearer, painted with a broad stripe down its
+    middle, bound with an iron rim and two iron bands, the point straight and the top squared."""
+    w, y0, y1, cols = 0.29, -0.66, 0.4, 8
+
+    def z(x, front):
+        return (0.058 if front else 0.036) - 0.55 * x * x
+    xs = [-w + 2 * w * k / cols for k in range(cols + 1)]
+    front = [[(x, y, z(x, True)) for x in xs] for y in (y0, y1)]
+    back = [[(x, y, z(x, False)) for x in xs] for y in (y0, y1)]
+    fb, ft = b.add(front[0]), b.add(front[1])
+    bb, bt = b.add(back[0]), b.add(back[1])
+    for k in range(cols):
+        b.face([fb[k], fb[k + 1], ft[k + 1], ft[k]], "paint")
+        b.face([bb[k + 1], bb[k], bt[k], bt[k + 1]], "wood")
+        b.face([fb[k + 1], fb[k], bb[k], bb[k + 1]], "wood")
+        b.face([ft[k], ft[k + 1], bt[k + 1], bt[k]], "wood")
+    b.face([fb[0], ft[0], bt[0], bb[0]], "wood")
+    b.face([ft[-1], fb[-1], bb[-1], bt[-1]], "wood")
+    stripe = [x for x in xs if abs(x) <= 0.08]
+    for y_lo, y_hi, mat, lift in ((y0 + 0.03, y1 - 0.03, "paint.red", 0.002), (y1 - 0.11, y1 - 0.08, "iron", 0.004), (y0 + 0.1, y0 + 0.13, "iron", 0.004)):
+        xs_band = stripe if mat == "paint.red" else xs[1:-1]
+        lo = b.add([(x, y_lo, z(x, True) + lift) for x in xs_band])
+        hi = b.add([(x, y_hi, z(x, True) + lift) for x in xs_band])
+        for k in range(len(xs_band) - 1):
+            b.face([lo[k], lo[k + 1], hi[k + 1], hi[k]], mat)
+    for x in (-w, w):  # the iron rim down both sides
+        b.box((x - 0.008, y0, z(x, False) - 0.004), (x + 0.008, y1, z(x, True) + 0.004), "iron")
+    b.ball((0, -0.03, z(0, True) + 0.004), 0.03, "iron", n=8, rows=3, squash=(1, 1, 0.5))
+    shield_handles(b)
+
+
+def shield_targe(b):
+    """A targe: a round shield faced in leather, studded with brass nails in two rings, a brass boss with a short
+    spike and a brass rim."""
+    radius = 0.25
+    with b.at(T(0, 0, 0.03) @ rot("X", 90)):
+        b.lathe([(0, radius), (0.014, radius), (0.02, radius - 0.03), (0.024, 0.06)], 16, "leather", cap_mat=("wood", "leather"))
+        b.lathe([(-0.002, radius + 0.005), (0.018, radius + 0.005)], 16, "brass", caps=(False, False))
+        b.lathe([(0.022, 0.06), (0.04, 0.052), (0.055, 0.025), (0.058, 0.0)], 10, "brass")
+        b.lathe([(0.055, 0.012), (0.1, 0.0)], 6, "iron", caps=(True, False))
+    for ring, (r, n) in enumerate(((0.21, 16), (0.13, 10))):
+        for k in range(n):
+            a = math.tau * (k + 0.5 * ring) / n
+            b.ball((r * math.cos(a), r * math.sin(a), 0.048 + 0.004 * ring), 0.007, "brass", n=4, rows=2)
+    shield_handles(b)
+
+
+def pick_head(b, side, length=0.22, drop=0.065, r0=0.022):
+    """A pointed pick toward ``side`` X from the head's centre, curving down toward the hand."""
+    path = [(0.02, 0.0, r0), (length * 0.45, -drop * 0.12, r0 * 0.8), (length * 0.77, -drop * 0.46, r0 * 0.55), (length, -drop, 0.0)]
+    for (x0, y0, a), (x1, y1, c) in zip(path, path[1:]):
+        b.rod((side * x0, y0, 0), (side * x1, y1, 0), a, c, 4, "iron")
+
+
+def tool_pick_poll(b):
+    """A miner's pick: one long point toward +X and a square hammer poll toward -X for breaking and driving wedges,
+    on a wrapped haft; the pickaxe's ``grip.offhand``."""
+    haft(b, -0.16, 0.64, 0.017)
+    wrapped(b, -0.16, -0.04, 0.0175, "leather", step=0.03)
+    with b.at(T(0, 0.58, 0)):
+        b.box((-0.035, -0.028, -0.026), (0.035, 0.028, 0.026), "iron")
+        pick_head(b, 1, length=0.27, drop=0.07, r0=0.024)
+        b.box((-0.11, -0.024, -0.024), (-0.035, 0.024, 0.024), "iron")
+        b.box((-0.12, -0.027, -0.027), (-0.11, 0.027, 0.027), "steel")
+
+
+def tool_mattock(b):
+    """A mattock: a broad adze blade toward +X, its edge across the haft and curving toward the hand, a pick point
+    toward -X, on a long haft; the pickaxe's ``grip.offhand``."""
+    haft(b, -0.24, 0.66, 0.018)
+    with b.at(T(0, 0.6, 0)):
+        b.lathe([(-0.045, 0.027), (0.045, 0.027)], 6, "iron")
+        strap(b, [(0.02, 0.0), (0.09, -0.006), (0.16, -0.025), (0.21, -0.055), (0.23, -0.075)], [0.022, 0.028, 0.036, 0.042, 0.044],
+              [0.016, 0.011, 0.008, 0.005, 0.0015], "iron")
+        pick_head(b, -1, length=0.2, drop=0.05)
+
+
+def tool_axe_felling(b):
+    """A felling axe: a long haft swelling at the knob, a narrow tall bit with a flat poll; the head and
+    ``grip.offhand`` are where the wood-axe has them, for the chop clip."""
+    b.lathe([(-0.44, 0.0), (-0.43, 0.022), (-0.4, 0.019), (-0.3, 0.016), (0.62, 0.018)], 6, "wood")
+    axe_head(b, 0.55, [(-0.05, -0.03), (0.05, -0.032), (0.13, -0.05), (0.19, -0.085), (0.205, -0.03), (0.21, 0.02), (0.2, 0.065), (0.12, 0.035),
+                       (0.05, 0.032), (-0.05, 0.03)], 0.026, mat="iron", socket=0.025)
+    with b.at(T(0, 0.55, 0)):
+        b.box((0.19, -0.083, -0.005), (0.212, 0.064, 0.005), "steel")
+
+
+def tool_billhook(b):
+    """A billhook for hedging and brush: a broad blade along +Y ending in a hook bent toward +X, the edge on its
+    inside, on a wooden handle with an iron ferrule."""
+    b.lathe([(-0.09, 0.0), (-0.085, 0.017), (0.03, 0.016), (0.07, 0.015)], 6, "wood")
+    b.lathe([(0.065, 0.018), (0.095, 0.015)], 6, "iron")
+    spine = [(-0.012, 0.09), (-0.016, 0.2), (-0.012, 0.3), (0.012, 0.37), (0.05, 0.39), (0.08, 0.37)]
+    edge = [(0.012, 0.09), (0.03, 0.18), (0.034, 0.26), (0.03, 0.31), (0.05, 0.33), (0.072, 0.35)]
+    rings = []
+    for (sx, sy), (ex, ey) in zip(spine, edge):
+        mx, my = (sx + ex) / 2, (sy + ey) / 2
+        rings.append([(ex, ey, 0), (mx, my, -0.004), (sx, sy, -0.003), (sx, sy, 0.003), (mx, my, 0.004)])
+    rings.append([(0.088, 0.355, 0)])
+    b.loft(rings, "steel")
+
+
+def tool_cleaver(b):
+    """A butcher's cleaver: a deep rectangular blade with its edge toward +X and a hanging hole, on a riveted handle."""
+    b.prism([(-0.014, -0.085), (0.014, -0.085), (0.016, 0.06), (-0.016, 0.06)], -0.011, 0.011, "wood.dark")
+    for y in (-0.05, 0.0, 0.04):
+        b.box((-0.004, y - 0.004, -0.0125), (0.004, y + 0.004, 0.0125), "brass")
+    rings, spine = [], -0.012
+    for y, edge in ((0.06, 0.03), (0.075, 0.1), (0.24, 0.1), (0.255, 0.08)):
+        rings.append([(edge, y, 0), (edge - 0.02, y, -0.0025), (spine, y, -0.004), (spine, y, 0.004), (edge - 0.02, y, 0.0025)])
+    b.loft(rings, "steel")
+    with b.at(T(0.004, 0.225, 0) @ rot("X", 90)):
+        b.lathe([(-0.0045, 0.006), (0.0045, 0.006)], 6, "wood.dark", caps=(False, False))
+
+
+def tool_knife_flaying(b):
+    """A flaying knife: a broad blade with a rounded, upswept end for lifting a hide, on a riveted wooden handle."""
+    b.prism([(-0.012, -0.065), (0.012, -0.065), (0.014, 0.05), (-0.014, 0.05)], -0.009, 0.009, "wood")
+    for y in (-0.04, 0.02):
+        b.box((-0.004, y - 0.004, -0.0105), (0.004, y + 0.004, 0.0105), "brass")
+    b.box((-0.016, 0.05, -0.01), (0.017, 0.06, 0.01), "iron")
+    spine = [(-0.008, 0.06), (-0.01, 0.12), (-0.006, 0.17), (0.008, 0.2), (0.03, 0.205)]
+    edge = [(0.014, 0.06), (0.03, 0.11), (0.042, 0.16), (0.045, 0.185), (0.04, 0.2)]
+    rings = []
+    for (sx, sy), (ex, ey) in zip(spine, edge):
+        mx, my = (sx * 0.6 + ex * 0.4), (sy + ey) / 2
+        rings.append([(ex, ey, 0), (mx, my, -0.0025), (sx, sy, -0.002), (sx, sy, 0.002), (mx, my, 0.0025)])
+    b.loft(rings, "steel")
+
+
+def tool_hammer_smith(b):
+    """A smith's cross-peen hammer: a heavy octagonal face toward +X, a wedge peen toward -X with its edge across the
+    haft, on a haft wrapped at the hand."""
+    haft(b, -0.13, 0.3, 0.0145)
+    wrapped(b, -0.12, 0.02, 0.015, "leather", step=0.025)
+    with b.at(T(0, 0.27, 0) @ rot("Z", -90)):
+        b.lathe([(-0.02, 0.019), (0.07, 0.022), (0.085, 0.02), (0.09, 0.0)], 8, "iron", phase=math.pi / 8)
+    with b.at(T(0, 0.27, 0)):
+        b.lathe([(-0.025, 0.017), (0.025, 0.017)], 6, "iron")
+        strap(b, [(-0.02, 0.0), (-0.06, 0.0), (-0.09, 0.0), (-0.105, 0.0)], [0.02, 0.02, 0.022, 0.023], [0.018, 0.014, 0.007, 0.0015], "iron")
+
+
+def tool_tongs(b):
+    """A smith's tongs: two forged reins crossing at a rivet, the jaws curving to meet round a held bar."""
+    for s in (1, -1):
+        z = 0.004 * s
+        rein = [(0.012 * s, -0.21), (0.014 * s, -0.08), (0.012 * s, 0.05), (0.004 * s, 0.13), (-0.004 * s, 0.17)]
+        jaw = [(-0.004 * s, 0.17), (-0.016 * s, 0.2), (-0.02 * s, 0.23), (-0.008 * s, 0.255)]
+        with b.at(T(0, 0, z)):
+            strap(b, rein + jaw[1:], 0.004, [0.0055, 0.006, 0.0065, 0.007, 0.008, 0.007, 0.006, 0.005], "iron")
+    with b.at(T(0, 0.17, 0) @ rot("X", 90)):
+        b.lathe([(-0.013, 0.007), (0.013, 0.007)], 6, "iron")
+
+
+def tool_fishing_net(b):
+    """A landing net: a pale ash pole, an iron-bound hoop and a cord bag hanging from it toward +Z."""
+    b.lathe([(-0.62, 0.0), (-0.6, 0.016), (0.88, 0.013)], 6, "wood.ash")
+    wrapped(b, -0.1, 0.1, 0.0145, "leather", step=0.04)
+    b.lathe([(0.84, 0.016), (0.9, 0.014)], 6, "iron")
+    centre, radius, n = (0, 1.08, 0), 0.19, 10
+    hoop(b, centre, radius, 0.006, "wood.ash", n=n, plane="XY", arc=(-0.25 + 0.04, 0.75 - 0.04))
+    rim = [(centre[0] + radius * math.cos(math.tau * (k / n - 0.25)), centre[1] + radius * math.sin(math.tau * (k / n - 0.25))) for k in range(n)]
+    bottom = (0.0, 1.06, 0.26)
+    for k, (x, y) in enumerate(rim):
+        mid = (x * 0.62, 1.08 + (y - 1.08) * 0.62, 0.17)
+        b.rod((x, y, 0.0), mid, 0.002, 0.002, 3, "fuse")
+        b.rod(mid, bottom, 0.002, 0.002, 3, "fuse")
+    for scale, depth in ((0.85, 0.08), (0.62, 0.17)):
+        pts = [(x * scale, 1.08 + (y - 1.08) * scale, depth) for x, y in rim]
+        for p, q in zip(pts, pts[1:] + pts[:1]):
+            b.rod(p, q, 0.002, 0.002, 3, "fuse")
+
+
+def tool_spade(b):
+    """A digging spade: a straight square iron blade with tread lips at the foot, a straight haft and a T-grip on top."""
+    haft(b, -0.6, 0.44, 0.016)
+    b.box((-0.065, 0.44, -0.015), (0.065, 0.47, 0.015), "wood")
+    b.lathe([(-0.64, 0.022), (-0.56, 0.018)], 6, "iron")
+    b.prism([(-0.095, -FOOT), (0.095, -FOOT), (0.095, -0.63), (0.02, -0.62), (-0.02, -0.62), (-0.095, -0.63)], -0.004, 0.004, "iron")
+    for x0, x1 in ((-0.095, -0.025), (0.025, 0.095)):  # the treads, folded over the blade's top
+        b.box((x0, -0.645, -0.014), (x1, -0.63, 0.014), "iron")
+
+
+def tool_torch_cage(b):
+    """A cresset torch: an iron basket of six curved bars on an iron-shod handle, filled with pitch-soaked wood and
+    burning."""
+    haft(b, -0.2, 0.3, 0.016, mat="wood.dark")
+    b.lathe([(0.28, 0.018), (0.34, 0.016)], 6, "iron")
+    for k in range(6):
+        with b.at(rot("Y", 60 * k)):
+            strap(b, [(0.01, 0.33), (0.04, 0.36), (0.055, 0.41), (0.05, 0.46)], 0.004, 0.003, "iron")
+    hoop(b, (0, 0.46, 0), 0.05, 0.003, "iron", n=8, plane="XZ")
+    b.lathe([(0.34, 0.0), (0.36, 0.035), (0.42, 0.045), (0.45, 0.03)], 6, "charcoal")
+    b.lathe([(0.43, 0.035), (0.5, 0.04), (0.58, 0.018), (0.64, 0.0)], 6, "ember", phase=0.5)
+
+
 # ---------------------------------------------------------------- catalogue
 
 # item: (builder, roles, frames beyond grip as {name: (x, y, z)}, triangle budget)
@@ -1203,6 +1709,38 @@ ITEMS = {
     "tinker.trap": (lambda b: tinker_trap(b, "closed"), ["one-hand-weapon", "trap"], trap_frames, 1600),
     "tinker.trap.armed": (lambda b: tinker_trap(b, "armed"), ["one-hand-weapon", "trap"], trap_frames, 1600),
     "tinker.trap.triggered": (lambda b: tinker_trap(b, "triggered"), ["one-hand-weapon", "trap"], trap_frames, 1600),
+    # #857: more silhouettes per weapon family and work tool, each with its strike segment.
+    "sword.short": (sword_short, ["one-hand-weapon"], {"strike.base": (0, 0.06, 0), "strike.tip": (0, 0.52, 0)}, 400),
+    "sword.sabre": (sword_sabre, ["one-hand-weapon"], {"strike.base": (0, 0.063, 0), "strike.tip": (-0.086, 0.863, 0)}, 500),
+    "sword.great.broad": (sword_great_broad, ["one-hand-weapon", "two-hand-weapon"],
+                          {"grip.offhand": (0, -0.22, 0), "strike.base": (0, 0.13, 0), "strike.tip": (0, 1.08, 0)}, 900),
+    "axe.great.double": (axe_great_double, ["one-hand-weapon", "two-hand-weapon"],
+                         {"grip.offhand": (0, -0.22, 0), "strike.base": (0, 0.75, 0), "strike.tip": (0.24, 0.9, 0)}, 400),
+    "axe.double": (axe_double, ["one-hand-weapon"], {"strike.base": (0, 0.44, 0), "strike.tip": (0.13, 0.52, 0)}, 300),
+    "mace.club": (mace_club, ["one-hand-weapon"], {"strike.base": (0, 0.3, 0), "strike.tip": (0, 0.64, 0)}, 500),
+    "mace.ridged": (mace_ridged, ["one-hand-weapon"], {"strike.base": (0, 0.44, 0), "strike.tip": (0, 0.65, 0)}, 500),
+    "spear.winged": (spear_winged, ["staff", "spear"], {"grip.offhand": (0, 0.45, 0), "strike.base": (0, 1.13, 0), "strike.tip": (0, 1.57, 0)}, 300),
+    "spear.fishing": (spear_fishing, ["staff", "spear", "tool"], {"grip.offhand": (0, 0.45, 0), "strike.base": (0, 1.22, 0), "strike.tip": (0, 1.46, 0)}, 500),
+    "dagger.rondel": (dagger_rondel, ["one-hand-weapon"], {"strike.base": (0, 0.051, 0), "strike.tip": (0, 0.301, 0)}, 300),
+    "dagger.parrying": (dagger_parrying, ["one-hand-weapon"], {"strike.base": (0, 0.052, 0), "strike.tip": (0, 0.352, 0)}, 500),
+    "wand.carved": (wand_carved, ["one-hand-weapon", "wand"], {"strike.base": (0, 0.0, 0), "strike.tip": (0, 0.3, 0)}, 300),
+    "wand.bone": (wand_bone, ["one-hand-weapon", "wand"], {"strike.base": (0, 0.0, 0), "strike.tip": (0, 0.31, 0)}, 500),
+    "focus.orb": (focus_orb, ["one-hand-weapon", "focus"], {"strike.base": (0, 0.0, 0), "strike.tip": (0, 0.312, 0)}, 700),
+    "staff.forked": (staff_forked, ["staff"], {"strike.base": (0, 0.0, 0), "strike.tip": (0, 1.08, 0)}, 700),
+    "staff.ringed": (staff_ringed, ["staff"], {"grip.offhand": (0, 0.55, 0), "strike.base": (0, 0.0, 0), "strike.tip": (0, 1.2, 0)}, 900),
+    "shield.tower": (shield_tower, ["shield"], {}, 400),
+    "shield.targe": (shield_targe, ["shield"], {}, 700),
+    "tool.pick.poll": (tool_pick_poll, ["one-hand-weapon", "tool"], {"grip.offhand": (0, -0.12, 0), "strike.base": (0, 0.58, 0), "strike.tip": (0.27, 0.51, 0)}, 300),
+    "tool.mattock": (tool_mattock, ["one-hand-weapon", "tool"], {"grip.offhand": (0, -0.12, 0), "strike.base": (0, 0.6, 0), "strike.tip": (0.23, 0.525, 0)}, 300),
+    "tool.axe.felling": (tool_axe_felling, ["one-hand-weapon", "tool"], {"grip.offhand": (0, -0.12, 0), "strike.base": (0, 0.55, 0), "strike.tip": (0.212, 0.55, 0)}, 300),
+    "tool.billhook": (tool_billhook, ["one-hand-weapon", "tool"], {"strike.base": (0, 0.09, 0), "strike.tip": (0.088, 0.355, 0)}, 200),
+    "tool.cleaver": (tool_cleaver, ["one-hand-weapon", "tool"], {"strike.base": (0, 0.06, 0), "strike.tip": (0.1, 0.24, 0)}, 200),
+    "tool.knife.flaying": (tool_knife_flaying, ["one-hand-weapon", "tool"], {"strike.base": (0, 0.06, 0), "strike.tip": (0.045, 0.185, 0)}, 200),
+    "tool.hammer.smith": (tool_hammer_smith, ["one-hand-weapon", "tool"], {"strike.base": (0, 0.27, 0), "strike.tip": (0.09, 0.27, 0)}, 400),
+    "tool.tongs": (tool_tongs, ["one-hand-weapon", "tool"], {}, 300),
+    "tool.fishing-net": (tool_fishing_net, ["staff", "tool"], {"grip.offhand": (0, 0.5, 0)}, 900),
+    "tool.spade": (tool_spade, ["staff", "tool"], {"grip.offhand": (0, 0.455, 0), "strike.base": (0, -0.63, 0), "strike.tip": (0, -FOOT, 0)}, 200),
+    "tool.torch.cage": (tool_torch_cage, ["one-hand-weapon", "tool"], {}, 500),
 }
 
 
