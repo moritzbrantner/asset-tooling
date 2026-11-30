@@ -14,6 +14,7 @@ The entries keep the keys they had in the [Ranger bundles](humanoid-ranger.md#co
 - **Archery** ([archery](weapon-recipes.md#archery)): `equipment.bow.long` and the Fenwarden's Bow `equipment.bow.fenwarden` (a `bow.recurve`, #760), both skinned to `grip` and `nock`, `equipment.arrow`, `equipment.quiver.back` and `equipment.crossbow`.
 - **Headwear (#336, fitted to the male head):** `equipment.cap.ranger`, `equipment.helm.ironcrest` and `equipment.hat.straw`.
 - **Held items ([#661](https://github.com/moritzbrantner/asset-tooling/issues/661)):** weapon variety and the hand tools residents carry, below, and the Tinker's flask, pot bomb and spring trap with their states ([#775](#the-tinkers-devices-775)).
+- **More silhouettes ([#857](#more-silhouettes-and-material-looks-857)):** 31 more weapon, focus, shield and work-tool shapes, each with strike frames and a `humanoid-item-looks` attachment of material looks.
 
 ### Held items
 
@@ -114,16 +115,73 @@ The flask's `volatile` is the kit's one new material (34 in all); the rest reuse
 
 The named finds (#760) follow their family's sockets and roles: Garrick's Cleaver and the Millbrook Smith's Mace ride `hand_r.weapon`, the Hollowpine Hunter's Spear `hand_r.staff`, and the Fenwarden's Bow `hand_l.bow` with the longbow's draw contract. Each differs from its base weapon in silhouette and material, with no glow. [`named-finds-760.jpg`](../review/humanoid-equipment/named-finds-760.jpg) shows each beside its base weapon (falchion, leaf spear, flanged mace, longbow) on the male Ranger at a game-camera distance, posed by `Sword_Idle`, `Idle_Loop` and `Bow_Hold_Loop` and composed by the socket contract, then upright and broadside below. The Ranger there is untextured, because Blender cannot read its KTX2 textures. In `Sword_Idle` the blades point toward the camera, so the cleaver and the mace read mostly by their grip and head colours at that distance.
 
-Length is the item's longest extent. The numbers are from the build of 2026-11-16 (the loads' of 2026-11-17). A rebuild is byte-identical: the recipe builds explicit vertex lists and triangulates them itself, in a fixed order.
+### More silhouettes and material looks (#857)
+
+[#857](https://github.com/moritzbrantner/asset-tooling/issues/857) adds 31 shapes where mmorpg had the fewest. Before it there were no wands or foci, one crossbow, two bows and only one shape for most work tools. Each family's new items differ from the old ones in outline, not only in colour.
+
+29 come from the held-items recipe and two from the archery recipe with other parameters. They follow their family's grip, socket and off-hand conventions, and no existing item changed: a rebuild reproduces every earlier per-entry file byte for byte.
+
+- **Strike frames.** Every item with a business end declares `strike.base` and `strike.tip` frames (identity rotation). `strike.base` is where its blade, head or points begin. `strike.tip` is their far end: a point, or the middle of an edge or face. The segment between them is the blade or head length, and `|strike.tip|` is the reach from the grip. For staves and wands the segment runs from the grip to the head. Shields, the bow, the crossbow, the tongs, the net and the torch declare none.
+- **Material looks.** Every #857 entry carries a second attachment, `humanoid-item-looks` (schema `humanoid-item-looks-v1`, `<key>.default.humanoid-item-looks.json` in the per-entry downloads). It lists `default` (the mesh as built) and the item's named looks. Each look gives replacement factors for some of the item's materials, keyed by material name: glTF `baseColorFactor`, `metallicFactor`, `roughnessFactor` and, for glows, `emissiveFactor`. Materials a look does not list keep their own factors. Item data names a look, so one mesh serves several drops at no download cost. This is the tint pattern mmorpg already applies to residents' `tints`.
+  - The looks are defined once in `EQUIPMENT_LOOKS` (`scripts/humanoid-equipment.ts`). Metal pieces offer `bronze`, `blackened`, `ornate` and `worn`; foci a glow colour (`glow.frost`, `glow.ember`, `glow.venom`, `glow.moss`) and a wood (`wood.ash`, `wood.dark`); tools `worn`, `fine` and `blackened`; the tower shield `paint.crimson` and `paint.green`.
+  - The kit ships no textures, so there are no normal maps to vary.
+- **New materials.** The held-items recipe now has the weapon recipe's `silver`, `charcoal`, `leather.dark`, `ivory` and glows under the same names and values. One new material, `bronze`, brings the kit to 35.
+- **New roles.** The wands and the focus have the roles `one-hand-weapon` plus `wand` or `focus`, so they ride `hand_r.weapon`.
+
+| Key | Socket | Length (m) | Triangles | Strike segment (m) | `strike.tip` | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `equipment.sword.short` | `hand_r.weapon` | 0.61 | 270 | 0.46 | (0, 0.52, 0) | Leaf blade swelling past its middle, knobbed bar guard, flattened pommel: a militia short sword. |
+| `equipment.sword.sabre` | `hand_r.weapon` | 0.97 | 346 | 0.80 | (−0.086, 0.863, 0) | Single-edged blade sweeping back from its +X edge, brass knuckle-bow and back quillon. |
+| `equipment.dagger.rondel` | `hand_r.weapon` | 0.38 | 164 | 0.25 | (0, 0.301, 0) | Disc guard and disc pommel, three-sided stiff blade. |
+| `equipment.dagger.parrying` | `hand_r.weapon` | 0.45 | 450 | 0.30 | (0, 0.352, 0) | Long quillons with turned-up ends, side ring toward +Z, wire grip. |
+| `equipment.sword.great.broad` | `hand_r.weapon` | 1.49 | 742 | 0.95 | (0, 1.08, 0) | Broad two-hander, quillons angled to the blade with four-lobed ends, langets; `grip.offhand` at y −0.22. |
+| `equipment.axe.double` | `hand_r.weapon` | 0.77 | 198 | 0.15 | (0.13, 0.52, 0) | One-handed double-bitted axe, crescent edges both ways. |
+| `equipment.mace.club` | `hand_r.weapon` | 0.77 | 404 | 0.34 | (0, 0.64, 0) | Tapered wooden club, two iron bands, twelve iron spikes. |
+| `equipment.mace.ridged` | `hand_r.weapon` | 0.78 | 316 | 0.21 | (0, 0.65, 0) | Cast bronze pear head of eight ridges, bronze collar and pommel; its `steel` look is the iron version. |
+| `equipment.axe.great.double` | `hand_r.weapon` | 1.43 | 228 | 0.28 | (0.24, 0.9, 0) | Double-bitted great axe, langets, top spike; `grip.offhand` at y −0.22. |
+| `equipment.spear.winged` | `hand_r.staff` | 2.43 | 104 | 0.44 | (0, 1.57, 0) | Leaf head over two lugs (wings), iron butt spike; `grip.offhand` at y 0.45. |
+| `equipment.spear.fishing` | `hand_r.staff` | 2.28 | 244 | 0.24 | (0, 1.46, 0) | Three barbed tines on a crossbar, twine-bound ash shaft; roles `staff`, `spear`, `tool`; `grip.offhand` at y 0.45. |
+| `equipment.wand.carved` | `hand_r.weapon` | 0.40 | 276 | 0.30 | (0, 0.3, 0) | Tapered wooden wand, carved middle, brass collars, `crystal.blue` tip. |
+| `equipment.wand.bone` | `hand_r.weapon` | 0.38 | 406 | 0.31 | (0, 0.31, 0) | Knuckled bone wand, leather grip, `orb.green` bead in three bone claws. |
+| `equipment.focus.orb` | `hand_r.weapon` | 0.40 | 530 | 0.31 | (0, 0.312, 0) | Silver rod, four claws round a glowing `orb.gold`. |
+| `equipment.staff.forked` | `hand_r.staff` | 1.88 | 544 | 1.08 | (0, 1.08, 0) | Crooked dark shaft forking round a glowing `orb.moss` stone bound with twine. |
+| `equipment.staff.ringed` | `hand_r.staff` | 2.03 | 724 | 1.20 | (0, 1.2, 0) | Iron-shod staff topped by an iron loop with four rings; `grip.offhand` at y 0.55 like the quarterstaff. |
+| `equipment.shield.tower` | `hand_l.shield` | 1.06 | 200 | | | Tall planked board curving round the bearer, painted stripe, iron bands and side rims. |
+| `equipment.shield.targe` | `hand_l.shield` | 0.51 | 480 | | | Leather-faced round shield, two rings of brass nails, brass boss with a short spike. |
+| `equipment.bow.short` | `hand_l.bow` | 1.20 | 776 | | | The longbow recipe at 1.2 m (brace 0.16 m, limbs 0.03 m), the same `grip`/`nock` skin and draw contract. |
+| `equipment.crossbow.light` | `hand_r.crossbow` | 0.75 | 708 | | | The crossbow recipe with a 0.66 m stock and a 0.5 m prod, still 0.36 m ahead of the hand, so both hands sit where the crossbow's do. |
+| `equipment.tool.pick.poll` | `hand_r.weapon` | 0.80 | 178 | 0.28 | (0.27, 0.51, 0) | Miner's pick: one long point toward +X, a square hammer poll toward −X; the pickaxe's `grip.offhand` (y −0.12). |
+| `equipment.tool.mattock` | `hand_r.weapon` | 0.90 | 106 | 0.24 | (0.23, 0.525, 0) | Broad adze toward +X, its edge across the haft, a pick toward −X; `grip.offhand` at y −0.12. |
+| `equipment.tool.axe.felling` | `hand_r.weapon` | 1.06 | 114 | 0.21 | (0.212, 0.55, 0) | Long knobbed haft, tall narrow bit; its head and `grip.offhand` (y −0.12) where the wood-axe has them, for `Gather_Chop_Loop`. |
+| `equipment.tool.billhook` | `hand_r.weapon` | 0.48 | 112 | 0.28 | (0.088, 0.355, 0) | Broad blade hooked toward +X at the end, edge inside. |
+| `equipment.tool.cleaver` | `hand_r.weapon` | 0.34 | 96 | 0.21 | (0.1, 0.24, 0) | Deep rectangular blade, edge toward +X, riveted handle. |
+| `equipment.tool.knife.flaying` | `hand_r.weapon` | 0.27 | 94 | 0.13 | (0.045, 0.185, 0) | Broad blade with a rounded upswept end, riveted handle. |
+| `equipment.tool.hammer.smith` | `hand_r.weapon` | 0.43 | 254 | 0.09 | (0.09, 0.27, 0) | Cross-peen: octagonal face toward +X, wedge peen toward −X. |
+| `equipment.tool.tongs` | `hand_r.weapon` | 0.47 | 140 | | | Two forged reins crossing at a rivet, curved jaws. |
+| `equipment.tool.fishing-net` | `hand_r.staff` | 1.90 | 598 | | | Landing net: ash pole, hoop and a cord bag toward +Z; `grip.offhand` at y 0.5. |
+| `equipment.tool.spade` | `hand_r.staff` | 1.27 | 96 | 0.17 | (0, −0.8, 0) | Square blade with treads at the foot, T-grip on top; `grip.offhand` at y 0.455. |
+| `equipment.tool.torch.cage` | `hand_r.weapon` | 0.84 | 372 | | | Cresset: iron basket of six bars round pitch, an `ember` flame. |
+
+The review sheets in [`review/humanoid-equipment-857/`](../review/humanoid-equipment-857/) were rendered headless by [`scripts/review-held-items.py`](../scripts/review-held-items.py) and composed by [`scripts/review-held-items-sheets.py`](../scripts/review-held-items-sheets.py). They show the built GLBs on the generic bodies (`humanoid-body-male` and `humanoid-body-female` releases) posed by their published clips, with the items listed in [`items.json`](../review/humanoid-equipment-857/items.json). There is one set per family (`blades`, `heads`, `casting`, `ranged-shields`, `tools`):
+
+- `lineup-<family>.jpg`: the items upright and broadside beside the man and a 1.8 m post.
+- `close-<family>.jpg`: close-ups.
+- `hand-<family>.jpg`: each item on the man and the woman, placed by the socket contract in a fitting clip, for example `Mace_Idle_Loop`, `TwoHand_Idle_Loop`, `Gather_Mine_Loop` or `Repair_Hammer_Loop`.
+- `game-<family>.jpg`: crops at native pixels from the Greyhaven camera (12 m, 0.42 rad, 50°, 1280 × 720).
+- `looks-<family>.jpg`: each look of each item.
+
+The bodies are untextured, because Blender cannot read KTX2. Two-handed items show only the right hand on its grip, since the off hand's IK target `grip.offhand` is the consumer's to solve.
+
+Length is the item's longest extent. The numbers are from the build of 2026-11-16 (the loads' of 2026-11-17; #857's of 2026-11-30). A rebuild is byte-identical: the recipe builds explicit vertex lists and triangulates them itself, in a fixed order.
 
 Every item is a recipe preset whose origin is its grip frame. Its `humanoid-item` attachment (`humanoid-item-v2`) names its role and its `grip` frame. The throwables' attachments also list their levels and switch points. A consumer parents an item under the socket its role names, using the figure's sockets descriptor ([humanoid-sockets.md](humanoid-sockets.md)). The male figure's `humanoid-appearance.headwear` list still names the headwear entries and the parts each hides.
 
-The items ship no textures, only flat-colour materials. Held items load one at a time on a socket rather than being batched as scenery, so the one-atlas rule of the [kit standard](kit-standard.md) does not apply. The kit's 34 materials are its budget instead (`releases/humanoid-equipment.json`).
+The items ship no textures, only flat-colour materials. Held items load one at a time on a socket rather than being batched as scenery, so the one-atlas rule of the [kit standard](kit-standard.md) does not apply. The kit's 35 materials are its budget instead (`releases/humanoid-equipment.json`).
 
 ## Release files
 
 - `humanoid.equipment.tar`, its `.sha256` and `export.ref.json`: the `gltf-resources-v1` bundle.
-- `humanoid-equipment.index.json` and the per-entry downloads (`<key>.<variant>.gltf`, `.bin` and `.humanoid-item.json`), written by [`pack-downloads.ts`](../scripts/pack-downloads.ts) like the figures'. They are byte-identical to the equipment files the figure releases serve, so a consumer that fetches per-entry downloads finds the same file names in the new release.
+- `humanoid-equipment.index.json` and the per-entry downloads (`<key>.<variant>.gltf`, `.bin`, `.humanoid-item.json` and, for #857's items, `.humanoid-item-looks.json`), written by [`pack-downloads.ts`](../scripts/pack-downloads.ts) like the figures'. They are byte-identical to the equipment files the figure releases serve, so a consumer that fetches per-entry downloads finds the same file names in the new release.
 - `lineage.json`: the AssetRef of each item.
 
 ## Build
