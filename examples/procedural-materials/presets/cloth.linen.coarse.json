@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"cloth.linen.coarse","label":"Coarse sackcloth linen","family":"cloth","seed":849,"size":512,"metresPerTile":0.5,"params":{"weave":"plain","threads":64,"yarn":0.78,"twist":0.5,"slub":0.7,"heather":0.4,"fuzz":0.2,"stains":0.2,"colour":"#b8ad94","roughness":0.93,"normalStrength":0.3}}

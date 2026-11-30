@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"wood.grain.walnut","label":"Walnut grain","family":"wood","seed":882,"size":512,"metresPerTile":1,"params":{"pattern":"grain","rings":14,"grainWarp":0.6,"knots":0.2,"colour":"#5e3b22","contrast":0.6,"roughness":0.6}}

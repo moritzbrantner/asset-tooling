@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.gravel","label":"Gravel","family":"ground","seed":904,"size":1024,"metresPerTile":2,"params":{"kind":"gravel","cover":0.9,"pebbleCells":28,"colour":"#7a6a58"}}

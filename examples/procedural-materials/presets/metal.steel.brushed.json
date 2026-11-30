@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"metal.steel.brushed","label":"Brushed plate steel","family":"metal","seed":870,"size":512,"metresPerTile":0.3,"params":{"finish":"brushed","brushing":0.7,"scratches":0.25,"colour":"#c4c7cc","roughness":0.25}}

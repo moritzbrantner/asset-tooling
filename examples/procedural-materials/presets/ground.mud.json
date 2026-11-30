@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.mud","label":"Wet mud","family":"ground","seed":903,"size":1024,"metresPerTile":1.3,"params":{"kind":"dirt","pebbles":0.1,"moisture":0.8,"colour":"#5a4430"}}

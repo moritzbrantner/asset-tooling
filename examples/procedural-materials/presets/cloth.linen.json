@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"cloth.linen","label":"Plain-woven linen","family":"cloth","seed":848,"size":512,"metresPerTile":0.5,"params":{"weave":"plain","threads":112,"yarn":0.82,"twist":0.3,"slub":0.45,"heather":0.2,"fuzz":0.1,"colour":"#d4cbb3","roughness":0.85,"normalStrength":0.3}}

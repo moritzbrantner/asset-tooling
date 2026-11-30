@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"metal.brass.cast","label":"Cast brass","family":"metal","seed":873,"size":512,"metresPerTile":0.1,"params":{"finish":"cast","brushing":0.1,"pitting":0.5,"scratches":0.2,"colour":"#c9a25a","roughness":0.35}}

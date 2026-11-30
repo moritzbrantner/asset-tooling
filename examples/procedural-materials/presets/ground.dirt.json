@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.dirt","label":"Packed dirt","family":"ground","seed":902,"size":1024,"metresPerTile":2,"params":{"kind":"dirt","pebbles":0.4,"moisture":0.15,"colour":"#6b5238"}}

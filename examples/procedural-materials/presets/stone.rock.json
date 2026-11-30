@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"stone.rock","label":"Rough cracked rock","family":"stone","seed":892,"size":512,"metresPerTile":3,"params":{"pattern":"rock","cells":6,"cracks":0.4,"variation":0.5,"colour":"#8f8c86","normalStrength":1.5}}

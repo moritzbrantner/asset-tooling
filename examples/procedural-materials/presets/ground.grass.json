@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.grass","label":"Meadow grass","family":"ground","seed":900,"size":1024,"metresPerTile":2,"params":{"kind":"grass","cover":0.95,"blades":64,"bladeLength":0.8,"lean":0.3,"patches":0.6,"dryness":0.15,"pebbles":0.15,"colour":"#6a5539","plantColour":"#86a64c"}}

@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"cloth.wool","label":"Twill wool","family":"cloth","seed":846,"size":512,"metresPerTile":0.7,"params":{"weave":"twill","threads":96,"yarn":0.9,"twist":0.35,"slub":0.1,"heather":0.25,"fuzz":0.45,"colour":"#ccc7bc","roughness":0.92,"normalStrength":0.35}}

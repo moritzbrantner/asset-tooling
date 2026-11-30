@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"leather.worn","label":"Worn, creased dark leather","family":"leather","seed":861,"size":512,"metresPerTile":0.5,"params":{"grain":180,"creases":0.55,"creaseScale":5,"wear":0.6,"scratches":0.5,"mottle":0.5,"colour":"#4a2c18","roughness":0.66}}
