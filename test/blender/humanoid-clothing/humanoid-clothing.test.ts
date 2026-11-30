@@ -12,10 +12,10 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { BODY_REGIONS, bodyRegionNode } from "../../../src/humanoid-body-regions.js";
 import { FEMALE_VARIETY_MORPH_TARGETS, VARIETY_BODY_TARGETS } from "../../../src/male-variety.js";
-import { buildHumanoidClothing, neutralShade } from "../../../scripts/build-humanoid-clothing.ts";
+import { buildHumanoidClothing, cleanZones, neutralShade } from "../../../scripts/build-humanoid-clothing.ts";
 import { CLOTHING_JOINT_COUNT } from "../../../scripts/clothing-fit.ts";
 import {
-  CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_SLOTS, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
+  CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_MESHES, isModelled, GARMENT_PALETTE, GARMENT_SLOTS, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
   HUMANOID_CLOTHING_RELEASE, TEXTURES_VARIANT, familyTexturesKey, garmentMeshKey, zoneOf,
 } from "../../../scripts/humanoid-clothing-library.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
@@ -89,6 +89,32 @@ test("the outfits' paintings map to material zones", () => {
   assert.equal(zoneOf(.7, .72, .74), "metal", "a buckle");
 });
 
+test("painted strays join the zone round them; modelled parts and large patches keep theirs", () => {
+  // A 10 x 10 quad sheet (200 triangles) of metal, its UV seam splitting the vertices along x = 5 (welded by position),
+  // and a separate quad of leather (a modelled buckle, open edges).
+  const positions: number[] = [], indices: number[] = [];
+  const vertex = (x: number, y: number) => (positions.push(x / 10, y / 10, 0), positions.length / 3 - 1);
+  const quad = (x: number, y: number) => {
+    const [a, b, c, d] = [vertex(x, y), vertex(x + 1, y), vertex(x + 1, y + 1), vertex(x, y + 1)];
+    indices.push(a, b, c, a, c, d);
+  };
+  for (let y = 0; y < 10; y += 1) for (let x = 0; x < 10; x += 1) quad(x, y);
+  quad(20, 20);
+  const zones: string[] = Array(202).fill("metal");
+  zones[200] = zones[201] = "leather";
+  const at = (x: number, y: number) => (y * 10 + x) * 2;
+  zones[at(0, 0)] = "cloth"; // a stray single face
+  for (const [x, y] of [[4, 4], [5, 4], [4, 5], [5, 5]]) zones[at(x!, y!)] = zones[at(x!, y!) + 1] = "cloth"; // a painted patch, 8 faces
+  const cleaned = cleanZones(positions, indices, zones);
+  assert.equal(cleaned[at(0, 0)], "metal", "a stray single face takes its neighbours' zone");
+  assert.equal(cleaned[at(4, 4)], "metal", "a small patch closed in by one zone takes it");
+  assert.deepEqual(cleaned.slice(200), ["leather", "leather"], "separate geometry keeps its zone");
+  // A patch of 5 x 5 quads (50 faces) is more than an eighth of what is round it: it stays.
+  const large = [...zones];
+  for (let y = 2; y < 7; y += 1) for (let x = 2; x < 7; x += 1) large[at(x, y)] = large[at(x, y) + 1] = "cloth";
+  assert.equal(cleanZones(positions, indices, large)[at(4, 4)], "cloth");
+});
+
 test("a texture's colour becomes neutral shading", () => {
   const { image, meanShade } = neutralShade({ width: 2, height: 1, pixels: Uint8Array.from([200, 180, 140, 255, 100, 90, 70, 255]) });
   assert.equal(image.pixels[0], image.pixels[1]);
@@ -143,6 +169,20 @@ test("the recipe builds a verified library of every mesh on both bodies and ever
         const targets = mesh.getExtras().targetNames as string[] | undefined;
         const expected = figure === "female" ? FEMALE_VARIETY_MORPH_TARGETS : VARIETY_BODY_TARGETS;
         assert.ok(targets && expected.filter((name) => VARIETY_BODY_TARGETS.includes(name)).every((name) => targets.includes(name)), `${key}: the body's build and physique targets`);
+      }
+    }
+    // No painted strays are left: every Quaternius mesh's zones are already clean (#846).
+    for (const mesh of GARMENT_MESHES.filter((entry) => !isModelled(entry))) for (const figure of ["male", "female"] as const) {
+      const document = built.documents.get(`${mesh.id}/${figure}`)!;
+      for (const node of document.getRoot().listNodes().filter((entry) => entry.getMesh())) {
+        const positions: number[] = [], indices: number[] = [], zones: string[] = [];
+        for (const primitive of node.getMesh()!.listPrimitives()) {
+          const base = positions.length / 3, list = primitive.getIndices()!.getArray()!;
+          positions.push(...primitive.getAttribute("POSITION")!.getArray()!);
+          for (let k = 0; k < list.length; k += 1) indices.push(base + list[k]!);
+          for (let t = 0; t < list.length / 3; t += 1) zones.push(primitive.getMaterial()!.getName());
+        }
+        assert.deepEqual(cleanZones(positions, indices, zones), zones, `${mesh.id}/${figure} ${node.getName()}: no stray zone faces`);
       }
     }
     for (const [family, document] of built.textureDocuments) {
