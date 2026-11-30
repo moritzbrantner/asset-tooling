@@ -4,7 +4,7 @@
 // garment mesh.
 import { Logger, NodeIO, type Node } from "@gltf-transform/core";
 import { prune } from "@gltf-transform/functions";
-import { resolveAssetObject } from "../src/asset-store.js";
+import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { BODY_REGIONS, bodyRegionNode, type BodyRegion } from "../src/humanoid-body-regions.js";
 import { applyVarietyKeys, authorVarietyKeys } from "../src/male-variety.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
@@ -45,11 +45,63 @@ export type ClothingSources = Awaited<ReturnType<typeof clothingSources>>;
  * skeleton, with the body's age, build and physique keys authored in one Blender run (adapters/blender/male_variety.py).
  * Every clothing layer samples the same anatomical field, so a mesh's keys do not depend on what else was composed.
  */
-export async function keyedGarments(root: string, fit: ClothingSources) {
-  const dressed = single(await cachedCompose(root, { inputs: { skeleton: fit.outfits.ranger, parts: [fit.head, fit.regions, fit.outfits.peasant] }, parameters: { policy: CLOTHING_POLICY } }));
+export async function keyedGarments(root: string, fit: ClothingSources, modelled?: (dressed: AssetRef) => Promise<AssetRef>) {
+  let dressed = single(await cachedCompose(root, { inputs: { skeleton: fit.outfits.ranger, parts: [fit.head, fit.regions, fit.outfits.peasant] }, parameters: { policy: CLOTHING_POLICY } }));
+  // Garments modelled over this composition (the commoner recipe) join it before the keys, so they get the same keys.
+  if (modelled) dressed = await withModelledGarments(root, dressed, await modelled(dressed));
   const label = `humanoid-clothing.${fit.figure}`;
   const authored = await authorVarietyKeys(root, label, { mode: "character", source: dressed, figure: fit.figure });
   return (await applyVarietyKeys(root, dressed, authored.bytes, label)).glb;
+}
+
+/**
+ * The composition with the skinned meshes of `garments` (a recipe's output on the same rig at rest, exported from
+ * Blender) added on the composition's own skin: their joints are matched by name, their vertices are already at the
+ * rig's rest, so they take the skeleton's inverse bind matrices. Their materials (named after zones) and UVs come along.
+ */
+export async function withModelledGarments(root: string, dressed: AssetRef, garments: AssetRef): Promise<AssetRef> {
+  const io = new NodeIO().setAllowNetwork(false);
+  const document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, dressed)));
+  const source = await io.readBinary(new Uint8Array(await resolveAssetObject(root, garments)));
+  document.setLogger(new Logger(Logger.Verbosity.ERROR));
+  const target = document.getRoot().listSkins()[0]!;
+  const targetJoints = new Map(target.listJoints().map((joint, index) => [joint.getName(), index]));
+  // The recipe's rig must rest where the composition's does: compare every joint's rest position.
+  for (const skin of source.getRoot().listSkins()) for (const joint of skin.listJoints()) {
+    const own = target.listJoints()[targetJoints.get(joint.getName()) ?? -1];
+    if (!own) throw new Error(`modelled garments: no joint ${joint.getName()} on the composition`);
+    const a = joint.getWorldTranslation(), b = own.getWorldTranslation();
+    if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 5e-4) throw new Error(`modelled garments: joint ${joint.getName()} rests elsewhere`);
+  }
+  const buffer = document.getRoot().listBuffers()[0]!;
+  const materials = new Map<string, ReturnType<typeof document.createMaterial>>();
+  const scene = document.getRoot().listScenes()[0]!;
+  for (const node of source.getRoot().listNodes()) {
+    const mesh = node.getMesh(), skin = node.getSkin();
+    if (!mesh) continue;
+    if (!skin) throw new Error(`modelled garment ${node.getName()} is not skinned`);
+    const remap = skin.listJoints().map((joint) => targetJoints.get(joint.getName())!);
+    const out = document.createMesh(mesh.getName() || node.getName());
+    for (const primitive of mesh.listPrimitives()) {
+      const copy = document.createPrimitive();
+      for (const semantic of ["POSITION", "NORMAL", "TEXCOORD_0", "WEIGHTS_0"]) {
+        const accessor = primitive.getAttribute(semantic);
+        if (accessor) copy.setAttribute(semantic, document.createAccessor().setType(accessor.getType()).setArray(accessor.getArray()!.slice()).setNormalized(accessor.getNormalized()).setBuffer(buffer));
+      }
+      const joints = primitive.getAttribute("JOINTS_0")!, list = joints.getArray()!;
+      const mapped = new Uint16Array(list.length);
+      for (let index = 0; index < list.length; index += 1) mapped[index] = remap[list[index]!]!;
+      copy.setAttribute("JOINTS_0", document.createAccessor().setType("VEC4").setArray(mapped).setBuffer(buffer));
+      copy.setIndices(document.createAccessor().setType("SCALAR").setArray(new Uint32Array(primitive.getIndices()!.getArray()!)).setBuffer(buffer));
+      const name = primitive.getMaterial()?.getName() ?? "cloth";
+      if (!materials.has(name)) materials.set(name, document.createMaterial(name).setBaseColorFactor([1, 1, 1, 1]));
+      copy.setMaterial(materials.get(name)!);
+      out.addPrimitive(copy);
+    }
+    scene.addChild(document.createNode(node.getName()).setMesh(out).setSkin(target));
+  }
+  return (await storeAssetObject(root, { bytes: await io.writeBinary(document), kind: dressed.kind, mediaType: dressed.mediaType,
+    metadata: { operation: "humanoid-garments-modelled-v1", dressed: dressed.sha256, garments: garments.sha256 } })).asset;
 }
 
 /**
@@ -57,7 +109,7 @@ export async function keyedGarments(root: string, fit: ClothingSources) {
  * targets; every other mesh node and the outfits' own skin primitives go. Every primitive gets a white `COLOR_0`
  * where it has none (mmorpg's lit material reads it, docs/kit-standard.md#known-traps).
  */
-export async function garmentDocument(root: string, keyed: AssetRef, meshes: readonly string[]) {
+export async function garmentDocument(root: string, keyed: AssetRef, meshes: readonly string[], { keepAttributes = false } = {}) {
   const document = await new NodeIO().setAllowNetwork(false).readBinary(new Uint8Array(await resolveAssetObject(root, keyed)));
   document.setLogger(new Logger(Logger.Verbosity.ERROR));
   const documentRoot = document.getRoot();
@@ -69,7 +121,7 @@ export async function garmentDocument(root: string, keyed: AssetRef, meshes: rea
   for (const mesh of documentRoot.listMeshes()) for (const primitive of mesh.listPrimitives()) {
     if (OUTFIT_SKIN.test(primitive.getMaterial()?.getName() ?? "")) primitive.dispose();
   }
-  await document.transform(prune({ keepLeaves: true }));
+  await document.transform(prune({ keepLeaves: true, keepAttributes }));
   for (const mesh of documentRoot.listMeshes()) for (const primitive of mesh.listPrimitives()) {
     const position = primitive.getAttribute("POSITION")!;
     if (!primitive.getAttribute("COLOR_0")) primitive.setAttribute("COLOR_0", document.createAccessor().setType("VEC4")

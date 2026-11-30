@@ -4,8 +4,11 @@ import type { Accessor, Document, Node } from "@gltf-transform/core";
 
 type Vec3 = [number, number, number];
 type Mat3 = [number, number, number, number, number, number, number, number, number];
-/** Bone name (a family name: `spine`, `upperarm`, `fingers`...) to its (width, length) multipliers. */
-export type RestProportions = Record<string, readonly [number, number]>;
+/**
+ * Bone name (a family name: `spine`, `upperarm`, `fingers`...) to its (width, length) multipliers, and optionally a depth
+ * multiplier: across the bone front to back (model +Z), where width then scales only side to side.
+ */
+export type RestProportions = Record<string, readonly [number, number] | readonly [number, number, number]>;
 /** Where each joint was and is, in model space, with its unchanged world rotation. */
 export type RestChange = Map<string, { before: Vec3; after: Vec3; rotation: Mat3 }>;
 
@@ -24,10 +27,26 @@ export const RANGER_FEMALE_BODY_LENGTH = 0.95;
  * (`followHead`), so the hair, hood and face keys still fit.
  */
 export const RANGER_FEMALE_HEAD = 0.96;
+/**
+ * #846 owner review: her hands, (width, length) against her source's. At 0.99 (85% of the man's length) her palm was as
+ * wide and as thick as his above a wrist 70% as deep, so her hands still read large. Now about 77% of his length, the
+ * palm 0.82 and the fingers 0.8 as wide and thick as before. Her hand sockets follow the length, so held items stay in
+ * the palm.
+ */
+export const RANGER_FEMALE_HAND = [.82, .9] as const;
+export const RANGER_FEMALE_FINGERS = [.8, .9] as const;
+/**
+ * #846 owner review: her hips were wider than her shoulders (0.46 m across the hips in the idle pose, as wide as the man's,
+ * against 0.40 m across her shoulders). Her pelvis is now narrower side to side only (its depth, so her seat, stays), which
+ * brings her hip joints in toward the man's spacing, her thighs a little slimmer, and her collarbones a little longer.
+ */
+export const RANGER_FEMALE_PELVIS = [.8, RANGER_FEMALE_BODY_LENGTH, 1] as const;
+export const RANGER_FEMALE_THIGH = [.95, RANGER_FEMALE_BODY_LENGTH] as const;
+export const RANGER_FEMALE_CLAVICLE = [1, 1.08] as const;
 const L = RANGER_FEMALE_BODY_LENGTH;
 export const RANGER_FEMALE_PROPORTIONS: RestProportions = {
-  pelvis: [1, L], spine: [1, L], neck_01: [1, L], Head: [RANGER_FEMALE_HEAD, RANGER_FEMALE_HEAD], upperarm: [.9, L], lowerarm: [.9, L],
-  hand: [.99, .99], fingers: [.99, .99], thigh: [1, L], calf: [1, L],
+  pelvis: RANGER_FEMALE_PELVIS, spine: [1, L], neck_01: [1, L], Head: [RANGER_FEMALE_HEAD, RANGER_FEMALE_HEAD], clavicle: RANGER_FEMALE_CLAVICLE,
+  upperarm: [.9, L], lowerarm: [.9, L], hand: RANGER_FEMALE_HAND, fingers: RANGER_FEMALE_FINGERS, thigh: RANGER_FEMALE_THIGH, calf: [1, L],
 };
 
 function family(name: string) {
@@ -46,10 +65,19 @@ function rotationOf(node: Node): Mat3 {
 }
 const timesTransposed = (r: Mat3, v: readonly number[]): Vec3 => [r[0] * v[0]! + r[3] * v[1]! + r[6] * v[2]!, r[1] * v[0]! + r[4] * v[1]! + r[7] * v[2]!, r[2] * v[0]! + r[5] * v[1]! + r[8] * v[2]!];
 
-/** Scale `v` by `width` across the bone and `length` along its unit direction `d`. */
-function stretch(v: readonly number[], d: readonly number[], [width, length]: readonly [number, number]): Vec3 {
-  const along = dot(v, d) * (length - width);
-  return [v[0]! * width + d[0]! * along, v[1]! * width + d[1]! * along, v[2]! * width + d[2]! * along];
+/**
+ * Scale `v` by `width` across the bone and `length` along its unit direction `d`; with a `depth`, the part of `v` across
+ * the bone front to back (model +Z less its share along `d`) scales by it instead.
+ */
+function stretch(v: readonly number[], d: readonly number[], [width, length, depth]: readonly number[]): Vec3 {
+  const along = dot(v, d) * (length! - width!);
+  const out: Vec3 = [v[0]! * width! + d[0]! * along, v[1]! * width! + d[1]! * along, v[2]! * width! + d[2]! * along];
+  if (depth === undefined || depth === width) return out;
+  const front = sub([0, 0, 1], [d[0]! * d[2]!, d[1]! * d[2]!, d[2]! * d[2]!]);
+  const size = Math.sqrt(dot(front, front));
+  if (size < 1e-6) return out;
+  const amount = dot(v, front) / (size * size) * (depth - width!);
+  return [out[0] + front[0] * amount, out[1] + front[1] * amount, out[2] + front[2] * amount];
 }
 
 /** Apply `table` to the document's skin: joint offsets, vertices and inverse bind matrices. The document must hold one rig. */

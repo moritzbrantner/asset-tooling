@@ -3,9 +3,11 @@
 //   bun scripts/build-humanoid-clothing.ts [--textures full|half] --out <directory>
 // - Meshes: per figure it imports the catalogued CC0 Quaternius Ranger and Peasant outfits and the Universal Base
 //   Characters body (scripts/ranger-sources.ts; the woman with her rest proportions), composes them over the generic
-//   body's head and regions on the one humanoid rig, authors the body's age, build and physique keys on all of it in one
-//   Blender run and cuts every garment mesh into its own scene. Each face gets its material zone from the outfit's
-//   painting under it, and the UVs are rescaled island by island to metres, so any tileable texture fits.
+//   body's head and regions on the one humanoid rig, models the commoner garments and footwear over it
+//   (adapters/blender/commoner_garments.py), authors the body's age, build and physique keys on all of it in one Blender
+//   run and cuts every garment mesh into its own scene. A Quaternius face gets its material zone from the outfit's
+//   painting under it and its UVs are rescaled island by island to metres, so any tileable texture fits; the commoner
+//   meshes come with their zones (materials named after them) and UVs in metres.
 // - Textures: adapters/blender/garment_textures.py paints the tileable surfaces; their colour is neutralised (colour is
 //   the palette's) and each family's textures are stacked, in order, in one entry.
 // - Colours: the palette in scripts/humanoid-clothing-library.ts.
@@ -28,9 +30,9 @@ import { RANGER_FIGURES, RANGER_PEASANT_OUTFITS, type RangerFigure } from "../sr
 import { cachedImageDecode, cachedImageEncodePng } from "./cached-operations.ts";
 import { CLOTHING_FIGURES, CLOTHING_JOINT_COUNT, clothingSources, garmentDocument, keyedGarments, orderedRegions, single } from "./clothing-fit.ts";
 import {
-  GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT, HUMANOID_CLOTHING_DESCRIPTOR_SCHEMA,
-  HUMANOID_CLOTHING_RELEASE, HUMANOID_CLOTHING_TAR_NAME, OUTFIT_ATLASES, TEXTURE_SIZE, TEXTURES_VARIANT, familyTexturesKey, garmentMeshKey, zoneOf,
-  type GarmentFamily,
+  COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
+  HUMANOID_CLOTHING_DESCRIPTOR_SCHEMA, HUMANOID_CLOTHING_RELEASE, HUMANOID_CLOTHING_TAR_NAME, OUTFIT_ATLASES, TEXTURE_SIZE, TEXTURES_VARIANT, familyTexturesKey,
+  garmentMeshKey, zoneOf, type GarmentFamily, type GarmentZone,
 } from "./humanoid-clothing-library.ts";
 
 type Json = Record<string, any>;
@@ -151,11 +153,26 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   const variants = new Map<string, Variant[]>(GARMENT_MESHES.map(({ id }) => [id, []]));
   const fits: Json = {};
   let sceneKind = "";
+  const commonerRecipe = await readBlenderRecipeSource("commoner_garments.py"), residentRecipe = await readBlenderRecipeSource("resident_clothing.py");
   for (const figure of ["male", "female"] as const) {
     log(`${figure}: import the Ranger and Peasant outfits and the body (scene.import.gltf@2${figure === "female" ? ", her rest proportions" : ""})`);
     const fit = await clothingSources(root, figure);
-    log(`${figure}: age, build and physique keys on the body and every garment, in one run (adapters/blender/male_variety.py)`);
-    const keyed = await keyedGarments(root, fit);
+    log(`${figure}: model the commoner garments and footwear over the body (adapters/blender/commoner_garments.py), then the age, build and physique keys on the body and every garment, in one run (adapters/blender/male_variety.py)`);
+    const keyed = await keyedGarments(root, fit, async (dressed) => {
+      const modelled = await runBlenderRecipe(root, {
+        workspace: path.join(root, "commoner-garments", figure), kind: dressed.kind,
+        files: { "commoner_garments.py": commonerRecipe.bytes, "resident_clothing.py": residentRecipe.bytes, "dressed.glb": new Uint8Array(await resolveAssetObject(root, dressed)) },
+        spec: blenderScriptSpec({
+          assetId: `humanoid-clothing.commoner.${figure}`, blenderVersion: commonerRecipe.blenderVersion, output: "commoner.glb",
+          inputs: { script: { path: "commoner_garments.py", sha256: commonerRecipe.sha256 }, resident: { path: "resident_clothing.py", sha256: residentRecipe.sha256 },
+            dressed: { path: "dressed.glb", sha256: dressed.sha256 } },
+          arguments: { schemaVersion: 1, figure },
+        }),
+      });
+      const built = (modelled.observations.pieces as { node: string }[]).map(({ node }) => node);
+      if (built.join() !== COMMONER_MESHES.join()) throw new Error(`the commoner recipe built ${built.join(", ")}, not ${COMMONER_MESHES.join(", ")}`);
+      return modelled.glb;
+    });
     sceneKind = keyed.kind;
     const atlases = new Map<string, Rgba8Image>();
     for (const [outfitId, uri] of Object.entries(OUTFIT_ATLASES)) {
@@ -166,14 +183,22 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
     }
     for (const mesh of GARMENT_MESHES) {
       log(`${figure}: cut ${mesh.id}`);
-      const { document, nodes } = await garmentDocument(root, keyed, mesh.meshes[figure]);
-      // A garment mesh carries no textures: each zone is one material named after its family, whose texture is the item's.
-      const materials = new Map(GARMENT_FAMILIES.map(({ id }) => [id, document.createMaterial(id).setBaseColorFactor([1, 1, 1, 1])
-        .setMetallicFactor(id === "metal" ? 1 : 0).setRoughnessFactor(id === "metal" ? .45 : .85)] as const));
+      const { document, nodes } = await garmentDocument(root, keyed, mesh.meshes[figure], { keepAttributes: mesh.outfit === "commoner" });
+      // A garment mesh carries no textures: each zone is one material named after it, whose texture is the item's.
+      const materials = new Map(GARMENT_ZONES.map(({ id, family }) => [id, document.createMaterial(id).setBaseColorFactor([1, 1, 1, 1])
+        .setMetallicFactor(family === "metal" ? 1 : 0).setRoughnessFactor(family === "metal" ? .45 : .85)] as const));
       const zones: Record<string, number> = {};
       const brownIsCloth = "brownIsCloth" in mesh && mesh.brownIsCloth;
       for (const primitive of document.getRoot().listMeshes().flatMap((entry) => entry.listPrimitives())) {
         if (!primitive.getAttribute("TEXCOORD_0")) throw new Error(`${mesh.id} (${figure}): no TEXCOORD_0`);
+        if (mesh.outfit === "commoner") {
+          // Modelled zones: the recipe named each primitive's material after its zone, and its UVs are in metres.
+          const zone = materials.get(primitive.getMaterial()?.getName() as GarmentZone);
+          if (!zone) throw new Error(`${mesh.id} (${figure}): no zone ${primitive.getMaterial()?.getName()}`);
+          primitive.setMaterial(zone);
+          zones[zone.getName()] = (zones[zone.getName()] ?? 0) + primitive.getIndices()!.getCount() / 3;
+          continue;
+        }
         // Zones from the painting under the original UVs; then the UVs in metres; then one primitive per zone.
         const faces = faceZones(primitive, atlases.get(mesh.outfit)!, brownIsCloth);
         uvToMetres(document, primitive);
@@ -262,11 +287,12 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
     regions: BODY_REGIONS.map(({ id }) => bodyRegionNode(id)),
     uv: "TEXCOORD_0 is in metres on the garment at rest, island by island; a texture repeats every `metresPerTile`, so sample it at TEXCOORD_0 / metresPerTile.",
     tint: {
-      channels: GARMENT_FAMILIES.length,
-      rule: "A zone's colour is its texture layer's base colour (neutral shading) times its tint (a palette colour, linear RGB). A zone's family names its tint channel: a garment takes up to three tints, one per family it has zones in.",
+      channels: GARMENT_ZONES.length,
+      rule: "A zone's colour is its texture layer's base colour (neutral shading) times its tint (a palette colour, linear RGB). Each zone has its own tint channel (`zones[].tint`), so an item gives each zone of a mesh its own colour.",
     },
+    zones: GARMENT_ZONES.map(({ id, family, tint, label }) => ({ id, family, tint, material: id, label })),
     families: families.map((family) => ({
-      id: family, tint: GARMENT_FAMILIES.find(({ id }) => id === family)!.tint, entry: familyTexturesKey(family), variant: TEXTURES_VARIANT,
+      id: family, entry: familyTexturesKey(family), variant: TEXTURES_VARIANT,
       textures: GARMENT_TEXTURES.filter((texture) => texture.family === family).map(({ id }) => id),
       rule: "The family's texture arrays, layer by layer in `textures` order: layer i is the material named after texture i (its base colour and normal images). A character's zones of one family merge into one draw.",
     })),
@@ -278,10 +304,11 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
     palette: GARMENT_PALETTE.map(({ id, label, rgb }) => ({ id, label, rgb: [...rgb] })),
     meshes: GARMENT_MESHES.map((mesh) => {
       const list = variants.get(mesh.id)!;
-      const zones = FAMILY_ORDER.filter((family) => list.some(({ zones: counts }) => counts[family]));
+      const zones = GARMENT_ZONES.filter(({ id }) => list.some(({ zones: counts }) => counts[id]));
       return {
         id: mesh.id, entry: garmentMeshKey(mesh.id), label: mesh.label, slot: mesh.slot, forcesOff: "forcesOff" in mesh ? [...mesh.forcesOff] : [],
-        zones: zones.map((family) => ({ id: family, family, tint: GARMENT_FAMILIES.find(({ id }) => id === family)!.tint, material: family })),
+        source: mesh.outfit === "commoner" ? "adapters/blender/commoner_garments.py" : `Quaternius ${mesh.outfit === "ranger" ? "Ranger" : "Peasant"} outfit`,
+        zones: zones.map(({ id, family, tint }) => ({ id, family, tint, material: id })),
         variants: list.map(({ figure, asset, nodes, zones: counts }) => {
           const document = documents.get(shipped(asset).sha256)!;
           return { variant: figure, figure: CLOTHING_FIGURES[figure], nodes, hides: orderedRegions(mesh.hides[figure]), triangles: triangles(document), zoneTriangles: counts, morphs: morphs(document) };

@@ -15,8 +15,8 @@ import { FEMALE_VARIETY_MORPH_TARGETS, VARIETY_BODY_TARGETS } from "../../../src
 import { buildHumanoidClothing, neutralShade } from "../../../scripts/build-humanoid-clothing.ts";
 import { CLOTHING_JOINT_COUNT } from "../../../scripts/clothing-fit.ts";
 import {
-  GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_SLOTS, GARMENT_TEXTURES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT, HUMANOID_CLOTHING_RELEASE,
-  TEXTURES_VARIANT, familyTexturesKey, garmentMeshKey, zoneOf,
+  COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_SLOTS, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
+  HUMANOID_CLOTHING_RELEASE, TEXTURES_VARIANT, familyTexturesKey, garmentMeshKey, zoneOf,
 } from "../../../scripts/humanoid-clothing-library.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
@@ -30,18 +30,27 @@ test("meshes, textures and colours are three independent axes", () => {
     for (const figure of ["male", "female"] as const) for (const region of mesh.hides[figure]) assert.ok(regions.has(region), `${mesh.id}: ${region}`);
   }
   const families = GARMENT_FAMILIES.map(({ id }) => id) as string[];
-  assert.deepEqual(GARMENT_FAMILIES.map(({ tint }) => tint), [1, 2, 3], "one tint channel per family, at most three");
+  // Every zone samples a texture of its family and has its own tint channel; the first three keep the Ranger and Peasant
+  // meshes' channels.
+  assert.deepEqual(GARMENT_ZONES.map(({ tint }) => tint), GARMENT_ZONES.map((_, index) => index + 1), "one tint channel per zone");
+  assert.deepEqual(GARMENT_ZONES.slice(0, 3).map(({ id, family }) => [id, family]), [["cloth", "cloth"], ["leather", "leather"], ["metal", "metal"]]);
+  for (const zone of GARMENT_ZONES) assert.ok(families.includes(zone.family), zone.id);
+  // #846 owner review: commoner garments and footwear other than boots, each hiding regions of the body.
+  for (const slot of ["chest", "legs", "overgarment", "helm", "boots", "belt"]) assert.ok(GARMENT_MESHES.some((mesh) => mesh.outfit === "commoner" && mesh.slot === slot), slot);
+  assert.ok(GARMENT_MESHES.filter((mesh) => mesh.slot === "boots").length >= 6, "boots, turnshoes, ankle boots, wraps and sandals");
+  assert.deepEqual(COMMONER_MESHES, GARMENT_MESHES.filter((mesh) => mesh.outfit === "commoner").map(({ id }) => id));
   for (const texture of GARMENT_TEXTURES) assert.ok(families.includes(texture.family) && texture.metresPerTile > 0, texture.id);
   for (const family of families) assert.ok(GARMENT_TEXTURES.some((texture) => texture.family === family), `${family} has textures`);
   for (const colour of GARMENT_PALETTE) assert.ok(colour.rgb.every((value) => value >= 0 && value <= 1), colour.id);
   // The example items are review data: each names a mesh, and per zone a texture of the zone's family and a palette colour.
   const textures = new Map<string, string>(GARMENT_TEXTURES.map(({ id, family }) => [id, family]));
+  const zoneFamily = new Map<string, string>(GARMENT_ZONES.map(({ id, family }) => [id, family]));
   const palette = new Set<string>(GARMENT_PALETTE.map(({ id }) => id));
   for (const item of examples.items) {
     for (const mesh of item.meshes) assert.ok(GARMENT_MESHES.some(({ id }) => id === mesh), `${item.id}: ${mesh}`);
     const zones = [item.zones, ...Object.values(item.perMesh ?? {})] as Record<string, { texture: string; colour: string }>[];
     for (const spec of zones) for (const [zone, { texture, colour }] of Object.entries(spec)) {
-      assert.equal(textures.get(texture), zone, `${item.id}: ${texture} is a ${zone} texture`);
+      assert.equal(textures.get(texture), zoneFamily.get(zone), `${item.id}: ${texture} is a ${zone} texture`);
       assert.ok(palette.has(colour), `${item.id}: ${colour}`);
     }
   }
@@ -77,9 +86,13 @@ test("the recipe builds a verified library of every mesh on both bodies and ever
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, garmentMeshKey(GARMENT_MESHES[0].id), "male", HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.deepEqual(descriptor.regions, BODY_REGIONS.map(({ id }) => bodyRegionNode(id)));
     assert.equal(descriptor.looks, undefined, "no combinations in the library");
+    const zoneIds = GARMENT_ZONES.map(({ id }) => id) as string[];
+    assert.deepEqual(descriptor.zones.map((zone: { id: string }) => zone.id), zoneIds);
     for (const mesh of descriptor.meshes) {
       assert.deepEqual(mesh.variants.map((variant: { variant: string }) => variant.variant), ["male", "female"]);
-      assert.ok(mesh.zones.length >= 1 && mesh.zones.every((zone: { family: string }) => families.includes(zone.family as never)), mesh.id);
+      assert.ok(mesh.zones.length >= 1 && mesh.zones.every((zone: { id: string; family: string }) => zoneIds.includes(zone.id) && families.includes(zone.family as never)), mesh.id);
+      // The modelled meshes have trim or lining zones of their own.
+      if (mesh.source.startsWith("adapters/")) assert.ok(mesh.zones.some((zone: { id: string }) => ["trim", "lining", "sole"].includes(zone.id)), mesh.id);
     }
     for (const [key, document] of built.documents) {
       const figure = key.split("/")[1]!;
@@ -87,7 +100,7 @@ test("the recipe builds a verified library of every mesh on both bodies and ever
       assert.equal(skins.length, 1, `${key}: one skin`);
       assert.equal(skins[0]!.listJoints().length, CLOTHING_JOINT_COUNT, `${key}: the one humanoid rig`);
       assert.equal(document.getRoot().listTextures().length, 0, `${key}: a mesh carries no textures`);
-      for (const material of document.getRoot().listMaterials()) assert.ok(families.includes(material.getName() as never), `${key}: zone material ${material.getName()}`);
+      for (const material of document.getRoot().listMaterials()) assert.ok(zoneIds.includes(material.getName()), `${key}: zone material ${material.getName()}`);
       for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
         assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TEXCOORD_0"), `${key}: COLOR_0 and TEXCOORD_0`);
         // UVs in metres: the faces' UV area matches their area at rest.
