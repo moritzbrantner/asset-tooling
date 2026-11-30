@@ -45,10 +45,11 @@ export type ClothingSources = Awaited<ReturnType<typeof clothingSources>>;
  * skeleton, with the body's age, build and physique keys authored in one Blender run (adapters/blender/male_variety.py).
  * Every clothing layer samples the same anatomical field, so a mesh's keys do not depend on what else was composed.
  */
-export async function keyedGarments(root: string, fit: ClothingSources, modelled?: (dressed: AssetRef) => Promise<AssetRef>) {
+export async function keyedGarments(root: string, fit: ClothingSources, modelled?: (dressed: AssetRef) => Promise<AssetRef | AssetRef[]>) {
   let dressed = single(await cachedCompose(root, { inputs: { skeleton: fit.outfits.ranger, parts: [fit.head, fit.regions, fit.outfits.peasant] }, parameters: { policy: CLOTHING_POLICY } }));
-  // Garments modelled over this composition (the commoner recipe) join it before the keys, so they get the same keys.
-  if (modelled) dressed = await withModelledGarments(root, dressed, await modelled(dressed));
+  // Garments modelled over this composition (the commoner and class recipes) join it before the keys, so they get the
+  // same keys.
+  if (modelled) for (const garments of [await modelled(dressed)].flat()) dressed = await withModelledGarments(root, dressed, garments);
   const label = `humanoid-clothing.${fit.figure}`;
   const authored = await authorVarietyKeys(root, label, { mode: "character", source: dressed, figure: fit.figure });
   return (await applyVarietyKeys(root, dressed, authored.bytes, label)).glb;

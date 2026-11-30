@@ -15,7 +15,7 @@ import { FEMALE_VARIETY_MORPH_TARGETS, VARIETY_BODY_TARGETS } from "../../../src
 import { buildHumanoidClothing, neutralShade } from "../../../scripts/build-humanoid-clothing.ts";
 import { CLOTHING_JOINT_COUNT } from "../../../scripts/clothing-fit.ts";
 import {
-  COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_SLOTS, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
+  CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_SLOTS, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
   HUMANOID_CLOTHING_RELEASE, TEXTURES_VARIANT, familyTexturesKey, garmentMeshKey, zoneOf,
 } from "../../../scripts/humanoid-clothing-library.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
@@ -56,6 +56,31 @@ test("meshes, textures and colours are three independent axes", () => {
   }
 });
 
+test("every mmorpg class outfit and the drop armour are library meshes, at most one per slot", () => {
+  // mmorpg#1338 c: the class outfits that were combined figures, the knight's plates and the equipped drop armour.
+  assert.deepEqual(CLASS_MESHES, GARMENT_MESHES.filter((mesh) => mesh.outfit === "class").map(({ id }) => id));
+  const slotOf = new Map<string, string>(GARMENT_MESHES.map(({ id, slot }) => [id, slot]));
+  const items = new Map<string, { meshes: string[] }>(examples.items.map((item: { id: string; meshes: string[] }) => [item.id, item]));
+  const footwear = new Set<string>();
+  for (const id of ["warden", "arcanist", "necromancer", "rogue", "cleric", "druid", "ranger"]) {
+    const outfit = items.get(id === "ranger" ? "ranger" : `class.${id}`);
+    assert.ok(outfit, `${id} has an outfit`);
+    const slots = outfit.meshes.map((mesh) => slotOf.get(mesh)!);
+    assert.equal(new Set(slots).size, slots.length, `${id}: one mesh per slot`);
+    footwear.add(outfit.meshes.find((mesh) => slotOf.get(mesh) === "boots")!);
+  }
+  assert.ok(footwear.size >= 5, "the classes' footwear is not all boots");
+  // An equipped drop covers mmorpg's head, chest, legs and feet slots with the plate pieces.
+  for (const drop of ["drop.steel", "drop.iron", "drop.blackened"]) {
+    const slots = new Set(items.get(drop)!.meshes.map((mesh) => slotOf.get(mesh)));
+    for (const slot of ["helm", "chest", "shoulders", "legs", "boots"]) assert.ok(slots.has(slot), `${drop}: ${slot}`);
+  }
+  // One mesh, many looks: the robe, the tabard and the plates are each worn by more than one outfit.
+  for (const mesh of ["robe", "tabard", "plate.pauldrons", "plate.cuirass"]) {
+    assert.ok(examples.items.filter((item: { meshes: string[] }) => item.meshes.includes(mesh)).length >= 2, mesh);
+  }
+});
+
 test("the outfits' paintings map to material zones", () => {
   assert.equal(zoneOf(.2, .35, .12), "cloth", "the Ranger's green");
   assert.equal(zoneOf(.6, .56, .44), "cloth", "the Peasant's linen");
@@ -91,8 +116,8 @@ test("the recipe builds a verified library of every mesh on both bodies and ever
     for (const mesh of descriptor.meshes) {
       assert.deepEqual(mesh.variants.map((variant: { variant: string }) => variant.variant), ["male", "female"]);
       assert.ok(mesh.zones.length >= 1 && mesh.zones.every((zone: { id: string; family: string }) => zoneIds.includes(zone.id) && families.includes(zone.family as never)), mesh.id);
-      // The modelled meshes have trim or lining zones of their own.
-      if (mesh.source.startsWith("adapters/")) assert.ok(mesh.zones.some((zone: { id: string }) => ["trim", "lining", "sole"].includes(zone.id)), mesh.id);
+      // The modelled meshes with cloth have trim, lining or sole zones of their own.
+      if (mesh.source.startsWith("adapters/") && mesh.zones.some((zone: { id: string }) => zone.id === "cloth")) assert.ok(mesh.zones.some((zone: { id: string }) => ["trim", "lining", "sole"].includes(zone.id)), mesh.id);
     }
     for (const [key, document] of built.documents) {
       const figure = key.split("/")[1]!;
@@ -102,7 +127,8 @@ test("the recipe builds a verified library of every mesh on both bodies and ever
       assert.equal(document.getRoot().listTextures().length, 0, `${key}: a mesh carries no textures`);
       for (const material of document.getRoot().listMaterials()) assert.ok(zoneIds.includes(material.getName()), `${key}: zone material ${material.getName()}`);
       for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
-        assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TEXCOORD_0"), `${key}: COLOR_0 and TEXCOORD_0`);
+        // NORMAL and TEXCOORD_0 let a consumer build the tangent frame for the texture layers' normal maps.
+        assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TEXCOORD_0") && primitive.getAttribute("NORMAL"), `${key}: COLOR_0, TEXCOORD_0 and NORMAL`);
         // UVs in metres: the faces' UV area matches their area at rest.
         const uv = primitive.getAttribute("TEXCOORD_0")!, position = primitive.getAttribute("POSITION")!, indices = primitive.getIndices()!.getArray()!;
         let areaUv = 0, area3 = 0;

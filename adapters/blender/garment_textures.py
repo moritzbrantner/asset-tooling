@@ -22,7 +22,7 @@ PAINTERS = {
     "wool": ("cloth", "wool"), "wool.poor": ("cloth", "wool.poor"), "wool.fine": ("cloth", "wool.fine"),
     "linen": ("cloth", "linen"), "linen.poor": ("cloth", "linen.poor"), "linen.fine": ("cloth", "linen.fine"),
     "leather": ("leather", "leather"), "leather.dark": ("leather", "leather.dark"),
-    "brass": ("special", "brass"), "iron": ("iron", "iron"),
+    "brass": ("special", "brass"), "iron": ("iron", "iron"), "steel": ("steel", "steel"), "horn": ("horn", "horn"),
 }
 SIZES = (256, 512, 1024)
 
@@ -58,8 +58,36 @@ def iron_tile(resident, rng):
     return colour, .5 + .15 * grain - .2 * np.abs(dents)
 
 
+def steel_tile(resident, rng):
+    """Polished plate steel (#846, mmorpg#1338 c): light grey, fine brushing along the plate and a few soft dents from
+    the hammer, so it reads as smooth metal next to the hammered iron."""
+    size = resident["TILE"]
+    streak = np.repeat(resident["tile_noise"](rng, 1.2)[:, :1], size, 1) * .6 + np.repeat(resident["tile_noise"](rng, 6)[:, :1], size, 1) * .4
+    grain = resident["tile_noise"](rng, 1.5)
+    dents = resident["tile_noise"](rng, 40)
+    colour = np.array((.6, .61, .63))[None, None, :] * (1 + .05 * streak + .03 * grain + .04 * dents)[..., None]
+    return colour, .5 + .04 * streak + .02 * grain - .12 * np.abs(dents)
+
+
+def horn_tile(resident, rng):
+    """Bone and horn (#846, mmorpg#1338 c): pale and smooth, with fine growth bands and a few darker blotches, for
+    beads, spikes, antler and horn trim."""
+    size = resident["TILE"]
+    y, x = np.mgrid[0:size, 0:size].astype(float)
+    warp = resident["tile_noise"](rng, 20)
+    bands = np.sin(2 * math.pi * 9 * y / size + 2.5 * warp) * .5 + np.sin(2 * math.pi * 23 * y / size + 1.5 * warp) * .25
+    blotch = resident["tile_noise"](rng, 30)
+    grain = resident["tile_noise"](rng, 1.5)
+    colour = np.array((.82, .77, .64))[None, None, :] * (1 + .05 * bands + .1 * blotch + .03 * grain)[..., None]
+    return colour, .5 + .06 * bands + .02 * grain
+
+
 def paint(resident, name, rng):
     painter, surface = PAINTERS[name]
+    if painter == "steel":
+        return steel_tile(resident, rng)
+    if painter == "horn":
+        return horn_tile(resident, rng)
     if painter == "cloth":
         return resident["cloth_tile"](rng, surface)
     if painter == "leather":

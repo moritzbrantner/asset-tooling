@@ -3,8 +3,8 @@
 //   bun scripts/build-humanoid-clothing.ts [--textures full|half] --out <directory>
 // - Meshes: per figure it imports the catalogued CC0 Quaternius Ranger and Peasant outfits and the Universal Base
 //   Characters body (scripts/ranger-sources.ts; the woman with her rest proportions), composes them over the generic
-//   body's head and regions on the one humanoid rig, models the commoner garments and footwear over it
-//   (adapters/blender/commoner_garments.py), authors the body's age, build and physique keys on all of it in one Blender
+//   body's head and regions on the one humanoid rig, models the commoner garments and footwear and the class
+//   outfits, plates and drop armour over it (adapters/blender/commoner_garments.py, class_garments.py), authors the body's age, build and physique keys on all of it in one Blender
 //   run and cuts every garment mesh into its own scene. A Quaternius face gets its material zone from the outfit's
 //   painting under it and its UVs are rescaled island by island to metres, so any tileable texture fits; the commoner
 //   meshes come with their zones (materials named after them) and UVs in metres.
@@ -30,7 +30,7 @@ import { RANGER_FIGURES, RANGER_PEASANT_OUTFITS, type RangerFigure } from "../sr
 import { cachedImageDecode, cachedImageEncodePng } from "./cached-operations.ts";
 import { CLOTHING_FIGURES, CLOTHING_JOINT_COUNT, clothingSources, garmentDocument, keyedGarments, orderedRegions, single } from "./clothing-fit.ts";
 import {
-  COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
+  CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
   HUMANOID_CLOTHING_DESCRIPTOR_SCHEMA, HUMANOID_CLOTHING_RELEASE, HUMANOID_CLOTHING_TAR_NAME, OUTFIT_ATLASES, TEXTURE_SIZE, TEXTURES_VARIANT, familyTexturesKey,
   garmentMeshKey, zoneOf, type GarmentFamily, type GarmentZone,
 } from "./humanoid-clothing-library.ts";
@@ -154,10 +154,11 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   const fits: Json = {};
   let sceneKind = "";
   const commonerRecipe = await readBlenderRecipeSource("commoner_garments.py"), residentRecipe = await readBlenderRecipeSource("resident_clothing.py");
+  const classRecipe = await readBlenderRecipeSource("class_garments.py");
   for (const figure of ["male", "female"] as const) {
     log(`${figure}: import the Ranger and Peasant outfits and the body (scene.import.gltf@2${figure === "female" ? ", her rest proportions" : ""})`);
     const fit = await clothingSources(root, figure);
-    log(`${figure}: model the commoner garments and footwear over the body (adapters/blender/commoner_garments.py), then the age, build and physique keys on the body and every garment, in one run (adapters/blender/male_variety.py)`);
+    log(`${figure}: model the commoner garments and footwear and the class outfits, plates and drop armour over the body (adapters/blender/commoner_garments.py, class_garments.py), then the age, build and physique keys on the body and every garment, in one run (adapters/blender/male_variety.py)`);
     const keyed = await keyedGarments(root, fit, async (dressed) => {
       const modelled = await runBlenderRecipe(root, {
         workspace: path.join(root, "commoner-garments", figure), kind: dressed.kind,
@@ -171,7 +172,21 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
       });
       const built = (modelled.observations.pieces as { node: string }[]).map(({ node }) => node);
       if (built.join() !== COMMONER_MESHES.join()) throw new Error(`the commoner recipe built ${built.join(", ")}, not ${COMMONER_MESHES.join(", ")}`);
-      return modelled.glb;
+      // The class outfits, the knight's plates and the drop armour (mmorpg#1338 c), over the same composition.
+      const classes = await runBlenderRecipe(root, {
+        workspace: path.join(root, "class-garments", figure), kind: dressed.kind,
+        files: { "class_garments.py": classRecipe.bytes, "commoner_garments.py": commonerRecipe.bytes, "resident_clothing.py": residentRecipe.bytes,
+          "dressed.glb": new Uint8Array(await resolveAssetObject(root, dressed)) },
+        spec: blenderScriptSpec({
+          assetId: `humanoid-clothing.class.${figure}`, blenderVersion: classRecipe.blenderVersion, output: "class.glb",
+          inputs: { script: { path: "class_garments.py", sha256: classRecipe.sha256 }, commoner: { path: "commoner_garments.py", sha256: commonerRecipe.sha256 },
+            resident: { path: "resident_clothing.py", sha256: residentRecipe.sha256 }, dressed: { path: "dressed.glb", sha256: dressed.sha256 } },
+          arguments: { schemaVersion: 1, figure },
+        }),
+      });
+      const classBuilt = (classes.observations.pieces as { node: string }[]).map(({ node }) => node);
+      if (classBuilt.join() !== CLASS_MESHES.join()) throw new Error(`the class recipe built ${classBuilt.join(", ")}, not ${CLASS_MESHES.join(", ")}`);
+      return [modelled.glb, classes.glb];
     });
     sceneKind = keyed.kind;
     const atlases = new Map<string, Rgba8Image>();
@@ -183,7 +198,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
     }
     for (const mesh of GARMENT_MESHES) {
       log(`${figure}: cut ${mesh.id}`);
-      const { document, nodes } = await garmentDocument(root, keyed, mesh.meshes[figure], { keepAttributes: mesh.outfit === "commoner" });
+      const { document, nodes } = await garmentDocument(root, keyed, mesh.meshes[figure], { keepAttributes: isModelled(mesh) });
       // A garment mesh carries no textures: each zone is one material named after it, whose texture is the item's.
       const materials = new Map(GARMENT_ZONES.map(({ id, family }) => [id, document.createMaterial(id).setBaseColorFactor([1, 1, 1, 1])
         .setMetallicFactor(family === "metal" ? 1 : 0).setRoughnessFactor(family === "metal" ? .45 : .85)] as const));
@@ -191,7 +206,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
       const brownIsCloth = "brownIsCloth" in mesh && mesh.brownIsCloth;
       for (const primitive of document.getRoot().listMeshes().flatMap((entry) => entry.listPrimitives())) {
         if (!primitive.getAttribute("TEXCOORD_0")) throw new Error(`${mesh.id} (${figure}): no TEXCOORD_0`);
-        if (mesh.outfit === "commoner") {
+        if (isModelled(mesh)) {
           // Modelled zones: the recipe named each primitive's material after its zone, and its UVs are in metres.
           const zone = materials.get(primitive.getMaterial()?.getName() as GarmentZone);
           if (!zone) throw new Error(`${mesh.id} (${figure}): no zone ${primitive.getMaterial()?.getName()}`);
@@ -307,7 +322,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
       const zones = GARMENT_ZONES.filter(({ id }) => list.some(({ zones: counts }) => counts[id]));
       return {
         id: mesh.id, entry: garmentMeshKey(mesh.id), label: mesh.label, slot: mesh.slot, forcesOff: "forcesOff" in mesh ? [...mesh.forcesOff] : [],
-        source: mesh.outfit === "commoner" ? "adapters/blender/commoner_garments.py" : `Quaternius ${mesh.outfit === "ranger" ? "Ranger" : "Peasant"} outfit`,
+        source: mesh.outfit === "commoner" ? "adapters/blender/commoner_garments.py" : mesh.outfit === "class" ? "adapters/blender/class_garments.py" : `Quaternius ${mesh.outfit === "ranger" ? "Ranger" : "Peasant"} outfit`,
         zones: zones.map(({ id, family, tint }) => ({ id, family, tint, material: id })),
         variants: list.map(({ figure, asset, nodes, zones: counts }) => {
           const document = documents.get(shipped(asset).sha256)!;

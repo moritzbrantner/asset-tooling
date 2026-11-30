@@ -66,8 +66,10 @@ export const GARMENT_TEXTURES = [
   { id: "linen.fine", family: "cloth", label: "Fine linen", metresPerTile: .5, roughness: .8, metallic: 0 },
   { id: "leather", family: "leather", label: "Grained leather", metresPerTile: .5, roughness: .62, metallic: 0 },
   { id: "leather.dark", family: "leather", label: "Dark, scorched leather", metresPerTile: .5, roughness: .66, metallic: 0 },
+  { id: "horn", family: "leather", label: "Bone and horn: pale, smooth, fine growth bands", metresPerTile: .2, roughness: .45, metallic: 0 },
   { id: "brass", family: "metal", label: "Brass", metresPerTile: .1, roughness: .38, metallic: 1 },
   { id: "iron", family: "metal", label: "Hammered iron", metresPerTile: .15, roughness: .48, metallic: 1 },
+  { id: "steel", family: "metal", label: "Polished plate steel, finely brushed", metresPerTile: .3, roughness: .28, metallic: 1 },
 ] as const satisfies readonly { id: string; family: GarmentFamily; label: string; metresPerTile: number; roughness: number; metallic: number }[];
 export type GarmentTexture = (typeof GARMENT_TEXTURES)[number];
 
@@ -97,6 +99,16 @@ export const GARMENT_PALETTE = [
   { id: "madder.pale", label: "Pale madder", rgb: [.55, .22, .16] },
   { id: "straw", label: "Straw", rgb: [.62, .52, .26] },
   { id: "sage", label: "Sage green", rgb: [.2, .26, .14] },
+  // The class colours of mmorpg's outfits (armor.py CLASS_TRIM, #379) and their robes and metals (mmorpg#1338 c).
+  { id: "teal", label: "Teal (the Warden)", rgb: [.05, .115, .095] },
+  { id: "lavender", label: "Lavender (the Arcanist)", rgb: [.16, .145, .305] },
+  { id: "indigo", label: "Indigo", rgb: [.044, .047, .125] },
+  { id: "violet", label: "Dusk violet (the Necromancer)", rgb: [.07, .048, .112] },
+  { id: "oxblood", label: "Oxblood (the Rogue)", rgb: [.147, .023, .019] },
+  { id: "ivory", label: "Ivory", rgb: [.67, .61, .48] },
+  { id: "white", label: "Bleached white", rgb: [.86, .84, .78] },
+  { id: "gold", label: "Gold", rgb: [1, .76, .33] },
+  { id: "bone", label: "Bone", rgb: [.72, .66, .51] },
 ] as const satisfies readonly { id: string; label: string; rgb: readonly [number, number, number] }[];
 
 /**
@@ -142,8 +154,33 @@ export const GARMENT_MESHES = [
   ...commoner("footwear.ankleboots", "Ankle boots: laced through eyelets, turned-down cuff, heel seam", "boots", ["feet"]),
   ...commoner("footwear.wraps", "Leg wraps wound to the knee over soft shoes, tied off", "boots", ["shins", "feet"]),
   ...commoner("footwear.sandals", "Sandals: toe, instep and ankle straps, heel strap, buckle", "boots", []),
+  ...classPiece("plate.helm", "Bascinet: pointed crown open at the face, rolled rim, crown ridge, riveted brow band", "helm", [], ["hair"]),
+  ...classPiece("plate.cuirass", "Breast- and backplate with a ridge and three faulds over a quilted arming coat with long sleeves", "chest", ["torso", "upperarms", "forearms", "hips"]),
+  ...classPiece("plate.pauldrons", "Spaulders: a domed cap over each shoulder and three lames down the arm, strapped", "shoulders", []),
+  ...classPiece("plate.vambraces", "Rerebraces, couters with fans and vambraces over the sleeves, strapped", "arms", []),
+  ...classPiece("plate.gauntlets", "Leather gloves under a flared steel cuff and a plate over the back of the hand", "gloves", ["hands"]),
+  ...classPiece("plate.legs", "Padded hose under cuisses, knee cops with fans and closed greaves", "legs", ["hips", "thighs", "shins"]),
+  ...classPiece("plate.sabatons", "Leather shoes under steel sabatons: instep lames, toe and heel caps, sole", "boots", ["feet"]),
+  ...classPiece("tabard", "Tabard to below the knee over plate or a robe: edged all round, a badge front and back, a buckled girdle", "overgarment", []),
+  ...classPiece("robe", "Long robe without sleeves: standing collar, a broad and a narrow hem band, lined", "chest", ["torso", "hips", "thighs"]),
+  ...classPiece("robe.tattered", "Long robe without sleeves, its hem torn unevenly and patched", "chest", ["torso", "hips", "thighs"]),
+  ...classPiece("sleeves.bell", "Bell sleeves widening to a lined cuff turned back", "arms", ["upperarms"]),
+  ...classPiece("sleeves.fitted", "Fitted sleeves with a deep trimmed cuff and a metal band", "arms", ["upperarms", "forearms"]),
+  ...classPiece("sleeves.tattered", "Loose sleeves torn at the cuff", "arms", ["upperarms"]),
+  ...classPiece("mantle", "Shoulder mantle to the chest: tall standing collar, hem band, lined, a clasp at the throat", "overgarment", []),
+  ...classPiece("mantle.tattered", "Torn shoulder mantle with a bone-bead collar, bone spikes over the shoulders and a clasp", "overgarment", []),
+  ...classPiece("mantle.leaves", "Shoulder mantle covered in overlapping leaf cards", "overgarment", []),
+  ...classPiece("hood", "Deep peaked hood with a lined face edge and a capelet over the shoulders", "helm", [], ["hair"]),
+  ...classPiece("cowl", "Close cowl with a short capelet and a leather half-mask over the nose and mouth", "helm", [], ["hair"]),
+  ...classPiece("circlet.antler", "Woven brow band with antlers rising from the temples", "helm", []),
+  ...classPiece("jerkin", "Fitted jerkin to the hip with long sleeves: laced front, standing collar, quilted, bound edges", "chest", ["torso", "upperarms", "forearms", "hips"]),
+  ...classPiece("wraps.forearm", "Two-tone strips wound round the forearms over the sleeves, knotted", "arms", []),
+  ...classPiece("cape.shoulder", "Cape over the left shoulder: torn hem, edged in trim, a brooch at the front", "overgarment", []),
+  ...classPiece("belt", "Leather belt: buckle, hanging strap end, studs and a pouch", "belt", []),
+  ...classPiece("belt.sash", "Broad cloth sash wound round the waist, knotted, two fringed tails", "belt", []),
+  ...classPiece("belt.rope", "Twisted rope belt knotted at the front, two hanging ends with knots", "belt", []),
 ] as const satisfies readonly {
-  id: string; label: string; slot: GarmentSlot; outfit: "ranger" | "peasant" | "commoner"; meshes: Record<RangerFigure, readonly string[]>; hides: Record<RangerFigure, readonly BodyRegion[]>;
+  id: string; label: string; slot: GarmentSlot; outfit: "ranger" | "peasant" | "commoner" | "class"; meshes: Record<RangerFigure, readonly string[]>; hides: Record<RangerFigure, readonly BodyRegion[]>;
   forcesOff?: readonly string[]; brownIsCloth?: boolean;
 }[];
 
@@ -157,8 +194,23 @@ function commoner<const Id extends string, const Slot extends GarmentSlot, const
   return [{ id, label, slot, outfit: "commoner" as const, meshes: { male: [id] as const, female: [id] as const }, hides: { male: hides, female: hides },
     ...(forcesOff ? { forcesOff } : {}) }] as const;
 }
+/**
+ * A mesh built by adapters/blender/class_garments.py (mmorpg#1338 c): the class outfits, the knight's plates and the
+ * drop armour, modelled like the commoner meshes (one node of that name per figure, zones modelled, the same regions
+ * hidden on both bodies).
+ */
+function classPiece<const Id extends string, const Slot extends GarmentSlot, const Hides extends readonly BodyRegion[], const Off extends readonly string[] = []>(
+  id: Id, label: string, slot: Slot, hides: Hides, forcesOff?: Off,
+) {
+  return [{ id, label, slot, outfit: "class" as const, meshes: { male: [id] as const, female: [id] as const }, hides: { male: hides, female: hides },
+    ...(forcesOff ? { forcesOff } : {}) }] as const;
+}
 /** The commoner meshes' recipe nodes, in recipe order. */
 export const COMMONER_MESHES = GARMENT_MESHES.filter((mesh) => mesh.outfit === "commoner").map(({ id }) => id);
+/** The class meshes' recipe nodes, in recipe order. */
+export const CLASS_MESHES = GARMENT_MESHES.filter((mesh) => mesh.outfit === "class").map(({ id }) => id);
+/** Meshes modelled by a recipe (zones and UVs in metres come with them) rather than cut from a Quaternius outfit. */
+export const isModelled = (mesh: { outfit: string }) => mesh.outfit === "commoner" || mesh.outfit === "class";
 export type GarmentMesh = (typeof GARMENT_MESHES)[number];
 /** The outfits' painted atlases the zones are read from. */
 export const OUTFIT_ATLASES = { ranger: "T_Ranger_BaseColor.png", peasant: "T_Peasant_BaseColor.png" } as const;
