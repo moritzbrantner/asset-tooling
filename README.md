@@ -55,7 +55,7 @@ The [hair and beard kit](docs/hair-kit.md) ships the male Ranger's hairstyles an
 
 The [textured hair kit](docs/textured-hair-kit.md) adds curly, coily and braided hairstyles (short coils, a rounded afro, cornrows, loose and tied-back box braids, loose curls and a curly bun) on the same `Head` joint and `head.hair` socket, each fitted to the male and the female head, with a scale for every young resident.
 
-The [humanoid equipment kit](docs/humanoid-equipment.md) ships the weapons, throwables, archery pieces and headwear of the Ranger figures once, as the rolling `humanoid-equipment` release, with a tar and per-entry downloads. Each item's origin is its grip frame, and its `humanoid-item` attachment names its role.
+The [humanoid equipment kit](docs/humanoid-equipment.md) ships the weapons, throwables, archery pieces and headwear of the Ranger figures once, as the rolling `humanoid-equipment` release, with a tar and per-entry downloads. Each item's origin is its grip frame, and its `humanoid-item` attachment names its role. The #857 items add strike frames and a `humanoid-item-looks` attachment of material looks.
 
 The [monuments](docs/monuments.md) are in the same weathered limestone as the gravestones: an obelisk, a broken column, an urn, a hooded statue, a memorial wall, a sealed mausoleum and a walk-in one whose roof is a separate piece.
 
