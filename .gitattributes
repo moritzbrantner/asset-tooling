@@ -16,3 +16,5 @@ test/fixtures/maps-shortbread/*.pmtiles -text
 
 # Terrain guides are pinned by SHA-256 in the recipes that read them.
 examples/terrain-patches/guides/** -text
+# Material recipe guides are pinned by size and SHA-256 in the recipes that read them.
+examples/procedural-materials/recipes/guides/** -text
