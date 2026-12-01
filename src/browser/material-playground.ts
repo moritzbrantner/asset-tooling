@@ -20,6 +20,10 @@ import {
 import { MATERIAL_REFERENCES, type MaterialReference } from "../procedural-material-references.ts";
 import type { MaterialEvidence } from "../procedural-material-evidence.ts";
 import { renderEvidence } from "./material-evidence-panel.ts";
+import { renderInheritance, renderSeedSheet } from "./material-presets-panel.ts";
+import { derivePresetDocument, isDerivedPreset, presetLibrary, resolveMaterialPreset, type ResolvedPreset } from "../procedural-material-presets.ts";
+import { PHYSICAL_PARAMS, paramForPhysicalSize, physicalSize, retileMaterialPreset, texelDensity } from "../procedural-material-scale.ts";
+import { seedGroups, type SeedGroup, type SeedSheet } from "../procedural-material-variants.ts";
 import { GARMENT_PALETTE, GARMENT_TEXTURES } from "../../scripts/humanoid-clothing-library.ts";
 import examples from "../../review/humanoid-clothing/examples.json";
 
@@ -32,6 +36,10 @@ interface State {
   preset: MaterialPreset;
   /** A layered recipe over `preset` (#877), or null for a plain preset. Its `base` is always `preset`. */
   recipe: MaterialRecipe | null;
+  /** The library preset `preset` extends (#878): it then exports as a derived preset of overrides. */
+  parent: string | null;
+  /** Changing the tile keeps the generator's feature sizes in metres (#878). */
+  keepScale: boolean;
   tint: string;
   albedo: "game" | "albedo";
   reference: string;
@@ -50,6 +58,8 @@ const query = new URLSearchParams(location.search);
 const capture = query.has("capture");
 const presets: MaterialPreset[] = await (await fetch("./presets.json")).json();
 const recipes: MaterialRecipe[] = await fetch("./recipes.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+/** Every shipped preset as written (#878): derived ones extend another by id with a pinned hash. Imports and saves join it. */
+const library = new Map<string, unknown>(presetLibrary(await fetch("./preset-documents.json").then((r) => (r.ok ? r.json() : presets)).catch(() => presets)));
 const server = await fetch("./api/info").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { save: boolean; bundles: boolean; crate?: boolean } | null;
 const extracted = await fetch("./references/references.json").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { references: (MaterialReference & { files: { baseColor: string; normal?: string } })[] } | null;
 const availableReferences = new Map((extracted?.references ?? []).map((r) => [r.id, r]));
@@ -68,7 +78,7 @@ const linearColour = (id: string) => { const entry = GARMENT_PALETTE.find((p) =>
 
 function initialState(): State {
   const fallback: State = {
-    preset: presets.find((p) => p.id === "cloth.wool") ?? defaultMaterialPreset("cloth"), recipe: null, tint: "undyed", albedo: "game", reference: "humanoid-clothing.wool",
+    preset: presets.find((p) => p.id === "cloth.wool") ?? defaultMaterialPreset("cloth"), recipe: null, parent: null, keepScale: false, tint: "undyed", albedo: "game", reference: "humanoid-clothing.wool",
     shape: "sphere", outfit: "peasant", channel: "look", azimuth: 135, elevation: 40, intensity: 2.5, camera: "close",
   };
   try {
@@ -76,7 +86,8 @@ function initialState(): State {
     if (raw) {
       // A shared link carries the whole recipe (#877); its base is the preset.
       const recipe = raw.recipe ? normalizeMaterialRecipe(raw.recipe) : null;
-      return { ...fallback, ...raw, recipe, preset: recipe ? recipe.base : normalizeMaterialPreset(raw.preset) };
+      const parent = typeof raw.parent === "string" && library.has(raw.parent) && !recipe ? raw.parent : null;
+      return { ...fallback, ...raw, recipe, parent, preset: recipe ? recipe.base : normalizeMaterialPreset(raw.preset) };
     }
   } catch { /* an invalid hash keeps the defaults */ }
   return fallback;
@@ -87,6 +98,13 @@ const saveHash = () => {
   const { preset, ...rest } = state;
   history.replaceState(null, "", `${location.pathname}${location.search}#${encodeURIComponent(JSON.stringify(state.recipe ? rest : { ...rest, preset }))}`);
 };
+/** The library preset the current preset extends (#878), resolved, or null for a root preset or a recipe. */
+function parentOf(): ResolvedPreset | null {
+  if (!state.parent || state.recipe) return null;
+  try { return resolveMaterialPreset(library.get(state.parent), library); } catch { return null; }
+}
+/** The parent a library preset is written to extend, if it is a derived preset. */
+const writtenParent = (id: string) => { const doc = library.get(id); return isDerivedPreset(doc) ? (doc as { extends: { id: string } }).extends.id : null; };
 
 // --- three.js scene ---------------------------------------------------------------------------------------------------
 
@@ -304,6 +322,12 @@ async function crates(look: Look | null) {
   scenes.forEach((s, k) => {
     const scene = s.scene.clone(true);
     scene.position.x = [-.6, .55, -.1][k]!; scene.position.z = [.45, .1, -1.1][k]!; scene.rotation.y = [.25, -.2, .45][k]!;
+    // The kit's texel density (#878): its outpost-wood texture's width over the Builder's metre tile.
+    if (!look) scene.traverse((o) => {
+      const material = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).material as THREE.MeshStandardMaterial : null;
+      const width = (material?.map?.image as { width?: number } | undefined)?.width;
+      if (material?.name === "outpost-wood" && width) kitTexelsPerMetre = width / KIT_METRES_PER_TILE;
+    });
     if (look) scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -354,7 +378,9 @@ async function rebuildView() {
       const [left, right] = await Promise.all([crates(null), crates(proc)]);
       left.position.x = -1.9; right.position.x = 1.9;
       group.add(left, right);
-      note = `Left: the settlement-props kit as released. Right: ${state.recipe?.id ?? state.preset.id} on the crates' outpost-wood (slats), the timber keeps the kit texture. ${state.preset.metresPerTile} m per tile on the kit's metre UVs.`;
+      const density = renderDensity();
+      note = `Left: the settlement-props kit as released. Right: ${state.recipe?.id ?? state.preset.id} on the crates' outpost-wood (slats), the timber keeps the kit texture. ${state.preset.metresPerTile} m per tile on the kit's metre UVs.`
+        + (density.target ? ` Texel density: kit ${density.target.texelsPerMetre} px/m, material ${density.base.texelsPerMetre} px/m${density.layers.length ? ` (layers ${density.layers.map((l) => `${l.id} ${l.texelsPerMetre}`).join(", ")})` : ""}${density.target.matches && density.uniform ? ", consistent." : ", not consistent."}` : "");
     }
     const floor = new THREE.Mesh(metricPlane(12), new THREE.MeshStandardMaterial({ color: 0x5b5446, roughness: .95 }));
     floor.position.y = -.001;
@@ -531,6 +557,63 @@ $("evidence-download").addEventListener("click", () => {
 });
 if (query.has("evidence")) evidencePanel.open = true;
 
+// --- seed variants (#878) ---------------------------------------------------------------------------------------------
+
+// A contact sheet is drawn in a fresh worker with the CLI's module (`--seeds`), so its sheetSha256 matches the CLI's.
+let sheetWorker: Worker | null = null, lastSheet: { sheet: SeedSheet; pixels: Uint8Array; documents: unknown[]; source: { preset: MaterialPreset; recipe: MaterialRecipe | null; parent: string | null } } | null = null;
+function makeSheet() {
+  sheetWorker?.terminate();
+  const source = { preset: state.preset, recipe: state.recipe, parent: state.parent };
+  const group = ($("seeds-group") as HTMLSelectElement).value as SeedGroup, count = Number(($("seeds-count") as HTMLSelectElement).value), cell = Number(($("seeds-cell") as HTMLSelectElement).value);
+  const w = new Worker("./worker.js", { type: "module" }), started = performance.now();
+  sheetWorker = w;
+  $("seeds-state").textContent = `Drawing ${count} variants of ${source.recipe?.id ?? source.preset.id} (${group})…`;
+  w.onmessage = (event: MessageEvent<{ progress?: [number, number]; sheet?: SeedSheet; pixels?: Uint8Array; documents?: unknown[]; error?: string }>) => {
+    if (sheetWorker !== w) return;
+    const { progress, sheet, pixels, documents, error } = event.data;
+    if (progress) { $("seeds-state").textContent = `Drawing variant ${progress[0]} of ${progress[1]}…`; return; }
+    w.terminate(); sheetWorker = null;
+    if (!sheet || !pixels) { $("seeds-state").textContent = `Sheet failed: ${error ?? "no sheet"}`; return; }
+    lastSheet = { sheet, pixels, documents: documents ?? [], source };
+    ($("seeds-canvas") as HTMLCanvasElement).hidden = false;
+    renderSeedSheet($("seeds-canvas") as HTMLCanvasElement, $("seeds-cells"), sheet, pixels, openVariant);
+    ($("seeds-png") as HTMLButtonElement).disabled = false; ($("seeds-json") as HTMLButtonElement).disabled = false;
+    $("seeds-state").textContent = `${sheet.source.id}, ${sheet.group} ×${sheet.count} in ${Math.round(performance.now() - started)} ms · sheet sha256 ${sheet.sheetSha256.slice(0, 16)}…`;
+    document.body.dataset.sheet = sheet.sheetSha256;
+  };
+  w.postMessage({ id: 1, ...(source.recipe ? { recipe: source.recipe } : { preset: source.preset }), sheet: { group, count, cell } });
+}
+/** Opens a sheet cell: a recipe variant as its recipe, a preset variant as a preset that extends the sheet's input. */
+function openVariant(index: number) {
+  if (!lastSheet) return;
+  const doc = lastSheet.documents[index], { source } = lastSheet;
+  if (source.recipe) { state.parent = null; commitRecipe(normalizeMaterialRecipe(doc)); }
+  else if (index === 0) commit(source.preset, { recipe: null });
+  else {
+    // The variant extends the sheet's input when the library holds it as shown, otherwise the input's own parent, if any.
+    const derived = doc as { overrides: { seed: number } };
+    state.parent = sameAsLibrary(source.preset) ? source.preset.id : source.parent;
+    commit({ ...source.preset, id: lastSheet.sheet.cells[index]!.id, label: `${source.preset.label}, seed variant ${index}`, seed: derived.overrides.seed }, { recipe: null });
+  }
+  renderControls();
+}
+$("seeds-make").addEventListener("click", makeSheet);
+$("seeds-png").addEventListener("click", () => {
+  if (!lastSheet) return;
+  ($("seeds-canvas") as HTMLCanvasElement).toBlob((blob) => {
+    if (!blob) return;
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${lastSheet!.sheet.source.id}.seeds.png` });
+    a.click(); URL.revokeObjectURL(a.href);
+  }, "image/png");
+});
+$("seeds-json").addEventListener("click", () => {
+  if (!lastSheet) return;
+  const json = JSON.stringify({ ...lastSheet.sheet, documents: lastSheet.documents }, null, 2) + "\n";
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([json], { type: "application/json" })), download: `${lastSheet.sheet.source.id}.seeds.json` });
+  a.click(); URL.revokeObjectURL(a.href);
+});
+if (query.has("seeds")) ($("seeds") as HTMLDetailsElement).open = true;
+
 // --- controls ---------------------------------------------------------------------------------------------------------
 
 function options(select: HTMLSelectElement, entries: [string, string][], value: string) {
@@ -548,6 +631,8 @@ function renderControls() {
   ($("seed") as HTMLInputElement).value = String(p.seed);
   options($("size"), MATERIAL_SIZES.map((s) => [String(s), `${s}²${s === spec.defaultSize ? " (consumer size)" : ""}`]), String(p.size));
   const mpt = $("metresPerTile") as HTMLInputElement; mpt.value = String(p.metresPerTile); rangeRow(mpt);
+  ($("keepScale") as HTMLInputElement).checked = state.keepScale;
+  renderDensity();
   const box = $("params");
   box.replaceChildren(Object.assign(document.createElement("legend"), { textContent: `${spec.label} generator` }));
   for (const param of spec.params) {
@@ -560,6 +645,21 @@ function renderControls() {
       const out = document.createElement("output"); out.textContent = input.value;
       input.addEventListener("input", () => { out.textContent = input.value; setParam(param.key, Number(input.value)); });
       control = Object.assign(document.createElement("div"), { className: "row" }); control.append(input, out);
+      const physical = PHYSICAL_PARAMS[p.family][param.key], metres = physicalSize(p, param.key);
+      if (physical && metres !== undefined) {
+        // The feature's size in centimetres at this tile (#878): an edit takes the parameter's nearest valid value.
+        const cm = Object.assign(document.createElement("input"), {
+          id: `${id}-cm`, type: "number", className: "physical", min: "0.01", step: "0.01", value: String(Math.round(metres * 1e4) / 100),
+          title: `${physical.feature} in cm at ${p.metresPerTile} m per tile; an edit picks the nearest valid ${param.label.toLowerCase()}`,
+        });
+        cm.setAttribute("aria-label", `${param.label}: ${physical.feature} in cm`);
+        cm.addEventListener("change", () => {
+          try { setParam(param.key, paramForPhysicalSize(state.preset, param.key, Number(cm.value) / 100)); renderControls(); } catch (error) {
+            $("error").textContent = error instanceof Error ? error.message : String(error); cm.setAttribute("aria-invalid", "true");
+          }
+        });
+        control.append(cm, Object.assign(document.createElement("span"), { className: "unit", textContent: "cm" }));
+      }
     } else if (param.kind === "choice") {
       const select = Object.assign(document.createElement("select"), { id, title: param.help });
       options(select, param.options.map((o) => [o, o]), String(p.params[param.key]));
@@ -584,12 +684,45 @@ function renderControls() {
   ($("outfit") as HTMLSelectElement).disabled = state.shape !== "figure";
   renderChannels();
   renderLayers();
+  renderInheritance($("inherit"), {
+    preset: p, parent: parentOf(), recipe: Boolean(state.recipe), canDerive: !state.recipe && library.has(p.id) && sameAsLibrary(p),
+    onDerive: derive, onDetach: () => { state.parent = null; saveHash(); renderControls(); },
+    onReset: (field, value) => { commit(field.startsWith("params.") ? { ...state.preset, params: { ...state.preset.params, [field.slice(7)]: value } } : { ...state.preset, [field]: value }); renderControls(); },
+  });
+  const groups = seedGroups(state.recipe ? { recipe: state.recipe } : { preset: p }), group = ($("seeds-group") as HTMLSelectElement).value as SeedGroup;
+  options($("seeds-group"), groups.map((g) => [g, g === "base" ? `base (seed ${p.seed}${state.recipe ? "; masks follow it" : ""})` : `layer ${g.slice(6)}`]), groups.includes(group) ? group : "base");
   for (const key of ["azimuth", "elevation", "intensity"] as const) { const input = $(key) as HTMLInputElement; input.value = String(state[key]); rangeRow(input); }
   $("command").textContent = state.recipe ? `bun scripts/build-procedural-material.ts examples/procedural-materials/recipes/${state.recipe.id}.json --ktx2 --evidence`
     : `bun scripts/build-procedural-material.ts examples/procedural-materials/presets/${p.id}.json --ktx2 --evidence`;
   $("download").textContent = state.recipe ? "Download recipe JSON" : "Download preset JSON";
   $("save").textContent = state.recipe ? "Save to recipes folder" : "Save to presets folder";
   $("save").hidden = !server?.save;
+}
+
+/** The Builder's metres per tile on the settlement props' metre UVs (`TILE` in adapters/blender/outpost.py). */
+const KIT_METRES_PER_TILE = 1;
+/** The released crates' outpost-wood texel density, read from the loaded kit texture's width (crate view only). */
+let kitTexelsPerMetre: number | null = null;
+/** Texel density (#878): the base's and every material layer's texels per metre, and in the crate view the kit's. */
+function renderDensity() {
+  const report = texelDensity(state.recipe ? { recipe: state.recipe } : { preset: state.preset }, state.shape === "crate" && kitTexelsPerMetre ? kitTexelsPerMetre : undefined);
+  const layers = report.layers.map((l) => `${l.id} ${l.texelsPerMetre}`).join(", ");
+  $("density").textContent = `${report.base.texelsPerMetre} px/m${layers ? ` · layers ${layers} ${report.uniform ? "(uniform)" : "(differs)"}` : ""}`
+    + (report.target ? ` · kit ${report.target.texelsPerMetre} px/m ${report.target.matches ? "✓ same" : `(material ×${report.target.ratio})`}` : "");
+  return report;
+}
+/** The library's effective preset of this id equals `preset`: it is saved as shown, so another preset may extend it. */
+function sameAsLibrary(preset: MaterialPreset) {
+  try { return JSON.stringify(resolveMaterialPreset(library.get(preset.id), library).preset) === JSON.stringify(preset); } catch { return false; }
+}
+/** Starts a new preset that extends the current library preset (#878); it exports as overrides once a value changes. */
+function derive() {
+  const taken = (id: string) => library.has(id) || presets.some((x) => x.id === id);
+  let id = `${state.preset.id}.variant`;
+  for (let n = 2; taken(id); n += 1) id = `${state.preset.id}.variant-${n}`;
+  state.parent = state.preset.id;
+  commit({ ...state.preset, id, label: `${state.preset.label}, variant` }, { regenerate: false });
+  renderControls();
 }
 
 function renderChannels() {
@@ -721,6 +854,7 @@ function pickFamily(family: MaterialFamily) {
   state.tint = FAMILY_TINT[family];
   state.reference = MATERIAL_REFERENCES.find((r) => r.family === family && availableReferences.has(r.id))?.id ?? "";
   state.shape = shapesFor(family)[0]!;
+  state.parent = writtenParent(first.id);
   commit(first, { recipe: null }); renderControls();
 }
 
@@ -729,14 +863,34 @@ $("preset").addEventListener("change", (e) => {
   const v = (e.target as HTMLSelectElement).value;
   if (!v) return;
   const recipe = v.startsWith("recipe:") ? recipes.find((r) => r.id === v.slice(7))! : null;
+  state.parent = recipe || v === "defaults" ? null : writtenParent(v);
   if (recipe) { commitRecipe(recipe); if (shapesFor(recipe.base.family).includes("crate")) state.shape = "crate"; }
   else commit(v === "defaults" ? defaultMaterialPreset(state.preset.family) : presets.find((p) => p.id === v)!, { recipe: null });
   renderControls();
 });
+$("keepScale").addEventListener("change", (e) => { state.keepScale = (e.target as HTMLInputElement).checked; saveHash(); });
+/** The preset when the tile slider was grabbed: retiling always starts from it, so dragging does not accumulate snapping. */
+let retileFrom: MaterialPreset | null = null;
+$("metresPerTile").addEventListener("change", () => { retileFrom = null; renderControls(); });
 $("seed").addEventListener("change", (e) => commit({ ...state.preset, id: customId(), seed: Number((e.target as HTMLInputElement).value) }));
 $("reseed").addEventListener("click", () => { commit({ ...state.preset, id: customId(), seed: crypto.getRandomValues(new Uint32Array(1))[0]! }); renderControls(); });
 $("size").addEventListener("change", (e) => commit({ ...state.preset, size: Number((e.target as HTMLSelectElement).value) }));
-$("metresPerTile").addEventListener("input", (e) => { const input = e.target as HTMLInputElement; rangeRow(input); commit({ ...state.preset, metresPerTile: Number(input.value) }, { regenerate: false }); void rebuildView(); });
+$("metresPerTile").addEventListener("input", (e) => {
+  const input = e.target as HTMLInputElement, metresPerTile = Number(input.value);
+  rangeRow(input);
+  if (!state.keepScale) { commit({ ...state.preset, metresPerTile }, { regenerate: false }); renderDensity(); void rebuildView(); return; }
+  // Keep feature sizes (#878): the per-tile parameters move to keep boards, threads or stones their size in metres.
+  retileFrom ??= state.preset;
+  try {
+    const { preset, drift } = retileMaterialPreset(retileFrom, metresPerTile);
+    commit({ ...preset, id: customId() });
+    const moved = Object.entries(drift).filter(([, d]) => d !== 0).map(([k, d]) => `${k} ${d > 0 ? "+" : ""}${(d * 100).toFixed(1)} %`);
+    $("status").textContent = `Kept feature sizes at ${metresPerTile} m per tile${moved.length ? `; nearest valid sizes off by ${moved.join(", ")}` : ""}.`;
+  } catch (error) {
+    $("error").textContent = `Keeping feature sizes at ${metresPerTile} m per tile: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  renderDensity();
+});
 const viewSetting = (id: string, apply: (value: string) => void, rebuild = true) => $(id).addEventListener("change", (e) => { apply((e.target as HTMLSelectElement).value); saveHash(); renderControls(); if (rebuild) void rebuildView(); });
 viewSetting("tint", (v) => { state.tint = v; });
 viewSetting("albedo", (v) => { state.albedo = v as State["albedo"]; });
@@ -750,22 +904,36 @@ for (const key of ["azimuth", "elevation", "intensity"] as const) {
 $("camera-close").addEventListener("click", () => { state.camera = "close"; saveHash(); placeCamera(false); });
 $("camera-game").addEventListener("click", () => { state.camera = "game"; saveHash(); placeCamera(false); });
 
-// The recipe when there is one (#877), else the preset: either rebuilds headless to the same pixels.
-const exported = () => state.recipe ?? state.preset;
-const presetJson = () => JSON.stringify(exported(), null, 2) + "\n";
+// The recipe when there is one (#877); a preset with a parent as the derived preset of its overrides (#878), else the
+// complete preset. Each rebuilds headless to the same pixels.
+function exported(id = state.recipe?.id ?? state.preset.id) {
+  if (state.recipe) return { ...state.recipe, id };
+  const preset = { ...state.preset, id, label: state.preset.id === id ? state.preset.label : id }, parent = parentOf();
+  return parent ? derivePresetDocument(parent.preset, preset) : preset;
+}
+function presetJson() {
+  try { return JSON.stringify(exported(), null, 2) + "\n"; } catch (error) {
+    $("error").textContent = `${error instanceof Error ? error.message : String(error)} (change a value or detach first)`;
+    return null;
+  }
+}
 $("download").addEventListener("click", () => {
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([presetJson()], { type: "application/json" })), download: `${exported().id}.json` });
+  const json = presetJson();
+  if (!json) return;
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([json], { type: "application/json" })), download: `${state.recipe?.id ?? state.preset.id}.json` });
   a.click(); URL.revokeObjectURL(a.href);
 });
 $("save").addEventListener("click", async () => {
-  const kind = state.recipe ? "recipes" : "presets", current = exported();
-  const id = prompt(`${state.recipe ? "Recipe" : "Preset"} id (lowercase letters, digits, dots and dashes)`, current.id);
+  const kind = state.recipe ? "recipes" : "presets", currentId = state.recipe?.id ?? state.preset.id;
+  const id = prompt(`${state.recipe ? "Recipe" : "Preset"} id (lowercase letters, digits, dots and dashes)`, currentId);
   if (!id) return;
-  const saved = { ...current, id, label: current.id === id ? current.label : id };
+  let saved: ReturnType<typeof exported>;
+  try { saved = exported(id); } catch (error) { $("error").textContent = error instanceof Error ? error.message : String(error); return; }
   const response = await fetch(`./api/${kind}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(saved, null, 2) + "\n" });
   $("status").textContent = response.ok ? `Saved examples/procedural-materials/${kind}/${id}.json` : `Saving failed: ${await response.text()}`;
   if (response.ok) {
-    if (state.recipe) commitRecipe(saved as MaterialRecipe, { regenerate: false }); else commit(saved, { regenerate: false });
+    if (state.recipe) commitRecipe(saved as MaterialRecipe, { regenerate: false });
+    else { library.set(id, saved); commit(resolveMaterialPreset(saved, library).preset, { regenerate: false }); }
     renderControls();
   }
 });
@@ -777,7 +945,13 @@ $("open-file").addEventListener("change", async (e) => {
   try {
     const raw = JSON.parse(await file.text());
     // A recipe that reads a saved guide is built by the CLI, which verifies the guide file; the page has no guide files.
-    if (raw?.schema === PROCEDURAL_MATERIAL_RECIPE_SCHEMA) commitRecipe(normalizeMaterialRecipe(raw)); else commit(raw, { recipe: null });
+    if (raw?.schema === PROCEDURAL_MATERIAL_RECIPE_SCHEMA) { state.parent = null; commitRecipe(normalizeMaterialRecipe(raw)); } else {
+      // A derived preset (#878) resolves against the library, which must hold its parent at the pinned hash.
+      const resolved = resolveMaterialPreset(raw, library);
+      library.set(resolved.preset.id, raw);
+      state.parent = resolved.extends?.id ?? null;
+      commit(resolved.preset, { recipe: null });
+    }
   } catch (error) {
     $("error").textContent = `${file.name}: ${error instanceof Error ? error.message : String(error)}`;
   }

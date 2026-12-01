@@ -3,10 +3,14 @@
 // the fetched bundles beside it, by scripts/material-playground.ts.
 import path from "node:path";
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { normalizeMaterialPreset } from "./procedural-materials.ts";
+import { presetLibrary, resolveMaterialPreset } from "./procedural-material-presets.ts";
 import { normalizeMaterialRecipe } from "./procedural-material-layers.ts";
 
-/** Writes `index.html`, `app.js`, `worker.js`, `presets.json`, `recipes.json` and the Basis transcoder into `outDir`. */
+/**
+ * Writes `index.html`, `app.js`, `worker.js`, `presets.json` (every shipped preset, effective), `preset-documents.json`
+ * (the same presets as written, derived ones with their parent pins and overrides, #878), `recipes.json` and the Basis
+ * transcoder into `outDir`.
+ */
 export async function writeMaterialPlaygroundPage({ repositoryRoot, outDir }: { repositoryRoot: string; outDir: string }) {
   await mkdir(path.join(outDir, "basis"), { recursive: true });
   await writeFile(path.join(outDir, "index.html"), renderMaterialPlaygroundHtml(), "utf8");
@@ -18,11 +22,12 @@ export async function writeMaterialPlaygroundPage({ repositoryRoot, outDir }: { 
     if (!build.success) throw new Error(`material playground ${naming} failed:\n` + build.logs.map((log) => log.message).join("\n"));
   }
   const presetDir = path.join(repositoryRoot, "examples", "procedural-materials", "presets");
-  const presets = [];
-  for (const file of (await readdir(presetDir)).filter((f) => f.endsWith(".json")).sort()) {
-    presets.push(normalizeMaterialPreset(JSON.parse(await readFile(path.join(presetDir, file), "utf8"))));
-  }
+  const documents = [];
+  for (const file of (await readdir(presetDir)).filter((f) => f.endsWith(".json")).sort()) documents.push(JSON.parse(await readFile(path.join(presetDir, file), "utf8")));
+  const library = presetLibrary(documents);
+  const presets = documents.map((doc) => resolveMaterialPreset(doc, library).preset);
   await writeFile(path.join(outDir, "presets.json"), JSON.stringify(presets) + "\n", "utf8");
+  await writeFile(path.join(outDir, "preset-documents.json"), JSON.stringify(documents) + "\n", "utf8");
   // Layered recipes (#877); a recipe that reads a saved guide needs the CLI, which verifies the guide file.
   const recipeDir = path.join(repositoryRoot, "examples", "procedural-materials", "recipes");
   const recipes = [];
@@ -85,6 +90,13 @@ export function renderMaterialPlaygroundHtml(): string {
     #evidence th { color: var(--muted); font-weight: 500; } #evidence .hash { font-size: .64rem; } #evidence .verdict { font-size: .8rem; margin: 6px 0 0; } #evidence .hint { margin: 2px 0; }
     .basis { font-size: .66rem; font-weight: 500; padding: 0 6px; border-radius: 8px; } .basis-measured { background: #2f4a2c; color: #b9e0a5; } .basis-estimated { background: #4d3d1d; color: #ecc77a; } .basis-not { background: #3a3a3a; color: #c8c8c8; }
     .ok { color: #8fd27a; } .bad { color: var(--bad); font-weight: 700; }
+    table.effective { width: 100%; border-collapse: collapse; font-size: .72rem; } table.effective th, table.effective td { text-align: left; padding: 1px 6px 1px 0; border-bottom: 1px solid var(--line); }
+    table.effective th { color: var(--muted); font-weight: 500; } table.effective button { padding: 0 4px; font-size: .72rem; }
+    .source-override { color: var(--accent); font-weight: 650; } .source-inherited { color: #9fc3e6; } .source-default { color: var(--muted); }
+    input[type="number"].physical { width: 3.9rem; flex: none; padding: 2px 4px; } .unit { font-size: .72rem; color: var(--muted); } .check { display: flex; gap: 6px; align-items: center; } #density { font: .78rem ui-monospace, monospace; }
+    #seeds { border-top: 1px solid var(--line); padding-top: 8px; } #seeds summary { color: var(--accent); font-weight: 650; font-size: .88rem; cursor: pointer; }
+    #seeds-canvas { display: block; width: 100%; height: auto; margin-top: 6px; cursor: pointer; image-rendering: pixelated; } #seeds-cells { font-size: .74rem; color: var(--muted); padding-left: 0; list-style: none; margin: 6px 0; }
+    #seeds-cells button { padding: 0 5px; font-size: .72rem; } #seeds .controls { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 4px 8px; align-items: center; margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -104,7 +116,10 @@ export function renderMaterialPlaygroundHtml(): string {
       <label for="seed">Seed</label><div class="row"><input id="seed" type="number" min="0" max="4294967295" step="1"><button id="reseed" type="button" title="New random seed">🎲</button></div>
       <label for="size">Size</label><select id="size"></select>
       <label for="metresPerTile">Metres per tile</label><div class="row"><input id="metresPerTile" type="range" min="0.05" max="6" step="0.05"><output for="metresPerTile"></output></div>
+      <label for="keepScale">Feature sizes</label><label class="check"><input id="keepScale" type="checkbox"> keep in metres when the tile changes</label>
+      <label for="density">Texel density</label><output id="density"></output>
     </fieldset>
+    <fieldset id="inherit"><legend>Inheritance</legend></fieldset>
     <fieldset id="params"><legend>Generator</legend></fieldset>
     <fieldset id="layers"><legend>Layers</legend></fieldset>
     <fieldset id="look"><legend>Look</legend>
@@ -125,6 +140,18 @@ export function renderMaterialPlaygroundHtml(): string {
       <div class="wide actions"><button id="download" class="primary" type="button">Download preset JSON</button><button id="save" type="button" hidden>Save to presets folder</button><button id="copy" type="button">Copy build command</button><button id="open" type="button">Open JSON…</button><input id="open-file" type="file" accept="application/json,.json" hidden></div>
       <code class="wide" id="command"></code>
     </fieldset>
+    <details id="seeds"><summary>Seed variants: contact sheet</summary>
+      <p class="hint">Reproducible variants that differ in one seed group only; variant 0 is the material itself. <code>build-procedural-material.ts --seeds</code> draws the same sheet to the same bytes. Click a cell to open it.</p>
+      <div class="controls">
+        <label for="seeds-group">Seed group</label><select id="seeds-group"></select>
+        <label for="seeds-count">Variants</label><select id="seeds-count"><option>4</option><option selected>8</option><option>12</option><option>16</option></select>
+        <label for="seeds-cell">Cell</label><select id="seeds-cell"><option>64</option><option selected>128</option><option>256</option></select>
+      </div>
+      <div class="actions"><button id="seeds-make" type="button" class="primary">Make sheet</button><button id="seeds-png" type="button" disabled>Download sheet PNG</button><button id="seeds-json" type="button" disabled>Download sheet JSON</button></div>
+      <p id="seeds-state" class="hint" aria-live="polite"></p>
+      <canvas id="seeds-canvas" width="1" height="1" hidden></canvas>
+      <ol id="seeds-cells"></ol>
+    </details>
     <details id="evidence"><summary>Evidence: validation and cost</summary>
       <p class="hint">Measures this material as <code>build-procedural-material.ts --evidence</code> does: channel hashes, tiling, normals, mip seams, negative controls and generation time are measured; GPU residency is estimated under the stated formats. Actual GPU timings are render-engine's.</p>
       <p id="evidence-state" class="hint" aria-live="polite"></p>
