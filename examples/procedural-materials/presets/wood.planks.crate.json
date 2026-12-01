@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"wood.planks.crate","label":"Crate slats","family":"wood","seed":890,"size":512,"metresPerTile":1,"params":{"pattern":"planks","planks":8,"boardsPerRow":0,"gap":0.25,"rings":5,"knots":0.3,"weathering":0.25,"colour":"#80603f","contrast":0.5,"roughness":0.8}}

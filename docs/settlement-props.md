@@ -6,6 +6,7 @@ The cottage furniture (bed, table, chair, chest and hearth) joins the dressing f
 - **Approach:** an original scripted Blender recipe, [`adapters/blender/settlement_props.py`](../adapters/blender/settlement_props.py), as Atlas Decisions 1.1.7 and 3.1.2 direct for mmorpg's humanlike-world environments. Quaternius props were the inspiration only. The set uses no imported meshes and no third-party assets.
 - **Style:** it matches the [Outpost building kit](outpost-kit.md) and the [Greyhaven inn](greyhaven-inn.md): dark braced timber, plain plank wood, iron straps and hoops, coursed stone footings and shingle. The recipe builds its props with the kit's own `Builder`, materials and numpy textures, so the textures are byte-identical to the kit's.
 - **Release:** one rolling release, `settlement-props` (Atlas Decision 7.1.5), never a numbered one.
+- **Procedural wood pilot:** an opt-in, local `procedural-wood` variant of `crate`, `crate-stack` and `apple-crate` with generated wood instead of the kit's, plus its costs and review images: [procedural materials](procedural-materials.md#pilot-settlement-crates) ([#868](https://github.com/moritzbrantner/asset-tooling/issues/868)). The release does not ship it.
 
 ## Build
 

@@ -107,7 +107,7 @@ export const MATERIAL_FAMILY_SPECS: Readonly<Record<MaterialFamily, FamilySpec>>
     params: [
       choice("pattern", "Pattern", ["planks", "grain", "bark"], "planks", "Planks with gaps, a continuous grain, or bark."),
       n("planks", "Boards per tile", 1, 16, 1, 4, "Board rows across the tile.", ["planks"]),
-      n("boardsPerRow", "Joints per row", 1, 4, 1, 1, "Board ends along each row per tile.", ["planks"]),
+      n("boardsPerRow", "Joints per row", 0, 4, 1, 1, "Board ends along each row per tile; 0 runs every board the whole tile, as crate slats.", ["planks"]),
       n("gap", "Gap", 0, 1, .01, .4, "Width of the gaps between boards.", ["planks"]),
       n("rings", "Rings per board", 1, 40, 1, 8, "Growth rings across a board.", ["planks", "grain"]),
       n("grainWarp", "Grain warp", 0, 1, .01, .5, "How much the rings wander."),
@@ -514,7 +514,8 @@ const wood: Generator = (f, p, seed) => {
       }
     } else {
       const lv = fract(v * P), row = mod(Math.floor(v * P), P);
-      const bu = u * B + rnd(row, 1, seed + 6), col = mod(Math.floor(bu), B), lu = fract(bu);
+      // With no joints (B = 0) each row is one board the whole tile long; the noise below keeps one cycle per tile.
+      const bu = B > 0 ? u * B + rnd(row, 1, seed + 6) : .5, col = B > 0 ? mod(Math.floor(bu), B) : 0, lu = fract(bu);
       const board = hash3(row, col, seed + 7);
       let t = (lv + warp * .3 * fbm(u, v, 2, P * 2, 3, seed + 8 + (board & 15))) * rings + (board & 1023) / 1024 * rings;
       for (const k of knots) {
@@ -523,7 +524,7 @@ const wood: Generator = (f, p, seed) => {
       }
       const ring = fract(t);
       const late = smoothstep(.55, .92, ring) * (1 - smoothstep(.96, 1, ring));
-      const streak = fbm(u, v, 4 * B, 64 * P, 2, seed + 9);
+      const streak = fbm(u, v, 4 * Math.max(B, 1), 64 * P, 2, seed + 9);
       h = .6 - .1 * late + .05 * streak;
       shade = (1 - contrast * .38 * late) * (1 + .08 * streak) * (1 + .16 * ((board >>> 10 & 255) / 255 - .5));
       for (const k of knots) {
@@ -532,7 +533,7 @@ const wood: Generator = (f, p, seed) => {
       }
       if (gap > 0) {
         // Distances to the board's edges in tile units, so a gap is as wide along a row as across it.
-        const gw = gap * .02, e = Math.min(Math.min(lv, 1 - lv) / P, Math.min(lu, 1 - lu) / B);
+        const gw = gap * .02, e = B > 0 ? Math.min(Math.min(lv, 1 - lv) / P, Math.min(lu, 1 - lu) / B) : Math.min(lv, 1 - lv) / P;
         const bevel = smoothstep(gw * .4, gw, e);
         h *= .25 + .75 * bevel; shade *= .35 + .65 * bevel; rough += .1 * (1 - bevel);
       }
@@ -541,7 +542,7 @@ const wood: Generator = (f, p, seed) => {
     if (weathering > 0) {
       const lum = .3 * rgb[0] + .59 * rgb[1] + .11 * rgb[2];
       rgb[0] = mix(rgb[0], lum * 1.15, weathering * .75); rgb[1] = mix(rgb[1], lum * 1.15, weathering * .75); rgb[2] = mix(rgb[2], lum * 1.2, weathering * .75);
-      h += weathering * .08 * fbm(u, v, 3 * B, 96 * P, 2, seed + 10); rough += .15 * weathering;
+      h += weathering * .08 * fbm(u, v, 3 * Math.max(B, 1), 96 * P, 2, seed + 10); rough += .15 * weathering;
     }
     put(f, idx, rgb, shade, h, rough, 0);
   });
