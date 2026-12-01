@@ -36,15 +36,18 @@ function chunk(type: string, data: Uint8Array) {
   view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
   return out;
 }
-/** An opaque RGB PNG (colour type 2), with an sRGB chunk only for colour images, zlib level 9. */
-export function encodePng(size: number, rgba: Uint8Array, srgb: boolean): Uint8Array {
-  const raw = new Uint8Array(size * (size * 3 + 1));
+/**
+ * An opaque RGB PNG (colour type 2), or with `alpha` an RGBA one (colour type 6, the roof wear mask's A), with an sRGB
+ * chunk only for colour images, zlib level 9.
+ */
+export function encodePng(size: number, rgba: Uint8Array, srgb: boolean, alpha = false): Uint8Array {
+  const n = alpha ? 4 : 3, raw = new Uint8Array(size * (size * n + 1));
   for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
-    const o = y * (size * 3 + 1) + 1 + x * 3, i = (y * size + x) * 4;
-    raw[o] = rgba[i]!; raw[o + 1] = rgba[i + 1]!; raw[o + 2] = rgba[i + 2]!;
+    const o = y * (size * n + 1) + 1 + x * n, i = (y * size + x) * 4;
+    for (let c = 0; c < n; c += 1) raw[o + c] = rgba[i + c]!;
   }
   const header = new Uint8Array(13), view = new DataView(header.buffer);
-  view.setUint32(0, size); view.setUint32(4, size); header[8] = 8; header[9] = 2;
+  view.setUint32(0, size); view.setUint32(4, size); header[8] = 8; header[9] = alpha ? 6 : 2;
   const parts = [Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), chunk("IHDR", header),
     ...(srgb ? [chunk("sRGB", Uint8Array.of(0))] : []), chunk("IDAT", new Uint8Array(deflateSync(raw, { level: 9 }))), chunk("IEND", new Uint8Array())];
   const out = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
@@ -63,7 +66,9 @@ function ktx2Targets(preset: MaterialPreset): { channel: MaterialChannel; encodi
   }
   // Terrain and scenery: colour, normal and the glTF metallicRoughness (ORM) map; terrain ships normals and ORM at half size.
   const half = spec.consumer === "terrain" ? Math.max(128, preset.size / 2) : preset.size;
-  return [{ channel: "baseColor", encoding: "etc1s-srgb", size: preset.size }, { channel: "normal", encoding: "uastc", size: half }, { channel: "orm", encoding: "etc1s-linear", size: half }];
+  return [{ channel: "baseColor", encoding: "etc1s-srgb", size: preset.size }, { channel: "normal", encoding: "uastc", size: half }, { channel: "orm", encoding: "etc1s-linear", size: half },
+    // Roofs: the wear mask as the Outpost kit ships it (UASTC, linear: its channels are independent thresholds).
+    ...(preset.family === "roof" ? [{ channel: "wearMask" as const, encoding: "uastc" as const, size: preset.size }] : [])];
 }
 
 function ktxVersion(ktx: string) {
@@ -84,7 +89,7 @@ export async function buildPreset(raw: unknown, outRoot: string, { ktx2 = false,
   for (const channel of MATERIAL_CHANNELS) {
     const pixels = maps[channel];
     if (!(pixels instanceof Uint8Array)) continue;
-    const png = encodePng(maps.size, pixels, COLOUR_CHANNELS.has(channel));
+    const png = encodePng(maps.size, pixels, COLOUR_CHANNELS.has(channel), channel === "wearMask");
     const file = `${preset.id}.${channel}.png`;
     await writeFile(path.join(dir, file), png);
     channels[channel] = {
