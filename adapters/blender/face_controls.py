@@ -16,6 +16,9 @@ above the brows, the ears and back of the head, and the neck where the head part
 hoods, the head sockets and the garments keep fitting; the recipe fails if a key moves those vertices. Lid and socket
 skin near an eyeball keeps its distance from the eyeball's centre (or moves with the eyeball for the eye controls), so
 lids slide over the eye instead of cutting into it. No randomness is used.
+
+The optional argument ``figure`` (``male``, the default, or ``female``, #855) scales each control by its
+``FIGURE_GAIN`` on top of the shared ``GAIN``, so each head keeps its own reviewed range with the same fields.
 """
 import math
 
