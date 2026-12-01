@@ -18,6 +18,8 @@ import {
   MaterialRecipeError, PROCEDURAL_MATERIAL_LAYERS_VERSION, PROCEDURAL_MATERIAL_RECIPE_SCHEMA, normalizeMaterialRecipe, recipeOfPreset, type MaskTerm, type MaterialRecipe, type RecipeLayer,
 } from "../procedural-material-layers.ts";
 import { MATERIAL_REFERENCES, type MaterialReference } from "../procedural-material-references.ts";
+import type { MaterialEvidence } from "../procedural-material-evidence.ts";
+import { renderEvidence } from "./material-evidence-panel.ts";
 import { GARMENT_PALETTE, GARMENT_TEXTURES } from "../../scripts/humanoid-clothing-library.ts";
 import examples from "../../review/humanoid-clothing/examples.json";
 
@@ -485,8 +487,49 @@ worker.onmessage = async (event: MessageEvent<{ id: number; maps?: ComposedMaps;
   renderChannels();
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", result.baseColor as Uint8Array<ArrayBuffer>)), (b) => b.toString(16).padStart(2, "0")).join("");
   $("status").textContent = `${state.recipe ? `${state.recipe.id} (${state.recipe.layers.length} layers)` : state.preset.id}: ${result.size}² in ${Math.round(ms ?? 0)} ms · generator v${PROCEDURAL_MATERIALS_VERSION}${state.recipe ? ` · layers v${PROCEDURAL_MATERIAL_LAYERS_VERSION}` : ""} · base colour sha256 ${digest.slice(0, 16)}…${result.meanShade !== undefined ? ` · mean shade ${result.meanShade}` : ""}`;
+  scheduleEvidence();
   await rebuildView();
 };
+
+// --- evidence (#880) --------------------------------------------------------------------------------------------------
+
+// While the Evidence panel is open, each generated material is measured again in a fresh worker (so the cold timing is
+// a cold worker's), off the preview worker, which stays free for the sliders. A newer material cancels an older report.
+const evidencePanel = $("evidence") as HTMLDetailsElement;
+let evidenceWorker: Worker | null = null, evidenceTimer = 0, lastEvidence: MaterialEvidence | null = null;
+function scheduleEvidence() {
+  clearTimeout(evidenceTimer);
+  evidenceWorker?.terminate(); evidenceWorker = null;
+  if (!evidencePanel.open) return;
+  evidenceTimer = window.setTimeout(measureEvidence, 300);
+}
+function measureEvidence() {
+  const request = state.recipe ? { recipe: state.recipe } : { preset: state.preset }, label = state.recipe?.id ?? state.preset.id;
+  const ktx2Command = $("command").textContent ?? "";
+  $("evidence-state").textContent = `Measuring ${label} at ${state.preset.size}² (three generations)…`;
+  const started = performance.now(), w = new Worker("./worker.js", { type: "module" });
+  evidenceWorker = w;
+  w.onmessage = (event: MessageEvent<{ evidence?: MaterialEvidence; error?: string }>) => {
+    w.terminate();
+    if (evidenceWorker !== w) return;
+    evidenceWorker = null;
+    const { evidence, error } = event.data;
+    if (!evidence) { $("evidence-state").textContent = `Evidence failed: ${error ?? "no report"}`; return; }
+    lastEvidence = evidence;
+    renderEvidence($("evidence-body"), evidence, ktx2Command);
+    ($("evidence-download") as HTMLButtonElement).disabled = false;
+    $("evidence-state").textContent = `${evidence.subject.id}: measured in ${Math.round(performance.now() - started)} ms`;
+    document.body.dataset.evidence = evidence.evidenceSha256;
+  };
+  w.postMessage({ id: 1, ...request, evidence: true });
+}
+evidencePanel.addEventListener("toggle", () => { if (evidencePanel.open) scheduleEvidence(); else { clearTimeout(evidenceTimer); evidenceWorker?.terminate(); evidenceWorker = null; } });
+$("evidence-download").addEventListener("click", () => {
+  if (!lastEvidence) return;
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([JSON.stringify(lastEvidence, null, 2) + "\n"], { type: "application/json" })), download: `${lastEvidence.subject.id}.evidence.json` });
+  a.click(); URL.revokeObjectURL(a.href);
+});
+if (query.has("evidence")) evidencePanel.open = true;
 
 // --- controls ---------------------------------------------------------------------------------------------------------
 
@@ -542,8 +585,8 @@ function renderControls() {
   renderChannels();
   renderLayers();
   for (const key of ["azimuth", "elevation", "intensity"] as const) { const input = $(key) as HTMLInputElement; input.value = String(state[key]); rangeRow(input); }
-  $("command").textContent = state.recipe ? `bun scripts/build-procedural-material.ts examples/procedural-materials/recipes/${state.recipe.id}.json --ktx2`
-    : `bun scripts/build-procedural-material.ts examples/procedural-materials/presets/${p.id}.json --ktx2`;
+  $("command").textContent = state.recipe ? `bun scripts/build-procedural-material.ts examples/procedural-materials/recipes/${state.recipe.id}.json --ktx2 --evidence`
+    : `bun scripts/build-procedural-material.ts examples/procedural-materials/presets/${p.id}.json --ktx2 --evidence`;
   $("download").textContent = state.recipe ? "Download recipe JSON" : "Download preset JSON";
   $("save").textContent = state.recipe ? "Save to recipes folder" : "Save to presets folder";
   $("save").hidden = !server?.save;
