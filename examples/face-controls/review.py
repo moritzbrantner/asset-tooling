@@ -421,7 +421,7 @@ def sheets(out, info):
 
 
 def video(out, info):
-    """Frames for the turntable, the control sweep and the animation check (rendered at 640x640)."""
+    """Frames for the turntable, the control sweep and the animation check (512x512)."""
     scene = bpy.context.scene
     camera = stage(scene)
     appearance = info["appearance"]
@@ -429,8 +429,13 @@ def video(out, info):
     rest = review["gltf_rest_worlds"](os.path.join(P["release"], f"{appearance['character']}.default.gltf"))
     body = Body(info, 0.0)
     h = head_height(body)
-    scene.render.resolution_x = scene.render.resolution_y = 640
-    scene.cycles.samples = 16
+    # EEVEE for the frames (Cycles on the CPU takes about 10 s a frame); Cycles where EEVEE is unavailable.
+    try:
+        scene.render.engine = "BLENDER_EEVEE"
+        scene.eevee.taa_render_samples = 24
+    except (TypeError, AttributeError):
+        scene.render.engine = "CYCLES"
+    scene.render.resolution_x = scene.render.resolution_y = 512
     camera.data.angle_y = math.radians(14)
     hair, helmet, talker = TURNTABLE[appearance["character"].split(".")[-1]]
     face = {**FACES[5], "helm": False, "garment": None, **hair}
@@ -439,7 +444,7 @@ def video(out, info):
     os.makedirs(os.path.join(out, "turntable"), exist_ok=True)
     centre, _ = eyes_of(body)
     pivot = centre - Vector((0, 0, .05))
-    frames = 96
+    frames = 72
     for k in range(frames):
         if k == frames // 2:
             body.take_off()
@@ -447,7 +452,7 @@ def video(out, info):
             body.look(face, images)
         a = 2 * math.pi * k / frames
         aim(camera, (pivot.x + math.sin(a) * 1.7, pivot.y - math.cos(a) * 1.7, pivot.z + .1), tuple(pivot))
-        review["shoot"](scene, camera, os.path.join(out, "turntable", f"{k:04d}.png"), 640, 640, 16)
+        review["shoot"](scene, camera, os.path.join(out, "turntable", f"{k:04d}.png"), 512, 512, 12)
     body.take_off()
     body.look(FACES[0], images)
     os.makedirs(os.path.join(out, "sweep"), exist_ok=True)
@@ -462,17 +467,17 @@ def video(out, info):
     render.stamp_font_size = 18
     k = 0
     for control_id in appearance["face"]["controlOrder"]:
-        for step in range(13):
-            value = .5 + .5 * math.sin(2 * math.pi * step / 12)
+        for step in range(9):
+            value = .5 + .5 * math.sin(2 * math.pi * step / 8)
             body.morph(body.weights({control_id: value}, []))
             render.stamp_note_text = f"{control_id}  {value:.2f}"
-            review["shoot"](scene, camera, os.path.join(out, "sweep", f"{k:04d}.png"), 640, 640, 12)
+            review["shoot"](scene, camera, os.path.join(out, "sweep", f"{k:04d}.png"), 512, 512, 10)
             k += 1
     # Continuous combinations: blend from each whole-face preset to the next.
     presets = appearance["face"]["presets"]
     for p, q in zip(presets, presets[1:] + presets[:1]):
-        for step in range(12):
-            t = step / 12
+        for step in range(8):
+            t = step / 8
             values = {c: p["controls"].get(c, .5) * (1 - t) + q["controls"].get(c, .5) * t
                       for c in set(p["controls"]) | set(q["controls"])}
             weights = body.weights(values, [])
@@ -482,7 +487,7 @@ def video(out, info):
                 weights[option] = weights.get(option, 0) + weight
             body.morph(weights)
             render.stamp_note_text = f"{p['id']} -> {q['id']}"
-            review["shoot"](scene, camera, os.path.join(out, "sweep", f"{k:04d}.png"), 640, 640, 12)
+            review["shoot"](scene, camera, os.path.join(out, "sweep", f"{k:04d}.png"), 512, 512, 10)
             k += 1
     render.use_stamp = False
     # Animation: a strong face (stern preset, all its controls) speaking, then walking, at a three-quarter close-up
@@ -497,10 +502,10 @@ def video(out, info):
     for clip in ("Talk_Gesture_A", "Walk_Loop"):
         start = review["play"](body.rig, clip, 0)
         end = review["play"](body.rig, clip, 1)
-        for f in numpy.linspace(start, end, 48):
+        for f in numpy.linspace(start, end, 40):
             scene.frame_set(int(f))
             aim(camera, *eye_views(body, distance=2.2, quarter_degrees=35, below=.12)[1])
-            review["shoot"](scene, camera, os.path.join(out, "animation", f"{k:04d}.png"), 640, 640, 16)
+            review["shoot"](scene, camera, os.path.join(out, "animation", f"{k:04d}.png"), 512, 512, 12)
             k += 1
 
 
