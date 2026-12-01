@@ -192,9 +192,15 @@ describe("roof family", () => {
     const preset = await load("roof.shingle");
     const missingRanks = (missing: number) => {
       const maps = generateMaterial(at128(preset, { missing }));
-      const r = ranks(maps.wearMask!), out = new Set<number>();
-      for (let i = 0; i < r.length; i += 1) if (maps.baseColor[i * 4]! < 12 && maps.height[i * 4] === 0) out.add(r[i]!);
-      return { out, count: new Set(r).size };
+      // A missing unit is a recess at height 0 over much of it (a broken piece may stay); a present unit reaches 0 only at
+      // stray joint pixels.
+      const r = ranks(maps.wearMask!), pixels = new Map<number, number>(), flat = new Map<number, number>();
+      for (let i = 0; i < r.length; i += 1) {
+        pixels.set(r[i]!, (pixels.get(r[i]!) ?? 0) + 1);
+        if (maps.height[i * 4] === 0) flat.set(r[i]!, (flat.get(r[i]!) ?? 0) + 1);
+      }
+      const out = new Set([...flat].filter(([rank, n]) => n > .1 * pixels.get(rank)!).map(([rank]) => rank));
+      return { out, count: pixels.size };
     };
     const full = missingRanks(1), half = missingRanks(.5), none = missingRanks(0);
     expect(none.out.size).toBe(0);
@@ -217,7 +223,7 @@ describe("roof family", () => {
 const ROOF_PINS: Record<string, string> = {
   "roof.shingle": "6fc67b05db2b/5165dad08cd8",
   "roof.shingle.rich": "d06bccac2f5a/5165dad08cd8",
-  "roof.shingle.rich.worn": "c4bff0c3410f/5165dad08cd8",
-  "roof.shingle.worn": "7a9a33204c3f/5165dad08cd8",
+  "roof.shingle.rich.worn": "9ddff93a2f3d/5165dad08cd8",
+  "roof.shingle.worn": "4b5e2ea27149/5165dad08cd8",
   "roof.slate": "e523e21e7dc5/33116809aa58",
 };

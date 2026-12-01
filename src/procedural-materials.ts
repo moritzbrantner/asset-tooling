@@ -812,13 +812,26 @@ const roof: Generator = (f, p, seed) => {
     if (grime > 0) shade *= 1 - grime * grimeAt;
     const isGone = rank[k]! < gone;
     if (isGone) {
-      // A dark recess, darkest low down. Under the course above (the top ~30 %) it fades towards the shingle's shadowed
-      // tone along a noisy line, and its sides soften into the joints, so it reads as a missing shingle, not a flat hole.
-      const under = 1 - smoothstep(0, .32, fy + .1 * (fbm01(u, v, 16, 3, seed + 13) - .5));
-      const side = .45 * (1 - smoothstep(0, 3 * Math.max(gap, .002), Math.min(uu - a, b - uu)));
-      const w = Math.max(under, side), shadowed = .55 * shade;
-      for (let c = 0; c < 3; c += 1) rgb[c as 0] = mix(recess[c]!, rgb[c as 0] * shadowed, w);
-      shade = 1; h = 0; rough = .95;
+      // A missing shingle: a dark brown recess (the shadowed underlayment), not a black hole. Its darkness, extent and
+      // outline vary by unit, so the holes do not form a regular grid: often a stub of the shingle stays at the top,
+      // broken off along a ragged, slanting line. Every visible edge (break, sides, lower edge) is soft.
+      const r0 = rnd(k, 10, seed + 14), r1 = rnd(k, 11, seed + 14), r2 = rnd(k, 12, seed + 14), r3 = rnd(k, 13, seed + 14);
+      const nz = gradientNoise(u * 48, v * 48, 48, 48, seed + 15);
+      const stub = r2 < .3 ? 0 : .12 + .4 * r0;
+      const brk = stub > 0 ? Math.min(.6, Math.max(0, stub + (r1 - .5) * .5 * (lu - .5) + .04 * nz)) : 0;
+      // Now and then a sliver of the shingle also stays along one side, splitting off down the grain.
+      const sliver = r3 < .4 ? (.12 + .25 * rnd(k, 14, seed + 14)) * (1 + .25 * gradientNoise(u * 12, v * 12, 12, 12, seed + 16)) : 0, fromLeft = rnd(k, 15, seed + 14) < .5;
+      const across = fromLeft ? lu - sliver : 1 - lu - sliver;
+      if (fy >= brk && across > 0) {
+        const toSide = Math.min(lu, 1 - lu, across) * (b - a), toLower = (1 - fy) / C, toTop = (fy - brk) / C;
+        const inner = smoothstep(0, .02 + .03 * r1, Math.min(toSide, toLower, toTop) + .008 * nz);
+        const k2 = mix(.5 * shade * (.5 + .5 * joint), .3 + .16 * r0, inner);
+        for (let c = 0; c < 3; c += 1) rgb[c as 0] *= k2;
+        shade = 1; h = 0; rough = .95;
+      } else {
+        // The broken piece left behind: weathered, and shadowed along its break.
+        shade *= .88 * (.8 + .2 * smoothstep(0, .01, Math.max((brk - fy) / C, -across * (b - a))));
+      }
     }
     if (moss > 0) {
       // A little moss also settles in the recess of a missing unit, which still reads as a dark gap.

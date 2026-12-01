@@ -42,7 +42,7 @@ The `roof` family follows the Outpost kit's conventions (`roof_maps`). The tile 
 - G is the grime that full wear darkens by.
 - B is the wear at which moss settles, earliest in the joints and along the lower edges.
 
-`missing` bakes wear's missing units the kit's way: the first ⌈units × 7 % × missing⌉ ranks (`ROOF_MISSING_SHARE`, the kit's `MISSING_SHARE`) become a dark recess. So a shader that drops units by the mask's ids drops them in the same order, and more wear only adds holes. `moss` and `grime` bake from the same fields that B and G carry. The wear mask never depends on these three parameters.
+`missing` bakes wear's missing units the kit's way: the first ⌈units × 7 % × missing⌉ ranks (`ROOF_MISSING_SHARE`, the kit's `MISSING_SHARE`) become a dark brown recess, at height 0, shaped per unit (a broken piece may stay). So a shader that drops units by the mask's ids drops them in the same order, and more wear only adds holes. `moss` and `grime` bake from the same fields that B and G carry. The wear mask never depends on these three parameters.
 
 Every family also has a colour, a mean roughness and a normal strength. Hover a control in the playground for its meaning; `MATERIAL_FAMILY_SPECS` holds every range, step and default.
 
@@ -144,7 +144,7 @@ Review images in [`review/procedural-roof/`](../review/procedural-roof/), render
 
 The game shots use the Greyhaven camera (12 m, 0.42 rad pitch, 50°); the close shots are from 3.5 m.
 
-The parity port matches the kit closely. Its pixels differ, since the noise is the generator's, not numpy's `RandomState`. When worn, both presets keep missing units as a dark recess with only a trace of moss, and their moss is lighter than the kit's (owner review). The recess fades towards the shingle's shadowed tone under the course above (the top ~30 % of the unit, along a noisy line) and softens at its sides, so it reads as a missing shingle rather than a flat black rectangle. So worn reads as damaged, not overgrown. The kit bakes big green moss blotches into its holes. The wear masks keep the kit's semantics, so a consumer's wear shader works unchanged on either. The parity and rich presets share one unit layout and one wear mask.
+The parity port matches the kit closely. Its pixels differ, since the noise is the generator's, not numpy's `RandomState`. When worn, both presets keep missing units as a dark recess with only a trace of moss, and their moss is lighter than the kit's (owner review). The recess is dark brown, the shadowed underlayment, not black. Its darkness, extent and outline vary by unit id: often a broken stub stays at the top along a ragged, slanting line, or a sliver stays along one side. Every visible edge is soft. So the holes read as missing shingles, not as a regular grid of black dots. So worn reads as damaged, not overgrown. The kit bakes big green moss blotches into its holes. The wear masks keep the kit's semantics, so a consumer's wear shader works unchanged on either. The parity and rich presets share one unit layout and one wear mask.
 
 `test/blender/kits/procedural-roof.test.ts` checks three things: only the shingle images change, triangles, texture count, size and GPU memory stay the same, and a rebuild gives the same GLB bytes. Not verified: the variant has not been seen in mmorpg or render-engine, and no wear shader has been run on the procedural mask.
 
