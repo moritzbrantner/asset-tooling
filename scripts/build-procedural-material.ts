@@ -1,6 +1,7 @@
 // Headless build of procedural material presets (#860, docs/procedural-materials.md):
 //
 //   bun scripts/build-procedural-material.ts [preset.json | recipe.json | directory ...] [--out <dir>] [--ktx2] [--evidence]
+//     [--seeds <count> [--seed-group base|layer:<id>] [--sheet-cell 64|128|256]]
 //
 // With no arguments it builds every preset in examples/procedural-materials/presets/ and every layered recipe (#877) in
 // examples/procedural-materials/recipes/; a recipe also writes each layer's mask. Each preset or recipe gets
@@ -10,6 +11,10 @@
 // canonical hashes do not depend on the machine; KTX2 bytes depend on the recorded `ktx` version. `--evidence` (#880)
 // also writes `evidence.json` (src/procedural-material-evidence.ts): validation and cost evidence, with the measured KTX2
 // bytes and the encoder's mip-chain seams when `--ktx2` runs too. A failed report fails the command after every build.
+// A derived preset (#878) resolves against the shipped presets and the presets named on the command line; provenance
+// records its pinned parent chain, overrides and where each value comes from, and every build its texel density.
+// `--seeds` also writes `seeds/sheet.png` and `seeds/seeds.json`: a contact sheet of reproducible seed variants
+// (src/procedural-material-variants.ts) whose `sheetSha256` Material Studio reproduces.
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,7 +25,7 @@ import { deflateSync } from "node:zlib";
 import { canonicalJson } from "../src/canonical.ts";
 import { sha256Bytes } from "../src/hash.ts";
 import {
-  MATERIAL_CHANNELS, MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_GENERATOR, PROCEDURAL_MATERIALS_VERSION, generateMaterial, normalizeMaterialPreset,
+  MATERIAL_CHANNELS, MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_GENERATOR, PROCEDURAL_MATERIALS_VERSION, generateMaterial,
   type MaterialChannel, type MaterialMaps, type MaterialPreset,
 } from "../src/procedural-materials.ts";
 import { parseRgba8Image } from "../src/image-rgba8.ts";
@@ -32,6 +37,9 @@ import { ktxArguments } from "./pack-downloads.ts";
 import {
   consumerTextures, levelSeams, materialEvidence, measureMaterial, mipSeamsPass, type MaterialEvidence, type MaterialInput, type MipSeamLevel,
 } from "../src/procedural-material-evidence.ts";
+import { isDerivedPreset, presetLibrary, resolveMaterialPreset, type PresetLibrary } from "../src/procedural-material-presets.ts";
+import { texelDensity } from "../src/procedural-material-scale.ts";
+import { seedContactSheet, seedGroups, seedVariant, variantDocument, type SeedGroup } from "../src/procedural-material-variants.ts";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const PRESET_DIRECTORY = path.join(root, "examples", "procedural-materials", "presets");
@@ -56,13 +64,17 @@ function chunk(type: string, data: Uint8Array) {
  * chunk only for colour images, zlib level 9.
  */
 export function encodePng(size: number, rgba: Uint8Array, srgb: boolean, alpha = false): Uint8Array {
-  const n = alpha ? 4 : 3, raw = new Uint8Array(size * (size * n + 1));
-  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
-    const o = y * (size * n + 1) + 1 + x * n, i = (y * size + x) * 4;
+  return encodePngImage(size, size, rgba, srgb, alpha);
+}
+/** `encodePng` for a `width` × `height` image (the seed contact sheet, #878). */
+export function encodePngImage(width: number, height: number, rgba: Uint8Array, srgb: boolean, alpha = false): Uint8Array {
+  const n = alpha ? 4 : 3, raw = new Uint8Array(height * (width * n + 1));
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+    const o = y * (width * n + 1) + 1 + x * n, i = (y * width + x) * 4;
     for (let c = 0; c < n; c += 1) raw[o + c] = rgba[i + c]!;
   }
   const header = new Uint8Array(13), view = new DataView(header.buffer);
-  view.setUint32(0, size); view.setUint32(4, size); header[8] = 8; header[9] = alpha ? 6 : 2;
+  view.setUint32(0, width); view.setUint32(4, height); header[8] = 8; header[9] = alpha ? 6 : 2;
   const parts = [Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), chunk("IHDR", header),
     ...(srgb ? [chunk("sRGB", Uint8Array.of(0))] : []), chunk("IDAT", new Uint8Array(deflateSync(raw, { level: 9 }))), chunk("IEND", new Uint8Array())];
   const out = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
@@ -112,15 +124,34 @@ export function loadMaterialRecipeGuides(recipe: MaterialRecipe, read: (file: st
 const isRecipe = (raw: unknown) => typeof raw === "object" && raw !== null && (raw as { schema?: unknown }).schema === PROCEDURAL_MATERIAL_RECIPE_SCHEMA;
 
 /**
+ * The presets a derived preset may extend (#878): every shipped preset, then `extra` documents (presets named on the
+ * command line), which replace a shipped preset of the same id.
+ */
+export async function loadPresetLibrary(extra: readonly unknown[] = [], directory = PRESET_DIRECTORY): Promise<PresetLibrary> {
+  const shipped = [];
+  for (const file of (await readdir(directory)).filter((f) => f.endsWith(".json")).sort()) shipped.push(JSON.parse(await readFile(path.join(directory, file), "utf8")));
+  const library = new Map(presetLibrary(shipped));
+  for (const [id, doc] of presetLibrary(extra)) library.set(id, doc);
+  return library;
+}
+
+export interface SeedSheetOptions { count: number; group?: SeedGroup; cell?: number }
+
+/**
  * Builds a preset, or a layered recipe (#877). A recipe's guides are read relative to `directory` (its folder). Its
  * build adds each layer's mask as `<id>.mask.<layer>.png` and records the recipe, the layer module's version and source
  * hash, and how its scales resolved.
  */
-export async function buildPreset(raw: unknown, outRoot: string, { ktx2 = false, evidence = false, generationsBefore = 0, generatorSha256, layersSha256, directory }: {
+export async function buildPreset(raw: unknown, outRoot: string, { ktx2 = false, evidence = false, generationsBefore = 0, generatorSha256, layersSha256, directory, library, seeds }: {
   ktx2?: boolean; evidence?: boolean; generationsBefore?: number; generatorSha256: string; layersSha256?: string; directory?: string;
+  /** The presets a derived preset may extend; by default the shipped ones and `raw`. */
+  library?: PresetLibrary;
+  /** Also write a seed contact sheet (#878). */
+  seeds?: SeedSheetOptions | undefined;
 }): Promise<BuiltMaterial> {
   const recipe = isRecipe(raw) ? normalizeMaterialRecipe(raw) : undefined;
-  const preset = recipe ? recipe.base : normalizeMaterialPreset(raw);
+  const resolved = recipe ? undefined : resolveMaterialPreset(raw, library ?? (isDerivedPreset(raw) ? await loadPresetLibrary([raw]) : new Map()));
+  const preset = recipe ? recipe.base : resolved!.preset;
   const id = recipe ? recipe.id : preset.id;
   let maps: MaterialMaps, masks: Record<string, Uint8Array> = {};
   const guides = recipe ? loadMaterialRecipeGuides(recipe, (file) => {
@@ -164,9 +195,12 @@ export async function buildPreset(raw: unknown, outRoot: string, { ktx2 = false,
     ...(recipe
       ? { layers: { version: PROCEDURAL_MATERIAL_LAYERS_VERSION, sourceSha256: layersSha256 }, recipe, recipeSha256: sha256Bytes(canonicalJson(recipe)), scales: recipeScales(recipe) }
       : { preset, presetSha256: sha256Bytes(canonicalJson(preset)) }),
+    ...(resolved?.extends ? { inheritance: { extends: resolved.extends, chain: resolved.chain, overrides: resolved.overrides, sources: resolved.sources } } : {}),
+    texelDensity: texelDensity(recipe ? { recipe } : { preset }),
     consumer: spec.consumer, ...(spec.garmentFamily ? { garmentFamily: spec.garmentFamily, meanShade: maps.meanShade } : {}),
     channels, ...(recipe ? { masks: maskFiles } : {}), png: { encoder: "zlib-deflate-level-9", zlib: process.versions.zlib },
   };
+  if (seeds) provenance.seeds = await writeSeedSheet(recipe ? { recipe } : { preset }, path.join(dir, "seeds"), seeds, guides);
   const encodedMips: Record<string, MipSeamLevel[]> = {};
   if (ktx2) {
     const ktx = process.env.ASSET_TOOLING_KTX ?? "ktx";
@@ -206,6 +240,20 @@ export async function buildPreset(raw: unknown, outRoot: string, { ktx2 = false,
   return { preset, maps, provenance, ...(recipe ? { recipe } : {}) };
 }
 
+/**
+ * Writes a seed contact sheet (#878) into `dir`: `sheet.png` and `seeds.json` (the sheet's description, `sheetSha256`
+ * and, per cell, the document that reproduces its variant: a derived preset or a complete recipe).
+ */
+export async function writeSeedSheet(source: Parameters<typeof seedContactSheet>[0], dir: string, { count, group = "base", cell = 128 }: SeedSheetOptions, guides: Record<string, LoadedMaterialGuide> = {}) {
+  if (!seedGroups(source).includes(group)) throw new Error(`${source.recipe?.id ?? source.preset!.id} has no seed group ${group} (it has ${seedGroups(source).join(", ")})`);
+  const { sheet, pixels } = seedContactSheet(source, { group, count, cell, guides });
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "sheet.png"), encodePngImage(sheet.width, sheet.height, pixels, true));
+  const documents = sheet.cells.map((c) => variantDocument(source, seedVariant(source, group, c.index)));
+  await writeFile(path.join(dir, "seeds.json"), JSON.stringify({ ...sheet, image: "sheet.png", documents }, null, 2) + "\n");
+  return { file: "seeds/seeds.json", image: "seeds/sheet.png", group, count, sheetSha256: sheet.sheetSha256 };
+}
+
 /** Every level of a square KTX2 file down to 8², transcoded to RGBA8 by `ktx extract`. */
 async function ktx2Levels(ktx: string, file: string, size: number) {
   const levels: { size: number; pixels: Uint8Array }[] = [];
@@ -238,21 +286,35 @@ export async function presetFiles(args: readonly string[]): Promise<string[]> {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  const outIndex = args.indexOf("--out");
-  const out = path.resolve(outIndex >= 0 ? args[outIndex + 1]! : path.join(root, ".artifacts", "procedural-materials", "build"));
+  const VALUE_OPTIONS = ["--out", "--seeds", "--seed-group", "--sheet-cell"], inputs: string[] = [], values: Record<string, string> = {};
+  for (let i = 0; i < args.length; i += 1) {
+    if (VALUE_OPTIONS.includes(args[i]!)) {
+      if (args[i + 1] === undefined) throw new Error(`${args[i]} needs a value`);
+      values[args[i]!] = args[i + 1]!; i += 1;
+    } else if (args[i] !== "--ktx2" && args[i] !== "--evidence") inputs.push(args[i]!);
+  }
+  const out = path.resolve(values["--out"] ?? path.join(root, ".artifacts", "procedural-materials", "build"));
   const ktx2 = args.includes("--ktx2"), evidence = args.includes("--evidence");
-  const inputs = args.filter((a, i) => a !== "--ktx2" && a !== "--evidence" && a !== "--out" && (outIndex < 0 || i !== outIndex + 1));
+  const seeds: SeedSheetOptions | undefined = values["--seeds"] === undefined ? undefined
+    : { count: Number(values["--seeds"]), group: (values["--seed-group"] ?? "base") as SeedGroup, cell: Number(values["--sheet-cell"] ?? 128) };
   const generatorSha256 = sha256Bytes(await readFile(GENERATOR_SOURCE));
   const layersSha256 = sha256Bytes(await readFile(LAYERS_SOURCE));
   const summary: Record<string, unknown>[] = [];
   let generationsBefore = 0, failed = 0;
-  for (const file of await presetFiles(inputs)) {
+  const files = await presetFiles(inputs);
+  const documents = await Promise.all(files.map(async (file) => JSON.parse(await readFile(file, "utf8"))));
+  // Presets named here may extend each other and the shipped presets (#878).
+  const library = await loadPresetLibrary(documents.filter((doc) => !isRecipe(doc)));
+  for (const [k, file] of files.entries()) {
     const started = performance.now();
-    const built = await buildPreset(JSON.parse(await readFile(file, "utf8")), out, { ktx2, evidence, generationsBefore, generatorSha256, layersSha256, directory: path.dirname(file) });
+    const built = await buildPreset(documents[k], out, { ktx2, evidence, generationsBefore, generatorSha256, layersSha256, directory: path.dirname(file), library, seeds });
     generationsBefore += evidence ? 3 : 1;
     const channels = built.provenance.channels as Record<string, { canonicalRgba8Sha256: string }>;
     const id = built.recipe?.id ?? built.preset.id;
-    console.log(`${id}${built.recipe ? ` (recipe, ${built.recipe.layers.length} layers)` : ""}: ${built.maps.size}² in ${Math.round(performance.now() - started)} ms, baseColor ${channels.baseColor!.canonicalRgba8Sha256.slice(0, 12)}`);
+    const inheritance = built.provenance.inheritance as { chain: { id: string }[] } | undefined;
+    console.log(`${id}${built.recipe ? ` (recipe, ${built.recipe.layers.length} layers)` : ""}${inheritance ? ` (extends ${inheritance.chain.map((p) => p.id).join(" → ")})` : ""}: ${built.maps.size}² in ${Math.round(performance.now() - started)} ms, baseColor ${channels.baseColor!.canonicalRgba8Sha256.slice(0, 12)}`);
+    const sheet = built.provenance.seeds as { group: string; count: number; sheetSha256: string } | undefined;
+    if (sheet) console.log(`  seeds ${sheet.group} ×${sheet.count}: sheet ${sheet.sheetSha256.slice(0, 16)} (${id}/seeds/sheet.png)`);
     if (built.evidence) {
       const e = built.evidence, kib = (bytes: number) => `${(bytes / 1024).toFixed(0)} KiB`;
       const measuredKtx2 = (e.ktx2 as { totalBytes?: number } | undefined)?.totalBytes;
