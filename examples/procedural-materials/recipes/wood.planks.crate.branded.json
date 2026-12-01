@@ -1,0 +1,19 @@
+{
+  "schema": "procedural-material-recipe-v1",
+  "id": "wood.planks.crate.branded",
+  "label": "Crate slats with a burnt merchant's mark",
+  "base": {"schema":"procedural-material-preset-v1","id":"wood.planks.crate","label":"Crate slats","family":"wood","seed":890,"size":512,"metresPerTile":1,"params":{"pattern":"planks","planks":8,"boardsPerRow":0,"gap":0.25,"rings":5,"knots":0.3,"weathering":0.25,"colour":"#80603f","contrast":0.5,"roughness":0.8}},
+  "guides": {
+    "brand": {"kind": "mask", "space": "material-tile", "file": "guides/crate-brand.rgba8.json", "sha256": "162eec516a769d6ecb6438f6aaf86878be49d5b966fe502c38910447bcda057e", "bytes": 21952, "width": 64, "height": 64, "filter": "bilinear"}
+  },
+  "layers": [
+    {
+      "id": "brand", "label": "Burnt mark", "kind": "adjust", "opacity": 1,
+      "mask": [
+        {"source": "guide", "guide": "brand", "range": [0.1, 0.6]},
+        {"source": "noise", "op": "multiply", "scaleMetres": 0.1, "octaves": 3, "range": [0.15, 0.45]}
+      ],
+      "tint": "#1d140e", "tintAmount": 0.8, "lighten": -0.3, "roughness": 0.1, "height": -0.04
+    }
+  ]
+}
