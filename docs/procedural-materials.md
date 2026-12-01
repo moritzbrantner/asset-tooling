@@ -49,7 +49,7 @@ Every family also has a colour, a mean roughness and a normal strength. Hover a 
 
 A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 33 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales.
 
-## Playground
+## Playground (Material Studio)
 
 ```sh
 bun scripts/material-playground.ts --from <mmorpg>/web/public     # then open http://127.0.0.1:4174/
@@ -57,18 +57,52 @@ bun scripts/material-playground.ts --from <mmorpg>/web/public     # then open ht
 
 `--from` is a fetched-bundle root (mmorpg's `scripts/fetch-bundles.sh` fills `web/public`). The first run extracts the current textures to compare with into `.artifacts/procedural-materials/references/` (`bun scripts/procedural-material-references.ts --from …` does it alone; it needs KTX-Software's `ktx` and FFmpeg). Without `--from` the page still generates, previews and exports. The page is also on the Pages site at `workbench/materials/`, without the comparisons.
 
-- **Material:** family, a shipped preset to start from, seed (🎲 for a new one), size and metres per tile. Every generator parameter is a slider; parameters that only apply to another pattern hide.
+- **Material:** family, a shipped preset or [layered recipe](#layered-recipes) to start from, seed (🎲 for a new one), size and metres per tile. Every generator parameter is a slider; parameters that only apply to another pattern hide.
+- **Layers** (a recipe): every layer in order, with its opacity, its blend or adjustment settings and each mask term's range, scale or radius; ↑ ↓ reorder, ✕ removes, *mask* shows the layer's mask as the flat channel. *Add* copies any layer of a shipped recipe (or a plain edge wear) onto the current material; on a plain preset that makes it a recipe. An invalid edit shows why and changes nothing. A shipped recipe that is edited becomes `<id>.custom`.
 - **Look:** for garment families, the palette tint (the library's palette) and whether to show it as the game draws it (neutral shading × tint) or the generator colour; *Compare with* picks the current texture.
-- **View:** sphere, a draped cloth shape, a flat swatch, **on the body** (garment families: two male bodies in an example outfit from [`review/humanoid-clothing/examples.json`](../review/humanoid-clothing/examples.json), left with the library's textures, right with the preset on every zone of its family, in the outfit's own colours; rest pose) or a **ground patch** (16 m, current left, procedural right, 1.8 m stand-ins). Light direction, height and strength; *Close* or the Greyhaven *game camera* (12 m, 0.42 rad pitch, 50°). Below, both textures tiled 3×3 in any channel.
-- **Export:** *Download preset JSON*, *Save to presets folder* (local server only: validates and writes `examples/procedural-materials/presets/<id>.json`), and the build command.
+- **View:** sphere, a draped cloth shape, a flat swatch, **on the body** (garment families: two male bodies in an example outfit from [`review/humanoid-clothing/examples.json`](../review/humanoid-clothing/examples.json), left with the library's textures, right with the preset on every zone of its family, in the outfit's own colours; rest pose), a **ground patch** (16 m, current left, procedural right, 1.8 m stand-ins) or, for wood, **settlement crates**: the released `settlement-props` crate, crate stack and apple crate, the kit left and the material right on their `outpost-wood` (the kit material cloned, only its textures replaced, so samplers, factors and the glTF normal convention stay; timber keeps the kit texture). Light direction, height and strength; *Close* or the Greyhaven *game camera* (12 m, 0.42 rad pitch, 50°). Below, both textures tiled 3×3 in any channel, or a recipe layer's mask beside the composed colour.
+- **Export:** *Download preset JSON* (or *recipe JSON*), *Save to presets folder* (or *recipes folder*; local server only: validates and writes `examples/procedural-materials/presets/<id>.json` or `recipes/<id>.json`), the build command and *Open JSON…*, which loads a saved preset or recipe. The page's address holds the whole state, recipe included, so a link reopens it. The status line shows the base colour's SHA-256, which the CLI's build of the downloaded file matches.
 
 ## Headless build
 
 ```sh
-bun scripts/build-procedural-material.ts [preset.json | directory ...] [--out <dir>] [--ktx2]
+bun scripts/build-procedural-material.ts [preset.json | recipe.json | directory ...] [--out <dir>] [--ktx2]
 ```
 
-Without arguments it builds every shipped preset into `.artifacts/procedural-materials/build/<id>/`: one PNG per channel and `provenance.json` with the generator name, version and source SHA-256, the normalized preset and its hash, and each channel's canonical RGBA8 and PNG hashes (plus `meanShade` for garment families). `--ktx2` also encodes what the consumer would load, as the kits do (`ktxArguments`, wrapped mip filtering): garment families the neutral shading (ETC1S) and normal (UASTC); terrain and scenery the base colour (ETC1S), normal (UASTC) and ORM (ETC1S), terrain's normal and ORM at half size; roofs also the wear mask (UASTC). KTX2 bytes depend on the recorded `ktx` version; PNG and canonical hashes do not depend on the machine. All 33 presets build in about 40 s.
+Without arguments it builds every shipped preset and recipe into `.artifacts/procedural-materials/build/<id>/`: one PNG per channel and `provenance.json` with the generator name, version and source SHA-256, the normalized preset and its hash, and each channel's canonical RGBA8 and PNG hashes (plus `meanShade` for garment families). `--ktx2` also encodes what the consumer would load, as the kits do (`ktxArguments`, wrapped mip filtering): garment families the neutral shading (ETC1S) and normal (UASTC); terrain and scenery the base colour (ETC1S), normal (UASTC) and ORM (ETC1S), terrain's normal and ORM at half size; roofs also the wear mask (UASTC). KTX2 bytes depend on the recorded `ktx` version; PNG and canonical hashes do not depend on the machine. All 33 presets build in about 40 s.
+
+## Layered recipes
+
+A **recipe** ([#877](https://github.com/moritzbrantner/asset-tooling/issues/877), `procedural-material-recipe-v1`, [`src/procedural-material-layers.ts`](../src/procedural-material-layers.ts), layers version 1) stacks up to 8 ordered layers over one base preset, each through a procedural mask. There is no second generator: every surface still comes from `generateMaterial`, and the layer module only samples, masks and blends its maps. Recipes ship in [`examples/procedural-materials/recipes/`](../examples/procedural-materials/recipes/) and build with the same CLI; the build adds each layer's final mask as `<id>.mask.<layer>.png` (linear grey) and records the recipe and its hash, the layer module's version and source SHA-256, each mask's mean coverage and how every scale resolved (`scales`).
+
+```json
+{ "schema": "procedural-material-recipe-v1", "id": "…", "label": "…", "base": { …a preset… },
+  "layers": [ { "id": "dirt", "kind": "material", "preset": { …a preset… }, "opacity": 0.9, "colour": "mix", "normal": "mix", "height": "mix", "mask": [ …terms… ] },
+              { "id": "wear", "kind": "adjust", "opacity": 1, "desaturate": 0.5, "lighten": 0.4, "roughness": 0.08, "flatten": 0.4, "mask": [ …terms… ] } ],
+  "guides": { } }
+```
+
+- **`material` layers** blend another preset of the generator (fine dirt, moss, …) through the mask. Its tile must fit the base tile a whole number of times (1–32), so it keeps its physical scale and still tiles: the worn crate's dirt is 0.5 m and its moss 0.25 m over the 1 m slats. A layer is sampled with wrapped bilinear filtering; with `size × repeat` equal to the base size, as in the shipped recipe, texel for texel. Colour `mix` or `multiply`; normal `mix` (normalised lerp), `detail` (reoriented normal mapping of the layer's relief, faded by the mask, onto the stack) or `keep`; height `mix`, `add` (the layer's relief around 0.5) or `keep`.
+- **`adjust` layers** change the stack below: mix towards a `tint`, `desaturate`, `lighten` (scales the linear colour by 1 + lighten), add to `roughness` and `height`, and `flatten` the normal towards flat.
+- **Channel semantics.** Base colour blends in linear light and is re-encoded to sRGB through the same rounded tables as the generator's neutral shading. Roughness and metallic blend linearly and the ORM map is rebuilt from them (R 255, G roughness, B metallic). Normals blend as vectors and stay unit OpenGL (+Y) normals; they are never re-derived from height, so each preset keeps its own normal strength. A roof base's wear mask passes through unchanged (layers do not move units). A texel that no layer touches keeps its exact bytes.
+- **Masks** are 1–6 terms. Each term's raw value is remapped by `range` (a smoothstep; equal ends make a step), optionally inverted, and folded into the mask so far by `op` (`multiply`, `add`, `subtract`, `max`, `min`; the first term's is ignored); the layer's `opacity` then scales it. Sources:
+  - `constant` (`value`);
+  - `noise` (fractal; `scaleMetres` feature size, `stretch` times longer along u, the grain of planks, `octaves`) and `cells` (random cells on or off): a whole number of features per tile, the nearest to tile / scale, so masks tile (the effective size is in `scales`; a scale above the tile or under two texels fails);
+  - `height` (the stack's height, optionally averaged over `radiusMetres` so a low gap reaches its neighbours: dirt and moss along the slats' gaps), `cavity` (how far the stack lies below its tent-weighted neighbourhood mean: high in crevices, low on convex edges, so inverted it is edge wear) and `slope`. These read the stack **as the layers below left it**, so order matters;
+  - `guide`: a saved mask (below).
+  A term's noise seed comes from the base seed and the layer id, so adding or reordering layers does not change another layer's pattern; `seed` picks another.
+- **Saved guides** follow #140's convention ([terrain recipes](terrain-patches.md)): a guide is declared in `guides` with a portable relative `file` (no `..`), `sha256`, byte length, `width` × `height` and `filter` (`nearest` or `bilinear`), in space `material-tile`: one tile, u along columns and v down rows, pixel centres at ((i + ½) / width, (j + ½) / height), wrapping, so a guide of any size tiles with the material and is never stretched from another space. The file is an opaque grayscale `rgba8+json` image (`src/image-rgba8.ts`). The CLI reads it beside the recipe and checks length, hash, size and grayscale before generating; a failed build leaves the previous output in place. Guides are never modified. A declared guide no mask uses, or a mask naming an undeclared one, fails. The page has no guide files, so recipes with guides build through the CLI only.
+
+Everything else fails closed as presets do: unknown fields, values out of range or not finite, duplicate layer ids, an inverted range, a layer tile that does not divide the base tile.
+
+| Recipe | Base | Layers |
+| --- | --- | --- |
+| [`wood.planks.crate.worn`](../examples/procedural-materials/recipes/wood.planks.crate.worn.json) | `wood.planks.crate` (1 m, 512²) | edge wear (adjust: inverted cavity × streaky noise, max sparse patches: bleached, lighter, smoother, flattened), dirt (`ground.dirt.fine`, 0.5 m: along the gaps by blurred height × blotches, max stains), moss (`ground.moss`, a short dense grass at 0.25 m, `detail` normal and `add` height, in the gaps × patches) |
+| [`wood.planks.crate.branded`](../examples/procedural-materials/recipes/wood.planks.crate.branded.json) | `wood.planks.crate` | a burnt merchant's mark from the saved guide [`guides/crate-brand.rgba8.json`](../examples/procedural-materials/recipes/guides/crate-brand.rgba8.json) (64², bilinear), broken up by fine noise |
+
+The page and the CLI run the same module, so a recipe composes to the same bytes in both (the worn crate's base colour is `23c2dd708e8b…` in Chromium and in Bun). The worn crate composes at 512² in about 0.6 s in the page's worker.
+
+Seen in the Material Studio on the released settlement crates (local screenshots, not committed): at the Greyhaven game camera the worn slats read darker and streakier than the kit's plain wood, with the moss only visible close up. No recipe feeds a release: a recipe becomes a released layer the same way a preset does ([below](#becoming-a-released-layer)).
 
 ## Review images
 
@@ -167,3 +201,4 @@ Either way the rolling release republishes and the consumer adopts it in its own
 - KTX2 output was encoded and sized but not loaded by a game. Garment layers would ship scalar roughness and metallic; the procedural roughness map is only used in the playground.
 - Ground presets repeat visibly every tile at the game camera (as single scans do); the terrain's macro variation is the game's.
 - Tests: `bun test test/procedural-materials.test.ts` (preset validation, pinned hashes, exact periodicity of every pattern and channel, neutral shading, normals, page bundles; roofs: preset pins, wear-mask periodicity in all four channels, unit ids, missing-unit order, recesses).
+- Recipes (#877): `bun test test/procedural-material-layers.test.ts` (shipped recipes, pinned replay with masks, periodicity of every channel and mask, untouched texels byte for byte, a full layer replacing the base, linear-light colour, a flat detail normal keeping the base's, layer order, one guide pixel marking exactly its footprint, guide and recipe validation, the CLI's guide loading and a failed build keeping the last output). The crate view uses three.js with the room environment, not render-engine or the game's renderer; no recipe has been drawn in either game.
