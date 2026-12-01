@@ -97,6 +97,8 @@ The last two are the existing jaw keys, listed so one face panel offers every fa
 
 Measured on the first local builds (2026-11-29), `report-kit-costs`: the man 25 materials (22 of them the painted head skins), 37.6 MB of texture memory and a 39.0 MB download; the woman 3 materials, 5.4 MB and 38.9 MB. Most of each download is the clips. The `budget`s in `releases/humanoid-body-<figure>.json` sit just above. The bodies alone and dressed are in [`review/ranger-clothing/`](../review/ranger-clothing/) (#848) and [`review/humanoid-clothing/`](../review/humanoid-clothing/).
 
+The facial customization (#854, 2026-12-01) brings the man to 38 materials (the 7 iris and 6 overlay quads), 44.3 MB of texture memory (the 1024 px overlays) and a 40.2 MB download (+0.4 MB of control targets on each skin variant); his budget is raised to 39 materials, 46 MB and 42 MB. Review ([`review/humanoid-bodies/faces-male/`](../review/humanoid-bodies/faces-male/), rendered by [`examples/face-controls/review.py`](../examples/face-controls/review.py) from the built release): eight composed faces at a game close-up with hair, the Ironcrest helm and the garment library's plate helm and hood (`faces-closeup.jpg`), the line-up in `Idle_Loop` at the mmorpg game camera (`faces-12m.jpg`) and at 4 m (`faces-4m.jpg`), every control's lower, neutral and upper face (`controls-<group>.jpg`), the skin-tone ramp, irises and overlays (`complexion.jpg`), and two videos: a turntable with hair, then the helm, followed by a sweep through every control and from preset to preset (`face-turntable-sweep-male.mp4`), and a strong face through `Talk_Gesture_A` and `Walk_Loop` (`face-animation-male.mp4`).
+
 
 ## Dressing a body
 
