@@ -109,10 +109,33 @@ async function runFaceRecipe(root: string, { script, label, inputs, parameters, 
   };
 }
 
+/**
+ * The female body's whole-face presets (#855): her own starting faces over the same controls and #348 options, tuned
+ * on her head; the man's are `FACE_PRESETS`.
+ */
+export const FEMALE_FACE_PRESETS = Object.freeze([
+  { id: "face.preset.base", label: "Base", features: {}, controls: {} },
+  { id: "face.preset.soft", label: "Soft", features: {},
+    controls: { cheekFullness: .65, jawAngle: .3, chinWidth: .4, eyeSize: .62, eyeLids: .6, noseWidth: .4, noseTip: .62, upperLip: .65, lowerLip: .7, mouthCorners: .6 } },
+  { id: "face.preset.elegant", label: "Elegant", features: {},
+    controls: { faceLength: .62, cheekbones: .8, cheekFullness: .35, jawAngle: .4, chinHeight: .58, noseBridge: .62, noseWidth: .35, eyeTilt: .65, browTilt: .62, browThickness: .35, lowerLip: .62 } },
+  { id: "face.preset.fierce", label: "Fierce", features: { face: "face.narrow" },
+    controls: { browTilt: .25, browHeight: .35, browRidge: .65, eyeTilt: .7, eyeLids: .35, cheekbones: .85, jawAngle: .6, mouthCorners: .35, noseBridge: .65 } },
+  { id: "face.preset.round", label: "Round", features: {},
+    controls: { faceWidth: .75, faceLength: .3, cheekFullness: .85, chinHeight: .4, noseLength: .35, noseTip: .65, eyeSize: .62 } },
+  { id: "face.preset.regal", label: "Regal", features: { nose: "nose.long" },
+    controls: { faceLength: .6, cheekbones: .7, noseBridge: .7, eyeLids: .4, browHeight: .6, chinProjection: .62, mouthWidth: .45, upperLip: .55 } },
+  { id: "face.preset.youthful", label: "Youthful", features: { eyes: "eyes.large" },
+    controls: { faceLength: .35, cheekFullness: .65, eyeSize: .7, noseLength: .3, noseTip: .7, browRidge: .2, upperLip: .62, lowerLip: .62 } },
+  { id: "face.preset.weathered", label: "Weathered", features: { mouth: "mouth.thin" },
+    controls: { cheekbones: .72, cheekFullness: .3, eyeLids: .2, eyeDepth: .35, browHeight: .4, mouthCorners: .25, noseBridge: .62 } },
+] as const);
+
 /** Runs face_controls.py on the head part (geometry only, #516) and returns the authored GLB to transfer from. */
-export async function authorFaceControls(root: string, head: AssetRef, label: string) {
+export async function authorFaceControls(root: string, head: AssetRef, label: string, figure: "male" | "female" = "male") {
   const { bytes, observations } = await runFaceRecipe(root, { script: "face_controls.py", label: `face-controls.${label}`, output: "controls.glb",
-    parameters: { schemaVersion: 1 },
+    // The man's run declares no figure, so its spec (and cached output) stays the #854 one.
+    parameters: figure === "female" ? { schemaVersion: 1, figure } : { schemaVersion: 1 },
     inputs: { source: await withoutTextures(new Uint8Array(await resolveAssetObject(root, head))), face: "face_variants.py" } });
   return { authored: bytes, observations };
 }
@@ -188,7 +211,7 @@ export async function applyFaceControls(root: string, part: AssetRef, authored: 
 }
 
 /** The `face.controls`, `face.controlOrder` and `face.presets` fields of the `humanoid-appearance-v1` descriptor. */
-export function faceControlsAppearance() {
+export function faceControlsAppearance(figure: "male" | "female" = "male") {
   const entry = ({ group, label, lower, upper }: { group: string; label: string; lower: string; upper: string }, source?: string) =>
     ({ group, label, min: 0, max: 1, default: 0.5, lower, upper, ...(source ? { source } : {}) });
   return {
@@ -197,6 +220,23 @@ export function faceControlsAppearance() {
       ...FACE_CONTROLS_ELSEWHERE.map((control) => [control.id, entry(control, control.source)]),
     ]),
     controlOrder: [...FACE_CONTROLS.map((control) => control.id), ...FACE_CONTROLS_ELSEWHERE.map((control) => control.id)],
-    presets: FACE_PRESETS.map(({ id, label, features, controls }) => ({ id, label, features: { ...features }, controls: { ...controls } })),
+    presets: (figure === "female" ? FEMALE_FACE_PRESETS : FACE_PRESETS)
+      .map(({ id, label, features, controls }) => ({ id, label, features: { ...features }, controls: { ...controls } })),
+  };
+}
+
+/**
+ * The woman's `ages` section (#855): the age morph targets her head and eyebrows already carry (#380/#588), each age
+ * with the `overlay.wrinkles` weight it pairs with instead of a painted head skin, so ages need no texture per skin.
+ */
+export const FEMALE_AGE_OVERLAYS: Readonly<Record<string, Record<string, number>>> = Object.freeze({
+  "age.base": {}, "age.young": {}, "age.middle": { "overlay.wrinkles": .45 }, "age.old": { "overlay.wrinkles": 1 }, "age.weathered": { "overlay.wrinkles": .85 },
+});
+export function overlayAgesAppearance({ ages, variants, head, eyebrows }: {
+  ages: readonly { id: string; label: string; morphs: Readonly<Record<string, number>> }[]; variants: readonly string[]; head: string; eyebrows: string;
+}) {
+  return {
+    default: "age.base", nodes: [head, eyebrows], followers: [], variants: [...variants],
+    options: ages.map(({ id, label, morphs }) => ({ id, label, morphs: { ...morphs }, overlays: { ...FEMALE_AGE_OVERLAYS[id] } })),
   };
 }
