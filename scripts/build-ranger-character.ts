@@ -49,8 +49,9 @@ import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Im
 import { sha256Bytes } from "../src/hash.js";
 import { ARMOR_CLASS_HOODS, ARMOR_CLASS_MATERIAL, ARMOR_FACTION, ARMOR_FACTION_KITS, ARMOR_GREY_SKIN_KITS, ARMOR_KIT_LABELS, ARMOR_FEMALE_OUTFIT_KITS, ARMOR_OUTFIT_KITS, createArmorAssetSpec, readArmorRecipeSource, type ArmorKit, type ArmorOutfitKit, type ArmorOutput } from "../src/armor-recipes.js";
 import { FACE_MORPH_NODES, addFaceVariants, applyFaceVariants, faceAppearance } from "../src/face-variants.js";
+import { FACE_COMPLEXION_ENTRY, applyFaceControls, authorFaceControls, buildFaceComplexion, faceComplexionAppearance, faceControlsAppearance } from "../src/face-controls.js";
 import { RANGER_OUTFIT_CHAINS, applySecondaryChains, type SecondaryChain } from "../src/humanoid-secondary.js";
-import { VARIETY_BEARDS, VARIETY_HAIRSTYLES, VARIETY_HEAD_SKIN_ENTRY, applyVarietyKeys, authorVarietyKeys, buildHeadSkins, varietyAppearance, physiqueAppearance } from "../src/male-variety.js";
+import { VARIETY_BEARDS, VARIETY_HAIRSTYLES, VARIETY_HEAD_SKIN_ENTRY, VARIETY_SKIN_MATERIALS, VARIETY_SKIN_TONES, applyVarietyKeys, authorVarietyKeys, buildHeadSkins, varietyAppearance, physiqueAppearance } from "../src/male-variety.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
 import {
   RANGER_APPEARANCE, RANGER_FEMALE_SOCKETS_DESCRIPTOR, RANGER_FIGURES, RANGER_HAIR_TINTS, RANGER_HEAD_RECIPE, RANGER_HIPS, RANGER_MEMBERS,
@@ -605,6 +606,13 @@ export const RANGER_BONE_MAP: Record<string, { source: string; target: string }>
 const sameName = (map: Record<string, { source: string; target: string }>) =>
   Object.fromEntries(Object.entries(map).map(([bone, { target }]) => [bone, { source: target, target }]));
 export const RANGER_UBC_BONE_MAP: Record<string, { source: string; target: string }> = sameName(RANGER_BONE_MAP);
+/** The material name of the mesh node `name` (its first primitive's). */
+function materialOf(document: Document, name: string): string {
+  const material = document.getRoot().listNodes().find((node) => node.getName() === name && node.getMesh())?.getMesh()!.listPrimitives()[0]?.getMaterial()?.getName();
+  if (!material) throw new Error(`the character has no material on its '${name}' mesh`);
+  return material;
+}
+
 function single(result: AssetOperationResult, port = "output"): AssetRef {
   const output = result.outputs[port];
   if (!output || Array.isArray(output)) throw new Error(`operation output '${port}' is missing`);
@@ -877,6 +885,14 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
   // rig, armour fit target and level-of-detail source; the shipped characters carry the morph targets.
   log("face variants: shape keys in Blender (adapters/blender/face_variants.py), morph targets onto the head part (#348)");
   const face = await addFaceVariants(root, head, bundleKey);
+  // #854: the generic male body adds the continuous facial controls after the face options, and the complexion entry.
+  const faceCustomization = product === "body" && figure === "male";
+  let faceControls: Awaited<ReturnType<typeof authorFaceControls>> | undefined;
+  if (faceCustomization) {
+    log("face controls: paired shape keys in Blender (adapters/blender/face_controls.py), morph targets after the face options (#854)");
+    faceControls = await authorFaceControls(root, head, bundleKey);
+    face.glb = (await applyFaceControls(root, face.glb, faceControls.authored)).glb;
+  }
   const composedFace = await onRig(outfit, face.glb, body);
 
   log("extract target rig and source clips (scene.extract.animation.gltf@1)");
@@ -1041,7 +1057,8 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
     const outfitLight = await importGltf(shape.outfit, { [look.skinLight.outfitUri]: regularLight });
     const bodyLightGlb = await importGltf(shape.body, { [look.skinLight.body.uri]: bodyLight });
     const headLightBase = single(await cachedSubset(root, { inputs: { source: bodyLightGlb }, parameters: { ...RANGER_HEAD_RECIPE, keepMeshes: [...shape.headMeshes] } }));
-    const headLight = (await applyFaceVariants(root, headLightBase, face.authored)).glb;
+    let headLight = (await applyFaceVariants(root, headLightBase, face.authored)).glb;
+    if (faceControls) headLight = (await applyFaceControls(root, headLight, faceControls.authored)).glb;
     const composedLight = await onRig(outfitLight, headLight, bodyLightGlb);
     // Clips ship once, in `default`; the Light character shares its skeleton and plays them by joint name.
     let lightCharacter = await resizeTextures(`${bundleKey}/skin.light`, composedLight);
@@ -1238,6 +1255,14 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
       headSkins = await resizeTextures(VARIETY_HEAD_SKIN_ENTRY, importedSkins);
       }
     }
+    // #854: iris colours and overlay marks (freckles, wrinkles, scars) for every skin, in the head's UV layout.
+    let complexion: AssetRef | undefined;
+    if (faceCustomization) {
+      log("paint the iris colours and complexion overlays (adapters/blender/face_complexion.py, #854)");
+      const painted = await buildFaceComplexion(root, head, bundleKey);
+      variety.complexion = painted.observations;
+      complexion = await resizeTextures(FACE_COMPLEXION_ENTRY, single(await cachedImport(root, { inputs: { source: painted.glb }, parameters: { policy: POLICY } })));
+    }
     const characterDocument = await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, character)));
     const eyebrowMaterials = characterDocument.getRoot().listNodes().filter((node) => node.getName() === look.eyebrows && node.getMesh())
       .flatMap((node) => node.getMesh()!.listPrimitives().map((primitive) => primitive.getMaterial()?.getName() ?? ""));
@@ -1272,10 +1297,19 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
       // #378: the female figure's resident (Tanner Hilda Brook).
       presets: (product === "body" ? [] : rangerPresets(figure)).map((preset) => ({ ...preset, ...(preset.faction ? { faction: [...preset.faction, 1] } : {}) })),
       // #348: face, eyes, nose and mouth options as morph weights on every full-detail character variant.
-      face: faceAppearance({
-        nodes: FACE_MORPH_NODES[figure],
-        variants: [RANGER_BUNDLE_VARIANT, "skin.light", ...kits.flatMap((kit) => kit.variants.map(({ variant }) => variant))],
-      }),
+      face: {
+        ...faceAppearance({
+          nodes: FACE_MORPH_NODES[figure],
+          variants: [RANGER_BUNDLE_VARIANT, "skin.light", ...kits.flatMap((kit) => kit.variants.map(({ variant }) => variant))],
+        }),
+        // #854: the continuous controls (paired targets on the same nodes) and the whole-face presets.
+        ...(faceCustomization ? faceControlsAppearance() : {}),
+      },
+      // #854: continuous skin tone, iris colours and the overlay marks of the `skin.complexion` entry.
+      ...(complexion ? { complexion: faceComplexionAppearance({
+        eyeMaterial: materialOf(characterDocument, "Eyes"), headMaterial: materialOf(characterDocument, FACE_MORPH_NODES[figure][0]),
+        ...(figure === "male" ? { skinTones: { skin: "skin.light", materials: VARIETY_SKIN_MATERIALS, tones: VARIETY_SKIN_TONES } } : {}),
+      }) } : {}),
       // #380: ages, builds, heights, skin tones and the painted head skins.
       ...(figure === "male" ? varietyAppearance({
         variants: [RANGER_BUNDLE_VARIANT, "skin.light", ...kits.flatMap((kit) => kit.variants.map(({ variant }) => variant))],
@@ -1298,7 +1332,7 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
     };
     validateAppearancePresets(descriptor, product === "body" ? [] : rangerPresets(figure));
     const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "humanoid-appearance", mediaType: "application/json" })).asset;
-    return { light: lightCharacter, hair, descriptor: descriptorAsset, transfer, composedLight, kits, headSkins };
+    return { light: lightCharacter, hair, descriptor: descriptorAsset, transfer, composedLight, kits, headSkins, complexion };
   };
   const descriptorPath = figure === "female" ? RANGER_FEMALE_SOCKETS_DESCRIPTOR : RANGER_SOCKETS_DESCRIPTOR;
   if (descriptorPath) {
@@ -1332,6 +1366,10 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
       if (appearance.headSkins) {
         selections.push({ key: VARIETY_HEAD_SKIN_ENTRY, variant: RANGER_BUNDLE_VARIANT });
         assets.push(appearance.headSkins);
+      }
+      if (appearance.complexion) {
+        selections.push({ key: FACE_COMPLEXION_ENTRY, variant: RANGER_BUNDLE_VARIANT });
+        assets.push(appearance.complexion);
       }
       selections[0]!.attachments.push({ name: RANGER_APPEARANCE_ATTACHMENT });
       attachments.push(appearance.descriptor);

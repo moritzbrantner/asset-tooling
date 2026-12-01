@@ -1,5 +1,5 @@
 {
-  "note": "#846: the generic male body in underwear on the Ranger's rig, split into body regions, with the Ranger's clips, sockets, face, physique and hair and no clothes; the clothing kits dress it. It is the Ranger figure build's body product, so like humanoid-ranger-male it authors every clip. The budget is just above the first local build (2026-11-29): 25 materials (22 of them the painted head skins), 37.6 MB texture memory and a 39.0 MB download, most of it the clips.",
+  "note": "#846: the generic male body in underwear on the Ranger's rig, split into body regions, with the Ranger's clips, sockets, face, physique and hair and no clothes; the clothing kits dress it. It is the Ranger figure build's body product, so like humanoid-ranger-male it authors every clip. The budget is just above the first local build (2026-11-29): 25 materials (22 of them the painted head skins), 37.6 MB texture memory and a 39.0 MB download, most of it the clips. #854 (2026-12-01) raised it for the facial controls and the complexion entry: 38 materials (+7 iris and +6 overlay quads), 44.3 MB texture memory (the 1024 px overlays) and a 40.2 MB download (+0.4 MB of control morph targets on each skin variant).",
   "script": "scripts/build-humanoid-body-release.ts",
   "blender": true,
   "lfs": true,
@@ -11,8 +11,8 @@
     "male"
   ],
   "budget": {
-    "materials": 25,
-    "textureMemoryMB": 38,
-    "downloadMB": 40
+    "materials": 39,
+    "textureMemoryMB": 46,
+    "downloadMB": 42
   }
 }
