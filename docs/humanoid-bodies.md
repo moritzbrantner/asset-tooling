@@ -32,9 +32,72 @@ The man's Universal Base Characters body rests 2.4 cm wider at the hips and 2 cm
 
 **Her hips (#846 owner review).** Her hips read wider than her shoulders: in the idle pose 0.463 m across the hips, as wide as the man's, against 0.400 m across her shoulders. Her rest proportions now make her pelvis 0.8 as wide side to side with its depth kept (`RANGER_FEMALE_PELVIS`; a `RestProportions` entry takes an optional third, front-to-back factor, and its width then scales only side to side), so her hip joints sit 0.8 as far apart and her seat stays; her thighs are 0.95 as wide (`RANGER_FEMALE_THIGH`) and her collarbones 1.08 long (`RANGER_FEMALE_CLAVICLE`). In the idle pose her hips now measure 0.411 m against shoulders of 0.418 m. Like her hands, it applies wherever her sources are imported. Review: [`review/humanoid-clothing/proportions.jpg`](../review/humanoid-clothing/proportions.jpg).
 
+## Facial customization (#854)
+
+Player appearance is cosmetic only (mmorpg#1370): the man keeps one stature, rig, skinning, sockets and clip set, and the face changes inside the head part. The generic male body adds continuous facial controls and a complexion entry on top of the #348 face options and the #380/#588 age, build and jaw keys, which all stay as they were. The female body follows in #855 with the same vocabulary; the Ranger releases and the NPC kits are unchanged.
+
+### Controls
+
+`humanoid-appearance.face.controls` maps each control to `{ group, label, min: 0, max: 1, default: 0.5, lower, upper }`, the contract of the physique controls ([Body proportions](humanoid-ranger.md#body-proportions-588)): at 0.5 both targets weigh 0; below it only `lower` weighs `(0.5 - value) * 2`, above it only `upper` weighs `(value - 0.5) * 2`. `face.controlOrder` is the panel order. The targets are morph targets on the head (`SuperHero_Male`), `Eyes` and `Eyebrows` of `default` and `skin.light`, after the face option targets; the ids and target names are stable ([`src/face-controls.ts`](../src/face-controls.ts)).
+
+| Group | Control | Lower target | Upper target |
+| --- | --- | --- | --- |
+| face | `faceWidth` | `face.width.narrow` | `face.width.wide` |
+| face | `faceLength` | `face.length.short` | `face.length.long` |
+| face | `cheekbones` | `cheekbones.flat` | `cheekbones.high` |
+| face | `cheekFullness` | `cheeks.hollow` | `cheeks.full` |
+| jaw | `jawAngle` | `jaw.soft` | `jaw.angular` |
+| jaw | `chinHeight` | `chin.short` | `chin.long` |
+| jaw | `chinWidth` | `chin.narrow` | `chin.wide` |
+| jaw | `chinProjection` | `chin.recessed` | `chin.forward` |
+| brows | `browHeight` | `brows.low` | `brows.high` |
+| brows | `browRidge` | `browRidge.flat` | `browRidge.heavy` |
+| brows | `browTilt` | `brows.tilt.down` | `brows.tilt.up` |
+| brows | `browThickness` | `brows.thin` | `brows.thick` |
+| eyes | `eyeSize` | `eyes.size.small` | `eyes.size.large` |
+| eyes | `eyeSpacing` | `eyes.spacing.close` | `eyes.spacing.wide` |
+| eyes | `eyeTilt` | `eyes.tilt.down` | `eyes.tilt.up` |
+| eyes | `eyeDepth` | `eyes.depth.deep` | `eyes.depth.shallow` |
+| eyes | `eyeLids` | `eyes.lids.heavy` | `eyes.lids.open` |
+| nose | `noseBridge` | `nose.bridge.low` | `nose.bridge.high` |
+| nose | `noseWidth` | `nose.width.narrow` | `nose.width.wide` |
+| nose | `noseLength` | `nose.length.short` | `nose.length.long` |
+| nose | `noseTip` | `nose.tip.down` | `nose.tip.up` |
+| mouth | `mouthWidth` | `mouth.width.narrow` | `mouth.width.wide` |
+| mouth | `upperLip` | `lips.upper.thin` | `lips.upper.full` |
+| mouth | `lowerLip` | `lips.lower.thin` | `lips.lower.full` |
+| mouth | `mouthCorners` | `mouth.corners.down` | `mouth.corners.up` |
+| jaw | `jawWidth` (`source: face.features`) | `face.narrow` | `face.broad` |
+| jaw | `jawProjection` (`source: physique.controls`) | `jaw.receding` | `jaw.projected` |
+
+The last two are the existing jaw keys, listed so one face panel offers every face control; a consumer that already applies the face options or the physique controls adds their weights (capped at 1) rather than applying them twice. Controls combine freely with each other, the face options and the age, build and physique keys.
+
+- **Authoring:** [`face_controls.py`](../adapters/blender/face_controls.py) adds the paired shape keys in Blender as smooth displacement fields on the landmarks of `face_variants.py` (eye centres, nose tip, mouth line, chin), scaled by the interocular distance, each with a reviewed gain. Only the morph targets come back onto the shipped head, by vertex position (`applyFaceControls`), as for #348.
+- **Compatibility:** one guard fades every field out before the cranium above the brows, the ears and back of the head and the neck where the head meets the body, and the recipe fails if a key moves those vertices, so hair, headwear, hoods, the head sockets and the garments keep fitting. Skin and lashes resting on an eyeball keep their distance from its centre, so lids slide over the eye; the eye controls move the eyeball with its socket. The `Eyebrows` mesh holds the brows and the lashes as separate islands: `browThickness` changes only the brows. Morphs are applied before skinning, so the face follows every clip.
+- **Presets:** `face.presets` lists whole-face starting points (`face.preset.base`, `stern`, `gentle`, `gaunt`, `round`, `angular`, `youthful`, `weathered`), each a set of #348 `features` and control values. The #348 options keep their targets, so a save that names only feature options keeps its face exactly.
+
+### Complexion
+
+`humanoid-appearance.complexion` and the `skin.complexion` entry (one small quad per material, like `skin.head`) add:
+
+- **Skin tone** (`complexion.skinTone`): a 0..1 value along the six `skinTones` stops (`tone.fair` … `tone.deep`) over the Light skin, linear between neighbouring stops; `default` 0.2 is `tone.light`, the unchanged skin. The six named tones keep their ids.
+- **Irises** (`complexion.irises`): `iris.brown` (the eye's own texture), `iris.dark`, `iris.hazel`, `iris.amber`, `iris.green`, `iris.blue`, `iris.grey`. Each is the eye texture with its iris recoloured ([`face_complexion.py`](../adapters/blender/face_complexion.py)): the pupil, highlight and limbal ring keep their paint. A consumer puts the option material's base-colour texture on the eye material (`MI_Eyes`).
+- **Overlays** (`complexion.overlays`): `overlay.freckles`, `overlay.wrinkles` (the aged head skin's lines), `overlay.scar.cheek`, `overlay.scar.brow`, `overlay.scar.lip` and `overlay.scar.nose`, each with a 0..1 weight. They are detail textures in the head's UV layout: the sampled linear colour over `neutral` (0.21404, the linear value of sRGB 128 grey) is a factor, and the head's base colour becomes `base * mix(1, texel / neutral, weight)`; overlays multiply together. Grey changes nothing, so one overlay fits both skins, every tone and every painted `skin.head` age skin; there is no texture per combination.
+- **Brows:** the eyebrows keep following the hair tint (`eyebrows.followsHairTint`); their shape is the brow controls.
+- **Age:** the #380 `ages` (morphs and painted head skins) are unchanged; `overlay.wrinkles` adds continuous lines on any age.
+
+### Not covered
+
+- The [hair kit](hair-kit.md)'s beards and moustaches take the age and build keys but not the face controls; a strong chin, jaw or face-length setting can show the skin through or gap under a beard. Fitting them is a hair-kit change.
+- The ears, the cranium and the neck are fixed by design (headwear and garment fit), so there are no ear, forehead-slope or neck controls.
+- The overlays change the base colour only; scars and wrinkles add no normal-map relief, and the brow scar does not cut the eyebrow hair.
+- No control or overlay is authored for the Ranger figures or the residents; NPC variety stays the #380/#588 ages, builds, heights and the painted head skins.
+
 ## Cost and review
 
 Measured on the first local builds (2026-11-29), `report-kit-costs`: the man 25 materials (22 of them the painted head skins), 37.6 MB of texture memory and a 39.0 MB download; the woman 3 materials, 5.4 MB and 38.9 MB. Most of each download is the clips. The `budget`s in `releases/humanoid-body-<figure>.json` sit just above. The bodies alone and dressed are in [`review/ranger-clothing/`](../review/ranger-clothing/) (#848) and [`review/humanoid-clothing/`](../review/humanoid-clothing/).
+
+The facial customization (#854, 2026-12-01) brings the man to 38 materials (the 7 iris and 6 overlay quads), 44.3 MB of texture memory (the 1024 px overlays) and a 40.2 MB download (+0.4 MB of control targets on each skin variant); his budget is raised to 39 materials, 46 MB and 42 MB. Review ([`review/humanoid-bodies/faces-male/`](../review/humanoid-bodies/faces-male/), rendered by [`examples/face-controls/review.py`](../examples/face-controls/review.py) from the built release): eight composed faces at a game close-up with hair, the Ironcrest helm and the garment library's plate helm and hood (`faces-closeup.jpg`), the line-up in `Idle_Loop` at the mmorpg game camera (`faces-12m.jpg`) and at 4 m (`faces-4m.jpg`), every control's lower, neutral and upper face (`controls-<group>.jpg`), the skin-tone ramp, irises and overlays (`complexion.jpg`), and two videos: a turntable with hair, then the helm, followed by a sweep through every control and from preset to preset (`face-turntable-sweep-male.mp4`), and a strong face through `Talk_Gesture_A` and `Walk_Loop` (`face-animation-male.mp4`).
 
 
 ## Dressing a body
