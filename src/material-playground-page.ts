@@ -79,6 +79,12 @@ export function renderMaterialPlaygroundHtml(): string {
     .layer { grid-column: 1 / -1; display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 4px 8px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 4px; }
     .layer h3 { grid-column: 1 / -1; margin: 0; font-size: .84rem; display: flex; gap: 6px; align-items: center; } .layer h3 span { flex: 1; }
     .layer h3 button { padding: 0 5px; font-size: .78rem; } .layer .term { grid-column: 1 / -1; font-size: .76rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 3px; }
+    #evidence { border-top: 1px solid var(--line); padding-top: 8px; } #evidence summary { color: var(--accent); font-weight: 650; font-size: .88rem; cursor: pointer; }
+    #evidence section { margin-top: 10px; } #evidence h4 { margin: 0 0 3px; font-size: .82rem; display: flex; gap: 6px; align-items: center; }
+    #evidence table { width: 100%; border-collapse: collapse; font-size: .72rem; } #evidence th, #evidence td { text-align: left; padding: 1px 6px 1px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+    #evidence th { color: var(--muted); font-weight: 500; } #evidence .hash { font-size: .64rem; } #evidence .verdict { font-size: .8rem; margin: 6px 0 0; } #evidence .hint { margin: 2px 0; }
+    .basis { font-size: .66rem; font-weight: 500; padding: 0 6px; border-radius: 8px; } .basis-measured { background: #2f4a2c; color: #b9e0a5; } .basis-estimated { background: #4d3d1d; color: #ecc77a; } .basis-not { background: #3a3a3a; color: #c8c8c8; }
+    .ok { color: #8fd27a; } .bad { color: var(--bad); font-weight: 700; }
   </style>
 </head>
 <body>
@@ -119,6 +125,12 @@ export function renderMaterialPlaygroundHtml(): string {
       <div class="wide actions"><button id="download" class="primary" type="button">Download preset JSON</button><button id="save" type="button" hidden>Save to presets folder</button><button id="copy" type="button">Copy build command</button><button id="open" type="button">Open JSON…</button><input id="open-file" type="file" accept="application/json,.json" hidden></div>
       <code class="wide" id="command"></code>
     </fieldset>
+    <details id="evidence"><summary>Evidence: validation and cost</summary>
+      <p class="hint">Measures this material as <code>build-procedural-material.ts --evidence</code> does: channel hashes, tiling, normals, mip seams, negative controls and generation time are measured; GPU residency is estimated under the stated formats. Actual GPU timings are render-engine's.</p>
+      <p id="evidence-state" class="hint" aria-live="polite"></p>
+      <div id="evidence-body"></div>
+      <div class="actions"><button id="evidence-download" type="button" disabled>Download evidence JSON</button></div>
+    </details>
     <p id="status" aria-live="polite"></p><p id="error" aria-live="polite"></p>
   </aside>
   <script type="module" src="./app.js"></script>
