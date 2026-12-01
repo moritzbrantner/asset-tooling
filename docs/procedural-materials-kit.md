@@ -1,0 +1,60 @@
+# Procedural-materials kit
+
+Six opaque PBR materials from the seeded [procedural material generators](procedural-materials.md) ([#860](https://github.com/moritzbrantner/asset-tooling/issues/860)), in one rolling release, `procedural-materials` (`procedural-materials.tar`), for [render-engine#210](https://github.com/moritzbrantner/render-engine/issues/210)'s material showcase and benchmark ([#866](https://github.com/moritzbrantner/asset-tooling/issues/866)). No game places it, and it is not in `consumers.json`. Existing releases are unchanged.
+
+## Build
+
+```sh
+bun scripts/build-procedural-materials.ts [--textures full|half] --out <directory>
+```
+
+[`scripts/build-procedural-materials.ts`](../scripts/build-procedural-materials.ts) generates each preset at both sizes, builds a swatch, validates it through `scene.import.gltf@2` and encodes every map to KTX2 with **wrapped** mip filtering (`ktx create --mipmap-wrap wrap`), so the smaller levels still tile under a REPEAT sampler. It needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or PATH). It does not need Blender, LFS payloads, a network or a GPU, and it takes about a minute and a half. The CLI's summary prints each variant's download and texture memory (`variantCosts`). The output directory holds the tar with its `.sha256`, `export.ref.json`, `lineage.json` and `procedural-materials.descriptor.json`. CI publishes the release when the PR merges.
+
+## Contents
+
+| Key | Material | Family / pattern | Metres per tile |
+| --- | --- | --- | --- |
+| `procedural.stone.rock` | `stone.rock` | stone, rough cracked rock | 3 |
+| `procedural.stone.cobble` | `stone.cobble` | stone, cobbles in earth | 2 |
+| `procedural.wood.bark.oak` | `wood.bark.oak` | wood, furrowed oak bark | 1.5 |
+| `procedural.wood.planks.oak` | `wood.planks.oak` | wood, oak planks | 2 |
+| `procedural.cloth.linen` | `cloth.linen` | cloth, plain-woven linen | 0.5 |
+| `procedural.cloth.wool` | `cloth.wool` | cloth, twill wool | 0.7 |
+
+The presets are the shipped files in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), with only `size` overridden.
+
+- **Variants:** three texture-size variants per key. They share every identical map, and the bundle stores each map once.
+
+  | Variant | Base colour, ORM | Normal | Download (6 materials) | GPU texture memory (6 materials) |
+  | --- | --- | --- | --- | --- |
+  | `default` | 2048 px | 1024 px (#681 cap) | 7.7 MiB | 72 MiB |
+  | `2048-normal` | 2048 px | 2048 px | 19.2 MiB | 96 MiB |
+  | `1024` | 1024 px | 1024 px | 5.8 MiB | 24 MiB |
+
+  `default` follows the repository rule that UASTC normals stop at 1024 px (#681, `KTX2_MAX_EDGE`). `2048-normal` is a deliberate exception for this kit only (owner decision on #866), so render-engine can measure what full-size normals cost and what they show before anything is optimised. A 2048 px UASTC normal adds about 2 MB of download per material on average over the 1024 one. For `stone.rock` it is 3.3 MB against 1.0 MB. The generator takes slopes per tile, so the 1024 and 2048 normals have the same relief; the 2048 one only has finer detail. The download column counts a variant's distinct files on its own, and the memory column uses the cost report's estimate (a third more than the base level for mips, at one byte per texel once transcoded).
+- **Swatch:** a flat quad on the XZ plane facing +Y, centred on the origin, two tiles (2 × `metresPerTile` m) a side, with `TEXCOORD_0` running 0..2. It has a tangent of +X and a white `COLOR_0` ([known traps](kit-standard.md#known-traps)). Metres, +Y up, no collision (it is a material sample, not a prop).
+- **Material:** one opaque, single-sided metallic-roughness material per preset, named after the preset, with the same name in both variants. `metallicFactor` and `roughnessFactor` are 1. Every texture uses REPEAT and trilinear filtering.
+- **Maps** (`src/ktx2-encodings.ts`):
+  - base colour, sRGB ETC1S
+  - normal, OpenGL (+Y) UASTC
+  - ORM in the glTF `metallicRoughness` layout (R = 1 with no occlusion, G roughness, B metallic), linear ETC1S
+
+  Cloth ships its coloured base colour, not the garment library's neutral shading.
+- **Descriptor** (`procedural-materials-kit-descriptor-v1`): the `procedural-materials-descriptor` attachment on `procedural.stone.rock#default`, also next to the tar. It records the generator (name, version, source SHA-256), the variants (`size`, `normalSize`), the swatch and encoding conventions, the `ktx` version and, per material, the normalized preset and its SHA-256, `metresPerTile`, and each variant's canonical RGBA8 SHA-256 for every map. The canonical hashes don't depend on the machine; the KTX2 bytes depend on the recorded `ktx` version.
+
+**Cost** of the whole bundle: 6 materials, 1 draw call and 2 triangles per entry, and 36 KTX2 textures. That is 120 MiB of GPU texture memory if every texture were resident at once, and a 25 MiB download (a 26 MB tar). A consumer loads one variant at a time; the table above gives each one's cost. The budget in [`releases/procedural-materials.json`](../releases/procedural-materials.json) is 6 materials, 121 MiB of texture memory and a 27 MiB download.
+
+This is far above a scenery kit's cost, for two reasons. The kit is a benchmark library whose purpose is to measure these sizes, and `2048-normal` alone adds 24 MiB of memory and about 12 MiB of download. Its six materials are also above the kit standard's limit of one opaque plus one cut-out material, because this is a material library, not batched scenery. There is no cut-out material.
+
+## Edit
+
+Change a preset in the playground ([procedural materials](procedural-materials.md#playground)) and save it to the presets folder, or edit `KIT_PRESETS` and `KIT_VARIANTS` (each with its `size` and `normalSize`) at the top of the build script. A changed map changes the pinned hashes in `test/procedural-materials-kit.test.ts` (1024 px) and `test/blender/procedural-materials/` (2048 px). A kernel change also bumps `PROCEDURAL_MATERIALS_VERSION`. render-engine pins the tar by SHA-256, so it adopts every rebuild deliberately.
+
+The suite test (`BLENDER_TESTS=1`, with `ktx`) builds the kit and checks:
+- the verified bundle and manifest, with `default.gltf` per key
+- the descriptor pins (1024 and 2048 px, with both 2048 normals) and the KTX2 sizes per variant
+- the budget
+- that the shipped 1024 px mip chains and one 2048 px normal tile. The UASTC normals must match exactly, and ETC1S seams must be no worse than the interior. A clamped chain fails the check.
+- that a rebuild gives a byte-identical tar
+
+[`review/procedural-materials-kit/swatches.jpg`](../review/procedural-materials-kit/swatches.jpg) has one row per material. It shows the shipped 1024 px KTX2 maps, transcoded: the base colour tiled 2 × 2, then the normal, then the ORM. The lit preset sheets are in [`review/procedural-materials/`](../review/procedural-materials/). Neither is a render-engine render.
