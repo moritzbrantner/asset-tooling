@@ -36,7 +36,7 @@ Both games sample tiling textures by metric UVs (`TEXCOORD_0 / metresPerTile` on
 
 Every family also has a colour, a mean roughness and a normal strength. Hover a control in the playground for its meaning; `MATERIAL_FAMILY_SPECS` holds every range, step and default.
 
-A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–1024), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 26 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales.
+A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 26 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales.
 
 ## Playground
 
@@ -75,6 +75,8 @@ A preset becomes a released texture only by an owner decision in its own issue a
 
 1. **Garment layer:** add the texture to `GARMENT_TEXTURES` (appending keeps the existing array indices), and in the garment library build take its neutral shading and normal from `generateMaterial(preset)` instead of `garment_textures.py` (or alongside it); `metresPerTile` comes from the preset, roughness and metallic from the preset's ORM mean. The kit's encoding and descriptor stay as they are; mmorpg picks the layer up through the descriptor.
 2. **Terrain or scenery layer:** a kit build replaces a scan's maps with the preset's base colour (height into alpha for terrain), normal and ORM, and records the preset and generator in its provenance instead of a catalog source.
+
+The [procedural-materials kit](procedural-materials-kit.md) (#866) is the first release built from these generators: six presets as standalone PBR swatches for render-engine. It does not replace any game layer.
 
 Either way the rolling release republishes and the consumer adopts it in its own PR (Decision 7.1.6). A kernel change that alters any preset's pixels bumps `PROCEDURAL_MATERIALS_VERSION` and its pinned test hashes.
 

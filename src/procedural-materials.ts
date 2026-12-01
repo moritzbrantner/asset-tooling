@@ -12,7 +12,7 @@ export const PROCEDURAL_MATERIALS_GENERATOR = "asset-tooling/procedural-material
 /** Bump when any kernel's output for an unchanged preset changes. */
 export const PROCEDURAL_MATERIALS_VERSION = 1;
 export const PROCEDURAL_MATERIAL_PRESET_SCHEMA = "procedural-material-preset-v1";
-export const MATERIAL_SIZES = [128, 256, 512, 1024] as const;
+export const MATERIAL_SIZES = [128, 256, 512, 1024, 2048] as const;
 export type MaterialSize = (typeof MATERIAL_SIZES)[number];
 
 export type MaterialFamily = "cloth" | "leather" | "metal" | "wood" | "stone" | "ground";

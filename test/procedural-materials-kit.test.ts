@@ -1,0 +1,102 @@
+// The procedural-materials kit (#866, docs/procedural-materials-kit.md): its fixed preset set, release file, swatch
+// geometry and the pinned canonical maps it ships at 1024 px. The full KTX2 build, its 2048 px pins, the bundle shape,
+// the mip periodicity and the byte-identical rebuild are in test/blender/procedural-materials/ (they need `ktx`).
+import { describe, expect, test } from "bun:test";
+import path from "node:path";
+import { readFile } from "node:fs/promises";
+import { NodeIO } from "@gltf-transform/core";
+import { sha256Bytes } from "../src/hash.ts";
+import { MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_VERSION, generateMaterial } from "../src/procedural-materials.ts";
+import {
+  KIT_MAPS, KIT_PRESETS, KIT_SIZES, KIT_VARIANTS, PROCEDURAL_MATERIALS_RELEASE, SWATCH_TILES, kitKey, kitMaps, kitPreset, swatchGlb, variantMaps,
+} from "../scripts/build-procedural-materials.ts";
+import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
+import { ROLLING_RELEASES } from "../scripts/publish-release.ts";
+
+const root = path.resolve(import.meta.dir, "..");
+
+/**
+ * The first 16 hex digits of each shipped map's canonical RGBA8 SHA-256 at 1024 px. A change here changes the
+ * released pixels: bump PROCEDURAL_MATERIALS_VERSION if a kernel changed, re-pin, and say so in the PR, since
+ * render-engine pins the tar.
+ */
+const PINNED_1024: Record<(typeof KIT_PRESETS)[number], Record<keyof typeof KIT_MAPS, string>> = {
+  "stone.rock": { baseColor: "e2dd884c269e9064", normal: "1da8f796badcf359", orm: "96a8fdc3deb7b401" },
+  "stone.cobble": { baseColor: "ce001e4e6e9fc0a2", normal: "e6dc746d8ceff2d3", orm: "f89ed39b833dcf36" },
+  "wood.bark.oak": { baseColor: "036b36b480431f47", normal: "ede506b0f919c380", orm: "909e53dece3de2d4" },
+  "wood.planks.oak": { baseColor: "72c7c978b91fc231", normal: "319d1eee36bb18f1", orm: "3c92d1c047ac200a" },
+  "cloth.linen": { baseColor: "89f1bb221368be4d", normal: "7e5ba10d6dcfaf57", orm: "7d46635a0d2f3da6" },
+  "cloth.wool": { baseColor: "bfdb46c1502ba788", normal: "d9ae8ebe1ea15b89", orm: "7989907f5c50bb1b" },
+};
+
+describe("procedural-materials kit", () => {
+  test("ships two stone, two wood and two cloth presets in three texture-size variants", async () => {
+    expect(KIT_PRESETS.map((id) => id.split(".")[0])).toEqual(["stone", "stone", "wood", "wood", "cloth", "cloth"]);
+    for (const id of KIT_PRESETS) {
+      const preset = await kitPreset(id, 1024);
+      expect(preset.id).toBe(id);
+      expect(MATERIAL_FAMILY_SPECS[preset.family].id).toBe(id.split(".")[0]);
+    }
+    // `default` keeps #681's 1024 px UASTC cap on the normal; `2048-normal` is this kit's documented exception (#866).
+    expect(KIT_VARIANTS).toEqual([
+      { variant: "default", size: 2048, normalSize: 1024 }, { variant: "2048-normal", size: 2048, normalSize: 2048 }, { variant: "1024", size: 1024, normalSize: 1024 },
+    ]);
+    expect(KIT_SIZES).toEqual([1024, 2048]);
+    expect(new Set(KIT_PRESETS.map(kitKey)).size).toBe(KIT_PRESETS.length);
+  });
+
+  test("is one rolling release with KTX2 and a budget of one material per preset", async () => {
+    const data = JSON.parse(await readFile(path.join(root, "releases", `${PROCEDURAL_MATERIALS_RELEASE}.json`), "utf8"));
+    expect(data.script).toBe("scripts/build-procedural-materials.ts");
+    expect(data.ktx).toBe(true);
+    expect(data.blender).toBeUndefined();
+    expect(data.lfs).toBeUndefined();
+    expect(ROLLING_RELEASES.some((release) => release.name === PROCEDURAL_MATERIALS_RELEASE)).toBe(true);
+    expect(KIT_BUDGETS[PROCEDURAL_MATERIALS_RELEASE]!.materials).toBe(KIT_PRESETS.length);
+  });
+
+  test("its 1024 px maps are pinned and opaque, and each variant takes its normal from its normalSize", async () => {
+    expect(PROCEDURAL_MATERIALS_VERSION).toBe(1);
+    const hashes: Record<string, Record<string, string>> = {};
+    for (const id of KIT_PRESETS) {
+      const generated = generateMaterial(await kitPreset(id, 1024));
+      const maps = kitMaps(generated);
+      hashes[id] = Object.fromEntries((Object.keys(KIT_MAPS) as (keyof typeof KIT_MAPS)[]).map((map) => [map, sha256Bytes(maps[map].rgba).slice(0, 16)]));
+      for (let i = 3; i < maps.baseColor.rgba.length; i += 4) if (maps.baseColor.rgba[i] !== 255) throw new Error(`${id}: base colour alpha at ${i}`);
+      // ORM: R is 1 (no occlusion baked), G roughness, B metallic; stone, wood and cloth are dielectric.
+      for (let i = 0; i < maps.orm.rgba.length; i += 4) if (maps.orm.rgba[i] !== 255 || maps.orm.rgba[i + 2] !== 0) throw new Error(`${id}: ORM texel ${i / 4}`);
+      // Without the 2048 px generation, only the 1024 variant can be assembled.
+      const bySize = new Map([[1024, generated]]);
+      expect(variantMaps(bySize, KIT_VARIANTS[2]!).normal.rgba).toBe(generated.normal);
+      expect(() => variantMaps(bySize, KIT_VARIANTS[0]!)).toThrow("variant default needs the preset generated at 2048 and 1024 px");
+    }
+    expect(hashes).toEqual(PINNED_1024);
+  }, 60_000);
+
+  test("a swatch is an opaque, tiling, upward-facing quad with tangents and vertex colours", async () => {
+    const preset = await kitPreset("cloth.linen", 128);
+    const maps = kitMaps(generateMaterial(preset));
+    const document = await new NodeIO().readBinary(await swatchGlb(preset, maps));
+    const [material] = document.getRoot().listMaterials();
+    expect(material!.getName()).toBe("cloth.linen");
+    expect(material!.getAlphaMode()).toBe("OPAQUE");
+    expect(material!.getDoubleSided()).toBe(false);
+    expect([material!.getMetallicFactor(), material!.getRoughnessFactor()]).toEqual([1, 1]);
+    for (const info of [material!.getBaseColorTextureInfo(), material!.getNormalTextureInfo(), material!.getMetallicRoughnessTextureInfo()]) {
+      expect([info!.getWrapS(), info!.getWrapT()]).toEqual([10497, 10497]);
+    }
+    const primitive = document.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+    for (const attribute of ["POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "COLOR_0"]) expect(primitive.getAttribute(attribute)).not.toBeNull();
+    const position = primitive.getAttribute("POSITION")!, uv = primitive.getAttribute("TEXCOORD_0")!;
+    const edge = SWATCH_TILES * preset.metresPerTile;
+    expect(position.getMax([])).toEqual([edge / 2, 0, edge / 2]);
+    expect(uv.getMax([])).toEqual([SWATCH_TILES, SWATCH_TILES]);
+    // Counter-clockwise seen from +Y: the first triangle's face normal points up.
+    const index = primitive.getIndices()!;
+    const [a, b, c] = [0, 1, 2].map((k) => position.getElement(index.getScalar(k), []));
+    const u = [b![0]! - a![0]!, b![1]! - a![1]!, b![2]! - a![2]!], v = [c![0]! - a![0]!, c![1]! - a![1]!, c![2]! - a![2]!];
+    expect(u[2]! * v[0]! - u[0]! * v[2]!).toBeGreaterThan(0);
+    // Tangent +X along +u and bitangent (N × T) = -Z towards -v: the OpenGL (+Y up the image) normal convention.
+    expect(primitive.getAttribute("TANGENT")!.getElement(0, [])).toEqual([1, 0, 0, 1]);
+  });
+});

@@ -67,6 +67,8 @@ The [ivy](docs/ivy.md) is seven generic pieces of dark, sparse English ivy to la
 
 The [moss](docs/moss.md) is seven generic pieces of thin, ragged-edged cushion moss to lay over stone and shady ground: a top cap, an edge drape, a foot ring, two strips for a block's foot, a ground mat and a broken scatter, on one atlas.
 
+The [procedural-materials kit](docs/procedural-materials-kit.md) is six opaque PBR materials from the seeded [procedural material](docs/procedural-materials.md) generators (oak bark and planks, rough rock, cobbles, linen and wool), each a tiling swatch with KTX2 maps whose mips tile, in three texture sizes (2048 with a 1024 normal, 2048 with a 2048 normal, and 1024), for render-engine's material showcase.
+
 The [young residents](docs/young-residents.md) are children and teenagers on the adults' rig, always dressed, with 21 face morph targets and a slider page.
 
 The [generic human bodies](docs/humanoid-bodies.md) (`humanoid-body-male`, `humanoid-body-female`) are the Ranger figures without clothes: the Universal Base Characters bodies in underwear on the Ranger's rig, split into body regions, with its clips, sockets, face, physique and hair. The [humanoid garment library](docs/humanoid-clothing.md) (`humanoid-clothing`) dresses them: garment meshes fitted once to their one rig and both bodies, with material zones (the Ranger and Peasant outfits so far), reusable tileable textures per material family and a colour palette, three independent axes an item combines.
