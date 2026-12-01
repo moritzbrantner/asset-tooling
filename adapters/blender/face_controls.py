@@ -16,6 +16,9 @@ above the brows, the ears and back of the head, and the neck where the head part
 hoods, the head sockets and the garments keep fitting; the recipe fails if a key moves those vertices. Lid and socket
 skin near an eyeball keeps its distance from the eyeball's centre (or moves with the eyeball for the eye controls), so
 lids slide over the eye instead of cutting into it. No randomness is used.
+
+The optional argument ``figure`` (``male``, the default, or ``female``, #855) scales each control by its
+``FIGURE_GAIN`` on top of the shared ``GAIN``, so each head keeps its own reviewed range with the same fields.
 """
 import math
 
@@ -64,11 +67,19 @@ GAIN = {
     "eyeLids": 1.5, "noseBridge": 1.8, "noseWidth": 1.6, "noseLength": 1.6, "noseTip": 1.6, "mouthWidth": 2.2,
     "upperLip": 1.6, "lowerLip": 1.6, "mouthCorners": 1.3,
 }
+# The female head's own range (#855), a factor on GAIN: a softer heavy jaw, brow ridge and square chin so their ends
+# stay within the established semi-realistic style, and a little more lip and eye range.
+FIGURE_GAIN = {
+    "male": {},
+    "female": {"jawAngle": .75, "browRidge": .7, "chinWidth": .8, "faceWidth": .9, "noseWidth": .85, "upperLip": 1.15,
+               "lowerLip": 1.15, "eyeSize": 1.1},
+}
 
 
 def validate(p, inputs):
-    if type(p) is not dict or set(p) != {"schemaVersion"} or p["schemaVersion"] != 1 or type(p["schemaVersion"]) is not int:
-        raise ValueError("face controls require exactly schemaVersion 1")
+    if type(p) is not dict or not {"schemaVersion"} <= set(p) <= {"schemaVersion", "figure"} or p["schemaVersion"] != 1 \
+            or type(p["schemaVersion"]) is not int or p.get("figure", "male") not in FIGURE_GAIN:
+        raise ValueError("face controls take schemaVersion 1 and an optional figure, male or female")
     if set(inputs) != {"source", "face"}:
         raise ValueError("face controls take exactly the declared inputs source and face")
 
@@ -89,7 +100,7 @@ def plateau(p, centre, inner, outer):
     return smooth((outer - (p - centre).length) / (outer - inner))
 
 
-def control_fields(lm, brow_top, brows):
+def control_fields(lm, brow_top, brows, figure="male"):
     """For every control, ``field(p, kind, sign) -> q`` in rest model space; ``kind`` is head, eyes or brows and
     ``sign`` -1 for the lower and +1 for the upper target."""
     s, tip, mouth, chin = lm["scale"], lm["tip"], lm["mouth"], lm["chin"]
@@ -313,7 +324,7 @@ def control_fields(lm, brow_top, brows):
                 return p.copy()
             if kind == "head" and control in BROW_ONLY:
                 return p.copy()
-            q = p + (field(p, kind, sign) - p) * GAIN[control]
+            q = p + (field(p, kind, sign) - p) * GAIN[control] * FIGURE_GAIN[figure].get(control, 1.0)
             if control not in EYE_CONTROLS and (kind == "head" or (kind == "brows" and not is_brow(p))):
                 q = keep_on_eyeball(p, q)
             return p + (q - p) * guard(p)
@@ -365,11 +376,11 @@ def brows_of(brows, eye_z, scale):
     return is_brow, centre
 
 
-def add_keys(head, eyes, brows, face):
+def add_keys(head, eyes, brows, face, figure="male"):
     """Adds a Basis and every control's two keys to the three meshes; returns the landmarks and displacement maxima."""
     lm = face["landmarks"](head, eyes)
     brow_top = max(p.z for p in world_points(brows))
-    fields = control_fields(lm, brow_top, brows_of(brows, lm["eyes"][0].z, lm["scale"]))
+    fields = control_fields(lm, brow_top, brows_of(brows, lm["eyes"][0].z, lm["scale"]), figure)
     stats = {}
     for obj, kind in ((head, "head"), (eyes, "eyes"), (brows, "brows")):
         if obj.data.shape_keys:
@@ -417,7 +428,8 @@ def generate(output_path, arguments, inputs):
         raise ValueError(f"the head part must hold Eyes, Eyebrows and one head mesh, not {sorted(meshes)}")
     eyes, brows = meshes.pop("Eyes"), meshes.pop("Eyebrows")
     (head,) = meshes.values()
-    lm, brow_top, stats = add_keys(head, eyes, brows, face)
+    figure = arguments.get("figure", "male")
+    lm, brow_top, stats = add_keys(head, eyes, brows, face, figure)
     fixed = fixed_vertices(head, lm, brow_top)
     points = world_points(head)
     for block in head.data.shape_keys.key_blocks[1:]:

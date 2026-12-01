@@ -51,6 +51,19 @@ FACES = [
     {"label": "weathered", "preset": "face.preset.weathered", "tone": .6, "iris": "iris.brown",
      "overlays": {"overlay.wrinkles": 1, "overlay.scar.lip": 1, "overlay.scar.nose": 1}, "hair": "hair.balding", "tint": "tint.grey"},
 ]
+MALE_FACES = list(FACES)
+# The woman's eight faces (#855): her presets, her own hairstyles, and the garment library's helm and hood.
+FEMALE_FACES = [
+    {"label": "neutral", "controls": {}, "features": [], "tone": .2, "iris": "iris.brown", "overlays": {}, "hair": "hair.long", "tint": "tint.brown"},
+    {"label": "soft", "preset": "face.preset.soft", "tone": .1, "iris": "iris.blue", "overlays": {"overlay.freckles": .7}, "hair": "hair.buns", "tint": "tint.blond"},
+    {"label": "elegant", "preset": "face.preset.elegant", "tone": .5, "iris": "iris.green", "overlays": {}, "hair": "hair.long", "tint": "tint.black"},
+    {"label": "fierce", "preset": "face.preset.fierce", "tone": .7, "iris": "iris.amber", "overlays": {"overlay.scar.brow": 1}, "garment": "humanoid-clothing.plate.helm", "tint": "tint.black"},
+    {"label": "round", "preset": "face.preset.round", "tone": .9, "iris": "iris.hazel", "overlays": {}, "hair": "hair.buns", "tint": "tint.black"},
+    {"label": "regal", "preset": "face.preset.regal", "tone": .3, "iris": "iris.grey", "overlays": {}, "garment": "humanoid-clothing.hood", "tint": "tint.brown"},
+    {"label": "youthful", "preset": "face.preset.youthful", "tone": .15, "iris": "iris.blue", "overlays": {"overlay.freckles": .45}, "hair": "hair.long", "tint": "tint.blond"},
+    {"label": "weathered", "preset": "face.preset.weathered", "tone": .6, "iris": "iris.brown",
+     "overlays": {"overlay.wrinkles": 1, "overlay.scar.cheek": 1}, "hair": "hair.buns", "tint": "tint.grey"},
+]
 SPACING = 1.2
 # Per figure: the turntable's hair and helmet halves, and the animation check's hair.
 TURNTABLE = {
@@ -518,6 +531,8 @@ def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     info = attachments()
+    # Faces of the figure the release holds (FACES is read everywhere below).
+    FACES[:] = FEMALE_FACES if info["appearance"]["character"].endswith(".female") else MALE_FACES
     if mode in ("sheets", "all"):
         sheets(out, info)
     if mode in ("video", "all"):

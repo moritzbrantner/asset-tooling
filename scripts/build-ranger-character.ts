@@ -49,9 +49,9 @@ import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Im
 import { sha256Bytes } from "../src/hash.js";
 import { ARMOR_CLASS_HOODS, ARMOR_CLASS_MATERIAL, ARMOR_FACTION, ARMOR_FACTION_KITS, ARMOR_GREY_SKIN_KITS, ARMOR_KIT_LABELS, ARMOR_FEMALE_OUTFIT_KITS, ARMOR_OUTFIT_KITS, createArmorAssetSpec, readArmorRecipeSource, type ArmorKit, type ArmorOutfitKit, type ArmorOutput } from "../src/armor-recipes.js";
 import { FACE_MORPH_NODES, addFaceVariants, applyFaceVariants, faceAppearance } from "../src/face-variants.js";
-import { FACE_COMPLEXION_ENTRY, applyFaceControls, authorFaceControls, buildFaceComplexion, faceComplexionAppearance, faceControlsAppearance } from "../src/face-controls.js";
+import { FACE_COMPLEXION_ENTRY, applyFaceControls, authorFaceControls, buildFaceComplexion, faceComplexionAppearance, faceControlsAppearance, overlayAgesAppearance } from "../src/face-controls.js";
 import { RANGER_OUTFIT_CHAINS, applySecondaryChains, type SecondaryChain } from "../src/humanoid-secondary.js";
-import { VARIETY_BEARDS, VARIETY_HAIRSTYLES, VARIETY_HEAD_SKIN_ENTRY, VARIETY_SKIN_MATERIALS, VARIETY_SKIN_TONES, applyVarietyKeys, authorVarietyKeys, buildHeadSkins, varietyAppearance, physiqueAppearance } from "../src/male-variety.js";
+import { VARIETY_BEARDS, VARIETY_HAIRSTYLES, VARIETY_HEAD_SKIN_ENTRY, VARIETY_SKIN_MATERIALS, VARIETY_AGES, VARIETY_SKIN_TONES, applyVarietyKeys, authorVarietyKeys, buildHeadSkins, varietyAppearance, physiqueAppearance } from "../src/male-variety.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
 import {
   RANGER_APPEARANCE, RANGER_FEMALE_SOCKETS_DESCRIPTOR, RANGER_FIGURES, RANGER_HAIR_TINTS, RANGER_HEAD_RECIPE, RANGER_HIPS, RANGER_MEMBERS,
@@ -885,12 +885,12 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
   // rig, armour fit target and level-of-detail source; the shipped characters carry the morph targets.
   log("face variants: shape keys in Blender (adapters/blender/face_variants.py), morph targets onto the head part (#348)");
   const face = await addFaceVariants(root, head, bundleKey);
-  // #854: the generic male body adds the continuous facial controls after the face options, and the complexion entry.
-  const faceCustomization = product === "body" && figure === "male";
+  // #854/#855: the generic bodies add the continuous facial controls after the face options, and the complexion entry.
+  const faceCustomization = product === "body";
   let faceControls: Awaited<ReturnType<typeof authorFaceControls>> | undefined;
   if (faceCustomization) {
     log("face controls: paired shape keys in Blender (adapters/blender/face_controls.py), morph targets after the face options (#854)");
-    faceControls = await authorFaceControls(root, head, bundleKey);
+    faceControls = await authorFaceControls(root, head, bundleKey, figure);
     face.glb = (await applyFaceControls(root, face.glb, faceControls.authored)).glb;
   }
   const composedFace = await onRig(outfit, face.glb, body);
@@ -1303,12 +1303,12 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
           variants: [RANGER_BUNDLE_VARIANT, "skin.light", ...kits.flatMap((kit) => kit.variants.map(({ variant }) => variant))],
         }),
         // #854: the continuous controls (paired targets on the same nodes) and the whole-face presets.
-        ...(faceCustomization ? faceControlsAppearance() : {}),
+        ...(faceCustomization ? faceControlsAppearance(figure) : {}),
       },
       // #854: continuous skin tone, iris colours and the overlay marks of the `skin.complexion` entry.
       ...(complexion ? { complexion: faceComplexionAppearance({
         eyeMaterial: materialOf(characterDocument, "Eyes"), headMaterial: materialOf(characterDocument, FACE_MORPH_NODES[figure][0]),
-        ...(figure === "male" ? { skinTones: { skin: "skin.light", materials: VARIETY_SKIN_MATERIALS, tones: VARIETY_SKIN_TONES } } : {}),
+        skinTones: { skin: "skin.light", materials: figure === "male" ? VARIETY_SKIN_MATERIALS : [materialOf(characterDocument, FACE_MORPH_NODES.female[0])], tones: VARIETY_SKIN_TONES },
       }) } : {}),
       // #380: ages, builds, heights, skin tones and the painted head skins.
       ...(figure === "male" ? varietyAppearance({
@@ -1321,6 +1321,11 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
           entries: [...kits.map((kit) => `armor.${kit.kit}`), ...hair.map((item) => item.key)],
           head: FACE_MORPH_NODES.female[0], eyebrows: look.eyebrows }).builds,
         heights: { min: .91, max: 1.09, default: 1, apply: "uniform root scale" },
+        // #855: her skin tones and ages (the age keys she carries, with the wrinkle overlay instead of painted skins).
+        ...(complexion ? {
+          skinTones: { skin: "skin.light", materials: [materialOf(characterDocument, FACE_MORPH_NODES.female[0])], tones: VARIETY_SKIN_TONES.map((tone) => ({ ...tone, baseColorFactor: [...tone.baseColorFactor] })) },
+          ages: overlayAgesAppearance({ ages: VARIETY_AGES, variants: [RANGER_BUNDLE_VARIANT, "skin.light"], head: FACE_MORPH_NODES.female[0], eyebrows: look.eyebrows }),
+        } : {}),
       } : {}),
       stature: { meters: round4(statureMeters), ofMale: round4(statureMeters / maleStature),
         apply: "the rest height, hood off; fit every figure with one scale (collision height over the man's stature) so ofMale is kept" },
