@@ -135,6 +135,10 @@ The craft stations and shop signs from `spit-roast` down ([#703](https://github.
 
 The numbers are from the build of 2026-10-24, the farmstead dressing, the village machinery and the craft stations from the builds of 2026-11-16. The descriptor carries the measured values of each build. The budgets in `SETTLEMENT_TRIANGLE_BUDGET` are for the Greyhaven camera (12 m, 0.42 rad pitch, 50° fov).
 
+## Board faces
+
+The plank faces of the crates are laid to whole boards ([#868](https://github.com/moritzbrantner/asset-tooling/issues/868)). These are the body of `build_crate`, used by `crate`, `crate-stack`, `stall`, `cart` and `stall-awning`, and the floor and side slats of `apple-crate`. `board_faces` starts each face's V (across the grain) at the face's own edge and stretches it to the nearest whole number of 12.5 cm boards (`BOARD`), so a board texture's boards start and end on the crate's edges. U keeps the Builder's grain direction, metres-per-tile scale and per-part offset. Frame, posts, rims and braces keep the Builder's UVs. The change alters only those six props' UVs: their triangles, bounds and descriptor stay the same, and every other prop's bytes are unchanged.
+
 ## Frame
 
 - **Units and axes:** metres, +Y up, right-handed.

@@ -1,6 +1,6 @@
 // Pilot: procedural wood on settlement crates (docs/procedural-materials.md#pilot-settlement-crates). Opt-in and local:
 //   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-crates.ts --out <directory>
-// Builds `crate`, `crate-stack` and `apple-crate` with the unchanged settlement recipe and spec (the release's own
+// Builds `crate`, `crate-stack` and `apple-crate` with the settlement recipe and spec as the release does (the release's own
 // bytes), then derives a `procedural-wood` variant of each by swapping the images of the `outpost-wood` and
 // `outpost-timber` materials for procedural presets (src/procedural-materials.ts). Nothing else in the GLB changes:
 // geometry, UVs (the Builder's grain-aligned, 1 m per tile), samplers, factors and the other materials stay as built.
@@ -121,7 +121,7 @@ export async function buildProceduralCrates({ outDir, log = () => {} }: { outDir
   const procedural: Variant = { name: PILOT_VARIANT, assets: [], reviewGlbs: {} };
   const swappedMaterials: Record<string, string[]> = {};
   for (const prop of PILOT_PROPS) {
-    log(`generate ${prop} (the settlement-props recipe and spec, unchanged)`);
+    log(`generate ${prop} (the settlement-props recipe and spec, as released)`);
     const built = await buildKitPart(root, {
       workspace: path.join(root, "settlement", prop),
       files: { "settlement_props.py": source.bytes, "outpost.py": outpost.bytes, "kit_common.py": common.bytes },

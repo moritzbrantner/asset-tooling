@@ -78,7 +78,7 @@ ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-crates.ts --o
 <blender 5.2.2> -b --factory-startup -P scripts/review-procedural-crates.py -- --pilot <directory> --out review/procedural-crates
 ```
 
-[`scripts/build-procedural-crates.ts`](../scripts/build-procedural-crates.ts) builds the three props with the settlement recipe and spec unchanged, so they are the release's own GLBs. It then swaps the images of two materials for procedural presets in the same texture slots:
+[`scripts/build-procedural-crates.ts`](../scripts/build-procedural-crates.ts) builds the three props with the settlement recipe and spec, so they are the release's own GLBs. It then swaps the images of two materials for procedural presets in the same texture slots:
 
 | Material | Kit today | Pilot preset |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Both presets are 512² at 1 m per tile, which is the Builder's UV scale (`TILE` 
 
 The cost is three more textures, because wood and timber stop sharing one set. Draw calls and materials stay the same. In the whole `settlement-props` release, whose nine kit textures take 3.0 MiB, the same switch would add 1.0 MiB. That puts the release at its 4 MB texture-memory budget with almost nothing to spare.
 
-Review images in [`review/procedural-crates/`](../review/procedural-crates/), current on the left and procedural on the right: `game.jpg` from the Greyhaven game camera (12 m, 0.42 rad pitch, 50°) and `close.jpg` from 3.6 m. Both are rendered with Cycles on the CPU over a stand-in ground. At the game camera, the procedural slats' seams read clearly, while the kit's wood reads as one plain surface. The slats are equal in the texture, but the Builder's UVs (1 m per tile, offset at random per part) are not aligned to each face, so the slat at a face's edge can be cut narrower. Aligning them would mean face-aligned UVs in the recipe, which the pilot leaves alone.
+Review images in [`review/procedural-crates/`](../review/procedural-crates/), current on the left and procedural on the right: `game.jpg` from the Greyhaven game camera (12 m, 0.42 rad pitch, 50°) and `close.jpg` from 3.6 m. Both are rendered with Cycles on the CPU over a stand-in ground. At the game camera, the procedural slats' seams read clearly, while the kit's wood reads as one plain surface. The recipe lays each crate plank face to whole boards (`board_faces` in `settlement_props.py`, [settlement props](settlement-props.md#board-faces)), so the slats start and end on the face's edges.
 
 `test/blender/kits/procedural-crates.test.ts` checks that only the wood and timber images change and that a rebuild gives the same GLB bytes. Not verified: the variant has not been seen in mmorpg or render-engine.
 

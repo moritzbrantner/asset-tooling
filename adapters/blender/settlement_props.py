@@ -197,6 +197,28 @@ def slab(b, lo, hi, mat, key, grain=None):
     return b.box(lo, hi, mat, key, grain)
 
 
+# The board width a crate's plank faces are laid to (#868): every such face spans whole boards across its grain.
+BOARD = 0.125
+
+
+def board_faces(b, faces, mat="wood"):
+    """Lay the UVs of a crate's plank ``faces`` to the face: V (across the grain) runs from the face's own edge and is
+    stretched to the nearest whole number of ``BOARD`` boards, so a board texture's boards start and end on the face's
+    edges. U keeps the Builder's grain direction, scale and per-part offset, so neighbouring crates still differ."""
+    tile = K["TILE"].get(mat, 1.0)
+    for f in faces:
+        loops = list(f.loops)
+        vs = [loop[b.uv].uv[1] for loop in loops]
+        v0, span = min(vs), max(vs) - min(vs)
+        if span <= 0:
+            continue
+        scale = max(1, round(span * tile / BOARD)) * BOARD / tile / span
+        for loop in loops:
+            u, v = loop[b.uv].uv
+            loop[b.uv].uv = (u, (v - v0) * scale)
+    return faces
+
+
 def tilted(b, center, rx, ry, fn):
     """Build with ``fn`` about the origin, then turn by ``rx`` about X and ``ry`` about Y and move to ``center``."""
     m = Matrix.Translation(Vector(center)) @ Matrix.Rotation(ry, 4, "Y") @ Matrix.Rotation(rx, 4, "X")
@@ -225,7 +247,7 @@ def build_crate(b, origin=(0, 0, 0), size=0.7, key="crate"):
     def at(lo, hi):
         return (lo[0] + ox, lo[1] + oy, lo[2] + oz), (hi[0] + ox, hi[1] + oy, hi[2] + oz)
     # Plank body, inset behind the frame.
-    b.box(*at((-h + 0.02, 0.0, -h + 0.02), (h - 0.02, s, h - 0.02)), "wood", f"{key}/body", grain=(1, 0, 0))
+    board_faces(b, b.box(*at((-h + 0.02, 0.0, -h + 0.02), (h - 0.02, s, h - 0.02)), "wood", f"{key}/body", grain=(1, 0, 0)))
     for x in (-h, h - t):  # corner posts
         for z in (-h, h - t):
             b.box(*at((x, 0, z), (x + t, s, z + t)), "timber", f"{key}/post{x}{z}", grain=(0, 1, 0))
@@ -1334,15 +1356,17 @@ def fruit(b, center, radius, mat, key):
         b, [(0, 0), (radius * 0.3, radius * 0.85), (radius, radius), (radius * 1.7, radius * 0.75), (radius * 1.9, 0)], 5, mat, key, phase=rnd(key, "p")))
 
 
-def open_box(b, lo, hi, t, mat, key, slats=1):
-    """An open-topped plank box from ``lo`` to ``hi`` with walls ``t`` thick; ``slats`` > 1 gaps the long walls."""
+def open_box(b, lo, hi, t, mat, key, slats=1, boards=False):
+    """An open-topped plank box from ``lo`` to ``hi`` with walls ``t`` thick; ``slats`` > 1 gaps the long walls.
+    ``boards`` lays the floor's and long walls' UVs to whole boards (``board_faces``)."""
     (x0, y0, z0), (x1, y1, z1) = lo, hi
-    b.box((x0, y0, z0), (x1, y0 + t, z1), mat, f"{key}/floor", grain=(1, 0, 0))
+    laid = board_faces if boards else (lambda b, faces: faces)
+    laid(b, b.box((x0, y0, z0), (x1, y0 + t, z1), mat, f"{key}/floor", grain=(1, 0, 0)))
     gap = (y1 - y0 - t) / slats
     for k in range(slats):
         ya, yb = y0 + t + k * gap, y0 + t + (k + 1) * gap - (0.025 if slats > 1 and k < slats - 1 else 0)
         for z in ((z0, z0 + t), (z1 - t, z1)):
-            b.box((x0, ya, z[0]), (x1, yb, z[1]), mat, f"{key}/long{k}{z[0]}", grain=(1, 0, 0))
+            laid(b, b.box((x0, ya, z[0]), (x1, yb, z[1]), mat, f"{key}/long{k}{z[0]}", grain=(1, 0, 0)))
     for x in ((x0, x0 + t), (x1 - t, x1)):
         b.box((x[0], y0 + t, z0 + t), (x[1], y1, z1 - t), "timber", f"{key}/end{x[0]}", grain=(0, 0, 1))
 
@@ -1420,7 +1444,7 @@ def build_apple_crate(part, col, root):
     """A slatted 0.6 x 0.4 m apple crate heaped with red, yellow and green apples, a few rolled out in front."""
     b = K["Builder"](f"settlement.{part}.mesh")
     hw, hd, h = 0.3, 0.2, 0.34
-    open_box(b, (-hw, 0, -hd), (hw, h, hd), 0.022, "wood", "applecrate/box", slats=3)
+    open_box(b, (-hw, 0, -hd), (hw, h, hd), 0.022, "wood", "applecrate/box", slats=3, boards=True)
     b.box((-hw + 0.022, 0.022, -hd + 0.022), (hw - 0.022, h - 0.06, hd - 0.022), "soil", "applecrate/fill")
     colours = ("dye", "dye", "horn", "leaf")
     k = 0

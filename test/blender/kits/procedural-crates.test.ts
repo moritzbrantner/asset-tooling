@@ -1,6 +1,6 @@
 // Pilot: procedural wood on settlement crates (docs/procedural-materials.md#pilot-settlement-crates). The opt-in
-// `procedural-wood` variant swaps only the wood and timber images of the unchanged settlement-props GLBs, keeps
-// triangles, UVs, samplers and the timber tint, and rebuilds to the same bytes. The build skips unless
+// `procedural-wood` variant swaps only the wood and timber images of the settlement-props GLBs, keeps triangles,
+// UVs, samplers and the timber tint, and rebuilds to the same bytes; the crates' plank faces are laid to whole boards. The build skips unless
 // ASSET_TOOLING_BLENDER names Blender 5.2.2.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -45,6 +45,16 @@ test("the procedural-wood variant swaps only the crates' wood images and rebuild
         const swapped = name in PILOT_PRESETS;
         assert.equal(a[name]!.getBaseColorTexture()?.getName() === m.getBaseColorTexture()?.getName(), !swapped, `${prop}/${name}`);
         if (swapped) assert.equal(a[name]!.getBaseColorTexture()!.getName(), `${PILOT_PRESETS[name]}-color`);
+      }
+      // The recipe lays each plank face to whole 12.5 cm boards (board_faces in settlement_props.py), so every board
+      // V coordinate is a multiple of a board: the slats start and end on the face's edges.
+      for (const primitive of before!.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives())) {
+        if (primitive.getMaterial()?.getName() !== "outpost-wood") continue;
+        const uv = primitive.getAttribute("TEXCOORD_0")!.getArray()!;
+        for (let i = 1; i < uv.length; i += 2) {
+          const boards = uv[i]! / 0.125;
+          assert.ok(Math.abs(boards - Math.round(boards)) < 1e-3, `${prop}: board V ${uv[i]} is not on a board edge`);
+        }
       }
       // Geometry and UVs are the recipe's own.
       const prims = (doc: typeof before) => doc!.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives());
