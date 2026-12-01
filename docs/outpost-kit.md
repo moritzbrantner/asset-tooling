@@ -137,15 +137,16 @@ The bundle ships no baked wear variants: each would be one more material, and a 
 
 ### Wear masks
 
-The `outpost.kit.wear-masks` entry holds one 1 m quad per texture, whose material `outpost-wear-<texture>` (`plaster`, `wood`, `stone`, `shingle`, `slate`) carries the texture's mask as its base colour. The mask tiles exactly like its texture, so a shader samples it with the module's own UVs. It is data, not colour: linear RGB, KTX2 UASTC. A consumer reads it without the sRGB decode a base colour would get. Timber and planks use the `wood` mask, and slate roofs use the `slate` mask.
+The `outpost.kit.wear-masks` entry holds one 1 m quad per texture, whose material `outpost-wear-<texture>` (`plaster`, `wood`, `stone`, `shingle`, `slate`) carries the texture's mask as its base colour. The mask tiles exactly like its texture, so a shader samples it with the module's own UVs. It is data, not colour: linear RGB (RGBA for the roof masks), KTX2 UASTC. A consumer reads it without the sRGB decode a base colour would get. Timber and planks use the `wood` mask, and slate roofs use the `slate` mask.
 
 | Channel | Meaning |
 | --- | --- |
 | R | Plaster: the wear from which the pixel shows the wattle and daub beneath; 1 means never. Roofs: the id of the pixel's roof unit, `(k + 0.5) / 64`. Wood and stone: 1. |
 
-Roof ids rather than thresholds: the roof tile repeats every metre and on every module, so any order baked into it would repeat its holes in a grid. A shader instead decides each occurrence of a unit on its own, for example by hashing `floor(id * 64)`, the tile (`floor(uv)`) and the module's placement, and drops it (dark boards, rough, little occlusion) where that hash is below 7 % of the wear. More wear then only adds holes, scattered with no pattern. Read the id with nearest filtering (`texelFetch` at level 0): filtering blends neighbouring ids at the joints.
+Roof ids rather than thresholds: the roof tile repeats every metre and on every module, so any order baked into it would repeat its holes in a grid. A shader instead decides each occurrence of a unit on its own, for example by hashing `floor(id * 64)`, the tile (`floor(uv)`) and the module's placement, and drops it where that hash is below 7 % of the wear: it blends towards the dark brown recess by A, about 0.3–0.46 × the colour in sRGB, and flattens and roughens the hole. More wear then only adds holes, scattered with no pattern. Read the id with nearest filtering (`texelFetch` at level 0): filtering blends neighbouring ids at the joints. [`review/outpost-kit/roof-dropped-*.jpg`](../review/outpost-kit/) show the pristine shingle and slate roofs dropped by such a shader (Cycles, CPU; 7 % at wear 1), left before the masks carried A (whole units turn to flat rectangles), right with it ([#883](https://github.com/moritzbrantner/asset-tooling/issues/883)).
 | G, grime | How much full wear darkens the pixel: `colour *= 1 - wear * G` (stains and rain streaks on plaster, grime elsewhere). |
 | B | Plaster: the wattle and daub beneath, from its dark rods (0) to its pale clay (1). Stone and roofs: the wear from which moss settles, earliest in the dark joints. 1 means never. Wood: 1. |
+| A | Roofs only (`shingle`, `slate`): the unit's recess, i.e. how far the pixel turns to a dark brown recess (the shadowed underlayment) if its unit goes missing (`roof_recess`). Each unit has its own shape: often a stub stays at the top, broken off along a ragged, slanting line, now and then a sliver along one side, and every visible edge is soft. Up to 0.3 is the broken piece that stays (shadowed along its break); from 0.75 is the hole, which a shader draws flat and rough. The other masks have no A. |
 
 The baked recipe also tints plaster towards a dull ochre (35 % at full wear) and greys timber (55 %); these are constants a shader applies by material, not data. The masks follow the baked wear's fields, so a shader that uses them shows the same patches, units and moss as the baked kit. It need not match the baked kit pixel for pixel.
 
@@ -158,7 +159,7 @@ Every texture ships as KTX2 (Basis Universal, `KHR_texture_basisu`, required, no
 | Base colour | ETC1S (BasisLZ) qlevel 160, sRGB |
 | ORM | ETC1S qlevel 160, linear |
 | Normal | UASTC quality 2, Zstandard 18, linear |
-| Wear mask | UASTC quality 2, Zstandard 18, linear: its channels are independent thresholds that ETC1S's shared endpoints would smear together |
+| Wear mask | UASTC quality 2, Zstandard 18, linear (RGBA for the roofs): its channels are independent thresholds that ETC1S's shared endpoints would smear together |
 
 A GPU transcodes Basis to a block format of at most 1 byte per texel (BC7, ASTC or ETC2), a quarter of what RGBA8 needs. In three.js, register `KTX2Loader` with the `GLTFLoader`. A native client without a Basis transcoder cannot read the bundle. The 20 textures are about 2.1 MB, and the tar is about 2.6 MB.
 

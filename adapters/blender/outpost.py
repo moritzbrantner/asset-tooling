@@ -206,6 +206,61 @@ def unit_rank(value):
     return rank[np.searchsorted(units, value)], len(units)
 
 
+def roof_units(size, rows, seed, widths):
+    """Per pixel of a roof tile: where it sits in its unit, as ``stones`` lays them out (the same random draws):
+    across the unit in [0, 1] (``lu``), the unit's width in metres, down the course in [0, 1] (``fy``, 0 at its top
+    edge) and the unit's per-unit value."""
+    ys = np.arange(size) / size
+    xs = np.arange(size) / size
+    state = np.random.RandomState(seed)
+    row = np.minimum((ys * rows).astype(int), rows - 1)
+    fy = np.broadcast_to((ys * rows - row)[:, None], (size, size))
+    lu, width, value = np.zeros((size, size)), np.zeros((size, size)), np.zeros((size, size))
+    for r in range(rows):
+        cuts = [0.0]
+        while cuts[-1] < 1.0:
+            cuts.append(cuts[-1] + widths[0] + state.rand() * (widths[1] - widths[0]))
+        cuts = np.array(cuts) / cuts[-1]
+        u = (xs + state.rand()) % 1.0
+        k = np.minimum(np.searchsorted(cuts, u, side="right") - 1, len(cuts) - 2)
+        vals = state.rand(len(cuts))
+        mask = row == r
+        lu[mask] = ((u - cuts[k]) / (cuts[k + 1] - cuts[k]))[None, :]
+        width[mask] = (cuts[k + 1] - cuts[k])[None, :]
+        value[mask] = vals[k][None, :]
+    return lu, width, fy, value
+
+
+RECESS_STUB, RECESS_HOLE = 0.3, 0.75   # the roof wear mask's A: the broken piece that stays, the hole
+
+
+def smooth(e0, e1, v):
+    t = np.clip((v - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def roof_recess(size, seed, widths, rows):
+    """The roof wear mask's A: how far each pixel turns to the dark brown recess (the shadowed underlayment) if its
+    unit goes missing, so a shader drops any occurrence of a unit with a broken outline rather than a flat rectangle.
+    Each unit has its own shape: often a stub stays at the top, broken off along a ragged, slanting line, now and then
+    a sliver along one side, and every visible edge is soft. Up to ``RECESS_STUB`` is the piece that stays (shadowed
+    along its break), from ``RECESS_HOLE`` the hole. As the material generator's roof family (src/procedural-materials.ts)."""
+    lu, width, fy, value = roof_units(size, rows, seed, widths)
+    rank, count = unit_rank(value)
+    r = np.random.RandomState(seed + 14).rand(count, 6)[rank]
+    nz = fbm(size, 48, 2, seed + 15) * 2 - 1
+    low = fbm(size, 12, 2, seed + 16) * 2 - 1
+    stub = np.where(r[..., 2] < 0.3, 0.0, 0.12 + 0.4 * r[..., 0])
+    brk = np.where(stub > 0, np.clip(stub + (r[..., 1] - 0.5) * 0.5 * (lu - 0.5) + 0.04 * nz, 0, 0.6), 0.0)
+    sliver = np.where(r[..., 3] < 0.4, (0.12 + 0.25 * r[..., 4]) * (1 + 0.25 * low), 0.0)
+    across = np.where(r[..., 5] < 0.5, lu - sliver, 1 - lu - sliver)
+    hole = (fy >= brk) & (across > 0)
+    nearest = np.minimum(np.minimum(np.minimum(lu, 1 - lu), across) * width, np.minimum(1 - fy, fy - brk) / rows)
+    inner = smooth(0, 0.02 + 0.03 * r[..., 1], nearest + 0.008 * nz)
+    piece = RECESS_STUB * (0.4 + 0.6 * (1 - smooth(0, 0.01, np.maximum((brk - fy) / rows, -across * width))))
+    return np.where(hole, RECESS_HOLE + (1 - RECESS_HOLE) * inner, piece)
+
+
 def plaster_fall(size):
     """The field plaster falls away along: a pixel has fallen once it exceeds ``0.8 - 0.2 * wear``."""
     return fbm(size, 3, 4, 1201) * 0.65 + fbm(size, 12, 3, 1211) * 0.35
@@ -299,6 +354,7 @@ def wear_mask(name):
     - G, grime: how much full wear darkens the pixel (rain streaks and stains, grime).
     - B, plaster: the wattle and daub beneath, from its dark rods (0) to its pale clay (1). Stone and roofs:
       the wear from which moss settles; 1 never. Wood: 1.
+    - A, roofs only (RGBA): the unit's recess (``roof_recess``). The other masks are RGB.
     """
     size = TEXTURE
     reveal, moss = np.ones((size, size)), np.ones((size, size))
@@ -321,13 +377,33 @@ def wear_mask(name):
             if count > UNIT_IDS:
                 raise ValueError(f"{name}: {count} roof units do not fit {UNIT_IDS} ids")
             reveal = (rank + 0.5) / UNIT_IDS
+            recess = roof_recess(size, seed, widths, rows)
         lum = texture_maps(name)[0].mean(axis=-1)
         dark = np.clip((0.55 - lum / max(lum.max(), 1e-6)) * 2.5, 0, 1)
         # ``weathered``'s moss at full wear, as the wear it starts from: the more, the sooner.
         full = np.clip((fbm(size, 5, 4, 1121) - 0.32) * 4, 0, 1) * (0.35 + 0.65 * dark)
         moss = 1 - full
         grime = grime * 0.12
+        if name in ROOF_MAPS:
+            return np.clip(np.stack([reveal, grime, moss, recess], -1), 0, 1)
     return np.clip(np.stack([reveal, grime, moss], -1), 0, 1)
+
+
+def make_mask_image(name, pixels):
+    """``make_image`` for a wear mask, which may carry an A channel of data: RGBA, unpremultiplied, Non-Color."""
+    if pixels.shape[-1] == 3:
+        return make_image(name, pixels, False)
+    size = pixels.shape[0]
+    image = bpy.data.images.get(name)
+    if image is not None:
+        bpy.data.images.remove(image)
+    image = bpy.data.images.new(name, size, size, alpha=True)
+    image.colorspace_settings.name = "Non-Color"
+    image.alpha_mode = "CHANNEL_PACKED"
+    image.pixels.foreach_set(pixels[::-1].astype(np.float32).ravel())  # Blender rows run bottom-up
+    image.file_format = "PNG"
+    image.pack()
+    return image
 
 
 WEAR_TEXTURES = ("plaster", "wood", "stone", "shingle", "slate")
@@ -348,7 +424,7 @@ def build_wear_masks(collection):
         nodes, links = mat.node_tree.nodes, mat.node_tree.links
         bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
         tex = nodes.new("ShaderNodeTexImage")
-        tex.image = make_image(f"outpost-wear-{name}", wear_mask(name), False)
+        tex.image = make_mask_image(f"outpost-wear-{name}", wear_mask(name))
         links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
         mesh.materials.append(mat)
         corners = [to_blender((index * 1.5 + x, 0, -y)) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
