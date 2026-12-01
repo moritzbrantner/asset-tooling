@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"roof.shingle.worn","label":"Shingle roof (Outpost parity), worn","family":"roof","seed":811,"size":512,"metresPerTile":1,"params":{"pattern":"shingle","normalStrength":1.15,"moss":1,"grime":1,"missing":1}}

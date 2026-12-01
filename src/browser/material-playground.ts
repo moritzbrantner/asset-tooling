@@ -19,7 +19,7 @@ import { GARMENT_PALETTE, GARMENT_TEXTURES } from "../../scripts/humanoid-clothi
 import examples from "../../review/humanoid-clothing/examples.json";
 
 type Shape = "sphere" | "drape" | "plane" | "figure" | "ground";
-type Channel = "look" | "baseColor" | "neutral" | "normal" | "roughness" | "metallic" | "height";
+type Channel = "look" | "baseColor" | "neutral" | "normal" | "roughness" | "metallic" | "height" | "wearMask";
 interface State {
   preset: MaterialPreset;
   tint: string;
@@ -45,7 +45,7 @@ const availableReferences = new Map((extracted?.references ?? []).map((r) => [r.
 const items = (examples as { items: ExampleItem[] }).items;
 
 const SHAPES: Record<Shape, string> = { sphere: "Sphere", drape: "Draped cloth", plane: "Flat swatch", figure: "On the body (garment library)", ground: "Ground patch, game camera" };
-const CHANNELS: Record<Channel, string> = { look: "As drawn (tinted)", baseColor: "Base colour", neutral: "Neutral shading", normal: "Normal", roughness: "Roughness", metallic: "Metallic", height: "Height" };
+const CHANNELS: Record<Channel, string> = { look: "As drawn (tinted)", baseColor: "Base colour", neutral: "Neutral shading", normal: "Normal", roughness: "Roughness", metallic: "Metallic", height: "Height", wearMask: "Wear mask (unit id, grime, moss; A, the recess, not shown)" };
 const FAMILY_TINT: Record<MaterialFamily, string> = { cloth: "undyed", leather: "tan", metal: "iron", wood: "undyed", stone: "undyed", ground: "undyed" };
 const ZONE_FAMILY: Record<string, "cloth" | "leather" | "metal"> = { cloth: "cloth", trim: "cloth", lining: "cloth", patch: "cloth", leather: "leather", sole: "leather", metal: "metal" };
 const isGarment = (family: MaterialFamily) => Boolean(MATERIAL_FAMILY_SPECS[family].garmentFamily);
@@ -171,7 +171,11 @@ function setMaps(next: MaterialMaps) {
   procTextures?.base.dispose(); procTextures?.neutral?.dispose(); procTextures?.normal.dispose(); procTextures?.orm.dispose();
   maps = next;
   const canvases: Record<string, HTMLCanvasElement> = {};
-  for (const key of ["baseColor", "neutral", "normal", "roughness", "metallic", "height", "orm"] as const) { const px = next[key]; if (px) canvases[key] = canvasOf(px, next.size); }
+  for (const key of ["baseColor", "neutral", "normal", "roughness", "metallic", "height", "orm", "wearMask"] as const) {
+    // The wear mask's A is the roof units' recess, data rather than coverage: shown opaque.
+    const px = key === "wearMask" && next[key] ? next[key].map((x, i) => (i % 4 === 3 ? 255 : x)) : next[key];
+    if (px) canvases[key] = canvasOf(px, next.size);
+  }
   procTextures = {
     base: textureOf(canvases.baseColor!, true), neutral: canvases.neutral ? textureOf(canvases.neutral, true) : null,
     normal: textureOf(canvases.normal!, false), orm: textureOf(canvases.orm!, false), canvases,
@@ -458,7 +462,7 @@ function renderControls() {
   options($("shape"), shapesFor(p.family).map((s) => [s, SHAPES[s]]), state.shape);
   options($("outfit"), items.map((i) => [i.id, i.label]), state.outfit);
   ($("outfit") as HTMLSelectElement).disabled = state.shape !== "figure";
-  options($("channel"), (Object.keys(CHANNELS) as Channel[]).filter((c) => c !== "neutral" || isGarment(p.family)).map((c) => [c, CHANNELS[c]]), state.channel);
+  options($("channel"), (Object.keys(CHANNELS) as Channel[]).filter((c) => (c !== "neutral" || isGarment(p.family)) && (c !== "wearMask" || p.family === "roof")).map((c) => [c, CHANNELS[c]]), state.channel);
   for (const key of ["azimuth", "elevation", "intensity"] as const) { const input = $(key) as HTMLInputElement; input.value = String(state[key]); rangeRow(input); }
   $("command").textContent = `bun scripts/build-procedural-material.ts examples/procedural-materials/presets/${p.id}.json --ktx2`;
   $("save").hidden = !server?.save;

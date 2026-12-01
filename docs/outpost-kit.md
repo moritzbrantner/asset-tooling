@@ -120,6 +120,8 @@ The kit uses five tileable PBR texture sets of 512 px each: colour (sRGB), norma
 
 Each roof course maps exactly one row of the roof texture. Each course starts at its own offset, so the shingles break joint.
 
+A procedural port of the shingle and slate textures, in the material generator's `roof` family, can be tried on `roof` and `roof-wide` as a local pilot ([procedural materials](procedural-materials.md#pilot-outpost-roof), [#870](https://github.com/moritzbrantner/asset-tooling/issues/870)). Its wear masks keep the layout below. The release still ships this recipe's textures.
+
 Glass, iron and soot are plain-colour materials. Every face has backface culling.
 
 ## Wear

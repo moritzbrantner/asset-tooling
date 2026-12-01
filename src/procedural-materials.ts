@@ -1,5 +1,5 @@
 // Procedural material textures (#860): seeded, parameterised generators for the material families the games use
-// (woven cloth, leather, metal, wood, stone and ground), as tileable base colour, normal, roughness, metallic and height.
+// (woven cloth, leather, metal, wood, stone, ground and roof shingles or slates), as tileable base colour, normal, roughness, metallic and height.
 // Contract: docs/procedural-materials.md.
 //
 // The module is pure: no Node or DOM imports, so the headless build (scripts/build-procedural-material.ts) and the
@@ -15,8 +15,8 @@ export const PROCEDURAL_MATERIAL_PRESET_SCHEMA = "procedural-material-preset-v1"
 export const MATERIAL_SIZES = [128, 256, 512, 1024, 2048] as const;
 export type MaterialSize = (typeof MATERIAL_SIZES)[number];
 
-export type MaterialFamily = "cloth" | "leather" | "metal" | "wood" | "stone" | "ground";
-export const MATERIAL_FAMILIES: readonly MaterialFamily[] = ["cloth", "leather", "metal", "wood", "stone", "ground"];
+export type MaterialFamily = "cloth" | "leather" | "metal" | "wood" | "stone" | "ground" | "roof";
+export const MATERIAL_FAMILIES: readonly MaterialFamily[] = ["cloth", "leather", "metal", "wood", "stone", "ground", "roof"];
 export type ParamValue = number | string;
 
 interface ParamBase { key: string; label: string; help: string; /** Only these values of the family's `pattern` parameter use it. */ only?: readonly string[] }
@@ -161,6 +161,29 @@ export const MATERIAL_FAMILY_SPECS: Readonly<Record<MaterialFamily, FamilySpec>>
       normalStrength(.8),
     ],
   },
+  roof: {
+    id: "roof", label: "Roof", consumer: "scenery", pattern: "pattern", defaultSize: 512, defaultMetresPerTile: 1,
+    description: "Courses of overlapping shingles or slates in staggered widths, thickest at each unit's lower edge, with per-unit ids for wear.",
+    params: [
+      choice("pattern", "Pattern", ["shingle", "slate"], "shingle", "Split wooden shingles (grain down the slope) or slates (fine cleavage)."),
+      n("courses", "Courses per tile", 1, 16, 1, 4, "Courses down the tile; each course is one row of units, its top edge towards the ridge (the top of the image)."),
+      n("widthMin", "Narrowest unit", .05, .5, .01, .11, "Narrowest unit, in tiles; each course is filled exactly with units between this and the widest."),
+      n("widthMax", "Widest unit", .05, .5, .01, .22, "Widest unit, in tiles."),
+      n("gap", "Joint", 0, .05, .001, .012, "Falloff of the joints between units, in tiles."),
+      n("taper", "Taper", 0, 1, .01, .65, "How much thicker (and lighter) a unit is at its lower edge than under the course above."),
+      n("grain", "Grain", 0, 1, .01, .15, "Wood grain down the slope (shingle) or cleavage texture (slate)."),
+      n("variation", "Tone variation", 0, 1, .01, .32, "Tone difference from unit to unit."),
+      n("tint", "Hue variation", 0, 1, .01, 0, "Warm and cool shifts from unit to unit."),
+      n("chips", "Chipped edges", 0, 1, .01, 0, "Ragged, chipped lower edges and corners."),
+      n("curl", "Curl", 0, 1, .01, 0, "Units cupping up at their edges towards the lower end."),
+      n("moss", "Moss", 0, 1, .01, 0, "Moss in the joints and along the lower edges; the wear mask's B channel is where it starts."),
+      n("grime", "Grime", 0, 1, .01, 0, "Darkening by the wear mask's grime (G channel) at this wear."),
+      n("missing", "Missing units", 0, 1, .01, 0, "Wear at which units go missing: up to 7 % of them, a dark recess, in the wear mask's id order."),
+      c("colour", "Colour", "#806b59", "Base colour (sRGB)."),
+      n("roughness", "Roughness", .4, 1, .01, .8, "Roughness of a unit's face; joints are rougher."),
+      normalStrength(1),
+    ],
+  },
 };
 
 /** A parameter preset: everything the headless build needs to reproduce a material. */
@@ -235,8 +258,24 @@ export function normalizeMaterialPreset(raw: unknown): MaterialPreset {
     }
     params[p.key] = v as ParamValue;
   }
+  if (family === "roof") {
+    if ((params.widthMax as number) < (params.widthMin as number)) throw new MaterialPresetError("Widest unit is at least the narrowest", "widthMax");
+    if (roofUnitBound(params) > ROOF_UNIT_IDS) throw new MaterialPresetError(`a roof tile holds at most ${ROOF_UNIT_IDS} units (courses × ⌈1 / narrowest unit⌉)`, "courses");
+  }
   return { schema: PROCEDURAL_MATERIAL_PRESET_SCHEMA, id: value.id, label, family, seed, size: size as MaterialSize, metresPerTile, params };
 }
+
+/** Roof unit ids a wear mask holds, as the Outpost kit's `UNIT_IDS` (in its Blender recipe, outpost.py). */
+export const ROOF_UNIT_IDS = 64;
+/**
+ * The roof wear mask's A channel: how far a pixel turns to the recess if its unit goes missing. Below `RECESS_STUB` it is
+ * the broken piece that stays; from `RECESS_HOLE` it is the hole (flat, rough).
+ */
+export const RECESS_STUB = .3, RECESS_HOLE = .75;
+/** The share of roof units missing at full wear, as the Outpost kit's `MISSING_SHARE`. */
+export const ROOF_MISSING_SHARE = .07;
+/** The most units a roof tile can hold: every course filled with its narrowest units. */
+export const roofUnitBound = (params: Record<string, ParamValue>) => (params.courses as number) * Math.ceil(1 / (params.widthMin as number));
 
 // --- deterministic maths -------------------------------------------------------------------------------------------
 
@@ -350,7 +389,11 @@ const hexRgb = (hex: string): [number, number, number] =>
 // --- surfaces ------------------------------------------------------------------------------------------------------
 
 /** Float fields filled by a family generator: sRGB colour, height, roughness and metallic, all 0..1. */
-interface Fields { size: number; /** Sampling offset in texels (seam checks only). */ ox: number; oy: number; r: Float32Array; g: Float32Array; b: Float32Array; h: Float32Array; rough: Float32Array; metal: Float32Array }
+interface Fields {
+  size: number; /** Sampling offset in texels (seam checks only). */ ox: number; oy: number; r: Float32Array; g: Float32Array; b: Float32Array; h: Float32Array; rough: Float32Array; metal: Float32Array;
+  /** Roof only: the wear mask's channels (unit id, grime, moss onset), 0..1. */
+  mask?: { id: Float32Array; grime: Float32Array; moss: Float32Array; recess: Float32Array };
+}
 type Generator = (f: Fields, p: Record<string, ParamValue>, seed: number) => void;
 
 const num = (p: Record<string, ParamValue>, key: string) => p[key] as number;
@@ -698,7 +741,117 @@ const ground: Generator = (f, p, seed) => {
   });
 };
 
-const GENERATORS: Readonly<Record<MaterialFamily, Generator>> = { cloth, leather, metal, wood, stone, ground };
+/** One course's units: cut positions over the tile (0 … 1), the course's offset and each unit's global index. */
+interface Course { cuts: number[]; offset: number; units: number[] }
+
+const roof: Generator = (f, p, seed) => {
+  const slate = str(p, "pattern") === "slate", C = num(p, "courses"), wMin = num(p, "widthMin"), wMax = num(p, "widthMax"), gap = num(p, "gap");
+  const T = num(p, "taper"), grainAmount = num(p, "grain"), variation = num(p, "variation"), tint = num(p, "tint"), chips = num(p, "chips");
+  const curl = num(p, "curl"), moss = num(p, "moss"), missing = num(p, "missing"), grime = num(p, "grime"), roughness = num(p, "roughness");
+  const base = hexRgb(str(p, "colour"));
+  // Each course is filled exactly with units of random width (so it tiles), then shifted by its own offset so the
+  // joints break from course to course, as the Outpost kit's `roof_maps`.
+  const courses: Course[] = [];
+  let count = 0;
+  for (let r = 0; r < C; r += 1) {
+    const cuts = [0];
+    for (let i = 0; cuts[cuts.length - 1]! < 1; i += 1) cuts.push(cuts[cuts.length - 1]! + wMin + rnd(i, r, seed + 1) * (wMax - wMin));
+    const total = cuts[cuts.length - 1]!;
+    courses.push({ cuts: cuts.map((x) => x / total), offset: rnd(r, 0, seed + 2), units: Array.from({ length: cuts.length - 1 }, () => count++) });
+  }
+  if (count > ROOF_UNIT_IDS) throw new MaterialPresetError(`${count} roof units do not fit ${ROOF_UNIT_IDS} ids`, "courses");
+  // The order units go missing in (and the id a wear mask carries): units sorted by a hash, ties by index.
+  const order = Array.from({ length: count }, (_, k) => k).sort((a, b) => hash3(a, 0, seed + 3) - hash3(b, 0, seed + 3) || a - b);
+  const rank = new Int32Array(count);
+  order.forEach((k, i) => { rank[k] = i; });
+  const gone = Math.ceil(count * ROOF_MISSING_SHARE * missing);
+  const mossRgb: [number, number, number] = [.24, .3, .13], recess: [number, number, number] = [.035, .03, .028];
+  const rgb: [number, number, number] = [0, 0, 0];
+  const mask = f.mask!;
+  each(f, (idx, u, v) => {
+    const t = v * C, row = mod(Math.floor(t), C), fy = t - Math.floor(t);
+    const course = courses[row]!;
+    const uu = fract(u + course.offset);
+    let i = 0;
+    while (i < course.units.length - 1 && uu >= course.cuts[i + 1]!) i += 1;
+    const a = course.cuts[i]!, b = course.cuts[i + 1]!, k = course.units[i]!;
+    const lu = (uu - a) / (b - a);
+    const joint = gap > 0 ? clamp01(Math.min(uu - a, b - uu) / gap) : 1;
+    // Chips and splits are shallower than the joints: 1 on the shingle, 0 where a piece is gone.
+    let chip = 1;
+    if (chips > 0) {
+      // A ragged lower edge, and now and then a corner bitten off; what is gone shows the shadowed course beneath.
+      const ragged = chips * (.002 + .01 * (.5 + .5 * gradientNoise(u * 40, row + .5, 40, C, seed + 4)));
+      const below = (1 - fy) / C;
+      let e = below - ragged;
+      if (rnd(k, 1, seed + 5) < chips * .6) {
+        const corner = rnd(k, 2, seed + 5) < .5 ? uu - a : b - uu, bite = (.03 + .05 * rnd(k, 3, seed + 5)) * chips;
+        e = Math.min(e, (corner + below - bite) * .7071067811865476);
+      }
+      chip = clamp01(e / Math.max(gap * .5, .002));
+      if (rnd(k, 6, seed + 5) < chips * .3) {
+        // A thin split along the grain, wandering up from the lower edge and closing as it goes.
+        const reach = .25 + .5 * rnd(k, 8, seed + 5);
+        if (fy > 1 - reach) {
+          const at = a + (b - a) * (.25 + .5 * rnd(k, 7, seed + 5)) + .004 * gradientNoise(row + .5, fy * 6, C, 6, seed + 9 + k);
+          chip *= .5 + .5 * clamp01((Math.abs(uu - at) - .0012 * (fy - 1 + reach) / reach) / .0015);
+        }
+      }
+    }
+    const taper = 1 - T + T * fy;
+    const g = .5 + .5 * (slate ? fbm(u, v, 16, 16 * C / 4, 3, seed + 7) : fbm(u, v, 24, C, 3, seed + 7));
+    const value = rnd(k, 4, seed + 6);
+    const solid = joint * (.55 + .45 * chip);
+    let h = .87 * (solid * taper + grainAmount * g);
+    if (curl > 0) h += .87 * curl * .3 * fy * (2 * lu - 1) * (2 * lu - 1) * joint;
+    let shade = (.94 + variation * (value - .5)) * (1 + grainAmount * 1.0666666666666667 * (g - .5)) * (.75 + .25 * taper) * (.35 + .65 * joint) * (.7 + .3 * chip);
+    let rough = roughness + (1 - solid) * .1;
+    const hue = tint * .12 * (rnd(k, 5, seed + 6) - .5);
+    rgb[0] = base[0] * (1 + hue); rgb[1] = base[1]; rgb[2] = base[2] * (1 - hue);
+    // Wear data, as the Outpost kit's wear masks: grime, and where moss settles first (the joints and lower edges).
+    const grimeAt = .12 * fbm01(u, v, 3, 4, seed + 12);
+    const n = fbm01(u, v, 5, 4, seed + 11);
+    const dark = Math.max(1 - joint, .4 * smoothstep(.6, 1, fy));
+    const mossOnset = 1 - clamp01((n - .32) * 4) * (.35 + .65 * dark);
+    mask.id[idx] = (rank[k]! + .5) / ROOF_UNIT_IDS; mask.grime[idx] = grimeAt; mask.moss[idx] = mossOnset;
+    if (grime > 0) shade *= 1 - grime * grimeAt;
+    // Where this unit's recess would be if it went missing, for every unit (the wear mask's A channel), so a shader can
+    // drop any occurrence of a unit with the baked look: a dark brown recess (the shadowed underlayment), whose extent
+    // and outline vary by unit: often a stub of the shingle stays at the top, broken off along a ragged, slanting line,
+    // and now and then a sliver along one side. Every visible edge (break, sides, lower edge) is soft. 0 is untouched,
+    // up to RECESS_STUB the broken piece left behind (weathered and shadowed along its break), from RECESS_HOLE the hole.
+    const r1 = rnd(k, 11, seed + 14), r2 = rnd(k, 12, seed + 14), r3 = rnd(k, 13, seed + 14);
+    const nz = gradientNoise(u * 48, v * 48, 48, 48, seed + 15);
+    const stub = r2 < .3 ? 0 : .12 + .4 * rnd(k, 10, seed + 14);
+    const brk = stub > 0 ? Math.min(.6, Math.max(0, stub + (r1 - .5) * .5 * (lu - .5) + .04 * nz)) : 0;
+    const sliver = r3 < .4 ? (.12 + .25 * rnd(k, 14, seed + 14)) * (1 + .25 * gradientNoise(u * 12, v * 12, 12, 12, seed + 16)) : 0;
+    const across = rnd(k, 15, seed + 14) < .5 ? lu - sliver : 1 - lu - sliver;
+    let recessAt: number;
+    if (fy >= brk && across > 0) {
+      const toSide = Math.min(lu, 1 - lu, across) * (b - a), toLower = (1 - fy) / C, toTop = (fy - brk) / C;
+      recessAt = mix(RECESS_HOLE, 1, smoothstep(0, .02 + .03 * r1, Math.min(toSide, toLower, toTop) + .008 * nz));
+    } else {
+      recessAt = RECESS_STUB * (.4 + .6 * (1 - smoothstep(0, .01, Math.max((brk - fy) / C, -across * (b - a)))));
+    }
+    mask.recess[idx] = recessAt;
+    const isGone = rank[k]! < gone;
+    if (isGone) {
+      // Baked as a shader would: towards the recess's dark brown by the A channel; the hole itself is flat and rough.
+      const deep = (.3 + .16 * rnd(k, 16, seed + 14)) / Math.max(shade, .2);
+      shade *= mix(1, deep, recessAt);
+      if (recessAt >= RECESS_HOLE) { h = 0; rough = .95; }
+    }
+    if (moss > 0) {
+      // A little moss also settles in the recess of a missing unit, which still reads as a dark gap.
+      const m = clamp01((n - .62 + .3 * moss) * 4) * (.35 + .65 * dark) * moss * (isGone ? .3 : 1);
+      for (let c = 0; c < 3; c += 1) rgb[c as 0] = mix(rgb[c as 0], mossRgb[c]! * (.75 + .5 * n) / Math.max(shade, .2), .55 * m);
+      rough += .1 * m; h += .05 * m;
+    }
+    put(f, idx, rgb, shade, h, rough, 0);
+  });
+};
+
+const GENERATORS: Readonly<Record<MaterialFamily, Generator>> = { cloth, leather, metal, wood, stone, ground, roof };
 
 // --- output ----------------------------------------------------------------------------------------------------------
 
@@ -720,6 +873,12 @@ export interface MaterialMaps {
   /** Garment families: the library's neutral shading (linear luminance over its 99th percentile, sRGB grey) and its mean. */
   neutral?: Uint8Array;
   meanShade?: number;
+  /**
+   * Roof family: the Outpost kit's wear-mask layout (docs/outpost-kit.md#wear-masks), linear data. R the pixel's unit id
+   * `(rank + 0.5) / 64` in the hashed order units go missing in, G how much full wear darkens it, B the wear from which
+   * moss settles (1 never).
+   */
+  wearMask?: Uint8Array;
 }
 
 const round9 = (x: number) => Math.round(x * 1e9) / 1e9;
@@ -746,6 +905,7 @@ export function generateMaterial(preset: MaterialPreset, { offset = [0, 0] }: { 
   const f: Fields = {
     size, ox: offset[0], oy: offset[1], r: new Float32Array(count), g: new Float32Array(count), b: new Float32Array(count),
     h: new Float32Array(count), rough: new Float32Array(count), metal: new Float32Array(count),
+    ...(preset.family === "roof" ? { mask: { id: new Float32Array(count), grime: new Float32Array(count), moss: new Float32Array(count), recess: new Float32Array(count) } } : {}),
   };
   GENERATORS[preset.family](f, preset.params, preset.seed >>> 0);
   const baseColor = new Uint8Array(count * 4), normal = new Uint8Array(count * 4), roughness = new Uint8Array(count * 4);
@@ -769,6 +929,13 @@ export function generateMaterial(preset: MaterialPreset, { offset = [0, 0] }: { 
     }
   }
   const maps: MaterialMaps = { size, baseColor, normal, roughness, metallic, height, orm };
+  if (f.mask) {
+    const wearMask = new Uint8Array(count * 4);
+    for (let i = 0; i < count; i += 1) {
+      wearMask[i * 4] = byte(f.mask.id[i]!); wearMask[i * 4 + 1] = byte(f.mask.grime[i]!); wearMask[i * 4 + 2] = byte(f.mask.moss[i]!); wearMask[i * 4 + 3] = byte(f.mask.recess[i]!);
+    }
+    maps.wearMask = wearMask;
+  }
   if (MATERIAL_FAMILY_SPECS[preset.family].garmentFamily) Object.assign(maps, neutralShading(baseColor, count));
   return maps;
 }
@@ -789,5 +956,5 @@ export function neutralShading(baseColor: Uint8Array, count: number): { neutral:
 }
 
 /** The channels a build writes, in order. */
-export const MATERIAL_CHANNELS = ["baseColor", "normal", "roughness", "metallic", "height", "orm", "neutral"] as const;
+export const MATERIAL_CHANNELS = ["baseColor", "normal", "roughness", "metallic", "height", "orm", "neutral", "wearMask"] as const;
 export type MaterialChannel = (typeof MATERIAL_CHANNELS)[number];

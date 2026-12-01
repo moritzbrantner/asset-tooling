@@ -5,7 +5,7 @@ import path from "node:path";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.ts";
 import { sha256Bytes } from "../src/hash.ts";
 import {
-  MATERIAL_FAMILIES, MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_VERSION, cosTurn, defaultMaterialPreset, generateMaterial, neutralShading,
+  MATERIAL_FAMILIES, MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_VERSION, RECESS_HOLE, ROOF_MISSING_SHARE, ROOF_UNIT_IDS, cosTurn, defaultMaterialPreset, generateMaterial, neutralShading,
   normalizeMaterialPreset, type MaterialFamily, type MaterialPreset,
 } from "../src/procedural-materials.ts";
 import { MATERIAL_REFERENCES } from "../src/procedural-material-references.ts";
@@ -67,7 +67,7 @@ describe("procedural material generator", () => {
     for (const family of MATERIAL_FAMILIES) expect(sha256Bytes(generateMaterial(small(family)).baseColor).slice(0, 16)).toBe(hashes[family]!);
     expect(hashes).toEqual({
       cloth: "79f35981b26e0047", leather: "31e27229659fac31", metal: "14951286ad6e62a1",
-      wood: "618d2ff2e8ef54bf", stone: "e58d96354dff5816", ground: "ba5f5b4061bb5bf2",
+      wood: "618d2ff2e8ef54bf", stone: "e58d96354dff5816", ground: "ba5f5b4061bb5bf2", roof: "94d67d5686d170e4",
     });
   });
 
@@ -143,3 +143,103 @@ describe("procedural material generator", () => {
     expect(png[25]).toBe(2);
   });
 });
+
+describe("roof family", () => {
+  const load = async (id: string) => normalizeMaterialPreset(JSON.parse(await readFile(path.join(presetDir, `${id}.json`), "utf8")));
+  const at128 = (preset: MaterialPreset, params: Record<string, number | string> = {}) => normalizeMaterialPreset({ ...preset, size: 128, params: { ...preset.params, ...params } });
+  /** Per pixel the unit rank the wear mask's R channel carries. */
+  const ranks = (mask: Uint8Array) => Array.from({ length: mask.length / 4 }, (_, i) => Math.floor(mask[i * 4]! / 255 * ROOF_UNIT_IDS));
+
+  // The roof presets at full size, base colour and wear mask: a change here changes the pilot's pixels.
+  test("shipped roof presets are pinned", async () => {
+    const pins: Record<string, string> = {};
+    for (const id of ["roof.shingle", "roof.shingle.worn", "roof.shingle.rich", "roof.shingle.rich.worn", "roof.slate"]) {
+      const maps = generateMaterial(await load(id));
+      pins[id] = `${sha256Bytes(maps.baseColor).slice(0, 12)}/${sha256Bytes(maps.wearMask!).slice(0, 12)}`;
+    }
+    expect(pins).toEqual(ROOF_PINS);
+  });
+
+  test("ports the Outpost conventions: 1 m tile, 4 courses, 0.11-0.22 m units", async () => {
+    const preset = await load("roof.shingle");
+    expect([preset.metresPerTile, preset.size, preset.params.courses, preset.params.widthMin, preset.params.widthMax, preset.params.gap]).toEqual([1, 512, 4, .11, .22, .012]);
+    expect((await load("roof.slate")).params).toMatchObject({ pattern: "slate", widthMin: .2, widthMax: .3 });
+  });
+
+  test("the wear mask is periodic, and each unit carries one id of at most 64", async () => {
+    for (const id of ["roof.shingle.rich", "roof.slate"]) {
+      const preset = at128(await load(id)), s = preset.size, half = s / 2;
+      const plain = generateMaterial(preset), shifted = generateMaterial(preset, { offset: [half, half] });
+      let off = 0;
+      for (let y = 0; y < s; y += 1) for (let x = 0; x < s; x += 1) for (let c = 0; c < 4; c += 1) {
+        if (Math.abs(shifted.wearMask![(y * s + x) * 4 + c]! - plain.wearMask![(((y + half) % s) * s + (x + half) % s) * 4 + c]!) > 1) off += 1;
+      }
+      expect({ id, off }).toEqual({ id, off: 0 });
+      const r = ranks(plain.wearMask!);
+      const ids = new Set(r);
+      expect(Math.max(...ids)).toBeLessThan(ROOF_UNIT_IDS);
+      // Ranks are 0 … count - 1 with none skipped, and a course of 1 m holds at least 1 / widest unit of them.
+      expect([...ids].sort((a, b) => a - b)).toEqual([...Array(ids.size).keys()]);
+      expect(ids.size).toBeGreaterThanOrEqual((preset.params.courses as number) * Math.floor(1 / (preset.params.widthMax as number)));
+      // Within a course row, ids change only at joints: far fewer changes along a row than pixels.
+      let changes = 0;
+      for (let x = 1; x < s; x += 1) if (r[s * 10 + x] !== r[s * 10 + x - 1]) changes += 1;
+      expect(changes).toBeLessThanOrEqual(Math.ceil(1 / (preset.params.widthMin as number)));
+    }
+  });
+
+  test("missing units follow the id order: 7 % at full wear, more wear only adds", async () => {
+    const preset = await load("roof.shingle");
+    const missingRanks = (missing: number) => {
+      const maps = generateMaterial(at128(preset, { missing }));
+      // A missing unit is a recess at height 0 over much of it (a broken piece may stay); a present unit reaches 0 only at
+      // stray joint pixels.
+      const r = ranks(maps.wearMask!), pixels = new Map<number, number>(), flat = new Map<number, number>();
+      for (let i = 0; i < r.length; i += 1) {
+        pixels.set(r[i]!, (pixels.get(r[i]!) ?? 0) + 1);
+        if (maps.height[i * 4] === 0) flat.set(r[i]!, (flat.get(r[i]!) ?? 0) + 1);
+      }
+      const out = new Set([...flat].filter(([rank, n]) => n > .1 * pixels.get(rank)!).map(([rank]) => rank));
+      return { out, count: pixels.size };
+    };
+    const full = missingRanks(1), half = missingRanks(.5), none = missingRanks(0);
+    expect(none.out.size).toBe(0);
+    expect(full.out.size).toBe(Math.ceil(full.count * ROOF_MISSING_SHARE));
+    expect([...full.out].sort((a, b) => a - b)).toEqual([...Array(full.out.size).keys()]);
+    for (const rank of half.out) expect(full.out.has(rank)).toBe(true);
+    // Wear data does not depend on what is baked.
+    expect(sha256Bytes(generateMaterial(at128(preset, { missing: 1, moss: 1, grime: 1 })).wearMask!)).toBe(sha256Bytes(generateMaterial(at128(preset)).wearMask!));
+  });
+
+  test("the wear mask's A channel shapes each unit's recess, and baked missing units follow it", async () => {
+    const preset = await load("roof.shingle");
+    const maps = generateMaterial(at128(preset, { missing: 1 }));
+    const r = ranks(maps.wearMask!), hole = Math.ceil(RECESS_HOLE * 255) - 1, holes = new Set<number>(), gone = new Set<number>();
+    let flatOutside = 0;
+    for (let i = 0; i < r.length; i += 1) {
+      const a = maps.wearMask![i * 4 + 3]!;
+      if (a >= hole) holes.add(r[i]!);
+      if (maps.height[i * 4] === 0 && maps.baseColor[i * 4]! < 90) { gone.add(r[i]!); if (a < hole) flatOutside += 1; }
+    }
+    // Every unit has a recess a shader can drop, and the baked holes lie inside the recesses of the missing units only.
+    expect(holes.size).toBe(new Set(r).size);
+    expect([...gone].sort((a, b) => a - b)).toEqual([...Array(Math.ceil(new Set(r).size * ROOF_MISSING_SHARE)).keys()]);
+    expect(flatOutside).toBe(0);
+  });
+
+  test("other families have no wear mask; roof presets fail closed on unit counts", () => {
+    expect(generateMaterial(small("stone")).wearMask).toBeUndefined();
+    const base = defaultMaterialPreset("roof");
+    expect(() => normalizeMaterialPreset({ ...base, params: { ...base.params, widthMin: .3, widthMax: .2 } })).toThrow("Widest unit");
+    expect(() => normalizeMaterialPreset({ ...base, params: { ...base.params, courses: 8, widthMin: .1 } })).toThrow("at most 64 units");
+    expect(normalizeMaterialPreset({ ...base, params: { ...base.params, courses: 8, widthMin: .13 } }).params.courses).toBe(8);
+  });
+});
+
+const ROOF_PINS: Record<string, string> = {
+  "roof.shingle": "6fc67b05db2b/dc27c5cea9d7",
+  "roof.shingle.rich": "d06bccac2f5a/dc27c5cea9d7",
+  "roof.shingle.rich.worn": "f99ce6b655a6/dc27c5cea9d7",
+  "roof.shingle.worn": "2add14183688/dc27c5cea9d7",
+  "roof.slate": "e523e21e7dc5/c5b1c7fc6006",
+};
