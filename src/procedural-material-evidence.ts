@@ -22,15 +22,15 @@ export const PROCEDURAL_MATERIAL_EVIDENCE_SCHEMA = "procedural-material-evidence
 
 /**
  * Where actual GPU cost lives. render-engine draws the procedural materials and times them (#210); #213 publishes its
- * results as a machine-readable report keyed by each material's preset SHA-256. Until that report is live
- * (`published`), the workbench only links the issues and names the planned report and its schema.
+ * results as a machine-readable report keyed by each material's preset SHA-256, live at `reportUrl` since render-engine #219
+ * deployed it (2026-12-02); `published` makes the workbench link the report itself rather than only the issues.
  */
 export const RENDER_ENGINE_MATERIAL_BENCH = {
   showcase: "https://github.com/moritzbrantner/render-engine/issues/210",
   reports: "https://github.com/moritzbrantner/render-engine/issues/213",
   reportUrl: "https://moritzbrantner.github.io/render-engine/materials/report.json",
   schema: "render-engine-material-bench-v1",
-  published: false,
+  published: true,
 } as const;
 
 type Hash = (bytes: Uint8Array) => string | Promise<string>;
