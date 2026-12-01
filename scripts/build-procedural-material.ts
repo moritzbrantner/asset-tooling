@@ -63,7 +63,9 @@ function ktx2Targets(preset: MaterialPreset): { channel: MaterialChannel; encodi
   }
   // Terrain and scenery: colour, normal and the glTF metallicRoughness (ORM) map; terrain ships normals and ORM at half size.
   const half = spec.consumer === "terrain" ? Math.max(128, preset.size / 2) : preset.size;
-  return [{ channel: "baseColor", encoding: "etc1s-srgb", size: preset.size }, { channel: "normal", encoding: "uastc", size: half }, { channel: "orm", encoding: "etc1s-linear", size: half }];
+  return [{ channel: "baseColor", encoding: "etc1s-srgb", size: preset.size }, { channel: "normal", encoding: "uastc", size: half }, { channel: "orm", encoding: "etc1s-linear", size: half },
+    // Roofs: the wear mask as the Outpost kit ships it (UASTC, linear: its channels are independent thresholds).
+    ...(preset.family === "roof" ? [{ channel: "wearMask" as const, encoding: "uastc" as const, size: preset.size }] : [])];
 }
 
 function ktxVersion(ktx: string) {

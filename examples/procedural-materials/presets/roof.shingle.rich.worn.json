@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"roof.shingle.rich.worn","label":"Shingle roof, rich, worn","family":"roof","seed":811,"size":512,"metresPerTile":1,"params":{"pattern":"shingle","grain":0.25,"variation":0.3,"tint":0.4,"chips":0.45,"curl":0.5,"moss":1,"grime":1,"missing":1,"normalStrength":1.2}}

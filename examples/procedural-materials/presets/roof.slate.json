@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"roof.slate","label":"Slate roof (Outpost parity)","family":"roof","seed":911,"size":512,"metresPerTile":1,"params":{"pattern":"slate","widthMin":0.2,"widthMax":0.3,"gap":0.01,"colour":"#666b75","normalStrength":0.86}}

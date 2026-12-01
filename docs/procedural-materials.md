@@ -12,6 +12,7 @@ release to a procedural layer is a later owner decision (see [Becoming a release
 | Cloth, leather, metal | the [garment library](humanoid-clothing.md#textures)'s texture arrays: `wool`, `wool.poor`, `wool.fine`, `linen`, `linen.poor`, `linen.fine`; `leather`, `leather.dark`, `horn`; `brass`, `iron`, `steel` | numpy tile painters in Blender (`adapters/blender/garment_textures.py`, `resident_clothing.py`): FFT-filtered noise, a sine weave, painted patches | 512² KTX2 per layer: base colour as **neutral shading** (ETC1S) and an OpenGL normal (UASTC); roughness, metallic, `metresPerTile` and `meanShade` are scalars in the descriptor; colour is a palette tint per zone. mmorpg stacks each family into a texture array (browser) or draws per layer (native, render-engine). |
 | Ground | [`greyhaven-terrain`](greyhaven-terrain.md): grass, forest, path, gravel, rock, mud, sand | CC0 Poly Haven scans | base colour 1024² (height in alpha), normal and AO/roughness/metal 512², KTX2, `tileMetres` per layer |
 | Stone, wood | crag kit rock, settlement props `outpost-stone`/`-wood`/`-timber`, Greyhaven nature bark and rocks | Blender recipes, scans | per-kit glTF materials, KTX2 through `ktx2-encodings.ts` |
+| Roof | [Outpost kit](outpost-kit.md#look-and-materials) `outpost-shingle` and `outpost-slate` (also used by the inn, marshal house, fortress and the settlement well's roof) | numpy painters in Blender (`roof_maps` in `adapters/blender/outpost.py`), with per-unit [wear masks](outpost-kit.md#wear-masks) | 512² colour, normal and ORM per kit, plus a UASTC wear mask per texture |
 
 Both games sample tiling textures by metric UVs (`TEXCOORD_0 / metresPerTile` on garments, world xz / `tileMetres` on terrain), so a procedural layer only has to tile and know its metres per repeat.
 
@@ -33,10 +34,19 @@ Both games sample tiling textures by metric UVs (`TEXCOORD_0 / metresPerTile` on
 | `wood` | planks, grain, bark | boards per tile, joints per row (0: boards the whole tile long, as crate slats), gap, rings per board, grain warp, knots, furrows, weathering, moss, ring contrast |
 | `stone` | cobble, rock, slate | stones per tile, gap, rounding, cracks, layers, tone variation, moss, gap colour |
 | `ground` | dirt, grass, gravel, sand | grass cover, blade density and length, lean, patchiness, dryness; pebbles; ripples; moisture; soil and plant colours |
+| `roof` | shingle, slate | courses per tile, narrowest and widest unit, joint, taper, grain (wood grain down the slope, or slate cleavage), tone and hue variation, chipped edges and splits, curl, moss, grime, missing units |
+
+The `roof` family follows the Outpost kit's conventions (`roof_maps`). The tile is 1 m. The image's top is towards the ridge, and each course is one row of units: one course per quarter tile at the default 4 courses. Units in a course are staggered and of random width. Each course is filled exactly, so it tiles, and shifted by its own offset, so the joints break. A unit is thickest and lightest at its lower edge. Its units are numbered: each unit takes a rank in a hashed order (ties broken by index). The roof also gives a **`wearMask`** channel (linear) in the kit's [wear-mask layout](outpost-kit.md#wear-masks):
+
+- R is the unit id `(rank + 0.5) / 64`. A tile holds at most 64 units (`ROOF_UNIT_IDS`, the kit's `UNIT_IDS`). A preset whose courses × ⌈1 / narrowest unit⌉ could exceed that fails.
+- G is the grime that full wear darkens by.
+- B is the wear at which moss settles, earliest in the joints and along the lower edges.
+
+`missing` bakes wear's missing units the kit's way: the first ⌈units × 7 % × missing⌉ ranks (`ROOF_MISSING_SHARE`, the kit's `MISSING_SHARE`) become a dark recess. So a shader that drops units by the mask's ids drops them in the same order, and more wear only adds holes. `moss` and `grime` bake from the same fields that B and G carry. The wear mask never depends on these three parameters.
 
 Every family also has a colour, a mean roughness and a normal strength. Hover a control in the playground for its meaning; `MATERIAL_FAMILY_SPECS` holds every range, step and default.
 
-A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 28 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales.
+A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 33 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales.
 
 ## Playground
 
@@ -57,7 +67,7 @@ bun scripts/material-playground.ts --from <mmorpg>/web/public     # then open ht
 bun scripts/build-procedural-material.ts [preset.json | directory ...] [--out <dir>] [--ktx2]
 ```
 
-Without arguments it builds every shipped preset into `.artifacts/procedural-materials/build/<id>/`: one PNG per channel and `provenance.json` with the generator name, version and source SHA-256, the normalized preset and its hash, and each channel's canonical RGBA8 and PNG hashes (plus `meanShade` for garment families). `--ktx2` also encodes what the consumer would load, as the kits do (`ktxArguments`, wrapped mip filtering): garment families the neutral shading (ETC1S) and normal (UASTC); terrain and scenery the base colour (ETC1S), normal (UASTC) and ORM (ETC1S), terrain's normal and ORM at half size. KTX2 bytes depend on the recorded `ktx` version; PNG and canonical hashes do not depend on the machine. All 28 presets build in about 40 s.
+Without arguments it builds every shipped preset into `.artifacts/procedural-materials/build/<id>/`: one PNG per channel and `provenance.json` with the generator name, version and source SHA-256, the normalized preset and its hash, and each channel's canonical RGBA8 and PNG hashes (plus `meanShade` for garment families). `--ktx2` also encodes what the consumer would load, as the kits do (`ktxArguments`, wrapped mip filtering): garment families the neutral shading (ETC1S) and normal (UASTC); terrain and scenery the base colour (ETC1S), normal (UASTC) and ORM (ETC1S), terrain's normal and ORM at half size; roofs also the wear mask (UASTC). KTX2 bytes depend on the recorded `ktx` version; PNG and canonical hashes do not depend on the machine. All 33 presets build in about 40 s.
 
 ## Review images
 
@@ -98,6 +108,46 @@ Review images in [`review/procedural-crates/`](../review/procedural-crates/), cu
 
 `test/blender/kits/procedural-crates.test.ts` checks that only the wood and timber images change and that a rebuild gives the same GLB bytes. Not verified: the variant has not been seen in mmorpg or render-engine.
 
+## Pilot: Outpost roof
+
+An opt-in procedural variant of the Outpost kit's `outpost.kit.roof` and `outpost.kit.roof-wide` ([#870](https://github.com/moritzbrantner/asset-tooling/issues/870)). It shows the `roof` family on real Blender-built roof modules. It is local only: no release reads it, and `outpost-kit` keeps its recipe textures.
+
+```sh
+ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-roof.ts --out <directory>
+<blender 5.2.2> -b --factory-startup -P scripts/review-procedural-roof.py -- --pilot <directory> --out review/procedural-roof
+```
+
+[`scripts/build-procedural-roof.ts`](../scripts/build-procedural-roof.ts) builds the two modules and the wear masks with the Outpost recipe and spec unchanged, so they are the release's own GLBs. It then swaps the `outpost-shingle` images (colour, normal, ORM) for a preset's, in the same texture slots, and does the same for the shingle wear mask (`outpost-wear-shingle`'s base colour). The mask has to come from the preset, because its unit ids belong to the preset's unit layout. Geometry, UVs, tangents, samplers, factors and the other materials (ridge cap, fascia, rafters) stay byte for byte. The swap uses glTF Transform, as [the crate pilot](#pilot-settlement-crates) does, not `scene.material.pbr`. Both variants then go through the kit's KTX2 pass (the mask as UASTC) and are exported as `gltf-resources-v1` bundles.
+
+| Variant | Preset | Look |
+| --- | --- | --- |
+| `default` | (the kit's `roof_maps`) | today's shingle |
+| `procedural-shingle` | [`roof.shingle`](../examples/procedural-materials/presets/roof.shingle.json) | parity port: the kit's seed, base colour, unit widths (0.11–0.22 m), joint, taper and grain, on the same 1 m tile and four courses |
+| `procedural-shingle-rich` | [`roof.shingle.rich`](../examples/procedural-materials/presets/roof.shingle.rich.json) | hue variation per shingle, stronger grain, curl, some moss, and shallow chips on the lower edges, bitten corners and splits. It is toned down after review (owner) so it reads calm at the game camera. |
+
+The worn review swaps `roof.shingle.worn` and `roof.shingle.rich.worn` (missing units, moss and grime at full wear) into the recipe's own `wear 1` roof. The slate review swaps [`roof.slate`](../examples/procedural-materials/presets/roof.slate.json) into the slate variant.
+
+Costs of the pilot bundle (both roof modules and the wear masks; `costs.json`, `report-kit-costs.ts`; KB = 1000 bytes):
+
+| Variant | Textures | KTX2 texture bytes | of which the shingle set (colour / ORM / normal / mask) | GPU texture memory (est.) | Bundle download | Triangles (roof / roof-wide) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `default` | 11 × 512² | 1,383 KB | 366 KB (21.9 / 11.7 / 145.6 / 187.1) | 3.67 MiB | 1,472 KB | 350 / 366 |
+| `procedural-shingle` | 11 × 512² | 1,436 KB | 420 KB (21.6 / 6.1 / 169.9 / 222.4) | 3.67 MiB | 1,525 KB | 350 / 366 |
+| `procedural-shingle-rich` | 11 × 512² | 1,493 KB | 476 KB (27.0 / 9.9 / 217.0 / 222.4) | 3.67 MiB | 1,582 KB | 350 / 366 |
+
+The textures, their sizes, the materials and the draw calls stay the same, so GPU memory is unchanged. Only the KTX2 bytes grow: the procedural normal and mask carry more detail. Every Outpost roof module shares the one shingle set, so in the whole `outpost-kit` release the same swap would add about 54 KB (parity) or 110 KB (rich) to its 2.1 MB of textures, and nothing to its GPU memory.
+
+Review images in [`review/procedural-roof/`](../review/procedural-roof/), rendered with Cycles on the CPU, of two `roof` modules (a 4 m run) over a stand-in wall:
+
+- `shingle-pristine-game.jpg`, `shingle-pristine-close.jpg`, `shingle-worn-game.jpg` and `shingle-worn-close.jpg`: kit, `roof.shingle` and `roof.shingle.rich`, left to right;
+- `slate-game.jpg` and `slate-close.jpg`: kit and `roof.slate`.
+
+The game shots use the Greyhaven camera (12 m, 0.42 rad pitch, 50°); the close shots are from 3.5 m.
+
+The parity port matches the kit closely. Its pixels differ, since the noise is the generator's, not numpy's `RandomState`. When worn, both presets keep missing units as a dark recess with only a trace of moss, and their moss is lighter than the kit's (owner review). The recess fades towards the shingle's shadowed tone under the course above (the top ~30 % of the unit, along a noisy line) and softens at its sides, so it reads as a missing shingle rather than a flat black rectangle. So worn reads as damaged, not overgrown. The kit bakes big green moss blotches into its holes. The wear masks keep the kit's semantics, so a consumer's wear shader works unchanged on either. The parity and rich presets share one unit layout and one wear mask.
+
+`test/blender/kits/procedural-roof.test.ts` checks three things: only the shingle images change, triangles, texture count, size and GPU memory stay the same, and a rebuild gives the same GLB bytes. Not verified: the variant has not been seen in mmorpg or render-engine, and no wear shader has been run on the procedural mask.
+
 ## Becoming a released layer
 
 A preset becomes a released texture only by an owner decision in its own issue and PR:
@@ -114,4 +164,4 @@ Either way the rolling release republishes and the consumer adopts it in its own
 - The on-body view uses the male body at rest (no clip), and three.js, not render-engine or the browser game's `LitMaterial`; no procedural layer has been drawn in either game.
 - KTX2 output was encoded and sized but not loaded by a game. Garment layers would ship scalar roughness and metallic; the procedural roughness map is only used in the playground.
 - Ground presets repeat visibly every tile at the game camera (as single scans do); the terrain's macro variation is the game's.
-- Tests: `bun test test/procedural-materials.test.ts` (preset validation, pinned hashes, exact periodicity of every pattern and channel, neutral shading, normals, page bundles).
+- Tests: `bun test test/procedural-materials.test.ts` (preset validation, pinned hashes, exact periodicity of every pattern and channel, neutral shading, normals, page bundles; roofs: preset pins, wear-mask periodicity, unit ids, missing-unit order).
