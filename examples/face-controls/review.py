@@ -2,6 +2,8 @@
 
     bun scripts/prepare-native-downloads.ts --index <release>/humanoid-body-<figure>.index.json \
         --entries humanoid.body.<figure>/default,humanoid.body.<figure>/skin.light,skin.complexion/default --out <native>
+    # then copy Idle_Loop, Talk_Gesture_A and Walk_Loop from <native>/<key>.clips.native.glb onto each body entry by
+    # joint name, as <native>/<key>.<variant>.anim.glb (glTF Transform)
     blender -b --factory-startup --python examples/face-controls/review.py -- <release> <native> <hair> <helm.glb> \
         <out dir> [sheets|video|all]
 
@@ -63,7 +65,7 @@ class Body:
         a = self.appearance
         key = a["character"]
         variant = next(s["variant"] for s in a["skins"] if s["id"] == skin)
-        self.objects = review["imported"](os.path.join(P["native"], f"{key}.{variant}.native.glb"))
+        self.objects = review["imported"](os.path.join(P["native"], f"{key}.{variant}.anim.glb"))
         self.rig = next(o for o in self.objects if o.type == "ARMATURE")
         for o in [o for o in self.objects if o.type == "MESH" and "Icosphere" in o.name]:
             self.objects.remove(o)
@@ -239,11 +241,10 @@ def complexion_images(appearance):
 
 
 def clips(appearance):
-    """Imports the clips' actions once (they play on the body's rig by joint name)."""
-    if "Idle_Loop" in bpy.data.actions:
-        return
-    for o in review["imported"](os.path.join(P["native"], f"{appearance['character']}.clips.native.glb")):
-        bpy.data.objects.remove(o)
+    """The review clips (Idle_Loop, Talk_Gesture_A, Walk_Loop) come with the body: ``<key>.<variant>.anim.glb`` is the
+    decoded entry with those clips of the skeleton-only clips download copied onto its joints by name."""
+    if "Idle_Loop" not in bpy.data.actions:
+        raise ValueError("the body was imported without its review clips")
 
 
 def attachments():
@@ -278,8 +279,32 @@ def aim(camera, location, target):
     camera.rotation_euler = (Vector(target) - Vector(location)).to_track_quat("-Z", "Y").to_euler()
 
 
+def eyes_of(body):
+    """The posed eyes' centre and the face's horizontal forward direction (from the neck joint to the eyes)."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eyes = next(o for o in body.meshes if o.name.split(".")[0] == "Eyes")
+    evaluated = eyes.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+    centre = sum((evaluated.matrix_world @ v.co for v in mesh.vertices), Vector()) / len(mesh.vertices)
+    evaluated.to_mesh_clear()
+    neck = body.rig.matrix_world @ body.rig.pose.bones["Head"].head
+    forward = Vector((centre.x - neck.x, centre.y - neck.y, 0)).normalized()
+    return centre, forward
+
+
+def eye_views(body, distance=2.6, quarter_degrees=30, below=.03):
+    """(front, three-quarter) camera (location, target) pairs at eye level, aimed a little below the eyes."""
+    centre, forward = eyes_of(body)
+    target = centre - Vector((0, 0, below))
+    side = Vector((-forward.y, forward.x, 0))
+    a = math.radians(quarter_degrees)
+    quarter = forward * math.cos(a) - side * math.sin(a)
+    return ((tuple(target + forward * distance + Vector((0, 0, .02))), tuple(target)),
+            (tuple(target + quarter * distance + Vector((0, 0, .03))), tuple(target)))
+
+
 def head_height(body):
-    return 1.66 * (body.appearance["stature"]["meters"] / 1.8196)
+    return 1.69 * (body.appearance["stature"]["meters"] / 1.8196)
 
 
 def sheets(out, info):
@@ -302,9 +327,10 @@ def sheets(out, info):
         frame = review["play"](body.rig, "Idle_Loop", 0)
     scene.frame_set(int(frame))
     h = head_height(bodies[0])
-    camera.data.angle_y = math.radians(9)
-    front = [((x_of(i), -2.6, h + .02), (x_of(i), -.02, h)) for i in range(len(FACES))]
-    quarter = [((x_of(i) + 1.25, -2.3, h + .05), (x_of(i), -.02, h)) for i in range(len(FACES))]
+    camera.data.angle_y = math.radians(7.5)
+    pairs = [eye_views(body) for body in bodies]
+    front = [pair[0] for pair in pairs]
+    quarter = [pair[1] for pair in pairs]
     rows = [review["tiles"](scene, camera, os.path.join(out, "f"), front, 420, 480, 48),
             review["tiles"](scene, camera, os.path.join(out, "q"), quarter, 420, 480, 48)]
     review["save"](rows, os.path.join(out, "faces-closeup.png"))
@@ -325,7 +351,9 @@ def sheets(out, info):
         groups.setdefault(appearance["face"]["controls"][control_id]["group"], []).append(control_id)
     camera.data.angle_y = math.radians(8)
     x = x_of(0)
-    views = {"front": ((x, -2.6, h + .02), (x, -.03, h - .01)), "quarter": ((x + 1.3, -2.25, h + .05), (x, -.03, h - .01))}
+    front_view, quarter_view = eye_views(body, below=.035)
+    views = {"front": front_view, "quarter": quarter_view}
+    iris_view = eye_views(body, distance=1.2, below=-.004)[0]
     for group, ids in groups.items():
         rows = []
         for control_id in ids:
@@ -342,7 +370,7 @@ def sheets(out, info):
     tones = [{**FACES[0], "tone": t} for t in (0, .2, .4, .6, .8, 1)]
     irises = [{**FACES[0], "iris": o["id"]} for o in appearance["complexion"]["irises"]["options"]][:6]
     overlays = [{**FACES[0], "overlays": {o["id"]: 1}} for o in appearance["complexion"]["overlays"]["options"]][:6]
-    for faces, view in ((tones, views["front"]), (irises, ((x + .12, -1.2, h + .04), (x + .01, -.06, h + .035))), (overlays, views["front"])):
+    for faces, view in ((tones, views["front"]), (irises, iris_view), (overlays, views["front"])):
         row = []
         for face in faces:
             body.look(face, images)
@@ -367,6 +395,8 @@ def video(out, info):
     body.wear(os.path.join(P["hair"], "hair.simple-parted", "hair-1.gltf"), "head.hair", rest, TINTS["tint.brown"])
     body.look(face, images)
     os.makedirs(os.path.join(out, "turntable"), exist_ok=True)
+    centre, _ = eyes_of(body)
+    pivot = centre - Vector((0, 0, .05))
     frames = 96
     for k in range(frames):
         if k == frames // 2:
@@ -374,35 +404,59 @@ def video(out, info):
             body.wear(P["helm"], "head.armor", rest)
             body.look(face, images)
         a = 2 * math.pi * k / frames
-        aim(camera, (math.sin(a) * 1.6, -math.cos(a) * 1.6, h + .06), (0, 0, h - .02))
+        aim(camera, (pivot.x + math.sin(a) * 1.7, pivot.y - math.cos(a) * 1.7, pivot.z + .1), tuple(pivot))
         review["shoot"](scene, camera, os.path.join(out, "turntable", f"{k:04d}.png"), 640, 640, 16)
     body.take_off()
     body.look(FACES[0], images)
     os.makedirs(os.path.join(out, "sweep"), exist_ok=True)
-    aim(camera, (.75, -1.45, h + .05), (0, -.02, h - .01))
+    camera.data.angle_y = math.radians(9)
+    aim(camera, *eye_views(body, distance=2.0, quarter_degrees=25, below=.03)[1])
+    render = scene.render
+    render.use_stamp, render.use_stamp_note = True, True
+    for field in ("date", "time", "render_time", "frame", "frame_range", "memory", "hostname", "camera", "lens", "scene", "filename",
+                  "marker", "sequencer_strip", "sample"):
+        if hasattr(render, f"use_stamp_{field}"):
+            setattr(render, f"use_stamp_{field}", False)
+    render.stamp_font_size = 18
     k = 0
     for control_id in appearance["face"]["controlOrder"]:
         for step in range(13):
             value = .5 + .5 * math.sin(2 * math.pi * step / 12)
             body.morph(body.weights({control_id: value}, []))
-            scene.render.stamp_note_text = control_id
+            render.stamp_note_text = f"{control_id}  {value:.2f}"
             review["shoot"](scene, camera, os.path.join(out, "sweep", f"{k:04d}.png"), 640, 640, 12)
             k += 1
-    # Animation: a strong face (stern preset, all its controls) speaking, then idling, at a three-quarter close-up.
+    # Continuous combinations: blend from each whole-face preset to the next.
+    presets = appearance["face"]["presets"]
+    for p, q in zip(presets, presets[1:] + presets[:1]):
+        for step in range(12):
+            t = step / 12
+            values = {c: p["controls"].get(c, .5) * (1 - t) + q["controls"].get(c, .5) * t
+                      for c in set(p["controls"]) | set(q["controls"])}
+            weights = body.weights(values, [])
+            for option, weight in ((o, 1 - t) for o in p["features"].values()):
+                weights[option] = weights.get(option, 0) + weight
+            for option, weight in ((o, t) for o in q["features"].values()):
+                weights[option] = weights.get(option, 0) + weight
+            body.morph(weights)
+            render.stamp_note_text = f"{p['id']} -> {q['id']}"
+            review["shoot"](scene, camera, os.path.join(out, "sweep", f"{k:04d}.png"), 640, 640, 12)
+            k += 1
+    render.use_stamp = False
+    # Animation: a strong face (stern preset, all its controls) speaking, then walking, at a three-quarter close-up
+    # that follows the eyes.
     body.wear(os.path.join(P["hair"], "hair.buzzed", "hair-1.gltf"), "head.hair", rest, TINTS["tint.black"])
     body.look({**FACES[1], "helm": False}, images)
     clips(appearance)
     os.makedirs(os.path.join(out, "animation"), exist_ok=True)
+    camera.data.angle_y = math.radians(16)
     k = 0
-    for clip in ("Talk_Gesture_A", "Idle_Loop"):
-        if clip not in bpy.data.actions:
-            continue
+    for clip in ("Talk_Gesture_A", "Walk_Loop"):
         start = review["play"](body.rig, clip, 0)
         end = review["play"](body.rig, clip, 1)
         for f in numpy.linspace(start, end, 48):
             scene.frame_set(int(f))
-            aim(camera, (1.1, -2.2, h + .1), (0, 0, h - .1))
-            camera.data.angle_y = math.radians(22)
+            aim(camera, *eye_views(body, distance=2.2, quarter_degrees=35, below=.12)[1])
             review["shoot"](scene, camera, os.path.join(out, "animation", f"{k:04d}.png"), 640, 640, 16)
             k += 1
 

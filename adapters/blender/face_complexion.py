@@ -94,19 +94,19 @@ def hash01(cells, salt):
 
 
 def freckles(pos, mask, lm, skins):
-    """Speckles over the nose bridge and the cheeks: one jittered spot per 3.2 mm cell, present where the density allows."""
+    """Speckles over the nose bridge and the cheeks: one jittered spot per 5.2 mm cell, present where the density allows."""
     x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]
     eye, tip = lm["eyes"][0], lm["tip"]
     s = lm["scale"]
     smoothstep = skins["smoothstep"]
     density = numpy.exp(-((x / (.058 * s)) ** 2 + ((z - (tip.z + .012 * s)) / (.026 * s)) ** 2))
     density *= smoothstep(-.02, -.06, y) * smoothstep(eye.z - .002 * s, eye.z - .014 * s, z) * mask
-    cell = .0032 * s
+    cell = .0052 * s
     total = numpy.zeros_like(x)
     for salt, offset in ((0., 0.), (17., .5)):
         cells = numpy.floor(pos / cell + offset)
         centre = (cells + .2 + .6 * numpy.stack([hash01(cells, salt + 3 * i) for i in range(3)], -1) - offset) * cell
-        radius = (.00055 + .0005 * hash01(cells, salt + 11)) * s
+        radius = (.0009 + .0008 * hash01(cells, salt + 11)) * s
         present = hash01(cells, salt + 23) < density * .95
         d = numpy.linalg.norm(pos - centre, axis=-1)
         total = numpy.maximum(total, numpy.exp(-(d / radius) ** 2) * present * (.55 + .45 * hash01(cells, salt + 29)))
@@ -122,10 +122,10 @@ def scars(pos, mask, lm, skins):
     front = smoothstep(-.02, -.05, y) * mask
     ex = abs(eye.x)
     lines = {
-        "scar.cheek": polyline(x, z, [(ex + .022 * s, eye.z - .012 * s), (ex + .008 * s, tip.z - .008 * s), (ex - .002 * s, mouth.z + .008 * s)], .0019 * s),
-        "scar.brow": polyline(x, z, [(-ex + .004 * s, eye.z + .036 * s), (-ex - .002 * s, eye.z + .022 * s), (-ex - .006 * s, eye.z + .012 * s)], .0017 * s),
-        "scar.lip": polyline(x, z, [(.009 * s, tip.z - .006 * s), (.006 * s, mouth.z + .003 * s), (.004 * s, mouth.z - .006 * s)], .0013 * s),
-        "scar.nose": polyline(x, z, [(-.012 * s, tip.z + .03 * s), (.001 * s, tip.z + .022 * s), (.013 * s, tip.z + .018 * s)], .0015 * s),
+        "scar.cheek": polyline(x, z, [(ex + .022 * s, eye.z - .012 * s), (ex + .008 * s, tip.z - .008 * s), (ex - .002 * s, mouth.z + .008 * s)], .0026 * s),
+        "scar.brow": polyline(x, z, [(-ex + .004 * s, eye.z + .036 * s), (-ex - .002 * s, eye.z + .022 * s), (-ex - .006 * s, eye.z + .012 * s)], .0024 * s),
+        "scar.lip": polyline(x, z, [(.009 * s, tip.z - .006 * s), (.006 * s, mouth.z + .003 * s), (.004 * s, mouth.z - .006 * s)], .0018 * s),
+        "scar.nose": polyline(x, z, [(-.012 * s, tip.z + .03 * s), (.001 * s, tip.z + .022 * s), (.013 * s, tip.z + .018 * s)], .0021 * s),
     }
     return {name: field * front for name, field in lines.items()}
 
