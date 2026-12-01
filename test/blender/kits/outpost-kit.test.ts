@@ -116,6 +116,14 @@ test("the outpost recipe builds a verified kit whose modules snap to the grid, k
     const masks = JSON.parse(await readFile(path.join(built.bundleDir, manifest.assets.find((entry) => entry.key === "outpost.kit.wear-masks")!.path), "utf8"));
     assert.deepEqual(masks.materials.map((m: { name: string }) => m.name).sort(), OUTPOST_WEAR_TEXTURES.map((name) => `outpost-wear-${name}`).sort());
     assert.deepEqual(masks.extensionsRequired, ["KHR_texture_basisu"]);
+    // Roof masks carry A, each unit's recess for shader-dropped units (UASTC RGBA); the others are RGB.
+    const maskDir = path.dirname(path.join(built.bundleDir, manifest.assets.find((entry) => entry.key === "outpost.kit.wear-masks")!.path));
+    for (const m of masks.materials as { name: string; pbrMetallicRoughness: { baseColorTexture: { index: number } } }[]) {
+      const source = masks.textures[m.pbrMetallicRoughness.baseColorTexture.index].extensions.KHR_texture_basisu.source;
+      const ktx2 = await readFile(path.join(maskDir, masks.images[source].uri));
+      const dfd = ktx2.readUInt32LE(48), channel = ktx2[dfd + 4 + 24 + 3]! & 15;   // first sample's channel type
+      assert.equal(channel, /-(shingle|slate)$/.test(m.name) ? 3 : 0, `${m.name}: UASTC ${channel === 3 ? "RGBA" : "RGB"}`);
+    }
 
     // Budgets for the Greyhaven camera.
     for (const part of OUTPOST_PARTS) assert.ok(asset[part].triangles <= OUTPOST_TRIANGLE_BUDGET[part], `${part}: ${asset[part].triangles} triangles`);
