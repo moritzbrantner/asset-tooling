@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"wood.planks.oak","label":"Oak planks","family":"wood","seed":880,"size":512,"metresPerTile":2,"params":{"pattern":"planks","planks":4,"boardsPerRow":1,"gap":0.4,"rings":8,"colour":"#8a5a34"}}

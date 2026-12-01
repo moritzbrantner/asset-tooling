@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"cloth.canvas","label":"Basket-weave canvas","family":"cloth","seed":850,"size":512,"metresPerTile":0.5,"params":{"weave":"basket","threads":128,"yarn":0.9,"twist":0.25,"slub":0.2,"heather":0.15,"fuzz":0.15,"colour":"#bfb49c","roughness":0.88,"normalStrength":0.3}}

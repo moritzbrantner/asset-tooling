@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"metal.iron.rusted","label":"Rusting iron","family":"metal","seed":872,"size":512,"metresPerTile":0.15,"params":{"finish":"hammered","brushing":0.1,"dents":0.35,"dentCells":10,"scratches":0.15,"rust":0.55,"rustScale":4,"colour":"#77736f","roughness":0.45}}

@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"leather.smooth","label":"Smooth calf leather","family":"leather","seed":862,"size":512,"metresPerTile":0.5,"params":{"grain":260,"grainDepth":0.2,"creases":0.2,"pores":0.1,"mottle":0.2,"wear":0.3,"scratches":0.1,"colour":"#8a5631","roughness":0.5}}

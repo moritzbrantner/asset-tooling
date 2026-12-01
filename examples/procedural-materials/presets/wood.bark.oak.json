@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"wood.bark.oak","label":"Furrowed oak bark","family":"wood","seed":883,"size":512,"metresPerTile":1.5,"params":{"pattern":"bark","furrows":10,"grainWarp":0.6,"moss":0.3,"colour":"#6b5845","contrast":0.7,"roughness":0.9,"normalStrength":1.2}}

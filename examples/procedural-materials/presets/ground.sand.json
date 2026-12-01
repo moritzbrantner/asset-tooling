@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.sand","label":"Rippled sand","family":"ground","seed":905,"size":1024,"metresPerTile":1.5,"params":{"kind":"sand","pebbles":0.05,"ripples":0.5,"rippleCount":9,"colour":"#c8b08a","roughness":0.88}}

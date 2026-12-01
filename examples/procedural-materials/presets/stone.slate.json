@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"stone.slate","label":"Layered slate","family":"stone","seed":893,"size":512,"metresPerTile":2,"params":{"pattern":"slate","cells":6,"layers":14,"cracks":0.35,"colour":"#5d6166"}}

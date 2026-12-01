@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"metal.iron.hammered","label":"Hammered iron","family":"metal","seed":871,"size":512,"metresPerTile":0.15,"params":{"finish":"hammered","brushing":0.15,"dents":0.6,"dentCells":12,"scratches":0.2,"colour":"#7d7b78","roughness":0.45}}

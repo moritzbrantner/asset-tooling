@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"wood.planks.weathered","label":"Weathered boards","family":"wood","seed":881,"size":512,"metresPerTile":2,"params":{"pattern":"planks","planks":6,"boardsPerRow":2,"gap":0.6,"rings":6,"knots":0.5,"weathering":0.7,"colour":"#7d6650","roughness":0.88}}

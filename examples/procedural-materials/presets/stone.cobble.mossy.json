@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"stone.cobble.mossy","label":"Mossy setts","family":"stone","seed":891,"size":512,"metresPerTile":2,"params":{"pattern":"cobble","cells":10,"gap":0.5,"rounding":0.45,"moss":0.6,"colour":"#85837c"}}

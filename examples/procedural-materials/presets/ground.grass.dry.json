@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.grass.dry","label":"Dry, patchy grass","family":"ground","seed":901,"size":1024,"metresPerTile":2,"params":{"kind":"grass","cover":0.75,"blades":64,"bladeLength":0.7,"lean":0.6,"patches":0.8,"dryness":0.5,"pebbles":0.3,"colour":"#7a6444","plantColour":"#8a9a4a"}}

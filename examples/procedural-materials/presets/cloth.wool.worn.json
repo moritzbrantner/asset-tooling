@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"cloth.wool.worn","label":"Worn, stained wool","family":"cloth","seed":847,"size":512,"metresPerTile":0.7,"params":{"weave":"twill","threads":84,"yarn":0.88,"slub":0.15,"heather":0.35,"fuzz":0.5,"wear":0.55,"stains":0.35,"colour":"#c2bcb0","roughness":0.95,"normalStrength":0.35}}
