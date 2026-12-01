@@ -51,7 +51,7 @@ async function imagesOf(id: string): Promise<Images> {
     const maps = generateMaterial(await loadRoofPreset(id));
     presetImages.set(id, {
       baseColor: encodePng(maps.size, maps.baseColor, true), normal: encodePng(maps.size, maps.normal, false),
-      orm: encodePng(maps.size, maps.orm, false), wearMask: encodePng(maps.size, maps.wearMask!, false),
+      orm: encodePng(maps.size, maps.orm, false), wearMask: encodePng(maps.size, maps.wearMask!, false, true),
     });
   }
   return presetImages.get(id)!;
@@ -179,6 +179,9 @@ export async function buildProceduralRoof({ outDir, log = () => {} }: { outDir: 
     const dir = path.join(root, variant.name === OUTPOST_VARIANT ? "current" : variant.name);
     await mkdir(dir, { recursive: true });
     measured.push(await measure(root, variant, dir));
+    // The preset's wear mask as PNG, for the review's shader-dropped units (scripts/review-procedural-roof.py).
+    const preset = PILOT_VARIANTS[variant.name as keyof typeof PILOT_VARIANTS];
+    if (preset) await writeFile(path.join(dir, "wear-mask.png"), (await imagesOf(preset)).wearMask);
   }
   await mkdir(path.join(root, "procedural-slate"), { recursive: true });
   await writeFile(path.join(root, "procedural-slate", "roof.slate.glb"), slateGlb);

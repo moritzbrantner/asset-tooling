@@ -267,6 +267,11 @@ export function normalizeMaterialPreset(raw: unknown): MaterialPreset {
 
 /** Roof unit ids a wear mask holds, as the Outpost kit's `UNIT_IDS` (in its Blender recipe, outpost.py). */
 export const ROOF_UNIT_IDS = 64;
+/**
+ * The roof wear mask's A channel: how far a pixel turns to the recess if its unit goes missing. Below `RECESS_STUB` it is
+ * the broken piece that stays; from `RECESS_HOLE` it is the hole (flat, rough).
+ */
+export const RECESS_STUB = .3, RECESS_HOLE = .75;
 /** The share of roof units missing at full wear, as the Outpost kit's `MISSING_SHARE`. */
 export const ROOF_MISSING_SHARE = .07;
 /** The most units a roof tile can hold: every course filled with its narrowest units. */
@@ -387,7 +392,7 @@ const hexRgb = (hex: string): [number, number, number] =>
 interface Fields {
   size: number; /** Sampling offset in texels (seam checks only). */ ox: number; oy: number; r: Float32Array; g: Float32Array; b: Float32Array; h: Float32Array; rough: Float32Array; metal: Float32Array;
   /** Roof only: the wear mask's channels (unit id, grime, moss onset), 0..1. */
-  mask?: { id: Float32Array; grime: Float32Array; moss: Float32Array };
+  mask?: { id: Float32Array; grime: Float32Array; moss: Float32Array; recess: Float32Array };
 }
 type Generator = (f: Fields, p: Record<string, ParamValue>, seed: number) => void;
 
@@ -810,28 +815,31 @@ const roof: Generator = (f, p, seed) => {
     const mossOnset = 1 - clamp01((n - .32) * 4) * (.35 + .65 * dark);
     mask.id[idx] = (rank[k]! + .5) / ROOF_UNIT_IDS; mask.grime[idx] = grimeAt; mask.moss[idx] = mossOnset;
     if (grime > 0) shade *= 1 - grime * grimeAt;
+    // Where this unit's recess would be if it went missing, for every unit (the wear mask's A channel), so a shader can
+    // drop any occurrence of a unit with the baked look: a dark brown recess (the shadowed underlayment), whose extent
+    // and outline vary by unit: often a stub of the shingle stays at the top, broken off along a ragged, slanting line,
+    // and now and then a sliver along one side. Every visible edge (break, sides, lower edge) is soft. 0 is untouched,
+    // up to RECESS_STUB the broken piece left behind (weathered and shadowed along its break), from RECESS_HOLE the hole.
+    const r1 = rnd(k, 11, seed + 14), r2 = rnd(k, 12, seed + 14), r3 = rnd(k, 13, seed + 14);
+    const nz = gradientNoise(u * 48, v * 48, 48, 48, seed + 15);
+    const stub = r2 < .3 ? 0 : .12 + .4 * rnd(k, 10, seed + 14);
+    const brk = stub > 0 ? Math.min(.6, Math.max(0, stub + (r1 - .5) * .5 * (lu - .5) + .04 * nz)) : 0;
+    const sliver = r3 < .4 ? (.12 + .25 * rnd(k, 14, seed + 14)) * (1 + .25 * gradientNoise(u * 12, v * 12, 12, 12, seed + 16)) : 0;
+    const across = rnd(k, 15, seed + 14) < .5 ? lu - sliver : 1 - lu - sliver;
+    let recessAt: number;
+    if (fy >= brk && across > 0) {
+      const toSide = Math.min(lu, 1 - lu, across) * (b - a), toLower = (1 - fy) / C, toTop = (fy - brk) / C;
+      recessAt = mix(RECESS_HOLE, 1, smoothstep(0, .02 + .03 * r1, Math.min(toSide, toLower, toTop) + .008 * nz));
+    } else {
+      recessAt = RECESS_STUB * (.4 + .6 * (1 - smoothstep(0, .01, Math.max((brk - fy) / C, -across * (b - a)))));
+    }
+    mask.recess[idx] = recessAt;
     const isGone = rank[k]! < gone;
     if (isGone) {
-      // A missing shingle: a dark brown recess (the shadowed underlayment), not a black hole. Its darkness, extent and
-      // outline vary by unit, so the holes do not form a regular grid: often a stub of the shingle stays at the top,
-      // broken off along a ragged, slanting line. Every visible edge (break, sides, lower edge) is soft.
-      const r0 = rnd(k, 10, seed + 14), r1 = rnd(k, 11, seed + 14), r2 = rnd(k, 12, seed + 14), r3 = rnd(k, 13, seed + 14);
-      const nz = gradientNoise(u * 48, v * 48, 48, 48, seed + 15);
-      const stub = r2 < .3 ? 0 : .12 + .4 * r0;
-      const brk = stub > 0 ? Math.min(.6, Math.max(0, stub + (r1 - .5) * .5 * (lu - .5) + .04 * nz)) : 0;
-      // Now and then a sliver of the shingle also stays along one side, splitting off down the grain.
-      const sliver = r3 < .4 ? (.12 + .25 * rnd(k, 14, seed + 14)) * (1 + .25 * gradientNoise(u * 12, v * 12, 12, 12, seed + 16)) : 0, fromLeft = rnd(k, 15, seed + 14) < .5;
-      const across = fromLeft ? lu - sliver : 1 - lu - sliver;
-      if (fy >= brk && across > 0) {
-        const toSide = Math.min(lu, 1 - lu, across) * (b - a), toLower = (1 - fy) / C, toTop = (fy - brk) / C;
-        const inner = smoothstep(0, .02 + .03 * r1, Math.min(toSide, toLower, toTop) + .008 * nz);
-        const k2 = mix(.5 * shade * (.5 + .5 * joint), .3 + .16 * r0, inner);
-        for (let c = 0; c < 3; c += 1) rgb[c as 0] *= k2;
-        shade = 1; h = 0; rough = .95;
-      } else {
-        // The broken piece left behind: weathered, and shadowed along its break.
-        shade *= .88 * (.8 + .2 * smoothstep(0, .01, Math.max((brk - fy) / C, -across * (b - a))));
-      }
+      // Baked as a shader would: towards the recess's dark brown by the A channel; the hole itself is flat and rough.
+      const deep = (.3 + .16 * rnd(k, 16, seed + 14)) / Math.max(shade, .2);
+      shade *= mix(1, deep, recessAt);
+      if (recessAt >= RECESS_HOLE) { h = 0; rough = .95; }
     }
     if (moss > 0) {
       // A little moss also settles in the recess of a missing unit, which still reads as a dark gap.
@@ -897,7 +905,7 @@ export function generateMaterial(preset: MaterialPreset, { offset = [0, 0] }: { 
   const f: Fields = {
     size, ox: offset[0], oy: offset[1], r: new Float32Array(count), g: new Float32Array(count), b: new Float32Array(count),
     h: new Float32Array(count), rough: new Float32Array(count), metal: new Float32Array(count),
-    ...(preset.family === "roof" ? { mask: { id: new Float32Array(count), grime: new Float32Array(count), moss: new Float32Array(count) } } : {}),
+    ...(preset.family === "roof" ? { mask: { id: new Float32Array(count), grime: new Float32Array(count), moss: new Float32Array(count), recess: new Float32Array(count) } } : {}),
   };
   GENERATORS[preset.family](f, preset.params, preset.seed >>> 0);
   const baseColor = new Uint8Array(count * 4), normal = new Uint8Array(count * 4), roughness = new Uint8Array(count * 4);
@@ -924,7 +932,7 @@ export function generateMaterial(preset: MaterialPreset, { offset = [0, 0] }: { 
   if (f.mask) {
     const wearMask = new Uint8Array(count * 4);
     for (let i = 0; i < count; i += 1) {
-      wearMask[i * 4] = byte(f.mask.id[i]!); wearMask[i * 4 + 1] = byte(f.mask.grime[i]!); wearMask[i * 4 + 2] = byte(f.mask.moss[i]!); wearMask[i * 4 + 3] = 255;
+      wearMask[i * 4] = byte(f.mask.id[i]!); wearMask[i * 4 + 1] = byte(f.mask.grime[i]!); wearMask[i * 4 + 2] = byte(f.mask.moss[i]!); wearMask[i * 4 + 3] = byte(f.mask.recess[i]!);
     }
     maps.wearMask = wearMask;
   }

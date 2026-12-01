@@ -5,7 +5,7 @@ import path from "node:path";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.ts";
 import { sha256Bytes } from "../src/hash.ts";
 import {
-  MATERIAL_FAMILIES, MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_VERSION, ROOF_MISSING_SHARE, ROOF_UNIT_IDS, cosTurn, defaultMaterialPreset, generateMaterial, neutralShading,
+  MATERIAL_FAMILIES, MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_VERSION, RECESS_HOLE, ROOF_MISSING_SHARE, ROOF_UNIT_IDS, cosTurn, defaultMaterialPreset, generateMaterial, neutralShading,
   normalizeMaterialPreset, type MaterialFamily, type MaterialPreset,
 } from "../src/procedural-materials.ts";
 import { MATERIAL_REFERENCES } from "../src/procedural-material-references.ts";
@@ -171,7 +171,7 @@ describe("roof family", () => {
       const preset = at128(await load(id)), s = preset.size, half = s / 2;
       const plain = generateMaterial(preset), shifted = generateMaterial(preset, { offset: [half, half] });
       let off = 0;
-      for (let y = 0; y < s; y += 1) for (let x = 0; x < s; x += 1) for (let c = 0; c < 3; c += 1) {
+      for (let y = 0; y < s; y += 1) for (let x = 0; x < s; x += 1) for (let c = 0; c < 4; c += 1) {
         if (Math.abs(shifted.wearMask![(y * s + x) * 4 + c]! - plain.wearMask![(((y + half) % s) * s + (x + half) % s) * 4 + c]!) > 1) off += 1;
       }
       expect({ id, off }).toEqual({ id, off: 0 });
@@ -211,6 +211,22 @@ describe("roof family", () => {
     expect(sha256Bytes(generateMaterial(at128(preset, { missing: 1, moss: 1, grime: 1 })).wearMask!)).toBe(sha256Bytes(generateMaterial(at128(preset)).wearMask!));
   });
 
+  test("the wear mask's A channel shapes each unit's recess, and baked missing units follow it", async () => {
+    const preset = await load("roof.shingle");
+    const maps = generateMaterial(at128(preset, { missing: 1 }));
+    const r = ranks(maps.wearMask!), hole = Math.ceil(RECESS_HOLE * 255) - 1, holes = new Set<number>(), gone = new Set<number>();
+    let flatOutside = 0;
+    for (let i = 0; i < r.length; i += 1) {
+      const a = maps.wearMask![i * 4 + 3]!;
+      if (a >= hole) holes.add(r[i]!);
+      if (maps.height[i * 4] === 0 && maps.baseColor[i * 4]! < 90) { gone.add(r[i]!); if (a < hole) flatOutside += 1; }
+    }
+    // Every unit has a recess a shader can drop, and the baked holes lie inside the recesses of the missing units only.
+    expect(holes.size).toBe(new Set(r).size);
+    expect([...gone].sort((a, b) => a - b)).toEqual([...Array(Math.ceil(new Set(r).size * ROOF_MISSING_SHARE)).keys()]);
+    expect(flatOutside).toBe(0);
+  });
+
   test("other families have no wear mask; roof presets fail closed on unit counts", () => {
     expect(generateMaterial(small("stone")).wearMask).toBeUndefined();
     const base = defaultMaterialPreset("roof");
@@ -221,9 +237,9 @@ describe("roof family", () => {
 });
 
 const ROOF_PINS: Record<string, string> = {
-  "roof.shingle": "6fc67b05db2b/5165dad08cd8",
-  "roof.shingle.rich": "d06bccac2f5a/5165dad08cd8",
-  "roof.shingle.rich.worn": "9ddff93a2f3d/5165dad08cd8",
-  "roof.shingle.worn": "4b5e2ea27149/5165dad08cd8",
-  "roof.slate": "e523e21e7dc5/33116809aa58",
+  "roof.shingle": "6fc67b05db2b/dc27c5cea9d7",
+  "roof.shingle.rich": "d06bccac2f5a/dc27c5cea9d7",
+  "roof.shingle.rich.worn": "f99ce6b655a6/dc27c5cea9d7",
+  "roof.shingle.worn": "2add14183688/dc27c5cea9d7",
+  "roof.slate": "e523e21e7dc5/c5b1c7fc6006",
 };

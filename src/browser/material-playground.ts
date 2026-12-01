@@ -45,7 +45,7 @@ const availableReferences = new Map((extracted?.references ?? []).map((r) => [r.
 const items = (examples as { items: ExampleItem[] }).items;
 
 const SHAPES: Record<Shape, string> = { sphere: "Sphere", drape: "Draped cloth", plane: "Flat swatch", figure: "On the body (garment library)", ground: "Ground patch, game camera" };
-const CHANNELS: Record<Channel, string> = { look: "As drawn (tinted)", baseColor: "Base colour", neutral: "Neutral shading", normal: "Normal", roughness: "Roughness", metallic: "Metallic", height: "Height", wearMask: "Wear mask (unit id, grime, moss)" };
+const CHANNELS: Record<Channel, string> = { look: "As drawn (tinted)", baseColor: "Base colour", neutral: "Neutral shading", normal: "Normal", roughness: "Roughness", metallic: "Metallic", height: "Height", wearMask: "Wear mask (unit id, grime, moss; A, the recess, not shown)" };
 const FAMILY_TINT: Record<MaterialFamily, string> = { cloth: "undyed", leather: "tan", metal: "iron", wood: "undyed", stone: "undyed", ground: "undyed" };
 const ZONE_FAMILY: Record<string, "cloth" | "leather" | "metal"> = { cloth: "cloth", trim: "cloth", lining: "cloth", patch: "cloth", leather: "leather", sole: "leather", metal: "metal" };
 const isGarment = (family: MaterialFamily) => Boolean(MATERIAL_FAMILY_SPECS[family].garmentFamily);
@@ -171,7 +171,11 @@ function setMaps(next: MaterialMaps) {
   procTextures?.base.dispose(); procTextures?.neutral?.dispose(); procTextures?.normal.dispose(); procTextures?.orm.dispose();
   maps = next;
   const canvases: Record<string, HTMLCanvasElement> = {};
-  for (const key of ["baseColor", "neutral", "normal", "roughness", "metallic", "height", "orm", "wearMask"] as const) { const px = next[key]; if (px) canvases[key] = canvasOf(px, next.size); }
+  for (const key of ["baseColor", "neutral", "normal", "roughness", "metallic", "height", "orm", "wearMask"] as const) {
+    // The wear mask's A is the roof units' recess, data rather than coverage: shown opaque.
+    const px = key === "wearMask" && next[key] ? next[key].map((x, i) => (i % 4 === 3 ? 255 : x)) : next[key];
+    if (px) canvases[key] = canvasOf(px, next.size);
+  }
   procTextures = {
     base: textureOf(canvases.baseColor!, true), neutral: canvases.neutral ? textureOf(canvases.neutral, true) : null,
     normal: textureOf(canvases.normal!, false), orm: textureOf(canvases.orm!, false), canvases,

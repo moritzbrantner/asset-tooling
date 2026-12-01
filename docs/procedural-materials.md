@@ -41,8 +41,9 @@ The `roof` family follows the Outpost kit's conventions (`roof_maps`). The tile 
 - R is the unit id `(rank + 0.5) / 64`. A tile holds at most 64 units (`ROOF_UNIT_IDS`, the kit's `UNIT_IDS`). A preset whose courses × ⌈1 / narrowest unit⌉ could exceed that fails.
 - G is the grime that full wear darkens by.
 - B is the wear at which moss settles, earliest in the joints and along the lower edges.
+- A is the unit's recess: how far the pixel turns to the dark brown recess (the shadowed underlayment) if its unit goes missing. Every unit has one, shaped by its id: often a stub of the shingle stays at the top, broken off along a ragged, slanting line, and now and then a sliver along one side, with soft edges. Up to 0.3 (`RECESS_STUB`) is the broken piece that stays, weathered and shadowed along its break; from 0.75 (`RECESS_HOLE`) is the hole, flat and rough.
 
-`missing` bakes wear's missing units the kit's way: the first ⌈units × 7 % × missing⌉ ranks (`ROOF_MISSING_SHARE`, the kit's `MISSING_SHARE`) become a dark brown recess, at height 0, shaped per unit (a broken piece may stay). So a shader that drops units by the mask's ids drops them in the same order, and more wear only adds holes. `moss` and `grime` bake from the same fields that B and G carry. The wear mask never depends on these three parameters.
+`missing` bakes wear's missing units the kit's way: the first ⌈units × 7 % × missing⌉ ranks (`ROOF_MISSING_SHARE`, the kit's `MISSING_SHARE`) turn to the recess by A. More wear only adds holes, and `moss` and `grime` bake from the same fields that B and G carry. The wear mask never depends on these three parameters. A baked texture repeats its holes with the tile, every metre and on every module, so it is a preview. A game drops units in its shader instead: it hashes the unit id (R, read unfiltered), the tile `floor(uv)` and the placement's origin, and where that hash is below 7 % of the wear, it blends towards the recess by A. The holes then scatter with no pattern (`shingle-dropped-*.jpg` below).
 
 Every family also has a colour, a mean roughness and a normal strength. Hover a control in the playground for its meaning; `MATERIAL_FAMILY_SPECS` holds every range, step and default.
 
@@ -132,19 +133,20 @@ Costs of the pilot bundle (both roof modules and the wear masks; `costs.json`, `
 | Variant | Textures | KTX2 texture bytes | of which the shingle set (colour / ORM / normal / mask) | GPU texture memory (est.) | Bundle download | Triangles (roof / roof-wide) |
 | --- | --- | --- | --- | --- | --- | --- |
 | `default` | 11 × 512² | 1,383 KB | 366 KB (21.9 / 11.7 / 145.6 / 187.1) | 3.67 MiB | 1,472 KB | 350 / 366 |
-| `procedural-shingle` | 11 × 512² | 1,436 KB | 420 KB (21.6 / 6.1 / 169.9 / 222.4) | 3.67 MiB | 1,525 KB | 350 / 366 |
-| `procedural-shingle-rich` | 11 × 512² | 1,493 KB | 476 KB (27.0 / 9.9 / 217.0 / 222.4) | 3.67 MiB | 1,582 KB | 350 / 366 |
+| `procedural-shingle` | 11 × 512² | 1,463 KB | 447 KB (21.6 / 6.1 / 169.9 / 249.4) | 3.67 MiB | 1,552 KB | 350 / 366 |
+| `procedural-shingle-rich` | 11 × 512² | 1,520 KB | 503 KB (27.0 / 9.9 / 217.0 / 249.4) | 3.67 MiB | 1,609 KB | 350 / 366 |
 
-The textures, their sizes, the materials and the draw calls stay the same, so GPU memory is unchanged. Only the KTX2 bytes grow: the procedural normal and mask carry more detail. Every Outpost roof module shares the one shingle set, so in the whole `outpost-kit` release the same swap would add about 54 KB (parity) or 110 KB (rich) to its 2.1 MB of textures, and nothing to its GPU memory.
+The textures, their sizes, the materials and the draw calls stay the same, so GPU memory is unchanged. Only the KTX2 bytes grow: the procedural normal carries more detail, and the mask its A channel (UASTC RGBA, still about 1 byte per texel on the GPU). Every Outpost roof module shares the one shingle set, so in the whole `outpost-kit` release the same swap would add about 81 KB (parity) or 137 KB (rich) to its 2.1 MB of textures, and nothing to its GPU memory.
 
 Review images in [`review/procedural-roof/`](../review/procedural-roof/), rendered with Cycles on the CPU, of two `roof` modules (a 4 m run) over a stand-in wall:
 
 - `shingle-pristine-game.jpg`, `shingle-pristine-close.jpg`, `shingle-worn-game.jpg` and `shingle-worn-close.jpg`: kit, `roof.shingle` and `roof.shingle.rich`, left to right;
 - `slate-game.jpg` and `slate-close.jpg`: kit and `roof.slate`.
+- `shingle-dropped-game.jpg` and `shingle-dropped-close.jpg`: the kit's baked wear 1, then the pristine `roof.shingle` and `roof.shingle.rich` modules whose Blender material drops units from the wear mask as a game shader would (unit id, `floor(uv)` and the module's origin hashed, 7 % at wear 1, the recess by A; holes only, no grime or moss). The build writes each variant's mask as `wear-mask.png` for it.
 
 The game shots use the Greyhaven camera (12 m, 0.42 rad pitch, 50°); the close shots are from 3.5 m.
 
-The parity port matches the kit closely. Its pixels differ, since the noise is the generator's, not numpy's `RandomState`. When worn, both presets keep missing units as a dark recess with only a trace of moss, and their moss is lighter than the kit's (owner review). The recess is dark brown, the shadowed underlayment, not black. Its darkness, extent and outline vary by unit id: often a broken stub stays at the top along a ragged, slanting line, or a sliver stays along one side. Every visible edge is soft. So the holes read as missing shingles, not as a regular grid of black dots. So worn reads as damaged, not overgrown. The kit bakes big green moss blotches into its holes. The wear masks keep the kit's semantics, so a consumer's wear shader works unchanged on either. The parity and rich presets share one unit layout and one wear mask.
+The parity port matches the kit closely. Its pixels differ, since the noise is the generator's, not numpy's `RandomState`. When worn, both presets keep missing units as a dark brown recess (the wear mask's A) with only a trace of moss, and their moss is lighter than the kit's (owner review): worn reads as damaged, not overgrown. The kit bakes black holes with big green moss blotches. The wear masks keep the kit's R, G and B, so a consumer's wear shader works unchanged on either; A is new (the kit's own masks do not have it yet). The parity and rich presets share one unit layout and one wear mask.
 
 `test/blender/kits/procedural-roof.test.ts` checks three things: only the shingle images change, triangles, texture count, size and GPU memory stay the same, and a rebuild gives the same GLB bytes. Not verified: the variant has not been seen in mmorpg or render-engine, and no wear shader has been run on the procedural mask.
 
@@ -164,4 +166,4 @@ Either way the rolling release republishes and the consumer adopts it in its own
 - The on-body view uses the male body at rest (no clip), and three.js, not render-engine or the browser game's `LitMaterial`; no procedural layer has been drawn in either game.
 - KTX2 output was encoded and sized but not loaded by a game. Garment layers would ship scalar roughness and metallic; the procedural roughness map is only used in the playground.
 - Ground presets repeat visibly every tile at the game camera (as single scans do); the terrain's macro variation is the game's.
-- Tests: `bun test test/procedural-materials.test.ts` (preset validation, pinned hashes, exact periodicity of every pattern and channel, neutral shading, normals, page bundles; roofs: preset pins, wear-mask periodicity, unit ids, missing-unit order).
+- Tests: `bun test test/procedural-materials.test.ts` (preset validation, pinned hashes, exact periodicity of every pattern and channel, neutral shading, normals, page bundles; roofs: preset pins, wear-mask periodicity in all four channels, unit ids, missing-unit order, recesses).
