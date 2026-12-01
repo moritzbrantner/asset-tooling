@@ -30,7 +30,7 @@ import sys
 
 import bpy
 import numpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -121,10 +121,16 @@ class Body:
         figure = self.appearance["character"].split(".")[-1]
         new = review["imported"](os.path.join(P["clothing"], entry, f"{figure}.gltf"))
         colours = {"metal": (.55, .56, .58, 1), "cloth": (.18, .24, .16, 1), "leather": (.3, .18, .1, 1), "lining": (.25, .2, .16, 1)}
+        own_rig = next((o for o in new if o.type == "ARMATURE"), None)
+        for o in [o for o in new if o.type == "MESH" and "Icosphere" in o.name]:
+            new.remove(o)
+            bpy.data.objects.remove(o)
         for o in [o for o in new if o.type == "MESH"]:
-            world = o.matrix_world.copy()
+            # The garment sits on its own rig as the body sits on its rig; keep that placement on the body's rig.
+            local = (own_rig.matrix_world.inverted() if own_rig else Matrix()) @ o.matrix_world
             o.parent = self.rig
-            o.matrix_world = world
+            o.matrix_parent_inverse = Matrix()
+            o.matrix_basis = local
             for modifier in o.modifiers:
                 if modifier.type == "ARMATURE":
                     modifier.object = self.rig
