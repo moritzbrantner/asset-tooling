@@ -30,13 +30,13 @@ Both games sample tiling textures by metric UVs (`TEXCOORD_0 / metresPerTile` on
 | `cloth` | plain (linen), 2/2 twill (wool), 2×2 basket | threads per tile (multiple of 4), yarn width, ply twist, slub, yarn tone spread, fuzz, wear, stains |
 | `leather` | pebbled grain | grain cells, grain depth, creases and their scale, pores, mottle, burnished wear, scratches |
 | `metal` | brushed, hammered, cast | brushing, dents and dents per tile, pitting, scratches, rust and rust scale (rust is rough and not metallic) |
-| `wood` | planks, grain, bark | boards per tile, joints per row, gap, rings per board, grain warp, knots, furrows, weathering, moss, ring contrast |
+| `wood` | planks, grain, bark | boards per tile, joints per row (0: boards the whole tile long, as crate slats), gap, rings per board, grain warp, knots, furrows, weathering, moss, ring contrast |
 | `stone` | cobble, rock, slate | stones per tile, gap, rounding, cracks, layers, tone variation, moss, gap colour |
 | `ground` | dirt, grass, gravel, sand | grass cover, blade density and length, lean, patchiness, dryness; pebbles; ripples; moisture; soil and plant colours |
 
 Every family also has a colour, a mean roughness and a normal strength. Hover a control in the playground for its meaning; `MATERIAL_FAMILY_SPECS` holds every range, step and default.
 
-A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 26 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales.
+A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 28 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales.
 
 ## Playground
 
@@ -57,7 +57,7 @@ bun scripts/material-playground.ts --from <mmorpg>/web/public     # then open ht
 bun scripts/build-procedural-material.ts [preset.json | directory ...] [--out <dir>] [--ktx2]
 ```
 
-Without arguments it builds every shipped preset into `.artifacts/procedural-materials/build/<id>/`: one PNG per channel and `provenance.json` with the generator name, version and source SHA-256, the normalized preset and its hash, and each channel's canonical RGBA8 and PNG hashes (plus `meanShade` for garment families). `--ktx2` also encodes what the consumer would load, as the kits do (`ktxArguments`, wrapped mip filtering): garment families the neutral shading (ETC1S) and normal (UASTC); terrain and scenery the base colour (ETC1S), normal (UASTC) and ORM (ETC1S), terrain's normal and ORM at half size. KTX2 bytes depend on the recorded `ktx` version; PNG and canonical hashes do not depend on the machine. All 26 presets build in about 35 s.
+Without arguments it builds every shipped preset into `.artifacts/procedural-materials/build/<id>/`: one PNG per channel and `provenance.json` with the generator name, version and source SHA-256, the normalized preset and its hash, and each channel's canonical RGBA8 and PNG hashes (plus `meanShade` for garment families). `--ktx2` also encodes what the consumer would load, as the kits do (`ktxArguments`, wrapped mip filtering): garment families the neutral shading (ETC1S) and normal (UASTC); terrain and scenery the base colour (ETC1S), normal (UASTC) and ORM (ETC1S), terrain's normal and ORM at half size. KTX2 bytes depend on the recorded `ktx` version; PNG and canonical hashes do not depend on the machine. All 28 presets build in about 40 s.
 
 ## Review images
 
@@ -68,6 +68,35 @@ Without arguments it builds every shipped preset into `.artifacts/procedural-mat
 - `ground-grass-game.jpg`, `ground-gravel-game.jpg`, `ground-cobble-game.jpg`: a preset beside the terrain scan from the game camera.
 
 These are three.js renders with a room environment and one sun, not render-engine; they show the textures at game scale, not final game lighting.
+
+## Pilot: settlement crates
+
+An opt-in `procedural-wood` variant of the settlement props `crate`, `crate-stack` and `apple-crate` ([#868](https://github.com/moritzbrantner/asset-tooling/issues/868)). It shows the generator's wood on real Blender-built props. It is local only: no release reads it, and `settlement-props` keeps its kit textures.
+
+```sh
+ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-crates.ts --out <directory>
+<blender 5.2.2> -b --factory-startup -P scripts/review-procedural-crates.py -- --pilot <directory> --out review/procedural-crates
+```
+
+[`scripts/build-procedural-crates.ts`](../scripts/build-procedural-crates.ts) builds the three props with the settlement recipe and spec, so they are the release's own GLBs. It then swaps the images of two materials for procedural presets in the same texture slots:
+
+| Material | Kit today | Pilot preset |
+| --- | --- | --- |
+| `outpost-wood` (the boards) | `outpost-wood-*`, 1 m per tile | [`wood.planks.crate`](../examples/procedural-materials/presets/wood.planks.crate.json): crate slats: 8 equal boards (12.5 cm) per 1 m tile, each the whole tile long (`boardsPerRow` 0, no end joints), light weathering |
+| `outpost-timber` (posts, rims, braces) | the same images, under a dark tint | [`wood.grain.timber`](../examples/procedural-materials/presets/wood.grain.timber.json): continuous grain, under the same tint (its base colour factor) |
+
+Both presets are 512² at 1 m per tile, which is the Builder's UV scale (`TILE` in `outpost.py`, U along the grain). Texel density stays at 512 px/m. Geometry, UVs, tangents, samplers (`LINEAR_MIPMAP_LINEAR`, repeat), factors and the other materials stay byte for byte; the unused kit images are pruned. The swap is done directly with glTF Transform, not through [`scene.material.pbr`](gltf-pbr-materials.md). That operation allows only a non-mipmapped `linear` minification filter, adds an occlusion slot and keeps the replaced images, so it would change more than the textures. Both variants then go through the kit's KTX2 pass and are exported as `gltf-resources-v1` bundles. `costs.json` holds the costs below (`report-kit-costs.ts`):
+
+| Variant | Textures | KTX2 texture bytes | GPU texture memory (est.) | Bundle download | Triangles (crate / stack / apple) |
+| --- | --- | --- | --- | --- | --- |
+| `default` (kit) | 3 × 512² | 361 KB | 1.0 MiB | 524 KB | 180 / 720 / 630 |
+| `procedural-wood` | 6 × 512² | 442 KB | 2.0 MiB | 607 KB | 180 / 720 / 630 |
+
+The cost is three more textures, because wood and timber stop sharing one set. Draw calls and materials stay the same. In the whole `settlement-props` release, whose nine kit textures take 3.0 MiB, the same switch would add 1.0 MiB. That puts the release at its 4 MB texture-memory budget with almost nothing to spare.
+
+Review images in [`review/procedural-crates/`](../review/procedural-crates/), current on the left and procedural on the right: `game.jpg` from the Greyhaven game camera (12 m, 0.42 rad pitch, 50°) and `close.jpg` from 3.6 m. Both are rendered with Cycles on the CPU over a stand-in ground. At the game camera, the procedural slats' seams read clearly, while the kit's wood reads as one plain surface. The recipe lays each crate plank face to whole boards (`board_faces` in `settlement_props.py`, [settlement props](settlement-props.md#board-faces)), so the slats start and end on the face's edges.
+
+`test/blender/kits/procedural-crates.test.ts` checks that only the wood and timber images change and that a rebuild gives the same GLB bytes. Not verified: the variant has not been seen in mmorpg or render-engine.
 
 ## Becoming a released layer
 

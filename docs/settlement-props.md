@@ -6,6 +6,7 @@ The cottage furniture (bed, table, chair, chest and hearth) joins the dressing f
 - **Approach:** an original scripted Blender recipe, [`adapters/blender/settlement_props.py`](../adapters/blender/settlement_props.py), as Atlas Decisions 1.1.7 and 3.1.2 direct for mmorpg's humanlike-world environments. Quaternius props were the inspiration only. The set uses no imported meshes and no third-party assets.
 - **Style:** it matches the [Outpost building kit](outpost-kit.md) and the [Greyhaven inn](greyhaven-inn.md): dark braced timber, plain plank wood, iron straps and hoops, coursed stone footings and shingle. The recipe builds its props with the kit's own `Builder`, materials and numpy textures, so the textures are byte-identical to the kit's.
 - **Release:** one rolling release, `settlement-props` (Atlas Decision 7.1.5), never a numbered one.
+- **Procedural wood pilot:** an opt-in, local `procedural-wood` variant of `crate`, `crate-stack` and `apple-crate` with generated wood instead of the kit's, plus its costs and review images: [procedural materials](procedural-materials.md#pilot-settlement-crates) ([#868](https://github.com/moritzbrantner/asset-tooling/issues/868)). The release does not ship it.
 
 ## Build
 
@@ -133,6 +134,10 @@ The village machinery from `watermill` down ([#699](https://github.com/moritzbra
 The craft stations and shop signs from `spit-roast` down ([#703](https://github.com/moritzbrantner/asset-tooling/issues/703)) give Greyhaven's tanner, innkeeper, farmers and market traders places to work. The spit, the potter's wheel and the signs' boards are separate nodes moved by named loop clips. They add no materials or textures. [`review/settlement-props/craft-stations.jpg`](../review/settlement-props/craft-stations.jpg) is a viewport capture from the live Blender session.
 
 The numbers are from the build of 2026-10-24, the farmstead dressing, the village machinery and the craft stations from the builds of 2026-11-16. The descriptor carries the measured values of each build. The budgets in `SETTLEMENT_TRIANGLE_BUDGET` are for the Greyhaven camera (12 m, 0.42 rad pitch, 50° fov).
+
+## Board faces
+
+The plank faces of the crates are laid to whole boards ([#868](https://github.com/moritzbrantner/asset-tooling/issues/868)). These are the body of `build_crate`, used by `crate`, `crate-stack`, `stall`, `cart` and `stall-awning`, and the floor and side slats of `apple-crate`. `board_faces` starts each face's V (across the grain) at the face's own edge and stretches it to the nearest whole number of 12.5 cm boards (`BOARD`), so a board texture's boards start and end on the crate's edges. U keeps the Builder's grain direction, metres-per-tile scale and per-part offset. Frame, posts, rims and braces keep the Builder's UVs. The change alters only those six props' UVs: their triangles, bounds and descriptor stay the same, and every other prop's bytes are unchanged.
 
 ## Frame
 
