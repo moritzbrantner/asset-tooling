@@ -5,11 +5,12 @@ import path from "node:path";
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { presetLibrary, resolveMaterialPreset } from "./procedural-material-presets.ts";
 import { normalizeMaterialRecipe } from "./procedural-material-layers.ts";
+import { MATERIAL_STYLE_REFERENCES, styleReferenceFile } from "./procedural-material-style-references.ts";
 
 /**
  * Writes `index.html`, `app.js`, `worker.js`, `presets.json` (every shipped preset, effective), `preset-documents.json`
- * (the same presets as written, derived ones with their parent pins and overrides, #878), `recipes.json` and the Basis
- * transcoder into `outDir`.
+ * (the same presets as written, derived ones with their parent pins and overrides, #878), `recipes.json`, the Basis
+ * transcoder and the style references (#879, `style/`) into `outDir`.
  */
 export async function writeMaterialPlaygroundPage({ repositoryRoot, outDir }: { repositoryRoot: string; outDir: string }) {
   await mkdir(path.join(outDir, "basis"), { recursive: true });
@@ -38,6 +39,9 @@ export async function writeMaterialPlaygroundPage({ repositoryRoot, outDir }: { 
   await writeFile(path.join(outDir, "recipes.json"), JSON.stringify(recipes) + "\n", "utf8");
   const basis = path.join(repositoryRoot, "node_modules", "three", "examples", "jsm", "libs", "basis");
   for (const file of ["basis_transcoder.js", "basis_transcoder.wasm"]) await copyFile(path.join(basis, file), path.join(outDir, "basis", file));
+  // The existing review captures the comparison can show beside it (#879), copied as they are from review/.
+  await mkdir(path.join(outDir, "style"), { recursive: true });
+  for (const reference of MATERIAL_STYLE_REFERENCES) await copyFile(path.join(repositoryRoot, reference.file), path.join(outDir, "style", styleReferenceFile(reference)));
 }
 
 /** Static shell; `src/browser/material-playground.ts` fills the controls. */
@@ -64,6 +68,12 @@ export function renderMaterialPlaygroundHtml(): string {
     #note { position: absolute; bottom: 10px; left: 10px; right: 10px; font-size: .82rem; color: var(--muted); pointer-events: none; text-shadow: 0 1px 2px #000; }
     #flat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; border-top: 1px solid var(--line); background: var(--panel); }
     #flat figure { margin: 0; } #flat figcaption { font-size: .78rem; color: var(--muted); padding-bottom: 4px; }
+    #divider { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; touch-action: none; }
+    #divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: var(--accent); box-shadow: 0 0 3px #000; }
+    #style-ref { position: absolute; right: 10px; bottom: 34px; width: min(34%, 420px); margin: 0; background: rgb(0 0 0 / .6); border: 1px solid var(--line); border-radius: 4px; padding: 4px; }
+    #style-ref.large { width: min(70%, 960px); } #style-ref img { display: block; width: 100%; cursor: zoom-in; } #style-ref.large img { cursor: zoom-out; }
+    #style-ref figcaption { font-size: .72rem; color: var(--muted); padding-top: 3px; }
+    #flat canvas.texels { image-rendering: pixelated; }
     #flat canvas { display: block; width: 100%; height: 180px; object-fit: cover; image-rendering: auto; border: 1px solid var(--line); background: #000; }
     aside { background: var(--panel); border-left: 1px solid var(--line); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
     h1 { font-size: 1.2rem; margin: 0; } nav { font-size: .85rem; display: flex; gap: 12px; } a { color: var(--accent); }
@@ -101,10 +111,11 @@ export function renderMaterialPlaygroundHtml(): string {
 </head>
 <body>
   <main id="stage">
-    <div id="view"><span class="tag" id="tag-current">Current</span><span class="tag" id="tag-procedural">Procedural</span><p id="note"></p></div>
+    <div id="view"><span class="tag" id="tag-current">Baseline</span><span class="tag" id="tag-procedural">Candidate</span><div id="divider" hidden></div><p id="note"></p>
+      <figure id="style-ref" hidden><img id="style-img" alt="" title="Enlarge or shrink"><figcaption id="style-caption"></figcaption></figure></div>
     <div id="flat">
-      <figure><figcaption id="flat-current-caption">Current texture, tiled 3×3</figcaption><canvas id="flat-current" width="384" height="384"></canvas></figure>
-      <figure><figcaption id="flat-procedural-caption">Procedural, tiled 3×3</figcaption><canvas id="flat-procedural" width="384" height="384"></canvas></figure>
+      <figure><figcaption id="flat-current-caption">Baseline, tiled 3×3</figcaption><canvas id="flat-current" width="768" height="768"></canvas></figure>
+      <figure><figcaption id="flat-procedural-caption">Candidate, tiled 3×3</figcaption><canvas id="flat-procedural" width="768" height="768"></canvas></figure>
     </div>
   </main>
   <aside>
@@ -125,16 +136,38 @@ export function renderMaterialPlaygroundHtml(): string {
     <fieldset id="look"><legend>Look</legend>
       <label for="tint">Garment tint</label><select id="tint"></select>
       <label for="albedo">Colour</label><select id="albedo"><option value="game">As the game draws it</option><option value="albedo">Generator colour</option></select>
-      <label for="reference">Compare with</label><select id="reference"></select>
     </fieldset>
-    <fieldset id="scene"><legend>View</legend>
+    <fieldset id="scene"><legend>Compare</legend>
+      <label for="reference">Baseline</label><select id="reference"></select>
       <label for="shape">Shape</label><select id="shape"></select>
       <label for="outfit">Outfit</label><select id="outfit"></select>
-      <label for="channel">Flat channel</label><select id="channel"></select>
-      <label for="azimuth">Light direction</label><div class="row"><input id="azimuth" type="range" min="0" max="360" step="1"><output for="azimuth"></output></div>
-      <label for="elevation">Light height</label><div class="row"><input id="elevation" type="range" min="5" max="90" step="1"><output for="elevation"></output></div>
-      <label for="intensity">Light strength</label><div class="row"><input id="intensity" type="range" min="0" max="6" step="0.1"><output for="intensity"></output></div>
+      <label for="asset">Asset</label><select id="asset"><option value="all">All three crates</option><option value="crate">Crate</option><option value="crate-stack">Crate stack</option><option value="apple-crate">Apple crate</option></select>
+      <label for="slots">Candidate on</label><select id="slots"><option value="wood">Boards (outpost-wood)</option><option value="timber">Frame (outpost-timber)</option><option value="both">Boards and frame</option></select>
+      <label for="layout">Layout</label><select id="layout"><option value="scene">Side by side in one scene</option><option value="split">Split: same camera, each centred</option><option value="wipe">Wipe: same camera, one frame</option></select>
+      <label for="wipe">Wipe position</label><div class="row"><input id="wipe" type="range" min="0" max="100" step="1"><output for="wipe"></output></div>
+      <label for="style">Style reference</label><select id="style"></select>
+      <div class="wide actions"><button id="capture-pair" type="button" class="primary">Capture matched pair</button></div>
+      <p class="hint wide" id="capture-state" aria-live="polite"></p>
+    </fieldset>
+    <fieldset id="camera"><legend>Camera (shared by both sides)</legend>
       <div class="wide actions"><button id="camera-close" type="button">Close camera</button><button id="camera-game" type="button">Game camera (12 m)</button></div>
+      <label for="cam-distance">Distance</label><div class="row"><input id="cam-distance" class="physical" type="number" min="0.3" max="150" step="0.1"><span class="unit">m</span><input id="cam-pitch" class="physical" type="number" min="-10" max="89" step="0.5" title="Pitch above the horizon"><span class="unit">° pitch</span></div>
+      <label for="cam-yaw">Yaw · field of view</label><div class="row"><input id="cam-yaw" class="physical" type="number" min="-180" max="180" step="1"><span class="unit">°</span><input id="cam-fov" class="physical" type="number" min="10" max="90" step="1" title="Vertical field of view"><span class="unit">° fov</span></div>
+    </fieldset>
+    <fieldset id="light"><legend>Light (shared by both sides)</legend>
+      <label for="light-preset">Setup</label><select id="light-preset"></select>
+      <label for="azimuth">Sun direction</label><div class="row"><input id="azimuth" type="range" min="0" max="360" step="1"><output for="azimuth"></output></div>
+      <label for="elevation">Sun height</label><div class="row"><input id="elevation" type="range" min="5" max="90" step="1"><output for="elevation"></output></div>
+      <label for="intensity">Sun strength</label><div class="row"><input id="intensity" type="range" min="0" max="6" step="0.1"><output for="intensity"></output></div>
+      <label for="environment">Environment</label><div class="row"><input id="environment" type="range" min="0" max="2" step="0.05"><output for="environment"></output></div>
+      <label for="ambient">Sky fill</label><div class="row"><input id="ambient" type="range" min="0" max="2" step="0.05"><output for="ambient"></output></div>
+      <label for="exposure">Exposure (EV)</label><div class="row"><input id="exposure" type="range" min="-3" max="3" step="0.1"><output for="exposure"></output></div>
+      <label for="tone">Tone mapping</label><select id="tone"><option value="aces">ACES filmic</option><option value="agx">AgX</option><option value="neutral">Khronos neutral</option><option value="linear">None (linear, clipped)</option></select>
+    </fieldset>
+    <fieldset id="maps"><legend>Maps</legend>
+      <label for="channel">Flat channel</label><select id="channel"></select>
+      <label for="mip">Mip level</label><select id="mip"></select>
+      <label for="tiles">Tiled</label><select id="tiles"><option value="3">3×3</option><option value="8">8×8</option><option value="16">16×16</option></select>
     </fieldset>
     <fieldset id="export"><legend>Export</legend>
       <div class="wide actions"><button id="download" class="primary" type="button">Download preset JSON</button><button id="save" type="button" hidden>Save to presets folder</button><button id="copy" type="button">Copy build command</button><button id="open" type="button">Open JSON…</button><input id="open-file" type="file" accept="application/json,.json" hidden></div>
