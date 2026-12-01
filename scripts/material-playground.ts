@@ -14,7 +14,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.ts";
-import { normalizeMaterialPreset } from "../src/procedural-materials.ts";
+import { isDerivedPreset, resolveMaterialPreset } from "../src/procedural-material-presets.ts";
+import { loadPresetLibrary } from "./build-procedural-material.ts";
 import { normalizeMaterialRecipe } from "../src/procedural-material-layers.ts";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -58,7 +59,10 @@ if (!args.includes("--no-serve")) {
       if (saving && request.method === "PUT") {
         try {
           const kind = saving[1]!, body = await request.json();
-          const saved = kind === "recipes" ? normalizeMaterialRecipe(body) : normalizeMaterialPreset(body);
+          // A derived preset (#878) is saved as written (parent pin and overrides) once it resolves against the library.
+          const saved = kind === "recipes" ? normalizeMaterialRecipe(body) : isDerivedPreset(body)
+            ? (resolveMaterialPreset(body, await loadPresetLibrary([body])), { schema: body.schema, id: body.id, ...(body.label !== undefined ? { label: body.label } : {}), extends: body.extends, overrides: body.overrides })
+            : resolveMaterialPreset(body).preset;
           if (saved.id !== decodeURIComponent(pathname.slice(saving[0].length))) throw new Error(`the id in the path and the ${kind === "recipes" ? "recipe" : "preset"} differ`);
           const dir = kind === "recipes" ? recipeDir : presetDir;
           await mkdir(dir, { recursive: true });

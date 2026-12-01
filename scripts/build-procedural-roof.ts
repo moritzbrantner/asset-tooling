@@ -18,8 +18,9 @@ import { readAuthoredBlenderSource, readBlenderRecipeSource } from "../src/blend
 import { sha256Bytes } from "../src/hash.js";
 import { buildKitPart, ktx2Asset, withKtx2Cache } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
-import { ROOF_UNIT_IDS, generateMaterial, normalizeMaterialPreset, type MaterialPreset } from "../src/procedural-materials.ts";
-import { encodePng } from "./build-procedural-material.ts";
+import { ROOF_UNIT_IDS, generateMaterial, type MaterialPreset } from "../src/procedural-materials.ts";
+import { resolveMaterialPreset } from "../src/procedural-material-presets.ts";
+import { encodePng, loadPresetLibrary } from "./build-procedural-material.ts";
 import { OUTPOST_GEOMETRY, OUTPOST_KTX2, OUTPOST_VARIANT, OUTPOST_WEAR_MASKS, createOutpostAssetSpec, outpostKey, type OutpostPart } from "./build-outpost-kit.ts";
 import { kitCost } from "./report-kit-costs.ts";
 import { ktx2Size } from "./pack-downloads.ts";
@@ -37,7 +38,9 @@ const TILE_METRES = 1, TILE_SIZE = 512;
 const PRESET_DIRECTORY = path.resolve(import.meta.dir, "..", "examples", "procedural-materials", "presets");
 
 export async function loadRoofPreset(id: string): Promise<MaterialPreset> {
-  const preset = normalizeMaterialPreset(JSON.parse(await readFile(path.join(PRESET_DIRECTORY, `${id}.json`), "utf8")));
+  // A worn preset extends its pristine one (#878); it resolves against the shipped presets.
+  const library = await loadPresetLibrary([], PRESET_DIRECTORY);
+  const preset = resolveMaterialPreset(library.get(id) ?? JSON.parse(await readFile(path.join(PRESET_DIRECTORY, `${id}.json`), "utf8")), library).preset;
   if (preset.family !== "roof" || preset.metresPerTile !== TILE_METRES || preset.size !== TILE_SIZE) {
     throw new Error(`${id}: the pilot needs a roof preset of ${TILE_SIZE}² at ${TILE_METRES} m per tile`);
   }

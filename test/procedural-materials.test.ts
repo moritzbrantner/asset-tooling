@@ -9,7 +9,8 @@ import {
   normalizeMaterialPreset, type MaterialFamily, type MaterialPreset,
 } from "../src/procedural-materials.ts";
 import { MATERIAL_REFERENCES } from "../src/procedural-material-references.ts";
-import { encodePng } from "../scripts/build-procedural-material.ts";
+import { encodePng, loadPresetLibrary } from "../scripts/build-procedural-material.ts";
+import { resolveMaterialPreset } from "../src/procedural-material-presets.ts";
 
 const presetDir = path.join(import.meta.dir, "..", "examples", "procedural-materials", "presets");
 const small = (family: MaterialFamily, pattern?: string): MaterialPreset => {
@@ -28,11 +29,13 @@ const patterns = (family: MaterialFamily) => {
 describe("procedural material presets", () => {
   test("every shipped preset is valid, named after its file and complete", async () => {
     const files = (await readdir(presetDir)).filter((f) => f.endsWith(".json"));
+    const library = await loadPresetLibrary();
     expect(files.length).toBeGreaterThanOrEqual(MATERIAL_FAMILIES.length * 3);
     const families = new Set<string>();
     for (const file of files) {
       const raw = JSON.parse(await readFile(path.join(presetDir, file), "utf8"));
-      const preset = normalizeMaterialPreset(raw);
+      // A derived preset (#878) resolves against the shipped library.
+      const preset = resolveMaterialPreset(raw, library).preset;
       expect(`${preset.id}.json`).toBe(file);
       families.add(preset.family);
     }
@@ -149,7 +152,7 @@ describe("procedural material generator", () => {
 });
 
 describe("roof family", () => {
-  const load = async (id: string) => normalizeMaterialPreset(JSON.parse(await readFile(path.join(presetDir, `${id}.json`), "utf8")));
+  const load = async (id: string) => resolveMaterialPreset(JSON.parse(await readFile(path.join(presetDir, `${id}.json`), "utf8")), await loadPresetLibrary()).preset;
   const at128 = (preset: MaterialPreset, params: Record<string, number | string> = {}) => normalizeMaterialPreset({ ...preset, size: 128, params: { ...preset.params, ...params } });
   /** Per pixel the unit rank the wear mask's R channel carries. */
   const ranks = (mask: Uint8Array) => Array.from({ length: mask.length / 4 }, (_, i) => Math.floor(mask[i * 4]! / 255 * ROOF_UNIT_IDS));
