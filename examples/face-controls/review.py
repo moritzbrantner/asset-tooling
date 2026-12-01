@@ -4,12 +4,13 @@
         --entries humanoid.body.<figure>/default,humanoid.body.<figure>/skin.light,skin.complexion/default --out <native>
     # then copy Idle_Loop, Talk_Gesture_A and Walk_Loop from <native>/<key>.clips.native.glb onto each body entry by
     # joint name, as <native>/<key>.<variant>.anim.glb (glTF Transform)
-    blender -b --factory-startup --python examples/face-controls/review.py -- <release> <native> <hair> <helm.glb> \
+    blender -b --factory-startup --python examples/face-controls/review.py -- <release> <native> <hair> <helm.glb> <clothing> \
         <out dir> [sheets|video|all]
 
 ``<release>`` is the build's output directory (its ``<key>.default.humanoid-*.json`` attachments), ``<native>`` the
 entries and clips decoded for import as above, ``<hair>`` a directory of hair-kit pieces as ``<style>/hair-1.gltf``
-with PNG textures and ``<helm.glb>`` the decoded ``equipment.helm.ironcrest`` entry. Every face is composed the
+with PNG textures (or GLB), ``<helm.glb>`` the decoded ``equipment.helm.ironcrest`` entry and ``<clothing>`` the
+garment library's ``scenes/`` (``<entry>/<figure>.gltf``, untextured, bound to the body's joints by name). Every face is composed the
 way a consumer would from the body's ``humanoid-appearance`` descriptor: control values through ``face.controls``
 (lower or upper target weighted ``|value - 0.5| * 2``), feature options, skin tone along ``complexion.skinTone``, the
 iris material's texture on the eye material and the overlays multiplied into the head's base colour. Lit like the
@@ -43,14 +44,19 @@ FACES = [
     {"label": "neutral", "controls": {}, "features": [], "tone": .2, "iris": "iris.brown", "overlays": {}, "hair": "hair.simple-parted", "tint": "tint.brown"},
     {"label": "stern", "preset": "face.preset.stern", "tone": .5, "iris": "iris.grey", "overlays": {"overlay.scar.brow": 1}, "helm": True, "tint": "tint.black"},
     {"label": "gentle", "preset": "face.preset.gentle", "tone": .1, "iris": "iris.blue", "overlays": {"overlay.freckles": .8}, "hair": "hair.swept", "tint": "tint.blond"},
-    {"label": "gaunt", "preset": "face.preset.gaunt", "tone": .3, "iris": "iris.green", "overlays": {"overlay.wrinkles": .7}, "hair": "hair.receding", "tint": "tint.grey"},
+    {"label": "gaunt", "preset": "face.preset.gaunt", "tone": .3, "iris": "iris.green", "overlays": {"overlay.wrinkles": .7}, "garment": "humanoid-clothing.plate.helm", "tint": "tint.grey"},
     {"label": "round", "preset": "face.preset.round", "tone": .7, "iris": "iris.dark", "overlays": {}, "hair": "hair.buzzed", "tint": "tint.black"},
     {"label": "angular", "preset": "face.preset.angular", "tone": .9, "iris": "iris.amber", "overlays": {"overlay.scar.cheek": 1}, "helm": True, "tint": "tint.black"},
-    {"label": "youthful", "preset": "face.preset.youthful", "tone": .4, "iris": "iris.hazel", "overlays": {"overlay.freckles": .4}, "hair": "hair.tied", "tint": "tint.brown"},
+    {"label": "youthful", "preset": "face.preset.youthful", "tone": .4, "iris": "iris.hazel", "overlays": {"overlay.freckles": .4}, "garment": "humanoid-clothing.hood", "tint": "tint.brown"},
     {"label": "weathered", "preset": "face.preset.weathered", "tone": .6, "iris": "iris.brown",
      "overlays": {"overlay.wrinkles": 1, "overlay.scar.lip": 1, "overlay.scar.nose": 1}, "hair": "hair.balding", "tint": "tint.grey"},
 ]
 SPACING = 1.2
+# Per figure: the turntable's hair and helmet halves, and the animation check's hair.
+TURNTABLE = {
+    "male": ({"hair": "hair.simple-parted", "tint": "tint.brown"}, {"helm": True}, {"hair": "hair.buzzed", "tint": "tint.black"}),
+    "female": ({"hair": "hair.long", "tint": "tint.brown"}, {"garment": "humanoid-clothing.plate.helm"}, {"hair": "hair.buns", "tint": "tint.black"}),
+}
 
 
 def x_of(i, n=len(FACES)):
@@ -109,6 +115,38 @@ class Body:
         self.rig.location = location
         self.extras += new
         return new
+
+    def dress(self, entry):
+        """A garment library mesh of this figure, bound to the body's joints by name; plain colours per zone."""
+        figure = self.appearance["character"].split(".")[-1]
+        new = review["imported"](os.path.join(P["clothing"], entry, f"{figure}.gltf"))
+        colours = {"metal": (.55, .56, .58, 1), "cloth": (.18, .24, .16, 1), "leather": (.3, .18, .1, 1), "lining": (.25, .2, .16, 1)}
+        for o in [o for o in new if o.type == "MESH"]:
+            world = o.matrix_world.copy()
+            o.parent = self.rig
+            o.matrix_world = world
+            for modifier in o.modifiers:
+                if modifier.type == "ARMATURE":
+                    modifier.object = self.rig
+            for slot, m in enumerate(o.data.materials):
+                if m:
+                    copy = m.copy()
+                    shader = next(n for n in copy.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+                    shader.inputs["Base Color"].default_value = colours.get(m.name.split(".")[0], (.4, .4, .4, 1))
+                    o.data.materials[slot] = copy
+            self.extras.append(o)
+        for o in [o for o in new if o.type != "MESH"]:
+            bpy.data.objects.remove(o)
+
+    def put_on(self, face, rest):
+        """The face's head item: a hair-kit or own hairstyle, the Ironcrest helm or a garment library piece."""
+        if face.get("helm"):
+            self.wear(P["helm"], "head.armor", rest)
+        elif face.get("garment"):
+            self.dress(face["garment"])
+        elif face.get("hair"):
+            base = os.path.join(P["hair"], face["hair"], "hair-1")
+            self.wear(base + (".gltf" if os.path.exists(base + ".gltf") else ".glb"), "head.hair", rest, TINTS[face["tint"]])
 
     def take_off(self):
         for o in self.extras:
@@ -316,10 +354,7 @@ def sheets(out, info):
     bodies = []
     for i, face in enumerate(FACES):
         body = Body(info, x_of(i))
-        if face.get("helm"):
-            body.wear(P["helm"], "head.armor", rest)
-        elif face.get("hair"):
-            body.wear(os.path.join(P["hair"], face["hair"], "hair-1.gltf"), "head.hair", rest, TINTS[face["tint"]])
+        body.put_on(face, rest)
         body.look(face, images)
         bodies.append(body)
     clips(appearance)
@@ -351,7 +386,7 @@ def sheets(out, info):
         groups.setdefault(appearance["face"]["controls"][control_id]["group"], []).append(control_id)
     camera.data.angle_y = math.radians(8)
     x = x_of(0)
-    front_view, quarter_view = eye_views(body, below=.035)
+    front_view, quarter_view = eye_views(body, distance=1.75, below=.03)
     views = {"front": front_view, "quarter": quarter_view}
     iris_view = eye_views(body, distance=1.2, below=-.004)[0]
     for group, ids in groups.items():
@@ -391,8 +426,9 @@ def video(out, info):
     scene.render.resolution_x = scene.render.resolution_y = 640
     scene.cycles.samples = 16
     camera.data.angle_y = math.radians(14)
-    face = {**FACES[5], "helm": False}
-    body.wear(os.path.join(P["hair"], "hair.simple-parted", "hair-1.gltf"), "head.hair", rest, TINTS["tint.brown"])
+    hair, helmet, talker = TURNTABLE[appearance["character"].split(".")[-1]]
+    face = {**FACES[5], "helm": False, "garment": None, **hair}
+    body.put_on(face, rest)
     body.look(face, images)
     os.makedirs(os.path.join(out, "turntable"), exist_ok=True)
     centre, _ = eyes_of(body)
@@ -401,7 +437,7 @@ def video(out, info):
     for k in range(frames):
         if k == frames // 2:
             body.take_off()
-            body.wear(P["helm"], "head.armor", rest)
+            body.put_on(helmet, rest)
             body.look(face, images)
         a = 2 * math.pi * k / frames
         aim(camera, (pivot.x + math.sin(a) * 1.7, pivot.y - math.cos(a) * 1.7, pivot.z + .1), tuple(pivot))
@@ -445,8 +481,9 @@ def video(out, info):
     render.use_stamp = False
     # Animation: a strong face (stern preset, all its controls) speaking, then walking, at a three-quarter close-up
     # that follows the eyes.
-    body.wear(os.path.join(P["hair"], "hair.buzzed", "hair-1.gltf"), "head.hair", rest, TINTS["tint.black"])
-    body.look({**FACES[1], "helm": False}, images)
+    face = {**FACES[1], "helm": False, "garment": None, **talker}
+    body.put_on(face, rest)
+    body.look(face, images)
     clips(appearance)
     os.makedirs(os.path.join(out, "animation"), exist_ok=True)
     camera.data.angle_y = math.radians(16)
@@ -463,9 +500,9 @@ def video(out, info):
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:]
-    P.update(zip(("release", "native", "hair", "helm"), args[:4]))
-    out = args[4]
-    mode = args[5] if len(args) > 5 else "all"
+    P.update(zip(("release", "native", "hair", "helm", "clothing"), args[:5]))
+    out = args[5]
+    mode = args[6] if len(args) > 6 else "all"
     os.makedirs(out, exist_ok=True)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
