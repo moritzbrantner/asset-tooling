@@ -8,7 +8,7 @@
 // read-only under `bundles/` for the "on the body" view. "Save to presets folder" writes
 // examples/procedural-materials/presets/<id>.json (a layered recipe, #877: recipes/<id>.json) after validating it; nothing
 // else on disk is written. The settlement props are served for the crate view.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -17,6 +17,7 @@ import { writeMaterialPlaygroundPage } from "../src/material-playground-page.ts"
 import { isDerivedPreset, resolveMaterialPreset } from "../src/procedural-material-presets.ts";
 import { loadPresetLibrary } from "./build-procedural-material.ts";
 import { normalizeMaterialRecipe } from "../src/procedural-material-layers.ts";
+import { REFERENCES_FORMAT } from "./procedural-material-references.ts";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const args = process.argv.slice(2);
@@ -30,7 +31,9 @@ const presetDir = path.join(root, "examples", "procedural-materials", "presets")
 const recipeDir = path.join(root, "examples", "procedural-materials", "recipes");
 
 await writeMaterialPlaygroundPage({ repositoryRoot: root, outDir: pageDir });
-if (from && !existsSync(path.join(referenceDir, "references.json"))) {
+// An extraction from before the encoder's mip levels (#879) is redone once.
+const extractedFormat = () => { try { return JSON.parse(readFileSync(path.join(referenceDir, "references.json"), "utf8")).format; } catch { return undefined; } };
+if (from && extractedFormat() !== REFERENCES_FORMAT) {
   const run = spawnSync("bun", [path.join(root, "scripts", "procedural-material-references.ts"), "--from", from, "--out", referenceDir], { stdio: "inherit" });
   if (run.status !== 0) throw new Error("extracting the current textures failed");
 }
