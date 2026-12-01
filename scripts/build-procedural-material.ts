@@ -1,15 +1,18 @@
 // Headless build of procedural material presets (#860, docs/procedural-materials.md):
 //
-//   bun scripts/build-procedural-material.ts [preset.json | recipe.json | directory ...] [--out <dir>] [--ktx2]
+//   bun scripts/build-procedural-material.ts [preset.json | recipe.json | directory ...] [--out <dir>] [--ktx2] [--evidence]
 //
 // With no arguments it builds every preset in examples/procedural-materials/presets/ and every layered recipe (#877) in
 // examples/procedural-materials/recipes/; a recipe also writes each layer's mask. Each preset or recipe gets
 // `<out>/<id>/` with one PNG per channel and `provenance.json` (generator name, version and source hash, the normalized
 // preset and its hash, every channel's canonical RGBA8 and PNG hashes). `--ktx2` also encodes the consumer textures with
 // KTX-Software's `ktx` (ASSET_TOOLING_KTX or PATH) the way the released kits do, with wrapped mip filtering. The PNG and
-// canonical hashes do not depend on the machine; KTX2 bytes depend on the recorded `ktx` version.
+// canonical hashes do not depend on the machine; KTX2 bytes depend on the recorded `ktx` version. `--evidence` (#880)
+// also writes `evidence.json` (src/procedural-material-evidence.ts): validation and cost evidence, with the measured KTX2
+// bytes and the encoder's mip-chain seams when `--ktx2` runs too. A failed report fails the command after every build.
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -25,7 +28,10 @@ import {
   PROCEDURAL_MATERIAL_LAYERS_VERSION, PROCEDURAL_MATERIAL_RECIPE_SCHEMA, MaterialRecipeError, composeMaterial, normalizeMaterialRecipe, recipeScales,
   type LoadedMaterialGuide, type MaterialRecipe,
 } from "../src/procedural-material-layers.ts";
-import { ktxArguments, type TextureEncoding } from "./pack-downloads.ts";
+import { ktxArguments } from "./pack-downloads.ts";
+import {
+  consumerTextures, levelSeams, materialEvidence, measureMaterial, mipSeamsPass, type MaterialEvidence, type MaterialInput, type MipSeamLevel,
+} from "../src/procedural-material-evidence.ts";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const PRESET_DIRECTORY = path.join(root, "examples", "procedural-materials", "presets");
@@ -66,19 +72,6 @@ export function encodePng(size: number, rgba: Uint8Array, srgb: boolean, alpha =
 }
 
 const COLOUR_CHANNELS = new Set<MaterialChannel>(["baseColor", "neutral"]);
-/** The KTX2 files a consumer of the family would load, with the kits' encodings (src/ktx2-encodings.ts). */
-function ktx2Targets(preset: MaterialPreset): { channel: MaterialChannel; encoding: TextureEncoding; size: number }[] {
-  const spec = MATERIAL_FAMILY_SPECS[preset.family];
-  if (spec.garmentFamily) {
-    // The garment library's layers: neutral shading (ETC1S) and the normal (UASTC); roughness and metallic are scalars.
-    return [{ channel: "neutral", encoding: "etc1s-srgb", size: preset.size }, { channel: "normal", encoding: "uastc", size: preset.size }];
-  }
-  // Terrain and scenery: colour, normal and the glTF metallicRoughness (ORM) map; terrain ships normals and ORM at half size.
-  const half = spec.consumer === "terrain" ? Math.max(128, preset.size / 2) : preset.size;
-  return [{ channel: "baseColor", encoding: "etc1s-srgb", size: preset.size }, { channel: "normal", encoding: "uastc", size: half }, { channel: "orm", encoding: "etc1s-linear", size: half },
-    // Roofs: the wear mask as the Outpost kit ships it (UASTC, linear: its channels are independent thresholds).
-    ...(preset.family === "roof" ? [{ channel: "wearMask" as const, encoding: "uastc" as const, size: preset.size }] : [])];
-}
 
 function ktxVersion(ktx: string) {
   const run = spawnSync(ktx, ["--version"], { encoding: "utf8" });
@@ -86,7 +79,8 @@ function ktxVersion(ktx: string) {
   return run.stdout.trim();
 }
 
-export interface BuiltMaterial { preset: MaterialPreset; maps: MaterialMaps; provenance: Record<string, unknown>; recipe?: MaterialRecipe }
+/** A build; `evidence` is the report `--evidence` wrote (#880), with the measured KTX2 section when `--ktx2` ran too. */
+export interface BuiltMaterial { preset: MaterialPreset; maps: MaterialMaps; provenance: Record<string, unknown>; recipe?: MaterialRecipe; evidence?: MaterialEvidence & { ktx2?: unknown } }
 
 /**
  * Reads and verifies every guide a recipe declares (#140's convention): `read` gets the declared portable path, which
@@ -122,19 +116,24 @@ const isRecipe = (raw: unknown) => typeof raw === "object" && raw !== null && (r
  * build adds each layer's mask as `<id>.mask.<layer>.png` and records the recipe, the layer module's version and source
  * hash, and how its scales resolved.
  */
-export async function buildPreset(raw: unknown, outRoot: string, { ktx2 = false, generatorSha256, layersSha256, directory }: { ktx2?: boolean; generatorSha256: string; layersSha256?: string; directory?: string }): Promise<BuiltMaterial> {
+export async function buildPreset(raw: unknown, outRoot: string, { ktx2 = false, evidence = false, generationsBefore = 0, generatorSha256, layersSha256, directory }: {
+  ktx2?: boolean; evidence?: boolean; generationsBefore?: number; generatorSha256: string; layersSha256?: string; directory?: string;
+}): Promise<BuiltMaterial> {
   const recipe = isRecipe(raw) ? normalizeMaterialRecipe(raw) : undefined;
   const preset = recipe ? recipe.base : normalizeMaterialPreset(raw);
   const id = recipe ? recipe.id : preset.id;
   let maps: MaterialMaps, masks: Record<string, Uint8Array> = {};
-  if (recipe) {
-    const guides = loadMaterialRecipeGuides(recipe, (file) => {
-      if (!directory) return undefined;
-      const full = path.join(directory, ...file.split("/"));
-      return existsSync(full) ? new Uint8Array(readFileSync(full)) : undefined;
-    });
-    ({ masks, ...maps } = composeMaterial(recipe, { guides }));
-  } else maps = generateMaterial(preset);
+  const guides = recipe ? loadMaterialRecipeGuides(recipe, (file) => {
+    if (!directory) return undefined;
+    const full = path.join(directory, ...file.split("/"));
+    return existsSync(full) ? new Uint8Array(readFileSync(full)) : undefined;
+  }) : {};
+  // With --evidence the material is generated three times (cold, shifted, replay) for the evidence report (#880).
+  const input: MaterialInput = recipe ? { recipe } : { preset };
+  const measured = evidence ? measureMaterial(input, { guides }) : undefined;
+  if (measured) ({ masks, ...maps } = measured.maps);
+  else if (recipe) ({ masks, ...maps } = composeMaterial(recipe, { guides }));
+  else maps = generateMaterial(preset);
   const dir = path.join(outRoot, id);
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
@@ -168,22 +167,62 @@ export async function buildPreset(raw: unknown, outRoot: string, { ktx2 = false,
     consumer: spec.consumer, ...(spec.garmentFamily ? { garmentFamily: spec.garmentFamily, meanShade: maps.meanShade } : {}),
     channels, ...(recipe ? { masks: maskFiles } : {}), png: { encoder: "zlib-deflate-level-9", zlib: process.versions.zlib },
   };
+  const encodedMips: Record<string, MipSeamLevel[]> = {};
   if (ktx2) {
     const ktx = process.env.ASSET_TOOLING_KTX ?? "ktx";
     const encoded: Record<string, unknown> = {};
-    for (const target of ktx2Targets(preset)) {
-      const input = path.join(dir, `${id}.${target.channel}.png`);
+    for (const target of consumerTextures(preset)) {
+      const png = path.join(dir, `${id}.${target.channel}.png`);
       const file = `${id}.${target.channel}.ktx2`;
       const size = target.size === maps.size ? undefined : { width: target.size, height: target.size };
-      const run = spawnSync(ktx, ktxArguments(target.encoding, input, path.join(dir, file), size, { mipmapWrap: "wrap" }), { encoding: "utf8" });
+      const run = spawnSync(ktx, ktxArguments(target.encoding, png, path.join(dir, file), size, { mipmapWrap: "wrap" }), { encoding: "utf8" });
       if (run.status !== 0) throw new Error(`ktx create failed for ${file}: ${run.stderr}`);
       const bytes = await readFile(path.join(dir, file));
       encoded[target.channel] = { file, encoding: target.encoding, size: target.size, bytes: bytes.length, sha256: sha256Bytes(bytes) };
+      if (evidence) encodedMips[target.channel] = levelSeams(await ktx2Levels(ktx, path.join(dir, file), target.size), target.channel === "wearMask" ? [0, 1, 2, 3] : [0, 1, 2]);
     }
     provenance.ktx2 = { tool: ktxVersion(ktx), mipmapWrap: "wrap", files: encoded };
   }
+  if (measured) {
+    const report = await materialEvidence(input, measured, { hash: sha256Bytes, environment: `bun ${Bun.version} (${process.platform}-${process.arch})`, generationsBefore });
+    const files = provenance.ktx2 as { tool: string; files: Record<string, { file: string; encoding: string; size: number; bytes: number }> } | undefined;
+    const written = {
+      ...report,
+      // Measured here only: the browser has no KTX2 encoder. Outside evidenceSha256, since the bytes depend on the ktx version.
+      ...(files ? {
+        ktx2: {
+          basis: "measured" as const, tool: files.tool, mipmapWrap: "wrap",
+          files: Object.fromEntries(Object.entries(files.files).map(([channel, f]) => [channel, { ...f, mips: encodedMips[channel], mipSeamsPass: mipSeamsPass(encodedMips[channel] ?? []) }])),
+          totalBytes: Object.values(files.files).reduce((sum, f) => sum + f.bytes, 0),
+        },
+      } : {}),
+    };
+    await writeFile(path.join(dir, "evidence.json"), JSON.stringify(written, null, 2) + "\n");
+    provenance.evidence = { file: "evidence.json", evidenceSha256: report.evidenceSha256, pass: report.pass };
+    await writeFile(path.join(dir, "provenance.json"), JSON.stringify(provenance, null, 2) + "\n");
+    return { preset, maps, provenance, evidence: written, ...(recipe ? { recipe } : {}) };
+  }
   await writeFile(path.join(dir, "provenance.json"), JSON.stringify(provenance, null, 2) + "\n");
   return { preset, maps, provenance, ...(recipe ? { recipe } : {}) };
+}
+
+/** Every level of a square KTX2 file down to 8², transcoded to RGBA8 by `ktx extract`. */
+async function ktx2Levels(ktx: string, file: string, size: number) {
+  const levels: { size: number; pixels: Uint8Array }[] = [];
+  const scratch = await mkdtemp(path.join(tmpdir(), "material-evidence-"));
+  try {
+    for (let level = 0, s = size; s >= 8; level += 1, s >>= 1) {
+      const raw = path.join(scratch, `${level}.raw`);
+      const run = spawnSync(ktx, ["extract", "--level", String(level), "--transcode", "rgba8", "--raw", file, raw], { encoding: "utf8" });
+      if (run.status !== 0) throw new Error(`ktx extract failed for level ${level} of ${file}: ${run.stderr}`);
+      const pixels = new Uint8Array(await readFile(raw));
+      if (pixels.length !== s * s * 4) throw new Error(`level ${level} of ${file} has ${pixels.length} bytes, not ${s}² RGBA8`);
+      levels.push({ size: s, pixels });
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+  return levels;
 }
 
 /** Preset and recipe files named on the command line (files or directories of `*.json`), or every shipped preset and recipe. */
@@ -201,19 +240,33 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const outIndex = args.indexOf("--out");
   const out = path.resolve(outIndex >= 0 ? args[outIndex + 1]! : path.join(root, ".artifacts", "procedural-materials", "build"));
-  const ktx2 = args.includes("--ktx2");
-  const inputs = args.filter((a, i) => a !== "--ktx2" && a !== "--out" && (outIndex < 0 || i !== outIndex + 1));
+  const ktx2 = args.includes("--ktx2"), evidence = args.includes("--evidence");
+  const inputs = args.filter((a, i) => a !== "--ktx2" && a !== "--evidence" && a !== "--out" && (outIndex < 0 || i !== outIndex + 1));
   const generatorSha256 = sha256Bytes(await readFile(GENERATOR_SOURCE));
   const layersSha256 = sha256Bytes(await readFile(LAYERS_SOURCE));
   const summary: Record<string, unknown>[] = [];
+  let generationsBefore = 0, failed = 0;
   for (const file of await presetFiles(inputs)) {
     const started = performance.now();
-    const built = await buildPreset(JSON.parse(await readFile(file, "utf8")), out, { ktx2, generatorSha256, layersSha256, directory: path.dirname(file) });
+    const built = await buildPreset(JSON.parse(await readFile(file, "utf8")), out, { ktx2, evidence, generationsBefore, generatorSha256, layersSha256, directory: path.dirname(file) });
+    generationsBefore += evidence ? 3 : 1;
     const channels = built.provenance.channels as Record<string, { canonicalRgba8Sha256: string }>;
     const id = built.recipe?.id ?? built.preset.id;
     console.log(`${id}${built.recipe ? ` (recipe, ${built.recipe.layers.length} layers)` : ""}: ${built.maps.size}² in ${Math.round(performance.now() - started)} ms, baseColor ${channels.baseColor!.canonicalRgba8Sha256.slice(0, 12)}`);
-    summary.push({ id, family: built.preset.family, ...(built.recipe ? { recipeSha256: built.provenance.recipeSha256 } : { presetSha256: built.provenance.presetSha256 }), channels });
+    if (built.evidence) {
+      const e = built.evidence, kib = (bytes: number) => `${(bytes / 1024).toFixed(0)} KiB`;
+      const measuredKtx2 = (e.ktx2 as { totalBytes?: number } | undefined)?.totalBytes;
+      if (!e.pass) failed += 1;
+      console.log(`  evidence ${e.pass ? "pass" : "FAIL"} ${e.evidenceSha256.slice(0, 16)}: replay ${e.replay.identical ? "identical" : "DIFFERS"}, tiling ${e.tiling.pass ? "exact" : "FAIL"}, normals ${e.normals.pass ? "valid" : "FAIL"} (y ${e.normals.yAxis.fromHeight}), mips ${e.mips.pass ? "no seam" : "SEAM"}, controls ${e.controls.controls.filter((c) => c.rejected).length}/${e.controls.controls.length} rejected; `
+        + `est. GPU ${kib(e.residency.totalBytes)} (${kib(e.residency.uncompressedBytes)} as RGBA8)${measuredKtx2 !== undefined ? `, KTX2 ${kib(measuredKtx2)} measured` : ""}; cold ${e.timings.coldMs} ms, warm ${e.timings.warmMedianMs} ms`);
+    }
+    summary.push({
+      id, family: built.preset.family, ...(built.recipe ? { recipeSha256: built.provenance.recipeSha256 } : { presetSha256: built.provenance.presetSha256 }), channels,
+      ...(built.evidence ? { evidence: { evidenceSha256: built.evidence.evidenceSha256, pass: built.evidence.pass } } : {}),
+    });
   }
   await writeFile(path.join(out, "builds.json"), JSON.stringify({ generator: { name: PROCEDURAL_MATERIALS_GENERATOR, version: PROCEDURAL_MATERIALS_VERSION, sourceSha256: generatorSha256 }, layers: { version: PROCEDURAL_MATERIAL_LAYERS_VERSION, sourceSha256: layersSha256 }, presets: summary }, null, 2) + "\n");
   console.log(`wrote ${summary.length} presets and recipes to ${out}`);
+  // Every output is written first; a failed evidence report then fails the command.
+  if (failed) { console.error(`${failed} evidence report(s) failed; see <id>/evidence.json`); process.exitCode = 1; }
 }
