@@ -6,7 +6,8 @@
 // (a consumer's fetched-bundle root laid out like mmorpg's `web/public`), it first extracts the current textures to
 // compare with (scripts/procedural-material-references.ts, once) and serves the humanoid bodies and garment library
 // read-only under `bundles/` for the "on the body" view. "Save to presets folder" writes
-// examples/procedural-materials/presets/<id>.json after validating it; nothing else on disk is written.
+// examples/procedural-materials/presets/<id>.json (a layered recipe, #877: recipes/<id>.json) after validating it; nothing
+// else on disk is written. The settlement props are served for the crate view.
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -14,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.ts";
 import { normalizeMaterialPreset } from "../src/procedural-materials.ts";
+import { normalizeMaterialRecipe } from "../src/procedural-material-layers.ts";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const args = process.argv.slice(2);
@@ -24,6 +26,7 @@ const artifacts = path.join(root, ".artifacts", "procedural-materials");
 const pageDir = path.join(artifacts, "playground");
 const referenceDir = path.join(artifacts, "references");
 const presetDir = path.join(root, "examples", "procedural-materials", "presets");
+const recipeDir = path.join(root, "examples", "procedural-materials", "recipes");
 
 await writeMaterialPlaygroundPage({ repositoryRoot: root, outDir: pageDir });
 if (from && !existsSync(path.join(referenceDir, "references.json"))) {
@@ -38,8 +41,8 @@ function within(base: string, relative: string) {
   const candidate = path.resolve(base, decodeURIComponent(relative) || "index.html");
   return candidate === base || candidate.startsWith(base + path.sep) ? candidate : null;
 }
-// Only the character kits the body view reads are served from the bundle root.
-const BUNDLE_PREFIXES = ["characters/humanoid.body.male/", "characters/humanoid.clothing/"];
+// Only the character kits the body view reads, and the settlement props the crate view reads (#877), are served from the bundle root.
+const BUNDLE_PREFIXES = ["characters/humanoid.body.male/", "characters/humanoid.clothing/", "scenery/settlement.props/"];
 
 if (!args.includes("--no-serve")) {
   const server = Bun.serve({
@@ -48,13 +51,18 @@ if (!args.includes("--no-serve")) {
     async fetch(request) {
       const url = new URL(request.url);
       let pathname = url.pathname.replace(/^\/+/, "");
-      if (pathname === "api/info") return Response.json({ save: true, bundles: Boolean(from && existsSync(path.join(from, BUNDLE_PREFIXES[1]!))) });
-      if (pathname.startsWith("api/presets/") && request.method === "PUT") {
+      if (pathname === "api/info") {
+        return Response.json({ save: true, bundles: Boolean(from && existsSync(path.join(from, BUNDLE_PREFIXES[1]!))), crate: Boolean(from && existsSync(path.join(from, BUNDLE_PREFIXES[2]!))) });
+      }
+      const saving = /^api\/(presets|recipes)\//.exec(pathname);
+      if (saving && request.method === "PUT") {
         try {
-          const preset = normalizeMaterialPreset(await request.json());
-          if (preset.id !== decodeURIComponent(pathname.slice("api/presets/".length))) throw new Error("the id in the path and the preset differ");
-          await mkdir(presetDir, { recursive: true });
-          await writeFile(path.join(presetDir, `${preset.id}.json`), JSON.stringify(preset) + "\n");
+          const kind = saving[1]!, body = await request.json();
+          const saved = kind === "recipes" ? normalizeMaterialRecipe(body) : normalizeMaterialPreset(body);
+          if (saved.id !== decodeURIComponent(pathname.slice(saving[0].length))) throw new Error(`the id in the path and the ${kind === "recipes" ? "recipe" : "preset"} differ`);
+          const dir = kind === "recipes" ? recipeDir : presetDir;
+          await mkdir(dir, { recursive: true });
+          await writeFile(path.join(dir, `${saved.id}.json`), JSON.stringify(saved) + "\n");
           return new Response("saved");
         } catch (error) {
           return new Response(error instanceof Error ? error.message : String(error), { status: 400 });

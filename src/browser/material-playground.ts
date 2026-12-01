@@ -14,14 +14,22 @@ import {
   MATERIAL_FAMILIES, MATERIAL_FAMILY_SPECS, MATERIAL_SIZES, MaterialPresetError, PROCEDURAL_MATERIALS_VERSION, defaultMaterialPreset, generateMaterial,
   normalizeMaterialPreset, paramApplies, type MaterialFamily, type MaterialMaps, type MaterialPreset,
 } from "../procedural-materials.ts";
+import {
+  MaterialRecipeError, PROCEDURAL_MATERIAL_LAYERS_VERSION, PROCEDURAL_MATERIAL_RECIPE_SCHEMA, normalizeMaterialRecipe, recipeOfPreset, type MaskTerm, type MaterialRecipe, type RecipeLayer,
+} from "../procedural-material-layers.ts";
 import { MATERIAL_REFERENCES, type MaterialReference } from "../procedural-material-references.ts";
 import { GARMENT_PALETTE, GARMENT_TEXTURES } from "../../scripts/humanoid-clothing-library.ts";
 import examples from "../../review/humanoid-clothing/examples.json";
 
-type Shape = "sphere" | "drape" | "plane" | "figure" | "ground";
-type Channel = "look" | "baseColor" | "neutral" | "normal" | "roughness" | "metallic" | "height" | "wearMask";
+type Shape = "sphere" | "drape" | "plane" | "figure" | "ground" | "crate";
+type MapChannel = "look" | "baseColor" | "neutral" | "normal" | "roughness" | "metallic" | "height" | "wearMask";
+/** A map, or `mask:<layer id>`: a recipe layer's mask (#877). */
+type Channel = MapChannel | `mask:${string}`;
+type ComposedMaps = MaterialMaps & { masks: Record<string, Uint8Array> };
 interface State {
   preset: MaterialPreset;
+  /** A layered recipe over `preset` (#877), or null for a plain preset. Its `base` is always `preset`. */
+  recipe: MaterialRecipe | null;
   tint: string;
   albedo: "game" | "albedo";
   reference: string;
@@ -39,34 +47,44 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const query = new URLSearchParams(location.search);
 const capture = query.has("capture");
 const presets: MaterialPreset[] = await (await fetch("./presets.json")).json();
-const server = await fetch("./api/info").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { save: boolean; bundles: boolean } | null;
+const recipes: MaterialRecipe[] = await fetch("./recipes.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+const server = await fetch("./api/info").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { save: boolean; bundles: boolean; crate?: boolean } | null;
 const extracted = await fetch("./references/references.json").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { references: (MaterialReference & { files: { baseColor: string; normal?: string } })[] } | null;
 const availableReferences = new Map((extracted?.references ?? []).map((r) => [r.id, r]));
 const items = (examples as { items: ExampleItem[] }).items;
 
-const SHAPES: Record<Shape, string> = { sphere: "Sphere", drape: "Draped cloth", plane: "Flat swatch", figure: "On the body (garment library)", ground: "Ground patch, game camera" };
-const CHANNELS: Record<Channel, string> = { look: "As drawn (tinted)", baseColor: "Base colour", neutral: "Neutral shading", normal: "Normal", roughness: "Roughness", metallic: "Metallic", height: "Height", wearMask: "Wear mask (unit id, grime, moss; A, the recess, not shown)" };
-const FAMILY_TINT: Record<MaterialFamily, string> = { cloth: "undyed", leather: "tan", metal: "iron", wood: "undyed", stone: "undyed", ground: "undyed" };
+const SHAPES: Record<Shape, string> = { sphere: "Sphere", drape: "Draped cloth", plane: "Flat swatch", figure: "On the body (garment library)", ground: "Ground patch, game camera", crate: "Settlement crates (outpost-wood)" };
+const CHANNELS: Record<MapChannel, string> = { look: "As drawn (tinted)", baseColor: "Base colour", neutral: "Neutral shading", normal: "Normal", roughness: "Roughness", metallic: "Metallic", height: "Height", wearMask: "Wear mask (unit id, grime, moss; A, the recess, not shown)" };
+const FAMILY_TINT: Record<MaterialFamily, string> = { cloth: "undyed", leather: "tan", metal: "iron", wood: "undyed", stone: "undyed", ground: "undyed", roof: "undyed" };
 const ZONE_FAMILY: Record<string, "cloth" | "leather" | "metal"> = { cloth: "cloth", trim: "cloth", lining: "cloth", patch: "cloth", leather: "leather", sole: "leather", metal: "metal" };
 const isGarment = (family: MaterialFamily) => Boolean(MATERIAL_FAMILY_SPECS[family].garmentFamily);
-const shapesFor = (family: MaterialFamily): Shape[] => (isGarment(family) ? ["sphere", "drape", "plane", "figure"] : ["ground", "sphere", "plane"]);
+const shapesFor = (family: MaterialFamily): Shape[] => (isGarment(family) ? ["sphere", "drape", "plane", "figure"] : family === "wood" && server?.crate ? ["crate", "ground", "sphere", "plane"] : ["ground", "sphere", "plane"]);
+const channelLabel = (c: Channel) => (c.startsWith("mask:") ? `Mask: ${c.slice(5)} (layer ${(state.recipe?.layers.findIndex((l) => l.id === c.slice(5)) ?? 0) + 1})` : CHANNELS[c as MapChannel]);
 const linearColour = (id: string) => { const entry = GARMENT_PALETTE.find((p) => p.id === id); return new THREE.Color().setRGB(...(entry?.rgb ?? [1, 1, 1]) as [number, number, number], THREE.LinearSRGBColorSpace); };
 
 // --- state ------------------------------------------------------------------------------------------------------------
 
 function initialState(): State {
   const fallback: State = {
-    preset: presets.find((p) => p.id === "cloth.wool") ?? defaultMaterialPreset("cloth"), tint: "undyed", albedo: "game", reference: "humanoid-clothing.wool",
+    preset: presets.find((p) => p.id === "cloth.wool") ?? defaultMaterialPreset("cloth"), recipe: null, tint: "undyed", albedo: "game", reference: "humanoid-clothing.wool",
     shape: "sphere", outfit: "peasant", channel: "look", azimuth: 135, elevation: 40, intensity: 2.5, camera: "close",
   };
   try {
     const raw = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : null;
-    if (raw) return { ...fallback, ...raw, preset: normalizeMaterialPreset(raw.preset) };
+    if (raw) {
+      // A shared link carries the whole recipe (#877); its base is the preset.
+      const recipe = raw.recipe ? normalizeMaterialRecipe(raw.recipe) : null;
+      return { ...fallback, ...raw, recipe, preset: recipe ? recipe.base : normalizeMaterialPreset(raw.preset) };
+    }
   } catch { /* an invalid hash keeps the defaults */ }
   return fallback;
 }
 let state = initialState();
-const saveHash = () => history.replaceState(null, "", `${location.pathname}${location.search}#${encodeURIComponent(JSON.stringify(state))}`);
+const saveHash = () => {
+  // With a recipe, its base stands for the preset, so the link holds the preset once.
+  const { preset, ...rest } = state;
+  history.replaceState(null, "", `${location.pathname}${location.search}#${encodeURIComponent(JSON.stringify(state.recipe ? rest : { ...rest, preset }))}`);
+};
 
 // --- three.js scene ---------------------------------------------------------------------------------------------------
 
@@ -165,9 +183,9 @@ function textureOf(source: HTMLCanvasElement | HTMLImageElement, colour: boolean
   return t;
 }
 
-let maps: MaterialMaps | null = null;
+let maps: ComposedMaps | null = null;
 let procTextures: { base: THREE.Texture; neutral: THREE.Texture | null; normal: THREE.Texture; orm: THREE.Texture; canvases: Record<string, HTMLCanvasElement> } | null = null;
-function setMaps(next: MaterialMaps) {
+function setMaps(next: ComposedMaps) {
   procTextures?.base.dispose(); procTextures?.neutral?.dispose(); procTextures?.normal.dispose(); procTextures?.orm.dispose();
   maps = next;
   const canvases: Record<string, HTMLCanvasElement> = {};
@@ -176,6 +194,7 @@ function setMaps(next: MaterialMaps) {
     const px = key === "wearMask" && next[key] ? next[key].map((x, i) => (i % 4 === 3 ? 255 : x)) : next[key];
     if (px) canvases[key] = canvasOf(px, next.size);
   }
+  for (const [layer, mask] of Object.entries(next.masks)) canvases[`mask:${layer}`] = canvasOf(mask, next.size);
   procTextures = {
     base: textureOf(canvases.baseColor!, true), neutral: canvases.neutral ? textureOf(canvases.neutral, true) : null,
     normal: textureOf(canvases.normal!, false), orm: textureOf(canvases.orm!, false), canvases,
@@ -265,6 +284,42 @@ async function figure(item: ExampleItem, override: { family: "cloth" | "leather"
   return group;
 }
 
+const CRATE_SCENES = ["settlement.props.crate", "settlement.props.crate-stack", "settlement.props.apple-crate"];
+/**
+ * The settlement props' crates as released (#868's pilot props), with `look` on their `outpost-wood` material when given:
+ * the kit material is cloned and only its textures change, so samplers, factors and the glTF normal convention stay.
+ */
+async function crates(look: Look | null) {
+  const group = new THREE.Group();
+  const scenes = await Promise.all(CRATE_SCENES.map((id) => gltf(`./bundles/scenery/settlement.props/scenes/${id}/default.gltf`)));
+  const swap = new Map<THREE.Material, THREE.Material>();
+  const gl = (t: THREE.Texture | null) => {
+    if (!t) return null;
+    const c = t.clone();
+    c.flipY = false; c.repeat.set(1 / look!.metresPerTile, 1 / look!.metresPerTile); c.needsUpdate = true;
+    return c;
+  };
+  scenes.forEach((s, k) => {
+    const scene = s.scene.clone(true);
+    scene.position.x = [-.6, .55, -.1][k]!; scene.position.z = [.45, .1, -1.1][k]!; scene.rotation.y = [.25, -.2, .45][k]!;
+    if (look) scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const original = mesh.material as THREE.MeshStandardMaterial;
+      if (original.name !== "outpost-wood") return;
+      if (!swap.has(original)) {
+        const m = original.clone();
+        m.map = gl(look.map); m.normalMap = gl(look.normalMap); m.roughnessMap = m.metalnessMap = gl(look.orm);
+        m.color.set(0xffffff);
+        swap.set(original, m);
+      }
+      mesh.material = swap.get(original)!;
+    });
+    group.add(scene);
+  });
+  return group;
+}
+
 function standIn() {
   const m = new THREE.Mesh(new THREE.CapsuleGeometry(.25, 1.3, 6, 16), new THREE.MeshStandardMaterial({ color: 0x9a8f80, roughness: .8 }));
   m.position.y = .9;
@@ -291,6 +346,17 @@ async function rebuildView() {
       group.add(left, right);
       note = `Left: the garment library's textures. Right: ${state.preset.id} on every ${family} zone, in the item's own colours.`;
     }
+  } else if (state.shape === "crate") {
+    if (!server?.crate) note = "The crate view needs the fetched settlement props: run bun scripts/material-playground.ts --from <mmorpg>/web/public.";
+    else {
+      const [left, right] = await Promise.all([crates(null), crates(proc)]);
+      left.position.x = -1.9; right.position.x = 1.9;
+      group.add(left, right);
+      note = `Left: the settlement-props kit as released. Right: ${state.recipe?.id ?? state.preset.id} on the crates' outpost-wood (slats), the timber keeps the kit texture. ${state.preset.metresPerTile} m per tile on the kit's metre UVs.`;
+    }
+    const floor = new THREE.Mesh(metricPlane(12), new THREE.MeshStandardMaterial({ color: 0x5b5446, roughness: .95 }));
+    floor.position.y = -.001;
+    group.add(floor);
   } else if (state.shape === "ground") {
     const half = 8;
     if (current) { const a = new THREE.Mesh(metricPlane(half, 2 * half), standard(current)); a.position.x = -half / 2; group.add(a); }
@@ -308,8 +374,8 @@ async function rebuildView() {
   if (token !== buildToken) return;
   content.clear();
   content.add(group);
-  $("tag-current").textContent = current ? `Current: ${availableReferences.get(state.reference)?.label}` : "Current: none";
-  $("tag-procedural").textContent = `Procedural: ${state.preset.id} (seed ${state.preset.seed})`;
+  $("tag-current").textContent = state.shape === "crate" ? "Current: settlement-props kit" : current ? `Current: ${availableReferences.get(state.reference)?.label}` : "Current: none";
+  $("tag-procedural").textContent = state.recipe ? `Recipe: ${state.recipe.id} (${state.recipe.layers.length} layers over ${state.preset.id})` : `Procedural: ${state.preset.id} (seed ${state.preset.seed})`;
   $("note").textContent = note;
   placeCamera(false);
   drawFlat(current ? state.reference : "");
@@ -319,7 +385,7 @@ async function rebuildView() {
 function placeCamera(keep: boolean) {
   if (keep) return;
   const garment = isGarment(state.preset.family);
-  const target = state.shape === "figure" ? new THREE.Vector3(0, .95, 0) : state.shape === "ground" ? new THREE.Vector3(0, 0, 0)
+  const target = state.shape === "figure" ? new THREE.Vector3(0, .95, 0) : state.shape === "ground" ? new THREE.Vector3(0, 0, 0) : state.shape === "crate" ? new THREE.Vector3(0, .35, -.3)
     : new THREE.Vector3(0, state.shape === "sphere" ? .3 * (garment ? 1 : 2.5) : state.shape === "drape" ? .4 * (garment ? 1 : 2.5) : 0, 0);
   if (state.camera === "game") {
     // The Greyhaven game camera: 12 m from the target, pitched 0.42 rad, 50° vertical field of view.
@@ -327,8 +393,8 @@ function placeCamera(keep: boolean) {
     camera.position.set(target.x, target.y + 12 * Math.sin(.42), target.z + 12 * Math.cos(.42));
   } else {
     camera.fov = 40;
-    const distance = state.shape === "figure" ? 3.2 : state.shape === "ground" ? 9 : (garment ? 1.9 : 4.8);
-    const pitch = state.shape === "plane" || state.shape === "ground" ? .75 : .25;
+    const distance = state.shape === "figure" ? 3.2 : state.shape === "ground" ? 9 : state.shape === "crate" ? 6 : (garment ? 1.9 : 4.8);
+    const pitch = state.shape === "plane" || state.shape === "ground" ? .75 : state.shape === "crate" ? .4 : .25;
     camera.position.set(target.x, target.y + distance * Math.sin(pitch), target.z + distance * Math.cos(pitch));
   }
   controls.target.copy(target);
@@ -373,7 +439,13 @@ async function drawFlat(referenceId: string) {
   const channel = state.channel;
   const procSource = channel === "look" ? (garment && state.albedo === "game" ? tinted(c.neutral!, maps.size, tint) : c.baseColor!) : c[channel] ?? null;
   tile($("flat-procedural"), procSource);
-  $("flat-procedural-caption").textContent = `Procedural ${CHANNELS[channel].toLowerCase()}, tiled 3×3 (${(3 * state.preset.metresPerTile).toFixed(2)} m across)`;
+  $("flat-procedural-caption").textContent = `Procedural ${channelLabel(channel).toLowerCase()}, tiled 3×3 (${(3 * state.preset.metresPerTile).toFixed(2)} m across)`;
+  if (channel.startsWith("mask:")) {
+    // Beside a layer's mask, the composed colour it shaped.
+    tile($("flat-current"), c.baseColor!);
+    $("flat-current-caption").textContent = `Composed base colour, tiled 3×3 (${(3 * state.preset.metresPerTile).toFixed(2)} m across)`;
+    return;
+  }
   const ref = availableReferences.get(referenceId);
   let refSource: CanvasImageSource | null = null;
   if (ref) {
@@ -388,28 +460,31 @@ async function drawFlat(referenceId: string) {
 // --- generation -------------------------------------------------------------------------------------------------------
 
 const worker = new Worker("./worker.js", { type: "module" });
-let requested = 0, running = false, pending: MaterialPreset | null = null;
-function generate(preset: MaterialPreset) {
-  pending = preset;
+// A preset, or a recipe (#877) composed from its base and layers.
+let requested = 0, running = false, pending: { preset: MaterialPreset; recipe: MaterialRecipe | null } | null = null;
+function generate(preset: MaterialPreset, recipe: MaterialRecipe | null = state.recipe) {
+  pending = { preset, recipe };
   if (!running) next();
 }
 function next() {
   if (!pending) return;
   running = true;
   const id = ++requested;
-  $("status").textContent = `Generating ${pending.id} at ${pending.size}²…`;
-  worker.postMessage({ id, preset: pending });
+  $("status").textContent = `Generating ${pending.recipe?.id ?? pending.preset.id} at ${pending.preset.size}²…`;
+  worker.postMessage(pending.recipe ? { id, recipe: pending.recipe } : { id, preset: pending.preset });
   pending = null;
 }
-worker.onmessage = async (event: MessageEvent<{ id: number; maps?: MaterialMaps; ms?: number; error?: string }>) => {
+worker.onmessage = async (event: MessageEvent<{ id: number; maps?: ComposedMaps; ms?: number; error?: string }>) => {
   running = false;
   const { maps: result, ms, error } = event.data;
   if (pending) { next(); return; }
   if (error || !result) { $("error").textContent = error ?? "generation failed"; return; }
   $("error").textContent = "";
   setMaps(result);
+  if (state.channel.startsWith("mask:") && !result.masks[state.channel.slice(5)]) state.channel = "look";
+  renderChannels();
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", result.baseColor as Uint8Array<ArrayBuffer>)), (b) => b.toString(16).padStart(2, "0")).join("");
-  $("status").textContent = `${state.preset.id}: ${result.size}² in ${Math.round(ms ?? 0)} ms · generator v${PROCEDURAL_MATERIALS_VERSION} · base colour sha256 ${digest.slice(0, 16)}…${result.meanShade !== undefined ? ` · mean shade ${result.meanShade}` : ""}`;
+  $("status").textContent = `${state.recipe ? `${state.recipe.id} (${state.recipe.layers.length} layers)` : state.preset.id}: ${result.size}² in ${Math.round(ms ?? 0)} ms · generator v${PROCEDURAL_MATERIALS_VERSION}${state.recipe ? ` · layers v${PROCEDURAL_MATERIAL_LAYERS_VERSION}` : ""} · base colour sha256 ${digest.slice(0, 16)}…${result.meanShade !== undefined ? ` · mean shade ${result.meanShade}` : ""}`;
   await rebuildView();
 };
 
@@ -423,8 +498,10 @@ function rangeRow(input: HTMLInputElement) { const out = input.parentElement?.qu
 function renderControls() {
   const p = state.preset, spec = MATERIAL_FAMILY_SPECS[p.family];
   options($("family"), MATERIAL_FAMILIES.map((f) => [f, MATERIAL_FAMILY_SPECS[f].label]), p.family);
-  const familyPresets = presets.filter((x) => x.family === p.family);
-  options($("preset"), [["", "—"], ...familyPresets.map((x): [string, string] => [x.id, `${x.label} (${x.id})`]), ["defaults", "Family defaults"]], familyPresets.some((x) => x.id === p.id) ? p.id : "");
+  const familyPresets = presets.filter((x) => x.family === p.family), familyRecipes = recipes.filter((r) => r.base.family === p.family);
+  const current = state.recipe ? (familyRecipes.some((r) => r.id === state.recipe!.id) ? `recipe:${state.recipe.id}` : "") : familyPresets.some((x) => x.id === p.id) ? p.id : "";
+  options($("preset"), [["", "—"], ...familyPresets.map((x): [string, string] => [x.id, `${x.label} (${x.id})`]),
+    ...familyRecipes.map((r): [string, string] => [`recipe:${r.id}`, `Recipe: ${r.label} (${r.layers.length} layers)`]), ["defaults", "Family defaults"]], current);
   ($("seed") as HTMLInputElement).value = String(p.seed);
   options($("size"), MATERIAL_SIZES.map((s) => [String(s), `${s}²${s === spec.defaultSize ? " (consumer size)" : ""}`]), String(p.size));
   const mpt = $("metresPerTile") as HTMLInputElement; mpt.value = String(p.metresPerTile); rangeRow(mpt);
@@ -462,22 +539,135 @@ function renderControls() {
   options($("shape"), shapesFor(p.family).map((s) => [s, SHAPES[s]]), state.shape);
   options($("outfit"), items.map((i) => [i.id, i.label]), state.outfit);
   ($("outfit") as HTMLSelectElement).disabled = state.shape !== "figure";
-  options($("channel"), (Object.keys(CHANNELS) as Channel[]).filter((c) => (c !== "neutral" || isGarment(p.family)) && (c !== "wearMask" || p.family === "roof")).map((c) => [c, CHANNELS[c]]), state.channel);
+  renderChannels();
+  renderLayers();
   for (const key of ["azimuth", "elevation", "intensity"] as const) { const input = $(key) as HTMLInputElement; input.value = String(state[key]); rangeRow(input); }
-  $("command").textContent = `bun scripts/build-procedural-material.ts examples/procedural-materials/presets/${p.id}.json --ktx2`;
+  $("command").textContent = state.recipe ? `bun scripts/build-procedural-material.ts examples/procedural-materials/recipes/${state.recipe.id}.json --ktx2`
+    : `bun scripts/build-procedural-material.ts examples/procedural-materials/presets/${p.id}.json --ktx2`;
+  $("download").textContent = state.recipe ? "Download recipe JSON" : "Download preset JSON";
+  $("save").textContent = state.recipe ? "Save to recipes folder" : "Save to presets folder";
   $("save").hidden = !server?.save;
 }
 
-function commit(preset: unknown, { regenerate = true } = {}) {
+function renderChannels() {
+  const family = state.preset.family;
+  const mapChannels = (Object.keys(CHANNELS) as MapChannel[]).filter((c) => (c !== "neutral" || isGarment(family)) && (c !== "wearMask" || family === "roof"));
+  const maskChannels = (state.recipe?.layers ?? []).map((l): Channel => `mask:${l.id}`);
+  if (![...mapChannels, ...maskChannels].includes(state.channel)) state.channel = "look";
+  options($("channel"), [...mapChannels, ...maskChannels].map((c) => [c, channelLabel(c)]), state.channel);
+}
+
+/**
+ * Takes a new base preset and, with `recipe`, the recipe over it (#877): both are validated as the CLI validates them, and
+ * an invalid edit shows its message and changes nothing. A shipped recipe that is edited is renamed `<id>.custom`.
+ */
+function commit(preset: unknown, { regenerate = true, recipe = state.recipe }: { regenerate?: boolean; recipe?: MaterialRecipe | null } = {}) {
   try {
-    state.preset = normalizeMaterialPreset(preset);
+    const base = normalizeMaterialPreset(preset);
+    let next = recipe ? normalizeMaterialRecipe({ ...recipe, base }) : null;
+    const shipped = next && recipes.find((r) => r.id === next!.id);
+    if (next && shipped && JSON.stringify(shipped) !== JSON.stringify(next)) next = { ...next, id: `${next.id}.custom` };
+    state.preset = base; state.recipe = next;
     $("error").textContent = "";
   } catch (error) {
-    $("error").textContent = error instanceof MaterialPresetError ? error.message : String(error);
+    $("error").textContent = error instanceof MaterialPresetError || error instanceof MaterialRecipeError ? error.message : String(error);
     return;
   }
   saveHash();
   if (regenerate) generate(state.preset);
+}
+const commitRecipe = (recipe: MaterialRecipe, options: { regenerate?: boolean } = {}) => commit(recipe.base, { ...options, recipe });
+
+// --- layers (#877) ----------------------------------------------------------------------------------------------------
+
+/** Every layer of every shipped recipe, to add to the current material. */
+const LAYER_TEMPLATES = recipes.flatMap((r) => r.layers.map((layer) => ({ key: `${r.id}/${layer.id}`, label: `${layer.label} (${layer.kind === "material" ? layer.preset.id : "adjust"}, from ${r.label})`, layer })));
+/** Edge wear sized to the current tile: a 1/64-tile neighbourhood, at least one texel. */
+const plainWear = (): RecipeLayer => ({
+  id: "wear", label: "Wear", kind: "adjust", opacity: 1, tint: "#808080", tintAmount: 0, desaturate: .4, lighten: .3, roughness: .05, height: 0, flatten: .3,
+  mask: [{ source: "cavity", op: "multiply", range: [.3, .45], invert: true, radiusMetres: Math.max(state.preset.metresPerTile / 64, state.preset.metresPerTile / state.preset.size) }],
+});
+function editLayers(change: (layers: RecipeLayer[]) => RecipeLayer[], { structural = false } = {}) {
+  const recipe = state.recipe ?? { ...recipeOfPreset(state.preset), id: `${state.preset.id}.layered`, label: `${state.preset.label}, layered` };
+  commitRecipe({ ...recipe, layers: change(recipe.layers.map((l) => ({ ...l, mask: l.mask.map((t) => ({ ...t, range: [...t.range] as [number, number] })) }))) });
+  if (structural) renderControls();
+}
+function slider(box: HTMLElement, label: string, min: number, max: number, step: number, value: number, help: string, apply: (v: number) => void) {
+  const id = `layer-control-${box.childElementCount}-${Math.round(Math.random() * 1e9)}`;
+  const input = Object.assign(document.createElement("input"), { id, type: "range", min: String(min), max: String(max), step: String(step), value: String(value), title: help });
+  const out = document.createElement("output"); out.textContent = input.value;
+  input.addEventListener("input", () => { out.textContent = input.value; apply(Number(input.value)); });
+  const row = Object.assign(document.createElement("div"), { className: "row" }); row.append(input, out);
+  box.append(Object.assign(document.createElement("label"), { htmlFor: id, textContent: label, title: help }), row);
+}
+function choiceControl(box: HTMLElement, label: string, values: readonly string[], value: string, apply: (v: string) => void) {
+  const select = document.createElement("select");
+  options(select, values.map((v) => [v, v]), value);
+  select.addEventListener("change", () => apply(select.value));
+  box.append(Object.assign(document.createElement("label"), { textContent: label }), select);
+}
+const TERM_HELP: Record<string, string> = {
+  constant: "A constant value.", noise: "Fractal noise; scale is the feature size in metres.", cells: "Random cells; each cell is on or off by the range.",
+  height: "The height the layers below left, optionally averaged over a radius so a low gap reaches its neighbours.",
+  cavity: "How far the stack lies below its neighbourhood: high in crevices, low on convex edges (invert for edge wear).", slope: "How tilted the normal is.", guide: "A saved mask guide.",
+};
+function layerCard(layer: RecipeLayer, index: number, count: number) {
+  const card = Object.assign(document.createElement("div"), { className: "layer" });
+  const head = document.createElement("h3");
+  head.append(Object.assign(document.createElement("span"), { textContent: `${index + 1}. ${layer.label} · ${layer.kind === "material" ? layer.preset.id : "adjust"}` }));
+  const button = (text: string, title: string, disabled: boolean, run: () => void) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, title, disabled });
+    b.addEventListener("click", run); head.append(b);
+  };
+  button("mask", "Show this layer's mask as the flat channel", false, () => { state.channel = `mask:${layer.id}`; renderChannels(); saveHash(); void drawFlat(state.reference); });
+  button("↑", "Apply earlier", index === 0, () => editLayers((ls) => { [ls[index - 1], ls[index]] = [ls[index]!, ls[index - 1]!]; return ls; }, { structural: true }));
+  button("↓", "Apply later", index === count - 1, () => editLayers((ls) => { [ls[index], ls[index + 1]] = [ls[index + 1]!, ls[index]!]; return ls; }, { structural: true }));
+  button("✕", "Remove the layer", false, () => editLayers((ls) => ls.filter((_, i) => i !== index), { structural: true }));
+  card.append(head);
+  const set = (patch: Partial<RecipeLayer>) => editLayers((ls) => ls.map((l, i) => (i === index ? { ...l, ...patch } as RecipeLayer : l)));
+  slider(card, "Opacity", 0, 1, .01, layer.opacity, "The layer's strength: its mask is multiplied by this.", (v) => set({ opacity: v }));
+  if (layer.kind === "adjust") {
+    const tint = Object.assign(document.createElement("input"), { type: "color", value: layer.tint });
+    tint.addEventListener("input", () => set({ tint: tint.value.toLowerCase() }));
+    const row = Object.assign(document.createElement("div"), { className: "row" }); row.append(tint);
+    card.append(Object.assign(document.createElement("label"), { textContent: "Tint" }), row);
+    slider(card, "Tint amount", 0, 1, .01, layer.tintAmount, "Mix the colour towards the tint.", (v) => set({ tintAmount: v }));
+    slider(card, "Desaturate", 0, 1, .01, layer.desaturate, "Mix the colour towards its luminance (bleaching).", (v) => set({ desaturate: v }));
+    slider(card, "Lighten", -1, 1, .01, layer.lighten, "Scale the linear colour by 1 + this.", (v) => set({ lighten: v }));
+    slider(card, "Roughness", -1, 1, .01, layer.roughness, "Added to roughness (polish below 0).", (v) => set({ roughness: v }));
+    slider(card, "Height", -1, 1, .01, layer.height, "Added to height.", (v) => set({ height: v }));
+    slider(card, "Flatten", 0, 1, .01, layer.flatten, "Lerp the normal towards flat (worn smooth).", (v) => set({ flatten: v }));
+  } else {
+    choiceControl(card, "Colour blend", ["mix", "multiply"], layer.colour, (v) => set({ colour: v as "mix" }));
+    choiceControl(card, "Normal blend", ["mix", "detail", "keep"], layer.normal, (v) => set({ normal: v as "mix" }));
+    choiceControl(card, "Height blend", ["mix", "add", "keep"], layer.height, (v) => set({ height: v as "mix" }));
+  }
+  layer.mask.forEach((term, t) => {
+    card.append(Object.assign(document.createElement("div"), { className: "term", title: TERM_HELP[term.source] ?? "", textContent: `${t ? `${term.op} ` : "mask: "}${term.source}${term.invert ? " (inverted)" : ""}` }));
+    // Patches read the term as it is now, not as it was when the card was drawn.
+    const setTerm = (patch: (x: MaskTerm) => Partial<MaskTerm>) => editLayers((ls) => ls.map((l, i) => (i === index ? { ...l, mask: l.mask.map((x, k) => (k === t ? { ...x, ...patch(x) } : x)) } : l)));
+    slider(card, "From", 0, 1, .01, term.range[0], "Below this the term is 0 (a smoothstep to the end).", (v) => setTerm((x) => ({ range: [Math.min(v, x.range[1]), x.range[1]] })));
+    slider(card, "To", 0, 1, .01, term.range[1], "Above this the term is 1.", (v) => setTerm((x) => ({ range: [x.range[0], Math.max(v, x.range[0])] })));
+    if (term.scaleMetres !== undefined) slider(card, "Scale (m)", .01, state.preset.metresPerTile, .01, term.scaleMetres, "Feature size in metres (a whole number per tile).", (v) => setTerm(() => ({ scaleMetres: v })));
+    if (term.radiusMetres !== undefined) slider(card, "Radius (m)", Math.ceil(state.preset.metresPerTile / state.preset.size * 1000) / 1000, state.preset.metresPerTile / 4, .001, term.radiusMetres, "Neighbourhood radius in metres.", (v) => setTerm(() => ({ radiusMetres: v })));
+  });
+  return card;
+}
+function renderLayers() {
+  const box = $("layers"), layers = state.recipe?.layers ?? [];
+  box.replaceChildren(Object.assign(document.createElement("legend"), { textContent: layers.length ? `Layers (${layers.length}), applied in order` : "Layers" }));
+  layers.forEach((layer, i) => box.append(layerCard(layer, i, layers.length)));
+  const add = document.createElement("select");
+  options(add, [["", layers.length ? "Add a layer…" : "No layers: add one…"], ["plain-wear", "Wear (adjust, edges)"], ...LAYER_TEMPLATES.map((t): [string, string] => [t.key, t.label])], "");
+  add.addEventListener("change", () => {
+    const template = add.value === "plain-wear" ? plainWear() : LAYER_TEMPLATES.find((t) => t.key === add.value)?.layer;
+    if (!template) return;
+    const taken = new Set(layers.map((l) => l.id));
+    let id = template.id;
+    for (let n = 2; taken.has(id); n += 1) id = `${template.id}-${n}`;
+    editLayers((ls) => [...ls, { ...template, id }], { structural: true });
+  });
+  box.append(Object.assign(document.createElement("label"), { textContent: "Add" }), add);
 }
 function setParam(key: string, value: number | string) {
   commit({ ...state.preset, id: customId(), params: { ...state.preset.params, [key]: value } });
@@ -488,14 +678,16 @@ function pickFamily(family: MaterialFamily) {
   state.tint = FAMILY_TINT[family];
   state.reference = MATERIAL_REFERENCES.find((r) => r.family === family && availableReferences.has(r.id))?.id ?? "";
   state.shape = shapesFor(family)[0]!;
-  commit(first); renderControls();
+  commit(first, { recipe: null }); renderControls();
 }
 
 $("family").addEventListener("change", (e) => pickFamily((e.target as HTMLSelectElement).value as MaterialFamily));
 $("preset").addEventListener("change", (e) => {
   const v = (e.target as HTMLSelectElement).value;
   if (!v) return;
-  commit(v === "defaults" ? defaultMaterialPreset(state.preset.family) : presets.find((p) => p.id === v)!);
+  const recipe = v.startsWith("recipe:") ? recipes.find((r) => r.id === v.slice(7))! : null;
+  if (recipe) { commitRecipe(recipe); if (shapesFor(recipe.base.family).includes("crate")) state.shape = "crate"; }
+  else commit(v === "defaults" ? defaultMaterialPreset(state.preset.family) : presets.find((p) => p.id === v)!, { recipe: null });
   renderControls();
 });
 $("seed").addEventListener("change", (e) => commit({ ...state.preset, id: customId(), seed: Number((e.target as HTMLInputElement).value) }));
@@ -515,20 +707,40 @@ for (const key of ["azimuth", "elevation", "intensity"] as const) {
 $("camera-close").addEventListener("click", () => { state.camera = "close"; saveHash(); placeCamera(false); });
 $("camera-game").addEventListener("click", () => { state.camera = "game"; saveHash(); placeCamera(false); });
 
-const presetJson = () => JSON.stringify(state.preset, null, 2) + "\n";
+// The recipe when there is one (#877), else the preset: either rebuilds headless to the same pixels.
+const exported = () => state.recipe ?? state.preset;
+const presetJson = () => JSON.stringify(exported(), null, 2) + "\n";
 $("download").addEventListener("click", () => {
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([presetJson()], { type: "application/json" })), download: `${state.preset.id}.json` });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([presetJson()], { type: "application/json" })), download: `${exported().id}.json` });
   a.click(); URL.revokeObjectURL(a.href);
 });
 $("save").addEventListener("click", async () => {
-  const id = prompt("Preset id (lowercase letters, digits, dots and dashes)", state.preset.id);
+  const kind = state.recipe ? "recipes" : "presets", current = exported();
+  const id = prompt(`${state.recipe ? "Recipe" : "Preset"} id (lowercase letters, digits, dots and dashes)`, current.id);
   if (!id) return;
-  const preset = { ...state.preset, id, label: state.preset.id === id ? state.preset.label : id };
-  const response = await fetch(`./api/presets/${encodeURIComponent(id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(preset, null, 2) + "\n" });
-  $("status").textContent = response.ok ? `Saved examples/procedural-materials/presets/${id}.json` : `Saving failed: ${await response.text()}`;
-  if (response.ok) { commit(preset, { regenerate: false }); renderControls(); }
+  const saved = { ...current, id, label: current.id === id ? current.label : id };
+  const response = await fetch(`./api/${kind}/${encodeURIComponent(id)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(saved, null, 2) + "\n" });
+  $("status").textContent = response.ok ? `Saved examples/procedural-materials/${kind}/${id}.json` : `Saving failed: ${await response.text()}`;
+  if (response.ok) {
+    if (state.recipe) commitRecipe(saved as MaterialRecipe, { regenerate: false }); else commit(saved, { regenerate: false });
+    renderControls();
+  }
 });
 $("copy").addEventListener("click", () => navigator.clipboard.writeText($("command").textContent ?? ""));
+$("open").addEventListener("click", () => $("open-file").click());
+$("open-file").addEventListener("change", async (e) => {
+  const file = (e.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    const raw = JSON.parse(await file.text());
+    // A recipe that reads a saved guide is built by the CLI, which verifies the guide file; the page has no guide files.
+    if (raw?.schema === PROCEDURAL_MATERIAL_RECIPE_SCHEMA) commitRecipe(normalizeMaterialRecipe(raw)); else commit(raw, { recipe: null });
+  } catch (error) {
+    $("error").textContent = `${file.name}: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  renderControls();
+  (e.target as HTMLInputElement).value = "";
+});
 
 // --- contact sheets ---------------------------------------------------------------------------------------------------
 
@@ -576,7 +788,7 @@ async function renderSheet(family: MaterialFamily) {
   await section(`Current ${MATERIAL_FAMILY_SPECS[family].label.toLowerCase()} textures`, currentEntries);
   const procEntries = [];
   for (const preset of procs) {
-    setMaps(generateMaterial(preset));
+    setMaps({ ...generateMaterial(preset), masks: {} });
     const c = procTextures!.canvases;
     procEntries.push({ label: preset.label, sub: `${preset.id} · seed ${preset.seed} · ${preset.metresPerTile} m`, look: proceduralLook(preset, tint), flat: isGarment(family) ? tinted(c.neutral!, preset.size, tint) : c.baseColor! });
     procTextures = null; // keep this preset's textures alive for its sphere; the next setMaps must not dispose them

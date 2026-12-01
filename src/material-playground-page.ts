@@ -4,8 +4,9 @@
 import path from "node:path";
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { normalizeMaterialPreset } from "./procedural-materials.ts";
+import { normalizeMaterialRecipe } from "./procedural-material-layers.ts";
 
-/** Writes `index.html`, `app.js`, `worker.js`, `presets.json` and the Basis transcoder into `outDir`. */
+/** Writes `index.html`, `app.js`, `worker.js`, `presets.json`, `recipes.json` and the Basis transcoder into `outDir`. */
 export async function writeMaterialPlaygroundPage({ repositoryRoot, outDir }: { repositoryRoot: string; outDir: string }) {
   await mkdir(path.join(outDir, "basis"), { recursive: true });
   await writeFile(path.join(outDir, "index.html"), renderMaterialPlaygroundHtml(), "utf8");
@@ -22,6 +23,14 @@ export async function writeMaterialPlaygroundPage({ repositoryRoot, outDir }: { 
     presets.push(normalizeMaterialPreset(JSON.parse(await readFile(path.join(presetDir, file), "utf8"))));
   }
   await writeFile(path.join(outDir, "presets.json"), JSON.stringify(presets) + "\n", "utf8");
+  // Layered recipes (#877); a recipe that reads a saved guide needs the CLI, which verifies the guide file.
+  const recipeDir = path.join(repositoryRoot, "examples", "procedural-materials", "recipes");
+  const recipes = [];
+  for (const file of (await readdir(recipeDir)).filter((f) => f.endsWith(".json")).sort()) {
+    const recipe = normalizeMaterialRecipe(JSON.parse(await readFile(path.join(recipeDir, file), "utf8")));
+    if (!Object.keys(recipe.guides).length) recipes.push(recipe);
+  }
+  await writeFile(path.join(outDir, "recipes.json"), JSON.stringify(recipes) + "\n", "utf8");
   const basis = path.join(repositoryRoot, "node_modules", "three", "examples", "jsm", "libs", "basis");
   for (const file of ["basis_transcoder.js", "basis_transcoder.wasm"]) await copyFile(path.join(basis, file), path.join(outDir, "basis", file));
 }
@@ -33,7 +42,7 @@ export function renderMaterialPlaygroundHtml(): string {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Material playground · asset-tooling</title>
+  <title>Material Studio · asset-tooling</title>
   <meta name="description" content="Seeded procedural material textures: adjust a generator, compare it lit beside the current texture and export its preset.">
   <style>
     :root { color-scheme: dark; --bench: #1b1d1a; --panel: #252722; --line: #3d4038; --ink: #ece7d8; --muted: #a6a492; --accent: #d9a441; --bad: #ef8a6f; font-family: ui-sans-serif, system-ui, sans-serif; }
@@ -67,6 +76,9 @@ export function renderMaterialPlaygroundHtml(): string {
     #status, .hint { font-size: .8rem; color: var(--muted); margin: 0; } #error { color: var(--bad); font-size: .8rem; margin: 0; }
     code { font: .76rem ui-monospace, monospace; word-break: break-all; }
     #sheet-canvas { display: block; }
+    .layer { grid-column: 1 / -1; display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 4px 8px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 4px; }
+    .layer h3 { grid-column: 1 / -1; margin: 0; font-size: .84rem; display: flex; gap: 6px; align-items: center; } .layer h3 span { flex: 1; }
+    .layer h3 button { padding: 0 5px; font-size: .78rem; } .layer .term { grid-column: 1 / -1; font-size: .76rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 3px; }
   </style>
 </head>
 <body>
@@ -78,8 +90,8 @@ export function renderMaterialPlaygroundHtml(): string {
     </div>
   </main>
   <aside>
-    <div><h1>Material playground</h1><nav><a href="../../">Gallery</a><a href="../texture/">Texture workbench</a></nav></div>
-    <p class="hint">Pick a family and a preset, move the sliders, and compare the procedural texture with the current one under the same light. Nothing here changes a released texture.</p>
+    <div><h1>Material Studio</h1><nav><a href="../../">Gallery</a><a href="../texture/">Texture workbench</a></nav></div>
+    <p class="hint">Pick a family and a preset or a layered recipe, move the sliders, and compare the procedural texture with the current one under the same light. Layers stack dirt, moss or wear over the base through masks you can inspect as a flat channel. Nothing here changes a released texture.</p>
     <fieldset id="material"><legend>Material</legend>
       <label for="family">Family</label><select id="family"></select>
       <label for="preset">Start from</label><select id="preset"></select>
@@ -88,6 +100,7 @@ export function renderMaterialPlaygroundHtml(): string {
       <label for="metresPerTile">Metres per tile</label><div class="row"><input id="metresPerTile" type="range" min="0.05" max="6" step="0.05"><output for="metresPerTile"></output></div>
     </fieldset>
     <fieldset id="params"><legend>Generator</legend></fieldset>
+    <fieldset id="layers"><legend>Layers</legend></fieldset>
     <fieldset id="look"><legend>Look</legend>
       <label for="tint">Garment tint</label><select id="tint"></select>
       <label for="albedo">Colour</label><select id="albedo"><option value="game">As the game draws it</option><option value="albedo">Generator colour</option></select>
@@ -103,7 +116,7 @@ export function renderMaterialPlaygroundHtml(): string {
       <div class="wide actions"><button id="camera-close" type="button">Close camera</button><button id="camera-game" type="button">Game camera (12 m)</button></div>
     </fieldset>
     <fieldset id="export"><legend>Export</legend>
-      <div class="wide actions"><button id="download" class="primary" type="button">Download preset JSON</button><button id="save" type="button" hidden>Save to presets folder</button><button id="copy" type="button">Copy build command</button></div>
+      <div class="wide actions"><button id="download" class="primary" type="button">Download preset JSON</button><button id="save" type="button" hidden>Save to presets folder</button><button id="copy" type="button">Copy build command</button><button id="open" type="button">Open JSON…</button><input id="open-file" type="file" accept="application/json,.json" hidden></div>
       <code class="wide" id="command"></code>
     </fieldset>
     <p id="status" aria-live="polite"></p><p id="error" aria-live="polite"></p>

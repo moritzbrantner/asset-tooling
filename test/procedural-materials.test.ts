@@ -132,6 +132,10 @@ describe("procedural material generator", () => {
       for (const file of ["index.html", "app.js", "worker.js", "basis/basis_transcoder.wasm"]) expect((await stat(path.join(out, file))).size).toBeGreaterThan(0);
       const presets = JSON.parse(await readFile(path.join(out, "presets.json"), "utf8"));
       expect(presets.length).toBe((await readdir(presetDir)).filter((f) => f.endsWith(".json")).length);
+      // Layered recipes (#877) ship beside the presets; one reads a saved guide, which only the CLI loads.
+      const recipes = JSON.parse(await readFile(path.join(out, "recipes.json"), "utf8"));
+      expect(recipes.map((r: { id: string }) => r.id)).toContain("wood.planks.crate.worn");
+      expect(recipes.map((r: { id: string }) => r.id)).not.toContain("wood.planks.crate.branded");
     } finally {
       await rm(out, { recursive: true, force: true });
     }
