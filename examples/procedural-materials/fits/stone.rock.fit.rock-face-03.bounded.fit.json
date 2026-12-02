@@ -1,0 +1,12 @@
+{
+  "schema": "procedural-material-fit-v1",
+  "id": "stone.rock.fit.rock-face-03.bounded",
+  "label": "Rock fitted to rock_face_03 within plausibility bounds (#882)",
+  "reference": { "file": "references/rock-face-03.json", "sha256": "893fae507ec4e58142a1f57a3a27b98ea0d18521e62ed8fbbb0c93ffa96ab54b" },
+  "start": { "id": "stone.rock", "sha256": "c9feeaffc23cfcc8b97996bff99ba293f6fd0b7fa447cae79d1803f87af664db" },
+  "size": 512,
+  "params": { "cells": { "min": 4, "max": 12 }, "cracks": { "min": 0, "max": 0.45 }, "variation": { "min": 0, "max": 1 } },
+  "budget": { "structure": 64, "seeds": 8, "colour": 3, "normal": 8 },
+  "weights": { "tone": 1, "chroma": 1, "bands": 1, "relief": 0.5, "colour": 1, "tilt": 0.5, "roughness": 0.5 },
+  "manual": { "id": "stone.rock.manual.rock-face-03", "iterations": 4, "minutes": 0.3, "note": "Tuned by the implementing agent by eye: the 512² base colour beside the scan's, four edits of colour, cells, cracks, variation and normal strength; a person in Material Studio would take longer." }
+}

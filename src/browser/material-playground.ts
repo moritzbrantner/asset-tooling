@@ -21,6 +21,8 @@ import { MATERIAL_REFERENCES, type MaterialReference } from "../procedural-mater
 import { boxChain, type MaterialEvidence } from "../procedural-material-evidence.ts";
 import { MATERIAL_STYLE_REFERENCES, styleReferenceFile } from "../procedural-material-style-references.ts";
 import { renderEvidence } from "./material-evidence-panel.ts";
+import { renderFits, type FitIndex, type FitReport } from "./material-fit-panel.ts";
+import { fitReferenceOf, measureMaps, type FitReference } from "../procedural-material-fit.ts";
 import { renderInheritance, renderSeedSheet } from "./material-presets-panel.ts";
 import { derivePresetDocument, isDerivedPreset, presetLibrary, resolveMaterialPreset, type ResolvedPreset } from "../procedural-material-presets.ts";
 import { PHYSICAL_PARAMS, paramForPhysicalSize, physicalSize, retileMaterialPreset, texelDensity } from "../procedural-material-scale.ts";
@@ -80,8 +82,17 @@ const recipes: MaterialRecipe[] = await fetch("./recipes.json").then((r) => (r.o
 /** Every shipped preset as written (#878): derived ones extend another by id with a pinned hash. Imports and saves join it. */
 const library = new Map<string, unknown>(presetLibrary(await fetch("./preset-documents.json").then((r) => (r.ok ? r.json() : presets)).catch(() => presets)));
 const server = await fetch("./api/info").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { save: boolean; bundles: boolean; crate?: boolean } | null;
-const extracted = await fetch("./references/references.json").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { references: (MaterialReference & { files: { baseColor: string; normal?: string }; mips?: { baseColor: string[]; normal?: string[] } })[] } | null;
-const availableReferences = new Map((extracted?.references ?? []).map((r) => [r.id, r]));
+type AvailableReference = MaterialReference & { files: { baseColor: string; normal?: string }; mips?: { baseColor: string[]; normal?: string[] }; dir?: string; roughness?: number };
+const extracted = await fetch("./references/references.json").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { references: AvailableReference[] } | null;
+const availableReferences = new Map<string, AvailableReference>((extracted?.references ?? []).map((r) => [r.id, r]));
+/** Reference-guided fits (#882): the reference scans (also on the Pages site) join the baselines as `fit.<id>`. */
+const fits: FitIndex = await fetch("./fits/fits.json").then((r) => (r.ok ? r.json() : null)).catch(() => null) ?? { references: [], reports: [] };
+const fitReferences: AvailableReference[] = fits.references.filter((r) => r.family).map((r) => ({
+  id: `fit.${r.descriptor.id}`, family: r.family as MaterialFamily, label: `${r.descriptor.label} at ${r.descriptor.size}²`, kit: "", material: "", metresPerTile: r.descriptor.metresPerTile, neutral: false,
+  files: r.files, dir: "./fits/",
+  ...((rough) => (rough === undefined ? {} : { roughness: rough }))(fits.reports.find((p) => p.inputs.reference.id === r.descriptor.id)?.statistics?.reference?.train?.roughness),
+}));
+for (const r of fitReferences) availableReferences.set(r.id, r);
 const items = (examples as { items: ExampleItem[] }).items;
 
 const SHAPES: Record<Shape, string> = {
@@ -285,8 +296,8 @@ function referenceTexture(id: string) {
   if (!referenceTextures.has(id)) {
     const ref = availableReferences.get(id)!;
     referenceTextures.set(id, (async () => {
-      const base = await image(`./references/${ref.files.baseColor}`);
-      const normal = ref.files.normal ? await image(`./references/${ref.files.normal}`) : null;
+      const base = await image(`${ref.dir ?? "./references/"}${ref.files.baseColor}`);
+      const normal = ref.files.normal ? await image(`${ref.dir ?? "./references/"}${ref.files.normal}`) : null;
       return { base: textureOf(base, true), normal: normal ? textureOf(normal, false) : null, image: base };
     })());
   }
@@ -299,7 +310,7 @@ async function referenceLook(id: string, tint: THREE.Color): Promise<Look | null
   const lib = GARMENT_TEXTURES.find((g) => `humanoid-clothing.${g.id}` === id);
   return {
     map: t.base, normalMap: t.normal, orm: null, color: ref.neutral ? tint.clone() : new THREE.Color(1, 1, 1),
-    roughness: lib?.roughness ?? .9, metalness: lib?.metallic ?? 0, metresPerTile: ref.metresPerTile,
+    roughness: lib?.roughness ?? ref.roughness ?? .9, metalness: lib?.metallic ?? 0, metresPerTile: ref.metresPerTile,
   };
 }
 
@@ -821,11 +832,11 @@ async function drawFlat() {
     if (ref) {
       const t = await referenceTexture(state.reference);
       const map = channel === "normal" && ref.files.normal ? "normal" : "baseColor";
-      const level0 = map === "normal" ? await image(`./references/${ref.files.normal}`) : t.image;
+      const level0 = map === "normal" ? await image(`${ref.dir ?? "./references/"}${ref.files.normal}`) : t.image;
       // The kit's own KTX2 levels where the extraction wrote them (#879), else the box chain of its level 0.
       const encoded = mip > 0 ? ref.mips?.[map]?.[Math.min(mip, ref.mips[map]!.length) - 1] : undefined;
       if (encoded) {
-        const img = await image(`./references/${encoded}`);
+        const img = await image(`${ref.dir ?? "./references/"}${encoded}`);
         shown = { image: img, size: img.naturalWidth, level: Math.min(mip, ref.mips![map]!.length), basis: "the kit's KTX2 level (its encoder's chain)" };
       } else shown = { ...boxLevel(level0, mip), ...(mip > 0 ? { basis: "2×2 box chain of the kit's level 0" } : {}) };
       if (map === "baseColor" && ref.neutral && (channel === "look" || channel === "baseColor")) shown = { ...shown, image: tinted(shown.image, shown.size, tint) };
@@ -912,6 +923,58 @@ $("evidence-download").addEventListener("click", () => {
   a.click(); URL.revokeObjectURL(a.href);
 });
 if (query.has("evidence")) evidencePanel.open = true;
+
+// --- reference fit (#882) ---------------------------------------------------------------------------------------------
+
+const fitPanel = $("fit") as HTMLDetailsElement;
+const fitOnScreen = new Map<string, { train: FitReport["comparison"][number]["train"]; heldOut: FitReport["comparison"][number]["train"]; id: string }>();
+const fitImages = new Map<string, Promise<FitReference>>();
+/** The reference images the fit read, checked against the descriptor's pins. */
+function fitReference(id: string): Promise<FitReference> {
+  if (!fitImages.has(id)) {
+    const entry = fits.references.find((r) => r.descriptor.id === id);
+    if (!entry) return Promise.reject(new Error(`no fit reference ${id}`));
+    fitImages.set(id, (async () => {
+      const read = async (pin: { file: string; sha256: string }) => {
+        const bytes = new Uint8Array(await (await fetch(`./fits/${pin.file}`)).arrayBuffer());
+        const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+        if (digest !== pin.sha256) throw new Error(`${pin.file} does not match its pin`);
+        const binary = atob(JSON.parse(new TextDecoder().decode(bytes)).pixelsBase64);
+        return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      };
+      return fitReferenceOf(entry.descriptor, await read(entry.descriptor.surface), await read(entry.descriptor.detail));
+    })());
+  }
+  return fitImages.get(id)!;
+}
+function renderFitPanel() {
+  renderFits($("fit-body"), fits, {
+    open: (presetId) => {
+      const preset = presets.find((p) => p.id === presetId);
+      if (!preset) { $("fit-state").textContent = `${presetId} is not a shipped preset here.`; return; }
+      if (preset.family !== state.preset.family) { pickFamily(preset.family); }
+      state.parent = writtenParent(preset.id);
+      commit(preset, { recipe: null }); renderControls();
+    },
+    baseline: (referenceId) => { state.reference = referenceId; saveHash(); renderControls(); void rebuildView(); },
+    measure: async (report) => {
+      if (!maps) return null;
+      try {
+        const reference = await fitReference(report.inputs.reference.id);
+        const started = performance.now(), weights = report.inputs.weights;
+        const result = measureMaps(maps, reference, undefined, weights), id = state.recipe?.id ?? state.preset.id;
+        const tile = state.preset.metresPerTile === reference.metresPerTile ? "" : ` Its tile is ${state.preset.metresPerTile} m, the reference's ${reference.metresPerTile} m: features compare per tile, not per metre.`;
+        $("fit-state").textContent = `Measured ${id} in ${Math.round(performance.now() - started)} ms.${tile}`;
+        return { train: result.train.distances, heldOut: result.heldOut.distances, id };
+      } catch (error) {
+        $("fit-state").textContent = `Not measured: ${error instanceof Error ? error.message : String(error)}`;
+        return null;
+      }
+    },
+  }, fitOnScreen, renderFitPanel);
+}
+fitPanel.addEventListener("toggle", () => { if (fitPanel.open) renderFitPanel(); });
+if (query.has("fit")) { fitPanel.open = true; renderFitPanel(); }
 
 // --- seed variants (#878) ---------------------------------------------------------------------------------------------
 
@@ -1036,6 +1099,7 @@ function renderControls() {
   // #879: a shipped preset or recipe of the family can be the baseline too (on the Pages site the only one).
   options($("reference"), [["", state.shape === "crate" ? "The kit as released" : "Nothing"],
     ...refs.map((r): [string, string] => [r.id, availableReferences.has(r.id) ? `Current: ${r.label}` : `Current: ${r.label} (not extracted)`]),
+    ...fitReferences.filter((r) => r.family === p.family).map((r): [string, string] => [r.id, `Fit reference: ${r.label}`]),
     ...presets.filter((x) => x.family === p.family).map((x): [string, string] => [`preset:${x.id}`, `Shipped preset: ${x.label} (${x.id})`]),
     ...recipes.filter((r) => r.base.family === p.family).map((r): [string, string] => [`recipe:${r.id}`, `Shipped recipe: ${r.label} (${r.id})`])], state.reference);
   if (!shapesFor(p.family).includes(state.shape)) state.shape = shapesFor(p.family)[0]!;

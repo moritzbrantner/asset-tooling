@@ -1,0 +1,1468 @@
+{
+ "schema": "procedural-material-fit-report-v1",
+ "id": "stone.rock.fit.rock-face-03.bounded",
+ "approval": "none: a fitted preset is a candidate for review like any other (docs/procedural-materials.md#reference-guided-fitting)",
+ "inputs": {
+  "spec": {
+   "file": "examples/procedural-materials/fits/stone.rock.fit.rock-face-03.bounded.fit.json",
+   "sha256": "e4b4fc942ea16d9143fc2ecea26bb32ebba3c0b10c376be01fcaef45049a495c"
+  },
+  "reference": {
+   "id": "rock-face-03",
+   "label": "Rock Face 03 (Poly Haven, CC0): the Greyhaven terrain's rock layer",
+   "descriptorSha256": "893fae507ec4e58142a1f57a3a27b98ea0d18521e62ed8fbbb0c93ffa96ab54b",
+   "surfaceSha256": "ba7a4c18e64ca295f277a7e96084456b4233c414b7a4fec30ac9e56f5c8cef44",
+   "detailSha256": "1063d7bd385b7a01b9f037dece746fdb9c27bd2317eb56f3bf0892f0e9bbdeaa",
+   "metresPerTile": 2.7,
+   "size": 256,
+   "regions": {
+    "train": {
+     "x": 0,
+     "y": 0,
+     "width": 128,
+     "height": 256
+    },
+    "heldOut": {
+     "x": 128,
+     "y": 0,
+     "width": 128,
+     "height": 256
+    }
+   },
+   "sources": [
+    {
+     "map": "colour",
+     "id": "poly-haven.rock-face-03-diff-2k-jpg",
+     "sha256": "644ee79df7ffbf5f6afc330b64dd3f33794bab8820915fe61ffe0c88ecfd7ece",
+     "spdx": "CC0-1.0"
+    },
+    {
+     "map": "height",
+     "id": "poly-haven.rock-face-03-disp-2k-jpg",
+     "sha256": "5d24ec5a7f4f7333bcf9c158f63d0059d9a3ba234eeff7570a5f6cf2f4522cd5",
+     "spdx": "CC0-1.0"
+    },
+    {
+     "map": "normal",
+     "id": "poly-haven.rock-face-03-nor-gl-2k-jpg",
+     "sha256": "a498cef4ba6191f6959b6d03fb835263c77271948264a289af24497ab7111dec",
+     "spdx": "CC0-1.0"
+    },
+    {
+     "map": "roughness",
+     "id": "poly-haven.rock-face-03-arm-2k-jpg",
+     "sha256": "1921303981d12bccf72dd29d8a8daf823f1d9bb60400b447c64757203c1e2dad",
+     "spdx": "CC0-1.0"
+    }
+   ]
+  },
+  "start": {
+   "id": "stone.rock",
+   "sha256": "c9feeaffc23cfcc8b97996bff99ba293f6fd0b7fa447cae79d1803f87af664db"
+  },
+  "manual": {
+   "id": "stone.rock.manual.rock-face-03",
+   "iterations": 4,
+   "minutes": 0.3,
+   "note": "Tuned by the implementing agent by eye: the 512² base colour beside the scan's, four edits of colour, cells, cracks, variation and normal strength; a person in Material Studio would take longer.",
+   "sha256": "d50de4917a253e0de57b215943c0d4359b987b85b32d200d0462126e88f495e3"
+  },
+  "generator": {
+   "name": "asset-tooling/procedural-materials",
+   "version": 1,
+   "sourceSha256": "a33dbcb283e4d05c43110e252c85f04c5d511c0374ec13940a228cae636b7d59"
+  },
+  "fit": {
+   "version": 1,
+   "sourceSha256": "1499cc14339124fe77c7b492791f8357868f9a4965d998874a0eb1f4a63dfbdd"
+  },
+  "params": {
+   "cells": {
+    "min": 4,
+    "max": 12
+   },
+   "cracks": {
+    "min": 0,
+    "max": 0.45
+   },
+   "variation": {
+    "min": 0,
+    "max": 1
+   }
+  },
+  "budget": {
+   "structure": 64,
+   "seeds": 8,
+   "colour": 3,
+   "normal": 8
+  },
+  "weights": {
+   "tone": 1,
+   "chroma": 1,
+   "bands": 1,
+   "relief": 0.5,
+   "colour": 1,
+   "tilt": 0.5,
+   "roughness": 0.5
+  }
+ },
+ "metrics": [
+  {
+   "key": "colour",
+   "label": "Mean colour",
+   "measures": "the region's mean linear RGB (its overall hue and brightness)",
+   "distance": "largest relative difference of the three linear channel means",
+   "limits": "one number per channel: it hides hue variation, and a scan's diffuse keeps baked shadow and occlusion, so its mean is darker than the stone's albedo"
+  },
+  {
+   "key": "tone",
+   "label": "Tone distribution",
+   "measures": "the histogram of luminance over its mean (50 bins of 0.05) and the coefficient of variation",
+   "distance": "earth mover's distance between the histograms, in units of the mean, plus the difference of the coefficients of variation",
+   "limits": "spatially blind: any rearrangement of the same pixels scores the same, and baked shadows count as tone"
+  },
+  {
+   "key": "chroma",
+   "label": "Hue variation",
+   "measures": "the covariance of the chromaticity (r, g) = (R, G) / (R + G + B) after each linear channel is divided by its mean, so it ignores the mean colour",
+   "distance": "Frobenius norm of the covariances' difference over the reference's",
+   "limits": "a Gaussian summary: it sees how much and in which direction the hue varies (green moss in brown rock moves it), not where; the scan's chroma noise from the camera counts too"
+  },
+  {
+   "key": "bands",
+   "label": "Contrast per scale",
+   "measures": "RMS luminance detail per octave (Haar box pyramid, 1 to 64 texels), over the mean luminance",
+   "distance": "sum of absolute differences per octave over the reference's sum",
+   "limits": "isotropic and phase-blind: straight Voronoi cracks and organic cracks with the same energy per scale score the same; neighbouring octaves leak into each other (box filter)"
+  },
+  {
+   "key": "relief",
+   "label": "Relief per scale",
+   "measures": "the share of height detail energy per octave (the reference's displacement map, the candidate's height)",
+   "distance": "half the sum of absolute differences of the shares (0 same shape, 1 disjoint)",
+   "limits": "shape only: a displacement map's depth in metres is not known, so the strength is fitted through the normal tilt instead"
+  },
+  {
+   "key": "tilt",
+   "label": "Normal tilt",
+   "measures": "mean 1 − n.z of the tangent-space normal, after averaging normals to the fit size",
+   "distance": "relative difference of the means",
+   "limits": "a mean: it cannot tell a few steep cracks from an evenly bumpy surface; averaging to the fit size removes the finest relief from both sides alike"
+  },
+  {
+   "key": "roughness",
+   "label": "Roughness",
+   "measures": "the region's mean roughness",
+   "distance": "absolute difference",
+   "limits": "a mean; the rock pattern's roughness is uniform, so the scan's roughness variation cannot be matched"
+  }
+ ],
+ "result": {
+  "document": {
+   "schema": "procedural-material-preset-v1",
+   "id": "stone.rock.fit.rock-face-03.bounded",
+   "label": "Rock fitted to rock_face_03 within plausibility bounds (#882)",
+   "extends": {
+    "id": "stone.rock",
+    "sha256": "c9feeaffc23cfcc8b97996bff99ba293f6fd0b7fa447cae79d1803f87af664db"
+   },
+   "overrides": {
+    "seed": 127055042,
+    "metresPerTile": 2.7,
+    "params": {
+     "cells": 4,
+     "cracks": 0.45,
+     "variation": 1,
+     "colour": "#7c634b",
+     "roughness": 0.82,
+     "normalStrength": 3.35
+    }
+   }
+  },
+  "presetSha256": "312c2b351da8677410ce3863ae4a38ee7043a263ca0e9af1ebe513a2a7f59787",
+  "presetFileSha256": "dafbde2de4d983b6c1444d35b98107da675d444ec5f235aab0aef230f9066627",
+  "baseColorSha256": "864b742ab600e18f9fec0a691acf97dcf9770cd99227faa84e9dc72169f53241"
+ },
+ "comparison": [
+  {
+   "role": "untuned",
+   "label": "stone.rock as shipped, retiled to 2.7 m (feature sizes kept)",
+   "presetSha256": "a0a9d26d28e762a15830d44fc8edf292e10b5ab5cb152369b624a1f71e6b01c0",
+   "train": {
+    "colour": 2.142283,
+    "tone": 0.22409,
+    "chroma": 0.99761,
+    "bands": 0.493035,
+    "relief": 0.176325,
+    "tilt": 0.734016,
+    "roughness": 0.035381,
+    "structure": 1.802898,
+    "total": 4.32988
+   },
+   "heldOut": {
+    "colour": 1.97332,
+    "tone": 0.252996,
+    "chroma": 0.997692,
+    "bands": 0.526133,
+    "relief": 0.446775,
+    "tilt": 0.724244,
+    "roughness": 0.037391,
+    "structure": 2.000208,
+    "total": 4.354345
+   }
+  },
+  {
+   "role": "manual",
+   "label": "stone.rock.manual.rock-face-03: manual tuning by eye",
+   "presetSha256": "d50de4917a253e0de57b215943c0d4359b987b85b32d200d0462126e88f495e3",
+   "train": {
+    "colour": 0.240796,
+    "tone": 0.170841,
+    "chroma": 0.988061,
+    "bands": 0.463225,
+    "relief": 0.199156,
+    "tilt": 0.67063,
+    "roughness": 0.035381,
+    "structure": 1.721704,
+    "total": 2.315506
+   },
+   "heldOut": {
+    "colour": 0.271928,
+    "tone": 0.22546,
+    "chroma": 0.988996,
+    "bands": 0.504154,
+    "relief": 0.447946,
+    "tilt": 0.668145,
+    "roughness": 0.037391,
+    "structure": 1.942584,
+    "total": 2.56728
+   }
+  },
+  {
+   "role": "fitted",
+   "label": "stone.rock.fit.rock-face-03.bounded: the fit",
+   "presetSha256": "312c2b351da8677410ce3863ae4a38ee7043a263ca0e9af1ebe513a2a7f59787",
+   "train": {
+    "colour": 0.023495,
+    "tone": 0.142957,
+    "chroma": 0.99024,
+    "bands": 0.395678,
+    "relief": 0.159905,
+    "tilt": 0.003578,
+    "roughness": 0.004009,
+    "structure": 1.608828,
+    "total": 1.636116
+   },
+   "heldOut": {
+    "colour": 0.158325,
+    "tone": 0.16961,
+    "chroma": 0.989444,
+    "bands": 0.399072,
+    "relief": 0.332677,
+    "tilt": 0.091608,
+    "roughness": 0.006019,
+    "structure": 1.724464,
+    "total": 1.931603
+   }
+  }
+ ],
+ "statistics": {
+  "reference": {
+   "train": {
+    "meanLinear": [
+     0.231224,
+     0.142202,
+     0.08138
+    ],
+    "meanHex": "#846951",
+    "meanSrgb": [
+     131.076111,
+     104.31311,
+     79.745361
+    ],
+    "contrast": 0.261143,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000092,
+     0.000427,
+     0.001709,
+     0.006012,
+     0.013824,
+     0.027191,
+     0.046082,
+     0.066711,
+     0.079254,
+     0.08429,
+     0.083008,
+     0.075653,
+     0.074554,
+     0.06604,
+     0.063171,
+     0.056793,
+     0.050049,
+     0.040649,
+     0.03476,
+     0.02948,
+     0.023468,
+     0.018372,
+     0.013611,
+     0.01059,
+     0.008636,
+     0.006165,
+     0.0047,
+     0.004059,
+     0.002686,
+     0.002167,
+     0.001617,
+     0.001282,
+     0.000824,
+     0.000427,
+     0.000488,
+     0.000183,
+     0.000275,
+     0.000153,
+     0.000153,
+     0.000244,
+     0.000092,
+     0.000061,
+     0
+    ],
+    "chroma": [
+     0.02417,
+     0.007369,
+     -0.175004
+    ],
+    "bands": [
+     0.115146,
+     0.11082,
+     0.100145,
+     0.100063,
+     0.089287,
+     0.075847,
+     0.089357
+    ],
+    "relief": [
+     0.020783,
+     0.05002,
+     0.103606,
+     0.198502,
+     0.26287,
+     0.190076,
+     0.174144
+    ],
+    "tilt": 0.036333,
+    "roughness": 0.815599,
+    "anisotropy": 1.011602
+   },
+   "heldOut": {
+    "meanLinear": [
+     0.232557,
+     0.144957,
+     0.084857
+    ],
+    "meanHex": "#846a52",
+    "meanSrgb": [
+     131.281189,
+     105.124237,
+     81.277069
+    ],
+    "contrast": 0.271968,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000061,
+     0.000153,
+     0.000702,
+     0.003418,
+     0.008057,
+     0.015869,
+     0.028412,
+     0.037384,
+     0.043945,
+     0.049591,
+     0.05661,
+     0.064209,
+     0.070679,
+     0.074677,
+     0.076202,
+     0.068787,
+     0.066681,
+     0.059998,
+     0.054565,
+     0.046692,
+     0.037811,
+     0.031189,
+     0.025116,
+     0.020508,
+     0.01535,
+     0.011963,
+     0.008636,
+     0.006317,
+     0.004822,
+     0.00296,
+     0.002197,
+     0.001556,
+     0.001312,
+     0.000916,
+     0.000854,
+     0.000885,
+     0.000427,
+     0.000153,
+     0.000122,
+     0,
+     0.000122,
+     0.000031,
+     0,
+     0.000031,
+     0.000031
+    ],
+    "chroma": [
+     0.02427,
+     0.006917,
+     -0.186036
+    ],
+    "bands": [
+     0.104208,
+     0.101163,
+     0.105386,
+     0.109718,
+     0.098529,
+     0.108316,
+     0.074697
+    ],
+    "relief": [
+     0.008129,
+     0.018408,
+     0.039533,
+     0.067211,
+     0.126496,
+     0.252937,
+     0.487285
+    ],
+    "tilt": 0.036525,
+    "roughness": 0.813589,
+    "anisotropy": 1.07235
+   }
+  },
+  "untuned": {
+   "train": {
+    "meanLinear": [
+     0.294755,
+     0.281368,
+     0.255719
+    ],
+    "meanHex": "#94918a",
+    "meanSrgb": [
+     147.296539,
+     144.203644,
+     138.028564
+    ],
+    "contrast": 0.137664,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000336,
+     0.003571,
+     0.006165,
+     0.009003,
+     0.014008,
+     0.04126,
+     0.080322,
+     0.082092,
+     0.127716,
+     0.115112,
+     0.120819,
+     0.150513,
+     0.117889,
+     0.069366,
+     0.039276,
+     0.015472,
+     0.00473,
+     0.002289,
+     0.000061,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "chroma": [
+     0.00112,
+     0.001131,
+     -0.326249
+    ],
+    "bands": [
+     0.033225,
+     0.03693,
+     0.038207,
+     0.046497,
+     0.060882,
+     0.067773,
+     0.061559
+    ],
+    "relief": [
+     0.027152,
+     0.042618,
+     0.072735,
+     0.147079,
+     0.258889,
+     0.360031,
+     0.091496
+    ],
+    "tilt": 0.009664,
+    "roughness": 0.85098,
+    "anisotropy": 0.97763
+   },
+   "heldOut": {
+    "meanLinear": [
+     0.290805,
+     0.277621,
+     0.252307
+    ],
+    "meanHex": "#93908a",
+    "meanSrgb": [
+     146.421021,
+     143.350281,
+     137.206451
+    ],
+    "contrast": 0.132378,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000183,
+     0.001984,
+     0.003387,
+     0.008942,
+     0.015991,
+     0.046539,
+     0.075562,
+     0.067261,
+     0.113525,
+     0.128632,
+     0.159851,
+     0.152649,
+     0.090729,
+     0.08075,
+     0.039642,
+     0.012054,
+     0.002106,
+     0.000214,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "chroma": [
+     0.001111,
+     0.001126,
+     -0.302085
+    ],
+    "bands": [
+     0.034813,
+     0.039002,
+     0.040181,
+     0.045949,
+     0.058622,
+     0.079813,
+     0.034283
+    ],
+    "relief": [
+     0.025714,
+     0.040007,
+     0.067675,
+     0.130293,
+     0.225502,
+     0.470298,
+     0.04051
+    ],
+    "tilt": 0.010072,
+    "roughness": 0.85098,
+    "anisotropy": 0.9808
+   }
+  },
+  "manual": {
+   "train": {
+    "meanLinear": [
+     0.209213,
+     0.114771,
+     0.061784
+    ],
+    "meanHex": "#7e5f46",
+    "meanSrgb": [
+     125.674255,
+     94.777283,
+     70.054596
+    ],
+    "contrast": 0.165123,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000336,
+     0.000916,
+     0.004211,
+     0.015747,
+     0.026184,
+     0.065216,
+     0.070923,
+     0.120911,
+     0.093719,
+     0.124054,
+     0.109558,
+     0.088531,
+     0.086884,
+     0.074249,
+     0.042877,
+     0.030762,
+     0.020782,
+     0.013153,
+     0.007568,
+     0.001678,
+     0.001617,
+     0.000122,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "chroma": [
+     0.002592,
+     0.001838,
+     -0.095736
+    ],
+    "bands": [
+     0.027324,
+     0.026394,
+     0.03174,
+     0.048452,
+     0.077566,
+     0.084891,
+     0.091629
+    ],
+    "relief": [
+     0.02054,
+     0.029546,
+     0.061451,
+     0.145854,
+     0.277652,
+     0.374449,
+     0.090508
+    ],
+    "tilt": 0.011967,
+    "roughness": 0.85098,
+    "anisotropy": 1.037767
+   },
+   "heldOut": {
+    "meanLinear": [
+     0.209207,
+     0.114764,
+     0.061782
+    ],
+    "meanHex": "#7e5f46",
+    "meanSrgb": [
+     125.758759,
+     94.837555,
+     70.098389
+    ],
+    "contrast": 0.147453,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000214,
+     0.001007,
+     0.006439,
+     0.019287,
+     0.0242,
+     0.050049,
+     0.062988,
+     0.084106,
+     0.080627,
+     0.164825,
+     0.139099,
+     0.116241,
+     0.092651,
+     0.06781,
+     0.045929,
+     0.026764,
+     0.014557,
+     0.002838,
+     0.000366,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "chroma": [
+     0.0025,
+     0.001825,
+     -0.096988
+    ],
+    "bands": [
+     0.026824,
+     0.025992,
+     0.031363,
+     0.048472,
+     0.068003,
+     0.093465,
+     0.053973
+    ],
+    "relief": [
+     0.017502,
+     0.026042,
+     0.055107,
+     0.136808,
+     0.231171,
+     0.49403,
+     0.03934
+    ],
+    "tilt": 0.012121,
+    "roughness": 0.85098,
+    "anisotropy": 1.003377
+   }
+  },
+  "fitted": {
+   "train": {
+    "meanLinear": [
+     0.229534,
+     0.14162,
+     0.079468
+    ],
+    "meanHex": "#846950",
+    "meanSrgb": [
+     131.076996,
+     104.653748,
+     79.287506
+    ],
+    "contrast": 0.180544,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000336,
+     0.002167,
+     0.007416,
+     0.007782,
+     0.017822,
+     0.027283,
+     0.060242,
+     0.096649,
+     0.101563,
+     0.092102,
+     0.106964,
+     0.104065,
+     0.088379,
+     0.085602,
+     0.052094,
+     0.047028,
+     0.037689,
+     0.029938,
+     0.015808,
+     0.014404,
+     0.003937,
+     0.000732,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "chroma": [
+     0.002341,
+     0.00171,
+     -0.084639
+    ],
+    "bands": [
+     0.035213,
+     0.045227,
+     0.049063,
+     0.060269,
+     0.077169,
+     0.095888,
+     0.09012
+    ],
+    "relief": [
+     0.031059,
+     0.056216,
+     0.091861,
+     0.179405,
+     0.296262,
+     0.300116,
+     0.045081
+    ],
+    "tilt": 0.036463,
+    "roughness": 0.819608,
+    "anisotropy": 0.986131
+   },
+   "heldOut": {
+    "meanLinear": [
+     0.20489,
+     0.12676,
+     0.071422
+    ],
+    "meanHex": "#7d644c",
+    "meanSrgb": [
+     124.386353,
+     99.310425,
+     75.239014
+    ],
+    "contrast": 0.176462,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000305,
+     0.003143,
+     0.00705,
+     0.008545,
+     0.023956,
+     0.029175,
+     0.054993,
+     0.084534,
+     0.076385,
+     0.125977,
+     0.084717,
+     0.113281,
+     0.093475,
+     0.082336,
+     0.075928,
+     0.050964,
+     0.037964,
+     0.022125,
+     0.014069,
+     0.006958,
+     0.002899,
+     0.001221,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "chroma": [
+     0.00245,
+     0.001771,
+     -0.092729
+    ],
+    "bands": [
+     0.033525,
+     0.043025,
+     0.048796,
+     0.060597,
+     0.077169,
+     0.091665,
+     0.082309
+    ],
+    "relief": [
+     0.024983,
+     0.046842,
+     0.079522,
+     0.16091,
+     0.257865,
+     0.27527,
+     0.154609
+    ],
+    "tilt": 0.033179,
+    "roughness": 0.819608,
+    "anisotropy": 0.889386
+   }
+  }
+ },
+ "seeds": [
+  {
+   "seed": 892,
+   "train": 1.617608,
+   "heldOut": 1.847743
+  },
+  {
+   "seed": 1864689313,
+   "train": 1.651466,
+   "heldOut": 1.782516
+  },
+  {
+   "seed": 4255511703,
+   "train": 1.607473,
+   "heldOut": 1.792674
+  },
+  {
+   "seed": 127055042,
+   "train": 1.60349,
+   "heldOut": 1.724464
+  },
+  {
+   "seed": 2107517604,
+   "train": 1.666054,
+   "heldOut": 1.780405
+  },
+  {
+   "seed": 4173811538,
+   "train": 1.611328,
+   "heldOut": 1.750539
+  },
+  {
+   "seed": 2766734287,
+   "train": 1.736358,
+   "heldOut": 1.843724
+  },
+  {
+   "seed": 3836677994,
+   "train": 1.690097,
+   "heldOut": 1.784787
+  }
+ ],
+ "cost": {
+  "evaluations": {
+   "start": 1,
+   "structure": 19,
+   "seeds": 7,
+   "colour": 1,
+   "normal": 8,
+   "total": 36,
+   "cacheHits": 9
+  },
+  "perEvaluation": "one 512² generation of the stone family, reduced to 256² and measured over the training half",
+  "manual": {
+   "iterations": 4,
+   "minutes": 0.3
+  }
+ },
+ "trace": [
+  {
+   "evaluation": 1,
+   "stage": "start",
+   "change": {},
+   "score": 1.823376,
+   "accepted": true
+  },
+  {
+   "evaluation": 2,
+   "stage": "structure",
+   "change": {
+    "cells": 8
+   },
+   "score": 1.830465,
+   "accepted": false
+  },
+  {
+   "evaluation": 3,
+   "stage": "structure",
+   "change": {
+    "cells": 4
+   },
+   "score": 1.807574,
+   "accepted": true
+  },
+  {
+   "evaluation": 4,
+   "stage": "structure",
+   "change": {
+    "cracks": 0.45
+   },
+   "score": 1.771328,
+   "accepted": true
+  },
+  {
+   "evaluation": 5,
+   "stage": "structure",
+   "change": {
+    "variation": 0.75
+   },
+   "score": 1.678256,
+   "accepted": true
+  },
+  {
+   "evaluation": 6,
+   "stage": "structure",
+   "change": {
+    "cells": 6
+   },
+   "score": 1.691729,
+   "accepted": false
+  },
+  {
+   "evaluation": 7,
+   "stage": "structure",
+   "change": {
+    "cracks": 0.34
+   },
+   "score": 1.74655,
+   "accepted": false
+  },
+  {
+   "evaluation": 8,
+   "stage": "structure",
+   "change": {
+    "variation": 1
+   },
+   "score": 1.617608,
+   "accepted": true
+  },
+  {
+   "evaluation": 9,
+   "stage": "structure",
+   "change": {
+    "cells": 6
+   },
+   "score": 1.63552,
+   "accepted": false
+  },
+  {
+   "evaluation": 10,
+   "stage": "structure",
+   "change": {
+    "cracks": 0.34
+   },
+   "score": 1.68515,
+   "accepted": false
+  },
+  {
+   "evaluation": 10,
+   "stage": "structure",
+   "change": {
+    "variation": 0.75
+   },
+   "score": 1.678256,
+   "accepted": false
+  },
+  {
+   "evaluation": 11,
+   "stage": "structure",
+   "change": {
+    "cells": 5
+   },
+   "score": 1.625134,
+   "accepted": false
+  },
+  {
+   "evaluation": 12,
+   "stage": "structure",
+   "change": {
+    "cracks": 0.39
+   },
+   "score": 1.655802,
+   "accepted": false
+  },
+  {
+   "evaluation": 13,
+   "stage": "structure",
+   "change": {
+    "variation": 0.87
+   },
+   "score": 1.642009,
+   "accepted": false
+  },
+  {
+   "evaluation": 13,
+   "stage": "structure",
+   "change": {
+    "cells": 5
+   },
+   "score": 1.625134,
+   "accepted": false
+  },
+  {
+   "evaluation": 14,
+   "stage": "structure",
+   "change": {
+    "cracks": 0.42
+   },
+   "score": 1.635183,
+   "accepted": false
+  },
+  {
+   "evaluation": 15,
+   "stage": "structure",
+   "change": {
+    "variation": 0.93
+   },
+   "score": 1.625115,
+   "accepted": false
+  },
+  {
+   "evaluation": 15,
+   "stage": "structure",
+   "change": {
+    "cells": 5
+   },
+   "score": 1.625134,
+   "accepted": false
+  },
+  {
+   "evaluation": 16,
+   "stage": "structure",
+   "change": {
+    "cracks": 0.43
+   },
+   "score": 1.629585,
+   "accepted": false
+  },
+  {
+   "evaluation": 17,
+   "stage": "structure",
+   "change": {
+    "variation": 0.96
+   },
+   "score": 1.621869,
+   "accepted": false
+  },
+  {
+   "evaluation": 17,
+   "stage": "structure",
+   "change": {
+    "cells": 5
+   },
+   "score": 1.625134,
+   "accepted": false
+  },
+  {
+   "evaluation": 18,
+   "stage": "structure",
+   "change": {
+    "cracks": 0.44
+   },
+   "score": 1.624236,
+   "accepted": false
+  },
+  {
+   "evaluation": 19,
+   "stage": "structure",
+   "change": {
+    "variation": 0.98
+   },
+   "score": 1.619719,
+   "accepted": false
+  },
+  {
+   "evaluation": 19,
+   "stage": "structure",
+   "change": {
+    "cells": 5
+   },
+   "score": 1.625134,
+   "accepted": false
+  },
+  {
+   "evaluation": 19,
+   "stage": "structure",
+   "change": {
+    "cracks": 0.44
+   },
+   "score": 1.624236,
+   "accepted": false
+  },
+  {
+   "evaluation": 20,
+   "stage": "structure",
+   "change": {
+    "variation": 0.99
+   },
+   "score": 1.618704,
+   "accepted": false
+  },
+  {
+   "evaluation": 20,
+   "stage": "seeds",
+   "change": {
+    "seed": 892
+   },
+   "score": 1.617608,
+   "accepted": false
+  },
+  {
+   "evaluation": 21,
+   "stage": "seeds",
+   "change": {
+    "seed": 1864689313
+   },
+   "score": 1.651466,
+   "accepted": false
+  },
+  {
+   "evaluation": 22,
+   "stage": "seeds",
+   "change": {
+    "seed": 4255511703
+   },
+   "score": 1.607473,
+   "accepted": true
+  },
+  {
+   "evaluation": 23,
+   "stage": "seeds",
+   "change": {
+    "seed": 127055042
+   },
+   "score": 1.60349,
+   "accepted": true
+  },
+  {
+   "evaluation": 24,
+   "stage": "seeds",
+   "change": {
+    "seed": 2107517604
+   },
+   "score": 1.666054,
+   "accepted": false
+  },
+  {
+   "evaluation": 25,
+   "stage": "seeds",
+   "change": {
+    "seed": 4173811538
+   },
+   "score": 1.611328,
+   "accepted": false
+  },
+  {
+   "evaluation": 26,
+   "stage": "seeds",
+   "change": {
+    "seed": 2766734287
+   },
+   "score": 1.736358,
+   "accepted": false
+  },
+  {
+   "evaluation": 27,
+   "stage": "seeds",
+   "change": {
+    "seed": 3836677994
+   },
+   "score": 1.690097,
+   "accepted": false
+  },
+  {
+   "evaluation": 28,
+   "stage": "colour",
+   "change": {
+    "colour": "#7c634b"
+   },
+   "score": 0.023495,
+   "accepted": true
+  },
+  {
+   "evaluation": 29,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 4
+   },
+   "score": 0.268957,
+   "accepted": true
+  },
+  {
+   "evaluation": 30,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 2
+   },
+   "score": 0.529436,
+   "accepted": false
+  },
+  {
+   "evaluation": 31,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 3
+   },
+   "score": 0.138084,
+   "accepted": true
+  },
+  {
+   "evaluation": 32,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 3.5
+   },
+   "score": 0.064624,
+   "accepted": true
+  },
+  {
+   "evaluation": 33,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 3.25
+   },
+   "score": 0.037156,
+   "accepted": true
+  },
+  {
+   "evaluation": 34,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 3.4
+   },
+   "score": 0.023863,
+   "accepted": true
+  },
+  {
+   "evaluation": 35,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 3.35
+   },
+   "score": 0.003578,
+   "accepted": true
+  },
+  {
+   "evaluation": 36,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 3.3
+   },
+   "score": 0.016899,
+   "accepted": false
+  }
+ ],
+ "reportSha256": "1c0723d89107875bdbcea23d4b4f7cd9146904a9e3ab6d41b241b407fdf33af8",
+ "timings": {
+  "basis": "measured on the machine that wrote this report; outside reportSha256",
+  "environment": "Bun 1.4.5, AMD Ryzen 7 5700X 8-Core Processor (linux x64)",
+  "searchMs": 7258,
+  "perEvaluationMs": 202,
+  "comparisonMs": 2338
+ }
+}

@@ -6,6 +6,10 @@ import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { presetLibrary, resolveMaterialPreset } from "./procedural-material-presets.ts";
 import { normalizeMaterialRecipe } from "./procedural-material-layers.ts";
 import { MATERIAL_STYLE_REFERENCES, styleReferenceFile } from "./procedural-material-style-references.ts";
+import { normalizeFitReferenceDescriptor } from "./procedural-material-fit.ts";
+import { parseRgba8Image } from "./image-rgba8.ts";
+import { sha256Bytes } from "./hash.ts";
+import { encodePngImage } from "../scripts/build-procedural-material.ts";
 
 /**
  * Writes `index.html`, `app.js`, `worker.js`, `presets.json` (every shipped preset, effective), `preset-documents.json`
@@ -37,11 +41,46 @@ export async function writeMaterialPlaygroundPage({ repositoryRoot, outDir }: { 
     if (!Object.keys(recipe.guides).length) recipes.push(recipe);
   }
   await writeFile(path.join(outDir, "recipes.json"), JSON.stringify(recipes) + "\n", "utf8");
+  await writeMaterialFits(repositoryRoot, path.join(outDir, "fits"), library);
   const basis = path.join(repositoryRoot, "node_modules", "three", "examples", "jsm", "libs", "basis");
   for (const file of ["basis_transcoder.js", "basis_transcoder.wasm"]) await copyFile(path.join(basis, file), path.join(outDir, "basis", file));
   // The existing review captures the comparison can show beside it (#879), copied as they are from review/.
   await mkdir(path.join(outDir, "style"), { recursive: true });
   for (const reference of MATERIAL_STYLE_REFERENCES) await copyFile(path.join(repositoryRoot, reference.file), path.join(outDir, "style", styleReferenceFile(reference)));
+}
+
+/**
+ * Reference-guided fits (#882): `fits/fits.json` lists each fit reference (its descriptor, the family of the presets
+ * fitted to it and the files below) and each committed fit report; the reference images go beside it as the pinned
+ * `rgba8+json` files the fit read (the Studio measures the candidate on screen with them) and as PNGs for the baseline
+ * view (`<id>.baseColor.png`, `<id>.normal.png`). Every image is checked against its pin first.
+ */
+async function writeMaterialFits(repositoryRoot: string, outDir: string, library: ReadonlyMap<string, unknown>) {
+  const fitDir = path.join(repositoryRoot, "examples", "procedural-materials", "fits");
+  const files = (await readdir(fitDir).catch(() => [] as string[])).sort();
+  const reports = [];
+  for (const file of files.filter((f) => f.endsWith(".report.json"))) reports.push(JSON.parse(await readFile(path.join(fitDir, file), "utf8")));
+  await mkdir(outDir, { recursive: true });
+  const references = [];
+  const referenceDir = path.join(fitDir, "references");
+  for (const file of (await readdir(referenceDir).catch(() => [] as string[])).filter((f) => f.endsWith(".json") && !f.endsWith(".rgba8.json")).sort()) {
+    const descriptor = normalizeFitReferenceDescriptor(JSON.parse(await readFile(path.join(referenceDir, file), "utf8")));
+    const images: Record<"surface" | "detail", Uint8Array> = { surface: new Uint8Array(), detail: new Uint8Array() };
+    for (const key of ["surface", "detail"] as const) {
+      const pin = descriptor[key], bytes = await readFile(path.join(referenceDir, pin.file));
+      if (bytes.length !== pin.byteLength || sha256Bytes(bytes) !== pin.sha256) throw new Error(`fit reference ${pin.file} does not match its pin`);
+      images[key] = parseRgba8Image(bytes, { width: descriptor.size, height: descriptor.size }).pixels;
+      await writeFile(path.join(outDir, pin.file), bytes);
+    }
+    const colour = Uint8Array.from(images.surface), normal = Uint8Array.from(images.detail);
+    for (let i = 3; i < colour.length; i += 4) colour[i] = normal[i] = 255;
+    await writeFile(path.join(outDir, `${descriptor.id}.baseColor.png`), encodePngImage(descriptor.size, descriptor.size, colour, true));
+    await writeFile(path.join(outDir, `${descriptor.id}.normal.png`), encodePngImage(descriptor.size, descriptor.size, normal, false));
+    const fitted = reports.filter((r) => r.inputs.reference.id === descriptor.id);
+    const start = fitted[0] ? resolveMaterialPreset(library.get(fitted[0].inputs.start.id), library).preset : undefined;
+    references.push({ descriptor, family: start?.family ?? null, files: { baseColor: `${descriptor.id}.baseColor.png`, normal: `${descriptor.id}.normal.png` } });
+  }
+  await writeFile(path.join(outDir, "fits.json"), JSON.stringify({ references, reports }) + "\n", "utf8");
 }
 
 /** Static shell; `src/browser/material-playground.ts` fills the controls. */
@@ -106,6 +145,10 @@ export function renderMaterialPlaygroundHtml(): string {
     input[type="number"].physical { width: 3.9rem; flex: none; padding: 2px 4px; } .unit { font-size: .72rem; color: var(--muted); } .check { display: flex; gap: 6px; align-items: center; } #density { font: .78rem ui-monospace, monospace; }
     #seeds { border-top: 1px solid var(--line); padding-top: 8px; } #seeds summary { color: var(--accent); font-weight: 650; font-size: .88rem; cursor: pointer; }
     #seeds-canvas { display: block; width: 100%; height: auto; margin-top: 6px; cursor: pointer; image-rendering: pixelated; } #seeds-cells { font-size: .74rem; color: var(--muted); padding-left: 0; list-style: none; margin: 6px 0; }
+    #fit { border-top: 1px solid var(--line); padding-top: 8px; } #fit summary { color: var(--accent); font-weight: 650; font-size: .88rem; cursor: pointer; }
+    #fit section { margin-top: 10px; } #fit h4 { margin: 0 0 3px; font-size: .82rem; } #fit table { width: 100%; border-collapse: collapse; font-size: .7rem; }
+    #fit th, #fit td { text-align: left; padding: 1px 5px 1px 0; border-bottom: 1px solid var(--line); vertical-align: top; } #fit th { color: var(--muted); font-weight: 500; }
+    #fit td.best { color: #8fd27a; font-weight: 650; } #fit .actions { margin-top: 4px; } #fit dl { font-size: .72rem; margin: 4px 0; } #fit dt { color: var(--muted); } #fit dd { margin: 0 0 3px; }
     #seeds-cells button { padding: 0 5px; font-size: .72rem; } #seeds .controls { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 4px 8px; align-items: center; margin-top: 6px; }
   </style>
 </head>
@@ -190,6 +233,11 @@ export function renderMaterialPlaygroundHtml(): string {
       <p id="evidence-state" class="hint" aria-live="polite"></p>
       <div id="evidence-body"></div>
       <div class="actions"><button id="evidence-download" type="button" disabled>Download evidence JSON</button></div>
+    </details>
+    <details id="fit"><summary>Reference fit: parameters fitted to a scan</summary>
+      <p class="hint">A bounded, deterministic parameter search fitted a shipped preset to a licensed reference scan with explicit metrics (<code>fit-procedural-material.ts</code>). Each fit is an ordinary derived preset for review beside the manual tuning; nothing is approved automatically. Lower distances are closer; the search saw only the training half.</p>
+      <p id="fit-state" class="hint" aria-live="polite"></p>
+      <div id="fit-body"></div>
     </details>
     <p id="status" aria-live="polite"></p><p id="error" aria-live="polite"></p>
   </aside>

@@ -1,0 +1,76 @@
+{
+  "schema": "procedural-material-fit-reference-v1",
+  "id": "rock-face-03",
+  "label": "Rock Face 03 (Poly Haven, CC0): the Greyhaven terrain's rock layer",
+  "metresPerTile": 2.7,
+  "size": 256,
+  "surface": {
+    "file": "rock-face-03.surface.rgba8.json",
+    "sha256": "ba7a4c18e64ca295f277a7e96084456b4233c414b7a4fec30ac9e56f5c8cef44",
+    "byteLength": 349634,
+    "channels": "RGB sRGB base colour; A height (displacement, 1st–99th percentile)"
+  },
+  "detail": {
+    "file": "rock-face-03.detail.rgba8.json",
+    "sha256": "1063d7bd385b7a01b9f037dece746fdb9c27bd2317eb56f3bf0892f0e9bbdeaa",
+    "byteLength": 349634,
+    "channels": "RGB OpenGL (+Y) tangent-space normal; A linear roughness (the ARM map's G)"
+  },
+  "regions": {
+    "train": {
+      "x": 0,
+      "y": 0,
+      "width": 128,
+      "height": 256
+    },
+    "heldOut": {
+      "x": 128,
+      "y": 0,
+      "width": 128,
+      "height": 256
+    }
+  },
+  "provenance": {
+    "sources": [
+      {
+        "map": "colour",
+        "id": "poly-haven.rock-face-03-diff-2k-jpg",
+        "sha256": "644ee79df7ffbf5f6afc330b64dd3f33794bab8820915fe61ffe0c88ecfd7ece",
+        "byteLength": 3814362,
+        "spdx": "CC0-1.0",
+        "evidenceUrl": "https://polyhaven.com/a/rock_face_03",
+        "author": "Dario Barresi, Rico Cilliers"
+      },
+      {
+        "map": "height",
+        "id": "poly-haven.rock-face-03-disp-2k-jpg",
+        "sha256": "5d24ec5a7f4f7333bcf9c158f63d0059d9a3ba234eeff7570a5f6cf2f4522cd5",
+        "byteLength": 798149,
+        "spdx": "CC0-1.0",
+        "evidenceUrl": "https://polyhaven.com/a/rock_face_03",
+        "author": "Dario Barresi, Rico Cilliers"
+      },
+      {
+        "map": "normal",
+        "id": "poly-haven.rock-face-03-nor-gl-2k-jpg",
+        "sha256": "a498cef4ba6191f6959b6d03fb835263c77271948264a289af24497ab7111dec",
+        "byteLength": 4473242,
+        "spdx": "CC0-1.0",
+        "evidenceUrl": "https://polyhaven.com/a/rock_face_03",
+        "author": "Dario Barresi, Rico Cilliers"
+      },
+      {
+        "map": "roughness",
+        "id": "poly-haven.rock-face-03-arm-2k-jpg",
+        "sha256": "1921303981d12bccf72dd29d8a8daf823f1d9bb60400b447c64757203c1e2dad",
+        "byteLength": 3215097,
+        "spdx": "CC0-1.0",
+        "evidenceUrl": "https://polyhaven.com/a/rock_face_03",
+        "author": "Dario Barresi, Rico Cilliers"
+      }
+    ],
+    "decoder": "ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers",
+    "sourceSize": 2048,
+    "method": "decoded to RGBA8 by FFmpeg, reduced 8×8 by box filter (colour in linear light through the generator's sRGB tables; normals as unit vectors, renormalised; height and roughness linearly), height then normalised from its 1st (65) to its 99th (213) percentile"
+  }
+}
