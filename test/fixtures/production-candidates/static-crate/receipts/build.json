@@ -1,0 +1,8 @@
+{
+  "fixture": true,
+  "recipe": "scripts/build-production-candidate-fixtures.ts",
+  "levels": [
+    "lod0.glb",
+    "lod1.glb"
+  ]
+}

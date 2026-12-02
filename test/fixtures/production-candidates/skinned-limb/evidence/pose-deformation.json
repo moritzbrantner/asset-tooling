@@ -1,0 +1,18 @@
+{
+  "fixture": true,
+  "note": "Synthetic fixture evidence; a real candidate records the deformation processor's measurements.",
+  "samples": [
+    {
+      "clip": "bend",
+      "timeSeconds": 0,
+      "lod": 1,
+      "maxDeviationM": 0.03
+    },
+    {
+      "clip": "bend",
+      "timeSeconds": 0.5,
+      "lod": 1,
+      "maxDeviationM": 0.04
+    }
+  ]
+}
