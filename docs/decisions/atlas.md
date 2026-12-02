@@ -122,9 +122,15 @@ Assets get source-derived `lod1` and `lod2` variants of the same bundle entry, d
 
 #### Decision 1.4.2 — Characters ship no levels of detail
 
-**Approved by owner:** 2026-11-08, on [#516](https://github.com/moritzbrantner/asset-tooling/issues/516). **Supersedes** Decision 1.4.1 for characters.
+**Approved by owner:** 2026-11-08, on [#516](https://github.com/moritzbrantner/asset-tooling/issues/516). **Supersedes** Decision 1.4.1 for characters. **Superseded for the dressed male Ranger pilot** by Decision 1.4.3.
 
 The Ranger character variants (the default character and every outfit and skin variant) ship only at full detail: no `lod1`/`lod2`. No consumer loaded them, and they made up a large share of the Ranger build's Blender runs. Items keep their levels: the throwables' and any other weapon, prop or item levels built from their own recipes are unchanged, as are the static kit and nature levels. The currently unused character variants (`hair-2`, the unused outfit and skin combinations, `redbrand`, `staff.gilded`, the default `skin.light`) are kept for now.
+
+#### Decision 1.4.3 — Ranger LOD pilot: deformation-aware, index-only character levels
+
+**Approved by owner:** 2026-12-02, owner request on [#896](https://github.com/moritzbrantner/asset-tooling/issues/896) (campaign [moenarch-games/mmorpg#1431](https://github.com/moenarch-games/mmorpg/issues/1431)), planned by the [#858 LOD audit](https://github.com/moritzbrantner/asset-tooling/issues/858). **Supersedes** Decision 1.4.2 for this pilot only.
+
+The dressed male Ranger as both mmorpg clients draw it (the generic male body without the regions the garments hide, plus the seven Ranger garments of the garment library) gets meaningful levels of detail as a Production Studio candidate (Decision 7.1.9). The garments are first welded losslessly. `lod1` and `lod2` are **index-only** levels over LOD0's own vertices, so skin weights, UVs, colours and every morph target (build, face, age) stay exactly LOD0's and a look never snaps at a switch; they aim at about 50 % and 20 % of the triangles, but each part stops where its error, including its skinned positions in sampled gameplay poses and its strongest morph targets, would pass about one pixel at the level's switch distance on the game camera. `adapters/blender/lod.py` stays the recipe for static kits; it is not used for characters because it drops morph targets. Every other character (the female body and her garments, the other outfits, the legacy composed figures, the Redbrand kit) keeps Decision 1.4.2 until its own issue, and nothing is rebuilt for them. The levels reach a game only after a human reviewer approves the exact candidate in the Production Studio and the game integrates it; technical checks and review evidence never approve it.
 
 ## 2. Character inspection and editing
 

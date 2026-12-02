@@ -215,7 +215,7 @@ Generated artifacts feed processing through a content-addressed handoff: the pro
 
 See `docs/3d-processing.md` and `docs/generation-processing-handoff.md`.
 
-Production review candidates (#895) compose processing profiles from capability facets (static scenery, movable rigid, articulated, skinned, vegetation, modular equipment, deformable) and bind one submitted revision to its exact bytes in a versioned `candidate.json` for the Production Studio review service. See [production candidates](docs/production-candidates.md).
+Production review candidates (#895) compose processing profiles from capability facets (static scenery, movable rigid, articulated, skinned, vegetation, modular equipment, deformable) and bind one submitted revision to its exact bytes in a versioned `candidate.json` for the Production Studio review service. See [production candidates](docs/production-candidates.md). The first real candidate is the [Ranger LOD pilot](docs/ranger-lod-pilot.md) (#896): deformation-aware, index-only levels of the dressed male Ranger.
 
 The [published LOD audit](docs/lod-audit.md) (#858) records which consumed entries ship levels, their ratios, switch distances and look at the game camera, and ranks the gaps; `bun scripts/audit-lods.ts <bundle>...` re-measures any built or fetched bundle.
 
