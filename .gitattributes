@@ -18,3 +18,7 @@ test/fixtures/maps-shortbread/*.pmtiles -text
 examples/terrain-patches/guides/** -text
 # Material recipe guides are pinned by size and SHA-256 in the recipes that read them.
 examples/procedural-materials/recipes/guides/** -text
+# Reference-guided fits (#882): the reference images and descriptors are pinned by SHA-256 in the fit specs, and a refit
+# compares the fitted preset files byte for byte, so checkouts must not rewrite them.
+examples/procedural-materials/fits/** -text
+examples/procedural-materials/presets/*.json text eol=lf
