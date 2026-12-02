@@ -217,6 +217,8 @@ See `docs/3d-processing.md` and `docs/generation-processing-handoff.md`.
 
 Production review candidates (#895) compose processing profiles from capability facets (static scenery, movable rigid, articulated, skinned, vegetation, modular equipment, deformable) and bind one submitted revision to its exact bytes in a versioned `candidate.json` for the Production Studio review service. See [production candidates](docs/production-candidates.md).
 
+The [published LOD audit](docs/lod-audit.md) (#858) records which consumed entries ship levels, their ratios, switch distances and look at the game camera, and ranks the gaps; `bun scripts/audit-lods.ts <bundle>...` re-measures any built or fetched bundle.
+
 ## Canonical asset catalog and durable storage
 
 The focused catalog boundary manages reusable third-party assets without conflating source discovery with trusted bytes. Provider policy, source identity, per-asset license evidence, exact byte pinning, durable storage, and downstream processing remain explicit stages.
