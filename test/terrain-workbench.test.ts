@@ -19,7 +19,7 @@ import {
 } from "../src/browser/terrain-workbench-state.js";
 import { crc32, deflateSync, inflateSync } from "../src/browser/node-zlib-shim.js";
 import { createHash as shimCreateHash } from "../src/browser/node-crypto-shim.js";
-import { renderTerrainWorkbenchHtml, writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
+import { renderTerrainWorkbenchHtml, TERRAIN_WORKBENCH_EXAMPLE_GUIDES, writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
 
 /** The example hillside at 17×17 samples per patch, so the suite stays fast. */
 const small = (overrides: Record<string, unknown> = {}): TerrainPatchRecipe =>
@@ -130,11 +130,19 @@ test("the browser zlib and sha256 shims match Node", () => {
 
 test("the page has its controls and its bundles build without Node imports", async () => {
   const html = renderTerrainWorkbenchHtml();
-  for (const id of ["recipe", "components", "accept", "reset", "undo", "redo", "cancel", "export-recipe", "add-layer", "reseed-all"]) expect(html).toContain(`id="${id}"`);
+  for (const id of ["recipe", "components", "accept", "reset", "undo", "redo", "cancel", "export-recipe", "export-bundle", "add-layer", "reseed-all", "materials", "guide-status"]) {
+    expect(html).toContain(`id="${id}"`);
+  }
   const outDir = await mkdtemp(path.join(os.tmpdir(), "terrain-workbench-page-"));
   try {
-    await writeTerrainWorkbenchPage({ repositoryRoot: path.resolve(import.meta.dir, ".."), outDir });
-    for (const name of ["index.html", "app.js", "worker.js"]) expect((await stat(path.join(outDir, name))).size).toBeGreaterThan(0);
+    const root = path.resolve(import.meta.dir, "..");
+    await writeTerrainWorkbenchPage({ repositoryRoot: root, outDir });
+    for (const name of ["index.html", "app.js", "worker.js", "presets.json"]) expect((await stat(path.join(outDir, name))).size).toBeGreaterThan(0);
+    // The example's guides are served byte for byte, so their declared SHA-256 still verifies in the page.
+    for (const file of TERRAIN_WORKBENCH_EXAMPLE_GUIDES) {
+      expect(await readFile(path.join(outDir, "example", "guides", file))).toEqual(await readFile(path.join(root, "examples", "terrain-patches", "guides", file)));
+    }
+    expect((JSON.parse(await readFile(path.join(outDir, "presets.json"), "utf8")) as { id: string }[]).map((p) => p.id)).toContain("stone.rock");
     for (const name of ["app.js", "worker.js"]) expect(await readFile(path.join(outDir, name), "utf8")).not.toMatch(/(from\s*|import\s*\(\s*)"node:/);
   } finally {
     await rm(outDir, { recursive: true, force: true });
