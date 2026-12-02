@@ -665,6 +665,49 @@ COURSE_ORIGIN = {"wall": 1.0, "wall-window": 1.0, "wall-door": 1.0, "wall-half":
 QUOIN = COURSE[1] / 4
 
 
+def roof_tiles(objects):
+    """Number the roof's 1 m texture tiles down the slope. The authored roof maps each course to one row of the
+    texture, so V cycles through 0-1 every four courses; it now runs on across them (V + k for the k-th tile from
+    the ridge), which samples the same texels (the textures repeat) but gives each tile of the roof its own
+    ``floor(uv)``. A shader that drops roof units per tile (docs/outpost-kit.md#wear-masks) then keys every
+    occurrence on its own instead of repeating its holes every four courses. Faces off the slope (the butts) take
+    the tile of the nearest slope face."""
+    for obj in objects:
+        if obj.type != "MESH" or not obj.data.uv_layers:
+            continue
+        mesh = obj.data
+        roofs = {i for i, m in enumerate(mesh.materials) if m and m.name.split("@")[0] in ("outpost-shingle", "outpost-slate")}
+        faces = [f for f in mesh.polygons if f.material_index in roofs]
+        if not faces:
+            continue
+        uv = mesh.uv_layers.active.data
+        down_v = {f.index: sum(1 - uv[i].uv[1] for i in f.loop_indices) / f.loop_total for f in faces}   # glTF V, down the slope
+        slopes, butts = {}, []
+        for f in faces:
+            n = f.normal
+            if abs(n.z) < 0.3:
+                butts.append(f)
+                continue
+            downhill = -(Vector((0, 0, 1)) - n * n.z).normalized()
+            # One side of the roof per horizontal direction, whatever its pitch (an eave course may be flatter).
+            side = ("x", downhill.x > 0) if abs(downhill.x) > abs(downhill.y) else ("y", downhill.y > 0)
+            slopes.setdefault(side, []).append(f)
+        tile = {}
+        for side, group in slopes.items():
+            downhill = sum(((-(Vector((0, 0, 1)) - f.normal * f.normal.z).normalized()) * f.area for f in group), Vector()).normalized()
+            # Down the slope, metres and V both grow by 1 per tile, so their difference steps by 1 at each tile.
+            offset = {f.index: f.center.dot(downhill) - down_v[f.index] for f in group}
+            top = offset[min(group, key=lambda f: f.center.dot(downhill)).index]
+            for f in group:
+                tile[f.index] = round(offset[f.index] - top)
+        on_slope = [f for group in slopes.values() for f in group]
+        for f in butts:
+            tile[f.index] = tile[min(on_slope, key=lambda g: (g.center - f.center).length).index] if on_slope else 0
+        for f in faces:
+            for i in f.loop_indices:
+                uv[i].uv[1] -= tile[f.index]
+
+
 def stone_islands(mesh, stone):
     """The connected pieces of ``mesh`` made of the ``stone`` material indices, as lists of polygon indices."""
     by_vertex = {}
@@ -880,6 +923,8 @@ def build(part, collection, location=(0, 0, 0), roof="shingle", yaw=0.0, wear=0.
     root, info = load_module(part, collection)
     dress([root] + list(root.children_recursive), roof if part in ROOFED else "shingle")
     course_stone([root] + list(root.children_recursive), part)
+    if part in ROOFED:
+        roof_tiles([root] + list(root.children_recursive))
     root.location = to_blender(location)
     root.rotation_euler = (0, 0, math.radians(yaw))
     return root, info
