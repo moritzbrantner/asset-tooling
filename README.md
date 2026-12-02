@@ -291,7 +291,7 @@ See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image pa
 
 [Saved terrain masks](docs/terrain-masks.md) flatten a verified height field with explicit same-grid guide weights. Run `bun examples/terrain-mask/build.ts` for height bytes, unchanged-topology meshes and before/after renders.
 
-[Terrain patches](docs/terrain-patches.md) sample heights, slope/exclusion/paint masks, meshes and cosmetic detail from one world-space recipe, so adjacent patches share their edges and rebuild in any order. Run `bun examples/terrain-patches/build.ts` for a 2×2 grid.
+[Terrain patches](docs/terrain-patches.md) sample heights, slope/exclusion/paint masks, meshes and cosmetic detail from one world-space recipe, so adjacent patches share their edges and rebuild in any order. Run `bun examples/terrain-patches/build.ts` for a 2×2 grid. [Material transitions](docs/terrain-patches.md#material-transitions) weight grass, dirt and rock from Material Studio presets by slope and by authored road and settlement masks (`bun examples/terrain-patches/build-materials.ts`); the [terrain workbench](docs/terrain-workbench.md) edits both and previews them from the game camera.
 
 [Offline tree recipes](docs/tree-recipes.md) invoke a separately acquired hash-pinned Sapling source through Blender, with broadleaf/conifer families and independent trunk, branch and foliage GLBs.
 
