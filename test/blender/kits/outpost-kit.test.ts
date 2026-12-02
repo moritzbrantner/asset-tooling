@@ -150,6 +150,17 @@ test("the outpost recipe builds a verified kit whose modules snap to the grid, k
     assert.ok(mount[2] + leaf.min[2] >= doorway.min[2] && mount[2] + leaf.max[2] <= doorway.max[2], "the closed leaf stays inside the wall");
     assert.equal(asset.door.hinge.node, "hinge");
 
+    // Roof UVs: V runs on down the slope, a 1 m tile per four courses, so floor(uv) tells a roof's tiles apart.
+    for (const part of OUTPOST_ROOF_PARTS) {
+      let top = -Infinity;
+      for (const mesh of built.documents[part]!.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) {
+        if (!/^outpost-(shingle|slate)/.test(p.getMaterial()?.getName() ?? "")) continue;
+        const uv = p.getAttribute("TEXCOORD_0")!, t = [0, 0];
+        for (let i = 0; i < uv.getCount(); i += 1) top = Math.max(top, uv.getElement(i, t)[1]!);
+      }
+      assert.ok(top > 3, `${part}: V reaches ${top}, not one tile per four courses down the slope`);
+    }
+
     // Roof variants share the geometry; the ridge clears the wall top.
     for (const part of OUTPOST_ROOF_PARTS) {
       assert.deepEqual(asset[part].variants.map((v: any) => v.material), ["shingle", "slate"]);
