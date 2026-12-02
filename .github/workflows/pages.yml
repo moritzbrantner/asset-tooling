@@ -67,6 +67,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: bun scripts/export-warden-icons.ts --check
 
+      # Same verified-archive cache as validate.yml: download.blender.org refuses repeated
+      # runner downloads (HTTP 403), and installPinnedBlender reads this cache before fetching.
+      - name: Cache the Blender archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/asset-tooling-blender-*.archive
+          key: blender-${{ hashFiles('adapters/blender/release.json') }}
+
       - name: Install pinned Blender
         run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
 
