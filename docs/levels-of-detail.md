@@ -34,6 +34,10 @@ The Ranger character variants (`default`, `skin.light` and the outfit and skin v
 
 - **Items:** the armour, weapon and hair items keep only LOD0, except the #467 throwables (`equipment.throwing-knife`, `equipment.venom-flask`, `equipment.blasting-bomb`), which ship recipe-built `lod1` and `lod2` variants listed in their `humanoid-item` descriptors ([weapon recipes](weapon-recipes.md#throwable-levels-of-detail)).
 
+## Audit
+
+The [published LOD audit](lod-audit.md) ([#858](https://github.com/moritzbrantner/asset-tooling/issues/858)) measures every consumed bundle's levels with `scripts/audit-lods.ts`, reviews representative ones at the game camera and ranks the gaps, including the input for the Ranger LOD pilot.
+
 ## Production review
 
 The Production Studio's candidate manifest ([production candidates](production-candidates.md), [#895](https://github.com/moritzbrantner/asset-tooling/issues/895)) records each level's measured triangles, materials and bounds against a composed processing profile. The profile picks the LOD strategy per facet: edge-collapse for scenery and rigid props, card thinning for vegetation, deformation-aware levels for skinned beings and none for deformable objects.
