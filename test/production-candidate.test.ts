@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { stablePrettyJson } from "../src/canonical.js";
 import { sha256Bytes } from "../src/hash.js";
 import {
@@ -268,6 +270,35 @@ test("a deformable candidate ships only lod0", async () => {
     const single = await createProductionCandidate(limb.directory, { ...input, lods: [input.lods[0]!] });
     assert.equal(single.profile.constraints.lod.strategy, "none");
     assert.equal(single.lods.length, 1);
+  } finally {
+    await rm(limb.directory, { recursive: true, force: true });
+  }
+});
+
+test("skinned levels are measured as drawn: quantisation folded into the inverse binds and required extensions", async () => {
+  // #896: a real skinned candidate stores quantised positions whose scale lives in the inverse bind matrices and
+  // declares KHR_mesh_quantization as required. Its bounds must be the skinned bind pose, not the raw attribute range.
+  const limb = await copyFixture("skinned-limb");
+  try {
+    const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+    for (const lod of limb.input.lods) {
+      const file = path.join(limb.directory, lod.path);
+      const document = await io.read(file);
+      document.createExtension(KHRMeshQuantization).setRequired(true);
+      for (const primitive of document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives())) {
+        const position = primitive.getAttribute("POSITION")!;
+        position.setArray(position.getArray()!.map((value) => value / 2) as Float32Array);
+      }
+      for (const skin of document.getRoot().listSkins()) {
+        const binds = skin.getInverseBindMatrices()!;
+        const scaled = binds.getArray()!.slice() as Float32Array;
+        for (let joint = 0; joint < binds.getCount(); joint += 1) for (let k = 0; k < 12; k += 1) scaled[joint * 16 + k]! *= 2;
+        binds.setArray(scaled);
+      }
+      await writeFile(file, await io.writeBinary(document));
+    }
+    const measured = await createProductionCandidate(limb.directory, limb.input);
+    assert.deepEqual(measured.lods.map((level) => level.bounds), limb.manifest.lods.map((level: { bounds: unknown }) => level.bounds));
   } finally {
     await rm(limb.directory, { recursive: true, force: true });
   }

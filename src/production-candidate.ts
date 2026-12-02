@@ -10,6 +10,7 @@
 import path from "node:path";
 import { lstat, readFile, writeFile } from "node:fs/promises";
 import { NodeIO, type Document } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { canonicalJson, stablePrettyJson } from "./canonical.js";
 import { sha256Bytes, sha256Text } from "./hash.js";
 import {
@@ -167,22 +168,43 @@ type Measured = {
   nodes: Set<string>;
 };
 
-/** Bind-pose bounds of every mesh node in world space. */
+/**
+ * Bind-pose bounds of every mesh node in world space. A skinned mesh is placed by its joints and inverse bind matrices,
+ * as glTF draws it (its node transform is ignored), which also undoes quantisation folded into the inverse binds.
+ */
 function bounds(document: Document) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  const point = [0, 0, 0];
+  const point = [0, 0, 0], joints = [0, 0, 0, 0], weights = [0, 0, 0, 0];
+  const apply = (m: ArrayLike<number>, p: number[]) => [0, 1, 2].map((k) => m[k]! * p[0]! + m[4 + k]! * p[1]! + m[8 + k]! * p[2]! + m[12 + k]!);
   for (const node of document.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
     const m = node.getWorldMatrix();
+    const skin = node.getSkin();
+    const binds = skin?.listJoints().map((joint, index) => ({
+      world: joint.getWorldMatrix(),
+      inverse: skin.getInverseBindMatrices()?.getElement(index, new Array(16)) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    }));
     for (const primitive of mesh.listPrimitives()) {
       const position = primitive.getAttribute("POSITION");
+      const jointAttribute = primitive.getAttribute("JOINTS_0"), weightAttribute = primitive.getAttribute("WEIGHTS_0");
       for (let i = 0; i < (position?.getCount() ?? 0); i += 1) {
         position!.getElement(i, point);
+        let world: number[];
+        if (binds && jointAttribute && weightAttribute) {
+          jointAttribute.getElement(i, joints);
+          weightAttribute.getElement(i, weights);
+          world = [0, 0, 0];
+          for (let k = 0; k < 4; k += 1) {
+            if (!weights[k]) continue;
+            const bind = binds[joints[k]!]!;
+            const skinned = apply(bind.world, apply(bind.inverse, point));
+            for (let c = 0; c < 3; c += 1) world[c]! += weights[k]! * skinned[c]!;
+          }
+        } else world = apply(m, point);
         for (let k = 0; k < 3; k += 1) {
-          const world = m[k]! * point[0]! + m[4 + k]! * point[1]! + m[8 + k]! * point[2]! + m[12 + k]!;
-          min[k] = Math.min(min[k]!, world);
-          max[k] = Math.max(max[k]!, world);
+          min[k] = Math.min(min[k]!, world[k]!);
+          max[k] = Math.max(max[k]!, world[k]!);
         }
       }
     }
@@ -449,7 +471,8 @@ export async function createProductionCandidate(directory: string, value: Produc
     bytes.set(portable, content);
     artifacts.push({ path: portable, role, mediaType: mediaType(portable), sha256: sha256Bytes(content), byteLength: content.byteLength });
   }
-  const io = new NodeIO();
+  // Real candidates carry quantised attributes and KTX2 textures; reading them needs only the extension definitions.
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const levels: Measured[] = [];
   for (const lod of input.lods) {
     if (mediaType(lod.path) !== "model/gltf-binary") fail(`lod '${lod.path}' must be a .glb`);

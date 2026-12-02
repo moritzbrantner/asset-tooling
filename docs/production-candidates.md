@@ -43,7 +43,7 @@ A candidate is one directory: the level GLBs, optional collision/evidence/receip
 | `profile` | Selected facets, the composed constraints, their SHA-256, the free-form `config` and its SHA-256 |
 | `baseline` | The accepted release entry (`release`, `<release>:<entry>:<variant>`) or earlier candidate (`candidate`) this one replaces; `null` for a new asset |
 | `artifacts` | Every submitted file: path, role (`lod`, `collision`, `evidence`, `receipt`), media type, SHA-256, byte length |
-| `lods` | Per level, measured from the GLB: triangles, vertices, material names, bounds, switch distance |
+| `lods` | Per level, measured from the GLB: triangles, vertices, material names, bounds (a skinned mesh's bind pose as drawn, through its joints and inverse binds), switch distance. GLBs may use any glTF-Transform extension except meshopt compression (quantised attributes and KTX2 textures are fine) |
 | `rig` | Skins, joints and clip names of LOD0, and the declared socket nodes every level must contain |
 | `frames` | Right-handed Y-up metres and the profile's origins |
 | `collision` | Candidate proxies (shape, frame, target node/joint, geometry) or an explicit `none` with a reason |
@@ -65,4 +65,4 @@ Previews, sweeps and other generations stay disposable (Decision 7.1.4) and are 
 
 ## Fixtures
 
-[`scripts/build-production-candidate-fixtures.ts`](../scripts/build-production-candidate-fixtures.ts) builds two example candidates into `test/fixtures/production-candidates/`: `static-crate` (a 48-triangle crate, a 12-triangle LOD1 and a box proxy) and `skinned-limb` (a two-joint limb with a `bend` clip, a `socket.hand` node, capsule proxies and pose evidence). `test/production-candidate.test.ts` rebuilds them byte for byte and covers profile combinations, schema conformance, tampering and checks. The Ranger LOD pilot ([#896](https://github.com/moritzbrantner/asset-tooling/issues/896)) is the first real candidate.
+[`scripts/build-production-candidate-fixtures.ts`](../scripts/build-production-candidate-fixtures.ts) builds two example candidates into `test/fixtures/production-candidates/`: `static-crate` (a 48-triangle crate, a 12-triangle LOD1 and a box proxy) and `skinned-limb` (a two-joint limb with a `bend` clip, a `socket.hand` node, capsule proxies and pose evidence). `test/production-candidate.test.ts` rebuilds them byte for byte and covers profile combinations, schema conformance, tampering and checks. The Ranger LOD pilot ([#896](https://github.com/moritzbrantner/asset-tooling/issues/896)) is the first real candidate: [`review/ranger-lod-pilot/`](../review/ranger-lod-pilot/), described in [the pilot](ranger-lod-pilot.md).
