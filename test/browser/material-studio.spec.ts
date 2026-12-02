@@ -61,4 +61,25 @@ test.describe("Material Studio comparison", () => {
     expect(loaded).toBe(true);
     expect(errors).toEqual([]);
   });
+
+  // #882: the fit reference is a baseline on the Pages site, and the panel measures the candidate as the CLI does.
+  test("shows the reference fits and measures the candidate on screen like the CLI", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const presets = await (await page.request.get(`${ROUTE}presets.json`)).json() as { id: string }[];
+    const preset = presets.find((p) => p.id === "stone.rock.fit.rock-face-03.bounded");
+    await page.goto(`${ROUTE}?fit#${encodeURIComponent(JSON.stringify({ preset, shape: "field", layout: "split", reference: "fit.rock-face-03", camera: "game" }))}`);
+    await expect(page.locator("#status")).toContainText("base colour sha256", { timeout: 120_000 });
+    await expect(page.locator("#tag-current")).toContainText("Rock Face 03");
+    const section = page.locator("#fit section", { hasText: "within plausibility bounds" });
+    await expect(section).toContainText("36 evaluations");
+    await section.getByRole("button", { name: "Measure candidate on screen" }).click();
+    await expect(page.locator("#fit-state")).toContainText("Measured stone.rock.fit.rock-face-03.bounded");
+    const report = await (await page.request.get(`${ROUTE}fits/fits.json`)).json() as { reports: { id: string; comparison: { role: string; train: { structure: number } }[] }[] };
+    const fitted = report.reports.find((r) => r.id === "stone.rock.fit.rock-face-03.bounded")!.comparison.find((c) => c.role === "fitted")!;
+    const structure = section.locator("table").first().locator("tr", { hasText: "Structure (searched)" }).locator("td");
+    await expect(structure.nth(2)).toHaveText(fitted.train.structure.toFixed(3));
+    await expect(structure.nth(3)).toHaveText(fitted.train.structure.toFixed(3));
+    expect(errors).toEqual([]);
+  });
 });
