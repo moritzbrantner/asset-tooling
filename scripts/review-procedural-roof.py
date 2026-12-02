@@ -13,8 +13,10 @@ Panels are rendered one by one with the same framing and stitched left to right.
 `shingle-dropped-<shot>.jpg` shows the wear-mask route a game shader takes instead of the baked `missing` (which can only
 repeat its holes every metre): the kit's baked wear 1 on the left, then the pristine `roof.shingle` and
 `roof.shingle.rich` modules whose material drops units itself. Per pixel it reads the unit id from the mask's R
-(closest filtering), hashes it with the tile `floor(uv)` and the module's origin, and where that hash is below 7 % of
-the wear (1 here) turns towards the dark brown recess by the mask's A (linear filtering), flat and rough in the hole.
+(closest filtering), hashes it with the tile `floor(uv)` and the module's origin with the game's nested lowbias32
+(`unit_hash`; shader nodes have no integer hash, so it is looked up from a table per module), and where that hash is
+below 7 % of the wear (1 here) turns towards the dark brown recess by the mask's A (linear filtering), flat and rough
+in the hole.
 Only holes are shown; grime and moss are left out.
 """
 import math
@@ -118,6 +120,60 @@ def upstream_image(socket):
     raise SystemExit("the roof material has no base colour texture")
 
 
+def lowbias32(v):
+    """Chris Wellons' lowbias32, the game shader's avalanching integer hash (mmorpg web/src/world/outpost-wear.ts)."""
+    v &= 0xFFFFFFFF
+    v ^= v >> 16
+    v = (v * 0x7FEB352D) & 0xFFFFFFFF
+    v ^= v >> 15
+    v = (v * 0x846CA68B) & 0xFFFFFFFF
+    return v ^ (v >> 16)
+
+
+def unit_hash(unit, tile_x, tile_y, placement):
+    """One occurrence of a roof unit, as the game hashes it: nested, so the keys avalanche into each other. A XOR of
+    the keys times constants is linear and drops units in lattices: runs and columns of holes."""
+    return lowbias32(unit ^ lowbias32((tile_x + 32768) ^ lowbias32((tile_y + 32768) ^ lowbias32(placement))))
+
+
+def placement_key(location):
+    """The game's placement key: the module origin to the centimetre, in glTF axes (Blender's x, z, -y)."""
+    x, y, z = (int(math.floor(c * 100.0 + 0.5)) & 0xFFFFFFFF for c in (location.x, location.z, -location.y))
+    return ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 0xFFFFFFFF
+
+
+def drop_table(mat, objects):
+    """The drops of the module that uses ``mat``: per tile it covers and per unit id, whether the unit is gone at
+    ``WEAR`` (R) and the recess's darkness (G, from a second hash of the same key)."""
+    bpy.context.view_layer.update()
+    meshes = [obj for obj in objects if obj.type == "MESH" and any(slot.material == mat for slot in obj.material_slots)]
+    tiles = set()
+    for obj in meshes:
+        index = [i for i, slot in enumerate(obj.material_slots) if slot.material == mat]
+        uvs = obj.data.uv_layers.active.data
+        for poly in obj.data.polygons:
+            if poly.material_index in index:
+                for loop in poly.loop_indices:
+                    u, v = uvs[loop].uv
+                    tiles.add((math.floor(u), math.floor(1.0 - v)))
+                    tiles.add((math.floor(u + 0.5), math.floor(1.0 - v)))
+    tx0, ty0 = min(t[0] for t in tiles), min(t[1] for t in tiles)
+    nx, ny = max(t[0] for t in tiles) - tx0 + 1, max(t[1] for t in tiles) - ty0 + 1
+    placement = placement_key(meshes[0].matrix_world.translation)
+    pixels = np.zeros((nx * ny, UNIT_IDS, 4), dtype=np.float32)
+    pixels[..., 3] = 1
+    for ty in range(ny):
+        for tx in range(nx):
+            for unit in range(UNIT_IDS):
+                h = unit_hash(unit, tx0 + tx, ty0 + ty, placement)
+                pixels[ty * nx + tx, unit, 0] = float((h >> 8) / 16777216.0 < MISSING_SHARE * WEAR)
+                pixels[ty * nx + tx, unit, 1] = (lowbias32(h) & 255) / 255.0
+    table = bpy.data.images.new(f"{mat.name}-drops", UNIT_IDS, nx * ny, alpha=False, float_buffer=True)
+    table.colorspace_settings.name = "Non-Color"
+    table.pixels.foreach_set(pixels.ravel())   # row 0 at the bottom: lookups use the same order
+    return table, (tx0, ty0, nx, ny)
+
+
 def drop_units(mask_path):
     """Make every imported `outpost-shingle` material drop roof units by the wear mask, as a game shader would."""
     def node(tree, kind, **props):
@@ -157,21 +213,40 @@ def drop_units(mask_path):
             rgb = node(tree, "ShaderNodeSeparateColor")
             tree.links.new(ids.outputs["Color"], rgb.inputs[0])
             unit = math(tree, "FLOOR", math(tree, "MULTIPLY", rgb.outputs[0], UNIT_IDS))
+            # Shader nodes have no integer hash, so the module's drops come from a table the script fills with the
+            # game's hash: one row per tile of the module, one column per unit id; R gone, G the recess darkness.
+            table, (tx0, ty0, nx, ny) = drop_table(mat, objects)
             tile = node(tree, "ShaderNodeSeparateXYZ")
             tree.links.new(uv, tile.inputs[0])
-            origin = node(tree, "ShaderNodeSeparateXYZ")
-            tree.links.new(node(tree, "ShaderNodeObjectInfo").outputs["Location"], origin.inputs[0])
-            key = node(tree, "ShaderNodeCombineXYZ")
-            tree.links.new(math(tree, "ADD", unit, math(tree, "MULTIPLY", math(tree, "ROUND", origin.outputs[0]), 101.0)), key.inputs[0])
-            tree.links.new(math(tree, "ADD", math(tree, "FLOOR", tile.outputs[0]), math(tree, "MULTIPLY", math(tree, "ROUND", origin.outputs[1]), 37.0)), key.inputs[1])
-            tree.links.new(math(tree, "ADD", math(tree, "FLOOR", tile.outputs[1]), math(tree, "MULTIPLY", math(tree, "ROUND", origin.outputs[2]), 53.0)), key.inputs[2])
-            noise = node(tree, "ShaderNodeTexWhiteNoise", noise_dimensions="3D")
-            tree.links.new(key.outputs[0], noise.inputs["Vector"])
-            gone = math(tree, "LESS_THAN", noise.outputs["Value"], MISSING_SHARE * WEAR)
+            # The unit at the row's u = 0 straddles the tile seam: both its halves take the seam's tile, as in the game.
+            seam_at = node(tree, "ShaderNodeCombineXYZ")
+            seam_at.inputs[0].default_value = 0.5 / image.size[0]
+            tree.links.new(tile.outputs[1], seam_at.inputs[1])
+            seam = node(tree, "ShaderNodeTexImage", image=image, interpolation="Closest")
+            tree.links.new(seam_at.outputs[0], seam.inputs["Vector"])
+            seam_rgb = node(tree, "ShaderNodeSeparateColor")
+            tree.links.new(seam.outputs["Color"], seam_rgb.inputs[0])
+            seam_unit = math(tree, "FLOOR", math(tree, "MULTIPLY", seam_rgb.outputs[0], UNIT_IDS))
+            straddles = node(tree, "ShaderNodeMath", operation="COMPARE")
+            tree.links.new(unit, straddles.inputs[0])
+            tree.links.new(seam_unit, straddles.inputs[1])
+            straddles.inputs[2].default_value = 0.5
+            column = node(tree, "ShaderNodeMix", data_type="FLOAT")
+            tree.links.new(straddles.outputs[0], column.inputs[0])
+            tree.links.new(math(tree, "FLOOR", tile.outputs[0]), column.inputs[2])
+            tree.links.new(math(tree, "FLOOR", math(tree, "ADD", tile.outputs[0], 0.5)), column.inputs[3])
+            tx = math(tree, "SUBTRACT", column.outputs[0], tx0)
+            ty = math(tree, "SUBTRACT", math(tree, "FLOOR", math(tree, "SUBTRACT", 1.0, tile.outputs[1])), ty0)   # glTF's v
+            lookup = node(tree, "ShaderNodeCombineXYZ")
+            tree.links.new(math(tree, "DIVIDE", math(tree, "ADD", unit, 0.5), UNIT_IDS), lookup.inputs[0])
+            tree.links.new(math(tree, "DIVIDE", math(tree, "ADD", math(tree, "ADD", math(tree, "MULTIPLY", ty, nx), tx), 0.5), nx * ny), lookup.inputs[1])
+            drops = node(tree, "ShaderNodeTexImage", image=table, interpolation="Closest", extension="CLIP")
+            tree.links.new(lookup.outputs[0], drops.inputs["Vector"])
+            shade = node(tree, "ShaderNodeSeparateColor")
+            tree.links.new(drops.outputs["Color"], shade.inputs[0])
+            gone = math(tree, "GREATER_THAN", shade.outputs[0], 0.5)
             amount = math(tree, "MULTIPLY", gone, cover.outputs["Alpha"])
             hole = math(tree, "MULTIPLY", gone, math(tree, "GREATER_THAN", cover.outputs["Alpha"], RECESS_HOLE - 0.01))
-            shade = node(tree, "ShaderNodeSeparateColor")
-            tree.links.new(noise.outputs["Color"], shade.inputs[0])
             # The baked recess is 0.3-0.46 x the sRGB colour; shading is linear, so that is about 0.07-0.18 here.
             dark = math(tree, "ADD", math(tree, "MULTIPLY", shade.outputs[1], 0.11), 0.07)
             base = bsdf.inputs["Base Color"].links[0].from_socket
