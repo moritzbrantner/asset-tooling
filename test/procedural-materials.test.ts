@@ -9,6 +9,7 @@ import {
   normalizeMaterialPreset, type MaterialFamily, type MaterialPreset,
 } from "../src/procedural-materials.ts";
 import { MATERIAL_REFERENCES } from "../src/procedural-material-references.ts";
+import { MATERIAL_STYLE_REFERENCES, styleReferenceFile } from "../src/procedural-material-style-references.ts";
 import { encodePng, loadPresetLibrary } from "../scripts/build-procedural-material.ts";
 import { resolveMaterialPreset } from "../src/procedural-material-presets.ts";
 
@@ -139,6 +140,12 @@ describe("procedural material generator", () => {
       const recipes = JSON.parse(await readFile(path.join(out, "recipes.json"), "utf8"));
       expect(recipes.map((r: { id: string }) => r.id)).toContain("wood.planks.crate.worn");
       expect(recipes.map((r: { id: string }) => r.id)).not.toContain("wood.planks.crate.branded");
+      // Style references (#879) are the committed review JPEGs, copied as they are (not LFS pointers).
+      for (const reference of MATERIAL_STYLE_REFERENCES) {
+        const copied = await readFile(path.join(out, "style", styleReferenceFile(reference)));
+        expect([...copied.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+        expect(copied.equals(await readFile(path.join(import.meta.dir, "..", reference.file)))).toBe(true);
+      }
     } finally {
       await rm(out, { recursive: true, force: true });
     }

@@ -18,7 +18,8 @@ import {
   MaterialRecipeError, PROCEDURAL_MATERIAL_LAYERS_VERSION, PROCEDURAL_MATERIAL_RECIPE_SCHEMA, normalizeMaterialRecipe, recipeOfPreset, type MaskTerm, type MaterialRecipe, type RecipeLayer,
 } from "../procedural-material-layers.ts";
 import { MATERIAL_REFERENCES, type MaterialReference } from "../procedural-material-references.ts";
-import type { MaterialEvidence } from "../procedural-material-evidence.ts";
+import { boxChain, type MaterialEvidence } from "../procedural-material-evidence.ts";
+import { MATERIAL_STYLE_REFERENCES, styleReferenceFile } from "../procedural-material-style-references.ts";
 import { renderEvidence } from "./material-evidence-panel.ts";
 import { renderInheritance, renderSeedSheet } from "./material-presets-panel.ts";
 import { derivePresetDocument, isDerivedPreset, presetLibrary, resolveMaterialPreset, type ResolvedPreset } from "../procedural-material-presets.ts";
@@ -27,7 +28,11 @@ import { seedGroups, type SeedGroup, type SeedSheet } from "../procedural-materi
 import { GARMENT_PALETTE, GARMENT_TEXTURES } from "../../scripts/humanoid-clothing-library.ts";
 import examples from "../../review/humanoid-clothing/examples.json";
 
-type Shape = "sphere" | "drape" | "plane" | "figure" | "ground" | "crate";
+type Shape = "sphere" | "drape" | "plane" | "figure" | "ground" | "crate" | "field";
+type Layout = "scene" | "split" | "wipe";
+type ToneMapping = "aces" | "agx" | "neutral" | "linear";
+/** An exact camera around the shape's target (#879): both sides of a comparison always share it. */
+interface Orbit { distance: number; pitch: number; yaw: number; fov: number; target: [number, number, number] }
 type MapChannel = "look" | "baseColor" | "neutral" | "normal" | "roughness" | "metallic" | "height" | "wearMask";
 /** A map, or `mask:<layer id>`: a recipe layer's mask (#877). */
 type Channel = MapChannel | `mask:${string}`;
@@ -42,12 +47,26 @@ interface State {
   keepScale: boolean;
   tint: string;
   albedo: "game" | "albedo";
+  /**
+   * The baseline the material is compared with: a current texture's reference id, `preset:<id>` or `recipe:<id>` for a
+   * shipped material (#879), or "" for none. The crate view's baseline is the kit as released unless a material is named.
+   */
   reference: string;
   shape: Shape;
   outfit: string;
   channel: Channel;
   azimuth: number; elevation: number; intensity: number;
   camera: "close" | "game";
+  /** #879: how the two sides are laid out, the wipe's divider (% of the width from the left) and the exact camera. */
+  layout: Layout; wipe: number; orbit: Orbit | null;
+  /** #879: exposure in EV stops, tone mapping, the room environment's and the sky fill's strength. */
+  exposure: number; toneMapping: ToneMapping; environment: number; ambient: number;
+  /** #879: the crate view's props and the material slots the candidate goes on. */
+  asset: "all" | "crate" | "crate-stack" | "apple-crate"; slots: "wood" | "timber" | "both";
+  /** #879: the flat views' mip level and tiling. */
+  mip: number; tiles: number;
+  /** #879: a style reference shown in the view (MATERIAL_STYLE_REFERENCES id), or "". */
+  style: string;
 }
 interface Look { map: THREE.Texture | null; normalMap: THREE.Texture | null; orm: THREE.Texture | null; color: THREE.Color; roughness: number; metalness: number; metresPerTile: number }
 interface ExampleZone { texture: string; colour: string }
@@ -61,16 +80,35 @@ const recipes: MaterialRecipe[] = await fetch("./recipes.json").then((r) => (r.o
 /** Every shipped preset as written (#878): derived ones extend another by id with a pinned hash. Imports and saves join it. */
 const library = new Map<string, unknown>(presetLibrary(await fetch("./preset-documents.json").then((r) => (r.ok ? r.json() : presets)).catch(() => presets)));
 const server = await fetch("./api/info").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { save: boolean; bundles: boolean; crate?: boolean } | null;
-const extracted = await fetch("./references/references.json").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { references: (MaterialReference & { files: { baseColor: string; normal?: string } })[] } | null;
+const extracted = await fetch("./references/references.json").then((r) => (r.ok ? r.json() : null)).catch(() => null) as { references: (MaterialReference & { files: { baseColor: string; normal?: string }; mips?: { baseColor: string[]; normal?: string[] } })[] } | null;
 const availableReferences = new Map((extracted?.references ?? []).map((r) => [r.id, r]));
 const items = (examples as { items: ExampleItem[] }).items;
 
-const SHAPES: Record<Shape, string> = { sphere: "Sphere", drape: "Draped cloth", plane: "Flat swatch", figure: "On the body (garment library)", ground: "Ground patch, game camera", crate: "Settlement crates (outpost-wood)" };
+const SHAPES: Record<Shape, string> = {
+  sphere: "Sphere", drape: "Draped cloth", plane: "Flat swatch", figure: "On the body (garment library)", ground: "Ground patch, game camera", crate: "Settlement crates (real asset)",
+  field: "Tiled field to 100 m (distance)",
+};
+/**
+ * Review light setups (#879): the sun, the room environment, the sky fill and exposure in one step. They are for comparing
+ * two materials under the same light, not the game's lighting; `review` is the Studio's original light.
+ */
+const LIGHT_SETUPS = {
+  review: { label: "Review (default)", values: { azimuth: 135, elevation: 40, intensity: 2.5, environment: .35, ambient: .45, exposure: 0, toneMapping: "aces" as ToneMapping } },
+  noon: { label: "High sun", values: { azimuth: 160, elevation: 72, intensity: 3.2, environment: .3, ambient: .5, exposure: 0, toneMapping: "aces" as ToneMapping } },
+  low: { label: "Low sun, grazing", values: { azimuth: 250, elevation: 12, intensity: 2.6, environment: .2, ambient: .3, exposure: .3, toneMapping: "aces" as ToneMapping } },
+  overcast: { label: "Overcast", values: { azimuth: 135, elevation: 60, intensity: .5, environment: 1.1, ambient: 1, exposure: .2, toneMapping: "aces" as ToneMapping } },
+} as const;
+type LightSetup = keyof typeof LIGHT_SETUPS;
+const TONE_MAPPINGS: Record<ToneMapping, THREE.ToneMapping> = { aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping, neutral: THREE.NeutralToneMapping, linear: THREE.LinearToneMapping };
+const CRATE_ASSETS = { crate: "settlement.props.crate", "crate-stack": "settlement.props.crate-stack", "apple-crate": "settlement.props.apple-crate" } as const;
+/** Distance markers along the tiled field (metres from the near edge's centre). */
+const FIELD_MARKERS = [5, 10, 25, 50, 100];
 const CHANNELS: Record<MapChannel, string> = { look: "As drawn (tinted)", baseColor: "Base colour", neutral: "Neutral shading", normal: "Normal", roughness: "Roughness", metallic: "Metallic", height: "Height", wearMask: "Wear mask (unit id, grime, moss; A, the recess, not shown)" };
 const FAMILY_TINT: Record<MaterialFamily, string> = { cloth: "undyed", leather: "tan", metal: "iron", wood: "undyed", stone: "undyed", ground: "undyed", roof: "undyed" };
 const ZONE_FAMILY: Record<string, "cloth" | "leather" | "metal"> = { cloth: "cloth", trim: "cloth", lining: "cloth", patch: "cloth", leather: "leather", sole: "leather", metal: "metal" };
 const isGarment = (family: MaterialFamily) => Boolean(MATERIAL_FAMILY_SPECS[family].garmentFamily);
-const shapesFor = (family: MaterialFamily): Shape[] => (isGarment(family) ? ["sphere", "drape", "plane", "figure"] : family === "wood" && server?.crate ? ["crate", "ground", "sphere", "plane"] : ["ground", "sphere", "plane"]);
+const shapesFor = (family: MaterialFamily): Shape[] => (isGarment(family) ? ["sphere", "drape", "plane", "figure", "field"]
+  : family === "wood" && server?.crate ? ["crate", "ground", "field", "sphere", "plane"] : ["ground", "field", "sphere", "plane"]);
 const channelLabel = (c: Channel) => (c.startsWith("mask:") ? `Mask: ${c.slice(5)} (layer ${(state.recipe?.layers.findIndex((l) => l.id === c.slice(5)) ?? 0) + 1})` : CHANNELS[c as MapChannel]);
 const linearColour = (id: string) => { const entry = GARMENT_PALETTE.find((p) => p.id === id); return new THREE.Color().setRGB(...(entry?.rgb ?? [1, 1, 1]) as [number, number, number], THREE.LinearSRGBColorSpace); };
 
@@ -79,7 +117,8 @@ const linearColour = (id: string) => { const entry = GARMENT_PALETTE.find((p) =>
 function initialState(): State {
   const fallback: State = {
     preset: presets.find((p) => p.id === "cloth.wool") ?? defaultMaterialPreset("cloth"), recipe: null, parent: null, keepScale: false, tint: "undyed", albedo: "game", reference: "humanoid-clothing.wool",
-    shape: "sphere", outfit: "peasant", channel: "look", azimuth: 135, elevation: 40, intensity: 2.5, camera: "close",
+    shape: "sphere", outfit: "peasant", channel: "look", ...LIGHT_SETUPS.review.values, camera: "close",
+    layout: "scene", wipe: 50, orbit: null, asset: "all", slots: "wood", mip: 0, tiles: 3, style: "",
   };
   try {
     const raw = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : null;
@@ -87,10 +126,15 @@ function initialState(): State {
       // A shared link carries the whole recipe (#877); its base is the preset.
       const recipe = raw.recipe ? normalizeMaterialRecipe(raw.recipe) : null;
       const parent = typeof raw.parent === "string" && library.has(raw.parent) && !recipe ? raw.parent : null;
-      return { ...fallback, ...raw, recipe, parent, preset: recipe ? recipe.base : normalizeMaterialPreset(raw.preset) };
+      return { ...fallback, ...raw, recipe, parent, preset: recipe ? recipe.base : normalizeMaterialPreset(raw.preset), orbit: validOrbit(raw.orbit) };
     }
   } catch { /* an invalid hash keeps the defaults */ }
   return fallback;
+}
+function validOrbit(raw: unknown): Orbit | null {
+  const o = raw as Orbit | null;
+  const finite = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+  return o && [o.distance, o.pitch, o.yaw, o.fov].every(finite) && Array.isArray(o.target) && o.target.length === 3 && o.target.every(finite) && o.distance > 0 ? o : null;
 }
 let state = initialState();
 const saveHash = () => {
@@ -119,8 +163,9 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
 scene.environmentIntensity = .35;
 const sun = new THREE.DirectionalLight(0xfff4e0, 2.5);
-scene.add(sun, sun.target, new THREE.HemisphereLight(0xbfd2ff, 0x3a3025, .45));
-const camera = new THREE.PerspectiveCamera(40, 1, .02, 200);
+const sky = new THREE.HemisphereLight(0xbfd2ff, 0x3a3025, .45);
+scene.add(sun, sun.target, sky);
+const camera = new THREE.PerspectiveCamera(40, 1, .02, 400);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 const content = new THREE.Group();
@@ -131,8 +176,8 @@ const gltfLoader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(Meshop
 function resize() {
   const { clientWidth: w, clientHeight: h } = view;
   renderer.setSize(w, h, false);
-  camera.aspect = w / Math.max(h, 1);
-  camera.updateProjectionMatrix();
+  setAspect(w / Math.max(h, 1));
+  renderDivider();
 }
 new ResizeObserver(resize).observe(view);
 
@@ -204,10 +249,15 @@ function textureOf(source: HTMLCanvasElement | HTMLImageElement, colour: boolean
 }
 
 let maps: ComposedMaps | null = null;
-let procTextures: { base: THREE.Texture; neutral: THREE.Texture | null; normal: THREE.Texture; orm: THREE.Texture; canvases: Record<string, HTMLCanvasElement> } | null = null;
+type MaterialTextures = { base: THREE.Texture; neutral: THREE.Texture | null; normal: THREE.Texture; orm: THREE.Texture; canvases: Record<string, HTMLCanvasElement> };
+let procTextures: MaterialTextures | null = null;
 function setMaps(next: ComposedMaps) {
   procTextures?.base.dispose(); procTextures?.neutral?.dispose(); procTextures?.normal.dispose(); procTextures?.orm.dispose();
   maps = next;
+  procTextures = materialTextures(next);
+}
+/** Canvases of every map and mask of a generated material, and its textures. */
+function materialTextures(next: ComposedMaps): MaterialTextures {
   const canvases: Record<string, HTMLCanvasElement> = {};
   for (const key of ["baseColor", "neutral", "normal", "roughness", "metallic", "height", "orm", "wearMask"] as const) {
     // The wear mask's A is the roof units' recess, data rather than coverage: shown opaque.
@@ -215,13 +265,12 @@ function setMaps(next: ComposedMaps) {
     if (px) canvases[key] = canvasOf(px, next.size);
   }
   for (const [layer, mask] of Object.entries(next.masks)) canvases[`mask:${layer}`] = canvasOf(mask, next.size);
-  procTextures = {
+  return {
     base: textureOf(canvases.baseColor!, true), neutral: canvases.neutral ? textureOf(canvases.neutral, true) : null,
     normal: textureOf(canvases.normal!, false), orm: textureOf(canvases.orm!, false), canvases,
   };
 }
-function proceduralLook(preset: MaterialPreset, tint: THREE.Color): Look {
-  const t = procTextures!;
+function proceduralLook(preset: MaterialPreset, tint: THREE.Color, t: MaterialTextures = procTextures!): Look {
   const garment = isGarment(preset.family) && state.albedo === "game";
   return { map: garment ? t.neutral : t.base, normalMap: t.normal, orm: t.orm, color: garment ? tint.clone() : new THREE.Color(1, 1, 1), roughness: 1, metalness: 1, metresPerTile: preset.metresPerTile };
 }
@@ -252,6 +301,45 @@ async function referenceLook(id: string, tint: THREE.Color): Promise<Look | null
     map: t.base, normalMap: t.normal, orm: null, color: ref.neutral ? tint.clone() : new THREE.Color(1, 1, 1),
     roughness: lib?.roughness ?? .9, metalness: lib?.metallic ?? 0, metresPerTile: ref.metresPerTile,
   };
+}
+
+// --- baseline material (#879) -----------------------------------------------------------------------------------------
+
+/** A shipped preset or recipe as the baseline: generated once per input, in its own worker with the CLI's module. */
+type BaselineMaterial = { id: string; label: string; preset: MaterialPreset; textures: MaterialTextures };
+const isMaterialBaseline = (reference: string) => reference.startsWith("preset:") || reference.startsWith("recipe:");
+let baselineWorker: Worker | null = null, baselineRequest = 0;
+const baselineReplies = new Map<number, (reply: { maps?: ComposedMaps; error?: string }) => void>();
+const baselineMaterials = new Map<string, Promise<BaselineMaterial>>();
+function baselineMaterial(reference: string): Promise<BaselineMaterial> | null {
+  const recipe = reference.startsWith("recipe:") ? recipes.find((r) => r.id === reference.slice(7)) : undefined;
+  const preset = reference.startsWith("preset:") ? presets.find((p) => p.id === reference.slice(7)) : undefined;
+  if (!recipe && !preset) return null;
+  if (!baselineMaterials.has(reference)) {
+    if (!baselineWorker) {
+      baselineWorker = new Worker("./worker.js", { type: "module" });
+      baselineWorker.onmessage = (event: MessageEvent<{ id: number; maps?: ComposedMaps; error?: string }>) => { baselineReplies.get(event.data.id)?.(event.data); baselineReplies.delete(event.data.id); };
+    }
+    const id = ++baselineRequest;
+    const pending = new Promise<BaselineMaterial>((resolve, reject) => {
+      baselineReplies.set(id, ({ maps: result, error }) => {
+        if (!result) { baselineMaterials.delete(reference); reject(new Error(error ?? "baseline generation failed")); return; }
+        resolve({ id: recipe?.id ?? preset!.id, label: recipe ? `recipe ${recipe.id}` : `preset ${preset!.id}`, preset: recipe?.base ?? preset!, textures: materialTextures(result) });
+      });
+    });
+    baselineMaterials.set(reference, pending);
+    baselineWorker.postMessage(recipe ? { id, recipe } : { id, preset });
+  }
+  return baselineMaterials.get(reference)!;
+}
+/** The baseline's look on a surface: a current texture, a shipped material, or null for none. */
+async function baselineLook(tint: THREE.Color): Promise<{ look: Look | null; label: string; material: BaselineMaterial | null }> {
+  if (isMaterialBaseline(state.reference)) {
+    const material = await baselineMaterial(state.reference);
+    return material ? { look: proceduralLook(material.preset, tint, material.textures), label: material.label, material } : { look: null, label: "none", material: null };
+  }
+  const look = state.reference ? await referenceLook(state.reference, tint) : null;
+  return { look, label: look ? availableReferences.get(state.reference)!.label : "none", material: null };
 }
 
 // --- views ------------------------------------------------------------------------------------------------------------
@@ -304,14 +392,17 @@ async function figure(item: ExampleItem, override: { family: "cloth" | "leather"
   return group;
 }
 
-const CRATE_SCENES = ["settlement.props.crate", "settlement.props.crate-stack", "settlement.props.apple-crate"];
 /**
- * The settlement props' crates as released (#868's pilot props), with `look` on their `outpost-wood` material when given:
- * the kit material is cloned and only its textures change, so samplers, factors and the glTF normal convention stay.
+ * The settlement props' crates as released (#868's pilot props): all three or one (`asset`, #879). With `look`, it goes on
+ * the materials of `slots` (#879: the boards' `outpost-wood`, the frame's `outpost-timber` or both): the kit material is
+ * cloned and only its textures change, so samplers, factors and the glTF normal convention stay. The boards' colour
+ * factor becomes white; the frame keeps the kit's dark tint as its base colour factor, as in the pilot (#868).
  */
-async function crates(look: Look | null) {
+async function crates(look: Look | null, slots: State["slots"] = "wood", asset: State["asset"] = "all") {
   const group = new THREE.Group();
-  const scenes = await Promise.all(CRATE_SCENES.map((id) => gltf(`./bundles/scenery/settlement.props/scenes/${id}/default.gltf`)));
+  const ids = asset === "all" ? Object.values(CRATE_ASSETS) : [CRATE_ASSETS[asset]];
+  const replaced = new Set(slots === "both" ? ["outpost-wood", "outpost-timber"] : [slots === "timber" ? "outpost-timber" : "outpost-wood"]);
+  const scenes = await Promise.all(ids.map((id) => gltf(`./bundles/scenery/settlement.props/scenes/${id}/default.gltf`)));
   const swap = new Map<THREE.Material, THREE.Material>();
   const gl = (t: THREE.Texture | null) => {
     if (!t) return null;
@@ -321,7 +412,8 @@ async function crates(look: Look | null) {
   };
   scenes.forEach((s, k) => {
     const scene = s.scene.clone(true);
-    scene.position.x = [-.6, .55, -.1][k]!; scene.position.z = [.45, .1, -1.1][k]!; scene.rotation.y = [.25, -.2, .45][k]!;
+    if (ids.length > 1) { scene.position.x = [-.6, .55, -.1][k]!; scene.position.z = [.45, .1, -1.1][k]!; scene.rotation.y = [.25, -.2, .45][k]!; }
+    else { scene.position.z = -.3; scene.rotation.y = .35; }
     // The kit's texel density (#878): its outpost-wood texture's width over the Builder's metre tile.
     if (!look) scene.traverse((o) => {
       const material = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).material as THREE.MeshStandardMaterial : null;
@@ -332,11 +424,11 @@ async function crates(look: Look | null) {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const original = mesh.material as THREE.MeshStandardMaterial;
-      if (original.name !== "outpost-wood") return;
+      if (!replaced.has(original.name)) return;
       if (!swap.has(original)) {
         const m = original.clone();
         m.map = gl(look.map); m.normalMap = gl(look.normalMap); m.roughnessMap = m.metalnessMap = gl(look.orm);
-        m.color.set(0xffffff);
+        if (original.name === "outpost-wood") m.color.set(0xffffff);
         swap.set(original, m);
       }
       mesh.material = swap.get(original)!;
@@ -352,6 +444,47 @@ function standIn() {
   return m;
 }
 
+/** A text label standing in the scene (the tiled field's distance markers). */
+function label(text: string) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 128, height: 48 });
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(0, 0, 128, 48);
+  ctx.fillStyle = "#d9a441"; ctx.font = "600 28px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, 64, 25);
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, toneMapped: false }));
+}
+/** The tiled field (#879): `width` × 110 m of the material from 10 m in front of the target to 100 m behind it. */
+function field(look: Look, width: number) {
+  const plane = new THREE.Mesh(metricPlane(width, 110), standard(look));
+  plane.position.z = -45;
+  const group = new THREE.Group();
+  group.add(plane);
+  return group;
+}
+function fieldMarkers() {
+  const markers: THREE.Object3D[] = [];
+  const post = new THREE.CylinderGeometry(.04, .04, 1, 8), paint = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: .6 });
+  // Beside the field's middle line, alternately left and right, posts and labels grow with distance so the far ones stay
+  // readable and apart.
+  for (const [k, metres] of FIELD_MARKERS.entries()) {
+    const grow = 1 + metres / 25, x = (k % 2 ? 1 : -1) * .9 * grow;
+    const m = new THREE.Mesh(post, paint); m.scale.set(grow, grow, grow); m.position.set(x, .5 * grow, -metres);
+    const tag = label(`${metres} m`); tag.scale.set(.8 * grow, .3 * grow, 1); tag.position.set(x, grow + .2 * grow, -metres);
+    markers.push(m, tag);
+  }
+  return markers;
+}
+
+/**
+ * What the view shows (#879): the baseline and the candidate, each built around the origin, and what both share (floor,
+ * markers). Side by side in one scene they stand `spacing` apart; split and wipe draw each alone at the origin through
+ * the same camera, so both are framed identically.
+ */
+interface Pair { baseline: THREE.Object3D | null; candidate: THREE.Object3D }
+let pair: Pair | null = null;
+const matchedLayout = () => state.layout !== "scene" && Boolean(pair?.baseline);
+let baselineCaption = "none";
+
 let buildToken = 0;
 async function rebuildView() {
   const token = ++buildToken;
@@ -359,81 +492,245 @@ async function rebuildView() {
   const family = state.preset.family;
   const tint = linearColour(state.tint);
   const proc = proceduralLook(state.preset, tint);
-  const current = state.reference ? await referenceLook(state.reference, tint) : null;
-  const group = new THREE.Group();
+  let base: Awaited<ReturnType<typeof baselineLook>> = { look: null, label: "none", material: null };
+  try { base = await baselineLook(tint); } catch (error) { $("error").textContent = `Baseline: ${error instanceof Error ? error.message : String(error)}`; }
+  if (token !== buildToken) return;
+  const current = base.look;
   const garment = isGarment(family);
-  let note = current ? "" : availableReferences.size ? "No current texture selected." : "Current textures are not extracted: run bun scripts/material-playground.ts --from <bundle root>.";
+  const matched = state.layout !== "scene";
+  const candidateId = state.recipe?.id ?? state.preset.id;
+  let baseline: THREE.Object3D | null = null, candidate: THREE.Object3D = new THREE.Group(), spacing = 0, baselineLabel = base.label;
+  const shared: THREE.Object3D[] = [];
+  let note = current || isMaterialBaseline(state.reference) ? "" : availableReferences.size ? "No baseline selected."
+    : "Current textures are not extracted (run bun scripts/material-playground.ts --from <bundle root>); a shipped preset or recipe can be the baseline.";
   if (state.shape === "figure") {
     if (!server?.bundles) note = "The body view needs the fetched bundles: run bun scripts/material-playground.ts --from <mmorpg>/web/public.";
     else {
       const item = items.find((i) => i.id === state.outfit) ?? items[0]!;
-      const [left, right] = await Promise.all([figure(item, null, tint), figure(item, { family: MATERIAL_FAMILY_SPECS[family].garmentFamily!, look: proc }, tint)]);
-      left.position.x = -.6; right.position.x = .6;
-      group.add(left, right);
-      note = `Left: the garment library's textures. Right: ${state.preset.id} on every ${family} zone, in the item's own colours.`;
+      const garmentFamily = MATERIAL_FAMILY_SPECS[family].garmentFamily!;
+      [baseline, candidate] = await Promise.all([figure(item, base.material && current ? { family: garmentFamily, look: current } : null, tint), figure(item, { family: garmentFamily, look: proc }, tint)]);
+      spacing = 1.2;
+      baselineLabel = base.material ? `${base.label} on the body` : "garment library";
+      note = `Baseline: ${base.material ? `${base.label} on every ${family} zone` : "the garment library's textures"}. Candidate: ${candidateId} on every ${family} zone, in the item's own colours.`;
     }
   } else if (state.shape === "crate") {
     if (!server?.crate) note = "The crate view needs the fetched settlement props: run bun scripts/material-playground.ts --from <mmorpg>/web/public.";
     else {
-      const [left, right] = await Promise.all([crates(null), crates(proc)]);
-      left.position.x = -1.9; right.position.x = 1.9;
-      group.add(left, right);
+      [baseline, candidate] = await Promise.all([crates(base.material ? current : null, state.slots, state.asset), crates(proc, state.slots, state.asset)]);
+      spacing = state.asset === "all" ? 3.8 : 2.2;
+      baselineLabel = base.material ? `${base.label} on the crates` : "settlement-props kit as released";
+      const on = { wood: "the boards' outpost-wood (the frame keeps the kit texture)", timber: "the frame's outpost-timber under the kit's tint (the boards keep the kit texture)", both: "the boards' outpost-wood and the frame's outpost-timber (under the kit's tint)" }[state.slots];
       const density = renderDensity();
-      note = `Left: the settlement-props kit as released. Right: ${state.recipe?.id ?? state.preset.id} on the crates' outpost-wood (slats), the timber keeps the kit texture. ${state.preset.metresPerTile} m per tile on the kit's metre UVs.`
+      note = `Baseline: ${baselineLabel}. Candidate: ${candidateId} on ${on}. ${state.preset.metresPerTile} m per tile on the kit's metre UVs.`
         + (density.target ? ` Texel density: kit ${density.target.texelsPerMetre} px/m, material ${density.base.texelsPerMetre} px/m${density.layers.length ? ` (layers ${density.layers.map((l) => `${l.id} ${l.texelsPerMetre}`).join(", ")})` : ""}${density.target.matches && density.uniform ? ", consistent." : ", not consistent."}` : "");
     }
-    const floor = new THREE.Mesh(metricPlane(12), new THREE.MeshStandardMaterial({ color: 0x5b5446, roughness: .95 }));
+    const floor = new THREE.Mesh(metricPlane(14), new THREE.MeshStandardMaterial({ color: 0x5b5446, roughness: .95 }));
     floor.position.y = -.001;
-    group.add(floor);
+    shared.push(floor);
   } else if (state.shape === "ground") {
-    const half = 8;
-    if (current) { const a = new THREE.Mesh(metricPlane(half, 2 * half), standard(current)); a.position.x = -half / 2; group.add(a); }
-    const b = new THREE.Mesh(metricPlane(half, 2 * half), standard(proc)); b.position.x = half / 2; group.add(b);
-    const s1 = standIn(); s1.position.x = -1.5; const s2 = standIn(); s2.position.x = 1.5; group.add(s1, s2);
+    // Side by side: two 8 m halves meeting at the middle, a stand-in on each. Matched: each side a whole 16 m patch.
+    const patch = (look: Look, toward: number) => {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(metricPlane(matched ? 16 : 8, 16), standard(look)));
+      for (const x of matched ? [-1.5, 1.5] : [2.5 * toward]) { const s = standIn(); s.position.x = x; g.add(s); }
+      return g;
+    };
+    if (current) baseline = patch(current, 1);
+    candidate = patch(proc, -1);
+    spacing = 8;
+  } else if (state.shape === "field") {
+    if (current) baseline = field(current, matched ? 24 : 12);
+    candidate = field(proc, matched || !current ? 24 : 12);
+    spacing = 12;
+    shared.push(...fieldMarkers());
+    const s = standIn(); s.position.z = -14; shared.push(s);
+    note ||= `${FIELD_MARKERS.join(", ")} m markers; the 1.8 m stand-in for scale. Far tiles show repetition and the renderer's mip filtering (three.js mips of the page's textures).`;
   } else {
     const k = garment ? 1 : 2.5;
     const geometry = state.shape === "sphere" ? metricSphere(.3 * k) : state.shape === "drape" ? drape(k) : metricPlane(1.1 * k);
-    const offset = (state.shape === "plane" ? .65 : .45) * k;
     const lift = state.shape === "sphere" ? .3 * k : 0;
     const side = state.shape === "drape" ? THREE.DoubleSide : THREE.FrontSide;
-    if (current) { const a = new THREE.Mesh(geometry, standard(current, side)); a.position.set(-offset, lift, 0); group.add(a); }
-    const b = new THREE.Mesh(geometry, standard(proc, side)); b.position.set(current ? offset : 0, lift, 0); group.add(b);
+    const mesh = (look: Look) => { const m = new THREE.Mesh(geometry, standard(look, side)); m.position.y = lift; const g = new THREE.Group(); g.add(m); return g; };
+    if (current) baseline = mesh(current);
+    candidate = mesh(proc);
+    spacing = 2 * (state.shape === "plane" ? .65 : .45) * k;
   }
   if (token !== buildToken) return;
+  if (baseline) baseline.position.x = matched ? 0 : -spacing / 2;
+  candidate.position.x = matched || !baseline ? 0 : spacing / 2;
   content.clear();
-  content.add(group);
-  $("tag-current").textContent = state.shape === "crate" ? "Current: settlement-props kit" : current ? `Current: ${availableReferences.get(state.reference)?.label}` : "Current: none";
-  $("tag-procedural").textContent = state.recipe ? `Recipe: ${state.recipe.id} (${state.recipe.layers.length} layers over ${state.preset.id})` : `Procedural: ${state.preset.id} (seed ${state.preset.seed})`;
+  content.add(...(baseline ? [baseline] : []), candidate, ...shared);
+  pair = { baseline, candidate };
+  baselineCaption = baseline ? baselineLabel : "none";
+  $("tag-current").textContent = `Baseline: ${baselineCaption}`;
+  $("tag-procedural").textContent = state.recipe ? `Candidate: recipe ${state.recipe.id} (${state.recipe.layers.length} layers over ${state.preset.id})` : `Candidate: ${state.preset.id} (seed ${state.preset.seed})`;
   $("note").textContent = note;
-  placeCamera(false);
-  drawFlat(current ? state.reference : "");
+  renderDivider();
+  placeCamera();
+  void drawFlat();
   if (capture) requestAnimationFrame(() => requestAnimationFrame(() => { document.body.dataset.ready = String(token); }));
 }
 
-function placeCamera(keep: boolean) {
-  if (keep) return;
-  const garment = isGarment(state.preset.family);
-  const target = state.shape === "figure" ? new THREE.Vector3(0, .95, 0) : state.shape === "ground" ? new THREE.Vector3(0, 0, 0) : state.shape === "crate" ? new THREE.Vector3(0, .35, -.3)
-    : new THREE.Vector3(0, state.shape === "sphere" ? .3 * (garment ? 1 : 2.5) : state.shape === "drape" ? .4 * (garment ? 1 : 2.5) : 0, 0);
-  if (state.camera === "game") {
-    // The Greyhaven game camera: 12 m from the target, pitched 0.42 rad, 50° vertical field of view.
-    camera.fov = 50;
-    camera.position.set(target.x, target.y + 12 * Math.sin(.42), target.z + 12 * Math.cos(.42));
-  } else {
-    camera.fov = 40;
-    const distance = state.shape === "figure" ? 3.2 : state.shape === "ground" ? 9 : state.shape === "crate" ? 6 : (garment ? 1.9 : 4.8);
-    const pitch = state.shape === "plane" || state.shape === "ground" ? .75 : state.shape === "crate" ? .4 : .25;
-    camera.position.set(target.x, target.y + distance * Math.sin(pitch), target.z + distance * Math.cos(pitch));
+/** The point the camera orbits for the shape. */
+function shapeTarget(): [number, number, number] {
+  const k = isGarment(state.preset.family) ? 1 : 2.5;
+  switch (state.shape) {
+    case "figure": return [0, .95, 0];
+    case "ground": return [0, 0, 0];
+    case "crate": return [0, .35, -.3];
+    case "field": return [0, 0, -6];
+    case "sphere": return [0, .3 * k, 0];
+    case "drape": return [0, .4 * k, 0];
+    default: return [0, 0, 0];
   }
-  controls.target.copy(target);
+}
+/** The camera of the Close and Game camera buttons for the shape. */
+function presetOrbit(): Orbit {
+  const target = shapeTarget(), garment = isGarment(state.preset.family);
+  // The Greyhaven game camera: 12 m from the target, pitched 0.42 rad, 50° vertical field of view.
+  if (state.camera === "game") return { distance: 12, pitch: round(.42 * 180 / Math.PI, 2), yaw: 0, fov: 50, target };
+  const distance = state.shape === "figure" ? 3.2 : state.shape === "ground" ? 9 : state.shape === "crate" ? (state.asset === "all" ? 6 : 3.6) : state.shape === "field" ? 8 : (garment ? 1.9 : 4.8);
+  const pitch = state.shape === "plane" || state.shape === "ground" ? .75 : state.shape === "crate" ? .4 : state.shape === "field" ? .17 : .25;
+  return { distance, pitch: round(pitch * 180 / Math.PI, 2), yaw: 0, fov: 40, target };
+}
+const round = (x: number, digits: number) => Number(x.toFixed(digits));
+/** Set while the page moves the camera itself, so only the user's orbiting is recorded as an exact camera. */
+let placing = false, userOrbit = false, orbitSaveTimer = 0;
+function placeCamera() {
+  const o = state.orbit ?? presetOrbit();
+  const pitch = (o.pitch * Math.PI) / 180, yaw = (o.yaw * Math.PI) / 180;
+  placing = true;
+  camera.fov = o.fov;
+  controls.target.set(...o.target);
+  camera.position.set(o.target[0] + o.distance * Math.cos(pitch) * Math.sin(yaw), o.target[1] + o.distance * Math.sin(pitch), o.target[2] + o.distance * Math.cos(pitch) * Math.cos(yaw));
   camera.updateProjectionMatrix();
   controls.update();
+  placing = false;
+  renderCameraInputs(o);
+}
+/** The camera as it is now, in the units of the camera inputs. */
+function currentOrbit(): Orbit {
+  const offset = camera.position.clone().sub(controls.target), distance = offset.length();
+  return {
+    distance: round(distance, 2), pitch: round((Math.asin(offset.y / distance) * 180) / Math.PI, 2), yaw: round((Math.atan2(offset.x, offset.z) * 180) / Math.PI, 2), fov: camera.fov,
+    target: [round(controls.target.x, 3), round(controls.target.y, 3), round(controls.target.z, 3)],
+  };
+}
+function renderCameraInputs(o: Orbit) {
+  ($("cam-distance") as HTMLInputElement).value = String(o.distance); ($("cam-pitch") as HTMLInputElement).value = String(o.pitch);
+  ($("cam-yaw") as HTMLInputElement).value = String(o.yaw); ($("cam-fov") as HTMLInputElement).value = String(o.fov);
+}
+controls.addEventListener("start", () => { userOrbit = true; });
+controls.addEventListener("change", () => {
+  if (placing || !userOrbit) return;
+  state.orbit = currentOrbit();
+  renderCameraInputs(state.orbit);
+  clearTimeout(orbitSaveTimer);
+  orbitSaveTimer = window.setTimeout(saveHash, 250);
+});
+
+// --- comparison layouts (#879) ----------------------------------------------------------------------------------------
+
+function setAspect(aspect: number) {
+  if (Math.abs(camera.aspect - aspect) < 1e-6) return;
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+}
+/** Draws one side alone, through the shared camera, into the scissor rectangle (CSS pixels). */
+function drawSide(side: "baseline" | "candidate", scissor: [number, number], viewport: [number, number], height: number) {
+  pair!.baseline!.visible = side === "baseline"; pair!.candidate.visible = side === "candidate";
+  renderer.setViewport(viewport[0], 0, viewport[1], height);
+  renderer.setScissor(scissor[0], 0, scissor[1], height);
+  renderer.render(scene, camera);
+}
+function renderFrame() {
+  controls.update();
+  const w = view.clientWidth, h = Math.max(view.clientHeight, 1);
+  if (!matchedLayout()) {
+    if (pair) { if (pair.baseline) pair.baseline.visible = true; pair.candidate.visible = true; }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
+    setAspect(w / h);
+    renderer.render(scene, camera);
+    return;
+  }
+  renderer.setScissorTest(true);
+  if (state.layout === "split") {
+    const half = Math.floor(w / 2);
+    setAspect(half / h);
+    drawSide("baseline", [0, half], [0, half], h);
+    drawSide("candidate", [half, w - half], [half, w - half], h);
+  } else {
+    const x = Math.round((w * state.wipe) / 100);
+    setAspect(w / h);
+    drawSide("baseline", [0, x], [0, w], h);
+    drawSide("candidate", [x, w - x], [0, w], h);
+  }
+  pair!.baseline!.visible = pair!.candidate.visible = true;
+  renderer.setScissorTest(false);
+}
+function renderDivider() {
+  const divider = $("divider");
+  divider.hidden = !matchedLayout();
+  divider.style.left = `${state.layout === "split" ? 50 : state.wipe}%`;
+  divider.style.pointerEvents = state.layout === "wipe" ? "auto" : "none";
+}
+$("divider").addEventListener("pointerdown", (event) => {
+  const divider = $("divider");
+  divider.setPointerCapture(event.pointerId);
+  const move = (e: PointerEvent) => {
+    const rect = view.getBoundingClientRect();
+    state.wipe = Math.round(Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100)));
+    const input = $("wipe") as HTMLInputElement; input.value = String(state.wipe); rangeRow(input);
+    renderDivider();
+  };
+  const up = () => { divider.removeEventListener("pointermove", move); divider.removeEventListener("pointerup", up); saveHash(); };
+  divider.addEventListener("pointermove", move); divider.addEventListener("pointerup", up);
+});
+
+/**
+ * Captures the matched pair (#879): the baseline and the candidate each alone, full frame, through the same camera and
+ * light, as two PNGs and a JSON of what was drawn. The two images differ only in the material.
+ */
+function captureMatchedPair() {
+  if (!pair?.baseline) { $("capture-state").textContent = "Pick a baseline first."; return; }
+  const w = view.clientWidth, h = Math.max(view.clientHeight, 1);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, w, h);
+  setAspect(w / h);
+  const shots: Record<"baseline" | "candidate", string> = { baseline: "", candidate: "" };
+  for (const side of ["baseline", "candidate"] as const) {
+    pair.baseline.visible = side === "baseline"; pair.candidate.visible = side === "candidate";
+    renderer.render(scene, camera);
+    shots[side] = renderer.domElement.toDataURL("image/png");
+  }
+  pair.baseline.visible = pair.candidate.visible = true;
+  const id = state.recipe?.id ?? state.preset.id, size = [renderer.domElement.width, renderer.domElement.height];
+  const record = {
+    schema: "material-studio-capture-v1", candidate: { id, recipe: Boolean(state.recipe), preset: state.preset, baseColorSha256: lastDigest },
+    baseline: { selection: state.shape === "crate" && !isMaterialBaseline(state.reference) ? "settlement-props kit" : state.reference, label: baselineCaption },
+    view: { shape: state.shape, ...(state.shape === "crate" ? { asset: state.asset, slots: state.slots } : {}), ...(state.shape === "figure" ? { outfit: state.outfit } : {}), size, pixelRatio: renderer.getPixelRatio() },
+    camera: currentOrbit(), light: { azimuth: state.azimuth, elevation: state.elevation, intensity: state.intensity, environment: state.environment, ambient: state.ambient, exposure: state.exposure, toneMapping: state.toneMapping },
+    renderer: `three.js r${THREE.REVISION} WebGL`, link: location.href,
+  };
+  const save = (href: string, name: string) => Object.assign(document.createElement("a"), { href, download: name }).click();
+  save(shots.baseline, `${id}.${state.shape}.baseline.png`);
+  save(shots.candidate, `${id}.${state.shape}.candidate.png`);
+  const json = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2) + "\n"], { type: "application/json" }));
+  save(json, `${id}.${state.shape}.capture.json`);
+  setTimeout(() => URL.revokeObjectURL(json), 1000);
+  $("capture-state").textContent = `Captured ${size[0]}×${size[1]}: baseline ${baselineCaption}, candidate ${id}.`;
 }
 
 function placeLight() {
   const az = (state.azimuth * Math.PI) / 180, el = (state.elevation * Math.PI) / 180;
   sun.position.set(Math.cos(el) * Math.sin(az) * 10, Math.sin(el) * 10, Math.cos(el) * Math.cos(az) * 10);
   sun.intensity = state.intensity;
+  // #879: exposure, tone mapping, the room environment and the sky fill, the same for both sides.
+  sky.intensity = state.ambient;
+  scene.environmentIntensity = state.environment;
+  renderer.toneMapping = TONE_MAPPINGS[state.toneMapping] ?? THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 2 ** state.exposure;
 }
 
 // --- flat views -------------------------------------------------------------------------------------------------------
@@ -452,37 +749,93 @@ function tinted(source: CanvasImageSource, size: number, tint: THREE.Color) {
   ctx.putImageData(data, 0, 0);
   return canvas;
 }
-function tile(canvas: HTMLCanvasElement, source: CanvasImageSource | null) {
+/** Draws `source` tiled n×n; a mip level is drawn with its texels visible (#879). */
+function tile(canvas: HTMLCanvasElement, source: CanvasImageSource | null, n = state.tiles, texels = false) {
   const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingEnabled = !texels;
+  canvas.classList.toggle("texels", texels);
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (!source) return;
-  const s = canvas.width / 3;
-  for (let y = 0; y < 3; y += 1) for (let x = 0; x < 3; x += 1) ctx.drawImage(source, x * s, y * s, s, s);
+  const s = canvas.width / n;
+  for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) ctx.drawImage(source, x * s, y * s, s, s);
 }
-async function drawFlat(referenceId: string) {
+
+type Level = { image: CanvasImageSource; size: number; level: number; basis: string };
+const sideOf = (source: HTMLCanvasElement | HTMLImageElement) => (source instanceof HTMLImageElement ? source.naturalWidth : source.width);
+const boxChains = new WeakMap<object, { size: number; pixels: Uint8Array }[]>();
+/**
+ * Mip level `level` of a square map (#879): the 2×2 box chain the evidence's mip check measures (#880), as a renderer's
+ * generateMipmap gives it, down to 8². A side that is not a power of two has only its level 0.
+ */
+function boxLevel(source: HTMLCanvasElement | HTMLImageElement, level: number): Level {
+  const size = sideOf(source);
+  if (level === 0) return { image: source, size, level: 0, basis: "" };
+  let chain = boxChains.get(source);
+  if (!chain) {
+    const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(source, 0, 0, size, size);
+    const pixels = new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer);
+    chain = size >= 8 && (size & (size - 1)) === 0 ? boxChain(pixels, size) : [{ size, pixels }];
+    boxChains.set(source, chain);
+  }
+  const index = Math.min(level, chain.length - 1), entry = chain[index]!;
+  return { image: canvasOf(entry.pixels, entry.size), size: entry.size, level: index, basis: "2×2 box chain" };
+}
+const levelText = (l: Level, metresPerTile: number) => `level ${l.level}: ${l.size}², ${Math.round(l.size / metresPerTile)} px/m${l.basis ? `, ${l.basis}` : ""}`;
+const mipLevels = (size: number) => Math.max(1, Math.log2(size) - 2);
+/** The source a material's canvases show for the flat channel. */
+function materialSource(c: Record<string, HTMLCanvasElement>, size: number, channel: Channel, tint: THREE.Color) {
+  return channel === "look" ? (isGarment(state.preset.family) && state.albedo === "game" && c.neutral ? tinted(c.neutral, size, tint) : c.baseColor!) : c[channel] ?? null;
+}
+
+let flatToken = 0;
+async function drawFlat() {
   if (!procTextures || !maps) return;
-  const tint = linearColour(state.tint);
-  const garment = isGarment(state.preset.family);
+  const token = ++flatToken;
+  const tint = linearColour(state.tint), n = state.tiles, mip = state.mip, mpt = state.preset.metresPerTile;
   const c = procTextures.canvases;
   const channel = state.channel;
-  const procSource = channel === "look" ? (garment && state.albedo === "game" ? tinted(c.neutral!, maps.size, tint) : c.baseColor!) : c[channel] ?? null;
-  tile($("flat-procedural"), procSource);
-  $("flat-procedural-caption").textContent = `Procedural ${channelLabel(channel).toLowerCase()}, tiled 3×3 (${(3 * state.preset.metresPerTile).toFixed(2)} m across)`;
+  const across = (metres: number) => `tiled ${n}×${n} (${(n * metres).toFixed(2)} m across)`;
+  const procSource = materialSource(c, maps.size, channel, tint);
+  const proc = procSource ? boxLevel(procSource, mip) : null;
+  tile($("flat-procedural"), proc?.image ?? null, n, mip > 0);
+  $("flat-procedural-caption").textContent = `Candidate ${channelLabel(channel).toLowerCase()}, ${proc ? levelText(proc, mpt) : "no map"}, ${across(mpt)}`;
   if (channel.startsWith("mask:")) {
     // Beside a layer's mask, the composed colour it shaped.
-    tile($("flat-current"), c.baseColor!);
-    $("flat-current-caption").textContent = `Composed base colour, tiled 3×3 (${(3 * state.preset.metresPerTile).toFixed(2)} m across)`;
+    const composed = boxLevel(c.baseColor!, mip);
+    tile($("flat-current"), composed.image, n, mip > 0);
+    $("flat-current-caption").textContent = `Composed base colour, ${levelText(composed, mpt)}, ${across(mpt)}`;
     return;
   }
-  const ref = availableReferences.get(referenceId);
-  let refSource: CanvasImageSource | null = null;
-  if (ref) {
-    const t = await referenceTexture(referenceId);
-    if (channel === "normal" && ref.files.normal) refSource = await image(`./references/${ref.files.normal}`);
-    else refSource = ref.neutral && (channel === "look" || channel === "baseColor") ? tinted(t.image, t.image.naturalWidth, tint) : t.image;
+  let shown: Level | null = null, caption = "No baseline";
+  if (isMaterialBaseline(state.reference)) {
+    const material = await baselineMaterial(state.reference)?.catch(() => null);
+    const source = material ? materialSource(material.textures.canvases, material.preset.size, channel, tint) : null;
+    if (material && source) {
+      shown = boxLevel(source, mip);
+      caption = `Baseline ${material.label}: ${channelLabel(channel).toLowerCase()}, ${levelText(shown, material.preset.metresPerTile)}, ${across(material.preset.metresPerTile)}`;
+    }
+  } else {
+    const ref = availableReferences.get(state.reference);
+    if (ref) {
+      const t = await referenceTexture(state.reference);
+      const map = channel === "normal" && ref.files.normal ? "normal" : "baseColor";
+      const level0 = map === "normal" ? await image(`./references/${ref.files.normal}`) : t.image;
+      // The kit's own KTX2 levels where the extraction wrote them (#879), else the box chain of its level 0.
+      const encoded = mip > 0 ? ref.mips?.[map]?.[Math.min(mip, ref.mips[map]!.length) - 1] : undefined;
+      if (encoded) {
+        const img = await image(`./references/${encoded}`);
+        shown = { image: img, size: img.naturalWidth, level: Math.min(mip, ref.mips![map]!.length), basis: "the kit's KTX2 level (its encoder's chain)" };
+      } else shown = { ...boxLevel(level0, mip), ...(mip > 0 ? { basis: "2×2 box chain of the kit's level 0" } : {}) };
+      if (map === "baseColor" && ref.neutral && (channel === "look" || channel === "baseColor")) shown = { ...shown, image: tinted(shown.image, shown.size, tint) };
+      const what = map === "normal" || channel === "look" || channel === "baseColor" ? channelLabel(channel).toLowerCase() : `base colour (the kit has no ${channelLabel(channel).toLowerCase()} map here)`;
+      caption = `Baseline ${ref.label}: ${what}, ${levelText(shown, ref.metresPerTile)}, ${across(ref.metresPerTile)}`;
+    }
   }
-  tile($("flat-current"), refSource);
-  $("flat-current-caption").textContent = ref ? `${ref.label}, tiled 3×3 (${(3 * ref.metresPerTile).toFixed(2)} m across)` : "No current texture";
+  if (token !== flatToken) return;
+  tile($("flat-current"), shown?.image ?? null, n, mip > 0);
+  $("flat-current-caption").textContent = caption;
 }
 
 // --- generation -------------------------------------------------------------------------------------------------------
@@ -490,6 +843,8 @@ async function drawFlat(referenceId: string) {
 const worker = new Worker("./worker.js", { type: "module" });
 // A preset, or a recipe (#877) composed from its base and layers.
 let requested = 0, running = false, pending: { preset: MaterialPreset; recipe: MaterialRecipe | null } | null = null;
+/** The shown candidate's base colour SHA-256, recorded with a matched capture (#879). */
+let lastDigest = "";
 function generate(preset: MaterialPreset, recipe: MaterialRecipe | null = state.recipe) {
   pending = { preset, recipe };
   if (!running) next();
@@ -512,6 +867,7 @@ worker.onmessage = async (event: MessageEvent<{ id: number; maps?: ComposedMaps;
   if (state.channel.startsWith("mask:") && !result.masks[state.channel.slice(5)]) state.channel = "look";
   renderChannels();
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", result.baseColor as Uint8Array<ArrayBuffer>)), (b) => b.toString(16).padStart(2, "0")).join("");
+  lastDigest = digest;
   $("status").textContent = `${state.recipe ? `${state.recipe.id} (${state.recipe.layers.length} layers)` : state.preset.id}: ${result.size}² in ${Math.round(ms ?? 0)} ms · generator v${PROCEDURAL_MATERIALS_VERSION}${state.recipe ? ` · layers v${PROCEDURAL_MATERIAL_LAYERS_VERSION}` : ""} · base colour sha256 ${digest.slice(0, 16)}…${result.meanShade !== undefined ? ` · mean shade ${result.meanShade}` : ""}`;
   scheduleEvidence();
   await rebuildView();
@@ -677,11 +1033,25 @@ function renderControls() {
   ($("albedo") as HTMLSelectElement).value = state.albedo;
   ($("albedo") as HTMLSelectElement).disabled = !isGarment(p.family);
   const refs = MATERIAL_REFERENCES.filter((r) => r.family === p.family);
-  options($("reference"), [["", "Nothing"], ...refs.map((r): [string, string] => [r.id, availableReferences.has(r.id) ? r.label : `${r.label} (not extracted)`])], state.reference);
+  // #879: a shipped preset or recipe of the family can be the baseline too (on the Pages site the only one).
+  options($("reference"), [["", state.shape === "crate" ? "The kit as released" : "Nothing"],
+    ...refs.map((r): [string, string] => [r.id, availableReferences.has(r.id) ? `Current: ${r.label}` : `Current: ${r.label} (not extracted)`]),
+    ...presets.filter((x) => x.family === p.family).map((x): [string, string] => [`preset:${x.id}`, `Shipped preset: ${x.label} (${x.id})`]),
+    ...recipes.filter((r) => r.base.family === p.family).map((r): [string, string] => [`recipe:${r.id}`, `Shipped recipe: ${r.label} (${r.id})`])], state.reference);
   if (!shapesFor(p.family).includes(state.shape)) state.shape = shapesFor(p.family)[0]!;
   options($("shape"), shapesFor(p.family).map((s) => [s, SHAPES[s]]), state.shape);
   options($("outfit"), items.map((i) => [i.id, i.label]), state.outfit);
   ($("outfit") as HTMLSelectElement).disabled = state.shape !== "figure";
+  for (const id of ["asset", "slots"] as const) { const select = $(id) as HTMLSelectElement; select.value = state[id]; select.disabled = state.shape !== "crate"; }
+  ($("layout") as HTMLSelectElement).value = state.layout;
+  ($("wipe") as HTMLInputElement).disabled = state.layout !== "wipe";
+  const styles = [...MATERIAL_STYLE_REFERENCES].sort((a, b) => Number(b.families.includes(p.family)) - Number(a.families.includes(p.family)));
+  options($("style"), [["", "None"], ...styles.map((s): [string, string] => [s.id, `${s.families.includes(p.family) ? "★ " : ""}${s.label}`])], state.style);
+  options($("light-preset"), [["", "Custom"], ...Object.entries(LIGHT_SETUPS).map(([k, v]): [string, string] => [k, v.label])], lightSetupOf());
+  for (const key of ["azimuth", "elevation", "intensity", "environment", "ambient", "exposure", "wipe"] as const) { const input = $(key) as HTMLInputElement; input.value = String(state[key]); rangeRow(input); }
+  ($("tone") as HTMLSelectElement).value = state.toneMapping;
+  ($("tiles") as HTMLSelectElement).value = String(state.tiles);
+  renderStyle();
   renderChannels();
   renderLayers();
   renderInheritance($("inherit"), {
@@ -691,7 +1061,6 @@ function renderControls() {
   });
   const groups = seedGroups(state.recipe ? { recipe: state.recipe } : { preset: p }), group = ($("seeds-group") as HTMLSelectElement).value as SeedGroup;
   options($("seeds-group"), groups.map((g) => [g, g === "base" ? `base (seed ${p.seed}${state.recipe ? "; masks follow it" : ""})` : `layer ${g.slice(6)}`]), groups.includes(group) ? group : "base");
-  for (const key of ["azimuth", "elevation", "intensity"] as const) { const input = $(key) as HTMLInputElement; input.value = String(state[key]); rangeRow(input); }
   $("command").textContent = state.recipe ? `bun scripts/build-procedural-material.ts examples/procedural-materials/recipes/${state.recipe.id}.json --ktx2 --evidence`
     : `bun scripts/build-procedural-material.ts examples/procedural-materials/presets/${p.id}.json --ktx2 --evidence`;
   $("download").textContent = state.recipe ? "Download recipe JSON" : "Download preset JSON";
@@ -731,6 +1100,25 @@ function renderChannels() {
   const maskChannels = (state.recipe?.layers ?? []).map((l): Channel => `mask:${l.id}`);
   if (![...mapChannels, ...maskChannels].includes(state.channel)) state.channel = "look";
   options($("channel"), [...mapChannels, ...maskChannels].map((c) => [c, channelLabel(c)]), state.channel);
+  // #879: the candidate's mip levels down to 8²; a baseline of another size shows its own level of the same index.
+  const size = maps?.size ?? state.preset.size, levels = mipLevels(size);
+  state.mip = Math.min(Math.max(0, Math.floor(state.mip) || 0), levels - 1);
+  options($("mip"), Array.from({ length: levels }, (_, l): [string, string] => [String(l), `${l}: ${size >> l}²${l === 0 ? " (full)" : ""}`]), String(state.mip));
+}
+/** The light setup the current values equal, or "" (custom). */
+function lightSetupOf() {
+  return (Object.keys(LIGHT_SETUPS) as LightSetup[]).find((k) => Object.entries(LIGHT_SETUPS[k].values).every(([key, value]) => state[key as keyof State] === value)) ?? "";
+}
+/** The style reference in the view's corner (#879): an existing review capture, never approval of either side. */
+function renderStyle() {
+  const reference = MATERIAL_STYLE_REFERENCES.find((s) => s.id === state.style), figure = $("style-ref");
+  figure.hidden = !reference || capture;
+  if (!reference) return;
+  ($("style-img") as HTMLImageElement).src = `./style/${styleReferenceFile(reference)}`;
+  ($("style-img") as HTMLImageElement).alt = reference.label;
+  const caption = $("style-caption");
+  caption.replaceChildren(`Style reference: ${reference.label}. Use for ${reference.use}. `, Object.assign(document.createElement("a"), { href: reference.issue, target: "_blank", rel: "noopener", textContent: `#${reference.issue.split("/").pop()}` }),
+    ` · ${reference.file}`);
 }
 
 /**
@@ -795,7 +1183,7 @@ function layerCard(layer: RecipeLayer, index: number, count: number) {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, title, disabled });
     b.addEventListener("click", run); head.append(b);
   };
-  button("mask", "Show this layer's mask as the flat channel", false, () => { state.channel = `mask:${layer.id}`; renderChannels(); saveHash(); void drawFlat(state.reference); });
+  button("mask", "Show this layer's mask as the flat channel", false, () => { state.channel = `mask:${layer.id}`; renderChannels(); saveHash(); void drawFlat(); });
   button("↑", "Apply earlier", index === 0, () => editLayers((ls) => { [ls[index - 1], ls[index]] = [ls[index]!, ls[index - 1]!]; return ls; }, { structural: true }));
   button("↓", "Apply later", index === count - 1, () => editLayers((ls) => { [ls[index], ls[index + 1]] = [ls[index + 1]!, ls[index]!]; return ls; }, { structural: true }));
   button("✕", "Remove the layer", false, () => editLayers((ls) => ls.filter((_, i) => i !== index), { structural: true }));
@@ -854,6 +1242,7 @@ function pickFamily(family: MaterialFamily) {
   state.tint = FAMILY_TINT[family];
   state.reference = MATERIAL_REFERENCES.find((r) => r.family === family && availableReferences.has(r.id))?.id ?? "";
   state.shape = shapesFor(family)[0]!;
+  resetOrbit();
   state.parent = writtenParent(first.id);
   commit(first, { recipe: null }); renderControls();
 }
@@ -895,14 +1284,42 @@ const viewSetting = (id: string, apply: (value: string) => void, rebuild = true)
 viewSetting("tint", (v) => { state.tint = v; });
 viewSetting("albedo", (v) => { state.albedo = v as State["albedo"]; });
 viewSetting("reference", (v) => { state.reference = v; });
-viewSetting("shape", (v) => { state.shape = v as Shape; });
+// A new shape or crate selection starts from its own Close or Game camera.
+const resetOrbit = () => { state.orbit = null; userOrbit = false; };
+viewSetting("shape", (v) => { state.shape = v as Shape; resetOrbit(); });
 viewSetting("outfit", (v) => { state.outfit = v; });
-viewSetting("channel", (v) => { state.channel = v as Channel; void drawFlat(state.reference); }, false);
-for (const key of ["azimuth", "elevation", "intensity"] as const) {
-  $(key).addEventListener("input", (e) => { const input = e.target as HTMLInputElement; state[key] = Number(input.value); rangeRow(input); placeLight(); saveHash(); });
+viewSetting("asset", (v) => { state.asset = v as State["asset"]; resetOrbit(); });
+viewSetting("slots", (v) => { state.slots = v as State["slots"]; });
+viewSetting("layout", (v) => { state.layout = v as Layout; });
+viewSetting("channel", (v) => { state.channel = v as Channel; void drawFlat(); }, false);
+viewSetting("mip", (v) => { state.mip = Number(v); void drawFlat(); }, false);
+viewSetting("tiles", (v) => { state.tiles = Number(v); void drawFlat(); }, false);
+viewSetting("style", (v) => { state.style = v; }, false);
+viewSetting("tone", (v) => { state.toneMapping = v as ToneMapping; placeLight(); }, false);
+viewSetting("light-preset", (v) => { if (v in LIGHT_SETUPS) Object.assign(state, LIGHT_SETUPS[v as LightSetup].values); placeLight(); }, false);
+for (const key of ["azimuth", "elevation", "intensity", "environment", "ambient", "exposure"] as const) {
+  $(key).addEventListener("input", (e) => {
+    const input = e.target as HTMLInputElement; state[key] = Number(input.value); rangeRow(input); placeLight(); saveHash();
+    ($("light-preset") as HTMLSelectElement).value = lightSetupOf();
+  });
 }
-$("camera-close").addEventListener("click", () => { state.camera = "close"; saveHash(); placeCamera(false); });
-$("camera-game").addEventListener("click", () => { state.camera = "game"; saveHash(); placeCamera(false); });
+$("wipe").addEventListener("input", (e) => { const input = e.target as HTMLInputElement; state.wipe = Number(input.value); rangeRow(input); renderDivider(); saveHash(); });
+$("camera-close").addEventListener("click", () => { state.camera = "close"; resetOrbit(); saveHash(); placeCamera(); });
+$("camera-game").addEventListener("click", () => { state.camera = "game"; resetOrbit(); saveHash(); placeCamera(); });
+// Exact camera values (#879): typing one keeps the others and the target.
+for (const [id, key] of [["cam-distance", "distance"], ["cam-pitch", "pitch"], ["cam-yaw", "yaw"], ["cam-fov", "fov"]] as const) {
+  $(id).addEventListener("change", (e) => {
+    const input = e.target as HTMLInputElement, value = Number(input.value), min = Number(input.min), max = Number(input.max);
+    const valid = input.value !== "" && Number.isFinite(value) && value >= min && value <= max;
+    input.setAttribute("aria-invalid", String(!valid));
+    if (!valid) { $("error").textContent = `Camera ${key} must be ${min}–${max}.`; return; }
+    $("error").textContent = "";
+    state.orbit = { ...(state.orbit ?? currentOrbit()), [key]: value };
+    placeCamera(); saveHash();
+  });
+}
+$("capture-pair").addEventListener("click", captureMatchedPair);
+$("style-img").addEventListener("click", () => $("style-ref").classList.toggle("large"));
 
 // The recipe when there is one (#877); a preset with a parent as the derived preset of its overrides (#878), else the
 // complete preset. Each rebuilds headless to the same pixels.
@@ -1021,10 +1438,10 @@ if (sheetFamily && (MATERIAL_FAMILIES as readonly string[]).includes(sheetFamily
   await renderSheet(sheetFamily as MaterialFamily);
 } else {
   if (capture) { document.querySelector("aside")!.hidden = true; ($("flat") as HTMLElement).hidden = true; document.body.style.gridTemplateColumns = "1fr"; }
-  if (!availableReferences.has(state.reference)) state.reference = MATERIAL_REFERENCES.find((r) => r.family === state.preset.family && availableReferences.has(r.id))?.id ?? "";
+  if (!availableReferences.has(state.reference) && !isMaterialBaseline(state.reference)) state.reference = MATERIAL_REFERENCES.find((r) => r.family === state.preset.family && availableReferences.has(r.id))?.id ?? "";
   renderControls();
   resize();
   placeLight();
   generate(state.preset);
-  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+  renderer.setAnimationLoop(renderFrame);
 }
