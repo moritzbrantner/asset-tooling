@@ -58,7 +58,7 @@ The example [`recipe-guided.json`](../examples/terrain-patches/recipe-guided.jso
 ![inline shapes vs saved guides: height, meadow mask with flowers, exclusion with grass](../review/terrain-patches/guided-masks.jpg)
 ![game camera: the detail-free strip follows the saved trail](../review/terrain-patches/guided-game.jpg)
 
-`bun test test/terrain-guides.test.ts` covers: nearest and bilinear sampling of one marked pixel on an odd, non-square mask with a negative origin; the half-open footprint; clamping; all-zero and all-one masks; a guided path matching the same inline path byte for byte, with no detail left inside it; a mask edit that rebuilds only its paint mask and the layer that reads it; moving a guide's file; and failures for path escapes, bad hashes, lengths, units, spaces, repeated or nonfinite points, sizes, non-grayscale pixels, undeclared or wrong-kind guides, and missing or mismatched loaded guides. The [terrain workbench](terrain-workbench.md) does not load guides yet.
+`bun test test/terrain-guides.test.ts` covers: nearest and bilinear sampling of one marked pixel on an odd, non-square mask with a negative origin; the half-open footprint; clamping; all-zero and all-one masks; a guided path matching the same inline path byte for byte, with no detail left inside it; a mask edit that rebuilds only its paint mask and the layer that reads it; moving a guide's file; and failures for path escapes, bad hashes, lengths, units, spaces, repeated or nonfinite points, sizes, non-grayscale pixels, undeclared or wrong-kind guides, and missing or mismatched loaded guides. The [terrain workbench](terrain-workbench.md) loads guides (#881): it serves this example's files and accepts attached ones.
 
 ## Patches, sampling and borders
 
@@ -96,6 +96,40 @@ python3 examples/terrain-patches/review.py .artifacts/terrain-patches review/ter
 `review/terrain-patches/` holds the four patches rendered together, with detail as coloured markers (`overview.jpg`), the Greyhaven game camera (12 m, 0.42 rad pitch, 50° FOV) looking across the patch seams (`game.jpg`), and the stitched masks (`masks.jpg`). They show the recipe's shape and distribution, not finished art: the game supplies the ground materials and detail meshes.
 
 `bun test test/terrain-patch-recipes.test.ts` covers shared edges in either generation order, negative patches, full against incremental rebuilds, a naive resampling reference, detail partition and minimum spacing across a seam, stable detail and heights after a localized edit, slope, height, paint and exclusion limits, all-excluded scatter, path levelling, invalid and out-of-range recipes, and the GLB and PNG outputs of every preset.
+
+## Material transitions
+
+`asset-tooling/recipes/terrain-materials` ([`src/terrain-material-transitions.ts`](../src/terrain-material-transitions.ts)) weights grass, dirt and rock over the patches (#881). The materials are [Material Studio](procedural-materials.md) presets, and the weights read only what a patch already produced: its Q8 `slope` and its named `paint` masks. It adds no height, erosion or scatter algorithm. Those belong to [moritzbrantner/worldgen](https://github.com/moritzbrantner/worldgen), which owns the campaign's terrain surface, hierarchical seeds, erosion and drainage, and ecological scatter. The patch heights here are a preview source for authoring guides, masks and materials.
+
+```json
+{
+  "schema": "terrain-material-transitions-v1",
+  "id": "hillside-ground",
+  "materials": {
+    "grass": { "id": "ground.grass", "sha256": "bbd6…" },
+    "dirt": { "id": "ground.dirt", "sha256": "d0d1…" },
+    "rock": { "id": "stone.rock", "sha256": "c9fe…" }
+  },
+  "rock": { "slopeDegrees": [30, 42] },
+  "dirt": { "slopeDegrees": [20, 30], "paint": ["road", "settlement"] },
+  "breakup": { "seed": 881, "featureSize": 6, "slopeDegrees": 5 }
+}
+```
+
+- **Presets.** Each slot names a preset of `examples/procedural-materials/presets/` and pins the SHA-256 of its effective preset, the same pin a derived preset uses for its parent. `resolveTerrainMaterials(recipe, presetLibrary(documents))` fails on a missing preset, a stale pin or a family the slot does not take (grass and dirt: `ground`; rock: `stone` or `ground`). An edited preset therefore has to be re-pinned on purpose.
+- **Weights.** Slope is the patch's own slope plus world-position value noise of up to `breakup.slopeDegrees`, with features of `breakup.featureSize` metres. Rock smoothsteps in over `rock.slopeDegrees`. Dirt smoothsteps in over `dirt.slopeDegrees` and is at least the strongest of its `dirt.paint` masks. Rock is scaled down by those masks, and grass takes the rest. `terrainMaterialWeights` returns RGBA8 per sample (R grass, G dirt, B rock, A 255), and the three always sum to 255.
+- **Authored constraints.** A dirt paint mask is an authored constraint. Where it is full, the sample is all dirt and no rock, whatever the slope. Draw the mask from the same saved guide the edit uses, so one road guide levels the ground (`path` edit), keeps detail off it (`excludeDetail`) and paints it dirt (`paint`). `normalizeTerrainMaterialRecipe(value, terrainRecipe)` fails when a dirt mask is not a paint layer of the terrain recipe.
+- **Seams.** A sample's weights depend only on its slope and mask values and its world position, all of which adjacent patches share on their edges. So shared edges get identical weights, in any build order.
+- **Component.** `terrainMaterialComponentKey(recipe, terrainPatchComponentKeys(...))` hashes the transitions with the keys of the `height` component and the dirt paint masks. Moving another paint mask or reseeding detail leaves it unchanged, so the workbench only re-weights when the weights can change.
+- **Output.** `encodeTerrainMaterialPng` writes a deterministic RGBA8 `materials.png` whose channels are linear weights. A game samples the presets at world X/Z, as the patch meshes expect, and blends them by these weights. Blending, triplanar projection and texture streaming stay with the game's renderer.
+
+```sh
+bun examples/terrain-patches/build-materials.ts [outDir] [workbench-export.json | recipe.json [materials.json]]
+```
+
+Without arguments it builds [`recipe-road-settlement.json`](../examples/terrain-patches/recipe-road-settlement.json) with [`materials.json`](../examples/terrain-patches/materials.json) into `.artifacts/terrain-materials/`. That recipe is the guided hillside with the saved trail as a road (levelled, detail-free and painted `road`) and the camp clearing as a settlement, flattened to 3.5 m through its bilinear mask and painted `settlement`. Each patch gets the terrain component files and `materials.png`. The build checks both generation orders, identical weights on every shared edge and all-dirt weights on every fully painted road or settlement sample. Its `manifest.json` lists the preset pins, coverage, file hashes and each patch's `materials` key. For this example the result is 77.2 % grass, 15.0 % dirt and 7.8 % rock, and 722 samples are fully authored dirt.
+
+`bun test test/terrain-material-transitions.test.ts` covers shared edges at negative indices in both orders, the 255 sum, authored road and settlement samples (all dirt, levelled, detail-free), slope-driven rock and grass, the component key's inputs, preset pins failing closed, the PNG round trip, the workbench export, attached guide declarations and the game camera preview.
 
 ## Seed groups and partial rebuilds
 

@@ -1,0 +1,12 @@
+{
+  "schema": "terrain-material-transitions-v1",
+  "id": "hillside-ground",
+  "materials": {
+    "grass": { "id": "ground.grass", "sha256": "bbd6200b61d47cb893a3c2d5e7b4b23057b2cf460cda711a151cd2fa511b7aec" },
+    "dirt": { "id": "ground.dirt", "sha256": "d0d15459a8c9dfc89fe9a60a0c46b0260e1acecf4621f1ad1953024302e27069" },
+    "rock": { "id": "stone.rock", "sha256": "c9feeaffc23cfcc8b97996bff99ba293f6fd0b7fa447cae79d1803f87af664db" }
+  },
+  "rock": { "slopeDegrees": [30, 42] },
+  "dirt": { "slopeDegrees": [20, 30], "paint": ["road", "settlement"] },
+  "breakup": { "seed": 881, "featureSize": 6, "slopeDegrees": 5 }
+}

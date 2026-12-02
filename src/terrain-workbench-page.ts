@@ -2,12 +2,24 @@
 // one terrain patch recipe (`asset-tooling/recipes/terrain-patches`), built in the browser by the recipe's own
 // component build so only affected components rebuild. Contract: docs/terrain-workbench.md.
 import path from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 
-/** Writes the page shell and its two browser bundles (`app.js`, `worker.js`) into `outDir`. */
+/** The road and settlement example's saved guides (#140, #881), served beside the page under `example/guides/`. */
+export const TERRAIN_WORKBENCH_EXAMPLE_GUIDES = ["trail.polyline.json", "clearing.rgba8.json", "meadow.rgba8.json"];
+
+/**
+ * Writes the page shell, its two browser bundles (`app.js`, `worker.js`), Material Studio's preset documents
+ * (`presets.json`, for the grass/dirt/rock materials) and the example's guide files (copied byte for byte) into `outDir`.
+ */
 export async function writeTerrainWorkbenchPage({ repositoryRoot, outDir }: { repositoryRoot: string; outDir: string }) {
-  await mkdir(outDir, { recursive: true });
+  await mkdir(path.join(outDir, "example", "guides"), { recursive: true });
   await writeFile(path.join(outDir, "index.html"), renderTerrainWorkbenchHtml(), "utf8");
+  const presetDir = path.join(repositoryRoot, "examples", "procedural-materials", "presets"), documents: unknown[] = [];
+  for (const file of (await readdir(presetDir)).filter((f) => f.endsWith(".json")).sort()) documents.push(JSON.parse(await readFile(path.join(presetDir, file), "utf8")));
+  await writeFile(path.join(outDir, "presets.json"), JSON.stringify(documents) + "\n", "utf8");
+  for (const file of TERRAIN_WORKBENCH_EXAMPLE_GUIDES) {
+    await copyFile(path.join(repositoryRoot, "examples", "terrain-patches", "guides", file), path.join(outDir, "example", "guides", file));
+  }
   // The recipe module's PNG codec and hashes import node:zlib and node:crypto; the browser gets the same functions.
   const shims: [RegExp, string][] = [
     [/^(node:)?zlib$/, path.join(repositoryRoot, "src", "browser", "node-zlib-shim.ts")],
@@ -92,6 +104,9 @@ export function renderTerrainWorkbenchHtml(): string {
     tr[data-refused="true"] td:first-child { color: var(--bad); }
     .note { color: var(--muted); font-size: .8rem; margin: 0; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    label.button { font-size: .88rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 7px; cursor: pointer; }
+    canvas[data-view="game"] { image-rendering: auto; }
+    #guide-status { margin: 0; }
     @media (max-width: 960px) {
       body { grid-template-columns: 1fr; }
       aside { border-left: 0; border-top: 1px solid var(--line); max-height: none; position: static; }
@@ -105,6 +120,8 @@ export function renderTerrainWorkbenchHtml(): string {
   <div class="toolbar" role="toolbar" aria-label="Preview">
     <span id="view-buttons" class="row"></span>
     <button type="button" id="overlay" title="Key D">Detail</button>
+    <button type="button" data-turn="-1" title="Key Q" hidden>Turn left</button>
+    <button type="button" data-turn="1" title="Key E" hidden>Turn right</button>
     <label><input type="checkbox" id="compare" checked> Compare with accepted</label>
     <span class="spacer"></span>
     <button type="button" id="undo" title="Ctrl+Z" disabled>Undo</button>
@@ -124,6 +141,7 @@ export function renderTerrainWorkbenchHtml(): string {
   <div>
     <h1>Terrain workbench</h1>
     <p class="note">One recipe from <code>asset-tooling/recipes/terrain-patches</code>, built here as the CLI's 2×2 patch grid by the recipe's own component build. Only components whose inputs changed rebuild.</p>
+    <p class="note">The heights are this recipe's preview source for authoring guides, masks and materials. The campaign's terrain (height, erosion, drainage and ecological scatter) comes from <a href="https://github.com/moritzbrantner/worldgen">moritzbrantner/worldgen</a>. Click an overview to aim the game camera.</p>
   </div>
   <div class="row">
     <select id="preset" aria-label="Load a preset"></select>
@@ -131,11 +149,17 @@ export function renderTerrainWorkbenchHtml(): string {
     <button type="button" id="delete-preset" disabled>Delete</button>
   </div>
   <form id="recipe" novalidate></form>
+  <p class="note" id="guide-status" aria-live="polite"></p>
   <div class="row">
     <button type="button" id="add-layer">Add detail layer</button>
     <button type="button" id="reseed-all" title="Key R">Reseed unlocked seeds</button>
   </div>
   <small class="error" id="error-form" aria-live="polite"></small>
+  <div>
+    <h2>Ground materials</h2>
+    <p class="note">Grass, dirt and rock from Material Studio presets, pinned by SHA-256. Rock follows slope; dirt follows its slope band and is full under the named paint masks (authored roads and settlements). Weights are a pure function of each sample, so patch edges match.</p>
+    <form id="materials" novalidate></form>
+  </div>
   <div>
     <h2>Components</h2>
     <p class="note">Keep a component to refuse any edit that would change it; the build then fails and the last result stays. Counts are over the four patches.</p>
@@ -156,10 +180,11 @@ export function renderTerrainWorkbenchHtml(): string {
   <div>
     <h2>Export</h2>
     <div class="row">
+      <button type="button" id="export-bundle" class="primary">Download workbench export</button>
       <button type="button" id="export-recipe">Download recipe.json</button>
       <button type="button" id="export-png">Download preview PNG</button>
     </div>
-    <p class="note" style="margin-top:8px">The recipe is the editable source. Build the canonical patch files with <code id="cli"></code>; its manifest lists the same component keys, mesh.glb and detail.json hashes.</p>
+    <p class="note" style="margin-top:8px">The export holds the recipe, the material transitions and every saved guide's bytes. Rebuild the patches and their <code>materials.png</code> weights from it with <code id="cli"></code>; its manifest lists the same component keys, mesh.glb and detail.json hashes.</p>
   </div>
 </aside>
 <script type="module" src="./app.js"></script>

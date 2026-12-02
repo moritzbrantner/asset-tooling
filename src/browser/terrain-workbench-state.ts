@@ -2,8 +2,10 @@
 // with a seed per detail layer), URL state, the field a validation message is about and accepted-baseline diffs.
 // No DOM access, so tests import them directly.
 import { canonicalJson } from "../canonical.js";
+import { sha256Bytes } from "../hash.js";
+import { normalizeTerrainMaterialRecipe, type TerrainMaterialRecipe } from "../terrain-material-transitions.js";
 import {
-  normalizeTerrainPatchRecipe, type TerrainPatchBuildRecord, type TerrainPatchRecipe, type Vec2,
+  normalizeTerrainPatchRecipe, TERRAIN_GUIDE_POLYLINE_SCHEMA, type TerrainGuide, type TerrainPatchBuildRecord, type TerrainPatchRecipe, type Vec2,
 } from "../terrain-patch-recipes.js";
 import { fromBase64Url, toBase64Url } from "./texture-workbench-state.js";
 
@@ -13,11 +15,11 @@ export const TERRAIN_WORKBENCH_GRID: readonly Vec2[] = [[-1, -1], [0, -1], [-1, 
 /**
  * Normalizes a recipe and lifts schema 1 to schema 2 by giving every detail layer the recipe seed. That conversion
  * keeps every component key and output byte (docs/terrain-patches.md#seed-groups-and-partial-rebuilds), and gives the
- * workbench a seed per layer to lock or reseed.
+ * workbench a seed per layer to lock or reseed. Schema 3 (schema 2 with saved guides, #140) stays as it is.
  */
 export function terrainWorkbenchRecipe(value: unknown): TerrainPatchRecipe {
   const recipe = normalizeTerrainPatchRecipe(value);
-  if (recipe.schemaVersion === 2) return recipe;
+  if (recipe.schemaVersion !== 1) return recipe;
   return normalizeTerrainPatchRecipe({ ...recipe, schemaVersion: 2, detail: recipe.detail.map((layer) => ({ ...layer, seed: recipe.seed })) });
 }
 
@@ -46,7 +48,7 @@ export function terrainFormFields(recipe: Pick<TerrainPatchRecipe, "shaping" | "
   return [
     "id", "seed", "origin.0", "origin.1", "sampleSpacing", "samples.0", "samples.1", "height.min", "height.max", "height.precision",
     "noise.baseHeight", "noise.amplitude", "noise.featureSize", "noise.octaves", "noise.roughness", "shaping.kind", ...shaping,
-    "edits", "exclusions", "paint",
+    "guides", "edits", "exclusions", "paint",
     ...recipe.detail.flatMap((_, i) => ["id", "seed", "density", "minSpacing", "slopeDegrees.0", "slopeDegrees.1", "height.0", "height.1",
       "maxExclusion", "paint", "scale.0", "scale.1", "variants"].map((name) => `detail.${i}.${name}`)),
   ];
@@ -102,4 +104,69 @@ export function changedComponents(accepted: Record<string, string>, current: Rec
 /** The component names a recipe builds, in build order (docs/terrain-patches.md#seed-groups-and-partial-rebuilds). */
 export function terrainComponentNames(recipe: TerrainPatchRecipe): string[] {
   return ["height", "exclusion", ...Object.keys(recipe.paint).map((name) => `paint.${name}`), ...recipe.detail.map((layer) => `detail.${layer.id}`), "detail"];
+}
+
+// ---- saved guides and material transitions (#881) --------------------------------------------------------------
+
+/** A guide name from a file name: `trail.polyline.json` → `trail`. */
+export function guideNameOf(fileName: string): string {
+  const stem = fileName.replace(/^.*[\\/]/, "").split(".")[0]!.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  return /^[a-z0-9]/.test(stem) ? stem.slice(0, 48) : `guide-${stem}`.slice(0, 48);
+}
+
+/**
+ * The declaration for a guide file attached in the workbench: a polyline as is, a mask covering the 2×2 grid
+ * (bilinear, zero outside) so it can be moved or scaled afterwards by editing its declaration. Throws for anything
+ * that is neither.
+ */
+export function declareTerrainGuide(recipe: Pick<TerrainPatchRecipe, "origin" | "sampleSpacing" | "samples">, fileName: string, bytes: Uint8Array): TerrainGuide {
+  let value: Record<string, unknown>;
+  try { value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { throw new Error(`${fileName} is not a JSON guide file`); }
+  const file = `guides/${fileName.replace(/^.*[\\/]/, "").replace(/[^A-Za-z0-9._-]+/g, "-")}`, sha256 = sha256Bytes(bytes);
+  if (value?.schema === TERRAIN_GUIDE_POLYLINE_SCHEMA) return { kind: "polyline", file, sha256, bytes: bytes.byteLength };
+  const width = value?.width, height = value?.height;
+  if (typeof value?.pixelsBase64 !== "string" || !Number.isInteger(width) || !Number.isInteger(height)) {
+    throw new Error(`${fileName} is neither a ${TERRAIN_GUIDE_POLYLINE_SCHEMA} polyline nor an RGBA8 mask`);
+  }
+  const [w, d] = recipe.samples, spanX = 2 * (w - 1) * recipe.sampleSpacing, spanZ = 2 * (d - 1) * recipe.sampleSpacing;
+  const pixelSize = Math.max(spanX / (width as number), spanZ / (height as number));
+  const round = (v: number) => Math.round(v * 1e4) / 1e4;
+  return {
+    kind: "mask", file, sha256, bytes: bytes.byteLength, width: width as number, height: height as number,
+    origin: [round(recipe.origin[0] - spanX / 2 + pixelSize / 2), round(recipe.origin[1] - spanZ / 2 + pixelSize / 2)], pixelSize: round(pixelSize),
+    filter: "bilinear", outside: "zero",
+  };
+}
+
+/** The recipe with one more guide, or with the same-named guide replaced; a recipe with guides is schema 3. */
+export function withTerrainGuide(recipe: TerrainPatchRecipe, name: string, guide: TerrainGuide): TerrainPatchRecipe {
+  return terrainWorkbenchRecipe({ ...recipe, schemaVersion: 3, guides: { ...(recipe.guides ?? {}), [name]: guide } });
+}
+
+export function encodeMaterialsParam(materials: TerrainMaterialRecipe): string {
+  return toBase64Url(canonicalJson(materials));
+}
+
+/** The material recipe in a query value, or undefined when it is missing, malformed or invalid. */
+export function decodeMaterialsParam(value: string | null): TerrainMaterialRecipe | undefined {
+  if (!value) return undefined;
+  try {
+    return normalizeTerrainMaterialRecipe(JSON.parse(fromBase64Url(value)));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Form field names of the material transitions form, in page order. */
+export const TERRAIN_MATERIAL_FIELDS = [
+  "materials.grass", "materials.dirt", "materials.rock", "rock.slopeDegrees.0", "rock.slopeDegrees.1", "dirt.slopeDegrees.0", "dirt.slopeDegrees.1",
+  "dirt.paint", "breakup.seed", "breakup.featureSize", "breakup.slopeDegrees",
+] as const;
+
+/** The material form field a validation message is about (`materials.rock: …`, `dirt.paint[0] …`, `rock.slopeDegrees[0] …`). */
+export function materialFieldForError(message: string): string | undefined {
+  const path = /^[A-Za-z]+(?:\[\d+\]|\.[A-Za-z]+)*/.exec(message)?.[0]?.replace(/\[(\d+)\]/g, ".$1");
+  if (!path) return undefined;
+  if (path.startsWith("dirt.paint")) return "dirt.paint";
+  return TERRAIN_MATERIAL_FIELDS.find((field) => path === field || path.startsWith(`${field}.`)) ?? TERRAIN_MATERIAL_FIELDS.find((field) => field.startsWith(`${path}.`));
 }
