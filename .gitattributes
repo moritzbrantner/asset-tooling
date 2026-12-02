@@ -2,6 +2,9 @@ assets/canonical/** filter=lfs diff=lfs merge=lfs -text
 # First-party hand-authored Blender sources (pinned by SHA-256 in the builds that read them).
 assets/authored/** filter=lfs diff=lfs merge=lfs -text
 review/**/*.png filter=lfs diff=lfs merge=lfs -text
+# Production candidates (#896): level GLBs are LFS payloads; the manifest pins their exact bytes and the sheets'.
+review/**/*.glb filter=lfs diff=lfs merge=lfs -text
+review/**/*.jpg -text
 # Manifests pin the exact bytes of these files, so checkouts must not rewrite line endings.
 review/**/*.json text eol=lf
 src/image-generate-templates/*.json text eol=lf

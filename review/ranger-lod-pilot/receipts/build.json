@@ -1,0 +1,521 @@
+{
+  "freePartRatioScale": [
+    0.97,
+    0.7602
+  ],
+  "glbBytes": {
+    "lod0.glb": 11375832,
+    "lod1.glb": 11476448,
+    "lod2.glb": 11416936
+  },
+  "parts": [
+    {
+      "errorM": [
+        0.000652,
+        0.027211
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "MI_Hair_1",
+      "morphTargets": 78,
+      "part": "Eyebrows#0",
+      "triangles": [
+        984,
+        476,
+        150
+      ],
+      "vertices": {
+        "source": 646,
+        "welded": 646
+      }
+    },
+    {
+      "errorM": [
+        0.000756,
+        0.00275
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Eyes",
+      "morphTargets": 58,
+      "part": "Eyes#0",
+      "triangles": [
+        768,
+        372,
+        116
+      ],
+      "vertices": {
+        "source": 556,
+        "welded": 420
+      }
+    },
+    {
+      "errorM": [
+        0.00199,
+        0.010387
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 78,
+      "part": "SuperHero_Male#0",
+      "triangles": [
+        2844,
+        1378,
+        432
+      ],
+      "vertices": {
+        "source": 1555,
+        "welded": 1555
+      }
+    },
+    {
+      "errorM": [
+        0,
+        0
+      ],
+      "limitedBy": [
+        "error",
+        "error"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "part": "body.neck#0",
+      "triangles": [
+        34,
+        34,
+        34
+      ],
+      "vertices": {
+        "source": 50,
+        "welded": 50
+      }
+    },
+    {
+      "errorM": [
+        0.001844,
+        0.009276
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "part": "body.hands#0",
+      "triangles": [
+        3346,
+        1622,
+        508
+      ],
+      "vertices": {
+        "source": 2154,
+        "welded": 2026
+      }
+    },
+    {
+      "errorM": [
+        0.002949,
+        0.014747
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.hood/Male_Ranger_Head_Hood#0",
+      "triangles": [
+        2136,
+        1034,
+        324
+      ],
+      "vertices": {
+        "source": 1240,
+        "welded": 1240
+      }
+    },
+    {
+      "errorM": [
+        0.004357,
+        0.026849
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.tunic/Male_Ranger_Arms#0",
+      "triangles": [
+        1320,
+        640,
+        200
+      ],
+      "vertices": {
+        "source": 1836,
+        "welded": 768
+      }
+    },
+    {
+      "errorM": [
+        0.002742,
+        0.015878
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.tunic/Male_Ranger_Arms#1",
+      "triangles": [
+        1728,
+        838,
+        262
+      ],
+      "vertices": {
+        "source": 1836,
+        "welded": 1068
+      }
+    },
+    {
+      "errorM": [
+        0.007189,
+        0.029905
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.tunic/Male_Ranger_Body#0",
+      "triangles": [
+        1212,
+        586,
+        400
+      ],
+      "vertices": {
+        "source": 2825,
+        "welded": 1011
+      }
+    },
+    {
+      "errorM": [
+        0.002953,
+        0.029845
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.tunic/Male_Ranger_Body#1",
+      "triangles": [
+        1398,
+        678,
+        410
+      ],
+      "vertices": {
+        "source": 2825,
+        "welded": 1261
+      }
+    },
+    {
+      "errorM": [
+        0.006541,
+        0.027496
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "part": "ranger.tunic/Male_Ranger_Body#2",
+      "triangles": [
+        388,
+        188,
+        40
+      ],
+      "vertices": {
+        "source": 2825,
+        "welded": 553
+      }
+    },
+    {
+      "errorM": [
+        0.002156,
+        0.013561
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "part": "ranger.pauldron/Male_Ranger_Acc_Pauldron#0",
+      "triangles": [
+        1376,
+        666,
+        208
+      ],
+      "vertices": {
+        "source": 1092,
+        "welded": 1092
+      }
+    },
+    {
+      "errorM": [
+        0.004766,
+        0.030141
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.bracers/Male_Ranger_Arms_Bracer#0",
+      "triangles": [
+        2124,
+        1030,
+        468
+      ],
+      "vertices": {
+        "source": 4000,
+        "welded": 2056
+      }
+    },
+    {
+      "errorM": [
+        0.001013,
+        0.024155
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "part": "ranger.bracers/Male_Ranger_Arms_Bracer#1",
+      "triangles": [
+        1512,
+        732,
+        220
+      ],
+      "vertices": {
+        "source": 4000,
+        "welded": 1944
+      }
+    },
+    {
+      "errorM": [
+        0.001652,
+        0.028894
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.belts/Male_Ranger_Body_Belt_1#0",
+      "triangles": [
+        458,
+        222,
+        68
+      ],
+      "vertices": {
+        "source": 928,
+        "welded": 476
+      }
+    },
+    {
+      "errorM": [
+        0.000952,
+        0.025649
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "part": "ranger.belts/Male_Ranger_Body_Belt_1#1",
+      "triangles": [
+        346,
+        166,
+        48
+      ],
+      "vertices": {
+        "source": 928,
+        "welded": 452
+      }
+    },
+    {
+      "errorM": [
+        0.001796,
+        0.026684
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.belts/Male_Ranger_Body_Belt_2#0",
+      "triangles": [
+        458,
+        222,
+        68
+      ],
+      "vertices": {
+        "source": 928,
+        "welded": 476
+      }
+    },
+    {
+      "errorM": [
+        0.001049,
+        0.027057
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "part": "ranger.belts/Male_Ranger_Body_Belt_2#1",
+      "triangles": [
+        346,
+        166,
+        48
+      ],
+      "vertices": {
+        "source": 928,
+        "welded": 452
+      }
+    },
+    {
+      "errorM": [
+        0.008713,
+        0.030105
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.trousers/Male_Ranger_Legs#0",
+      "triangles": [
+        1128,
+        546,
+        258
+      ],
+      "vertices": {
+        "source": 644,
+        "welded": 644
+      }
+    },
+    {
+      "errorM": [
+        0,
+        0
+      ],
+      "limitedBy": [
+        "error",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.boots/Male_Ranger_Feet_Boots#0",
+      "triangles": [
+        52,
+        52,
+        52
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 140
+      }
+    },
+    {
+      "errorM": [
+        0.002735,
+        0.027425
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "part": "ranger.boots/Male_Ranger_Feet_Boots#1",
+      "triangles": [
+        6224,
+        3018,
+        946
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 5244
+      }
+    },
+    {
+      "errorM": [
+        0.00836,
+        0.029582
+      ],
+      "limitedBy": [
+        "error",
+        "error"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "part": "ranger.boots/Male_Ranger_Feet_Boots#2",
+      "triangles": [
+        2896,
+        1766,
+        1256
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 4838
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-candidate.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      198468,
+      98592,
+      39096
+    ],
+    "vertexAttributesAndMorphTargets": 13318844
+  },
+  "totals": {
+    "referencedVertices": [
+      28412,
+      16728,
+      8545
+    ],
+    "triangles": [
+      33078,
+      16432,
+      6516
+    ],
+    "verticesSource": 62318,
+    "verticesWelded": 28412
+  }
+}
