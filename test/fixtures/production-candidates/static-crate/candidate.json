@@ -1,0 +1,254 @@
+{
+  "artifacts": [
+    {
+      "byteLength": 1704,
+      "mediaType": "model/gltf-binary",
+      "path": "lod0.glb",
+      "role": "lod",
+      "sha256": "df04a64aa4fe957f9b5a56ee8cc7a837c1afee8cea9eb4b7831ffdf3d1e939fc"
+    },
+    {
+      "byteLength": 1128,
+      "mediaType": "model/gltf-binary",
+      "path": "lod1.glb",
+      "role": "lod",
+      "sha256": "25266533a3c00e9e23324afd842bae0c9acebe36a65803ce1c897ef115a0e2f5"
+    },
+    {
+      "byteLength": 134,
+      "mediaType": "application/json",
+      "path": "receipts/build.json",
+      "role": "receipt",
+      "sha256": "a45289d7e84380d42e0667cefea8e6007a363809036cdf128a24dc5956e2a04a"
+    }
+  ],
+  "baseline": null,
+  "candidateSha256": "b4ce72bb0b32ba5064ee147a25cac796cd79b294469c11f557ca6c1567337da0",
+  "collision": {
+    "authority": "game",
+    "declaration": "proxies",
+    "path": null,
+    "proxies": [
+      {
+        "geometry": {
+          "center": [
+            0,
+            0.5,
+            0
+          ],
+          "halfExtents": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "id": "body",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "crate"
+      }
+    ]
+  },
+  "evidence": {},
+  "frames": {
+    "coordinateSystem": "right-handed-y-up",
+    "origins": [
+      "ground-center"
+    ],
+    "unit": "meter"
+  },
+  "kind": "asset-tooling.production-candidate",
+  "lods": [
+    {
+      "bounds": {
+        "max": [
+          0.5,
+          1,
+          0.5
+        ],
+        "min": [
+          -0.5,
+          0,
+          -0.5
+        ]
+      },
+      "level": 0,
+      "materials": [
+        "crate-wood"
+      ],
+      "path": "lod0.glb",
+      "switchDistanceM": null,
+      "triangles": 48,
+      "vertices": 54
+    },
+    {
+      "bounds": {
+        "max": [
+          0.5,
+          1,
+          0.5
+        ],
+        "min": [
+          -0.5,
+          0,
+          -0.5
+        ]
+      },
+      "level": 1,
+      "materials": [
+        "crate-wood"
+      ],
+      "path": "lod1.glb",
+      "switchDistanceM": 60,
+      "triangles": 12,
+      "vertices": 24
+    }
+  ],
+  "logicalAssetId": "fixture.static-crate",
+  "producer": {
+    "processors": [
+      {
+        "id": "gltf-transform",
+        "version": "4.5.1"
+      }
+    ],
+    "receipts": [
+      {
+        "kind": "build-observations",
+        "path": "receipts/build.json",
+        "sha256": "a45289d7e84380d42e0667cefea8e6007a363809036cdf128a24dc5956e2a04a"
+      }
+    ],
+    "repository": "moritzbrantner/asset-tooling",
+    "revision": "0000000000000000000000000000000000000000"
+  },
+  "profile": {
+    "config": {
+      "lodRatios": [
+        1,
+        0.25
+      ]
+    },
+    "configSha256": "8a186a1901b37632874c2a3f1bd56de6ed00db6e022f5dd43400e6fdb4279b76",
+    "constraints": {
+      "animation": [
+        "none"
+      ],
+      "checks": [
+        "collision-declared",
+        "collision-shapes",
+        "lod-order",
+        "lod-reduction",
+        "material-limits",
+        "material-names-stable",
+        "no-animation"
+      ],
+      "collision": {
+        "authority": "game",
+        "requirement": "declared",
+        "shapes": [
+          "box",
+          "convex-hull",
+          "triangle-mesh"
+        ],
+        "spaces": [
+          "asset-local"
+        ]
+      },
+      "evidence": [],
+      "facets": [
+        "static-scenery"
+      ],
+      "lod": {
+        "minReductionPerLevel": 0.5,
+        "ratios": [
+          0.5,
+          0.2
+        ],
+        "strategy": "edge-collapse",
+        "unsupported": []
+      },
+      "materials": {
+        "maxCutout": 1,
+        "maxOpaque": 1,
+        "sameNameAcrossLevels": true
+      },
+      "origins": [
+        "ground-center"
+      ],
+      "profile": "asset-tooling-processing-profile-v1",
+      "sockets": "none"
+    },
+    "facets": [
+      "static-scenery"
+    ],
+    "sha256": "b5e2ee0505fcf1847ae479b2dbb4026fa126fdce6a2806e791087db28fb84a09"
+  },
+  "recipes": [
+    {
+      "path": "scripts/build-production-candidate-fixtures.ts",
+      "sha256": "e7a5311a0d4da94249073f6e57aad393665f668097b0c6aa01c5ed0fef7630fa"
+    }
+  ],
+  "review": {
+    "instructions": [
+      "Compare lod0 and lod1 at the game camera; the reduced level must keep the crate's silhouette at 60 m."
+    ],
+    "poses": [],
+    "views": [
+      {
+        "distanceM": 12,
+        "lod": 0
+      },
+      {
+        "distanceM": 60,
+        "lod": 1
+      }
+    ]
+  },
+  "rig": {
+    "animations": [],
+    "joints": 0,
+    "skins": 0,
+    "sockets": []
+  },
+  "schemaVersion": 1,
+  "sources": [],
+  "technicalChecks": [
+    {
+      "id": "collision-declared",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "collision-shapes",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-order",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-reduction",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "material-limits",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "material-names-stable",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "no-animation",
+      "reason": null,
+      "status": "pass"
+    }
+  ]
+}

@@ -395,6 +395,12 @@ An approximately **3,600-sprite bundle across multiple atlases is a supported wo
 
 A consumer that pins a rolling release no longer holds up its publish with copied release files and hand-opened re-pin PRs. The rolling release stays the current output under its fixed name. A release whose consumer opts in (`"updates": "renovate"` in `consumers.json`) also gets each new build as an immutable `<release>-v<N>` GitHub release, created by the publish workflow, never by hand. The consumer pins one version by its tar URL and sha256 in a `<release>.pin.json`, and Renovate moves that pin through the shared [`renovate/asset-releases.json`](../../renovate/asset-releases.json) preset, merging on the consumer's green CI. These versions exist for consumer updates, not as per-iteration review history: keep the newest five plus every version a consumer still pins. Releases without such a consumer stay rolling-only, and exact re-pins remain for consumers that have not opted in.
 
+#### Decision 7.1.9 — Production Studio candidates: composable profiles and hash-bound manifests
+
+**Approved by owner:** 2026-12-02, campaign [moenarch-games/mmorpg#1431](https://github.com/moenarch-games/mmorpg/issues/1431) (implemented in [#895](https://github.com/moritzbrantner/asset-tooling/issues/895)). **Refines** Decision 7.1.6 for assets reviewed through the Production Studio; the gallery and issue/PR review stay available for other work.
+
+asset-tooling owns generation, processing profiles, authored proxy geometry and receipts; the game-neutral review service in the consuming game's tooling owns review tasks, comments, human decisions and audit history. Processing profiles are **compositions of capability facets** (static scenery, movable rigid, articulated, skinned living beings, vegetation, modular equipment, deformable), not an inheritance hierarchy, and unsupported cases such as deformable levels of detail are declared explicitly. A submitted candidate carries a versioned manifest binding its logical asset ID, artifact, recipe and profile/config SHA-256s, producer receipts and baseline; changed bytes are a new candidate. The manifest and its technical checks are **evidence, not approval**: only an authenticated human reviewer approves, for that exact revision, and the game integrates it separately. Candidate collision is review evidence; each game keeps authority over its colliders. Previews stay disposable; only submitted candidates are retained, under Decision 9.1.1.
+
 ## 8. Non-humanoid asset families
 
 ### 8.1. Zoo-first animated rigid quadrupeds

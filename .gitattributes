@@ -22,3 +22,8 @@ examples/procedural-materials/recipes/guides/** -text
 # compares the fitted preset files byte for byte, so checkouts must not rewrite them.
 examples/procedural-materials/fits/** -text
 examples/procedural-materials/presets/*.json text eol=lf
+
+# Production candidate fixtures (#895): manifests pin the GLB and evidence bytes and the fixture builder's SHA-256, and a
+# rebuild compares them byte for byte, so checkouts must not rewrite them.
+test/fixtures/production-candidates/** -text
+scripts/build-production-candidate-fixtures.ts text eol=lf

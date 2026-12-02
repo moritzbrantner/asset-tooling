@@ -34,6 +34,10 @@ The Ranger character variants (`default`, `skin.light` and the outfit and skin v
 
 - **Items:** the armour, weapon and hair items keep only LOD0, except the #467 throwables (`equipment.throwing-knife`, `equipment.venom-flask`, `equipment.blasting-bomb`), which ship recipe-built `lod1` and `lod2` variants listed in their `humanoid-item` descriptors ([weapon recipes](weapon-recipes.md#throwable-levels-of-detail)).
 
+## Production review
+
+The Production Studio's candidate manifest ([production candidates](production-candidates.md), [#895](https://github.com/moritzbrantner/asset-tooling/issues/895)) records each level's measured triangles, materials and bounds against a composed processing profile. The profile picks the LOD strategy per facet: edge-collapse for scenery and rigid props, card thinning for vegetation, deformation-aware levels for skinned beings and none for deformable objects.
+
 ## Review
 
 Levels are compared against LOD0 at fixed cameras and distances. For the kit this uses `examples/greyhaven-kit/render-composition.py`. Expected limits:

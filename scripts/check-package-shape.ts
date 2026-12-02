@@ -104,6 +104,8 @@ const expectedSourceExports: Record<string, string> = {
   "./catalog/acquisition": "./src/catalog-acquisition.ts",
   "./catalog/storage": "./src/catalog-storage.ts",
   "./3d/production-profile": "./src/three-d-production-profile.ts",
+  "./3d/processing-profiles": "./src/processing-profiles.ts",
+  "./3d/production-candidate": "./src/production-candidate.ts",
   "./recipes/medieval-character-kit": "./src/medieval-character-kit.ts",
   "./recipes/medieval-character-materials": "./src/medieval-character-materials.ts",
   "./recipes/rocks": "./src/rock-recipes.ts",

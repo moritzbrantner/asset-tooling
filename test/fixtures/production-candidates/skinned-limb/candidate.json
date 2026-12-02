@@ -1,0 +1,294 @@
+{
+  "artifacts": [
+    {
+      "byteLength": 357,
+      "mediaType": "application/json",
+      "path": "evidence/pose-deformation.json",
+      "role": "evidence",
+      "sha256": "5105b27d215a70336f74fa6d1027a89a4beea325fd53040cc2e73446a9f3a254"
+    },
+    {
+      "byteLength": 3728,
+      "mediaType": "model/gltf-binary",
+      "path": "lod0.glb",
+      "role": "lod",
+      "sha256": "b453da6ff38cc91153714178357c693121bb9e5572816db6c6906f36cac34740"
+    },
+    {
+      "byteLength": 2424,
+      "mediaType": "model/gltf-binary",
+      "path": "lod1.glb",
+      "role": "lod",
+      "sha256": "bf86bacdc5b61d6e820037c3d5ca968767c994aaf21340bc9a31c07b2104eeb3"
+    }
+  ],
+  "baseline": {
+    "id": "fixture.skinned-limb@previous",
+    "sha256": null,
+    "source": "candidate"
+  },
+  "candidateSha256": "f0cd56db87efd843d601e53c73cf80c602f0db62e9a055ed6657cc0f0e5c5843",
+  "collision": {
+    "authority": "game",
+    "declaration": "proxies",
+    "path": null,
+    "proxies": [
+      {
+        "geometry": {
+          "center": [
+            0,
+            0.25,
+            0
+          ],
+          "halfHeight": 0.15,
+          "radius": 0.1
+        },
+        "id": "lower",
+        "shape": "capsule",
+        "space": "joint-local",
+        "target": "lower"
+      },
+      {
+        "geometry": {
+          "center": [
+            0,
+            0.25,
+            0
+          ],
+          "halfHeight": 0.15,
+          "radius": 0.1
+        },
+        "id": "upper",
+        "shape": "capsule",
+        "space": "joint-local",
+        "target": "upper"
+      }
+    ]
+  },
+  "evidence": {
+    "pose-deformation": {
+      "path": "evidence/pose-deformation.json",
+      "summary": "lod1 stays within 4 cm of lod0 at the sampled bend poses"
+    }
+  },
+  "frames": {
+    "coordinateSystem": "right-handed-y-up",
+    "origins": [
+      "root-joint"
+    ],
+    "unit": "meter"
+  },
+  "kind": "asset-tooling.production-candidate",
+  "lods": [
+    {
+      "bounds": {
+        "max": [
+          0.1,
+          1,
+          0.1
+        ],
+        "min": [
+          -0.1,
+          0,
+          -0.1
+        ]
+      },
+      "level": 0,
+      "materials": [
+        "skin"
+      ],
+      "path": "lod0.glb",
+      "switchDistanceM": null,
+      "triangles": 64,
+      "vertices": 40
+    },
+    {
+      "bounds": {
+        "max": [
+          0.1,
+          1,
+          0.1
+        ],
+        "min": [
+          -0.1,
+          0,
+          -0.1
+        ]
+      },
+      "level": 1,
+      "materials": [
+        "skin"
+      ],
+      "path": "lod1.glb",
+      "switchDistanceM": 15,
+      "triangles": 16,
+      "vertices": 12
+    }
+  ],
+  "logicalAssetId": "fixture.skinned-limb",
+  "producer": {
+    "processors": [
+      {
+        "id": "gltf-transform",
+        "version": "4.5.1"
+      }
+    ],
+    "receipts": [],
+    "repository": "moritzbrantner/asset-tooling",
+    "revision": "0000000000000000000000000000000000000000"
+  },
+  "profile": {
+    "config": {
+      "lodRatios": [
+        1,
+        0.25
+      ],
+      "poseSamples": [
+        {
+          "clip": "bend",
+          "timeSeconds": 0
+        },
+        {
+          "clip": "bend",
+          "timeSeconds": 0.5
+        }
+      ]
+    },
+    "configSha256": "a71559330aac0c9b110b6e866db90b0ec2482e09878a30a391dbe7f01b746c64",
+    "constraints": {
+      "animation": [
+        "skinned"
+      ],
+      "checks": [
+        "collision-declared",
+        "collision-shapes",
+        "lod-order",
+        "lod-reduction",
+        "material-names-stable",
+        "skin-present",
+        "sockets-present"
+      ],
+      "collision": {
+        "authority": "game",
+        "requirement": "declared",
+        "shapes": [
+          "box",
+          "capsule",
+          "sphere"
+        ],
+        "spaces": [
+          "joint-local"
+        ]
+      },
+      "evidence": [
+        "pose-deformation"
+      ],
+      "facets": [
+        "skinned"
+      ],
+      "lod": {
+        "minReductionPerLevel": 0.5,
+        "ratios": [
+          0.5,
+          0.2
+        ],
+        "strategy": "deformation-aware",
+        "unsupported": []
+      },
+      "materials": {
+        "maxCutout": null,
+        "maxOpaque": null,
+        "sameNameAcrossLevels": true
+      },
+      "origins": [
+        "root-joint"
+      ],
+      "profile": "asset-tooling-processing-profile-v1",
+      "sockets": "required"
+    },
+    "facets": [
+      "skinned"
+    ],
+    "sha256": "d41834cbf47240fe9d512fd1530e6abbad84a29e1fd25be78516a051412e6067"
+  },
+  "recipes": [
+    {
+      "path": "scripts/build-production-candidate-fixtures.ts",
+      "sha256": "e7a5311a0d4da94249073f6e57aad393665f668097b0c6aa01c5ed0fef7630fa"
+    }
+  ],
+  "review": {
+    "instructions": [
+      "Play 'bend' at lod0 and lod1 side by side; check the elbow keeps its volume and the hand socket stays on the wrist."
+    ],
+    "poses": [
+      {
+        "clip": "bend",
+        "timeSeconds": 0
+      },
+      {
+        "clip": "bend",
+        "timeSeconds": 0.5
+      }
+    ],
+    "views": [
+      {
+        "distanceM": 4,
+        "lod": 0
+      },
+      {
+        "distanceM": 15,
+        "lod": 1
+      }
+    ]
+  },
+  "rig": {
+    "animations": [
+      "bend"
+    ],
+    "joints": 2,
+    "skins": 1,
+    "sockets": [
+      "socket.hand"
+    ]
+  },
+  "schemaVersion": 1,
+  "sources": [],
+  "technicalChecks": [
+    {
+      "id": "collision-declared",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "collision-shapes",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-order",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-reduction",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "material-names-stable",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "skin-present",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "sockets-present",
+      "reason": null,
+      "status": "pass"
+    }
+  ]
+}
