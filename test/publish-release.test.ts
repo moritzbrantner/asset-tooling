@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import os from "node:os";
 import path from "node:path";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { sourceClosure } from "../scripts/source-closure.ts";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
@@ -22,6 +23,23 @@ async function build() {
 }
 
 describe("publish-release", () => {
+  test("release source closure includes external package families and unresolved dynamic imports", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "release-source-"));
+    try {
+      await writeFile(path.join(root, "package.json"), '{"name":"asset-tooling"}');
+      await writeFile(path.join(root, "entry.ts"), 'import "@scope/pkg/subpath"; import "node:fs"; import "./nested.ts";');
+      await writeFile(path.join(root, "nested.ts"), 'import "three"; await import(process.env.PLUGIN);');
+      const packages = new Set<string>();
+      expect(sourceClosure(["entry.ts"], root, packages)).toEqual(["entry.ts", "nested.ts"]);
+      expect(packages.has("@scope/pkg")).toBe(true);
+      expect(packages.has("three")).toBe(true);
+      expect(packages.has("*")).toBe(true);
+      expect(packages.has("node:fs")).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("no release is both rolling and manual, and an unknown release name is rejected", () => {
     for (const release of ROLLING_RELEASES) expect(MANUAL_RELEASES[release.name]).toBeUndefined();
     expect(() => rollingRelease("no-such-release")).toThrow();
