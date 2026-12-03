@@ -61,7 +61,7 @@ Every listed sha256 equals the provider's LFS sha256 at that revision. The Comfy
 Acquire the files of a profile with `acquire-file` ([model-acquisition.md](model-acquisition.md#single-file-acquisition-for-comfyui)): it downloads each pinned file alone at its commit, verifies size and sha256, places it atomically with a `.receipt.json`, and is a no-op for files already present. Keep the models outside Git:
 
 ```sh
-M=.artifacts/toolchain/comfy-workspace/ComfyUI/models
+M="$(mise run comfy:paths | jq -r .models)"
 python scripts/acquire-huggingface-model.py acquire-file --profile flux2-klein-4b --models-dir "$M"
 python scripts/acquire-huggingface-model.py acquire-file --profile z-image-turbo --models-dir "$M"
 ```
@@ -76,11 +76,10 @@ The prepared workflows and the per-model pins live in `review/warden-icons/` (`w
 
 ### Usage
 
-Start the managed ComfyUI (`bun run tools:setup --profile comfyui --gpu nvidia` first; FLUX.2 [klein] and Z-Image Turbo need a GPU in practice) on loopback:
+Start the managed ComfyUI (`mise run setup:comfyui:nvidia` first; FLUX.2 [klein] and Z-Image Turbo need a GPU in practice) on loopback:
 
 ```sh
-cd .artifacts/toolchain/comfy-workspace/ComfyUI
-.venv/bin/python main.py --listen 127.0.0.1 --port 8188 --disable-auto-launch
+mise run comfy:launch
 ```
 
 ```ts
@@ -92,8 +91,8 @@ const server = await probeComfyUiServer({ endpoint });
 const registration = createComfyUiImageGenerateRegistration({
   endpoint,
   server,
-  comfyuiCommit: "98cc0bf84b7cb1383654c5b402e7612d875d6d22", // from .artifacts/toolchain/comfyui-install.json
-  checkpointDirectory: ".artifacts/toolchain/comfy-workspace/ComfyUI/models/diffusion_models",
+  comfyuiCommit, // exact commit from the receipt path printed by mise run comfy:paths
+  checkpointDirectory, // active models/diffusion_models directory from mise run comfy:paths
 });
 const run = await runAssetOperation(root, registration, {
   inputs: { workflow }, // a stored workflow / application/json AssetRef (API format)

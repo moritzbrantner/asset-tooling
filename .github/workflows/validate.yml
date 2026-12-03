@@ -69,6 +69,8 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
       - name: Test and validate example contract
         run: bun run check
 
@@ -152,13 +154,22 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
+      - name: Resolve current stable Blender
+        id: blender-release
+        run: |
+          set -euo pipefail
+          bun scripts/install-blender.ts --resolve > "$RUNNER_TEMP/blender-release.json"
+          echo "sha256=$(bun -e 'console.log(JSON.parse(await Bun.file(process.argv[1]).text()).sha256)' "$RUNNER_TEMP/blender-release.json")" >> "$GITHUB_OUTPUT"
       - name: Cache the Blender archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/asset-tooling-blender-*.archive
-          key: blender-${{ hashFiles('adapters/blender/release.json') }}
-      - name: Install pinned Blender
-        run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
+          key: blender-${{ steps.blender-release.outputs.sha256 }}
+      - name: Install verified stable Blender
+        run: |
+          set -euo pipefail
+          BLENDER="$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender" --metadata "$RUNNER_TEMP/blender-release.json")"
+          echo "ASSET_TOOLING_BLENDER=$BLENDER" >> "$GITHUB_ENV"
       - name: Install latest stable FFmpeg
         env:
           GH_TOKEN: ${{ github.token }}

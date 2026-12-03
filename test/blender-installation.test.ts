@@ -47,3 +47,23 @@ test("Blender installation revalidates all files and reconciles drift from the p
     if (cache) await rm(cache, { force: true });
   }
 });
+
+
+test("stable Blender resolution selects numeric releases and exact publisher digests", async () => {
+  const { resolveBlender, stableSeries, stableVersions, archiveDigest } = await import("../scripts/install-blender.ts");
+  assert.deepEqual(stableSeries('<a href="Blender5.9/">5.9</a><a href="Blender5.10/">5.10</a><a href="Blender6.0-alpha/">alpha</a>'), ["5.10", "5.9"]);
+  assert.deepEqual(stableVersions('<a href="blender-5.10.2-linux-x64.tar.xz">a</a><a href="blender-5.10.10-linux-x64.tar.xz">b</a><a href="blender-5.10.11-rc-linux-x64.tar.xz">c</a>', "5.10"), ["5.10.10", "5.10.2"]);
+  const digest = "a".repeat(64);
+  const metadata: Record<string, string> = {
+    "https://download.blender.org/release/": '<a href="Blender5.10/">stable</a>',
+    "https://download.blender.org/release/Blender5.10/": '<a href="blender-5.10.10-linux-x64.tar.xz">archive</a>',
+    "https://download.blender.org/release/Blender5.10/blender-5.10.10.sha256": digest + "  blender-5.10.10-linux-x64.tar.xz\n",
+  };
+  const read = async (url: string) => { if (!(url in metadata)) throw new Error(url); return metadata[url]!; };
+  const resolved = await resolveBlender(undefined, read);
+  assert.equal(resolved.version, "5.10.10");
+  assert.equal(resolved.sha256, digest);
+  assert.deepEqual(await resolveBlender("5.10.10", read), resolved);
+  assert.throws(() => archiveDigest(digest + " other.tar.xz", "blender-5.10.10-linux-x64.tar.xz"), /Missing/);
+  await assert.rejects(resolveBlender("latest", read), /exact/);
+});

@@ -137,16 +137,27 @@ runs:
       shell: bash
       run: bun examples/maps-shortbread/build.ts acquire
     # scripts/install-blender.ts reuses a verified archive at /tmp/asset-tooling-blender-<sha256>.archive.
+    - name: Resolve current stable Blender
+      id: blender-release
+      if: inputs.blender == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        bun scripts/install-blender.ts --resolve > "$RUNNER_TEMP/blender-release.json"
+        echo "sha256=$(bun -e 'console.log(JSON.parse(await Bun.file(process.argv[1]).text()).sha256)' "$RUNNER_TEMP/blender-release.json")" >> "$GITHUB_OUTPUT"
     - name: Cache the Blender archive
       if: inputs.blender == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: /tmp/asset-tooling-blender-*.archive
-        key: blender-${{ hashFiles('adapters/blender/release.json') }}
-    - name: Install pinned Blender
+        key: blender-${{ steps.blender-release.outputs.sha256 }}
+    - name: Install verified stable Blender
       if: inputs.blender == 'true'
       shell: bash
-      run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
+      run: |
+        set -euo pipefail
+        BLENDER="$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender" --metadata "$RUNNER_TEMP/blender-release.json")"
+        echo "ASSET_TOOLING_BLENDER=$BLENDER" >> "$GITHUB_ENV"
     # #516, docs/cache.md#shared-cache-directory: every Blender release keeps its generation cache (the Blender
     # step outputs) between runs, so a merge that leaves the Blender backend, the recipes and their inputs alone
     # reuses every Blender step. The key prefix names the release, the Blender pin and the backend's scoped
@@ -157,7 +168,7 @@ runs:
       if: inputs.blender == 'true'
       env:
         RELEASE: ${{ inputs.release }}
-        BLENDER_PIN: ${{ hashFiles('adapters/blender/release.json') }}
+        BLENDER_PIN: ${{ steps.blender-release.outputs.sha256 }}
       shell: bash
       run: |
         set -euo pipefail

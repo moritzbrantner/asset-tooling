@@ -96,6 +96,166 @@ export function planEntry(release: RollingRelease): PlanEntry {
   };
 }
 
+// Bun executes the release scripts directly; tsc and declaration packages are only
+// used for typechecking. Other devDependencies can participate in asset generation.
+// Nested lock entries for runtime packages (e.g. @types/three/meshoptimizer) are
+// deliberately NOT exempted, even when they are dependencies of a type package.
+const TYPECHECK_ONLY = /^(?:@types\/[^/]+|bun-types|undici-types|typescript|@typescript\/typescript-[a-z0-9-]+)$/;
+type JsonObject = Record<string, unknown>;
+
+function object(value: unknown): JsonObject {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("expected object");
+  return value as JsonObject;
+}
+
+function withoutTypecheckPackages(value: unknown): JsonObject {
+  return Object.fromEntries(Object.entries(object(value)).filter(([name]) => !TYPECHECK_ONLY.test(name)));
+}
+
+function withoutTypecheckDevDependencies(value: unknown): JsonObject {
+  const { devDependencies, ...rest } = object(value);
+  return { ...rest, devDependencies: withoutTypecheckPackages(devDependencies ?? {}) };
+}
+
+function releaseDependencyState(manifestText: string, lockText: string): unknown {
+  const manifest = withoutTypecheckDevDependencies(JSON.parse(manifestText));
+  const { packages, workspaces, ...rest } = object(Bun.JSONC.parse(lockText));
+  // This optimization is only proved for the existing single-workspace text lock.
+  const workspace = object(workspaces);
+  if (rest.lockfileVersion !== 2 || Object.keys(workspace).length !== 1 || !("" in workspace)) throw new Error("unsupported lockfile");
+  return { manifest, lock: { ...rest, workspaces: { "": withoutTypecheckDevDependencies(workspace[""]) }, packages: withoutTypecheckPackages(packages) } };
+}
+
+/** Unknown formats, resolution changes outside the type-only set, and non-development
+ * manifest edits keep the conservative rebuild behavior. Validation still typechecks. */
+export function typecheckOnlyDependencyChange(beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string): boolean {
+  try {
+    return Bun.deepEquals(releaseDependencyState(beforeManifest, beforeLock), releaseDependencyState(afterManifest, afterLock), true);
+  } catch {
+    return false;
+  }
+}
+
+// Compare every resolution (including nested copies) by package family. Following
+// reverse dependency edges in both snapshots deliberately over-matches ambiguous
+// peer/optional resolutions instead of guessing Bun's physical hoisting layout.
+const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] as const;
+
+function splitDependencies(value: unknown): { rest: JsonObject; groups: Record<string, JsonObject> } {
+  const rest = { ...object(value) };
+  const groups: Record<string, JsonObject> = {};
+  for (const key of DEPENDENCY_FIELDS) {
+    groups[key] = object(rest[key] ?? {});
+    delete rest[key];
+  }
+  return { rest, groups };
+}
+
+function packageFamily(entry: unknown): string {
+  if (!Array.isArray(entry) || typeof entry[0] !== "string") throw new Error("unsupported lock entry");
+  const name = /^(@[\w.-]+\/[\w.-]+|[\w.-]+)@\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.exec(entry[0])?.[1];
+  if (!name) throw new Error("unsupported package identity");
+  return name;
+}
+
+/** Undefined means that a safe scope could not be established; rebuild conservatively. */
+export function changedDependencyFamilies(beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string): Set<string> | undefined {
+  try {
+    const changed = new Set<string>();
+    const parents = new Map<string, Set<string>>();
+    const parse = (manifestText: string, lockText: string) => {
+      const manifest = splitDependencies(JSON.parse(manifestText));
+      const { packages, workspaces, ...rest } = object(Bun.JSONC.parse(lockText));
+      const workspace = object(workspaces);
+      if (rest.lockfileVersion !== 2 || Object.keys(workspace).length !== 1 || !("" in workspace)) throw new Error("unsupported lockfile");
+      return { manifest, workspace: splitDependencies(workspace[""]), header: rest, packages: object(packages) };
+    };
+    const before = parse(beforeManifest, beforeLock), after = parse(afterManifest, afterLock);
+    const same = (a: unknown, b: unknown) => Bun.deepEquals(a, b, true);
+    if (!same(before.header, after.header) || !same(before.manifest.rest, after.manifest.rest) || !same(before.workspace.rest, after.workspace.rest)) return undefined;
+    const compareGroups = (a: Record<string, JsonObject>, b: Record<string, JsonObject>) => {
+      for (const key of DEPENDENCY_FIELDS) {
+        const old = a[key]!, next = b[key]!;
+        for (const name of new Set([...Object.keys(old), ...Object.keys(next)])) {
+          if (!same(old[name], next[name])) changed.add(name);
+        }
+      }
+    };
+    compareGroups(before.manifest.groups, after.manifest.groups);
+    compareGroups(before.workspace.groups, after.workspace.groups);
+    for (const key of new Set([...Object.keys(before.packages), ...Object.keys(after.packages)])) {
+      const old = before.packages[key], next = after.packages[key];
+      if (!same(old, next)) {
+        if (old !== undefined) changed.add(packageFamily(old));
+        if (next !== undefined) changed.add(packageFamily(next));
+      }
+    }
+    for (const snapshot of [before, after]) {
+      for (const [key, entry] of Object.entries(snapshot.packages)) {
+        const parent = packageFamily(entry);
+        if (key !== parent && !key.endsWith("/" + parent)) throw new Error("ambiguous package alias");
+        const { groups } = splitDependencies((entry as unknown[])[2] ?? {});
+        for (const group of Object.values(groups)) {
+          for (const name of Object.keys(group)) {
+            const set = parents.get(name) ?? new Set<string>();
+            set.add(parent);
+            parents.set(name, set);
+          }
+        }
+      }
+    }
+    const queue = [...changed];
+    while (queue.length) {
+      for (const parent of parents.get(queue.pop()!) ?? []) {
+        if (!changed.has(parent)) { changed.add(parent); queue.push(parent); }
+      }
+    }
+    return changed;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Share the existing source-closure walker with CI; include package data used by
+ * the common release packer, budget check and game-loader acceptance. */
+export function planDependencyChanges(changed: string[], beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string, root = ROOT): PlanEntry[] {
+  const withoutDependencies = changed.filter(file => file !== "package.json" && file !== "bun.lock");
+  if (typecheckOnlyDependencyChange(beforeManifest, beforeLock, afterManifest, afterLock)) return plan(withoutDependencies, root);
+  const families = changedDependencyFamilies(beforeManifest, beforeLock, afterManifest, afterLock);
+  if (!families) return plan(changed, root);
+  if (families.size === 0) return plan(withoutDependencies, root);
+  try {
+    const shared = new Set<string>(["playwright", "@playwright/test"]);
+    sourceClosure(["scripts/pack-asset-bundle.ts", "scripts/report-kit-costs.ts", "scripts/prepare-release.ts", "scripts/check-game-loaders.ts", "scripts/game-loaders/web-check.ts"], root, shared);
+    const selected = new Set(plan(withoutDependencies, root).map(entry => entry.release));
+    for (const release of ROLLING_RELEASES) {
+      const external = new Set(shared);
+      const entries = [release.script];
+      if (release.name === "maps-shortbread") entries.push("examples/maps-shortbread/build.ts");
+      sourceClosure(entries, root, external);
+      if (external.has("*") || [...families].some(name => external.has(name))) selected.add(release.name);
+    }
+    return ROLLING_RELEASES.filter(release => selected.has(release.name)).map(planEntry);
+  } catch {
+    return plan(changed, root);
+  }
+}
+
+async function releasePlanAtBase(changed: string[] | "all", base?: string): Promise<PlanEntry[]> {
+  if (changed === "all" || !changed.some(file => file === "package.json" || file === "bun.lock") || !base || !/^[0-9a-f]{40}$/i.test(base)) return plan(changed);
+  const previous = (file: string) => spawnSync("git", ["show", base + ":" + file], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  try {
+    const manifest = previous("package.json"), lock = previous("bun.lock");
+    if (manifest.status === 0 && lock.status === 0) {
+      return planDependencyChanges(changed, manifest.stdout, lock.stdout,
+        await readFile(path.join(ROOT, "package.json"), "utf8"), await readFile(path.join(ROOT, "bun.lock"), "utf8"));
+    }
+  } catch {
+    // Missing or unreadable baseline: preserve all original changed paths.
+  }
+  return plan(changed);
+}
+
 /** The releases whose sources `changed` touches, or all of them when the change set is unknown. */
 export function plan(changed: string[] | "all", root = ROOT): PlanEntry[] {
   return ROLLING_RELEASES
@@ -359,10 +519,10 @@ async function main(args: string[]): Promise<number> {
     console.log(JSON.stringify([planEntry(release)]));
     return 0;
   }
-  if (command === "plan" && rest[0] === "--changed" && rest[1] && rest.length === 2) {
+  if (command === "plan" && rest[0] === "--changed" && rest[1] && (rest.length === 2 || (rest.length === 4 && rest[2] === "--base" && rest[3]))) {
     const text = await readFile(rest[1], "utf8");
     const changed = text.trim() === "*" ? "all" : text.split("\n").map((line) => line.trim()).filter(Boolean);
-    console.log(JSON.stringify(plan(changed)));
+    console.log(JSON.stringify(await releasePlanAtBase(changed, rest[3])));
     return 0;
   }
   if (command === "build" && rest.length === 2) {
@@ -377,7 +537,7 @@ async function main(args: string[]): Promise<number> {
   if (command === "publish" && (rest.length === 2 || (rest.length === 3 && rest[2] === "--dry-run"))) {
     return publish(rest[0]!, rest[1]!, rest[2] === "--dry-run");
   }
-  console.error("Usage: bun scripts/publish-release.ts plan --changed <file> | plan --release <name> | build <release> <out> | budget <release> <out> | publish <release> <out> [--dry-run]");
+  console.error("Usage: bun scripts/publish-release.ts plan --changed <file> [--base <commit>] | plan --release <name> | build <release> <out> | budget <release> <out> | publish <release> <out> [--dry-run]");
   return 2;
 }
 

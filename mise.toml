@@ -1,8 +1,7 @@
 # Every tool the builds, tests and helper scripts use, for contributors and coding agents:
 #   mise install && mise run setup
-# Tools track the latest stable release; the committed lockfiles keep dependency resolution frozen. Blender
-# stays at the exact release adapters/blender/release.json pins (recipes record it), installed by
-# scripts/install-blender.ts under the ignored .artifacts/; FFmpeg comes from scripts/install-ffmpeg.ts.
+# Tools track the latest stable release; the committed lockfiles keep dependency resolution frozen.
+# Blender and FFmpeg use the verified upstream stable-release installers under scripts/.
 [tools]
 bun = "latest"
 python = "latest"
@@ -20,10 +19,10 @@ ASSET_TOOLING_BLENDER = "{{ exec(command='python3 ' ~ config_root ~ '/scripts/bl
 
 [tasks."setup:core"]
 description = "Bun dependencies (frozen lockfile) and the Python validation requirements"
-run = ["bun install --frozen-lockfile", "uv pip install --requirement requirements-validation.txt"]
+run = ["python3 scripts/setup-tools.py setup --profile core", "uv pip install --requirement requirements-validation.txt"]
 
 [tasks."setup:blender"]
-description = "The pinned Blender release under .artifacts/toolchain/blender (ASSET_TOOLING_BLENDER)"
+description = "The current stable Blender under .artifacts/toolchain/blender (ASSET_TOOLING_BLENDER)"
 run = "bun scripts/install-blender.ts .artifacts/toolchain/blender"
 
 [tasks."setup:ffmpeg"]
@@ -31,5 +30,33 @@ description = "The latest stable FFmpeg build; prints the directory to put on PA
 run = "bun scripts/install-ffmpeg.ts"
 
 [tasks.setup]
-description = "Everything beyond `mise install` except ComfyUI (python3 scripts/setup-tools.py setup --profile comfyui)"
+description = "Core dependencies and Blender; ComfyUI and FFmpeg are opt-in"
 depends = ["setup:core", "setup:blender"]
+
+[tasks."setup:previews"]
+description = "Install managed preview tools (requires host FFmpeg on PATH)"
+run = "python3 scripts/setup-tools.py setup --profile previews"
+
+[tasks."setup:comfyui:cpu"]
+description = "Set up the managed ComfyUI CPU profile"
+run = "python3 scripts/setup-tools.py setup --profile comfyui --gpu cpu"
+
+[tasks."setup:comfyui:nvidia"]
+description = "Set up the managed ComfyUI NVIDIA profile"
+run = "python3 scripts/setup-tools.py setup --profile comfyui --gpu nvidia"
+
+[tasks.doctor]
+description = "Read-only toolchain diagnostics"
+run = "python3 scripts/setup-tools.py doctor --profile all --json"
+
+[tasks."comfy:paths"]
+description = "Paths and receipt for the active verified ComfyUI installation"
+run = "python3 scripts/setup-tools.py comfy-paths"
+
+[tasks."comfy:launch"]
+description = "Launch the active local ComfyUI server on loopback"
+run = "python3 scripts/setup-tools.py comfy-launch"
+
+[tasks."comfy:mcp"]
+description = "Run the active local ComfyUI MCP server"
+run = "python3 scripts/setup-tools.py comfy-mcp"

@@ -69,14 +69,23 @@ jobs:
 
       # Same verified-archive cache as validate.yml: download.blender.org refuses repeated
       # runner downloads (HTTP 403), and installPinnedBlender reads this cache before fetching.
+      - name: Resolve current stable Blender
+        id: blender-release
+        run: |
+          set -euo pipefail
+          bun scripts/install-blender.ts --resolve > "$RUNNER_TEMP/blender-release.json"
+          echo "sha256=$(bun -e 'console.log(JSON.parse(await Bun.file(process.argv[1]).text()).sha256)' "$RUNNER_TEMP/blender-release.json")" >> "$GITHUB_OUTPUT"
       - name: Cache the Blender archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/asset-tooling-blender-*.archive
-          key: blender-${{ hashFiles('adapters/blender/release.json') }}
+          key: blender-${{ steps.blender-release.outputs.sha256 }}
 
-      - name: Install pinned Blender
-        run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
+      - name: Install verified stable Blender
+        run: |
+          set -euo pipefail
+          BLENDER="$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender" --metadata "$RUNNER_TEMP/blender-release.json")"
+          echo "ASSET_TOOLING_BLENDER=$BLENDER" >> "$GITHUB_ENV"
 
       - name: Acquire pinned Sapling recipe input
         run: |
