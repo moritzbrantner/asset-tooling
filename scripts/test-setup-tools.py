@@ -931,5 +931,18 @@ class CurrentComfyResolutionTest(unittest.TestCase):
         with self.assertRaises(setup.SetupError):
             setup.stable_comfy_packages(report)
 
+    def test_failed_upgrade_preserves_previous_selection(self):
+        with tempfile.TemporaryDirectory() as directory, host():
+            root = Path(directory)
+            write_fixture(root)
+            selection = setup.comfy_selection(root)
+            selection.parent.mkdir(parents=True, exist_ok=True)
+            selection.write_text("previous selection", encoding="utf8")
+            with patch.object(setup, "resolve_comfy_manifest", return_value=setup.pins(root)), \
+                 patch.object(setup.Toolchain, "setup_comfy", side_effect=setup.SetupError("new runtime failed")):
+                with self.assertRaisesRegex(setup.SetupError, "new runtime failed"):
+                    setup.setup_current_comfy(root, "cpu")
+            self.assertEqual(selection.read_text(encoding="utf8"), "previous selection")
+
 if __name__ == "__main__":
     unittest.main()
