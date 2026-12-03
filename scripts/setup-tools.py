@@ -538,8 +538,12 @@ def comfy_selection(root: Path) -> Path:
     return root / ".artifacts" / "toolchain" / "comfyui-current.json"
 
 
-def resolved_comfy(root: Path, manifest: dict, gpu: str) -> Toolchain:
-    if gpu not in ("cpu", "nvidia") or manifest.get("schemaVersion") != 1:
+def comfy_python_identity() -> str:
+    return cpu_torch_platform_key() + ":" + platform.python_implementation() + ":" + platform.python_version()
+
+
+def resolved_comfy(root: Path, manifest: dict, gpu: str, python_identity: str) -> Toolchain:
+    if gpu not in ("cpu", "nvidia") or not isinstance(manifest, dict) or manifest.get("schemaVersion") != 1 or not isinstance(python_identity, str):
         raise SetupError("Invalid managed ComfyUI profile")
     comfy = manifest["comfyui"]
     if not re.fullmatch(r"[0-9a-f]{40}", comfy.get("commit", "")):
@@ -549,7 +553,7 @@ def resolved_comfy(root: Path, manifest: dict, gpu: str) -> Toolchain:
             raise SetupError("Invalid resolved " + package)
     validate_cpu_torch(comfy.get("cpuTorch"))
     identity = hashlib.sha256(json.dumps({"manifest": manifest, "gpu": gpu,
-                                         "python": cpu_torch_platform_key()}, sort_keys=True).encode()).hexdigest()
+                                         "python": python_identity}, sort_keys=True).encode()).hexdigest()
     storage = root / ".artifacts" / "toolchain" / "comfy-installations" / identity
     toolchain = Toolchain(root, manifest=manifest, storage=storage)
     toolchain.safe_storage()
@@ -564,9 +568,11 @@ def active_comfy(root: Path) -> Toolchain:
     if not selection.exists():
         return Toolchain(root)  # legacy exact installation remains readable
     state = json.loads(selection.read_text(encoding="utf8"))
-    tc = resolved_comfy(root, state["manifest"], state["gpu"])
+    if not isinstance(state, dict) or state.get("schemaVersion") != 1:
+        raise SetupError("Invalid managed ComfyUI selection")
+    tc = resolved_comfy(root, state["manifest"], state["gpu"], state["python"])
     if tc.storage.name != state.get("identity"):
-        raise SetupError("Managed ComfyUI selection identity mismatch (Python may have changed; re-run setup)")
+        raise SetupError("Managed ComfyUI selection identity mismatch")
     return tc
 
 
@@ -580,14 +586,15 @@ def setup_current_comfy(root: Path, gpu: str) -> Toolchain:
     selection = comfy_selection(root)
     if selection.is_symlink():
         raise SetupError("Refusing symlinked ComfyUI selection")
-    tc = resolved_comfy(root, resolve_comfy_manifest(root), gpu)
+    python_identity = comfy_python_identity()
+    tc = resolved_comfy(root, resolve_comfy_manifest(root), gpu, python_identity)
     tc.setup_comfy(gpu)
     ready, message = tc.comfy_status(gpu)
     if not ready:
         raise SetupError(message)
     # Commit the selection only after the new isolated environment passes its checks.
     # Older installs, models and custom nodes stay untouched.
-    state = {"schemaVersion": 1, "identity": tc.storage.name, "manifest": tc.manifest, "gpu": gpu}
+    state = {"schemaVersion": 1, "identity": tc.storage.name, "manifest": tc.manifest, "gpu": gpu, "python": python_identity}
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf8", dir=selection.parent,
                                      prefix=".comfy-current-", delete=False) as handle:
         temp = Path(handle.name)
@@ -651,7 +658,7 @@ def main() -> int:
             for name, result in results.items():
                 print(f"{name}: {'ready' if result['ready'] else 'missing'} — {result['message']}")
         return 0 if all(result["ready"] for result in results.values()) else 1
-    except (SetupError, OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+    except (SetupError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
         if args.json:
             print(json.dumps({"schemaVersion": 1, "error": str(exc)}))
         else:
