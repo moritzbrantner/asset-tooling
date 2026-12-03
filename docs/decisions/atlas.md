@@ -288,6 +288,14 @@ Blind geometry scripts plus full rebuilds of every Blender job per tweak made ea
 2. **Incremental builds.** Rebuild only what changed: Blender step outputs are reused by spec hash (the generation cache, [cache.md](../cache.md)), so rebuild into the same output directory instead of a fresh one. A review build may limit itself to the one variant under review.
 3. **Live Blender for shaping.** Shape and inspect interactively in a running Blender through the Blender MCP add-on (the owner starts Blender and its MCP server). The scripted recipe stays the reproducible build; changes found interactively go back into the recipe.
 4. **Light review loop.** Iterate with quick single renders. Run the full browser suite and the review sheets only before merge.
+#### Decision 5.1.8 — Current stable authoring toolchains without manual version churn
+
+**Approved by owner:** 2026-12-03 (maintenance discussion).
+
+Use the latest stable Bun and Blender for ordinary development, CI and new asset authoring. Prefer automatically resolving current stable Blender during explicit tool setup instead of maintaining a manually bumped repository-wide release version. Keep acquisition separate from generation, verify the downloaded archive against authoritative release integrity evidence, and record the actual resolved tool identity in new specs, receipts and cache keys. Existing exact-version replay contracts remain exact; do not silently substitute a different runtime when verifying an older receipt. Type definitions and other project dependencies stay in the declared dependency graph and receive ordinary dependency automation updates; the committed lockfile remains the source for frozen installation, not a manually maintained toolchain-version list.
+
+This decision sets the toolchain direction; the existing Blender manifest, installation, recipe-source and CI paths still require migration before current-stable resolution is implemented.
+
 ## 6. Shared source acquisition
 
 ### 6.1. Sources without a stable download URL
