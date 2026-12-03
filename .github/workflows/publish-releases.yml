@@ -47,7 +47,7 @@ jobs:
             else
               git diff --name-only "$BEFORE" "$GITHUB_SHA" > "$RUNNER_TEMP/changed"
             fi
-            matrix=$(bun scripts/publish-release.ts plan --changed "$RUNNER_TEMP/changed")
+            matrix=$(bun scripts/publish-release.ts plan --changed "$RUNNER_TEMP/changed" --base "$BEFORE")
           fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "Releases to rebuild: $matrix"
