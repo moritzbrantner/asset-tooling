@@ -7,13 +7,12 @@ import { spawnSync } from "node:child_process";
 import { getBackend } from "../../../src/backends.js";
 import { generateAsset, validateSpec, verifyAsset } from "../../../src/core.js";
 import { sha256File, sha256Text } from "../../../src/hash.js";
+import { readBlenderVersion } from "../../../src/blender-recipe-source.js";
 
 // Blender round trips run only where a Blender executable is configured, e.g. the Validate
 // workflow's pinned install. Contract validation below needs no Blender.
 const blenderConfigured = Boolean(process.env.ASSET_TOOLING_BLENDER);
-const BLENDER_VERSION: string = JSON.parse(
-  await readFile(new URL("../../../adapters/blender/release.json", import.meta.url), "utf8"),
-).version;
+const BLENDER_VERSION = await readBlenderVersion();
 
 const CUBE_SCRIPT = `import bpy
 
