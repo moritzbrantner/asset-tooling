@@ -45,13 +45,13 @@ Before authoring or refining visual content, consult [`docs/style-references/REA
 
 ## Local tool setup
 
-`mise install && mise run setup` installs the tools `mise.toml` lists at their latest stable releases (no exact Bun pin; the lockfiles stay frozen), the Python requirements into `.venv` and the pinned Blender (`ASSET_TOOLING_BLENDER`). Use `mise run doctor` for read-only local tooling diagnostics and `mise run setup:comfyui:cpu` or `mise run setup:comfyui:nvidia` for explicit ComfyUI setup; mise delegates to the existing helpers. Runtime/model acquisition and visual approval are separate from setup; see `docs/local-tool-setup.md`.
+`mise install && mise run setup` installs the tools `mise.toml` lists at their latest stable releases (no exact Bun pin; the lockfiles stay frozen), the Python requirements into `.venv` and the current stable Blender (`ASSET_TOOLING_BLENDER`). Use `mise run doctor` for read-only local tooling diagnostics and `mise run setup:comfyui:cpu` or `mise run setup:comfyui:nvidia` for explicit ComfyUI setup; mise delegates to the existing helpers. Runtime/model acquisition and visual approval are separate from setup; see `docs/local-tool-setup.md`.
 
 ## Validation
 
 Run `bun install --frozen-lockfile` during setup, then `bun run check` for the ordinary deterministic gate. It validates catalog and storage-manifest structure without hydrating the whole LFS corpus.
 
-While iterating, run the affected files with `bun test <file>` rather than the whole suite. Tests that spawn Blender run only with `BLENDER_TESTS=1` and `ASSET_TOOLING_BLENDER` set (use the Blender release pinned in [`adapters/blender/release.json`](adapters/blender/release.json); snap Blender needs `TMPDIR` under `$HOME`); otherwise they skip. The hosted `blender-script` job sets both. Put a test that spawns Blender under `test/blender/kits` (bundle builders) or `test/blender/recipes` (everything else), and a test that needs `ASSET_TOOLING_REQUIRE_HYDRATED_STORAGE=1` under `test/hydrated`. CI runs each directory whole, so no workflow edit is needed.
+While iterating, run the affected files with `bun test <file>` rather than the whole suite. Tests that spawn Blender run only with `BLENDER_TESTS=1` and `ASSET_TOOLING_BLENDER` set (use `mise run setup:blender` for the current stable release; select an exact older executable only for historical replay; snap Blender needs `TMPDIR` under `$HOME`); otherwise they skip. The hosted `blender-script` job sets both. Put a test that spawns Blender under `test/blender/kits` (bundle builders) or `test/blender/recipes` (everything else), and a test that needs `ASSET_TOOLING_REQUIRE_HYDRATED_STORAGE=1` under `test/hydrated`. CI runs each directory whole, so no workflow edit is needed.
 
 Run `bun run catalog:storage:verify` from a Git LFS-hydrated checkout when changing canonical payload storage. Hosted `Validate / canonical-storage` additionally runs `git lfs fsck` and verifies every hydrated payload against its catalog SHA-256 and byte length.
 
