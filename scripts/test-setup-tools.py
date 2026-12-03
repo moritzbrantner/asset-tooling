@@ -912,5 +912,24 @@ class CpuTorchSetupTests(unittest.TestCase):
                 self.assertTrue(ready, message)
 
 
+
+class CurrentComfyResolutionTest(unittest.TestCase):
+    def test_stable_release_uses_peeled_commit(self):
+        release = {"draft": False, "prerelease": False, "tag_name": "v1.2.3"}
+        refs = "a" * 40 + "\trefs/tags/v1.2.3\n" + "b" * 40 + "\trefs/tags/v1.2.3^{}\n"
+        self.assertEqual(setup.stable_comfy_commit(release, refs), "b" * 40)
+        with self.assertRaises(setup.SetupError):
+            setup.stable_comfy_commit(dict(release, prerelease=True), refs)
+        with self.assertRaises(setup.SetupError):
+            setup.stable_comfy_commit(release, "")
+
+    def test_cli_mcp_are_resolved_as_stable_pair(self):
+        report = {"install": [{"metadata": {"name": "comfy_cli", "version": "2.0.0"}},
+                              {"metadata": {"name": "comfy-mcp", "version": "1.1.0"}}]}
+        self.assertEqual(setup.stable_comfy_packages(report), {"comfy-cli": "2.0.0", "comfy-mcp": "1.1.0"})
+        report["install"][0]["metadata"]["version"] = "2.0.0rc1"
+        with self.assertRaises(setup.SetupError):
+            setup.stable_comfy_packages(report)
+
 if __name__ == "__main__":
     unittest.main()
