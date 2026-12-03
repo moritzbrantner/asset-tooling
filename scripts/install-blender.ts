@@ -78,7 +78,8 @@ async function managedInstall(directory: string, release: ResolvedRelease): Prom
   const destination = path.resolve(directory);
   // Keep old installations independently addressable. Never replace an unrelated
   // directory or mutate the checkout's historical release pin.
-  if (destination === process.cwd() || destination === path.parse(destination).root) throw new Error("Unsafe Blender storage");
+  const relative = path.relative(destination, process.cwd());
+  if (relative === "" || (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep))) throw new Error("Unsafe Blender storage");
   await mkdir(destination, { recursive: true });
   if (!(await lstat(destination)).isDirectory()) throw new Error("Blender storage must be a real directory");
   const current = path.join(destination, "current");
