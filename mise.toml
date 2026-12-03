@@ -49,3 +49,15 @@ run = "python3 scripts/setup-tools.py setup --profile comfyui --gpu nvidia"
 [tasks.doctor]
 description = "Read-only toolchain diagnostics"
 run = "python3 scripts/setup-tools.py doctor --profile all --json"
+
+[tasks."comfy:paths"]
+description = "Paths and receipt for the active verified ComfyUI installation"
+run = "python3 scripts/setup-tools.py comfy-paths"
+
+[tasks."comfy:launch"]
+description = "Launch the active local ComfyUI server on loopback"
+run = "python3 scripts/setup-tools.py comfy-launch"
+
+[tasks."comfy:mcp"]
+description = "Run the active local ComfyUI MCP server"
+run = "python3 scripts/setup-tools.py comfy-mcp"
