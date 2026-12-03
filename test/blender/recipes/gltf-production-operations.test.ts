@@ -5,6 +5,7 @@ import path from "node:path";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { NodeIO } from "@gltf-transform/core";
+import { readBlenderVersion } from "../../../src/blender-recipe-source.js";
 import { resolveAssetObject, storeAssetObject } from "../../../src/asset-store.js";
 import { executeGltfImportOperation } from "../../../src/gltf-import-operations.js";
 import {
@@ -111,7 +112,7 @@ test.skipIf(!process.env.ASSET_TOOLING_BLENDER)("independent Blender pose oracle
     await writeFile(sourcePath, await resolveAssetObject(root, source));
     const candidate = await resolveAssetObject(root, output);
     await writeFile(candidatePath, candidate);
-    const { version } = JSON.parse(await readFile(new URL("../../../adapters/blender/release.json", import.meta.url), "utf8"));
+    const version = await readBlenderVersion(process.env.ASSET_TOOLING_BLENDER);
     const compare = () => spawnSync(process.env.ASSET_TOOLING_BLENDER!, [
       "--background", "--factory-startup", "--python-exit-code", "1", "--python",
       path.resolve(import.meta.dir, "../../../scripts/compare-gltf-poses.py"), "--",
