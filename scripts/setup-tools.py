@@ -633,7 +633,7 @@ def main() -> int:
             state = json.loads(tc.receipt.read_text(encoding="utf8"))
             if args.action == "comfy-launch":
                 executable = str(tc.runtime_python(state["runtimeEnvironment"]))
-                command = [executable, str(tc.comfy_repo / "main.py"), "--listen", "127.0.0.1"]
+                command = [executable, str(tc.comfy_repo / "main.py"), "--listen", "127.0.0.1", "--port", "8188", "--disable-auto-launch"]
                 if state["gpu"] == "cpu":
                     command.append("--cpu")
                 return subprocess.call(command, cwd=tc.comfy_repo)
