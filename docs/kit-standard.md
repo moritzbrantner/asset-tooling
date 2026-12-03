@@ -1,10 +1,10 @@
 # Kit standard
 
-How to build an asset kit, so a work-loop worker can take one issue and finish one kit without further instructions. The target scale is high graphics at 60 FPS on an RTX 3060 Ti, with about 10 kits in an area.
+How to build an asset kit with independently usable build, test and release boundaries. The target scale is high graphics at 60 FPS on an RTX 3060 Ti, with about 10 kits in an area.
 
-## One issue, one kit
+## Kit scope and consumer ownership
 
-- **One GitHub issue describes exactly one kit**, built from [the kit issue template](../.github/ISSUE_TEMPLATE/kit.md). A worker takes one issue, on one branch, and opens one PR that ships one rolling release. If an issue describes two kits, split it before starting.
+- Use [the kit issue template](../.github/ISSUE_TEMPLATE/kit.md) to describe the affected kits. Keep each kit independently buildable and publishable; related changes can share an issue, branch and PR.
 - **A kit doesn't place itself in a game.** Don't change a consumer repository, and don't add the kit to `consumers.json` until a consumer really uses it. Note what a consumer would need on the issue instead. Placement and gameplay belong to the game (mmorpg#683).
 - **A new kit can merge once CI passes**, because nothing uses it yet. Review images go in the PR, and the owner reviews them in their own time and asks for replacements (Decision 7.1.4). If the issue's `Review` field says `mockup first`, stop after the mockup and ask.
 - **Changing a kit a game already uses is different.** Renaming materials or entries, or moving to an atlas, can break the game. Outpost's wear shader, for example, depends on its material names. Coordinate that with the consumer first.
@@ -56,7 +56,7 @@ The owner decided on 2026-11-11 (#567), based on the [limestone-rocks surface tr
 - **Layered** for scatter-scale natural stone: rocks, scree, cliffs and river stones. Ship the meshes with per-vertex surface masks over the shared tileable material library, as `limestone-rocks --surface layered` does. Weathering levels are mask thresholds, not extra atlases. If a kit needs its strata back, it may add one small normal map per piece.
 - **Baked** for hero and modular pieces seen close up, such as monuments and buildings, and for foliage cards.
 
-A layered kit needs the game's blend shader (mmorpg#732) before a game can use it. Until a game has it, a kit that game already uses stays baked; switching it is a coordinated consumer change (see [One issue, one kit](#one-issue-one-kit)).
+A layered kit needs the game's blend shader (mmorpg#732) before a game can use it. Until a game has it, a kit that game already uses stays baked; switching it is a coordinated consumer change (see [Kit scope and consumer ownership](#kit-scope-and-consumer-ownership)).
 
 ### Geometry and LODs
 
@@ -98,7 +98,7 @@ Generated surfaces should follow how the real thing is made. Weird proportions a
 - **Decimating a very dense mesh collapses it.** Size a sculpt's grid from the object (`CELL` in `cliff_outcrop.py`), and test the result: bounds can look right while the body is gone, so check enclosed volume.
 - **Atlas UVs.** Move faces by whole repeats so neighbours stay continuous, and fail the build when a face doesn't fit its cell. Split long faces at repeat boundaries.
 - **Material names in live Blender.** An appended placeholder can take the name of the finished material; rename it first.
-- **Determinism.** Seed all randomness (`numpy.random.RandomState`, not Python's global state), and build twice to compare tars.
+- **Determinism.** Seed randomness where required by the recipe. Repeat builds to compare bytes only for operations explicitly promising exact reproducibility (Atlas Decisions 7.1.2 and 7.1.4).
 - **Live Blender is shared.** Work in a new scene, never change or delete other scenes (they may be unsaved), and switch the window back afterwards.
 
 ## Wiring it in
@@ -106,19 +106,18 @@ Generated surfaces should follow how the real thing is made. Weird proportions a
 1. **Build script:** `scripts/build-<kit>.ts` using `src/kit-bundle.ts` and `runKitCli`.
 2. **Release:** add `releases/<release>.json` with its `script` and the `blender`, `lfs` and `ktx` flags it needs, plus its `budget`. Don't edit `scripts/publish-release.ts` or `scripts/report-kit-costs.ts`: they read every file there, and CI then plans only this kit's tests and release (#574).
 3. **Test:** under `test/blender/kits`, building the kit and checking the bundle, grid, openings, collision, LODs and cost limit. A slow kit, or one needing canonical LFS payloads, gets its own suite: a `test/blender/<suite>/` directory with a `suite.json` naming its `lfs` globs, `timeout` in minutes and `ktx`. Don't edit `scripts/ci-plan.ts`; a change there reruns every suite.
-4. **Docs:** `docs/<kit>.md` and one README line, covering what it contains, its frames, and how to edit it.
+4. **Docs:** `docs/<kit>.md` covering what the kit contains, its frames, and how to edit it.
 5. **Review images:** a game-camera render, one close-up and an overview, as small JPEGs in `review/<kit>/`, shown in the PR. Use the 12 m, 0.42 rad pitch, 50° FOV Greyhaven camera for mmorpg kits. A passing test doesn't prove good-looking art.
 
 Run the kit's test and `bun run check` before opening the PR. CI publishes the rolling release when the PR merges.
 
 ## Done means
 
-- [ ] One kit, one release, one PR
+- [ ] Each affected kit is independently buildable and publishable
 - [ ] One opaque plus one cut-out material at most, or the issue says why not
 - [ ] All textures KTX2, with an atlas
 - [ ] LODs where they save at least half
 - [ ] Collision on every solid piece, or declared absent
 - [ ] A `budget` in its `releases/<release>.json`
-- [ ] Built twice with identical tars
 - [ ] Docs and review images in the PR
 - [ ] No consumer repository changed
