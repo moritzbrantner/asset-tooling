@@ -49,16 +49,16 @@ The backend declares exact capability, and `verify` replays the script and compa
 
 ## Installing Blender
 
-Generation never downloads Blender. `adapters/blender/release.json` pins the current release (version, official archive URL, and SHA-256), and
+Generation never downloads Blender. During explicit setup, the installer selects the newest stable Linux x64 archive from the official release index and reads its published SHA-256:
 
 ```sh
 bun scripts/install-blender.ts <install-directory>
 ```
 
-downloads that archive, verifies its SHA-256, extracts it, and prints the executable path. Point `ASSET_TOOLING_BLENDER` at it (otherwise `blender` on `PATH` is used). The `Validate / blender-script` job does exactly this before running the round-trip tests.
+downloads that archive, verifies its SHA-256, extracts it into an archive-hash-specific directory, and prints the exact executable path. Point `ASSET_TOOLING_BLENDER` at it (otherwise `blender` on `PATH` is used). `mise run setup:blender` updates the managed `current` link only after verification. CI resolves the release once per job, keys the archive and generation caches by its SHA-256, and installs that exact resolved archive.
 
 Repeated installation verifies the cached archive again and compares the complete installed tree with a fresh extraction, including file hashes, executable permissions, and symbolic links. An identical installation is reused without rewriting it; drift is reconciled from the verified archive. Corrupt archive cache entries fail closed. Archive cache bytes live in OS temporary storage.
 
 ## Updating Blender
 
-To move to a newer Blender release, update `adapters/blender/release.json` (version, URL, and the official SHA-256 from `download.blender.org`), run the round-trip tests with the new executable, and update consumers' `parameters.blenderVersion`. Consumers then regenerate: their receipts change because the environment changed, and `verify` must report `exact` against the new receipts.
+Re-run `mise run setup:blender` to resolve the current stable release. New packaged recipe specs record the installed Blender version. Existing specs and receipts remain exact; verification will not substitute the current release for an older declared version. To acquire a specific historical version, run `bun scripts/install-blender.ts <install-directory> --version MAJOR.MINOR.PATCH` and select the printed executable. The packaged `adapters/blender/release.json` remains the historical fixture identity for offline spec tests without Blender, not a manually bumped installation target.
