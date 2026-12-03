@@ -96,6 +96,63 @@ export function planEntry(release: RollingRelease): PlanEntry {
   };
 }
 
+// Bun executes the release scripts directly; tsc and declaration packages are only
+// used for typechecking. Other devDependencies can participate in asset generation.
+// Nested lock entries for runtime packages (e.g. @types/three/meshoptimizer) are
+// deliberately NOT exempted, even when they are dependencies of a type package.
+const TYPECHECK_ONLY = /^(?:@types\/[^/]+|bun-types|undici-types|typescript|@typescript\/typescript-[a-z0-9-]+)$/;
+type JsonObject = Record<string, unknown>;
+
+function object(value: unknown): JsonObject {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("expected object");
+  return value as JsonObject;
+}
+
+function withoutTypecheckPackages(value: unknown): JsonObject {
+  return Object.fromEntries(Object.entries(object(value)).filter(([name]) => !TYPECHECK_ONLY.test(name)));
+}
+
+function withoutTypecheckDevDependencies(value: unknown): JsonObject {
+  const { devDependencies, ...rest } = object(value);
+  return { ...rest, devDependencies: withoutTypecheckPackages(devDependencies ?? {}) };
+}
+
+function releaseDependencyState(manifestText: string, lockText: string): unknown {
+  const manifest = withoutTypecheckDevDependencies(JSON.parse(manifestText));
+  const { packages, workspaces, ...rest } = object(Bun.JSONC.parse(lockText));
+  // This optimization is only proved for the existing single-workspace text lock.
+  const workspace = object(workspaces);
+  if (rest.lockfileVersion !== 2 || Object.keys(workspace).length !== 1 || !("" in workspace)) throw new Error("unsupported lockfile");
+  return { manifest, lock: { ...rest, workspaces: { "": withoutTypecheckDevDependencies(workspace[""]) }, packages: withoutTypecheckPackages(packages) } };
+}
+
+/** Unknown formats, resolution changes outside the type-only set, and non-development
+ * manifest edits keep the conservative rebuild behavior. Validation still typechecks. */
+export function typecheckOnlyDependencyChange(beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string): boolean {
+  try {
+    return Bun.deepEquals(releaseDependencyState(beforeManifest, beforeLock), releaseDependencyState(afterManifest, afterLock), true);
+  } catch {
+    return false;
+  }
+}
+
+async function releaseChangedPaths(changed: string[] | "all", base?: string): Promise<string[] | "all"> {
+  if (changed === "all" || !changed.some((file) => file === "package.json" || file === "bun.lock") || !base || !/^[0-9a-f]{40}$/i.test(base)) return changed;
+  const previous = (file: string) => spawnSync("git", ["show", `${base}:${file}`], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  try {
+    const manifest = previous("package.json"), lock = previous("bun.lock");
+    if (manifest.status === 0 && lock.status === 0 && typecheckOnlyDependencyChange(
+      manifest.stdout, lock.stdout, await readFile(path.join(ROOT, "package.json"), "utf8"), await readFile(path.join(ROOT, "bun.lock"), "utf8"),
+    )) {
+      console.error("Release planning: skipping typecheck-only dependency changes");
+      return changed.filter((file) => file !== "package.json" && file !== "bun.lock");
+    }
+  } catch {
+    // Missing or unreadable baseline: preserve all original changed paths.
+  }
+  return changed;
+}
+
 /** The releases whose sources `changed` touches, or all of them when the change set is unknown. */
 export function plan(changed: string[] | "all", root = ROOT): PlanEntry[] {
   return ROLLING_RELEASES
@@ -359,10 +416,10 @@ async function main(args: string[]): Promise<number> {
     console.log(JSON.stringify([planEntry(release)]));
     return 0;
   }
-  if (command === "plan" && rest[0] === "--changed" && rest[1] && rest.length === 2) {
+  if (command === "plan" && rest[0] === "--changed" && rest[1] && (rest.length === 2 || (rest.length === 4 && rest[2] === "--base" && rest[3]))) {
     const text = await readFile(rest[1], "utf8");
     const changed = text.trim() === "*" ? "all" : text.split("\n").map((line) => line.trim()).filter(Boolean);
-    console.log(JSON.stringify(plan(changed)));
+    console.log(JSON.stringify(plan(await releaseChangedPaths(changed, rest[3]))));
     return 0;
   }
   if (command === "build" && rest.length === 2) {
@@ -377,7 +434,7 @@ async function main(args: string[]): Promise<number> {
   if (command === "publish" && (rest.length === 2 || (rest.length === 3 && rest[2] === "--dry-run"))) {
     return publish(rest[0]!, rest[1]!, rest[2] === "--dry-run");
   }
-  console.error("Usage: bun scripts/publish-release.ts plan --changed <file> | plan --release <name> | build <release> <out> | budget <release> <out> | publish <release> <out> [--dry-run]");
+  console.error("Usage: bun scripts/publish-release.ts plan --changed <file> [--base <commit>] | plan --release <name> | build <release> <out> | budget <release> <out> | publish <release> <out> [--dry-run]");
   return 2;
 }
 
