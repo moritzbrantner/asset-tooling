@@ -61,7 +61,7 @@ ComfyUI loads single `.safetensors` files from `models/<directory>/<name>`, so a
 Any failure leaves nothing behind: no partial file, no temporary directory, no receipt.
 
 ```sh
-M=.artifacts/toolchain/comfy-workspace/ComfyUI/models
+M="$(mise run comfy:paths | jq -r .models)"
 
 # Every file of an image.generate@1 profile (diffusion model, text encoder, VAE):
 python scripts/acquire-huggingface-model.py acquire-file --profile flux2-klein-4b --models-dir "$M"
