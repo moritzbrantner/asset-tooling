@@ -154,7 +154,10 @@ runs:
     - name: Install verified stable Blender
       if: inputs.blender == 'true'
       shell: bash
-      run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender" --metadata "$RUNNER_TEMP/blender-release.json")" >> "$GITHUB_ENV"
+      run: |
+        set -euo pipefail
+        BLENDER="$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender" --metadata "$RUNNER_TEMP/blender-release.json")"
+        echo "ASSET_TOOLING_BLENDER=$BLENDER" >> "$GITHUB_ENV"
     # #516, docs/cache.md#shared-cache-directory: every Blender release keeps its generation cache (the Blender
     # step outputs) between runs, so a merge that leaves the Blender backend, the recipes and their inputs alone
     # reuses every Blender step. The key prefix names the release, the Blender pin and the backend's scoped
