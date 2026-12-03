@@ -18,7 +18,7 @@ const VALIDATION = [".github/workflows/validate.yml", "scripts/ci-impact.sh", "s
 /** Runtime and toolchain files every Bun job depends on. */
 const RUNTIME = ["package.json", "bun.lock", "bunfig.toml", "tsconfig.json", "mise.toml", "scripts/install-ffmpeg.ts"];
 /** Files every Blender run depends on besides its own recipe. */
-const BLENDER_RUNTIME = ["adapters/blender/release.json", "adapters/blender/script_runner.py", "scripts/install-blender.ts"];
+const BLENDER_RUNTIME = ["adapters/blender/release.json", "adapters/blender/script_runner.py", "scripts/install-blender.ts", "scripts/blender-installation.ts"];
 const BLENDER_DIR = "test/blender";
 /** `ktx`: the suite's builds encode KTX2 textures, so its job installs KTX-Software. */
 export type BlenderSuite = { suite: string; lfs: string; timeout?: number; ktx?: boolean };
