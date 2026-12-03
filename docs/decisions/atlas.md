@@ -234,7 +234,7 @@ Implementation boundary and evidence: [ComfyUI-first architecture](../comfyui-fi
 
 **Approved by owner:** 2026-10-17 ("we will use flux and zimage turbo, but yea. That option."), on [#222](https://github.com/moritzbrantner/asset-tooling/issues/222). **Applies** Decision 5.1.1's explicit provider choice to prompt-level image generation.
 
-Where an internal (Diffusers) and a ComfyUI path both generate images, they sit behind **one evolved, versioned operation with prompt-level inputs and a required `provider` choice** (`diffusers` or `comfyui`). The ComfyUI provider fills a **repository-owned, hash-pinned template workflow** and runs it through the existing ComfyUI transport. The provider is part of the build identity. There is no implicit fallback, and an unavailable provider fails visibly. The existing `image.stable-diffusion.generate@1` stays unchanged and Diffusers-only, so past builds never switch provider. The target models are FLUX.2 [klein] 4B and Z-Image Turbo (Decision 4.1.4), not only SD 1.5. The operation's exact name and its model-specific parameters (for example guidance, scheduler, precision and text encoders) are an implementation question for #222 and still need owner confirmation. They are not settled by this Decision.
+Where an internal (Diffusers) and a ComfyUI path both generate images, they sit behind **one evolved, versioned operation with prompt-level inputs and a required `provider` choice** (`diffusers` or `comfyui`). The ComfyUI provider fills a **repository-owned, hash-pinned template workflow** and runs it through the existing ComfyUI transport. The provider is part of the build identity. There is no implicit fallback, and an unavailable provider fails visibly. The existing `image.stable-diffusion.generate@1` stays unchanged and Diffusers-only, so past builds never switch provider. The target models are FLUX.2 [klein] 4B and Z-Image Turbo (Decision 4.1.4), not only SD 1.5. See Decision 5.1.4 for the operation and parameter contract.
 
 #### Decision 5.1.3 — Local tool setup is idempotent and converges managed state
 
@@ -244,7 +244,7 @@ Re-running repository setup on a managed installation under `.artifacts/toolchai
 
 #### Decision 5.1.4 — `image.generate@1`: provider plus pinned model profiles
 
-**Approved by owner:** 2026-10-17, answering the #222 pre-implementation questions. **Refines** Decision 5.1.2, settling the operation name and parameters that 5.1.2 left open.
+**Approved by owner:** 2026-10-17, answering the #222 pre-implementation questions. **Refines** Decision 5.1.2.
 
 - **Operation:** the evolved operation is **`image.generate@1`** with a required `provider`.
 - **Model profile:** a required `model` id (initially `flux2-klein-4b` and `z-image-turbo`) pins the model files (diffusion model, text encoder, VAE), a newly authored, repository-owned template workflow and the default settings.
@@ -375,11 +375,13 @@ During experimentation, maintain one replaceable **current** output per asset fa
 
 Remove redundant proof ceremonies from the disposable-output path, but keep source rights/attribution, safe acquisition, required resource/format checks and compatibility of public asset-operation schemas. Those checks protect reuse and user data; they do not require archiving every experiment. Internal tooling can be improved before expanding foundations when a specific quality or control gap has been demonstrated against an external reference; do not clone unrelated Blender, ComfyUI, renderer or workflow responsibilities.
 
-#### Decision 7.1.5 — One rolling release per experimental bundle
+#### Decision 7.1.5 — Rolling experimental releases and immutable consumer updates
 
-**Approved by owner:** 2026-10-18 (live session). **Refines** Decision 7.1.4.
+**Approved by owner:** 2026-10-18 (live session), refined 2026-11-14 by Decision 7.1.8.
 
-Experimental asset bundles are not published as numbered releases. Each bundle has **one rolling GitHub release named after the bundle**, for example `humanoid-ranger-male`. Every update replaces that release's assets in place ("don't create a million versions of some experimental asset"). Review surfaces such as the Pages Ranger comparison read that fixed name. Existing numbered releases (`humanoid-ranger-male-v1` … `-v9`, `humanoid-ranger-female-v7` … `-v9`, `greyhaven-starter-v1`, `greyhaven-inn-v1`) stay published because consumers may still pin them. No new numbered releases are made. Consumers switch to the rolling name in their own issues, when they deliberately adopt the current output.
+Each experimental bundle has **one rolling GitHub release named after the bundle**, for example `humanoid-ranger-male`. Every update replaces that release's assets in place; review surfaces such as the Pages Ranger comparison read that fixed name. Consumers deliberately adopt new outputs.
+
+A release whose consumer opts in (`"updates": "renovate"` in `consumers.json`) also gets each new build as an immutable `<release>-v<N>` GitHub release, created by the publish workflow, never by hand. The consumer pins one version by its tar URL and sha256 in a `<release>.pin.json`, and Renovate updates that pin using the shared [`renovate/asset-releases.json`](../../renovate/asset-releases.json) preset, merging on the consumer's green CI. Publishing does not wait for these consumers. These versions exist for consumer updates, not per-iteration review history: keep the newest five plus every version a consumer still pins. Releases without such a consumer stay rolling-only; exact re-pins remain for consumers that have not opted in. Existing numbered releases remain available while consumers need them.
 
 #### Decision 7.1.6 — Show real consumer-camera art review before adoption
 
@@ -397,9 +399,7 @@ An approximately **3,600-sprite bundle across multiple atlases is a supported wo
 
 #### Decision 7.1.8 — Pinned consumers follow immutable builds through Renovate
 
-**Approved by owner:** 2026-11-14 (live session): Zoo "does not use exact build pins … I'd like it to get updated via renovate bot." **Refines** Decision 7.1.5; Decision 9.1's retention preference applies.
-
-A consumer that pins a rolling release no longer holds up its publish with copied release files and hand-opened re-pin PRs. The rolling release stays the current output under its fixed name. A release whose consumer opts in (`"updates": "renovate"` in `consumers.json`) also gets each new build as an immutable `<release>-v<N>` GitHub release, created by the publish workflow, never by hand. The consumer pins one version by its tar URL and sha256 in a `<release>.pin.json`, and Renovate moves that pin through the shared [`renovate/asset-releases.json`](../../renovate/asset-releases.json) preset, merging on the consumer's green CI. These versions exist for consumer updates, not as per-iteration review history: keep the newest five plus every version a consumer still pins. Releases without such a consumer stay rolling-only, and exact re-pins remain for consumers that have not opted in.
+The current release and retention policy is consolidated in Decision 7.1.5; this ID remains a stable reference for the Renovate consumer-update decision.
 
 #### Decision 7.1.9 — Production Studio candidates: composable profiles and hash-bound manifests
 
