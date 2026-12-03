@@ -191,8 +191,9 @@ export function changedDependencyFamilies(beforeManifest: string, beforeLock: st
       }
     }
     for (const snapshot of [before, after]) {
-      for (const entry of Object.values(snapshot.packages)) {
+      for (const [key, entry] of Object.entries(snapshot.packages)) {
         const parent = packageFamily(entry);
+        if (key !== parent && !key.endsWith("/" + parent)) throw new Error("ambiguous package alias");
         const { groups } = splitDependencies((entry as unknown[])[2] ?? {});
         for (const group of Object.values(groups)) {
           for (const name of Object.keys(group)) {
