@@ -7,15 +7,18 @@ const versions = new Map<string, string>();
 /** Resolve the installed runtime identity without acquiring or changing anything.
  * Without a runtime, retain the packaged historical fixture identity for offline spec tests.
  * An explicitly configured but unusable executable fails closed. */
-export async function readBlenderVersion(executable = process.env.ASSET_TOOLING_BLENDER || Bun.which("blender") || undefined): Promise<string> {
-  if (executable) {
-    const cached = versions.get(executable);
+export async function readBlenderVersion(executable = process.env.ASSET_TOOLING_BLENDER || undefined): Promise<string> {
+  {
+    const command = executable ?? "blender";
+    const cached = versions.get(command);
     if (cached) return cached;
-    const result = spawnSync(executable, ["--version"], { encoding: "utf8", timeout: 30_000, maxBuffer: 1024 * 1024 });
+    const result = spawnSync(command, ["--version"], { encoding: "utf8", timeout: 30_000, maxBuffer: 1024 * 1024 });
     const version = /^Blender (\d+\.\d+\.\d+)(?:\s|$)/.exec(result.stdout ?? "")?.[1];
-    if (result.status !== 0 || !version) throw new Error("Cannot identify configured Blender: " + executable);
-    versions.set(executable, version);
-    return version;
+    if (result.status === 0 && version) {
+      versions.set(command, version);
+      return version;
+    }
+    if (executable || (result.error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") throw new Error("Cannot identify configured Blender: " + command);
   }
   const release: unknown = JSON.parse(await readFile(new URL("../adapters/blender/release.json", import.meta.url), "utf8"));
   if (!release || typeof release !== "object" || !("version" in release) || typeof release.version !== "string" || !/^\d+\.\d+\.\d+$/.test(release.version)) throw new Error("packaged Blender release must declare an exact version");
