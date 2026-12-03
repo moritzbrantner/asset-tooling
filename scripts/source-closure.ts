@@ -66,14 +66,14 @@ export function sourceClosure(entries: string[], root: string, external?: Set<st
       // Some scripts load package data directly rather than importing a module.
       // An unresolved dynamic loader is a conservative wildcard, never "no dependencies".
       const cleaned = code(text);
-      const constants = new Map([...cleaned.matchAll(/\bconst\s+([A-Z_][A-Z_0-9]*)\s*=\s*["']([^"']+)["']/g)].map(m => [m[1], m[2]]));
-      for (const match of cleaned.matchAll(/\b(?:import|require(?:\.resolve)?)\s*\(\s*([^\n]*)/g)) {
-        const expression = match[1]!.trimStart();
+      const constants = new Map([...cleaned.matchAll(/\bconst\s+([A-Z_][A-Z_0-9]*)\s*=\s*["']([^"']+)["']/g)].map(m => [m[1]!, m[2]!] as const));
+      for (const match of cleaned.matchAll(/\b(?:import|require(?:\.resolve)?)\s*\(/g)) {
+        const expression = cleaned.slice(match.index! + match[0].length).trimStart();
         const literal = /^["']([^"']+)["']/.exec(expression);
         const template = /^\x60\$\{([A-Z_][A-Z_0-9]*)\}([^\x60]*)\x60/.exec(expression);
         const relativeUrl = /^new URL\(\s*["']\.\.?\/[^"']+["']\s*,\s*import\.meta\.url\s*\)\.href/.test(expression);
         if (literal) collectExternal(literal[1]!);
-        else if (template && constants.has(template[1]) && !template[2]!.includes("$")) collectExternal(constants.get(template[1])! + template[2]);
+        else if (template && constants.has(template[1]!) && !template[2]!.includes("$")) collectExternal(constants.get(template[1]!)! + template[2]!);
         else if (!relativeUrl) external.add("*");
       }
       for (const match of cleaned.matchAll(/node_modules\/(@[\w.-]+\/[\w.-]+|[\w.-]+)/g)) collectExternal(match[1]!);
