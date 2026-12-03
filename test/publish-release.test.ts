@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
-  MANUAL_RELEASES, ROLLING_RELEASES, blockingConsumers, changedReleaseFiles, pinnedVersion, plan, planEntry, releaseFiles, releaseSources, rollingRelease, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, versionOf, type FetchFile,
+  MANUAL_RELEASES, ROLLING_RELEASES, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, pinnedVersion, plan, planEntry, releaseFiles, releaseSources, rollingRelease, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, versionOf, type FetchFile,
 } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
@@ -106,6 +106,25 @@ describe("publish-release", () => {
     expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), "unreadable")).toBe(false);
     expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), lock("2.0.0").replace('"lockfileVersion":2', '"lockfileVersion":3'))).toBe(false);
     expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0").replace('"name":"asset-tooling"', '"name":"another-package"'), lock("2.0.0"))).toBe(false);
+  });
+
+  test("runtime dependency impact follows both snapshots and nested package families", () => {
+    const manifest = JSON.stringify({ name: "asset-tooling", dependencies: { "direct": "1.0.0", "unrelated": "1.0.0" } });
+    const lock = (nested: string, extra = {}) => JSON.stringify({
+      lockfileVersion: 2, configVersion: 1, workspaces: { "": JSON.parse(manifest) },
+      packages: {
+        direct: ["direct@1.0.0", "", { dependencies: { middle: "^1.0.0" } }],
+        middle: ["middle@1.0.0", "", { optionalDependencies: { leaf: "^1.0.0" } }],
+        leaf: ["leaf@1.0.0", "", {}],
+        "middle/leaf": ["leaf@" + nested, "", {}],
+        unrelated: ["unrelated@1.0.0", "", {}],
+        ...extra,
+      },
+    });
+    const affected = changedDependencyFamilies(manifest, lock("1.0.0"), manifest, lock("1.1.0"));
+    expect([...affected!].sort()).toEqual(["direct", "leaf", "middle"]);
+    expect(changedDependencyFamilies(manifest, lock("1.0.0"), manifest, lock("1.0.0", { alias: ["foo@file:local", "", {}] }))).toBeUndefined();
+    expect(changedDependencyFamilies(manifest, lock("1.0.0"), manifest.replace("asset-tooling", "other"), lock("1.0.0"))).toBeUndefined();
   });
 
   test("uploads every top-level build file with export.ref.json last", async () => {
