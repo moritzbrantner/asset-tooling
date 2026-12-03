@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
-  MANUAL_RELEASES, ROLLING_RELEASES, blockingConsumers, changedReleaseFiles, pinnedVersion, plan, planEntry, releaseFiles, releaseSources, rollingRelease, staleReleaseFiles, staleVersions, touches, versionOf, type FetchFile,
+  MANUAL_RELEASES, ROLLING_RELEASES, blockingConsumers, changedReleaseFiles, pinnedVersion, plan, planEntry, releaseFiles, releaseSources, rollingRelease, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, versionOf, type FetchFile,
 } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
@@ -82,6 +82,31 @@ describe("publish-release", () => {
     expect(plan(["releases/ivy.json"]).map((entry) => entry.release)).toEqual(["ivy"]);
     // Planning walks every release's import graph; windows-latest needs just over the 5 s default.
   }, 30_000);
+
+  test("only typecheck dependency updates can be excluded from release rebuilds", () => {
+    const manifest = (types: string, runtime = "1.0.0") => JSON.stringify({
+      name: "asset-tooling", dependencies: { "pbf": runtime },
+      devDependencies: { "@types/node": types, meshoptimizer: "1.0.0" },
+    });
+    const lock = (types: string, runtime = "1.0.0", nested = "1.0.0") => JSON.stringify({
+      lockfileVersion: 2, configVersion: 1,
+      workspaces: { "": JSON.parse(manifest(types, runtime)) },
+      packages: {
+        "@types/node": ["@types/node@" + types, "", {}],
+        pbf: ["pbf@" + runtime, "", {}],
+        meshoptimizer: ["meshoptimizer@1.0.0", "", {}],
+        "@types/three/meshoptimizer": ["meshoptimizer@" + nested, "", {}],
+      },
+    });
+    const before = [manifest("1.0.0"), lock("1.0.0")] as const;
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), lock("2.0.0"))).toBe(true);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0", "2.0.0"), lock("2.0.0", "2.0.0"))).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), lock("2.0.0", "1.0.0", "2.0.0"))).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0").replace('"meshoptimizer":"1.0.0"', '"meshoptimizer":"2.0.0"'), lock("2.0.0"))).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), "unreadable")).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), lock("2.0.0").replace('"lockfileVersion":2', '"lockfileVersion":3'))).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0").replace('"name":"asset-tooling"', '"name":"another-package"'), lock("2.0.0"))).toBe(false);
+  });
 
   test("uploads every top-level build file with export.ref.json last", async () => {
     expect(await releaseFiles(await build())).toEqual(["kit.tar", "kit.tar.sha256", "lineage.json", "spark.png", "export.ref.json"]);
