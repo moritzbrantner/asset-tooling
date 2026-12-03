@@ -82,7 +82,10 @@ jobs:
           key: blender-${{ steps.blender-release.outputs.sha256 }}
 
       - name: Install verified stable Blender
-        run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender" --metadata "$RUNNER_TEMP/blender-release.json")" >> "$GITHUB_ENV"
+        run: |
+          set -euo pipefail
+          BLENDER="$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender" --metadata "$RUNNER_TEMP/blender-release.json")"
+          echo "ASSET_TOOLING_BLENDER=$BLENDER" >> "$GITHUB_ENV"
 
       - name: Acquire pinned Sapling recipe input
         run: |
