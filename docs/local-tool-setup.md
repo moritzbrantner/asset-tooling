@@ -1,20 +1,20 @@
 # Local repository tool setup
 
-Use this repository's own setup script, rather than requiring ambient global ComfyUI, Blender or Python packages. This is the bounded initial profile for the ComfyUI-first operation path in [#212](https://github.com/moritzbrantner/asset-tooling/issues/212), not proof that model-backed generation works.
+Use mise as the primary setup entry point. Its tasks delegate to this repository's existing installers and read-only diagnostics rather than requiring ambient global ComfyUI, Blender or Python packages. This is the bounded initial profile for the ComfyUI-first operation path in [#212](https://github.com/moritzbrantner/asset-tooling/issues/212), not proof that model-backed generation works.
 
 ## Commands
 
-Run from the repository root with Python 3.10+ and Git available:
+Run from the repository root with mise and Git available:
 
 ```sh
-python3 scripts/setup-tools.py doctor --profile all --json
-python3 scripts/setup-tools.py setup --profile core
-python3 scripts/setup-tools.py setup --profile previews
-python3 scripts/setup-tools.py setup --profile comfyui --gpu nvidia
-python3 scripts/setup-tools.py doctor --profile comfyui --json
+mise install
+mise run setup
+mise run setup:previews
+mise run setup:comfyui:nvidia
+mise run doctor
 ```
 
-Use `--gpu cpu` instead of `--gpu nvidia` when GPU inference is deliberately unavailable. The default `core` profile uses `bun install --frozen-lockfile` with the installed Bun (the latest stable release, from `mise install`); the lockfile keeps dependency resolution frozen. The `previews` profile reuses `scripts/install-blender.ts` and its SHA-256-pinned Blender release; FFmpeg/FFprobe must be on `PATH`. No privileged package-manager action is hidden in the script.
+Use `mise run setup:comfyui:cpu` instead of `mise run setup:comfyui:nvidia` when GPU inference is deliberately unavailable. The Python helper remains available for targeted diagnostics and scripted callers. The default `core` profile uses `bun install --frozen-lockfile` with the installed Bun (the latest stable release, from `mise install`); the lockfile keeps dependency resolution frozen. The `previews` profile reuses `scripts/install-blender.ts` and its SHA-256-pinned Blender release; FFmpeg/FFprobe must be on `PATH`. No privileged package-manager action is hidden in the script.
 
 ### Current stable FFmpeg on Ubuntu
 
