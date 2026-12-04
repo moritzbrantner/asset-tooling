@@ -65,7 +65,7 @@ Previews, sweeps and other generations stay disposable (Decision 7.1.4) and are 
 
 ## Fixtures
 
-[`scripts/build-production-candidate-fixtures.ts`](../scripts/build-production-candidate-fixtures.ts) builds two example candidates into `test/fixtures/production-candidates/`: `static-crate` (a 48-triangle crate, a 12-triangle LOD1 and a box proxy) and `skinned-limb` (a two-joint limb with a `bend` clip, a `socket.hand` node, capsule proxies and pose evidence). `test/production-candidate.test.ts` rebuilds them byte for byte and covers profile combinations, schema conformance, tampering and checks. The Ranger LOD pilot ([#896](https://github.com/moritzbrantner/asset-tooling/issues/896)) is the first real candidate: [`review/ranger-lod-pilot/`](../review/ranger-lod-pilot/), described in [the pilot](ranger-lod-pilot.md).
+[`scripts/build-production-candidate-fixtures.ts`](../scripts/build-production-candidate-fixtures.ts) builds two example candidates into `test/fixtures/production-candidates/`: `static-crate` (a 48-triangle crate, a 12-triangle LOD1 and a box proxy) and `skinned-limb` (a two-joint limb with a `bend` clip, a `socket.hand` node, capsule proxies and pose evidence). `test/production-candidate.test.ts` rebuilds them byte for byte and covers profile combinations, schema conformance, tampering and checks. The Ranger LOD pilot ([#896](https://github.com/moritzbrantner/asset-tooling/issues/896), decomposed per part in [#907](https://github.com/moritzbrantner/asset-tooling/issues/907)) is the first real set of candidates: one per part (the male body and each Ranger garment) in [`review/ranger-lod-parts/`](../review/ranger-lod-parts/), described in [the pilot](ranger-lod-pilot.md).
 
 ## Automatic submission
 

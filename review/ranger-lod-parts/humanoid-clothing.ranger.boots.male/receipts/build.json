@@ -1,0 +1,123 @@
+{
+  "glbBytes": {
+    "lod0.glb": 2402764,
+    "lod1.glb": 2430544,
+    "lod2.glb": 2412288
+  },
+  "layeringRefinement": {
+    "lockedVertices": 21,
+    "rounds": 5,
+    "stoppedByRatio": false
+  },
+  "levels": [
+    {
+      "budget": 4586,
+      "capPx": 1,
+      "freeScale": 0.8853,
+      "lockedVertices": 21,
+      "ratio": 0.4991,
+      "triangles": 4578
+    },
+    {
+      "budget": 1834,
+      "capPx": 1.25,
+      "freeScale": 1,
+      "lockedVertices": 21,
+      "ratio": 0.1675,
+      "triangles": 1536
+    }
+  ],
+  "part": "humanoid-clothing.ranger.boots.male",
+  "primitives": [
+    {
+      "errorM": [
+        0,
+        0
+      ],
+      "limitedBy": [
+        "error",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "primitive": "boots/Male_Ranger_Feet_Boots#0",
+      "triangles": [
+        52,
+        52,
+        52
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 140
+      }
+    },
+    {
+      "errorM": [
+        0.003185,
+        0.017021
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "leather",
+      "morphTargets": 16,
+      "primitive": "boots/Male_Ranger_Feet_Boots#1",
+      "triangles": [
+        6224,
+        2754,
+        1244
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 5244
+      }
+    },
+    {
+      "errorM": [
+        0.010812,
+        0.035083
+      ],
+      "limitedBy": [
+        "error",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "primitive": "boots/Male_Ranger_Feet_Boots#2",
+      "triangles": [
+        2896,
+        1772,
+        240
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 4838
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      55032,
+      27468,
+      9216
+    ],
+    "vertexAttributesAndMorphTargets": 4497680
+  },
+  "totals": {
+    "referencedVertices": [
+      10222,
+      6515,
+      2079
+    ],
+    "triangles": [
+      9172,
+      4578,
+      1536
+    ],
+    "verticesSource": 30522,
+    "verticesWelded": 10222
+  }
+}

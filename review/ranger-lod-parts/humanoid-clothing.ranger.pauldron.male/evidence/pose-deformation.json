@@ -1,0 +1,201 @@
+{
+  "levels": [
+    {
+      "level": 1,
+      "pixelAtSwitchM": 0.012953,
+      "poses": [
+        {
+          "clip": "Idle_Loop",
+          "maxM": 0.002154,
+          "maxPx": 0.17,
+          "meanM": 0.000284,
+          "pose": "idle",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.002154,
+              "meanM": 0.000284
+            }
+          },
+          "timeSeconds": 0.625,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Walk_Loop",
+          "maxM": 0.002154,
+          "maxPx": 0.17,
+          "meanM": 0.000284,
+          "pose": "walk",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.002154,
+              "meanM": 0.000284
+            }
+          },
+          "timeSeconds": 0.3333,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Run_Fwd_Loop",
+          "maxM": 0.002154,
+          "maxPx": 0.17,
+          "meanM": 0.000284,
+          "pose": "run",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.002154,
+              "meanM": 0.000284
+            }
+          },
+          "timeSeconds": 0.15,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.002154,
+          "maxPx": 0.17,
+          "meanM": 0.000284,
+          "pose": "strike",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.002154,
+              "meanM": 0.000284
+            }
+          },
+          "timeSeconds": 0.25,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.002154,
+          "maxPx": 0.17,
+          "meanM": 0.000284,
+          "pose": "contact",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.002154,
+              "meanM": 0.000284
+            }
+          },
+          "timeSeconds": 0.4167,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Bow_Aim_Loop",
+          "maxM": 0.002154,
+          "maxPx": 0.17,
+          "meanM": 0.000284,
+          "pose": "bow-aim",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.002154,
+              "meanM": 0.000284
+            }
+          },
+          "timeSeconds": 1.25,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        }
+      ],
+      "switchDistanceM": 15
+    },
+    {
+      "level": 2,
+      "pixelAtSwitchM": 0.030224,
+      "poses": [
+        {
+          "clip": "Idle_Loop",
+          "maxM": 0.007907,
+          "maxPx": 0.26,
+          "meanM": 0.001323,
+          "pose": "idle",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.007907,
+              "meanM": 0.001323
+            }
+          },
+          "timeSeconds": 0.625,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Walk_Loop",
+          "maxM": 0.007907,
+          "maxPx": 0.26,
+          "meanM": 0.001323,
+          "pose": "walk",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.007907,
+              "meanM": 0.001323
+            }
+          },
+          "timeSeconds": 0.3333,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Run_Fwd_Loop",
+          "maxM": 0.007907,
+          "maxPx": 0.26,
+          "meanM": 0.001323,
+          "pose": "run",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.007907,
+              "meanM": 0.001323
+            }
+          },
+          "timeSeconds": 0.15,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.007907,
+          "maxPx": 0.26,
+          "meanM": 0.001323,
+          "pose": "strike",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.007907,
+              "meanM": 0.001323
+            }
+          },
+          "timeSeconds": 0.25,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.007907,
+          "maxPx": 0.26,
+          "meanM": 0.001323,
+          "pose": "contact",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.007907,
+              "meanM": 0.001323
+            }
+          },
+          "timeSeconds": 0.4167,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        },
+        {
+          "clip": "Bow_Aim_Loop",
+          "maxM": 0.007907,
+          "maxPx": 0.26,
+          "meanM": 0.001323,
+          "pose": "bow-aim",
+          "primitives": {
+            "pauldron/Male_Ranger_Acc_Pauldron#0": {
+              "maxM": 0.007907,
+              "meanM": 0.001323
+            }
+          },
+          "timeSeconds": 1.25,
+          "worstPrimitive": "pauldron/Male_Ranger_Acc_Pauldron#0"
+        }
+      ],
+      "switchDistanceM": 35
+    }
+  ],
+  "method": "Each LOD0 vertex of the part, skinned into the pose, to the nearest triangle of the part's level in the same pose (the levels share LOD0's vertices). Distances capped at 5 cm; pixels on the 50° camera at 1080p at the level's switch distance.",
+  "part": "humanoid-clothing.ranger.pauldron.male",
+  "schema": "asset-tooling-pose-deformation-v1"
+}

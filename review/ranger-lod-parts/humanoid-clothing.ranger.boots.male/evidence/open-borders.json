@@ -1,0 +1,64 @@
+{
+  "part": "humanoid-clothing.ranger.boots.male",
+  "primitives": [
+    {
+      "borderEdges": 56,
+      "borderVertices": 56,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "cloth",
+      "primitive": "boots/Male_Ranger_Feet_Boots#0"
+    },
+    {
+      "borderEdges": 88,
+      "borderVertices": 88,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "leather",
+      "primitive": "boots/Male_Ranger_Feet_Boots#1"
+    },
+    {
+      "borderEdges": 140,
+      "borderVertices": 140,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 16,
+          "missingBorderVertices": 8
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 140,
+          "missingBorderVertices": 140
+        }
+      ],
+      "locked": false,
+      "material": "metal",
+      "primitive": "boots/Male_Ranger_Feet_Boots#2"
+    }
+  ],
+  "rule": "Hems, the hood's face opening and the body-region cuts are locked: every level keeps every open-border vertex and edge of LOD0, so a part stays stitched to whatever it meets (another region of the body, a garment's neighbour) at every level. Fittings (metal) are decoration; their borders may move or a small one go whole.",
+  "schema": "asset-tooling-open-borders-v1"
+}

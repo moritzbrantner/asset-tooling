@@ -1,0 +1,79 @@
+{
+  "glbBytes": {
+    "lod0.glb": 226472,
+    "lod1.glb": 229992,
+    "lod2.glb": 228152
+  },
+  "layeringRefinement": {
+    "lockedVertices": 80,
+    "rounds": 5,
+    "stoppedByRatio": false
+  },
+  "levels": [
+    {
+      "budget": 564,
+      "capPx": 1,
+      "freeScale": 1,
+      "lockedVertices": 80,
+      "ratio": 0.5,
+      "triangles": 564
+    },
+    {
+      "budget": 225,
+      "capPx": 1.9531,
+      "freeScale": 0.3049,
+      "lockedVertices": 80,
+      "ratio": 0.2287,
+      "triangles": 258
+    }
+  ],
+  "part": "humanoid-clothing.ranger.trousers.male",
+  "primitives": [
+    {
+      "errorM": [
+        0.009407,
+        0.058187
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "primitive": "trousers/Male_Ranger_Legs#0",
+      "triangles": [
+        1128,
+        564,
+        258
+      ],
+      "vertices": {
+        "source": 644,
+        "welded": 644
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      6768,
+      3384,
+      1548
+    ],
+    "vertexAttributesAndMorphTargets": 283360
+  },
+  "totals": {
+    "referencedVertices": [
+      644,
+      345,
+      172
+    ],
+    "triangles": [
+      1128,
+      564,
+      258
+    ],
+    "verticesSource": 644,
+    "verticesWelded": 644
+  }
+}

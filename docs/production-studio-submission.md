@@ -53,3 +53,16 @@ bun scripts/production-studio-submit.ts submit settlement-props --entries settle
 # Only what changed since a kept manifest, from a local build output instead of the live release:
 bun scripts/production-studio-submit.ts submit settlement-props --previous previous.json --bundle release-out
 ```
+
+## Candidates a producer built
+
+`submit-candidates` sends candidate directories that are already built and committed, such as the [Ranger LOD parts](ranger-lod-pilot.md) ([#907](https://github.com/moritzbrantner/asset-tooling/issues/907)), through the same decision and upload: each is verified against its files and recipes first (a changed byte or recipe refuses it), its studio baseline is its manifest's own `baseline`, and a repeat with the same bytes is a no-op.
+
+```sh
+bun scripts/production-studio-submit.ts submit-candidates review/ranger-lod-parts/*/candidate.json --dry-run
+bun scripts/production-studio-submit.ts submit-candidates review/ranger-lod-parts/*/candidate.json   # PRODUCTION_STUDIO_URL and PRODUCTION_STUDIO_TOKEN set
+```
+
+The producer token lives only in the `PRODUCTION_STUDIO_TOKEN` secret, so the real submission runs on `main` through the *Submit review candidates* workflow (`production-studio-candidates.yml`): `gh workflow run production-studio-candidates.yml -f candidates='review/ranger-lod-parts/*/candidate.json'` (add `-f dry_run=true` to only build and verify the plan). It fetches just those candidates' LFS payloads.
+
+These candidates share their logical asset IDs with the release entries they replace, so they land in the same tasks. A later publish that changes one of those entries submits its LOD0-only candidate as a newer revision of that task; the part's levels then need rebuilding from the new bytes anyway.
