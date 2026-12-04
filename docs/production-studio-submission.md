@@ -63,4 +63,6 @@ bun scripts/production-studio-submit.ts submit-candidates review/ranger-lod-part
 bun scripts/production-studio-submit.ts submit-candidates review/ranger-lod-parts/*/candidate.json   # PRODUCTION_STUDIO_URL and PRODUCTION_STUDIO_TOKEN set
 ```
 
+The producer token lives only in the `PRODUCTION_STUDIO_TOKEN` secret, so the real submission runs on `main` through the *Submit review candidates* workflow (`production-studio-candidates.yml`): `gh workflow run production-studio-candidates.yml -f candidates='review/ranger-lod-parts/*/candidate.json'` (add `-f dry_run=true` to only build and verify the plan). It fetches just those candidates' LFS payloads.
+
 These candidates share their logical asset IDs with the release entries they replace, so they land in the same tasks. A later publish that changes one of those entries submits its LOD0-only candidate as a newer revision of that task; the part's levels then need rebuilding from the new bytes anyway.
