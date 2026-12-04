@@ -195,7 +195,7 @@ jobs:
     needs: [plan, publish]
     if: ${{ !cancelled() && needs.plan.outputs.matrix != '[]' && vars.PRODUCTION_STUDIO_URL != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90  # a figure release submits dozens of textured variants on its first publish
     permissions:
       contents: read
     concurrency:
