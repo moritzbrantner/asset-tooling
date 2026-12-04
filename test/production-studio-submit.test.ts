@@ -1,0 +1,172 @@
+// #906: change detection, the submission plan and the studio decisions of the automatic Production Studio submission.
+import test from "node:test";
+import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { verifyProductionCandidate } from "../src/production-candidate.js";
+import {
+  NOT_MET,
+  StudioClient,
+  buildCandidate,
+  changedAssets,
+  descriptorBoxes,
+  logicalAssets,
+  readProfiles,
+  studioChecks,
+  studioDecision,
+  studioManifest,
+  submissionPlan,
+  type BundleEntry,
+  type StudioManifest,
+} from "../scripts/production-studio-submit.ts";
+
+const ROOT = path.resolve(import.meta.dir, "..");
+const hash = (n: number) => n.toString(16).padStart(64, "0");
+const entry = (key: string, variant: string, sha: number, kind = "scene"): BundleEntry => ({
+  key, variant, path: `scenes/${key}/${variant}.gltf`, sha256: hash(sha), source: { kind }, resources: [{ sha256: hash(sha + 1000) }], attachments: [],
+});
+
+test("bundle entries group into logical assets with their levels", () => {
+  const assets = logicalAssets({
+    assets: [
+      entry("tree", "lod2", 3), entry("tree", "default", 1), entry("tree", "lod1", 2),
+      entry("robot", "damaged-lod1", 5), entry("robot", "damaged", 4),
+      entry("body", "skin.light.lod1", 7), entry("body", "skin.light", 6),
+    ],
+  });
+  assert.deepEqual(assets.map((asset) => [asset.id, asset.levels.map((level) => level.variant)]), [
+    ["body.skin.light", ["skin.light", "skin.light.lod1"]],
+    ["robot.damaged", ["damaged", "damaged-lod1"]],
+    ["tree", ["default", "lod1", "lod2"]],
+  ]);
+  assert.throws(() => logicalAssets({ assets: [entry("a", "default", 1), entry("a", "default", 2)] }), /repeats level 0/);
+});
+
+test("only new and changed assets are submitted unless entries are selected", () => {
+  const previous = { assets: [entry("kept", "default", 1), entry("changed", "default", 2), entry("gone", "default", 3), entry("lodded", "default", 4)] };
+  const current = {
+    assets: [
+      entry("kept", "default", 1),
+      entry("changed", "default", 20),
+      entry("fresh", "default", 5),
+      entry("lodded", "default", 4), entry("lodded", "lod1", 6),
+    ],
+  };
+  const { changes, removed } = changedAssets(previous, current);
+  assert.deepEqual(changes.map((change) => [change.asset.id, change.status, change.previous?.id ?? null]), [
+    ["changed", "changed", "changed"],
+    ["fresh", "new", null],
+    ["lodded", "changed", "lodded"],
+  ]);
+  assert.deepEqual(removed, ["gone"]);
+  // A changed resource alone (a texture) is a change.
+  const retextured = { assets: [{ ...entry("kept", "default", 1), resources: [{ sha256: hash(99) }] }] };
+  assert.deepEqual(changedAssets(previous, retextured).changes.map((change) => change.asset.id), ["kept"]);
+  // The same bytes published again change nothing; a first publish makes everything new.
+  assert.equal(changedAssets(current, current).changes.length, 0);
+  assert.ok(changedAssets({}, current).changes.every((change) => change.status === "new"));
+  // A manual dispatch selects every entry, or named ones, whether changed or not.
+  assert.deepEqual(changedAssets(current, current, "*").changes.map((change) => change.status), ["selected", "selected", "selected", "selected"]);
+  assert.deepEqual(changedAssets(previous, current, ["kept", "fresh"]).changes.map((change) => [change.asset.id, change.status]), [["fresh", "new"], ["kept", "selected"]]);
+  assert.throws(() => changedAssets(previous, current, ["missing"]), /does not hold/);
+});
+
+test("the plan names a reason for everything it does not build", async () => {
+  const profiles = await readProfiles(ROOT);
+  const { changes } = changedAssets({}, { assets: [entry("prop", "default", 1), entry("sound", "default", 2, "audio"), entry("Bad", "default", 3)] });
+  assert.deepEqual(submissionPlan("settlement-props", changes, profiles).map((item) => [item.id, item.action, item.action === "candidate" ? item.facets : item.reason]), [
+    ["Bad", "unsupported", "'Bad' is not a valid candidate logical asset ID (/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/)"],
+    ["prop", "candidate", ["static-scenery"]],
+    ["sound", "unsupported", "a audio entry, not a model"],
+  ]);
+  assert.match((submissionPlan("combat-sounds", changes, profiles)[1] as { reason: string }).reason, /Audio/);
+  assert.match((submissionPlan("not-a-release", changes, profiles)[1] as { reason: string }).reason, /no review profile in review\/production-studio\/releases.json/);
+});
+
+const manifest = (artifacts: [string, number][]): StudioManifest => ({
+  schema: "production-studio/candidate/1", asset: "prop", candidate: { name: "candidate.json", sha256: hash(1), bytes: 1 },
+  artifacts: artifacts.map(([name, sha]) => ({ name, sha256: hash(sha), bytes: 1 })), game_revision: "x", review_config: {}, technical: [],
+});
+
+test("studio decisions: new task, revision of the asset's task, or nothing for the same bytes", () => {
+  const next = manifest([["lod0.glb", 2]]);
+  assert.deepEqual(studioDecision([], "prop", null, next), { kind: "new-task" });
+  const tasks = [{ id: 3, asset: "prop", state: "approved", revision: 2 }, { id: 9, asset: "other", state: "pending", revision: 1 }];
+  assert.deepEqual(studioDecision(tasks, "prop", manifest([["lod0.glb", 1]]), next), { kind: "revision", task: 3, basedOn: 2 });
+  // The candidate manifest names the commit, so only the artifact bytes decide sameness.
+  assert.deepEqual(studioDecision(tasks, "prop", { ...next, candidate: { ...next.candidate, sha256: hash(7) } }, next), { kind: "unchanged", task: 3, revision: 2 });
+  // A rejected task takes no revision: the asset starts a new task.
+  assert.deepEqual(studioDecision([{ id: 3, asset: "prop", state: "rejected", revision: 2 }], "prop", null, next), { kind: "new-task" });
+});
+
+test("checks the bytes do not meet fail in the studio; deliberate waivers and passes pass", () => {
+  const checks = studioChecks({
+    technicalChecks: [
+      { id: "lod-order", status: "pass", reason: null },
+      { id: "material-limits", status: "waived", reason: `${NOT_MET}2 opaque materials exceed 1` },
+      { id: "no-animation", status: "waived", reason: "the flag waves by design" },
+    ],
+    evidence: { "alpha-coverage": { summary: "Not captured: needs a capture" }, "socket-alignment": { summary: "2 socket node(s) measured" } },
+  });
+  assert.deepEqual(checks, [
+    { name: "evidence:alpha-coverage", status: "fail", detail: "needs a capture" },
+    { name: "lod-order", status: "pass" },
+    { name: "material-limits", status: "fail", detail: "2 opaque materials exceed 1" },
+    { name: "no-animation", status: "pass", detail: "waived: the flag waves by design" },
+  ]);
+});
+
+test("the client retries server errors, not refusals, and keeps the token out of errors", async () => {
+  const calls: string[] = [];
+  let answers = [503, 200];
+  const fake = async (url: string, init?: RequestInit) => {
+    calls.push(`${init?.method} ${url} ${(init?.headers as Record<string, string>).authorization === "Bearer secret-token"}`);
+    const status = answers.shift() ?? 200;
+    return new Response(status === 200 ? JSON.stringify({ tasks: [] }) : JSON.stringify({ error: "storage", message: "busy" }), { status });
+  };
+  const client = new StudioClient("https://studio.example/production-studio/", "secret-token", "mmorpg", fake, 3, 1);
+  assert.deepEqual(await client.tasks("a/b"), []);
+  assert.deepEqual(calls, [
+    "GET https://studio.example/production-studio/api/projects/mmorpg/tasks?asset=a%2Fb true",
+    "GET https://studio.example/production-studio/api/projects/mmorpg/tasks?asset=a%2Fb true",
+  ]);
+  answers = [422, 200];
+  calls.length = 0;
+  await assert.rejects(client.putBlob(new Uint8Array([1])), (error: Error) => /422 storage busy/.test(error.message) && !error.message.includes("secret-token"));
+  assert.equal(calls.length, 1);
+});
+
+test("a bundle entry becomes a verified candidate and its studio manifest", async () => {
+  const work = await mkdtemp(path.join(os.tmpdir(), "studio-submit-"));
+  try {
+    const fixture = path.join(ROOT, "test/fixtures/production-candidates/static-crate");
+    const bundle = path.join(work, "bundle");
+    await mkdir(path.join(bundle, "scenes/crate"), { recursive: true });
+    await cp(path.join(fixture, "lod0.glb"), path.join(bundle, "scenes/crate/default.glb"));
+    await cp(path.join(fixture, "lod1.glb"), path.join(bundle, "scenes/crate/lod1.glb"));
+    const level = (variant: string, sha: number): BundleEntry => ({ ...entry("crate", variant, sha), path: `scenes/crate/${variant}.glb` });
+    const descriptor = { assets: [{ key: "crate", collisionProxies: [{ name: "Crate Body", center: [0, 0.5, 0], size: [1, 1, 1] }] }] };
+    assert.deepEqual(descriptorBoxes(descriptor, "crate").map((box) => box.id), ["box-0-crate-body"]);
+    const previous = { assets: [level("default", 1)] };
+    const { changes } = changedAssets(previous, { assets: [level("default", 2), level("lod1", 3)] });
+    const [item] = submissionPlan("settlement-props", changes, await readProfiles(ROOT));
+    assert.equal(item!.action, "candidate");
+    const built = await buildCandidate(item as never, {
+      release: "settlement-props", bundleDir: bundle, descriptor, outDir: path.join(work, "candidates"), revision: "a".repeat(40),
+      recipes: [], processors: [{ id: "@gltf-transform/core", version: "test" }],
+    });
+    await verifyProductionCandidate(built.dir);
+    assert.deepEqual(built.manifest.lods.map((lod) => [lod.path, lod.triangles, lod.switchDistanceM]), [["lod0.glb", 48, null], ["lod1.glb", 12, 15]]);
+    assert.deepEqual(built.manifest.baseline, { source: "release", id: "settlement-props:crate:default", sha256: hash(1) });
+    assert.equal(built.manifest.collision.declaration, "proxies");
+    const { studio, files } = await studioManifest("settlement-props", built.dir, built.manifest, changes[0]!.previous);
+    assert.equal(studio.asset, "crate");
+    assert.equal(studio.baseline, "settlement-props:crate:default@release");
+    assert.deepEqual(studio.artifacts.map((artifact) => artifact.name), ["lod0.glb", "lod1.glb"]);
+    assert.deepEqual([...files.keys()].sort(), ["candidate.json", "lod0.glb", "lod1.glb"]);
+    assert.ok(studio.technical.every((check) => check.status === "pass"));
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});

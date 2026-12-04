@@ -1,0 +1,55 @@
+# Automatic Production Studio submission
+
+[#906](https://github.com/moritzbrantner/asset-tooling/issues/906): after a rolling release publishes, every new or changed game-facing entry lands in the owner's hosted [Production Studio](https://moenarch.com/production-studio/) inbox (moenarch-games/mmorpg `docs/PRODUCTION_STUDIO.md`) as a [production candidate](production-candidates.md). Nothing is approved here: approval stays the reviewer's decision, and integration stays a separate producer step.
+
+Code: [`scripts/production-studio-submit.ts`](../scripts/production-studio-submit.ts). Profiles: [`review/production-studio/releases.json`](../review/production-studio/releases.json). Tests: [`test/production-studio-submit.test.ts`](../test/production-studio-submit.test.ts).
+
+## When it runs
+
+The [`Publish rolling releases`](../.github/workflows/publish-releases.yml) workflow, for each release it rebuilds on `main`:
+
+1. Before publishing, the publish job keeps the live release's bundle `manifest.json` (`previous`), the entries and their hashes as they were.
+2. After the publish, the `review` job reads the **published** release, so a refused publish submits nothing, and compares its entries with the kept ones.
+3. Each new or changed logical asset gets a candidate and a submission; the job summary lists every asset with its result and its failed checks.
+
+A manual dispatch (`gh workflow run publish-releases.yml -f release=<release>`) does the same; `-f review_entries='*'` submits every entry of the release, or `-f review_entries=<id>,<id>` named ones, whether changed or not. Unchanged bytes stay a no-op in the studio, so a repeat is safe.
+
+## What is submitted
+
+- **Logical asset:** one bundle key and base variant, with its levels (`lod1`, `<variant>.lod1`, `<variant>-lod1`): ID `<key>` for `default`, else `<key>.<variant>`. A change to any level's entry, resource (a texture) or attachment is a change.
+- **Candidate:** each level as a self-contained GLB (external buffers and KTX2 textures embedded, meshopt compression decoded), the release's facets from `releases.json`, the release descriptor's box `collisionProxies` for the key (asset-local, where the profile allows them) or an explicit `none`, the `socket.*` nodes of LOD0, and `baseline` = the previous release entry (`<release>:<key>:<variant>`) when there was one. `writeProductionCandidate` writes it and `verifyProductionCandidate` re-derives it before anything is sent.
+- **Evidence** the profile requires is measured where the bytes allow it: LOD0 alone has no simplified level to compare (`pose-deformation`, `alpha-coverage`, `deformation-range`); `socket-alignment` and `pivot-frames` record the socket or animated nodes' frames in every level. Otherwise it says `Not captured: <reason>`.
+- **Studio task:** `PUT` every blob (retried on network errors, 429 and 5xx), then `GET …/tasks?asset=<id>`:
+  - no task (or only a rejected one): `POST …/tasks`, a **new task**;
+  - the newest task's latest revision holds the same artifact bytes: **nothing** (the candidate manifest names the commit, so its own bytes are not compared);
+  - otherwise `POST …/tasks/{t}/revisions` with `based_on` = its latest revision, a **revision** that keeps the task's history and invalidates an earlier approval.
+- `game_revision` is the constant `unbound: no game geometry export`: these candidates carry no game export, so the review identity depends on the candidate's bytes alone. `review_config` names the orbit camera, the 50° field of view and the level switch hints.
+
+## Checks the bytes do not meet
+
+The automation never hides a failure and never waives one on the owner's behalf. A profile check the published bytes fail (say, five opaque materials on `static-scenery`'s limit of one) is recorded in `candidate.json` as `waived` with a reason starting `NOT MET (automatic submission #906, not a deliberate waiver)`, so the candidate can be built and looked at, and the studio check **fails**, which blocks approval. Evidence that could not be captured is a failing `evidence:<key>` check. A deliberate waiver is a person's decision: a `config.waivers` entry made by a producer, which the studio shows as passing with `waived: <reason>`.
+
+## Not submitted
+
+Releases `releases.json` marks `unsupported` (effects, audio, materials, map tiles, terrain) and non-model entries (audio, descriptors) are listed in the job summary with their reason, as is a release missing from the file. A new kit adds its line there; the file is no build source, so editing it rebuilds nothing.
+
+## Configuration
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `PRODUCTION_STUDIO_URL` | repository variable | `https://moenarch.com/production-studio`; unset turns the submission off |
+| `PRODUCTION_STUDIO_TOKEN` | repository secret | the studio's `asset-tooling` producer token; the host keeps only its SHA-256 in `/etc/moenarch/production-studio.toml` (`producers`) |
+| `PRODUCTION_STUDIO_PROJECT` | environment, optional | studio project, default `mmorpg` |
+
+The token is sent only as a bearer header and never printed. To rotate it, generate a new one, replace its digest on the host (back up the file, restart only `production-studio`) and the secret.
+
+## By hand
+
+```sh
+# What a run would do, reading the studio when a token is set; uploads nothing:
+bun scripts/production-studio-submit.ts submit settlement-props --entries settlement.props.barrel --dry-run --work /tmp/studio
+# The same path for real (PRODUCTION_STUDIO_URL and PRODUCTION_STUDIO_TOKEN set):
+bun scripts/production-studio-submit.ts submit settlement-props --entries settlement.props.barrel
+# Only what changed since a kept manifest, from a local build output instead of the live release:
+bun scripts/production-studio-submit.ts submit settlement-props --previous previous.json --bundle release-out
+```
