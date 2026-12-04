@@ -1,0 +1,670 @@
+#!/usr/bin/env bun
+// Submit new and changed release entries to the hosted Production Studio (#906, docs/production-studio-submission.md).
+// The `Publish rolling releases` workflow runs it for every release it rebuilt:
+//
+//   bun scripts/production-studio-submit.ts previous <release> <file>
+//       Keeps the live release's bundle manifest (its entries' hashes) before the publish replaces it; `{}` when the
+//       release has none yet.
+//   bun scripts/production-studio-submit.ts submit <release> [--previous <file>] [--bundle <dir>] [--entries <list>]
+//       [--work <dir>] [--summary <file>] [--dry-run]
+//       Compares the published bundle (or --bundle, a build output holding the tar and descriptor.json) with
+//       --previous, builds a production-candidate-v1 (docs/production-candidates.md) for each new or changed entry
+//       with the release's facets (review/production-studio/releases.json), verifies it and submits it: a new task
+//       for a new asset, a revision (`based_on`) of the asset's task for a changed one, nothing when the task's latest
+//       revision already holds the same bytes. --entries `*` takes every entry, or a comma-separated list of logical
+//       asset IDs, whether changed or not (a manual dispatch). --dry-run builds and verifies, reads the studio when a
+//       token is set, and uploads nothing.
+//
+// PRODUCTION_STUDIO_URL (e.g. https://moenarch.com/production-studio) and PRODUCTION_STUDIO_TOKEN (the
+// `asset-tooling` producer token) name the studio; PRODUCTION_STUDIO_PROJECT defaults to `mmorpg`. The token is only
+// ever sent as a bearer header, never printed. The automation never approves: approval stays a reviewer's decision.
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { NodeIO, type Document } from "@gltf-transform/core";
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extensions";
+import { MeshoptDecoder } from "meshoptimizer";
+import { canonicalJson, stablePrettyJson } from "../src/canonical.js";
+import { sha256Bytes } from "../src/hash.js";
+import { composeProcessingProfile, type EvidenceKey } from "../src/processing-profiles.js";
+import {
+  PRODUCTION_CANDIDATE_FILE,
+  hashRepositoryFiles,
+  verifyProductionCandidate,
+  writeProductionCandidate,
+  type ProductionCandidateInput,
+} from "../src/production-candidate.js";
+import { readReleaseData } from "./release-data.ts";
+
+const ROOT = path.resolve(import.meta.dir, "..");
+const TOOLING_REPO = process.env.GITHUB_REPOSITORY ?? "moritzbrantner/asset-tooling";
+export const PROFILES_FILE = "review/production-studio/releases.json";
+const SCRIPT = "scripts/production-studio-submit.ts";
+/** The studio's manifest schema (mmorpg docs/PRODUCTION_STUDIO.md). */
+export const STUDIO_SCHEMA = "production-studio/candidate/1";
+/**
+ * The studio binds a revision to a game revision. These candidates carry no game geometry export, so nothing in the
+ * review depends on one; a constant keeps the review identity a function of the candidate's bytes alone.
+ */
+export const GAME_REVISION = "unbound: no game geometry export";
+/** Switch-distance hints of levels 1 and 2 (docs/levels-of-detail.md). */
+export const LOD_SWITCH_M = [15, 35];
+const LOGICAL_ID = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
+const LEVEL_VARIANT = /^(?:(.+)[.-])?lod([1-9])$/;
+/** Evidence that compares simplified levels with LOD0: with LOD0 alone there is nothing to compare. */
+const LEVEL_EVIDENCE: readonly EvidenceKey[] = ["pose-deformation", "alpha-coverage", "deformation-range"];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Change detection
+
+/** One entry of an asset bundle's manifest.json (scripts/pack-asset-bundle.ts). */
+export type BundleEntry = {
+  key: string;
+  variant: string;
+  path: string;
+  sha256: string;
+  source?: { kind?: string };
+  resources?: { sha256: string }[];
+  attachments?: { sha256: string }[];
+};
+export type BundleManifest = { assets?: BundleEntry[] };
+
+/** A logical asset: one key and base variant, with its levels of detail (`lod1`, `<variant>.lod1`, `<variant>-lod1`). */
+export type LogicalAsset = {
+  id: string;
+  key: string;
+  variant: string;
+  kind: string;
+  levels: BundleEntry[];
+  /** SHA-256 over every level's entry, resource and attachment hashes: equal fingerprints mean equal bytes. */
+  fingerprint: string;
+};
+
+/** The logical asset ID of a key and base variant: the key for `default`, else `<key>.<variant>`. */
+export function logicalAssetId(key: string, variant: string): string {
+  return variant === "default" ? key : `${key}.${variant}`;
+}
+
+/** An entry's own hash and its resources' and attachments' (audio and descriptor entries may lack some). */
+function entryFingerprint(entry: BundleEntry) {
+  return {
+    variant: entry.variant,
+    sha256: entry.sha256 ?? null,
+    resources: (entry.resources ?? []).map((resource) => resource.sha256 ?? null).sort(),
+    attachments: (entry.attachments ?? []).map((attachment) => attachment.sha256 ?? null).sort(),
+  };
+}
+
+/** Group a bundle's entries into logical assets, levels in order, sorted by ID. */
+export function logicalAssets(manifest: BundleManifest): LogicalAsset[] {
+  const groups = new Map<string, { key: string; variant: string; levels: Map<number, BundleEntry> }>();
+  for (const entry of manifest.assets ?? []) {
+    const level = LEVEL_VARIANT.exec(entry.variant);
+    const variant = level ? (level[1] ?? "default") : entry.variant;
+    const id = logicalAssetId(entry.key, variant);
+    const group = groups.get(id) ?? { key: entry.key, variant, levels: new Map() };
+    const index = level ? Number(level[2]) : 0;
+    if (group.levels.has(index)) throw new Error(`bundle entry ${entry.key} ${entry.variant} repeats level ${index} of ${id}`);
+    group.levels.set(index, entry);
+    groups.set(id, group);
+  }
+  return [...groups]
+    .map(([id, group]) => {
+      const levels = [...group.levels].sort(([a], [b]) => a - b).map(([, entry]) => entry);
+      return {
+        id,
+        key: group.key,
+        variant: group.variant,
+        kind: levels[0]!.source?.kind ?? "scene",
+        levels,
+        fingerprint: sha256Bytes(canonicalJson(levels.map(entryFingerprint))),
+      };
+    })
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+export type Change = { asset: LogicalAsset; status: "new" | "changed" | "selected"; previous: LogicalAsset | null };
+
+/**
+ * The assets to submit: those new or changed since `previous`, or the `select`ed ones (`*` or IDs) whatever their
+ * state. `removed` lists assets the previous build had and this one lacks; the studio keeps their tasks.
+ */
+export function changedAssets(previous: BundleManifest, current: BundleManifest, select: "changed" | "*" | string[] = "changed") {
+  const before = new Map(logicalAssets(previous).map((asset) => [asset.id, asset]));
+  const now = logicalAssets(current);
+  if (Array.isArray(select)) {
+    const missing = select.filter((id) => !now.some((asset) => asset.id === id));
+    if (missing.length) throw new Error(`--entries names ${missing.join(", ")}, which the bundle does not hold`);
+  }
+  const changes: Change[] = [];
+  for (const asset of now) {
+    const old = before.get(asset.id) ?? null;
+    const status = old === null ? "new" : old.fingerprint !== asset.fingerprint ? "changed" : null;
+    const chosen = select === "changed" ? status !== null : select === "*" || select.includes(asset.id);
+    if (chosen) changes.push({ asset, status: status ?? "selected", previous: old });
+  }
+  const removed = [...before.keys()].filter((id) => !now.some((asset) => asset.id === id)).sort();
+  return { changes, removed };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Plan
+
+export type ReleaseProfile = { facets: string[] } | { unsupported: string };
+export type ProfileFile = { note?: string; releases: Record<string, ReleaseProfile> };
+
+export async function readProfiles(root = ROOT): Promise<ProfileFile> {
+  const data = JSON.parse(await readFile(path.join(root, PROFILES_FILE), "utf8")) as ProfileFile;
+  for (const [release, profile] of Object.entries(data.releases ?? {})) {
+    if ("facets" in profile) composeProcessingProfile(profile.facets);
+    else if (typeof (profile as { unsupported?: unknown }).unsupported !== "string") throw new Error(`${PROFILES_FILE}: ${release} needs facets or an unsupported reason`);
+  }
+  return data;
+}
+
+export type PlanItem =
+  | { id: string; change: Change; action: "candidate"; facets: string[] }
+  | { id: string; change: Change; action: "unsupported"; reason: string };
+
+/** What happens to each change: a candidate with the release's facets, or an explicit reason it is not reviewable. */
+export function submissionPlan(release: string, changes: Change[], profiles: ProfileFile): PlanItem[] {
+  const profile = profiles.releases[release];
+  return changes.map((change): PlanItem => {
+    const id = change.asset.id;
+    if (!profile) return { id, change, action: "unsupported", reason: `${release} has no review profile in ${PROFILES_FILE}` };
+    if ("unsupported" in profile) return { id, change, action: "unsupported", reason: profile.unsupported };
+    if (change.asset.kind !== "scene") return { id, change, action: "unsupported", reason: `a ${change.asset.kind} entry, not a model` };
+    if (!LOGICAL_ID.test(id)) return { id, change, action: "unsupported", reason: `'${id}' is not a valid candidate logical asset ID (${LOGICAL_ID})` };
+    return { id, change, action: "candidate", facets: profile.facets };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Studio manifest and decision
+
+export type StudioRef = { name: string; sha256: string; bytes: number; media_type?: string };
+export type StudioCheck = { name: string; status: "pass" | "fail"; detail?: string };
+export type StudioManifest = {
+  schema: string;
+  asset: string;
+  candidate: StudioRef;
+  artifacts: StudioRef[];
+  game_revision: string;
+  review_config: Record<string, unknown>;
+  baseline?: string;
+  technical: StudioCheck[];
+};
+export type StudioTask = { id: number; asset: string; state: string; revision: number };
+
+/** Marks an automatic waiver: a check the published bytes do not meet, recorded so the asset can still be reviewed. */
+export const NOT_MET = "NOT MET (automatic submission #906, not a deliberate waiver): ";
+export const NOT_CAPTURED = "Not captured: ";
+
+/**
+ * The studio's technical checks from a candidate manifest: a passing check passes; a check the automation had to
+ * waive because the bytes do not meet it, and evidence it could not capture, fail, so approval stays blocked until a
+ * producer fixes the asset or a person declares a deliberate waiver.
+ */
+export function studioChecks(candidate: { technicalChecks: { id: string; status: string; reason: string | null }[]; evidence: Record<string, { summary: string }> }): StudioCheck[] {
+  const checks: StudioCheck[] = candidate.technicalChecks.map((check) => {
+    if (check.status === "pass") return { name: check.id, status: "pass" };
+    const reason = check.reason ?? "";
+    return reason.startsWith(NOT_MET)
+      ? { name: check.id, status: "fail", detail: reason.slice(NOT_MET.length) }
+      : { name: check.id, status: "pass", detail: `waived: ${reason}` };
+  });
+  for (const [key, evidence] of Object.entries(candidate.evidence)) {
+    if (evidence.summary.startsWith(NOT_CAPTURED)) checks.push({ name: `evidence:${key}`, status: "fail", detail: evidence.summary.slice(NOT_CAPTURED.length) });
+  }
+  return checks.sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+export type Decision =
+  | { kind: "new-task" }
+  | { kind: "revision"; task: number; basedOn: number }
+  | { kind: "unchanged"; task: number; revision: number };
+
+const sameArtifacts = (a: StudioRef[], b: StudioRef[]) =>
+  canonicalJson([...a].map(({ name, sha256 }) => ({ name, sha256 })).sort((x, y) => (x.name < y.name ? -1 : 1))) ===
+  canonicalJson([...b].map(({ name, sha256 }) => ({ name, sha256 })).sort((x, y) => (x.name < y.name ? -1 : 1)));
+
+/**
+ * Where a manifest goes: a revision of the asset's newest task that still takes revisions, nothing when that task's
+ * latest revision already holds these artifact bytes, else a new task (also after a rejection, which takes none).
+ */
+export function studioDecision(tasks: StudioTask[], asset: string, latest: StudioManifest | null, manifest: StudioManifest): Decision {
+  const task = tasks.filter((entry) => entry.asset === asset && entry.state !== "rejected").sort((a, b) => b.id - a.id)[0];
+  if (!task) return { kind: "new-task" };
+  if (latest && sameArtifacts(latest.artifacts, manifest.artifacts)) return { kind: "unchanged", task: task.id, revision: task.revision };
+  return { kind: "revision", task: task.id, basedOn: task.revision };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Studio client
+
+export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+export class StudioError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+/** The producer API (mmorpg docs/PRODUCTION_STUDIO.md) with retries on network errors, 429 and 5xx. */
+export class StudioClient {
+  constructor(
+    readonly baseUrl: string,
+    private readonly token: string,
+    readonly project = "mmorpg",
+    private readonly fetchImpl: Fetch = fetch,
+    private readonly attempts = 4,
+    private readonly delayMs = 2000,
+  ) {}
+
+  private url(route: string) {
+    return `${this.baseUrl.replace(/\/+$/, "")}/api/projects/${encodeURIComponent(this.project)}${route}`;
+  }
+
+  private async request(method: string, route: string, body?: Uint8Array | string, contentType?: string): Promise<{ status: number; json: any }> {
+    let last: unknown;
+    for (let attempt = 1; attempt <= this.attempts; attempt += 1) {
+      try {
+        const response = await this.fetchImpl(this.url(route), {
+          method,
+          headers: { authorization: `Bearer ${this.token}`, ...(contentType ? { "content-type": contentType } : {}) },
+          body: body as BodyInit | undefined,
+        });
+        const text = await response.text();
+        const json = text ? (() => { try { return JSON.parse(text); } catch { return { message: text.slice(0, 200) }; } })() : null;
+        if (response.ok) return { status: response.status, json };
+        const error = new StudioError(response.status, `${method} ${route}: ${response.status} ${json?.error ?? ""} ${json?.message ?? ""}`.trim());
+        if (response.status !== 429 && response.status < 500) throw error;
+        last = error;
+      } catch (error) {
+        if (error instanceof StudioError && error.status !== 429 && error.status < 500) throw error;
+        last = error;
+      }
+      if (attempt < this.attempts) await Bun.sleep(this.delayMs * 2 ** (attempt - 1));
+    }
+    throw last instanceof Error ? last : new Error(String(last));
+  }
+
+  async tasks(asset: string): Promise<StudioTask[]> {
+    return (await this.request("GET", `/tasks?asset=${encodeURIComponent(asset)}`)).json.tasks;
+  }
+
+  async latestManifest(task: number): Promise<StudioManifest | null> {
+    const detail = (await this.request("GET", `/tasks/${task}`)).json;
+    const revisions = (detail.revisions ?? []) as { number?: number; revision?: number; manifest: StudioManifest }[];
+    return revisions.at(-1)?.manifest ?? null;
+  }
+
+  async putBlob(bytes: Uint8Array): Promise<void> {
+    await this.request("PUT", `/blobs/${sha256Bytes(bytes)}`, bytes, "application/octet-stream");
+  }
+
+  async submit(manifest: StudioManifest): Promise<{ task: number; revision: number; duplicate: boolean }> {
+    return (await this.request("POST", "/tasks", JSON.stringify(manifest), "application/json")).json;
+  }
+
+  async revise(task: number, basedOn: number, manifest: StudioManifest): Promise<{ task: number; revision: number; duplicate: boolean }> {
+    return (await this.request("POST", `/tasks/${task}/revisions`, JSON.stringify({ based_on: basedOn, manifest }), "application/json")).json;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Candidates
+
+const io = () => new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
+
+/** One bundle level as a self-contained GLB: external buffers and textures embedded, meshopt compression decoded. */
+async function levelGlb(bundleDir: string, entry: BundleEntry): Promise<Uint8Array> {
+  await MeshoptDecoder.ready;
+  const reader = io();
+  const document = await reader.read(path.join(bundleDir, entry.path));
+  for (const extension of document.getRoot().listExtensionsUsed()) {
+    if (extension.extensionName === EXTMeshoptCompression.EXTENSION_NAME) extension.dispose();
+  }
+  const buffers = document.getRoot().listBuffers();
+  for (const buffer of buffers.slice(1)) {
+    for (const accessor of document.getRoot().listAccessors()) if (accessor.getBuffer() === buffer) accessor.setBuffer(buffers[0]!);
+    buffer.dispose();
+  }
+  for (const buffer of document.getRoot().listBuffers()) buffer.setURI("");
+  return reader.writeBinary(document);
+}
+
+const round = (value: number) => Math.round(value * 1e5) / 1e5 + 0;
+
+function socketNodes(document: Document): string[] {
+  return document.getRoot().listNodes().map((node) => node.getName()).filter((name) => name.startsWith("socket.")).sort();
+}
+
+function nodeFrames(document: Document, names: string[]) {
+  const byName = new Map(document.getRoot().listNodes().map((node) => [node.getName(), node]));
+  return names.map((name) => {
+    const node = byName.get(name);
+    return { node: name, worldTranslation: node ? node.getWorldTranslation().map(round) : null };
+  });
+}
+
+/**
+ * Evidence the automation can measure from the bytes, or an explicit statement that it is not captured: levels with
+ * LOD0 alone have nothing to compare; socket and pivot frames are measured per level.
+ */
+function evidenceFor(key: EvidenceKey, levels: Document[], sockets: string[]): { content: unknown; summary: string } {
+  if (LEVEL_EVIDENCE.includes(key)) {
+    if (levels.length === 1) return { content: { key, levels: 1, rule: "Only LOD0 ships: no simplified level deviates from the source." }, summary: "Only LOD0 ships: no simplified level to compare" };
+    return { content: { key, levels: levels.length, captured: false }, summary: `${NOT_CAPTURED}${key} across ${levels.length} levels needs a capture the release build does not make (the Ranger pilot's scripts/build-ranger-lod-candidate.ts measures it per figure)` };
+  }
+  if (key === "socket-alignment") {
+    if (sockets.length === 0) return { content: { key, sockets: [], captured: false }, summary: `${NOT_CAPTURED}socket-alignment: the levels carry no socket.* nodes` };
+    return { content: { key, levels: levels.map((document, level) => ({ level, sockets: nodeFrames(document, sockets) })) }, summary: `${sockets.length} socket node(s) measured in each of ${levels.length} level(s)` };
+  }
+  // pivot-frames: the nodes LOD0's animations move, with their rest frames in every level.
+  const animated = [...new Set(levels[0]!.getRoot().listAnimations().flatMap((animation) => animation.listChannels().map((channel) => channel.getTargetNode()?.getName() ?? "")))].filter(Boolean).sort();
+  if (animated.length === 0) return { content: { key, pivots: [], captured: false }, summary: `${NOT_CAPTURED}pivot-frames: LOD0 animates no node` };
+  return { content: { key, levels: levels.map((document, level) => ({ level, pivots: nodeFrames(document, animated) })) }, summary: `${animated.length} animated pivot node(s) measured in each of ${levels.length} level(s)` };
+}
+
+/** Box proxies a release descriptor declares for an entry key (`collisionProxies: [{center, size}]`), asset-local. */
+export function descriptorBoxes(descriptor: unknown, key: string): { id: string; shape: string; space: string; target: string; geometry: { center: number[]; size: number[] } }[] {
+  const found: unknown[] = [];
+  const visit = (value: unknown) => {
+    if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      if (record.key === key && Array.isArray(record.collisionProxies)) found.push(...record.collisionProxies);
+      else Object.values(record).forEach(visit);
+    }
+  };
+  visit(descriptor);
+  const boxes = found.filter((proxy): proxy is { name?: string; center: number[]; size: number[] } => {
+    const p = proxy as { center?: unknown; size?: unknown };
+    return Array.isArray(p.center) && p.center.length === 3 && Array.isArray(p.size) && p.size.length === 3;
+  });
+  return boxes.map((box, index) => ({
+    id: `box-${index}${box.name ? `-${String(box.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`.replace(/-+$/, ""),
+    shape: "box",
+    space: "asset-local",
+    target: key,
+    geometry: { center: box.center, size: box.size },
+  }));
+}
+
+export type CandidateContext = {
+  release: string;
+  bundleDir: string;
+  descriptor: unknown;
+  outDir: string;
+  revision: string;
+  recipes: { path: string; sha256: string }[];
+  processors: { id: string; version: string }[];
+};
+
+/** Build and verify one entry's candidate directory; failing checks are recorded as NOT MET waivers, never hidden. */
+export async function buildCandidate(item: Extract<PlanItem, { action: "candidate" }>, context: CandidateContext) {
+  const { asset, previous } = item.change;
+  const dir = path.join(context.outDir, item.id);
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(path.join(dir, "evidence"), { recursive: true });
+  const reader = io();
+  const documents: Document[] = [];
+  const lods: ProductionCandidateInput["lods"] = [];
+  for (const [index, entry] of asset.levels.entries()) {
+    const glb = await levelGlb(context.bundleDir, entry);
+    await writeFile(path.join(dir, `lod${index}.glb`), glb);
+    documents.push(await reader.readBinary(glb));
+    lods.push({ path: `lod${index}.glb`, switchDistanceM: index === 0 ? null : (LOD_SWITCH_M[index - 1] ?? LOD_SWITCH_M.at(-1)!) });
+  }
+  const profile = composeProcessingProfile(item.facets);
+  const sockets = socketNodes(documents[0]!);
+  const evidence: ProductionCandidateInput["evidence"] = {};
+  for (const key of profile.evidence) {
+    const { content, summary } = evidenceFor(key, documents, sockets);
+    await writeFile(path.join(dir, "evidence", `${key}.json`), stablePrettyJson(content));
+    evidence[key] = { path: `evidence/${key}.json`, summary };
+  }
+  const boxes = profile.collision.spaces.includes("asset-local") ? descriptorBoxes(context.descriptor, asset.key) : [];
+  const collision: ProductionCandidateInput["collision"] = boxes.length
+    ? { declaration: "proxies", path: null, proxies: boxes }
+    : { declaration: "none", reason: `The ${context.release} release declares no ${profile.collision.spaces.join("/")} collision proxies for ${asset.key}; the game keeps collider authority` };
+  const waivers: Record<string, string> = {};
+  const input = (): ProductionCandidateInput => ({
+    logicalAssetId: item.id,
+    facets: item.facets,
+    config: { automatic: "#906", release: context.release, entry: asset.key, variant: asset.variant, lodSwitchHintsM: LOD_SWITCH_M, waivers },
+    producer: { repository: TOOLING_REPO, revision: context.revision, processors: context.processors, receipts: [] },
+    recipes: context.recipes,
+    sources: asset.levels.map((entry) => ({ role: entry === asset.levels[0] ? "release-entry" : "release-entry-level", sha256: entry.sha256, mediaType: "model/gltf+json" })),
+    baseline: previous ? { source: "release", id: `${context.release}:${asset.key}:${asset.variant}`, sha256: previous.levels[0]!.sha256 ?? null } : null,
+    lods,
+    sockets,
+    collision,
+    evidence,
+    review: {
+      instructions: [
+        `${item.change.status === "new" ? "New" : "Changed"} entry ${asset.key} (variant ${asset.variant}) of the ${context.release} rolling release, submitted automatically after its publish (#906).`,
+        previous ? "Compare it with the previous revision and the source level at game-camera distances." : "Check it at the game camera: silhouette, materials, scale and each level at its switch distance.",
+        "Failed checks are what the published bytes do not meet; approval needs them fixed or deliberately waived.",
+      ],
+      views: lods.map((lod, level) => ({ lod: level, distanceM: lod.switchDistanceM ?? 5 })),
+      poses: documents[0]!.getRoot().listAnimations().slice(0, 4).map((animation) => ({ clip: animation.getName(), timeSeconds: 0 })),
+    },
+  });
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await writeProductionCandidate(dir, input());
+      break;
+    } catch (error) {
+      const failed = /technical check '([a-z-]+)' failed: (.+)$/.exec((error as Error).message);
+      if (!failed || attempt > profile.checks.length) throw error;
+      waivers[failed[1]!] = `${NOT_MET}${failed[2]}`;
+    }
+  }
+  const { manifest, manifestSha256 } = await verifyProductionCandidate(dir, { repositoryRoot: ROOT });
+  return { dir, manifest, manifestSha256 };
+}
+
+/** The studio manifest of a verified candidate directory, and the files to upload by digest. */
+export async function studioManifest(release: string, dir: string, manifest: Awaited<ReturnType<typeof buildCandidate>>["manifest"], previous: LogicalAsset | null) {
+  const candidateBytes = new Uint8Array(await readFile(path.join(dir, PRODUCTION_CANDIDATE_FILE)));
+  const files = new Map<string, Uint8Array>([[PRODUCTION_CANDIDATE_FILE, candidateBytes]]);
+  for (const artifact of manifest.artifacts) files.set(artifact.path, new Uint8Array(await readFile(path.join(dir, artifact.path))));
+  const studio: StudioManifest = {
+    schema: STUDIO_SCHEMA,
+    asset: manifest.logicalAssetId,
+    candidate: { name: PRODUCTION_CANDIDATE_FILE, sha256: sha256Bytes(candidateBytes), bytes: candidateBytes.byteLength, media_type: "application/json" },
+    artifacts: manifest.artifacts.map((artifact) => ({ name: artifact.path, sha256: artifact.sha256, bytes: artifact.byteLength, media_type: artifact.mediaType })),
+    game_revision: GAME_REVISION,
+    review_config: { cameras: ["orbit"], fov_degrees: 50, switch_distances_m: manifest.lods.slice(1).map((lod) => lod.switchDistanceM) },
+    ...(previous ? { baseline: `${release}:${previous.key}:${previous.variant}@release` } : {}),
+    technical: studioChecks(manifest as never),
+  };
+  return { studio, files };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Running it
+
+function run(command: string, args: string[], options: { allowFailure?: boolean } = {}) {
+  const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (result.status !== 0 && !options.allowFailure) throw new Error(`${command} ${args.join(" ")} failed: ${result.stderr || result.stdout}`);
+  return { ok: result.status === 0, stdout: result.stdout };
+}
+
+function liveTarName(release: string): string | undefined {
+  const result = run("gh", ["release", "view", release, "--repo", TOOLING_REPO, "--json", "assets", "--jq", ".assets[].name"], { allowFailure: true });
+  return result.ok ? result.stdout.split("\n").find((name) => name.endsWith(".tar")) : undefined;
+}
+
+/** Download the live release's tar and descriptor into `dir`; returns the tar's file name. */
+function downloadLive(release: string, dir: string): string {
+  const tar = liveTarName(release);
+  if (!tar) throw new Error(`${release}: the live release holds no .tar`);
+  run("gh", ["release", "download", release, "--repo", TOOLING_REPO, "--pattern", tar, "--pattern", "descriptor.json", "--dir", dir, "--clobber"], { allowFailure: true });
+  return tar;
+}
+
+async function keepPrevious(release: string, file: string): Promise<number> {
+  const work = await mkdtemp(path.join(tmpdir(), `previous-${release}-`));
+  try {
+    const tar = liveTarName(release);
+    let manifest = "{}";
+    if (tar) {
+      run("gh", ["release", "download", release, "--repo", TOOLING_REPO, "--pattern", tar, "--dir", work]);
+      manifest = run("tar", ["-xOf", path.join(work, tar), "manifest.json"]).stdout;
+    }
+    await writeFile(file, manifest);
+    console.log(`${release}: kept the live bundle manifest (${tar ?? "no live tar"}) in ${file}`);
+    return 0;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+type Outcome = { id: string; status: string; result: string; detail: string };
+
+function summaryMarkdown(release: string, dryRun: boolean, outcomes: Outcome[], removed: string[], studioUrl: string | undefined): string {
+  const lines = [`### Production Studio: ${release}${dryRun ? " (dry run)" : ""}`, ""];
+  if (!outcomes.length) lines.push("No new or changed entries.");
+  else {
+    lines.push("| Asset | Change | Result | Detail |", "| --- | --- | --- | --- |");
+    for (const outcome of outcomes) lines.push(`| \`${outcome.id}\` | ${outcome.status} | ${outcome.result} | ${outcome.detail.replaceAll("|", "\\|")} |`);
+  }
+  if (removed.length) lines.push("", `Removed from the release (their studio tasks stay): ${removed.map((id) => `\`${id}\``).join(", ")}`);
+  if (studioUrl) lines.push("", `Inbox: ${studioUrl.replace(/\/+$/, "")}/`);
+  return `${lines.join("\n")}\n`;
+}
+
+type SubmitOptions = { previous?: string; bundle?: string; entries: "changed" | "*" | string[]; work?: string; summary?: string; dryRun: boolean };
+
+async function submit(release: string, options: SubmitOptions): Promise<number> {
+  const profiles = await readProfiles();
+  const releaseData = new Map(readReleaseData(ROOT));
+  const studioUrl = process.env.PRODUCTION_STUDIO_URL || undefined;
+  const token = process.env.PRODUCTION_STUDIO_TOKEN || undefined;
+  if (!options.dryRun && (!studioUrl || !token)) throw new Error("PRODUCTION_STUDIO_URL and PRODUCTION_STUDIO_TOKEN must be set to submit (or pass --dry-run)");
+  const client = studioUrl && token ? new StudioClient(studioUrl, token, process.env.PRODUCTION_STUDIO_PROJECT || "mmorpg") : null;
+
+  const work = options.work ? path.resolve(options.work) : await mkdtemp(path.join(tmpdir(), `studio-${release}-`));
+  await mkdir(work, { recursive: true });
+  const bundleSource = options.bundle ? path.resolve(options.bundle) : path.join(work, "release");
+  let tar: string;
+  if (options.bundle) {
+    const names = (await Array.fromAsync(new Bun.Glob("*.tar").scan(bundleSource))).sort();
+    if (names.length !== 1) throw new Error(`${bundleSource} must hold exactly one .tar`);
+    tar = names[0]!;
+  } else {
+    await mkdir(bundleSource, { recursive: true });
+    tar = downloadLive(release, bundleSource);
+  }
+  const bundleDir = path.join(work, "bundle");
+  await rm(bundleDir, { recursive: true, force: true });
+  await mkdir(bundleDir, { recursive: true });
+  run("tar", ["-xf", path.join(bundleSource, tar), "-C", bundleDir]);
+  const current = JSON.parse(await readFile(path.join(bundleDir, "manifest.json"), "utf8")) as BundleManifest;
+  const previous = options.previous ? (JSON.parse(await readFile(options.previous, "utf8")) as BundleManifest) : {};
+  const descriptor = await readFile(path.join(bundleSource, "descriptor.json"), "utf8").then(JSON.parse).catch(() => null);
+
+  const { changes, removed } = changedAssets(previous, current, options.entries);
+  const plan = submissionPlan(release, changes, profiles);
+  const script = releaseData.get(release)?.script;
+  const recipes = await hashRepositoryFiles(ROOT, [SCRIPT, PROFILES_FILE, ...(script ? [script] : [])]);
+  const processors = [{ id: "@gltf-transform/core", version: JSON.parse(await readFile(path.join(ROOT, "node_modules/@gltf-transform/core/package.json"), "utf8")).version }];
+  const revision = process.env.GITHUB_SHA ?? run("git", ["-C", ROOT, "rev-parse", "HEAD"]).stdout.trim();
+  const context: CandidateContext = { release, bundleDir, descriptor, outDir: path.join(work, "candidates"), revision, recipes, processors };
+
+  const outcomes: Outcome[] = [];
+  let failures = 0;
+  for (const item of plan) {
+    const status = item.change.status;
+    if (item.action === "unsupported") {
+      outcomes.push({ id: item.id, status, result: "not submitted", detail: item.reason });
+      console.log(`${release}: ${item.id} (${status}) not submitted: ${item.reason}`);
+      continue;
+    }
+    try {
+      const built = await buildCandidate(item, context);
+      const { studio, files } = await studioManifest(release, built.dir, built.manifest, item.change.previous);
+      const failed = studio.technical.filter((check) => check.status === "fail").map((check) => check.name);
+      const checks = failed.length ? `failed checks: ${failed.join(", ")}` : "all checks pass";
+      let decision: Decision | null = null;
+      if (client) {
+        const tasks = await client.tasks(item.id);
+        const open = tasks.filter((task) => task.asset === item.id && task.state !== "rejected").sort((a, b) => b.id - a.id)[0];
+        decision = studioDecision(tasks, item.id, open ? await client.latestManifest(open.id) : null, studio);
+      }
+      if (options.dryRun || !client) {
+        const would = decision === null ? "would submit (studio not queried)" : decision.kind === "new-task" ? "would create a task" : decision.kind === "revision" ? `would revise task ${decision.task} (based on r${decision.basedOn})` : `unchanged in task ${decision.task} r${decision.revision}`;
+        outcomes.push({ id: item.id, status, result: would, detail: `candidate ${built.manifestSha256.slice(0, 12)}; ${checks}` });
+        console.log(`${release}: ${item.id} (${status}): ${would}; candidate ${built.manifestSha256}; ${checks}`);
+        continue;
+      }
+      if (decision!.kind === "unchanged") {
+        outcomes.push({ id: item.id, status, result: `unchanged (task ${decision!.task} r${decision!.revision})`, detail: "the latest revision holds these bytes" });
+        console.log(`${release}: ${item.id}: task ${decision!.task} r${decision!.revision} already holds these bytes`);
+        continue;
+      }
+      for (const bytes of files.values()) await client.putBlob(bytes);
+      let answer;
+      if (decision!.kind === "revision") {
+        try {
+          answer = await client.revise(decision!.task, decision!.basedOn, studio);
+        } catch (error) {
+          // Another revision landed since the lookup: base this one on the task's newest revision.
+          if (!(error instanceof StudioError) || error.status !== 409) throw error;
+          const task = (await client.tasks(item.id)).find((entry) => entry.id === (decision as { task: number }).task)!;
+          answer = await client.revise(task.id, task.revision, studio);
+        }
+      } else {
+        answer = await client.submit(studio);
+      }
+      const result = answer.duplicate ? `duplicate (task ${answer.task} r${answer.revision})` : decision!.kind === "revision" ? `revision r${answer.revision} of task ${answer.task}` : `new task ${answer.task}`;
+      const link = `${studioUrl!.replace(/\/+$/, "")}/#/${client.project}/tasks/${answer.task}/r/${answer.revision}`;
+      outcomes.push({ id: item.id, status, result: `[${result}](${link})`, detail: checks });
+      console.log(`${release}: ${item.id} (${status}): ${result}: ${link}; ${checks}`);
+    } catch (error) {
+      failures += 1;
+      outcomes.push({ id: item.id, status, result: "**failed**", detail: (error as Error).message.split("\n")[0]! });
+      console.error(`${release}: ${item.id} (${status}) failed: ${(error as Error).message}`);
+    }
+  }
+  if (!options.work) await rm(work, { recursive: true, force: true });
+  const markdown = summaryMarkdown(release, options.dryRun || !client, outcomes, removed, studioUrl);
+  if (options.summary) await writeFile(options.summary, markdown, { flag: "a" });
+  else console.log(markdown);
+  return failures ? 1 : 0;
+}
+
+function parseSubmit(args: string[]): SubmitOptions {
+  const options: SubmitOptions = { entries: "changed", dryRun: false };
+  for (let i = 0; i < args.length; i += 1) {
+    const flag = args[i]!;
+    if (flag === "--dry-run") options.dryRun = true;
+    else if (["--previous", "--bundle", "--work", "--summary", "--entries"].includes(flag) && args[i + 1] !== undefined) {
+      const value = args[++i]!;
+      if (flag === "--entries") options.entries = value.trim() === "" ? "changed" : value.trim() === "*" ? "*" : value.split(",").map((id) => id.trim()).filter(Boolean);
+      else options[flag.slice(2) as "previous" | "bundle" | "work" | "summary"] = value;
+    } else throw new Error(`unknown argument '${flag}'`);
+  }
+  return options;
+}
+
+async function main(args: string[]): Promise<number> {
+  const [command, release, ...rest] = args;
+  if (command === "previous" && release && rest.length === 1) return keepPrevious(release, rest[0]!);
+  if (command === "submit" && release) return submit(release, parseSubmit(rest));
+  console.error("Usage: bun scripts/production-studio-submit.ts previous <release> <file> | submit <release> [--previous <file>] [--bundle <dir>] [--entries '*'|<id,...>] [--work <dir>] [--summary <file>] [--dry-run]");
+  return 2;
+}
+
+if (import.meta.main) {
+  try {
+    process.exitCode = await main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}
