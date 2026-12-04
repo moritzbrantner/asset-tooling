@@ -1,0 +1,167 @@
+{
+  "glbBytes": {
+    "lod0.glb": 1490640,
+    "lod1.glb": 1509264,
+    "lod2.glb": 1500188
+  },
+  "layeringRefinement": {
+    "lockedVertices": 245,
+    "rounds": 5,
+    "stoppedByRatio": true
+  },
+  "levels": [
+    {
+      "budget": 3023,
+      "capPx": 1,
+      "freeScale": 1,
+      "lockedVertices": 245,
+      "ratio": 0.4998,
+      "triangles": 3022
+    },
+    {
+      "budget": 1209,
+      "capPx": 1.9531,
+      "freeScale": 0.3049,
+      "lockedVertices": 245,
+      "ratio": 0.2498,
+      "triangles": 1510
+    }
+  ],
+  "part": "humanoid-clothing.ranger.tunic.male",
+  "primitives": [
+    {
+      "errorM": [
+        0.004943,
+        0.058173
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "primitive": "tunic/Male_Ranger_Arms#0",
+      "triangles": [
+        1320,
+        660,
+        248
+      ],
+      "vertices": {
+        "source": 1836,
+        "welded": 768
+      }
+    },
+    {
+      "errorM": [
+        0.002966,
+        0.055931
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "leather",
+      "morphTargets": 16,
+      "primitive": "tunic/Male_Ranger_Arms#1",
+      "triangles": [
+        1728,
+        864,
+        310
+      ],
+      "vertices": {
+        "source": 1836,
+        "welded": 1068
+      }
+    },
+    {
+      "errorM": [
+        0.007449,
+        0.052258
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "primitive": "tunic/Male_Ranger_Body#0",
+      "triangles": [
+        1212,
+        606,
+        362
+      ],
+      "vertices": {
+        "source": 2825,
+        "welded": 1011
+      }
+    },
+    {
+      "errorM": [
+        0.00295,
+        0.054006
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "leather",
+      "morphTargets": 16,
+      "primitive": "tunic/Male_Ranger_Body#1",
+      "triangles": [
+        1398,
+        698,
+        424
+      ],
+      "vertices": {
+        "source": 2825,
+        "welded": 1261
+      }
+    },
+    {
+      "errorM": [
+        0.00339,
+        0.010939
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "primitive": "tunic/Male_Ranger_Body#2",
+      "triangles": [
+        388,
+        194,
+        166
+      ],
+      "vertices": {
+        "source": 2825,
+        "welded": 553
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      36276,
+      18132,
+      9060
+    ],
+    "vertexAttributesAndMorphTargets": 2050840
+  },
+  "totals": {
+    "referencedVertices": [
+      4661,
+      2652,
+      1656
+    ],
+    "triangles": [
+      6046,
+      3022,
+      1510
+    ],
+    "verticesSource": 12147,
+    "verticesWelded": 4661
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "glbBytes": {
+    "lod0.glb": 667796,
+    "lod1.glb": 672992,
+    "lod2.glb": 669844
+  },
+  "layeringRefinement": {
+    "lockedVertices": 148,
+    "rounds": 5,
+    "stoppedByRatio": false
+  },
+  "levels": [
+    {
+      "budget": 804,
+      "capPx": 1,
+      "freeScale": 1,
+      "lockedVertices": 148,
+      "ratio": 0.4975,
+      "triangles": 800
+    },
+    {
+      "budget": 321,
+      "capPx": 1.25,
+      "freeScale": 1,
+      "lockedVertices": 148,
+      "ratio": 0.1716,
+      "triangles": 276
+    }
+  ],
+  "part": "humanoid-clothing.ranger.belts.male",
+  "primitives": [
+    {
+      "errorM": [
+        0.001652,
+        0.033689
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "leather",
+      "morphTargets": 16,
+      "primitive": "belts/Male_Ranger_Body_Belt_1#0",
+      "triangles": [
+        458,
+        228,
+        90
+      ],
+      "vertices": {
+        "source": 928,
+        "welded": 476
+      }
+    },
+    {
+      "errorM": [
+        0.00083,
+        0.025503
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "primitive": "belts/Male_Ranger_Body_Belt_1#1",
+      "triangles": [
+        346,
+        172,
+        48
+      ],
+      "vertices": {
+        "source": 928,
+        "welded": 452
+      }
+    },
+    {
+      "errorM": [
+        0.001961,
+        0.035588
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "leather",
+      "morphTargets": 16,
+      "primitive": "belts/Male_Ranger_Body_Belt_2#0",
+      "triangles": [
+        458,
+        228,
+        90
+      ],
+      "vertices": {
+        "source": 928,
+        "welded": 476
+      }
+    },
+    {
+      "errorM": [
+        0.002089,
+        0.030236
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "primitive": "belts/Male_Ranger_Body_Belt_2#1",
+      "triangles": [
+        346,
+        172,
+        48
+      ],
+      "vertices": {
+        "source": 928,
+        "welded": 452
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      9648,
+      4800,
+      1656
+    ],
+    "vertexAttributesAndMorphTargets": 816640
+  },
+  "totals": {
+    "referencedVertices": [
+      1856,
+      1078,
+      402
+    ],
+    "triangles": [
+      1608,
+      800,
+      276
+    ],
+    "verticesSource": 3712,
+    "verticesWelded": 1856
+  }
+}

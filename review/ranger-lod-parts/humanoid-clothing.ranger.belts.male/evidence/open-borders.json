@@ -1,0 +1,83 @@
+{
+  "part": "humanoid-clothing.ranger.belts.male",
+  "primitives": [
+    {
+      "borderEdges": 4,
+      "borderVertices": 4,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "leather",
+      "primitive": "belts/Male_Ranger_Body_Belt_1#0"
+    },
+    {
+      "borderEdges": 6,
+      "borderVertices": 6,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 6,
+          "missingBorderVertices": 6
+        }
+      ],
+      "locked": false,
+      "material": "metal",
+      "primitive": "belts/Male_Ranger_Body_Belt_1#1"
+    },
+    {
+      "borderEdges": 4,
+      "borderVertices": 4,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "leather",
+      "primitive": "belts/Male_Ranger_Body_Belt_2#0"
+    },
+    {
+      "borderEdges": 6,
+      "borderVertices": 6,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 6,
+          "missingBorderVertices": 6
+        }
+      ],
+      "locked": false,
+      "material": "metal",
+      "primitive": "belts/Male_Ranger_Body_Belt_2#1"
+    }
+  ],
+  "rule": "Hems, the hood's face opening and the body-region cuts are locked: every level keeps every open-border vertex and edge of LOD0, so a part stays stitched to whatever it meets (another region of the body, a garment's neighbour) at every level. Fittings (metal) are decoration; their borders may move or a small one go whole.",
+  "schema": "asset-tooling-open-borders-v1"
+}

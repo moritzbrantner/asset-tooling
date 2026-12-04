@@ -1,0 +1,79 @@
+{
+  "glbBytes": {
+    "lod0.glb": 361480,
+    "lod1.glb": 368024,
+    "lod2.glb": 364172
+  },
+  "layeringRefinement": {
+    "lockedVertices": 20,
+    "rounds": 5,
+    "stoppedByRatio": false
+  },
+  "levels": [
+    {
+      "budget": 1068,
+      "capPx": 1,
+      "freeScale": 1,
+      "lockedVertices": 20,
+      "ratio": 0.5,
+      "triangles": 1068
+    },
+    {
+      "budget": 427,
+      "capPx": 1,
+      "freeScale": 1,
+      "lockedVertices": 20,
+      "ratio": 0.1994,
+      "triangles": 426
+    }
+  ],
+  "part": "humanoid-clothing.ranger.hood.male",
+  "primitives": [
+    {
+      "errorM": [
+        0.002811,
+        0.011752
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "primitive": "hood/Male_Ranger_Head_Hood#0",
+      "triangles": [
+        2136,
+        1068,
+        426
+      ],
+      "vertices": {
+        "source": 1240,
+        "welded": 1240
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      12816,
+      6408,
+      2556
+    ],
+    "vertexAttributesAndMorphTargets": 545600
+  },
+  "totals": {
+    "referencedVertices": [
+      1240,
+      644,
+      283
+    ],
+    "triangles": [
+      2136,
+      1068,
+      426
+    ],
+    "verticesSource": 1240,
+    "verticesWelded": 1240
+  }
+}

@@ -1,0 +1,535 @@
+{
+  "distances": [
+    {
+      "distance": 1.5,
+      "focusHeight": 0.62,
+      "label": "a-close"
+    },
+    {
+      "distance": 3.5,
+      "label": "b-near"
+    },
+    {
+      "distance": 15,
+      "label": "c-switch1"
+    },
+    {
+      "distance": 35,
+      "label": "d-switch2"
+    }
+  ],
+  "hiddenBodyRegions": [
+    "body.feet",
+    "body.forearms",
+    "body.hips",
+    "body.shins",
+    "body.thighs",
+    "body.torso",
+    "body.upperarms"
+  ],
+  "levels": {
+    "humanoid-clothing.ranger.belts.male": {
+      "lod0.glb": "f19b3bb14c22e804d9e527dc4ad4698fd460675e540a5d941c6d2dd673d6f616",
+      "lod1.glb": "2d47f098af6d2cb936d4e265989870d2cefa7ee5e46a4053a0398a306b034032",
+      "lod2.glb": "1c9b0255f5a541ccfe22247858e2accf06afa8a4568d26145f8bd8a17418192b"
+    },
+    "humanoid-clothing.ranger.boots.male": {
+      "lod0.glb": "ac981524f3fc211b76e6601cb32b873444e9eb1022d34ff4984d317584595e42",
+      "lod1.glb": "b8acb3322d5ede18d5c59e864218d591f40019b52018e8b0cf5bcfa6ffae660e",
+      "lod2.glb": "daa39bd93d27ead6fdaf719ea140984480a907306a8ba46a5fa706f928ea0093"
+    },
+    "humanoid-clothing.ranger.bracers.male": {
+      "lod0.glb": "415d82a69b438c6b8d3e4092fedbc513e54425c1a468b3ff85d362095d087b04",
+      "lod1.glb": "039ca895d79ccb34e2bb765fb78b416240a34bc9a7a8afcc996b49bb5de9001d",
+      "lod2.glb": "2d89ece6422e1034c5b69f1bf3a71330b015ed4effee508098fc2b86fbf6189a"
+    },
+    "humanoid-clothing.ranger.hood.male": {
+      "lod0.glb": "a4e83859f371384d06d8975bb92e27de3ab48f4d85ca9b11293452a2cc24483e",
+      "lod1.glb": "43746a331e9aff08791f4c81a3125014b08d097a91b188a0c2490116c3107a62",
+      "lod2.glb": "33d94a93d93681334552644e399b93ab9d9f31a9a4b883511eb297fb158b0c02"
+    },
+    "humanoid-clothing.ranger.pauldron.male": {
+      "lod0.glb": "d9280940352b120d8211f797dc8605a1867eca838eb8b3583b8360fa321d3c15",
+      "lod1.glb": "cce9c6f214cfe6b5476e0f280ec0b51919d39eebac6ae2056d00850c4d6e827d",
+      "lod2.glb": "dd1950105209d981af5837d155beffb1f275a31aed7c98c29447df730d83d15f"
+    },
+    "humanoid-clothing.ranger.trousers.male": {
+      "lod0.glb": "cb90cf6e0aa1fcd7c52a692d685dd935f89620059ecb5f8e8d9166cf66d11767",
+      "lod1.glb": "c464f6ffd4ced7b6202cf6ebf0469b459507da7eeac9f8e5b2249a7b7ef5ba09",
+      "lod2.glb": "8570f511c9823125a32cb45b91355be0e39dadfbb5eb77c3baf37512dcdaa92e"
+    },
+    "humanoid-clothing.ranger.tunic.male": {
+      "lod0.glb": "2798bc0f202b780d4f318b9b41d8036789ecae226746cd1dc16f3956c9189a66",
+      "lod1.glb": "4e27d2d8217cb8a4498b21470c3bc93a88fc61fb727f8acad6334f8b65f6af31",
+      "lod2.glb": "06b2ee63983d855f44467e857eaed966e7431fb5487df5127355034d669d16dd"
+    },
+    "humanoid.body.male": {
+      "lod0.glb": "cc9d887f1f71f026ced351ef2ee7d937b20ae4bb3de8999bdbe75468824eac43",
+      "lod1.glb": "ab0bcff142728d66536a510d310fae9ac4612ab555b5f1765a1c2c0cfe2514c3",
+      "lod2.glb": "66a058ab337f77b4d4ac93c0655d4429a3f38391be63994aa1cd47b137f02c0e"
+    }
+  },
+  "look": "The composed dressed male Ranger: the body's level without the regions the seven garments hide plus each garment's level, every part at the same level, assembled from the part candidates.",
+  "metrics": {
+    "bow-aim": {
+      "a-close": {
+        "cropPixels": [
+          1920,
+          1080
+        ],
+        "distanceM": 1.5,
+        "lod1": {
+          "meanColourDiff": 1.38,
+          "silhouetteIoU": 0.9916
+        },
+        "lod2": {
+          "meanColourDiff": 7.3,
+          "silhouetteIoU": 0.966
+        }
+      },
+      "b-near": {
+        "cropPixels": [
+          840,
+          1080
+        ],
+        "distanceM": 3.5,
+        "lod1": {
+          "meanColourDiff": 1.27,
+          "silhouetteIoU": 0.9923
+        },
+        "lod2": {
+          "meanColourDiff": 7.37,
+          "silhouetteIoU": 0.9631
+        }
+      },
+      "c-switch1": {
+        "cropPixels": [
+          205,
+          281
+        ],
+        "distanceM": 15,
+        "lod1": {
+          "meanColourDiff": 0.89,
+          "silhouetteIoU": 0.991
+        },
+        "lod2": {
+          "meanColourDiff": 5.01,
+          "silhouetteIoU": 0.9672
+        }
+      },
+      "d-switch2": {
+        "cropPixels": [
+          97,
+          128
+        ],
+        "distanceM": 35,
+        "lod1": {
+          "meanColourDiff": 0.69,
+          "silhouetteIoU": 0.991
+        },
+        "lod2": {
+          "meanColourDiff": 4.18,
+          "silhouetteIoU": 0.9785
+        }
+      }
+    },
+    "contact": {
+      "a-close": {
+        "cropPixels": [
+          1920,
+          1080
+        ],
+        "distanceM": 1.5,
+        "lod1": {
+          "meanColourDiff": 1.52,
+          "silhouetteIoU": 0.9959
+        },
+        "lod2": {
+          "meanColourDiff": 9.56,
+          "silhouetteIoU": 0.9629
+        }
+      },
+      "b-near": {
+        "cropPixels": [
+          844,
+          1080
+        ],
+        "distanceM": 3.5,
+        "lod1": {
+          "meanColourDiff": 1.29,
+          "silhouetteIoU": 0.9957
+        },
+        "lod2": {
+          "meanColourDiff": 7.75,
+          "silhouetteIoU": 0.9636
+        }
+      },
+      "c-switch1": {
+        "cropPixels": [
+          205,
+          264
+        ],
+        "distanceM": 15,
+        "lod1": {
+          "meanColourDiff": 0.99,
+          "silhouetteIoU": 0.9958
+        },
+        "lod2": {
+          "meanColourDiff": 5.22,
+          "silhouetteIoU": 0.9605
+        }
+      },
+      "d-switch2": {
+        "cropPixels": [
+          97,
+          121
+        ],
+        "distanceM": 35,
+        "lod1": {
+          "meanColourDiff": 0.81,
+          "silhouetteIoU": 1
+        },
+        "lod2": {
+          "meanColourDiff": 4.05,
+          "silhouetteIoU": 0.967
+        }
+      }
+    },
+    "idle": {
+      "a-close": {
+        "cropPixels": [
+          1920,
+          1080
+        ],
+        "distanceM": 1.5,
+        "lod1": {
+          "meanColourDiff": 1.24,
+          "silhouetteIoU": 0.9956
+        },
+        "lod2": {
+          "meanColourDiff": 9.65,
+          "silhouetteIoU": 0.9562
+        }
+      },
+      "b-near": {
+        "cropPixels": [
+          840,
+          1080
+        ],
+        "distanceM": 3.5,
+        "lod1": {
+          "meanColourDiff": 1.02,
+          "silhouetteIoU": 0.9954
+        },
+        "lod2": {
+          "meanColourDiff": 7.28,
+          "silhouetteIoU": 0.9587
+        }
+      },
+      "c-switch1": {
+        "cropPixels": [
+          205,
+          281
+        ],
+        "distanceM": 15,
+        "lod1": {
+          "meanColourDiff": 0.77,
+          "silhouetteIoU": 0.9971
+        },
+        "lod2": {
+          "meanColourDiff": 4.51,
+          "silhouetteIoU": 0.9562
+        }
+      },
+      "d-switch2": {
+        "cropPixels": [
+          97,
+          128
+        ],
+        "distanceM": 35,
+        "lod1": {
+          "meanColourDiff": 0.76,
+          "silhouetteIoU": 0.9946
+        },
+        "lod2": {
+          "meanColourDiff": 4.08,
+          "silhouetteIoU": 0.9555
+        }
+      }
+    },
+    "run": {
+      "a-close": {
+        "cropPixels": [
+          1920,
+          1080
+        ],
+        "distanceM": 1.5,
+        "lod1": {
+          "meanColourDiff": 1.54,
+          "silhouetteIoU": 0.9932
+        },
+        "lod2": {
+          "meanColourDiff": 11.71,
+          "silhouetteIoU": 0.9441
+        }
+      },
+      "b-near": {
+        "cropPixels": [
+          842,
+          1080
+        ],
+        "distanceM": 3.5,
+        "lod1": {
+          "meanColourDiff": 1.18,
+          "silhouetteIoU": 0.9931
+        },
+        "lod2": {
+          "meanColourDiff": 8.13,
+          "silhouetteIoU": 0.9531
+        }
+      },
+      "c-switch1": {
+        "cropPixels": [
+          205,
+          277
+        ],
+        "distanceM": 15,
+        "lod1": {
+          "meanColourDiff": 0.9,
+          "silhouetteIoU": 0.9928
+        },
+        "lod2": {
+          "meanColourDiff": 4.81,
+          "silhouetteIoU": 0.9504
+        }
+      },
+      "d-switch2": {
+        "cropPixels": [
+          97,
+          125
+        ],
+        "distanceM": 35,
+        "lod1": {
+          "meanColourDiff": 0.76,
+          "silhouetteIoU": 0.9953
+        },
+        "lod2": {
+          "meanColourDiff": 4.07,
+          "silhouetteIoU": 0.9535
+        }
+      }
+    },
+    "strike": {
+      "a-close": {
+        "cropPixels": [
+          1920,
+          1080
+        ],
+        "distanceM": 1.5,
+        "lod1": {
+          "meanColourDiff": 1.46,
+          "silhouetteIoU": 0.9945
+        },
+        "lod2": {
+          "meanColourDiff": 9.99,
+          "silhouetteIoU": 0.9558
+        }
+      },
+      "b-near": {
+        "cropPixels": [
+          842,
+          1080
+        ],
+        "distanceM": 3.5,
+        "lod1": {
+          "meanColourDiff": 1.17,
+          "silhouetteIoU": 0.9947
+        },
+        "lod2": {
+          "meanColourDiff": 8.04,
+          "silhouetteIoU": 0.9555
+        }
+      },
+      "c-switch1": {
+        "cropPixels": [
+          205,
+          269
+        ],
+        "distanceM": 15,
+        "lod1": {
+          "meanColourDiff": 0.98,
+          "silhouetteIoU": 0.9909
+        },
+        "lod2": {
+          "meanColourDiff": 5.04,
+          "silhouetteIoU": 0.9539
+        }
+      },
+      "d-switch2": {
+        "cropPixels": [
+          97,
+          123
+        ],
+        "distanceM": 35,
+        "lod1": {
+          "meanColourDiff": 0.89,
+          "silhouetteIoU": 0.99
+        },
+        "lod2": {
+          "meanColourDiff": 4.33,
+          "silhouetteIoU": 0.9485
+        }
+      }
+    },
+    "walk": {
+      "a-close": {
+        "cropPixels": [
+          1920,
+          1080
+        ],
+        "distanceM": 1.5,
+        "lod1": {
+          "meanColourDiff": 1.33,
+          "silhouetteIoU": 0.9935
+        },
+        "lod2": {
+          "meanColourDiff": 11.01,
+          "silhouetteIoU": 0.9498
+        }
+      },
+      "b-near": {
+        "cropPixels": [
+          840,
+          1080
+        ],
+        "distanceM": 3.5,
+        "lod1": {
+          "meanColourDiff": 1.09,
+          "silhouetteIoU": 0.9937
+        },
+        "lod2": {
+          "meanColourDiff": 8.06,
+          "silhouetteIoU": 0.9546
+        }
+      },
+      "c-switch1": {
+        "cropPixels": [
+          204,
+          285
+        ],
+        "distanceM": 15,
+        "lod1": {
+          "meanColourDiff": 0.84,
+          "silhouetteIoU": 0.9936
+        },
+        "lod2": {
+          "meanColourDiff": 5.06,
+          "silhouetteIoU": 0.958
+        }
+      },
+      "d-switch2": {
+        "cropPixels": [
+          97,
+          129
+        ],
+        "distanceM": 35,
+        "lod1": {
+          "meanColourDiff": 0.7,
+          "silhouetteIoU": 0.9973
+        },
+        "lod2": {
+          "meanColourDiff": 4.23,
+          "silhouetteIoU": 0.9615
+        }
+      }
+    }
+  },
+  "poses": [
+    {
+      "clip": "Idle_Loop",
+      "id": "idle",
+      "timeSeconds": 0.625
+    },
+    {
+      "clip": "Walk_Loop",
+      "id": "walk",
+      "timeSeconds": 0.3333
+    },
+    {
+      "clip": "Run_Fwd_Loop",
+      "id": "run",
+      "timeSeconds": 0.15
+    },
+    {
+      "clip": "Sword_Regular_A",
+      "id": "strike",
+      "timeSeconds": 0.25
+    },
+    {
+      "clip": "Sword_Regular_A",
+      "id": "contact",
+      "timeSeconds": 0.4167
+    },
+    {
+      "clip": "Bow_Aim_Loop",
+      "id": "bow-aim",
+      "timeSeconds": 1.25
+    }
+  ],
+  "renderer": "Blender 5.2.2 EEVEE, headless",
+  "schema": "asset-tooling-silhouette-review-v1",
+  "sheets": [
+    "review/bow-aim.jpg",
+    "review/contact.jpg",
+    "review/idle.jpg",
+    "review/run.jpg",
+    "review/strike.jpg",
+    "review/walk.jpg"
+  ],
+  "summary": "lod1 IoU ≥ 0.991 at its 15 m switch, lod2 IoU ≥ 0.949 at its 35 m switch",
+  "tools": [
+    {
+      "path": "scripts/review-ranger-lod-parts.ts",
+      "sha256": "a2264e72d4385bea1aea527d52ce73e10af04a56ec6f0a5ca53276133b8ac1a6"
+    },
+    {
+      "path": "scripts/review-ranger-lod-render.py",
+      "sha256": "d5239b5f76ee9b5fdf393abeeff474cc016528fc0db7dc26385ec013fd8ff49f"
+    },
+    {
+      "path": "scripts/review-ranger-lod-sheets.py",
+      "sha256": "6ebc6c6d3cc277443d3deea2ffb3fdd632bd0b108ea48a85212d7c24d22bf8c2"
+    }
+  ],
+  "view": {
+    "fov": 50,
+    "fps": 30,
+    "note": "pitch in radians, yaw in degrees from the figure's front; 1080p crops of the true pixels",
+    "pitch": 0.12,
+    "res": [
+      1920,
+      1080
+    ],
+    "yaw": 25
+  },
+  "zoneTints": {
+    "cloth": [
+      0.28,
+      0.36,
+      0.22,
+      1
+    ],
+    "leather": [
+      0.34,
+      0.21,
+      0.11,
+      1
+    ],
+    "metal": [
+      0.62,
+      0.62,
+      0.64,
+      1
+    ]
+  }
+}

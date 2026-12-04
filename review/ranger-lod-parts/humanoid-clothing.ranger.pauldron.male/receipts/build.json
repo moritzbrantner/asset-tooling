@@ -1,0 +1,79 @@
+{
+  "glbBytes": {
+    "lod0.glb": 327160,
+    "lod1.glb": 331420,
+    "lod2.glb": 328936
+  },
+  "layeringRefinement": {
+    "lockedVertices": 6,
+    "rounds": 5,
+    "stoppedByRatio": false
+  },
+  "levels": [
+    {
+      "budget": 688,
+      "capPx": 1,
+      "freeScale": 1,
+      "lockedVertices": 6,
+      "ratio": 0.5,
+      "triangles": 688
+    },
+    {
+      "budget": 275,
+      "capPx": 1,
+      "freeScale": 1,
+      "lockedVertices": 6,
+      "ratio": 0.1991,
+      "triangles": 274
+    }
+  ],
+  "part": "humanoid-clothing.ranger.pauldron.male",
+  "primitives": [
+    {
+      "errorM": [
+        0.002013,
+        0.010658
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "primitive": "pauldron/Male_Ranger_Acc_Pauldron#0",
+      "triangles": [
+        1376,
+        688,
+        274
+      ],
+      "vertices": {
+        "source": 1092,
+        "welded": 1092
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      8256,
+      4128,
+      1644
+    ],
+    "vertexAttributesAndMorphTargets": 480480
+  },
+  "totals": {
+    "referencedVertices": [
+      1092,
+      644,
+      345
+    ],
+    "triangles": [
+      1376,
+      688,
+      274
+    ],
+    "verticesSource": 1092,
+    "verticesWelded": 1092
+  }
+}

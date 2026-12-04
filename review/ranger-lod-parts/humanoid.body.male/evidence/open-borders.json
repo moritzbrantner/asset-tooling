@@ -1,0 +1,235 @@
+{
+  "part": "humanoid.body.male",
+  "primitives": [
+    {
+      "borderEdges": 120,
+      "borderVertices": 120,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Hair_1",
+      "primitive": "body/Eyebrows#0"
+    },
+    {
+      "borderEdges": 0,
+      "borderVertices": 0,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Eyes",
+      "primitive": "body/Eyes#0"
+    },
+    {
+      "borderEdges": 32,
+      "borderVertices": 32,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/SuperHero_Male#0"
+    },
+    {
+      "borderEdges": 54,
+      "borderVertices": 48,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.neck#0"
+    },
+    {
+      "borderEdges": 116,
+      "borderVertices": 116,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.torso#0"
+    },
+    {
+      "borderEdges": 98,
+      "borderVertices": 98,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.hips#0"
+    },
+    {
+      "borderEdges": 82,
+      "borderVertices": 82,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.upperarms#0"
+    },
+    {
+      "borderEdges": 84,
+      "borderVertices": 84,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.forearms#0"
+    },
+    {
+      "borderEdges": 42,
+      "borderVertices": 42,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.hands#0"
+    },
+    {
+      "borderEdges": 130,
+      "borderVertices": 130,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.thighs#0"
+    },
+    {
+      "borderEdges": 126,
+      "borderVertices": 126,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.shins#0"
+    },
+    {
+      "borderEdges": 52,
+      "borderVertices": 52,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "MI_Superhero_Male",
+      "primitive": "body/body.feet#0"
+    }
+  ],
+  "rule": "Hems, the hood's face opening and the body-region cuts are locked: every level keeps every open-border vertex and edge of LOD0, so a part stays stitched to whatever it meets (another region of the body, a garment's neighbour) at every level. Fittings (metal) are decoration; their borders may move or a small one go whole.",
+  "schema": "asset-tooling-open-borders-v1"
+}

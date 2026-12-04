@@ -1,0 +1,393 @@
+{
+  "levels": [
+    {
+      "level": 1,
+      "pixelAtSwitchM": 0.012953,
+      "poses": [
+        {
+          "clip": "Idle_Loop",
+          "maxM": 0.0115,
+          "maxPx": 0.89,
+          "meanM": 0.000507,
+          "pose": "idle",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.011364,
+              "meanM": 0.00078
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.002446,
+              "meanM": 0.000311
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.00746,
+              "meanM": 0.000832
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.0115,
+              "meanM": 0.000386
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.002202,
+              "meanM": 0.000188
+            }
+          },
+          "timeSeconds": 0.625,
+          "worstPrimitive": "tunic/Male_Ranger_Body#1"
+        },
+        {
+          "clip": "Walk_Loop",
+          "maxM": 0.012877,
+          "maxPx": 0.99,
+          "meanM": 0.000522,
+          "pose": "walk",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.012877,
+              "meanM": 0.000805
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.002538,
+              "meanM": 0.00031
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.007591,
+              "meanM": 0.000834
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.010937,
+              "meanM": 0.000427
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.002203,
+              "meanM": 0.000189
+            }
+          },
+          "timeSeconds": 0.3333,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        },
+        {
+          "clip": "Run_Fwd_Loop",
+          "maxM": 0.015344,
+          "maxPx": 1.18,
+          "meanM": 0.000578,
+          "pose": "run",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.012008,
+              "meanM": 0.000909
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.002459,
+              "meanM": 0.000311
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.009196,
+              "meanM": 0.000828
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.015344,
+              "meanM": 0.000573
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.002196,
+              "meanM": 0.000187
+            }
+          },
+          "timeSeconds": 0.15,
+          "worstPrimitive": "tunic/Male_Ranger_Body#1"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.016367,
+          "maxPx": 1.26,
+          "meanM": 0.000626,
+          "pose": "strike",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.016367,
+              "meanM": 0.001107
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.005346,
+              "meanM": 0.000436
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.008481,
+              "meanM": 0.00089
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.008857,
+              "meanM": 0.000474
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.002207,
+              "meanM": 0.000186
+            }
+          },
+          "timeSeconds": 0.25,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.016225,
+          "maxPx": 1.25,
+          "meanM": 0.000625,
+          "pose": "contact",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.016225,
+              "meanM": 0.001169
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.005106,
+              "meanM": 0.000446
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.009844,
+              "meanM": 0.000885
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.008992,
+              "meanM": 0.000428
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.002189,
+              "meanM": 0.000185
+            }
+          },
+          "timeSeconds": 0.4167,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        },
+        {
+          "clip": "Bow_Aim_Loop",
+          "maxM": 0.013524,
+          "maxPx": 1.04,
+          "meanM": 0.00059,
+          "pose": "bow-aim",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.013441,
+              "meanM": 0.00094
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.006376,
+              "meanM": 0.000516
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.009745,
+              "meanM": 0.00088
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.013524,
+              "meanM": 0.000383
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.002206,
+              "meanM": 0.000186
+            }
+          },
+          "timeSeconds": 1.25,
+          "worstPrimitive": "tunic/Male_Ranger_Body#1"
+        }
+      ],
+      "switchDistanceM": 15
+    },
+    {
+      "level": 2,
+      "pixelAtSwitchM": 0.030224,
+      "poses": [
+        {
+          "clip": "Idle_Loop",
+          "maxM": 0.04417,
+          "maxPx": 1.46,
+          "meanM": 0.002864,
+          "pose": "idle",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.04417,
+              "meanM": 0.006243
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.012624,
+              "meanM": 0.002331
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.032604,
+              "meanM": 0.003102
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.01872,
+              "meanM": 0.002072
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.005655,
+              "meanM": 0.00057
+            }
+          },
+          "timeSeconds": 0.625,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        },
+        {
+          "clip": "Walk_Loop",
+          "maxM": 0.046668,
+          "maxPx": 1.54,
+          "meanM": 0.002907,
+          "pose": "walk",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.046668,
+              "meanM": 0.006429
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.012624,
+              "meanM": 0.002334
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.033806,
+              "meanM": 0.003193
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.021768,
+              "meanM": 0.00204
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.005664,
+              "meanM": 0.000576
+            }
+          },
+          "timeSeconds": 0.3333,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        },
+        {
+          "clip": "Run_Fwd_Loop",
+          "maxM": 0.04446,
+          "maxPx": 1.47,
+          "meanM": 0.003128,
+          "pose": "run",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.04446,
+              "meanM": 0.007343
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.012624,
+              "meanM": 0.002346
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.031679,
+              "meanM": 0.003064
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.022859,
+              "meanM": 0.002406
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.005556,
+              "meanM": 0.000551
+            }
+          },
+          "timeSeconds": 0.15,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.041884,
+          "maxPx": 1.39,
+          "meanM": 0.003381,
+          "pose": "strike",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.041884,
+              "meanM": 0.007394
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.020589,
+              "meanM": 0.003299
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.027507,
+              "meanM": 0.003255
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.0308,
+              "meanM": 0.002342
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.005639,
+              "meanM": 0.000565
+            }
+          },
+          "timeSeconds": 0.25,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.05,
+          "maxPx": 1.65,
+          "meanM": 0.003393,
+          "pose": "contact",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.05,
+              "meanM": 0.007561
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.020037,
+              "meanM": 0.003088
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.034385,
+              "meanM": 0.003568
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.022379,
+              "meanM": 0.002216
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.005651,
+              "meanM": 0.000561
+            }
+          },
+          "timeSeconds": 0.4167,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        },
+        {
+          "clip": "Bow_Aim_Loop",
+          "maxM": 0.046103,
+          "maxPx": 1.53,
+          "meanM": 0.003302,
+          "pose": "bow-aim",
+          "primitives": {
+            "tunic/Male_Ranger_Arms#0": {
+              "maxM": 0.046103,
+              "meanM": 0.00695
+            },
+            "tunic/Male_Ranger_Arms#1": {
+              "maxM": 0.027088,
+              "meanM": 0.003536
+            },
+            "tunic/Male_Ranger_Body#0": {
+              "maxM": 0.029447,
+              "meanM": 0.003307
+            },
+            "tunic/Male_Ranger_Body#1": {
+              "maxM": 0.018016,
+              "meanM": 0.002076
+            },
+            "tunic/Male_Ranger_Body#2": {
+              "maxM": 0.005646,
+              "meanM": 0.000568
+            }
+          },
+          "timeSeconds": 1.25,
+          "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+        }
+      ],
+      "switchDistanceM": 35
+    }
+  ],
+  "method": "Each LOD0 vertex of the part, skinned into the pose, to the nearest triangle of the part's level in the same pose (the levels share LOD0's vertices). Distances capped at 5 cm; pixels on the 50° camera at 1080p at the level's switch distance.",
+  "part": "humanoid-clothing.ranger.tunic.male",
+  "schema": "asset-tooling-pose-deformation-v1"
+}
