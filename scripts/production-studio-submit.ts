@@ -14,6 +14,9 @@
 //       revision already holds the same bytes. --entries `*` takes every entry, or a comma-separated list of logical
 //       asset IDs, whether changed or not (a manual dispatch). --dry-run builds and verifies, reads the studio when a
 //       token is set, and uploads nothing.
+//   bun scripts/production-studio-submit.ts submit-candidates <dir or candidate.json>... [--summary <file>] [--dry-run]
+//       Submits candidate directories a producer already built (e.g. review/ranger-lod-parts/*, #907) the same way:
+//       each is verified against its files and recipes first, and its manifest's baseline is the studio baseline.
 //
 // PRODUCTION_STUDIO_URL (e.g. https://moenarch.com/production-studio) and PRODUCTION_STUDIO_TOKEN (the
 // `asset-tooling` producer token) name the studio; PRODUCTION_STUDIO_PROJECT defaults to `mmorpg`. The token is only
@@ -538,15 +541,85 @@ function summaryMarkdown(release: string, dryRun: boolean, outcomes: Outcome[], 
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * Where a verified candidate goes, and sending it: a new task, a revision of the asset's task, or nothing when the
+ * task's latest revision holds the same bytes. Without a client, or with `dryRun`, it only says what it would do.
+ */
+async function deliver(client: StudioClient | null, studioUrl: string | undefined, dryRun: boolean, id: string, studio: StudioManifest, files: Map<string, Uint8Array>, manifestSha256: string) {
+  const failed = studio.technical.filter((check) => check.status === "fail").map((check) => check.name);
+  const checks = failed.length ? `failed checks: ${failed.join(", ")}` : "all checks pass";
+  let decision: Decision | null = null;
+  if (client) {
+    const tasks = await client.tasks(id);
+    const open = tasks.filter((task) => task.asset === id && task.state !== "rejected").sort((a, b) => b.id - a.id)[0];
+    decision = studioDecision(tasks, id, open ? await client.latestManifest(open.id) : null, studio);
+  }
+  if (dryRun || !client) {
+    const would = decision === null ? "would submit (studio not queried)" : decision.kind === "new-task" ? "would create a task" : decision.kind === "revision" ? `would revise task ${decision.task} (based on r${decision.basedOn})` : `unchanged in task ${decision.task} r${decision.revision}`;
+    return { result: would, detail: `candidate ${manifestSha256.slice(0, 12)}; ${checks}` };
+  }
+  if (decision!.kind === "unchanged") return { result: `unchanged (task ${decision!.task} r${decision!.revision})`, detail: "the latest revision holds these bytes" };
+  for (const bytes of files.values()) await client.putBlob(bytes);
+  let answer;
+  if (decision!.kind === "revision") {
+    try {
+      answer = await client.revise(decision!.task, decision!.basedOn, studio);
+    } catch (error) {
+      // Another revision landed since the lookup: base this one on the task's newest revision.
+      if (!(error instanceof StudioError) || error.status !== 409) throw error;
+      const task = (await client.tasks(id)).find((entry) => entry.id === (decision as { task: number }).task)!;
+      answer = await client.revise(task.id, task.revision, studio);
+    }
+  } else {
+    answer = await client.submit(studio);
+  }
+  const result = answer.duplicate ? `duplicate (task ${answer.task} r${answer.revision})` : decision!.kind === "revision" ? `revision r${answer.revision} of task ${answer.task}` : `new task ${answer.task}`;
+  const link = `${studioUrl!.replace(/\/+$/, "")}/#/${client.project}/tasks/${answer.task}/r/${answer.revision}`;
+  return { result: `[${result}](${link})`, detail: checks };
+}
+
+function studioClient(dryRun: boolean) {
+  const studioUrl = process.env.PRODUCTION_STUDIO_URL || undefined;
+  const token = process.env.PRODUCTION_STUDIO_TOKEN || undefined;
+  if (!dryRun && (!studioUrl || !token)) throw new Error("PRODUCTION_STUDIO_URL and PRODUCTION_STUDIO_TOKEN must be set to submit (or pass --dry-run)");
+  return { studioUrl, client: studioUrl && token ? new StudioClient(studioUrl, token, process.env.PRODUCTION_STUDIO_PROJECT || "mmorpg") : null };
+}
+
+/**
+ * Submit candidate directories a producer already built and committed (e.g. the Ranger LOD parts, #907): each is
+ * verified against its files and recipes, then delivered like a release entry's candidate. Its studio baseline is the
+ * manifest's own `baseline`.
+ */
+export async function submitCandidates(paths: string[], options: { dryRun: boolean; summary?: string }, studio = studioClient(options.dryRun)) {
+  const outcomes: Outcome[] = [];
+  let failures = 0;
+  for (const target of paths) {
+    const dir = path.basename(target) === PRODUCTION_CANDIDATE_FILE ? path.dirname(target) : target;
+    try {
+      const { manifest, manifestSha256 } = await verifyProductionCandidate(dir, { repositoryRoot: ROOT });
+      const built = await studioManifest("", dir, manifest, null);
+      if (manifest.baseline) built.studio.baseline = `${manifest.baseline.id}@${manifest.baseline.source}`;
+      const outcome = await deliver(studio.client, studio.studioUrl, options.dryRun, manifest.logicalAssetId, built.studio, built.files, manifestSha256);
+      outcomes.push({ id: manifest.logicalAssetId, status: "candidate", ...outcome });
+      console.log(`${manifest.logicalAssetId}: ${outcome.result}; ${outcome.detail}`);
+    } catch (error) {
+      failures += 1;
+      outcomes.push({ id: path.relative(ROOT, dir), status: "candidate", result: "**failed**", detail: (error as Error).message.split("\n")[0]! });
+      console.error(`${dir} failed: ${(error as Error).message}`);
+    }
+  }
+  const markdown = summaryMarkdown("candidates", options.dryRun || !studio.client, outcomes, [], studio.studioUrl);
+  if (options.summary) await writeFile(options.summary, markdown, { flag: "a" });
+  else console.log(markdown);
+  return failures ? 1 : 0;
+}
+
 type SubmitOptions = { previous?: string; bundle?: string; entries: "changed" | "*" | string[]; work?: string; summary?: string; dryRun: boolean };
 
 async function submit(release: string, options: SubmitOptions): Promise<number> {
   const profiles = await readProfiles();
   const releaseData = new Map(readReleaseData(ROOT));
-  const studioUrl = process.env.PRODUCTION_STUDIO_URL || undefined;
-  const token = process.env.PRODUCTION_STUDIO_TOKEN || undefined;
-  if (!options.dryRun && (!studioUrl || !token)) throw new Error("PRODUCTION_STUDIO_URL and PRODUCTION_STUDIO_TOKEN must be set to submit (or pass --dry-run)");
-  const client = studioUrl && token ? new StudioClient(studioUrl, token, process.env.PRODUCTION_STUDIO_PROJECT || "mmorpg") : null;
+  const { studioUrl, client } = studioClient(options.dryRun);
 
   const work = options.work ? path.resolve(options.work) : await mkdtemp(path.join(tmpdir(), `studio-${release}-`));
   await mkdir(work, { recursive: true });
@@ -588,43 +661,9 @@ async function submit(release: string, options: SubmitOptions): Promise<number> 
     try {
       const built = await buildCandidate(item, context);
       const { studio, files } = await studioManifest(release, built.dir, built.manifest, item.change.previous);
-      const failed = studio.technical.filter((check) => check.status === "fail").map((check) => check.name);
-      const checks = failed.length ? `failed checks: ${failed.join(", ")}` : "all checks pass";
-      let decision: Decision | null = null;
-      if (client) {
-        const tasks = await client.tasks(item.id);
-        const open = tasks.filter((task) => task.asset === item.id && task.state !== "rejected").sort((a, b) => b.id - a.id)[0];
-        decision = studioDecision(tasks, item.id, open ? await client.latestManifest(open.id) : null, studio);
-      }
-      if (options.dryRun || !client) {
-        const would = decision === null ? "would submit (studio not queried)" : decision.kind === "new-task" ? "would create a task" : decision.kind === "revision" ? `would revise task ${decision.task} (based on r${decision.basedOn})` : `unchanged in task ${decision.task} r${decision.revision}`;
-        outcomes.push({ id: item.id, status, result: would, detail: `candidate ${built.manifestSha256.slice(0, 12)}; ${checks}` });
-        console.log(`${release}: ${item.id} (${status}): ${would}; candidate ${built.manifestSha256}; ${checks}`);
-        continue;
-      }
-      if (decision!.kind === "unchanged") {
-        outcomes.push({ id: item.id, status, result: `unchanged (task ${decision!.task} r${decision!.revision})`, detail: "the latest revision holds these bytes" });
-        console.log(`${release}: ${item.id}: task ${decision!.task} r${decision!.revision} already holds these bytes`);
-        continue;
-      }
-      for (const bytes of files.values()) await client.putBlob(bytes);
-      let answer;
-      if (decision!.kind === "revision") {
-        try {
-          answer = await client.revise(decision!.task, decision!.basedOn, studio);
-        } catch (error) {
-          // Another revision landed since the lookup: base this one on the task's newest revision.
-          if (!(error instanceof StudioError) || error.status !== 409) throw error;
-          const task = (await client.tasks(item.id)).find((entry) => entry.id === (decision as { task: number }).task)!;
-          answer = await client.revise(task.id, task.revision, studio);
-        }
-      } else {
-        answer = await client.submit(studio);
-      }
-      const result = answer.duplicate ? `duplicate (task ${answer.task} r${answer.revision})` : decision!.kind === "revision" ? `revision r${answer.revision} of task ${answer.task}` : `new task ${answer.task}`;
-      const link = `${studioUrl!.replace(/\/+$/, "")}/#/${client.project}/tasks/${answer.task}/r/${answer.revision}`;
-      outcomes.push({ id: item.id, status, result: `[${result}](${link})`, detail: checks });
-      console.log(`${release}: ${item.id} (${status}): ${result}: ${link}; ${checks}`);
+      const outcome = await deliver(client, studioUrl, options.dryRun, item.id, studio, files, built.manifestSha256);
+      outcomes.push({ id: item.id, status, ...outcome });
+      console.log(`${release}: ${item.id} (${status}): ${outcome.result}; ${outcome.detail}`);
     } catch (error) {
       failures += 1;
       outcomes.push({ id: item.id, status, result: "**failed**", detail: (error as Error).message.split("\n")[0]! });
@@ -656,7 +695,17 @@ async function main(args: string[]): Promise<number> {
   const [command, release, ...rest] = args;
   if (command === "previous" && release && rest.length === 1) return keepPrevious(release, rest[0]!);
   if (command === "submit" && release) return submit(release, parseSubmit(rest));
-  console.error("Usage: bun scripts/production-studio-submit.ts previous <release> <file> | submit <release> [--previous <file>] [--bundle <dir>] [--entries '*'|<id,...>] [--work <dir>] [--summary <file>] [--dry-run]");
+  if (command === "submit-candidates") {
+    const options: { dryRun: boolean; summary?: string } = { dryRun: false }, paths: string[] = [];
+    const list = args.slice(1);
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i] === "--dry-run") options.dryRun = true;
+      else if (list[i] === "--summary" && list[i + 1] !== undefined) options.summary = list[++i]!;
+      else paths.push(list[i]!);
+    }
+    if (paths.length) return submitCandidates(paths, options);
+  }
+  console.error("Usage: bun scripts/production-studio-submit.ts previous <release> <file> | submit <release> [--previous <file>] [--bundle <dir>] [--entries '*'|<id,...>] [--work <dir>] [--summary <file>] [--dry-run] | submit-candidates <candidate dir or candidate.json>... [--summary <file>] [--dry-run]");
   return 2;
 }
 

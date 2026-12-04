@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { verifyProductionCandidate } from "../src/production-candidate.js";
 import {
   NOT_MET,
@@ -17,6 +17,7 @@ import {
   studioDecision,
   studioManifest,
   submissionPlan,
+  submitCandidates,
   type BundleEntry,
   type StudioManifest,
 } from "../scripts/production-studio-submit.ts";
@@ -166,6 +167,32 @@ test("a bundle entry becomes a verified candidate and its studio manifest", asyn
     assert.deepEqual(studio.artifacts.map((artifact) => artifact.name), ["lod0.glb", "lod1.glb"]);
     assert.deepEqual([...files.keys()].sort(), ["candidate.json", "lod0.glb", "lod1.glb"]);
     assert.ok(studio.technical.every((check) => check.status === "pass"));
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test("committed candidate directories are verified and submitted as they are (#907)", async () => {
+  const work = await mkdtemp(path.join(os.tmpdir(), "studio-candidates-"));
+  try {
+    const calls: { method: string; url: string; body?: StudioManifest }[] = [];
+    const fake = async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push({ method, url, ...(typeof init?.body === "string" ? { body: JSON.parse(init.body) } : {}) });
+      if (method === "GET") return new Response(JSON.stringify({ tasks: [] }));
+      if (method === "POST") return new Response(JSON.stringify({ task: 7, revision: 1, duplicate: false }), { status: 201 });
+      return new Response("", { status: 201 });
+    };
+    const client = new StudioClient("https://studio.example/production-studio", "secret-token", "mmorpg", fake, 1, 1);
+    const summary = path.join(work, "summary.md");
+    const candidate = path.join(ROOT, "test/fixtures/production-candidates/skinned-limb/candidate.json");
+    assert.equal(await submitCandidates([candidate], { dryRun: false, summary }, { client, studioUrl: "https://studio.example/production-studio" }), 0);
+    const post = calls.find((call) => call.method === "POST")!;
+    assert.equal(post.url, "https://studio.example/production-studio/api/projects/mmorpg/tasks");
+    assert.equal(post.body!.asset, "fixture.skinned-limb");
+    assert.equal(post.body!.baseline, "fixture.skinned-limb@previous@candidate");
+    assert.equal(calls.filter((call) => call.method === "PUT").length, post.body!.artifacts.length + 1);
+    assert.match(await readFile(summary, "utf8"), /\[new task 7\]\(https:\/\/studio\.example\/production-studio\/#\/mmorpg\/tasks\/7\/r\/1\)/);
   } finally {
     await rm(work, { recursive: true, force: true });
   }
