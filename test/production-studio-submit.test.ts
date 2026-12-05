@@ -10,6 +10,7 @@ import {
   StudioClient,
   buildCandidate,
   changedAssets,
+  checkProfiles,
   descriptorBoxes,
   logicalAssets,
   readProfiles,
@@ -97,6 +98,11 @@ test("studio decisions: new task, revision of the asset's task, or nothing for t
   assert.deepEqual(studioDecision(tasks, "prop", manifest([["lod0.glb", 1]]), next), { kind: "revision", task: 3, basedOn: 2 });
   // The candidate manifest names the commit, so only the artifact bytes decide sameness.
   assert.deepEqual(studioDecision(tasks, "prop", { ...next, candidate: { ...next.candidate, sha256: hash(7) } }, next), { kind: "unchanged", task: 3, revision: 2 });
+  // The same bytes with other technical checks (a corrected profile, #911) are a revision, so the studio shows them.
+  const failing = { ...next, technical: [{ name: "sockets-present", status: "fail" as const, detail: "none declared" }] };
+  const passing = { ...next, technical: [{ name: "sockets-present", status: "pass" as const }] };
+  assert.deepEqual(studioDecision(tasks, "prop", failing, passing), { kind: "revision", task: 3, basedOn: 2 });
+  assert.deepEqual(studioDecision(tasks, "prop", passing, passing), { kind: "unchanged", task: 3, revision: 2 });
   // A rejected task takes no revision: the asset starts a new task.
   assert.deepEqual(studioDecision([{ id: 3, asset: "prop", state: "rejected", revision: 2 }], "prop", null, next), { kind: "new-task" });
 });
@@ -193,6 +199,55 @@ test("committed candidate directories are verified and submitted as they are (#9
     assert.equal(post.body!.baseline, "fixture.skinned-limb@previous@candidate");
     assert.equal(calls.filter((call) => call.method === "PUT").length, post.body!.artifacts.length + 1);
     assert.match(await readFile(summary, "utf8"), /\[new task 7\]\(https:\/\/studio\.example\/production-studio\/#\/mmorpg\/tasks\/7\/r\/1\)/);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test("pieces that hang from a figure socket are checked by the nodes they attach by (#911)", async () => {
+  const profiles = await readProfiles(ROOT);
+  // Hair and facial hair hang from the head socket by their Head joint; items by their grip frame, headwear included.
+  for (const [release, node] of [["hair-kit", "Head"], ["textured-hair-kit", "Head"], ["humanoid-equipment", "grip"]] as const) {
+    const [item] = submissionPlan(release, changedAssets({}, { assets: [entry("piece", "default", 1)] }).changes, profiles);
+    assert.deepEqual(item!.action === "candidate" && item!.attachment?.nodes, [node], release);
+  }
+  const bad = (attachment: unknown, facets = ["modular-equipment", "skinned"]) => () => checkProfiles({ releases: { kit: { facets, attachment } as never } });
+  assert.throws(bad({ nodes: [], rule: "r" }), /distinct, non-empty node names/);
+  assert.throws(bad({ nodes: ["Head", "Head"], rule: "r" }), /distinct, non-empty node names/);
+  assert.throws(bad({ nodes: ["Head"] }), /needs a rule/);
+  assert.throws(bad({ nodes: ["Head"], rule: "r" }, ["skinned"]), /without the modular-equipment facet/);
+
+  const work = await mkdtemp(path.join(os.tmpdir(), "studio-attached-"));
+  try {
+    const fixture = path.join(ROOT, "test/fixtures/production-candidates/static-crate");
+    const bundle = path.join(work, "bundle");
+    await mkdir(path.join(bundle, "scenes/crate"), { recursive: true });
+    await cp(path.join(fixture, "lod0.glb"), path.join(bundle, "scenes/crate/default.glb"));
+    await cp(path.join(fixture, "lod1.glb"), path.join(bundle, "scenes/crate/lod1.glb"));
+    const level = (variant: string, sha: number): BundleEntry => ({ ...entry("crate", variant, sha), path: `scenes/crate/${variant}.glb` });
+    const { changes } = changedAssets({}, { assets: [level("default", 2), level("lod1", 3)] });
+    const build = async (nodes: string[]) => {
+      const kit = { facets: ["modular-equipment", "skinned"], attachment: { nodes, rule: "Hangs from the figure's test socket" } };
+      const [item] = submissionPlan("kit", changes, checkProfiles({ releases: { kit } }));
+      const built = await buildCandidate(item as never, {
+        release: "kit", bundleDir: bundle, descriptor: null, outDir: path.join(work, nodes.join("-")), revision: "a".repeat(40),
+        recipes: [], processors: [{ id: "@gltf-transform/core", version: "test" }],
+      });
+      await verifyProductionCandidate(built.dir);
+      const { studio } = await studioManifest("kit", built.dir, built.manifest, null);
+      const alignment = JSON.parse(await readFile(path.join(built.dir, "evidence/socket-alignment.json"), "utf8"));
+      return { checks: new Map(studio.technical.map((check) => [check.name, check])), alignment };
+    };
+    // The crate's own node stands in for an attach node: present in both levels, its frame measured in each.
+    const attached = await build(["crate"]);
+    assert.equal(attached.checks.get("sockets-present")?.status, "pass");
+    assert.equal(attached.checks.has("evidence:socket-alignment"), false);
+    assert.deepEqual(attached.alignment.levels.map((entry: { nodes: { node: string }[] }) => entry.nodes.map((node) => node.node)), [["crate"], ["crate"]]);
+    assert.equal(attached.alignment.attachment.rule, "Hangs from the figure's test socket");
+    // A declared attach node the bytes lack still fails the check, with the level that lacks it.
+    const missing = await build(["grip"]);
+    assert.equal(missing.checks.get("sockets-present")?.status, "fail");
+    assert.match(missing.checks.get("sockets-present")?.detail ?? "", /lod0 has no socket node 'grip'/);
   } finally {
     await rm(work, { recursive: true, force: true });
   }
