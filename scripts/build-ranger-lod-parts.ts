@@ -12,11 +12,6 @@
 // sockets descriptor and humanoid.body.male.clips.{base,strike,bow}.glb. --clothing holds the humanoid-clothing
 // release's descriptor.json and its humanoid-clothing.kit.tar extracted into kit/. No Blender runs here.
 //
-// The clips (#914): the three clip libraries are kept inside the humanoid joint limits
-// (assets/descriptors/humanoid.ranger.joint-limits.json, src/humanoid-joint-limits.ts) before anything is posed with
-// them, and every candidate carries the limited libraries in clips/, which the studio plays on it. A release whose clips
-// already keep the limits passes through unchanged.
-//
 // Incremental: when every part's directory already holds a candidate that verifies and was built from the same source
 // bytes, profile, configuration, recipes and processor versions, nothing is rebuilt.
 import path from "node:path";
@@ -28,7 +23,6 @@ import { prune, unpartition } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { canonicalJson, stablePrettyJson } from "../src/canonical.js";
 import { sha256Bytes } from "../src/hash.js";
-import { HUMANOID_JOINT_LIMITS, jointLimitViolations, limitDocumentClips, readJointLimits } from "../src/humanoid-joint-limits.js";
 import { LOD_RATIOS, LOD_SWITCH_DISTANCE_HINTS } from "../src/lod-recipe.js";
 import { composeProcessingProfile, processingProfileSha256 } from "../src/processing-profiles.js";
 import {
@@ -53,12 +47,7 @@ import {
 } from "./skinned-lod.js";
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, "..");
-const RECIPES = [
-  "scripts/build-ranger-lod-parts.ts", "scripts/lod-layering.ts", "scripts/skinned-lod.ts",
-  "src/humanoid-joint-limits.ts", HUMANOID_JOINT_LIMITS,
-];
-/** The body release's clip libraries the parts are posed with and carry (limited, #914) in clips/. */
-export const CLIP_LIBRARIES = ["base", "strike", "bow"].map((name) => `humanoid.body.male.clips.${name}.glb`);
+const RECIPES = ["scripts/build-ranger-lod-parts.ts", "scripts/lod-layering.ts", "scripts/skinned-lod.ts"];
 export const GARMENTS = ["hood", "tunic", "pauldron", "bracers", "belts", "trousers", "boots"] as const;
 /** The parts by their existing release entries: logical asset ID `<key>` for `default`, else `<key>.<variant>`. */
 export const BODY = { id: "humanoid.body.male", release: "humanoid-body-male", key: "humanoid.body.male", variant: "default", facets: ["skinned"] };
@@ -498,8 +487,7 @@ async function main() {
   const bodyFile = (name: string) => path.join(args.body, name);
   const bodyGltf = JSON.parse(await readFile(bodyFile("humanoid.body.male.default.gltf"), "utf8"));
   const textures: string[] = (bodyGltf.images ?? []).map((image: { uri: string }) => image.uri).sort();
-  // The release's libraries as read; the candidates carry them limited (#914) as their own clip-library artifacts.
-  const clipSources = CLIP_LIBRARIES.map((name) => ({ role: "clip-library-source", file: bodyFile(name) }));
+  const clipSources = ["base", "strike", "bow"].map((name) => ({ role: "clip-library", file: bodyFile(`humanoid.body.male.clips.${name}.glb`) }));
   const bodyRig = [
     { role: "body-gltf", file: bodyFile("humanoid.body.male.default.gltf") },
     { role: "body-buffer", file: bodyFile("humanoid.body.male.default.bin") },
@@ -585,20 +573,9 @@ async function main() {
     if (part.maxJointOffsetM > 1e-4) throw new Error(`${part.id}'s rest joints differ from the body's by ${part.maxJointOffsetM}`);
   }
 
-  // #914: every clip inside the humanoid joint limits before a part is posed with it; the limited libraries are what
-  // the candidates carry (uncompressed, as the candidate manifest measures them).
   const clips = new Map<string, import("@gltf-transform/core").Animation>();
-  const limitedLibraries = new Map<string, Uint8Array>();
-  const jointLimits = readJointLimits();
   for (const { file } of clipSources) {
     const library = await io.read(file);
-    const reports = limitDocumentClips(library, jointLimits);
-    const left = jointLimitViolations(library, jointLimits);
-    if (left.length) throw new Error(`${path.basename(file)}: ${left.length} keys still exceed the joint limits after limiting`);
-    console.error(`${path.basename(file)}: joint limits changed ${new Set(reports.map((report) => report.clip)).size} of ${library.getRoot().listAnimations().length} clips`);
-    for (const extension of library.getRoot().listExtensionsUsed()) if (extension.extensionName === "EXT_meshopt_compression") extension.dispose();
-    for (const buffer of library.getRoot().listBuffers()) buffer.setURI("");
-    limitedLibraries.set(path.basename(file), await io.writeBinary(library));
     for (const animation of library.getRoot().listAnimations()) clips.set(animation.getName(), animation);
   }
   for (const part of parts) await prepare(part, clips);
@@ -679,8 +656,6 @@ async function main() {
     await rm(dir, { recursive: true, force: true });
     await mkdir(path.join(dir, "evidence"), { recursive: true });
     await mkdir(path.join(dir, "receipts"), { recursive: true });
-    await mkdir(path.join(dir, "clips"), { recursive: true });
-    for (const [name, bytes] of limitedLibraries) await writeFile(path.join(dir, "clips", name), bytes);
 
     // Level files: the part's document with each level's index buffers over LOD0's vertices.
     const document = part.document;
@@ -807,7 +782,7 @@ async function main() {
       collision: { declaration: "none", reason: "The game owns the humanoid's movement and hit/hurt volumes (mmorpg#1434 exports them); levels change index buffers only, never the rig those volumes follow." },
       evidence,
       review: {
-        instructions: [...(part.garment ? [
+        instructions: part.garment ? [
           `The Ranger ${part.garment} (male) on its own, as the garment library ships it: one part of any loot combination, on the shared 65-joint humanoid rig. Draw it over the generic male body (${BODY.id}) at any of the body's levels; it hides ${part.hides.length ? part.hides.join(", ") : "no body region"}.`,
           "Levels are index-only over LOD0's vertices: skin weights, UVs, zone colours and all build morph targets are LOD0's. Check a heavy or lean build does not change at a switch.",
           `Compare each level with LOD0 at the 50° game camera: lod0 at ${CAMERA.nearM} m, lod1 at its ${CONFIG.levels[0]!.switchDistanceM} m switch, lod2 at its ${CONFIG.levels[1]!.switchDistanceM} m switch, in every pose below, alone and over the body.`,
@@ -817,14 +792,13 @@ async function main() {
           "Levels are index-only over LOD0's vertices: skin weights, UVs and all morph targets (face, age, build) are LOD0's. Check a face control or a heavy build does not change at a switch.",
           `Compare each level with LOD0 at the 50° game camera: lod0 at ${CAMERA.nearM} m, lod1 at its ${CONFIG.levels[0]!.switchDistanceM} m switch, lod2 at its ${CONFIG.levels[1]!.switchDistanceM} m switch, in every pose below.`,
           "Look for: merged fingers, a faceted face or ears, seams opening between regions (they are locked: evidence/open-borders.json).",
-        ]), "The clips play from this candidate's clips/: the body release's base, strike and bow libraries kept inside the humanoid joint limits (#914, the joint-limits check). Look at the wrists, elbows, hands and knees, above all in the strikes and the bow aim: no wrist folded back or bent sideways, no elbow or knee bending sideways, no hand turned past the forearm."],
+        ],
         views: [
           { lod: 0, distanceM: CAMERA.nearM },
           ...CONFIG.levels.flatMap((level) => [{ lod: level.level, distanceM: CAMERA.nearM }, { lod: level.level, distanceM: level.switchDistanceM }]),
         ],
         poses: CONFIG.poses.map((pose) => ({ clip: pose.clip, timeSeconds: pose.timeSeconds })),
       },
-      clips: [...limitedLibraries.keys()].map((name) => `clips/${name}`),
     };
     const { manifestSha256 } = await writeProductionCandidate(dir, input);
     summaries[part.id] = { manifestSha256, triangles, levels: part.levelStats, worstDeformationPx: worstPx, layering: layered?.map((row) => `${row.innerLevel}/${row.outerLevel}: ${row.poked} poked, ${row.maxPokePx} px ${row.worstSample} ${row.worstPoint}`) ?? null };
