@@ -297,7 +297,7 @@ def mane(b, fit, *, start, thickness, azimuths, closed, rows=16, fall_rows=0, lo
         hz = hem(a) - clump * crest ** 2 if hem else None
         fz = fringe(a) - clump * .5 * crest ** 2 if fringe and fringe(a) is not None else None
         return column(fit, start(a), a, thickness=thick, hang=hang(a) if fall_rows else 0.0, hem_z=hz, fringe_z=fz,
-                      depth=depth(a) * (1 - ridge * .6 * (1 - crest)), flare=flare, curl=curl,
+                      depth=depth(a) * (1 - ridge * .6 * (1 - crest)), flare=flare(a) if callable(flare) else flare, curl=curl,
                       pull=pull(a) if callable(pull) else pull, leave_z=leave_z)
 
     leaves = [None] * len(azimuths)
@@ -315,9 +315,12 @@ def mane(b, fit, *, start, thickness, azimuths, closed, rows=16, fall_rows=0, lo
         for _ in range(12):
             prev = lv.copy()
             for j in range(n):
-                if not falling[j] or (not closed and j in (0, n - 1)):
+                if not falling[j]:
                     continue
-                w = np.array([.25 * falling[(j - 1) % n], .5, .25 * falling[(j + 1) % n]])
+                # An open ring's end columns take their one neighbour only, so they twist no more than the rest.
+                left = falling[(j - 1) % n] * (closed or j > 0)
+                right = falling[(j + 1) % n] * (closed or j < n - 1)
+                w = np.array([.25 * left, .5, .25 * right])
                 lv[j] = (w @ np.array([prev[(j - 1) % n], prev[j], prev[(j + 1) % n]])) / w.sum()
         leaves = list(lv)
     cols = []
@@ -409,9 +412,14 @@ def gathered(b, fit, gather_dir, *, thickness, locks=28, cols=48, rows=12, ridge
                 samples.append((k, dk, hit[0], hit[2]))
         # A ray passing behind the ear meets the ear, not the skull: drop samples that stand well out from the skull
         # line through their neighbours, so the cap runs over the skull behind the ear instead of bridging out to it.
+        # Only samples where the ear is: elsewhere (the forehead) the skull's own radius changes this fast.
         radii = np.array([sample[3] for sample in samples])
         base = np.array([np.min(radii[max(0, i - 7):i + 8]) for i in range(len(radii))])
-        keep_k = [i for i in range(len(samples)) if radii[i] - base[i] < .006]
+
+        def near_ear(p):
+            phi = math.degrees(math.atan2(abs(p[0] - c[0]), -(p[1] - c[1])))
+            return h.ear_front - 10 < phi < h.ear_back + 25 and h.ear_bottom - .01 < p[2] < h.ear_top + .01
+        keep_k = [i for i in range(len(samples)) if radii[i] - base[i] < .006 or not near_ear(samples[i][2])]
         known = np.array([samples[i][0] for i in keep_k], float)
         skull = np.array([radii[i] for i in keep_k])
         pts = []
@@ -519,8 +527,8 @@ def hair_bob(b, fit):
         phi = abs(a)
         # A slight A-line: longest at the jaw in front of the ears, shorter towards the nape.
         return jaw + .02 * smooth(90, 180, phi) - .006 * (1 - smooth(60, 110, phi))
-    curtain(b, fit, start=part(fit, side=11), thickness=thickness, front=(64, 58), rows=10, fall_rows=10, locks=28, hem=hem,
-            depth=lambda a: .013, flare=.08, curl=.012, clump=.007, ridge=.4, smoothing=3)
+    curtain(b, fit, start=part(fit, side=11), thickness=thickness, front=(62, 54), rows=10, fall_rows=10, locks=28, hem=hem,
+            depth=lambda a: .013, flare=lambda a: .08 * float(smooth(56, 84, abs(a))), curl=.012, clump=.007, ridge=.4, smoothing=3)
 
 
 def wrap(a):
@@ -532,9 +540,14 @@ def curtain(b, fit, *, start, thickness, front, rows, fall_rows, locks, hem, cap
     temples: a cap over the front (|azimuth| up to front[0]) ending at the hairline, and a curtain from front[1] round
     the back whose every column falls to `hem`. One shell with a partial fall between them shears its rows into folds."""
     kw = {k: v for k, v in fall.items() if k not in ("pull", "smoothing", "flare", "curl")}
-    mane(b, fit, start=start, thickness=thickness, azimuths=ring(cap_cols, -front[0], front[0], closed=False), closed=False,
+    # The cap thins out over its last columns, so its open ends vanish under the curtain instead of showing a cut face.
+    def cap(a, s, z):
+        return thickness(a, s, z) * (1 - .85 * float(smooth(front[1], front[0], abs(a))))
+    mane(b, fit, start=start, thickness=cap, azimuths=ring(cap_cols, -front[0], front[0], closed=False), closed=False,
          rows=rows, locks=locks, **{k: v for k, v in kw.items() if k in ("ridge", "period", "clump")})
-    mane(b, fit, start=start, thickness=lambda a, s, z: thickness(a, s, z) + .0006,
+    # Over the scalp the curtain thins out towards its front edge too: its columns start at the part, where a full
+    # thickness would end in a cut face over the temple.
+    mane(b, fit, start=start, thickness=lambda a, s, z: (thickness(a, s, z) + .0006) * (.2 + .8 * float(smooth(front[1], front[1] + 10, abs(a)))),
          azimuths=[wrap(x) for x in ring(cols, front[1], 360 - front[1], closed=False)], closed=False, rows=rows,
          fall_rows=fall_rows, locks=locks, hang=lambda a: 1.0, hem=hem, **fall)
 
@@ -747,7 +760,7 @@ def smoothstep(a, b, x):
 def beard_stubble(b, head):
     # A close shadow: on the skin from the jaw's lower edge up the cheeks to the sideburns, thinning out at every edge,
     # and over the upper lip. The jaw line, not a hanging hem, is its lower edge, so it never stands off under the chin.
-    spec = {"reach": 92, "top": (1.6, 1.69), "hem": (1.556, 1.606), "depth": .0019, "slope": 8.0, "clump": .001, "locks": 18,
+    spec = {"reach": 85, "top": (1.6, 1.69), "hem": (1.556, 1.606), "depth": .0019, "slope": 8.0, "clump": .001, "locks": 18,
             "hem_taper": .7}
     b.grid(*beard_grid(head, spec, hem_fn=lambda k, az: jaw(head, az) - .002 + .01 * smoothstep(.85, 1.0, k)), False)
     b.grid(*moustache_grid(head, {"reach": 40, "rows": (1.622, 1.643), "droop": .01, "depth": .0018, "clump": .001, "locks": 8}), False)
@@ -771,7 +784,7 @@ def jaw(head, az):
 
 
 def beard_chinstrap(b, head):
-    spec = {"reach": 92, "top": (1.6, 1.7), "hem": (1.55, 1.6), "depth": .0055, "slope": 6.0, "clump": .003, "locks": 16}
+    spec = {"reach": 85, "top": (1.6, 1.7), "hem": (1.55, 1.6), "depth": .0055, "slope": 6.0, "clump": .003, "locks": 16}
 
     def hem(k, az):
         return jaw(head, az) - .003 + .05 * smoothstep(.82, 1.0, k)
@@ -785,7 +798,8 @@ def beard_chinstrap(b, head):
 def beard_mutton_chops(b, head):
     spec = {"reach": 96, "top": (1.6, 1.705), "hem": (1.57, 1.6), "depth": .0085, "slope": 5.0, "clump": .006, "locks": 6,
             "hem_taper": .35}
-    for lo, hi in ((-98, -42), (42, 98)):
+    # In front of the ears (their front edge is about 91 degrees round), never over them.
+    for lo, hi in ((-87, -40), (40, 87)):
         b.grid(*beard_grid(head, spec, theta=(lo, hi), hem_fn=lambda k, az: jaw(head, az) - .004 + .03 * smoothstep(.8, 1.0, k),
                            top_fn=lambda k, az: 1.632 + .074 * k ** 1.4), False)
 
