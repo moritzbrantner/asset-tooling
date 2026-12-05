@@ -16,7 +16,7 @@ Each body is the `body` product of the Ranger figure build ([`build-ranger-chara
 - **Body regions:** the rest of the body, split by skin weight into one node per region ([`src/humanoid-body-regions.ts`](../src/humanoid-body-regions.ts)): `body.neck`, `body.torso`, `body.hips`, `body.upperarms`, `body.forearms`, `body.hands`, `body.thighs`, `body.shins`, `body.feet`. A garment lists the regions it covers in `hides`; the wearer stops drawing them, so nothing underneath pokes through. A triangle belongs to the region its three vertices weigh most toward; the regions share their seam vertices, so the body is closed while every region is drawn.
 - **Variants:** `default` (Dark skin) and `skin.light`, the Universal Base Characters' own Light body texture.
 - **Morph targets:** the face variants (#348), and the age, build and physique keys (#380, #588) on the head and every region, under the same names as the Ranger's. The physique descriptor lists both variants and the hair entries.
-- **Hair:** the woman's pack hairstyles (`hair.long`, `hair.buns`); the man's hair and beards are the [hair kit](hair-kit.md)'s (`hairKit`), as on the Ranger.
+- **Hair:** the woman's pack hairstyles (`hair.long`, `hair.buns`); the man's hair and beards are the [hair kit](hair-kit.md)'s (`hairKit`), as on the Ranger. The hair kit also fits its hairstyles to the woman's head (#856, the `female` variant).
 - **Equipment:** the [humanoid equipment kit](humanoid-equipment.md) (`equipmentKit`), on the Ranger's sockets.
 - **Clips:** the Ranger's whole clip set, one entry and one download per clip family, as on the Ranger figures.
 
@@ -89,7 +89,7 @@ The last two are the existing jaw keys, listed so one face panel offers every fa
 
 ### Not covered
 
-- The [hair kit](hair-kit.md)'s beards and moustaches take the age and build keys but not the face controls; a strong chin, jaw or face-length setting can show the skin through or gap under a beard. Fitting them is a hair-kit change.
+- The [hair kit](hair-kit.md)'s beards and moustaches take the age and build keys and, since #856, the face option and face control targets that move the skin under them (`morphs.face`), so a strong chin, jaw or face length carries the beard along; a consumer drives them with the body's own weights.
 - The ears, the cranium and the neck are fixed by design (headwear and garment fit), so there are no ear, forehead-slope or neck controls.
 - The overlays change the base colour only; scars and wrinkles add no normal-map relief, and the brow scar does not cut the eyebrow hair.
 - No control or overlay is authored for the Ranger figures or the residents; NPC variety stays the #380/#588 ages, builds, heights and the painted head skins.
