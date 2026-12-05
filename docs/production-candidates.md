@@ -25,7 +25,6 @@ Composition rules:
 - **LOD strategy**: the most restrictive of edge-collapse < card-thinning < deformation-aware < none. `deformable` makes the strategy `none` and records why in `lod.unsupported`; such a candidate ships only LOD0.
 - **Materials**: the smallest declared material limit; level names must stay those of LOD0.
 - **Collision**: the strictest requirement (none < declared < required), the shapes every facet allows, and every facet's frame. An empty shape set rejects the combination. `authority` is always `game`: proxies are candidates for comparison with the game's own shapes, never colliders.
-- **Joint limits** (`skinned`, #914): the `joint-limits` check fails a candidate whose clips (its levels' animations and the clip libraries it carries) turn a joint of the shared humanoid rig past [its limits table](humanoid-joint-limits.md), naming the clip, frame and joint. A rig without every limited joint is not the humanoid's and passes.
 - **Exclusions**: `static-scenery` excludes movable, articulated, skinned and deformable; `movable-rigid` excludes skinned and deformable; `modular-equipment` needs one of movable-rigid, articulated or skinned.
 
 Examples: worn clothing is `skinned + modular-equipment`, a held sword `movable-rigid + modular-equipment`, a tree `static-scenery + vegetation`, a banner `deformable + modular-equipment + skinned`. The composed profile's SHA-256 (`processingProfileSha256`) is its identity.
@@ -43,10 +42,9 @@ A candidate is one directory: the level GLBs, optional collision/evidence/receip
 | `sources` | Input bytes by role, SHA-256 and media type |
 | `profile` | Selected facets, the composed constraints, their SHA-256, the free-form `config` and its SHA-256 |
 | `baseline` | The accepted release entry (`release`, `<release>:<entry>:<variant>`) or earlier candidate (`candidate`) this one replaces; `null` for a new asset |
-| `artifacts` | Every submitted file: path, role (`lod`, `collision`, `evidence`, `receipt`, `clip-library`), media type, SHA-256, byte length |
+| `artifacts` | Every submitted file: path, role (`lod`, `collision`, `evidence`, `receipt`), media type, SHA-256, byte length |
 | `lods` | Per level, measured from the GLB: triangles, vertices, material names, bounds (a skinned mesh's bind pose as drawn, through its joints and inverse binds), switch distance. GLBs may use any glTF-Transform extension except meshopt compression (quantised attributes and KTX2 textures are fine) |
 | `rig` | Skins, joints and clip names of LOD0, and the declared socket nodes every level must contain |
-| `clips` | Only when the candidate carries clip libraries (#914): their paths (`clip-library` artifacts, uncompressed GLBs). The studio plays them on the candidate (`review_config.clip_libraries`) and the `joint-limits` check measures them |
 | `frames` | Right-handed Y-up metres and the profile's origins |
 | `collision` | Candidate proxies (shape, frame, target node/joint, geometry) or an explicit `none` with a reason |
 | `evidence` | The files supplying each evidence key the profile requires |

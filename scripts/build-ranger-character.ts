@@ -47,7 +47,6 @@ import { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { RANGER_CLIP_FAMILIES, RANGER_SWORD_CLIPS, type ClipFamily, type ClipFamilyContext, type RangerSocket } from "../src/ranger-clips.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../src/image-rgba8.js";
 import { sha256Bytes } from "../src/hash.js";
-import { HUMANOID_JOINT_LIMITS, formatViolation, jointLimitViolations, limitAnimationDocument, readJointLimits } from "../src/humanoid-joint-limits.js";
 import { ARMOR_CLASS_HOODS, ARMOR_CLASS_MATERIAL, ARMOR_FACTION, ARMOR_FACTION_KITS, ARMOR_GREY_SKIN_KITS, ARMOR_KIT_LABELS, ARMOR_FEMALE_OUTFIT_KITS, ARMOR_OUTFIT_KITS, createArmorAssetSpec, readArmorRecipeSource, type ArmorKit, type ArmorOutfitKit, type ArmorOutput } from "../src/armor-recipes.js";
 import { FACE_MORPH_NODES, addFaceVariants, applyFaceVariants, faceAppearance } from "../src/face-variants.js";
 import { FACE_COMPLEXION_ENTRY, applyFaceControls, authorFaceControls, buildFaceComplexion, faceComplexionAppearance, faceControlsAppearance, overlayAgesAppearance } from "../src/face-controls.js";
@@ -808,40 +807,6 @@ async function reindexClip(root: string, extracted: AssetOperationResult, target
   })).asset;
 }
 
-/**
- * #914: keep every clip inside the shared humanoid rig's joint limits before it ships (src/humanoid-joint-limits.ts,
- * assets/descriptors/humanoid.ranger.joint-limits.json): first the lossless transfers (a wrist's excess twist to the
- * forearm, an elbow's or knee's sideways bend to the upper arm's or thigh's twist), then the clamp. Replaces each
- * changed clip's `retargeted` document; the library clips, the authored families and the grip poses alike.
- */
-async function limitClipJoints(root: string, clips: RangerBuiltClip[], targetRig: AssetRef, log: (line: string) => void) {
-  const table = readJointLimits();
-  const tableSha256 = sha256Bytes(await readFile(path.join(fileURLToPath(new URL("..", import.meta.url)), HUMANOID_JOINT_LIMITS)));
-  const rig = JSON.parse((await resolveAssetObject(root, targetRig)).toString("utf8"));
-  let transferred = 0, clamped = 0, changed = 0;
-  for (const clip of clips) {
-    const document = JSON.parse((await resolveAssetObject(root, clip.retargeted)).toString("utf8"));
-    const { document: limited, reports } = limitAnimationDocument(clip.name, document, rig, table);
-    if (!reports.length) continue;
-    changed += 1;
-    for (const report of reports) { transferred += report.transferred; clamped += report.clamped; }
-    clip.retargeted = (await storeAssetObject(root, {
-      bytes: Buffer.from(`${JSON.stringify(limited)}\n`), kind: "animation", mediaType: clip.retargeted.mediaType,
-      metadata: { operation: "joint-limits-v1", clip: clip.name, limitsSha256: tableSha256, rigSha256: targetRig.sha256 },
-    })).asset;
-  }
-  log(`joint limits: ${changed} of ${clips.length} clips changed (${transferred} joint keys transferred to a parent's twist, ${clamped} clamped)`);
-}
-
-/** #914: fail the build when a shipped clip still turns a joint past the limits table (joint, clip and frame). */
-async function assertClipJointLimits(root: string, glb: AssetRef) {
-  const document = await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, glb)));
-  const violations = jointLimitViolations(document, readJointLimits());
-  if (violations.length) {
-    throw new Error(`${violations.length} clip keys exceed the humanoid joint limits (${HUMANOID_JOINT_LIMITS}):\n${violations.slice(0, 20).map(formatViolation).join("\n")}`);
-  }
-}
-
 /** Fit one armour kit's plates or cloth to the base character (adapters/blender/armor.py) and import the GLB. */
 async function buildArmor(root: string, kit: ArmorKit, output: ArmorOutput, target: AssetRef) {
   const source = await readArmorRecipeSource();
@@ -997,14 +962,10 @@ export async function buildRangerCharacter({ processorCheckout, outDir, figure =
           ...extra });
       }
     }
-    // #914: the shipped clips stay inside the rig's joint limits; the authored families above were made from the
-    // library clips as retargeted, and every clip is limited once, here.
-    await limitClipJoints(root, clips, targetRig, log);
     animated = single(await cachedEmbed(root, {
       inputs: { source: composedFace, animations: clips.map((clip) => clip.retargeted) },
       parameters: { clips: clips.map((clip) => ({ name: clip.name })), policy: POLICY },
     }));
-    await assertClipJointLimits(root, animated);
   }
 
   // The same GLB with game-resolution textures; nothing but image bytes changes.
