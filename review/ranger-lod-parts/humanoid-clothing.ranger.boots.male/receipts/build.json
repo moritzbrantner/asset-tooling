@@ -1,30 +1,30 @@
 {
   "glbBytes": {
-    "lod0.glb": 2402764,
-    "lod1.glb": 2430544,
-    "lod2.glb": 2412288
+    "lod0.glb": 1907936,
+    "lod1.glb": 1930916,
+    "lod2.glb": 1916068
   },
   "layeringRefinement": {
-    "lockedVertices": 21,
+    "lockedVertices": 23,
     "rounds": 5,
     "stoppedByRatio": false
   },
   "levels": [
     {
-      "budget": 4586,
+      "budget": 3824,
       "capPx": 1,
       "freeScale": 0.8853,
-      "lockedVertices": 21,
-      "ratio": 0.4991,
-      "triangles": 4578
+      "lockedVertices": 23,
+      "ratio": 0.494,
+      "triangles": 3778
     },
     {
-      "budget": 1834,
+      "budget": 1529,
       "capPx": 1.25,
       "freeScale": 1,
-      "lockedVertices": 21,
-      "ratio": 0.1675,
-      "triangles": 1536
+      "lockedVertices": 23,
+      "ratio": 0.1705,
+      "triangles": 1304
     }
   ],
   "part": "humanoid-clothing.ranger.boots.male",
@@ -42,19 +42,19 @@
       "morphTargets": 16,
       "primitive": "boots/Male_Ranger_Feet_Boots#0",
       "triangles": [
-        52,
-        52,
-        52
+        28,
+        28,
+        28
       ],
       "vertices": {
         "source": 10174,
-        "welded": 140
+        "welded": 76
       }
     },
     {
       "errorM": [
-        0.003185,
-        0.017021
+        0.003244,
+        0.016223
       ],
       "limitedBy": [
         "ratio",
@@ -64,19 +64,19 @@
       "morphTargets": 16,
       "primitive": "boots/Male_Ranger_Feet_Boots#1",
       "triangles": [
-        6224,
-        2754,
-        1244
+        5588,
+        2472,
+        1116
       ],
       "vertices": {
         "source": 10174,
-        "welded": 5244
+        "welded": 4564
       }
     },
     {
       "errorM": [
-        0.010812,
-        0.035083
+        0.009075,
+        0.033229
       ],
       "limitedBy": [
         "error",
@@ -86,13 +86,13 @@
       "morphTargets": 16,
       "primitive": "boots/Male_Ranger_Feet_Boots#2",
       "triangles": [
-        2896,
-        1772,
-        240
+        2032,
+        1278,
+        160
       ],
       "vertices": {
         "source": 10174,
-        "welded": 4838
+        "welded": 3452
       }
     }
   ],
@@ -100,24 +100,24 @@
   "schema": "asset-tooling-ranger-lod-part-build-v1",
   "sharedLayoutBytes": {
     "indicesPerLevel": [
-      55032,
-      27468,
-      9216
+      45888,
+      22668,
+      7824
     ],
-    "vertexAttributesAndMorphTargets": 4497680
+    "vertexAttributesAndMorphTargets": 3560480
   },
   "totals": {
     "referencedVertices": [
-      10222,
-      6515,
-      2079
+      8092,
+      5108,
+      1685
     ],
     "triangles": [
-      9172,
-      4578,
-      1536
+      7648,
+      3778,
+      1304
     ],
     "verticesSource": 30522,
-    "verticesWelded": 10222
+    "verticesWelded": 8092
   }
 }
