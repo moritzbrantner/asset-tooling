@@ -30,43 +30,46 @@
   "levels": {
     "humanoid-clothing.ranger.belts.male": {
       "lod0.glb": "f19b3bb14c22e804d9e527dc4ad4698fd460675e540a5d941c6d2dd673d6f616",
-      "lod1.glb": "2d47f098af6d2cb936d4e265989870d2cefa7ee5e46a4053a0398a306b034032",
-      "lod2.glb": "1c9b0255f5a541ccfe22247858e2accf06afa8a4568d26145f8bd8a17418192b"
+      "lod1.glb": "f9a99df2d14e0809c3970f31204990408905fe7dd84d1e725e435c7f869bf23e",
+      "lod2.glb": "6b97ad135c68c94ad52e1cc5832512f7756457d39dc02f841ed8f8372bc2f371"
     },
     "humanoid-clothing.ranger.boots.male": {
       "lod0.glb": "ac981524f3fc211b76e6601cb32b873444e9eb1022d34ff4984d317584595e42",
-      "lod1.glb": "b8acb3322d5ede18d5c59e864218d591f40019b52018e8b0cf5bcfa6ffae660e",
-      "lod2.glb": "daa39bd93d27ead6fdaf719ea140984480a907306a8ba46a5fa706f928ea0093"
+      "lod1.glb": "e97d756c4204523298eaca9e21ffd04adaa7ef1a82f3d5324fb83ab337f5cd9c",
+      "lod2.glb": "68642f998a9a4a055db6dd5d8eaecfddfc39e46e1a471a99d16f95ca4ff2faed"
     },
     "humanoid-clothing.ranger.bracers.male": {
       "lod0.glb": "415d82a69b438c6b8d3e4092fedbc513e54425c1a468b3ff85d362095d087b04",
-      "lod1.glb": "039ca895d79ccb34e2bb765fb78b416240a34bc9a7a8afcc996b49bb5de9001d",
-      "lod2.glb": "2d89ece6422e1034c5b69f1bf3a71330b015ed4effee508098fc2b86fbf6189a"
+      "lod1.glb": "2de6d4a158e21ccb49ce53cfe8905ad1e4df1791b8221487cae134ff6c570e9e",
+      "lod2.glb": "8e645b308823c974172233b7875e7aa051247072870c1521e5195930c13ef042"
     },
     "humanoid-clothing.ranger.hood.male": {
       "lod0.glb": "a4e83859f371384d06d8975bb92e27de3ab48f4d85ca9b11293452a2cc24483e",
-      "lod1.glb": "43746a331e9aff08791f4c81a3125014b08d097a91b188a0c2490116c3107a62",
-      "lod2.glb": "33d94a93d93681334552644e399b93ab9d9f31a9a4b883511eb297fb158b0c02"
+      "lod1.glb": "c9cdb378bc1176b0da70092b68d776b44fd640b403024603cac5a323029c0b0c",
+      "lod2.glb": "08a9ff68581e364106177c25543c1b87be3f33976e9dfb1871fa58fcee436c0d"
     },
     "humanoid-clothing.ranger.pauldron.male": {
       "lod0.glb": "d9280940352b120d8211f797dc8605a1867eca838eb8b3583b8360fa321d3c15",
-      "lod1.glb": "cce9c6f214cfe6b5476e0f280ec0b51919d39eebac6ae2056d00850c4d6e827d",
-      "lod2.glb": "dd1950105209d981af5837d155beffb1f275a31aed7c98c29447df730d83d15f"
+      "lod1.glb": "0e3e94584427639bd2688a434d29e785310de19b611a41d29f2ddcb2061f0de2",
+      "lod2.glb": "ee5f075131823ff5ba9393afbff754e08e7c0cf15ba6de4e4f32a478ba11c552"
     },
     "humanoid-clothing.ranger.trousers.male": {
       "lod0.glb": "cb90cf6e0aa1fcd7c52a692d685dd935f89620059ecb5f8e8d9166cf66d11767",
-      "lod1.glb": "c464f6ffd4ced7b6202cf6ebf0469b459507da7eeac9f8e5b2249a7b7ef5ba09",
-      "lod2.glb": "8570f511c9823125a32cb45b91355be0e39dadfbb5eb77c3baf37512dcdaa92e"
+      "lod1.glb": "0daf8715d2af45e4d150d1f1b046b2f35c5f85fe75002778c0984242b3102b23",
+      "lod2.glb": "46d34331cad99ad9a4756970743666ee76b436125d6b782fdcfddffd6a7608c7"
     },
     "humanoid-clothing.ranger.tunic.male": {
       "lod0.glb": "2798bc0f202b780d4f318b9b41d8036789ecae226746cd1dc16f3956c9189a66",
-      "lod1.glb": "4e27d2d8217cb8a4498b21470c3bc93a88fc61fb727f8acad6334f8b65f6af31",
-      "lod2.glb": "06b2ee63983d855f44467e857eaed966e7431fb5487df5127355034d669d16dd"
+      "lod1.glb": "58264a22d157e21930b8044f71c5e5cc63064776e4263be5c3e0549e47be329d",
+      "lod2.glb": "0ffb3a935ccde277881ca0d341d862e1f074fce023f93e71021d9cc76f4f390d"
     },
     "humanoid.body.male": {
+      "clips/humanoid.body.male.clips.base.glb": "e79944a1dc8660a3d2381220b62d3d6e4449556a8e35afad5fcff8901b935c04",
+      "clips/humanoid.body.male.clips.bow.glb": "2295ef723726f454ffdc9dffbf89910203e6bb2d3aa9e96b14ba4c8f5fd44c6c",
+      "clips/humanoid.body.male.clips.strike.glb": "3d4541afd4e4a6c51d9433a8311ecdd4efebc2926d5716fdbdd2b0d2cbc7f97c",
       "lod0.glb": "cc9d887f1f71f026ced351ef2ee7d937b20ae4bb3de8999bdbe75468824eac43",
-      "lod1.glb": "ab0bcff142728d66536a510d310fae9ac4612ab555b5f1765a1c2c0cfe2514c3",
-      "lod2.glb": "66a058ab337f77b4d4ac93c0655d4429a3f38391be63994aa1cd47b137f02c0e"
+      "lod1.glb": "02b211c3d0d60fad7d779fe07c8158ef558b91109a818e15764ba77507808eaa",
+      "lod2.glb": "ad09904a9b23efc10c3fdc2a6d33af1b8840771c81faa75212e2e01b16f49492"
     }
   },
   "look": "The composed dressed male Ranger: the body's level without the regions the seven garments hide plus each garment's level, every part at the same level, assembled from the part candidates.",
@@ -79,12 +82,12 @@
         ],
         "distanceM": 1.5,
         "lod1": {
-          "meanColourDiff": 1.38,
-          "silhouetteIoU": 0.9916
+          "meanColourDiff": 1.32,
+          "silhouetteIoU": 0.9917
         },
         "lod2": {
-          "meanColourDiff": 7.3,
-          "silhouetteIoU": 0.966
+          "meanColourDiff": 6.83,
+          "silhouetteIoU": 0.9698
         }
       },
       "b-near": {
@@ -94,12 +97,12 @@
         ],
         "distanceM": 3.5,
         "lod1": {
-          "meanColourDiff": 1.27,
+          "meanColourDiff": 1.24,
           "silhouetteIoU": 0.9923
         },
         "lod2": {
-          "meanColourDiff": 7.37,
-          "silhouetteIoU": 0.9631
+          "meanColourDiff": 7.04,
+          "silhouetteIoU": 0.9646
         }
       },
       "c-switch1": {
@@ -109,12 +112,12 @@
         ],
         "distanceM": 15,
         "lod1": {
-          "meanColourDiff": 0.89,
-          "silhouetteIoU": 0.991
+          "meanColourDiff": 0.87,
+          "silhouetteIoU": 0.9901
         },
         "lod2": {
-          "meanColourDiff": 5.01,
-          "silhouetteIoU": 0.9672
+          "meanColourDiff": 4.78,
+          "silhouetteIoU": 0.9691
         }
       },
       "d-switch2": {
@@ -124,12 +127,12 @@
         ],
         "distanceM": 35,
         "lod1": {
-          "meanColourDiff": 0.69,
-          "silhouetteIoU": 0.991
+          "meanColourDiff": 0.67,
+          "silhouetteIoU": 0.9911
         },
         "lod2": {
-          "meanColourDiff": 4.18,
-          "silhouetteIoU": 0.9785
+          "meanColourDiff": 4.06,
+          "silhouetteIoU": 0.9858
         }
       }
     },
@@ -141,12 +144,12 @@
         ],
         "distanceM": 1.5,
         "lod1": {
-          "meanColourDiff": 1.52,
-          "silhouetteIoU": 0.9959
+          "meanColourDiff": 1.53,
+          "silhouetteIoU": 0.9961
         },
         "lod2": {
-          "meanColourDiff": 9.56,
-          "silhouetteIoU": 0.9629
+          "meanColourDiff": 10.33,
+          "silhouetteIoU": 0.9589
         }
       },
       "b-near": {
@@ -156,12 +159,12 @@
         ],
         "distanceM": 3.5,
         "lod1": {
-          "meanColourDiff": 1.29,
-          "silhouetteIoU": 0.9957
+          "meanColourDiff": 1.3,
+          "silhouetteIoU": 0.9954
         },
         "lod2": {
-          "meanColourDiff": 7.75,
-          "silhouetteIoU": 0.9636
+          "meanColourDiff": 7.45,
+          "silhouetteIoU": 0.9669
         }
       },
       "c-switch1": {
@@ -171,12 +174,12 @@
         ],
         "distanceM": 15,
         "lod1": {
-          "meanColourDiff": 0.99,
-          "silhouetteIoU": 0.9958
+          "meanColourDiff": 1.01,
+          "silhouetteIoU": 0.9945
         },
         "lod2": {
-          "meanColourDiff": 5.22,
-          "silhouetteIoU": 0.9605
+          "meanColourDiff": 5.14,
+          "silhouetteIoU": 0.9646
         }
       },
       "d-switch2": {
@@ -186,12 +189,12 @@
         ],
         "distanceM": 35,
         "lod1": {
-          "meanColourDiff": 0.81,
-          "silhouetteIoU": 1
+          "meanColourDiff": 0.89,
+          "silhouetteIoU": 0.992
         },
         "lod2": {
-          "meanColourDiff": 4.05,
-          "silhouetteIoU": 0.967
+          "meanColourDiff": 4.01,
+          "silhouetteIoU": 0.9617
         }
       }
     },
@@ -203,12 +206,12 @@
         ],
         "distanceM": 1.5,
         "lod1": {
-          "meanColourDiff": 1.24,
-          "silhouetteIoU": 0.9956
+          "meanColourDiff": 1.26,
+          "silhouetteIoU": 0.995
         },
         "lod2": {
-          "meanColourDiff": 9.65,
-          "silhouetteIoU": 0.9562
+          "meanColourDiff": 8.36,
+          "silhouetteIoU": 0.9617
         }
       },
       "b-near": {
@@ -218,12 +221,12 @@
         ],
         "distanceM": 3.5,
         "lod1": {
-          "meanColourDiff": 1.02,
-          "silhouetteIoU": 0.9954
+          "meanColourDiff": 1.03,
+          "silhouetteIoU": 0.9947
         },
         "lod2": {
-          "meanColourDiff": 7.28,
-          "silhouetteIoU": 0.9587
+          "meanColourDiff": 6.53,
+          "silhouetteIoU": 0.9609
         }
       },
       "c-switch1": {
@@ -234,11 +237,11 @@
         "distanceM": 15,
         "lod1": {
           "meanColourDiff": 0.77,
-          "silhouetteIoU": 0.9971
+          "silhouetteIoU": 0.9961
         },
         "lod2": {
-          "meanColourDiff": 4.51,
-          "silhouetteIoU": 0.9562
+          "meanColourDiff": 4.15,
+          "silhouetteIoU": 0.9609
         }
       },
       "d-switch2": {
@@ -248,12 +251,12 @@
         ],
         "distanceM": 35,
         "lod1": {
-          "meanColourDiff": 0.76,
-          "silhouetteIoU": 0.9946
+          "meanColourDiff": 0.78,
+          "silhouetteIoU": 0.9959
         },
         "lod2": {
-          "meanColourDiff": 4.08,
-          "silhouetteIoU": 0.9555
+          "meanColourDiff": 3.6,
+          "silhouetteIoU": 0.9556
         }
       }
     },
@@ -265,12 +268,12 @@
         ],
         "distanceM": 1.5,
         "lod1": {
-          "meanColourDiff": 1.54,
-          "silhouetteIoU": 0.9932
+          "meanColourDiff": 1.8,
+          "silhouetteIoU": 0.9915
         },
         "lod2": {
-          "meanColourDiff": 11.71,
-          "silhouetteIoU": 0.9441
+          "meanColourDiff": 9.13,
+          "silhouetteIoU": 0.9612
         }
       },
       "b-near": {
@@ -280,12 +283,12 @@
         ],
         "distanceM": 3.5,
         "lod1": {
-          "meanColourDiff": 1.18,
-          "silhouetteIoU": 0.9931
+          "meanColourDiff": 1.31,
+          "silhouetteIoU": 0.9922
         },
         "lod2": {
-          "meanColourDiff": 8.13,
-          "silhouetteIoU": 0.9531
+          "meanColourDiff": 6.64,
+          "silhouetteIoU": 0.9647
         }
       },
       "c-switch1": {
@@ -295,12 +298,12 @@
         ],
         "distanceM": 15,
         "lod1": {
-          "meanColourDiff": 0.9,
-          "silhouetteIoU": 0.9928
+          "meanColourDiff": 0.92,
+          "silhouetteIoU": 0.9933
         },
         "lod2": {
-          "meanColourDiff": 4.81,
-          "silhouetteIoU": 0.9504
+          "meanColourDiff": 4.25,
+          "silhouetteIoU": 0.9623
         }
       },
       "d-switch2": {
@@ -310,12 +313,12 @@
         ],
         "distanceM": 35,
         "lod1": {
-          "meanColourDiff": 0.76,
+          "meanColourDiff": 0.83,
           "silhouetteIoU": 0.9953
         },
         "lod2": {
-          "meanColourDiff": 4.07,
-          "silhouetteIoU": 0.9535
+          "meanColourDiff": 3.65,
+          "silhouetteIoU": 0.9659
         }
       }
     },
@@ -327,12 +330,12 @@
         ],
         "distanceM": 1.5,
         "lod1": {
-          "meanColourDiff": 1.46,
+          "meanColourDiff": 1.62,
           "silhouetteIoU": 0.9945
         },
         "lod2": {
-          "meanColourDiff": 9.99,
-          "silhouetteIoU": 0.9558
+          "meanColourDiff": 8.89,
+          "silhouetteIoU": 0.9663
         }
       },
       "b-near": {
@@ -342,12 +345,12 @@
         ],
         "distanceM": 3.5,
         "lod1": {
-          "meanColourDiff": 1.17,
-          "silhouetteIoU": 0.9947
+          "meanColourDiff": 1.38,
+          "silhouetteIoU": 0.9935
         },
         "lod2": {
-          "meanColourDiff": 8.04,
-          "silhouetteIoU": 0.9555
+          "meanColourDiff": 7.25,
+          "silhouetteIoU": 0.9636
         }
       },
       "c-switch1": {
@@ -357,12 +360,12 @@
         ],
         "distanceM": 15,
         "lod1": {
-          "meanColourDiff": 0.98,
-          "silhouetteIoU": 0.9909
+          "meanColourDiff": 1.02,
+          "silhouetteIoU": 0.9918
         },
         "lod2": {
-          "meanColourDiff": 5.04,
-          "silhouetteIoU": 0.9539
+          "meanColourDiff": 4.92,
+          "silhouetteIoU": 0.9615
         }
       },
       "d-switch2": {
@@ -372,12 +375,12 @@
         ],
         "distanceM": 35,
         "lod1": {
-          "meanColourDiff": 0.89,
-          "silhouetteIoU": 0.99
+          "meanColourDiff": 0.78,
+          "silhouetteIoU": 0.9901
         },
         "lod2": {
-          "meanColourDiff": 4.33,
-          "silhouetteIoU": 0.9485
+          "meanColourDiff": 4.13,
+          "silhouetteIoU": 0.9622
         }
       }
     },
@@ -389,12 +392,12 @@
         ],
         "distanceM": 1.5,
         "lod1": {
-          "meanColourDiff": 1.33,
-          "silhouetteIoU": 0.9935
+          "meanColourDiff": 1.29,
+          "silhouetteIoU": 0.9936
         },
         "lod2": {
-          "meanColourDiff": 11.01,
-          "silhouetteIoU": 0.9498
+          "meanColourDiff": 10.57,
+          "silhouetteIoU": 0.9463
         }
       },
       "b-near": {
@@ -404,12 +407,12 @@
         ],
         "distanceM": 3.5,
         "lod1": {
-          "meanColourDiff": 1.09,
+          "meanColourDiff": 1.05,
           "silhouetteIoU": 0.9937
         },
         "lod2": {
-          "meanColourDiff": 8.06,
-          "silhouetteIoU": 0.9546
+          "meanColourDiff": 8.3,
+          "silhouetteIoU": 0.9483
         }
       },
       "c-switch1": {
@@ -419,12 +422,12 @@
         ],
         "distanceM": 15,
         "lod1": {
-          "meanColourDiff": 0.84,
-          "silhouetteIoU": 0.9936
+          "meanColourDiff": 0.8,
+          "silhouetteIoU": 0.9938
         },
         "lod2": {
-          "meanColourDiff": 5.06,
-          "silhouetteIoU": 0.958
+          "meanColourDiff": 4.91,
+          "silhouetteIoU": 0.9541
         }
       },
       "d-switch2": {
@@ -434,12 +437,12 @@
         ],
         "distanceM": 35,
         "lod1": {
-          "meanColourDiff": 0.7,
+          "meanColourDiff": 0.69,
           "silhouetteIoU": 0.9973
         },
         "lod2": {
-          "meanColourDiff": 4.23,
-          "silhouetteIoU": 0.9615
+          "meanColourDiff": 3.78,
+          "silhouetteIoU": 0.955
         }
       }
     }
@@ -486,11 +489,11 @@
     "review/strike.jpg",
     "review/walk.jpg"
   ],
-  "summary": "lod1 IoU ≥ 0.991 at its 15 m switch, lod2 IoU ≥ 0.949 at its 35 m switch",
+  "summary": "lod1 IoU ≥ 0.990 at its 15 m switch, lod2 IoU ≥ 0.955 at its 35 m switch",
   "tools": [
     {
       "path": "scripts/review-ranger-lod-parts.ts",
-      "sha256": "a2264e72d4385bea1aea527d52ce73e10af04a56ec6f0a5ca53276133b8ac1a6"
+      "sha256": "0240be84d2ac05bee38dc941c1ffad5bd15c50f8897611cdf77a2dd5eb5e6db8"
     },
     {
       "path": "scripts/review-ranger-lod-render.py",

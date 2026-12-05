@@ -43,6 +43,9 @@ for (const id of IDS) {
     assert.equal(manifest.logicalAssetId, id);
     assert.deepEqual(manifest.profile.facets, id === IDS[0] ? ["skinned"] : ["modular-equipment", "skinned"]);
     assert.ok(manifest.technicalChecks.every((check) => check.status === "pass"));
+    // #914: each part carries the body's clip libraries kept inside the joint limits, and the check measured them.
+    assert.deepEqual(manifest.clips, ["base", "bow", "strike"].map((name) => `clips/humanoid.body.male.clips.${name}.glb`));
+    assert.ok(manifest.technicalChecks.some((check) => check.id === "joint-limits"));
     const [lod0, lod1, lod2] = manifest.lods;
     assert.ok(lod1!.triangles <= lod0!.triangles * 0.5 && lod2!.triangles <= lod1!.triangles * 0.5);
     const reference = await shape(path.join(dir, lod0!.path));

@@ -32,7 +32,7 @@
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 69,
+      "samples": 65,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -45,7 +45,7 @@
       "maxPokePx": 0,
       "outerLevel": 1,
       "poked": 0,
-      "samples": 69,
+      "samples": 65,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -57,8 +57,8 @@
       "maxPokeM": 0.001019,
       "maxPokePx": 0.03,
       "outerLevel": 2,
-      "poked": 4,
-      "samples": 69,
+      "poked": 1,
+      "samples": 65,
       "unjudged": 0,
       "worstPoint": [
         0.259,
@@ -97,18 +97,18 @@
       "coveredVertices": 13,
       "innerLevel": 1,
       "judgedAtM": 35,
-      "maxPokeM": 0.000791,
-      "maxPokePx": 0.03,
+      "maxPokeM": 0.000186,
+      "maxPokePx": 0.01,
       "outerLevel": 2,
-      "poked": 2,
+      "poked": 0,
       "samples": 43,
       "unjudged": 0,
       "worstPoint": [
-        0.1109,
-        1.3204,
-        0.1754
+        0.2415,
+        1.4448,
+        0.1976
       ],
-      "worstSample": "strike"
+      "worstSample": "run"
     },
     {
       "coveredVertices": 13,
@@ -118,7 +118,7 @@
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 36,
+      "samples": 34,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -131,7 +131,7 @@
       "maxPokePx": 0,
       "outerLevel": 1,
       "poked": 0,
-      "samples": 36,
+      "samples": 34,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -140,23 +140,23 @@
       "coveredVertices": 13,
       "innerLevel": 2,
       "judgedAtM": 35,
-      "maxPokeM": 0.000791,
-      "maxPokePx": 0.03,
+      "maxPokeM": 0.000186,
+      "maxPokePx": 0.01,
       "outerLevel": 2,
-      "poked": 2,
-      "samples": 36,
+      "poked": 0,
+      "samples": 34,
       "unjudged": 0,
       "worstPoint": [
-        0.1109,
-        1.3204,
-        0.1754
+        0.2415,
+        1.4448,
+        0.1976
       ],
-      "worstSample": "strike"
+      "worstSample": "run"
     }
   ],
   "refinement": {
-    "lockedVertices": 6,
-    "rounds": 5,
+    "lockedVertices": 13,
+    "rounds": 4,
     "stoppedByRatio": false
   },
   "samples": [

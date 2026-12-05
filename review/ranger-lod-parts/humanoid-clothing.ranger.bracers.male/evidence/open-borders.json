@@ -31,8 +31,8 @@
         },
         {
           "level": 2,
-          "missingBorderEdges": 55,
-          "missingBorderVertices": 47
+          "missingBorderEdges": 59,
+          "missingBorderVertices": 51
         }
       ],
       "locked": false,
