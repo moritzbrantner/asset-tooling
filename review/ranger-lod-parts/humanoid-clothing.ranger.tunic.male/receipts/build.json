@@ -2,11 +2,11 @@
   "glbBytes": {
     "lod0.glb": 1490640,
     "lod1.glb": 1509264,
-    "lod2.glb": 1500188
+    "lod2.glb": 1500152
   },
   "layeringRefinement": {
-    "lockedVertices": 245,
-    "rounds": 5,
+    "lockedVertices": 258,
+    "rounds": 4,
     "stoppedByRatio": true
   },
   "levels": [
@@ -14,7 +14,7 @@
       "budget": 3023,
       "capPx": 1,
       "freeScale": 1,
-      "lockedVertices": 245,
+      "lockedVertices": 258,
       "ratio": 0.4998,
       "triangles": 3022
     },
@@ -22,17 +22,17 @@
       "budget": 1209,
       "capPx": 1.9531,
       "freeScale": 0.3049,
-      "lockedVertices": 245,
-      "ratio": 0.2498,
-      "triangles": 1510
+      "lockedVertices": 258,
+      "ratio": 0.2488,
+      "triangles": 1504
     }
   ],
   "part": "humanoid-clothing.ranger.tunic.male",
   "primitives": [
     {
       "errorM": [
-        0.004943,
-        0.058173
+        0.004598,
+        0.058711
       ],
       "limitedBy": [
         "ratio",
@@ -44,7 +44,7 @@
       "triangles": [
         1320,
         660,
-        248
+        234
       ],
       "vertices": {
         "source": 1836,
@@ -53,8 +53,8 @@
     },
     {
       "errorM": [
-        0.002966,
-        0.055931
+        0.003065,
+        0.058372
       ],
       "limitedBy": [
         "ratio",
@@ -66,7 +66,7 @@
       "triangles": [
         1728,
         864,
-        310
+        354
       ],
       "vertices": {
         "source": 1836,
@@ -75,8 +75,8 @@
     },
     {
       "errorM": [
-        0.007449,
-        0.052258
+        0.006912,
+        0.057587
       ],
       "limitedBy": [
         "ratio",
@@ -88,7 +88,7 @@
       "triangles": [
         1212,
         606,
-        362
+        326
       ],
       "vertices": {
         "source": 2825,
@@ -97,8 +97,8 @@
     },
     {
       "errorM": [
-        0.00295,
-        0.054006
+        0.003015,
+        0.058648
       ],
       "limitedBy": [
         "ratio",
@@ -146,20 +146,20 @@
     "indicesPerLevel": [
       36276,
       18132,
-      9060
+      9024
     ],
     "vertexAttributesAndMorphTargets": 2050840
   },
   "totals": {
     "referencedVertices": [
       4661,
-      2652,
-      1656
+      2668,
+      1666
     ],
     "triangles": [
       6046,
       3022,
-      1510
+      1504
     ],
     "verticesSource": 12147,
     "verticesWelded": 4661

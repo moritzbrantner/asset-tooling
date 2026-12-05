@@ -2,11 +2,11 @@
   "glbBytes": {
     "lod0.glb": 1097568,
     "lod1.glb": 1108700,
-    "lod2.glb": 1101424
+    "lod2.glb": 1102156
   },
   "layeringRefinement": {
-    "lockedVertices": 257,
-    "rounds": 5,
+    "lockedVertices": 100,
+    "rounds": 4,
     "stoppedByRatio": false
   },
   "levels": [
@@ -14,25 +14,25 @@
       "budget": 1818,
       "capPx": 1,
       "freeScale": 1,
-      "lockedVertices": 257,
+      "lockedVertices": 100,
       "ratio": 0.5,
       "triangles": 1818
     },
     {
       "budget": 727,
-      "capPx": 1.25,
-      "freeScale": 0.7602,
-      "lockedVertices": 257,
-      "ratio": 0.1664,
-      "triangles": 605
+      "capPx": 1,
+      "freeScale": 0.4134,
+      "lockedVertices": 100,
+      "ratio": 0.1999,
+      "triangles": 727
     }
   ],
   "part": "humanoid-clothing.ranger.bracers.male",
   "primitives": [
     {
       "errorM": [
-        0.005038,
-        0.036268
+        0.004766,
+        0.030162
       ],
       "limitedBy": [
         "ratio",
@@ -44,7 +44,7 @@
       "triangles": [
         2124,
         1062,
-        570
+        506
       ],
       "vertices": {
         "source": 4000,
@@ -53,12 +53,12 @@
     },
     {
       "errorM": [
-        0.001013,
-        0.030995
+        0.001078,
+        0.024216
       ],
       "limitedBy": [
         "ratio",
-        "ratio"
+        "error"
       ],
       "material": "metal",
       "morphTargets": 16,
@@ -66,7 +66,7 @@
       "triangles": [
         1512,
         756,
-        35
+        221
       ],
       "vertices": {
         "source": 4000,
@@ -80,20 +80,20 @@
     "indicesPerLevel": [
       21816,
       10908,
-      3630
+      4362
     ],
     "vertexAttributesAndMorphTargets": 1760000
   },
   "totals": {
     "referencedVertices": [
       4000,
-      2395,
-      760
+      2394,
+      1080
     ],
     "triangles": [
       3636,
       1818,
-      605
+      727
     ],
     "verticesSource": 8000,
     "verticesWelded": 4000

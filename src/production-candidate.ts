@@ -23,6 +23,7 @@ import {
   type TechnicalCheck,
 } from "./processing-profiles.js";
 import { assertPortableRelativePath, resolveSpecPath } from "./schema.js";
+import { formatViolation, jointLimitViolations, readJointLimits, restRotations } from "./humanoid-joint-limits.js";
 
 export const PRODUCTION_CANDIDATE_KIND = "asset-tooling.production-candidate";
 export const PRODUCTION_CANDIDATE_FILE = "candidate.json";
@@ -68,6 +69,11 @@ export type ProductionCandidateInput = {
   collision: { declaration: "proxies"; path: string | null; proxies: CollisionProxyInput[] } | { declaration: "none"; reason: string };
   evidence: Record<string, { path: string; summary: string }>;
   review: { instructions: string[]; views: { lod: number; distanceM: number }[]; poses: { clip: string; timeSeconds: number }[] };
+  /**
+   * Clip libraries (GLBs) the candidate carries and the reviewer plays on it (#914): artifacts with role `clip-library`,
+   * measured by the `joint-limits` check. Optional; a manifest records it only when there are any.
+   */
+  clips?: string[];
 };
 
 export type ProductionCandidate = ReturnType<typeof buildManifest>;
@@ -239,7 +245,8 @@ function measure(document: Document): Measured {
 }
 
 function normalizeInput(value: unknown): ProductionCandidateInput {
-  const input = exactKeys(value, ["logicalAssetId", "facets", "config", "producer", "recipes", "sources", "baseline", "lods", "sockets", "collision", "evidence", "review"], "input");
+  const fields = ["logicalAssetId", "facets", "config", "producer", "recipes", "sources", "baseline", "lods", "sockets", "collision", "evidence", "review"];
+  const input = exactKeys(value, Object.hasOwn(plain(value, "input"), "clips") ? [...fields, "clips"] : fields, "input");
   const producer = exactKeys(input.producer, ["repository", "revision", "processors", "receipts"], "producer");
   const collision = plain(input.collision, "collision");
   const review = exactKeys(input.review, ["instructions", "views", "poses"], "review");
@@ -343,11 +350,34 @@ function normalizeInput(value: unknown): ProductionCandidateInput {
         return { clip: text(pose.clip, `${at}.clip`), timeSeconds: finite(pose.timeSeconds, `${at}.timeSeconds`) };
       }),
     },
+    ...(input.clips === undefined
+      ? {}
+      : { clips: unique(list(input.clips, "clips", (entry, at) => assertPortableRelativePath(entry, at)), (clip) => clip, "clips").sort() }),
   };
 }
 
-function runChecks(profile: ProcessingProfile, input: ProductionCandidateInput, levels: Measured[]) {
+/**
+ * The `joint-limits` check (#914): every rotation key of the candidate's clips (its levels' animations and its clip
+ * libraries) on the shared humanoid rig stays inside `assets/descriptors/humanoid.ranger.joint-limits.json`. A rig
+ * without every joint the table limits is not the humanoid's, and passes. Rest rotations are LOD0's joints (the
+ * skeleton the clips play on), else the clip library's own nodes.
+ */
+function jointLimitsFailure(levels: Document[], clips: Document[]): string | null {
+  const table = readJointLimits();
+  const names = new Set(levels[0]!.getRoot().listNodes().map((node) => node.getName()));
+  if (!Object.keys(table.joints).every((joint) => names.has(joint))) return null;
+  const rig = restRotations(levels[0]!);
+  const violations = [...levels, ...clips].flatMap((document) =>
+    jointLimitViolations(document, table, { rest: new Map<string, readonly number[]>([...restRotations(document), ...rig]) }));
+  if (!violations.length) return null;
+  const clipsOver = new Set(violations.map((violation) => violation.clip)).size;
+  const worst = [...violations].sort((a, b) => b.excessDegrees - a.excessDegrees).slice(0, 3).map(formatViolation);
+  return `${violations.length} keys in ${clipsOver} clips exceed the humanoid joint limits, e.g. ${worst.join("; ")}`;
+}
+
+function runChecks(profile: ProcessingProfile, input: ProductionCandidateInput, levels: Measured[], jointLimits: () => string | null) {
   const failures: Record<TechnicalCheck, () => string | null> = {
+    "joint-limits": jointLimits,
     "lod-order": () => levels.some((level, index) => index > 0 && level.triangles > levels[index - 1]!.triangles) ? "a level has more triangles than the one before" : null,
     "lod-reduction": () => {
       const index = levels.findIndex((level, i) => i > 0 && level.triangles > levels[i - 1]!.triangles * profile.lod.minReductionPerLevel);
@@ -405,7 +435,7 @@ function runChecks(profile: ProcessingProfile, input: ProductionCandidateInput, 
   });
 }
 
-function buildManifest(input: ProductionCandidateInput, profile: ProcessingProfile, artifacts: { path: string; role: string; mediaType: string; sha256: string; byteLength: number }[], levels: Measured[], lodInputs: CandidateLodInput[]) {
+function buildManifest(input: ProductionCandidateInput, profile: ProcessingProfile, artifacts: { path: string; role: string; mediaType: string; sha256: string; byteLength: number }[], levels: Measured[], lodInputs: CandidateLodInput[], jointLimits: () => string | null) {
   const sortedArtifacts = [...artifacts].sort((a, b) => (a.path < b.path ? -1 : 1));
   return {
     schemaVersion: 1 as const,
@@ -438,10 +468,11 @@ function buildManifest(input: ProductionCandidateInput, profile: ProcessingProfi
       bounds: level.bounds,
     })),
     rig: { skins: levels[0]!.skins, joints: levels[0]!.joints, animations: levels[0]!.animations, sockets: input.sockets },
+    ...(input.clips?.length ? { clips: input.clips } : {}),
     // Candidate proxies are review evidence for comparison with the game's own shapes; the game keeps collider authority.
     collision: { authority: "game", ...input.collision },
     evidence: input.evidence,
-    technicalChecks: runChecks(profile, input, levels),
+    technicalChecks: runChecks(profile, input, levels, jointLimits),
     review: input.review,
   };
 }
@@ -464,6 +495,7 @@ export async function createProductionCandidate(directory: string, value: Produc
   if (input.collision.declaration === "proxies" && input.collision.path !== null) claim(input.collision.path, "collision");
   for (const evidence of Object.values(input.evidence)) if (!roles.has(evidence.path)) claim(evidence.path, "evidence");
   for (const receipt of input.producer.receipts) claim(receipt.path, "receipt");
+  for (const clip of input.clips ?? []) claim(clip, "clip-library");
   const bytes = new Map<string, Buffer>();
   const artifacts = [];
   for (const [portable, role] of roles) {
@@ -474,11 +506,18 @@ export async function createProductionCandidate(directory: string, value: Produc
   // Real candidates carry quantised attributes and KTX2 textures; reading them needs only the extension definitions.
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const levels: Measured[] = [];
+  const documents: Document[] = [];
   for (const lod of input.lods) {
     if (mediaType(lod.path) !== "model/gltf-binary") fail(`lod '${lod.path}' must be a .glb`);
-    levels.push(measure(await io.readBinary(new Uint8Array(bytes.get(lod.path)!))));
+    documents.push(await io.readBinary(new Uint8Array(bytes.get(lod.path)!)));
+    levels.push(measure(documents.at(-1)!));
   }
-  return buildManifest(input, profile, artifacts, levels, input.lods);
+  const clips: Document[] = [];
+  for (const clip of input.clips ?? []) {
+    if (mediaType(clip) !== "model/gltf-binary") fail(`clip library '${clip}' must be a .glb`);
+    clips.push(await io.readBinary(new Uint8Array(bytes.get(clip)!)));
+  }
+  return buildManifest(input, profile, artifacts, levels, input.lods, () => jointLimitsFailure(documents, clips));
 }
 
 /** The manifest's exact file bytes; its SHA-256 is the identity a review binds to. */
@@ -567,5 +606,6 @@ export function productionCandidateInput(recorded: Record<string, any>): Product
     })(),
     evidence: recorded.evidence,
     review: recorded.review,
+    ...(recorded.clips === undefined ? {} : { clips: recorded.clips }),
   };
 }

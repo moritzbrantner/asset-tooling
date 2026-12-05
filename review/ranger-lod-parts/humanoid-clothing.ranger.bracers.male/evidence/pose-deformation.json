@@ -8,16 +8,16 @@
           "clip": "Idle_Loop",
           "maxM": 0.007013,
           "maxPx": 0.54,
-          "meanM": 0.000382,
+          "meanM": 0.000361,
           "pose": "idle",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
               "maxM": 0.007013,
-              "meanM": 0.000645
+              "meanM": 0.000601
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.001389,
-              "meanM": 0.000103
+              "meanM": 0.000107
             }
           },
           "timeSeconds": 0.625,
@@ -27,16 +27,16 @@
           "clip": "Walk_Loop",
           "maxM": 0.007013,
           "maxPx": 0.54,
-          "meanM": 0.000381,
+          "meanM": 0.000361,
           "pose": "walk",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
               "maxM": 0.007013,
-              "meanM": 0.000645
+              "meanM": 0.0006
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.001389,
-              "meanM": 0.000103
+              "meanM": 0.000107
             }
           },
           "timeSeconds": 0.3333,
@@ -46,16 +46,16 @@
           "clip": "Run_Fwd_Loop",
           "maxM": 0.007013,
           "maxPx": 0.54,
-          "meanM": 0.000382,
+          "meanM": 0.000362,
           "pose": "run",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
               "maxM": 0.007013,
-              "meanM": 0.000646
+              "meanM": 0.000603
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.001389,
-              "meanM": 0.000103
+              "meanM": 0.000107
             }
           },
           "timeSeconds": 0.15,
@@ -63,18 +63,18 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.007469,
-          "maxPx": 0.58,
-          "meanM": 0.000387,
+          "maxM": 0.007013,
+          "maxPx": 0.54,
+          "meanM": 0.000368,
           "pose": "strike",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
-              "maxM": 0.007469,
-              "meanM": 0.000656
+              "maxM": 0.007013,
+              "meanM": 0.000615
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
-              "maxM": 0.001361,
-              "meanM": 0.000103
+              "maxM": 0.001369,
+              "meanM": 0.000107
             }
           },
           "timeSeconds": 0.25,
@@ -84,16 +84,16 @@
           "clip": "Sword_Regular_A",
           "maxM": 0.007013,
           "maxPx": 0.54,
-          "meanM": 0.000391,
+          "meanM": 0.000371,
           "pose": "contact",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
               "maxM": 0.007013,
-              "meanM": 0.000663
+              "meanM": 0.000621
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
-              "maxM": 0.001358,
-              "meanM": 0.000102
+              "maxM": 0.001369,
+              "meanM": 0.000107
             }
           },
           "timeSeconds": 0.4167,
@@ -101,18 +101,18 @@
         },
         {
           "clip": "Bow_Aim_Loop",
-          "maxM": 0.008629,
-          "maxPx": 0.67,
-          "meanM": 0.000391,
+          "maxM": 0.007672,
+          "maxPx": 0.59,
+          "meanM": 0.000369,
           "pose": "bow-aim",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
-              "maxM": 0.008629,
-              "meanM": 0.000663
+              "maxM": 0.007672,
+              "meanM": 0.000617
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.001388,
-              "meanM": 0.000103
+              "meanM": 0.000107
             }
           },
           "timeSeconds": 1.25,
@@ -129,16 +129,16 @@
           "clip": "Idle_Loop",
           "maxM": 0.024024,
           "maxPx": 0.79,
-          "meanM": 0.004829,
+          "meanM": 0.003712,
           "pose": "idle",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
-              "maxM": 0.017004,
-              "meanM": 0.002861
+              "maxM": 0.018255,
+              "meanM": 0.002284
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.024024,
-              "meanM": 0.006909
+              "meanM": 0.005222
             }
           },
           "timeSeconds": 0.625,
@@ -148,16 +148,16 @@
           "clip": "Walk_Loop",
           "maxM": 0.024025,
           "maxPx": 0.79,
-          "meanM": 0.004832,
+          "meanM": 0.003711,
           "pose": "walk",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
-              "maxM": 0.017,
-              "meanM": 0.002864
+              "maxM": 0.018281,
+              "meanM": 0.00228
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.024025,
-              "meanM": 0.006915
+              "meanM": 0.005225
             }
           },
           "timeSeconds": 0.3333,
@@ -167,16 +167,16 @@
           "clip": "Run_Fwd_Loop",
           "maxM": 0.024024,
           "maxPx": 0.79,
-          "meanM": 0.004826,
+          "meanM": 0.003711,
           "pose": "run",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
-              "maxM": 0.017003,
-              "meanM": 0.002861
+              "maxM": 0.018254,
+              "meanM": 0.002279
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.024024,
-              "meanM": 0.006903
+              "meanM": 0.005226
             }
           },
           "timeSeconds": 0.15,
@@ -186,16 +186,16 @@
           "clip": "Sword_Regular_A",
           "maxM": 0.024024,
           "maxPx": 0.79,
-          "meanM": 0.004764,
+          "meanM": 0.003695,
           "pose": "strike",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
-              "maxM": 0.016841,
-              "meanM": 0.002859
+              "maxM": 0.018697,
+              "meanM": 0.00226
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.024024,
-              "meanM": 0.00678
+              "meanM": 0.005213
             }
           },
           "timeSeconds": 0.25,
@@ -205,16 +205,16 @@
           "clip": "Sword_Regular_A",
           "maxM": 0.024024,
           "maxPx": 0.79,
-          "meanM": 0.004863,
+          "meanM": 0.003692,
           "pose": "contact",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
-              "maxM": 0.016921,
-              "meanM": 0.002917
+              "maxM": 0.018581,
+              "meanM": 0.002252
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.024024,
-              "meanM": 0.006921
+              "meanM": 0.005215
             }
           },
           "timeSeconds": 0.4167,
@@ -224,16 +224,16 @@
           "clip": "Bow_Aim_Loop",
           "maxM": 0.024024,
           "maxPx": 0.79,
-          "meanM": 0.004849,
+          "meanM": 0.003741,
           "pose": "bow-aim",
           "primitives": {
             "bracers/Male_Ranger_Arms_Bracer#0": {
-              "maxM": 0.01692,
-              "meanM": 0.002893
+              "maxM": 0.018282,
+              "meanM": 0.002311
             },
             "bracers/Male_Ranger_Arms_Bracer#1": {
               "maxM": 0.024024,
-              "meanM": 0.006918
+              "meanM": 0.005254
             }
           },
           "timeSeconds": 1.25,
