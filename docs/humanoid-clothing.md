@@ -27,14 +27,16 @@ Each garment mesh is an entry `humanoid-clothing.<mesh>` with the variants `male
 | `ranger.tunic` | `chest` | `*_Ranger_Body`, `*_Ranger_Arms` (without the outfit's bare hands) | cloth, leather, metal | torso, upper arms, forearms |
 | `ranger.pauldron` | `shoulders` | `*_Ranger_Acc_Pauldron(s)` | metal (the painted leaf joins it) | none |
 | `ranger.bracers` | `arms` | `*_Ranger_Arms_Bracer` | leather, metal | none |
-| `ranger.belts` | `belt` | `*_Ranger_Body_Belt_*` | leather, metal | none |
+| `ranger.belts` | `belt` | `*_Ranger_Body_Belt_*` (the man: `Male_Ranger_Body_Belt_1`, one belt) | leather, metal | none |
 | `ranger.trousers` | `legs` | `*_Ranger_Legs` | cloth | hips, thighs |
-| `ranger.boots` | `boots` | `*_Ranger_Feet(_Boots)` | leather, metal, cloth (52 faces by the studs) | shins, feet |
+| `ranger.boots` | `boots` | `*_Ranger_Feet(_Boots)` (the man's reshaped, see below) | leather, metal, cloth (faces by the studs: the man's 28, the woman's 52) | shins, feet |
 | `peasant.shirt` | `chest` | `*_Peasant_Body`, `*_Peasant_Arms` | cloth, leather, metal | torso, upper arms; the woman's (bodice, linen sleeves, work gloves) also forearms and hands |
 | `peasant.trousers` | `legs` | `*_Peasant_Legs` | cloth | hips, thighs |
 | `peasant.boots` | `boots` | `*_Peasant_Feet` | leather | shins, feet |
 
 The man's Peasant shirt has short sleeves and leather wraps at the elbows over his bare forearms; the outfit's own skin goes, so the body's forearms and hands show.
+
+**The man's Ranger belts and boots** ([#913](https://github.com/moritzbrantner/asset-tooling/issues/913), owner review in the Production Studio): he wears one belt, the outfit's upper one (`Male_Ranger_Body_Belt_1.001`, the lower, is no longer cut). His boots keep the lowest and highest of the three buckled straps round each shaft, and the knee guard has no studs and is 70 % of its height, from where it sits on the shin guard. The boots are reshaped after the cut by [`scripts/garment-reshape.ts`](../scripts/garment-reshape.ts), from the `reshape` list on the mesh in [`scripts/humanoid-clothing-library.ts`](../scripts/humanoid-clothing-library.ts): it drops whole loose parts (faces joined by shared positions) inside a box, drops a zone's faces from a part and closes the holes they leave with the rim's own vertices, and scales a part about its base along with its morph offsets. Only index arrays and the moved vertices change, so the rig, skin weights, UVs and morph targets stay (the dropped faces' vertices stay in the mesh's shared vertex buffer, unreferenced); the build fails when an edit selects nothing. The woman's belts and boots are unchanged.
 
 **Commoner garments and footwear** (#846 owner review: more shapes and modelled detail for commoners, and footwear other than boots). These are original meshes, modelled by [`adapters/blender/commoner_garments.py`](../adapters/blender/commoner_garments.py) over each generic body (see [How it is built](#how-it-is-built)). Their zones are modelled, not read from a painting, and they hide the same regions on both bodies:
 
@@ -188,7 +190,7 @@ The class outfits, plates and drop armour (mmorpg#1338 c), rendered the same way
 ## Known limits
 
 - The Ranger and Peasant meshes are the Quaternius outfits as they are, fitted to the pack's regular body: the generic bodies are broader, so a hidden region is what keeps them from showing through, and a mesh worn without the ones it was modelled with shows its open ends.
-- Their painted detail (stitching, painted folds, the pauldron's leaf as a painting) is gone: their faces wear generic surfaces now, and fine painted features that are not cleaned up stay small zones of whatever their colour read as (the boots keep 52 cloth faces by their studs, islands that border both metal and leather). A zone boundary follows faces, not the painted line.
+- Their painted detail (stitching, painted folds, the pauldron's leaf as a painting) is gone: their faces wear generic surfaces now, and fine painted features that are not cleaned up stay small zones of whatever their colour read as (the boots keep cloth faces by their studs, 28 on the man's and 52 on the woman's, islands that border both metal and leather). A zone boundary follows faces, not the painted line.
 - The commoner meshes are fitted shells without simulated cloth: an ankle-length skirt stretches between the legs at the peak of a run, and in the walk, run, strike, crouch and kneel clips the hands can swing into a full skirt (long skirts and the apron follow the knees at the front, so the legs stay inside). Turnshoes and sandals leave the feet drawn, so a foot can touch a shoe's inside in a deep bend. Their UVs follow the cloth's rings, so a texture's weave runs round a sleeve or skirt.
 - Mantles, capes and the hood's capelet ride the chest, shaped round arms hanging at the sides: an arm raised high (a sword attack, a cast) passes through a mantle's side. The tabard is fitted over the cuirass, so over a robe (the Cleric) it stands about 1.5 cm off the chest.
 - The Necromancer's grey skin (`outfit.class.necromancer.skin.grey`) is a body variant the generic bodies do not have yet; the Tinker's outfit stays in the Ranger figures (it is not an mmorpg class).
