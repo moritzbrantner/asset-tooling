@@ -28,6 +28,7 @@ import { slotKtx2Encoding } from "../src/ktx2-encodings.js";
 import type { AssetRef } from "../src/operations.js";
 import { RANGER_FIGURES, RANGER_PEASANT_OUTFITS, type RangerFigure } from "../src/ranger-figure.js";
 import { cachedImageDecode, cachedImageEncodePng } from "./cached-operations.ts";
+import { reshapeGarment, type GarmentReshape } from "./garment-reshape.ts";
 import { CLOTHING_FIGURES, CLOTHING_JOINT_COUNT, clothingSources, garmentDocument, keyedGarments, orderedRegions, single } from "./clothing-fit.ts";
 import {
   CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
@@ -268,6 +269,18 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
         const faces = cleanZones(primitive.getAttribute("POSITION")!.getArray()!, primitive.getIndices()!.getArray()!, faceZones(primitive, atlases.get(mesh.outfit)!, brownIsCloth));
         uvToMetres(document, primitive);
         for (const [zone, count] of Object.entries(splitZones(document, primitive, faces, materials))) zones[zone] = (zones[zone] ?? 0) + count;
+      }
+      // Owner review edits on a cut outfit mesh (#913), on its zoned faces; the zones are counted again after them.
+      const reshape = "reshape" in mesh ? (mesh.reshape as Partial<Record<RangerFigure, readonly GarmentReshape[]>>)[figure] : undefined;
+      if (reshape) {
+        for (const row of reshapeGarment(document, reshape)) log(`${figure}: ${mesh.id}: ${row.note}: ${row.parts} parts, -${row.removed} +${row.added} triangles, ${row.moved} vertices moved`);
+        for (const zone of Object.keys(zones)) delete zones[zone];
+        for (const primitive of document.getRoot().listMeshes().flatMap((entry) => entry.listPrimitives())) {
+          const count = primitive.getIndices()!.getCount() / 3;
+          if (!count) { primitive.dispose(); continue; }
+          const zone = primitive.getMaterial()!.getName();
+          zones[zone] = (zones[zone] ?? 0) + count;
+        }
       }
       for (const material of document.getRoot().listMaterials()) if (!material.listParents().some((parent) => parent.propertyType === "Primitive")) material.dispose();
       // Keep the UVs, which no texture in the mesh itself uses: the zones' textures are the item's.

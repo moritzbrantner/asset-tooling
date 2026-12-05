@@ -48,10 +48,12 @@ Collision: declared none; the game owns movement and hit/hurt volumes ([mmorpg#1
 | `…ranger.tunic.male` | 12,147 / 4,661 | 6,046 | 3,022 (50 %) | 1,510 (25.0 %) | 16 | 1.26 / 1.65 px | 0.73 px |
 | `…ranger.pauldron.male` | 1,092 / 1,092 | 1,376 | 688 (50 %) | 274 (19.9 %) | 16 | 0.17 / 0.26 px | 0.03 px |
 | `…ranger.bracers.male` | 8,000 / 4,000 | 3,636 | 1,818 (50 %) | 605 (16.6 %) | 16 | 0.67 / 0.79 px | 0.50 px |
-| `…ranger.belts.male` | 3,712 / 1,856 | 1,608 | 800 (49.8 %) | 276 (17.2 %) | 16 | 0.25 / 0.82 px | 0.40 px |
+| `…ranger.belts.male` (revision 2, #913) | 1,856 / 928 | 804 | 400 (49.8 %) | 138 (17.2 %) | 16 | 0.16 / 0.85 px | 0.34 px |
 | `…ranger.trousers.male` | 644 / 644 | 1,128 | 564 (50 %) | 258 (22.9 %) | 16 | 1.55 / 1.61 px | 0.46 px |
-| `…ranger.boots.male` | 30,522 / 10,222 | 9,172 | 4,578 (49.9 %) | 1,536 (16.7 %) | 16 | 0.91 / 0.85 px | 0.07 px |
-| Composed look (body without the hidden regions, plus the seven garments) | | 33,078 | 16,420 | 6,409 | | 1.55 / 1.53 px | |
+| `…ranger.boots.male` (revision 2, #913) | 30,522 / 8,092 | 7,648 | 3,778 (49.4 %) | 1,304 (17.1 %) | 16 | 0.91 / 0.85 px | 0 px |
+| Composed look of #907 (body without the hidden regions, plus the seven garments, the belts and boots before #913) | | 33,078 | 16,420 | 6,409 | | 1.55 / 1.53 px | |
+
+**Revision 2 of the belts and boots** ([#913](https://github.com/moritzbrantner/asset-tooling/issues/913), the owner's review of studio tasks 4 and 5): one belt instead of two, and boots without the middle strap and with a smaller, plain knee guard, rebuilt in the garment library ([humanoid clothing](humanoid-clothing.md#meshes)) and then here. The boots' source vertices still count the dropped faces' vertices, which the shared vertex buffer keeps unreferenced. The other six candidates (the body, hood, tunic, pauldron, bracers and trousers) are kept byte for byte, so their reviews stand: a full rebuild also refines the tunic's and trousers' `lod1` and `lod2` again over the new parts, so only the belts' and boots' directories of that run were committed. The composed evidence and silhouettes in `composed/` are #907's, with the old belts and boots. In #913's run, the belts under the tunic reached 0.56 px at `lod2` and the boots under the trousers 0.48 px (against the re-refined tunic and trousers). Before and after renders of both pieces at LOD0 (front, side, three-quarter): [`owner-review/belts-913.jpg`](../review/ranger-lod-parts/owner-review/belts-913.jpg), [`owner-review/boots-913.jpg`](../review/ranger-lod-parts/owner-review/boots-913.jpg).
 
 Pixels are on the 50° camera at 1080p at the level's switch distance (15 m: 13 mm a pixel, 35 m: 30 mm). Vertices are counted per primitive, as mmorpg's garment merge copies them. The tunic and trousers keep more than 20 % at `lod2`: the layering refinement locks the vertices that cover the body tightly (the tunic's flaps over the hips, the trouser hems), and the tunic stops at exactly half its `lod1`.
 
@@ -92,6 +94,13 @@ The candidates go to the hosted studio's `mmorpg` project through the [automatic
 ```sh
 PRODUCTION_STUDIO_URL=https://moenarch.com/production-studio PRODUCTION_STUDIO_TOKEN=… \
   bun scripts/production-studio-submit.ts submit-candidates review/ranger-lod-parts/*/candidate.json
+```
+
+The producer token lives only in the `PRODUCTION_STUDIO_TOKEN` secret, so the submission runs from `main` through the dispatchable [`production-studio-candidates.yml`](../.github/workflows/production-studio-candidates.yml) workflow, which takes the candidate globs (revision 2 of the belts and boots, #913):
+
+```sh
+gh workflow run production-studio-candidates.yml -R moritzbrantner/asset-tooling \
+  -f candidates="review/ranger-lod-parts/humanoid-clothing.ranger.belts.male/candidate.json review/ranger-lod-parts/humanoid-clothing.ranger.boots.male/candidate.json"
 ```
 
 ## Not covered

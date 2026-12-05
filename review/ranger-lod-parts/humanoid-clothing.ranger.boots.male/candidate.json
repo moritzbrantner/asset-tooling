@@ -1,25 +1,25 @@
 {
   "artifacts": [
     {
-      "byteLength": 4293,
+      "byteLength": 4050,
       "mediaType": "application/json",
       "path": "evidence/layering.json",
       "role": "evidence",
-      "sha256": "72db002ccbc0de824eccd92b7661d696373862e5645180759540a14a910d9851"
+      "sha256": "1c5562baf7ac186994fb8691200aacbb6b3a58708c4d3360c5d94dfe087e99de"
     },
     {
-      "byteLength": 1734,
+      "byteLength": 1729,
       "mediaType": "application/json",
       "path": "evidence/open-borders.json",
       "role": "evidence",
-      "sha256": "fe6276ff214246276466750cc087fafb37ed18d3cb9276408e76cca23d2bea13"
+      "sha256": "4cccd69b01031eb0fcc9b73368ffbb1358536ed5911568bf015543e8614e94c1"
     },
     {
-      "byteLength": 8544,
+      "byteLength": 8548,
       "mediaType": "application/json",
       "path": "evidence/pose-deformation.json",
       "role": "evidence",
-      "sha256": "e992343c981e895e768acad5fd628ee446cd12251b984343c9d1aba7cdb78bf1"
+      "sha256": "af2c4c27b25f1c17ab67031fc0ffc09b15664fc903be425526ad3b4711cfb2d9"
     },
     {
       "byteLength": 6259,
@@ -29,32 +29,32 @@
       "sha256": "4218edf8aaef944bfb4a3753d087be888e480a0340ace0ae67bf49027f3fe6ae"
     },
     {
-      "byteLength": 2402764,
+      "byteLength": 1907936,
       "mediaType": "model/gltf-binary",
       "path": "lod0.glb",
       "role": "lod",
-      "sha256": "ac981524f3fc211b76e6601cb32b873444e9eb1022d34ff4984d317584595e42"
+      "sha256": "b1ebe7f6c866ce7191a68359127f58782ae422f954783f6de24d087b84102105"
     },
     {
-      "byteLength": 2430544,
+      "byteLength": 1930916,
       "mediaType": "model/gltf-binary",
       "path": "lod1.glb",
       "role": "lod",
-      "sha256": "b8acb3322d5ede18d5c59e864218d591f40019b52018e8b0cf5bcfa6ffae660e"
+      "sha256": "c267a33be11e65031ba641c3d01ce45a25e88b7bee094c3a0a3fa24c046040ce"
     },
     {
-      "byteLength": 2412288,
+      "byteLength": 1916068,
       "mediaType": "model/gltf-binary",
       "path": "lod2.glb",
       "role": "lod",
-      "sha256": "daa39bd93d27ead6fdaf719ea140984480a907306a8ba46a5fa706f928ea0093"
+      "sha256": "ccb6f9cc15f2c52705eb414fcf6cd90d6ff1f4eba4f7b5c69eb7bf4ac589f0ad"
     },
     {
-      "byteLength": 2297,
+      "byteLength": 2293,
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "ce1bddd87ac82f62aeba2f60d4c9950f9ccaec4ceddaa4d9e3167e286170039c"
+      "sha256": "fd204675c8769fb7cca69dbab81ba84861c564936b9f3c459572c08e76c7bc25"
     }
   ],
   "baseline": {
@@ -62,7 +62,7 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "208843afb1be61ef7c2efc9923b271aa3c44c9ba70cb7f9f7ba4bc2820d96581",
+  "candidateSha256": "b6dd41bc472199a88757fb7db4c982c2146daf8622e0248625472056b0dcd0c0",
   "collision": {
     "authority": "game",
     "declaration": "none",
@@ -71,7 +71,7 @@
   "evidence": {
     "layering": {
       "path": "evidence/layering.json",
-      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment within 0.5 px at every switch: worst 0.07 px (body lod0, garment lod2, idle+build.heavy)"
+      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment within 0.5 px at every switch: worst 0 px (body lod0, garment lod0, no poke)"
     },
     "open-borders": {
       "path": "evidence/open-borders.json",
@@ -100,7 +100,7 @@
       "bounds": {
         "max": [
           0.178,
-          0.556,
+          0.513,
           0.168
         ],
         "min": [
@@ -117,14 +117,14 @@
       ],
       "path": "lod0.glb",
       "switchDistanceM": null,
-      "triangles": 9172,
-      "vertices": 10222
+      "triangles": 7648,
+      "vertices": 8092
     },
     {
       "bounds": {
         "max": [
           0.178,
-          0.556,
+          0.513,
           0.168
         ],
         "min": [
@@ -141,14 +141,14 @@
       ],
       "path": "lod1.glb",
       "switchDistanceM": 15,
-      "triangles": 4578,
-      "vertices": 10222
+      "triangles": 3778,
+      "vertices": 8092
     },
     {
       "bounds": {
         "max": [
           0.178,
-          0.556,
+          0.513,
           0.168
         ],
         "min": [
@@ -165,8 +165,8 @@
       ],
       "path": "lod2.glb",
       "switchDistanceM": 35,
-      "triangles": 1536,
-      "vertices": 10222
+      "triangles": 1304,
+      "vertices": 8092
     }
   ],
   "logicalAssetId": "humanoid-clothing.ranger.boots.male",
@@ -185,11 +185,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "ce1bddd87ac82f62aeba2f60d4c9950f9ccaec4ceddaa4d9e3167e286170039c"
+        "sha256": "fd204675c8769fb7cca69dbab81ba84861c564936b9f3c459572c08e76c7bc25"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "f6db68f37644d8da9aba72b03f2056c7df3c52d0"
+    "revision": "fbc56cf5d26edeebd50a448bd2443a4364e1384e"
   },
   "profile": {
     "config": {
@@ -447,17 +447,17 @@
     {
       "mediaType": "application/json",
       "role": "garment-descriptor",
-      "sha256": "c27f907cd58f5690cc6a64ff2b28f0c7d95373565ff57704cda0417a83731df1"
+      "sha256": "d86d62475150e69045442cda0203e248c19d2b203a1c84c3c841dd9d572417d1"
     },
     {
       "mediaType": "model/gltf+json",
       "role": "garment-gltf",
-      "sha256": "664283edcadc49b55dbb5660f6f57bde1d3e4e9921070ddb28b6d83041163ddd"
+      "sha256": "e79868685b6ca6b9e0da342a092daa1cc8ca1002389c9e93f0f9b645790da7f1"
     },
     {
       "mediaType": "application/octet-stream",
       "role": "garment-buffer",
-      "sha256": "95c8764bb5185d1bf4175115c9e6490e8ee61fffa1d2515b839d48b7c0981c88"
+      "sha256": "5529a2c96dfa3f508b2bbbb9bf967d8330c3365712deab986300a34b5439f14b"
     },
     {
       "mediaType": "model/gltf+json",
