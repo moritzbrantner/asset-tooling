@@ -162,6 +162,7 @@
       "checks": [
         "collision-declared",
         "collision-shapes",
+        "joint-limits",
         "lod-order",
         "lod-reduction",
         "material-names-stable",
@@ -209,7 +210,7 @@
     "facets": [
       "skinned"
     ],
-    "sha256": "d41834cbf47240fe9d512fd1530e6abbad84a29e1fd25be78516a051412e6067"
+    "sha256": "2b0b339472af6e89de6cf2cec85aca8c156294d5e1d35116f4f86b89a55e7e43"
   },
   "recipes": [
     {
@@ -262,6 +263,11 @@
     },
     {
       "id": "collision-shapes",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "joint-limits",
       "reason": null,
       "status": "pass"
     },

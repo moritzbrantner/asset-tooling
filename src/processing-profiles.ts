@@ -55,6 +55,8 @@ export const TECHNICAL_CHECKS = Object.freeze([
   "sockets-present",
   "collision-declared",
   "collision-shapes",
+  // #914: no clip of the shared humanoid rig turns a joint past assets/descriptors/humanoid.ranger.joint-limits.json.
+  "joint-limits",
 ] as const);
 export type TechnicalCheck = (typeof TECHNICAL_CHECKS)[number];
 
@@ -137,7 +139,7 @@ const FACETS: Record<ProcessingFacet, Facet> = {
     origin: "root-joint",
     sockets: "required",
     collision: { requirement: "declared", shapes: ["sphere", "capsule", "box"], space: "joint-local" },
-    checks: [...BASE_CHECKS, "lod-reduction", "skin-present", "sockets-present", "collision-declared", "collision-shapes"],
+    checks: [...BASE_CHECKS, "lod-reduction", "skin-present", "sockets-present", "collision-declared", "collision-shapes", "joint-limits"],
     evidence: ["pose-deformation"],
   },
   vegetation: {
