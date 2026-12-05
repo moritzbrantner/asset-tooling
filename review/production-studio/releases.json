@@ -1,5 +1,5 @@
 {
-  "note": "#906: the processing-profile facets (docs/production-candidates.md) each rolling release's entries are submitted to the Production Studio with, or why a release is not reviewable there yet. scripts/production-studio-submit.ts reads it; a release missing here is listed in the run summary, never skipped silently. Editing this file rebuilds no release.",
+  "note": "#906: the processing-profile facets (docs/production-candidates.md) each rolling release's entries are submitted to the Production Studio with (and, #911, the nodes pieces that hang from a figure socket attach by), or why a release is not reviewable there yet. scripts/production-studio-submit.ts reads it; a release missing here is listed in the run summary, never skipped silently. Editing this file rebuilds no release.",
   "releases": {
     "climbing-kit": { "facets": ["static-scenery"] },
     "combat-effects": { "unsupported": "Effect flipbooks and sequences, not models: the studio's 3D review compares meshes, levels and clips" },
@@ -23,11 +23,17 @@
     "greyhaven-terrain": { "unsupported": "Terrain is reviewed through the terrain producer and its evidence viewer (mmorpg docs/TERRAIN_REVIEW.md), not as an asset candidate" },
     "greyhaven-trees": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-wildlife": { "facets": ["skinned"] },
-    "hair-kit": { "facets": ["modular-equipment", "skinned"] },
+    "hair-kit": {
+      "facets": ["modular-equipment", "skinned"],
+      "attachment": { "nodes": ["Head"], "rule": "Hangs from the figure's head.hair socket (a hairstyle) or head.armor socket (facial hair), which lands on the piece's Head joint (docs/hair-kit.md)" }
+    },
     "humanoid-body-female": { "facets": ["skinned"] },
     "humanoid-body-male": { "facets": ["skinned"] },
     "humanoid-clothing": { "facets": ["modular-equipment", "skinned"] },
-    "humanoid-equipment": { "facets": ["modular-equipment", "movable-rigid"] },
+    "humanoid-equipment": {
+      "facets": ["modular-equipment", "movable-rigid"],
+      "attachment": { "nodes": ["grip"], "rule": "Held or worn on the figure socket that accepts its humanoid-item role (head.armor for headwear, hand_r.weapon for a one-hand weapon, ...), which holds the piece's grip frame (docs/humanoid-sockets.md)" }
+    },
     "humanoid-ranger-female": { "facets": ["skinned"] },
     "humanoid-ranger-male": { "facets": ["skinned"] },
     "ivy": { "facets": ["static-scenery", "vegetation"] },
@@ -53,7 +59,10 @@
     "spell-effects": { "unsupported": "Effect meshes and sequences driven by the game's effect presenter, not stand-alone models" },
     "spike-traps": { "facets": ["static-scenery"] },
     "strike-effects": { "unsupported": "Effect meshes and sequences driven by the game's effect presenter, not stand-alone models" },
-    "textured-hair-kit": { "facets": ["modular-equipment", "skinned"] },
+    "textured-hair-kit": {
+      "facets": ["modular-equipment", "skinned"],
+      "attachment": { "nodes": ["Head"], "rule": "Hangs from the figure's head.hair socket, which lands on the piece's Head joint (docs/textured-hair-kit.md)" }
+    },
     "wolf-den": { "facets": ["static-scenery"] },
     "woodland-bushes": { "facets": ["static-scenery", "vegetation"] },
     "young-residents": { "facets": ["skinned"] },

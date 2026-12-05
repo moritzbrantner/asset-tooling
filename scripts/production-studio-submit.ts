@@ -154,20 +154,39 @@ export function changedAssets(previous: BundleManifest, current: BundleManifest,
 // ---------------------------------------------------------------------------------------------------------------
 // Plan
 
-export type ReleaseProfile = { facets: string[] } | { unsupported: string };
+/**
+ * How a release's pieces attach to the figure that wears them (#911), when not by `socket.*` nodes of their own: the
+ * piece's nodes a figure socket or joint binds it by (a hairstyle's `Head` joint, which the figure's `head.hair` socket
+ * lands on; an item's `grip` frame) and one sentence saying so. These nodes are the candidate's sockets.
+ */
+export type Attachment = { nodes: string[]; rule: string };
+export type ReleaseProfile = { facets: string[]; attachment?: Attachment } | { unsupported: string };
 export type ProfileFile = { note?: string; releases: Record<string, ReleaseProfile> };
 
-export async function readProfiles(root = ROOT): Promise<ProfileFile> {
-  const data = JSON.parse(await readFile(path.join(root, PROFILES_FILE), "utf8")) as ProfileFile;
+/** Throws on a release with neither facets nor an unsupported reason, or a malformed attachment. */
+export function checkProfiles(data: ProfileFile): ProfileFile {
   for (const [release, profile] of Object.entries(data.releases ?? {})) {
-    if ("facets" in profile) composeProcessingProfile(profile.facets);
-    else if (typeof (profile as { unsupported?: unknown }).unsupported !== "string") throw new Error(`${PROFILES_FILE}: ${release} needs facets or an unsupported reason`);
+    if ("facets" in profile) {
+      composeProcessingProfile(profile.facets);
+      const attachment = profile.attachment as Partial<Attachment> | undefined;
+      if (attachment === undefined) continue;
+      const nodes = attachment.nodes;
+      if (!Array.isArray(nodes) || nodes.length === 0 || nodes.some((node) => typeof node !== "string" || node === "") || new Set(nodes).size !== nodes.length) {
+        throw new Error(`${PROFILES_FILE}: ${release}'s attachment needs distinct, non-empty node names`);
+      }
+      if (typeof attachment.rule !== "string" || attachment.rule === "") throw new Error(`${PROFILES_FILE}: ${release}'s attachment needs a rule`);
+      if (!profile.facets.includes("modular-equipment")) throw new Error(`${PROFILES_FILE}: ${release} declares an attachment without the modular-equipment facet`);
+    } else if (typeof (profile as { unsupported?: unknown }).unsupported !== "string") throw new Error(`${PROFILES_FILE}: ${release} needs facets or an unsupported reason`);
   }
   return data;
 }
 
+export async function readProfiles(root = ROOT): Promise<ProfileFile> {
+  return checkProfiles(JSON.parse(await readFile(path.join(root, PROFILES_FILE), "utf8")) as ProfileFile);
+}
+
 export type PlanItem =
-  | { id: string; change: Change; action: "candidate"; facets: string[] }
+  | { id: string; change: Change; action: "candidate"; facets: string[]; attachment?: Attachment }
   | { id: string; change: Change; action: "unsupported"; reason: string };
 
 /** What happens to each change: a candidate with the release's facets, or an explicit reason it is not reviewable. */
@@ -179,7 +198,7 @@ export function submissionPlan(release: string, changes: Change[], profiles: Pro
     if ("unsupported" in profile) return { id, change, action: "unsupported", reason: profile.unsupported };
     if (change.asset.kind !== "scene") return { id, change, action: "unsupported", reason: `a ${change.asset.kind} entry, not a model` };
     if (!LOGICAL_ID.test(id)) return { id, change, action: "unsupported", reason: `'${id}' is not a valid candidate logical asset ID (${LOGICAL_ID})` };
-    return { id, change, action: "candidate", facets: profile.facets };
+    return { id, change, action: "candidate", facets: profile.facets, ...(profile.attachment ? { attachment: profile.attachment } : {}) };
   });
 }
 
@@ -232,14 +251,22 @@ const sameArtifacts = (a: StudioRef[], b: StudioRef[]) =>
   canonicalJson([...a].map(({ name, sha256 }) => ({ name, sha256 })).sort((x, y) => (x.name < y.name ? -1 : 1))) ===
   canonicalJson([...b].map(({ name, sha256 }) => ({ name, sha256 })).sort((x, y) => (x.name < y.name ? -1 : 1)));
 
+// The studio returns checks as it stores them: sorted by name, an empty detail and an empty list left out.
+const checkKey = (checks: StudioCheck[] | undefined) =>
+  canonicalJson((checks ?? []).map(({ name, status, detail }) => ({ name, status, ...(detail ? { detail } : {}) })).sort((x, y) => (x.name < y.name ? -1 : 1)));
+const sameChecks = (a: StudioCheck[] | undefined, b: StudioCheck[]) => checkKey(a) === checkKey(b);
+
 /**
  * Where a manifest goes: a revision of the asset's newest task that still takes revisions, nothing when that task's
- * latest revision already holds these artifact bytes, else a new task (also after a rejection, which takes none).
+ * latest revision already holds these artifact bytes with the same technical checks, else a new task (also after a
+ * rejection, which takes none). The same bytes with different checks (a corrected profile, #911) are a revision.
  */
 export function studioDecision(tasks: StudioTask[], asset: string, latest: StudioManifest | null, manifest: StudioManifest): Decision {
   const task = tasks.filter((entry) => entry.asset === asset && entry.state !== "rejected").sort((a, b) => b.id - a.id)[0];
   if (!task) return { kind: "new-task" };
-  if (latest && sameArtifacts(latest.artifacts, manifest.artifacts)) return { kind: "unchanged", task: task.id, revision: task.revision };
+  if (latest && sameArtifacts(latest.artifacts, manifest.artifacts) && sameChecks(latest.technical, manifest.technical)) {
+    return { kind: "unchanged", task: task.id, revision: task.revision };
+  }
   return { kind: "revision", task: task.id, basedOn: task.revision };
 }
 
@@ -356,10 +383,17 @@ function nodeFrames(document: Document, names: string[]) {
  * Evidence the automation can measure from the bytes, or an explicit statement that it is not captured: levels with
  * LOD0 alone have nothing to compare; socket and pivot frames are measured per level.
  */
-function evidenceFor(key: EvidenceKey, levels: Document[], sockets: string[]): { content: unknown; summary: string } {
+function evidenceFor(key: EvidenceKey, levels: Document[], sockets: string[], attachment?: Attachment): { content: unknown; summary: string } {
   if (LEVEL_EVIDENCE.includes(key)) {
     if (levels.length === 1) return { content: { key, levels: 1, rule: "Only LOD0 ships: no simplified level deviates from the source." }, summary: "Only LOD0 ships: no simplified level to compare" };
     return { content: { key, levels: levels.length, captured: false }, summary: `${NOT_CAPTURED}${key} across ${levels.length} levels needs a capture the release build does not make (the Ranger pilot's scripts/build-ranger-lod-candidate.ts measures it per figure)` };
+  }
+  if (key === "socket-alignment" && attachment) {
+    // A missing attach node is the `sockets-present` check's failure; its frame here is null.
+    return {
+      content: { key, attachment: { nodes: sockets, rule: attachment.rule }, levels: levels.map((document, level) => ({ level, nodes: nodeFrames(document, sockets) })) },
+      summary: `attach node(s) ${sockets.join(", ")} measured in each of ${levels.length} level(s): ${attachment.rule}`,
+    };
   }
   if (key === "socket-alignment") {
     if (sockets.length === 0) return { content: { key, sockets: [], captured: false }, summary: `${NOT_CAPTURED}socket-alignment: the levels carry no socket.* nodes` };
@@ -422,10 +456,11 @@ export async function buildCandidate(item: Extract<PlanItem, { action: "candidat
     lods.push({ path: `lod${index}.glb`, switchDistanceM: index === 0 ? null : (LOD_SWITCH_M[index - 1] ?? LOD_SWITCH_M.at(-1)!) });
   }
   const profile = composeProcessingProfile(item.facets);
-  const sockets = socketNodes(documents[0]!);
+  // A piece that hangs from a figure socket declares the nodes it is bound by (#911); otherwise its own socket.* nodes.
+  const sockets = item.attachment ? [...item.attachment.nodes].sort() : socketNodes(documents[0]!);
   const evidence: ProductionCandidateInput["evidence"] = {};
   for (const key of profile.evidence) {
-    const { content, summary } = evidenceFor(key, documents, sockets);
+    const { content, summary } = evidenceFor(key, documents, sockets, item.attachment);
     await writeFile(path.join(dir, "evidence", `${key}.json`), stablePrettyJson(content));
     evidence[key] = { path: `evidence/${key}.json`, summary };
   }
