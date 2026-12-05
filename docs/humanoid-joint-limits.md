@@ -1,0 +1,67 @@
+# Humanoid joint limits
+
+[#914](https://github.com/moritzbrantner/asset-tooling/issues/914): the owner's Production Studio review of the male body (task 11) and the Ranger tunic (task 10) found wrists folded back, arms bent the wrong way and hands turned too far in the clips. The shared humanoid rig now has **per-joint rotation limits as data**, every clip the figure build ships is kept inside them, and a check fails clips that are not.
+
+## The table
+
+[`assets/descriptors/humanoid.ranger.joint-limits.json`](../assets/descriptors/humanoid.ranger.joint-limits.json), beside the rig's [sockets descriptor](humanoid-sockets.md): one table for the 65-joint rig the Ranger figures, the generic bodies and the garment library share (both figures; the joints and rest frames match by name).
+
+A joint's rotation is measured in its own rest frame, `d = rest⁻¹ · q`, so the rest pose (the T-pose, palms down) reads 0. The bone runs along local +Y, so `d` splits into a **twist** about the bone (`y`) and a **swing** that moves the bone (`d = swing · twist`); the swing's rotation vector gives the bends about local X and Z (`x`, `z`). Each joint has a `[min, max]` range in degrees per axis:
+
+| Joint | x | y (twist) | z |
+| --- | --- | --- | --- |
+| `hand_*` (wrist) | deviation ±35 | ±35 | flexion and extension ±80 |
+| `lowerarm_*` (elbow) | flexion −5…150 | forearm: −45…170 right, −170…45 left (palm up from the palm-down rest) | sideways ±15 |
+| `upperarm_*` (shoulder) | ±135 | ±100 | ±135 |
+| `clavicle_*` | ±30 | ±20 | ±30 |
+| `thigh_*` (hip) | flexion 135, extension 45 | ±50 | abduction 100, adduction 35 |
+| `calf_*` (knee) | flexion −5…155 | ±45 | sideways ±15 |
+| `foot_*` (ankle) | ±50 | ±35 | ±35 |
+| `spine_01`…`03` | −45…60 | ±50 | ±35 |
+| `neck_01`, `Head` | about ±50–60 | ±60, ±70 | ±40 |
+
+The fingers, toes and root are not limited. The ranges are anatomical with some room. They were set against every clip of the published `humanoid-body-male` release (2026-12-05): idle, walk and run keep their poses within a degree, and what the table catches is in the strikes, the bow clips, the mount and the spins.
+
+`chains` names the four limbs (upper arm, forearm, hand; thigh, shin, foot). A hand's chain also has `keep`, the axis in the hand's frame a held item lies along: the +Y of the weapon, shield, bow and carry grips of the sockets descriptor.
+
+## Keeping a clip inside
+
+[`src/humanoid-joint-limits.ts`](../src/humanoid-joint-limits.ts) `limitClip`, per key:
+
+1. **Limb solve.** A limb whose joints are outside is re-posed with the hand or foot exactly where the clip put it, in position and orientation. The elbow or knee swings round the line from the shoulder or hip to the wrist or ankle, the upper limb turns about its bone and the forearm or shin takes it back, and the forearm or shin turns about its bone and the hand or foot takes it back. The search takes the pose with the least excess, the smallest change on ties, and starts from the previous key's answer. Once a stretch of keys no longer needs it, the limb eases back to the clip's own pose by at most 5° a key. A planted foot, a held item and a strike's path stay as the clip made them.
+2. **Roll about the grip.** Where no such pose brings a wrist in, the hand may also roll about its `keep` axis. The held item keeps its direction and only turns about itself, its grip a few centimetres from where it was. A roll costs a little, so it is only taken where it brings the joints back in.
+3. **Clamp.** What is still outside, and every other limited joint's excess (spine, neck, clavicles), is clamped axis by axis and the rotation rebuilt.
+
+Limiting is idempotent: a clip already inside comes back unchanged.
+
+**Where it runs:**
+
+- The figure build (`scripts/build-ranger-character.ts`, every Ranger figure and generic body release): every clip is limited before the final embed, whether a retargeted library clip, a Blender-authored family clip (the procedural and IK poses) or a grip pose. The `humanoid-clips` motion descriptor (contacts, gait speeds) is then measured on the limited clips. The build checks the embedded clips and **fails**, naming the joint, clip and frame, if any key is still outside.
+- The Ranger LOD parts (`scripts/build-ranger-lod-parts.ts`): the body release's base, strike and bow libraries are limited before the parts are posed with them, and every part candidate carries the limited libraries in `clips/` ([the pilot](ranger-lod-pilot.md)).
+
+## The check
+
+- `bun scripts/check-joint-limits.ts <glb> ...` checks any built clips: a figure bundle, its `<key>.clips.<family>.glb` downloads or a candidate's libraries. It prints one line per key outside a limit, such as `Sword_Regular_A frame 4 (0.1333 s): lowerarm_l z 24.6° outside [-15, 15]`, and exits 1 when there is any. `--out <dir>` writes the files limited (uncompressed) and checks those.
+- Production candidates: the `skinned` facet's `joint-limits` technical check ([production candidates](production-candidates.md)) measures the candidate's levels' animations and its `clip-library` artifacts. A failing check names the worst keys. The automatic submission records it as not met, so the studio shows it failing among the candidate's checks.
+
+## What the published clips had
+
+Before this change, the 25 clip libraries of `humanoid-body-male` had 38,199 joint keys outside the table, in nearly every combat clip. The worst cases:
+
+- hands twisted a full 180° against the forearm (`Dagger_Poison`, `TwoHand_Jump_Strike`, `Bow_Run_Strike`);
+- wrists folded back 110–150° (`Sword_Regular_A`, a studio review pose);
+- elbows bent sideways up to 175° (`Bow_Run_Strike`, `Bow_Bash_A`) or over-straightened by 150° (`Mace_Jump_Strike`);
+- knees bent sideways (`Kick_Front`) and legs twisted with a spin (`Hit_Shove_Spin`).
+
+After limiting, none is outside. Renders of the worst wrist and elbow cases, before and after, from three angles: [`review/ranger-lod-parts/joint-limits/`](../review/ranger-lod-parts/joint-limits/).
+
+## The strikes' weapons
+
+The limb solve and the roll keep a held item where the clip had it wherever the arm can reach that pose. On the 42 strikes the Ranger build test holds to the [combat animation standard](combat-animation-standard.md), the arms, legs, spine and neck limits leave every check as it was. The test covers `RANGER_COMBAT_STANDARD_CLIPS` and `RANGER_CLEARANCE_CLIPS` in `scripts/check-combat-clips.ts --between`, on the published clips: one clearance and one timing failure before, the same after.
+
+The **wrists** are different. Many authored weapon frames are only reachable with the wrist far outside its range: the strike recipe places the weapon frame exactly and lets the wrist take whatever turn is left. Limited, those wrists turn the weapon, and 16 of the 42 strikes newly fail the weapon–body clearance by 2.8–13 cm (into the head, torso or thigh), among them `Sword_Regular_A`, `TwoHand_Swing_A` and the running strikes. The timing checks all pass. Keeping both needs the strikes re-authored with weapon frames an anatomical wrist can hold (`adapters/blender/strike_clips.py`, `place_grip`), which is beyond this change.
+
+## Not covered
+
+- Interpolation between keys is not checked; the clips are sampled at 30 fps.
+- The game's own runtime posing reads no table yet. mmorpg-presentation bends `spine_01` for the strike aim (its pitch is limited, not the joint), solves `upperarm_r`, `lowerarm_r` and `hand_r` with two-bone IK for the `TimedSword_*` clips (reach and grip height limited, no joint ranges) and sways hair and cloth chains. It can read this table.

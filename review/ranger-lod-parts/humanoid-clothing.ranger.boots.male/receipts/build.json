@@ -1,12 +1,12 @@
 {
   "glbBytes": {
     "lod0.glb": 1907936,
-    "lod1.glb": 1930916,
+    "lod1.glb": 1930928,
     "lod2.glb": 1916068
   },
   "layeringRefinement": {
     "lockedVertices": 23,
-    "rounds": 5,
+    "rounds": 4,
     "stoppedByRatio": false
   },
   "levels": [
@@ -15,8 +15,8 @@
       "capPx": 1,
       "freeScale": 0.8853,
       "lockedVertices": 23,
-      "ratio": 0.494,
-      "triangles": 3778
+      "ratio": 0.4942,
+      "triangles": 3780
     },
     {
       "budget": 1529,
@@ -53,8 +53,8 @@
     },
     {
       "errorM": [
-        0.003244,
-        0.016223
+        0.00325,
+        0.016229
       ],
       "limitedBy": [
         "ratio",
@@ -87,7 +87,7 @@
       "primitive": "boots/Male_Ranger_Feet_Boots#2",
       "triangles": [
         2032,
-        1278,
+        1280,
         160
       ],
       "vertices": {
@@ -101,7 +101,7 @@
   "sharedLayoutBytes": {
     "indicesPerLevel": [
       45888,
-      22668,
+      22680,
       7824
     ],
     "vertexAttributesAndMorphTargets": 3560480
@@ -109,12 +109,12 @@
   "totals": {
     "referencedVertices": [
       8092,
-      5108,
-      1685
+      5111,
+      1683
     ],
     "triangles": [
       7648,
-      3778,
+      3780,
       1304
     ],
     "verticesSource": 30522,

@@ -5,8 +5,8 @@
     "lod2.glb": 364172
   },
   "layeringRefinement": {
-    "lockedVertices": 20,
-    "rounds": 5,
+    "lockedVertices": 4,
+    "rounds": 4,
     "stoppedByRatio": false
   },
   "levels": [
@@ -14,7 +14,7 @@
       "budget": 1068,
       "capPx": 1,
       "freeScale": 1,
-      "lockedVertices": 20,
+      "lockedVertices": 4,
       "ratio": 0.5,
       "triangles": 1068
     },
@@ -22,7 +22,7 @@
       "budget": 427,
       "capPx": 1,
       "freeScale": 1,
-      "lockedVertices": 20,
+      "lockedVertices": 4,
       "ratio": 0.1994,
       "triangles": 426
     }
@@ -32,7 +32,7 @@
     {
       "errorM": [
         0.002811,
-        0.011752
+        0.011194
       ],
       "limitedBy": [
         "ratio",
@@ -66,7 +66,7 @@
     "referencedVertices": [
       1240,
       644,
-      283
+      284
     ],
     "triangles": [
       2136,

@@ -516,7 +516,11 @@ export async function studioManifest(release: string, dir: string, manifest: Awa
     candidate: { name: PRODUCTION_CANDIDATE_FILE, sha256: sha256Bytes(candidateBytes), bytes: candidateBytes.byteLength, media_type: "application/json" },
     artifacts: manifest.artifacts.map((artifact) => ({ name: artifact.path, sha256: artifact.sha256, bytes: artifact.byteLength, media_type: artifact.mediaType })),
     game_revision: GAME_REVISION,
-    review_config: { cameras: ["orbit"], fov_degrees: 50, switch_distances_m: manifest.lods.slice(1).map((lod) => lod.switchDistanceM) },
+    review_config: {
+      cameras: ["orbit"], fov_degrees: 50, switch_distances_m: manifest.lods.slice(1).map((lod) => lod.switchDistanceM),
+      // #914: the clip libraries the candidate carries (kept inside the humanoid joint limits) are the ones it plays.
+      ...(manifest.clips?.length ? { clip_libraries: manifest.clips } : {}),
+    },
     ...(previous ? { baseline: `${release}:${previous.key}:${previous.variant}@release` } : {}),
     technical: studioChecks(manifest as never),
   };

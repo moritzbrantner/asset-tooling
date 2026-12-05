@@ -18,6 +18,8 @@ Each directory has `lod0.glb`, `lod1.glb` (switch at 15 m) and `lod2.glb` (switc
 - `open-borders`: every hem, body-region cut and the hood's face opening is kept vertex for vertex at every level, so a part stays stitched to whatever it meets (no gaps);
 - `layering` (garments): the body under the garment at every pair of body and garment levels (3 × 3), in the six poses and in the idle pose at the extreme builds (`build.heavy`, `build.lean`).
 
+Each part also carries `clips/`: the body release's base, strike and bow clip libraries kept inside the [humanoid joint limits](humanoid-joint-limits.md) (#914). The parts are posed with them, the `joint-limits` check measures them and the studio plays them on the part (`review_config.clip_libraries`); the release files they were made from are the candidate's `clip-library-source` sources. A release whose clips already keep the limits passes through unchanged.
+
 The body keeps every region (neck, torso, hips, upper arms, forearms, hands, thighs, shins, feet) as its own node, plus face, eyes and brows: which regions a look hides is the outfit's choice. A garment is the garment library's own scene, carrying the 65-joint rig joint for joint with the body; a consumer rebinds it to the body's joints by name, as both clients do. No part is welded to another and no outfit is prebuilt.
 
 The composed look, the dressed Ranger as the clients draw it (the body without the regions the seven garments hide, plus the garments, every part at the same level), is evidence beside the candidates, not a candidate: [`review/ranger-lod-parts/composed/`](../review/ranger-lod-parts/composed/) has its pose deformation and the layering of every pair of parts that overlap (`composed.json`) and the review renders (`silhouette-review.json`, one contact sheet per pose in `review/`). Composing and decomposing parts in the studio viewer is [moenarch-games/mmorpg#1541](https://github.com/moenarch-games/mmorpg/issues/1541).
@@ -43,25 +45,27 @@ Collision: declared none; the game owns movement and hit/hurt volumes ([mmorpg#1
 
 | Part | Vertices (source / welded) | LOD0 | lod1 | lod2 | Morph targets | Worst deformation lod1 / lod2 | Worst poke over the body |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `humanoid.body.male` | 8,869 / 8,599 | 14,318 | 6,950 (48.5 %) | 2,816 (19.7 %) | 16–78 | 1.67 / 1.18 px | — |
-| `…ranger.hood.male` | 1,240 / 1,240 | 2,136 | 1,068 (50 %) | 426 (19.9 %) | 16 | 0.67 / 0.65 px | 0.17 px |
-| `…ranger.tunic.male` | 12,147 / 4,661 | 6,046 | 3,022 (50 %) | 1,510 (25.0 %) | 16 | 1.26 / 1.65 px | 0.73 px |
-| `…ranger.pauldron.male` | 1,092 / 1,092 | 1,376 | 688 (50 %) | 274 (19.9 %) | 16 | 0.17 / 0.26 px | 0.03 px |
-| `…ranger.bracers.male` | 8,000 / 4,000 | 3,636 | 1,818 (50 %) | 605 (16.6 %) | 16 | 0.67 / 0.79 px | 0.50 px |
-| `…ranger.belts.male` (revision 2, #913) | 1,856 / 928 | 804 | 400 (49.8 %) | 138 (17.2 %) | 16 | 0.16 / 0.85 px | 0.34 px |
-| `…ranger.trousers.male` | 644 / 644 | 1,128 | 564 (50 %) | 258 (22.9 %) | 16 | 1.55 / 1.61 px | 0.46 px |
-| `…ranger.boots.male` (revision 2, #913) | 30,522 / 8,092 | 7,648 | 3,778 (49.4 %) | 1,304 (17.1 %) | 16 | 0.91 / 0.85 px | 0 px |
-| Composed look of #907 (body without the hidden regions, plus the seven garments, the belts and boots before #913) | | 33,078 | 16,420 | 6,409 | | 1.55 / 1.53 px | |
+| `humanoid.body.male` | 8,869 / 8,599 | 14,318 | 6,950 (48.5 %) | 2,818 (19.7 %) | 16–78 | 1.58 / 1.18 px | — |
+| `…ranger.hood.male` | 1,240 / 1,240 | 2,136 | 1,068 (50 %) | 426 (19.9 %) | 16 | 0.67 / 0.37 px | 0.11 px |
+| `…ranger.tunic.male` | 12,147 / 4,661 | 6,046 | 3,022 (50 %) | 1,504 (24.9 %) | 16 | 1.44 / 1.65 px | 0.70 px |
+| `…ranger.pauldron.male` | 1,092 / 1,092 | 1,376 | 688 (50 %) | 274 (19.9 %) | 16 | 0.17 / 0.26 px | 0.01 px |
+| `…ranger.bracers.male` | 8,000 / 4,000 | 3,636 | 1,818 (50 %) | 727 (20.0 %) | 16 | 0.59 / 0.79 px | 0.56 px |
+| `…ranger.belts.male` (revision 2, #913) | 1,856 / 928 | 804 | 400 (49.8 %) | 138 (17.2 %) | 16 | 0.24 / 0.98 px | 0.40 px |
+| `…ranger.trousers.male` | 644 / 644 | 1,128 | 564 (50 %) | 240 (21.3 %) | 16 | 1.87 / 1.56 px | 0.46 px |
+| `…ranger.boots.male` (revision 2, #913) | 30,522 / 8,092 | 7,648 | 3,780 (49.4 %) | 1,304 (17.1 %) | 16 | 0.91 / 0.85 px | 0 px |
+| Composed look (body without the hidden regions, plus the seven garments) | | 30,750 | 15,222 | 6,137 | | 1.87 / 1.65 px | |
 
-**Revision 2 of the belts and boots** ([#913](https://github.com/moritzbrantner/asset-tooling/issues/913), the owner's review of studio tasks 4 and 5): one belt instead of two, and boots without the middle strap and with a smaller, plain knee guard, rebuilt in the garment library ([humanoid clothing](humanoid-clothing.md#meshes)) and then here. The boots' source vertices still count the dropped faces' vertices, which the shared vertex buffer keeps unreferenced. The other six candidates (the body, hood, tunic, pauldron, bracers and trousers) are kept byte for byte, so their reviews stand: a full rebuild also refines the tunic's and trousers' `lod1` and `lod2` again over the new parts, so only the belts' and boots' directories of that run were committed. The composed evidence and silhouettes in `composed/` are #907's, with the old belts and boots. In #913's run, the belts under the tunic reached 0.56 px at `lod2` and the boots under the trousers 0.48 px (against the re-refined tunic and trousers). Before and after renders of both pieces at LOD0 (front, side, three-quarter): [`owner-review/belts-913.jpg`](../review/ranger-lod-parts/owner-review/belts-913.jpg), [`owner-review/boots-913.jpg`](../review/ranger-lod-parts/owner-review/boots-913.jpg).
+**Revision 2 of the belts and boots** ([#913](https://github.com/moritzbrantner/asset-tooling/issues/913), the owner's review of studio tasks 4 and 5): one belt instead of two, and boots without the middle strap and with a smaller, plain knee guard, rebuilt in the garment library ([humanoid clothing](humanoid-clothing.md#meshes)) and then here. The boots' source vertices still count the dropped faces' vertices, which the shared vertex buffer keeps unreferenced. #913 committed only the belts' and boots' directories of its run; #914 then rebuilt every part over the published garment library with the limited clips (the joint-limits check changes every skinned profile). Before and after renders of both pieces at LOD0 (front, side, three-quarter): [`owner-review/belts-913.jpg`](../review/ranger-lod-parts/owner-review/belts-913.jpg), [`owner-review/boots-913.jpg`](../review/ranger-lod-parts/owner-review/boots-913.jpg).
 
 Pixels are on the 50° camera at 1080p at the level's switch distance (15 m: 13 mm a pixel, 35 m: 30 mm). Vertices are counted per primitive, as mmorpg's garment merge copies them. The tunic and trousers keep more than 20 % at `lod2`: the layering refinement locks the vertices that cover the body tightly (the tunic's flaps over the hips, the trouser hems), and the tunic stops at exactly half its `lod1`.
 
-**Layering, garment by garment** (`layering.json` in each garment's candidate): every garment's levels keep the body behind it within half a pixel at every pair of body and garment levels, except the **tunic at `lod2`**: up to 0.73 px at 35 m (about 2 cm) where the hips show under its front flaps without trousers, in the run and strike poses. Locking more of it would keep `lod2` from halving `lod1`.
+The numbers are those of the #914 build: every part over the garment library with #913's belts and boots, posed with the clips kept inside the [humanoid joint limits](humanoid-joint-limits.md). The poses moved, so the simplifier and the layering refinement settled slightly differently from #907's build.
 
-**Composed look** (`composed/composed.json`): all overlapping pairs of parts stay within half a pixel at `lod1`; at `lod2`, three pairs under the tunic reach 0.56–0.68 px (the body at the hips, the bracers at the elbows, the belts at the waist), for the same reason. Hems and region cuts are kept at every level of every part (`open-borders.json`), so nothing opens between parts.
+**Layering, garment by garment** (`layering.json` in each garment's candidate): every garment's levels keep the body behind it within half a pixel at every pair of body and garment levels, except the **tunic at `lod2`**, up to 0.70 px at 35 m (about 2 cm) over the body's `lod1`, at the chest in the bow aim, and the **bracers at `lod2` over the body's LOD0**, 0.56 px in the idle pose at the heavy build. Locking more of them would keep `lod2` from halving `lod1`.
 
-**Silhouettes** (`composed/silhouette-review.json`, sheets in `composed/review/`): the composed look, every level rendered in the six poses from the audit's 50° camera (slightly above, front-left quarter) at 1.5 m, 3.5 m, 15 m and 35 m as the true 1080p pixels. `lod1` keeps a silhouette IoU of at least 0.991 and a mean colour difference under 1 (of 255) at its 15 m switch in every pose. `lod2` keeps 0.949–0.979 and a colour difference of 4.1–4.3 at its 35 m switch, where the figure is about 125 px tall; the worst pose is the strike wind-up. The welded candidate of #896 kept the same IoU and a colour difference under 2.8: there the boots kept 25 % at `lod2` at the cost of the other parts, here every part reaches its own ratio, so the boots' studs and buckles thin out.
+**Composed look** (`composed/composed.json`): all overlapping pairs of parts stay within half a pixel at `lod1`; at `lod2` the body and the belts under the tunic reach 0.54 and 0.56 px, for the same reason. Hems and region cuts are kept at every level of every part (`open-borders.json`), so nothing opens between parts.
+
+**Silhouettes** (`composed/silhouette-review.json`, sheets in `composed/review/`): the composed look, every level rendered in the six poses from the audit's 50° camera (slightly above, front-left quarter) at 1.5 m, 3.5 m, 15 m and 35 m as the true 1080p pixels. `lod1` keeps a silhouette IoU of at least 0.990 and a mean colour difference of at most 1.1 (of 255) at its 15 m switch in every pose. `lod2` keeps 0.961–0.979 and a colour difference of 3.4–3.9 at its 35 m switch, where the figure is about 125 px tall; the worst pose is the idle. The welded candidate of #896 kept the same IoU and a colour difference under 2.8: there the boots kept 25 % at `lod2` at the cost of the other parts, here every part reaches its own ratio, so the boots' studs and buckles thin out.
 
 **Look** (the reviewer's own judgement is what counts):
 
@@ -82,10 +86,10 @@ gh release download humanoid-body-male -R moritzbrantner/asset-tooling -D <src>/
 gh release download humanoid-clothing -R moritzbrantner/asset-tooling -D <src>/clothing -p descriptor.json -p humanoid-clothing.kit.tar
 mkdir -p <src>/clothing/kit && tar -xf <src>/clothing/humanoid-clothing.kit.tar -C <src>/clothing/kit
 bun scripts/build-ranger-lod-parts.ts --body <src>/body --clothing <src>/clothing
-bun scripts/review-ranger-lod-parts.ts --parts review/ranger-lod-parts --body <src>/body --work <scratch>
+bun scripts/review-ranger-lod-parts.ts --parts review/ranger-lod-parts --work <scratch>
 ```
 
-The manifests are the cache key. The build does nothing when every part's directory already holds a candidate that verifies and was built from the same source SHA-256s, profile, configuration, recipe SHA-256s and processor versions (`--force` rebuilds anyway). A garment's sources include the body's, because its layering evidence is measured over the body's levels; the body's include no garment. The review renders only when some part's level GLBs differ from the ones the existing silhouette evidence names.
+The manifests are the cache key. The build does nothing when every part's directory already holds a candidate that verifies and was built from the same source SHA-256s, profile, configuration, recipe SHA-256s and processor versions (`--force` rebuilds anyway). A garment's sources include the body's, because its layering evidence is measured over the body's levels; the body's include no garment. The review renders only when some part's level GLBs, or the body candidate's clip libraries, differ from the ones the existing silhouette evidence names.
 
 ## Submitting
 

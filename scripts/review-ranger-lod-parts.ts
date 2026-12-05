@@ -5,10 +5,10 @@
 // in <parts>/composed/; it is evidence for the reviewer, not a candidate, and it never approves one (Atlas Decision
 // 7.1.9).
 //
-//   bun scripts/review-ranger-lod-parts.ts --parts review/ranger-lod-parts --body <dir> --work <dir>
+//   bun scripts/review-ranger-lod-parts.ts --parts review/ranger-lod-parts --work <dir>
 //
-// --body is the same humanoid-body-male release directory the build read (for the clip libraries); --work receives the
-// Blender-readable copies and full-size renders (keep it outside the repository). Blender runs headless
+// The poses play from the body candidate's own clip libraries (its clips/, kept inside the humanoid joint limits,
+// #914). --work receives the Blender-readable copies and full-size renders (keep it outside the repository). Blender runs headless
 // (ASSET_TOOLING_BLENDER) only when the parts' level GLBs differ from the ones the existing evidence rendered.
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -39,11 +39,11 @@ const ZONE_TINTS: Record<string, [number, number, number, number]> = {
 function parseArgs(argv: string[]) {
   const args: Record<string, string> = {};
   for (let i = 0; i < argv.length; i += 2) {
-    if (!["--parts", "--body", "--work"].includes(argv[i]!)) throw new Error(`unknown argument '${argv[i]}'`);
+    if (!["--parts", "--work"].includes(argv[i]!)) throw new Error(`unknown argument '${argv[i]}'`);
     args[argv[i]!.slice(2)] = path.resolve(argv[i + 1]!);
   }
-  if (!args.parts || !args.body || !args.work) throw new Error("usage: review-ranger-lod-parts.ts --parts <dir> --body <dir> --work <dir>");
-  return args as { parts: string; body: string; work: string };
+  if (!args.parts || !args.work) throw new Error("usage: review-ranger-lod-parts.ts --parts <dir> --work <dir>");
+  return args as { parts: string; work: string };
 }
 
 /**
@@ -80,7 +80,7 @@ async function compose(io: NodeIO, parts: string, file: string, hidden: Set<stri
 }
 
 /** A Blender-readable copy: float attributes, PNG textures, tinted garment zones and the review clips attached. */
-async function reviewCopy(io: NodeIO, document: Document, body: string, out: string) {
+async function reviewCopy(io: NodeIO, document: Document, clipDir: string, out: string) {
   await document.transform(dequantize());
   const temporary = await mkdtemp(path.join(process.env.TMPDIR ?? "/tmp", "ranger-lod-ktx-"));
   for (const [n, texture] of document.getRoot().listTextures().entries()) {
@@ -102,7 +102,7 @@ async function reviewCopy(io: NodeIO, document: Document, body: string, out: str
   const buffer = document.getRoot().listBuffers()[0]!;
   const wanted = new Set(CONFIG.poses.map((pose) => pose.clip));
   for (const library of ["base", "strike", "bow"]) {
-    const clips = await io.read(path.join(body, `humanoid.body.male.clips.${library}.glb`));
+    const clips = await io.read(path.join(clipDir, `humanoid.body.male.clips.${library}.glb`));
     for (const source of clips.getRoot().listAnimations()) {
       if (!wanted.has(source.getName())) continue;
       const animation = document.createAnimation(source.getName());
@@ -127,7 +127,8 @@ async function main() {
   const hidden = new Set<string>();
   for (const id of ids) {
     const { manifest } = await verifyProductionCandidate(path.join(args.parts, id), { repositoryRoot: REPOSITORY_ROOT });
-    rendered[id] = Object.fromEntries(manifest.lods.map((lod) => [lod.path, manifest.artifacts.find((artifact) => artifact.path === lod.path)!.sha256]));
+    // The level GLBs and (#914) the clip libraries the poses play from: a change of either renders again.
+    rendered[id] = Object.fromEntries(manifest.artifacts.filter((artifact) => artifact.role === "lod" || (id === BODY.id && artifact.role === "clip-library")).map((artifact) => [artifact.path, artifact.sha256]));
     if (id !== BODY.id) {
       const alignment = JSON.parse(await readFile(path.join(args.parts, id, "evidence", "socket-alignment.json"), "utf8"));
       for (const region of alignment.garment.hides) hidden.add(region);
@@ -150,7 +151,7 @@ async function main() {
   const levels = [];
   for (const file of LEVEL_FILES) {
     const out = path.join(glbDir, `composed.${file}`);
-    await reviewCopy(io, await compose(io, args.parts, file, hidden), args.body, out);
+    await reviewCopy(io, await compose(io, args.parts, file, hidden), path.join(args.parts, BODY.id, "clips"), out);
     levels.push({ label: path.basename(file, ".glb"), glb: out });
   }
   const job = { ...VIEW, levels, poses: CONFIG.poses, distances: DISTANCES };
