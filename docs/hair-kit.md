@@ -41,7 +41,7 @@ Each entry's variants are its fits: `hair-1` and `hair-2` (a pack hairstyle) or 
 
 The keys are the option ids the Ranger's `humanoid-appearance` already uses, so presets keep working. The pack hairstyles are a third party's meshes, so they stay recipe-built from the catalog and out of the `.blend` (Decision 3.1.3). As in the Ranger bundle, `hair-1` and `hair-2` of a pack hairstyle are the same asset and share every resource. `hair.balding` and `hair.receding` are male-pattern styles and have no female fit; facial hair is fitted to the male head only.
 
-Measured on the #856 build: 830 to 3,736 triangles for the pack hairstyles, 2,288 to 6,948 for the hand-modelled hairstyles, 552 to 6,296 for the facial hair (the new pieces stay inside the #517 range except the crown braid). 45 entries, 4 textures (3.5 MB of texture memory), 17.1 MB download, an 18.1 MB tar.
+Measured on the #856 build: 830 to 3,736 triangles for the pack hairstyles, 2,288 to 6,792 for the hand-modelled hairstyles (the #856 ones 3,246 to 6,792), 552 to 6,296 for the facial hair. 45 entries, 4 textures (3.5 MB of texture memory), 17.7 MB download, a 17.9 MB tar; the most a piece costs is 2 draw calls and 6,792 triangles.
 
 ## Attaching a piece
 
