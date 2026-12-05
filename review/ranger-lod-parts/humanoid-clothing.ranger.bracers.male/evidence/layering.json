@@ -167,7 +167,7 @@
     }
   ],
   "refinement": {
-    "lockedVertices": 105,
+    "lockedVertices": 100,
     "rounds": 4,
     "stoppedByRatio": false
   },

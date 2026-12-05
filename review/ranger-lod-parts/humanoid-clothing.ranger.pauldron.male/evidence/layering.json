@@ -54,18 +54,18 @@
       "coveredVertices": 13,
       "innerLevel": 0,
       "judgedAtM": 35,
-      "maxPokeM": 0.001019,
-      "maxPokePx": 0.03,
+      "maxPokeM": 0.000186,
+      "maxPokePx": 0.01,
       "outerLevel": 2,
-      "poked": 1,
+      "poked": 0,
       "samples": 65,
       "unjudged": 0,
       "worstPoint": [
-        0.259,
-        1.3933,
-        0.0461
+        0.2415,
+        1.4448,
+        0.1976
       ],
-      "worstSample": "idle+build.lean"
+      "worstSample": "run"
     },
     {
       "coveredVertices": 13,
@@ -155,7 +155,7 @@
     }
   ],
   "refinement": {
-    "lockedVertices": 13,
+    "lockedVertices": 0,
     "rounds": 4,
     "stoppedByRatio": false
   },

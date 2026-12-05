@@ -209,7 +209,7 @@
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "7e9d5242a6ca1ce8d59465e67d00f1fe73bef468"
+    "revision": "5ffa8dd66e153903c08fec876acd47b44fd50e8f"
   },
   "profile": {
     "config": {
@@ -477,7 +477,7 @@
     {
       "mediaType": "application/json",
       "role": "garment-descriptor",
-      "sha256": "c27f907cd58f5690cc6a64ff2b28f0c7d95373565ff57704cda0417a83731df1"
+      "sha256": "d86d62475150e69045442cda0203e248c19d2b203a1c84c3c841dd9d572417d1"
     },
     {
       "mediaType": "model/gltf+json",

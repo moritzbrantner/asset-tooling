@@ -22,11 +22,11 @@
       "sha256": "3d4541afd4e4a6c51d9433a8311ecdd4efebc2926d5716fdbdd2b0d2cbc7f97c"
     },
     {
-      "byteLength": 4512,
+      "byteLength": 4516,
       "mediaType": "application/json",
       "path": "evidence/layering.json",
       "role": "evidence",
-      "sha256": "9226a8465b346e1fa1d20255a243da8fb8074d26783428170d033c9fa63e74cf"
+      "sha256": "876875c5431f1142093a4ad4a2049136364dfa8106b4e6938e6cd0cf046eff7f"
     },
     {
       "byteLength": 2554,
@@ -36,11 +36,11 @@
       "sha256": "9112efb177c55b85627208e59a2ea42de0961ec326a7540647ca85cdfe31c2ac"
     },
     {
-      "byteLength": 11308,
+      "byteLength": 11315,
       "mediaType": "application/json",
       "path": "evidence/pose-deformation.json",
       "role": "evidence",
-      "sha256": "89d30ca7ad77874900add93a39e5635a9cd8975e7ece65bcac7c1818c00d9301"
+      "sha256": "43f17c1e21f1314eb6d1087ff15ed494a3762c90661e404ce2fda30233adbd1f"
     },
     {
       "byteLength": 6307,
@@ -61,21 +61,21 @@
       "mediaType": "model/gltf-binary",
       "path": "lod1.glb",
       "role": "lod",
-      "sha256": "58264a22d157e21930b8044f71c5e5cc63064776e4263be5c3e0549e47be329d"
+      "sha256": "967967adc6e931b1c6d854ab063fa731367f9d99e239f42303c2ccb2ce5d3f1d"
     },
     {
-      "byteLength": 1500176,
+      "byteLength": 1500152,
       "mediaType": "model/gltf-binary",
       "path": "lod2.glb",
       "role": "lod",
-      "sha256": "0ffb3a935ccde277881ca0d341d862e1f074fce023f93e71021d9cc76f4f390d"
+      "sha256": "d114e637224ae565521f730b7b62088db048a2856b87817f5a457454dbc252dc"
     },
     {
-      "byteLength": 3055,
+      "byteLength": 3056,
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "57383530a12e8e56c6b4d22e37af757c21c0a98e4e4ee868bf9796e87c9f5949"
+      "sha256": "ac954925b57272614bd5ae0a5dabe4eaf83071e34a24cf7178f1f22467474963"
     }
   ],
   "baseline": {
@@ -83,7 +83,7 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "b81746acb20d1d8cda899eb133701aae56126e37720b4f6c9a10a03ee02b2073",
+  "candidateSha256": "178046ad5be38262fbce778307a4ae5fddf94730940962f888b525ed60873153",
   "clips": [
     "clips/humanoid.body.male.clips.base.glb",
     "clips/humanoid.body.male.clips.bow.glb",
@@ -97,7 +97,7 @@
   "evidence": {
     "layering": {
       "path": "evidence/layering.json",
-      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment except up to 0.9 px: worst 0.9 px (body lod0, garment lod2, bow-aim)"
+      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment except up to 0.7 px: worst 0.7 px (body lod0, garment lod2, bow-aim)"
     },
     "open-borders": {
       "path": "evidence/open-borders.json",
@@ -191,7 +191,7 @@
       ],
       "path": "lod2.glb",
       "switchDistanceM": 35,
-      "triangles": 1508,
+      "triangles": 1504,
       "vertices": 4661
     }
   ],
@@ -211,11 +211,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "57383530a12e8e56c6b4d22e37af757c21c0a98e4e4ee868bf9796e87c9f5949"
+        "sha256": "ac954925b57272614bd5ae0a5dabe4eaf83071e34a24cf7178f1f22467474963"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "7e9d5242a6ca1ce8d59465e67d00f1fe73bef468"
+    "revision": "5ffa8dd66e153903c08fec876acd47b44fd50e8f"
   },
   "profile": {
     "config": {
@@ -483,7 +483,7 @@
     {
       "mediaType": "application/json",
       "role": "garment-descriptor",
-      "sha256": "c27f907cd58f5690cc6a64ff2b28f0c7d95373565ff57704cda0417a83731df1"
+      "sha256": "d86d62475150e69045442cda0203e248c19d2b203a1c84c3c841dd9d572417d1"
     },
     {
       "mediaType": "model/gltf+json",

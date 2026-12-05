@@ -26,7 +26,7 @@
       "mediaType": "application/json",
       "path": "evidence/layering.json",
       "role": "evidence",
-      "sha256": "7f3c8e773f5cd29d0c4f041d8d2d249d6b8aef53bb6f88b9bac1d75a0fb49810"
+      "sha256": "683d5a2be570ed75de6a936ad906ca5b1e41882ed61bc89c06dec510676f9e37"
     },
     {
       "byteLength": 878,
@@ -36,11 +36,11 @@
       "sha256": "4e638ff90d152bbea5bd1ca7b837818c237bf6853d8781d9c8ef54ed9ee13f16"
     },
     {
-      "byteLength": 5605,
+      "byteLength": 5602,
       "mediaType": "application/json",
       "path": "evidence/pose-deformation.json",
       "role": "evidence",
-      "sha256": "a0e1e14d695ef0e45359e8c9af403bc5d3cae996aceea2035bc4fedb7ad3b549"
+      "sha256": "9585b7db255a3147c86a5d2253ea270caaf8b80e9290a0a9b7b5f588055f7e74"
     },
     {
       "byteLength": 6257,
@@ -61,21 +61,21 @@
       "mediaType": "model/gltf-binary",
       "path": "lod1.glb",
       "role": "lod",
-      "sha256": "0daf8715d2af45e4d150d1f1b046b2f35c5f85fe75002778c0984242b3102b23"
+      "sha256": "f0d26f43651079d58a26252c427dc7e7f2ae48d252569412684709a75b019dbf"
     },
     {
-      "byteLength": 228080,
+      "byteLength": 228044,
       "mediaType": "model/gltf-binary",
       "path": "lod2.glb",
       "role": "lod",
-      "sha256": "46d34331cad99ad9a4756970743666ee76b436125d6b782fdcfddffd6a7608c7"
+      "sha256": "8199d2135e4af7ef4334e96022ff1b92056e62297ce3b6ae49e9fe07dccc9204"
     },
     {
       "byteLength": 1509,
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "6939d415d9973e76cf1b1381393ef74c323def3fb48e062a2def78eab57b2e58"
+      "sha256": "b44b77f5d27b33743988b62220ade7a3c5b5b2ce2d2885212c43d66ce69024eb"
     }
   ],
   "baseline": {
@@ -83,7 +83,7 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "01229dc0ed68bd27303b54697090ea8f9f1d2bf973890579e87e94f127236359",
+  "candidateSha256": "a8298a436192ddda146c9a1d7d4c74106b8b0b80e360fb2c7c779f53f7ba6e5e",
   "clips": [
     "clips/humanoid.body.male.clips.base.glb",
     "clips/humanoid.body.male.clips.bow.glb",
@@ -185,7 +185,7 @@
       ],
       "path": "lod2.glb",
       "switchDistanceM": 35,
-      "triangles": 246,
+      "triangles": 240,
       "vertices": 644
     }
   ],
@@ -205,11 +205,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "6939d415d9973e76cf1b1381393ef74c323def3fb48e062a2def78eab57b2e58"
+        "sha256": "b44b77f5d27b33743988b62220ade7a3c5b5b2ce2d2885212c43d66ce69024eb"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "7e9d5242a6ca1ce8d59465e67d00f1fe73bef468"
+    "revision": "5ffa8dd66e153903c08fec876acd47b44fd50e8f"
   },
   "profile": {
     "config": {
@@ -477,7 +477,7 @@
     {
       "mediaType": "application/json",
       "role": "garment-descriptor",
-      "sha256": "c27f907cd58f5690cc6a64ff2b28f0c7d95373565ff57704cda0417a83731df1"
+      "sha256": "d86d62475150e69045442cda0203e248c19d2b203a1c84c3c841dd9d572417d1"
     },
     {
       "mediaType": "model/gltf+json",

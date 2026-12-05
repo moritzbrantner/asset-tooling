@@ -2,7 +2,7 @@
   "glbBytes": {
     "lod0.glb": 1490640,
     "lod1.glb": 1509264,
-    "lod2.glb": 1500176
+    "lod2.glb": 1500152
   },
   "layeringRefinement": {
     "lockedVertices": 258,
@@ -23,16 +23,16 @@
       "capPx": 1.9531,
       "freeScale": 0.3049,
       "lockedVertices": 258,
-      "ratio": 0.2494,
-      "triangles": 1508
+      "ratio": 0.2488,
+      "triangles": 1504
     }
   ],
   "part": "humanoid-clothing.ranger.tunic.male",
   "primitives": [
     {
       "errorM": [
-        0.00459,
-        0.051179
+        0.004598,
+        0.058711
       ],
       "limitedBy": [
         "ratio",
@@ -53,8 +53,8 @@
     },
     {
       "errorM": [
-        0.003017,
-        0.053011
+        0.003065,
+        0.058372
       ],
       "limitedBy": [
         "ratio",
@@ -66,7 +66,7 @@
       "triangles": [
         1728,
         864,
-        340
+        354
       ],
       "vertices": {
         "source": 1836,
@@ -75,8 +75,8 @@
     },
     {
       "errorM": [
-        0.006941,
-        0.057616
+        0.006912,
+        0.057587
       ],
       "limitedBy": [
         "ratio",
@@ -88,7 +88,7 @@
       "triangles": [
         1212,
         606,
-        350
+        326
       ],
       "vertices": {
         "source": 2825,
@@ -110,7 +110,7 @@
       "triangles": [
         1398,
         698,
-        418
+        424
       ],
       "vertices": {
         "source": 2825,
@@ -146,20 +146,20 @@
     "indicesPerLevel": [
       36276,
       18132,
-      9048
+      9024
     ],
     "vertexAttributesAndMorphTargets": 2050840
   },
   "totals": {
     "referencedVertices": [
       4661,
-      2662,
-      1669
+      2668,
+      1666
     ],
     "triangles": [
       6046,
       3022,
-      1508
+      1504
     ],
     "verticesSource": 12147,
     "verticesWelded": 4661

@@ -26,7 +26,7 @@
       "mediaType": "application/json",
       "path": "evidence/layering.json",
       "role": "evidence",
-      "sha256": "88d3b77d0bfc24ef3fe5ae32bd48ec1252b4844be85a28d1b38e7ede6f055ab7"
+      "sha256": "38dea40369a4efc0f63ce895727d2577ecc89507f9f18b2ab4e93ec503cc5449"
     },
     {
       "byteLength": 1316,
@@ -75,7 +75,7 @@
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "fe231a9681dbb9e44fbe83fb4e246f1c3c91a5cdff943003b70f5b51d569a9bd"
+      "sha256": "9a6ad28bdb613bc6d2f77a89aed76da9ca408e679ce0984d8d0aa274eb4abd69"
     }
   ],
   "baseline": {
@@ -83,7 +83,7 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "b9a87e1f6e90714b708344ceac92f2179bc3fab8cff2d58c850258153ef60e28",
+  "candidateSha256": "d079dd3be6f1b5989c20ad8688ee5816bf53b1c79e1df735283f1641bea9af8c",
   "clips": [
     "clips/humanoid.body.male.clips.base.glb",
     "clips/humanoid.body.male.clips.bow.glb",
@@ -208,11 +208,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "fe231a9681dbb9e44fbe83fb4e246f1c3c91a5cdff943003b70f5b51d569a9bd"
+        "sha256": "9a6ad28bdb613bc6d2f77a89aed76da9ca408e679ce0984d8d0aa274eb4abd69"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "7e9d5242a6ca1ce8d59465e67d00f1fe73bef468"
+    "revision": "5ffa8dd66e153903c08fec876acd47b44fd50e8f"
   },
   "profile": {
     "config": {
@@ -480,7 +480,7 @@
     {
       "mediaType": "application/json",
       "role": "garment-descriptor",
-      "sha256": "c27f907cd58f5690cc6a64ff2b28f0c7d95373565ff57704cda0417a83731df1"
+      "sha256": "d86d62475150e69045442cda0203e248c19d2b203a1c84c3c841dd9d572417d1"
     },
     {
       "mediaType": "model/gltf+json",
