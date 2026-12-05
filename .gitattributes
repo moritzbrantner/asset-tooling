@@ -2,6 +2,8 @@ assets/canonical/** filter=lfs diff=lfs merge=lfs -text
 # First-party hand-authored Blender sources (pinned by SHA-256 in the builds that read them).
 assets/authored/** filter=lfs diff=lfs merge=lfs -text
 review/**/*.png filter=lfs diff=lfs merge=lfs -text
+# The owner's style reference for the waterside masonry kit (#915), kept byte for byte beside its docs.
+docs/greyhaven-masonry/*.png filter=lfs diff=lfs merge=lfs -text
 # Production candidates (#896): level GLBs are LFS payloads; the manifest pins their exact bytes and the sheets'.
 review/**/*.glb filter=lfs diff=lfs merge=lfs -text
 review/**/*.jpg -text
