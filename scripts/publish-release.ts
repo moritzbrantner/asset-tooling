@@ -202,12 +202,21 @@ export function staleReleaseFiles(live: string[], built: string[]): string[] {
 }
 
 /**
+ * Provenance files no consumer loads. Beside an unchanged tar, a new copy only records that a different source revision
+ * built the same bytes (a whole recipe file's hash changed by an edit to builders this release never calls, #874), so
+ * the live copy, whose sources also built these bytes, stays. A release without one still gets it.
+ */
+export const PROVENANCE_FILES: ReadonlySet<string> = new Set(["lineage.json"]);
+
+/**
  * The built files whose bytes the live release lacks, by GitHub's per-asset sha256 digest. The tar can stay identical
  * while files derived from it change, such as the KTX2 download textures or the compacted clips (#683), so an unchanged
- * tar alone does not mean nothing changed.
+ * tar alone does not mean nothing changed. A PROVENANCE_FILES entry counts only when the live release has none.
  */
 export function changedReleaseFiles(live: Map<string, string | undefined>, built: Map<string, string>): string[] {
-  return [...built].filter(([name, sha256]) => live.get(name) !== `sha256:${sha256}`).map(([name]) => name).sort();
+  return [...built]
+    .filter(([name, sha256]) => PROVENANCE_FILES.has(name) ? !live.has(name) : live.get(name) !== `sha256:${sha256}`)
+    .map(([name]) => name).sort();
 }
 
 async function sha256File(file: string): Promise<string> {
