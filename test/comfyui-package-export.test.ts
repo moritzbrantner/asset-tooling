@@ -535,7 +535,7 @@ async function exportedBridgeTemplates(): Promise<Record<string, string>> {
   return templates;
 }
 
-test("#221: existing exported operations and bridge templates are unchanged; exactly ComfyUI, asset.bundle@3 (#223), asset.bundle@4 (#118/#110), image.generate@1 (#222), scene.compose.skinned.gltf@1, scene.subset.skinned.gltf@1, animation.retarget@1 and the glTF clip extract/embed operations (#110) scene.place.gltf@1 (#118), scene.textures.resize.gltf@1 (#257), asset.bundle@5 (#297), asset.bundle@6 (#144) and the #135 SVG star/ring/rasterize operations are added", async () => {
+test("#221: existing exported operations and bridge templates are unchanged except scene.material.pbr@1 -> @2 (#872); exactly ComfyUI, asset.bundle@3 (#223), asset.bundle@4 (#118/#110), image.generate@1 (#222), scene.compose.skinned.gltf@1, scene.subset.skinned.gltf@1, animation.retarget@1 and the glTF clip extract/embed operations (#110) scene.place.gltf@1 (#118), scene.textures.resize.gltf@1 (#257), asset.bundle@5 (#297), asset.bundle@6 (#144) and the #135 SVG star/ring/rasterize operations are added", async () => {
   const baseline = JSON.parse(await readFile(BASELINE_PATH, "utf8")) as { templates: Record<string, string> };
   const current = await exportedBridgeTemplates();
   const added = Object.keys(current).filter((key) => !(key in baseline.templates)).sort();
@@ -555,15 +555,16 @@ test("#221: existing exported operations and bridge templates are unchanged; exa
   // #297 adds asset.bundle@5 (audio-wav-v1 bundle profile for the combat sounds).
   // #144 adds asset.bundle@6 (png-wav-v1 bundle profile for the coordinated feedback kits).
   // #135 adds vector.procedural.star@1 and vector.procedural.ring@1 (procedural-shapes subpath) and image.vector.rasterize@1 (asset-tooling/operations/image/vector).
+  // #872 replaces scene.material.pbr@1 with @2: optional sampler with mipmapped min filters, optional occlusion.
   assert.deepEqual(
     { added, removed, changed },
     {
       added: [
         "animation.retarget@1", "asset.bundle@3", "asset.bundle@4", "asset.bundle@5", "asset.bundle@6", OPERATION_KEY, "image.generate@1", "image.vector.rasterize@1", "scene.compose.skinned.gltf@1",
-        "scene.embed.animation.gltf@1", "scene.extract.animation.gltf@1", "scene.place.gltf@1", "scene.subset.skinned.gltf@1", "scene.textures.resize.gltf@1",
+        "scene.embed.animation.gltf@1", "scene.extract.animation.gltf@1", "scene.material.pbr@2", "scene.place.gltf@1", "scene.subset.skinned.gltf@1", "scene.textures.resize.gltf@1",
         "vector.procedural.ring@1", "vector.procedural.star@1",
       ],
-      removed: [], changed: [],
+      removed: ["scene.material.pbr@1"], changed: [],
     },
   );
 });

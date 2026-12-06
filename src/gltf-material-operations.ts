@@ -16,15 +16,25 @@ import { captureToolIdentity } from "./tool.js";
 type Invocation = { parameters?: unknown; inputs?: unknown };
 type Filter = "nearest" | "linear";
 type Wrap = "repeat" | "mirrored-repeat" | "clamp-to-edge";
-export type GltfBaseColorParameters = {
+const FILTERS = ["nearest", "linear"] as const;
+const WRAPS = ["repeat", "mirrored-repeat", "clamp-to-edge"] as const;
+/** Every glTF minification filter, mipmapped ones included (#872). */
+export const GLTF_MIN_FILTERS = ["nearest", "linear", "nearest-mipmap-nearest", "linear-mipmap-nearest", "nearest-mipmap-linear", "linear-mipmap-linear"] as const;
+export type GltfMinFilter = typeof GLTF_MIN_FILTERS[number];
+export type GltfSampler<Min extends GltfMinFilter = Filter> = { magFilter: Filter; minFilter: Min; wrapS: Wrap; wrapT: Wrap };
+export type GltfMaterialFields = {
   materialName: string; baseColorFactor: [number, number, number, number]; texCoord: number;
-  sampler: { magFilter: Filter; minFilter: Filter; wrapS: Wrap; wrapT: Wrap };
   alpha: { mode: "OPAQUE" | "BLEND" } | { mode: "MASK"; cutoff: number };
 };
+export type GltfBaseColorParameters = Omit<GltfMaterialFields, "alpha"> & { sampler: GltfSampler } & Pick<GltfMaterialFields, "alpha">;
 const GLB = "model/gltf-binary";
 const factorSchema = { type: "array", minItems: 4, maxItems: 4, items: { type: "number", minimum: 0, maximum: 1 } };
-const filterSchema = { enum: ["nearest", "linear"] };
-const wrapSchema = { enum: ["repeat", "mirrored-repeat", "clamp-to-edge"] };
+const filterSchema = { enum: [...FILTERS] };
+const wrapSchema = { enum: [...WRAPS] };
+export function gltfSamplerSchema(minFilters: readonly GltfMinFilter[]) {
+  return { type: "object", additionalProperties: false, required: ["magFilter", "minFilter", "wrapS", "wrapT"],
+    properties: { magFilter: filterSchema, minFilter: { enum: [...minFilters] }, wrapS: wrapSchema, wrapT: wrapSchema } };
+}
 export const GLTF_BASE_COLOR_OPERATION = createAssetOperationDescriptor({
   schemaVersion: 1, id: "scene.material.base-color", version: "1", label: "Apply glTF base color", category: "material.composition",
   description: "Apply a verified PNG to one existing named material in a static self-contained GLB, preserving geometry and other PBR channels.",
@@ -36,8 +46,7 @@ export const GLTF_BASE_COLOR_OPERATION = createAssetOperationDescriptor({
   parameterSchema: { type: "object", additionalProperties: false, required: ["materialName", "baseColorFactor", "texCoord", "sampler", "alpha"], properties: {
     materialName: { type: "string", minLength: 1, maxLength: 256 }, baseColorFactor: factorSchema,
     texCoord: { type: "integer", minimum: 0, maximum: 7 },
-    sampler: { type: "object", additionalProperties: false, required: ["magFilter", "minFilter", "wrapS", "wrapT"],
-      properties: { magFilter: filterSchema, minFilter: filterSchema, wrapS: wrapSchema, wrapT: wrapSchema } },
+    sampler: gltfSamplerSchema(FILTERS),
     alpha: { oneOf: [
       { type: "object", additionalProperties: false, required: ["mode"], properties: { mode: { enum: ["OPAQUE", "BLEND"] } } },
       { type: "object", additionalProperties: false, required: ["mode", "cutoff"], properties: { mode: { const: "MASK" }, cutoff: { type: "number", minimum: 0, maximum: 1 } } },
@@ -59,19 +68,25 @@ function choice<T extends string>(value: unknown, choices: readonly T[], label: 
   for (const candidate of choices) if (candidate === value) return candidate;
   throw new Error(`unsupported ${label}`);
 }
-export function normalizeGltfBaseColorParameters(value: unknown): GltfBaseColorParameters {
-  const p = object(value, ["materialName", "baseColorFactor", "texCoord", "sampler", "alpha"], "glTF base-color parameters");
+/** The material fields both finishing operations share; the sampler is each operation's own. */
+export function normalizeGltfMaterialFields(p: Record<string, unknown>): GltfMaterialFields {
   if (typeof p.materialName !== "string" || p.materialName.length < 1 || p.materialName.length > 256) throw new Error("materialName must contain 1..256 characters");
   if (!Array.isArray(p.baseColorFactor) || p.baseColorFactor.length !== 4) throw new Error("baseColorFactor needs four coordinates");
   if (typeof p.texCoord !== "number" || !Number.isInteger(p.texCoord) || p.texCoord < 0 || p.texCoord > 7) throw new Error("texCoord must be an integer in 0..7");
-  const s = object(p.sampler, ["magFilter", "minFilter", "wrapS", "wrapT"], "sampler");
   const a = object(p.alpha, p.alpha && typeof p.alpha === "object" && "mode" in p.alpha && p.alpha.mode === "MASK" ? ["mode", "cutoff"] : ["mode"], "alpha");
   const mode = choice(a.mode, ["OPAQUE", "MASK", "BLEND"], "alpha mode");
   return { materialName: p.materialName, baseColorFactor: [unit(p.baseColorFactor[0], "factor"), unit(p.baseColorFactor[1], "factor"), unit(p.baseColorFactor[2], "factor"), unit(p.baseColorFactor[3], "factor")],
-    texCoord: p.texCoord, sampler: {
-      magFilter: choice(s.magFilter, ["nearest", "linear"], "magnification filter"), minFilter: choice(s.minFilter, ["nearest", "linear"], "minification filter"),
-      wrapS: choice(s.wrapS, ["repeat", "mirrored-repeat", "clamp-to-edge"], "S wrap"), wrapT: choice(s.wrapT, ["repeat", "mirrored-repeat", "clamp-to-edge"], "T wrap"),
-    }, alpha: mode === "MASK" ? { mode, cutoff: unit(a.cutoff, "alpha cutoff") } : { mode } };
+    texCoord: p.texCoord, alpha: mode === "MASK" ? { mode, cutoff: unit(a.cutoff, "alpha cutoff") } : { mode } };
+}
+export function normalizeGltfSampler<Min extends GltfMinFilter>(value: unknown, minFilters: readonly Min[]): GltfSampler<Min> {
+  const s = object(value, ["magFilter", "minFilter", "wrapS", "wrapT"], "sampler");
+  return { magFilter: choice(s.magFilter, FILTERS, "magnification filter"), minFilter: choice(s.minFilter, minFilters, "minification filter"),
+    wrapS: choice(s.wrapS, WRAPS, "S wrap"), wrapT: choice(s.wrapT, WRAPS, "T wrap") };
+}
+export function normalizeGltfBaseColorParameters(value: unknown): GltfBaseColorParameters {
+  const p = object(value, ["materialName", "baseColorFactor", "texCoord", "sampler", "alpha"], "glTF base-color parameters");
+  const { materialName, baseColorFactor, texCoord, alpha } = normalizeGltfMaterialFields(p);
+  return { materialName, baseColorFactor, texCoord, sampler: normalizeGltfSampler(p.sampler, FILTERS), alpha };
 }
 
 async function checked(root: string, invocation: Invocation) {
@@ -125,9 +140,13 @@ export function selectNamedGltfMaterial(document:Document,materialName:string,te
   return {material,primitives};
 }
 
-export function applyGltfTextureInfo(info:TextureInfo,p:GltfBaseColorParameters) {
-  const filters = { nearest: TextureInfo.MagFilter.NEAREST!, linear: TextureInfo.MagFilter.LINEAR! };
+export function applyGltfTextureInfo(info:TextureInfo,p:{texCoord:number;sampler:GltfSampler<GltfMinFilter>}) {
+  applyGltfSampler(info.setTexCoord(p.texCoord),p.sampler);
+}
+export function applyGltfSampler(info:TextureInfo,sampler:GltfSampler<GltfMinFilter>) {
+  const mag = { nearest: TextureInfo.MagFilter.NEAREST!, linear: TextureInfo.MagFilter.LINEAR! };
+  const min = { ...mag, "nearest-mipmap-nearest": TextureInfo.MinFilter.NEAREST_MIPMAP_NEAREST!, "linear-mipmap-nearest": TextureInfo.MinFilter.LINEAR_MIPMAP_NEAREST!,
+    "nearest-mipmap-linear": TextureInfo.MinFilter.NEAREST_MIPMAP_LINEAR!, "linear-mipmap-linear": TextureInfo.MinFilter.LINEAR_MIPMAP_LINEAR! };
   const wraps = { repeat: TextureInfo.WrapMode.REPEAT!, "mirrored-repeat": TextureInfo.WrapMode.MIRRORED_REPEAT!, "clamp-to-edge": TextureInfo.WrapMode.CLAMP_TO_EDGE! };
-  info.setTexCoord(p.texCoord).setMagFilter(filters[p.sampler.magFilter]).setMinFilter(filters[p.sampler.minFilter])
-    .setWrapS(wraps[p.sampler.wrapS]).setWrapT(wraps[p.sampler.wrapT]);
+  info.setMagFilter(mag[sampler.magFilter]).setMinFilter(min[sampler.minFilter]).setWrapS(wraps[sampler.wrapS]).setWrapT(wraps[sampler.wrapT]);
 }
