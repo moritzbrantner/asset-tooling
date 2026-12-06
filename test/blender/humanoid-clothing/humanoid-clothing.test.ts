@@ -82,6 +82,13 @@ test("every mmorpg class outfit and the drop armour are library meshes, at most 
     const slots = outfit.meshes.map((mesh) => slotOf.get(mesh)!);
     assert.equal(new Set(slots).size, slots.length, `${id}: one mesh per slot`);
   }
+  // #929: the tanner and the smith wear the leather work apron in the belt slot, in place of the linen half-apron.
+  for (const id of ["resident.tanner", "resident.smith"]) {
+    const outfit = items.get(id);
+    assert.ok(outfit?.meshes.includes("leather.apron") && slotOf.get("leather.apron") === "belt" && !outfit.meshes.includes("commoner.apron"), `${id} wears leather.apron`);
+    const slots = outfit.meshes.map((mesh) => slotOf.get(mesh)!);
+    assert.equal(new Set(slots).size, slots.length, `${id}: one mesh per slot`);
+  }
   // One mesh, many looks: the robe, the tabard and the plates are each worn by more than one outfit.
   for (const mesh of ["robe", "tabard", "plate.pauldrons", "plate.cuirass"]) {
     assert.ok(examples.items.filter((item: { meshes: string[] }) => item.meshes.includes(mesh)).length >= 2, mesh);
