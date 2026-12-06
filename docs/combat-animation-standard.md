@@ -288,6 +288,44 @@ From `scripts/check-combat-clips.ts`, between the keys, on the male (`TwoHand_Ru
 
 The capsules are coarse, so each clip was also scanned on the posed body mesh of both figures with the real item on its socket at every frame (the maul and the great hammer for `TwoHand_Run_Strike` and on `TwoHand_Run_Loop`, the great axe for the axe strike and on `TwoHand_Run_Loop`, the greatsword for its strike and loop): no item vertex inside the body in any frame, outside the haft or grip between the two hands. The crate, sack, firewood, hay, large basket and water jug on `Carry_Run_Loop` over `Heavy_Run_Fwd_Loop`: none inside the male's body or arms in any frame. On the female the bracers still graze the load's sides (2-6 vertices in most frames; 21 at worst with the crate) and the driving thighs touch the sack, firewood and water jug in one or two frames, as her walking carry already does (`Carry_Walk_Loop`: the crate 7 vertices, the sack 2, the hay 5); the hold is the walk's, sized for the male.
 
+## Inside the joint limits (#918)
+
+The figure build keeps every clip inside the rig's [joint limits](humanoid-joint-limits.md) (#914). The strikes had reached their weapon's angle by bending the wrist far past its range, so limiting them turned the weapons, and 16 of the 42 strikes the build test holds to this standard newly put the weapon into the body (`Staff_Jump_Strike` already did). The recipe now solves each arm inside the limits: the shoulder, the elbow and the forearm's twist carry the weapon's angle and the wrist stays in its range, and only where that is not enough does the hand turn about the weapon's own line (the weapon stays exactly where its key puts it; a blade then leads with its edge turned a little). Each clip is planned over its frames so the arm moves smoothly instead of jumping between two solutions from one frame to the next, which a game interpolating between the frames would swing through.
+
+Five clips needed their keys re-authored, each keeping its family's style; every other clip keeps its weapon frames, timing and contacts:
+
+| Clip | Change |
+| --- | --- |
+| `TwoHand_Swing_A` | The low hold after the blow: the hands 8 cm higher, the head 20° nearer the centre line and the chest turned 10° less, so the right wrist holds the haft. |
+| `TwoHand_Run_Strike` | The follow-through: the head carried on low a little to the left and swung out less far, as the arms haul it round. |
+| `Staff_Run_Strike` | The sweep rises: the staff comes round steep with the right hand further out and ahead, so its foot passes low before the right knee instead of through the hips. The contact's grip moves 6 cm out and 4 cm ahead. |
+| `Staff_Jump_Strike` | In the air the staff comes up before the face before it rocks back (its head went through the head before #914 too), and the hands land the slam 6 cm further out and ahead, so the foot swings up clear of the head. |
+| `Crossbow_Reload` (and `_Back`) | Muzzle down for the crank the stock is turned 45° further left and canted 30° back, and held level at the waist it is turned 30° further left and canted 60° on to its right side; the crank's handle turns in the left hand; the bolt is laid turned about its shaft and on a frame (`reloadedSeconds` 1.344 to 1.333 s), so it lies in the groove there. |
+
+`scripts/check-combat-clips.ts --between` on the limited clips, the published `humanoid-body-male` bundle limited as #914 limited it (before) and this build (after), the clips that failed:
+
+| Clip | Before | After |
+| --- | --- | --- |
+| `Sword_Regular_A` | 9.0 cm into the head | 1.8 cm clear; 4.7× |
+| `Sword_Regular_C` | 3.9 cm into the right thigh | 2.9 cm clear; 7.1× |
+| `Sword_Run_Strike` | 4.9 cm into the torso | 5.3 cm clear; 7.0× |
+| `Mace_Run_Strike` | 7.5 cm into the head | 0.5 cm clear; 6.9× |
+| `Dagger_Run_Strike` | 4.3 cm into the right thigh | 3.4 cm clear; 5.7× |
+| `Staff_Run_Strike` | 13.0 cm into the torso | 0.3 cm into the right thigh (within the 2 cm tolerance); 6.2× |
+| `Staff_Jump_Strike` | 2.8 cm into the head | 4.6 cm clear; 12.8× |
+| `Spear_Run_Strike` | 13.3 cm into the torso | 2.8 cm clear; 31.6× |
+| `Spear_Jump_Strike` | 4.5 cm into the torso | 0.8 cm clear; 12.7× |
+| `TwoHand_Swing_A` | 11.3 cm into the torso | 1.3 cm into the torso (within tolerance); 4.8× |
+| `TwoHand_Swing_C` | 8.5 cm into the torso | 1.7 cm clear; 6.8× |
+| `TwoHand_Run_Strike` | 11.4 cm into the head | 0.1 cm into the head (within tolerance); 10.3× |
+| `TwoHand_Jump_Strike` | 7.0 cm into the torso | 2.0 cm clear; 26.7× |
+| `Bow_Bash_A` | 6.5 cm into the right thigh | 5.8 cm clear; 3.9× |
+| `Bow_Run_Strike` | 5.0 cm into the head | 0.3 cm clear; 6.2× |
+| `TwoHand_Axe_Run_Strike` | 10.3 cm into the head | 2.3 cm clear; 10.4× |
+| `TwoHand_Sword_Run_Strike` | 4.3 cm into the head | 3.5 cm clear; 8.6× |
+
+All 42 pass the clearance, planted-feet and timing checks, and every clip is inside the joint limits. Three-angle videos of these 17 strikes, before and after with the weapon and the body, are on the pull request.
+
 ## Renders
 
 Before and after at the game camera's angle (0.42 rad pitch from 12 m, zoomed onto the figure), from the side, three-quarter front and behind: [`review/combat-standard/`](../review/combat-standard/). Phase 2 adds a sheet per reworked clip, the columns the guard, the wind-up's end, the contact, the follow-through and the end. A running strike's columns are its start, the wind-up's end, the contact, the recovery's start and the end, and a jump's start in the air. The staff, dagger and bow step adds [`Stances.jpg`](../review/combat-standard/Stances.jpg) (every family's guard, before and after, from the side and three-quarter front) and [`TwoHand_Guard.jpg`](../review/combat-standard/TwoHand_Guard.jpg) (`TwoHand_Swing_A` from the old guard and the low one; its other sheet stays the #737 before and after). The dagger and footing step adds a sheet per dagger attack (`Dagger_Sinister`'s fourth column is the left dagger's stab) and [`Guard_Footing.jpg`](../review/combat-standard/Guard_Footing.jpg).
