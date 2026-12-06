@@ -68,6 +68,9 @@ LEGS = {"l": ("thigh_l", "calf_l", "foot_l", "ball_l"), "r": ("thigh_r", "calf_r
 SPINE = (("spine_01", .3), ("spine_02", .35), ("spine_03", .35))
 X, Y, UP = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 C4 = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+DEG = 180 / math.pi
+# #918: the limited joints the recipe solves inside the rig's joint-limits table (``arguments["limits"]``).
+LIMITED = ("upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r")
 POLE = {"r": Vector((-.8, .35, -.5)), "l": Vector((.8, .35, -.5))}
 FINGERS = ("index", "middle", "ring", "pinky", "thumb")
 SOCKETS = ("weapon", "offhand", "shield", "staff", "staffLeft", "bow")
@@ -479,8 +482,10 @@ STRIKES = {
         (0, STAFF_GUARD),
         (.2, {"g": (-.26, -.32, 1.2), "b": (-.6, .5, .62), "yaw": -18, "pitch": 6}),
         (.42, {"g": (-.26, -.3, 1.2), "b": (-.75, .5, .43), "yaw": -32, "pitch": 4}),
-        (.49, {"g": (-.3, -.42, 1.12), "b": (-.95, -.15, .27), "yaw": -10, "pitch": 6}),
-        (.55, {"g": (-.34, -.5, 1.08), "b": (.35, -.93, .12), "yaw": 14, "pitch": 10}),
+        # #918: the sweep rises: the staff comes round steep with the right hand further out and ahead, so its foot passes
+        # low before the right knee instead of through the hips.
+        (.49, {"g": (-.4, -.52, 1.18), "b": (-.6, -.3, .74), "yaw": -6, "pitch": 6}),
+        (.55, {"g": (-.4, -.54, 1.1), "b": (.35, -.93, .12), "yaw": 14, "pitch": 10}),
         (.68, {"g": (-.24, -.5, 1.06), "b": (.85, -.5, .2), "yaw": 26, "pitch": 10}),
         (.84, {"g": (-.16, -.3, 1.08), "b": (.6, -.5, .62), "yaw": 12, "pitch": 10}),
         (.94, STAFF_GUARD),
@@ -492,10 +497,13 @@ STRIKES = {
     "Staff_Jump_Strike": {"weapon": "staff", "tip": .95, "kind": "leap", "duration": 1.0, "tuck": .22, "touch": .433, "windup": .37,
                           "contact": .467, "recovery": .64, "guard": "Staff_Guard_Loop", "keys": [
         (0, {"g": (-.26, -.3, 1.4), "b": (.9, -.2, .38), "yaw": -4, "pitch": 0, "lz": .28, "rz": .24, "ly": .02}),
+        # #918: the staff comes up before the face first, so its head rocks back past the head, not through it.
+        (.18, {"g": (-.26, -.5, 1.32), "b": (.5, -.1, .86), "yaw": -9, "pitch": -3, "neck": -3}),
         (.32, {"g": (-.24, -.36, 1.25), "b": (-.2, .62, .76), "yaw": -14, "pitch": -8, "neck": -6, "hy": -8}),
         (.37, {"g": (-.24, -.36, 1.25), "b": (-.2, .63, .75), "yaw": -14, "pitch": -8, "neck": -6, "hy": -8}),
         (.433, {"g": (-.34, -.4, 1.3), "b": (.1, -.3, .95), "yaw": -4, "pitch": 4, "neck": -2, "hy": 0, "pz": .02, "lz": 0, "rz": 0, "ly": 0}),
-        (.467, {"g": (-.3, -.46, 1.08), "b": (.2, -.64, -.74), "yaw": 6, "pitch": 18, "neck": -2, "hy": 6, "hp": 12, "pz": -.2, "rh": 8}),
+        # #918: the hands land the slam 6 cm further out and ahead, so the foot swings up clear of the head.
+        (.467, {"g": (-.36, -.52, 1.08), "b": (.2, -.64, -.74), "yaw": 6, "pitch": 18, "neck": -2, "hy": 6, "hp": 12, "pz": -.2, "rh": 8}),
         (.56, {"g": (-.24, -.44, .92), "b": (.1, -.58, -.81), "yaw": 8, "pitch": 26, "neck": -6, "hy": 8, "hp": 16, "pz": -.28, "rh": 12}),
         (.64, {"g": (-.24, -.44, .93), "b": (.1, -.58, -.81), "yaw": 8, "pitch": 25, "neck": -6, "hy": 8, "hp": 15, "pz": -.27, "rh": 12}),
         (.82, {"g": (-.2, -.3, 1.06), "b": (.42, -.6, .68), "yaw": 6, "pitch": 12, "neck": 2, "hy": 0, "hp": 3, "pz": -.06, "rh": 2}),
@@ -511,8 +519,10 @@ STRIKES = {
         (.2, {"g": (-.22, .02, 1.07), "b": (.15, -.96, .2), "yaw": -15, "pitch": 3, "neck": 4}),
         (.42, {"g": (-.26, .14, 1.04), "b": (.14, -.96, .2), "yaw": -22, "pitch": -2, "neck": 4}),
         (.49, {"g": (-.19, -.16, 1.1), "b": (.12, -.98, .14), "yaw": -2, "pitch": 6, "neck": 4}),
-        (.55, {"g": (-.16, -.66, 1.18), "b": (.08, -.99, .08), "yaw": 10, "pitch": 14, "neck": 4}),
-        (.66, {"g": (-.16, -.64, 1.17), "b": (.08, -.99, .08), "yaw": 9, "pitch": 13, "neck": 4}),
+        # #918: on the stride the right hand drives the butt only to the chest, 30 cm short of a straight arm, which
+        # no wrist can hold along the shaft; the thrust reaches 1.78 m (was 1.97).
+        (.55, {"g": (-.16, -.36, 1.18), "b": (.08, -.99, .08), "yaw": 10, "pitch": 14, "neck": 4}),
+        (.66, {"g": (-.16, -.34, 1.17), "b": (.08, -.99, .08), "yaw": 9, "pitch": 13, "neck": 4}),
         (.86, {"g": (-.2, -.1, 1.1), "b": (.14, -.96, .22), "yaw": -11, "pitch": 5, "neck": 4}),
         (1, {"g": (-.2, -.12, 1.1), "b": (.14, -.96, .22), "yaw": -12, "pitch": 4, "neck": 4}),
     ]},
@@ -627,10 +637,12 @@ STRIKES = {
         (.3, {"g": (-.2, .19, 1.01), "b": (.12, -.97, .2), "yaw": -18, "pitch": 6, "neck": 4, "hy": -13, "py": .05, "pz": -.05}),
         (.37, {"g": (-.19, -.18, 1.06), "b": (.1, -.98, .16), "yaw": -6, "pitch": 8, "neck": 4, "hy": 0, "hp": 2, "py": -.07, "pz": -.06,
                "ly": -.12, "lz": .05, "rh": 14}),
-        (.43, {"g": (-.17, -.64, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.2, "pz": -.09,
-               "ly": -.26, "lz": 0, "rh": 26}),
-        (.54, {"g": (-.17, -.66, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.21, "pz": -.09,
-               "ly": -.26, "rh": 26}),
+        # #918: the lunge goes 10 cm deeper and the right hand stays 10 cm further back, so the elbow stays bent and the
+        # wrist holds the shaft across the fist (a straight arm along the shaft is past any wrist); 10 cm less reach.
+        (.43, {"g": (-.17, -.54, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.3, "pz": -.09,
+               "ly": -.36, "lz": 0, "rh": 26}),
+        (.54, {"g": (-.17, -.56, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.3, "pz": -.09,
+               "ly": -.36, "rh": 26}),
         (.72, {"g": (-.16, -.06, 1.1), "b": (.16, -.96, .2), "yaw": -8, "pitch": 9, "neck": 4, "hy": -1, "hp": 2, "py": -.05, "pz": -.04,
                "ly": -.1, "lz": .04, "rh": 6}),
         (.86, {"g": (-.15, .04, 1.1), "b": (.18, -.95, .22), "yaw": -12, "pitch": 10, "neck": 4, "hy": 0, "hp": 0, "py": 0, "pz": -.02,
@@ -648,10 +660,12 @@ STRIKES = {
         (.37, {"g": (-.24, .26, .9), "b": (.06, -.96, .27), "yaw": -22, "pitch": -1, "hy": -28, "hp": -4, "py": .11, "pz": -.08}),
         (.45, {"g": (-.21, -.23, 1.03), "b": (.06, -.96, .27), "yaw": -4, "pitch": 6, "hy": 0, "hp": 3, "py": -.14, "pz": -.09,
                "ly": -.28, "lz": .06, "rh": 22}),
-        (.52, {"g": (-.17, -.85, 1.21), "b": (.06, -.96, .27), "yaw": 8, "pitch": 12, "hy": 18, "hp": 10, "py": -.34, "pz": -.13,
-               "ly": -.5, "lz": 0, "rh": 35}),
-        (.63, {"g": (-.17, -.9, 1.22), "b": (.06, -.96, .27), "yaw": 8, "pitch": 13, "hy": 18, "hp": 11, "py": -.35, "pz": -.14,
-               "ly": -.5, "rh": 35}),
+        # #918: the lunge goes 10 cm deeper and the right hand stays 10 cm further back, so the elbow stays bent and the
+        # wrist holds the shaft across the fist (a straight arm along the shaft is past any wrist); 10 cm less reach.
+        (.52, {"g": (-.17, -.75, 1.21), "b": (.06, -.96, .27), "yaw": 8, "pitch": 12, "hy": 18, "hp": 10, "py": -.44, "pz": -.13,
+               "ly": -.6, "lz": 0, "rh": 35}),
+        (.63, {"g": (-.17, -.8, 1.22), "b": (.06, -.96, .27), "yaw": 8, "pitch": 13, "hy": 18, "hp": 11, "py": -.44, "pz": -.14,
+               "ly": -.6, "rh": 35}),
         (.78, {"g": (-.17, -.12, 1.18), "b": (.14, -.97, .2), "yaw": -6, "pitch": 9, "hy": -2, "hp": 2, "py": -.1, "pz": -.06,
                "ly": -.2, "lz": .04, "rh": 8}),
         (.86, {"g": (-.15, .04, 1.1), "b": (.18, -.95, .22), "yaw": -12, "pitch": 10, "hy": 0, "py": 0, "pz": -.02,
@@ -756,8 +770,10 @@ STRIKES = {
                "lh": 0, "ly": -.16, "lz": .06}),
         (.45, {"g": (0, -.58, 1.08), "b": (.5, -.62, -.6), "yaw": 16, "pitch": 20, "hy": 28, "hp": 8, "py": -.16, "pz": -.16,
                "ly": -.32, "lz": 0, "rh": 22, "rw": 25}),
-        (.54, {"g": (.26, -.58, .74), "b": (.5, -.15, -.85), "yaw": 24, "pitch": 24, "hy": 38, "hp": 10, "py": -.18, "pz": -.18}),
-        (.61, {"g": (.27, -.56, .73), "b": (.5, -.13, -.86), "yaw": 24, "pitch": 24, "hy": 38, "hp": 10, "py": -.18, "pz": -.18}),
+        # #918: held low with the hands a little higher and the head nearer the centre line, the chest turned back, so
+        # the right wrist holds the haft inside its range (it needed 25 degrees more).
+        (.54, {"g": (.26, -.58, .82), "b": (.42, -.31, -.85), "yaw": 14, "pitch": 24, "hy": 38, "hp": 10, "py": -.18, "pz": -.18}),
+        (.61, {"g": (.27, -.56, .81), "b": (.43, -.29, -.86), "yaw": 14, "pitch": 24, "hy": 38, "hp": 10, "py": -.18, "pz": -.18}),
         (.8, {"g": (.14, -.55, .86), "b": (.55, -.45, .1), "yaw": 14, "pitch": 18, "hy": 24, "hp": 7, "py": -.14, "pz": -.15}),
         (.9, {"g": (-.04, -.44, 1.02), "b": (.25, -.5, .83), "yaw": 0, "pitch": 12, "hy": 6, "hp": 3, "py": -.05, "pz": -.08,
               "ly": -.12, "lz": .04, "rh": 5, "rw": 5}),
@@ -824,8 +840,10 @@ STRIKES = {
         (.51, {"g": (-.2, -.62, 1.5), "b": (-.05, -.45, .89), "yaw": -2, "pitch": 6, "neck": 2, "hy": 4, "sink": .02}),
         (.55, {"g": (-.08, -.74, 1.5), "b": (.05, -.75, -.66), "yaw": 6, "pitch": 18, "neck": 4, "hy": 16, "sink": .07}),
         (.62, {"g": (-.1, -.8, 1.12), "b": (.06, -.7, -.71), "yaw": 6, "pitch": 14, "neck": 4, "hy": 20, "sink": .09}),
-        (.72, {"g": (-.02, -.76, 1.08), "b": (.1, -.72, -.69), "yaw": 6, "pitch": 12, "neck": 4, "hy": 18, "sink": .08, "e": (-1, .1, .3)}),
-        (.765, {"g": (0, -.62, .98), "b": (.9, -.35, .1), "yaw": 2, "pitch": 10, "neck": 4, "hy": 14, "sink": .06}),
+        # #918: the head carried on low and a little to the left, then swung out less far, so the right wrist turns the
+        # haft inside its range as the arms haul it round (it needed 4 to 15 degrees more).
+        (.72, {"g": (-.02, -.76, 1.08), "b": (.34, -.64, -.69), "yaw": 6, "pitch": 12, "neck": 4, "hy": 18, "sink": .08, "e": (-1, .1, .3)}),
+        (.765, {"g": (0, -.62, .98), "b": (.73, -.64, .1), "yaw": 2, "pitch": 10, "neck": 4, "hy": 14, "sink": .06}),
         (.82, {"g": (-.06, -.6, 1.04), "b": (.45, -.65, .6), "yaw": 0, "pitch": 10, "neck": 4, "hy": 10, "sink": .05}),
         (.86, {"g": (-.16, -.56, 1.14), "b": (-.05, -.45, .89), "yaw": -4, "pitch": 12, "neck": 6, "hy": 6, "sink": .02}),
         (.96, {**HEAVY_RUN_GUARD, "hy": 0, "sink": 0}),
@@ -1078,8 +1096,12 @@ PLUMB = ("skirt_f_03", "skirt_l_02", "skirt_r_02")
 
 
 def validate(p, inputs):
-    if type(p) is not dict or set(p) != {"schemaVersion", "clips", "sockets"}:
-        raise ValueError("strike clips require exactly schemaVersion, clips and sockets")
+    if type(p) is not dict or set(p) != {"schemaVersion", "clips", "sockets", "limits"}:
+        raise ValueError("strike clips require exactly schemaVersion, clips, sockets and limits")
+    limits = p["limits"]
+    if (type(limits) is not dict or set(limits) != {"joints"} or set(limits["joints"]) != set(LIMITED)
+            or any(set(j) != {"x", "y", "z"} or any(len(j[a]) != 2 for a in "xyz") for j in limits["joints"].values())):
+        raise ValueError(f"strike clips need the joint limits of {LIMITED} (x, y, z ranges)")
     clips = p["clips"]
     if p["schemaVersion"] != 1 or type(clips) is not list or not clips or len(set(clips)) != len(clips) or any(c not in CLIPS for c in clips):
         raise ValueError(f"strike clips must be distinct names from {CLIPS}")
@@ -1161,13 +1183,14 @@ def palm_frame(point, y_axis, z_hint, offset=PALM):
 
 
 class Rig:
-    def __init__(self, rig, sockets, rest_gltf):
+    def __init__(self, rig, sockets, rest_gltf, limits=None):
         self.rig = rig
         self.bones = rig.pose.bones
         self.rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
         # The last forearm twist per side (``place_grip``), radians.
         self.twist = {}
         self.rest_gltf = rest_gltf
+        limit_rig(self, rest_gltf, limits)
         # The socket frame in its joint's bone frame: the frame in armature space is the bone matrix times this.
         self.socket = {}
         for name, s in sockets.items():
@@ -1251,11 +1274,264 @@ def two_bone(rig, a, b, c, target, pole):
     aim(rig, b, (root + u * d) - middle)
 
 
+# --- #918: the arms inside the joint limits; the same block in strike_clips.py and crossbow_clips.py (test/arm-solve.test.ts). ---
+
+
+def limit_rig(rig, rest_gltf, limits):
+    """Give ``rig`` (the recipe's ``Rig``: ``rig``, ``bones``) the arms' joint limits (``arguments["limits"]``) and what
+    measuring them needs: each joint's frame as the glTF rig has it (``correction``: a bone's armature-space rotation to
+    that frame) and its rest rotation under its parent (``rest_local``); ``record`` (the first pass) or ``plan`` and
+    ``cursor`` (the second) hold each arm's placements (``arm_solve``)."""
+    rig.limits = limits
+    rig.parent = {b.name: b.parent.name if b.parent else None for b in rig.rig.data.bones}
+    rig.correction = {}
+    for b in rig.rig.data.bones:
+        if b.name in rest_gltf:
+            world = rest_gltf[b.name].to_3x3().normalized()
+            rig.correction[b.name] = (C4.to_3x3() @ world).inverted() @ b.matrix_local.to_3x3().normalized()
+    rig.rest_local = {}
+    for name in (limits or {}).get("joints", {}):
+        world = rest_gltf[name].to_3x3().normalized().to_quaternion()
+        above = rest_gltf[rig.parent[name]].to_3x3().normalized().to_quaternion()
+        rig.rest_local[name] = (above.inverted() @ world).normalized()
+    rig.record, rig.plan, rig.cursor = {"l": [], "r": []}, None, {"l": 0, "r": 0}
+
+
+def joint_world(rig, name, rotation=None):
+    """The world rotation (glTF axes) of joint ``name``'s glTF frame, posed as the bone is (or as ``rotation``, an
+    armature-space 3x3 of the bone, would pose it)."""
+    m = rig.bones[name].matrix.to_3x3().normalized() if rotation is None else rotation
+    return (C4.to_3x3().inverted() @ m @ rig.correction[name].inverted()).to_quaternion().normalized()
+
+
+def bone_rotation(rig, name, rotation):
+    """The bone's armature-space 3x3 whose glTF frame has the world rotation ``rotation`` (glTF axes)."""
+    return C4.to_3x3() @ rotation.to_matrix() @ rig.correction[name]
+
+
+def joint_angles(rest, q):
+    """``q`` (a joint's local rotation) as degrees about its rest frame's axes, ``(x, y, z)``: ``x`` and ``z`` the swing,
+    ``y`` the twist about the bone (as src/humanoid-joint-limits.ts measures them)."""
+    d = (rest.inverted() @ q).normalized()
+    if d.w < 0:
+        d.negate()
+    half = math.atan2(d.y, d.w)
+    swing = d @ Quaternion((math.cos(half), 0, -math.sin(half), 0))
+    w = min(1.0, max(-1.0, swing.w))
+    s = math.sqrt(max(0.0, 1 - w * w))
+    scale = 2.0 if s < 1e-9 else 2 * math.acos(w) / s
+    return swing.x * scale * DEG, 2 * half * DEG, swing.z * scale * DEG
+
+
+def excess(rig, name, q):
+    """How far (degrees, summed over the axes) joint ``name``'s local rotation ``q`` lies outside its limits."""
+    limit = rig.limits["joints"][name]
+    return sum(max(0.0, lo - a, a - hi) for a, (lo, hi) in zip(joint_angles(rig.rest_local[name], q), (limit["x"], limit["y"], limit["z"])))
+
+
+def swivel(axis, degrees):
+    return Quaternion(axis, math.radians(degrees))
+
+
+def arm_cost(excess_degrees, angles):
+    """What an arm answer ``[psi, tau, roll, theta]`` costs on its own: its excess over the joint limits above all, then a
+    roll (the item turned about itself), then the elbow swung or the upper arm turned away from the plain two-bone pose."""
+    return 10 * excess_degrees + .02 * abs(angles[2]) + .002 * (abs(angles[0]) + abs(math.remainder(angles[3], 180.0)))
+
+
+def arm_step(a, b):
+    """What moving an arm between two placements costs, from the three joints' rotations ``a`` to ``b`` (the upper arm, the
+    forearm and the hand, each under its parent): square in each joint's turn, so a change spread over several frames
+    costs less than a jump, which a game interpolating between the frames would swing through."""
+    turns = [math.degrees(2 * math.acos(min(1.0, abs(x.dot(y))))) for x, y in zip(a, b)]
+    return sum(.005 * t * t + .01 * t for t in turns)
+
+
+def arm_candidates(pose, previous, rolls=True):
+    """The candidate answers of one placement, cheapest first, as ``(angles, cost)``: each of the last placement's
+    candidates carried on (refined near where it was) and a search of the swing, each with alternating sweeps of the
+    two twists (as the build's limb solve searches, src/humanoid-joint-limits.ts), refined; then, where they leave the
+    joints outside, the same with the roll (unless ``rolls`` is off: an item that may not turn about itself)."""
+    def cost(angles):
+        return arm_cost(pose(*angles)[0], angles)
+
+    def refine(best, dims, anchor=None):
+        def score(angles):
+            return cost(angles) + (.02 * sum(abs(math.remainder(x - y, 360.0)) for x, y in zip(angles, anchor)) if anchor else 0.0)
+        value = score(best)
+        step = 8.0
+        while step > .5:
+            improved = False
+            for i in dims:
+                for sign in (1, -1):
+                    candidate = list(best)
+                    candidate[i] = math.remainder(candidate[i] + sign * step, 360.0)
+                    s = score(candidate)
+                    if s < value - 1e-9:
+                        best, value, improved = candidate, s, True
+            if not improved:
+                step /= 2
+        return best
+
+    found = []
+    for p in previous:
+        carried = refine(list(p), (0, 1, 3, 2) if rolls else (0, 1, 3), anchor=p)
+        found.append(carried)
+        if rolls and pose(*carried)[0] > .05:
+            # A branch the hand has run out of: also carried on with the hand turned about the item.
+            for roll in range(-150, 180, 30):
+                found.append(refine([carried[0], carried[1], math.remainder(carried[2] + roll, 360.0), carried[3]], (0, 1, 2, 3), anchor=p))
+    for psi in range(-180, 180, 20):
+        candidate = [float(psi), 0.0, 0.0, 0.0]
+        current = cost(candidate)
+        for _ in range(2):
+            for dim in (1, 3):
+                for turn in range(-180, 180, 15):
+                    trial = list(candidate)
+                    trial[dim] = float(turn)
+                    s = cost(trial)
+                    if s < current:
+                        candidate, current = trial, s
+        found.append(refine(candidate, (0, 1, 3)))
+    if rolls and min(pose(*angles)[0] for angles in found) > .05:
+        best = min(found, key=cost)
+        for roll in range(-180, 180, 30):
+            found.append(refine([best[0], best[1], float(roll), best[3]], (0, 1, 2, 3)))
+    kept = []
+    for angles in sorted(found, key=cost):
+        if all(max(abs(math.remainder(x - y, 360.0)) for x, y in zip(angles, other)) > 4 for other, _, _ in kept):
+            kept.append((angles, cost(angles), pose(*angles)[6]))
+        if len(kept) == 16:
+            break
+    return kept
+
+
+def plan_arm(placements):
+    """The answer per placement (a list of candidate lists, in the order the clip placed them) with the least total
+    cost: each answer's own and each step's from the one before (Viterbi)."""
+    if not placements:
+        return []
+    totals = [c for _, c, _ in placements[0]]
+    back = []
+    for before, now in zip(placements, placements[1:]):
+        step, choice = [], []
+        for _, c, joints in now:
+            k = min(range(len(before)), key=lambda i: totals[i] + arm_step(before[i][2], joints))
+            step.append(totals[k] + arm_step(before[k][2], joints) + c)
+            choice.append(k)
+        totals = step
+        back.append(choice)
+    k = min(range(len(totals)), key=lambda i: totals[i])
+    path = [k]
+    for choice in reversed(back):
+        k = choice[k]
+        path.append(k)
+    path.reverse()
+    return [placements[i][k][0] for i, k in enumerate(path)]
+
+
+def author_planned(rig, run):
+    """Author a clip with ``run`` (from a cleared pose; it returns the clip's poses and observations), and with the joint
+    limits a second time on the plan of each arm's placements the first run recorded (``arm_solve``)."""
+    result = run()
+    if rig.limits:
+        rig.plan = {side: plan_arm(placements) for side, placements in rig.record.items()}
+        rig.cursor = {"l": 0, "r": 0}
+        result = run()
+        if any(rig.cursor[side] != len(rig.plan[side]) for side in "lr"):
+            raise RuntimeError("the second pass placed the arms differently from the first")
+    return result
+
+
+def arm_solve(rig, side, frame, local, pole, rolls=True):
+    """#918: the arm that holds the socket frame ``frame`` (``local`` in the hand's bone frame) inside the joint limits.
+    The elbow swings round the shoulder-wrist line from where ``pole`` puts it (``psi``), the upper arm turns so the
+    elbow bends about its hinge and the forearm turns about itself (``tau``); only where nothing else brings the wrist
+    in, the hand turns round the held item's own line through the grip (``roll``, unless ``rolls`` is off), so the item
+    stays exactly where the key puts it and only turns about itself (a fist about the hand's line). A clip is authored
+    twice (``author_planned``): the first pass records every placement's candidates (``arm_candidates``), the plan picks
+    the sequence with the least excess, roll and turning between placements (``plan_arm``), and the second pass places
+    those. So the shoulder, the elbow and the forearm carry the weapon's angle and the arm moves smoothly from frame to
+    frame. Sets the three bones and returns the excess left."""
+    upper, lower, hand = ARMS[side]
+    clavicle = rig.parent[upper]
+    shoulder = rig.head(upper)
+    l1, l2 = rig.length(upper, lower), rig.length(lower, hand)
+    to_gltf = C4.to_3x3().inverted()
+    base = joint_world(rig, clavicle)
+    rest_u, rest_l = rig.rest_local[upper], rig.rest_local[lower]
+    hinge = rest_l @ X
+    inverse = local.inverted()
+    geometry = {}
+
+    def reach_for(roll):
+        """Where the hand goes for a roll: the wrist the two-bone solve reaches, the elbow the pole puts and the hand's
+        world rotation (glTF axes)."""
+        if roll not in geometry:
+            want = frame @ Matrix.Rotation(math.radians(roll), 4, "Y") @ inverse if roll else frame @ inverse
+            reach = want.translation - shoulder
+            d = max(min(reach.length, (l1 + l2) * .999), abs(l1 - l2) + 1e-3)
+            u = reach.normalized()
+            x = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+            h = math.sqrt(max(l1 * l1 - x * x, 0.0))
+            out = pole - u * pole.dot(u)
+            out = out.normalized() if out.length > 1e-6 else Vector((0, 0, -1))
+            geometry[roll] = (to_gltf @ u, to_gltf @ (u * x + out * h), to_gltf @ (u * d), to_gltf @ out,
+                              joint_world(rig, hand, want.to_3x3().normalized()))
+        return geometry[roll]
+
+    def pose(psi, tau, roll, theta=0.0):
+        axis, elbow0, reach_l, out, palm = reach_for(roll)
+        elbow = swivel(axis, psi) @ elbow0
+        du, df = elbow.normalized(), (reach_l - elbow).normalized()
+        start = base @ rest_u
+        start = (start @ Y).rotation_difference(du) @ start
+        bend = du.cross(df)
+        if bend.length < 1e-5:
+            bend = du.cross(out)
+        # The upper arm turned about itself so the elbow's hinge lies across the arm's plane, and ``theta`` more (half a
+        # turn bends the elbow the other way; a nearly straight arm shares the hand's twist with the shoulder).
+        a = start @ hinge
+        a = a - du * a.dot(du)
+        n = bend.normalized()
+        turn = math.atan2(a.cross(n).dot(du), a.dot(n)) if a.length > 1e-9 else 0.0
+        arm = Quaternion(du, turn + math.radians(theta)) @ start
+        fore = arm @ rest_l
+        fore = Quaternion(df, math.radians(tau)) @ (fore @ Y).rotation_difference(df) @ fore
+        joints = (base.inverted() @ arm, arm.inverted() @ fore, fore.inverted() @ palm)
+        e = sum(excess(rig, name, q) for name, q in zip((upper, lower, hand), joints))
+        return e, arm, fore, palm, elbow, reach_l, joints
+
+    if rig.plan is not None:
+        # The second pass: the answer the plan chose for this placement.
+        best = rig.plan[side][rig.cursor[side]]
+        rig.cursor[side] += 1
+    else:
+        # The first pass: this placement's candidates, recorded for the plan (``plan_arm``).
+        candidates = arm_candidates(pose, [angles for angles, _, _ in rig.record[side][-1]] if rig.record[side] else [], rolls)
+        rig.record[side].append(candidates)
+        best = candidates[0][0]
+    e, arm, fore, palm, elbow, wrist, _ = pose(*best)
+    for name, rotation, at in ((upper, arm, shoulder), (lower, fore, shoulder + C4.to_3x3() @ elbow), (hand, palm, shoulder + C4.to_3x3() @ wrist)):
+        m = bone_rotation(rig, name, rotation).to_4x4()
+        m.translation = at
+        rig.bones[name].matrix = m
+        bpy.context.view_layer.update()
+    return e
+
+
+# --- #918: end of the arm block. ---
+
+
 def place_grip(rig, socket, frame, pole):
-    """Solve the arm holding ``socket`` so its frame lands on ``frame``; half the hand's twist goes to the forearm."""
+    """Solve the arm holding ``socket`` so its frame lands on ``frame``; half the hand's twist goes to the forearm.
+    #918: with the joint limits (``Rig.limits``), ``arm_solve`` places the arm inside them instead."""
     joint, local = rig.socket[socket]
     side = joint[-1]
     upper, lower, hand = ARMS[side]
+    if rig.limits:
+        arm_solve(rig, side, frame, local, pole)
+        return
     want = frame @ local.inverted()
     two_bone(rig, upper, lower, hand, want.translation, pole)
     rotation = want.to_3x3()
@@ -1628,8 +1904,9 @@ class Striker:
         self.edge = edge
         return item_frame(g, b, edge), chest
 
-    def place(self, u, body=True):
-        """Turn the chest and put both hands on their keys, on whatever body the rig holds."""
+    def place(self, u, body=True, hands=True, chest_turn=True):
+        """Turn the chest and put both hands on their keys, on whatever body the rig holds. #918: ``hands`` off poses
+        the body and chest only; ``chest_turn`` off places the hands on the body and chest the rig already holds."""
         rig = self.rig
         frame, chest = self.weapon_frame(u)
         extra = self.motion.extra_at(u)
@@ -1640,13 +1917,15 @@ class Striker:
             reach(rig, socket, target)
             place_grip(rig, socket, target, pole)
 
-        if self.body and body:
+        if chest_turn and self.body and body:
             # The head stays on the target while the hips and chest turn and lean under it.
             k = self.place_body(u)
             turn_chest(rig, chest["yaw"] - self.stance.get("hy", 0.0), chest["pitch"], chest["roll"], chest["neck"] - .6 * k["hp"], gaze=.7,
                        look=-.8 * (k["hy"] - self.stance.get("hy", 0.0)))
-        else:
+        elif chest_turn:
             turn_chest(rig, chest["yaw"], chest["pitch"], chest["roll"], chest["neck"])
+        if not hands:
+            return frame
         hold(self.socket, frame, extra.get("e", POLE[self.side]))
         left = self.weapon["left"]
         keys = self.motion.left_at(u)
@@ -1693,11 +1972,12 @@ class Striker:
             rig.apply(self.hands.blend(side, shape, shape, 1.0))
         return frame
 
-    def pose(self, base, u, w, body=True):
-        """The base pose with the strike laid over it ``w`` of the way (the #737 body too unless ``body`` is off)."""
+    def pose(self, base, u, w, body=True, hands=True):
+        """The base pose with the strike laid over it ``w`` of the way (the #737 body too unless ``body`` is off; the
+        hands unless ``hands`` is off)."""
         rig = self.rig
         rig.apply(base)
-        self.place(u, body)
+        self.place(u, body, hands)
         struck = rig.capture()
         return blend_poses(base, struck, w) if w < 1 else struck
 
@@ -2082,9 +2362,15 @@ def leap_strike(striker, actions):
         if u >= spec["touch"]:
             return striker.pose(striker.seed, u, 1.0)
         base = blend_poses(air, tuck, smooth(u / spec["tuck"]))
-        flying = striker.pose(base, u, 1.0, body=False)
         reach_down = window(u, spec["tuck"], spec["touch"])
-        return blend_poses(flying, striker.pose(striker.seed, u, 1.0), reach_down) if reach_down > 0 else flying
+        if reach_down <= 0:
+            return striker.pose(base, u, 1.0, body=False)
+        # #918: the body in the air and the body reaching for the ground are blended first and the hands placed once on
+        # the blend, so they stay on their keys and the arms never average two different solutions.
+        flying = striker.pose(base, u, 1.0, body=False, hands=False)
+        rig.apply(blend_poses(flying, striker.pose(striker.seed, u, 1.0, hands=False), reach_down))
+        striker.place(u, chest_turn=False)
+        return rig.capture()
 
     count = frames_of(spec["duration"])
     hit = contact_frame(spec, count)
@@ -2222,8 +2508,14 @@ def author(rig, clip, actions):
         poses, observations = react(rig, seed, REACTS[clip])
         return poses, {"source": STAND, "durationSeconds": round((len(poses) - 1) / FPS, 4), **observations,
                        "secondaryPose": record_chains(rig, poses)}
-    striker = Striker(rig, seed, clip)
-    poses, observations = AUTHORS[striker.spec["kind"]](striker, actions)
+
+    def run():
+        rig.apply({name: Matrix.Identity(4) for name in rig.rest})
+        striker = Striker(rig, seed, clip)
+        return AUTHORS[striker.spec["kind"]](striker, actions)
+
+    # #918: twice with the joint limits, the second time on the plan of each arm's placements.
+    poses, observations = author_planned(rig, run)
     observations["secondaryPose"] = record_chains(rig, poses)
     return poses, {"source": STAND, "durationSeconds": round((len(poses) - 1) / FPS, 4), **observations}
 
@@ -2286,7 +2578,7 @@ def author_all(rig_object, arguments, target_path):
     authored = {}
     for clip in arguments["clips"]:
         restore_state(rig_object, fresh)
-        authored[clip] = author(Rig(rig_object, arguments["sockets"], rest_gltf), clip, actions)
+        authored[clip] = author(Rig(rig_object, arguments["sockets"], rest_gltf, arguments["limits"]), clip, actions)
     restore_state(rig_object, fresh)
     return authored
 

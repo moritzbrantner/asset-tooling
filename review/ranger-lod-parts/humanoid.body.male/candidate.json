@@ -1,6 +1,27 @@
 {
   "artifacts": [
     {
+      "byteLength": 633736,
+      "mediaType": "model/gltf-binary",
+      "path": "clips/humanoid.body.male.clips.base.glb",
+      "role": "clip-library",
+      "sha256": "ee93c97c24e9d123da65c4dc61fb565ca5254cc1157f41a61f02f5252cceb76c"
+    },
+    {
+      "byteLength": 175080,
+      "mediaType": "model/gltf-binary",
+      "path": "clips/humanoid.body.male.clips.bow.glb",
+      "role": "clip-library",
+      "sha256": "b618370913f84cbde185b64a0855cd34b3f8c7baf9a6cbf199f342e03ce70575"
+    },
+    {
+      "byteLength": 1152508,
+      "mediaType": "model/gltf-binary",
+      "path": "clips/humanoid.body.male.clips.strike.glb",
+      "role": "clip-library",
+      "sha256": "53b55ebd939317740969de8c5131ef287f69562ab7704e27846f48ddac8f680f"
+    },
+    {
       "byteLength": 5491,
       "mediaType": "application/json",
       "path": "evidence/open-borders.json",
@@ -8,11 +29,11 @@
       "sha256": "d33bccec1827bffd5810b11634ae857cc9418a438ae45516e130001be2bbb984"
     },
     {
-      "byteLength": 20232,
+      "byteLength": 20241,
       "mediaType": "application/json",
       "path": "evidence/pose-deformation.json",
       "role": "evidence",
-      "sha256": "6b548e6a418b4c8796067da19cf2a116763320353d73c8071f23a3e949ad9682"
+      "sha256": "4218c0e68cb92acfb37897d94b5b109b31cd608fded7715049903d90247a6835"
     },
     {
       "byteLength": 6279,
@@ -33,21 +54,21 @@
       "mediaType": "model/gltf-binary",
       "path": "lod1.glb",
       "role": "lod",
-      "sha256": "ab0bcff142728d66536a510d310fae9ac4612ab555b5f1765a1c2c0cfe2514c3"
+      "sha256": "8ce42504637369ba871e8be342f0c65ad768b752265e77a7a36295cdb3916efd"
     },
     {
-      "byteLength": 6158028,
+      "byteLength": 6158044,
       "mediaType": "model/gltf-binary",
       "path": "lod2.glb",
       "role": "lod",
-      "sha256": "66a058ab337f77b4d4ac93c0655d4429a3f38391be63994aa1cd47b137f02c0e"
+      "sha256": "b6ee05d42c04040364c9812be4c08c14a67bfac8504cffe4e546f7f81b92fbe0"
     },
     {
       "byteLength": 5630,
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "b05828ab088bff93e2478aaca631d1dd62d478ed1e9a7a6bfed8eac6741f163e"
+      "sha256": "0154ecdc9e222d594bd05ea146272fdbd89a9780e98f69e862d8ef8edf09ea0e"
     }
   ],
   "baseline": {
@@ -55,7 +76,12 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "084b456220873eae0184777e8f310f6a18476534849c0cb9a03cfaa2798d1bf1",
+  "candidateSha256": "8c9516559fdd627557ae836954af300799c5b7fd4407cbbace3afcc10d807694",
+  "clips": [
+    "clips/humanoid.body.male.clips.base.glb",
+    "clips/humanoid.body.male.clips.bow.glb",
+    "clips/humanoid.body.male.clips.strike.glb"
+  ],
   "collision": {
     "authority": "game",
     "declaration": "none",
@@ -68,7 +94,7 @@
     },
     "pose-deformation": {
       "path": "evidence/pose-deformation.json",
-      "summary": "Over 6 gameplay poses, each level of this part stays within 1.67 px of its LOD0 at the level's switch distance on the 50° camera"
+      "summary": "Over 6 gameplay poses, each level of this part stays within 1.63 px of its LOD0 at the level's switch distance on the 50° camera"
     },
     "socket-alignment": {
       "path": "evidence/socket-alignment.json",
@@ -153,7 +179,7 @@
       ],
       "path": "lod2.glb",
       "switchDistanceM": 35,
-      "triangles": 2816,
+      "triangles": 2818,
       "vertices": 8599
     }
   ],
@@ -173,11 +199,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "b05828ab088bff93e2478aaca631d1dd62d478ed1e9a7a6bfed8eac6741f163e"
+        "sha256": "0154ecdc9e222d594bd05ea146272fdbd89a9780e98f69e862d8ef8edf09ea0e"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "f6db68f37644d8da9aba72b03f2056c7df3c52d0"
+    "revision": "8407664559600bfe3b807ae76181df038b5a98a9"
   },
   "profile": {
     "config": {
@@ -282,6 +308,7 @@
       "checks": [
         "collision-declared",
         "collision-shapes",
+        "joint-limits",
         "lod-order",
         "lod-reduction",
         "material-names-stable",
@@ -329,12 +356,16 @@
     "facets": [
       "skinned"
     ],
-    "sha256": "d41834cbf47240fe9d512fd1530e6abbad84a29e1fd25be78516a051412e6067"
+    "sha256": "2b0b339472af6e89de6cf2cec85aca8c156294d5e1d35116f4f86b89a55e7e43"
   },
   "recipes": [
     {
+      "path": "assets/descriptors/humanoid.ranger.joint-limits.json",
+      "sha256": "1dc908389254a9e784e49012814c036a6bba5f935310f340b44255a8ac49ccfd"
+    },
+    {
       "path": "scripts/build-ranger-lod-parts.ts",
-      "sha256": "02cb6caf1fea2fd5aa03cfdc6ffd0434f973ea2787db43e87ae63beebf2e965b"
+      "sha256": "c6f62661ecc7559689d4396d7d6ca0db7acc431e0132fdb32bd232c1dd40e8f4"
     },
     {
       "path": "scripts/lod-layering.ts",
@@ -343,6 +374,10 @@
     {
       "path": "scripts/skinned-lod.ts",
       "sha256": "3984ba2f69834cbad07aa95e2f308e3baca32ed3ef4e49af2f96d20fc110c6db"
+    },
+    {
+      "path": "src/humanoid-joint-limits.ts",
+      "sha256": "a0ba18d35b8048e784c953081b8a6c92913f732c5fb2dc40a54d51ef1e0353cd"
     }
   ],
   "review": {
@@ -350,7 +385,8 @@
       "The generic male body, every region (neck, torso, hips, upper arms, forearms, hands, thighs, shins, feet) its own node so an outfit hides the regions its garments cover, plus face, eyes and brows.",
       "Levels are index-only over LOD0's vertices: skin weights, UVs and all morph targets (face, age, build) are LOD0's. Check a face control or a heavy build does not change at a switch.",
       "Compare each level with LOD0 at the 50° game camera: lod0 at 3.5 m, lod1 at its 15 m switch, lod2 at its 35 m switch, in every pose below.",
-      "Look for: merged fingers, a faceted face or ears, seams opening between regions (they are locked: evidence/open-borders.json)."
+      "Look for: merged fingers, a faceted face or ears, seams opening between regions (they are locked: evidence/open-borders.json).",
+      "The clips play from this candidate's clips/: the body release's base, strike and bow libraries kept inside the humanoid joint limits (#914, the joint-limits check). Look at the wrists, elbows, hands and knees, above all in the strikes and the bow aim: no wrist folded back or bent sideways, no elbow or knee bending sideways, no hand turned past the forearm."
     ],
     "poses": [
       {
@@ -479,18 +515,18 @@
     },
     {
       "mediaType": "model/gltf-binary",
-      "role": "clip-library",
-      "sha256": "54e0a0a13ab15218e7501082a063861d5b8cbc00081cfd2168b0e4d4b5783409"
+      "role": "clip-library-source",
+      "sha256": "523e08608d3f90e4b6b72c54f579944c1403e69087b30d976cc1bb5a1809d7b2"
     },
     {
       "mediaType": "model/gltf-binary",
-      "role": "clip-library",
-      "sha256": "ca21aaa12197373446f814340a6a4f5149b8054b9b3e38c880642bd6f8fa1c13"
+      "role": "clip-library-source",
+      "sha256": "b7d7f10c3cfc4f8842cec6d13a8d61277749e455b8b23d91bb3a8e08b72cb0f4"
     },
     {
       "mediaType": "model/gltf-binary",
-      "role": "clip-library",
-      "sha256": "1725c1845239446769fde1cc135a1d56f8a81108bb35d8918429c5188c8e8997"
+      "role": "clip-library-source",
+      "sha256": "e4f61a1964cd0c5ea1b0332dd9fd1739bdece82acb8cc11bb665310423b974d7"
     }
   ],
   "technicalChecks": [
@@ -501,6 +537,11 @@
     },
     {
       "id": "collision-shapes",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "joint-limits",
       "reason": null,
       "status": "pass"
     },

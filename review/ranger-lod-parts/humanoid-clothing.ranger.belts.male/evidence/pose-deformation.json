@@ -6,18 +6,18 @@
       "poses": [
         {
           "clip": "Idle_Loop",
-          "maxM": 0.002084,
-          "maxPx": 0.16,
+          "maxM": 0.002465,
+          "maxPx": 0.19,
           "meanM": 0.000183,
           "pose": "idle",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.002084,
-              "meanM": 0.000247
+              "maxM": 0.002465,
+              "meanM": 0.000259
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
               "maxM": 0.001177,
-              "meanM": 0.000116
+              "meanM": 0.000103
             }
           },
           "timeSeconds": 0.625,
@@ -25,18 +25,18 @@
         },
         {
           "clip": "Walk_Loop",
-          "maxM": 0.002085,
-          "maxPx": 0.16,
-          "meanM": 0.000183,
+          "maxM": 0.002476,
+          "maxPx": 0.19,
+          "meanM": 0.000184,
           "pose": "walk",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.002085,
-              "meanM": 0.000248
+              "maxM": 0.002476,
+              "meanM": 0.00026
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
               "maxM": 0.001174,
-              "meanM": 0.000116
+              "meanM": 0.000103
             }
           },
           "timeSeconds": 0.3333,
@@ -44,18 +44,18 @@
         },
         {
           "clip": "Run_Fwd_Loop",
-          "maxM": 0.00206,
-          "maxPx": 0.16,
-          "meanM": 0.000188,
+          "maxM": 0.00257,
+          "maxPx": 0.2,
+          "meanM": 0.00019,
           "pose": "run",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.00206,
-              "meanM": 0.000247
+              "maxM": 0.00257,
+              "meanM": 0.00026
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
               "maxM": 0.001238,
-              "meanM": 0.000125
+              "meanM": 0.000116
             }
           },
           "timeSeconds": 0.15,
@@ -63,18 +63,18 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.002072,
-          "maxPx": 0.16,
-          "meanM": 0.000202,
+          "maxM": 0.002388,
+          "maxPx": 0.18,
+          "meanM": 0.000199,
           "pose": "strike",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.002072,
-              "meanM": 0.000244
+              "maxM": 0.002388,
+              "meanM": 0.000251
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
-              "maxM": 0.001724,
-              "meanM": 0.000157
+              "maxM": 0.001362,
+              "meanM": 0.000144
             }
           },
           "timeSeconds": 0.25,
@@ -82,18 +82,18 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.002065,
-          "maxPx": 0.16,
-          "meanM": 0.00019,
+          "maxM": 0.003331,
+          "maxPx": 0.26,
+          "meanM": 0.000201,
           "pose": "contact",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.002065,
-              "meanM": 0.000249
+              "maxM": 0.003331,
+              "meanM": 0.000276
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
               "maxM": 0.001121,
-              "meanM": 0.000129
+              "meanM": 0.000123
             }
           },
           "timeSeconds": 0.4167,
@@ -101,18 +101,18 @@
         },
         {
           "clip": "Bow_Aim_Loop",
-          "maxM": 0.002082,
-          "maxPx": 0.16,
-          "meanM": 0.00019,
+          "maxM": 0.003103,
+          "maxPx": 0.24,
+          "meanM": 0.000195,
           "pose": "bow-aim",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.002082,
-              "meanM": 0.000242
+              "maxM": 0.003103,
+              "meanM": 0.000267
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
-              "maxM": 0.001461,
-              "meanM": 0.000135
+              "maxM": 0.001242,
+              "meanM": 0.00012
             }
           },
           "timeSeconds": 1.25,
@@ -127,18 +127,18 @@
       "poses": [
         {
           "clip": "Idle_Loop",
-          "maxM": 0.025419,
-          "maxPx": 0.84,
-          "meanM": 0.004065,
+          "maxM": 0.020938,
+          "maxPx": 0.69,
+          "meanM": 0.003182,
           "pose": "idle",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.018801,
-              "meanM": 0.002812
+              "maxM": 0.012531,
+              "meanM": 0.001845
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
-              "maxM": 0.025419,
-              "meanM": 0.005385
+              "maxM": 0.020938,
+              "meanM": 0.004591
             }
           },
           "timeSeconds": 0.625,
@@ -146,18 +146,18 @@
         },
         {
           "clip": "Walk_Loop",
-          "maxM": 0.025406,
-          "maxPx": 0.84,
-          "meanM": 0.004069,
+          "maxM": 0.020965,
+          "maxPx": 0.69,
+          "meanM": 0.003189,
           "pose": "walk",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.018768,
-              "meanM": 0.002811
+              "maxM": 0.012527,
+              "meanM": 0.001845
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
-              "maxM": 0.025406,
-              "meanM": 0.005394
+              "maxM": 0.020965,
+              "meanM": 0.004604
             }
           },
           "timeSeconds": 0.3333,
@@ -165,18 +165,18 @@
         },
         {
           "clip": "Run_Fwd_Loop",
-          "maxM": 0.025332,
-          "maxPx": 0.84,
-          "meanM": 0.004056,
+          "maxM": 0.020886,
+          "maxPx": 0.69,
+          "meanM": 0.003163,
           "pose": "run",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.018751,
-              "meanM": 0.002829
+              "maxM": 0.012437,
+              "meanM": 0.001856
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
-              "maxM": 0.025332,
-              "meanM": 0.005348
+              "maxM": 0.020886,
+              "meanM": 0.004539
             }
           },
           "timeSeconds": 0.15,
@@ -184,18 +184,18 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.02556,
-          "maxPx": 0.85,
-          "meanM": 0.004058,
+          "maxM": 0.02132,
+          "maxPx": 0.71,
+          "meanM": 0.003158,
           "pose": "strike",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.018495,
-              "meanM": 0.002775
+              "maxM": 0.01247,
+              "meanM": 0.001781
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
-              "maxM": 0.02556,
-              "meanM": 0.005409
+              "maxM": 0.02132,
+              "meanM": 0.004608
             }
           },
           "timeSeconds": 0.25,
@@ -203,18 +203,18 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.025052,
-          "maxPx": 0.83,
-          "meanM": 0.004033,
+          "maxM": 0.020693,
+          "maxPx": 0.68,
+          "meanM": 0.003172,
           "pose": "contact",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.018763,
-              "meanM": 0.002806
+              "maxM": 0.01252,
+              "meanM": 0.001857
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
-              "maxM": 0.025052,
-              "meanM": 0.005325
+              "maxM": 0.020693,
+              "meanM": 0.004557
             }
           },
           "timeSeconds": 0.4167,
@@ -222,18 +222,18 @@
         },
         {
           "clip": "Bow_Aim_Loop",
-          "maxM": 0.025482,
-          "maxPx": 0.84,
-          "meanM": 0.004039,
+          "maxM": 0.021161,
+          "maxPx": 0.7,
+          "meanM": 0.00317,
           "pose": "bow-aim",
           "primitives": {
             "belts/Male_Ranger_Body_Belt_1#0": {
-              "maxM": 0.018338,
-              "meanM": 0.002745
+              "maxM": 0.012519,
+              "meanM": 0.001811
             },
             "belts/Male_Ranger_Body_Belt_1#1": {
-              "maxM": 0.025482,
-              "meanM": 0.005401
+              "maxM": 0.021161,
+              "meanM": 0.004601
             }
           },
           "timeSeconds": 1.25,
