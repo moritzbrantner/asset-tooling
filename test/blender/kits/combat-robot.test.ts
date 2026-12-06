@@ -110,7 +110,7 @@ test("the recipe builds a verified kit on one atlas, every part inside its cuboi
       // Closed: attached, detached or turned at a joint, no open edge shows (every face is one bone's, rigidly).
       assert.equal(openEdges(document), 0, `${entry} is closed`);
 
-      const rig = ROBOT_JOINTS[part.key];
+      const rig = ROBOT_JOINTS[part.key]?.joints.length ? ROBOT_JOINTS[part.key] : undefined;
       const skins = document.getRoot().listSkins();
       assert.equal(skins.length, rig ? 1 : 0, `${entry}: skinned exactly when it articulates`);
       if (!rig) { assert.equal(document.getRoot().listAnimations().length, 0); continue; }
@@ -146,7 +146,7 @@ test("the recipe builds a verified kit on one atlas, every part inside its cuboi
     assert.deepEqual(conforms(schema, descriptor, schema), []);
     assert.deepEqual(descriptor.parts.map((part: any) => [part.key, part.socketCount]), [
       ["robot.chassis.20x40x80", 28], ["robot.chassis.40x40x80", 40], ["robot.chassis.40x60x80", 52], ["robot.beam.20x20x40", 10], ["robot.beam.20x20x80", 18],
-      ["robot.sensor", 0], ["robot.battery", 0], ["robot.armor.plate", 0], ["robot.joint.hinge", 1], ["robot.joint.rotor", 1], ["robot.leg", 0],
+      ["robot.sensor", 0], ["robot.battery", 0], ["robot.armor.plate", 0], ["robot.joint.hinge", 1], ["robot.joint.rotor", 1], ["robot.leg", 0], ["robot.repair-module", 0],
     ]);
     for (const part of descriptor.parts) {
       assert.deepEqual(part.joints, ROBOT_JOINTS[part.key]?.joints ?? [], `${part.key}: joints`);
@@ -161,7 +161,8 @@ test("the recipe builds a verified kit on one atlas, every part inside its cuboi
         assert.ok(lod1.triangles * 2 <= lod0.triangles, `${part.key} ${lod1.variant}: ${lod1.triangles} is at most half of ${lod0.triangles}`);
         assert.ok(lod2.triangles * 2 <= lod1.triangles, `${part.key} ${lod2.variant}: ${lod2.triangles} is at most half of ${lod1.triangles}`);
         assert.ok(lod0.referenceMaxDistance >= 60 && lod1.referenceMaxDistance >= 180 && lod2.minScreenSize === 0);
-        assert.ok(Math.abs(lods.boundingSphere.radius / (lod1.minScreenSize * tan) / lod1.referenceMaxDistance - 1) < 0.02);
+        // minScreenSize is rounded to four decimals, which for a 20 cm part is a few per cent of the switch distance.
+        assert.ok(Math.abs(lod1.minScreenSize - lods.boundingSphere.radius / (lod1.referenceMaxDistance * tan)) <= 5.0001e-5, `${part.key}: lod1 ends at its reference distance`);
       }
     }
     assert.deepEqual(Object.keys(descriptor.parts.find((part: any) => part.key === "robot.armor.plate").variants), ["damaged"]);
