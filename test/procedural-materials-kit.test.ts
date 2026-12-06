@@ -8,7 +8,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { sha256Bytes } from "../src/hash.ts";
 import { MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_VERSION, generateMaterial } from "../src/procedural-materials.ts";
 import {
-  KIT_MAPS, KIT_PRESETS, KIT_SIZES, KIT_VARIANTS, PROCEDURAL_MATERIALS_RELEASE, SWATCH_TILES, kitKey, kitMaps, kitPreset, swatchGlb, variantMaps,
+  KIT_GENERATOR, KIT_MAPS, KIT_PRESETS, KIT_SIZES, KIT_VARIANTS, PROCEDURAL_MATERIALS_RELEASE, SWATCH_TILES, kitKey, kitMaps, kitPreset, swatchGlb, variantMaps,
 } from "../scripts/build-procedural-materials.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import { ROLLING_RELEASES } from "../scripts/publish-release.ts";
@@ -43,6 +43,13 @@ describe("procedural-materials kit", () => {
     ]);
     expect(KIT_SIZES).toEqual([1024, 2048]);
     expect(new Set(KIT_PRESETS.map(kitKey)).size).toBe(KIT_PRESETS.length);
+  });
+
+  test("names its generator by version, not by its source's hash, so an edit that moves no shipped pixel keeps the release (#874)", async () => {
+    expect(KIT_GENERATOR).toEqual({ name: "asset-tooling/procedural-materials", version: PROCEDURAL_MATERIALS_VERSION });
+    const builder = await readFile(path.join(root, "scripts", "build-procedural-materials.ts"), "utf8");
+    expect(builder).not.toContain("sourceSha256");
+    expect(builder).toContain("generator: KIT_GENERATOR");
   });
 
   test("is one rolling release with KTX2 and a budget of one material per preset", async () => {
