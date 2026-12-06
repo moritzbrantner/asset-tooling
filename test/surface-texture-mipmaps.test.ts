@@ -4,7 +4,7 @@ import path from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { ktxArguments } from "../scripts/pack-downloads.ts";
-import { rollRgba8, surfaceMipPeriodicity, encodeSurfaceKtx2 } from "../src/surface-texture-mipmaps.js";
+import { rollRgba8, surfaceMipPeriodicities, encodeSurfaceKtx2 } from "../src/surface-texture-mipmaps.js";
 import { executeSurfaceTextureRecipe, SURFACE_TEXTURE_PRESETS, type SurfaceChannel } from "../src/surface-texture-recipes.js";
 import { storeAssetObject } from "../src/asset-store.js";
 import { encodeRgba8Image, RGBA8_IMAGE_MEDIA_TYPE } from "../src/image-rgba8.js";
@@ -37,14 +37,19 @@ test("wrapped KTX2 mips of every surface channel tile exactly; the clamped defau
   try {
     const recipe = { ...SURFACE_TEXTURE_PRESETS["soil-tilled-deep"], width: 64, height: 32, detailGridX: 32, detailGridY: 16 };
     const { outputs } = await executeSurfaceTextureRecipe(root, recipe as never);
-    for (const [channel, source] of Object.entries(outputs) as [SurfaceChannel, NonNullable<(typeof outputs)[SurfaceChannel]>][]) {
-      const wrap = await surfaceMipPeriodicity(root, { source, channel, mipmapWrap: "wrap" });
+    // Both filters share each channel's PNG encodes and the channels encode concurrently: one after another, the
+    // 16 FFmpeg and 128 ktx processes overran the 5 s timeout on a loaded machine (#875).
+    const entries = Object.entries(outputs) as [SurfaceChannel, NonNullable<(typeof outputs)[SurfaceChannel]>][];
+    const checks = await Promise.all(entries.map(async ([channel, source]) => {
+      const [wrap, clamp] = await surfaceMipPeriodicities(root, { source, channel, mipmapWraps: ["wrap", "clamp"] });
+      return { channel, wrap: wrap!, clamp: clamp! };
+    }));
+    for (const { channel, wrap, clamp } of checks) {
       assert.deepEqual(wrap.levels.map(({ width, height }) => `${width}x${height}`),
         ["64x32", "32x16", "16x8", "8x4", "4x2", "2x1", "1x1"], channel);
       assert.equal(new TextDecoder().decode(wrap.ktx2.bytes.subarray(1, 7)), "KTX 20", channel);
       for (const level of wrap.levels.filter((level) => level.blockAligned)) assert.equal(level.maxError, 0, `${channel} level ${level.level}`);
       assert.equal(wrap.levels[0]!.maxError, 0);
-      const clamp = await surfaceMipPeriodicity(root, { source, channel, mipmapWrap: "clamp" });
       assert.equal(clamp.levels[0]!.maxError, 0, `${channel} base level`);
       assert.ok(clamp.levels.some((level) => level.blockAligned && level.maxError > 0), `${channel} clamped mips should break tiling`);
     }
