@@ -5,28 +5,28 @@
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.base.glb",
       "role": "clip-library",
-      "sha256": "e79944a1dc8660a3d2381220b62d3d6e4449556a8e35afad5fcff8901b935c04"
+      "sha256": "ee93c97c24e9d123da65c4dc61fb565ca5254cc1157f41a61f02f5252cceb76c"
     },
     {
-      "byteLength": 177208,
+      "byteLength": 175080,
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.bow.glb",
       "role": "clip-library",
-      "sha256": "2295ef723726f454ffdc9dffbf89910203e6bb2d3aa9e96b14ba4c8f5fd44c6c"
+      "sha256": "b618370913f84cbde185b64a0855cd34b3f8c7baf9a6cbf199f342e03ce70575"
     },
     {
       "byteLength": 1152508,
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.strike.glb",
       "role": "clip-library",
-      "sha256": "3d4541afd4e4a6c51d9433a8311ecdd4efebc2926d5716fdbdd2b0d2cbc7f97c"
+      "sha256": "53b55ebd939317740969de8c5131ef287f69562ab7704e27846f48ddac8f680f"
     },
     {
-      "byteLength": 4512,
+      "byteLength": 4485,
       "mediaType": "application/json",
       "path": "evidence/layering.json",
       "role": "evidence",
-      "sha256": "fd1ca09babd42c0dbe5fc04ff271f21b1cf1a1cfd02c21deeb6014ba9521b102"
+      "sha256": "5fb9fc03da68db5316b72f9dee310aecd19ce1b5f9828218c9d7c77100a1502f"
     },
     {
       "byteLength": 873,
@@ -36,11 +36,11 @@
       "sha256": "cc3a1d994b8b75d0982bd2cd705f31eafd4a9e3a346063dafacb5afeb34a005f"
     },
     {
-      "byteLength": 5625,
+      "byteLength": 5624,
       "mediaType": "application/json",
       "path": "evidence/pose-deformation.json",
       "role": "evidence",
-      "sha256": "57fe10284158ed2991182439b8481296fb34fdfd4c4bd3939991d503437befaf"
+      "sha256": "c2dc0b06cac9c41849d80c4cf2f431f895f6ad9fda51ece5e17c66841005f087"
     },
     {
       "byteLength": 6214,
@@ -61,21 +61,21 @@
       "mediaType": "model/gltf-binary",
       "path": "lod1.glb",
       "role": "lod",
-      "sha256": "c9cdb378bc1176b0da70092b68d776b44fd640b403024603cac5a323029c0b0c"
+      "sha256": "9efb7a9cf2e7562454790dc23a07018e840641894e2c76a2ed9c72d1daa14449"
     },
     {
       "byteLength": 364172,
       "mediaType": "model/gltf-binary",
       "path": "lod2.glb",
       "role": "lod",
-      "sha256": "08a9ff68581e364106177c25543c1b87be3f33976e9dfb1871fa58fcee436c0d"
+      "sha256": "e1dcd3b04973798081a1c6e2ee3fdf0fcc727cf00411ae14e50f1630fe3ffa2b"
     },
     {
       "byteLength": 1503,
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "7e32fc1355797760ab54cde666b7c8adca0695577e3b94afec7d20abaab2d843"
+      "sha256": "dc6277e0d6106147d5745aa6b16adacdb380da67ad6e27c66d56bef6d000a2c5"
     }
   ],
   "baseline": {
@@ -83,7 +83,7 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "c06bb6777f836ba612348cb07c1caaf4baf5ac85779ea78769f04009693bb266",
+  "candidateSha256": "577650204ac74e02e4173022e68d83cd99e340697e12e51a43a1e6b009d4df21",
   "clips": [
     "clips/humanoid.body.male.clips.base.glb",
     "clips/humanoid.body.male.clips.bow.glb",
@@ -97,7 +97,7 @@
   "evidence": {
     "layering": {
       "path": "evidence/layering.json",
-      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment within 0.5 px at every switch: worst 0.11 px (body lod0, garment lod2, idle+build.lean)"
+      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment within 0.5 px at every switch: worst 0.15 px (body lod0, garment lod2, contact)"
     },
     "open-borders": {
       "path": "evidence/open-borders.json",
@@ -205,11 +205,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "7e32fc1355797760ab54cde666b7c8adca0695577e3b94afec7d20abaab2d843"
+        "sha256": "dc6277e0d6106147d5745aa6b16adacdb380da67ad6e27c66d56bef6d000a2c5"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "5ffa8dd66e153903c08fec876acd47b44fd50e8f"
+    "revision": "8407664559600bfe3b807ae76181df038b5a98a9"
   },
   "profile": {
     "config": {
@@ -507,17 +507,17 @@
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "54e0a0a13ab15218e7501082a063861d5b8cbc00081cfd2168b0e4d4b5783409"
+      "sha256": "523e08608d3f90e4b6b72c54f579944c1403e69087b30d976cc1bb5a1809d7b2"
     },
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "ca21aaa12197373446f814340a6a4f5149b8054b9b3e38c880642bd6f8fa1c13"
+      "sha256": "b7d7f10c3cfc4f8842cec6d13a8d61277749e455b8b23d91bb3a8e08b72cb0f4"
     },
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "1725c1845239446769fde1cc135a1d56f8a81108bb35d8918429c5188c8e8997"
+      "sha256": "e4f61a1964cd0c5ea1b0332dd9fd1739bdece82acb8cc11bb665310423b974d7"
     }
   ],
   "technicalChecks": [

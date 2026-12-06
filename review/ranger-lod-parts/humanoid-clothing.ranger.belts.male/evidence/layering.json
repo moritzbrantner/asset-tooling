@@ -32,7 +32,7 @@
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 118,
+      "samples": 119,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -45,7 +45,7 @@
       "maxPokePx": 0.01,
       "outerLevel": 1,
       "poked": 0,
-      "samples": 118,
+      "samples": 119,
       "unjudged": 0,
       "worstPoint": [
         -0.0423,
@@ -61,9 +61,9 @@
       "maxPokeM": 0.01208,
       "maxPokePx": 0.4,
       "outerLevel": 2,
-      "poked": 33,
-      "samples": 118,
-      "unjudged": 3,
+      "poked": 29,
+      "samples": 119,
+      "unjudged": 1,
       "worstPoint": [
         -0.1154,
         1.1658,
@@ -79,7 +79,7 @@
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 32,
+      "samples": 33,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -92,7 +92,7 @@
       "maxPokePx": 0,
       "outerLevel": 1,
       "poked": 0,
-      "samples": 32,
+      "samples": 33,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -101,18 +101,18 @@
       "coveredVertices": 17,
       "innerLevel": 1,
       "judgedAtM": 35,
-      "maxPokeM": 0.006877,
-      "maxPokePx": 0.23,
+      "maxPokeM": 0.005154,
+      "maxPokePx": 0.17,
       "outerLevel": 2,
-      "poked": 13,
-      "samples": 32,
+      "poked": 10,
+      "samples": 33,
       "unjudged": 0,
       "worstPoint": [
-        0.1871,
-        1.168,
-        -0.0462
+        0.026,
+        1.0436,
+        -0.1869
       ],
-      "worstSample": "idle+build.heavy"
+      "worstSample": "strike"
     },
     {
       "coveredVertices": 17,
@@ -122,7 +122,7 @@
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 1,
+      "samples": 2,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -135,7 +135,7 @@
       "maxPokePx": 0,
       "outerLevel": 1,
       "poked": 0,
-      "samples": 1,
+      "samples": 2,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
@@ -148,15 +148,15 @@
       "maxPokePx": 0,
       "outerLevel": 2,
       "poked": 0,
-      "samples": 1,
+      "samples": 2,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
     }
   ],
   "refinement": {
-    "lockedVertices": 26,
-    "rounds": 4,
+    "lockedVertices": 9,
+    "rounds": 5,
     "stoppedByRatio": false
   },
   "samples": [

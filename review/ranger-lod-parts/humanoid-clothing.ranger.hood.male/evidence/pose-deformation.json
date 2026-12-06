@@ -8,12 +8,12 @@
           "clip": "Idle_Loop",
           "maxM": 0.003366,
           "maxPx": 0.26,
-          "meanM": 0.000443,
+          "meanM": 0.000435,
           "pose": "idle",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.003366,
-              "meanM": 0.000443
+              "meanM": 0.000435
             }
           },
           "timeSeconds": 0.625,
@@ -23,12 +23,12 @@
           "clip": "Walk_Loop",
           "maxM": 0.003298,
           "maxPx": 0.25,
-          "meanM": 0.000434,
+          "meanM": 0.000425,
           "pose": "walk",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.003298,
-              "meanM": 0.000434
+              "meanM": 0.000425
             }
           },
           "timeSeconds": 0.3333,
@@ -38,12 +38,12 @@
           "clip": "Run_Fwd_Loop",
           "maxM": 0.003547,
           "maxPx": 0.27,
-          "meanM": 0.000427,
+          "meanM": 0.000418,
           "pose": "run",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.003547,
-              "meanM": 0.000427
+              "meanM": 0.000418
             }
           },
           "timeSeconds": 0.15,
@@ -53,12 +53,12 @@
           "clip": "Sword_Regular_A",
           "maxM": 0.006034,
           "maxPx": 0.47,
-          "meanM": 0.000491,
+          "meanM": 0.000481,
           "pose": "strike",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.006034,
-              "meanM": 0.000491
+              "meanM": 0.000481
             }
           },
           "timeSeconds": 0.25,
@@ -68,12 +68,12 @@
           "clip": "Sword_Regular_A",
           "maxM": 0.003224,
           "maxPx": 0.25,
-          "meanM": 0.000452,
+          "meanM": 0.000446,
           "pose": "contact",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.003224,
-              "meanM": 0.000452
+              "meanM": 0.000446
             }
           },
           "timeSeconds": 0.4167,
@@ -83,12 +83,12 @@
           "clip": "Bow_Aim_Loop",
           "maxM": 0.008637,
           "maxPx": 0.67,
-          "meanM": 0.000526,
+          "meanM": 0.000517,
           "pose": "bow-aim",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.008637,
-              "meanM": 0.000526
+              "meanM": 0.000517
             }
           },
           "timeSeconds": 1.25,
@@ -105,12 +105,12 @@
           "clip": "Idle_Loop",
           "maxM": 0.008636,
           "maxPx": 0.29,
-          "meanM": 0.001446,
+          "meanM": 0.001429,
           "pose": "idle",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.008636,
-              "meanM": 0.001446
+              "meanM": 0.001429
             }
           },
           "timeSeconds": 0.625,
@@ -118,14 +118,14 @@
         },
         {
           "clip": "Walk_Loop",
-          "maxM": 0.008768,
-          "maxPx": 0.29,
-          "meanM": 0.001442,
+          "maxM": 0.008227,
+          "maxPx": 0.27,
+          "meanM": 0.001415,
           "pose": "walk",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
-              "maxM": 0.008768,
-              "meanM": 0.001442
+              "maxM": 0.008227,
+              "meanM": 0.001415
             }
           },
           "timeSeconds": 0.3333,
@@ -135,12 +135,12 @@
           "clip": "Run_Fwd_Loop",
           "maxM": 0.008125,
           "maxPx": 0.27,
-          "meanM": 0.001383,
+          "meanM": 0.001365,
           "pose": "run",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.008125,
-              "meanM": 0.001383
+              "meanM": 0.001365
             }
           },
           "timeSeconds": 0.15,
@@ -150,12 +150,12 @@
           "clip": "Sword_Regular_A",
           "maxM": 0.00901,
           "maxPx": 0.3,
-          "meanM": 0.001557,
+          "meanM": 0.001538,
           "pose": "strike",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.00901,
-              "meanM": 0.001557
+              "meanM": 0.001538
             }
           },
           "timeSeconds": 0.25,
@@ -163,14 +163,14 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.009586,
-          "maxPx": 0.32,
-          "meanM": 0.001501,
+          "maxM": 0.008993,
+          "maxPx": 0.3,
+          "meanM": 0.001483,
           "pose": "contact",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
-              "maxM": 0.009586,
-              "meanM": 0.001501
+              "maxM": 0.008993,
+              "meanM": 0.001483
             }
           },
           "timeSeconds": 0.4167,
@@ -180,12 +180,12 @@
           "clip": "Bow_Aim_Loop",
           "maxM": 0.011289,
           "maxPx": 0.37,
-          "meanM": 0.001688,
+          "meanM": 0.001665,
           "pose": "bow-aim",
           "primitives": {
             "hood/Male_Ranger_Head_Hood#0": {
               "maxM": 0.011289,
-              "meanM": 0.001688
+              "meanM": 0.001665
             }
           },
           "timeSeconds": 1.25,

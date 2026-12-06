@@ -5,28 +5,28 @@
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.base.glb",
       "role": "clip-library",
-      "sha256": "e79944a1dc8660a3d2381220b62d3d6e4449556a8e35afad5fcff8901b935c04"
+      "sha256": "ee93c97c24e9d123da65c4dc61fb565ca5254cc1157f41a61f02f5252cceb76c"
     },
     {
-      "byteLength": 177208,
+      "byteLength": 175080,
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.bow.glb",
       "role": "clip-library",
-      "sha256": "2295ef723726f454ffdc9dffbf89910203e6bb2d3aa9e96b14ba4c8f5fd44c6c"
+      "sha256": "b618370913f84cbde185b64a0855cd34b3f8c7baf9a6cbf199f342e03ce70575"
     },
     {
       "byteLength": 1152508,
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.strike.glb",
       "role": "clip-library",
-      "sha256": "3d4541afd4e4a6c51d9433a8311ecdd4efebc2926d5716fdbdd2b0d2cbc7f97c"
+      "sha256": "53b55ebd939317740969de8c5131ef287f69562ab7704e27846f48ddac8f680f"
     },
     {
-      "byteLength": 4516,
+      "byteLength": 4513,
       "mediaType": "application/json",
       "path": "evidence/layering.json",
       "role": "evidence",
-      "sha256": "876875c5431f1142093a4ad4a2049136364dfa8106b4e6938e6cd0cf046eff7f"
+      "sha256": "104fb32cd8f580d0e7c381851f9a266b8a1b99e41366a5bd013fb8c2ddbcf8d7"
     },
     {
       "byteLength": 2554,
@@ -36,11 +36,11 @@
       "sha256": "9112efb177c55b85627208e59a2ea42de0961ec326a7540647ca85cdfe31c2ac"
     },
     {
-      "byteLength": 11315,
+      "byteLength": 11327,
       "mediaType": "application/json",
       "path": "evidence/pose-deformation.json",
       "role": "evidence",
-      "sha256": "43f17c1e21f1314eb6d1087ff15ed494a3762c90661e404ce2fda30233adbd1f"
+      "sha256": "2654e01cd954948b062ce8f4e92ce5fecbf2650d565a13abff435a6421a3752f"
     },
     {
       "byteLength": 6307,
@@ -61,21 +61,21 @@
       "mediaType": "model/gltf-binary",
       "path": "lod1.glb",
       "role": "lod",
-      "sha256": "967967adc6e931b1c6d854ab063fa731367f9d99e239f42303c2ccb2ce5d3f1d"
+      "sha256": "7458760e489f9fb0a9ce17308caa792a2838b29b5db80b8d04435b64989ffdd3"
     },
     {
-      "byteLength": 1500152,
+      "byteLength": 1500188,
       "mediaType": "model/gltf-binary",
       "path": "lod2.glb",
       "role": "lod",
-      "sha256": "d114e637224ae565521f730b7b62088db048a2856b87817f5a457454dbc252dc"
+      "sha256": "9e9fa8d6145ba3767397bdf97e7a742229b2598bf4f58d0b51fe94c411f4cb90"
     },
     {
-      "byteLength": 3056,
+      "byteLength": 3055,
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "ac954925b57272614bd5ae0a5dabe4eaf83071e34a24cf7178f1f22467474963"
+      "sha256": "ad03b8706f61ac0488e04b6cd948c7487e2b829ebd060e48950b4f37391a79a0"
     }
   ],
   "baseline": {
@@ -83,7 +83,7 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "178046ad5be38262fbce778307a4ae5fddf94730940962f888b525ed60873153",
+  "candidateSha256": "e089a858f11483bc62cefb78720dc6b5cd6909a158b990fa46ea79e2def80df7",
   "clips": [
     "clips/humanoid.body.male.clips.base.glb",
     "clips/humanoid.body.male.clips.bow.glb",
@@ -97,7 +97,7 @@
   "evidence": {
     "layering": {
       "path": "evidence/layering.json",
-      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment except up to 0.7 px: worst 0.7 px (body lod0, garment lod2, bow-aim)"
+      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment except up to 0.9 px: worst 0.9 px (body lod0, garment lod2, bow-aim)"
     },
     "open-borders": {
       "path": "evidence/open-borders.json",
@@ -105,7 +105,7 @@
     },
     "pose-deformation": {
       "path": "evidence/pose-deformation.json",
-      "summary": "Over 6 gameplay poses, each level of this part stays within 1.65 px of its LOD0 at the level's switch distance on the 50° camera"
+      "summary": "Over 6 gameplay poses, each level of this part stays within 1.59 px of its LOD0 at the level's switch distance on the 50° camera"
     },
     "socket-alignment": {
       "path": "evidence/socket-alignment.json",
@@ -191,7 +191,7 @@
       ],
       "path": "lod2.glb",
       "switchDistanceM": 35,
-      "triangles": 1504,
+      "triangles": 1510,
       "vertices": 4661
     }
   ],
@@ -211,11 +211,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "ac954925b57272614bd5ae0a5dabe4eaf83071e34a24cf7178f1f22467474963"
+        "sha256": "ad03b8706f61ac0488e04b6cd948c7487e2b829ebd060e48950b4f37391a79a0"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "5ffa8dd66e153903c08fec876acd47b44fd50e8f"
+    "revision": "8407664559600bfe3b807ae76181df038b5a98a9"
   },
   "profile": {
     "config": {
@@ -513,17 +513,17 @@
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "54e0a0a13ab15218e7501082a063861d5b8cbc00081cfd2168b0e4d4b5783409"
+      "sha256": "523e08608d3f90e4b6b72c54f579944c1403e69087b30d976cc1bb5a1809d7b2"
     },
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "ca21aaa12197373446f814340a6a4f5149b8054b9b3e38c880642bd6f8fa1c13"
+      "sha256": "b7d7f10c3cfc4f8842cec6d13a8d61277749e455b8b23d91bb3a8e08b72cb0f4"
     },
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "1725c1845239446769fde1cc135a1d56f8a81108bb35d8918429c5188c8e8997"
+      "sha256": "e4f61a1964cd0c5ea1b0332dd9fd1739bdece82acb8cc11bb665310423b974d7"
     }
   ],
   "technicalChecks": [

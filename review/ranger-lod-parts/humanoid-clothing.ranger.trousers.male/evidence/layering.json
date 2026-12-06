@@ -169,7 +169,7 @@
   ],
   "refinement": {
     "lockedVertices": 72,
-    "rounds": 4,
+    "rounds": 5,
     "stoppedByRatio": false
   },
   "samples": [

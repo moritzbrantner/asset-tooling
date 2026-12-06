@@ -6,13 +6,13 @@
       "poses": [
         {
           "clip": "Idle_Loop",
-          "maxM": 0.012036,
+          "maxM": 0.012035,
           "maxPx": 0.93,
           "meanM": 0.001047,
           "pose": "idle",
           "primitives": {
             "trousers/Male_Ranger_Legs#0": {
-              "maxM": 0.012036,
+              "maxM": 0.012035,
               "meanM": 0.001047
             }
           },
@@ -51,13 +51,13 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.012512,
+          "maxM": 0.012511,
           "maxPx": 0.97,
           "meanM": 0.001148,
           "pose": "strike",
           "primitives": {
             "trousers/Male_Ranger_Legs#0": {
-              "maxM": 0.012512,
+              "maxM": 0.012511,
               "meanM": 0.001148
             }
           },

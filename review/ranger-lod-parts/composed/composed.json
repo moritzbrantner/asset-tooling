@@ -53,7 +53,7 @@
             "maxPokeM": 0.003351,
             "maxPokePx": 0.11,
             "outerLevel": 2,
-            "poked": 6,
+            "poked": 9,
             "samples": 30,
             "unjudged": 0,
             "worstPoint": [
@@ -70,51 +70,51 @@
         "outer": "humanoid-clothing.ranger.hood.male",
         "rows": [
           {
-            "coveredVertices": 83,
+            "coveredVertices": 87,
             "innerLevel": 0,
             "judgedAtM": 3.5,
             "maxPokeM": 0,
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 646,
+            "samples": 651,
             "unjudged": 0,
             "worstPoint": null,
             "worstSample": null
           },
           {
-            "coveredVertices": 83,
+            "coveredVertices": 87,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.00104,
-            "maxPokePx": 0.08,
+            "maxPokeM": 0.001854,
+            "maxPokePx": 0.14,
             "outerLevel": 1,
-            "poked": 8,
-            "samples": 495,
+            "poked": 10,
+            "samples": 496,
             "unjudged": 0,
             "worstPoint": [
-              0.0535,
-              1.298,
-              0.2232
+              0.0063,
+              1.5085,
+              -0.0287
             ],
-            "worstSample": "contact"
+            "worstSample": "idle+build.heavy"
           },
           {
-            "coveredVertices": 83,
+            "coveredVertices": 87,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.002189,
-            "maxPokePx": 0.07,
+            "maxPokeM": 0.003261,
+            "maxPokePx": 0.11,
             "outerLevel": 2,
-            "poked": 31,
-            "samples": 478,
-            "unjudged": 0,
+            "poked": 65,
+            "samples": 479,
+            "unjudged": 3,
             "worstPoint": [
-              -0.0715,
-              1.5273,
-              0.0893
+              0.0005,
+              1.5451,
+              0.0154
             ],
-            "worstSample": "run"
+            "worstSample": "walk"
           }
         ]
       },
@@ -130,7 +130,7 @@
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 7,
+            "samples": 11,
             "unjudged": 0,
             "worstPoint": null,
             "worstSample": null
@@ -175,7 +175,7 @@
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 5621,
+            "samples": 5613,
             "unjudged": 0,
             "worstPoint": null,
             "worstSample": null
@@ -184,15 +184,15 @@
             "coveredVertices": 935,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.002641,
-            "maxPokePx": 0.2,
+            "maxPokeM": 0.002931,
+            "maxPokePx": 0.23,
             "outerLevel": 1,
-            "poked": 22,
-            "samples": 3473,
+            "poked": 20,
+            "samples": 3455,
             "unjudged": 0,
             "worstPoint": [
               -0.1146,
-              1.6487,
+              1.6488,
               0.2409
             ],
             "worstSample": "bow-aim"
@@ -201,18 +201,18 @@
             "coveredVertices": 935,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.016451,
-            "maxPokePx": 0.54,
+            "maxPokeM": 0.02716,
+            "maxPokePx": 0.9,
             "outerLevel": 2,
-            "poked": 203,
-            "samples": 1816,
-            "unjudged": 4,
+            "poked": 197,
+            "samples": 1804,
+            "unjudged": 2,
             "worstPoint": [
-              0.3361,
-              1.0212,
-              0.4868
+              -0.0893,
+              1.5543,
+              0.6135
             ],
-            "worstSample": "contact"
+            "worstSample": "bow-aim"
           }
         ]
       },
@@ -228,8 +228,8 @@
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 968,
-            "unjudged": 0,
+            "samples": 975,
+            "unjudged": 2,
             "worstPoint": null,
             "worstSample": null
           },
@@ -237,18 +237,18 @@
             "coveredVertices": 90,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.001114,
-            "maxPokePx": 0.09,
+            "maxPokeM": 0.001011,
+            "maxPokePx": 0.08,
             "outerLevel": 1,
-            "poked": 5,
-            "samples": 325,
-            "unjudged": 22,
+            "poked": 7,
+            "samples": 329,
+            "unjudged": 23,
             "worstPoint": [
-              0.0729,
-              1.3868,
-              -0.0769
+              0.0224,
+              1.5116,
+              0.0827
             ],
-            "worstSample": "strike"
+            "worstSample": "run"
           },
           {
             "coveredVertices": 90,
@@ -258,7 +258,7 @@
             "maxPokePx": 0.02,
             "outerLevel": 2,
             "poked": 1,
-            "samples": 83,
+            "samples": 99,
             "unjudged": 0,
             "worstPoint": [
               -0.0221,
@@ -274,49 +274,49 @@
         "outer": "humanoid-clothing.ranger.tunic.male",
         "rows": [
           {
-            "coveredVertices": 19,
+            "coveredVertices": 150,
             "innerLevel": 0,
             "judgedAtM": 3.5,
             "maxPokeM": 0,
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 49,
-            "unjudged": 0,
+            "samples": 285,
+            "unjudged": 4,
             "worstPoint": null,
             "worstSample": null
           },
           {
-            "coveredVertices": 19,
+            "coveredVertices": 150,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.001104,
-            "maxPokePx": 0.09,
+            "maxPokeM": 0.001503,
+            "maxPokePx": 0.12,
             "outerLevel": 1,
-            "poked": 3,
-            "samples": 29,
-            "unjudged": 0,
+            "poked": 4,
+            "samples": 142,
+            "unjudged": 5,
             "worstPoint": [
-              0.2034,
-              1.314,
-              0.0989
+              0.2102,
+              1.2871,
+              0.1172
             ],
             "worstSample": "contact"
           },
           {
-            "coveredVertices": 19,
+            "coveredVertices": 150,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.010822,
-            "maxPokePx": 0.36,
+            "maxPokeM": 0.016642,
+            "maxPokePx": 0.55,
             "outerLevel": 2,
-            "poked": 4,
-            "samples": 18,
-            "unjudged": 11,
+            "poked": 8,
+            "samples": 91,
+            "unjudged": 3,
             "worstPoint": [
-              0.1836,
-              1.298,
-              0.1287
+              0.1949,
+              1.3165,
+              0.1019
             ],
             "worstSample": "contact"
           }
@@ -327,44 +327,44 @@
         "outer": "humanoid-clothing.ranger.tunic.male",
         "rows": [
           {
-            "coveredVertices": 199,
+            "coveredVertices": 250,
             "innerLevel": 0,
             "judgedAtM": 3.5,
             "maxPokeM": 0,
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 1365,
+            "samples": 1481,
             "unjudged": 0,
             "worstPoint": null,
             "worstSample": null
           },
           {
-            "coveredVertices": 199,
+            "coveredVertices": 250,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.005318,
-            "maxPokePx": 0.41,
+            "maxPokeM": 0.005603,
+            "maxPokePx": 0.43,
             "outerLevel": 1,
-            "poked": 29,
-            "samples": 1037,
+            "poked": 35,
+            "samples": 1090,
             "unjudged": 0,
             "worstPoint": [
-              -0.1234,
-              1.2591,
-              -0.0185
+              -0.3603,
+              1.34,
+              -0.047
             ],
             "worstSample": "strike"
           },
           {
-            "coveredVertices": 199,
+            "coveredVertices": 250,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.014897,
-            "maxPokePx": 0.49,
+            "maxPokeM": 0.015705,
+            "maxPokePx": 0.52,
             "outerLevel": 2,
-            "poked": 148,
-            "samples": 900,
+            "poked": 190,
+            "samples": 929,
             "unjudged": 0,
             "worstPoint": [
               0.3337,
@@ -396,16 +396,16 @@
             "coveredVertices": 138,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.003499,
-            "maxPokePx": 0.27,
+            "maxPokeM": 0.003966,
+            "maxPokePx": 0.31,
             "outerLevel": 1,
-            "poked": 113,
-            "samples": 774,
+            "poked": 144,
+            "samples": 772,
             "unjudged": 0,
             "worstPoint": [
-              -0.1963,
-              1.1503,
-              -0.0362
+              0.1743,
+              1.1588,
+              0.0251
             ],
             "worstSample": "idle+build.heavy"
           },
@@ -413,16 +413,16 @@
             "coveredVertices": 138,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.016888,
-            "maxPokePx": 0.56,
+            "maxPokeM": 0.00375,
+            "maxPokePx": 0.12,
             "outerLevel": 2,
-            "poked": 140,
-            "samples": 313,
+            "poked": 38,
+            "samples": 310,
             "unjudged": 0,
             "worstPoint": [
-              0.1648,
-              1.1798,
-              0.051
+              -0.1912,
+              1.1824,
+              -0.0375
             ],
             "worstSample": "idle+build.heavy"
           }
@@ -466,16 +466,16 @@
             "coveredVertices": 62,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.003094,
-            "maxPokePx": 0.1,
+            "maxPokeM": 0.005896,
+            "maxPokePx": 0.2,
             "outerLevel": 2,
-            "poked": 2,
+            "poked": 4,
             "samples": 209,
             "unjudged": 3,
             "worstPoint": [
-              0.0037,
-              1.0416,
-              -0.0748
+              -0.0578,
+              1.0425,
+              -0.0721
             ],
             "worstSample": "run"
           }
@@ -531,51 +531,51 @@
         "outer": "humanoid-clothing.ranger.pauldron.male",
         "rows": [
           {
-            "coveredVertices": 12,
+            "coveredVertices": 16,
             "innerLevel": 0,
             "judgedAtM": 3.5,
             "maxPokeM": 0,
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 33,
+            "samples": 40,
             "unjudged": 0,
             "worstPoint": null,
             "worstSample": null
           },
           {
-            "coveredVertices": 12,
+            "coveredVertices": 16,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.000449,
+            "maxPokeM": 0.000417,
             "maxPokePx": 0.03,
             "outerLevel": 1,
             "poked": 0,
-            "samples": 27,
+            "samples": 32,
             "unjudged": 0,
             "worstPoint": [
-              0.1704,
-              1.3305,
-              0.0559
+              0.2345,
+              1.3066,
+              0.1069
             ],
-            "worstSample": "strike"
+            "worstSample": "contact"
           },
           {
-            "coveredVertices": 12,
+            "coveredVertices": 16,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.000449,
+            "maxPokeM": 0.000298,
             "maxPokePx": 0.01,
             "outerLevel": 2,
             "poked": 0,
-            "samples": 13,
+            "samples": 15,
             "unjudged": 0,
             "worstPoint": [
-              0.1704,
-              1.3305,
-              0.0559
+              0.2271,
+              1.4846,
+              0.1169
             ],
-            "worstSample": "strike"
+            "worstSample": "run"
           }
         ]
       },
@@ -584,27 +584,27 @@
         "outer": "humanoid-clothing.ranger.bracers.male",
         "rows": [
           {
-            "coveredVertices": 629,
+            "coveredVertices": 628,
             "innerLevel": 0,
             "judgedAtM": 3.5,
             "maxPokeM": 0,
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 1605,
+            "samples": 1714,
             "unjudged": 0,
             "worstPoint": null,
             "worstSample": null
           },
           {
-            "coveredVertices": 629,
+            "coveredVertices": 628,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.003277,
+            "maxPokeM": 0.003246,
             "maxPokePx": 0.25,
             "outerLevel": 1,
-            "poked": 30,
-            "samples": 828,
+            "poked": 26,
+            "samples": 872,
             "unjudged": 0,
             "worstPoint": [
               -0.0289,
@@ -614,21 +614,66 @@
             "worstSample": "bow-aim"
           },
           {
-            "coveredVertices": 629,
+            "coveredVertices": 628,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.009333,
-            "maxPokePx": 0.31,
+            "maxPokeM": 0.006529,
+            "maxPokePx": 0.22,
             "outerLevel": 2,
-            "poked": 48,
-            "samples": 360,
+            "poked": 41,
+            "samples": 378,
             "unjudged": 0,
             "worstPoint": [
-              0.1928,
-              1.178,
-              0.3044
+              0.3505,
+              1.0095,
+              0.4376
             ],
-            "worstSample": "strike"
+            "worstSample": "contact"
+          }
+        ]
+      },
+      {
+        "inner": "humanoid-clothing.ranger.hood.male",
+        "outer": "humanoid-clothing.ranger.bracers.male",
+        "rows": [
+          {
+            "coveredVertices": 4,
+            "innerLevel": 0,
+            "judgedAtM": 3.5,
+            "maxPokeM": 0,
+            "maxPokePx": 0,
+            "outerLevel": 0,
+            "poked": 0,
+            "samples": 4,
+            "unjudged": 0,
+            "worstPoint": null,
+            "worstSample": null
+          },
+          {
+            "coveredVertices": 4,
+            "innerLevel": 1,
+            "judgedAtM": 15,
+            "maxPokeM": 0,
+            "maxPokePx": 0,
+            "outerLevel": 1,
+            "poked": 0,
+            "samples": 2,
+            "unjudged": 0,
+            "worstPoint": null,
+            "worstSample": null
+          },
+          {
+            "coveredVertices": 4,
+            "innerLevel": 2,
+            "judgedAtM": 35,
+            "maxPokeM": 0,
+            "maxPokePx": 0,
+            "outerLevel": 2,
+            "poked": 0,
+            "samples": 0,
+            "unjudged": 0,
+            "worstPoint": null,
+            "worstSample": null
           }
         ]
       },
@@ -637,51 +682,51 @@
         "outer": "humanoid-clothing.ranger.bracers.male",
         "rows": [
           {
-            "coveredVertices": 250,
+            "coveredVertices": 303,
             "innerLevel": 0,
             "judgedAtM": 3.5,
             "maxPokeM": 0,
             "maxPokePx": 0,
             "outerLevel": 0,
             "poked": 0,
-            "samples": 3290,
+            "samples": 3391,
             "unjudged": 0,
             "worstPoint": null,
             "worstSample": null
           },
           {
-            "coveredVertices": 250,
+            "coveredVertices": 303,
             "innerLevel": 1,
             "judgedAtM": 15,
-            "maxPokeM": 0.005611,
-            "maxPokePx": 0.43,
+            "maxPokeM": 0.002184,
+            "maxPokePx": 0.17,
             "outerLevel": 1,
-            "poked": 40,
-            "samples": 1724,
-            "unjudged": 2,
+            "poked": 31,
+            "samples": 1935,
+            "unjudged": 3,
             "worstPoint": [
-              0.2161,
-              1.1356,
-              0.4692
+              -0.226,
+              1.0043,
+              -0.1683
             ],
-            "worstSample": "strike"
+            "worstSample": "idle+build.heavy"
           },
           {
-            "coveredVertices": 250,
+            "coveredVertices": 303,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.009034,
-            "maxPokePx": 0.3,
+            "maxPokeM": 0.013184,
+            "maxPokePx": 0.44,
             "outerLevel": 2,
-            "poked": 197,
-            "samples": 847,
-            "unjudged": 8,
+            "poked": 279,
+            "samples": 1096,
+            "unjudged": 0,
             "worstPoint": [
-              0.3446,
-              1.2778,
-              0.1008
+              0.3295,
+              0.9563,
+              0.0634
             ],
-            "worstSample": "run"
+            "worstSample": "idle+build.heavy"
           }
         ]
       },
@@ -755,7 +800,7 @@
             "maxPokePx": 0,
             "outerLevel": 1,
             "poked": 0,
-            "samples": 41,
+            "samples": 25,
             "unjudged": 0,
             "worstPoint": null,
             "worstSample": null
@@ -764,18 +809,18 @@
             "coveredVertices": 10,
             "innerLevel": 2,
             "judgedAtM": 35,
-            "maxPokeM": 0.002037,
-            "maxPokePx": 0.07,
+            "maxPokeM": 0.006715,
+            "maxPokePx": 0.22,
             "outerLevel": 2,
-            "poked": 8,
-            "samples": 16,
+            "poked": 1,
+            "samples": 1,
             "unjudged": 0,
             "worstPoint": [
-              0.0566,
-              1.1553,
-              0.1616
+              -0.0545,
+              0.9853,
+              0.2119
             ],
-            "worstSample": "idle+build.heavy"
+            "worstSample": "contact"
           }
         ]
       },
@@ -919,7 +964,7 @@
             "maxPokePx": 0.48,
             "outerLevel": 2,
             "poked": 124,
-            "samples": 371,
+            "samples": 363,
             "unjudged": 0,
             "worstPoint": [
               -0.1188,
@@ -1020,7 +1065,7 @@
             "samples": 299,
             "unjudged": 0,
             "worstPoint": [
-              -0.2106,
+              -0.2105,
               0.4205,
               -0.198
             ],
@@ -1045,35 +1090,35 @@
   "parts": {
     "humanoid-clothing.ranger.belts.male": {
       "candidate": "humanoid-clothing.ranger.belts.male/candidate.json",
-      "manifestSha256": "446916f270a5c06ad98ded2ef1a6d66cbf36ed529b0ccbcabb96cacae91868e3"
+      "manifestSha256": "85628ac7c2e62e80e36eef737423c2bd6459de5aa7060448207743a085ba1eac"
     },
     "humanoid-clothing.ranger.boots.male": {
       "candidate": "humanoid-clothing.ranger.boots.male/candidate.json",
-      "manifestSha256": "a9c66b22ae84ec402347435b7bb845a2987bd1cb14bb8f6e5eb2925eda89a0cc"
+      "manifestSha256": "01770b0eab5e58e323f061fef51753f61caf573332e40925a34eff14b3e5d2c4"
     },
     "humanoid-clothing.ranger.bracers.male": {
       "candidate": "humanoid-clothing.ranger.bracers.male/candidate.json",
-      "manifestSha256": "4d47e8337d0046f4617420413792f68225577b207fb941258e3afc2dba6c846f"
+      "manifestSha256": "cf6f6ed7e08fcde9a0933e25200cc834f40379839d529421c874bf365f6fccab"
     },
     "humanoid-clothing.ranger.hood.male": {
       "candidate": "humanoid-clothing.ranger.hood.male/candidate.json",
-      "manifestSha256": "8e09719fa0667d2798835fed43aff9175b00df785bf2347dc1460ec380ff7a9c"
+      "manifestSha256": "d6c3378621217cf1c3ebcb61e444c07a184303ac7166fd011a012710f360947b"
     },
     "humanoid-clothing.ranger.pauldron.male": {
       "candidate": "humanoid-clothing.ranger.pauldron.male/candidate.json",
-      "manifestSha256": "577fb8096aff402b335b01daac384cf1bbedcaa816f6ef65ec36a96093a8583e"
+      "manifestSha256": "293684bffd1e193465d99a7c036dbadbf59711ac15dcff00cd037c6ba6602c44"
     },
     "humanoid-clothing.ranger.trousers.male": {
       "candidate": "humanoid-clothing.ranger.trousers.male/candidate.json",
-      "manifestSha256": "c8033c8d18d8e2c3470703867ec1a8c27764ff2bff31ba67bc9b40abc7ae4d19"
+      "manifestSha256": "e152064b8ec786abd7c84e5184d703b4d33f07f01b1291c0c8f43011e1f0c873"
     },
     "humanoid-clothing.ranger.tunic.male": {
       "candidate": "humanoid-clothing.ranger.tunic.male/candidate.json",
-      "manifestSha256": "bd95aeafe1d3bd77243e856ef39bf5885790d72cd8caa2b7ecbddac1b48daf14"
+      "manifestSha256": "2982b790e38033b1848e198644d0c9d1e0c720cfb36b3f0e9f400fb33638665a"
     },
     "humanoid.body.male": {
       "candidate": "humanoid.body.male/candidate.json",
-      "manifestSha256": "1735dde4c0644fd2829b38edf96c8324e0e115f77fd5c9e5e6397097476b8289"
+      "manifestSha256": "e6ac463feba79cb92cd6cdf7f273f513227cd080df9076f9287b25b3efbd9c9e"
     }
   },
   "poseDeformation": {
@@ -1084,9 +1129,9 @@
         "poses": [
           {
             "clip": "Idle_Loop",
-            "maxM": 0.012036,
+            "maxM": 0.012035,
             "maxPx": 0.93,
-            "meanM": 0.000359,
+            "meanM": 0.000355,
             "pose": "idle",
             "timeSeconds": 0.625,
             "worstPrimitive": "trousers/Male_Ranger_Legs#0"
@@ -1095,7 +1140,7 @@
             "clip": "Walk_Loop",
             "maxM": 0.011056,
             "maxPx": 0.85,
-            "meanM": 0.000364,
+            "meanM": 0.00036,
             "pose": "walk",
             "timeSeconds": 0.3333,
             "worstPrimitive": "tunic/Male_Ranger_Arms#0"
@@ -1104,37 +1149,37 @@
             "clip": "Run_Fwd_Loop",
             "maxM": 0.024248,
             "maxPx": 1.87,
-            "meanM": 0.000382,
+            "meanM": 0.000379,
             "pose": "run",
             "timeSeconds": 0.15,
             "worstPrimitive": "trousers/Male_Ranger_Legs#0"
           },
           {
             "clip": "Sword_Regular_A",
-            "maxM": 0.018684,
-            "maxPx": 1.44,
-            "meanM": 0.000417,
+            "maxM": 0.013138,
+            "maxPx": 1.01,
+            "meanM": 0.000418,
             "pose": "strike",
             "timeSeconds": 0.25,
             "worstPrimitive": "tunic/Male_Ranger_Arms#0"
           },
           {
             "clip": "Sword_Regular_A",
-            "maxM": 0.01556,
+            "maxM": 0.01554,
             "maxPx": 1.2,
-            "meanM": 0.000422,
+            "meanM": 0.000413,
             "pose": "contact",
             "timeSeconds": 0.4167,
-            "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+            "worstPrimitive": "trousers/Male_Ranger_Legs#0"
           },
           {
             "clip": "Bow_Aim_Loop",
-            "maxM": 0.013524,
-            "maxPx": 1.04,
-            "meanM": 0.000409,
+            "maxM": 0.017101,
+            "maxPx": 1.32,
+            "meanM": 0.000403,
             "pose": "bow-aim",
             "timeSeconds": 1.25,
-            "worstPrimitive": "tunic/Male_Ranger_Body#1"
+            "worstPrimitive": "tunic/Male_Ranger_Arms#0"
           }
         ],
         "switchDistanceM": 15
@@ -1145,54 +1190,54 @@
         "poses": [
           {
             "clip": "Idle_Loop",
-            "maxM": 0.042497,
-            "maxPx": 1.41,
-            "meanM": 0.002502,
+            "maxM": 0.040581,
+            "maxPx": 1.34,
+            "meanM": 0.00259,
             "pose": "idle",
             "timeSeconds": 0.625,
-            "worstPrimitive": "tunic/Male_Ranger_Body#0"
+            "worstPrimitive": "tunic/Male_Ranger_Arms#0"
           },
           {
             "clip": "Walk_Loop",
-            "maxM": 0.042874,
-            "maxPx": 1.42,
-            "meanM": 0.002529,
+            "maxM": 0.04168,
+            "maxPx": 1.38,
+            "meanM": 0.002606,
             "pose": "walk",
             "timeSeconds": 0.3333,
-            "worstPrimitive": "tunic/Male_Ranger_Body#0"
+            "worstPrimitive": "tunic/Male_Ranger_Arms#0"
           },
           {
             "clip": "Run_Fwd_Loop",
-            "maxM": 0.05,
-            "maxPx": 1.65,
-            "meanM": 0.002573,
+            "maxM": 0.044143,
+            "maxPx": 1.46,
+            "meanM": 0.002645,
             "pose": "run",
             "timeSeconds": 0.15,
             "worstPrimitive": "tunic/Male_Ranger_Arms#0"
           },
           {
             "clip": "Sword_Regular_A",
-            "maxM": 0.05,
-            "maxPx": 1.65,
-            "meanM": 0.002696,
+            "maxM": 0.047981,
+            "maxPx": 1.59,
+            "meanM": 0.00277,
             "pose": "strike",
             "timeSeconds": 0.25,
             "worstPrimitive": "tunic/Male_Ranger_Arms#0"
           },
           {
             "clip": "Sword_Regular_A",
-            "maxM": 0.042906,
-            "maxPx": 1.42,
-            "meanM": 0.002691,
+            "maxM": 0.036006,
+            "maxPx": 1.19,
+            "meanM": 0.002757,
             "pose": "contact",
             "timeSeconds": 0.4167,
-            "worstPrimitive": "tunic/Male_Ranger_Arms#0"
+            "worstPrimitive": "tunic/Male_Ranger_Body#0"
           },
           {
             "clip": "Bow_Aim_Loop",
-            "maxM": 0.034232,
+            "maxM": 0.034234,
             "maxPx": 1.13,
-            "meanM": 0.002596,
+            "meanM": 0.002691,
             "pose": "bow-aim",
             "timeSeconds": 1.25,
             "worstPrimitive": "tunic/Male_Ranger_Body#0"
@@ -1206,7 +1251,7 @@
   "schema": "asset-tooling-composed-look-v1",
   "triangles": [
     30750,
-    15222,
-    6137
+    15220,
+    5996
   ]
 }

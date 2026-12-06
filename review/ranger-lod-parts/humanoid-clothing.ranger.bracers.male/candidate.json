@@ -5,42 +5,42 @@
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.base.glb",
       "role": "clip-library",
-      "sha256": "e79944a1dc8660a3d2381220b62d3d6e4449556a8e35afad5fcff8901b935c04"
+      "sha256": "ee93c97c24e9d123da65c4dc61fb565ca5254cc1157f41a61f02f5252cceb76c"
     },
     {
-      "byteLength": 177208,
+      "byteLength": 175080,
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.bow.glb",
       "role": "clip-library",
-      "sha256": "2295ef723726f454ffdc9dffbf89910203e6bb2d3aa9e96b14ba4c8f5fd44c6c"
+      "sha256": "b618370913f84cbde185b64a0855cd34b3f8c7baf9a6cbf199f342e03ce70575"
     },
     {
       "byteLength": 1152508,
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.strike.glb",
       "role": "clip-library",
-      "sha256": "3d4541afd4e4a6c51d9433a8311ecdd4efebc2926d5716fdbdd2b0d2cbc7f97c"
+      "sha256": "53b55ebd939317740969de8c5131ef287f69562ab7704e27846f48ddac8f680f"
     },
     {
-      "byteLength": 4532,
+      "byteLength": 4535,
       "mediaType": "application/json",
       "path": "evidence/layering.json",
       "role": "evidence",
-      "sha256": "38dea40369a4efc0f63ce895727d2577ecc89507f9f18b2ab4e93ec503cc5449"
+      "sha256": "89e27a8945b1122ce47efc13ebc954a15cf2db7ef74a974c8add4b554b8f0673"
     },
     {
       "byteLength": 1316,
       "mediaType": "application/json",
       "path": "evidence/open-borders.json",
       "role": "evidence",
-      "sha256": "46b239e792437580d2c270e762006dadb2076b297691af7845b24f545702bca1"
+      "sha256": "153fdaddc256f0ff3afe0ed794ee9a3dd474b008904e7ddbc308a10a5779e7fa"
     },
     {
-      "byteLength": 7307,
+      "byteLength": 7306,
       "mediaType": "application/json",
       "path": "evidence/pose-deformation.json",
       "role": "evidence",
-      "sha256": "1c9ef04c333c18445253e930d4466546c30e342d5da9a0b940672d7971ad4067"
+      "sha256": "2f667f0f788e1b649b75a12f23d089920172bbb43b6535478c9c48d4b4304ce9"
     },
     {
       "byteLength": 6219,
@@ -61,21 +61,21 @@
       "mediaType": "model/gltf-binary",
       "path": "lod1.glb",
       "role": "lod",
-      "sha256": "2de6d4a158e21ccb49ce53cfe8905ad1e4df1791b8221487cae134ff6c570e9e"
+      "sha256": "b4809c4a1799be27cfe53c165fca019795610226d0dcfee20e74246a0be27081"
     },
     {
-      "byteLength": 1102156,
+      "byteLength": 1101272,
       "mediaType": "model/gltf-binary",
       "path": "lod2.glb",
       "role": "lod",
-      "sha256": "8e645b308823c974172233b7875e7aa051247072870c1521e5195930c13ef042"
+      "sha256": "a5089df15590a3a4f2c86f981b29719d20e8740fd967acfe296c6d7024026383"
     },
     {
-      "byteLength": 1922,
+      "byteLength": 1923,
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "9a6ad28bdb613bc6d2f77a89aed76da9ca408e679ce0984d8d0aa274eb4abd69"
+      "sha256": "67af9c0651b7996daf9326de2a8d0fec5280fdf48313a031f925e847e4ff58be"
     }
   ],
   "baseline": {
@@ -83,7 +83,7 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "d079dd3be6f1b5989c20ad8688ee5816bf53b1c79e1df735283f1641bea9af8c",
+  "candidateSha256": "262d8d772182e1e03d3283164ea19375e9b2f537dbd2e411937ce7ede82bf5fb",
   "clips": [
     "clips/humanoid.body.male.clips.base.glb",
     "clips/humanoid.body.male.clips.bow.glb",
@@ -97,7 +97,7 @@
   "evidence": {
     "layering": {
       "path": "evidence/layering.json",
-      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment except up to 0.56 px: worst 0.56 px (body lod0, garment lod2, idle+build.heavy)"
+      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment within 0.5 px at every switch: worst 0.48 px (body lod0, garment lod2, idle+build.heavy)"
     },
     "open-borders": {
       "path": "evidence/open-borders.json",
@@ -188,7 +188,7 @@
       ],
       "path": "lod2.glb",
       "switchDistanceM": 35,
-      "triangles": 727,
+      "triangles": 580,
       "vertices": 4000
     }
   ],
@@ -208,11 +208,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "9a6ad28bdb613bc6d2f77a89aed76da9ca408e679ce0984d8d0aa274eb4abd69"
+        "sha256": "67af9c0651b7996daf9326de2a8d0fec5280fdf48313a031f925e847e4ff58be"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "5ffa8dd66e153903c08fec876acd47b44fd50e8f"
+    "revision": "8407664559600bfe3b807ae76181df038b5a98a9"
   },
   "profile": {
     "config": {
@@ -510,17 +510,17 @@
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "54e0a0a13ab15218e7501082a063861d5b8cbc00081cfd2168b0e4d4b5783409"
+      "sha256": "523e08608d3f90e4b6b72c54f579944c1403e69087b30d976cc1bb5a1809d7b2"
     },
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "ca21aaa12197373446f814340a6a4f5149b8054b9b3e38c880642bd6f8fa1c13"
+      "sha256": "b7d7f10c3cfc4f8842cec6d13a8d61277749e455b8b23d91bb3a8e08b72cb0f4"
     },
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "1725c1845239446769fde1cc135a1d56f8a81108bb35d8918429c5188c8e8997"
+      "sha256": "e4f61a1964cd0c5ea1b0332dd9fd1739bdece82acb8cc11bb665310423b974d7"
     }
   ],
   "technicalChecks": [

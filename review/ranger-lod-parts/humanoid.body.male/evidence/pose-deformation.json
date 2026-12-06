@@ -29,11 +29,11 @@
             },
             "body/body.forearms#0": {
               "maxM": 0.00454,
-              "meanM": 0.000585
+              "meanM": 0.000583
             },
             "body/body.hands#0": {
-              "maxM": 0.00176,
-              "meanM": 0.000234
+              "maxM": 0.001705,
+              "meanM": 0.000232
             },
             "body/body.hips#0": {
               "maxM": 0.007109,
@@ -67,7 +67,7 @@
           "clip": "Walk_Loop",
           "maxM": 0.01685,
           "maxPx": 1.3,
-          "meanM": 0.000493,
+          "meanM": 0.000492,
           "pose": "walk",
           "primitives": {
             "body/Eyebrows#0": {
@@ -88,11 +88,11 @@
             },
             "body/body.forearms#0": {
               "maxM": 0.004518,
-              "meanM": 0.000576
+              "meanM": 0.000574
             },
             "body/body.hands#0": {
-              "maxM": 0.00176,
-              "meanM": 0.000233
+              "maxM": 0.001705,
+              "meanM": 0.000231
             },
             "body/body.hips#0": {
               "maxM": 0.006458,
@@ -147,11 +147,11 @@
             },
             "body/body.forearms#0": {
               "maxM": 0.006024,
-              "meanM": 0.000678
+              "meanM": 0.000677
             },
             "body/body.hands#0": {
-              "maxM": 0.00176,
-              "meanM": 0.000234
+              "maxM": 0.001705,
+              "meanM": 0.000232
             },
             "body/body.hips#0": {
               "maxM": 0.012873,
@@ -183,8 +183,8 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.017865,
-          "maxPx": 1.38,
+          "maxM": 0.021136,
+          "maxPx": 1.63,
           "meanM": 0.000629,
           "pose": "strike",
           "primitives": {
@@ -205,12 +205,12 @@
               "meanM": 0.000565
             },
             "body/body.forearms#0": {
-              "maxM": 0.008061,
-              "meanM": 0.000747
+              "maxM": 0.008314,
+              "meanM": 0.000872
             },
             "body/body.hands#0": {
               "maxM": 0.011547,
-              "meanM": 0.000652
+              "meanM": 0.000651
             },
             "body/body.hips#0": {
               "maxM": 0.008212,
@@ -221,7 +221,7 @@
               "meanM": 0
             },
             "body/body.shins#0": {
-              "maxM": 0.009533,
+              "maxM": 0.009534,
               "meanM": 0.000514
             },
             "body/body.thighs#0": {
@@ -229,12 +229,12 @@
               "meanM": 0.001105
             },
             "body/body.torso#0": {
-              "maxM": 0.011719,
-              "meanM": 0.000926
+              "maxM": 0.008914,
+              "meanM": 0.000885
             },
             "body/body.upperarms#0": {
-              "maxM": 0.017865,
-              "meanM": 0.001912
+              "maxM": 0.021136,
+              "meanM": 0.001853
             }
           },
           "timeSeconds": 0.25,
@@ -242,9 +242,9 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.020426,
-          "maxPx": 1.58,
-          "meanM": 0.000637,
+          "maxM": 0.019378,
+          "maxPx": 1.5,
+          "meanM": 0.00062,
           "pose": "contact",
           "primitives": {
             "body/Eyebrows#0": {
@@ -257,19 +257,19 @@
             },
             "body/SuperHero_Male#0": {
               "maxM": 0.002714,
-              "meanM": 0.000311
+              "meanM": 0.00031
             },
             "body/body.feet#0": {
               "maxM": 0.004213,
               "meanM": 0.000581
             },
             "body/body.forearms#0": {
-              "maxM": 0.010893,
-              "meanM": 0.000812
+              "maxM": 0.010703,
+              "meanM": 0.000831
             },
             "body/body.hands#0": {
-              "maxM": 0.011547,
-              "meanM": 0.00065
+              "maxM": 0.011548,
+              "meanM": 0.000647
             },
             "body/body.hips#0": {
               "maxM": 0.007183,
@@ -288,12 +288,12 @@
               "meanM": 0.000989
             },
             "body/body.torso#0": {
-              "maxM": 0.011238,
-              "meanM": 0.000902
+              "maxM": 0.014846,
+              "meanM": 0.000884
             },
             "body/body.upperarms#0": {
-              "maxM": 0.020426,
-              "meanM": 0.002152
+              "maxM": 0.019378,
+              "meanM": 0.001774
             }
           },
           "timeSeconds": 0.4167,
@@ -303,7 +303,7 @@
           "clip": "Bow_Aim_Loop",
           "maxM": 0.019455,
           "maxPx": 1.5,
-          "meanM": 0.000588,
+          "meanM": 0.000589,
           "pose": "bow-aim",
           "primitives": {
             "body/Eyebrows#0": {
@@ -323,12 +323,12 @@
               "meanM": 0.000562
             },
             "body/body.forearms#0": {
-              "maxM": 0.008444,
-              "meanM": 0.000683
+              "maxM": 0.008455,
+              "meanM": 0.00068
             },
             "body/body.hands#0": {
               "maxM": 0.008551,
-              "meanM": 0.000597
+              "meanM": 0.000601
             },
             "body/body.hips#0": {
               "maxM": 0.006848,
@@ -347,7 +347,7 @@
               "meanM": 0.000888
             },
             "body/body.torso#0": {
-              "maxM": 0.008523,
+              "maxM": 0.008529,
               "meanM": 0.000883
             },
             "body/body.upperarms#0": {
@@ -369,7 +369,7 @@
           "clip": "Idle_Loop",
           "maxM": 0.025783,
           "maxPx": 0.85,
-          "meanM": 0.001965,
+          "meanM": 0.001964,
           "pose": "idle",
           "primitives": {
             "body/Eyebrows#0": {
@@ -390,11 +390,11 @@
             },
             "body/body.forearms#0": {
               "maxM": 0.013025,
-              "meanM": 0.002746
+              "meanM": 0.002765
             },
             "body/body.hands#0": {
               "maxM": 0.005747,
-              "meanM": 0.000928
+              "meanM": 0.000919
             },
             "body/body.hips#0": {
               "maxM": 0.025783,
@@ -414,11 +414,11 @@
             },
             "body/body.torso#0": {
               "maxM": 0.018082,
-              "meanM": 0.003814
+              "meanM": 0.003772
             },
             "body/body.upperarms#0": {
               "maxM": 0.024696,
-              "meanM": 0.00442
+              "meanM": 0.004523
             }
           },
           "timeSeconds": 0.625,
@@ -428,7 +428,7 @@
           "clip": "Walk_Loop",
           "maxM": 0.025729,
           "maxPx": 0.85,
-          "meanM": 0.00197,
+          "meanM": 0.001971,
           "pose": "walk",
           "primitives": {
             "body/Eyebrows#0": {
@@ -449,11 +449,11 @@
             },
             "body/body.forearms#0": {
               "maxM": 0.0114,
-              "meanM": 0.002679
+              "meanM": 0.002694
             },
             "body/body.hands#0": {
               "maxM": 0.005747,
-              "meanM": 0.000927
+              "meanM": 0.000918
             },
             "body/body.hips#0": {
               "maxM": 0.025729,
@@ -473,11 +473,11 @@
             },
             "body/body.torso#0": {
               "maxM": 0.017962,
-              "meanM": 0.00372
+              "meanM": 0.003705
             },
             "body/body.upperarms#0": {
               "maxM": 0.022157,
-              "meanM": 0.004557
+              "meanM": 0.004647
             }
           },
           "timeSeconds": 0.3333,
@@ -487,7 +487,7 @@
           "clip": "Run_Fwd_Loop",
           "maxM": 0.029758,
           "maxPx": 0.98,
-          "meanM": 0.002079,
+          "meanM": 0.002081,
           "pose": "run",
           "primitives": {
             "body/Eyebrows#0": {
@@ -508,11 +508,11 @@
             },
             "body/body.forearms#0": {
               "maxM": 0.018932,
-              "meanM": 0.003408
+              "meanM": 0.003436
             },
             "body/body.hands#0": {
               "maxM": 0.005747,
-              "meanM": 0.000926
+              "meanM": 0.000917
             },
             "body/body.hips#0": {
               "maxM": 0.027816,
@@ -532,11 +532,11 @@
             },
             "body/body.torso#0": {
               "maxM": 0.02084,
-              "meanM": 0.004077
+              "meanM": 0.004043
             },
             "body/body.upperarms#0": {
-              "maxM": 0.025566,
-              "meanM": 0.004359
+              "maxM": 0.025567,
+              "meanM": 0.004507
             }
           },
           "timeSeconds": 0.15,
@@ -544,9 +544,9 @@
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.028273,
-          "maxPx": 0.94,
-          "meanM": 0.00244,
+          "maxM": 0.033842,
+          "maxPx": 1.12,
+          "meanM": 0.002447,
           "pose": "strike",
           "primitives": {
             "body/Eyebrows#0": {
@@ -566,12 +566,12 @@
               "meanM": 0.002004
             },
             "body/body.forearms#0": {
-              "maxM": 0.017281,
-              "meanM": 0.00344
+              "maxM": 0.022077,
+              "meanM": 0.003664
             },
             "body/body.hands#0": {
               "maxM": 0.018872,
-              "meanM": 0.002444
+              "meanM": 0.002368
             },
             "body/body.hips#0": {
               "maxM": 0.028273,
@@ -590,22 +590,22 @@
               "meanM": 0.004615
             },
             "body/body.torso#0": {
-              "maxM": 0.021182,
-              "meanM": 0.004062
+              "maxM": 0.022089,
+              "meanM": 0.003957
             },
             "body/body.upperarms#0": {
-              "maxM": 0.019942,
-              "meanM": 0.004572
+              "maxM": 0.033842,
+              "meanM": 0.00518
             }
           },
           "timeSeconds": 0.25,
-          "worstPrimitive": "body/body.hips#0"
+          "worstPrimitive": "body/body.upperarms#0"
         },
         {
           "clip": "Sword_Regular_A",
-          "maxM": 0.035784,
-          "maxPx": 1.18,
-          "meanM": 0.002431,
+          "maxM": 0.030411,
+          "maxPx": 1.01,
+          "meanM": 0.002396,
           "pose": "contact",
           "primitives": {
             "body/Eyebrows#0": {
@@ -618,19 +618,19 @@
             },
             "body/SuperHero_Male#0": {
               "maxM": 0.00616,
-              "meanM": 0.001212
+              "meanM": 0.00121
             },
             "body/body.feet#0": {
               "maxM": 0.012843,
               "meanM": 0.002045
             },
             "body/body.forearms#0": {
-              "maxM": 0.023498,
-              "meanM": 0.003128
+              "maxM": 0.023953,
+              "meanM": 0.003205
             },
             "body/body.hands#0": {
               "maxM": 0.018873,
-              "meanM": 0.002418
+              "meanM": 0.002396
             },
             "body/body.hips#0": {
               "maxM": 0.024737,
@@ -649,12 +649,12 @@
               "meanM": 0.004574
             },
             "body/body.torso#0": {
-              "maxM": 0.024023,
-              "meanM": 0.003924
+              "maxM": 0.020265,
+              "meanM": 0.003674
             },
             "body/body.upperarms#0": {
-              "maxM": 0.035784,
-              "meanM": 0.005318
+              "maxM": 0.030411,
+              "meanM": 0.005119
             }
           },
           "timeSeconds": 0.4167,
@@ -662,9 +662,9 @@
         },
         {
           "clip": "Bow_Aim_Loop",
-          "maxM": 0.032603,
-          "maxPx": 1.08,
-          "meanM": 0.002262,
+          "maxM": 0.033431,
+          "maxPx": 1.11,
+          "meanM": 0.002265,
           "pose": "bow-aim",
           "primitives": {
             "body/Eyebrows#0": {
@@ -677,19 +677,19 @@
             },
             "body/SuperHero_Male#0": {
               "maxM": 0.006161,
-              "meanM": 0.001181
+              "meanM": 0.001183
             },
             "body/body.feet#0": {
               "maxM": 0.012843,
               "meanM": 0.001994
             },
             "body/body.forearms#0": {
-              "maxM": 0.014806,
-              "meanM": 0.002681
+              "maxM": 0.01482,
+              "meanM": 0.002737
             },
             "body/body.hands#0": {
-              "maxM": 0.016967,
-              "meanM": 0.001977
+              "maxM": 0.016464,
+              "meanM": 0.001948
             },
             "body/body.hips#0": {
               "maxM": 0.026496,
@@ -709,11 +709,11 @@
             },
             "body/body.torso#0": {
               "maxM": 0.027328,
-              "meanM": 0.003984
+              "meanM": 0.003987
             },
             "body/body.upperarms#0": {
-              "maxM": 0.032603,
-              "meanM": 0.005823
+              "maxM": 0.033431,
+              "meanM": 0.005973
             }
           },
           "timeSeconds": 1.25,

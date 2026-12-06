@@ -25,45 +25,45 @@
   },
   "pairs": [
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 0,
       "judgedAtM": 3.5,
       "maxPokeM": 0,
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 2758,
+      "samples": 2880,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
     },
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 0,
       "judgedAtM": 15,
-      "maxPokeM": 0.006147,
+      "maxPokeM": 0.006083,
       "maxPokePx": 0.47,
       "outerLevel": 1,
-      "poked": 142,
-      "samples": 2758,
+      "poked": 115,
+      "samples": 2880,
       "unjudged": 0,
       "worstPoint": [
-        0.2819,
-        1.1114,
-        -0.0785
+        -0.1924,
+        1.1291,
+        -0.254
       ],
       "worstSample": "idle+build.heavy"
     },
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 0,
       "judgedAtM": 35,
-      "maxPokeM": 0.016978,
-      "maxPokePx": 0.56,
+      "maxPokeM": 0.014582,
+      "maxPokePx": 0.48,
       "outerLevel": 2,
-      "poked": 426,
-      "samples": 2758,
-      "unjudged": 2,
+      "poked": 362,
+      "samples": 2880,
+      "unjudged": 1,
       "worstPoint": [
         -0.2866,
         1.1198,
@@ -72,74 +72,74 @@
       "worstSample": "idle+build.heavy"
     },
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 1,
       "judgedAtM": 15,
       "maxPokeM": 0,
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 1057,
+      "samples": 1102,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
     },
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 1,
       "judgedAtM": 15,
-      "maxPokeM": 0.006147,
+      "maxPokeM": 0.006083,
       "maxPokePx": 0.47,
       "outerLevel": 1,
-      "poked": 47,
-      "samples": 1057,
+      "poked": 50,
+      "samples": 1102,
       "unjudged": 0,
       "worstPoint": [
-        0.2819,
-        1.1114,
-        -0.0785
+        -0.1924,
+        1.1291,
+        -0.254
       ],
       "worstSample": "idle+build.heavy"
     },
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 1,
       "judgedAtM": 35,
-      "maxPokeM": 0.013017,
-      "maxPokePx": 0.43,
+      "maxPokeM": 0.010514,
+      "maxPokePx": 0.35,
       "outerLevel": 2,
-      "poked": 146,
-      "samples": 1057,
+      "poked": 120,
+      "samples": 1102,
       "unjudged": 1,
       "worstPoint": [
-        0.2607,
-        1.0658,
-        0.3351
+        -0.0563,
+        1.6712,
+        0.1337
       ],
-      "worstSample": "contact"
+      "worstSample": "bow-aim"
     },
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 2,
       "judgedAtM": 35,
       "maxPokeM": 0,
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 409,
+      "samples": 426,
       "unjudged": 0,
       "worstPoint": null,
       "worstSample": null
     },
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 2,
       "judgedAtM": 35,
-      "maxPokeM": 0.002044,
+      "maxPokeM": 0.002022,
       "maxPokePx": 0.07,
       "outerLevel": 1,
       "poked": 16,
-      "samples": 409,
+      "samples": 426,
       "unjudged": 0,
       "worstPoint": [
         -0.0356,
@@ -149,26 +149,26 @@
       "worstSample": "bow-aim"
     },
     {
-      "coveredVertices": 720,
+      "coveredVertices": 719,
       "innerLevel": 2,
       "judgedAtM": 35,
-      "maxPokeM": 0.009333,
-      "maxPokePx": 0.31,
+      "maxPokeM": 0.006529,
+      "maxPokePx": 0.22,
       "outerLevel": 2,
-      "poked": 60,
-      "samples": 409,
+      "poked": 53,
+      "samples": 426,
       "unjudged": 0,
       "worstPoint": [
-        0.1928,
-        1.178,
-        0.3044
+        0.3505,
+        1.0095,
+        0.4376
       ],
-      "worstSample": "strike"
+      "worstSample": "contact"
     }
   ],
   "refinement": {
-    "lockedVertices": 100,
-    "rounds": 4,
+    "lockedVertices": 205,
+    "rounds": 5,
     "stoppedByRatio": false
   },
   "samples": [

@@ -5,21 +5,21 @@
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.base.glb",
       "role": "clip-library",
-      "sha256": "e79944a1dc8660a3d2381220b62d3d6e4449556a8e35afad5fcff8901b935c04"
+      "sha256": "ee93c97c24e9d123da65c4dc61fb565ca5254cc1157f41a61f02f5252cceb76c"
     },
     {
-      "byteLength": 177208,
+      "byteLength": 175080,
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.bow.glb",
       "role": "clip-library",
-      "sha256": "2295ef723726f454ffdc9dffbf89910203e6bb2d3aa9e96b14ba4c8f5fd44c6c"
+      "sha256": "b618370913f84cbde185b64a0855cd34b3f8c7baf9a6cbf199f342e03ce70575"
     },
     {
       "byteLength": 1152508,
       "mediaType": "model/gltf-binary",
       "path": "clips/humanoid.body.male.clips.strike.glb",
       "role": "clip-library",
-      "sha256": "3d4541afd4e4a6c51d9433a8311ecdd4efebc2926d5716fdbdd2b0d2cbc7f97c"
+      "sha256": "53b55ebd939317740969de8c5131ef287f69562ab7704e27846f48ddac8f680f"
     },
     {
       "byteLength": 5491,
@@ -29,11 +29,11 @@
       "sha256": "d33bccec1827bffd5810b11634ae857cc9418a438ae45516e130001be2bbb984"
     },
     {
-      "byteLength": 20234,
+      "byteLength": 20241,
       "mediaType": "application/json",
       "path": "evidence/pose-deformation.json",
       "role": "evidence",
-      "sha256": "20167606923a87cd030883c5a5a910c164fdfb6525a80a9ee346f6fa25e462c1"
+      "sha256": "4218c0e68cb92acfb37897d94b5b109b31cd608fded7715049903d90247a6835"
     },
     {
       "byteLength": 6279,
@@ -54,21 +54,21 @@
       "mediaType": "model/gltf-binary",
       "path": "lod1.glb",
       "role": "lod",
-      "sha256": "02b211c3d0d60fad7d779fe07c8158ef558b91109a818e15764ba77507808eaa"
+      "sha256": "8ce42504637369ba871e8be342f0c65ad768b752265e77a7a36295cdb3916efd"
     },
     {
       "byteLength": 6158044,
       "mediaType": "model/gltf-binary",
       "path": "lod2.glb",
       "role": "lod",
-      "sha256": "ad09904a9b23efc10c3fdc2a6d33af1b8840771c81faa75212e2e01b16f49492"
+      "sha256": "b6ee05d42c04040364c9812be4c08c14a67bfac8504cffe4e546f7f81b92fbe0"
     },
     {
-      "byteLength": 5632,
+      "byteLength": 5630,
       "mediaType": "application/json",
       "path": "receipts/build.json",
       "role": "receipt",
-      "sha256": "1b068d56a12a9930fec8ea1364fa23f1ce50e450b38941cc05d189c0e2beedfe"
+      "sha256": "0154ecdc9e222d594bd05ea146272fdbd89a9780e98f69e862d8ef8edf09ea0e"
     }
   ],
   "baseline": {
@@ -76,7 +76,7 @@
     "sha256": null,
     "source": "release"
   },
-  "candidateSha256": "9519a00958188e5e755a4d0d0fd0dc5c2688b74d95680db23a24c041cc62c78b",
+  "candidateSha256": "8c9516559fdd627557ae836954af300799c5b7fd4407cbbace3afcc10d807694",
   "clips": [
     "clips/humanoid.body.male.clips.base.glb",
     "clips/humanoid.body.male.clips.bow.glb",
@@ -94,7 +94,7 @@
     },
     "pose-deformation": {
       "path": "evidence/pose-deformation.json",
-      "summary": "Over 6 gameplay poses, each level of this part stays within 1.58 px of its LOD0 at the level's switch distance on the 50° camera"
+      "summary": "Over 6 gameplay poses, each level of this part stays within 1.63 px of its LOD0 at the level's switch distance on the 50° camera"
     },
     "socket-alignment": {
       "path": "evidence/socket-alignment.json",
@@ -199,11 +199,11 @@
       {
         "kind": "build-observations",
         "path": "receipts/build.json",
-        "sha256": "1b068d56a12a9930fec8ea1364fa23f1ce50e450b38941cc05d189c0e2beedfe"
+        "sha256": "0154ecdc9e222d594bd05ea146272fdbd89a9780e98f69e862d8ef8edf09ea0e"
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "5ffa8dd66e153903c08fec876acd47b44fd50e8f"
+    "revision": "8407664559600bfe3b807ae76181df038b5a98a9"
   },
   "profile": {
     "config": {
@@ -516,17 +516,17 @@
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "54e0a0a13ab15218e7501082a063861d5b8cbc00081cfd2168b0e4d4b5783409"
+      "sha256": "523e08608d3f90e4b6b72c54f579944c1403e69087b30d976cc1bb5a1809d7b2"
     },
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "ca21aaa12197373446f814340a6a4f5149b8054b9b3e38c880642bd6f8fa1c13"
+      "sha256": "b7d7f10c3cfc4f8842cec6d13a8d61277749e455b8b23d91bb3a8e08b72cb0f4"
     },
     {
       "mediaType": "model/gltf-binary",
       "role": "clip-library-source",
-      "sha256": "1725c1845239446769fde1cc135a1d56f8a81108bb35d8918429c5188c8e8997"
+      "sha256": "e4f61a1964cd0c5ea1b0332dd9fd1739bdece82acb8cc11bb665310423b974d7"
     }
   ],
   "technicalChecks": [

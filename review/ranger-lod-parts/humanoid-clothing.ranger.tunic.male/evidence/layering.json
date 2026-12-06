@@ -33,7 +33,7 @@
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 7675,
+      "samples": 7667,
       "unjudged": 19,
       "worstPoint": null,
       "worstSample": null
@@ -42,11 +42,11 @@
       "coveredVertices": 1070,
       "innerLevel": 0,
       "judgedAtM": 15,
-      "maxPokeM": 0.00376,
+      "maxPokeM": 0.003759,
       "maxPokePx": 0.29,
       "outerLevel": 1,
-      "poked": 45,
-      "samples": 7675,
+      "poked": 47,
+      "samples": 7667,
       "unjudged": 20,
       "worstPoint": [
         -0.0647,
@@ -59,16 +59,16 @@
       "coveredVertices": 1070,
       "innerLevel": 0,
       "judgedAtM": 35,
-      "maxPokeM": 0.021224,
-      "maxPokePx": 0.7,
+      "maxPokeM": 0.02716,
+      "maxPokePx": 0.9,
       "outerLevel": 2,
-      "poked": 823,
-      "samples": 7675,
-      "unjudged": 28,
+      "poked": 824,
+      "samples": 7667,
+      "unjudged": 26,
       "worstPoint": [
-        -0.1287,
-        1.6455,
-        0.2445
+        -0.0893,
+        1.5543,
+        0.6135
       ],
       "worstSample": "bow-aim"
     },
@@ -80,7 +80,7 @@
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 4551,
+      "samples": 4533,
       "unjudged": 7,
       "worstPoint": null,
       "worstSample": null
@@ -92,8 +92,8 @@
       "maxPokeM": 0.003575,
       "maxPokePx": 0.28,
       "outerLevel": 1,
-      "poked": 30,
-      "samples": 4551,
+      "poked": 28,
+      "samples": 4533,
       "unjudged": 7,
       "worstPoint": [
         -0.1365,
@@ -106,16 +106,16 @@
       "coveredVertices": 1070,
       "innerLevel": 1,
       "judgedAtM": 35,
-      "maxPokeM": 0.021224,
-      "maxPokePx": 0.7,
+      "maxPokeM": 0.02716,
+      "maxPokePx": 0.9,
       "outerLevel": 2,
-      "poked": 459,
-      "samples": 4551,
-      "unjudged": 11,
+      "poked": 509,
+      "samples": 4533,
+      "unjudged": 9,
       "worstPoint": [
-        -0.1287,
-        1.6455,
-        0.2445
+        -0.0893,
+        1.5543,
+        0.6135
       ],
       "worstSample": "bow-aim"
     },
@@ -127,7 +127,7 @@
       "maxPokePx": 0,
       "outerLevel": 0,
       "poked": 0,
-      "samples": 2520,
+      "samples": 2508,
       "unjudged": 4,
       "worstPoint": null,
       "worstSample": null
@@ -139,8 +139,8 @@
       "maxPokeM": 0.003575,
       "maxPokePx": 0.12,
       "outerLevel": 1,
-      "poked": 23,
-      "samples": 2520,
+      "poked": 22,
+      "samples": 2508,
       "unjudged": 4,
       "worstPoint": [
         -0.1365,
@@ -153,23 +153,23 @@
       "coveredVertices": 1070,
       "innerLevel": 2,
       "judgedAtM": 35,
-      "maxPokeM": 0.016451,
-      "maxPokePx": 0.54,
+      "maxPokeM": 0.02716,
+      "maxPokePx": 0.9,
       "outerLevel": 2,
-      "poked": 234,
-      "samples": 2520,
-      "unjudged": 8,
+      "poked": 224,
+      "samples": 2508,
+      "unjudged": 6,
       "worstPoint": [
-        0.3361,
-        1.0212,
-        0.4868
+        -0.0893,
+        1.5543,
+        0.6135
       ],
-      "worstSample": "contact"
+      "worstSample": "bow-aim"
     }
   ],
   "refinement": {
-    "lockedVertices": 258,
-    "rounds": 4,
+    "lockedVertices": 253,
+    "rounds": 5,
     "stoppedByRatio": true
   },
   "samples": [
