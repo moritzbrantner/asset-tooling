@@ -123,6 +123,19 @@
         "patch": { "texture": "wool", "colour": "charcoal" }, "leather": { "texture": "leather.dark", "colour": "black" }, "sole": { "texture": "leather.dark", "colour": "black" },
         "metal": { "texture": "iron", "colour": "iron" } },
       "perMesh": { "helm.ironcrest": { "trim": { "texture": "wool.poor", "colour": "madder" } },
-        "plate.cuirass": { "cloth": { "texture": "wool", "colour": "charcoal" } }, "plate.legs": { "cloth": { "texture": "wool", "colour": "charcoal" }, "trim": { "texture": "wool", "colour": "charcoal" } } } }
+        "plate.cuirass": { "cloth": { "texture": "wool", "colour": "charcoal" } }, "plate.legs": { "cloth": { "texture": "wool", "colour": "charcoal" }, "trim": { "texture": "wool", "colour": "charcoal" } } } },
+    { "id": "resident.tanner", "label": "Greyhaven's tanner (#929): heavy leather apron over a shirt and skirt, coif, ankle boots", "meshes": ["commoner.coif", "commoner.shirt", "commoner.skirt", "leather.apron", "footwear.ankleboots"],
+      "zones": { "cloth": { "texture": "linen", "colour": "undyed" }, "trim": { "texture": "linen", "colour": "undyed" }, "lining": { "texture": "linen", "colour": "linen" },
+        "patch": { "texture": "linen.poor", "colour": "straw" }, "leather": { "texture": "leather.dark", "colour": "walnut" }, "sole": { "texture": "leather.dark", "colour": "black" },
+        "metal": { "texture": "iron", "colour": "iron" } },
+      "perMesh": { "leather.apron": { "leather": { "texture": "leather", "colour": "saddle" }, "trim": { "texture": "linen", "colour": "linen" } },
+        "commoner.skirt": { "cloth": { "texture": "wool.poor", "colour": "walnut" }, "trim": { "texture": "wool", "colour": "walnut" } },
+        "commoner.coif": { "cloth": { "texture": "linen.fine", "colour": "undyed" } } } },
+    { "id": "resident.smith", "label": "Greyhaven's smith (#929): heavy leather apron over a shirt and trousers, ankle boots", "meshes": ["commoner.shirt", "leather.apron", "ranger.trousers", "footwear.ankleboots"],
+      "zones": { "cloth": { "texture": "linen.poor", "colour": "ash" }, "trim": { "texture": "linen", "colour": "charcoal" }, "lining": { "texture": "linen", "colour": "linen" },
+        "patch": { "texture": "wool.poor", "colour": "walnut" }, "leather": { "texture": "leather.dark", "colour": "black" }, "sole": { "texture": "leather.dark", "colour": "black" },
+        "metal": { "texture": "iron", "colour": "iron" } },
+      "perMesh": { "leather.apron": { "leather": { "texture": "leather.dark", "colour": "tan" }, "trim": { "texture": "linen", "colour": "undyed" } },
+        "ranger.trousers": { "cloth": { "texture": "wool", "colour": "charcoal" } } } }
   ]
 }
