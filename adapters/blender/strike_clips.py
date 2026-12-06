@@ -519,8 +519,10 @@ STRIKES = {
         (.2, {"g": (-.22, .02, 1.07), "b": (.15, -.96, .2), "yaw": -15, "pitch": 3, "neck": 4}),
         (.42, {"g": (-.26, .14, 1.04), "b": (.14, -.96, .2), "yaw": -22, "pitch": -2, "neck": 4}),
         (.49, {"g": (-.19, -.16, 1.1), "b": (.12, -.98, .14), "yaw": -2, "pitch": 6, "neck": 4}),
-        (.55, {"g": (-.16, -.66, 1.18), "b": (.08, -.99, .08), "yaw": 10, "pitch": 14, "neck": 4}),
-        (.66, {"g": (-.16, -.64, 1.17), "b": (.08, -.99, .08), "yaw": 9, "pitch": 13, "neck": 4}),
+        # #918: on the stride the right hand drives the butt only to the chest, 30 cm short of a straight arm, which
+        # no wrist can hold along the shaft; the thrust reaches 1.78 m (was 1.97).
+        (.55, {"g": (-.16, -.36, 1.18), "b": (.08, -.99, .08), "yaw": 10, "pitch": 14, "neck": 4}),
+        (.66, {"g": (-.16, -.34, 1.17), "b": (.08, -.99, .08), "yaw": 9, "pitch": 13, "neck": 4}),
         (.86, {"g": (-.2, -.1, 1.1), "b": (.14, -.96, .22), "yaw": -11, "pitch": 5, "neck": 4}),
         (1, {"g": (-.2, -.12, 1.1), "b": (.14, -.96, .22), "yaw": -12, "pitch": 4, "neck": 4}),
     ]},
@@ -635,10 +637,12 @@ STRIKES = {
         (.3, {"g": (-.2, .19, 1.01), "b": (.12, -.97, .2), "yaw": -18, "pitch": 6, "neck": 4, "hy": -13, "py": .05, "pz": -.05}),
         (.37, {"g": (-.19, -.18, 1.06), "b": (.1, -.98, .16), "yaw": -6, "pitch": 8, "neck": 4, "hy": 0, "hp": 2, "py": -.07, "pz": -.06,
                "ly": -.12, "lz": .05, "rh": 14}),
-        (.43, {"g": (-.17, -.64, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.2, "pz": -.09,
-               "ly": -.26, "lz": 0, "rh": 26}),
-        (.54, {"g": (-.17, -.66, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.21, "pz": -.09,
-               "ly": -.26, "rh": 26}),
+        # #918: the lunge goes 10 cm deeper and the right hand stays 10 cm further back, so the elbow stays bent and the
+        # wrist holds the shaft across the fist (a straight arm along the shaft is past any wrist); 10 cm less reach.
+        (.43, {"g": (-.17, -.54, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.3, "pz": -.09,
+               "ly": -.36, "lz": 0, "rh": 26}),
+        (.54, {"g": (-.17, -.56, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.3, "pz": -.09,
+               "ly": -.36, "rh": 26}),
         (.72, {"g": (-.16, -.06, 1.1), "b": (.16, -.96, .2), "yaw": -8, "pitch": 9, "neck": 4, "hy": -1, "hp": 2, "py": -.05, "pz": -.04,
                "ly": -.1, "lz": .04, "rh": 6}),
         (.86, {"g": (-.15, .04, 1.1), "b": (.18, -.95, .22), "yaw": -12, "pitch": 10, "neck": 4, "hy": 0, "hp": 0, "py": 0, "pz": -.02,
@@ -656,10 +660,12 @@ STRIKES = {
         (.37, {"g": (-.24, .26, .9), "b": (.06, -.96, .27), "yaw": -22, "pitch": -1, "hy": -28, "hp": -4, "py": .11, "pz": -.08}),
         (.45, {"g": (-.21, -.23, 1.03), "b": (.06, -.96, .27), "yaw": -4, "pitch": 6, "hy": 0, "hp": 3, "py": -.14, "pz": -.09,
                "ly": -.28, "lz": .06, "rh": 22}),
-        (.52, {"g": (-.17, -.85, 1.21), "b": (.06, -.96, .27), "yaw": 8, "pitch": 12, "hy": 18, "hp": 10, "py": -.34, "pz": -.13,
-               "ly": -.5, "lz": 0, "rh": 35}),
-        (.63, {"g": (-.17, -.9, 1.22), "b": (.06, -.96, .27), "yaw": 8, "pitch": 13, "hy": 18, "hp": 11, "py": -.35, "pz": -.14,
-               "ly": -.5, "rh": 35}),
+        # #918: the lunge goes 10 cm deeper and the right hand stays 10 cm further back, so the elbow stays bent and the
+        # wrist holds the shaft across the fist (a straight arm along the shaft is past any wrist); 10 cm less reach.
+        (.52, {"g": (-.17, -.75, 1.21), "b": (.06, -.96, .27), "yaw": 8, "pitch": 12, "hy": 18, "hp": 10, "py": -.44, "pz": -.13,
+               "ly": -.6, "lz": 0, "rh": 35}),
+        (.63, {"g": (-.17, -.8, 1.22), "b": (.06, -.96, .27), "yaw": 8, "pitch": 13, "hy": 18, "hp": 11, "py": -.44, "pz": -.14,
+               "ly": -.6, "rh": 35}),
         (.78, {"g": (-.17, -.12, 1.18), "b": (.14, -.97, .2), "yaw": -6, "pitch": 9, "hy": -2, "hp": 2, "py": -.1, "pz": -.06,
                "ly": -.2, "lz": .04, "rh": 8}),
         (.86, {"g": (-.15, .04, 1.1), "b": (.18, -.95, .22), "yaw": -12, "pitch": 10, "hy": 0, "py": 0, "pz": -.02,

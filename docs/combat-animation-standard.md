@@ -292,10 +292,12 @@ The capsules are coarse, so each clip was also scanned on the posed body mesh of
 
 The figure build keeps every clip inside the rig's [joint limits](humanoid-joint-limits.md) (#914). The strikes had reached their weapon's angle by bending the wrist far past its range, so limiting them turned the weapons, and 16 of the 42 strikes the build test holds to this standard newly put the weapon into the body (`Staff_Jump_Strike` already did). The recipe now solves each arm inside the limits: the shoulder, the elbow and the forearm's twist carry the weapon's angle and the wrist stays in its range, and only where that is not enough does the hand turn about the weapon's own line (the weapon stays exactly where its key puts it; a blade then leads with its edge turned a little). Each clip is planned over its frames so the arm moves smoothly instead of jumping between two solutions from one frame to the next, which a game interpolating between the frames would swing through.
 
-Five clips needed their keys re-authored, each keeping its family's style; every other clip keeps its weapon frames, timing and contacts:
+Eight strikes and the crossbow reload needed their keys re-authored, each keeping its family's style; every other clip keeps its weapon frames, timing and contacts:
 
 | Clip | Change |
 | --- | --- |
+| `Spear_Thrust_A`, `Spear_Thrust_B` | The spear lies across the fist, so no wrist holds it along a straight arm: at full reach the lunge goes 10 cm deeper (the lead foot 10 cm further out) and the right hand stays 10 cm further back, the elbow still bent. The point reaches 10 cm less (1.92 and 2.10 m). |
+| `Spear_Run_Strike` | Without a lunge on the stride, the right hand drives the butt only to the chest, 30 cm short of a straight arm; the point reaches 1.78 m (was 1.97). |
 | `TwoHand_Swing_A` | The low hold after the blow: the hands 8 cm higher, the head 20° nearer the centre line and the chest turned 10° less, so the right wrist holds the haft. |
 | `TwoHand_Run_Strike` | The follow-through: the head carried on low a little to the left and swung out less far, as the arms haul it round. |
 | `Staff_Run_Strike` | The sweep rises: the staff comes round steep with the right hand further out and ahead, so its foot passes low before the right knee instead of through the hips. The contact's grip moves 6 cm out and 4 cm ahead. |
