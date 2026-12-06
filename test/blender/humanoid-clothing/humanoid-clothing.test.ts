@@ -75,6 +75,13 @@ test("every mmorpg class outfit and the drop armour are library meshes, at most 
     const slots = new Set(items.get(drop)!.meshes.map((mesh) => slotOf.get(mesh)));
     for (const slot of ["helm", "chest", "shoulders", "legs", "boots"]) assert.ok(slots.has(slot), `${drop}: ${slot}`);
   }
+  // #928: the residents' headwear (straw hat, kettle hat, Ironcrest helm), each worn in a resident's outfit.
+  for (const [id, helm] of [["resident.farmer", "hat.straw"], ["resident.watch", "helm.kettle"], ["resident.redbrand.brute", "helm.ironcrest"]] as const) {
+    const outfit = items.get(id);
+    assert.ok(outfit?.meshes.includes(helm) && slotOf.get(helm) === "helm", `${id} wears ${helm}`);
+    const slots = outfit.meshes.map((mesh) => slotOf.get(mesh)!);
+    assert.equal(new Set(slots).size, slots.length, `${id}: one mesh per slot`);
+  }
   // One mesh, many looks: the robe, the tabard and the plates are each worn by more than one outfit.
   for (const mesh of ["robe", "tabard", "plate.pauldrons", "plate.cuirass"]) {
     assert.ok(examples.items.filter((item: { meshes: string[] }) => item.meshes.includes(mesh)).length >= 2, mesh);
