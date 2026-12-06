@@ -26,7 +26,13 @@
     "greyhaven-wildlife": { "facets": ["skinned"] },
     "hair-kit": {
       "facets": ["modular-equipment", "skinned"],
-      "attachment": { "nodes": ["Head"], "rule": "Hangs from the figure's head.hair socket (a hairstyle) or head.armor socket (facial hair), which lands on the piece's Head joint (docs/hair-kit.md)" }
+      "attachment": { "nodes": ["Head"], "rule": "Hangs from the figure's head.hair socket (a hairstyle) or head.armor socket (facial hair), which lands on the piece's Head joint (docs/hair-kit.md)" },
+      "reference": {
+        "default": { "asset": "humanoid.body.male", "path": "review/ranger-lod-parts/humanoid.body.male/lod0.glb" },
+        "hair-1": { "asset": "humanoid.body.male", "path": "review/ranger-lod-parts/humanoid.body.male/lod0.glb" },
+        "hair-2": { "asset": "humanoid.body.male", "path": "review/ranger-lod-parts/humanoid.body.male/lod0.glb" },
+        "female": { "asset": "humanoid.body.female", "path": "review/reference-models/humanoid.body.female/lod0.glb" }
+      }
     },
     "humanoid-body-female": { "facets": ["skinned"] },
     "humanoid-body-male": { "facets": ["skinned"] },
@@ -65,7 +71,11 @@
     "strike-effects": { "unsupported": "Effect meshes and sequences driven by the game's effect presenter, not stand-alone models" },
     "textured-hair-kit": {
       "facets": ["modular-equipment", "skinned"],
-      "attachment": { "nodes": ["Head"], "rule": "Hangs from the figure's head.hair socket, which lands on the piece's Head joint (docs/textured-hair-kit.md)" }
+      "attachment": { "nodes": ["Head"], "rule": "Hangs from the figure's head.hair socket, which lands on the piece's Head joint (docs/textured-hair-kit.md)" },
+      "reference": {
+        "male": { "asset": "humanoid.body.male", "path": "review/ranger-lod-parts/humanoid.body.male/lod0.glb" },
+        "female": { "asset": "humanoid.body.female", "path": "review/reference-models/humanoid.body.female/lod0.glb" }
+      }
     },
     "wolf-den": { "facets": ["static-scenery"] },
     "woodland-bushes": { "facets": ["static-scenery", "vegetation"] },
