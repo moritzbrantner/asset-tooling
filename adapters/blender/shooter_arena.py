@@ -36,6 +36,7 @@ PARTS = (
     "arena.ramp", "arena.ramp-tall", "arena.walkway", "arena.support", "arena.pillar", "arena.jump-pad", "arena.container",
     "arena.generator", "arena.pipes", "arena.hull-deck", "arena.hull-shoulder", "arena.hull-side", "arena.hull-rib", "arena.hull-mast",
     "arena.assembly-cradle", "arena.assembly-arm", "arena.conveyor", "arena.crane-head", "arena.railing",
+    "arena.engine-nozzles", "arena.bridge-canopy", "arena.docking-clamp", "arena.hull-side-marked",
 )
 BROKEN = ("arena.door", "arena.cover-low", "arena.barrier", "arena.crate")
 
@@ -921,6 +922,78 @@ def railing(m):
     m.box((-1, 0, -0.015), (1, 0.15, 0.015), "hazard")
 
 
+def bell(m, centre, r0, r1, length, sides, cell, cap):
+    """A thruster bell along +z: a frustum from radius ``r0`` at ``centre`` to ``r1`` at its exit, capped."""
+    ring0, ring1 = [], []
+    for s in range(sides):
+        t = 2 * math.pi * (s + 0.5) / sides
+        ring0.append((centre[0] + math.cos(t) * r0, centre[1] + math.sin(t) * r0, centre[2]))
+        ring1.append((centre[0] + math.cos(t) * r1, centre[1] + math.sin(t) * r1, centre[2] + length))
+    mid = (centre[0], centre[1], centre[2] + length / 2)
+    for s in range(sides):
+        m.poly([ring0[s], ring0[(s + 1) % sides], ring1[(s + 1) % sides], ring1[s]], cell, TILED, outward=mid)
+    m.poly(ring0, cell, TILED, outward=mid)
+    m.poly(ring1, cap, TILED, outward=mid)
+
+
+NOZZLES = ((-1.0, 1.0), (1.0, 1.0), (-1.0, 3.0), (1.0, 3.0))  # the bells' centres (x, y)
+
+
+def engine_nozzles(m):
+    """An engine nozzle cluster for a hull's stern, 4 x 2 m and 4 m high: four steel thruster bells pointing +Z with
+    sooty exits and steel rims, on throat housings in a dark thrust frame on a skid. Its back (-z) goes against a hull's
+    end plates."""
+    m.box((-2, 0, -1), (2, 4, -0.8), "hull-dark", {"+z": "gunmetal"})
+    m.box((-2, 0, -0.8), (2, 0.15, 1), "gunmetal", skip=("-y",))
+    for x0, x1 in ((-2, -1.9), (1.9, 2)):
+        m.box((x0, 0.15, -0.8), (x1, 4, -0.2), "hull")
+    m.box((-1.9, 3.9, -0.8), (1.9, 4, -0.2), "hull")
+    m.box((-1.9, 1.95, -0.8), (1.9, 2.05, -0.3), "gunmetal")
+    for x, y in NOZZLES:
+        m.cylinder((x, y, -0.8), "z", 0.48, 0.25, 16, "gunmetal")
+        bell(m, (x, y, -0.55), 0.4, 0.82, 1.49, 16, "steel", "scorch")
+        m.cylinder((x, y, 0.88), "z", 0.85, 0.06, 16, "gunmetal", cap="scorch", detail=True)
+    for sx in (-1, 1):  # hazard strips on the frame's side posts
+        m.box((min(sx * 1.9, sx * 2), 0.5, -0.2), (max(sx * 1.9, sx * 2), 3.5, -0.18), "hazard", detail=True)
+
+
+def bridge_canopy(m):
+    """A 4 m bridge window band for the top of a 2 m hull side plate (or a deck's edge), 90 cm high: a hull-white sill,
+    dark glass sloping back from the front (+Z) under a gunmetal brow, mullions every 80 cm and a lit strip under the
+    glass."""
+    m.prism("x", [(-0.25, 0), (0.24, 0), (0.24, 0.3), (-0.25, 0.3)], -2, 2, "hull")
+    m.prism("x", [(-0.25, 0.3), (0.22, 0.3), (0.0, 0.84), (-0.25, 0.84)], -2, 2, "hull-dark", caps="hull")
+    m.box((-2, 0.84, -0.25), (2, 0.9, 0.04), "gunmetal")
+    for i in range(5):  # mullions every 80 cm, centred on the glass
+        x = -1.6 + i * 0.8 - 0.025
+        slanted(m, (0.22, 0.3), (0.0, 0.84), 0.05, x, x + 0.05, "gunmetal")
+    m.box((-1.95, 0.2, 0.24), (1.95, 0.25, 0.25), "glow", detail=True)
+
+
+def docking_clamp(m):
+    """A dock-side clamp, 2 x 2 m and 4 m high, reaching toward a hull's side (+Z): a hazard-banded base, a dark tower,
+    an arm over the top with a padded clamp jaw at its end, a hydraulic ram under the arm and a beacon."""
+    m.box((-1, 0, -1), (1, 0.6, 1), "gunmetal", {"+y": "deck", "+z": "hazard", "-z": "hazard"}, skip=("-y",))
+    m.box((-0.5, 0.6, -0.95), (0.5, 3.2, -0.15), "panel-dark", {"+z": "panel"})
+    m.box((-0.35, 3.0, -0.95), (0.35, 3.6, 0.8), "steel")
+    m.box((-0.6, 2.4, 0.8), (0.6, 4.0, 1.0), "hazard", {"+z": "hull-dark"})
+    slanted(m, (-0.15, 1.2), (0.6, 3.0), 0.16, -0.1, 0.1, "steel")
+    m.cylinder((0, 3.6, -0.55), "y", 0.08, 0.2, 8, "glow-warn")
+    for sx in (-1, 1):
+        m.box((min(sx * 0.5, sx * 0.53), 1.0, -0.8), (max(sx * 0.5, sx * 0.53), 2.8, -0.3), "vent", mode=FIT, detail=True)
+
+
+def hull_side_marked(m):
+    """The hull side plate with a livery: a steel-blue band along its upper course and a registration block, so two ships
+    built from the same plates read apart."""
+    hull_side(m)
+    m.box((-1.94, 1.3, 0.22), (1.94, 1.62, 0.235), "container")
+    m.box((-1.94, 1.66, 0.22), (1.94, 1.7, 0.235), "glow-warn", detail=True)
+    for i, (h, w) in enumerate(((0.36, 0.06), (0.24, 0.06), (0.36, 0.14), (0.36, 0.06), (0.18, 0.06))):
+        x = 0.9 + i * 0.18
+        m.box((x, 0.3, 0.22), (x + w, 0.3 + h, 0.235), "hull-dark", detail=True)
+
+
 def floor(m):
     m.box((-1, -0.1, -1), (1, 0, 1), "panel-dark", {"+y": "deck"}, skip=("-y",))
 
@@ -945,6 +1018,8 @@ BUILDERS = {
     "arena.hull-deck": hull_deck, "arena.hull-shoulder": hull_shoulder, "arena.hull-side": hull_side, "arena.hull-rib": hull_rib, "arena.hull-mast": hull_mast,
     "arena.assembly-cradle": assembly_cradle, "arena.assembly-arm": assembly_arm, "arena.conveyor": conveyor, "arena.crane-head": crane_head,
     "arena.railing": railing,
+    "arena.engine-nozzles": engine_nozzles, "arena.bridge-canopy": bridge_canopy, "arena.docking-clamp": docking_clamp,
+    "arena.hull-side-marked": hull_side_marked,
 }
 
 # Each module's placement box (glTF min, max), as the build script's MODULES declares it.
@@ -963,6 +1038,8 @@ BOXES = {
     "arena.hull-rib": ((-2, 0, -T), (2, 0.8, T)), "arena.hull-mast": ((-0.5, 0, -0.5), (0.5, 3, 0.5)),
     "arena.assembly-cradle": ((-1, 0, -1), (1, 2, 1)), "arena.assembly-arm": ((-1, 0, -1), (1, 2.3, 1)), "arena.conveyor": ((-1, 0, -0.6), (1, 1, 0.6)),
     "arena.crane-head": ((-1.5, 0, -0.45), (3.6, 2.3, 0.45)), "arena.railing": ((-1, 0, -0.05), (1, 1.1, 0.05)),
+    "arena.engine-nozzles": ((-2, 0, -1), (2, 4, 1)), "arena.bridge-canopy": ((-2, 0, -0.25), (2, 0.9, 0.25)),
+    "arena.docking-clamp": ((-1, 0, -1), (1, 4, 1)), "arena.hull-side-marked": ((-2, 0, -0.25), (2, 2, 0.25)),
 }
 
 

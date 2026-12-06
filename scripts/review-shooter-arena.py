@@ -27,7 +27,7 @@ ADAPTERS = os.path.join(ROOT, "adapters", "blender")
 PANEL = (960, 540)
 FOV_Y, DISTANCE, SHOULDER, LIFT, EYE = 1.2, 3.5, 0.6, 0.3, 1.65
 # Where each composition stands in the review scene (metres along Blender X), so they never see each other.
-OFFSET = {"yard": 0.0, "heights": 60.0, "cover": 120.0, "hull": 180.0, "works": 240.0}
+OFFSET = {"yard": 0.0, "heights": 60.0, "cover": 120.0, "hull": 180.0, "works": 240.0, "drydock": 300.0}
 
 
 def arguments():
@@ -273,6 +273,17 @@ def sheets(descriptor, out, only):
         aim(scene, b((9, 9, 11), "works"), b((1, 2, -1), "works"))
         panels.append(render(os.path.join(out, "_panel.png")))
         sheet(panels, 2, os.path.join(out, "works.jpg"))
+    # The drydock (#839): along the marked hull wall toward the nozzles; at the stern, into the bells; under the clamp up
+    # at the bridge canopy; an overview.
+    if want("drydock"):
+        panels = [
+            shot((-6, 0, 4), (4, 1.5, 0), "drydock"),
+            shot((8, 0, 4), (5, 2, 0), "drydock"),
+            shot((-1, 0, 6), (0, 4.5, 0), "drydock", pitch=0.3),
+        ]
+        aim(scene, b((-9, 8, 10), "drydock"), b((1, 2, 0), "drydock"))
+        panels.append(render(os.path.join(out, "_panel.png")))
+        sheet(panels, 2, os.path.join(out, "drydock.jpg"))
     # Every composition from above, then every module and variant in a row, close.
     if want("overview"):
         panels = []

@@ -59,8 +59,12 @@ ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shooter-arena.ts [--text
 | `arena.conveyor` | 2 × 1 × 1.2 | 310 / 146 | `conveyor` (walkable) | A 2 m straight conveyor section along x (#838), 1 m high: a belt over end rollers between side frames on two leg frames. Sections chain end to end along x. |
 | `arena.crane-head` | 5.1 × 2.3 × 0.9 | 1,000 / – | `slew`, `cab`, `counterweight`, `jib`, `apex`, `hook` (blocked) | A gantry crane head (#838) for the top of `arena.hull-mast` (its origin on the mast's top, 3 m up): a slewing collar, a cab, a 3.6 m box-truss jib toward +X with a counterweight behind, and a trolley with its hook block (anchor `hook`). Beyond the mast's 1 m foot nothing hangs lower than 50 cm above the mast top, so on a 5 m tower everything reaching over it stays above 8.5 m. |
 | `arena.railing` | 2 × 1.1 × 0.1 | 112 / – | `railing` (blocked, optional) | A 2 m walkway railing along x (#838), 1.1 m high: posts every metre, top and mid rails, a hazard kick plate. Sections chain along x; Shooter decides whether to place its proxy. |
+| `arena.engine-nozzles` | 4 × 4 × 2 | 1,852 / – | `engine-nozzles` (blocked) | An engine nozzle cluster for a hull's stern (#839): four steel thruster bells pointing +Z with sooty exits in a dark thrust frame on a skid. Its back (−z) goes against a hull's end plates or a stern deck's end. |
+| `arena.bridge-canopy` | 4 × 0.9 × 0.5 | 196 / – | `sill` (blocked, 30 cm) | A bridge window band (#839) for the top of a 2 m hull side plate or a deck's edge: dark glass sloping back from the front (+Z) under a gunmetal brow, mullions and a lit strip. Low collision: only its sill. |
+| `arena.docking-clamp` | 2 × 4 × 2 | 222 / – | `docking-clamp` (blocked) | A dock-side clamp (#839): a hazard-banded base, a dark tower, an arm over the top with a padded jaw reaching toward a hull's side (+Z), a hydraulic ram and a beacon. |
+| `arena.hull-side-marked` | 4 × 2 × 0.5 | 324 / 72 | `hull` (blocked) | The hull side plate with a livery (#839): a steel-blue band along its upper course and a registration block. Built from the same plates, a ship in plain plates and one in marked plates read apart. |
 
-The numbers are from the build of 2026-11-14 (the assembly props' from 2026-12-07); the descriptor carries the measured values of each build. The cost is one material, four 2048 px KTX2 textures (22.4 MB of texture memory) and a 2.1 MB download, against the release budget of 1 material, 24 MB and 2.4 MB (`releases/shooter-arena.json`).
+The numbers are from the build of 2026-11-14 (the assembly and drydock props' from 2026-12-07); the descriptor carries the measured values of each build. The cost is one material, four 2048 px KTX2 textures (22.4 MB of texture memory) and a 2.4 MB download (with the assembly and drydock props), against the release budget of 1 material, 24 MB and 2.4 MB (`releases/shooter-arena.json`).
 
 Broken variants (`broken`) keep their module's key, box, origin and placement:
 
@@ -135,6 +139,7 @@ A consumer reads a module with `readAssetBundleGltf(dir, manifest, "arena.<name>
 | `cover` | Destruction: low cover, a barrier, crates and a doorway's door, each intact beside its broken variant at the same placement. |
 | `hull` | Shipyard: the 12 m hull section above on a drydock floor. |
 | `works` | Assembly works (#838, shooter#152): an assembly cradle with the arm reaching into it, a conveyor line leading away, a 3 m walkway with railings over both, and a 5 m crane tower of platform blocks with the hull mast and the crane head on top, its jib reaching back over the line. |
+| `drydock` | Drydock (#839, shooter#153): a two-course hull wall whose lower course is the marked livery plate, the bridge canopy on top, the engine nozzle cluster against its stern end and a docking clamp reaching toward its side. |
 
 `test/shooter-arena.test.ts` checks that they use every module and variant, that their proxies never overlap, that every item rests on the ground or meets another face to face, and that they turn into integer Shooter pieces.
 
@@ -170,6 +175,7 @@ Every panel except the overviews is at Shooter's third-person camera (`camera.rs
 - `cover.jpg`: the intact and broken lanes, each piece beside its broken twin, and the intact and broken doors;
 - `hull.jpg`: on the hull deck between the ribs and the mast; from the drydock floor up at the shoulder; along the deck; an overview;
 - `works.jpg` (#838): at the cradle with the arm reaching in; down the conveyor line; from the walkway over the cradle; up at the crane head from the tower's foot; an overview;
+- `drydock.jpg` (#839): along the marked hull wall toward the nozzles; at the stern into the bells; under the clamp up at the bridge canopy; an overview;
 - `overview.jpg`: every composition from above; `modules.jpg`: every module, variant and `lod1`.
 
 Shooter has no approved style capture yet; a passing test is not visual approval.

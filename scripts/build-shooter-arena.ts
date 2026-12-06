@@ -145,6 +145,14 @@ export const ARENA_MODULES: readonly Module[] = [
     extras: { anchors: [{ name: "hook", kind: "crane-hook", position: [2.76, 0.5, 0] }] },
   },
   { ...whole("arena.railing", "prop", [-1, 0, -0.05], [1, 1.1, 0.05], "blocked", "A 2 m walkway railing along x, 1.1 m high, for a walkway deck's edge; sections chain along x. Its proxy is optional: Shooter decides whether to place it."), kind: "prop" },
+  { ...whole("arena.engine-nozzles", "prop", [-2, 0, -1], [2, 4, 1], "blocked", "An engine nozzle cluster for a hull's stern (#839), 4 x 2 m and 4 m high: four thruster bells pointing +Z in a thrust frame. Its back (-z) goes against a hull's end plates; one plain box proxy."), kind: "prop" },
+  {
+    key: "arena.bridge-canopy", category: "prop", kind: "prop", box: { min: [-2, 0, -0.25], max: [2, 0.9, 0.25] }, origin: "base-center",
+    proxies: [box("sill", "blocked", [-2, 0, -0.25], [2, 0.3, 0.25])],
+    note: "A 4 m bridge window band (#839), 90 cm high, for the top of a 2 m hull side plate or a deck's edge: dark glass sloping back from the front (+Z) under a brow. Low collision: only its 30 cm sill.",
+  },
+  { ...whole("arena.docking-clamp", "prop", [-1, 0, -1], [1, 4, 1], "blocked", "A dock-side clamp (#839), 2 x 2 m and 4 m high, its arm and jaw reaching toward a hull's side (+Z); one box proxy."), kind: "prop" },
+  whole("arena.hull-side-marked", "hull", [-2, 0, -0.25], [2, 2, 0.25], "blocked", "The 4 x 2 m hull side plate with a livery (#839): a steel-blue band along its upper course and a registration block, so two ships built from the same plates read apart."),
 ];
 
 export const ARENA_KEYS = ARENA_MODULES.map((module) => module.key);
@@ -321,6 +329,17 @@ export const ARENA_COMPOSITIONS: Readonly<Record<string, { note: string; items: 
       ...[-5, -3, -1, 1].flatMap((x) => [item("arena.railing", [x, 3, 1.95]), item("arena.railing", [x, 3, -1.95])]),
       item("arena.platform", [5, 0, -4]), item("arena.platform", [5, 2, -4]), item("arena.platform-half", [5, 4, -4]),
       item("arena.hull-mast", [5, 5, -4]), item("arena.crane-head", [5, 8, -4], 180),
+    ],
+  },
+  drydock: {
+    note: "Drydock (#839, shooter#153): a two-course hull wall, its lower course the marked livery plate, with the bridge canopy on top, the engine nozzle cluster against its stern end and a docking clamp reaching toward its side.",
+    items: [
+      ...floor(-8, 8, -6, 6),
+      item("arena.hull-side-marked", [-2, 0, 0]), item("arena.hull-side-marked", [2, 0, 0]),
+      item("arena.hull-side", [-2, 2, 0]), item("arena.hull-side", [2, 2, 0]),
+      item("arena.bridge-canopy", [-2, 4, 0]), item("arena.bridge-canopy", [2, 4, 0]),
+      item("arena.engine-nozzles", [5, 0, 0], 90),
+      item("arena.docking-clamp", [0, 0, 3], 180),
     ],
   },
 };
