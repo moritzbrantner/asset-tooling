@@ -315,7 +315,7 @@ Eight strikes and the crossbow reload needed their keys re-authored, each keepin
 | `Dagger_Run_Strike` | 4.3 cm into the right thigh | 3.4 cm clear; 5.7× |
 | `Staff_Run_Strike` | 13.0 cm into the torso | 0.3 cm into the right thigh (within the 2 cm tolerance); 6.2× |
 | `Staff_Jump_Strike` | 2.8 cm into the head | 4.6 cm clear; 12.8× |
-| `Spear_Run_Strike` | 13.3 cm into the torso | 2.8 cm clear; 31.6× |
+| `Spear_Run_Strike` | 13.3 cm into the torso | 2.8 cm clear; 6.8× |
 | `Spear_Jump_Strike` | 4.5 cm into the torso | 0.8 cm clear; 12.7× |
 | `TwoHand_Swing_A` | 11.3 cm into the torso | 1.3 cm into the torso (within tolerance); 4.8× |
 | `TwoHand_Swing_C` | 8.5 cm into the torso | 1.7 cm clear; 6.8× |
