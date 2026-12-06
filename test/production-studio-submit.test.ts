@@ -239,6 +239,25 @@ test("garments are submitted with the body they are worn on as a reference model
   assert.deepEqual(own.studio, plain.studio);
 });
 
+test("hairstyles and beards are submitted with the body of the head they are fitted to (mmorpg#1622)", async () => {
+  const profiles = await readProfiles(ROOT);
+  const male = "humanoid.body.male", female = "humanoid.body.female";
+  const fits: [string, string, string][] = [
+    ["hair-kit", "default", male], ["hair-kit", "hair-1", male], ["hair-kit", "hair-2", male], ["hair-kit", "female", female],
+    ["textured-hair-kit", "male", male], ["textured-hair-kit", "female", female],
+  ];
+  for (const [release, variant, body] of fits) {
+    const [item] = submissionPlan(release, changedAssets({}, { assets: [entry("hair.piece", variant, 1)] }).changes, profiles);
+    assert.equal(item!.action === "candidate" ? item!.reference?.asset : undefined, body, `${release} ${variant}`);
+  }
+  // Every reference a profile names is a file of this repository (an LFS pointer until hydrated).
+  for (const profile of Object.values(profiles.releases)) {
+    for (const reference of Object.values("facets" in profile ? profile.reference ?? {} : {})) {
+      assert.ok((await readFile(path.join(ROOT, reference.path))).byteLength > 0, reference.path);
+    }
+  }
+});
+
 test("pieces that hang from a figure socket are checked by the nodes they attach by (#911)", async () => {
   const profiles = await readProfiles(ROOT);
   // Hair and facial hair hang from the head socket by their Head joint; items by their grip frame, headwear included.
