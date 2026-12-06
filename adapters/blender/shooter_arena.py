@@ -35,6 +35,7 @@ PARTS = (
     "arena.doorway", "arena.door", "arena.cover-low", "arena.barrier", "arena.crate", "arena.platform", "arena.platform-half",
     "arena.ramp", "arena.ramp-tall", "arena.walkway", "arena.support", "arena.pillar", "arena.jump-pad", "arena.container",
     "arena.generator", "arena.pipes", "arena.hull-deck", "arena.hull-shoulder", "arena.hull-side", "arena.hull-rib", "arena.hull-mast",
+    "arena.assembly-cradle", "arena.assembly-arm", "arena.conveyor", "arena.crane-head", "arena.railing",
 )
 BROKEN = ("arena.door", "arena.cover-low", "arena.barrier", "arena.crate")
 
@@ -791,6 +792,135 @@ def hull_mast(m):
     m.cylinder((0, 2.8, 0), "y", 0.06, 0.2, 8, "glow-warn")
 
 
+def assembly_cradle(m):
+    """A robot assembly jig on a 2 x 2 m footprint, 2 m high: a plinth with hazard bands, four corner posts under a steel
+    frame with warning lights, and a half-built robot torso on a lift column, held by clamp arms, its sockets bare. It
+    fills the platform block's box, so it can take its place."""
+    m.box((-1, 0, -0.97), (1, 0.5, 0.97), "panel-dark", {"+y": "deck"}, skip=("-y",))
+    for z0, z1 in ((0.97, 1.0), (-1.0, -0.97)):
+        m.box((-0.85, 0.36, z0), (0.85, 0.46, z1), "hazard", detail=True)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box((min(sx * 0.85, sx * 1), 0.5, min(sz * 0.85, sz * 1)), (max(sx * 0.85, sx * 1), 1.85, max(sz * 0.85, sz * 1)), "gunmetal")
+    for sz in (-1, 1):
+        m.box((-1, 1.85, min(sz * 0.85, sz * 1)), (1, 2, max(sz * 0.85, sz * 1)), "steel")
+        m.box((-0.75, 1.88, min(sz * 0.83, sz * 0.85)), (0.75, 1.94, max(sz * 0.83, sz * 0.85)), "glow-warn", detail=True)
+    for sx in (-1, 1):
+        m.box((min(sx * 0.85, sx * 1), 1.85, -0.85), (max(sx * 0.85, sx * 1), 2, 0.85), "steel")
+    m.cylinder((0, 0.5, 0), "y", 0.2, 0.45, 12, "steel")
+    m.box((-0.45, 0.95, -0.35), (0.45, 1.95, 0.35), "panel", {"+y": "gunmetal"})
+    for sx in (-1, 1):  # clamp arms from the posts to the torso's flanks, with hazard-striped jaws
+        m.box((min(sx * 0.5, sx * 0.85), 1.35, -0.08), (max(sx * 0.5, sx * 0.85), 1.5, 0.08), "steel")
+        m.box((min(sx * 0.45, sx * 0.5), 1.28, -0.14), (max(sx * 0.45, sx * 0.5), 1.57, 0.14), "hazard")
+    for x in (-0.25, 0.0, 0.25):  # bare sockets on the torso's front and back
+        for z0, z1 in ((0.35, 0.37), (-0.37, -0.35)):
+            for y in (1.2, 1.55):
+                m.box((x - 0.07, y, z0), (x + 0.07, y + 0.14, z1), "gunmetal", detail=True)
+
+
+def slanted(m, a, b, width, x0, x1, cell, detail=False):
+    """A straight bar in the (z, y) plane from point ``a`` to ``b`` (each (z, y)), ``width`` across, from x0 to x1."""
+    dz, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dz, dy)
+    nz, ny = -dy / length * width / 2, dz / length * width / 2
+    profile = [(a[0] + nz, a[1] + ny), (a[0] - nz, a[1] - ny), (b[0] - nz, b[1] - ny), (b[0] + nz, b[1] + ny)]
+    m.prism("x", profile, x0, x1, cell, detail=detail)
+
+
+ARM_SHOULDER, ARM_ELBOW, ARM_WRIST = (-0.3, 0.85), (0.25, 2.05), (0.7, 1.5)  # (z, y)
+
+
+def assembly_arm(m):
+    """An industrial robot arm in one working pose, reaching toward +Z: a bolted base, a hazard-ringed turntable, a pale
+    shoulder housing, an upper arm and forearm with steel joint drums, and a two-finger gripper at the wrist. 2.3 m
+    high, it fits under a 3 m walkway deck."""
+    m.box((-0.6, 0, -0.6), (0.6, 0.25, 0.6), "gunmetal", skip=("-y",))
+    m.cylinder((0, 0.25, 0), "y", 0.48, 0.14, 16, "hazard", cap="gunmetal")
+    m.box((-0.32, 0.39, -0.55), (0.32, 0.95, -0.05), "panel", {"+y": "gunmetal"})
+    m.cylinder((-0.36, ARM_SHOULDER[1], ARM_SHOULDER[0]), "x", 0.2, 0.72, 16, "steel")
+    slanted(m, ARM_SHOULDER, ARM_ELBOW, 0.26, -0.18, 0.18, "panel")
+    m.cylinder((-0.24, ARM_ELBOW[1], ARM_ELBOW[0]), "x", 0.17, 0.48, 16, "steel")
+    slanted(m, ARM_ELBOW, ARM_WRIST, 0.18, -0.14, 0.14, "panel")
+    m.cylinder((-0.17, ARM_WRIST[1], ARM_WRIST[0]), "x", 0.11, 0.34, 12, "gunmetal")
+    m.box((-0.1, 1.22, ARM_WRIST[0] - 0.09), (0.1, 1.4, ARM_WRIST[0] + 0.09), "gunmetal")
+    for sx in (-1, 1):  # the gripper's fingers
+        m.box((min(sx * 0.05, sx * 0.1), 1.0, ARM_WRIST[0] - 0.05), (max(sx * 0.05, sx * 0.1), 1.22, ARM_WRIST[0] + 0.05), "hazard")
+    m.box((-0.06, 1.42, ARM_WRIST[0] - 0.16), (0.06, 1.46, ARM_WRIST[0] - 0.1), "glow-warn", detail=True)
+    for x, z in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)):  # anchor bolts
+        m.cylinder((x, 0.25, z), "y", 0.04, 0.03, 6, "steel", detail=True)
+
+
+def conveyor(m):
+    """A 2 m straight conveyor section along x, 1 m high: a dark belt over end rollers between steel side frames with
+    hazard bands, on two leg frames. Sections chain end to end along x."""
+    m.box((-1, 0.86, -0.45), (1, 0.94, 0.45), "panel-dark", {"+y": "grate"})
+    for x in (-0.94, 0.94):
+        m.cylinder((x, 0.9, -0.48), "z", 0.06, 0.96, 10, "steel", detail=True)
+    for sz in (-1, 1):
+        m.box((-1, 0.72, min(sz * 0.48, sz * 0.59)), (1, 1.0, max(sz * 0.48, sz * 0.59)), "gunmetal")
+        m.box((-0.9, 0.78, min(sz * 0.59, sz * 0.6)), (0.9, 0.86, max(sz * 0.59, sz * 0.6)), "hazard", detail=True)
+    for x in (-0.75, 0.75):
+        for sz in (-1, 1):
+            m.box((x - 0.06, 0, min(sz * 0.42, sz * 0.54)), (x + 0.06, 0.72, max(sz * 0.42, sz * 0.54)), "gunmetal")
+        m.box((x - 0.04, 0.25, -0.42), (x + 0.04, 0.33, 0.42), "steel")
+    m.box((-0.2, 0.45, -0.56), (0.2, 0.72, -0.3), "panel", detail=True)  # the drive motor, hung under the frame
+
+
+def slanted_xy(m, a, b, width, z0, z1, cell, detail=False):
+    """A straight bar in the (x, y) plane from point ``a`` to ``b`` (each (x, y)), ``width`` across, from z0 to z1."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    nx, ny = -dy / length * width / 2, dx / length * width / 2
+    m.prism("z", [(a[0] + nx, a[1] + ny), (a[0] - nx, a[1] - ny), (b[0] - nx, b[1] - ny), (b[0] + nx, b[1] + ny)], z0, z1, cell, detail=detail)
+
+
+# The crane head's jib: its chords' heights above the mast top (the head's origin) and its reach. Anything beyond the
+# mast's foot stays at least 50 cm up, above a 5 m tower's 8.5 m clearance with the mast on top.
+JIB_LOW, JIB_HIGH, JIB_BACK, JIB_REACH = 1.0, 1.6, -1.5, 3.6
+
+
+def crane_head(m):
+    """A gantry crane head for the top of ``arena.hull-mast``: a slewing collar, an operator cab with a lit window under
+    a hazard apex and beacon, a box-truss jib reaching 3.6 m toward +x with a counterweight behind, tie bars from the
+    apex, and a trolley with its hook block hanging no lower than 50 cm above the mast top."""
+    m.box((-0.35, 0, -0.35), (0.35, 0.5, 0.35), "gunmetal")
+    m.cylinder((0, 0.38, 0), "y", 0.45, 0.12, 16, "hazard", cap="gunmetal")
+    m.box((-0.3, 0.5, -0.3), (0.3, 2.0, 0.3), "panel", {"+y": "gunmetal"})
+    m.box((0.3, 1.2, -0.22), (0.32, 1.45, 0.22), "glow", detail=True)
+    m.box((-0.12, 2.0, -0.12), (0.12, 2.2, 0.12), "hazard")
+    m.cylinder((0, 2.2, 0), "y", 0.05, 0.1, 8, "glow-warn")
+    for sz in (-1, 1):  # the jib's two side trusses: chords, end posts and a zigzag web
+        z0, z1 = sorted((sz * 0.25, sz * 0.35))
+        m.box((JIB_BACK, JIB_LOW, z0), (JIB_REACH, JIB_LOW + 0.1, z1), "steel")
+        m.box((JIB_BACK, JIB_HIGH - 0.1, z0), (JIB_REACH, JIB_HIGH, z1), "steel")
+        for x in (JIB_BACK, JIB_REACH - 0.08):
+            m.box((x, JIB_LOW + 0.1, z0), (x + 0.08, JIB_HIGH - 0.1, z1), "steel")
+        xs = [JIB_BACK + 0.08 + i * 0.5 for i in range(11)]
+        for i, (xa, xb) in enumerate(zip(xs, xs[1:])):
+            a, b = ((xa, JIB_LOW + 0.1), (xb, JIB_HIGH - 0.1)) if i % 2 == 0 else ((xa, JIB_HIGH - 0.1), (xb, JIB_LOW + 0.1))
+            slanted_xy(m, a, b, 0.06, z0 + 0.02, z1 - 0.02, "steel", detail=True)
+    m.box((JIB_BACK, JIB_LOW - 0.02, -0.25), (JIB_REACH, JIB_LOW, 0.25), "grate")  # the walkway grating along the jib
+    m.box((JIB_BACK, 0.6, -0.35), (-0.9, JIB_LOW - 0.02, 0.35), "hull-dark", {"+x": "hazard", "-x": "hazard"})
+    for sz in (-1, 1):  # tie bars from the apex to both ends
+        z0, z1 = sorted((sz * 0.03, sz * 0.07))
+        slanted_xy(m, (0.0, 2.1), (JIB_REACH - 0.1, JIB_HIGH), 0.05, z0, z1, "gunmetal")
+        slanted_xy(m, (0.0, 2.1), (JIB_BACK + 0.1, JIB_HIGH), 0.05, z0, z1, "gunmetal")
+    m.box((2.55, JIB_LOW - 0.14, -0.3), (3.05, JIB_LOW - 0.02, 0.3), "hazard")  # the trolley
+    for z in (-0.08, 0.06):
+        m.box((2.75, 0.64, z), (2.77, JIB_LOW - 0.14, z + 0.02), "gunmetal")
+    m.box((2.65, 0.5, -0.12), (2.87, 0.64, 0.12), "hazard", {"+y": "gunmetal", "-y": "gunmetal"})
+
+
+def railing(m):
+    """A 2 m walkway railing along x, 1.1 m high: posts every metre (one at -x, one in the middle; the next section's
+    post closes the +x end), a top rail, a mid rail and a hazard kick plate."""
+    for x in (-0.97, 0.0):
+        m.box((x - 0.03, 0, -0.04), (x + 0.03, 1.02, 0.04), "gunmetal")
+    m.box((-1, 1.02, -0.05), (1, 1.1, 0.05), "steel")
+    m.box((-1, 0.55, -0.025), (1, 0.6, 0.025), "steel")
+    m.box((-1, 0, -0.015), (1, 0.15, 0.015), "hazard")
+
+
 def floor(m):
     m.box((-1, -0.1, -1), (1, 0, 1), "panel-dark", {"+y": "deck"}, skip=("-y",))
 
@@ -813,6 +943,8 @@ BUILDERS = {
     "arena.ramp": ramp(2, 8), "arena.ramp-tall": ramp(3, 12), "arena.walkway": walkway, "arena.support": support, "arena.pillar": pillar,
     "arena.jump-pad": jump_pad, "arena.container": container, "arena.generator": generator, "arena.pipes": pipes,
     "arena.hull-deck": hull_deck, "arena.hull-shoulder": hull_shoulder, "arena.hull-side": hull_side, "arena.hull-rib": hull_rib, "arena.hull-mast": hull_mast,
+    "arena.assembly-cradle": assembly_cradle, "arena.assembly-arm": assembly_arm, "arena.conveyor": conveyor, "arena.crane-head": crane_head,
+    "arena.railing": railing,
 }
 
 # Each module's placement box (glTF min, max), as the build script's MODULES declares it.
@@ -829,6 +961,8 @@ BOXES = {
     "arena.generator": ((-1, 0, -0.6), (1, 1.6, 0.6)), "arena.pipes": ((-1, 0, -0.25), (1, 1.2, 0.25)),
     "arena.hull-deck": ((-2, 0, -2), (2, 0.5, 2)), "arena.hull-shoulder": ((-2, 0, -1), (2, 2, 1)), "arena.hull-side": ((-2, 0, -0.25), (2, 2, 0.25)),
     "arena.hull-rib": ((-2, 0, -T), (2, 0.8, T)), "arena.hull-mast": ((-0.5, 0, -0.5), (0.5, 3, 0.5)),
+    "arena.assembly-cradle": ((-1, 0, -1), (1, 2, 1)), "arena.assembly-arm": ((-1, 0, -1), (1, 2.3, 1)), "arena.conveyor": ((-1, 0, -0.6), (1, 1, 0.6)),
+    "arena.crane-head": ((-1.5, 0, -0.45), (3.6, 2.3, 0.45)), "arena.railing": ((-1, 0, -0.05), (1, 1.1, 0.05)),
 }
 
 
