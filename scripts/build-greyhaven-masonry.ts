@@ -41,8 +41,8 @@ export const MASONRY_TAR_NAME = "greyhaven-masonry.kit.tar";
 export const MASONRY_MATERIAL = "greyhaven-masonry";
 export const MASONRY_DESCRIPTOR_SCHEMA = "greyhaven-masonry-descriptor-v1";
 export const MASONRY_DESCRIPTOR_ATTACHMENT = "greyhaven-masonry-descriptor";
-/** Full-detail triangle ceilings: the kit standard's modular guide, and its hero guide for whole-house foundations. */
-export const MASONRY_TRIANGLE_BUDGET = { modular: 1000, stones: 2000, foundation: 9000 } as const;
+/** Full-detail triangle ceilings: the kit standard's modular guide, bed stones a little over its small-prop guide for the 3 m sill, and its hero guide for whole-house foundations. */
+export const MASONRY_TRIANGLE_BUDGET = { modular: 1000, stones: 2200, foundation: 9000 } as const;
 /** Where LOD0 and lod1 end for a piece up to 1 m across, in metres at the reference FOV; scaledLodDistances grows them. */
 export const MASONRY_LOD_DISTANCES = [60, 180] as const;
 const LOD_REFERENCE_FOV_Y = 60;

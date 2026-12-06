@@ -85,7 +85,8 @@ test("the recipe builds a verified kit on one atlas, on the grid, with collision
           assert.ok(onGrid(socket.position[0], 0.5) && near(socket.yawDegrees, 0), `${asset.key}: ${socket.name} on the grid, facing +Z`);
         }
       }
-      if (asset.module?.height) assert.ok(onGrid(asset.module.height, 0.25), `${asset.key}: its height is on the 0.25 m grid`);
+      // Wall, flight and pier heights step by risers; the coping alone is one 0.16 m course.
+      if (asset.module?.height && !asset.role.startsWith("cap-")) assert.ok(onGrid(asset.module.height, 0.25), `${asset.key}: its height is on the 0.25 m grid`);
     }
     // Neighbours meet: a 2 m wall's snap nodes are its ends, and a flight replaces it exactly.
     assert.deepEqual(byRole["wall-2m-h15"].sockets.map((s: any) => s.position), [[-1, 0, 0], [1, 0, 0]]);
