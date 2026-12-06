@@ -5,7 +5,8 @@ and its equipped drop armour wore class outfits and the knight's plate built ove
 ``humanoid-ranger-*`` figures (``armor.py``, #379). Here every piece is rebuilt as a garment mesh of its slot, fitted to
 both generic bodies on the one humanoid rig, so a class outfit is a list of items and no class owns a figure. Shapes
 that differ only in cloth or colour are one mesh (one robe for the Arcanist, Cleric and Druid; one tabard for the Warden
-and the Cleric; the knight's plates for the Warden, the Cleric's gilded spaulders and every armour drop).
+and the Cleric; the knight's plates for the Warden, the Cleric's gilded spaulders and every armour drop). Greyhaven's
+residents' headwear (#928: the farmer's straw hat, the kettle hat and the Ironcrest helm) is built here too, last.
 
 Every piece is original and parametric, fitted with the commoner recipe's tools (``commoner_garments.py``, the
 ``commoner`` input: fitting bodies, zones, bindings, facings, seams, patches, eyelets, head shells, foot shells and
@@ -1185,6 +1186,219 @@ def belt_rope(body, lm, ctx):
     return piece
 
 
+# --- headwear for the residents (#928) -------------------------------------------------------------------------------
+#
+# A farmer's straw hat, the watch's and the outriders' kettle hat and the Ironcrest helm (the crested helm of the knight
+# and the Redbrand shield-bearers, after ``equipment.helm.ironcrest``), on the head shell like the other helms and rigid
+# on the head. Built after every other piece, so the pieces before them come out exactly as they did.
+
+def outward(edge, centre):
+    """Unit directions from the head's axis out through an edge ring's points, level."""
+    out = edge - centre
+    out[:, 2] = 0
+    return out / np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
+
+
+def rigid_grid(body, P, centres, closed=True):
+    """A grid from rows of points, every point riding the head."""
+    P = np.asarray(P, float)
+    w = body.weights({"Head": 1.0})
+    return R["Grid"](P, np.repeat(np.repeat(w[None, None, :], P.shape[0], 0), P.shape[1], 1), np.asarray(centres, float), closed=closed)
+
+
+def brim(body, edge, centre, width, drop, rows=6):
+    """A brim from a band ring ``edge`` out ``width(f)`` and down ``drop(f)`` (f from the band, 0, to the edge, 1), as
+    its rows from the band out."""
+    out = outward(edge, centre)
+    P = []
+    for f in np.linspace(0, 1, rows):
+        ring = edge + out * width(f)
+        ring[:, 2] -= drop(f)
+        P.append(ring)
+    return np.array(P)
+
+
+def sheet(piece, body, P, thickness, top_zone, under_zone, rim_radius, rim_zone):
+    """A brim's two faces ``thickness`` apart, joined round the outer edge by a rolled rim."""
+    below = P.mean((0, 1)) - np.array([0, 0, .3])
+    above = P.mean((0, 1)) + np.array([0, 0, .3])
+    C["put"](piece, rigid_grid(body, P, [below] * len(P)), top_zone, lining=None)
+    under = P - np.array([0, 0, thickness])
+    C["put"](piece, rigid_grid(body, under, [above] * len(P)), under_zone, lining=None)
+    edge = (P[-1] + under[-1]) / 2
+    tube_along(piece, body, edge, rim_radius, rim_zone, sides=8, w=body.weights({"Head": 1.0}), closed=True)
+
+
+def hat_straw(body, lm, ctx):
+    """A farmer's straw hat: a low crown with a flat, slightly sunken top over a leather band, and a wide brim drooping
+    at its edge, bound round it; the plaited straw shows as rows round the crown and brim, a sweatband inside."""
+    s = lm["height"] / 1.76
+    piece = R["Piece"](body, "hat.straw")
+
+    def low(az):
+        front = np.maximum(0, -np.cos(az - math.pi))
+        return .25 * front - .1 * (1 - front)
+
+    shell, centre = C["head_shell"](body, lm, "hat", low, 6, 40, .014 * s)
+    edge = shell.P[0]
+    head_top = body.co[body.part == "head"][:, 2].max()
+    top = head_top + .012 * s
+    out = outward(edge, centre)
+    # The crown: up from the band, narrowing and rounding over to a flat top that dips a little in the middle.
+    rows = []
+    for f, scale in ((0, 1.0), (.25, .996), (.5, .978), (.7, .95), (.85, .905), (.95, .84), (1, .76)):
+        ring = centre + (edge - centre) * [scale, scale, 0]
+        ring[:, 2] = edge[:, 2] + (top - edge[:, 2]) * f
+        rows.append(ring)
+    for scale, dip in ((.56, .001), (.34, .003), (.14, .004), (.02, .004)):
+        ring = centre + (edge - centre) * [scale, scale, 0]
+        ring[:, 2] = top - dip * s
+        rows.append(ring)
+    crown = rigid_grid(body, rows, [centre] * len(rows))
+    C["put"](piece, crown, "cloth", lining=None)
+    C["facing"](piece, crown, "bottom", .03 * s, "lining")
+    # Plaited rows round the crown.
+    n = C["normals"](crown)
+    w = body.weights({"Head": 1.0})
+    for r in (1, 3, 5, 8):
+        tube_along(piece, body, crown.P[r] + n[r] * .0006, .0015 * s, "cloth", sides=3, w=w, closed=True)
+    # The leather band round the crown's foot.
+    band = rigid_grid(body, [edge + out * .0025 + [0, 0, .002 * s], edge + out * .0025 + [0, 0, .03 * s]], [centre] * 2)
+    C["put"](piece, band, "leather", facings=("bottom", "top"), facing_depth=.003, lining="leather")
+    # The brim: about 9 cm out, the last half drooping 3 cm (a little more behind).
+    back = np.maximum(0, np.cos(R["ring_angles"](len(edge)) - math.pi))
+    P = brim(body, edge - [0, 0, .002 * s], centre, lambda f: .092 * s * f, lambda f: (.03 + .01 * back) * s * max(0, f - .4) ** 1.5 / .6 ** 1.5, rows=7)
+    sheet(piece, body, P, .005 * s, "cloth", "lining", .0042 * s, "trim")
+    for r in (2, 4):
+        tube_along(piece, body, P[r] + [0, 0, .0006], .0016 * s, "cloth", sides=3, w=w, closed=True)
+    return piece
+
+
+def helm_kettle(body, lm, ctx):
+    """A kettle hat: an iron skull with a low ridge from brow to nape over a padded liner, a riveted band round its
+    foot and a broad brim sloping down all round to a rolled edge, held by a leather chin strap with a buckle."""
+    s = lm["height"] / 1.76
+    piece = R["Piece"](body, "helm.kettle")
+    w = body.weights({"Head": 1.0})
+
+    def low(az):
+        front = np.maximum(0, -np.cos(az - math.pi))
+        return .26 * front + .02 * (1 - front)
+
+    grid, centre = C["head_shell"](body, lm, "kettle", low, 12, 56, .02 * s, lift=.028 * s)
+    C["put"](piece, grid, "metal", lining=None)
+    C["facing"](piece, grid, "bottom", .025 * s, "lining")
+    for col in (0, 28):
+        C["seam"](piece, grid, col, out=.0035, width=.014, zone="metal", rows=range(2, len(grid.P) - 1))
+    # The band round the skull's foot, folded over its edge, and its rivets.
+    C["binding"](piece, grid, "bottom", .024 * s, "metal", out=.003, roll=.004)
+    p, _, nrm = C["along"](grid, "bottom", .012 * s)
+    for c in range(2, 56, 4):
+        q = p[c] + nrm[c] * .003
+        tube_along(piece, body, [q - nrm[c] * .001, q + nrm[c] * .0025, q + nrm[c] * .003], .0032 * s, "metal", sides=6, w=w, taper=lambda f: 1 - .7 * f ** 2)
+    # The brim: 7 cm out, sloping down 3.5 cm to a rolled edge.
+    P = brim(body, grid.P[0] - [0, 0, .004 * s], centre, lambda f: .07 * s * f, lambda f: .036 * s * f ** 1.15, rows=5)
+    sheet(piece, body, P, .003 * s, "metal", "metal", .0045 * s, "metal")
+    # The chin strap: from under the brim at each temple down the cheeks and under the jaw, with a buckle at the left.
+    strap(piece, body, lm, centre, grid.P[0], s)
+    return piece
+
+
+def strap(piece, body, lm, centre, edge, s):
+    """A leather chin strap round the jaw from the helm's edge at one temple to the other, and a buckle on it."""
+    w = body.weights({"Head": 1.0})
+    az = R["ring_angles"](len(edge))
+    # From the edge just in front of each ear (75 degrees round from the front, the left first).
+    sides = [int(np.argmin(np.abs(az - (2 * math.pi + k * 1.3)))) for k in (1, -1)]
+    a, b = edge[sides[0]], edge[sides[1]]
+    # Under the jaw, behind the chin's tip (the face's most forward point just above the neck).
+    hv = body.co[body.part == "head"]
+    mid = hv[(np.abs(hv[:, 0]) < .006) & (hv[:, 2] > lm["neck_top"]) & (hv[:, 2] < lm["neck_top"] + .04 * s)]
+    tip = mid[np.argmin(mid[:, 1])]
+    chin = np.array([0, tip[1] + .03 * s, tip[2] - .014 * s])
+    path = []
+    for t in np.linspace(0, 1, 25):
+        u = 2 * t if t < .5 else 2 * (1 - t)
+        side = a if t < .5 else b
+        p = side + (chin - side) * u
+        p[1] = side[1] + (chin[1] - side[1]) * u ** 1.6
+        path.append(p)
+    path = np.array(path)
+    fitted = path
+    for _ in range(2):
+        fitted, _ = R["fit_onto"](body, fitted, .006 * s)
+        fitted[0], fitted[-1] = path[0] - [0, 0, .002], path[-1] - [0, 0, .002]
+        fitted = R["relax"](fitted[None], 3, fixed_rows=(), closed=False, strength=.4)[0]
+    fitted, _ = R["fit_onto"](body, fitted, .006 * s, only_inside=True)
+    fitted[0], fitted[-1] = path[0] - [0, 0, .002], path[-1] - [0, 0, .002]
+    tube_along(piece, body, fitted, .0035 * s, "leather", sides=6, w=w)
+    k = 6
+    tangent = fitted[k + 1] - fitted[k - 1]
+    tangent /= np.linalg.norm(tangent)
+    ring = [fitted[k] + tangent * d for d in (-.008, .008)]
+    tube_along(piece, body, ring, .0055 * s, "metal", sides=6, w=w)
+
+
+def helm_ironcrest(body, lm, ctx):
+    """The Ironcrest helm: an iron skull down to the brow, over the ears' tops and to the nape, with a rolled rim, a
+    riveted brow band, a nasal bar, and along the crown a ridge holding a horsehair crest from brow to nape, tallest
+    over the crown."""
+    s = lm["height"] / 1.76
+    piece = R["Piece"](body, "helm.ironcrest")
+    w = body.weights({"Head": 1.0})
+    cols = 56
+
+    def low(az):
+        front = np.maximum(0, -np.cos(az - math.pi)) ** 1.3
+        return .3 * front ** 2 - .45 * (1 - front)
+
+    grid, centre = C["head_shell"](body, lm, "ironcrest", low, 14, cols, .017 * s, lift=.025 * s)
+    C["put"](piece, grid, "metal", lining=None)
+    C["facing"](piece, grid, "bottom", .02, "lining")
+    edge = grid.P[0]
+    out = edge - centre
+    out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
+    tube_along(piece, body, edge + out * .002, .0045 * s, "metal", w=w, closed=True)
+    C["binding"](piece, grid, "bottom", .028 * s, "metal", out=.0028, roll=.004)
+    p, _, nrm = C["along"](grid, "bottom", .015 * s)
+    for c in range(0, cols, 4):
+        q = p[c] + nrm[c] * .0028
+        tube_along(piece, body, [q - nrm[c] * .001, q + nrm[c] * .0025, q + nrm[c] * .003], .0032 * s, "metal", sides=6, w=w, taper=lambda f: 1 - .7 * f ** 2)
+    # The nasal bar: from the brow band down over the bridge of the nose.
+    front = cols // 2
+    top = edge[front] + out[front] * .002
+    bar = np.array([top + np.array([0, 0, -.012 * s * k]) for k in range(-2, 6)])
+    fitted, _ = R["fit_onto"](body, bar, .009 * s)
+    fitted[:2] = bar[:2]
+    fitted = R["relax"](fitted[None], 2, fixed_rows=(), closed=False, strength=.35)[0]
+    tube_along(piece, body, fitted, .0055 * s, "metal", sides=6, w=w, taper=lambda f: 1 + .25 * f)
+    # The ridge and the crest along the crown: the skull's middle line from the brow band over the top to the nape.
+    n = C["normals"](grid)
+    rows = range(3, len(grid.P))
+    line = [grid.P[r, front] for r in rows] + [grid.P[r, 0] for r in reversed(rows)][1:]
+    normal = [n[r, front] for r in rows] + [n[r, 0] for r in reversed(rows)][1:]
+    line, normal = np.array(line), np.array(normal)
+    t = np.linspace(0, 1, len(line))
+    lateral = np.array([1.0, 0, 0])
+    ridge, centres = [], []
+    for p, nn, f in zip(line, normal, t):
+        h = (.006 + .004 * math.sin(math.pi * f)) * s
+        ridge.append([p - lateral * .004 * s - nn * .002, p + nn * h - lateral * .004 * s, p + nn * h + lateral * .004 * s, p + lateral * .004 * s - nn * .002])
+        centres.append(p + nn * h / 2)
+    C["put"](piece, rigid_grid(body, ridge, centres), "metal", lining=None)
+    crest, centres = [], []
+    theta = np.linspace(0, 2 * math.pi, 12, endpoint=False)
+    for p, nn, f in zip(line, normal, t):
+        taper = math.sin(math.pi / 2 * f / .15) ** .6 if f < .15 else min(1, (1 - f) / .2) ** .6 if f > .8 else 1.0
+        base = p + nn * (.006 + .004 * math.sin(math.pi * f)) * s
+        height = (.036 + .022 * math.sin(math.pi * min(1, f * 1.3)) ** 1.5) * s * max(taper, .08)
+        half = .026 * s * max(taper, .15)
+        crest.append([base + lateral * half * math.cos(a) + nn * (height / 2) * (1 + math.sin(a)) - nn * .002 for a in theta])
+        centres.append(base + nn * height / 2)
+    C["put"](piece, rigid_grid(body, crest, centres), "trim", lining=None)
+    return piece
+
+
 # --- the run ---------------------------------------------------------------------------------------------------------
 
 # The pieces in output order. ``BUILD_ORDER`` builds what others are fitted over first (the robe, jerkin and cuirass).
@@ -1193,7 +1407,8 @@ PIECES = (("plate.helm", plate_helm), ("plate.cuirass", plate_cuirass), ("plate.
           ("robe", robe), ("robe.tattered", robe_tattered), ("sleeves.bell", sleeves_bell), ("sleeves.fitted", sleeves_fitted),
           ("sleeves.tattered", sleeves_tattered), ("mantle", mantle), ("mantle.tattered", mantle_tattered), ("mantle.leaves", mantle_leaves),
           ("hood", hood), ("cowl", cowl), ("circlet.antler", circlet_antler), ("jerkin", jerkin), ("wraps.forearm", wraps_forearm),
-          ("cape.shoulder", cape_shoulder), ("belt", belt), ("belt.sash", belt_sash), ("belt.rope", belt_rope))
+          ("cape.shoulder", cape_shoulder), ("belt", belt), ("belt.sash", belt_sash), ("belt.rope", belt_rope),
+          ("hat.straw", hat_straw), ("helm.kettle", helm_kettle), ("helm.ironcrest", helm_ironcrest))
 FIRST = ("robe", "jerkin", "plate.cuirass")
 
 

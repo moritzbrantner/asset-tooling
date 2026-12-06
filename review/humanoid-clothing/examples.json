@@ -106,6 +106,23 @@
       "zones": { "cloth": { "texture": "wool.fine", "colour": "woad" }, "trim": { "texture": "wool", "colour": "tan" }, "lining": { "texture": "linen", "colour": "linen" },
         "patch": { "texture": "wool.fine", "colour": "woad" }, "leather": { "texture": "leather", "colour": "tan" }, "sole": { "texture": "leather.dark", "colour": "black" },
         "metal": { "texture": "steel", "colour": "charcoal" } },
-      "perMesh": { "plate.legs": { "cloth": { "texture": "wool", "colour": "charcoal" }, "trim": { "texture": "wool", "colour": "charcoal" } } } }
+      "perMesh": { "plate.legs": { "cloth": { "texture": "wool", "colour": "charcoal" }, "trim": { "texture": "wool", "colour": "charcoal" } } } },
+    { "id": "resident.farmer", "label": "Greyhaven's farmer (#928): straw hat, long tunic, rope belt", "meshes": ["hat.straw", "commoner.tunic.long", "belt.rope", "peasant.trousers", "peasant.boots"],
+      "zones": { "cloth": { "texture": "linen.poor", "colour": "sage" }, "trim": { "texture": "linen.poor", "colour": "undyed" }, "lining": { "texture": "linen", "colour": "linen" },
+        "leather": { "texture": "leather", "colour": "tan" }, "sole": { "texture": "leather.dark", "colour": "black" }, "metal": { "texture": "iron", "colour": "iron" } },
+      "perMesh": { "hat.straw": { "cloth": { "texture": "linen.poor", "colour": "straw" }, "lining": { "texture": "linen.poor", "colour": "straw" }, "trim": { "texture": "linen.poor", "colour": "walnut" },
+        "leather": { "texture": "leather.dark", "colour": "saddle" } },
+        "belt.rope": { "cloth": { "texture": "linen.poor", "colour": "straw" }, "trim": { "texture": "linen.poor", "colour": "straw" } },
+        "peasant.trousers": { "cloth": { "texture": "wool.poor", "colour": "walnut" } } } },
+    { "id": "resident.watch", "label": "Greyhaven's watch (#928): kettle hat, quilted jerkin, iron spaulders and vambraces", "meshes": ["helm.kettle", "jerkin", "plate.pauldrons", "plate.vambraces", "ranger.trousers", "ranger.boots"],
+      "zones": { "cloth": { "texture": "wool", "colour": "woad" }, "trim": { "texture": "wool", "colour": "ash" }, "lining": { "texture": "linen", "colour": "linen" },
+        "leather": { "texture": "leather", "colour": "saddle" }, "sole": { "texture": "leather.dark", "colour": "black" }, "metal": { "texture": "iron", "colour": "iron" } },
+      "perMesh": { "ranger.trousers": { "cloth": { "texture": "wool", "colour": "charcoal" } } } },
+    { "id": "resident.redbrand.brute", "label": "Redbrand shield-bearer (#928): the Ironcrest helm with a red crest, iron plate, a madder tabard", "meshes": ["helm.ironcrest", "plate.cuirass", "tabard", "plate.pauldrons", "plate.vambraces", "plate.gauntlets", "plate.legs", "plate.sabatons"],
+      "zones": { "cloth": { "texture": "wool", "colour": "madder" }, "trim": { "texture": "wool", "colour": "charcoal" }, "lining": { "texture": "linen", "colour": "linen" },
+        "patch": { "texture": "wool", "colour": "charcoal" }, "leather": { "texture": "leather.dark", "colour": "black" }, "sole": { "texture": "leather.dark", "colour": "black" },
+        "metal": { "texture": "iron", "colour": "iron" } },
+      "perMesh": { "helm.ironcrest": { "trim": { "texture": "wool.poor", "colour": "madder" } },
+        "plate.cuirass": { "cloth": { "texture": "wool", "colour": "charcoal" } }, "plate.legs": { "cloth": { "texture": "wool", "colour": "charcoal" }, "trim": { "texture": "wool", "colour": "charcoal" } } } }
   ]
 }

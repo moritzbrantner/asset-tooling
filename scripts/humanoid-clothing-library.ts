@@ -192,6 +192,10 @@ export const GARMENT_MESHES = [
   ...classPiece("belt", "Leather belt: buckle, hanging strap end, studs and a pouch", "belt", []),
   ...classPiece("belt.sash", "Broad cloth sash wound round the waist, knotted, two fringed tails", "belt", []),
   ...classPiece("belt.rope", "Twisted rope belt knotted at the front, two hanging ends with knots", "belt", []),
+  // #928: headwear for Greyhaven's residents, built after every other class piece.
+  ...classPiece("hat.straw", "Farmer's straw hat: low flat crown, leather band, wide brim drooping at the edge, plaited rows", "helm", [], ["hair"]),
+  ...classPiece("helm.kettle", "Kettle hat: iron skull with a ridge and riveted band, broad sloping brim, leather chin strap", "helm", [], ["hair"]),
+  ...classPiece("helm.ironcrest", "Ironcrest helm: iron skull with a riveted brow band and nasal bar, a horsehair crest on a ridge from brow to nape", "helm", [], ["hair"]),
 ] as const satisfies readonly {
   id: string; label: string; slot: GarmentSlot; outfit: "ranger" | "peasant" | "commoner" | "class"; meshes: Record<RangerFigure, readonly string[]>; hides: Record<RangerFigure, readonly BodyRegion[]>;
   forcesOff?: readonly string[]; brownIsCloth?: boolean;
