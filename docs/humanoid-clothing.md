@@ -105,6 +105,16 @@ The outfits, as example items in [`examples.json`](../review/humanoid-clothing/e
 
 mmorpg's drop slots map onto them: head `plate.helm`; chest `plate.cuirass` with `plate.pauldrons` (and `plate.vambraces`, `plate.gauntlets` where it draws arms and hands); legs `plate.legs`; feet `plate.sabatons`.
 
+**Headwear for Greyhaven's residents** ([#928](https://github.com/moritzbrantner/asset-tooling/issues/928), gaps found by mmorpg#1646): three `helm` pieces from the same class recipe, after the socket-worn [`equipment.hat.straw` and `equipment.helm.ironcrest`](humanoid-equipment.md), on the head shell like the other helms, rigid on the head. They are built after every other piece, so the meshes before them come out unchanged.
+
+| Mesh | Slot | Shape and detail | Zones | Hides |
+| --- | --- | --- | --- | --- |
+| `hat.straw` | `helm` | farmer's straw hat: a low crown narrowing to a flat top that dips a little, a leather band round its foot, a brim about 9 cm wide whose outer half droops 3 cm (a little more behind), bound at the edge; the plaited straw shows as rows round the crown and the brim, a sweatband inside; forces the hair off | cloth, trim, lining, leather | none |
+| `helm.kettle` | `helm` | kettle hat: an iron skull with a low ridge from brow to nape over a padded liner, a riveted band round its foot, a brim 7 cm wide sloping 3.5 cm down to a rolled edge, a leather chin strap from in front of each ear under the jaw, buckled at the left; forces the hair off | metal, lining, leather | none |
+| `helm.ironcrest` | `helm` | the Ironcrest helm: an iron skull to the brow, over the ears' tops and to the nape, a rolled rim, a riveted brow band, a nasal bar over the bridge of the nose, and a ridge from brow to nape holding a horsehair crest (`trim`), tallest over the crown; forces the hair off | metal, trim, lining | none |
+
+The straw is the `cloth` zone (`linen.poor` in `straw` reads as plaited straw), its underside `lining`; the kettle hat is all one `metal`; the Ironcrest crest takes its own colour through `trim` (red for the Redbrand shield-bearers), since the library has one metal zone (the socket-worn helm's brass rim and fin are iron here). The residents' outfits in [`examples.json`](../review/humanoid-clothing/examples.json): `resident.farmer` (straw hat, long tunic, rope belt), `resident.watch` (kettle hat, quilted jerkin, iron spaulders and vambraces) and `resident.redbrand.brute` (the Ironcrest helm with a madder crest over iron plate and a madder tabard).
+
 - **Rig:** every variant is one skinned glTF scene on the one humanoid rig at rest, the generic bodies' 65 joints. Bind its joints to the worn body's by name and let the body's clips drive them; garments carry no clips (mmorpg#1338 layer 3).
 - **Hides and forces off:** stop drawing the body regions the variant's `hides` lists while it is worn, and the parts in `forcesOff` (the hood forces the hair off). A region shows wherever no worn mesh hides it, in the body's underwear where it has some.
 - **Morph targets:** every mesh carries the body's age, build and physique targets under the body's names (the woman's include `bust.*`), authored in one Blender run per figure over the body and every garment together (`male_variety.py`; every clothing layer samples the same anatomical field, so a mesh's keys don't depend on what else was composed). Set them to the body's weights. Each variant lists its `morphs`.
@@ -156,7 +166,7 @@ The commoner recipe, [`adapters/blender/commoner_garments.py`](../adapters/blend
 
 ## Cost and review
 
-Measured on the first build (2026-11-29): 20 mesh variants and 3 texture entries, 12 material names, 6.7 MB of texture memory (20 textures of 512 px) and a 20.2 MB download, most of it the meshes' 16–18 morph targets. With the commoner meshes (#846 owner review, same day): 48 mesh variants, 16 material names (the 7 zones and the 10 texture layers, `leather` named alike), the same 6.7 MB of texture memory and a 42.8 MB download, again mostly morph targets; the commoner meshes have 600 (the apron) to 9,000 (the dress) triangles per variant. After the owner's rough-spot review (same day: rebuilt footwear, edge finishing, her narrower hips) the download is 44.9 MB and the commoner meshes have 720 (the apron) to 9,500 (the dress) triangles per variant. The morph targets are already sparse, so a smaller download would cost visible detail. With the class outfits, plates and drop armour (mmorpg#1338 c, 2026-11-30): 98 mesh variants, 18 material names (`horn` and `steel` added), 8.0 MB of texture memory (24 textures) and an 86.1 MB download; the class meshes have 960 (the belt) to 12,400 (the plate legs) triangles per variant. The `budget` in `releases/humanoid-clothing.json` is 18 materials, 8.5 MB and 88 MB.
+Measured on the first build (2026-11-29): 20 mesh variants and 3 texture entries, 12 material names, 6.7 MB of texture memory (20 textures of 512 px) and a 20.2 MB download, most of it the meshes' 16–18 morph targets. With the commoner meshes (#846 owner review, same day): 48 mesh variants, 16 material names (the 7 zones and the 10 texture layers, `leather` named alike), the same 6.7 MB of texture memory and a 42.8 MB download, again mostly morph targets; the commoner meshes have 600 (the apron) to 9,000 (the dress) triangles per variant. After the owner's rough-spot review (same day: rebuilt footwear, edge finishing, her narrower hips) the download is 44.9 MB and the commoner meshes have 720 (the apron) to 9,500 (the dress) triangles per variant. The morph targets are already sparse, so a smaller download would cost visible detail. With the class outfits, plates and drop armour (mmorpg#1338 c, 2026-11-30): 98 mesh variants, 18 material names (`horn` and `steel` added), 8.0 MB of texture memory (24 textures) and an 86.1 MB download; the class meshes have 960 (the belt) to 12,400 (the plate legs) triangles per variant. With the residents' headwear (#928, 2026-12-06): 104 mesh variants, the same 18 material names and 8.0 MB of texture memory, and an 88.1 MB download; the straw hat has 4,160 triangles per variant, the kettle hat 4,180 and the Ironcrest helm 3,700. The `budget` in `releases/humanoid-clothing.json` is 18 materials, 8.5 MB and 90 MB.
 
 Review images in [`review/humanoid-clothing/`](../review/humanoid-clothing/), rendered headless in Blender from the built bundle's meshes (each mesh's scene with its zone materials) on the generic bodies' head and regions, with the texture layers (before KTX2, which Blender cannot read) and the bodies' published clips, dressed from [`examples.json`](../review/humanoid-clothing/examples.json). Since the owner's rough-spot review (2026-11-29) they all show the woman with her current hands and hips:
 
@@ -186,6 +196,12 @@ The class outfits, plates and drop armour (mmorpg#1338 c), rendered the same way
 - `classes-motion.jpg`: the six in the walk, sprint, sword attack and crouch clips, both bodies.
 - `class-zones.jpg`: the outfits with their zones (colours as in `commoner-zones.jpg`).
 - `classes-game.jpg`: the six at the Greyhaven camera, front and back, native pixels.
+
+The residents' headwear (#928), rendered headless in Blender from the built bundle's meshes in the resident items of `examples.json` (each zone in its palette colour, without the texture layers), on both bodies at rest:
+
+- `headwear.jpg`: the straw hat, the kettle hat and the Ironcrest helm on the man, then the woman, front, three-quarters, side and back.
+- `headwear-residents.jpg`: the farmer, the watch and the Redbrand shield-bearer, front and back, the man over the woman.
+- `headwear-game.jpg`: the same at the Greyhaven camera (12 m, 0.42 rad, 50° at 1080p), native pixels enlarged three times.
 
 ## Known limits
 
