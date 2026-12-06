@@ -55,6 +55,9 @@ export const ROBOT_PARTS: readonly RobotPartType[] = [
   { key: "robot.joint.rotor", kind: "joint", cells: [1, 1, 1], sockets: "TOP", variants: ["default"] },
   { key: "robot.leg", kind: "locomotion", cells: [1, 1, 4], sockets: "NONE", variants: ["default"] },
   { key: "robot.repair-module", kind: "repair", cells: [1, 1, 1], sockets: "NONE", variants: ["default"] },
+  { key: "robot.mount-rail.20x40", kind: "rail", cells: [1, 2, 1], sockets: "TOP", variants: ["default"] },
+  { key: "robot.mount-rail.20x80", kind: "rail", cells: [1, 4, 1], sockets: "TOP", variants: ["default"] },
+  { key: "robot.adapter", kind: "adapter", cells: [1, 1, 1], sockets: "EXPOSED", variants: ["default"] },
 ];
 
 export type RobotJoint = { name: string; kind: string; node: string; parent?: string; origin: Vec3; axis: Vec3; movingSockets?: number[]; range?: [number, number] };

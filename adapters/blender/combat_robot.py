@@ -46,6 +46,9 @@ PARTS = {
     "robot.joint.rotor": ((1, 1, 1), False),
     "robot.leg": ((1, 1, 4), False),
     "robot.repair-module": ((1, 1, 1), False),
+    "robot.mount-rail.20x40": ((1, 2, 1), False),
+    "robot.mount-rail.20x80": ((1, 4, 1), False),
+    "robot.adapter": ((1, 1, 1), False),
 }
 VARIANTS = {"robot.armor.plate": ("default", "damaged")}
 
@@ -487,6 +490,23 @@ class Part:
         res = bmesh.ops.bevel(self.bm, geom=outline + list(dict.fromkeys(v for e in outline for v in e.verts)), offset=EDGE_CHAMFER, segments=1, affect="EDGES", profile=0.5, clamp_overlap=True)
         self.tag(res["faces"], edge_cell, PLANAR)
 
+    def hardpoint(self, lo, hi, outward, rim_cell, socket_cell, flat_cell, edge_cell):
+        """A hardpoint plate: a box whose face along ``outward`` (a unit part axis) carries one coupling, recessed at
+        full detail and drawn flat below it; the rest of the box is ``rim_cell``."""
+        faces = self.box(lo, hi, rim_cell)
+        out = Vector(outward)
+        for f in faces:
+            f.normal_update()
+        face = next(f for f in faces if f.normal.dot(out) > 0.9)
+        if self.level > 0:
+            self.tag([face], flat_cell, FIT)
+            return
+        self.tag([face], socket_cell, FIT)
+        rim = bmesh.ops.inset_individual(self.bm, faces=[face], thickness=RIM, depth=0, use_even_offset=True)
+        self.tag(rim["faces"], rim_cell, PLANAR)
+        wall = bmesh.ops.inset_individual(self.bm, faces=[face], thickness=WALL, depth=-RECESS, use_even_offset=True)
+        self.tag(wall["faces"], edge_cell, PLANAR)
+
     # -- output ----------------------------------------------------------
 
     def mesh(self, name, collection):
@@ -710,6 +730,58 @@ def repair_module(p):
     return {}
 
 
+def mount_rail(p):
+    """A mounting rail lying along the part's y: a footing on the parent's face, a graphite web with lightening grilles
+    and hazard end caps, and on top one hardpoint plate per cell with its coupling (Shooter's Faces::TOP), split by
+    narrow gaps so each hardpoint reads on its own."""
+    lvl, n = p.level, p.cells[1]
+    y0, y1 = p.lo.y, p.hi.y
+    if lvl == 2:
+        p.box((-0.1, y0, 0), (0.1, y1, 0.2), "beam-paint", top="socket-flat-beam")
+        return {}
+    p.box((-0.095, y0 + 0.005, 0), (0.095, y1 - 0.005, 0.025), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.box((-0.04, y0 + 0.012, 0.025), (0.04, y1 - 0.012, 0.16), "beam-paint")
+    for c in range(n):
+        yc = c * CELL
+        p.hardpoint((-0.1, yc - 0.096, 0.16), (0.1, yc + 0.096, 0.2), (0, 0, 1), "beam-paint", "socket-beam", "socket-flat-beam", "gunmetal")
+        if lvl == 0:
+            for sx in (-1, 1):
+                xa, xb = sorted((sx * 0.04, sx * 0.046))  # proud of the web, so it never fights its face
+                p.box((xa, yc - 0.06, 0.05), (xb, yc + 0.06, 0.135), "vent", FIT)
+                p.cylinder((sx * 0.068, yc, 0.025), (0, 0, 1), 0.009, 0.006, 6, "steel", cap="steel")
+    if lvl == 0:
+        p.box((-0.044, y0 + 0.008, 0.025), (0.044, y0 + 0.03, 0.16), "hazard")
+        p.box((-0.044, y1 - 0.03, 0.025), (0.044, y1 - 0.008, 0.16), "hazard")
+    return {}
+
+
+ADAPTER_PLATE, ADAPTER_THICKNESS = 0.08, 0.025  # half the plate's side, and its depth
+
+
+def adapter(p):
+    """An adapter block: a hazard-striped flange on the mount face and a pale hardpoint plate with its coupling on each
+    of the five free faces (Shooter's Faces::EXPOSED). The plates leave the block's vertical edges notched, so it reads
+    apart from the beams' graphite cuboids."""
+    lvl = p.level
+    if lvl == 2:
+        p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.2), "paint", top="socket-flat")
+        return {}
+    p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.02), "hazard", bevel=0.003 if lvl == 0 else 0)
+    if lvl == 1:
+        p.box((-0.1, -0.1, 0.02), (0.1, 0.1, 0.2), "socket-flat", FIT)
+        return {}
+    r, t = ADAPTER_PLATE, ADAPTER_THICKNESS
+    p.hardpoint((-r, -r, 0.2 - t), (r, r, 0.2), (0, 0, 1), "paint", "socket", "socket-flat", "gunmetal")
+    for axis in (0, 1):
+        for s in (-1, 1):
+            lo, hi = [-r, -r, 0.1 - r], [r, r, 0.1 + r]
+            lo[axis], hi[axis] = sorted((s * 0.1, s * (0.1 - t)))
+            outward = [0, 0, 0]
+            outward[axis] = s
+            p.hardpoint(lo, hi, outward, "paint", "socket", "socket-flat", "gunmetal")
+    return {}
+
+
 # ---------------------------------------------------------------- joints and the leg
 #
 # A joint's pivot is a knuckle (a cylinder round the axis) on the moving side, held between clevis cheeks on the fixed
@@ -893,6 +965,7 @@ BUILDERS = {
     "robot.beam.20x20x40": beam, "robot.beam.20x20x80": beam,
     "robot.sensor": sensor, "robot.battery": battery, "robot.armor.plate": armor_plate,
     "robot.joint.hinge": hinge, "robot.joint.rotor": rotor, "robot.leg": leg, "robot.repair-module": repair_module,
+    "robot.mount-rail.20x40": mount_rail, "robot.mount-rail.20x80": mount_rail, "robot.adapter": adapter,
 }
 
 

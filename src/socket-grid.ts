@@ -146,7 +146,7 @@ export function quaternion(m: Mat3): Quat {
 }
 
 /** The faces a Shooter `Faces` value names: every face, only the moving side (+z), or none. */
-export const SOCKET_FACES = { ALL: [...FACES], TOP: ["PosZ"], NONE: [] } as const satisfies Record<string, readonly Face[]>;
+export const SOCKET_FACES = { ALL: [...FACES], TOP: ["PosZ"], EXPOSED: ["PosX", "NegX", "PosY", "NegY", "PosZ"], NONE: [] } as const satisfies Record<string, readonly Face[]>;
 
 /** The inverse of a rigid transform. */
 export function invert(t: Transform): Transform {

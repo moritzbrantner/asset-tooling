@@ -10,7 +10,9 @@ Writes three EEVEE sheets, with the lighting and helpers of scripts/review-shoot
   gameplay scale (3.6 m away, the eye 1.7 m up, 60 degree vertical field of view) and closer.
 
 ``--mounts`` lists, per part, the top cell (u, v) and the quarter turns to mount it at (``key:u:v:turns``); by default
-the parts take the chassis' top cells in order.
+the parts take the chassis' top cells in order. ``--extras`` places further parts by hand (``key:x:y:z:turns``, metres in
+the chassis' frame), for example a module on a rail's hardpoint or a part too long for the top on the ground; a listed part
+named there is not mounted on the top.
 """
 import math
 import os
@@ -28,11 +30,11 @@ CELL = 0.2
 
 def arguments():
     argv = globals().get("ARGS") or (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    out = {"parts": None, "out": None, "name": None, "mounts": ""}
+    out = {"parts": None, "out": None, "name": None, "mounts": "", "extras": ""}
     for i in range(0, len(argv), 2):
         out[argv[i].lstrip("-")] = argv[i + 1]
     if not out["parts"] or not out["out"]:
-        raise SystemExit("usage: -- --parts <key>[,<key>...] --out <directory> [--name <sheet>] [--mounts key:u:v:turns,...]")
+        raise SystemExit("usage: -- --parts <key>[,<key>...] --out <directory> [--name <sheet>] [--mounts key:u:v:turns,...] [--extras key:x:y:z:turns,...]")
     out["parts"] = out["parts"].split(",")
     out["name"] = out["name"] or out["parts"][0].removeprefix("robot.")
     return out
@@ -106,9 +108,14 @@ def main():
         key, u, v, turns = spec.split(":")
         mounts[key] = (int(u), int(v), int(turns))
     free = iter([(0, 0), (1, 0), (0, 1), (1, 1)])
+    extras = [spec.split(":") for spec in filter(None, args["extras"].split(","))]
     for key in args["parts"]:
+        if any(extra[0] == key for extra in extras):
+            continue
         u, v, turns = mounts.get(key) or (*next(free), 0)
         robot.build(key, location=(u * CELL, v * CELL, top), turns=turns)
+    for key, x, y, z, turns in extras:  # placed by hand: on another part's socket, or on the ground
+        robot.build(key, location=(float(x), float(y), float(z)), turns=int(turns))
     # The sensor and battery for comparison, on a second chassis beside it.
     robot.build("robot.chassis.40x40x80", location=(0, 0.7, 0))
     robot.build("robot.sensor", location=(0, 0.7, top))
