@@ -1,5 +1,5 @@
 {
-  "note": "#906: the processing-profile facets (docs/production-candidates.md) each rolling release's entries are submitted to the Production Studio with (and, #911, the nodes pieces that hang from a figure socket attach by), or why a release is not reviewable there yet. scripts/production-studio-submit.ts reads it; a release missing here is listed in the run summary, never skipped silently. Editing this file rebuilds no release.",
+  "note": "#906: the processing-profile facets (docs/production-candidates.md) each rolling release's entries are submitted to the Production Studio with (and, #911, the nodes pieces that hang from a figure socket attach by; #1622, per variant the model pieces are worn on, which the studio draws as a translucent ghost), or why a release is not reviewable there yet. scripts/production-studio-submit.ts reads it; a release missing here is listed in the run summary, never skipped silently. Editing this file rebuilds no release.",
   "releases": {
     "climbing-kit": { "facets": ["static-scenery"] },
     "combat-effects": { "unsupported": "Effect flipbooks and sequences, not models: the studio's 3D review compares meshes, levels and clips" },
@@ -29,7 +29,10 @@
     },
     "humanoid-body-female": { "facets": ["skinned"] },
     "humanoid-body-male": { "facets": ["skinned"] },
-    "humanoid-clothing": { "facets": ["modular-equipment", "skinned"] },
+    "humanoid-clothing": {
+      "facets": ["modular-equipment", "skinned"],
+      "reference": { "male": { "asset": "humanoid.body.male", "path": "review/ranger-lod-parts/humanoid.body.male/lod0.glb" } }
+    },
     "humanoid-equipment": {
       "facets": ["modular-equipment", "movable-rigid"],
       "attachment": { "nodes": ["grip"], "rule": "Held or worn on the figure socket that accepts its humanoid-item role (head.armor for headwear, hand_r.weapon for a one-hand weapon, ...), which holds the piece's grip frame (docs/humanoid-sockets.md)" }
