@@ -54,6 +54,7 @@ export const ROBOT_PARTS: readonly RobotPartType[] = [
   { key: "robot.joint.hinge", kind: "joint", cells: [1, 1, 1], sockets: "TOP", variants: ["default"] },
   { key: "robot.joint.rotor", kind: "joint", cells: [1, 1, 1], sockets: "TOP", variants: ["default"] },
   { key: "robot.leg", kind: "locomotion", cells: [1, 1, 4], sockets: "NONE", variants: ["default"] },
+  { key: "robot.repair-module", kind: "repair", cells: [1, 1, 1], sockets: "NONE", variants: ["default"] },
 ];
 
 export type RobotJoint = { name: string; kind: string; node: string; parent?: string; origin: Vec3; axis: Vec3; movingSockets?: number[]; range?: [number, number] };
@@ -85,6 +86,11 @@ export const ROBOT_JOINTS: Readonly<Record<string, { joints: RobotJoint[]; ancho
     ],
     // The sole's centre: its normal points out of the sole (along the leg, away from the hip), `up` is the toe.
     anchors: [{ name: "sole", kind: "foot-contact", node: "ankle", position: [0, 0.8, -0.01], normal: [0, 1, 0], up: [0, 0, -1] }],
+  },
+  "robot.repair-module": {
+    // Static: the nozzle's lit lens, where a client draws its repair beam or glow (combat_robot.py REPAIR_*).
+    joints: [],
+    anchors: [{ name: "emitter", kind: "repair-emitter", position: [0.012, 0.181, 0], normal: [0.6, 0.8, 0] }],
   },
 };
 

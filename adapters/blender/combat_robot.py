@@ -45,6 +45,7 @@ PARTS = {
     "robot.joint.hinge": ((1, 1, 1), False),
     "robot.joint.rotor": ((1, 1, 1), False),
     "robot.leg": ((1, 1, 4), False),
+    "robot.repair-module": ((1, 1, 1), False),
 }
 VARIANTS = {"robot.armor.plate": ("default", "damaged")}
 
@@ -673,6 +674,42 @@ def armor_plate(p):
     return {}
 
 
+# The repair module's emitter: the elbow its nozzle swings from, the nozzle's direction (away from the mount face and
+# tilted towards the part's +x) and length. The tip, its lit lens, is the descriptor's `emitter` anchor.
+REPAIR_ELBOW = Vector((-0.03, 0.0, 0.125))
+REPAIR_AIM = Vector((0.6, 0.0, 0.8))
+REPAIR_NOZZLE, REPAIR_BELL = 0.07, 0.015
+
+
+def repair_module(p):
+    """A field repair module: a round drum on a square flange with a hazard band, an elbow knuckle between cheeks on
+    top, and a tapered nozzle tilted up and towards the part's +x that flares to a lit emitter lens. Round and pointing
+    up, it reads apart from the sensor's square housing that looks sideways."""
+    lvl = p.level
+    sides = 20 if lvl == 0 else 8
+    bell = REPAIR_ELBOW + REPAIR_AIM * (REPAIR_NOZZLE - REPAIR_BELL)
+    if lvl == 2:
+        p.box((-0.085, -0.085, 0), (0.085, 0.085, 0.085), "paint", top="panel")
+        p.box((-0.058, -0.036, 0.085), (-0.002, 0.036, 0.15), "gunmetal")
+        p.cylinder(REPAIR_ELBOW, REPAIR_AIM, 0.022, REPAIR_NOZZLE, 4, "gunmetal", cap="lens", radius2=0.025)
+        return {}
+    p.box((-0.09, -0.09, 0), (0.09, 0.09, 0.022), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.cylinder((0, 0, 0.022), (0, 0, 1), 0.082, 0.063, sides, "paint", cap="panel")
+    p.cylinder((0, 0, 0.06), (0, 0, 1), 0.084, 0.014, sides, "hazard")
+    for sy in (-1, 1):  # the cheeks hold the elbow knuckle
+        y0, y1 = sorted((sy * 0.026, sy * 0.036))
+        p.box((-0.058, y0, 0.085), (-0.002, y1, 0.15), "paint", bevel=0.003 if lvl == 0 else 0)
+    p.cylinder((REPAIR_ELBOW.x, -0.026, REPAIR_ELBOW.z), (0, 1, 0), 0.024, 0.052, sides // 2 + 2, "gunmetal", cap="steel")
+    p.cylinder(REPAIR_ELBOW, REPAIR_AIM, 0.022, REPAIR_NOZZLE - REPAIR_BELL, sides // 2 + 2, "gunmetal", radius2=0.016)
+    p.cylinder(bell, REPAIR_AIM, 0.018, REPAIR_BELL, sides // 2 + 2, "steel", cap="lens", radius2=0.025)
+    if lvl == 0:
+        p.box((-0.089, -0.03, 0.028), (-0.07, 0.03, 0.056), "vent", FIT)  # a coolant grille below the band
+        for angle in (0.5, 1.5, 2.5, 3.5):  # flange bolts, at the corners outside the drum
+            c, s = math.cos(angle * math.pi / 2), math.sin(angle * math.pi / 2)
+            p.cylinder((0.11 * c, 0.11 * s, 0.022), (0, 0, 1), 0.007, 0.005, 6, "steel", cap="steel")
+    return {}
+
+
 # ---------------------------------------------------------------- joints and the leg
 #
 # A joint's pivot is a knuckle (a cylinder round the axis) on the moving side, held between clevis cheeks on the fixed
@@ -855,7 +892,7 @@ BUILDERS = {
     "robot.chassis.20x40x80": chassis, "robot.chassis.40x40x80": chassis, "robot.chassis.40x60x80": chassis,
     "robot.beam.20x20x40": beam, "robot.beam.20x20x80": beam,
     "robot.sensor": sensor, "robot.battery": battery, "robot.armor.plate": armor_plate,
-    "robot.joint.hinge": hinge, "robot.joint.rotor": rotor, "robot.leg": leg,
+    "robot.joint.hinge": hinge, "robot.joint.rotor": rotor, "robot.leg": leg, "robot.repair-module": repair_module,
 }
 
 
