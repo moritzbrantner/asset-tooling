@@ -25,6 +25,7 @@ A manual dispatch (`gh workflow run publish-releases.yml -f release=<release>`) 
   - no task (or only a rejected one): `POST …/tasks`, a **new task**;
   - the newest task's latest revision holds the same artifact bytes (the reference model included) and the same technical checks: **nothing** (the candidate manifest names the commit, so its own bytes are not compared). The same bytes with other checks (a corrected profile, #911) are a revision;
   - otherwise `POST …/tasks/{t}/revisions` with `based_on` = its latest revision, a **revision** that keeps the task's history and invalidates an earlier approval.
+- A candidate that carries clip libraries (`clips`, #914) names them in `review_config.clip_libraries`, so the studio plays its own clips (kept inside the [humanoid joint limits](humanoid-joint-limits.md)) rather than the catalogue's; its `joint-limits` check is among the technical checks.
 - `game_revision` is the constant `unbound: no game geometry export`: these candidates carry no game export, so the review identity depends on the candidate's bytes alone. `review_config` names the orbit camera, the 50° field of view and the level switch hints.
 
 ## Checks the bytes do not meet

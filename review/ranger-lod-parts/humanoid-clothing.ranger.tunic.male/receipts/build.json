@@ -5,7 +5,7 @@
     "lod2.glb": 1500188
   },
   "layeringRefinement": {
-    "lockedVertices": 245,
+    "lockedVertices": 253,
     "rounds": 5,
     "stoppedByRatio": true
   },
@@ -14,7 +14,7 @@
       "budget": 3023,
       "capPx": 1,
       "freeScale": 1,
-      "lockedVertices": 245,
+      "lockedVertices": 253,
       "ratio": 0.4998,
       "triangles": 3022
     },
@@ -22,7 +22,7 @@
       "budget": 1209,
       "capPx": 1.9531,
       "freeScale": 0.3049,
-      "lockedVertices": 245,
+      "lockedVertices": 253,
       "ratio": 0.2498,
       "triangles": 1510
     }
@@ -31,8 +31,8 @@
   "primitives": [
     {
       "errorM": [
-        0.004943,
-        0.058173
+        0.00476,
+        0.058648
       ],
       "limitedBy": [
         "ratio",
@@ -44,7 +44,7 @@
       "triangles": [
         1320,
         660,
-        248
+        242
       ],
       "vertices": {
         "source": 1836,
@@ -54,7 +54,7 @@
     {
       "errorM": [
         0.002966,
-        0.055931
+        0.056253
       ],
       "limitedBy": [
         "ratio",
@@ -66,7 +66,7 @@
       "triangles": [
         1728,
         864,
-        310
+        358
       ],
       "vertices": {
         "source": 1836,
@@ -75,8 +75,8 @@
     },
     {
       "errorM": [
-        0.007449,
-        0.052258
+        0.006844,
+        0.057506
       ],
       "limitedBy": [
         "ratio",
@@ -88,7 +88,7 @@
       "triangles": [
         1212,
         606,
-        362
+        330
       ],
       "vertices": {
         "source": 2825,
@@ -97,8 +97,8 @@
     },
     {
       "errorM": [
-        0.00295,
-        0.054006
+        0.003015,
+        0.058648
       ],
       "limitedBy": [
         "ratio",
@@ -110,7 +110,7 @@
       "triangles": [
         1398,
         698,
-        424
+        414
       ],
       "vertices": {
         "source": 2825,
@@ -153,8 +153,8 @@
   "totals": {
     "referencedVertices": [
       4661,
-      2652,
-      1656
+      2661,
+      1664
     ],
     "triangles": [
       6046,

@@ -2,7 +2,7 @@
   "glbBytes": {
     "lod0.glb": 6140032,
     "lod1.glb": 6182848,
-    "lod2.glb": 6158028
+    "lod2.glb": 6158044
   },
   "layeringRefinement": null,
   "levels": [
@@ -19,8 +19,8 @@
       "capPx": 1,
       "freeScale": 0.9409,
       "lockedVertices": 0,
-      "ratio": 0.1967,
-      "triangles": 2816
+      "ratio": 0.1968,
+      "triangles": 2818
     }
   ],
   "part": "humanoid.body.male",
@@ -116,7 +116,7 @@
     {
       "errorM": [
         0.006065,
-        0.025939
+        0.025937
       ],
       "limitedBy": [
         "ratio",
@@ -138,7 +138,7 @@
     {
       "errorM": [
         0.006862,
-        0.028053
+        0.028061
       ],
       "limitedBy": [
         "ratio",
@@ -159,8 +159,8 @@
     },
     {
       "errorM": [
-        0.00773,
-        0.03013
+        0.007723,
+        0.030204
       ],
       "limitedBy": [
         "ratio",
@@ -181,8 +181,8 @@
     },
     {
       "errorM": [
-        0.005035,
-        0.025824
+        0.005034,
+        0.025846
       ],
       "limitedBy": [
         "ratio",
@@ -203,8 +203,8 @@
     },
     {
       "errorM": [
-        0.001844,
-        0.007365
+        0.001869,
+        0.007294
       ],
       "limitedBy": [
         "ratio",
@@ -225,8 +225,8 @@
     },
     {
       "errorM": [
-        0.005627,
-        0.030213
+        0.005626,
+        0.0302
       ],
       "limitedBy": [
         "ratio",
@@ -238,7 +238,7 @@
       "triangles": [
         870,
         420,
-        194
+        196
       ],
       "vertices": {
         "source": 530,
@@ -247,8 +247,8 @@
     },
     {
       "errorM": [
-        0.003876,
-        0.018842
+        0.00381,
+        0.020503
       ],
       "limitedBy": [
         "ratio",
@@ -270,7 +270,7 @@
     {
       "errorM": [
         0.003967,
-        0.01591
+        0.015909
       ],
       "limitedBy": [
         "ratio",
@@ -296,20 +296,20 @@
     "indicesPerLevel": [
       85908,
       41700,
-      16896
+      16908
     ],
     "vertexAttributesAndMorphTargets": 3742684
   },
   "totals": {
     "referencedVertices": [
       8599,
-      4573,
-      2280
+      4574,
+      2279
     ],
     "triangles": [
       14318,
       6950,
-      2816
+      2818
     ],
     "verticesSource": 8869,
     "verticesWelded": 8599

@@ -41,10 +41,10 @@
       "coveredVertices": 17,
       "innerLevel": 0,
       "judgedAtM": 15,
-      "maxPokeM": 0.000709,
-      "maxPokePx": 0.05,
+      "maxPokeM": 0.000185,
+      "maxPokePx": 0.01,
       "outerLevel": 1,
-      "poked": 2,
+      "poked": 0,
       "samples": 119,
       "unjudged": 0,
       "worstPoint": [
@@ -58,18 +58,18 @@
       "coveredVertices": 17,
       "innerLevel": 0,
       "judgedAtM": 35,
-      "maxPokeM": 0.010332,
-      "maxPokePx": 0.34,
+      "maxPokeM": 0.01208,
+      "maxPokePx": 0.4,
       "outerLevel": 2,
-      "poked": 36,
+      "poked": 29,
       "samples": 119,
-      "unjudged": 7,
+      "unjudged": 1,
       "worstPoint": [
-        -0.1212,
-        1.1806,
-        -0.0006
+        -0.1154,
+        1.1658,
+        0.1444
       ],
-      "worstSample": "run"
+      "worstSample": "idle+build.heavy"
     },
     {
       "coveredVertices": 17,
@@ -101,18 +101,18 @@
       "coveredVertices": 17,
       "innerLevel": 1,
       "judgedAtM": 35,
-      "maxPokeM": 0.010332,
-      "maxPokePx": 0.34,
+      "maxPokeM": 0.005154,
+      "maxPokePx": 0.17,
       "outerLevel": 2,
-      "poked": 19,
+      "poked": 10,
       "samples": 33,
       "unjudged": 0,
       "worstPoint": [
-        -0.1212,
-        1.1806,
-        -0.0006
+        0.026,
+        1.0436,
+        -0.1869
       ],
-      "worstSample": "run"
+      "worstSample": "strike"
     },
     {
       "coveredVertices": 17,
@@ -144,22 +144,18 @@
       "coveredVertices": 17,
       "innerLevel": 2,
       "judgedAtM": 35,
-      "maxPokeM": 0.003874,
-      "maxPokePx": 0.13,
+      "maxPokeM": 0,
+      "maxPokePx": 0,
       "outerLevel": 2,
-      "poked": 2,
+      "poked": 0,
       "samples": 2,
       "unjudged": 0,
-      "worstPoint": [
-        0.1244,
-        1.0018,
-        0.0475
-      ],
-      "worstSample": "contact"
+      "worstPoint": null,
+      "worstSample": null
     }
   ],
   "refinement": {
-    "lockedVertices": 34,
+    "lockedVertices": 9,
     "rounds": 5,
     "stoppedByRatio": false
   },

@@ -3,6 +3,7 @@
 import { ARCHERY_PRESETS } from "./archery-recipes.js";
 import { WEAPON_PRESETS } from "./weapon-recipes.js";
 import { rideArguments } from "./mounts.js";
+import { readJointLimits } from "./humanoid-joint-limits.js";
 
 type Json = Record<string, any>;
 
@@ -426,6 +427,13 @@ function nameOnly(id: string, script: string, clips: readonly string[], extra: (
 const pickKeys = (source: Json, keys: string[]) => Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]));
 const socketAt = (socket: ClipFamilyContext["socket"]) => (id: string) => { const { joint, translation, rotation } = socket(id); return { joint, translation, rotation }; };
 
+/** #918: the arms' joint limits the strike and crossbow recipes solve inside (assets/descriptors/humanoid.ranger.joint-limits.json). */
+export const ARM_LIMITED_JOINTS = ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r"] as const;
+function armLimits() {
+  const table = readJointLimits();
+  return { joints: Object.fromEntries(ARM_LIMITED_JOINTS.map((joint) => [joint, { x: table.joints[joint]!.x, y: table.joints[joint]!.y, z: table.joints[joint]!.z }])) };
+}
+
 /**
  * A bow family (#277 cycle, #419 upper-body set): every clip records the string draw per frame and its archery marks;
  * an upper-body clip keeps its listed joints. With `releaseContact` the contact is the authored release (#419: as for
@@ -546,6 +554,7 @@ export const RANGER_CLIP_FAMILIES: readonly ClipFamily[] = [
       return {
         schemaVersion: 1, clips: [...RANGER_CROSSBOW_CLIPS], quiverLength: ARCHERY_PRESETS["quiver.back"].length,
         sockets: { crossbow: at("hand_r.crossbow"), fore: at("hand_l.crossbow"), crank: at("hand_l.weapon"), bolt: at("hand_r.arrow"), quiver: at("back.quiver") },
+        limits: armLimits(),
       };
     },
     clip: (name, family) => {
@@ -707,6 +716,7 @@ export const RANGER_CLIP_FAMILIES: readonly ClipFamily[] = [
           weapon: at("hand_r.weapon"), offhand: at("hand_l.weapon"), shield: at("hand_l.shield"), staff: at("hand_r.staff"), staffLeft: at("hand_l.staff"),
           bow: at("hand_l.bow"),
         },
+        limits: armLimits(),
       };
     },
     clip: (name, family) => {
