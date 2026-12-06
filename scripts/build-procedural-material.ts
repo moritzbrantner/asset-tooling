@@ -284,12 +284,19 @@ export async function presetFiles(args: readonly string[]): Promise<string[]> {
   return files;
 }
 
+const BUILD_USAGE = "usage: bun scripts/build-procedural-material.ts [preset.json | recipe.json | directory ...] [--out <dir>] [--ktx2] [--evidence]\n"
+  + "  [--seeds <count> [--seed-group base|layer:<id>] [--sheet-cell 64|128|256]]";
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const VALUE_OPTIONS = ["--out", "--seeds", "--seed-group", "--sheet-cell"], inputs: string[] = [], values: Record<string, string> = {};
   for (let i = 0; i < args.length; i += 1) {
     if (VALUE_OPTIONS.includes(args[i]!)) {
-      if (args[i + 1] === undefined) throw new Error(`${args[i]} needs a value`);
+      // A missing value is a usage error, not a crash (#873).
+      if (args[i + 1] === undefined || args[i + 1]!.startsWith("--")) {
+        console.error(`${args[i]} needs a value\n${BUILD_USAGE}`);
+        process.exit(2);
+      }
       values[args[i]!] = args[i + 1]!; i += 1;
     } else if (args[i] !== "--ktx2" && args[i] !== "--evidence") inputs.push(args[i]!);
   }
