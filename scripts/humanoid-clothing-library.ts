@@ -196,6 +196,8 @@ export const GARMENT_MESHES = [
   ...classPiece("hat.straw", "Farmer's straw hat: low flat crown, leather band, wide brim drooping at the edge, plaited rows", "helm", [], ["hair"]),
   ...classPiece("helm.kettle", "Kettle hat: iron skull with a ridge and riveted band, broad sloping brim, leather chin strap", "helm", [], ["hair"]),
   ...classPiece("helm.ironcrest", "Ironcrest helm: iron skull with a riveted brow band and nasal bar, a horsehair crest on a ridge from brow to nape", "helm", [], ["hair"]),
+  // #929: the tanner's and smiths' leather work apron, in the belt slot like the linen half-apron it replaces for them.
+  ...classPiece("leather.apron", "Heavy leather work apron: bib on a neck strap through iron rings, skirt to below the knee, bound edges, riveted pocket, waist straps buckled behind", "belt", []),
 ] as const satisfies readonly {
   id: string; label: string; slot: GarmentSlot; outfit: "ranger" | "peasant" | "commoner" | "class"; meshes: Record<RangerFigure, readonly string[]>; hides: Record<RangerFigure, readonly BodyRegion[]>;
   forcesOff?: readonly string[]; brownIsCloth?: boolean;
