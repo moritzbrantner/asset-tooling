@@ -8,6 +8,7 @@
 // scripts/build-humanoid-clothing.ts builds it; nothing here touches Blender.
 import type { BodyRegion } from "../src/humanoid-body-regions.js";
 import type { RangerFigure } from "../src/ranger-figure.js";
+import type { GarmentReshape } from "./garment-reshape.ts";
 
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const HUMANOID_CLOTHING_RELEASE = "humanoid-clothing";
@@ -112,6 +113,17 @@ export const GARMENT_PALETTE = [
 ] as const satisfies readonly { id: string; label: string; rgb: readonly [number, number, number] }[];
 
 /**
+ * #913 owner review of the man's Ranger boots (scripts/garment-reshape.ts, rest space, +Y up): of the three buckled
+ * straps round each shaft only the lowest and the highest stay, and the knee guard keeps its shape without its studs
+ * at 70 % of its height, from where it sits on the shin guard.
+ */
+const RANGER_BOOTS_MALE_RESHAPE = [
+  { op: "drop-parts", within: { min: [-1, .23, -1], max: [1, .29, 1] }, note: "the middle strap and its buckle" },
+  { op: "drop-zones", within: { min: [-1, .4, -1], max: [1, .6, 1] }, zones: ["metal", "cloth"], note: "the knee guard's studs" },
+  { op: "scale-parts", within: { min: [-1, .4, -1], max: [1, .6, 1] }, scale: [1, .7, 1], note: "a smaller knee guard" },
+] as const satisfies readonly GarmentReshape[];
+
+/**
  * The garment meshes, in entry order: their slot, the catalogued outfit meshes each figure's mesh is cut from
  * (docs/humanoid-sources.md), the body regions each figure's mesh covers (hidden while worn) and what else it forces
  * off. Their faces get their material zone from the outfit's painting under them (`zoneOf`); `brownIsCloth` marks a
@@ -128,12 +140,13 @@ export const GARMENT_MESHES = [
     hides: { male: [], female: [] } },
   { id: "ranger.bracers", label: "Ranger's bracers", slot: "arms", outfit: "ranger", meshes: { male: ["Male_Ranger_Arms_Bracer"], female: ["Female_Ranger_Arms_Bracer"] },
     hides: { male: [], female: [] } },
+  // #913 owner review: the man wears one belt, the outfit's upper one (the lower, `Male_Ranger_Body_Belt_1.001`, goes).
   { id: "ranger.belts", label: "Ranger's belts", slot: "belt", outfit: "ranger",
-    meshes: { male: ["Male_Ranger_Body_Belt_1", "Male_Ranger_Body_Belt_1.001"], female: ["Female_Ranger_Body_Belt_1", "Female_Ranger_Body_Belt_2"] }, hides: { male: [], female: [] } },
+    meshes: { male: ["Male_Ranger_Body_Belt_1"], female: ["Female_Ranger_Body_Belt_1", "Female_Ranger_Body_Belt_2"] }, hides: { male: [], female: [] } },
   { id: "ranger.trousers", label: "Ranger's trousers", slot: "legs", outfit: "ranger", meshes: { male: ["Male_Ranger_Legs"], female: ["Female_Ranger_Legs"] },
     hides: { male: ["hips", "thighs"], female: ["hips", "thighs"] } },
   { id: "ranger.boots", label: "Ranger's boots", slot: "boots", outfit: "ranger", meshes: { male: ["Male_Ranger_Feet_Boots"], female: ["Female_Ranger_Feet"] },
-    hides: { male: ["shins", "feet"], female: ["shins", "feet"] } },
+    hides: { male: ["shins", "feet"], female: ["shins", "feet"] }, reshape: { male: RANGER_BOOTS_MALE_RESHAPE } },
   { id: "peasant.shirt", label: "Peasant shirt", slot: "chest", outfit: "peasant", meshes: { male: ["Male_Peasant_Body", "Male_Peasant_Arms"], female: ["Female_Peasant_Body", "Female_Peasant_Arms"] },
     hides: { male: ["torso", "upperarms"], female: ["torso", "upperarms", "forearms", "hands"] } },
   { id: "peasant.trousers", label: "Peasant trousers", slot: "legs", outfit: "peasant", meshes: { male: ["Male_Peasant_Legs"], female: ["Female_Peasant_Legs"] },

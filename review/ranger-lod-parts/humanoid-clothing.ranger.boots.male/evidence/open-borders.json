@@ -2,8 +2,8 @@
   "part": "humanoid-clothing.ranger.boots.male",
   "primitives": [
     {
-      "borderEdges": 56,
-      "borderVertices": 56,
+      "borderEdges": 28,
+      "borderVertices": 28,
       "levels": [
         {
           "level": 1,
@@ -21,8 +21,8 @@
       "primitive": "boots/Male_Ranger_Feet_Boots#0"
     },
     {
-      "borderEdges": 88,
-      "borderVertices": 88,
+      "borderEdges": 64,
+      "borderVertices": 64,
       "levels": [
         {
           "level": 1,
@@ -40,18 +40,18 @@
       "primitive": "boots/Male_Ranger_Feet_Boots#1"
     },
     {
-      "borderEdges": 140,
-      "borderVertices": 140,
+      "borderEdges": 92,
+      "borderVertices": 92,
       "levels": [
         {
           "level": 1,
-          "missingBorderEdges": 16,
-          "missingBorderVertices": 8
+          "missingBorderEdges": 8,
+          "missingBorderVertices": 4
         },
         {
           "level": 2,
-          "missingBorderEdges": 140,
-          "missingBorderVertices": 140
+          "missingBorderEdges": 92,
+          "missingBorderVertices": 92
         }
       ],
       "locked": false,

@@ -4,8 +4,7 @@
     "maxRestJointDifference": 0,
     "rigMatchesBody": true,
     "sourceNodes": [
-      "Male_Ranger_Body_Belt_1",
-      "Male_Ranger_Body_Belt_2"
+      "Male_Ranger_Body_Belt_1"
     ]
   },
   "part": "humanoid-clothing.ranger.belts.male",
