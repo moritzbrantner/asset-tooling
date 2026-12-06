@@ -49,6 +49,12 @@ PARTS = {
     "robot.mount-rail.20x40": ((1, 2, 1), False),
     "robot.mount-rail.20x80": ((1, 4, 1), False),
     "robot.adapter": ((1, 1, 1), False),
+    "robot.fuel-tank": ((1, 1, 1), False),
+    "robot.generator": ((1, 1, 1), False),
+    "robot.engine": ((1, 2, 1), False),
+    "robot.chassis.combustion.20x40x80": ((1, 2, 4), True),
+    "robot.chassis.combustion.40x40x80": ((2, 2, 4), True),
+    "robot.chassis.combustion.40x60x80": ((2, 3, 4), True),
 }
 VARIANTS = {"robot.armor.plate": ("default", "damaged")}
 
@@ -74,7 +80,8 @@ ARMOR = np.array((0.42, 0.44, 0.38))         # armor: olive drab
 ATLAS_EDGE = 2048
 CELL_PX = 512
 GUTTER = 8
-# "core-glow" is unused since robot.core was retired (shooter#89, #649); it stays so the atlas layout does not move.
+# "core-glow" was robot.core's until it was retired (shooter#89, #649); it stayed so the atlas layout does not move, and the
+# generator's alternator (#837) uses it.
 CELLS = {
     "socket": (0, 0), "socket-flat": (1, 0), "paint": (2, 0), "gunmetal": (3, 0),
     "steel": (0, 1), "socket-beam": (1, 1), "hazard": (2, 1), "vent": (3, 1),
@@ -588,6 +595,13 @@ def chassis(p):
     p.socket_cuboid("paint", "socket", "socket-flat", "gunmetal")
 
 
+def combustion_chassis(p):
+    """A combustion chassis (shooter#130): the electric chassis' cuboid and couplings with an olive rim. The atlas has no
+    flat olive coupling, so lod1 and lod2 draw each cell (lod1) or face (lod2) as an olive plate: a coupling is under
+    two pixels across where they start."""
+    p.socket_cuboid("armor", "socket", "armor", "gunmetal")
+
+
 def beam(p):
     p.socket_cuboid("beam-paint", "socket-beam", "socket-flat-beam", "gunmetal")
 
@@ -782,6 +796,83 @@ def adapter(p):
     return {}
 
 
+def fuel_tank(p):
+    """A fuel tank (shooter#128): an olive drum with steel bands and a hazard band in a four-post frame, a filler neck
+    with a hazard cap on the part's +x, and a hardpoint plate on top (Shooter's Faces::TOP)."""
+    lvl = p.level
+    if lvl == 2:
+        p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.2), "armor", top="socket-flat")
+        return {}
+    sides = 20 if lvl == 0 else 8
+    p.box((-0.095, -0.095, 0), (0.095, 0.095, 0.025), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.cylinder((0, 0, 0.025), (0, 0, 1), 0.082, 0.15, sides, "armor")
+    for sx in (-1, 1):  # the frame's corner posts
+        for sy in (-1, 1):
+            x0, x1 = sorted((sx * 0.075, sx * 0.095))
+            y0, y1 = sorted((sy * 0.075, sy * 0.095))
+            p.box((x0, y0, 0.025), (x1, y1, 0.175), "gunmetal")
+    p.hardpoint((-0.1, -0.1, 0.175), (0.1, 0.1, 0.2), (0, 0, 1), "paint", "socket", "socket-flat", "gunmetal")
+    if lvl == 0:
+        for z in (0.045, 0.145):
+            p.cylinder((0, 0, z), (0, 0, 1), 0.084, 0.01, sides, "steel")
+        p.cylinder((0, 0, 0.088), (0, 0, 1), 0.084, 0.016, sides, "hazard")
+        p.cylinder((0.07, 0, 0.122), (1, 0, 0), 0.016, 0.022, 10, "steel")
+        p.cylinder((0.092, 0, 0.122), (1, 0, 0), 0.02, 0.006, 12, "hazard", cap="gunmetal")
+    return {}
+
+
+def generator(p):
+    """A generator (shooter#128): a gunmetal engine housing with grilles on both sides, an exhaust stack and a fuel
+    inlet on top, and an alternator drum on the part's +x whose end glows orange while it burns."""
+    lvl = p.level
+    if lvl == 2:
+        p.box((-0.09, -0.085, 0), (0.05, 0.085, 0.17), "panel")
+        p.cylinder((0.05, 0, 0.095), (1, 0, 0), 0.07, 0.04, 4, "paint", cap="core-glow")
+        return {}
+    sides = 20 if lvl == 0 else 8
+    p.box((-0.095, -0.095, 0), (0.095, 0.095, 0.02), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.box((-0.09, -0.085, 0.02), (0.05, 0.085, 0.17), "panel", bevel=0.008 if lvl == 0 else 0)
+    p.cylinder((0.05, 0, 0.095), (1, 0, 0), 0.07, 0.04, sides, "paint", cap="core-glow")
+    p.cylinder((-0.06, 0.04, 0.17), (0, 0, 1), 0.014, 0.024, max(sides // 2, 6), "steel")
+    if lvl == 0:
+        p.cylinder((-0.06, 0.04, 0.194), (0, 0, 1), 0.017, 0.005, 10, "gunmetal")  # the stack's rain cap
+        for sy in (-1, 1):  # grilles proud of the housing's sides
+            y0, y1 = sorted((sy * 0.085, sy * 0.091))
+            p.box((-0.075, y0, 0.04), (0.035, y1, 0.15), "vent", FIT)
+        p.box((-0.03, -0.06, 0.17), (0.01, -0.025, 0.182), "hazard")  # the fuel inlet
+        p.cylinder((0.046, 0, 0.095), (1, 0, 0), 0.074, 0.012, sides, "gunmetal")  # the drum's mounting ring
+    return {}
+
+
+ENGINE_CYLINDERS = (0.0, 0.1, 0.2)  # the inline cylinders' y, one a cell along the engine
+
+
+def engine(p):
+    """A combustion engine (shooter#130), 20 x 40 x 20 cm: a crankcase on a base plate, three inline cylinders with
+    cooling fins under a pale valve cover, an exhaust manifold on the part's +x, an air-filter plenum on its -x and a
+    crank pulley on its -y end. Dark and finned, it reads apart from the battery's pale cell."""
+    lvl = p.level
+    if lvl == 2:
+        p.box((-0.09, -0.09, 0), (0.09, 0.29, 0.175), "beam-paint", top="paint")
+        return {}
+    sides = 16 if lvl == 0 else 6
+    p.box((-0.095, -0.095, 0), (0.095, 0.295, 0.015), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.box((-0.07, -0.08, 0.015), (0.07, 0.28, 0.09), "gunmetal", bevel=0.006 if lvl == 0 else 0)
+    for y in ENGINE_CYLINDERS:
+        p.cylinder((0, y, 0.09), (0, 0, 1), 0.045, 0.06, sides, "beam-paint")
+    p.box((-0.05, -0.06, 0.15), (0.05, 0.26, 0.175), "paint", bevel=0.006 if lvl == 0 else 0)
+    p.cylinder((0.075, -0.07, 0.12), (0, 1, 0), 0.014, 0.35, max(sides // 2, 6), "steel")  # the exhaust manifold
+    p.box((-0.092, -0.04, 0.095), (-0.06, 0.24, 0.155), "vent", FIT)  # the air filter
+    if lvl == 0:
+        for y in ENGINE_CYLINDERS:
+            for z in (0.102, 0.122):  # cooling fins
+                p.cylinder((0, y, z), (0, 0, 1), 0.056, 0.008, sides, "gunmetal")
+            p.cylinder((0.04, y, 0.12), (1, 0, 0), 0.01, 0.036, 6, "steel")  # the header pipe to the manifold
+            p.cylinder((0, y, 0.175), (0, 0, 1), 0.006, 0.018, 6, "steel", cap="hazard")  # the spark plug lead
+        p.cylinder((0, -0.08, 0.055), (0, -1, 0), 0.04, 0.015, sides, "steel", cap="hazard")  # the crank pulley
+    return {}
+
+
 # ---------------------------------------------------------------- joints and the leg
 #
 # A joint's pivot is a knuckle (a cylinder round the axis) on the moving side, held between clevis cheeks on the fixed
@@ -966,6 +1057,9 @@ BUILDERS = {
     "robot.sensor": sensor, "robot.battery": battery, "robot.armor.plate": armor_plate,
     "robot.joint.hinge": hinge, "robot.joint.rotor": rotor, "robot.leg": leg, "robot.repair-module": repair_module,
     "robot.mount-rail.20x40": mount_rail, "robot.mount-rail.20x80": mount_rail, "robot.adapter": adapter,
+    "robot.fuel-tank": fuel_tank, "robot.generator": generator, "robot.engine": engine,
+    "robot.chassis.combustion.20x40x80": combustion_chassis, "robot.chassis.combustion.40x40x80": combustion_chassis,
+    "robot.chassis.combustion.40x60x80": combustion_chassis,
 }
 
 

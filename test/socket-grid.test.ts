@@ -9,7 +9,7 @@ const cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]
 
 test("the kit's parts are Shooter's catalog rows, with its socket counts", () => {
   const rows = Object.fromEntries(ROBOT_PARTS.map((part) => [part.key, [part.cells, part.sockets]]));
-  // robot.rs parts: key, cells, socket faces (robot.battery from shooter#79; robot.core retired with shooter#89; robot.repair-module from shooter#61; the rails and adapter from shooter#126).
+  // robot.rs parts: key, cells, socket faces (robot.battery from shooter#79; robot.core retired with shooter#89; robot.repair-module from shooter#61; the rails and adapter from shooter#126; the fuel tank and generator from shooter#128, the engine and combustion chassis from shooter#130).
   assert.deepEqual(rows, {
     "robot.chassis.20x40x80": [[1, 2, 4], "ALL"], "robot.chassis.40x40x80": [[2, 2, 4], "ALL"], "robot.chassis.40x60x80": [[2, 3, 4], "ALL"],
     "robot.beam.20x20x40": [[1, 1, 2], "ALL"], "robot.beam.20x20x80": [[1, 1, 4], "ALL"],
@@ -17,6 +17,8 @@ test("the kit's parts are Shooter's catalog rows, with its socket counts", () =>
     "robot.joint.hinge": [[1, 1, 1], "TOP"], "robot.joint.rotor": [[1, 1, 1], "TOP"], "robot.leg": [[1, 1, 4], "NONE"],
     "robot.repair-module": [[1, 1, 1], "NONE"],
     "robot.mount-rail.20x40": [[1, 2, 1], "TOP"], "robot.mount-rail.20x80": [[1, 4, 1], "TOP"], "robot.adapter": [[1, 1, 1], "EXPOSED"],
+    "robot.fuel-tank": [[1, 1, 1], "TOP"], "robot.generator": [[1, 1, 1], "NONE"], "robot.engine": [[1, 2, 1], "NONE"],
+    "robot.chassis.combustion.20x40x80": [[1, 2, 4], "ALL"], "robot.chassis.combustion.40x40x80": [[2, 2, 4], "ALL"], "robot.chassis.combustion.40x60x80": [[2, 3, 4], "ALL"],
   });
   const count = (key: string) => { const part = ROBOT_PARTS.find((p) => p.key === key)!; return partSockets(part.cells, SOCKET_FACES[part.sockets]).length; };
   assert.equal(count("robot.joint.hinge"), 1);

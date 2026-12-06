@@ -148,6 +148,8 @@ test("the recipe builds a verified kit on one atlas, every part inside its cuboi
       ["robot.chassis.20x40x80", 28], ["robot.chassis.40x40x80", 40], ["robot.chassis.40x60x80", 52], ["robot.beam.20x20x40", 10], ["robot.beam.20x20x80", 18],
       ["robot.sensor", 0], ["robot.battery", 0], ["robot.armor.plate", 0], ["robot.joint.hinge", 1], ["robot.joint.rotor", 1], ["robot.leg", 0], ["robot.repair-module", 0],
       ["robot.mount-rail.20x40", 2], ["robot.mount-rail.20x80", 4], ["robot.adapter", 5],
+      ["robot.fuel-tank", 1], ["robot.generator", 0], ["robot.engine", 0],
+      ["robot.chassis.combustion.20x40x80", 28], ["robot.chassis.combustion.40x40x80", 40], ["robot.chassis.combustion.40x60x80", 52],
     ]);
     for (const part of descriptor.parts) {
       assert.deepEqual(part.joints, ROBOT_JOINTS[part.key]?.joints ?? [], `${part.key}: joints`);
