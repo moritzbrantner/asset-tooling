@@ -175,3 +175,43 @@ test("one roughness edit invalidates the bundle while unrelated encoded maps rec
   const repeated=await executeGltfPbrMaterialOperation(root,{...edit,inputs:{...edit.inputs,source:createAssetRef(changed.outputs.output)}});
   assert.equal(repeated.observations.imagesAdded,0);assert.equal(repeated.observations.imagesReused,3);assert.equal(createAssetRef(repeated.outputs.output).sha256,createAssetRef(changed.outputs.output).sha256);
 });
+
+test("#872: a swap keeps each slot's source sampler, adds occlusion only when asked and prunes the replaced images",{skip:!codecAvailable},async t=>{
+  const {root,invocation}=await fixture(t),io=new NodeIO().setAllowNetwork(false);
+  // Kit-shaped source: paint packs metallic/roughness in its own mipmapped image with no occlusion slot,
+  // its normal map is another image, and emission plus the other material keep the shared fixture image.
+  const kit=materialGlb({
+    materials:[{name:"paint",pbrMetallicRoughness:{baseColorTexture:{index:1},metallicRoughnessTexture:{index:2}},normalTexture:{index:3},emissiveTexture:{index:0}},
+      {name:"keep",pbrMetallicRoughness:{baseColorTexture:{index:0}}}],
+    images:[0,1,2,3].map(()=>({bufferView:5,mimeType:"image/png"})),
+    textures:[{source:0,sampler:0},{source:1,sampler:1},{source:2,sampler:1},{source:3,sampler:2}],
+    samplers:[{magFilter:9728,minFilter:9728,wrapS:10497,wrapT:10497},{magFilter:9729,minFilter:9987,wrapS:33071,wrapT:33648},{magFilter:9729,minFilter:9985,wrapS:10497,wrapT:10497}],
+  });
+  const source=(await storeAssetObject(root,{bytes:kit,kind:"scene",mediaType:"model/gltf-binary"})).asset;
+  const {sampler:_sampler,occlusionStrength:_occlusion,...rest}=controls;
+  const result=await executeGltfPbrMaterialOperation(root,{...invocation,parameters:rest,inputs:{...invocation.inputs,source}});
+  const after=await io.readBinary(await resolveAssetObject(root,createAssetRef(result.outputs.output))),paint=after.getRoot().listMaterials()[0]!;
+  const sampler=(info:import("@gltf-transform/core").TextureInfo|null)=>[info!.getMagFilter(),info!.getMinFilter(),info!.getWrapS(),info!.getWrapT()];
+  assert.deepEqual(sampler(paint.getBaseColorTextureInfo()),[9729,9987,33071,33648]);
+  assert.deepEqual(sampler(paint.getMetallicRoughnessTextureInfo()),[9729,9987,33071,33648]);
+  assert.deepEqual(sampler(paint.getNormalTextureInfo()),[9729,9985,10497,10497]);
+  assert.equal(paint.getOcclusionTexture(),null,"no occlusion map was given");
+  // Three new images plus the one emission and the other material still use: nothing orphaned.
+  const textures=after.getRoot().listTextures();
+  assert.equal(textures.length,4);assert.equal(result.observations.imagesPruned,3);assert.equal(result.observations.occlusionTexture,false);
+  for(const texture of textures) assert.ok(texture.listParents().some(parent=>parent.propertyType==="Material"),`${texture.getName()} is referenced`);
+  // Asked for, occlusion shares the ORM image and its sampler; an explicit mipmapped filter is accepted.
+  const occluded=await executeGltfPbrMaterialOperation(root,{...invocation,parameters:{...rest,occlusionStrength:.5},inputs:{...invocation.inputs,source}});
+  const withOcclusion=(await io.readBinary(await resolveAssetObject(root,createAssetRef(occluded.outputs.output)))).getRoot().listMaterials()[0]!;
+  assert.equal(withOcclusion.getOcclusionTexture(),withOcclusion.getMetallicRoughnessTexture());assert.equal(withOcclusion.getOcclusionStrength(),.5);
+  assert.deepEqual(sampler(withOcclusion.getOcclusionTextureInfo()),[9729,9987,33071,33648]);
+  const mipmapped=await executeGltfPbrMaterialOperation(root,{...invocation,parameters:{...controls,sampler:{magFilter:"linear",minFilter:"linear-mipmap-linear",wrapS:"repeat",wrapT:"repeat"}},inputs:{...invocation.inputs,source}});
+  const explicit=(await io.readBinary(await resolveAssetObject(root,createAssetRef(mipmapped.outputs.output)))).getRoot().listMaterials()[0]!;
+  for(const info of [explicit.getBaseColorTextureInfo(),explicit.getNormalTextureInfo(),explicit.getMetallicRoughnessTextureInfo(),explicit.getOcclusionTextureInfo()]) assert.deepEqual(sampler(info),[9729,9987,10497,10497]);
+  await assert.rejects(executeGltfPbrMaterialOperation(root,{...invocation,parameters:{...controls,sampler:{...controls.sampler!,minFilter:"trilinear"}}}),/minification filter/);
+  // A source without textures in the slots gets linear-mipmap-linear.
+  const bare=(await storeAssetObject(root,{bytes:materialGlb({materials:[{name:"paint"},{name:"keep"}],images:undefined,textures:undefined,samplers:undefined}),kind:"scene",mediaType:"model/gltf-binary"})).asset;
+  const fresh=(await io.readBinary(await resolveAssetObject(root,createAssetRef((await executeGltfPbrMaterialOperation(root,{...invocation,parameters:rest,inputs:{...invocation.inputs,source:bare}})).outputs.output)))).getRoot().listMaterials()[0]!;
+  for(const info of [fresh.getBaseColorTextureInfo(),fresh.getNormalTextureInfo(),fresh.getMetallicRoughnessTextureInfo()]) assert.deepEqual(sampler(info),[9729,9987,10497,10497]);
+  assert.equal(fresh.getOcclusionTexture(),null);
+});
