@@ -5,10 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { verifyProductionCandidate } from "../src/production-candidate.js";
+import { sha256Bytes } from "../src/hash.js";
 import {
   NOT_MET,
   StudioClient,
   buildCandidate,
+  candidateReference,
   changedAssets,
   checkProfiles,
   descriptorBoxes,
@@ -202,6 +204,39 @@ test("committed candidate directories are verified and submitted as they are (#9
   } finally {
     await rm(work, { recursive: true, force: true });
   }
+});
+
+test("garments are submitted with the body they are worn on as a reference model (mmorpg#1622)", async () => {
+  const profiles = await readProfiles(ROOT);
+  const plan = submissionPlan("humanoid-clothing", changedAssets({}, { assets: [entry("humanoid-clothing.ranger.trousers", "male", 1), entry("humanoid-clothing.ranger.trousers", "female", 3)] }).changes, profiles);
+  const reference = (id: string) => { const item = plan.find((each) => each.id === id); return item?.action === "candidate" ? item.reference : undefined; };
+  assert.deepEqual(reference("humanoid-clothing.ranger.trousers.male"), { asset: "humanoid.body.male", path: "review/ranger-lod-parts/humanoid.body.male/lod0.glb" });
+  assert.equal(reference("humanoid-clothing.ranger.trousers.female"), undefined);
+  // A committed candidate takes the reference of the release entry its baseline replaces.
+  assert.equal(candidateReference({ baseline: { id: "humanoid-clothing:humanoid-clothing.ranger.trousers:male", source: "release" } }, profiles)?.asset, "humanoid.body.male");
+  assert.equal(candidateReference({ baseline: { id: "humanoid-body-male:humanoid.body:male", source: "release" } }, profiles), null);
+  assert.equal(candidateReference({ baseline: { id: "x", source: "candidate" } }, profiles), null);
+  const bad = (reference: unknown) => () => checkProfiles({ releases: { kit: { facets: ["skinned"], reference: { male: reference } } as never } });
+  assert.throws(bad({ path: "body.glb" }), /logical asset ID/);
+  assert.throws(bad({ asset: "body", path: "body.gltf" }), /repository-relative \.glb/);
+  assert.throws(bad({ asset: "body", path: "../body.glb" }), /repository-relative \.glb/);
+
+  const dir = path.join(ROOT, "test/fixtures/production-candidates/skinned-limb");
+  const { manifest } = await verifyProductionCandidate(dir, { repositoryRoot: ROOT });
+  const plain = await studioManifest("", dir, manifest, null);
+  const body = { asset: "fixture.body", path: "test/fixtures/production-candidates/static-crate/lod0.glb" };
+  const { studio, files } = await studioManifest("", dir, manifest, null, body);
+  const bytes = await readFile(path.join(ROOT, body.path));
+  assert.deepEqual(studio.artifacts.at(-1), { name: "reference/fixture.body.glb", sha256: sha256Bytes(bytes), bytes: bytes.byteLength, media_type: "model/gltf-binary" });
+  assert.equal((studio.review_config.reference as { artifact: string }).artifact, "reference/fixture.body.glb");
+  assert.ok(files.has("reference/fixture.body.glb"));
+  // Context only: the candidate manifest and the checks are the same as without it.
+  assert.deepEqual(studio.candidate, plain.studio.candidate);
+  assert.deepEqual(studio.technical, plain.studio.technical);
+  assert.deepEqual(studio.artifacts.slice(0, -1), plain.studio.artifacts);
+  // A reference that is one of the candidate's own files (the body's own candidate) is not added again.
+  const own = await studioManifest("", dir, manifest, null, { asset: "fixture.body", path: "test/fixtures/production-candidates/skinned-limb/lod0.glb" });
+  assert.deepEqual(own.studio, plain.studio);
 });
 
 test("pieces that hang from a figure socket are checked by the nodes they attach by (#911)", async () => {

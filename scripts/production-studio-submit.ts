@@ -18,6 +18,9 @@
 //       Submits candidate directories a producer already built (e.g. review/ranger-lod-parts/*, #907) the same way:
 //       each is verified against its files and recipes first, and its manifest's baseline is the studio baseline.
 //
+// A release profile may name the model its pieces are worn on per variant (`reference`, #1622); both commands add it
+// to the studio manifest beside the candidate, for the studio's ghost layer, without touching the candidate itself.
+//
 // PRODUCTION_STUDIO_URL (e.g. https://moenarch.com/production-studio) and PRODUCTION_STUDIO_TOKEN (the
 // `asset-tooling` producer token) name the studio; PRODUCTION_STUDIO_PROJECT defaults to `mmorpg`. The token is only
 // ever sent as a bearer header, never printed. The automation never approves: approval stays a reviewer's decision.
@@ -160,14 +163,31 @@ export function changedAssets(previous: BundleManifest, current: BundleManifest,
  * lands on; an item's `grip` frame) and one sentence saying so. These nodes are the candidate's sockets.
  */
 export type Attachment = { nodes: string[]; rule: string };
-export type ReleaseProfile = { facets: string[]; attachment?: Attachment } | { unsupported: string };
+/**
+ * The model a release's pieces are reviewed on (#1622), per bundle variant: the body a garment is worn on, as a GLB in
+ * this repository (`path`) named by its logical asset ID. The submission adds it to the studio manifest as a
+ * `reference/<asset>.glb` artifact and names it in `review_config.reference`; the studio draws it as a translucent ghost
+ * under the piece, posed by the piece's skeleton. It is context only: never part of the candidate manifest, its hash or
+ * its checks.
+ */
+export type Reference = { asset: string; path: string };
+export type ReleaseProfile = { facets: string[]; attachment?: Attachment; reference?: Record<string, Reference> } | { unsupported: string };
 export type ProfileFile = { note?: string; releases: Record<string, ReleaseProfile> };
+/** Where a reference model lands among a studio manifest's artifacts. */
+export const REFERENCE_DIR = "reference";
 
-/** Throws on a release with neither facets nor an unsupported reason, or a malformed attachment. */
+/** Throws on a release with neither facets nor an unsupported reason, a malformed attachment or reference. */
 export function checkProfiles(data: ProfileFile): ProfileFile {
   for (const [release, profile] of Object.entries(data.releases ?? {})) {
     if ("facets" in profile) {
       composeProcessingProfile(profile.facets);
+      for (const [variant, reference] of Object.entries((profile.reference ?? {}) as Record<string, Partial<Reference>>)) {
+        if (typeof reference?.asset !== "string" || !LOGICAL_ID.test(reference.asset)) throw new Error(`${PROFILES_FILE}: ${release}'s ${variant} reference needs a logical asset ID`);
+        const file = reference.path;
+        if (typeof file !== "string" || !file.endsWith(".glb") || path.isAbsolute(file) || file.split("/").includes("..")) {
+          throw new Error(`${PROFILES_FILE}: ${release}'s ${variant} reference needs a repository-relative .glb path`);
+        }
+      }
       const attachment = profile.attachment as Partial<Attachment> | undefined;
       if (attachment === undefined) continue;
       const nodes = attachment.nodes;
@@ -186,7 +206,7 @@ export async function readProfiles(root = ROOT): Promise<ProfileFile> {
 }
 
 export type PlanItem =
-  | { id: string; change: Change; action: "candidate"; facets: string[]; attachment?: Attachment }
+  | { id: string; change: Change; action: "candidate"; facets: string[]; attachment?: Attachment; reference?: Reference }
   | { id: string; change: Change; action: "unsupported"; reason: string };
 
 /** What happens to each change: a candidate with the release's facets, or an explicit reason it is not reviewable. */
@@ -198,7 +218,8 @@ export function submissionPlan(release: string, changes: Change[], profiles: Pro
     if ("unsupported" in profile) return { id, change, action: "unsupported", reason: profile.unsupported };
     if (change.asset.kind !== "scene") return { id, change, action: "unsupported", reason: `a ${change.asset.kind} entry, not a model` };
     if (!LOGICAL_ID.test(id)) return { id, change, action: "unsupported", reason: `'${id}' is not a valid candidate logical asset ID (${LOGICAL_ID})` };
-    return { id, change, action: "candidate", facets: profile.facets, ...(profile.attachment ? { attachment: profile.attachment } : {}) };
+    const reference = profile.reference?.[change.asset.variant];
+    return { id, change, action: "candidate", facets: profile.facets, ...(profile.attachment ? { attachment: profile.attachment } : {}), ...(reference ? { reference } : {}) };
   });
 }
 
@@ -505,8 +526,38 @@ export async function buildCandidate(item: Extract<PlanItem, { action: "candidat
   return { dir, manifest, manifestSha256 };
 }
 
-/** The studio manifest of a verified candidate directory, and the files to upload by digest. */
-export async function studioManifest(release: string, dir: string, manifest: Awaited<ReturnType<typeof buildCandidate>>["manifest"], previous: LogicalAsset | null) {
+const LFS_POINTER = Buffer.from("version https://git-lfs.github.com/spec/v1");
+
+/** A reference model's bytes; a Git LFS pointer is hydrated first (`git lfs pull --include`), or refused. */
+export async function referenceBytes(relative: string, root = ROOT): Promise<Uint8Array> {
+  const file = path.join(root, relative);
+  const pointer = (bytes: Uint8Array) => Buffer.from(bytes.subarray(0, LFS_POINTER.length)).equals(LFS_POINTER);
+  let bytes = new Uint8Array(await readFile(file));
+  if (pointer(bytes)) {
+    run("git", ["-C", root, "lfs", "pull", "--include", relative]);
+    bytes = new Uint8Array(await readFile(file));
+  }
+  if (pointer(bytes)) throw new Error(`${relative} is still a Git LFS pointer after git lfs pull`);
+  return bytes;
+}
+
+/**
+ * The reference model of a committed candidate (#1622): the one its release profile names for the variant of the
+ * release entry it replaces (`baseline` `<release>:<key>:<variant>` from a release), if any.
+ */
+export function candidateReference(manifest: { baseline?: { id: string; source: string } | null }, profiles: ProfileFile): Reference | null {
+  if (manifest.baseline?.source !== "release") return null;
+  const [release, , variant] = manifest.baseline.id.split(":");
+  const profile = release ? profiles.releases[release] : undefined;
+  return (profile && "facets" in profile && variant && profile.reference?.[variant]) || null;
+}
+
+/**
+ * The studio manifest of a verified candidate directory, and the files to upload by digest. A `reference` model (#1622)
+ * joins the artifacts as `reference/<asset>.glb` and is named in `review_config.reference`, unless it is one of the
+ * candidate's own files (the body's own candidate); the candidate manifest, its hash and its checks stay as they are.
+ */
+export async function studioManifest(release: string, dir: string, manifest: Awaited<ReturnType<typeof buildCandidate>>["manifest"], previous: LogicalAsset | null, reference: Reference | null = null) {
   const candidateBytes = new Uint8Array(await readFile(path.join(dir, PRODUCTION_CANDIDATE_FILE)));
   const files = new Map<string, Uint8Array>([[PRODUCTION_CANDIDATE_FILE, candidateBytes]]);
   for (const artifact of manifest.artifacts) files.set(artifact.path, new Uint8Array(await readFile(path.join(dir, artifact.path))));
@@ -520,6 +571,16 @@ export async function studioManifest(release: string, dir: string, manifest: Awa
     ...(previous ? { baseline: `${release}:${previous.key}:${previous.variant}@release` } : {}),
     technical: studioChecks(manifest as never),
   };
+  if (reference) {
+    const bytes = await referenceBytes(reference.path);
+    const sha256 = sha256Bytes(bytes);
+    if (!manifest.artifacts.some((artifact) => artifact.sha256 === sha256)) {
+      const name = `${REFERENCE_DIR}/${reference.asset}.glb`;
+      files.set(name, bytes);
+      studio.artifacts.push({ name, sha256, bytes: bytes.byteLength, media_type: "model/gltf-binary" });
+      studio.review_config.reference = { artifact: name, asset: reference.asset, note: `the model this piece is worn on (${reference.path}), drawn as a translucent ghost; not part of the candidate` };
+    }
+  }
   return { studio, files };
 }
 
@@ -626,13 +687,14 @@ function studioClient(dryRun: boolean) {
  * manifest's own `baseline`.
  */
 export async function submitCandidates(paths: string[], options: { dryRun: boolean; summary?: string }, studio = studioClient(options.dryRun)) {
+  const profiles = await readProfiles();
   const outcomes: Outcome[] = [];
   let failures = 0;
   for (const target of paths) {
     const dir = path.basename(target) === PRODUCTION_CANDIDATE_FILE ? path.dirname(target) : target;
     try {
       const { manifest, manifestSha256 } = await verifyProductionCandidate(dir, { repositoryRoot: ROOT });
-      const built = await studioManifest("", dir, manifest, null);
+      const built = await studioManifest("", dir, manifest, null, candidateReference(manifest, profiles));
       if (manifest.baseline) built.studio.baseline = `${manifest.baseline.id}@${manifest.baseline.source}`;
       const outcome = await deliver(studio.client, studio.studioUrl, options.dryRun, manifest.logicalAssetId, built.studio, built.files, manifestSha256);
       outcomes.push({ id: manifest.logicalAssetId, status: "candidate", ...outcome });
@@ -695,7 +757,7 @@ async function submit(release: string, options: SubmitOptions): Promise<number> 
     }
     try {
       const built = await buildCandidate(item, context);
-      const { studio, files } = await studioManifest(release, built.dir, built.manifest, item.change.previous);
+      const { studio, files } = await studioManifest(release, built.dir, built.manifest, item.change.previous, item.reference ?? null);
       const outcome = await deliver(client, studioUrl, options.dryRun, item.id, studio, files, built.manifestSha256);
       outcomes.push({ id: item.id, status, ...outcome });
       console.log(`${release}: ${item.id} (${status}): ${outcome.result}; ${outcome.detail}`);
