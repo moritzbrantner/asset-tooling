@@ -4,7 +4,7 @@
 // equal the first. A filter that clamps at the edge fails it near the borders; the tile's interior is unaffected.
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolveAssetObject, storeAssetObject } from "./asset-store.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "./image-rgba8.js";
 import { executeImageEncodePngOperation } from "./image-codec-operations.js";
@@ -23,9 +23,10 @@ export type SurfaceKtx2 = { bytes: Uint8Array; levels: Rgba8Image[] };
 const ktxTool = () => process.env.ASSET_TOOLING_KTX ?? "ktx";
 const isPowerOfTwo = (value: number) => Number.isInteger(value) && value > 0 && (value & (value - 1)) === 0;
 
-function run(args: string[]): void {
-  const result = Bun.spawnSync([ktxTool(), ...args], { stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`ktx ${args[0]} failed: ${result.stderr.toString().trim()}`);
+async function run(args: string[]): Promise<void> {
+  const child = Bun.spawn([ktxTool(), ...args], { stdout: "ignore", stderr: "pipe" });
+  const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  if (exitCode !== 0) throw new Error(`ktx ${args[0]} failed: ${stderr.trim()}`);
 }
 
 /** The image rolled by (dx, dy) texels with wrap-around: texel (x, y) moves to ((x + dx) mod w, (y + dy) mod h). */
@@ -47,6 +48,13 @@ export function rollRgba8({ width, height, pixels }: Rgba8Image, dx: number, dy:
 export async function encodeSurfaceKtx2(
   root: string, { source, channel, mipmapWrap = "wrap" }: { source: AssetRef; channel: SurfaceChannel; mipmapWrap?: MipmapWrap },
 ): Promise<SurfaceKtx2> {
+  return (await encodeSurfaceKtx2Chains(root, { source, channel, mipmapWraps: [mipmapWrap] }))[0]!;
+}
+
+/** `encodeSurfaceKtx2` once per mip filter, from one PNG: the FFmpeg step costs more than a ktx encode (#875). */
+async function encodeSurfaceKtx2Chains(
+  root: string, { source, channel, mipmapWraps }: { source: AssetRef; channel: SurfaceChannel; mipmapWraps: readonly MipmapWrap[] },
+): Promise<SurfaceKtx2[]> {
   const encoding = SURFACE_CHANNEL_KTX_ENCODING[channel];
   if (!encoding) throw new Error(`unknown surface channel '${String(channel)}'`);
   const image = parseRgba8Image(await resolveAssetObject(root, source));
@@ -54,23 +62,32 @@ export async function encodeSurfaceKtx2(
   const png = createAssetRef((await executeImageEncodePngOperation(root, { inputs: { source }, parameters: { compressionLevel: 9 } })).outputs.output);
   const scratch = await mkdtemp(path.join(tmpdir(), "surface-ktx2-"));
   try {
-    const input = path.join(scratch, "in.png"), output = path.join(scratch, "out.ktx2");
+    const input = path.join(scratch, "in.png");
     await writeFile(input, await resolveAssetObject(root, png));
-    run(ktxArguments(encoding, input, output, undefined, { mipmapWrap }));
-    const levels: Rgba8Image[] = [];
-    for (let level = 0, width = image.width, height = image.height; ; level++, width = Math.max(1, width >> 1), height = Math.max(1, height >> 1)) {
-      const raw = path.join(scratch, `level-${level}.raw`);
-      run(["extract", "--level", String(level), "--transcode", "rgba8", "--raw", output, raw]);
-      const pixels = new Uint8Array(await readFile(raw));
-      if (pixels.length !== width * height * 4) throw new Error(`ktx level ${level} has ${pixels.length} bytes, not ${width}x${height} RGBA8`);
-      levels.push({ width, height, pixels });
-      if (width === 1 && height === 1) break;
-    }
-    return { bytes: new Uint8Array(await readFile(output)), levels };
+    return await Promise.all(mipmapWraps.map(async (mipmapWrap, index) => {
+      const output = path.join(scratch, `out-${index}.ktx2`), extracted = path.join(scratch, `levels-${index}`);
+      await run(ktxArguments(encoding, input, output, undefined, { mipmapWrap }));
+      // One extract writes every level as <extracted>/output_level<N>.raw; a call per level cost a process each (#875).
+      await run(["extract", "--level", "all", "--transcode", "rgba8", "--raw", output, extracted]);
+      const files = new Set(await readdir(extracted));
+      const levels: Rgba8Image[] = [];
+      for (let level = 0, width = image.width, height = image.height; ; level++, width = Math.max(1, width >> 1), height = Math.max(1, height >> 1)) {
+        const name = `output_level${level}.raw`;
+        if (!files.delete(name)) throw new Error(`ktx extracted no level ${level} (${width}x${height})`);
+        const pixels = new Uint8Array(await readFile(path.join(extracted, name)));
+        if (pixels.length !== width * height * 4) throw new Error(`ktx level ${level} has ${pixels.length} bytes, not ${width}x${height} RGBA8`);
+        levels.push({ width, height, pixels });
+        if (width === 1 && height === 1) break;
+      }
+      if (files.size) throw new Error(`ktx extracted levels past 1x1: ${[...files].sort().join(", ")}`);
+      return { bytes: new Uint8Array(await readFile(output)), levels };
+    }));
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
 }
+
+export type SurfaceMipPeriodicity = { ktx2: SurfaceKtx2; levels: SurfaceMipLevel[] };
 
 /**
  * Per-level periodicity of a surface channel's KTX2 mip chain: the largest absolute byte difference between the
@@ -79,18 +96,29 @@ export async function encodeSurfaceKtx2(
  */
 export async function surfaceMipPeriodicity(
   root: string, { source, channel, mipmapWrap = "wrap" }: { source: AssetRef; channel: SurfaceChannel; mipmapWrap?: MipmapWrap },
-): Promise<{ ktx2: SurfaceKtx2; levels: SurfaceMipLevel[] }> {
+): Promise<SurfaceMipPeriodicity> {
+  return (await surfaceMipPeriodicities(root, { source, channel, mipmapWraps: [mipmapWrap] }))[0]!;
+}
+
+/** `surfaceMipPeriodicity` for each mip filter, in order, sharing the tile's and the rolled tile's PNG encodes. */
+export async function surfaceMipPeriodicities(
+  root: string, { source, channel, mipmapWraps }: { source: AssetRef; channel: SurfaceChannel; mipmapWraps: readonly MipmapWrap[] },
+): Promise<SurfaceMipPeriodicity[]> {
   const image = parseRgba8Image(await resolveAssetObject(root, source));
   const rolled = (await storeAssetObject(root, {
     bytes: encodeRgba8Image(rollRgba8(image, image.width / 2, image.height / 2)), kind: source.kind, mediaType: RGBA8_IMAGE_MEDIA_TYPE,
   })).asset;
-  const ktx2 = await encodeSurfaceKtx2(root, { source, channel, mipmapWrap });
-  const shifted = await encodeSurfaceKtx2(root, { source: rolled, channel, mipmapWrap });
-  const levels = ktx2.levels.map((level, index) => {
-    const back = rollRgba8(shifted.levels[index]!, -Math.floor(level.width / 2), -Math.floor(level.height / 2));
-    let maxError = 0;
-    for (let i = 0; i < level.pixels.length; i++) maxError = Math.max(maxError, Math.abs(level.pixels[i]! - back.pixels[i]!));
-    return { level: index, width: level.width, height: level.height, maxError, blockAligned: level.width % 8 === 0 && level.height % 8 === 0 };
+  const [chains, shiftedChains] = await Promise.all([
+    encodeSurfaceKtx2Chains(root, { source, channel, mipmapWraps }), encodeSurfaceKtx2Chains(root, { source: rolled, channel, mipmapWraps }),
+  ]);
+  return chains.map((ktx2, chain) => {
+    const shifted = shiftedChains[chain]!;
+    const levels = ktx2.levels.map((level, index) => {
+      const back = rollRgba8(shifted.levels[index]!, -Math.floor(level.width / 2), -Math.floor(level.height / 2));
+      let maxError = 0;
+      for (let i = 0; i < level.pixels.length; i++) maxError = Math.max(maxError, Math.abs(level.pixels[i]! - back.pixels[i]!));
+      return { level: index, width: level.width, height: level.height, maxError, blockAligned: level.width % 8 === 0 && level.height % 8 === 0 };
+    });
+    return { ktx2, levels };
   });
-  return { ktx2, levels };
 }
