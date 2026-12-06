@@ -142,7 +142,7 @@ export const ARENA_MODULES: readonly Module[] = [
       box("apex", "blocked", [-0.3, 1.6, -0.3], [0.3, 2.2, 0.3]), box("hook", "blocked", [2.65, 0.5, -0.12], [2.87, 0.64, 0.12]),
     ],
     note: "A gantry crane head for the top of arena.hull-mast (its origin on the mast's top, 3 m up): a slewing collar, a cab, a 3.6 m jib toward +X with a counterweight behind and a trolley with its hook block. Beyond the mast's 1 m foot nothing hangs lower than 50 cm above the mast top, so on a 5 m tower everything reaching over it stays above 8.5 m.",
-    extras: { mount: { on: "arena.hull-mast", translation: [0, 3, 0] }, anchors: [{ name: "hook", kind: "crane-hook", position: [2.76, 0.5, 0] }] },
+    extras: { anchors: [{ name: "hook", kind: "crane-hook", position: [2.76, 0.5, 0] }] },
   },
   { ...whole("arena.railing", "prop", [-1, 0, -0.05], [1, 1.1, 0.05], "blocked", "A 2 m walkway railing along x, 1.1 m high, for a walkway deck's edge; sections chain along x. Its proxy is optional: Shooter decides whether to place it."), kind: "prop" },
 ];
