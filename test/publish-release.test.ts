@@ -101,6 +101,15 @@ describe("publish-release", () => {
     expect(changedReleaseFiles(new Map([["kit.tar", "sha256:aa"]]), new Map([["kit.tar", "aa"]]))).toEqual([]);
   });
 
+  test("an unrelated recipe edit that only changes lineage.json beside an unchanged tar publishes nothing (#874)", () => {
+    // marshal-house after #869: settlement_props.py's whole-file hash moved, the tar and descriptor did not.
+    const built = new Map([["greyhaven.marshal-house.tar", "aa"], ["descriptor.json", "bb"], ["lineage.json", "new"]]);
+    const live = new Map<string, string | undefined>([["greyhaven.marshal-house.tar", "sha256:aa"], ["descriptor.json", "sha256:bb"], ["lineage.json", "sha256:old"]]);
+    expect(changedReleaseFiles(live, built)).toEqual([]);
+    expect(changedReleaseFiles(new Map([...live].filter(([name]) => name !== "lineage.json")), built)).toEqual(["lineage.json"]);
+    expect(changedReleaseFiles(new Map([...live, ["descriptor.json", "sha256:00"]]), built)).toEqual(["descriptor.json"]);
+  });
+
   test("a pinned consumer blocks unless its default or re-pin branch pins the new build", async () => {
     const dir = await build();
     const artifacts = { ...(await readArtifacts(dir)), releaseFiles: await releaseFiles(dir) };

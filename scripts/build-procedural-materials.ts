@@ -26,7 +26,6 @@ import type { AssetRef } from "../src/operations.js";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PRESET_DIRECTORY = path.join(ROOT, "examples", "procedural-materials", "presets");
-const GENERATOR_SOURCE = path.join(ROOT, "src", "procedural-materials.ts");
 
 export const PROCEDURAL_MATERIALS_RELEASE = "procedural-materials";
 export const PROCEDURAL_MATERIALS_TAR = "procedural-materials.tar";
@@ -56,6 +55,12 @@ export const SWATCH_TILES = 2;
 export const KIT_MAPS = { baseColor: TERRAIN_KTX2.baseColor, normal: TERRAIN_KTX2.normal, orm: TERRAIN_KTX2.metallicRoughness } as const;
 export type KitMap = keyof typeof KIT_MAPS;
 export const kitKey = (presetId: string) => `procedural.${presetId}`;
+/**
+ * The generator the descriptor and lineage name: its name and PROCEDURAL_MATERIALS_VERSION, without a hash of
+ * src/procedural-materials.ts. The descriptor already pins each shipped map's canonical RGBA8 SHA-256, so a generator
+ * edit that moves no pixel of these six presets, such as a new family (#870), leaves the release unchanged (#874).
+ */
+export const KIT_GENERATOR = { name: PROCEDURAL_MATERIALS_GENERATOR, version: PROCEDURAL_MATERIALS_VERSION } as const;
 
 type Json = Record<string, any>;
 
@@ -179,7 +184,6 @@ export async function buildProceduralMaterials({ outDir, log = () => {} }: { out
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
-  const generatorSha256 = sha256Bytes(await readFile(GENERATOR_SOURCE));
   const tool = ktxVersion();
   const assets: { key: string; variant: string; asset: AssetRef }[] = [];
   const materials: Json[] = [];
@@ -223,7 +227,7 @@ export async function buildProceduralMaterials({ outDir, log = () => {} }: { out
   });
   const descriptor = {
     schema: PROCEDURAL_MATERIALS_DESCRIPTOR_SCHEMA, release: PROCEDURAL_MATERIALS_RELEASE, units: "metre", up: "+Y",
-    generator: { name: PROCEDURAL_MATERIALS_GENERATOR, version: PROCEDURAL_MATERIALS_VERSION, sourceSha256: generatorSha256 },
+    generator: KIT_GENERATOR,
     swatch: {
       plane: "XZ, facing +Y, centred on the origin", tiles: SWATCH_TILES,
       uv: "TEXCOORD_0 runs 0..tiles across the swatch; one texture repeat covers metresPerTile metres",
