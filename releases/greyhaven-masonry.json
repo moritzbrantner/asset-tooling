@@ -1,0 +1,10 @@
+{
+  "script": "scripts/build-greyhaven-masonry.ts",
+  "blender": true,
+  "ktx": true,
+  "budget": {
+    "materials": 1,
+    "textureMemoryMB": 13,
+    "downloadMB": 6
+  }
+}

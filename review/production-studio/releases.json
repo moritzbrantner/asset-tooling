@@ -16,6 +16,7 @@
     "greyhaven-farm-animals": { "facets": ["skinned"] },
     "greyhaven-forest-floor": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-marsh-plants": { "facets": ["static-scenery", "vegetation"] },
+    "greyhaven-masonry": { "facets": ["static-scenery"] },
     "greyhaven-marshal-house": { "facets": ["static-scenery"] },
     "greyhaven-meadow": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-nature": { "facets": ["static-scenery", "vegetation"] },
