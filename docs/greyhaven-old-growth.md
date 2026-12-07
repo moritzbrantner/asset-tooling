@@ -70,7 +70,7 @@ The trees and both stone pieces declare a `lodChain` ([kit LOD policy](levels-of
 
 - **Trees**: `lod1` keeps a seeded 30 % of the cards, grown to keep the coverage, and rebuilds the bark with half the sides and rings; `lod2` replaces cards and core with `nature_lod.py`'s coloured hull (520 triangles) and keeps trunk, buttresses and limbs, minus what the hull hides; `lod3` a 240-triangle hull and the trunk alone; then an `impostor`, four crossed picture planes (16 triangles, 512 px atlas). They end at 90, 300, 450 and 650 m on the high tier, `greyhaven-nature`'s tree distances.
 - **Stones** (`boulder-mossy`, `stones-mossy`) decimate the same displaced surface (`lods`); the large ones are tessellated finer at full detail, so the far levels keep their outline (silhouettes 0.96–1). They end at 60, 180 and 360 m for a piece up to 1 m across, scaled with the widest side up to four times (`scaledLodDistances`). No impostor: they are solid.
-- **Ferns, pebbles, roots and branches** are walk-through scatter ([kit standard](kit-standard.md#geometry-and-lods)): `default` to 40 m, `lod1` to 60 m, and never drawn beyond `maxDistance: 60`. `lod1` keeps 40 % of the fronds, grown and bent once; the larger 40 % of the pebbles as cones; the roots and branches with half the sides and rings and no forks or twigs (`TUBE_LODS`). The roots and branches are under a pixel wide where a chain would switch, so a silhouette there measures noise; a full chain made them fail the policy's 0.9 floor at 0.4–0.85 without any visible difference.
+- **Ferns, pebbles, roots and branches** are walk-through scatter ([kit standard](kit-standard.md#geometry-and-lods)): `default` to 40 m, `lod1` to 60 m, and never drawn beyond `maxDistance: 60`. `lod1` keeps the longer half of the fronds, widened 1.8 times and bent once; the larger half of the pebbles, a fifth larger, as cones; the roots and branches with half the sides and rings and no forks or twigs (`TUBE_LODS`). The roots and branches are under a pixel wide where a chain would switch, so a silhouette there measures noise; a full chain made them fail the policy's 0.9 floor at 0.4–0.85 without any visible difference.
 
 | Piece | Levels (triangles) | Silhouette at each switch (IoU) |
 | --- | --- | --- |
@@ -79,9 +79,9 @@ The trees and both stone pieces declare a `lodChain` ([kit LOD policy](levels-of
 | `ancient-yew` | 8,509 / 3,798 / 906 / 280 / impostor 16 | 0.93, 0.91, 0.88, 0.88 |
 | `boulder-mossy` | 1,043 / 468 / 229 / 104 | 0.99, 0.99, 0.99 |
 | `stones-mossy` | 2,478 / 1,038 / 494 / 217 | 1, 0.98, 0.96 |
-| scatter | `default` / `lod1`: roots 3,092 / 724, 2,426 / 500, 1,680 / 480; branches 1,464 / 276; pebbles 756 / 102; ferns 160 / 24, 80 / 24, 132 / 44 | — |
+| scatter | `default` / `lod1`: roots 3,092 / 724, 2,426 / 500, 1,680 / 480; branches 1,464 / 276; pebbles 756 / 126; ferns 160 / 32, 80 / 20, 132 / 44 | — |
 
-The tree floors are the policy's cut-out 0.65; the oak's far hulls are its weakest (0.71 at `lod3`), because its broad, lobed crown is the least like a hull.
+The tree floors are the policy's cut-out 0.65; the oak's far hulls are its weakest (0.71 at `lod3`), because its broad, lobed crown is the least like a hull. The studio's alpha-coverage evidence (#979) measured the first scatter `lod1`s at 0.55 (hart's-tongue), 0.58 (pebbles) and 0.73 (polypody) of LOD0's coverage; keeping the longer fronds and larger pebbles, widened, brings every scatter `lod1` to 0.95–1.09.
 
 ## Collision
 

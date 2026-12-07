@@ -156,14 +156,14 @@ ROOTS = {
 }
 STONES = {"seed": 9754, "stones": [(0.5, 0.38, 0.33), (0.36, 0.3, 0.26), (0.24, 0.2, 0.19), (0.17, 0.14, 0.13), (0.12, 0.1, 0.09)], "sink": 0.32, "rough": 0.14,
           "lods": {1: 0.42, 2: 0.2, 3: 0.09}}
-PEBBLES = {"seed": 9755, "count": 42, "span": (1.6, 1.0), "size": (0.035, 0.12)}
+PEBBLES = {"seed": 9755, "count": 42, "span": (1.6, 1.0), "size": (0.035, 0.12), "lod1": {"keep": 0.5, "grow": 1.2}}
 BRANCHES = {"seed": 9756, "branches": [(2.9, 0.11, 4), (2.2, 0.085, 3), (1.6, 0.065, 2)]}
 FERNS = {
     "fern-hartstongue": {"seed": 9761, "fronds": 16, "length": (0.38, 0.55), "width": 0.11, "rise": (52, 74), "droop": 0.2, "segs": 5, "spread": 0.12, "patch": 0.0},
     "fern-hartstongue-small": {"seed": 9762, "fronds": 10, "length": (0.2, 0.3), "width": 0.075, "rise": (42, 66), "droop": 0.2, "segs": 4, "spread": 0.06, "patch": 0.0},
     "fern-polypody": {"seed": 9763, "fronds": 22, "length": (0.18, 0.32), "width": 0.15, "rise": (60, 82), "droop": 0.18, "segs": 3, "spread": 0.05, "patch": (1.0, 0.55)},
 }
-SCATTER_LOD1 = {"keep": 0.4, "grow": 1.35, "segs": 2}
+SCATTER_LOD1 = {"keep": 0.5, "grow": 1.8, "segs": 2}  # ferns: the longer half of the fronds, widened, bent once
 GROUND_DARK = (0.5, 0.45)  # COLOR_0 at the ground for ground pieces, and the height (m) by which it reaches 1
 TRUNK_DARK = (0.66, 1.6)  # the same for the trees' bark
 # The roots' and branches' two scatter levels: share of tube sides and rings, and whether forks and twigs stay.
@@ -1158,7 +1158,7 @@ def build_stones(lod, collection, mat):
 
 def build_pebbles(lod, collection, mat):
     """Low, rounded pebbles half sunk in a patch; each a hexagonal dome, mapped onto a small square of the pebble
-    cell for its own tint. ``lod1`` keeps the larger 40 % as simple cones."""
+    cell for its own tint. ``lod1`` keeps the larger half, a fifth larger, as simple cones."""
     rng = random.Random(PEBBLES["seed"])
     buf = Buffers()
     shade = ground_shade()
@@ -1169,11 +1169,13 @@ def build_pebbles(lod, collection, mat):
         # Clustered towards the middle of a wandering patch.
         x = rng.gauss(0, w / 4)
         y = rng.gauss(0, d / 4) + 0.12 * math.sin(x * 2.2)
-        pebbles.append((x, y, r, rng.uniform(0, math.tau), rng.uniform(0.75, 1.25), rng.uniform(0.0, 0.75), rng.uniform(0.0, 0.75)))
+        pebbles.append((x, y, r, rng.uniform(0, math.tau), rng.uniform(0.75, 1.25), rng.uniform(0.0, 0.75), rng.uniform(0.0, 0.75), rng.uniform(0.45, 0.7)))
     if lod == 1:
-        pebbles = sorted(pebbles, key=lambda p: -p[2])[:round(len(pebbles) * 0.4)]
-    for x, y, r, turn, stretch, cu, cv in pebbles:
-        h = r * rng.uniform(0.45, 0.7)
+        # The larger half stays, a little larger, so the patch keeps its coverage.
+        kept = sorted(pebbles, key=lambda p: -p[2])[:round(len(pebbles) * PEBBLES["lod1"]["keep"])]
+        pebbles = [(x, y, r * PEBBLES["lod1"]["grow"], *rest) for x, y, r, *rest in kept]
+    for x, y, r, turn, stretch, cu, cv, rise in pebbles:
+        h = r * rise
         ring0, ring1 = [], []
         for k in range(6):
             a = turn + math.tau * k / 6
@@ -1221,8 +1223,9 @@ def build_fern(piece, lod, collection, mat):
         fronds.append((root, azimuth, rng.uniform(*spec["length"]), math.radians(rng.uniform(*spec["rise"])), cell, rng.random(), rng.uniform(0.85, 1.0), rng.uniform(-0.25, 0.25)))
     segs, width_scale = spec["segs"], 1.0
     if lod == 1:
-        keep = random.Random(spec["seed"] + 1)
-        fronds = [f for f in fronds if keep.random() < SCATTER_LOD1["keep"]] or fronds[:1]
+        # The longer fronds stay, in their places round the crown, widened so the clump keeps its coverage.
+        longest = sorted(range(len(fronds)), key=lambda i: -fronds[i][2])[:max(1, math.ceil(len(fronds) * SCATTER_LOD1["keep"]))]
+        fronds = [fronds[i] for i in sorted(longest)]
         segs, width_scale = SCATTER_LOD1["segs"], SCATTER_LOD1["grow"]
     for root, azimuth, length, rise, cell, phase, brightness, twist in fronds:
         out = Vector((math.cos(azimuth), math.sin(azimuth), 0))
