@@ -39,6 +39,12 @@ leather membranes are weighted between the wing bones, with helper bones (``BAT_
 widest one so it folds with the wing. Its origin is its centre, not the ground, and ``bat_flight`` measures where it
 hangs and lies for the consumer.
 
+The boar and bear were redesigned (#961): each is one smooth furred surface sculpted from metaballs (``Sculpt``,
+``fur``, ``reduce``), painted with its own coat over a box unwrap (``unwrap``, ``paint``, ``occlusion``) and skinned
+smoothly to its old bones (``skin_weights``), with eyes, teeth, tusks, claws and hooves as rigid parts set on the surface
+(``on_surface``). Their gaits, eating, reactions and several attacks plant their feet with a leg solve that follows the
+body's every rotation (``plant_legs``, ``sink_to_reach``, ``gait_feet``).
+
 The farm-animals recipe (``farm_animals.py``) is a declared Python input named ``farm``; this recipe reuses its rig
 builder, clip keying and measuring helpers and its conventions (docs/greyhaven-farm-animals.md): a root node
 ``greyhaven.wild.<animal>`` scales the animal to its Greyhaven height in metres (measured at the first Idle frame), turns
@@ -51,8 +57,11 @@ no randomness.
 import bisect
 import math
 
+import bmesh
 import bpy
-from mathutils import Matrix, Quaternion, Vector
+import numpy as np
+from mathutils import Euler, Matrix, Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 
 FPS = 24
 SHARED = ("Rig", "key_pose", "wave", "slot_for", "bounds", "principled_from_diffuse")
@@ -704,75 +713,627 @@ def build_rabbit(collection):
     return r.finish(collection)
 
 
-BOAR_PALETTE = {"coat": (0.3, 0.22, 0.16), "dark": (0.14, 0.1, 0.08), "snout": (0.42, 0.31, 0.28), "tusk": (0.9, 0.86, 0.76), "eye": (0.04, 0.03, 0.03)}
+# ---------------------------------------------------------------- sculpted furred bodies (#961)
+
+# The boar and bear (#961) are each one smooth furred surface instead of rigid ellipsoids and tubes: metaball primitives
+# blended into a body (``Sculpt``), pushed out into clumps of fur that lie the way the hair grows (``fur``), reduced to
+# their triangle budget by a symmetric collapse (``reduce``), unwrapped and painted with their own coat (``paint``: colour
+# zones, grizzled tips, streaks along the hair and baked ambient occlusion, all computed at each texel's point on the
+# body) and skinned smoothly to the same bones as before (``skin_weights``). Eyes, nose, teeth, tusks, claws and hooves
+# stay rigid parts on one bone, set onto the sculpted surface by ray casts (``on_surface``).
+SCULPTED = ("boar", "bear")
+SCULPT_THRESHOLD = 0.6
+SCULPT_LINE = 32 / 35  # the integral of (1 - u^2)^3 over [-1, 1]
+PAINT_SIZE = 512
+
+
+def sculpt_surface(stiffness):
+    """A lone metaball's surface radius over its element radius."""
+    return math.sqrt(1 - (SCULPT_THRESHOLD / stiffness) ** (1 / 3))
+
+
+class Sculpt:
+    """Metaball elements blended into one surface, in the rig's coordinates."""
+
+    def __init__(self, name, resolution):
+        self.name, self.resolution, self.elements = name, resolution, []
+
+    def ellipsoid(self, centre, radii, rotation=(0, 0, 0), stiffness=2.0, negative=False):
+        r = max(radii)
+        self.elements.append(("ELLIPSOID", tuple(centre), r / sculpt_surface(stiffness), tuple(v / r for v in radii),
+                              tuple(Euler(rotation).to_quaternion()), stiffness, negative))
+
+    def limb(self, points, k=2.0, spacing=0.3):
+        """A tube through ``points`` ((x, y, z, radius), ...): balls close enough to blend into an even surface, each so
+        stiff that the line of them meets the threshold at the interpolated radius."""
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            a, b = Vector(a), Vector(b)
+            length = (b.xyz - a.xyz).length
+            n = max(1, math.ceil(length / (spacing * min(a.w, b.w))))
+            for j in range(n + (1 if i == len(points) - 2 else 0)):
+                p = a.lerp(b, j / n)
+                radius = k * p.w
+                stiffness = SCULPT_THRESHOLD * (length / n) / (radius * SCULPT_LINE * (1 - 1 / k ** 2) ** 3.5)
+                self.elements.append(("BALL", tuple(p.xyz), radius, (1, 1, 1), (1, 0, 0, 0), stiffness, False))
+
+    def mesh(self, collection):
+        data = bpy.data.metaballs.new(self.name)
+        data.resolution = data.render_resolution = self.resolution
+        data.threshold = SCULPT_THRESHOLD
+        obj = bpy.data.objects.new(self.name, data)
+        collection.objects.link(obj)
+        for kind, centre, radius, size, rotation, stiffness, negative in self.elements:
+            e = data.elements.new(type=kind)
+            e.co, e.radius, e.rotation, e.stiffness, e.use_negative = centre, radius, rotation, stiffness, negative
+            e.size_x, e.size_y, e.size_z = size
+        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(obj)
+        bpy.data.metaballs.remove(data)
+        return mesh
+
+
+def mesh_arrays(mesh):
+    co = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", co)
+    normals = np.empty(len(mesh.vertices) * 3)
+    mesh.vertex_normals.foreach_get("vector", normals)
+    return co.reshape(-1, 3), normals.reshape(-1, 3)
+
+
+def hash_noise(cells, seed):
+    """A value in [0, 1) for each integer lattice point of ``cells`` (n, 3)."""
+    h = (cells[:, 0] * 73856093) ^ (cells[:, 1] * 19349663) ^ (cells[:, 2] * 83492791) ^ (seed * 2654435761)
+    h = h & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 0x5BD1E995) & 0xFFFFFFFF
+    h = h ^ (h >> 15)
+    return (h & 0xFFFFFF) / float(0x1000000)
+
+
+def value_noise(p, seed):
+    base = np.floor(p).astype(np.int64)
+    f = p - base
+    u = f * f * (3 - 2 * f)
+    total = np.zeros(len(p))
+    for corner in ((0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1), (1, 1, 1)):
+        c = np.array(corner)
+        total += np.prod(np.where(c == 1, u, 1 - u), axis=1) * hash_noise(base + c, seed)
+    return total
+
+
+def fbm(p, seed, octaves=3):
+    total, norm = np.zeros(len(p)), 0.0
+    for o in range(octaves):
+        total += 0.5 ** o * value_noise(p * 2 ** o, seed + 17 * o)
+        norm += 0.5 ** o
+    return total / norm
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+
+
+def along(p, flow, frequency, stretch):
+    """``p`` scaled by ``frequency`` and drawn out ``stretch`` times along each point's ``flow``: noise over it makes
+    streaks and locks that lie the way the hair grows."""
+    q = p * frequency
+    return q - flow * np.sum(q * flow, axis=1, keepdims=True) * (1 - 1 / stretch)
+
+
+def ramp(a, b, v):
+    s = np.clip((v - a) / (b - a), 0.0, 1.0)
+    return s * s * (3 - 2 * s)
+
+
+def fur(mesh, coat, seed):
+    """Push ``mesh`` out into locks of fur: ``coat(co, normals)`` gives each vertex its fur depth, the direction the hair
+    lies and the locks' frequency and stretch; a lock pushes out along the normal and draws out along the hair, so the
+    belly, ruff and leg backs fringe and the silhouette reads as fur."""
+    co, normals = mesh_arrays(mesh)
+    depth, flow, frequency, stretch, spike = coat(co, normals)
+    flow = unit(flow - normals * np.sum(flow * normals, axis=1, keepdims=True))
+    locks = fbm(along(co, flow, frequency[:, None], stretch[:, None]), seed)
+    tuft = ramp(0.35, 0.8, locks) ** (1 + spike)
+    fine = fbm(along(co, flow, 2.7 * frequency[:, None], stretch[:, None]), seed + 5, 2)
+    push = depth * (0.3 + 0.7 * tuft + 0.3 * (fine - 0.5))
+    co = co + normals * push[:, None] + flow * (0.7 * push)[:, None]
+    mesh.vertices.foreach_set("co", co.ravel())
+    mesh.update()
+    return mesh
+
+
+def reduce(mesh, collection, triangles):
+    """``mesh`` collapsed to about ``triangles`` triangles, symmetric about the rig's XZ plane."""
+    obj = bpy.data.objects.new("reduce", mesh)
+    collection.objects.link(obj)
+    count = sum(len(p.vertices) - 2 for p in mesh.polygons)
+    modifier = obj.modifiers.new("Decimate", "DECIMATE")
+    modifier.decimate_type = "COLLAPSE"
+    modifier.ratio = min(1.0, triangles / count)
+    modifier.use_symmetry, modifier.symmetry_axis = True, "Y"
+    modifier.use_collapse_triangulate = True
+    reduced = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(mesh)
+    return reduced
+
+
+def join(meshes):
+    """One mesh of ``meshes``' surfaces, and the vertex count of each in order."""
+    bm = bmesh.new()
+    counts = []
+    for mesh in meshes:
+        bm.from_mesh(mesh)
+        counts.append(len(mesh.vertices))
+        bpy.data.meshes.remove(mesh)
+    joined = bpy.data.meshes.new("joined")
+    bm.to_mesh(joined)
+    bm.free()
+    return joined, counts
+
+
+def unwrap(mesh, collection):
+    """A box unwrap by smoothed face normals, packed: each face is projected along the axis its neighbourhood faces, so
+    the lumpy fur falls into a few large islands. The coat is painted from each texel's point on the body, so stretch
+    costs little, while every seam is an edge the levels of detail cannot collapse across (#960)."""
+    co, _ = mesh_arrays(mesh)
+    faces = [tuple(p.vertices) for p in mesh.polygons]
+    normals = np.array([tuple(p.normal) for p in mesh.polygons])
+    neighbours = {}
+    for f, verts in enumerate(faces):
+        for v in verts:
+            neighbours.setdefault(v, []).append(f)
+    around = [sorted({g for v in verts for g in neighbours[v]}) for verts in faces]
+    for _ in range(12):
+        normals = unit(np.array([normals[ring].sum(axis=0) for ring in around]))
+    axis = np.argmax(np.abs(normals), axis=1)
+    sign = np.sign(normals[np.arange(len(faces)), axis])
+    layer = mesh.uv_layers.new(name="UVMap")
+    for poly, a, s in zip(mesh.polygons, axis, sign):
+        u_axis, v_axis = [k for k in range(3) if k != a]
+        for i in poly.loop_indices:
+            p = co[mesh.loops[i].vertex_index]
+            layer.data[i].uv = (s * p[u_axis] if a != 2 else p[u_axis], p[v_axis] if a != 2 else s * p[v_axis])
+    obj = bpy.data.objects.new("unwrap", mesh)
+    collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.008)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.data.objects.remove(obj)
+
+
+def skin_weights(co, influences, power=6, keep=4):
+    """Smooth weights (n, bones) from each bone's ``influences`` (bone, a, b, radius at a, radius at b): a vertex leans
+    towards the bones whose segment it lies closest to relative to the body's thickness there, the four nearest kept."""
+    weights = np.zeros((len(co), len(influences)))
+    for i, (_, a, b, ra, rb) in enumerate(influences):
+        a, b = np.array(a), np.array(b)
+        d = b - a
+        t = np.clip(np.sum((co - a) * d, axis=1) / np.dot(d, d), 0.0, 1.0)
+        distance = np.linalg.norm(co - (a + t[:, None] * d), axis=1)
+        weights[:, i] = np.maximum(distance / (ra + t * (rb - ra)), 0.05) ** -power
+    if keep < len(influences):
+        cut = np.sort(weights, axis=1)[:, -keep][:, None]
+        weights = np.where(weights >= cut, weights, 0.0)
+    weights /= weights.sum(axis=1, keepdims=True)
+    weights = np.where(weights < 0.01, 0.0, weights)
+    return weights / weights.sum(axis=1, keepdims=True)
+
+
+def occlusion(mesh, reach, rays=24):
+    """Per vertex, how much of the sky its hemisphere sees blocked by the body within ``reach`` (0 open, 1 shut)."""
+    co, normals = mesh_arrays(mesh)
+    tree = BVHTree.FromPolygons([tuple(v) for v in co], [tuple(p.vertices) for p in mesh.polygons])
+    golden = math.pi * (3 - math.sqrt(5))
+    directions = []
+    for k in range(rays):  # a cosine-weighted spiral over the hemisphere, the same every run
+        z = math.sqrt(1 - (k + 0.5) / rays)
+        r = math.sqrt(1 - z * z)
+        directions.append((r * math.cos(golden * k), r * math.sin(golden * k), z))
+    shut = np.zeros(len(co))
+    for i, (p, n) in enumerate(zip(co, normals)):
+        n = Vector(n)
+        frame = n.to_track_quat("Z", "Y").to_matrix()
+        origin = Vector(p) + n * (0.002 + 0.01 * reach)
+        shut[i] = sum(tree.ray_cast(origin, frame @ Vector(d), reach)[0] is not None for d in directions) / rays
+    return shut
+
+
+def paint(mesh, name, colour, attributes, size=PAINT_SIZE):
+    """An sRGB image over ``mesh``'s UVs: each texel takes ``colour(points, normals, attributes)`` (linear RGB) at its
+    point on the rest surface, ``attributes`` (name -> per-vertex values) interpolated there; seams are padded."""
+    mesh.calc_loop_triangles()
+    co, normals = mesh_arrays(mesh)
+    uv = np.empty(len(mesh.loops) * 2)
+    mesh.uv_layers.active.data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2) * size - 0.5
+    tris = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int64)
+    mesh.loop_triangles.foreach_get("loops", tris)
+    tris = tris.reshape(-1, 3)
+    loop_vertex = np.empty(len(mesh.loops), dtype=np.int64)
+    mesh.loops.foreach_get("vertex_index", loop_vertex)
+    texel, owner, weight = [], [], []
+    for t, loops in enumerate(tris):
+        p = uv[loops]
+        lo, hi = np.floor(p.min(axis=0)).astype(int), np.ceil(p.max(axis=0)).astype(int)
+        lo, hi = np.maximum(lo, 0), np.minimum(hi, size - 1)
+        xs, ys = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1))
+        q = np.stack([xs.ravel(), ys.ravel()], axis=1).astype(float)
+        e1, e2 = p[1] - p[0], p[2] - p[0]
+        det = e1[0] * e2[1] - e1[1] * e2[0]
+        if abs(det) < 1e-12:
+            continue
+        rel = q - p[0]
+        b1 = (rel[:, 0] * e2[1] - rel[:, 1] * e2[0]) / det
+        b2 = (e1[0] * rel[:, 1] - e1[1] * rel[:, 0]) / det
+        b0 = 1 - b1 - b2
+        inside = (b0 >= -0.02) & (b1 >= -0.02) & (b2 >= -0.02)
+        if not inside.any():
+            continue
+        texel.append((q[inside, 1] * size + q[inside, 0]).astype(np.int64))
+        owner.append(np.full(inside.sum(), t))
+        weight.append(np.stack([b0[inside], b1[inside], b2[inside]], axis=1).clip(0, 1))
+    texel, owner, weight = np.concatenate(texel), np.concatenate(owner), np.concatenate(weight)
+    weight /= weight.sum(axis=1, keepdims=True)
+    corners = loop_vertex[tris[owner]]
+    mix = lambda values: np.einsum("ij,ij...->i...", weight, values[corners])
+    rgb = np.clip(colour(mix(co), unit(mix(normals)), {k: mix(v) for k, v in attributes.items()}), 0.0, 1.0)
+    image = np.zeros((size * size, 3))
+    filled = np.zeros(size * size, dtype=bool)
+    image[texel], filled[texel] = rgb, True
+    image, filled = image.reshape(size, size, 3), filled.reshape(size, size)
+    for _ in range(8):  # pad each island so filtering and mipmaps never reach the empty texture
+        total, count = np.zeros_like(image), np.zeros((size, size))
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            shifted = np.roll(np.roll(filled, dy, 0), dx, 1)
+            total += np.roll(np.roll(image, dy, 0), dx, 1) * shifted[..., None]
+            count += shifted
+        grow = ~filled & (count > 0)
+        image[grow] = total[grow] / count[grow][:, None]
+        filled |= grow
+    srgb = np.where(image <= 0.0031308, 12.92 * image, 1.055 * np.power(image, 1 / 2.4) - 0.055)
+    pixels = np.concatenate([np.round(srgb * 255) / 255, np.ones((size, size, 1))], axis=2)
+    texture = bpy.data.images.new(name, size, size, alpha=False)
+    texture.pixels.foreach_set(pixels.astype(np.float32).ravel())
+    texture.pack()
+    return texture
+
+
+def on_surface(tree, origin, direction):
+    """Where a ray from ``origin`` along ``direction`` first meets the sculpted surface, and its normal there."""
+    hit, normal, _, _ = tree.ray_cast(Vector(origin), Vector(direction).normalized(), 5.0)
+    if hit is None:
+        raise ValueError(f"no surface from {origin} along {direction}")
+    return hit, normal
+
+
+def add_surface(r, mesh, material, influences, weights):
+    """Add ``mesh`` to the rig's bmesh with its smooth ``weights`` and its painted UVs (kept in the "Paint" layer until
+    ``finish_painted`` makes them the shipped UVs)."""
+    bm, deform = r.bm, r.deform
+    layer = bm.loops.layers.uv.get("Paint") or bm.loops.layers.uv.new("Paint")
+    groups = [r.groups.index(bone) for bone, *_ in influences]
+    verts = []
+    for i, v in enumerate(mesh.vertices):
+        made = bm.verts.new(v.co)
+        for g, w in zip(groups, weights[i]):
+            if w > 0:
+                made[deform][g] = float(w)
+        verts.append(made)
+    uv = mesh.uv_layers.active.data
+    for poly in mesh.polygons:
+        face = bm.faces.new([verts[k] for k in poly.vertices])
+        face.material_index = r.index[material]
+        for loop, index in zip(face.loops, poly.loop_indices):
+            loop[layer].uv = uv[index].uv
+
+
+def finish_painted(r, collection, texture, material="coat"):
+    armature, obj = r.finish(collection)
+    mesh = obj.data
+    painted = r.index[material]
+    source, target = mesh.uv_layers["Paint"].data, mesh.uv_layers["UVMap"].data
+    for poly in mesh.polygons:
+        if poly.material_index == painted:
+            for i in poly.loop_indices:
+                target[i].uv = source[i].uv
+    mesh.uv_layers.remove(mesh.uv_layers["Paint"])
+    mesh.uv_layers.active = mesh.uv_layers["UVMap"]
+    mesh.uv_layers["UVMap"].active_render = True
+    tree = r.materials[painted].node_tree
+    shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    node = tree.nodes.new("ShaderNodeTexImage")
+    node.image = texture
+    tree.links.new(node.outputs["Color"], shader.inputs["Base Color"])
+    return armature, obj
+
+
+def shaped(r, bone, material, matrix, kind="cone", **kw):
+    """A rigid part through ``matrix`` (scale included), on one bone: a cone (``radius1``, ``radius2``, ``segments``)
+    from z -0.5 to 0.5, or a uv sphere."""
+    if kind == "cone":
+        made = bmesh.ops.create_cone(r.bm, cap_ends=True, cap_tris=False, segments=kw.get("segments", 6), radius1=kw["radius1"],
+                                     radius2=kw["radius2"], depth=1.0, matrix=matrix)["verts"]
+    else:
+        made = bmesh.ops.create_uvsphere(r.bm, u_segments=kw.get("segments", 8), v_segments=kw.get("rings", 5), radius=1.0, matrix=matrix)["verts"]
+    r._own(made, bone, material)
+
+
+def horn(r, bone, material, points, segments=6):
+    """A curved horn, tusk or claw through ``points`` ((x, y, z, radius), ...), one tapered tube per span."""
+    for a, b in zip(points, points[1:]):
+        r.tube(bone, material, a[:3], b[:3], a[3], b[3], segments)
+
+
+def sculpted_body(r, collection, parts, influences, coat, colour, name, reach):
+    """The furred surface of ``parts`` ((sculpt, triangles, seed, component weights or None), ...) on rig ``r``: each
+    sculpt meshed, furred and reduced, all of them joined, skinned, unwrapped and painted together. Returns the surface's
+    ray-cast tree for placing the rigid parts on it."""
+    meshes = [reduce(fur(sculpt.mesh(collection), coat, seed), collection, triangles) for sculpt, triangles, seed, _ in parts]
+    mesh, counts = join(meshes)
+    co, _ = mesh_arrays(mesh)
+    weights = skin_weights(co, influences)
+    start = 0
+    for (_, _, _, override), count in zip(parts, counts):
+        if override is not None:
+            weights[start:start + count] = override(co[start:start + count])
+        start += count
+    unwrap(mesh, collection)
+    bones = [bone for bone, *_ in influences]
+    groups = {bone: weights[:, [i for i, b in enumerate(bones) if b == bone]].sum(axis=1) for bone in set(bones)}
+    attributes = {"occlusion": occlusion(mesh, reach), **groups}
+    texture = paint(mesh, name, colour, attributes)
+    add_surface(r, mesh, "coat", influences, weights)
+    tree = BVHTree.FromPolygons([tuple(v) for v in co], [tuple(p.vertices) for p in mesh.polygons])
+    bpy.data.meshes.remove(mesh)
+    return tree, texture
+
+
+BOAR_PALETTE = {"coat": (1.0, 1.0, 1.0), "bristle": (0.11, 0.09, 0.075), "snout": (0.4, 0.3, 0.28),
+                "tusk": (0.92, 0.88, 0.78), "hoof": (0.09, 0.08, 0.07), "eye": (0.04, 0.03, 0.03)}
 BOAR_LEGS = (("FL", 0.3, 1), ("FR", 0.3, -1), ("HL", -0.32, 1), ("HR", -0.32, -1))
 
 
+def boar_coat(co, normals):
+    """The boar's bristles: short and close on the legs and face, coarse and shaggy on the body, and a crest of long
+    bristles standing up along the spine from the nape to the loins."""
+    x, y, z = co.T
+    crest = ramp(0.25, 0.7, normals[:, 2]) * ramp(0.07, 0.02, np.abs(y)) * ramp(-0.3, -0.1, x) * ramp(0.62, 0.48, x) * ramp(0.62, 0.7, z)
+    legs = ramp(0.36, 0.24, z)
+    head = ramp(0.42, 0.52, x)
+    snout = ramp(0.74, 0.84, x)
+    depth = 0.012 * (1 - legs) * (1 - 0.6 * head) * (1 - snout) + 0.005 * legs * (1 - snout) + 0.05 * crest
+    back = np.tile([-1.0, 0.0, -0.35], (len(co), 1))
+    flow = back * (1 - legs)[:, None] + np.array([0.0, 0.0, -1.0]) * legs[:, None]
+    flow = flow * (1 - crest)[:, None] + np.array([-0.5, 0.0, 1.0]) * crest[:, None]
+    frequency = 22 + 18 * crest
+    stretch = 3.0 + 3.0 * crest
+    return depth, flow, frequency, stretch, 2.0 * crest
+
+
+def boar_colour(p, n, a):
+    """Dark grey-brown bristles grizzled with pale tips, a near-black crest and legs, a paler grizzled cheek band and a
+    grey-pink snout, all darkened in the creases."""
+    x, y, z = p.T
+    flow = unit(np.tile([-1.0, 0.0, -0.4], (len(p), 1)))
+    legs = np.clip(sum(a[f"{part}{leg}"] for part in ("Leg", "Shin") for leg, *_ in BOAR_LEGS), 0, 1) * ramp(0.4, 0.25, z)
+    head = a["Head"]
+    base = np.array([0.068, 0.052, 0.04]) * (0.8 + 0.4 * fbm(p * 3.0, 401))[:, None]
+    tips = ramp(0.55, 0.85, value_noise(along(p, flow, 170.0, 5.0), 402)) * (0.6 + 0.8 * fbm(p * 9.0, 404, 2))
+    grizzle = np.array([0.2, 0.165, 0.125])
+    c = base + (grizzle - base) * np.clip(0.5 * tips * (1 - 0.6 * legs), 0, 1)[:, None]
+    crest = ramp(0.3, 0.7, n[:, 2]) * ramp(0.08, 0.03, np.abs(y)) * ramp(0.6, 0.72, z)
+    c = c + (np.array([0.022, 0.018, 0.015]) - c) * (0.8 * crest)[:, None]
+    cheek = head * ramp(0.5, 0.58, x) * ramp(0.8, 0.72, x) * ramp(0.04, 0.08, np.abs(y)) * ramp(0.58, 0.48, z)
+    c = c + (np.array([0.2, 0.18, 0.15]) * (0.7 + 0.6 * tips)[:, None] - c) * (0.6 * cheek)[:, None]
+    c = c + (np.array([0.028, 0.023, 0.019]) - c) * (0.85 * legs)[:, None]
+    snout = head * ramp(0.8, 0.88, x)
+    c = c + (np.array([0.13, 0.09, 0.08]) - c) * snout[:, None]
+    belly = ramp(-0.2, -0.7, n[:, 2]) * (1 - legs)
+    c = c * (1 - 0.25 * belly)[:, None]
+    streak = fbm(along(p, flow, 60.0, 5.0), 403, 2)
+    c = c * (0.75 + 0.5 * streak)[:, None]
+    return c * (1 - 0.6 * a["occlusion"])[:, None]
+
+
 def build_boar(collection):
+    """A wild boar (#961): a deep, narrow, front-heavy body high at the withers under a crest of bristles and falling
+    to small hams, a long wedge of a head with a flat snout disc and curved tusks, upright pointed ears, and short thin
+    legs on small cloven hooves."""
     hip, knee = 0.42, 0.2
     bones = [("Body", (-0.45, 0, 0.55), (0.35, 0, 0.6), None), ("Head", (0.42, 0, 0.62), (0.82, 0, 0.36), "Body"),
              ("Tail", (-0.5, 0, 0.6), (-0.56, 0, 0.45), "Body")]
     for leg, x, s in BOAR_LEGS:
         bones += [(f"Leg{leg}", (x, s * 0.12, hip), (x, s * 0.12, knee), "Body"), (f"Shin{leg}", (x, s * 0.12, knee), (x, s * 0.12, 0.0), f"Leg{leg}")]
     r = Rig("Boar", BOAR_PALETTE, bones)
-    r.ellipsoid("Body", "coat", (-0.08, 0, 0.53), (0.46, 0.21, 0.27), segments=12, rings=7)
-    r.ellipsoid("Body", "coat", (0.2, 0, 0.6), (0.27, 0.2, 0.29), segments=10, rings=6)
-    r.ellipsoid("Body", "dark", (0.12, 0, 0.8), (0.32, 0.07, 0.06), rotation=(0, -0.2, 0), segments=8, rings=4)  # bristle ridge
-    r.tube("Head", "coat", (0.36, 0, 0.62), (0.76, 0, 0.42), 0.17, 0.075, 8)
-    r.tube("Head", "snout", (0.75, 0, 0.425), (0.81, 0, 0.4), 0.075, 0.07, 8)
-    for s in (1, -1):
-        r.tube("Head", "tusk", (0.7, s * 0.06, 0.4), (0.76, s * 0.09, 0.47), 0.014, 0.004, 5)
-        r.ellipsoid("Head", "dark", (0.42, s * 0.1, 0.78), (0.04, 0.025, 0.07), rotation=(s * 0.4, -0.2, 0), segments=6, rings=3)
-        r.ellipsoid("Head", "eye", (0.6, s * 0.09, 0.58), (0.016, 0.012, 0.014), segments=5, rings=3)
-    r.tube("Tail", "dark", (-0.52, 0, 0.6), (-0.56, 0, 0.44), 0.02, 0.008, 5)
-    for leg, x, s in BOAR_LEGS:
-        y = s * 0.12
-        r.tube(f"Leg{leg}", "coat", (x, y, hip + 0.1), (x, y, knee - 0.01), 0.09, 0.05, 7)
-        # #736: a rounded shoulder or haunch on the leg closes its flat top inside the body, so a leg swung against the
-        # body (the gore's rear) never shows the tube's end.
-        r.ellipsoid(f"Leg{leg}", "coat", (x, y * 0.92, hip + 0.05), (0.115, 0.09, 0.14), segments=8, rings=5)
-        r.tube(f"Shin{leg}", "dark", (x, y, knee + 0.01), (x, y, 0.04), 0.045, 0.035, 6)
-        r.tube(f"Shin{leg}", "eye", (x, y, 0.05), (x, y, 0.0), 0.036, 0.042, 6)
-    return r.finish(collection)
+    s = Sculpt("BoarSculpt", 0.011)
+    s.ellipsoid((-0.06, 0, 0.55), (0.4, 0.14, 0.19))  # barrel, narrow
+    s.ellipsoid((0.17, 0, 0.58), (0.27, 0.16, 0.27))  # deep forequarters
+    s.ellipsoid((0.12, 0, 0.76), (0.28, 0.085, 0.11), rotation=(0, 0.15, 0))  # high withers
+    s.ellipsoid((-0.36, 0, 0.53), (0.16, 0.13, 0.16))  # hams, lower: the back slopes to the tail
+    s.ellipsoid((0.02, 0, 0.42), (0.3, 0.115, 0.11))  # belly
+    s.ellipsoid((0.42, 0, 0.58), (0.15, 0.14, 0.2))  # thick neck and deep jowls
+    s.limb([(0.5, 0, 0.6, 0.135), (0.64, 0, 0.5, 0.095), (0.78, 0, 0.41, 0.064), (0.88, 0, 0.358, 0.05)])  # the head's wedge
+    s.ellipsoid((0.55, 0, 0.65), (0.1, 0.08, 0.06), rotation=(0, 0.5, 0))  # brow
+    for side in (1, -1):
+        s.ellipsoid((0.53, side * 0.065, 0.48), (0.12, 0.065, 0.09))  # jowls
+    for leg, x, side in BOAR_LEGS:
+        y = side * 0.12
+        if leg[0] == "F":
+            s.ellipsoid((x - 0.02, y * 0.85, 0.46), (0.09, 0.06, 0.13))  # shoulder and forearm
+            s.limb([(x, y, 0.42, 0.06), (x, y, 0.22, 0.04), (x + 0.008, y, 0.09, 0.03), (x + 0.012, y, 0.055, 0.028)])
+        else:
+            s.ellipsoid((x - 0.01, y * 0.85, 0.48), (0.14, 0.07, 0.16))  # ham
+            s.limb([(x, y, 0.42, 0.07), (x - 0.04, y, 0.22, 0.04), (x - 0.01, y, 0.09, 0.03), (x - 0.005, y, 0.055, 0.028)])
+    s.limb([(-0.47, 0, 0.62, 0.035), (-0.51, 0, 0.6, 0.03)])  # tail root
+    influences = [("Body", (-0.5, 0, 0.56), (0.3, 0, 0.6), 0.2, 0.25), ("Head", (0.44, 0, 0.6), (0.92, 0, 0.35), 0.17, 0.06),
+                  ("Tail", (-0.5, 0, 0.61), (-0.56, 0, 0.45), 0.03, 0.02)]
+    for leg, x, side in BOAR_LEGS:
+        y = side * 0.12
+        influences += [(f"Leg{leg}", (x, y, hip), (x, y, knee), 0.08, 0.045), (f"Shin{leg}", (x, y, knee), (x, y, 0.0), 0.042, 0.03)]
+    tree, texture = sculpted_body(r, collection, [(s, 6200, 61, None)], influences, boar_coat, boar_colour, "boar-coat", 0.25)
+
+    # The snout disc, nostrils and eyes, set on the sculpted head.
+    tip, _ = on_surface(tree, (1.2, 0, 0.355), (-1, 0, 0))
+    r.tube("Head", "snout", (tip.x - 0.03, 0, 0.355), (tip.x + 0.012, 0, 0.352), 0.05, 0.05, 12)
+    for side in (1, -1):
+        r.ellipsoid("Head", "hoof", (tip.x + 0.011, side * 0.018, 0.354), (0.004, 0.011, 0.014), segments=6, rings=4)  # nostril
+        eye, normal = on_surface(tree, (0.6, side * 0.5, 0.57), (0, -side, 0))
+        r.ellipsoid("Head", "eye", tuple(eye - normal * 0.006), (0.014, 0.011, 0.012), segments=8, rings=5)
+        # Lower tusks curve up and back out of the lip; the upper ones flare above them.
+        horn(r, "Head", "tusk", [(0.8, side * 0.045, 0.335, 0.012), (0.835, side * 0.07, 0.38, 0.01), (0.83, side * 0.085, 0.425, 0.007),
+                                 (0.8, side * 0.09, 0.455, 0.003)], 6)
+        horn(r, "Head", "tusk", [(0.79, side * 0.045, 0.37, 0.008), (0.805, side * 0.065, 0.4, 0.005), (0.8, side * 0.072, 0.418, 0.002)], 5)
+        # Upright, pointed ears, cupped forward, standing from the top of the head behind the brow.
+        top, _ = on_surface(tree, (0.5, side * 0.065, 1.2), (0, 0, -1))
+        base = top - Vector((0, 0, 0.015))
+        tilt = Euler((side * -0.3, -0.2, side * 0.35)).to_matrix().to_4x4()
+        shaped(r, "Head", "bristle", Matrix.Translation(base + tilt.to_3x3() @ Vector((0, 0, 0.06))) @ tilt @ Matrix.Diagonal((1.0, 0.38, 0.12, 1.0)),
+               radius1=0.05, radius2=0.004, segments=8)
+    # The tail: a thin rope ending in a tuft.
+    horn(r, "Tail", "bristle", [(-0.5, 0, 0.6, 0.016), (-0.53, 0, 0.53, 0.011), (-0.55, 0, 0.47, 0.008)], 6)
+    r.ellipsoid("Tail", "bristle", (-0.556, 0, 0.445), (0.016, 0.014, 0.035), segments=6, rings=4)
+    # Small cloven hooves with dew claws behind.
+    for leg, x, side in BOAR_LEGS:
+        y = side * 0.12
+        for toe in (1, -1):
+            r.ellipsoid(f"Shin{leg}", "hoof", (x + 0.016, y + toe * 0.0135, 0.024), (0.03, 0.0135, 0.026), rotation=(0, 0.35, 0), segments=7, rings=4)
+            r.ellipsoid(f"Shin{leg}", "hoof", (x - 0.026, y + toe * 0.02, 0.05), (0.01, 0.007, 0.012), segments=5, rings=3)
+    return finish_painted(r, collection, texture)
 
 
 # ---------------------------------------------------------------- authored hostile creatures (#722)
 
-BEAR_PALETTE = {"fur": (0.34, 0.23, 0.15), "dark": (0.2, 0.13, 0.09), "muzzle": (0.5, 0.38, 0.27), "nose": (0.05, 0.04, 0.04),
-                "claw": (0.86, 0.82, 0.72), "mouth": (0.45, 0.13, 0.13), "eye": (0.03, 0.02, 0.02)}
+BEAR_PALETTE = {"coat": (1.0, 1.0, 1.0), "nose": (0.06, 0.05, 0.05), "claw": (0.3, 0.26, 0.22), "tooth": (0.88, 0.84, 0.74),
+                "mouth": (0.42, 0.14, 0.14), "eye": (0.03, 0.02, 0.02)}
 BEAR_LEGS = (("FL", 0.36, 1), ("FR", 0.36, -1), ("HL", -0.48, 1), ("HR", -0.48, -1))
 
 
+def bear_coat(co, normals):
+    """The bear's fur: long and shaggy over the shoulder hump, the nape and the flanks, hanging in a fringe along the
+    belly and the backs of the forelegs, shorter on the legs and face, close on the muzzle and paws."""
+    x, y, z = co.T
+    nz = normals[:, 2]
+    legs = ramp(0.62, 0.38, z) * (1 - ramp(-0.15, -0.6, nz) * ramp(0.4, 0.55, z))
+    head = ramp(0.55, 0.68, x)
+    muzzle = ramp(0.86, 0.96, x)
+    hump = ramp(-0.05, 0.12, x) * ramp(0.62, 0.42, x) * ramp(0.0, 0.5, nz)
+    belly = ramp(-0.2, -0.75, nz) * ramp(0.38, 0.5, z)
+    paws = ramp(0.16, 0.06, z)
+    depth = (0.022 * (1 - legs) + 0.012 * legs) * (1 - 0.6 * head) * (1 - muzzle) * (1 - paws)
+    depth = depth + 0.012 * hump + 0.03 * belly * (1 - head) + 0.02 * legs * ramp(-0.2, -0.7, normals[:, 0]) * (1 - paws)
+    flow = np.tile([-1.0, 0.0, -0.55], (len(co), 1)) * (1 - legs)[:, None] + np.array([-0.15, 0.0, -1.0]) * legs[:, None]
+    flow = flow + np.array([0.0, 0.0, -1.2]) * belly[:, None]
+    frequency = 11 + 8 * head
+    stretch = 4.0 + 1.5 * belly
+    return depth, flow, frequency, stretch, 0.6 * belly
+
+
+def bear_colour(p, n, a):
+    """A brown bear's coat: warm brown, the legs, paws and belly darker, grizzled pale tips over the hump, nape and
+    shoulders, a paler muzzle with a darker bridge and dark ear rims, streaked along the hair and darkened in the creases."""
+    x, y, z = p.T
+    flow = unit(np.tile([-1.0, 0.0, -0.5], (len(p), 1)))
+    legs = np.clip(sum(a[f"{part}{leg}"] for part in ("Leg", "Shin") for leg, *_ in BEAR_LEGS), 0, 1)
+    head = np.clip(a["Head"] + a["Jaw"], 0, 1)
+    base = np.array([0.105, 0.056, 0.028]) * (0.82 + 0.36 * fbm(p * 2.0, 501))[:, None]
+    dark = np.array([0.036, 0.022, 0.014])
+    c = base + (dark - base) * np.clip(legs * ramp(0.7, 0.35, z) + 0.6 * ramp(-0.3, -0.8, n[:, 2]) * (1 - head), 0, 1)[:, None]
+    tips = ramp(0.55, 0.85, value_noise(along(p, flow, 120.0, 5.0), 502)) * (0.5 + fbm(p * 6.0, 503, 2))
+    grizzle = ramp(0.0, 0.6, n[:, 2]) * ramp(-0.35, 0.05, x) * ramp(0.75, 0.45, x) * (1 - legs)
+    c = c + (np.array([0.3, 0.2, 0.11]) - c) * np.clip(0.5 * grizzle * tips + 0.1 * tips * (1 - legs), 0, 1)[:, None]
+    face = head * ramp(0.62, 0.72, x)
+    c = c + (np.array([0.15, 0.09, 0.05]) - c) * (0.45 * face)[:, None]
+    muzzle = head * ramp(0.9, 0.98, x) * ramp(0.07, 0.03, np.abs(y) - 0.02 * (z - 0.8)) ** 0.5
+    c = c + (np.array([0.27, 0.18, 0.11]) - c) * (0.7 * muzzle)[:, None]
+    bridge = head * ramp(0.88, 0.95, x) * ramp(0.035, 0.0, np.abs(y)) * ramp(0.0, 0.5, n[:, 2])
+    c = c + (np.array([0.07, 0.042, 0.026]) - c) * (0.6 * bridge)[:, None]
+    ears = head * ramp(0.98, 1.05, z) * ramp(0.76, 0.7, x)
+    c = c + (dark - c) * (0.5 * ears)[:, None]
+    streak = fbm(along(p, flow, 45.0, 5.0), 504, 2)
+    c = c * (0.72 + 0.56 * streak)[:, None]
+    return c * (1 - 0.65 * a["occlusion"])[:, None]
+
+
 def build_bear(collection):
+    """A brown bear (#961): a heavy barrel body under a high shoulder hump, the rump lower, a broad dished face with a
+    tapering muzzle and small round ears, thick pillar legs on big paws with long front claws, and a shaggy coat."""
     hip, knee = 0.78, 0.42
     bones = [("Body", (-0.62, 0, 0.85), (0.42, 0, 0.95), None), ("Head", (0.5, 0, 0.95), (1.0, 0, 0.82), "Body"),
              ("Jaw", (0.8, 0, 0.78), (1.04, 0, 0.72), "Head"), ("Tail", (-0.78, 0, 0.86), (-0.86, 0, 0.78), "Body")]
     for leg, x, s in BEAR_LEGS:
         bones += [(f"Leg{leg}", (x, s * 0.2, hip), (x, s * 0.2, knee), "Body"), (f"Shin{leg}", (x, s * 0.2, knee), (x, s * 0.2, 0.0), f"Leg{leg}")]
     r = Rig("Bear", BEAR_PALETTE, bones)
-    r.ellipsoid("Body", "fur", (-0.12, 0, 0.8), (0.62, 0.35, 0.36), segments=12, rings=7)
-    r.ellipsoid("Body", "fur", (0.28, 0, 0.9), (0.36, 0.33, 0.38), segments=10, rings=6)  # shoulder hump
-    r.ellipsoid("Body", "fur", (-0.5, 0, 0.82), (0.3, 0.32, 0.34), segments=10, rings=6)
-    r.ellipsoid("Head", "fur", (0.72, 0, 0.92), (0.22, 0.2, 0.19), segments=10, rings=6)
-    r.tube("Head", "muzzle", (0.84, 0, 0.86), (1.06, 0, 0.82), 0.11, 0.075, 8)
-    r.ellipsoid("Head", "nose", (1.07, 0, 0.83), (0.035, 0.045, 0.03), segments=6, rings=3)
-    r.ellipsoid("Head", "mouth", (0.93, 0, 0.775), (0.11, 0.06, 0.03), segments=6, rings=3)
-    r.tube("Jaw", "muzzle", (0.8, 0, 0.77), (1.03, 0, 0.745), 0.075, 0.05, 7)
-    r.ellipsoid("Tail", "dark", (-0.8, 0, 0.84), (0.06, 0.05, 0.06), segments=6, rings=3)
-    for s in (1, -1):
-        r.ellipsoid("Head", "dark", (0.66, s * 0.14, 1.08), (0.045, 0.03, 0.05), segments=6, rings=3)
-        r.ellipsoid("Head", "eye", (0.87, s * 0.1, 0.95), (0.018, 0.014, 0.018), segments=5, rings=3)
-        r.tube("Head", "claw", (1.02, s * 0.04, 0.81), (1.02, s * 0.04, 0.765), 0.012, 0.003, 4)  # upper canines
-        r.tube("Jaw", "claw", (1.0, s * 0.035, 0.755), (1.0, s * 0.035, 0.795), 0.011, 0.003, 4)
-    for leg, x, s in BEAR_LEGS:
-        y = s * 0.2
-        r.tube(f"Leg{leg}", "fur", (x, y, hip + 0.12), (x, y, knee - 0.02), 0.17, 0.13, 8)
-        r.tube(f"Shin{leg}", "dark", (x, y, knee + 0.02), (x, y, 0.05), 0.12, 0.105, 7)
-        r.ellipsoid(f"Shin{leg}", "dark", (x + 0.05, y, 0.045), (0.12, 0.09, 0.045), segments=7, rings=3)
+    s = Sculpt("BearSculpt", 0.017)
+    s.ellipsoid((-0.12, 0, 0.82), (0.56, 0.3, 0.28))  # barrel
+    s.ellipsoid((0.26, 0, 0.86), (0.33, 0.3, 0.33))  # chest and shoulders
+    s.ellipsoid((0.18, 0, 1.08), (0.28, 0.18, 0.15), rotation=(0, 0.12, 0))  # the shoulder hump
+    s.ellipsoid((-0.54, 0, 0.82), (0.27, 0.27, 0.27))  # rump, lower than the hump
+    s.ellipsoid((-0.08, 0, 0.62), (0.42, 0.23, 0.12))  # belly
+    s.limb([(0.4, 0, 0.94, 0.24), (0.62, 0, 0.9, 0.2)])  # neck
+    s.ellipsoid((0.75, 0, 0.9), (0.19, 0.2, 0.17))  # broad skull
+    s.ellipsoid((0.8, 0, 0.99), (0.11, 0.13, 0.065), rotation=(0, 0.35, 0))  # forehead, rising steeply from the muzzle
+    for side in (1, -1):
+        s.ellipsoid((0.77, side * 0.12, 0.85), (0.12, 0.09, 0.1))  # cheeks
+        s.ellipsoid((0.67, side * 0.165, 1.07), (0.04, 0.065, 0.065), rotation=(side * 0.4, 0, 0))  # small round ears
+    s.limb([(0.86, 0, 0.88, 0.115), (0.97, 0, 0.86, 0.095), (1.07, 0, 0.845, 0.075)])  # blunt upper muzzle
+    for leg, x, side in BEAR_LEGS:
+        y = side * 0.2
         if leg[0] == "F":
-            for o in (-0.05, 0.0, 0.05):
-                r.tube(f"Shin{leg}", "claw", (x + 0.14, y + o, 0.04), (x + 0.2, y + o, 0.004), 0.012, 0.003, 4)
-    return r.finish(collection)
+            s.ellipsoid((x - 0.02, y * 0.92, 0.72), (0.17, 0.11, 0.2))  # upper arm
+            s.limb([(x + 0.02, y, 0.72, 0.15), (x - 0.03, y, 0.44, 0.13), (x, y, 0.17, 0.11), (x + 0.04, y, 0.08, 0.1)])
+            s.ellipsoid((x + 0.07, y, 0.055), (0.13, 0.1, 0.055))  # forepaw
+        else:
+            s.ellipsoid((x - 0.02, y * 0.88, 0.72), (0.22, 0.12, 0.26))  # haunch
+            s.limb([(x + 0.01, y, 0.7, 0.16), (x + 0.05, y, 0.42, 0.125), (x - 0.04, y, 0.16, 0.1), (x - 0.02, y, 0.07, 0.09)])
+            s.ellipsoid((x + 0.06, y, 0.05), (0.15, 0.085, 0.05))  # long hind foot
+    s.ellipsoid((-0.84, 0, 0.92), (0.06, 0.06, 0.06))  # stub tail
+    jaw = Sculpt("BearJawSculpt", 0.012)
+    jaw.limb([(0.8, 0, 0.78, 0.075), (0.92, 0, 0.765, 0.065), (1.03, 0, 0.765, 0.05)])
+    jaw.ellipsoid((0.8, 0, 0.775), (0.1, 0.09, 0.055))  # chin and jowls
+    influences = [("Body", (-0.72, 0, 0.86), (0.32, 0, 0.93), 0.32, 0.36), ("Head", (0.5, 0, 0.93), (1.1, 0, 0.84), 0.25, 0.11),
+                  ("Jaw", (0.8, 0, 0.78), (1.04, 0, 0.76), 0.07, 0.05), ("Tail", (-0.8, 0, 0.9), (-0.9, 0, 0.9), 0.06, 0.05)]
+    for leg, x, side in BEAR_LEGS:
+        y = side * 0.2
+        influences += [(f"Leg{leg}", (x, y, hip), (x, y, knee), 0.17, 0.13), (f"Shin{leg}", (x, y, knee), (x + 0.06, y, 0.03), 0.12, 0.1)]
+    names = [bone for bone, *_ in influences]
+
+    def jaw_weights(co):
+        # The lower jaw follows its bone but at the hinge, where it blends into the head so the cheek stretches open.
+        weights = np.zeros((len(co), len(influences)))
+        hinge = ramp(0.76, 0.86, co[:, 0])
+        weights[:, names.index("Jaw")] = hinge
+        weights[:, names.index("Head")] = 1 - hinge
+        return weights
+
+    tree, texture = sculpted_body(r, collection, [(s, 9000, 71, None), (jaw, 700, 72, jaw_weights)], influences, bear_coat, bear_colour,
+                                  "bear-coat", 0.4)
+
+    tip, _ = on_surface(tree, (1.4, 0, 0.85), (-1, 0, 0))
+    r.ellipsoid("Head", "nose", (tip.x - 0.012, 0, 0.865), (0.038, 0.058, 0.038), segments=10, rings=6)
+    r.ellipsoid("Head", "mouth", (0.93, 0, 0.785), (0.11, 0.055, 0.022), segments=8, rings=4)  # the mouth's roof, seen when it roars
+    r.ellipsoid("Jaw", "mouth", (0.92, 0, 0.785), (0.1, 0.045, 0.02), segments=8, rings=4)  # the tongue
+    for side in (1, -1):
+        eye, normal = on_surface(tree, (0.86, side * 0.6, 0.94), (0, -side, -0.1))
+        r.ellipsoid("Head", "eye", tuple(eye - normal * 0.008), (0.016, 0.013, 0.016), segments=8, rings=5)
+        # Canines, hidden behind the lips until the jaw drops.
+        r.tube("Head", "tooth", (tip.x - 0.07, side * 0.04, 0.81), (tip.x - 0.07, side * 0.04, 0.778), 0.012, 0.003, 5)
+        r.tube("Jaw", "tooth", (tip.x - 0.09, side * 0.032, 0.77), (tip.x - 0.09, side * 0.032, 0.8), 0.011, 0.003, 5)
+    for leg, x, side in BEAR_LEGS:
+        y = side * 0.2
+        claws = (0.07, 0.035, 0.0, -0.035, -0.07)
+        for o in claws:
+            spread = o * (1.0 if leg[0] == "F" else 0.85)
+            front = (x + 0.07 + 0.13 - 0.25 * o * o) if leg[0] == "F" else (x + 0.06 + 0.15 - 0.25 * o * o)
+            if leg[0] == "F":  # the long, pale-tipped digging claws of the forepaws
+                horn(r, f"Shin{leg}", "claw", [(front - 0.02, y + spread, 0.05, 0.011), (front + 0.03, y + spread, 0.035, 0.008),
+                                               (front + 0.06, y + spread * 1.1, 0.008, 0.003)], 4)
+            else:
+                horn(r, f"Shin{leg}", "claw", [(front - 0.02, y + spread, 0.04, 0.009), (front + 0.025, y + spread, 0.012, 0.003)], 4)
+    return finish_painted(r, collection, texture)
 
 
 SPIDER_PALETTE = {"body": (0.17, 0.13, 0.1), "dark": (0.07, 0.06, 0.05), "band": (0.42, 0.33, 0.22), "mark": (0.62, 0.5, 0.32),
@@ -976,6 +1537,15 @@ def quad_gait(pose, u, legs, swing_deg, knee_deg, prefix=("Leg", "Shin")):
 
 
 BOAR_PIVOT, BOAR_HIP, BOAR_THIGH, BOAR_SHIN = (-0.45, 0.55), 0.42, 0.22, 0.2  # the Body bone's head (x, z); the leg bones
+# The boar's and bear's stance for ``plant_legs`` (#961): the legs, the Body's pivot (x, z), the hip height, the hips'
+# half spread and the leg bones.
+# ``paw``: how far the foot reaches behind and ahead of the leg's end, its heel and toes. ``bend``: which way each pair's
+# middle joint folds, -1 forward and 1 back: the boar's wrist forward and hock back, the plantigrade bear's elbow back and
+# knee forward.
+BOAR_STANCE = {"legs": BOAR_LEGS, "pivot": BOAR_PIVOT, "hip": BOAR_HIP, "width": 0.12, "bones": (BOAR_THIGH, BOAR_SHIN), "paw": (0.03, 0.05),
+               "bend": {"F": -1, "H": 1}}
+BEAR_STANCE = {"legs": BEAR_LEGS, "pivot": (-0.62, 0.85), "hip": 0.78, "width": 0.2, "bones": (0.36, 0.42), "paw": (0.08, 0.22),
+               "bend": {"F": 1, "H": 1}}
 
 
 def body_hips(loc, pitch, pivot, hip, legs):
@@ -1007,6 +1577,95 @@ def two_bone_legs(pose, hips, pitch, feet, thigh_length, shin_length):
     return pose
 
 
+def body_frame(items):
+    """The Body's offset and rotation from its pose ``items``, composed as ``key_pose`` composes them."""
+    loc, q = Vector(), Quaternion()
+    for item in items:
+        if item[0] == "loc":
+            loc += Vector(item[1])
+        else:
+            q = Quaternion(Vector(item[0]), math.radians(item[1])) @ q
+    return loc, q
+
+
+def plant_legs(pose, spec, feet):
+    """Solve each leg in ``feet`` (leg -> rig-space foot (x, y, z)) from its hip wherever the Body's offset and rotations
+    in ``pose`` carry it (#961): a turn about X puts the leg's plane through the foot, then the two bones reach it in that
+    plane, the foreleg's joint (the wrist) forward and the hind leg's (the hock) back. A foot out of reach ends a straight
+    leg. Unlike ``two_bone_legs`` it follows a rolling or yawing body, so a flinch or a stagger keeps its feet planted."""
+    loc, q = body_frame(pose.get("Body", ()))
+    pivot, inverse = Vector((spec["pivot"][0], 0.0, spec["pivot"][1])), q.inverted()
+    thigh, shin = spec["bones"]
+    towards = lambda dx, dz: math.degrees(math.atan2(-dx, -dz))
+
+    def solve(leg, hip, target):
+        d = inverse @ (target - hip)
+        down = math.hypot(d.y, d.z)
+        reach = min(max(math.hypot(d.x, down), 0.05), thigh + shin - 1e-4)
+        bend = math.degrees(math.acos((thigh ** 2 + reach ** 2 - shin ** 2) / (2 * thigh * reach)))
+        upper = towards(d.x, -down) + spec["bend"][leg[0]] * bend
+        t = math.radians(upper)
+        lower = (d.x + thigh * math.sin(t), -down + thigh * math.cos(t))
+        abduct = math.degrees(math.atan2(d.y, -d.z))
+        # How far the hip-to-foot line leans in the rig (about Y): the paw at its end tips about as much.
+        line = q @ (Quaternion(Vector(X), math.radians(abduct)) @ Vector((d.x, 0.0, -down)))
+        return upper, towards(*lower) - upper, abduct, math.radians(towards(line.x, line.z))
+
+    heel, toe = spec.get("paw", (0.0, 0.0))
+    for leg, x, side in spec["legs"]:
+        if leg not in feet:
+            continue
+        hip = pivot + loc + q @ (Vector((x, side * spec["width"], spec["hip"])) - pivot)
+        upper, knee, abduct, slant = solve(leg, hip, Vector(feet[leg]))
+        if toe:
+            # The ankle rises by as much as the tipped paw's toes (or heel) would sink: a toe-off or a heel strike (#961).
+            lift = max(toe * math.sin(slant), -heel * math.sin(slant), 0.0)
+            upper, knee, abduct, _ = solve(leg, hip, Vector(feet[leg]) + Vector((0.0, 0.0, lift)))
+        pose[f"Leg{leg}"] = [(Y, upper), (X, abduct)]
+        pose[f"Shin{leg}"] = [(Y, knee)]
+    return pose
+
+
+def sink_to_reach(pose, spec, feet, slack=1.0):
+    """Lower the Body (never raise it) just enough that every foot in ``feet`` stays within ``slack`` of its leg's full
+    reach, so planted feet never float and a spread stance sinks the body between them (#961)."""
+    loc, _ = body_frame(pose.get("Body", ()))
+    full = slack * sum(spec["bones"])
+    drop = 0.0
+    for leg, x, side in spec["legs"]:
+        if leg in feet:
+            fx, fy, fz = feet[leg]
+            lateral = (fx - x - loc.x) ** 2 + (fy - side * spec["width"] - loc.y) ** 2
+            drop = min(drop, fz + math.sqrt(max(full ** 2 - lateral, 0.0)) - (spec["hip"] + loc.z))
+    if drop < 0:
+        pose.setdefault("Body", []).insert(0, ("loc", (0.0, 0.0, drop)))
+    return pose
+
+
+def blend_legs(pose, other, w, legs):
+    """Mix ``other``'s leg rotations into ``pose``'s by ``w``, axis by axis, for ``legs``."""
+    for leg in legs:
+        for bone in (f"Leg{leg}", f"Shin{leg}"):
+            a, b = dict(pose.get(bone, ())), dict(other.get(bone, ()))
+            pose[bone] = [(axis, (1 - w) * a.get(axis, 0.0) + w * b.get(axis, 0.0)) for axis in (Y, X, Z) if axis in a or axis in b]
+    return pose
+
+
+def gait_feet(u, spec, stride, lift, duty, phases, cycles=1):
+    """Feet of an in-place gait: each planted foot slides back under the passing body for ``duty`` of its cycle, then
+    lifts by ``lift`` and swings forward ``stride``; ``phases`` (leg -> fraction) set the footfall order."""
+    feet = {}
+    for leg, x, side in spec["legs"]:
+        t = (u * cycles + phases[leg]) % 1.0
+        if t < duty:
+            fx, fz = x + stride * (0.5 - t / duty), 0.0
+        else:
+            s = (t - duty) / (1 - duty)
+            fx, fz = x + stride * (s * s * (3 - 2 * s) - 0.5), lift * math.sin(math.pi * s) * (1.15 - 0.3 * s)
+        feet[leg] = (fx, side * spec["width"], fz)
+    return feet
+
+
 def boar_hips(loc, pitch):
     return body_hips(loc, pitch, BOAR_PIVOT, BOAR_HIP, BOAR_LEGS)
 
@@ -1022,35 +1681,43 @@ def boar_pose(clip, u):
         return {"Body": [("loc", (0, 0, 0.004 * wave(u, 2)))], "Head": [(Z, 10 * wave(u, 1, 0.1)), (Y, 4 * wave(u, 2))],
                 "Tail": [(X, 30 * wave(u, 4))]}
     if clip == "Walk":
-        pose = {"Body": [("loc", (0, 0, 0.012 * abs(wave(u, 1)))), (X, 1.5 * wave(u, 1))], "Head": [(Y, 3 * wave(u, 2, 0.25))],
+        # A brisk four-beat walk (#961): each hoof planted until it lifts, the body sinking between spread feet and
+        # swaying over the hoof that carries it.
+        pose = {"Body": [(X, 2.5 * wave(u, 1)), (Z, 1.5 * wave(u, 1, 0.25))], "Head": [(Y, 4 * wave(u, 2, 0.25)), (Z, 3 * wave(u, 1))],
                 "Tail": [(X, 20 * wave(u, 2))]}
-        return quad_gait(pose, u, ("HL", "FL", "HR", "FR"), 22, 30)
+        feet = gait_feet(u, BOAR_STANCE, 0.3, 0.07, 0.62, {"HL": 0.0, "FL": 0.25, "HR": 0.5, "FR": 0.75})
+        return plant_legs(sink_to_reach(pose, BOAR_STANCE, feet, 0.97), BOAR_STANCE, feet)
     if clip == "Eat":
-        # Rooting, snout ploughing the ground in short shoves.
+        # Rooting, snout ploughing the ground in short shoves (#961: the snout disc skims the soil rather than burying
+        # itself and the tusks).
         shove = max(0.0, wave(u, 3)) ** 2
-        return {"Body": [(Y, 6), ("loc", (0, 0, -0.02))], "Head": [(Y, 28 + 8 * shove), (Z, 6 * wave(u, 1.5))],
-                "LegFL": [(Y, -8)], "LegFR": [(Y, -8)], "Tail": [(X, 25 * wave(u, 6))]}
+        pose = {"Body": [(Y, 6), ("loc", (0, 0, -0.02))], "Head": [(Y, 19 + 6 * shove), (Z, 6 * wave(u, 1.5))], "Tail": [(X, 25 * wave(u, 6))]}
+        # The hooves stay planted, the forefeet braced a little ahead, while the forequarters lean into the soil (they
+        # used to sink through the ground under the pitched body).
+        feet = {leg: (x + (0.04 if leg[0] == "F" else 0.0), side * BOAR_STANCE["width"], 0.0) for leg, x, side in BOAR_LEGS}
+        return plant_legs(sink_to_reach(pose, BOAR_STANCE, feet, 0.98), BOAR_STANCE, feet)
     return boar_combat(clip, u)
 
 
 def boar_combat(clip, u):
     if clip == "Run":
-        # A bounding gallop: the hind pair then the fore pair, the back rocking over them.
-        pose = {"Body": [("loc", (0, 0, 0.04 * max(0.0, wave(u, 1, 0.1)))), (Y, 5 * wave(u, 1))], "Head": [(Y, -5 * wave(u, 1, 0.25))],
+        # A bounding gallop (#961): the hind pair drives, the fore pair catches, the back flexing and rocking over them,
+        # every planted hoof still on the ground and the body airborne between the pairs.
+        pose = {"Body": [("loc", (0, 0, 0.035 * max(0.0, wave(u, 1, 0.1)))), (Y, 6 * wave(u, 1))], "Head": [(Y, -6 * wave(u, 1, 0.25))],
                 "Tail": [(Y, -40), (X, 15 * wave(u, 2))]}
-        for leg, phase in (("HL", 0.0), ("HR", 0.08), ("FL", 0.5), ("FR", 0.58)):
-            pose[f"Leg{leg}"] = [(Y, -38 * wave(u, 1, phase))]
-            pose[f"Shin{leg}"] = [(Y, 45 * max(0.0, wave(u, 1, phase + 0.25)))]
-        return pose
+        feet = gait_feet(u, BOAR_STANCE, 0.42, 0.11, 0.38, {"HL": 0.0, "HR": 0.08, "FL": 0.5, "FR": 0.58})
+        return plant_legs(sink_to_reach(pose, BOAR_STANCE, feet, 0.97), BOAR_STANCE, feet)
     if clip == "Attack_A":
         # Tusk gore (#736): the head drops and the weight sinks back onto the haunches, then the boar drives off its
         # planted hind feet and rears, forelegs tucked under the chest, as the head rips upward (lands at 9/20); the
         # forefeet come down a stride ahead and step back under the shoulders. The legs are solved to their feet.
         k = lambda *keys: curve(u, (0, 0), *keys, (1, 0))
         loc = (k((0.3, -0.05), (0.45, 0.06), (0.6, 0.05)), k((0.3, -0.03), (0.45, -0.04), (0.6, -0.03)))
-        pitch = k((0.3, 4), (0.45, -12), (0.6, -6))
+        # #961: the rip comes more from the rearing forequarters and less from the head, so the thick neck lifts with
+        # the shoulders instead of stretching.
+        pitch = k((0.3, 6), (0.45, -18), (0.6, -9))
         pose = {"Body": [("loc", (loc[0], 0, loc[1])), (Y, pitch)],
-                "Head": [(Y, k((0.3, 32), (0.45, -38), (0.6, -30))), (X, k((0.45, 12), (0.6, 8)))],
+                "Head": [(Y, k((0.3, 24), (0.45, -22), (0.6, -16))), (X, k((0.45, 12), (0.6, 8)))],
                 "Tail": [(Y, k((0.2, -50), (0.7, -50)))]}
         hips = boar_hips(loc, pitch)
         rear = curve(u, (0.28, 0), (0.4, 1), (0.6, 1), (0.72, 0))
@@ -1069,16 +1736,21 @@ def boar_combat(clip, u):
     if clip == "Attack_B":
         # Charge and toss: head down, a stamp of the forefoot, a short charge, then a full toss of the head (15/24).
         k = lambda *keys: curve(u, (0, 0), *keys, (1, 0))
-        stamp = curve(u, (0.05, 0), (0.12, 1), (0.18, 0), (0.24, 1), (0.3, 0))
-        stride = wave(u, 4) * curve(u, (0.3, 0), (0.35, 1), (0.55, 1), (0.62, 0))
-        pose = {"Body": [("loc", (k((0.3, -0.06), (0.55, 0.16), (0.65, 0.2), (0.8, 0.12)), 0, k((0.55, 0.01), (0.65, 0.05), (0.75, 0.02)))),
-                         (Y, k((0.55, 0), (0.65, -14), (0.8, -6)))],
-                "Head": [(Y, k((0.25, 38), (0.55, 40), (0.65, -48), (0.8, -30))), (X, k((0.65, -14), (0.8, -6)))],
+        # #961: every hoof stays planted but in its steps (two stamps, two quick strides of the charge, the step back after
+        # the toss), and the toss lifts the forequarters off the forefeet rather than stretching the neck.
+        pose = {"Body": [("loc", (k((0.3, -0.06), (0.55, 0.16), (0.65, 0.2), (0.8, 0.12)), 0, k((0.55, 0.0), (0.65, 0.06), (0.75, 0.02)))),
+                         (Y, k((0.55, 4), (0.65, -20), (0.8, -8)))],
+                "Head": [(Y, k((0.25, 34), (0.55, 36), (0.65, -30), (0.8, -18))), (X, k((0.65, -14), (0.8, -6)))],
                 "Tail": [(Y, k((0.2, -55), (0.85, -55)))]}
-        for leg, sign in (("FL", 1), ("FR", -1), ("HL", -1), ("HR", 1)):
-            pose[f"Leg{leg}"] = [(Y, -30 * stride * sign + (-35 * stamp if leg == "FR" else 0))]
-        pose["ShinFR"] = [(Y, 50 * stamp)]
-        return pose
+        moves = {"FR": ((0.05, 0.12, 0, 0.06), (0.17, 0.24, 0, 0.06), (0.33, 0.43, 0.11, 0.07), (0.5, 0.6, 0.22, 0.07), (0.82, 0.95, 0, 0.05)),
+                 "FL": ((0.37, 0.47, 0.11, 0.07), (0.54, 0.64, 0.22, 0.07), (0.84, 0.97, 0, 0.05)),
+                 "HR": ((0.4, 0.5, 0.11, 0.06), (0.56, 0.66, 0.2, 0.06), (0.86, 0.98, 0, 0.04)),
+                 "HL": ((0.35, 0.45, 0.11, 0.06), (0.52, 0.62, 0.2, 0.06), (0.83, 0.96, 0, 0.04))}
+        feet = {}
+        for leg, x, side in BOAR_LEGS:
+            at, lift = stepping(u, moves[leg])
+            feet[leg] = (x + at, side * BOAR_STANCE["width"], lift)
+        return plant_legs(sink_to_reach(pose, BOAR_STANCE, feet), BOAR_STANCE, feet)
     if clip == "Hit":
         jolt = curve(u, (0, 0), (0.25, 1), (1, 0))
         return {"Body": [("loc", (-0.05 * jolt, 0, 0.015 * jolt)), (X, 7 * jolt)], "Head": [(Y, -18 * jolt), (Z, 12 * jolt)], "Tail": [(Y, -30 * jolt)]}
@@ -1089,7 +1761,7 @@ def boar_combat(clip, u):
         buckle = curve(u, (0.1, 0), (0.35, 1), (0.6, 0.3))
         # The body rolls about its spine, 0.55 m up: sink it by the lower of its hooves and its flank, so neither dips.
         roll = math.radians(90 * fall)
-        lowest = min(0.55 - 0.12 * math.sin(roll) - 0.55 * math.cos(roll), 0.55 - math.hypot(0.21 * math.sin(roll), 0.27 * math.cos(roll)))
+        lowest = min(0.55 - 0.12 * math.sin(roll) - 0.55 * math.cos(roll), 0.55 - math.hypot(0.18 * math.sin(roll), 0.27 * math.cos(roll)))
         pose = {"Body": [("loc", (0, 0, -lowest + 0.02 * settle)), (X, 90 * fall - 4 * settle)],
                 "Head": [(Y, curve(u, (0, 0), (0.15, -25), (0.5, 10), (0.8, 25))), (Z, curve(u, (0.1, 0), (0.25, 15), (0.5, 0)))],
                 "Tail": [(Y, curve(u, (0, 0), (0.6, -10), (1, 0)))]}
@@ -1117,27 +1789,38 @@ def bear_pose(clip, u):
         return {"Body": [("loc", (0, 0, 0.006 * wave(u, 2)))], "Head": [(Z, 12 * wave(u, 1, 0.1) * (1 - sniff)), (Y, -14 * sniff + 3 * wave(u, 2))],
                 "Jaw": [(Y, 3 * sniff * max(0.0, wave(u, 16)))]}
     if clip == "Walk":
-        pose = {"Body": [("loc", (0, 0, 0.015 * abs(wave(u, 1)))), (X, 3 * wave(u, 1))], "Head": [(Z, 5 * wave(u, 1)), (Y, 4 * wave(u, 2, 0.25))]}
-        return quad_gait(pose, u, ("HL", "FL", "HR", "FR"), 20, 30)
+        # A heavy, rolling four-beat walk (#961): big paws planted until they lift, the body sinking between spread legs and
+        # rolling over the paw that carries it, the head swinging low against the shoulders.
+        pose = {"Body": [(X, 4 * wave(u, 1)), (Z, 2 * wave(u, 1, 0.25))], "Head": [(Z, -6 * wave(u, 1)), (Y, 4 * wave(u, 2, 0.25))]}
+        feet = gait_feet(u, BEAR_STANCE, 0.5, 0.13, 0.65, {"HL": 0.0, "FL": 0.25, "HR": 0.5, "FR": 0.75})
+        return plant_legs(sink_to_reach(pose, BEAR_STANCE, feet, 0.97), BEAR_STANCE, feet)
     if clip == "Eat":
         # Forages: snout down, one forepaw raking the ground, the jaw working.
         rake = max(0.0, wave(u, 2))
-        return {"Body": [(Y, 2), ("loc", (0, 0, -0.01))], "Head": [(Y, 36 + 5 * wave(u, 4)), (Z, 8 * wave(u, 1))],
-                "Jaw": [(Y, 8 * max(0.0, wave(u, 4)))], "LegFL": [(Y, -8)], "LegFR": [(Y, -8 - 28 * rake)], "ShinFR": [(Y, 35 * rake)]}
+        pose = {"Body": [(Y, 2), ("loc", (0, 0, -0.01))], "Head": [(Y, 33 + 5 * wave(u, 4)), (Z, 8 * wave(u, 1))],
+                "Jaw": [(Y, 8 * max(0.0, wave(u, 4)))]}
+        # #961: the paws stay planted under the leaning body; the right forepaw reaches ahead, hooks into the soil and drags
+        # it back.
+        feet = {leg: (x + (0.05 if leg[0] == "F" else 0.0), side * BEAR_STANCE["width"], 0.0) for leg, x, side in BEAR_LEGS}
+        reach = curve(u % 0.5, (0.0, 0.0), (0.12, 1.0), (0.2, 1.0), (0.42, 0.0))
+        lift = curve(u % 0.5, (0.0, 0.0), (0.06, 1.0), (0.12, 0.0), (0.42, 0.0), (0.46, 0.6), (0.5, 0.0))
+        feet["FR"] = (BEAR_LEGS[1][1] + 0.05 + 0.22 * reach, -BEAR_STANCE["width"], 0.07 * lift)
+        return plant_legs(sink_to_reach(pose, BEAR_STANCE, {leg: f for leg, f in feet.items() if leg != "FR"}, 0.98), BEAR_STANCE, feet)
     if clip == "Run":
-        # A heavy bounding gallop, the hump rolling over the forelegs.
-        pose = {"Body": [("loc", (0, 0, 0.06 * max(0.0, wave(u, 1, 0.1)))), (Y, 7 * wave(u, 1))], "Head": [(Y, -6 * wave(u, 1, 0.25))]}
-        for leg, phase in (("HL", 0.0), ("HR", 0.08), ("FL", 0.5), ("FR", 0.58)):
-            pose[f"Leg{leg}"] = [(Y, -40 * wave(u, 1, phase))]
-            pose[f"Shin{leg}"] = [(Y, 50 * max(0.0, wave(u, 1, phase + 0.25)))]
-        return pose
+        # A heavy bounding gallop (#961), the hump rolling over the forelegs: the hind paws drive, the forepaws catch the
+        # weight, each planted paw still on the ground and the back flexing between the pairs.
+        pose = {"Body": [("loc", (0, 0, 0.05 * max(0.0, wave(u, 1, 0.1)))), (Y, 8 * wave(u, 1))], "Head": [(Y, -8 * wave(u, 1, 0.25))]}
+        feet = gait_feet(u, BEAR_STANCE, 0.75, 0.2, 0.4, {"HL": 0.0, "HR": 0.1, "FL": 0.5, "FR": 0.6})
+        return plant_legs(sink_to_reach(pose, BEAR_STANCE, feet, 0.97), BEAR_STANCE, feet)
     if clip == "Attack_A":
         # Paw swipe: the weight rocks back and right while the right forepaw rises and cocks out, then the paw rakes across
         # and down as the body twists in (lands at 11/22), the jaw open in a roar.
         k = lambda *keys: curve(t, (0, 0), *keys, (22, 0))
         return {"Body": [("loc", (k((7, -0.06), (11, 0.12), (14, 0.1)), 0, k((7, 0.03), (11, -0.02)))), (Z, k((7, -10), (11, 12), (14, 9))), (Y, k((7, -9), (11, 0)))],
-                "Head": [(Z, k((7, -12), (11, 16), (14, 12))), (Y, k((7, -6), (11, 10), (14, 6)))], "Jaw": [(Y, k((5, 10), (9, 30), (13, 28), (16, 0)))],
-                "LegFR": [(Y, k((7, -100), (11, -55), (13, -30), (16, -5))), (X, k((7, -40), (11, 18), (13, 25), (16, 0)))],
+                # #961: the head turns a little away from the cocked paw, which is held further out, so the paw clears
+                # the broad face on the wind-up before it rakes across.
+                "Head": [(Z, k((7, 6), (11, 16), (14, 12))), (Y, k((7, -6), (11, 10), (14, 6)))], "Jaw": [(Y, k((5, 10), (9, 30), (13, 28), (16, 0)))],
+                "LegFR": [(Y, k((7, -95), (11, -55), (13, -30), (16, -5))), (X, k((7, -52), (11, 18), (13, 25), (16, 0)))],
                 "ShinFR": [(Y, k((7, 55), (10, -15), (13, 10), (16, 0)))],
                 "LegFL": [(Y, k((7, 8), (11, -10))), (X, k((11, 6)))], "LegHL": [(Y, k((7, 10), (11, -12)))], "LegHR": [(Y, k((7, 10), (11, -12)))]}
     if clip == "Attack_B":
@@ -1153,9 +1836,26 @@ def bear_pose(clip, u):
         for leg in ("FL", "FR"):
             pose[f"Leg{leg}"] = [(Y, k((3, 0), (11, -40), (15, -48), (18, -30), (20, -6), (24, 0)))]
             pose[f"Shin{leg}"] = [(Y, k((4, 0), (11, 70), (15, 80), (18, 20), (20, -6), (23, 0)))]
-        for leg in ("HL", "HR"):
-            pose[f"Leg{leg}"] = [(Y, -pitch + math.degrees(math.asin(x / 0.78)) + k((11, -12)))]
-            pose[f"Shin{leg}"] = [(Y, k((11, 14)))]
+        # The hind paws stay planted under the rearing body (#961: the slanted legs used to tip them into the ground), and
+        # the forepaws stay planted through the dip until they leave the ground to rear.
+        hind = {}
+        for leg, fx, side in BEAR_LEGS:
+            if leg[0] == "H":  # the hind paws drive the lunge and step up after it, then back as it recovers
+                at, lift = stepping(t, ((16, 21, 0.2, 0.06), (28, 33, 0.0, 0.05)) if leg == "HL" else ((17, 22, 0.2, 0.06), (29, 34, 0.0, 0.05)))
+                hind[leg] = (fx + at, side * BEAR_STANCE["width"], lift)
+        plant_legs(pose, BEAR_STANCE, hind)
+        if t < 9:
+            planted = plant_legs({"Body": pose["Body"]}, BEAR_STANCE, {leg: (fx, side * BEAR_STANCE["width"], 0.0) for leg, fx, side in BEAR_LEGS if leg[0] == "F"})
+            blend_legs(pose, planted, 1 - curve(t, (3, 0), (9, 1)), ("FL", "FR"))
+        if t >= 19.5:
+            # #961: from the slam on, the forepaws stay planted where they struck, a stride ahead, and step back under the
+            # shoulders as the bear recovers, instead of digging in.
+            feet = {}
+            for leg, fx, side in BEAR_LEGS:
+                if leg[0] == "F":
+                    at, lift = stepping(t, ((25, 31, -0.26, 0.08),) if leg == "FL" else ((27, 33, -0.26, 0.08),))
+                    feet[leg] = (fx + 0.26 + at, side * BEAR_STANCE["width"], lift)
+            plant_legs(pose, BEAR_STANCE, feet)
         return pose
     if clip == "Hit":
         jolt = curve(t, (0, 0), (2, 1), (8, 0))
@@ -1168,7 +1868,7 @@ def bear_pose(clip, u):
         rear = curve(t, (0, 0), (5, 1), (10, 0))
         buckle = curve(t, (8, 0), (14, 1), (24, 0.3))
         roll = math.radians(88 * fall)
-        lowest = min(0.85 - 0.2 * math.sin(roll) - 0.82 * math.cos(roll), 0.85 - math.hypot(0.35 * math.sin(roll), 0.38 * math.cos(roll)))
+        lowest = min(0.85 - 0.2 * math.sin(roll) - 0.85 * math.cos(roll), 0.85 - math.hypot(0.37 * math.sin(roll), 0.36 * math.cos(roll)))
         pose = {"Body": [("loc", (0, 0, -lowest + 0.09 * math.sin(2 * roll) + 0.02 * settle)), (Y, -18 * rear + 3 * buckle * (1 - fall)), (X, 88 * fall - 3 * settle)],
                 "Head": [(Y, curve(t, (0, 0), (5, -30), (12, 12), (24, 25), (36, 20))), (Z, curve(t, (6, 0), (12, 18), (20, 0)))],
                 "Jaw": [(Y, curve(t, (0, 0), (5, 32), (12, 10), (24, 6)))]}
@@ -1406,10 +2106,8 @@ def lurker_pose(clip, u):
 # spine's height, the lower hooves' offset from it, the leg's reach, the flank's half width and half height), as their
 # deaths measure it.
 QUAD_REACTION = {
-    "boar": {"legs": BOAR_LEGS, "pivot": BOAR_PIVOT, "hip": BOAR_HIP, "bones": (BOAR_THIGH, BOAR_SHIN), "size": 1.0,
-             "spine": 0.55, "hoof": 0.12, "reach": 0.55, "flank": (0.21, 0.27)},
-    "bear": {"legs": BEAR_LEGS, "pivot": (-0.62, 0.85), "hip": 0.78, "bones": (0.36, 0.42), "size": 1.5,
-             "spine": 0.85, "hoof": 0.2, "reach": 0.82, "flank": (0.35, 0.38)},
+    "boar": {**BOAR_STANCE, "size": 1.0, "spine": 0.55, "hoof": 0.12, "reach": 0.55, "flank": (0.19, 0.27)},
+    "bear": {**BEAR_STANCE, "size": 1.5, "spine": 0.85, "hoof": 0.2, "reach": 0.85, "flank": (0.37, 0.36)},
 }
 
 
@@ -1429,12 +2127,12 @@ def quad_reaction(animal, clip, u):
                 "Head": [(Z, s * 34 * whip), (Y, -20 * whip), (X, -s * 14 * whip)], "Tail": [(Y, -45 * jolt), (X, -s * 35 * whip)]}
         if jaw:
             pose["Jaw"] = [(Y, 30 * max(0.0, whip))]
-        for leg, _, side in q["legs"]:
-            pose[f"Leg{leg}"] = [(X, s * 12 * jolt)]
-            if side == -s and leg[0] == "F":  # the struck side's foreleg
-                pose[f"Leg{leg}"].append((Y, -26 * max(0.0, jolt)))
-                pose[f"Shin{leg}"] = [(Y, 50 * max(0.0, jolt))]
-        return pose
+        # The other three feet stay planted where they stood while the body is shoved off them (#961: they used to swing
+        # with the body and sink); the struck foreleg is knocked up and drawn under the chest.
+        up = max(0.0, jolt)
+        feet = {leg: (x - (0.05 * m * up if side == -s and leg[0] == "F" else 0.0), side * q["width"],
+                      0.11 * m * up if side == -s and leg[0] == "F" else 0.0) for leg, x, side in q["legs"]}
+        return plant_legs(sink_to_reach(pose, q, feet), q, feet)
     if clip == "hit_stagger":
         # A critical blow to the head: it rears off its forefeet and is driven back a step, slams down onto them, sways with
         # its head shaking, and steps forward again to where it stood.
@@ -1450,14 +2148,14 @@ def quad_reaction(animal, clip, u):
                 "Head": [(Y, -34 * impact + 12 * slam), (Z, 16 * daze), (X, 8 * daze)], "Tail": [(Y, -50 * impact)]}
         if jaw:
             pose["Jaw"] = [(Y, 30 * impact)]
-        hips = hips_of(loc, pitch)
         feet = {}
-        for leg, x, _ in q["legs"]:
+        for leg, x, side in q["legs"]:
             moves = {"FL": ((1, 7, -0.1, 0.16), (13, 17, 0, 0.05)), "FR": ((1.5, 7.5, -0.1, 0.14), (14, 18, 0, 0.05)),
                      "HL": ((2, 6, -0.1, 0.06), (12, 16, 0, 0.05)), "HR": ((3, 7, -0.1, 0.05), (13.5, 17.5, 0, 0.05))}[leg]
             at, lift = stepping(c, moves)
-            feet[leg] = (x + m * at, m * lift)
-        return legs_to(pose, hips, pitch, feet)
+            feet[leg] = (x + m * at, side * q["width"], m * lift)
+        # Solved with the sway's roll and the lateral shove (#961), so the planted feet stay on the ground.
+        return plant_legs(sink_to_reach(pose, q, feet), q, feet)
     # Knockback: the blow lifts the forequarters and throws the beast onto its right side; it lands with a bounce, legs
     # flung out and paddling, the head down; then it rolls back, forelegs first, scrambles up with the front rising first,
     # and shakes itself off.
@@ -1478,10 +2176,12 @@ def quad_reaction(animal, clip, u):
             "Tail": [(Y, -45 * hit + 30 * down), (X, 25 * shake)]}
     if jaw:
         pose["Jaw"] = [(Y, curve(c, (0, 0), (2, 30), (6, 10), (9, 24), (14, 8), (17, 20), (22, 0)))]
-    for i, (leg, _, _) in enumerate(q["legs"]):
+    for i, (leg, _, side) in enumerate(q["legs"]):
         fore = leg[0] == "F"
         kick = 20 * math.sin(2 * math.pi * (c / 4 + i * 0.25)) * paddle
         pose[f"Leg{leg}"] = [(Y, (-30 if fore else 25) * down + kick + (-14 * push if fore else 0) + 10 * gather)]
+        if side < 0:  # #961: the legs it lies on are flung out level with the ground, not through it
+            pose[f"Leg{leg}"].append((X, 14 * down))
         pose[f"Shin{leg}"] = [(Y, (20 if fore else -15) * down + 45 * gather + 0.6 * abs(kick))]
     return pose
 
@@ -3434,7 +4134,8 @@ def build_authored(animal, collection):
 # bristled chitin, the adder as scales and the birds as feathers at the game camera rather than smooth plastic or metal.
 # The textures are shared by kind, so the bundle carries each once.
 EYE = (None, 0, 0.3)
-COAT = lambda tile=0.3, roughness=0.9: ("hair", tile, roughness)
+PAINTED = ("painted", 0, 0.92)
+COAT =lambda tile=0.3, roughness=0.9: ("hair", tile, roughness)
 FEATHERS = lambda palette, animal: {f"{animal.capitalize()}-{key}": (("feather", 0.05 if animal == "songbird" else 0.1, 0.9) if key not in ("beak", "leg", "eye")
                                                                        else EYE if key == "eye" else ("skin", 0.04, 0.7) if key == "leg" else (None, 0, 0.55))
                                     for key in palette}
@@ -3445,10 +4146,11 @@ ORGANIC = {
     "wolf": {"Main": COAT(0.22), "Main_Light": COAT(0.22), "Eyes_Black": EYE, "Nose": (None, 0, 0.5)},
     "rat": {"Grey": COAT(0.1), "Pink": ("skin", 0.06, 0.7)},
     "rabbit": {"Rabbit-fur": COAT(0.1), "Rabbit-pale": COAT(0.1), "Rabbit-pink": ("skin", 0.06, 0.7), "Rabbit-dark": EYE},
-    "boar": {"Boar-coat": COAT(0.2, 0.95), "Boar-dark": COAT(0.2, 0.95), "Boar-snout": ("skin", 0.12, 0.7), "Boar-tusk": ("horn", 0.06, 0.55),
-             "Boar-eye": EYE},
-    "bear": {"Bear-fur": COAT(0.3, 0.95), "Bear-dark": COAT(0.3, 0.95), "Bear-muzzle": COAT(0.16), "Bear-nose": (None, 0, 0.45),
-             "Bear-claw": ("horn", 0.05, 0.55), "Bear-mouth": ("skin", 0.1, 0.6), "Bear-eye": EYE},
+    # #961: the boar's and bear's coats are painted over their own unwrap (``paint``); "painted" keeps those UVs and textures.
+    "boar": {"Boar-coat": PAINTED, "Boar-bristle": COAT(0.1, 0.95), "Boar-snout": ("skin", 0.06, 0.6),
+             "Boar-tusk": ("horn", 0.05, 0.45), "Boar-hoof": ("horn", 0.04, 0.6), "Boar-eye": EYE},
+    "bear": {"Bear-coat": PAINTED, "Bear-nose": ("skin", 0.03, 0.4), "Bear-claw": ("horn", 0.05, 0.5), "Bear-tooth": (None, 0, 0.45),
+             "Bear-mouth": ("skin", 0.06, 0.5), "Bear-eye": EYE},
     "spider": {"Spider-body": ("chitin", 0.16, 0.6), "Spider-dark": ("chitin", 0.16, 0.6), "Spider-band": ("chitin", 0.16, 0.6),
                "Spider-mark": ("chitin", 0.16, 0.6), "Spider-eye": (None, 0, 0.2), "Spider-fang": ("horn", 0.04, 0.45)},
     "marsh-lurker": {"MarshLurker-back": ("hide", 0.14, 0.6), "MarshLurker-dark": ("hide", 0.14, 0.6), "MarshLurker-belly": ("skin", 0.1, 0.55),
@@ -3583,12 +4285,17 @@ def organic_surface(animal, meshes):
         mesh = obj.data
         if ANIMALS[animal]["format"] == "authored" and animal != "highland-ram":
             mesh.shade_smooth()
-            mesh.set_sharp_from_angle(angle=math.radians(SMOOTH_ANGLE))
+            # The sculpted furred bodies (#961) shade smooth throughout: a sharp crease on a tuft would split its normals
+            # into a seam the levels of detail cannot collapse across.
+            if animal not in SCULPTED:
+                mesh.set_sharp_from_angle(angle=math.radians(SMOOTH_ANGLE))
         layer = mesh.uv_layers.get("UVMap") or mesh.uv_layers.new(name="UVMap")
         normals = obj.matrix_world.to_3x3().inverted().transposed()
         for poly in mesh.polygons:
             material = obj.material_slots[poly.material_index].material if obj.material_slots else None
             kind, tile, _ = spec.get(material.name if material else "", ("hair", 0.3, 0.8))
+            if kind == "painted":  # its own unwrap, painted to it (#961)
+                continue
             tile = tile or 0.3
             points = [obj.matrix_world @ mesh.vertices[mesh.loops[i].vertex_index].co for i in poly.loop_indices]
             if kind == "horn" and animal == "highland-ram":
@@ -3613,7 +4320,7 @@ def organic_surface(animal, meshes):
         shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
         shader.inputs["Roughness"].default_value = roughness
         shader.inputs["Metallic"].default_value = 0.0
-        if kind is None:
+        if kind is None or kind == "painted":
             continue
         if kind not in images:
             images[kind] = detail_image(f"{animal}-{kind}", kind)
