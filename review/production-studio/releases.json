@@ -23,7 +23,7 @@
     "greyhaven-pines": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-terrain": { "unsupported": "Terrain is reviewed through the terrain producer and its evidence viewer (mmorpg docs/TERRAIN_REVIEW.md), not as an asset candidate" },
     "greyhaven-trees": { "facets": ["static-scenery", "vegetation"] },
-    "greyhaven-wildlife": { "facets": ["skinned"] },
+    "greyhaven-wildlife": { "facets": ["creature"] },
     "hair-kit": {
       "facets": ["modular-equipment", "skinned"],
       "attachment": { "nodes": ["Head"], "rule": "Hangs from the figure's head.hair socket (a hairstyle) or head.armor socket (facial hair), which lands on the piece's Head joint (docs/hair-kit.md)" },

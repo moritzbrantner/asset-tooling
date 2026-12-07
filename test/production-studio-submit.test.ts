@@ -184,6 +184,34 @@ test("a bundle entry becomes a verified candidate and its studio manifest", asyn
   }
 });
 
+test("a creature's levels pass without sockets and carry measured pose deformation (#961)", async () => {
+  const work = await mkdtemp(path.join(os.tmpdir(), "studio-submit-"));
+  try {
+    const fixture = path.join(ROOT, "test/fixtures/production-candidates/skinned-limb");
+    const bundle = path.join(work, "bundle");
+    await mkdir(path.join(bundle, "scenes/beast"), { recursive: true });
+    await cp(path.join(fixture, "lod0.glb"), path.join(bundle, "scenes/beast/default.glb"));
+    await cp(path.join(fixture, "lod1.glb"), path.join(bundle, "scenes/beast/lod1.glb"));
+    const level = (variant: string, sha: number): BundleEntry => ({ ...entry("beast", variant, sha), path: `scenes/beast/${variant}.glb` });
+    const { changes } = changedAssets({ assets: [level("default", 1)] }, { assets: [level("default", 2), level("lod1", 3)] });
+    const [item] = submissionPlan("beasts", changes, { ...(await readProfiles(ROOT)), releases: { beasts: { facets: ["creature"] } } });
+    const built = await buildCandidate(item as never, {
+      release: "beasts", bundleDir: bundle, descriptor: null, outDir: path.join(work, "candidates"), revision: "a".repeat(40),
+      recipes: [], processors: [{ id: "@gltf-transform/core", version: "test" }],
+    });
+    await verifyProductionCandidate(built.dir);
+    const evidence = built.manifest.evidence["pose-deformation"]!;
+    assert.match(evidence.summary, /^Over 2 poses .* stays within [0-9.]+ px of LOD0/);
+    const measured = JSON.parse(await readFile(path.join(built.dir, evidence.path), "utf8"));
+    assert.deepEqual(measured.levels[0].poses.map((pose: { clip: string | null }) => pose.clip), [null, "bend"]);
+    assert.ok(measured.levels[0].poses.every((pose: { maxM: number }) => pose.maxM > 0 && pose.maxM <= 0.05));
+    const { studio } = await studioManifest("beasts", built.dir, built.manifest, changes[0]!.previous);
+    assert.deepEqual(studio.technical.filter((check) => check.status !== "pass"), [], "no sockets required and the evidence is captured");
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
 test("committed candidate directories are verified and submitted as they are (#907)", async () => {
   const work = await mkdtemp(path.join(os.tmpdir(), "studio-candidates-"));
   try {
