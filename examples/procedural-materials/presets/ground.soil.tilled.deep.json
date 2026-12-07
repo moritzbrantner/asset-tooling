@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.soil.tilled.deep","label":"Deep ploughed rows","family":"ground","seed":42,"size":256,"metresPerTile":2,"turn":1,"params":{"kind":"tilled","colour":"#6b4a2c","roughness":0.85,"rippleCount":4,"ripples":0.85,"pebbles":0.15,"normalStrength":1.6}}

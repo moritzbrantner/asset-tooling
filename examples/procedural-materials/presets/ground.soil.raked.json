@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.soil.raked","label":"Raked soil","family":"ground","seed":42,"size":256,"metresPerTile":2,"params":{"kind":"tilled","colour":"#6b4a2c","roughness":0.85,"rippleCount":24,"ripples":0.55,"pebbles":0.1,"normalStrength":1}}

@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"stone.rock.smooth","label":"Smooth rock","family":"stone","seed":42,"size":256,"metresPerTile":2,"params":{"pattern":"rock","colour":"#8a8d90","cracks":0.1,"variation":0.25,"roughness":0.6,"normalStrength":0.6}}

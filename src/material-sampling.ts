@@ -78,8 +78,9 @@ export function presetMaterialClass(preset: Pick<MaterialPreset, "family" | "par
     case "metal": return p.finish === "brushed" ? "directional" : "stochastic";
     case "wood": return p.pattern === "planks" ? "structured" : "directional";
     case "stone": return p.pattern === "cobble" ? "structured" : p.pattern === "slate" ? "directional" : "stochastic";
-    case "ground": return p.kind === "sand" && Number(p.ripples) > 0 ? "directional" : "stochastic";
+    case "ground": return (p.kind === "sand" || p.kind === "tilled") && Number(p.ripples) > 0 ? "directional" : "stochastic";
     case "roof": return "structured";
+    case "paper": return Number(p.fibres) > 0 ? "directional" : "stochastic";
   }
   return undefined;
 }

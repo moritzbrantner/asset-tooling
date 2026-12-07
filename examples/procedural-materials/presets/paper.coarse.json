@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"paper.coarse","label":"Coarse paper","family":"paper","seed":42,"size":256,"metresPerTile":0.3,"params":{"colour":"#efebe2","roughness":0.92,"grainCells":32,"grain":0.6,"fibres":0.1,"fibreCount":48,"mottle":0.45,"mottleScale":2}}
