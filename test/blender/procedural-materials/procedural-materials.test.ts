@@ -46,12 +46,13 @@ function runKtx(args: string[]) {
   if (result.exitCode !== 0) throw new Error(`ktx ${args[0]} failed: ${result.stderr.toString().trim()}`);
 }
 
-/** Every mip level of a square KTX2 file, transcoded to RGBA8. */
+/** Every mip level of a square KTX2 file as RGBA8, a Basis payload transcoded. */
 async function levels(scratch: string, file: string): Promise<{ width: number; pixels: Uint8Array }[]> {
-  const out = [];
-  for (let level = 0, width = ktx2Size(new Uint8Array(await readFile(file))).width; ; level += 1, width = Math.max(1, width >> 1)) {
+  const out = [], bytes = new Uint8Array(await readFile(file));
+  const basis = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true) === 0; // vkFormat UNDEFINED: Basis
+  for (let level = 0, width = ktx2Size(bytes).width; ; level += 1, width = Math.max(1, width >> 1)) {
     const raw = path.join(scratch, `level-${level}.raw`);
-    runKtx(["extract", "--level", String(level), "--transcode", "rgba8", "--raw", file, raw]);
+    runKtx(["extract", "--level", String(level), ...(basis ? ["--transcode", "rgba8"] : []), "--raw", file, raw]);
     const pixels = new Uint8Array(await readFile(raw));
     assert.equal(pixels.length, width * width * 4, `${file} level ${level}`);
     out.push({ width, pixels });
@@ -59,30 +60,40 @@ async function levels(scratch: string, file: string): Promise<{ width: number; p
   }
 }
 
+type CanonicalMap = { size: number; rgba: Uint8Array };
+/** `raw` is RGBA8 without a codec, mip-filtered the same way: the chain a Basis encoder is handed. */
+type ChainEncoding = TextureEncoding | "raw";
+
 /**
- * Seam error per level of 16 px and up of a shipped KTX2 map: its chain is compared with the chain of the
- * same canonical map rolled by half a tile (encoded the same way), rolled back. Clamped mip filtering breaks the
- * texels next to the tile's edges and centre lines; `band` is the mean byte error there and `interior` elsewhere.
- * UASTC encodes block by block, so a wrapped normal chain matches exactly; ETC1S's shared codebook adds a little
- * noise everywhere, so it is held to the band being no worse than the interior plus a small margin.
+ * One canonical map, rolled by half a tile if `rolled`, written as the kit writes it (`alpha` keeps the base colour's
+ * height alpha, #951) and made into a KTX2 file with a generated mip chain.
  */
-async function seamErrors(scratch: string, shipped: string, map: { size: number; rgba: Uint8Array }, encoding: TextureEncoding, srgb: boolean, mipmapWrap: MipmapWrap = "wrap") {
-  const rolledPng = path.join(scratch, "rolled.png"), rolledKtx2 = path.join(scratch, "rolled.ktx2");
-  await writeFile(rolledPng, encodePng(map.size, rollRgba8({ width: map.size, height: map.size, pixels: map.rgba }, map.size / 2, map.size / 2).pixels, srgb));
-  runKtx(ktxArguments(encoding, rolledPng, rolledKtx2, undefined, { mipmapWrap }));
-  const a = await levels(scratch, shipped), b = await levels(scratch, rolledKtx2);
-  // Levels of 16 px and up: whole 4x4 blocks on both sides of every seam, and an interior left to compare with.
+async function encodeMap(scratch: string, name: string, map: CanonicalMap, encoding: ChainEncoding, { srgb, alpha, mipmapWrap = "wrap", rolled = false }: { srgb: boolean; alpha: boolean; mipmapWrap?: MipmapWrap; rolled?: boolean }) {
+  const png = path.join(scratch, `${name}.png`), ktx2 = path.join(scratch, `${name}.ktx2`);
+  const pixels = rolled ? rollRgba8({ width: map.size, height: map.size, pixels: map.rgba }, map.size / 2, map.size / 2).pixels : map.rgba;
+  await writeFile(png, encodePng(map.size, pixels, srgb, alpha));
+  runKtx(encoding === "raw"
+    ? ["create", "--generate-mipmap", "--mipmap-wrap", mipmapWrap, "--format", srgb ? "R8G8B8A8_SRGB" : "R8G8B8A8_UNORM", "--assign-tf", srgb ? "srgb" : "linear", png, ktx2]
+    : ktxArguments(encoding, png, ktx2, undefined, { mipmapWrap }));
+  return ktx2;
+}
+
+/**
+ * The largest byte error per level of 16 px and up of a KTX2 map's chain against the chain of the same canonical map
+ * rolled by half a tile (encoded the same way), rolled back. Wrapped mip filtering of a periodic map gives exactly the
+ * rolled chain, and a block-local encoding (UASTC, or none) keeps it exact; clamped filtering breaks the texels next to
+ * the tile's edges and centre lines. ETC1S shares one codebook across the image, so two ETC1S encodes of the same chain
+ * differ a little everywhere, more where the content has more contrast: its maps are checked on the codec-free chain.
+ */
+async function rolledChainErrors(scratch: string, file: string, map: CanonicalMap, encoding: ChainEncoding, options: { srgb: boolean; alpha: boolean; mipmapWrap?: MipmapWrap }) {
+  const rolled = await encodeMap(scratch, "rolled", map, encoding, { ...options, rolled: true });
+  const a = await levels(scratch, file), b = await levels(scratch, rolled);
+  // Levels of 16 px and up: whole 4x4 blocks on both sides of every seam.
   return a.map((level, index) => ({ level, index })).filter(({ level }) => level.width >= 16).map(({ level, index }) => {
-    const w = level.width, h = w / 2;
-    const back = rollRgba8({ width: w, height: w, pixels: b[index]!.pixels }, -h, -h).pixels;
-    const near = (c: number) => Math.min(c, w - 1 - c, Math.abs(c - h), Math.abs(c - (h - 1))) < 2;
-    let band = 0, bandCount = 0, interior = 0, interiorCount = 0, max = 0;
-    for (let y = 0; y < w; y += 1) for (let x = 0; x < w; x += 1) for (let c = 0; c < 3; c += 1) {
-      const k = (y * w + x) * 4 + c, d = Math.abs(level.pixels[k]! - back[k]!);
-      max = Math.max(max, d);
-      if (near(x) || near(y)) { band += d; bandCount += 1; } else { interior += d; interiorCount += 1; }
-    }
-    return { width: w, max, band: band / bandCount, interior: interior / interiorCount };
+    const w = level.width, back = rollRgba8({ width: w, height: w, pixels: b[index]!.pixels }, -w / 2, -w / 2).pixels;
+    let max = 0;
+    for (let k = 0; k < back.length; k += 1) max = Math.max(max, Math.abs(level.pixels[k]! - back[k]!));
+    return { width: w, max };
   });
 }
 
@@ -147,11 +158,16 @@ test("the kit builds a verified, tiling, pinned and reproducible bundle within i
       const maps = kitMaps(generateMaterial(await kitPreset(id, 1024)));
       const slots: Record<KitMap, any> = { baseColor: material.pbrMetallicRoughness.baseColorTexture, normal: material.normalTexture, orm: material.pbrMetallicRoughness.metallicRoughnessTexture };
       for (const map of Object.keys(KIT_MAPS) as KitMap[]) {
-        const errors = await seamErrors(scratch, file(slots[map]), maps[map], KIT_MAPS[map], map === "baseColor");
-        for (const level of errors) {
-          if (KIT_MAPS[map] === "uastc") assert.equal(level.max, 0, `${id} ${map} ${level.width} px`);
-          else assert.ok(level.band <= level.interior + 0.35, `${id} ${map} ${level.width} px: seam ${level.band.toFixed(3)}, interior ${level.interior.toFixed(3)}`);
+        const shipped = file(slots[map]), encoding = KIT_MAPS[map], options = { srgb: map === "baseColor", alpha: map === "baseColor" };
+        if (encoding === "uastc") {
+          for (const level of await rolledChainErrors(scratch, shipped, maps[map], encoding, options)) assert.equal(level.max, 0, `${id} ${map} ${level.width} px`);
+          continue;
         }
+        // ETC1S: the shipped file is the wrapped encode of its canonical map, and that map's codec-free wrapped chain tiles exactly.
+        const fresh = await encodeMap(scratch, "fresh", maps[map], encoding, options);
+        assert.ok(Buffer.from(await readFile(shipped)).equals(await readFile(fresh)), `${id} ${map}: the shipped file is the wrapped ${encoding} encode of its canonical map`);
+        const chain = await encodeMap(scratch, "chain", maps[map], "raw", options);
+        for (const level of await rolledChainErrors(scratch, chain, maps[map], "raw", options)) assert.equal(level.max, 0, `${id} ${map} ${level.width} px chain`);
       }
     }
     // The uncapped 2048 px normal of `2048-normal` tiles too (checked on one material: a 2048 px UASTC encode is slow).
@@ -160,16 +176,16 @@ test("the kit builds a verified, tiling, pinned and reproducible bundle within i
       const gltf = JSON.parse(await readFile(path.join(built.bundleDir, entry.path), "utf8"));
       const uri = gltf.images[gltf.textures[gltf.materials[0].normalTexture.index].extensions.KHR_texture_basisu.source].uri;
       const normal = kitMaps(generateMaterial(await kitPreset("stone.cobble", 2048))).normal;
-      for (const level of await seamErrors(scratch, path.join(path.dirname(path.join(built.bundleDir, entry.path)), uri), normal, "uastc", false)) {
+      for (const level of await rolledChainErrors(scratch, path.join(path.dirname(path.join(built.bundleDir, entry.path)), uri), normal, "uastc", { srgb: false, alpha: false })) {
         assert.equal(level.max, 0, `stone.cobble 2048 normal ${level.width} px`);
       }
     }
-    // The check can fail: a clamped chain of the same normal does not tile.
-    const clampedSource = path.join(scratch, "clamped.png"), clamped = path.join(scratch, "clamped.ktx2");
+    // The checks can fail: clamped chains of the same normal, and of a base colour without a codec, do not tile.
     const rockMaps = kitMaps(generateMaterial(await kitPreset("stone.rock", 1024)));
-    await writeFile(clampedSource, encodePng(1024, rockMaps.normal.rgba, false));
-    runKtx(ktxArguments("uastc", clampedSource, clamped, undefined, { mipmapWrap: "clamp" }));
-    assert.ok((await seamErrors(scratch, clamped, rockMaps.normal, "uastc", false, "clamp")).some((level) => level.max > 0), "clamped mips break tiling");
+    for (const [map, encoding, options] of [["normal", "uastc", { srgb: false, alpha: false }], ["baseColor", "raw", { srgb: true, alpha: true }]] as const) {
+      const clamped = await encodeMap(scratch, "clamped", rockMaps[map], encoding, { ...options, mipmapWrap: "clamp" });
+      assert.ok((await rolledChainErrors(scratch, clamped, rockMaps[map], encoding, { ...options, mipmapWrap: "clamp" })).some((level) => level.max > 0), `clamped ${map} mips break tiling`);
+    }
 
     const rebuilt = await buildProceduralMaterials({ outDir: rebuildDir });
     assert.equal(rebuilt.tarSha256, built.tarSha256, "two builds give identical tars");

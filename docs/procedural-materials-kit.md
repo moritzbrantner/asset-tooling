@@ -61,7 +61,7 @@ The suite test (`BLENDER_TESTS=1`, with `ktx`) builds the kit and checks:
 - the verified bundle and manifest, with `default.gltf` per key
 - the descriptor pins (1024 and 2048 px, with both 2048 normals) and the KTX2 sizes per variant
 - the budget
-- that the shipped 1024 px mip chains and one 2048 px normal tile. The UASTC normals must match exactly, and ETC1S seams must be no worse than the interior. A clamped chain fails the check.
+- that the shipped 1024 px mip chains and one 2048 px normal tile. The UASTC normals must match their rolled encode exactly. An ETC1S map must be the wrapped encode of its canonical map, and that map's codec-free wrapped chain must match its rolled chain exactly: ETC1S shares one codebook across the image, so two encodes differ a little everywhere and are no tiling evidence. Clamped chains fail the check.
 - that a rebuild gives a byte-identical tar
 
 ## Review sheets
