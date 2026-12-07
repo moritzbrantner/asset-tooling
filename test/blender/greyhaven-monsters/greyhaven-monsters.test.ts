@@ -12,6 +12,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { NodeIO } from "@gltf-transform/core";
+import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { readAssetBundleAttachment, readAssetBundleGltf, verifyAssetBundle, type GltfResourcesBundleManifest } from "../../../src/asset-bundle.js";
 import {
@@ -82,7 +83,7 @@ test("the monsters recipe builds a verified, reproducible bundle of grounded, ri
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, monsterKey("mirefin-lurker"), "default", MONSTER_DESCRIPTOR_ATTACHMENT)).toString());
     assert.equal(descriptor.schema, MONSTER_DESCRIPTOR_SCHEMA);
     assert.deepEqual(descriptor, JSON.parse(await readFile(path.join(outDir, MONSTER_DESCRIPTOR_FILE), "utf8")), "the attachment is the descriptor file");
-    const io = new NodeIO();
+    const io = new NodeIO().registerExtensions([KHRTextureBasisu]);  // the bundle ships KTX2 textures
     for (const entry of MONSTERS) {
       const key = monsterKey(entry.monster);
       const asset = descriptor.assets.find((item: any) => item.key === key);
