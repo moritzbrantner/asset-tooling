@@ -3,8 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { NodeIO } from "@gltf-transform/core";
+import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { verifyProductionCandidate } from "../src/production-candidate.js";
+import { cards, halfAlpha } from "./fixtures/alpha-coverage/cards.ts";
 import { sha256Bytes } from "../src/hash.js";
 import {
   NOT_MET,
@@ -207,6 +210,37 @@ test("a creature's levels pass without sockets and carry measured pose deformati
     assert.ok(measured.levels[0].poses.every((pose: { maxM: number }) => pose.maxM > 0 && pose.maxM <= 0.05));
     const { studio } = await studioManifest("beasts", built.dir, built.manifest, changes[0]!.previous);
     assert.deepEqual(studio.technical.filter((check) => check.status !== "pass"), [], "no sockets required and the evidence is captured");
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test("a vegetation entry's levels carry measured alpha coverage, so the evidence check passes", async () => {
+  const work = await mkdtemp(path.join(os.tmpdir(), "studio-submit-"));
+  try {
+    const bundle = path.join(work, "bundle");
+    await mkdir(path.join(bundle, "scenes/fern"), { recursive: true });
+    const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
+    const ktx2 = await halfAlpha();
+    // LOD0's two cards, and lod1's one card grown to cover the same opaque area.
+    await writeFile(path.join(bundle, "scenes/fern/default.glb"), await io.writeBinary(cards([[-1, 1], [0, 1]], ktx2)));
+    await writeFile(path.join(bundle, "scenes/fern/lod1.glb"), await io.writeBinary(cards([[-1, 2]], ktx2)));
+    const level = (variant: string, sha: number): BundleEntry => ({ ...entry("fern", variant, sha), path: `scenes/fern/${variant}.glb` });
+    const { changes } = changedAssets({ assets: [] }, { assets: [level("default", 2), level("lod1", 3)] });
+    const [item] = submissionPlan("ferns", changes, { ...(await readProfiles(ROOT)), releases: { ferns: { facets: ["static-scenery", "vegetation"] } } });
+    const built = await buildCandidate(item as never, {
+      release: "ferns", bundleDir: bundle, descriptor: null, outDir: path.join(work, "candidates"), revision: "a".repeat(40),
+      recipes: [], processors: [{ id: "@gltf-transform/core", version: "test" }],
+    });
+    await verifyProductionCandidate(built.dir);
+    const evidence = built.manifest.evidence["alpha-coverage"]!;
+    assert.match(evidence.summary, /^alpha coverage from 3 views at 256 px: LOD0 [0-9.]+ of the frame; lod1 [0-9.]+× LOD0/);
+    const measured = JSON.parse(await readFile(path.join(built.dir, evidence.path), "utf8"));
+    assert.equal(measured.levels.length, 2);
+    assert.ok(Math.abs(measured.levels[1].ofLod0 - 1) < 0.1, `lod1 keeps LOD0's coverage (${measured.levels[1].ofLod0})`);
+    const { studio } = await studioManifest("ferns", built.dir, built.manifest, changes[0]!.previous);
+    assert.equal(studio.technical.find((check) => check.name === "evidence:alpha-coverage")?.status ?? "pass", "pass");
+    assert.ok(!studio.technical.some((check) => check.name.startsWith("evidence:") && check.status !== "pass"));
   } finally {
     await rm(work, { recursive: true, force: true });
   }
