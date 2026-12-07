@@ -27,7 +27,7 @@ ADAPTERS = os.path.join(ROOT, "adapters", "blender")
 PANEL = (960, 540)
 FOV_Y, DISTANCE, SHOULDER, LIFT, EYE = 1.2, 3.5, 0.6, 0.3, 1.65
 # Where each composition stands in the review scene (metres along Blender X), so they never see each other.
-OFFSET = {"yard": 0.0, "heights": 60.0, "cover": 120.0, "hull": 180.0, "works": 240.0, "drydock": 300.0}
+OFFSET = {"yard": 0.0, "heights": 60.0, "cover": 120.0, "hull": 180.0, "works": 240.0, "drydock": 300.0, "depot": 360.0}
 
 
 def arguments():
@@ -284,6 +284,20 @@ def sheets(descriptor, out, only):
         aim(scene, b((-9, 8, 10), "drydock"), b((1, 2, 0), "drydock"))
         panels.append(render(os.path.join(out, "_panel.png")))
         sheet(panels, 2, os.path.join(out, "drydock.jpg"))
+    # The resupply depot (#941): at the energy charger, 2 m out (its reach); down the line of stations; at the fuel pump;
+    # at the ammunition dispenser's tray; close, three-quarter, at the charger and the pump; an overview.
+    if want("depot"):
+        panels = [
+            shot((-4.8, 0, 0.2), (-4, 1.3, -2), "depot", pitch=-0.15),
+            shot((7, 0, 0.6), (-4, 1.2, -2.5), "depot"),
+            shot((0.8, 0, 0.2), (0.6, 1.2, -2), "depot", pitch=-0.15),
+            shot((3.6, 0, 0.2), (4, 1.0, -2), "depot", pitch=-0.15),
+        ]
+        aim(scene, b((-0.8, 2.2, 2.4), "depot"), b((-2.2, 1.2, -2), "depot"))
+        panels.append(render(os.path.join(out, "_panel.png")))
+        aim(scene, b((-7, 7, 9), "depot"), b((0, 1, -2), "depot"))
+        panels.append(render(os.path.join(out, "_panel.png")))
+        sheet(panels, 2, os.path.join(out, "depot.jpg"))
     # Every composition from above, then every module and variant in a row, close.
     if want("overview"):
         panels = []

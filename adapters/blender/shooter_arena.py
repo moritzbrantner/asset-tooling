@@ -37,6 +37,7 @@ PARTS = (
     "arena.generator", "arena.pipes", "arena.hull-deck", "arena.hull-shoulder", "arena.hull-side", "arena.hull-rib", "arena.hull-mast",
     "arena.assembly-cradle", "arena.assembly-arm", "arena.conveyor", "arena.crane-head", "arena.railing",
     "arena.engine-nozzles", "arena.bridge-canopy", "arena.docking-clamp", "arena.hull-side-marked",
+    "arena.station-energy", "arena.station-fuel", "arena.station-ammo",
 )
 BROKEN = ("arena.door", "arena.cover-low", "arena.barrier", "arena.crate")
 
@@ -994,6 +995,134 @@ def hull_side_marked(m):
         m.box((x, 0.3, 0.22), (x + w, 0.3 + h, 0.235), "hull-dark", detail=True)
 
 
+# The resupply stations (#941, shooter#129): one per resource, each on a 2 x 2 m skid, front +Z toward the robot it
+# serves. Their active-state lights are a node of their own, ``indicator``, so a consumer can light, dim or tint them
+# while the station serves; everything else is ``body``. The skid's front edge carries a lit bay line in the indicator.
+
+def facets(m, full):
+    """A round part's sides: ``full`` at full detail, half (at least 6) at ``lod1``."""
+    return full if m.level == 0 else max(6, full // 2)
+
+
+SKID = 0.16  # the skid's top: its walkable proxy is 16 cm, an even number of centimetres
+
+
+def station_skid(m, glow):
+    """The 2 x 2 m skid every station stands on, 16 cm high, with hazard edges front and back, tie-down bolts and, in the
+    indicator, a lit bay line along its front edge."""
+    m.box((-1, 0, -0.97), (1, SKID, 0.97), "gunmetal", {"+y": "deck"}, skip=("-y",))
+    for z0, z1 in ((0.97, 1.0), (-1.0, -0.97)):
+        m.box((-0.85, 0.03, z0), (0.85, 0.12, z1), "hazard", detail=True)
+    for x, z in ((-0.88, -0.85), (0.88, -0.85), (-0.88, 0.85), (0.88, 0.85)):
+        m.cylinder((x, SKID, z), "y", 0.04, 0.03, 6, "steel", detail=True)
+    m.node = "indicator"
+    m.box((-0.7, SKID, 0.8), (0.7, SKID + 0.02, 0.86), glow)
+    m.node = "body"
+
+
+def station_energy(m):
+    """An energy charger: a panelled housing at the back with vents, a capacitor tower of steel collars on it under a
+    hazard crown and a cyan beacon, and a charge arm reaching forward to a plug head held on a strut. Indicator: three
+    charge bars on the housing's front, glowing coil rings between the collars, the plug's tip and the bay line."""
+    station_skid(m, "glow")
+    m.box((-0.7, SKID, -0.95), (0.7, 1.55, -0.3), "panel", {"+y": "gunmetal", "-z": "panel-dark"})
+    for sx in (-1, 1):
+        m.box((min(sx * 0.7, sx * 0.72), 0.35, -0.85), (max(sx * 0.7, sx * 0.72), 1.2, -0.4), "vent", mode=FIT, detail=True)
+        m.box((min(sx * 0.62, sx * 0.7), SKID, -0.3), (max(sx * 0.62, sx * 0.7), 1.55, -0.26), "gunmetal", detail=True)
+    cz, n = -0.62, facets(m, 16)
+    if m.level == 0:  # a steel core between three collars, the coil rings glowing between them (indicator, below)
+        m.cylinder((0, 1.55, cz), "y", 0.2, 0.8, n, "steel")
+        for y in (1.62, 1.88, 2.14):
+            m.cylinder((0, y, cz), "y", 0.32, 0.08, n, "gunmetal")
+    else:  # lod1: one steel drum as wide as the collars, the rings just proud of it
+        m.cylinder((0, 1.55, cz), "y", 0.3, 0.8, n, "steel")
+    m.cylinder((0, 2.35, cz), "y", 0.34, 0.1, n, "hazard", cap="gunmetal")
+    m.cylinder((0, 2.45, cz), "y", 0.07, 0.15, facets(m, 8), "glow")
+    m.box((-0.1, 1.22, -0.3), (0.1, 1.36, 0.5), "steel")
+    m.box((-0.15, 0.98, 0.38), (0.15, 1.22, 0.68), "gunmetal", {"+z": "hazard"})
+    slanted(m, (-0.3, 0.62), (0.2, 1.22), 0.08, -0.04, 0.04, "gunmetal", detail=True)
+    for y in (0.5, 1.1):  # bolted brackets where the strut and the arm meet the housing
+        m.box((-0.12, y, -0.3), (0.12, y + 0.16, -0.27), "steel", detail=True)
+    m.node = "indicator"
+    for y0, y1 in (((0.55, 0.65), (0.72, 0.82), (0.89, 0.99)) if m.level == 0 else ((0.55, 0.99),)):
+        m.box((-0.42, y0, -0.3), (-0.16, y1, -0.28), "glow")
+        m.box((0.16, y0, -0.3), (0.42, y1, -0.28), "glow")
+    for y in (1.72, 1.98, 2.24):
+        m.cylinder((0, y, cz), "y", 0.25 if m.level == 0 else 0.31, 0.1, n, "glow")
+    m.box((-0.08, 0.94, 0.45), (0.08, 0.98, 0.61), "glow")
+    m.node = "body"
+
+
+def station_fuel(m):
+    """A fuel pump: a hull-white upright tank with gunmetal hoops and a hazard band, piped to a pump cabinet beside it,
+    whose gooseneck boom carries the hose down to a hazard-striped nozzle, and an amber beacon on the tank's dome.
+    Indicator: the tank's level gauge, the pump's display, the nozzle's tip and the bay line."""
+    station_skid(m, "glow-warn")
+    tx, tz, n = -0.35, -0.45, facets(m, 16)
+    m.cylinder((tx, SKID, tz), "y", 0.52, 1.95 - SKID, n, "hull", cap="gunmetal")
+    for y, h, cell, detail in ((0.4, 0.06, "gunmetal", True), (1.0, 0.14, "hazard", False), (1.6, 0.06, "gunmetal", True)):
+        m.cylinder((tx, y, tz), "y", 0.545, h, n, cell, detail=detail)
+    m.cylinder((tx, 1.95, tz), "y", 0.38, 0.1, n, "gunmetal")
+    m.cylinder((tx, 2.05, tz), "y", 0.07, 0.2, facets(m, 8), "glow-warn")
+    m.box((0.3, SKID, -0.6), (0.9, 1.55, 0.45), "panel", {"+y": "gunmetal", "-x": "panel-dark"})
+    m.box((0.42, 0.72, 0.45), (0.62, 0.95, 0.47), "gunmetal", detail=True)  # the keypad
+    m.cylinder((0.1, 0.45, -0.3), "x", 0.08, 0.2, facets(m, 10), "steel")  # the feed pipe from the tank
+    m.cylinder((0.2, 0.45, -0.3), "x", 0.12, 0.03, 10, "hazard", detail=True)  # its valve wheel
+    m.cylinder((0.82, 1.55, -0.1), "y", 0.07, 0.75, facets(m, 10), "steel")
+    m.cylinder((0.82, 2.22, -0.1), "z", 0.07, 0.78, facets(m, 10), "steel")
+    m.box((0.74, 2.12, 0.66), (0.9, 2.32, 0.84), "gunmetal")
+    m.cylinder((0.82, 1.15, 0.75), "y", 0.045, 0.97, facets(m, 8), "hull-dark")
+    m.box((0.74, 0.88, 0.64), (0.9, 1.15, 0.88), "hazard", {"+y": "gunmetal", "-y": "gunmetal"})
+    m.node = "indicator"
+    m.box((tx - 0.04, 0.5, 0.03), (tx + 0.04, 0.95, 0.09), "glow-warn")
+    m.box((tx - 0.04, 1.18, 0.03), (tx + 0.04, 1.55, 0.09), "glow-warn")
+    m.box((0.36, 1.05, 0.45), (0.68, 1.35, 0.47), "glow-warn")
+    m.box((0.78, 0.84, 0.72), (0.86, 0.88, 0.8), "glow-warn")
+    m.node = "body"
+
+
+def station_ammo(m):
+    """An ammunition dispenser: an armoured cabinet under a hopper with a hazard-striped front slope, a feed chute over a
+    tray in the middle, and racks of ammunition cases and shells either side; an amber beacon on a short mast. Indicator:
+    the round counter over the chute, the lit frame of its mouth and the bay line."""
+    station_skid(m, "glow-warn")
+    m.box((-0.9, SKID, -0.95), (0.9, 1.9, -0.25), "panel-dark", {"+y": "gunmetal"})
+    for sx in (-1, 1):
+        m.box((min(sx * 0.9, sx * 0.97), SKID, -0.95), (max(sx * 0.9, sx * 0.97), 1.9, -0.25), "gunmetal")
+    m.prism("x", [(-0.85, 1.9), (-0.35, 1.9), (-0.2, 2.35), (-0.95, 2.35)], -0.6, 0.6, "gunmetal", sides={1: "hazard"})
+    m.box((-0.65, 2.35, -0.97), (0.65, 2.42, -0.18), "steel")
+    m.cylinder((0.78, 1.9, -0.6), "y", 0.03, 0.4, 6, "steel")
+    m.cylinder((0.78, 2.3, -0.6), "y", 0.07, 0.2, facets(m, 8), "glow-warn")
+    m.box((-0.28, 0.9, -0.25), (0.28, 1.6, 0.15), "gunmetal", {"+z": "steel"})
+    m.box((-0.18, 0.95, 0.15), (0.18, 1.12, 0.17), "hull-dark")  # the chute's mouth
+    m.box((-0.32, 0.82, -0.25), (0.32, 0.9, 0.42), "steel")
+    m.box((-0.32, 0.9, 0.36), (0.32, 0.98, 0.42), "hazard")
+    for sx in (-1, 1):  # a rack either side: posts, two shelves and cases on the skid and on each shelf
+        x_in, x_out = sorted((sx * 0.36, sx * 0.9), key=abs)
+        lo_x, hi_x = min(x_in, x_out), max(x_in, x_out)
+        for x in (x_in, x_out):
+            m.box((x - 0.025, SKID, 0.48), (x + 0.025, 1.5, 0.53), "gunmetal", detail=True)
+        for y in (0.58, 1.12):
+            m.box((lo_x, y, -0.25), (hi_x, y + 0.04, 0.53), "steel")
+        for y0 in (SKID, 0.62):
+            m.box((lo_x + 0.04, y0, -0.2), (hi_x - 0.04, y0 + 0.34, 0.44), "crate")
+        for i in range(4):  # shells standing on the top shelf, hazard-banded at the base
+            x = (lo_x + 0.1) + i * (hi_x - lo_x - 0.2) / 3
+            m.cylinder((x, 1.16, 0.12), "y", 0.05, 0.28, facets(m, 8), "steel", detail=True)
+            m.cylinder((x, 1.16, 0.12), "y", 0.055, 0.06, facets(m, 8), "hazard", detail=True)
+    m.node = "indicator"
+    if m.level == 0:
+        for i in range(5):
+            x = -0.4 + i * 0.2
+            m.box((x - 0.05, 1.68, -0.25), (x + 0.05, 1.76, -0.23), "glow-warn")
+    else:  # lod1: the counter as one strip
+        m.box((-0.45, 1.68, -0.25), (0.45, 1.76, -0.23), "glow-warn")
+    for x0, x1 in ((-0.22, -0.18), (0.18, 0.22)):
+        m.box((x0, 0.95, 0.15), (x1, 1.16, 0.18), "glow-warn")
+    m.box((-0.22, 1.12, 0.15), (0.22, 1.16, 0.18), "glow-warn")
+    m.node = "body"
+
+
 def floor(m):
     m.box((-1, -0.1, -1), (1, 0, 1), "panel-dark", {"+y": "deck"}, skip=("-y",))
 
@@ -1020,6 +1149,7 @@ BUILDERS = {
     "arena.railing": railing,
     "arena.engine-nozzles": engine_nozzles, "arena.bridge-canopy": bridge_canopy, "arena.docking-clamp": docking_clamp,
     "arena.hull-side-marked": hull_side_marked,
+    "arena.station-energy": station_energy, "arena.station-fuel": station_fuel, "arena.station-ammo": station_ammo,
 }
 
 # Each module's placement box (glTF min, max), as the build script's MODULES declares it.
@@ -1040,6 +1170,7 @@ BOXES = {
     "arena.crane-head": ((-1.5, 0, -0.45), (3.6, 2.3, 0.45)), "arena.railing": ((-1, 0, -0.05), (1, 1.1, 0.05)),
     "arena.engine-nozzles": ((-2, 0, -1), (2, 4, 1)), "arena.bridge-canopy": ((-2, 0, -0.25), (2, 0.9, 0.25)),
     "arena.docking-clamp": ((-1, 0, -1), (1, 4, 1)), "arena.hull-side-marked": ((-2, 0, -0.25), (2, 2, 0.25)),
+    "arena.station-energy": ((-1, 0, -1), (1, 2.6, 1)), "arena.station-fuel": ((-1, 0, -1), (1, 2.4, 1)), "arena.station-ammo": ((-1, 0, -1), (1, 2.5, 1)),
 }
 
 

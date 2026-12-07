@@ -56,6 +56,16 @@ const wedge = (name: string, min: Vec3, max: Vec3, rises: Rises): Proxy => ({ ..
 const whole = (key: string, category: Category, min: Vec3, max: Vec3, tag: Tag, note: string, extra: Partial<Module> = {}): Module =>
   ({ key, category, kind: "module", box: { min, max }, origin: "base-center", proxies: [box(category === "hull" ? "hull" : key.split(".")[1]!, tag, min, max)], note, ...extra });
 const T = 0.3;
+/**
+ * A resupply station (#941, shooter#129) on a 2 x 2 m skid (a 16 cm walkable proxy), front +Z toward the robot it serves:
+ * its `service` anchor is where it reaches the robot, and its active-state lights are the node `indicator`.
+ */
+const station = (key: string, height: number, resource: string, service: Vec3, proxies: Proxy[], note: string): Module => ({
+  key, category: "prop", kind: "prop", box: { min: [-1, 0, -1], max: [1, height, 1] }, origin: "base-center",
+  proxies: [box("skid", "walkable", [-1, 0, -1], [1, 0.16, 1]), ...proxies],
+  note: `${note} The indicator node lights while the station serves; Shooter decides whether to place the proxies.`,
+  extras: { anchors: [{ name: "service", kind: `resupply-${resource}`, position: service }] },
+});
 
 /** Every module: its placement box (the recipe's BOXES), origin, collision proxies and broken-variant proxies. */
 export const ARENA_MODULES: readonly Module[] = [
@@ -153,6 +163,12 @@ export const ARENA_MODULES: readonly Module[] = [
   },
   { ...whole("arena.docking-clamp", "prop", [-1, 0, -1], [1, 4, 1], "blocked", "A dock-side clamp (#839), 2 x 2 m and 4 m high, its arm and jaw reaching toward a hull's side (+Z); one box proxy."), kind: "prop" },
   whole("arena.hull-side-marked", "hull", [-2, 0, -0.25], [2, 2, 0.25], "blocked", "The 4 x 2 m hull side plate with a livery (#839): a steel-blue band along its upper course and a registration block, so two ships built from the same plates read apart."),
+  station("arena.station-energy", 2.6, "energy", [0, 0.94, 0.53], [box("charger", "blocked", [-0.72, 0.16, -1], [0.72, 2.6, -0.26]), box("arm", "blocked", [-0.15, 0.6, -0.26], [0.15, 1.36, 0.68])],
+    "An energy charger: a panelled housing with a capacitor tower of steel collars under a hazard crown and a cyan beacon, and a charge arm reaching forward to a plug head. Indicator: charge bars on the housing, glowing coil rings, the plug's tip and the bay line."),
+  station("arena.station-fuel", 2.4, "fuel", [0.82, 0.84, 0.76], [box("tank", "blocked", [-0.9, 0.16, -1], [0.2, 2.26, 0.1]), box("pump", "blocked", [0.3, 0.16, -0.61], [0.9, 2.32, 0.45]), box("hose", "blocked", [0.74, 0.84, 0.45], [0.9, 2.32, 0.89])],
+    "A fuel pump: an upright tank with hoops and a hazard band piped to a pump cabinet, whose gooseneck boom carries the hose down to a nozzle, and an amber beacon on the tank. Indicator: the tank's level gauge, the pump's display, the nozzle's tip and the bay line."),
+  station("arena.station-ammo", 2.5, "ammo", [0, 0.9, 0.3], [box("cabinet", "blocked", [-0.97, 0.16, -1], [0.97, 2.5, -0.24]), box("racks", "blocked", [-0.9, 0.16, -0.24], [0.9, 1.6, 0.54])],
+    "An ammunition dispenser: an armoured cabinet under a hopper, a feed chute over a tray and racks of ammunition cases and shells either side, an amber beacon on a mast. Indicator: the round counter over the chute, its mouth's lit frame and the bay line."),
 ];
 
 export const ARENA_KEYS = ARENA_MODULES.map((module) => module.key);
@@ -340,6 +356,14 @@ export const ARENA_COMPOSITIONS: Readonly<Record<string, { note: string; items: 
       item("arena.bridge-canopy", [-2, 4, 0]), item("arena.bridge-canopy", [2, 4, 0]),
       item("arena.engine-nozzles", [5, 0, 0], 90),
       item("arena.docking-clamp", [0, 0, 3], 180),
+    ],
+  },
+  depot: {
+    note: "Resupply depot (#941, shooter#129): the energy charger, fuel pump and ammunition dispenser side by side in front of a 4 m wall, facing the lane they serve, with low cover at its ends.",
+    items: [
+      ...floor(-8, 8, -6, 6),
+      item("arena.station-energy", [-4, 0, -2]), item("arena.station-fuel", [0, 0, -2]), item("arena.station-ammo", [4, 0, -2]),
+      ...wallRun("x", -6, 6, -3.3), item("arena.cover-low", [-6, 0, 4]), item("arena.cover-low", [6, 0, 4]),
     ],
   },
 };
