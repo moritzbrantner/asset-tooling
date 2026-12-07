@@ -11,7 +11,14 @@ This is the written style spec for the **humanlike family**, the gear and props 
 
 ## Materials
 
-Materials are PBR metal-roughness, using **factors only**: base colour, metallic and roughness. They have no textures and no UVs. This keeps the recipes small and exactly reproducible (see [blender-script.md](blender-script.md#determinism)). Each piece uses a short shared palette with lowercase names:
+Materials are PBR metal-roughness with **painted textures** (owner decision 2026-12-07, [#969](https://github.com/moritzbrantner/asset-tooling/issues/969)). The earlier factors-only rule, with no textures or UVs, is retired: a piece reads as believable gear through its surfaces as well as its shape.
+
+- **What the textures carry.** Wood grain along a haft, a helical leather wrap with its grooves, forged iron with hammer marks, a little rust and worn edges, steel with brushing, soft pits and honed bright edges, tooled leather and gilt, brass with patina, page edges, feather barbs. Each piece has a base colour (sRGB), a glTF metallic-roughness map (roughness in G, metallic in B) and a tangent-space normal map from the painted height.
+- **How.** A piece's parts each get a UV island; the islands of one piece share one atlas at one texel density, and each island is painted procedurally from its part's material and its coordinates in metres, with fixed seeds, so a rebuild is byte-identical. Material names stay this palette's, each sampling the shared atlas, so a consumer that recolours by name still finds them. [`textured_equipment.py`](../adapters/blender/textured_equipment.py) is the first recipe to do this ([humanoid equipment](humanoid-equipment.md#textured-weapons-arrow-and-tome-969)).
+- **Size.** 512 px colour atlases for held weapons and books (256 for an arrow), the data maps at half that: enough for the gameplay camera and close views of the character.
+- Factor-only recipes stay valid until each kit's replacement issue gives them textures.
+
+Each piece uses a short shared palette with lowercase names (the factor-only colours below; a textured piece paints around them):
 
 | Material | Base colour (linear) | Metallic | Roughness | Use |
 | --- | --- | --- | --- | --- |
@@ -21,7 +28,7 @@ Materials are PBR metal-roughness, using **factors only**: base colour, metallic
 | `wood` | 0.34, 0.22, 0.12 | 0 | 0.78 | shield backs and edges |
 | `paint` | 0.04, 0.07, 0.18 | 0 | 0.62 | shield faces |
 
-Procedural detail stays in the geometry and stays small: a helical leather wrap on a grip, a fuller in a blade. Textures, decals and heraldry are later work.
+Silhouette detail stays in the geometry: a fuller in a blade, a bevelled edge, a riser under a grip. Surface detail goes in the textures. Decals and heraldry are later work.
 
 ## Budgets
 

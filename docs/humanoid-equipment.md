@@ -15,6 +15,7 @@ The entries keep the keys they had in the [Ranger bundles](humanoid-ranger.md#co
 - **Headwear (#336, fitted to the male head):** `equipment.cap.ranger`, `equipment.helm.ironcrest` and `equipment.hat.straw`.
 - **Held items ([#661](https://github.com/moritzbrantner/asset-tooling/issues/661)):** weapon variety and the hand tools residents carry, below, and the Tinker's flask, pot bomb and spring trap with their states ([#775](#the-tinkers-devices-775)).
 - **More silhouettes ([#857](#more-silhouettes-and-material-looks-857)):** 31 more weapon, focus, shield and work-tool shapes, each with strike frames and a `humanoid-item-looks` attachment of material looks.
+- **Textured ([#969](#textured-weapons-arrow-and-tome-969)):** the class two-handers `equipment.sword.great`, `equipment.axe.great`, `equipment.hammer.great` and `equipment.warhammer.maul`, `equipment.spear.leaf`, `equipment.arrow` and `equipment.book.tome` are rebuilt with painted textures and a LOD chain, in place of their factor-only builds.
 
 ### Held items
 
@@ -42,8 +43,8 @@ The [review renders](../review/humanoid-equipment/) show the items on the Ranger
 | `equipment.mace.studded` | `hand_r.weapon` | 0.64 | 136 | Iron ball head with six studs. |
 | `equipment.mace.morningstar` | `hand_r.weapon` | 0.72 | 166 | Spiked ball head. |
 | `equipment.warhammer.horseman` | `hand_r.weapon` | 0.78 | 76 | Hammer face to +X, back spike, top spike. |
-| `equipment.warhammer.maul` | `hand_r.weapon` | 1.05 | 76 | Heavy block head; `grip.offhand` at y −0.22. |
-| `equipment.spear.leaf` | `hand_r.staff` | 2.29 | 96 | Leaf head at the top, iron butt cap; `grip.offhand` at y 0.45. |
+| `equipment.warhammer.maul` | `hand_r.weapon` | 1.05 | 76 | Heavy block head; `grip.offhand` at y −0.22. Rebuilt textured with levels by #969 (below). |
+| `equipment.spear.leaf` | `hand_r.staff` | 2.29 | 96 | Leaf head at the top, iron butt cap; `grip.offhand` at y 0.45. Rebuilt textured with levels by #969 (below). |
 | `equipment.spear.boar` | `hand_r.staff` | 2.26 | 98 | Broad head with lugs; `grip.offhand` at y 0.45. |
 | `equipment.staff.quarter` | `hand_r.staff` | 1.80 | 96 | Iron-shod quarterstaff with a leather grip band. |
 | `equipment.staff.crook` | `hand_r.staff` | 1.63 | 160 | Shepherd's crook. |
@@ -71,9 +72,9 @@ The [review renders](../review/humanoid-equipment/) show the items on the Ranger
 | `equipment.tool.mallet` | `hand_r.weapon` | 0.48 | 80 | Wooden carpenter's mallet, end-grain faces toward ±X. |
 | `equipment.tool.rake` | `hand_r.staff` | 1.79 | 110 | Hay rake, nine wooden teeth toward +Z; `grip.offhand` at y 0.5. |
 | `equipment.tool.scythe` | `hand_r.staff` | 1.53 | 152 | Snath with two nibs toward +Z, long blade at the foot along +X; `grip.offhand` on the upper nib (0, 0.55, 0.07). |
-| `equipment.sword.great` | `hand_r.weapon` | 1.60 | 178 | Zweihänder: 0.92 m blade, upswept guard, leather-wrapped ricasso with parrying lugs; `grip.offhand` at y −0.22. |
-| `equipment.axe.great` | `hand_r.weapon` | 1.46 | 142 | Long-hafted bearded great axe, wide head toward +X, back and top spikes; `grip.offhand` at y −0.22. |
-| `equipment.hammer.great` | `hand_r.weapon` | 1.56 | 166 | Lucerne hammer: four-pronged face toward +X, fluke behind, top spike; `grip.offhand` at y −0.22. |
+| `equipment.sword.great` | `hand_r.weapon` | 1.60 | 178 | Zweihänder: 0.92 m blade, upswept guard, leather-wrapped ricasso with parrying lugs; `grip.offhand` at y −0.22. Rebuilt textured with levels by #969 (below). |
+| `equipment.axe.great` | `hand_r.weapon` | 1.46 | 142 | Long-hafted bearded great axe, wide head toward +X, back and top spikes; `grip.offhand` at y −0.22. Rebuilt textured with levels by #969 (below). |
+| `equipment.hammer.great` | `hand_r.weapon` | 1.56 | 166 | Lucerne hammer: four-pronged face toward +X, fluke behind, top spike; `grip.offhand` at y −0.22. Rebuilt textured with levels by #969 (below). |
 | `equipment.polearm.halberd` | `hand_r.staff` | 2.24 | 178 | Axe blade toward +X, back hook, top spike, langets; `grip.offhand` at y 0.45. |
 | `equipment.polearm.glaive` | `hand_r.staff` | 2.15 | 126 | Single-edged blade curving toward its +X edge, back spur, dark haft; `grip.offhand` at y 0.45. |
 | `equipment.spear.pike` | `hand_r.staff` | 2.87 | 120 | Tapering ash shaft, small leaf head on long langets; `grip.offhand` at y 0.45. |
@@ -124,7 +125,7 @@ The named finds (#760) follow their family's sockets and roles: Garrick's Cleave
 - **Strike frames.** Every item with a business end declares `strike.base` and `strike.tip` frames (identity rotation). `strike.base` is where its blade, head or points begin. `strike.tip` is their far end: a point, or the middle of an edge or face. The segment between them is the blade or head length, and `|strike.tip|` is the reach from the grip. For staves and wands the segment runs from the grip to the head. Shields, the bow, the crossbow, the tongs, the net and the torch declare none.
 - **Material looks.** Every #857 entry carries a second attachment, `humanoid-item-looks` (schema `humanoid-item-looks-v1`, `<key>.default.humanoid-item-looks.json` in the per-entry downloads). It lists `default` (the mesh as built) and the item's named looks. Each look gives replacement factors for some of the item's materials, keyed by material name: glTF `baseColorFactor`, `metallicFactor`, `roughnessFactor` and, for glows, `emissiveFactor`. Materials a look does not list keep their own factors. Item data names a look, so one mesh serves several drops at no download cost. This is the tint pattern mmorpg already applies to residents' `tints`.
   - The looks are defined once in `EQUIPMENT_LOOKS` (`scripts/humanoid-equipment.ts`). Metal pieces offer `bronze`, `blackened`, `ornate` and `worn`; foci a glow colour (`glow.frost`, `glow.ember`, `glow.venom`, `glow.moss`) and a wood (`wood.ash`, `wood.dark`); tools `worn`, `fine` and `blackened`; the tower shield `paint.crimson` and `paint.green`.
-  - The kit ships no textures, so there are no normal maps to vary.
+  - These items ship no textures, so there are no normal maps to vary.
 - **New materials.** The held-items recipe now has the weapon recipe's `silver`, `charcoal`, `leather.dark`, `ivory` and glows under the same names and values. One new material, `bronze`, brings the kit to 35.
 - **New roles.** The wands and the focus have the roles `one-hand-weapon` plus `wand` or `focus`, so they ride `hand_r.weapon`.
 
@@ -176,7 +177,28 @@ Length is the item's longest extent. The numbers are from the build of 2026-11-1
 
 Every item is a recipe preset whose origin is its grip frame. Its `humanoid-item` attachment (`humanoid-item-v2`) names its role and its `grip` frame. The throwables' attachments also list their levels and switch points. A consumer parents an item under the socket its role names, using the figure's sockets descriptor ([humanoid-sockets.md](humanoid-sockets.md)). The male figure's `humanoid-appearance.headwear` list still names the headwear entries and the parts each hides.
 
-The items ship no textures, only flat-colour materials. Held items load one at a time on a socket rather than being batched as scenery, so the one-atlas rule of the [kit standard](kit-standard.md) does not apply. The kit's 35 materials are its budget instead (`releases/humanoid-equipment.json`).
+The items ship flat-colour materials without textures, except #969's seven textured items below, each with one atlas of its own. Held items load one at a time on a socket rather than being batched as scenery, so the one-atlas rule of the [kit standard](kit-standard.md) does not apply across the kit. The kit's 35 materials are its budget instead (`releases/humanoid-equipment.json`).
+
+### Textured weapons, arrow and tome (#969)
+
+[#969](https://github.com/moritzbrantner/asset-tooling/issues/969) replaces the provisional pieces players hold in every fight (the [inventory](provisional-models.md)'s ranks 4 and 5) with believable construction and painted textures, under the owner's decision of 2026-12-07 that retired the flat-colour rule ([style spec](style-humanlike.md#materials)). [`adapters/blender/textured_equipment.py`](../adapters/blender/textured_equipment.py) builds them; `TEXTURED_EQUIPMENT` in `scripts/humanoid-equipment.ts` puts each in its factor-only build's place, in the same selection order.
+
+- **Compatibility.** Each keeps its key, node name, roles and frames (`grip` at the origin, `grip.offhand` where it had one) and its length within 6 mm, so hand placement, sheath poses and the strike capsules measured from the meshes (`COMBAT_ITEM_CAPSULES` in `src/combat-clip-checks.ts`) still fit. The kit test checks each extent.
+- **Construction.** Lathed hafts and grips, bevelled plates and lofted sections for blades and heads, so edges catch the light. The great sword has a pear pommel, iron ferrules, grip risers, a forged guard block, octagonal quillons sweeping up to knobs, a leather-covered ricasso with parrying lugs and a fullered blade; the great axe a ground and honed bearded head, a socketed eye, back and top spikes and riveted langets; the lucerne hammer four pyramid prongs, a curved fluke and a square top spike; the maul a chamfered head with two iron bands and chamfered steel faces; the spear a leaf blade with a midrib, a collared socket with a rivet and an iron butt ferrule; the arrow a horn nock with its slot, sinew bindings, three shaped fletchings (the cock feather dyed) and a leaf broadhead; the tome oxblood boards with gilt tooling, a rounded spine with four raised bands, a hollow fore-edge, brass corners and boss, and two clasp straps.
+- **Textures.** One atlas per item, every part its own island at one texel density: a 512 px base colour (256 px for the arrow) and a metallic-roughness map and a normal map at half that, painted procedurally per island from its material ([style spec](style-humanlike.md#materials)). The materials keep the palette's names (`steel`, `iron`, `leather`, `wood`, `wood.ash`, `horn`, `string`, `feather`, `cover`, `parchment`, `gold`) and all sample the item's atlas.
+- **Levels.** `level` 1 to 3 of the same recipe: fewer sides and rings, plain prisms for bevelled plates, small parts (rivets, risers, bands, langets) dropped, and from `lod2` one haft lathe painted in zones (wood, wrap, iron) at a third of the density. Every level samples the same atlas, so the levels add no texture bytes. Hafts keep their sides and profile from level to level, since at the switch sizes a haft is a line two or three pixels wide. A chain ends at its first level of at most 64 triangles (the arrow at `lod2`). Each item ships its levels as variants, lists them in its `humanoid-item` `lods`, and carries a `kit-lod-chain` attachment (`{ lodPolicy, assets: [{ key, lodChain }] }`, [the policy](levels-of-detail.md#kit-lod-policy)); the build measures every silhouette and fails on any miss. The levels end where the bounding sphere is 0.12, 0.08 and 0.07 of the viewport height on the high tier (`TEXTURED_LOD_SWITCHES`), so a two-hander shows `lod1` at the 12 m game camera.
+
+| Key | Length (m) | Triangles (lod0 / lod1 / lod2 / lod3) |
+| --- | --- | --- |
+| `equipment.sword.great` | 1.60 | 1,252 / 558 / 274 / 136 |
+| `equipment.axe.great` | 1.46 | 716 / 358 / 170 / 68 |
+| `equipment.hammer.great` | 1.56 | 514 / 252 / 124 / 60 |
+| `equipment.warhammer.maul` | 1.05 | 566 / 188 / 84 / 36 |
+| `equipment.spear.leaf` | 2.30 | 584 / 262 / 70 / 30 |
+| `equipment.book.tome` | 0.23 | 910 / 298 / 132 / 56 |
+| `equipment.arrow` | 0.77 | 328 / 128 / 48 |
+
+[`review/humanoid-equipment-969/`](../review/humanoid-equipment-969/) compares each item with the build it replaces and shows its levels, rendered headless from the built GLBs.
 
 ## Release files
 
