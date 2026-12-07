@@ -40,6 +40,7 @@ import { MeshoptDecoder } from "meshoptimizer";
 import { canonicalJson, stablePrettyJson } from "../src/canonical.js";
 import { sha256Bytes } from "../src/hash.js";
 import { composeProcessingProfile, type EvidenceKey } from "../src/processing-profiles.js";
+import { alphaCoverage, measurableAlphaCoverage } from "./alpha-coverage.ts";
 import { measurablePoseDeformation, poseDeformation } from "./pose-deformation.ts";
 import {
   PRODUCTION_CANDIDATE_FILE,
@@ -432,13 +433,19 @@ function nodeFrames(document: Document, names: string[]) {
   });
 }
 
+/** Level evidence measured asynchronously before `evidenceFor` runs (alpha coverage transcodes the KTX2 textures). */
+type Measured = Partial<Record<EvidenceKey, { content: unknown; summary: string; captured: boolean }>>;
+
 /**
  * Evidence the automation can measure from the bytes, or an explicit statement that it is not captured: levels with
  * LOD0 alone have nothing to compare; socket and pivot frames are measured per level.
  */
-function evidenceFor(key: EvidenceKey, levels: Document[], sockets: string[], attachment?: Attachment): { content: unknown; summary: string } {
+function evidenceFor(key: EvidenceKey, levels: Document[], sockets: string[], attachment?: Attachment, measured?: Measured): { content: unknown; summary: string } {
   if (LEVEL_EVIDENCE.includes(key)) {
     if (levels.length === 1) return { content: { key, levels: 1, rule: "Only LOD0 ships: no simplified level deviates from the source." }, summary: "Only LOD0 ships: no simplified level to compare" };
+    // A vegetation candidate's levels are rasterised against LOD0's cut-out coverage (measured before, it is async).
+    const done = measured?.[key];
+    if (done) return { content: done.content, summary: done.captured ? done.summary : `${NOT_CAPTURED}${done.summary}` };
     // #961: a skinned candidate's levels are measured against LOD0 in its own clips' poses.
     if (key === "pose-deformation" && measurablePoseDeformation(levels)) {
       const { content, summary, captured } = poseDeformation(levels, LOD_SWITCH_M);
@@ -517,8 +524,10 @@ export async function buildCandidate(item: Extract<PlanItem, { action: "candidat
   // A piece that hangs from a figure socket declares the nodes it is bound by (#911); otherwise its own socket.* nodes.
   const sockets = item.attachment ? [...item.attachment.nodes].sort() : socketNodes(documents[0]!);
   const evidence: ProductionCandidateInput["evidence"] = {};
+  const measured: Measured = {};
+  if (profile.evidence.includes("alpha-coverage") && measurableAlphaCoverage(documents)) measured["alpha-coverage"] = await alphaCoverage(documents);
   for (const key of profile.evidence) {
-    const { content, summary } = evidenceFor(key, documents, sockets, item.attachment);
+    const { content, summary } = evidenceFor(key, documents, sockets, item.attachment, measured);
     await writeFile(path.join(dir, "evidence", `${key}.json`), stablePrettyJson(content));
     evidence[key] = { path: `evidence/${key}.json`, summary };
   }

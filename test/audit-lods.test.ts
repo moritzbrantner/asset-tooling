@@ -29,7 +29,7 @@ describe("LOD audit (#858)", () => {
     const rigid = measureGltf(gltf(10), "default");
     expect(auditFacets("humanoid.ranger.male", "humanoid.ranger.male", rig)).toEqual(["skinned"]);
     expect(auditFacets("humanoid.clothing", "humanoid-clothing.ranger.boots", rig)).toEqual(["skinned", "modular-equipment"]);
-    expect(auditFacets("humanoid.equipment", "equipment.arrow", rigid)).toEqual(["movable-rigid", "modular-equipment"]);
+    expect(auditFacets("humanoid.equipment", "equipment.arrow", rigid)).toEqual(["attached-rigid", "modular-equipment"]);
     expect(auditFacets("greyhaven.nature", "tree", measureGltf(gltf(10, { mask: true }), "default"))).toEqual(["static-scenery", "vegetation"]);
   });
 

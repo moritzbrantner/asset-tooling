@@ -16,6 +16,7 @@ export const PROCESSING_PROFILE_ID = "asset-tooling-processing-profile-v1";
 export const PROCESSING_FACETS = Object.freeze([
   "static-scenery",
   "movable-rigid",
+  "attached-rigid",
   "articulated",
   "skinned",
   "creature",
@@ -117,6 +118,21 @@ const FACETS: Record<ProcessingFacet, Facet> = {
     checks: [...BASE_CHECKS, "lod-reduction", "collision-declared", "collision-shapes"],
     evidence: [],
   },
+  // A kit declares `attached-rigid` instead of `movable-rigid` for rigid pieces that only ever move on a character's
+  // socket (held weapons and tools, worn helmets): the wearer's body owns collision, so the piece declares none.
+  "attached-rigid": {
+    summary: "One rigid piece that moves only on a character socket: held weapons and tools, worn helmets; the wearer's body owns collision",
+    excludes: ["static-scenery", "movable-rigid", "skinned", "creature", "deformable"],
+    requiresOneOf: ["modular-equipment"],
+    lod: { strategy: "edge-collapse", ratios: STATIC_RATIOS },
+    materials: { maxOpaque: null, maxCutout: null },
+    animation: ["none"],
+    origin: "socket-grip",
+    sockets: "required",
+    collision: { requirement: "none", shapes: [...COLLISION_SHAPES], space: "socket-local" },
+    checks: [...BASE_CHECKS, "lod-reduction"],
+    evidence: [],
+  },
   articulated: {
     summary: "Rigid parts on named pivot nodes animated by node transforms: doors, levers, quadruped-rigid animals",
     excludes: ["static-scenery"],
@@ -174,7 +190,7 @@ const FACETS: Record<ProcessingFacet, Facet> = {
   "modular-equipment": {
     summary: "Swappable equipment worn or held on a character socket: weapons, armour, clothing, hair",
     excludes: [],
-    requiresOneOf: ["movable-rigid", "articulated", "skinned"],
+    requiresOneOf: ["movable-rigid", "attached-rigid", "articulated", "skinned"],
     lod: { strategy: null, ratios: null },
     materials: { maxOpaque: null, maxCutout: null },
     animation: [],

@@ -1,0 +1,11 @@
+{
+  "script": "scripts/build-greyhaven-old-growth.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "budget": {
+    "materials": 3,
+    "textureMemoryMB": 6,
+    "downloadMB": 6
+  }
+}

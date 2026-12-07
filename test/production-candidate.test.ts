@@ -79,7 +79,8 @@ async function copyFixture(name: string) {
 
 test("each facet composes on its own and the profile identity ignores selection order", () => {
   for (const facet of PROCESSING_FACETS) {
-    if (facet === "modular-equipment") continue;
+    // These two need a companion facet (each the other, or a body for modular-equipment).
+    if (facet === "modular-equipment" || facet === "attached-rigid") continue;
     const profile = composeProcessingProfile([facet]);
     assert.deepEqual(profile.facets, [facet]);
     assert.ok(profile.checks.includes("lod-order"));
@@ -129,6 +130,22 @@ test("creatures that carry no equipment need no sockets, while equipped skinned 
   assert.ok(humanoid.checks.includes("sockets-present"));
   assert.throws(() => composeProcessingProfile(["creature", "skinned"]), /cannot be combined/);
   assert.throws(() => composeProcessingProfile(["creature", "modular-equipment"]), /cannot be combined/);
+});
+
+test("held and worn rigid equipment declares no collision, while loose movable props still must", () => {
+  const held = composeProcessingProfile(["attached-rigid", "modular-equipment"]);
+  assert.equal(held.collision.requirement, "none");
+  assert.ok(!held.checks.includes("collision-declared") && !held.checks.includes("collision-shapes"));
+  assert.ok(held.checks.includes("lod-reduction") && held.checks.includes("sockets-present"));
+  assert.equal(held.lod.strategy, "edge-collapse");
+  assert.deepEqual(held.lod.ratios, [0.5, 0.2]);
+  assert.equal(held.sockets, "required");
+  const crate = composeProcessingProfile(["movable-rigid"]);
+  assert.equal(crate.collision.requirement, "required");
+  assert.ok(crate.checks.includes("collision-declared"));
+  assert.ok(composeProcessingProfile(["static-scenery"]).checks.includes("collision-declared"));
+  assert.throws(() => composeProcessingProfile(["attached-rigid"]), /needs one of modular-equipment/);
+  assert.throws(() => composeProcessingProfile(["attached-rigid", "movable-rigid", "modular-equipment"]), /cannot be combined/);
 });
 
 test("deformable objects declare their missing levels of detail explicitly", () => {
