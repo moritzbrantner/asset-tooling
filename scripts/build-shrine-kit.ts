@@ -3,7 +3,7 @@
 // The cave, floor and props are one external.blender.script@1 run of adapters/blender/shrine.py each, imported through
 // scene.import.gltf@2. The masonry (wall, arch, pillar, pillar-broken; #981) is laid by adapters/blender/shrine_masonry.py
 // on the monuments' baked stone and levels (scripts/baked-rock-kit.ts): one atlas page, lod1 to lod3 and a measured
-// lodChain each. The shrine-kit-descriptor-v1 attachment combines the recipes' observations (proxies, opening, relic,
+// lodChain each. The shrine-kit-descriptor-v2 attachment combines the recipes' observations (proxies, opening, relic,
 // lights, tunnel, air pocket) with bounds measured on the imported GLBs. <directory> becomes the object-store root; the
 // bundle is exported to <directory>/bundle and packed to <directory>/shrine.kit.tar (+ .sha256).
 import path from "node:path";
@@ -14,7 +14,7 @@ import { storeAssetObject } from "../src/asset-store.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
-import { buildKitPart, byKey, exportKitBundle, ktx2Assets, kitEntry, runKitCli, type KitPart } from "../src/kit-bundle.js";
+import { buildKitPart, byKey, documentBounds, exportKitBundle, ktx2Assets, kitEntry, round, runKitCli, triangles, type KitPart } from "../src/kit-bundle.js";
 import { bakeRockKitAssets, type BakedRockKit } from "./baked-rock-kit.ts";
 import { MONUMENT_KIT, MONUMENT_LOD_CHAIN, MONUMENT_LOD_DISTANCES } from "./build-monuments.ts";
 
@@ -28,7 +28,7 @@ export const SHRINE_MASONRY = ["arch", "wall", "pillar", "pillar-broken"] as con
 export type ShrineMasonryPart = (typeof SHRINE_MASONRY)[number];
 export const SHRINE_KEY_PREFIX = "shrine.kit";
 export const SHRINE_VARIANT = "default";
-export const SHRINE_DESCRIPTOR_SCHEMA = "shrine-kit-descriptor-v1";
+export const SHRINE_DESCRIPTOR_SCHEMA = "shrine-kit-descriptor-v2";
 export const SHRINE_DESCRIPTOR_ATTACHMENT = "shrine-descriptor";
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const SHRINE_RELEASE = "shrine-kit";
@@ -47,6 +47,15 @@ const isMasonry = (part: ShrinePart): part is ShrineMasonryPart => (SHRINE_MASON
 export const SHRINE_SCRIPTED = SHRINE_PARTS.filter((part) => !isMasonry(part));
 
 export const shrineKey = (part: ShrinePart) => `${SHRINE_KEY_PREFIX}.${part}`;
+
+/** The `lods` of a module with one level: its bounding sphere (box centre, half diagonal) and the default variant. */
+function singleLevel(document: Document) {
+  const bounds = documentBounds(document);
+  return {
+    boundingSphere: { center: [0, 1, 2].map((k) => round((bounds.min[k]! + bounds.max[k]!) / 2)), radius: round(Math.hypot(...[0, 1, 2].map((k) => bounds.max[k]! - bounds.min[k]!)) / 2) },
+    levels: [{ variant: SHRINE_VARIANT, triangles: triangles(document), minScreenSize: 0, referenceMaxDistance: null }],
+  };
+}
 
 /** The masonry as a baked kit: the monuments' recipes and scans, with shrine_masonry.py's own table on top. */
 export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
@@ -88,7 +97,9 @@ export async function buildShrineKit({ outDir, log = () => {} }: { outDir: strin
   log("measure the shrine-kit descriptor");
   const assets = SHRINE_PARTS.map((part) => ({
     ...kitEntry({ key: shrineKey(part), role: part, fields: { category: CATEGORY[part], parentName: `shrine.${part}` }, extras: EXTRAS, ...parts[part] }),
-    ...(isMasonry(part) ? { lods: masonryEntries[part]!.lods, lodChain: masonryEntries[part]!.lodChain } : {}),
+    // With lodSelection in the descriptor a reader expects `lods` on every asset (mmorpg's lod.rs): a scripted module has
+    // one level, its default, drawn at every distance.
+    ...(isMasonry(part) ? { lods: masonryEntries[part]!.lods, lodChain: masonryEntries[part]!.lodChain } : { lods: singleLevel(parts[part].document) }),
   })).sort(byKey);
   const descriptor = {
     schema: SHRINE_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "module-base-center",

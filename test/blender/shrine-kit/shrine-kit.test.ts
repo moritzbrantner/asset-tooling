@@ -18,7 +18,7 @@ import { KIT_LOD_POLICY, checkLodChain } from "../../../src/kit-lod-policy.js";
 type Box = { min: number[]; max: number[] };
 const overlaps = (a: Box, b: Box, epsilon = 1e-6) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - epsilon && b.min[k]! < a.max[k]! - epsilon);
 const proxyBox = (p: { center: number[]; size: number[] }): Box => ({ min: p.center.map((c, k) => c - p.size[k]! / 2), max: p.center.map((c, k) => c + p.size[k]! / 2) });
-const schemaUrl = new URL("../../../schemas/shrine-kit-descriptor-v1.schema.json", import.meta.url);
+const schemaUrl = new URL("../../../schemas/shrine-kit-descriptor-v2.schema.json", import.meta.url);
 
 /** The subset of JSON Schema the descriptor schema uses: const, enum, type, required, additionalProperties, items, $ref. */
 function conforms(schema: any, value: any, root: any, at = "$"): string[] {
@@ -75,12 +75,12 @@ test("the shrine spec runs the packaged recipe with exactly one module", () => {
   assert.equal(SHRINE_RELEASE, "shrine-kit", "one rolling release, never numbered");
 });
 
-test("the shrine-kit-descriptor-v1 schema names the descriptor and its keys", async () => {
+test("the shrine-kit-descriptor-v2 schema names the descriptor and its keys", async () => {
   const schema = JSON.parse(await readFile(schemaUrl, "utf8"));
   assert.equal(schema.properties.schema.const, SHRINE_DESCRIPTOR_SCHEMA);
   const key = new RegExp(schema.$defs.asset.properties.key.pattern);
   for (const part of SHRINE_PARTS) assert.ok(key.test(shrineKey(part)), part);
-  assert.ok(conforms(schema, { schema: "shrine-kit-descriptor-v1" }, schema).length > 0, "an incomplete descriptor is rejected");
+  assert.ok(conforms(schema, { schema: "shrine-kit-descriptor-v2" }, schema).length > 0, "an incomplete descriptor is rejected");
 });
 
 test("the shrine recipe builds a verified bundle with an open arch, open cave passages that join, a lit relic altar and shared textures", {

@@ -26,8 +26,6 @@
         "caveHeight": { "type": "number", "exclusiveMinimum": 0 }
       }
     },
-    "lodSelection": { "description": "How a consumer picks an asset's lods (#981).", "type": "object" },
-    "lodPolicy": { "description": "The kit LOD policy every lodChain follows (#960).", "type": "object" },
     "assets": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/asset" } }
   },
   "$defs": {
@@ -133,14 +131,6 @@
           "additionalProperties": false,
           "required": ["at", "position", "hangs"],
           "properties": { "at": { "const": "top" }, "position": { "$ref": "#/$defs/vec3" }, "hangs": { "const": "-Y" } }
-        },
-        "lods": {
-          "description": "The masonry's levels (#981): boundingSphere and LOD0, lod1 and lod2 with their switch points, read by lodSelection.",
-          "type": "object"
-        },
-        "lodChain": {
-          "description": "The masonry's kit-lod-chain-v1 chain (#960, docs/levels-of-detail.md#kit-lod-policy), read by lodPolicy.",
-          "type": "object"
         }
       }
     }

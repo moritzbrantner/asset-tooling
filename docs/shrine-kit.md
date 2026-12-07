@@ -91,13 +91,13 @@ Before and after review images are in [`review/shrine-kit/`](../review/shrine-ki
 - **Joining the cave:** place `cave-mouth`, any number of `cave-tunnel` and `air-pocket` modules, and `cave-end` end to end along +X: tunnel-sized modules at 4 m centres, the air pocket over 8 m. The mouth's −X face meets the plaza.
 - **Lights:** the descriptor suggests a teal point light at the relic and a spot light down the light shaft. The GLBs contain no lights.
 
-## Descriptor `shrine-kit-descriptor-v1`
+## Descriptor `shrine-kit-descriptor-v2`
 
-The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.kit.wall`, and [`schemas/shrine-kit-descriptor-v1.schema.json`](../schemas/shrine-kit-descriptor-v1.schema.json) is its schema.
+The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.kit.wall`, and [`schemas/shrine-kit-descriptor-v2.schema.json`](../schemas/shrine-kit-descriptor-v2.schema.json) is its schema. v2 (#981) is v1 plus levels: `lods` on every asset (read by the top-level `lodSelection`; every scripted module has its default alone), and on the wall, arch and pillars a `lodChain` (read by `lodPolicy`) and `lod1` to `lod3` bundle variants. Every v1 field keeps its meaning. [`schemas/shrine-kit-descriptor-v1.schema.json`](../schemas/shrine-kit-descriptor-v1.schema.json) stays as published.
 
 | Field | Meaning |
 | --- | --- |
-| `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"shrine-kit-descriptor-v1"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"module-base-center"` |
+| `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"shrine-kit-descriptor-v2"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"module-base-center"` |
 | `grid` | `{ module: 4, wallHeight: 3, wallThickness: 0.6, floorTop: 0, caveWidth: 4, caveHeight: 3 }` |
 | `assets[]` | Sorted by `key`. Each has `key`, `role`, `category` (`structure`, `cave` or `prop`), `parentName`, `triangles`, `footprint`, measured `bounds` and `collisionProxies`. |
 | `assets[].module` | The wall, the arch, the floor and the cave modules: the module's `width`, `height` and `depth`. |
@@ -107,8 +107,9 @@ The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.
 | `assets[].tunnel` | Cave modules: `{ axis: "+X", length, ends, clear }`. `ends` lists the open ends and `clear` is the passage box that no geometry and no proxy enters. |
 | `assets[].airPocket` | The air pocket: the room's clear interior box, where a consumer may author its breathable box. |
 | `assets[].anchor` | The hanging weed: `{ at: "top", position, hangs: "-Y" }`. |
-| `assets[].lods`, `assets[].lodChain` | The masonry: its levels and their kit-lod-chain-v1 chain ([The masonry](#the-masonry)). |
-| `lodSelection`, `lodPolicy` | How a consumer reads the masonry's `lods` and `lodChain`. |
+| `assets[].lods` | Every asset's levels: the masonry's LOD0 to lod2, every other module's default alone. |
+| `assets[].lodChain` | The masonry's kit-lod-chain-v1 chain ([The masonry](#the-masonry)). |
+| `lodSelection`, `lodPolicy` | How a consumer reads the `lods` and the masonry's `lodChain`. |
 
 `collisionProxies` are axis-aligned boxes `{ name, tag, center, size }` in the module's frame. The tags are `solid` and `floor`. The arch's opening and every cave passage stay free, and weed, silt drifts and shells have no proxy because they only render. The MMORPG keeps its own colliders, and it may use, replace or ignore these proxies.
 
@@ -121,7 +122,7 @@ The bundle is distributed as the rolling `shrine-kit` GitHub release, whose asse
 `test/blender/shrine-kit/shrine-kit.test.ts` is its own Blender suite, because the masonry reads the hydrated scans. It checks:
 
 - the tar and the bundle verify, and there are fourteen entries;
-- the descriptor conforms to the schema;
+- the descriptor conforms to the v2 schema;
 - there are exactly nine textures, all KTX2;
 - the wall and the arch fill their 4 m module, and the floor's top is y = 0;
 - no vertex and no proxy reaches into the arch's round-headed opening;
