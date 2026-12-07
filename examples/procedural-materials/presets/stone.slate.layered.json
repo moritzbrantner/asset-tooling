@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"stone.slate.layered","label":"Layered sandstone","family":"stone","seed":42,"size":256,"metresPerTile":2,"turn":1,"params":{"pattern":"slate","colour":"#8f806c","cells":6,"layers":10,"cracks":0.2,"variation":0.45,"normalStrength":1.2}}

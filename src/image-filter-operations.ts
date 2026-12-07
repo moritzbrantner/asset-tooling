@@ -401,3 +401,9 @@ export const executeImageThresholdOperation = executeImageFilterOperationFactory
 export const executeImageBlurOperation = executeImageFilterOperationFactory(IMAGE_BLUR_OPERATION);
 export const executeImageSharpenOperation = executeImageFilterOperationFactory(IMAGE_SHARPEN_OPERATION);
 export const executeImageConvolveOperation = executeImageFilterOperationFactory(IMAGE_CONVOLVE_OPERATION);
+
+// The scalar colour ramp (#955) is exported with the image filters.
+export {
+  SCALAR_COLOR_RAMP_OPERATION, createScalarColorRampOperationBuildIdentity, executeScalarColorRampOperation,
+  scalarColorRampParameters, scalarColorRampRgba8, type RgbBytes, type ScalarColorRampParameters,
+} from "./image-color-ramp-operations.js";

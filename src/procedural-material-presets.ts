@@ -26,7 +26,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 /** A parent preset: its id and the SHA-256 of its effective preset's canonical JSON when the child was written. */
 export interface PresetPin { id: string; sha256: string }
 /** The values a derived preset changes. Every key is optional; at least one must differ from the parent. */
-export interface PresetOverrides { seed?: number; size?: number; metresPerTile?: number; params?: Record<string, ParamValue> }
+export interface PresetOverrides { seed?: number; size?: number; metresPerTile?: number; turn?: number; params?: Record<string, ParamValue> }
 export interface DerivedPresetDocument {
   schema: typeof PROCEDURAL_MATERIAL_PRESET_SCHEMA;
   id: string;
@@ -56,7 +56,7 @@ export interface ResolvedPreset {
   chain: PresetPin[];
   /** This preset's own overrides, for a derived preset. */
   overrides?: PresetOverrides;
-  /** The source of every value: `seed`, `size`, `metresPerTile` and `params.<key>`. */
+  /** The source of every value: `seed`, `size`, `metresPerTile`, `turn` and `params.<key>`. */
   sources: Record<string, ValueSource>;
 }
 
@@ -74,7 +74,9 @@ export const isDerivedPreset = (raw: unknown): boolean => typeof raw === "object
 
 const fail = (message: string, field?: string): never => { throw new MaterialPresetError(message, field); };
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const TOP_FIELDS = ["seed", "size", "metresPerTile"] as const;
+const TOP_FIELDS = ["seed", "size", "metresPerTile", "turn"] as const;
+/** A top-level value of a normalized preset; an absent `turn` is 0. */
+const top = (preset: MaterialPreset, field: (typeof TOP_FIELDS)[number]) => (field === "turn" ? preset.turn ?? 0 : preset[field]);
 
 /** Resolves a complete or derived preset against `library`; see the module comment for what fails. */
 export function resolveMaterialPreset(raw: unknown, library: PresetLibrary = new Map()): ResolvedPreset {
@@ -125,7 +127,7 @@ function resolve(raw: unknown, library: PresetLibrary, trail: readonly string[])
   const overrides = doc.overrides;
   if (!isObject(overrides)) fail(`${id}: overrides is an object`, "overrides");
   const o = overrides as Record<string, unknown>;
-  for (const key of Object.keys(o)) if (!["seed", "size", "metresPerTile", "params"].includes(key)) fail(`${id}: overrides has no field ${key} (a family is never overridden)`, `overrides.${key}`);
+  for (const key of Object.keys(o)) if (!["seed", "size", "metresPerTile", "turn", "params"].includes(key)) fail(`${id}: overrides has no field ${key} (a family is never overridden)`, `overrides.${key}`);
   const params = o.params ?? {};
   if (!isObject(params)) fail(`${id}: overrides.params is an object`, "overrides.params");
   const spec = MATERIAL_FAMILY_SPECS[parent.preset.family];
@@ -134,14 +136,14 @@ function resolve(raw: unknown, library: PresetLibrary, trail: readonly string[])
   if (!changed.length) fail(`${id}: overrides is empty; a derived preset changes at least one value`, "overrides");
   for (const field of changed) {
     const value = field.startsWith("params.") ? (params as Record<string, unknown>)[field.slice(7)] : o[field];
-    const inherited = field.startsWith("params.") ? parent.preset.params[field.slice(7)] : parent.preset[field as (typeof TOP_FIELDS)[number]];
+    const inherited = field.startsWith("params.") ? parent.preset.params[field.slice(7)] : top(parent.preset, field as (typeof TOP_FIELDS)[number]);
     if (value === inherited) fail(`${id}: overrides.${field} repeats the inherited value ${String(inherited)}`, `overrides.${field}`);
   }
   let preset: MaterialPreset;
   try {
     preset = normalizeMaterialPreset({
       ...parent.preset, id, label: doc.label ?? id,
-      seed: o.seed ?? parent.preset.seed, size: o.size ?? parent.preset.size, metresPerTile: o.metresPerTile ?? parent.preset.metresPerTile,
+      seed: o.seed ?? parent.preset.seed, size: o.size ?? parent.preset.size, metresPerTile: o.metresPerTile ?? parent.preset.metresPerTile, turn: o.turn ?? top(parent.preset, "turn"),
       params: { ...parent.preset.params, ...(params as object) },
     });
   } catch (error) {
@@ -168,7 +170,7 @@ export function derivePresetDocument(parent: MaterialPreset, child: MaterialPres
   if (parent.family !== child.family) fail(`${child.id} is ${child.family}, its parent ${parent.id} ${parent.family}: a family is never overridden`, "family");
   if (parent.id === child.id) fail(`a derived preset needs its own id, not ${parent.id}`, "id");
   const overrides: PresetOverrides = {};
-  for (const f of TOP_FIELDS) if (child[f] !== parent[f]) overrides[f] = child[f];
+  for (const f of TOP_FIELDS) if (top(child, f) !== top(parent, f)) overrides[f] = top(child, f);
   const params = Object.fromEntries(Object.entries(child.params).filter(([k, v]) => parent.params[k] !== v));
   if (Object.keys(params).length) overrides.params = params;
   if (!Object.keys(overrides).length) fail(`${child.id} has the same values as ${parent.id}; nothing to override`, "overrides");

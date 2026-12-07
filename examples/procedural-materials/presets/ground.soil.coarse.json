@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.soil.coarse","label":"Coarse, stony soil","family":"ground","seed":42,"size":256,"metresPerTile":2,"params":{"kind":"dirt","colour":"#6b4a2c","roughness":0.85,"pebbles":0.55,"pebbleCells":12,"moisture":0.05,"normalStrength":1.4}}

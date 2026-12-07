@@ -62,7 +62,7 @@ export function powerOfTwo(value: number): number {
 
 /**
  * How mip generation samples past the image edge. Omitted, `ktx create` clamps; a tileable surface under a REPEAT
- * sampler needs `wrap`, or its smaller mips stop tiling (#131, docs/surface-textures.md#mipmaps).
+ * sampler needs `wrap`, or its smaller mips stop tiling (#131, docs/procedural-materials.md#wrapped-mip-chains).
  */
 export type MipmapWrap = "wrap" | "reflect" | "clamp";
 

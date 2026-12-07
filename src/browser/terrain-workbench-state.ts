@@ -7,7 +7,7 @@ import { normalizeTerrainMaterialRecipe, type TerrainMaterialRecipe } from "../t
 import {
   normalizeTerrainPatchRecipe, TERRAIN_GUIDE_POLYLINE_SCHEMA, type TerrainGuide, type TerrainPatchBuildRecord, type TerrainPatchRecipe, type Vec2,
 } from "../terrain-patch-recipes.js";
-import { fromBase64Url, toBase64Url } from "./texture-workbench-state.js";
+import { fromBase64Url, toBase64Url } from "./workbench-state.js";
 
 /** The patches the workbench builds: the same 2×2 grid, in the same order, as examples/terrain-patches/build.ts. */
 export const TERRAIN_WORKBENCH_GRID: readonly Vec2[] = [[-1, -1], [0, -1], [-1, 0], [0, 0]];

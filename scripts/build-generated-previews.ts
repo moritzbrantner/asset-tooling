@@ -10,7 +10,7 @@ import { resolveAssetObject } from "../src/asset-store.js";
 import { executeImageEncodePngOperation } from "../src/image-codec-operations.js";
 import { executeSpriteAtlasOperation } from "../src/sprite-atlas-operations.js";
 import { generateAsset } from "../src/core.js";
-import { createGeneratedGalleryAssets } from "../src/generated-gallery-assets.js";
+import { GALLERY_MATERIAL_PRESETS, createGeneratedGalleryAssets } from "../src/generated-gallery-assets.js";
 import { ROCK_PRESETS, createRockAssetSpec, readRockRecipeSource } from "../src/rock-recipes.js";
 import { TREE_PRESETS, SAPLING_TREE_SOURCE, createTreeAssetSpec, readTreeRecipeSource } from "../src/tree-recipes.js";
 import { GRASS_PRESETS, createGrassAssetSpec, readGrassRecipeSource } from "../src/grass-recipes.js";
@@ -18,8 +18,8 @@ import { WHEAT_PRESETS, createWheatAssetSpec, readWheatRecipeSource } from "../s
 import { CORN_PRESETS, createCornAssetSpec, readCornRecipeSource } from "../src/corn-recipes.js";
 import { FENCE_PRESETS, createFenceAssetSpec, readFenceRecipeSource } from "../src/fence-kit-recipes.js";
 import { generateMedievalCharacterKit } from "../src/medieval-character-kit.js";
-import { SURFACE_TEXTURE_PRESETS, executeSurfaceTextureRecipe } from "../src/surface-texture-recipes.js";
-import { SURFACE_APPEARANCE_PRESETS, executeSurfaceAppearanceFamily } from "../src/surface-appearance-recipes.js";
+import { shippedMaterialPreset, storeProceduralMaterial } from "../src/procedural-material-assets.js";
+import { MATERIAL_APPEARANCE_PRESETS, executeMaterialAppearanceFamily } from "../src/material-appearances.js";
 import { LEAF_ARTWORK_PRESETS, executeLeafArtworkRecipe } from "../src/leaf-artwork-recipes.js";
 import { EFFECT_ARTWORK_PRESETS, executeEffectArtwork } from "../src/effect-artwork-recipes.js";
 import { AUTHORED_EFFECT_SEQUENCE_PRESETS, executeAuthoredEffectSequenceRecipe } from "../src/authored-effect-sequences.js";
@@ -151,13 +151,13 @@ for (const [name, parameters] of Object.entries(TREE_PRESETS)) {
 }
 
 // Images use the existing procedural operations and the declared FFmpeg PNG encoder.
-for (const [name, recipe] of Object.entries(SURFACE_TEXTURE_PRESETS)) {
-  const result = await executeSurfaceTextureRecipe(root, recipe, { channels: ["color"] });
-  await image("surface." + name, result.outputs.color);
+for (const id of GALLERY_MATERIAL_PRESETS) {
+  const result = await storeProceduralMaterial(root, await shippedMaterialPreset(id), { channels: ["color"] });
+  await image("material." + id, result.outputs.color);
 }
-const moisture = await executeSurfaceAppearanceFamily(root, SURFACE_APPEARANCE_PRESETS.soilMoisture);
+const moisture = await executeMaterialAppearanceFamily(root, MATERIAL_APPEARANCE_PRESETS.soilMoisture);
 for (const state of moisture.states) {
-  await image("surface.soil-moisture." + state.id, state.outputs.color);
+  await image("material.soil-moisture." + state.id, state.outputs.color);
 }
 for (const [name, parameters] of Object.entries(LEAF_ARTWORK_PRESETS)) {
   const result = await executeLeafArtworkRecipe(root, parameters);

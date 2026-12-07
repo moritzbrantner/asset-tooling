@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"wood.bark.ridged","label":"Ridged bark","family":"wood","seed":42,"size":256,"metresPerTile":1.5,"params":{"pattern":"bark","colour":"#5e4c3c","roughness":0.87,"furrows":12,"contrast":0.7,"normalStrength":1.2}}

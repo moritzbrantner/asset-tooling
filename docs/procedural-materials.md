@@ -33,7 +33,8 @@ Both games sample tiling textures by metric UVs (`TEXCOORD_0 / metresPerTile` on
 | `metal` | brushed, hammered, cast | brushing, dents and dents per tile, pitting, scratches, rust and rust scale (rust is rough and not metallic) |
 | `wood` | planks, grain, bark | boards per tile, joints per row (0: boards the whole tile long, as crate slats), gap, rings per board, grain warp, knots, furrows, weathering, moss, ring contrast |
 | `stone` | cobble, rock, slate | stones per tile, gap, rounding, cracks, layers, tone variation, moss, gap colour |
-| `ground` | dirt, grass, gravel, sand, moss, snow | grass or moss cover, blade density and length, lean, patchiness, dryness; moss cushions; pebbles; ripples; moisture; soil (or sand or snow) and plant colours |
+| `ground` | dirt, grass, gravel, sand, moss, snow, tilled | grass or moss cover, blade density and length, lean, patchiness, dryness; moss cushions; pebbles; ripples (or ploughed furrows, their depth and count); moisture; soil (or sand or snow) and plant colours |
+| `paper` | — | grain cells and strength, fibres along u and their count, mottle and its scale |
 | `roof` | shingle, slate | courses per tile, narrowest and widest unit, joint, taper, grain (wood grain down the slope, or slate cleavage), tone and hue variation, chipped edges and splits, curl, moss, grime, missing units |
 
 The `roof` family follows the Outpost kit's conventions (`roof_maps`). The tile is 1 m. The image's top is towards the ridge, and each course is one row of units: one course per quarter tile at the default 4 courses. Units in a course are staggered and of random width. Each course is filled exactly, so it tiles, and shifted by its own offset, so the joints break. A unit is thickest and lightest at its lower edge. Its units are numbered: each unit takes a rank in a hashed order (ties broken by index). The roof also gives a **`wearMask`** channel (linear) in the kit's [wear-mask layout](outpost-kit.md#wear-masks):
@@ -47,7 +48,7 @@ The `roof` family follows the Outpost kit's conventions (`roof_maps`). The tile 
 
 Every family also has a colour, a mean roughness and a normal strength. Hover a control in the playground for its meaning; `MATERIAL_FAMILY_SPECS` holds every range, step and default.
 
-A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 39 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales. A preset may instead [extend another](#inherited-presets) and list only what it changes.
+A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile`, an optional `turn` and `params`. `turn` (1–3 quarter turns, #955) samples the pattern at turned coordinates: turn 1 takes texel (x, y) from the unturned pattern's texel (y, size − 1 − x), so rows along u become columns along v; the normal follows from the turned height. A preset without a turn has no `turn` field, so adding the field changed no existing preset's identity. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 63 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales, and the 24 [surface presets](#surface-presets) at 256². A preset may instead [extend another](#inherited-presets) and list only what it changes.
 
 ## Playground (Material Studio)
 
@@ -309,6 +310,32 @@ The game shots use the Greyhaven camera (12 m, 0.42 rad pitch, 50°); the close 
 The parity port matches the kit closely. Its pixels differ, since the noise is the generator's, not numpy's `RandomState`. When worn, both presets keep missing units as a dark brown recess (the wear mask's A) with only a trace of moss, and their moss is lighter than the kit's (owner review): worn reads as damaged, not overgrown. The kit bakes black holes with big green moss blotches. The wear masks keep the kit's R, G and B, so a consumer's wear shader works unchanged on either; A is new (the kit's own masks do not have it yet). The parity and rich presets share one unit layout and one wear mask.
 
 `test/blender/kits/procedural-roof.test.ts` checks three things: only the shingle images change, triangles, texture count, size and GPU memory stay the same, and a rebuild gives the same GLB bytes. Not verified: the variant has not been seen in mmorpg or render-engine, and no wear shader has been run on the procedural mask.
+
+## Surface presets
+
+The tileable surface recipes (`asset-tooling/recipes/surface-textures`, #131) were retired by #955; their 24 presets are procedural-materials presets now, at their 256² size and seed 42. Their controls map onto the families' own: grid cycles become pattern counts, a furrow axis becomes a [turn](#generators), palettes become the colour parameters. The `paper` family and the ground's `tilled` kind were added for them; `ripples` and `rippleCount` are the tilled rows' depth and count.
+
+| Surface preset | Procedural preset | Controls |
+| --- | --- | --- |
+| `soil-fine`, `soil-coarse` | `ground.soil.fine`, `ground.soil.coarse` | dirt; pebbles and their size |
+| `soil-directional` | `ground.soil.raked` | tilled, 24 shallow rows |
+| `soil-tilled-shallow`, `-deep`, `-crosswise` | `ground.soil.tilled.shallow`, `.deep`, `.crosswise` | tilled, 4 rows down the tile (turn 1), shallow and deep; 8 rows across |
+| `rock-smooth`, `rock-grainy`, `rock-layered` | `stone.rock.smooth`, `stone.rock.grainy`, `stone.slate.layered` | rock with few or more cracks; warm slate beds down the tile (turn 1) |
+| `wood-long-grain`, `-short-grain`, `-cross-grain` | `wood.grain.long`, `.short`, `.cross` | grain down the tile (turn 1), straight or wavy with knots; across |
+| `paper-fine`, `-coarse`, `-fibers` | `paper.fine`, `.coarse`, `.fibres` | fine or coarse grain and mottle; strong fibres |
+| `bark-ridged`, `-deep`, `-fine` | `wood.bark.ridged`, `.deep`, `.fine` | 12, 8 or 24 furrows |
+| `grass-short`, `-dense`, `-windswept` | `ground.grass.short`, `.dense`, `.windswept` | blade cells and length; lean 1 |
+| `sand-fine`, `-rippled`, `-coarse` | `ground.sand.fine`, `.rippled.fine`, `.coarse` | 12 ripples; pebbles |
+
+The surface recipes' component locks (reusing an accepted height for a recolour) went with them: a colour edit of a procedural preset regenerates the material, and its height, normal and roughness keep their bytes. [Before and after](../review/surface-textures-migration/) shows each old preset (left two columns: colour tiled 2 × 2 and lit by its normal) next to its successor (right two). The old normals were −Y and are lit as such.
+
+## As asset objects
+
+`asset-tooling/recipes/procedural-materials` (`src/procedural-material-assets.ts`) stores a preset's maps in a content-addressed object store for the operation pipeline: `storeProceduralMaterial(root, preset, { channels })` generates the preset and stores colour (sRGB), height, normal (+Y, `normalYAxis: "positive"`) and roughness (linear data) as canonical RGBA8 images, each AssetRef carrying its field, sampling, colour space, the preset's id and SHA-256 and the generator. PNG encoding, `texture.orm.pack`, `material.pbr.bundle@2`, glTF finishing and bundle export take them as they took the surface recipes' channels. `shippedMaterialPreset(id)` reads a shipped preset. The examples `paper-grain`, `rock-materials`, `rock-pbr`, `tilled-soil` and `wood-surfaces` and the [appearance families](material-appearances.md) use it; `bun test test/procedural-material-assets.test.ts` checks the maps, their semantics, replay and the surface presets' directions.
+
+## Wrapped mip chains
+
+A tile sampled with REPEAT must also be mip-filtered as a periodic image, or the smaller levels stop matching across its edges. `ktx create --generate-mipmap` clamps at the edge by default; `ktxArguments` (`scripts/pack-downloads.ts`) takes `{ mipmapWrap: "wrap" }`. `src/tile-mipmaps.ts` encodes one material channel as KTX2 with a wrapped chain (`encodeTileKtx2`) and checks it (`tileMipPeriodicity`): it also encodes the tile rolled by half a tile, rolls each level back and records the largest byte difference; a periodic filter gives zero on every level whose roll is a whole number of 4 × 4 blocks. `bun examples/procedural-materials/mipmaps.ts [preset …]` writes each 256² preset's KTX2 files, `mipmaps.json` (each level's error next to the clamped default's) and normal-map sheets to the ignored `.artifacts/procedural-materials/mipmaps/`; it needs `ktx` and FFmpeg. `test/tile-mipmaps.test.ts` skips without them.
 
 ## Becoming a released layer
 

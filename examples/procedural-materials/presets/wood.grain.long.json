@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"wood.grain.long","label":"Long grain","family":"wood","seed":42,"size":256,"metresPerTile":1,"turn":1,"params":{"pattern":"grain","rings":12,"colour":"#8a5a30","contrast":0.5,"roughness":0.67,"normalStrength":0.6,"grainWarp":0.2,"knots":0}}

@@ -18,7 +18,7 @@ const evidence=object(JSON.parse(await readFile(path.join(directory,"evidence.js
 assert.equal(evidence.schemaVersion,1);assert.ok(Array.isArray(evidence.variants) && evidence.variants.length===3);
 const renderer=await readRenderDerivativeRecipeSource();
 for(const value of evidence.variants) {
- const variant=object(value);assert.ok(["wood-long-grain","wood-short-grain","wood-cross-grain"].includes(String(variant.id)));
+ const variant=object(value);assert.ok(["wood.grain.long","wood.grain.short","wood.grain.cross"].includes(String(variant.id)));
  const id=String(variant.id),source=createAssetRef(variant.mesh),output=path.join(directory,"renders",id);
  const render=await prepareRenderDerivativeRecipe(root,{assetId:`wood-review.${id}`,source,scriptSha256:renderer.sha256,blenderVersion:renderer.blenderVersion,
   parameters:{...RENDER_DERIVATIVE_PRESETS.thumbnail,width:512,height:512,samples:16}});
