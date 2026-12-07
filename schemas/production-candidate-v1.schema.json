@@ -253,7 +253,7 @@
       "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//).+$"
     },
     "vec3": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-    "facet": { "enum": ["static-scenery", "movable-rigid", "articulated", "skinned", "creature", "vegetation", "modular-equipment", "deformable"] },
+    "facet": { "enum": ["static-scenery", "movable-rigid", "attached-rigid", "articulated", "skinned", "creature", "vegetation", "modular-equipment", "deformable"] },
     "lodStrategy": { "enum": ["edge-collapse", "card-thinning", "deformation-aware", "none"] },
     "animationKind": { "enum": ["none", "node-transform", "skinned", "morph"] },
     "collisionShape": { "enum": ["box", "sphere", "capsule", "convex-hull", "triangle-mesh"] },
