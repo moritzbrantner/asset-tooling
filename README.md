@@ -59,7 +59,7 @@ The [textured hair kit](docs/textured-hair-kit.md) adds curly, coily and braided
 
 The [humanoid equipment kit](docs/humanoid-equipment.md) ships the weapons, throwables, archery pieces and headwear of the Ranger figures once, as the rolling `humanoid-equipment` release, with a tar and per-entry downloads. Each item's origin is its grip frame, and its `humanoid-item` attachment names its role. The #857 items add strike frames and a `humanoid-item-looks` attachment of material looks.
 
-The [monuments](docs/monuments.md) are in the same weathered limestone as the gravestones: an obelisk, a broken column, an urn, a hooded statue, a memorial wall, a sealed mausoleum and a walk-in one whose roof is a separate piece.
+The [monuments](docs/monuments.md) are in the same weathered limestone as the gravestones: an obelisk, a broken column, an urn, a hooded statue, a memorial wall, a sealed mausoleum and a walk-in one whose roof is a separate piece, laid as dressed courses, fluted drums and moulded cornices on three atlas pages (#975).
 
 The [gravestones](docs/gravestones.md) are weathered limestone headstones, a cross, a ledger, a chest tomb and a footstone on one atlas, matched to the limestone rocks for Greyhaven's graveyards.
 

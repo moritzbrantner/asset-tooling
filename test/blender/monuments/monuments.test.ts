@@ -1,5 +1,6 @@
-// Monuments (docs/monuments.md, #550): the recipe builds a verified gltf-resources-v1 bundle of nine pieces on one atlas, whose
-// solid pieces carry box collision, whose LODs at least halve and scale with size, whose walk-in mausoleum is a real room with
+// Monuments (docs/monuments.md, #550, #975): the recipe builds a verified gltf-resources-v1 bundle of nine pieces on three atlas pages, whose
+// solid pieces carry box collision on the footprints a game places them by, whose LODs at least halve, scale with size and meet the
+// kit LOD policy (#960), whose walk-in mausoleum is a real room with
 // a separate roof, and whose rebuild is byte-identical. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,9 +9,10 @@ import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { MONUMENT_DESCRIPTOR_ATTACHMENT, MONUMENT_LOD_DISTANCES, MONUMENT_MATERIAL, MONUMENT_PARTS, MONUMENT_RELEASE, buildMonuments, createMonumentSpec, monumentKey } from "../../../scripts/build-monuments.ts";
+import { MONUMENT_DESCRIPTOR_ATTACHMENT, MONUMENT_FOOTPRINTS, MONUMENT_LOD_DISTANCES, MONUMENT_MATERIALS, MONUMENT_PARTS, MONUMENT_RELEASE, buildMonuments, createMonumentSpec, monumentKey } from "../../../scripts/build-monuments.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { scaledLodDistances } from "../../../src/kit-bundle.js";
+import { KIT_LOD_POLICY, checkLodChain } from "../../../src/kit-lod-policy.js";
 
 const box = (proxy: any) => ({ min: proxy.center.map((c: number, i: number) => c - proxy.size[i] / 2), max: proxy.center.map((c: number, i: number) => c + proxy.size[i] / 2) });
 
@@ -24,8 +26,8 @@ test("the monument spec runs the packaged recipe for exactly one piece", () => {
   assert.equal(MONUMENT_RELEASE, "monuments", "one rolling release, never numbered");
 });
 
-test("the recipe builds a verified, reproducible kit on one atlas within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_500_000,
+test("the recipe builds a verified, reproducible kit on three atlas pages within its limits", {
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 5_400_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "monuments-"));
   const rebuildDir = await mkdtemp(path.join(os.tmpdir(), "monuments-rebuild-"));
@@ -34,18 +36,29 @@ test("the recipe builds a verified, reproducible kit on one atlas within its lim
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
-      MONUMENT_PARTS.flatMap((part) => ["default", "lod1", "lod2"].map((variant) => `${monumentKey(part)}#${variant}`)).sort());
+      (built.descriptor.assets as any[]).flatMap((entry) => entry.lodChain.levels.map((level: any) => `${entry.key}#${level.variant}`)).sort(), "each piece ships its chain's levels");
+    assert.deepEqual((built.descriptor.assets as any[]).map((entry) => entry.key).sort(), MONUMENT_PARTS.map(monumentKey).sort());
 
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png") || name.endsWith(".jpg")).length, 0);
-    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 3);
+    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 3 * MONUMENT_MATERIALS.length, "colour, normal and roughness per page");
     const cost = await kitCost(built.bundleDir);
-    assert.deepEqual(cost.materials, [MONUMENT_MATERIAL]);
+    assert.deepEqual([...cost.materials].sort(), [...MONUMENT_MATERIALS].sort());
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[MONUMENT_RELEASE]!), []);
     assert.ok(cost.maxima.triangles <= 9000, `${cost.maxima.triangles} triangles is within the hero-object guide`);
 
     const d = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, monumentKey(MONUMENT_PARTS[0]), "default", MONUMENT_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.equal(d.assets.length, MONUMENT_PARTS.length);
+    assert.deepEqual(d.lodPolicy, KIT_LOD_POLICY);
+    for (const entry of d.assets) {
+      assert.deepEqual(entry.lodChain.levels.map((level: any) => level.variant).slice(0, 3), ["default", "lod1", "lod2"]);
+      if (entry.lodChain.levels.length === 3) assert.ok(entry.lodChain.levels[2].triangles <= 64, `${entry.role}: the chain stops at lod2 only when it is irreducibly small`);
+      assert.deepEqual(checkLodChain(entry.lodChain, { impostor: "forbidden" }), [], `${entry.role} meets the kit LOD policy`);
+      // A game places the pieces by their footprints (mmorpg's Wolfrun ruins): they stay as #550 shipped them.
+      const footprint = MONUMENT_FOOTPRINTS[entry.role as keyof typeof MONUMENT_FOOTPRINTS];
+      assert.ok(Math.abs(entry.footprint.width - footprint[0]) < 0.06 && Math.abs(entry.footprint.depth - footprint[1]) < 0.06,
+        `${entry.role}: footprint ${entry.footprint.width} x ${entry.footprint.depth}, shipped ${footprint.join(" x ")}`);
+    }
     // mmorpg's lit material needs both, or a piece renders black up close.
     for (const part of MONUMENT_PARTS) for (const mesh of built.documents[part].getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
       assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TANGENT"), `${part} has vertex colours and tangents`);
