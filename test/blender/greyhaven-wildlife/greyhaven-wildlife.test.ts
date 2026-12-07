@@ -15,6 +15,7 @@ import {
   REACTING, REACTION_CLIPS, WILD_ANIMALS, WILD_CLIPS, WILD_DESCRIPTOR_ATTACHMENT, WILD_DESCRIPTOR_FILE, WILD_DESCRIPTOR_SCHEMA, WILD_RELEASE,
   buildGreyhavenWildlife, createWildAnimalAssetSpec, fights, wildKey,
 } from "../../../scripts/build-greyhaven-wildlife.ts";
+import { WILD_LOD_ANIMALS } from "../../../scripts/wildlife-lod.ts";
 
 const root = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const storage: { entries: { sourceId: string; path: string }[] } = JSON.parse(await readFile(path.join(root, "catalog/storage.json"), "utf8"));
@@ -63,7 +64,11 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
     const built = await buildGreyhavenWildlife({ outDir });
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const manifest = (await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: "gltf-resources-v1" })).manifest as GltfResourcesBundleManifest;
-    assert.deepEqual(manifest.assets.map((item) => item.key).sort(), WILD_ANIMALS.map((item) => wildKey(item.animal)).sort());
+    assert.deepEqual([...new Set(manifest.assets.map((item) => item.key))].sort(), WILD_ANIMALS.map((item) => wildKey(item.animal)).sort());
+    for (const entry of WILD_ANIMALS) {
+      const variants = manifest.assets.filter((item) => item.key === wildKey(entry.animal)).map((item) => item.variant).sort();
+      assert.deepEqual(variants, WILD_LOD_ANIMALS.includes(entry.animal) ? ["default", "lod1", "lod2", "lod3"] : ["default"], `${entry.animal} levels`);
+    }
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, "greyhaven.wild.stag", "default", WILD_DESCRIPTOR_ATTACHMENT)).toString());
     assert.equal(descriptor.schema, WILD_DESCRIPTOR_SCHEMA);
     assert.deepEqual(descriptor, JSON.parse(await readFile(path.join(outDir, WILD_DESCRIPTOR_FILE), "utf8")), "the attachment is the descriptor file");
@@ -110,7 +115,24 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
       }
       assert.deepEqual(asset.collisionProxy.size, [asset.size.width, asset.size.height, asset.size.depth], `${entry.animal} collision box`);
       assert.ok(asset.walkTravel < 0.02, `${entry.animal} walks in place`);
-      assert.ok(asset.triangles < 5000, `${entry.animal} keeps a modest triangle count`);
+      if (WILD_LOD_ANIMALS.includes(entry.animal)) {
+        // The sculpted boar and bear (#961) ship a chain under #960's policy: about 50, 25 and 10 % of LOD0's triangles,
+        // and every level is LOD0's rig, joints and clips.
+        assert.ok(asset.triangles < 12000, `${entry.animal} LOD0 keeps a modest triangle count`);
+        const levels = asset.lod.levels;
+        assert.deepEqual(levels.map((level: any) => level.variant), ["default", "lod1", "lod2", "lod3"]);
+        assert.equal(levels[0].triangles, asset.triangles);
+        for (const [i, ceiling] of [[1, 0.55], [2, 0.3], [3, 0.15]] as const) {
+          assert.ok(levels[i].ratio <= ceiling && levels[i].triangles < levels[i - 1].triangles, `${entry.animal} ${levels[i].variant} keeps ${levels[i].ratio} of LOD0`);
+          const level = await readAssetBundleGltf(built.bundleDir, manifest, key, levels[i].variant);
+          const root = (await io.readJSON({ json: JSON.parse(level.gltf.toString()), resources: Object.fromEntries(level.resources) })).getRoot();
+          assert.equal(root.listMeshes().reduce((n, mesh) => n + mesh.listPrimitives().reduce((m, p) => m + p.getIndices()!.getCount() / 3, 0), 0), levels[i].triangles);
+          assert.deepEqual(root.listSkins()[0]!.listJoints().map((joint) => joint.getName()), gltf.listSkins()[0]!.listJoints().map((joint) => joint.getName()), `${entry.animal} ${levels[i].variant} rig`);
+          assert.deepEqual(root.listAnimations().map((a) => a.getName()).sort(), [...WILD_CLIPS[entry.animal]].sort(), `${entry.animal} ${levels[i].variant} clips`);
+        }
+      } else {
+        assert.ok(asset.triangles < 5000, `${entry.animal} keeps a modest triangle count`);
+      }
       for (const clip of WILD_CLIPS[entry.animal]) assert.ok(asset.clips[clip].seconds > 0.3, `${entry.animal} ${clip} is a real loop`);
       assert.equal(asset.combat, fights(entry), `${entry.animal} combat flag`);
       if (fights(entry)) {
