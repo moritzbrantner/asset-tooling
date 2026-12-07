@@ -32,11 +32,15 @@ from mathutils.bvhtree import BVHTree
 from mathutils.interpolate import poly_3d_calc
 
 RECIPE = "monuments-v2"
+NAME = "monument_"  # the game mesh's node is NAME + the piece
+RECIPE_INPUTS = {"outcrop", "limestone", "gravestones"}  # the recipes this one loads, also the inputs of a level (part "lod")
 ARCH_AMP = 0.0025  # how uneven the big dressed surfaces are: more, and long edges start to wobble
 DARK = (0.22, 0.26, 0.24, 1.0)  # the sealed door and the inside of the statue's hood, as a share of the stone colour
 SHARP_ANGLE = math.radians(55)  # game-mesh edges above this stay hard
 BAKE_CAGE, BAKE_REACH = 0.035, 0.09  # metres: how far out a bake ray starts and how far it may travel; the game mesh follows the sculpt
 # closely, and a ray that started further out would begin inside an overhanging cap or the next stone
+BAKE_SAMPLES = 4  # Cycles samples per bake texel
+RELIEF_SHADE = 0.4  # how much darker a carving's cut ground is, so it reads at a distance
 HEAL_ROUNDS = 40  # more than the widest empty patch needs, and a stop if a map ever bakes wholly black
 ROOM = {"width": 4.2, "depth": 5.0, "height": 3.08, "floor": 0.28}  # the walk-in mausoleum's room, in metres
 WALK_IN_CENTRE = 0.6  # the room's distance behind the origin, which is the centre of the stepped base
@@ -429,8 +433,8 @@ def validate(arguments, inputs):
         if (set(arguments) != {"schemaVersion", "part", "piece", "level", "ratio"} or arguments["schemaVersion"] != 1 or arguments["piece"] not in PIECES
                 or arguments["level"] not in ("lod1", *HULL_VOXELS) or not (type(arguments["ratio"]) in (int, float) and 0.01 <= arguments["ratio"] <= 1)):
             raise ValueError(f"a monuments level takes {{schemaVersion: 1, part: 'lod', piece, level (lod1, {', '.join(HULL_VOXELS)}), ratio in 0.01..1}}")
-        if set(inputs) != {"source", "gravestones"}:
-            raise ValueError("a monuments level takes exactly the declared inputs source and gravestones")
+        if set(inputs) != {"source", *RECIPE_INPUTS}:
+            raise ValueError(f"a monuments level takes exactly the declared inputs source, {', '.join(sorted(RECIPE_INPUTS))}")
         return
     if type(arguments) is not dict or set(arguments) != {"schemaVersion", "part"} or arguments["schemaVersion"] != 1:
         raise ValueError("monuments arguments must be {schemaVersion: 1, part}")
@@ -743,6 +747,13 @@ def block_mesh(name, cfg, G, low=False):
             vert.co = Vector((u * cfg["width"] / 2, cfg["foot"] + (top(u) - cfg["foot"]) * v, w * cfg["thickness"] / 2))
             edges[vert] = sorted((abs(u), abs(w), v))[1]
         amp, chips = cfg["amp"], 0.02
+    elif kind == "mapped":  # a grid box bent by ``shape(u, v, w)`` (u, w in -1..1, v in 0..1): a voussoir, a spandrel
+        bm = G["grid_box"](*cfg["grid"])
+        for vert in bm.verts:
+            u, v, w = vert.co
+            vert.co = Vector(cfg["shape"](u, v, w))
+            edges[vert] = sorted((abs(u), abs(w), abs(2 * v - 1)))[1]
+        amp, chips = cfg["amp"], cfg["chips"]
     else:
         x, y, z = cfg["size"]
         density = cfg["density"]
@@ -756,10 +767,22 @@ def block_mesh(name, cfg, G, low=False):
         amp, chips = cfg["amp"], cfg["chips"]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
+    if sum(face.calc_center_median().dot(face.normal) * face.calc_area() for face in bm.faces) < 0:  # a bent grid can fool the recalc
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.normal_update()
     for vert in bm.verts:
         vert.co += G["worn"](vert.co, vert.normal, edges[vert], cfg["seed"], amp, chips)
     if cfg.get("bites"):
         bite(bm, edges, cfg["bites"], cfg["seed"])
+    relief = cfg.get("relief")
+    carved = {}
+    if relief:  # carving cut into the front (+Z) face: ``relief`` is (depth, cut(x, y) in 0..1), its cut ground darkened
+        depth, cut = relief
+        bm.normal_update()
+        for vert in bm.verts:
+            if vert.normal.z > 0.7:
+                carved[vert] = cut(vert.co.x, vert.co.y)
+                vert.co.z -= depth * carved[vert]
     paint(bm, edges, cfg, G)
     bow_verts(bm, cfg.get("bow"))
     bm.normal_update()
@@ -772,7 +795,8 @@ def block_mesh(name, cfg, G, low=False):
     colour = DARK if cfg["dark"] else (1 + tint * 1.1, 1 + tint, 1 + tint * 0.8, 1.0)  # a lighter stone is a touch warmer
     for face in bm.faces:
         for loop in face.loops:
-            loop[shade] = colour
+            dim = 1 - RELIEF_SHADE * carved.get(loop.vert, 0.0)
+            loop[shade] = (colour[0] * dim, colour[1] * dim, colour[2] * dim, 1.0)
     return placed(bm, name, cfg)
 
 
@@ -910,7 +934,7 @@ def bake(sculpted, low, name, edge):
     reach: a building's rays must not start inside the walls and columns beside the surface they are baking."""
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.seed = "CPU", 4, False, 0
+    scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.seed = "CPU", BAKE_SAMPLES, False, 0
     mat = bpy.data.materials.new(f"{name}_rock")
     mat.use_nodes = True
     low.data.materials.append(mat)
@@ -1099,7 +1123,7 @@ def generate_atlas(output_path, inputs):
 def piece_blocks(part, G):
     """A piece's blocks with their dense meshes, every dense point, and the shift that puts the footprint's centre at the origin."""
     cfg = PIECES[part]
-    blocks = [(entry, block_mesh(f"monument_{part}_{i}", entry, G)) for i, entry in enumerate(cfg["blocks"])]
+    blocks = [(entry, block_mesh(f"{NAME}{part}_{i}", entry, G)) for i, entry in enumerate(cfg["blocks"])]
     points = np.concatenate([np.array([v.co[:] for v in mesh.vertices]) for entry, mesh in blocks if not entry.get("low_only")])
     shift = Vector((0.0, 0.0, 0.0))
     if cfg.get("recenter", True):
@@ -1147,7 +1171,7 @@ def generate_lod(output_path, arguments, inputs):
         G = runpy.run_path(inputs["gravestones"])
         collection = bpy.context.scene.collection
         _, blocks, points, shift = piece_blocks(part, G)
-        shell = G["linked"](f"monument_{part}_hull", G["combined"](f"monument_{part}_hull", [
+        shell = G["linked"](f"{NAME}{part}_hull", G["combined"](f"{NAME}{part}_hull", [
             block_mesh(f"hull_{i}", entry, G, low=True) if rebuilt(entry) else G["decimated"](mesh, entry["triangles"], collection)
             for i, (entry, mesh) in enumerate(blocks) if not entry.get("sculpt_only")], shift), collection)
         widest = float(max(points[:, 0].max() - points[:, 0].min(), points[:, 1].max() - points[:, 1].min(), points[:, 2].max()))
@@ -1224,7 +1248,7 @@ def generate(output_path, arguments, inputs):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     collection = bpy.context.scene.collection
-    name = f"monument_{part}"
+    name = f"{NAME}{part}"
     cfg, blocks, points, shift = piece_blocks(part, G)
     sculpted = G["linked"](f"{name}_sculpt", G["combined"](f"{name}_sculpt", [mesh for entry, mesh in blocks if not entry.get("low_only")], shift), collection)
     sculpted.data.materials.append(shaded_material(f"{name}_sculpt", inputs, cfg["blocks"][0]["seed"], o, G))

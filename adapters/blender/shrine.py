@@ -43,8 +43,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector, noise
 
-PARTS = ("wall", "arch", "pillar", "pillar-broken", "floor", "altar", "cave-mouth", "cave-tunnel", "cave-end",
-         "air-pocket", "fallen-blocks", "hanging-weed", "silt-drift", "shells")
+# The masonry (wall, arch, pillar, pillar-broken) is laid by shrine_masonry.py on the monuments' stone (#981); this
+# recipe builds the rest, and keeps the layout, frieze and module constants that recipe reads.
+PARTS = ("floor", "altar", "cave-mouth", "cave-tunnel", "cave-end", "air-pocket", "fallen-blocks", "hanging-weed", "silt-drift", "shells")
 MODULE, WALL_H, WALL_T, GAP = 4.0, 3.0, 0.6, 0.012
 COURSES = (0.0, 0.6, 1.2, 1.8, 2.4, 3.0)
 ARCH = {"width": 2.4, "springline": 1.8, "radius": 1.2, "ring": 0.36, "frieze": (3.35, 3.75), "top": 4.0}
@@ -451,110 +452,9 @@ def course_joints(part, module, course, lo=None, hi=None):
     return joints
 
 
-def ashlar(b, part, course, y0, y1, x0, x1, top=None, chip=1.0):
-    """One course of limestone blocks from x0 to x1; ``top(x)`` breaks blocks off above it."""
-    half_t = WALL_T / 2
-    joints = course_joints(part, MODULE, course, x0, x1)
-    kept = []
-    for a0, a1 in zip(joints, joints[1:]):
-        key = f"{part}/{course}/{a0:.3f}"
-        if top is not None and y1 > top((a0 + a1) / 2) + 1e-6:
-            continue
-        out = (rnd(key, "out") - 0.5) * 0.03
-        tint = 0.86 + 0.2 * rnd(key, "tint")
-        b.block((a0 + GAP / 2, y0 + GAP / 2, -half_t + out * 0.5), (a1 - GAP / 2, y1 - GAP / 2, half_t + out),
-                "limestone", 0.03 + 0.03 * rnd(key, "c"), key, tint, chip)
-        kept.append((a0, a1, y1))
-    return kept
-
-
 def wall_break(x):
     """The broken wall's top: 3.0 m at the left end, falling to about 1.6 m at the right."""
     return 3.15 - 1.5 * smoothstep(-1.2, 1.8, x) + 0.2 * (rnd("wall", "break", round(x * 2)) - 0.5)
-
-
-def build_wall(part, col, root):
-    b = Builder(f"shrine.{part}.mesh")
-    b.block((-MODULE / 2 + 0.02, 0.0, -WALL_T / 2 + 0.04), (MODULE / 2 - 0.02, 1.15, WALL_T / 2 - 0.04), "mortar", 0.005, "core")
-    tops = []
-    for course, (y0, y1) in enumerate(zip(COURSES, COURSES[1:])):
-        tops += ashlar(b, part, course, y0, y1, -MODULE / 2, MODULE / 2, wall_break, chip=1.0 + course * 0.4)
-    b.finish(col, root)
-    h = WALL_T / 2 + 0.02
-    proxies = []
-    for i in range(4):  # one box per metre, as high as the wall stands over it
-        x0, x1 = -2 + i, -1 + i
-        top = max([y1 for a0, a1, y1 in tops if a0 < x1 and a1 > x0] + [0.6])
-        proxies.append(proxy(f"wall.{i}", "solid", (x0, 0, -h), (x1, top, h)))
-    return {"module": {"width": MODULE, "height": WALL_H, "depth": WALL_T}, "collisionProxies": proxies}
-
-
-def build_arch(part, col, root):
-    a = ARCH
-    w2, spring, r_in = a["width"] / 2, a["springline"], a["radius"]
-    r_out = r_in + a["ring"]
-    f0, f1 = a["frieze"]
-    top = a["top"]
-    half_t = WALL_T / 2
-    b = Builder(f"shrine.{part}.mesh")
-    # Jambs: ashlar courses up to the springline, capped by a projecting impost.
-    for course, (y0, y1) in enumerate(zip(COURSES[:4], COURSES[1:4])):
-        y1 = min(y1, spring - 0.1)
-        for side in (-1, 1):
-            lo, hi = sorted((side * (w2 + GAP / 2), side * (MODULE / 2 + GAP / 2)))  # the jamb face is the opening
-            ashlar(b, f"{part}/{side}", course, y0, y1, lo, hi)
-    for side in (-1, 1):
-        lo, hi = sorted((side * w2, side * MODULE / 2))
-        b.block((lo, spring - 0.1, -half_t - 0.05), (hi, spring, half_t + 0.05), "limestone", 0.02, f"impost{side}", 0.95, 0.5)
-    # Voussoirs round the arch, a proud keystone at the crown.
-    stones = 9
-    for i in range(stones):
-        a0, a1 = math.pi * (1 - i / stones), math.pi * (1 - (i + 1) / stones)
-        g = GAP / 2 / r_in
-        key_stone = i == stones // 2
-        ro = r_out + (0.1 if key_stone else 0.0)
-        pts = [(r_in * math.cos(a0 - g), spring + r_in * math.sin(a0 - g)), (ro * math.cos(a0 - g), spring + ro * math.sin(a0 - g)),
-               (ro * math.cos(a1 + g), spring + ro * math.sin(a1 + g)), (r_in * math.cos(a1 + g), spring + r_in * math.sin(a1 + g))]
-        if i == 0 or i == stones - 1:  # the springers sit level on the impost
-            pts = [(p[0], max(p[1], spring)) for p in pts]
-        out = 0.035 if key_stone else 0.0
-        b.prism(list(reversed(pts)), -half_t - out, half_t + out, "limestone", f"voussoir{i}", 0.9 + 0.15 * rnd("vt", i))
-    # Spandrels: two stones each side between the ring and the frieze.
-    split = spring + 0.75
-    for side in (-1, 1):
-        for lo_y, hi_y in ((spring, split), (split, f0)):
-            arc = []
-            for k in range(13):
-                y = lerp(lo_y, hi_y, k / 12)
-                dy = y - spring
-                if dy >= r_out:
-                    break
-                arc.append((side * (math.sqrt(r_out * r_out - dy * dy) + GAP / 2), y))
-            outline = [(side * (MODULE / 2 - GAP / 2), lo_y + GAP / 2)] + [(x, max(y, lo_y + GAP / 2)) for x, y in arc]
-            if hi_y - spring > r_out:
-                outline += [(GAP / 2 * side, hi_y - GAP / 2)]
-            else:
-                outline[-1] = (outline[-1][0], hi_y - GAP / 2)
-            outline += [(side * (MODULE / 2 - GAP / 2), hi_y - GAP / 2)]
-            if side > 0:
-                outline = list(reversed(outline))
-            b.prism(outline, -half_t + 0.01, half_t - 0.01, "limestone", f"spandrel{side}{lo_y}", 0.9 + 0.1 * rnd("sp", side, lo_y))
-    # The frieze: two long stones, the front carved with fish and waves.
-    for i, (x0, x1) in enumerate(((-MODULE / 2, -0.35), (-0.35, MODULE / 2))):
-        b.block((x0 + GAP / 2, f0 + GAP / 2, -half_t), (x1 - GAP / 2, f1 - GAP / 2, half_t), "limestone", 0.015, f"frieze{i}", 0.95)
-    relief(b, -MODULE / 2 + 0.04, MODULE / 2 - 0.04, f0 + 0.02, f1 - 0.02, half_t, 0.04, "arch-frieze")
-    # A cornice of three stones, the right one broken short.
-    for i, (x0, x1) in enumerate(((-MODULE / 2 - 0.05, -0.7), (-0.7, 0.85), (0.85, 1.55))):
-        b.block((x0 + GAP / 2, f1, -half_t - 0.07), (x1 - GAP / 2, top, half_t + 0.07), "limestone", 0.03, f"cornice{i}", 0.92, 2.5 if i == 2 else 0.8)
-    b.finish(col, root)
-    h = half_t + 0.07
-    crown = spring + r_in
-    return {"module": {"width": MODULE, "height": top, "depth": WALL_T},
-            "opening": {"shape": "round-arch", "width": a["width"], "springline": spring, "crown": crown, "depth": WALL_T,
-                        "min": [-w2, 0, -half_t], "max": [w2, crown, half_t]},
-            "collisionProxies": [proxy("left-jamb", "solid", (-MODULE / 2, 0, -h), (-w2, top, h)),
-                                 proxy("right-jamb", "solid", (w2, 0, -h), (MODULE / 2, top, h)),
-                                 proxy("crown", "solid", (-w2, crown, -h), (w2, top, h))]}
 
 
 def fluted(b, y0, y1, r0, r1, key, flutes=20, segments=80, depth=0.1, twist=0.0, tint=1.0, top_profile=None):
@@ -565,44 +465,6 @@ def fluted(b, y0, y1, r0, r1, key, flutes=20, segments=80, depth=0.1, twist=0.0,
     prof = [(0.0, y0), (r0 - 0.015, y0 + 0.004), (r0, y0 + 0.02), (r1, y1 - 0.02), (r1 - 0.015, y1 - 0.004)]
     prof += top_profile if top_profile else [(0.0, y1)]
     return b.lathe(prof, (0, 0, 0), segments, "limestone", tint, key, radial=radial, smooth=True)
-
-
-def pillar_base(b):
-    b.block((-0.4, 0, -0.4), (0.4, 0.22, 0.4), "limestone", 0.03, "plinth", 0.88, 1.2)
-    b.lathe([(0.0, 0.22), (0.34, 0.22), (0.36, 0.26), (0.34, 0.31), (0.29, 0.33), (0.3, 0.37), (0.27, 0.4), (0.0, 0.4)],
-            (0, 0, 0), 32, "limestone", 0.92, key="torus")
-
-
-def build_pillar(part, col, root):
-    b = Builder(f"shrine.{part}.mesh", silt_height=1.0)
-    pillar_base(b)
-    drums = [0.4, 1.12, 1.84, 2.56]
-    for i, (y0, y1) in enumerate(zip(drums, drums[1:])):
-        r0, r1 = lerp(0.27, 0.24, (y0 - 0.4) / 2.16), lerp(0.27, 0.24, (y1 - 0.4) / 2.16)
-        fluted(b, y0, y1, r0, r1, f"drum{i}", twist=0.012 * (rnd("drum", i) - 0.5), tint=0.88 + 0.16 * rnd("drumt", i))
-    b.lathe([(0.0, 2.56), (0.245, 2.56), (0.26, 2.6), (0.33, 2.68), (0.37, 2.76), (0.0, 2.76)], (0, 0, 0), 32, "limestone", 0.92, key="echinus")
-    b.block((-0.4, 2.76, -0.4), (0.4, 3.0, 0.4), "limestone", 0.03, "abacus", 0.9, 1.2)
-    b.finish(col, root)
-    return {"footprint": {"width": 0.8, "depth": 0.8, "height": WALL_H},
-            "collisionProxies": [proxy("pillar", "solid", (-0.4, 0, -0.4), (0.4, WALL_H, 0.4))]}
-
-
-def build_pillar_broken(part, col, root):
-    b = Builder(f"shrine.{part}.mesh", silt_height=1.0)
-    pillar_base(b)
-    fluted(b, 0.4, 1.12, 0.27, 0.26, "drum0", tint=0.9)
-    # The second drum snapped off in a slanting, jagged break.
-    break_top = [(0.26 * (1 - k / 6) ** 0.7, 1.6 + 0.04 * (1 - k / 6)) for k in range(1, 7)]
-    drum = fluted(b, 1.12, 1.6, 0.26, 0.255, "drum1", tint=0.85, top_profile=break_top)
-    for v in {v for f in drum for v in f.verts}:
-        x, y, z = blender_to_gltf(v.co)
-        if y > 1.5:  # tilt the break down towards +X and roughen it
-            lift = (y - 1.5) / 0.14
-            y += lift * (-0.32 * x / 0.26 + 0.07 * noise.noise(Vector((x * 9, z * 9, 2.2))))
-            v.co = to_blender((x, y, z))
-    b.finish(col, root)
-    return {"footprint": {"width": 0.8, "depth": 0.8, "height": 1.95},
-            "collisionProxies": [proxy("pillar", "solid", (-0.4, 0, -0.4), (0.4, 1.75, 0.4))]}
 
 
 def build_floor(part, col, root):
@@ -942,7 +804,7 @@ def build_shells(part, col, root):
     return {"footprint": {"width": 0.9, "depth": 0.8, "height": 0.3}, "collisionProxies": []}
 
 
-BUILDERS = {"wall": build_wall, "arch": build_arch, "pillar": build_pillar, "pillar-broken": build_pillar_broken,
+BUILDERS = {
             "floor": build_floor, "altar": build_altar, "cave-mouth": build_cave_mouth, "cave-tunnel": build_cave_tunnel,
             "cave-end": build_cave_end, "air-pocket": build_air_pocket, "fallen-blocks": build_fallen_blocks,
             "hanging-weed": build_hanging_weed, "silt-drift": build_silt_drift, "shells": build_shells}

@@ -101,8 +101,9 @@ test("a Blender recipe runs only the tests that load it, on Linux", () => {
 
 test("a helper a recipe loads at runtime selects every kit that loads it", () => {
   expect(blenderTests(["adapters/blender/kit_common.py"]).kits).toEqual(expect.arrayContaining([
-    "test/blender/kits/outpost-kit.test.ts", "test/blender/kits/shrine-kit.test.ts", "test/blender/kits/crypt-kit.test.ts",
+    "test/blender/kits/outpost-kit.test.ts", "test/blender/kits/crypt-kit.test.ts",
   ]));
+  expect(blenderTests(["adapters/blender/kit_common.py"])["shrine-kit"]).toBeDefined();
 });
 
 test("a Blender adapter no test reaches, or the Blender runtime, runs every suite", () => {

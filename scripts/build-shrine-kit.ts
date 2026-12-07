@@ -1,10 +1,11 @@
-// Build the sunken shrine and cave kit bundle (#345, docs/shrine-kit.md) from the scripted Blender recipe
-// adapters/blender/shrine.py:
+// Build the sunken shrine and cave kit bundle (#345, docs/shrine-kit.md) from the scripted Blender recipes:
 //   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shrine-kit.ts --out <directory>
-// Each module is one external.blender.script@1 run, imported through scene.import.gltf@2. The
-// shrine-kit-descriptor-v1 attachment combines the recipe's observations (proxies, opening, relic, lights, tunnel, air pocket)
-// with bounds measured on the imported GLBs. <directory> becomes the object-store root; the bundle is
-// exported to <directory>/bundle and packed to <directory>/shrine.kit.tar (+ .sha256).
+// The cave, floor and props are one external.blender.script@1 run of adapters/blender/shrine.py each, imported through
+// scene.import.gltf@2. The masonry (wall, arch, pillar, pillar-broken; #981) is laid by adapters/blender/shrine_masonry.py
+// on the monuments' baked stone and levels (scripts/baked-rock-kit.ts): one atlas page, lod1 to lod3 and a measured
+// lodChain each. The shrine-kit-descriptor-v1 attachment combines the recipes' observations (proxies, opening, relic,
+// lights, tunnel, air pocket) with bounds measured on the imported GLBs. <directory> becomes the object-store root; the
+// bundle is exported to <directory>/bundle and packed to <directory>/shrine.kit.tar (+ .sha256).
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import type { Document } from "@gltf-transform/core";
@@ -14,12 +15,17 @@ import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
 import { buildKitPart, byKey, exportKitBundle, ktx2Assets, kitEntry, runKitCli, type KitPart } from "../src/kit-bundle.js";
+import { bakeRockKitAssets, type BakedRockKit } from "./baked-rock-kit.ts";
+import { MONUMENT_KIT, MONUMENT_LOD_CHAIN, MONUMENT_LOD_DISTANCES } from "./build-monuments.ts";
 
 export const SHRINE_PARTS = [
   "wall", "arch", "pillar", "pillar-broken", "floor", "altar", "cave-mouth", "cave-tunnel", "cave-end", "air-pocket",
   "fallen-blocks", "hanging-weed", "silt-drift", "shells",
 ] as const;
 export type ShrinePart = (typeof SHRINE_PARTS)[number];
+/** The masonry laid on the monuments' stone (#981), in the order of shrine_masonry.py's PARTS. */
+export const SHRINE_MASONRY = ["arch", "wall", "pillar", "pillar-broken"] as const satisfies readonly ShrinePart[];
+export type ShrineMasonryPart = (typeof SHRINE_MASONRY)[number];
 export const SHRINE_KEY_PREFIX = "shrine.kit";
 export const SHRINE_VARIANT = "default";
 export const SHRINE_DESCRIPTOR_SCHEMA = "shrine-kit-descriptor-v1";
@@ -27,6 +33,8 @@ export const SHRINE_DESCRIPTOR_ATTACHMENT = "shrine-descriptor";
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const SHRINE_RELEASE = "shrine-kit";
 export const SHRINE_TAR_NAME = "shrine.kit.tar";
+/** The masonry's atlas page and material. */
+export const SHRINE_MASONRY_MATERIAL = "shrine-stone";
 export const SHRINE_GRID = { module: 4, wallHeight: 3, wallThickness: 0.6, floorTop: 0, caveWidth: 4, caveHeight: 3 } as const;
 const CATEGORY: Record<ShrinePart, "structure" | "cave" | "prop"> = {
   wall: "structure", arch: "structure", pillar: "structure", "pillar-broken": "structure", floor: "structure", altar: "prop",
@@ -35,8 +43,21 @@ const CATEGORY: Record<ShrinePart, "structure" | "cave" | "prop"> = {
 };
 /** Recipe observations copied into the descriptor when a module declares them. */
 const EXTRAS = ["module", "opening", "relic", "lights", "tunnel", "airPocket", "anchor"] as const;
+const isMasonry = (part: ShrinePart): part is ShrineMasonryPart => (SHRINE_MASONRY as readonly string[]).includes(part);
+export const SHRINE_SCRIPTED = SHRINE_PARTS.filter((part) => !isMasonry(part));
 
 export const shrineKey = (part: ShrinePart) => `${SHRINE_KEY_PREFIX}.${part}`;
+
+/** The masonry as a baked kit: the monuments' recipes and scans, with shrine_masonry.py's own table on top. */
+export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
+  release: SHRINE_RELEASE, tarName: SHRINE_TAR_NAME, keyPrefix: SHRINE_KEY_PREFIX, material: SHRINE_MASONRY_MATERIAL,
+  descriptorSchema: SHRINE_DESCRIPTOR_SCHEMA, descriptorAttachment: SHRINE_DESCRIPTOR_ATTACHMENT, parts: SHRINE_MASONRY,
+  recipe: "adapters/blender/shrine_masonry.py",
+  recipeInputs: { monuments: MONUMENT_KIT.recipe, shrine: "adapters/blender/shrine.py", common: "adapters/blender/kit_common.py", ...MONUMENT_KIT.recipeInputs },
+  sources: MONUMENT_KIT.sources,
+  lodDistances: MONUMENT_LOD_DISTANCES, scaleLodDistances: true, lodChain: MONUMENT_LOD_CHAIN, ownLevels: true,
+  placement: "",
+};
 
 export function createShrineAssetSpec({ part, scriptSha256, commonSha256, blenderVersion }: { part: ShrinePart; scriptSha256: string; commonSha256: string; blenderVersion: string }) {
   return blenderScriptSpec({
@@ -51,36 +72,49 @@ export async function buildShrineKit({ outDir, log = () => {} }: { outDir: strin
   const source = await readBlenderRecipeSource("shrine.py");
   const common = await readBlenderRecipeSource("kit_common.py");
   const parts = {} as Record<ShrinePart, KitPart>;
-  for (const part of SHRINE_PARTS) {
+  for (const part of SHRINE_SCRIPTED) {
     log(`generate ${part} (external.blender.script@1 shrine recipe, scene.import.gltf@2)`);
     parts[part] = await buildKitPart(root, {
       workspace: path.join(root, "shrine", part), files: { "shrine.py": source.bytes, "kit_common.py": common.bytes },
       spec: createShrineAssetSpec({ part, scriptSha256: source.sha256, commonSha256: common.sha256, blenderVersion: source.blenderVersion }),
     });
   }
+  log("lay the masonry on the monuments' stone (shrine_masonry.py)");
+  const masonry = await bakeRockKitAssets(SHRINE_MASONRY_KIT, { outDir: root, log });
+  const levels = SHRINE_MASONRY.map((part) => masonry.pieces.filter((piece) => piece.part === part));
+  for (const [index, part] of SHRINE_MASONRY.entries()) parts[part] = levels[index]![0]!;
+  const masonryEntries = Object.fromEntries(masonry.descriptor.assets.map((entry) => [entry.role, entry]));
 
   log("measure the shrine-kit descriptor");
-  const assets = SHRINE_PARTS.map((part) => kitEntry({
-    key: shrineKey(part), role: part, fields: { category: CATEGORY[part], parentName: `shrine.${part}` }, extras: EXTRAS, ...parts[part],
+  const assets = SHRINE_PARTS.map((part) => ({
+    ...kitEntry({ key: shrineKey(part), role: part, fields: { category: CATEGORY[part], parentName: `shrine.${part}` }, extras: EXTRAS, ...parts[part] }),
+    ...(isMasonry(part) ? { lods: masonryEntries[part]!.lods, lodChain: masonryEntries[part]!.lodChain } : {}),
   })).sort(byKey);
   const descriptor = {
     schema: SHRINE_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "module-base-center",
-    grid: SHRINE_GRID, assets,
+    grid: SHRINE_GRID, lodSelection: masonry.descriptor.lodSelection, lodPolicy: masonry.descriptor.lodPolicy, assets,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "shrine-descriptor", mediaType: "application/json" })).asset;
 
-  const selections = SHRINE_PARTS.map((part) => ({ key: shrineKey(part), variant: SHRINE_VARIANT, ...(part === "wall" ? { attachments: [{ name: SHRINE_DESCRIPTOR_ATTACHMENT }] } : {}) }));
+  // The scripted parts first, then every level of the masonry, each selection beside its asset.
+  const selections = [
+    ...SHRINE_SCRIPTED.map((part) => ({ key: shrineKey(part), variant: SHRINE_VARIANT })),
+    ...masonry.pieces.map((piece) => ({ key: shrineKey(piece.part), variant: piece.variant, ...(piece.part === "wall" && piece.variant === "default" ? { attachments: [{ name: SHRINE_DESCRIPTOR_ATTACHMENT }] } : {}) })),
+  ];
+  const delivered = [...await ktx2Assets(root, SHRINE_RELEASE, SHRINE_SCRIPTED.map((part) => parts[part].asset)), ...masonry.delivered];
   const packed = await exportKitBundle(root, {
     tarName: SHRINE_TAR_NAME, log,
-    invocation: {
-      parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: selections },
-      inputs: { assets: await ktx2Assets(root, "shrine-kit", SHRINE_PARTS.map((part) => parts[part].asset)), attachments: [descriptorAsset] },
-    },
+    invocation: { parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: selections }, inputs: { assets: delivered, attachments: [descriptorAsset] } },
   });
   return {
     ...packed, descriptor,
     documents: Object.fromEntries(SHRINE_PARTS.map((part) => [part, parts[part].document])) as Record<ShrinePart, Document>,
-    lineage: { recipe: { script: "adapters/blender/shrine.py", sha256: source.sha256, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 }, blenderVersion: source.blenderVersion }, release: SHRINE_RELEASE, parts: Object.fromEntries(SHRINE_PARTS.map((part) => [part, parts[part].asset])), descriptor: descriptorAsset },
+    levels: Object.fromEntries(SHRINE_MASONRY.map((part, index) => [part, Object.fromEntries(levels[index]!.map((level) => [level.variant, level.document]))])) as Record<ShrineMasonryPart, Record<string, Document>>,
+    lineage: {
+      recipe: { script: "adapters/blender/shrine.py", sha256: source.sha256, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 }, blenderVersion: source.blenderVersion },
+      masonry: masonry.lineage, release: SHRINE_RELEASE, descriptor: descriptorAsset,
+      parts: Object.fromEntries(SHRINE_SCRIPTED.map((part) => [part, parts[part].asset])),
+    },
   };
 }
 

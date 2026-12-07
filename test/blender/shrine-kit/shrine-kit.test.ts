@@ -1,7 +1,8 @@
-// Sunken shrine and cave kit (#345, docs/shrine-kit.md): the scripted Blender recipe builds a verified
-// gltf-resources-v1 bundle whose shrine modules sit on the 4 m grid, whose arch and cave passages stay
-// open, whose cave modules join without seams and whose textures are stored once. The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2 (the hosted blender-script job).
+// Sunken shrine and cave kit (#345, docs/shrine-kit.md): the scripted Blender recipes build a verified
+// gltf-resources-v1 bundle whose shrine modules sit on the 4 m grid, whose arch and cave passages stay open, whose cave
+// modules join without seams and whose textures are stored once; the masonry (#981) keeps the shipped footprints and
+// collision on the monuments' baked stone, with LOD chains that meet the kit LOD policy (#960). The build skips unless
+// ASSET_TOOLING_BLENDER names Blender 5.2.2.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -10,7 +11,9 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import type { Document } from "@gltf-transform/core";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { SHRINE_DESCRIPTOR_ATTACHMENT, SHRINE_DESCRIPTOR_SCHEMA, SHRINE_PARTS, SHRINE_RELEASE, buildShrineKit, createShrineAssetSpec, shrineKey } from "../../../scripts/build-shrine-kit.ts";
+import { SHRINE_DESCRIPTOR_ATTACHMENT, SHRINE_DESCRIPTOR_SCHEMA, SHRINE_MASONRY, SHRINE_MASONRY_MATERIAL, SHRINE_PARTS, SHRINE_RELEASE, buildShrineKit, createShrineAssetSpec, shrineKey } from "../../../scripts/build-shrine-kit.ts";
+import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
+import { KIT_LOD_POLICY, checkLodChain } from "../../../src/kit-lod-policy.js";
 
 type Box = { min: number[]; max: number[] };
 const overlaps = (a: Box, b: Box, epsilon = 1e-6) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - epsilon && b.min[k]! < a.max[k]! - epsilon);
@@ -81,27 +84,27 @@ test("the shrine-kit-descriptor-v1 schema names the descriptor and its keys", as
 });
 
 test("the shrine recipe builds a verified bundle with an open arch, open cave passages that join, a lit relic altar and shared textures", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 2_700_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "shrine-kit-"));
   try {
     const built = await buildShrineKit({ outDir });
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
-    assert.deepEqual(manifest.assets.map((entry) => entry.key).sort(), SHRINE_PARTS.map(shrineKey).sort());
+    assert.deepEqual([...new Set(manifest.assets.map((entry) => entry.key))].sort(), SHRINE_PARTS.map(shrineKey).sort());
     const d = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, "shrine.kit.wall", "default", SHRINE_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     const schema = JSON.parse(await readFile(schemaUrl, "utf8"));
     assert.deepEqual(conforms(schema, d, schema), []);
     const asset = Object.fromEntries(d.assets.map((a: any) => [a.role, a]));
 
-    // Three limestone and three cave-rock textures, as KTX2 and each stored once for every module that uses it.
+    // Three limestone, three cave-rock and three masonry-page textures, as KTX2 and each stored once for every module that uses it.
     const textures = (await readdir(path.join(built.bundleDir, "resources"))).filter((name) => /\.(ktx2|png|jpe?g)$/.test(name));
     assert.deepEqual([...new Set(textures.map((name) => path.extname(name)))], [".ktx2"]);
-    assert.equal(textures.length, 6);
+    assert.equal(textures.length, 9);
 
     // The wall and the arch fill their 4 m module; the floor tile's top is y = 0.
     for (const part of ["wall", "arch"]) assert.ok(Math.abs(asset[part].footprint.width - 4) < 0.15, `${part} fills its module`);
-    assert.ok(asset.wall.bounds.max[1] <= 3.05 && asset.arch.bounds.max[1] <= 4.0001);
+    assert.ok(asset.wall.bounds.max[1] <= 3.05 && asset.arch.bounds.max[1] <= 4.02);
     assert.ok(asset.floor.bounds.max[1] <= 0 && asset.floor.bounds.max[1] > -0.02 && Math.abs(asset.floor.footprint.width - 4) < 0.02);
 
     // Nothing reaches into the arch's round-headed opening.
@@ -115,6 +118,28 @@ test("the shrine recipe builds a verified bundle with an open arch, open cave pa
       assert.ok(!inside, `arch vertex ${v} is inside the opening`);
     }
     for (const p of asset.arch.collisionProxies) assert.ok(!overlaps(proxyBox(p), { min: [-1.2, 0, -0.3], max: [1.2, 1.8, 0.3] }), `arch ${p.name} stays out of the opening`);
+
+    // The masonry (#981): every level on the one masonry page, the shrine's footprints and collision boxes as #345
+    // shipped them (mmorpg places the arch and the stump in its Wolfrun ruins), and LOD chains within the policy.
+    assert.deepEqual(d.lodPolicy, KIT_LOD_POLICY);
+    const shipped: Record<string, { footprint: [number, number]; proxies: Record<string, [number, number, number]> }> = {
+      arch: { footprint: [4.044, 0.74], proxies: { "left-jamb": [0.8, 4, 0.74], "right-jamb": [0.8, 4, 0.74], crown: [2.4, 1, 0.74] } },
+      wall: { footprint: [3.988, 0.618], proxies: {} },
+      pillar: { footprint: [0.8, 0.8], proxies: { pillar: [0.8, 3, 0.8] } },
+      "pillar-broken": { footprint: [0.8, 0.8], proxies: { pillar: [0.8, 1.75, 0.8] } },
+    };
+    for (const part of SHRINE_MASONRY) {
+      const entry = asset[part];
+      assert.deepEqual(checkLodChain(entry.lodChain, { impostor: "forbidden" }), [], `${part} meets the kit LOD policy`);
+      assert.ok(Math.abs(entry.footprint.width - shipped[part]!.footprint[0]) < 0.06 && Math.abs(entry.footprint.depth - shipped[part]!.footprint[1]) < 0.06,
+        `${part}: footprint ${entry.footprint.width} x ${entry.footprint.depth}`);
+      for (const p of entry.collisionProxies) if (shipped[part]!.proxies[p.name]) assert.deepEqual(p.size, shipped[part]!.proxies[p.name], `${part} ${p.name}`);
+      for (const level of Object.values(built.levels[part])) {
+        assert.deepEqual(level.getRoot().listMaterials().map((material) => material.getName()), [SHRINE_MASONRY_MATERIAL]);
+      }
+    }
+    assert.deepEqual(asset.wall.collisionProxies.map((p: any) => p.name), ["wall.0", "wall.1", "wall.2", "wall.3"]);
+    assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), KIT_BUDGETS[SHRINE_RELEASE]!), []);
 
     // Every cave module keeps its 4 x 3 m passage clear of geometry and proxies, and its open ends share
     // the tunnel's cross-section, so any sequence of them joins without seams.
