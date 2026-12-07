@@ -11,15 +11,28 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, readAssetBundleGltf, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { validateHumanoidItemDescriptor } from "../../../src/humanoid-sockets.js";
 import { EQUIPMENT_RELEASE, buildHumanoidEquipment } from "../../../scripts/build-humanoid-equipment.ts";
-import { EQUIPMENT_LOOKS, EQUIPMENT_MORE_ARCHERY, EQUIPMENT_MORE_ITEMS, ITEM_LOOKS_ATTACHMENT, ITEM_LOOKS_SCHEMA, RANGER_ARCHERY, RANGER_HEADWEAR, RANGER_HELD_ITEMS,
-  RANGER_ITEM_ATTACHMENT, RANGER_THROWABLES, RANGER_TINKER_ITEMS, RANGER_WEAPONS, SOCKET_ROLES, itemLooksDescriptor, rangerItemDescriptor } from "../../../scripts/humanoid-equipment.ts";
+import { EQUIPMENT_LOOKS, EQUIPMENT_MORE_ARCHERY, EQUIPMENT_MORE_ITEMS, ITEM_LOD_CHAIN_ATTACHMENT, ITEM_LOOKS_ATTACHMENT, ITEM_LOOKS_SCHEMA, RANGER_ARCHERY,
+  RANGER_HEADWEAR, RANGER_HELD_ITEMS, RANGER_ITEM_ATTACHMENT, RANGER_THROWABLES, RANGER_TINKER_ITEMS, RANGER_WEAPONS, SOCKET_ROLES, TEXTURED_EQUIPMENT,
+  itemLooksDescriptor, rangerItemDescriptor } from "../../../scripts/humanoid-equipment.ts";
 import { WEAPON_ROLES } from "../../../src/weapon-recipes.js";
 import { ARCHERY_ROLES } from "../../../src/archery-recipes.js";
+import { KIT_LOD_CHAIN_SCHEMA, checkLodChain } from "../../../src/kit-lod-policy.js";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 const MORE = [...EQUIPMENT_MORE_ITEMS, ...EQUIPMENT_MORE_ARCHERY];
 const ITEMS = [...RANGER_WEAPONS, ...RANGER_ARCHERY, ...RANGER_HEADWEAR, ...RANGER_THROWABLES, ...RANGER_HELD_ITEMS, ...RANGER_TINKER_ITEMS, ...MORE]
   .map(({ key }) => key);
+const TEXTURED = Object.keys(TEXTURED_EQUIPMENT);
+/**
+ * #969: the extent (metres, min and max) along the item's long axis that each textured item keeps from the factor-only
+ * piece it replaced, so hand placement, sheath poses and measured strike capsules (src/combat-clip-checks.ts) still fit.
+ */
+const TEXTURED_EXTENTS: Record<string, { axis: number; min: number; max: number }> = {
+  "equipment.sword.great": { axis: 1, min: -0.412, max: 1.19 }, "equipment.axe.great": { axis: 1, min: -0.36, max: 1.1 },
+  "equipment.hammer.great": { axis: 1, min: -0.36, max: 1.2 }, "equipment.warhammer.maul": { axis: 1, min: -0.3, max: 0.748 },
+  "equipment.spear.leaf": { axis: 1, min: -0.83, max: 1.46 }, "equipment.book.tome": { axis: 1, min: -0.115, max: 0.115 },
+  "equipment.arrow": { axis: 2, min: -0.008, max: 0.76 },
+};
 
 test("the equipment is one rolling release with a budget and the Ranger's item keys", () => {
   assert.equal(EQUIPMENT_RELEASE, "humanoid-equipment");
@@ -50,18 +63,46 @@ test("the recipe builds a verified equipment kit within its limits", {
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     const throwables = RANGER_THROWABLES.map(({ key }) => key);
+    const texturedLevels = Object.fromEntries(await Promise.all(TEXTURED.map(async (key) => [key,
+      JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", RANGER_ITEM_ATTACHMENT)).toString("utf8")).lods.levels
+        .map((level: any) => level.variant) as string[]] as const)));
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
       [...ITEMS.map((key) => `${key}#default`), ...throwables.flatMap((key) => [`${key}#lod1`, `${key}#lod2`]),
-        ...RANGER_TINKER_ITEMS.flatMap(({ key, variants }) => variants.slice(1).map(({ variant }) => `${key}#${variant}`))].sort());
+        ...RANGER_TINKER_ITEMS.flatMap(({ key, variants }) => variants.slice(1).map(({ variant }) => `${key}#${variant}`)),
+        ...TEXTURED.flatMap((key) => texturedLevels[key]!.slice(1).map((variant) => `${key}#${variant}`))].sort());
     assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), KIT_BUDGETS[EQUIPMENT_RELEASE]!), []);
     for (const key of ITEMS) {
       const item = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", RANGER_ITEM_ATTACHMENT)).toString("utf8"));
       validateHumanoidItemDescriptor(item);
       assert.equal(item.item, key);
-      // Every item's origin is its grip frame, and it ships no textures.
+      // Every item's origin is its grip frame; only #969's textured items ship textures.
       const gltf = JSON.parse((await readAssetBundleGltf(built.bundleDir, manifest, key, "default")).gltf.toString("utf8"));
-      assert.equal(gltf.images, undefined, `${key} has no textures`);
+      if (TEXTURED.includes(key)) assert.equal(gltf.images?.length, 3, `${key} has its base colour, metallic-roughness and normal maps`);
+      else assert.equal(gltf.images, undefined, `${key} has no textures`);
       if (throwables.includes(key)) assert.deepEqual(item.lods.levels.map((level: any) => level.variant), ["default", "lod1", "lod2"]);
+    }
+    // #969: each textured item keeps its extent, ships its levels as variants with the same atlas, and carries a kit LOD
+    // chain that meets the policy.
+    for (const key of TEXTURED) {
+      const item = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", RANGER_ITEM_ATTACHMENT)).toString("utf8"));
+      const { lodPolicy, assets } = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", ITEM_LOD_CHAIN_ATTACHMENT)).toString("utf8"));
+      assert.equal(lodPolicy.schema, KIT_LOD_CHAIN_SCHEMA, key);
+      assert.equal(assets[0].key, key);
+      assert.deepEqual(checkLodChain(assets[0].lodChain, { impostor: "forbidden" }), [], key);
+      assert.deepEqual(assets[0].lodChain.levels.map((level: any) => [level.variant, level.triangles]),
+        item.lods.levels.map((level: any) => [level.variant, level.triangles]), key);
+      assert.ok(item.lods.levels.length >= 3, key);
+      const images = new Set<string>();
+      for (const variant of texturedLevels[key]!) {
+        const json = JSON.parse((await readAssetBundleGltf(built.bundleDir, manifest, key, variant)).gltf.toString("utf8"));
+        for (const image of json.images) images.add(image.uri);
+      }
+      assert.equal(images.size, 3, `${key}: every level samples the same three images`);
+      const json = JSON.parse((await readAssetBundleGltf(built.bundleDir, manifest, key, "default")).gltf.toString("utf8"));
+      const positions = json.meshes.flatMap((mesh: any) => mesh.primitives.map((primitive: any) => json.accessors[primitive.attributes.POSITION]));
+      const { axis, min, max } = TEXTURED_EXTENTS[key]!;
+      const lo = Math.min(...positions.map((accessor: any) => accessor.min[axis])), hi = Math.max(...positions.map((accessor: any) => accessor.max[axis]));
+      assert.ok(Math.abs(lo - min) <= 0.006 && Math.abs(hi - max) <= 0.006, `${key} spans ${lo}..${hi} along axis ${axis}, not ${min}..${max}`);
     }
     // Weapons are separate, unskinned, unanimated entries; the consumer parents them via the sockets.
     for (const { key, piece } of RANGER_WEAPONS) {
@@ -69,10 +110,17 @@ test("the recipe builds a verified equipment kit within its limits", {
       assert.equal(weapon.observations.skins, 0, key);
       assert.deepEqual(weapon.observations.animations, [], key);
       assert.ok(weapon.observations.triangles > 0, key);
-      // Each item ships its humanoid-item-v2 descriptor (#264): its role and its identity `grip` frame.
-      assert.deepEqual(weapon.attachments.map((attachment: any) => attachment.name), [RANGER_ITEM_ATTACHMENT], key);
+      // Each item ships its humanoid-item-v2 descriptor (#264): its role and its identity `grip` frame (a textured item
+      // also its levels and its LOD chain, #969).
       const item = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", RANGER_ITEM_ATTACHMENT)).toString("utf8"));
-      assert.deepEqual(item, rangerItemDescriptor(key, WEAPON_ROLES[piece]), key);
+      if (TEXTURED.includes(key)) {
+        assert.deepEqual(weapon.attachments.map((attachment: any) => attachment.name), [RANGER_ITEM_ATTACHMENT, ITEM_LOD_CHAIN_ATTACHMENT], key);
+        const { lodSelection: _selection, lods: _lods, ...rest } = item;
+        assert.deepEqual(rest, rangerItemDescriptor(key, WEAPON_ROLES[piece]), key);
+      } else {
+        assert.deepEqual(weapon.attachments.map((attachment: any) => attachment.name), [RANGER_ITEM_ATTACHMENT], key);
+        assert.deepEqual(item, rangerItemDescriptor(key, WEAPON_ROLES[piece]), key);
+      }
       const scene = await readAssetBundleGltf(built.bundleDir, manifest, key, "default");
       const json = JSON.parse(scene.gltf.toString("utf8"));
       assert.deepEqual(json.nodes.map((node: any) => node.name).sort(), ["grip", piece].sort(), key);

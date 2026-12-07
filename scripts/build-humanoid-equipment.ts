@@ -2,7 +2,8 @@
 // headwear every Ranger figure holds or wears, once, as their own rolling release:
 //   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-humanoid-equipment.ts --out <directory>
 // The items are recipe presets (scripts/humanoid-equipment.ts) whose origin is their grip frame, each with its
-// `humanoid-item` attachment; a consumer parents them through the figure's sockets descriptor. They ship no textures.
+// `humanoid-item` attachment; a consumer parents them through the figure's sockets descriptor. Only #969's textured items ship
+// textures, one atlas each, and their LOD chains.
 // <directory> becomes the object-store root: the bundle is exported to <directory>/bundle and packed to
 // <directory>/humanoid.equipment.tar, and the per-entry downloads (scripts/pack-downloads.ts) and their
 // humanoid-equipment.index.json are written next to it, as the Ranger figures publish theirs.
