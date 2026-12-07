@@ -51,10 +51,14 @@ describe("hash-kernels v1 (TypeScript)", () => {
 
 describe("hash-kernels v1 (Python)", () => {
   test("adapters/python/hash_kernels.py reproduces every vector bit for bit", () => {
-    const run = spawnSync(process.env.ASSET_TOOLING_PYTHON ?? "python3", ["-I", path.join(root, "adapters", "python", "hash_kernels.py"), "conformance", vectorsFile], { encoding: "utf8" });
+    // Windows runners install Python as `python`; there is no `python3` there.
+    const python = process.env.ASSET_TOOLING_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+    const run = spawnSync(python, ["-I", path.join(root, "adapters", "python", "hash_kernels.py"), "conformance", vectorsFile], { encoding: "utf8" });
+    expect(run.error).toBeUndefined();
     expect(run.stderr).toBe("");
     expect(run.status).toBe(0);
     const total = Object.values(f as Record<string, unknown[]>).reduce((sum, cases) => sum + cases.length, 0);
     expect(JSON.parse(run.stdout)).toEqual({ checked: total });
-  });
+    // Starting Python on a hosted Windows runner can take over bun's default 5 s.
+  }, 30_000);
 });
