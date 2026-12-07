@@ -24,7 +24,7 @@ Both games sample tiling textures by metric UVs (`TEXCOORD_0 / metresPerTile` on
 
 ## Generators
 
-`src/procedural-materials.ts`, generator `asset-tooling/procedural-materials` version 1. Every surface is periodic over the tile (integer cycles per tile, wrapped cells and lattices), so it tiles without a seam and mip-filters with wrap. Each preset gives base colour (sRGB), normal (tangent space, **+Y up**, as glTF and both games expect), roughness, metallic, height and a glTF ORM map (R = 1, G roughness, B metallic). The garment families also give the library's neutral shading (linear luminance over its 99th percentile) and `meanShade`, exactly as `build-humanoid-clothing.ts` derives them.
+`src/procedural-materials.ts`, generator `asset-tooling/procedural-materials` version 2. Every random decision is rust-kernels' hash-kernels v1 ([`src/hash-kernels.ts`](../src/hash-kernels.ts), checked bit for bit against its conformance vectors; #952): a preset's seed and family derive its root stream with `deriveKey`, lattice values are `pcg3d` of the cell and a stream, read from the top bits; layers and seed variants derive their streams the same way. Version 1 used an ad-hoc integer hash and FNV-1a. Every surface is periodic over the tile (integer cycles per tile, wrapped cells and lattices), so it tiles without a seam and mip-filters with wrap. Each preset gives base colour (sRGB), normal (tangent space, **+Y up**, as glTF and both games expect, from the one normal-from-height kernel in [`src/normal-from-height.ts`](../src/normal-from-height.ts)), roughness, metallic, height and a glTF ORM map (R = 1, G roughness, B metallic). The garment families also give the library's neutral shading (linear luminance over its 99th percentile) and `meanShade`, exactly as `build-humanoid-clothing.ts` derives them.
 
 | Family | Patterns | Main parameters |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Both games sample tiling textures by metric UVs (`TEXCOORD_0 / metresPerTile` on
 | `metal` | brushed, hammered, cast | brushing, dents and dents per tile, pitting, scratches, rust and rust scale (rust is rough and not metallic) |
 | `wood` | planks, grain, bark | boards per tile, joints per row (0: boards the whole tile long, as crate slats), gap, rings per board, grain warp, knots, furrows, weathering, moss, ring contrast |
 | `stone` | cobble, rock, slate | stones per tile, gap, rounding, cracks, layers, tone variation, moss, gap colour |
-| `ground` | dirt, grass, gravel, sand | grass cover, blade density and length, lean, patchiness, dryness; pebbles; ripples; moisture; soil and plant colours |
+| `ground` | dirt, grass, gravel, sand, moss, snow | grass or moss cover, blade density and length, lean, patchiness, dryness; moss cushions; pebbles; ripples; moisture; soil (or sand or snow) and plant colours |
 | `roof` | shingle, slate | courses per tile, narrowest and widest unit, joint, taper, grain (wood grain down the slope, or slate cleavage), tone and hue variation, chipped edges and splits, curl, moss, grime, missing units |
 
 The `roof` family follows the Outpost kit's conventions (`roof_maps`). The tile is 1 m. The image's top is towards the ridge, and each course is one row of units: one course per quarter tile at the default 4 courses. Units in a course are staggered and of random width. Each course is filled exactly, so it tiles, and shifted by its own offset, so the joints break. A unit is thickest and lightest at its lower edge. Its units are numbered: each unit takes a rank in a hashed order (ties broken by index). The roof also gives a **`wearMask`** channel (linear) in the kit's [wear-mask layout](outpost-kit.md#wear-masks):
@@ -47,7 +47,7 @@ The `roof` family follows the Outpost kit's conventions (`roof_maps`). The tile 
 
 Every family also has a colour, a mean roughness and a normal strength. Hover a control in the playground for its meaning; `MATERIAL_FAMILY_SPECS` holds every range, step and default.
 
-A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 36 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales. A preset may instead [extend another](#inherited-presets) and list only what it changes.
+A **preset** (`procedural-material-preset-v1`) is the whole input: `id`, `label`, `family`, `seed` (uint32), `size` (128–2048), `metresPerTile` and `params`. Omitted parameters take the family defaults; unknown fields, out-of-range values and off-step whole numbers fail rather than clamp. 39 presets ship in [`examples/procedural-materials/presets/`](../examples/procedural-materials/presets/), at the consumers' sizes (garments 512², ground 1024²) and tile scales. A preset may instead [extend another](#inherited-presets) and list only what it changes.
 
 ## Playground (Material Studio)
 
@@ -112,7 +112,7 @@ Material Studio's *Derive from …* starts a child of the current library preset
 
 [`src/procedural-material-variants.ts`](../src/procedural-material-variants.ts). A contact sheet shows up to 16 variants of the current preset or recipe that differ in one **seed group**: `base` (the base preset's seed; through it the default pattern of every mask follows) or `layer:<id>` (that layer's own seeds only: a material layer's preset seed and each noise or cells term's seed, as terrain detail layers have their own seed groups, #139). Variant 0 is the input unchanged, so the first cell carries the base's identity. Variant *k*'s seeds derive from the old seed, the group name and *k* only, so a variant does not move when the count, the layer order or another group changes. A `layer:dirt` variant leaves the base surface's bytes and the other layers' settings as they were.
 
-Each cell is the tile's base colour lit by a fixed light over its normal map, box-filtered to half the cell and drawn 2×2 so the wrap shows; labels stay outside the pixels. With exact arithmetic only, the CLI (`--seeds`) and the page draw the same bytes: the sheet of `wood.planks.crate` (8 × 128) is `c226abf06d81…`, of `roof.shingle.worn` `17f2e18d6adc…` and of the worn crate's `layer:dirt` (4 × 128) `56572224f005…` in Bun, in the local Studio and in the Pages build. `seeds.json` lists each cell's id, changed seeds, effective-input hash and base-colour hash, and the document that reproduces it: for a preset a derived preset that extends the input and overrides only `seed`, for a recipe the complete recipe. Clicking a cell opens it in the Studio.
+Each cell is the tile's base colour lit by a fixed light over its normal map, box-filtered to half the cell and drawn 2×2 so the wrap shows; labels stay outside the pixels. With exact arithmetic only, the CLI (`--seeds`) and the page draw the same bytes: with generator version 2 the sheet of `wood.planks.crate` (8 × 128) is `3a9e50fca0f1…`, of `roof.shingle.worn` `f3f933abfa70…` and of the worn crate's `layer:dirt` (4 × 128) `59d57c8ef9c3…` in Bun (version 1's sheets matched in Bun, the local Studio and the Pages build). `seeds.json` lists each cell's id, changed seeds, effective-input hash and base-colour hash, and the document that reproduces it: for a preset a derived preset that extends the input and overrides only `seed`, for a recipe the complete recipe. Clicking a cell opens it in the Studio.
 
 ## Evidence
 
@@ -137,7 +137,7 @@ Each cell is the tile's base colour lit by a fixed light over its normal map, bo
 
 `pass` needs an identical replay, exact tiling, valid normals, a mean slope within tolerance, a valid declaration, no assessed mip seam and every control rejected; the CLI writes every build first and then exits non-zero if any report failed. The seam steps of the full-size tile are evidence only: a pattern edge on the tile border (a board joint) is legitimate, and exact periodicity is the verdict.
 
-The deterministic part of the report (everything except `timings`, `gpu` and the CLI's `ktx2`) is hashed into `evidenceSha256`. It uses only exact arithmetic, so Bun and Chromium agree: the worn crate's is `c09375cc8dcb22f5…` from the CLI and in the Pages build's panel. The 33 presets before the fits (#882) and the worn crate passed, with every control rejected.
+The deterministic part of the report (everything except `timings`, `gpu` and the CLI's `ktx2`) is hashed into `evidenceSha256`. It uses only exact arithmetic, so Bun and Chromium agree: with generator version 2 the worn crate's is `7fc78874084f12eb…` in Bun (version 1's matched from the CLI and in the Pages build's panel). The 33 presets before the fits (#882) and the worn crate passed, with every control rejected.
 
 ## Reference-guided fitting
 
@@ -174,6 +174,8 @@ The search minimises the *structure* score (tone + hue variation + contrast per 
 
 The fitted preset is written as a derived preset of the start (`presets/<id>.json`, its effective `seed`, `metresPerTile`, `params`), so the Studio, the build, the evidence and the seed sheets treat it like any other. The report (`fits/<id>.report.json`) holds the inputs and their hashes (spec, reference images, start and manual pins, generator and fit sources), the metric definitions, every metric of the start preset as shipped (retiled to 2.7 m with its feature sizes kept), the manual tuning and the fit on both halves, all eight seeds' scores on both halves, every evaluation of the trace and the cost. `reportSha256` covers everything but the measured `timings`. `--check` refits and compares the preset bytes and the report.
 
+The figures below were measured with generator version 1 (#882). Version 2 (#952) changed every lattice hash, so both fits were rerun and their presets and reports rewritten; the reports hold the current numbers (structure on the held-out half: wide fit 1.415, bounded 1.743, manual tuning 1.888, so both fits still beat it); the visual notes below describe the version 1 fits.
+
 **Results** (`stone.rock` → `rock_face_03`; lower is closer; the manual tuning is [`stone.rock.manual.rock-face-03`](../examples/procedural-materials/presets/stone.rock.manual.rock-face-03.json): four edits of colour, cells, cracks, variation and normal strength, by eye from the base colour beside the scan's, made by the implementing agent before any fit ran):
 
 | Candidate | colour | tone | hue var. | contrast/scale | relief | tilt | structure (train / held-out) | total (train / held-out) |
@@ -197,7 +199,7 @@ Review captures (local, not committed): *Capture matched pair* at the Greyhaven 
 
 ## Layered recipes
 
-A **recipe** ([#877](https://github.com/moritzbrantner/asset-tooling/issues/877), `procedural-material-recipe-v1`, [`src/procedural-material-layers.ts`](../src/procedural-material-layers.ts), layers version 1) stacks up to 8 ordered layers over one base preset, each through a procedural mask. There is no second generator: every surface still comes from `generateMaterial`, and the layer module only samples, masks and blends its maps. Recipes ship in [`examples/procedural-materials/recipes/`](../examples/procedural-materials/recipes/) and build with the same CLI; the build adds each layer's final mask as `<id>.mask.<layer>.png` (linear grey) and records the recipe and its hash, the layer module's version and source SHA-256, each mask's mean coverage and how every scale resolved (`scales`).
+A **recipe** ([#877](https://github.com/moritzbrantner/asset-tooling/issues/877), `procedural-material-recipe-v1`, [`src/procedural-material-layers.ts`](../src/procedural-material-layers.ts), layers version 2) stacks up to 8 ordered layers over one base preset, each through a procedural mask. There is no second generator: every surface still comes from `generateMaterial`, and the layer module only samples, masks and blends its maps. Recipes ship in [`examples/procedural-materials/recipes/`](../examples/procedural-materials/recipes/) and build with the same CLI; the build adds each layer's final mask as `<id>.mask.<layer>.png` (linear grey) and records the recipe and its hash, the layer module's version and source SHA-256, each mask's mean coverage and how every scale resolved (`scales`).
 
 ```json
 { "schema": "procedural-material-recipe-v1", "id": "…", "label": "…", "base": { …a preset… },

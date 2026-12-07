@@ -47,7 +47,7 @@ describe("material evidence", () => {
     const first = await evidence({ recipe }), second = await evidence({ recipe });
     expect(first.pass).toBe(true);
     expect(first.evidenceSha256).toBe(second.evidenceSha256);
-    expect(first.evidenceSha256).toBe("c09375cc8dcb22f56e7416a1ee7809090dce22951cb5d63c2c63fa8701229e07");
+    expect(first.evidenceSha256).toBe("7fc78874084f12ebaae2acc1e3f775583fdccb604d9985e597424b6d4910559d");
     expect(Object.keys((first.hashes as { masks?: object }).masks ?? {})).toEqual(["wear", "dirt", "moss"]);
     expect(first.timings.coldMs).toBeGreaterThan(0);
     expect(first.timings.warmMs).toHaveLength(2);

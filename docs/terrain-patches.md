@@ -106,8 +106,8 @@ python3 examples/terrain-patches/review.py .artifacts/terrain-patches review/ter
   "schema": "terrain-material-transitions-v1",
   "id": "hillside-ground",
   "materials": {
-    "grass": { "id": "ground.grass", "sha256": "bbd6…" },
-    "dirt": { "id": "ground.dirt", "sha256": "d0d1…" },
+    "grass": { "id": "ground.grass", "sha256": "aa34…" },
+    "dirt": { "id": "ground.dirt", "sha256": "ac9c…" },
     "rock": { "id": "stone.rock", "sha256": "c9fe…" }
   },
   "rock": { "slopeDegrees": [30, 42] },

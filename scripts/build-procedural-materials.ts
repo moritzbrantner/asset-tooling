@@ -1,4 +1,4 @@
-// The procedural-materials kit (#866, docs/procedural-materials-kit.md): six opaque PBR materials from #860's seeded
+// The procedural-materials kit (#866, docs/procedural-materials-kit.md): thirteen opaque PBR materials from #860's seeded
 // generators (src/procedural-materials.ts), each a flat swatch at 2048 and 1024 px, for render-engine#210's material
 // showcase and benchmark. It reads only the shipped presets, needs no Blender, LFS or network, and encodes every map
 // to KTX2 (KTX-Software's `ktx`, ASSET_TOOLING_KTX or PATH) with wrapped mips, so the smaller levels still tile.
@@ -37,12 +37,16 @@ export const PROCEDURAL_MATERIALS_DESCRIPTOR_SCHEMA = "procedural-materials-kit-
 export const PROCEDURAL_MATERIALS_DESCRIPTOR_ATTACHMENT = "procedural-materials-descriptor";
 /** The descriptor also ships next to the tar, as the effect releases do, so a consumer can read it without unpacking. */
 export const PROCEDURAL_MATERIALS_DESCRIPTOR_FILE = "procedural-materials.descriptor.json";
-/** The fixed preset set (examples/procedural-materials/presets/<id>.json): stone, wood and cloth, all opaque. */
-export const KIT_PRESETS = ["stone.rock", "stone.cobble", "wood.bark.oak", "wood.planks.oak", "cloth.linen", "cloth.wool"] as const;
+/** The fixed preset set (examples/procedural-materials/presets/<id>.json): stone, wood, cloth and, since #952, ground, all opaque. */
+export const KIT_PRESETS = [
+  "stone.rock", "stone.cobble", "wood.bark.oak", "wood.planks.oak", "cloth.linen", "cloth.wool",
+  "ground.grass", "ground.dirt", "ground.mud", "ground.moss", "ground.sand", "ground.sand.rippled", "ground.snow",
+] as const;
 /**
  * Owner overrides of each material's class, sampling or layout (#951, docs/material-sampling.md). A material without
- * one takes its pattern's class (`presetMaterialClass`: rock stochastic, bark directional, cobble and planks
- * structured, linen and wool periodic weaves) with that class's defaults, weighted by the height in alpha.
+ * one takes its pattern's class (`presetMaterialClass`: rock and every ground but rippled sand stochastic; bark and
+ * rippled sand directional; cobble and planks structured; linen and wool periodic weaves) with that class's defaults,
+ * weighted by the height in alpha.
  */
 export const KIT_SAMPLING_OVERRIDES: Partial<Record<(typeof KIT_PRESETS)[number], MaterialDeclarationOverride>> = {};
 export const kitDeclaration = (preset: MaterialPreset) =>
@@ -70,7 +74,7 @@ export const kitKey = (presetId: string) => `procedural.${presetId}`;
 /**
  * The generator the descriptor and lineage name: its name and PROCEDURAL_MATERIALS_VERSION, without a hash of
  * src/procedural-materials.ts. The descriptor already pins each shipped map's canonical RGBA8 SHA-256, so a generator
- * edit that moves no pixel of these six presets, such as a new family (#870), leaves the release unchanged (#874).
+ * edit that moves no pixel of these presets, such as a new family (#870), leaves the release unchanged (#874).
  */
 export const KIT_GENERATOR = { name: PROCEDURAL_MATERIALS_GENERATOR, version: PROCEDURAL_MATERIALS_VERSION } as const;
 
@@ -167,7 +171,7 @@ async function encodeKtx2(cache: Ktx2Cache, texture: Texture, encoding: TextureE
 }
 
 /**
- * What one variant costs on its own, across all six materials: the bytes of its entries' distinct files and the GPU
+ * What one variant costs on its own, across all its materials: the bytes of its entries' distinct files and the GPU
  * memory of their textures, estimated as scripts/report-kit-costs.ts does (a third more than the base level for mips,
  * one byte per texel once Basis transcodes). The whole bundle shares maps between variants, so it costs less than the sum.
  */

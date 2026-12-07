@@ -26,7 +26,7 @@ The descriptor's top-level `sampling` names this page and its reader. The `encod
 
 | Class | Examples | `stochastic` | `rotation` | `latticeScaleRepeats` | `macroStrength` |
 | --- | --- | --- | --- | --- | --- |
-| `stochastic` | grass, dirt, mud, gravel, sand, rock, plaster, leather | `hex` | `free` | 1 | 0.18 |
+| `stochastic` | grass, dirt, mud, gravel, sand, moss, snow, rock, plaster, leather | `hex` | `free` | 1 | 0.18 |
 | `directional` | bark, wood grain, brushed metal, slate beds, rippled sand | `hex` | `flip` | 2 (larger cells along the grain) | 0.18 |
 | `structured` | cobble, planks, bricks, roof tiles | `none` (never blend across elements) | `none` | 1 (unused) | 0.18 |
 | `periodic-weave` | linen, wool | `none` (the weave stays periodic) | `none` | 1 (unused) | 0 |

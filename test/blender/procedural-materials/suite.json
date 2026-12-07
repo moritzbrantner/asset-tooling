@@ -1,6 +1,6 @@
 {
-  "note": "The procedural-materials kit (#866): six materials generated at 2048 and 1024 px and KTX2-encoded with wrapped mips, built twice for the same tar. It needs no Blender and reads no canonical payload; the one glob names the build script, which is no LFS file, so the hydrate step pulls nothing.",
-  "timeout": 25,
+  "note": "The procedural-materials kit (#866, #952): thirteen materials generated at 2048 and 1024 px and KTX2-encoded with wrapped mips, built twice for the same tar. It needs no Blender and reads no canonical payload; the one glob names the build script, which is no LFS file, so the hydrate step pulls nothing.",
+  "timeout": 45,
   "ktx": true,
   "lfs": ["scripts/build-procedural-materials.ts"]
 }

@@ -33,9 +33,9 @@ describe("material recipes", () => {
     const a = composeMaterial(r), b = composeMaterial(normalizeMaterialRecipe(JSON.parse(JSON.stringify(r))));
     expect(hashes(a)).toEqual(hashes(b));
     expect(Object.keys(a.masks)).toEqual(["wear", "dirt", "moss"]);
-    expect(sha256Bytes(a.baseColor).slice(0, 16)).toBe("23c2dd708e8bcc73");
+    expect(sha256Bytes(a.baseColor).slice(0, 16)).toBe("6710460289028968");
     expect(Object.fromEntries(Object.entries(a.masks).map(([k, v]) => [k, sha256Bytes(v).slice(0, 16)]))).toEqual({
-      wear: "110d231696d48cbd", dirt: "04f686e55405107d", moss: "68c5f8bd303a9a44",
+      wear: "39b331efc78e3cda", dirt: "629ce5cd84afcf3d", moss: "9f78f9f13c026b9b",
     });
     // Physical scale: the dirt (0.5 m) repeats twice and the moss (0.25 m) four times over the 1 m tile, at 512 texels per metre.
     expect(recipeScales(r).map((s) => [s.id, s.repeat, s.texelsPerMetre])).toEqual([["wear", undefined, undefined], ["dirt", 2, 512], ["moss", 4, 512]]);
@@ -157,7 +157,7 @@ describe("saved mask guides (#140)", () => {
       expect(existsSync(path.join(dir, "wood.planks.crate.branded.mask.brand.png"))).toBe(true);
       const provenance = JSON.parse(await readFile(path.join(dir, "provenance.json"), "utf8"));
       expect(provenance.recipe.id).toBe("wood.planks.crate.branded");
-      expect(provenance.layers).toEqual({ version: 1, sourceSha256: "l" });
+      expect(provenance.layers).toEqual({ version: 2, sourceSha256: "l" });
       expect(provenance.masks.brand.meanCoverage).toBeGreaterThan(0);
       expect(built.recipe?.id).toBe("wood.planks.crate.branded");
       const bad = structuredClone(raw); bad.guides.brand.sha256 = "0".repeat(64);

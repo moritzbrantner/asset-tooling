@@ -105,6 +105,7 @@ describe("fit", () => {
     expect(accepted).toEqual([...accepted].sort((x, y) => y - x));
   });
 
+  // Two fit reports and a bounded refit: 72 s on a CI runner since procedural-materials v2 hashes with pcg3d (#952), 25 s before.
   test("every committed fit spec, preset and report agree; the bounded fit refits to the same bytes", async () => {
     const library = await loadPresetLibrary();
     for (const file of await specFiles()) {
@@ -124,5 +125,5 @@ describe("fit", () => {
     const bounded = (await specFiles()).find((f) => f.includes(".bounded."))!;
     const refit = await runFit(path.join(FIT_DIRECTORY, bounded));
     expect(refit.presetBytes.equals(await readFile(path.join(presetDir, `${refit.spec.id}.json`)))).toBe(true);
-  }, 60_000);
+  }, 240_000);
 });
