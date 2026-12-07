@@ -74,12 +74,21 @@ def mix(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
+def make_opaque(material):
+    """Cut the bark's alpha chain (#974), as broadleaf_crown.py does: bark has no holes, so it exports OPAQUE."""
+    bsdf = next(n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    for link in list(bsdf.inputs["Alpha"].links):
+        material.node_tree.links.remove(link)
+    bsdf.inputs["Alpha"].default_value = 1.0
+
+
 def grade_bark(tree, leaf_slot):
-    """Regrade the bark's base-colour image in place (``BARK_GRADE``) and repack it, as broadleaf_crown.py does."""
+    """Make the bark opaque and regrade its base-colour image in place (``BARK_GRADE``), as broadleaf_crown.py does."""
     for index, material in enumerate(tree.data.materials):
         if index == leaf_slot or not material or not material.use_nodes:
             continue
-        normals = {l.from_node for l in material.node_tree.links if l.to_node.type == "NORMAL_MAP"}
+        make_opaque(material)
+        normals ={l.from_node for l in material.node_tree.links if l.to_node.type == "NORMAL_MAP"}
         colour = [n for n in material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and n not in normals]
         if len(colour) != 1:
             continue
