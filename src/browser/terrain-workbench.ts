@@ -28,7 +28,7 @@ import {
   guideNameOf, materialFieldForError, reseedTerrainRecipe, terrainComponentNames, terrainFieldForError, terrainFormFields, terrainRecipeKey,
   terrainSeedFields, terrainWorkbenchRecipe, withTerrainGuide,
 } from "./terrain-workbench-state.js";
-import { RecipeHistory } from "./texture-workbench-state.js";
+import { RecipeHistory } from "./workbench-state.js";
 import type { TerrainWorkbenchJob, TerrainWorkbenchResult } from "./terrain-workbench-worker.js";
 import { WorkbenchRunner } from "./workbench-runner.js";
 

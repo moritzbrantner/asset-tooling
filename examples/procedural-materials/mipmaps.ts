@@ -1,14 +1,15 @@
-// Mipmap evidence for the tileable surface presets (#131, docs/surface-textures.md#mipmaps):
-//   bun examples/surface-textures/mipmaps.ts [preset ...]
-// For every preset (or the named ones) and channel it writes `<preset>-<channel>.ktx2` (full mip chain, wrapped
-// filtering) into the ignored .artifacts/surface-textures/mipmaps/ and records each level's periodicity error
+// Mipmap evidence for the tileable procedural material presets (#131, #955, docs/procedural-materials.md#wrapped-mip-chains):
+//   bun examples/procedural-materials/mipmaps.ts [preset ...]
+// For every shipped preset of at most 256 px (or the named ones) and channel it writes `<preset>-<channel>.ktx2` (full
+// mip chain, wrapped filtering) into the ignored .artifacts/procedural-materials/mipmaps/ and records each level's periodicity error
 // against the ktx default (clamp) in mipmaps.json. sheet-<preset>.png shows levels 64² to 8² of the normal channel
 // tiled 3x3: wrapped, clamped, and their difference amplified eight times. Needs KTX-Software's `ktx` and FFmpeg.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdir } from "node:fs/promises";
-import { executeSurfaceTextureRecipe, SURFACE_TEXTURE_PRESETS, type SurfaceChannel } from "../../src/surface-texture-recipes.js";
-import { surfaceMipPeriodicity } from "../../src/surface-texture-mipmaps.js";
+import { readdir, readFile } from "node:fs/promises";
+import { shippedMaterialPreset, storeProceduralMaterial, type MaterialAssetChannel } from "../../src/procedural-material-assets.js";
+import { tileMipPeriodicity } from "../../src/tile-mipmaps.js";
 import { executeImageEncodePngOperation } from "../../src/image-codec-operations.js";
 import { resolveAssetObject, storeAssetObject } from "../../src/asset-store.js";
 import { encodeRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../../src/image-rgba8.js";
@@ -17,10 +18,19 @@ import { canonicalJson } from "../../src/canonical.js";
 import { writeIfChanged } from "../reconcile-file.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const directory = path.join(root, ".artifacts/surface-textures/mipmaps");
+const directory = path.join(root, ".artifacts/procedural-materials/mipmaps");
 await mkdir(directory, { recursive: true });
-const presets = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SURFACE_TEXTURE_PRESETS);
-const SHEET_LEVELS = [2, 3, 4, 5], CELL = 192, SHEET_CHANNEL: SurfaceChannel = "normal";
+const presetDirectory = path.join(root, "examples/procedural-materials/presets");
+const small = async () => {
+  const ids: string[] = [];
+  for (const file of (await readdir(presetDirectory)).filter((f) => f.endsWith(".json")).sort()) {
+    const raw = JSON.parse(await readFile(path.join(presetDirectory, file), "utf8"));
+    if (!raw.extends && (raw.size ?? 512) <= 256) ids.push(raw.id);
+  }
+  return ids;
+};
+const presets = process.argv.slice(2).length ? process.argv.slice(2) : await small();
+const SHEET_LEVELS = [2, 3, 4, 5], CELL = 192, SHEET_CHANNEL: MaterialAssetChannel = "normal";
 
 /** The level tiled 3x3 and scaled by nearest neighbour to CELL x CELL. */
 function tiled(level: Rgba8Image, into: Uint8Array, stride: number, ox: number, oy: number) {
@@ -39,14 +49,12 @@ function difference(a: Rgba8Image, b: Rgba8Image): Rgba8Image {
 
 const evidence: Record<string, Record<string, unknown>> = {};
 for (const id of presets) {
-  const recipe = SURFACE_TEXTURE_PRESETS[id as keyof typeof SURFACE_TEXTURE_PRESETS];
-  if (!recipe) throw new Error(`unknown surface preset '${id}'`);
-  const result = await executeSurfaceTextureRecipe(root, recipe);
+  const result = await storeProceduralMaterial(root, await shippedMaterialPreset(id));
   evidence[id] = {};
   const sheetRows: Rgba8Image[][] = [];
-  for (const [channel, source] of Object.entries(result.outputs) as [SurfaceChannel, NonNullable<(typeof result.outputs)[SurfaceChannel]>][]) {
-    const wrap = await surfaceMipPeriodicity(root, { source, channel, mipmapWrap: "wrap" });
-    const clamp = await surfaceMipPeriodicity(root, { source, channel, mipmapWrap: "clamp" });
+  for (const [channel, source] of Object.entries(result.outputs) as [MaterialAssetChannel, NonNullable<(typeof result.outputs)[MaterialAssetChannel]>][]) {
+    const wrap = await tileMipPeriodicity(root, { source, channel, mipmapWrap: "wrap" });
+    const clamp = await tileMipPeriodicity(root, { source, channel, mipmapWrap: "clamp" });
     await writeIfChanged(path.join(directory, `${id}-${channel}.ktx2`), Buffer.from(wrap.ktx2.bytes));
     evidence[id]![channel] = {
       bytes: wrap.ktx2.bytes.length,

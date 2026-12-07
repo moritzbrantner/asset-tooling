@@ -1,7 +1,7 @@
-// KTX2 mip chains for tileable surface channels (#131, docs/surface-textures.md#mipmaps). A surface tile is sampled
-// with REPEAT, so its mips must be filtered as a periodic image: `ktx create --mipmap-wrap wrap`. The periodicity check
-// encodes the tile and a copy rolled by half a tile, then requires every level of the second chain, rolled back, to
-// equal the first. A filter that clamps at the edge fails it near the borders; the tile's interior is unaffected.
+// KTX2 mip chains for tileable material channels (#131, #955; docs/procedural-materials.md#wrapped-mip-chains). A tile is
+// sampled with REPEAT, so its mips must be filtered as a periodic image: `ktx create --mipmap-wrap wrap`. The periodicity
+// check encodes the tile and a copy rolled by half a tile, then requires every level of the second chain, rolled back,
+// to equal the first. A filter that clamps at the edge fails it near the borders; the tile's interior is unaffected.
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -10,15 +10,15 @@ import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Im
 import { executeImageEncodePngOperation } from "./image-codec-operations.js";
 import { createAssetRef, type AssetRef } from "./operations.js";
 import { ktxArguments, type MipmapWrap, type TextureEncoding } from "../scripts/pack-downloads.js";
-import type { SurfaceChannel } from "./surface-texture-recipes.js";
+import type { MaterialAssetChannel } from "./procedural-material-assets.js";
 
 /** Colour is sRGB; height, normal and roughness are linear data. UASTC keeps scalar detail that ETC1S blurs. */
-export const SURFACE_CHANNEL_KTX_ENCODING: Readonly<Record<SurfaceChannel, TextureEncoding>> = Object.freeze({
+export const TILE_CHANNEL_KTX_ENCODING: Readonly<Record<MaterialAssetChannel, TextureEncoding>> = Object.freeze({
   color: "uastc-srgb", height: "uastc", normal: "uastc", roughness: "uastc",
 });
 
-export type SurfaceMipLevel = { level: number; width: number; height: number; maxError: number; blockAligned: boolean };
-export type SurfaceKtx2 = { bytes: Uint8Array; levels: Rgba8Image[] };
+export type TileMipLevel = { level: number; width: number; height: number; maxError: number; blockAligned: boolean };
+export type TileKtx2 = { bytes: Uint8Array; levels: Rgba8Image[] };
 
 const ktxTool = () => process.env.ASSET_TOOLING_KTX ?? "ktx";
 const isPowerOfTwo = (value: number) => Number.isInteger(value) && value > 0 && (value & (value - 1)) === 0;
@@ -41,26 +41,26 @@ export function rollRgba8({ width, height, pixels }: Rgba8Image, dx: number, dy:
 }
 
 /**
- * Encode one canonical RGBA8 surface channel as KTX2 with a full mip chain, through the existing PNG encoder and
+ * Encode one canonical RGBA8 material channel as KTX2 with a full mip chain, through the existing PNG encoder and
  * `ktxArguments`. Returns the file and every level transcoded back to RGBA8. Needs KTX-Software's `ktx`
  * (ASSET_TOOLING_KTX or PATH) and FFmpeg for the PNG step. Tile sides must be powers of two.
  */
-export async function encodeSurfaceKtx2(
-  root: string, { source, channel, mipmapWrap = "wrap" }: { source: AssetRef; channel: SurfaceChannel; mipmapWrap?: MipmapWrap },
-): Promise<SurfaceKtx2> {
-  return (await encodeSurfaceKtx2Chains(root, { source, channel, mipmapWraps: [mipmapWrap] }))[0]!;
+export async function encodeTileKtx2(
+  root: string, { source, channel, mipmapWrap = "wrap" }: { source: AssetRef; channel: MaterialAssetChannel; mipmapWrap?: MipmapWrap },
+): Promise<TileKtx2> {
+  return (await encodeTileKtx2Chains(root, { source, channel, mipmapWraps: [mipmapWrap] }))[0]!;
 }
 
-/** `encodeSurfaceKtx2` once per mip filter, from one PNG: the FFmpeg step costs more than a ktx encode (#875). */
-async function encodeSurfaceKtx2Chains(
-  root: string, { source, channel, mipmapWraps }: { source: AssetRef; channel: SurfaceChannel; mipmapWraps: readonly MipmapWrap[] },
-): Promise<SurfaceKtx2[]> {
-  const encoding = SURFACE_CHANNEL_KTX_ENCODING[channel];
-  if (!encoding) throw new Error(`unknown surface channel '${String(channel)}'`);
+/** `encodeTileKtx2` once per mip filter, from one PNG: the FFmpeg step costs more than a ktx encode (#875). */
+async function encodeTileKtx2Chains(
+  root: string, { source, channel, mipmapWraps }: { source: AssetRef; channel: MaterialAssetChannel; mipmapWraps: readonly MipmapWrap[] },
+): Promise<TileKtx2[]> {
+  const encoding = TILE_CHANNEL_KTX_ENCODING[channel];
+  if (!encoding) throw new Error(`unknown material channel '${String(channel)}'`);
   const image = parseRgba8Image(await resolveAssetObject(root, source));
-  if (!isPowerOfTwo(image.width) || !isPowerOfTwo(image.height)) throw new Error(`surface KTX2 needs power-of-two sides, not ${image.width}x${image.height}`);
+  if (!isPowerOfTwo(image.width) || !isPowerOfTwo(image.height)) throw new Error(`tile KTX2 needs power-of-two sides, not ${image.width}x${image.height}`);
   const png = createAssetRef((await executeImageEncodePngOperation(root, { inputs: { source }, parameters: { compressionLevel: 9 } })).outputs.output);
-  const scratch = await mkdtemp(path.join(tmpdir(), "surface-ktx2-"));
+  const scratch = await mkdtemp(path.join(tmpdir(), "tile-ktx2-"));
   try {
     const input = path.join(scratch, "in.png");
     await writeFile(input, await resolveAssetObject(root, png));
@@ -87,29 +87,29 @@ async function encodeSurfaceKtx2Chains(
   }
 }
 
-export type SurfaceMipPeriodicity = { ktx2: SurfaceKtx2; levels: SurfaceMipLevel[] };
+export type TileMipPeriodicity = { ktx2: TileKtx2; levels: TileMipLevel[] };
 
 /**
- * Per-level periodicity of a surface channel's KTX2 mip chain: the largest absolute byte difference between the
+ * Per-level periodicity of a material channel's KTX2 mip chain: the largest absolute byte difference between the
  * chain and the chain of the half-tile-rolled tile, rolled back. Zero means the level tiles exactly like its source.
  * `blockAligned` levels roll by whole 4x4 compression blocks, so block compression cannot cause a difference there.
  */
-export async function surfaceMipPeriodicity(
-  root: string, { source, channel, mipmapWrap = "wrap" }: { source: AssetRef; channel: SurfaceChannel; mipmapWrap?: MipmapWrap },
-): Promise<SurfaceMipPeriodicity> {
-  return (await surfaceMipPeriodicities(root, { source, channel, mipmapWraps: [mipmapWrap] }))[0]!;
+export async function tileMipPeriodicity(
+  root: string, { source, channel, mipmapWrap = "wrap" }: { source: AssetRef; channel: MaterialAssetChannel; mipmapWrap?: MipmapWrap },
+): Promise<TileMipPeriodicity> {
+  return (await tileMipPeriodicities(root, { source, channel, mipmapWraps: [mipmapWrap] }))[0]!;
 }
 
-/** `surfaceMipPeriodicity` for each mip filter, in order, sharing the tile's and the rolled tile's PNG encodes. */
-export async function surfaceMipPeriodicities(
-  root: string, { source, channel, mipmapWraps }: { source: AssetRef; channel: SurfaceChannel; mipmapWraps: readonly MipmapWrap[] },
-): Promise<SurfaceMipPeriodicity[]> {
+/** `tileMipPeriodicity` for each mip filter, in order, sharing the tile's and the rolled tile's PNG encodes. */
+export async function tileMipPeriodicities(
+  root: string, { source, channel, mipmapWraps }: { source: AssetRef; channel: MaterialAssetChannel; mipmapWraps: readonly MipmapWrap[] },
+): Promise<TileMipPeriodicity[]> {
   const image = parseRgba8Image(await resolveAssetObject(root, source));
   const rolled = (await storeAssetObject(root, {
     bytes: encodeRgba8Image(rollRgba8(image, image.width / 2, image.height / 2)), kind: source.kind, mediaType: RGBA8_IMAGE_MEDIA_TYPE,
   })).asset;
   const [chains, shiftedChains] = await Promise.all([
-    encodeSurfaceKtx2Chains(root, { source, channel, mipmapWraps }), encodeSurfaceKtx2Chains(root, { source: rolled, channel, mipmapWraps }),
+    encodeTileKtx2Chains(root, { source, channel, mipmapWraps }), encodeTileKtx2Chains(root, { source: rolled, channel, mipmapWraps }),
   ]);
   return chains.map((ktx2, chain) => {
     const shifted = shiftedChains[chain]!;

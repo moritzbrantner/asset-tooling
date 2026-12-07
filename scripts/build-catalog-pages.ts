@@ -11,7 +11,6 @@ import { renderAnimationViewerHtml, renderRangerComparisonHtml } from "../src/an
 import { writeRangerComparisonData } from "../src/ranger-comparison.js";
 import { renderYoungResidentsHtml, writeYoungResidentsData } from "../src/young-residents-page.js";
 import { writeSurfaceTrialPage } from "../src/surface-trial-page.js";
-import { writeTextureWorkbenchPage } from "../src/texture-workbench-page.js";
 import { writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.js";
 import { attachGeneratedGalleryPreviews, extendCatalogGalleryModel } from "../src/generated-gallery-assets.js";
@@ -161,8 +160,6 @@ if (!youngBuild.success) {
   throw new Error("young residents bundle failed:\n" + youngBuild.logs.map((entry) => entry.message).join("\n"));
 }
 
-// Texture workbench (#127): one tileable surface recipe with exact controls, previewed with the recipe's own kernels.
-await writeTextureWorkbenchPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "texture") });
 // Terrain workbench (#127): one terrain patch recipe, rebuilt component by component like the CLI (#139).
 await writeTerrainWorkbenchPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "terrain") });
 // Material playground (#860): procedural material presets, compared with the current textures when served locally.
@@ -183,7 +180,7 @@ console.log(JSON.stringify({
   detailPages: galleryModel.assets.length,
   browser3DStudio: true,
   animationViewer: true,
-  textureWorkbench: true,
+  materialStudio: true,
   terrainWorkbench: true,
   output: "dist/pages",
 }));

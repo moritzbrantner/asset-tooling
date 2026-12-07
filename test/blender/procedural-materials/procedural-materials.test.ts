@@ -9,7 +9,7 @@ import path from "node:path";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { rollRgba8 } from "../../../src/surface-texture-mipmaps.js";
+import { rollRgba8 } from "../../../src/tile-mipmaps.js";
 import { ktx2Size, ktxArguments, type MipmapWrap, type TextureEncoding } from "../../../scripts/pack-downloads.ts";
 import { encodePng } from "../../../scripts/build-procedural-material.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
