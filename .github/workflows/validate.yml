@@ -2,6 +2,9 @@ name: Validate
 
 on:
   pull_request:
+  # The merge queue: plans the queued change's own diff, like a push (scripts/ci-impact.sh).
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   # The safety net for the scoped pull request and push plans (#574): every job, nightly and on demand.
@@ -39,7 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # A push diffs against the commit before it.
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+          fetch-depth: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && '0' || '1' }}
           persist-credentials: false
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -48,7 +51,7 @@ jobs:
       - id: detect
         shell: bash
         env:
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.before || github.event.merge_group.base_sha }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
@@ -273,7 +276,7 @@ jobs:
     uses: ./.github/workflows/pages.yml
 
   merge-ready:
-    name: ${{ github.event_name == 'pull_request' && 'merge-ready' || 'validation-summary' }}
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'merge-ready' || 'validation-summary' }}
     if: ${{ always() }}
     needs: ["impact", "validate", "selected-bundle-consumer", "release-consumer", "blender-script", "canonical-storage", "processing-contract", "stability-validation", "pages-validation"]
     runs-on: ubuntu-latest
