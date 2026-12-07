@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
-import { TERRAIN_LAYERS, TERRAIN_MAPS, linearMeanColor, terrainHeightAlpha, terrainSourceId } from "../scripts/build-greyhaven-terrain.ts";
+import { TERRAIN_LAYERS, TERRAIN_MAPS, linearMeanColor, terrainHeightAlpha, terrainSampling, terrainSourceId } from "../scripts/build-greyhaven-terrain.ts";
+import { checkMaterialDeclaration } from "../src/material-sampling.ts";
 
 const root = path.resolve(import.meta.dir, "..");
 
@@ -35,6 +36,13 @@ describe("greyhaven terrain", () => {
     expect(alpha[99]).toBe(Math.round(255 * (0.5 + 0.5 * (98 / 196))));
     expect(alpha[197]).toBe(255);
     expect(alpha[199]).toBe(255);
+  });
+
+  test("every layer declares a valid class and sampling, blended by its height alpha (#951)", () => {
+    for (const entry of TERRAIN_LAYERS) {
+      expect(checkMaterialDeclaration({ class: entry.class, sampling: terrainSampling(entry) })).toEqual({ pass: true, problems: [] });
+      expect(terrainSampling(entry)).toMatchObject({ stochastic: "hex", rotation: "free", weight: "height", latticeScaleRepeats: 1 });
+    }
   });
 
   test("mean colour averages in linear light", () => {
