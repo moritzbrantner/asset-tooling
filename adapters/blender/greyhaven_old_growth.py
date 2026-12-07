@@ -141,7 +141,7 @@ TREE_LODS = {
     2: {"sides": 0.4, "rings": 0.5, "minRadius": 0.12, "maxLevel": 1, "buttress": 0.5,
         "hull": {"inflate": 1.0, "fit": 0.9, "hullTriangles": 520, "neighbours": 8, "coreShare": 0.35, "gain": 0.9, "underside": 0.6}},
     3: {"sides": 0.3, "rings": 0.34, "minRadius": 0.3, "maxLevel": 0, "buttress": 0.0,
-        "hull": {"inflate": 1.0, "fit": 0.9, "hullTriangles": 190, "neighbours": 8, "coreShare": 0.35, "gain": 0.9, "underside": 0.6}},
+        "hull": {"inflate": 1.0, "fit": 0.9, "hullTriangles": 240, "neighbours": 8, "coreShare": 0.35, "gain": 0.9, "underside": 0.6}},
 }
 KEY_LIGHT = Vector((0.35, -0.45, 0.82)).normalized()
 
