@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.moss","label":"Moss carpet","family":"ground","seed":906,"size":1024,"metresPerTile":1.5,"params":{"kind":"moss","cover":0.92,"clumps":10,"patches":0.45,"dryness":0.25,"moisture":0.15,"colour":"#4a3a28","plantColour":"#5c7a2c","roughness":0.95,"normalStrength":1.2}}

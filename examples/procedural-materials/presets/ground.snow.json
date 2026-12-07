@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.snow","label":"Snow","family":"ground","seed":907,"size":1024,"metresPerTile":3,"params":{"kind":"snow","moisture":0,"colour":"#eef2f6","roughness":0.72,"normalStrength":2}}

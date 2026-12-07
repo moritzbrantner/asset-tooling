@@ -10,7 +10,8 @@
 // The sheet is drawn with exact arithmetic (box filtering and a fixed light over the normal map; labels stay outside the
 // pixels), so the CLI and Material Studio produce the same bytes and the same `sheetSha256`.
 import { sha256 } from "./browser/node-crypto-shim.ts";
-import { generateMaterial, hash3, normalizeMaterialPreset, type MaterialMaps, type MaterialPreset } from "./procedural-materials.ts";
+import { PROCEDURAL_MATERIALS_GENERATOR, generateMaterial, normalizeMaterialPreset, type MaterialMaps, type MaterialPreset } from "./procedural-materials.ts";
+import { deriveKey } from "./hash-kernels.ts";
 import { composeMaterial, normalizeMaterialRecipe, type LoadedMaterialGuide, type MaterialRecipe } from "./procedural-material-layers.ts";
 import { canonicalSha256, derivePresetDocument, presetSha256, type DerivedPresetDocument } from "./procedural-material-presets.ts";
 
@@ -25,12 +26,6 @@ export type SeedSource = { preset: MaterialPreset; recipe?: undefined } | { reci
 export type SeedGroup = "base" | `layer:${string}`;
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-/** FNV-1a of a group name, 32 bits. */
-function nameHash(name: string) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < name.length; i += 1) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193);
-  return h >>> 0;
-}
 const variantLabel = (label: string, index: number, layer?: string) => `${label.slice(0, 80)}, ${layer ? `${layer} ` : ""}seed variant ${index}`;
 const sourceId = (source: SeedSource) => (source.recipe ? source.recipe.id : source.preset.id);
 const seeded = (source: "noise" | "cells" | string) => source === "noise" || source === "cells";
@@ -41,11 +36,14 @@ export function seedGroups(source: SeedSource): SeedGroup[] {
   return ["base", ...layers.filter((l) => l.kind === "material" || l.mask.some((t) => seeded(t.source))).map((l): SeedGroup => `layer:${l.id}`)];
 }
 
-/** Variant `index`'s seed for a seed that is `seed` in the input (variant 0); `bits` 16 for mask-term seeds. */
+/**
+ * Variant `index`'s seed for a seed that is `seed` in the input (variant 0); `bits` 16 for mask-term seeds. It is the
+ * top `bits` of `deriveKey(seed, "asset-tooling/procedural-materials/variants", "<group>#<index>")` (#952).
+ */
 export function variantSeed(seed: number, group: string, index: number, bits: 16 | 32 = 32): number {
   if (index === 0) return seed;
-  const h = hash3(nameHash(group), index, seed);
-  return bits === 16 ? h & 0xffff : h;
+  const key = deriveKey(BigInt(seed >>> 0), `${PROCEDURAL_MATERIALS_GENERATOR}/variants`, `${group}#${index}`);
+  return Number(key >> BigInt(64 - bits));
 }
 
 export interface SeedVariant {
