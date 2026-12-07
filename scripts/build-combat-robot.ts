@@ -58,6 +58,12 @@ export const ROBOT_PARTS: readonly RobotPartType[] = [
   { key: "robot.mount-rail.20x40", kind: "rail", cells: [1, 2, 1], sockets: "TOP", variants: ["default"] },
   { key: "robot.mount-rail.20x80", kind: "rail", cells: [1, 4, 1], sockets: "TOP", variants: ["default"] },
   { key: "robot.adapter", kind: "adapter", cells: [1, 1, 1], sockets: "EXPOSED", variants: ["default"] },
+  { key: "robot.fuel-tank", kind: "fuel-tank", cells: [1, 1, 1], sockets: "TOP", variants: ["default"] },
+  { key: "robot.generator", kind: "generator", cells: [1, 1, 1], sockets: "NONE", variants: ["default"] },
+  { key: "robot.engine", kind: "engine", cells: [1, 2, 1], sockets: "NONE", variants: ["default"] },
+  { key: "robot.chassis.combustion.20x40x80", kind: "chassis", cells: [1, 2, 4], sockets: "ALL", variants: ["default"] },
+  { key: "robot.chassis.combustion.40x40x80", kind: "chassis", cells: [2, 2, 4], sockets: "ALL", variants: ["default"] },
+  { key: "robot.chassis.combustion.40x60x80", kind: "chassis", cells: [2, 3, 4], sockets: "ALL", variants: ["default"] },
 ];
 
 export type RobotJoint = { name: string; kind: string; node: string; parent?: string; origin: Vec3; axis: Vec3; movingSockets?: number[]; range?: [number, number] };
