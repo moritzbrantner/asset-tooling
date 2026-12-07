@@ -5,10 +5,37 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
-  MANUAL_RELEASES, ROLLING_RELEASES, blockingConsumers, changedReleaseFiles, pinnedVersion, plan, planEntry, releaseFiles, releaseSources, rollingRelease, staleReleaseFiles, staleVersions, touches, versionOf, type FetchFile,
+  MANUAL_RELEASES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, blockingConsumers, changedReleaseFiles, missingOrDifferent, pinnedVersion, plan, planEntry,
+  releaseFiles, releaseSources, retryableGhError, rollingRelease, staleReleaseFiles, staleVersions, touches, uploadBatches, versionOf, type FetchFile,
 } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
+
+describe("paced, checked release uploads (#982)", () => {
+  test("files go up in small batches, in order", () => {
+    const files = Array.from({ length: 457 }, (_, i) => `f${i}`);
+    const batches = uploadBatches(files);
+    expect(batches.length).toBe(Math.ceil(457 / UPLOAD_BATCH));
+    expect(batches.every((batch) => batch.length <= UPLOAD_BATCH)).toBe(true);
+    expect(batches.flat()).toEqual(files);
+  });
+
+  test("rate limits, server errors and dropped connections are retried; other errors are not", () => {
+    expect(retryableGhError("HTTP 403: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.")).toBe(true);
+    expect(retryableGhError("HTTP 429: Too Many Requests")).toBe(true);
+    expect(retryableGhError("HTTP 502: Bad Gateway (https://uploads.github.com/...)")).toBe(true);
+    expect(retryableGhError("read tcp: connection reset by peer")).toBe(true);
+    expect(retryableGhError("HTTP 422: Validation Failed (already_exists)")).toBe(false);
+    expect(retryableGhError("open /tmp/x.json: no such file or directory")).toBe(false);
+    expect(UPLOAD_BACKOFF_MS[0]).toBeGreaterThanOrEqual(60_000);
+  });
+
+  test("the read-back names every file the release lacks or holds other bytes for", () => {
+    const live = new Map<string, string | undefined>([["a.json", `sha256:${OLD}`], ["b.json", `sha256:${NEW}`], ["c.json", undefined]]);
+    const built = new Map([["a.json", NEW], ["b.json", NEW], ["c.json", OLD], ["d.json", OLD]]);
+    expect(missingOrDifferent(live, built)).toEqual(["a.json", "c.json", "d.json"]);
+  });
+});
 
 async function build() {
   const dir = await mkdtemp(path.join(os.tmpdir(), "publish-release-"));
