@@ -1,0 +1,12 @@
+{
+  "note": "#971: three sculpted, baked monsters, one material and one atlas each (base colour, normal, metallic-roughness; the skeleton's eye-lights an emissive map), four index-only levels per monster. Measured 3 materials, 10 KTX2 textures (14.3 MB of GPU texture memory) and a 17.1 MB download.",
+  "script": "scripts/build-greyhaven-monsters.ts",
+  "blender": true,
+  "lfs": false,
+  "ktx": true,
+  "budget": {
+    "materials": 3,
+    "textureMemoryMB": 15,
+    "downloadMB": 19
+  }
+}
