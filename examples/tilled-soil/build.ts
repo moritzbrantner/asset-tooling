@@ -7,7 +7,7 @@ import { canonicalJson } from "../../src/canonical.js";
 import { createAssetRef, type AssetRef } from "../../src/operations.js";
 import { resolveAssetObject, storeAssetObject } from "../../src/asset-store.js";
 import { encodeRgba8Image, RGBA8_IMAGE_MEDIA_TYPE } from "../../src/image-rgba8.js";
-import { executeSurfaceTextureRecipe, SURFACE_TEXTURE_PRESETS } from "../../src/surface-texture-recipes.js";
+import { shippedMaterialPreset, storeProceduralMaterial } from "../../src/procedural-material-assets.js";
 import { executeImageEncodePngOperation } from "../../src/image-codec-operations.js";
 import { executeTextureOrmPackOperation, executePbrMaterialBundleOperation } from "../../src/material-operations.js";
 import { executeGltfProductionImportOperation } from "../../src/gltf-production-operations.js";
@@ -16,7 +16,7 @@ import { exportAssetBundle, verifyAssetBundle, STATIC_ASSET_BUNDLE_PROFILE } fro
 import { writeIfChanged } from "../reconcile-file.js";
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../.."),directory=path.join(root,".artifacts/tilled-soil");
-const names=["soil-tilled-shallow","soil-tilled-deep","soil-tilled-crosswise"] as const;
+const names=["ground.soil.tilled.shallow","ground.soil.tilled.deep","ground.soil.tilled.crosswise"] as const;
 const cold=await mkdtemp(path.join(tmpdir(),"tilled-soil-example-"));
 const evidence:Record<string,unknown>={},meshes:Record<string,string>={},assets:AssetRef[]=[],entries:{key:string;variant:string}[]=[];
 await mkdir(directory,{recursive:true});
@@ -26,21 +26,21 @@ try {
     metadata:{source:"examples/tilled-soil/plane.gltf",units:"meters",purpose:"material-review-quad"}})).asset;
   const master=createAssetRef((await executeGltfProductionImportOperation(root,{inputs:{source},parameters:{policy:{requireNormals:true,maxTriangles:2}}})).outputs.output);
   for(const name of names) {
-    const recipe=SURFACE_TEXTURE_PRESETS[name],result=await executeSurfaceTextureRecipe(root,recipe);
-    assert.deepEqual(await executeSurfaceTextureRecipe(cold,recipe),result);
+    const preset=await shippedMaterialPreset(name),result=await storeProceduralMaterial(root,preset);
+    assert.deepEqual(await storeProceduralMaterial(cold,preset),result);
     const pngs:Record<string,AssetRef>={};
     for(const [channel,image] of Object.entries(result.outputs)) {
       const png=createAssetRef((await executeImageEncodePngOperation(root,{inputs:{source:image},parameters:{compressionLevel:9}})).outputs.output);
       await writeIfChanged(path.join(directory,`${name}-${channel}.png`),await resolveAssetObject(root,png));pngs[channel]=png;
     }
     const constant=async(value:number,field:string)=>{
-      const pixels=Buffer.alloc(recipe.width*recipe.height*4,value);for(let i=3;i<pixels.length;i+=4)pixels[i]=255;
-      return (await storeAssetObject(root,{kind:"image",mediaType:RGBA8_IMAGE_MEDIA_TYPE,bytes:encodeRgba8Image({width:recipe.width,height:recipe.height,pixels}),
+      const pixels=Buffer.alloc(preset.size*preset.size*4,value);for(let i=3;i<pixels.length;i+=4)pixels[i]=255;
+      return (await storeAssetObject(root,{kind:"image",mediaType:RGBA8_IMAGE_MEDIA_TYPE,bytes:encodeRgba8Image({width:preset.size,height:preset.size,pixels}),
         metadata:{field,scalarEncoding:"unorm8",channelColorSpace:"linear",value}})).asset;
     };
     const ao=await constant(255,"neutral-unoccluded"),metallic=await constant(0,"dielectric-metallic");
     const orm=createAssetRef((await executeTextureOrmPackOperation(root,{inputs:{"ambient-occlusion":ao,roughness:result.outputs.roughness!,metallic}})).outputs.output);
-    const material=createAssetRef((await executePbrMaterialBundleOperation(root,{inputs:{"base-color":result.outputs.color!,normal:result.outputs.normal!,orm},parameters:{normalYAxis:"negative"}})).outputs.output);
+    const material=createAssetRef((await executePbrMaterialBundleOperation(root,{inputs:{"base-color":result.outputs.color!,normal:result.outputs.normal!,orm},parameters:{normalYAxis:"positive"}})).outputs.output);
     const invocation={inputs:{source:master,material,"base-color":result.outputs.color!,normal:result.outputs.normal!,orm},parameters:{
       materialName:"soil-surface",baseColorFactor:[1,1,1,1],texCoord:0,sampler:{magFilter:"linear",minFilter:"linear",wrapS:"repeat",wrapT:"repeat"},
       alpha:{mode:"OPAQUE"},normalScale:1,roughnessFactor:1,metallicFactor:1,occlusionStrength:1}};

@@ -59,7 +59,7 @@ async function fixture(t:TestContext) {
   const source=(await storeAssetObject(root,{bytes:materialGlb(),kind:"scene",mediaType:"model/gltf-binary",metadata:{license:"CC0-1.0",sourceId:"independent.paint"}})).asset;
   const image=async(pixels:Buffer,linear=false)=>(await storeAssetObject(root,{bytes:(linear?encodeLinearRgba8Image:encodeRgba8Image)({width:2,height:1,pixels}),kind:"image",mediaType:linear?LINEAR_RGBA8_IMAGE_MEDIA_TYPE:RGBA8_IMAGE_MEDIA_TYPE})).asset;
   const baseColor=await image(colors),normal=await image(normals),packed=await image(orm,true);
-  const material=createAssetRef((await executePbrMaterialBundleOperation(root,{parameters:{normalYAxis:"negative"},inputs:{"base-color":baseColor,normal,orm:packed}})).outputs.output);
+  const material=createAssetRef((await executePbrMaterialBundleOperation(root,{parameters:{normalYAxis:"positive"},inputs:{"base-color":baseColor,normal,orm:packed}})).outputs.output);
   return {root,invocation:{parameters:controls,inputs:{source,material,"base-color":baseColor,normal,orm:packed}},source,material,image};
 }
 async function decodedPixels(root:string,bytes:Uint8Array) {
@@ -88,7 +88,7 @@ test("complete PBR finishing preserves source geometry and unrelated meaning whi
   assert.deepEqual(after.getRoot().listNodes().map(n=>[n.getName(),n.getWorldTranslation()]),before.getRoot().listNodes().map(n=>[n.getName(),n.getWorldTranslation()]));
   const paint=after.getRoot().listMaterials()[0]!,keep=after.getRoot().listMaterials()[1]!;
   assert.deepEqual(await decodedPixels(root,paint.getBaseColorTexture()!.getImage()!),colors);
-  assert.deepEqual(await decodedPixels(root,paint.getNormalTexture()!.getImage()!),Buffer.from([128,191,255,255,32,55,240,255]));
+  assert.deepEqual(await decodedPixels(root,paint.getNormalTexture()!.getImage()!),normals,"a +Y bundle normal is embedded as it is");
   assert.deepEqual(await decodedPixels(root,paint.getMetallicRoughnessTexture()!.getImage()!),orm);
   assert.equal(paint.getOcclusionTexture(),paint.getMetallicRoughnessTexture(),"one ORM image supplies both native slots");
   assert.deepEqual([paint.getNormalScale(),paint.getMetallicFactor(),paint.getRoughnessFactor(),paint.getOcclusionStrength(),paint.getAlphaMode(),paint.getAlphaCutoff()],[.7,.8,.6,.5,"MASK",.4]);
@@ -161,7 +161,7 @@ test("one roughness edit invalidates the bundle while unrelated encoded maps rec
   const stable=[createAssetRef(original.baseColor),createAssetRef(original.normal)];
   const mtimes=await Promise.all(stable.map(a=>stat(path.join(root,assetObjectPortablePath(a))).then(s=>s.mtimeMs)));
   const changedOrm=await image(Buffer.from([255,150,0,255,99,150,35,255]),true);
-  const material=createAssetRef((await executePbrMaterialBundleOperation(root,{parameters:{normalYAxis:"negative"},inputs:{"base-color":invocation.inputs["base-color"],normal:invocation.inputs.normal,orm:changedOrm}})).outputs.output);
+  const material=createAssetRef((await executePbrMaterialBundleOperation(root,{parameters:{normalYAxis:"positive"},inputs:{"base-color":invocation.inputs["base-color"],normal:invocation.inputs.normal,orm:changedOrm}})).outputs.output);
   const edit={...invocation,inputs:{...invocation.inputs,material,orm:changedOrm}},changed=await executeGltfPbrMaterialOperation(root,edit);
   assert.notEqual(createAssetRef(changed.outputs.output).sha256,createAssetRef(first.outputs.output).sha256);
   const encoded=changed.observations.encodedTextures;assert.ok(encoded && typeof encoded==="object" && !Array.isArray(encoded));

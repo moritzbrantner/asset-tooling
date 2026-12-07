@@ -5,8 +5,8 @@ from PIL import Image, ImageDraw
 root = Path(__file__).resolve().parent.parent / ".artifacts"
 ids = ("rounded", "angular", "flat", "boulder")
 rows = (("Base-color finishing / original PBR factors", root / "rock-materials" / "gray"),
-        ("Complete grainy set / declared normal + roughness / neutral AO + dielectric metallic", root / "rock-pbr" / "rock-grainy"),
-        ("Complete layered set / same geometry / changed surface channels", root / "rock-pbr" / "rock-layered"))
+        ("Complete grainy set / declared normal + roughness / neutral AO + dielectric metallic", root / "rock-pbr" / "stone.rock.grainy"),
+        ("Complete layered set / same geometry / changed surface channels", root / "rock-pbr" / "stone.slate.layered"))
 canvas = Image.new("RGB", (1104, 980), "#eeeae4")
 draw = ImageDraw.Draw(canvas)
 for row, (label, directory) in enumerate(rows):

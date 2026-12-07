@@ -10,7 +10,7 @@ import {executeInstanceExclusionMaskOperation} from "asset-tooling/operations/in
 import {parseInstanceSet,INSTANCE_SET_MICRO_SCALE} from "asset-tooling/instance-set";
 import {encodeRgba8Image,RGBA8_IMAGE_MEDIA_TYPE} from "asset-tooling/image/rgba8";
 import {executeImageEncodePngOperation} from "asset-tooling/operations/image/codecs";
-import {executeScalarColorRampOperation} from "asset-tooling/recipes/surface-textures";
+import {executeScalarColorRampOperation} from "../../src/image-color-ramp-operations.js";
 import {createGltfImportOperationBuildIdentity} from "asset-tooling/operations/processing/gltf";
 import {prepareRenderDerivativeRecipe,readRenderDerivativeRecipeSource,RENDER_DERIVATIVE_PRESETS} from "asset-tooling/recipes/render-derivatives";
 import {exportAssetBundle,verifyAssetBundle,STATIC_ASSET_BUNDLE_PROFILE} from "asset-tooling/operations/bundle";

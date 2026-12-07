@@ -8,8 +8,18 @@ import { RGBA8_IMAGE_MEDIA_TYPE } from "./image-rgba8.js";
 import { LEAF_ARTWORK_PRESETS } from "./leaf-artwork-recipes.js";
 import { MEDIEVAL_CHARACTER_RECIPES } from "./medieval-character-kit.js";
 import { ROCK_PRESETS } from "./rock-recipes.js";
-import { SURFACE_APPEARANCE_PRESETS } from "./surface-appearance-recipes.js";
-import { SURFACE_TEXTURE_PRESETS } from "./surface-texture-recipes.js";
+import { MATERIAL_APPEARANCE_PRESETS } from "./material-appearances.js";
+
+/**
+ * The tileable procedural material presets the gallery previews (#955): the 256 px presets that replaced the
+ * surface-texture recipes. Each is examples/procedural-materials/presets/<id>.json.
+ */
+export const GALLERY_MATERIAL_PRESETS = Object.freeze([
+  "ground.soil.fine", "ground.soil.coarse", "ground.soil.raked", "ground.soil.tilled.shallow", "ground.soil.tilled.deep", "ground.soil.tilled.crosswise",
+  "stone.rock.smooth", "stone.rock.grainy", "stone.slate.layered", "wood.grain.long", "wood.grain.short", "wood.grain.cross",
+  "paper.fine", "paper.coarse", "paper.fibres", "wood.bark.ridged", "wood.bark.deep", "wood.bark.fine",
+  "ground.grass.short", "ground.grass.dense", "ground.grass.windswept", "ground.sand.fine", "ground.sand.rippled.fine", "ground.sand.coarse",
+]);
 import { TRANSITION_TILE_PRESET } from "./transition-tile-recipes.js";
 import { TREE_PRESETS } from "./tree-recipes.js";
 import { WHEAT_PRESETS } from "./wheat-recipes.js";
@@ -138,20 +148,20 @@ export function createGeneratedGalleryAssets() {
       purpose: "Modular fence piece with declared connection ports.",
       tags: ["environment", "modular", "three-d"],
     }),
-    ...presetAssets(SURFACE_TEXTURE_PRESETS, {
-      prefix: "surface",
+    ...presetAssets(Object.fromEntries(GALLERY_MATERIAL_PRESETS.map((id) => [id, id])), {
+      prefix: "material",
       kind: "texture",
       mediaType: RGBA8_IMAGE_MEDIA_TYPE,
-      recipe: "asset-tooling/recipes/surface-textures",
-      purpose: "Deterministic editable surface-texture preset.",
+      recipe: "asset-tooling/recipes/procedural-materials",
+      purpose: "Deterministic editable procedural material preset.",
       tags: ["material", "procedural", "texture", "two-d"],
     }),
-    ...SURFACE_APPEARANCE_PRESETS.soilMoisture.states.map((state) => recipeAsset({
-      id: `surface.soil-moisture.${state.id}`,
+    ...MATERIAL_APPEARANCE_PRESETS.soilMoisture.states.map((state) => recipeAsset({
+      id: `material.soil-moisture.${state.id}`,
       title: `Soil Moisture — ${titleCase(state.id)}`,
       kind: "texture",
       mediaType: RGBA8_IMAGE_MEDIA_TYPE,
-      recipe: "asset-tooling/recipes/surface-appearances",
+      recipe: "asset-tooling/recipes/material-appearances",
       purpose: "Named soil-moisture appearance sharing one verified relief.",
       tags: ["material", "soil", "state", "texture", "two-d"],
     })),

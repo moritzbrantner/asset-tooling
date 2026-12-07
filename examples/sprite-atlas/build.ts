@@ -8,8 +8,8 @@ import { createAssetRef, type AssetRef } from "../../src/operations.js";
 import { executeSpriteAtlasOperation } from "../../src/sprite-atlas-operations.js";
 import { createProceduralCircleSdfOperationBuildIdentity, createProceduralRoundedRectSdfOperationBuildIdentity,
   executeProceduralCircleSdfOperation, executeProceduralRoundedRectSdfOperation } from "../../src/procedural-shape-operations.js";
-import { createImageLevelsOperationBuildIdentity, executeImageLevelsOperation } from "../../src/image-filter-operations.js";
-import { createScalarColorRampOperationBuildIdentity, executeScalarColorRampOperation } from "../../src/surface-texture-recipes.js";
+import { createImageLevelsOperationBuildIdentity, executeImageLevelsOperation } from "../../src/image-color-ramp-operations.js";
+import { createScalarColorRampOperationBuildIdentity, executeScalarColorRampOperation } from "../../src/image-color-ramp-operations.js";
 import { createImageMaskApplyOperationBuildIdentity, executeImageMaskApplyOperation } from "../../src/image-advanced-operations.js";
 import { createImageEncodePngOperationBuildIdentity, executeImageEncodePngOperation } from "../../src/image-codec-operations.js";
 import { writeIfChanged } from "../reconcile-file.js";

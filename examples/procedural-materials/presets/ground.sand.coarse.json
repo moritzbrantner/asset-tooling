@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.sand.coarse","label":"Coarse sand","family":"ground","seed":42,"size":256,"metresPerTile":2,"params":{"kind":"sand","colour":"#c8b080","roughness":0.86,"pebbles":0.5,"pebbleCells":32,"normalStrength":1.1}}

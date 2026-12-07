@@ -15,6 +15,10 @@ import {
 import { captureToolIdentity } from "./tool.js";
 
 const VERSION = "1";
+// Seeded noise and Voronoi hash with hash-kernels v1 since #955 (src/hash-lattice.ts): version 2. Version 1 hashed with
+// FNV-1a and an ad-hoc avalanche and is gone.
+const SEEDED_VERSION = "2";
+const versionOf = (id: string) => (id === "image.procedural.noise" || id === "image.procedural.voronoi" ? SEEDED_VERSION : VERSION);
 const MAX_DIMENSION = 4096;
 const SEED_PATTERN = /^(0|[1-9][0-9]*)$/;
 
@@ -36,10 +40,10 @@ const OPERATION_REGISTRY = createAssetOperationRegistry([
   {
     schemaVersion: 1,
     id: "image.procedural.noise",
-    version: VERSION,
+    version: SEEDED_VERSION,
     label: "Generate seeded image noise",
     description:
-      "Generate deterministic coordinate-hashed grayscale or RGB white noise into canonical RGBA8 pixels.",
+      "Generate deterministic grayscale or RGB white noise, each texel hashed by hash-kernels v1 cellHash2 of the seed's derived key, into canonical RGBA8 pixels.",
     category: "procedural.image",
     inputs: [],
     outputs: [outputPort],
@@ -121,10 +125,10 @@ const OPERATION_REGISTRY = createAssetOperationRegistry([
   {
     schemaVersion: 1,
     id: "image.procedural.voronoi",
-    version: VERSION,
+    version: SEEDED_VERSION,
     label: "Generate seeded Voronoi field",
     description:
-      "Generate a deterministic jittered-cell Voronoi field as seeded cell colors or clamped nearest-feature distance.",
+      "Generate a deterministic jittered-cell Voronoi field, its points and colors hashed by hash-kernels v1, as seeded cell colors or clamped nearest-feature distance.",
     category: "procedural.image",
     inputs: [],
     outputs: [outputPort],
@@ -145,7 +149,7 @@ const OPERATION_REGISTRY = createAssetOperationRegistry([
 
 export const PROCEDURAL_IMAGE_NOISE_OPERATION = OPERATION_REGISTRY.get(
   "image.procedural.noise",
-  VERSION,
+  SEEDED_VERSION,
 );
 export const PROCEDURAL_IMAGE_GRADIENT_OPERATION = OPERATION_REGISTRY.get(
   "image.procedural.gradient",
@@ -157,7 +161,7 @@ export const PROCEDURAL_IMAGE_PATTERN_OPERATION = OPERATION_REGISTRY.get(
 );
 export const PROCEDURAL_IMAGE_VORONOI_OPERATION = OPERATION_REGISTRY.get(
   "image.procedural.voronoi",
-  VERSION,
+  SEEDED_VERSION,
 );
 export const PROCEDURAL_IMAGE_OPERATIONS = OPERATION_REGISTRY.list();
 
@@ -304,10 +308,10 @@ function assertRoot(root) {
 
 function algorithm(operation) {
   const values = {
-    "image.procedural.noise": "fnv1a32-coordinate-avalanche-rgba8-v1",
+    "image.procedural.noise": "hash-kernels-v1-cellhash2-rgba8-v2",
     "image.procedural.gradient": "rgba8-endpoint-linear-rational-v1",
     "image.procedural.pattern": "two-color-integer-grid-pattern-v1",
-    "image.procedural.voronoi": "fnv1a32-jittered-cellular-nearest-v1",
+    "image.procedural.voronoi": "hash-kernels-v1-jittered-cellular-nearest-v2",
   };
   return values[operation.id];
 }
@@ -316,7 +320,7 @@ async function implementationIdentity(operation) {
   const seeded = ["image.procedural.noise", "image.procedural.voronoi"].includes(operation.id);
   return {
     id: `builtin.${operation.id}`,
-    version: VERSION,
+    version: versionOf(operation.id),
     algorithm: algorithm(operation),
     pixelFormat: "rgba8",
     colorSpace: "srgb",

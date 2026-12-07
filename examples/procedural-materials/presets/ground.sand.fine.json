@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.sand.fine","label":"Fine sand","family":"ground","seed":42,"size":256,"metresPerTile":2,"params":{"kind":"sand","colour":"#c8b080","roughness":0.86,"pebbles":0,"ripples":0,"normalStrength":0.6}}

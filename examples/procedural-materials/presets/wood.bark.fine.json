@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"wood.bark.fine","label":"Finely furrowed bark","family":"wood","seed":42,"size":256,"metresPerTile":1.5,"params":{"pattern":"bark","colour":"#5e4c3c","roughness":0.87,"furrows":24,"contrast":0.55,"normalStrength":0.9}}

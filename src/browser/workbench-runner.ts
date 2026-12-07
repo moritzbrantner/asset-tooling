@@ -1,6 +1,6 @@
 // Worker runner shared by the Pages workbenches (#127): one Web Worker with at most one running and one waiting
 // job. A newer job replaces the waiting one before it starts, and only the latest job's result reaches the page.
-import { LatestRequest } from "./texture-workbench-state.js";
+import { LatestRequest } from "./workbench-state.js";
 
 export type WorkbenchReply = { id: number; ok: boolean; error?: string };
 

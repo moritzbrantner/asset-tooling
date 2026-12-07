@@ -1,6 +1,6 @@
 # Apply existing PBR sets to static GLBs
 
-`asset-tooling/operations/processing/gltf-pbr` exposes `scene.material.pbr@2`. It applies the existing `material.pbr.bundle@1` reference document and its three canonical source maps to one named native material. It reuses glTF Transform, Khronos validation, the PNG codec, channel processors and the content-addressed store. It creates no parallel material format or geometry algorithm.
+`asset-tooling/operations/processing/gltf-pbr` exposes `scene.material.pbr@2`. It applies the existing `material.pbr.bundle@2` reference document and its three canonical source maps to one named native material. It reuses glTF Transform, Khronos validation, the PNG codec, channel processors and the content-addressed store. It creates no parallel material format or geometry algorithm.
 
 ```ts
 import { executeGltfPbrMaterialOperation } from "asset-tooling/operations/processing/gltf-pbr";
@@ -20,7 +20,7 @@ const result = await executeGltfPbrMaterialOperation(absoluteObjectStoreRoot, {
 
 This first finishing profile requires all three maps. The existing general PBR bundle still accepts subsets; a partial bundle is diagnosed before this operation writes. Input AssetRefs must exactly match the bundle's hashes, byte lengths and container types. `parsePbrMaterialDocument` admits the existing v1 shape, requires conventions to correspond to its map references and rejects unknown channel interpretations. Source bytes, bundle and maps are verified before PNG conversion or new objects are stored.
 
-Base color uses sRGB sampling. Tangent-space normal XYZ and ORM are data. Negative-Y normal input becomes positive-Y by composing existing channel extraction, inversion convolution and recombination: only green changes from G to 255−G. Positive-Y input passes unchanged. Original source pixels remain intact. Both data maps must be opaque. The operation assigns the ORM image to the native metallic/roughness slot: red AO, green roughness, blue metallic. It fills the occlusion slot with the same image only when `occlusionStrength` is given, or when the source already packed occlusion into the ORM image it replaces (then keeping the source strength). It never invents those values from unrelated noise or color. Explicit native factors multiply their corresponding texture channels.
+Base color uses sRGB sampling. Tangent-space normal XYZ and ORM are data. The bundle's normal is +Y up the image, as glTF expects (`material.pbr.bundle@2` takes no other, #955), and is encoded as it is. Original source pixels remain intact. Both data maps must be opaque. The operation assigns the ORM image to the native metallic/roughness slot: red AO, green roughness, blue metallic. It fills the occlusion slot with the same image only when `occlusionStrength` is given, or when the source already packed occlusion into the ORM image it replaces (then keeping the source strength). It never invents those values from unrelated noise or color. Explicit native factors multiply their corresponding texture channels.
 
 The PNG encoder's compatible `image.encode.png@1` port now also admits the existing canonical linear RGBA8 container. Its implementation version 3 encodes both container types without a transfer: raw data values are never gamma-adjusted. `sourceColorSpace` and the source hash accompany PNG refs. The unchanged standard decode operation returns its existing sRGB container; consumers retain channel sampling meaning from the material contract. Square pixel aspect and bounded FFmpeg probes/processes remain enforced.
 
@@ -34,15 +34,14 @@ Build identity includes every original input, normalized control, glTF/validator
 
 ## Actual rock example
 
-Run the existing rock and surface examples first, then:
+Run the existing rock example first, then:
 
 ```bash
 ASSET_TOOLING_BLENDER=/absolute/path/to/blender bun examples/rocks/build.ts
-bun examples/surface-textures/build.ts
 bun examples/rock-pbr/build.ts
 ```
 
-The maintained example reads explicit saved master and surface inventories, builds grainy/layered sets, uses declared neutral unoccluded AO and dielectric metallic constants, and derives eight GLBs. Material finishing runs zero geometry generators. Each output is compared with a separate cold object store and its master attributes. Both sets package through `static-glb-png-v1` and undergo non-mutating package verification. The example records source refs, builds/results, map PNGs, resource counts and package evidence under ignored `.artifacts/rock-pbr/`.
+The maintained example reads the explicit saved master inventory, builds grainy-rock and layered-sandstone sets from the shipped `stone.rock.grainy` and `stone.slate.layered` [procedural materials](procedural-materials.md#as-asset-objects), uses declared neutral unoccluded AO and dielectric metallic constants, and derives eight GLBs. Material finishing runs zero geometry generators. Each output is compared with a separate cold object store and its master attributes. Both sets package through `static-glb-png-v1` and undergo non-mutating package verification. The example records source refs, builds/results, map PNGs, resource counts and package evidence under ignored `.artifacts/rock-pbr/`.
 
 Use the existing `scripts/render-rock-family.py` for each set, then `python scripts/rock-pbr-review.py` to compare their actual fixed-view native renders with the base-color example. This is artifact inspection, not game/browser camera acceptance. The ordinary fixture independently authors GLB geometry and compares decoded map bytes, preserved attributes/hierarchy, shared image/ORM semantics, unchanged files, cold replay and invalid dependencies/controls. A roughness-only edit keeps base-color/normal PNG identities and mtimes, changes the declared ORM/bundle, and matches an independent cold result. Reapplying the same set to an already finished source reuses all three native images and reproduces the same GLB bytes. The Blender rock lane additionally checks finite, unit, orthogonal tangent frames and exact generation replay.
 

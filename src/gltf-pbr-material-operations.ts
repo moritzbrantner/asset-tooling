@@ -9,11 +9,9 @@ import { captureToolIdentity } from "./tool.js";
 import { createAssetOperationDescriptor, createAssetOperationBuildIdentity, createAssetRef, normalizeAssetOperationResult,
   type AssetRef } from "./operations.js";
 import { PBR_MATERIAL_MEDIA_TYPE, parsePbrMaterialDocument } from "./material-operations.js";
-import { RGBA8_IMAGE_MEDIA_TYPE, parseRgba8Image, encodeRgba8Image, type Rgba8Image } from "./image-rgba8.js";
+import { RGBA8_IMAGE_MEDIA_TYPE, parseRgba8Image, type Rgba8Image } from "./image-rgba8.js";
 import { LINEAR_RGBA8_IMAGE_MEDIA_TYPE, parseLinearRgba8Image } from "./image-linear-rgba8.js";
 import { IMAGE_ENCODE_PNG_OPERATION, executeImageEncodePngOperation, probeImageCodecImplementation } from "./image-codec-operations.js";
-import { extractRgba8Channel, combineRgba8Channels } from "./image-channels.js";
-import { convolveRgba8 } from "./image-convolution.js";
 import { GLTF_BASE_COLOR_OPERATION, GLTF_MIN_FILTERS, gltfSamplerSchema, normalizeGltfMaterialFields, normalizeGltfSampler, selectNamedGltfMaterial, applyGltfSampler,
   type GltfMaterialFields, type GltfMinFilter, type GltfSampler } from "./gltf-material-operations.js";
 import { checkStaticGltfAccessorBudget, parseCheckedGltfBytes, validateGltf, gltfSummary } from "./gltf-processing.js";
@@ -100,21 +98,8 @@ export async function executeGltfPbrMaterialOperation(root:string,invocation:Inv
   const encoded:Partial<Record<Role,AssetRef>>={},textures:Partial<Record<Role,Texture>>={};
   let imagesAdded=0,imagesReused=0;
   for(const role of ROLES) {
-    let input=refs[role];
-    if(role==="normal") {
-      const axis=doc.conventions.normal!.yAxis;
-      switch(axis) {
-        case "negative": {
-          const image=images.normal,green=convolveRgba8(extractRgba8Channel(image,"green"),{width:1,height:1,weights:[-1],divisor:1,bias:255});
-          const positive=combineRgba8Channels({red:extractRgba8Channel(image,"red"),green,blue:extractRgba8Channel(image,"blue"),alpha:extractRgba8Channel(image,"alpha")});
-          input=(await storeAssetObject(root,{bytes:encodeRgba8Image(positive),kind:"image",mediaType:RGBA8_IMAGE_MEDIA_TYPE,
-            metadata:{operation:"scene.material.pbr",sourceSha256:refs.normal.sha256,materialSha256:bundle.sha256,normalYAxis:"positive",channelColorSpace:"linear"}})).asset;
-          break;
-        }
-        case "positive": break;
-        default: {const unreachable:never=axis;throw new Error(`Unsupported normal axis: ${unreachable}`);}
-      }
-    }
+    // A material bundle's normal is +Y up the image, as glTF expects (material.pbr.bundle@2, #955): it is encoded as it is.
+    const input=refs[role];
     const png=createAssetRef((await executeImageEncodePngOperation(root,{inputs:{source:input},parameters:{compressionLevel:9},runtime:prepared.codec.runtime})).outputs.output);
     const bytes=await resolveAssetObject(root,png);encoded[role]=png;
     const existing=document.getRoot().listTextures().find(t=>t.getMimeType()==="image/png" && t.getImage() && sha256Bytes(t.getImage()!)===png.sha256);

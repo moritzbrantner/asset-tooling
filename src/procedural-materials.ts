@@ -1,5 +1,5 @@
 // Procedural material textures (#860): seeded, parameterised generators for the material families the games use
-// (woven cloth, leather, metal, wood, stone, ground and roof shingles or slates), as tileable base colour, normal, roughness, metallic and height.
+// (woven cloth, leather, metal, wood, stone, ground, roof shingles or slates and paper), as tileable base colour, normal, roughness, metallic and height.
 // Contract: docs/procedural-materials.md.
 //
 // The module is pure: no Node or DOM imports, so the headless build (scripts/build-procedural-material.ts) and the
@@ -22,8 +22,8 @@ export const PROCEDURAL_MATERIAL_PRESET_SCHEMA = "procedural-material-preset-v1"
 export const MATERIAL_SIZES = [128, 256, 512, 1024, 2048] as const;
 export type MaterialSize = (typeof MATERIAL_SIZES)[number];
 
-export type MaterialFamily = "cloth" | "leather" | "metal" | "wood" | "stone" | "ground" | "roof";
-export const MATERIAL_FAMILIES: readonly MaterialFamily[] = ["cloth", "leather", "metal", "wood", "stone", "ground", "roof"];
+export type MaterialFamily = "cloth" | "leather" | "metal" | "wood" | "stone" | "ground" | "roof" | "paper";
+export const MATERIAL_FAMILIES: readonly MaterialFamily[] = ["cloth", "leather", "metal", "wood", "stone", "ground", "roof", "paper"];
 export type ParamValue = number | string;
 
 interface ParamBase { key: string; label: string; help: string; /** Only these values of the family's `pattern` parameter use it. */ only?: readonly string[] }
@@ -36,8 +36,8 @@ export interface FamilySpec {
   id: MaterialFamily;
   label: string;
   description: string;
-  /** Who would consume a released layer: the garment library's texture arrays, terrain layers or scenery kits. */
-  consumer: "garment" | "terrain" | "scenery";
+  /** Who would consume a released layer: the garment library's texture arrays, terrain layers, scenery kits or 2D interface art. */
+  consumer: "garment" | "terrain" | "scenery" | "interface";
   /** The garment library family whose array a layer would join; its base colour then ships as neutral shading. */
   garmentFamily?: "cloth" | "leather" | "metal";
   /** The choice parameter that selects a sub-pattern, if any; other parameters may apply only to some of its values. */
@@ -148,20 +148,20 @@ export const MATERIAL_FAMILY_SPECS: Readonly<Record<MaterialFamily, FamilySpec>>
   },
   ground: {
     id: "ground", label: "Ground", consumer: "terrain", pattern: "kind", defaultSize: 512, defaultMetresPerTile: 2,
-    description: "Dirt, grass over soil, gravel, rippled sand, moss cushions or snow, with pebbles and moisture.",
+    description: "Dirt, grass over soil, gravel, rippled sand, moss cushions, snow or tilled soil in ploughed rows, with pebbles and moisture.",
     params: [
-      choice("kind", "Kind", ["dirt", "grass", "gravel", "sand", "moss", "snow"], "grass", "Dirt, grass, gravel, sand, moss or snow."),
+      choice("kind", "Kind", ["dirt", "grass", "gravel", "sand", "moss", "snow", "tilled"], "grass", "Dirt, grass, gravel, sand, moss, snow or tilled soil."),
       n("cover", "Cover", 0, 1, .01, .8, "Grass or moss coverage, or gravel density.", ["grass", "gravel", "moss"]),
       n("blades", "Blade cells per tile", 16, 256, 1, 48, "Grass blade density.", ["grass"]),
       n("bladeLength", "Blade length", .2, 1, .01, .55, "Blade length in blade cells.", ["grass"]),
       n("lean", "Lean", 0, 1, .01, .4, "How much the blades lean one way.", ["grass"]),
       n("patches", "Patchiness", 0, 1, .01, .5, "Thinner, drier patches across the tile.", ["grass", "moss"]),
       n("dryness", "Dryness", 0, 1, .01, .2, "Straw-coloured dry blades, or browned moss.", ["grass", "moss"]),
-      n("pebbles", "Pebbles", 0, 1, .01, .3, "Pebbles in the soil.", ["dirt", "grass", "sand"]),
-      n("pebbleCells", "Pebble cells per tile", 4, 64, 1, 24, "Pebble (or gravel stone) density.", ["dirt", "grass", "gravel", "sand"]),
+      n("pebbles", "Pebbles", 0, 1, .01, .3, "Pebbles in the soil.", ["dirt", "grass", "sand", "tilled"]),
+      n("pebbleCells", "Pebble cells per tile", 4, 64, 1, 24, "Pebble (or gravel stone) density.", ["dirt", "grass", "gravel", "sand", "tilled"]),
       n("clumps", "Cushions per tile", 4, 64, 1, 16, "Moss cushions across the tile; dark crevices run between them.", ["moss"]),
-      n("ripples", "Ripples", 0, 1, .01, 0, "Wind ripples.", ["sand"]),
-      n("rippleCount", "Ripples per tile", 1, 32, 1, 10, "Ripple crests across the tile.", ["sand"]),
+      n("ripples", "Ripples or furrows", 0, 1, .01, 0, "Wind ripples (sand) or the depth of the furrows (tilled).", ["sand", "tilled"]),
+      n("rippleCount", "Ripples or furrows per tile", 1, 32, 1, 10, "Ripple crests, or ploughed ridges, across the tile.", ["sand", "tilled"]),
       n("moisture", "Moisture", 0, 1, .01, .2, "Darker, smoother wet ground."),
       c("colour", "Soil colour", "#6a5238", "Soil, sand or snow colour (sRGB)."),
       c("plantColour", "Plant colour", "#5d7a35", "Grass or moss colour (sRGB).", ["grass", "moss"]),
@@ -192,6 +192,21 @@ export const MATERIAL_FAMILY_SPECS: Readonly<Record<MaterialFamily, FamilySpec>>
       normalStrength(1),
     ],
   },
+  paper: {
+    id: "paper", label: "Paper", consumer: "interface", defaultSize: 256, defaultMetresPerTile: .3,
+    description: "A sheet of paper: fine pulp grain, cloudy thickness and long fibres laid along the sheet (#955).",
+    params: [
+      n("grainCells", "Grain cells per tile", 4, 256, 1, 96, "Pulp grain density."),
+      n("grain", "Grain", 0, 1, .01, .4, "Strength of the fine pulp grain."),
+      n("fibres", "Fibres", 0, 1, .01, .2, "Long fibres laid along the tile's u axis."),
+      n("fibreCount", "Fibres per tile", 8, 256, 1, 64, "Fibre density across the tile."),
+      n("mottle", "Mottle", 0, 1, .01, .3, "Cloudy, uneven sheet thickness."),
+      n("mottleScale", "Mottle per tile", 1, 32, 1, 4, "Cloud patches across the tile."),
+      c("colour", "Colour", "#ede8dd", "Paper colour (sRGB)."),
+      n("roughness", "Roughness", .5, 1, .01, .92, "Mean roughness."),
+      normalStrength(.3),
+    ],
+  },
 };
 
 /** A parameter preset: everything the headless build needs to reproduce a material. */
@@ -205,14 +220,20 @@ export interface MaterialPreset {
   size: MaterialSize;
   /** One repeat covers this many metres (garments: of `TEXCOORD_0`; ground and scenery: of the surface). */
   metresPerTile: number;
+  /**
+   * Quarter turns of the pattern (#955), present only when not 0, so a preset without one keeps its identity. Turn 1
+   * samples the pattern at (v, 1 − u): rows along the tile's u axis become columns along v.
+   */
+  turn?: MaterialTurn;
   params: Record<string, ParamValue>;
 }
+export type MaterialTurn = 1 | 2 | 3;
 
 export class MaterialPresetError extends Error {
   constructor(message: string, readonly field?: string) { super(message); }
 }
 
-const PRESET_KEYS = ["schema", "id", "label", "family", "seed", "size", "metresPerTile", "params"];
+const PRESET_KEYS = ["schema", "id", "label", "family", "seed", "size", "metresPerTile", "turn", "params"];
 
 /** The parameter applies to this preset's pattern (always, for a family without patterns). */
 export function paramApplies(spec: FamilySpec, param: ParamSpec, params: Record<string, ParamValue>): boolean {
@@ -249,6 +270,8 @@ export function normalizeMaterialPreset(raw: unknown): MaterialPreset {
   if (typeof size !== "number" || !(MATERIAL_SIZES as readonly number[]).includes(size)) throw new MaterialPresetError(`size is one of ${MATERIAL_SIZES.join(", ")}`, "size");
   const metresPerTile = value.metresPerTile ?? spec.defaultMetresPerTile;
   if (typeof metresPerTile !== "number" || !Number.isFinite(metresPerTile) || metresPerTile < .01 || metresPerTile > 64) throw new MaterialPresetError("metresPerTile is 0.01–64", "metresPerTile");
+  const turn = value.turn ?? 0;
+  if (typeof turn !== "number" || !Number.isInteger(turn) || turn < 0 || turn > 3) throw new MaterialPresetError("turn is a whole number of quarter turns, 0–3", "turn");
   const rawParams = value.params ?? {};
   if (typeof rawParams !== "object" || rawParams === null || Array.isArray(rawParams)) throw new MaterialPresetError("params is an object", "params");
   const given = rawParams as Record<string, unknown>;
@@ -270,7 +293,7 @@ export function normalizeMaterialPreset(raw: unknown): MaterialPreset {
     if ((params.widthMax as number) < (params.widthMin as number)) throw new MaterialPresetError("Widest unit is at least the narrowest", "widthMax");
     if (roofUnitBound(params) > ROOF_UNIT_IDS) throw new MaterialPresetError(`a roof tile holds at most ${ROOF_UNIT_IDS} units (courses × ⌈1 / narrowest unit⌉)`, "courses");
   }
-  return { schema: PROCEDURAL_MATERIAL_PRESET_SCHEMA, id: value.id, label, family, seed, size: size as MaterialSize, metresPerTile, params };
+  return { schema: PROCEDURAL_MATERIAL_PRESET_SCHEMA, id: value.id, label, family, seed, size: size as MaterialSize, metresPerTile, ...(turn ? { turn: turn as MaterialTurn } : {}), params };
 }
 
 /** Roof unit ids a wear mask holds, as the Outpost kit's `UNIT_IDS` (in its Blender recipe, outpost.py). */
@@ -414,7 +437,7 @@ const hexRgb = (hex: string): [number, number, number] =>
 
 /** Float fields filled by a family generator: sRGB colour, height, roughness and metallic, all 0..1. */
 interface Fields {
-  size: number; /** Sampling offset in texels (seam checks only). */ ox: number; oy: number; r: Float32Array; g: Float32Array; b: Float32Array; h: Float32Array; rough: Float32Array; metal: Float32Array;
+  size: number; /** Sampling offset in texels (seam checks only). */ ox: number; oy: number; /** Quarter turns, 0–3. */ turn: number; r: Float32Array; g: Float32Array; b: Float32Array; h: Float32Array; rough: Float32Array; metal: Float32Array;
   /** Roof only: the wear mask's channels (unit id, grime, moss onset), 0..1. */
   mask?: { id: Float32Array; grime: Float32Array; moss: Float32Array; recess: Float32Array };
 }
@@ -424,10 +447,22 @@ const num = (p: Record<string, ParamValue>, key: string) => p[key] as number;
 const str = (p: Record<string, ParamValue>, key: string) => p[key] as string;
 
 function each(f: Fields, body: (i: number, u: number, v: number) => void) {
-  const size = f.size;
+  const size = f.size, turn = f.turn;
+  if (!turn) {
+    for (let y = 0; y < size; y += 1) {
+      const v = (y + f.oy + .5) / size;
+      for (let x = 0; x < size; x += 1) body(y * size + x, (x + f.ox + .5) / size, v);
+    }
+    return;
+  }
+  // A turned preset samples the pattern at its texel's turned coordinates; every pattern is periodic over the tile, so
+  // 1 − u is as good a coordinate as u.
   for (let y = 0; y < size; y += 1) {
-    const v = (y + f.oy + .5) / size;
-    for (let x = 0; x < size; x += 1) body(y * size + x, (x + f.ox + .5) / size, v);
+    const b = (y + f.oy + .5) / size;
+    for (let x = 0; x < size; x += 1) {
+      const a = (x + f.ox + .5) / size, i = y * size + x;
+      if (turn === 1) body(i, b, 1 - a); else if (turn === 2) body(i, 1 - a, 1 - b); else body(i, 1 - b, a);
+    }
   }
 }
 function put(f: Fields, i: number, rgb: readonly [number, number, number], k: number, h: number, rough: number, metal: number) {
@@ -713,6 +748,16 @@ const ground: Generator = (f, p, seed) => {
       const w = worley(u, v, 160, 160, .9, seed + 41);
       if (unitF32(w.id) < .12 && w.f1 < .14) { const g = 1 - w.f1 / .14; shade *= 1 + .12 * g; rough -= .45 * g; }
     }
+    if (kind === "tilled") {
+      // Ploughed rows: rounded ridges and furrows across v (their crests run along u), slightly wavering, with clods
+      // on top. `ripples` is how far the rows replace the open soil; the furrows are darker.
+      const t = v * rippleCount + .05 * fbm(u, v, 2, 2, 3, seed + 50);
+      const ridge = .5 - .5 * cosTurn(t);
+      const clod = fbm(u, v, 4 * rippleCount, 4 * rippleCount, 3, seed + 51);
+      h = mix(h, .15 + .65 * ridge + .08 * clod, ripples);
+      shade *= 1 + ripples * (.24 * (ridge - .5) + .06 * clod);
+      rough -= .04 * ripples * (1 - ridge);
+    }
     if (kind === "sand") {
       const grain = gradientNoise(u * 256, v * 256, 256, 256, seed + 2);
       h += .04 * grain; shade *= 1 + .07 * grain;
@@ -834,7 +879,7 @@ const roof: Generator = (f, p, seed) => {
   const rank = new Int32Array(count);
   order.forEach((k, i) => { rank[k] = i; });
   const gone = Math.ceil(count * ROOF_MISSING_SHARE * missing);
-  const mossRgb: [number, number, number] = [.24, .3, .13], recess: [number, number, number] = [.035, .03, .028];
+  const mossRgb: [number, number, number] = [.24, .3, .13];
   const rgb: [number, number, number] = [0, 0, 0];
   const mask = f.mask!;
   each(f, (idx, u, v) => {
@@ -920,7 +965,24 @@ const roof: Generator = (f, p, seed) => {
   });
 };
 
-const GENERATORS: Readonly<Record<MaterialFamily, Generator>> = { cloth, leather, metal, wood, stone, ground, roof };
+const paper: Generator = (f, p, seed) => {
+  const G = num(p, "grainCells"), grain = num(p, "grain"), fibres = num(p, "fibres"), F = num(p, "fibreCount");
+  const mottle = num(p, "mottle"), M = num(p, "mottleScale"), roughness = num(p, "roughness"), base = hexRgb(str(p, "colour"));
+  // Fibres: noise stretched eight times along u, its zero crossings sharpened to thin lines.
+  const along = Math.max(1, Math.round(F / 8));
+  each(f, (idx, u, v) => {
+    const cloud = fbm(u, v, M, M, 4, seed);
+    const pulp = gradientNoise(u * G, v * G, G, G, seed + 1) * .7 + .3 * gradientNoise(u * 2 * G, v * 2 * G, 2 * G, 2 * G, seed + 2);
+    let line = 1 - Math.abs(gradientNoise(u * along, v * F, along, F, seed + 3));
+    line *= line; line *= line; line *= line;
+    const fibre = line * smoothstep(.35, .65, fbm01(u, v, 4, 3, seed + 4));
+    const h = .5 + mottle * .14 * cloud + grain * .1 * pulp + fibres * .14 * fibre;
+    const shade = (1 + mottle * .05 * cloud) * (1 + grain * .035 * pulp) * (1 + fibres * .035 * fibre);
+    put(f, idx, base, shade, h, roughness - .03 * fibres * fibre + .02 * grain * pulp, 0);
+  });
+};
+
+const GENERATORS: Readonly<Record<MaterialFamily, Generator>> = { cloth, leather, metal, wood, stone, ground, roof, paper };
 
 // --- output ----------------------------------------------------------------------------------------------------------
 
@@ -972,7 +1034,7 @@ const byte = (x: number) => Math.round(clamp01(x) * 255);
 export function generateMaterial(preset: MaterialPreset, { offset = [0, 0] }: { offset?: readonly [number, number] } = {}): MaterialMaps {
   const size = preset.size, count = size * size;
   const f: Fields = {
-    size, ox: offset[0], oy: offset[1], r: new Float32Array(count), g: new Float32Array(count), b: new Float32Array(count),
+    size, ox: offset[0], oy: offset[1], turn: preset.turn ?? 0, r: new Float32Array(count), g: new Float32Array(count), b: new Float32Array(count),
     h: new Float32Array(count), rough: new Float32Array(count), metal: new Float32Array(count),
     ...(preset.family === "roof" ? { mask: { id: new Float32Array(count), grime: new Float32Array(count), moss: new Float32Array(count), recess: new Float32Array(count) } } : {}),
   };

@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"stone.rock.grainy","label":"Grainy rock","family":"stone","seed":42,"size":256,"metresPerTile":2,"params":{"pattern":"rock","colour":"#8a8d90","cracks":0.35,"variation":0.4,"roughness":0.85,"normalStrength":1.6}}
