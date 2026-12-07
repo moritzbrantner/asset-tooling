@@ -22,17 +22,24 @@ const root = path.resolve(import.meta.dir, "..");
  * render-engine pins the tar.
  */
 const PINNED_1024: Record<(typeof KIT_PRESETS)[number], Record<keyof typeof KIT_MAPS, string>> = {
-  "stone.rock": { baseColor: "874cca29e3633eae", normal: "1da8f796badcf359", orm: "96a8fdc3deb7b401" },
-  "stone.cobble": { baseColor: "1aee2488ba736345", normal: "e6dc746d8ceff2d3", orm: "f89ed39b833dcf36" },
-  "wood.bark.oak": { baseColor: "cea9486396201207", normal: "ede506b0f919c380", orm: "909e53dece3de2d4" },
-  "wood.planks.oak": { baseColor: "9da2d43bb0744299", normal: "319d1eee36bb18f1", orm: "3c92d1c047ac200a" },
-  "cloth.linen": { baseColor: "f58ecd30d16ff021", normal: "7e5ba10d6dcfaf57", orm: "7d46635a0d2f3da6" },
-  "cloth.wool": { baseColor: "f0df0d54a4b8d257", normal: "d9ae8ebe1ea15b89", orm: "7989907f5c50bb1b" },
+  "stone.rock": { baseColor: "20ade11fb120f6d8", normal: "755c13a390a553c4", orm: "96a8fdc3deb7b401" },
+  "stone.cobble": { baseColor: "3ece5d58417bfb53", normal: "92adf9310678c277", orm: "839551e6c6370673" },
+  "wood.bark.oak": { baseColor: "5105e4652423322f", normal: "d77b1d64cc74dda6", orm: "b09597257ca1d101" },
+  "wood.planks.oak": { baseColor: "9c95158b50f984e8", normal: "7f8776b24d83937c", orm: "ff6947b42c13b50b" },
+  "cloth.linen": { baseColor: "63b965e677628c7e", normal: "c7a9740dffd31fcf", orm: "0a443192cd3598f4" },
+  "cloth.wool": { baseColor: "bfb566ff25a9a796", normal: "902d2aa94b5f9745", orm: "e1b4da79889b4b89" },
+  "ground.grass": { baseColor: "9ea4bd5aff761b1a", normal: "d3316dd74b4c2af8", orm: "8f11ed660d156eb8" },
+  "ground.dirt": { baseColor: "f43c6d8546216489", normal: "fbf4c1b4a085ddc4", orm: "92da347bb3ebeffe" },
+  "ground.mud": { baseColor: "f9dff0209124094b", normal: "f86cbde0d6acd321", orm: "b1d0571ab9a414b9" },
+  "ground.moss": { baseColor: "780d6f71251a0293", normal: "d058c82b75e4d062", orm: "10c464693910427c" },
+  "ground.sand": { baseColor: "3d84c488903a3fb5", normal: "5c03dd10325cc241", orm: "2e8b17d753ff08eb" },
+  "ground.sand.rippled": { baseColor: "fbe3b3b213c38f33", normal: "16147cd0c9e9ed03", orm: "f50956ea4218dc96" },
+  "ground.snow": { baseColor: "65f9e03758eda5cf", normal: "7280d8eea7b4f23d", orm: "c4fb2a0fbcad7e64" },
 };
 
 describe("procedural-materials kit", () => {
-  test("ships two stone, two wood and two cloth presets in three texture-size variants", async () => {
-    expect(KIT_PRESETS.map((id) => id.split(".")[0])).toEqual(["stone", "stone", "wood", "wood", "cloth", "cloth"]);
+  test("ships two stone, two wood, two cloth and seven ground presets in three texture-size variants", async () => {
+    expect(KIT_PRESETS.map((id) => id.split(".")[0])).toEqual(["stone", "stone", "wood", "wood", "cloth", "cloth", ...Array(7).fill("ground")]);
     for (const id of KIT_PRESETS) {
       const preset = await kitPreset(id, 1024);
       expect(preset.id).toBe(id);
@@ -64,7 +71,7 @@ describe("procedural-materials kit", () => {
   });
 
   test("its 1024 px maps are pinned and opaque, and each variant takes its normal from its normalSize", async () => {
-    expect(PROCEDURAL_MATERIALS_VERSION).toBe(1);
+    expect(PROCEDURAL_MATERIALS_VERSION).toBe(2);
     const hashes: Record<string, Record<string, string>> = {};
     for (const id of KIT_PRESETS) {
       const generated = generateMaterial(await kitPreset(id, 1024));
@@ -78,7 +85,7 @@ describe("procedural-materials kit", () => {
         alphas.add(a);
       }
       expect([Math.min(...alphas), Math.max(...alphas)]).toEqual([128, 255]);
-      // ORM: R is 1 (no occlusion baked), G roughness, B metallic; stone, wood and cloth are dielectric.
+      // ORM: R is 1 (no occlusion baked), G roughness, B metallic; stone, wood, cloth and ground are dielectric.
       for (let i = 0; i < maps.orm.rgba.length; i += 4) if (maps.orm.rgba[i] !== 255 || maps.orm.rgba[i + 2] !== 0) throw new Error(`${id}: ORM texel ${i / 4}`);
       // Without the 2048 px generation, only the 1024 variant can be assembled.
       const bySize = new Map([[1024, generated]]);
@@ -86,7 +93,7 @@ describe("procedural-materials kit", () => {
       expect(() => variantMaps(bySize, KIT_VARIANTS[0]!)).toThrow("variant default needs the preset generated at 2048 and 1024 px");
     }
     expect(hashes).toEqual(PINNED_1024);
-  }, 60_000);
+  }, 240_000);
 
   test("declares each material's class and sampling (#951)", async () => {
     const declared: Record<string, unknown> = {};
@@ -98,6 +105,9 @@ describe("procedural-materials kit", () => {
     expect(declared).toEqual({
       "stone.rock": "stochastic hex free height", "stone.cobble": "structured none none height", "wood.bark.oak": "directional hex flip height",
       "wood.planks.oak": "structured none none height", "cloth.linen": "periodic-weave none none height", "cloth.wool": "periodic-weave none none height",
+      "ground.grass": "stochastic hex free height", "ground.dirt": "stochastic hex free height", "ground.mud": "stochastic hex free height",
+      "ground.moss": "stochastic hex free height", "ground.sand": "stochastic hex free height", "ground.sand.rippled": "directional hex flip height",
+      "ground.snow": "stochastic hex free height",
     });
     // Structured materials carry the layout a cell sampler needs: 8 × 8 cobbles of 0.25 m, 4 rows of 2 m boards.
     expect(kitDeclaration(await kitPreset("stone.cobble", 1024)).layout).toEqual({ bond: "voronoi", elementsPerTile: [8, 8], elementMetres: [0.25, 0.25] });

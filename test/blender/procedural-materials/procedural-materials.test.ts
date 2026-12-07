@@ -1,5 +1,5 @@
 // The procedural-materials kit (#866, docs/procedural-materials-kit.md) built end to end: a verified gltf-resources-v1
-// bundle of six opaque swatches at 2048 and 1024 px, KTX2 maps whose wrapped mip chains tile, a descriptor whose
+// bundle of thirteen opaque swatches at 2048 and 1024 px, KTX2 maps whose wrapped mip chains tile, a descriptor whose
 // canonical map hashes are pinned, the cost budget, and a byte-identical rebuild. It needs KTX-Software's `ktx`, not
 // Blender; like the other kit suites it runs in its own CI job (BLENDER_TESTS=1), so ordinary `bun test` skips it.
 import test from "node:test";
@@ -26,12 +26,19 @@ const skip = process.env.BLENDER_TESTS !== "1" ? "runs in its own CI suite (BLEN
 
 /** First 16 hex digits of each 2048 px map's canonical RGBA8 SHA-256 (the 1024 px pins are in test/procedural-materials-kit.test.ts). */
 const PINNED_2048: Record<(typeof KIT_PRESETS)[number], { baseColor: string; orm: string; normal: string }> = {
-  "stone.rock": { baseColor: "60886afe4c250028", orm: "5b2ea47d57e646fd", normal: "7e3a44016f59f8b9" },
-  "stone.cobble": { baseColor: "c81f9b356f5823f5", orm: "91d36dff4d16d0e2", normal: "4d87eb6c0ea41802" },
-  "wood.bark.oak": { baseColor: "19d17604207e5312", orm: "e273232e0e144f68", normal: "1e2ccfd6c04a87f5" },
-  "wood.planks.oak": { baseColor: "aa001c8d1c1e98cd", orm: "c120abec07766483", normal: "f4e8978b1e15abf5" },
-  "cloth.linen": { baseColor: "5859e1d54da0f927", orm: "b65f9add3ddbbeaf", normal: "41d8dfab900a9fb5" },
-  "cloth.wool": { baseColor: "f19b780497b81413", orm: "4be017b89ecac848", normal: "96784266e2474c07" },
+  "stone.rock": { baseColor: "67d4af946fe5d53e", orm: "5b2ea47d57e646fd", normal: "1febb7d951c0b6c3" },
+  "stone.cobble": { baseColor: "72faa74ab92e7d31", orm: "27b9f0227292ed8b", normal: "681e19c4c1f3ff80" },
+  "wood.bark.oak": { baseColor: "7f0b11991a700dc7", orm: "5605377271719567", normal: "9f53924e05723ec0" },
+  "wood.planks.oak": { baseColor: "c34559950f37b93b", orm: "c590a2754b5d23ab", normal: "f0f936f91892e650" },
+  "cloth.linen": { baseColor: "3f4b65c05afb17e9", orm: "bdd4a1bf8a707f93", normal: "120d2c848782fe4d" },
+  "cloth.wool": { baseColor: "edd48a473bbfb2f2", orm: "c6f0f40a389763e3", normal: "8fe60c9b09d30bd9" },
+  "ground.grass": { baseColor: "bc2e4a9c60c94cbb", orm: "5b4bab872dbcce48", normal: "b9f0740d43235b26" },
+  "ground.dirt": { baseColor: "9b5f6f506816f4bf", orm: "7165e27a5101d3fa", normal: "209fec0ea73e5143" },
+  "ground.mud": { baseColor: "7f424efbcf3efcc7", orm: "67dd4e8fc531095e", normal: "4d8625d943ed97b7" },
+  "ground.moss": { baseColor: "74dbc98c39a45fcb", orm: "9dd112532f74e30d", normal: "3383ae967c4e1417" },
+  "ground.sand": { baseColor: "56be12e7a9adb0c9", orm: "152c7e688b410593", normal: "6d69f1464dbe7760" },
+  "ground.sand.rippled": { baseColor: "279425536b3191b9", orm: "06d6405e44a97bec", normal: "ca4d4e85b8f70780" },
+  "ground.snow": { baseColor: "14318839457b6b2b", orm: "dca8b218bf3fd2ab", normal: "64863bfeb8d54c35" },
 };
 
 function runKtx(args: string[]) {
@@ -79,7 +86,7 @@ async function seamErrors(scratch: string, shipped: string, map: { size: number;
   });
 }
 
-test("the kit builds a verified, tiling, pinned and reproducible bundle within its budget", { skip, timeout: 1_500_000 }, async () => {
+test("the kit builds a verified, tiling, pinned and reproducible bundle within its budget", { skip, timeout: 2_700_000 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "procedural-materials-"));
   const rebuildDir = await mkdtemp(path.join(os.tmpdir(), "procedural-materials-rebuild-"));
   const scratch = await mkdtemp(path.join(os.tmpdir(), "procedural-materials-mips-"));

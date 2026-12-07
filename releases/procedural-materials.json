@@ -1,10 +1,10 @@
 {
-  "note": "Six opaque procedural PBR materials (#866) from #860's generators, with height in base-colour alpha (#951), as swatches in three texture-size variants (2048 with a 1024 normal, 2048 with a 2048 normal as a measured exception to #681, and 1024), for render-engine#210.",
+  "note": "Thirteen opaque procedural PBR materials (#866, #952): stone, wood and cloth, and the ground family (grass, dirt, mud, moss, sand, rippled sand, snow), from #860's generators on hash-kernels v1, with height in base-colour alpha (#951), as swatches in three texture-size variants (2048 with a 1024 normal, 2048 with a 2048 normal as a measured exception to #681, and 1024), for render-engine#210.",
   "script": "scripts/build-procedural-materials.ts",
   "ktx": true,
   "budget": {
-    "materials": 6,
-    "textureMemoryMB": 121,
-    "downloadMB": 30
+    "materials": 13,
+    "textureMemoryMB": 261,
+    "downloadMB": 66
   }
 }
