@@ -329,11 +329,20 @@ def rat_reaction(clip, t):
     """The rat's hit reactions over its idle and death (LAYERED), in the source rig's axes like the wolf's."""
     c = reaction_time("rat", clip, t)
     if clip in ("hit_flinch_left", "hit_flinch_right"):
+        # A startled jump away from the blow (#953): the trunk is flung sideways and up off its feet and rolls away, the
+        # feet skid after it, the struck side's forefoot comes up, the head whips away and the tail lashes.
         s = flinch_side(clip)
         jolt, whip = flinch_curves(c)
-        return {"Body": [("loc", (-0.04 * jolt, 0.025 * jolt, s * 0.13 * jolt)), ("R", -s * 17 * jolt), ("W", s * 12 * jolt)],
-                "Neck": [("W", s * 16 * whip)], "Head": [("W", s * 26 * whip), ("P", -18 * whip)],
-                "Tail1": [("W", -s * 30 * whip), ("P", 10 * jolt)]}
+        hop = curve(c, (0, 0), (1.5, 1), (4, 0.25), (8, 0))
+        pose = {"Body": [("loc", (-0.1 * jolt, 0.12 * hop, s * 0.34 * jolt)), ("R", -s * 30 * jolt), ("W", s * 20 * jolt), ("P", -8 * hop)],
+                "Shoulders": [("R", -s * 10 * whip)], "Neck": [("W", s * 22 * whip), ("P", -8 * whip)],
+                "Head": [("W", s * 32 * whip), ("P", -24 * whip)],
+                "Tail1": [("W", -s * 40 * whip), ("P", 22 * jolt)], "Tail2": [("W", -s * 22 * whip)]}
+        struck = ".R" if s > 0 else ".L"
+        for foot in ("FrontFoot.L", "FrontFoot.R", "BackFoot.L", "BackFoot.R"):
+            lift = 0.3 * max(0.0, jolt) if foot == "FrontFoot" + struck else 0.06 * hop
+            pose[foot] = [("loc", (-0.05 * jolt, lift, s * 0.2 * jolt))]
+        return pose
     if clip == "hit_stagger":
         # Bowled up onto its haunches, forepaws flung up, it drops back down, sways and shakes its head.
         rear = curve(c, (0, 0), (2, 1), (6, 0.8), (10, 0))
@@ -535,6 +544,10 @@ STAG_FORE_HOOF = (0.293, -0.113)
 STAG_LEGS = (("FrontUpperLeg.L", "FrontLowerLeg.L", "IKFrontLeg.L"), ("FrontUpperLeg.R", "FrontLowerLeg.R", "IKFrontLeg.R"),
              ("BackUpperLeg.L", "BackLowerLeg.L", "IKBackLeg.L"), ("BackUpperLeg.R", "BackLowerLeg.R", "IKBackLeg.R"))
 LAYERS = {"wolf": (wolf_layer, ()), "rat": (rat_layer, ()), "stag": (stag_layer, STAG_LEGS)}
+# Beasts whose hit reactions sample their sources over the idle stance the older clips leave (`older` in layer_clips), so a
+# bone a source leaves unkeyed reads that stance rather than the last sample of another clip (#953): the rat's idle keys
+# neither its hips, shoulders and head nor its feet, so its knockback kept its death pose in them and ended crouched.
+IDLE_STANCE_REACTIONS = ("rat",)
 
 
 def sample_pose(armature, frame, reset=None):
@@ -642,7 +655,8 @@ def layer_clips(animal, armature, sources):
     rest = {pb.name: (Vector(), Quaternion(), Vector((1, 1, 1))) for pb in armature.pose.bones}
     actions = {}
     for clip, (source, warp) in LAYERED[animal].items():
-        bases = layered_bases(armature, sources, source, warp, rest if legs else None)
+        reset = rest if legs else older if clip in REACTIONS and animal in IDLE_STANCE_REACTIONS else None
+        bases = layered_bases(armature, sources, source, warp, reset)
         action = bpy.data.actions.new(clip)
         slot_for(armature, action)
         for t, base in enumerate(bases):
