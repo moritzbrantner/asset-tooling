@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
+import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { checkLodChain } from "../../../src/kit-lod-policy.js";
@@ -84,7 +85,7 @@ test("the recipe builds a verified kit within its limits and the LOD policy", {
     assert.ok(tree("ancient-oak").footprint.width > tree("ancient-oak").footprint.height * 0.8, "the oak spreads");
 
     // Foliage: cut-out, double-sided, COLOR_1 wind weights in 0..1; the opaque bark carries none.
-    const io = new NodeIO();
+    const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
     const fern = manifest.assets.find((entry) => entry.key === oldGrowthKey("fern-hartstongue") && entry.variant === "default")!;
     const document = await io.read(path.join(built.bundleDir, fern.path));
     for (const primitive of document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives())) {

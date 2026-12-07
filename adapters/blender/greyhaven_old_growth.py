@@ -159,7 +159,7 @@ STONES = {"seed": 9754, "stones": [(0.5, 0.38, 0.33), (0.36, 0.3, 0.26), (0.24, 
 PEBBLES = {"seed": 9755, "count": 42, "span": (1.6, 1.0), "size": (0.035, 0.12)}
 BRANCHES = {"seed": 9756, "branches": [(2.9, 0.11, 4), (2.2, 0.085, 3), (1.6, 0.065, 2)]}
 FERNS = {
-    "fern-hartstongue": {"seed": 9761, "fronds": 16, "length": (0.36, 0.52), "width": 0.11, "rise": (38, 62), "droop": 0.26, "segs": 5, "spread": 0.12, "patch": 0.0},
+    "fern-hartstongue": {"seed": 9761, "fronds": 16, "length": (0.38, 0.55), "width": 0.11, "rise": (52, 74), "droop": 0.2, "segs": 5, "spread": 0.12, "patch": 0.0},
     "fern-hartstongue-small": {"seed": 9762, "fronds": 10, "length": (0.2, 0.3), "width": 0.075, "rise": (42, 66), "droop": 0.2, "segs": 4, "spread": 0.06, "patch": 0.0},
     "fern-polypody": {"seed": 9763, "fronds": 22, "length": (0.18, 0.32), "width": 0.15, "rise": (60, 82), "droop": 0.18, "segs": 3, "spread": 0.05, "patch": (1.0, 0.55)},
 }
