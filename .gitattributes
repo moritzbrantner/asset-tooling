@@ -34,3 +34,4 @@ examples/procedural-materials/presets/*.json text eol=lf
 # rebuild compares them byte for byte, so checkouts must not rewrite them.
 test/fixtures/production-candidates/** -text
 scripts/build-production-candidate-fixtures.ts text eol=lf
+test/fixtures/alpha-coverage/*.ktx2 -text
