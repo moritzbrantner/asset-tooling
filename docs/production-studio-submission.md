@@ -12,7 +12,7 @@ The [`Publish rolling releases`](../.github/workflows/publish-releases.yml) work
 2. After the publish, the `review` job reads the **published** release, so a refused publish submits nothing, and compares its entries with the kept ones.
 3. Each new or changed logical asset gets a candidate and a submission; the job summary lists every asset with its result and its failed checks.
 
-A manual dispatch (`gh workflow run publish-releases.yml -f release=<release>`) does the same; `-f review_entries='*'` submits every entry of the release, or `-f review_entries=<id>,<id>` named ones, whether changed or not. Unchanged bytes stay a no-op in the studio, so a repeat is safe.
+A manual dispatch (`gh workflow run publish-releases.yml -f release=<release>`, optionally `-f review_github_ref=owner/repo#n`) does the same; `-f review_entries='*'` submits every entry of the release, or `-f review_entries=<id>,<id>` named ones, whether changed or not. Unchanged bytes stay a no-op in the studio, so a repeat is safe.
 
 ## What is submitted
 
@@ -25,6 +25,7 @@ A manual dispatch (`gh workflow run publish-releases.yml -f release=<release>`) 
   - no task (or only a rejected one): `POST …/tasks`, a **new task**;
   - the newest task's latest revision holds the same artifact bytes (the reference model included) and the same technical checks: **nothing** (the candidate manifest names the commit, so its own bytes are not compared). The same bytes with other checks (a corrected profile, #911) are a revision;
   - otherwise `POST …/tasks/{t}/revisions` with `based_on` = its latest revision, a **revision** that keeps the task's history and invalidates an earlier approval.
+- **GitHub link** (moenarch-games/mmorpg#1669): `--github-ref owner/repo#number` on `submit` or `submit-candidates` names the issue or pull request the studio posts each reviewer decision and comment on. It is set as `github_ref` on every manifest submitted or revised (the studio keeps it on the task, outside the review identity); when a submission is a no-op and the task's stored link differs, `PUT …/tasks/{t}/github` relinks it. Without the flag nothing is sent; a studio that predates the field (`unknown field` on submit, no link route) is answered without it and the summary says the task was not linked. The publish workflow passes the pull request that merged the pushed commit (`gh api repos/<repo>/commits/<sha>/pulls`, hence the job's `pull-requests: read`), or the `review_github_ref` input on a manual dispatch; *Submit review candidates* takes an optional `github_ref` input. Both reach the script through the environment, never interpolated into it.
 - A candidate that carries clip libraries (`clips`, #914) names them in `review_config.clip_libraries`, so the studio plays its own clips (kept inside the [humanoid joint limits](humanoid-joint-limits.md)) rather than the catalogue's; its `joint-limits` check is among the technical checks.
 - `game_revision` is the constant `unbound: no game geometry export`: these candidates carry no game export, so the review identity depends on the candidate's bytes alone. `review_config` names the orbit camera, the 50° field of view and the level switch hints.
 
