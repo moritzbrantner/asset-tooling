@@ -6,7 +6,8 @@ The declared input ``lod0`` is a piece's LOD0 GLB; every other declared input is
 diagonal of its box, as kit descriptors state it) into ``pixels`` x ``pixels``: the size the sphere has on screen at
 the level's switch. Coverage is the render's alpha at 0.5, so alpha-cut cards and impostor planes count only where
 they are opaque. The observation per level is the intersection over union of the two coverages, the lowest over
-the views and per view.
+the views and per view. Single-sided materials are transparent from behind, as games cull them (Cycles itself
+ignores backface culling).
 
 Skinned pieces are measured in their rest pose: every armature's action is cleared and its pose reset first. The
 output is a JSON file of the same numbers. Cycles renders on the CPU with a fixed seed and one thread, so the
@@ -59,6 +60,25 @@ def load(path, collection):
     return created
 
 
+def cull_back_faces():
+    """Cycles ignores backface culling: make every single-sided glTF material transparent from behind, as games draw it."""
+    for material in bpy.data.materials:
+        if not (material.use_nodes and material.use_backface_culling):
+            continue
+        tree = material.node_tree
+        out = next((n for n in tree.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None)
+        if out is None or not out.inputs["Surface"].is_linked:
+            continue
+        shader = out.inputs["Surface"].links[0].from_socket
+        facing = tree.nodes.new("ShaderNodeNewGeometry")
+        transparent = tree.nodes.new("ShaderNodeBsdfTransparent")
+        mix = tree.nodes.new("ShaderNodeMixShader")
+        tree.links.new(facing.outputs["Backfacing"], mix.inputs["Fac"])
+        tree.links.new(shader, mix.inputs[1])
+        tree.links.new(transparent.outputs["BSDF"], mix.inputs[2])
+        tree.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+
+
 def show(objects, visible):
     for obj in objects:
         obj.hide_render = not visible
@@ -75,6 +95,7 @@ def generate(output_path, arguments, inputs):
         collection = bpy.data.collections.new(name)
         scene.collection.children.link(collection)
         parts[name] = load(inputs[name], collection)
+    cull_back_faces()
     bpy.context.view_layer.update()
     corners = [o.matrix_world @ v.co for o in parts["lod0"] if o.type == "MESH" for v in o.data.vertices]
     if not corners:

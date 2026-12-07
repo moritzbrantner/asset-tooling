@@ -14,8 +14,9 @@ so ``planes`` is at most 4.
   stretched to that rectangle, so a low, wide bush keeps its vertical resolution.
 * **Two sides.** Each plane is two single-sided quads facing opposite ways (the back shows the mirrored picture), so
   the material stays single-sided and a renderer that flips back-face normals does not darken the back.
-* **Normals.** Every corner's normal points away from the crown centre (``crown`` of the height up the axis), so the
-  planes shade like a rounded mass, as LOD0's bent card normals do, instead of as flat boards.
+* **Normals.** Each side's corner normals bulge towards the way that side faces, tilted outward by the corner's
+  offset from the crown centre (``crown`` of the height up the axis), so the planes shade like a rounded mass, as
+  LOD0's bent card normals do, instead of as flat boards.
 * **Material.** One single-sided material named ``material`` with the atlas as its base colour (glTF alphaMode MASK,
   cutoff 0.5, roughness 0.9), and COLOR_0 white.
 
@@ -33,6 +34,8 @@ from mathutils import Vector
 
 RECIPE = "lod-impostor-v1"
 ARGUMENTS = {"planes", "cell", "samples", "dilate", "crown", "material"}
+# Metres between a plane and each of its two sides.
+SIDE_GAP = 0.005
 
 
 def validate(p, inputs):
@@ -74,6 +77,21 @@ def albedo_materials():
             tree.links.new(alpha.links[0].from_socket, mix.inputs["Fac"])
         else:
             mix.inputs["Fac"].default_value = alpha.default_value
+        if material.use_backface_culling:
+            # Cycles ignores backface culling; a single-sided glTF material shows nothing from behind.
+            front = tree.nodes.new("ShaderNodeMath")
+            front.operation = "MULTIPLY"
+            facing = tree.nodes.new("ShaderNodeNewGeometry")
+            flip = tree.nodes.new("ShaderNodeMath")
+            flip.operation = "SUBTRACT"
+            flip.inputs[0].default_value = 1.0
+            tree.links.new(facing.outputs["Backfacing"], flip.inputs[1])
+            if alpha.is_linked:
+                tree.links.new(alpha.links[0].from_socket, front.inputs[0])
+            else:
+                front.inputs[0].default_value = alpha.default_value
+            tree.links.new(flip.outputs["Value"], front.inputs[1])
+            tree.links.new(front.outputs["Value"], mix.inputs["Fac"])
         tree.links.new(transparent.outputs["BSDF"], mix.inputs[1])
         tree.links.new(emission.outputs["Emission"], mix.inputs[2])
         tree.links.new(mix.outputs["Shader"], out.inputs["Surface"])
@@ -225,13 +243,14 @@ def generate(output_path, arguments, inputs):
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
     colour_layer = bm.loops.layers.color.new("Color")
-    for _normal, right, row, col in planes:
+    for normal, right, row, col in planes:
         u0, v0 = col / 2, row / 2
         quad = [(Vector((axis.x, axis.y, lo)) + right * (su * width / 2) + Vector((0, 0, sv * height)), (u0 + (su + 1) / 4, v0 + sv / 2))
                 for su, sv in ((-1, 0), (1, 0), (1, 1), (-1, 1))]
-        # Front and back: two single-sided quads of their own vertices, wound opposite ways.
-        for side in (quad, quad[::-1]):
-            face = bm.faces.new([bm.verts.new(position) for position, _uv in side])
+        # Front and back: two single-sided quads of their own vertices, wound opposite ways (the front faces +normal),
+        # each SIDE_GAP in front of the plane on its own side so they never share a surface.
+        for side, facing in ((quad, normal), (quad[::-1], -normal)):
+            face = bm.faces.new([bm.verts.new(position + facing * SIDE_GAP) for position, _uv in side])
             for loop, (_position, uv) in zip(face.loops, side):
                 loop[uv_layer].uv = uv
                 loop[colour_layer] = (1.0, 1.0, 1.0, 1.0)
@@ -244,7 +263,15 @@ def generate(output_path, arguments, inputs):
     mesh.transform(to_local)
     local_crown = to_local @ crown
     mesh.materials.append(material)
-    mesh.normals_split_custom_set([(mesh.vertices[loop.vertex_index].co - local_crown).normalized() for loop in mesh.loops])
+    # Each side bulges towards the way it faces: the corner's offset from the crown centre (in half widths and half
+    # heights, so it lies in the plane) plus the side's own normal. Offsets alone lie in the plane and cancel mid-quad.
+    normals = [Vector()] * len(mesh.loops)
+    for poly in mesh.polygons:
+        for index in poly.loop_indices:
+            offset = mesh.vertices[mesh.loops[index].vertex_index].co - local_crown
+            spread = Vector((offset.x / (width / 2), offset.y / (width / 2), offset.z / (height / 2)))
+            normals[index] = (spread + poly.normal).normalized()
+    mesh.normals_split_custom_set(normals)
     for poly in mesh.polygons:
         poly.use_smooth = True
     mesh.color_attributes.active_color = mesh.color_attributes["Color"]
