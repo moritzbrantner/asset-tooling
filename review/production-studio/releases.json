@@ -19,6 +19,7 @@
     "greyhaven-masonry": { "facets": ["static-scenery"] },
     "greyhaven-marshal-house": { "facets": ["static-scenery"] },
     "greyhaven-meadow": { "facets": ["static-scenery", "vegetation"] },
+    "greyhaven-monsters": { "facets": ["creature"] },
     "greyhaven-old-growth": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-nature": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-pines": { "facets": ["static-scenery", "vegetation"] },

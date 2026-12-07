@@ -1,0 +1,6 @@
+{
+  "note": "Greyhaven monsters (#971): three sculpt, paint, bake, rig and clip recipe runs with single-threaded bakes, index-only LOD chains and silhouettes, built twice for the same tar.",
+  "timeout": 60,
+  "ktx": true,
+  "lfs": []
+}
