@@ -18,6 +18,7 @@ import {
   PROCEDURAL_MATERIALS_RELEASE, buildProceduralMaterials, kitKey, kitMaps, kitPreset, type KitMap,
 } from "../../../scripts/build-procedural-materials.ts";
 import { generateMaterial } from "../../../src/procedural-materials.ts";
+import { checkMaterialDeclaration } from "../../../src/material-sampling.ts";
 
 const ktx = process.env.ASSET_TOOLING_KTX ?? "ktx";
 const skip = process.env.BLENDER_TESTS !== "1" ? "runs in its own CI suite (BLENDER_TESTS=1)"
@@ -25,12 +26,12 @@ const skip = process.env.BLENDER_TESTS !== "1" ? "runs in its own CI suite (BLEN
 
 /** First 16 hex digits of each 2048 px map's canonical RGBA8 SHA-256 (the 1024 px pins are in test/procedural-materials-kit.test.ts). */
 const PINNED_2048: Record<(typeof KIT_PRESETS)[number], { baseColor: string; orm: string; normal: string }> = {
-  "stone.rock": { baseColor: "94b956defa195264", orm: "5b2ea47d57e646fd", normal: "7e3a44016f59f8b9" },
-  "stone.cobble": { baseColor: "b5e97286298206fc", orm: "91d36dff4d16d0e2", normal: "4d87eb6c0ea41802" },
-  "wood.bark.oak": { baseColor: "40990de728aa0d68", orm: "e273232e0e144f68", normal: "1e2ccfd6c04a87f5" },
-  "wood.planks.oak": { baseColor: "af5bf3f4deb141d2", orm: "c120abec07766483", normal: "f4e8978b1e15abf5" },
-  "cloth.linen": { baseColor: "ed150e99c93b8a08", orm: "b65f9add3ddbbeaf", normal: "41d8dfab900a9fb5" },
-  "cloth.wool": { baseColor: "5061272887eacccf", orm: "4be017b89ecac848", normal: "96784266e2474c07" },
+  "stone.rock": { baseColor: "60886afe4c250028", orm: "5b2ea47d57e646fd", normal: "7e3a44016f59f8b9" },
+  "stone.cobble": { baseColor: "c81f9b356f5823f5", orm: "91d36dff4d16d0e2", normal: "4d87eb6c0ea41802" },
+  "wood.bark.oak": { baseColor: "19d17604207e5312", orm: "e273232e0e144f68", normal: "1e2ccfd6c04a87f5" },
+  "wood.planks.oak": { baseColor: "aa001c8d1c1e98cd", orm: "c120abec07766483", normal: "f4e8978b1e15abf5" },
+  "cloth.linen": { baseColor: "5859e1d54da0f927", orm: "b65f9add3ddbbeaf", normal: "41d8dfab900a9fb5" },
+  "cloth.wool": { baseColor: "f19b780497b81413", orm: "4be017b89ecac848", normal: "96784266e2474c07" },
 };
 
 function runKtx(args: string[]) {
@@ -103,6 +104,10 @@ test("the kit builds a verified, tiling, pinned and reproducible bundle within i
       assert.equal(large.normal, small.normal, `${m.material}: default ships the 1024 normal`);
       assert.deepEqual([full.baseColor, full.orm], [large.baseColor, large.orm], `${m.material}: 2048-normal differs from default only in its normal`);
       assert.match(m.presetSha256, /^[0-9a-f]{64}$/);
+      // #951: the declared class and sampling, the generated normals' mean slope and τ.
+      assert.deepEqual(checkMaterialDeclaration(m), { pass: true, problems: [] }, m.material);
+      assert.deepEqual(Object.keys(m.normalMeanSlope), ["1024", "2048"]);
+      assert.ok(m.selfSimilarityTau > 0 && m.selfSimilarityTau <= 1, `${m.material}: τ ${m.selfSimilarityTau}`);
     }
 
     // Every texture is KTX2 at the variant's size (normals at most 1024), REPEAT-sampled, in one opaque material per preset.

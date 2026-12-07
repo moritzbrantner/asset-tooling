@@ -20,7 +20,7 @@ Each key has variant `default`, a glTF with one mesh: a 1 m × 1 m quad on the X
 
 - `pbrMetallicRoughness.baseColorTexture`: RGBA, 1024². RGB is the Poly Haven colour (sRGB). A encodes height: `round(255 × (0.5 + 0.5 × h))`, where h is the `disp` map normalised so its 1st percentile maps to 0 and its 99th to 1 (clamped), so alpha lies in 128..255;
 - `metallicRoughnessTexture`: 512², from `arm` (R = ambient occlusion, G = roughness, B = metal), also the `occlusionTexture` (the same image);
-- `normalTexture`: 512², from `nor_gl` (OpenGL, +Y);
+- `normalTexture`: 512², from `nor_gl` (OpenGL, +Y), with the scan's mean tilt removed at import and again at pack ([material sampling](material-sampling.md#normal-maps-mean-slope), #951);
 - `metallicFactor` 0, roughness factor 1 and a white base colour factor (glTF defaults, so omitted from the JSON), `alphaMode` `MASK` with `alphaCutoff` 0.5, so every texel is opaque;
 - one sampler: `REPEAT`/`REPEAT`, `LINEAR_MIPMAP_LINEAR` minification, `LINEAR` magnification.
 
@@ -37,6 +37,8 @@ Until #681 the base colour was UASTC (about 1.3 MB a layer) and the normals 1024
 ## Descriptor
 
 The `terrain-descriptor` attachment (on the `grass` entry, schema `greyhaven-terrain-descriptor-v1`) lists per layer: `key`, `variant`, `layer`, `polyHavenId`, `tileMetres`, `meanColor` (the mean RGB of the 1024² base-colour texture in linear light before Basis encoding, 4 decimals, so a client can divide by it and keep only the detail around its own palette) and `provenance` (catalog source ids and sha256 per map, `CC0-1.0`, authors, the Poly Haven evidence URL and the height percentiles used).
+
+Since #951 each layer also declares its `class` (all seven are `stochastic`) and `sampling` (hex tiling with free rotation at 1 repeat, weighted by the height in alpha, 9 m macro variation at ±18 %), which render-engine#263 reads, and records `selfSimilarityTau` and `normal`: the scan's mean normal, the slope removed at import and at pack, and the shipped map's mean normal and slope. [Material sampling](material-sampling.md) describes the fields and has every layer's mean normal before and after. The fields are additive: a reader of the earlier ones is unaffected.
 
 ## Rock macro variation
 

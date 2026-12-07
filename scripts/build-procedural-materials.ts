@@ -23,6 +23,10 @@ import {
   type MaterialMaps, type MaterialPreset, type MaterialSize,
 } from "../src/procedural-materials.ts";
 import type { AssetRef } from "../src/operations.js";
+import {
+  MEAN_SLOPE_TOLERANCE, SELF_SIMILARITY, checkMaterialDeclaration, heightAlpha, normalMeanSlope, presetDeclaration, selfSimilarity, withHeightAlpha,
+  type MaterialDeclarationOverride,
+} from "../src/material-sampling.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PRESET_DIRECTORY = path.join(ROOT, "examples", "procedural-materials", "presets");
@@ -35,6 +39,14 @@ export const PROCEDURAL_MATERIALS_DESCRIPTOR_ATTACHMENT = "procedural-materials-
 export const PROCEDURAL_MATERIALS_DESCRIPTOR_FILE = "procedural-materials.descriptor.json";
 /** The fixed preset set (examples/procedural-materials/presets/<id>.json): stone, wood and cloth, all opaque. */
 export const KIT_PRESETS = ["stone.rock", "stone.cobble", "wood.bark.oak", "wood.planks.oak", "cloth.linen", "cloth.wool"] as const;
+/**
+ * Owner overrides of each material's class, sampling or layout (#951, docs/material-sampling.md). A material without
+ * one takes its pattern's class (`presetMaterialClass`: rock stochastic, bark directional, cobble and planks
+ * structured, linen and wool periodic weaves) with that class's defaults, weighted by the height in alpha.
+ */
+export const KIT_SAMPLING_OVERRIDES: Partial<Record<(typeof KIT_PRESETS)[number], MaterialDeclarationOverride>> = {};
+export const kitDeclaration = (preset: MaterialPreset) =>
+  presetDeclaration(preset, { heightAlpha: true, override: KIT_SAMPLING_OVERRIDES[preset.id as (typeof KIT_PRESETS)[number]] });
 export type KitVariant = { variant: string; size: MaterialSize; normalSize: MaterialSize };
 /**
  * The texture sizes, by variant. `default` is 2048 px base colour and ORM with the 1024 px normal the repository's
@@ -72,10 +84,14 @@ export async function kitPreset(id: string, size: MaterialSize): Promise<Materia
 
 export type KitMaps = Record<KitMap, { size: number; rgba: Uint8Array }>;
 
-/** The shipped maps of one generated size: base colour, normal and ORM, all at `generated.size`. */
+/**
+ * The shipped maps of one generated size: base colour (with height in alpha, #951), normal and ORM, all at
+ * `generated.size`. Alpha is `heightAlpha` (src/material-sampling.ts), as greyhaven-terrain ships it; the material
+ * stays OPAQUE, so a renderer that doesn't blend by height ignores it.
+ */
 export function kitMaps(generated: MaterialMaps): KitMaps {
   const size = generated.size;
-  return { baseColor: { size, rgba: generated.baseColor }, normal: { size, rgba: generated.normal }, orm: { size, rgba: generated.orm } };
+  return { baseColor: { size, rgba: withHeightAlpha(generated.baseColor, generated.height).pixels }, normal: { size, rgba: generated.normal }, orm: { size, rgba: generated.orm } };
 }
 
 /**
@@ -86,7 +102,8 @@ export function kitMaps(generated: MaterialMaps): KitMaps {
 export function variantMaps(bySize: ReadonlyMap<number, MaterialMaps>, { variant, size, normalSize }: KitVariant): KitMaps {
   const colour = bySize.get(size), normal = bySize.get(normalSize);
   if (!colour || !normal) throw new Error(`variant ${variant} needs the preset generated at ${size} and ${normalSize} px`);
-  return { baseColor: kitMaps(colour).baseColor, normal: kitMaps(normal).normal, orm: kitMaps(colour).orm };
+  const maps = kitMaps(colour);
+  return { ...maps, normal: kitMaps(normal).normal };
 }
 
 /**
@@ -110,11 +127,11 @@ export function swatchPrimitive(document: Document, edge: number) {
 /** One swatch GLB with PNG maps: an opaque metallic-roughness material named after the preset, every map REPEAT. */
 export async function swatchGlb(preset: MaterialPreset, maps: Record<KitMap, { rgba: Uint8Array; size: number }>): Promise<Uint8Array> {
   const document = new Document();
-  const png = (map: KitMap, srgb: boolean) => document.createTexture(`${preset.id}.${map}`)
-    .setImage(encodePng(maps[map].size, maps[map].rgba, srgb)).setMimeType("image/png");
+  const png = (map: KitMap, srgb: boolean, alpha = false) => document.createTexture(`${preset.id}.${map}`)
+    .setImage(encodePng(maps[map].size, maps[map].rgba, srgb, alpha)).setMimeType("image/png");
   const material = document.createMaterial(preset.id)
     .setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(1).setRoughnessFactor(1).setAlphaMode("OPAQUE").setDoubleSided(false)
-    .setBaseColorTexture(png("baseColor", true))
+    .setBaseColorTexture(png("baseColor", true, true))
     .setNormalTexture(png("normal", false))
     .setMetallicRoughnessTexture(png("orm", false));
   for (const info of [material.getBaseColorTextureInfo(), material.getNormalTextureInfo(), material.getMetallicRoughnessTextureInfo()]) {
@@ -199,6 +216,20 @@ export async function buildProceduralMaterials({ outDir, log = () => {} }: { out
         log(`${id} ${size}²: generated in ${Math.round(performance.now() - started)} ms`);
       }
       const preset = presets.get(KIT_SIZES[0]!)!;
+      // #951: generated normals are periodic, so their mean slope must already be ≈0; the declaration must hold; τ is
+      // measured on the smallest base colour (its analysis size is 128 px per repeat either way).
+      const meanSlope: Json = {}, heightPercentiles: Json = {};
+      for (const size of KIT_SIZES) {
+        const slope = normalMeanSlope(bySize.get(size)!.normal);
+        if (!slope.pass) throw new Error(`${id} ${size}²: normal mean slope ${slope.magnitude} exceeds ${MEAN_SLOPE_TOLERANCE}`);
+        meanSlope[size] = slope.meanSlope;
+        const { low, high } = heightAlpha(bySize.get(size)!.height);
+        heightPercentiles[size] = { low, high };
+      }
+      const declaration = kitDeclaration(preset);
+      const declared = checkMaterialDeclaration(declaration);
+      if (!declared.pass) throw new Error(`${id}: ${declared.problems.join("; ")}`);
+      const selfSimilarityTau = selfSimilarity(bySize.get(KIT_SIZES[0]!)!.baseColor, KIT_SIZES[0]!).tau;
       for (const kitVariant of KIT_VARIANTS) {
         const { variant, size, normalSize } = kitVariant;
         const maps = variantMaps(bySize, kitVariant);
@@ -221,6 +252,7 @@ export async function buildProceduralMaterials({ outDir, log = () => {} }: { out
       materials.push({
         key: kitKey(id), material: id, family: preset.family, label: preset.label, metresPerTile: preset.metresPerTile,
         swatchMetres: SWATCH_TILES * preset.metresPerTile, preset: identity, presetSha256: sha256Bytes(canonicalJson(identity)),
+        ...declaration, selfSimilarityTau, normalMeanSlope: meanSlope, heightPercentiles,
         variants: Object.fromEntries(KIT_VARIANTS.map(({ variant }) => [variant, variants[variant]])),
       });
     }
@@ -233,8 +265,12 @@ export async function buildProceduralMaterials({ outDir, log = () => {} }: { out
       uv: "TEXCOORD_0 runs 0..tiles across the swatch; one texture repeat covers metresPerTile metres",
     },
     variants: KIT_VARIANTS,
+    sampling: { doc: "docs/material-sampling.md", reader: "render-engine#263" },
     encoding: {
-      baseColor: "KTX2; sRGB colour, opaque",
+      baseColor: "KTX2; RGB = sRGB colour; A = round(255 * (0.5 + 0.5 * h)), h = the generator's height normalised from its 1st (0) to 99th (1) percentile (heightPercentiles, per size), clamped, as greyhaven-terrain; the material is OPAQUE",
+      heightAlpha: "h = 2 × alpha − 1 (alpha 0..1); the sampling weight `height` blends by it",
+      normalMeanSlope: `mean tangent-space slope (x / z, y / z) of the generated normal per size; periodic, so within ${MEAN_SLOPE_TOLERANCE} (the build fails otherwise)`,
+      selfSimilarityTau: { ...SELF_SIMILARITY, of: `the ${KIT_SIZES[0]}² base colour`, doc: "docs/material-sampling.md#self-similarity" },
       normal: "KTX2; OpenGL (+Y) tangent-space normal, at the variant's normalSize (1024 px except in 2048-normal, an exception to #681)",
       metallicRoughness: "KTX2; glTF ORM layout: R = 1 (no occlusion), G = roughness, B = metallic; metallicFactor and roughnessFactor are 1",
       ktx2: KIT_MAPS, mipmapWrap: "wrap", tool,
