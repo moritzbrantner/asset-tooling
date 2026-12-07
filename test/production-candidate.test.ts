@@ -116,6 +116,21 @@ test("composition takes the strictest requirement in every dimension", () => {
   assert.deepEqual(creature.origins, ["named-pivots", "root-joint"]);
 });
 
+test("creatures that carry no equipment need no sockets, while equipped skinned beings still do (#961)", () => {
+  const beast = composeProcessingProfile(["creature"]);
+  assert.equal(beast.sockets, "none");
+  assert.ok(!beast.checks.includes("sockets-present") && !beast.checks.includes("joint-limits"));
+  assert.ok(beast.checks.includes("skin-present") && beast.checks.includes("lod-reduction"));
+  assert.equal(beast.lod.strategy, "deformation-aware");
+  assert.deepEqual(beast.evidence, ["pose-deformation"]);
+  assert.deepEqual(beast.animation, ["skinned"]);
+  const humanoid = composeProcessingProfile(["skinned"]);
+  assert.equal(humanoid.sockets, "required");
+  assert.ok(humanoid.checks.includes("sockets-present"));
+  assert.throws(() => composeProcessingProfile(["creature", "skinned"]), /cannot be combined/);
+  assert.throws(() => composeProcessingProfile(["creature", "modular-equipment"]), /cannot be combined/);
+});
+
 test("deformable objects declare their missing levels of detail explicitly", () => {
   const banner = composeProcessingProfile(["deformable", "modular-equipment", "skinned"]);
   assert.equal(banner.lod.strategy, "none");

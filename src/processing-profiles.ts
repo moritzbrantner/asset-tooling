@@ -18,6 +18,7 @@ export const PROCESSING_FACETS = Object.freeze([
   "movable-rigid",
   "articulated",
   "skinned",
+  "creature",
   "vegetation",
   "modular-equipment",
   "deformable",
@@ -92,7 +93,7 @@ const BASE_CHECKS = ["lod-order", "material-names-stable"] as const;
 const FACETS: Record<ProcessingFacet, Facet> = {
   "static-scenery": {
     summary: "Placed, immovable scenery: buildings, rocks, modular pieces",
-    excludes: ["movable-rigid", "articulated", "skinned", "deformable"],
+    excludes: ["movable-rigid", "articulated", "skinned", "creature", "deformable"],
     requiresOneOf: [],
     lod: { strategy: "edge-collapse", ratios: STATIC_RATIOS },
     materials: { maxOpaque: 1, maxCutout: 1 },
@@ -105,7 +106,7 @@ const FACETS: Record<ProcessingFacet, Facet> = {
   },
   "movable-rigid": {
     summary: "One rigid body that moves as a whole: crates, carts' loose parts, thrown props",
-    excludes: ["static-scenery", "skinned", "deformable"],
+    excludes: ["static-scenery", "skinned", "creature", "deformable"],
     requiresOneOf: [],
     lod: { strategy: "edge-collapse", ratios: STATIC_RATIOS },
     materials: { maxOpaque: null, maxCutout: null },
@@ -140,6 +141,21 @@ const FACETS: Record<ProcessingFacet, Facet> = {
     sockets: "required",
     collision: { requirement: "declared", shapes: ["sphere", "capsule", "box"], space: "joint-local" },
     checks: [...BASE_CHECKS, "lod-reduction", "skin-present", "sockets-present", "collision-declared", "collision-shapes", "joint-limits"],
+    evidence: ["pose-deformation"],
+  },
+  // A kit declares `creature` instead of `skinned` for skinned beings that carry no equipment (animals, monsters): the
+  // same deformation-aware levels and pose evidence, but no figure sockets and no humanoid joint limits.
+  creature: {
+    summary: "Skinned creatures that carry no equipment: animals and monsters deformed by a skeleton, without figure sockets",
+    excludes: ["static-scenery", "movable-rigid", "skinned", "modular-equipment"],
+    requiresOneOf: [],
+    lod: { strategy: "deformation-aware", ratios: STATIC_RATIOS },
+    materials: { maxOpaque: null, maxCutout: null },
+    animation: ["skinned"],
+    origin: "root-joint",
+    sockets: "none",
+    collision: { requirement: "declared", shapes: ["sphere", "capsule", "box"], space: "joint-local" },
+    checks: [...BASE_CHECKS, "lod-reduction", "skin-present", "collision-declared", "collision-shapes"],
     evidence: ["pose-deformation"],
   },
   vegetation: {

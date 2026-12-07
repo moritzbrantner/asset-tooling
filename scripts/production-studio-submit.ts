@@ -40,6 +40,7 @@ import { MeshoptDecoder } from "meshoptimizer";
 import { canonicalJson, stablePrettyJson } from "../src/canonical.js";
 import { sha256Bytes } from "../src/hash.js";
 import { composeProcessingProfile, type EvidenceKey } from "../src/processing-profiles.js";
+import { measurablePoseDeformation, poseDeformation } from "./pose-deformation.ts";
 import {
   PRODUCTION_CANDIDATE_FILE,
   hashRepositoryFiles,
@@ -438,6 +439,11 @@ function nodeFrames(document: Document, names: string[]) {
 function evidenceFor(key: EvidenceKey, levels: Document[], sockets: string[], attachment?: Attachment): { content: unknown; summary: string } {
   if (LEVEL_EVIDENCE.includes(key)) {
     if (levels.length === 1) return { content: { key, levels: 1, rule: "Only LOD0 ships: no simplified level deviates from the source." }, summary: "Only LOD0 ships: no simplified level to compare" };
+    // #961: a skinned candidate's levels are measured against LOD0 in its own clips' poses.
+    if (key === "pose-deformation" && measurablePoseDeformation(levels)) {
+      const { content, summary, captured } = poseDeformation(levels, LOD_SWITCH_M);
+      return { content, summary: captured ? summary : `${NOT_CAPTURED}${summary}` };
+    }
     return { content: { key, levels: levels.length, captured: false }, summary: `${NOT_CAPTURED}${key} across ${levels.length} levels needs a capture the release build does not make (the Ranger pilot's scripts/build-ranger-lod-candidate.ts measures it per figure)` };
   }
   if (key === "socket-alignment" && attachment) {

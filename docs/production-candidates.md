@@ -14,6 +14,7 @@ An asset selects the **facets** it has; there is no profile hierarchy. `composeP
 | `movable-rigid` | edge-collapse 0.5 / 0.2 | none | center-of-mass | optional | required: box, sphere, capsule, convex hull | — |
 | `articulated` | edge-collapse 0.5 / 0.2 | node transforms | named pivots | optional | declared, part-local | `pivot-frames` |
 | `skinned` | deformation-aware 0.5 / 0.2 | skinned | root joint | required | declared, joint-local sphere/capsule/box | `pose-deformation` |
+| `creature` | deformation-aware 0.5 / 0.2 | skinned | root joint | none | declared, joint-local sphere/capsule/box | `pose-deformation` |
 | `vegetation` | card thinning (nature_lod) | none | trunk base | none | declared: capsule, box, convex hull | `alpha-coverage` |
 | `modular-equipment` | follows its companion facet | follows companion | socket grip | required | no opinion, socket-local | `socket-alignment` |
 | `deformable` | **none** (explicitly unsupported) | morph | rest origin | optional | declared | `deformation-range` |
@@ -26,7 +27,8 @@ Composition rules:
 - **Materials**: the smallest declared material limit; level names must stay those of LOD0.
 - **Collision**: the strictest requirement (none < declared < required), the shapes every facet allows, and every facet's frame. An empty shape set rejects the combination. `authority` is always `game`: proxies are candidates for comparison with the game's own shapes, never colliders.
 - **Joint limits** (`skinned`, #914): the `joint-limits` check fails a candidate whose clips (its levels' animations and the clip libraries it carries) turn a joint of the shared humanoid rig past [its limits table](humanoid-joint-limits.md), naming the clip, frame and joint. A rig without every limited joint is not the humanoid's and passes.
-- **Exclusions**: `static-scenery` excludes movable, articulated, skinned and deformable; `movable-rigid` excludes skinned and deformable; `modular-equipment` needs one of movable-rigid, articulated or skinned.
+- **Exclusions**: `static-scenery` excludes movable, articulated, skinned, creature and deformable; `movable-rigid` excludes skinned, creature and deformable; `modular-equipment` needs one of movable-rigid, articulated or skinned.
+- **Creatures** (#961): `skinned` is the facet of beings that carry equipment on figure sockets (humanoids), so it requires sockets and the humanoid joint limits. A kit of skinned beings that carry no equipment (animals, monsters) declares `creature` instead: the same deformation-aware levels, skin check and pose evidence, but no `sockets-present` and no `joint-limits`. It excludes `skinned` and `modular-equipment`; a creature that comes to carry equipment becomes `skinned`. The kit declares it in [`review/production-studio/releases.json`](../review/production-studio/releases.json) (`greyhaven-wildlife` is `creature`).
 
 Examples: worn clothing is `skinned + modular-equipment`, a held sword `movable-rigid + modular-equipment`, a tree `static-scenery + vegetation`, a banner `deformable + modular-equipment + skinned`. The composed profile's SHA-256 (`processingProfileSha256`) is its identity.
 
