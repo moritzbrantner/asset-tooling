@@ -1,0 +1,98 @@
+[
+ {
+  "name": "greyhaven.wild.boar",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.boar/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.bear",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.bear/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.marsh-lurker",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.marsh-lurker/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.spider",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.spider/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.river-crayfish",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.river-crayfish/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.badger",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.badger/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.bog-toad",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.bog-toad/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.cave-bat",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.cave-bat/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.highland-ram",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.highland-ram/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.lynx",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.lynx/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.marsh-adder",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.marsh-adder/default.gltf"
+ },
+ {
+  "name": "greyhaven.farm.chicken",
+  "glb": "scenery/greyhaven.farm-animals/scenes/greyhaven.farm.chicken/default.gltf"
+ },
+ {
+  "name": "greyhaven.wild.rabbit",
+  "glb": "scenery/greyhaven.wildlife/scenes/greyhaven.wild.rabbit/default.gltf"
+ },
+ {
+  "name": "greyhaven.farm.goat",
+  "glb": "scenery/greyhaven.farm-animals/scenes/greyhaven.farm.goat/default.gltf"
+ },
+ {
+  "name": "equipment.warhammer.maul",
+  "glb": "characters/humanoid.equipment/equipment.warhammer.maul.default.gltf"
+ },
+ {
+  "name": "equipment.sword.great",
+  "glb": "characters/humanoid.equipment/equipment.sword.great.default.gltf"
+ },
+ {
+  "name": "equipment.axe.great",
+  "glb": "characters/humanoid.equipment/equipment.axe.great.default.gltf"
+ },
+ {
+  "name": "equipment.hammer.great",
+  "glb": "characters/humanoid.equipment/equipment.hammer.great.default.gltf"
+ },
+ {
+  "name": "equipment.spear.leaf",
+  "glb": "characters/humanoid.equipment/equipment.spear.leaf.default.gltf"
+ },
+ {
+  "name": "equipment.book.tome",
+  "glb": "characters/humanoid.equipment/equipment.book.tome.default.gltf"
+ },
+ {
+  "name": "settlement.props.fence",
+  "glb": "scenery/settlement.props/scenes/settlement.props.fence/default.gltf"
+ },
+ {
+  "name": "settlement.props.standing-stone",
+  "glb": "scenery/settlement.props/scenes/settlement.props.standing-stone/default.gltf"
+ },
+ {
+  "name": "greyhaven.inn.shell",
+  "glb": "buildings/greyhaven.inn/scenes/greyhaven.inn.shell/default.gltf"
+ },
+ {
+  "name": "outpost.kit.roof",
+  "glb": "buildings/outpost.kit/scenes/outpost.kit.roof/slate.gltf"
+ }
+]
