@@ -74,7 +74,7 @@ BLEED = 12  # texels of colour bled into the transparent ones, so mips and alpha
 
 # Painted colours (sRGB). Bark tints multiply a greyscale cell; leaves and fronds ramp from shade to sun.
 BARK = {
-    "oak": {"tint": "#8a7d6e", "lichen": "#7c856a", "lichenShare": 0.22},
+    "oak": {"tint": "#8a7d6e", "lichen": "#7c856a", "lichenShare": 0.12},
     "beech": {"tint": "#8a8983", "algae": "#5d6b47", "algaeShare": 0.3},
     "yew": {"tint": "#77513f", "grey": "#7d7670", "greyShare": 0.35},
     "root": {"tint": "#5b5249"},
@@ -221,7 +221,9 @@ def bark_cells(mods, inputs, inner):
     rng = numpy.random.RandomState(9740)
     scan = deadwood["moss_scan"](moss, inputs["mossColour"])
     stone = load_scan(inputs["stone"], inner, deadwood)
-    furrowed = trees["furrowed_cell"](inputs["bark"], inner)
+    # The source bark does not tile along the trunk: cross-fade it with its half-shifted copy, so a trunk's repeats
+    # show no seam (the root and branch cells derive from it too).
+    furrowed = deadwood["seamless"](trees["furrowed_cell"](inputs["bark"], inner))
     grey = deadwood["grey_linear"]
     noise_field = trees["periodic_noise"]
     u = (numpy.arange(inner) + 0.5) / inner
@@ -605,34 +607,47 @@ def frames(pts, up=Vector((0, 0, 1))):
 
 def tube(buf, pts, radii, sides, cell, *, shape=None, flat=1.0, shade=None, cap="point", repeats=None, metres=None):
     """A tube along ``pts`` into an opaque cell: ``u`` round it (the top of a lying tube at 0.5), ``v`` along it, no
-    face crossing a texture repeat. ``shape(point, offset_dir, ring_index)`` scales a ring vertex's radius; ``flat``
-    squashes the cross-section's height; ``shade(point)`` is COLOR_0's grey."""
+    face crossing a texture repeat. ``shape(point, offset_dir, share)`` scales a ring vertex's radius (``share`` runs
+    0..1 along the tube); ``flat`` squashes the cross-section's height; ``shade(point)`` is COLOR_0's grey."""
     metres = metres or CELL_METRES.get(cell, 1.0)
     circumference = math.tau * max(radii)
     around = repeats or max(1, round(circumference / metres))
     while sides % around:
         around -= 1
+    # A ring at every texture repeat along the tube, so each face's v stays inside one repeat and the tileable bark
+    # runs on across it without a seam.
+    lengths = [0.0]
+    for i in range(1, len(pts)):
+        lengths.append(lengths[-1] + (pts[i] - pts[i - 1]).length)
+    split_pts, split_radii, along = [pts[0]], [radii[0]], [0.0]
+    for i in range(1, len(pts)):
+        a0, a1 = lengths[i - 1] / metres, lengths[i] / metres
+        for m in range(math.floor(a0) + 1, math.ceil(a1 - 1e-6)):
+            t = (m - a0) / (a1 - a0)
+            if 1e-3 < t < 1 - 1e-3:
+                split_pts.append(pts[i - 1].lerp(pts[i], t))
+                split_radii.append(radii[i - 1] + (radii[i] - radii[i - 1]) * t)
+                along.append(float(m))
+        split_pts.append(pts[i])
+        split_radii.append(radii[i])
+        along.append(a1)
+    pts, radii = split_pts, split_radii
     fr = frames(pts)
     rings = []
     fill = (math.pi / sides) / math.sin(math.pi / sides)  # a polygon of this many sides, widened to the circle's area
+    total = max(1e-6, along[-1])
     for i, (p, r, (_d, side, top)) in enumerate(zip(pts, radii, fr)):
         ring = []
         for k in range(sides):
             theta = math.tau * k / sides - math.pi / 2
             offset = side * math.cos(theta) + top * math.sin(theta) * flat
-            scale = shape(p, offset, i) if shape else 1.0
+            scale = shape(p, offset, along[i] / total) if shape else 1.0
             ring.append(p + offset * r * scale * fill)
         rings.append(ring)
-    lengths = [0.0]
-    for i in range(1, len(pts)):
-        lengths.append(lengths[-1] + (pts[i] - pts[i - 1]).length)
-    along = [s / metres for s in lengths]
     grey = shade or (lambda point: 1.0)
     for i in range(len(rings) - 1):
         base = math.floor(along[i] + 1e-6)
-        v0, v1 = along[i] - base, along[i + 1] - base
-        if v1 > 1.0:
-            v0, v1 = max(0.0, 1.0 - (along[i + 1] - along[i])), 1.0
+        v0, v1 = along[i] - base, min(1.0, along[i + 1] - base)
         for k in range(sides):
             k2 = (k + 1) % sides
             per = sides // around
@@ -739,11 +754,9 @@ def tree_bark(spec, branches, roots, angles, burls, lod, collection, material):
         for root in roots:
             sides = max(4, round(8 * keep))
             pts, radii = resample(root["points"], root["radii"], 1.0 if keep >= 1 else 0.5)
-            flange = root["flange"]
-            # Tall and narrow at the trunk, round where it dives into the ground.
-            def shape(point, offset, i, n=len(pts)):
-                t = i / max(1, n - 1)
-                return 1.0 + 0.7 * (1 - t) ** 1.5 * max(0.0, offset.z)  # a ridge rising towards the trunk
+            # A ridge standing up from the root where it leaves the trunk, round where it dives into the ground.
+            def shape(point, offset, t):
+                return 1.0 + 0.7 * (1 - t) ** 1.5 * max(0.0, offset.z)
             tube(buf, pts, radii, sides, cell, shape=shape, flat=0.85, shade=trunk_shade, cap="point")
     return buf.mesh("bark", material, collection, shared=True)
 
