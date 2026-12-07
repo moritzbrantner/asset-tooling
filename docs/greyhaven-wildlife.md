@@ -211,7 +211,7 @@ Seconds at 24 fps, with mmorpg's 60 Hz ticks in brackets (the humanoid's are fli
 | Beast | `hit_flinch_left` / `_right` | `hit_stagger` | `hit_knockback` | Built from |
 | --- | --- | --- | --- | --- |
 | Wolf | 0.583 [35] | 0.917 [55] | 1.25 [75] | the source's `Idle_HitReact_Right` / `_Left` re-timed (its "Right" recoils to the wolf's right, answering a blow from the left), `Idle`, and `Death` up to where it lies, blended back into `Idle`; each with a scripted layer |
-| Rat | 0.5 [30] | 0.833 [50] | 1.083 [65] | `Rat_Idle`, and `Rat_Death` blended back into `Rat_Idle`, each with a scripted layer |
+| Rat | 0.5 [30] | 0.833 [50] | 1.083 [65] | `Rat_Idle`, and `Rat_Death` blended back into `Rat_Idle`, each with a scripted layer, sampled over the idle stance the older clips leave since `Rat_Idle` keys neither the hips, shoulders and head nor the feet (#953); its flinch is a startled jump away from the blow, the trunk flung up and aside and the struck forefoot lifted |
 | Boar | 0.583 [35] | 0.917 [55] | 1.25 [75] | scripted; legs solved to their feet in the stagger, the knockback's roll grounded as in its death |
 | Bear | 0.667 [40] | 1.083 [65] | 1.417 [85] | scripted like the boar's |
 | Spider | 0.5 [30] | 0.833 [50] | 1.167 [70] | scripted; feet planted by the solve but in the knockback, which flips it onto its back |

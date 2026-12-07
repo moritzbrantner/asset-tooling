@@ -17,3 +17,7 @@ The scripts: `build.py` builds one animal through the recipe's `generate()` (pas
 `render.py` renders a beast's reactions frame by frame from the three angles (the reel the review videos are made from,
 or single frames), `sheet.py` tiles a reel into these strips, and `compare.py` checks that a rebuilt GLB or bundle scene
 keeps every older clip, mesh, skin and material identical and only adds clips.
+
+The rat's flinch and knockback strips were replaced for #953: its knockback now stands again by two thirds of the clip
+(it used to end crouched, its idle leaving the hips, shoulders, head and feet in the death pose), and its flinch is a
+startled jump away from the blow.
