@@ -16,13 +16,13 @@ The operation does not resize, resample, reinterpret, or silently default missin
 
 ## PBR material bundle
 
-`material.pbr.bundle@1` creates a content-addressed material document that references any non-empty subset of:
+`material.pbr.bundle@2` creates a content-addressed material document that references any non-empty subset of:
 
 - `base-color`: canonical sRGB RGBA8
 - `normal`: canonical sRGB RGBA8 tangent-space XYZ data
 - `orm`: canonical linear-sRGB RGBA8 produced by the ORM packing convention
 
-When a normal map is present, callers must declare whether its Y axis is `positive` or `negative`. The bundle records texture hashes, byte lengths, dimensions, media types, and semantic conventions; it does not duplicate the texture bytes.
+When a normal map is present, callers must declare its Y axis as `positive`: +Y up the image, as glTF expects (version 2, #955; version 1 also took `negative`). The bundle records texture hashes, byte lengths, dimensions, media types, and semantic conventions; it does not duplicate the texture bytes.
 
 The first bundle version deliberately does not define sampler state, UV transforms, alpha behavior, shader equations, or runtime compression. Those belong to later explicit asset operations or consuming renderer/runtime contracts.
 
