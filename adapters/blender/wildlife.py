@@ -91,9 +91,22 @@ ANIMALS = {
 }
 BIRDS = ("crow", "duck", "heron", "songbird")
 HOSTILE = ("wolf", "boar", "rat", "bear", "spider", "marsh-lurker", "lynx", "marsh-adder", "river-crayfish", "bog-toad", "cave-bat")
+# The hit reactions mmorpg's zone plays (#945, mmorpg #1627): a flinch from a blow on the beast's left or right, a stagger
+# from a critical blow and a knockback that throws it down and lets it scramble back up. The names are mmorpg's; the glTF
+# export orders clips by name ignoring case, so these sit between Hit and Idle, and consumers look clips up by name.
+REACTIONS = ("hit_flinch_left", "hit_flinch_right", "hit_stagger", "hit_knockback")
+# Frames (24 fps) of each beast's flinch, stagger and knockback: the bear is heavy and slow, the rat and spider quick.
+REACTION_FRAMES = {"wolf": (14, 22, 30), "rat": (12, 20, 26), "boar": (14, 22, 30), "bear": (16, 26, 34), "spider": (12, 20, 28),
+                   "marsh-lurker": (14, 22, 30)}
 # One-shot clips; every other clip loops.
 ONE_SHOT = ("Attack_A", "Attack_B", "Hit", "Death", "Alert", "Pounce_Windup", "Pounce_Lunge", "Pounce_Recover", "Strike", "Strike_Recover",
-            "Launch", "Land", "Dive_Windup", "Dive_Contact", "Dive_Recover")
+            "Launch", "Land", "Dive_Windup", "Dive_Contact", "Dive_Recover", *REACTIONS)
+
+
+def reaction_frames(animal):
+    """``animal``'s reaction clips -> frames, for ``CLIP_FRAMES`` and ``LAYERED``."""
+    flinch, stagger, knockback = REACTION_FRAMES[animal]
+    return {"hit_flinch_left": flinch, "hit_flinch_right": flinch, "hit_stagger": stagger, "hit_knockback": knockback}
 
 
 def use_farm(farm):
@@ -164,6 +177,14 @@ LAYERED = {
         "Attack_B": ("Attack", ((0, 0), (9, 5), (14, 9), (17, 20), (25, 32))),
         "Hit": ("Idle_HitReact_Left", ((0, 0), (8, 16))),
         "Alert": ("Idle", ((0, 0), (20, 20))),
+        # Hit reactions (#945): the source's flinches, the snap to the peak sharpened (its "_Right" recoils to the wolf's right,
+        # so it answers a blow from the left); the stagger over the idle; the knockback is the source's death up to where the
+        # wolf lies on its side, held, then blended back into the idle stance as it scrambles up. Keyed after the older clips
+        # (layer_clips), which therefore stay as they were.
+        "hit_flinch_left": ("Idle_HitReact_Right", ((0, 0), (2, 4), (14, 16))),
+        "hit_flinch_right": ("Idle_HitReact_Left", ((0, 0), (2, 4), (14, 16))),
+        "hit_stagger": ("Idle", ((0, 0), (22, 22))),
+        "hit_knockback": ("Death", ((0, 0, "Death"), (9, 13, "Death"), (13, 15, "Death"), (23, 0, "Idle"), (30, 0, "Idle"))),
     },
     "stag": {
         "Attack_A": ("Idle", ((0, 0, "Idle"), (7, 7, "Idle"), (8, 0, "Gallop"), (14, 10, "Gallop"), (15, 0, "Idle"), (32, 17, "Idle"))),
@@ -178,6 +199,11 @@ LAYERED = {
         "Attack_B": ("Rat_Idle", ((0, 0), (24, 24))),
         "Hit": ("Rat_Idle", ((0, 0), (8, 8))),
         "Alert": ("Rat_Idle", ((0, 0), (20, 20))),
+        # Hit reactions (#945), keyed after the older clips like the wolf's.
+        "hit_flinch_left": ("Rat_Idle", ((0, 0), (12, 12))),
+        "hit_flinch_right": ("Rat_Idle", ((0, 0), (12, 12))),
+        "hit_stagger": ("Rat_Idle", ((0, 0), (20, 20))),
+        "hit_knockback": ("Rat_Death", ((0, 0, "Rat_Death"), (7, 15, "Rat_Death"), (11, 17, "Rat_Death"), (20, 0, "Rat_Idle"), (26, 0, "Rat_Idle"))),
     },
 }
 # The frame each attack lands (the bite closes, the swipe or the tusks connect), for the zone's creature melee.
@@ -217,8 +243,121 @@ def warped(warp, frame):
     return warp[-1][1]
 
 
+# ---------------------------------------------------------------- hit reactions (#945)
+
+# Every beast's reactions are keyed on one canonical timeline (frames at 24 fps), stretched to its own REACTION_FRAMES:
+# the flinch snaps to its peak in two frames and settles by 14; the stagger is thrown back at 2, stumbles and sways, finds
+# its feet by 17 and settles by 22; the knockback is thrown at 2, down on its side from 7 to 14, scrambling up from 14 and
+# standing by 21, shakes itself off and settles by 30. Each one ends on the beast's rest (idle) stance.
+REACTION_CANON = {"hit_flinch_left": 14, "hit_flinch_right": 14, "hit_stagger": 22, "hit_knockback": 30}
+
+
+def reaction_time(animal, clip, frame_or_u, unit=False):
+    """The canonical reaction frame of ``frame_or_u`` (a frame of ``animal``'s clip, or with ``unit`` its 0..1 phase)."""
+    u = frame_or_u if unit else frame_or_u / reaction_frames(animal)[clip]
+    return u * REACTION_CANON[clip]
+
+
+def flinch_side(clip):
+    """Which way a flinch recoils, away from the blow: +1 to the beast's left (struck on its right), -1 to its right."""
+    return -1 if clip == "hit_flinch_left" else 1
+
+
+def flinch_curves(c):
+    """A flinch's body ``jolt`` (snaps to its peak at 2, a small rebound past rest, settles by 14) and the head's ``whip``,
+    which trails the body by a frame."""
+    jolt = curve(c, (0, 0), (2, 1), (4, 0.7), (9, -0.15), (12, 0.03), (14, 0))
+    whip = curve(c, (0, 0), (1, 0.25), (3, 1), (6, 0.3), (10, -0.12), (14, 0))
+    return jolt, whip
+
+
+def stepping(c, moves):
+    """A foot's (offset, lift) stepping through ``moves`` ((start, end, offset reached, lift height), ...) in order."""
+    at = 0.0
+    for start, end, to, lift in moves:
+        if c >= end:
+            at = to
+            continue
+        if c > start:
+            s = (c - start) / (end - start)
+            return at + (to - at) * s * s * (3 - 2 * s), lift * math.sin(math.pi * s)
+        break
+    return at, 0.0
+
+
+def wolf_reaction(clip, t):
+    """The wolf's hit reactions over its source clips (LAYERED), in the source rig's axes: "R" positive tips its back to its
+    right, "W" positive turns its head to its left, the lateral move is to its left."""
+    c = reaction_time("wolf", clip, t)
+    ears = lambda v: {"Ear1.L": [("P", v)], "Ear1.R": [("P", v)]}
+    if clip in ("hit_flinch_left", "hit_flinch_right"):
+        # The source flinch, given the whole body: the trunk is knocked sideways off its planted feet and leans away, the
+        # ears pin back and the tail tucks.
+        s = flinch_side(clip)
+        jolt, whip = flinch_curves(c)
+        return {"Body": [("loc", (-0.04 * jolt, -0.03 * jolt, s * 0.1 * jolt)), ("R", -s * 14 * jolt), ("W", s * 10 * jolt)],
+                "Neck1": [("W", s * 14 * whip)], "Head": [("W", s * 16 * whip), ("P", -12 * whip)],
+                "Tail1": [("P", -25 * jolt), ("W", -s * 20 * whip)], **ears(curve(c, (0, 0), (2, -50), (9, -30), (14, 0)))}
+    if clip == "hit_stagger":
+        # A critical blow to the face: the head snaps up and back, the wolf rears off its forefeet and is driven back a step,
+        # lands heavily, sways with its head shaking as if dazed, and steps back up to where it stood.
+        impact = curve(c, (0, 0), (2, 1), (6, 0.85), (12, 0.25), (17, 0))
+        rear = curve(c, (0, 0), (2, 1), (5, 0.75), (8, 0))
+        slam = curve(c, (7, 0), (8.5, 1), (12, 0))
+        sway = math.sin(2 * math.pi * (c - 3) / 8) * curve(c, (2, 0), (5, 1), (14, 0.5), (19, 0))
+        daze = math.sin(2 * math.pi * (c - 4) / 6) * curve(c, (4, 0), (7, 1), (14, 1), (19, 0))
+        back = curve(c, (0, 0), (3, -0.1), (12, -0.1), (18, 0))
+        pose = {"Body": [("loc", (back, 0.05 * rear - 0.035 * slam, 0.03 * sway)), ("P", -16 * rear + 7 * slam), ("R", 9 * sway)],
+                "Neck1": [("P", -16 * impact)], "Head": [("P", -16 * impact + 10 * slam), ("W", 14 * daze), ("R", 12 * daze)],
+                "Tail1": [("P", -30 * impact)], **ears(-55 * impact)}
+        for foot, moves in (("IKFrontLeg.L", ((1, 7, -0.1, 0.16), (13, 17, 0, 0.05))), ("IKFrontLeg.R", ((1.5, 7.5, -0.1, 0.14), (14, 18, 0, 0.05))),
+                            ("IKBackLeg.L", ((2, 6, -0.1, 0.06), (12, 16, 0, 0.05))), ("IKBackLeg.R", ((3, 7, -0.1, 0.05), (13.5, 17.5, 0, 0.05)))):
+            at, lift = stepping(c, moves)
+            pose[foot] = [("loc", (at, lift, 0))]
+        return pose
+    # Knockback: the source's death throws the wolf onto its side and its get-up blends back to the idle; on top, the blow
+    # snaps the head back, the head comes up first as the forelegs push, and once up it shakes itself off nose to tail.
+    hit = curve(c, (0, 0), (1.5, 1), (4, 0))
+    push = curve(c, (13, 0), (16, 1), (20, 1), (23, 0))
+    shake = math.sin(2 * math.pi * (c - 23) / 2.5) * curve(c, (23, 0), (24, 1), (27, 1), (30, 0))
+    return {"Body": [("R", 7 * shake), ("loc", (0, 0.04 * push, 0))], "Torso": [("R", -6 * shake)], "Neck1": [("P", -14 * push), ("R", -8 * shake)],
+            "Head": [("P", -24 * hit - 10 * push), ("R", 16 * shake)], "Tail1": [("W", 22 * shake)],
+            **ears(-50 * hit + 25 * shake)}
+
+
+def rat_reaction(clip, t):
+    """The rat's hit reactions over its idle and death (LAYERED), in the source rig's axes like the wolf's."""
+    c = reaction_time("rat", clip, t)
+    if clip in ("hit_flinch_left", "hit_flinch_right"):
+        s = flinch_side(clip)
+        jolt, whip = flinch_curves(c)
+        return {"Body": [("loc", (-0.04 * jolt, 0.025 * jolt, s * 0.13 * jolt)), ("R", -s * 17 * jolt), ("W", s * 12 * jolt)],
+                "Neck": [("W", s * 16 * whip)], "Head": [("W", s * 26 * whip), ("P", -18 * whip)],
+                "Tail1": [("W", -s * 30 * whip), ("P", 10 * jolt)]}
+    if clip == "hit_stagger":
+        # Bowled up onto its haunches, forepaws flung up, it drops back down, sways and shakes its head.
+        rear = curve(c, (0, 0), (2, 1), (6, 0.8), (10, 0))
+        sway = math.sin(2 * math.pi * (c - 3) / 7) * curve(c, (2, 0), (5, 1), (14, 0.4), (19, 0))
+        daze = math.sin(2 * math.pi * (c - 6) / 5) * curve(c, (6, 0), (9, 1), (15, 1), (20, 0))
+        slam = curve(c, (9, 0), (10.5, 1), (14, 0))
+        back = curve(c, (0, 0), (3, -0.12), (12, -0.12), (19, 0))
+        pose = {"root": [("loc", (back, 0, 0))], "Body": [("P", -30 * rear + 8 * slam), ("R", 10 * sway), ("loc", (0, 0.04 * rear - 0.03 * slam, 0))],
+                "Head": [("P", 22 * rear - 10 * slam), ("W", 16 * daze)], "Tail1": [("P", 60 * rear), ("W", 20 * sway)], "Tail2": [("P", 15 * rear)]}
+        for foot in ("FrontFoot.L", "FrontFoot.R"):
+            pose[foot] = [("loc", (-0.05 * rear, 0.3 * rear + 0.04 * max(0.0, -sway), 0))]
+        return pose
+    # Knockback: the source's death flips the rat onto its side, held, then blended back to the idle as it rights itself.
+    hit = curve(c, (0, 0), (1.5, 1), (4, 0))
+    push = curve(c, (13, 0), (16, 1), (20, 1), (23, 0))
+    shake = math.sin(2 * math.pi * (c - 22) / 2.5) * curve(c, (22, 0), (23, 1), (27, 1), (30, 0))
+    return {"Body": [("R", 9 * shake), ("loc", (0, 0.04 * push, 0))], "Head": [("P", -20 * hit - 12 * push), ("R", 18 * shake)],
+            "Tail1": [("W", 28 * shake)]}
+
+
 def wolf_layer(clip, t):
     feet = ("IKFrontLeg.L", "IKFrontLeg.R", "IKBackLeg.L", "IKBackLeg.R")
+    if clip in REACTIONS:
+        return wolf_reaction(clip, t)
     if clip == "Attack_A":
         # The source lunges and bites low; the jaws close at 9 and the head shakes the prey from side to side.
         shake = curve(t, (9, 0), (10, 1), (14, 1), (16, 0)) * math.sin(math.pi * (t - 9) / 1.6)
@@ -248,6 +387,8 @@ def wolf_layer(clip, t):
 
 
 def rat_layer(clip, t):
+    if clip in REACTIONS:
+        return rat_reaction(clip, t)
     if clip == "Eat":
         chew = wave(t / 48, 8)
         return {"Body": [("P", 8)], "Neck": [("P", 30)], "Head": [("P", 22 + 5 * chew)]}
@@ -507,6 +648,13 @@ def layer_clips(animal, armature, sources):
         for t, base in enumerate(bases):
             key_layered(armature, t, base, layer(clip, t), unit, legs)
         actions[clip] = action
+        if clip not in REACTIONS:
+            older = {pb.name: (pb.location.copy(), pb.rotation_quaternion.copy(), pb.scale.copy()) for pb in armature.pose.bones}
+    if not legs and any(clip in REACTIONS for clip in LAYERED[animal]):
+        # The hit reactions (#945) are keyed last; leave the bones as the older clips left them, since bones the idle does not
+        # key keep that pose into the measured idle and the exported rest nodes.
+        for pb in armature.pose.bones:
+            pb.location, pb.rotation_quaternion, pb.scale = older[pb.name]
     if legs:
         # Bones a source clip leaves unkeyed would otherwise keep the last layered pose when the idle is measured.
         for pb in armature.pose.bones:
@@ -854,6 +1002,8 @@ def boar_legs(pose, hips, pitch, feet):
 
 
 def boar_pose(clip, u):
+    if clip in REACTIONS:
+        return quad_reaction("boar", clip, u)
     if clip == "Idle":
         return {"Body": [("loc", (0, 0, 0.004 * wave(u, 2)))], "Head": [(Z, 10 * wave(u, 1, 0.1)), (Y, 4 * wave(u, 2))],
                 "Tail": [(X, 30 * wave(u, 4))]}
@@ -945,6 +1095,8 @@ def boar_combat(clip, u):
 
 
 def bear_pose(clip, u):
+    if clip in REACTIONS:
+        return quad_reaction("bear", clip, u)
     t = u * CLIP_FRAMES["bear"][clip]
     if clip == "Idle":
         sniff = curve(u, (0.5, 0), (0.58, 1), (0.75, 1), (0.83, 0))
@@ -1074,6 +1226,8 @@ def fangs(spread, strike):
 
 
 def spider_pose(clip, u):
+    if clip in REACTIONS:
+        return spider_reaction(clip, u)
     t = u * CLIP_FRAMES["spider"][clip]
     if clip == "Idle":
         tap = max(0.0, wave(u, 3)) ** 3
@@ -1166,6 +1320,8 @@ def lurker_spine(pose, u, bend, cycles=1):
 
 
 def lurker_pose(clip, u):
+    if clip in REACTIONS:
+        return lurker_reaction(clip, u)
     t = u * CLIP_FRAMES["marsh-lurker"][clip]
     if clip == "Idle":
         look = curve(u, (0.3, 0), (0.4, 1), (0.6, 1), (0.7, 0))
@@ -1226,6 +1382,199 @@ def lurker_pose(clip, u):
     pose = {"Body": [(Y, -12 * up), ("loc", (0, 0, 0.03 * up))], "Head": [(Y, -14 * up)], "Jaw": [(Y, 34 * up + 3 * tremble)],
             "Tail1": [(Y, 14 * up)], "Tail2": [(Y, 10 * up), (Z, 22 * wave(t / 20, 2) * up)], "Tail3": [(Z, 26 * wave(t / 20, 2, 0.15) * up)],
             "LegFL": [(X, -10 * up)], "LegFR": [(X, 10 * up)]}
+    return pose
+
+
+# ---------------------------------------------------------------- authored hit reactions (#945)
+
+# The boar's and bear's side view for their reactions: the Body bone's head (x, z), the hip height, the thigh and shin
+# lengths, how much bigger the animal is than the boar, and what a roll onto the right side brings nearest the ground (the
+# spine's height, the lower hooves' offset from it, the leg's reach, the flank's half width and half height), as their
+# deaths measure it.
+QUAD_REACTION = {
+    "boar": {"legs": BOAR_LEGS, "pivot": BOAR_PIVOT, "hip": BOAR_HIP, "bones": (BOAR_THIGH, BOAR_SHIN), "size": 1.0,
+             "spine": 0.55, "hoof": 0.12, "reach": 0.55, "flank": (0.21, 0.27)},
+    "bear": {"legs": BEAR_LEGS, "pivot": (-0.62, 0.85), "hip": 0.78, "bones": (0.36, 0.42), "size": 1.5,
+             "spine": 0.85, "hoof": 0.2, "reach": 0.82, "flank": (0.35, 0.38)},
+}
+
+
+def quad_reaction(animal, clip, u):
+    """The boar's and bear's flinches, stagger and knockback, the feet planted by the two-bone solve wherever they stand."""
+    q = QUAD_REACTION[animal]
+    c, m = reaction_time(animal, clip, u, unit=True), q["size"]
+    jaw = animal == "bear"
+    hips_of = lambda loc, pitch: body_hips(loc, pitch, q["pivot"], q["hip"], q["legs"])
+    legs_to = lambda pose, hips, pitch, feet: two_bone_legs(pose, hips, pitch, feet, *q["bones"])
+    if clip in ("hit_flinch_left", "hit_flinch_right"):
+        # Knocked sideways: the body is shoved off its feet toward the far side and rolls away from the blow, the head whips
+        # away and tosses, the foreleg on the struck side buckles and comes up, the tail clamps down.
+        s = flinch_side(clip)
+        jolt, whip = flinch_curves(c)
+        pose = {"Body": [("loc", (-0.04 * m * jolt, s * 0.11 * m * jolt, -0.025 * m * jolt)), (Z, s * 11 * jolt), (X, -s * 16 * jolt)],
+                "Head": [(Z, s * 34 * whip), (Y, -20 * whip), (X, -s * 14 * whip)], "Tail": [(Y, -45 * jolt), (X, -s * 35 * whip)]}
+        if jaw:
+            pose["Jaw"] = [(Y, 30 * max(0.0, whip))]
+        for leg, _, side in q["legs"]:
+            pose[f"Leg{leg}"] = [(X, s * 12 * jolt)]
+            if side == -s and leg[0] == "F":  # the struck side's foreleg
+                pose[f"Leg{leg}"].append((Y, -26 * max(0.0, jolt)))
+                pose[f"Shin{leg}"] = [(Y, 50 * max(0.0, jolt))]
+        return pose
+    if clip == "hit_stagger":
+        # A critical blow to the head: it rears off its forefeet and is driven back a step, slams down onto them, sways with
+        # its head shaking, and steps forward again to where it stood.
+        impact = curve(c, (0, 0), (2, 1), (6, 0.85), (12, 0.25), (17, 0))
+        rear = curve(c, (0, 0), (2, 1), (5, 0.75), (8, 0))
+        slam = curve(c, (7, 0), (8.5, 1), (12, 0))
+        sway = math.sin(2 * math.pi * (c - 3) / 8) * curve(c, (2, 0), (5, 1), (14, 0.5), (19, 0))
+        daze = math.sin(2 * math.pi * (c - 5) / 6) * curve(c, (5, 0), (8, 1), (15, 1), (20, 0))
+        back = m * curve(c, (0, 0), (3, -0.1), (12, -0.1), (18, 0))
+        loc = (back, m * (0.03 * rear - 0.035 * slam))
+        pitch = -14 * rear + 6 * slam
+        pose = {"Body": [("loc", (loc[0], m * 0.03 * sway, loc[1])), (Y, pitch), (X, -9 * sway)],
+                "Head": [(Y, -34 * impact + 12 * slam), (Z, 16 * daze), (X, 8 * daze)], "Tail": [(Y, -50 * impact)]}
+        if jaw:
+            pose["Jaw"] = [(Y, 30 * impact)]
+        hips = hips_of(loc, pitch)
+        feet = {}
+        for leg, x, _ in q["legs"]:
+            moves = {"FL": ((1, 7, -0.1, 0.16), (13, 17, 0, 0.05)), "FR": ((1.5, 7.5, -0.1, 0.14), (14, 18, 0, 0.05)),
+                     "HL": ((2, 6, -0.1, 0.06), (12, 16, 0, 0.05)), "HR": ((3, 7, -0.1, 0.05), (13.5, 17.5, 0, 0.05))}[leg]
+            at, lift = stepping(c, moves)
+            feet[leg] = (x + m * at, m * lift)
+        return legs_to(pose, hips, pitch, feet)
+    # Knockback: the blow lifts the forequarters and throws the beast onto its right side; it lands with a bounce, legs
+    # flung out and paddling, the head down; then it rolls back, forelegs first, scrambles up with the front rising first,
+    # and shakes itself off.
+    hit = curve(c, (0, 0), (2, 1), (5, 0))
+    down = curve(c, (2, 0), (7, 1), (14, 1), (21, 0))
+    land = curve(c, (7, 0), (8, 1), (11, 0))
+    push = curve(c, (13, 0), (16, 1), (19, 1), (22, 0))
+    paddle = curve(c, (8, 0), (10, 1), (13, 1), (15, 0))
+    gather = curve(c, (13, 0), (16, 1), (21, 0))
+    shake = math.sin(2 * math.pi * (c - 21) / 3) * curve(c, (21, 0), (22, 1), (26, 1), (29, 0))
+    roll = math.radians(84 * down)
+    fx, fz = q["flank"]
+    lowest = min(q["spine"] - q["hoof"] * math.sin(roll) - q["reach"] * math.cos(roll), q["spine"] - math.hypot(fx * math.sin(roll), fz * math.cos(roll)))
+    pitch = -12 * hit - 10 * push
+    pose = {"Body": [("loc", (-0.08 * m * hit * (1 - down), m * 0.02 * shake, -lowest + m * (0.07 * hit - 0.02 * land))), (Y, pitch),
+                     (X, 84 * down + 6 * land + 5 * shake)],
+            "Head": [(Y, curve(c, (0, 0), (2, -38), (6, -10), (9, 18), (13, 12), (17, -22), (21, -8), (24, 0))), (Z, 22 * shake)],
+            "Tail": [(Y, -45 * hit + 30 * down), (X, 25 * shake)]}
+    if jaw:
+        pose["Jaw"] = [(Y, curve(c, (0, 0), (2, 30), (6, 10), (9, 24), (14, 8), (17, 20), (22, 0)))]
+    for i, (leg, _, _) in enumerate(q["legs"]):
+        fore = leg[0] == "F"
+        kick = 20 * math.sin(2 * math.pi * (c / 4 + i * 0.25)) * paddle
+        pose[f"Leg{leg}"] = [(Y, (-30 if fore else 25) * down + kick + (-14 * push if fore else 0) + 10 * gather)]
+        pose[f"Shin{leg}"] = [(Y, (20 if fore else -15) * down + 45 * gather + 0.6 * abs(kick))]
+    return pose
+
+
+def spider_reaction(clip, u):
+    """The spider's flinches and stagger with its feet planted by the solve; its knockback flips it over with its legs flailing."""
+    c = reaction_time("spider", clip, u, unit=True)
+    if clip in ("hit_flinch_left", "hit_flinch_right"):
+        # Knocked aside: the body lurches off its planted feet and tips away, the abdomen swings the other way, the legs on
+        # the struck side snap up off the ground and the fangs flare.
+        s = flinch_side(clip)
+        jolt, whip = flinch_curves(c)
+        pose = {"Body": [("loc", (-0.03 * jolt, s * 0.09 * jolt, 0.04 * jolt)), (Z, s * 14 * jolt), (X, -s * 19 * jolt)],
+                "Abdomen": [(Z, -s * 26 * whip), (Y, -14 * jolt)], **fangs(30 * max(0.0, whip), -8 * jolt)}
+        feet = {}
+        for leg in SPIDER_REST:
+            if (leg[0] == "L") == (s < 0):  # the struck side
+                feet[leg] = (0, s * 0.04 * max(0.0, jolt), 0.12 * max(0.0, jolt) * (1.4 if leg[1] in "12" else 1))
+        return spider_feet(pose, feet)
+    if clip == "hit_stagger":
+        # Rocked back onto its hind legs, forelegs flung high, it skitters back two steps, sways, and skitters forward again.
+        impact = curve(c, (0, 0), (2, 1), (6, 0.8), (11, 0.2), (16, 0))
+        sway = math.sin(2 * math.pi * (c - 3) / 7) * curve(c, (2, 0), (5, 1), (14, 0.4), (19, 0))
+        back = curve(c, (0, 0), (4, -0.1), (12, -0.1), (18, 0))
+        pose = {"Body": [("loc", (back, 0.02 * sway, 0.05 * impact)), (Y, -28 * impact), (X, -10 * sway)],
+                "Abdomen": [(Y, 22 * impact), (Z, -14 * sway)], **fangs(34 * impact, -14 * impact)}
+        feet = {}
+        for leg in SPIDER_REST:  # the alternating tetrapods: L1, R2, L3 and R4 in two short steps, the others in one
+            at, lift = stepping(c, ((1, 4, -0.05, 0.06), (4, 7, -0.1, 0.05), (12, 15, -0.03, 0.05), (16, 19, 0, 0.04))
+                                if leg in ("L1", "R2", "L3", "R4") else ((2.5, 5.5, -0.1, 0.06), (14, 17.5, 0, 0.05)))
+            feet[leg] = (at, 0, lift)
+        for side, sgn in (("L", 1), ("R", -1)):
+            fore = feet[f"{side}1"]
+            feet[f"{side}1"] = (fore[0] - 0.22 * impact, sgn * 0.08 * impact, fore[2] + 0.45 * impact)
+        return spider_feet(pose, feet)
+    # Knockback: flipped clean over onto its back, every leg curling up and flailing, it lies kicking, then rolls back the
+    # way it came and lands on its feet with a crouch and a shiver.
+    hit = curve(c, (0, 0), (2, 1), (5, 0))
+    flip = curve(c, (1, 0), (7, 1), (14, 1), (20, 0))
+    raise_, curl = curve(c, (0, 0), (3, 1), (17, 1), (20, 0)), curve(c, (2, 0), (6, 1), (15, 1), (19, 0))
+    if c >= 20:
+        crouch = curve(c, (20, 0), (21.5, 1), (25, 0))
+        shiver = math.sin(2 * math.pi * c / 2) * curve(c, (21, 0), (23, 1), (27, 0))
+        pose = {"Body": [("loc", (0, 0, -0.05 * crouch)), (X, 4 * shiver), (Y, 5 * crouch)], "Abdomen": [(Y, -10 * crouch + 5 * shiver)],
+                **fangs(12 * crouch, 0)}
+        return spider_feet(pose, {})
+    roll = math.radians(176 * flip)
+    flail = curve(c, (5, 0), (8, 1), (14, 1), (17, 0))
+    pose = {"Body": [("loc", (-0.06 * hit, 0, 0.1 * raise_ * (1 - flip) + 0.08 * hit + 0.14 * math.sin(roll) - 0.05 * flip)), (Y, -18 * hit), (X, 176 * flip)],
+            "Abdomen": [(Y, -14 * curl + 10 * flail * math.sin(2 * math.pi * c / 3))], **fangs(30 * flail * max(0.0, math.sin(2 * math.pi * c / 2.5)) + 12 * curl, 10 * curl)}
+    for i, (leg, (d, *_rest)) in enumerate(SPIDER_REST.items()):
+        lift = Vector(d).cross(Vector((0, 0, 1))).to_tuple()
+        kick = math.sin(2 * math.pi * (c / 2.5 + i * 0.37))
+        pose[f"Leg{leg}"] = [(lift, 40 * raise_ - 115 * flip + 22 * kick * flail)]
+        pose[f"Shin{leg}"] = [(lift, -40 * curl + 25 * kick * flail)]
+    return pose
+
+
+def lurker_reaction(clip, u):
+    """The marsh lurker's flinches and stagger, its sprawl bracing, and its knockback, flipped belly-up and back."""
+    c = reaction_time("marsh-lurker", clip, u, unit=True)
+    if clip in ("hit_flinch_left", "hit_flinch_right"):
+        # Its whole length bends away from the blow like a struck whip: the body shoved aside and rolled, the head and tail
+        # swinging away, the jaw snapping open, the legs on the struck side lifting.
+        s = flinch_side(clip)
+        jolt, whip = flinch_curves(c)
+        pose = {"Body": [("loc", (-0.03 * jolt, s * 0.09 * jolt, 0.03 * jolt)), (Z, -s * 14 * jolt), (X, -s * 22 * jolt)],
+                "Head": [(Z, s * 40 * whip), (Y, -18 * whip)], "Jaw": [(Y, 40 * max(0.0, whip))]}
+        for i, bone in enumerate(("Tail1", "Tail2", "Tail3")):
+            pose[bone] = [(Z, s * (18 + 8 * i) * curve(c, (0, 0), (2 + i, 1), (5 + i, 0.3), (10 + i * 0.5, -0.15), (14, 0)))]
+        for leg in ("FL", "FR", "HL", "HR"):
+            side = 1 if leg[1] == "L" else -1
+            pose[f"Leg{leg}"] = [(X, side * 24 * max(0.0, jolt) if side == -s else -side * 8 * jolt)]
+        return pose
+    if clip == "hit_stagger":
+        # Reared up off its forelegs with the jaw gaping, thrown back, it slaps down, thrashes its head as if dazed and the
+        # tail lashes, then settles flat.
+        impact = curve(c, (0, 0), (2, 1), (6, 0.8), (11, 0.2), (16, 0))
+        slam = curve(c, (6, 0), (7.5, 1), (11, 0))
+        daze = math.sin(2 * math.pi * (c - 6) / 5) * curve(c, (6, 0), (9, 1), (15, 1), (20, 0))
+        lash = math.sin(2 * math.pi * (c - 2) / 6) * curve(c, (2, 0), (5, 1), (15, 0.6), (21, 0))
+        pose = {"Body": [("loc", (curve(c, (0, 0), (3, -0.1), (12, -0.1), (18, 0)), 0, 0.05 * impact - 0.015 * slam)), (Y, -22 * impact + 5 * slam),
+                         (Z, 8 * lash)],
+                "Head": [(Y, -26 * impact + 8 * slam), (Z, 22 * daze)], "Jaw": [(Y, 44 * impact + 10 * max(0.0, daze))],
+                "Tail1": [(Y, 18 * impact), (Z, -14 * lash)], "Tail2": [(Z, -22 * lash)], "Tail3": [(Z, -30 * lash)]}
+        for leg in ("FL", "FR"):
+            side = 1 if leg[1] == "L" else -1
+            pose[f"Leg{leg}"] = [(X, side * 30 * impact), (Y, -20 * impact)]
+            pose[f"Shin{leg}"] = [(X, side * 20 * impact)]
+        return pose
+    # Knockback: flipped belly-up, it thrashes on its back, jaw gaping and tail lashing, rolls back over with a twist and
+    # shakes itself off.
+    hit = curve(c, (0, 0), (2, 1), (5, 0))
+    flip = curve(c, (1, 0), (7, 1), (14, 1), (20, 0))
+    thrash = math.sin(2 * math.pi * c / 4) * curve(c, (6, 0), (8, 1), (14, 1), (17, 0))
+    shake = math.sin(2 * math.pi * (c - 21) / 3) * curve(c, (21, 0), (22, 1), (26, 1), (29, 0))
+    roll = math.radians(172 * flip)
+    pose = {"Body": [("loc", (-0.06 * hit, 0, 0.26 * math.sin(roll) - 0.095 * flip + 0.05 * hit)), (Y, -16 * hit), (Z, 14 * thrash + 10 * shake),
+                     (X, -172 * flip)],
+            "Head": [(Y, -20 * hit - 10 * flip), (Z, -18 * thrash - 16 * shake)], "Jaw": [(Y, curve(c, (0, 0), (2, 40), (6, 20), (9, 36), (15, 30), (19, 0)))]}
+    for i, bone in enumerate(("Tail1", "Tail2", "Tail3"), 1):
+        pose[bone] = [(Z, -20 * thrash * i * 0.6 + 18 * shake * i * 0.5 + 10 * flip * i)]
+    for leg in ("FL", "FR", "HL", "HR"):
+        side = 1 if leg[1] == "L" else -1
+        kick = math.sin(2 * math.pi * (c / 3 + (0.5 if leg in ("FR", "HL") else 0)))
+        pose[f"Leg{leg}"] = [(X, side * (24 * flip + 20 * kick * thrash)), (Z, side * 12 * thrash)]
+        pose[f"Shin{leg}"] = [(X, -side * 30 * flip)]
     return pose
 
 
@@ -3011,12 +3360,12 @@ def bird_pose(animal, clip, u):
 
 CLIP_FRAMES = {
     "rabbit": {"Idle": 72, "Walk": 14, "Eat": 48},
-    "boar": {"Idle": 96, "Walk": 28, "Eat": 72, "Run": 16, "Attack_A": 20, "Attack_B": 24, "Hit": 8, "Death": 32, "Alert": 20},
+    "boar": {"Idle": 96, "Walk": 28, "Eat": 72, "Run": 16, "Attack_A": 20, "Attack_B": 24, "Hit": 8, "Death": 32, "Alert": 20, **reaction_frames("boar")},
     "crow": {"Idle": 72, "Walk": 16, "Eat": 48, "Fly": 16}, "songbird": {"Idle": 48, "Walk": 10, "Eat": 32, "Fly": 8},
     "duck": {"Idle": 72, "Walk": 18, "Eat": 56, "Fly": 10}, "heron": {"Idle": 96, "Walk": 36, "Eat": 64, "Fly": 28},
-    "bear": {"Idle": 96, "Walk": 32, "Eat": 72, "Run": 18, "Attack_A": 22, "Attack_B": 34, "Hit": 8, "Death": 36, "Alert": 24},
-    "spider": {"Idle": 48, "Walk": 12, "Eat": 48, "Run": 10, "Attack_A": 18, "Attack_B": 24, "Hit": 8, "Death": 28, "Alert": 20},
-    "marsh-lurker": {"Idle": 72, "Walk": 24, "Eat": 48, "Run": 14, "Attack_A": 18, "Attack_B": 26, "Hit": 8, "Death": 30, "Alert": 20},
+    "bear": {"Idle": 96, "Walk": 32, "Eat": 72, "Run": 18, "Attack_A": 22, "Attack_B": 34, "Hit": 8, "Death": 36, "Alert": 24, **reaction_frames("bear")},
+    "spider": {"Idle": 48, "Walk": 12, "Eat": 48, "Run": 10, "Attack_A": 18, "Attack_B": 24, "Hit": 8, "Death": 28, "Alert": 20, **reaction_frames("spider")},
+    "marsh-lurker": {"Idle": 72, "Walk": 24, "Eat": 48, "Run": 14, "Attack_A": 18, "Attack_B": 26, "Hit": 8, "Death": 30, "Alert": 20, **reaction_frames("marsh-lurker")},
     "lynx": {"Idle": 96, "Walk": 24, "Run": 10, "Crouch_Stalk_Loop": 36, "Pounce_Windup": 12, "Pounce_Lunge": 12, "Pounce_Recover": 20,
              "Hit": 8, "Death": 32},
     "marsh-adder": {"Idle_Coil_Loop": 96, "Slither_Loop": 24, "Warn_Hiss_Loop": 32, "Strike": 10, "Strike_Recover": 20, "Hit": 8, "Death": 30},
