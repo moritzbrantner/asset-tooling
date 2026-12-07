@@ -13,8 +13,12 @@ import {
   candidateReference,
   changedAssets,
   checkProfiles,
+  deliver,
   descriptorBoxes,
   logicalAssets,
+  parseGithubRef,
+  parseSubmit,
+  parseSubmitCandidates,
   readProfiles,
   studioChecks,
   studioDecision,
@@ -194,10 +198,11 @@ test("committed candidate directories are verified and submitted as they are (#9
     const client = new StudioClient("https://studio.example/production-studio", "secret-token", "mmorpg", fake, 1, 1);
     const summary = path.join(work, "summary.md");
     const candidate = path.join(ROOT, "test/fixtures/production-candidates/skinned-limb/candidate.json");
-    assert.equal(await submitCandidates([candidate], { dryRun: false, summary }, { client, studioUrl: "https://studio.example/production-studio" }), 0);
+    assert.equal(await submitCandidates([candidate], { dryRun: false, summary, githubRef: "moenarch-games/mmorpg#1669" }, { client, studioUrl: "https://studio.example/production-studio" }), 0);
     const post = calls.find((call) => call.method === "POST")!;
     assert.equal(post.url, "https://studio.example/production-studio/api/projects/mmorpg/tasks");
     assert.equal(post.body!.asset, "fixture.skinned-limb");
+    assert.equal(post.body!.github_ref, "moenarch-games/mmorpg#1669");
     assert.equal(post.body!.baseline, "fixture.skinned-limb@previous@candidate");
     assert.equal(calls.filter((call) => call.method === "PUT").length, post.body!.artifacts.length + 1);
     assert.match(await readFile(summary, "utf8"), /\[new task 7\]\(https:\/\/studio\.example\/production-studio\/#\/mmorpg\/tasks\/7\/r\/1\)/);
@@ -305,4 +310,78 @@ test("pieces that hang from a figure socket are checked by the nodes they attach
   } finally {
     await rm(work, { recursive: true, force: true });
   }
+});
+
+test("--github-ref takes owner/repository#number on both commands (mmorpg#1669)", () => {
+  assert.equal(parseSubmit(["--entries", "*", "--github-ref", "moritzbrantner/asset-tooling#947"]).githubRef, "moritzbrantner/asset-tooling#947");
+  assert.equal(parseSubmit(["--github-ref", ""]).githubRef, undefined);
+  assert.equal(parseSubmit([]).githubRef, undefined);
+  const { paths, options } = parseSubmitCandidates(["a/candidate.json", "--github-ref", "moenarch-games/mmorpg#1669", "b", "--dry-run"]);
+  assert.deepEqual(paths, ["a/candidate.json", "b"]);
+  assert.deepEqual(options, { dryRun: true, githubRef: "moenarch-games/mmorpg#1669" });
+  for (const bad of ["asset-tooling#947", "owner/repo", "owner/repo#0", "owner/repo#x", "own er/repo#1", "../repo#1", "owner/repo/x#1", "owner/repo#1;rm"]) {
+    assert.throws(() => parseGithubRef(bad), /owner\/repository#number/, bad);
+    assert.throws(() => parseSubmit(["--github-ref", bad]), /owner\/repository#number/, bad);
+  }
+  assert.throws(() => parseSubmitCandidates(["x", "--github-reff", "o/r#1"]), /unknown argument/);
+});
+
+const linkManifest = (): StudioManifest => ({
+  schema: "production-studio/candidate/1", asset: "linked.asset", candidate: { name: "candidate.json", sha256: hash(1), bytes: 1 },
+  artifacts: [{ name: "lod0.glb", sha256: hash(2), bytes: 2 }], game_revision: "unbound", review_config: {}, technical: [{ name: "a", status: "pass" }],
+});
+
+/** A studio holding task 4 of `linked.asset` at revision 2 with `linkManifest`'s bytes, linked to `linked`. */
+function linkStudio(linked: string | undefined, options: { refuseGithubRef?: boolean; artifacts?: number } = {}) {
+  const calls: { method: string; url: string; body?: any }[] = [];
+  const stored = linkManifest();
+  if (options.artifacts) stored.artifacts = [{ name: "lod0.glb", sha256: hash(options.artifacts), bytes: 2 }];
+  const fake = async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    calls.push({ method, url, ...(body ? { body } : {}) });
+    if (method === "GET" && url.includes("/tasks?asset=")) return new Response(JSON.stringify({ tasks: [{ id: 4, asset: "linked.asset", state: "in_review", revision: 2, ...(linked ? { github_ref: linked } : {}) }] }));
+    if (method === "GET") return new Response(JSON.stringify({ revisions: [{ number: 2, manifest: stored }] }));
+    if (method === "POST" && options.refuseGithubRef && JSON.stringify(body).includes("github_ref")) {
+      return new Response("Failed to deserialize the JSON body into the target type: manifest: unknown field `github_ref`, expected one of `schema`", { status: 422 });
+    }
+    if (method === "POST") return new Response(JSON.stringify({ task: 4, revision: 3, duplicate: false }), { status: 201 });
+    return new Response("{}", { status: 200 });
+  };
+  return { calls, client: new StudioClient("https://studio.example/ps", "secret-token", "mmorpg", fake, 1, 1) };
+}
+
+test("a no-op submission relinks the task only when its GitHub ref differs (mmorpg#1669)", async () => {
+  const files = new Map([["lod0.glb", new Uint8Array([1])]]);
+  const relinked = linkStudio("moritzbrantner/asset-tooling#1");
+  const outcome = await deliver(relinked.client, "https://studio.example/ps", false, "linked.asset", linkManifest(), files, hash(9), "moritzbrantner/asset-tooling#947");
+  assert.match(outcome.result, /^unchanged \(task 4 r2\), linked to moritzbrantner\/asset-tooling#947$/);
+  const puts = relinked.calls.filter((call) => call.method === "PUT");
+  assert.deepEqual(puts, [{ method: "PUT", url: "https://studio.example/ps/api/projects/mmorpg/tasks/4/github", body: { github_ref: "moritzbrantner/asset-tooling#947" } }]);
+
+  const same = linkStudio("moritzbrantner/asset-tooling#947");
+  assert.equal((await deliver(same.client, "https://studio.example/ps", false, "linked.asset", linkManifest(), files, hash(9), "moritzbrantner/asset-tooling#947")).result, "unchanged (task 4 r2)");
+  const unnamed = linkStudio("moritzbrantner/asset-tooling#1");
+  await deliver(unnamed.client, "https://studio.example/ps", false, "linked.asset", linkManifest(), files, hash(9));
+  assert.equal([...same.calls, ...unnamed.calls].filter((call) => call.method !== "GET").length, 0);
+});
+
+test("submissions and revisions carry github_ref only when one is named, and fall back on an older studio", async () => {
+  const files = new Map([["lod0.glb", new Uint8Array([1])]]);
+  const revised = linkStudio(undefined, { artifacts: 3 });
+  await deliver(revised.client, "https://studio.example/ps", false, "linked.asset", linkManifest(), files, hash(9), "moenarch-games/mmorpg#1669");
+  const revision = revised.calls.find((call) => call.method === "POST")!;
+  assert.equal(revision.url, "https://studio.example/ps/api/projects/mmorpg/tasks/4/revisions");
+  assert.equal(revision.body.manifest.github_ref, "moenarch-games/mmorpg#1669");
+
+  const plain = linkStudio(undefined, { artifacts: 3 });
+  await deliver(plain.client, "https://studio.example/ps", false, "linked.asset", linkManifest(), files, hash(9));
+  assert.equal("github_ref" in plain.calls.find((call) => call.method === "POST")!.body.manifest, false);
+
+  const older = linkStudio(undefined, { artifacts: 3, refuseGithubRef: true });
+  const outcome = await deliver(older.client, "https://studio.example/ps", false, "linked.asset", linkManifest(), files, hash(9), "moenarch-games/mmorpg#1669");
+  const posts = older.calls.filter((call) => call.method === "POST");
+  assert.equal(posts.length, 2);
+  assert.equal("github_ref" in posts[1]!.body.manifest, false);
+  assert.match(outcome.detail, /not linked: the studio does not take github_ref yet/);
 });

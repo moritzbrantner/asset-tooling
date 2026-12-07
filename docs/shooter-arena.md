@@ -63,8 +63,11 @@ ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shooter-arena.ts [--text
 | `arena.bridge-canopy` | 4 × 0.9 × 0.5 | 196 / – | `sill` (blocked, 30 cm) | A bridge window band (#839) for the top of a 2 m hull side plate or a deck's edge: dark glass sloping back from the front (+Z) under a gunmetal brow, mullions and a lit strip. Low collision: only its sill. |
 | `arena.docking-clamp` | 2 × 4 × 2 | 222 / – | `docking-clamp` (blocked) | A dock-side clamp (#839): a hazard-banded base, a dark tower, an arm over the top with a padded jaw reaching toward a hull's side (+Z), a hydraulic ram and a beacon. |
 | `arena.hull-side-marked` | 4 × 2 × 0.5 | 324 / 72 | `hull` (blocked) | The hull side plate with a livery (#839): a steel-blue band along its upper course and a registration block. Built from the same plates, a ship in plain plates and one in marked plates read apart. |
+| `arena.station-energy` | 2 × 2.6 × 2 | 1,248 / 494 | `skid` (walkable, 16 cm), `charger`, `arm` (blocked) | An energy charger (#941, shooter#129): a panelled housing with a capacitor tower of steel collars under a hazard crown and a cyan beacon, and a charge arm reaching forward (+Z) to a plug head (anchor `service`, kind `resupply-energy`). |
+| `arena.station-fuel` | 2 × 2.4 × 2 | 952 / 444 | `skid` (walkable, 16 cm), `tank`, `pump`, `hose` (blocked) | A fuel pump (#941): an upright hull-white tank with hoops and a hazard band, piped to a pump cabinet whose gooseneck boom carries the hose down to a nozzle at its front (anchor `service`, kind `resupply-fuel`), and an amber beacon. |
+| `arena.station-ammo` | 2 × 2.5 × 2 | 1,252 / 534 | `skid` (walkable, 16 cm), `cabinet`, `racks` (blocked) | An ammunition dispenser (#941): an armoured cabinet under a hopper with a hazard-striped slope, a feed chute over a tray (anchor `service`, kind `resupply-ammo`), racks of ammunition cases and shells either side, and an amber beacon on a mast. |
 
-The numbers are from the build of 2026-11-14 (the assembly and drydock props' from 2026-12-07); the descriptor carries the measured values of each build. The cost is one material, four 2048 px KTX2 textures (22.4 MB of texture memory) and a 2.4 MB download (with the assembly and drydock props), against the release budget of 1 material, 24 MB and 2.4 MB (`releases/shooter-arena.json`).
+The numbers are from the build of 2026-11-14 (the assembly and drydock props' and the resupply stations' from 2026-12-07); the descriptor carries the measured values of each build. The cost is one material, four 2048 px KTX2 textures (22.4 MB of texture memory) and a 2.8 MB download (with the assembly and drydock props and the resupply stations), against the release budget of 1 material, 24 MB and 3.0 MB (`releases/shooter-arena.json`).
 
 Broken variants (`broken`) keep their module's key, box, origin and placement:
 
@@ -90,6 +93,7 @@ The solid modules' proxies fill their box exactly; the doorway's jambs and linte
 - **Doorway and door:** `arena.doorway` carries `doorway` (the opening's box) and `mount` (`arena.door` at the doorway's origin). The door's leaves are the nodes `leaf-left` and `leaf-right`; `open` gives each leaf's slide (±0.95 m along x, into its jamb). Shooter owns opening and closing.
 - **Mast:** `arena.hull-mast` carries an anchor `grapple` (kind `grapple-point`) at the ring; Shooter decides what a grapple can hit.
 - **Jump pad:** a 1.6 m plate whose top is 2 cm above the floor, its body sunk 5 cm; skip the floor plate under it. Shooter owns its launch.
+- **Resupply stations (#941):** `arena.station-energy`, `-fuel` and `-ammo` stand on a 2 × 2 m skid, front +Z toward the robot they serve, each with an anchor `service` (kind `resupply-energy`, `-fuel`, `-ammo`) where it reaches the robot. Their active-state lights are the node `indicator` (charge bars and coil rings, the tank's gauge and the pump's display, the round counter and the chute's frame, plus a lit bay line along the skid's front edge); the rest, beacon included, is `body`. A consumer that merges nodes sees them always lit; one that keeps the nodes can dim or tint `indicator` while the station is idle. The atlas has a cyan and an amber glow and no red one, so the ammunition dispenser's lights are amber like the fuel pump's (a red cell would move the shared atlas and every module's bytes). Shooter decides whether to place the proxies and owns reach, refilling and contention.
 
 ## Shipyard hull
 
@@ -140,6 +144,7 @@ A consumer reads a module with `readAssetBundleGltf(dir, manifest, "arena.<name>
 | `hull` | Shipyard: the 12 m hull section above on a drydock floor. |
 | `works` | Assembly works (#838, shooter#152): an assembly cradle with the arm reaching into it, a conveyor line leading away, a 3 m walkway with railings over both, and a 5 m crane tower of platform blocks with the hull mast and the crane head on top, its jib reaching back over the line. |
 | `drydock` | Drydock (#839, shooter#153): a two-course hull wall whose lower course is the marked livery plate, the bridge canopy on top, the engine nozzle cluster against its stern end and a docking clamp reaching toward its side. |
+| `depot` | Resupply depot (#941, shooter#129): the energy charger, fuel pump and ammunition dispenser side by side in front of a 4 m wall, facing the lane they serve, with low cover at its ends. |
 
 `test/shooter-arena.test.ts` checks that they use every module and variant, that their proxies never overlap, that every item rests on the ground or meets another face to face, and that they turn into integer Shooter pieces.
 
@@ -176,6 +181,7 @@ Every panel except the overviews is at Shooter's third-person camera (`camera.rs
 - `hull.jpg`: on the hull deck between the ribs and the mast; from the drydock floor up at the shoulder; along the deck; an overview;
 - `works.jpg` (#838): at the cradle with the arm reaching in; down the conveyor line; from the walkway over the cradle; up at the crane head from the tower's foot; an overview;
 - `drydock.jpg` (#839): along the marked hull wall toward the nozzles; at the stern into the bells; under the clamp up at the bridge canopy; an overview;
+- `depot.jpg` (#941): at the energy charger, the fuel pump and the ammunition dispenser from 2 m out (their reach); down the line of stations; close, three-quarter, at the charger and the pump; an overview;
 - `overview.jpg`: every composition from above; `modules.jpg`: every module, variant and `lod1`.
 
 Shooter has no approved style capture yet; a passing test is not visual approval.

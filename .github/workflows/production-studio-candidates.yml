@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      github_ref:
+        description: Issue or pull request (owner/repo#number) the studio posts reviewer decisions and comments on (mmorpg#1669)
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -54,6 +59,7 @@ jobs:
         env:
           CANDIDATES: ${{ inputs.candidates }}
           DRY_RUN: ${{ inputs.dry_run }}
+          REVIEW_GITHUB_REF: ${{ inputs.github_ref }}
           PRODUCTION_STUDIO_URL: ${{ vars.PRODUCTION_STUDIO_URL }}
           PRODUCTION_STUDIO_TOKEN: ${{ secrets.PRODUCTION_STUDIO_TOKEN }}
         run: |
@@ -64,5 +70,6 @@ jobs:
           fi
           args=()
           if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          if [[ -n "$REVIEW_GITHUB_REF" ]]; then args+=(--github-ref "$REVIEW_GITHUB_REF"); fi
           # shellcheck disable=SC2086 # the globs expand here on purpose
           bun scripts/production-studio-submit.ts submit-candidates $CANDIDATES --summary "$GITHUB_STEP_SUMMARY" "${args[@]}"

@@ -18,6 +18,13 @@ on:
         required: false
         default: ""
         type: string
+      review_github_ref:
+        description: >-
+          Production Studio (mmorpg#1669): issue or pull request (owner/repo#number) reviewer decisions and comments are
+          posted on; empty links none on a dispatch (a push links the pull request that merged the commit)
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -198,6 +205,7 @@ jobs:
     timeout-minutes: 90  # a figure release submits dozens of textured variants on its first publish
     permissions:
       contents: read
+      pull-requests: read  # the pull request that merged the commit, for the studio link
     concurrency:
       group: production-studio-${{ matrix.release }}
       cancel-in-progress: false
@@ -225,6 +233,7 @@ jobs:
         env:
           RELEASE: ${{ matrix.release }}
           ENTRIES: ${{ inputs.review_entries }}
+          REVIEW_GITHUB_REF: ${{ inputs.review_github_ref }}
           GH_TOKEN: ${{ github.token }}
           PRODUCTION_STUDIO_URL: ${{ vars.PRODUCTION_STUDIO_URL }}
           PRODUCTION_STUDIO_TOKEN: ${{ secrets.PRODUCTION_STUDIO_TOKEN }}
@@ -242,4 +251,12 @@ jobs:
             echo "::error::PRODUCTION_STUDIO_URL is set but the PRODUCTION_STUDIO_TOKEN secret is not"
             exit 1
           fi
-          bun scripts/production-studio-submit.ts submit "$RELEASE" --previous "$previous" --entries "$ENTRIES" --summary "$GITHUB_STEP_SUMMARY"
+          # mmorpg#1669: reviewer decisions are posted on the pull request that merged this commit, or the dispatch input.
+          github_ref="$REVIEW_GITHUB_REF"
+          if [[ -z "$github_ref" && "$GITHUB_EVENT_NAME" == push ]]; then
+            number="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].number // empty' || true)"
+            if [[ -n "$number" ]]; then github_ref="$GITHUB_REPOSITORY#$number"; fi
+          fi
+          args=()
+          if [[ -n "$github_ref" ]]; then args+=(--github-ref "$github_ref"); fi
+          bun scripts/production-studio-submit.ts submit "$RELEASE" --previous "$previous" --entries "$ENTRIES" --summary "$GITHUB_STEP_SUMMARY" "${args[@]}"
