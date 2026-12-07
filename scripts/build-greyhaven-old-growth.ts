@@ -62,7 +62,11 @@ export const OLD_GROWTH_RECIPES = {
 } as const;
 /** Hero objects: full detail stays under the kit standard's guide. */
 export const OLD_GROWTH_TREE_TRIANGLES = 9000;
-export const OLD_GROWTH_PROP_TRIANGLES = 3000;
+/**
+ * Every other piece. Above the kit standard's 2,000 for small props: `roots-trunk-ring` spans 5 m with eleven roots
+ * (3,092), but it is walk-through scatter, drawn only to 60 m and with a lod1 under a quarter of that.
+ */
+export const OLD_GROWTH_PROP_TRIANGLES = 3200;
 /** Where the chained solid pieces' lod0, lod1 and lod2 end for a piece up to 1 m across; scaledLodDistances grows them. */
 export const OLD_GROWTH_SOLID_DISTANCES = [60, 180, 360] as const;
 /**

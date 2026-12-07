@@ -16,7 +16,7 @@ The bark half of #974, regrading `greyhaven-nature`'s orange bark, is its own pu
 ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-old-growth.ts [--textures full|half] --out <directory>
 ```
 
-[`scripts/build-greyhaven-old-growth.ts`](../scripts/build-greyhaven-old-growth.ts) runs the recipe once per piece and level (34 runs), packs each GLB's wind weights into `COLOR_1` (`packWindWeights`), imports it through `scene.import.gltf@2`, renders each tree's impostor with [`lod_impostor.py`](../adapters/blender/lod_impostor.py), measures every chained piece's silhouettes against LOD0 ([`lod_silhouette.py`](../adapters/blender/lod_silhouette.py)) and fails if a chain misses the [kit LOD policy](levels-of-detail.md#kit-lod-policy), then encodes the textures to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated scans and KTX-Software's `ktx` CLI, but no network or GPU:
+[`scripts/build-greyhaven-old-growth.ts`](../scripts/build-greyhaven-old-growth.ts) runs the recipe once per piece and level (36 runs), packs each GLB's wind weights into `COLOR_1` (`packWindWeights`), imports it through `scene.import.gltf@2`, renders each tree's impostor with [`lod_impostor.py`](../adapters/blender/lod_impostor.py), measures every chained piece's silhouettes against LOD0 ([`lod_silhouette.py`](../adapters/blender/lod_silhouette.py)) and fails if a chain misses the [kit LOD policy](levels-of-detail.md#kit-lod-policy), then encodes the textures to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated scans and KTX-Software's `ktx` CLI, but no network or GPU:
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**,assets/canonical/poly-haven.rock-boulder-dry-diff-2k-jpg/**"
@@ -28,7 +28,21 @@ git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-stan
 
 Metres, +Y up, right-handed. Each key is `greyhaven-old-growth.kit.<piece>`. Trees stand on their trunk's foot with the flare and buttresses running 0.3 m below the ground; every other piece centres on the ground. Turn placements about +Y and scale them about 0.85 to 1.2.
 
-PIECES_TABLE
+| Piece | What it is | Width × depth × height (m) | Triangles (full detail) | Collision |
+| --- | --- | --- | --- | --- |
+| `ancient-oak` | short, massive furrowed trunk on a flared, buttressed foot with burls; six heavy limbs into a broad, lumpy crown | 23.2 × 22.7 × 16.0 | 8,608 | trunk tube, 112 |
+| `ancient-beech` | a smooth grey column with algae patches, flanged foot, high dome | 18.8 × 24.8 × 25.1 | 8,206 | trunk tube, 80 |
+| `ancient-yew` | a fat, fluted red-brown and grey trunk splitting low into upright stems under a dense, dark crown | 11.5 × 13.6 × 12.5 | 8,509 | trunk tube, 96 |
+| `boulder-mossy` | a lumpy boulder, a third sunk, moss over its top | 1.4 × 1.1 × 0.62 | 1,043 | convex hull, 92 |
+| `stones-mossy` | five lumpy, half-sunk mossy stones up to 0.5 m | 1.5 × 1.0 × 0.21 | 2,478 | none |
+| `roots-trunk-ring` | seven surface roots round a 0.5 m circle, four forking | 5.0 × 5.0 × 0.35 | 3,092 | none |
+| `roots-sprawl` | three long roots surfacing across the ground, forking | 3.7 × 4.4 × 0.21 | 2,426 | none |
+| `roots-over-stone` | four roots gripping `boulder-mossy` and running on beyond it | 2.8 × 2.2 × 0.68 | 1,680 | none |
+| `branches-mossy` | three crooked fallen branches with twigs, moss along their tops | 2.8 × 2.4 × 0.20 | 1,464 | none |
+| `pebbles` | 42 river pebbles in a wandering patch | 2.1 × 1.2 × 0.07 | 756 | none |
+| `fern-hartstongue` | sixteen strap fronds arching from one crown | 0.8 × 0.8 × 0.32 | 160 | none |
+| `fern-hartstongue-small` | a young clump of ten | 0.5 × 0.4 × 0.14 | 80 | none |
+| `fern-polypody` | a low patch of 22 small pinnate fronds | 1.2 × 1.0 × 0.20 | 132 | none |
 
 The counts and sizes are from the current build; the descriptor (the `greyhaven-old-growth-descriptor` attachment on the first piece) has the exact values.
 
@@ -58,7 +72,16 @@ The trees and both stone pieces declare a `lodChain` ([kit LOD policy](levels-of
 - **Stones** (`boulder-mossy`, `stones-mossy`) decimate the same displaced surface (`lods`); the large ones are tessellated finer at full detail, so the far levels keep their outline (silhouettes 0.96–1). They end at 60, 180 and 360 m for a piece up to 1 m across, scaled with the widest side up to four times (`scaledLodDistances`). No impostor: they are solid.
 - **Ferns, pebbles, roots and branches** are walk-through scatter ([kit standard](kit-standard.md#geometry-and-lods)): `default` to 40 m, `lod1` to 60 m, and never drawn beyond `maxDistance: 60`. `lod1` keeps 40 % of the fronds, grown and bent once; the larger 40 % of the pebbles as cones; the roots and branches with half the sides and rings and no forks or twigs (`TUBE_LODS`). The roots and branches are under a pixel wide where a chain would switch, so a silhouette there measures noise; a full chain made them fail the policy's 0.9 floor at 0.4–0.85 without any visible difference.
 
-LOD_TABLE
+| Piece | Levels (triangles) | Silhouette at each switch (IoU) |
+| --- | --- | --- |
+| `ancient-oak` | 8,608 / 3,824 / 1,198 / 306 / impostor 16 | 0.92, 0.81, 0.71, 0.79 |
+| `ancient-beech` | 8,206 / 3,560 / 1,024 / 330 / impostor 16 | 0.93, 0.89, 0.86, 0.82 |
+| `ancient-yew` | 8,509 / 3,798 / 906 / 280 / impostor 16 | 0.93, 0.91, 0.88, 0.88 |
+| `boulder-mossy` | 1,043 / 468 / 229 / 104 | 0.99, 0.99, 0.99 |
+| `stones-mossy` | 2,478 / 1,038 / 494 / 217 | 1, 0.98, 0.96 |
+| scatter | `default` / `lod1`: roots 3,092 / 724, 2,426 / 500, 1,680 / 480; branches 1,464 / 276; pebbles 756 / 102; ferns 160 / 24, 80 / 24, 132 / 44 | — |
+
+The tree floors are the policy's cut-out 0.65; the oak's far hulls are its weakest (0.71 at `lod3`), because its broad, lobed crown is the least like a hull.
 
 ## Collision
 
@@ -72,13 +95,13 @@ Three materials:
 - `Greyhaven_Old_Growth_Foliage`, cut-out and double-sided, a 1024 px KTX2 atlas: eight 256 px cells (two oak and two beech leaf clusters, two yew sprig clusters, two polypody fronds) and four 256 × 512 px hart's-tongue fronds, all painted in colour.
 - `Impostor`, the trees' impostor atlases (`lod_impostor.py`'s material, as in `greyhaven-nature`).
 
-COST_LINE
+The kit costs 3 materials, 5.0 MiB of texture memory and a 4.5 MiB download, at most 2 draw calls per piece; the tar is 4.9 MB (`budget` in [`releases/greyhaven-old-growth.json`](../releases/greyhaven-old-growth.json)).
 
 ## Edit
 
 The tables at the top of the recipe set everything: bark and leaf colours (`BARK`, `LEAVES`, `YEW`, `POLYPODY`, `TONGUE`), each tree's skeleton, crown, lobes, buttresses and burls (`TREES`), the levels (`TREE_LODS`, `TUBE_LODS`), roots (`ROOTS`), stones (`STONES`), pebbles (`PEBBLES`), branches (`BRANCHES`) and ferns (`FERNS`, `SCATTER_LOD1`). The recipe builds into any collection with `build(piece, level, collection, inputs)`. [`test/blender/greyhaven-old-growth/greyhaven-old-growth.test.ts`](../test/blender/greyhaven-old-growth/greyhaven-old-growth.test.ts) checks the wind packing, and with Blender the bundle, materials, cost limit, every chain against the policy, scatter distances, closed outward-wound collision and the foliage's `COLOR_1`; its suite hydrates only the three scans.
 
-Review images are in [`review/greyhaven-old-growth/`](../review/greyhaven-old-growth/), rendered headless with Cycles from the recipe's own output on a plain stand-in ground: REVIEW_LIST
+Review images are in [`review/greyhaven-old-growth/`](../review/greyhaven-old-growth/), rendered headless with Cycles from the recipe's own output on a plain stand-in ground, with a 1.8 m stand-in figure, the foliage drawn with back-face normals kept as #278 does: `game.jpg` from the 12 m, 0.42 rad pitch, 50° Greyhaven camera over a floor composed only of this kit (the forest-floor and deadwood kits would layer onto it; their KTX2 bundles don't load in Blender); `close.jpg` at eye level at the oak's foot; `pieces-game.jpg` each piece alone at the Greyhaven camera; `lods.jpg` the three trees' five levels and the stones' four.
 
 ## What a consumer needs
 
