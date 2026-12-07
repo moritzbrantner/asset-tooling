@@ -29,7 +29,7 @@ The seed (446) and card count are `BROADLEAF_CROWN` in the build script. Translu
 
 ## Bark colour
 
-Both trunks wear the Quaternius `Bark_NormalTree` image, a saturated orange (mean sRGB 140, 88, 67) that read as red-orange trunks in the game. The owner asked for natural browns and greys ([#974](https://github.com/moritzbrantner/asset-tooling/issues/974)), so both crown recipes regrade it the same way (`BARK_GRADE`): its luminance, contrast raised by a quarter about its mean, times a grey-brown tint (`#635a50`), keeping 30 % of the source's own hue variation (mean sRGB 111, 87, 71). The two trees still share one bark image byte for byte. The normal map is unchanged.
+Both trunks wear the Quaternius `Bark_NormalTree` image, a saturated orange (mean sRGB 140, 88, 67) that read as red-orange trunks in the game. The owner asked for natural browns and greys ([#974](https://github.com/moritzbrantner/asset-tooling/issues/974)), so both crown recipes regrade it the same way (`BARK_GRADE`): its luminance, contrast raised by a quarter about its mean, times a grey-brown tint (`#635a50`), keeping 30 % of the source's own hue variation (mean sRGB 111, 87, 71). The two trees still share one bark image byte for byte. The normal map is unchanged. [`review/greyhaven-nature/bark-974.jpg`](../review/greyhaven-nature/bark-974.jpg): the broadleaf before, the broadleaf and the conifer after.
 
 ## Conifer crown
 
