@@ -120,6 +120,22 @@ The descriptor has one top-level `lodSelection` block, and each asset entry carr
 - **Hysteresis.** To avoid flicker at a boundary, a consumer may add hysteresis (for example 10 % of the switch size) or a short dithered cross-fade. The bundle doesn't prescribe either.
 - **Triangles** are counted from the shipped primitives of each level.
 
+### LOD chain
+
+[#960](https://github.com/moritzbrantner/asset-tooling/issues/960) applies the [kit LOD policy](levels-of-detail.md#kit-lod-policy). Each entry also ships `lod3`, and each tree and bush an `impostor`, as further variants, and its descriptor entry carries `lodChain` beside `lods`. The descriptor's top level carries `lodPolicy`. `default`, `lod1` and `lod2`, their files and the `lods` and `lodSelection` metadata are byte-identical to the build before, so a consumer that reads `lods` sees no change.
+
+| Member | `lod0` | `lod1` | `lod2` | `lod3` | `impostor` | Ends (m, 60°, high tier) |
+| --- | --- | --- | --- | --- | --- | --- |
+| broadleaf | 7,217 | 2,708 (37.5 %) | 785 (10.9 %) | 317 (4.4 %) | 16 | 90, 300, 450, 650 |
+| conifer | 7,115 | 2,690 (37.8 %) | 720 (10.1 %) | 272 (3.8 %) | 16 | 90, 300, 450, 650 |
+| each rock | 2,000 | 700 (35 %) | 200 (10 %) | 80 (4 %) | — | 60, 180, 360 |
+| each bush | 564–670 | 268–292 (44–48 %) | 120 (18–21 %) | 48 (7–9 %) | 16 | 60, 180, 240, 320 |
+
+- **`lod3`** is `nature_lod.py` again with coarser arguments (`NATURE_LOD3_RECIPES`): the broadleaf's hull at 260 triangles, the conifer's envelope at 16 bands of 8 sectors, the bush hull at 48 triangles, and the rocks decimated to 4 % with 128 px maps.
+- **`impostor`** is [`lod_impostor.py`](../adapters/blender/lod_impostor.py) (`NATURE_IMPOSTORS`): four crossed, two-sided planes (16 triangles) showing LOD0 from four directions in a 2×2 atlas, 512 px for the trees and 256 px for the bushes, with one cut-out `Impostor` material. The atlas is albedo (texture times `COLOR_0`), so the game lights it like everything else. Rocks have none: they are solid and their `lod3` is already 80 triangles.
+- **Silhouettes** against LOD0 at each switch (largest tier pixel size, at least 24 px): trees 0.85–0.91 (conifer `lod2`/`lod3` 0.75), bushes 0.69–0.90, rocks 0.93–0.995. Every chain passes `checkLodChain`, and the build fails if one doesn't.
+- **Cost.** The kit has 9 materials (the `Impostor` material is new), about 18.2 MiB of GPU textures and a 9.4 MiB download; the tar grew from 9.4 MB to 10.1 MB (decimal).
+
 ### Review: popping
 
 Each chain was rendered side by side, and each switch was rendered at its exact switch distance: a 60° vertical FOV at 1280×720, from a raised third-person camera, with level n and level n+1 compared. What remains visible:
@@ -149,7 +165,7 @@ Every texture ships as KTX2 (Basis Universal, `KHR_texture_basisu`, required, no
 
 The archive pin and license evidence are recorded in [the source documentation](greyhaven-starter-sources.md). #270 adds only `Rock_Medium_2.{gltf,bin}` and `Rock_Medium_3.{gltf,bin}` (33,213 bytes total) to the same canonical LFS source collection. Both use the already-stored `Rocks_Diffuse.png`. The starter bundle's membership stays unchanged.
 
-The `greyhaven-nature-descriptor-v1` attachment, named `nature-descriptor` on `greyhaven.nature.tree.broadleaf/default`, records per-member bounds, footprint, family/shape, the LOD chain (`lods`, [LOD metadata](#lod-metadata)), each rock's `collisionProxy` ([Collision proxy](#collision-proxy)) and provenance-bearing source, recipe and resource refs. `lineage.json` exposes the same descriptor beside the build.
+The `greyhaven-nature-descriptor-v1` attachment, named `nature-descriptor` on `greyhaven.nature.tree.broadleaf/default`, records per-member bounds, footprint, family/shape, the LOD chain (`lods`, [LOD metadata](#lod-metadata), and `lodChain`, [LOD chain](#lod-chain)), each rock's `collisionProxy` ([Collision proxy](#collision-proxy)) and provenance-bearing source, recipe and resource refs. `lineage.json` exposes the same descriptor beside the build.
 
 ## Review and delivery
 
@@ -163,4 +179,4 @@ The composition uses the unscaled metre-sized meshes. Consumer review at gamepla
 
 CI publishes `greyhaven.nature.tar`, its `.sha256`, `export.ref.json` and `lineage.json` on the single rolling `greyhaven-nature` release when the recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). Consumers intentionally adopt a replacement by pinning the release asset URL, tar SHA-256 and content-only export ref, as described in [asset bundles](asset-bundles.md#release-distribution-and-consumer-pinning). Existing published starter releases are unaffected.
 
-`test/blender/kits/greyhaven-nature.test.ts` (the hosted Blender kits job, which hydrates the nature payloads) verifies the real packed bundle, resource closure, texture dimensions, grounded/centred meshes, three distinct authored rocks within the rock budget with baked PBR maps and closed convex-hull proxies inside their bounds, the rebuilt broadleaf and conifer crowns, the authored bushes (cut-out cards over a core, within the bush budget), each member's LOD chain (same frame, triangle shares, smaller rock maps, card-free far crowns and bush hulls, descriptor switch points) and provenance from hydrated sources. It skips visibly without Blender or on LFS pointers.
+`test/blender/kits/greyhaven-nature.test.ts` (the hosted Blender kits job, which hydrates the nature payloads) verifies the real packed bundle, resource closure, texture dimensions, grounded/centred meshes, three distinct authored rocks within the rock budget with baked PBR maps and closed convex-hull proxies inside their bounds, the rebuilt broadleaf and conifer crowns, the authored bushes (cut-out cards over a core, within the bush budget), each member's LOD chain (same frame, triangle shares, smaller rock maps, card-free far crowns and bush hulls, descriptor switch points), the `lodChain` against the policy and the shipped meshes, the impostors' cut-out material and height, and provenance from hydrated sources. It skips visibly without Blender or on LFS pointers.

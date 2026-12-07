@@ -10,10 +10,14 @@ import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { readAssetBundleAttachment, readAssetBundleGltf, verifyAssetBundle, type GltfResourcesBundleManifest } from "../../../src/asset-bundle.js";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { sha256Bytes } from "../../../src/hash.js";
+import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, type LodChain } from "../../../src/kit-lod-policy.js";
 import {
   buildGreyhavenNature, NATURE_COLLISION_PROXY, NATURE_DESCRIPTOR_ATTACHMENT, NATURE_DESCRIPTOR_SCHEMA, NATURE_LOD_DISTANCES, NATURE_LOD_VARIANTS,
-  BUSH_TRIANGLES, NATURE_LODS, NATURE_MEMBERS, ROCK_TRIANGLES,
+  BUSH_TRIANGLES, NATURE_CHAIN_DISTANCES, NATURE_LOD_CHAIN, NATURE_LODS, NATURE_MEMBERS, ROCK_TRIANGLES,
 } from "../../../scripts/build-greyhaven-nature.ts";
+
+/** The chain's variants per family (#960): every member reaches lod3; trees and bushes end in an impostor. */
+const chainVariants = (family: string) => ["default", ...NATURE_LOD_VARIANTS, "lod3", ...(family === "rock" ? [] : ["impostor"])];
 
 type Provenance = { license: string; source?: { sha256: string }; crown?: { observations: { recipe: string }; inputs?: Record<string, unknown> }; authored?: { observations: { recipe: string } } };
 
@@ -37,9 +41,10 @@ test("nature bundle supplies independently shaped, grounded families with game-r
     const manifest = verified.manifest as GltfResourcesBundleManifest;
     await verifyAssetBundleTar(await readFile(built.tar), { ref: built.exportRef });
     assert.deepEqual(manifest.assets.map((item) => `${item.key}/${item.variant}`).sort(),
-      NATURE_MEMBERS.flatMap((item) => ["default", ...NATURE_LOD_VARIANTS].map((variant) => `${item.key}/${variant}`)).sort());
+      NATURE_MEMBERS.flatMap((item) => chainVariants(item.family).map((variant) => `${item.key}/${variant}`)).sort());
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, "greyhaven.nature.tree.broadleaf", "default", NATURE_DESCRIPTOR_ATTACHMENT)).toString());
     assert.equal(descriptor.schema, NATURE_DESCRIPTOR_SCHEMA);
+    assert.deepEqual(descriptor.lodPolicy, KIT_LOD_POLICY);
     assert.equal(descriptor.units, "metre");
     const rockShapes = new Set<string>();
     const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
@@ -98,6 +103,29 @@ test("nature bundle supplies independently shaped, grounded families with game-r
           const names = lod.getRoot().listMaterials().map((material) => material.getName()).sort();
           assert.deepEqual(names, ["Bark_NormalTree", "Leaves_Core"], `${entry.key}/lod2: an opaque vertex-coloured crown shell, no cards`);
         }
+      }
+      // #960: the kit-lod-chain-v1 chain meets the policy, and its levels are the shipped meshes.
+      const chain: LodChain = metadata[NATURE_LOD_CHAIN];
+      assert.deepEqual(chain.levels.map((level) => level.variant), chainVariants(entry.family));
+      assert.deepEqual(chain.levels.map((level) => level.referenceMaxDistance), [...NATURE_CHAIN_DISTANCES[entry.family], null]);
+      assert.deepEqual(chain.levels.slice(0, 3).map(({ variant, triangles }) => ({ variant, triangles })),
+        lods.levels.map(({ variant, triangles }: { variant: string; triangles: number }) => ({ variant, triangles })), "the chain starts with the existing levels");
+      assert.deepEqual(checkLodChain(chain, { impostor: entry.family === "rock" ? "forbidden" : "required" }), []);
+      const documents: Record<string, typeof document> = {};
+      for (const { variant } of chain.levels) {
+        const level = await readAssetBundleGltf(built.bundleDir, manifest, entry.key, variant);
+        documents[variant] = await io.readJSON({ json: JSON.parse(level.gltf.toString()), resources: Object.fromEntries(level.resources) });
+      }
+      assert.deepEqual(checkLodChainDocuments(chain, documents), []);
+      if (entry.family !== "rock") {
+        const impostor = documents.impostor!;
+        const [material] = impostor.getRoot().listMaterials();
+        assert.equal(impostor.getRoot().listMaterials().length, 1);
+        assert.equal(material!.getName(), "Impostor");
+        assert.equal(material!.getAlphaMode(), "MASK", `${entry.key}/impostor: alpha-cut picture planes`);
+        assert.ok(material!.getBaseColorTexture(), `${entry.key}/impostor: an atlas of LOD0's views`);
+        const impostorBounds = getBounds(impostor.getRoot().getDefaultScene()!);
+        assert.ok(Math.abs(impostorBounds.min[1] - bounds.min[1]) < 0.05 && Math.abs(impostorBounds.max[1] - bounds.max[1]) < 0.05, `${entry.key}/impostor: LOD0's height in its frame`);
       }
       if (entry.family === "rock") {
         // #451: an authored rock with one baked PBR material within the rock budget, and a convex-hull collision proxy.
