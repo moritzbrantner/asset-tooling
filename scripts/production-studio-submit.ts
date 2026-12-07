@@ -6,7 +6,7 @@
 //       Keeps the live release's bundle manifest (its entries' hashes) before the publish replaces it; `{}` when the
 //       release has none yet.
 //   bun scripts/production-studio-submit.ts submit <release> [--previous <file>] [--bundle <dir>] [--entries <list>]
-//       [--work <dir>] [--summary <file>] [--dry-run]
+//       [--work <dir>] [--summary <file>] [--github-ref <owner/repo#n>] [--dry-run]
 //       Compares the published bundle (or --bundle, a build output holding the tar and descriptor.json) with
 //       --previous, builds a production-candidate-v1 (docs/production-candidates.md) for each new or changed entry
 //       with the release's facets (review/production-studio/releases.json), verifies it and submits it: a new task
@@ -14,12 +14,18 @@
 //       revision already holds the same bytes. --entries `*` takes every entry, or a comma-separated list of logical
 //       asset IDs, whether changed or not (a manual dispatch). --dry-run builds and verifies, reads the studio when a
 //       token is set, and uploads nothing.
-//   bun scripts/production-studio-submit.ts submit-candidates <dir or candidate.json>... [--summary <file>] [--dry-run]
+//   bun scripts/production-studio-submit.ts submit-candidates <dir or candidate.json>... [--summary <file>] [--github-ref <owner/repo#n>]
+//       [--dry-run]
 //       Submits candidate directories a producer already built (e.g. review/ranger-lod-parts/*, #907) the same way:
 //       each is verified against its files and recipes first, and its manifest's baseline is the studio baseline.
 //
 // A release profile may name the model its pieces are worn on per variant (`reference`, #1622); both commands add it
 // to the studio manifest beside the candidate, for the studio's ghost layer, without touching the candidate itself.
+//
+// `--github-ref owner/repo#number` (moenarch-games/mmorpg#1669) names the issue or pull request the studio posts reviewer
+// decisions and comments on: both commands set it as `github_ref` on every manifest they submit or revise (never part of
+// the review identity), and relink the task (`PUT …/tasks/{t}/github`) when a submission is a no-op and the task's link
+// differs. Without the flag nothing is sent; a studio that predates the field is answered without it.
 //
 // PRODUCTION_STUDIO_URL (e.g. https://moenarch.com/production-studio) and PRODUCTION_STUDIO_TOKEN (the
 // `asset-tooling` producer token) name the studio; PRODUCTION_STUDIO_PROJECT defaults to `mmorpg`. The token is only
@@ -237,8 +243,20 @@ export type StudioManifest = {
   review_config: Record<string, unknown>;
   baseline?: string;
   technical: StudioCheck[];
+  /** The issue or pull request reviewer decisions are posted on (mmorpg#1669); kept on the task, not in its identity. */
+  github_ref?: string;
 };
-export type StudioTask = { id: number; asset: string; state: string; revision: number };
+export type StudioTask = { id: number; asset: string; state: string; revision: number; github_ref?: string };
+
+const GITHUB_NAME = /^[A-Za-z0-9._-]{1,100}$/;
+
+/** `value` when it is a GitHub issue or pull request as the studio takes it (`owner/repository#number`), else throws. */
+export function parseGithubRef(value: string): string {
+  const shape = /^([^/#]+)\/([^/#]+)#([1-9][0-9]{0,15})$/.exec(value);
+  const name = (part: string) => GITHUB_NAME.test(part) && part !== "." && part !== "..";
+  if (!shape || !name(shape[1]!) || !name(shape[2]!)) throw new Error(`--github-ref must be owner/repository#number, not '${value}'`);
+  return value;
+}
 
 /** Marks an automatic waiver: a check the published bytes do not meet, recorded so the asset can still be reviewed. */
 export const NOT_MET = "NOT MET (automatic submission #906, not a deliberate waiver): ";
@@ -362,7 +380,20 @@ export class StudioClient {
   async revise(task: number, basedOn: number, manifest: StudioManifest): Promise<{ task: number; revision: number; duplicate: boolean }> {
     return (await this.request("POST", `/tasks/${task}/revisions`, JSON.stringify({ based_on: basedOn, manifest }), "application/json")).json;
   }
+
+  /** Links a task to a GitHub issue or pull request (mmorpg#1669). */
+  async linkGithub(task: number, githubRef: string): Promise<void> {
+    await this.request("PUT", `/tasks/${task}/github`, JSON.stringify({ github_ref: githubRef }), "application/json");
+  }
 }
+
+/** A studio that predates `github_ref` (mmorpg#1669) refuses the unknown manifest field. */
+export function refusesGithubRef(error: unknown): boolean {
+  return error instanceof StudioError && (error.status === 400 || error.status === 422) && /unknown field `github_ref`/.test(error.message);
+}
+
+/** A studio that predates the link route answers it with 404 or 405. */
+const lacksLinkRoute = (error: unknown) => error instanceof StudioError && (error.status === 404 || error.status === 405);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Candidates
@@ -645,37 +676,65 @@ function summaryMarkdown(release: string, dryRun: boolean, outcomes: Outcome[], 
  * Where a verified candidate goes, and sending it: a new task, a revision of the asset's task, or nothing when the
  * task's latest revision holds the same bytes. Without a client, or with `dryRun`, it only says what it would do.
  */
-async function deliver(client: StudioClient | null, studioUrl: string | undefined, dryRun: boolean, id: string, studio: StudioManifest, files: Map<string, Uint8Array>, manifestSha256: string) {
+export async function deliver(client: StudioClient | null, studioUrl: string | undefined, dryRun: boolean, id: string, studio: StudioManifest, files: Map<string, Uint8Array>, manifestSha256: string, githubRef?: string) {
   const failed = studio.technical.filter((check) => check.status === "fail").map((check) => check.name);
   const checks = failed.length ? `failed checks: ${failed.join(", ")}` : "all checks pass";
+  if (githubRef) studio.github_ref = githubRef;
   let decision: Decision | null = null;
+  let open: StudioTask | undefined;
   if (client) {
     const tasks = await client.tasks(id);
-    const open = tasks.filter((task) => task.asset === id && task.state !== "rejected").sort((a, b) => b.id - a.id)[0];
+    open = tasks.filter((task) => task.asset === id && task.state !== "rejected").sort((a, b) => b.id - a.id)[0];
     decision = studioDecision(tasks, id, open ? await client.latestManifest(open.id) : null, studio);
   }
+  // A no-op leaves the task's link as it is unless it differs from the one this submission names.
+  const relink = decision?.kind === "unchanged" && githubRef !== undefined && open?.github_ref !== githubRef;
   if (dryRun || !client) {
-    const would = decision === null ? "would submit (studio not queried)" : decision.kind === "new-task" ? "would create a task" : decision.kind === "revision" ? `would revise task ${decision.task} (based on r${decision.basedOn})` : `unchanged in task ${decision.task} r${decision.revision}`;
+    const would = decision === null ? "would submit (studio not queried)" : decision.kind === "new-task" ? "would create a task" : decision.kind === "revision" ? `would revise task ${decision.task} (based on r${decision.basedOn})` : `unchanged in task ${decision.task} r${decision.revision}${relink ? `, would link it to ${githubRef}` : ""}`;
     return { result: would, detail: `candidate ${manifestSha256.slice(0, 12)}; ${checks}` };
   }
-  if (decision!.kind === "unchanged") return { result: `unchanged (task ${decision!.task} r${decision!.revision})`, detail: "the latest revision holds these bytes" };
+  if (decision!.kind === "unchanged") {
+    let linked = "";
+    if (relink) {
+      try {
+        await client.linkGithub(decision!.task, githubRef!);
+        linked = `, linked to ${githubRef}`;
+      } catch (error) {
+        if (!lacksLinkRoute(error)) throw error;
+        linked = ", not linked: the studio has no link route yet";
+      }
+    }
+    return { result: `unchanged (task ${decision!.task} r${decision!.revision})${linked}`, detail: "the latest revision holds these bytes" };
+  }
   for (const bytes of files.values()) await client.putBlob(bytes);
+  let note = "";
+  // A studio that predates `github_ref` refuses the field: send the manifest without it rather than not at all.
+  const send = async <T>(call: (manifest: StudioManifest) => Promise<T>): Promise<T> => {
+    try {
+      return await call(studio);
+    } catch (error) {
+      if (!studio.github_ref || !refusesGithubRef(error)) throw error;
+      const { github_ref: _, ...without } = studio;
+      note = "; not linked: the studio does not take github_ref yet";
+      return call(without);
+    }
+  };
   let answer;
   if (decision!.kind === "revision") {
     try {
-      answer = await client.revise(decision!.task, decision!.basedOn, studio);
+      answer = await send((manifest) => client.revise(decision!.task, (decision as { basedOn: number }).basedOn, manifest));
     } catch (error) {
       // Another revision landed since the lookup: base this one on the task's newest revision.
       if (!(error instanceof StudioError) || error.status !== 409) throw error;
       const task = (await client.tasks(id)).find((entry) => entry.id === (decision as { task: number }).task)!;
-      answer = await client.revise(task.id, task.revision, studio);
+      answer = await send((manifest) => client.revise(task.id, task.revision, manifest));
     }
   } else {
-    answer = await client.submit(studio);
+    answer = await send((manifest) => client.submit(manifest));
   }
   const result = answer.duplicate ? `duplicate (task ${answer.task} r${answer.revision})` : decision!.kind === "revision" ? `revision r${answer.revision} of task ${answer.task}` : `new task ${answer.task}`;
   const link = `${studioUrl!.replace(/\/+$/, "")}/#/${client.project}/tasks/${answer.task}/r/${answer.revision}`;
-  return { result: `[${result}](${link})`, detail: checks };
+  return { result: `[${result}](${link})`, detail: `${checks}${note}` };
 }
 
 function studioClient(dryRun: boolean) {
@@ -690,7 +749,7 @@ function studioClient(dryRun: boolean) {
  * verified against its files and recipes, then delivered like a release entry's candidate. Its studio baseline is the
  * manifest's own `baseline`.
  */
-export async function submitCandidates(paths: string[], options: { dryRun: boolean; summary?: string }, studio = studioClient(options.dryRun)) {
+export async function submitCandidates(paths: string[], options: CandidatesOptions, studio = studioClient(options.dryRun)) {
   const profiles = await readProfiles();
   const outcomes: Outcome[] = [];
   let failures = 0;
@@ -700,7 +759,7 @@ export async function submitCandidates(paths: string[], options: { dryRun: boole
       const { manifest, manifestSha256 } = await verifyProductionCandidate(dir, { repositoryRoot: ROOT });
       const built = await studioManifest("", dir, manifest, null, candidateReference(manifest, profiles));
       if (manifest.baseline) built.studio.baseline = `${manifest.baseline.id}@${manifest.baseline.source}`;
-      const outcome = await deliver(studio.client, studio.studioUrl, options.dryRun, manifest.logicalAssetId, built.studio, built.files, manifestSha256);
+      const outcome = await deliver(studio.client, studio.studioUrl, options.dryRun, manifest.logicalAssetId, built.studio, built.files, manifestSha256, options.githubRef);
       outcomes.push({ id: manifest.logicalAssetId, status: "candidate", ...outcome });
       console.log(`${manifest.logicalAssetId}: ${outcome.result}; ${outcome.detail}`);
     } catch (error) {
@@ -715,7 +774,7 @@ export async function submitCandidates(paths: string[], options: { dryRun: boole
   return failures ? 1 : 0;
 }
 
-type SubmitOptions = { previous?: string; bundle?: string; entries: "changed" | "*" | string[]; work?: string; summary?: string; dryRun: boolean };
+type SubmitOptions = { previous?: string; bundle?: string; entries: "changed" | "*" | string[]; work?: string; summary?: string; githubRef?: string; dryRun: boolean };
 
 async function submit(release: string, options: SubmitOptions): Promise<number> {
   const profiles = await readProfiles();
@@ -762,7 +821,7 @@ async function submit(release: string, options: SubmitOptions): Promise<number> 
     try {
       const built = await buildCandidate(item, context);
       const { studio, files } = await studioManifest(release, built.dir, built.manifest, item.change.previous, item.reference ?? null);
-      const outcome = await deliver(client, studioUrl, options.dryRun, item.id, studio, files, built.manifestSha256);
+      const outcome = await deliver(client, studioUrl, options.dryRun, item.id, studio, files, built.manifestSha256, options.githubRef);
       outcomes.push({ id: item.id, status, ...outcome });
       console.log(`${release}: ${item.id} (${status}): ${outcome.result}; ${outcome.detail}`);
     } catch (error) {
@@ -778,18 +837,38 @@ async function submit(release: string, options: SubmitOptions): Promise<number> 
   return failures ? 1 : 0;
 }
 
-function parseSubmit(args: string[]): SubmitOptions {
+export function parseSubmit(args: string[]): SubmitOptions {
   const options: SubmitOptions = { entries: "changed", dryRun: false };
   for (let i = 0; i < args.length; i += 1) {
     const flag = args[i]!;
     if (flag === "--dry-run") options.dryRun = true;
-    else if (["--previous", "--bundle", "--work", "--summary", "--entries"].includes(flag) && args[i + 1] !== undefined) {
+    else if (["--previous", "--bundle", "--work", "--summary", "--entries", "--github-ref"].includes(flag) && args[i + 1] !== undefined) {
       const value = args[++i]!;
       if (flag === "--entries") options.entries = value.trim() === "" ? "changed" : value.trim() === "*" ? "*" : value.split(",").map((id) => id.trim()).filter(Boolean);
+      else if (flag === "--github-ref") options.githubRef = githubRefArgument(value);
       else options[flag.slice(2) as "previous" | "bundle" | "work" | "summary"] = value;
     } else throw new Error(`unknown argument '${flag}'`);
   }
   return options;
+}
+
+/** An empty `--github-ref` (an unset workflow input) names nothing; anything else must be `owner/repository#number`. */
+const githubRefArgument = (value: string) => (value.trim() === "" ? undefined : parseGithubRef(value.trim()));
+
+export type CandidatesOptions = { dryRun: boolean; summary?: string; githubRef?: string };
+
+/** `submit-candidates` arguments: candidate paths and `--summary`, `--github-ref`, `--dry-run`. */
+export function parseSubmitCandidates(args: string[]): { paths: string[]; options: CandidatesOptions } {
+  const options: CandidatesOptions = { dryRun: false }, paths: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--summary" && args[i + 1] !== undefined) options.summary = args[++i]!;
+    else if (arg === "--github-ref" && args[i + 1] !== undefined) options.githubRef = githubRefArgument(args[++i]!);
+    else if (arg.startsWith("--")) throw new Error(`unknown argument '${arg}'`);
+    else paths.push(arg);
+  }
+  return { paths, options };
 }
 
 async function main(args: string[]): Promise<number> {
@@ -797,16 +876,10 @@ async function main(args: string[]): Promise<number> {
   if (command === "previous" && release && rest.length === 1) return keepPrevious(release, rest[0]!);
   if (command === "submit" && release) return submit(release, parseSubmit(rest));
   if (command === "submit-candidates") {
-    const options: { dryRun: boolean; summary?: string } = { dryRun: false }, paths: string[] = [];
-    const list = args.slice(1);
-    for (let i = 0; i < list.length; i += 1) {
-      if (list[i] === "--dry-run") options.dryRun = true;
-      else if (list[i] === "--summary" && list[i + 1] !== undefined) options.summary = list[++i]!;
-      else paths.push(list[i]!);
-    }
+    const { paths, options } = parseSubmitCandidates(args.slice(1));
     if (paths.length) return submitCandidates(paths, options);
   }
-  console.error("Usage: bun scripts/production-studio-submit.ts previous <release> <file> | submit <release> [--previous <file>] [--bundle <dir>] [--entries '*'|<id,...>] [--work <dir>] [--summary <file>] [--dry-run] | submit-candidates <candidate dir or candidate.json>... [--summary <file>] [--dry-run]");
+  console.error("Usage: bun scripts/production-studio-submit.ts previous <release> <file> | submit <release> [--previous <file>] [--bundle <dir>] [--entries '*'|<id,...>] [--work <dir>] [--summary <file>] [--github-ref <owner/repo#n>] [--dry-run] | submit-candidates <candidate dir or candidate.json>... [--summary <file>] [--github-ref <owner/repo#n>] [--dry-run]");
   return 2;
 }
 
