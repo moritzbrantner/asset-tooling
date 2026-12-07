@@ -63,7 +63,7 @@ BARK_ATLAS = (2048, 1024)
 BARK_CELL = 512
 BARK_GUTTER = 16
 BARK_CELLS = ("oak", "beech", "yew", "root", "branch", "stone", "pebble", "flat")
-CELL_METRES = {"oak": 1.4, "beech": 1.6, "yew": 1.2, "root": 0.9, "branch": 0.5}  # metres of bark one cell repeat covers
+CELL_METRES = {"oak": 1.8, "beech": 2.0, "yew": 1.5, "root": 0.9, "branch": 0.5}  # metres of bark one cell repeat covers
 # The cut-out atlas, 1024 px square: two rows of 256 px cells at the bottom, four 256 x 512 px frond cells above.
 FOLIAGE_ATLAS = 1024
 FOLIAGE_GUTTER = 8
@@ -106,8 +106,8 @@ def level(count, span, angle, length, radius, bend, lift, sides, segs):
 TREES = {
     "ancient-oak": {
         "height": 17.0, "trunk": (4.2, 1.05, 0.06, 0.14, 16, 8), "leader": False, "seed": 9741,
-        "levels": [level(6, (0.7, 1.0), (40, 66), (1.7, 2.1), 0.6, 0.3, 0.1, 11, 7),
-                   level(3, (0.3, 1.0), (30, 58), (0.42, 0.56), 0.52, 0.34, 0.14, 7, 4),
+        "levels": [level(6, (0.7, 1.0), (40, 66), (1.7, 2.1), 0.6, 0.3, 0.1, 11, 5),
+                   level(3, (0.3, 1.0), (30, 58), (0.42, 0.56), 0.52, 0.34, 0.14, 7, 3),
                    level(2, (0.45, 1.0), (28, 52), (0.38, 0.5), 0.5, 0.38, 0.16, 4, 2)],
         "crown": {"fill": 18, "along": 0.5, "leaderFrom": 1.0, "clump": 1.85, "card": 1.3, "cards": 1500, "core": 440, "leaf": "oak", "inset": 0.26,
                   "shade": "#18300f", "core_colour": "#16290e"},
@@ -115,8 +115,8 @@ TREES = {
     },
     "ancient-beech": {
         "height": 26.0, "trunk": (7.0, 1.0, 0.02, 0.05, 16, 9), "leader": False, "seed": 9742,
-        "levels": [level(5, (0.84, 1.0), (22, 40), (1.2, 1.4), 0.72, 0.2, 0.05, 11, 7),
-                   level(3, (0.3, 1.0), (28, 50), (0.42, 0.54), 0.5, 0.24, 0.08, 7, 4),
+        "levels": [level(5, (0.84, 1.0), (22, 40), (1.2, 1.4), 0.72, 0.2, 0.05, 11, 5),
+                   level(3, (0.3, 1.0), (28, 50), (0.42, 0.54), 0.5, 0.24, 0.08, 7, 3),
                    level(2, (0.4, 1.0), (30, 50), (0.36, 0.48), 0.5, 0.3, 0.1, 4, 2)],
         "crown": {"fill": 32, "along": 0.34, "leaderFrom": 1.0, "clump": 2.3, "card": 1.35, "cards": 1600, "core": 440, "leaf": "beech", "inset": 0.26,
                   "shade": "#17320f", "core_colour": "#142c0e"},
@@ -124,8 +124,8 @@ TREES = {
     },
     "ancient-yew": {
         "height": 13.0, "trunk": (1.6, 2.0, 0.04, 0.1, 16, 5), "leader": False, "seed": 9743,
-        "levels": [level(5, (0.55, 1.0), (12, 34), (4.0, 4.8), 0.62, 0.14, 0.12, 11, 7),
-                   level(4, (0.25, 1.0), (45, 80), (0.38, 0.5), 0.5, 0.3, -0.02, 6, 4),
+        "levels": [level(5, (0.55, 1.0), (12, 34), (4.0, 4.8), 0.62, 0.14, 0.12, 11, 5),
+                   level(4, (0.25, 1.0), (45, 80), (0.38, 0.5), 0.5, 0.3, -0.02, 6, 3),
                    level(2, (0.4, 1.0), (35, 60), (0.4, 0.5), 0.5, 0.36, 0.0, 4, 2)],
         "crown": {"fill": 46, "along": 0.12, "leaderFrom": 1.0, "clump": 1.7, "card": 1.05, "cards": 1800, "core": 460, "leaf": "yew", "inset": 0.2,
                   "shade": "#0e1f10", "core_colour": "#0c1a0e"},
@@ -172,7 +172,7 @@ PIECES = (*TREE_PIECES, *ROOTS, "boulder-mossy", "stones-mossy", "pebbles", "bra
 # Walk-through scatter (the kit standard's exception): ferns, pebbles, and the thin roots and branches, which are under a
 # pixel wide where a chain would switch, so a silhouette there measures noise. Two levels, drawn to 60 m.
 SCATTER = {"pebbles", *ROOTS, "branches-mossy", *FERNS}
-COLLISION_HULL_TRIANGLES = 120
+HULL_DIRECTIONS = 48  # support directions of the boulder's convex-hull collision: at most 48 vertices, 92 triangles
 
 
 def validate(p, inputs):
@@ -1115,35 +1115,29 @@ def stone_uvs(obj, centre):
             col.data[li].color = (g, g, g, 1.0)
 
 
-def hull_of(obj):
-    """A closed, outward-wound convex hull of ``obj`` (decimated to at most COLLISION_HULL_TRIANGLES), in glTF axes."""
+def hull_of(obj, directions=HULL_DIRECTIONS):
+    """The convex hull of ``obj``'s support points in ``directions`` evenly spread directions (as the nature rocks'
+    proxies): at most that many vertices and 2n - 4 triangles, on or inside the mesh's own hull, wound outward, in
+    glTF axes."""
+    golden = math.pi * (3 - math.sqrt(5))
+    support = {}
+    for k in range(directions):
+        z = 1 - 2 * (k + 0.5) / directions
+        r = math.sqrt(1 - z * z)
+        d = Vector((math.cos(golden * k) * r, math.sin(golden * k) * r, z))
+        best = max(obj.data.vertices, key=lambda v: v.co.dot(d))
+        support[best.index] = best.co.copy()
     bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    bmesh.ops.convex_hull(bm, input=bm.verts)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    for index in sorted(support):
+        bm.verts.new(support[index])
+    result = bmesh.ops.convex_hull(bm, input=list(bm.verts))
+    bmesh.ops.delete(bm, geom=[v for v in result["geom_interior"] + result["geom_unused"] if isinstance(v, bmesh.types.BMVert)], context="VERTS")
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new("hull")
-    bm.to_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.verts.index_update()
+    verts = [[round(v.co.x, 4), round(v.co.z, 4), round(-v.co.y, 4)] for v in bm.verts]
+    tris = [[v.index for v in f.verts] for f in bm.faces]
     bm.free()
-    hull = bpy.data.objects.new("hull", mesh)
-    bpy.context.scene.collection.objects.link(hull)
-    if len(mesh.polygons) > COLLISION_HULL_TRIANGLES:
-        dec = hull.modifiers.new("decimate", "DECIMATE")
-        dec.ratio = COLLISION_HULL_TRIANGLES / len(mesh.polygons) * 0.95
-        with bpy.context.temp_override(object=hull, active_object=hull):
-            bpy.ops.object.modifier_apply(modifier=dec.name)
-        bm = bmesh.new()
-        bm.from_mesh(mesh)
-        bmesh.ops.convex_hull(bm, input=bm.verts)
-        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
-        bmesh.ops.triangulate(bm, faces=bm.faces)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bm.to_mesh(mesh)
-        bm.free()
-    mesh.calc_loop_triangles()
-    verts = [[round(v.co.x, 4), round(v.co.z, 4), round(-v.co.y, 4)] for v in mesh.vertices]
-    tris = [list(t.vertices) for t in mesh.loop_triangles]
-    bpy.data.objects.remove(hull)
     return {"shape": "triangle-mesh", "vertices": verts, "triangles": tris}
 
 

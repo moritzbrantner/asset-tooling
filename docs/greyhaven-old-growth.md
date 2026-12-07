@@ -62,7 +62,7 @@ LOD_TABLE
 
 ## Collision
 
-Trees carry `collisionMesh`: `greyhaven_trees.py`'s closed, outward-wound eight-sided tube round the trunk from below the ground to its first fork, at most 3 m. `boulder-mossy` carries its convex hull (at most 120 triangles). Crowns, buttresses, roots, the small stones, pebbles, branches and ferns declare `collision: "none"`: they rise at most about a third of a metre (the roots over the boulder follow its hull), so a character steps over them.
+Trees carry `collisionMesh`: `greyhaven_trees.py`'s closed, outward-wound eight-sided tube round the trunk from below the ground to its first fork, at most 3 m. `boulder-mossy` carries the convex hull of its support points in 48 evenly spread directions (at most 92 triangles, as the nature rocks' proxies). Crowns, buttresses, roots, the small stones, pebbles, branches and ferns declare `collision: "none"`: they rise at most about a third of a metre (the roots over the boulder follow its hull), so a character steps over them.
 
 ## Materials and cost
 
