@@ -41,7 +41,7 @@
       "reference": { "male": { "asset": "humanoid.body.male", "path": "review/ranger-lod-parts/humanoid.body.male/lod0.glb" } }
     },
     "humanoid-equipment": {
-      "facets": ["modular-equipment", "movable-rigid"],
+      "facets": ["modular-equipment", "attached-rigid"],
       "attachment": { "nodes": ["grip"], "rule": "Held or worn on the figure socket that accepts its humanoid-item role (head.armor for headwear, hand_r.weapon for a one-hand weapon, ...), which holds the piece's grip frame (docs/humanoid-sockets.md)" }
     },
     "humanoid-ranger-female": { "facets": ["skinned"] },

@@ -52,7 +52,7 @@ export function measureGltf(gltf: Gltf, variant: string): LevelMeasure {
 
 /**
  * The processing-profile facets an entry's kind selects (docs/production-candidates.md): skinned bodies and worn
- * items are `skinned` (+ `modular-equipment` for items), held items `movable-rigid + modular-equipment`, clips
+ * items are `skinned` (+ `modular-equipment` for items), held items `attached-rigid + modular-equipment`, clips
  * without a skin `articulated`, cut-out foliage `static-scenery + vegetation`, everything else `static-scenery`. The
  * audit only reads the bundles, so the kind comes from the release and the measured rig.
  */
@@ -60,7 +60,7 @@ export function auditFacets(bundle: string, key: string, measure: LevelMeasure):
   const wornOrHeld = /humanoid\.(equipment|clothing)|hair\.kit|^armor\.|^skin\.|^equipment\./.test(`${bundle}/${key}`.replace(/^.*\//, "")) ||
     /humanoid\.(equipment|clothing)|hair\.kit/.test(bundle);
   if (measure.skins > 0) return wornOrHeld ? ["skinned", "modular-equipment"] : ["skinned"];
-  if (wornOrHeld) return ["movable-rigid", "modular-equipment"];
+  if (wornOrHeld) return ["attached-rigid", "modular-equipment"];
   if (measure.animations > 0) return ["articulated"];
   if (/effects/.test(bundle)) return ["static-scenery"];
   if (measure.cutoutMaterials > 0 && /nature|meadow|forest|marsh|ivy|moss|bush|pines|trees|climbing/.test(bundle)) return ["static-scenery", "vegetation"];

@@ -12,6 +12,7 @@ An asset selects the **facets** it has; there is no profile hierarchy. `composeP
 | --- | --- | --- | --- | --- | --- | --- |
 | `static-scenery` | edge-collapse 0.5 / 0.2 | none | ground-center | none | declared: box, convex hull, triangle mesh | — |
 | `movable-rigid` | edge-collapse 0.5 / 0.2 | none | center-of-mass | optional | required: box, sphere, capsule, convex hull | — |
+| `attached-rigid` | edge-collapse 0.5 / 0.2 | none | socket grip | required | none (the wearer's body owns it) | — |
 | `articulated` | edge-collapse 0.5 / 0.2 | node transforms | named pivots | optional | declared, part-local | `pivot-frames` |
 | `skinned` | deformation-aware 0.5 / 0.2 | skinned | root joint | required | declared, joint-local sphere/capsule/box | `pose-deformation` |
 | `creature` | deformation-aware 0.5 / 0.2 | skinned | root joint | none | declared, joint-local sphere/capsule/box | `pose-deformation` |
@@ -27,10 +28,11 @@ Composition rules:
 - **Materials**: the smallest declared material limit; level names must stay those of LOD0.
 - **Collision**: the strictest requirement (none < declared < required), the shapes every facet allows, and every facet's frame. An empty shape set rejects the combination. `authority` is always `game`: proxies are candidates for comparison with the game's own shapes, never colliders.
 - **Joint limits** (`skinned`, #914): the `joint-limits` check fails a candidate whose clips (its levels' animations and the clip libraries it carries) turn a joint of the shared humanoid rig past [its limits table](humanoid-joint-limits.md), naming the clip, frame and joint. A rig without every limited joint is not the humanoid's and passes.
-- **Exclusions**: `static-scenery` excludes movable, articulated, skinned, creature and deformable; `movable-rigid` excludes skinned, creature and deformable; `modular-equipment` needs one of movable-rigid, articulated or skinned.
+- **Exclusions**: `static-scenery` excludes movable, articulated, skinned, creature and deformable; `movable-rigid` excludes skinned, creature and deformable; `attached-rigid` excludes static-scenery, movable-rigid, skinned, creature and deformable and needs `modular-equipment`; `modular-equipment` needs one of movable-rigid, attached-rigid, articulated or skinned.
 - **Creatures** (#961): `skinned` is the facet of beings that carry equipment on figure sockets (humanoids), so it requires sockets and the humanoid joint limits. A kit of skinned beings that carry no equipment (animals, monsters) declares `creature` instead: the same deformation-aware levels, skin check and pose evidence, but no `sockets-present` and no `joint-limits`. It excludes `skinned` and `modular-equipment`; a creature that comes to carry equipment becomes `skinned`. The kit declares it in [`review/production-studio/releases.json`](../review/production-studio/releases.json) (`greyhaven-wildlife` is `creature`).
+- **Held and worn rigid pieces** ([#969](https://github.com/moritzbrantner/asset-tooling/issues/969)): `movable-rigid` is the facet of loose bodies that move on their own (crates, thrown props), so it requires candidate collision proxies. A rigid piece that only ever moves on a character socket (a held weapon or tool, a worn helmet) declares `attached-rigid` instead: the same edge-collapse levels, but no collision requirement and no `collision-declared` or `collision-shapes` check, since the wearer's body owns its collision. It needs `modular-equipment` and excludes `movable-rigid`. Placed props and buildings keep `static-scenery` or `movable-rigid` and their collision checks. `humanoid-equipment` declares it in [`review/production-studio/releases.json`](../review/production-studio/releases.json).
 
-Examples: worn clothing is `skinned + modular-equipment`, a held sword `movable-rigid + modular-equipment`, a tree `static-scenery + vegetation`, a banner `deformable + modular-equipment + skinned`. The composed profile's SHA-256 (`processingProfileSha256`) is its identity.
+Examples: worn clothing is `skinned + modular-equipment`, a held sword `attached-rigid + modular-equipment`, a tree `static-scenery + vegetation`, a banner `deformable + modular-equipment + skinned`. The composed profile's SHA-256 (`processingProfileSha256`) is its identity.
 
 ## Candidate directory and manifest
 
