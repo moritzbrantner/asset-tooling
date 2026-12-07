@@ -127,6 +127,32 @@ export const ARENA_MODULES: readonly Module[] = [
     proxies: [box("foot", "blocked", [-0.5, 0, -0.5], [0.5, 0.3, 0.5]), box("mast", "blocked", [-0.3, 0.3, -0.3], [0.3, 3, 0.3])],
     note: "A 3 m sensor mast with a grapple ring near its top.", extras: { anchors: [{ name: "grapple", kind: "grapple-point", position: [0, 2.66, 0] }] },
   },
+  { ...whole("arena.assembly-cradle", "prop", [-1, 0, -1], [1, 2, 1], "walkable", "A robot assembly jig on the platform block's 2 x 2 x 2 m: a plinth, four corner posts under a steel frame and a half-built robot torso held by clamp arms. One walkable box, so it can stand in for a platform block."), kind: "prop" },
+  {
+    key: "arena.assembly-arm", category: "prop", kind: "prop", box: { min: [-1, 0, -1], max: [1, 2.3, 1] }, origin: "base-center",
+    proxies: [box("base", "blocked", [-0.6, 0, -0.6], [0.6, 0.96, 0.6]), box("arm", "blocked", [-0.2, 0.96, -0.6], [0.2, 2.26, 0.86])],
+    note: "An industrial robot arm on a 2 x 2 m footprint in one working pose, reaching toward +Z, 2.3 m high: it fits under a 3 m walkway deck.",
+  },
+  { ...whole("arena.conveyor", "prop", [-1, 0, -0.6], [1, 1, 0.6], "walkable", "A 2 m straight conveyor section along x, 1 m high and 1.2 m wide; sections chain end to end along x."), kind: "prop" },
+  {
+    key: "arena.crane-head", category: "prop", kind: "prop", box: { min: [-1.5, 0, -0.45], max: [3.6, 2.3, 0.45] }, origin: "base-center",
+    proxies: [
+      box("slew", "blocked", [-0.35, 0, -0.35], [0.35, 0.5, 0.35]), box("cab", "blocked", [-0.3, 0.5, -0.3], [0.3, 1, 0.3]),
+      box("counterweight", "blocked", [-1.5, 0.6, -0.35], [-0.9, 1, 0.35]), box("jib", "blocked", [-1.5, 1, -0.35], [3.6, 1.6, 0.35]),
+      box("apex", "blocked", [-0.3, 1.6, -0.3], [0.3, 2.2, 0.3]), box("hook", "blocked", [2.65, 0.5, -0.12], [2.87, 0.64, 0.12]),
+    ],
+    note: "A gantry crane head for the top of arena.hull-mast (its origin on the mast's top, 3 m up): a slewing collar, a cab, a 3.6 m jib toward +X with a counterweight behind and a trolley with its hook block. Beyond the mast's 1 m foot nothing hangs lower than 50 cm above the mast top, so on a 5 m tower everything reaching over it stays above 8.5 m.",
+    extras: { anchors: [{ name: "hook", kind: "crane-hook", position: [2.76, 0.5, 0] }] },
+  },
+  { ...whole("arena.railing", "prop", [-1, 0, -0.05], [1, 1.1, 0.05], "blocked", "A 2 m walkway railing along x, 1.1 m high, for a walkway deck's edge; sections chain along x. Its proxy is optional: Shooter decides whether to place it."), kind: "prop" },
+  { ...whole("arena.engine-nozzles", "prop", [-2, 0, -1], [2, 4, 1], "blocked", "An engine nozzle cluster for a hull's stern (#839), 4 x 2 m and 4 m high: four thruster bells pointing +Z in a thrust frame. Its back (-z) goes against a hull's end plates; one plain box proxy."), kind: "prop" },
+  {
+    key: "arena.bridge-canopy", category: "prop", kind: "prop", box: { min: [-2, 0, -0.25], max: [2, 0.9, 0.25] }, origin: "base-center",
+    proxies: [box("sill", "blocked", [-2, 0, -0.25], [2, 0.3, 0.25])],
+    note: "A 4 m bridge window band (#839), 90 cm high, for the top of a 2 m hull side plate or a deck's edge: dark glass sloping back from the front (+Z) under a brow. Low collision: only its 30 cm sill.",
+  },
+  { ...whole("arena.docking-clamp", "prop", [-1, 0, -1], [1, 4, 1], "blocked", "A dock-side clamp (#839), 2 x 2 m and 4 m high, its arm and jaw reaching toward a hull's side (+Z); one box proxy."), kind: "prop" },
+  whole("arena.hull-side-marked", "hull", [-2, 0, -0.25], [2, 2, 0.25], "blocked", "The 4 x 2 m hull side plate with a livery (#839): a steel-blue band along its upper course and a registration block, so two ships built from the same plates read apart."),
 ];
 
 export const ARENA_KEYS = ARENA_MODULES.map((module) => module.key);
@@ -291,6 +317,29 @@ export const ARENA_COMPOSITIONS: Readonly<Record<string, { note: string; items: 
       ]),
       item("arena.hull-rib", [-2, 6, 0], 90), item("arena.hull-rib", [2, 6, 0], 90), item("arena.hull-mast", [4.5, 6, 0]),
       item("arena.crate", [-6, 0, 6]), item("arena.cover-low", [7, 0, 6]),
+    ],
+  },
+  works: {
+    note: "Assembly works (shooter#152): an assembly cradle with an arm reaching into it, a conveyor line leading away, a 3 m walkway with railings over both, and a 5 m crane tower (platform blocks, the hull mast and the crane head) whose jib reaches back over the line.",
+    items: [
+      ...floor(-8, 8, -6, 6),
+      item("arena.assembly-cradle", [0, 0, 0]), item("arena.assembly-arm", [-2, 0, 0], 90),
+      ...[3, 5, 7].map((x) => item("arena.conveyor", [x, 0, 0])),
+      ...[-5, -3, -1, 1].map((x) => item("arena.walkway", [x, 2.6, 0])), item("arena.support", [-5, 0, 0]), item("arena.support", [1.5, 0, 1.5]),
+      ...[-5, -3, -1, 1].flatMap((x) => [item("arena.railing", [x, 3, 1.95]), item("arena.railing", [x, 3, -1.95])]),
+      item("arena.platform", [5, 0, -4]), item("arena.platform", [5, 2, -4]), item("arena.platform-half", [5, 4, -4]),
+      item("arena.hull-mast", [5, 5, -4]), item("arena.crane-head", [5, 8, -4], 180),
+    ],
+  },
+  drydock: {
+    note: "Drydock (#839, shooter#153): a two-course hull wall, its lower course the marked livery plate, with the bridge canopy on top, the engine nozzle cluster against its stern end and a docking clamp reaching toward its side.",
+    items: [
+      ...floor(-8, 8, -6, 6),
+      item("arena.hull-side-marked", [-2, 0, 0]), item("arena.hull-side-marked", [2, 0, 0]),
+      item("arena.hull-side", [-2, 2, 0]), item("arena.hull-side", [2, 2, 0]),
+      item("arena.bridge-canopy", [-2, 4, 0]), item("arena.bridge-canopy", [2, 4, 0]),
+      item("arena.engine-nozzles", [5, 0, 0], 90),
+      item("arena.docking-clamp", [0, 0, 3], 180),
     ],
   },
 };
