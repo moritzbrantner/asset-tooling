@@ -18,6 +18,8 @@ test/fixtures/maps-shortbread/*.geojson text eol=lf
 test/fixtures/maps-shortbread/*.yml text eol=lf
 test/fixtures/maps-shortbread/*.json text eol=lf
 test/fixtures/maps-shortbread/*.pmtiles -text
+# rust-kernels' hash conformance vectors (#952), pinned by SHA-256 in test/hash-kernels.test.ts.
+test/fixtures/hash-kernels/*.json text eol=lf
 
 # Terrain guides are pinned by SHA-256 in the recipes that read them.
 examples/terrain-patches/guides/** -text
