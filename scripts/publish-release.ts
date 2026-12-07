@@ -5,7 +5,8 @@
 //   bun scripts/publish-release.ts build <release> <out>    # run the release's maintained build into <out>
 //   bun scripts/publish-release.ts budget <release> <out>   # the publish budget check alone, for pull requests (#732)
 //   bun scripts/publish-release.ts publish <release> <out> [--dry-run]
-// `publish` uploads every top-level file of <out> to the one rolling release with --clobber, then removes live files the build no longer produces (Atlas Decision 7.1.5).
+// `publish` uploads every top-level file of <out> the rolling release does not already hold byte for byte, in paced, retried
+// batches checked back by sha256 (#982), then removes live files the build no longer produces (Atlas Decision 7.1.5).
 // It verifies the tar against its export.ref.json first, skips the upload when the live release already holds the
 // same tar, and refuses when a consumer in consumers.json pins the release exactly and neither its default branch nor
 // its open `agent/repin-<release>` branch (scripts/prepare-release.ts) pins the new build. A release a consumer follows
@@ -176,11 +177,79 @@ export function staleVersions(release: string, tags: string[], pinned: string[],
   return newestFirst.slice(keep).filter((tag) => !pinned.includes(tag)).reverse();
 }
 
-function run(command: string, args: string[], options: { allowFailure?: boolean } = {}): { ok: boolean; stdout: string } {
+function run(command: string, args: string[], options: { allowFailure?: boolean } = {}): { ok: boolean; stdout: string; stderr: string } {
   const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const ok = result.status === 0;
-  if (!ok && !options.allowFailure) throw new Error(`${command} ${args.join(" ")} failed: ${result.stderr || result.stdout}`);
-  return { ok, stdout: result.stdout };
+  const stderr = result.stderr || result.error?.message || "";
+  if (!ok && !options.allowFailure) throw new Error(`${command} ${args.join(" ")} failed: ${stderr || result.stdout}`);
+  return { ok, stdout: result.stdout, stderr };
+}
+
+/**
+ * Release uploads go out in small, paced batches (#982): one `gh release upload` of 457 files ran into GitHub's
+ * secondary rate limit half way, after `--clobber` had already deleted the live copies of files it had not re-sent,
+ * which left the rolling release without files its consumers load.
+ */
+export const UPLOAD_BATCH = 10;
+const UPLOAD_PAUSE_MS = 3_000;
+/** Waits before each retry of a failed batch: GitHub asks for "a few minutes" after a secondary rate limit. */
+export const UPLOAD_BACKOFF_MS = [60_000, 120_000, 240_000, 480_000, 600_000] as const;
+
+/** `files` in upload order, cut into batches of `size`. */
+export function uploadBatches<T>(files: readonly T[], size = UPLOAD_BATCH): T[][] {
+  const batches: T[][] = [];
+  for (let i = 0; i < files.length; i += size) batches.push(files.slice(i, i + size));
+  return batches;
+}
+
+/** Whether a failed `gh` call is worth retrying: rate limits, server errors and dropped connections. */
+export function retryableGhError(stderr: string): boolean {
+  return /secondary rate limit|rate limit exceeded|HTTP (403|429|5\d\d)|timed? ?out|ECONNRESET|connection reset|unexpected EOF|TLS handshake/i.test(stderr);
+}
+
+/** One `gh` call, retried with UPLOAD_BACKOFF_MS on a retryable error; any other error, or the last one, throws with GitHub's message. */
+function runWithRetry(args: string[], what: string): void {
+  for (let attempt = 0; ; attempt += 1) {
+    const result = run("gh", args, { allowFailure: true });
+    if (result.ok) return;
+    const wait = UPLOAD_BACKOFF_MS[attempt];
+    if (wait === undefined || !retryableGhError(result.stderr)) throw new Error(`${what} failed after ${attempt + 1} attempt(s): ${result.stderr.trim() || result.stdout.trim()}`);
+    console.log(`${what}: ${result.stderr.trim().split("\n")[0]}; retrying in ${wait / 1000} s`);
+    Bun.sleepSync(wait);
+  }
+}
+
+/** The live release's assets, by name, with their `sha256:` digests. */
+function liveAssets(name: string): Map<string, string | undefined> {
+  const assets = JSON.parse(run("gh", ["release", "view", name, "--repo", TOOLING_REPO, "--json", "assets"]).stdout).assets as { name: string; digest?: string }[];
+  return new Map(assets.map((asset) => [asset.name, asset.digest]));
+}
+
+/** The files the release does not hold with exactly these bytes. */
+export function missingOrDifferent(live: Map<string, string | undefined>, built: Map<string, string>): string[] {
+  return [...built].filter(([file, sha256]) => live.get(file) !== `sha256:${sha256}`).map(([file]) => file);
+}
+
+/**
+ * Uploads `files` from `dir` to release `name` in paced batches (each retried on rate limits), then reads the release
+ * back and checks every file is there with these bytes. A file missing or different afterwards gets one more upload
+ * round; if any is still wrong, it fails with their names, so a release is never reported published without them.
+ */
+async function uploadAssets(name: string, dir: string, files: string[]): Promise<void> {
+  const built = new Map(await Promise.all(files.map(async (file) => [file, await sha256File(path.join(dir, file))] as [string, string])));
+  let pending = files;
+  for (let round = 0; round < 2 && pending.length; round += 1) {
+    const batches = uploadBatches(pending);
+    batches.forEach((batch, index) => {
+      runWithRetry(["release", "upload", name, "--repo", TOOLING_REPO, "--clobber", ...batch.map((file) => path.join(dir, file))],
+        `${name}: upload batch ${index + 1}/${batches.length} (${batch.length} file(s))`);
+      if (index < batches.length - 1) Bun.sleepSync(UPLOAD_PAUSE_MS);
+    });
+    pending = missingOrDifferent(liveAssets(name), new Map(pending.map((file) => [file, built.get(file)!])));
+    if (pending.length) console.log(`${name}: ${pending.length} file(s) missing or different after round ${round + 1}: ${pending.join(", ")}`);
+  }
+  if (pending.length) throw new Error(`${name}: the release still lacks ${pending.length} uploaded file(s): ${pending.join(", ")}`);
+  console.log(`${name}: verified ${files.length} uploaded file(s) by name and sha256`);
 }
 
 const ghFetchFile: FetchFile = (repo, file, ref) => {
@@ -234,7 +303,7 @@ async function publishChangedFiles(name: string, dir: string, files: string[], t
     console.log(`${name}: would replace ${changed.length} changed file(s) beside the unchanged tar: ${changed.join(", ")}`);
     return true;
   }
-  run("gh", ["release", "upload", name, "--repo", TOOLING_REPO, "--clobber", ...changed.map((file) => path.join(dir, file))]);
+  await uploadAssets(name, dir, changed);
   console.log(`${name}: published tar ${tarSha256} (unchanged) with ${changed.length} changed file(s): ${changed.join(", ")}`);
   return true;
 }
@@ -246,7 +315,7 @@ function pruneRelease(name: string, built: string[], dryRun: boolean): void {
   if (!stale.length) return;
   console.log(`${name}: ${dryRun ? "would remove" : "removing"} ${stale.length} file(s) this build did not produce: ${stale.join(", ")}`);
   if (dryRun) return;
-  for (const file of stale) run("gh", ["release", "delete-asset", name, file, "--repo", TOOLING_REPO, "--yes"]);
+  for (const file of stale) runWithRetry(["release", "delete-asset", name, file, "--repo", TOOLING_REPO, "--yes"], `${name}: delete ${file}`);
 }
 
 /**
@@ -254,7 +323,7 @@ function pruneRelease(name: string, built: string[], dryRun: boolean): void {
  * the newest version already holds this tar, then deletes the versions retention no longer keeps. A consumer's
  * pinned version is never deleted; when a pin file cannot be read, nothing is.
  */
-function publishVersion(name: string, dir: string, files: string[], artifacts: Artifacts, renovate: Consumer[], dryRun: boolean): void {
+async function publishVersion(name: string, dir: string, files: string[], artifacts: Artifacts, renovate: Consumer[], dryRun: boolean): Promise<void> {
   if (!renovate.length) return;
   const tags = run("gh", ["release", "list", "--repo", TOOLING_REPO, "--limit", "1000", "--json", "tagName", "--jq", ".[].tagName"]).stdout.split("\n").filter(Boolean);
   const latest = Math.max(0, ...tags.map((tag) => versionOf(name, tag) ?? 0));
@@ -267,7 +336,9 @@ function publishVersion(name: string, dir: string, files: string[], artifacts: A
     } else {
       const notes = `Immutable build ${latest + 1} of the rolling \`${name}\` release (tar sha256 \`${artifacts.sha256}\`). Renovate moves consumer pins here; retention keeps the newest ${KEPT_VERSIONS} and every pinned version.`;
       const target = process.env.GITHUB_SHA ? ["--target", process.env.GITHUB_SHA] : [];
-      run("gh", ["release", "create", tag, "--repo", TOOLING_REPO, "--latest=false", "--title", tag, "--notes", notes, ...target, ...files.map((file) => path.join(dir, file))]);
+      // Created empty, then filled in paced batches (#982): one create with every file ran into the same rate limit.
+      runWithRetry(["release", "create", tag, "--repo", TOOLING_REPO, "--latest=false", "--title", tag, "--notes", notes, ...target], `${name}: create ${tag}`);
+      await uploadAssets(tag, dir, files);
       console.log(`${name}: created ${tag}`);
       tags.push(tag);
     }
@@ -280,7 +351,7 @@ function publishVersion(name: string, dir: string, files: string[], artifacts: A
   const pinned = pins.map((content) => pinnedVersion(name, content!)).filter((tag): tag is string => tag !== undefined);
   for (const tag of staleVersions(name, tags, pinned)) {
     console.log(`${name}: ${dryRun ? "would delete" : "deleting"} ${tag}, past the newest ${KEPT_VERSIONS} and pinned by no consumer`);
-    if (!dryRun) run("gh", ["release", "delete", tag, "--repo", TOOLING_REPO, "--cleanup-tag", "--yes"]);
+    if (!dryRun) runWithRetry(["release", "delete", tag, "--repo", TOOLING_REPO, "--cleanup-tag", "--yes"], `${name}: delete ${tag}`);
   }
 }
 
@@ -326,7 +397,7 @@ async function publish(name: string, out: string, dryRun: boolean): Promise<numb
   if (live === artifacts.sha256) {
     if (!(await publishChangedFiles(name, dir, files, artifacts.sha256, dryRun))) console.log(`${name}: the live release already holds tar ${artifacts.sha256}; nothing to publish`);
     pruneRelease(name, files, dryRun);
-    publishVersion(name, dir, files, artifacts, renovate, dryRun);
+    await publishVersion(name, dir, files, artifacts, renovate, dryRun);
     return 0;
   }
   const violations = await tarBudgetViolations(name, path.join(dir, artifacts.tar));
@@ -346,18 +417,21 @@ async function publish(name: string, out: string, dryRun: boolean): Promise<numb
   }
   if (dryRun) {
     console.log(`${name}: would replace ${files.join(", ")} (live tar ${live ?? "none"})`);
-    publishVersion(name, dir, files, artifacts, renovate, true);
+    await publishVersion(name, dir, files, artifacts, renovate, true);
     return 0;
   }
   if (!run("gh", ["release", "view", name, "--repo", TOOLING_REPO], { allowFailure: true }).ok) {
     run("gh", ["release", "create", name, "--repo", TOOLING_REPO, "--title", `${name} (rolling)`, "--notes", `Rolling release of \`${name}\` (Atlas Decision 7.1.5), replaced in place by the Publish rolling releases workflow.`]);
   }
-  const bundle = files.filter((file) => file !== "export.ref.json");
-  run("gh", ["release", "upload", name, "--repo", TOOLING_REPO, "--clobber", ...bundle.map((file) => path.join(dir, file))]);
-  run("gh", ["release", "upload", name, "--repo", TOOLING_REPO, "--clobber", path.join(dir, "export.ref.json")]);
-  console.log(`${name}: published tar ${artifacts.sha256} (was ${live ?? "none"}): ${files.join(", ")}`);
+  // Only what the live release does not already hold byte for byte; export.ref.json last, once the rest is live.
+  const liveFiles = liveAssets(name);
+  const built = new Map(await Promise.all(files.map(async (file) => [file, await sha256File(path.join(dir, file))] as [string, string])));
+  const changed = missingOrDifferent(liveFiles, built);
+  await uploadAssets(name, dir, changed.filter((file) => file !== "export.ref.json"));
+  if (changed.includes("export.ref.json")) await uploadAssets(name, dir, ["export.ref.json"]);
+  console.log(`${name}: published tar ${artifacts.sha256} (was ${live ?? "none"}): ${changed.length} of ${files.length} file(s) changed: ${changed.join(", ")}`);
   pruneRelease(name, files, false);
-  publishVersion(name, dir, files, artifacts, renovate, false);
+  await publishVersion(name, dir, files, artifacts, renovate, false);
   return 0;
 }
 
