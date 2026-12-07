@@ -27,6 +27,10 @@ The owner kept the broadleaf's trunk but rejected its leaves ([#446](https://git
 
 The seed (446) and card count are `BROADLEAF_CROWN` in the build script. Translucency is not authored: core glTF has none, and the game's three.js `GLTFLoader` path renders `MeshStandardMaterial`.
 
+## Bark colour
+
+Both trunks wear the Quaternius `Bark_NormalTree` image, a saturated orange (mean sRGB 140, 88, 67) that read as red-orange trunks in the game. The owner asked for natural browns and greys ([#974](https://github.com/moritzbrantner/asset-tooling/issues/974)), so both crown recipes regrade it the same way (`BARK_GRADE`): its luminance, contrast raised by a quarter about its mean, times a grey-brown tint (`#635a50`), keeping 30 % of the source's own hue variation (mean sRGB 111, 87, 71). The two trees still share one bark image byte for byte. The normal map is unchanged.
+
 ## Conifer crown
 
 The owner chose detail everywhere at the reworked broadleaf's standard (mmorpg#49.Q3, [#450](https://github.com/moritzbrantner/asset-tooling/issues/450)); pass 2 ([#454](https://github.com/moritzbrantner/asset-tooling/issues/454)) made it a solid, dark fir with readable tiers. [`adapters/blender/conifer_crown.py`](../adapters/blender/conifer_crown.py) (`conifer-crown-v2`) measures Pine_1's leaf primitive (crown base and top, radius profile around the trunk axis) and replaces the leaves:

@@ -1,7 +1,8 @@
 """Greyhaven broadleaf crown (asset-tooling#446): keep the source trunk, replace its leaves with a soft leaf canopy.
 
-The declared input ``source`` is the imported CC0 Quaternius ``CommonTree_1`` GLB. Its bark primitive is kept as is.
-Its leaf primitive is deleted and rebuilt:
+The declared input ``source`` is the imported CC0 Quaternius ``CommonTree_1`` GLB. Its bark primitive is kept, its
+saturated orange bark image regraded to a natural grey-brown (``BARK_GRADE``, #974). Its leaf primitive is deleted and
+rebuilt:
 
 * clumps sit on the branch tips of the source trunk, so the canopy follows the real branching;
 * a metaball union of the clumps, decimated, is an opaque, dark *core* that stops the sky showing through;
@@ -17,6 +18,7 @@ import random
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Color, Vector
 
 RECIPE = "broadleaf-crown-v1"
@@ -28,6 +30,10 @@ LEAF_SHADE = (0.11, 0.25, 0.07)
 LEAF_MID = (0.28, 0.47, 0.11)
 LEAF_SUN = (0.56, 0.69, 0.19)
 CORE = (0.08, 0.17, 0.05)
+# Bark grade (#974): the source bark is a saturated orange; the owner wants natural browns and greys. The bark image's
+# luminance (contrast scaled about its mean) times ``tint``, keeping ``chroma`` of the source's own hue variation.
+# conifer_crown.py grades the same shared image with the same values, so the bundle keeps one bark texture.
+BARK_GRADE = {"tint": "#635a50", "chroma": 0.3, "contrast": 1.25}
 
 
 def validate(p, inputs):
@@ -45,6 +51,34 @@ def srgb(c):
 
 def mix(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def grade_bark(tree, leaf_slot):
+    """Regrade the bark's base-colour image in place (``BARK_GRADE``) and repack it, so the GLB carries the new bytes."""
+    for index, material in enumerate(tree.data.materials):
+        if index == leaf_slot or not material or not material.use_nodes:
+            continue
+        # The importer feeds Base Color through a multiply with COLOR_0; the colour image is the one not read as normals.
+        normals = {l.from_node for l in material.node_tree.links if l.to_node.type == "NORMAL_MAP"}
+        colour = [n for n in material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and n not in normals]
+        if len(colour) != 1:
+            continue
+        image = colour[0].image
+        width, height = image.size
+        px = np.empty(width * height * 4, dtype=np.float32)
+        image.pixels.foreach_get(px)
+        rgb = px.reshape(-1, 4)[:, :3]
+        weights = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+        lum = rgb @ weights
+        mean = max(1e-6, float(lum.mean()))
+        rel = 1.0 + (lum / mean - 1.0) * BARK_GRADE["contrast"]
+        hexa = BARK_GRADE["tint"]
+        tint = np.array([int(hexa[i:i + 2], 16) / 255 for i in (1, 3, 5)], dtype=np.float32)
+        chroma = (rgb - lum[:, None]) * BARK_GRADE["chroma"] * float(tint @ weights) / mean
+        px.reshape(-1, 4)[:, :3] = np.clip(tint[None, :] * rel[:, None] + chroma, 0.0, 1.0)
+        image.pixels.foreach_set(px)
+        image.update()
+        image.pack()
 
 
 def islands(mesh):
@@ -317,6 +351,7 @@ def generate(output_path, arguments, inputs):
     tree = next(o for o in bpy.context.scene.objects if o.type == "MESH")
     slot = next(i for i, m in enumerate(tree.data.materials) if m and m.name.startswith(LEAF_MATERIAL))
     leaf_source = next(n.image for n in tree.data.materials[slot].node_tree.nodes if n.type == "TEX_IMAGE")
+    grade_bark(tree, slot)
     bm = bmesh.new()
     bm.from_mesh(tree.data)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == slot], context="FACES")
