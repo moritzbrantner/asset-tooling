@@ -10,6 +10,53 @@
 
 The switch distances are hints. Each consumer chooses its own selection and culling.
 
+## Kit LOD policy
+
+[#960](https://github.com/moritzbrantner/asset-tooling/issues/960): every kit piece a game draws in numbers ships a declared chain, so consumers can pick levels per hardware tier. The policy is [`src/kit-lod-policy.ts`](../src/kit-lod-policy.ts) and the descriptor format is [`schemas/kit-lod-chain-v1.schema.json`](../schemas/kit-lod-chain-v1.schema.json). A kit adopts it one kit at a time ([kit standard](kit-standard.md#one-issue-one-kit)); the Greyhaven nature bundle is the first ([its chain](greyhaven-nature-bundle.md#lod-chain)).
+
+| Level | Triangles (share of LOD0) | Accepted | Drawn by tiers |
+| --- | --- | --- | --- |
+| `lod0` | the authored piece | — | high, mid |
+| `lod1` | about 50 % | 12.5–50 % | high, mid, low |
+| `lod2` | about 25 % | 6.25–30 % | high, mid, low |
+| `lod3` | about 10 % | 2.5–12.5 % | high, mid, low |
+| `impostor` | crossed picture planes or a billboard | at most 32 triangles | high, mid, low |
+
+- **Halving.** Every mesh level also keeps at most half the triangles of the level before ([kit standard](kit-standard.md#geometry-and-lods)). A chain may stop before `lod3` only once a level has at most 64 triangles.
+- **Impostors** are for vegetation and small far props, always the last level. Skinned pieces never have one.
+- **Tiers.** A tier multiplies every level's `minScreenSize` by its scale, so it switches sooner, and draws only the levels that list it. A tier skips only the finest levels and always draws the last.
+
+  | Tier | GPU | Target | `minScreenSizeScale` |
+  | --- | --- | --- | --- |
+  | `high` | RTX 3060 Ti | 1920×1080 at 60 fps | 1 |
+  | `mid` | GTX 1660-class | 1920×1080 at 60 fps | 1.5 |
+  | `low` | Radeon 680M-class (integrated) | 1280×720 at 30 fps | 2, and no `lod0` |
+
+- **Silhouette at the switch.** [`adapters/blender/lod_silhouette.py`](../adapters/blender/lod_silhouette.py) (run by [`src/kit-lod-silhouette.ts`](../src/kit-lod-silhouette.ts)) renders LOD0 and each level orthographically, with the bounding sphere as large as it is on screen where any tier switches to that level (at least 24 px), from three views. The coverage overlap (intersection over union, alpha at 0.5) must be at least 0.9 for solid pieces and 0.65 for cut-out foliage, whose thinned cards and smooth far shells change coverage by design (the reviewed Greyhaven bush and conifer shells measure 0.69–0.76). The floor catches a broken level, not a visible but accepted change; review sheets still judge the look.
+- **Skinned pieces** declare `rig` (joint count, socket node names, clip names), and every level keeps the same skin, sockets and clips. Measure their silhouettes in the rest pose.
+- **Gameplay geometry.** A level never changes collision, hurt or strike volumes. Those stay per piece, beside the chain, and a level carries no fields of its own for them.
+
+### Descriptor format
+
+The descriptor carries the policy once and a chain per piece. Existing fields such as `lodSelection` and `lods` stay as they are, so current consumers keep working until they read the chain.
+
+```json
+"lodPolicy": { "schema": "kit-lod-chain-v1", "metric": "projected-bounding-sphere-height-fraction", "referenceFovYDegrees": 60, "rule": "...",
+  "tiers": { "high": { "gpu": "...", "resolution": [1920, 1080], "fps": 60, "minScreenSizeScale": 1 }, "mid": { ... }, "low": { ... } } },
+"assets": [{ "key": "...", "lodChain": {
+  "boundingSphere": { "center": [0, 4.12, 0], "radius": 5.73 }, "coverage": "cutout",
+  "levels": [
+    { "level": "lod0", "variant": "default", "triangles": 7217, "share": 1, "minScreenSize": 0.1102, "referenceMaxDistance": 90, "tiers": ["high", "mid"] },
+    { "level": "lod1", "variant": "lod1", "triangles": 2708, "share": 0.3752, "minScreenSize": 0.0331, "referenceMaxDistance": 300, "tiers": ["high", "mid", "low"], "silhouette": { "iou": 0.91, "pixels": 179 } },
+    ...
+    { "level": "impostor", "variant": "impostor", "triangles": 16, "share": 0.0022, "minScreenSize": 0, "referenceMaxDistance": null, "tiers": ["high", "mid", "low"], "silhouette": { "iou": 0.9, "pixels": 25 } }
+  ] } }]
+```
+
+- **Choosing a level.** For tier `t`, walk the levels that list `t` and use the first whose `minScreenSize × scale(t)` is at most the bounding sphere's projected diameter over the viewport height, `radius × instanceScale / (distance × tan(fovY / 2))`. The last level has `minScreenSize` 0. `referenceMaxDistance` is where a level ends for an unscaled instance at the 60° reference on the high tier.
+- **Building one.** `lodChain` computes the sphere, shares and screen sizes from the piece's bounds and where each level ends, `measureLodSilhouettes` adds the silhouettes, and `checkLodChain` (shares, halving, impostor, switches, tiers, silhouettes) and `checkLodChainDocuments` (triangle counts, `COLOR_0`, skin, sockets, clips) return the problems. A kit build fails when its chain has any.
+- **Making the levels.** Reuse the existing recipes; don't add a simplifier: `nature_lod.py` for vegetation and the nature rocks, `lod.py` for static kits, the meshoptimizer route of [the Ranger pilot](ranger-lod-pilot.md) for skinned pieces, and [`adapters/blender/lod_impostor.py`](../adapters/blender/lod_impostor.py) for impostors (four crossed, two-sided, alpha-cut planes showing Cycles albedo renders of LOD0 in a 2×2 atlas, each side's normals bulging towards the way it faces). Both Blender recipes treat single-sided glTF materials as culled from behind, as games draw them; Cycles itself ignores backface culling.
+
 ## Recipe
 
 [`adapters/blender/lod.py`](../adapters/blender/lod.py) runs through the pinned Blender script backend ([`src/lod-recipe.ts`](../src/lod-recipe.ts): `LOD_RATIOS`, `generateLodLevel`):
@@ -49,4 +96,4 @@ Levels are compared against LOD0 at fixed cameras and distances. For the kit thi
 
 - At LOD2, the barrel's iron bands break up. That is acceptable at the 35 m hint.
 - Trees keep their silhouette through both levels.
-- Tree impostors are left for when a consumer's draw distance needs them (owner answer).
+- Tree impostors were left for when a consumer's draw distance needs them (owner answer); #960 adds them for the Greyhaven nature trees and bushes ([Kit LOD policy](#kit-lod-policy)).

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moritzbrantner.github.io/asset-tooling/schemas/kit-lod-chain-v1.schema.json",
+  "title": "asset-tooling kit LOD chain v1",
+  "description": "A kit descriptor's level-of-detail policy and per-piece chain (docs/levels-of-detail.md#kit-lod-policy, #960). The descriptor carries `lodPolicy` (#/$defs/policy) once at its top level and `lodChain` (#/$defs/chain) on every piece that ships levels. src/kit-lod-policy.ts builds both and checkLodChain checks a chain against the policy: LOD1-3 at about 50, 25 and 10 % of LOD0's triangles, each at most half the level before, an optional impostor last, the silhouette held at each switch, and for skinned pieces the same skin, sockets and clips on every level. A level never carries its own collision or gameplay volumes.",
+  "$defs": {
+    "tier": { "enum": ["high", "mid", "low"] },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "metric", "referenceFovYDegrees", "rule", "tiers"],
+      "properties": {
+        "schema": { "const": "kit-lod-chain-v1" },
+        "metric": { "const": "projected-bounding-sphere-height-fraction" },
+        "referenceFovYDegrees": { "type": "number" },
+        "rule": { "type": "string" },
+        "tiers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["high", "mid", "low"],
+          "properties": {
+            "high": { "$ref": "#/$defs/tierSpec" },
+            "mid": { "$ref": "#/$defs/tierSpec" },
+            "low": { "$ref": "#/$defs/tierSpec" }
+          }
+        }
+      }
+    },
+    "tierSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gpu", "resolution", "fps", "minScreenSizeScale"],
+      "properties": {
+        "gpu": { "type": "string" },
+        "resolution": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+        "fps": { "type": "integer" },
+        "minScreenSizeScale": { "type": "number" }
+      }
+    },
+    "chain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["boundingSphere", "coverage", "levels"],
+      "properties": {
+        "boundingSphere": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["center", "radius"],
+          "properties": {
+            "center": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+            "radius": { "type": "number" }
+          }
+        },
+        "coverage": { "enum": ["solid", "cutout"] },
+        "levels": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/level" } },
+        "rig": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["joints", "sockets", "clips"],
+          "properties": {
+            "joints": { "type": "integer" },
+            "sockets": { "type": "array", "items": { "type": "string" } },
+            "clips": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "level": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "variant", "triangles", "share", "minScreenSize", "referenceMaxDistance", "tiers"],
+      "properties": {
+        "level": { "enum": ["lod0", "lod1", "lod2", "lod3", "impostor"] },
+        "variant": { "type": "string" },
+        "triangles": { "type": "integer" },
+        "share": { "type": "number" },
+        "minScreenSize": { "type": "number" },
+        "referenceMaxDistance": { "type": ["number", "null"] },
+        "tiers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/tier" } },
+        "silhouette": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["iou", "pixels"],
+          "properties": { "iou": { "type": "number" }, "pixels": { "type": "integer" } }
+        }
+      }
+    }
+  }
+}
