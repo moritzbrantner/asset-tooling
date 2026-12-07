@@ -123,7 +123,7 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
         assert.deepEqual(levels.map((level: any) => level.variant), ["default", "lod1", "lod2", "lod3"]);
         assert.equal(levels[0].triangles, asset.triangles);
         for (const [i, ceiling] of [[1, 0.55], [2, 0.3], [3, 0.15]] as const) {
-          assert.ok(levels[i].ratio <= ceiling && levels[i].triangles < levels[i - 1].triangles, `${entry.animal} ${levels[i].variant} keeps ${levels[i].ratio} of LOD0`);
+          assert.ok(levels[i].ratio <= ceiling && levels[i].triangles <= levels[i - 1].triangles / 2, `${entry.animal} ${levels[i].variant} keeps ${levels[i].ratio} of LOD0, at most half the level before`);
           const level = await readAssetBundleGltf(built.bundleDir, manifest, key, levels[i].variant);
           const root = (await io.readJSON({ json: JSON.parse(level.gltf.toString()), resources: Object.fromEntries(level.resources) })).getRoot();
           assert.equal(root.listMeshes().reduce((n, mesh) => n + mesh.listPrimitives().reduce((m, p) => m + p.getIndices()!.getCount() / 3, 0), 0), levels[i].triangles);

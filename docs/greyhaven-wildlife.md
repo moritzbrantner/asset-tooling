@@ -241,10 +241,12 @@ Contact frames, clip lengths and every clip's in-place convention are unchanged.
 
 | Animal | LOD0 | `lod1` | `lod2` | `lod3` |
 | --- | ---: | ---: | ---: | ---: |
-| Bear | 10,448 | 5,240 (50.2 %) | 2,642 (25.3 %) | 1,098 (10.5 %) |
-| Boar | 7,256 | 3,644 (50.2 %) | 1,776 (24.5 %) | 892 (12.3 %) |
+| Bear | 10,448 | 5,030 (48.1 %) | 2,436 (23.3 %) | 1,098 (10.5 %) |
+| Boar | 7,256 | 3,498 (48.2 %) | 1,712 (23.6 %) | 820 (11.3 %) |
 
-The descriptor's `lod` declares the fields #960 asks for: per level its `variant`, `triangles` and `ratio`, `belowScreenHeight` (the switch hint: the animal's idle height over the viewport's, below which a consumer may use the level: 0.25, 0.1 and 0.04, at the 50° camera about 5.6 m, 14 m and 35 m for the bear), the `tiers` it is meant for (LOD0 high; `lod1` high and mid; `lod2` and `lod3` every tier) and the simplifier's `maxErrorMetres`. The boar's `lod3` keeps 12 % because its tusks, ears and hooves stay. Consumers pick levels per tier in their own repositories; the `default` entries are LOD0 as before.
+Each level keeps at most 49 % of the one before it (`WILD_LOD_STEP`, the studio profile's `lod-reduction` check allows a half): where the pieces that cannot shrink (tusks, hooves, teeth) would keep a level above that, every primitive's target shrinks until it fits.
+
+The descriptor's `lod` declares the fields #960 asks for: per level its `variant`, `triangles` and `ratio`, `belowScreenHeight` (the switch hint: the animal's idle height over the viewport's, below which a consumer may use the level: 0.25, 0.1 and 0.04, at the 50° camera about 5.6 m, 14 m and 35 m for the bear), the `tiers` it is meant for (LOD0 high; `lod1` high and mid; `lod2` and `lod3` every tier) and the simplifier's `maxErrorMetres`. The boar's `lod3` keeps 11 % because its tusks, ears and hooves stay. Consumers pick levels per tier in their own repositories; the `default` entries are LOD0 as before.
 
 Review sheets in [`review/greyhaven-wildlife-961/`](../review/greyhaven-wildlife-961/): the shipped and redesigned animals side by side, each level, and every clip as a strip.
 
