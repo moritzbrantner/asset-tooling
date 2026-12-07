@@ -1,11 +1,11 @@
 {
-  "note": "#784: measured 122 materials (the cave bat adds 7), 10 shared detail textures (the bat's membrane adds one; 0.83 MB of GPU texture memory) and a 9.72 MB download (9.83 MB tar); the allowance is raised to the measured 122 materials, the texture and download limits still fit.",
+  "note": "#784: measured 122 materials (the cave bat adds 7), 10 shared detail textures (the bat's membrane adds one; 0.83 MB of GPU texture memory) and a 9.72 MB download (9.83 MB tar). #945: the six beasts' hit reactions add sampled animation only, no material or texture: a 10.44 MB download (11.06 MB tar), so the download allowance is raised to 11 MB; the material and texture limits still fit.",
   "script": "scripts/build-greyhaven-wildlife.ts",
   "blender": true,
   "lfs": true,
   "budget": {
     "materials": 122,
     "textureMemoryMB": 1,
-    "downloadMB": 10
+    "downloadMB": 11
   }
 }
