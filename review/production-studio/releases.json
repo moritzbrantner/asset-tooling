@@ -19,6 +19,7 @@
     "greyhaven-masonry": { "facets": ["static-scenery"] },
     "greyhaven-marshal-house": { "facets": ["static-scenery"] },
     "greyhaven-meadow": { "facets": ["static-scenery", "vegetation"] },
+    "greyhaven-old-growth": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-nature": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-pines": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-terrain": { "unsupported": "Terrain is reviewed through the terrain producer and its evidence viewer (mmorpg docs/TERRAIN_REVIEW.md), not as an asset candidate" },
