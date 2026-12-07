@@ -1,6 +1,6 @@
 {
-  "note": "The monuments (#550): 28 recipe runs, nine of them Cycles bakes.",
-  "timeout": 30,
+  "note": "The monuments (#550, #975): 37 recipe runs, nine of them Cycles bakes with ambient occlusion, and nine silhouette measurements; the test builds twice.",
+  "timeout": 90,
   "ktx": true,
   "lfs": [
     "assets/canonical/poly-haven.rock-face-03-diff-2k-jpg/**",
