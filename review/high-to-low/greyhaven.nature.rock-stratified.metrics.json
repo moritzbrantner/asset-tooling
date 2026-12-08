@@ -1,0 +1,96 @@
+{
+ "name": "greyhaven.nature.rock-stratified",
+ "provenance": {
+  "recipe": "adapters/blender/nature_rock.py",
+  "shape": "stratified",
+  "seed": 4511,
+  "size": [
+   3.2,
+   3.0,
+   2.2
+  ],
+  "triangles": 2000,
+  "bakeEdge": 1024
+ },
+ "triangles": {
+  "source": 104708,
+  "game": 2000
+ },
+ "normalSpace": "object",
+ "views": {
+  "game": {
+   "distance": 12.0,
+   "pitch": 0.42,
+   "fovDegrees": 50,
+   "frame": [
+    1920,
+    1080
+   ],
+   "crop": [
+    728,
+    370,
+    453,
+    386
+   ]
+  },
+  "eye": {
+   "height": 1.7,
+   "distance": 5.261,
+   "fovDegrees": 50,
+   "frame": [
+    640,
+    480
+   ]
+  }
+ },
+ "sheets": {
+  "material": "greyhaven.nature.rock-stratified.material.jpg",
+  "grey": "greyhaven.nature.rock-stratified.grey.jpg"
+ },
+ "metrics": {
+  "material": {
+   "game": {
+    "plain": {
+     "iou": 0.9959,
+     "colourDifference": 8.16
+    },
+    "mapped": {
+     "iou": 0.9959,
+     "colourDifference": 3.19
+    }
+   },
+   "eye": {
+    "plain": {
+     "iou": 0.9953,
+     "colourDifference": 9.16
+    },
+    "mapped": {
+     "iou": 0.9953,
+     "colourDifference": 3.54
+    }
+   }
+  },
+  "grey": {
+   "game": {
+    "plain": {
+     "iou": 0.9959,
+     "colourDifference": 7.78
+    },
+    "mapped": {
+     "iou": 0.9959,
+     "colourDifference": 2.31
+    }
+   },
+   "eye": {
+    "plain": {
+     "iou": 0.9953,
+     "colourDifference": 8.62
+    },
+    "mapped": {
+     "iou": 0.9953,
+     "colourDifference": 2.76
+    }
+   }
+  }
+ }
+}
