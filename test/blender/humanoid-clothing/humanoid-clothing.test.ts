@@ -138,7 +138,7 @@ test("a texture's colour becomes neutral shading", () => {
 });
 
 test("the recipe builds a verified library of every mesh on both bodies and every texture layer", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_500_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 7_000_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "humanoid-clothing-"));
   try {

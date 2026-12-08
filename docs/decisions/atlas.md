@@ -144,6 +144,12 @@ The Ranger is decomposable: the male body and each of the seven Ranger garments 
 
 Both generic bodies and every garment variant of the garment library ship index-only, deformation-aware `lod1`–`lod3` (about 50, 25 and 10 %, each at most half the level before) in their own rolling releases, with a measured `kit-lod-chain-v1` chain each, so any equipped composition assembles its distance levels from its pieces: one rig, shared clips, garments as data, no prebuilt outfits. LOD0 stays byte for byte as published; the levels only add index data that reads LOD0's vertex buffer. Every piece of a figure declares the figure's bounding sphere, so a dressed figure switches as a whole. Skin, morph targets, sockets and clips are LOD0's on every level and no level changes gameplay geometry. The Ranger pilot's Production Studio candidates (Decision 1.4.4) stay as they are; the hair kits and the socket-worn items keep their own decisions.
 
+#### Decision 1.4.i1002 — Humanoid pieces switch early and end in lod4 and a skinned proxy
+
+**Approved by owner:** 2026-12-08, on [#1002](https://github.com/moritzbrantner/asset-tooling/issues/1002) (step 1 of 2, after Decision 1.4.i995). **Amends** Decision 1.4.i995's switches and levels; its index-only route, figure sphere and LOD0 identity stay.
+
+A dressed figure switches at about 5, 10, 20, 40 and 80 m on the browser's 50° camera (4, 8, 16, 32 and 64 m at the policy's 60° reference), guided by mmorpg's frame-study budget of about one front-facing triangle per 10 px². After `lod3` every piece has a `lod4` of about 600 triangles per dressed figure, sized by the piece's rest surface (200 per m², at most 4.5 % of its LOD0), and a far **skinned proxy** (`impostor`) half of that. The proxy is the same index-only route rather than a camera-facing card: it animates with the shared clips at no extra cost, keeps each garment's own materials (the outfit's palette) for any loot composition without a per-body-and-palette atlas, switches without a pose or colour pop, and needs no new draw path. A garment that hides no body region and stands within a pixel of the body where `lod4` starts (bracers, a belt, shoes) is dropped from `lod4` on; the proxy keeps exactly `lod4`'s pieces. The silhouette check stays a floor that is reported, not a reason to move a switch back: a level below it at its switch is marked `belowSilhouetteFloor` for review.
+
 ## 2. Character inspection and editing
 
 ### 2.1. Asset workbench
