@@ -74,6 +74,8 @@ The ruins in render-engine (PR #316's `examples/support/kit.rs` loader, as mmorp
 ![Close on the wall top](../review/surface-detail/ruins-close.jpg)
 ![The fallen drum](../review/surface-detail/ruins-drum.jpg)
 
+The [style check](style-conformance.md) over local builds of the three releases (2026-12-08) scores the monuments and shrine entries exactly as before (the masks touch only `COLOR_0`'s alpha, the albedo is unchanged) and every surface-detail swatch 0.
+
 ## Edit
 
 Change a field in `FIELDS` or a row of `DETAIL_MAP_TABLE` in `src/surface-detail.ts`, rerun `bun scripts/build-surface-detail.ts --out <dir>`, re-pin `PINNED_512` in `test/surface-detail.test.ts` and bump `SURFACE_DETAIL_VERSION`. A kit's materials and mask rules sit at the top of its build script (`MONUMENT_SURFACE_DETAIL`, `SHRINE_SURFACE_DETAIL`).

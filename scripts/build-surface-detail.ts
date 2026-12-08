@@ -32,8 +32,8 @@ export const SURFACE_DETAIL_DESCRIPTOR_ATTACHMENT = "surface-detail-descriptor";
 export const SURFACE_DETAIL_DESCRIPTOR_FILE = "surface-detail.descriptor.json";
 /** Repeats along each side of a swatch, so it shows the seams (there should be none). */
 export const SWATCH_TILES = 2;
-/** The swatch's flat material: a mid grey, rough, so the detail alone shows. */
-const SWATCH_GREY = 0.35;
+/** The swatch's flat material: a mid grey (inside every role's lightness band of the style check), rough, so the detail alone shows. */
+const SWATCH_GREY = 0.25;
 
 type Json = Record<string, any>;
 
