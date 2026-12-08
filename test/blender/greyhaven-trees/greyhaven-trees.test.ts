@@ -1,4 +1,4 @@
-// Greyhaven trees (docs/greyhaven-trees.md, #568, #987): the recipe builds a verified gltf-resources-v1 bundle of eight
+// Greyhaven trees (docs/greyhaven-trees.md, #568, #987, #1015): the recipe builds a verified gltf-resources-v1 bundle of eight
 // trees in three individuals each on one bark atlas and one leaf atlas, each rooted at its trunk foot, with LODs that at
 // least halve, far switch distances, trunk collision and the wind's hierarchy on every vertex (_WIND). The build skips
 // unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
@@ -12,19 +12,19 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   TREES_DESCRIPTOR_ATTACHMENT, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
-  buildGreyhavenTrees, createTreeSpec, treeKey,
+  buildGreyhavenTrees, createTreeSpec, treeKey, type TreePiece,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("the tree spec runs the packaged recipe for exactly one piece and level", () => {
-  const spec = createTreeSpec({ piece: "birch", level: 2, scriptSha256: "a".repeat(64), bushesSha256: "b".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.2.2" });
+  const spec = createTreeSpec({ piece: "birch", level: 2, scriptSha256: "a".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "birch", level: 2 } });
   assert.equal(spec.assetId, "greyhaven-trees.kit.birch");
   // Other individuals (#987): their own key, the individual in the arguments; the first keeps the original's.
-  const second = createTreeSpec({ piece: "oak", individual: 3, level: 0, scriptSha256: "a".repeat(64), bushesSha256: "b".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.3.0" });
+  const second = createTreeSpec({ piece: "oak", individual: 3, level: 0, scriptSha256: "a".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.3.0" });
   assert.equal(second.assetId, "greyhaven-trees.kit.oak-3");
   assert.deepEqual(second.parameters.arguments, { schemaVersion: 1, piece: "oak", level: 0, individual: 3 });
-  assert.throws(() => createTreeSpec({ piece: "oak", individual: TREE_INDIVIDUALS + 1, level: 0, scriptSha256: "a".repeat(64), bushesSha256: "b".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.3.0" }));
+  assert.throws(() => createTreeSpec({ piece: "oak", individual: TREE_INDIVIDUALS + 1, level: 0, scriptSha256: "a".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.3.0" }));
   assert.equal(TREES_RELEASE, "greyhaven-trees", "one rolling release, never numbered");
   assert.ok(TREE_LOD_DISTANCES[0] >= 60 && TREE_LOD_DISTANCES[1] >= 180, "full detail to at least 60 m, the last level beyond 180 m");
 });
@@ -68,7 +68,7 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       assert.ok(asset.bounds.min[1] < -0.2 && asset.bounds.min[1] > -0.5, `${asset.key} roots below the ground`);
       assert.ok(asset.footprint.height > 2, `${asset.key} stands up`);
       const [lod0, lod1, lod2] = asset.lods.levels;
-      assert.ok(lod0.triangles <= TREE_TRIANGLES, `${asset.key}: ${lod0.triangles} triangles`);
+      assert.ok(lod0.triangles <= TREE_TRIANGLES[asset.kind as TreePiece], `${asset.key}: ${lod0.triangles} triangles, budget ${TREE_TRIANGLES[asset.kind as TreePiece]}`);
       assert.ok(lod1.triangles * 2 <= lod0.triangles, `${asset.key}: lod1 ${lod1.triangles} is at most half of ${lod0.triangles}`);
       assert.ok(lod2.triangles * 2 <= lod1.triangles, `${asset.key}: lod2 ${lod2.triangles} is at most half of ${lod1.triangles}`);
       assert.deepEqual(asset.lods.levels.map((level: any) => level.referenceMaxDistance), [...TREE_LOD_DISTANCES, null]);
@@ -98,6 +98,13 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       assert.deepEqual(own.map((asset: any) => asset.individual), TREE_INDIVIDUAL_NUMBERS, `${piece}: individuals`);
       const shapes = new Set(own.map((asset: any) => `${asset.footprint.width}x${asset.footprint.depth}x${asset.footprint.height}`));
       assert.equal(shapes.size, TREE_INDIVIDUALS, `${piece}: individuals differ`);
+    }
+    // Grown crowns (#1015): twig cards with no opaque core at full detail or lod1, and the sky through every crown's body
+    // (rays through its inner part that cross cards but no leaf or branch).
+    for (const [part, observed] of Object.entries(built.lineage.observations as Record<string, any>)) {
+      if (observed.cardsBefore === undefined) continue;
+      assert.equal(observed.coreTriangles, undefined, `${part}: no crown core`);
+      if (part.endsWith("#default")) assert.ok(observed.skyThrough >= 0.03, `${part}: sky through ${observed.skyThrough}`);
     }
     const height = (piece: string) => descriptor.assets.find((asset: any) => asset.kind === piece).footprint.height;
     const width = (piece: string) => descriptor.assets.find((asset: any) => asset.kind === piece).footprint.width;
