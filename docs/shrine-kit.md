@@ -91,13 +91,13 @@ Before and after review images are in [`review/shrine-kit/`](../review/shrine-ki
 - **Joining the cave:** place `cave-mouth`, any number of `cave-tunnel` and `air-pocket` modules, and `cave-end` end to end along +X: tunnel-sized modules at 4 m centres, the air pocket over 8 m. The mouth's −X face meets the plaza.
 - **Lights:** the descriptor suggests a teal point light at the relic and a spot light down the light shaft. The GLBs contain no lights.
 
-## Descriptor `shrine-kit-descriptor-v2`
+## Descriptor `shrine-kit-descriptor-v3`
 
-The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.kit.wall`, and [`schemas/shrine-kit-descriptor-v2.schema.json`](../schemas/shrine-kit-descriptor-v2.schema.json) is its schema. v2 (#981) is v1 plus levels: `lods` on every asset (read by the top-level `lodSelection`; every scripted module has its default alone), and on the wall, arch and pillars a `lodChain` (read by `lodPolicy`) and `lod1` to `lod3` bundle variants. Every v1 field keeps its meaning. [`schemas/shrine-kit-descriptor-v1.schema.json`](../schemas/shrine-kit-descriptor-v1.schema.json) stays as published.
+The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.kit.wall`, and [`schemas/shrine-kit-descriptor-v3.schema.json`](../schemas/shrine-kit-descriptor-v3.schema.json) is its schema. v2 (#981) is v1 plus levels: `lods` on every asset (read by the top-level `lodSelection`; every scripted module has its default alone), and on the wall, arch and pillars a `lodChain` (read by `lodPolicy`) and `lod1` to `lod3` bundle variants. v3 (#1007) is v2 plus shader [surface detail](surface-detail.md): the top-level `surfaceDetail` and each asset's own `surfaceDetail`. Every earlier field keeps its meaning; [v1](../schemas/shrine-kit-descriptor-v1.schema.json) and [v2](../schemas/shrine-kit-descriptor-v2.schema.json) stay as published.
 
 | Field | Meaning |
 | --- | --- |
-| `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"shrine-kit-descriptor-v2"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"module-base-center"` |
+| `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"shrine-kit-descriptor-v3"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"module-base-center"` |
 | `grid` | `{ module: 4, wallHeight: 3, wallThickness: 0.6, floorTop: 0, caveWidth: 4, caveHeight: 3 }` |
 | `assets[]` | Sorted by `key`. Each has `key`, `role`, `category` (`structure`, `cave` or `prop`), `parentName`, `triangles`, `footprint`, measured `bounds` and `collisionProxies`. |
 | `assets[].module` | The wall, the arch, the floor and the cave modules: the module's `width`, `height` and `depth`. |
@@ -110,6 +110,10 @@ The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.
 | `assets[].lods` | Every asset's levels: the masonry's LOD0 to lod2, every other module's default alone. |
 | `assets[].lodChain` | The masonry's kit-lod-chain-v1 chain ([The masonry](#the-masonry)). |
 | `lodSelection`, `lodPolicy` | How a consumer reads the `lods` and the masonry's `lodChain`. |
+| `surfaceDetail` | Per material the detail normal (`map`, `key`, `tileMetres`, `uvScale`, `strength`, fade) and moss (render-engine's fields, mask `vertexColor.a`): dressed stone and moss on `shrine-stone` and `shrine-limestone`, plaster and moss on `shrine-mortar`, rough stone without moss on `shrine-rock` ([surface detail](surface-detail.md#kits)). |
+| `assets[].surfaceDetail` | The module's own `uvScale` per material. |
+
+The masonry, limestone and mortar carry their moss mask in `COLOR_0`'s alpha on every level; their colour is unchanged.
 
 `collisionProxies` are axis-aligned boxes `{ name, tag, center, size }` in the module's frame. The tags are `solid` and `floor`. The arch's opening and every cave passage stay free, and weed, silt drifts and shells have no proxy because they only render. The MMORPG keeps its own colliders, and it may use, replace or ignore these proxies.
 
