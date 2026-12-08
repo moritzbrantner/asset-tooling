@@ -245,10 +245,10 @@ export const GARMENT_LOD0_TRIANGLES = {
   "commoner.bodice": 900, "commoner.apron": 500, "commoner.coif": 600, "commoner.cap": 600,
   "footwear.shoes": 600, "footwear.ankleboots": 700, "footwear.wraps": 1000, "footwear.sandals": 600,
   "plate.helm": 1000, "plate.cuirass": 2400, "plate.pauldrons": 800, "plate.vambraces": 1000, "plate.gauntlets": 1100, "plate.legs": 1800, "plate.sabatons": 900,
-  tabard: 1200, robe: 1600, "robe.tattered": 1800, "sleeves.bell": 900, "sleeves.fitted": 900, "sleeves.tattered": 900,
+  tabard: 1600, robe: 1600, "robe.tattered": 1800, "sleeves.bell": 900, "sleeves.fitted": 900, "sleeves.tattered": 900,
   mantle: 1000, "mantle.tattered": 1200, "mantle.leaves": 1600, hood: 1000, cowl: 1000, "circlet.antler": 800, jerkin: 1400, "wraps.forearm": 800,
   "cape.shoulder": 800, belt: 600, "belt.sash": 600, "belt.rope": 400,
-  "hat.straw": 700, "helm.kettle": 900, "helm.ironcrest": 1000, "leather.apron": 1800,
+  "hat.straw": 700, "helm.kettle": 900, "helm.ironcrest": 1000, "leather.apron": 2500,
 } as const satisfies Record<(typeof GARMENT_MESHES)[number]["id"], number>;
 
 /** The commoner meshes' recipe nodes, in recipe order. */
