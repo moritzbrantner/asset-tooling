@@ -21,18 +21,20 @@ export const LOD_TIERS = {
 export type LodTier = keyof typeof LOD_TIERS;
 export const LOD_TIER_NAMES = Object.keys(LOD_TIERS) as LodTier[];
 
-export type LodLevelName = "lod0" | "lod1" | "lod2" | "lod3" | "impostor";
+export type LodLevelName = "lod0" | "lod1" | "lod2" | "lod3" | "lod4" | "impostor";
 /**
  * Each mesh level's share of LOD0's triangles: about 50, 25 and 10 %, accepted down to a quarter of that (a level
  * that low reads as a hull) and up to `max`. Every level also keeps at most half the triangles of the one before
- * (docs/kit-standard.md#geometry-and-lods).
+ * (docs/kit-standard.md#geometry-and-lods). `lod4` is optional, for pieces drawn in crowds far away (the humanoid
+ * pieces, #1002): a few percent of LOD0, sized by the piece's surface rather than its share.
  */
 export const LOD_LEVEL_SHARES = {
   lod1: { target: 0.5, min: 0.125, max: 0.5 },
   lod2: { target: 0.25, min: 0.0625, max: 0.3 },
   lod3: { target: 0.1, min: 0.025, max: 0.125 },
+  lod4: { target: 0.025, min: 0.002, max: 0.0625 },
 } as const;
-export const LOD_MESH_LEVELS = ["lod1", "lod2", "lod3"] as const;
+export const LOD_MESH_LEVELS = ["lod1", "lod2", "lod3", "lod4"] as const;
 /** A level whose triangles are already at most this many needs no further mesh level. */
 export const LOD_IRREDUCIBLE_TRIANGLES = 64;
 /** An impostor (crossed picture planes or a billboard) for vegetation and small far props: the last level, this small. */
@@ -139,9 +141,13 @@ const CHAIN_KEYS = new Set(["boundingSphere", "coverage", "levels", "rig"]);
 
 /**
  * Whether `chain` meets the policy. Returns the problems, empty when it does. `impostor` says whether this piece must,
- * may or must not end in an impostor (vegetation and small far props may; skinned pieces never do).
+ * may or must not end in an impostor (vegetation and small far props may; skinned pieces never do, except as a
+ * `skinned-proxy`: the humanoid pieces' last level, #1002, a mesh level over the piece's own rig of at most half the
+ * level before, with no card's triangle cap). A skinned piece's `lod4` and impostor may be empty (0 triangles: a piece
+ * a dressed figure no longer draws that far, docs/levels-of-detail.md#humanoid-pieces); every later level is then empty
+ * too, and an empty level has no silhouette.
  */
-export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impostor?: "required" | "allowed" | "forbidden" } = {}): string[] {
+export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impostor?: "required" | "allowed" | "forbidden" | "skinned-proxy" } = {}): string[] {
   const problems: string[] = [];
   const fail = (message: string) => problems.push(message);
   for (const key of Object.keys(chain)) if (!CHAIN_KEYS.has(key)) fail(`unknown field '${key}' (a level never carries its own collision or gameplay volumes)`);
@@ -150,7 +156,16 @@ export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impos
   if (!(chain.coverage in LOD_SILHOUETTE.minIoU)) fail(`coverage must be one of ${Object.keys(LOD_SILHOUETTE.minIoU).join(", ")}`);
   if (!Array.isArray(levels) || !levels.length) return [...problems, "the chain has no levels"];
   for (const level of levels) for (const key of Object.keys(level)) if (!LEVEL_KEYS.has(key)) fail(`${level.level}: unknown field '${key}'`);
-  const forbidImpostor = impostor === "forbidden" || chain.rig !== undefined;
+  const proxy = impostor === "skinned-proxy";
+  if (proxy && !chain.rig) fail("a skinned proxy needs the piece's rig");
+  const forbidImpostor = impostor === "forbidden" || (chain.rig !== undefined && !proxy);
+  // Empty levels: only a skinned piece's lod4 or impostor, and nothing after them comes back.
+  const empty = (level: LodChainLevel) => level.triangles === 0 && level.level !== "lod0";
+  levels.forEach((level, index) => {
+    if (!empty(level)) return;
+    if (!chain.rig || !(level.level === "lod4" || level.level === "impostor")) fail(`${level.level}: only a skinned piece's lod4 or impostor may be empty`);
+    if (levels.slice(index + 1).some((later) => !empty(later))) fail(`${level.level}: a level after an empty one is empty too`);
+  });
 
   // Order: lod0, the mesh levels in order (each needed until a level is irreducibly small), then at most one impostor.
   const names = levels.map((level) => level.level);
@@ -158,11 +173,11 @@ export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impos
   if (names[0] !== "lod0") fail("the first level is lod0");
   if (impostorAt >= 0 && impostorAt !== names.length - 1) fail("the impostor is the last level");
   if (impostorAt >= 0 && forbidImpostor) fail(chain.rig ? "a skinned piece has no impostor" : "this piece has no impostor");
-  if (impostorAt < 0 && impostor === "required") fail("this piece ends in an impostor");
+  if (impostorAt < 0 && (impostor === "required" || proxy)) fail(proxy ? "this piece ends in a skinned proxy" : "this piece ends in an impostor");
   const meshes = impostorAt >= 0 ? levels.slice(0, impostorAt) : levels;
-  meshes.forEach((level, index) => { if (level.level !== (["lod0", ...LOD_MESH_LEVELS] as string[])[index]) fail(`level ${index} is ${(["lod0", ...LOD_MESH_LEVELS] as string[])[index] ?? "beyond lod3"}, not ${level.level}`); });
+  meshes.forEach((level, index) => { if (level.level !== (["lod0", ...LOD_MESH_LEVELS] as string[])[index]) fail(`level ${index} is ${(["lod0", ...LOD_MESH_LEVELS] as string[])[index] ?? "beyond lod4"}, not ${level.level}`); });
   const last = meshes[meshes.length - 1];
-  if (last && last.level !== "lod3" && last.triangles > LOD_IRREDUCIBLE_TRIANGLES) {
+  if (last && last.level !== "lod3" && last.level !== "lod4" && last.triangles > LOD_IRREDUCIBLE_TRIANGLES) {
     fail(`${last.level} has ${last.triangles} triangles: the chain continues to lod3 unless a level is at most ${LOD_IRREDUCIBLE_TRIANGLES}`);
   }
 
@@ -171,7 +186,11 @@ export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impos
   if (!(Number.isInteger(lod0) && lod0 > 0)) fail("lod0 needs a positive whole triangle count");
   levels.forEach((level, index) => {
     if (Math.abs(level.share - (lod0 ? level.triangles / lod0 : 0)) > 5e-5) fail(`${level.level}: share ${level.share} is not triangles / lod0`);
-    if (index === 0) return;
+    if (index === 0 || empty(level)) return;
+    if (level.level === "impostor" && proxy) {
+      if (level.triangles > levels[index - 1]!.triangles / 2) fail(`impostor: ${level.triangles} triangles, more than half of ${levels[index - 1]!.level}'s ${levels[index - 1]!.triangles}`);
+      return;
+    }
     if (level.level === "impostor") {
       if (level.triangles > IMPOSTOR_MAX_TRIANGLES) fail(`impostor: ${level.triangles} triangles, more than ${IMPOSTOR_MAX_TRIANGLES}`);
       return;
@@ -208,6 +227,7 @@ export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impos
   const floor = LOD_SILHOUETTE.minIoU[chain.coverage] ?? 1;
   levels.forEach((level, index) => {
     if (!index) { if (level.silhouette) fail("lod0 carries no silhouette"); return; }
+    if (empty(level)) { if (level.silhouette) fail(`${level.level}: an empty level carries no silhouette`); return; }
     if (!level.silhouette) { fail(`${level.level}: no measured silhouette`); return; }
     const needed = silhouettePixels(chain, index);
     if (level.silhouette.pixels < needed) fail(`${level.level}: silhouette measured at ${level.silhouette.pixels} px, smaller than its ${needed} px switch`);
