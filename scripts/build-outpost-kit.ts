@@ -12,7 +12,8 @@
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import { Document, Logger, NodeIO } from "@gltf-transform/core";
-import { cloneDocument, prune } from "@gltf-transform/functions";
+import { cloneDocument, prune, tangents, unweld, weld } from "@gltf-transform/functions";
+import { generateTangents } from "mikktspace";
 import type { TextureEncoding } from "./pack-downloads.ts";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
@@ -120,8 +121,36 @@ const LEVELS = ["lod0", "lod1", "lod2", "lod3"] as const satisfies readonly LodL
 type MeshLevel = (typeof LEVELS)[number];
 /** The bundle variant of `variant` (default or slate) at `level`: `lod2`, `slate.lod2`. */
 export const outpostLevelVariant = (variant: string, level: MeshLevel) => level === "lod0" ? variant : variant === OUTPOST_VARIANT ? level : `${variant}.${level}`;
-/** lod.py drops the tangents; the consumer derives them for the normal maps. */
-const TANGENT_WARNING = "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE";
+/**
+ * MikkTSpace tangents on every primitive of a coarser level (#1009): lod.py's collapse and the far cards' export carry
+ * none, and a consumer's lit material needs them for its normal maps. Triangles the collapse made degenerate get no
+ * tangent from MikkTSpace; any unit vector across the normal is valid for them.
+ */
+export async function withTangents(document: Document) {
+  await document.transform(unweld(), tangents({ generateTangents, overwrite: true }), weld());
+  for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    const normal = primitive.getAttribute("NORMAL"), tangent = primitive.getAttribute("TANGENT");
+    if (!normal || !tangent) throw new Error(`${mesh.getName()}: a primitive without normals or UVs gets no tangents`);
+    for (let i = 0, n = [0, 0, 0], t = [0, 0, 0, 0]; i < tangent.getCount(); i += 1) {
+      tangent.getElement(i, t);
+      let length = Math.hypot(t[0]!, t[1]!, t[2]!);
+      if (length < 1e-4) {
+        normal.getElement(i, n);
+        const axis = Math.abs(n[1]!) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        t = [n[1]! * axis[2]! - n[2]! * axis[1]!, n[2]! * axis[0]! - n[0]! * axis[2]!, n[0]! * axis[1]! - n[1]! * axis[0]!, 1];
+        length = Math.hypot(t[0]!, t[1]!, t[2]!);
+      }
+      tangent.setElement(i, [t[0]! / length, t[1]! / length, t[2]! / length, t[3]! < 0 ? -1 : 1]);
+    }
+  }
+  return document;
+}
+
+/** `document` with `withTangents`, stored and imported. */
+async function storeWithTangents(root: string, document: Document) {
+  const stored = (await storeAssetObject(root, { bytes: await new NodeIO().writeBinary(await withTangents(document)), kind: "mesh", mediaType: "model/gltf-binary" })).asset;
+  return single(await executeGltfProductionImportOperation(root, { inputs: { source: stored }, parameters: { policy: { allowedValidatorWarnings: [] } } }));
+}
 
 const isFooting = (part: string): part is OutpostFooting => (OUTPOST_FOOTINGS as readonly string[]).includes(part);
 const category = (part: OutpostPart) => {
@@ -248,8 +277,7 @@ export async function buildOutpostKit({ outDir, log = () => {} }: { outDir: stri
     const kept = own.getRoot().listScenes()[0]!.listChildren();
     if (kept.length !== 1) throw new Error(`${name}: the far-levels GLB has ${kept.length} roots of that name`);
     kept[0]!.setName(`outpost.${card.part}`);
-    const stored = (await storeAssetObject(root, { bytes: await new NodeIO().writeBinary(own), kind: "mesh", mediaType: "model/gltf-binary" })).asset;
-    const asset = single(await executeGltfProductionImportOperation(root, { inputs: { source: stored }, parameters: { policy: { allowedValidatorWarnings: [] } } }));
+    const asset = await storeWithTangents(root, own);
     cards.set(`${card.part}#${card.variant}#${card.level}`, { asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))) });
   }
 
@@ -261,7 +289,8 @@ export async function buildOutpostKit({ outDir, log = () => {} }: { outDir: stri
       const variant = outpostLevelVariant(b.variant, "lod1");
       log(`lod1 of ${b.part} ${b.variant} (lod.py, ratio ${OUTPOST_LOD1_RATIO})`);
       const lod = await generateLodLevel(root, b.asset, OUTPOST_LOD1_RATIO, `${b.part}.${variant}`);
-      const asset = single(await executeGltfProductionImportOperation(root, { inputs: { source: lod.glb }, parameters: { policy: { allowedValidatorWarnings: [TANGENT_WARNING] } } }));
+      const decimated = await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, lod.glb)));
+      const asset = await storeWithTangents(root, decimated.setLogger(new Logger(Logger.Verbosity.WARN)));
       own.push({ level: "lod1", variant, asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))) });
       for (const level of ["lod2", "lod3"] as const) {
         const card = cards.get(`${b.part}#${b.variant}#${level}`);
