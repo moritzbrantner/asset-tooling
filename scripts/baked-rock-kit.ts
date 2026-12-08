@@ -109,8 +109,20 @@ export function createBakedRockSpec<Part extends string>(kit: BakedRockKit<Part>
   return blenderScriptSpec({ assetId: bakedRockKey(kit, part), inputs, blenderVersion, arguments: { schemaVersion: 1, part }, output: "rock.glb" });
 }
 
-export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<Part>, { outDir, surface = "baked", log = () => {} }: {
-  outDir: string; surface?: RockSurface; log?: (line: string) => void;
+/**
+ * The kit's pieces built, levelled, atlased and encoded, without a bundle: for a kit whose bundle also holds pieces built
+ * another way (the shrine kit's masonry, #981). `delivered` and `pieces` are in the same order.
+ */
+export async function bakeRockKitAssets<Part extends string>(kit: BakedRockKit<Part>, options: { outDir: string; log?: (line: string) => void }) {
+  return (await buildBakedRockKit(kit, { ...options, bundle: false })) as unknown as BakedRockAssets<Part>;
+}
+export type BakedRockAssets<Part extends string> = {
+  descriptor: { lodPolicy?: unknown; lodSelection: unknown; assets: Record<string, any>[] };
+  delivered: AssetRef[]; pieces: (KitPart & { part: Part; variant: string })[]; lineage: Record<string, unknown>;
+};
+
+export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<Part>, { outDir, surface = "baked", bundle = true, log = () => {} }: {
+  outDir: string; surface?: RockSurface; bundle?: boolean; log?: (line: string) => void;
 }) {
   if (surface === "layered" && !kit.surface) throw new Error(`${kit.release} has no layered surface`);
   const root = path.resolve(outDir);
@@ -157,16 +169,17 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
       // The policy's chain may stop once a level is irreducibly small; a smaller one only collapses.
       if (variant === "lod3" && triangles(pieces[pieces.length - 1]!.document) <= LOD_IRREDUCIBLE_TRIANGLES) continue;
       // A kit whose recipe makes its own levels (`ownLevels`) runs it with part "lod"; the others use nature_lod.py's decimate.
-      const own = kit.ownLevels ? { file: fileOf(kit.recipe), helper: fileOf(kit.recipeInputs.gravestones!) } : undefined;
+      // An own level takes the recipe, every recipe it loads and the source.
+      const ownInputs: Record<string, BlenderSpecInput> = Object.fromEntries(Object.entries(kit.recipeInputs).map(([name, recipe]) => [name, { path: fileOf(recipe), sha256: recipeSha256[name]! }]));
       const level = await buildKitPart(root, {
         workspace: path.join(root, "pieces", `${part}.${variant}`), allowedValidatorWarnings: VALIDATOR_WARNINGS,
-        files: own ? { [own.file]: source.bytes, [own.helper]: recipeFiles[own.helper]!, "source.glb": sourceBytes } : { "nature_lod.py": lodSource.bytes, "source.glb": sourceBytes },
+        files: kit.ownLevels ? { ...recipeFiles, "source.glb": sourceBytes } : { "nature_lod.py": lodSource.bytes, "source.glb": sourceBytes },
         spec: blenderScriptSpec({
           assetId: bakedRockKey(kit, part), blenderVersion: lodSource.blenderVersion, output: `${variant}.glb`,
-          inputs: own
-            ? { script: { path: own.file, sha256: source.sha256 }, gravestones: { path: own.helper, sha256: recipeSha256.gravestones! }, source: { path: "source.glb", sha256: sha256Bytes(sourceBytes) } }
+          inputs: kit.ownLevels
+            ? { script: { path: fileOf(kit.recipe), sha256: source.sha256 }, ...ownInputs, source: { path: "source.glb", sha256: sha256Bytes(sourceBytes) } }
             : { script: { path: "nature_lod.py", sha256: lodSource.sha256 }, source: { path: "source.glb", sha256: sha256Bytes(sourceBytes) } },
-          arguments: own ? { schemaVersion: 1, part: "lod", piece: part, level: variant, ratio } : { schemaVersion: 1, method: "decimate", ratio },
+          arguments: kit.ownLevels ? { schemaVersion: 1, part: "lod", piece: part, level: variant, ratio } : { schemaVersion: 1, method: "decimate", ratio },
         }),
       });
       pieces.push({ ...level, part, variant });
@@ -277,6 +290,11 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   log("encode every texture as KTX2 (ktx create)");
   const release = layered ? kit.surface!.release : kit.release;
   const delivered = await ktx2Assets(root, release, layered ? [...atlased, layered.library] : atlased);
+  const lineage = {
+    recipe: { script: kit.recipe, sha256: source.sha256, ...recipeLineage, lod: kit.ownLevels ? { script: kit.recipe, sha256: source.sha256 } : { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 }, blenderVersion: source.blenderVersion },
+    sources: Object.fromEntries(Object.entries(kit.sources).map(([name, sourceId]) => [name, { sourceId, license: "CC0-1.0", asset: inputAssets[name] }])),
+  };
+  if (!bundle) return { descriptor, delivered, pieces, lineage };
   const selections = pieces.map((piece, index) => ({ key: bakedRockKey(kit, piece.part), variant: piece.variant, ...(index === 0 ? { attachments: [{ name: kit.descriptorAttachment }] } : {}) }));
   if (layered) selections.push({ key: layered.descriptor.library.key, variant: "default" });
   const packed = await exportKitBundle(root, {
@@ -286,11 +304,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   return {
     ...packed, descriptor,
     documents: Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [piece.part, piece.document])) as Record<Part, Document>,
-    lineage: {
-      recipe: { script: kit.recipe, sha256: source.sha256, ...recipeLineage, lod: kit.ownLevels ? { script: kit.recipe, sha256: source.sha256 } : { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 }, blenderVersion: source.blenderVersion },
-      release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}),
-      sources: Object.fromEntries(Object.entries(kit.sources).map(([name, sourceId]) => [name, { sourceId, license: "CC0-1.0", asset: inputAssets[name] }])),
-    },
+    lineage: { recipe: lineage.recipe, release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}), sources: lineage.sources },
   };
 }
 
