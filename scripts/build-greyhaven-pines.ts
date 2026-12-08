@@ -60,14 +60,18 @@ export const PINE_TRIANGLES = 7115;
 /** Where LOD0 and lod1 end, in metres at the reference FOV: greyhaven-trees' (and greyhaven-nature's) 90 m and 300 m. */
 export const PINE_LOD_DISTANCES = NATURE_LOD_DISTANCES.tree;
 
-export const pineKey = (piece: PinePiece) => `${PINES_KEY_PREFIX}.${piece}`;
+/** Individuals per tree (#987, the recipe's INDIVIDUALS): the first keeps the piece's key, the others `<piece>-<n>`; the litter has one. */
+export const PINE_INDIVIDUALS = 3;
+export const pineIndividuals = (piece: PinePiece) => (isScatter(piece) ? [1] : Array.from({ length: PINE_INDIVIDUALS }, (_unused, index) => index + 1));
+export const pineKey = (piece: PinePiece, individual = 1) => `${PINES_KEY_PREFIX}.${piece}${individual === 1 ? "" : `-${individual}`}`;
 
-export function createPineSpec({ piece, level, hashes, blenderVersion }: {
-  piece: PinePiece; level: number; blenderVersion: string;
+export function createPineSpec({ piece, individual = 1, level, hashes, blenderVersion }: {
+  piece: PinePiece; individual?: number; level: number; blenderVersion: string;
   hashes: { script: string; trees: string; conifer: string; lod: string; bark: string; needles: string; needleAlpha: string };
 }) {
+  if (!pineIndividuals(piece).includes(individual)) throw new Error(`${piece}: individual must be one of ${pineIndividuals(piece).join(", ")}`);
   return blenderScriptSpec({
-    assetId: pineKey(piece),
+    assetId: pineKey(piece, individual),
     inputs: {
       script: { path: "greyhaven_pines.py", sha256: hashes.script },
       trees: { path: "greyhaven_trees.py", sha256: hashes.trees },
@@ -77,11 +81,11 @@ export function createPineSpec({ piece, level, hashes, blenderVersion }: {
       needles: { path: "needles.jpg", sha256: hashes.needles },
       needleAlpha: { path: "needle-alpha.jpg", sha256: hashes.needleAlpha },
     },
-    blenderVersion, arguments: { schemaVersion: 1, piece, level }, output: `${PINE_VARIANTS[level]}.glb`,
+    blenderVersion, arguments: { schemaVersion: 1, piece, level, ...(individual === 1 ? {} : { individual }) }, output: `${PINE_VARIANTS[level]}.glb`,
   });
 }
 
-type Built = KitPart & { piece: PinePiece; variant: (typeof PINE_VARIANTS)[number] };
+type Built = KitPart & { piece: PinePiece; individual: number; key: string; variant: (typeof PINE_VARIANTS)[number] };
 
 export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
   const root = path.resolve(outDir);
@@ -110,20 +114,23 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
 
   const built: Built[] = [];
   for (const piece of PINE_PIECES) {
-    for (const [level, variant] of pineVariants(piece).entries()) {
-      log(`generate ${piece} ${variant}`);
-      const part = await buildKitPart(root, {
-        workspace: path.join(root, "pieces", `${piece}.${variant}`), files,
-        spec: createPineSpec({ piece, level, hashes, blenderVersion: source.blenderVersion }),
-      });
-      built.push({ piece, variant, ...part });
+    for (const individual of pineIndividuals(piece)) {
+      const key = pineKey(piece, individual);
+      for (const [level, variant] of pineVariants(piece).entries()) {
+        log(`generate ${key} ${variant}`);
+        const part = await buildKitPart(root, {
+          workspace: path.join(root, "pieces", `${key.slice(PINES_KEY_PREFIX.length + 1)}.${variant}`), files,
+          spec: createPineSpec({ piece, individual, level, hashes, blenderVersion: source.blenderVersion }),
+        });
+        built.push({ piece, individual, key, variant, ...part });
+      }
     }
   }
 
   log("measure the descriptor");
   const tan = Math.tan((NATURE_LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
-  const assets = PINE_PIECES.map((piece) => {
-    const levels = built.filter((part) => part.piece === piece);
+  const assets = PINE_PIECES.flatMap((piece) => pineIndividuals(piece).map((individual) => ({ piece, individual }))).map(({ piece, individual }) => {
+    const levels = built.filter((part) => part.piece === piece && part.individual === individual);
     const { document, observations } = levels[0]!;
     const bounds = documentBounds(document);
     const radius = round(Math.hypot(...[0, 1, 2].map((k) => bounds.max[k]! - bounds.min[k]!)) / 2);
@@ -136,7 +143,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
       };
     }
     return {
-      key: pineKey(piece), kind: piece, triangles: triangles(document), bounds, footprint,
+      key: pineKey(piece, individual), kind: piece, individual, triangles: triangles(document), bounds, footprint,
       collisionMesh: observations.collisionMesh,
       lods: {
         boundingSphere: { center: [0, 1, 2].map((k) => round((bounds.min[k]! + bounds.max[k]!) / 2)), radius },
@@ -154,6 +161,8 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
       + "The giants' buttress roots run up to 3 m out over the ground from the trunk, half sunk. "
       + `needle-litter's origin is the patch's centre on the ground; it lies flat ${PINE_LITTER_FLOAT * 100} cm above it (overlapping quads a millimetre apart), so it doesn't z-fight the terrain; `
       + "on a slope, tilt it with the ground or sink the origin a few centimetres.",
+    individuals: `Every tree ('kind') has ${PINE_INDIVIDUALS} individuals with their own silhouettes: 'individual' 1 keeps the tree's key, the others are '<key>-<n>'; needle-litter has one. Mix them, and turn and scale each placement.`,
+    wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, 1 at the outermost tips; a spruce's tiers by how far out they reach), y the leaf flutter (1 on needle cards, 0 else), z a phase in 0..1 (one per limb, or per spruce tier sector), w 0; all zero on needle-litter. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
     collision: "Every tree carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). "
       + "Crowns, limb stubs and buttress roots are walk-through. needle-litter declares `collision: \"none\"`.",
     lodSelection: SCATTER_LOD_SELECTION,
@@ -164,7 +173,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
   log("encode every texture as KTX2 (ktx create)");
   const delivered = await ktx2Assets(root, PINES_RELEASE, built.map((part) => part.asset));
   const selections = built.map((part, index) => ({
-    key: pineKey(part.piece), variant: part.variant, ...(index === 0 ? { attachments: [{ name: PINES_DESCRIPTOR_ATTACHMENT }] } : {}),
+    key: part.key, variant: part.variant, ...(index === 0 ? { attachments: [{ name: PINES_DESCRIPTOR_ATTACHMENT }] } : {}),
   }));
   const packed = await exportKitBundle(root, {
     tarName: PINES_TAR_NAME, log,
@@ -183,7 +192,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
       release: PINES_RELEASE, descriptor: descriptorAsset,
       observations: Object.fromEntries(built.map((part) => {
         const { collisionMesh: _collision, ...rest } = part.observations;
-        return [`${pineKey(part.piece)}#${part.variant}`, rest];
+        return [`${part.key}#${part.variant}`, rest];
       })),
     },
   };
