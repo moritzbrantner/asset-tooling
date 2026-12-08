@@ -17,7 +17,7 @@ import path from "node:path";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { Document, NodeIO, type Node } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { cloneDocument } from "@gltf-transform/functions";
+import { cloneDocument, compactPrimitive } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier, type SimplifierFlags } from "meshoptimizer";
 import { indexOnlyLevelsGlb, indexOnlyLevelsGltf, type IndexOnlyLevel } from "../src/gltf-index-levels.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_CHAIN_FOV_Y, KIT_LOD_POLICY, LOD_TIERS, lodChain, type LodChain, type LodLevelName } from "../src/kit-lod-policy.js";
@@ -179,10 +179,86 @@ const SIMPLIFY_MODES: readonly { flags: SimplifierFlags[]; borders: "locked" | "
   { flags: ["Permissive", "Prune"], borders: "free" },
 ];
 
-function simplify(prim: Prim, source: Uint32Array, target: number, flags: readonly SimplifierFlags[], weights = prim.weights) {
-  const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(source, prim.positions, 3, prim.attributes, weights.length, weights, null,
-    Math.max(1, Math.floor(target)) * 3, 0.5, ["ErrorAbsolute", ...flags]);
+function simplify(prim: Prim, source: Uint32Array, target: number, flags: readonly SimplifierFlags[], weights = prim.weights, lock: Uint8Array | null = null, maxError = 0.5) {
+  const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(source, prim.positions, 3, prim.attributes, weights.length, weights, lock,
+    Math.max(1, Math.floor(target)) * 3, maxError, ["ErrorAbsolute", ...flags]);
   return { indices, errorM: error };
+}
+
+/** The full-detail budget leaves a loose part of at most this many triangles whole (a buckle, a rivet, an eyelet, a stud). */
+export const HUMANOID_BUDGET_KEEP_PART_TRIANGLES = 24;
+
+/**
+ * Locks for every vertex of a loose part of at most `maxTriangles` triangles: triangles joined by shared vertices or
+ * by vertices at one position (a cut mesh is split at its UV seams, so its islands are not parts).
+ */
+function smallPartLocks(indices: Uint32Array, positions: Float32Array, maxTriangles: number) {
+  const vertexCount = positions.length / 3;
+  const parent = Array.from({ length: vertexCount }, (_x, i) => i);
+  const find = (a: number): number => { while (parent[a] !== a) { parent[a] = parent[parent[a]!]!; a = parent[a]!; } return a; };
+  const at = new Map<string, number>();
+  for (let v = 0; v < vertexCount; v += 1) {
+    const key = `${Math.round(positions[v * 3]! * 1e5)},${Math.round(positions[v * 3 + 1]! * 1e5)},${Math.round(positions[v * 3 + 2]! * 1e5)}`;
+    const other = at.get(key);
+    if (other === undefined) at.set(key, v); else parent[find(v)] = find(other);
+  }
+  for (let t = 0; t < indices.length; t += 3) for (const k of [1, 2]) parent[find(indices[t + k]!)] = find(indices[t]!);
+  const size = new Map<number, number>();
+  for (let t = 0; t < indices.length; t += 3) { const root = find(indices[t]!); size.set(root, (size.get(root) ?? 0) + 1); }
+  const lock = new Uint8Array(vertexCount);
+  for (let t = 0; t < indices.length; t += 3) if (size.get(find(indices[t]!))! <= maxTriangles) for (const k of [0, 1, 2]) lock[indices[t + k]!] = 1;
+  return lock;
+}
+
+export type PieceBudget = { budget: number; authored: number; triangles: number; errorM: number };
+
+/** The full-detail budget simplifies no further than this error (metres, with the simplifier's attribute weights). */
+export const HUMANOID_BUDGET_MAX_ERROR = 0.01;
+
+/**
+ * A piece's full detail within its triangle budget (#1003, players about 15k and townsfolk about 8k a dressed figure):
+ * LOD0 itself simplified by the levels' deformation-aware simplifier (rest and bent poses, the two strongest morph
+ * targets, normals and UVs) to the smallest error that brings the whole piece within its budget, so the densest,
+ * flattest parts give up most; open borders stay locked, so region cuts, hems and the seams between zones stay closed,
+ * and small loose parts (`keepPartTriangles`, HUMANOID_BUDGET_KEEP_PART_TRIANGLES: buckles, rivets, eyelets) whole. Then each primitive's
+ * vertex streams are compacted to the vertices it draws: kept vertices keep their skin weights, normals, UVs and morph
+ * offsets, so the rig, sockets, clips and morphs work as before. A piece within its budget is left as it is; a piece
+ * the error ceiling (HUMANOID_BUDGET_MAX_ERROR) stops above its budget ends there, and its recipe has to give up more.
+ */
+export async function budgetPiece(document: Document, budget: number, { keepPartTriangles = HUMANOID_BUDGET_KEEP_PART_TRIANGLES } = {}): Promise<PieceBudget> {
+  await simplifierReady();
+  const prims = primitives(document);
+  const authored = prims.reduce((sum, prim) => sum + prim.lod0.length / 3, 0);
+  if (authored <= budget) return { budget, authored, triangles: authored, errorM: 0 };
+  const locks = prims.map((prim) => smallPartLocks(prim.lod0, prim.positions, keepPartTriangles));
+  const at = (error: number) => {
+    const results = prims.map((prim, i) => simplify(prim, prim.lod0, 1, ["LockBorder"], prim.weights, locks[i]!, error));
+    return { results, triangles: results.reduce((sum, result) => sum + result.indices.length / 3, 0) };
+  };
+  // The smallest error within the budget, by bisection on a log scale up to the ceiling.
+  let best = at(HUMANOID_BUDGET_MAX_ERROR), low = 1e-5, high = HUMANOID_BUDGET_MAX_ERROR;
+  if (best.triangles <= budget) for (let round = 0; round < 24; round += 1) {
+    const mid = Math.sqrt(low * high), trial = at(mid);
+    if (trial.triangles <= budget) { best = trial; high = mid; } else low = mid;
+  }
+  const meshes = document.getRoot().listMeshes(), buffer = document.getRoot().listBuffers()[0]!;
+  prims.forEach((prim, i) => {
+    const primitive = meshes[prim.mesh]!.listPrimitives()[prim.primitive]!;
+    primitive.setIndices(document.createAccessor().setType("SCALAR").setArray(new Uint32Array(best.results[i]!.indices)).setBuffer(buffer));
+    const sparse = primitive.listTargets().map((target) => target.listAttributes().map((accessor) => accessor.getSparse()));
+    // The zones of a cut mesh share their vertex accessors and even their morph targets (a cloned primitive keeps its
+    // source's targets), and compaction rewrites both in place: give the primitive its own copies first.
+    const targets = primitive.listTargets();
+    for (const target of targets) primitive.removeTarget(target);
+    for (const target of targets) primitive.addTarget(target.clone());
+    for (const accessor of primitive.listAttributes()) primitive.swap(accessor, accessor.clone());
+    for (const target of primitive.listTargets()) for (const accessor of target.listAttributes()) target.swap(accessor, accessor.clone());
+    compactPrimitive(primitive);
+    // Compaction writes new morph accessors without the sparse flag; keep it (a target that moves no kept vertex is all
+    // zeros, which only a sparse accessor stores as such).
+    primitive.listTargets().forEach((target, t) => target.listAttributes().forEach((accessor, a) => accessor.setSparse(sparse[t]![a]!)));
+  });
+  return { budget, authored, triangles: best.triangles, errorM: Math.max(0, ...best.results.map((result) => result.errorM)) };
 }
 
 /**
@@ -522,4 +598,6 @@ export const LOD_REPORT_COMPOSITIONS = [
   { id: "ranger", label: "Ranger", figure: "male" },
   { id: "class.warden", label: "Warden in plate", figure: "male" },
   { id: "resident.farmer", label: "Townsperson (Greyhaven's farmer)", figure: "male" },
+  { id: "resident.watch", label: "Townsperson (Greyhaven's watch)", figure: "male" },
+  { id: "resident.smith", label: "Townsperson (Greyhaven's smith)", figure: "male" },
 ] as const;

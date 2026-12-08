@@ -1,0 +1,435 @@
+{
+  "composition": "resident.watch",
+  "figure": "male",
+  "distances": [
+    {
+      "label": "a-near",
+      "distance": 3.5
+    },
+    {
+      "label": "b-from-lod1",
+      "distance": 4.95
+    },
+    {
+      "label": "c-from-lod2",
+      "distance": 9.91
+    },
+    {
+      "label": "d-from-lod3",
+      "distance": 19.81
+    },
+    {
+      "label": "e-from-lod4",
+      "distance": 39.62
+    },
+    {
+      "label": "f-from-impostor",
+      "distance": 79.24
+    }
+  ],
+  "metrics": {
+    "a-near": {
+      "before.lod0": {
+        "meanColourDiff": 6.03,
+        "silhouetteIoU": 0.9739
+      },
+      "cropPixels": [
+        840,
+        1080
+      ],
+      "distanceM": 3.5,
+      "impostor": {
+        "meanColourDiff": 70.79,
+        "silhouetteIoU": 0.4365
+      },
+      "lod1": {
+        "meanColourDiff": 4.31,
+        "silhouetteIoU": 0.9772
+      },
+      "lod2": {
+        "meanColourDiff": 10.72,
+        "silhouetteIoU": 0.9492
+      },
+      "lod3": {
+        "meanColourDiff": 20.23,
+        "silhouetteIoU": 0.8841
+      },
+      "lod4": {
+        "meanColourDiff": 38.48,
+        "silhouetteIoU": 0.7449
+      }
+    },
+    "b-from-lod1": {
+      "before.lod0": {
+        "meanColourDiff": 5.54,
+        "silhouetteIoU": 0.975
+      },
+      "cropPixels": [
+        586,
+        837
+      ],
+      "distanceM": 4.95,
+      "impostor": {
+        "meanColourDiff": 67.89,
+        "silhouetteIoU": 0.4387
+      },
+      "lod1": {
+        "meanColourDiff": 3.88,
+        "silhouetteIoU": 0.9774
+      },
+      "lod2": {
+        "meanColourDiff": 9.76,
+        "silhouetteIoU": 0.9482
+      },
+      "lod3": {
+        "meanColourDiff": 18.9,
+        "silhouetteIoU": 0.8831
+      },
+      "lod4": {
+        "meanColourDiff": 36.28,
+        "silhouetteIoU": 0.7431
+      }
+    },
+    "c-from-lod2": {
+      "before.lod0": {
+        "meanColourDiff": 4.56,
+        "silhouetteIoU": 0.9789
+      },
+      "cropPixels": [
+        302,
+        417
+      ],
+      "distanceM": 9.91,
+      "impostor": {
+        "meanColourDiff": 61.07,
+        "silhouetteIoU": 0.442
+      },
+      "lod1": {
+        "meanColourDiff": 3.17,
+        "silhouetteIoU": 0.9757
+      },
+      "lod2": {
+        "meanColourDiff": 7.88,
+        "silhouetteIoU": 0.9477
+      },
+      "lod3": {
+        "meanColourDiff": 15.47,
+        "silhouetteIoU": 0.8835
+      },
+      "lod4": {
+        "meanColourDiff": 30.03,
+        "silhouetteIoU": 0.742
+      }
+    },
+    "d-from-lod3": {
+      "before.lod0": {
+        "meanColourDiff": 3.73,
+        "silhouetteIoU": 0.9846
+      },
+      "cropPixels": [
+        159,
+        214
+      ],
+      "distanceM": 19.81,
+      "impostor": {
+        "meanColourDiff": 51.67,
+        "silhouetteIoU": 0.4416
+      },
+      "lod1": {
+        "meanColourDiff": 2.55,
+        "silhouetteIoU": 0.9823
+      },
+      "lod2": {
+        "meanColourDiff": 6.38,
+        "silhouetteIoU": 0.9532
+      },
+      "lod3": {
+        "meanColourDiff": 12.48,
+        "silhouetteIoU": 0.8853
+      },
+      "lod4": {
+        "meanColourDiff": 22.53,
+        "silhouetteIoU": 0.7373
+      }
+    },
+    "e-from-lod4": {
+      "before.lod0": {
+        "meanColourDiff": 2.92,
+        "silhouetteIoU": 0.9733
+      },
+      "cropPixels": [
+        87,
+        113
+      ],
+      "distanceM": 39.62,
+      "impostor": {
+        "meanColourDiff": 37.4,
+        "silhouetteIoU": 0.4261
+      },
+      "lod1": {
+        "meanColourDiff": 2.1,
+        "silhouetteIoU": 0.9763
+      },
+      "lod2": {
+        "meanColourDiff": 5.29,
+        "silhouetteIoU": 0.9467
+      },
+      "lod3": {
+        "meanColourDiff": 10.95,
+        "silhouetteIoU": 0.8805
+      },
+      "lod4": {
+        "meanColourDiff": 15.65,
+        "silhouetteIoU": 0.7351
+      }
+    },
+    "f-from-impostor": {
+      "before.lod0": {
+        "meanColourDiff": 2.27,
+        "silhouetteIoU": 0.9669
+      },
+      "cropPixels": [
+        51,
+        63
+      ],
+      "distanceM": 79.24,
+      "impostor": {
+        "meanColourDiff": 23.33,
+        "silhouetteIoU": 0.411
+      },
+      "lod1": {
+        "meanColourDiff": 1.9,
+        "silhouetteIoU": 0.973
+      },
+      "lod2": {
+        "meanColourDiff": 5.01,
+        "silhouetteIoU": 0.9662
+      },
+      "lod3": {
+        "meanColourDiff": 10.34,
+        "silhouetteIoU": 0.898
+      },
+      "lod4": {
+        "meanColourDiff": 12.89,
+        "silhouetteIoU": 0.6986
+      }
+    }
+  },
+  "pokes": [
+    {
+      "level": "lod1",
+      "fromM": 4.95,
+      "garments": {
+        "helm.kettle": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 244
+        },
+        "jerkin": {
+          "maxPokeM": 0.0003,
+          "maxPokePx": 0.08,
+          "poked": 0,
+          "samples": 101
+        },
+        "plate.pauldrons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.vambraces": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      },
+      "dropped": []
+    },
+    {
+      "level": "lod2",
+      "fromM": 9.91,
+      "garments": {
+        "helm.kettle": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 131
+        },
+        "jerkin": {
+          "maxPokeM": 0.0002,
+          "maxPokePx": 0.03,
+          "poked": 0,
+          "samples": 78
+        },
+        "plate.pauldrons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.vambraces": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      },
+      "dropped": []
+    },
+    {
+      "level": "lod3",
+      "fromM": 19.81,
+      "garments": {
+        "helm.kettle": {
+          "maxPokeM": 0.0065,
+          "maxPokePx": 0.38,
+          "poked": 0,
+          "samples": 27
+        },
+        "jerkin": {
+          "maxPokeM": 0.0318,
+          "maxPokePx": 1.86,
+          "poked": 28,
+          "samples": 75
+        },
+        "plate.pauldrons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.vambraces": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      },
+      "dropped": []
+    },
+    {
+      "level": "lod4",
+      "fromM": 39.62,
+      "garments": {
+        "helm.kettle": {
+          "maxPokeM": 0.0202,
+          "maxPokePx": 0.59,
+          "poked": 1,
+          "samples": 2
+        },
+        "jerkin": {
+          "maxPokeM": 0.0096,
+          "maxPokePx": 0.28,
+          "poked": 0,
+          "samples": 2
+        },
+        "plate.pauldrons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.vambraces": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      },
+      "dropped": []
+    },
+    {
+      "level": "impostor",
+      "fromM": 79.24,
+      "garments": {
+        "helm.kettle": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 1
+        },
+        "jerkin": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 1
+        },
+        "plate.pauldrons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.vambraces": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      },
+      "dropped": []
+    }
+  ]
+}
