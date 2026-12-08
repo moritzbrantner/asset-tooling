@@ -20,8 +20,15 @@ describe("LOD audit (#858)", () => {
   test("measures triangles, vertices, rig and cut-out materials from glTF JSON", () => {
     expect(measureGltf(gltf(100, { skinned: true, targets: 3, mask: true }), "default")).toEqual({
       variant: "default", triangles: 100, vertices: 102, materials: 1, cutoutMaterials: 1,
-      skins: 1, joints: 1, morphTargets: 3, animations: 0,
+      normalMaps: 0, primitives: 1, tangentPrimitives: 0, skins: 1, joints: 1, morphTargets: 3, animations: 0,
     });
+  });
+
+  test("counts normal-mapped materials and the primitives that carry tangents (#1030)", () => {
+    const mapped = gltf(10);
+    mapped.materials[0] = { ...mapped.materials[0]!, normalTexture: { index: 0 } } as typeof mapped.materials[0];
+    mapped.meshes[0]!.primitives.push({ ...mapped.meshes[0]!.primitives[0]!, attributes: { POSITION: 1, TANGENT: 1 } });
+    expect(measureGltf(mapped, "default")).toMatchObject({ triangles: 20, normalMaps: 1, primitives: 2, tangentPrimitives: 1 });
   });
 
   test("classifies entries with the processing-profile facets", () => {
