@@ -24,7 +24,7 @@ Metres, +Y up, right-handed, origin on the ground at the centre of the footprint
 | --- | --- | --- | --- |
 | `outcrop-1` | 12.1 × 7.8 × 4.5 | 2,000 / 960 / 466 / 212 | `collisionMesh` |
 | `outcrop-2` | 8.6 × 5.9 × 3.2 | 1,800 / 863 / 423 / 192 | `collisionMesh` |
-| `ledge` | 12.0 × 5.8 × 1.8 | 1,799 / 862 / 419 / 192 | `collisionMesh` |
+| `ledge` | 12.0 × 5.8 × 1.8 | 1,798 / 863 / 420 / 191 | `collisionMesh` |
 | `block-1` | 5.1 × 4.2 × 2.3 | 2,199 / 768 / 208 | `collisionMesh` |
 | `block-2` | 3.1 × 2.9 × 1.5 | 1,499 / 523 / 137 | `collisionMesh` |
 | `block-3` | 2.6 × 2.2 × 1.0 | 900 / 312 / 75 | `collisionMesh` |

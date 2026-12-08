@@ -175,6 +175,13 @@ def kept_stones_mesh(o, sculpted, target, collection):
     low.data = sculpted.data.copy()
     low.name = f"{sculpted.name}_low"
     collection.objects.link(low)
+    # The polar grid closes its crown in one ring of coincident points; joined, they let the collapse reach a cut this
+    # deep (left apart, a tall rock stalls near twice the target and loses its foot's reach).
+    bm = bmesh.new()
+    bm.from_mesh(low.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bm.to_mesh(low.data)
+    bm.free()
     bpy.ops.object.select_all(action="DESELECT")
     low.select_set(True)
     bpy.context.view_layer.objects.active = low
