@@ -228,6 +228,8 @@ Production review candidates (#895) compose processing profiles from capability 
 
 The [published LOD audit](docs/lod-audit.md) (#858) records which consumed entries ship levels, their ratios, switch distances and look at the game camera, and ranks the gaps; `bun scripts/audit-lods.ts <bundle>...` re-measures any built or fetched bundle.
 
+The [style conformance check](docs/style-conformance.md) (#994) scores every shipped kit entry against Greyhaven's art direction (palette and values, albedo speckle, triangle budgets, texture limits, the #960 LOD chain, normal maps) and ranks the worst; `bun scripts/style-conformance.ts --cache <dir> --fetch` reruns it into `review/style-conformance/`, with every threshold in `src/style-conformance-greyhaven.json`.
+
 ## Canonical asset catalog and durable storage
 
 The focused catalog boundary manages reusable third-party assets without conflating source discovery with trusted bytes. Provider policy, source identity, per-asset license evidence, exact byte pinning, durable storage, and downstream processing remain explicit stages.

@@ -1,0 +1,131 @@
+{
+  "schema": "style-conformance-thresholds-v1",
+  "direction": "Greyhaven art direction (mmorpg docs/ART_DIRECTION.md, Atlas 6.3.i1727, mmorpg #1727 / PR #1733)",
+  "note": "Every number the style conformance check (#994, docs/style-conformance.md) scores with. Tune here; the check reads nothing else. Rules are regular expressions; the first matching rule wins.",
+  "scope": {
+    "note": "Releases scored against the whole direction, only on geometry, texture limits and levels (geometryOnly: other games' kits), or not at all (excluded: no meshes, or another game's sprites). Entries whose key matches skip (collision meshes, clip libraries, the outpost kit's wear-mask carrier and its layouts' far impostors, which are baked pictures of whole buildings rather than pieces) and entries without triangles are not scored.",
+    "excluded": {
+      "combat-sounds": "audio only",
+      "maps-shortbread": "map tiles, no meshes",
+      "combat-effects": "arpg's sprites",
+      "zoo-effects": "the zoo's sprites"
+    },
+    "skip": "[./](collision|clips|wear-masks|impostor-[a-z0-9-]+)$",
+    "geometryOnly": {
+      "shooter-arena": "shooter",
+      "shooter-combat-robot": "shooter",
+      "shooter-robot-locomotion": "shooter",
+      "shooter-weapons": "shooter",
+      "zoo-animals": "zoo",
+      "zoo-scenery": "zoo"
+    }
+  },
+  "palette": {
+    "note": "The guide's swatches: the median colour each class of pixels reads as in the shipped frame. Albedo is compared with them by hue family (OKLCh hue) and kept at or below their chroma, not matched in lightness, since the frame adds the light. In OKLCh (L, C, h): sap 0.53/0.083/128, olive 0.34/0.039/138, canopyShade 0.23/0.029/160, warmStone 0.79/0.009/85, coolStone 0.38/0.009/174, earth 0.44/0.035/85, goldenLight 0.73/0.085/68, sky 0.53/0.040/241, coolShade 0.32/0.017/215.",
+    "swatches": {
+      "sap": "#5f7640",
+      "olive": "#2f3e2a",
+      "canopyShade": "#112219",
+      "warmStone": "#bebbb5",
+      "coolStone": "#3d4341",
+      "earth": "#5c523d",
+      "goldenLight": "#cc9e6d",
+      "sky": "#576f81",
+      "coolShade": "#2a3639"
+    }
+  },
+  "analysis": {
+    "note": "Albedo is the base colour texture (read at the finest KTX2 mip level whose longest edge is at most maxEdge) times the linear factor and vertex colour, in glTF's linear maths, each texel weighted by the LOD0 surface its UVs cover (atlas padding and unused swatches weigh nothing); untextured materials are their factor times vertex colours, weighted by triangle area. Colour is measured in OKLCh: lightness L, chroma C, hue h. Cut-out materials count only texels with alpha >= alphaCutoff (MASK materials their own cutoff). Hue counts only colours of at least hueMinChroma, within hueTolerance degrees of a swatch. black and white are the lightness below or above which a colour is no believable albedo (sRGB about 10 and 245 of 255). Noise is the RMS of the used texels minus their box blur of blurRadius texels at the analysis size (wrapping, since textures tile): lightness as OKLab L, chroma as the OKLab a/b distance. The detail share is that lightness energy over the texture's whole lightness variance; it is scored only where the energy is visible, at least speckleMinNoise.",
+    "maxEdge": 256,
+    "thumbnailEdge": 96,
+    "alphaCutoff": 0.5,
+    "blurRadius": 2,
+    "hueMinChroma": 0.02,
+    "hueTolerance": 30,
+    "black": 0.15,
+    "white": 0.96,
+    "extremeShareAllowed": 0.02,
+    "lightnessBandSlack": 0.15,
+    "speckleMinNoise": 0.02
+  },
+  "roles": {
+    "note": "Material roles: rules marked byKey on the entry key first, then every rule on the material and texture names, then on the entry key (first match), else the class's defaultRole. exempt roles skip palette and noise: their colour is meant to stand out (characters, dyed and painted accents, flowers, fire and effects). swatches name the hue families a role may use; chromaMax is the OKLCh chroma above which a colour reads as saturated for the role (stone and bark 'never saturated', saturation 'about neutral'), shareAllowed the share of surface allowed above it or off the hues; lightness the band of mean OKLab L a believable albedo of the role keeps; hueTolerance (optional) overrides the analysis' hue tolerance for the role (creatures 180: natural fur, hide and skin run from pink and red-brown to grey, so only their chroma and lightness are judged); stone and bark take olive for moss patches, which the guide welcomes; lumaNoise and chromaNoise the RMS high-frequency energy allowed and detailShare the share of the albedo's contrast allowed in that band ('large, readable shapes with restrained high-frequency detail'; foliage cards carry more).",
+    "rules": [
+      { "role": "ground", "match": "litter", "byKey": true },
+      { "role": "effect", "match": "effect|glow|spark|flame|fire|ember|magic|spell|emissive|aura|trail|slash|impact" },
+      { "role": "accent", "match": "dye|indigo|ochre|paint|faction|banner|bunting|tabard|ribbon" },
+      { "role": "flower", "match": "flower|blossom|petal|bloom|poppy|daisy|cornflower|heather|foxglove|berry|berries|mushroom" },
+      { "role": "character", "match": "skin|body|face|eye|hair|brow|lash|beard|cloth|garment|tunic|shirt|trouser|cloak|hood|boot|glove|outfit|leather|linen|wool|fabric|apron|dress" },
+      { "role": "metal", "match": "metal|iron|steel|bronze|brass|copper|blade|chain|nail|rivet|hinge|gold|silver" },
+      { "role": "leaf", "match": "leaf|leaves|foliage|needle|canopy|crown|frond|fern|grass|ivy|vine|moss|reed|sedge|bush|shrub|clover|nettle|bracken" },
+      { "role": "bark", "match": "bark|trunk|branch|root|stump|\\blog\\b|deadwood|twig|stem|stalk" },
+      { "role": "stone", "match": "stone|rock|crag|cliff|boulder|limestone|sandstone|granite|masonry|brick|cobble|marble|slate|pebble|ruin|wall|\\barch\\b|monument|monolith|shrine|grave|cave" },
+      { "role": "ground", "match": "ground|soil|dirt|mud|earth|\\bpath\\b|gravel|\\bsand\\b|terrain|floor|turf" },
+      { "role": "wood", "match": "wood|plank|board|timber|beam|\\bpost\\b|crate|barrel|fence|door|shingle|thatch|straw|hay|roof|rope|endgrain" }
+    ],
+    "exempt": ["character", "accent", "flower", "effect"],
+    "params": {
+      "leaf": { "swatches": ["sap", "olive", "canopyShade"], "chromaMax": 0.1, "shareAllowed": 0.1, "lightness": [0.3, 0.62], "lumaNoise": 0.07, "chromaNoise": 0.02, "detailShare": 0.45 },
+      "bark": { "swatches": ["warmStone", "coolStone", "earth", "coolShade", "olive"], "chromaMax": 0.045, "shareAllowed": 0.1, "lightness": [0.3, 0.68], "lumaNoise": 0.06, "chromaNoise": 0.012, "detailShare": 0.35 },
+      "stone": { "swatches": ["warmStone", "coolStone", "earth", "coolShade", "olive"], "chromaMax": 0.035, "shareAllowed": 0.1, "lightness": [0.4, 0.8], "lumaNoise": 0.06, "chromaNoise": 0.01, "detailShare": 0.35 },
+      "ground": { "swatches": ["earth", "olive", "sap", "coolShade"], "chromaMax": 0.06, "shareAllowed": 0.1, "lightness": [0.32, 0.66], "lumaNoise": 0.06, "chromaNoise": 0.015, "detailShare": 0.35 },
+      "wood": { "swatches": ["earth", "warmStone", "coolStone", "goldenLight"], "chromaMax": 0.07, "shareAllowed": 0.1, "lightness": [0.3, 0.72], "lumaNoise": 0.06, "chromaNoise": 0.015, "detailShare": 0.35 },
+      "metal": { "swatches": ["coolStone", "warmStone", "coolShade", "earth", "goldenLight"], "chromaMax": 0.04, "shareAllowed": 0.1, "lightness": [0.3, 0.82], "lumaNoise": 0.07, "chromaNoise": 0.012, "detailShare": 0.35 },
+      "prop": { "swatches": ["earth", "warmStone", "coolStone", "goldenLight", "olive", "sap", "sky"], "chromaMax": 0.09, "shareAllowed": 0.15, "lightness": [0.28, 0.8], "lumaNoise": 0.07, "chromaNoise": 0.02, "detailShare": 0.4 },
+      "creature": { "swatches": ["earth", "warmStone", "coolStone", "goldenLight", "olive", "coolShade"], "hueTolerance": 180, "chromaMax": 0.08, "shareAllowed": 0.15, "lightness": [0.22, 0.8], "lumaNoise": 0.07, "chromaNoise": 0.02, "detailShare": 0.4 }
+    }
+  },
+  "classes": {
+    "note": "Asset classes of the guide's budget table, by '<release>/<key>' (rules, first match), else by the measured rig: skinned worn items character, other skinned or clip-carrying creature, cut-out vegetation bush, everything else small-prop. triangles is the LOD0 budget (null: set elsewhere, reported but not scored); levels how many mesh levels below LOD0 the #960 chain needs (0: none required; ground cover keeps one reduced level, the guide's 60 m); normals which roles must have a normal map ('*' every non-exempt role); defaultRole the role of a material no role rule names; exemptPalette skips the palette for colour that must stand out (characters and their equipment, interactables); ownRole keeps defaultRole for every material but effects (a creature's fur, hide and eyes).",
+    "rules": [
+      { "class": "effect", "match": "^(spell-effects|strike-effects|reward-effects|feedback-kits)/" },
+      { "class": "terrain-material", "match": "^(greyhaven-terrain|procedural-materials)/" },
+      { "class": "character", "match": "^(humanoid-|hair-kit|textured-hair-kit|young-residents|resident-clothing|redbrand-kit)" },
+      { "class": "creature", "match": "^(greyhaven-wildlife|greyhaven-farm-animals|greyhaven-ambient-animals|greyhaven-monsters|mounts|zoo-animals|shooter-combat-robot|shooter-robot-locomotion)/" },
+      { "class": "interactable", "match": "^(gatherables|discoveries)/" },
+      { "class": "ground-cover", "match": "^(greyhaven-meadow|greyhaven-forest-floor|greyhaven-marsh-plants|moss|ivy)/|[./-](fern|needle-litter|pebbles)" },
+      { "class": "tree", "match": "^greyhaven-(trees|pines)/|[./-](ancient-|tree[./])" },
+      { "class": "bush", "match": "^woodland-bushes/|[./-]bush[./-]" },
+      { "class": "rock", "match": "^(limestone-rocks|river-stones|crag-kit)/|[./-](rock|boulder|stones)([./-]|$)" },
+      { "class": "hero", "match": "^(monuments|greyhaven-marshal-house)/|[./-](arch|gate|statue|obelisk|mausoleum|den-mouth|central-tower|corner-tower|keep-roof|farmhouse|silo)([./-]|$)" },
+      { "class": "modular", "match": "^(fortress-kit|greyhaven-masonry|sandstone-kit|outpost-kit|limestone-caves|shrine-kit|climbing-kit|farm-structures|shooter-arena|zoo-scenery)/" }
+    ],
+    "params": {
+      "character": { "triangles": null, "levels": 3, "normals": [], "defaultRole": "character", "exemptPalette": true },
+      "creature": { "triangles": 3700, "levels": 3, "normals": [], "defaultRole": "creature", "ownRole": true },
+      "interactable": { "triangles": 2000, "levels": 3, "normals": ["*"], "defaultRole": "prop", "exemptPalette": true },
+      "tree": { "triangles": 7200, "levels": 3, "normals": ["bark"], "defaultRole": "leaf" },
+      "bush": { "triangles": 700, "levels": 3, "normals": [], "defaultRole": "leaf" },
+      "rock": { "triangles": 2000, "levels": 3, "normals": ["*"], "defaultRole": "stone" },
+      "small-prop": { "triangles": 2000, "levels": 3, "normals": ["*"], "defaultRole": "prop" },
+      "modular": { "triangles": 1000, "levels": 3, "normals": ["*"], "defaultRole": "stone" },
+      "hero": { "triangles": 9000, "levels": 3, "normals": ["*"], "defaultRole": "stone" },
+      "ground-cover": { "triangles": null, "levels": 1, "normals": [], "defaultRole": "leaf" },
+      "terrain-material": { "triangles": null, "levels": 0, "normals": ["*"], "defaultRole": "ground" },
+      "effect": { "triangles": 600, "levels": 0, "normals": [], "defaultRole": "effect" }
+    }
+  },
+  "textures": {
+    "note": "KTX2, power-of-two, longest edge at most maxEdge (normal maps normalMaxEdge), as the kit standard and the guide state.",
+    "maxEdge": 2048,
+    "normalMaxEdge": 1024
+  },
+  "lod": {
+    "note": "The #960 policy (src/kit-lod-policy.ts): lod1-lod3 at about 50/25/10 % of LOD0, each at most half the one before, declared in the descriptor's lodChain with tiers and switches. Pieces at most trivialTriangles need no chain. A declared lodChain is checked by checkLodChain; its problems count up to chainProblemsForFull.",
+    "trivialTriangles": 300,
+    "missingChain": 1,
+    "perMissingLevel": 0.2,
+    "perLevelNotHalving": 0.25,
+    "undeclared": 0.25,
+    "chainProblemsForFull": 6
+  },
+  "weights": {
+    "note": "Each criterion scores 0 (conforms) to 1 (far off); an entry's score is the weighted sum, its rank the order by score. Palette and noise are the look; triangles, textures, levels and normals the budget table and #960.",
+    "palette": 3,
+    "noise": 3,
+    "triangles": 2,
+    "textures": 1,
+    "lod": 2,
+    "normals": 1
+  }
+}
