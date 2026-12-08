@@ -17,18 +17,33 @@ cards (grown so the crown keeps its coverage) and rebuilds the bark with half th
 ``2`` replaces cards and core with ``nature_lod.py``'s coloured clump hull (the declared input ``lod``) and keeps only
 the trunk and limbs, minus what the hull hides. A bare tree's levels only thin its bark.
 
-The arguments are ``piece`` and ``level``. The origin is the trunk's foot on the ground. Blender coordinates are Z up;
+``individual`` (1 when absent, up to ``INDIVIDUALS``) picks one of each species' individuals (#987): the first is the
+tree the kit always had; the others grow from their own seed with their own height, lean and branch counts, inside
+``VARIATION``'s ranges, so a wood of one species repeats no silhouette.
+
+Every vertex carries the wind's hierarchy in the custom attribute ``_WIND`` (#987, render-engine's
+``WindWeights::Attribute``), so ``COLOR_0`` keeps its tint: x the branch weight (0 on the trunk, rising along each
+branch from its parent's weight where it forks to 1 at the outermost tips), y the leaf flutter (1 on leaf cards, 0
+else), z a phase (0..1, one per limb and shared by its twigs, so a limb moves as one), w 0. Leaves, crown cores and
+hulls take the weight of the nearest branch, raised so they always move. Blender exports it as a float VEC4;
+``pack_wind`` stores it as normalized UNSIGNED_BYTE VEC4.
+
+The arguments are ``piece``, ``level`` and optionally ``individual``. The origin is the trunk's foot on the ground. Blender coordinates are Z up;
 the GLB is exported +Y up. Everything is seeded (``random.Random`` and ``numpy.random.RandomState``).
 """
+import json
 import math
 import random
 import runpy
+import struct
+from copy import deepcopy
 
 import bmesh
 import bpy
 import numpy
 from mathutils import Color, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 RECIPE = "greyhaven-trees-v1"
 BARK_MATERIAL = "Greyhaven_Trees_Bark"
@@ -127,16 +142,30 @@ PIECES = {
 # Level of detail: share of card kept, share of tube sides and rings, and the thinnest branch kept (m radius).
 LOD1 = {"keep": 0.3, "grow": 0.92, "sides": 0.5, "rings": 0.5, "minRadius": 0.045}
 LOD2 = {"sides": 0.4, "maxLevel": 1, "hull": {"inflate": 1.0, "fit": 0.9, "hullTriangles": 260, "neighbours": 8, "coreShare": 0.4, "gain": 0.85, "underside": 0.6}}
-BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12}}
+BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12, "maxLevel": 1}}
 COLLISION_SIDES = 8
 COLLISION_TOP = 3.0  # metres: the trunk's collision tube stops here or at the first fork
 
 
+# Individuals per species (#987): the first is the kit's original tree; each other one grows from its own seed (the
+# species' seed plus ``SEED_STEP`` per individual) with its height scaled within ``height``, its trunk's lean within
+# ``lean`` and each branch level's count moved by at most ``count`` (never below 1; a snag's never down).
+INDIVIDUALS = 3
+SEED_STEP = 7919
+VARIATION = {"height": (0.86, 1.12), "lean": (0.6, 1.4), "count": 1}
+# The wind's branch weight at the trunk's top (a leader carries leaves, so it moves more), and the least weight a
+# leaf, core or hull vertex gets from its branch (leaves always move).
+TRUNK_WIND = {"leader": 0.2, "other": 0.05}
+LEAF_WIND = 0.4
+
+
 def validate(p, inputs):
-    if type(p) is not dict or set(p) != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
-        raise ValueError("greyhaven trees require exactly schemaVersion 1, piece and level")
+    if type(p) is not dict or set(p) - {"individual"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
+        raise ValueError("greyhaven trees require exactly schemaVersion 1, piece, level and optionally individual")
     if p["piece"] not in PIECES or p["level"] not in (0, 1, 2):
         raise ValueError(f"greyhaven trees: piece in {sorted(PIECES)}, level 0, 1 or 2")
+    if p.get("individual", 1) not in range(1, INDIVIDUALS + 1):
+        raise ValueError(f"greyhaven trees: individual 1 to {INDIVIDUALS}")
     if set(inputs) != {"bark", "bushes", "lod"}:
         raise ValueError("greyhaven trees take exactly the declared inputs bark, bushes and lod")
 
@@ -165,14 +194,49 @@ def grow(start, direction, length, radius, tip, segs, bend, lift, rng):
     return {"points": points, "radii": radii}
 
 
+def individual_spec(piece, individual):
+    """The species' spec for one individual: the original for the first, a varied copy with its own seed else."""
+    return vary_spec(PIECES[piece], individual)
+
+
+def vary_spec(spec, individual):
+    """``spec`` for one individual (any recipe's piece spec with a seed, height, trunk and levels; greyhaven_pines.py
+    varies its own): itself for the first, a copy with its own seed, height, lean and branch counts else."""
+    if individual == 1:
+        return spec
+    seed = spec["seed"] + SEED_STEP * (individual - 1)
+    vary = random.Random(seed * 31 + 7)
+    out = deepcopy(spec)
+    out["seed"] = seed
+    out["height"] = spec["height"] * vary.uniform(*VARIATION["height"])
+    length, radius, lean, bend, sides, segs = spec["trunk"]
+    out["trunk"] = (length, radius, lean * vary.uniform(*VARIATION["lean"]), bend, sides, segs)
+    for lv in out["levels"]:
+        # A snag keeps at least its limbs: with fewer, its top drops and the fit to its height swells its foot.
+        least = 0 if spec.get("broken") else -VARIATION["count"]
+        lv["count"] = max(1, lv["count"] + vary.randint(least, VARIATION["count"]))
+    return out
+
+
+def branch_weight(branch, share):
+    """The wind's branch weight at ``share`` (0..1) along ``branch``."""
+    return branch["wind"][0] + (branch["wind"][1] - branch["wind"][0]) * share ** 1.2
+
+
 def skeleton(spec, rng):
-    """Every branch of the tree, trunk first, each with its level and tube resolution."""
+    """Every branch of the tree, trunk first, each with its level and tube resolution.
+
+    Each branch also carries the wind's hierarchy (``wind``: its branch weight where it forks and at its tip; ``phase``:
+    one per limb, shared by its twigs). Neither draws from ``rng``, so the shapes stay those of the seed.
+    """
     length, radius, lean, bend, sides, segs = spec["trunk"]
     angle = rng.uniform(0, math.tau)
     direction = Vector((math.cos(angle) * lean, math.sin(angle) * lean, 1))
     tip = radius * (0.12 if spec["leader"] else 0.55)
     trunk = grow(Vector((0, 0, -BURY)), direction, length + BURY, radius, tip, segs, bend, TRUNK_UPRIGHT, rng)
     trunk.update(level=0, sides=sides, broken=bool(spec.get("broken")))
+    trunk.update(wind=(0.0, TRUNK_WIND["leader" if spec["leader"] else "other"]), phase=0.0)
+    depths = max(1, len(spec["levels"]))
     branches, parents = [trunk], [trunk]
     for depth, lv in enumerate(spec["levels"], start=1):
         children = []
@@ -200,6 +264,13 @@ def skeleton(spec, rng):
                 cr = pr * lv["radius"]
                 child = grow(at, d, clen, cr, cr * 0.2, lv["segs"], lv["bend"], lv["lift"], rng)
                 child.update(level=depth, sides=lv["sides"], broken=False)
+                # The wind: from the parent's weight where it forks to this depth's share of the way to 1; a limb
+                # gets its own phase (golden-ratio spaced by its order), and its twigs stay close to it.
+                w0 = branch_weight(parent, share)
+                child["wind"] = (w0, min(1.0, max(depth / depths, w0 + 0.2)))
+                order = len(branches) + len(children)
+                child["phase"] = ((order * 0.6180339) % 1.0 if depth == 1
+                                  else (parent["phase"] + 0.12 * ((order * 0.381966) % 1.0)) % 1.0)
                 if spec.get("broken"):
                     # A snag: every limb snaps off short, leaving a blunt jagged end that its own children grow from.
                     keep = max(2, round(len(child["points"]) * rng.uniform(0.55, 0.85)))
@@ -311,7 +382,11 @@ def tube(branch, sides, ring_share, cell, tint, rng, buffers, flare):
                 fade = max(0.0, 1.0 - (p.z + BURY) / (1.2 + BURY))
                 rr = r * (1.0 + 0.55 * fade ** 2 * (0.75 + 0.25 * math.cos(5 * a + 0.7)))
             ring.append(len(verts))
-            verts.append(p + (n1 * math.cos(a) + n2 * math.sin(a)) * rr)
+            offset = n1 * math.cos(a) + n2 * math.sin(a)
+            if lobes and i == 0:
+                # The buried foot ring lies flat, so a trunk tilting at its foot never dips below the flare's depth.
+                offset = Vector((offset.x, offset.y, 0.0)).normalized()
+            verts.append(p + offset * rr)
         rings.append(ring)
     v_of = [st / circumference for st in s_total]
     def shade(z):
@@ -705,9 +780,38 @@ def triangles(obj):
     return len(obj.data.loop_triangles)
 
 
-def build(piece, lod_level, collection, inputs):
-    """Build one piece at one level into ``collection``; return its objects (bark first) and observations."""
-    spec = PIECES[piece]
+def wind_field(branches):
+    """Every branch point with its wind weight and phase, for the nearest-point lookups of ``write_wind``."""
+    # Branches without the wind's hierarchy (a caller's own stubs and roots) stay still.
+    points = [(p, branch_weight(b, i / max(1, len(b["points"]) - 1)) if "wind" in b else 0.0, b.get("phase", 0.0))
+              for b in branches for i, p in enumerate(b["points"])]
+    tree = KDTree(len(points))
+    for index, (p, _w, _phase) in enumerate(points):
+        tree.insert(p, index)
+    tree.balance()
+    return tree, points
+
+
+def write_wind(obj, field, role):
+    """The ``_WIND`` attribute on every vertex of ``obj``: the nearest branch point's weight and phase; ``role`` is
+    ``bark`` (that weight), ``crown`` (raised to at least ``LEAF_WIND``) or ``leaves`` (raised, and flutter 1).
+    Blender keeps a QUATERNION attribute's four floats as written and exports it as a float VEC4."""
+    tree, points = field
+    values = []
+    for v in obj.data.vertices:
+        _co, index, _distance = tree.find(obj.matrix_world @ v.co)
+        _p, weight, phase = points[index]
+        if role != "bark":
+            weight = LEAF_WIND + (1.0 - LEAF_WIND) * weight
+        values += (weight, 1.0 if role == "leaves" else 0.0, phase, 0.0)
+    attribute = obj.data.attributes.new("_WIND", "QUATERNION", "POINT")
+    attribute.data.foreach_set("value", values)
+
+
+def build(piece, lod_level, collection, inputs, individual=1):
+    """Build one individual of a piece at one level into ``collection``; return its objects (bark first) and
+    observations."""
+    spec = individual_spec(piece, individual)
     rng = random.Random(spec["seed"])
     branches = skeleton(spec, rng)
     clumps = crown_clumps(spec, branches, rng) if spec["crown"] else []
@@ -718,12 +822,13 @@ def build(piece, lod_level, collection, inputs):
         top = max(p.z for b in branches for p in b["points"])
     clumps = scale_tree(branches, clumps, (spec["height"] + BURY) / (top + BURY))
     bark_mat = bark_material(bark_atlas(inputs["bark"]))
-    observations = {"recipe": RECIPE, "piece": piece, "level": lod_level, "seed": spec["seed"], "branches": len(branches)}
+    observations = {"recipe": RECIPE, "piece": piece, "individual": individual, "level": lod_level, "seed": spec["seed"],
+                    "height": round(spec["height"], 3), "branches": len(branches)}
     if lod_level == 0:
         bark = bark_mesh(spec, branches, 1.0, 1.0, 0.0, 99, random.Random(spec["seed"] + 1))
     elif not spec["crown"]:
         p = BARE_LODS[lod_level]
-        bark = bark_mesh(spec, branches, p["sides"], p["rings"], p["minRadius"], 99, random.Random(spec["seed"] + 1))
+        bark = bark_mesh(spec, branches, p["sides"], p["rings"], p["minRadius"], p.get("maxLevel", 99), random.Random(spec["seed"] + 1))
     elif lod_level == 1:
         bark = bark_mesh(spec, branches, LOD1["sides"], LOD1["rings"], LOD1["minRadius"], 99, random.Random(spec["seed"] + 1))
     else:
@@ -769,9 +874,61 @@ def build(piece, lod_level, collection, inputs):
                     bpy.data.objects.remove(gone)
                 objects.append(shell)
     observations["barkTriangles"] = triangles(bark_obj)
+    # The wind's hierarchy on every level's every vertex (#987), from the scaled skeleton.
+    field = wind_field(branches)
+    for obj in objects:
+        write_wind(obj, field, "bark" if obj is bark_obj else "leaves" if obj.name.startswith("crown_leaves") else "crown")
     if lod_level == 0:
         observations["collisionMesh"] = collision_mesh(branches)
     return objects, observations
+
+
+def pack_wind(path):
+    """Store ``_WIND`` as normalized UNSIGNED_BYTE VEC4, its contract, a quarter of the float VEC4 Blender exports: the
+    binary chunk is laid out again view by view (Blender writes one view per accessor), the wind's views packed."""
+    data = open(path, "rb").read()
+    json_length = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20:20 + json_length])
+    binary_start = 20 + json_length + 8
+    binary = data[binary_start:binary_start + struct.unpack_from("<I", data, 20 + json_length)[0]]
+    packed_views = {}
+    for mesh in gltf["meshes"]:
+        for primitive in mesh["primitives"]:
+            index = primitive["attributes"].get("_WIND")
+            accessor = None if index is None else gltf["accessors"][index]
+            if accessor is None or accessor["componentType"] != 5126:
+                continue
+            view = gltf["bufferViews"][accessor["bufferView"]]
+            # Only a view of its own and not interleaved (as Blender writes it); else it stays float.
+            if "byteStride" in view or sum(a.get("bufferView") == accessor["bufferView"] for a in gltf["accessors"]) != 1:
+                continue
+            start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            floats = struct.unpack_from(f"<{4 * accessor['count']}f", binary, start)
+            packed_views[accessor["bufferView"]] = bytes(max(0, min(255, round(value * 255))) for value in floats)
+            accessor.update(byteOffset=0, componentType=5121, normalized=True)
+            accessor.pop("min", None)
+            accessor.pop("max", None)
+    if not packed_views:
+        return
+    out = bytearray()
+    for index, view in enumerate(gltf["bufferViews"]):
+        chunk = packed_views.get(index)
+        if chunk is None:
+            chunk = binary[view.get("byteOffset", 0):view.get("byteOffset", 0) + view["byteLength"]]
+        while len(out) % 4:
+            out.append(0)
+        view["byteOffset"], view["byteLength"] = len(out), len(chunk)
+        out += chunk
+    while len(out) % 4:
+        out.append(0)
+    gltf["buffers"][0]["byteLength"] = len(out)
+    text = json.dumps(gltf, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    total = 12 + 8 + len(text) + 8 + len(out)
+    with open(path, "wb") as handle:
+        handle.write(struct.pack("<4sII", b"glTF", 2, total))
+        handle.write(struct.pack("<I4s", len(text), b"JSON") + text)
+        handle.write(struct.pack("<I4s", len(out), b"BIN\x00") + bytes(out))
 
 
 def generate(output_path, arguments, inputs):
@@ -779,7 +936,7 @@ def generate(output_path, arguments, inputs):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     piece, lod_level = arguments["piece"], arguments["level"]
-    objects, observations = build(piece, lod_level, bpy.context.scene.collection, inputs)
+    objects, observations = build(piece, lod_level, bpy.context.scene.collection, inputs, arguments.get("individual", 1))
     result = objects[0]
     if len(objects) > 1:
         bpy.ops.object.select_all(action="DESELECT")
@@ -799,5 +956,6 @@ def generate(output_path, arguments, inputs):
         filepath=output_path, export_format="GLB", use_selection=True, export_yup=True,
         export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="ACTIVE",
         export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False,
-        export_cameras=False, export_lights=False, export_extras=False)
+        export_cameras=False, export_lights=False, export_extras=False, export_attributes=True)
+    pack_wind(output_path)
     return observations
