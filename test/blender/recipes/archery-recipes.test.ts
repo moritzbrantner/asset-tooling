@@ -18,7 +18,7 @@ test("archery controls are bounded and exact", () => {
 });
 
 test("the presets generate skinned bows and static arrow and quiver", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
 }, async () => {
   const source = await readArcheryRecipeSource();
   const directory = await mkdtemp(path.join(os.tmpdir(), "archery-"));

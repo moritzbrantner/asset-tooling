@@ -1,6 +1,6 @@
 // Ivy (docs/ivy.md, #552): the recipe builds a verified gltf-resources-v1 bundle of seven pieces on one leaf atlas, with cards
 // that face outward, LODs that at least halve and scale with size, collision declared absent, and a byte-identical rebuild.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -20,7 +20,7 @@ test("the ivy spec runs the packaged recipe for exactly one level of one piece",
 });
 
 test("the recipe builds a verified, reproducible kit on one atlas within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "ivy-"));
   const rebuildDir = await mkdtemp(path.join(os.tmpdir(), "ivy-rebuild-"));

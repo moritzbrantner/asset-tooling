@@ -1,6 +1,6 @@
 // Greyhaven trees (docs/greyhaven-trees.md, #568): the recipe builds a verified gltf-resources-v1 bundle of eight trees
 // on one bark atlas and one leaf atlas, each rooted at its trunk foot, with LODs that at least halve, far switch
-// distances and trunk collision. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
+// distances and trunk collision. The build skips unless ASSET_TOOLING_BLENDER names a Blender; it needs the
 // hydrated Quaternius bark (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ test("the tree spec runs the packaged recipe for exactly one piece and level", (
 });
 
 test("the recipe builds a verified kit on two atlases within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-trees-"));
   try {

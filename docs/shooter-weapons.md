@@ -9,7 +9,7 @@ It is a reproducible Blender recipe, [`adapters/blender/shooter_weapons.py`](../
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shooter-weapons.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-shooter-weapons.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-shooter-weapons.ts`](../scripts/build-shooter-weapons.ts) runs the recipe once per weapon or mod and level, drops animation channels that never move, adds tangents and `COLOR_0`, writes the descriptor and encodes the shared atlas to KTX2. The recipe declares `combat_robot.py` and `kit_common.py` as its Python inputs. It needs KTX-Software's `ktx` CLI, but no network, GPU or LFS payloads, and takes about a minute.
@@ -127,7 +127,7 @@ The catalogued CC0 Quaternius *Sci-Fi Essentials Kit* has guns, but as stylised 
 Review images are in [`review/shooter-weapons/`](../review/shooter-weapons/), rendered by [`scripts/review-shooter-weapons.py`](../scripts/review-shooter-weapons.py) in EEVEE from the recipes and a build's `descriptor.json`:
 
 ```sh
-<blender 5.2.2> -b --factory-startup -P scripts/review-shooter-weapons.py -- --descriptor <build>/descriptor.json --out review/shooter-weapons
+<blender> -b --factory-startup -P scripts/review-shooter-weapons.py -- --descriptor <build>/descriptor.json --out review/shooter-weapons
 ```
 
 Unless noted, at third-person gameplay scale: 3.6 m from the build, the eye 1.7 m up, a 60° vertical field of view.

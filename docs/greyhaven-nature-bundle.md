@@ -152,10 +152,10 @@ Each chain was rendered side by side, and each switch was rendered at its exact 
 
 ## Build and provenance
 
-From a hydrated checkout with Bun, FFmpeg (the existing PNG codec) and Blender 5.2.2 (`adapters/blender/release.json`) for the tree crowns:
+From a hydrated checkout with Bun, FFmpeg (the existing PNG codec) and Blender (`ASSET_TOOLING_BLENDER`, #993) for the tree crowns:
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-nature.ts --out .artifacts/greyhaven-nature
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-nature.ts --out .artifacts/greyhaven-nature
 bun scripts/pack-asset-bundle.ts --verify .artifacts/greyhaven-nature/greyhaven.nature.tar --ref .artifacts/greyhaven-nature/export.ref.json
 ```
 

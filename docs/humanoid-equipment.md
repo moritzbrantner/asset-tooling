@@ -209,7 +209,7 @@ The items ship flat-colour materials without textures, except #969's seven textu
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-humanoid-equipment.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-humanoid-equipment.ts --out <directory>
 ```
 
 [`scripts/humanoid-equipment.ts`](../scripts/humanoid-equipment.ts) holds the item lists and builders. The kit needs only Blender: no LFS payloads and no processor. With the shared generation cache, a rebuild that leaves the recipes alone takes a few seconds. The test is [`test/blender/kits/humanoid-equipment.test.ts`](../test/blender/kits/humanoid-equipment.test.ts).

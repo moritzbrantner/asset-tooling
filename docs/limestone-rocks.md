@@ -5,7 +5,7 @@ Greyhaven's rock: low, level-bedded outcrops, a long ledge, square-edged fallen 
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-limestone-rocks.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-limestone-rocks.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-limestone-rocks.ts`](../scripts/build-limestone-rocks.ts) runs the recipe once per piece, imports each GLB through `scene.import.gltf@2`, makes `lod1` and `lod2` with [`nature_lod.py`](../adapters/blender/nature_lod.py), packs the baked maps into one atlas and encodes it to KTX2. It takes about 5 minutes and needs KTX-Software's `ktx` CLI and the hydrated scans, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there.
@@ -46,7 +46,7 @@ Sizes, seeds, triangle counts and how far each rock tapers are in the tables at 
 [#567](https://github.com/moritzbrantner/asset-tooling/issues/567) asks whether nature and stone kits should keep shipping baked atlases, or geometry and masks over a shared material library that the game blends. `--surface layered` builds the second kind from the same recipe; `--surface baked`, the default, is the published kit and its bytes don't change.
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-limestone-rocks.ts --surface layered --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-limestone-rocks.ts --surface layered --out <directory>
 ```
 
 - **Pieces:** the baked kit's meshes and LODs. [`limestone_rock_surface.py`](../adapters/blender/limestone_rock_surface.py) rebuilds each game mesh without the bake and keeps the sculpt's masks, which move onto every level by nearest vertex as the `_SURFACE_MASK` vertex attribute: R soil, G moss, B grass, A cavity. The pieces lose their UVs, tangents and baked maps and share one untextured material, `limestone-rock-layered`.

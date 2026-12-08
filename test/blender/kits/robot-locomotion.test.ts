@@ -2,7 +2,7 @@
 // wheel and the track (default and damaged, three levels each) on one atlas, each level closed and inside its catalog
 // cuboid, rigidly skinned with its wheel nodes on Shooter's axles, its roll clip turning every wheel one turn and
 // carrying every link along the belt's path, LODs that at least halve and a descriptor that conforms to
-// socket-grid-kit-descriptor-v3. Skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// socket-grid-kit-descriptor-v3. Skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -75,7 +75,7 @@ test("the locomotion spec runs the packaged recipe for exactly one part, variant
 });
 
 test("the recipe builds a verified locomotion kit on one atlas, every level inside its cuboid and rolling on Shooter's axles", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "robot-locomotion-"));
   try {

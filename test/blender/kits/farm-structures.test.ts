@@ -1,7 +1,7 @@
 // Toy-like My Farm Farmhouse and Silo (#353, docs/farm-structures.md): the scripted Blender recipe builds a
 // verified static-glb-png-v1 package whose structures stand on the ground at their footprint centre, stay
 // within the owner's ~40 % visual allowance and replay to the same tar. The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2 (the hosted blender-script job).
+// ASSET_TOOLING_BLENDER names a Blender (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -57,7 +57,7 @@ test("the farm-structures-descriptor-v1 schema names the descriptor and its keys
 });
 
 test("the farm recipe builds a verified, reproducible package of grounded, generously sized toy structures", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "farm-structures-"));
   const replayDir = await mkdtemp(path.join(os.tmpdir(), "farm-structures-replay-"));

@@ -1,7 +1,7 @@
 // Spell effect meshes (#726, #771, docs/spell-effects.md): the recipe builds a verified gltf-resources-v1 bundle of school
 // bolts, impacts, a frost nova, a beam segment, heal motes and three static shot models, each under 240 triangles; the
 // effects carry one Loop or Play clip of their declared length, RGBA COLOR_0 and core-glTF blended materials, the shots
-// one opaque material; and it replays to the same tar. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// one opaque material; and it replays to the same tar. The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -26,7 +26,7 @@ test("the spell effect spec runs the packaged recipe for exactly one entry", () 
 });
 
 test("the recipe builds a verified, reproducible bundle of small spell effects and shots", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "spell-effects-"));
   const replayDir = await mkdtemp(path.join(os.tmpdir(), "spell-effects-replay-"));

@@ -12,7 +12,7 @@ The rolling release is `humanoid-clothing` (`humanoid-clothing.kit.tar`). It rep
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**,assets/canonical/quaternius.universal-base-characters-standard.*/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-humanoid-clothing.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-humanoid-clothing.ts --out <directory>
 ```
 
 KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`).

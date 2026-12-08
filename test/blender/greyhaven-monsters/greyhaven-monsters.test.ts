@@ -3,7 +3,7 @@
 // skinned monsters at mmorpg's content heights, each with its clips timed for the zone's attacks and reactions and a
 // kit-lod-chain-v1 chain of index-only levels, and replays byte for byte but for a handful of baked texels one level apart.
 // The build skips unless ASSET_TOOLING_BLENDER
-// names Blender 5.2.2.
+// names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -55,7 +55,7 @@ function decodePng(bytes: Buffer): Uint8Array {
   }
   return out;
 }
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)" : false;
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)" : false;
 
 test("the monsters are one rolling release of three recipe runs with their clip sets", async () => {
   assert.equal(MONSTER_RELEASE, "greyhaven-monsters", "one rolling release, never numbered");

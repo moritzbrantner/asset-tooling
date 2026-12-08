@@ -7,7 +7,7 @@ Gameplay owns the collision: the box stays the collider, and the modules are pre
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-crag-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-crag-kit.ts --out <directory>
 ```
 
 [`scripts/build-crag-kit.ts`](../scripts/build-crag-kit.ts) runs one `external.blender.script@1` job per part and level (13 modules × 3 levels and the macro texture), imports each GLB through `scene.import.gltf@2` with no validator exceptions, brings the textures to the greyhaven-terrain sizes with `scene.textures.resize.gltf@1` and encodes them to KTX2 exactly as the terrain does (`encodeKtx2` from [`build-greyhaven-terrain.ts`](../scripts/build-greyhaven-terrain.ts) and `TERRAIN_KTX2` from [`src/ktx2-encodings.ts`](../src/ktx2-encodings.ts)), writes the descriptor from the recipe's observations and the measured bounds, and packs `<directory>/crag.kit.tar` with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs KTX-Software's `ktx` CLI (`ASSET_TOOLING_KTX`, or `ktx` on PATH) and the hydrated scans:

@@ -10,7 +10,7 @@ This is the recipe for Zoo's finished cartoon animals ([#589](https://github.com
 
 ```sh
 git lfs pull --include="assets/canonical/zoo.zebra-glb/**,assets/canonical/zoo.giraffe-glb/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-zoo-animals.ts --out .artifacts/zoo-animals
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-zoo-animals.ts --out .artifacts/zoo-animals
 ```
 
 [`scripts/build-zoo-animals.ts`](../scripts/build-zoo-animals.ts) runs the recipe once per expressive animal through `external.blender.script@1`. It then packages every member through the shared profile path (`packageQuadrupedRigidFamily`): profile check, `scene.import.gltf@2`, profile check, `gltf-resources-v1` bundle, profile check. The build takes a few seconds, and a rebuild packs the same tar bytes. Snap Blender needs `TMPDIR` under `$HOME`.
@@ -222,20 +222,20 @@ These are the conventions of the existing `zoo-animals` members: metres, +Y up, 
 `scripts/review-zoo-animals.ts` renders from the packaged bundle, not from the recipe scene. It samples each pose from the released clips with the same sampler, writes static posed GLBs, and [`adapters/blender/zoo_animals_review.py`](../adapters/blender/zoo_animals_review.py) lays them out on 1 m tiles. The animals are scaled to Zoo's on-screen animal height of about 0.55 m, and the camera is Zoo's: yaw −38°, pitch 46°, 36° vertical field of view.
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.zebra --out .artifacts/zoo-review
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.giraffe --compare zoo.animal.giraffe/default --out .artifacts/zoo-review-giraffe
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.tiger --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-tiger
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.elephant --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-elephant
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.capybara --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-capybara
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.flamingo --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-flamingo
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.penguin --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-penguin
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.zebra --out .artifacts/zoo-review
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.giraffe --compare zoo.animal.giraffe/default --out .artifacts/zoo-review-giraffe
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.tiger --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-tiger
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.elephant --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-elephant
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.capybara --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-capybara
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.flamingo --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-flamingo
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.penguin --compare zoo.animal.zebra/expressive --out .artifacts/zoo-review-penguin
 ```
 
 The young zebras review as age stages, at the adult's scale so their true sizes show, with the other stage in the lineup:
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.zebra --variant baby --compare zoo.animal.zebra/expressive --also zoo.animal.zebra/juvenile --relative --out .artifacts/zoo-review-zebra-baby
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.zebra --variant juvenile --compare zoo.animal.zebra/expressive --also zoo.animal.zebra/baby --relative --out .artifacts/zoo-review-zebra-juvenile
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.zebra --variant baby --compare zoo.animal.zebra/expressive --also zoo.animal.zebra/juvenile --relative --out .artifacts/zoo-review-zebra-baby
+ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle .artifacts/zoo-animals/bundle --key zoo.animal.zebra --variant juvenile --compare zoo.animal.zebra/expressive --also zoo.animal.zebra/baby --relative --out .artifacts/zoo-review-zebra-juvenile
 ```
 
 They add `compare-side.jpg` (adult, juvenile and baby side by side in profile) and `mobile.jpg` (the park view on an upright phone screen), in `review/zoo-animals/zebra-baby/` and `review/zoo-animals/zebra-juvenile/`.

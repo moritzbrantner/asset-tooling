@@ -11,7 +11,7 @@ It is a reproducible Blender recipe, [`adapters/blender/combat_robot.py`](../ada
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-combat-robot.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-combat-robot.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-combat-robot.ts`](../scripts/build-combat-robot.ts) runs the recipe once per part, variant and level, adds tangents and `COLOR_0`, writes the descriptor and encodes the shared atlas to KTX2. It needs KTX-Software's `ktx` CLI, but no network, GPU or LFS payloads, and takes a few minutes.

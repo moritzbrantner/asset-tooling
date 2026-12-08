@@ -5,7 +5,7 @@ Dark woodland-edge shrubs for mmorpg ([#532](https://github.com/moritzbrantner/a
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-woodland-bushes.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-woodland-bushes.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-woodland-bushes.ts`](../scripts/build-woodland-bushes.ts) runs the recipe once per piece, imports each GLB through `scene.import.gltf@2`, places it on its footprint, makes `lod1` and `lod2` with [`nature_lod.py`](../adapters/blender/nature_lod.py), encodes the atlas to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs KTX-Software's `ktx` CLI, but no network, LFS payloads or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there.

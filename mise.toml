@@ -1,8 +1,9 @@
 # Every tool the builds, tests and helper scripts use, for contributors and coding agents:
 #   mise install && mise run setup
-# Tools track the latest stable release; the committed lockfiles keep dependency resolution frozen. Blender
-# stays at the exact release adapters/blender/release.json pins (recipes record it), installed by
-# scripts/install-blender.ts under the ignored .artifacts/; FFmpeg comes from scripts/install-ffmpeg.ts.
+# Tools track the latest stable release; the committed lockfiles keep dependency resolution frozen. The
+# managed Blender is the release adapters/blender/release.json names (5.3.0), installed by
+# scripts/install-blender.ts under the ignored .artifacts/; recipes declare the version of whichever Blender
+# ASSET_TOOLING_BLENDER names (#993). FFmpeg comes from scripts/install-ffmpeg.ts.
 [tools]
 bun = "latest"
 python = "latest"
@@ -23,7 +24,7 @@ description = "Bun dependencies (frozen lockfile) and the Python validation requ
 run = ["bun install --frozen-lockfile", "uv pip install --requirement requirements-validation.txt"]
 
 [tasks."setup:blender"]
-description = "The pinned Blender release under .artifacts/toolchain/blender (ASSET_TOOLING_BLENDER)"
+description = "The managed Blender release under .artifacts/toolchain/blender (ASSET_TOOLING_BLENDER)"
 run = "bun scripts/install-blender.ts .artifacts/toolchain/blender"
 
 [tasks."setup:ffmpeg"]

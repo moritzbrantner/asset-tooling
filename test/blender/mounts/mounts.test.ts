@@ -1,6 +1,6 @@
 // Greyhaven mounts (#769, docs/mounts.md): the recipe turns the hash-pinned CC0 Quaternius horse into a verified
 // gltf-resources-v1 bundle of a tacked riding horse with its rider sockets and in-place riding gaits, and replays to the
-// same tar. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2 and the source is hydrated (git lfs pull).
+// same tar. The build skips unless ASSET_TOOLING_BLENDER names a Blender and the source is hydrated (git lfs pull).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -21,7 +21,7 @@ const storage: { entries: { sourceId: string; path: string }[] } = JSON.parse(aw
 const entry = storage.entries.find((item) => item.sourceId === HORSE_SOURCE.sourceId);
 assert.ok(entry, `${HORSE_SOURCE.sourceId} has canonical storage`);
 const pointer = (await readFile(path.join(root, entry.path))).subarray(0, 64).toString().startsWith("version https://git-lfs.github.com/spec/v1");
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : pointer ? "requires the hydrated Quaternius horse (git lfs pull)" : false;
 
 test("the mount spec runs the packaged recipe over the pinned horse with the shared gaits and tack", () => {

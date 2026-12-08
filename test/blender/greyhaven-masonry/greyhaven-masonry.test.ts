@@ -1,6 +1,6 @@
 // Greyhaven waterside masonry (docs/greyhaven-masonry.md): the recipe builds a verified gltf-resources-v1 bundle of the
 // kit's pieces on one stone atlas, each with LODs that at least halve, collision, and snap or attach nodes on the grid.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -27,7 +27,7 @@ test("the masonry spec runs the packaged recipe for exactly one piece and level"
 });
 
 test("the recipe builds a verified kit on one atlas, on the grid, with collision and LODs", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 2_400_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 2_400_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-masonry-"));
   try {

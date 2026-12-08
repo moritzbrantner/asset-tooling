@@ -18,6 +18,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { copyToDocument, dequantize, prune, unpartition } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { canonicalJson, stablePrettyJson } from "../src/canonical.js";
+import { configuredBlenderVersion } from "../src/blender-recipe-source.js";
 import { hashRepositoryFiles, verifyProductionCandidate } from "../src/production-candidate.js";
 import { BODY, CAMERA, CONFIG, GARMENTS, garmentPart, LEVEL_FILES } from "./build-ranger-lod-parts.js";
 
@@ -166,7 +167,7 @@ async function main() {
   await writeFile(path.join(composedDir, "silhouette-review.json"), stablePrettyJson({
     schema: "asset-tooling-silhouette-review-v1",
     look: "The composed dressed male Ranger: the body's level without the regions the seven garments hide plus each garment's level, every part at the same level, assembled from the part candidates.",
-    renderer: `Blender ${JSON.parse(await readFile(path.join(REPOSITORY_ROOT, "adapters", "blender", "release.json"), "utf8")).version} EEVEE, headless`,
+    renderer: `Blender ${await configuredBlenderVersion()} EEVEE, headless`,
     tools: await hashRepositoryFiles(REPOSITORY_ROOT, ["scripts/review-ranger-lod-parts.ts", "scripts/review-ranger-lod-render.py", "scripts/review-ranger-lod-sheets.py"]),
     view: { ...VIEW, note: "pitch in radians, yaw in degrees from the figure's front; 1080p crops of the true pixels" },
     zoneTints: ZONE_TINTS,

@@ -1,7 +1,7 @@
 // Resident clothing (docs/resident-clothing.md, #560): the recipe builds a verified gltf-resources-v1 bundle of every
 // garment on every fit it belongs to, skinned to that fit's 65-joint rig at rest (the young fits on the young residents'
 // published joints), with the #391 chains on skirts and aprons, two materials over one KTX2 atlas, lighting attributes,
-// the kit's budget and a byte-identical rebuild. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// the kit's budget and a byte-identical rebuild. The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -41,7 +41,7 @@ test("skirts get four chains from the pelvis and aprons one, scaled to the fit",
 });
 
 test("the recipe builds a verified, reproducible kit on every fit's rig", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_500_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_500_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "resident-clothing-"));
   const rebuildDir = await mkdtemp(path.join(os.tmpdir(), "resident-clothing-rebuild-"));

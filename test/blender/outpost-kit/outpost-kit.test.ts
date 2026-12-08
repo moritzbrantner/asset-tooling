@@ -2,7 +2,7 @@
 // gltf-resources-v1 bundle whose wall modules sit on the 2 m grid, whose doorway stays open for the door
 // leaf, whose roof modules have a slate variant, whose compositions fill mmorpg's house and smithy
 // footprints and whose textures are stored once. The build skips unless ASSET_TOOLING_BLENDER names
-// Blender 5.2.2 (the hosted blender-script job).
+// a Blender (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -101,7 +101,7 @@ test("the outpost-kit-descriptor-v2 schema names the descriptor and its keys", a
 });
 
 test("the outpost recipe builds a verified kit whose modules snap to the grid, keep the doorway open and fill the house and smithy footprints", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "outpost-kit-"));
   try {

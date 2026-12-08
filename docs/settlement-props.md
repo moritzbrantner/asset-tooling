@@ -11,7 +11,7 @@ The cottage furniture (bed, table, chair, chest and hearth) joins the dressing f
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-settlement-props.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-settlement-props.ts --out <directory>
 ```
 
 [`scripts/build-settlement-props.ts`](../scripts/build-settlement-props.ts) works like the [Outpost build](outpost-kit.md#build):

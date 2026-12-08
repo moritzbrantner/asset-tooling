@@ -1,4 +1,4 @@
-// Installs the pinned Blender release from adapters/blender/release.json into a directory and
+// Installs the managed Blender release from adapters/blender/release.json into a directory and
 // prints the executable path. Acquisition is separate from generation: the Blender script backend
 // never downloads; it only runs the executable named by ASSET_TOOLING_BLENDER (or `blender`).
 //
@@ -13,7 +13,7 @@ const manifest = JSON.parse(
 const platformKey = `${process.platform}-${process.arch}`;
 const release = manifest.releases[platformKey];
 if (!release) {
-  throw new Error(`no pinned Blender ${manifest.version} release for ${platformKey}`);
+  throw new Error(`no managed Blender ${manifest.version} release for ${platformKey}`);
 }
 
 console.log(await installPinnedBlender(process.argv[2] ?? ".blender", release));

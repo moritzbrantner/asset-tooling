@@ -7,7 +7,7 @@ The inn is an original **scripted Blender recipe**, [`adapters/blender/inn.py`](
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-inn.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-inn.ts --out <directory>
 ```
 
 [`scripts/build-greyhaven-inn.ts`](../scripts/build-greyhaven-inn.ts) runs the recipe once per part through `external.blender.script@1`, then imports each GLB through `scene.import.gltf@2`. It measures the descriptor on the imported GLBs, exports a `gltf-resources-v1` bundle (`asset.bundle@4`) and packs `<directory>/greyhaven.inn.tar`. It needs no network, no LFS payloads and no GPU. Blender installed as a snap can only read and write under `$HOME`, so set `TMPDIR` to a directory there. The script writes `lineage.json` with the recipe hash and every part's AssetRef.

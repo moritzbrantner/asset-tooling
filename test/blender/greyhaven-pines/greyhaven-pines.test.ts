@@ -1,6 +1,6 @@
 // Greyhaven pines (docs/greyhaven-pines.md, #569, #844): the recipe builds a verified gltf-resources-v1 bundle of ten
 // conifers and a needle-litter scatter on one bark atlas and one needle atlas, each tree rooted at its trunk foot, with LODs that at least halve, far
-// switch distances and trunk collision, and the litter on the scatter LOD exception. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
+// switch distances and trunk collision, and the litter on the scatter LOD exception. The build skips unless ASSET_TOOLING_BLENDER names a Blender; it needs the
 // hydrated Quaternius bark and Poly Haven fir twig maps (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ test("the pine spec runs the packaged recipe for exactly one piece and level", (
 });
 
 test("the recipe builds a verified kit on two atlases within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-pines-"));
   try {

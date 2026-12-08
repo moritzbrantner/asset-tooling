@@ -10,7 +10,7 @@
 //   - the descriptor lists pieces, fits, sockets, joints, tint materials, tints and what they hide; the #517 ids,
 //     variants and tints are unchanged;
 //   - a second build gives the same tar.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2, `ktx` is available and the .blend and the
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender, `ktx` is available and the .blend and the
 // Quaternius character packs are hydrated.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +37,7 @@ const storage = JSON.parse(await readFile(path.join(root, "catalog/storage.json"
 const packs = storage.entries.filter((entry: any) => /quaternius\.(universal-base-characters|modular-character-outfits-fantasy)-standard\./.test(entry.path));
 const hydrated = !(await lfsPointer(HAIR_GEOMETRY)) && !(await Promise.all(packs.map((entry: any) => lfsPointer(entry.path)))).some(Boolean);
 const ktx = !!Bun.which(process.env.ASSET_TOOLING_KTX ?? "ktx");
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : !ktx ? "requires KTX-Software's ktx CLI (ASSET_TOOLING_KTX or ktx on PATH)"
   : !hydrated ? "requires the hydrated hair-kit.blend and Quaternius character packs (git lfs pull)" : false;
 

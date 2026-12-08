@@ -67,7 +67,7 @@ Attached as `monsters-descriptor` to `greyhaven.monster.mirefin-lurker/default` 
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-monsters.ts [--textures full|half] --out .artifacts/greyhaven-monsters
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-monsters.ts [--textures full|half] --out .artifacts/greyhaven-monsters
 ```
 
 [`scripts/build-greyhaven-monsters.ts`](../scripts/build-greyhaven-monsters.ts) runs the recipe once per monster through `external.blender.script@1` (no inputs besides the script; seven minutes for all three), checks each GLB through `scene.import.gltf@2`, adds MikkTSpace tangents and `COLOR_0`, builds and checks the LOD chain (`checkLodChain`, `checkLodChainDocuments`, silhouettes by [`lod_silhouette.py`](../adapters/blender/lod_silhouette.py)), encodes the textures as KTX2 and exports a `gltf-resources-v1` bundle. It writes `greyhaven.monsters.tar`, `export.ref.json`, `greyhaven.monsters.descriptor.json` and `lineage.json`.

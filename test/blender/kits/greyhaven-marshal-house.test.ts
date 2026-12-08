@@ -1,7 +1,7 @@
 // Marshal Elden Greywatch's house (#413, docs/greyhaven-marshal-house.md): the scripted Blender recipe builds a
 // verified gltf-resources-v1 bundle on mmorpg's 8 x 6 m house footprint (collider 103), with an open doorway, a door
 // whose open sweep stays inside the room, furniture clear of the entrance and of the bedside, and the knock,
-// doorway, bedside and sleep spots. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// doorway, bedside and sleep spots. The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -26,7 +26,7 @@ test("the house spec runs the packaged recipe with the kit and the settlement pr
 });
 
 test("the house recipe builds a verified bundle on collider 103 with an open doorway, a clear door swing and clear spots", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "marshal-house-"));
   try {

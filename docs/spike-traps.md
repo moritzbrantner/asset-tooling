@@ -5,7 +5,7 @@ Hand-cut wooden stakes in six static pieces, built to the [kit standard](kit-sta
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-spike-traps.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-spike-traps.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-spike-traps.ts`](../scripts/build-spike-traps.ts) runs the recipe once per piece and level, adds tangents and `COLOR_0`, and encodes the shared atlas to KTX2. It needs KTX-Software's `ktx` CLI, but no network, GPU or LFS payloads.

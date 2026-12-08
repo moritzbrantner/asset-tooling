@@ -13,7 +13,7 @@ The bark half of #974, regrading `greyhaven-nature`'s orange bark, is its own pu
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-old-growth.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-old-growth.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-greyhaven-old-growth.ts`](../scripts/build-greyhaven-old-growth.ts) runs the recipe once per piece and level (36 runs), packs each GLB's wind weights into `COLOR_1` (`packWindWeights`), imports it through `scene.import.gltf@2`, renders each tree's impostor with [`lod_impostor.py`](../adapters/blender/lod_impostor.py), measures every chained piece's silhouettes against LOD0 ([`lod_silhouette.py`](../adapters/blender/lod_silhouette.py)) and fails if a chain misses the [kit LOD policy](levels-of-detail.md#kit-lod-policy), then encodes the textures to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated scans and KTX-Software's `ktx` CLI, but no network or GPU:

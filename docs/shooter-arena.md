@@ -9,7 +9,7 @@ It is a reproducible Blender recipe, [`adapters/blender/shooter_arena.py`](../ad
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shooter-arena.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-shooter-arena.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-shooter-arena.ts`](../scripts/build-shooter-arena.ts) runs the recipe once per module, variant (`default`, `broken`) and level (full detail, `lod1`), keeps `lod1` only where it at least halves the triangles, adds tangents and `COLOR_0`, writes the descriptor and encodes the shared atlas to KTX2. It needs KTX-Software's `ktx` CLI, but no network, GPU or LFS payloads, and takes about ten minutes (64 Blender runs). Snap Blender can only read and write under `$HOME`, so set `TMPDIR` there.
@@ -170,7 +170,7 @@ Original geometry and procedurally painted textures from the recipe; the kit use
 Review images are in [`review/shooter-arena/`](../review/shooter-arena/), rendered by [`scripts/review-shooter-arena.py`](../scripts/review-shooter-arena.py) in EEVEE from the recipe and a build's `descriptor.json`:
 
 ```sh
-<blender 5.2.2> -b --factory-startup -P scripts/review-shooter-arena.py -- --descriptor <build>/descriptor.json --out review/shooter-arena
+<blender> -b --factory-startup -P scripts/review-shooter-arena.py -- --descriptor <build>/descriptor.json --out review/shooter-arena
 ```
 
 Every panel except the overviews is at Shooter's third-person camera (`camera.rs`: 3.5 m behind the fighter, 0.6 m right of its shoulder, 0.3 m above its 1.65 m eye, a 1.2 rad vertical field of view), behind a 1.8 m capsule stand-in for scale.

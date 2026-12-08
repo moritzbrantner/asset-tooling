@@ -5,7 +5,7 @@ Fallen wood for the floor of mmorpg's Greyhaven woods and wetland edges ([#573](
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-deadwood.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-deadwood.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-greyhaven-deadwood.ts`](../scripts/build-greyhaven-deadwood.ts) runs the recipe once per piece and level (24 runs, no bakes), imports each GLB through `scene.import.gltf@2`, encodes the atlas to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It takes about two minutes and needs the hydrated scans and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.

@@ -1,7 +1,7 @@
 // Greyhaven discoveries (docs/discoveries.md, #764): the recipe builds a verified gltf-resources-v1 bundle of three discovery
 // sites' pieces on one atlas, each with LODs that at least halve, collision proxies or a declared absence, its open/closed
 // and lit/unlit states in a shared frame, and the sites' compositions. The build skips unless ASSET_TOOLING_BLENDER names
-// Blender 5.2.2.
+// a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -24,7 +24,7 @@ test("the discoveries spec runs the packaged recipe for exactly one piece and le
 });
 
 test("the recipe builds a verified kit on one atlas within its limits, with states, collision and sites", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_800_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_800_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "discoveries-"));
   try {

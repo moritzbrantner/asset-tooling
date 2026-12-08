@@ -9,7 +9,7 @@ It is a reproducible Blender recipe, [`adapters/blender/greyhaven_masonry.py`](.
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-masonry.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-masonry.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-greyhaven-masonry.ts`](../scripts/build-greyhaven-masonry.ts) runs the recipe once per piece and level (`ASSET_TOOLING_JOBS` at a time, default 3), adds tangents, and encodes the shared atlas to KTX2. It needs KTX-Software's `ktx` CLI, but no network, GPU or LFS payloads.
