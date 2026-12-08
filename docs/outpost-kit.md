@@ -18,13 +18,13 @@ ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-outpost-kit.ts --out <di
 
 [`scripts/build-outpost-kit.ts`](../scripts/build-outpost-kit.ts) works like the [shrine build](shrine-kit.md#build):
 
-1. One `external.blender.script@1` run per module variant: the default, and for each roof module also slate. Each run appends the module from the `.blend` (the declared input `kit`), dresses it and exports it. One more run (part `wear-masks`) writes the [wear masks](#wear-masks).
-2. Each GLB is imported through `scene.import.gltf@2`, with no validator exceptions.
+1. One `external.blender.script@1` run per module variant: the default, and for each roof module also slate. Each run appends the module from the `.blend` (the declared input `kit`), dresses it and exports it. The [slope footings](#slope-footings) are one run each too, scripted by the recipe rather than authored. One run per composition and roof (part `impostor-<composition>`) builds its [block impostor](#levels-of-detail), one run (part `far-levels`) every module's far cards, and one more run (part `wear-masks`) writes the [wear masks](#wear-masks).
+2. Each GLB is imported through `scene.import.gltf@2`; the far-levels GLB is split into one entry per card. Each module variant's `lod1` is an [`lod.py`](levels-of-detail.md#recipe) collapse, and the build measures each composition's [chain](#levels-of-detail) (`lod_silhouette.py`) and fails when it misses the policy.
 3. Every texture is encoded as KTX2 (see [Textures on the GPU](#textures-on-the-gpu)) with KTX-Software's `ktx` CLI (`ASSET_TOOLING_KTX`, or `ktx` on PATH).
-4. The descriptor is written from the observations stored on the authored modules, the recipe's compositions and the measured bounds.
+4. The descriptor is written from the observations stored on the authored modules, the recipe's compositions and footings, the levels and the measured bounds.
 5. The result is exported as a `gltf-resources-v1` bundle (`asset.bundle@4`) and packed to `<directory>/outpost.kit.tar`. The script also writes `lineage.json`, `descriptor.json` and `export.ref.json`.
 
-The build takes about 2 minutes. It needs no network and no GPU; it reads the hydrated `.blend` (`git lfs pull --include="assets/authored/**"`) and fails clearly on an LFS pointer. Snap Blender can only read and write under `$HOME`, so set `TMPDIR` to a directory there.
+The build takes about 10 minutes and stays under 1 GB per Blender run. It needs no network and no GPU; it reads the hydrated `.blend` (`git lfs pull --include="assets/authored/**"`) and fails clearly on an LFS pointer. Snap Blender can only read and write under `$HOME`, so set `TMPDIR` to a directory there.
 
 ### Editing the geometry
 
@@ -108,6 +108,64 @@ Notes for the consumer:
 - **Heights:** the ridge is at 5.52 m (the farmhouse's wide ridge at 5.81 m). That is 0.52 m above the houses' 5 m colliders and 1.02 m above the smithy's 4.5 m collider; the footprints are unchanged.
 - **Door:** in the house and smithy the door hangs closed in the doorway. Those houses are not enterable, so a consumer should keep the door closed and the opening solid. There is then no traversable-looking entrance where none exists (mmorpg#420). The farmhouse is meant to be entered: its composition hangs no leaf, and the consumer keeps its doorway and the partition's doorway free of colliders.
 
+## Slope footings
+
+The kit's plinth is 0.5 m, and a building on a hillside stands higher than that on its downhill side ([#992](https://github.com/moritzbrantner/asset-tooling/issues/992), for worldgen's settlements). The footings are scripted by the recipe (`footing`), not authored. They are all the kit's coursed stone, laid on the plinth's bond so their courses and quoins carry on from it: no new texture, so they keep the large, readable stone blocks and believable albedo of Greyhaven's art direction (mmorpg `docs/ART_DIRECTION.md`), and stay far under its 1,000-triangle budget for modular pieces. Each has box collision like the other modules.
+
+| Keys | Frame | Triangles | Collision |
+| --- | --- | --- | --- |
+| `foundation-<cm>`, `foundation-half-<cm>` | a 2 m or 1 m wall module's | 4 | `foundation`: the module's width, from the ground line down to the height, from the wall's inner face (z −0.32) to the socle's face |
+| `foundation-corner-<cm>` | `corner`'s | 8 | `foundation-corner`, over the corner's overlap |
+| `foundation-chimney-<cm>` | `chimney`'s | 12 | `foundation-chimney`, under the chimney's foot |
+| `steps-<n>`, n = 1–4 | `wall-door`'s | 16–52 | `under-threshold` and one `tread-<k>` per tread |
+
+- **Socles** come in eight heights, `<cm>` = `050` to `400` in 0.5 m steps. A socle hangs from the ground line (y = 0) to −height. Its face stands 8 cm in front of the wall's outer face, 6 cm proud of the plinth, and a 6 cm chamfer leads it back to the plinth's face at the ground line. The floor line then reads as one shadow round the building, and below it the socle carries the plinth's courses down. Like the walls it has no end caps. Nothing faces the room: the ground or a floor covers its top and back. The corner socle fills the outer corner in front of the two socles, and the chimney socle goes round three sides of the chimney's foot.
+- **Steps** stand in front of `wall-door`'s threshold (1.24 m wide, out to z 0.22, its top at the ground line), in the doorway module's frame. Each tread is one stone course high (0.25 m) and 0.3 m deep with a chamfered nosing. The first tread is level with the threshold, and the stone is carried back under the threshold to the wall. `steps-<n>` bridges a drop of n × 0.25 m from the threshold to the ground and reaches z = 0.22 + n × 0.3.
+- **Placement.** Each composition's `foundations` lists every socle's `module` (`foundation`, `foundation-half`, `foundation-corner`, `foundation-chimney`), `translation` and `yawDegrees` in the composition's frame. They are laid from a corner along every footprint edge in 2 m modules with a 1 m half where the edge is odd, one at each corner and one under the chimney. `steps` gives the doorway's frame. The consumer picks each socle's height from the ground under it (the next height at or below the lowest ground) and the steps' treads from the drop at the door, `round(drop / 0.25)` clamped to 1–4. The descriptor's top-level `footings` gives the heights, the socle's projection and chamfer, and the steps' rise, going and width.
+
+[`review/outpost-kit/footings.jpg`](../review/outpost-kit/footings.jpg) shows the house on ground falling to its front, its socles picked that way and `steps-4` at the door (Cycles, from a local build).
+
+![The house on a slope with its socles and steps](../review/outpost-kit/footings.jpg)
+
+## Levels of detail
+
+The kit follows the [kit LOD policy](levels-of-detail.md#kit-lod-policy) (#960, #992). The chain is per **layout**: each composition's `lodChain` (kit-lod-chain-v1, read by the top-level `lodPolicy`) runs from the authored modules to a block impostor. Its silhouettes are measured, and the build fails when it misses the policy. A module is part of a layout, and its ends are open against its neighbours, so a module carries no chain of its own. It lists its `levels`, and the layout's `itemLevels` names the level each item draws at each composition level.
+
+| Level | Module variant | How it is made | Ends at (high tier, 60°) | Tiers |
+| --- | --- | --- | --- | --- |
+| `lod0` | `default`, `slate` | the authored module | 60 m | high, mid |
+| `lod1` | `lod1`, `slate.lod1` | [`lod.py`](levels-of-detail.md#recipe)'s edge collapse to 45 % | 150 m | high, mid, low |
+| `lod2` | `lod2`, `slate.lod2` | relief card, baked | 300 m | high, mid, low |
+| `lod3` | `lod3`, `slate.lod3` | flat card, baked | 600 m | high, mid, low |
+| `impostor` | `outpost.kit.impostor-<composition>`, `default` and `slate` | the layout's block, baked | beyond | high, mid, low |
+
+The low tier never draws `lod0`. Every module switches at the same distances as its layout, so a consumer that selects per module sees each building switch as one.
+
+- **lod1** is a collapse of LOD0 that keeps the textured materials (the wear masks still apply). A collapse cannot take the timber-framed modules further and keep their shape: their plaster panels are open sheets and their timbers separate boxes, and at 20 % the roof courses fall apart (IoU 0.59).
+- **lod2 and lod3** are cards the recipe builds from each module's frame and observations (`far_cards`; no remeshing):
+  - Walls: the slab with its window or doorway. lod2 sets the plaster back 4 cm and stands the plinth, head rail, top plate and posts proud of it, with the shutters and sill, or the threshold and door posts.
+  - Roofs: the slopes, fascias and soffits. lod2 steps each slope in four courses under a ridge cap.
+  - Gables: the triangle. lod2 adds the rafters, collar and king post.
+  - The chimney: stepped boxes in lod2, a tapered box in lod3.
+  - The hearth: its block with the fireplace's mouth.
+  - The door, the corner: lod2 boxes, and their chains end there.
+
+  One run (`far-levels`) bakes every card's albedo (Cycles) from its own module onto one shared 1024 px page, material `outpost-far`. Every far module then draws with one material.
+- **The impostor** of each layout is built analytically from its footprint, the roof's measured ridge and eaves, and the chimney (`impostor_shape`), in 32 triangles: four walls, a gable triangle under each verge, the two slopes with fascias and soffits, and the chimney as a tapered box. Every face but the slopes carries a 512 px Cycles bake of the layout, material `outpost-impostor-<composition>`. The bake never sees the roof run's roofing, so `default` (shingle) and `slate` share that page. The slopes take the kit's tiled `shingle` or `slate` material.
+- **Collision** stays per module, as before. No level carries proxies.
+
+| Layout | lod0 | lod1 | lod2 | lod3 | impostor | Silhouette IoU at the switches |
+| --- | --- | --- | --- | --- | --- | --- |
+| `house` | 10,700 | 4,788 (44.8 %) | 1,134 (10.6 %) | 466 (4.4 %) | 32 | 0.997, 0.986, 0.956, 0.982 |
+| `smithy` | 9,736 | 4,354 (44.7 %) | 1,014 (10.4 %) | 408 (4.2 %) | 32 | 0.996, 0.977, 0.955, 0.953 |
+| `farmhouse` | 12,110 | 5,424 (44.8 %) | 1,290 (10.7 %) | 510 (4.2 %) | 32 | 0.996, 0.985, 0.972, 0.985 |
+
+Module levels, in triangles (lod0 / lod1 / lod2 / lod3): `wall` 384 / 172 / 28 / 10, `wall-half` 276 / 124 / 28 / 10, `wall-window` 650 / 292 / 74 / 34, `wall-door` 572 / 256 / 74 / 36, `wall-hearth` 948 / 426 / 98 / 42, `partition-door` 712 / 320 / 88 / 28, `gable` and `gable-wide` 250 / 111 / 28 / 8, `roof` 350 / 156 / 42 / 12, `roof-half` 302 / 134 / 42 / 12, `roof-wide` 366 / 164 / 42 / 12, `roof-verge` 366 / 164 / 40 / 10, `roof-wide-verge` 390 / 174 / 40 / 10, `chimney` 232 / 104 / 36 / 10, `door` 156 / 70 / 12, `corner` 88 / 38 / 10. The footings are irreducible (at most 64 triangles) and have `lod0` alone.
+
+[`review/outpost-kit/levels.jpg`](../review/outpost-kit/levels.jpg): the house, smithy and farmhouse (rows) at lod0, lod1, lod2, lod3 and the impostor (columns), from a local build.
+
+![The three layouts at every level](../review/outpost-kit/levels.jpg)
+
 ## Look and materials
 
 The kit uses five tileable PBR texture sets of 512 px each: colour (sRGB), normal (OpenGL, +Y up) and ORM (occlusion, roughness, metallic).
@@ -167,15 +225,15 @@ Geometry is not meshopt-compressed (`EXT_meshopt_compression`): mmorpg's native 
 
 **Determinism:** there is no randomness. Variation comes from SHA-256 of fixed keys, and the textures come from numpy's legacy `RandomState`.
 
-## Descriptor `outpost-kit-descriptor-v1`
+## Descriptor `outpost-kit-descriptor-v2`
 
-The descriptor is canonical JSON and the `outpost-descriptor` attachment of `outpost.kit.wall`. Its schema is [`schemas/outpost-kit-descriptor-v1.schema.json`](../schemas/outpost-kit-descriptor-v1.schema.json).
+The descriptor is canonical JSON and the `outpost-descriptor` attachment of `outpost.kit.wall`. Its schema is [`schemas/outpost-kit-descriptor-v2.schema.json`](../schemas/outpost-kit-descriptor-v2.schema.json). v2 (#992) is v1 plus the levels of detail and the footings; every v1 field keeps its meaning, and the published v1 schema stays as it was. No consumer checks the `schema` string (mmorpg reads bundle entries, worldgen `compositions[].items`).
 
 | Field | Meaning |
 | --- | --- |
 | `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"outpost-kit-descriptor-v1"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"module-anchor"` (see [Grid and frames](#grid-and-frames)) |
 | `grid` | `{ module: 2, halfModule: 1, wallHeight: 3.6, wallThickness: 0.32, plinthHeight: 0.5, span: 6, pitchDegrees: 30, eaveOverhang: 0.35, vergeOverhang: 0.3 }` |
-| `assets[]` | Sorted by `key`. Each has `key`, `role`, `category` (`wall`, `door`, `corner`, `roof` or `chimney`), `parentName`, `triangles`, `footprint`, measured `bounds` and `collisionProxies`. |
+| `assets[]` | Sorted by `key`. Each has `key`, `role`, `category` (`wall`, `door`, `corner`, `roof`, `chimney`, `foundation`, `steps` or `impostor`), `parentName`, `triangles`, `footprint`, measured `bounds` and `collisionProxies` (none on an impostor). Every module and footing also has `levels`: `{ level, variant, triangles }` from `lod0` on ([Levels of detail](#levels-of-detail)). |
 | `assets[].module` | Wall modules: `{ width, height, depth }`. |
 | `assets[].window` | `wall-window`: the glazed opening, its sill height and its box from the glass to the outer face. |
 | `assets[].doorway` | `wall-door`: `{ center, width, height, depth, min, max }`, the clear opening. No geometry and no proxy enters it. |
@@ -184,7 +242,11 @@ The descriptor is canonical JSON and the `outpost-descriptor` attachment of `out
 | `assets[].roof` | Roof modules: `span`, `pitchDegrees`, `eaveOverhang`, `length`, `wallTop`, `ridgeTop`, `eaveHeight` (and `vergeOverhang` on the verge). |
 | `assets[].variants` | Roof modules: `default` (shingle) and `slate`, with the same geometry. |
 | `assets[].smoke` | `chimney`: the `smoke` node and its position. |
-| `compositions` | `house`, `smithy` and `farmhouse`: `{ footprint, items[] }` (above). |
+| `compositions` | `house`, `smithy` and `farmhouse`: `{ footprint, items[], foundations[], steps[], lodChain, itemLevels, impostor }` ([Compositions](#compositions), [Slope footings](#slope-footings), [Levels of detail](#levels-of-detail)). |
+| `assets[].footing`, `assets[].steps` | Socles: `{ kind, height, projection, chamfer }`; steps: `{ treads, rise, going, width, drop, front }`. |
+| `assets[].impostor` | Impostors: `{ composition, texture, material }`; their `variants` are `default` (shingle) and `slate`. |
+| `footings` | `{ foundationHeights, socleProjection, socleChamfer, stepTreads, stepRise, stepGoing, stepWidth }`. |
+| `lodPolicy` | The kit LOD policy (kit-lod-chain-v1) every `lodChain` follows. |
 
 `collisionProxies` are axis-aligned boxes `{ name, tag, center, size }` in the module's frame:
 
@@ -196,22 +258,25 @@ The doorway's jamb and lintel boxes keep the opening free. The mmorpg keeps its 
 
 ## Release
 
-The bundle is distributed as the rolling `outpost-kit` GitHub release, whose assets are replaced in place. A consumer pins the release, the tar sha256 and its own copy of `export.ref.json` ([asset-bundles.md](asset-bundles.md#release-distribution-and-consumer-pinning)). It reads each module with `readAssetBundleGltf(dir, manifest, "outpost.kit.<part>", "default" | "slate")` and the descriptor with `readAssetBundleAttachment(dir, manifest, "outpost.kit.wall", "default", "outpost-descriptor")`. CI publishes it when a change to its recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)).
+The bundle is distributed as the rolling `outpost-kit` GitHub release, whose assets are replaced in place. A consumer pins the release, the tar sha256 and its own copy of `export.ref.json` ([asset-bundles.md](asset-bundles.md#release-distribution-and-consumer-pinning)). It reads each module with `readAssetBundleGltf(dir, manifest, "outpost.kit.<part>", "default" | "slate")`, a level with its variant (`lod2`, `slate.lod2`) and the descriptor with `readAssetBundleAttachment(dir, manifest, "outpost.kit.wall", "default", "outpost-descriptor")`. CI publishes it when a change to its recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)).
 
 ## Tests
 
-`test/blender/kits/outpost-kit.test.ts` runs in the hosted `blender-script` job. It checks:
+`test/blender/outpost-kit/outpost-kit.test.ts` runs in the hosted `blender-script` job, in its own suite (`outpost-kit`, its LFS input the authored `.blend`). It checks:
 
-- the tar and the bundle verify, with `default` entries for all sixteen modules, `slate` entries for the five roof modules and the `wear-masks` entry;
+- the tar and the bundle verify, with an entry for every module variant and its levels, every footing, both variants of each impostor and the `wear-masks` entry;
 - the descriptor conforms to the schema;
-- there are exactly 20 KTX2 resources (15 maps and 5 wear masks) and no PNG, and the wear-mask entry has one `outpost-wear-<texture>` material per texture;
-- every module stays within its triangle budget (`OUTPOST_TRIANGLE_BUDGET`);
+- there are exactly 24 KTX2 resources (15 maps, 5 wear masks, 3 impostor pages and the far page) and no PNG, and the wear-mask entry has one `outpost-wear-<texture>` material per texture;
+- every module stays within its triangle budget (`OUTPOST_TRIANGLE_BUDGET`), every footing within 64;
 - the wall modules span their 2 m or 1 m module and stay within the wall thickness;
 - no vertex and no proxy reaches into the doorway, and the closed leaf fits it;
 - the roof variants share their geometry, and the chimney clears the ridge;
 - in both compositions, every item is a bundle entry and the walls fill every footprint edge, facing outwards;
 - the door is mounted at its doorway on the +Z side, except in the farmhouse, whose doorway is open;
-- the farmhouse uses the wide gable and roof, its hearth stands in front of the chimney, its partition spans between the eave walls with a doorway a figure fits through, and the chimney clears the wide ridge.
+- the farmhouse uses the wide gable and roof, its hearth stands in front of the chimney, its partition spans between the eave walls with a doorway a figure fits through, and the chimney clears the wide ridge;
+- every module's levels halve, the slate levels match the shingle ones, the far cards use `outpost-far`, and the footings have `lod0` alone;
+- every composition's chain meets the policy, runs lod0 to lod3 to an impostor of at most 32 triangles, never puts lod0 on the low tier, and each level's triangles are its items' levels';
+- the socles reach their heights under their module, corner and chimney, the steps drop 0.25 m a tread within the threshold's width, and each composition's socles fill its footprint edges with the steps at its doorway.
 
 Without `BLENDER_TESTS=1` and `ASSET_TOOLING_BLENDER` it skips.
 

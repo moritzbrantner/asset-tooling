@@ -23,7 +23,7 @@ The [undead crypt kit](docs/crypt-kit.md) is a scripted Blender recipe for ARPG'
 
 The [sunken shrine and cave kit](docs/shrine-kit.md) is a scripted Blender recipe for the MMORPG's Sunken Shrine in Stillwater Lake: 4 m limestone wall and arch modules with a carved fish-and-wave frieze, fluted pillars, a relic altar, joinable cave tunnel modules, a wider air-pocket room and props.
 
-The [Greyhaven Outpost building kit](docs/outpost-kit.md) is a scripted Blender recipe for the MMORPG's Outpost house and smithy exteriors: 2 m timber-frame wall modules with windows and a doorway, a hinged plank door, corner posts, a gable, shingle or slate roof sections and a chimney, with compositions for the house and smithy footprints.
+The [Greyhaven Outpost building kit](docs/outpost-kit.md) is a scripted Blender recipe for the MMORPG's Outpost house and smithy exteriors: 2 m timber-frame wall modules with windows and a doorway, a hinged plank door, corner posts, a gable, shingle or slate roof sections and a chimney, with compositions for the house, smithy and farmhouse footprints. Slope footings (socles to 4 m and door steps) and a level-of-detail chain per layout down to a baked block impostor (#992) let it stand on hillsides and far away.
 
 The [woodland bushes](docs/woodland-bushes.md) are six dark woodland-edge shrubs for the MMORPG, in two shapes each, on one leaf atlas.
 

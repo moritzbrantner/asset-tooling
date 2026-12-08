@@ -12,7 +12,7 @@ The switch distances are hints. Each consumer chooses its own selection and cull
 
 ## Kit LOD policy
 
-[#960](https://github.com/moritzbrantner/asset-tooling/issues/960): every kit piece a game draws in numbers ships a declared chain, so consumers can pick levels per hardware tier. The policy is [`src/kit-lod-policy.ts`](../src/kit-lod-policy.ts) and the descriptor format is [`schemas/kit-lod-chain-v1.schema.json`](../schemas/kit-lod-chain-v1.schema.json). A kit adopts it one kit at a time ([kit standard](kit-standard.md#one-issue-one-kit)); the Greyhaven nature bundle is the first ([its chain](greyhaven-nature-bundle.md#lod-chain)) and the monuments the second ([their levels](monuments.md#levels-of-detail), #975).
+[#960](https://github.com/moritzbrantner/asset-tooling/issues/960): every kit piece a game draws in numbers ships a declared chain, so consumers can pick levels per hardware tier. The policy is [`src/kit-lod-policy.ts`](../src/kit-lod-policy.ts) and the descriptor format is [`schemas/kit-lod-chain-v1.schema.json`](../schemas/kit-lod-chain-v1.schema.json). A kit adopts it one kit at a time ([kit standard](kit-standard.md#one-issue-one-kit)); the Greyhaven nature bundle is the first ([its chain](greyhaven-nature-bundle.md#lod-chain)) the monuments the second ([their levels](monuments.md#levels-of-detail), #975), and the Outpost building kit chains each module and each building layout down to a block impostor ([its levels](outpost-kit.md#levels-of-detail), #992).
 
 | Level | Triangles (share of LOD0) | Accepted | Drawn by tiers |
 | --- | --- | --- | --- |
