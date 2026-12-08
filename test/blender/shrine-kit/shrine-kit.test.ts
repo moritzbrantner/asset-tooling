@@ -11,14 +11,14 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import type { Document } from "@gltf-transform/core";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { SHRINE_DESCRIPTOR_ATTACHMENT, SHRINE_DESCRIPTOR_SCHEMA, SHRINE_MASONRY, SHRINE_MASONRY_MATERIAL, SHRINE_PARTS, SHRINE_RELEASE, buildShrineKit, createShrineAssetSpec, shrineKey } from "../../../scripts/build-shrine-kit.ts";
+import { SHRINE_DESCRIPTOR_ATTACHMENT, SHRINE_DESCRIPTOR_SCHEMA, SHRINE_MASONRY, SHRINE_MASONRY_MATERIAL, SHRINE_PARTS, SHRINE_RELEASE, SHRINE_SURFACE_DETAIL, buildShrineKit, createShrineAssetSpec, shrineKey } from "../../../scripts/build-shrine-kit.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { KIT_LOD_POLICY, checkLodChain } from "../../../src/kit-lod-policy.js";
 
 type Box = { min: number[]; max: number[] };
 const overlaps = (a: Box, b: Box, epsilon = 1e-6) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - epsilon && b.min[k]! < a.max[k]! - epsilon);
 const proxyBox = (p: { center: number[]; size: number[] }): Box => ({ min: p.center.map((c, k) => c - p.size[k]! / 2), max: p.center.map((c, k) => c + p.size[k]! / 2) });
-const schemaUrl = new URL("../../../schemas/shrine-kit-descriptor-v2.schema.json", import.meta.url);
+const schemaUrl = new URL("../../../schemas/shrine-kit-descriptor-v3.schema.json", import.meta.url);
 
 /** The subset of JSON Schema the descriptor schema uses: const, enum, type, required, additionalProperties, items, $ref. */
 function conforms(schema: any, value: any, root: any, at = "$"): string[] {
@@ -75,12 +75,12 @@ test("the shrine spec runs the packaged recipe with exactly one module", () => {
   assert.equal(SHRINE_RELEASE, "shrine-kit", "one rolling release, never numbered");
 });
 
-test("the shrine-kit-descriptor-v2 schema names the descriptor and its keys", async () => {
+test("the shrine-kit-descriptor-v3 schema names the descriptor and its keys", async () => {
   const schema = JSON.parse(await readFile(schemaUrl, "utf8"));
   assert.equal(schema.properties.schema.const, SHRINE_DESCRIPTOR_SCHEMA);
   const key = new RegExp(schema.$defs.asset.properties.key.pattern);
   for (const part of SHRINE_PARTS) assert.ok(key.test(shrineKey(part)), part);
-  assert.ok(conforms(schema, { schema: "shrine-kit-descriptor-v2" }, schema).length > 0, "an incomplete descriptor is rejected");
+  assert.ok(conforms(schema, { schema: "shrine-kit-descriptor-v3" }, schema).length > 0, "an incomplete descriptor is rejected");
 });
 
 test("the shrine recipe builds a verified bundle with an open arch, open cave passages that join, a lit relic altar and shared textures", {
@@ -96,6 +96,20 @@ test("the shrine recipe builds a verified bundle with an open arch, open cave pa
     const schema = JSON.parse(await readFile(schemaUrl, "utf8"));
     assert.deepEqual(conforms(schema, d, schema), []);
     const asset = Object.fromEntries(d.assets.map((a: any) => [a.role, a]));
+    // Shader surface detail (#1007): every stone material names its detail map and scale, the masonry, limestone and
+    // mortar their moss by COLOR_0's alpha, which every level of a mossed module carries.
+    assert.deepEqual(Object.keys(d.surfaceDetail.materials).sort(), Object.keys(SHRINE_SURFACE_DETAIL.materials).sort());
+    for (const [name, fields] of Object.entries(d.surfaceDetail.materials) as [string, any][]) {
+      assert.ok(fields.detailNormal.uvScale > 0 && fields.detailNormal.key.startsWith("surface-detail."), `${name} has a detail normal`);
+      assert.equal(fields.moss?.mask, SHRINE_SURFACE_DETAIL.materials[name]!.moss ? "vertexColor.a" : undefined, `${name}'s moss mask`);
+    }
+    for (const level of Object.values(built.levels.wall)) for (const mesh of level.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+      const colour = primitive.getAttribute("COLOR_0")!;
+      assert.equal(colour.getType(), "VEC4");
+      const alpha = Array.from({ length: colour.getCount() }, (_, i) => colour.getElement(i, [0, 0, 0, 0])[3]!);
+      assert.ok(Math.min(...alpha) >= 0 && Math.max(...alpha) <= 1 && Math.max(...alpha) - Math.min(...alpha) > 0.1, "the wall's moss mask varies");
+    }
+    assert.ok(asset.wall.surfaceDetail["shrine-stone"].uvScale > 0, "the wall carries its own uvScale");
 
     // Three limestone, three cave-rock and three masonry-page textures, as KTX2 and each stored once for every module that uses it.
     const textures = (await readdir(path.join(built.bundleDir, "resources"))).filter((name) => /\.(ktx2|png|jpe?g)$/.test(name));
