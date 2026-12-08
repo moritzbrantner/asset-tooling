@@ -106,7 +106,8 @@ def level(count, span, angle, length, radius, bend, lift, sides, segs):
 # a share of the height times the ``profile``'s radius shares from base to top, seeded ``lobes``), its ``attractors``
 # (denser towards the surface by ``shell``), the space colonization (``step``, ``influence`` and ``kill`` in metres,
 # ``tropism`` up or, below 0, drooping, ``inertia`` the apical dominance), the share of the first level's limbs grown
-# as a scaffold first, the pipe model's ``tip`` radius, exponent and ``taper`` per node, the thinnest bark (``tube``,
+# as a scaffold first, the pipe model's ``tip`` radius, exponent and ``taper`` per node (oak and beech set
+# ``balancePipes`` to calibrate taper surplus in pipe-power space rather than remapping every radius), the thinnest bark (``tube``,
 # m radius: since #1020 just above ``tip``, so every shoot is bark nearly to its end and no cluster floats; the
 # skeleton is coarse enough to afford it) and the shoots that carry cards (``foliage``), the cards (count, edge range
 # in m, growing by ``inner`` towards the crown's heart, the darkest ``cull`` share dropped (``cull_hidden``), how much
@@ -132,28 +133,28 @@ PIECES = {
     "oak": {
         "height": 12.0, "trunk": (3.4, 0.46, 0.05, 0.12, 12, 6), "leader": False, "seed": 5681,
         "levels": [level(5, (0.86, 1.0), (58, 72), (1.9, 2.2), 0.58, 0.3, 0.14, 9, 6)],
-        "grow": grown(base=0.3, radius=0.68, scaffold=0.45, profile=[(0.0, 0.45), (0.25, 0.95), (0.45, 1.0), (0.7, 0.85), (0.9, 0.5), (1.0, 0.0)],
+        "grow": grown(base=0.3, radius=0.68, scaffold=0.45, balancePipes=True, profile=[(0.0, 0.45), (0.25, 0.95), (0.45, 1.0), (0.7, 0.85), (0.9, 0.5), (1.0, 0.0)],
                       lobes=0.18, foliage=0.045, cards=1250, leaf="oak", shade="#1f3d18", sun="#6c923e"),
         "bark": ("furrowed", "#6f655a"),
     },
     "oak-young": {
         "height": 7.0, "trunk": (2.0, 0.17, 0.04, 0.15, 9, 5), "leader": False, "seed": 5682,
         "levels": [level(3, (0.85, 1.0), (40, 56), (1.6, 1.9), 0.62, 0.32, 0.15, 7, 5)],
-        "grow": grown(base=0.25, radius=0.42, scaffold=0.4, attractors=520, step=0.45, influence=2.2, kill=0.8, foliage=0.032,
+        "grow": grown(base=0.25, radius=0.42, scaffold=0.4, balancePipes=True, attractors=520, step=0.45, influence=2.2, kill=0.8, foliage=0.032,
                       cards=730, card=(0.5, 0.8), leaf="oak", shade="#22421c", sun="#709542", hull=200),
         "bark": ("furrowed", "#77695b"),
     },
     "beech": {
         "height": 16.0, "trunk": (6.4, 0.4, 0.02, 0.04, 12, 6), "leader": False, "seed": 5683,
         "levels": [level(4, (0.9, 1.0), (22, 34), (1.25, 1.45), 0.62, 0.16, 0.05, 9, 6)],
-        "grow": grown(base=0.42, radius=0.38, scaffold=0.4, tropism=0.12, profile=[(0.0, 0.3), (0.2, 0.85), (0.45, 1.0), (0.75, 0.85), (0.92, 0.5), (1.0, 0.0)],
+        "grow": grown(base=0.42, radius=0.38, scaffold=0.4, balancePipes=True, tropism=0.12, profile=[(0.0, 0.3), (0.2, 0.85), (0.45, 1.0), (0.75, 0.85), (0.92, 0.5), (1.0, 0.0)],
                       leaf="beech", shade="#1d4319", sun="#7aa646"),
         "bark": ("beech", "#8e9089"),
     },
     "beech-young": {
         "height": 8.0, "trunk": (7.4, 0.11, 0.01, 0.05, 8, 7), "leader": True, "seed": 5684,
         "levels": [level(9, (0.18, 0.92), (68, 80), (0.3, 0.4), 0.5, 0.18, 0.04, 5, 3)],
-        "grow": grown(base=0.08, radius=0.33, profile=[(0.0, 0.5), (0.2, 1.0), (0.6, 0.75), (1.0, 0.0)], attractors=450, step=0.42,
+        "grow": grown(base=0.08, radius=0.33, balancePipes=True, profile=[(0.0, 0.5), (0.2, 1.0), (0.6, 0.75), (1.0, 0.0)], attractors=450, step=0.42,
                       influence=2.0, kill=0.72, tropism=0.02, inertia=0.5, foliage=0.028, cards=650, card=(0.5, 0.75),
                       leaf="beech", shade="#21481c", sun="#7da847", hull=200),
         "bark": ("beech", "#8f928a"),
@@ -1082,16 +1083,47 @@ def colonize(nodes, points, g):
 
 
 def pipe_radii(nodes, spec, g):
-    """Radii by the pipe model (a parent's radius^n is the sum of its children's), from ``tip`` at every shoot's end,
-    tapering by ``taper`` per node; then remapped in log space so the trunk's foot has the species' radius."""
+    """Pipe-model radii with a fixed tip and species foot (before fit_height's uniform scaling).
+
+    Oak and beech calibrate in pipe-power space: the terminal pipes are never rescaled, only the surplus
+    contributed by taper. Other species keep their previous calibration until reviewed (#1039).
+    """
     n, tip = g["pipe"], g["tip"]
     radii = [0.0] * len(nodes)
     for i in range(len(nodes) - 1, -1, -1):
         kids = nodes[i]["children"]
         radii[i] = tip if not kids else sum(radii[c] ** n for c in kids) ** (1 / n) + g["taper"]
     foot = spec["trunk"][1]
-    k = math.log(foot / tip) / math.log(max(radii[0], tip * 1.01) / tip)
-    return [tip * (r / tip) ** k for r in radii]
+    if not g.get("balancePipes", False):
+        k = math.log(foot / tip) / math.log(max(radii[0], tip * 1.01) / tip)
+        return [tip * (r / tip) ** k for r in radii]
+    if len(nodes) == 1:
+        return [foot]  # No downstream shoots; the only node is the foot.
+
+    # Shinozaki et al. (1964), https://doi.org/10.18960/seitai.14.3_97; Runions et al. (2007),
+    # https://doi.org/10.2312/NPH/NPH07/063-070. Terminal count proxies supported foliage, not measured leaf area.
+    # In generalized pipe units r**n, the terminal demand is additive at forks. The raw taper adds nonnegative
+    # surplus at each internal node. Rescale just that surplus by one nonnegative factor, preserving the local
+    # inequality r_parent**n >= sum(r_child**n), unlike raising every radius to a fitted logarithmic exponent.
+    minimum = [tip ** n] * len(nodes)
+    for i in range(len(nodes) - 1, -1, -1):
+        kids = nodes[i]["children"]
+        if kids:
+            minimum[i] = math.fsum(minimum[c] for c in kids)
+    target = foot ** n
+    if math.isclose(target, minimum[0], rel_tol=1e-12):
+        scale = 0.0
+    elif target < minimum[0]:
+        raise ValueError("tree foot cannot support its terminal pipes at the configured tip radius")
+    else:
+        surplus = radii[0] ** n - minimum[0]
+        if g["taper"] <= 0 or surplus <= 0:
+            raise ValueError("tree foot exceeds terminal demand without positive taper")
+        scale = (target - minimum[0]) / surplus
+    calibrated = [tip if not node["children"] else (required + scale * max(0.0, r ** n - required)) ** (1 / n)
+                  for node, r, required in zip(nodes, radii, minimum)]
+    calibrated[0] = foot
+    return calibrated
 
 
 def smooth(nodes, passes):
