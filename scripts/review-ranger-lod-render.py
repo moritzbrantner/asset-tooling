@@ -56,13 +56,20 @@ def world_points(meshes):
 
 
 def setup(scene):
-    for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES"):
+    # "workbench" in the job (or REVIEW_RENDER_ENGINE=workbench) draws solid studio-lit material colours: far cheaper
+    # on the GPU, enough for silhouettes and palettes (#1026).
+    workbench = (job.get("engine") or os.environ.get("REVIEW_RENDER_ENGINE", "")).lower() == "workbench"
+    for engine in (("BLENDER_WORKBENCH",) if workbench else ()) + ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "CYCLES"):
         try:
             scene.render.engine = engine
             break
         except TypeError:
             continue
-    if scene.render.engine == "CYCLES":
+    if scene.render.engine == "BLENDER_WORKBENCH":
+        scene.display.shading.light = "STUDIO"
+        scene.display.shading.color_type = "TEXTURE"
+        scene.display.render_aa = "16"
+    elif scene.render.engine == "CYCLES":
         scene.cycles.samples = 24
     else:
         scene.eevee.taa_render_samples = 16
