@@ -99,12 +99,14 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       const shapes = new Set(own.map((asset: any) => `${asset.footprint.width}x${asset.footprint.depth}x${asset.footprint.height}`));
       assert.equal(shapes.size, TREE_INDIVIDUALS, `${piece}: individuals differ`);
     }
-    // Grown crowns (#1015): twig cards with no opaque core at full detail or lod1, and the sky through every crown's body
-    // (rays through its inner part that cross cards but no leaf or branch).
-    for (const [part, observed] of Object.entries(built.lineage.observations as Record<string, any>)) {
-      if (observed.cardsBefore === undefined) continue;
+    // Grown crowns (#1015, #1020): twig cards with no opaque core at full detail or lod1, the sky through every crown's
+    // body (rays through its inner part that cross cards but no leaf or branch), and lod1 on fewer cards than full detail.
+    const observations = built.lineage.observations as Record<string, any>;
+    for (const [part, observed] of Object.entries(observations)) {
+      if (observed.cards === undefined) continue;
       assert.equal(observed.coreTriangles, undefined, `${part}: no crown core`);
       if (part.endsWith("#default")) assert.ok(observed.skyThrough >= 0.03, `${part}: sky through ${observed.skyThrough}`);
+      if (part.endsWith("#lod1")) assert.ok(observed.cards < observations[part.replace("#lod1", "#default")].cards / 2, `${part}: ${observed.cards} cards`);
     }
     const height = (piece: string) => descriptor.assets.find((asset: any) => asset.kind === piece).footprint.height;
     const width = (piece: string) => descriptor.assets.find((asset: any) => asset.kind === piece).footprint.width;

@@ -6,20 +6,23 @@ Each crowned tree is grown here (#1015), so every species has its own silhouette
   out by space colonization (Runions et al. 2007) towards seeded attractors in the species' crown envelope, denser
   near its surface, with tropism and apical dominance; radii follow the pipe model from a tip radius to the
   species' trunk;
-* every branch above the species' ``tube`` radius becomes a bark tube, with a root flare buried below the ground. Its
-  texture is one cell of a generated bark atlas: the catalogued CC0 Quaternius ``Bark_NormalTree`` image turned into a
-  greyscale, tileable furrowed cell (oak, alder, dead oak), plus generated smooth beech and white birch cells.
-  ``COLOR_0`` tints it per species, darkens the foot and the bark deep in the crown;
-* the thinner shoots carry twig-cluster cards, 0.3 to 0.95 m across, each along its shoot and turned outwards: two
-  cells per species in one generated atlas, twigs with leaves at their true size (oak about 10 cm, birch 5 cm), and
-  no opaque core behind them, so the sky shows through the crown and the branches inside it. Their normals bend
+* every branch, nearly to its tip, becomes a bark tube (thin ones with few sides), with a root flare buried below the
+  ground. Its texture is one cell of a generated bark atlas: the catalogued CC0 Quaternius ``Bark_NormalTree`` image
+  turned into a greyscale, tileable furrowed cell (oak, alder, dead oak), plus generated smooth beech and white birch
+  cells. ``COLOR_0`` tints it per species, darkens the foot and the bark deep in the crown;
+* the thinner shoots carry twig-cluster cards, 0.3 to about 1.3 m across (larger towards the crown's heart), each starting
+  on its shoot and lying mostly along the crown's surface, facing out: two dense cells per species in one generated
+  atlas, twigs with leaves at their true size (oak about 10 cm, birch 5 cm), each card cut to its cell's hexagonal
+  outline, and no opaque core behind them, so the sky shows through the crown and the branches inside it. The
+  darkest cards deep in the crown are dropped and the rest drawn outermost first (#1020). Their normals bend
   towards the crown envelope's (and a little towards their cluster's outside), so the crown shades as one volume, and
   ``COLOR_0`` holds each corner's light (rays through the cards and bark around it) from the species' shade to its sun
   colour, with a tint per twig cluster;
 * so the whole kit has two materials: the opaque bark atlas and the cut-out leaf atlas.
 
-``level`` picks the level of detail, built from the same skeleton in the same frame. ``1`` keeps a seeded third of the
-cards (grown so the crown keeps its coverage) and only the thicker bark, with half the sides and rings; ``2`` replaces
+``level`` picks the level of detail, built from the same skeleton in the same frame. ``1`` keeps a seeded share of the
+cards, the open ones more likely (grown so the crown keeps most of its coverage), and only the thicker bark, with
+half the sides and rings; ``2`` replaces
 the cards with ``nature_lod.py``'s coloured hull (the declared input ``lod``) over a core of the twig clusters, and
 keeps only the trunk and limbs, minus what the hull hides. The bare snag keeps its seeded random-walk skeleton (shared
 with ``greyhaven_pines.py``, ``greyhaven_old_growth.py`` and ``greyhaven_deadwood.py``), and its levels only thin its
@@ -89,13 +92,17 @@ def level(count, span, angle, length, radius, bend, lift, sides, segs):
 # (denser towards the surface by ``shell``), the space colonization (``step``, ``influence`` and ``kill`` in metres,
 # ``tropism`` up or, below 0, drooping, ``inertia`` the apical dominance), the share of the first level's limbs grown
 # as a scaffold first, the pipe model's ``tip`` radius, exponent and ``taper`` per node, the thinnest bark (``tube``,
-# m radius) and the shoots that carry cards (``foliage``), the cards (count, edge range in m, how much they turn
-# outwards, lift and roll, leaf kind) and the palette from shade to sun (sRGB).
+# m radius: since #1020 just above ``tip``, so every shoot is bark nearly to its end and no cluster floats; the
+# skeleton is coarse enough to afford it) and the shoots that carry cards (``foliage``), the cards (count, edge range
+# in m, growing by ``inner`` towards the crown's heart, the darkest ``cull`` share dropped (``cull_hidden``), how much
+# of their axis points outwards rather than along the crown's surface, lift and roll, the ``clumping`` field and its
+# wavelength as a share of the height, leaf kind) and the palette from shade to sun (sRGB).
 GROW = {
     "top": 0.95, "profile": [(0.0, 0.4), (0.3, 0.95), (0.5, 1.0), (0.75, 0.8), (0.92, 0.45), (1.0, 0.0)], "lobes": 0.16,
-    "attractors": 2400, "shell": 1.6, "step": 0.42, "influence": 2.6, "kill": 0.7, "tropism": 0.05, "inertia": 0.6,
-    "iterations": 160, "scaffold": 0.0, "tip": 0.006, "pipe": 2.3, "taper": 0.0015, "tube": 0.025, "foliage": 0.04,
-    "cards": 2500, "card": (0.6, 0.95), "outward": 0.6, "lift": 0.25, "roll": 0.9, "clumping": 0.55, "clumpSize": 0.2,
+    "attractors": 900, "shell": 1.6, "step": 0.6, "influence": 3.2, "kill": 1.1, "tropism": 0.05, "inertia": 0.6,
+    "iterations": 160, "scaffold": 0.0, "tip": 0.006, "pipe": 2.3, "taper": 0.0015, "tube": 0.008, "foliage": 0.04,
+    "cards": 1450, "card": (0.6, 0.95), "inner": 0.6, "cull": 0.12, "outward": 0.45, "lift": 0.25, "roll": 0.85, "clumping": 0.55,
+    "clumpSize": 0.2,
 }
 
 
@@ -111,45 +118,45 @@ PIECES = {
         "height": 12.0, "trunk": (3.4, 0.46, 0.05, 0.12, 12, 6), "leader": False, "seed": 5681,
         "levels": [level(5, (0.86, 1.0), (58, 72), (1.9, 2.2), 0.58, 0.3, 0.14, 9, 6)],
         "grow": grown(base=0.3, radius=0.68, scaffold=0.45, profile=[(0.0, 0.45), (0.25, 0.95), (0.45, 1.0), (0.7, 0.85), (0.9, 0.5), (1.0, 0.0)],
-                      lobes=0.18, tube=0.03, foliage=0.045, cards=2200, leaf="oak", shade="#1f3d16", sun="#7d8f33"),
+                      lobes=0.18, foliage=0.045, cards=1250, leaf="oak", shade="#1f3d18", sun="#6c923e"),
         "bark": ("furrowed", "#6f655a"),
     },
     "oak-young": {
         "height": 7.0, "trunk": (2.0, 0.17, 0.04, 0.15, 9, 5), "leader": False, "seed": 5682,
         "levels": [level(3, (0.85, 1.0), (40, 56), (1.6, 1.9), 0.62, 0.32, 0.15, 7, 5)],
-        "grow": grown(base=0.25, radius=0.42, scaffold=0.4, attractors=1300, step=0.32, influence=1.8, kill=0.5, tube=0.02, foliage=0.032,
-                      cards=1200, card=(0.5, 0.8), leaf="oak", shade="#22421a", sun="#82953a", hull=200),
+        "grow": grown(base=0.25, radius=0.42, scaffold=0.4, attractors=520, step=0.45, influence=2.2, kill=0.8, foliage=0.032,
+                      cards=730, card=(0.5, 0.8), leaf="oak", shade="#22421c", sun="#709542", hull=200),
         "bark": ("furrowed", "#77695b"),
     },
     "beech": {
         "height": 16.0, "trunk": (6.4, 0.4, 0.02, 0.04, 12, 6), "leader": False, "seed": 5683,
         "levels": [level(4, (0.9, 1.0), (22, 34), (1.25, 1.45), 0.62, 0.16, 0.05, 9, 6)],
         "grow": grown(base=0.42, radius=0.38, scaffold=0.4, tropism=0.12, profile=[(0.0, 0.3), (0.2, 0.85), (0.45, 1.0), (0.75, 0.85), (0.92, 0.5), (1.0, 0.0)],
-                      leaf="beech", shade="#1d4317", sun="#86a53a"),
+                      leaf="beech", shade="#1d4319", sun="#7aa646"),
         "bark": ("beech", "#8e9089"),
     },
     "beech-young": {
         "height": 8.0, "trunk": (7.4, 0.11, 0.01, 0.05, 8, 7), "leader": True, "seed": 5684,
         "levels": [level(9, (0.18, 0.92), (68, 80), (0.3, 0.4), 0.5, 0.18, 0.04, 5, 3)],
-        "grow": grown(base=0.08, radius=0.33, profile=[(0.0, 0.5), (0.2, 1.0), (0.6, 0.75), (1.0, 0.0)], attractors=1100, step=0.3,
-                      influence=1.6, kill=0.45, tropism=0.02, inertia=0.5, tube=0.018, foliage=0.028, cards=1100, card=(0.5, 0.75),
-                      leaf="beech", shade="#21481a", sun="#8aa83f", hull=200),
+        "grow": grown(base=0.08, radius=0.33, profile=[(0.0, 0.5), (0.2, 1.0), (0.6, 0.75), (1.0, 0.0)], attractors=450, step=0.42,
+                      influence=2.0, kill=0.72, tropism=0.02, inertia=0.5, foliage=0.028, cards=650, card=(0.5, 0.75),
+                      leaf="beech", shade="#21481c", sun="#7da847", hull=200),
         "bark": ("beech", "#8f928a"),
     },
     "birch": {
         "height": 13.0, "trunk": (12.2, 0.17, 0.03, 0.07, 9, 8), "leader": True, "seed": 5685,
         "levels": [level(15, (0.32, 0.96), (38, 55), (0.13, 0.2), 0.4, 0.22, -0.12, 4, 4)],
-        "grow": grown(base=0.27, radius=0.165, profile=[(0.0, 0.3), (0.3, 0.9), (0.55, 1.0), (0.8, 0.75), (1.0, 0.0)], attractors=1800,
-                      step=0.35, influence=2.0, kill=0.55, tropism=-0.12, inertia=0.45, tip=0.004, tube=0.012, foliage=0.024,
-                      cards=1800, card=(0.45, 0.7), lift=-0.65, leaf="birch", shade="#35511c", sun="#a7b54c"),
+        "grow": grown(base=0.27, radius=0.165, profile=[(0.0, 0.3), (0.3, 0.9), (0.55, 1.0), (0.8, 0.75), (1.0, 0.0)], attractors=700,
+                      step=0.5, influence=2.5, kill=0.9, tropism=-0.12, inertia=0.45, tip=0.004, tube=0.0055, foliage=0.024,
+                      cards=1300, card=(0.45, 0.7), lift=-0.65, leaf="birch", shade="#30501e", sun="#8db455"),
         "bark": ("birch", "#ecebe4"), "twigBark": ("furrowed", "#5a4540", 0.035),
     },
     "alder": {
         "height": 11.0, "trunk": (10.4, 0.22, 0.015, 0.03, 10, 8), "leader": True, "seed": 5686,
         "levels": [level(13, (0.2, 0.94), (64, 80), (0.24, 0.34), 0.4, 0.15, 0.02, 5, 3)],
-        "grow": grown(base=0.15, radius=0.235, profile=[(0.0, 0.6), (0.12, 1.0), (0.5, 0.65), (0.85, 0.28), (1.0, 0.0)], attractors=1800,
-                      step=0.36, influence=2.0, kill=0.55, inertia=0.5, tube=0.02, foliage=0.032, cards=2100, card=(0.5, 0.8),
-                      leaf="alder", shade="#142f14", sun="#4c6b2a"),
+        "grow": grown(base=0.15, radius=0.235, profile=[(0.0, 0.6), (0.12, 1.0), (0.5, 0.65), (0.85, 0.28), (1.0, 0.0)], attractors=700,
+                      step=0.5, influence=2.5, kill=0.9, inertia=0.5, foliage=0.032, cards=1350, card=(0.5, 0.8),
+                      leaf="alder", shade="#142f16", sun="#4c6b30"),
         "bark": ("furrowed", "#4d4a46"),
     },
     "dead-oak": {
@@ -162,27 +169,30 @@ PIECES = {
     "sapling": {
         "height": 2.6, "trunk": (2.3, 0.035, 0.03, 0.12, 6, 5), "leader": True, "seed": 5688,
         "levels": [level(4, (0.35, 0.85), (45, 60), (0.3, 0.38), 0.55, 0.25, 0.15, 4, 2)],
-        "grow": grown(base=0.22, radius=0.3, profile=[(0.0, 0.45), (0.35, 1.0), (0.7, 0.7), (1.0, 0.0)], attractors=420, step=0.16,
-                      influence=0.8, kill=0.22, inertia=0.5, tip=0.0025, tube=0.012, foliage=0.016, cards=200, card=(0.32, 0.48),
-                      leaf="beech", shade="#2a5320", sun="#94b04a", hull=60),
+        "grow": grown(base=0.22, radius=0.3, profile=[(0.0, 0.45), (0.35, 1.0), (0.7, 0.7), (1.0, 0.0)], attractors=170, step=0.22,
+                      influence=1.0, kill=0.35, inertia=0.5, tip=0.0025, tube=0.0035, foliage=0.016, cards=130, card=(0.32, 0.48),
+                      leaf="beech", shade="#2a5322", sun="#82ad4d", hull=50),
         "bark": ("beech", "#7a6f62"),
     },
 }
 # Level of detail of a bare snag: share of tube sides and rings, the thinnest branch kept (m radius), the deepest level.
 BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12, "maxLevel": 1}}
-# Level of detail of a grown tree: the thinnest bark as a multiple of the species' ``tube`` (for the trunk and leader,
-# ``trunk``), shares of tube sides and ring spacing, and (``lod2``) the deepest chain level kept. ``lod1`` keeps
-# ``keep`` of the cards, grown so the crown keeps its coverage; ``lod2`` swaps the cards for ``nature_lod.py``'s
+# Level of detail of a grown tree: the thinnest bark (m radius; ``None`` for the species' ``tube``, every shoot down
+# to its tip) and, for the trunk and leader, ``trunk``, shares of tube sides and ring spacing, and (``lod2``) the deepest
+# chain level kept. ``lod1`` keeps about ``keep`` of the cards, the open ones more likely, grown to ``area`` of full
+# detail's card area (#1020: a far crown is seen by its outside); ``lod2`` swaps the cards for ``nature_lod.py``'s
 # coloured hull (``LOD2``) over a metaball core (``LOD2_CORE`` faces) of the ``LOD2_CLUMPS`` largest twig clusters.
-GROWN_LODS = {0: {"tube": 1.0, "trunk": 1.0, "sides": 1.0, "rings": 1.0}, 1: {"tube": 2.4, "trunk": 1.0, "sides": 0.5, "rings": 0.5},
-              2: {"tube": 5.0, "trunk": 2.4, "sides": 0.4, "rings": 0.4, "maxLevel": 1}}
-GROWN_LOD1_CARDS = {"keep": 0.32, "grow": 0.92}
+GROWN_LODS = {0: {"tube": None, "trunk": None, "sides": 1.0, "rings": 1.0}, 1: {"tube": 0.045, "trunk": None, "sides": 0.5, "rings": 0.5},
+              2: {"tube": 0.12, "trunk": 0.05, "sides": 0.4, "rings": 0.4, "maxLevel": 1}}
+GROWN_LOD1_CARDS = {"keep": 0.3, "area": 0.6}
 LOD2 = {"hull": {"inflate": 1.0, "fit": 0.9, "hullTriangles": 260, "neighbours": 8, "coreShare": 0.35, "gain": 0.8, "underside": 0.65}}
 LOD2_CLUMPS, LOD2_CORE = 60, 380
 # Crown shading: light a card passes on, where on the shade-to-sun range a corner in no light and one in full light
 # sit (floor, floor + range), how far normals bend towards their own cluster's outside, and how much darker bark is
 # at the crown's heart.
 CARD_LIGHT, CROWN_FLOOR, CROWN_RANGE, CLUMP_NORMAL, BARK_SHADE = 0.45, 0.15, 0.62, 0.45, 0.35
+# The light under which a card among a crown's darkest ``cull`` share is dropped (``cull_hidden``).
+CULL_LIGHT = 0.5
 COLLISION_SIDES = 8
 COLLISION_TOP = 3.0  # metres: the trunk's collision tube stops here or at the first fork
 
@@ -1078,7 +1088,9 @@ def simplify(indices, nodes, radii, max_turn, max_length):
 
 
 def tube_sides(radius):
-    for least, sides in ((0.3, 12), (0.16, 9), (0.08, 7), (0.04, 5), (0.022, 4)):
+    """Tube sides for a branch this thick at its base (#1020: thin ones few, their smooth normals and the bark's
+    detail normals in the engine make up for the facets)."""
+    for least, sides in ((0.3, 10), (0.16, 8), (0.08, 6), (0.045, 4)):
         if radius >= least:
             return sides
     return 3
@@ -1101,8 +1113,9 @@ def tube_branches(tree, least, sides_share, ring_share, trunk_least):
         if len(indices) < 2 or radii[indices[1]] < least * 0.75 and index:
             continue
         base = radii[indices[1] if index else indices[0]]
-        long = 1.4 if base > 0.12 else 0.9
-        indices = simplify(indices, nodes, radii, 0.2 / ring_share, long / ring_share)
+        # Thin shoots keep fewer rings (#1020): their kinks matter less than their count.
+        long, turn = (1.4, 0.22) if base > 0.12 else (1.8, 0.32) if base > 0.04 else (2.4, 0.45)
+        indices = simplify(indices, nodes, radii, turn / ring_share, long / ring_share)
         points = [nodes[i]["p"].copy() for i in indices]
         rad = [radii[i] for i in indices]
         if index:
@@ -1123,11 +1136,12 @@ def tube_branches(tree, least, sides_share, ring_share, trunk_least):
 # alpha ``TWIG_HALO`` (below the cut-out's 0.5, so it never shows up close) keeps the cluster whole in the far mips,
 # where averaging would otherwise drop sparse leaves under the cut-out and the crown would dissolve.
 TWIG_CELL, TWIG_TONE, TWIG_HALO = 0.7, 0.8, 0.35
+OUTLINE_SIDES = 6  # a card's outline (``twig_outline``)
 TWIGS = {
-    "oak": {"length": 0.105, "width": 0.62, "outline": "oak", "pattern": "tip", "spacing": 0.6, "spread": (30, 75), "twigs": 8, "reach": 0.36, "droop": 0.0},
-    "beech": {"length": 0.085, "width": 0.62, "outline": "beech", "pattern": "rank", "spacing": 0.42, "spread": (45, 75), "twigs": 8, "reach": 0.44, "droop": 0.0},
-    "birch": {"length": 0.055, "width": 0.75, "outline": "birch", "pattern": "rank", "spacing": 0.4, "spread": (30, 65), "twigs": 10, "reach": 0.42, "droop": -0.9},
-    "alder": {"length": 0.085, "width": 0.88, "outline": "alder", "pattern": "rank", "spacing": 0.48, "spread": (45, 80), "twigs": 8, "reach": 0.44, "droop": 0.0},
+    "oak": {"length": 0.105, "width": 0.62, "outline": "oak", "pattern": "tip", "spacing": 0.45, "spread": (30, 75), "twigs": 10, "reach": 0.33, "droop": 0.0, "twiglets": 3},
+    "beech": {"length": 0.085, "width": 0.62, "outline": "beech", "pattern": "rank", "spacing": 0.32, "spread": (45, 75), "twigs": 10, "reach": 0.44, "droop": 0.0, "twiglets": 3},
+    "birch": {"length": 0.055, "width": 0.75, "outline": "birch", "pattern": "rank", "spacing": 0.3, "spread": (30, 65), "twigs": 12, "reach": 0.42, "droop": -0.9, "twiglets": 3},
+    "alder": {"length": 0.085, "width": 0.88, "outline": "alder", "pattern": "rank", "spacing": 0.36, "spread": (45, 80), "twigs": 10, "reach": 0.44, "droop": 0.0, "twiglets": 3},
 }
 
 
@@ -1229,7 +1243,7 @@ def paint_twig(kind, n, rng):
             yield twig
 
     for twig in list(branch(stem, t["twigs"], 0.08, 0.88, t["reach"], (35, 62), 0.12)):
-        list(branch(twig, 2, 0.25, 0.85, 0.45 * sum(math.dist(a, b) for a, b in zip(twig, twig[1:])) / 0.4, (30, 55), 0.0))
+        list(branch(twig, t["twiglets"], 0.2, 0.9, 0.45 * sum(math.dist(a, b) for a, b in zip(twig, twig[1:])) / 0.4, (30, 55), 0.0))
     # Leaves from the base up, so the upper ones lie over the lower; the twigs go over their stalks last.
     leaf_len = scale
     for twig, end, start in twigs:
@@ -1277,6 +1291,17 @@ def box_blur(field, radius):
     return out
 
 
+CELL_PAINT = {}
+
+
+def cell_paint(name):
+    """A twig cell's painted tone and alpha (``paint_twig``, seeded by the cell), painted once per run."""
+    if name not in CELL_PAINT:
+        index = LEAF_CELLS.index(name)
+        CELL_PAINT[name] = paint_twig(name.rsplit("-", 1)[0], LEAF_ATLAS[0] // 4 - 2 * LEAF_GUTTER, random.Random(5690 + index))
+    return CELL_PAINT[name]
+
+
 def twig_atlas():
     """The cut-out atlas: two twig-cluster cells per leaf kind (``LEAF_CELLS``' layout), greyscale for ``COLOR_0``."""
     width, height = LEAF_ATLAS
@@ -1286,7 +1311,7 @@ def twig_atlas():
     pixels[:, :, :3] = 0.8
     for index, name in enumerate(LEAF_CELLS):
         row, col = divmod(index, 4)
-        tone, alpha = paint_twig(name.rsplit("-", 1)[0], inner, random.Random(5690 + index))
+        tone, alpha = cell_paint(name)
         y, x = row * size + LEAF_GUTTER, col * size + LEAF_GUTTER
         pixels[y:y + inner, x:x + inner, :3] = numpy.where(alpha > 0, tone, 0.8)[:, :, None]
         pixels[y:y + inner, x:x + inner, 3] = alpha
@@ -1297,9 +1322,39 @@ def twig_atlas():
     return image
 
 
+def twig_outline(name, sides=OUTLINE_SIDES):
+    """The card's outline for a twig cell (#1020): the ``sides``-gon of half-planes at even angles (the first facing
+    down, at the stem) hugging every pixel the cell paints, halo included, in the cell's own 0..1 (gutter included),
+    counter-clockwise from its bottom left. A card cut to it draws about a third fewer fragments than the square
+    cell, and nothing it shows is lost."""
+    _tone, alpha = cell_paint(name)
+    n = alpha.shape[0]
+    ys, xs = numpy.nonzero(alpha > 0)
+    pad = 1.0 / n
+    points = numpy.stack([(xs + 0.5) / n, (ys + 0.5) / n], 1)
+    angles = [-math.pi / 2 + k * math.tau / sides for k in range(sides)]
+    normals = numpy.array([[math.cos(a), math.sin(a)] for a in angles])
+    support = (points @ normals.T).max(0) + pad
+    cell = LEAF_ATLAS[0] // 4
+    outline = []
+    for k in range(sides):
+        a, b = k - 1, k  # the vertex between the previous half-plane and this one; k = 0 is the bottom left
+        u, v = numpy.linalg.solve(numpy.array([normals[a], normals[b]]), numpy.array([support[a], support[b]]))
+        u, v = min(1.0, max(0.0, u)), min(1.0, max(0.0, v))
+        outline.append(((LEAF_GUTTER + u * n) / cell, (LEAF_GUTTER + v * n) / cell))
+    return outline
+
+
+def cell_uv(name, u, v):
+    """A point of a twig cell (0..1 across it, gutter included) in the atlas."""
+    row, col = divmod(LEAF_CELLS.index(name), 4)
+    return ((col + u) / 4, (row + v) / 2)
+
+
 def place_cards(spec, tree, rng):
     """Twig-cluster cards on the thin shoots (below the bark's ``tube`` radius): each starts at its shoot, runs along
-    it, turned outwards from the crown and rolled a little, ``card`` metres across; the shoots' ends carry the most.
+    it, turned outwards from the crown and rolled a little, ``card`` metres across (larger inside the crown); the
+    shoots' ends carry the most.
     A seeded low-frequency field over the crown (``clumping``, with a wavelength of ``clumpSize`` times the height)
     gathers the cards into leaf masses with open gaps between them, as a real crown's are."""
     g, nodes, radii = spec["grow"], tree["nodes"], tree["radii"]
@@ -1327,7 +1382,12 @@ def place_cards(spec, tree, rng):
         for _ in range(count):
             out = envelope.normal(n["p"])
             jitter = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1))) * 0.35
-            up = (along + out * g["outward"] + Vector((0, 0, g["lift"])) + jitter).normalized()
+            # The card lies along the crown's surface and faces out (#1020): its axis is the shoot's direction (and
+            # lift) with all but ``outward`` of its part along the crown's normal taken off, so from outside, and from
+            # below, a card is seen nearly face-on and shows the most foliage for what it costs to draw.
+            axis = along + Vector((0, 0, g["lift"])) + jitter
+            up = axis - out * axis.dot(out) * (1 - g["outward"])
+            up = up.normalized() if up.length > 1e-3 else perpendicular(out)
             side = up.cross(out)
             if side.length < 1e-3:
                 side = perpendicular(up)
@@ -1335,10 +1395,17 @@ def place_cards(spec, tree, rng):
             roll = rng.uniform(-g["roll"], g["roll"])
             face = side.cross(up)
             side = (side * math.cos(roll) + face * math.sin(roll)).normalized()
-            size = rng.uniform(*g["card"])
-            base = n["p"] - up * size * 0.06
-            corners = [base - side * size / 2, base + side * size / 2, base + side * size / 2 + up * size, base - side * size / 2 + up * size]
-            cards.append({"corners": corners, "node": i, "cluster": owner.get(i, 0), "cell": f"{g['leaf']}-{rng.randint(1, 2)}"})
+            # Larger cards towards the crown's inside (``inner``), where they are seen only through gaps (#1020).
+            size = rng.uniform(*g["card"]) * (1 + g["inner"] * envelope.depth(n["p"]))
+            # Along the shoot's last step, so the cards of one shoot spread out instead of stacking on its node.
+            base = nodes[n["parent"]]["p"].lerp(n["p"], rng.uniform(0.35, 1.0)) - up * size * 0.06
+            cell = f"{g['leaf']}-{rng.randint(1, 2)}"
+            # The card is its cell's outline (``twig_outline``) on the plane of ``side`` and ``up``, its stem at ``base``.
+            origin, across, along_up = base - side * size / 2, side * size, up * size
+            outline = twig_outline(cell)
+            cards.append({"corners": [origin + across * u + along_up * v for u, v in outline],
+                          "uvs": [cell_uv(cell, u, v) for u, v in outline], "frame": (origin, across, along_up),
+                          "node": i, "cluster": owner.get(i, 0), "cell": cell})
     return cards
 
 
@@ -1370,7 +1437,7 @@ def crown_occlusion(cards, bark, rng, rays=12, reach=3.0):
     for index, card in enumerate(cards):
         base = len(verts)
         verts += [tuple(c) for c in card["corners"]]
-        polys.append((base, base + 1, base + 2, base + 3))
+        polys.append(tuple(range(base, base + len(card["corners"]))))
         card_of.append(index)
     solid = len(polys)
     if bark is not None:
@@ -1414,6 +1481,35 @@ def crown_occlusion(cards, bark, rng, rays=12, reach=3.0):
     return out
 
 
+def exposure(light):
+    """A card's mean light over its corners (``crown_occlusion``'s share of open sky)."""
+    return sum(light) / len(light)
+
+
+def cull_hidden(cards, light, share):
+    """The cards worth drawing, outermost first (#1020): the darkest ``share`` of a crown's cards, if the occlusion
+    rays also find them under half lit, lie deep behind its other cards from every side, so they would only cost
+    overdraw; the rest are ordered by how open they are, so a crown's outside comes first in its mesh and the depth
+    test drops much of what lies behind it. Returns the kept cards and their light."""
+    ranked = sorted(zip(cards, light), key=lambda item: -exposure(item[1]))
+    keep = len(ranked) - int(len(ranked) * share)
+    kept = ranked[:keep] + [item for item in ranked[keep:] if exposure(item[1]) >= CULL_LIGHT]
+    return [card for card, _seen in kept], [seen for _card, seen in kept]
+
+
+def lod1_cards(cards, light, rng):
+    """``lod1``'s cards: about ``keep`` of them, the open ones more likely (a far crown is seen by its outside), each
+    grown about its centre so they cover ``area`` of full detail's card area; their light, normals and colour stay."""
+    mean = sum(exposure(seen) for seen in light) / max(1, len(light))
+    keep, grow = GROWN_LOD1_CARDS["keep"], math.sqrt(GROWN_LOD1_CARDS["area"] / GROWN_LOD1_CARDS["keep"])
+    out = []
+    for card, seen in zip(cards, light):
+        if rng.random() < keep * exposure(seen) / max(1e-6, mean):
+            centre = sum(card["corners"], Vector()) / len(card["corners"])
+            out.append(dict(card, corners=[centre + (c - centre) * grow for c in card["corners"]]))
+    return out
+
+
 def crown_colours(spec, tree, cards, light, rng):
     """Each corner's ``COLOR_0``: the species' shade colour where little light gets in, its sun colour where it is
     open, a little lighter towards the top of the crown; each twig cluster (the shoot's chain) its own tint."""
@@ -1448,11 +1544,10 @@ def sky_through(cards, bark, image, grid=48, inner=0.6):
     verts, polys, frames = [], [], []
     for card in cards:
         base = len(verts)
-        c0, c1, _c2, c3 = card["corners"]
         verts += [tuple(c) for c in card["corners"]]
-        polys.append((base, base + 1, base + 2, base + 3))
-        uv = leaf_cell_uvs(card["cell"])
-        frames.append((c0, c1 - c0, c3 - c0, uv[0], (uv[1][0] - uv[0][0], uv[3][1] - uv[0][1])))
+        polys.append(tuple(range(base, base + len(card["corners"]))))
+        origin, across, along_up = card["frame"]
+        frames.append((origin, across, along_up, cell_uv(card["cell"], 0, 0), (0.25, 0.5)))
     solid = len(polys)
     for poly in bark.polygons:
         base = len(verts)
@@ -1504,7 +1599,7 @@ def card_normals(tree, cards):
     centres = {}
     for card in cards:
         total, count = centres.get(card["cluster"], (Vector(), 0))
-        centres[card["cluster"]] = (total + sum(card["corners"], Vector()) / 4, count + 1)
+        centres[card["cluster"]] = (total + sum(card["corners"], Vector()) / len(card["corners"]), count + 1)
     centres = {k: total / count for k, (total, count) in centres.items()}
     envelope = tree["envelope"]
     for card in cards:
@@ -1523,8 +1618,8 @@ def card_mesh(cards, leaf_mat):
         verts += [tuple(c) for c in card["corners"]]
         normals += [tuple(n) for n in card["normals"]]
         colours += card["colours"]
-        uvs += leaf_cell_uvs(card["cell"])
-        faces.append((base, base + 1, base + 2, base + 3))
+        uvs += card["uvs"]
+        faces.append(tuple(range(base, base + len(card["corners"]))))
     mesh = bpy.data.meshes.new("crown_leaves")
     mesh.from_pydata(verts, [], faces)
     uv_layer = mesh.uv_layers.new(name="UVMap")
@@ -1586,7 +1681,7 @@ def lod2_core(spec, tree, cards, collection, material):
     coloured with the species' shade, which shows between the cards."""
     clusters = {}
     for card in cards:
-        clusters.setdefault(card["cluster"], []).append(sum(card["corners"], Vector()) / 4)
+        clusters.setdefault(card["cluster"], []).append(sum(card["corners"], Vector()) / len(card["corners"]))
     clumps = []
     for centres in clusters.values():
         mid = sum(centres, Vector()) / len(centres)
@@ -1617,7 +1712,7 @@ def build_grown(piece, spec, lod_level, collection, inputs, individual):
     observations = {"recipe": RECIPE, "piece": piece, "individual": individual, "level": lod_level, "seed": spec["seed"],
                     "height": round(spec["height"], 3), "nodes": len(tree["nodes"]), "branches": len(tree["chains"])}
     p = GROWN_LODS[lod_level]
-    branches = tube_branches(tree, g["tube"] * p["tube"], p["sides"], p["rings"], g["tube"] * p["trunk"])
+    branches = tube_branches(tree, p["tube"] or g["tube"], p["sides"], p["rings"], p["trunk"] or g["tube"])
     if lod_level == 2:
         branches = [b for b in branches if b["level"] <= p["maxLevel"]]
     bark_mat = bark_material(bark_atlas(inputs["bark"]))
@@ -1632,20 +1727,18 @@ def build_grown(piece, spec, lod_level, collection, inputs, individual):
     if full_bark is not bark:
         bpy.data.meshes.remove(full_bark)
     crown_colours(spec, tree, cards, light, random.Random(spec["seed"] + 5))
+    observations["cardsGrown"] = len(cards)
+    cards, light = cull_hidden(cards, light, g["cull"])
+    if lod_level == 1:
+        cards = lod1_cards(cards, light, random.Random(spec["seed"] + 3))
     atlas = twig_atlas()
     leaf_mat = leaf_material(atlas)
     leaves = bpy.data.objects.new("crown_leaves", card_mesh(cards, leaf_mat))
     collection.objects.link(leaves)
-    observations["cardsBefore"] = len(cards)
+    observations["cards"] = len(cards)
     if lod_level == 0:
         observations["skyThrough"] = sky_through(cards, bark, atlas)
     lod = runpy.run_path(inputs["lod"])
-    if lod_level == 1:
-        cards_read = lod["read_cards"](leaves)
-        keep_rng = random.Random(spec["seed"] + 3)
-        kept = [card for card in cards_read if keep_rng.random() < GROWN_LOD1_CARDS["keep"]]
-        lod["write_cards"](leaves, kept, GROWN_LOD1_CARDS["grow"] / math.sqrt(GROWN_LOD1_CARDS["keep"]))
-        observations["cardsAfter"] = len(kept)
     if lod_level < 2:
         objects.append(leaves)
     else:
