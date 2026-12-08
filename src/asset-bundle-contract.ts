@@ -31,7 +31,12 @@ export type ApprovedImageBundleParameters = { profile:typeof APPROVED_IMAGE_BUND
 export type ApprovedImageBundleEntry = ApprovedBundleAssetSelection & { source:AssetRef; path:string };
 export type ApprovedImageBundleManifest = { schemaVersion:3; profile:typeof APPROVED_IMAGE_BUNDLE_PROFILE; assets:ApprovedImageBundleEntry[] };
 export type GltfResourcesAttachmentSelection = { name:string };
-export type GltfResourcesBundleAssetSelection = BundleAssetSelection & { attachments?:GltfResourcesAttachmentSelection[] };
+/**
+ * `levelsOf` (#995) names another variant of the same key whose source GLB is this one's prefix: LOD0, whose index-only
+ * levels this entry holds (src/gltf-index-levels.ts). The entry then reads its vertex data from LOD0's resource and adds
+ * only its own.
+ */
+export type GltfResourcesBundleAssetSelection = BundleAssetSelection & { attachments?:GltfResourcesAttachmentSelection[]; levelsOf?:string };
 export type GltfResourcesBundleParameters = { profile:typeof GLTF_RESOURCES_BUNDLE_PROFILE; assets:GltfResourcesBundleAssetSelection[] };
 export type GltfBundleResource = { uri:string; path:string; sha256:string; byteLength:number; mediaType:string };
 export type GltfBundleAttachment = { name:string; source:AssetRef; path:string; sha256:string; byteLength:number; mediaType:string };
