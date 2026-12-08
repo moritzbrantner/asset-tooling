@@ -1,0 +1,10 @@
+{
+  "note": "Eight seamless tiling detail normal maps (#1007): stone coursed and rough, bark broadleaf and conifer, ground soil-litter and gravel, plaster and wood planks, generated from procedural height fields, 512 px KTX2 UASTC with wrapped mips, each a swatch entry, with a descriptor of tile sizes and recommended strengths for render-engine's DetailNormal (render-engine#314).",
+  "script": "scripts/build-surface-detail.ts",
+  "ktx": true,
+  "budget": {
+    "materials": 8,
+    "textureMemoryMB": 3,
+    "downloadMB": 4
+  }
+}
