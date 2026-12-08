@@ -110,6 +110,8 @@ def translucent(material):
     back = tree.nodes.new("ShaderNodeBsdfTranslucent")
     if source is not None:
         tree.links.new(source, back.inputs["Color"])
+    if bsdf.inputs["Normal"].links:  # the leaves' normal map (#1023) bends the back lobe too
+        tree.links.new(bsdf.inputs["Normal"].links[0].from_socket, back.inputs["Normal"])
     mix = tree.nodes.new("ShaderNodeMixShader")
     mix.inputs["Fac"].default_value = TRANSLUCENT
     tree.links.new(bsdf.outputs["BSDF"], mix.inputs[1])

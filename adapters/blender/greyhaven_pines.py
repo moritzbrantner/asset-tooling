@@ -10,12 +10,15 @@ The recipe reuses its siblings rather than copying them. The declared inputs are
 * ``conifer``: ``conifer_crown.py``, the reworked ``greyhaven-nature`` fir, for its sprig cut-outs of the Poly Haven
   ``fir_tree_01`` twig atlas, which fill four needle cells;
 * ``lod``: ``nature_lod.py``, for the far levels (cards, clump hulls and the fir envelope);
-* ``bark``: the catalogued CC0 Quaternius ``Bark_NormalTree`` image, made a greyscale furrowed cell;
+* ``bark``: the catalogued CC0 Quaternius ``Bark_NormalTree`` image, made a greyscale furrowed cell, and ``barkNormal``,
+  its normal map, the cell's relief (#1023);
 * ``needles`` and ``needleAlpha``: the catalogued CC0 Poly Haven ``fir_tree_01`` twig colour and alpha maps.
 
 So the kit has two materials: the opaque bark atlas (furrowed lower bark, flaky orange upper Scots pine bark,
 silvery dead wood and a flat white cell for the far hulls) and the cut-out needle atlas (four fir sprig sprays, two
-Scots pine tuft clusters and the sapling's two shoots). Both are greyscale and every colour comes from ``COLOR_0``.
+Scots pine tuft clusters and the sapling's two shoots). Both are greyscale and every colour comes from ``COLOR_0``; each
+has a tangent-space normal map in its own layout (#1023): bark relief, and every painted needle rolled about its axis
+and round.
 
 The spruces and firs (#1016) are whorls of branches up the trunk: each branch leaves the trunk, droops and turns up at
 its tip, and carries fir sprig cards along its length on both sides and, on a spruce, hanging below it (fishbone);
@@ -89,6 +92,15 @@ LITTER = {
     "needles": [("#5e4330", 0.32), ("#6b4c33", 0.22), ("#4f3c2c", 0.22), ("#776049", 0.1), ("#463a2e", 0.1), ("#4f5032", 0.04)],
     "cone": "#6b4628", "coneDark": "#3e2816", "twig": "#3b2c1e",
 }
+# Relief (#1023): both atlases carry a tangent-space normal map in their own layout, as greyhaven_trees.py's do. The
+# furrowed bark cell's is the catalogued source's (``barkNormal``); the flaky and dead-wood cells' come from heights
+# painted with their colour, ``flaky`` and ``deadwood`` texels deep. The painted pine tufts: every needle rolled about
+# its own axis (a Gaussian slope, ``roll``) and round across it (``round``, the slope at its edges); the fir sprays (a
+# photograph), the sapling's shoots and the litter, which have no geometry to draw from: their coverage blurred
+# ``pillow`` px into round edges, ``depth`` texels high, plus their tone's own detail (lighter is higher, ``detail``
+# texels per unit of tone; the litter ``litter``).
+BARK_RELIEF = {"flaky": 8.0, "deadwood": 5.0}
+NEEDLE_RELIEF = {"roll": 0.6, "round": 1.2, "pillow": 1, "depth": 3.0, "detail": 5.0, "litter": 8.0}
 
 
 def level(count, span, angle, length, radius, bend, lift, sides, segs):
@@ -239,7 +251,7 @@ WHORL_WOOD = {"wood": 0.35, "least": 0.8, "sides": 3, "radius": (0.006, 0.011), 
 # and its tone from shade (0) to sun (1): ``floor`` in no light, plus ``range`` times the light reaching it (rays through
 # the crown), less ``depth`` of that deep inside the crown, plus ``top`` towards the crown's top.
 CONE_NORMAL = 0.6
-CROWN_TONE = {"floor": 0.2, "range": 0.72, "depth": 0.35, "top": 0.12}
+CROWN_TONE = {"floor": 0.2, "range": 0.72, "depth": 0.6, "top": 0.12}
 BARK_SHADE = 0.35  # bark this much darker at the crown's heart
 
 
@@ -254,8 +266,8 @@ def validate(p, inputs):
         raise ValueError(f"greyhaven pines: individual 1 to {INDIVIDUALS} (litter 1)")
     if p["piece"] not in PIECES or p["level"] not in ((0, 1) if p["piece"] in LITTER_PIECES else (0, 1, 2)):
         raise ValueError(f"greyhaven pines: piece in {sorted(PIECES)}, level 0, 1 or 2 (litter 0 or 1)")
-    if set(inputs) != {"trees", "conifer", "lod", "bark", "needles", "needleAlpha"}:
-        raise ValueError("greyhaven pines take exactly the declared inputs trees, conifer, lod, bark, needles and needleAlpha")
+    if set(inputs) != {"trees", "conifer", "lod", "bark", "barkNormal", "needles", "needleAlpha"}:
+        raise ValueError("greyhaven pines take exactly the declared inputs trees, conifer, lod, bark, barkNormal, needles and needleAlpha")
 
 
 def individual_spec(trees, piece, individual):
@@ -276,52 +288,60 @@ def individual_spec(trees, piece, individual):
 # ----------------------------------------------------------------------------------------------------------- textures
 
 
-def flaky_cell(trees, size, rng):
-    """Scots pine upper bark: thin papery plates, each a little lighter or darker, with fine dark rims between them."""
+def flaky_cell(trees, size, rng, relief=False):
+    """Scots pine upper bark: thin papery plates, each a little lighter or darker, with fine dark rims between them.
+    With ``relief``, also its height (#1023): each plate a layer of its own, lifting a little towards its rim, and the
+    rims cracks between them; the random draws are the same either way, so the colour is too."""
     plates = trees["periodic_noise"](size, (70, 30), rng)
     fine = trees["periodic_noise"](size, (8, 4), rng)
     steps = numpy.floor(plates * 7) / 7
     edge = numpy.abs(plates * 7 - numpy.round(plates * 7)) < 0.08
     grey = 0.78 + 0.32 * (steps - 0.5) + 0.1 * (fine - 0.5)
-    return numpy.clip(numpy.where(edge, grey * 0.5, grey), 0, 1)
+    grey = numpy.clip(numpy.where(edge, grey * 0.5, grey), 0, 1)
+    if not relief:
+        return grey
+    within = plates * 7 - numpy.floor(plates * 7)
+    rim = numpy.clip(1 - numpy.abs(plates * 7 - numpy.round(plates * 7)) / 0.1, 0, 1)
+    return grey, steps + 0.05 * within + 0.06 * fine - 0.12 * rim
 
 
-def deadwood_cell(trees, size, rng):
-    """Weathered silver wood: grain streaks along the trunk and a few dark checks."""
+def deadwood_cell(trees, size, rng, relief=False):
+    """Weathered silver wood: grain streaks along the trunk and a few dark checks. With ``relief``, also its height
+    (#1023): the grain raised and sunk with its streaks, the checks deep cracks; the random draws are the same either
+    way, so the colour is too."""
     streaks = trees["periodic_noise"](size, (2, 90), rng)
     mottle = trees["periodic_noise"](size, (20, 20), rng)
     grey = 0.82 + 0.16 * (streaks - 0.5) + 0.06 * (mottle - 0.5)
+    height = streaks + 0.2 * mottle
     yy, xx = numpy.mgrid[0:size, 0:size] / size
     for _ in range(9):
         cx, cy = rng.uniform(0, 1, 2)
         dx = (xx - cx + 0.5) % 1 - 0.5
         dy = (yy - cy + 0.5) % 1 - 0.5
-        grey = numpy.where((numpy.abs(dx) < 0.004) & (numpy.abs(dy) < rng.uniform(0.08, 0.3)), grey * 0.45, grey)
-    return numpy.clip(grey, 0, 1)
+        check = (numpy.abs(dx) < 0.004) & (numpy.abs(dy) < rng.uniform(0.08, 0.3))
+        grey = numpy.where(check, grey * 0.45, grey)
+        height = numpy.where(check, height - 0.6, height)
+    grey = numpy.clip(grey, 0, 1)
+    return (grey, height) if relief else grey
 
 
-def bark_atlas(trees, bark_path):
-    """greyhaven_trees.py's 2 x 2 atlas layout with this kit's cells, each wrapped into its gutter."""
-    atlas, gutter = trees["BARK_ATLAS"], trees["BARK_GUTTER"]
-    size = atlas // 2
-    inner = size - 2 * gutter
+def bark_atlas(trees, bark_path, normal_path):
+    """greyhaven_trees.py's 2 x 2 atlas layout with this kit's cells, each wrapped into its gutter, and its
+    tangent-space normal map in the same layout (#1023)."""
+    inner = trees["BARK_ATLAS"] // 2 - 2 * trees["BARK_GUTTER"]
     rng = numpy.random.RandomState(5690)
-    cells = {
-        "furrowed": trees["furrowed_cell"](bark_path, inner),
-        "flaky": flaky_cell(trees, inner, rng),
-        "deadwood": deadwood_cell(trees, inner, rng),
-        "flat": numpy.ones((inner, inner), dtype=numpy.float32),
+    furrowed = trees["furrowed_cell"](bark_path, inner)
+    flaky, flaky_height = flaky_cell(trees, inner, rng, relief=True)
+    deadwood, deadwood_height = deadwood_cell(trees, inner, rng, relief=True)
+    cells = {"furrowed": furrowed, "flaky": flaky, "deadwood": deadwood, "flat": numpy.ones((inner, inner), dtype=numpy.float32)}
+    normals = {
+        "furrowed": trees["furrowed_normals"](normal_path, inner, trees["BARK_RELIEF"]["furrowed"]),
+        "flaky": trees["height_normals"](flaky_height, BARK_RELIEF["flaky"]),
+        "deadwood": trees["height_normals"](deadwood_height, BARK_RELIEF["deadwood"]),
+        "flat": trees["flat_normals"](inner, inner),
     }
-    pixels = numpy.ones((atlas, atlas, 4), dtype=numpy.float32)
-    for name, slot in BARK_SLOTS.items():
-        row, col = divmod(trees["BARK_CELLS"].index(slot), 2)
-        tile = numpy.pad(cells[name], gutter, mode="wrap")
-        pixels[row * size:(row + 1) * size, col * size:(col + 1) * size, :3] = tile[:, :, None]
-    image = bpy.data.images.new("greyhaven-pines-bark", atlas, atlas, alpha=False)
-    image.pixels.foreach_set(pixels.ravel())
-    image.file_format = "PNG"
-    image.pack()
-    return image
+    return trees["bark_images"]("greyhaven-pines-bark", {slot: cells[name] for name, slot in BARK_SLOTS.items()},
+                                {slot: normals[name] for name, slot in BARK_SLOTS.items()})
 
 
 def sprig_crop(conifer, px, index):
@@ -425,13 +445,29 @@ def with_halo(blur, alpha, n):
     return out
 
 
-def paint_tuft_cluster(blur, n, rng):
+def derived_normals(trees, blur, tone, alpha, detail):
+    """Tangent-space normals (#1023) for a cut-out cell with no geometry to draw from (a photographed spray, the
+    sapling's shoots, the litter): its coverage blurred ``pillow`` px into round edges ``depth`` texels high, plus
+    ``detail`` texels per unit of its tone's own detail (lighter is higher); flat where it is transparent."""
+    r = NEEDLE_RELIEF
+    solid = (alpha >= 0.5).astype(numpy.float32)
+    height = blur(solid, r["pillow"]) * r["depth"] + (tone - blur(tone, 3)) * detail
+    normal = trees["slope_normals"](height)
+    normal[alpha < 0.5] = (0.0, 0.0, 1.0)
+    return normal
+
+
+def paint_tuft_cluster(blur, n, rng, relief_rng):
     """A cluster of Scots pine shoots seen from the side (#1016), at true size on a ``TUFT_CELL`` m cell: a twig from the
     card's base (its bottom edge, on its shoot) forking into shoots, each ending in a brush of needles pointing forwards
-    and out, the twig bare between them. Grey ``tone`` and ``alpha``; a faint halo keeps the cluster whole in the far
-    mips."""
+    and out, the twig bare between them. Grey ``tone``, ``alpha`` and tangent-space ``normal`` (#1023: every needle
+    rolled about its axis by a slope from ``relief_rng``, so ``rng``'s draws and the colour are what they were, and
+    round across it, as is the wood); a faint halo keeps the cluster whole in the far mips."""
     p = TUFTS["tuft"]
+    r = NEEDLE_RELIEF
     tone = numpy.zeros((n, n), dtype=numpy.float32)
+    normal = numpy.zeros((n, n, 3), dtype=numpy.float32)
+    normal[:, :, 2] = 1.0
     alpha = numpy.zeros((n, n), dtype=numpy.float32)
     brush = numpy.zeros((n, n), dtype=numpy.float32)
 
@@ -443,8 +479,11 @@ def paint_tuft_cluster(blur, n, rng):
             points.append((x + math.cos(a) * length / segs, y + math.sin(a) * length / segs))
         return points, a
 
-    def line(a, b, value, width, mask=None):
+    def line(a, b, value, width, mask=None, roll=0.0):
         steps = max(2, int(math.dist(a, b) * n * 2))
+        # The strand's left: each stamped pixel's normal leans that way as far as it lies left of the band's middle.
+        span = max(1e-9, math.dist(a, b))
+        left = (-(b[1] - a[1]) / span, (b[0] - a[0]) / span)
         t = numpy.linspace(0, 1, steps)
         xs = (a[0] + (b[0] - a[0]) * t) * (n - 1)
         ys = (a[1] + (b[1] - a[1]) * t) * (n - 1)
@@ -460,6 +499,10 @@ def paint_tuft_cluster(blur, n, rng):
                 alpha[yi, xi] = 1.0
                 if mask is not None:
                     mask[yi, xi] = 1.0
+                across = ((xi - xs - (width - 1) / 2) * left[0] + (yi - ys - (width - 1) / 2) * left[1]) / (width / 2)
+                lean = roll + r["round"] * numpy.clip(across, -1.0, 1.0)
+                lit = numpy.stack([left[0] * lean, left[1] * lean, numpy.ones_like(lean)], -1)
+                normal[yi, xi] = lit / numpy.linalg.norm(lit, axis=-1, keepdims=True)
 
     # A short stem fanning out into the shoots, the middle ones longest, each curving back up towards the light, so the
     # brushes fill the card and no bare stalk shows under them.
@@ -495,13 +538,14 @@ def paint_tuft_cluster(blur, n, rng):
             length = rng.uniform(lo, hi) / TUFT_CELL * vigour * (1.0 - 0.3 * back)
             tip = (at[0] + math.cos(angle) * length, at[1] + math.sin(angle) * length)
             shade = numpy.linspace(0.5, 1.0, 8) * rng.uniform(0.82, 1.08)
-            line(at, tip, shade, p["width"], brush)
+            roll = relief_rng.gauss(0, r["roll"])
+            line(at, tip, shade, p["width"], brush, roll)
             # Pairs: a second needle beside the first.
-            line((at[0] + 0.6 / n, at[1]), (tip[0] + math.cos(angle + side * 0.08) * 0.6 / n, tip[1] + math.sin(angle + side * 0.08) * 0.6 / n), shade * 0.92, p["width"], brush)
+            line((at[0] + 0.6 / n, at[1]), (tip[0] + math.cos(angle + side * 0.08) * 0.6 / n, tip[1] + math.sin(angle + side * 0.08) * 0.6 / n), shade * 0.92, p["width"], brush, -roll)
         for _ in range(8):
             angle = shoot_end + rng.uniform(-0.3, 0.3)
             length = rng.uniform(lo, hi) / TUFT_CELL * 0.9 * vigour
-            line(shoot[-1], (shoot[-1][0] + math.cos(angle) * length, shoot[-1][1] + math.sin(angle) * length), numpy.linspace(0.55, 1.0, 8), p["width"], brush)
+            line(shoot[-1], (shoot[-1][0] + math.cos(angle) * length, shoot[-1][1] + math.sin(angle) * length), numpy.linspace(0.55, 1.0, 8), p["width"], brush, relief_rng.gauss(0, r["roll"]))
     y, x = numpy.mgrid[0:n, 0:n].astype(numpy.float32) / n
     weight = alpha.sum()
     cx, cy = (alpha * x).sum() / weight, (alpha * y).sum() / weight
@@ -509,7 +553,7 @@ def paint_tuft_cluster(blur, n, rng):
     opaque = alpha > 0
     tone[opaque] = numpy.clip(tone[opaque] * TUFT_TONE / float(tone[opaque].mean()), 0, 1)
     tone[~opaque] = TUFT_TONE
-    return tone, with_halo(blur, alpha, n)
+    return tone, with_halo(blur, alpha, n), normal
 
 
 def srgb(hex_colour):
@@ -622,16 +666,19 @@ def content_box(alpha, x, y):
     return ((x + left) / width, y / height, (x + right) / width, (y + top) / height)
 
 
-def needle_atlas(conifer, needles, needle_alpha):
+def needle_atlas(trees, conifer, needles, needle_alpha):
     """Four fir sprig sprays (conifer_crown.py's cut-outs), two Scots pine tuft clusters and the sapling's two shoots,
-    greyscale with alpha, and the two litter cells in colour; and the content box of every sprig and tuft cell
-    (``content_box``)."""
+    greyscale with alpha, and the two litter cells in colour; the content box of every sprig and tuft cell
+    (``content_box``); and the atlas's tangent-space normal map (#1023, ``NEEDLE_RELIEF``), flat in the gutters."""
     width, height = NEEDLE_ATLAS
     size = width // 4
     inner = size - 2 * NEEDLE_GUTTER
     pixels = numpy.zeros((height, width, 4), dtype=numpy.float32)
     pixels[:, :, :3] = 0.5
     boxes = {}
+    relief = numpy.ones((height, width, 4), dtype=numpy.float32)
+    relief[:, :, :3] = trees["flat_normals"](height, width) * 0.5 + 0.5
+    blur = conifer["blur"]
     twig = conifer["needle_image"](needles, needle_alpha)
     edge = twig.size[0]
     px = numpy.empty(edge * edge * 4, dtype=numpy.float32)
@@ -643,28 +690,33 @@ def needle_atlas(conifer, needles, needle_alpha):
         x, y = index * size + NEEDLE_GUTTER, NEEDLE_GUTTER
         pixels[y:y + inner, x:x + inner, :3] = tone[:, :, None]
         pixels[y:y + inner, x:x + inner, 3] = alpha
+        relief[y:y + inner, x:x + inner, :3] = derived_normals(trees, blur, tone, alpha, NEEDLE_RELIEF["detail"]) * 0.5 + 0.5
         boxes[NEEDLE_CELLS[index]] = content_box(alpha, x, y)
     for index, name in enumerate(NEEDLE_CELLS[4:]):
         x, y = index * size + NEEDLE_GUTTER, size + NEEDLE_GUTTER
         if name.startswith("tuft"):
-            tone, alpha = paint_tuft_cluster(conifer["blur"], inner, random.Random(5710 + index))
+            tone, alpha, normal = paint_tuft_cluster(blur, inner, random.Random(5710 + index), random.Random(5760 + index))
             boxes[name] = content_box(alpha, x, y)
         else:
-            tone, alpha = paint_tuft(conifer["blur"], inner, numpy.random.RandomState(5700 + index))
+            tone, alpha = paint_tuft(blur, inner, numpy.random.RandomState(5700 + index))
+            normal = derived_normals(trees, blur, tone, alpha, NEEDLE_RELIEF["detail"])
         pixels[y:y + inner, x:x + inner, :3] = tone[:, :, None]
         pixels[y:y + inner, x:x + inner, 3] = alpha
+        relief[y:y + inner, x:x + inner, :3] = normal * 0.5 + 0.5
     litter_inner = LITTER_CELL - 2 * NEEDLE_GUTTER
     for (x, y), seed, cones, twigs in LITTER_CELLS.values():
-        colour, alpha = paint_litter(conifer["blur"], cones, twigs, numpy.random.RandomState(seed))
+        colour, alpha = paint_litter(blur, cones, twigs, numpy.random.RandomState(seed))
         x, y = x + NEEDLE_GUTTER, y + NEEDLE_GUTTER
         pixels[y - NEEDLE_GUTTER:y + litter_inner + NEEDLE_GUTTER, x - NEEDLE_GUTTER:x + litter_inner + NEEDLE_GUTTER, :3] = colour[0, 0]
         pixels[y:y + litter_inner, x:x + litter_inner, :3] = colour
         pixels[y:y + litter_inner, x:x + litter_inner, 3] = alpha
+        tone = colour @ numpy.array([0.2126, 0.7152, 0.0722], dtype=numpy.float32)
+        relief[y:y + litter_inner, x:x + litter_inner, :3] = derived_normals(trees, blur, tone, alpha, NEEDLE_RELIEF["litter"]) * 0.5 + 0.5
     image = bpy.data.images.new("greyhaven-pines-needles", width, height, alpha=True)
     image.pixels.foreach_set(pixels.ravel())
     image.file_format = "PNG"
     image.pack()
-    return image, boxes
+    return image, boxes, trees["atlas_image"]("greyhaven-pines-needles-normal", relief, data=True)
 
 
 def tuft_cell_uvs(name):
@@ -1122,10 +1174,11 @@ def palette_of(trees, spec):
     return c["shade"], c["mid"], c["sun"]
 
 
-def card_colours(cards, light, depth, top, palette, rng):
+def card_colours(trees, cards, light, depth, top, palette, rng):
     """Each corner's ``COLOR_0`` (#1016): the palette from shade to sun by the light reaching it through the crown
     (``light``, greyhaven_trees.py's rays), less deep inside the crown (``depth``), a little lighter towards its top
-    (``top``); each limb or twig cluster (``cluster``) its own tint."""
+    (``top``), warmer at the crown's rim and cooler at its heart (greyhaven_trees.py's ``volume_tint``, #1023); each limb
+    or twig cluster (``cluster``) its own tint."""
     shade, mid, sun = palette
     tints = {}
     for card, corner_light in zip(cards, light):
@@ -1137,7 +1190,7 @@ def card_colours(cards, light, depth, top, palette, rng):
             tone = CROWN_TONE["floor"] + CROWN_TONE["range"] * seen * (1 - CROWN_TONE["depth"] * depth(corner)) + CROWN_TONE["top"] * top(corner)
             tone = max(0.0, min(1.0, tone))
             rgb = tuple(a + (b - a) * tone / 0.5 for a, b in zip(shade, mid)) if tone < 0.5 else tuple(a + (b - a) * (tone - 0.5) / 0.5 for a, b in zip(mid, sun))
-            hsv = Color(rgb)
+            hsv = trees["volume_tint"](Color(rgb), depth(corner))
             hsv.h = (hsv.h + 0.016 * hue) % 1.0
             hsv.v *= value
             colours.append((hsv.r, hsv.g, hsv.b))
@@ -1217,7 +1270,7 @@ def build_whorled(trees, conifer, needles, piece, spec, lod_level, collection, i
     trunk = branches[0]
     crown = FirCrown(trunk, spec["height"] * c["base"], spec["height"] - 0.1, c["reach"], c.get("profile"))
     limbs = whorls(spec, crown, trunk, random.Random(spec["seed"] + 2))
-    needle_image, boxes = needles
+    needle_image, boxes, needle_normals = needles
     cards = whorl_cards(conifer, boxes, spec, crown, limbs, trunk, random.Random(spec["seed"] + 6))
     extras = old_growth(trees, spec, trunk, random.Random(spec["seed"] + 5))
     lower, upper, share, band = spec["bark"]
@@ -1235,7 +1288,8 @@ def build_whorled(trees, conifer, needles, piece, spec, lod_level, collection, i
                       if level_ == 0 or b["radii"][0] >= LOD1["minRadius"]]
         return bark_mesh(trees, parts, random.Random(spec["seed"] + 1), crown.depth)
 
-    bark_mat = trees["bark_material"](bark_atlas(trees, inputs["bark"]), BARK_MATERIAL)
+    bark_image, bark_normals = bark_atlas(trees, inputs["bark"], inputs["barkNormal"])
+    bark_mat = trees["bark_material"](bark_image, BARK_MATERIAL, bark_normals)
     bark = bark_for(lod_level)
     bark.materials.append(bark_mat)
     bark_obj = bpy.data.objects.new(piece, bark)
@@ -1244,14 +1298,16 @@ def build_whorled(trees, conifer, needles, piece, spec, lod_level, collection, i
     full_bark = bark if lod_level == 0 else bark_for(0)
     whorl_normals(crown, cards)
     light = trees["crown_occlusion"](cards, full_bark, random.Random(spec["seed"] + 4), reach=max(3.0, c["reach"]))
+    trees["shade_bark"](bark, cards, full_bark, random.Random(spec["seed"] + 6))
     observations.update(limbs=len(limbs), cardsBefore=len(cards))
     cards, light = trees["cull_hidden"](cards, light, c["cull"])
     observations["culled"] = observations["cardsBefore"] - len(cards)
-    card_colours(cards, light, crown.depth, crown.height, palette_of(trees, spec), random.Random(spec["seed"] + 7))
-    needle_mat = trees["leaf_material"](needle_image)
+    card_colours(trees, cards, light, crown.depth, crown.height, palette_of(trees, spec), random.Random(spec["seed"] + 7))
+    needle_mat = trees["leaf_material"](needle_image, needle_normals)
     needle_mat.name = NEEDLE_MATERIAL
     if lod_level == 0:
         observations["skyThrough"] = trees["sky_through"](tree_cards(trees, cards, boxes), bark, needle_image)
+        observations["crown"] = trees["crown_ellipsoid"]([corner for card in cards for corner in card["corners"]])
     if full_bark is not bark:
         bpy.data.meshes.remove(full_bark)
     wind = [trunk] + [wind_branch(limb) for limb in limbs] + extras
@@ -1391,7 +1447,7 @@ def build_pine(trees, conifer, needles, piece, spec, lod_level, collection, inpu
     lod = runpy.run_path(inputs["lod"])
     g = spec["grow"]
     tree = grow_pine(trees, spec, random.Random(spec["seed"]))
-    needle_image, boxes = needles
+    needle_image, boxes, needle_normals = needles
     cards = place_pads(spec, tree, boxes, random.Random(spec["seed"] + 2))
     trees["fit_height"](spec, tree, cards)
     if spec.get("wind"):
@@ -1422,7 +1478,8 @@ def build_pine(trees, conifer, needles, piece, spec, lod_level, collection, inpu
         return bark_mesh(trees, parts, random.Random(spec["seed"] + 1), tree["envelope"].depth)
 
     tubes = full if lod_level == 0 else tubes_for(lod_level)
-    bark_mat = trees["bark_material"](bark_atlas(trees, inputs["bark"]), BARK_MATERIAL)
+    bark_image, bark_normals = bark_atlas(trees, inputs["bark"], inputs["barkNormal"])
+    bark_mat = trees["bark_material"](bark_image, BARK_MATERIAL, bark_normals)
     bark = bark_for(lod_level, tubes)
     bark.materials.append(bark_mat)
     bark_obj = bpy.data.objects.new(piece, bark)
@@ -1431,14 +1488,16 @@ def build_pine(trees, conifer, needles, piece, spec, lod_level, collection, inpu
     full_bark = bark if lod_level == 0 else bark_for(0, full)
     trees["card_normals"](tree, cards)
     light = trees["crown_occlusion"](cards, full_bark, random.Random(spec["seed"] + 4))
+    trees["shade_bark"](bark, cards, full_bark, random.Random(spec["seed"] + 6))
     envelope = tree["envelope"]
     cards, light = trees["cull_hidden"](cards, light, g["cull"])
     observations["culled"] = observations["cardsBefore"] - len(cards)
-    card_colours(cards, light, envelope.depth, lambda p: max(0.0, envelope.scaled(p).z), palette_of(trees, spec), random.Random(spec["seed"] + 7))
-    needle_mat = trees["leaf_material"](needle_image)
+    card_colours(trees, cards, light, envelope.depth, lambda p: max(0.0, envelope.scaled(p).z), palette_of(trees, spec), random.Random(spec["seed"] + 7))
+    needle_mat = trees["leaf_material"](needle_image, needle_normals)
     needle_mat.name = NEEDLE_MATERIAL
     if lod_level == 0:
         observations["skyThrough"] = trees["sky_through"](tree_cards(trees, cards, boxes), bark, needle_image)
+        observations["crown"] = trees["crown_ellipsoid"]([corner for card in cards for corner in card["corners"]])
     if full_bark is not bark:
         bpy.data.meshes.remove(full_bark)
     if lod_level < 2:
@@ -1482,7 +1541,8 @@ def build_legacy(trees, conifer, needles, piece, spec, lod_level, collection, in
     else:
         top = max(p.z for b in branches for p in b["points"])
     clumps = trees["scale_tree"](branches, clumps, (spec["height"] + bury) / (top + bury))
-    bark_mat = trees["bark_material"](bark_atlas(trees, inputs["bark"]), BARK_MATERIAL)
+    bark_image, bark_normals = bark_atlas(trees, inputs["bark"], inputs["barkNormal"])
+    bark_mat = trees["bark_material"](bark_image, BARK_MATERIAL, bark_normals)
     observations["branches"] = len(branches)
     collision = trees["collision_mesh"](branches) if lod_level == 0 else None
     barked = split_trunk(spec, branches)
@@ -1502,9 +1562,11 @@ def build_legacy(trees, conifer, needles, piece, spec, lod_level, collection, in
     objects = [bark_obj]
     leaves = None
     if crown:
-        needle_mat = trees["leaf_material"](needles[0])
+        needle_mat = trees["leaf_material"](needles[0], needles[2])
         needle_mat.name = NEEDLE_MATERIAL
         core, leaves = trees["build_crown"](spec, clumps, random.Random(spec["seed"] + 2), collection, bark_mat, needle_mat)
+        if lod_level == 0:
+            observations["crown"] = trees["crown_ellipsoid"]([leaves.matrix_world @ v.co for v in leaves.data.vertices])
         observations.update(coreTriangles=trees["triangles"](core), cardsBefore=len(leaves.data.polygons))
         if lod_level == 0:
             objects += [core, leaves]
@@ -1594,7 +1656,7 @@ def build(piece, lod_level, collection, inputs, individual=1):
     observations."""
     trees = runpy.run_path(inputs["trees"])
     conifer = runpy.run_path(inputs["conifer"])
-    needles = needle_atlas(conifer, inputs["needles"], inputs["needleAlpha"])
+    needles = needle_atlas(trees, conifer, inputs["needles"], inputs["needleAlpha"])
     # greyhaven_trees.py's cards read this kit's atlas: the sapling's clump crown (``build_crown``) by its
     # ``leaf_cell_uvs``, ``sky_through`` by its ``cell_uv`` (a point of a cell, here of its content box).
     boxes, tree_cell_uv = needles[1], trees["cell_uv"]
@@ -1607,7 +1669,7 @@ def build(piece, lod_level, collection, inputs, individual=1):
     trees["card_mesh"].__globals__.update(leaf_cell_uvs=cell_uvs(boxes), cell_uv=content_uv)
     spec = individual_spec(trees, piece, individual)
     if "litter" in spec:
-        needle_mat = trees["leaf_material"](needles[0])
+        needle_mat = trees["leaf_material"](needles[0], needles[2])
         needle_mat.name = NEEDLE_MATERIAL
         mesh, quads = litter_mesh(spec, lod_level)
         mesh.materials.append(needle_mat)
@@ -1649,12 +1711,15 @@ def generate(output_path, arguments, inputs):
     colours.render_color_index = colours.active_color_index
     result.data.calc_loop_triangles()
     observations["triangles"] = len(result.data.loop_triangles)
+    runpy.run_path(inputs["trees"])["triangulate"](result)
     bpy.ops.object.select_all(action="DESELECT")
     result.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=output_path, export_format="GLB", use_selection=True, export_yup=True,
-        export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="ACTIVE",
+        export_texcoords=True, export_normals=True, export_tangents=True, export_vertex_color="ACTIVE",
         export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False,
         export_cameras=False, export_lights=False, export_extras=False, export_attributes=True)
-    runpy.run_path(inputs["trees"])["pack_wind"](output_path)
+    trees = runpy.run_path(inputs["trees"])
+    trees["pack_wind"](output_path)
+    trees["repair_tangents"](output_path)
     return observations

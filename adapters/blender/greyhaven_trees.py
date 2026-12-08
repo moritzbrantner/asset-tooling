@@ -18,7 +18,10 @@ Each crowned tree is grown here (#1015), so every species has its own silhouette
   towards the crown envelope's (and a little towards their cluster's outside), so the crown shades as one volume, and
   ``COLOR_0`` holds each corner's light (rays through the cards and bark around it) from the species' shade to its sun
   colour, with a tint per twig cluster;
-* so the whole kit has two materials: the opaque bark atlas and the cut-out leaf atlas.
+* so the whole kit has two materials: the opaque bark atlas and the cut-out leaf atlas, each with a tangent-space normal
+  map in its own layout (#1023): the furrowed cell's from the catalogued source's own (the declared input ``barkNormal``),
+  the generated cells' from heights painted with their colour, and every leaf's tilt, fold, cup, midrib and veins;
+  every vertex carries MikkTSpace tangents, and the crown is shaded as a volume (``CROWN_VOLUME``, ``shade_bark``).
 
 ``level`` picks the level of detail, built from the same skeleton in the same frame. ``1`` keeps a seeded share of the
 cards, the open ones more likely (grown so the crown keeps most of its coverage), and only the thicker bark, with
@@ -68,6 +71,18 @@ BURY = 0.3  # metres of trunk below the ground
 GOLDEN_ANGLE = 2.39996
 TRUNK_UPRIGHT = 0.22  # how hard each trunk segment turns back to vertical, so trunks wander but do not lean over
 KEY_LIGHT = Vector((0.35, -0.45, 0.82)).normalized()
+# Relief (#1023): both atlases carry a tangent-space normal map in their own layout (glTF's ``normalTexture``: x along
+# U, y along V up the image, the exported MikkTSpace tangents). The furrowed cell's is the catalogued source's own
+# (``barkNormal``), its slopes times ``furrowed``; the generated cells' come from heights painted with their colour,
+# in texels (``beech``, ``birch``: how many texels deep their deepest relief is).
+BARK_RELIEF = {"furrowed": 2.0, "beech": 6.0, "birch": 7.0}
+# A leaf's relief, as slopes (rise over run) in its own frame: its tilt (``pitch`` along it, ``roll`` across it, both
+# Gaussian per leaf), its blade folded up from the midrib (``fold``) and cupped more towards its edge (``cup``), arched
+# along its length (``arch``: rising from the stalk, falling to the tip), a rounded midrib ``rib`` high over the
+# blade's ``ribWidth`` (a share of the leaf's half width), and the blade quilted between its veins (``veins``: the
+# corrugation's height in leaf lengths). Twigs and stalks are round (``twig``: the slope at their edges).
+LEAF_RELIEF = {"pitch": 0.5, "roll": 0.65, "fold": 0.35, "cup": 0.5, "arch": 0.45, "rib": 0.9, "ribWidth": 0.14,
+               "veins": 0.006, "twig": 1.6}
 
 
 def lin(value):
@@ -191,6 +206,14 @@ LOD2_CLUMPS, LOD2_CORE = 60, 380
 # sit (floor, floor + range), how far normals bend towards their own cluster's outside, and how much darker bark is
 # at the crown's heart.
 CARD_LIGHT, CROWN_FLOOR, CROWN_RANGE, CLUMP_NORMAL, BARK_SHADE = 0.45, 0.15, 0.62, 0.45, 0.35
+# The crown as a volume (#1023; owner: "the trees also need to take care of the volume"): the share of a corner's light
+# its depth in the crown takes away at the heart (``depth``); the outermost clusters warmer and lighter (``rim``: within
+# ``width`` of the envelope's surface, the hue turned towards yellow by ``hue`` and the value raised by ``value``) and the
+# heart cooler and darker (``core``: from ``from`` deep in, towards blue and down); and the bark's own occlusion
+# (``bark``: how much darker bark gets where rays through the crown's cards and branches, and to the ground, find it
+# covered, so limbs inside the crown and the trunk's foot darken).
+CROWN_VOLUME = {"depth": 0.6, "rim": {"width": 0.3, "hue": -0.022, "value": 0.12},
+                "core": {"from": 0.3, "hue": 0.03, "value": 0.22}, "bark": 0.45}
 # The light under which a card among a crown's darkest ``cull`` share is dropped (``cull_hidden``).
 CULL_LIGHT = 0.5
 COLLISION_SIDES = 8
@@ -216,8 +239,8 @@ def validate(p, inputs):
         raise ValueError(f"greyhaven trees: piece in {sorted(PIECES)}, level 0, 1 or 2")
     if p.get("individual", 1) not in range(1, INDIVIDUALS + 1):
         raise ValueError(f"greyhaven trees: individual 1 to {INDIVIDUALS}")
-    if set(inputs) != {"bark", "lod"}:
-        raise ValueError("greyhaven trees take exactly the declared inputs bark and lod")
+    if set(inputs) != {"bark", "barkNormal", "lod"}:
+        raise ValueError("greyhaven trees take exactly the declared inputs bark, barkNormal and lod")
 
 
 # ----------------------------------------------------------------------------------------------------------- skeleton
@@ -563,13 +586,16 @@ def furrowed_cell(path, size):
     return numpy.clip(0.75 * grey ** 1.6, 0, 1)
 
 
-def beech_cell(size, rng):
-    """Smooth grey beech bark: soft mottling, faint horizontal rings and a few dark eye scars."""
+def beech_cell(size, rng, relief=False):
+    """Smooth grey beech bark: soft mottling, faint horizontal rings and a few dark eye scars. With ``relief``, also
+    its height (0..1, #1023): a gentle swell with the mottling, the rings a little raised, each eye sunk inside a raised
+    rim; the random draws are the same either way, so the colour is too."""
     mottle = periodic_noise(size, (40, 25), rng)
     fine = periodic_noise(size, (6, 12), rng)
     grey = 0.86 + 0.12 * (mottle - 0.5) + 0.05 * (fine - 0.5)
     y = numpy.arange(size)[:, None] / size
     grey = grey - 0.025 * (numpy.sin(y * math.tau * 9) > 0.92)
+    height = 0.45 * mottle + 0.12 * fine + 0.25 * numpy.clip((numpy.sin(y * math.tau * 9) - 0.75) / 0.25, 0, 1)
     yy, xx = numpy.mgrid[0:size, 0:size] / size
     for _ in range(3):
         cx, cy = rng.uniform(0, 1, 2)
@@ -577,51 +603,125 @@ def beech_cell(size, rng):
         dy = (yy - cy + 0.5) % 1 - 0.5
         eye = (dx / 0.05) ** 2 + (dy / 0.02) ** 2
         grey = numpy.where(eye < 1, grey * (0.55 + 0.4 * eye), grey)
-    return numpy.clip(grey, 0, 1)
+        height = height - 0.6 * numpy.clip(1 - eye, 0, 1) + 0.35 * numpy.exp(-((numpy.sqrt(eye) - 1.15) / 0.22) ** 2)
+    grey = numpy.clip(grey, 0, 1)
+    return (grey, height) if relief else grey
 
 
-def birch_cell(size, rng):
-    """White birch bark: horizontal dark lenticel dashes and a few black patches, all tiling."""
-    grey = 0.93 + 0.06 * (periodic_noise(size, (30, 30), rng) - 0.5)
+def birch_cell(size, rng, relief=False):
+    """White birch bark: horizontal dark lenticel dashes and a few black patches, all tiling. With ``relief``, also its
+    height (0..1, #1023): papery bands across the stem, each lenticel a shallow slit and each black patch a rough,
+    sunken fissure; the random draws are the same either way, so the colour is too."""
+    paper = periodic_noise(size, (30, 30), rng)
+    grey = 0.93 + 0.06 * (paper - 0.5)
     yy, xx = numpy.mgrid[0:size, 0:size] / size
+    height = 0.3 * paper + 0.2 * (0.5 + 0.5 * numpy.sin(yy * math.tau * 23 + 2.0 * paper))
     for _ in range(70):
         cx, cy = rng.uniform(0, 1, 2)
         w, h = rng.uniform(0.04, 0.16), rng.uniform(0.004, 0.009)
         dx = (xx - cx + 0.5) % 1 - 0.5
         dy = (yy - cy + 0.5) % 1 - 0.5
-        mask = (dx / w) ** 2 + (dy / h) ** 2 < 1
+        ellipse = (dx / w) ** 2 + (dy / h) ** 2
+        mask = ellipse < 1
         grey = numpy.where(mask, 0.18 + 0.15 * rng.uniform(), grey)
+        height = height - 0.35 * numpy.clip(1 - ellipse, 0, 1) ** 0.5
     for _ in range(4):
         cx, cy = rng.uniform(0, 1, 2)
         w, h = rng.uniform(0.08, 0.18), rng.uniform(0.04, 0.09)
         dx = (xx - cx + 0.5) % 1 - 0.5
         dy = (yy - cy + 0.5) % 1 - 0.5
-        mask = numpy.abs(dx / w) + numpy.abs(dy / h) < 1
+        diamond = numpy.abs(dx / w) + numpy.abs(dy / h)
+        mask = diamond < 1
         grey = numpy.where(mask, 0.12, grey)
-    return numpy.clip(grey, 0, 1)
+        height = numpy.where(mask, height - 0.45 * numpy.clip((1 - diamond) * 4, 0, 1) * (0.6 + 0.8 * (paper - 0.5)), height)
+    grey = numpy.clip(grey, 0, 1)
+    return (grey, height) if relief else grey
 
 
-def bark_atlas(bark_path):
-    """The opaque atlas: four greyscale cells, each wrapped into its gutter so mips never bleed across cells."""
-    size = BARK_ATLAS // 2
-    inner = size - 2 * BARK_GUTTER
-    rng = numpy.random.RandomState(5680)
-    cells = {
-        "furrowed": furrowed_cell(bark_path, inner),
-        "beech": beech_cell(inner, rng),
-        "birch": birch_cell(inner, rng),
-        "flat": numpy.ones((inner, inner), dtype=numpy.float32),
-    }
-    pixels = numpy.ones((BARK_ATLAS, BARK_ATLAS, 4), dtype=numpy.float32)
-    for index, name in enumerate(BARK_CELLS):
-        row, col = divmod(index, 2)
-        tile = numpy.pad(cells[name], BARK_GUTTER, mode="wrap")
-        pixels[row * size:(row + 1) * size, col * size:(col + 1) * size, :3] = tile[:, :, None]
-    image = bpy.data.images.new("greyhaven-trees-bark", BARK_ATLAS, BARK_ATLAS, alpha=False)
+def slope_normals(height):
+    """Tangent-space normals (-1..1; x along U, y along V) of a ``height`` field in texels (rows bottom up, as Blender
+    stores pixels): periodic central differences, so a tileable field gives tileable normals."""
+    dx = (numpy.roll(height, -1, 1) - numpy.roll(height, 1, 1)) / 2
+    dy = (numpy.roll(height, -1, 0) - numpy.roll(height, 1, 0)) / 2
+    n = numpy.stack([-dx, -dy, numpy.ones_like(height)], -1)
+    return (n / numpy.linalg.norm(n, axis=-1, keepdims=True)).astype(numpy.float32)
+
+
+def height_normals(height, depth):
+    """``slope_normals`` of a tileable ``height`` field scaled to be ``depth`` texels from its lowest to its highest."""
+    return slope_normals(height * (depth / max(1e-6, float(height.max() - height.min()))))
+
+
+def flat_normals(rows, cols):
+    """A flat tangent-space normal map: straight out of every texel."""
+    n = numpy.zeros((rows, cols, 3), dtype=numpy.float32)
+    n[:, :, 2] = 1.0
+    return n
+
+
+def furrowed_normals(path, size, strength):
+    """The source bark's own normal map at ``furrowed_cell``'s size (#1023): the catalogued Quaternius
+    ``Bark_NormalTree_Normal``, baked from the sculpt its colour was, so it matches the cell texel for texel. It is in
+    DirectX's convention (+Y down the image, measured against the colour's furrows), so its y turns to glTF's (+Y up);
+    its slopes are scaled by ``strength``."""
+    image = bpy.data.images.load(path, check_existing=False)
+    image.colorspace_settings.name = "Non-Color"
+    if image.size[0] != image.size[1]:
+        raise ValueError("bark normal source must be square")
+    image.scale(size, size)
+    px = numpy.empty(size * size * 4, dtype=numpy.float32)
+    image.pixels.foreach_get(px)
+    bpy.data.images.remove(image)
+    n = px.reshape(size, size, 4)[:, :, :3] * 2 - 1
+    n[:, :, 1] *= -1
+    n[:, :, :2] *= strength
+    n[:, :, 2] = numpy.maximum(n[:, :, 2], 0.05)
+    return (n / numpy.linalg.norm(n, axis=-1, keepdims=True)).astype(numpy.float32)
+
+
+def atlas_image(name, pixels, alpha=False, data=False):
+    """A packed PNG image of ``pixels`` (rows bottom up, RGBA); ``data`` marks it non-colour (a normal map)."""
+    image = bpy.data.images.new(name, pixels.shape[1], pixels.shape[0], alpha=alpha)
+    if data:
+        image.colorspace_settings.name = "Non-Color"
     image.pixels.foreach_set(pixels.ravel())
     image.file_format = "PNG"
     image.pack()
     return image
+
+
+def bark_images(name, cells, normals):
+    """The bark atlas and its normal map from four cells by ``BARK_CELLS`` slot (``cells`` greyscale, ``normals``
+    tangent-space), each wrapped into its gutter so mips never bleed across cells and the relief tiles as the bark
+    does."""
+    size = BARK_ATLAS // 2
+    pixels = numpy.ones((BARK_ATLAS, BARK_ATLAS, 4), dtype=numpy.float32)
+    relief = numpy.ones((BARK_ATLAS, BARK_ATLAS, 4), dtype=numpy.float32)
+    for index, slot in enumerate(BARK_CELLS):
+        row, col = divmod(index, 2)
+        rows, cols = slice(row * size, (row + 1) * size), slice(col * size, (col + 1) * size)
+        pixels[rows, cols, :3] = numpy.pad(cells[slot], BARK_GUTTER, mode="wrap")[:, :, None]
+        relief[rows, cols, :3] = numpy.pad(normals[slot] * 0.5 + 0.5, [(BARK_GUTTER, BARK_GUTTER)] * 2 + [(0, 0)], mode="wrap")
+    return atlas_image(name, pixels), atlas_image(f"{name}-normal", relief, data=True)
+
+
+def bark_atlas(bark_path, normal_path):
+    """The opaque atlas: four greyscale cells, each wrapped into its gutter so mips never bleed across cells; and its
+    tangent-space normal map in the same layout (#1023)."""
+    size = BARK_ATLAS // 2
+    inner = size - 2 * BARK_GUTTER
+    rng = numpy.random.RandomState(5680)
+    furrowed = furrowed_cell(bark_path, inner)
+    beech, beech_height = beech_cell(inner, rng, relief=True)
+    birch, birch_height = birch_cell(inner, rng, relief=True)
+    cells = {"furrowed": furrowed, "beech": beech, "birch": birch, "flat": numpy.ones((inner, inner), dtype=numpy.float32)}
+    normals = {
+        "furrowed": furrowed_normals(normal_path, inner, BARK_RELIEF["furrowed"]),
+        "beech": height_normals(beech_height, BARK_RELIEF["beech"]),
+        "birch": height_normals(birch_height, BARK_RELIEF["birch"]),
+        "flat": flat_normals(inner, inner),
+    }
+    return bark_images("greyhaven-trees-bark", cells, normals)
 
 
 def leaf_cell_uvs(name):
@@ -629,12 +729,13 @@ def leaf_cell_uvs(name):
     return [((col + du) / 4, (row + dv) / 2) for du, dv in ((0, 0), (1, 0), (1, 1), (0, 1))]
 
 
-def leaf_material(image):
-    """The greyscale leaf atlas times COLOR_0; Round(alpha) exports as glTF alphaMode MASK."""
-    mat = bark_material(image, LEAF_MATERIAL)
+def leaf_material(image, normals=None):
+    """The greyscale leaf atlas times COLOR_0; Round(alpha) exports as glTF alphaMode MASK. ``normals``: its normal
+    map (``bark_material``)."""
+    mat = bark_material(image, LEAF_MATERIAL, normals)
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
-    tex = next(n for n in nodes if n.type == "TEX_IMAGE")
+    tex = next(n for n in nodes if n.type == "TEX_IMAGE" and n.image == image)
     rnd = nodes.new("ShaderNodeMath")
     rnd.operation = "ROUND"
     links.new(tex.outputs["Alpha"], rnd.inputs[0])
@@ -644,7 +745,9 @@ def leaf_material(image):
     return mat
 
 
-def bark_material(image, name=BARK_MATERIAL):
+def bark_material(image, name=BARK_MATERIAL, normals=None):
+    """The greyscale atlas ``image`` times COLOR_0; ``normals``, its tangent-space normal map (#1023), through a Normal
+    Map node, which glTF exports as the material's ``normalTexture``."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -662,6 +765,12 @@ def bark_material(image, name=BARK_MATERIAL):
     links.new(mul.outputs[2], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.92
     bsdf.inputs["Metallic"].default_value = 0.0
+    if normals is not None:
+        relief = nodes.new("ShaderNodeTexImage")
+        relief.image = normals
+        normal_map = nodes.new("ShaderNodeNormalMap")
+        links.new(relief.outputs["Color"], normal_map.inputs["Color"])
+        links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
     mat.use_backface_culling = True
     return mat
 
@@ -1159,15 +1268,25 @@ def leaf_outline(u, shape):
     return numpy.sin(math.pi * u) ** 0.85 * (1.0 - 0.12 * u) * (0.96 + 0.04 * numpy.sin(u * 38))
 
 
-def paint_twig(kind, n, rng):
-    """One twig cluster in an ``n`` px cell: grey ``tone`` and ``alpha``. Rows run from the card's base (where its stem
-    enters, on its shoot) to its tip; side twigs carry leaves at true size, each shaded by its own tilt, a fold along
-    its midrib and its veins, with soft shadows from the leaves over it and the cluster's heart darker."""
+def paint_twig(kind, n, rng, relief_rng):
+    """One twig cluster in an ``n`` px cell: grey ``tone``, ``alpha`` and tangent-space ``normal`` (#1023). Rows run from
+    the card's base (where its stem enters, on its shoot) to its tip; side twigs carry leaves at true size, each shaded
+    by its own tilt, a fold along its midrib and its veins, with soft shadows from the leaves over it and the cluster's
+    heart darker. Each leaf's normals are its own relief (``LEAF_RELIEF``), drawn where its colour is, so the upper
+    leaves lie over the lower in both; the twigs are round. ``relief_rng`` draws the leaves' tilts, so ``rng``'s draws,
+    and with them the colour and alpha, are what they were without relief."""
     t = TWIGS[kind]
+    r = LEAF_RELIEF
     y, x = numpy.mgrid[0:n, 0:n].astype(numpy.float32) / n
     tone = numpy.zeros((n, n), dtype=numpy.float32)
     alpha = numpy.zeros((n, n), dtype=numpy.float32)
+    normal = flat_normals(n, n)
     scale = t["length"] / TWIG_CELL
+
+    def tangent(slope_x, slope_y):
+        """Unit normals of a surface rising ``slope_x`` per unit x and ``slope_y`` per unit y (up the cell)."""
+        out = numpy.stack([-slope_x, -slope_y, numpy.ones_like(slope_x)], -1)
+        return out / numpy.linalg.norm(out, axis=-1, keepdims=True)
 
     def window(ax, ay, bx, by, pad):
         """The rows and columns around the box from (ax, ay) to (bx, by), ``pad`` wider (cell units): every mask below
@@ -1186,9 +1305,15 @@ def paint_twig(kind, n, rng):
             s = numpy.clip(((px - ax) * dx + (py - ay) * dy) / seg, 0, 1)
             d = numpy.hypot(px - ax - s * dx, py - ay - s * dy)
             share = (k + s) / (len(points) - 1)
-            mask = d < (w0 + (w1 - w0) * share)
+            width = w0 + (w1 - w0) * share
+            mask = d < width
             tone[rows, cols][mask] = value
             alpha[rows, cols][mask] = 1.0
+            # Round: the normal leans out to either side of the twig's axis, as far as ``twig`` at its edges.
+            across = numpy.sign(dx * (py - ay) - dy * (px - ax)) * numpy.clip(d / numpy.maximum(width, 1e-6), 0, 1)
+            length = math.sqrt(seg)
+            lean = r["twig"] * across
+            normal[rows, cols][mask] = tangent(lean * dy / length, -lean * dx / length)[mask]
 
     def curve(start, angle, length, bend, segs=8):
         points, a = [start], angle
@@ -1205,11 +1330,26 @@ def paint_twig(kind, n, rng):
         sx, sy = max(1, int(0.012 * n)), max(1, int(0.02 * n))
         rows, cols = window(bx, by, bx + c * length, by + s * length, 0.5 * length + (sx + sy + 2) / n)
         px, py, tone_w, alpha_w = x[rows, cols], y[rows, cols], tone[rows, cols], alpha[rows, cols]
+        normal_w = normal[rows, cols]
         u = ((px - bx) * c + (py - by) * s) / length - 0.08
         v = (-(px - bx) * s + (py - by) * c) / length
         half = 0.5 * t["width"] * leaf_outline(u / 0.92, t["outline"])
         mask = (u >= 0) & (u <= 0.92) & (numpy.abs(v) < half)
         stalk = (u > -0.08) & (u < 0.02) & (numpy.abs(v) < 0.6 / n / length)
+        # The leaf's relief (#1023) as slopes along it (``rise_u``) and across it (``rise_v``), in leaf lengths: its
+        # tilt, the arch along it, the blade folded up from the midrib and cupped towards its edge, the rounded midrib,
+        # and the quilting between the veins the tone draws (where u * 7 - |v| * 6 is whole).
+        side = numpy.where(v >= 0, 1.0, -1.0)
+        widest = 0.5 * t["width"]
+        rib_width = r["ribWidth"] * widest
+        veins_at = math.tau * (u * 7 - numpy.abs(v) * 6)
+        quilt = r["veins"] * math.tau * numpy.sin(veins_at)
+        rise_u = relief_rng.gauss(0, r["pitch"]) + r["arch"] * 2 * (0.4 - u) + 7 * quilt
+        rise_v = (relief_rng.gauss(0, r["roll"])
+                  + numpy.where(numpy.abs(v) < rib_width, -r["rib"] * v / rib_width,
+                                side * (r["fold"] + r["cup"] * numpy.clip(numpy.abs(v) / numpy.maximum(half, 1e-3), 0, 1) ** 2))
+                  - 6 * side * quilt)
+        leaf_normal = tangent(rise_u * c - rise_v * s, rise_u * s + rise_v * c)
         # Shadow on whatever lies under this leaf: its own mask shifted down and right.
         shadow = numpy.zeros_like(mask)
         shadow[:-sy, sx:] = mask[sy:, :-sx]
@@ -1222,8 +1362,10 @@ def paint_twig(kind, n, rng):
         edge = numpy.where(half - numpy.abs(v) < 1.2 / n / length, 0.88, 1.0)
         tone_w[mask] = (lit * fold * rib * veins * edge)[mask]
         alpha_w[mask] = 1.0
+        normal_w[mask] = leaf_normal[mask]
         tone_w[stalk] = 0.5
         alpha_w[stalk] = 1.0
+        normal_w[stalk] = (0.0, 0.0, 1.0)
 
     stem, _ = curve((0.5, 0.0), math.pi / 2 + rng.uniform(-0.12, 0.12), 0.95 - scale, rng.uniform(-0.3, 0.3), 12)
     twigs = [(stem, math.atan2(stem[-1][1] - stem[-2][1], stem[-1][0] - stem[-2][0]), 0.1)]
@@ -1277,7 +1419,7 @@ def paint_twig(kind, n, rng):
     for _ in range(3):
         halo = box_blur(halo, max(1, round(0.02 * n)))
     alpha[(alpha == 0) & (halo > 0.12)] = TWIG_HALO
-    return tone, alpha
+    return tone, alpha, normal
 
 
 def box_blur(field, radius):
@@ -1295,10 +1437,11 @@ CELL_PAINT = {}
 
 
 def cell_paint(name):
-    """A twig cell's painted tone and alpha (``paint_twig``, seeded by the cell), painted once per run."""
+    """A twig cell's painted tone, alpha and normals (``paint_twig``, seeded by the cell), painted once per run."""
     if name not in CELL_PAINT:
         index = LEAF_CELLS.index(name)
-        CELL_PAINT[name] = paint_twig(name.rsplit("-", 1)[0], LEAF_ATLAS[0] // 4 - 2 * LEAF_GUTTER, random.Random(5690 + index))
+        CELL_PAINT[name] = paint_twig(name.rsplit("-", 1)[0], LEAF_ATLAS[0] // 4 - 2 * LEAF_GUTTER, random.Random(5690 + index),
+                                     random.Random(5790 + index))
     return CELL_PAINT[name]
 
 
@@ -1311,7 +1454,7 @@ def twig_atlas():
     pixels[:, :, :3] = 0.8
     for index, name in enumerate(LEAF_CELLS):
         row, col = divmod(index, 4)
-        tone, alpha = cell_paint(name)
+        tone, alpha, _normal = cell_paint(name)
         y, x = row * size + LEAF_GUTTER, col * size + LEAF_GUTTER
         pixels[y:y + inner, x:x + inner, :3] = numpy.where(alpha > 0, tone, 0.8)[:, :, None]
         pixels[y:y + inner, x:x + inner, 3] = alpha
@@ -1322,12 +1465,27 @@ def twig_atlas():
     return image
 
 
+def twig_normals():
+    """The leaf atlas's tangent-space normal map (#1023), in its layout: every leaf's relief and the round twigs
+    (``paint_twig``), flat around them and in the gutters."""
+    width, height = LEAF_ATLAS
+    size = width // 4
+    inner = size - 2 * LEAF_GUTTER
+    pixels = numpy.ones((height, width, 4), dtype=numpy.float32)
+    pixels[:, :, :3] = flat_normals(height, width) * 0.5 + 0.5
+    for index, name in enumerate(LEAF_CELLS):
+        row, col = divmod(index, 4)
+        y, x = row * size + LEAF_GUTTER, col * size + LEAF_GUTTER
+        pixels[y:y + inner, x:x + inner, :3] = cell_paint(name)[2] * 0.5 + 0.5
+    return atlas_image("greyhaven-trees-twigs-normal", pixels, data=True)
+
+
 def twig_outline(name, sides=OUTLINE_SIDES):
     """The card's outline for a twig cell (#1020): the ``sides``-gon of half-planes at even angles (the first facing
     down, at the stem) hugging every pixel the cell paints, halo included, in the cell's own 0..1 (gutter included),
     counter-clockwise from its bottom left. A card cut to it draws about a third fewer fragments than the square
     cell, and nothing it shows is lost."""
-    _tone, alpha = cell_paint(name)
+    alpha = cell_paint(name)[1]
     n = alpha.shape[0]
     ys, xs = numpy.nonzero(alpha > 0)
     pad = 1.0 / n
@@ -1510,9 +1668,78 @@ def lod1_cards(cards, light, rng):
     return out
 
 
+def volume_tint(hsv, depth):
+    """``hsv`` (a ``Color``) moved by where its corner lies in the crown (``depth``: 0 at the envelope's surface, 1 at its
+    heart, ``CROWN_VOLUME``): warmer and lighter at the rim, cooler and darker at the core."""
+    rim, core = CROWN_VOLUME["rim"], CROWN_VOLUME["core"]
+    outer = max(0.0, 1.0 - depth / rim["width"]) ** 2
+    inner = max(0.0, min(1.0, (depth - core["from"]) / (1.0 - core["from"])))
+    hsv.h = (hsv.h + rim["hue"] * outer + core["hue"] * inner) % 1.0
+    hsv.v *= (1.0 + rim["value"] * outer) * (1.0 - core["value"] * inner)
+    return hsv
+
+
+def shade_bark(mesh, cards, bark, rng, rays=8, reach=3.0):
+    """Darken ``mesh``'s bark (its ``Col``) by its own occlusion (#1023, ``CROWN_VOLUME``'s ``bark``): from each vertex,
+    seeded cosine-weighted rays into the hemisphere round its normal, through ``cards`` (each passing ``CARD_LIGHT``
+    on) and ``bark`` (the full-detail tubes, which stop them) and down to the ground (z = 0), so limbs inside the crown,
+    the trunk under it and its foot darken. Every level is shaded against the same full-detail crown, so they match."""
+    verts, polys = [], []
+    for card in cards:
+        base = len(verts)
+        verts += [tuple(c) for c in card["corners"]]
+        polys.append(tuple(range(base, base + len(card["corners"]))))
+    solid = len(polys)
+    for poly in bark.polygons:
+        base = len(verts)
+        verts += [tuple(bark.vertices[v].co) for v in poly.vertices]
+        polys.append(tuple(range(base, base + len(poly.vertices))))
+    bvh = BVHTree.FromPolygons(verts, polys)
+    directions = []
+    for k in range(rays):
+        u, v = (k + rng.random()) / rays, rng.random()
+        r, a = math.sqrt(u), math.tau * v
+        directions.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(max(0.0, 1 - u)))))
+    light = []
+    for vertex in mesh.vertices:
+        frame = vertex.normal.to_track_quat("Z", "Y")
+        seen = 0.0
+        for d in directions:
+            d = frame @ d
+            if d.z < 0 and vertex.co.z < -d.z * reach:
+                continue  # it reaches the ground
+            origin, left, through = vertex.co + d * 0.02, reach, 1.0
+            while through > 0.05 and left > 0.0:
+                hit, _n, poly, distance = bvh.ray_cast(origin, d, left)
+                if hit is None:
+                    break
+                through = through * CARD_LIGHT if poly < solid else 0.0
+                left -= distance + 0.01
+                origin = hit + d * 0.01
+            seen += through
+        light.append(seen / len(directions))
+    col = mesh.color_attributes["Col"]
+    for loop, item in zip(mesh.loops, col.data):
+        dark = 1.0 - CROWN_VOLUME["bark"] * (1.0 - light[loop.vertex_index])
+        r, g, b, alpha = item.color
+        item.color = (r * dark, g * dark, b * dark, alpha)
+
+
+def crown_ellipsoid(points):
+    """The crown's axis-aligned ellipsoid round ``points`` (its full-detail card corners, Blender's frame): from the 2nd
+    to the 98th percentile on each axis, so a stray card does not stretch it; centre and radii in glTF's frame (+Y up),
+    for the descriptor (render-engine#342 reads it for runtime crown-volume shading)."""
+    xyz = numpy.array([tuple(p) for p in points], dtype=numpy.float64)
+    lo, hi = numpy.percentile(xyz, 2, axis=0), numpy.percentile(xyz, 98, axis=0)
+    centre, radii = (lo + hi) / 2, (hi - lo) / 2
+    return {"center": [round(float(centre[0]), 3), round(float(centre[2]), 3), round(float(-centre[1]), 3)],
+            "radii": [round(float(radii[0]), 3), round(float(radii[2]), 3), round(float(radii[1]), 3)]}
+
+
 def crown_colours(spec, tree, cards, light, rng):
     """Each corner's ``COLOR_0``: the species' shade colour where little light gets in, its sun colour where it is
-    open, a little lighter towards the top of the crown; each twig cluster (the shoot's chain) its own tint."""
+    open, less deep in the crown (``CROWN_VOLUME``'s ``depth``), a little lighter towards the top of the crown, warmer at
+    its rim and cooler at its heart (``volume_tint``); each twig cluster (the shoot's chain) its own tint."""
     crown = spec["grow"]
     shade, sun = lin(crown["shade"]), lin(crown["sun"])
     envelope = tree["envelope"]
@@ -1525,8 +1752,8 @@ def crown_colours(spec, tree, cards, light, rng):
         for corner, seen in zip(card["corners"], corner_light):
             depth = envelope.depth(corner)
             top = max(0.0, envelope.scaled(corner).z)
-            tone = max(0.0, min(1.0, CROWN_FLOOR + CROWN_RANGE * seen * (1 - 0.35 * depth) + 0.1 * top))
-            hsv = Color(mix(shade, sun, tone))
+            tone = max(0.0, min(1.0, CROWN_FLOOR + CROWN_RANGE * seen * (1 - CROWN_VOLUME["depth"] * depth) + 0.1 * top))
+            hsv = volume_tint(Color(mix(shade, sun, tone)), depth)
             hsv.h = (hsv.h + 0.018 * hue) % 1.0
             hsv.v *= value
             colours.append((hsv.r, hsv.g, hsv.b))
@@ -1715,7 +1942,8 @@ def build_grown(piece, spec, lod_level, collection, inputs, individual):
     branches = tube_branches(tree, p["tube"] or g["tube"], p["sides"], p["rings"], p["trunk"] or g["tube"])
     if lod_level == 2:
         branches = [b for b in branches if b["level"] <= p["maxLevel"]]
-    bark_mat = bark_material(bark_atlas(inputs["bark"]))
+    bark_image, bark_normals = bark_atlas(inputs["bark"], inputs["barkNormal"])
+    bark_mat = bark_material(bark_image, normals=bark_normals)
     bark = tube_mesh(spec, branches, random.Random(spec["seed"] + 1), tree["envelope"])
     bark.materials.append(bark_mat)
     bark_obj = bpy.data.objects.new(piece, bark)
@@ -1724,15 +1952,18 @@ def build_grown(piece, spec, lod_level, collection, inputs, individual):
     card_normals(tree, cards)
     full_bark = tube_mesh(spec, tube_branches(tree, g["tube"], 1.0, 1.0, g["tube"]), random.Random(spec["seed"] + 1)) if lod_level else bark
     light = crown_occlusion(cards, full_bark, random.Random(spec["seed"] + 4))
+    shade_bark(bark, cards, full_bark, random.Random(spec["seed"] + 6))
     if full_bark is not bark:
         bpy.data.meshes.remove(full_bark)
     crown_colours(spec, tree, cards, light, random.Random(spec["seed"] + 5))
     observations["cardsGrown"] = len(cards)
     cards, light = cull_hidden(cards, light, g["cull"])
+    if lod_level == 0:
+        observations["crown"] = crown_ellipsoid([corner for card in cards for corner in card["corners"]])
     if lod_level == 1:
         cards = lod1_cards(cards, light, random.Random(spec["seed"] + 3))
     atlas = twig_atlas()
-    leaf_mat = leaf_material(atlas)
+    leaf_mat = leaf_material(atlas, twig_normals())
     leaves = bpy.data.objects.new("crown_leaves", card_mesh(cards, leaf_mat))
     collection.objects.link(leaves)
     observations["cards"] = len(cards)
@@ -1817,7 +2048,8 @@ def build(piece, lod_level, collection, inputs, individual=1):
     # Fit the snag to its height: its tallest point.
     top = max(p.z for b in branches for p in b["points"])
     scale_tree(branches, [], (spec["height"] + BURY) / (top + BURY))
-    bark_mat = bark_material(bark_atlas(inputs["bark"]))
+    bark_image, bark_normals = bark_atlas(inputs["bark"], inputs["barkNormal"])
+    bark_mat = bark_material(bark_image, normals=bark_normals)
     observations = {"recipe": RECIPE, "piece": piece, "individual": individual, "level": lod_level, "seed": spec["seed"],
                     "height": round(spec["height"], 3), "branches": len(branches)}
     if lod_level == 0:
@@ -1884,6 +2116,87 @@ def pack_wind(path):
         handle.write(struct.pack("<I4s", len(out), b"BIN\x00") + bytes(out))
 
 
+def repair_tangents(path):
+    """Give every vertex of the GLB at ``path`` a unit ``TANGENT`` (#1023). MikkTSpace orthogonalises a vertex's tangent
+    against its normal, and a card's normal is bent towards the crown's (``card_normals``), so where it happens to lie
+    along the card's U the tangent comes out zero, which glTF forbids. Such a vertex takes its own triangles' U
+    direction (or, if that is its normal too, their V turned a quarter about it) made perpendicular to its normal, with
+    the exporter's handedness; every other tangent is left as written, bit for bit."""
+    data = bytearray(open(path, "rb").read())
+    json_length = struct.unpack_from("<I", data, 12)[0]
+    gltf = json.loads(data[20:20 + json_length])
+    binary_start = 20 + json_length + 8
+
+    def view(index, width, fmt):
+        accessor = gltf["accessors"][index]
+        buffer_view = gltf["bufferViews"][accessor["bufferView"]]
+        if "byteStride" in buffer_view:
+            raise ValueError("repair_tangents reads tightly packed accessors only")
+        start = binary_start + buffer_view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        count = accessor["count"]
+        return start, [struct.unpack_from(f"<{width}{fmt}", data, start + k * width * struct.calcsize(fmt)) for k in range(count)]
+
+    repaired = 0
+    for mesh in gltf["meshes"]:
+        for primitive in mesh["primitives"]:
+            attributes = primitive["attributes"]
+            if "TANGENT" not in attributes:
+                continue
+            start, tangents = view(attributes["TANGENT"], 4, "f")
+            bad = [k for k, t in enumerate(tangents) if not 0.99 < math.sqrt(t[0] ** 2 + t[1] ** 2 + t[2] ** 2) < 1.01]
+            if not bad:
+                continue
+            _s, positions = view(attributes["POSITION"], 3, "f")
+            _s, normals = view(attributes["NORMAL"], 3, "f")
+            _s, uvs = view(attributes["TEXCOORD_0"], 2, "f")
+            kind = {5121: "B", 5123: "H", 5125: "I"}[gltf["accessors"][primitive["indices"]]["componentType"]]
+            _s, flat = view(primitive["indices"], 1, kind)
+            corners = [flat[k][0] for k in range(len(flat))]
+            wanted = set(bad)
+            du, dv = {k: Vector() for k in bad}, {k: Vector() for k in bad}
+            for f in range(0, len(corners), 3):
+                tri = corners[f:f + 3]
+                if wanted.isdisjoint(tri):
+                    continue
+                p0, p1, p2 = (Vector(positions[i]) for i in tri)
+                (s0, t0), (s1, t1), (s2, t2) = (uvs[i] for i in tri)
+                e1, e2 = p1 - p0, p2 - p0
+                a1, b1, a2, b2 = s1 - s0, t1 - t0, s2 - s0, t2 - t0
+                det = a1 * b2 - a2 * b1
+                if abs(det) < 1e-12:
+                    continue
+                for i in tri:
+                    if i in wanted:
+                        du[i] += (e1 * b2 - e2 * b1) / det
+                        dv[i] += (e2 * a1 - e1 * a2) / det
+            for k in bad:
+                n = Vector(normals[k]).normalized()
+                t = du[k] - n * n.dot(du[k])
+                if t.length < 1e-6:
+                    t = dv[k].cross(n) if dv[k].length > 1e-9 else perpendicular(n)
+                    t = t - n * n.dot(t)
+                t.normalize()
+                # The exporter's handedness: the bitangent runs up the image, against glTF's V.
+                w = -1.0 if n.cross(t).dot(dv[k]) >= 0 else 1.0
+                struct.pack_into("<4f", data, start + k * 16, t.x, t.y, t.z, w)
+                repaired += 1
+    if repaired:
+        with open(path, "wb") as handle:
+            handle.write(data)
+    return repaired
+
+
+def triangulate(obj):
+    """Split every face of ``obj`` into triangles, as the glTF exporter does (quads along their first diagonal, polygons
+    by ear clipping): Blender computes the exported MikkTSpace tangents (#1023) on triangles and quads only, and the
+    cards are hexagons. Every attribute (``Col``, ``_WIND``, the UVs) carries over."""
+    modifier = obj.modifiers.new("triangulate", "TRIANGULATE")
+    modifier.quad_method = "FIXED"
+    modifier.ngon_method = "CLIP"
+    with bpy.context.temp_override(object=obj, active_object=obj):
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
     bpy.ops.object.select_all(action="SELECT")
@@ -1903,12 +2216,14 @@ def generate(output_path, arguments, inputs):
     colours.active_color = colours["Col"]
     colours.render_color_index = colours.active_color_index
     observations["triangles"] = triangles(result)
+    triangulate(result)
     bpy.ops.object.select_all(action="DESELECT")
     result.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=output_path, export_format="GLB", use_selection=True, export_yup=True,
-        export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="ACTIVE",
+        export_texcoords=True, export_normals=True, export_tangents=True, export_vertex_color="ACTIVE",
         export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False,
         export_cameras=False, export_lights=False, export_extras=False, export_attributes=True)
     pack_wind(output_path)
+    repair_tangents(output_path)
     return observations

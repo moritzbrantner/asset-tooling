@@ -36,6 +36,8 @@ export const TREES_DESCRIPTOR_SCHEMA = "greyhaven-trees-descriptor-v1";
 export const TREES_DESCRIPTOR_ATTACHMENT = "greyhaven-trees-descriptor";
 /** The catalogued CC0 Quaternius bark the furrowed bark cell is made from. */
 export const TREES_BARK_SOURCE = "quaternius.stylized-nature-megakit-standard.bark-normaltree-png";
+/** Its normal map, baked from the same sculpt: the furrowed cell's relief (#1023). */
+export const TREES_BARK_NORMAL_SOURCE = "quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png";
 /**
  * Full-detail triangle budget per piece (#1015). A grown crown is bark down to twigs plus a few thousand twig-cluster
  * cards with no opaque core behind them, so the big trees rise from 4.5k to about 8k triangles; each piece stays
@@ -53,8 +55,8 @@ export const TREE_LOD_DISTANCES = NATURE_LOD_DISTANCES.tree;
 
 export const treeKey = (piece: TreePiece, individual = 1) => `${TREES_KEY_PREFIX}.${piece}${individual === 1 ? "" : `-${individual}`}`;
 
-export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lodSha256, barkSha256, blenderVersion }: {
-  piece: TreePiece; individual?: number; level: number; scriptSha256: string; lodSha256: string; barkSha256: string; blenderVersion: string;
+export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lodSha256, barkSha256, barkNormalSha256, blenderVersion }: {
+  piece: TreePiece; individual?: number; level: number; scriptSha256: string; lodSha256: string; barkSha256: string; barkNormalSha256: string; blenderVersion: string;
 }) {
   if (!TREE_INDIVIDUAL_NUMBERS.includes(individual)) throw new Error(`tree individual must be 1..${TREE_INDIVIDUALS}`);
   return blenderScriptSpec({
@@ -63,6 +65,7 @@ export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lod
       script: { path: "greyhaven_trees.py", sha256: scriptSha256 },
       lod: { path: "nature_lod.py", sha256: lodSha256 },
       bark: { path: "bark.png", sha256: barkSha256 },
+      barkNormal: { path: "bark-normal.png", sha256: barkNormalSha256 },
     },
     blenderVersion, arguments: { schemaVersion: 1, piece, level, ...(individual === 1 ? {} : { individual }) }, output: `${TREE_VARIANTS[level]}.glb`,
   });
@@ -81,8 +84,10 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
   const catalog = createAssetCatalog({ providers: providers.providers, sources: sources.sources });
   const barkAsset = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: TREES_BARK_SOURCE, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
   const barkBytes = new Uint8Array(await resolveAssetObject(root, barkAsset));
-  const files = { "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": barkBytes };
-  const hashes = { scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(barkBytes) };
+  const barkNormalAsset = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: TREES_BARK_NORMAL_SOURCE, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
+  const barkNormalBytes = new Uint8Array(await resolveAssetObject(root, barkNormalAsset));
+  const files = { "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": barkBytes, "bark-normal.png": barkNormalBytes };
+  const hashes = { scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(barkBytes), barkNormalSha256: sha256Bytes(barkNormalBytes) };
 
   const built: Built[] = [];
   for (const piece of TREE_PIECES) {
@@ -110,6 +115,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
       key: treeKey(piece, individual), kind: piece, individual, triangles: triangles(document), bounds,
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       collisionMesh: observations.collisionMesh,
+      ...(observations.crown ? { crown: observations.crown } : {}),
       lods: {
         boundingSphere: { center: [0, 1, 2].map((k) => round((bounds.min[k]! + bounds.max[k]!) / 2)), radius },
         levels: levels.map((level, index) => {
@@ -123,6 +129,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
     schema: TREES_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", origin: "trunk-foot",
     placement: `The origin is the trunk's foot on the ground; the root flare runs 0.3 m below it, so a placement on uneven ground stays rooted. Turn and scale each placement; the game owns where trees stand.`,
     collision: "Every piece carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). Crowns are walk-through.",
+    crown: "A tree with foliage carries `crown`, the axis-aligned ellipsoid round its full-detail leaf or needle cards (2nd to 98th percentile on each axis): `center` and `radii` in metres in the piece's frame (+Y up), for runtime crown-volume shading (render-engine#342).",
     individuals: `Every species ('kind') has ${TREE_INDIVIDUALS} individuals with their own silhouettes: 'individual' 1 keeps the species' key, the others are '<key>-<n>'. Mix them, and turn and scale each placement, so no silhouette repeats.`,
     wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, 1 at the outermost tips), y the leaf flutter (1 on leaf cards, 0 else), z a phase in 0..1 (one per limb), w 0. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
     lodSelection: {
@@ -151,7 +158,10 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
         script: "adapters/blender/greyhaven_trees.py", sha256: source.sha256,
         lod: { script: "adapters/blender/nature_lod.py", sha256: lod.sha256 }, blenderVersion: source.blenderVersion,
       },
-      sources: { bark: { id: TREES_BARK_SOURCE, license: "CC0-1.0", asset: barkAsset } },
+      sources: {
+        bark: { id: TREES_BARK_SOURCE, license: "CC0-1.0", asset: barkAsset },
+        barkNormal: { id: TREES_BARK_NORMAL_SOURCE, license: "CC0-1.0", asset: barkNormalAsset },
+      },
       release: TREES_RELEASE, descriptor: descriptorAsset,
       observations: Object.fromEntries(built.map((part) => {
         const { collisionMesh: _collision, ...rest } = part.observations;

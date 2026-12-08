@@ -1,8 +1,8 @@
 // Greyhaven pines (docs/greyhaven-pines.md, #569, #844, #1016): the recipe builds a verified gltf-resources-v1 bundle of ten
 // conifers and a needle-litter scatter on one bark atlas and one needle atlas, each tree rooted at its trunk foot, with LODs that at least halve, far
-// switch distances and trunk collision, three individuals of each tree and the wind's hierarchy on every vertex (_WIND, #987), and the litter on the
-// scatter LOD exception. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
-// hydrated Quaternius bark and Poly Haven fir twig maps (suite.json).
+// switch distances and trunk collision, three individuals of each tree and the wind's hierarchy on every vertex (_WIND, #987), both atlases'
+// normal maps on exported tangents (#1023), and the litter on the scatter LOD exception. The build skips unless ASSET_TOOLING_BLENDER
+// names Blender 5.2.2; it needs the hydrated Quaternius bark and its normal map and the Poly Haven fir twig maps (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -17,7 +17,7 @@ import {
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("the pine spec runs the packaged recipe for exactly one piece and level", () => {
-  const hashes = { script: "a", trees: "b", conifer: "c", lod: "d", bark: "e", needles: "f", needleAlpha: "0" };
+  const hashes = { script: "a", trees: "b", conifer: "c", lod: "d", bark: "e", barkNormal: "1", needles: "f", needleAlpha: "0" };
   const spec = createPineSpec({ piece: "spruce", level: 2, hashes: Object.fromEntries(Object.entries(hashes).map(([k, v]) => [k, v.repeat(64)])) as typeof hashes, blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "spruce", level: 2 } });
   assert.equal(spec.assetId, "greyhaven-pines.kit.spruce");
@@ -48,13 +48,20 @@ test("the recipe builds a verified kit on two atlases within its limits", {
         assert.ok(accessor, `${entry.key}#${entry.variant}: _WIND`);
         assert.deepEqual([accessor.componentType, accessor.type, accessor.normalized], [5121, "VEC4", true], `${entry.key}#${entry.variant}: _WIND shape`);
         assert.equal(accessor.count, gltf.accessors[primitive.attributes.POSITION].count);
+        assert.ok(primitive.attributes.COLOR_0, `${entry.key}#${entry.variant}: COLOR_0 keeps the tint`);
+        // Relief (#1023): every material has its normal map, on MikkTSpace tangents for every vertex.
+        assert.ok(gltf.materials[primitive.material].normalTexture, `${entry.key}#${entry.variant}: normal map`);
+        const tangents = gltf.accessors[primitive.attributes.TANGENT];
+        assert.ok(tangents, `${entry.key}#${entry.variant}: TANGENT`);
+        assert.deepEqual([tangents.componentType, tangents.type, tangents.count], [5126, "VEC4", accessor.count], `${entry.key}#${entry.variant}: TANGENT shape`);
       }
     }
 
-    // One opaque bark atlas and one cut-out needle atlas, KTX2 and stored once, inside the kit's cost limit.
+    // One opaque bark atlas and one cut-out needle atlas, each with its normal map (#1023), KTX2 and stored once, inside the
+    // kit's cost limit.
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png")).length, 0);
-    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 2);
+    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 4);
     const cost = await kitCost(built.bundleDir);
     assert.deepEqual(cost.materials, [...PINES_MATERIALS]);
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[PINES_RELEASE]!), []);
@@ -88,6 +95,13 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       assert.deepEqual(asset.lods.levels.map((level: any) => level.referenceMaxDistance), [...PINE_LOD_DISTANCES, null]);
       assert.ok(Math.abs(asset.lods.boundingSphere.radius / (lod1.minScreenSize * tan) - PINE_LOD_DISTANCES[1]) < 3, `${asset.key}: lod1 ends about ${PINE_LOD_DISTANCES[1]} m away`);
       assert.equal(lod2.minScreenSize, 0);
+      // The crown's ellipsoid (#1023, for render-engine#342): every tree but the snag, inside its bounds and above the ground.
+      if (asset.kind === "pine-dead") assert.equal(asset.crown, undefined, `${asset.key}: no crown`);
+      else {
+        assert.ok(asset.crown.radii.every((r: number) => r > 0.1), `${asset.key}: crown radii ${asset.crown.radii}`);
+        assert.ok(asset.crown.center.every((c: number, k: number) => c > asset.bounds.min[k] && c < asset.bounds.max[k]), `${asset.key}: crown centre inside the tree`);
+        assert.ok(asset.crown.center[1] - asset.crown.radii[1] > 0, `${asset.key}: crown above the ground`);
+      }
 
       // The trunk's collision: a closed tube of at most 240 triangles around the origin, every edge shared twice.
       const mesh = asset.collisionMesh;
