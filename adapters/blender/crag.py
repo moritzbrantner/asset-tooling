@@ -613,9 +613,20 @@ OUTCROP_ATLAS_INPUTS = {"grade", "outcrop"} | {f"{kind}{i}" for kind in ("colour
 # ``outcrop`` and ``limestone``.
 OUTCROP_TRIANGLES = {"buttress-1": 2000, "buttress-2": 2000, "spire": 2000, "talus-1": 1600, "talus-2": 2000}
 OUTCROP_INPUTS = {"outcrop", "limestone", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"}
+# An outcrop level baked (#1024): ``{part: "outcrop-<rock>", lod, bake: {size, samples, margin}}`` bakes the declared input
+# ``level`` from the rock's own sculpt and bake source, as LOD0 is baked, through lod_bake.py's ``bake_level`` (the
+# input ``lodbake``), its colour through the stone grade as the outcrop atlas's is.
+OUTCROP_BAKE_INPUTS = OUTCROP_INPUTS | {"grade", "level", "lodbake"}
 
 
 def validate(arguments, inputs):
+    if isinstance(arguments, dict) and "bake" in arguments:
+        if (set(arguments) != {"schemaVersion", "part", "lod", "bake"} or arguments["schemaVersion"] != 1 or arguments["part"].removeprefix("outcrop-") not in OUTCROP_TRIANGLES
+                or arguments["lod"] not in (1, 2, 3) or not isinstance(arguments["bake"], dict) or set(arguments["bake"]) != {"size", "samples", "margin"}):
+            raise ValueError("a crag outcrop bake takes {schemaVersion: 1, part: 'outcrop-<rock>', lod: 1..3, bake: {size, samples, margin}}")
+        if set(inputs) != OUTCROP_BAKE_INPUTS:
+            raise ValueError(f"a crag outcrop bake takes exactly {', '.join(sorted(OUTCROP_BAKE_INPUTS))}")
+        return
     if not isinstance(arguments, dict) or set(arguments) != {"schemaVersion", "part", "lod"} or arguments["schemaVersion"] != 1:
         raise ValueError("crag arguments must be exactly {schemaVersion: 1, part, lod}")
     if arguments["part"] == OUTCROP_ATLAS:
@@ -643,8 +654,29 @@ def generate_outcrop(output_path, rock, inputs):
     return {**outcrop["generate"](output_path, {"schemaVersion": 1, "part": rock}, scans), "crag": RECIPE}
 
 
+def generate_outcrop_bake(output_path, rock, arguments, inputs):
+    """An outcrop level baked from the rock's sculpt (see ``OUTCROP_BAKE_INPUTS``)."""
+    outcrop, lod_bake, grade = inputs.load_source("outcrop"), inputs.load_source("lodbake"), inputs.load_source("grade")
+    table = outcrop["generate"].__globals__
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    cfg = table["OUTCROPS"][rock]
+    p, masks = table["sculpt_arrays"](cfg)
+    sculpted = table["grid_mesh"](f"outcrop_{rock}_sculpt", p, masks, bpy.context.scene.collection, cfg, np.random.RandomState(cfg["seed"] + 99))
+    sculpted.data.materials.append(table["sculpt_material"](f"outcrop_{rock}_sculpt", {name: inputs[name] for name in OUTCROP_INPUTS - {"outcrop", "limestone"}}))
+    lows = [obj for obj in lod_bake["imported"](inputs["level"]) if obj.type == "MESH"]
+    bake = arguments["bake"]
+    low, images, observations = lod_bake["bake_level"](lows, [sculpted], bake["size"], bake["samples"], bake["margin"])
+    grade["grade_blender_image"](images["colour"])
+    bpy.data.objects.remove(sculpted)
+    lod_bake["export_level"](low, output_path)
+    return {**observations, "crag": RECIPE, "part": arguments["part"], "lod": arguments["lod"], "source": "sculpt"}
+
+
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
+    if "bake" in arguments:
+        return generate_outcrop_bake(output_path, arguments["part"].removeprefix("outcrop-"), arguments, inputs)
     if arguments["part"].removeprefix("outcrop-") in OUTCROP_TRIANGLES:
         return generate_outcrop(output_path, arguments["part"].removeprefix("outcrop-"), inputs)
     grade = inputs.load_source("grade")

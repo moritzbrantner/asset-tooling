@@ -58,6 +58,66 @@ The descriptor carries the policy once and a chain per piece. Existing fields su
 - **Building one.** `lodChain` computes the sphere, shares and screen sizes from the piece's bounds and where each level ends, `measureLodSilhouettes` adds the silhouettes, and `checkLodChain` (shares, halving, impostor, switches, tiers, silhouettes) and `checkLodChainDocuments` (triangle counts, `COLOR_0`, skin, sockets, clips) return the problems. A kit build fails when its chain has any.
 - **Making the levels.** Reuse the existing recipes; don't add a simplifier: `nature_lod.py` for vegetation and the nature rocks, `lod.py` for static kits, the meshoptimizer route of [the Ranger pilot](ranger-lod-pilot.md) for skinned pieces, and [`adapters/blender/lod_impostor.py`](../adapters/blender/lod_impostor.py) for impostors (four crossed, two-sided, alpha-cut planes showing Cycles albedo renders of LOD0 in a 2×2 atlas, each side's normals bulging towards the way it faces). Both Blender recipes treat single-sided glTF materials as culled from behind, as games draw them; Cycles itself ignores backface culling.
 
+## Baked levels
+
+[#1024](https://github.com/moritzbrantner/asset-tooling/issues/1024): a collapsed or rebuilt level keeps its outline and loses the shading its triangles carried, so it pops at its switch and reads flat beyond it. A baked level gets that detail back as maps, baked from the most detailed source the recipe has, and draws with one material. It is the shared high-to-low step of the epic [#1029](https://github.com/moritzbrantner/asset-tooling/issues/1029) (a dense source, a cheap game mesh, maps that make it look like the source).
+
+**The bake** ([`adapters/blender/lod_bake.py`](../adapters/blender/lod_bake.py), run by [`src/lod-bake.ts`](../src/lod-bake.ts)'s `bakeLodLevels`):
+
+1. **A source and a level.** The source is any detailed mesh with its Blender materials: a recipe's own sculpt and bake material where it keeps one (the monuments' pieces, `monuments.py` part `bake`; the crag outcrops, `crag.py` with `bake`), so a level is baked as LOD0 is; otherwise LOD0's GLB (`lod_bake.py`'s own route, input `high`). A recipe with a sculpt loads `lod_bake.py` as the declared input `lodbake` and calls `bake_level(level, [sculpt], size, samples, margin)`. The level is joined, welded and smooth-shaded; the source's images are first scaled down to twice the bake's size, since Cycles samples them without mip levels.
+2. **Unique UVs.** The level's UVs and colours are dropped and it is unwrapped anew: smart project at 66°, islands evened to one texel density and packed as axis-aligned boxes with 2 texels between them at the level's size (Blender's concave and convex packers run for minutes on some cards of a few dozen triangles).
+3. **Cycles, on the CPU**, selected to active, fixed seed, 4 samples per texel: the source's shading normal in **object space** (its normal maps and bumps included), its base colour (through an emission, so neither light nor metal weighs it; `COLOR_0` included, as the glTF importer multiplies it in) and its occlusion, roughness and metallic as one ORM map. Rays start `cage` metres out along the level's normal and reach `reach` metres in, both from where the source lies along the normals: the 95th percentiles out and in over 4,096 points spread across the level by area, each probe starting 1 mm off the level so a surface of the source it lies on is passed over (otherwise a level that coincides with LOD0, such as the Outpost's relief cards, never sees the timbers standing proud of it). A texel whose ray misses, or meets the source from behind (inside an open shell; a fourth bake, of Blender's `Backfacing`), takes the level's own normal and its neighbours' colour; texels outside the islands take their nearest island's. With `occlusion` (levels baked from LOD0: the crag modules), the ORM map's R also takes Cycles' ambient occlusion of the source within a twentieth of the level's size (0.05–0.5 m), the level hidden from those rays: the crevices, joints and roof courses its flatter shape no longer casts. The sculpt routes leave it off, since their colour already carries the cavities.
+4. **Packing.** Every baked level of a kit goes on one set of square pages, the smallest power of two that holds them (up to 1024 px, the cap for UASTC normals), each cell at a multiple of its own size so its mips stay inside it. One page is one material (`<kit>-baked`): all of a kit's baked levels draw in one batch.
+
+**Encoding.** The normal map is RGB = the mesh's local normal × 0.5 + 0.5, linear, in the glTF's +Y-up frame (Blender's object space swizzled X, Z, −Y); KTX2 UASTC linear like every kit normal map, with full XYZ (no two-channel normal mode, since object-space Z may be negative). The base colour is ETC1S sRGB, the ORM map ETC1S linear, used as both `metallicRoughnessTexture` and `occlusionTexture`. A baked level has a white `COLOR_0` and no tangents: an object-space map needs none, so no tangent basis has to match the bake's.
+
+**Descriptor and glTF.** The baked levels ship **beside** the levels they replace, as variants `<variant>.baked` (`lod2.baked`): mmorpg fetches the crag kit unpinned and reads every normal map in tangent space, so swapping the levels in place would break its far shading before it reads the flag. A baked level's material carries `extras.normalMapSpace: "object"` (render-engine `StandardMaterial::normal_map_space = NormalMapSpace::Object`, three-lighting `new LitMaterial({ normalMapSpace: 'object' })`; render-engine#329). Each baked asset's descriptor entry lists them, and the top-level `lodBake` gives the recipe, the rule and the pages (a kit whose descriptor schema is published, such as the Outpost's v2, would ship them as an attachment of its own instead):
+
+```json
+"lodBake": { "recipe": "lod-bake-v1", "rule": "...", "pages": [{ "material": "monument-baked", "edge": 512, "used": 0.703 }] },
+"assets": [{ "key": "monuments.kit.obelisk", "lodChain": { ... },
+  "lodBake": { "levels": [{ "level": "lod2", "variant": "lod2.baked", "triangles": 110, "texels": 128, "material": "monument-baked" }, ...] } }]
+```
+
+A consumer that reads object-space normal maps draws a level's baked variant wherever the chain draws that level, with the chain's switches; one that does not keeps the level's own variant. A baked level has the level's triangles (within the weld) and frame.
+
+**Which levels, at what size.** The policy's switches make the far levels small on screen: a monument's `lod2` starts at 6–14 px tall on the high tier and twice that on the low tier, a crag module's at about 24 px, an outcrop's at 50–170 px (the crag's chain distances are not scaled by size). The maps are sized for at least two texels per screen pixel where the low tier switches. `lod1` stays as it is: the low tier draws it from 0 m, where LOD0's own maps (1–2k px) beat any small bake.
+
+| Kit | Levels baked | Source | Texels per level | Page |
+| --- | --- | --- | --- | --- |
+| `monuments` | every piece's `lod2`, `lod3` (hulls) | the piece's sculpt | 128, 64 | one 512 px page, `monument-baked` |
+| `crag-kit` modules | every module's `lod2`, `lod3` (collapses) | LOD0 (the recipe's finest) | 128, 64 | one 1024 px page with the outcrops, `crag-baked` |
+| `crag-kit` outcrops | every outcrop's `lod2`, `lod3` (collapses) | the rock's sculpt, colour through the stone grade | 256, 128 | (the same) |
+
+**Reproducibility.** On the managed Blender 5.2.2 two bakes of a level are byte-identical (checked on the monuments' statue: GLB and all three maps), and the monuments test builds the kit twice and compares the tars. Blender 5.3's normal-bake variance ([#1006](https://github.com/moritzbrantner/asset-tooling/issues/1006)) is not measured here.
+
+**Review.** A kit build run with `ASSET_TOOLING_LOD_BAKE_REVIEW=<dir>` writes each baked piece's LOD0, its shipped levels and their baked variants as glTF (before KTX2), and [`scripts/lod-bake-review.py`](../scripts/lod-bake-review.py) renders them with Cycles on the CPU at each level's switch (a crop of a 1920 × 1080 frame at the 60° reference: `scale` 1 for the high tier, 2 for the low tier, 4 nearer than any tier draws the level), from three sides under a sun and a sky, and reports the mean 8-bit difference from LOD0 over the pixels either covers and the baked level's silhouette overlap with LOD0 (`errors.json`), with a sheet per piece (LOD0, the shipped level and the baked level 240 px tall, then as the low tier first draws the level, enlarged):
+
+```sh
+ASSET_TOOLING_LOD_BAKE_REVIEW=$PWD/review-set bun scripts/build-monuments.ts --out <dir>
+"$ASSET_TOOLING_BLENDER" --background --factory-startup --python scripts/lod-bake-review.py -- $PWD/review-set
+```
+
+**Results** (2026-12-08, local builds on the managed Blender 5.2.2; every level in [`review/lod-bake/`](../review/lod-bake/)'s `*.errors.json`). Mean 8-bit difference from LOD0 over the pixels either covers, the level as it ships → its baked variant, averaged over each kit's levels:
+
+| Levels | Baked | At the switch (high tier) | Low tier (×2) | ×4 | Better at the switch |
+| --- | ---: | --- | --- | --- | --- |
+| `monuments` hulls (`lod2`, `lod3`) | 18 | 2.35 → 1.96 | 3.87 → 3.06 | 5.86 → 4.66 | 17 of 18 |
+| `crag-kit` modules (`lod2`, `lod3`) | 25 | 3.28 → 2.05 | 4.47 → 2.77 | 5.68 → 3.70 | 25 of 25 |
+| `crag-kit` outcrops (`lod2`, `lod3`) | 10 | 9.41 → 6.38 | 12.27 → 8.74 | 14.81 → 10.97 | 10 of 10 |
+
+The one level that gets worse is the walk-in mausoleum's roof `lod3` (1.73 → 3.15): its hull closes the roof underneath, where the sculpt's bake source is darkened by its own occlusion. The large mausoleums' `lod3`s gain least (64 px over 8 m). The baked levels keep their levels' silhouettes (overlap with LOD0 0.85–1.0 where the low tier switches: the same meshes). Sheets: [`monuments.jpg`](../review/lod-bake/monuments.jpg), [`crag-kit.jpg`](../review/lod-bake/crag-kit.jpg); triptychs ([`scripts/review-triptych.py`](../scripts/review-triptych.py), LOD0 as the source): [the statue's `lod2`](../review/lod-bake/triptych/monuments.kit.statue.lod2.baked.material.jpg) (colour difference at the game camera 11.6 without the maps → 7.2 with them), [a climbable face's `lod2`](../review/lod-bake/triptych/crag.kit.face-climb-2.lod2.baked.material.jpg) (13.4 → 8.2) and [a talus outcrop's `lod2`](../review/lod-bake/triptych/crag.kit.outcrop-talus-2.lod2.baked.material.jpg) (13.3 → 9.4; [grey](../review/lod-bake/triptych/crag.kit.outcrop-talus-2.lod2.baked.grey.jpg): the sculpt's relief, which LOD0 carries only in its own map). Blender's review ignores the glTF occlusion map, so the crag modules' baked occlusion is not in these numbers.
+
+| Kit | Materials | GPU textures | Download |
+| --- | --- | --- | --- |
+| `monuments` | 3 → 4 | 24.0 → 25.0 MiB | 8.02 → 8.70 MB |
+| `crag-kit` | 3 → 4 | 16.3 → 20.3 MiB | 5.97 → 7.37 MB |
+
+**The Outpost's cards** were baked too and left out: at 128 and 64 px a module's LOD0 baked onto its `lod2` and `lod3` relief cards is worse than the cards as they ship (mean 9.38 → 11.0 at the switch; better only on the hearth and the verges). The cards already carry an albedo bake of the module and model the timber frame as geometry, while a 6 m card at 128 px turns the painted braces into stairs. Doing better takes 256 px and two more pages (about +8 MiB), and the second UV set [#1029](high-to-low.md#open-questions) is weighing for buildings; it belongs to #1029's buildings slice.
+
+
+**Not covered.** The trees' and pines' `lod2` hulls ([#1016](https://github.com/moritzbrantner/asset-tooling/issues/1016) is rebuilding the pines; their hulls come with #1029), the greyhaven-nature rocks (`nature_rock.py`'s sculpt, beside trees in one kit), the limestone rocks and the shrine's stone props. LOD0's own bakes stay tangent-space while the rock kits ship no tangents, so a consumer shades them in a frame it rebuilds from the UVs rather than the MikkTSpace frame Blender baked against; moving LOD0 to object space is #1029's slice 3. A consumer applies the crag's macro texture to `crag-baked` as to `crag-rock`.
+
 ## Recipe
 
 [`adapters/blender/lod.py`](../adapters/blender/lod.py) runs through the pinned Blender script backend ([`src/lod-recipe.ts`](../src/lod-recipe.ts): `LOD_RATIOS`, `generateLodLevel`):
