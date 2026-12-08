@@ -14,6 +14,7 @@ import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBu
 import { SHRINE_DESCRIPTOR_ATTACHMENT, SHRINE_DESCRIPTOR_SCHEMA, SHRINE_MASONRY, SHRINE_MASONRY_MATERIAL, SHRINE_PARTS, SHRINE_RELEASE, SHRINE_SURFACE_DETAIL, buildShrineKit, createShrineAssetSpec, shrineKey } from "../../../scripts/build-shrine-kit.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { KIT_LOD_POLICY, checkLodChain } from "../../../src/kit-lod-policy.js";
+import { mossCoverage } from "../../../src/surface-detail.ts";
 
 type Box = { min: number[]; max: number[] };
 const overlaps = (a: Box, b: Box, epsilon = 1e-6) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - epsilon && b.min[k]! < a.max[k]! - epsilon);
@@ -108,6 +109,11 @@ test("the shrine recipe builds a verified bundle with an open arch, open cave pa
       assert.equal(colour.getType(), "VEC4");
       const alpha = Array.from({ length: colour.getCount() }, (_, i) => colour.getElement(i, [0, 0, 0, 0])[3]!);
       assert.ok(Math.min(...alpha) >= 0 && Math.max(...alpha) <= 1 && Math.max(...alpha) - Math.min(...alpha) > 0.1, "the wall's moss mask varies");
+    }
+    // Clumps, never a sheet (mmorpg#1749's review): at most 40 % of any module's tops are mossed.
+    for (const part of SHRINE_PARTS) {
+      const coverage = mossCoverage(built.documents[part], SHRINE_SURFACE_DETAIL);
+      assert.ok(coverage.tops <= 0.4 && coverage.surface <= 0.25, `${part}: ${JSON.stringify(coverage)}`);
     }
     assert.ok(asset.wall.surfaceDetail["shrine-stone"].uvScale > 0, "the wall carries its own uvScale");
 

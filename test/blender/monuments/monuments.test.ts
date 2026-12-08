@@ -9,7 +9,8 @@ import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { MONUMENT_DESCRIPTOR_ATTACHMENT, MONUMENT_FOOTPRINTS, MONUMENT_LOD_DISTANCES, MONUMENT_MATERIALS, MONUMENT_PARTS, MONUMENT_RELEASE, buildMonuments, createMonumentSpec, monumentKey } from "../../../scripts/build-monuments.ts";
+import { MONUMENT_DESCRIPTOR_ATTACHMENT, MONUMENT_FOOTPRINTS, MONUMENT_LOD_DISTANCES, MONUMENT_MATERIALS, MONUMENT_PARTS, MONUMENT_RELEASE, MONUMENT_SURFACE_DETAIL, buildMonuments, createMonumentSpec, monumentKey } from "../../../scripts/build-monuments.ts";
+import { mossCoverage } from "../../../src/surface-detail.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { scaledLodDistances } from "../../../src/kit-bundle.js";
 import { KIT_LOD_POLICY, checkLodChain } from "../../../src/kit-lod-policy.js";
@@ -75,6 +76,12 @@ test("the recipe builds a verified, reproducible kit on three atlas pages within
       const colour = built.documents[part].getRoot().listMeshes()[0]!.listPrimitives()[0]!.getAttribute("COLOR_0")!;
       const alpha = Array.from({ length: colour.getCount() }, (_, i) => colour.getElement(i, [0, 0, 0, 0])[3]!);
       assert.ok(Math.max(...alpha) - Math.min(...alpha) > 0.1, `${part}'s moss mask varies`);
+      // Clumps, never a sheet (mmorpg#1749's review): at most 40 % of a piece's tops are mossed, upright or (drums,
+      // fallen columns) lying on their side.
+      for (const up of [[0, 1, 0], [0, 0, -1]] as const) {
+        const coverage = mossCoverage(built.documents[part], MONUMENT_SURFACE_DETAIL, up);
+        assert.ok(coverage.tops <= 0.4 && coverage.surface <= 0.25, `${part} (up ${up}): ${JSON.stringify(coverage)}`);
+      }
     }
     for (const entry of d.assets) {
       const [lod0, lod1, lod2] = entry.lods.levels;

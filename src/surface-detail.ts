@@ -206,12 +206,26 @@ export const SOAKED: WetnessFields = { amount: 1, darkening: .45, perceptualRoug
 
 /**
  * A per-vertex mask, written to `COLOR_0`'s alpha (free on opaque materials; render-engine's vertex colour tints only
- * RGB): `base`, plus `ground` within `reach` metres of the piece's lowest point (damp feet), plus `patch` where a
- * `patchMetres` object-space noise is above its median, clamped to 0..1. It varies over metres, so every level of a
- * piece gets the same mask from its own positions; the shader's facing term and the normal map add the fine detail.
+ * RGB). Moss grows in clumps, never as a sheet (#1007, mmorpg#1749's review): the mask is `clump × cluster × where`,
+ *
+ * - `clump`: object-space noise of `clumpMetres` above `clumpThreshold`, a narrow step, so a vertex is mostly in or out;
+ * - `cluster`: a coarser noise of `clusterMetres`, so clumps gather in some parts of a piece and leave others bare;
+ * - `where`: `open` on open faces, plus `edge` at creases (edges, corners and the joints between blocks, where the
+ *   faces meeting at a position disagree), plus `ground` within the damp band at the piece's foot.
+ *
+ * The band is `min(reach, groundShare × height)` of the piece's own height, since a kit does not know the ground it
+ * will stand on, and it fades out with `tall` (no band on pieces under `shortHeight`, all of it from `tallHeight`):
+ * drums, lids, caps and other short or stacked pieces get only the sparse clumps at their edges. Short pieces also
+ * take half the open term. Every level gets its mask from its own positions and creases.
  */
-export type VertexMaskRule = { base: number; ground: number; reach: number; patch: number; patchMetres: number };
-export const RUIN_MOSS_MASK: VertexMaskRule = { base: .3, ground: .45, reach: 1.2, patch: .7, patchMetres: 1.2 };
+export type VertexMaskRule = {
+  clumpMetres: number; clumpThreshold: number; clusterMetres: number;
+  open: number; edge: number; ground: number; reach: number; groundShare: number; shortHeight: number; tallHeight: number;
+};
+export const RUIN_MOSS_MASK: VertexMaskRule = {
+  clumpMetres: .45, clumpThreshold: .54, clusterMetres: 1.8,
+  open: .35, edge: .6, ground: .6, reach: 1.2, groundShare: .25, shortHeight: 1, tallHeight: 2.5,
+};
 
 /** How one material of a kit takes surface detail. */
 export type MaterialSurfaceDetail = {
@@ -246,22 +260,75 @@ function valueNoise3(x: number, y: number, z: number, s: number) {
 /** The stream of a kit's masks. */
 const maskStream = (seed: string) => Number(deriveKey(0n, `${SURFACE_DETAIL_GENERATOR}/mask`, seed) & 0xffffffffn);
 
-/** The mask `rule` at object-space point `p` of a piece whose lowest point is `floor`. */
-export function vertexMaskValue(rule: VertexMaskRule, p: readonly number[], floor: number, stream: number) {
-  const ground = 1 - smoothstep(0, rule.reach, p[1]! - floor);
-  const noise = valueNoise3(p[0]! / rule.patchMetres, p[1]! / rule.patchMetres, p[2]! / rule.patchMetres, stream);
-  const patch = smoothstep(.35, .6, noise);
-  return clamp01(rule.base + rule.ground * ground + rule.patch * patch);
+/** A piece's vertical extent: its lowest y and its height. */
+export type PieceFrame = { floor: number; height: number };
+
+/**
+ * The mask `rule` at object-space point `p` of a piece, with `crease` (0 on an open face, 1 where the faces meeting
+ * at `p` turn by 25° or more).
+ */
+export function vertexMaskValue(rule: VertexMaskRule, p: readonly number[], crease: number, piece: PieceFrame, stream: number) {
+  const tall = smoothstep(rule.shortHeight, rule.tallHeight, piece.height);
+  const reach = Math.max(1e-3, Math.min(rule.reach, rule.groundShare * piece.height));
+  const ground = (1 - smoothstep(0, reach, p[1]! - piece.floor)) * tall;
+  const clumpNoise = valueNoise3(p[0]! / rule.clumpMetres, p[1]! / rule.clumpMetres, p[2]! / rule.clumpMetres, stream);
+  const clump = smoothstep(rule.clumpThreshold, rule.clumpThreshold + .06, clumpNoise);
+  const cluster = smoothstep(.38, .58, valueNoise3(p[0]! / rule.clusterMetres, p[1]! / rule.clusterMetres, p[2]! / rule.clusterMetres, stream + 104729));
+  const where = rule.open * (.5 + .5 * tall) + rule.edge * crease + rule.ground * ground;
+  return clamp01(clump * cluster * where);
 }
 
-/** The lowest y of every position in the document. */
-function documentFloor(document: Document) {
-  let floor = Infinity;
+/** The lowest y and the height of every position in the document. */
+function pieceFrame(document: Document): PieceFrame {
+  let floor = Infinity, top = -Infinity;
   for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
     const position = primitive.getAttribute("POSITION")!;
-    for (let i = 0, p = [0, 0, 0]; i < position.getCount(); i += 1) floor = Math.min(floor, position.getElement(i, p)[1]!);
+    for (let i = 0, p = [0, 0, 0]; i < position.getCount(); i += 1) {
+      const y = position.getElement(i, p)[1]!;
+      floor = Math.min(floor, y); top = Math.max(top, y);
+    }
   }
-  return floor;
+  return { floor, height: top - floor };
+}
+
+/** A position quantized to a millimetre, as a map key. */
+const positionKey = (p: readonly number[]) => `${Math.round(p[0]! * 1000)},${Math.round(p[1]! * 1000)},${Math.round(p[2]! * 1000)}`;
+
+/**
+ * Every position's crease, 0..1: how far the faces meeting there (in every primitive, across split vertices) turn
+ * away from their mean, from 0 below about 18° to 1 above about 37°. Edges, corners and the joints between blocks.
+ */
+function creases(document: Document) {
+  const normals = new Map<string, number[]>();
+  for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    const position = primitive.getAttribute("POSITION")!, indices = primitive.getIndices();
+    const count = indices ? indices.getCount() : position.getCount();
+    const index = (i: number) => (indices ? indices.getScalar(i) : i);
+    for (let i = 0; i + 2 < count; i += 3) {
+      const corners = [index(i), index(i + 1), index(i + 2)].map((v) => position.getElement(v, [0, 0, 0]));
+      const [a, b, c] = corners as [number[], number[], number[]];
+      const e = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!], f = [c[0]! - a[0]!, c[1]! - a[1]!, c[2]! - a[2]!];
+      const n = [e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!];
+      const length = Math.hypot(n[0]!, n[1]!, n[2]!);
+      if (length < 1e-12) continue;
+      for (const corner of corners) {
+        const key = positionKey(corner);
+        const list = normals.get(key) ?? [];
+        list.push(n[0]! / length, n[1]! / length, n[2]! / length);
+        normals.set(key, list);
+      }
+    }
+  }
+  const crease = new Map<string, number>();
+  for (const [key, list] of normals) {
+    let mx = 0, my = 0, mz = 0;
+    for (let i = 0; i < list.length; i += 3) { mx += list[i]!; my += list[i + 1]!; mz += list[i + 2]!; }
+    const length = Math.hypot(mx, my, mz) || 1;
+    let least = 1;
+    for (let i = 0; i < list.length; i += 3) least = Math.min(least, (list[i]! * mx + list[i + 1]! * my + list[i + 2]! * mz) / length);
+    crease.set(key, smoothstep(.05, .2, 1 - least));
+  }
+  return crease;
 }
 
 /** The primitive's COLOR_0 as normalized unsigned-byte VEC4 (white where it had none), ready for an alpha. */
@@ -285,7 +352,8 @@ function rgbaColour(document: Document, primitive: Primitive) {
  * vertices it wrote.
  */
 export function writeVertexMasks(document: Document, spec: KitSurfaceDetailSpec) {
-  const stream = maskStream(spec.seed), floor = documentFloor(document);
+  const stream = maskStream(spec.seed), piece = pieceFrame(document);
+  let crease: Map<string, number> | undefined;
   let written = 0;
   const seen = new Set<unknown>();
   for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
@@ -298,16 +366,49 @@ export function writeVertexMasks(document: Document, spec: KitSurfaceDetailSpec)
       primitive.setAttribute("COLOR_0", colour);
     }
     seen.add(colour);
+    crease ??= creases(document);
     const position = primitive.getAttribute("POSITION")!;
     for (let i = 0, p = [0, 0, 0], c = [0, 0, 0, 0]; i < position.getCount(); i += 1) {
       position.getElement(i, p);
       colour.getElement(i, c);
-      c[3] = vertexMaskValue(rule, p, floor, stream);
+      c[3] = vertexMaskValue(rule, p, crease.get(positionKey(p)) ?? 0, piece, stream);
       colour.setElement(i, c);
       written += 1;
     }
   }
   return written;
+}
+
+/**
+ * How much of a masked document moss covers, as render-engine draws it with the geometric normal (the normal map and
+ * the placement's tilt aside): per triangle `smoothstep(facing ± softness, up) × amount × mean mask`. `surface` is
+ * that factor's area-weighted mean over every mossed material's triangles; `tops` the share of up-facing area
+ * (up above 0.7) whose factor is above 0.5, the sheet a player sees on lids, caps and ledges.
+ */
+export function mossCoverage(document: Document, spec: KitSurfaceDetailSpec, up: readonly [number, number, number] = [0, 1, 0]) {
+  let area = 0, moss = 0, topArea = 0, topMossy = 0;
+  for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    const fields = spec.materials[primitive.getMaterial()?.getName() ?? ""]?.moss?.fields;
+    const colour = primitive.getAttribute("COLOR_0");
+    if (!fields || !colour) continue;
+    const position = primitive.getAttribute("POSITION")!, indices = primitive.getIndices();
+    const count = indices ? indices.getCount() : position.getCount();
+    const index = (i: number) => (indices ? indices.getScalar(i) : i);
+    for (let i = 0; i + 2 < count; i += 3) {
+      const v = [index(i), index(i + 1), index(i + 2)];
+      const [a, b, c] = v.map((k) => position.getElement(k, [0, 0, 0])) as [number[], number[], number[]];
+      const e = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!], f = [c[0]! - a[0]!, c[1]! - a[1]!, c[2]! - a[2]!];
+      const n = [e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!];
+      const length = Math.hypot(n[0]!, n[1]!, n[2]!);
+      if (length < 1e-12) continue;
+      const facing = (n[0]! * up[0] + n[1]! * up[1] + n[2]! * up[2]) / length;
+      const mask = v.reduce((sum, k) => sum + colour.getElement(k, [0, 0, 0, 0])[3]!, 0) / 3;
+      const factor = smoothstep(fields.facing - fields.softness, fields.facing + fields.softness, facing) * fields.amount * mask;
+      area += length / 2; moss += factor * length / 2;
+      if (facing > .7) { topArea += length / 2; if (factor > .5) topMossy += length / 2; }
+    }
+  }
+  return { surface: area > 0 ? moss / area : 0, tops: topArea > 0 ? topMossy / topArea : 0 };
 }
 
 /**

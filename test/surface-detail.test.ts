@@ -7,7 +7,7 @@ import { sha256Bytes } from "../src/hash.ts";
 import { normalMeanSlope } from "../src/material-sampling.ts";
 import {
   DETAIL_MAPS, DETAIL_MAP_SIZE, DETAIL_MAP_TABLE, GREYHAVEN_MOSS, RUIN_MOSS_MASK, SURFACE_DETAIL_FIELDS_SCHEMA, SURFACE_DETAIL_RELEASE,
-  detailHeightAt, generateDetailMap, kitSurfaceDetail, metresPerUv, writeVertexMasks, type KitSurfaceDetailSpec,
+  detailHeightAt, generateDetailMap, kitSurfaceDetail, metresPerUv, mossCoverage, vertexMaskValue, writeVertexMasks, type KitSurfaceDetailSpec,
 } from "../src/surface-detail.ts";
 import { SURFACE_DETAIL_TAR, mapRow } from "../scripts/build-surface-detail.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
@@ -108,9 +108,10 @@ describe("surface-detail masks and fields", () => {
     const at = (i: number) => colour.getElement(i, [0, 0, 0, 0]);
     expect(at(0)[0]).toBeCloseTo(.5, 2);
     expect(at(0)[2]).toBeCloseTo(1, 2);
-    // At the floor the ground term alone gives base + ground; nothing leaves 0..1.
-    for (const i of [0, 1]) expect(at(i)[3]).toBeGreaterThanOrEqual(RUIN_MOSS_MASK.base + RUIN_MOSS_MASK.ground - 0.01);
-    for (const i of [0, 1, 2, 3]) expect(at(i)[3]).toBeLessThanOrEqual(1);
+    for (const i of [0, 1, 2, 3]) {
+      expect(at(i)[3]).toBeGreaterThanOrEqual(0);
+      expect(at(i)[3]).toBeLessThanOrEqual(1);
+    }
     expect(wood.getAttribute("COLOR_0")).toBeNull();
     // Deterministic: a second document gives the same mask.
     const again = new Document();
@@ -118,6 +119,41 @@ describe("surface-detail masks and fields", () => {
     writeVertexMasks(again, SPEC);
     const other = again.getRoot().listMeshes()[0]!.listPrimitives()[0]!.getAttribute("COLOR_0")!;
     for (const i of [0, 1, 2, 3]) expect(other.getElement(i, [0, 0, 0, 0])[3]).toBe(at(i)[3]!);
+  });
+
+  test("moss grows in clumps, never as a sheet: a large flat top is partly mossed, a short piece's top barely", () => {
+    // A 4 m × 4 m horizontal top at y = 3, 0.1 m triangles, on a block `height` metres tall (the same noise for both).
+    const top = (height: number) => {
+      const document = new Document();
+      const buffer = document.createBuffer();
+      const n = 41, positions: number[] = [], indices: number[] = [];
+      for (let z = 0; z < n; z += 1) for (let x = 0; x < n; x += 1) positions.push(x * .1, 3, z * .1);
+      for (let z = 0; z + 1 < n; z += 1) for (let x = 0; x + 1 < n; x += 1) {
+        const i = z * n + x;
+        indices.push(i, i + n, i + 1, i + 1, i + n, i + n + 1);
+      }
+      positions.push(0, 3 - height, 0); // the block's foot, so the piece is `height` tall
+      const accessor = (type: "VEC3" | "SCALAR", array: Float32Array | Uint16Array) => document.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+      document.createMesh().addPrimitive(document.createPrimitive().setMaterial(document.createMaterial("stone"))
+        .setAttribute("POSITION", accessor("VEC3", new Float32Array(positions))).setIndices(accessor("SCALAR", new Uint16Array(indices))));
+      writeVertexMasks(document, SPEC);
+      return mossCoverage(document, SPEC);
+    };
+    const tall = top(3), short = top(0.5);
+    // An open top only takes faint clumps (the open term stays under half strength); creases and the foot take full moss.
+    expect(tall.surface).toBeGreaterThan(0.01);
+    expect(tall.tops).toBeLessThan(0.4);
+    expect(short.surface).toBeLessThan(tall.surface);
+    // A short piece's open face never passes half the moss, so it shows no full-strength clumps away from edges.
+    expect(vertexMaskValue(RUIN_MOSS_MASK, [0.3, 0.5, 0.7], 0, { floor: 0, height: 0.5 }, 1)).toBeLessThanOrEqual(RUIN_MOSS_MASK.open * 0.5 + 1e-9);
+    // Creases (edges, corners, joints) carry more than open faces.
+    let open = 0, crease = 0;
+    for (let i = 0; i < 400; i += 1) {
+      const p = [i * 0.137, 1.5, i * 0.071];
+      open += vertexMaskValue(RUIN_MOSS_MASK, p, 0, { floor: 0, height: 3 }, 7);
+      crease += vertexMaskValue(RUIN_MOSS_MASK, p, 1, { floor: 0, height: 3 }, 7);
+    }
+    expect(crease).toBeGreaterThan(open * 2);
   });
 
   test("give each material its map, uvScale, strength and moss, and each entry its own uvScale", () => {
