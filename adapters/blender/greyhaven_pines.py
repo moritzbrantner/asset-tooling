@@ -168,9 +168,15 @@ LOD2 = {"sides": 0.4, "maxLevel": 1, "hull": {"inflate": 0.8, "fit": 0.85, "hull
 BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12}}
 
 
+# Individuals per tree (#987), varied as greyhaven_trees.py varies its own (``vary_spec``); the litter has one.
+INDIVIDUALS = 3
+
+
 def validate(p, inputs):
-    if type(p) is not dict or set(p) != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
-        raise ValueError("greyhaven pines require exactly schemaVersion 1, piece and level")
+    if type(p) is not dict or set(p) - {"individual"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
+        raise ValueError("greyhaven pines require exactly schemaVersion 1, piece, level and optionally individual")
+    if p.get("individual", 1) not in range(1, (1 if p.get("piece") in LITTER_PIECES else INDIVIDUALS) + 1):
+        raise ValueError(f"greyhaven pines: individual 1 to {INDIVIDUALS} (litter 1)")
     if p["piece"] not in PIECES or p["level"] not in ((0, 1) if p["piece"] in LITTER_PIECES else (0, 1, 2)):
         raise ValueError(f"greyhaven pines: piece in {sorted(PIECES)}, level 0, 1 or 2 (litter 0 or 1)")
     if set(inputs) != {"trees", "conifer", "lod", "bark", "needles", "needleAlpha"}:
@@ -492,7 +498,8 @@ def old_growth(trees, spec, trunk, rng):
             # Half sunk: the root leaves the flare at its own radius above the ground and dives gently as it runs out.
             start = Vector((0, 0, r * rng.uniform(0.3, 0.6))) + side * base * 0.35
             root = trees["grow"](start, side + Vector((0, 0, -0.1)), length, r, r * 0.3, 4, 0.1, -0.04, rng)
-            root["points"] = [Vector((p.x, p.y, max(-0.4, p.z))) for p in root["points"]]
+            # The axis no deeper than 0.4 m, and its underside no deeper than 0.48 m whatever the trunk's size (#987).
+            root["points"] = [Vector((p.x, p.y, max(-0.4, -0.48 + rad, p.z))) for p, rad in zip(root["points"], root["radii"])]
             root.update(level=1, sides=5, broken=False, extra=True, bark=lower)
             out.append(root)
     return out
@@ -654,16 +661,19 @@ def litter_mesh(spec, lod_level):
 # -------------------------------------------------------------------------------------------------------------- build
 
 
-def build(piece, lod_level, collection, inputs):
-    """Build one piece at one level into ``collection``; return its objects (bark first) and observations."""
-    spec = PIECES[piece]
+def build(piece, lod_level, collection, inputs, individual=1):
+    """Build one individual of a piece at one level into ``collection``; return its objects (bark first) and
+    observations."""
     trees = runpy.run_path(inputs["trees"])
+    spec = trees["vary_spec"](PIECES[piece], individual)
     conifer = runpy.run_path(inputs["conifer"])
     if "litter" in spec:
         needle_mat = trees["leaf_material"](needle_atlas(conifer, inputs["needles"], inputs["needleAlpha"]))
         needle_mat.name = NEEDLE_MATERIAL
         mesh, quads = litter_mesh(spec, lod_level)
         mesh.materials.append(needle_mat)
+        # Litter lies still on the ground: _WIND all zero, as every piece carries it (#987).
+        mesh.attributes.new("_WIND", "QUATERNION", "POINT")
         obj = bpy.data.objects.new(piece, mesh)
         collection.objects.link(obj)
         return [obj], {"recipe": RECIPE, "piece": piece, "level": lod_level, "seed": spec["seed"], "litterQuads": quads}
@@ -684,7 +694,8 @@ def build(piece, lod_level, collection, inputs):
     if spec.get("wind"):
         clumps = shear(branches, clumps, spec["wind"], spec["height"])
     bark_mat = trees["bark_material"](bark_atlas(trees, inputs["bark"]), BARK_MATERIAL)
-    observations = {"recipe": RECIPE, "piece": piece, "level": lod_level, "seed": spec["seed"], "branches": len(branches)}
+    observations = {"recipe": RECIPE, "piece": piece, "individual": individual, "level": lod_level, "seed": spec["seed"],
+                    "height": round(spec["height"], 3), "branches": len(branches)}
     collision = trees["collision_mesh"](branches) if lod_level == 0 else None
     branches = branches + old_growth(trees, spec, branches[0], random.Random(spec["seed"] + 5))
     barked = split_trunk(spec, branches)
@@ -751,9 +762,37 @@ def build(piece, lod_level, collection, inputs):
                     bpy.data.objects.remove(gone)
                 objects.append(shell)
     observations["barkTriangles"] = trees["triangles"](bark_obj)
+    # The wind's hierarchy on every vertex (#987): bark and Scots pine tufts from their branches, as greyhaven_trees.py
+    # does; a spruce's tiers, which grow from the trunk alone, by their reach (``fir_wind``).
+    field = trees["wind_field"](branches)
+    for obj in objects:
+        role = "bark" if obj is bark_obj else "leaves" if crown and obj is leaves else "crown"
+        if role != "bark" and not tufted:
+            fir_wind(obj, branches[0], role, trees["LEAF_WIND"])
+        else:
+            trees["write_wind"](obj, field, role)
     if collision:
         observations["collisionMesh"] = collision
     return objects, observations
+
+
+def fir_wind(obj, trunk, role, leaf_wind):
+    """``_WIND`` on a spruce's tiers (#987), which grow from the trunk alone: the branch weight by how far out from the
+    trunk a vertex reaches (raised to at least ``leaf_wind``), flutter on the sprig cards, and a phase per tier band and
+    sector of the crown, so each tier's limb moves as one."""
+    reach = []
+    for v in obj.data.vertices:
+        co = obj.matrix_world @ v.co
+        axis, _radius = trunk_at(trunk, co.z)
+        offset = Vector((co.x - axis.x, co.y - axis.y))
+        reach.append((offset.length, math.atan2(offset.y, offset.x), co.z))
+    widest = max((r for r, _a, _z in reach), default=1.0) or 1.0
+    values = []
+    for r, angle, z in reach:
+        weight = leaf_wind + (1.0 - leaf_wind) * min(1.0, r / widest) ** 1.1
+        sector = int((angle + math.pi) / (math.tau / 12)) % 12
+        values += (weight, 1.0 if role == "leaves" else 0.0, ((int(z / 1.2) * 7 + sector) * 0.6180339) % 1.0, 0.0)
+    obj.data.attributes.new("_WIND", "QUATERNION", "POINT").data.foreach_set("value", values)
 
 
 def generate(output_path, arguments, inputs):
@@ -761,7 +800,7 @@ def generate(output_path, arguments, inputs):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     piece, lod_level = arguments["piece"], arguments["level"]
-    objects, observations = build(piece, lod_level, bpy.context.scene.collection, inputs)
+    objects, observations = build(piece, lod_level, bpy.context.scene.collection, inputs, arguments.get("individual", 1))
     result = objects[0]
     if len(objects) > 1:
         bpy.ops.object.select_all(action="DESELECT")
@@ -782,5 +821,6 @@ def generate(output_path, arguments, inputs):
         filepath=output_path, export_format="GLB", use_selection=True, export_yup=True,
         export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="ACTIVE",
         export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False,
-        export_cameras=False, export_lights=False, export_extras=False)
+        export_cameras=False, export_lights=False, export_extras=False, export_attributes=True)
+    runpy.run_path(inputs["trees"])["pack_wind"](output_path)
     return observations
