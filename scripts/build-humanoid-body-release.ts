@@ -3,7 +3,9 @@
 // The generic body is the Ranger figure build's `body` product (scripts/build-ranger-character.ts): the Universal Base
 // Characters body in its underwear on the Ranger's rig, split into `body.<region>` nodes, with the Ranger's clips, sockets,
 // face, physique, hair and skins and no clothes. The humanoid garment library (humanoid-clothing) dresses it. Like the Ranger release it
-// writes the tar, its export.ref.json and lineage.json, and the per-entry downloads (scripts/pack-downloads.ts) to <out>.
+// writes the tar, its export.ref.json and lineage.json, and the per-entry downloads (scripts/pack-downloads.ts) to <out>,
+// then the body's levels of detail beside them (#995, scripts/humanoid-lods.ts addBodyLevels): `<key>.<variant>.lods.gltf`
+// reading the download's own .bin, its index-only `.lods.bin` and `<release>.lods.json` with the measured chains.
 // The 3d-lab checkout of the pinned `three-d-animation-retarget` processor is ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB;
 // KTX2 encoding needs KTX-Software's `ktx` (ASSET_TOOLING_KTX or on PATH).
 import path from "node:path";
@@ -11,6 +13,7 @@ import { writeFile } from "node:fs/promises";
 import { HUMANOID_BODY_KEYS, RANGER_CLIP_DOWNLOADS, RANGER_FIGURES, buildRangerCharacter, type RangerFigure } from "./build-ranger-character.ts";
 import { RANGER_CLIP_FAMILY_LIMIT_MB } from "./build-ranger-release.ts";
 import { packDownloads } from "./pack-downloads.ts";
+import { addBodyLevels } from "./humanoid-lods.ts";
 import { useSharedGenerationCache } from "./generation-cache.ts";
 
 /** The rolling release name of a generic body (`humanoid.body.male` -> `humanoid-body-male`). */
@@ -26,7 +29,10 @@ export async function buildHumanoidBodyRelease({ outDir, figure, processorChecko
     bundleDir: result.bundleDir, outDir: out, name: humanoidBodyReleaseName(figure), clips: `${HUMANOID_BODY_KEYS[figure]}/default`,
     clipFamilies: RANGER_CLIP_DOWNLOADS, clipFamilyLimitBytes: RANGER_CLIP_FAMILY_LIMIT_MB * 1e6, log: (line) => log(`[downloads] ${line}`),
   });
-  return { tar: result.tar, tarSha256: result.tarSha256, exportRefPath: result.exportRefPath, index: indexFile };
+  // #995: the body's index-only levels beside its downloads, reading their .bin (scripts/humanoid-lods.ts).
+  const lods = await addBodyLevels({ dir: out, key: HUMANOID_BODY_KEYS[figure], release: humanoidBodyReleaseName(figure),
+    workspace: path.join(out, "lod-silhouettes"), log: (line) => log(`[levels] ${line}`) });
+  return { tar: result.tar, tarSha256: result.tarSha256, exportRefPath: result.exportRefPath, index: indexFile, levels: Object.keys(lods.variants) };
 }
 
 if (import.meta.main) {

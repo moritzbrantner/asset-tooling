@@ -11,6 +11,9 @@
 // - Textures: adapters/blender/garment_textures.py paints the tileable surfaces; their colour is neutralised (colour is
 //   the palette's) and each family's textures are stacked, in order, in one entry.
 // - Colours: the palette in scripts/humanoid-clothing-library.ts.
+// - Levels of detail (#995): every garment variant also gets a `<figure>.lods` entry, its index-only lod1-lod3 over the
+//   shipped LOD0 (scripts/humanoid-lods.ts) sharing LOD0's vertex resource, and its measured kit-lod-chain-v1 chain in the
+//   descriptor. LOD0 is unchanged.
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import { Document, NodeIO, type Primitive } from "@gltf-transform/core";
@@ -29,6 +32,7 @@ import type { AssetRef } from "../src/operations.js";
 import { RANGER_FIGURES, RANGER_PEASANT_OUTFITS, type RangerFigure } from "../src/ranger-figure.js";
 import { cachedImageDecode, cachedImageEncodePng } from "./cached-operations.ts";
 import { reshapeGarment, type GarmentReshape } from "./garment-reshape.ts";
+import { garmentLevels, HUMANOID_LOD_POLICY, humanoidLevelsVariant, pieceLodFields } from "./humanoid-lods.ts";
 import { CLOTHING_FIGURES, CLOTHING_JOINT_COUNT, clothingSources, garmentDocument, keyedGarments, orderedRegions, single } from "./clothing-fit.ts";
 import {
   CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
@@ -350,6 +354,19 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   const documents = new Map<string, Document>();
   for (const asset of delivered.values()) documents.set(asset.sha256, await reader.readBinary(new Uint8Array(await resolveAssetObject(root, asset))));
 
+  // #995: every garment variant's index-only levels over its shipped LOD0, as a `<figure>.lods` entry sharing LOD0's
+  // vertex resource, and its measured chain (scripts/humanoid-lods.ts). LOD0 itself is unchanged.
+  const levels = new Map<string, { asset: AssetRef; fields: Json }>();
+  for (const mesh of GARMENT_MESHES) for (const { figure, asset } of variants.get(mesh.id)!) {
+    const lod0 = shipped(asset), assetId = `${garmentMeshKey(mesh.id)}.${figure}`;
+    log(`${assetId}: levels of detail`);
+    const { piece, glb } = await garmentLevels(new Uint8Array(await resolveAssetObject(root, lod0)), documents.get(lod0.sha256)!,
+      { figure, assetId, workspace: path.join(root, "lod-silhouettes", assetId) });
+    const stored = (await storeAssetObject(root, { bytes: glb, kind: lod0.kind, mediaType: "model/gltf-binary",
+      metadata: { operation: "humanoid-garment-levels-v1", lod0: lod0.sha256 } })).asset;
+    levels.set(`${mesh.id}/${figure}`, { asset: stored, fields: pieceLodFields(piece) });
+  }
+
   log("write the humanoid-clothing descriptor");
   const morphs = (document: Document) => [...new Set(document.getRoot().listMeshes().flatMap((mesh) => (mesh.getExtras().targetNames as string[] | undefined) ?? []))].sort();
   const families = FAMILY_ORDER.filter((family) => textureAssets.has(family));
@@ -389,11 +406,13 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
         zones: zones.map(({ id, family, tint }) => ({ id, family, tint, material: id })),
         variants: list.map(({ figure, asset, nodes, zones: counts }) => {
           const document = documents.get(shipped(asset).sha256)!;
-          return { variant: figure, figure: CLOTHING_FIGURES[figure], nodes, hides: orderedRegions(mesh.hides[figure]), triangles: triangles(document), zoneTriangles: counts, morphs: morphs(document) };
+          return { variant: figure, figure: CLOTHING_FIGURES[figure], nodes, hides: orderedRegions(mesh.hides[figure]), triangles: triangles(document), zoneTriangles: counts, morphs: morphs(document),
+            ...levels.get(`${mesh.id}/${figure}`)!.fields };
         }),
       };
     }),
     collision: "None: garments ride the figure's character capsule.",
+    lodPolicy: HUMANOID_LOD_POLICY,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "humanoid-clothing-library-descriptor", mediaType: "application/json" })).asset;
 
@@ -401,6 +420,10 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   for (const [index, mesh] of GARMENT_MESHES.entries()) for (const [variantIndex, { figure, asset }] of variants.get(mesh.id)!.entries()) {
     selections.push({ key: garmentMeshKey(mesh.id), variant: figure, ...(index === 0 && variantIndex === 0 ? { attachments: [{ name: HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT }] } : {}) });
     assets.push(shipped(asset));
+  }
+  for (const mesh of GARMENT_MESHES) for (const { figure } of variants.get(mesh.id)!) {
+    selections.push({ key: garmentMeshKey(mesh.id), variant: humanoidLevelsVariant(figure), levelsOf: figure });
+    assets.push(levels.get(`${mesh.id}/${figure}`)!.asset);
   }
   for (const [family, asset] of textureAssets) {
     selections.push({ key: familyTexturesKey(family), variant: TEXTURES_VARIANT });
