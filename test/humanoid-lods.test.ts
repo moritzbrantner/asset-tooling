@@ -10,7 +10,7 @@ import { exportAssetBundle, GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleGltf }
 import { storeAssetObject } from "../src/asset-store.ts";
 import { indexOnlyLevelsGlb, indexOnlyLevelsGltf, unpackGlb } from "../src/gltf-index-levels.ts";
 import { LOD_LEVEL_SHARES } from "../src/kit-lod-policy.ts";
-import { humanoidPieceLevels } from "../scripts/humanoid-lods.ts";
+import { bodySurface, garmentDrop, HUMANOID_LOD4_MAX_SHARE, humanoidPieceLevels, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
 import { simplifierReady } from "../scripts/skinned-lod.ts";
 
 await simplifierReady();
@@ -53,26 +53,56 @@ test("a piece's levels keep the policy's shares and halve, as index arrays over 
   const { document } = await limb();
   const built = humanoidPieceLevels(document);
   assert.equal(built.lod0, 768);
+  assert.deepEqual(built.levels.map((level) => level.level), ["lod1", "lod2", "lod3", "lod4", "impostor"]);
   let previous = built.lod0;
   for (const level of built.levels) {
     const band = LOD_LEVEL_SHARES[level.level as keyof typeof LOD_LEVEL_SHARES];
-    assert.ok(level.triangles / built.lod0 >= band.min && level.triangles / built.lod0 <= band.max, `${level.level}: ${level.triangles}`);
-    assert.ok(level.triangles <= previous / 2, `${level.level} halves`);
+    if (band) assert.ok(level.triangles / built.lod0 >= band.min && level.triangles / built.lod0 <= band.max, `${level.level}: ${level.triangles}`);
+    assert.ok(level.triangles > 0 && level.triangles <= previous / 2, `${level.level} halves`);
     assert.ok([...level.meshes.get(0)![0]!].every((index) => index < 400));
     previous = level.triangles;
   }
+  // lod4 by surface (2π · 0.1 m · 1 m = 0.63 m², at 200 per m²) capped at 4.5 % of LOD0, the proxy half of that.
+  const [lod4, impostor] = built.levels.slice(3);
+  assert.ok(lod4!.triangles <= Math.ceil(768 * HUMANOID_LOD4_MAX_SHARE), `lod4: ${lod4!.triangles}`);
+  assert.ok(impostor!.triangles <= Math.ceil(768 * HUMANOID_LOD4_MAX_SHARE / 2), `impostor: ${impostor!.triangles}`);
   assert.deepEqual(built.meshTriangles.limb, [built.lod0, ...built.levels.map((level) => level.triangles)]);
 });
+
+test("a piece dropped from lod4 on leaves those levels empty; a garment under a pixel from the body drops only if it hides nothing", async () => {
+  const { document } = await limb();
+  const dropped = humanoidPieceLevels(document, { dropFrom: "lod4" });
+  assert.deepEqual(dropped.levels.map((level) => level.triangles).slice(3), [0, 0]);
+  assert.deepEqual(dropped.levels.map((level) => level.borders).slice(3), ["dropped", "dropped"]);
+  assert.ok(dropped.levels[2]!.triangles > 0);
+  // A sleeve 1 cm over a 0.1 m limb stands well under one pixel (3.4 cm where lod4 starts); 10 cm off it does not.
+  const body = bodySurface(renamed((await limb()).document, "body.forearms"));
+  const sleeve = (await limb(0.11)).document, cape = (await limb(0.2)).document;
+  assert.ok(pixelAtSwitch("lod4") > 0.034 && pixelAtSwitch("lod4") < 0.035);
+  assert.equal(standoffBeyond(sleeve, body, pixelAtSwitch("lod4")), 0);
+  assert.equal(standoffBeyond(cape, body, pixelAtSwitch("lod4")), 1);
+  assert.equal(garmentDrop(sleeve, { hides: [], body }).dropFrom, "lod4");
+  assert.equal(garmentDrop(sleeve, { hides: ["body.forearms"], body }).dropFrom, undefined, "a garment that hides a region never drops");
+  assert.equal(garmentDrop(cape, { hides: [], body }).dropFrom, undefined);
+  const { json } = indexOnlyLevelsGltf(unpackGlb((await limb()).glb).json, dropped.levels, { uri: "limb.lods.bin" });
+  assert.deepEqual(json.scenes.slice(3).map((scene: { nodes: number[] }) => scene.nodes.map((index) => json.nodes[index].name)), [["Armature"], ["Armature"]]);
+});
+
+/** `document` with its mesh node renamed (a body region). */
+function renamed(document: Document, name: string) {
+  for (const node of document.getRoot().listNodes()) if (node.getMesh()) node.setName(name);
+  return document;
+}
 
 test("the levels glTF has a scene per level over LOD0's rig and vertex accessors, and only its own indices", async () => {
   const { document, glb } = await limb();
   const built = humanoidPieceLevels(document);
   const lod0 = unpackGlb(glb).json;
   const { json, bin } = indexOnlyLevelsGltf(lod0, built.levels, { uri: "limb.lods.bin" });
-  assert.deepEqual(json.scenes.map((scene: { name: string }) => scene.name), ["lod1", "lod2", "lod3"]);
+  assert.deepEqual(json.scenes.map((scene: { name: string }) => scene.name), ["lod1", "lod2", "lod3", "lod4", "impostor"]);
   assert.equal(json.scene, 0);
   assert.deepEqual(json.buffers, [...lod0.buffers, { byteLength: bin.byteLength, uri: "limb.lods.bin" }]);
-  assert.deepEqual(json.nodes.map((node: { name: string }) => node.name), ["upper", "lower", "Armature", "limb.lod1", "limb.lod2", "limb.lod3"]);
+  assert.deepEqual(json.nodes.map((node: { name: string }) => node.name), ["upper", "lower", "Armature", "limb.lod1", "limb.lod2", "limb.lod3", "limb.lod4", "limb.impostor"]);
   assert.deepEqual(json.nodes[2].children, [0], "the rig stays under Armature; the mesh nodes are scene roots");
   for (const [index, scene] of json.scenes.entries()) {
     const node = json.nodes[scene.nodes[1]];
@@ -105,7 +135,7 @@ test("gltf-resources-v1 `levelsOf` shares LOD0's resource, leaves LOD0's export 
     assert.ok(levelsBin.byteLength < lod0Bin.byteLength / 2, "the levels add only their indices");
     const read = await readAssetBundleGltf(both, manifest, "limb", "male.lods");
     const loaded = await new NodeIO().readJSON({ json: JSON.parse(read.gltf.toString("utf8")), resources: Object.fromEntries([...read.resources].map(([uri, bytes]) => [uri, new Uint8Array(bytes)])) });
-    assert.deepEqual(loaded.getRoot().listScenes().map((scene) => scene.getName()), ["lod1", "lod2", "lod3"]);
+    assert.deepEqual(loaded.getRoot().listScenes().map((scene) => scene.getName()), ["lod1", "lod2", "lod3", "lod4", "impostor"]);
 
     const other = await limb(0.12);
     const foreign = indexOnlyLevelsGlb(other.glb, humanoidPieceLevels(other.document).levels);

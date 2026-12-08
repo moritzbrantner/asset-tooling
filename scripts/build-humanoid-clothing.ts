@@ -32,7 +32,7 @@ import type { AssetRef } from "../src/operations.js";
 import { RANGER_FIGURES, RANGER_PEASANT_OUTFITS, type RangerFigure } from "../src/ranger-figure.js";
 import { cachedImageDecode, cachedImageEncodePng } from "./cached-operations.ts";
 import { reshapeGarment, type GarmentReshape } from "./garment-reshape.ts";
-import { garmentLevels, HUMANOID_LOD_POLICY, humanoidLevelsVariant, pieceLodFields } from "./humanoid-lods.ts";
+import { bodySurface, garmentLevels, HUMANOID_LOD_POLICY, humanoidIo, humanoidLevelsVariant, pieceLodFields, type BodySurface } from "./humanoid-lods.ts";
 import { CLOTHING_FIGURES, CLOTHING_JOINT_COUNT, clothingSources, garmentDocument, keyedGarments, orderedRegions, single } from "./clothing-fit.ts";
 import {
   CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
@@ -207,6 +207,8 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   const io = new NodeIO();
   const variants = new Map<string, Variant[]>(GARMENT_MESHES.map(({ id }) => [id, []]));
   const fits: Json = {};
+  // #1002: each figure's body regions at rest, as composed under the garments, for the pieces dropped from lod4 on.
+  const bodies = {} as Record<RangerFigure, BodySurface>;
   let sceneKind = "";
   const commonerRecipe = await readBlenderRecipeSource("commoner_garments.py"), residentRecipe = await readBlenderRecipeSource("resident_clothing.py");
   const classRecipe = await readBlenderRecipeSource("class_garments.py");
@@ -244,6 +246,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
       return [modelled.glb, classes.glb];
     });
     sceneKind = keyed.kind;
+    bodies[figure] = bodySurface(await humanoidIo().readBinary(new Uint8Array(await resolveAssetObject(root, keyed))));
     const atlases = new Map<string, Rgba8Image>();
     for (const [outfitId, uri] of Object.entries(OUTFIT_ATLASES)) {
       const outfit = outfitId === "ranger" ? RANGER_FIGURES[figure].outfit : RANGER_PEASANT_OUTFITS[figure];
@@ -361,7 +364,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
     const lod0 = shipped(asset), assetId = `${garmentMeshKey(mesh.id)}.${figure}`;
     log(`${assetId}: levels of detail`);
     const { piece, glb } = await garmentLevels(new Uint8Array(await resolveAssetObject(root, lod0)), documents.get(lod0.sha256)!,
-      { figure, assetId, workspace: path.join(root, "lod-silhouettes", assetId) });
+      { figure, assetId, workspace: path.join(root, "lod-silhouettes", assetId), hides: orderedRegions(mesh.hides[figure]), body: bodies[figure] });
     const stored = (await storeAssetObject(root, { bytes: glb, kind: lod0.kind, mediaType: "model/gltf-binary",
       metadata: { operation: "humanoid-garment-levels-v1", lod0: lod0.sha256 } })).asset;
     levels.set(`${mesh.id}/${figure}`, { asset: stored, fields: pieceLodFields(piece) });
