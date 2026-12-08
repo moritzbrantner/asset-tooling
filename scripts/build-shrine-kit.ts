@@ -68,9 +68,11 @@ export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
   placement: "",
 };
 
-export function createShrineAssetSpec({ part, scriptSha256, commonSha256, blenderVersion }: { part: ShrinePart; scriptSha256: string; commonSha256: string; blenderVersion: string }) {
+/** `gradeSha256`: Greyhaven's stone grade (adapters/blender/stone_grade.py, #1000). */
+export function createShrineAssetSpec({ part, scriptSha256, commonSha256, gradeSha256, blenderVersion }: { part: ShrinePart; scriptSha256: string; commonSha256: string; gradeSha256: string; blenderVersion: string }) {
   return blenderScriptSpec({
-    assetId: shrineKey(part), inputs: { script: { path: "shrine.py", sha256: scriptSha256 }, common: { path: "kit_common.py", sha256: commonSha256 } },
+    assetId: shrineKey(part),
+    inputs: { script: { path: "shrine.py", sha256: scriptSha256 }, common: { path: "kit_common.py", sha256: commonSha256 }, grade: { path: "stone_grade.py", sha256: gradeSha256 } },
     blenderVersion, arguments: { schemaVersion: 1, part }, output: "shrine.glb",
   });
 }
@@ -80,12 +82,13 @@ export async function buildShrineKit({ outDir, log = () => {} }: { outDir: strin
   await mkdir(root, { recursive: true });
   const source = await readBlenderRecipeSource("shrine.py");
   const common = await readBlenderRecipeSource("kit_common.py");
+  const grade = await readBlenderRecipeSource("stone_grade.py");
   const parts = {} as Record<ShrinePart, KitPart>;
   for (const part of SHRINE_SCRIPTED) {
     log(`generate ${part} (external.blender.script@1 shrine recipe, scene.import.gltf@2)`);
     parts[part] = await buildKitPart(root, {
-      workspace: path.join(root, "shrine", part), files: { "shrine.py": source.bytes, "kit_common.py": common.bytes },
-      spec: createShrineAssetSpec({ part, scriptSha256: source.sha256, commonSha256: common.sha256, blenderVersion: source.blenderVersion }),
+      workspace: path.join(root, "shrine", part), files: { "shrine.py": source.bytes, "kit_common.py": common.bytes, "stone_grade.py": grade.bytes },
+      spec: createShrineAssetSpec({ part, scriptSha256: source.sha256, commonSha256: common.sha256, gradeSha256: grade.sha256, blenderVersion: source.blenderVersion }),
     });
   }
   log("lay the masonry on the monuments' stone (shrine_masonry.py)");
@@ -122,7 +125,7 @@ export async function buildShrineKit({ outDir, log = () => {} }: { outDir: strin
     documents: Object.fromEntries(SHRINE_PARTS.map((part) => [part, parts[part].document])) as Record<ShrinePart, Document>,
     levels: Object.fromEntries(SHRINE_MASONRY.map((part, index) => [part, Object.fromEntries(levels[index]!.map((level) => [level.variant, level.document]))])) as Record<ShrineMasonryPart, Record<string, Document>>,
     lineage: {
-      recipe: { script: "adapters/blender/shrine.py", sha256: source.sha256, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 }, blenderVersion: source.blenderVersion },
+      recipe: { script: "adapters/blender/shrine.py", sha256: source.sha256, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 }, grade: { script: "adapters/blender/stone_grade.py", sha256: grade.sha256 }, blenderVersion: source.blenderVersion },
       masonry: masonry.lineage, release: SHRINE_RELEASE, descriptor: descriptorAsset,
       parts: Object.fromEntries(SHRINE_SCRIPTED.map((part) => [part, parts[part].asset])),
     },

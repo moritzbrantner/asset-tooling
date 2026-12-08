@@ -5,7 +5,9 @@ Lake (mmorpg#274 part 2). Owner answers of 2026-10-22: an ancient lake temple of
 limestone/sandstone, with rounded arches, a carved fish-and-wave frieze and fluted drum pillars; the
 carving is cut geometry on the arch and the altar. Teal-green algae grows on upward faces and ochre
 silt gathers towards the base, both from vertex colours (glTF COLOR_0 multiplies the base colour).
-Small tileable limestone and cave-rock textures are generated here with numpy.
+Small tileable limestone and cave-rock textures are generated here with numpy. Greyhaven's stone grade
+(``stone_grade.py``, the declared input ``grade``, #1000) regrades those textures, the stone-coloured plain materials
+(mortar, shell, barnacle) and the algae and silt multipliers; the inlay, weed and light shaft keep their colour.
 
 Frame, shared by every module: metres, glTF right-handed +Y up, origin at the module's base centre
 on the floor plane (y = 0), the front towards +Z. The cave runs along +X. Grid:
@@ -76,6 +78,23 @@ def use_common(common):
     globals().update({name: common[name] for name in common["NAMES"]})
 
 
+_grade = {}
+GRADED = ("limestone", "rock", "mortar", "shell", "barnacle")  # the stone-coloured materials the stone grade covers
+
+
+def use_grade(grade):
+    """Greyhaven's stone grade (``stone_grade.py``); without it (a live session) colours stay ungraded."""
+    _grade.update(grade)
+
+
+def graded_map(colour):
+    """A generated colour map (sRGB-encoded, as make_image takes it) through the stone grade."""
+    if not _grade:
+        return colour
+    g = _grade
+    return g["linear_to_srgb"](g["grade_image"](g["srgb_to_linear"](colour)))
+
+
 def lerp(a, b, t):
     return a + (b - a) * t
 
@@ -125,6 +144,8 @@ def material(name):
     if existing is not None:
         return existing
     colour, metallic, roughness, emission, alpha = MATERIALS[name]
+    if _grade and name in GRADED:
+        colour = _grade["grade_srgb"](colour)
     mat = bpy.data.materials.new(f"shrine-{name}")
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -148,7 +169,8 @@ def material(name):
     links.new(vcol.outputs["Color"], mix.inputs[7])
     links.new(mix.outputs[2], bsdf.inputs["Base Color"])
     if name in TEXTURE:
-        maps = (limestone_maps if name == "limestone" else rock_maps)(TEXTURE[name])
+        colour_map, *rest = (limestone_maps if name == "limestone" else rock_maps)(TEXTURE[name])
+        maps = (graded_map(colour_map), *rest)
         images = [make_image(f"shrine-{name}-{kind}", data, kind == "color") for kind, data in zip(("color", "normal", "orm"), maps)]
         tex = []
         for image in images:
@@ -345,6 +367,7 @@ class Builder:
         # MikkTSpace in the exporter needs triangles and quads only
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4], quad_method="BEAUTY", ngon_method="BEAUTY")
         col = bm.loops.layers.color.new("Col")
+        loops, colours = [], []
         for f in bm.faces:
             up = f.normal.z
             for loop in f.loops:
@@ -356,8 +379,12 @@ class Builder:
                 a = self.algae * clamp(smoothstep(0.3, 0.75, up) * (0.35 + 0.65 * patch) + 0.06)
                 s = self.silt * clamp(height * height * (0.55 + 0.45 * clamp(0.5 + n2 * 1.4)) + max(0.0, up) * height * 0.3)
                 t = f[self.tint]
-                c = [t * lerp(1, ALGAE[k], a) * lerp(1, SILT[k], s) for k in range(3)]
-                loop[col] = (c[0], c[1], c[2], 1.0)
+                loops.append(loop)
+                colours.append([t * lerp(1, ALGAE[k], a) * lerp(1, SILT[k], s) for k in range(3)])
+        # The algae and silt multipliers through the stone grade (#1000), as multipliers: no tint of their own.
+        colours = np.clip(_grade["grade_linear"](np.array(colours), True), 0.0, 1.0) if _grade and colours else colours
+        for loop, c in zip(loops, colours):
+            loop[col] = (float(c[0]), float(c[1]), float(c[2]), 1.0)
         mesh = bpy.data.meshes.new(f"{self.name}-geometry")
         bm.to_mesh(mesh)
         bm.free()
@@ -825,9 +852,10 @@ def build(part, collection, location=(0, 0, 0)):
 def generate(output_path, arguments, inputs):
     if not isinstance(arguments, dict) or set(arguments) != {"schemaVersion", "part"} or arguments["schemaVersion"] != 1:
         raise ValueError("shrine arguments must be exactly {schemaVersion: 1, part}")
-    if set(inputs) != {"common"}:
-        raise ValueError("shrine recipe takes exactly kit_common.py as its input 'common'")
+    if set(inputs) != {"common", "grade"}:
+        raise ValueError("shrine recipe takes exactly kit_common.py and stone_grade.py as its inputs 'common' and 'grade'")
     use_common(inputs.load_source("common"))
+    use_grade(inputs.load_source("grade"))
     part = arguments["part"]
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
