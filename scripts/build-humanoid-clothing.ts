@@ -15,6 +15,7 @@
 //   shipped LOD0 (scripts/humanoid-lods.ts) sharing LOD0's vertex resource, and its measured kit-lod-chain-v1 chain in the
 //   descriptor. LOD0 is unchanged.
 import path from "node:path";
+import pLimit from "p-limit";
 import { mkdir } from "node:fs/promises";
 import { Document, NodeIO, type Primitive } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
@@ -358,9 +359,12 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   for (const asset of delivered.values()) documents.set(asset.sha256, await reader.readBinary(new Uint8Array(await resolveAssetObject(root, asset))));
 
   // #995: every garment variant's index-only levels over its shipped LOD0, as a `<figure>.lods` entry sharing LOD0's
-  // vertex resource, and its measured chain (scripts/humanoid-lods.ts). LOD0 itself is unchanged.
+  // vertex resource, and its measured chain (scripts/humanoid-lods.ts). LOD0 itself is unchanged. Each variant's
+  // silhouettes are one single-threaded Cycles run at its switches' pixel sizes (up to 919 px since #1002), so they run
+  // ASSET_TOOLING_JOBS at a time (default 3), as the masonry kit's recipes do; the results do not depend on the order.
   const levels = new Map<string, { asset: AssetRef; fields: Json }>();
-  for (const mesh of GARMENT_MESHES) for (const { figure, asset } of variants.get(mesh.id)!) {
+  const pool = pLimit(process.env.ASSET_TOOLING_JOBS ? Number(process.env.ASSET_TOOLING_JOBS) : 3);
+  await Promise.all(GARMENT_MESHES.flatMap((mesh) => variants.get(mesh.id)!.map(({ figure, asset }) => pool(async () => {
     const lod0 = shipped(asset), assetId = `${garmentMeshKey(mesh.id)}.${figure}`;
     log(`${assetId}: levels of detail`);
     const { piece, glb } = await garmentLevels(new Uint8Array(await resolveAssetObject(root, lod0)), documents.get(lod0.sha256)!,
@@ -368,7 +372,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
     const stored = (await storeAssetObject(root, { bytes: glb, kind: lod0.kind, mediaType: "model/gltf-binary",
       metadata: { operation: "humanoid-garment-levels-v1", lod0: lod0.sha256 } })).asset;
     levels.set(`${mesh.id}/${figure}`, { asset: stored, fields: pieceLodFields(piece) });
-  }
+  }))));
 
   log("write the humanoid-clothing descriptor");
   const morphs = (document: Document) => [...new Set(document.getRoot().listMeshes().flatMap((mesh) => (mesh.getExtras().targetNames as string[] | undefined) ?? []))].sort();
