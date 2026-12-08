@@ -14,7 +14,7 @@ ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-limestone-rocks.ts [--te
 git lfs pull --include="assets/canonical/poly-haven.rock-face-03-*/**,assets/canonical/poly-haven.forrest-ground-01-diff-2k-jpg/**,assets/canonical/poly-haven.rocks-ground-02-diff-2k-jpg/**,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**"
 ```
 
-The recipe reuses the sculpt, bake and atlas steps of [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), which it reads as a declared input and does not change. Its colours are the terrain's own CC0 Poly Haven scans (`rock_face_03`, `forrest_ground_01`, `rocks_ground_02`, `mossy_rock`), each divided by its mean and multiplied by mmorpg's ground palette, so a rock matches the ground around it.
+The recipe reuses the sculpt, bake and atlas steps of [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), which it reads as a declared input and does not change. Its colours are the terrain's own CC0 Poly Haven scans (`rock_face_03`, `forrest_ground_01`, `rocks_ground_02`, `mossy_rock`), each divided by its mean and multiplied by mmorpg's ground palette, so a rock matches the ground around it. The atlas step packs the baked colour through Greyhaven's [stone grade](stone-grade.md) (`stone_grade.py`, the input `grade`, #1000).
 
 ## Pieces
 

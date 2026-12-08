@@ -13,7 +13,7 @@ export const LIMESTONE_LOD_DISTANCES = [60, 180] as const;
 export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
   release: "limestone-rocks", tarName: "limestone-rocks.kit.tar", keyPrefix: "limestone-rocks.kit", material: "limestone-rock",
   descriptorSchema: "limestone-rocks-descriptor-v1", descriptorAttachment: "limestone-rocks-descriptor", parts: LIMESTONE_PARTS,
-  recipe: "adapters/blender/limestone_rocks.py", recipeInputs: { outcrop: "adapters/blender/cliff_outcrop.py" },
+  recipe: "adapters/blender/limestone_rocks.py", recipeInputs: { outcrop: "adapters/blender/cliff_outcrop.py", grade: "adapters/blender/stone_grade.py" },
   // The terrain's own scans, so the rock's foot and crown match the ground around it.
   sources: {
     rockColour: "poly-haven.rock-face-03-diff-2k-jpg",
@@ -31,10 +31,10 @@ export const LIMESTONE_MATERIAL = LIMESTONE_KIT.material;
 export const LIMESTONE_DESCRIPTOR_ATTACHMENT = LIMESTONE_KIT.descriptorAttachment;
 export const limestoneKey = (part: LimestonePart) => bakedRockKey(LIMESTONE_KIT, part);
 
-export function createLimestoneSpec({ part, scriptSha256, outcropSha256, inputSha256, blenderVersion }: {
-  part: LimestonePart; scriptSha256: string; outcropSha256: string; inputSha256: Record<string, string>; blenderVersion: string;
+export function createLimestoneSpec({ part, scriptSha256, outcropSha256, gradeSha256, inputSha256, blenderVersion }: {
+  part: LimestonePart; scriptSha256: string; outcropSha256: string; gradeSha256: string; inputSha256: Record<string, string>; blenderVersion: string;
 }) {
-  return createBakedRockSpec(LIMESTONE_KIT, { part, recipeSha256: { script: scriptSha256, outcrop: outcropSha256 }, inputSha256, blenderVersion });
+  return createBakedRockSpec(LIMESTONE_KIT, { part, recipeSha256: { script: scriptSha256, outcrop: outcropSha256, grade: gradeSha256 }, inputSha256, blenderVersion });
 }
 
 export const buildLimestoneRocks = (options: { outDir: string; surface?: RockSurface; log?: (line: string) => void }) => buildBakedRockKit(LIMESTONE_KIT, options);

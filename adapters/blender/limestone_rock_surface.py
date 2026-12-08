@@ -24,7 +24,7 @@ LAYERS = {
 }
 NORMAL_STRENGTH = 0.85  # as the bake source's bump node
 NORMAL_DISTANCE = 0.09  # metres of relief at full height, as the bake source's bump node
-PIECE_INPUTS = {"rocks", "outcrop"}
+PIECE_INPUTS = {"rocks", "outcrop", "grade"}  # grade: the kit's stone grade (#1000), unused by the trial surface
 LIBRARY_INPUTS = {"outcrop", "rockColour", "rockHeight", "mossColour", "gravelColour"}
 
 

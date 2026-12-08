@@ -3,7 +3,7 @@
 This is the build recipe for the MMORPG's Sunken Shrine at the bottom of Stillwater Lake ([#345](https://github.com/moritzbrantner/asset-tooling/issues/345), consumer mmorpg#274 part 2, quest 10 *The Sunken Shrine*). The owner decisions of 2026-10-22 on #345 are:
 
 - **Approach:** authored assets, not code-drawn geometry: a reproducible procedural Blender recipe, [`adapters/blender/shrine.py`](../adapters/blender/shrine.py), with a descriptor (collision proxies) and a `gltf-resources-v1` bundle. It uses no imported meshes and no third-party assets; its textures are generated.
-- **Palette:** pale weathered limestone/sandstone, teal-green algae on upward faces, ochre silt towards the base.
+- **Palette:** pale weathered limestone/sandstone, teal-green algae on upward faces, ochre silt towards the base, all through Greyhaven's [stone grade](stone-grade.md) (#1000), so the algae and silt read as faint olive and warm grey rather than saturated tints.
 - **Style:** an ancient lake temple, distinct from the [crypt kit](crypt-kit.md): rounded arches, a carved fish-and-wave frieze, fluted drum pillars. The carving is cut geometry on the arch and the altar.
 - **Air pocket:** a wider chamber, a proper room module. The MMORPG widens its chamber to fit (a cross-repository follow-up in mmorpg).
 - **Details:** hanging weed, silt drifts, fallen blocks, a glowing relic altar (a teal emissive inlay plus a descriptor light hint), shell and barnacle clusters, and a faint light shaft at the cave mouth.

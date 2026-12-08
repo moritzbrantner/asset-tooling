@@ -96,10 +96,11 @@ export function createCragOutcropAssetSpec({ part, scriptSha256, inputSha256, bl
   });
 }
 
-export function createCragAssetSpec({ part, lod, scriptSha256, commonSha256, inputSha256, blenderVersion }: {
-  part: CragPart; lod: 0 | 1 | 2; scriptSha256: string; commonSha256: string; inputSha256: Record<keyof typeof CRAG_SOURCES, string>; blenderVersion: string;
+/** `gradeSha256`: Greyhaven's stone grade (adapters/blender/stone_grade.py, #1000), which every crag run applies. */
+export function createCragAssetSpec({ part, lod, scriptSha256, commonSha256, gradeSha256, inputSha256, blenderVersion }: {
+  part: CragPart; lod: 0 | 1 | 2; scriptSha256: string; commonSha256: string; gradeSha256: string; inputSha256: Record<keyof typeof CRAG_SOURCES, string>; blenderVersion: string;
 }) {
-  const inputs: Record<string, BlenderSpecInput> = { common: { path: "kit_common.py", sha256: commonSha256 } };
+  const inputs: Record<string, BlenderSpecInput> = { common: { path: "kit_common.py", sha256: commonSha256 }, grade: { path: "stone_grade.py", sha256: gradeSha256 } };
   for (const name of Object.keys(CRAG_SOURCES) as (keyof typeof CRAG_SOURCES)[]) inputs[name] = { path: INPUT_FILES[name], sha256: inputSha256[name] };
   return blenderScriptSpec({
     assetId: cragKey(part), inputs: { script: { path: "crag.py", sha256: scriptSha256 }, ...inputs },
@@ -182,11 +183,12 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
   await mkdir(root, { recursive: true });
   const source = await readBlenderRecipeSource("crag.py");
   const common = await readBlenderRecipeSource("kit_common.py");
+  const grade = await readBlenderRecipeSource("stone_grade.py");
   const sources = JSON.parse(await readFile(path.join(ROOT, "catalog/sources.json"), "utf8"));
   const providers = JSON.parse(await readFile(path.join(ROOT, "catalog/providers.json"), "utf8"));
   const storage = JSON.parse(await readFile(path.join(ROOT, "catalog/storage.json"), "utf8"));
   const catalog = createAssetCatalog({ providers: providers.providers, sources: sources.sources });
-  const files: Record<string, Uint8Array> = { "crag.py": source.bytes, "kit_common.py": common.bytes };
+  const files: Record<string, Uint8Array> = { "crag.py": source.bytes, "kit_common.py": common.bytes, "stone_grade.py": grade.bytes };
   const inputSha256 = {} as Record<keyof typeof CRAG_SOURCES, string>;
   const inputAssets = {} as Record<keyof typeof CRAG_SOURCES, AssetRef>;
   for (const name of Object.keys(CRAG_SOURCES) as (keyof typeof CRAG_SOURCES)[]) {
@@ -209,7 +211,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
         log(`generate ${part} ${variant} (external.blender.script@1 crag recipe, scene.import.gltf@2)`);
         const kit = await buildKitPart(root, {
           workspace: path.join(root, "crag", `${part}.${variant}`), files,
-          spec: createCragAssetSpec({ part, lod, scriptSha256: source.sha256, commonSha256: common.sha256, inputSha256, blenderVersion: source.blenderVersion }),
+          spec: createCragAssetSpec({ part, lod, scriptSha256: source.sha256, commonSha256: common.sha256, gradeSha256: grade.sha256, inputSha256, blenderVersion: source.blenderVersion }),
         });
         // The terrain's texture sizes (scene.textures.resize.gltf@1), then KTX2 exactly as the terrain encodes them.
         // Every module embeds the same scan bytes, so a texture is resized and encoded the first time its source
@@ -274,9 +276,11 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
       outcrops.push({ ...level, part, variant });
     }
   }
-  log("pack the outcrops' baked maps into one atlas (cliff_outcrop recipe)");
-  const atlasFiles: Record<string, Uint8Array> = { "cliff_outcrop.py": outcropSource.bytes };
-  const atlasInputs: Record<string, BlenderSpecInput> = {};
+  log("pack the outcrops' baked maps into one atlas (crag recipe over cliff_outcrop's, colour through the stone grade)");
+  const atlasFiles: Record<string, Uint8Array> = { "crag.py": source.bytes, "cliff_outcrop.py": outcropSource.bytes, "stone_grade.py": grade.bytes };
+  const atlasInputs: Record<string, BlenderSpecInput> = {
+    outcrop: { path: "cliff_outcrop.py", sha256: outcropSource.sha256 }, grade: { path: "stone_grade.py", sha256: grade.sha256 },
+  };
   CRAG_OUTCROPS.forEach((part, index) => {
     const material = outcrops.find((o) => o.part === part && o.variant === "default")!.document.getRoot().listMaterials()[0]!;
     for (const [kind, texture] of [["colour", material.getBaseColorTexture()], ["normal", material.getNormalTexture()], ["rough", material.getMetallicRoughnessTexture()]] as const) {
@@ -288,8 +292,8 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
   const atlas = await buildKitPart(root, {
     workspace: path.join(root, "crag", "outcrop-atlas"), files: atlasFiles, allowedValidatorWarnings: OUTCROP_VALIDATOR_WARNINGS,
     spec: blenderScriptSpec({
-      assetId: `${CRAG_KEY_PREFIX}.outcrop-atlas`, inputs: { script: { path: "cliff_outcrop.py", sha256: outcropSource.sha256 }, ...atlasInputs },
-      blenderVersion: outcropSource.blenderVersion, arguments: { schemaVersion: 1, part: "atlas" }, output: "atlas.glb",
+      assetId: `${CRAG_KEY_PREFIX}.outcrop-atlas`, inputs: { script: { path: "crag.py", sha256: source.sha256 }, ...atlasInputs },
+      blenderVersion: source.blenderVersion, arguments: { schemaVersion: 1, part: "outcrop-atlas", lod: 0 }, output: "atlas.glb",
     }),
   });
   const atlasMaterial = atlas.document.getRoot().listMaterials()[0]!;

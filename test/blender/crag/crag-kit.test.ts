@@ -34,11 +34,11 @@ const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to 
   : !allHydrated ? "requires the hydrated rock scans (git lfs pull)" : false;
 
 test("the crag spec runs the packaged recipe with one part at one level, from CC0 catalogued scans", () => {
-  const spec = createCragAssetSpec({ part: "face-climb-2", lod: 1, scriptSha256: "a".repeat(64), commonSha256: "b".repeat(64),
+  const spec = createCragAssetSpec({ part: "face-climb-2", lod: 1, scriptSha256: "a".repeat(64), commonSha256: "b".repeat(64), gradeSha256: "1".repeat(64),
     inputSha256: { diff: "c".repeat(64), normal: "d".repeat(64), arm: "e".repeat(64), boulder: "f".repeat(64), moss: "0".repeat(64) }, blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, part: "face-climb-2", lod: 1 } });
   assert.equal(spec.assetId, "crag.kit.face-climb-2");
-  assert.deepEqual(Object.keys(spec.inputs).sort(), ["arm", "boulder", "common", "diff", "moss", "normal", "script"]);
+  assert.deepEqual(Object.keys(spec.inputs).sort(), ["arm", "boulder", "common", "diff", "grade", "moss", "normal", "script"]);
   assert.equal(CRAG_MODULES.length, 13);
   assert.equal(CRAG_RELEASE, "crag-kit", "one rolling release, never numbered");
   assert.ok(ROLLING_RELEASES.some((r) => r.name === CRAG_RELEASE && r.script === "scripts/build-crag-kit.ts" && r.blender && r.lfs && r.ktx));
