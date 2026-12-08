@@ -58,6 +58,29 @@ async function ktx2Alpha(bytes: Uint8Array): Promise<Alpha> {
   }
 }
 
+/**
+ * A KTX2 image's RGBA at the finest mip level whose longest edge is at most `maxEdge` (the smallest level when none
+ * is), row 0 at the top. Reading a coarser level instead of downsampling the full one keeps a 2048 px texture's
+ * analysis at a few hundred KB (the style conformance check, #994).
+ */
+export async function ktx2Rgba(bytes: Uint8Array, maxEdge: number): Promise<{ width: number; height: number; rgba: Uint8Array; level: number; fullWidth: number; fullHeight: number }> {
+  const { KTX2File } = await transcoder();
+  const file = new KTX2File(bytes) as Ktx2File & { getLevels(): number };
+  try {
+    if (!file.isValid() || !file.startTranscoding()) throw new Error("not a transcodable KTX2 image");
+    const fullWidth = file.getWidth(), fullHeight = file.getHeight();
+    let level = 0;
+    while (level < file.getLevels() - 1 && Math.max(fullWidth >> level, fullHeight >> level) > maxEdge) level += 1;
+    const width = Math.max(1, fullWidth >> level), height = Math.max(1, fullHeight >> level);
+    const rgba = new Uint8Array(file.getImageTranscodedSizeInBytes(level, 0, 0, RGBA32));
+    if (!file.transcodeImage(rgba, level, 0, 0, RGBA32, 0, -1, -1)) throw new Error("KTX2 transcode failed");
+    return { width, height, rgba: rgba.subarray(0, width * height * 4), level, fullWidth, fullHeight };
+  } finally {
+    file.close();
+    file.delete();
+  }
+}
+
 /** How each material covers: always (opaque), or by alpha at a threshold from a texture (or none). */
 type Coverage = { threshold: number; factor: number; texture: Alpha | null; texCoord: number } | "opaque";
 

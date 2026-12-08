@@ -100,7 +100,7 @@ async function descriptorLevels(dir: string): Promise<Map<string, DescriptorLeve
 }
 
 /** The JSON of a `.gltf` file, or the JSON chunk of a `.glb`. */
-async function readGltfJson(file: string): Promise<Gltf> {
+export async function readGltfJson(file: string): Promise<Gltf> {
   const bytes = await readFile(file);
   if (!file.endsWith(".glb")) return JSON.parse(bytes.toString("utf8")) as Gltf;
   const length = bytes.readUInt32LE(12);
