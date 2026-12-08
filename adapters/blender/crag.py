@@ -22,6 +22,10 @@ same on every module, so the shipped bundle stores it once; each variant offsets
 collects on up-facing ledges and rims, sheer faces carry dark water streaks, and a broad drift moves towards the
 ``rock_boulder_dry`` scan. The macro texture mixes the same scans' mean colours in tileable fractal noise.
 
+Greyhaven's stone grade (``stone_grade.py``, the declared input ``grade``, #1000) regrades the face texture, the
+``COLOR_0`` multipliers and the macro texture, and the part ``outcrop-atlas`` packs the outcrops' baked maps
+(``cliff_outcrop.py``, the input ``outcrop``) with the same grade on their colour.
+
 No randomness: variation comes from a SHA-256 of fixed keys (``rnd``) and numpy's legacy ``RandomState``.
 ``build(part, lod, collection, inputs)`` also works in a live Blender session after
 ``use_common(runpy.run_path('kit_common.py'))``; ``generate`` is the script-backend entry point.
@@ -56,12 +60,22 @@ SHARP_ANGLE = math.radians(50)
 MOSS_CHROMA = 2.4  # how far the moss tint pushes the mossy_rock mean colour away from grey
 
 _common = {}
+_grade = {}
 
 
 def use_common(common):
     for name in common["NAMES"]:
         globals()[name] = common[name]
     _common.update(common)
+
+
+def use_grade(grade):
+    """Greyhaven's stone grade (``stone_grade.py``); without it (a live session) colours stay ungraded."""
+    _grade.update(grade)
+
+
+def graded(rgb, multiplier):
+    return _grade["grade_linear"](rgb, multiplier) if _grade else rgb
 
 
 def smoothstep(e0, e1, v):
@@ -229,6 +243,8 @@ def rock_material(inputs):
     nodes, links = tree.nodes, tree.links
     bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
     diff, nor, arm = image_node(tree, inputs["diff"], True), image_node(tree, inputs["normal"], False), image_node(tree, inputs["arm"], False)
+    if _grade:
+        _grade["grade_blender_image"](diff.image)
     attr = nodes.new("ShaderNodeVertexColor")
     attr.layer_name = "Col"
     mul = nodes.new("ShaderNodeMix")
@@ -277,7 +293,7 @@ def colour_field(points, normals, cavity, family, part, inputs):
     moss = up * smoothstep(0.4, 0.6, patch) * (0.35 if family == "sheer" else 0.9)
     moss = np.clip(moss + 0.4 * smoothstep(0.02, 0.08, -cavity) * smoothstep(0.45, 0.65, patch), 0, 1)
     col = col * (1 - moss[:, None]) + (col * green[None, :] * 0.85) * moss[:, None]
-    return np.clip(col, 0.0, 1.0)
+    return np.clip(graded(col, True), 0.0, 1.0)
 
 
 # ---------------------------------------------------------------- mesh
@@ -526,6 +542,8 @@ def macro_pixels(inputs, size=MACRO_EDGE):
     col = col * (1 + (drift_tint[None, None, :] - 1) * smoothstep(0.45, 0.75, patches)[..., None])
     mossy = 0.35 * smoothstep(0.6, 0.85, broad * 0.6 + patches * 0.4)
     col = col * (1 + (green[None, None, :] * 0.9 - 1) * mossy[..., None])
+    if _grade:
+        col = _grade["grade_image"](col, True)
     return np.clip(col * 0.5, 0.0, 1.0)
 
 
@@ -583,12 +601,20 @@ def build(part, lod, collection, inputs, location=(0, 0, 0)):
     return root, info
 
 
-INPUTS = {"common", "diff", "normal", "arm", "boulder", "moss"}
+INPUTS = {"common", "grade", "diff", "normal", "arm", "boulder", "moss"}
+# part "outcrop-atlas" (lod 0): cliff_outcrop.py's atlas of the five outcrops' baked maps (inputs ``colour<i>``,
+# ``normal<i>``, ``rough<i>``), its colour through the stone grade.
+OUTCROP_ATLAS = "outcrop-atlas"
+OUTCROP_ATLAS_INPUTS = {"grade", "outcrop"} | {f"{kind}{i}" for kind in ("colour", "normal", "rough") for i in range(5)}
 
 
 def validate(arguments, inputs):
     if not isinstance(arguments, dict) or set(arguments) != {"schemaVersion", "part", "lod"} or arguments["schemaVersion"] != 1:
         raise ValueError("crag arguments must be exactly {schemaVersion: 1, part, lod}")
+    if arguments["part"] == OUTCROP_ATLAS:
+        if arguments["lod"] != 0 or set(inputs) != OUTCROP_ATLAS_INPUTS:
+            raise ValueError(f"crag {OUTCROP_ATLAS} takes lod 0 and exactly {', '.join(sorted(OUTCROP_ATLAS_INPUTS))}")
+        return
     if arguments["part"] not in PARTS or arguments["lod"] not in LODS:
         raise ValueError(f"crag part must be one of {', '.join(PARTS)} and lod 0, 1 or 2")
     if set(inputs) != INPUTS:
@@ -597,6 +623,12 @@ def validate(arguments, inputs):
 
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
+    grade = inputs.load_source("grade")
+    if arguments["part"] == OUTCROP_ATLAS:
+        outcrop = inputs.load_source("outcrop")
+        grade["grade_atlas_colour"](outcrop["generate_atlas"])
+        return {**outcrop["generate_atlas"](output_path, inputs), "recipe": RECIPE, "part": OUTCROP_ATLAS}
+    use_grade(grade)
     use_common(inputs.load_source("common"))
     part, lod = arguments["part"], arguments["lod"]
     bpy.ops.object.select_all(action="SELECT")
