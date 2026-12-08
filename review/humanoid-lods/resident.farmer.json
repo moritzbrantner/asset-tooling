@@ -7,25 +7,49 @@
       "distance": 3.5
     },
     {
-      "label": "b-switchlod1",
-      "distance": 14.86
+      "label": "b-from-lod1",
+      "distance": 4.95
     },
     {
-      "label": "c-switchlod2",
-      "distance": 34.67
+      "label": "c-from-lod2",
+      "distance": 9.91
     },
     {
-      "label": "d-switchlod3",
-      "distance": 69.34
+      "label": "d-from-lod3",
+      "distance": 19.81
+    },
+    {
+      "label": "e-from-lod4",
+      "distance": 39.62
+    },
+    {
+      "label": "f-from-impostor",
+      "distance": 79.24
     }
   ],
   "metrics": {
     "a-near": {
+      "before.lod1": {
+        "meanColourDiff": 2.49,
+        "silhouetteIoU": 0.996
+      },
+      "before.lod2": {
+        "meanColourDiff": 4.66,
+        "silhouetteIoU": 0.9867
+      },
+      "before.lod3": {
+        "meanColourDiff": 9.32,
+        "silhouetteIoU": 0.9583
+      },
       "cropPixels": [
         841,
         1080
       ],
       "distanceM": 3.5,
+      "impostor": {
+        "meanColourDiff": 25.62,
+        "silhouetteIoU": 0.8476
+      },
       "lod1": {
         "meanColourDiff": 2.49,
         "silhouetteIoU": 0.996
@@ -37,74 +61,216 @@
       "lod3": {
         "meanColourDiff": 9.32,
         "silhouetteIoU": 0.9583
+      },
+      "lod4": {
+        "meanColourDiff": 17.16,
+        "silhouetteIoU": 0.9149
       }
     },
-    "b-switchlod1": {
+    "b-from-lod1": {
+      "before.lod1": {
+        "meanColourDiff": 2.45,
+        "silhouetteIoU": 0.9957
+      },
+      "before.lod2": {
+        "meanColourDiff": 4.44,
+        "silhouetteIoU": 0.9869
+      },
+      "before.lod3": {
+        "meanColourDiff": 8.69,
+        "silhouetteIoU": 0.9594
+      },
       "cropPixels": [
-        206,
-        280
+        586,
+        829
       ],
-      "distanceM": 14.86,
+      "distanceM": 4.95,
+      "impostor": {
+        "meanColourDiff": 23.46,
+        "silhouetteIoU": 0.8544
+      },
       "lod1": {
-        "meanColourDiff": 2.23,
-        "silhouetteIoU": 0.9963
+        "meanColourDiff": 2.45,
+        "silhouetteIoU": 0.9957
       },
       "lod2": {
-        "meanColourDiff": 3.93,
-        "silhouetteIoU": 0.9873
+        "meanColourDiff": 4.44,
+        "silhouetteIoU": 0.9869
       },
       "lod3": {
-        "meanColourDiff": 6.77,
-        "silhouetteIoU": 0.9578
+        "meanColourDiff": 8.69,
+        "silhouetteIoU": 0.9594
+      },
+      "lod4": {
+        "meanColourDiff": 15.7,
+        "silhouetteIoU": 0.9181
       }
     },
-    "c-switchlod2": {
+    "c-from-lod2": {
+      "before.lod1": {
+        "meanColourDiff": 2.28,
+        "silhouetteIoU": 0.9969
+      },
+      "before.lod2": {
+        "meanColourDiff": 4.09,
+        "silhouetteIoU": 0.9868
+      },
+      "before.lod3": {
+        "meanColourDiff": 7.39,
+        "silhouetteIoU": 0.9573
+      },
       "cropPixels": [
-        97,
-        127
+        302,
+        414
       ],
-      "distanceM": 34.67,
+      "distanceM": 9.91,
+      "impostor": {
+        "meanColourDiff": 19.63,
+        "silhouetteIoU": 0.8533
+      },
       "lod1": {
-        "meanColourDiff": 2.13,
-        "silhouetteIoU": 0.9989
+        "meanColourDiff": 2.28,
+        "silhouetteIoU": 0.9969
       },
       "lod2": {
-        "meanColourDiff": 3.6,
-        "silhouetteIoU": 0.9888
+        "meanColourDiff": 4.09,
+        "silhouetteIoU": 0.9868
       },
       "lod3": {
-        "meanColourDiff": 5.85,
-        "silhouetteIoU": 0.9687
+        "meanColourDiff": 7.39,
+        "silhouetteIoU": 0.9573
+      },
+      "lod4": {
+        "meanColourDiff": 12.67,
+        "silhouetteIoU": 0.9176
       }
     },
-    "d-switchlod3": {
+    "d-from-lod3": {
+      "before.lod1": {
+        "meanColourDiff": 2.2,
+        "silhouetteIoU": 0.9971
+      },
+      "before.lod2": {
+        "meanColourDiff": 3.87,
+        "silhouetteIoU": 0.989
+      },
+      "before.lod3": {
+        "meanColourDiff": 6.54,
+        "silhouetteIoU": 0.9568
+      },
       "cropPixels": [
-        57,
-        71
+        159,
+        214
       ],
-      "distanceM": 69.34,
+      "distanceM": 19.81,
+      "impostor": {
+        "meanColourDiff": 14.85,
+        "silhouetteIoU": 0.8589
+      },
       "lod1": {
-        "meanColourDiff": 2.35,
-        "silhouetteIoU": 0.9955
+        "meanColourDiff": 2.2,
+        "silhouetteIoU": 0.9971
       },
       "lod2": {
-        "meanColourDiff": 3.73,
-        "silhouetteIoU": 0.9864
+        "meanColourDiff": 3.87,
+        "silhouetteIoU": 0.989
       },
       "lod3": {
-        "meanColourDiff": 5.54,
-        "silhouetteIoU": 0.9641
+        "meanColourDiff": 6.54,
+        "silhouetteIoU": 0.9568
+      },
+      "lod4": {
+        "meanColourDiff": 9.96,
+        "silhouetteIoU": 0.9218
+      }
+    },
+    "e-from-lod4": {
+      "before.lod1": {
+        "meanColourDiff": 2.14,
+        "silhouetteIoU": 0.9985
+      },
+      "before.lod2": {
+        "meanColourDiff": 3.56,
+        "silhouetteIoU": 0.9926
+      },
+      "before.lod3": {
+        "meanColourDiff": 5.83,
+        "silhouetteIoU": 0.9619
+      },
+      "cropPixels": [
+        87,
+        113
+      ],
+      "distanceM": 39.62,
+      "impostor": {
+        "meanColourDiff": 11.6,
+        "silhouetteIoU": 0.8675
+      },
+      "lod1": {
+        "meanColourDiff": 2.14,
+        "silhouetteIoU": 0.9985
+      },
+      "lod2": {
+        "meanColourDiff": 3.56,
+        "silhouetteIoU": 0.9926
+      },
+      "lod3": {
+        "meanColourDiff": 5.83,
+        "silhouetteIoU": 0.9619
+      },
+      "lod4": {
+        "meanColourDiff": 8.39,
+        "silhouetteIoU": 0.9267
+      }
+    },
+    "f-from-impostor": {
+      "before.lod1": {
+        "meanColourDiff": 2.19,
+        "silhouetteIoU": 1
+      },
+      "before.lod2": {
+        "meanColourDiff": 3.41,
+        "silhouetteIoU": 0.9942
+      },
+      "before.lod3": {
+        "meanColourDiff": 5.2,
+        "silhouetteIoU": 0.9655
+      },
+      "cropPixels": [
+        51,
+        63
+      ],
+      "distanceM": 79.24,
+      "impostor": {
+        "meanColourDiff": 8.24,
+        "silhouetteIoU": 0.8488
+      },
+      "lod1": {
+        "meanColourDiff": 2.19,
+        "silhouetteIoU": 1
+      },
+      "lod2": {
+        "meanColourDiff": 3.41,
+        "silhouetteIoU": 0.9942
+      },
+      "lod3": {
+        "meanColourDiff": 5.2,
+        "silhouetteIoU": 0.9655
+      },
+      "lod4": {
+        "meanColourDiff": 6.97,
+        "silhouetteIoU": 0.9186
       }
     }
   },
   "pokes": [
     {
       "level": "lod1",
-      "fromM": 14.86,
+      "fromM": 4.95,
       "garments": {
         "hat.straw": {
           "maxPokeM": 0.0003,
-          "maxPokePx": 0.02,
+          "maxPokePx": 0.06,
           "poked": 0,
           "samples": 289
         },
@@ -132,11 +298,12 @@
           "poked": 0,
           "samples": 0
         }
-      }
+      },
+      "dropped": []
     },
     {
       "level": "lod2",
-      "fromM": 34.67,
+      "fromM": 9.91,
       "garments": {
         "hat.straw": {
           "maxPokeM": 0,
@@ -146,7 +313,7 @@
         },
         "commoner.tunic.long": {
           "maxPokeM": 0.0007,
-          "maxPokePx": 0.02,
+          "maxPokePx": 0.08,
           "poked": 0,
           "samples": 110
         },
@@ -168,11 +335,12 @@
           "poked": 0,
           "samples": 0
         }
-      }
+      },
+      "dropped": []
     },
     {
       "level": "lod3",
-      "fromM": 69.34,
+      "fromM": 19.81,
       "garments": {
         "hat.straw": {
           "maxPokeM": 0,
@@ -204,7 +372,82 @@
           "poked": 0,
           "samples": 0
         }
-      }
+      },
+      "dropped": []
+    },
+    {
+      "level": "lod4",
+      "fromM": 39.62,
+      "garments": {
+        "hat.straw": {
+          "maxPokeM": 0.0004,
+          "maxPokePx": 0.01,
+          "poked": 0,
+          "samples": 2
+        },
+        "commoner.tunic.long": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "belt.rope": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      },
+      "dropped": []
+    },
+    {
+      "level": "impostor",
+      "fromM": 79.24,
+      "garments": {
+        "hat.straw": {
+          "maxPokeM": 0.0189,
+          "maxPokePx": 0.28,
+          "poked": 0,
+          "samples": 1
+        },
+        "commoner.tunic.long": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "belt.rope": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      },
+      "dropped": []
     }
   ]
 }

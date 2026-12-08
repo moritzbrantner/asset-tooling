@@ -20,10 +20,11 @@ The switch distances are hints. Each consumer chooses its own selection and cull
 | `lod1` | about 50 % | 12.5–50 % | high, mid, low |
 | `lod2` | about 25 % | 6.25–30 % | high, mid, low |
 | `lod3` | about 10 % | 2.5–12.5 % | high, mid, low |
+| `lod4` (optional) | a few percent | 0.2–6.25 % | high, mid, low |
 | `impostor` | crossed picture planes or a billboard | at most 32 triangles | high, mid, low |
 
-- **Halving.** Every mesh level also keeps at most half the triangles of the level before ([kit standard](kit-standard.md#geometry-and-lods)). A chain may stop before `lod3` only once a level has at most 64 triangles.
-- **Impostors** are for vegetation and small far props, always the last level. Skinned pieces never have one.
+- **Halving.** Every mesh level also keeps at most half the triangles of the level before ([kit standard](kit-standard.md#geometry-and-lods)). A chain may stop before `lod3` only once a level has at most 64 triangles; `lod4` is for pieces drawn in crowds far away (the [humanoid pieces](#humanoid-pieces), [#1002](https://github.com/moritzbrantner/asset-tooling/issues/1002)).
+- **Impostors** are for vegetation and small far props, always the last level. Skinned pieces never have a card; the humanoid pieces end in a **skinned proxy** instead (`checkLodChain(..., { impostor: "skinned-proxy" })`): a mesh level over the piece's own rig, at most half the level before, with no card's 32-triangle cap. A skinned piece's `lod4` and impostor may be empty (0 triangles, no silhouette): a piece the figure no longer draws that far, and then every later level is empty too.
 - **Tiers.** A tier multiplies every level's `minScreenSize` by its scale, so it switches sooner, and draws only the levels that list it. A tier skips only the finest levels and always draws the last.
 
   | Tier | GPU | Target | `minScreenSizeScale` |
@@ -90,44 +91,49 @@ The Ranger character variants (`default`, `skin.light` and the outfit and skin v
 - **Index-only.** Each level is a new index buffer over the piece's LOD0 vertices (meshoptimizer's `simplifyWithAttributes`, as in the Ranger pilot), so skin weights, normals, UVs and every morph target (build, age, physique, the face controls) are LOD0's: the rig, sockets, clips and morphs work on every level and nothing snaps at a switch. No weld: meshoptimizer keeps attribute seams itself, and LOD0's vertex buffer stays byte for byte.
 - **Deformation-aware.** Besides rest positions the simplifier weighs each vertex in four bent poses (shoulders, elbows, wrists, hips, knees, ankles, spine and neck about two local axes; the garment build has no clips), under the primitive's two strongest morph targets, and its normal and UV.
 - **Shares.** lod1–lod3 aim at 49, 24 and 9.5 % of LOD0, each at most half the level before. A primitive that cannot shrink as far (a region cut, a hem, a strap) leaves the rest of the piece to give up more; open borders stay locked unless the piece cannot reach its share that way, and only then may a level collapse across attribute seams and let small loose parts (studs, rivets, eyelets) go. Each variant's `lods` records which (`borders`) and the simplifier's error.
-- **Switches.** Every piece of a figure declares the figure's bounding sphere (the body's at rest, `HUMANOID_FIGURE_SPHERES`), so a dressed figure switches as a whole. LOD0, lod1 and lod2 end at 12, 28 and 56 m at the 60° reference (about 15, 35 and 69 m on the browser's 50° camera: the pilot's switches, and twice the second for lod3). The tiers are the policy's.
-- **Silhouettes** are measured per piece by `lod_silhouette.py` in the rest pose; the build fails if a chain misses the policy or a level's document its rig.
+- **lod4 and the skinned proxy ([#1002](https://github.com/moritzbrantner/asset-tooling/issues/1002), Decision 1.4.i1002).** `lod4` aims at about 600 triangles per dressed figure. Since a figure is assembled from whatever it wears, each primitive is sized by its rest surface rather than its share: 200 triangles per m² (`HUMANOID_LOD4_TRIANGLES_PER_M2`), at most 4.5 % of its LOD0, so a densely modelled piece (plate, a wound rope) gives up more than a plain one. The `impostor` is a **skinned proxy** half of that (100 per m², at most 2.25 %; the halving limit), by the same index-only route: at a quarter the quadric simplifier took the sleeves first and opened the tunic's hem in a posed figure (composed coverage 0.63 against 0.75 at half). Both levels spend their error on shape alone (the rest and bent-pose positions and the morph targets), no longer on normals and UVs. A primitive these levels would give fewer than 4 triangles (eyes, eyebrows, studs) is left out there. Layered pieces cannot know what covers them, so an outfit of many overlapping layers (the Warden's plate) stays heavier than one of few.
+- **Why a proxy, not a card.** A camera-facing card per body type and palette would need an atlas per body, outfit palette, view angle and animation frame, and the loot-driven compositions make the palettes open-ended; a card also freezes or pops the pose and colours at its switch, and the renderer would need a new billboard path for animated units. The proxy animates with the shared clips, keeps each garment's own materials (the outfit's palette) for any composition, switches like every other level and costs a few dozen triangles per piece; at 80 m a figure is about 25 px tall, where a card would save little more.
+- **Dropped pieces.** A garment that hides no body region and keeps at least nine tenths of its vertices within one pixel of the body's surface where `lod4` starts (3.4 cm at 1080p, `HUMANOID_DROP_PIXELS`) adds less than a pixel to the figure there, so it is dropped from `lod4` on: its `lod4` and `impostor` are empty (0 triangles, no silhouette, `borders: "dropped"`), and its scenes hold no mesh node. A garment that hides a region never drops, since the body under it is not drawn. The proxy keeps exactly `lod4`'s pieces, so a far figure keeps every colour `lod4` shows.
+- **Switches.** Every piece of a figure declares the figure's bounding sphere (the body's at rest, `HUMANOID_FIGURE_SPHERES`), so a dressed figure switches as a whole. LOD0, lod1, lod2, lod3 and lod4 end at 4, 8, 16, 32 and 64 m at the 60° reference: about 5, 10, 20, 40 and 80 m on the browser's 50° camera (#1002, guided by mmorpg's frame-study budget of about one front-facing triangle per 10 px²; #995 had 12, 28 and 56 m). The tiers are the policy's: the low tier never draws lod0, and the mid and low tiers switch 1.5 and 2 times sooner.
+- **Silhouettes** are measured per piece by `lod_silhouette.py` in the rest pose, at the largest pixel size any tier switches at; the build fails if a chain misses the policy or a level's document its rig. The silhouette floor (0.9) is reported rather than enforced: a level below it at its switch is marked `belowSilhouetteFloor: true` in the variant's `lods` and listed by the build, and the switch is not moved back.
 - **Normal maps.** A level keeps LOD0's vertex normals at the corners it keeps, so its shading follows LOD0's surface. The garments' UVs are metres that tile the library's shared textures and the body's atlas is its skin, so there is no per-piece map to bake lost folds, seams or plates into; none was added (texture budgets unchanged).
 - **Hidden body.** A region a worn garment hides is hidden at every level, as before; levels drop nothing more of the body.
 - **Gameplay geometry.** None: the game's capsules, hurt and strike volumes follow the rig, which every level shares.
 
-**Files.** A garment variant's levels are the kit entry `<figure>.lods`, and a body variant's the downloads `<key>.<variant>.lods.gltf` and `.lods.bin`: one glTF whose scenes `lod1`, `lod2`, `lod3` (default `lod1`) hold the rig and that level's mesh nodes `<LOD0 node>.<level>`, reading LOD0's own vertex buffer and adding only an index buffer ([`src/gltf-index-levels.ts`](../src/gltf-index-levels.ts); in the kit through gltf-resources-v1 `levelsOf`, [asset bundles](asset-bundles.md#gltf-resources-profile)). One entry per variant rather than one per level keeps the kit within the profile's 256 entries. Each chain's lod1–lod3 name that entry as their `variant`; `lodPolicy.levels` states the scene and node rule.
+**Files.** A garment variant's levels are the kit entry `<figure>.lods`, and a body variant's the downloads `<key>.<variant>.lods.gltf` and `.lods.bin`: one glTF whose scenes `lod1`, `lod2`, `lod3`, `lod4` and `impostor` (default `lod1`) hold the rig and that level's mesh nodes `<LOD0 node>.<level>`, reading LOD0's own vertex buffer and adding only an index buffer ([`src/gltf-index-levels.ts`](../src/gltf-index-levels.ts); in the kit through gltf-resources-v1 `levelsOf`, [asset bundles](asset-bundles.md#gltf-resources-profile)). One entry per variant rather than one per level keeps the kit within the profile's 256 entries. Each chain's levels after lod0 name that entry as their `variant`; `lodPolicy.levels` states the scene and node rule.
 
 **Run over the published releases** (the same code, for review and for trying levels in a consumer before a rebuild):
 
 ```sh
 bun scripts/humanoid-lod-chains.ts body --dir <copy of the body downloads> --key humanoid.body.male --release humanoid-body-male --work <dir>
-bun scripts/humanoid-lod-chains.ts clothing --kit <extracted kit> --descriptor <descriptor.json> --out <dir> --work <dir>
+bun scripts/humanoid-lod-chains.ts clothing --kit <extracted kit> --descriptor <descriptor.json> --bodies <male body .gltf> <female body .gltf> --out <dir> --work <dir>
 bun scripts/humanoid-lod-chains.ts report --bodies <male lods.json> <female lods.json> --descriptor <dir>/descriptor.json --out <report.json>
-bun scripts/review-humanoid-lods.ts --body <body dir> --clips humanoid.body.male.clips.base.glb --kit <dir>/kit --descriptor <dir>/descriptor.json --out review/humanoid-lods --work <dir>
+bun scripts/review-humanoid-lods.ts --body <body dir> --clips humanoid.body.male.clips.base.glb --kit <dir>/kit --descriptor <dir>/descriptor.json --out review/humanoid-lods --work <dir> [--before <published body dir> <published kit>]
 ```
 
 The `clothing` run exports every LOD0 through the bundle exporter again and fails unless it comes out byte-identical to the published kit.
 
-**Result** (2026-12-08, over the published releases; every chain in [`review/humanoid-lods/report.json`](../review/humanoid-lods/report.json)):
+**Result** (2026-12-08, #1002, over the published releases; every chain in [`review/humanoid-lods/report.json`](../review/humanoid-lods/report.json)). Each piece's silhouette at each of its new switches, at the largest pixel size any tier switches at:
 
-| Piece | lod0 | lod1 | lod2 | lod3 | Silhouette IoU at the switches |
-| --- | ---: | ---: | ---: | ---: | --- |
-| `humanoid.body.male` (both skins) | 14,318 | 6,878 | 3,372 | 1,354 | 0.999 / 0.998 / 0.990 |
-| `humanoid.body.female` (both skins) | 15,060 | 7,234 | 3,548 | 1,420 | 1.000 / 0.999 / 0.988 |
-| All 106 garment variants | 433,680 | 211,009 | 100,593 | 37,562 | at least 0.982 |
+| Piece | lod0 | lod1 | lod2 | lod3 | lod4 | impostor | Silhouette IoU at the switches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `humanoid.body.male` (both skins) | 14,318 | 6,878 | 3,372 | 1,354 | 301 | 138 | 0.999 / 0.998 / 0.990 / 0.973 / 0.972 |
+| `humanoid.body.female` (both skins) | 15,060 | 7,234 | 3,548 | 1,420 | 278 | 114 | 1.000 / 0.999 / 0.989 / 0.979 / 0.975 |
+| All 106 garment variants | 433,680 | 211,009 | 100,593 | 37,562 | 10,488 | 4,636 | at least 0.998 / 0.987 / 0.986 / 0.971 / 0.957 |
 
-Dressed figures (the man; the body without the regions the outfit hides, plus every garment, all at one level):
+No piece misses the 0.9 floor at its switch, so no level is marked `belowSilhouetteFloor`. Nine variants are dropped from `lod4` on: the Ranger's bracers (both figures) and belts (the man's), shoes, sandals and forearm wraps (both figures).
 
-| Figure | lod0 | lod1 | lod2 | lod3 |
-| --- | ---: | ---: | ---: | ---: |
-| Ranger (`ranger`) | 30,750 | 14,960 | 7,328 | 2,419 |
-| Warden in plate (`class.warden`) | 48,427 | 23,542 | 11,300 | 4,467 |
-| Townsperson, Greyhaven's farmer (`resident.farmer`) | 26,588 | 12,928 | 6,176 | 2,184 |
+Dressed figures (the man; the body without the regions the outfit hides, plus every garment, all at one level), and their composed silhouette IoU against lod0 in the idle pose where each level starts, in true 1080p pixels on the 50° camera:
 
-Review sheets: [`ranger.jpg`](../review/humanoid-lods/ranger.jpg), [`class.warden.jpg`](../review/humanoid-lods/class.warden.jpg), [`resident.farmer.jpg`](../review/humanoid-lods/resident.farmer.jpg) (idle, rows lod0–lod3, columns 3.5 m and the three switches in true 1080p pixels on the 50° camera). At its own switch the composed silhouette IoU is 0.995–0.996 for lod1, 0.945–0.996 for lod2 and 0.913–0.964 for lod3 (the Ranger lowest). The pilot's pixel-capped allocation kept the Ranger's lod2 at 0.961–0.979; here every piece reaches the policy's 25 % share on its own. No garment lets the body through by more than half a pixel where its level starts (worst: the Ranger's tunic at lod2, 0.43 px); the `<id>.json` beside each sheet has the numbers. Closer than a level is drawn, lod2 and lod3 show the usual chord-flattened curves and, on the Warden's plates, small dark gaps where loose fittings went.
+| Figure | lod0 | lod1 | lod2 | lod3 | lod4 | impostor | Composed IoU at 5 / 10 / 20 / 40 / 80 m |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Ranger (`ranger`) | 30,750 | 14,960 | 7,328 | 2,419 | 567 | 268 | 0.996 / 0.955 / 0.929 / **0.884** / **0.774** |
+| Warden in plate (`class.warden`) | 48,427 | 23,542 | 11,300 | 4,467 | 1,091 | 520 | 0.994 / 0.990 / 0.951 / **0.894** / **0.847** |
+| Townsperson, Greyhaven's farmer (`resident.farmer`) | 26,588 | 12,928 | 6,176 | 2,184 | 608 | 262 | 0.996 / 0.987 / 0.957 / 0.927 / **0.849** |
 
-The kit grows by about 7.3 MB (the levels entries' glTF JSON, which repeats LOD0's accessors for the morph targets, and their indices); each body release by about 0.9 MB.
+Review sheets: [`ranger.jpg`](../review/humanoid-lods/ranger.jpg), [`class.warden.jpg`](../review/humanoid-lods/class.warden.jpg), [`resident.farmer.jpg`](../review/humanoid-lods/resident.farmer.jpg) (idle, rows lod0–lod4 and the proxy, columns 3.5 m and where each level starts), and the before/after sheets [`ranger.before-after.jpg`](../review/humanoid-lods/ranger.before-after.jpg), [`class.warden.before-after.jpg`](../review/humanoid-lods/class.warden.before-after.jpg), [`resident.farmer.before-after.jpg`](../review/humanoid-lods/resident.farmer.before-after.jpg) (at each new switch: lod0, the level #995's chain drew there and the level this one draws). The composed figures fall below the per-piece floor of 0.9 for lod4 on the Ranger and the Warden and for every proxy (bold): reported, not moved back. The losses are thin parts in the pose: the Ranger's sleeves thin out at lod4 and mostly go at the proxy, and its tunic hem lifts; at 40 and 80 m these are one- or two-pixel changes on a figure about 50 and 25 px tall (mean colour difference 12 and 15 of 255 for the Ranger). The Ranger's body pokes through a garment by at most 1.5 px where lod2 starts and 1.1 px at lod3 (its tunic; 0.4 px under #995's later switches); the `<id>.json` beside each sheet has the numbers. Against mmorpg's frame-study budget of about one front-facing triangle per 10 px², even these levels stay above it (a figure about 50 px tall at 40 m has room for roughly 100–200 triangles); step 2 lowers the full-detail budgets.
+
+The kit grows by about 0.6 MB over #995's (two more scenes per levels entry; 7.9 MB over the kit without levels); each body release by about 64 kB.
 
 **Not covered:** garment-over-garment layering at the levels (only each garment over the body is measured), the socket-worn items of `humanoid-equipment` and the hair kits (their own chains, #969), and the legacy composed Ranger figures.
 

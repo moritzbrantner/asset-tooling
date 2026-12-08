@@ -166,7 +166,7 @@ The `humanoid-clothing-descriptor` attachment (schema `humanoid-garment-library-
 
 ## Levels of detail
 
-Every garment variant (`<figure>`) has a levels entry `<figure>.lods` beside it ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): one glTF whose scenes `lod1`, `lod2` and `lod3` draw the garment's index-only levels over LOD0's own vertex buffer, which it shares with the LOD0 entry, so the kit adds only index data and LOD0 is unchanged. The variant's `lodChain` (kit-lod-chain-v1, the figure's bounding sphere) and `lods` give each level's triangles, switch, tiers and measured silhouette, and the descriptor's `lodPolicy.levels` says how to draw them. See [levels of detail](levels-of-detail.md#humanoid-pieces) for the recipe and the numbers.
+Every garment variant (`<figure>`) has a levels entry `<figure>.lods` beside it ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): one glTF whose scenes `lod1` to `lod4` and `impostor` (a skinned proxy, [#1002](https://github.com/moritzbrantner/asset-tooling/issues/1002)) draw the garment's index-only levels over LOD0's own vertex buffer, which it shares with the LOD0 entry, so the kit adds only index data and LOD0 is unchanged. The variant's `lodChain` (kit-lod-chain-v1, the figure's bounding sphere) and `lods` give each level's triangles, switch, tiers and measured silhouette, and the descriptor's `lodPolicy.levels` says how to draw them. See [levels of detail](levels-of-detail.md#humanoid-pieces) for the recipe and the numbers.
 
 ## How it is built
 
