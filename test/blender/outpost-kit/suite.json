@@ -1,0 +1,6 @@
+{
+  "note": "The Greyhaven Outpost building kit (#366) with its #992 levels of detail: sixteen authored modules and their lod.py levels, twenty-eight scripted footings, three baked block impostors and nineteen silhouette measurements.",
+  "timeout": 30,
+  "ktx": true,
+  "lfs": ["assets/authored/**"]
+}
