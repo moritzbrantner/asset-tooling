@@ -232,7 +232,7 @@ def floor(M, S):
             top = -0.015 * rnd(key, "top")
             blocks.append(box((x1 - x0 - S["GAP"], top + 0.16, z1 - z0 - S["GAP"]), -0.16, 610 + len(blocks), 0, density=24, amp=M["ARCH_AMP"], chips=0.03,
                               at=((x0 + x1) / 2, -(z0 + z1) / 2), stone=True, pale=0.6, moss=0.6, sculpt_only=True, tint=(rnd(key, "t") - 0.5) * 2 * M["TINT"]))
-    width = S["MODULE"] - S["GAP"]
+    width = S["MODULE"]  # the cut rounds about 1 cm off its edges, which leaves the 4 m module's tile, joints and all
     blocks.append(box((width, 0.19, width), -0.2, 609, 48, density=10, amp=0.0, chips=0.0, low_only=True))  # the cut lifts it a few mm: its top stays below y = 0
     return blocks, {"module": {"width": S["MODULE"], "depth": S["MODULE"], "height": 0.2, "top": 0.0},
                     "collisionProxies": [S["proxy"]("floor", "floor", (-2, -0.2, -2), (2, 0, 2))]}
