@@ -53,10 +53,15 @@ export const PINES_SOURCES = {
   needleAlpha: "poly-haven.fir-tree-01-twig-alpha-2k-jpg",
 } as const;
 /**
- * Full-detail triangle ceiling: greyhaven-nature's conifer (7,115). Trees have blown the game's frame budget before
- * (mmorpg's TREE_MIN_SCREEN_SIZES), so no pine may exceed it.
+ * Full-detail triangle budget per tree (#1016): each at what the piece had before its crown lost its opaque core
+ * (#987's build, the most of its three individuals), all below greyhaven-nature's conifer (7,115). Trees have blown
+ * the game's frame budget before (mmorpg's TREE_MIN_SCREEN_SIZES), and a crown of cards without a core costs overdraw
+ * besides, so a budget may only fall.
  */
-export const PINE_TRIANGLES = 7115;
+export const PINE_TRIANGLES: Record<(typeof PINE_TREES)[number], number> = {
+  "scots-pine": 4670, "scots-pine-windswept": 3138, spruce: 6197, "spruce-young": 2819, "pine-dead": 465, "pine-sapling": 984,
+  "spruce-giant": 6957, "silver-fir-giant": 6722, "scots-pine-giant": 5845, "spruce-pole": 5540,
+};
 /** Where LOD0 and lod1 end, in metres at the reference FOV: greyhaven-trees' (and greyhaven-nature's) 90 m and 300 m. */
 export const PINE_LOD_DISTANCES = NATURE_LOD_DISTANCES.tree;
 
@@ -162,7 +167,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
       + `needle-litter's origin is the patch's centre on the ground; it lies flat ${PINE_LITTER_FLOAT * 100} cm above it (overlapping quads a millimetre apart), so it doesn't z-fight the terrain; `
       + "on a slope, tilt it with the ground or sink the origin a few centimetres.",
     individuals: `Every tree ('kind') has ${PINE_INDIVIDUALS} individuals with their own silhouettes: 'individual' 1 keeps the tree's key, the others are '<key>-<n>'; needle-litter has one. Mix them, and turn and scale each placement.`,
-    wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, 1 at the outermost tips; a spruce's tiers by how far out they reach), y the leaf flutter (1 on needle cards, 0 else), z a phase in 0..1 (one per limb, or per spruce tier sector), w 0; all zero on needle-litter. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
+    wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, rising along each limb to 1 at its tip), y the leaf flutter (1 on needle cards, 0 else), z a phase in 0..1 (one per limb, shared by its needles), w 0; all zero on needle-litter. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
     collision: "Every tree carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). "
       + "Crowns, limb stubs and buttress roots are walk-through. needle-litter declares `collision: \"none\"`.",
     lodSelection: SCATTER_LOD_SELECTION,

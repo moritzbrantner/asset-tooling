@@ -1,4 +1,4 @@
-// Greyhaven pines (docs/greyhaven-pines.md, #569, #844): the recipe builds a verified gltf-resources-v1 bundle of ten
+// Greyhaven pines (docs/greyhaven-pines.md, #569, #844, #1016): the recipe builds a verified gltf-resources-v1 bundle of ten
 // conifers and a needle-litter scatter on one bark atlas and one needle atlas, each tree rooted at its trunk foot, with LODs that at least halve, far
 // switch distances and trunk collision, three individuals of each tree and the wind's hierarchy on every vertex (_WIND, #987), and the litter on the
 // scatter LOD exception. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
@@ -68,6 +68,13 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       const shapes = new Set(own.map((asset: any) => `${asset.footprint.width}x${asset.footprint.depth}x${asset.footprint.height}`));
       assert.equal(shapes.size, PINE_INDIVIDUALS, `${tree}: individuals differ`);
     }
+    // Crowns without a core (#1016): spruce sprigs and Scots pine tufts on branches, no opaque core or shell at full
+    // detail or lod1, and the sky through every crown's body at full detail. The sapling keeps its clump crown.
+    for (const [part, observed] of Object.entries(built.lineage.observations as Record<string, any>)) {
+      if (observed.cardsBefore === undefined || part.startsWith(`${pineKey("pine-sapling")}`)) continue;
+      assert.equal(observed.coreTriangles, undefined, `${part}: no crown core`);
+      if (part.endsWith("#default")) assert.ok(observed.skyThrough >= 0.03, `${part}: sky through ${observed.skyThrough}`);
+    }
     const tan = Math.tan(30 * Math.PI / 180);
     for (const asset of descriptor.assets.filter((entry: any) => (PINE_TREES as readonly string[]).includes(entry.kind))) {
       // Rooted at the trunk foot: the flare runs below the ground, and the tree stands up from it.
@@ -75,7 +82,7 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       // The smallest, the saplings' individuals (#987), stand about 2 m.
       assert.ok(asset.footprint.height > 1.5, `${asset.key} stands up`);
       const [lod0, lod1, lod2] = asset.lods.levels;
-      assert.ok(lod0.triangles <= PINE_TRIANGLES, `${asset.key}: ${lod0.triangles} triangles`);
+      assert.ok(lod0.triangles <= PINE_TRIANGLES[asset.kind as keyof typeof PINE_TRIANGLES], `${asset.key}: ${lod0.triangles} triangles, budget ${PINE_TRIANGLES[asset.kind as keyof typeof PINE_TRIANGLES]}`);
       assert.ok(lod1.triangles * 2 <= lod0.triangles, `${asset.key}: lod1 ${lod1.triangles} is at most half of ${lod0.triangles}`);
       assert.ok(lod2.triangles * 2 <= lod1.triangles, `${asset.key}: lod2 ${lod2.triangles} is at most half of ${lod1.triangles}`);
       assert.deepEqual(asset.lods.levels.map((level: any) => level.referenceMaxDistance), [...PINE_LOD_DISTANCES, null]);
