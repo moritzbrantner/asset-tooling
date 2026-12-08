@@ -1,6 +1,6 @@
 """Review renders of the Shooter locomotion kit (docs/robot-locomotion.md, #634) on the robot and weapon kits' parts.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-robot-locomotion.py -- --descriptor <build>/descriptor.json --out review/shooter-robot-locomotion
+    <blender> -b --factory-startup -P scripts/review-robot-locomotion.py -- --descriptor <build>/descriptor.json --out review/shooter-robot-locomotion
 
 Reads the kit's descriptor (compositions, axles, belt), builds every part from the recipes (adapters/blender/
 combat_robot.py, shooter_weapons.py and robot_locomotion.py, so no bundle is needed), places them by the descriptor's

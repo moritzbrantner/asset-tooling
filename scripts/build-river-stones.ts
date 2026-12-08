@@ -1,5 +1,5 @@
 // Build the river stone kit for Greyhaven's brook (docs/river-stones.md, #538):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-river-stones.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-river-stones.ts [--textures full|half] --out <directory>
 // <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/river-stones.kit.tar. The steps are in scripts/baked-rock-kit.ts.
 import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, runBakedRockKitCli, type BakedRockKit } from "./baked-rock-kit.ts";

@@ -1,6 +1,6 @@
 // Build the Greyhaven Outpost building kit bundle (#366, docs/outpost-kit.md): the hand-authored geometry
 // assets/authored/outpost-kit.blend, dressed with the textures and wear of adapters/blender/outpost.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-outpost-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-kit.ts --out <directory>
 // Each module variant (roofing), each scripted footing (#992), each composition's block impostor and the wear masks
 // are one external.blender.script@1 run each, imported through scene.import.gltf@2. Every module's levels of detail
 // are adapters/blender/lod.py decimations of it (#960, #992), and every module and composition carries a measured

@@ -1,5 +1,5 @@
 // Build the Greyhaven meadow kit for mmorpg (docs/greyhaven-meadow.md, #570):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-meadow.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-meadow.ts [--textures full|half] --out <directory>
 // Each piece and level is one external.blender.script@1 run of adapters/blender/greyhaven_meadow.py, imported through
 // scene.import.gltf@2, all on one cut-out atlas. Every level is built in the same frame from the same seeded layout.
 // The atlas ships as KTX2. <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and

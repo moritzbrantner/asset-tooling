@@ -1,7 +1,7 @@
 // Build the Shooter robot locomotion kit (docs/robot-locomotion.md, #634) from the scripted recipe
 // adapters/blender/robot_locomotion.py, the companion of the robot part kit (#595) and the weapon kit (#594) on the same
 // socket-grid convention:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-robot-locomotion.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-robot-locomotion.ts [--textures full|half] --out <directory>
 // Each part's variant and level is one external.blender.script@1 run, imported through scene.import.gltf@2, all on one
 // atlas. The descriptor (socket-grid-kit-descriptor-v3) carries the axles (where Shooter's mechanics turn the wheels),
 // the belt, the roll clip and review builds on the robot and weapon kits' parts. No game places the kit yet.

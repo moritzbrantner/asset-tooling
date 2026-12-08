@@ -1,5 +1,5 @@
 // Build the young residents kit (docs/young-residents.md, #556) from the recipe adapters/blender/young_residents.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-young-residents.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-young-residents.ts [--textures full|half] --out <directory>
 // Each figure is one external.blender.script@1 run on the catalogued Quaternius Peasant outfit, heads and hair, always
 // dressed. <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/young-residents.kit.tar. No game places the kit yet.

@@ -1,6 +1,6 @@
 // Build the resident clothing kit (#560, docs/resident-clothing.md): everyday garments for Greyhaven's adults,
 // teenagers and children, as attachable skinned pieces, published as its own rolling release:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-resident-clothing.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-resident-clothing.ts [--textures full|half] --out <directory>
 // adapters/blender/resident_clothing.py runs once per fit (the adult male and female, the four young residents) on the
 // catalogued Quaternius Peasant outfit, read as the fit target and never shipped, and returns every piece of that fit
 // skinned to the fit's rig at rest. Each piece variant is split into its own scene, given its #391 accessory chains,

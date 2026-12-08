@@ -1,5 +1,5 @@
 // Build the Greyhaven deadwood kit for mmorpg (docs/greyhaven-deadwood.md, #573):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-deadwood.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-deadwood.ts [--textures full|half] --out <directory>
 // Each piece and level is one external.blender.script@1 run of adapters/blender/greyhaven_deadwood.py, which reuses the
 // greyhaven-trees and greyhaven-pines bark cells and moss.py's moss grading (declared, hash-pinned inputs), imported
 // through scene.import.gltf@2. Every level is built in the same frame from the same seed, all on one opaque atlas,

@@ -1,5 +1,5 @@
 // Review images for the zoo-animals release (docs/zoo-animals.md), rendered from the packaged bundle itself:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/review-zoo-animals.ts --bundle <out>/bundle --key zoo.animal.zebra --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/review-zoo-animals.ts --bundle <out>/bundle --key zoo.animal.zebra --out <directory>
 //   [--variant <variant>] [--compare <key/variant>] [--relative] [--also <key/variant>]
 // Each pose is sampled from the packaged glTF clips by the profile's own sampler (withClipPose) and written as a
 // static posed GLB; adapters/blender/zoo_animals_review.py lays them out at Zoo's camera (yaw −38°, pitch 46°, 36°
@@ -81,7 +81,7 @@ const plan = { title: `${key}/${variant}`, relative, poses: poses.map(({ id, cli
 await writeFile(path.join(out, "plan.json"), `${JSON.stringify(plan, null, 2)}\n`);
 
 const blender = process.env.ASSET_TOOLING_BLENDER;
-if (!blender) { console.error("set ASSET_TOOLING_BLENDER to Blender 5.2.2"); process.exit(2); }
+if (!blender) { console.error("set ASSET_TOOLING_BLENDER to a Blender"); process.exit(2); }
 const script = path.resolve(import.meta.dir, "../adapters/blender/zoo_animals_review.py");
 const run = spawnSync(blender, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", script, "--", out], { stdio: ["ignore", "ignore", "inherit"] });
 if (run.status !== 0) process.exit(run.status ?? 1);

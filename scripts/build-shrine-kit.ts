@@ -1,5 +1,5 @@
 // Build the sunken shrine and cave kit bundle (#345, docs/shrine-kit.md) from the scripted Blender recipes:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shrine-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-shrine-kit.ts --out <directory>
 // The cave, floor and props are one external.blender.script@1 run of adapters/blender/shrine.py each, imported through
 // scene.import.gltf@2. The masonry (wall, arch, pillar, pillar-broken; #981) is laid by adapters/blender/shrine_masonry.py
 // on the monuments' baked stone and levels (scripts/baked-rock-kit.ts): one atlas page, lod1 to lod3 and a measured

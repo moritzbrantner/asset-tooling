@@ -1,5 +1,5 @@
 // Build the Greyhaven forest floor kit for mmorpg (docs/greyhaven-forest-floor.md, #572):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-forest-floor.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-forest-floor.ts [--textures full|half] --out <directory>
 // Each piece and level is one external.blender.script@1 run of adapters/blender/greyhaven_forest_floor.py (which reuses
 // the meadow and marsh recipes' helpers, declared inputs), imported through scene.import.gltf@2, all on one cut-out
 // atlas. Every level is built in the same frame from the same seeded layout. The atlas ships as KTX2. <directory>

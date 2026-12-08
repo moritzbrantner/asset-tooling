@@ -2,7 +2,7 @@
 // Blender recipe adapters/blender/marshal_house.py, which reuses the Outpost kit recipe
 // (adapters/blender/outpost.py) with its authored geometry (assets/authored/outpost-kit.blend) and the settlement
 // props (adapters/blender/settlement_props.py) as its declared inputs `outpost`, `kit` and `settlement`:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-marshal-house.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-marshal-house.ts --out <directory>
 // Each part (shell, ceiling, roof, door, furniture, collision) is one external.blender.script@1 run, imported
 // through scene.import.gltf@2. The house descriptor is measured on the imported GLBs. <directory> becomes the
 // object-store root; the bundle is exported to <directory>/bundle and packed to

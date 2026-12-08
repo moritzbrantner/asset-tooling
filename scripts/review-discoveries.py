@@ -1,7 +1,7 @@
 """Review renders of the Greyhaven discoveries kit (docs/discoveries.md, #764): each site at mmorpg's game camera, and its
 two-state pieces side by side.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-discoveries.py -- --out review/discoveries
+    <blender> -b --factory-startup -P scripts/review-discoveries.py -- --out review/discoveries
 
 Builds every piece from the recipe (adapters/blender/discoveries.py, so no bundle is needed), lays the three sites out
 from the recipe's ``SITES`` on stand-in ground (grass, a rock shelf under the lookout, a mud bank, fen water and crude

@@ -1,5 +1,5 @@
 // Build the woodland-edge bush kit for mmorpg (docs/woodland-bushes.md, #532):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-woodland-bushes.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-woodland-bushes.ts [--textures full|half] --out <directory>
 // Each piece is one external.blender.script@1 run of adapters/blender/woodland_bushes.py, imported through
 // scene.import.gltf@2 and placed on its footprint; adapters/blender/nature_lod.py then makes lod1 and lod2 from it in
 // the same frame. Every texture ships as KTX2. <directory> becomes the object-store root; the bundle is exported to

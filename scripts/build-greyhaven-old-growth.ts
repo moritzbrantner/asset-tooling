@@ -1,5 +1,5 @@
 // Build the Greyhaven old-growth kit for mmorpg (docs/greyhaven-old-growth.md, #974):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-old-growth.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-old-growth.ts [--textures full|half] --out <directory>
 // Each piece and level is one external.blender.script@1 run of adapters/blender/greyhaven_old_growth.py, its wind
 // weights packed into COLOR_1 (packWindWeights) and imported through scene.import.gltf@2. Each hero tree also gets
 // an impostor from adapters/blender/lod_impostor.py, and every chained piece's silhouettes are measured against LOD0

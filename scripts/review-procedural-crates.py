@@ -1,7 +1,7 @@
 """Review renders of the procedural-wood crate pilot (docs/procedural-materials.md#pilot-settlement-crates): the current
 crates on the left, the `procedural-wood` variant on the right, from the Greyhaven game camera and close up.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-procedural-crates.py -- --pilot <pilot out> --out review/procedural-crates
+    <blender> -b --factory-startup -P scripts/review-procedural-crates.py -- --pilot <pilot out> --out review/procedural-crates
 
 <pilot out> is the --out directory of scripts/build-procedural-crates.ts; its `current/*.glb` and `procedural-wood/*.glb`
 are the PNG GLBs before the KTX2 pass (Blender reads no KTX2). The props stand on a plain stand-in ground under one sun

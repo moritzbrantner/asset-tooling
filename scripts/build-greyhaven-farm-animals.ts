@@ -1,5 +1,5 @@
 // Greyhaven's farm animals (#659, docs/greyhaven-farm-animals.md), following the ambient animals' conventions:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-farm-animals.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-farm-animals.ts --out <directory>
 // Each animal is one external.blender.script@1 run of adapters/blender/farm_animals.py: the cow, horse, donkey, pig
 // and sheep over their hash-pinned CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the
 // goat and chicken authored by the recipe itself. Each GLB is checked through scene.import.gltf@2 and exported as a
@@ -153,7 +153,7 @@ export async function buildGreyhavenFarmAnimals({ outDir, log = () => {} }: { ou
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-farm-animals.ts --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-farm-animals.ts --out <directory>");
     process.exit(2);
   }
   try {

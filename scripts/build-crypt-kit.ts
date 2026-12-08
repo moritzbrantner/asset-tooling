@@ -1,6 +1,6 @@
 // Build the undead crypt environment kit bundle (#269, docs/crypt-kit.md) from the scripted Blender recipe
 // adapters/blender/crypt.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-crypt-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-crypt-kit.ts --out <directory>
 // Each module is one external.blender.script@1 run, imported through scene.import.gltf@2. The
 // crypt-kit-descriptor-v1 attachment combines the recipe's observations (proxies, doorway, hinge, lights)
 // with bounds measured on the imported GLBs. <directory> becomes the object-store root; the bundle is

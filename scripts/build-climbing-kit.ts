@@ -1,5 +1,5 @@
 // Build the climbing kit (#394, docs/climbing-kit.md) from the scripted Blender recipe adapters/blender/climbing.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-climbing-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-climbing-kit.ts --out <directory>
 // Timber ladders, a knotted hanging rope and climbing ivy for mmorpg's climbable surfaces (mmorpg#490), sized to the
 // Ranger's Ladder_*, Rope_* and Climb_* clips. Each part and level of detail is one external.blender.script@1 run,
 // imported through scene.import.gltf@2. The ivy's leaf cards use the CC0 Quaternius T_VineLeaf cluster from the

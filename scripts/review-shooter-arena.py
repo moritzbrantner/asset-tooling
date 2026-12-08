@@ -1,6 +1,6 @@
 """Review renders of the Shooter arena kit (docs/shooter-arena.md, #593): its review compositions at Shooter's third-person camera.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-shooter-arena.py -- --descriptor <build>/descriptor.json --out review/shooter-arena
+    <blender> -b --factory-startup -P scripts/review-shooter-arena.py -- --descriptor <build>/descriptor.json --out review/shooter-arena
 
 Reads the kit's descriptor (its compositions), builds every module from the recipe (adapters/blender/shooter_arena.py, so
 no bundle is needed), places the compositions side by side and renders EEVEE contact sheets as JPEGs. In a live Blender

@@ -1,5 +1,5 @@
 // Build the Greyhaven pines kit for mmorpg (docs/greyhaven-pines.md, #569, #844):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-pines.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-pines.ts [--textures full|half] --out <directory>
 // Each piece and level is one external.blender.script@1 run of adapters/blender/greyhaven_pines.py, which reuses the
 // greyhaven-trees recipe (skeleton, bark, clump crown) and the greyhaven-nature fir crown (conifer_crown.py), imported
 // through scene.import.gltf@2. Every level grows from the same seeded skeleton in the same frame, so no placement step is
