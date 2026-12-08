@@ -1,6 +1,6 @@
 {
-  "note": "The Greyhaven trees (#568): 24 recipe runs, no bakes, from the catalogued Quaternius bark.",
-  "timeout": 20,
+  "note": "The Greyhaven trees (#568, #987): 72 recipe runs (eight trees, three individuals each, three levels), no bakes, from the catalogued Quaternius bark.",
+  "timeout": 50,
   "ktx": true,
   "lfs": [
     "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**"

@@ -1,6 +1,7 @@
-// Greyhaven trees (docs/greyhaven-trees.md, #568): the recipe builds a verified gltf-resources-v1 bundle of eight trees
-// on one bark atlas and one leaf atlas, each rooted at its trunk foot, with LODs that at least halve, far switch
-// distances and trunk collision. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
+// Greyhaven trees (docs/greyhaven-trees.md, #568, #987): the recipe builds a verified gltf-resources-v1 bundle of eight
+// trees in three individuals each on one bark atlas and one leaf atlas, each rooted at its trunk foot, with LODs that at
+// least halve, far switch distances, trunk collision and the wind's hierarchy on every vertex (_WIND). The build skips
+// unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the
 // hydrated Quaternius bark (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,8 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
-  TREES_DESCRIPTOR_ATTACHMENT, TREES_MATERIALS, TREES_RELEASE, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES, buildGreyhavenTrees, createTreeSpec, treeKey,
+  TREES_DESCRIPTOR_ATTACHMENT, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
+  buildGreyhavenTrees, createTreeSpec, treeKey,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
@@ -18,12 +20,17 @@ test("the tree spec runs the packaged recipe for exactly one piece and level", (
   const spec = createTreeSpec({ piece: "birch", level: 2, scriptSha256: "a".repeat(64), bushesSha256: "b".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "birch", level: 2 } });
   assert.equal(spec.assetId, "greyhaven-trees.kit.birch");
+  // Other individuals (#987): their own key, the individual in the arguments; the first keeps the original's.
+  const second = createTreeSpec({ piece: "oak", individual: 3, level: 0, scriptSha256: "a".repeat(64), bushesSha256: "b".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.3.0" });
+  assert.equal(second.assetId, "greyhaven-trees.kit.oak-3");
+  assert.deepEqual(second.parameters.arguments, { schemaVersion: 1, piece: "oak", level: 0, individual: 3 });
+  assert.throws(() => createTreeSpec({ piece: "oak", individual: TREE_INDIVIDUALS + 1, level: 0, scriptSha256: "a".repeat(64), bushesSha256: "b".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), blenderVersion: "5.3.0" }));
   assert.equal(TREES_RELEASE, "greyhaven-trees", "one rolling release, never numbered");
   assert.ok(TREE_LOD_DISTANCES[0] >= 60 && TREE_LOD_DISTANCES[1] >= 180, "full detail to at least 60 m, the last level beyond 180 m");
 });
 
 test("the recipe builds a verified kit on two atlases within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 3_000_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-trees-"));
   try {
@@ -31,7 +38,7 @@ test("the recipe builds a verified kit on two atlases within its limits", {
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
-      TREE_PIECES.flatMap((piece) => ["default", "lod1", "lod2"].map((variant) => `${treeKey(piece)}#${variant}`)).sort());
+      TREE_PIECES.flatMap((piece) => TREE_INDIVIDUAL_NUMBERS.flatMap((individual) => ["default", "lod1", "lod2"].map((variant) => `${treeKey(piece, individual)}#${variant}`))).sort());
 
     // One opaque bark atlas and one cut-out leaf atlas, KTX2 and stored once, inside the kit's cost limit.
     const resources = await readdir(path.join(built.bundleDir, "resources"));
@@ -41,8 +48,20 @@ test("the recipe builds a verified kit on two atlases within its limits", {
     assert.deepEqual(cost.materials, [...TREES_MATERIALS]);
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[TREES_RELEASE]!), []);
 
+    // The wind's hierarchy (#987): every primitive of every level carries _WIND as normalized UNSIGNED_BYTE VEC4.
+    for (const entry of manifest.assets) {
+      const gltf = JSON.parse(await readFile(path.join(built.bundleDir, entry.path), "utf8"));
+      for (const primitive of gltf.meshes.flatMap((mesh: any) => mesh.primitives)) {
+        const accessor = gltf.accessors[primitive.attributes._WIND];
+        assert.ok(accessor, `${entry.key}#${entry.variant}: _WIND`);
+        assert.deepEqual([accessor.componentType, accessor.type, accessor.normalized], [5121, "VEC4", true], `${entry.key}#${entry.variant}: _WIND shape`);
+        assert.equal(accessor.count, gltf.accessors[primitive.attributes.POSITION].count);
+        assert.ok(primitive.attributes.COLOR_0, `${entry.key}#${entry.variant}: COLOR_0 keeps the tint`);
+      }
+    }
+
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, treeKey(TREE_PIECES[0]), "default", TREES_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
-    assert.equal(descriptor.assets.length, TREE_PIECES.length);
+    assert.equal(descriptor.assets.length, TREE_PIECES.length * TREE_INDIVIDUALS);
     const tan = Math.tan(30 * Math.PI / 180);
     for (const asset of descriptor.assets) {
       // Rooted at the trunk foot: the flare runs below the ground, and the tree stands up from it.
@@ -72,6 +91,13 @@ test("the recipe builds a verified kit on two atlases within its limits", {
         volume += (p[0] * (q[1] * r[2] - q[2] * r[1]) - p[1] * (q[0] * r[2] - q[2] * r[0]) + p[2] * (q[0] * r[1] - q[1] * r[0])) / 6;
       }
       assert.ok(volume > 0, `${asset.key}: collision winds outward (${volume})`);
+    }
+    // Individuals (#987): every species has its own, none sharing a silhouette with another.
+    for (const piece of TREE_PIECES) {
+      const own = descriptor.assets.filter((asset: any) => asset.kind === piece);
+      assert.deepEqual(own.map((asset: any) => asset.individual), TREE_INDIVIDUAL_NUMBERS, `${piece}: individuals`);
+      const shapes = new Set(own.map((asset: any) => `${asset.footprint.width}x${asset.footprint.depth}x${asset.footprint.height}`));
+      assert.equal(shapes.size, TREE_INDIVIDUALS, `${piece}: individuals differ`);
     }
     const height = (piece: string) => descriptor.assets.find((asset: any) => asset.kind === piece).footprint.height;
     const width = (piece: string) => descriptor.assets.find((asset: any) => asset.kind === piece).footprint.width;

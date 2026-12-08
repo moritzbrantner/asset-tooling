@@ -1,6 +1,7 @@
 // Build the Greyhaven trees kit for mmorpg (docs/greyhaven-trees.md, #568):
 //   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-trees.ts [--textures full|half] --out <directory>
-// Each piece and level is one external.blender.script@1 run of adapters/blender/greyhaven_trees.py, imported through
+// Each individual of each piece (#987) and each level is one external.blender.script@1 run of
+// adapters/blender/greyhaven_trees.py, imported through
 // scene.import.gltf@2. The recipe grows every level from the same seeded skeleton in the same frame, so no placement
 // step is needed. Every texture ships as KTX2. <directory> becomes the object-store root; the bundle is exported to
 // <directory>/bundle and packed to <directory>/greyhaven-trees.kit.tar. No game places the kit yet.
@@ -22,6 +23,9 @@ import { NATURE_LOD_DISTANCES, NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } f
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const TREE_PIECES = ["oak", "oak-young", "beech", "beech-young", "birch", "alder", "dead-oak", "sapling"] as const;
 export type TreePiece = (typeof TREE_PIECES)[number];
+/** Individuals per piece (#987, the recipe's INDIVIDUALS): the first keeps the piece's key, the others `<piece>-<n>`. */
+export const TREE_INDIVIDUALS = 3;
+export const TREE_INDIVIDUAL_NUMBERS = Array.from({ length: TREE_INDIVIDUALS }, (_unused, index) => index + 1);
 export const TREE_VARIANTS = ["default", "lod1", "lod2"] as const;
 export const TREES_KEY_PREFIX = "greyhaven-trees.kit";
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
@@ -43,24 +47,25 @@ export const TREE_TRIANGLES = 7200;
  */
 export const TREE_LOD_DISTANCES = NATURE_LOD_DISTANCES.tree;
 
-export const treeKey = (piece: TreePiece) => `${TREES_KEY_PREFIX}.${piece}`;
+export const treeKey = (piece: TreePiece, individual = 1) => `${TREES_KEY_PREFIX}.${piece}${individual === 1 ? "" : `-${individual}`}`;
 
-export function createTreeSpec({ piece, level, scriptSha256, bushesSha256, lodSha256, barkSha256, blenderVersion }: {
-  piece: TreePiece; level: number; scriptSha256: string; bushesSha256: string; lodSha256: string; barkSha256: string; blenderVersion: string;
+export function createTreeSpec({ piece, individual = 1, level, scriptSha256, bushesSha256, lodSha256, barkSha256, blenderVersion }: {
+  piece: TreePiece; individual?: number; level: number; scriptSha256: string; bushesSha256: string; lodSha256: string; barkSha256: string; blenderVersion: string;
 }) {
+  if (!TREE_INDIVIDUAL_NUMBERS.includes(individual)) throw new Error(`tree individual must be 1..${TREE_INDIVIDUALS}`);
   return blenderScriptSpec({
-    assetId: treeKey(piece),
+    assetId: treeKey(piece, individual),
     inputs: {
       script: { path: "greyhaven_trees.py", sha256: scriptSha256 },
       bushes: { path: "woodland_bushes.py", sha256: bushesSha256 },
       lod: { path: "nature_lod.py", sha256: lodSha256 },
       bark: { path: "bark.png", sha256: barkSha256 },
     },
-    blenderVersion, arguments: { schemaVersion: 1, piece, level }, output: `${TREE_VARIANTS[level]}.glb`,
+    blenderVersion, arguments: { schemaVersion: 1, piece, level, ...(individual === 1 ? {} : { individual }) }, output: `${TREE_VARIANTS[level]}.glb`,
   });
 }
 
-type Built = KitPart & { piece: TreePiece; variant: (typeof TREE_VARIANTS)[number] };
+type Built = KitPart & { piece: TreePiece; individual: number; key: string; variant: (typeof TREE_VARIANTS)[number] };
 
 export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
   const root = path.resolve(outDir);
@@ -79,25 +84,28 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
 
   const built: Built[] = [];
   for (const piece of TREE_PIECES) {
-    for (const [level, variant] of TREE_VARIANTS.entries()) {
-      log(`generate ${piece} ${variant}`);
-      const part = await buildKitPart(root, {
-        workspace: path.join(root, "pieces", `${piece}.${variant}`), files,
-        spec: createTreeSpec({ piece, level, ...hashes, blenderVersion: source.blenderVersion }),
-      });
-      built.push({ piece, variant, ...part });
+    for (const individual of TREE_INDIVIDUAL_NUMBERS) {
+      const key = treeKey(piece, individual);
+      for (const [level, variant] of TREE_VARIANTS.entries()) {
+        log(`generate ${key} ${variant}`);
+        const part = await buildKitPart(root, {
+          workspace: path.join(root, "pieces", `${key.slice(TREES_KEY_PREFIX.length + 1)}.${variant}`), files,
+          spec: createTreeSpec({ piece, individual, level, ...hashes, blenderVersion: source.blenderVersion }),
+        });
+        built.push({ piece, individual, key, variant, ...part });
+      }
     }
   }
 
   log("measure the descriptor");
   const tan = Math.tan((NATURE_LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
-  const assets = TREE_PIECES.map((piece) => {
-    const levels = built.filter((part) => part.piece === piece);
+  const assets = TREE_PIECES.flatMap((piece) => TREE_INDIVIDUAL_NUMBERS.map((individual) => ({ piece, individual }))).map(({ piece, individual }) => {
+    const levels = built.filter((part) => part.piece === piece && part.individual === individual);
     const { document, observations } = levels[0]!;
     const bounds = documentBounds(document);
     const radius = round(Math.hypot(...[0, 1, 2].map((k) => bounds.max[k]! - bounds.min[k]!)) / 2);
     return {
-      key: treeKey(piece), kind: piece, triangles: triangles(document), bounds,
+      key: treeKey(piece, individual), kind: piece, individual, triangles: triangles(document), bounds,
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       collisionMesh: observations.collisionMesh,
       lods: {
@@ -113,6 +121,8 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
     schema: TREES_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", origin: "trunk-foot",
     placement: `The origin is the trunk's foot on the ground; the root flare runs 0.3 m below it, so a placement on uneven ground stays rooted. Turn and scale each placement; the game owns where trees stand.`,
     collision: "Every piece carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). Crowns are walk-through.",
+    individuals: `Every species ('kind') has ${TREE_INDIVIDUALS} individuals with their own silhouettes: 'individual' 1 keeps the species' key, the others are '<key>-<n>'. Mix them, and turn and scale each placement, so no silhouette repeats.`,
+    wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, 1 at the outermost tips), y the leaf flutter (1 on leaf cards, 0 else), z a phase in 0..1 (one per limb), w 0. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
     lodSelection: {
       metric: NATURE_LOD_METRIC, referenceFovYDegrees: NATURE_LOD_REFERENCE_FOV_Y,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height "
@@ -126,7 +136,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
   log("encode every texture as KTX2 (ktx create)");
   const delivered = await ktx2Assets(root, TREES_RELEASE, built.map((part) => part.asset));
   const selections = built.map((part, index) => ({
-    key: treeKey(part.piece), variant: part.variant, ...(index === 0 ? { attachments: [{ name: TREES_DESCRIPTOR_ATTACHMENT }] } : {}),
+    key: part.key, variant: part.variant, ...(index === 0 ? { attachments: [{ name: TREES_DESCRIPTOR_ATTACHMENT }] } : {}),
   }));
   const packed = await exportKitBundle(root, {
     tarName: TREES_TAR_NAME, log,
@@ -144,7 +154,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
       release: TREES_RELEASE, descriptor: descriptorAsset,
       observations: Object.fromEntries(built.map((part) => {
         const { collisionMesh: _collision, ...rest } = part.observations;
-        return [`${treeKey(part.piece)}#${part.variant}`, rest];
+        return [`${part.key}#${part.variant}`, rest];
       })),
     },
   };
