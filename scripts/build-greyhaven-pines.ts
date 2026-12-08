@@ -46,9 +46,10 @@ export const PINES_TAR_NAME = "greyhaven-pines.kit.tar";
 export const PINES_MATERIALS = ["Greyhaven_Pines_Bark", "Greyhaven_Pines_Needles"] as const;
 export const PINES_DESCRIPTOR_SCHEMA = "greyhaven-pines-descriptor-v1";
 export const PINES_DESCRIPTOR_ATTACHMENT = "greyhaven-pines-descriptor";
-/** The catalogued CC0 sources: the Quaternius bark (furrowed cell) and the Poly Haven fir twig atlas (sprig cells). */
+/** The catalogued CC0 sources: the Quaternius bark (furrowed cell) and its normal map (#1023), and the Poly Haven fir twig atlas (sprig cells). */
 export const PINES_SOURCES = {
   bark: "quaternius.stylized-nature-megakit-standard.bark-normaltree-png",
+  barkNormal: "quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png",
   needles: "poly-haven.fir-tree-01-twig-diff-2k-jpg",
   needleAlpha: "poly-haven.fir-tree-01-twig-alpha-2k-jpg",
 } as const;
@@ -72,7 +73,7 @@ export const pineKey = (piece: PinePiece, individual = 1) => `${PINES_KEY_PREFIX
 
 export function createPineSpec({ piece, individual = 1, level, hashes, blenderVersion }: {
   piece: PinePiece; individual?: number; level: number; blenderVersion: string;
-  hashes: { script: string; trees: string; conifer: string; lod: string; bark: string; needles: string; needleAlpha: string };
+  hashes: { script: string; trees: string; conifer: string; lod: string; bark: string; barkNormal: string; needles: string; needleAlpha: string };
 }) {
   if (!pineIndividuals(piece).includes(individual)) throw new Error(`${piece}: individual must be one of ${pineIndividuals(piece).join(", ")}`);
   return blenderScriptSpec({
@@ -83,6 +84,7 @@ export function createPineSpec({ piece, individual = 1, level, hashes, blenderVe
       conifer: { path: "conifer_crown.py", sha256: hashes.conifer },
       lod: { path: "nature_lod.py", sha256: hashes.lod },
       bark: { path: "bark.png", sha256: hashes.bark },
+      barkNormal: { path: "bark-normal.png", sha256: hashes.barkNormal },
       needles: { path: "needles.jpg", sha256: hashes.needles },
       needleAlpha: { path: "needle-alpha.jpg", sha256: hashes.needleAlpha },
     },
@@ -110,11 +112,11 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
   }
   const files = {
     "greyhaven_pines.py": source.bytes, "greyhaven_trees.py": trees.bytes, "conifer_crown.py": conifer.bytes, "nature_lod.py": lod.bytes,
-    "bark.png": imported.bark.bytes, "needles.jpg": imported.needles.bytes, "needle-alpha.jpg": imported.needleAlpha.bytes,
+    "bark.png": imported.bark.bytes, "bark-normal.png": imported.barkNormal.bytes, "needles.jpg": imported.needles.bytes, "needle-alpha.jpg": imported.needleAlpha.bytes,
   };
   const hashes = {
     script: source.sha256, trees: trees.sha256, conifer: conifer.sha256, lod: lod.sha256,
-    bark: sha256Bytes(imported.bark.bytes), needles: sha256Bytes(imported.needles.bytes), needleAlpha: sha256Bytes(imported.needleAlpha.bytes),
+    bark: sha256Bytes(imported.bark.bytes), barkNormal: sha256Bytes(imported.barkNormal.bytes), needles: sha256Bytes(imported.needles.bytes), needleAlpha: sha256Bytes(imported.needleAlpha.bytes),
   };
 
   const built: Built[] = [];
@@ -150,6 +152,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
     return {
       key: pineKey(piece, individual), kind: piece, individual, triangles: triangles(document), bounds, footprint,
       collisionMesh: observations.collisionMesh,
+      ...(observations.crown ? { crown: observations.crown } : {}),
       lods: {
         boundingSphere: { center: [0, 1, 2].map((k) => round((bounds.min[k]! + bounds.max[k]!) / 2)), radius },
         levels: levels.map((level, index) => {
@@ -170,6 +173,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {} }: { outDir: 
     wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, rising along each limb to 1 at its tip), y the leaf flutter (1 on needle cards, 0 else), z a phase in 0..1 (one per limb, shared by its needles), w 0; all zero on needle-litter. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
     collision: "Every tree carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). "
       + "Crowns, limb stubs and buttress roots are walk-through. needle-litter declares `collision: \"none\"`.",
+    crown: "A tree with foliage carries `crown`, the axis-aligned ellipsoid round its full-detail leaf or needle cards (2nd to 98th percentile on each axis): `center` and `radii` in metres in the piece's frame (+Y up), for runtime crown-volume shading (render-engine#342).",
     lodSelection: SCATTER_LOD_SELECTION,
     assets,
   };
