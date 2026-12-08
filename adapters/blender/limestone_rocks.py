@@ -9,7 +9,8 @@ differs in what the tables below set:
 * scree is a separate kind of piece, a patch of loose angular stones with nothing between them, so it lies on any
   terrain with no edge to hide.
 
-The arguments are ``part``: a piece, or ``atlas`` to pack the pieces' baked maps. ``numpy``'s legacy ``RandomState`` is
+The arguments are ``part``: a piece, or ``atlas`` to pack the pieces' baked maps, whose colour leaves through
+Greyhaven's stone grade (``stone_grade.py``, the declared input ``grade``, #1000). ``numpy``'s legacy ``RandomState`` is
 seeded per piece. Blender coordinates are Z up; the GLB is exported +Y up, with its origin on the ground at the
 footprint centre.
 """
@@ -55,8 +56,8 @@ BURY = 0.4  # how far below the ground the foot reaches, metres
 RISE = 0.18  # the foot's height as a share of the rock's, up to 0.5 m
 APRON = 0.35  # how far the foot spreads, as a share of the radius
 SCREE_BURY = 0.3  # how much of a stone is below the ground, as a share of its radius
-INPUTS = {"outcrop", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"}
-ATLAS_INPUTS = {"outcrop"} | {f"{kind}{i}" for kind in ("colour", "normal", "rough") for i in range(len(CELLS))}
+INPUTS = {"outcrop", "grade", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"}
+ATLAS_INPUTS = {"outcrop", "grade"} | {f"{kind}{i}" for kind in ("colour", "normal", "rough") for i in range(len(CELLS))}
 
 
 def validate(arguments, inputs):
@@ -198,6 +199,8 @@ def generate(output_path, arguments, inputs):
     if part == ATLAS:
         # generate_atlas packs the table it finds in its own module, so it is pointed at this kit's.
         o["generate_atlas"].__globals__.update(OUTCROPS=CELLS, ATLAS_EDGE=ATLAS_EDGE, ATLAS_RECTS=ATLAS_RECTS)
+        # Greyhaven's stone grade (#1000) on the packed colour: the baked rock, moss, gravel and grass.
+        inputs.load_source("grade")["grade_atlas_colour"](o["generate_atlas"])
         return {**o["generate_atlas"](output_path, inputs), "recipe": RECIPE}
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)

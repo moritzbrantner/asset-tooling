@@ -33,7 +33,7 @@ function enclosedVolume(document: Document): number {
 
 test("the limestone spec runs the packaged recipe for exactly one piece", () => {
   const inputSha256 = { rockColour: "c".repeat(64), rockHeight: "d".repeat(64), grassColour: "e".repeat(64), gravelColour: "f".repeat(64), mossColour: "0".repeat(64) };
-  const spec = createLimestoneSpec({ part: "ledge", scriptSha256: "a".repeat(64), outcropSha256: "b".repeat(64), inputSha256, blenderVersion: "5.2.2" });
+  const spec = createLimestoneSpec({ part: "ledge", scriptSha256: "a".repeat(64), outcropSha256: "b".repeat(64), gradeSha256: "c".repeat(64), inputSha256, blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, part: "ledge" } });
   assert.equal(spec.assetId, "limestone-rocks.kit.ledge");
   assert.equal(LIMESTONE_RELEASE, "limestone-rocks", "one rolling release, never numbered");
