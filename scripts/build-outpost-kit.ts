@@ -11,7 +11,7 @@
 // exported to <directory>/bundle and packed to <directory>/outpost.kit.tar.
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
-import { Document, NodeIO } from "@gltf-transform/core";
+import { Document, Logger, NodeIO } from "@gltf-transform/core";
 import { cloneDocument, prune } from "@gltf-transform/functions";
 import type { TextureEncoding } from "./pack-downloads.ts";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
@@ -242,7 +242,7 @@ export async function buildOutpostKit({ outDir, log = () => {} }: { outDir: stri
   const cards = new Map<string, { asset: AssetRef; document: Document }>();
   for (const card of far.observations.cards as { part: string; variant: string; level: MeshLevel }[]) {
     const name = `far|${card.part}|${card.variant}|${card.level}`;
-    const own = cloneDocument(far.document);
+    const own = cloneDocument(far.document).setLogger(new Logger(Logger.Verbosity.WARN));
     for (const scene of own.getRoot().listScenes()) for (const node of scene.listChildren()) if (node.getName() !== name) node.dispose();
     await own.transform(prune());
     const kept = own.getRoot().listScenes()[0]!.listChildren();
