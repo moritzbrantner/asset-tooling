@@ -1,8 +1,9 @@
 // Build the sunken shrine and cave kit bundle (#345, docs/shrine-kit.md) from the scripted Blender recipes:
 //   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shrine-kit.ts --out <directory>
-// The cave, floor and props are one external.blender.script@1 run of adapters/blender/shrine.py each, imported through
-// scene.import.gltf@2. The masonry (wall, arch, pillar, pillar-broken; #981) is laid by adapters/blender/shrine_masonry.py
-// on the monuments' baked stone and levels (scripts/baked-rock-kit.ts): one atlas page, lod1 to lod3 and a measured
+// The cave modules and the hanging weed are one external.blender.script@1 run of adapters/blender/shrine.py each, imported through
+// scene.import.gltf@2. The masonry (wall, arch, pillar, pillar-broken; #981) and the stone props (floor, altar, fallen blocks,
+// silt drift, shells; #1000) are laid by adapters/blender/shrine_masonry.py
+// on the monuments' baked stone and levels (scripts/baked-rock-kit.ts): two atlas pages, lod1 to lod3 and a measured
 // lodChain each. The shrine-kit-descriptor-v3 attachment combines the recipes' observations (proxies, opening, relic,
 // lights, tunnel, air pocket) with bounds measured on the imported GLBs. <directory> becomes the object-store root; the
 // bundle is exported to <directory>/bundle and packed to <directory>/shrine.kit.tar (+ .sha256).
@@ -25,8 +26,8 @@ export const SHRINE_PARTS = [
   "fallen-blocks", "hanging-weed", "silt-drift", "shells",
 ] as const;
 export type ShrinePart = (typeof SHRINE_PARTS)[number];
-/** The masonry laid on the monuments' stone (#981), in the order of shrine_masonry.py's PARTS. */
-export const SHRINE_MASONRY = ["arch", "wall", "pillar", "pillar-broken"] as const satisfies readonly ShrinePart[];
+/** The masonry (#981) and the stone props (#1000) laid on the monuments' stone, in the order of shrine_masonry.py's PARTS. */
+export const SHRINE_MASONRY = ["arch", "wall", "pillar", "pillar-broken", "floor", "altar", "fallen-blocks", "silt-drift", "shells"] as const satisfies readonly ShrinePart[];
 export type ShrineMasonryPart = (typeof SHRINE_MASONRY)[number];
 export const SHRINE_KEY_PREFIX = "shrine.kit";
 export const SHRINE_VARIANT = "default";
@@ -35,8 +36,10 @@ export const SHRINE_DESCRIPTOR_ATTACHMENT = "shrine-descriptor";
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const SHRINE_RELEASE = "shrine-kit";
 export const SHRINE_TAR_NAME = "shrine.kit.tar";
-/** The masonry's atlas page and material. */
+/** The masonry's atlas page and material, the props' page and material, and the altar's unbaked emissive inlay. */
 export const SHRINE_MASONRY_MATERIAL = "shrine-stone";
+export const SHRINE_PROPS_MATERIAL = "shrine-stone-props";
+export const SHRINE_INLAY_MATERIAL = "shrine-inlay-glow";
 export const SHRINE_GRID = { module: 4, wallHeight: 3, wallThickness: 0.6, floorTop: 0, caveWidth: 4, caveHeight: 3 } as const;
 const CATEGORY: Record<ShrinePart, "structure" | "cave" | "prop"> = {
   wall: "structure", arch: "structure", pillar: "structure", "pillar-broken": "structure", floor: "structure", altar: "prop",
@@ -61,18 +64,26 @@ function singleLevel(document: Document) {
 
 /**
  * Shader surface detail (#1007, docs/surface-detail.md): dressed-stone detail and moss by COLOR_0's alpha on the masonry,
- * the limestone and the mortar (plaster detail), rough-stone detail without moss on the cave rock. The inlay, weed,
- * shells, barnacles and light shaft take none.
+ * the stone props' page (#1000), rough-stone detail without moss on the cave rock. The inlay, weed and light shaft
+ * take none.
  */
 export const SHRINE_SURFACE_DETAIL: KitSurfaceDetailSpec = {
   seed: "shrine",
   materials: {
     "shrine-stone": { map: "stone-coursed", strength: 0.85, moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
-    "shrine-limestone": { map: "stone-coursed", moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
-    "shrine-mortar": { map: "plaster", moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
+    "shrine-stone-props": { map: "stone-coursed", moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
     "shrine-rock": { map: "stone-rough" },
   },
 };
+
+/**
+ * The stone props' levels (#1000): the policy's top shares, since a small prop is measured at the 24 px floor, where a
+ * few loose stones lose their outline sooner than a wall does.
+ */
+const PROP_RATIOS = [0.5, 0.24, 0.115] as const;
+/** Every masonry piece and prop but the shells, a 0.9 m prop of at most 300 triangles, which the art direction draws without levels. */
+export const SHRINE_CHAINED = SHRINE_MASONRY.filter((part) => part !== "shells");
+export const SHRINE_PROP_LOD_RATIOS = Object.fromEntries(SHRINE_MASONRY.slice(4).map((part) => [part, PROP_RATIOS])) as Partial<Record<ShrineMasonryPart, readonly [number, number, number]>>;
 
 /** The masonry as a baked kit: the monuments' recipes and scans, with shrine_masonry.py's own table on top. */
 export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
@@ -81,7 +92,7 @@ export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
   recipe: "adapters/blender/shrine_masonry.py",
   recipeInputs: { monuments: MONUMENT_KIT.recipe, shrine: "adapters/blender/shrine.py", common: "adapters/blender/kit_common.py", ...MONUMENT_KIT.recipeInputs },
   sources: MONUMENT_KIT.sources,
-  lodDistances: MONUMENT_LOD_DISTANCES, scaleLodDistances: true, lodChain: MONUMENT_LOD_CHAIN, ownLevels: true,
+  lodDistances: MONUMENT_LOD_DISTANCES, scaleLodDistances: true, lodChain: { ...MONUMENT_LOD_CHAIN, parts: SHRINE_CHAINED, partRatios: SHRINE_PROP_LOD_RATIOS }, ownLevels: true,
   surfaceDetail: SHRINE_SURFACE_DETAIL,
   placement: "",
 };
@@ -125,7 +136,7 @@ export async function buildShrineKit({ outDir, log = () => {} }: { outDir: strin
     ...kitEntry({ key: shrineKey(part), role: part, fields: { category: CATEGORY[part], parentName: `shrine.${part}` }, extras: EXTRAS, ...parts[part] }),
     // With lodSelection in the descriptor a reader expects `lods` on every asset (mmorpg's lod.rs): a scripted module has
     // one level, its default, drawn at every distance.
-    ...(isMasonry(part) ? { lods: masonryEntries[part]!.lods, lodChain: masonryEntries[part]!.lodChain } : { lods: singleLevel(parts[part].document) }),
+    ...(isMasonry(part) ? { lods: masonryEntries[part]!.lods, ...(masonryEntries[part]!.lodChain ? { lodChain: masonryEntries[part]!.lodChain } : {}) } : { lods: singleLevel(parts[part].document) }),
     ...(detail.entries[shrineKey(part)] ? { surfaceDetail: detail.entries[shrineKey(part)] } : {}),
   })).sort(byKey);
   const descriptor = {

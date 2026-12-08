@@ -18,7 +18,7 @@ import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, scaledLodDistances, triangles, type KitPart } from "../src/kit-bundle.js";
-import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
+import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
 import { kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec } from "../src/surface-detail.ts";
@@ -44,9 +44,11 @@ export type BakedRockKit<Part extends string> = {
   scaleLodDistances?: boolean;
   /**
    * The kit LOD policy (#960, src/kit-lod-policy.ts): lod1, lod2 and lod3 at `ratios` of LOD0's triangles, and each piece's measured `lodChain`,
-   * whose levels end at `distances` (LOD0, lod1, lod2; scaled like lodDistances). The `lods` stay LOD0 to lod2.
+   * whose levels end at `distances` (LOD0, lod1, lod2; scaled like lodDistances). The `lods` stay LOD0 to lod2. With
+   * `parts`, only those pieces take the chain; the others keep lod1 and lod2 at 35 and 10 % of LOD0. `partRatios` gives a
+   * piece its own ratios.
    */
-  lodChain?: { ratios: readonly [number, number, number]; distances: readonly [number, number, number] };
+  lodChain?: { ratios: readonly [number, number, number]; distances: readonly [number, number, number]; parts?: readonly Part[]; partRatios?: Partial<Record<Part, readonly [number, number, number]>> };
   /** The recipe makes the levels itself (arguments `{part: "lod", piece, level, ratio}`, inputs `source` and `gravestones`), not nature_lod.py. */
   ownLevels?: boolean;
   placement: string;
@@ -102,6 +104,8 @@ export async function withLightingAttributes(document: Document) {
 }
 
 const fileOf = (repoPath: string) => path.posix.basename(repoPath);
+/** Whether a piece takes the kit's measured LOD chain (`lodChain`, limited to `lodChain.parts` when given). */
+const chained = <Part extends string>(kit: BakedRockKit<Part>, part: Part) => !!kit.lodChain && (!kit.lodChain.parts || kit.lodChain.parts.includes(part));
 export const bakedRockKey = (kit: BakedRockKit<string>, part: string) => `${kit.keyPrefix}.${part}`;
 export const bakedRockKind = (part: string) => part.split("-")[0]!;
 
@@ -168,12 +172,12 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     });
     pieces.push({ ...main, part, variant: "default" });
     const sourceBytes = new Uint8Array(await resolveAssetObject(root, main.asset));
-    const levels: [string, number][] = kit.lodChain
-      ? (["lod1", "lod2", "lod3"] as const).map((variant, index) => [variant, kit.lodChain!.ratios[index]!] as [string, number])
+    const levels: [string, number][] = chained(kit, part)
+      ?(["lod1", "lod2", "lod3"] as const).map((variant, index) => [variant, (kit.lodChain!.partRatios?.[part] ?? kit.lodChain!.ratios)[index]!] as [string, number])
       : LOD_VARIANTS.map((variant, index) => [variant, LOD_RATIOS[index]!] as [string, number]);
     for (const [variant, ratio] of levels) {
-      // The policy's chain may stop once a level is irreducibly small; a smaller one only collapses.
-      if (variant === "lod3" && triangles(pieces[pieces.length - 1]!.document) <= LOD_IRREDUCIBLE_TRIANGLES) continue;
+      // The policy's chain may stop once a level is irreducibly small (a floor tile may be so at LOD0); a smaller one only collapses.
+      if ((variant === "lod3" || chained(kit, part)) && triangles(pieces[pieces.length - 1]!.document) <= LOD_IRREDUCIBLE_TRIANGLES) break;
       // A kit whose recipe makes its own levels (`ownLevels`) runs it with part "lod"; the others use nature_lod.py's decimate.
       // An own level takes the recipe, every recipe it loads and the source.
       const ownInputs: Record<string, BlenderSpecInput> = Object.fromEntries(Object.entries(kit.recipeInputs).map(([name, recipe]) => [name, { path: fileOf(recipe), sha256: recipeSha256[name]! }]));
@@ -230,6 +234,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
         }
       }
       for (const material of piece.document.getRoot().listMaterials()) {
+        if (!material.getBaseColorTexture()) continue; // a plain material beside the bake (the shrine altar's emissive inlay) keeps its own
         material.setName(name);
         material.getBaseColorTexture()!.setImage(atlasMaterial.getBaseColorTexture()!.getImage()!);
         material.getNormalTexture()!.setImage(atlasMaterial.getNormalTexture()!.getImage()!);
@@ -246,16 +251,19 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   const tan = Math.tan((LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
   const chains: Record<string, LodChain> = {};
   const chainProblems: string[] = [];
-  if (kit.lodChain) for (const part of kit.parts) {
+  if (kit.lodChain) for (const part of kit.parts.filter((each) => chained(kit, each))) {
     const levels = pieces.filter((piece) => piece.part === part);
     const bounds = documentBounds(levels[0]!.document);
     const distances = kit.scaleLodDistances ? scaledLodDistances(kit.lodChain.distances, bounds) : kit.lodChain.distances;
     const unmeasured = lodChain({
       bounds, coverage: "solid",
-      levels: levels.map((level, index) => ({ level: (["lod0", "lod1", "lod2", "lod3"] as const)[index]!, variant: level.variant, triangles: triangles(level.document), distance: index === levels.length - 1 ? null : distances[index]! })),
+      levels: levels.map((level, index) => ({ level: (["lod0", "lod1", "lod2", "lod3"] as const)[index]!, variant: level.variant, triangles: triangles(level.document), distance: index === levels.length - 1 ? null : distances[index]!,
+        // A chain of LOD0 alone (a piece irreducibly small) is the one level every tier draws.
+        ...(levels.length === 1 ? { tiers: [...LOD_TIER_NAMES] } : {}) })),
     });
     const glbs = Object.fromEntries(await Promise.all(levels.map(async (level) => [level.variant, new Uint8Array(await io.writeBinary(level.document))] as const)));
-    const measured = await measureLodSilhouettes(unmeasured, glbs, { workspace: path.join(root, "pieces", `${part}.silhouette`), assetId: bakedRockKey(kit, part) });
+    // A piece irreducibly small at LOD0 has no level to measure against it.
+    const measured = levels.length > 1 ? await measureLodSilhouettes(unmeasured, glbs, { workspace: path.join(root, "pieces", `${part}.silhouette`), assetId: bakedRockKey(kit, part) }) : { chain: unmeasured };
     const problems = [...checkLodChain(measured.chain, { impostor: "forbidden" }), ...checkLodChainDocuments(measured.chain, Object.fromEntries(levels.map((level) => [level.variant, level.document])))];
     chainProblems.push(...problems.map((problem) => `${bakedRockKey(kit, part)}: ${problem}`));
     chains[part] = measured.chain;

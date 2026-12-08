@@ -11,10 +11,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { emptyTranslation } from "../../../src/kit-bundle.js";
+import { checkLodChain } from "../../../src/kit-lod-policy.js";
 import type { Document } from "@gltf-transform/core";
 import {
   CRAG_DESCRIPTOR_ATTACHMENT, CRAG_FACES, CRAG_MACRO, CRAG_MODULES, CRAG_OUTCROPS, CRAG_PARTS, CRAG_PITCH, CRAG_RELEASE, CRAG_SOURCES,
-  buildCragKit, cragKey, cragLayout, cragOutcropKey, createCragAssetSpec,
+  buildCragKit, cragKey, cragLayout, cragOutcropKey, cragVariants, createCragAssetSpec,
 } from "../../../scripts/build-crag-kit.ts";
 import type { Document } from "@gltf-transform/core";
 import { ROLLING_RELEASES } from "../../../scripts/publish-release.ts";
@@ -97,8 +98,8 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}/${entry.variant}`).sort(),
-      [...CRAG_MODULES.flatMap((part) => ["default", "lod1", "lod2"].map((v) => `${cragKey(part)}/${v}`)), `${cragKey(CRAG_MACRO)}/default`,
-        ...CRAG_OUTCROPS.flatMap((part) => ["default", "lod1", "lod2"].map((v) => `${cragOutcropKey(part)}/${v}`))].sort());
+      [...CRAG_MODULES.flatMap((part) => cragVariants(part).map((variant) => `${cragKey(part)}/${variant}`)), `${cragKey(CRAG_MACRO)}/default`,
+        ...CRAG_OUTCROPS.flatMap((part) => ["default", "lod1", "lod2", "lod3"].map((v) => `${cragOutcropKey(part)}/${v}`))].sort());
     // Three rock textures and the macro texture, each stored once although 39 scenes use the rock material, and the
     // three maps of the atlas every outcrop level shares.
     const textures = new Set(manifest.assets.flatMap((entry) => entry.resources).filter((r) => r.mediaType === "image/ktx2").map((r) => r.path));
@@ -112,6 +113,10 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
     for (const entry of d.outcrops.entries) {
       const levels = entry.lods.levels.map((level: any) => level.triangles);
       assert.ok(levels[0] > levels[1] && levels[1] > levels[2] && levels[2] > 100, `${entry.role} LOD triangles ${levels}`);
+      // The art direction's rock budget at LOD0, the relief in the normal map (#1000), and a measured #960 chain.
+      assert.ok(levels[0] <= 2000, `${entry.role} LOD0 has ${levels[0]} triangles`);
+      assert.deepEqual(entry.lodChain.levels.map((level: any) => level.level), ["lod0", "lod1", "lod2", "lod3"]);
+      assert.deepEqual(checkLodChain(entry.lodChain, { impostor: "forbidden" }), []);
       assert.ok(entry.bounds.min[1] < -0.5 && entry.bounds.max[1] > entry.fit.height * 0.9, `${entry.role} is buried at the foot and reaches its height`);
       // A decimation that collapses the body keeps the bounds but loses the volume: the rock must still fill a cone of its size.
       const enclosed = enclosedVolume(built.documents[`outcrop-${entry.role}.default`]!);
@@ -145,6 +150,8 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
       const counts = a.lods.levels.map((l: any) => l.triangles);
       assert.ok(counts[0] > counts[1] && counts[1] > counts[2], `${part} LOD chain ${counts}`);
       assert.deepEqual(a.lods.levels.map((l: any) => l.variant), ["default", "lod1", "lod2"]);
+      assert.deepEqual(a.lodChain.levels.map((l: any) => l.variant), cragVariants(part));
+      assert.deepEqual(checkLodChain(a.lodChain, { impostor: "forbidden" }), [], part);
       const material = built.documents[`${part}.default`]!.getRoot().listMaterials()[0]!;
       assert.equal(material.getBaseColorTexture()?.getMimeType(), "image/ktx2");
       assert.equal(material.getNormalTexture()?.getMimeType(), "image/ktx2");

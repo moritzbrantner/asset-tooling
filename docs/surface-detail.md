@@ -87,8 +87,7 @@ material.moss = Some(Moss { mask: SurfaceMask::VertexColor(Channel::A), color, .
 | [monuments](monuments.md) (the Wolfrun ruins) | `monument`, `monument-hall` | `stone-coursed` | 0.7 | moss, `RUIN_MOSS_MASK` |
 | | `monument-ruin` | `stone-coursed` | 0.85 | moss, `RUIN_MOSS_MASK` |
 | [shrine](shrine-kit.md) | `shrine-stone` (masonry) | `stone-coursed` | 0.85 | moss, `RUIN_MOSS_MASK` |
-| | `shrine-limestone` | `stone-coursed` | 0.7 | moss, `RUIN_MOSS_MASK` |
-| | `shrine-mortar` | `plaster` | 0.5 | moss, `RUIN_MOSS_MASK` |
+| | `shrine-stone-props` | `stone-coursed` | 0.7 | moss, `RUIN_MOSS_MASK` (the stone props, #1000) |
 | | `shrine-rock` (cave) | `stone-rough` | 0.85 | none |
 
 The monuments descriptor stays `monuments-descriptor-v1` (it has no published schema; the fields are additive). The shrine's published `shrine-kit-descriptor-v2` schema forbids unknown properties, so the shrine kit moves to [`shrine-kit-descriptor-v3`](../schemas/shrine-kit-descriptor-v3.schema.json): v2 plus the two optional fields. Old-growth trunks and roots, mossy boulders, river stones and lake banks follow on #1007.

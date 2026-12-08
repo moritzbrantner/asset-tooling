@@ -606,6 +606,13 @@ INPUTS = {"common", "grade", "diff", "normal", "arm", "boulder", "moss"}
 # ``normal<i>``, ``rough<i>``), its colour through the stone grade.
 OUTCROP_ATLAS = "outcrop-atlas"
 OUTCROP_ATLAS_INPUTS = {"grade", "outcrop"} | {f"{kind}{i}" for kind in ("colour", "normal", "rough") for i in range(5)}
+# part "outcrop-<rock>" (lod 0): cliff_outcrop.py's sculpt and bake of that rock, its game mesh at the art direction's rock
+# budget (#1000) instead of cliff_outcrop.py's own count, so the sculpt's relief lives in the baked normal map. The
+# collision mesh comes from the sculpt and stays as it was. The cut keeps the rubble round the foot (``limestone_rocks.py``'s
+# ``kept_stones_mesh``, the input ``limestone``), so the footprint stays too. The inputs are cliff_outcrop.py's scans,
+# ``outcrop`` and ``limestone``.
+OUTCROP_TRIANGLES = {"buttress-1": 2000, "buttress-2": 2000, "spire": 2000, "talus-1": 1600, "talus-2": 2000}
+OUTCROP_INPUTS = {"outcrop", "limestone", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"}
 
 
 def validate(arguments, inputs):
@@ -615,14 +622,31 @@ def validate(arguments, inputs):
         if arguments["lod"] != 0 or set(inputs) != OUTCROP_ATLAS_INPUTS:
             raise ValueError(f"crag {OUTCROP_ATLAS} takes lod 0 and exactly {', '.join(sorted(OUTCROP_ATLAS_INPUTS))}")
         return
+    if arguments["part"].removeprefix("outcrop-") in OUTCROP_TRIANGLES:
+        if arguments["lod"] != 0 or set(inputs) != OUTCROP_INPUTS:
+            raise ValueError(f"crag {arguments['part']} takes lod 0 and exactly {', '.join(sorted(OUTCROP_INPUTS))}")
+        return
     if arguments["part"] not in PARTS or arguments["lod"] not in LODS:
         raise ValueError(f"crag part must be one of {', '.join(PARTS)} and lod 0, 1 or 2")
     if set(inputs) != INPUTS:
         raise ValueError(f"crag recipe takes exactly {', '.join(sorted(INPUTS))}")
 
 
+def generate_outcrop(output_path, rock, inputs):
+    """One outcrop through cliff_outcrop.py with its triangle count from ``OUTCROP_TRIANGLES``."""
+    outcrop = inputs.load_source("outcrop")
+    table = outcrop["generate"].__globals__  # the module's real globals, which its functions read
+    table["OUTCROPS"] = {**table["OUTCROPS"], rock: {**table["OUTCROPS"][rock], "triangles": OUTCROP_TRIANGLES[rock]}}
+    limestone = inputs.load_source("limestone")
+    table["game_mesh"] = lambda sculpted, target, collection: limestone["kept_stones_mesh"](outcrop, sculpted, target, collection)
+    scans = {name: inputs[name] for name in OUTCROP_INPUTS - {"outcrop", "limestone"}}
+    return {**outcrop["generate"](output_path, {"schemaVersion": 1, "part": rock}, scans), "crag": RECIPE}
+
+
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
+    if arguments["part"].removeprefix("outcrop-") in OUTCROP_TRIANGLES:
+        return generate_outcrop(output_path, arguments["part"].removeprefix("outcrop-"), inputs)
     grade = inputs.load_source("grade")
     if arguments["part"] == OUTCROP_ATLAS:
         outcrop = inputs.load_source("outcrop")
