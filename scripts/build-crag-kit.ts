@@ -25,7 +25,10 @@ import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { executeGltfTextureResizeOperation } from "../src/gltf-texture-resize-operations.js";
 import { sha256Bytes } from "../src/hash.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, triangles, type KitPart } from "../src/kit-bundle.js";
+import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, lodChain as policyLodChain } from "../src/kit-lod-policy.js";
+import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
+import { withLightingAttributes } from "./baked-rock-kit.ts";
 import { TERRAIN_KTX2, TERRAIN_TEXTURE_POLICY, encodeKtx2 } from "./build-greyhaven-terrain.ts";
 import type { TextureEncoding } from "./pack-downloads.ts";
 
@@ -62,12 +65,27 @@ const INPUT_FILES = { diff: "diff.jpg", normal: "normal.jpg", arm: "arm.jpg", bo
 /** The macro texture covers this many world metres per repeat. */
 export const CRAG_MACRO_METRES = 32;
 
-/** Levels of detail: LOD0 is variant `default`; `lod1` and `lod2` come from the same recipe in the same frame. */
-export const CRAG_LOD_VARIANTS = ["lod1", "lod2"] as const;
+/**
+ * Levels of detail, in the same frame: LOD0 is variant `default` and `lod1` comes from the recipe on a coarser grid; a
+ * face, corner and cap's `lod2` and `lod3` are LOD0 collapsed by nature_lod.py's `decimate` to `CRAG_DECIMATED_LEVELS`
+ * of its triangles (#1000; a coarser grid loses the outline the kit LOD policy measures); the cap-corner's `lod2` is
+ * the recipe's, and its 64 triangles end its chain; the macro texture has only `default`.
+ */
+export const CRAG_LOD_VARIANTS = ["lod1", "lod2", "lod3"] as const;
+export const CRAG_DECIMATED_LEVELS = { lod2: 0.075, lod3: 0.03 } as const;
+/** The levels crag.py builds of a part. */
+export const cragRecipeLevels = (part: CragPart) => (part === CRAG_MACRO ? [0] : part === "cap-corner" ? [0, 1, 2] : [0, 1]) as (0 | 1 | 2)[];
+/** A part's bundle variants. */
+export const cragVariants = (part: CragPart) => part === CRAG_MACRO ? ["default"] : part === "cap-corner" ? ["default", "lod1", "lod2"] : ["default", "lod1", "lod2", "lod3"];
 export const CRAG_LOD_METRIC = "projected-bounding-sphere-height-fraction";
 export const CRAG_LOD_REFERENCE_FOV_Y = 60;
 /** Where LOD0 and lod1 end, in metres at the reference FOV, for every module. */
 export const CRAG_LOD_DISTANCES = [60, 180] as const;
+/** The kit LOD policy's chain (#960, #1000): where LOD0, lod1 and lod2 end, in metres at the reference FOV. */
+export const CRAG_LOD_CHAIN_DISTANCES = [60, 180, 400] as const;
+/** The outcrops' lod2 ends sooner, as the limestone rocks': their lod3 thins the rubble round the foot, and keeps 0.9 of the silhouette from 300 m. */
+export const CRAG_OUTCROP_LOD_CHAIN_DISTANCES = [60, 180, 300] as const;
+const LEVEL_NAMES = ["lod0", "lod1", "lod2", "lod3"] as const;
 
 /** Freestanding outcrops (adapters/blender/cliff_outcrop.py): sculpted, with baked maps that blend into the terrain's scans. */
 export const CRAG_OUTCROPS = ["buttress-1", "buttress-2", "spire", "talus-1", "talus-2"] as const;
@@ -80,19 +98,26 @@ export const CRAG_OUTCROP_SOURCES = {
   gravelColour: "poly-haven.rocks-ground-02-diff-2k-jpg",
   mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
 } as const;
-/** nature_lod.py's rock levels: the collapse keeps the baked UVs, so every level shares LOD0's maps. */
-const CRAG_OUTCROP_LOD_RATIOS = [0.35, 0.1] as const;
+/** nature_lod.py's rock levels (lod1 to lod3): the collapse keeps the baked UVs, so every level shares LOD0's maps. */
+const CRAG_OUTCROP_LOD_RATIOS = [0.48, 0.235, 0.115] as const;
 /** cliff_outcrop.py exports no tangents: the normal map uses the generated tangent space, as the nature rocks do. */
 const OUTCROP_VALIDATOR_WARNINGS = ["MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"];
 
-export function createCragOutcropAssetSpec({ part, scriptSha256, inputSha256, blenderVersion }: {
-  part: CragOutcrop; scriptSha256: string; inputSha256: Record<keyof typeof CRAG_OUTCROP_SOURCES, string>; blenderVersion: string;
+/**
+ * One outcrop: crag.py runs cliff_outcrop.py's sculpt and bake with the game mesh at the rock budget (crag.py's
+ * `OUTCROP_TRIANGLES`, #1000), keeping the rubble round the foot (limestone_rocks.py's `kept_stones_mesh`); the collision
+ * mesh comes from the sculpt.
+ */
+export function createCragOutcropAssetSpec({ part, scriptSha256, outcropSha256, limestoneSha256, inputSha256, blenderVersion }: {
+  part: CragOutcrop; scriptSha256: string; outcropSha256: string; limestoneSha256: string; inputSha256: Record<keyof typeof CRAG_OUTCROP_SOURCES, string>; blenderVersion: string;
 }) {
   const inputs: Record<string, BlenderSpecInput> = {};
   for (const name of Object.keys(CRAG_OUTCROP_SOURCES) as (keyof typeof CRAG_OUTCROP_SOURCES)[]) inputs[name] = { path: `${name}.jpg`, sha256: inputSha256[name] };
   return blenderScriptSpec({
-    assetId: cragOutcropKey(part), inputs: { script: { path: "cliff_outcrop.py", sha256: scriptSha256 }, ...inputs },
-    blenderVersion, arguments: { schemaVersion: 1, part }, output: "outcrop.glb",
+    assetId: cragOutcropKey(part), inputs: {
+      script: { path: "crag.py", sha256: scriptSha256 }, outcrop: { path: "cliff_outcrop.py", sha256: outcropSha256 }, limestone: { path: "limestone_rocks.py", sha256: limestoneSha256 }, ...inputs,
+    },
+    blenderVersion, arguments: { schemaVersion: 1, part: `outcrop-${part}`, lod: 0 }, output: "outcrop.glb",
   });
 }
 
@@ -166,6 +191,29 @@ export function cragLayout({ width, depth, height, family, seed }: { width: numb
 
 type Built = KitPart & { part: CragPart; variant: string };
 
+/**
+ * A decimated module level on LOD0's own maps (the shared scans, so the KTX2 files stay shared), occlusion in the
+ * metallic-roughness texture as on LOD0, with MikkTSpace tangents and COLOR_0 as LOD0 carries them.
+ */
+async function onLod0Maps(level: Document, lod0: Document) {
+  const from = lod0.getRoot().listMaterials()[0]!, to = level.getRoot().listMaterials()[0]!;
+  to.getBaseColorTexture()!.setImage(from.getBaseColorTexture()!.getImage()!).setMimeType(from.getBaseColorTexture()!.getMimeType());
+  to.getNormalTexture()!.setImage(from.getNormalTexture()!.getImage()!).setMimeType(from.getNormalTexture()!.getMimeType());
+  const orm = to.getMetallicRoughnessTexture()!.setImage(from.getMetallicRoughnessTexture()!.getImage()!).setMimeType(from.getMetallicRoughnessTexture()!.getMimeType());
+  to.setOcclusionTexture(orm);
+  for (const texture of level.getRoot().listTextures()) if (!texture.listParents().some((parent) => parent !== level.getRoot())) texture.dispose();
+  await withLightingAttributes(level);
+}
+
+/** A level's geometry alone as a GLB, for the silhouette renders: Blender's importer reads no KTX2 textures. */
+async function geometryGlb(document: Document) {
+  const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
+  const copy = await io.readBinary(await io.writeBinary(document));
+  for (const texture of copy.getRoot().listTextures()) texture.dispose();
+  for (const extension of copy.getRoot().listExtensionsUsed()) extension.dispose();
+  return new NodeIO().writeBinary(copy);
+}
+
 /** Each distinct texture of the document's materials with its KTX2 encoding, in material and slot order. */
 function textureSlots(document: Document): [Texture, TextureEncoding][] {
   const out: [Texture, TextureEncoding][] = [];
@@ -200,43 +248,63 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
   }
 
   const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
+  const lodSource = await readBlenderRecipeSource("nature_lod.py");
   const scratch = await mkdtemp(path.join(os.tmpdir(), "crag-kit-"));
   // One KTX2 encoding per distinct PNG and encoding: every module shares the rock textures.
   const encoded = new Map<string, Uint8Array>();
   const built: Built[] = [];
+  // The terrain's texture sizes (scene.textures.resize.gltf@1), then KTX2 exactly as the terrain encodes them. Every
+  // module embeds the same scan bytes, so a texture is resized and encoded the first time its source bytes appear and
+  // later modules take the same KTX2 bytes.
+  const deliver = async (part: CragPart, variant: string, kit: KitPart) => {
+    const sourceKeys = textureSlots(kit.document).map(([texture, encoding]) => `${sha256Bytes(texture.getImage()!)}:${encoding}`);
+    let document = kit.document;
+    if (sourceKeys.some((id) => !encoded.has(id))) {
+      const resized = single(await executeGltfTextureResizeOperation(root, { inputs: { source: kit.asset }, parameters: { ...CRAG_TEXTURE_POLICY, policy: { allowedValidatorWarnings: [] } } }));
+      document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, resized)));
+      const slots = textureSlots(document);
+      if (slots.length !== sourceKeys.length) throw new Error(`${part} ${variant}: texture resize changed the material's slots`);
+      for (const [index, [texture, encoding]] of slots.entries()) {
+        if (encoded.has(sourceKeys[index]!)) continue;
+        await encodeKtx2(scratch, texture, encoding);
+        encoded.set(sourceKeys[index]!, texture.getImage()!);
+      }
+    }
+    for (const [index, [texture]] of textureSlots(document).entries()) texture.setImage(encoded.get(sourceKeys[index]!)!).setMimeType("image/ktx2");
+    for (const material of document.getRoot().listMaterials()) {
+      const occlusion = material.getOcclusionTexture();
+      if (occlusion && occlusion !== material.getMetallicRoughnessTexture()) throw new Error(`${part} ${variant}: occlusion is not the metallic-roughness texture`);
+    }
+    document.createExtension(KHRTextureBasisu).setRequired(true);
+    const asset = (await storeAssetObject(root, { bytes: await io.writeBinary(document), kind: "scene", mediaType: "model/gltf-binary" })).asset;
+    built.push({ part, variant, asset, document, observations: kit.observations });
+  };
   try {
     for (const part of CRAG_PARTS) {
-      const levels = part === CRAG_MACRO ? [[0, "default"]] as const : [[0, "default"], [1, "lod1"], [2, "lod2"]] as const;
-      for (const [lod, variant] of levels) {
+      let lod0: KitPart | undefined;
+      for (const lod of cragRecipeLevels(part)) {
+        const variant = lod ? `lod${lod}` : "default";
         log(`generate ${part} ${variant} (external.blender.script@1 crag recipe, scene.import.gltf@2)`);
         const kit = await buildKitPart(root, {
           workspace: path.join(root, "crag", `${part}.${variant}`), files,
           spec: createCragAssetSpec({ part, lod, scriptSha256: source.sha256, commonSha256: common.sha256, gradeSha256: grade.sha256, inputSha256, blenderVersion: source.blenderVersion }),
         });
-        // The terrain's texture sizes (scene.textures.resize.gltf@1), then KTX2 exactly as the terrain encodes them.
-        // Every module embeds the same scan bytes, so a texture is resized and encoded the first time its source
-        // bytes appear and later modules take the same KTX2 bytes.
-        const sourceKeys = textureSlots(kit.document).map(([texture, encoding]) => `${sha256Bytes(texture.getImage()!)}:${encoding}`);
-        let document = kit.document;
-        if (sourceKeys.some((id) => !encoded.has(id))) {
-          const resized = single(await executeGltfTextureResizeOperation(root, { inputs: { source: kit.asset }, parameters: { ...CRAG_TEXTURE_POLICY, policy: { allowedValidatorWarnings: [] } } }));
-          document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, resized)));
-          const slots = textureSlots(document);
-          if (slots.length !== sourceKeys.length) throw new Error(`${part} ${variant}: texture resize changed the material's slots`);
-          for (const [index, [texture, encoding]] of slots.entries()) {
-            if (encoded.has(sourceKeys[index]!)) continue;
-            await encodeKtx2(scratch, texture, encoding);
-            encoded.set(sourceKeys[index]!, texture.getImage()!);
-          }
-        }
-        for (const [index, [texture]] of textureSlots(document).entries()) texture.setImage(encoded.get(sourceKeys[index]!)!).setMimeType("image/ktx2");
-        for (const material of document.getRoot().listMaterials()) {
-          const occlusion = material.getOcclusionTexture();
-          if (occlusion && occlusion !== material.getMetallicRoughnessTexture()) throw new Error(`${part} ${variant}: occlusion is not the metallic-roughness texture`);
-        }
-        document.createExtension(KHRTextureBasisu).setRequired(true);
-        const asset = (await storeAssetObject(root, { bytes: await io.writeBinary(document), kind: "scene", mediaType: "model/gltf-binary" })).asset;
-        built.push({ part, variant, asset, document, observations: kit.observations });
+        lod0 ??= kit;
+        await deliver(part, variant, kit);
+      }
+      if (part === CRAG_MACRO || part === "cap-corner") continue;
+      const sourceBytes = new Uint8Array(await resolveAssetObject(root, lod0!.asset));
+      for (const [variant, ratio] of Object.entries(CRAG_DECIMATED_LEVELS)) {
+        log(`generate ${part} ${variant} (nature_lod.py decimate of LOD0)`);
+        const level = await buildKitPart(root, {
+          workspace: path.join(root, "crag", `${part}.${variant}`), files: { "nature_lod.py": lodSource.bytes, "source.glb": sourceBytes }, allowedValidatorWarnings: OUTCROP_VALIDATOR_WARNINGS,
+          spec: blenderScriptSpec({
+            assetId: cragKey(part), inputs: { script: { path: "nature_lod.py", sha256: lodSource.sha256 }, source: { path: "source.glb", sha256: sha256Bytes(sourceBytes) } },
+            blenderVersion: lodSource.blenderVersion, arguments: { schemaVersion: 1, method: "decimate", ratio }, output: `${variant}.glb`,
+          }),
+        });
+        await onLod0Maps(level.document, await io.readBinary(sourceBytes)); // LOD0 as built: delivery swaps its maps for KTX2 in place
+        await deliver(part, variant, level);
       }
     }
   } finally {
@@ -244,8 +312,8 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
   }
 
   const outcropSource = await readBlenderRecipeSource("cliff_outcrop.py");
-  const lodSource = await readBlenderRecipeSource("nature_lod.py");
-  const outcropFiles: Record<string, Uint8Array> = { "cliff_outcrop.py": outcropSource.bytes };
+  const limestoneSource = await readBlenderRecipeSource("limestone_rocks.py");
+  const outcropFiles: Record<string, Uint8Array> = { "crag.py": source.bytes, "cliff_outcrop.py": outcropSource.bytes, "limestone_rocks.py": limestoneSource.bytes };
   const outcropInputSha256 = {} as Record<keyof typeof CRAG_OUTCROP_SOURCES, string>;
   const outcropInputs = {} as Record<keyof typeof CRAG_OUTCROP_SOURCES, AssetRef>;
   for (const name of Object.keys(CRAG_OUTCROP_SOURCES) as (keyof typeof CRAG_OUTCROP_SOURCES)[]) {
@@ -257,10 +325,10 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
   }
   const outcrops: (KitPart & { part: CragOutcrop; variant: string })[] = [];
   for (const part of CRAG_OUTCROPS) {
-    log(`generate outcrop ${part} (external.blender.script@1 cliff_outcrop recipe, scene.import.gltf@2)`);
+    log(`generate outcrop ${part} (external.blender.script@1 crag recipe over cliff_outcrop's, scene.import.gltf@2)`);
     const main = await buildKitPart(root, {
       workspace: path.join(root, "crag", `outcrop-${part}.default`), files: outcropFiles, allowedValidatorWarnings: OUTCROP_VALIDATOR_WARNINGS,
-      spec: createCragOutcropAssetSpec({ part, scriptSha256: outcropSource.sha256, inputSha256: outcropInputSha256, blenderVersion: outcropSource.blenderVersion }),
+      spec: createCragOutcropAssetSpec({ part, scriptSha256: source.sha256, outcropSha256: outcropSource.sha256, limestoneSha256: limestoneSource.sha256, inputSha256: outcropInputSha256, blenderVersion: source.blenderVersion }),
     });
     outcrops.push({ ...main, part, variant: "default" });
     const sourceBytes = new Uint8Array(await resolveAssetObject(root, main.asset));
@@ -325,7 +393,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
 
   log("measure the crag-kit descriptor");
   const tan = Math.tan((CRAG_LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
-  const lodChain = (levels: { variant: string; document: Document }[], bounds: { min: number[]; max: number[] }) => {
+  const selectionLods = (levels: { variant: string; document: Document }[], bounds: { min: number[]; max: number[] }) => {
     const radius = round(Math.hypot(...[0, 1, 2].map((k) => bounds.max[k]! - bounds.min[k]!)) / 2);
     return {
       boundingSphere: { center: [0, 1, 2].map((k) => round((bounds.min[k]! + bounds.max[k]!) / 2)), radius },
@@ -336,20 +404,41 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
       }),
     };
   };
-  const assets = CRAG_PARTS.map((part) => {
+  // The kit LOD policy's measured chain (#960, #1000): every level with its silhouette against LOD0. The `lods` keep
+  // LOD0 to lod2, read by `lodSelection` as before.
+  const chainProblems: string[] = [];
+  const measuredChain = async (key: string, levels: { variant: string; document: Document }[], bounds: { min: number[]; max: number[] }, distances: readonly number[]) => {
+    const unmeasured = policyLodChain({
+      bounds, coverage: "solid",
+      levels: levels.map((level, index) => ({ level: LEVEL_NAMES[index]!, variant: level.variant, triangles: triangles(level.document), distance: index === levels.length - 1 ? null : distances[index]! })),
+    });
+    const glbs = Object.fromEntries(await Promise.all(levels.map(async (level) => [level.variant, await geometryGlb(level.document)] as const)));
+    const { chain } = await measureLodSilhouettes(unmeasured, glbs, { workspace: path.join(root, "crag", `${key}.silhouette`), assetId: key });
+    const problems = [...checkLodChain(chain, { impostor: "forbidden" }), ...checkLodChainDocuments(chain, Object.fromEntries(levels.map((level) => [level.variant, level.document])))];
+    chainProblems.push(...problems.map((problem) => `${key}: ${problem}`));
+    return chain;
+  };
+  const assets: Record<string, unknown>[] = [];
+  for (const part of CRAG_PARTS) {
     const [main, ...lods] = built.filter((b) => b.part === part);
     const bounds = documentBounds(main!.document);
     const o = main!.observations;
     const entry: Record<string, unknown> = { key: cragKey(part), role: part, family: o.family, kind: o.kind, triangles: triangles(main!.document), cell: o.cell, bounds };
-    if (part === CRAG_MACRO) return { ...entry, macro: o.macro };
-    return { ...entry, collisionProxies: o.collisionProxies, climb: o.climb, lods: lodChain([main!, ...lods], bounds) };
-  });
-  const outcropEntries = CRAG_OUTCROPS.map((part) => {
+    if (part === CRAG_MACRO) { assets.push({ ...entry, macro: o.macro }); continue; }
+    log(`measure ${part}'s LOD silhouettes`);
+    const lodChain = await measuredChain(cragKey(part), [main!, ...lods], bounds, CRAG_LOD_CHAIN_DISTANCES);
+    assets.push({ ...entry, collisionProxies: o.collisionProxies, climb: o.climb, lods: selectionLods([main!, ...lods].slice(0, 3), bounds), lodChain });
+  }
+  const outcropEntries: Record<string, unknown>[] = [];
+  for (const part of CRAG_OUTCROPS) {
     const levels = outcrops.filter((o) => o.part === part);
     const bounds = documentBounds(levels[0]!.document);
     const { fit, bury, collisionMesh } = levels[0]!.observations;
-    return { key: cragOutcropKey(part), role: part, kind: "outcrop", triangles: triangles(levels[0]!.document), bounds, fit, bury, collisionMesh, lods: lodChain(levels, bounds) };
-  });
+    log(`measure outcrop ${part}'s LOD silhouettes`);
+    const lodChain = await measuredChain(cragOutcropKey(part), levels, bounds, CRAG_OUTCROP_LOD_CHAIN_DISTANCES);
+    outcropEntries.push({ key: cragOutcropKey(part), role: part, kind: "outcrop", triangles: triangles(levels[0]!.document), bounds, fit, bury, collisionMesh, lods: selectionLods(levels.slice(0, 3), bounds), lodChain });
+  }
+  if (chainProblems.length) throw new Error(`the LOD chains miss the policy (docs/levels-of-detail.md#kit-lod-policy):\n${chainProblems.join("\n")}`);
   const descriptor = {
     schema: CRAG_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", pitch: CRAG_PITCH,
     frames: {
@@ -391,6 +480,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
         + "distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",
       referenceFovYDegrees: CRAG_LOD_REFERENCE_FOV_Y,
     },
+    lodPolicy: KIT_LOD_POLICY,
     assets,
     outcrops: {
       frame: "Freestanding rock with its origin on the ground at the footprint centre, +Y up. The foot runs `bury` metres below y = 0, so it meets uneven ground. Scale to the rock's own footprint and height; `fit` gives the unscaled radii, height and lean (x, z metres at the top).",
@@ -412,7 +502,10 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
     documents: Object.fromEntries([...built.map((b) => [`${b.part}.${b.variant}`, b.document]), ...outcrops.map((o) => [`outcrop-${o.part}.${o.variant}`, o.document])]) as Record<string, Document>,
     lineage: {
       recipe: { script: "adapters/blender/crag.py", sha256: source.sha256, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 }, blenderVersion: source.blenderVersion },
-      outcrops: { script: "adapters/blender/cliff_outcrop.py", sha256: outcropSource.sha256, lod: { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 } },
+      outcrops: {
+        script: "adapters/blender/cliff_outcrop.py", sha256: outcropSource.sha256, limestone: { script: "adapters/blender/limestone_rocks.py", sha256: limestoneSource.sha256 },
+        lod: { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 },
+      },
       release: CRAG_RELEASE,
       sources: Object.fromEntries((Object.keys(CRAG_SOURCES) as (keyof typeof CRAG_SOURCES)[]).map((name) => [name, { sourceId: CRAG_SOURCES[name], license: "CC0-1.0", asset: inputAssets[name] }])),
       outcropSources: Object.fromEntries((Object.keys(CRAG_OUTCROP_SOURCES) as (keyof typeof CRAG_OUTCROP_SOURCES)[]).map((name) => [name, { sourceId: CRAG_OUTCROP_SOURCES[name], license: "CC0-1.0", asset: outcropInputs[name] }])),
