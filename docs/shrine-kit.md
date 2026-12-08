@@ -55,7 +55,7 @@ The numbers are from the build of 2026-10-24; the descriptor carries the measure
 
 ## Look and materials
 
-- **Limestone** (the floor, altar and fallen blocks): a pale, warm limestone with faint sandstone bedding and solution pits (colour, normal and ORM at 1024 px). Blocks are chamfered and some corners are chipped. They stand slightly proud of a dark mortar core.
+- **Limestone** (until #1000 the floor, altar and fallen blocks, which now use the [baked props page](#the-stone-props)): a pale, warm limestone with faint sandstone bedding and solution pits (colour, normal and ORM at 1024 px). Blocks are chamfered and some corners are chipped. They stand slightly proud of a dark mortar core.
 - **Cave rock:** a darker, coarser rock texture (colour, normal and ORM at 1024 px). The rock surface is displaced by Blender's fixed Perlin noise, sampled on a torus. The noise repeats every 4 m along the cave and closes round the cross-section, so every open end of every cave module has the same cross-section and any sequence of cave modules joins without seams. The texture's U is x / 4 m, so it also runs on across joins.
 - **Algae and silt** (the scripted modules): vertex colours (`COLOR_0`, which multiplies the base colour). Teal-green algae grows on upward faces in noise patches. Ochre silt gathers towards the base of every module and on low upward faces.
 - **Carving:** the frieze is a 1.5 cm grid displaced by a cut pattern: a raised border and fillet, filled waves with a cut curl, fish with a forked tail, a cut eye and a gill line. The cut ground is darkened so that the carving reads at a distance.
@@ -84,6 +84,18 @@ Every texture ships as KTX2 (Basis Universal, `KHR_texture_basisu`, required, no
 
 Before and after review images are in [`review/shrine-kit/`](../review/shrine-kit/).
 
+### The stone props
+
+[#1000](https://github.com/moritzbrantner/asset-tooling/issues/1000) moved the floor, the altar, the fallen blocks, the silt drift and the shells onto the same path, so they fit the art direction's budget of 1,000 triangles for a modular piece and ship #960 chains. `shrine.py` still describes them for a live session, but the kit builds them in `shrine_masonry.py`:
+
+- **floor:** `shrine.py`'s flagstones over a dark mortar bed, sculpted and baked onto one 4 × 4 m game block whose top is y = 0.
+- **altar:** the dais, a body of two stones carved front and back with the fish-and-wave frieze, the top slab and the relic dish. The teal inlay ring and wave are laid on the baked game mesh in their own unbaked emissive material, `shrine-inlay-glow`, and LOD0 keeps the empty node `relic`. The far hulls (lod2 and lod3) leave the inlay out; the descriptor's light hint stays.
+- **fallen-blocks:** the three tumbled blocks, chipped, and the fallen fluted drum.
+- **silt-drift:** the rippled mound; the lumps are geometry, the ripples are in the normal map.
+- **shells:** the shell stone, its barnacles baked into the normal and colour maps, and five ribbed clams round its foot.
+
+Their footprints, collision boxes, relic node and lights are those #345 shipped. They share a second 2048 px page and material, `shrine-stone-props`. The limestone textures, mortar, shell and barnacle colours they used go, so the kit still stores nine textures.
+
 ## Conventions
 
 - **Units and axes:** metres, +Y up, right-handed. A module's front faces +Z; the cave runs along +X.
@@ -110,10 +122,10 @@ The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.
 | `assets[].lods` | Every asset's levels: the masonry's LOD0 to lod2, every other module's default alone. |
 | `assets[].lodChain` | The masonry's kit-lod-chain-v1 chain ([The masonry](#the-masonry)). |
 | `lodSelection`, `lodPolicy` | How a consumer reads the `lods` and the masonry's `lodChain`. |
-| `surfaceDetail` | Per material the detail normal (`map`, `key`, `tileMetres`, `uvScale`, `strength`, fade) and moss (render-engine's fields, mask `vertexColor.a`): dressed stone and moss on `shrine-stone` and `shrine-limestone`, plaster and moss on `shrine-mortar`, rough stone without moss on `shrine-rock` ([surface detail](surface-detail.md#kits)). |
+| `surfaceDetail` | Per material the detail normal (`map`, `key`, `tileMetres`, `uvScale`, `strength`, fade) and moss (render-engine's fields, mask `vertexColor.a`): dressed stone and moss on `shrine-stone` and `shrine-stone-props`, rough stone without moss on `shrine-rock` ([surface detail](surface-detail.md#kits)). |
 | `assets[].surfaceDetail` | The module's own `uvScale` per material. |
 
-The masonry, limestone and mortar carry their moss mask in `COLOR_0`'s alpha on every level; their colour is unchanged.
+The masonry and the stone props carry their moss mask in `COLOR_0`'s alpha on every level; their colour is unchanged.
 
 `collisionProxies` are axis-aligned boxes `{ name, tag, center, size }` in the module's frame. The tags are `solid` and `floor`. The arch's opening and every cave passage stay free, and weed, silt drifts and shells have no proxy because they only render. The MMORPG keeps its own colliders, and it may use, replace or ignore these proxies.
 

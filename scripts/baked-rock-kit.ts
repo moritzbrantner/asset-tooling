@@ -44,9 +44,10 @@ export type BakedRockKit<Part extends string> = {
   scaleLodDistances?: boolean;
   /**
    * The kit LOD policy (#960, src/kit-lod-policy.ts): lod1, lod2 and lod3 at `ratios` of LOD0's triangles, and each piece's measured `lodChain`,
-   * whose levels end at `distances` (LOD0, lod1, lod2; scaled like lodDistances). The `lods` stay LOD0 to lod2.
+   * whose levels end at `distances` (LOD0, lod1, lod2; scaled like lodDistances). The `lods` stay LOD0 to lod2. With
+   * `parts`, only those pieces take the chain; the others keep lod1 and lod2 at 35 and 10 % of LOD0.
    */
-  lodChain?: { ratios: readonly [number, number, number]; distances: readonly [number, number, number] };
+  lodChain?: { ratios: readonly [number, number, number]; distances: readonly [number, number, number]; parts?: readonly Part[] };
   /** The recipe makes the levels itself (arguments `{part: "lod", piece, level, ratio}`, inputs `source` and `gravestones`), not nature_lod.py. */
   ownLevels?: boolean;
   placement: string;
@@ -102,6 +103,8 @@ export async function withLightingAttributes(document: Document) {
 }
 
 const fileOf = (repoPath: string) => path.posix.basename(repoPath);
+/** Whether a piece takes the kit's measured LOD chain (`lodChain`, limited to `lodChain.parts` when given). */
+const chained = <Part extends string>(kit: BakedRockKit<Part>, part: Part) => !!kit.lodChain && (!kit.lodChain.parts || kit.lodChain.parts.includes(part));
 export const bakedRockKey = (kit: BakedRockKit<string>, part: string) => `${kit.keyPrefix}.${part}`;
 export const bakedRockKind = (part: string) => part.split("-")[0]!;
 
@@ -168,8 +171,8 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     });
     pieces.push({ ...main, part, variant: "default" });
     const sourceBytes = new Uint8Array(await resolveAssetObject(root, main.asset));
-    const levels: [string, number][] = kit.lodChain
-      ? (["lod1", "lod2", "lod3"] as const).map((variant, index) => [variant, kit.lodChain!.ratios[index]!] as [string, number])
+    const levels: [string, number][] = chained(kit, part)
+      ?(["lod1", "lod2", "lod3"] as const).map((variant, index) => [variant, kit.lodChain!.ratios[index]!] as [string, number])
       : LOD_VARIANTS.map((variant, index) => [variant, LOD_RATIOS[index]!] as [string, number]);
     for (const [variant, ratio] of levels) {
       // The policy's chain may stop once a level is irreducibly small; a smaller one only collapses.
@@ -230,6 +233,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
         }
       }
       for (const material of piece.document.getRoot().listMaterials()) {
+        if (!material.getBaseColorTexture()) continue; // a plain material beside the bake (the shrine altar's emissive inlay) keeps its own
         material.setName(name);
         material.getBaseColorTexture()!.setImage(atlasMaterial.getBaseColorTexture()!.getImage()!);
         material.getNormalTexture()!.setImage(atlasMaterial.getNormalTexture()!.getImage()!);
@@ -246,7 +250,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   const tan = Math.tan((LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
   const chains: Record<string, LodChain> = {};
   const chainProblems: string[] = [];
-  if (kit.lodChain) for (const part of kit.parts) {
+  if (kit.lodChain) for (const part of kit.parts.filter((each) => chained(kit, each))) {
     const levels = pieces.filter((piece) => piece.part === part);
     const bounds = documentBounds(levels[0]!.document);
     const distances = kit.scaleLodDistances ? scaledLodDistances(kit.lodChain.distances, bounds) : kit.lodChain.distances;

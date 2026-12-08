@@ -11,7 +11,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import type { Document } from "@gltf-transform/core";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { SHRINE_DESCRIPTOR_ATTACHMENT, SHRINE_DESCRIPTOR_SCHEMA, SHRINE_MASONRY, SHRINE_MASONRY_MATERIAL, SHRINE_PARTS, SHRINE_RELEASE, SHRINE_SURFACE_DETAIL, buildShrineKit, createShrineAssetSpec, shrineKey } from "../../../scripts/build-shrine-kit.ts";
+import { SHRINE_DESCRIPTOR_ATTACHMENT, SHRINE_DESCRIPTOR_SCHEMA, SHRINE_INLAY_MATERIAL, SHRINE_MASONRY, SHRINE_MASONRY_MATERIAL, SHRINE_PARTS, SHRINE_PROPS_MATERIAL, SHRINE_RELEASE, SHRINE_SURFACE_DETAIL, buildShrineKit, createShrineAssetSpec, shrineKey } from "../../../scripts/build-shrine-kit.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { KIT_LOD_POLICY, checkLodChain } from "../../../src/kit-lod-policy.js";
 import { mossCoverage } from "../../../src/surface-detail.ts";
@@ -97,8 +97,8 @@ test("the shrine recipe builds a verified bundle with an open arch, open cave pa
     const schema = JSON.parse(await readFile(schemaUrl, "utf8"));
     assert.deepEqual(conforms(schema, d, schema), []);
     const asset = Object.fromEntries(d.assets.map((a: any) => [a.role, a]));
-    // Shader surface detail (#1007): every stone material names its detail map and scale, the masonry, limestone and
-    // mortar their moss by COLOR_0's alpha, which every level of a mossed module carries.
+    // Shader surface detail (#1007): every stone material names its detail map and scale, the masonry and the props' page
+    // their moss by COLOR_0's alpha, which every level of a mossed module carries.
     assert.deepEqual(Object.keys(d.surfaceDetail.materials).sort(), Object.keys(SHRINE_SURFACE_DETAIL.materials).sort());
     for (const [name, fields] of Object.entries(d.surfaceDetail.materials) as [string, any][]) {
       assert.ok(fields.detailNormal.uvScale > 0 && fields.detailNormal.key.startsWith("surface-detail."), `${name} has a detail normal`);
@@ -117,7 +117,7 @@ test("the shrine recipe builds a verified bundle with an open arch, open cave pa
     }
     assert.ok(asset.wall.surfaceDetail["shrine-stone"].uvScale > 0, "the wall carries its own uvScale");
 
-    // Three limestone, three cave-rock and three masonry-page textures, as KTX2 and each stored once for every module that uses it.
+    // Three cave-rock textures and three on each baked page (the masonry's and the props'), as KTX2 and each stored once for every module that uses it.
     const textures = (await readdir(path.join(built.bundleDir, "resources"))).filter((name) => /\.(ktx2|png|jpe?g)$/.test(name));
     assert.deepEqual([...new Set(textures.map((name) => path.extname(name)))], [".ktx2"]);
     assert.equal(textures.length, 9);
@@ -139,24 +139,34 @@ test("the shrine recipe builds a verified bundle with an open arch, open cave pa
     }
     for (const p of asset.arch.collisionProxies) assert.ok(!overlaps(proxyBox(p), { min: [-1.2, 0, -0.3], max: [1.2, 1.8, 0.3] }), `arch ${p.name} stays out of the opening`);
 
-    // The masonry (#981): every level on the one masonry page, the shrine's footprints and collision boxes as #345
-    // shipped them (mmorpg places the arch and the stump in its Wolfrun ruins), and LOD chains within the policy.
+    // The masonry (#981) and the stone props (#1000): every level on its baked page, the shrine's footprints and collision
+    // boxes as #345 shipped them (mmorpg places the arch and the stump in its Wolfrun ruins), and LOD chains within the policy.
     assert.deepEqual(d.lodPolicy, KIT_LOD_POLICY);
     const shipped: Record<string, { footprint: [number, number]; proxies: Record<string, [number, number, number]> }> = {
       arch: { footprint: [4.044, 0.74], proxies: { "left-jamb": [0.8, 4, 0.74], "right-jamb": [0.8, 4, 0.74], crown: [2.4, 1, 0.74] } },
       wall: { footprint: [3.988, 0.618], proxies: {} },
       pillar: { footprint: [0.8, 0.8], proxies: { pillar: [0.8, 3, 0.8] } },
       "pillar-broken": { footprint: [0.8, 0.8], proxies: { pillar: [0.8, 1.75, 0.8] } },
+      floor: { footprint: [3.988, 3.988], proxies: { floor: [4, 0.2, 4] } },
+      altar: { footprint: [1.8, 1.3], proxies: { altar: [1.8, 1, 1.3] } },
+      "fallen-blocks": { footprint: [2.245, 2.218], proxies: { "block.0": [0.88, 0.55, 0.88], "block.1": [0.64, 0.5, 0.64], "block.2": [0.72, 0.33, 0.72], drum: [0.8, 0.46, 0.6] } },
+      "silt-drift": { footprint: [2.71, 1.845], proxies: {} },
+      shells: { footprint: [0.909, 0.81], proxies: {} },
     };
     for (const part of SHRINE_MASONRY) {
       const entry = asset[part];
       assert.deepEqual(checkLodChain(entry.lodChain, { impostor: "forbidden" }), [], `${part} meets the kit LOD policy`);
       assert.ok(Math.abs(entry.footprint.width - shipped[part]!.footprint[0]) < 0.06 && Math.abs(entry.footprint.depth - shipped[part]!.footprint[1]) < 0.06,
         `${part}: footprint ${entry.footprint.width} x ${entry.footprint.depth}`);
+      if (Object.keys(shipped[part]!.proxies).length) assert.deepEqual(entry.collisionProxies.map((p: any) => p.name), Object.keys(shipped[part]!.proxies), part);
       for (const p of entry.collisionProxies) if (shipped[part]!.proxies[p.name]) assert.deepEqual(p.size, shipped[part]!.proxies[p.name], `${part} ${p.name}`);
-      for (const level of Object.values(built.levels[part])) {
-        assert.deepEqual(level.getRoot().listMaterials().map((material) => material.getName()), [SHRINE_MASONRY_MATERIAL]);
+      const page = ["arch", "wall", "pillar", "pillar-broken"].includes(part) ? SHRINE_MASONRY_MATERIAL : SHRINE_PROPS_MATERIAL;
+      for (const [variant, level] of Object.entries(built.levels[part])) {
+        // The altar's inlay keeps its own emissive material wherever it survives the level's cut.
+        assert.deepEqual(level.getRoot().listMaterials().map((material) => material.getName()).filter((name) => name !== SHRINE_INLAY_MATERIAL), [page], `${part} ${variant}`);
       }
+      // Within the art direction's modular budget (#1000).
+      if (!["arch", "wall", "pillar", "pillar-broken"].includes(part)) assert.ok(entry.triangles <= 1000, `${part}: ${entry.triangles} LOD0 triangles`);
     }
     assert.deepEqual(asset.wall.collisionProxies.map((p: any) => p.name), ["wall.0", "wall.1", "wall.2", "wall.3"]);
     assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), KIT_BUDGETS[SHRINE_RELEASE]!), []);
@@ -182,6 +192,10 @@ test("the shrine recipe builds a verified bundle with an open arch, open cave pa
 
     // The altar holds the relic under a teal light; the cave mouth suggests its light shaft.
     assert.equal(asset.altar.relic.node, "relic");
+    const altar = built.levels.altar.default!;
+    assert.ok(altar.getRoot().listNodes().some((node) => node.getName() === "relic"), "the altar's LOD0 carries the relic node");
+    const inlay = altar.getRoot().listMaterials().find((material) => material.getName() === SHRINE_INLAY_MATERIAL);
+    assert.ok(inlay && Math.max(...inlay.getEmissiveFactor()) > 0.5 && !inlay.getBaseColorTexture(), "the inlay glows teal in its own unbaked material");
     assert.deepEqual(asset.altar.lights.map((l: any) => l.kind), ["point"]);
     assert.deepEqual(asset["cave-mouth"].lights.map((l: any) => l.kind), ["spot"]);
     assert.equal(asset["hanging-weed"].anchor.at, "top");
