@@ -9,8 +9,8 @@ import { Accessor, Document, NodeIO } from "@gltf-transform/core";
 import { exportAssetBundle, GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleGltf } from "../src/asset-bundle.ts";
 import { storeAssetObject } from "../src/asset-store.ts";
 import { indexOnlyLevelsGlb, indexOnlyLevelsGltf, unpackGlb } from "../src/gltf-index-levels.ts";
-import { LOD_LEVEL_SHARES } from "../src/kit-lod-policy.ts";
-import { bodySurface, budgetPiece, garmentDrop, HUMANOID_LOD4_MAX_SHARE, humanoidPieceLevels, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
+import { checkLodChain, LOD_LEVEL_SHARES, lodChain } from "../src/kit-lod-policy.ts";
+import { bodySurface, budgetPiece, garmentDrop, HUMANOID_LOD_FLOOR_PER_M2, HUMANOID_LOD4_TRIANGLES_PER_M2, humanoidPieceLevels, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
 import { GARMENT_LOD0_TRIANGLES, GARMENT_MESHES, HUMANOID_FIGURE_BUDGETS } from "../scripts/humanoid-clothing-library.ts";
 import { simplifierReady } from "../scripts/skinned-lod.ts";
 
@@ -50,24 +50,36 @@ async function limb(radius = 0.1) {
   return { document, glb: Buffer.from(await new NodeIO().writeBinary(document)) };
 }
 
-test("a piece's levels keep the policy's shares and halve, as index arrays over LOD0's vertices", async () => {
+test("a piece's levels halve where they can and keep the minimum density where they cannot, as index arrays over LOD0's vertices", async () => {
   const { document } = await limb();
   const built = humanoidPieceLevels(document);
   assert.equal(built.lod0, 768);
   assert.deepEqual(built.levels.map((level) => level.level), ["lod1", "lod2", "lod3", "lod4", "impostor"]);
+  // The limb's rest surface: 2π · 0.1 m · 1 m = 0.63 m².
+  const area = 2 * Math.PI * 0.1;
   let previous = built.lod0;
   for (const level of built.levels) {
     const band = LOD_LEVEL_SHARES[level.level as keyof typeof LOD_LEVEL_SHARES];
-    if (band) assert.ok(level.triangles / built.lod0 >= band.min && level.triangles / built.lod0 <= band.max, `${level.level}: ${level.triangles}`);
-    assert.ok(level.triangles > 0 && level.triangles <= previous / 2, `${level.level} halves`);
+    assert.ok(level.triangles > 0 && level.triangles <= previous, `${level.level} keeps at most the level before`);
+    // A level past half the level before or its band is one the floor holds, and says so (#1026).
+    if (level.triangles > previous / 2 || (band && level.triangles / built.lod0 > band.max)) assert.equal(level.floor, level.triangles, `${level.level} records its floor`);
+    if (band) assert.ok(level.triangles / built.lod0 >= band.min, `${level.level}: ${level.triangles}`);
     assert.ok([...level.meshes.get(0)![0]!].every((index) => index < 400));
     previous = level.triangles;
   }
-  // lod4 by surface (2π · 0.1 m · 1 m = 0.63 m², at 200 per m²) capped at 4.5 % of LOD0, the proxy half of that.
-  const [lod4, impostor] = built.levels.slice(3);
-  assert.ok(lod4!.triangles <= Math.ceil(768 * HUMANOID_LOD4_MAX_SHARE), `lod4: ${lod4!.triangles}`);
-  assert.ok(impostor!.triangles <= Math.ceil(768 * HUMANOID_LOD4_MAX_SHARE / 2), `impostor: ${impostor!.triangles}`);
+  // lod4 and the proxy at their densities over that surface (no share cap), the floor of the levels before them.
+  const [lod3, lod4, impostor] = built.levels.slice(2);
+  assert.ok(lod3!.triangles >= Math.floor(area * HUMANOID_LOD_FLOOR_PER_M2.lod3) * 0.9, `lod3: ${lod3!.triangles}`);
+  assert.ok(Math.abs(lod4!.triangles - area * HUMANOID_LOD4_TRIANGLES_PER_M2) <= area * HUMANOID_LOD4_TRIANGLES_PER_M2 * 0.1, `lod4: ${lod4!.triangles}`);
+  assert.ok(Math.abs(impostor!.triangles - area * HUMANOID_LOD_FLOOR_PER_M2.impostor) <= area * HUMANOID_LOD_FLOOR_PER_M2.impostor * 0.1, `impostor: ${impostor!.triangles}`);
   assert.deepEqual(built.meshTriangles.limb, [built.lod0, ...built.levels.map((level) => level.triangles)]);
+  // The policy check accepts what the floor holds and nothing past the level before.
+  const chain = lodChain({ bounds: { min: [-0.1, 0, -0.1], max: [0.1, 1, 0.1] }, coverage: "solid", rig: { joints: 2, sockets: [], clips: [] },
+    levels: [{ level: "lod0", variant: "default", triangles: built.lod0, distance: 4 }, ...built.levels.map((level, i) => ({ level: level.level, variant: "default.lods", triangles: level.triangles, distance: [8, 16, 32, 64][i] ?? null }))] });
+  const floors = Object.fromEntries(built.levels.flatMap(({ level, floor }) => (floor ? [[level, floor]] : [])));
+  assert.ok(Object.keys(floors).length > 0, "the limb's lean LOD0 needs a floor somewhere");
+  assert.deepEqual(checkLodChain(chain, { impostor: "skinned-proxy", floors }).filter((problem) => !/silhouette/.test(problem)), []);
+  assert.ok(checkLodChain(chain, { impostor: "skinned-proxy" }).some((problem) => /more than half|outside/.test(problem)), "without the floors the halving rule fails");
 });
 
 test("a piece dropped from lod4 on leaves those levels empty; a garment under a pixel from the body drops only if it hides nothing", async () => {

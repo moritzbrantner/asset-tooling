@@ -145,9 +145,12 @@ const CHAIN_KEYS = new Set(["boundingSphere", "coverage", "levels", "rig"]);
  * `skinned-proxy`: the humanoid pieces' last level, #1002, a mesh level over the piece's own rig of at most half the
  * level before, with no card's triangle cap). A skinned piece's `lod4` and impostor may be empty (0 triangles: a piece
  * a dressed figure no longer draws that far, docs/levels-of-detail.md#humanoid-pieces); every later level is then empty
- * too, and an empty level has no silhouette.
+ * too, and an empty level has no silhouette. `floors` (the humanoid pieces' minimum density, #1026) lets a level keep up
+ * to that many triangles past half the level before and its band's top, but never more than the level before.
  */
-export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impostor?: "required" | "allowed" | "forbidden" | "skinned-proxy" } = {}): string[] {
+export function checkLodChain(chain: LodChain, { impostor = "allowed", floors = {} }: {
+  impostor?: "required" | "allowed" | "forbidden" | "skinned-proxy"; floors?: Partial<Record<LodLevelName, number>>;
+} = {}): string[] {
   const problems: string[] = [];
   const fail = (message: string) => problems.push(message);
   for (const key of Object.keys(chain)) if (!CHAIN_KEYS.has(key)) fail(`unknown field '${key}' (a level never carries its own collision or gameplay volumes)`);
@@ -187,6 +190,11 @@ export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impos
   levels.forEach((level, index) => {
     if (Math.abs(level.share - (lod0 ? level.triangles / lod0 : 0)) > 5e-5) fail(`${level.level}: share ${level.share} is not triangles / lod0`);
     if (index === 0 || empty(level)) return;
+    const before = levels[index - 1]!;
+    if (level.triangles <= (floors[level.level] ?? 0)) {
+      if (level.triangles > before.triangles) fail(`${level.level}: ${level.triangles} triangles, more than ${before.level}'s ${before.triangles}`);
+      return;
+    }
     if (level.level === "impostor" && proxy) {
       if (level.triangles > levels[index - 1]!.triangles / 2) fail(`impostor: ${level.triangles} triangles, more than half of ${levels[index - 1]!.level}'s ${levels[index - 1]!.triangles}`);
       return;
