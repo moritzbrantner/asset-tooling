@@ -12,6 +12,7 @@
     },
     "skip": "[./](collision|clips|wear-masks|impostor-[a-z0-9-]+)$",
     "geometryOnly": {
+      "farm-structures": "my-farm (bright toy look, Atlas Decision 1.2.2)",
       "shooter-arena": "shooter",
       "shooter-combat-robot": "shooter",
       "shooter-robot-locomotion": "shooter",
