@@ -3,7 +3,7 @@
 // The cave, floor and props are one external.blender.script@1 run of adapters/blender/shrine.py each, imported through
 // scene.import.gltf@2. The masonry (wall, arch, pillar, pillar-broken; #981) is laid by adapters/blender/shrine_masonry.py
 // on the monuments' baked stone and levels (scripts/baked-rock-kit.ts): one atlas page, lod1 to lod3 and a measured
-// lodChain each. The shrine-kit-descriptor-v2 attachment combines the recipes' observations (proxies, opening, relic,
+// lodChain each. The shrine-kit-descriptor-v3 attachment combines the recipes' observations (proxies, opening, relic,
 // lights, tunnel, air pocket) with bounds measured on the imported GLBs. <directory> becomes the object-store root; the
 // bundle is exported to <directory>/bundle and packed to <directory>/shrine.kit.tar (+ .sha256).
 import path from "node:path";
@@ -15,8 +15,10 @@ import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
 import { buildKitPart, byKey, documentBounds, exportKitBundle, ktx2Assets, kitEntry, round, runKitCli, triangles, type KitPart } from "../src/kit-bundle.js";
+import { NodeIO } from "@gltf-transform/core";
 import { bakeRockKitAssets, type BakedRockKit } from "./baked-rock-kit.ts";
 import { MONUMENT_KIT, MONUMENT_LOD_CHAIN, MONUMENT_LOD_DISTANCES } from "./build-monuments.ts";
+import { GREYHAVEN_MOSS, RUIN_MOSS_MASK, kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec } from "../src/surface-detail.ts";
 
 export const SHRINE_PARTS = [
   "wall", "arch", "pillar", "pillar-broken", "floor", "altar", "cave-mouth", "cave-tunnel", "cave-end", "air-pocket",
@@ -28,7 +30,7 @@ export const SHRINE_MASONRY = ["arch", "wall", "pillar", "pillar-broken"] as con
 export type ShrineMasonryPart = (typeof SHRINE_MASONRY)[number];
 export const SHRINE_KEY_PREFIX = "shrine.kit";
 export const SHRINE_VARIANT = "default";
-export const SHRINE_DESCRIPTOR_SCHEMA = "shrine-kit-descriptor-v2";
+export const SHRINE_DESCRIPTOR_SCHEMA = "shrine-kit-descriptor-v3";
 export const SHRINE_DESCRIPTOR_ATTACHMENT = "shrine-descriptor";
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const SHRINE_RELEASE = "shrine-kit";
@@ -57,6 +59,21 @@ function singleLevel(document: Document) {
   };
 }
 
+/**
+ * Shader surface detail (#1007, docs/surface-detail.md): dressed-stone detail and moss by COLOR_0's alpha on the masonry,
+ * the limestone and the mortar (plaster detail), rough-stone detail without moss on the cave rock. The inlay, weed,
+ * shells, barnacles and light shaft take none.
+ */
+export const SHRINE_SURFACE_DETAIL: KitSurfaceDetailSpec = {
+  seed: "shrine",
+  materials: {
+    "shrine-stone": { map: "stone-coursed", strength: 0.85, moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
+    "shrine-limestone": { map: "stone-coursed", moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
+    "shrine-mortar": { map: "plaster", moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
+    "shrine-rock": { map: "stone-rough" },
+  },
+};
+
 /** The masonry as a baked kit: the monuments' recipes and scans, with shrine_masonry.py's own table on top. */
 export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
   release: SHRINE_RELEASE, tarName: SHRINE_TAR_NAME, keyPrefix: SHRINE_KEY_PREFIX, material: SHRINE_MASONRY_MATERIAL,
@@ -65,6 +82,7 @@ export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
   recipeInputs: { monuments: MONUMENT_KIT.recipe, shrine: "adapters/blender/shrine.py", common: "adapters/blender/kit_common.py", ...MONUMENT_KIT.recipeInputs },
   sources: MONUMENT_KIT.sources,
   lodDistances: MONUMENT_LOD_DISTANCES, scaleLodDistances: true, lodChain: MONUMENT_LOD_CHAIN, ownLevels: true,
+  surfaceDetail: SHRINE_SURFACE_DETAIL,
   placement: "",
 };
 
@@ -90,6 +108,10 @@ export async function buildShrineKit({ outDir, log = () => {} }: { outDir: strin
       workspace: path.join(root, "shrine", part), files: { "shrine.py": source.bytes, "kit_common.py": common.bytes, "stone_grade.py": grade.bytes },
       spec: createShrineAssetSpec({ part, scriptSha256: source.sha256, commonSha256: common.sha256, gradeSha256: grade.sha256, blenderVersion: source.blenderVersion }),
     });
+    // Moss masks into COLOR_0's alpha (#1007); a part without a masked material stays as imported.
+    if (writeVertexMasks(parts[part].document, SHRINE_SURFACE_DETAIL) > 0) {
+      parts[part].asset = (await storeAssetObject(root, { bytes: await new NodeIO().writeBinary(parts[part].document), kind: "scene", mediaType: "model/gltf-binary" })).asset;
+    }
   }
   log("lay the masonry on the monuments' stone (shrine_masonry.py)");
   const masonry = await bakeRockKitAssets(SHRINE_MASONRY_KIT, { outDir: root, log });
@@ -98,15 +120,18 @@ export async function buildShrineKit({ outDir, log = () => {} }: { outDir: strin
   const masonryEntries = Object.fromEntries(masonry.descriptor.assets.map((entry) => [entry.role, entry]));
 
   log("measure the shrine-kit descriptor");
+  const detail = kitSurfaceDetail(SHRINE_SURFACE_DETAIL, Object.fromEntries(SHRINE_PARTS.map((part) => [shrineKey(part), parts[part].document])));
   const assets = SHRINE_PARTS.map((part) => ({
     ...kitEntry({ key: shrineKey(part), role: part, fields: { category: CATEGORY[part], parentName: `shrine.${part}` }, extras: EXTRAS, ...parts[part] }),
     // With lodSelection in the descriptor a reader expects `lods` on every asset (mmorpg's lod.rs): a scripted module has
     // one level, its default, drawn at every distance.
     ...(isMasonry(part) ? { lods: masonryEntries[part]!.lods, lodChain: masonryEntries[part]!.lodChain } : { lods: singleLevel(parts[part].document) }),
+    ...(detail.entries[shrineKey(part)] ? { surfaceDetail: detail.entries[shrineKey(part)] } : {}),
   })).sort(byKey);
   const descriptor = {
     schema: SHRINE_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "module-base-center",
     grid: SHRINE_GRID, lodSelection: masonry.descriptor.lodSelection, lodPolicy: masonry.descriptor.lodPolicy, assets,
+    surfaceDetail: detail.fields,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "shrine-descriptor", mediaType: "application/json" })).asset;
 

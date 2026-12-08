@@ -21,6 +21,7 @@ import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKi
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
+import { kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec } from "../src/surface-detail.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const LOD_VARIANTS = ["lod1", "lod2"] as const;
@@ -51,6 +52,11 @@ export type BakedRockKit<Part extends string> = {
   placement: string;
   /** The `--surface layered` trial (#567): the same meshes over a shared tileable library, blended by per-vertex masks. */
   surface?: BakedRockSurface;
+  /**
+   * Shader surface detail on the baked build (#1007, docs/surface-detail.md): each listed material's detail normal and
+   * moss or wetness, its mask written to every level's COLOR_0 alpha, and the descriptor's `surfaceDetail` fields.
+   */
+  surfaceDetail?: KitSurfaceDetailSpec;
 };
 
 /** Where a layered build differs from the baked one. Its recipe takes the kit's recipe as `rocks`, plus `recipeInputs`. */
@@ -230,6 +236,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
         material.getMetallicRoughnessTexture()!.setImage(atlasMaterial.getMetallicRoughnessTexture()!.getImage()!);
       }
       await withLightingAttributes(piece.document);
+      if (kit.surfaceDetail) writeVertexMasks(piece.document, kit.surfaceDetail);
       atlased.push((await storeAssetObject(root, { bytes: await io.writeBinary(piece.document), kind: "scene", mediaType: "model/gltf-binary" })).asset);
     }
   }
@@ -254,6 +261,9 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     chains[part] = measured.chain;
   }
   if (chainProblems.length) throw new Error(`the LOD chains miss the policy (docs/levels-of-detail.md#kit-lod-policy):\n${chainProblems.join("\n")}`);
+  const detail = kit.surfaceDetail && !layered
+    ? kitSurfaceDetail(kit.surfaceDetail, Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [bakedRockKey(kit, piece.part), piece.document])))
+    : undefined;
   const assets = kit.parts.map((part) => {
     const levels = pieces.filter((piece) => piece.part === part && piece.variant !== "lod3");
     const bounds = documentBounds(levels[0]!.document);
@@ -273,6 +283,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
           return { variant: level.variant, triangles: triangles(level.document), minScreenSize: distance ? round(Number((radius / (distance * tan)).toFixed(4))) : 0, referenceMaxDistance: distance ?? null };
         }),
       },
+      ...(detail?.entries[bakedRockKey(kit, part)] ? { surfaceDetail: detail.entries[bakedRockKey(kit, part)] } : {}),
     };
   });
   const descriptor = {
@@ -284,6 +295,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     ...(kit.lodChain ? { lodPolicy: KIT_LOD_POLICY } : {}),
     assets,
     ...(layered ? { surface: layered.descriptor } : {}),
+    ...(detail ? { surfaceDetail: detail.fields } : {}),
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: kit.descriptorAttachment, mediaType: "application/json" })).asset;
 

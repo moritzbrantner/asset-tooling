@@ -64,6 +64,10 @@ The kit follows the [kit LOD policy](levels-of-detail.md#kit-lod-policy) (#960):
 
 Every silhouette meets the solid floor of 0.9 at its switch; the lowest is 0.94. A level never changes collision.
 
+## Surface detail
+
+For render-engine's detail normals and moss (#1007, [surface detail](surface-detail.md)) every page names the shared `stone-coursed` detail map (strength 0.7, the ruins' `monument-ruin` 0.85) and Greyhaven moss in the descriptor's top-level `surfaceDetail`, and every piece its own `uvScale` in its entry's `surfaceDetail`, since the pieces' texel densities differ (column drum 8.3, walk-in mausoleum 70.5 repeats per UV unit). Every level carries the moss mask in `COLOR_0`'s alpha (`RUIN_MOSS_MASK`: damp feet and patches); RGB stays white. The fields are additive, so the descriptor stays `monuments-descriptor-v1`.
+
 ## Edit
 
 The weathering strengths are the gravestones' (`WEATHER` in [`gravestones.py`](../adapters/blender/gravestones.py)). Shapes and seeds are in the `PIECES` table and the assembly functions above it: `ashlar`, `drum`, `attic_base`, `doric_capital`, `porch_column`, `entablature` and `pitched_roof`. Moulding profiles are (radius, height) lists, built with `arc` and `entasis`. Tables at the top of the recipe hold:

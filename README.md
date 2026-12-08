@@ -73,6 +73,8 @@ The [ivy](docs/ivy.md) is seven generic pieces of dark, sparse English ivy to la
 
 The [moss](docs/moss.md) is seven generic pieces of thin, ragged-edged cushion moss to lay over stone and shady ground: a top cap, an edge drape, a foot ring, two strips for a block's foot, a ground mat and a broken scatter, on one atlas.
 
+The [surface detail](docs/surface-detail.md) release is eight seamless tiling detail normal maps generated from procedural height fields (stone coursed and rough, bark broadleaf and conifer, ground soil-litter and gravel, plaster, wood planks), with recommended tile sizes and strengths for render-engine's `DetailNormal`; kits that use them (the monuments and the shrine) carry per-vertex moss masks and `surfaceDetail` descriptor fields (#1007).
+
 The [procedural-materials kit](docs/procedural-materials-kit.md) is thirteen opaque PBR materials from the seeded [procedural material](docs/procedural-materials.md) generators (oak bark and planks, rough rock, cobbles, linen and wool, and the ground family: grass, dirt, mud, moss, sand, rippled sand and snow), each a tiling swatch with KTX2 maps whose mips tile, in three texture sizes (2048 with a 1024 normal, 2048 with a 2048 normal, and 1024), for render-engine's material showcase.
 
 Both material kits, the procedural materials and the Greyhaven terrain, declare each material's [class and sampling policy](docs/material-sampling.md) (stochastic, directional, structured or periodic weave) for render-engine's non-repetitive sampling, ship height in base-colour alpha, and keep their normal maps free of a mean tilt.

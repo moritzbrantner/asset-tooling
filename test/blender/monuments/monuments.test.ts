@@ -63,6 +63,19 @@ test("the recipe builds a verified, reproducible kit on three atlas pages within
     for (const part of MONUMENT_PARTS) for (const mesh of built.documents[part].getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
       assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TANGENT"), `${part} has vertex colours and tangents`);
     }
+    // Shader surface detail (#1007): every page names its detail map and moss, each piece its own uvScale, and the moss
+    // mask is in COLOR_0's alpha, varying over the piece.
+    assert.deepEqual(Object.keys(d.surfaceDetail.materials).sort(), [...MONUMENT_MATERIALS].sort());
+    for (const fields of Object.values(d.surfaceDetail.materials) as any[]) {
+      assert.equal(fields.detailNormal.key, "surface-detail.stone-coursed");
+      assert.equal(fields.moss.mask, "vertexColor.a");
+    }
+    for (const entry of d.assets) assert.equal(Object.keys(entry.surfaceDetail).length, 1, `${entry.role} has its own uvScale`);
+    for (const part of MONUMENT_PARTS) {
+      const colour = built.documents[part].getRoot().listMeshes()[0]!.listPrimitives()[0]!.getAttribute("COLOR_0")!;
+      const alpha = Array.from({ length: colour.getCount() }, (_, i) => colour.getElement(i, [0, 0, 0, 0])[3]!);
+      assert.ok(Math.max(...alpha) - Math.min(...alpha) > 0.1, `${part}'s moss mask varies`);
+    }
     for (const entry of d.assets) {
       const [lod0, lod1, lod2] = entry.lods.levels;
       assert.ok(lod1.triangles * 2 <= lod0.triangles && lod2.triangles * 2 <= lod1.triangles, `${entry.role}: LODs ${lod0.triangles} ${lod1.triangles} ${lod2.triangles} at least halve`);
