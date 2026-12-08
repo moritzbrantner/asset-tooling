@@ -1437,7 +1437,7 @@ def apron_leather(body, lm, ctx):
     cloth = np.concatenate([np.array(p.verts)[np.array(p.weights)[:, arm].sum(1) < .3] for p in under])
     top, waist, hip, hem = lm["armpit"] + .045 * s, lm["waist"], lm["pelvis"] + .02 * s, lm["knee"] - .15 * s
     cy = body.section(lm["pelvis"], .03 * s, .5, None)[0]
-    cols, rows = 11, 12
+    cols, rows = 11, 14
     zs = np.linspace(top, hem, rows + 1)
     fan = np.linspace(-1.3, 1.3, 53)
     raw = np.array([front_hull(fan, np.maximum(body.radius_profile(z, cy, fan, .025 * s, core), body.radius_profile(z, cy, fan, .025 * s, cloth))) for z in zs])

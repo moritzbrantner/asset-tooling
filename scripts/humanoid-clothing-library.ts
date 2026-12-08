@@ -248,7 +248,7 @@ export const GARMENT_LOD0_TRIANGLES = {
   tabard: 1200, robe: 1600, "robe.tattered": 1800, "sleeves.bell": 900, "sleeves.fitted": 900, "sleeves.tattered": 900,
   mantle: 1000, "mantle.tattered": 1200, "mantle.leaves": 1600, hood: 1000, cowl: 1000, "circlet.antler": 800, jerkin: 1400, "wraps.forearm": 800,
   "cape.shoulder": 800, belt: 600, "belt.sash": 600, "belt.rope": 400,
-  "hat.straw": 700, "helm.kettle": 900, "helm.ironcrest": 1000, "leather.apron": 1400,
+  "hat.straw": 700, "helm.kettle": 900, "helm.ironcrest": 1000, "leather.apron": 1800,
 } as const satisfies Record<(typeof GARMENT_MESHES)[number]["id"], number>;
 
 /** The commoner meshes' recipe nodes, in recipe order. */
