@@ -156,6 +156,12 @@ A dressed figure switches at about 5, 10, 20, 40 and 80 m on the browser's 50° 
 
 A dressed figure at full detail, its body without the regions its garments hide plus every garment, is about 15k triangles for a player and about 8k for townsfolk and NPCs. Every garment mesh declares a LOD0 ceiling by slot, so any outfit of one piece per slot stays near the figure budget. The recipes are re-authored near those ceilings (rims and small tubes four-sided at about 2 cm, plates one surface under their rolled rims, fewer rings), and fine relief (quilting, plaits, a rope's twist) is the zone textures' normal maps rather than geometry. What a recipe or a cut Quaternius mesh still leaves over its ceiling is simplified by the levels' deformation-aware simplifier at one error bound for the piece, borders and small parts (buckles, rivets, eyelets) kept, up to an error ceiling; then its vertex streams are compacted. The body's head and hands belong to the body release, so townsfolk reach about 8k only once those shrink too.
 
+#### Decision 1.4.i1026 — The far humanoid levels keep a minimum density
+
+**Approved by owner:** 2026-12-08, on [#1026](https://github.com/moritzbrantner/asset-tooling/issues/1026) (after Decision 1.4.i1003). **Amends** Decision 1.4.i1002's lod4 and proxy sizing and the #960 halving rule for the humanoid pieces; LOD0, the switches and the index-only route stay.
+
+A dressed figure keeps about 600 triangles at lod4 (about 40 m) and about 300 at the skinned proxy (about 80 m) however lean its full detail is, distributed by each piece's rest surface (150 and 75 per m², no share cap). Each level halves the one before where it can and keeps a floor where it cannot: no level under lod4's density (the proxy under its own), and lod1–lod3 no coarser than about 1.5 px where they start. A level the floor holds above half the level before records it, and the chain check accepts it up to there. Every level is simplified from LOD0, not from the level before. The whole figure's silhouette at each switch is at or above Decision 1.4.i1002's (the Ranger's lod4 at least 0.88).
+
 ## 2. Character inspection and editing
 
 ### 2.1. Asset workbench

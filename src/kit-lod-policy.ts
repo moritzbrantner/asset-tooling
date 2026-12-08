@@ -188,7 +188,8 @@ export function checkLodChain(chain: LodChain, { impostor = "allowed", floors = 
   const lod0 = levels[0]!.triangles;
   if (!(Number.isInteger(lod0) && lod0 > 0)) fail("lod0 needs a positive whole triangle count");
   levels.forEach((level, index) => {
-    if (Math.abs(level.share - (lod0 ? level.triangles / lod0 : 0)) > 5e-5) fail(`${level.level}: share ${level.share} is not triangles / lod0`);
+    // lodChain rounds shares to 4 decimals, so a share exactly half a step off (49 / 800) may differ by 5e-5 plus float noise.
+    if (Math.abs(level.share - (lod0 ? level.triangles / lod0 : 0)) > 5e-5 + 1e-9) fail(`${level.level}: share ${level.share} is not triangles / lod0`);
     if (index === 0 || empty(level)) return;
     const before = levels[index - 1]!;
     if (level.triangles <= (floors[level.level] ?? 0)) {
