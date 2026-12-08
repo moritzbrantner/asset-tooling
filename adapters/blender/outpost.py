@@ -38,8 +38,37 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-PARTS = ("wall", "wall-half", "wall-window", "wall-door", "door", "corner", "gable", "roof", "roof-half",
-         "roof-verge", "chimney", "gable-wide", "roof-wide", "roof-wide-verge", "wall-hearth", "partition-door")
+AUTHORED = ("wall", "wall-half", "wall-window", "wall-door", "door", "corner", "gable", "roof", "roof-half",
+            "roof-verge", "chimney", "gable-wide", "roof-wide", "roof-wide-verge", "wall-hearth", "partition-door")
+# Slope footings (#992), scripted here rather than authored: socles that carry a wall's plinth down to the
+# ground in 0.5 m steps to 4 m (2 m, the 1 m half and the outer corner), and door steps of 1-4 treads.
+FOUNDATION_HEIGHTS = tuple(0.5 * k for k in range(1, 9))
+FOUNDATION_KINDS = ("foundation", "foundation-half", "foundation-corner", "foundation-chimney")
+# The chimney's foot in its own frame: x -0.6..0.6, out to z 0.82 from the gable's face.
+CHIMNEY_FOOT = (0.6, 0.82)
+STEP_TREADS = (1, 2, 3, 4)
+FOUNDATIONS = tuple(f"{kind}-{round(h * 100):03d}" for h in FOUNDATION_HEIGHTS for kind in FOUNDATION_KINDS)
+STEP_PARTS = tuple(f"steps-{n}" for n in STEP_TREADS)
+SCRIPTED = FOUNDATIONS + STEP_PARTS
+PARTS = AUTHORED + SCRIPTED
+# The socle: its face stands ``projection`` in front of the wall's outer face (6 cm proud of the plinth), and a
+# ``chamfer`` high weathering slope leads it back to the plinth's face at the ground line.
+SOCLE = {"projection": 0.08, "chamfer": 0.06, "plinth": 0.02, "back": -0.32}
+# Door steps in front of ``wall-door``'s threshold (1.24 m wide, 0.22 m deep, its top at the ground line): each
+# tread one stone course high (0.25 m), so ``steps-<n>`` bridges a drop of n x 0.25 m from the threshold.
+STEPS = {"rise": 0.25, "going": 0.3, "width": 1.24, "nosing": 0.03, "threshold": 0.22, "under": -0.08}
+# One block impostor per composition (#992): the last level of its chain.
+IMPOSTORS = ("impostor-house", "impostor-smithy", "impostor-farmhouse")
+IMPOSTOR_TEXTURE = 512
+# The far levels of the authored modules (#992): ``lod2`` and ``lod3`` are relief cards built here from each module's
+# frame and observations, never a remesh, baked onto one shared atlas page (material ``outpost-far``) by one run.
+FAR = "far-levels"
+FAR_TEXTURE = 1024
+FAR_DARK = (0.05, 0.04, 0.035)   # what a bake ray that meets nothing (through an open doorway) leaves
+# The wall frame the lod2 cards keep as proud strips (metres): the plinth, head rail and top plate, the half posts at
+# each end, the plaster's plane behind the timber face.
+TRIMS = {"plinth": (0.0, 0.5), "rail": (2.25, 2.41), "plate": (3.44, 3.6), "post": 0.09, "plaster": -0.04, "back": -0.32}
+WALL_TOP = 3.6
 ROOFED = ("roof", "roof-half", "roof-verge", "roof-wide", "roof-wide-verge")
 ROOFS = ("shingle", "slate")
 # The grid the compositions lay out; the authored modules keep it (docs/outpost-kit.md).
@@ -48,7 +77,7 @@ SPAN = 6.0
 HALF_SPAN = SPAN / 2
 WIDE_SPAN = 7.0         # the farmhouse's span: gable-wide, roof-wide and roof-wide-verge (#685)
 # Wall modules that are not one 2 m module wide.
-WIDTHS = {"wall-half": MODULE / 2, "wall-hearth": 3.0}
+WIDTHS = {"wall-half": MODULE / 2, "wall-hearth": 3.0, "foundation-half": MODULE / 2}
 DOOR = {"x0": -0.6, "x1": 0.6, "height": 2.2}
 LEAF = {"width": 1.16, "height": 2.18, "thickness": 0.06, "z": -0.12}
 TEXTURE = 512
@@ -658,7 +687,14 @@ def dress(objects, roof="shingle"):
 # Where a module's left end sits on the 1 m stone tile: 2 m modules are centred on whole metres, the 1 m
 # ``wall-half`` on half metres, so measuring U from each module's left end keeps the bond continuous across
 # every seam, and the building's corners, which are on whole metres, fall at QUOIN.
-COURSE_ORIGIN = {"wall": 1.0, "wall-window": 1.0, "wall-door": 1.0, "wall-half": 0.5, "wall-hearth": 1.5}
+COURSE_ORIGIN = {"wall": 1.0, "wall-window": 1.0, "wall-door": 1.0, "wall-half": 0.5, "wall-hearth": 1.5,
+                 # The footings lie on the same bond: a socle under its wall, the steps centred on the doorway.
+                 "foundation": 1.0, "foundation-half": 0.5, "steps": 1.0}
+
+
+def course_origin(part):
+    """``COURSE_ORIGIN`` of ``part``; a footing's height or tread count (``foundation-150``, ``steps-2``) is dropped."""
+    return COURSE_ORIGIN.get(re.sub(r"-\d+$", "", part), 0.0)
 # Where an outside corner falls along a course: a quarter block into a stone, so the corner stone shows a
 # quarter on one face and three quarters round the other, and the next course, offset half a block, the
 # other way round. The corners alternate like quoins.
@@ -768,7 +804,7 @@ def course_stone(objects, part):
             if part == "chimney" or inside:
                 fx = QUOIN - x0
             else:
-                fx = COURSE_ORIGIN.get(part, 0.0) + QUOIN
+                fx = course_origin(part) + QUOIN
             for i in island:
                 poly = mesh.polygons[i]
                 nb = normals @ poly.normal
@@ -886,6 +922,35 @@ def composition(length, front, back_side, left, right, door_side, chimney_side, 
     return items
 
 
+# Each composition's ridge frame: its length along the ridge, its span and the building's yaw.
+FRAMES = {"house": (8.0, SPAN, 0), "smithy": (7.0, SPAN, -90), "farmhouse": (8.0, WIDE_SPAN, 0)}
+
+
+def footings(name, items):
+    """Where a composition's footings go (#992), in its frame: a socle under every footprint edge, laid from
+    one corner in 2 m modules and a 1 m half where the edge is odd (every joint then falls on the plinth's
+    bond), one at each corner, one round the chimney's foot, and the steps at the doorway. The consumer picks each socle's height
+    (``<module>-<cm>``) and the steps' treads (``steps-<n>``) from the ground."""
+    length, span, building_yaw = FRAMES[name]
+    out = []
+    for origin, yaw, run in [((0, 0, span / 2), 0, length), ((0, 0, -span / 2), 180, length),
+                             ((length / 2, 0, 0), 90, span), ((-length / 2, 0, 0), -90, span)]:
+        modules = ["foundation"] * int(run // MODULE) + (["foundation-half"] if run % MODULE else [])
+        for module, u in layout(modules, run):
+            t = yaw_point((u, 0, 0), yaw)
+            out.append({"module": module, "translation": (t[0] + origin[0], 0, t[2] + origin[2]), "yawDegrees": yaw})
+    for x, z, yaw in [(length / 2, span / 2, 0), (-length / 2, span / 2, -90), (-length / 2, -span / 2, 180), (length / 2, -span / 2, 90)]:
+        out.append({"module": "foundation-corner", "translation": (x, 0, z), "yawDegrees": yaw})
+    for item in out:
+        t = yaw_point(item["translation"], building_yaw)
+        item["translation"] = r6([t[0], t[1], t[2]])
+        item["yawDegrees"] = round(((item["yawDegrees"] + building_yaw + 180) % 360) - 180, 6)
+    out += [{"module": "foundation-chimney", "translation": item["translation"], "yawDegrees": item["yawDegrees"]}
+            for item in items if item["key"] == "outpost.kit.chimney"]
+    door = next(item for item in items if item["key"] == "outpost.kit.wall-door")
+    return out, [{"translation": door["translation"], "yawDegrees": door["yawDegrees"]}]
+
+
 def compositions():
     """Working placements for mmorpg's Outpost house (8 x 6 m, colliders 103-106), smithy (6 x 7 m,
     collider 102) and farmhouse (8 x 7 m), in a footprint-base-centre frame whose +Z side has the door."""
@@ -902,9 +967,544 @@ def compositions():
                             ["wall-half", "wall-window", "wall", "wall-window", "wall-half"], ["wall", "wall-hearth", "wall"],
                             ["wall", "wall-half", "wall-window", "wall"], "front", "left", "shingle", 0, wide=True,
                             hang_door=False, inside=[("partition-door", (1.0, 0, 0), 90)])
-    return {"house": {"footprint": {"width": 8.0, "depth": 6.0}, "items": house},
-            "smithy": {"footprint": {"width": 6.0, "depth": 7.0}, "items": smithy},
-            "farmhouse": {"footprint": {"width": 8.0, "depth": WIDE_SPAN}, "items": farmhouse}}
+    out = {"house": {"footprint": {"width": 8.0, "depth": 6.0}, "items": house},
+           "smithy": {"footprint": {"width": 6.0, "depth": 7.0}, "items": smithy},
+           "farmhouse": {"footprint": {"width": 8.0, "depth": WIDE_SPAN}, "items": farmhouse}}
+    for name, composed in out.items():
+        composed["foundations"], composed["steps"] = footings(name, composed["items"])
+    return out
+
+
+# ---------------------------------------------------------------- footings (#992)
+
+def footing(part, collection):
+    """Build a scripted footing under a root empty ``outpost.<part>``; the root and its observations. Every
+    face is the kit's coursed stone, laid on the plinth's bond by ``course_stone``.
+
+    - ``foundation-<cm>`` (2 m) and ``foundation-half-<cm>`` (1 m) stand under a wall module, in its frame:
+      a socle from the ground line down to -<cm> / 100 m. Its face stands ``SOCLE["projection"]`` in front of
+      the wall's outer face and leans back to the plinth's face in a weathering chamfer at the top, so the
+      floor line reads as one shadow round the building. Like the walls it has no end caps, and nothing
+      faces the room: the ground or a floor covers its top and its back.
+    - ``foundation-corner-<cm>`` fills the outer corner in front of the two socles (the ``corner`` frame).
+    - ``steps-<n>`` stand in front of ``wall-door``'s threshold, in its frame: n treads one course (0.25 m)
+      high, the first level with the threshold, each with a chamfered nosing, the stone carried back under
+      the threshold to the wall."""
+    root = bpy.data.objects.new(f"outpost.{part}", None)
+    collection.objects.link(root)
+    b = Builder(f"outpost.{part}.mesh")
+    kind, number = part.rsplit("-", 1)
+    p, c, face, back = SOCLE["projection"], SOCLE["chamfer"], SOCLE["plinth"], SOCLE["back"]
+    if kind in ("foundation", "foundation-half"):
+        h, w = int(number) / 100, MODULE if kind == "foundation" else MODULE / 2
+        b.quad([(-w / 2, -h, p), (w / 2, -h, p), (w / 2, -c, p), (-w / 2, -c, p)], "stone")
+        b.quad([(-w / 2, -c, p), (w / 2, -c, p), (w / 2, 0, face), (-w / 2, 0, face)], "stone")
+        info = {"module": {"width": w, "height": h, "depth": round(p - back, 6)},
+                "footing": {"kind": kind, "height": h, "projection": p, "chamfer": c},
+                "collisionProxies": [proxy("foundation", "solid", (-w / 2, -h, back), (w / 2, 0, p))]}
+    elif kind == "foundation-corner":
+        h = int(number) / 100
+        b.quad([(0, -h, p), (p, -h, p), (p, -c, p), (0, -c, p)], "stone")
+        b.quad([(p, -h, p), (p, -h, 0), (p, -c, 0), (p, -c, p)], "stone")
+        b.quad([(0, -c, p), (p, -c, p), (face, 0, face), (0, 0, face)], "stone")
+        b.quad([(p, -c, p), (p, -c, 0), (face, 0, 0), (face, 0, face)], "stone")
+        info = {"footing": {"kind": kind, "height": h, "projection": p, "chamfer": c},
+                "collisionProxies": [proxy("foundation-corner", "solid", (back, -h, back), (p, 0, p))]}
+    elif kind == "foundation-chimney":
+        # Round the chimney's foot, open against the gable's socle: each side a face and a chamfer back to the foot.
+        h, (fx, fz), e = int(number) / 100, CHIMNEY_FOOT, p - face
+        foot = [(-fx, 0.0), (-fx, fz), (fx, fz), (fx, 0.0)]
+        out = [(-fx - e, 0.0), (-fx - e, fz + e), (fx + e, fz + e), (fx + e, 0.0)]
+        for i, normal in enumerate(((-1, 0, 0), (0, 0, 1), (1, 0, 0))):
+            (ax, az), (bx, bz), (fax, faz), (fbx, fbz) = out[i], out[i + 1], foot[i], foot[i + 1]
+            b.quad(oriented([(ax, -h, az), (bx, -h, bz), (bx, -c, bz), (ax, -c, az)], normal), "stone")
+            b.quad(oriented([(ax, -c, az), (bx, -c, bz), (fbx, 0.0, fbz), (fax, 0.0, faz)], (normal[0], 1, normal[2])), "stone")
+        info = {"footing": {"kind": kind, "height": h, "projection": p, "chamfer": c},
+                "collisionProxies": [proxy("foundation-chimney", "solid", (-fx - e, -h, 0.0), (fx + e, 0, fz + e))]}
+    else:
+        n = int(number)
+        r, g, k, w = STEPS["rise"], STEPS["going"], STEPS["nosing"], STEPS["width"]
+        z0, under = STEPS["threshold"], STEPS["under"]
+        # The side profile (z, y), clockwise: under the threshold, up behind its front face, then each tread
+        # and its nosing and riser, down to the ground and back along it to the wall.
+        outline = [(face, under), (z0 - 0.005, under), (z0 - 0.005, 0.0)]
+        for t in range(1, n + 1):
+            top, front = -(t - 1) * r, z0 + t * g
+            outline += [(front - k, top), (front, top - k), (front, -t * r)]
+        outline.append((face, -n * r))
+        left = [(-w / 2, y, z) for z, y in outline]
+        right = [(w / 2, y, z) for z, y in outline]
+        b.faces(right, [list(range(len(right)))], "stone")
+        b.faces(left, [list(range(len(left) - 1, -1, -1))], "stone")
+        # Treads, nosings and risers; the faces under and behind the threshold, the ground and the wall are never seen.
+        for i in range(2, 2 + 3 * n):
+            b.quad([left[i], left[i + 1], right[i + 1], right[i]], "stone")
+        proxies = [proxy("under-threshold", "solid", (-w / 2, -n * r, face), (w / 2, under, z0))]
+        proxies += [proxy(f"tread-{t}", "solid", (-w / 2, -n * r, z0 + (t - 1) * g), (w / 2, -(t - 1) * r, z0 + t * g)) for t in range(1, n + 1)]
+        info = {"steps": {"treads": n, "rise": r, "going": g, "width": w, "drop": round(n * r, 6), "front": round(z0 + n * g, 6)},
+                "collisionProxies": proxies}
+    b.finish(collection, root)
+    return root, info
+
+
+# ---------------------------------------------------------------- block impostors (#992)
+
+def oriented(points, outward):
+    """``points`` (glTF) wound so the face's normal points along ``outward``."""
+    a, b, c = (Vector(p) for p in points[:3])
+    return list(points) if (b - a).cross(c - a).dot(Vector(outward)) >= 0 else list(reversed(points))
+
+
+def impostor_shape(name, placed):
+    """The block impostor's faces of composition ``name`` (glTF, composition frame) from its placed modules
+    ``placed`` ({part: [mesh objects]}): the walls, a gable triangle under each verge, the roof's two slopes
+    with their fascias and soffits, and the chimney as a tapered box. Returns (baked faces, roof faces with
+    their (u, v) in metres: U along the ridge, V down the slope)."""
+    length, span, yaw = FRAMES[name]
+    hx, hz = length / 2, span / 2
+    to_frame = lambda p: yaw_point(p, -yaw)
+    world = lambda objs: [(lambda q: (q.x, q.z, -q.y))(o.matrix_world @ v.co) for o in objs for v in o.data.vertices]
+    roofs = [to_frame(p) for part, objs in placed.items() if part in ROOFED for p in world(objs)]
+    ridge = max(p[1] for p in roofs)
+    eave = max(abs(p[2]) for p in roofs)
+    verge = max(abs(p[0]) for p in roofs)
+    eave_top = max(p[1] for p in roofs if abs(p[2]) > eave - 0.05)
+    eave_bottom = min(p[1] for p in roofs)
+    top = 3.6
+    to_world = lambda p: tuple(round(c, 6) for c in yaw_point(p, yaw))
+    out = lambda d: tuple(yaw_point(d, yaw))
+    baked, roof = [], []
+    for sign in (1, -1):
+        baked.append(oriented([to_world((-hx, 0, sign * hz)), to_world((hx, 0, sign * hz)), to_world((hx, top, sign * hz)), to_world((-hx, top, sign * hz))], out((0, 0, sign))))
+        baked.append(oriented([to_world((sign * hx, 0, -hz)), to_world((sign * hx, 0, hz)), to_world((sign * hx, top, hz)), to_world((sign * hx, top, -hz))], out((sign, 0, 0))))
+        baked.append(oriented([to_world((sign * hx, top, -hz)), to_world((sign * hx, top, hz)), to_world((sign * hx, ridge, 0))], out((sign, 0, 0))))
+        slope = oriented([(-verge, ridge, 0), (verge, ridge, 0), (verge, eave_top, sign * eave), (-verge, eave_top, sign * eave)], (0, 1, sign * 0.5))
+        down = math.hypot(eave, ridge - eave_top)
+        roof.append(([to_world(p) for p in slope], [(p[0], abs(p[2]) / eave * down) for p in slope]))
+        baked.append(oriented([to_world((-verge, eave_bottom, sign * eave)), to_world((verge, eave_bottom, sign * eave)),
+                               to_world((verge, eave_top, sign * eave)), to_world((-verge, eave_top, sign * eave))], out((0, 0, sign))))
+        baked.append(oriented([to_world((-verge, top, sign * hz)), to_world((verge, top, sign * hz)),
+                               to_world((verge, eave_bottom, sign * eave)), to_world((-verge, eave_bottom, sign * eave))], out((0, -1, 0))))
+    # The chimney: its foot's box up to the stack's box at the top, open only against the ground.
+    stone = world(placed["chimney"])
+    high = max(p[1] for p in stone)
+    foot = [p for p in stone if p[1] < 0.3]
+    stack = [p for p in stone if p[1] > high - 0.6]
+    box = lambda ps, y: [(min(q[0] for q in ps), y, min(q[2] for q in ps)), (max(q[0] for q in ps), y, min(q[2] for q in ps)),
+                         (max(q[0] for q in ps), y, max(q[2] for q in ps)), (min(q[0] for q in ps), y, max(q[2] for q in ps))]
+    lo, hi = box(foot, 0.0), box(stack, high)
+    centre = [sum(q[i] for q in lo + hi) / 8 for i in range(3)]
+    for i in range(4):
+        j = (i + 1) % 4
+        mid = [(lo[i][a] + lo[j][a] + hi[i][a] + hi[j][a]) / 4 - centre[a] for a in range(3)]
+        baked.append(oriented([lo[i], lo[j], hi[j], hi[i]], (mid[0], 0, mid[2])))
+    baked.append(oriented(hi, (0, 1, 0)))
+    return baked, roof
+
+
+def build_impostor(name, roof, collection):
+    """The block impostor of composition ``name`` (``impostor-<name>``): at most 32 triangles in the
+    composition's frame, every face but the roof's slopes carrying a Cycles bake of the composition's albedo
+    (``outpost-impostor-<name>``, one 512 px page), the slopes the kit's tiled ``roof`` material. The bake
+    never sees ``roof``, so both roof variants share one page."""
+    placed = {}
+    for item in compositions()[name]["items"]:
+        part = item["key"].split(".")[-1]
+        variant = item["variant"] if item["variant"] in ROOFS else "shingle"
+        module, _ = build(part, collection, item["translation"], variant, item["yawDegrees"])
+        placed.setdefault(part, []).extend(o for o in [module] + list(module.children_recursive) if o.type == "MESH")
+    bpy.context.view_layer.update()
+    baked_faces, roof_faces = impostor_shape(name, placed)
+
+    image = bpy.data.images.new(f"outpost-impostor-{name}-color", IMPOSTOR_TEXTURE, IMPOSTOR_TEXTURE, alpha=False)
+    image.colorspace_settings.name = "sRGB"
+    mat = bpy.data.materials.new(f"outpost-impostor-{name}")
+    mat.use_nodes = True
+    mat.use_backface_culling = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = 0.95
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nodes.active = tex
+
+    def mesh_object(label, faces, material_name=None):
+        bm = bmesh.new()
+        uv = bm.loops.layers.uv.new("UVMap")
+        for points, coords in faces:
+            face = bm.faces.new([bm.verts.new(to_blender(p)) for p in points])
+            if coords:
+                for loop, (u, v) in zip(face.loops, coords):
+                    loop[uv].uv = (u / TILE["shingle"], -v / TILE["shingle"])
+        mesh = bpy.data.meshes.new(label)
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new(label, mesh)
+        collection.objects.link(obj)
+        return obj
+
+    target = mesh_object(f"outpost.impostor-{name}.mesh", [(f, None) for f in baked_faces])
+    target.data.materials.append(mat)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = target
+    target.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.02, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 4
+    scene.cycles.seed = 0
+    for objs in placed.values():
+        for obj in objs:
+            obj.select_set(True)
+    target.select_set(True)
+    bpy.context.view_layer.objects.active = target
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, use_selected_to_active=True, cage_extrusion=0.3,
+                        max_ray_distance=0.8, margin=4, target="IMAGE_TEXTURES")
+    image.file_format = "PNG"
+    image.pack()
+
+    slopes = mesh_object(f"outpost.impostor-{name}.roof", roof_faces)
+    slopes.data.materials.append(material(roof))
+    # The modules only fed the bake.
+    for objs in placed.values():
+        for obj in objs:
+            bpy.data.objects.remove(obj)
+    for obj in list(collection.objects):
+        if obj.type == "EMPTY":
+            bpy.data.objects.remove(obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    target.select_set(True)
+    slopes.select_set(True)
+    bpy.context.view_layer.objects.active = target
+    bpy.ops.object.join()
+    target.data.set_sharp_from_angle(angle=SHARP_ANGLE)
+    root = bpy.data.objects.new(f"outpost.impostor-{name}", None)
+    collection.objects.link(root)
+    target.parent = root
+    return root, {"impostor": {"composition": name, "texture": IMPOSTOR_TEXTURE, "material": f"outpost-impostor-{name}"},
+                  "collisionProxies": []}
+
+
+# ---------------------------------------------------------------- far levels (#992)
+
+def box_faces(lo, hi, skip=()):
+    """The faces of the box ``lo``..``hi`` (glTF), wound outwards; ``skip`` leaves out sides such as ``-y``."""
+    out = []
+    for axis, label in enumerate("xyz"):
+        a, b = [k for k in range(3) if k != axis]
+        for sign in (-1, 1):
+            if f"{'-' if sign < 0 else '+'}{label}" in skip:
+                continue
+            points = []
+            for ca, cb in ((lo[a], lo[b]), (hi[a], lo[b]), (hi[a], hi[b]), (lo[a], hi[b])):
+                p = [0.0, 0.0, 0.0]
+                p[axis], p[a], p[b] = (hi if sign > 0 else lo)[axis], ca, cb
+                points.append(tuple(p))
+            out.append(oriented(points, [sign if k == axis else 0 for k in range(3)]))
+    return out
+
+
+def plane_with_holes(x0, x1, y0, y1, z, holes, normal):
+    """The plane at depth ``z`` over x0..x1, y0..y1 less the rectangles ``holes`` ((x0, x1, y0, y1)), as grid cells."""
+    xs = sorted({x0, x1, *[c for h in holes for c in h[:2] if x0 < c < x1]})
+    ys = sorted({y0, y1, *[c for h in holes for c in h[2:] if y0 < c < y1]})
+    out = []
+    for i in range(len(xs) - 1):
+        for j in range(len(ys) - 1):
+            cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
+            if not any(h[0] < cx < h[1] and h[2] < cy < h[3] for h in holes):
+                out.append(oriented([(xs[i], ys[j], z), (xs[i + 1], ys[j], z), (xs[i + 1], ys[j + 1], z), (xs[i], ys[j + 1], z)], (0, 0, normal)))
+    return out
+
+
+def reveals(hole, z0, z1, sides=("left", "right", "top", "bottom")):
+    """The sides of an opening ``hole`` through depths z0..z1, facing into it."""
+    x0, x1, y0, y1 = hole
+    faces = {"left": ([(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)], (1, 0, 0)),
+             "right": ([(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)], (-1, 0, 0)),
+             "top": ([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], (0, -1, 0)),
+             "bottom": ([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, 1, 0))}
+    return [oriented(*faces[side]) for side in sides]
+
+
+def strips(x0, x1, y0, y1, z0, z1, holes, skip=("-z", "-x", "+x")):
+    """A proud timber strip x0..x1 at y0..y1 from z0 out to z1, broken where it crosses an opening."""
+    cuts = sorted((h[0], h[1]) for h in holes if h[2] < y1 and h[3] > y0)
+    out, start = [], x0
+    for c0, c1 in cuts + [(x1, x1)]:
+        if c0 > start:
+            out += box_faces((start, y0, z0), (min(c0, x1), y1, z1), skip)
+        start = max(start, c1)
+    return out
+
+
+def wall_card(level, x0, x1, half, holes, through, glass=None, two_sided=False):
+    """A wall module's card. ``lod3`` is its slab with its openings ``holes`` (``through`` ones open on both faces, the
+    others closed by a pane at ``glass``): from the timber face (z 0) back to the inner face, or for a ``two_sided``
+    partition between its faces at +-``half``. ``lod2`` sets each face back to the plaster's plane and stands the
+    plinth, head rail, top plate, the half posts at the ends and the posts beside a doorway proud of it."""
+    faces = []
+    sides = [(1, half), (-1, -half)] if two_sided else [(1, 0.0)]
+    rear = -half if two_sided else TRIMS["back"]
+    planes = {}
+    for s, face in sides:
+        plane = face if level == "lod3" else face + s * TRIMS["plaster"]
+        planes[s] = plane
+        p0, p1 = TRIMS["plinth"]
+        out = ("-z" if s > 0 else "+z", "-x", "+x")
+        # The plaster or timber face stands on the stone plinth, 2 cm proud of the face.
+        faces += plane_with_holes(x0, x1, 0.0 if two_sided else p1, WALL_TOP, plane, holes, s)
+        if not two_sided:
+            faces += strips(x0, x1, p0, p1, plane, 0.02, holes, out + ("-y",))
+        if level == "lod3":
+            continue
+        lo_z, hi_z = sorted((plane, face))
+        faces += strips(x0, x1, *TRIMS["rail"], lo_z, hi_z, holes, out)
+        faces += strips(x0, x1, *TRIMS["plate"], lo_z, hi_z, holes, out + ("+y",))
+        # The half posts at the ends show only their inner side; the door posts both.
+        posts = [(x0, x0 + TRIMS["post"], ("-x",)), (x1 - TRIMS["post"], x1, ("+x",))]
+        posts += [(h[0] - 0.14, h[0], ()) for h, t in zip(holes, through) if t] + [(h[1], h[1] + 0.14, ()) for h, t in zip(holes, through) if t]
+        for px0, px1, hidden in posts:
+            faces += box_faces((px0, 0.0 if two_sided else p1, lo_z), (px1, TRIMS["plate"][0], hi_z), (out[0], "+y", "-y") + hidden)
+        if not two_sided:   # a doorway's stone threshold, flush with the ground and standing out in front
+            for hole, open_through in zip(holes, through):
+                if open_through:
+                    faces += box_faces((hole[0] - 0.02, -0.08, 0.0), (hole[1] + 0.02, 0.0, 0.22), ("-z", "-y"))
+    if not two_sided:
+        faces += plane_with_holes(x0, x1, 0, WALL_TOP, rear, [h for h, t in zip(holes, through) if t], -1)
+    # The top; like the authored modules, a card has no end caps: its neighbour or a corner closes them.
+    faces += box_faces((x0, 0, rear), (x1, WALL_TOP, half if two_sided else 0.0), ("-x", "+x", "-y", "-z", "+z"))
+    for hole, open_through in zip(holes, through):
+        around = ("left", "right", "top") if hole[2] <= 1e-6 else ("left", "right", "top", "bottom")
+        back = planes.get(-1, rear) if open_through else glass
+        faces += reveals(hole, back, planes[1], around)
+        if not open_through:
+            faces.append(oriented([(hole[0], hole[2], glass), (hole[1], hole[2], glass), (hole[1], hole[3], glass), (hole[0], hole[3], glass)], (0, 0, 1)))
+    return faces
+
+
+def roof_card(level, x0, x1, roof, eave, eave_top, eave_bottom, ridge, outer_end=False):
+    """A roof module's card: the slopes' top from the ridge to the eave, the fascias and the soffits up to the apex
+    under the ridge; ``lod2`` steps each slope in four courses and adds the ridge cap. ``outer_end`` closes the verge's
+    outer end (+X)."""
+    tan = math.tan(math.radians(roof["pitchDegrees"]))
+    half = roof["span"] / 2
+    slope_top = eave_top + eave * tan
+    apex = roof["wallTop"] + half * tan
+    faces = []
+    for s in (1, -1):
+        if level == "lod3":
+            faces.append(oriented([(x0, slope_top, 0), (x1, slope_top, 0), (x1, eave_top, s * eave), (x0, eave_top, s * eave)], (0, 1, s)))
+        else:
+            # Four courses, each one's butt standing 3 cm proud of the course below it.
+            courses, butt = 4, 0.03
+            for k in range(courses):
+                za, zb = eave * k / courses, eave * (k + 1) / courses
+                ya, yb = slope_top - za * tan, slope_top - zb * tan
+                lift = butt if k < courses - 1 else 0.0
+                faces.append(oriented([(x0, ya, s * za), (x1, ya, s * za), (x1, yb + lift, s * zb), (x0, yb + lift, s * zb)], (0, 1, s)))
+                if lift:
+                    faces.append(oriented([(x0, yb, s * zb), (x1, yb, s * zb), (x1, yb + lift, s * zb), (x0, yb + lift, s * zb)], (0, 0, s)))
+        faces.append(oriented([(x0, eave_bottom, s * eave), (x1, eave_bottom, s * eave), (x1, eave_top, s * eave), (x0, eave_top, s * eave)], (0, 0, s)))
+        faces.append(oriented([(x0, apex, 0), (x1, apex, 0), (x1, eave_bottom, s * eave), (x0, eave_bottom, s * eave)], (0, -1, 0)))
+    if level == "lod2":   # the ridge cap
+        faces += box_faces((x0, slope_top - 0.05, -0.12), (x1, ridge, 0.12), ("-x", "+x", "-y"))
+    if outer_end:
+        top = ridge if level == "lod2" else slope_top
+        ring = [(x1, eave_bottom, -eave), (x1, eave_top, -eave), (x1, top, 0), (x1, eave_top, eave), (x1, eave_bottom, eave), (x1, apex, 0)]
+        faces.append(oriented(ring, (1, 0, 0)))
+    return faces
+
+
+def far_cards(part, info, sources):
+    """The far levels' faces (glTF, module frame) of authored module ``part``: {level: faces}."""
+    points = [(lambda q: (q.x, q.z, -q.y))(o.matrix_world @ v.co) for o in sources for v in o.data.vertices]
+    lo = [min(p[i] for p in points) for i in range(3)]
+    hi = [max(p[i] for p in points) for i in range(3)]
+    rect = lambda ps: (min(p[0] for p in ps), max(p[0] for p in ps), min(p[2] for p in ps), max(p[2] for p in ps))
+    cards = {}
+    if part in ("wall", "wall-half", "wall-window", "wall-door", "partition-door", "wall-hearth"):
+        holes, through, glass = [], [], None
+        if "window" in info:
+            w = info["window"]
+            holes, through, glass = [(w["min"][0], w["max"][0], w["min"][1], w["max"][1])], [False], w["min"][2]
+        if "doorway" in info:
+            d = info["doorway"]
+            holes, through = [(d["min"][0], d["max"][0], 0.0, d["max"][1])], [True]
+        two_sided = part == "partition-door"
+        back = hi[2] if two_sided else -TRIMS["back"]
+        for level in ("lod2", "lod3"):
+            cards[level] = wall_card(level, lo[0], hi[0], back, holes, through, glass, two_sided)
+        if part == "wall-window":
+            # The open shutters and the sill board.
+            for x0, x1 in ((-0.91, w["min"][0]), (w["max"][0], 0.91)):
+                cards["lod2"] += box_faces((x0, 1.07, 0.0), (x1, 2.23, 0.055), ("-z", "-y"))
+            cards["lod2"] += box_faces((w["min"][0] - 0.04, 1.07, 0.0), (w["max"][0] + 0.04, 1.15, 0.06), ("-z", "-x", "+x"))
+        if part == "wall-hearth":
+            # The hearth in the room: a stone block with the fireplace's mouth, its firebox dark to the back.
+            inner = [p for p in points if p[2] < TRIMS["back"] - 0.05]
+            hx0, hx1, hz0, _ = rect(inner)
+            hy1 = max(p[1] for p in inner)
+            soot = [(lambda q: (q.x, q.z, -q.y))(o.matrix_world @ o.data.vertices[v].co) for o in sources for poly in o.data.polygons
+                    if o.data.materials[poly.material_index].name.startswith("outpost-soot") for v in poly.vertices]
+            mouth = (min(p[0] for p in soot), max(p[0] for p in soot), min(p[1] for p in soot), max(p[1] for p in soot))
+            firebox = TRIMS["back"] - 0.01
+            hearth = plane_with_holes(hx0, hx1, 0, hy1, hz0, [mouth], -1)
+            hearth += box_faces((hx0, 0, hz0), (hx1, hy1, TRIMS["back"]), ("-z", "+z", "-y"))
+            hearth += reveals(mouth, hz0, firebox)
+            hearth.append(oriented([(mouth[0], mouth[2], firebox), (mouth[1], mouth[2], firebox), (mouth[1], mouth[3], firebox), (mouth[0], mouth[3], firebox)], (0, 0, -1)))
+            cards["lod3"] += hearth
+            # lod2 adds the mantel over the mouth, the hearthstone before it and the frame on the room's side.
+            cards["lod2"] += hearth + box_faces((mouth[0] - 0.15, mouth[3] + 0.05, hz0 - 0.06), (mouth[1] + 0.15, mouth[3] + 0.2, hz0), ("+z",))
+            cards["lod2"] += box_faces((mouth[0] - 0.3, 0, hz0 - 0.4), (mouth[1] + 0.3, 0.06, hz0), ("+z", "-y"))
+            room = [(hx0, hx1, 0, hy1)]
+            cards["lod2"] += strips(lo[0], hi[0], *TRIMS["rail"], TRIMS["back"] - 0.04, TRIMS["back"], room, ("+z", "-x", "+x"))
+            cards["lod2"] += strips(lo[0], hi[0], *TRIMS["plate"], TRIMS["back"] - 0.04, TRIMS["back"], room, ("+z", "-x", "+x", "+y"))
+    elif part in ("gable", "gable-wide"):
+        apex = hi[1]
+        for level in ("lod2", "lod3"):
+            z = 0.0 if level == "lod3" else TRIMS["plaster"]
+            base = WALL_TOP
+            faces = [oriented([(lo[0], base, z), (hi[0], base, z), (0, apex, z)], (0, 0, 1)),
+                     oriented([(lo[0], base, TRIMS["back"]), (hi[0], base, TRIMS["back"]), (0, apex, TRIMS["back"])], (0, 0, -1))]
+            for s in (1, -1):
+                edge = s * hi[0]
+                faces.append(oriented([(edge, base, TRIMS["back"]), (edge, base, z), (0, apex, z), (0, apex, TRIMS["back"])], (s, 1, 0)))
+            faces += box_faces((lo[0], base - 0.02, TRIMS["back"]), (hi[0], base, z), ("-x", "+x", "+y", "-z", "+z"))
+            if level == "lod2":
+                tan = (apex - base) / hi[0]
+                for s in (1, -1):   # the rafters along both roof edges, proud of the plaster
+                    edge, inner = s * hi[0], s * (hi[0] - 0.2)
+                    faces.append(oriented([(edge, base, 0), (inner, base, 0), (0, apex - 0.2 * tan, 0), (0, apex, 0)], (0, 0, 1)))
+                    faces.append(oriented([(inner, base, z), (inner, base, 0), (0, apex - 0.2 * tan, 0), (0, apex - 0.2 * tan, z)], (-s, -1, 0)))
+                collar = base + 0.55 * (apex - base)
+                half = hi[0] * (1 - 0.55) - 0.15
+                faces += box_faces((-half, collar - 0.16, z), (half, collar, 0), ("-z", "-x", "+x"))
+                faces += box_faces((-0.08, collar, z), (0.08, apex - 0.2, 0), ("-z", "-y", "+y"))
+            cards[level] = faces
+    elif part in ROOFED:
+        roof = info.get("roof") or {"span": SPAN if "wide" not in part else WIDE_SPAN, "pitchDegrees": 30.0, "wallTop": WALL_TOP}
+        eave = max(abs(p[2]) for p in points)
+        eave_top = max(p[1] for p in points if abs(p[2]) > eave - 0.06)
+        for level in ("lod2", "lod3"):
+            cards[level] = roof_card(level, lo[0], hi[0], roof, eave, eave_top, lo[1], hi[1], outer_end=part.endswith("verge"))
+    elif part == "chimney":
+        def ring(y0, y1):
+            ps = [p for p in points if y0 <= p[1] <= y1]
+            return rect(ps)
+        foot, breast, stack = ring(0, 0.3), ring(0.55, 2.5), ring(hi[1] - 0.6, hi[1])
+        def frustum(r0, y0, r1, y1, top):
+            corners = lambda r, y: [(r[0], y, r[2]), (r[1], y, r[2]), (r[1], y, r[3]), (r[0], y, r[3])]
+            a, b = corners(r0, y0), corners(r1, y1)
+            centre = ((r0[0] + r0[1] + r1[0] + r1[1]) / 4, (r0[2] + r0[3] + r1[2] + r1[3]) / 4)
+            faces = []
+            for i in range(4):
+                j = (i + 1) % 4
+                mid = ((a[i][0] + a[j][0]) / 2 - centre[0], 0, (a[i][2] + a[j][2]) / 2 - centre[1])
+                faces.append(oriented([a[i], a[j], b[j], b[i]], mid))
+            if top:
+                faces.append(oriented(b, (0, 1, 0)))
+            return faces
+        cards["lod3"] = frustum(foot, 0.0, stack, hi[1], True)
+        cards["lod2"] = (frustum(foot, 0.0, foot, 0.5, True) + frustum(breast, 0.5, breast, 2.5, False)
+                         + frustum(breast, 2.5, stack, 3.0, False) + frustum(stack, 3.0, stack, hi[1], True))
+    elif part == "door":
+        b = info["leafBounds"]
+        cards["lod2"] = box_faces(b["min"], (b["max"][0], b["max"][1], 0.03))
+    elif part == "corner":
+        cards["lod2"] = box_faces(lo, hi, ("-y",))
+    return cards
+
+
+def far_object(name, faces, collection):
+    """A mesh object of ``faces`` (glTF points), one material slot, its UVs laid later."""
+    bm = bmesh.new()
+    bm.loops.layers.uv.new("UVMap")
+    for points in faces:
+        bm.faces.new([bm.verts.new(to_blender(p)) for p in points])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    return obj
+
+
+def build_far_levels(collection):
+    """Every authored module variant's far cards (``far_cards``) on one ``FAR_TEXTURE`` page: each card unwrapped,
+    all packed together, each baked (Cycles, the albedo) from its own module's LOD0. Returns the roots, one per card,
+    named ``far|<part>|<variant>|<level>``, and their observations."""
+    cards = []
+    for part in AUTHORED:
+        for roof in (ROOFS if part in ROOFED else ("shingle",)):
+            variant = "default" if roof == "shingle" else roof
+            root, info = build(part, collection, roof=roof)
+            bpy.context.view_layer.update()
+            sources = [o for o in root.children_recursive if o.type == "MESH"]
+            for level, faces in sorted(far_cards(part, info, sources).items()):
+                cards.append((part, variant, level, far_object(f"outpost.{part}@{variant}.{level}.mesh", faces, collection), sources))
+
+    image = bpy.data.images.new("outpost-far-color", FAR_TEXTURE, FAR_TEXTURE, alpha=False)
+    image.generated_color = FAR_DARK + (1.0,)
+    image.colorspace_settings.name = "sRGB"
+    mat = bpy.data.materials.new("outpost-far")
+    mat.use_nodes = True
+    mat.use_backface_culling = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = 0.95
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nodes.active = tex
+    objects = [card[3] for card in cards]
+    for obj in objects:
+        obj.data.materials.append(mat)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.004, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.uv.pack_islands(margin=0.004)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 4
+    scene.cycles.seed = 0
+    for part, variant, level, obj, sources in cards:
+        bpy.ops.object.select_all(action="DESELECT")
+        for source in sources:
+            source.select_set(True)
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, use_selected_to_active=True, cage_extrusion=0.3,
+                            max_ray_distance=0.6, margin=2, use_clear=False, target="IMAGE_TEXTURES")
+    image.file_format = "PNG"
+    image.pack()
+
+    for obj in list(collection.objects):
+        if obj not in objects:
+            bpy.data.objects.remove(obj)
+    roots, observations = [], []
+    for part, variant, level, obj, _ in cards:
+        obj.data.set_sharp_from_angle(angle=SHARP_ANGLE)
+        root = bpy.data.objects.new(f"far|{part}|{variant}|{level}", None)
+        collection.objects.link(root)
+        obj.parent = root
+        roots.append(root)
+        observations.append({"part": part, "variant": variant, "level": level, "triangles": sum(len(p.vertices) - 2 for p in obj.data.polygons)})
+    return roots, observations
 
 
 # ---------------------------------------------------------------- entry points
@@ -920,8 +1520,11 @@ def build(part, collection, location=(0, 0, 0), roof="shingle", yaw=0.0, wear=0.
     if not 0 <= wear <= 1:
         raise ValueError("outpost wear must be in [0, 1]")
     WEAR = float(wear)
-    root, info = load_module(part, collection)
-    dress([root] + list(root.children_recursive), roof if part in ROOFED else "shingle")
+    if part in SCRIPTED:
+        root, info = footing(part, collection)
+    else:
+        root, info = load_module(part, collection)
+        dress([root] + list(root.children_recursive), roof if part in ROOFED else "shingle")
     course_stone([root] + list(root.children_recursive), part)
     if part in ROOFED:
         roof_tiles([root] + list(root.children_recursive))
@@ -950,12 +1553,12 @@ def validate(arguments, inputs):
     wear = arguments.get("wear", 0)
     if isinstance(wear, bool) or not isinstance(wear, (int, float)) or not 0 <= wear <= 1:
         raise ValueError("outpost wear must be a number in [0, 1]")
-    if arguments["part"] not in PARTS + (WEAR_MASKS,):
-        raise ValueError(f"outpost part must be one of {', '.join(PARTS + (WEAR_MASKS,))}")
-    if arguments["part"] == WEAR_MASKS and "wear" in arguments:
-        raise ValueError("the outpost wear masks take no wear")
-    if "roof" in arguments and (arguments["part"] not in ROOFED or arguments["roof"] not in ROOFS):
-        raise ValueError("outpost roof applies to roof modules only and must be shingle or slate")
+    if arguments["part"] not in PARTS + IMPOSTORS + (WEAR_MASKS, FAR):
+        raise ValueError(f"outpost part must be one of {', '.join(PARTS + IMPOSTORS + (WEAR_MASKS, FAR))}")
+    if arguments["part"] in IMPOSTORS + (WEAR_MASKS, FAR) and "wear" in arguments:
+        raise ValueError("the outpost wear masks, far levels and impostors take no wear")
+    if "roof" in arguments and (arguments["part"] not in ROOFED + IMPOSTORS or arguments["roof"] not in ROOFS):
+        raise ValueError("outpost roof applies to roof modules and impostors only and must be shingle or slate")
     if set(inputs) != {"common", "kit"}:
         raise ValueError("outpost recipe takes exactly the inputs 'common' (kit_common.py) and 'kit' (outpost-kit.blend)")
 
@@ -978,7 +1581,22 @@ def generate(output_path, arguments, inputs):
             export_normals=True, export_vertex_color="NONE", export_animations=False, export_skins=False,
             export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
         return {"recipe": "outpost-kit-v1", "part": part, "textures": list(WEAR_TEXTURES)}
-    root, info = build(part, bpy.context.scene.collection, roof=roof, wear=wear)
+    if part == FAR:
+        roots, cards = build_far_levels(bpy.context.scene.collection)
+        bpy.ops.object.select_all(action="DESELECT")
+        for root in roots:
+            root.select_set(True)
+            for child in root.children:
+                child.select_set(True)
+        bpy.ops.export_scene.gltf(
+            filepath=output_path, export_format="GLB", use_selection=True, export_yup=True, export_texcoords=True,
+            export_normals=True, export_tangents=False, export_vertex_color="NONE", export_animations=False, export_skins=False,
+            export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
+        return {"recipe": "outpost-kit-v1", "part": part, "texture": FAR_TEXTURE, "cards": cards}
+    if part in IMPOSTORS:
+        root, info = build_impostor(part.removeprefix("impostor-"), roof, bpy.context.scene.collection)
+    else:
+        root, info = build(part, bpy.context.scene.collection, roof=roof, wear=wear)
     objects = [root] + list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
@@ -993,7 +1611,7 @@ def generate(output_path, arguments, inputs):
         export_yup=True, export_texcoords=True, export_normals=True, export_tangents=True,
         export_vertex_color="NONE", export_animations=False, export_skins=False, export_morph=False,
         export_cameras=False, export_lights=False, export_extras=False)
-    result = {"recipe": "outpost-kit-v1", "part": part, "roofMaterial": roof if part in ROOFED else "none", "wear": wear, "unit": "meter",
+    result = {"recipe": "outpost-kit-v1", "part": part, "roofMaterial": roof if part in ROOFED + IMPOSTORS else "none", "wear": wear, "unit": "meter",
               "axes": "right-handed-y-up", "origin": "module-base-center", "facing": "+Z", "triangleCount": triangles,
               "bounds": bounds, **info}
     if part == "wall":
