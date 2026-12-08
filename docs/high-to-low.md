@@ -237,5 +237,5 @@ The sheets' metrics are in [`review/high-to-low/greyhaven.nature.rock-stratified
 ## Open questions
 
 - **A second UV set.** render-engine samples every map through `TEXCOORD_0`. A piece whose colour is a tiling scan at full resolution (the crag modules, the fortress's walls, the outpost's plaster and shingles) would have to bake that colour into its unique UVs at about 1 cm per texel. That loses the scan's close-up detail. Alternatively, render-engine (and three-lighting) could read the object-space map through `TEXCOORD_1`, and the colour could keep tiling on `TEXCOORD_0`. Slice 2 should pick one before slices 4 and 5. Rocks and props can bake their colour, as they do now.
-- **Declaring the space.** glTF has no field for a normal map's space, so a kit's descriptor has to say which materials' maps are object space. Slice 2 fixes the field.
+- **Declaring the space.** glTF has no field for a normal map's space, so a kit's descriptor has to say which materials' maps are object space. Slice 2 fixes the field. The baked levels of [#1024](levels-of-detail.md#baked-levels) mark the material itself (`extras.normalMapSpace: "object"`) and list the levels in the descriptor (`lodBake`).
 - **`farm-structures`** should leave #1029's slice 5 (see [Not in the program](#not-in-the-program)).
