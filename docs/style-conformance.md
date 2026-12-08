@@ -6,7 +6,7 @@
 bun scripts/style-conformance.ts --cache <dir> --fetch   # writes review/style-conformance/
 ```
 
-`--fetch` downloads each rolling release's tar (`gh release download <release> --pattern '*.tar'`) into `<dir>/<release>/` and unpacks it beside; without it the check reads what is already there. `--releases a,b` limits the run, `--thresholds <json>` scores with another data file and `--out` writes elsewhere. Every `releases/<name>.json` is in scope except the ones the thresholds exclude. The check is read-only: it holds one entry's LOD0 document at a time and decodes one albedo at a time at a small mip level. The full run (843 entries in 58 releases) took about 4 minutes and peaked at 330 MB.
+`--fetch` brings each rolling release's tar into `<dir>/<release>/` (`gh release download`, again whenever its SHA-256 differs from the live asset's digest) and unpacks it beside; without it the check reads what is already there. `--releases a,b` limits the run, `--thresholds <json>` scores with another data file and `--out` writes elsewhere. Every `releases/<name>.json` is in scope except the ones the thresholds exclude. The check is read-only: it holds one entry's LOD0 document at a time and decodes one albedo at a time at a small mip level. The full run (879 entries in 58 releases) took about 4 minutes and peaked at about 330 MB.
 
 ## Output
 
@@ -44,9 +44,9 @@ Every number and rule lives in one data file, [`src/style-conformance-greyhaven.
 
 ## First run (2026-12-08)
 
-843 entries in 58 releases (752 in Greyhaven scope). The [report](../review/style-conformance/report.md) has the ranking; in short:
+879 entries in 58 releases (788 in Greyhaven scope, 50 releases). The [report](../review/style-conformance/report.md) has the ranking; in short:
 
 - **Stone too warm or saturated:** the crag, limestone-rock and shrine kits' stone sits above the guide's "never saturated" stone (chroma above 0.035 on most of the surface), and the crag outcrops, limestone outcrops and shrine pieces are also over their triangle budgets without full chains.
-- **Speckle:** the procedural grass, the pines' needles and the terrain's grass and path carry most of their contrast as fine detail.
+- **Speckle:** the procedural grass, the pines' needles (sapling, litter) and the terrain's grass and path carry most of their contrast as fine detail.
 - **Flat-coloured props:** settlement props (pottery, beehive skeps, loom) and the farm structures (pure-white walls) use saturated or extreme flat colours without normal maps or levels.
-- **Levels:** creatures and characters have no levels (the #960 slices for creatures and characters), and most static kits miss lod3 and the declared `lodChain`.
+- **Levels:** creatures and characters have no levels (the #960 slices for creatures and characters), and most static kits miss lod3 and the declared `lodChain`. The shrine kit's altar, shells and silt drift still ship one level each.

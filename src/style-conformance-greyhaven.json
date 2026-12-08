@@ -3,14 +3,14 @@
   "direction": "Greyhaven art direction (mmorpg docs/ART_DIRECTION.md, Atlas 6.3.i1727, mmorpg #1727 / PR #1733)",
   "note": "Every number the style conformance check (#994, docs/style-conformance.md) scores with. Tune here; the check reads nothing else. Rules are regular expressions; the first matching rule wins.",
   "scope": {
-    "note": "Releases scored against the whole direction, only on geometry, texture limits and levels (geometryOnly: other games' kits), or not at all (excluded: no meshes, or another game's sprites). Entries whose key matches skip (collision meshes, clip libraries, the outpost kit's wear-mask carrier) and entries without triangles are not scored.",
+    "note": "Releases scored against the whole direction, only on geometry, texture limits and levels (geometryOnly: other games' kits), or not at all (excluded: no meshes, or another game's sprites). Entries whose key matches skip (collision meshes, clip libraries, the outpost kit's wear-mask carrier and its layouts' far impostors, which are baked pictures of whole buildings rather than pieces) and entries without triangles are not scored.",
     "excluded": {
       "combat-sounds": "audio only",
       "maps-shortbread": "map tiles, no meshes",
       "combat-effects": "arpg's sprites",
       "zoo-effects": "the zoo's sprites"
     },
-    "skip": "[./](collision|clips|wear-masks)$",
+    "skip": "[./](collision|clips|wear-masks|impostor-[a-z0-9-]+)$",
     "geometryOnly": {
       "shooter-arena": "shooter",
       "shooter-combat-robot": "shooter",

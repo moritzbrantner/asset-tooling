@@ -2,7 +2,7 @@
 // direction (palette and values, albedo speckle, LOD0 triangles against the class budget, KTX2 texture limits, the
 // #960 LOD chain and normal maps) and writes a ranked scorecard (JSON + Markdown with albedo thumbnails).
 //   bun scripts/style-conformance.ts --cache <dir> [--fetch] [--out <dir>] [--releases a,b] [--thresholds <json>] [--thumbnails N]
-// --fetch downloads each rolling release's tar (gh release download) into <cache>/<release>/ and unpacks it to
+// --fetch brings each rolling release's tar up to date (gh release download when its digest changed) in <cache>/<release>/, unpacked to
 // <cache>/<release>/bundle; without it the check reads what is there. Read-only on the bundles. One entry's LOD0
 // document is in memory at a time, and each albedo is decoded alone at a small mip level (KTX2 through three's Basis
 // transcoder, PNG through ffmpeg as image.decode does), so memory stays bounded however many kits there are.
@@ -41,25 +41,40 @@ function run(command: string, args: string[]) {
   return result.stdout;
 }
 
-/** Downloads `release`'s tar into `<cache>/<release>/` when missing and unpacks it into `bundle/`. Returns the tar's SHA-256. */
+async function fileSha256(file: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of Bun.file(file).stream()) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+/**
+ * Brings `<cache>/<release>/` to the live release's tar when `download` (re-downloading it when its SHA-256 differs
+ * from the live asset's digest) and unpacks it into `bundle/` whenever the tar changed. Returns the tar's SHA-256.
+ */
 async function fetchRelease(cache: string, release: string, download: boolean): Promise<{ dir: string; tar: string; sha256: string } | null> {
-  const dir = path.join(cache, release);
+  const dir = path.join(cache, release), bundle = path.join(dir, "bundle"), stamp = path.join(dir, "bundle.sha256");
   if (download) {
     await mkdir(dir, { recursive: true });
-    run("gh", ["release", "download", release, "--repo", TOOLING_REPO, "--pattern", "*.tar", "--dir", dir, "--skip-existing"]);
+    const assets = JSON.parse(run("gh", ["release", "view", release, "--repo", TOOLING_REPO, "--json", "assets"])).assets as { name: string; digest?: string }[];
+    const live = assets.find((asset) => asset.name.endsWith(".tar"));
+    if (!live) return null;
+    const local = path.join(dir, live.name);
+    if (!existsSync(local) || `sha256:${await fileSha256(local)}` !== live.digest) {
+      for (const name of (await readdir(dir)).filter((name) => name.endsWith(".tar"))) await rm(path.join(dir, name));
+      run("gh", ["release", "download", release, "--repo", TOOLING_REPO, "--pattern", live.name, "--dir", dir, "--clobber"]);
+    }
   }
   if (!existsSync(dir)) return null;
   const tar = (await readdir(dir)).find((name) => name.endsWith(".tar"));
   if (!tar) return null;
-  const bundle = path.join(dir, "bundle");
-  if (!existsSync(path.join(bundle, "manifest.json"))) {
+  const sha256 = await fileSha256(path.join(dir, tar));
+  if (!existsSync(path.join(bundle, "manifest.json")) || !existsSync(stamp) || (await readFile(stamp, "utf8")) !== sha256) {
     await rm(bundle, { recursive: true, force: true });
     await mkdir(bundle, { recursive: true });
     run("tar", ["xf", path.join(dir, tar), "-C", bundle]);
+    await writeFile(stamp, sha256);
   }
-  const hash = createHash("sha256");
-  for await (const chunk of Bun.file(path.join(dir, tar)).stream()) hash.update(chunk);
-  return { dir: bundle, tar, sha256: hash.digest("hex") };
+  return { dir: bundle, tar, sha256 };
 }
 
 /** `key -> lodChain` from every descriptor in the bundle (kit descriptors nest `{key, lodChain}` anywhere). */
