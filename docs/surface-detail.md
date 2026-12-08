@@ -31,9 +31,36 @@ render-engine samples the detail at `TEXCOORD_0 × uv_scale`, so the scale depen
 
 ## Masks
 
-A mask is per vertex, in `COLOR_0`'s alpha: render-engine's `SurfaceMask::VertexColor(Channel::A)`, three-lighting's `'vertexColor.a'`. Alpha is free on opaque materials, and render-engine's vertex colour tints only RGB. `writeVertexMasks` writes it from each piece's own positions, so every level of a piece agrees: `base`, plus `ground` within `reach` metres of the piece's lowest point (damp feet), plus `patch` where an object-space noise of `patchMetres` is high. It varies over metres; the shader's facing term and the normal maps add the fine shape. A material without a mask keeps alpha 1.
+A mask is per vertex, in `COLOR_0`'s alpha: render-engine's `SurfaceMask::VertexColor(Channel::A)`, three-lighting's `'vertexColor.a'`. Alpha is free on opaque materials, and render-engine's vertex colour tints only RGB. `writeVertexMasks` writes it from each level's own positions and creases. A material without a mask keeps alpha 1.
 
-`RUIN_MOSS_MASK` is `{ base 0.3, ground 0.45, reach 1.2 m, patch 0.7, patchMetres 1.2 }`. Moss is `GREYHAVEN_MOSS`: a muted olive between the guide's olive and sap green (linear `0.07, 0.10, 0.035`), on ledges, broken tops and tilted faces (`facing 0.35`, `softness 0.25`) rather than only flat tops, flattening the relief under it by 0.6. `SOAKED` mirrors render-engine's `Wetness::SOAKED` by a mask; a shore line (`WetHeight`) is the consumer's, since only it knows the water level.
+Moss grows in clumps, never as a sheet. The first masks (a 0.3 floor everywhere plus a 1.2 m band at each piece's own foot) covered short and stacked pieces whole: column drums, plinths and the sealed tomb's lid went evenly green in mmorpg (#1749's review). The mask is now `clump × cluster × where`:
+
+- `clump`: object-space noise of `clumpMetres` (0.45 m) above `clumpThreshold`, a narrow step, so a vertex is mostly in a clump or out of it;
+- `cluster`: a coarser noise of `clusterMetres` (1.8 m), so clumps gather on parts of a piece and leave the rest bare;
+- `where`: `open` (0.35) on open faces, plus `edge` (0.6) at creases (edges, corners and the joints between blocks: positions whose faces turn by more than about 25°), plus `ground` (0.6) in the damp band at the foot.
+
+An open face therefore never passes about a third of full moss, and full clumps sit at edges, corners and the foot. A kit does not know the ground a piece will stand on, so the band is `min(reach, groundShare × height)`: the lower quarter of a tall piece, up to 1.2 m. It fades out on short pieces (none under `shortHeight` 1 m, all from `tallHeight` 2.5 m), and a short piece also takes half the open term, so drums, lids and caps keep only sparse clumps at their edges.
+
+`mossCoverage` measures it with the geometric normal: the moss factor's mean over the surface, and the share of up-facing area whose factor is above 0.5. On the shipped pieces, upright, that share is 0–29 % (the obelisk), and 0–36 % for a piece lying on its side (a fallen broken column). Before the change it was 46–100 %. The kit suites fail a piece above 40 %.
+
+| Piece | Tops mossed, before | After (upright) | After (lying) |
+| --- | --- | --- | --- |
+| monuments column drum | 46 % | 13 % | 17 % |
+| monuments broken column | 74 % | 16 % | 36 % |
+| monuments sealed mausoleum (the tomb lid) | 92 % | 7 % | 9 % |
+| monuments memorial wall | 94 % | 6 % | 2 % |
+| monuments obelisk | 90 % | 29 % | 21 % |
+| shrine pillar-broken | 100 % | 1 % | |
+| shrine floor | 100 % | 1 % | |
+| shrine altar | 98 % | 0 % | |
+
+![Before and after: the sealed tomb's lid](../review/surface-detail/moss-lid.jpg)
+![Before and after: a broken pillar's plinth](../review/surface-detail/moss-pillar-broken.jpg)
+![Before and after: column drums, one fallen](../review/surface-detail/moss-drum.jpg)
+
+The rest of the green on the drums and plinths is the monuments' baked albedo moss, which this leaves unchanged.
+
+`RUIN_MOSS_MASK` holds those numbers. Moss is `GREYHAVEN_MOSS`: a muted olive between the guide's olive and sap green (linear `0.07, 0.10, 0.035`), on ledges, broken tops and tilted faces (`facing 0.35`, `softness 0.25`) rather than only flat tops, flattening the relief under it by 0.6. `SOAKED` mirrors render-engine's `Wetness::SOAKED` by a mask; a shore line (`WetHeight`) is the consumer's, since only it knows the water level.
 
 ## Descriptor fields
 

@@ -66,7 +66,7 @@ Every silhouette meets the solid floor of 0.9 at its switch; the lowest is 0.94.
 
 ## Surface detail
 
-For render-engine's detail normals and moss (#1007, [surface detail](surface-detail.md)) every page names the shared `stone-coursed` detail map (strength 0.7, the ruins' `monument-ruin` 0.85) and Greyhaven moss in the descriptor's top-level `surfaceDetail`, and every piece its own `uvScale` in its entry's `surfaceDetail`, since the pieces' texel densities differ (column drum 8.3, walk-in mausoleum 70.5 repeats per UV unit). Every level carries the moss mask in `COLOR_0`'s alpha (`RUIN_MOSS_MASK`: damp feet and patches); RGB stays white. The fields are additive, so the descriptor stays `monuments-descriptor-v1`.
+For render-engine's detail normals and moss (#1007, [surface detail](surface-detail.md)) every page names the shared `stone-coursed` detail map (strength 0.7, the ruins' `monument-ruin` 0.85) and Greyhaven moss in the descriptor's top-level `surfaceDetail`, and every piece its own `uvScale` in its entry's `surfaceDetail`, since the pieces' texel densities differ (column drum 8.3, walk-in mausoleum 70.5 repeats per UV unit). Every level carries the moss mask in `COLOR_0`'s alpha (`RUIN_MOSS_MASK`: clumps at edges, corners and the lower quarter of tall pieces, never a sheet; [masks](surface-detail.md#masks)); RGB stays white. The fields are additive, so the descriptor stays `monuments-descriptor-v1`.
 
 ## Edit
 
