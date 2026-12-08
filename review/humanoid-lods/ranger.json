@@ -1,0 +1,246 @@
+{
+  "composition": "ranger",
+  "figure": "male",
+  "distances": [
+    {
+      "label": "a-near",
+      "distance": 3.5
+    },
+    {
+      "label": "b-switchlod1",
+      "distance": 14.86
+    },
+    {
+      "label": "c-switchlod2",
+      "distance": 34.67
+    },
+    {
+      "label": "d-switchlod3",
+      "distance": 69.34
+    }
+  ],
+  "metrics": {
+    "a-near": {
+      "cropPixels": [
+        840,
+        1080
+      ],
+      "distanceM": 3.5,
+      "lod1": {
+        "meanColourDiff": 1.09,
+        "silhouetteIoU": 0.9956
+      },
+      "lod2": {
+        "meanColourDiff": 6.48,
+        "silhouetteIoU": 0.9543
+      },
+      "lod3": {
+        "meanColourDiff": 11.79,
+        "silhouetteIoU": 0.9231
+      }
+    },
+    "b-switchlod1": {
+      "cropPixels": [
+        206,
+        284
+      ],
+      "distanceM": 14.86,
+      "lod1": {
+        "meanColourDiff": 0.85,
+        "silhouetteIoU": 0.9947
+      },
+      "lod2": {
+        "meanColourDiff": 4.25,
+        "silhouetteIoU": 0.9534
+      },
+      "lod3": {
+        "meanColourDiff": 7.42,
+        "silhouetteIoU": 0.9229
+      }
+    },
+    "c-switchlod2": {
+      "cropPixels": [
+        97,
+        129
+      ],
+      "distanceM": 34.67,
+      "lod1": {
+        "meanColourDiff": 0.68,
+        "silhouetteIoU": 0.9987
+      },
+      "lod2": {
+        "meanColourDiff": 3.27,
+        "silhouetteIoU": 0.9452
+      },
+      "lod3": {
+        "meanColourDiff": 6,
+        "silhouetteIoU": 0.9129
+      }
+    },
+    "d-switchlod3": {
+      "cropPixels": [
+        57,
+        71
+      ],
+      "distanceM": 69.34,
+      "lod1": {
+        "meanColourDiff": 0.6,
+        "silhouetteIoU": 1
+      },
+      "lod2": {
+        "meanColourDiff": 2.61,
+        "silhouetteIoU": 0.9592
+      },
+      "lod3": {
+        "meanColourDiff": 5.52,
+        "silhouetteIoU": 0.9235
+      }
+    }
+  },
+  "pokes": [
+    {
+      "level": "lod1",
+      "fromM": 14.86,
+      "garments": {
+        "ranger.hood": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 2
+        },
+        "ranger.tunic": {
+          "maxPokeM": 0.0005,
+          "maxPokePx": 0.04,
+          "poked": 0,
+          "samples": 367
+        },
+        "ranger.pauldron": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.bracers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.belts": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    },
+    {
+      "level": "lod2",
+      "fromM": 34.67,
+      "garments": {
+        "ranger.hood": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 2
+        },
+        "ranger.tunic": {
+          "maxPokeM": 0.013,
+          "maxPokePx": 0.43,
+          "poked": 0,
+          "samples": 226
+        },
+        "ranger.pauldron": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.bracers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.belts": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    },
+    {
+      "level": "lod3",
+      "fromM": 69.34,
+      "garments": {
+        "ranger.hood": {
+          "maxPokeM": 0.0011,
+          "maxPokePx": 0.02,
+          "poked": 0,
+          "samples": 2
+        },
+        "ranger.tunic": {
+          "maxPokeM": 0.0193,
+          "maxPokePx": 0.32,
+          "poked": 0,
+          "samples": 117
+        },
+        "ranger.pauldron": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.bracers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.belts": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "ranger.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    }
+  ]
+}

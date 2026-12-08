@@ -103,6 +103,10 @@ The facial customization (#854, 2026-12-01) brings the man to 38 materials (the 
 The woman's (#855, 2026-12-01) brings her to 16 materials, 13.7 MB of texture memory and a 40.2 MB download; her budget is raised to 17 materials, 15 MB and 42 MB. Her review is [`review/humanoid-bodies/faces-female/`](../review/humanoid-bodies/faces-female/), the same sheets and videos: her eight preset faces with her long hair and buns and the garment library's plate helm and hood, the game-camera line-ups, every control, the complexion and the turntable, sweep and talk-and-walk videos. Her bust, glute and other physique controls, builds and heights are as before; the garment library fits her unchanged because no face control moves the cranium, ears or neck.
 
 
+## Levels of detail
+
+Each body release carries its levels beside the downloads ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): `<key>.<variant>.lods.gltf` (scenes `lod1` to `lod3`) reads the variant's own `.bin` for its vertex data and `<key>.<variant>.lods.bin` for its index-only levels, and `<release>.lods.json` holds each variant's measured chain and its triangles per body region and level. See [levels of detail](levels-of-detail.md#humanoid-pieces).
+
 ## Dressing a body
 
 A body wears garment meshes from the [humanoid garment library](humanoid-clothing.md) (mmorpg#1338): one rig, shared clips, and garments as three independent axes, a mesh, a texture per material zone and a colour per zone. What a character wears names one of each; the assets hold no outfits.

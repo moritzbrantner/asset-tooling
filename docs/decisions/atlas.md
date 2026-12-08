@@ -138,6 +138,12 @@ The dressed male Ranger as both mmorpg clients draw it (the generic male body wi
 
 The Ranger is decomposable: the male body and each of the seven Ranger garments get their own levels on the shared humanoid rig, each its own Production Studio candidate under its existing release identity (`humanoid.body.male`, `humanoid-clothing.ranger.<garment>.male`), reviewed and approved separately, so any loot combination reuses them. Each part keeps its skin weights, morph targets (face, build), sockets and joint-local frames, and reaches the `LOD_RATIOS` (about 50 % and 20 %) on its own. A garment's levels must hold over every level of the body: no gaps (hems and region cuts stay locked) and no poke-through at the switch distances, with recorded pose-deformation evidence per part and for the composed look. There are no welded duplicates and no prebuilt per-outfit combinations; composing parts belongs to the consumer and to the studio viewer ([moenarch-games/mmorpg#1541](https://github.com/moenarch-games/mmorpg/issues/1541)).
 
+#### Decision 1.4.i995 — Every humanoid piece ships a kit LOD chain
+
+**Approved by owner:** 2026-12-08, style rollout step 2 on [#995](https://github.com/moritzbrantner/asset-tooling/issues/995). **Supersedes** Decision 1.4.2 for the generic bodies and the garment library; extends Decision 1.4.4 from the Ranger's parts to every piece, under the kit LOD policy (#960) instead of `LOD_RATIOS`.
+
+Both generic bodies and every garment variant of the garment library ship index-only, deformation-aware `lod1`–`lod3` (about 50, 25 and 10 %, each at most half the level before) in their own rolling releases, with a measured `kit-lod-chain-v1` chain each, so any equipped composition assembles its distance levels from its pieces: one rig, shared clips, garments as data, no prebuilt outfits. LOD0 stays byte for byte as published; the levels only add index data that reads LOD0's vertex buffer. Every piece of a figure declares the figure's bounding sphere, so a dressed figure switches as a whole. Skin, morph targets, sockets and clips are LOD0's on every level and no level changes gameplay geometry. The Ranger pilot's Production Studio candidates (Decision 1.4.4) stay as they are; the hair kits and the socket-worn items keep their own decisions.
+
 ## 2. Character inspection and editing
 
 ### 2.1. Asset workbench

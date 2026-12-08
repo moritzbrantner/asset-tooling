@@ -238,7 +238,8 @@ export function checkLodChainDocuments(chain: LodChain, documents: Record<string
     if (triangles !== level.triangles) problems.push(`${level.level}: declares ${level.triangles} triangles, the mesh has ${triangles}`);
     if (lod0 && hasColour(lod0) && !hasColour(document)) problems.push(`${level.level}: a primitive without COLOR_0, which lod0 has`);
     if (!chain.rig) continue;
-    const joints = document.getRoot().listSkins().flatMap((skin) => skin.listJoints().map((joint) => joint.getName()));
+    // A piece skinned per mesh (the generic body, one skin per region) shares the joints: count each once.
+    const joints = [...new Set(document.getRoot().listSkins().flatMap((skin) => skin.listJoints().map((joint) => joint.getName())))];
     if (joints.length !== chain.rig.joints) problems.push(`${level.level}: ${joints.length} skin joints, not the rig's ${chain.rig.joints}`);
     const nodes = new Set(document.getRoot().listNodes().map((node) => node.getName()));
     for (const socket of chain.rig.sockets) if (!nodes.has(socket)) problems.push(`${level.level}: socket '${socket}' is missing`);

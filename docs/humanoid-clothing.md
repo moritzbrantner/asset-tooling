@@ -162,7 +162,11 @@ The descriptor's `palette` lists named linear RGB tints: undyed and linen, the p
 
 ## Descriptor
 
-The `humanoid-clothing-descriptor` attachment (schema `humanoid-garment-library-v1`, on `humanoid-clothing.ranger.hood/male`) lists `rig`, `fits`, `regions`, `uv`, `tint`, `zones` (`{ id, family, tint, material, label }`), `families` (each with its entry and texture order), `textures`, `palette` and `meshes` (each with `entry`, `slot`, `forcesOff`, `source`, `zones` (`{ id, family, tint, material }`) and per variant its `figure`, `nodes`, `hides`, `triangles`, `zoneTriangles` and `morphs`).
+The `humanoid-clothing-descriptor` attachment (schema `humanoid-garment-library-v1`, on `humanoid-clothing.ranger.hood/male`) lists `rig`, `fits`, `regions`, `uv`, `tint`, `zones` (`{ id, family, tint, material, label }`), `families` (each with its entry and texture order), `textures`, `palette` and `meshes` (each with `entry`, `slot`, `forcesOff`, `source`, `zones` (`{ id, family, tint, material }`) and per variant its `figure`, `nodes`, `hides`, `triangles`, `zoneTriangles`, `morphs`, `lodChain` and `lods`), and `lodPolicy`.
+
+## Levels of detail
+
+Every garment variant (`<figure>`) has a levels entry `<figure>.lods` beside it ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): one glTF whose scenes `lod1`, `lod2` and `lod3` draw the garment's index-only levels over LOD0's own vertex buffer, which it shares with the LOD0 entry, so the kit adds only index data and LOD0 is unchanged. The variant's `lodChain` (kit-lod-chain-v1, the figure's bounding sphere) and `lods` give each level's triangles, switch, tiers and measured silhouette, and the descriptor's `lodPolicy.levels` says how to draw them. See [levels of detail](levels-of-detail.md#humanoid-pieces) for the recipe and the numbers.
 
 ## How it is built
 
