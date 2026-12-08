@@ -37,10 +37,14 @@ export const TREES_DESCRIPTOR_ATTACHMENT = "greyhaven-trees-descriptor";
 /** The catalogued CC0 Quaternius bark the furrowed bark cell is made from. */
 export const TREES_BARK_SOURCE = "quaternius.stylized-nature-megakit-standard.bark-normaltree-png";
 /**
- * Full-detail triangle ceiling: greyhaven-nature's broadleaf (7,217), which the game already had to push to far
- * levels sooner (mmorpg's TREE_MIN_SCREEN_SIZES). These trees stay well below it.
+ * Full-detail triangle budget per piece (#1015). A grown crown is bark down to twigs plus a few thousand twig-cluster
+ * cards with no opaque core behind them, so the big trees rise from 4.5k to about 8k triangles; each piece stays
+ * within the kit standard's hero-object guide (about 9,000) and its individuals within their piece's budget. lod1
+ * is about a quarter of full detail, close to the old trees' lod1, and lod2 is a hull.
  */
-export const TREE_TRIANGLES = 7200;
+export const TREE_TRIANGLES: Record<TreePiece, number> = {
+  oak: 9000, "oak-young": 4200, beech: 9000, "beech-young": 4200, birch: 6000, alder: 6500, "dead-oak": 1000, sapling: 800,
+};
 /**
  * Where LOD0 and lod1 end, in metres at the reference FOV: greyhaven-nature's tree distances (#534), as the issue asks,
  * the same for every piece. Both are past the kit standard's 60 m and 180 m floors.
@@ -49,15 +53,14 @@ export const TREE_LOD_DISTANCES = NATURE_LOD_DISTANCES.tree;
 
 export const treeKey = (piece: TreePiece, individual = 1) => `${TREES_KEY_PREFIX}.${piece}${individual === 1 ? "" : `-${individual}`}`;
 
-export function createTreeSpec({ piece, individual = 1, level, scriptSha256, bushesSha256, lodSha256, barkSha256, blenderVersion }: {
-  piece: TreePiece; individual?: number; level: number; scriptSha256: string; bushesSha256: string; lodSha256: string; barkSha256: string; blenderVersion: string;
+export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lodSha256, barkSha256, blenderVersion }: {
+  piece: TreePiece; individual?: number; level: number; scriptSha256: string; lodSha256: string; barkSha256: string; blenderVersion: string;
 }) {
   if (!TREE_INDIVIDUAL_NUMBERS.includes(individual)) throw new Error(`tree individual must be 1..${TREE_INDIVIDUALS}`);
   return blenderScriptSpec({
     assetId: treeKey(piece, individual),
     inputs: {
       script: { path: "greyhaven_trees.py", sha256: scriptSha256 },
-      bushes: { path: "woodland_bushes.py", sha256: bushesSha256 },
       lod: { path: "nature_lod.py", sha256: lodSha256 },
       bark: { path: "bark.png", sha256: barkSha256 },
     },
@@ -71,7 +74,6 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const source = await readBlenderRecipeSource("greyhaven_trees.py");
-  const bushes = await readBlenderRecipeSource("woodland_bushes.py");
   const lod = await readBlenderRecipeSource("nature_lod.py");
   const sources = JSON.parse(await readFile(path.join(ROOT, "catalog/sources.json"), "utf8"));
   const providers = JSON.parse(await readFile(path.join(ROOT, "catalog/providers.json"), "utf8"));
@@ -79,8 +81,8 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
   const catalog = createAssetCatalog({ providers: providers.providers, sources: sources.sources });
   const barkAsset = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: TREES_BARK_SOURCE, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
   const barkBytes = new Uint8Array(await resolveAssetObject(root, barkAsset));
-  const files = { "greyhaven_trees.py": source.bytes, "woodland_bushes.py": bushes.bytes, "nature_lod.py": lod.bytes, "bark.png": barkBytes };
-  const hashes = { scriptSha256: source.sha256, bushesSha256: bushes.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(barkBytes) };
+  const files = { "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": barkBytes };
+  const hashes = { scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(barkBytes) };
 
   const built: Built[] = [];
   for (const piece of TREE_PIECES) {
@@ -147,7 +149,6 @@ export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: 
     lineage: {
       recipe: {
         script: "adapters/blender/greyhaven_trees.py", sha256: source.sha256,
-        bushes: { script: "adapters/blender/woodland_bushes.py", sha256: bushes.sha256 },
         lod: { script: "adapters/blender/nature_lod.py", sha256: lod.sha256 }, blenderVersion: source.blenderVersion,
       },
       sources: { bark: { id: TREES_BARK_SOURCE, license: "CC0-1.0", asset: barkAsset } },
