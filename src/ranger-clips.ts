@@ -3,7 +3,8 @@
 import { ARCHERY_PRESETS } from "./archery-recipes.js";
 import { WEAPON_PRESETS } from "./weapon-recipes.js";
 import { rideArguments } from "./mounts.js";
-import { readJointLimits } from "./humanoid-joint-limits.js";
+import { readJointLimits, type LimitOptions } from "./humanoid-joint-limits.js";
+import { TRUNK_CAPSULES } from "./combat-clip-checks.js";
 
 type Json = Record<string, any>;
 
@@ -427,7 +428,7 @@ function nameOnly(id: string, script: string, clips: readonly string[], extra: (
 const pickKeys = (source: Json, keys: string[]) => Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]));
 const socketAt = (socket: ClipFamilyContext["socket"]) => (id: string) => { const { joint, translation, rotation } = socket(id); return { joint, translation, rotation }; };
 
-/** #918: the arms' joint limits the strike and crossbow recipes solve inside (assets/descriptors/humanoid.ranger.joint-limits.json). */
+/** #918: the arms' joint limits the strike, crossbow and (#988) ready recipes solve inside (assets/descriptors/humanoid.ranger.joint-limits.json). */
 export const ARM_LIMITED_JOINTS = ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r"] as const;
 function armLimits() {
   const table = readJointLimits();
@@ -753,6 +754,8 @@ export const RANGER_CLIP_FAMILIES: readonly ClipFamily[] = [
           weapon: at("hand_r.weapon"), offhand: at("hand_l.weapon"), shield: at("hand_l.shield"), staff: at("hand_r.staff"), staffLeft: at("hand_l.staff"),
           bow: at("hand_l.bow"), hipL: at("hip_l.stowed"), hipR: at("hip_r.stowed"), back: at("back.stowed"), backBow: at("back.bow.stowed"),
         },
+        // #988: the two-handed families solve their arms inside the limits, as the strikes do.
+        limits: armLimits(),
       };
     },
     clip: (name, family) => {
@@ -873,3 +876,31 @@ function moveFamily(id: string, clips: readonly string[]): ClipFamily {
     },
   };
 }
+
+/**
+ * #988: the two-handed families' clips, whose right arm stays out of the trunk: the strike and ready recipes keep it out
+ * as they author them (their `TRUNK`), and the build as it limits the joints of the others (`rangerLimitOptions`).
+ */
+export const RANGER_TRUNK_CLEAR_PREFIXES = ["Spear_", "Staff_", "TwoHand_"] as const;
+
+/**
+ * #988: how the build limits clip `name` beyond the joint limits table (src/humanoid-joint-limits.ts `LimitOptions`): a
+ * two-handed clip's right arm stays out of the trunk (`TRUNK_CAPSULES`, a centimetre clear, a centimetre inside weighing
+ * 10 degrees past a limit). Not the strikes: their recipe already weighs the trunk against the limits without moving
+ * the weapon, and trading limits for the trunk here would leave more for the clamp, which turns the weapon off its
+ * path. Undefined for other clips.
+ */
+export function rangerLimitOptions(name: string): LimitOptions | undefined {
+  if (!RANGER_TRUNK_CLEAR_PREFIXES.some((prefix) => name.startsWith(prefix)) || RANGER_STRIKE_CLIPS.includes(name)) return undefined;
+  return { trunk: { roots: ["upperarm_r"], capsules: TRUNK_CAPSULES, margin: .01, degreesPerCentimetre: 10 } };
+}
+/**
+ * #988: the two-handed clips whose right arm still reaches into the male Ranger's trunk where the joint limits leave no
+ * clear arm without moving the weapon (measured on the recipes' output; as shipped in brackets): `Spear_Jump_Strike` 5.2
+ * cm (5.2), `TwoHand_Swing_C` 5.4 (6.1), `Staff_Strike_C` 3.0 (4.1), `Staff_Jump_Strike` 1.4 (1.6), `Spear_Guard_Loop`
+ * 0.7 (0.7, the spear guard every spear clip starts and ends in), `TwoHand_Swing_B` 0.5 (8.9). The Ranger build test
+ * reports them and holds every other two-handed clip out of the trunk.
+ */
+export const RANGER_ARM_REPORTED_CLIPS: readonly string[] = [
+  "Spear_Guard_Loop", "Spear_Jump_Strike", "Staff_Jump_Strike", "Staff_Strike_C", "TwoHand_Swing_B", "TwoHand_Swing_C",
+];

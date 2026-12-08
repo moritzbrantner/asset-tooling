@@ -1090,35 +1090,35 @@
   "parts": {
     "humanoid-clothing.ranger.belts.male": {
       "candidate": "humanoid-clothing.ranger.belts.male/candidate.json",
-      "manifestSha256": "85628ac7c2e62e80e36eef737423c2bd6459de5aa7060448207743a085ba1eac"
+      "manifestSha256": "e698dedc55ff4dcb77898298c2ca07b1cff11d991a28d7e8a47f78a79024357d"
     },
     "humanoid-clothing.ranger.boots.male": {
       "candidate": "humanoid-clothing.ranger.boots.male/candidate.json",
-      "manifestSha256": "01770b0eab5e58e323f061fef51753f61caf573332e40925a34eff14b3e5d2c4"
+      "manifestSha256": "3683d58a11da5455f2f557b7fc006e860aa47fb07c09dea85eef620df3a20c81"
     },
     "humanoid-clothing.ranger.bracers.male": {
       "candidate": "humanoid-clothing.ranger.bracers.male/candidate.json",
-      "manifestSha256": "cf6f6ed7e08fcde9a0933e25200cc834f40379839d529421c874bf365f6fccab"
+      "manifestSha256": "af741f3f31e5c8caadc0a504cd2e4e0f9fa897e0f29bd2a93a438c7723365369"
     },
     "humanoid-clothing.ranger.hood.male": {
       "candidate": "humanoid-clothing.ranger.hood.male/candidate.json",
-      "manifestSha256": "d6c3378621217cf1c3ebcb61e444c07a184303ac7166fd011a012710f360947b"
+      "manifestSha256": "b06f640d8ff353e4c4b7acde2c889efd3e05de58fa17829cb1c4ea9468c338ec"
     },
     "humanoid-clothing.ranger.pauldron.male": {
       "candidate": "humanoid-clothing.ranger.pauldron.male/candidate.json",
-      "manifestSha256": "293684bffd1e193465d99a7c036dbadbf59711ac15dcff00cd037c6ba6602c44"
+      "manifestSha256": "ebc08d2e57110270d4de13a36b3c43f62a2c2376fbeba59044978faf7bf20f65"
     },
     "humanoid-clothing.ranger.trousers.male": {
       "candidate": "humanoid-clothing.ranger.trousers.male/candidate.json",
-      "manifestSha256": "e152064b8ec786abd7c84e5184d703b4d33f07f01b1291c0c8f43011e1f0c873"
+      "manifestSha256": "c3194682e3bf85e4aa0b30f03481ae92aa6d6dea9a9ecfa52da7b0a3110ab2da"
     },
     "humanoid-clothing.ranger.tunic.male": {
       "candidate": "humanoid-clothing.ranger.tunic.male/candidate.json",
-      "manifestSha256": "2982b790e38033b1848e198644d0c9d1e0c720cfb36b3f0e9f400fb33638665a"
+      "manifestSha256": "e67832340a2baa14b1246c2bd9bcce043b060cd8358907d608d1ec6407c3c462"
     },
     "humanoid.body.male": {
       "candidate": "humanoid.body.male/candidate.json",
-      "manifestSha256": "e6ac463feba79cb92cd6cdf7f273f513227cd080df9076f9287b25b3efbd9c9e"
+      "manifestSha256": "041cb9d09735f066c777c1f9a312029f74997d7fc38c53dc2676f6252d864b63"
     }
   },
   "poseDeformation": {

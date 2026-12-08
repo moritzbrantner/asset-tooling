@@ -212,7 +212,7 @@
       }
     ],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "8407664559600bfe3b807ae76181df038b5a98a9"
+    "revision": "954ca2972bc800b03c38b45df7cbafef33d94a3d"
   },
   "profile": {
     "config": {
@@ -391,7 +391,7 @@
     },
     {
       "path": "src/humanoid-joint-limits.ts",
-      "sha256": "a0ba18d35b8048e784c953081b8a6c92913f732c5fb2dc40a54d51ef1e0353cd"
+      "sha256": "f516a2fea311e8e11b5c25a9d8cad21d332d0f83cac7f5c4a515595f33d939cc"
     }
   ],
   "review": {
@@ -480,7 +480,7 @@
     {
       "mediaType": "application/json",
       "role": "garment-descriptor",
-      "sha256": "d86d62475150e69045442cda0203e248c19d2b203a1c84c3c841dd9d572417d1"
+      "sha256": "22e79be4c9626043280ebe453c81b11a44c19c52b5c7e0621b4363a8aede7642"
     },
     {
       "mediaType": "model/gltf+json",
