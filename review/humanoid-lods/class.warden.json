@@ -1,0 +1,264 @@
+{
+  "composition": "class.warden",
+  "figure": "male",
+  "distances": [
+    {
+      "label": "a-near",
+      "distance": 3.5
+    },
+    {
+      "label": "b-switchlod1",
+      "distance": 14.86
+    },
+    {
+      "label": "c-switchlod2",
+      "distance": 34.67
+    },
+    {
+      "label": "d-switchlod3",
+      "distance": 69.34
+    }
+  ],
+  "metrics": {
+    "a-near": {
+      "cropPixels": [
+        840,
+        1080
+      ],
+      "distanceM": 3.5,
+      "lod1": {
+        "meanColourDiff": 3.12,
+        "silhouetteIoU": 0.9946
+      },
+      "lod2": {
+        "meanColourDiff": 7.3,
+        "silhouetteIoU": 0.9866
+      },
+      "lod3": {
+        "meanColourDiff": 14.6,
+        "silhouetteIoU": 0.9447
+      }
+    },
+    "b-switchlod1": {
+      "cropPixels": [
+        206,
+        283
+      ],
+      "distanceM": 14.86,
+      "lod1": {
+        "meanColourDiff": 2.67,
+        "silhouetteIoU": 0.9953
+      },
+      "lod2": {
+        "meanColourDiff": 5.48,
+        "silhouetteIoU": 0.9889
+      },
+      "lod3": {
+        "meanColourDiff": 10.1,
+        "silhouetteIoU": 0.9519
+      }
+    },
+    "c-switchlod2": {
+      "cropPixels": [
+        97,
+        129
+      ],
+      "distanceM": 34.67,
+      "lod1": {
+        "meanColourDiff": 2.26,
+        "silhouetteIoU": 1
+      },
+      "lod2": {
+        "meanColourDiff": 4.28,
+        "silhouetteIoU": 0.9963
+      },
+      "lod3": {
+        "meanColourDiff": 7.89,
+        "silhouetteIoU": 0.952
+      }
+    },
+    "d-switchlod3": {
+      "cropPixels": [
+        57,
+        71
+      ],
+      "distanceM": 69.34,
+      "lod1": {
+        "meanColourDiff": 1.87,
+        "silhouetteIoU": 1
+      },
+      "lod2": {
+        "meanColourDiff": 3.5,
+        "silhouetteIoU": 0.995
+      },
+      "lod3": {
+        "meanColourDiff": 6.34,
+        "silhouetteIoU": 0.9409
+      }
+    }
+  },
+  "pokes": [
+    {
+      "level": "lod1",
+      "fromM": 14.86,
+      "garments": {
+        "plate.helm": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 588
+        },
+        "plate.cuirass": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 65
+        },
+        "tabard": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.pauldrons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.vambraces": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.gauntlets": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.legs": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.sabatons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    },
+    {
+      "level": "lod2",
+      "fromM": 34.67,
+      "garments": {
+        "plate.helm": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 285
+        },
+        "plate.cuirass": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 43
+        },
+        "tabard": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.pauldrons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.vambraces": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.gauntlets": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.legs": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.sabatons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    },
+    {
+      "level": "lod3",
+      "fromM": 69.34,
+      "garments": {
+        "plate.helm": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 86
+        },
+        "plate.cuirass": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 41
+        },
+        "tabard": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.pauldrons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.vambraces": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.gauntlets": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.legs": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "plate.sabatons": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    }
+  ]
+}

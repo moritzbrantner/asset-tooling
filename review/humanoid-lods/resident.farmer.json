@@ -1,0 +1,210 @@
+{
+  "composition": "resident.farmer",
+  "figure": "male",
+  "distances": [
+    {
+      "label": "a-near",
+      "distance": 3.5
+    },
+    {
+      "label": "b-switchlod1",
+      "distance": 14.86
+    },
+    {
+      "label": "c-switchlod2",
+      "distance": 34.67
+    },
+    {
+      "label": "d-switchlod3",
+      "distance": 69.34
+    }
+  ],
+  "metrics": {
+    "a-near": {
+      "cropPixels": [
+        841,
+        1080
+      ],
+      "distanceM": 3.5,
+      "lod1": {
+        "meanColourDiff": 2.49,
+        "silhouetteIoU": 0.996
+      },
+      "lod2": {
+        "meanColourDiff": 4.66,
+        "silhouetteIoU": 0.9867
+      },
+      "lod3": {
+        "meanColourDiff": 9.32,
+        "silhouetteIoU": 0.9583
+      }
+    },
+    "b-switchlod1": {
+      "cropPixels": [
+        206,
+        280
+      ],
+      "distanceM": 14.86,
+      "lod1": {
+        "meanColourDiff": 2.23,
+        "silhouetteIoU": 0.9963
+      },
+      "lod2": {
+        "meanColourDiff": 3.93,
+        "silhouetteIoU": 0.9873
+      },
+      "lod3": {
+        "meanColourDiff": 6.77,
+        "silhouetteIoU": 0.9578
+      }
+    },
+    "c-switchlod2": {
+      "cropPixels": [
+        97,
+        127
+      ],
+      "distanceM": 34.67,
+      "lod1": {
+        "meanColourDiff": 2.13,
+        "silhouetteIoU": 0.9989
+      },
+      "lod2": {
+        "meanColourDiff": 3.6,
+        "silhouetteIoU": 0.9888
+      },
+      "lod3": {
+        "meanColourDiff": 5.85,
+        "silhouetteIoU": 0.9687
+      }
+    },
+    "d-switchlod3": {
+      "cropPixels": [
+        57,
+        71
+      ],
+      "distanceM": 69.34,
+      "lod1": {
+        "meanColourDiff": 2.35,
+        "silhouetteIoU": 0.9955
+      },
+      "lod2": {
+        "meanColourDiff": 3.73,
+        "silhouetteIoU": 0.9864
+      },
+      "lod3": {
+        "meanColourDiff": 5.54,
+        "silhouetteIoU": 0.9641
+      }
+    }
+  },
+  "pokes": [
+    {
+      "level": "lod1",
+      "fromM": 14.86,
+      "garments": {
+        "hat.straw": {
+          "maxPokeM": 0.0003,
+          "maxPokePx": 0.02,
+          "poked": 0,
+          "samples": 289
+        },
+        "commoner.tunic.long": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 221
+        },
+        "belt.rope": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    },
+    {
+      "level": "lod2",
+      "fromM": 34.67,
+      "garments": {
+        "hat.straw": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 142
+        },
+        "commoner.tunic.long": {
+          "maxPokeM": 0.0007,
+          "maxPokePx": 0.02,
+          "poked": 0,
+          "samples": 110
+        },
+        "belt.rope": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    },
+    {
+      "level": "lod3",
+      "fromM": 69.34,
+      "garments": {
+        "hat.straw": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 24
+        },
+        "commoner.tunic.long": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 23
+        },
+        "belt.rope": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.trousers": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        },
+        "peasant.boots": {
+          "maxPokeM": 0,
+          "maxPokePx": 0,
+          "poked": 0,
+          "samples": 0
+        }
+      }
+    }
+  ]
+}
