@@ -21,7 +21,7 @@ import pLimit from "p-limit";
 import { mkdir } from "node:fs/promises";
 import { Document, NodeIO, type Primitive } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
-import { prune } from "@gltf-transform/functions";
+import { cloneDocument, prune } from "@gltf-transform/functions";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { blenderScriptSpec, runBlenderRecipe } from "../src/blender-recipe-run.js";
@@ -35,7 +35,7 @@ import type { AssetRef } from "../src/operations.js";
 import { RANGER_FIGURES, RANGER_PEASANT_OUTFITS, type RangerFigure } from "../src/ranger-figure.js";
 import { cachedImageDecode, cachedImageEncodePng } from "./cached-operations.ts";
 import { reshapeGarment, type GarmentReshape } from "./garment-reshape.ts";
-import { bodySurface, budgetPiece, garmentLevels, HUMANOID_LOD_POLICY, humanoidIo, humanoidLevelsVariant, pieceLodFields, type BodySurface, type PieceBudget } from "./humanoid-lods.ts";
+import { bodySurface, budgetPiece, garmentLevels, HUMANOID_BUDGET_KEEP_PART_TRIANGLES, HUMANOID_LOD_POLICY, humanoidIo, humanoidLevelsVariant, pieceLodFields, type BodySurface, type PieceBudget } from "./humanoid-lods.ts";
 import { CLOTHING_FIGURES, CLOTHING_JOINT_COUNT, clothingSources, garmentDocument, keyedGarments, orderedRegions, single } from "./clothing-fit.ts";
 import {
   CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_LOD0_TRIANGLES, HUMANOID_FIGURE_BUDGETS, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
@@ -180,6 +180,23 @@ export function cleanZones<Zone extends string>(positions: ArrayLike<number>, in
   return out;
 }
 
+/**
+ * Whether every mesh node's zones are clean as shipped: `cleanZones` over its faces (each primitive's material is its
+ * zone) changes nothing, as the library's check of a cut mesh asks.
+ */
+export function zonesClean(document: Document) {
+  return document.getRoot().listNodes().filter((node) => node.getMesh()).every((node) => {
+    const positions: number[] = [], indices: number[] = [], zones: string[] = [];
+    for (const primitive of node.getMesh()!.listPrimitives()) {
+      const base = positions.length / 3, list = primitive.getIndices()!.getArray()!;
+      positions.push(...primitive.getAttribute("POSITION")!.getArray()!);
+      for (let k = 0; k < list.length; k += 1) indices.push(base + list[k]!);
+      for (let t = 0; t < list.length / 3; t += 1) zones.push(primitive.getMaterial()!.getName());
+    }
+    return cleanZones(positions, indices, zones).every((zone, t) => zone === zones[t]);
+  });
+}
+
 /** Splits a primitive into one primitive per zone of its faces (`zones`, one per triangle), each with its zone's material. */
 function splitZones(document: Document, primitive: Primitive, zones: readonly GarmentFamily[], materials: ReadonlyMap<GarmentFamily, ReturnType<Document["createMaterial"]>>) {
   const indices = primitive.getIndices()!, list = indices.getArray()!;
@@ -259,7 +276,9 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
     }
     for (const mesh of GARMENT_MESHES) {
       log(`${figure}: cut ${mesh.id}`);
-      const { document, nodes } = await garmentDocument(root, keyed, mesh.meshes[figure], { keepAttributes: isModelled(mesh) });
+      const cut = await garmentDocument(root, keyed, mesh.meshes[figure], { keepAttributes: isModelled(mesh) });
+      let document = cut.document;
+      const nodes = cut.nodes;
       // A garment mesh carries no textures: each zone is one material named after it, whose texture is the item's.
       const materials = new Map(GARMENT_ZONES.map(({ id, family }) => [id, document.createMaterial(id).setBaseColorFactor([1, 1, 1, 1])
         .setMetallicFactor(family === "metal" ? 1 : 0).setRoughnessFactor(family === "metal" ? .45 : .85)] as const));
@@ -295,8 +314,23 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
         for (const row of reshapeGarment(document, reshape)) log(`${figure}: ${mesh.id}: ${row.note}: ${row.parts} parts, -${row.removed} +${row.added} triangles, ${row.moved} vertices moved`);
         recount();
       }
-      // #1003: the full-detail budget. What the recipe or the cut leaves over the mesh's ceiling is simplified.
-      const budget = await budgetPiece(document, GARMENT_LOD0_TRIANGLES[mesh.id]);
+      // #1003: the full-detail budget. What the recipe or the cut leaves over the mesh's ceiling is simplified. A cut
+      // mesh's zones come from its painting, cleaned (`cleanZones`); simplifying can shrink a zone island under what that
+      // cleaning keeps, so a cut mesh is simplified again with larger loose parts (its zone islands) kept whole until its
+      // zones stay clean, and left as cut if they never do.
+      const pristine = cloneDocument(document), ceiling = GARMENT_LOD0_TRIANGLES[mesh.id];
+      let budget: PieceBudget | undefined;
+      for (const keepPartTriangles of isModelled(mesh) ? [HUMANOID_BUDGET_KEEP_PART_TRIANGLES] : [HUMANOID_BUDGET_KEEP_PART_TRIANGLES, 96, 384]) {
+        const trial = cloneDocument(pristine);
+        const result = await budgetPiece(trial, ceiling, { keepPartTriangles });
+        if (isModelled(mesh) || zonesClean(trial)) { document = trial; budget = result; break; }
+        log(`${figure}: ${mesh.id}: zone islands under ${keepPartTriangles + 1} triangles would not stay clean; kept whole up to more`);
+      }
+      if (!budget) {
+        document = pristine;
+        const authored = document.getRoot().listMeshes().flatMap((entry) => entry.listPrimitives()).reduce((sum, primitive) => sum + primitive.getIndices()!.getCount() / 3, 0);
+        budget = { budget: ceiling, authored, triangles: authored, errorM: 0 };
+      }
       log(`${figure}: ${mesh.id}: ${budget.authored} triangles authored, ${budget.triangles} kept (budget ${budget.budget}${budget.triangles > budget.budget ? ", over: the recipe must give up more" : ""}, error ${(budget.errorM * 1000).toFixed(1)} mm)`);
       if (budget.triangles !== budget.authored) recount();
       for (const material of document.getRoot().listMaterials()) if (!material.listParents().some((parent) => parent.propertyType === "Primitive")) material.dispose();
