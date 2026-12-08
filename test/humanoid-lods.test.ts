@@ -10,7 +10,8 @@ import { exportAssetBundle, GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleGltf }
 import { storeAssetObject } from "../src/asset-store.ts";
 import { indexOnlyLevelsGlb, indexOnlyLevelsGltf, unpackGlb } from "../src/gltf-index-levels.ts";
 import { LOD_LEVEL_SHARES } from "../src/kit-lod-policy.ts";
-import { bodySurface, garmentDrop, HUMANOID_LOD4_MAX_SHARE, humanoidPieceLevels, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
+import { bodySurface, budgetPiece, garmentDrop, HUMANOID_LOD4_MAX_SHARE, humanoidPieceLevels, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
+import { GARMENT_LOD0_TRIANGLES, GARMENT_MESHES, HUMANOID_FIGURE_BUDGETS } from "../scripts/humanoid-clothing-library.ts";
 import { simplifierReady } from "../scripts/skinned-lod.ts";
 
 await simplifierReady();
@@ -160,4 +161,48 @@ test("a level that leaves a primitive no triangle leaves it out and names the LO
   assert.deepEqual(lod1.extras.lod0Primitives, [0]);
   assert.equal(json.meshes.some((mesh: { name: string }) => mesh.name === "limb.lod2"), false);
   assert.deepEqual(json.scenes[1].nodes.map((index: number) => json.nodes[index].name), ["Armature"], "no mesh node where nothing is left");
+});
+
+test("a piece over its full-detail budget is simplified to it and compacted; its skin, UVs and morph target stay per vertex", async () => {
+  const { document } = await limb();
+  const kept = await budgetPiece(document, 300);
+  assert.equal(kept.authored, 768);
+  assert.ok(kept.triangles <= 300 && kept.triangles > 100, `${kept.triangles}`);
+  const primitive = document.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+  const count = primitive.getAttribute("POSITION")!.getCount();
+  assert.ok(count < 400, "unused vertices are compacted away");
+  for (const semantic of ["NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"]) assert.equal(primitive.getAttribute(semantic)!.getCount(), count, semantic);
+  assert.equal(primitive.listTargets()[0]!.getAttribute("POSITION")!.getCount(), count);
+  assert.equal(primitive.getIndices()!.getCount() / 3, kept.triangles);
+  assert.ok([...primitive.getIndices()!.getArray()!].every((index) => index < count));
+  // Within the budget, a piece is left as it is.
+  const { document: small } = await limb();
+  assert.deepEqual(await budgetPiece(small, 1000), { budget: 1000, authored: 768, triangles: 768, errorM: 0 });
+});
+
+test("every garment mesh has a full-detail ceiling, and the plate and the Ranger stay near a player's budget", () => {
+  for (const mesh of GARMENT_MESHES) assert.ok(GARMENT_LOD0_TRIANGLES[mesh.id] > 0, mesh.id);
+  // The man's body without the regions the outfit hides (#1001's report): the head and neck under plate, head and hands under the Ranger.
+  const warden = 4630 + ["plate.helm", "plate.cuirass", "tabard", "plate.pauldrons", "plate.vambraces", "plate.gauntlets", "plate.legs", "plate.sabatons"]
+    .reduce((sum, id) => sum + GARMENT_LOD0_TRIANGLES[id as keyof typeof GARMENT_LOD0_TRIANGLES], 0);
+  const ranger = 7976 + ["ranger.hood", "ranger.tunic", "ranger.pauldron", "ranger.bracers", "ranger.belts", "ranger.trousers", "ranger.boots"]
+    .reduce((sum, id) => sum + GARMENT_LOD0_TRIANGLES[id as keyof typeof GARMENT_LOD0_TRIANGLES], 0);
+  for (const total of [warden, ranger]) assert.ok(Math.abs(total - HUMANOID_FIGURE_BUDGETS.player) <= 0.05 * HUMANOID_FIGURE_BUDGETS.player, `${total}`);
+});
+
+test("the budget compacts zones split from one primitive (shared accessors and morph targets) each on its own", async () => {
+  const { document } = await limb();
+  const mesh = document.getRoot().listMeshes()[0]!, first = mesh.listPrimitives()[0]!, indices = first.getIndices()!.getArray()!;
+  const second = first.clone();
+  mesh.addPrimitive(second);
+  const half = Math.floor(indices.length / 6) * 3, buffer = document.getRoot().listBuffers()[0]!;
+  first.setIndices(document.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices.slice(0, half))).setBuffer(buffer));
+  second.setIndices(document.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices.slice(half))).setBuffer(buffer));
+  await budgetPiece(document, 300);
+  for (const primitive of mesh.listPrimitives()) {
+    const count = primitive.getAttribute("POSITION")!.getCount(), delta = primitive.listTargets()[0]!.getAttribute("POSITION")!;
+    assert.equal(delta.getCount(), count);
+    assert.ok([...delta.getArray()!].every(Number.isFinite));
+    assert.ok([...primitive.getIndices()!.getArray()!].every((index) => index < count));
+  }
 });

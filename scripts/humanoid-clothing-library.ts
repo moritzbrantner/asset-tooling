@@ -224,6 +224,33 @@ function classPiece<const Id extends string, const Slot extends GarmentSlot, con
   return [{ id, label, slot, outfit: "class" as const, meshes: { male: [id] as const, female: [id] as const }, hides: { male: hides, female: hides },
     ...(forcesOff ? { forcesOff } : {}) }] as const;
 }
+/**
+ * The full-detail budgets (#1003, owner decision 2026-12-08): a dressed figure at LOD0, its body without the regions
+ * its garments hide plus every garment, is about 15k triangles for a player and about 8k for townsfolk and NPCs.
+ */
+export const HUMANOID_FIGURE_BUDGETS = { player: 15_000, townsfolk: 8_000 } as const;
+
+/**
+ * Each garment mesh's LOD0 ceiling, in triangles per variant (#1003), by slot, so any outfit of one piece per slot
+ * stays near the figure budgets: the Warden's plate (the body's head and neck, 4,630 triangles on the man, and eight
+ * pieces) and the Ranger (head and hands, 7,976) at about 15k, a townsperson's three to five garments at about 4k
+ * (the rest of the 8k is the body's head and hands, which the body release owns). The recipes are authored near these
+ * (adapters/blender/class_garments.py, commoner_garments.py); the build simplifies what is still over, and the cut
+ * Quaternius meshes, with scripts/humanoid-lods.ts `budgetPiece`.
+ */
+export const GARMENT_LOD0_TRIANGLES = {
+  "ranger.hood": 1000, "ranger.tunic": 1700, "ranger.pauldron": 700, "ranger.bracers": 700, "ranger.belts": 500, "ranger.trousers": 800, "ranger.boots": 1400,
+  "peasant.shirt": 1600, "peasant.trousers": 900, "peasant.boots": 800,
+  "commoner.shirt": 1200, "commoner.tunic.short": 1200, "commoner.tunic.long": 1400, "commoner.dress": 1800, "commoner.skirt": 900, "commoner.vest": 900,
+  "commoner.bodice": 900, "commoner.apron": 500, "commoner.coif": 600, "commoner.cap": 600,
+  "footwear.shoes": 600, "footwear.ankleboots": 700, "footwear.wraps": 1000, "footwear.sandals": 600,
+  "plate.helm": 1000, "plate.cuirass": 2400, "plate.pauldrons": 800, "plate.vambraces": 1000, "plate.gauntlets": 1100, "plate.legs": 1800, "plate.sabatons": 900,
+  tabard: 1200, robe: 1600, "robe.tattered": 1800, "sleeves.bell": 900, "sleeves.fitted": 900, "sleeves.tattered": 900,
+  mantle: 1000, "mantle.tattered": 1200, "mantle.leaves": 1600, hood: 1000, cowl: 1000, "circlet.antler": 800, jerkin: 1400, "wraps.forearm": 800,
+  "cape.shoulder": 800, belt: 600, "belt.sash": 600, "belt.rope": 400,
+  "hat.straw": 700, "helm.kettle": 900, "helm.ironcrest": 1000, "leather.apron": 1400,
+} as const satisfies Record<(typeof GARMENT_MESHES)[number]["id"], number>;
+
 /** The commoner meshes' recipe nodes, in recipe order. */
 export const COMMONER_MESHES = GARMENT_MESHES.filter((mesh) => mesh.outfit === "commoner").map(({ id }) => id);
 /** The class meshes' recipe nodes, in recipe order. */

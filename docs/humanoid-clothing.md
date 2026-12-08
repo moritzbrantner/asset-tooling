@@ -140,7 +140,7 @@ Every part of it is the `leather` zone, its stitching the `trim` zone (a linen t
 
   The Ranger and Peasant meshes have only the first three. Their zones come from the Quaternius painting under each face (`zoneOf` in [`scripts/humanoid-clothing-library.ts`](../scripts/humanoid-clothing-library.ts): the Ranger's greens and the Peasant's undyed linen are cloth, light unsaturated greys are metal, the browns leather, or cloth on a mesh whose browns are wool, the Peasant trousers), then cleaned up (`cleanZones` in [`scripts/build-humanoid-clothing.ts`](../scripts/build-humanoid-clothing.ts), #846): a stray face or two takes its neighbours' zone, a speck of up to eight faces next to one other zone joins it, and a small cloth island closed in by a plate or strap (the pauldron's painted leaf) becomes that plate or strap. Each variant reports its `zoneTriangles`.
 - **UVs:** `TEXCOORD_0` is in metres on the garment at rest. The outfit's UV islands are kept and each is scaled so its UV area equals its surface area, so a tileable texture has the same size on every garment: sample a texture at `TEXCOORD_0 / metresPerTile`.
-- **No levels of detail** yet (mmorpg#1338 d) and **no collision**: garments ride the character capsule.
+- **Levels of detail** (see [below](#levels-of-detail)) and **no collision**: garments ride the character capsule.
 
 ## Textures
 
@@ -166,7 +166,7 @@ The `humanoid-clothing-descriptor` attachment (schema `humanoid-garment-library-
 
 ## Levels of detail
 
-Every garment variant (`<figure>`) has a levels entry `<figure>.lods` beside it ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): one glTF whose scenes `lod1` to `lod4` and `impostor` (a skinned proxy, [#1002](https://github.com/moritzbrantner/asset-tooling/issues/1002)) draw the garment's index-only levels over LOD0's own vertex buffer, which it shares with the LOD0 entry, so the kit adds only index data and LOD0 is unchanged. The variant's `lodChain` (kit-lod-chain-v1, the figure's bounding sphere) and `lods` give each level's triangles, switch, tiers and measured silhouette, and the descriptor's `lodPolicy.levels` says how to draw them. See [levels of detail](levels-of-detail.md#humanoid-pieces) for the recipe and the numbers.
+Every garment variant (`<figure>`) has a levels entry `<figure>.lods` beside it ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): one glTF whose scenes `lod1` to `lod4` and `impostor` (a skinned proxy, [#1002](https://github.com/moritzbrantner/asset-tooling/issues/1002)) draw the garment's index-only levels over LOD0's own vertex buffer, which it shares with the LOD0 entry, so the kit adds only index data and the levels leave LOD0 as it is. The variant's `lodChain` (kit-lod-chain-v1, the figure's bounding sphere) and `lods` give each level's triangles, switch, tiers and measured silhouette, and the descriptor's `lodPolicy.levels` says how to draw them. See [levels of detail](levels-of-detail.md#humanoid-pieces) for the recipe and the numbers.
 
 ## How it is built
 

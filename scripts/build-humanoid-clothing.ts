@@ -13,7 +13,9 @@
 // - Colours: the palette in scripts/humanoid-clothing-library.ts.
 // - Levels of detail (#995): every garment variant also gets a `<figure>.lods` entry, its index-only lod1-lod3 over the
 //   shipped LOD0 (scripts/humanoid-lods.ts) sharing LOD0's vertex resource, and its measured kit-lod-chain-v1 chain in the
-//   descriptor. LOD0 is unchanged.
+//   descriptor, over LOD0 as shipped.
+// - Full-detail budgets (#1003): each garment mesh's LOD0 within its ceiling (GARMENT_LOD0_TRIANGLES), simplified and
+//   compacted after the cut where the recipe or the Quaternius mesh is still over it (scripts/humanoid-lods.ts budgetPiece).
 import path from "node:path";
 import pLimit from "p-limit";
 import { mkdir } from "node:fs/promises";
@@ -33,16 +35,16 @@ import type { AssetRef } from "../src/operations.js";
 import { RANGER_FIGURES, RANGER_PEASANT_OUTFITS, type RangerFigure } from "../src/ranger-figure.js";
 import { cachedImageDecode, cachedImageEncodePng } from "./cached-operations.ts";
 import { reshapeGarment, type GarmentReshape } from "./garment-reshape.ts";
-import { bodySurface, garmentLevels, HUMANOID_LOD_POLICY, humanoidIo, humanoidLevelsVariant, pieceLodFields, type BodySurface } from "./humanoid-lods.ts";
+import { bodySurface, budgetPiece, garmentLevels, HUMANOID_LOD_POLICY, humanoidIo, humanoidLevelsVariant, pieceLodFields, type BodySurface, type PieceBudget } from "./humanoid-lods.ts";
 import { CLOTHING_FIGURES, CLOTHING_JOINT_COUNT, clothingSources, garmentDocument, keyedGarments, orderedRegions, single } from "./clothing-fit.ts";
 import {
-  CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
+  CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_LOD0_TRIANGLES, HUMANOID_FIGURE_BUDGETS, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
   HUMANOID_CLOTHING_DESCRIPTOR_SCHEMA, HUMANOID_CLOTHING_RELEASE, HUMANOID_CLOTHING_TAR_NAME, OUTFIT_ATLASES, TEXTURE_SIZE, TEXTURES_VARIANT, familyTexturesKey,
   garmentMeshKey, zoneOf, type GarmentFamily, type GarmentZone,
 } from "./humanoid-clothing-library.ts";
 
 type Json = Record<string, any>;
-type Variant = { figure: RangerFigure; asset: AssetRef; nodes: string[]; zones: Record<string, number> };
+type Variant = { figure: RangerFigure; asset: AssetRef; nodes: string[]; zones: Record<string, number>; budget: PieceBudget };
 const toLinear = (c: number) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
 const toSrgb = (c: number) => (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055);
 const round4 = (value: number) => Math.round(value * 1e4) / 1e4 + 0;
@@ -280,8 +282,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
       }
       // Owner review edits on a cut outfit mesh (#913), on its zoned faces; the zones are counted again after them.
       const reshape = "reshape" in mesh ? (mesh.reshape as Partial<Record<RangerFigure, readonly GarmentReshape[]>>)[figure] : undefined;
-      if (reshape) {
-        for (const row of reshapeGarment(document, reshape)) log(`${figure}: ${mesh.id}: ${row.note}: ${row.parts} parts, -${row.removed} +${row.added} triangles, ${row.moved} vertices moved`);
+      const recount = () => {
         for (const zone of Object.keys(zones)) delete zones[zone];
         for (const primitive of document.getRoot().listMeshes().flatMap((entry) => entry.listPrimitives())) {
           const count = primitive.getIndices()!.getCount() / 3;
@@ -289,13 +290,21 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
           const zone = primitive.getMaterial()!.getName();
           zones[zone] = (zones[zone] ?? 0) + count;
         }
+      };
+      if (reshape) {
+        for (const row of reshapeGarment(document, reshape)) log(`${figure}: ${mesh.id}: ${row.note}: ${row.parts} parts, -${row.removed} +${row.added} triangles, ${row.moved} vertices moved`);
+        recount();
       }
+      // #1003: the full-detail budget. What the recipe or the cut leaves over the mesh's ceiling is simplified.
+      const budget = await budgetPiece(document, GARMENT_LOD0_TRIANGLES[mesh.id]);
+      log(`${figure}: ${mesh.id}: ${budget.authored} triangles authored, ${budget.triangles} kept (budget ${budget.budget}${budget.triangles > budget.budget ? ", over: the recipe must give up more" : ""}, error ${(budget.errorM * 1000).toFixed(1)} mm)`);
+      if (budget.triangles !== budget.authored) recount();
       for (const material of document.getRoot().listMaterials()) if (!material.listParents().some((parent) => parent.propertyType === "Primitive")) material.dispose();
       // Keep the UVs, which no texture in the mesh itself uses: the zones' textures are the item's.
       await document.transform(prune({ keepLeaves: true, keepAttributes: true }));
       const asset = (await storeAssetObject(root, { bytes: await io.writeBinary(document), kind: keyed.kind, mediaType: keyed.mediaType,
         metadata: { operation: "humanoid-garment-mesh-v1", mesh: mesh.id, figure, source: keyed.sha256 } })).asset;
-      variants.get(mesh.id)!.push({ figure, asset, nodes, zones });
+      variants.get(mesh.id)!.push({ figure, asset, nodes, zones, budget });
     }
     fits[figure] = { figure: CLOTHING_FIGURES[figure], body: RANGER_FIGURES[figure].body.path.split("/").pop(),
       outfits: [RANGER_FIGURES[figure].outfit.path.split("/").pop(), RANGER_PEASANT_OUTFITS[figure].path.split("/").pop()] };
@@ -359,7 +368,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   for (const asset of delivered.values()) documents.set(asset.sha256, await reader.readBinary(new Uint8Array(await resolveAssetObject(root, asset))));
 
   // #995: every garment variant's index-only levels over its shipped LOD0, as a `<figure>.lods` entry sharing LOD0's
-  // vertex resource, and its measured chain (scripts/humanoid-lods.ts). LOD0 itself is unchanged. Each variant's
+  // vertex resource, and its measured chain (scripts/humanoid-lods.ts); the levels leave LOD0 as it is. Each variant's
   // silhouettes are one single-threaded Cycles run at its switches' pixel sizes (up to 919 px since #1002), so they run
   // ASSET_TOOLING_JOBS at a time (default 3), as the masonry kit's recipes do; the results do not depend on the order.
   const levels = new Map<string, { asset: AssetRef; fields: Json }>();
@@ -411,13 +420,15 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
         id: mesh.id, entry: garmentMeshKey(mesh.id), label: mesh.label, slot: mesh.slot, forcesOff: "forcesOff" in mesh ? [...mesh.forcesOff] : [],
         source: mesh.outfit === "commoner" ? "adapters/blender/commoner_garments.py" : mesh.outfit === "class" ? "adapters/blender/class_garments.py" : `Quaternius ${mesh.outfit === "ranger" ? "Ranger" : "Peasant"} outfit`,
         zones: zones.map(({ id, family, tint }) => ({ id, family, tint, material: id })),
-        variants: list.map(({ figure, asset, nodes, zones: counts }) => {
+        triangleBudget: GARMENT_LOD0_TRIANGLES[mesh.id],
+        variants: list.map(({ figure, asset, nodes, zones: counts, budget }) => {
           const document = documents.get(shipped(asset).sha256)!;
-          return { variant: figure, figure: CLOTHING_FIGURES[figure], nodes, hides: orderedRegions(mesh.hides[figure]), triangles: triangles(document), zoneTriangles: counts, morphs: morphs(document),
+          return { variant: figure, figure: CLOTHING_FIGURES[figure], nodes, hides: orderedRegions(mesh.hides[figure]), triangles: triangles(document), authoredTriangles: budget.authored, zoneTriangles: counts, morphs: morphs(document),
             ...levels.get(`${mesh.id}/${figure}`)!.fields };
         }),
       };
     }),
+    budgets: { figures: HUMANOID_FIGURE_BUDGETS, rule: "Full detail (#1003): a dressed figure at LOD0, its body without the regions its garments hide plus every garment, is about `figures.player` triangles for a player and `figures.townsfolk` for townsfolk and NPCs. Each mesh's `triangleBudget` caps its variants' LOD0 (`triangles`); `authoredTriangles` is what its recipe or cut made before the build simplified the rest." },
     collision: "None: garments ride the figure's character capsule.",
     lodPolicy: HUMANOID_LOD_POLICY,
   };

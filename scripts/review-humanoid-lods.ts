@@ -1,4 +1,4 @@
-// Review renders of the humanoid levels of detail (#995) on three dressed figures, assembled from the pieces' own files
+// Review renders of the humanoid levels of detail (#995) on the report's dressed figures, assembled from the pieces' own files
 // as a client would: the body's level without the regions the garments hide, plus each garment's level, every piece at
 // the same level, posed by the body's idle clip.
 //   bun scripts/review-humanoid-lods.ts --body <body downloads with levels> --clips <humanoid.body.male.clips.base.glb>
@@ -7,9 +7,9 @@
 // The figures are the report compositions of scripts/humanoid-lod-chains.ts. Each one gets a contact sheet
 // <out>/<id>.jpg (scripts/review-ranger-lod-sheets.py): rows lod0-lod4 and the impostor, columns the true 1080p pixels
 // on the browser's 50 degree camera near (3.5 m) and where each level starts, plus each level's silhouette IoU and
-// colour difference against lod0 at every distance (<out>/<id>.json). With `--before` (an earlier release's levels,
-// lod1-lod3 at BEFORE_DISTANCES) it also gets <out>/<id>.before-after.jpg: at each of these switches, lod0, the level the
-// earlier chain drew there and the level this one draws. Review evidence only; needs ASSET_TOOLING_BLENDER and `ktx`.
+// colour difference against lod0 at every distance (<out>/<id>.json). With `--before` (an earlier release) it also gets
+// <out>/<id>.before-after.jpg: the earlier release's LOD0 over this one's, near and at every switch (#1003's full-detail
+// budgets). Review evidence only; needs ASSET_TOOLING_BLENDER and `ktx`.
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -32,9 +32,6 @@ const DISTANCES = [
   { label: "a-near", distance: 3.5 },
   ...HUMANOID_LOD_DISTANCES.map((distance, i) => ({ label: `${String.fromCharCode(98 + i)}-from-${LEVELS[i]}`, distance: +toBrowserDistance(distance).toFixed(2) })),
 ];
-/** The earlier chain's (#995) lod0, lod1 and lod2 ends at the 60 degree reference, for the before/after sheet. */
-const BEFORE_DISTANCES = [12, 28, 56];
-const BEFORE_LEVELS = ["lod1", "lod2", "lod3"];
 const POSES = [{ id: "idle", clip: "Idle_Loop", timeSeconds: 0.625 }];
 const SKIN: [number, number, number, number] = [0.6, 0.42, 0.33, 1];
 
@@ -159,7 +156,7 @@ async function main() {
     };
     await compose(sources[0]!, undefined);
     for (const level of LEVELS) await compose(sources[0]!, level);
-    if (sources[1]) for (const level of BEFORE_LEVELS) await compose(sources[1], level);
+    if (sources[1]) await compose(sources[1], undefined);
 
     const render = path.join(dir, "render"), sheets = path.join(dir, "sheets");
     await rm(render, { recursive: true, force: true });
@@ -167,13 +164,11 @@ async function main() {
     execFileSync(blender, ["-b", "--factory-startup", "-t", "6", "-P", path.join(ROOT, "scripts/review-ranger-lod-render.py"), "--", path.join(dir, "job.json"), render], { stdio: ["ignore", "ignore", "inherit"] });
     await writeFile(path.join(dir, "distances.json"), JSON.stringify(DISTANCES));
     // Rows: this chain's levels; with --before, a second sheet of lod0, the earlier chain's level and this one's at each switch.
-    const beforeAt = (distance: number) => BEFORE_LEVELS[BEFORE_DISTANCES.filter((end) => toBrowserDistance(end) <= distance + 1e-6).length - 1] ?? "lod0";
     const layout = {
       levels: ["lod0", ...LEVELS],
-      ...(sources[1] ? { beforeAfter: { distances: DISTANCES.slice(1).map(({ label }) => label), rows: [
-        { label: "lod0", cells: Object.fromEntries(DISTANCES.slice(1).map(({ label }) => [label, "lod0"])) },
-        { label: "before (#995)", cells: Object.fromEntries(DISTANCES.slice(1).map(({ label, distance }) => [label, beforeAt(distance) === "lod0" ? "lod0" : `before.${beforeAt(distance)}`])) },
-        { label: "after (#1002)", cells: Object.fromEntries(DISTANCES.slice(1).map(({ label }, i) => [label, LEVELS[i]!])) },
+      ...(sources[1] ? { beforeAfter: { distances: DISTANCES.map(({ label }) => label), rows: [
+        { label: "before: LOD0 as published", cells: Object.fromEntries(DISTANCES.map(({ label }) => [label, "before.lod0"])) },
+        { label: "after: LOD0 in budget (#1003)", cells: Object.fromEntries(DISTANCES.map(({ label }) => [label, "lod0"])) },
       ] } } : {}),
     };
     await writeFile(path.join(dir, "layout.json"), JSON.stringify(layout));

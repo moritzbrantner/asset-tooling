@@ -369,13 +369,13 @@ def shirt(body, lm, ctx):
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "commoner.shirt")
     bottom = lm["pelvis"] - .085 * s
-    top = R["torso"](body, lm, 64, bottom, R["neck_round"](.03 * s, .006 * s, .26), clearance=.009, ease=R["blouse"](lm, .008, .016 * s, lm["waist"] + .05 * s),
-                     collar=.018 * s)
+    top = R["torso"](body, lm, 32, bottom, R["neck_round"](.03 * s, .006 * s, .26), clearance=.009, ease=R["blouse"](lm, .008, .016 * s, lm["waist"] + .05 * s),
+                     collar=.018 * s, rows_per_m=16, top_rows=6)
     put(piece, top, "cloth", facings=("bottom",), facing_depth=.025)
     rolled_hem(piece, top, "bottom")
     binding(piece, top, "top", .02 * s)
     for side in (1, -1):
-        sl = R["sleeve"](body, lm, side, 16, -.2, 1.94, .01, lambda f: .004 + .012 * R["smooth"](.5, 1.5, f) * (1 - R["smooth"](1.75, 1.94, f)))
+        sl = R["sleeve"](body, lm, side, 10, -.2, 1.94, .01, lambda f: .004 + .012 * R["smooth"](.5, 1.5, f) * (1 - R["smooth"](1.75, 1.94, f)), rows_per_m=14)
         put(piece, sl, "cloth", facings=("top",), facing_depth=.02)
         binding(piece, sl, "top", .035 * s)
     # The neck slit: a placket down the front from the collar, laced across.
@@ -419,17 +419,18 @@ def tunic_long(body, lm, ctx):
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "commoner.tunic.long")
     waist = lm["waist"]
-    top = R["torso"](body, lm, 72, waist, R["neck_round"](.025 * s, .006 * s, .38), clearance=.011, ease=R["blouse"](lm, .007, .018 * s, waist + .07 * s))
+    top = R["torso"](body, lm, 40, waist, R["neck_round"](.025 * s, .006 * s, .38), clearance=.011, ease=R["blouse"](lm, .007, .018 * s, waist + .07 * s),
+                     rows_per_m=16, top_rows=6)
     hem = lm["ankle"] + .4 * (lm["knee"] - lm["ankle"])
-    folds, _ = R["tube_folds"](15, .07, 43, pleats=40, pleat_depth=.03, pleat_until=.35)
-    lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .12 * s * t ** .9, folds, stride=.85, rows=15, blend=1.15, calf=.7, clear=.06)
+    folds, _ = R["tube_folds"](15, .07, 43, pleats=20, pleat_depth=.03, pleat_until=.35)
+    lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .12 * s * t ** .9, folds, stride=.85, rows=9, blend=1.15, calf=.7, clear=.06)
     follow_knees(body, lm, lower, hem, .85, 1.15, .7)
     put(piece, lower, "cloth", facings=("bottom",), facing_depth=.05)
     put(piece, top, "cloth", facings=("top",), facing_depth=.025)
     binding(piece, lower, "bottom", .07 * s)
     binding(piece, top, "top", .03 * s)
     for side in (1, -1):
-        sl = R["sleeve"](body, lm, side, 18, -.2, 1.95, .011, lambda f: .004 + .016 * R["smooth"](.6, 1.6, f) * (1 - R["smooth"](1.8, 1.95, f)))
+        sl = R["sleeve"](body, lm, side, 12, -.2, 1.95, .011, lambda f: .004 + .016 * R["smooth"](.6, 1.6, f) * (1 - R["smooth"](1.8, 1.95, f)), rows_per_m=16)
         put(piece, sl, "cloth", facings=("top",), facing_depth=.04)
         binding(piece, sl, "top", .045 * s)
     seam(piece, top, 0)
@@ -469,15 +470,15 @@ def skirt(body, lm, ctx):
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "commoner.skirt")
     waist = lm["waist"] - .02 * s
-    cols = 80
+    cols = 40
     angles = R["ring_angles"](cols)
     cy, rx, ryf, ryb = body.section(waist, .02 * s, .5, body.torso_co)
     ring = R["ellipse"](angles, waist, cy, rx, ryf, ryb, 1.0)
     ring, w = R["fit_onto"](body, ring[None], .012)
     ring, w = ring[0], w[0]
     hem = lm["ankle"] + .03 * s
-    folds, valleys = R["tube_folds"](15, .08, 53, pleats=60, pleat_depth=.04, pleat_until=.2)
-    lower = R["skirt"](body, lm, ring, w, hem, lambda t: .12 * s * t ** 1.0, folds, stride=.85, rows=15, hem_lift=lambda a: .02 * s * valleys(a), blend=1.15, calf=.7, clear=.07)
+    folds, valleys = R["tube_folds"](15, .08, 53, pleats=20, pleat_depth=.04, pleat_until=.2)
+    lower = R["skirt"](body, lm, ring, w, hem, lambda t: .12 * s * t ** 1.0, folds, stride=.85, rows=9, hem_lift=lambda a: .02 * s * valleys(a), blend=1.15, calf=.7, clear=.07)
     follow_knees(body, lm, lower, hem, .85, 1.15, .7)
     put(piece, lower, "cloth", facings=("bottom", "top"), facing_depth=.04)
     rolled_hem(piece, lower, "bottom")
@@ -488,7 +489,7 @@ def skirt(body, lm, ctx):
     out = .003
     put_facing_out(piece, [D + ND * out, E + NE * out + up, E + up * 1.12, E - NE * out + up, E - NE * out], [WD, WE, WE, WE, WE], NE, "trim", True)
     rows = len(lower.P)
-    patch(piece, lower, rows // 3, 52, max(2, rows // 5), 7)
+    patch(piece, lower, rows // 3, 26, max(2, rows // 5), 4)
     ctx["skirt"] = piece
     return piece
 
@@ -719,8 +720,8 @@ def sole(piece, body, grid, thickness, zone="sole", spread=.006):
 
 def shoe_upper(piece, body, lm, side, top, clearance, zone="leather"):
     s = lm["height"] / 1.76
-    heights = np.concatenate([np.linspace(.012, .05 * s, 7), np.linspace(.05 * s, top, max(3, int((top - .05 * s) / .01) + 2))[1:]])
-    grid, ankle = foot_rings(body, side, heights, clearance)
+    heights = np.concatenate([np.linspace(.012, .05 * s, 5), np.linspace(.05 * s, top, max(3, int((top - .05 * s) / .018) + 2))[1:]])
+    grid, ankle = foot_rings(body, side, heights, clearance, cols=24)
     put(piece, grid, zone, facings=("top",), facing_depth=.012)
     sole(piece, body, grid, .013)
     return grid
@@ -914,7 +915,7 @@ def resample(loop, count, closed=True):
     return np.array([np.interp(ts, t, pts[:, k]) for k in range(3)]).T
 
 
-def sole_slab(piece, body, outline, z0, z1, spread, zone="sole", count=40):
+def sole_slab(piece, body, outline, z0, z1, spread, zone="sole", count=24):
     """A sole: the foot's outline (points round it, any height) spread ``spread`` metres out in plan, as a slab from
     ``z0`` to ``z1`` with rounded edges and flat faces under and over it."""
     ring = resample(outline, count)
@@ -971,18 +972,18 @@ def turnshoe(piece, body, lm, side, clearance, sole_top, throat=.4, heel_top=Non
         cuts.append(((0, 0, z1 + .05 * s), (0, 0, 1)))
         notches.append([((0, y0, z0), (0, -k, 1)), ((0, y0, z0), (0, 1, .35))])
     # Under wraps (no binding) little of it shows, so it can be coarser.
-    shell = decimate(skin_shell(body, side, clearance, cuts, z_max=.3, notches=notches, relax=6), .3 if binding else .2)
+    shell = decimate(skin_shell(body, side, clearance, cuts, z_max=.3, notches=notches, relax=6), .15 if binding else .1)
     topline = edge_loops(shell)[-1]
     bottom = plan_outline([v.co for v in shell.verts if v.co.z < sole_top + .004], 48)
     add_mesh(piece, body, shell, "leather")
     if binding:
         # The rolled binding round the topline, which also hides the leather's raw edge.
-        ring = resample(topline, 48)
-        rings, centres = R["tube"](ring, .0028 * s, 6, closed_path=True)
-        W = np.array([[body.nearest(p)[2]] * 6 for p in ring])
+        ring = resample(topline, 24)
+        rings, centres = R["tube"](ring, .0028 * s, 4, closed_path=True)
+        W = np.array([[body.nearest(p)[2]] * 4 for p in ring])
         put(piece, R["Grid"](rings, np.vstack([W, W[:1]]), centres), "leather", lining=None)
     # The welt where the upper is turned onto the sole.
-    welt = resample(bottom, 48)
+    welt = resample(bottom, 24)
     welt[:, 2] = sole_top + .0015
     rings, centres = R["tube"](welt, .003 * s, 4, closed_path=True)
     W = np.array([[body.nearest(np.array([p[0], p[1], .02]))[2]] * 4 for p in welt])
