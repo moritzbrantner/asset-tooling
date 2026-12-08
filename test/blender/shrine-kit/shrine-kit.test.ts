@@ -155,7 +155,9 @@ test("the shrine recipe builds a verified bundle with an open arch, open cave pa
     };
     for (const part of SHRINE_MASONRY) {
       const entry = asset[part];
-      assert.deepEqual(checkLodChain(entry.lodChain, { impostor: "forbidden" }), [], `${part} meets the kit LOD policy`);
+      // The shells, at most 300 triangles, need no chain under the art direction (#1000); every other piece has one.
+      if (part === "shells") assert.ok(entry.lodChain === undefined && entry.triangles <= 300, `shells: ${entry.triangles} triangles`);
+      else assert.deepEqual(checkLodChain(entry.lodChain, { impostor: "forbidden" }), [], `${part} meets the kit LOD policy`);
       assert.ok(Math.abs(entry.footprint.width - shipped[part]!.footprint[0]) < 0.06 && Math.abs(entry.footprint.depth - shipped[part]!.footprint[1]) < 0.06,
         `${part}: footprint ${entry.footprint.width} x ${entry.footprint.depth}`);
       if (Object.keys(shipped[part]!.proxies).length) assert.deepEqual(entry.collisionProxies.map((p: any) => p.name), Object.keys(shipped[part]!.proxies), part);

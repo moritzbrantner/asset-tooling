@@ -89,12 +89,12 @@ Before and after review images are in [`review/shrine-kit/`](../review/shrine-ki
 [#1000](https://github.com/moritzbrantner/asset-tooling/issues/1000) moved the floor, the altar, the fallen blocks, the silt drift and the shells onto the same path, so they fit the art direction's budget of 1,000 triangles for a modular piece and ship #960 chains. `shrine.py` still describes them for a live session, but the kit builds them in `shrine_masonry.py`:
 
 - **floor:** `shrine.py`'s flagstones over a dark mortar bed, sculpted and baked onto one 4 × 4 m game block whose top is y = 0.
-- **altar:** the dais, a body of two stones carved front and back with the fish-and-wave frieze, the top slab and the relic dish. The teal inlay ring and wave are laid on the baked game mesh in their own unbaked emissive material, `shrine-inlay-glow`, and LOD0 keeps the empty node `relic`. The far hulls (lod2 and lod3) leave the inlay out; the descriptor's light hint stays.
+- **altar:** the dais, a body of two stones carved front and back with the fish-and-wave frieze, the top slab and the relic dish. The teal inlay ring and wave are laid on the baked game mesh in their own unbaked emissive material, `shrine-inlay-glow`, and LOD0 keeps the empty node `relic`; the descriptor's light hint stays.
 - **fallen-blocks:** the three tumbled blocks, chipped, and the fallen fluted drum.
 - **silt-drift:** the rippled mound; the lumps are geometry, the ripples are in the normal map.
 - **shells:** the shell stone, its barnacles baked into the normal and colour maps, and five ribbed clams round its foot.
 
-Their footprints, collision boxes, relic node and lights are those #345 shipped. They share a second 2048 px page and material, `shrine-stone-props`. The limestone textures, mortar, shell and barnacle colours they used go, so the kit still stores nine textures.
+Their footprints, collision boxes, relic node and lights are those #345 shipped. Their levels take the policy's top shares (50, 24 and 11.5 % of LOD0, `SHRINE_PROP_LOD_RATIOS`), since a small prop is measured at the 24 px floor, and a chain stops once a level has at most 64 triangles: the floor tile ships LOD0 alone, the silt drift stops at lod1 and the fallen blocks at lod2. The altar's and the fallen blocks' far levels are the masonry's hulls; the floor's, the silt drift's and the shells' are LOD0 collapsed with every loose piece kept (`collapse_islands`), since a hull fuses scattered pieces. The shells stay at most 300 triangles, which the art direction draws without levels, so they keep a plain lod1 and lod2 and no `lodChain`. They share a second 2048 px page and material, `shrine-stone-props`. The limestone textures, mortar, shell and barnacle colours they used go, so the kit still stores nine textures.
 
 ## Conventions
 

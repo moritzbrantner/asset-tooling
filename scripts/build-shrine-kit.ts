@@ -76,6 +76,15 @@ export const SHRINE_SURFACE_DETAIL: KitSurfaceDetailSpec = {
   },
 };
 
+/**
+ * The stone props' levels (#1000): the policy's top shares, since a small prop is measured at the 24 px floor, where a
+ * few loose stones lose their outline sooner than a wall does.
+ */
+const PROP_RATIOS = [0.5, 0.24, 0.115] as const;
+/** Every masonry piece and prop but the shells, a 0.9 m prop of at most 300 triangles, which the art direction draws without levels. */
+export const SHRINE_CHAINED = SHRINE_MASONRY.filter((part) => part !== "shells");
+export const SHRINE_PROP_LOD_RATIOS = Object.fromEntries(SHRINE_MASONRY.slice(4).map((part) => [part, PROP_RATIOS])) as Partial<Record<ShrineMasonryPart, readonly [number, number, number]>>;
+
 /** The masonry as a baked kit: the monuments' recipes and scans, with shrine_masonry.py's own table on top. */
 export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
   release: SHRINE_RELEASE, tarName: SHRINE_TAR_NAME, keyPrefix: SHRINE_KEY_PREFIX, material: SHRINE_MASONRY_MATERIAL,
@@ -83,7 +92,7 @@ export const SHRINE_MASONRY_KIT: BakedRockKit<ShrineMasonryPart> = {
   recipe: "adapters/blender/shrine_masonry.py",
   recipeInputs: { monuments: MONUMENT_KIT.recipe, shrine: "adapters/blender/shrine.py", common: "adapters/blender/kit_common.py", ...MONUMENT_KIT.recipeInputs },
   sources: MONUMENT_KIT.sources,
-  lodDistances: MONUMENT_LOD_DISTANCES, scaleLodDistances: true, lodChain: MONUMENT_LOD_CHAIN, ownLevels: true,
+  lodDistances: MONUMENT_LOD_DISTANCES, scaleLodDistances: true, lodChain: { ...MONUMENT_LOD_CHAIN, parts: SHRINE_CHAINED, partRatios: SHRINE_PROP_LOD_RATIOS }, ownLevels: true,
   surfaceDetail: SHRINE_SURFACE_DETAIL,
   placement: "",
 };
@@ -127,7 +136,7 @@ export async function buildShrineKit({ outDir, log = () => {} }: { outDir: strin
     ...kitEntry({ key: shrineKey(part), role: part, fields: { category: CATEGORY[part], parentName: `shrine.${part}` }, extras: EXTRAS, ...parts[part] }),
     // With lodSelection in the descriptor a reader expects `lods` on every asset (mmorpg's lod.rs): a scripted module has
     // one level, its default, drawn at every distance.
-    ...(isMasonry(part) ? { lods: masonryEntries[part]!.lods, lodChain: masonryEntries[part]!.lodChain } : { lods: singleLevel(parts[part].document) }),
+    ...(isMasonry(part) ? { lods: masonryEntries[part]!.lods, ...(masonryEntries[part]!.lodChain ? { lodChain: masonryEntries[part]!.lodChain } : {}) } : { lods: singleLevel(parts[part].document) }),
     ...(detail.entries[shrineKey(part)] ? { surfaceDetail: detail.entries[shrineKey(part)] } : {}),
   })).sort(byKey);
   const descriptor = {

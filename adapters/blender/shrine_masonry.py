@@ -34,6 +34,9 @@ CELLS = {"arch": (0, 0, 1024), "wall": (1024, 0, 1024), "pillar": (0, 1024, 1024
 PROPS_PAGE = "shrine-stone-props"  # the props' page and material
 PROPS_CELLS = {"floor": (0, 0, 1024), "altar": (1024, 0, 1024), "fallen-blocks": (0, 1024, 512), "silt-drift": (512, 1024, 512),
                "shells": (1024, 1024, 512)}
+# The props whose far levels are LOD0 collapsed rather than the masonry's voxel hull: scattered pieces, whose hull
+# fuses them. The altar and the fallen blocks keep the hull, which holds their outline better.
+COLLAPSED = ("floor", "silt-drift", "shells")
 INLAY = "shrine-inlay-glow"  # the altar's emissive inlay: no bake, so it keeps its own material on every level
 INLAY_COLOUR = (0.3, 0.95, 0.85)  # sRGB, shrine.py's TEAL
 OWN_INPUTS = {"monuments", "shrine", "common"}
@@ -230,7 +233,7 @@ def floor(M, S):
             blocks.append(box((x1 - x0 - S["GAP"], top + 0.16, z1 - z0 - S["GAP"]), -0.16, 610 + len(blocks), 0, density=24, amp=M["ARCH_AMP"], chips=0.03,
                               at=((x0 + x1) / 2, -(z0 + z1) / 2), stone=True, pale=0.6, moss=0.6, sculpt_only=True, tint=(rnd(key, "t") - 0.5) * 2 * M["TINT"]))
     width = S["MODULE"] - S["GAP"]
-    blocks.append(box((width, 0.2, width), -0.2, 609, 48, density=10, amp=0.0, chips=0.0, low_only=True))
+    blocks.append(box((width, 0.19, width), -0.2, 609, 48, density=10, amp=0.0, chips=0.0, low_only=True))  # the cut lifts it a few mm: its top stays below y = 0
     return blocks, {"module": {"width": S["MODULE"], "depth": S["MODULE"], "height": 0.2, "top": 0.0},
                     "collisionProxies": [S["proxy"]("floor", "floor", (-2, -0.2, -2), (2, 0, 2))]}
 
@@ -268,11 +271,12 @@ def fallen_blocks(M, S):
     for i, (size, at, yaw, pitch, roll) in enumerate(laid):
         h = [s / 2 for s in size]
         corner = (h[0] * (1 if i % 2 else -1), h[1], h[2])
-        blocks.append(box(size, -h[1], 801 + i, 110, density=34, amp=M["ARCH_AMP"] * 2, chips=0.04, stone=True, pale=0.6, moss=1.0,
+        # 4 cm smaller than shrine.py's, whose corners were chamfered: the same reach and the same proxies.
+        blocks.append(box(tuple(s - 0.04 for s in size), -h[1] + 0.02, 801 + i, 50, density=34, amp=M["ARCH_AMP"] * 2, chips=0.04, stone=True, pale=0.6, moss=1.0,
                           tint=(rnd("ft", i) - 0.5) * 2 * M["TINT"], bites=[(corner, 0.1 + 0.04 * i)], **placement(S, yaw, pitch, roll, at)))
         r = max(size) / 2
         proxies.append(proxy(f"block.{i}", "solid", (at[0] - r * 0.8, 0, at[2] - r * 0.8), (at[0] + r * 0.8, at[1] + h[1], at[2] + r * 0.8)))
-    blocks.append(M["lathe"]([(0.248, -0.36), (0.26, -0.348), (0.26, 0.348), (0.248, 0.36)], 811, 260, segments=200, rings=40, flutes=20, flute_depth=0.03,
+    blocks.append(M["lathe"]([(0.248, -0.36), (0.26, -0.348), (0.26, 0.348), (0.248, 0.36)], 811, 110, segments=200, rings=40, flutes=20, flute_depth=0.03,
                              flute_range=(-0.5, 0.5), chips=0.03, ends=True, moss=1.0, bites=[((0.2, 0.36, 0.12), 0.1)],
                              **placement(S, 0.35, 0.0, math.pi / 2, (-0.35, 0.2, -0.75))))
     proxies.append(proxy("drum", "solid", (-0.75, 0, -1.05), (0.05, 0.46, -0.45)))
@@ -290,9 +294,9 @@ def silt_drift(M, S):
         x, z = du * edge * lx / 2, dw * edge * lz / 2
         lump = 0.65 + 0.35 * noise.noise(Vector((x * 1.1, z * 1.1, 4.2)))
         ripple = 0.06 * math.sin(x * 11 + 2.5 * noise.noise(Vector((x, z, 1.7))))
-        top = -0.04 + 0.3 * (1 - r * r) ** 1.5 * (lump + ripple)
+        top = -0.01 + 0.3 * (1 - r * r) ** 1.5 * (lump + ripple)  # the rim 1 cm down: deeper, the hidden-face drop takes it
         return (x, -0.08 + v * (top + 0.08), z)
-    mound = M["block"]("mapped", 901, 420, shape=shape, grid=(150, 3, 100), amp=0.0008, chips=0.0, moss=0.15, pale=0.0, tint=0.08)
+    mound = M["block"]("mapped", 901, 1100, shape=shape, grid=(150, 3, 100), amp=0.0008, chips=0.0, moss=0.15, pale=0.0, tint=0.08)
     return [mound], {"footprint": {"width": lx, "depth": lz, "height": 0.3}, "collisionProxies": []}
 
 
@@ -309,7 +313,7 @@ def shells(M, S):
         d = Vector((u, 2 * v - 1, w)).normalized()
         r = surface(d)
         return (d.x * r * scale[0], 0.12 + d.y * r * scale[1], d.z * r * scale[2])
-    blocks = [M["block"]("mapped", 1001, 220, shape=stone, grid=(40, 30, 40), amp=0.002, chips=0.01, moss=0.8, pale=0.4, tint=-0.06)]
+    blocks = [M["block"]("mapped", 1001, 170, shape=stone, grid=(56, 40, 56), amp=0.002, chips=0.01, moss=0.8, pale=0.4, tint=-0.06)]
     for i in range(16):  # barnacles on the stone's upper half, cut into the bake
         a = 2 * math.pi * rnd("barnacle", i, "a")
         e = 0.25 + 1.0 * rnd("barnacle", i, "e")
@@ -330,7 +334,7 @@ def shells(M, S):
             h = R * 0.45 * (1 - t * t) * (1 + 0.12 * math.cos(9 * f * 2))
             return (t * R * math.sin(f), -0.01 + v * (h + 0.01), t * R * math.cos(f))
         dist = 0.36 + 0.06 * rnd("clam", i, "d")
-        blocks.append(M["block"]("mapped", 1030 + i, 30, shape=clam, grid=(18, 3, 24), amp=0.0003, chips=0.0, moss=0.1, pale=0.3, tint=0.22,
+        blocks.append(M["block"]("mapped", 1030 + i, 24, shape=clam, grid=(18, 3, 24), amp=0.0003, chips=0.0, moss=0.1, pale=0.3, tint=0.22,
                                  **placement(S, a + math.pi / 2 + rnd("clam", i, "y"), 0.25 * (rnd("clam", i, "p") - 0.5), 0.0, (dist * math.cos(a), 0.0, dist * math.sin(a)))))
     return blocks, {"footprint": {"width": 0.9, "depth": 0.8, "height": 0.3}, "collisionProxies": []}
 
@@ -410,6 +414,10 @@ def generate(output_path, arguments, inputs):
     expected = (M["ATLAS_INPUTS"] if part == "atlas" else {"source", *M["RECIPE_INPUTS"]} if part == "lod" else M["INPUTS"]) | OWN_INPUTS
     if set(inputs) != expected:
         raise ValueError(f"shrine masonry takes exactly the inputs {', '.join(sorted(expected))}")
+    if part == "lod" and piece in COLLAPSED and arguments["level"] != "lod1":
+        # The loose props' far levels are LOD0 collapsed, as their lod1 is, on LOD0's maps: a few loose stones fuse into a
+        # voxel hull that loses their outline. Every loose piece keeps ISLAND_TRIANGLES, so the clams outlast the cut.
+        return {**collapse_islands(output_path, arguments, inputs, M), "recipe": RECIPE}
     result = M["generate"](output_path, arguments, {name: inputs[name] for name in expected - OWN_INPUTS})
     if part not in ("atlas", "lod"):
         result.update(built[part][1])  # the shrine's own collision boxes, module and opening
@@ -433,3 +441,52 @@ def with_inlay(output_path, M, name, relic):
         export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="NONE", export_image_format="AUTO",
         export_animations=False, export_skins=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
     return M["triangle_count"](low)
+
+
+ISLAND_TRIANGLES = 8  # the least triangles a loose piece of a collapsed prop level keeps
+
+
+def collapse_islands(output_path, arguments, inputs, M):
+    """A far level of a loose prop: LOD0 welded and split into its loose pieces, each collapsed to its share of
+    ``ratio`` but at least ``ISLAND_TRIANGLES``, the largest taking what the others keep over their share."""
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    bpy.ops.import_scene.gltf(filepath=inputs["source"])
+    source = next(obj for obj in bpy.context.scene.objects if obj.type == "MESH")
+    name = source.name
+    before = M["triangle_count"](source)
+    bm = bmesh.new()
+    bm.from_mesh(source.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(source.data)
+    bm.free()
+    bpy.ops.object.select_all(action="DESELECT")
+    source.select_set(True)
+    bpy.context.view_layer.objects.active = source
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.separate(type="LOOSE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    parts = sorted(bpy.context.selected_objects, key=lambda obj: (-M["triangle_count"](obj), obj.name))
+    target = round(arguments["ratio"] * before)
+    small = {obj: max(ISLAND_TRIANGLES, round(M["triangle_count"](obj) * arguments["ratio"])) for obj in parts[1:]}
+    goals = {parts[0]: max(ISLAND_TRIANGLES, target - sum(small.values())), **small}
+    for obj, goal in goals.items():
+        M["collapsed"](obj, goal / max(1, M["triangle_count"](obj)))
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in parts:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    result = parts[0]
+    result.name = result.data.name = name
+    result.data.polygons.foreach_set("use_smooth", [True] * len(result.data.polygons))
+    result.data.set_sharp_from_angle(angle=M["SHARP_ANGLE"])
+    bpy.ops.object.select_all(action="DESELECT")
+    result.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=output_path, export_format="GLB", use_selection=True, export_yup=True, export_texcoords=True, export_normals=True,
+        export_tangents=False, export_vertex_color="MATERIAL", export_all_vertex_colors=False, export_animations=False, export_skins=False,
+        export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
+    return {"part": "lod", "piece": arguments["piece"], "level": arguments["level"], "trianglesBefore": before, "triangles": M["triangle_count"](result),
+            "islands": len(parts)}
