@@ -30,8 +30,8 @@
   "metrics": {
     "a-near": {
       "before.lod0": {
-        "meanColourDiff": 7.49,
-        "silhouetteIoU": 0.972
+        "meanColourDiff": 7.04,
+        "silhouetteIoU": 0.9726
       },
       "cropPixels": [
         840,
@@ -39,30 +39,30 @@
       ],
       "distanceM": 3.5,
       "impostor": {
-        "meanColourDiff": 63.92,
-        "silhouetteIoU": 0.6723
+        "meanColourDiff": 64.08,
+        "silhouetteIoU": 0.6715
       },
       "lod1": {
-        "meanColourDiff": 5.46,
-        "silhouetteIoU": 0.9876
+        "meanColourDiff": 5.38,
+        "silhouetteIoU": 0.9865
       },
       "lod2": {
-        "meanColourDiff": 16.12,
-        "silhouetteIoU": 0.9408
+        "meanColourDiff": 14.2,
+        "silhouetteIoU": 0.9409
       },
       "lod3": {
-        "meanColourDiff": 25.87,
+        "meanColourDiff": 24.7,
         "silhouetteIoU": 0.8956
       },
       "lod4": {
-        "meanColourDiff": 35.75,
+        "meanColourDiff": 36.34,
         "silhouetteIoU": 0.8182
       }
     },
     "b-from-lod1": {
       "before.lod0": {
-        "meanColourDiff": 6.89,
-        "silhouetteIoU": 0.9733
+        "meanColourDiff": 6.43,
+        "silhouetteIoU": 0.9737
       },
       "cropPixels": [
         586,
@@ -70,29 +70,29 @@
       ],
       "distanceM": 4.95,
       "impostor": {
-        "meanColourDiff": 61,
-        "silhouetteIoU": 0.6746
+        "meanColourDiff": 60.82,
+        "silhouetteIoU": 0.6726
       },
       "lod1": {
-        "meanColourDiff": 5.06,
-        "silhouetteIoU": 0.9879
+        "meanColourDiff": 4.92,
+        "silhouetteIoU": 0.9868
       },
       "lod2": {
-        "meanColourDiff": 14.99,
-        "silhouetteIoU": 0.9428
+        "meanColourDiff": 13.06,
+        "silhouetteIoU": 0.9425
       },
       "lod3": {
-        "meanColourDiff": 23.65,
-        "silhouetteIoU": 0.8961
+        "meanColourDiff": 22.46,
+        "silhouetteIoU": 0.8959
       },
       "lod4": {
-        "meanColourDiff": 33.27,
-        "silhouetteIoU": 0.8183
+        "meanColourDiff": 33.97,
+        "silhouetteIoU": 0.8167
       }
     },
     "c-from-lod2": {
       "before.lod0": {
-        "meanColourDiff": 5.77,
+        "meanColourDiff": 5.33,
         "silhouetteIoU": 0.9769
       },
       "cropPixels": [
@@ -101,29 +101,29 @@
       ],
       "distanceM": 9.91,
       "impostor": {
-        "meanColourDiff": 53.62,
-        "silhouetteIoU": 0.6795
+        "meanColourDiff": 52.97,
+        "silhouetteIoU": 0.6782
       },
       "lod1": {
-        "meanColourDiff": 4.27,
-        "silhouetteIoU": 0.9883
+        "meanColourDiff": 4.09,
+        "silhouetteIoU": 0.9884
       },
       "lod2": {
-        "meanColourDiff": 12.59,
-        "silhouetteIoU": 0.9458
+        "meanColourDiff": 10.49,
+        "silhouetteIoU": 0.9461
       },
       "lod3": {
-        "meanColourDiff": 19.2,
-        "silhouetteIoU": 0.8989
+        "meanColourDiff": 17.96,
+        "silhouetteIoU": 0.8997
       },
       "lod4": {
-        "meanColourDiff": 27.05,
-        "silhouetteIoU": 0.8219
+        "meanColourDiff": 27.71,
+        "silhouetteIoU": 0.8192
       }
     },
     "d-from-lod3": {
       "before.lod0": {
-        "meanColourDiff": 4.76,
+        "meanColourDiff": 4.36,
         "silhouetteIoU": 0.9779
       },
       "cropPixels": [
@@ -132,30 +132,30 @@
       ],
       "distanceM": 19.81,
       "impostor": {
-        "meanColourDiff": 42.28,
-        "silhouetteIoU": 0.6759
+        "meanColourDiff": 41.64,
+        "silhouetteIoU": 0.6696
       },
       "lod1": {
-        "meanColourDiff": 3.46,
+        "meanColourDiff": 3.29,
         "silhouetteIoU": 0.989
       },
       "lod2": {
-        "meanColourDiff": 11.04,
-        "silhouetteIoU": 0.9526
+        "meanColourDiff": 8.84,
+        "silhouetteIoU": 0.953
       },
       "lod3": {
-        "meanColourDiff": 16.28,
-        "silhouetteIoU": 0.9071
+        "meanColourDiff": 15.11,
+        "silhouetteIoU": 0.9067
       },
       "lod4": {
-        "meanColourDiff": 21.61,
-        "silhouetteIoU": 0.8291
+        "meanColourDiff": 22.03,
+        "silhouetteIoU": 0.8262
       }
     },
     "e-from-lod4": {
       "before.lod0": {
-        "meanColourDiff": 3.57,
-        "silhouetteIoU": 0.971
+        "meanColourDiff": 3.21,
+        "silhouetteIoU": 0.9726
       },
       "cropPixels": [
         87,
@@ -163,29 +163,29 @@
       ],
       "distanceM": 39.62,
       "impostor": {
-        "meanColourDiff": 29.3,
-        "silhouetteIoU": 0.6763
+        "meanColourDiff": 28.6,
+        "silhouetteIoU": 0.6661
       },
       "lod1": {
-        "meanColourDiff": 2.81,
-        "silhouetteIoU": 0.9853
+        "meanColourDiff": 2.55,
+        "silhouetteIoU": 0.9837
       },
       "lod2": {
-        "meanColourDiff": 9.81,
-        "silhouetteIoU": 0.9513
+        "meanColourDiff": 7.45,
+        "silhouetteIoU": 0.9497
       },
       "lod3": {
-        "meanColourDiff": 13.76,
+        "meanColourDiff": 12.68,
         "silhouetteIoU": 0.9141
       },
       "lod4": {
-        "meanColourDiff": 16.09,
-        "silhouetteIoU": 0.8393
+        "meanColourDiff": 16.76,
+        "silhouetteIoU": 0.826
       }
     },
     "f-from-impostor": {
       "before.lod0": {
-        "meanColourDiff": 2.72,
+        "meanColourDiff": 2.38,
         "silhouetteIoU": 0.9615
       },
       "cropPixels": [
@@ -194,23 +194,23 @@
       ],
       "distanceM": 79.24,
       "impostor": {
-        "meanColourDiff": 21.67,
-        "silhouetteIoU": 0.6711
+        "meanColourDiff": 20.07,
+        "silhouetteIoU": 0.6776
       },
       "lod1": {
-        "meanColourDiff": 2.7,
+        "meanColourDiff": 2.41,
         "silhouetteIoU": 0.9868
       },
       "lod2": {
-        "meanColourDiff": 7.94,
+        "meanColourDiff": 6.22,
         "silhouetteIoU": 0.9539
       },
       "lod3": {
-        "meanColourDiff": 11.06,
+        "meanColourDiff": 10.19,
         "silhouetteIoU": 0.915
       },
       "lod4": {
-        "meanColourDiff": 12.88,
+        "meanColourDiff": 13.18,
         "silhouetteIoU": 0.8366
       }
     }
