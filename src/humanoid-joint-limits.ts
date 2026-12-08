@@ -28,7 +28,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { Animation, Document } from "@gltf-transform/core";
+import type { Animation, Document, Node } from "@gltf-transform/core";
 
 export type Quat = [number, number, number, number];
 type Vec3 = [number, number, number];
@@ -184,6 +184,111 @@ export type LimbAngles = [psi: number, theta: number, tau: number, roll: number]
 const ROLL_COST = 0.01;
 
 /**
+ * #988: limbs kept out of the trunk while they are re-posed. A limb named in `roots` scores its axes' depth inside the
+ * trunk `capsules` (joint to joint, metres) and `margin` beyond them as joint excess, `degreesPerCentimetre` a
+ * centimetre: the solve swings the elbow round the shoulder-wrist line clear of the trunk wherever the limits allow it,
+ * and the hand keeps exactly where the clip put it. A limb inside its limits that crosses the trunk is re-posed too.
+ */
+export type TrunkClearance = {
+  roots: readonly string[];
+  capsules: readonly { from: string; to: string; radius: number }[];
+  margin: number;
+  degreesPerCentimetre: number;
+};
+/** How a clip is limited beyond the table: `trunk` (#988). */
+export type LimitOptions = { trunk?: TrunkClearance };
+/** A joint's world frame: rotation and position. */
+export type JointFrame = { q: Quat; t: Vec3 };
+/** Every joint's world frame at a time of a clip, by name, and each joint's parent. */
+export type ClipPose = { at: (time: number) => Map<string, JointFrame>; parent: ReadonlyMap<string, string | null> };
+
+/** A channel's value at `time`: linear between its keys (rotations normalised, the short way), held past its ends. */
+function sampleKeys(times: ArrayLike<number>, values: readonly (readonly number[])[], time: number, rotation: boolean): number[] {
+  const last = times.length - 1;
+  if (time <= times[0]!) return [...values[0]!];
+  if (time >= times[last]!) return [...values[last]!];
+  let index = 0;
+  while (index < last && times[index + 1]! <= time) index += 1;
+  const a = values[index]!, b = values[index + 1]!, u = (time - times[index]!) / (times[index + 1]! - times[index]!);
+  const sign = rotation && a.reduce((sum, value, k) => sum + value * b[k]!, 0) < 0 ? -1 : 1;
+  const mixed = a.map((value, k) => value + (sign * b[k]! - value) * u);
+  return rotation ? normalize(mixed) : mixed;
+}
+
+/**
+ * A clip's pose over time from its rotation and translation keys on the rig's rest pose (`joints`): a joint the clip
+ * leaves alone holds its rest transform. Scale is ignored (the rig's joints are unscaled).
+ */
+export function clipPose(joints: ReadonlyMap<string, { parent: string | null; rotation: readonly number[]; translation: readonly number[] }>,
+  channels: readonly { joint: string; kind: string; times: ArrayLike<number>; values: readonly (readonly number[])[] }[]): ClipPose {
+  const parent = new Map([...joints].map(([name, joint]) => [name, joint.parent]));
+  const keyed = channels.filter((channel) => joints.has(channel.joint) && channel.times.length && (channel.kind === "rotation" || channel.kind === "translation"));
+  return {
+    parent,
+    at: (time) => {
+      const local = new Map([...joints].map(([name, joint]) => [name, { q: [...joint.rotation] as Quat, t: [...joint.translation] as Vec3 }]));
+      for (const channel of keyed) {
+        const value = sampleKeys(channel.times, channel.values, time, channel.kind === "rotation");
+        if (channel.kind === "rotation") local.get(channel.joint)!.q = value as Quat;
+        else local.get(channel.joint)!.t = value as Vec3;
+      }
+      const world = new Map<string, JointFrame>();
+      const resolve = (name: string): JointFrame => {
+        const known = world.get(name);
+        if (known) return known;
+        const own = local.get(name)!, above = parent.get(name);
+        let frame: JointFrame = own;
+        if (above && local.has(above)) {
+          const up = resolve(above), offset = rotate(up.q, own.t);
+          frame = { q: normalize(mul(up.q, own.q)), t: [up.t[0] + offset[0], up.t[1] + offset[1], up.t[2] + offset[2]] };
+        }
+        world.set(name, frame);
+        return frame;
+      };
+      for (const name of local.keys()) resolve(name);
+      return world;
+    },
+  };
+}
+
+/** The closest two segments `a`-`b` and `c`-`d` come. */
+function segmentsDistance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+  const sub = (x: Vec3, y: Vec3): Vec3 => [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+  const dot = (x: Vec3, y: Vec3) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  const u = sub(b, a), w = sub(d, c), r = sub(a, c);
+  const uu = dot(u, u), ww = dot(w, w), uw = dot(u, w), ur = dot(u, r), wr = dot(w, r);
+  const denominator = uu * ww - uw * uw;
+  let s = denominator > 1e-12 ? Math.max(0, Math.min(1, (uw * wr - ww * ur) / denominator)) : 0;
+  let t = ww > 1e-12 ? (uw * s + wr) / ww : 0;
+  if (t < 0 || t > 1) {
+    t = Math.max(0, Math.min(1, t));
+    s = uu > 1e-12 ? Math.max(0, Math.min(1, (uw * t - ur) / uu)) : 0;
+  }
+  return Math.hypot(...sub([a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s], [c[0] + w[0] * t, c[1] + w[1] * t, c[2] + w[2] * t]));
+}
+
+/**
+ * #988: one key's trunk term: for the limb's local rotations, how deep (as degrees of excess) its upper and lower axes
+ * reach into the trunk and its margin, with the limb's parent (`parent`) and the trunk where the clip has them.
+ */
+function trunkTerm(limb: Pick<Limb, "middleTranslation" | "end">, rootTranslation: readonly number[], parent: JointFrame,
+  capsules: readonly { a: Vec3; b: Vec3; radius: number }[], trunk: TrunkClearance) {
+  const offset = rotate(parent.q, rootTranslation);
+  const shoulder: Vec3 = [parent.t[0] + offset[0], parent.t[1] + offset[1], parent.t[2] + offset[2]];
+  return ([u, l]: readonly [Quat, Quat, Quat]) => {
+    const upper = mul(parent.q, u), toElbow = rotate(upper, limb.middleTranslation);
+    const elbow: Vec3 = [shoulder[0] + toElbow[0], shoulder[1] + toElbow[1], shoulder[2] + toElbow[2]];
+    const toWrist = rotate(mul(upper, l), limb.end.translation);
+    const wrist: Vec3 = [elbow[0] + toWrist[0], elbow[1] + toWrist[1], elbow[2] + toWrist[2]];
+    let deepest = 0;
+    for (const { a, b, radius } of capsules) {
+      deepest = Math.max(deepest, radius + trunk.margin - segmentsDistance(shoulder, elbow, a, b), radius + trunk.margin - segmentsDistance(elbow, wrist, a, b));
+    }
+    return deepest * 100 * trunk.degreesPerCentimetre;
+  };
+}
+
+/**
  * The limb's local rotations re-posed by `angles` (see the module comment). Without a roll the end joint keeps its
  * position (to the limb's bone offsets, which lie along +Y) and its orientation in the root's parent frame exactly; a
  * roll turns it about its `keep` axis.
@@ -202,12 +307,15 @@ export function reposeLimb(limb: Pick<Limb, "middleTranslation" | "end">, q: rea
 /**
  * The limb pose with the least excess over the three joints' limits that keeps the end joint where the clip put it:
  * a coarse search of the swing, the two twists and (for a hand) the roll, refined, preferring no roll and the smallest
- * change from `previous` (the previous key's answer). Returns the angles and the excess left.
+ * change from `previous` (the previous key's answer). `clearance` adds a term of the posed limb to its excess (#988:
+ * the trunk). Returns the angles and the excess left.
  */
-export function solveLimb(limb: Limb, q: readonly [Quat, Quat, Quat], previous: LimbAngles = [0, 0, 0, 0]): { angles: LimbAngles; excess: number } {
+export function solveLimb(limb: Limb, q: readonly [Quat, Quat, Quat], previous: LimbAngles = [0, 0, 0, 0],
+  clearance?: (posed: readonly [Quat, Quat, Quat]) => number): { angles: LimbAngles; excess: number } {
   const excessOf = (angles: LimbAngles) => {
-    const [u, l, h] = reposeLimb(limb, q, angles);
-    return totalExcess(limb.root.rest, u, limb.root.limit) + totalExcess(limb.middle.rest, l, limb.middle.limit) + totalExcess(limb.end.rest, h, limb.end.limit);
+    const posed = reposeLimb(limb, q, angles), [u, l, h] = posed;
+    return totalExcess(limb.root.rest, u, limb.root.limit) + totalExcess(limb.middle.rest, l, limb.middle.limit) + totalExcess(limb.end.rest, h, limb.end.limit)
+      + (clearance ? clearance(posed) : 0);
   };
   const wrap = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
   const change = (angles: LimbAngles) => angles.reduce((sum, value, k) => sum + Math.abs(wrap(value - previous[k]!)), 0);
@@ -272,9 +380,11 @@ const sameTimes = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b
 /**
  * Keep one clip's rotation tracks (by joint name) inside `table`: the limb solve, then the clamp (see the module
  * comment). Changes `tracks` in place and returns one report per joint it changed, with the worst excess it found.
- * A limb whose three joints are not all keyed at the same times is only clamped.
+ * A limb whose three joints are not all keyed at the same times is only clamped. With `trunk` (#988) the limbs it names
+ * are also kept out of the trunk, with `pose` the clip's pose as it came (for the limb's parent and the trunk per key).
  */
-export function limitClip(clip: string, tracks: Map<string, Track>, rest: RestPose, table: JointLimitsTable): ClampReport[] {
+export function limitClip(clip: string, tracks: Map<string, Track>, rest: RestPose, table: JointLimitsTable,
+  { trunk, pose }: LimitOptions & { pose?: ClipPose } = {}): ClampReport[] {
   const reports = new Map<string, ClampReport>();
   const report = (joint: string) => {
     if (!reports.has(joint)) reports.set(joint, { clip, joint, keys: tracks.get(joint)!.values.length, resolved: 0, clamped: 0, worstDegrees: 0, worstAxis: "x", worstFrame: 0 });
@@ -302,10 +412,17 @@ export function limitClip(clip: string, tracks: Map<string, Track>, rest: RestPo
       end: { rest: poses[2]!.rotation, limit: table.joints[chain.end]!, translation: poses[2]!.translation, ...(chain.keep ? { keep: chain.keep } : {}) },
       middleTranslation: poses[1]!.translation,
     };
+    const clear = trunk && pose && trunk.roots.includes(chain.root) ? pose.parent.get(chain.root) : undefined;
     let previous: LimbAngles = [0, 0, 0, 0];
     for (let key = 0; key < limbTracks[0]!.values.length; key += 1) {
       const q = limbTracks.map((track) => track!.values[key]!) as [Quat, Quat, Quat];
-      const { angles } = solveLimb(limb, q, previous);
+      let clearance: ((posed: readonly [Quat, Quat, Quat]) => number) | undefined;
+      if (clear) {
+        const world = pose!.at(limbTracks[0]!.times[key]!);
+        const capsules = trunk!.capsules.map(({ from, to, radius }) => ({ a: world.get(from)!.t, b: world.get(to)!.t, radius }));
+        clearance = trunkTerm(limb, poses[0]!.translation, world.get(clear)!, capsules, trunk!);
+      }
+      const { angles } = solveLimb(limb, q, previous, clearance);
       previous = angles;
       if (angles.every((value) => value === 0)) continue;
       const posed = reposeLimb(limb, q, angles);
@@ -350,7 +467,7 @@ export function restPose(document: Document): RestPose {
  * `limitClip` on a glTF clip, in place. A CUBICSPLINE key's value is limited and its tangents kept. An output accessor
  * another sampler shares is copied before it is written.
  */
-export function limitAnimation(animation: Animation, table: JointLimitsTable, rest: RestPose): ClampReport[] {
+export function limitAnimation(animation: Animation, table: JointLimitsTable, rest: RestPose, options: LimitOptions = {}): ClampReport[] {
   const channels = rotationChannels(animation).filter((channel) => table.joints[channel.joint]);
   const tracks = new Map<string, Track>();
   for (const { joint, sampler, cubic } of channels) {
@@ -358,7 +475,27 @@ export function limitAnimation(animation: Animation, table: JointLimitsTable, re
     const keys = sampler.getInput()!.getCount();
     tracks.set(joint, { times: sampler.getInput()!.getArray()!, values: Array.from({ length: keys }, (_, key) => output.getElement(cubic ? key * 3 + 1 : key, [0, 0, 0, 0]) as Quat) });
   }
-  const reports = limitClip(animation.getName(), tracks, rest, table);
+  let pose: ClipPose | undefined;
+  if (options.trunk) {
+    // The clip's pose as it came, on the whole tree of nodes it animates, for the trunk term.
+    const nodes = new Map<string, { parent: string | null; rotation: readonly number[]; translation: readonly number[] }>();
+    const visit = (node: Node, parent: string | null) => {
+      nodes.set(node.getName(), { parent, rotation: node.getRotation(), translation: node.getTranslation() });
+      for (const child of node.listChildren()) visit(child, node.getName());
+    };
+    let top = animation.listChannels().map((channel) => channel.getTargetNode()).find((node) => node) ?? null;
+    while (top?.getParentNode()) top = top.getParentNode();
+    if (top) visit(top, null);
+    const keyed = animation.listChannels().flatMap((channel) => {
+      const node = channel.getTargetNode(), sampler = channel.getSampler(), kind = channel.getTargetPath();
+      if (!node || !sampler || (kind !== "rotation" && kind !== "translation")) return [];
+      const output = sampler.getOutput()!, cubic = sampler.getInterpolation() === "CUBICSPLINE", count = sampler.getInput()!.getCount();
+      return [{ joint: node.getName(), kind, times: sampler.getInput()!.getArray()!,
+        values: Array.from({ length: count }, (_, key) => output.getElement(cubic ? key * 3 + 1 : key, [])) }];
+    });
+    pose = clipPose(nodes, keyed);
+  }
+  const reports = limitClip(animation.getName(), tracks, rest, table, { ...options, pose });
   for (const { joint, sampler, cubic } of channels) {
     if (!reports.some((entry) => entry.joint === joint)) continue;
     let output = sampler.getOutput()!;
@@ -376,14 +513,16 @@ export function limitDocumentClips(document: Document, table: JointLimitsTable, 
   return document.getRoot().listAnimations().flatMap((animation) => limitAnimation(animation, table, rest));
 }
 
-type RigDocument = { jointNames: string[]; nodes: { rotation: number[]; translation: number[] }[] };
+type RigDocument = { jointNames: string[]; nodes: { parent?: number | null; rotation: number[]; translation: number[] }[] };
 type AnimationDocument = { channels: { kind: string; node: number; keyframes: { time: number; value: number[] }[] }[] };
 
 /**
  * `limitClip` on an `animation.retarget`/`clip-reindex` clip document (channels by rig node index, keyframes
- * `{ time, value }`), against the rig document's rest pose. Returns a new document and the reports.
+ * `{ time, value }`), against the rig document's rest pose. Returns a new document and the reports. With `trunk` (#988)
+ * its limbs are also kept out of the trunk, posed on the rig document's joints.
  */
-export function limitAnimationDocument(clip: string, document: AnimationDocument, rig: RigDocument, table: JointLimitsTable) {
+export function limitAnimationDocument(clip: string, document: AnimationDocument, rig: RigDocument, table: JointLimitsTable,
+  options: LimitOptions = {}) {
   const out: AnimationDocument = { ...document, channels: document.channels.map((channel) => ({ ...channel, keyframes: channel.keyframes.map((key) => ({ ...key })) })) };
   const rest: RestPose = new Map(rig.jointNames.map((name, index) => [name, { rotation: rig.nodes[index]!.rotation, translation: rig.nodes[index]!.translation }]));
   const tracks = new Map<string, Track>();
@@ -394,7 +533,16 @@ export function limitAnimationDocument(clip: string, document: AnimationDocument
     byJoint.set(joint, channel);
     tracks.set(joint, { times: channel.keyframes.map((key) => key.time), values: channel.keyframes.map((key) => key.value as Quat) });
   }
-  const reports = limitClip(clip, tracks, rest, table);
+  const pose = options.trunk ? clipPose(
+    new Map(rig.jointNames.map((name, index) => {
+      const { parent, rotation, translation } = rig.nodes[index]!;
+      return [name, { parent: parent === null || parent === undefined ? null : rig.jointNames[parent]!, rotation, translation }];
+    })),
+    document.channels.flatMap((channel) => rig.jointNames[channel.node] === undefined ? [] : [{
+      joint: rig.jointNames[channel.node]!, kind: channel.kind, times: channel.keyframes.map((key) => key.time), values: channel.keyframes.map((key) => key.value),
+    }]),
+  ) : undefined;
+  const reports = limitClip(clip, tracks, rest, table, { ...options, pose });
   for (const { joint } of reports) byJoint.get(joint)!.keyframes.forEach((key, index) => { key.value = tracks.get(joint)!.values[index]!; });
   return { document: out, reports };
 }

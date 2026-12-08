@@ -44,7 +44,7 @@ import { mergeSkinnedParts, variantKeep } from "../src/skinned-part-merge.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { runBlenderRecipe } from "../src/blender-recipe-run.js";
-import { RANGER_CLIP_FAMILIES, RANGER_SWORD_CLIPS, type ClipFamily, type ClipFamilyContext, type RangerSocket } from "../src/ranger-clips.js";
+import { RANGER_CLIP_FAMILIES, RANGER_SWORD_CLIPS, rangerLimitOptions, type ClipFamily, type ClipFamilyContext, type RangerSocket } from "../src/ranger-clips.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../src/image-rgba8.js";
 import { sha256Bytes } from "../src/hash.js";
 import { HUMANOID_JOINT_LIMITS, formatViolation, jointLimitViolations, limitAnimationDocument, readJointLimits } from "../src/humanoid-joint-limits.js";
@@ -821,13 +821,15 @@ async function limitClipJoints(root: string, clips: RangerBuiltClip[], targetRig
   let transferred = 0, clamped = 0, changed = 0;
   for (const clip of clips) {
     const document = JSON.parse((await resolveAssetObject(root, clip.retargeted)).toString("utf8"));
-    const { document: limited, reports } = limitAnimationDocument(clip.name, document, rig, table);
+    // #988: a two-handed clip's right arm also kept out of the trunk.
+    const options = rangerLimitOptions(clip.name);
+    const { document: limited, reports } = limitAnimationDocument(clip.name, document, rig, table, options);
     if (!reports.length) continue;
     changed += 1;
     for (const report of reports) { transferred += report.transferred; clamped += report.clamped; }
     clip.retargeted = (await storeAssetObject(root, {
       bytes: Buffer.from(`${JSON.stringify(limited)}\n`), kind: "animation", mediaType: clip.retargeted.mediaType,
-      metadata: { operation: "joint-limits-v1", clip: clip.name, limitsSha256: tableSha256, rigSha256: targetRig.sha256 },
+      metadata: { operation: "joint-limits-v1", clip: clip.name, limitsSha256: tableSha256, rigSha256: targetRig.sha256, ...(options ? { options } : {}) },
     })).asset;
   }
   log(`joint limits: ${changed} of ${clips.length} clips changed (${transferred} joint keys transferred to a parent's twist, ${clamped} clamped)`);

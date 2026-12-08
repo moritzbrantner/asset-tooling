@@ -154,6 +154,16 @@ MAUL_RUN_GUARD = {**MAUL_GUARD, "g": (-.16, -.44, 1.06), "b": (.25, -.85, -.45),
 # shoulder and the butt low before the belly, clear of the leaning chest and the driving knees.
 HEAVY_RUN_GUARD = {"g": (-.22, -.46, 1.12), "b": (-.25, .05, .97), "yaw": -6, "pitch": 8, "neck": 4, "e": (-.8, .35, -.5)}
 HEAVY_SWORD_GUARD = {"g": (-.26, -.6, 1.1), "b": (-.25, -.4, .88), "yaw": -6, "pitch": 8, "neck": 4, "e": (-.8, .35, -.5), "pl": (.8, .35, -.5)}
+# #988: the trunk the two-handed families' right arm stays out of (``arm_solve``), as mmorpg's hurt skeleton draws it and
+# src/combat-clip-checks.ts measures it (``TRUNK_CAPSULES``): the abdomen from the pelvis to spine_03 and the chest from
+# there to the neck, with a centimetre to spare. A centimetre inside counts as only one degree past a joint limit, so the arm
+# swings clear where the limits allow it and takes little of a limit for it (what the build then clamps would turn the
+# weapon off its path).
+TRUNK = {"sides": "r", "capsules": (("pelvis", "spine_03", .141), ("spine_03", "neck_01", .131)), "margin": .01, "weight": 1.0}
+TRUNK_CLEAR = ("Spear_", "Staff_", "TwoHand_")
+# The spear's leap keeps its arm as it was: the overhand plunge has no clear arm at the top of its wind-up, and weighing the
+# trunk there only pushed the arm deeper elsewhere (reported, src/ranger-clips.ts `RANGER_ARM_REPORTED_CLIPS`).
+TRUNK_SKIP = ("Spear_Jump_Strike",)
 # The fists' guard (as ``Unarmed_Guard_Loop``): both fists up at the chin, knuckles up, the chest bent over them. A
 # left-handed strike keys the left fist and holds the right as ``r``; a right-handed one the other way round.
 FISTS = {"l": {"g": (.08, -.38, 1.55), "b": (-.3, -.25, .92), "z": (-1, 0, 0)}, "r": {"g": (-.08, -.34, 1.51), "b": (.3, -.25, .92), "z": (1, 0, 0)}}
@@ -574,12 +584,12 @@ STRIKES = {
         (.18, {"g": (-.2, -.3, 1.1), "b": (.25, -.2, .95), "yaw": -6, "pitch": 4, "neck": 0, "hy": -10, "py": .03, "pz": -.05}),
         (.3, {"g": (-.24, -.32, .98), "b": (-.22, .48, .85), "yaw": -18, "pitch": -2, "neck": -4, "hy": -20, "py": .06, "pz": -.07}),
         (.36, {"g": (-.24, -.32, .97), "b": (-.23, .5, .84), "yaw": -19, "pitch": -2, "neck": -4, "hy": -21, "py": .06, "pz": -.07}),
-        (.41, {"g": (-.2, -.42, 1.3), "b": (.02, -.3, .95), "yaw": -6, "pitch": 4, "neck": -2, "hy": -4, "py": -.04, "pz": -.08,
+        (.41, {"g": (-.2, -.42, 1.3), "b": (.02, -.3, .95), "yaw": 2, "pitch": 4, "neck": -2, "hy": -4, "py": -.04, "pz": -.08,
                "ly": -.16, "lz": .06, "rh": 10}),
         (.46, {"g": (-.2, -.42, 1.3), "b": (.1, -.92, -.36), "yaw": 10, "pitch": 12, "neck": 2, "hy": 14, "hp": 6, "py": -.14, "pz": -.12,
                "ly": -.3, "lz": 0, "rh": 22, "rw": 14}),
-        (.56, {"g": (-.22, -.36, 1.2), "b": (.04, -.8, -.6), "yaw": 14, "pitch": 16, "neck": 3, "hy": 18, "hp": 8, "py": -.15, "pz": -.13}),
-        (.62, {"g": (-.22, -.35, 1.2), "b": (.04, -.8, -.6), "yaw": 14, "pitch": 16, "neck": 3, "hy": 18, "hp": 8, "py": -.15, "pz": -.13}),
+        (.56, {"g": (-.28, -.42, 1.2), "b": (.04, -.8, -.6), "yaw": 14, "pitch": 16, "neck": 3, "hy": 18, "hp": 8, "py": -.15, "pz": -.13}),
+        (.62, {"g": (-.28, -.41, 1.2), "b": (.04, -.8, -.6), "yaw": 14, "pitch": 16, "neck": 3, "hy": 18, "hp": 8, "py": -.15, "pz": -.13}),
         (.8, {"g": (-.21, -.3, 1.1), "b": (.4, -.6, .7), "yaw": 4, "pitch": 10, "neck": 4, "hy": 4, "hp": 2, "py": -.04, "pz": -.04,
               "ly": -.1, "lz": .04, "rh": 4, "rw": 4}),
         (.92, {**STAFF_GUARD, "hy": 0, "hp": 0, "py": 0, "pz": -.02, "ly": 0, "lz": 0, "rh": 0, "rw": 0}),
@@ -793,11 +803,11 @@ STRIKES = {
         (.41, {"g": (.21, -.1, 1.22), "b": (.6, .72, .35), "yaw": 36, "pitch": 4, "neck": 2, "hy": 32, "px": .04, "py": .04, "pz": -.14}),
         (.46, {"g": (.1, -.58, 1.14), "b": (.85, -.5, .15), "yaw": 16, "pitch": 6, "neck": 3, "hy": 12, "px": .01, "py": -.03, "pz": -.16,
                "rh": 10, "rw": -10}),
-        (.51, {"g": (-.1, -.62, 1.1), "b": (-.9, -.42, .05), "yaw": -10, "pitch": 10, "neck": 4, "hy": -20, "px": -.03, "py": -.08, "pz": -.19,
+        (.51, {"g": (-.1, -.62, 1.1), "b": (-.9, -.42, .05), "yaw": -4, "pitch": 10, "neck": 4, "hy": -20, "px": -.03, "py": -.08, "pz": -.19,
                "rh": 20, "rw": -26}),
-        (.6, {"g": (-.3, -.36, 1.06), "b": (-.92, .15, .05), "yaw": -36, "pitch": 12, "hy": -38, "px": -.05, "py": -.07, "pz": -.2,
+        (.6, {"g": (-.36, -.36, 1.06), "b": (-.92, .15, .05), "yaw": -8, "pitch": 12, "hy": -38, "px": -.05, "py": -.07, "pz": -.2,
               "rh": 22, "rw": -32}),
-        (.67, {"g": (-.31, -.34, 1.06), "b": (-.9, .22, .05), "yaw": -37, "pitch": 12, "hy": -39, "px": -.05, "py": -.07, "pz": -.2}),
+        (.67, {"g": (-.31, -.34, 1.06), "b": (-.9, .22, .05), "yaw": -9, "pitch": 12, "hy": -39, "px": -.05, "py": -.07, "pz": -.2}),
         (.85, {"g": (-.2, -.4, 1.12), "b": (-.2, -.4, .9), "yaw": -16, "pitch": 10, "hy": -12, "px": -.01, "py": -.02, "pz": -.06,
                "rh": 6, "rw": -6}),
         (.95, {**MAUL_GUARD, "hy": 0, "px": 0, "py": 0, "pz": -.02, "rh": 0, "rw": 0}),
@@ -1274,7 +1284,7 @@ def two_bone(rig, a, b, c, target, pole):
     aim(rig, b, (root + u * d) - middle)
 
 
-# --- #918: the arms inside the joint limits; the same block in strike_clips.py and crossbow_clips.py (test/arm-solve.test.ts). ---
+# --- #918: the arms inside the joint limits; the same block in strike_clips.py, crossbow_clips.py and ready_clips.py (test/arm-solve.test.ts). ---
 
 
 def limit_rig(rig, rest_gltf, limits):
@@ -1331,6 +1341,19 @@ def excess(rig, name, q):
 
 def swivel(axis, degrees):
     return Quaternion(axis, math.radians(degrees))
+
+
+def segments_apart(a, b, c, d):
+    """#988: the closest the segments ``a``-``b`` and ``c``-``d`` come."""
+    u, w, r = b - a, d - c, a - c
+    uu, ww, uw, ur, wr = u.dot(u), w.dot(w), u.dot(w), u.dot(r), w.dot(r)
+    denominator = uu * ww - uw * uw
+    s = min(1.0, max(0.0, (uw * wr - ww * ur) / denominator)) if denominator > 1e-12 else 0.0
+    t = (uw * s + wr) / ww if ww > 1e-12 else 0.0
+    if t < 0 or t > 1:
+        t = min(1.0, max(0.0, t))
+        s = min(1.0, max(0.0, (uw * t - ur) / uu)) if uu > 1e-12 else 0.0
+    return ((a + u * s) - (c + w * t)).length
 
 
 def arm_cost(excess_degrees, angles):
@@ -1452,7 +1475,9 @@ def arm_solve(rig, side, frame, local, pole, rolls=True):
     twice (``author_planned``): the first pass records every placement's candidates (``arm_candidates``), the plan picks
     the sequence with the least excess, roll and turning between placements (``plan_arm``), and the second pass places
     those. So the shoulder, the elbow and the forearm carry the weapon's angle and the arm moves smoothly from frame to
-    frame. Sets the three bones and returns the excess left."""
+    frame. #988: with ``rig.trunk`` set for this side (``sides``), how deep the upper arm and the forearm reach into the
+    trunk's ``capsules`` (joint, joint, radius) and its ``margin`` counts as excess, ``weight`` degrees a centimetre, so
+    the elbow swings clear of the chest wherever the limits allow it. Sets the three bones and returns the excess left."""
     upper, lower, hand = ARMS[side]
     clavicle = rig.parent[upper]
     shoulder = rig.head(upper)
@@ -1463,6 +1488,18 @@ def arm_solve(rig, side, frame, local, pole, rolls=True):
     hinge = rest_l @ X
     inverse = local.inverted()
     geometry = {}
+    trunk = getattr(rig, "trunk", None)
+    if trunk and side not in trunk["sides"]:
+        trunk = None
+    capsules = [(to_gltf @ (rig.head(a) - shoulder), to_gltf @ (rig.head(b) - shoulder), r) for a, b, r in trunk["capsules"]] if trunk else []
+
+    def inside(elbow, wrist):
+        """#988: how deep (as degrees of excess) the upper arm (from the shoulder, the origin) and the forearm reach into
+        the trunk's margin."""
+        deepest = 0.0
+        for a, b, r in capsules:
+            deepest = max(deepest, r + trunk["margin"] - segments_apart(Vector(), elbow, a, b), r + trunk["margin"] - segments_apart(elbow, wrist, a, b))
+        return deepest * 100 * trunk["weight"]
 
     def reach_for(roll):
         """Where the hand goes for a roll: the wrist the two-bone solve reaches, the elbow the pole puts and the hand's
@@ -1499,7 +1536,7 @@ def arm_solve(rig, side, frame, local, pole, rolls=True):
         fore = arm @ rest_l
         fore = Quaternion(df, math.radians(tau)) @ (fore @ Y).rotation_difference(df) @ fore
         joints = (base.inverted() @ arm, arm.inverted() @ fore, fore.inverted() @ palm)
-        e = sum(excess(rig, name, q) for name, q in zip((upper, lower, hand), joints))
+        e = sum(excess(rig, name, q) for name, q in zip((upper, lower, hand), joints)) + (inside(elbow, reach_l) if capsules else 0.0)
         return e, arm, fore, palm, elbow, reach_l, joints
 
     if rig.plan is not None:
@@ -2514,7 +2551,9 @@ def author(rig, clip, actions):
         striker = Striker(rig, seed, clip)
         return AUTHORS[striker.spec["kind"]](striker, actions)
 
-    # #918: twice with the joint limits, the second time on the plan of each arm's placements.
+    # #918: twice with the joint limits, the second time on the plan of each arm's placements. #988: the two-handed
+    # families' right arm is also kept out of the trunk.
+    rig.trunk = TRUNK if clip.startswith(TRUNK_CLEAR) and clip not in TRUNK_SKIP else None
     poses, observations = author_planned(rig, run)
     observations["secondaryPose"] = record_chains(rig, poses)
     return poses, {"source": STAND, "durationSeconds": round((len(poses) - 1) / FPS, 4), **observations}

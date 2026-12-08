@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { Document } from "@gltf-transform/core";
 import {
   clampJointRotation,
+  clipPose,
   formatViolation,
   jointAngles,
   jointLimitViolations,
@@ -107,6 +108,41 @@ test("a hand twisted past its wrist and an elbow bent sideways are re-posed with
   close(between(before.orientation, after.orientation), 0, 1e-3);
   before.wrist.forEach((value, k) => close(after.wrist[k]!, value, 1e-6));
   assert.ok(reports.every((report) => report.resolved === 1 && report.clamped === 0));
+});
+
+test("#988: an arm inside its limits whose elbow is in the trunk swings clear with the hand where it was", () => {
+  const u = REST, l = rotationFromAngles(REST, { x: 60, y: 0, z: 0 }), h = REST;
+  // The shoulder at the root's rest offset from the body, the elbow and the wrist as the clip has them.
+  const shoulder = BONE, elbow = shoulder.map((value, k) => value + rotate(u, BONE)[k]!), wrist = elbow.map((value, k) => value + rotate(mul(u, l), BONE)[k]!);
+  // A trunk capsule across the elbow, along the way the elbow stands out from the shoulder-wrist line.
+  const line = wrist.map((value, k) => value - shoulder[k]!), length = Math.hypot(...line);
+  const along = line.map((value) => value / length), offset = elbow.map((value, k) => value - shoulder[k]!);
+  const projection = offset.reduce((sum, value, k) => sum + value * along[k]!, 0);
+  const out = offset.map((value, k) => value - along[k]! * projection), outLength = Math.hypot(...out);
+  const ends = [-.05, .05].map((step) => elbow.map((value, k) => value + out[k]! / outLength * step));
+  const joints = new Map([
+    ["body", { parent: null, rotation: [0, 0, 0, 1], translation: [0, 0, 0] }],
+    ...["upper", "fore", "hand"].map((joint, index) => [joint, { parent: ["body", "upper", "fore"][index]!, rotation: REST, translation: BONE }] as const),
+    ["low", { parent: "body", rotation: [0, 0, 0, 1], translation: ends[0]! }],
+    ["high", { parent: "body", rotation: [0, 0, 0, 1], translation: ends[1]! }],
+  ]);
+  const tracksOf = () => new Map<string, Track>([["upper", { times: [0], values: [u] }], ["fore", { times: [0], values: [l] }], ["hand", { times: [0], values: [h] }]]);
+  const pose = clipPose(joints, [...tracksOf()].map(([joint, track]) => ({ joint, kind: "rotation", times: track.times, values: track.values })));
+  const trunk = { roots: ["upper"], capsules: [{ from: "low", to: "high", radius: .03 }], margin: .01, degreesPerCentimetre: 10 };
+  // Inside its limits the arm is left alone without the trunk.
+  assert.deepEqual(limitClip("Arm", tracksOf(), RIG, ARM), []);
+  const tracks = tracksOf();
+  assert.ok(limitClip("Arm", tracks, RIG, ARM, { trunk, pose }).length > 0);
+  const [u1, l1, h1] = ["upper", "fore", "hand"].map((joint) => tracks.get(joint)!.values[0]!) as [Quat, Quat, Quat];
+  const moved = shoulder.map((value, k) => value + rotate(u1, BONE)[k]!);
+  const apart = (p: readonly number[]) => {
+    const ab = ends[1]!.map((value, k) => value - ends[0]![k]!), t = Math.max(0, Math.min(1, ab.reduce((sum, value, k) => sum + value * (p[k]! - ends[0]![k]!), 0) / ab.reduce((sum, value) => sum + value * value, 0)));
+    return Math.hypot(...p.map((value, k) => value - ends[0]![k]! - ab[k]! * t));
+  };
+  assert.ok(apart(moved) >= .03, `the elbow is ${apart(moved)} m from the trunk's axis`);
+  const before = handPose(u, l, h), after = handPose(u1, l1, h1);
+  close(between(before.orientation, after.orientation), 0, 1e-3);
+  before.wrist.forEach((value, k) => close(after.wrist[k]!, value, 1e-6));
 });
 
 test("what no limb pose can fix is clamped, and the check then finds nothing", () => {

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Document, type Node } from "@gltf-transform/core";
-import { CLEARANCE_SUBSTEPS, CLEARANCE_TOLERANCE, PLANTED_DRIFT_LIMIT, STRIKE_SPEED_RATIO, checkCombatClip, combatCheckEntry } from "../src/combat-clip-checks.ts";
+import { CLEARANCE_SUBSTEPS, CLEARANCE_TOLERANCE, PLANTED_DRIFT_LIMIT, STRIKE_SPEED_RATIO, checkArmClearance, checkCombatClip, combatCheckEntry } from "../src/combat-clip-checks.ts";
 
 const SOCKETS = [{ id: "hand_r.weapon", joint: "hand_r", translation: [0, 0, 0], rotation: [0, 0, 0, 1] }];
 const FRAMES = 13;
@@ -118,4 +118,34 @@ test("#804: an in-place gait's planted ball keeps pace with the ground its trave
   const short = checkCombatClip(figure(), gait("Short_Run"), SOCKETS);
   assert.equal(short.feet!.ok, false);
   assert.ok(Math.abs(short.feet!.worstMeters - .6) < 1e-3, JSON.stringify(short.feet));
+});
+
+// #988: an arm is its bones' axes against the trunk of mmorpg's hurt skeleton (`TRUNK_CAPSULES`).
+test("an elbow swung across the chest is in the trunk; one out at the side is clear", () => {
+  const document = new Document();
+  const buffer = document.createBuffer(), scene = document.createScene();
+  const pelvis = document.createNode("pelvis").setTranslation([0, .9, 0]);
+  scene.addChild(pelvis);
+  const spine = document.createNode("spine_03").setTranslation([0, .35, 0]);
+  pelvis.addChild(spine);
+  spine.addChild(document.createNode("neck_01").setTranslation([0, .2, 0]));
+  const upper = document.createNode("upperarm_r").setTranslation([-.18, .15, 0]);
+  spine.addChild(upper);
+  const lower = document.createNode("lowerarm_r").setTranslation([-.1, -.25, 0]);
+  upper.addChild(lower);
+  lower.addChild(document.createNode("hand_r").setTranslation([0, -.25, 0]));
+  const input = document.createAccessor().setType("SCALAR").setBuffer(buffer).setArray(new Float32Array([0, .5]));
+  const clip = (name: string, elbow: number[][]) => {
+    const output = document.createAccessor().setType("VEC3").setBuffer(buffer).setArray(new Float32Array(elbow.flat()));
+    const sampler = document.createAnimationSampler().setInput(input).setOutput(output).setInterpolation("LINEAR");
+    document.createAnimation(name).addSampler(sampler).addChannel(document.createAnimationChannel().setSampler(sampler).setTargetNode(lower).setTargetPath("translation"));
+  };
+  clip("Across", [[-.1, -.25, 0], [.18, -.1, 0]]);
+  clip("Aside", [[-.1, -.25, 0], [-.12, -.22, .05]]);
+  const across = checkArmClearance(document, "Across");
+  assert.equal(across.ok, false);
+  assert.ok(across.deepestMeters > .1 && across.share === 1, JSON.stringify(across));
+  const aside = checkArmClearance(document, "Aside");
+  assert.equal(aside.ok, true, JSON.stringify(aside));
+  assert.ok(aside.deepestMeters < 0);
 });

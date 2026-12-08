@@ -25,9 +25,9 @@ import {
   RANGER_UBC_BONE_MAP, RANGER_WEAPONS, RANGER_THROWABLES, RANGER_ITEM_LOD_SELECTION, rangerItemLods, RANGER_OUTFIT_KITS, RANGER_PEASANT_OUTFITS, validateAppearancePresets,
   buildRangerCharacter, rangerItemDescriptor, rangerJobs, rangerPresets,
 } from "../scripts/build-ranger-character.ts";
-import { RANGER_BOW_CLIPS, RANGER_BOW_UPPER_CLIPS, RANGER_CROSSBOW_CLIPS, RANGER_CAST_CLIPS, RANGER_SOCIAL_CLIPS, RANGER_CHORE_CLIPS, RANGER_POST_CLIPS, RANGER_GATHER_CLIPS, RANGER_RAID_CLIPS, RANGER_STRIKE_CLIPS, RANGER_REACT_CLIPS, RANGER_READY_CLIPS, RANGER_DEFEND_CLIPS, RANGER_MOVE_CLIPS, RANGER_WORK_CLIPS, RANGER_RIDE_CLIPS, RANGER_GUARD_CLIPS, RANGER_SIGNAL_CLIPS, RANGER_TINKER_CLIPS, RANGER_CLIP_FAMILIES, RANGER_GAIT_CLIPS, RANGER_GRIPS, RANGER_HIT_CLIPS, RANGER_SWIM_CLIPS, RANGER_DAGGER_CLIPS, RANGER_SWORD_CLIPS, RANGER_TRAVERSAL_CLIPS, RANGER_COMBAT_STANDARD_CLIPS, RANGER_CLEARANCE_CLIPS, RANGER_HEAVY_CARRY_CLIPS, rangerGripJoints } from "../src/ranger-clips.js";
+import { RANGER_BOW_CLIPS, RANGER_BOW_UPPER_CLIPS, RANGER_CROSSBOW_CLIPS, RANGER_CAST_CLIPS, RANGER_SOCIAL_CLIPS, RANGER_CHORE_CLIPS, RANGER_POST_CLIPS, RANGER_GATHER_CLIPS, RANGER_RAID_CLIPS, RANGER_STRIKE_CLIPS, RANGER_REACT_CLIPS, RANGER_READY_CLIPS, RANGER_DEFEND_CLIPS, RANGER_MOVE_CLIPS, RANGER_WORK_CLIPS, RANGER_RIDE_CLIPS, RANGER_GUARD_CLIPS, RANGER_SIGNAL_CLIPS, RANGER_TINKER_CLIPS, RANGER_CLIP_FAMILIES, RANGER_GAIT_CLIPS, RANGER_GRIPS, RANGER_HIT_CLIPS, RANGER_SWIM_CLIPS, RANGER_DAGGER_CLIPS, RANGER_SWORD_CLIPS, RANGER_TRAVERSAL_CLIPS, RANGER_COMBAT_STANDARD_CLIPS, RANGER_CLEARANCE_CLIPS, RANGER_HEAVY_CARRY_CLIPS, RANGER_TRUNK_CLEAR_PREFIXES, RANGER_ARM_REPORTED_CLIPS, rangerGripJoints } from "../src/ranger-clips.js";
 import { MOUNT_GAITS, MOUNT_SEAT_HEIGHT, MOUNT_STILL_SECONDS } from "../src/mounts.js";
-import { CLEARANCE_SUBSTEPS, checkCombatClip, combatCheckEntry } from "../src/combat-clip-checks.js";
+import { CLEARANCE_SUBSTEPS, checkArmClearance, checkCombatClip, combatCheckEntry } from "../src/combat-clip-checks.js";
 import { WEAPON_ROLES } from "../src/weapon-recipes.js";
 import { FACE_MORPH_NODES, FACE_MORPH_TARGETS } from "../src/face-variants.js";
 import { VARIETY_BEARDS, VARIETY_BODY_TARGETS, VARIETY_MORPH_TARGETS } from "../src/male-variety.js";
@@ -602,6 +602,13 @@ test("the Ranger recipe builds a verified bundle: in-place clips, equipment entr
       const { carry, groundSpeedMetersPerSecond, footPlants } = byName[name];
       const report = checkCombatClip(document, { ...byName[name], strike: { weapon: carry, groundSpeedMetersPerSecond, footPlants } }, socketList, { substeps: CLEARANCE_SUBSTEPS });
       assert.ok(report.clearance?.ok && report.feet?.ok, JSON.stringify(report));
+    }
+    // #988: the two-handed families keep the right arm out of the trunk (mmorpg's hurt skeleton), between their keys
+    // too; the clips the joint limits leave no clear arm for at a key are reported.
+    for (const name of Object.keys(byName).filter((clip) => RANGER_TRUNK_CLEAR_PREFIXES.some((prefix) => clip.startsWith(prefix)))) {
+      const report = checkArmClearance(document, name);
+      if (RANGER_ARM_REPORTED_CLIPS.includes(name)) { console.log(`right arm into the trunk (reported): ${name} ${JSON.stringify(report)}`); continue; }
+      assert.ok(report.ok, `${name}: the right arm reaches into the trunk ${JSON.stringify(report)}`);
     }
     // #285: each grip pose keys only its hand's 15 finger and thumb rotations.
     for (const grip of RANGER_GRIPS) {
