@@ -23,10 +23,12 @@ import numpy as np
 
 RECIPE = "limestone-rocks-v1"
 # Per piece: seed, radii (x, y), height, lean (x, y metres at the top), how far it tapers, LOD0 triangles, baked edge.
+# LOD0 stays within the art direction's rock budget of 2,000 triangles (#1000): the bake carries the sculpt's relief
+# into the normal map, and the collision mesh comes from the sculpt, not the game mesh.
 ROCKS = {
-    "outcrop-1": dict(seed=5401, radii=(4.6, 2.9), height=4.4, lean=(0.3, -0.1), taper=0.2, triangles=6000, edge=1024),
-    "outcrop-2": dict(seed=5402, radii=(3.6, 2.3), height=3.2, lean=(-0.2, 0.15), taper=0.24, triangles=5000, edge=1024),
-    "ledge": dict(seed=5403, radii=(4.4, 2.0), height=1.8, lean=(0.0, 0.1), taper=0.16, triangles=3500, edge=512, cell=0.06),
+    "outcrop-1": dict(seed=5401, radii=(4.6, 2.9), height=4.4, lean=(0.3, -0.1), taper=0.2, triangles=2000, edge=1024, budget=True),
+    "outcrop-2": dict(seed=5402, radii=(3.6, 2.3), height=3.2, lean=(-0.2, 0.15), taper=0.24, triangles=1800, edge=1024, budget=True),
+    "ledge": dict(seed=5403, radii=(4.4, 2.0), height=1.8, lean=(0.0, 0.1), taper=0.16, triangles=1800, edge=512, cell=0.06, budget=True),
     "block-1": dict(seed=5404, radii=(1.9, 1.5), height=2.2, lean=(0.1, 0.0), taper=0.14, triangles=2200, edge=512),
     "block-2": dict(seed=5405, radii=(1.4, 1.1), height=1.4, lean=(-0.08, 0.05), taper=0.14, triangles=1500, edge=512),
     "block-3": dict(seed=5406, radii=(0.95, 0.8), height=0.9, lean=(0.0, 0.0), taper=0.12, triangles=900, edge=512),
@@ -51,6 +53,7 @@ LOBES = (0.13, 0.09)  # how far the plan's second and third harmonics push it of
 TOP_SLOPE = 0.14  # how far the top falls away on one side, as a share of the height
 BARE_TOP = (0.4, 0.62)  # the broad noise range over which a flat top turns from bare rock to grass
 SPLINTER_FACES = 8  # a separate island of fewer faces is a stone the decimation destroyed
+STONE_TRIANGLES = 16  # a loose stone's triangles in a budgeted game mesh (kept_stones_mesh)
 SKIRT, CROWN = 0.09, 0.84  # where along v the buried foot ends and the flat top begins
 BURY = 0.4  # how far below the ground the foot reaches, metres
 RISE = 0.18  # the foot's height as a share of the rock's, up to 0.5 m
@@ -156,6 +159,54 @@ def scree_mesh(name, cfg, collection):
     return obj
 
 
+def game_mesh(o, sculpted, cfg, collection):
+    """The piece's decimated, unwrapped game mesh: ``cliff_outcrop.game_mesh``, or for a piece marked ``budget`` (cut to
+    the rock budget, #1000) ``kept_stones_mesh``, so the rubble round its foot survives the cut."""
+    if cfg.get("budget"):
+        return kept_stones_mesh(o, sculpted, cfg["triangles"], collection)
+    return o["game_mesh"](sculpted, cfg["triangles"], collection)
+
+
+def kept_stones_mesh(o, sculpted, target, collection):
+    """``cliff_outcrop.game_mesh`` at ``target`` triangles, but every loose stone keeps ``STONE_TRIANGLES`` and the rock's
+    body takes the rest. A uniform cut that deep leaves each rubble stone a few faces, which ``drop_splinters`` deletes
+    and the footprint shrinks by. The crag kit's outcrops take it too (``crag.py``)."""
+    low = sculpted.copy()
+    low.data = sculpted.data.copy()
+    low.name = f"{sculpted.name}_low"
+    collection.objects.link(low)
+    bpy.ops.object.select_all(action="DESELECT")
+    low.select_set(True)
+    bpy.context.view_layer.objects.active = low
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.separate(type="LOOSE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    parts = sorted(bpy.context.selected_objects, key=lambda obj: (-o["triangles"](obj), obj.name))
+    body, stones = parts[0], parts[1:]
+    for obj in parts:
+        goal = max(STONE_TRIANGLES, target - STONE_TRIANGLES * len(stones)) if obj is body else STONE_TRIANGLES
+        decimate = obj.modifiers.new("decimate", "DECIMATE")
+        decimate.ratio = min(1.0, goal / max(1, o["triangles"](obj)))
+        with bpy.context.temp_override(object=obj, active_object=obj):
+            bpy.ops.object.modifier_apply(modifier=decimate.name)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in parts:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    body.data.materials.clear()
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode="EDIT")  # the unwrap of cliff_outcrop.game_mesh
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.uv.pack_islands(margin=0.004, rotate=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return body
+
+
 def drop_splinters(obj):
     """Delete the separate islands a decimation reduced to a few faces: they bake black and float as shards."""
     bm = bmesh.new()
@@ -218,7 +269,7 @@ def generate(output_path, arguments, inputs):
     else:
         sculpted = scree_mesh(f"{name}_sculpt", cfg, collection)
     sculpted.data.materials.append(o["sculpt_material"](f"{name}_sculpt", inputs))
-    low = o["game_mesh"](sculpted, cfg["triangles"], collection)
+    low = game_mesh(o, sculpted, cfg, collection)
     splinters = drop_splinters(low)
     inset_uvs(low)
     o["bake"](sculpted, low, name, cfg["edge"])

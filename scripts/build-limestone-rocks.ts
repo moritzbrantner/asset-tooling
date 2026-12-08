@@ -10,6 +10,13 @@ export const LIMESTONE_PARTS = ["outcrop-1", "outcrop-2", "ledge", "block-1", "b
 export type LimestonePart = (typeof LIMESTONE_PARTS)[number];
 /** Where LOD0 and lod1 end, in metres at the reference FOV, for every piece. */
 export const LIMESTONE_LOD_DISTANCES = [60, 180] as const;
+/**
+ * The kit LOD policy's chain (#960, #1000) on the outcrops and the ledge, which LOD0 brings within the rock budget: lod1
+ * to lod3 at 48, 23.5 and 11.5 % of LOD0, ending at 60, 180 and 300 m, where lod3 still keeps 0.9 of the silhouette with
+ * the rubble round the foot thinned out. The blocks and scree keep their two levels: their small stones lose too much
+ * silhouette below lod2.
+ */
+export const LIMESTONE_LOD_CHAIN = { ratios: [0.48, 0.235, 0.115], distances: [60, 180, 300], parts: ["outcrop-1", "outcrop-2", "ledge"] } as const satisfies BakedRockKit<LimestonePart>["lodChain"];
 export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
   release: "limestone-rocks", tarName: "limestone-rocks.kit.tar", keyPrefix: "limestone-rocks.kit", material: "limestone-rock",
   descriptorSchema: "limestone-rocks-descriptor-v1", descriptorAttachment: "limestone-rocks-descriptor", parts: LIMESTONE_PARTS,
@@ -22,7 +29,7 @@ export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
     gravelColour: "poly-haven.rocks-ground-02-diff-2k-jpg",
     mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
   },
-  lodDistances: LIMESTONE_LOD_DISTANCES,
+  lodDistances: LIMESTONE_LOD_DISTANCES, lodChain: LIMESTONE_LOD_CHAIN,
   surface: { recipe: "adapters/blender/limestone_rock_surface.py", release: "limestone-rocks-layered", tarName: "limestone-rocks-layered.kit.tar", material: "limestone-rock-layered" },
   placement: "Each rock's foot runs `bury` metres below y = 0 so it meets uneven ground. Scree lies loose on any terrain and declares `collision: \"none\"`; every other piece carries `collisionMesh`, a closed outward-wound triangle mesh that leaves the soft apron out.",
 };

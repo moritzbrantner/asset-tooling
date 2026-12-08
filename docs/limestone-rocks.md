@@ -20,11 +20,11 @@ The recipe reuses the sculpt, bake and atlas steps of [`cliff_outcrop.py`](../ad
 
 Metres, +Y up, right-handed, origin on the ground at the centre of the footprint. Each key is `limestone-rocks.kit.<piece>`. The footprint includes the rubble at the foot.
 
-| Piece | Footprint × height (m) | Triangles (LOD0 / lod1 / lod2) | Collision |
+| Piece | Footprint × height (m) | Triangles (LOD0 / lod1 / lod2 / lod3) | Collision |
 | --- | --- | --- | --- |
-| `outcrop-1` | 11.2 × 7.7 × 4.5 | 5,994 / 2,097 / 593 | `collisionMesh` |
-| `outcrop-2` | 8.6 × 5.9 × 3.2 | 5,000 / 1,749 / 498 | `collisionMesh` |
-| `ledge` | 12.0 × 5.7 × 1.8 | 3,500 / 1,224 / 343 | `collisionMesh` |
+| `outcrop-1` | 12.1 × 7.8 × 4.5 | 2,000 / 960 / 466 / 212 | `collisionMesh` |
+| `outcrop-2` | 8.6 × 5.9 × 3.2 | 1,800 / 863 / 423 / 192 | `collisionMesh` |
+| `ledge` | 12.0 × 5.8 × 1.8 | 1,799 / 862 / 419 / 192 | `collisionMesh` |
 | `block-1` | 5.1 × 4.2 × 2.3 | 2,199 / 768 / 208 | `collisionMesh` |
 | `block-2` | 3.1 × 2.9 × 1.5 | 1,499 / 523 / 137 | `collisionMesh` |
 | `block-3` | 2.6 × 2.2 × 1.0 | 900 / 312 / 75 | `collisionMesh` |
@@ -34,6 +34,7 @@ Metres, +Y up, right-handed, origin on the ground at the centre of the footprint
 - **Rocks** run below ground by `bury`, so they meet uneven terrain, and blend through gravel to grass at the foot. `collisionMesh` is a closed outward-wound mesh of 120 triangles that leaves the soft apron out, so a character can walk onto it.
 - **Scree** is loose stones with nothing between them, so it lies on any terrain with no edge to hide. It's walk-on and declares `collision: "none"`.
 - **Levels** end at 60 m and 180 m at the descriptor's 60° reference field of view (`LIMESTONE_LOD_DISTANCES`). The descriptor (the `limestone-rocks-descriptor` attachment on the first piece) has `lodSelection` and per-piece `lods`, in the format of the [nature bundle](greyhaven-nature-bundle.md#levels-of-detail).
+- **Budget and chain (#1000).** The outcrops and the ledge stay within the art direction's rock budget of 2,000 triangles at LOD0: the bake carries the sculpt's strata and cracks into the normal map, and the cut keeps every loose stone of the rubble at 16 triangles (`kept_stones_mesh`), so the foot stays. Their collision meshes come from the sculpt and are unchanged. They also ship `lod3` and the [kit LOD policy's](levels-of-detail.md#kit-lod-policy) measured `lodChain` (`LIMESTONE_LOD_CHAIN`: 48, 23.5 and 11.5 % of LOD0, ending at 60, 180 and 300 m, silhouettes 0.91 to 0.99) beside `lodPolicy`. The blocks and scree keep their two levels, because their small stones lose too much silhouette below lod2. outcrop-1 is 0.85 m wider than before: the old cut dropped a 30 cm stone at its foot.
 
 **Materials and textures:** one opaque material, `limestone-rock`, on a 2048 px KTX2 atlas (colour, normal and a half-size roughness). Each piece's cell keeps a gutter. The kit costs 1 material, 12 MB of texture memory and a 7 MB download.
 
