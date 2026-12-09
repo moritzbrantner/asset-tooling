@@ -3,8 +3,9 @@
   "blender": true,
   "ktx": true,
   "budget": {
-    "materials": 1,
-    "textureMemoryMB": 13,
+    "note": "greyhaven-masonry and wall-2m-h15's high-to-low material, the atlas plus its 512 px bake (#1038).",
+    "materials": 2,
+    "textureMemoryMB": 14,
     "downloadMB": 6
   }
 }

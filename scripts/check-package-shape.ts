@@ -77,6 +77,7 @@ const expectedSourceExports: Record<string, string> = {
   "./operations/processing/humanoid": "./src/humanoid-processing-operations.ts",
   "./operations/mesh/analysis": "./src/mesh-analysis-operations.ts",
   "./operations/mesh/collision": "./src/collision-operations.ts",
+  "./operations/mesh/high-to-low": "./src/high-to-low.ts",
   "./operations/material": "./src/material-operations.ts",
   "./operations/image": "./src/image-operations.ts",
   "./operations/image/filters": "./src/image-filter-operations.ts",

@@ -85,7 +85,7 @@ describe("kit cost report", () => {
 
   test("budgets the kits packed into atlases, and only rolling releases", () => {
     expect(KIT_BUDGETS["sandstone-kit"]!.materials).toBe(1);
-    expect(KIT_BUDGETS["crag-kit"]!.materials).toBe(4);
+    expect(KIT_BUDGETS["crag-kit"]!.materials).toBe(5); // crag-rock, crag-macro, outcrop-rock, crag-baked (#1024), outcrop-rock-object (#1038)
     const rolling = new Set(ROLLING_RELEASES.map((release) => release.name));
     for (const name of Object.keys(KIT_BUDGETS)) expect(rolling.has(name)).toBe(true);
   });

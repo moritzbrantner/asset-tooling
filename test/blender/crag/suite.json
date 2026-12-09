@@ -1,5 +1,5 @@
 {
-  "note": "The crag kit's 40 recipe runs (13 modules x 3 levels and the macro texture), KTX2-encoded like the terrain.",
+  "note": "The crag kit's 40 recipe runs (13 modules x 3 levels and the macro texture), KTX2-encoded like the terrain, the outcrops' sculpts and bakes (#1024), and their object-space bakes (#1038).",
   "timeout": 40,
   "ktx": true,
   "lfs": [

@@ -11,7 +11,7 @@
 // <directory>/crag.kit.tar.
 import os from "node:os";
 import path from "node:path";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { NodeIO, type Document, type Texture } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
@@ -27,7 +27,11 @@ import { sha256Bytes } from "../src/hash.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, triangles, type KitPart } from "../src/kit-bundle.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, lodChain as policyLodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
-import { bakeLodLevels, LOD_BAKE_RECIPE, LOD_BAKE_REVIEW_ENV, LOD_BAKE_RULE, storeLodBaked, writeLodBakeReview, type LodBakeJob } from "../src/lod-bake.js";
+import { HIGH_TO_LOW_REVIEW_ENV, highToLowTriptych, markHighToLow } from "../src/high-to-low.js";
+import {
+  bakeLodLevels, blit, decodePng, encodePng, LOD_BAKE_MARGIN, LOD_BAKE_RECIPE, LOD_BAKE_REVIEW_ENV, LOD_BAKE_RULE, LOD_BAKE_SAMPLES, lodBakedVariant,
+  storeLodBaked, writeLodBakeReview, type LodBakeJob,
+} from "../src/lod-bake.js";
 import type { AssetRef } from "../src/operations.js";
 import { withLightingAttributes } from "./baked-rock-kit.ts";
 import { TERRAIN_KTX2, TERRAIN_TEXTURE_POLICY, encodeKtx2 } from "./build-greyhaven-terrain.ts";
@@ -106,6 +110,14 @@ export const CRAG_OUTCROP_SOURCES = {
   gravelColour: "poly-haven.rocks-ground-02-diff-2k-jpg",
   mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
 } as const;
+/**
+ * High to low (#1038, docs/high-to-low.md#the-crag-outcrops): each outcrop's sculpt is baked again in object space onto
+ * LOD0's own UVs (crag.py's outcrop bake at lod 0, channel "keep", through lod_bake.py), packed on the atlas's places.
+ * LOD0 and lod1 (a collapse that keeps LOD0's UVs, which an object-space map needs no tangents for) ship beside
+ * themselves as `default.baked` and `lod1.baked` on `outcrop-rock-object`: outcrop-rock's colour and roughness with that
+ * normal map. mmorpg reads every normal map in tangent space, so the tangent-space levels stay as they are.
+ */
+export const CRAG_OUTCROP_OBJECT = { material: "outcrop-rock-object", variants: ["default", "lod1"] } as const;
 /** nature_lod.py's rock levels (lod1 to lod3): the collapse keeps the baked UVs, so every level shares LOD0's maps. */
 const CRAG_OUTCROP_LOD_RATIOS = [0.48, 0.235, 0.115] as const;
 /** cliff_outcrop.py exports no tangents: the normal map uses the generated tangent space, as the nature rocks do. */
@@ -378,8 +390,41 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
   });
   const atlasMaterial = atlas.document.getRoot().listMaterials()[0]!;
   const { edge: atlasEdge, rects } = atlas.observations as { edge: number; rects: Record<CragOutcrop, { x: number; y: number; edge: number }> };
+
+  // High to low (#1038): every outcrop's sculpt baked in object space onto LOD0's own UVs, each at its place on the atlas.
+  const lodBakeSource = await readBlenderRecipeSource("lod_bake.py");
+  const objectPage = new Uint8Array(atlasEdge * atlasEdge * 4);
+  for (let i = 0; i < atlasEdge * atlasEdge; i += 1) objectPage.set([128, 255, 128, 255], i * 4); // unused texels face +Y
+  const objectBakes = new Map<CragOutcrop, KitPart>();
+  for (const part of CRAG_OUTCROPS) {
+    const level = new Uint8Array(await resolveAssetObject(root, outcrops.find((o) => o.part === part && o.variant === "default")!.asset));
+    const rect = rects[part];
+    log(`bake outcrop ${part}'s sculpt in object space onto LOD0's UVs (crag recipe over lod_bake.py, ${rect.edge} px)`);
+    const bake = await buildKitPart(root, {
+      workspace: path.join(root, "crag", `outcrop-${part}.default.object`), allowedValidatorWarnings: OUTCROP_VALIDATOR_WARNINGS,
+      files: { ...outcropFiles, "stone_grade.py": grade.bytes, "lod_bake.py": lodBakeSource.bytes, "level.glb": level },
+      spec: blenderScriptSpec({
+        assetId: cragOutcropKey(part), blenderVersion: source.blenderVersion, output: "outcrop-object.glb",
+        arguments: { schemaVersion: 1, part: `outcrop-${part}`, lod: 0, bake: { size: rect.edge, samples: LOD_BAKE_SAMPLES, margin: LOD_BAKE_MARGIN } },
+        inputs: {
+          script: { path: "crag.py", sha256: source.sha256 }, outcrop: { path: "cliff_outcrop.py", sha256: outcropSource.sha256 },
+          limestone: { path: "limestone_rocks.py", sha256: limestoneSource.sha256 }, grade: { path: "stone_grade.py", sha256: grade.sha256 },
+          lodbake: { path: "lod_bake.py", sha256: lodBakeSource.sha256 }, level: { path: "level.glb", sha256: sha256Bytes(level) },
+          ...Object.fromEntries(Object.keys(CRAG_OUTCROP_SOURCES).map((name) => [name, { path: `${name}.jpg`, sha256: outcropInputSha256[name as keyof typeof CRAG_OUTCROP_SOURCES] }])),
+        },
+      }),
+    });
+    const normal = decodePng(bake.document.getRoot().listMaterials()[0]!.getNormalTexture()!.getImage()!);
+    if (normal.width !== rect.edge || normal.height !== rect.edge) throw new Error(`outcrop ${part}: its object-space normal map is ${normal.width} x ${normal.height}, not ${rect.edge}`);
+    blit(objectPage, atlasEdge, normal.pixels, rect);
+    objectBakes.set(part, bake);
+  }
+  const objectNormal = encodePng(atlasEdge, objectPage);
+
   const outcropIo = new NodeIO().registerExtensions([KHRTextureBasisu]);
   const atlased: AssetRef[] = [];
+  const objectLevels: { part: CragOutcrop; variant: string; bakedVariant: string; document: Document }[] = [];
+  const objectAtlased: AssetRef[] = [];
   for (const outcrop of outcrops) {
     // Every level moves onto the rock's rectangle of the shared maps and takes the one material name, so a consumer shares it.
     const rect = rects[outcrop.part];
@@ -399,9 +444,28 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
       material.getMetallicRoughnessTexture()!.setImage(atlasMaterial.getMetallicRoughnessTexture()!.getImage()!);
     }
     atlased.push((await storeAssetObject(root, { bytes: await outcropIo.writeBinary(document), kind: "scene", mediaType: "model/gltf-binary" })).asset);
+    if ((CRAG_OUTCROP_OBJECT.variants as readonly string[]).includes(outcrop.variant)) {
+      // The same level beside itself, its normal map the object-space page.
+      const copy = await outcropIo.readBinary(await outcropIo.writeBinary(document));
+      for (const material of copy.getRoot().listMaterials()) {
+        markHighToLow(material.setName(CRAG_OUTCROP_OBJECT.material)).getNormalTexture()!.setImage(objectNormal).setMimeType("image/png");
+      }
+      objectLevels.push({ part: outcrop.part, variant: outcrop.variant, bakedVariant: lodBakedVariant(outcrop.variant), document: copy });
+      objectAtlased.push((await storeAssetObject(root, { bytes: await outcropIo.writeBinary(copy), kind: "scene", mediaType: "model/gltf-binary" })).asset);
+    }
   }
-  log("encode the outcrops' atlas as KTX2 (ktx create)");
-  const outcropDelivered = await ktx2Assets(root, "crag-outcrops", atlased);
+  log("encode the outcrops' atlas and its object-space normal page as KTX2 (ktx create)");
+  const outcropAll = await ktx2Assets(root, "crag-outcrops", [...atlased, ...objectAtlased]);
+  const outcropDelivered = outcropAll.slice(0, atlased.length), objectDelivered = outcropAll.slice(atlased.length);
+  const reviewHighToLow = process.env[HIGH_TO_LOW_REVIEW_ENV];
+  if (reviewHighToLow) {
+    for (const part of CRAG_OUTCROPS) {
+      const game = path.join(reviewHighToLow, `${cragOutcropKey(part)}.object.glb`);
+      await mkdir(reviewHighToLow, { recursive: true });
+      await writeFile(game, new Uint8Array(await resolveAssetObject(root, objectBakes.get(part)!.asset)));
+      await highToLowTriptych({ out: reviewHighToLow, name: cragOutcropKey(part), game, mode: ["crag-outcrop", "--rock", part], log });
+    }
+  }
 
   // Full detail baked onto every module's and outcrop's lod2 and lod3 (#1024): a module's from its LOD0 as the recipe built
   // it, with the occlusion of its relief; an outcrop's from its sculpt.
@@ -434,9 +498,13 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
   log("encode the baked levels' pages as KTX2 (ktx create)");
   const bakedDelivered = await ktx2Assets(root, "crag-baked", bakedAssets);
   const bakedOf = (key: string) => baked.levels.filter((level) => level.key === key);
-  const lodBakeEntry = (key: string) => bakedOf(key).length ? { lodBake: { levels: bakedOf(key).map((level) => ({
+  const objectOf = (key: string) => objectLevels.filter((level) => cragOutcropKey(level.part) === key).map((level) => ({
+    level: LEVEL_NAMES[CRAG_OUTCROP_OBJECT.variants.indexOf(level.variant as never)]!, variant: level.bakedVariant, triangles: triangles(level.document),
+    texels: rects[level.part].edge, material: CRAG_OUTCROP_OBJECT.material,
+  }));
+  const lodBakeEntry = (key: string) => bakedOf(key).length || objectOf(key).length ? { lodBake: { levels: [...objectOf(key), ...bakedOf(key).map((level) => ({
     level: level.level, variant: level.bakedVariant, triangles: triangles(level.document), texels: level.size, material: baked.pages[level.cell.page]!.material,
-  })) } } : {};
+  }))] } } : {};
 
   log("measure the crag-kit descriptor");
   const tan = Math.tan((CRAG_LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
@@ -552,6 +620,10 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
     outcrops: {
       frame: "Freestanding rock with its origin on the ground at the footprint centre, +Y up. The foot runs `bury` metres below y = 0, so it meets uneven ground. Scale to the rock's own footprint and height; `fit` gives the unscaled radii, height and lean (x, z metres at the top).",
       use: "Each outcrop's maps are baked with its foot and crown blending into the terrain's grass, gravel and moss, in mmorpg's ground palette. `collisionMesh` is a closed triangle mesh (metres, this frame, +Y up, wound outward) that follows the rock: a consumer's content build scales it with the placement to generate the rock's collision, which the consumer owns and reviews.",
+      objectSpace: {
+        material: CRAG_OUTCROP_OBJECT.material, levels: ["lod0", "lod1"],
+        rule: "LOD0 and lod1 also ship as `default.baked` and `lod1.baked` (each outcrop's lodBake.levels): the same mesh and UVs on outcrop-rock-object, outcrop-rock's colour and roughness with a normal map baked from the rock's sculpt in object space (extras.normalMapSpace \"object\": the mesh's local normal x 0.5 + 0.5, linear, glTF's +Y-up frame; no tangents). The tangent-space outcrop-rock levels stay for consumers that read every normal map in tangent space; a consumer that reads object-space maps draws the baked variants instead.",
+      },
       entries: outcropEntries,
     },
   };
@@ -559,10 +631,11 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
   const selections = [...built.map((b) => ({
     key: cragKey(b.part), variant: b.variant,
     ...(b.part === CRAG_PARTS[0] && b.variant === "default" ? { attachments: [{ name: CRAG_DESCRIPTOR_ATTACHMENT }] } : {}),
-  })), ...outcrops.map((o) => ({ key: cragOutcropKey(o.part), variant: o.variant })), ...baked.levels.map((level) => ({ key: level.key, variant: level.bakedVariant }))];
+  })), ...outcrops.map((o) => ({ key: cragOutcropKey(o.part), variant: o.variant })), ...baked.levels.map((level) => ({ key: level.key, variant: level.bakedVariant })),
+  ...objectLevels.map((level) => ({ key: cragOutcropKey(level.part), variant: level.bakedVariant }))];
   const packed = await exportKitBundle(root, {
     tarName: CRAG_TAR_NAME, log,
-    invocation: { parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: selections }, inputs: { assets: [...built.map((b) => b.asset), ...outcropDelivered, ...bakedDelivered], attachments: [descriptorAsset] } },
+    invocation: { parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: selections }, inputs: { assets: [...built.map((b) => b.asset), ...outcropDelivered, ...bakedDelivered, ...objectDelivered], attachments: [descriptorAsset] } },
   });
   return {
     ...packed, descriptor,
@@ -574,6 +647,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
         lod: { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 },
       },
       lodBake: baked.recipe,
+      objectSpace: { script: "adapters/blender/lod_bake.py", sha256: lodBakeSource.sha256, material: CRAG_OUTCROP_OBJECT.material },
       release: CRAG_RELEASE,
       sources: Object.fromEntries((Object.keys(CRAG_SOURCES) as (keyof typeof CRAG_SOURCES)[]).map((name) => [name, { sourceId: CRAG_SOURCES[name], license: "CC0-1.0", asset: inputAssets[name] }])),
       outcropSources: Object.fromEntries((Object.keys(CRAG_OUTCROP_SOURCES) as (keyof typeof CRAG_OUTCROP_SOURCES)[]).map((name) => [name, { sourceId: CRAG_OUTCROP_SOURCES[name], license: "CC0-1.0", asset: outcropInputs[name] }])),

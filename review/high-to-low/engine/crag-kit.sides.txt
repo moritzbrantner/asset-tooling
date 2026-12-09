@@ -1,0 +1,83 @@
+== <scratch>/review/engine/crag-before/report.json
+  modules: 25 levels
+    game                     diff   9.73 ->   7.02  flip 0.0920 -> 0.0789  iou 0.985 -> 0.985  baked nearer 25/25
+    eye                      diff  10.12 ->   7.30  flip 0.0404 -> 0.0342  iou 0.985 -> 0.985  baked nearer 25/25
+    x4 front 20°             diff   7.76 ->   4.29  flip 0.0585 -> 0.0345  iou 0.988 -> 0.988  baked nearer 25/25
+    x4 behind 140°           diff   7.40 ->  37.95  flip 0.0461 -> 0.1863  iou 0.987 -> 0.445  baked nearer 4/25
+    x4 side 260°             diff   6.18 ->  36.81  flip 0.0392 -> 0.1474  iou 0.985 -> 0.434  baked nearer 1/25
+    switchHigh front 20°     diff   7.25 ->   5.44  flip 0.0178 -> 0.0145  iou 0.992 -> 0.992  baked nearer 17/25
+    switchHigh behind 140°   diff   7.65 ->  34.18  flip 0.0138 -> 0.0786  iou 0.987 -> 0.424  baked nearer 6/25
+    switchHigh side 260°     diff   7.53 ->  30.64  flip 0.0119 -> 0.0467  iou 0.986 -> 0.366  baked nearer 1/25
+    switchLow front 20°      diff   7.37 ->   5.27  flip 0.0237 -> 0.0186  iou 0.988 -> 0.988  baked nearer 21/25
+    switchLow behind 140°    diff   7.61 ->  35.60  flip 0.0190 -> 0.1011  iou 0.984 -> 0.430  baked nearer 6/25
+    switchLow side 260°      diff   7.11 ->  33.57  flip 0.0169 -> 0.0668  iou 0.981 -> 0.361  baked nearer 1/25
+  outcrops: 10 levels
+    game                     diff  15.42 ->  11.47  flip 0.0727 -> 0.0624  iou 0.970 -> 0.970  baked nearer 10/10
+    eye                      diff  15.10 ->  12.10  flip 0.0258 -> 0.0226  iou 0.962 -> 0.962  baked nearer 10/10
+    x4 front 20°             diff  13.18 ->   9.95  flip 0.0611 -> 0.0493  iou 0.962 -> 0.961  baked nearer 10/10
+    x4 behind 140°           diff  13.08 ->  10.07  flip 0.0548 -> 0.0449  iou 0.961 -> 0.959  baked nearer 10/10
+    x4 side 260°             diff  14.48 ->  10.03  flip 0.0754 -> 0.0573  iou 0.963 -> 0.959  baked nearer 10/10
+    switchHigh front 20°     diff  11.17 ->   8.92  flip 0.0311 -> 0.0299  iou 0.958 -> 0.958  baked nearer 9/10
+    switchHigh behind 140°   diff  10.63 ->   8.65  flip 0.0283 -> 0.0286  iou 0.958 -> 0.957  baked nearer 9/10
+    switchHigh side 260°     diff  12.79 ->   9.13  flip 0.0390 -> 0.0341  iou 0.958 -> 0.949  baked nearer 10/10
+    switchLow front 20°      diff  11.56 ->   8.93  flip 0.0381 -> 0.0330  iou 0.959 -> 0.957  baked nearer 10/10
+    switchLow behind 140°    diff  11.11 ->   8.75  flip 0.0344 -> 0.0311  iou 0.957 -> 0.956  baked nearer 10/10
+    switchLow side 260°      diff  13.01 ->   8.83  flip 0.0471 -> 0.0371  iou 0.962 -> 0.961  baked nearer 10/10
+== <scratch>/review/engine/crag-after/report.json
+  modules: 25 levels
+    game                     diff   9.74 ->   7.03  flip 0.0920 -> 0.0791  iou 0.985 -> 0.985  baked nearer 25/25
+    eye                      diff  10.12 ->   7.31  flip 0.0404 -> 0.0343  iou 0.985 -> 0.985  baked nearer 25/25
+    x4 front 20°             diff   7.77 ->   4.31  flip 0.0586 -> 0.0344  iou 0.988 -> 0.988  baked nearer 25/25
+    x4 behind 140°           diff   7.40 ->   4.08  flip 0.0461 -> 0.0271  iou 0.987 -> 0.987  baked nearer 25/25
+    x4 side 260°             diff   6.22 ->   4.85  flip 0.0394 -> 0.0298  iou 0.985 -> 0.986  baked nearer 17/25
+    switchHigh front 20°     diff   7.25 ->   5.57  flip 0.0178 -> 0.0148  iou 0.992 -> 0.992  baked nearer 17/25
+    switchHigh behind 140°   diff   7.65 ->   6.01  flip 0.0138 -> 0.0129  iou 0.987 -> 0.987  baked nearer 19/25
+    switchHigh side 260°     diff   7.53 ->   6.88  flip 0.0120 -> 0.0115  iou 0.987 -> 0.987  baked nearer 13/25
+    switchLow front 20°      diff   7.38 ->   5.34  flip 0.0237 -> 0.0189  iou 0.988 -> 0.988  baked nearer 19/25
+    switchLow behind 140°    diff   7.61 ->   5.49  flip 0.0190 -> 0.0154  iou 0.984 -> 0.984  baked nearer 21/25
+    switchLow side 260°      diff   7.19 ->   6.31  flip 0.0171 -> 0.0154  iou 0.981 -> 0.981  baked nearer 14/25
+  outcrops: 15 levels
+    game                     diff  13.75 ->   9.83  flip 0.0663 -> 0.0540  iou 0.977 -> 0.977  baked nearer 15/15
+    eye                      diff  13.32 ->   9.77  flip 0.0233 -> 0.0184  iou 0.971 -> 0.971  baked nearer 15/15
+    x4 front 20°             diff  12.23 ->   8.48  flip 0.0595 -> 0.0442  iou 0.972 -> 0.972  baked nearer 15/15
+    x4 behind 140°           diff  12.29 ->   9.00  flip 0.0551 -> 0.0425  iou 0.972 -> 0.972  baked nearer 15/15
+    x4 side 260°             diff  13.81 ->   8.90  flip 0.0732 -> 0.0515  iou 0.972 -> 0.972  baked nearer 15/15
+    switchHigh front 20°     diff  10.62 ->   7.55  flip 0.0361 -> 0.0278  iou 0.969 -> 0.969  baked nearer 14/15
+    switchHigh behind 140°   diff  10.31 ->   7.46  flip 0.0329 -> 0.0267  iou 0.970 -> 0.969  baked nearer 14/15
+    switchHigh side 260°     diff  12.17 ->   7.84  flip 0.0461 -> 0.0327  iou 0.968 -> 0.965  baked nearer 15/15
+    switchLow front 20°      diff  11.52 ->   8.81  flip 0.0379 -> 0.0330  iou 0.958 -> 0.958  baked nearer 10/10
+    switchLow behind 140°    diff  11.07 ->   8.72  flip 0.0340 -> 0.0306  iou 0.958 -> 0.958  baked nearer 10/10
+    switchLow side 260°      diff  13.09 ->   8.70  flip 0.0472 -> 0.0364  iou 0.963 -> 0.961  baked nearer 10/10
+  outcrops lod2/lod3: 10 levels
+    game                     diff  15.42 ->  11.47  flip 0.0727 -> 0.0624  iou 0.970 -> 0.970  baked nearer 10/10
+    eye                      diff  15.10 ->  12.10  flip 0.0258 -> 0.0226  iou 0.962 -> 0.962  baked nearer 10/10
+    x4 front 20°             diff  13.18 ->   9.95  flip 0.0611 -> 0.0493  iou 0.962 -> 0.961  baked nearer 10/10
+    x4 behind 140°           diff  13.08 ->  10.07  flip 0.0548 -> 0.0449  iou 0.961 -> 0.959  baked nearer 10/10
+    x4 side 260°             diff  14.48 ->  10.03  flip 0.0754 -> 0.0573  iou 0.963 -> 0.959  baked nearer 10/10
+    switchHigh front 20°     diff  11.17 ->   8.92  flip 0.0311 -> 0.0299  iou 0.958 -> 0.958  baked nearer 9/10
+    switchHigh behind 140°   diff  10.63 ->   8.65  flip 0.0283 -> 0.0286  iou 0.958 -> 0.957  baked nearer 9/10
+    switchHigh side 260°     diff  12.79 ->   9.13  flip 0.0390 -> 0.0341  iou 0.958 -> 0.949  baked nearer 10/10
+    switchLow front 20°      diff  11.56 ->   8.93  flip 0.0381 -> 0.0330  iou 0.959 -> 0.957  baked nearer 10/10
+    switchLow behind 140°    diff  11.11 ->   8.75  flip 0.0344 -> 0.0311  iou 0.957 -> 0.956  baked nearer 10/10
+    switchLow side 260°      diff  13.01 ->   8.83  flip 0.0471 -> 0.0371  iou 0.962 -> 0.961  baked nearer 10/10
+  outcrops lod1: 5 levels
+    game                     diff  10.43 ->   6.60  flip 0.0536 -> 0.0371  iou 0.992 -> 0.992  baked nearer 5/5
+    eye                      diff   9.95 ->   5.54  flip 0.0183 -> 0.0105  iou 0.989 -> 0.990  baked nearer 5/5
+    x4 front 20°             diff  10.60 ->   6.04  flip 0.0567 -> 0.0352  iou 0.992 -> 0.992  baked nearer 5/5
+    x4 behind 140°           diff  10.92 ->   6.88  flip 0.0566 -> 0.0382  iou 0.992 -> 0.992  baked nearer 5/5
+    x4 side 260°             diff  12.41 ->   6.87  flip 0.0686 -> 0.0423  iou 0.992 -> 0.992  baked nearer 5/5
+    switchHigh front 20°     diff   9.45 ->   4.62  flip 0.0462 -> 0.0231  iou 0.990 -> 0.991  baked nearer 5/5
+    switchHigh behind 140°   diff   9.70 ->   5.18  flip 0.0428 -> 0.0232  iou 0.990 -> 0.990  baked nearer 5/5
+    switchHigh side 260°     diff  11.05 ->   5.32  flip 0.0606 -> 0.0304  iou 0.990 -> 0.990  baked nearer 5/5
+  outcrops lod2/lod3: 10 levels
+    game                     diff  15.41 ->  11.44  flip 0.0726 -> 0.0624  iou 0.970 -> 0.970  baked nearer 10/10
+    eye                      diff  15.00 ->  11.88  flip 0.0258 -> 0.0224  iou 0.961 -> 0.961  baked nearer 10/10
+    x4 front 20°             diff  13.04 ->   9.70  flip 0.0609 -> 0.0487  iou 0.962 -> 0.962  baked nearer 10/10
+    x4 behind 140°           diff  12.97 ->  10.06  flip 0.0544 -> 0.0447  iou 0.961 -> 0.961  baked nearer 10/10
+    x4 side 260°             diff  14.50 ->   9.91  flip 0.0755 -> 0.0561  iou 0.962 -> 0.962  baked nearer 10/10
+    switchHigh front 20°     diff  11.21 ->   9.01  flip 0.0311 -> 0.0301  iou 0.958 -> 0.957  baked nearer 9/10
+    switchHigh behind 140°   diff  10.62 ->   8.60  flip 0.0280 -> 0.0284  iou 0.960 -> 0.958  baked nearer 9/10
+    switchHigh side 260°     diff  12.74 ->   9.11  flip 0.0388 -> 0.0338  iou 0.958 -> 0.952  baked nearer 10/10
+    switchLow front 20°      diff  11.52 ->   8.81  flip 0.0379 -> 0.0330  iou 0.958 -> 0.958  baked nearer 10/10
+    switchLow behind 140°    diff  11.07 ->   8.72  flip 0.0340 -> 0.0306  iou 0.958 -> 0.958  baked nearer 10/10
+    switchLow side 260°      diff  13.09 ->   8.70  flip 0.0472 -> 0.0364  iou 0.963 -> 0.961  baked nearer 10/10

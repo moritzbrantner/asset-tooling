@@ -88,6 +88,19 @@ Metres, +Y up, right-handed. Each key is `greyhaven-masonry.kit.<piece>`.
 
 **Materials and textures:** one opaque material, `greyhaven-masonry`, on a 2048 px KTX2 atlas (colour, normal and roughness), times the vertex tint (COLOR_0). The atlas holds a 2 × 2.5 m dry-stone face, a 2 × 2.5 m coursed face, and 1 m cells of plain stone, a dressed top, water-worn stone and lichen-covered stone. The colours are Greyhaven's rock and moss palette (`PALETTE` in `cliff_outcrop.py`). The kit costs 1 material, 1 draw call per piece, 12 MB of texture memory and a 5.1 MB download (`greyhaven-masonry.kit.tar`, 5.6 MB). The full-detail triangle counts keep to the kit standard's guides: modular pieces up to about 1,000, bed stones up to 2,160 and the whole-house foundations up to 3,522.
 
+## High to low
+
+`wall-2m-h15` is built high to low (#1038, the [kit standard's rule](kit-standard.md#high-to-low)) through the [high-to-low module](high-to-low.md#the-module)'s registered operations, as `MASONRY_HIGH_TO_LOW` in the build script declares. The kit's other pieces follow in #1029's slice 4.
+
+1. **Source.** The recipe's level `"source"`: full detail on a 2 cm face grid (`SOURCE_STEP`), so the atlas's relief displaces every joint; then `mesh.high-to-low.source@1` with the `stone` class (seed 915, amplitude 8 mm, edges split to 1.2 cm): worn arrises on the coping, chips out of its edges, hairline fractures and tool marks, about 130,000 triangles.
+2. **Game mesh.** `mesh.high-to-low.simplify@1` collapses the source to the recipe's own LOD0 count (350 triangles), keeping the atlas's UV seams, the damp tint and the snap nodes.
+3. **Bake.** `mesh.high-to-low.bake@1` unwraps the game mesh onto `TEXCOORD_1` and bakes the source's object-space normal (the atlas's own normal map included, which the source wears) and occlusion there, at `highToLowMapEdge`'s size for its area (512 px, about 0.7 cm per texel). The atlas stays on `TEXCOORD_0`.
+4. **Levels.** `lod1` collapses from the baked LOD0 to the recipe's count (124), keeping both UV sets, so it reads the one bake through its mip chain. `lod2` stays the recipe's own (34 triangles on the atlas): no collapse reaches it, since the recipe merges the coping into strips and five closed coping stones alone take 60 triangles (collapsed to 34, a stone vanished and the back opened, 19.9 from full detail at the game camera in render-engine against 6.6), and where it starts the bake would show on a few pixels.
+
+LOD0 and `lod1` draw with `greyhaven-masonry-baked.wall-2m-h15`: the atlas's colour (times COLOR_0) and roughness on `TEXCOORD_0`, the bake's `normalTexture` and `occlusionTexture` at `texCoord` 1, `extras.normalMapSpace: "object"`, no tangents. Its descriptor entry's `highToLow` gives the source, the maps' size and texel, and the levels; the top-level `highToLow` states the rule. It adds a material and two textures (a 512 px UASTC normal map and an occlusion map). No game places the kit yet, so the piece changes in place.
+
+`ASSET_TOOLING_HIGH_TO_LOW_REVIEW=<dir>` writes its triptych twice: the high-to-low LOD0, and the recipe's own LOD0 as it shipped before (its tangent-space atlas normal), both against the source.
+
 ## Review
 
 [`adapters/blender/greyhaven_masonry_review.py`](../adapters/blender/greyhaven_masonry_review.py) renders each piece from three angles, and a brook laid out like the reference. The brook has 1.5 m walls on both banks, a flight with its landing, the footbridge on two abutments, a riffle, a cascade and boulders, fences, and the Outpost house on `foundation-8x6`. It is rendered from the reference's angle, from the Greyhaven game camera (12 m, 0.42 rad pitch, 50° field of view) and from above. The house and footbridge need `assets/authored/outpost-kit.blend` (Git LFS).

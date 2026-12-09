@@ -1,0 +1,978 @@
+{
+ "note": "render-engine examples/kit_review (render-engine 903f4aa, RTX 3060 Ti) of the crag kit: the published release (#1034) and this build (#1038). Each view is against full detail; shipped is the level as it ships, baked its .baked variant.",
+ "views": {
+  "eye": {
+   "fill": 0.8600000143051147,
+   "fovDegrees": 50.0,
+   "frame": [
+    640,
+    480
+   ],
+   "height": 1.7000000476837158
+  },
+  "game": {
+   "distance": 12.0,
+   "fovDegrees": 50.0,
+   "frame": [
+    1920,
+    1080
+   ],
+   "pitch": 0.41999998688697815,
+   "yawDegrees": 35.0
+  },
+  "measures": "flip: the oracle's FLIP mean; diff: mean 8-bit difference over the pixels either covers; iou: the silhouettes' intersection over union",
+  "switch": {
+   "azimuthsDegrees": [
+    20.0,
+    140.0,
+    260.0
+   ],
+   "elevationDegrees": 15.0,
+   "x4": "a quarter of the high tier's switch distance"
+  }
+ },
+ "before": {
+  "summary": {
+   "all": {
+    "eye": {
+     "baked": {
+      "covered": 58691.0,
+      "diff": 8.67,
+      "flip": 0.0309,
+      "iou": 0.9783
+     },
+     "bakedNearerByDiff": 35,
+     "bakedNearerByFlip": 34,
+     "levels": 35,
+     "shipped": {
+      "covered": 58693.0,
+      "diff": 11.54,
+      "flip": 0.0362,
+      "iou": 0.9783
+     }
+    },
+    "game": {
+     "baked": {
+      "covered": 167935.0,
+      "diff": 8.29,
+      "flip": 0.0742,
+      "iou": 0.9807
+     },
+     "bakedNearerByDiff": 35,
+     "bakedNearerByFlip": 33,
+     "levels": 35,
+     "shipped": {
+      "covered": 167934.0,
+      "diff": 11.36,
+      "flip": 0.0864,
+      "iou": 0.9808
+     }
+    },
+    "switchHigh": {
+     "baked": {
+      "covered": 338.0,
+      "diff": 19.27,
+      "flip": 0.0421,
+      "iou": 0.6972
+     },
+     "bakedNearerByDiff": 10,
+     "bakedNearerByFlip": 7,
+     "levels": 35,
+     "shipped": {
+      "covered": 337.0,
+      "diff": 8.63,
+      "flip": 0.0197,
+      "iou": 0.9798
+     }
+    },
+    "switchHighFront": {
+     "baked": {
+      "covered": 354.0,
+      "diff": 6.43,
+      "flip": 0.0189,
+      "iou": 0.9827
+     },
+     "bakedNearerByDiff": 26,
+     "bakedNearerByFlip": 22,
+     "levels": 35,
+     "shipped": {
+      "covered": 353.0,
+      "diff": 8.37,
+      "flip": 0.0216,
+      "iou": 0.9826
+     }
+    },
+    "switchLow": {
+     "baked": {
+      "covered": 615.0,
+      "diff": 20.25,
+      "flip": 0.054,
+      "iou": 0.6972
+     },
+     "bakedNearerByDiff": 10,
+     "bakedNearerByFlip": 9,
+     "levels": 35,
+     "shipped": {
+      "covered": 614.0,
+      "diff": 8.66,
+      "flip": 0.0256,
+      "iou": 0.977
+     }
+    },
+    "switchLowFront": {
+     "baked": {
+      "covered": 642.0,
+      "diff": 6.31,
+      "flip": 0.0227,
+      "iou": 0.979
+     },
+     "bakedNearerByDiff": 31,
+     "bakedNearerByFlip": 24,
+     "levels": 35,
+     "shipped": {
+      "covered": 642.0,
+      "diff": 8.57,
+      "flip": 0.0278,
+      "iou": 0.9794
+     }
+    },
+    "x4": {
+     "baked": {
+      "covered": 5837.0,
+      "diff": 21.68,
+      "flip": 0.1021,
+      "iou": 0.7186
+     },
+     "bakedNearerByDiff": 11,
+     "bakedNearerByFlip": 11,
+     "levels": 35,
+     "shipped": {
+      "covered": 5836.0,
+      "diff": 8.96,
+      "flip": 0.0525,
+      "iou": 0.9796
+     }
+    },
+    "x4Front": {
+     "baked": {
+      "covered": 6072.0,
+      "diff": 5.91,
+      "flip": 0.0387,
+      "iou": 0.9801
+     },
+     "bakedNearerByDiff": 35,
+     "bakedNearerByFlip": 35,
+     "levels": 35,
+     "shipped": {
+      "covered": 6070.0,
+      "diff": 9.31,
+      "flip": 0.0592,
+      "iou": 0.9804
+     }
+    }
+   },
+   "byLevel": {
+    "lod2": {
+     "eye": {
+      "baked": {
+       "covered": 58096.0,
+       "diff": 7.38,
+       "flip": 0.0266,
+       "iou": 0.9815
+      },
+      "bakedNearerByDiff": 18,
+      "bakedNearerByFlip": 18,
+      "levels": 18,
+      "shipped": {
+       "covered": 58098.0,
+       "diff": 9.87,
+       "flip": 0.0312,
+       "iou": 0.9813
+      }
+     },
+     "game": {
+      "baked": {
+       "covered": 163490.0,
+       "diff": 7.2,
+       "flip": 0.0649,
+       "iou": 0.9834
+      },
+      "bakedNearerByDiff": 18,
+      "bakedNearerByFlip": 16,
+      "levels": 18,
+      "shipped": {
+       "covered": 163488.0,
+       "diff": 9.82,
+       "flip": 0.0753,
+       "iou": 0.9834
+      }
+     },
+     "switchHigh": {
+      "baked": {
+       "covered": 504.0,
+       "diff": 18.94,
+       "flip": 0.0528,
+       "iou": 0.713
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 18,
+      "shipped": {
+       "covered": 503.0,
+       "diff": 7.53,
+       "flip": 0.023,
+       "iou": 0.9816
+      }
+     },
+     "switchHighFront": {
+      "baked": {
+       "covered": 532.0,
+       "diff": 5.73,
+       "flip": 0.0209,
+       "iou": 0.9851
+      },
+      "bakedNearerByDiff": 12,
+      "bakedNearerByFlip": 11,
+      "levels": 18,
+      "shipped": {
+       "covered": 531.0,
+       "diff": 7.04,
+       "flip": 0.0243,
+       "iou": 0.9851
+      }
+     },
+     "switchLow": {
+      "baked": {
+       "covered": 916.0,
+       "diff": 19.7,
+       "flip": 0.0659,
+       "iou": 0.7219
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 18,
+      "shipped": {
+       "covered": 915.0,
+       "diff": 7.5,
+       "flip": 0.029,
+       "iou": 0.9818
+      }
+     },
+     "switchLowFront": {
+      "baked": {
+       "covered": 963.0,
+       "diff": 5.18,
+       "flip": 0.0241,
+       "iou": 0.9846
+      },
+      "bakedNearerByDiff": 16,
+      "bakedNearerByFlip": 13,
+      "levels": 18,
+      "shipped": {
+       "covered": 962.0,
+       "diff": 7.08,
+       "flip": 0.03,
+       "iou": 0.9845
+      }
+     },
+     "x4": {
+      "baked": {
+       "covered": 8668.0,
+       "diff": 21.54,
+       "flip": 0.1144,
+       "iou": 0.7342
+      },
+      "bakedNearerByDiff": 6,
+      "bakedNearerByFlip": 6,
+      "levels": 18,
+      "shipped": {
+       "covered": 8667.0,
+       "diff": 7.98,
+       "flip": 0.0542,
+       "iou": 0.9838
+      }
+     },
+     "x4Front": {
+      "baked": {
+       "covered": 9078.0,
+       "diff": 5.27,
+       "flip": 0.04,
+       "iou": 0.9849
+      },
+      "bakedNearerByDiff": 18,
+      "bakedNearerByFlip": 18,
+      "levels": 18,
+      "shipped": {
+       "covered": 9076.0,
+       "diff": 8.01,
+       "flip": 0.0595,
+       "iou": 0.9849
+      }
+     }
+    },
+    "lod3": {
+     "eye": {
+      "baked": {
+       "covered": 59321.0,
+       "diff": 10.03,
+       "flip": 0.0354,
+       "iou": 0.975
+      },
+      "bakedNearerByDiff": 17,
+      "bakedNearerByFlip": 16,
+      "levels": 17,
+      "shipped": {
+       "covered": 59324.0,
+       "diff": 13.31,
+       "flip": 0.0416,
+       "iou": 0.975
+      }
+     },
+     "game": {
+      "baked": {
+       "covered": 172641.0,
+       "diff": 9.45,
+       "flip": 0.0841,
+       "iou": 0.978
+      },
+      "bakedNearerByDiff": 17,
+      "bakedNearerByFlip": 17,
+      "levels": 17,
+      "shipped": {
+       "covered": 172640.0,
+       "diff": 12.98,
+       "flip": 0.0982,
+       "iou": 0.9781
+      }
+     },
+     "switchHigh": {
+      "baked": {
+       "covered": 162.0,
+       "diff": 19.62,
+       "flip": 0.0308,
+       "iou": 0.6805
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 2,
+      "levels": 17,
+      "shipped": {
+       "covered": 161.0,
+       "diff": 9.8,
+       "flip": 0.0163,
+       "iou": 0.9778
+      }
+     },
+     "switchHighFront": {
+      "baked": {
+       "covered": 165.0,
+       "diff": 7.18,
+       "flip": 0.0167,
+       "iou": 0.9801
+      },
+      "bakedNearerByDiff": 14,
+      "bakedNearerByFlip": 11,
+      "levels": 17,
+      "shipped": {
+       "covered": 165.0,
+       "diff": 9.77,
+       "flip": 0.0188,
+       "iou": 0.98
+      }
+     },
+     "switchLow": {
+      "baked": {
+       "covered": 296.0,
+       "diff": 20.83,
+       "flip": 0.0414,
+       "iou": 0.671
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 4,
+      "levels": 17,
+      "shipped": {
+       "covered": 296.0,
+       "diff": 9.88,
+       "flip": 0.0219,
+       "iou": 0.9718
+      }
+     },
+     "switchLowFront": {
+      "baked": {
+       "covered": 302.0,
+       "diff": 7.51,
+       "flip": 0.0213,
+       "iou": 0.973
+      },
+      "bakedNearerByDiff": 15,
+      "bakedNearerByFlip": 11,
+      "levels": 17,
+      "shipped": {
+       "covered": 302.0,
+       "diff": 10.14,
+       "flip": 0.0254,
+       "iou": 0.974
+      }
+     },
+     "x4": {
+      "baked": {
+       "covered": 2839.0,
+       "diff": 21.83,
+       "flip": 0.089,
+       "iou": 0.7022
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 17,
+      "shipped": {
+       "covered": 2839.0,
+       "diff": 10.0,
+       "flip": 0.0506,
+       "iou": 0.9751
+      }
+     },
+     "x4Front": {
+      "baked": {
+       "covered": 2889.0,
+       "diff": 6.59,
+       "flip": 0.0374,
+       "iou": 0.9751
+      },
+      "bakedNearerByDiff": 17,
+      "bakedNearerByFlip": 17,
+      "levels": 17,
+      "shipped": {
+       "covered": 2887.0,
+       "diff": 10.68,
+       "flip": 0.0589,
+       "iou": 0.9757
+      }
+     }
+    }
+   }
+  }
+ },
+ "after": {
+  "summary": {
+   "all": {
+    "eye": {
+     "baked": {
+      "covered": 55341.0,
+      "diff": 8.23,
+      "flip": 0.0283,
+      "iou": 0.9797
+     },
+     "bakedNearerByDiff": 40,
+     "bakedNearerByFlip": 39,
+     "levels": 40,
+     "shipped": {
+      "covered": 55342.0,
+      "diff": 11.32,
+      "flip": 0.034,
+      "iou": 0.9796
+     }
+    },
+    "game": {
+     "baked": {
+      "covered": 193625.0,
+      "diff": 8.08,
+      "flip": 0.0697,
+      "iou": 0.9822
+     },
+     "bakedNearerByDiff": 40,
+     "bakedNearerByFlip": 38,
+     "levels": 40,
+     "shipped": {
+      "covered": 193623.0,
+      "diff": 11.24,
+      "flip": 0.0824,
+      "iou": 0.9822
+     }
+    },
+    "switchHigh": {
+     "baked": {
+      "covered": 1881.0,
+      "diff": 6.7,
+      "flip": 0.019,
+      "iou": 0.9806
+     },
+     "bakedNearerByDiff": 34,
+     "bakedNearerByFlip": 27,
+     "levels": 40,
+     "shipped": {
+      "covered": 1880.0,
+      "diff": 8.81,
+      "flip": 0.0235,
+      "iou": 0.9812
+     }
+    },
+    "switchHighFront": {
+     "baked": {
+      "covered": 1830.0,
+      "diff": 6.31,
+      "flip": 0.0196,
+      "iou": 0.9834
+     },
+     "bakedNearerByDiff": 31,
+     "bakedNearerByFlip": 27,
+     "levels": 40,
+     "shipped": {
+      "covered": 1829.0,
+      "diff": 8.52,
+      "flip": 0.0246,
+      "iou": 0.9835
+     }
+    },
+    "switchLow": {
+     "baked": {
+      "covered": 615.0,
+      "diff": 6.58,
+      "flip": 0.0214,
+      "iou": 0.9769
+     },
+     "bakedNearerByDiff": 28,
+     "bakedNearerByFlip": 25,
+     "levels": 35,
+     "shipped": {
+      "covered": 614.0,
+      "diff": 8.68,
+      "flip": 0.0256,
+      "iou": 0.977
+     }
+    },
+    "switchLowFront": {
+     "baked": {
+      "covered": 642.0,
+      "diff": 6.33,
+      "flip": 0.0229,
+      "iou": 0.9791
+     },
+     "bakedNearerByDiff": 30,
+     "bakedNearerByFlip": 25,
+     "levels": 35,
+     "shipped": {
+      "covered": 642.0,
+      "diff": 8.56,
+      "flip": 0.0277,
+      "iou": 0.9792
+     }
+    },
+    "x4": {
+     "baked": {
+      "covered": 33205.0,
+      "diff": 6.06,
+      "flip": 0.0363,
+      "iou": 0.9812
+     },
+     "bakedNearerByDiff": 40,
+     "bakedNearerByFlip": 40,
+     "levels": 40,
+     "shipped": {
+      "covered": 33202.0,
+      "diff": 9.25,
+      "flip": 0.0535,
+      "iou": 0.9811
+     }
+    },
+    "x4Front": {
+     "baked": {
+      "covered": 31636.0,
+      "diff": 5.87,
+      "flip": 0.038,
+      "iou": 0.9816
+     },
+     "bakedNearerByDiff": 40,
+     "bakedNearerByFlip": 40,
+     "levels": 40,
+     "shipped": {
+      "covered": 31633.0,
+      "diff": 9.44,
+      "flip": 0.0589,
+      "iou": 0.9818
+     }
+    }
+   },
+   "byLevel": {
+    "lod1": {
+     "eye": {
+      "baked": {
+       "covered": 31853.0,
+       "diff": 5.54,
+       "flip": 0.0105,
+       "iou": 0.9899
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 5,
+      "shipped": {
+       "covered": 31852.0,
+       "diff": 9.96,
+       "flip": 0.0183,
+       "iou": 0.9894
+      }
+     },
+     "game": {
+      "baked": {
+       "covered": 373398.0,
+       "diff": 6.6,
+       "flip": 0.0371,
+       "iou": 0.9925
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 5,
+      "shipped": {
+       "covered": 373389.0,
+       "diff": 10.43,
+       "flip": 0.0536,
+       "iou": 0.9923
+      }
+     },
+     "switchHigh": {
+      "baked": {
+       "covered": 12682.0,
+       "diff": 5.04,
+       "flip": 0.0256,
+       "iou": 0.9904
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 5,
+      "shipped": {
+       "covered": 12679.0,
+       "diff": 10.07,
+       "flip": 0.0499,
+       "iou": 0.99
+      }
+     },
+     "switchHighFront": {
+      "baked": {
+       "covered": 12163.0,
+       "diff": 4.62,
+       "flip": 0.0231,
+       "iou": 0.9907
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 5,
+      "shipped": {
+       "covered": 12162.0,
+       "diff": 9.45,
+       "flip": 0.0462,
+       "iou": 0.9902
+      }
+     },
+     "x4": {
+      "baked": {
+       "covered": 224776.0,
+       "diff": 6.6,
+       "flip": 0.0386,
+       "iou": 0.9919
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 5,
+      "shipped": {
+       "covered": 224758.0,
+       "diff": 11.31,
+       "flip": 0.0606,
+       "iou": 0.9918
+      }
+     },
+     "x4Front": {
+      "baked": {
+       "covered": 210571.0,
+       "diff": 6.04,
+       "flip": 0.0352,
+       "iou": 0.9918
+      },
+      "bakedNearerByDiff": 5,
+      "bakedNearerByFlip": 5,
+      "levels": 5,
+      "shipped": {
+       "covered": 210558.0,
+       "diff": 10.6,
+       "flip": 0.0567,
+       "iou": 0.9917
+      }
+     }
+    },
+    "lod2": {
+     "eye": {
+      "baked": {
+       "covered": 58099.0,
+       "diff": 7.38,
+       "flip": 0.0267,
+       "iou": 0.9814
+      },
+      "bakedNearerByDiff": 18,
+      "bakedNearerByFlip": 18,
+      "levels": 18,
+      "shipped": {
+       "covered": 58099.0,
+       "diff": 9.84,
+       "flip": 0.0312,
+       "iou": 0.9814
+      }
+     },
+     "game": {
+      "baked": {
+       "covered": 163494.0,
+       "diff": 7.2,
+       "flip": 0.065,
+       "iou": 0.9833
+      },
+      "bakedNearerByDiff": 18,
+      "bakedNearerByFlip": 16,
+      "levels": 18,
+      "shipped": {
+       "covered": 163493.0,
+       "diff": 9.82,
+       "flip": 0.0753,
+       "iou": 0.9833
+      }
+     },
+     "switchHigh": {
+      "baked": {
+       "covered": 504.0,
+       "diff": 6.04,
+       "flip": 0.0202,
+       "iou": 0.9814
+      },
+      "bakedNearerByDiff": 13,
+      "bakedNearerByFlip": 13,
+      "levels": 18,
+      "shipped": {
+       "covered": 503.0,
+       "diff": 7.53,
+       "flip": 0.023,
+       "iou": 0.9818
+      }
+     },
+     "switchHighFront": {
+      "baked": {
+       "covered": 532.0,
+       "diff": 5.86,
+       "flip": 0.0213,
+       "iou": 0.9842
+      },
+      "bakedNearerByDiff": 12,
+      "bakedNearerByFlip": 11,
+      "levels": 18,
+      "shipped": {
+       "covered": 531.0,
+       "diff": 7.03,
+       "flip": 0.0243,
+       "iou": 0.9853
+      }
+     },
+     "switchLow": {
+      "baked": {
+       "covered": 916.0,
+       "diff": 5.51,
+       "flip": 0.023,
+       "iou": 0.982
+      },
+      "bakedNearerByDiff": 13,
+      "bakedNearerByFlip": 13,
+      "levels": 18,
+      "shipped": {
+       "covered": 915.0,
+       "diff": 7.5,
+       "flip": 0.0291,
+       "iou": 0.9819
+      }
+     },
+     "switchLowFront": {
+      "baked": {
+       "covered": 963.0,
+       "diff": 5.25,
+       "flip": 0.0243,
+       "iou": 0.9846
+      },
+      "bakedNearerByDiff": 16,
+      "bakedNearerByFlip": 14,
+      "levels": 18,
+      "shipped": {
+       "covered": 962.0,
+       "diff": 7.06,
+       "flip": 0.0301,
+       "iou": 0.9844
+      }
+     },
+     "x4": {
+      "baked": {
+       "covered": 8671.0,
+       "diff": 5.29,
+       "flip": 0.0369,
+       "iou": 0.984
+      },
+      "bakedNearerByDiff": 18,
+      "bakedNearerByFlip": 18,
+      "levels": 18,
+      "shipped": {
+       "covered": 8670.0,
+       "diff": 7.96,
+       "flip": 0.0541,
+       "iou": 0.9839
+      }
+     },
+     "x4Front": {
+      "baked": {
+       "covered": 9082.0,
+       "diff": 5.26,
+       "flip": 0.0398,
+       "iou": 0.985
+      },
+      "bakedNearerByDiff": 18,
+      "bakedNearerByFlip": 18,
+      "levels": 18,
+      "shipped": {
+       "covered": 9081.0,
+       "diff": 7.98,
+       "flip": 0.0595,
+       "iou": 0.9849
+      }
+     }
+    },
+    "lod3": {
+     "eye": {
+      "baked": {
+       "covered": 59329.0,
+       "diff": 9.93,
+       "flip": 0.0354,
+       "iou": 0.9748
+      },
+      "bakedNearerByDiff": 17,
+      "bakedNearerByFlip": 16,
+      "levels": 17,
+      "shipped": {
+       "covered": 59331.0,
+       "diff": 13.28,
+       "flip": 0.0416,
+       "iou": 0.9748
+      }
+     },
+     "game": {
+      "baked": {
+       "covered": 172654.0,
+       "diff": 9.45,
+       "flip": 0.0842,
+       "iou": 0.9781
+      },
+      "bakedNearerByDiff": 17,
+      "bakedNearerByFlip": 17,
+      "levels": 17,
+      "shipped": {
+       "covered": 172653.0,
+       "diff": 12.99,
+       "flip": 0.0983,
+       "iou": 0.9781
+      }
+     },
+     "switchHigh": {
+      "baked": {
+       "covered": 162.0,
+       "diff": 7.9,
+       "flip": 0.0159,
+       "iou": 0.9768
+      },
+      "bakedNearerByDiff": 16,
+      "bakedNearerByFlip": 9,
+      "levels": 17,
+      "shipped": {
+       "covered": 161.0,
+       "diff": 9.8,
+       "flip": 0.0162,
+       "iou": 0.9781
+      }
+     },
+     "switchHighFront": {
+      "baked": {
+       "covered": 165.0,
+       "diff": 7.29,
+       "flip": 0.0169,
+       "iou": 0.9804
+      },
+      "bakedNearerByDiff": 14,
+      "bakedNearerByFlip": 11,
+      "levels": 17,
+      "shipped": {
+       "covered": 165.0,
+       "diff": 9.81,
+       "flip": 0.0187,
+       "iou": 0.9796
+      }
+     },
+     "switchLow": {
+      "baked": {
+       "covered": 296.0,
+       "diff": 7.72,
+       "flip": 0.0196,
+       "iou": 0.9715
+      },
+      "bakedNearerByDiff": 15,
+      "bakedNearerByFlip": 12,
+      "levels": 17,
+      "shipped": {
+       "covered": 296.0,
+       "diff": 9.92,
+       "flip": 0.0218,
+       "iou": 0.9719
+      }
+     },
+     "switchLowFront": {
+      "baked": {
+       "covered": 302.0,
+       "diff": 7.47,
+       "flip": 0.0215,
+       "iou": 0.9733
+      },
+      "bakedNearerByDiff": 14,
+      "bakedNearerByFlip": 11,
+      "levels": 17,
+      "shipped": {
+       "covered": 302.0,
+       "diff": 10.15,
+       "flip": 0.0253,
+       "iou": 0.9738
+      }
+     },
+     "x4": {
+      "baked": {
+       "covered": 2839.0,
+       "diff": 6.71,
+       "flip": 0.0349,
+       "iou": 0.975
+      },
+      "bakedNearerByDiff": 17,
+      "bakedNearerByFlip": 17,
+      "levels": 17,
+      "shipped": {
+       "covered": 2838.0,
+       "diff": 10.01,
+       "flip": 0.0507,
+       "iou": 0.9751
+      }
+     },
+     "x4Front": {
+      "baked": {
+       "covered": 2889.0,
+       "diff": 6.47,
+       "flip": 0.037,
+       "iou": 0.9751
+      },
+      "bakedNearerByDiff": 17,
+      "bakedNearerByFlip": 17,
+      "levels": 17,
+      "shipped": {
+       "covered": 2887.0,
+       "diff": 10.65,
+       "flip": 0.0589,
+       "iou": 0.9756
+      }
+     }
+    }
+   }
+  }
+ }
+}
