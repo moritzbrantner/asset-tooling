@@ -73,18 +73,23 @@ export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lod
 
 type Built = KitPart & { piece: TreePiece; individual: number; key: string; variant: (typeof TREE_VARIANTS)[number] };
 
+/** The catalogued bark and its normal map, imported into the object store under `root` (hydrated LFS required). */
+export async function importTreeBarkSources(root: string): Promise<{ bark: AssetRef; barkNormal: AssetRef }> {
+  const sources = JSON.parse(await readFile(path.join(ROOT, "catalog/sources.json"), "utf8"));
+  const providers = JSON.parse(await readFile(path.join(ROOT, "catalog/providers.json"), "utf8"));
+  const storage = JSON.parse(await readFile(path.join(ROOT, "catalog/storage.json"), "utf8"));
+  const catalog = createAssetCatalog({ providers: providers.providers, sources: sources.sources });
+  const load = async (sourceId: string) => (await importAssetCatalogStorageSource({ catalog, storage, sourceId, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
+  return { bark: await load(TREES_BARK_SOURCE), barkNormal: await load(TREES_BARK_NORMAL_SOURCE) };
+}
+
 export async function buildGreyhavenTrees({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const source = await readBlenderRecipeSource("greyhaven_trees.py");
   const lod = await readBlenderRecipeSource("nature_lod.py");
-  const sources = JSON.parse(await readFile(path.join(ROOT, "catalog/sources.json"), "utf8"));
-  const providers = JSON.parse(await readFile(path.join(ROOT, "catalog/providers.json"), "utf8"));
-  const storage = JSON.parse(await readFile(path.join(ROOT, "catalog/storage.json"), "utf8"));
-  const catalog = createAssetCatalog({ providers: providers.providers, sources: sources.sources });
-  const barkAsset = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: TREES_BARK_SOURCE, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
+  const { bark: barkAsset, barkNormal: barkNormalAsset } = await importTreeBarkSources(root);
   const barkBytes = new Uint8Array(await resolveAssetObject(root, barkAsset));
-  const barkNormalAsset = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: TREES_BARK_NORMAL_SOURCE, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
   const barkNormalBytes = new Uint8Array(await resolveAssetObject(root, barkNormalAsset));
   const files = { "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": barkBytes, "bark-normal.png": barkNormalBytes };
   const hashes = { scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(barkBytes), barkNormalSha256: sha256Bytes(barkNormalBytes) };

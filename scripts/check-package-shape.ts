@@ -116,6 +116,7 @@ const expectedSourceExports: Record<string, string> = {
   "./operations/image/atlas": "./src/sprite-atlas-operations.ts",
   "./recipes/procedural-materials": "./src/procedural-material-assets.ts",
   "./recipes/leaf-artwork": "./src/leaf-artwork-recipes.ts",
+  "./recipes/components": "./src/component-builds.ts",
   "./recipes/authored-effect-sequences": "./src/authored-effect-sequences.ts",
   "./recipes/feedback-kits": "./src/feedback-kits.ts",
   "./recipes/production-props": "./src/production-prop-kit.ts",
