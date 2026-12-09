@@ -44,7 +44,7 @@ import { mergeSkinnedParts, variantKeep } from "../src/skinned-part-merge.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { runBlenderRecipe } from "../src/blender-recipe-run.js";
-import { RANGER_CLIP_FAMILIES, RANGER_SWORD_CLIPS, rangerLimitOptions, type ClipFamily, type ClipFamilyContext, type RangerSocket } from "../src/ranger-clips.js";
+import { RANGER_ARC_CLIPS, RANGER_CLIP_FAMILIES, RANGER_SWORD_CLIPS, rangerLimitOptions, type ClipFamily, type ClipFamilyContext, type RangerSocket } from "../src/ranger-clips.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../src/image-rgba8.js";
 import { sha256Bytes } from "../src/hash.js";
 import { HUMANOID_JOINT_LIMITS, formatViolation, jointLimitViolations, limitAnimationDocument, readJointLimits } from "../src/humanoid-joint-limits.js";
@@ -551,6 +551,13 @@ export const RANGER_CLIP_ROLES: Readonly<Record<string, { role: string; contact?
   Tinker_Throw_Flask: { role: "tinker.throw-flask", contact: "hand_r" },
   Tinker_Throw_Bomb: { role: "tinker.throw-bomb", contact: "hand_r" },
   Tinker_Ready_Loop: { role: "tinker.ready" },
+  // #1062 (mmorpg#1802): the arcade-cleave sword strikes; the directed cuts share a role and name their aim cell.
+  Sword_Arc_A: { role: "sword.arc.first", contact: "hand_r" },
+  Sword_Arc_B: { role: "sword.arc.second", contact: "hand_r" },
+  Sword_Arc_Finisher: { role: "sword.arc.finisher", contact: "hand_r" },
+  Sword_Arc_Run: { role: "sword.arc.run", contact: "hand_r" },
+  Sword_Arc_Jump: { role: "sword.arc.jump", contact: "hand_r" },
+  ...Object.fromEntries(RANGER_ARC_CLIPS.filter((name) => /_(High|Mid|Low)_/.test(name)).map((name) => [name, { role: "sword.arc.directed", contact: "hand_r" }])),
 };
 /** The gait loops whose ground speed the `humanoid-clips` attachment records. */
 export const RANGER_GAITS: ReadonlySet<string> = new Set(["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Crouch_Fwd_Loop", "Jog_Bwd_Loop", "Walk_Bwd_Loop", "Wade_Fwd_Loop"]);
