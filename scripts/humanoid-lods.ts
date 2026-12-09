@@ -19,33 +19,27 @@ import { Document, Node, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { cloneDocument, compactPrimitive } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier, type SimplifierFlags } from "meshoptimizer";
+import silhouettePose from "../assets/descriptors/humanoid.silhouette-pose.json";
 import { indexOnlyLevelsGlb, indexOnlyLevelsGltf, type IndexOnlyLevel } from "../src/gltf-index-levels.js";
-import { checkLodChain, checkLodChainDocuments, KIT_LOD_CHAIN_FOV_Y, KIT_LOD_POLICY, LOD_TIERS, lodChain, type LodChain, type LodLevelName } from "../src/kit-lod-policy.js";
+import { checkLodChain, checkLodChainDocuments, KIT_LOD_CHAIN_FOV_Y, KIT_LOD_POLICY, LOD_TIERS, lodChain, skinnedProxyTriangleLimit, type LodChain, type LodLevelName, type SkinnedProxyDensity } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
+import { outlineEvidence } from "./humanoid-lod-outline.ts";
 import { readFloats, simplifierReady, skinnedPositions, worldMatrices } from "./skinned-lod.ts";
 
 type Json = Record<string, any>;
 type Vec3 = [number, number, number];
 
 /**
- * Triangles per square metre of a piece's rest surface at lod4 (#1002): about 600 for a dressed figure of few layers
- * (the Ranger 567, the farmer 608), where lod4 starts at about 40 m on the browser camera and a figure is some 50 px
- * tall. A level of this kind is sized by the piece's surface, not its share of LOD0, so a densely modelled piece (plate,
- * a wound rope belt) gives up more than a plain one; pieces cannot see what covers them, so many overlapping layers (the
- * Warden's plate, 1,091) stay heavier.
+ * A surface-based floor for the dressed figure's far levels (#1026), calibrated at the Ranger's 40 m switch.
+ * The skinned proxy uses half this density. Each piece estimates its visible contribution independently, so
+ * hidden body regions and dropped garments contribute no triangles and heavily layered outfits can cost more.
  */
-export const HUMANOID_LOD4_TRIANGLES_PER_M2 = 200;
-/** No primitive keeps more than this share of its LOD0 at lod4 (half of it at the impostor): a large plain piece stays plain. */
-export const HUMANOID_LOD4_MAX_SHARE = 0.045;
-/**
- * The mesh levels: lod1-lod3 at an aimed share of LOD0's triangles, a little under the policy's 50, 25 and 10 %;
- * lod4 and the impostor (a skinned proxy, #1002) at a density over the piece's surface, the proxy half of lod4's (a quarter lost the arms and opened the hem in a posed figure).
- */
+export const HUMANOID_LOD4_TRIANGLES_PER_M2 = 145;
 export const HUMANOID_LOD_LEVELS = [
-  { level: "lod1", share: 0.49 }, { level: "lod2", share: 0.24 }, { level: "lod3", share: 0.095 },
-  { level: "lod4", perM2: HUMANOID_LOD4_TRIANGLES_PER_M2, maxShare: HUMANOID_LOD4_MAX_SHARE },
-  { level: "impostor", perM2: HUMANOID_LOD4_TRIANGLES_PER_M2 / 2, maxShare: HUMANOID_LOD4_MAX_SHARE / 2 },
-] as const satisfies readonly ({ level: LodLevelName; share: number } | { level: LodLevelName; perM2: number; maxShare: number })[];
+  { level: "lod1", share: 0.5 }, { level: "lod2", share: 0.249 }, { level: "lod3", share: 0.122 },
+  { level: "lod4", perM2: HUMANOID_LOD4_TRIANGLES_PER_M2 },
+  { level: "impostor", perM2: HUMANOID_LOD4_TRIANGLES_PER_M2 / 2 },
+] as const satisfies readonly ({ level: LodLevelName; share: number } | { level: LodLevelName; perM2: number })[];
 /** A primitive a density level would give fewer triangles than this (an eye, a stud, a buckle) is left out there. */
 export const HUMANOID_MIN_PRIMITIVE_TRIANGLES = 4;
 /**
@@ -63,7 +57,7 @@ export const toBrowserDistance = (distance: number) => distance * Math.tan(Math.
  * body where lod4 starts (1080p on the high tier) is dropped from lod4 on (#1002): a belt or a bracer adds less than a
  * pixel to the figure there. The impostor keeps the same pieces as lod4, so a far figure keeps every colour lod4 shows.
  */
-export const HUMANOID_DROP_PIXELS = 1;
+export const HUMANOID_DROP_PIXELS = 0.8;
 /** The variant suffix of a piece's levels entry or download (`male.lods`, `default.lods`). */
 export const HUMANOID_LOD_SUFFIX = "lods";
 export const humanoidLevelsVariant = (variant: string) => `${variant}.${HUMANOID_LOD_SUFFIX}`;
@@ -112,7 +106,7 @@ export function skinnedMeshNodes(document: Document): Node[] {
   return document.getRoot().listNodes().filter((node) => node.getMesh() && node.getSkin());
 }
 
-type Prim = { mesh: number; primitive: number; lod0: Uint32Array; positions: Float32Array; attributes: Float32Array; weights: number[]; shapeWeights: number[]; areaM2: number };
+type Prim = { mesh: number; primitive: number; lod0: Uint32Array; positions: Float32Array; outlinePositions: Float32Array; attributes: Float32Array; weights: number[]; nearWeights: number[]; farWeights: number[]; areaM2: number };
 export type LevelReport = { level: LodLevelName; triangles: number; errorM: number; borders: "locked" | "free" | "dropped" };
 
 /** The area of a triangle list (square metres). */
@@ -126,11 +120,12 @@ export function surfaceArea(positions: ArrayLike<number>, indices: ArrayLike<num
   }
   return area;
 }
-export type PieceLevels = { lod0: number; levels: (IndexOnlyLevel & LevelReport)[]; meshTriangles: Record<string, number[]> };
+export type PieceLevels = { lod0: number; density: SkinnedProxyDensity; levels: (IndexOnlyLevel & LevelReport)[]; meshTriangles: Record<string, number[]> };
 
 /** What the simplifier weighs for each primitive of every skinned mesh node. */
-function primitives(document: Document): Prim[] {
+function primitives(document: Document, figure?: keyof typeof silhouettePose.poses): Prim[] {
   const rest = worldMatrices(document), poses = bentPoses(document);
+  const outlinePose = figure ? worldMatrices(document, new Map(Object.entries(silhouettePose.poses[figure].joints))) : rest;
   const meshes = document.getRoot().listMeshes();
   const seen = new Set<number>();
   return skinnedMeshNodes(document).flatMap((node) => {
@@ -139,6 +134,7 @@ function primitives(document: Document): Prim[] {
     seen.add(mesh);
     return node.getMesh()!.listPrimitives().map((primitive, index) => {
       const positions = skinnedPositions(node, primitive, rest);
+      const outlinePositions = outlinePose === rest ? positions : skinnedPositions(node, primitive, outlinePose);
       const count = positions.length / 3;
       // The two morph targets that move the primitive most, each at full weight.
       const targets = primitive.listTargets().map((target, t) => {
@@ -151,10 +147,10 @@ function primitives(document: Document): Prim[] {
       const posed = poses.map((world) => skinnedPositions(node, primitive, world));
       const normal = primitive.getAttribute("NORMAL"), uv = primitive.getAttribute("TEXCOORD_0");
       const streams = [
-        ...posed.map((data) => ({ data, size: 3, weight: WEIGHTS.pose, shape: true })),
-        ...morphed.map((data) => ({ data, size: 3, weight: WEIGHTS.morph, shape: true })),
-        ...(normal ? [{ data: readFloats(normal), size: 3, weight: WEIGHTS.normal, shape: false }] : []),
-        ...(uv ? [{ data: readFloats(uv), size: 2, weight: WEIGHTS.uv, shape: false }] : []),
+        ...posed.map((data) => ({ data, size: 3, weight: WEIGHTS.pose, near: 1, far: 0.25 })),
+        ...morphed.map((data) => ({ data, size: 3, weight: WEIGHTS.morph, near: 1, far: 0.35 })),
+        ...(normal ? [{ data: readFloats(normal), size: 3, weight: WEIGHTS.normal, near: 0.025, far: 0 }] : []),
+        ...(uv ? [{ data: readFloats(uv), size: 2, weight: WEIGHTS.uv, near: 0.005, far: 0 }] : []),
       ];
       const stride = streams.reduce((sum, stream) => sum + stream.size, 0), attributes = new Float32Array(count * stride);
       for (let v = 0; v < count; v += 1) {
@@ -163,21 +159,12 @@ function primitives(document: Document): Prim[] {
       }
       const indices = primitive.getIndices();
       const lod0 = indices ? Uint32Array.from(indices.getArray()!) : Uint32Array.from({ length: count }, (_x, i) => i);
-      return { mesh, primitive: index, lod0, positions, attributes, weights: streams.flatMap((stream) => new Array(stream.size).fill(stream.weight)),
-        // The density levels (lod4, the proxy) spend their error on shape alone: normals and UVs no longer hold a vertex.
-        shapeWeights: streams.flatMap((stream) => new Array(stream.size).fill(stream.shape ? stream.weight : 0)), areaM2: surfaceArea(positions, lod0) };
+      const weights = (key: "weight" | "near" | "far") => streams.flatMap((stream) => new Array(stream.size).fill(stream[key]));
+      return { mesh, primitive: index, lod0, positions, outlinePositions, attributes, weights: weights("weight"), nearWeights: weights("near"),
+        farWeights: weights("far"), areaM2: surfaceArea(positions, lod0) };
     });
   });
 }
-
-/**
- * How far a level may go to reach its share, in order: open borders locked, then free, then permissive across attribute
- * seams, then letting small loose parts (studs, rivets, eyelets) go.
- */
-const SIMPLIFY_MODES: readonly { flags: SimplifierFlags[]; borders: "locked" | "free" }[] = [
-  { flags: ["LockBorder"], borders: "locked" }, { flags: [], borders: "free" }, { flags: ["Permissive"], borders: "free" },
-  { flags: ["Permissive", "Prune"], borders: "free" },
-];
 
 function simplify(prim: Prim, source: Uint32Array, target: number, flags: readonly SimplifierFlags[], weights = prim.weights, lock: Uint8Array | null = null, maxError = 0.5) {
   const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(source, prim.positions, 3, prim.attributes, weights.length, weights, lock,
@@ -261,45 +248,194 @@ export async function budgetPiece(document: Document, budget: number, { keepPart
   return { budget, authored, triangles: best.triangles, errorM: Math.max(0, ...best.results.map((result) => result.errorM)) };
 }
 
+type SimplifiedPrimitive = ReturnType<typeof simplify>;
+const trianglesIn = (results: readonly SimplifiedPrimitive[]) => results.reduce((sum, result) => sum + result.indices.length / 3, 0);
+const emptyPrimitive = (): SimplifiedPrimitive => ({ indices: new Uint32Array(0), errorM: 0 });
+
+/** Give the finest simplified mesh's outer edge priority in front, three-quarter and side views. */
+function outlinePriorities(prim: Prim): Uint8Array {
+  const vertices = new Set(prim.lod0);
+  const priorities = new Uint8Array(prim.positions.length / 3);
+  for (const degrees of [0, 25, 90]) {
+    const yaw = degrees * Math.PI / 180;
+    const cosine = Math.cos(yaw);
+    const sine = Math.sin(yaw);
+    const slices = new Map<number, { min: number; first: number; max: number; last: number }>();
+    for (const vertex of vertices) {
+      const offset = vertex * 3;
+      const height = Math.floor(prim.positions[offset + 1]! / 0.035);
+      const across = prim.positions[offset]! * cosine - prim.positions[offset + 2]! * sine;
+      const slice = slices.get(height);
+      if (!slice) {
+        slices.set(height, { min: across, first: vertex, max: across, last: vertex });
+      } else {
+        if (across < slice.min) {
+          slice.min = across;
+          slice.first = vertex;
+        }
+        if (across > slice.max) {
+          slice.max = across;
+          slice.last = vertex;
+        }
+      }
+    }
+    for (const { first, last } of slices.values()) {
+      // meshopt_SimplifyVertex_Priority keeps these vertices where the budget permits.
+      priorities[first] = 4;
+      priorities[last] = 4;
+    }
+  }
+  return priorities;
+}
+
 /**
- * The index-only levels of one piece (a body or a garment variant, LOD0 as shipped): lod1 to lod3 at about 50, 25 and
- * 10 % of LOD0, lod4 and the skinned proxy at a density over each primitive's rest surface
- * (HUMANOID_LOD4_TRIANGLES_PER_M2), each at most half the level before. A primitive that cannot shrink as far (a region
- * cut, a hem, a small strap) leaves the rest of the piece to give up more; only when the piece cannot reach its goal
- * that way does the level take the next mode (SIMPLIFY_MODES). A primitive a density level would give fewer than
- * HUMANOID_MIN_PRIMITIVE_TRIANGLES is left out there; `dropFrom` leaves the whole piece out from that level on.
+ * Allocate the near level's triangles by the measured error across a piece, using its own LOD0 as the source.
+ * Starting at LOD0 lets each level preserve outlines the previous level had already simplified away.
  */
-export function humanoidPieceLevels(document: Document, { dropFrom }: { dropFrom?: LodLevelName } = {}): PieceLevels {
-  const prims = primitives(document);
+function nearLevel(prims: readonly Prim[], goal: number, previous: readonly Uint32Array[], level: LodLevelName, posed: boolean) {
+  const priorities = prims.map((prim) => level === "lod1" ? outlinePriorities(prim) : null);
+  const flags = ["Permissive", "RegularizeLight"] satisfies SimplifierFlags[];
+  const fit = (locks: readonly (Uint8Array | null)[], modes: readonly SimplifierFlags[]) => {
+    const at = (error: number) => prims.map((prim, index) => simplify(prim, prim.lod0, 1, modes, prim.nearWeights, locks[index]!, error));
+    let low = 1e-5, high = 0.5;
+    let best = at(high);
+    if (trianglesIn(best) > goal) {
+      return undefined;
+    }
+    for (let round = 0; round < 16; round += 1) {
+      const error = Math.sqrt(low * high);
+      const trial = at(error);
+      if (trianglesIn(trial) <= goal) {
+        best = trial;
+        high = error;
+      } else {
+        low = error;
+      }
+    }
+    return trianglesIn(best) ? best : undefined;
+  };
+  const draft = fit(priorities, flags) ?? fit(priorities, [...flags, "Prune"]);
+  if (draft && !posed) {
+    return draft;
+  }
+  if (draft) {
+    // Use the common idle and the reference review camera to find gaps at the switch scale. Four passes try
+    // progressively larger subsets of the current lost contour, keeping the per-piece triangle ceiling strict.
+    const index = HUMANOID_LOD_LEVELS.findIndex((entry) => entry.level === level);
+    const measure = outlineEvidence(prims.map((prim) => ({ positions: prim.outlinePositions, indices: prim.lod0 })), {
+      distance: toBrowserDistance(HUMANOID_LOD_DISTANCES[index]!),
+      fov: BROWSER_FOV_Y, yaw: 25 * Math.PI / 180, pitch: 0.12, aimHeight: 0.39,
+    });
+    let best = draft;
+    let assessment = measure(best.map((result) => result.indices));
+    for (let round = 0; round < 4; round += 1) {
+      const vertices = assessment.votes.flatMap((votes, part) => Array.from(votes, (vote, vertex) => ({ part, vertex, vote })))
+        .filter(({ vote }) => vote > 0).sort((a, b) => b.vote - a.vote);
+      if (!vertices.length) {
+        break;
+      }
+      for (const fraction of [0.05, 0.15, 0.25, 0.35, 0.45, 0.55]) {
+        const locks = prims.map((prim, index) => priorities[index]?.slice() ?? new Uint8Array(prim.positions.length / 3));
+        for (const { part, vertex } of vertices.slice(0, Math.floor(goal * fraction))) {
+          locks[part]![vertex] = 1;
+        }
+        const trial = fit(locks, flags);
+        if (!trial) {
+          continue;
+        }
+        const candidate = measure(trial.map((result) => result.indices));
+        if (candidate.lost < assessment.lost) {
+          best = trial;
+          assessment = candidate;
+        }
+      }
+    }
+    return best;
+  }
+
+  // A connected part may hit a topological limit before reaching the target at a common error.
+  const share = goal / previous.reduce((total, indices) => total + indices.length / 3, 0);
+  return prims.map((prim, index) => {
+    const source = previous[index]!;
+    if (source.length === 0) {
+      return emptyPrimitive();
+    }
+    return simplify(prim, source, source.length / 3 * share, ["Permissive", "Prune"], prim.nearWeights);
+  });
+}
+
+/** Aim at a primitive's surface quota, allowing one triangle for an indivisible edge collapse. */
+function farPrimitive(prim: Prim, target: number) {
+  let best = { indices: prim.lod0, errorM: 0 };
+  for (const flags of [["Permissive", "PreserveFolds"], ["Permissive", "PreserveFolds", "Prune"], ["Permissive", "Prune"]] satisfies SimplifierFlags[][]) {
+    const candidate = simplify(prim, prim.lod0, target, flags, prim.farWeights);
+    if (candidate.indices.length > 0 && candidate.indices.length < best.indices.length) {
+      best = candidate;
+    }
+    if (best.indices.length / 3 <= target + 1) {
+      break;
+    }
+  }
+  return best;
+}
+
+function farLevel(prims: readonly Prim[], previous: readonly Uint32Array[], previousTriangles: number, perM2: number) {
+  const targets = prims.map((prim, index) => {
+    const lod4Target = prim.areaM2 * HUMANOID_LOD4_TRIANGLES_PER_M2;
+    if (lod4Target < HUMANOID_MIN_PRIMITIVE_TRIANGLES || previous[index]!.length === 0) {
+      return 0;
+    }
+    return Math.max(HUMANOID_MIN_PRIMITIVE_TRIANGLES, Math.round(prim.areaM2 * perM2));
+  });
+  const density = targets.reduce((total, target) => total + (target ? target + 1 : 0), 0);
+  const limit = skinnedProxyTriangleLimit(previousTriangles, density);
+  let scale = 1;
+  let results: SimplifiedPrimitive[] = [];
+  for (let round = 0; round < 10; round += 1) {
+    results = prims.map((prim, index) => targets[index] ? farPrimitive(prim, Math.max(1, Math.floor(targets[index]! * scale))) : emptyPrimitive());
+    const triangles = trianglesIn(results);
+    if (triangles <= limit) {
+      break;
+    }
+    scale *= Math.max(0.5, limit / triangles * 0.98);
+  }
+  if (trianglesIn(results) > limit) {
+    // At very small quotas the authored topology can block an index-only reduction.
+    // The previous level already discarded that topology, so try its index subset.
+    results = prims.map((prim, index) => {
+      if (!targets[index]) {
+        return emptyPrimitive();
+      }
+      const source = previous[index]!;
+      return simplify(prim, source, source.length / 3 * limit / previousTriangles, ["Permissive", "Prune"], prim.farWeights);
+    });
+  }
+  return { density, results };
+}
+
+/** The index-only levels of one body or garment variant. A dropped piece stays empty at all later switches. */
+export function humanoidPieceLevels(document: Document, { dropFrom, figure }: { dropFrom?: LodLevelName; figure?: keyof typeof silhouettePose.poses } = {}): PieceLevels {
+  const prims = primitives(document, figure);
   const lod0 = prims.reduce((sum, prim) => sum + prim.lod0.length / 3, 0);
   const levels: PieceLevels["levels"] = [];
+  const density = { lod4: 0, impostor: 0 };
   let previous = prims.map((prim) => prim.lod0), previousTriangles = lod0, dropped = false;
   for (const spec of HUMANOID_LOD_LEVELS) {
     const { level } = spec;
     dropped ||= level === dropFrom;
-    // Each primitive's aim: its share of LOD0, or the level's density over its surface (none if that is a sliver).
-    const aims = prims.map((prim, i) => {
-      if (dropped || !previous[i]!.length) return 0;
-      if ("share" in spec) return (prim.lod0.length / 3) * spec.share;
-      const aim = Math.min(prim.areaM2 * spec.perM2, (prim.lod0.length / 3) * spec.maxShare);
-      return aim < HUMANOID_MIN_PRIMITIVE_TRIANGLES ? 0 : aim;
-    });
-    const goal = "share" in spec ? Math.floor(Math.min(lod0 * spec.share, previousTriangles / 2))
-      : Math.floor(Math.min(aims.reduce((sum, aim, i) => sum + Math.min(aim, previous[i]!.length / 3 / 2), 0), previousTriangles / 2));
-    let results: ReturnType<typeof simplify>[] = [], borders: LevelReport["borders"] = dropped ? "dropped" : "locked";
-    if (!dropped) for (const mode of SIMPLIFY_MODES) {
-      let scale = 1;
-      for (let round = 0; round < 10; round += 1) {
-        results = prims.map((prim, i) => (aims[i]! > 0 ? simplify(prim, previous[i]!, Math.min(aims[i]! * scale, previous[i]!.length / 3 / 2), mode.flags, "share" in spec ? prim.weights : prim.shapeWeights) : { indices: new Uint32Array(0), errorM: 0 }));
-        const triangles = results.reduce((sum, result) => sum + result.indices.length / 3, 0);
-        if (triangles <= goal) break;
-        scale *= Math.max(0.5, (goal / triangles) * 0.98);
-      }
-      borders = mode.borders;
-      if (results.reduce((sum, result) => sum + result.indices.length / 3, 0) <= goal) break;
+    let results: SimplifiedPrimitive[];
+    const borders: LevelReport["borders"] = dropped ? "dropped" : "free";
+    if (dropped) {
+      results = prims.map(emptyPrimitive);
+    } else if ("share" in spec) {
+      const goal = Math.floor(Math.min(lod0 * spec.share, previousTriangles / 2));
+      results = nearLevel(prims, goal, previous, level, figure !== undefined);
+    } else {
+      const far = farLevel(prims, previous, previousTriangles, spec.perM2);
+      density[spec.level] = far.density;
+      results = far.results;
     }
-    if (dropped) results = prims.map(() => ({ indices: new Uint32Array(0), errorM: 0 }));
-    const triangles = results.reduce((sum, result) => sum + result.indices.length / 3, 0);
+    const triangles = trianglesIn(results);
     const meshes = new Map<number, Uint32Array[]>();
     prims.forEach((prim, i) => {
       const list = meshes.get(prim.mesh) ?? [];
@@ -318,7 +454,7 @@ export function humanoidPieceLevels(document: Document, { dropFrom }: { dropFrom
     row[0]! += prim.lod0.length / 3;
     levels.forEach((level, l) => { row[l + 1]! += level.meshes.get(prim.mesh)![prim.primitive]!.length / 3; });
   }
-  return { lod0, levels, meshTriangles };
+  return { lod0, density, levels, meshTriangles };
 }
 
 /** A self-contained copy of LOD0 drawing one level (for the silhouettes and the document checks), without textures. */
@@ -406,7 +542,7 @@ export async function measureHumanoidPiece(document: Document, built: PieceLevel
   const measuredChain = { ...unmeasured, levels: [...(measured?.chain.levels ?? unmeasured.levels.slice(0, 1)), ...unmeasured.levels.slice(drawn)] };
   // The silhouette floor is reported, not enforced (#1002): the switches are the owner's, and a level below the floor
   // at its switch is marked `belowSilhouetteFloor` in its `lods` entry for review rather than moved back.
-  const problems = [...checkLodChain(measuredChain, { impostor: "skinned-proxy" }), ...checkLodChainDocuments(measuredChain, documents)];
+  const problems = [...checkLodChain(measuredChain, { impostor: "skinned-proxy", skinnedProxyDensity: built.density }), ...checkLodChainDocuments(measuredChain, documents)];
   const floorMisses = problems.filter((problem) => SILHOUETTE_FLOOR_PROBLEM.test(problem));
   const failures = problems.filter((problem) => !SILHOUETTE_FLOOR_PROBLEM.test(problem));
   if (failures.length) throw new Error(`${assetId}: the LOD chain misses the policy (docs/levels-of-detail.md#kit-lod-policy):\n${failures.join("\n")}`);
@@ -476,7 +612,7 @@ export async function addBodyLevels({ dir, key, release, workspace, log = () => 
     const measuredSphere = Math.hypot(...[0, 1, 2].map((k) => bounds.max[k]! - bounds.min[k]!)) / 2;
     if (Math.abs(measuredSphere - sphere.radius) > 0.01) throw new Error(`${key}.${variant}: its rest sphere (${measuredSphere.toFixed(4)} m) is not HUMANOID_FIGURE_SPHERES.${figure} (${sphere.radius} m); update it`);
     log(`${key}.${variant}: index-only levels over LOD0 (scripts/humanoid-lods.ts)`);
-    const built = humanoidPieceLevels(document);
+    const built = humanoidPieceLevels(document, { figure });
     const piece = await measureHumanoidPiece(document, built, { variant, figureSphere: sphere, sockets: socketJoints, workspace: path.join(workspace, `${key}.${variant}`), assetId: `${key}.${variant}` });
     const levelsName = `${key}.${humanoidLevelsVariant(variant)}`;
     const lod0Json = JSON.parse(await readFile(file, "utf8")) as Json;
@@ -598,7 +734,7 @@ export async function garmentLevels(lod0Glb: Uint8Array, document: Document, { f
 }) {
   await simplifierReady();
   const { dropFrom, beyond, limitM } = garmentDrop(document, { hides, body });
-  const built = humanoidPieceLevels(document, { dropFrom });
+  const built = humanoidPieceLevels(document, { dropFrom, figure });
   const piece = await measureHumanoidPiece(document, built, { variant: figure, figureSphere: HUMANOID_FIGURE_SPHERES[figure], sockets: [], workspace, assetId });
   return { piece: { ...piece, drop: { beyond, limitM } }, glb: indexOnlyLevelsGlb(lod0Glb, built.levels) };
 }
