@@ -190,7 +190,7 @@ async function strictConsumerTypecheck(source: string) {
     const tsc = path.join(REPO_ROOT, "node_modules", "typescript", "bin", "tsc");
     assert.ok(
       (await stat(tsc).catch(() => undefined))?.isFile(),
-      "typescript must be installed (bun run typecheck installs it) for the consumer type-check",
+      "Run bun install --frozen-lockfile before the consumer typecheck",
     );
     const result = spawnSync(process.execPath, [tsc, "-p", path.join(directory, "tsconfig.json")], { encoding: "utf8" });
     return { status: result.status, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };

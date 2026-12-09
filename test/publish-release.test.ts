@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import os from "node:os";
 import path from "node:path";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { sourceClosure } from "../scripts/source-closure.ts";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
-  MANUAL_RELEASES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, blockingConsumers, changedReleaseFiles, missingOrDifferent, pinnedVersion, plan, planEntry,
-  releaseFiles, releaseSources, retryableGhError, rollingRelease, staleReleaseFiles, staleVersions, touches, uploadBatches, versionOf, type FetchFile,
+  MANUAL_RELEASES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, missingOrDifferent, pinnedVersion, plan, planDependencyChanges, planEntry,
+  releaseFiles, releaseSources, retryableGhError, rollingRelease, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, uploadBatches, versionOf, type FetchFile,
 } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
@@ -49,6 +50,27 @@ async function build() {
 }
 
 describe("publish-release", () => {
+  test("release source closure includes external package families and unresolved dynamic imports", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "release-source-"));
+    try {
+      await writeFile(path.join(root, "package.json"), '{"name":"asset-tooling"}');
+      await writeFile(path.join(root, "entry.ts"), 'import "@scope/pkg/subpath"; import "node:fs"; import "./nested.ts";');
+      await writeFile(path.join(root, "nested.ts"), 'import "three"; await import(process.env.PLUGIN);');
+      const packages = new Set<string>();
+      expect(sourceClosure(["entry.ts"], root, packages)).toEqual(["entry.ts", "nested.ts"]);
+      expect(packages.has("@scope/pkg")).toBe(true);
+      expect(packages.has("three")).toBe(true);
+      expect(packages.has("*")).toBe(true);
+      expect(packages.has("node:fs")).toBe(false);
+      await writeFile(path.join(root, "nested.ts"), 'await import("./" + process.env.PLUGIN);');
+      const dynamicPackages = new Set<string>();
+      sourceClosure(["entry.ts"], root, dynamicPackages);
+      expect(dynamicPackages.has("*")).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("no release is both rolling and manual, and an unknown release name is rejected", () => {
     for (const release of ROLLING_RELEASES) expect(MANUAL_RELEASES[release.name]).toBeUndefined();
     expect(() => rollingRelease("no-such-release")).toThrow();
@@ -108,6 +130,64 @@ describe("publish-release", () => {
     // #574: each release's own data file (scripts/release-data.ts) rebuilds only that release.
     expect(plan(["releases/ivy.json"]).map((entry) => entry.release)).toEqual(["ivy"]);
     // Planning walks every release's import graph; windows-latest needs just over the 5 s default.
+  }, 30_000);
+
+  test("only typecheck dependency updates can be excluded from release rebuilds", () => {
+    const manifest = (types: string, runtime = "1.0.0") => JSON.stringify({
+      name: "asset-tooling", dependencies: { "pbf": runtime },
+      devDependencies: { "@types/node": types, meshoptimizer: "1.0.0" },
+    });
+    const lock = (types: string, runtime = "1.0.0", nested = "1.0.0") => JSON.stringify({
+      lockfileVersion: 2, configVersion: 1,
+      workspaces: { "": JSON.parse(manifest(types, runtime)) },
+      packages: {
+        "@types/node": ["@types/node@" + types, "", {}],
+        pbf: ["pbf@" + runtime, "", {}],
+        meshoptimizer: ["meshoptimizer@1.0.0", "", {}],
+        "@types/three/meshoptimizer": ["meshoptimizer@" + nested, "", {}],
+      },
+    });
+    const before = [manifest("1.0.0"), lock("1.0.0")] as const;
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), lock("2.0.0"))).toBe(true);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0", "2.0.0"), lock("2.0.0", "2.0.0"))).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), lock("2.0.0", "1.0.0", "2.0.0"))).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0").replace('"meshoptimizer":"1.0.0"', '"meshoptimizer":"2.0.0"'), lock("2.0.0"))).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), "unreadable")).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0"), lock("2.0.0").replace('"lockfileVersion":2', '"lockfileVersion":3'))).toBe(false);
+    expect(typecheckOnlyDependencyChange(...before, manifest("2.0.0").replace('"name":"asset-tooling"', '"name":"another-package"'), lock("2.0.0"))).toBe(false);
+  });
+
+  test("runtime dependency impact follows both snapshots and nested package families", () => {
+    const manifest = JSON.stringify({ name: "asset-tooling", dependencies: { "direct": "1.0.0", "unrelated": "1.0.0" } });
+    const lock = (nested: string, extra = {}) => JSON.stringify({
+      lockfileVersion: 2, configVersion: 1, workspaces: { "": JSON.parse(manifest) },
+      packages: {
+        direct: ["direct@1.0.0", "", { dependencies: { middle: "^1.0.0" } }],
+        middle: ["middle@1.0.0", "", { optionalDependencies: { leaf: "^1.0.0" } }],
+        leaf: ["leaf@1.0.0", "", {}],
+        "middle/leaf": ["leaf@" + nested, "", {}],
+        unrelated: ["unrelated@1.0.0", "", {}],
+        ...extra,
+      },
+    });
+    const affected = changedDependencyFamilies(manifest, lock("1.0.0"), manifest, lock("1.1.0"));
+    expect([...affected!].sort()).toEqual(["direct", "leaf", "middle"]);
+    expect(changedDependencyFamilies(manifest, lock("1.0.0"), manifest, lock("1.0.0", { alias: ["foo@file:local", "", {}] }))).toBeUndefined();
+    expect(changedDependencyFamilies(manifest, lock("1.0.0"), manifest.replace("asset-tooling", "other"), lock("1.0.0"))).toBeUndefined();
+  });
+
+  test("the actual release graph scopes lockfile changes to their consumers", async () => {
+    const root = path.resolve(import.meta.dir, "..");
+    const manifest = await readFile(path.join(root, "package.json"), "utf8");
+    const lock = await readFile(path.join(root, "bun.lock"), "utf8");
+    const mapLock = Bun.JSONC.parse(lock);
+    mapLock.packages.pbf[3] = "changed integrity";
+    expect(planDependencyChanges(["bun.lock"], manifest, lock, manifest, JSON.stringify(mapLock), root)
+      .map(({ release }) => release)).toEqual(["maps-shortbread"]);
+
+    const previousManifest = JSON.parse(manifest);
+    previousManifest.scripts.typecheck = "bun add --no-save --dev typescript && bunx --no-install tsc --noEmit";
+    expect(planDependencyChanges(["package.json"], JSON.stringify(previousManifest), lock, manifest, lock, root)).toEqual([]);
   }, 30_000);
 
   test("uploads every top-level build file with export.ref.json last", async () => {

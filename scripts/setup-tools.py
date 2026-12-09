@@ -2,6 +2,8 @@
 """Idempotent, repository-owned setup and read-only doctor for local asset tools."""
 
 import argparse
+import tempfile
+import urllib.request
 import hashlib
 import json
 import os
@@ -128,18 +130,23 @@ def pins(root: Path) -> dict:
 
 
 class Toolchain:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, manifest: dict | None = None, storage: Path | None = None):
         self.root = root
-        self.manifest = pins(root)
-        self.storage = root / ".artifacts" / "toolchain"
+        self.manifest = manifest if manifest is not None else pins(root)
+        self.storage = storage if storage is not None else root / ".artifacts" / "toolchain"
+        self.resolved_install = storage is not None
         self.env = self.storage / "comfy-cli-venv"
         self.workspace = self.storage / "comfy-workspace"
         self.comfy_repo = self.workspace / "ComfyUI"
         self.receipt = self.storage / "comfyui-install.json"
-        self.blender = self.storage / "blender"
+        self.blender = root / ".artifacts" / "toolchain" / "blender"
 
     def safe_storage(self) -> None:
-        for p in (self.root / ".artifacts", self.storage, self.env, self.workspace, self.blender):
+        parent = self.root / ".artifacts" / "toolchain"
+        paths = (self.root / ".artifacts", parent, self.storage, self.env, self.workspace, self.blender)
+        if self.resolved_install:
+            paths += (self.storage.parent,)
+        for p in paths:
             if p.is_symlink():
                 raise SetupError(f"Refusing to use symlinked managed tool path: {p}")
 
@@ -410,13 +417,19 @@ class Toolchain:
         if not python.is_file():
             raise SetupError("Managed Python virtual environment is incomplete")
         expected = self.manifest["comfyui"]
-        for dist, key_name in (("comfy-cli", "comfy-cli"), ("comfy-mcp", "comfy-mcp")):
-            try:
-                version_info = run(str(python), "-m", "pip", "show", dist)
-            except subprocess.SubprocessError:
-                version_info = ""
-            if f"Version: {expected[key_name]}\n" not in version_info + "\n":
-                run(str(python), "-m", "pip", "install", f"{dist}=={expected[key_name]}", timeout=600, capture=False)
+        if self.resolved_install:
+            # Resolve the pair together, rather than letting a later install replace the first.
+            run(str(python), "-m", "pip", "install",
+                f"comfy-cli=={expected['comfy-cli']}", f"comfy-mcp=={expected['comfy-mcp']}",
+                timeout=600, capture=False)
+        else:
+            for dist, key_name in (("comfy-cli", "comfy-cli"), ("comfy-mcp", "comfy-mcp")):
+                try:
+                    version_info = run(str(python), "-m", "pip", "show", dist)
+                except subprocess.SubprocessError:
+                    version_info = ""
+                if f"Version: {expected[key_name]}\n" not in version_info + "\n":
+                    run(str(python), "-m", "pip", "install", f"{dist}=={expected[key_name]}", timeout=600, capture=False)
         # The official CLI installs ComfyUI. For NVIDIA it also owns PyTorch and requirements;
         # for CPU it installs source only, because its resolver pulls CUDA torch from PyPI (#220).
         # Never use ambient/cloud workspaces or mutate a user-managed install.
@@ -463,15 +476,178 @@ class Toolchain:
             raise SetupError(message)
 
 
+COMFY_RELEASE_API = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
+
+
+def stable_comfy_commit(release: dict, refs: str) -> str:
+    """Resolve a published stable release tag, including annotated tags, to its commit."""
+    tag = release.get("tag_name")
+    if release.get("draft") is not False or release.get("prerelease") is not False or \
+            not isinstance(tag, str) or not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+        raise SetupError("ComfyUI release is not a published stable version")
+    ref = "refs/tags/" + tag
+    resolved = {}
+    for line in refs.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1] in (ref, ref + "^{}") and re.fullmatch(r"[0-9a-f]{40}", fields[0]):
+            if fields[1] in resolved and resolved[fields[1]] != fields[0]:
+                raise SetupError("Ambiguous ComfyUI release tag")
+            resolved[fields[1]] = fields[0]
+    commit = resolved.get(ref + "^{}", resolved.get(ref))
+    if not commit:
+        raise SetupError("ComfyUI stable release tag did not resolve")
+    return commit
+
+
+def stable_comfy_packages(report: dict) -> dict:
+    versions = {}
+    for item in report.get("install", []):
+        metadata = item.get("metadata", {})
+        name = normalize_name(metadata.get("name", ""))
+        if name in ("comfy-cli", "comfy-mcp"):
+            version = metadata.get("version")
+            if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+                raise SetupError(f"{name} did not resolve to a stable version")
+            versions[name] = version
+    if set(versions) != {"comfy-cli", "comfy-mcp"}:
+        raise SetupError("Could not resolve a compatible stable CLI/MCP pair")
+    return versions
+
+
+def resolve_comfy_manifest(root: Path) -> dict:
+    """Explicit acquisition only. Doctor and generation never access the network."""
+    manifest = pins(root)
+    request = urllib.request.Request(COMFY_RELEASE_API, headers={"Accept": "application/vnd.github+json",
+                                                                 "User-Agent": "asset-tooling"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        release = json.load(response)
+    tag = release.get("tag_name", "")
+    if not isinstance(tag, str) or not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
+        raise SetupError("Unexpected ComfyUI release tag")
+    ref = "refs/tags/" + tag
+    refs = run("git", "ls-remote", "--tags", COMFY_SOURCE, ref, ref + "^{}", timeout=60)
+    commit = stable_comfy_commit(release, refs)
+    # The existing Python resolver selects the mutually compatible stable pair.
+    # A disposable venv also works when mise's project venv lacks pip.
+    with tempfile.TemporaryDirectory(prefix="asset-tooling-comfy-resolve-") as directory:
+        venv = Path(directory) / "venv"
+        run(sys.executable, "-m", "venv", str(venv), timeout=120)
+        python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        report = Path(directory) / "resolution.json"
+        run(str(python), "-m", "pip", "install", "--dry-run", "--ignore-installed",
+            "--report", str(report), "comfy-cli", "comfy-mcp", timeout=600)
+        versions = stable_comfy_packages(json.loads(report.read_text(encoding="utf8")))
+    manifest["comfyui"].update(versions, commit=commit)
+    return manifest
+
+
+def comfy_selection(root: Path) -> Path:
+    return root / ".artifacts" / "toolchain" / "comfyui-current.json"
+
+
+def comfy_python_identity() -> str:
+    return cpu_torch_platform_key() + ":" + platform.python_implementation() + ":" + platform.python_version()
+
+
+def resolved_comfy(root: Path, manifest: dict, gpu: str, python_identity: str) -> Toolchain:
+    if gpu not in ("cpu", "nvidia") or not isinstance(manifest, dict) or manifest.get("schemaVersion") != 1 or not isinstance(python_identity, str):
+        raise SetupError("Invalid managed ComfyUI profile")
+    comfy = manifest["comfyui"]
+    if not re.fullmatch(r"[0-9a-f]{40}", comfy.get("commit", "")):
+        raise SetupError("Invalid resolved ComfyUI commit")
+    for package in ("comfy-cli", "comfy-mcp"):
+        if not re.fullmatch(r"\d+\.\d+\.\d+", comfy.get(package, "")):
+            raise SetupError("Invalid resolved " + package)
+    validate_cpu_torch(comfy.get("cpuTorch"))
+    identity = hashlib.sha256(json.dumps({"manifest": manifest, "gpu": gpu,
+                                         "python": python_identity}, sort_keys=True).encode()).hexdigest()
+    storage = root / ".artifacts" / "toolchain" / "comfy-installations" / identity
+    toolchain = Toolchain(root, manifest=manifest, storage=storage)
+    toolchain.safe_storage()
+    return toolchain
+
+
+def active_comfy(root: Path) -> Toolchain:
+    selection = comfy_selection(root)
+    for p in (root / ".artifacts", selection.parent, selection):
+        if p.is_symlink():
+            raise SetupError(f"Refusing symlinked ComfyUI selection: {p}")
+    if not selection.exists():
+        return Toolchain(root)  # legacy exact installation remains readable
+    state = json.loads(selection.read_text(encoding="utf8"))
+    if not isinstance(state, dict) or state.get("schemaVersion") != 1:
+        raise SetupError("Invalid managed ComfyUI selection")
+    tc = resolved_comfy(root, state["manifest"], state["gpu"], state["python"])
+    if tc.storage.name != state.get("identity"):
+        raise SetupError("Managed ComfyUI selection identity mismatch")
+    return tc
+
+
+def setup_current_comfy(root: Path, gpu: str) -> Toolchain:
+    legacy = Toolchain(root)
+    legacy.safe_storage()
+    if gpu == "cpu":
+        legacy.cpu_torch_key()
+    if gpu == "nvidia" and not shutil.which("nvidia-smi"):
+        raise SetupError("NVIDIA backend requires nvidia-smi")
+    selection = comfy_selection(root)
+    if selection.is_symlink():
+        raise SetupError("Refusing symlinked ComfyUI selection")
+    python_identity = comfy_python_identity()
+    tc = resolved_comfy(root, resolve_comfy_manifest(root), gpu, python_identity)
+    tc.setup_comfy(gpu)
+    ready, message = tc.comfy_status(gpu)
+    if not ready:
+        raise SetupError(message)
+    # Commit the selection only after the new isolated environment passes its checks.
+    # Older installs, models and custom nodes stay untouched.
+    state = {"schemaVersion": 1, "identity": tc.storage.name, "manifest": tc.manifest, "gpu": gpu, "python": python_identity}
+    encoded = (json.dumps(state, indent=2) + "\n").encode("utf8")
+    if selection.is_file() and selection.read_bytes() == encoded:
+        return tc
+    with tempfile.NamedTemporaryFile(mode="wb", dir=selection.parent,
+                                     prefix=".comfy-current-", delete=False) as handle:
+        temp = Path(handle.name)
+        handle.write(encoded)
+    try:
+        temp.replace(selection)
+    finally:
+        temp.unlink(missing_ok=True)
+    return tc
+
+
+def comfy_paths(tc: Toolchain) -> dict:
+    ready, message = tc.comfy_status()
+    if not ready:
+        raise SetupError(message)
+    return {"workspace": str(tc.comfy_repo), "models": str(tc.comfy_repo / "models"),
+            "receipt": str(tc.receipt), "cli": str(tc.binary("comfy")), "mcp": str(tc.binary("comfy-mcp"))}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("setup", "doctor"))
+    parser.add_argument("action", choices=("setup", "doctor", "comfy-paths", "comfy-launch", "comfy-mcp"))
     parser.add_argument("--profile", choices=("core", "previews", "comfyui", "all"), default="core")
     parser.add_argument("--gpu", choices=("nvidia", "cpu"), help="Explicit ComfyUI backend for setup")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable diagnostics")
     args = parser.parse_args()
     try:
         toolchain = Toolchain(ROOT)
+        if args.action in ("comfy-paths", "comfy-launch", "comfy-mcp"):
+            tc = active_comfy(ROOT)
+            paths = comfy_paths(tc)
+            if args.action == "comfy-paths":
+                print(json.dumps(paths, sort_keys=True))
+                return 0
+            state = json.loads(tc.receipt.read_text(encoding="utf8"))
+            if args.action == "comfy-launch":
+                executable = str(tc.runtime_python(state["runtimeEnvironment"]))
+                command = [executable, str(tc.comfy_repo / "main.py"), "--listen", "127.0.0.1", "--port", "8188", "--disable-auto-launch"]
+                if state["gpu"] == "cpu":
+                    command.append("--cpu")
+                return subprocess.call(command, cwd=tc.comfy_repo)
+            environment = dict(os.environ, COMFY_BIN=paths["cli"], COMFY_WHERE="local")
+            return subprocess.call([paths["mcp"]], cwd=tc.comfy_repo, env=environment)
         if args.action == "setup" and args.profile in ("comfyui", "all") and not args.gpu:
             raise SetupError("--gpu nvidia|cpu is required for ComfyUI installation")
         if args.action == "setup":
@@ -480,10 +656,10 @@ def main() -> int:
             if args.profile in ("previews", "all"):
                 toolchain.setup_previews()
             if args.profile in ("comfyui", "all"):
-                toolchain.setup_comfy(args.gpu)
+                setup_current_comfy(ROOT, args.gpu)
         profiles = ["core", "previews", "comfyui"] if args.profile == "all" else [args.profile]
         checks = {"core": toolchain.basic_status, "previews": toolchain.preview_status,
-                  "comfyui": lambda: toolchain.comfy_status(args.gpu)}
+                  "comfyui": lambda: active_comfy(ROOT).comfy_status(args.gpu)}
         results = {name: dict(zip(("ready", "message"), checks[name]())) for name in profiles}
         if args.json:
             print(json.dumps({"schemaVersion": 1, "profiles": results}, sort_keys=True))
@@ -491,7 +667,7 @@ def main() -> int:
             for name, result in results.items():
                 print(f"{name}: {'ready' if result['ready'] else 'missing'} — {result['message']}")
         return 0 if all(result["ready"] for result in results.values()) else 1
-    except (SetupError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+    except (SetupError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
         if args.json:
             print(json.dumps({"schemaVersion": 1, "error": str(exc)}))
         else:

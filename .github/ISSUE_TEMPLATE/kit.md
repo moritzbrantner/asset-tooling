@@ -1,13 +1,13 @@
 ---
 name: Asset kit
-about: One asset kit, built to docs/kit-standard.md. One issue is one kit.
+about: Asset kit work, built to docs/kit-standard.md.
 title: "Kit: "
 labels: enhancement
 ---
 
-Build this kit to [`docs/kit-standard.md`](../blob/main/docs/kit-standard.md). One issue is one kit; split anything larger.
+Build the affected kits to [`docs/kit-standard.md`](https://github.com/moritzbrantner/asset-tooling/blob/main/docs/kit-standard.md). Keep release boundaries independently buildable and publishable.
 
-**Release name:** <!-- for example greyhaven-trees -->
+**Release name(s):** <!-- for example greyhaven-trees -->
 
 **Game and area:** <!-- for example mmorpg, Greyhaven woods -->
 

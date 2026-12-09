@@ -4,16 +4,7 @@
 
 ## Published schemas
 
-The following schema files are published compatibility contracts and are immutable byte-for-byte:
-
-- `asset-spec-v1.schema.json`
-- `generation-receipt-v1.schema.json`
-- `generation-receipt-v2.schema.json`
-- `processing-handoff-v1.schema.json`
-- `processing-receipt-v1.schema.json`
-- `processing-receipt-v2.schema.json`
-
-A published schema is never strengthened or relaxed in place. Any incompatible or semantically stronger contract requires a new schema version and explicit migration evidence. `test/public-contract.test.js` pins the Git blob identity of every published schema so accidental edits fail deterministically.
+Published schemas are immutable byte-for-byte. The authoritative protected schema inventory and Git blob identities are in [`test/public-contract.test.ts`](../test/public-contract.test.ts). A published schema is never strengthened or relaxed in place; incompatible or semantically stronger contracts require a new version and explicit migration evidence.
 
 ## CLI contract
 
@@ -62,7 +53,7 @@ Milestone A also provides a content-addressed intermediate object store. It reso
 
 `stability/consumers.json` is the machine-readable consumer acceptance manifest. It pins merged Zoo and Medieval commits together with the exact committed asset spec and asset ID used to prove the public CLI/spec contract.
 
-The hosted `Stability` workflow does not trust those consumers merely because they previously passed. For every current `asset-tooling` pull request and main commit it loads the exact accepted commits, checks out current asset-tooling plus each consumer independently, then validates, generates, and replay-verifies every accepted consumer spec.
+The hosted `Stability` workflow does not trust those consumers merely because they previously passed. When selected by the hosted [`Stability` workflow](../.github/workflows/stability.yml) and [PR CI planner](../scripts/ci-plan.ts), it loads the exact accepted commits, checks out current asset-tooling plus each consumer independently, then validates, generates, and replay-verifies every accepted consumer spec.
 
 This makes consumer compatibility a continuing regression gate instead of a one-time dogfood note. The first two integrations did not demonstrate a missing common wrapper or consumer abstraction, so stabilization intentionally added none solely because there were multiple consumers.
 
@@ -72,7 +63,7 @@ This makes consumer compatibility a continuing regression gate instead of a one-
 
 The first accepted processor is the exact `moritzbrantner/3d-lab` revision containing the `three-d-lod` `mesh.simplify` adapter. Its processor probe reports the algorithm, process protocol, mesh codec, direct dependency versions, and the resolved Cargo lock used to build the adapter. Asset-tooling combines that probe with the exact source repository/revision in operation implementation identity; machine-local checkout and Cargo paths remain execution details.
 
-For every current `asset-tooling` pull request and main commit, the hosted Stability workflow:
+The hosted Stability workflow, when run:
 
 1. validates the processor manifest locally;
 2. checks out the exact accepted processor revision;
@@ -88,7 +79,7 @@ A local fixture processor remains useful for fast adapter plumbing tests, but it
 
 `stability/workflow-stack.json` pins the exact `workflow-editor` and `workflow-runner` revisions used to prove the operation projection. These repositories are contract consumers, not asset-tooling implementation dependencies: the asset bridge points outward to their generic data shapes, while they remain asset-agnostic.
 
-For every current asset-tooling pull request and main commit, the hosted workflow-bridge Stability job checks out those exact revisions, installs workflow-editor from its committed lockfile, and uses the real editor type system/compiler plus the real runner to prove that:
+The hosted workflow-bridge Stability job, when run, checks out those exact revisions, installs workflow-editor from its committed lockfile, and uses the real editor type system/compiler plus the real runner to prove that:
 
 1. derived structural asset types reject an incompatible SVG-to-mesh connection;
 2. selected asset operation identity and parameter values survive compilation into compiled workflow v1;
