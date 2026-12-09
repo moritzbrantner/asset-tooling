@@ -1,0 +1,203 @@
+{
+  "schema": "field-path-tiles-recipe-v1",
+  "family": "field-path",
+  "label": "Field paths that connect",
+  "description": "A 2D tile family of a dirt path through a field (asset-tooling#143, docs/field-path-tiles.md): the sixteen edge pieces (the bare field, four ends, two straights, four bends, four tees and a cross) on square cells, textured, every pattern repeating once per tile in world space, so two tiles that agree on an edge continue each other's pixels. Each tile, the atlas and every preview layout is a component of its own.",
+  "version": 1,
+  "seedGroups": [
+    {
+      "id": "ground",
+      "label": "Ground",
+      "help": "The field's and the path's speckle. One stream for the whole family: a pixel's noise is a function of its position in the world and this seed, never of its tile, so every edge agrees.",
+      "components": ["tiles"],
+      "default": 0
+    },
+    {
+      "id": "edge",
+      "label": "Path edge",
+      "help": "Where the path's edge wanders. One stream for the whole family, like the ground, so a tile's edge is its neighbour's.",
+      "components": ["tiles"],
+      "default": 0
+    }
+  ],
+  "parameters": [
+    {
+      "key": "size",
+      "label": "Tile size",
+      "kind": "number",
+      "min": 16,
+      "max": 128,
+      "step": 1,
+      "unit": "px",
+      "default": 64,
+      "component": "tiles",
+      "help": "Each tile's square size in pixels. The patterns are laid out per tile, not per pixel, so the same family at 32 or 64 px shows the same field at another resolution."
+    },
+    {
+      "key": "path.width",
+      "label": "Path width",
+      "kind": "number",
+      "min": 0.15,
+      "max": 0.6,
+      "step": 0.01,
+      "unit": "tile",
+      "default": 0.42,
+      "component": "tiles",
+      "help": "The path's width, in tiles, where it crosses an edge (at the edge's midpoint). Every piece meets its neighbours at this width."
+    },
+    {
+      "key": "path.edge",
+      "label": "Edge softness",
+      "kind": "number",
+      "min": 0.005,
+      "max": 0.08,
+      "step": 0.005,
+      "unit": "tile",
+      "default": 0.03,
+      "component": "tiles",
+      "help": "How soft the path's edge is, in tiles either side of it."
+    },
+    {
+      "key": "path.wobble",
+      "label": "Edge wobble",
+      "kind": "number",
+      "min": 0,
+      "max": 0.08,
+      "step": 0.005,
+      "unit": "tile",
+      "default": 0.03,
+      "component": "tiles",
+      "help": "How far the path's edge wanders, in tiles. Half the width, the softness and the wobble together stay under 0.45 of a tile, so nothing a tile draws reaches across its neighbour's centre."
+    },
+    {
+      "key": "path.ruts",
+      "label": "Wheel ruts",
+      "kind": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 0.5,
+      "component": "tiles",
+      "help": "How dark the two wheel ruts along the path are: 0 for a footpath."
+    },
+    {
+      "key": "field.rows",
+      "label": "Furrows",
+      "kind": "number",
+      "min": 0,
+      "max": 8,
+      "step": 1,
+      "default": 4,
+      "component": "tiles",
+      "help": "Furrows per tile: 0 for a meadow. They run one way across the whole field, whatever a tile's piece, so a turned piece is drawn again, never rotated."
+    },
+    {
+      "key": "field.direction",
+      "label": "Furrow direction",
+      "kind": "choice",
+      "options": ["north-south", "east-west"],
+      "default": "north-south",
+      "component": "tiles",
+      "help": "Which way the furrows run across the screen."
+    },
+    {
+      "key": "light",
+      "label": "Light from",
+      "kind": "choice",
+      "options": ["north-west", "north-east", "south-east", "south-west"],
+      "default": "north-west",
+      "component": "tiles",
+      "help": "Where the light comes from: the path's bank shades the rim towards it and lights the rim across. Fixed to the world, so a turned piece is lit as its neighbours are."
+    },
+    {
+      "key": "end.turn",
+      "label": "Turning circle",
+      "kind": "number",
+      "min": 0,
+      "max": 0.38,
+      "step": 0.01,
+      "unit": "tile",
+      "default": 0,
+      "component": "ends",
+      "help": "A dead end's turning circle, its radius in tiles: 0 rounds the path off at the tile's centre. Only the four ends read it."
+    },
+    {
+      "key": "palette.field",
+      "label": "Field",
+      "kind": "colour",
+      "default": "#7a8c3c",
+      "component": "tiles",
+      "help": "The field's colour (sRGB) between the furrows."
+    },
+    {
+      "key": "palette.furrow",
+      "label": "Furrows",
+      "kind": "colour",
+      "default": "#5c6a2c",
+      "component": "tiles",
+      "help": "The furrows' colour (sRGB)."
+    },
+    {
+      "key": "palette.path",
+      "label": "Path",
+      "kind": "colour",
+      "default": "#9c7a52",
+      "component": "tiles",
+      "help": "The path's packed earth (sRGB)."
+    },
+    {
+      "key": "palette.rut",
+      "label": "Ruts",
+      "kind": "colour",
+      "default": "#6e5236",
+      "component": "tiles",
+      "help": "The wheel ruts' colour (sRGB)."
+    }
+  ],
+  "variants": {
+    "farm-track": {
+      "label": "Farm track",
+      "description": "A rutted cart track between furrowed fields at 64 px per tile, lit from the north-west, its dead ends widened to turning circles.",
+      "params": {
+        "size": 64,
+        "path.width": 0.42,
+        "path.ruts": 0.6,
+        "field.rows": 4,
+        "field.direction": "north-south",
+        "light": "north-west",
+        "end.turn": 0.3
+      },
+      "seeds": { "ground": 3, "edge": 5 }
+    },
+    "meadow-path": {
+      "label": "Meadow path",
+      "description": "A narrow footpath through an unploughed meadow at 48 px per tile: no furrows and no ruts, a lighter path that wanders more, lit from the north-east.",
+      "params": {
+        "size": 48,
+        "path.width": 0.3,
+        "path.edge": 0.035,
+        "path.wobble": 0.05,
+        "path.ruts": 0,
+        "field.rows": 0,
+        "light": "north-east",
+        "palette.field": "#6f9a48",
+        "palette.furrow": "#5f8a3c",
+        "palette.path": "#b39c74",
+        "palette.rut": "#8f7a56"
+      }
+    }
+  },
+  "previews": {
+    "lanes": {
+      "label": "Lanes",
+      "description": "A small farm's lanes: three dead ends, straights both ways, two bends, a tee and a crossroads, among bare field tiles.",
+      "rows": [
+        ["0000", "0000", "0000", "0000", "0000", "0000"],
+        ["0000", "0110", "0101", "0111", "0101", "0001"],
+        ["0000", "1010", "0000", "1010", "0000", "0000"],
+        ["0100", "1111", "0101", "1001", "0000", "0000"],
+        ["0000", "1000", "0000", "0000", "0000", "0000"]
+      ]
+    }
+  }
+}
