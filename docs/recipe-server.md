@@ -50,7 +50,7 @@ A failed request answers `{ error, path, reason }`, where `path` is the JSON pat
   - `lod0`: full detail, built on release. For a grown tree that is the skeleton, the barks, the foliage and the LOD0 assembly. For a whole piece it is its level 0 run.
   - `all`: everything (the default).
   - A list of stage ids builds those stages and every stage they read.
-  - A piece without a named build says so: the pines and the bare dead oak build whole, with no `structure` until their components exist (#1045).
+  - A piece without a named build says so: the pines, the simulated oak and beech, and the bare dead oak build whole, with no `structure` until their components exist (#1045).
 - `pin` keeps components from an earlier run of this server by their recorded evidence ([preservation](partial-regeneration.md)). A manifest component stands for its stages (`bark` is `bark.lod0`…`bark.lod2`). `preserve` takes the evidence itself, for instance from an earlier session's `record`. A pin the request contradicts fails the run and says why.
 - `channel`: a run on a channel cancels that channel's earlier runs. While a slider drags, each new value replaces the last. On release, the full build replaces the last skeleton.
 
@@ -61,7 +61,7 @@ Runs execute one at a time, in order. A finished run reports:
 - `totals` and the canonical `record` (`component-build-v1`);
 - `blender`: how each Blender run was satisfied.
 
-The grown trees, the house, the fences and the field paths build as components. The pines and the dead oak build one whole recipe run per level.
+The grown trees, the house, the fences and the field paths build as components. The pines and the dead oak build one whole recipe run per level. The simulated oak and beech build their fused wood, simplify it, rebuild its game mesh and bake it once per individual. Each requested level uses that bake. Run totals count requested levels, and the Blender trace includes their prerequisites.
 
 ## The warm Blender
 
@@ -114,7 +114,9 @@ The gate was a tree skeleton under 5 s and a full LOD0 under 20 s after an edit.
 
 A saved manifest is what the kit build reads. `PUT …/manifest` and `POST …/accept` write it only once its family's validator accepts it, and leave a manifest with the same canonical JSON untouched. They write it as the repository writes manifests: two-space indents, with plain arrays and short objects on one line. JSON has no `1.0`, so a value written that way comes back as `1`, the same manifest canonically. The kit build's runs from a saved file are the runs of the edited manifest: the same specs, cache keys and bytes, with every other piece's runs unchanged (`test/recipe-server.test.ts`).
 
-A preview builds edits through the component build (`set`). For the trees' structure, bark and palette edits, its LOD0 is byte for byte the kit build's run of the saved manifest (checked for the sapling). **A foliage edit is not**: the component build keeps the trunk fitted to the piece's unedited crown, so the structure is reused ([Greyhaven trees: partial regeneration](greyhaven-trees.md#partial-regeneration), #139). The kit build refits the trunk to the edited crown. A preview of `grow.cards` 130 → 200 on the sapling and the kit built from the saved manifest differ by that fit.
+A simulated tree preview returns the kit’s finished GLB before KTX2 encoding, including its baked wood normal and occlusion maps. The oak test compares the downloadable warm preview to a cold kit build and checks that a repeat uses no Blender steps.
+
+A grown tree preview builds edits through the component build (`set`). For the trees' structure, bark and palette edits, its LOD0 is byte for byte the kit build's run of the saved manifest (checked for the sapling). **A foliage edit is not**: the component build keeps the trunk fitted to the piece's unedited crown, so the structure is reused ([Greyhaven trees: partial regeneration](greyhaven-trees.md#partial-regeneration), #139). The kit build refits the trunk to the edited crown. A preview of `grow.cards` 130 → 200 on the sapling and the kit built from the saved manifest differ by that fit.
 
 ## Not yet
 

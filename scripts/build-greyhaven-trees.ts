@@ -162,6 +162,16 @@ export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lod
 
 export type TreeRecipeHashes = { scriptSha256: string; lodSha256: string; barkSha256: string; barkNormalSha256: string; growthSha256: string; woodSha256: string };
 
+/** First build of a simulated individual, before the hashes of its intermediate meshes are known. */
+export function simulatedTreeWoodRun(piece: TreePiece, individual: number, species: { bytes: Uint8Array; sha256: string }, hashes: TreeRecipeHashes, blenderVersion: string) {
+  const { growthSha256, woodSha256 } = hashes;
+  const spec = createTreeSpec({ piece, individual, level: 0, ...hashes, speciesSha256: species.sha256, blenderVersion, simulated: { growthSha256, woodSha256 }, stage: "wood" });
+  return { piece, individual, key: treeKey(piece, individual), species: species.bytes, level: 0, variant: "wood" as const, spec };
+}
+
+type WoodRun = ReturnType<typeof simulatedTreeWoodRun>;
+type TreeRun = WoodRun | (Omit<WoodRun, "variant"> & { variant: (typeof TREE_VARIANTS)[number] });
+
 /**
  * Every run of the kit (or of `pieces` × `individuals`) whose spec is known before any runs, in build order: its piece,
  * individual, level and spec. The spec names its piece's `species` input by SHA-256, so two manifests give a run the
@@ -171,16 +181,11 @@ export type TreeRecipeHashes = { scriptSha256: string; lodSha256: string; barkSh
 export function greyhavenTreeRuns(manifest: RecipeManifest, hashes: TreeRecipeHashes,
   blenderVersion: string, { pieces = TREE_PIECES, individuals = TREE_INDIVIDUAL_NUMBERS }: { pieces?: readonly TreePiece[]; individuals?: readonly number[] } = {}) {
   const species = treeSpecies(manifest, pieces);
-  const { growthSha256, woodSha256, ...base } = hashes;
-  return pieces.flatMap((piece) => individuals.flatMap((individual) => {
+  return pieces.flatMap((piece) => individuals.flatMap<TreeRun>((individual) => {
+    if (manifest.pieces[piece]!.form === "simulated") return [simulatedTreeWoodRun(piece, individual, species[piece], hashes, blenderVersion)];
     const common = { piece, individual, key: treeKey(piece, individual), species: species[piece].bytes };
-    if (manifest.pieces[piece]!.form === "simulated") {
-      return [{ ...common, level: 0, variant: "wood" as const, spec: createTreeSpec({
-        piece, individual, level: 0, ...base, speciesSha256: species[piece].sha256, blenderVersion, simulated: { growthSha256, woodSha256 }, stage: "wood",
-      }) }];
-    }
     return TREE_VARIANTS.map((variant, level) => ({
-      ...common, level, variant, spec: createTreeSpec({ piece, individual, level, ...base, speciesSha256: species[piece].sha256, blenderVersion }),
+      ...common, level, variant, spec: createTreeSpec({ piece, individual, level, ...hashes, speciesSha256: species[piece].sha256, blenderVersion }),
     }));
   }));
 }
@@ -263,6 +268,67 @@ export async function importTreeBarkSources(root: string): Promise<{ bark: Asset
   return { bark: await load(TREES_BARK_SOURCE), barkNormal: await load(TREES_BARK_NORMAL_SOURCE) };
 }
 
+/** The verified recipe and bark inputs shared by kit builds and previews. */
+export async function treeBuildInputs(root: string) {
+  const source = await readBlenderRecipeSource("greyhaven_trees.py");
+  const lod = await readBlenderRecipeSource("nature_lod.py");
+  const growth = await readBlenderRecipeSource("tree_growth.py");
+  const woodScript = await readBlenderRecipeSource("tree_wood.py");
+  const { bark: barkAsset, barkNormal: barkNormalAsset } = await importTreeBarkSources(root);
+  const barkBytes = new Uint8Array(await resolveAssetObject(root, barkAsset));
+  const barkNormalBytes = new Uint8Array(await resolveAssetObject(root, barkNormalAsset));
+  const files = { "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": barkBytes, "bark-normal.png": barkNormalBytes };
+  const simulatedFiles = { "tree_growth.py": growth.bytes, "tree_wood.py": woodScript.bytes };
+  const hashes = {
+    scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(barkBytes), barkNormalSha256: sha256Bytes(barkNormalBytes),
+    growthSha256: growth.sha256, woodSha256: woodScript.sha256,
+  };
+  return { files, simulatedFiles, hashes, blenderVersion: source.blenderVersion, barkAsset, barkNormalAsset };
+}
+
+/** Build the wood once per individual. Each requested level uses those same baked charts and material maps. */
+export async function prepareSimulatedTree(root: string, inputs: Awaited<ReturnType<typeof treeBuildInputs>>, run: WoodRun, options: {
+  triangles: number; workspace: (stage: string) => string; signal?: AbortSignal; cacheDirectory?: string;
+  onStage?: (stage: string, reused: boolean) => void;
+}) {
+  const { workspace, signal, cacheDirectory, onStage } = options;
+  const { growthSha256, woodSha256 } = inputs.hashes;
+  const common = { piece: run.piece, individual: run.individual, ...inputs.hashes, speciesSha256: sha256Bytes(run.species), blenderVersion: inputs.blenderVersion };
+  const simulated = { growthSha256, woodSha256 };
+  const files = { ...inputs.files, ...inputs.simulatedFiles, "species.json": run.species };
+  signal?.throwIfAborted();
+  const wood = await runBlenderRecipe(root, { workspace: workspace("wood"), files, spec: run.spec, cacheDirectory });
+  onStage?.("wood", wood.reused);
+  const simplified = await runHighToLow(root, "simplify", { parameters: { triangles: options.triangles }, inputs: { mesh: wood.glb } }, signal ? { signal } : {});
+  onStage?.("wood.simplify", simplified.status === "hit");
+  const collapsed = new Uint8Array(await resolveAssetObject(root, simplified.asset));
+  signal?.throwIfAborted();
+  const game = await runBlenderRecipe(root, {
+    workspace: workspace("game"), files: { ...files, "wood-game.glb": collapsed }, cacheDirectory,
+    spec: createTreeSpec({ ...common, level: 0, simulated: { ...simulated, woodGameSha256: simplified.asset.sha256 }, stage: "game" }),
+  });
+  onStage?.("game", game.reused);
+  const baked = await runHighToLow(root, "bake", { parameters: { ...TREE_WOOD_BAKE, maps: [...TREE_WOOD_BAKE.maps] }, inputs: { source: wood.glb, mesh: game.glb } }, signal ? { signal } : {});
+  onStage?.("wood.bake", baked.status === "hit");
+  const bakedBytes = new Uint8Array(await resolveAssetObject(root, baked.asset));
+  const io = new NodeIO();
+  const bakedDocument = await io.readBinary(bakedBytes);
+  const observations = { wood: wood.observations, simplify: simplified.observations, game: game.observations, bake: baked.observations };
+  const result: SimulatedWood = { source: wood.glb, baked: baked.asset, observations, area: surfaceArea(bakedDocument) };
+  async function buildLevel(level: number) {
+    signal?.throwIfAborted();
+    const variant = TREE_VARIANTS[level]!;
+    const part = await buildKitPart(root, {
+      workspace: workspace(variant), files: { ...files, "wood-full.glb": bakedBytes }, cacheDirectory,
+      spec: createTreeSpec({ ...common, level, simulated: { ...simulated, woodFullSha256: baked.asset.sha256 } }),
+    });
+    onStage?.(variant, part.reused);
+    const material = finishSimulatedLevel(part.document, bakedDocument, run.key);
+    return { material, bytes: await io.writeBinary(part.document), observations: part.observations, reused: part.reused };
+  }
+  return { wood: result, buildLevel };
+}
+
 export interface TreeBuildOptions {
   outDir: string;
   log?: (line: string) => void;
@@ -280,20 +346,9 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
   for (const individual of individuals) if (!TREE_INDIVIDUAL_NUMBERS.includes(individual)) throw new Error(`tree individual must be 1..${TREE_INDIVIDUALS}`);
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
-  const source = await readBlenderRecipeSource("greyhaven_trees.py");
-  const lod = await readBlenderRecipeSource("nature_lod.py");
-  const growth = await readBlenderRecipeSource("tree_growth.py");
-  const woodScript = await readBlenderRecipeSource("tree_wood.py");
-  const { bark: barkAsset, barkNormal: barkNormalAsset } = await importTreeBarkSources(root);
-  const barkBytes = new Uint8Array(await resolveAssetObject(root, barkAsset));
-  const barkNormalBytes = new Uint8Array(await resolveAssetObject(root, barkNormalAsset));
-  const files = { "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": barkBytes, "bark-normal.png": barkNormalBytes };
-  const simulatedFiles = { "tree_growth.py": growth.bytes, "tree_wood.py": woodScript.bytes };
-  const hashes = {
-    scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(barkBytes), barkNormalSha256: sha256Bytes(barkNormalBytes),
-    growthSha256: growth.sha256, woodSha256: woodScript.sha256,
-  };
-  const runs = greyhavenTreeRuns(manifest, hashes, source.blenderVersion, { pieces, individuals });
+  const inputs = await treeBuildInputs(root);
+  const { files, hashes, blenderVersion } = inputs;
+  const runs = greyhavenTreeRuns(manifest, hashes, blenderVersion, { pieces, individuals });
 
   const built: Built[] = [];
   const woods: Record<string, SimulatedWood> = {};
@@ -316,21 +371,12 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
     }
     // A simulated piece (#1039): its fused wood, collapsed to the budget and baked high to low, then its levels.
     const params = resolveRecipePiece(manifest, run.piece).params as Record<string, number>;
-    const wood = await count(`${run.key}#wood`, () => runBlenderRecipe(root, { workspace: workspace("wood"), files: { ...files, ...simulatedFiles, "species.json": run.species }, spec: run.spec }));
-    log(`high to low ${run.key}: wood at ${params["wood.triangles"]} triangles (mesh.high-to-low.simplify@1), baked at ${TREE_WOOD_BAKE.size} px (bake@1)`);
-    const lod0 = await count(`${run.key}#wood.simplify`, () => runHighToLow(root, "simplify", { parameters: { triangles: params["wood.triangles"]! }, inputs: { mesh: wood.glb } }));
-    const collapsed = new Uint8Array(await resolveAssetObject(root, lod0.asset));
-    const game = await count(`${run.key}#game`, () => runBlenderRecipe(root, {
-      workspace: workspace("game"), files: { ...files, ...simulatedFiles, "species.json": run.species, "wood-game.glb": collapsed },
-      spec: createTreeSpec({
-        piece: run.piece, individual: run.individual, level: 0, ...hashes, speciesSha256: sha256Bytes(run.species), blenderVersion: source.blenderVersion,
-        simulated: { growthSha256: growth.sha256, woodSha256: woodScript.sha256, woodGameSha256: sha256Bytes(collapsed) }, stage: "game",
-      }),
-    }));
-    const baked = await count(`${run.key}#wood.bake`, () => runHighToLow(root, "bake", { parameters: { ...TREE_WOOD_BAKE, maps: [...TREE_WOOD_BAKE.maps] }, inputs: { source: wood.glb, mesh: game.glb } }));
-    const bakedBytes = new Uint8Array(await resolveAssetObject(root, baked.asset));
-    const bakedDocument = await io.readBinary(bakedBytes);
-    woods[run.key] = { source: wood.glb, baked: baked.asset, observations: { wood: wood.observations, simplify: lod0.observations, game: game.observations, bake: baked.observations }, area: surfaceArea(bakedDocument) };
+    const triangles = params["wood.triangles"]!;
+    log(`high to low ${run.key}: wood at ${triangles} triangles (mesh.high-to-low.simplify@1), baked at ${TREE_WOOD_BAKE.size} px (bake@1)`);
+    const { wood, buildLevel } = await prepareSimulatedTree(root, inputs, run, {
+      triangles, workspace, onStage: (stage, reused) => counts[reused ? "reused" : "executed"].push(`${run.key}#${stage}`),
+    });
+    woods[run.key] = wood;
     const reviewDirectory = process.env[HIGH_TO_LOW_REVIEW_ENV];
     if (reviewDirectory) {
       // The triptych (docs/high-to-low.md#the-triptych-review): the fused source, the game wood, the game wood baked.
@@ -340,19 +386,11 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
         await writeFile(at, new Uint8Array(await resolveAssetObject(root, asset)));
         return at;
       };
-      await highToLowTriptych({ out: reviewDirectory, name: `${run.key}.wood`, source: await file(`${run.key}.wood.source.glb`, wood.glb),
-        game: await file(`${run.key}.wood.glb`, baked.asset), log });
+      await highToLowTriptych({ out: reviewDirectory, name: `${run.key}.wood`, source: await file(`${run.key}.wood.source.glb`, wood.source),
+        game: await file(`${run.key}.wood.glb`, wood.baked), log });
     }
     for (const [level, variant] of TREE_VARIANTS.entries()) {
-      const spec = createTreeSpec({
-        piece: run.piece, individual: run.individual, level, ...hashes, speciesSha256: sha256Bytes(run.species), blenderVersion: source.blenderVersion,
-        simulated: { growthSha256: growth.sha256, woodSha256: woodScript.sha256, woodFullSha256: sha256Bytes(bakedBytes) },
-      });
-      const part = await count(`${run.key}#${variant}`, () => buildKitPart(root, {
-        workspace: workspace(variant), files: { ...files, ...simulatedFiles, "species.json": run.species, "wood-full.glb": bakedBytes }, spec,
-      }));
-      const material = finishSimulatedLevel(part.document, bakedDocument, run.key);
-      const bytes = await io.writeBinary(part.document);
+      const { bytes, observations, material } = await buildLevel(level);
       // Beside the run's workspace, the level as the kit ships it before the KTX2 pass, for the Blender review
       // (scripts/review-greyhaven-trees.py) and the triptych.
       await writeFile(`${workspace(variant)}.glb`, bytes);
@@ -360,8 +398,8 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
         inputs: { source: (await storeAssetObject(root, { bytes, kind: "scene", mediaType: "model/gltf-binary" })).asset },
         parameters: { policy: { allowedValidatorWarnings: WOOD_VALIDATOR_WARNINGS } },
       }));
-      woods[run.key]!.material = material;
-      built.push({ piece: run.piece, individual: run.individual, key: run.key, variant, asset: finished, observations: part.observations,
+      wood.material = material;
+      built.push({ piece: run.piece, individual: run.individual, key: run.key, variant, asset: finished, observations,
         document: await io.readBinary(new Uint8Array(await resolveAssetObject(root, finished))) });
     }
   }
@@ -433,16 +471,16 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
     ...packed, descriptor, runs: counts,
     lineage: {
       recipe: {
-        script: "adapters/blender/greyhaven_trees.py", sha256: source.sha256,
-        lod: { script: "adapters/blender/nature_lod.py", sha256: lod.sha256 }, blenderVersion: source.blenderVersion,
+        script: "adapters/blender/greyhaven_trees.py", sha256: hashes.scriptSha256,
+        lod: { script: "adapters/blender/nature_lod.py", sha256: hashes.lodSha256 }, blenderVersion,
         impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
         // The species (#1042): the manifest's canonical JSON, and each piece as its runs declared it.
         manifest: { path: TREES_MANIFEST, version: manifest.version, canonicalSha256: sha256Text(canonicalJson(manifest as never)) },
         species: Object.fromEntries(pieces.map((piece) => [piece, sha256Bytes(runs.find((run) => run.piece === piece)!.species)])),
       },
       sources: {
-        bark: { id: TREES_BARK_SOURCE, license: "CC0-1.0", asset: barkAsset },
-        barkNormal: { id: TREES_BARK_NORMAL_SOURCE, license: "CC0-1.0", asset: barkNormalAsset },
+        bark: { id: TREES_BARK_SOURCE, license: "CC0-1.0", asset: inputs.barkAsset },
+        barkNormal: { id: TREES_BARK_NORMAL_SOURCE, license: "CC0-1.0", asset: inputs.barkNormalAsset },
       },
       release: TREES_RELEASE, descriptor: descriptorAsset,
       observations: Object.fromEntries([...built.map((part) => {

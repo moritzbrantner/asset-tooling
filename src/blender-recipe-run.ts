@@ -18,15 +18,15 @@ export { blenderScriptSpec, type BlenderSpecInput } from "./blender-script-spec.
  * spec into `workspace`, generate, then store the spec's output GLB in the object store under `root`. Returns the
  * stored GLB and the recipe's observations.
  */
-export async function runBlenderRecipe(root: string, { workspace, spec, files, kind = "mesh", metadata }: {
-  workspace: string; spec: ReturnType<typeof blenderScriptSpec>; files: Record<string, Uint8Array>; kind?: string; metadata?: Json;
-}): Promise<{ glb: AssetRef; observations: Json }> {
+export async function runBlenderRecipe(root: string, { workspace, spec, files, kind = "mesh", metadata, cacheDirectory }: {
+  workspace: string; spec: ReturnType<typeof blenderScriptSpec>; files: Record<string, Uint8Array>; kind?: string; metadata?: Json; cacheDirectory?: string | undefined;
+}): Promise<{ glb: AssetRef; observations: Json; reused: boolean }> {
   await mkdir(workspace, { recursive: true });
   for (const [file, bytes] of Object.entries(files)) await writeFile(path.join(workspace, file), bytes);
   const specPath = path.join(workspace, "asset.json");
   await writeFile(specPath, `${canonicalJson(spec)}\n`);
-  const generated = await generateAsset(specPath);
+  const generated = await generateAsset(specPath, { cacheDirectory });
   const bytes = await readFile(path.join(workspace, spec.output.path));
   const glb = (await storeAssetObject(root, { bytes, kind, mediaType: "model/gltf-binary", ...(metadata ? { metadata } : {}) })).asset;
-  return { glb, observations: (generated.receipt.observations as Json).script as Json };
+  return { glb, reused: generated.cache.status === "hit", observations: (generated.receipt.observations as Json).script as Json };
 }

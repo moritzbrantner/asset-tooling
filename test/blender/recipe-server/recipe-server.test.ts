@@ -17,7 +17,7 @@ import { WarmBlender, installWarmBlender, withBlenderSteps, type BlenderStep } f
 import { canonicalJson } from "../../../src/canonical.ts";
 import { generateAsset } from "../../../src/core.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
-import { createTreeSpec, importTreeBarkSources, treeSpecies, validateTreesManifest } from "../../../scripts/build-greyhaven-trees.ts";
+import { buildGreyhavenTrees, createTreeSpec, importTreeBarkSources, treeSpecies, validateTreesManifest } from "../../../scripts/build-greyhaven-trees.ts";
 import { buildGreyhavenTreeComponents } from "../../../scripts/greyhaven-tree-components.ts";
 import { RECIPE_FAMILIES, recipeServer } from "../../../scripts/recipe-server.ts";
 
@@ -129,6 +129,36 @@ test("a preview's structure, bark and palette edits, accepted, are what the kit 
       }),
     });
     assert.equal(preview.outputs["assembly.lod0"].sha256, glb.sha256);
+  } finally {
+    await server.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("the simulated oak preview builds lod0 warm, matches the kit GLB and reuses the wood and level on a repeat", { skip, timeout: 1_500_000 }, async () => {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), "recipe-server-oak-"));
+  const server = await serve(scratch, "off");
+  try {
+    const request = { recipe: "greyhaven-trees", piece: "oak", build: "lod0" };
+    const first = await server.run(request);
+    assert.equal(first.status, "done", JSON.stringify(first.error));
+    assert.deepEqual(Object.keys(first.outputs), ["lod0"]);
+    assert.ok(first.blender.length >= 3, "the wood, game and level ran");
+    assert.ok(first.blender.every((step: BlenderStep) => step.mode === "warm"));
+    const again = await server.run(request);
+    assert.equal(again.status, "done", JSON.stringify(again.error));
+    assert.deepEqual(again.outputs, first.outputs);
+    assert.deepEqual(again.blender, [], "the second request needs no Blender steps");
+    assert.deepEqual(again.totals, { executed: 0, reused: 1, preserved: 0 });
+
+    // The kit builds one individual cold into its own workspace. Compare the downloadable preview to the
+    // finished GLB the kit writes for review before KTX2 encoding, including the baked wood material and maps.
+    server.installed.restore();
+    const kit = path.join(scratch, "kit");
+    await buildGreyhavenTrees({ outDir: kit, pieces: ["oak"], individuals: [1] });
+    const output = await server.handler.fetch(new Request(`http://127.0.0.1:4175${first.outputs.lod0.url}`));
+    assert.equal(output.status, 200);
+    assert.deepEqual(Buffer.from(await output.arrayBuffer()), await readFile(path.join(kit, "pieces", "oak.default.glb")));
   } finally {
     await server.close();
     await rm(scratch, { recursive: true, force: true });
