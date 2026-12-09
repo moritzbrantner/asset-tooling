@@ -11,7 +11,7 @@ const SLOPE = Math.atan(0.2);
 const ALBEDO = [0.8, 0.2, 0.1] as const;
 
 /** A 2 x 2 m mesh at the origin from quads (four corners each, flat normals), one material. */
-function quads(corners: number[][][], material: { colour: readonly number[]; roughness: number }) {
+function quads(corners: number[][][], material: { colour: readonly number[]; roughness: number; doubleSided?: boolean }) {
   const document = new Document(), buffer = document.createBuffer();
   const positions: number[] = [], normals: number[] = [], indices: number[] = [];
   for (const quad of corners) {
@@ -26,7 +26,7 @@ function quads(corners: number[][][], material: { colour: readonly number[]; rou
     .setAttribute("POSITION", document.createAccessor().setType("VEC3").setArray(new Float32Array(positions)).setBuffer(buffer))
     .setAttribute("NORMAL", document.createAccessor().setType("VEC3").setArray(new Float32Array(normals)).setBuffer(buffer))
     .setIndices(document.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices)).setBuffer(buffer))
-    .setMaterial(document.createMaterial("stone").setBaseColorFactor([material.colour[0]!, material.colour[1]!, material.colour[2]!, 1]).setRoughnessFactor(material.roughness).setMetallicFactor(0));
+    .setMaterial(document.createMaterial("stone").setBaseColorFactor([material.colour[0]!, material.colour[1]!, material.colour[2]!, 1]).setRoughnessFactor(material.roughness).setMetallicFactor(0).setDoubleSided(material.doubleSided ?? false));
   document.createScene().addChild(document.createNode("piece").setMesh(document.createMesh("piece").addPrimitive(primitive)));
   return new NodeIO().writeBinary(document);
 }
@@ -48,7 +48,7 @@ test("lod_bake.py bakes LOD0's object-space normal (glTF Y up), base colour and 
       material: "test-baked", workspace: path.join(root, "bake"),
       jobs: [{ key: "test.ridge", level: "lod1", variant: "lod1", size: 64, high: await store(high), low: await store(low) }],
     });
-    assert.deepEqual(pages, [{ material: "test-baked", edge: 64, used: 1 }], "one 64 px level makes a 64 px page");
+    assert.deepEqual(pages, [{ material: "test-baked", edge: 64, used: 1, doubleSided: false }], "one 64 px level makes a 64 px page, single-sided as the level is");
     const edge = pages[0]!.edge;
     const [level] = levels;
     assert.equal(level!.bakedVariant, "lod1.baked");
@@ -80,6 +80,26 @@ test("lod_bake.py bakes LOD0's object-space normal (glTF Y up), base colour and 
       checked += 1;
     }
     assert.ok(checked >= 1, "no triangle away from the ridge to check");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a baked level draws from both sides where the level it replaces does (render-engine#348)", {
+  skip: !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set", timeout: 180000,
+}, async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "asset-lod-bake-"));
+  try {
+    // An open relief shell, as a crag face module is: double-sided, so its back shows from behind.
+    const shell = [[[-1, 0, 1], [1, 0, 1], [1, 0.2, 0], [-1, 0.2, 0]], [[-1, 0.2, 0], [1, 0.2, 0], [1, 0, -1], [-1, 0, -1]]];
+    const store = async (bytes: Uint8Array) => (await storeAssetObject(root, { bytes, kind: "scene", mediaType: "model/gltf-binary" })).asset;
+    const { levels, pages } = await bakeLodLevels(root, {
+      material: "test-baked", workspace: path.join(root, "bake"),
+      jobs: [{ key: "test.shell", level: "lod1", variant: "lod1", size: 32, high: await store(await quads(shell, { colour: ALBEDO, roughness: 0.6, doubleSided: true })),
+        low: await store(await quads([[[-1, 0, 1], [1, 0, 1], [1, 0, -1], [-1, 0, -1]]], { colour: [1, 1, 1], roughness: 1, doubleSided: true })) }],
+    });
+    assert.equal(pages[0]!.doubleSided, true);
+    assert.equal(levels[0]!.document.getRoot().listMaterials()[0]!.getDoubleSided(), true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

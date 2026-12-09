@@ -1,0 +1,589 @@
+{
+  "adapter": "NVIDIA GeForce RTX 3060 Ti",
+  "kit": "bundle",
+  "pieces": [
+    {
+      "bounds": {
+        "max": [
+          1.0093982219696045,
+          0.0,
+          0.10203506797552109
+        ],
+        "min": [
+          -1.0138381719589233,
+          -1.8005796670913696,
+          -0.6000332832336426
+        ]
+      },
+      "image": "greyhaven-masonry.kit.wall-2m-h15.png",
+      "key": "greyhaven-masonry.kit.wall-2m-h15",
+      "levels": [
+        {
+          "baked": "lod1.baked",
+          "kitSilhouetteIoU": null,
+          "level": "lod1",
+          "measures": {
+            "lod1": {
+              "eye": {
+                "covered": 85434.0,
+                "diff": 7.87,
+                "flip": 0.0409,
+                "iou": 0.9877
+              },
+              "game": {
+                "covered": 35618.0,
+                "diff": 5.7,
+                "flip": 0.0735,
+                "iou": 0.9935
+              },
+              "switchHigh": {
+                "covered": 752.0,
+                "diff": 3.47,
+                "flip": 0.0257,
+                "iou": 0.9914
+              },
+              "switchHighFront": {
+                "covered": 928.0,
+                "diff": 5.57,
+                "flip": 0.0336,
+                "iou": 0.9957
+              },
+              "switchHighSides": [
+                {
+                  "covered": 928.0,
+                  "diff": 5.57,
+                  "flip": 0.0336,
+                  "iou": 0.9957
+                },
+                {
+                  "covered": 861.0,
+                  "diff": 1.97,
+                  "flip": 0.0229,
+                  "iou": 0.9872
+                },
+                {
+                  "covered": 466.0,
+                  "diff": 2.87,
+                  "flip": 0.0205,
+                  "iou": 0.9914
+                }
+              ],
+              "switchLow": {
+                "covered": 1347.0,
+                "diff": 3.35,
+                "flip": 0.0307,
+                "iou": 0.9934
+              },
+              "switchLowFront": {
+                "covered": 1674.0,
+                "diff": 5.43,
+                "flip": 0.0448,
+                "iou": 0.994
+              },
+              "switchLowSides": [
+                {
+                  "covered": 1674.0,
+                  "diff": 5.43,
+                  "flip": 0.0448,
+                  "iou": 0.994
+                },
+                {
+                  "covered": 1545.0,
+                  "diff": 1.81,
+                  "flip": 0.0223,
+                  "iou": 0.9922
+                },
+                {
+                  "covered": 822.0,
+                  "diff": 2.81,
+                  "flip": 0.025,
+                  "iou": 0.9939
+                }
+              ],
+              "x4": {
+                "covered": 12454.0,
+                "diff": 3.64,
+                "flip": 0.0545,
+                "iou": 0.9938
+              },
+              "x4Front": {
+                "covered": 15356.0,
+                "diff": 5.63,
+                "flip": 0.0813,
+                "iou": 0.996
+              },
+              "x4Sides": [
+                {
+                  "covered": 15356.0,
+                  "diff": 5.63,
+                  "flip": 0.0813,
+                  "iou": 0.996
+                },
+                {
+                  "covered": 14252.0,
+                  "diff": 2.0,
+                  "flip": 0.0343,
+                  "iou": 0.9943
+                },
+                {
+                  "covered": 7753.0,
+                  "diff": 3.29,
+                  "flip": 0.0478,
+                  "iou": 0.9912
+                }
+              ]
+            },
+            "lod1.baked": {
+              "eye": {
+                "covered": 84817.0,
+                "diff": 7.17,
+                "flip": 0.0346,
+                "iou": 0.993
+              },
+              "game": {
+                "covered": 35520.0,
+                "diff": 4.78,
+                "flip": 0.0594,
+                "iou": 0.9953
+              },
+              "switchHigh": {
+                "covered": 749.0,
+                "diff": 3.88,
+                "flip": 0.0259,
+                "iou": 0.9875
+              },
+              "switchHighFront": {
+                "covered": 926.0,
+                "diff": 5.53,
+                "flip": 0.0368,
+                "iou": 0.9968
+              },
+              "switchHighSides": [
+                {
+                  "covered": 926.0,
+                  "diff": 5.53,
+                  "flip": 0.0368,
+                  "iou": 0.9968
+                },
+                {
+                  "covered": 858.0,
+                  "diff": 2.0,
+                  "flip": 0.0165,
+                  "iou": 0.9895
+                },
+                {
+                  "covered": 464.0,
+                  "diff": 4.13,
+                  "flip": 0.0244,
+                  "iou": 0.9763
+                }
+              ],
+              "switchLow": {
+                "covered": 1344.0,
+                "diff": 3.43,
+                "flip": 0.0305,
+                "iou": 0.994
+              },
+              "switchLowFront": {
+                "covered": 1671.0,
+                "diff": 4.87,
+                "flip": 0.0415,
+                "iou": 0.9964
+              },
+              "switchLowSides": [
+                {
+                  "covered": 1671.0,
+                  "diff": 4.87,
+                  "flip": 0.0415,
+                  "iou": 0.9964
+                },
+                {
+                  "covered": 1541.0,
+                  "diff": 1.99,
+                  "flip": 0.0235,
+                  "iou": 0.9929
+                },
+                {
+                  "covered": 820.0,
+                  "diff": 3.44,
+                  "flip": 0.0265,
+                  "iou": 0.9927
+                }
+              ],
+              "x4": {
+                "covered": 12417.0,
+                "diff": 3.65,
+                "flip": 0.0501,
+                "iou": 0.9933
+              },
+              "x4Front": {
+                "covered": 15334.0,
+                "diff": 4.75,
+                "flip": 0.0605,
+                "iou": 0.9963
+              },
+              "x4Sides": [
+                {
+                  "covered": 15334.0,
+                  "diff": 4.75,
+                  "flip": 0.0605,
+                  "iou": 0.9963
+                },
+                {
+                  "covered": 14199.0,
+                  "diff": 2.4,
+                  "flip": 0.037,
+                  "iou": 0.9931
+                },
+                {
+                  "covered": 7717.0,
+                  "diff": 3.79,
+                  "flip": 0.0527,
+                  "iou": 0.9905
+                }
+              ]
+            }
+          },
+          "pixels": {
+            "switchHigh": [
+              50,
+              50
+            ],
+            "switchLow": [
+              62,
+              61
+            ],
+            "x4": [
+              152,
+              148
+            ]
+          },
+          "switch": {
+            "high": 60.0,
+            "low": 30.0
+          },
+          "tiers": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "triangles": 350,
+          "variant": "lod1"
+        }
+      ],
+      "radius": 1.398970365524292,
+      "triangles": 131629
+    }
+  ],
+  "summary": {
+    "all": {
+      "eye": {
+        "baked": {
+          "covered": 84817.0,
+          "diff": 7.17,
+          "flip": 0.0346,
+          "iou": 0.993
+        },
+        "bakedNearerByDiff": 1,
+        "bakedNearerByFlip": 1,
+        "levels": 1,
+        "shipped": {
+          "covered": 85434.0,
+          "diff": 7.87,
+          "flip": 0.0409,
+          "iou": 0.9877
+        }
+      },
+      "game": {
+        "baked": {
+          "covered": 35520.0,
+          "diff": 4.78,
+          "flip": 0.0594,
+          "iou": 0.9953
+        },
+        "bakedNearerByDiff": 1,
+        "bakedNearerByFlip": 1,
+        "levels": 1,
+        "shipped": {
+          "covered": 35618.0,
+          "diff": 5.7,
+          "flip": 0.0735,
+          "iou": 0.9935
+        }
+      },
+      "switchHigh": {
+        "baked": {
+          "covered": 749.0,
+          "diff": 3.88,
+          "flip": 0.0259,
+          "iou": 0.9875
+        },
+        "bakedNearerByDiff": 0,
+        "bakedNearerByFlip": 0,
+        "levels": 1,
+        "shipped": {
+          "covered": 752.0,
+          "diff": 3.47,
+          "flip": 0.0257,
+          "iou": 0.9914
+        }
+      },
+      "switchHighFront": {
+        "baked": {
+          "covered": 926.0,
+          "diff": 5.53,
+          "flip": 0.0368,
+          "iou": 0.9968
+        },
+        "bakedNearerByDiff": 1,
+        "bakedNearerByFlip": 0,
+        "levels": 1,
+        "shipped": {
+          "covered": 928.0,
+          "diff": 5.57,
+          "flip": 0.0336,
+          "iou": 0.9957
+        }
+      },
+      "switchLow": {
+        "baked": {
+          "covered": 1344.0,
+          "diff": 3.43,
+          "flip": 0.0305,
+          "iou": 0.994
+        },
+        "bakedNearerByDiff": 0,
+        "bakedNearerByFlip": 1,
+        "levels": 1,
+        "shipped": {
+          "covered": 1347.0,
+          "diff": 3.35,
+          "flip": 0.0307,
+          "iou": 0.9934
+        }
+      },
+      "switchLowFront": {
+        "baked": {
+          "covered": 1671.0,
+          "diff": 4.87,
+          "flip": 0.0415,
+          "iou": 0.9964
+        },
+        "bakedNearerByDiff": 1,
+        "bakedNearerByFlip": 1,
+        "levels": 1,
+        "shipped": {
+          "covered": 1674.0,
+          "diff": 5.43,
+          "flip": 0.0448,
+          "iou": 0.994
+        }
+      },
+      "x4": {
+        "baked": {
+          "covered": 12417.0,
+          "diff": 3.65,
+          "flip": 0.0501,
+          "iou": 0.9933
+        },
+        "bakedNearerByDiff": 0,
+        "bakedNearerByFlip": 1,
+        "levels": 1,
+        "shipped": {
+          "covered": 12454.0,
+          "diff": 3.64,
+          "flip": 0.0545,
+          "iou": 0.9938
+        }
+      },
+      "x4Front": {
+        "baked": {
+          "covered": 15334.0,
+          "diff": 4.75,
+          "flip": 0.0605,
+          "iou": 0.9963
+        },
+        "bakedNearerByDiff": 1,
+        "bakedNearerByFlip": 1,
+        "levels": 1,
+        "shipped": {
+          "covered": 15356.0,
+          "diff": 5.63,
+          "flip": 0.0813,
+          "iou": 0.996
+        }
+      }
+    },
+    "byLevel": {
+      "lod1": {
+        "eye": {
+          "baked": {
+            "covered": 84817.0,
+            "diff": 7.17,
+            "flip": 0.0346,
+            "iou": 0.993
+          },
+          "bakedNearerByDiff": 1,
+          "bakedNearerByFlip": 1,
+          "levels": 1,
+          "shipped": {
+            "covered": 85434.0,
+            "diff": 7.87,
+            "flip": 0.0409,
+            "iou": 0.9877
+          }
+        },
+        "game": {
+          "baked": {
+            "covered": 35520.0,
+            "diff": 4.78,
+            "flip": 0.0594,
+            "iou": 0.9953
+          },
+          "bakedNearerByDiff": 1,
+          "bakedNearerByFlip": 1,
+          "levels": 1,
+          "shipped": {
+            "covered": 35618.0,
+            "diff": 5.7,
+            "flip": 0.0735,
+            "iou": 0.9935
+          }
+        },
+        "switchHigh": {
+          "baked": {
+            "covered": 749.0,
+            "diff": 3.88,
+            "flip": 0.0259,
+            "iou": 0.9875
+          },
+          "bakedNearerByDiff": 0,
+          "bakedNearerByFlip": 0,
+          "levels": 1,
+          "shipped": {
+            "covered": 752.0,
+            "diff": 3.47,
+            "flip": 0.0257,
+            "iou": 0.9914
+          }
+        },
+        "switchHighFront": {
+          "baked": {
+            "covered": 926.0,
+            "diff": 5.53,
+            "flip": 0.0368,
+            "iou": 0.9968
+          },
+          "bakedNearerByDiff": 1,
+          "bakedNearerByFlip": 0,
+          "levels": 1,
+          "shipped": {
+            "covered": 928.0,
+            "diff": 5.57,
+            "flip": 0.0336,
+            "iou": 0.9957
+          }
+        },
+        "switchLow": {
+          "baked": {
+            "covered": 1344.0,
+            "diff": 3.43,
+            "flip": 0.0305,
+            "iou": 0.994
+          },
+          "bakedNearerByDiff": 0,
+          "bakedNearerByFlip": 1,
+          "levels": 1,
+          "shipped": {
+            "covered": 1347.0,
+            "diff": 3.35,
+            "flip": 0.0307,
+            "iou": 0.9934
+          }
+        },
+        "switchLowFront": {
+          "baked": {
+            "covered": 1671.0,
+            "diff": 4.87,
+            "flip": 0.0415,
+            "iou": 0.9964
+          },
+          "bakedNearerByDiff": 1,
+          "bakedNearerByFlip": 1,
+          "levels": 1,
+          "shipped": {
+            "covered": 1674.0,
+            "diff": 5.43,
+            "flip": 0.0448,
+            "iou": 0.994
+          }
+        },
+        "x4": {
+          "baked": {
+            "covered": 12417.0,
+            "diff": 3.65,
+            "flip": 0.0501,
+            "iou": 0.9933
+          },
+          "bakedNearerByDiff": 0,
+          "bakedNearerByFlip": 1,
+          "levels": 1,
+          "shipped": {
+            "covered": 12454.0,
+            "diff": 3.64,
+            "flip": 0.0545,
+            "iou": 0.9938
+          }
+        },
+        "x4Front": {
+          "baked": {
+            "covered": 15334.0,
+            "diff": 4.75,
+            "flip": 0.0605,
+            "iou": 0.9963
+          },
+          "bakedNearerByDiff": 1,
+          "bakedNearerByFlip": 1,
+          "levels": 1,
+          "shipped": {
+            "covered": 15356.0,
+            "diff": 5.63,
+            "flip": 0.0813,
+            "iou": 0.996
+          }
+        }
+      }
+    }
+  },
+  "views": {
+    "eye": {
+      "fill": 0.8600000143051147,
+      "fovDegrees": 50.0,
+      "frame": [
+        640,
+        480
+      ],
+      "height": 1.7000000476837158
+    },
+    "game": {
+      "distance": 12.0,
+      "fovDegrees": 50.0,
+      "frame": [
+        1920,
+        1080
+      ],
+      "pitch": 0.41999998688697815,
+      "yawDegrees": 35.0
+    },
+    "measures": "flip: the oracle's FLIP mean; diff: mean 8-bit difference over the pixels either covers; iou: the silhouettes' intersection over union",
+    "switch": {
+      "azimuthsDegrees": [
+        20.0,
+        140.0,
+        260.0
+      ],
+      "elevationDegrees": 15.0,
+      "x4": "a quarter of the high tier's switch distance"
+    }
+  }
+}

@@ -29,6 +29,18 @@ own Blender session (the shared high-to-low step of asset-tooling#1029):
    serves as ``occlusionTexture``). The exporter knows no object-space normal map: the build marks the material
    (``extras.normalMapSpace: "object"``, src/lod-bake.ts).
 
+``bake_level``'s ``channel`` says where the maps go (the high-to-low module, ``high_to_low.py``, asset-tooling#1038):
+
+* ``unique`` (the default, as above): the level's UVs and colours are dropped and the maps take a fresh unique unwrap;
+* ``keep``: the level's own first UV set is already unique (a recipe's own bake UVs): the maps go there, and its UVs,
+  colours and materials stay;
+* ``uv1``: the level keeps its first UV set (tiling colour, ``TEXCOORD_0``), its colours and its materials; a unique
+  unwrap goes on a second set, ``UV1`` (``TEXCOORD_1``, render-engine's ``UvChannel::Uv1``), and the maps on it.
+
+With ``keep`` and ``uv1`` each of the level's materials keeps its own colour and takes the baked maps in their slots,
+read through the bake's UV set. ``maps`` picks what is baked: ``normal`` always, then any of ``colour``, ``orm`` and
+``occlusion`` (the ORM map's R alone, the source's occlusion times, with ``occlusion``, its ambient occlusion).
+
 Arguments: ``{schemaVersion: 1, size, samples, margin, occlusion}`` (``size`` a power of two in 16..2048, ``samples`` in
 1..64, ``margin`` texels in 1..16, ``occlusion`` whether the ORM map's R takes the source's ambient occlusion). Inputs: exactly ``high`` and ``low``. Blender coordinates are Z up; the GLB is exported +Y up.
 """
@@ -42,6 +54,9 @@ from mathutils.bvhtree import BVHTree
 
 RECIPE = "lod-bake-v1"
 MAPS = ("normal", "colour", "orm")
+KINDS = ("normal", "colour", "orm", "occlusion")  # what a bake may write (``maps``)
+CHANNELS = ("unique", "keep", "uv1")
+UV1 = "UV1"  # the second UV set; the glTF exporter writes it as TEXCOORD_1
 ANGLE_LIMIT = math.radians(66)  # smart project's island angle
 CAGE_FLOOR = 0.004  # metres: the least a ray starts out and reaches in, for a level lying on its source
 CAGE_PERCENTILE = 95
@@ -84,8 +99,8 @@ def triangle_count(obj):
     return len(obj.data.loop_triangles)
 
 
-def joined(meshes):
-    """The level's meshes as one welded, smooth object without UVs, colours or custom normals."""
+def joined(meshes, keep=False):
+    """The level's meshes as one welded, smooth object without custom normals and, unless ``keep``, without UVs or colours."""
     target = meshes[0]
     if len(meshes) > 1:
         with bpy.context.temp_override(active_object=target, selected_editable_objects=meshes, object=target):
@@ -98,9 +113,9 @@ def joined(meshes):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bm.to_mesh(mesh)
     bm.free()
-    for layer in list(mesh.uv_layers):
+    for layer in [] if keep else list(mesh.uv_layers):
         mesh.uv_layers.remove(layer)
-    for layer in list(mesh.color_attributes):
+    for layer in [] if keep else list(mesh.color_attributes):
         mesh.color_attributes.remove(layer)
     if mesh.has_custom_normals:
         with bpy.context.temp_override(object=target, active_object=target):
@@ -125,9 +140,10 @@ def prefilter(highs, size):
     return scaled
 
 
-def unwrap(obj, size, margin):
-    """Unique UVs: smart-projected islands, evened to one texel density and packed with ``margin`` texels between them."""
-    obj.data.uv_layers.new(name="UVMap")
+def unwrap(obj, size, margin, layer="UVMap"):
+    """Unique UVs on a new UV set ``layer``: smart-projected islands, evened to one texel density and packed with
+    ``margin`` texels between them. The new set is left active, so the bake writes through it."""
+    obj.data.uv_layers.active = obj.data.uv_layers.new(name=layer)
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
@@ -255,6 +271,7 @@ def pixels(image):
 
 
 def bake(kind, image, low, highs, cage, ray, samples, selected):
+    """One Cycles bake into ``image`` through ``low``'s active UV set: every slot of ``low`` holds the bake material."""
     target = low.data.materials[0].node_tree.nodes["lod_bake_target"]
     target.image = image
     low.data.materials[0].node_tree.nodes.active = target
@@ -266,7 +283,8 @@ def bake(kind, image, low, highs, cage, ray, samples, selected):
     bpy.context.scene.cycles.samples = samples
     bpy.ops.object.bake(
         type=kind, use_selected_to_active=selected, cage_extrusion=cage, max_ray_distance=ray, margin=0, use_clear=False,
-        normal_space="OBJECT", normal_r="POS_X", normal_g="POS_Z", normal_b="NEG_Y", target="IMAGE_TEXTURES", use_cage=False)
+        normal_space="OBJECT", normal_r="POS_X", normal_g="POS_Z", normal_b="NEG_Y", target="IMAGE_TEXTURES", use_cage=False,
+        uv_layer=low.data.uv_layers.active.name)
 
 
 def fill(values, known):
@@ -289,35 +307,109 @@ def fill(values, known):
     return values
 
 
-def bake_level(lows, highs, size, samples, margin, occlusion=False):
+def occlusion_socket(material):
+    """The material's glTF occlusion socket: the importer's ``glTF Material Output`` group input, made if missing."""
+    socket = occlusion_input(material)
+    if socket is not None:
+        return socket
+    group = bpy.data.node_groups.get("glTF Material Output")
+    if group is None:
+        group = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+        group.interface.new_socket("Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+    node = material.node_tree.nodes.new("ShaderNodeGroup")
+    node.node_tree = group
+    return node.inputs["Occlusion"]
+
+
+def wire(material, images, layer):
+    """Put the baked ``images`` in ``material``'s slots, each read through the UV set ``layer``: the normal map, and the
+    colour, ORM (roughness, metallic and occlusion) or occlusion map where baked. Its other inputs stay."""
+    tree = material.node_tree
+    bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    uv = tree.nodes.new("ShaderNodeUVMap")
+    uv.uv_map = layer
+
+    def texture(kind):
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.image = images[kind]
+        tree.links.new(uv.outputs["UV"], node.inputs["Vector"])
+        return node
+
+    def into(source, socket):
+        for link in list(socket.links):
+            tree.links.remove(link)
+        tree.links.new(source, socket)
+
+    normal_map = tree.nodes.new("ShaderNodeNormalMap")  # exported as normalTexture; the build marks it object space
+    normal_map.uv_map = layer
+    tree.links.new(texture("normal").outputs["Color"], normal_map.inputs["Color"])
+    into(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
+    if "colour" in images:
+        into(texture("colour").outputs["Color"], bsdf.inputs["Base Color"])
+    for kind in ("orm", "occlusion"):
+        if kind not in images:
+            continue
+        separate = tree.nodes.new("ShaderNodeSeparateColor")
+        tree.links.new(texture(kind).outputs["Color"], separate.inputs["Color"])
+        into(separate.outputs["Red"], occlusion_socket(material))
+        if kind == "orm":
+            into(separate.outputs["Green"], bsdf.inputs["Roughness"])
+            into(separate.outputs["Blue"], bsdf.inputs["Metallic"])
+
+
+def bake_level(lows, highs, size, samples, margin, occlusion=False, channel="unique", maps=MAPS):
     """Bake ``highs`` onto the level made of the mesh objects ``lows``, in this Blender session (steps 1 to 3 above).
 
     ``highs`` is any detailed source with its Blender materials: LOD0 imported from its GLB, or a recipe's own sculpt
     with its procedural bake material, so a recipe that has one bakes its levels from it rather than from LOD0. Both
-    must stand in the same frame. Returns the level (one object, its material holding the three maps), the maps by kind
-    (``normal``, ``colour``, ``orm``: Blender images a caller may still grade) and the observations. ``highs`` and
-    their materials stay as they were. With ``occlusion``, the ORM map's R also takes the source's ambient occlusion (an
-    ``AO`` bake): for a source whose colour carries no cavities of its own."""
+    must stand in the same frame. Returns the level (one object: with ``unique`` one material holding the maps, else its
+    own materials with the maps in their slots), the maps by kind (``maps``: Blender images a caller may still grade)
+    and the observations. ``highs`` and their materials stay as they were. With ``occlusion``, the ORM map's R also
+    takes the source's ambient occlusion (an ``AO`` bake): for a source whose colour carries no cavities of its own.
+    ``channel`` (``unique``, ``keep`` or ``uv1``) says which UV set the maps go on; see the module's docstring."""
     validate_settings(size, samples, margin)
     if type(occlusion) is not bool:
         raise ValueError("lod_bake occlusion must be true or false")
+    if channel not in CHANNELS:
+        raise ValueError(f"lod_bake channel must be one of {', '.join(CHANNELS)}")
+    maps = tuple(kind for kind in KINDS if kind in maps)
+    if "normal" not in maps or (channel == "unique" and maps != MAPS):
+        raise ValueError(f"lod_bake maps must include normal, and be exactly {', '.join(MAPS)} on a unique unwrap")
     if not highs or not lows:
         raise ValueError("lod_bake needs a mesh in both the source and the level")
     prefiltered = prefilter(highs, size)
-    low = joined(lows)
+    low = joined(lows, keep=channel != "unique")
     trianglesBefore = triangle_count(low)
-    unwrap(low, size, margin)
+    if channel == "unique":
+        unwrap(low, size, margin)
+    else:
+        if not low.data.uv_layers:
+            raise ValueError(f"lod_bake channel {channel} needs a level with its own UVs")
+        if channel == "uv1":
+            for layer in [layer for layer in low.data.uv_layers if layer.name == UV1]:
+                low.data.uv_layers.remove(layer)
+            unwrap(low, size, margin, UV1)
+        else:
+            low.data.uv_layers.active = low.data.uv_layers[0]
+    layer = low.data.uv_layers.active.name
     cage, ray = reach(low, highs)
 
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device, scene.cycles.use_denoising, scene.cycles.seed = "CPU", False, 0
     scene.render.bake.margin = 0
-    low.data.materials.clear()
+    if channel != "unique" and not low.data.materials:
+        low.data.materials.append(None)  # a level without a material still takes the maps, on a new one
+    own_materials = [] if channel == "unique" else list(low.data.materials)
     material = bpy.data.materials.new("lod_bake")
     material.use_nodes = True
-    low.data.materials.append(material)
     material.node_tree.nodes.new("ShaderNodeTexImage").name = "lod_bake_target"
+    if own_materials:
+        for index in range(len(low.data.materials)):
+            low.data.materials[index] = material
+    else:
+        low.data.materials.clear()
+        low.data.materials.append(material)
     originals = [(slot, slot.material) for obj in highs for slot in obj.material_slots if slot.material]
 
     # The level's own normal first: it marks the texels the islands cover, and stands in where a ray misses the source.
@@ -351,7 +443,7 @@ def bake_level(lows, highs, size, samples, margin, occlusion=False):
     values[missed] = own_pixels[missed]
     vectors = values[..., :3] * 2 - 1
     results["normal"], misses["normal"] = (vectors, covered), int(missed.sum())
-    for kind in ("colour", "orm"):
+    for kind in [kind for kind in ("colour", "orm") if kind in maps or (kind == "orm" and "occlusion" in maps)]:
         values = emit(kind)
         hit = covered & (values[..., 3] > 0.5) & ~inside
         misses[kind] = int((covered & ~hit).sum())
@@ -359,7 +451,7 @@ def bake_level(lows, highs, size, samples, margin, occlusion=False):
             raise ValueError(f"every {kind} ray missed the source: cage {cage:.4f} m, reach {ray:.4f} m")
         values = fill(values, hit)  # misses inside the islands from their neighbours first
         results[kind] = (values[..., :3], covered)
-    if occlusion:
+    if occlusion and "orm" in results:
         # The source's own ambient occlusion within a twentieth of the level's size (its crevices, joints and courses,
         # which the level's flatter shape no longer casts), the level hidden from the rays, times its occlusion map.
         box = [low.matrix_world @ Vector(c) for c in low.bound_box]
@@ -380,8 +472,11 @@ def bake_level(lows, highs, size, samples, margin, occlusion=False):
         results["orm"][0][..., 0] *= values[..., 0]
         misses["occlusion"] = {"distance": round(distance, 4), "mean": round(float(values[..., 0][covered].mean()), 4)}
 
+    if "occlusion" in maps:
+        values, known = results["orm"]
+        results["occlusion"] = (np.repeat(values[..., :1], 3, axis=-1), known)
     images = {}
-    for kind in MAPS:
+    for kind in maps:
         values, known = results[kind]
         rgb = np.concatenate([values, np.ones((*known.shape, 1), dtype=np.float32)], axis=-1)
         rgb = fill(rgb, known)
@@ -397,33 +492,50 @@ def bake_level(lows, highs, size, samples, margin, occlusion=False):
 
     tree = material.node_tree
     tree.nodes.remove(tree.nodes["lod_bake_target"])
-    bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
-    colour, orm, normal_texture = (tree.nodes.new("ShaderNodeTexImage") for _ in range(3))
-    colour.image, orm.image, normal_texture.image = images["colour"], images["orm"], images["normal"]
-    tree.links.new(colour.outputs["Color"], bsdf.inputs["Base Color"])
-    separate = tree.nodes.new("ShaderNodeSeparateColor")
-    tree.links.new(orm.outputs["Color"], separate.inputs["Color"])
-    tree.links.new(separate.outputs["Green"], bsdf.inputs["Roughness"])
-    tree.links.new(separate.outputs["Blue"], bsdf.inputs["Metallic"])
-    normal_map = tree.nodes.new("ShaderNodeNormalMap")  # exported as normalTexture; the build marks it object space
-    tree.links.new(normal_texture.outputs["Color"], normal_map.inputs["Color"])
-    tree.links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
+    if own_materials:
+        # The level's own materials come back, each with the maps in its slots through the bake's UV set.
+        bpy.data.materials.remove(material)
+        for index, own in enumerate(own_materials):
+            if own is None:
+                own = bpy.data.materials.new("lod_bake")
+                own.use_nodes = True
+            wire(own, images, layer)
+            low.data.materials[index] = own
+        if channel == "uv1":
+            low.data.uv_layers.active = low.data.uv_layers[0]  # colour stays on TEXCOORD_0
+    else:
+        bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+        colour, orm, normal_texture = (tree.nodes.new("ShaderNodeTexImage") for _ in range(3))
+        colour.image, orm.image, normal_texture.image = images["colour"], images["orm"], images["normal"]
+        tree.links.new(colour.outputs["Color"], bsdf.inputs["Base Color"])
+        separate = tree.nodes.new("ShaderNodeSeparateColor")
+        tree.links.new(orm.outputs["Color"], separate.inputs["Color"])
+        tree.links.new(separate.outputs["Green"], bsdf.inputs["Roughness"])
+        tree.links.new(separate.outputs["Blue"], bsdf.inputs["Metallic"])
+        normal_map = tree.nodes.new("ShaderNodeNormalMap")  # exported as normalTexture; the build marks it object space
+        tree.links.new(normal_texture.outputs["Color"], normal_map.inputs["Color"])
+        tree.links.new(normal_map.outputs["Normal"], bsdf.inputs["Normal"])
     for slot, original in originals:
         slot.material = original
-    return low, images, {
+    observations = {
         "recipe": RECIPE, "size": size, "samples": samples, "margin": margin, "node": low.name,
         "triangles": trianglesBefore, "cage": round(cage, 4), "reach": round(ray, 4),
         "coverage": round(float(covered.mean()), 4), "misses": misses, "prefiltered": prefiltered,
     }
+    if channel != "unique":
+        observations.update(channel=channel, maps=list(maps), uvSet=layer)
+    return low, images, observations
 
 
-def export_level(low, output_path):
-    """Export the baked level alone (step 4 above)."""
+def export_level(low, output_path, colours=False):
+    """Export the baked level alone (step 4 above); with ``colours``, its active colour attribute as COLOR_0."""
     bpy.ops.object.select_all(action="DESELECT")
     low.select_set(True)
+    colours = colours and len(low.data.color_attributes) > 0
     bpy.ops.export_scene.gltf(
         filepath=output_path, export_format="GLB", use_selection=True, export_yup=True, export_texcoords=True, export_normals=True,
-        export_tangents=False, export_vertex_color="NONE", export_animations=False, export_skins=False, export_morph=False,
+        export_tangents=False, export_vertex_color="ACTIVE" if colours else "NONE", export_all_vertex_colors=False,
+        export_animations=False, export_skins=False, export_morph=False,
         export_cameras=False, export_lights=False, export_extras=False, export_image_format="AUTO")
 
 

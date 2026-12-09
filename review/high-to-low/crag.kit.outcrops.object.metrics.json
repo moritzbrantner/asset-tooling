@@ -1,0 +1,270 @@
+{
+ "note": "crag kit outcrops (#1038): each rock's sculpt, its LOD0 without the normal map, and with its object-space bake (scripts/review-triptych.py crag-outcrop, EEVEE)",
+ "pieces": {
+  "crag.kit.outcrop-buttress-1": {
+   "triangles": {
+    "source": 2630560,
+    "game": 1998
+   },
+   "metrics": {
+    "material": {
+     "game": {
+      "plain": {
+       "iou": 0.9893,
+       "colourDifference": 16.83
+      },
+      "mapped": {
+       "iou": 0.9893,
+       "colourDifference": 10.71
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.9869,
+       "colourDifference": 11.78
+      },
+      "mapped": {
+       "iou": 0.9869,
+       "colourDifference": 6.26
+      }
+     }
+    },
+    "grey": {
+     "game": {
+      "plain": {
+       "iou": 0.9893,
+       "colourDifference": 14.84
+      },
+      "mapped": {
+       "iou": 0.9893,
+       "colourDifference": 8.02
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.9869,
+       "colourDifference": 11.37
+      },
+      "mapped": {
+       "iou": 0.9869,
+       "colourDifference": 5.55
+      }
+     }
+    }
+   },
+   "normalSpace": "object"
+  },
+  "crag.kit.outcrop-buttress-2": {
+   "triangles": {
+    "source": 2036364,
+    "game": 2000
+   },
+   "metrics": {
+    "material": {
+     "game": {
+      "plain": {
+       "iou": 0.991,
+       "colourDifference": 13.67
+      },
+      "mapped": {
+       "iou": 0.991,
+       "colourDifference": 7.94
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.9865,
+       "colourDifference": 11.11
+      },
+      "mapped": {
+       "iou": 0.9865,
+       "colourDifference": 5.39
+      }
+     }
+    },
+    "grey": {
+     "game": {
+      "plain": {
+       "iou": 0.991,
+       "colourDifference": 12.02
+      },
+      "mapped": {
+       "iou": 0.991,
+       "colourDifference": 5.75
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.9865,
+       "colourDifference": 10.6
+      },
+      "mapped": {
+       "iou": 0.9865,
+       "colourDifference": 4.57
+      }
+     }
+    }
+   },
+   "normalSpace": "object"
+  },
+  "crag.kit.outcrop-spire": {
+   "triangles": {
+    "source": 1476068,
+    "game": 2000
+   },
+   "metrics": {
+    "material": {
+     "game": {
+      "plain": {
+       "iou": 0.9852,
+       "colourDifference": 15.35
+      },
+      "mapped": {
+       "iou": 0.9852,
+       "colourDifference": 7.78
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.983,
+       "colourDifference": 13.12
+      },
+      "mapped": {
+       "iou": 0.983,
+       "colourDifference": 5.08
+      }
+     }
+    },
+    "grey": {
+     "game": {
+      "plain": {
+       "iou": 0.9852,
+       "colourDifference": 13.82
+      },
+      "mapped": {
+       "iou": 0.9852,
+       "colourDifference": 5.76
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.983,
+       "colourDifference": 12.62
+      },
+      "mapped": {
+       "iou": 0.983,
+       "colourDifference": 4.38
+      }
+     }
+    }
+   },
+   "normalSpace": "object"
+  },
+  "crag.kit.outcrop-talus-1": {
+   "triangles": {
+    "source": 626730,
+    "game": 1599
+   },
+   "metrics": {
+    "material": {
+     "game": {
+      "plain": {
+       "iou": 0.9894,
+       "colourDifference": 11.08
+      },
+      "mapped": {
+       "iou": 0.9894,
+       "colourDifference": 5.89
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.9887,
+       "colourDifference": 10.25
+      },
+      "mapped": {
+       "iou": 0.9887,
+       "colourDifference": 4.7
+      }
+     }
+    },
+    "grey": {
+     "game": {
+      "plain": {
+       "iou": 0.9894,
+       "colourDifference": 9.74
+      },
+      "mapped": {
+       "iou": 0.9894,
+       "colourDifference": 3.82
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.9887,
+       "colourDifference": 9.47
+      },
+      "mapped": {
+       "iou": 0.9887,
+       "colourDifference": 3.47
+      }
+     }
+    }
+   },
+   "normalSpace": "object"
+  },
+  "crag.kit.outcrop-talus-2": {
+   "triangles": {
+    "source": 335736,
+    "game": 2000
+   },
+   "metrics": {
+    "material": {
+     "game": {
+      "plain": {
+       "iou": 0.985,
+       "colourDifference": 9.73
+      },
+      "mapped": {
+       "iou": 0.985,
+       "colourDifference": 5.01
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.9878,
+       "colourDifference": 9.17
+      },
+      "mapped": {
+       "iou": 0.9878,
+       "colourDifference": 4.48
+      }
+     }
+    },
+    "grey": {
+     "game": {
+      "plain": {
+       "iou": 0.985,
+       "colourDifference": 8.61
+      },
+      "mapped": {
+       "iou": 0.985,
+       "colourDifference": 3.28
+      }
+     },
+     "eye": {
+      "plain": {
+       "iou": 0.9878,
+       "colourDifference": 8.33
+      },
+      "mapped": {
+       "iou": 0.9878,
+       "colourDifference": 3.2
+      }
+     }
+    }
+   },
+   "normalSpace": "object"
+  }
+ }
+}

@@ -615,15 +615,17 @@ OUTCROP_TRIANGLES = {"buttress-1": 2000, "buttress-2": 2000, "spire": 2000, "tal
 OUTCROP_INPUTS = {"outcrop", "limestone", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"}
 # An outcrop level baked (#1024): ``{part: "outcrop-<rock>", lod, bake: {size, samples, margin}}`` bakes the declared input
 # ``level`` from the rock's own sculpt and bake source, as LOD0 is baked, through lod_bake.py's ``bake_level`` (the
-# input ``lodbake``), its colour through the stone grade as the outcrop atlas's is.
+# input ``lodbake``), its colour through the stone grade as the outcrop atlas's is. ``lod`` 0 (the high-to-low module,
+# #1038) bakes only the sculpt's object-space normal, onto LOD0's own unique UVs (``channel: "keep"``), so the object-space
+# variants share LOD0's colour and roughness and its place on the atlas.
 OUTCROP_BAKE_INPUTS = OUTCROP_INPUTS | {"grade", "level", "lodbake"}
 
 
 def validate(arguments, inputs):
     if isinstance(arguments, dict) and "bake" in arguments:
         if (set(arguments) != {"schemaVersion", "part", "lod", "bake"} or arguments["schemaVersion"] != 1 or arguments["part"].removeprefix("outcrop-") not in OUTCROP_TRIANGLES
-                or arguments["lod"] not in (1, 2, 3) or not isinstance(arguments["bake"], dict) or set(arguments["bake"]) != {"size", "samples", "margin"}):
-            raise ValueError("a crag outcrop bake takes {schemaVersion: 1, part: 'outcrop-<rock>', lod: 1..3, bake: {size, samples, margin}}")
+                or arguments["lod"] not in (0, 1, 2, 3) or not isinstance(arguments["bake"], dict) or set(arguments["bake"]) != {"size", "samples", "margin"}):
+            raise ValueError("a crag outcrop bake takes {schemaVersion: 1, part: 'outcrop-<rock>', lod: 0..3, bake: {size, samples, margin}}")
         if set(inputs) != OUTCROP_BAKE_INPUTS:
             raise ValueError(f"a crag outcrop bake takes exactly {', '.join(sorted(OUTCROP_BAKE_INPUTS))}")
         return
@@ -666,8 +668,12 @@ def generate_outcrop_bake(output_path, rock, arguments, inputs):
     sculpted.data.materials.append(table["sculpt_material"](f"outcrop_{rock}_sculpt", {name: inputs[name] for name in OUTCROP_INPUTS - {"outcrop", "limestone"}}))
     lows = [obj for obj in lod_bake["imported"](inputs["level"]) if obj.type == "MESH"]
     bake = arguments["bake"]
-    low, images, observations = lod_bake["bake_level"](lows, [sculpted], bake["size"], bake["samples"], bake["margin"])
-    grade["grade_blender_image"](images["colour"])
+    # LOD0 keeps its own UVs (the atlas's) and takes the object-space normal only; a coarser level gets every map anew.
+    keep = arguments["lod"] == 0
+    low, images, observations = lod_bake["bake_level"](lows, [sculpted], bake["size"], bake["samples"], bake["margin"],
+                                                       channel="keep" if keep else "unique", maps=("normal",) if keep else lod_bake["MAPS"])
+    if "colour" in images:
+        grade["grade_blender_image"](images["colour"])
     bpy.data.objects.remove(sculpted)
     lod_bake["export_level"](low, output_path)
     return {**observations, "crag": RECIPE, "part": arguments["part"], "lod": arguments["lod"], "source": "sculpt"}

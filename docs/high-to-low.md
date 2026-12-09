@@ -8,6 +8,8 @@ This page is slice 1, [#1030](https://github.com/moritzbrantner/asset-tooling/is
 - what a bake would buy per kit, and the order for slices 3–7;
 - the [review triptych](#the-triptych-review).
 
+and slice 2, [#1038](https://github.com/moritzbrantner/asset-tooling/issues/1038): [the module](#the-module) every kit recipe builds through, and its proof on the crag's outcrops and a masonry wall.
+
 The rule itself is in the [kit standard](kit-standard.md#high-to-low). This page is a planning snapshot, not a gate. Each migration is its own slice issue.
 
 ## Why object space
@@ -26,7 +28,7 @@ There are limits:
 - **Unique UVs only.** An object-space map cannot be shared by surfaces facing different ways, so tiling and atlas-cell maps stay tangent space. That is the tiling detail normals' job. Instancing is free: rotated, scaled and mirrored instances go through the normal matrix.
 - **Rigid meshes only.** On a skinned mesh the map turns with the instance, not the bones.
 - **Not with render-engine's `Sampling`.** Its hex tiling turns tangent-space normals.
-- **One UV set.** render-engine reads no second UV set (`TEXCOORD_1`). A material that samples its object-space normal map through unique UVs therefore samples its colour through them too. Colour must be baked as well, as the rock recipes do, or come from vertex colour and the detail layers. Tiling colour on a second UV set is an [open question](#open-questions) for slice 2.
+- **Two UV sets.** render-engine reads a second UV set since render-engine#337 (`UvChannel`, `TEXCOORD_1`), and so does three-lighting (`normalMapChannel: 'uv1'`). A piece whose colour tiles keeps it on `TEXCOORD_0` and takes its object-space normal map and occlusion on unique UVs in `TEXCOORD_1`; a rock bakes its colour onto the unique UVs too.
 
 ## Texel density
 
@@ -193,7 +195,7 @@ The order follows what players see most in Greyhaven: first the ground, then rui
 [`scripts/review-triptych-sheet.py`](../scripts/review-triptych-sheet.py) lays them out in sheets and measures each game mesh against the source from the same camera. Like the Ranger LOD review, it reports silhouette IoU and the mean colour difference inside the union (0–255). There are two looks:
 
 - **material:** each subject with its own material;
-- **grey:** one grey for all three, the third with only its normal map, which compares geometry and its bake without colour.
+- **grey:** one grey for all three, the source with its own shading normal (the bumps and normal maps its material feeds the BSDF, which a bake reads; since #1038) and the third with only its normal map, which compares geometry and its bake without colour.
 
 ```sh
 # A kit piece: its source mesh and its game mesh's GLB before the KTX2 pass (Blender reads no KTX2)
@@ -226,6 +228,8 @@ Each value is the mean colour difference to the source (0–255). Silhouette IoU
 | Game camera | material | 8.2 | **3.2** | — |
 | Eye level | material | 9.2 | **3.5** | — |
 
+These grey numbers predate #1038, when the grey source column showed the sculpt's geometry without its bump.
+
 What the numbers and sheets show:
 
 - The bake cuts the shading error to about a third. The bedding joints, ledges and chipped edges come back on 2,000 triangles; without the map the game mesh reads as a smoothed lump.
@@ -234,8 +238,76 @@ What the numbers and sheets show:
 
 The sheets' metrics are in [`review/high-to-low/greyhaven.nature.rock-stratified.metrics.json`](../review/high-to-low/greyhaven.nature.rock-stratified.metrics.json).
 
-## Open questions
+## The module
 
-- **A second UV set.** render-engine samples every map through `TEXCOORD_0`. A piece whose colour is a tiling scan at full resolution (the crag modules, the fortress's walls, the outpost's plaster and shingles) would have to bake that colour into its unique UVs at about 1 cm per texel. That loses the scan's close-up detail. Alternatively, render-engine (and three-lighting) could read the object-space map through `TEXCOORD_1`, and the colour could keep tiling on `TEXCOORD_0`. Slice 2 should pick one before slices 4 and 5. Rocks and props can bake their colour, as they do now.
-- **Declaring the space.** glTF has no field for a normal map's space, so a kit's descriptor has to say which materials' maps are object space. Slice 2 fixes the field. The baked levels of [#1024](levels-of-detail.md#baked-levels) mark the material itself (`extras.normalMapSpace: "object"`) and list the levels in the descriptor (`lodBake`).
-- **`farm-structures`** should leave #1029's slice 5 (see [Not in the program](#not-in-the-program)).
+Slice 2, [#1038](https://github.com/moritzbrantner/asset-tooling/issues/1038): one module every kit recipe builds high to low through, generalising [#1024](levels-of-detail.md#baked-levels)'s bake and the rock recipes'. Its steps are **registered asset operations** ([`src/high-to-low.ts`](../src/high-to-low.ts), the package subpath `asset-tooling/operations/mesh/high-to-low`), each one run of [`adapters/blender/high_to_low.py`](../adapters/blender/high_to_low.py) on GLBs through `external.blender.script@1` on the managed Blender:
+
+| Operation | In → out | Parameters |
+| --- | --- | --- |
+| `mesh.high-to-low.source@1` | a mesh → its **detailed source** | `material` (`stone`, `timber`, `bark`, `plaster`, `metal`), `seed`, `amplitude` (m), `edge` (m) |
+| `mesh.high-to-low.simplify@1` | a mesh → the **game mesh** at a budget | `triangles` |
+| `mesh.high-to-low.bake@1` | source + game mesh → the game mesh with its **bakes** | `size`, `samples`, `margin`, `occlusion`, `channel` (`uv1`, `keep`, `unique`), `maps` (`normal`, `occlusion`, `orm`, `colour`) |
+
+- **Detailed sources.** The mesh's edges are split down to `edge` (open borders stay whole, so a collapse can still reach the budget), and it is displaced along its normals by its class's procedural relief, from integer-hashed value and cellular noise in the mesh's own frame, so it is seeded and deterministic. Every class wears its convex arrises by a Laplacian convexity measure. `stone` adds conchoidal chips out of the edges, hairline fractures, tool marks and grain; `timber` grain and splits along its long axis; `bark` ridged furrows up the trunk; `plaster` crazing cracks and a trowelled swell; `metal` dents and scratches. UVs, colours, materials and empties (sockets) ride along.
+- **The game mesh.** Quadric edge collapse to the budget (within 3 %), which keeps the outline, UV seams and colours.
+- **Bakes.** [`lod_bake.py`](../adapters/blender/lod_bake.py)'s `bake_level`, generalised: the object-space normal map (glTF's +Y-up frame, render-engine `NormalMapSpace::Object`) and, by `maps`, occlusion (the source's own occlusion times its ambient occlusion), ORM or colour. `channel: "uv1"` (the default) keeps the game mesh's tiling colour on `TEXCOORD_0`, unwraps it uniquely onto `TEXCOORD_1` and puts the maps there (`texCoord` 1); `keep` bakes onto the mesh's own unique UVs; `unique` is #1024's fresh unwrap with colour and ORM.
+- **Coarser levels** bake from the same source: a level collapsed from the baked LOD0 keeps both UV sets and reads the same object-space map through its mip chain (an object-space map needs no tangents, so a collapse does not invalidate it), or a level of its own takes its own bake (`unique`, #1024's pages).
+- **Sizes and budgets.** `highToLowMapEdge(area)` sizes a bake by the kit standard's texel: the Greyhaven game camera's pixel, 2 × 12 × tan 25° / 1080 = 1.04 cm, with three quarters of the page covered, capped at 1024 px where the KTX2 pass would halve a UASTC normal map. The kit build restates the budgets in its release's `budget`; KTX2 goes through the kits' usual pass (`ktx2Assets`).
+- **The review, built in.** `highToLowTriptych` renders the [triptych](#the-triptych-review) and measures it; a kit build run with `ASSET_TOOLING_HIGH_TO_LOW_REVIEW=<dir>` writes it for its high-to-low pieces.
+
+A build chains the operations through `runHighToLow(root, stage, { parameters, inputs })`, which normalizes the parameters (every default filled) and runs `runAssetOperation`: an unchanged step is a cache hit, keyed by the operation, its parameters, its input GLBs and the Blender sources and release it runs. `highToLowWorkflowEntries()` gives workflow-editor's palette its node templates and executor registrations ([#1041](https://github.com/moritzbrantner/asset-tooling/issues/1041)), so a source → simplify → bake chain is a workflow, not new code. A recipe whose source exists only in its own Blender session (a sculpt and its procedural material, which no GLB holds) loads `high_to_low.py` and `lod_bake.py` as declared inputs and calls `detail`, `simplify` and `bake_level` there, as `crag.py`'s outcrops do.
+
+Not operations yet ([#1041](https://github.com/moritzbrantner/asset-tooling/issues/1041)'s slice 2): #1024's page packing (`bakeLodLevels`), `nature_lod.py`'s collapses, the KTX2 pass and the silhouette measurements, which the kit builds still call as functions. The unique unwrap is part of the bake operation on purpose: its margin and texel evening depend on the bake's size.
+
+### The proof
+
+Two kits from the audit's order, built locally on the managed Blender 5.2.2 (2026-12-09) and reviewed twice: EEVEE's [triptych](#the-triptych-review) against the source, and render-engine's kit review ([`examples/kit_review`](https://github.com/moritzbrantner/render-engine/blob/main/docs/kit-review.md), render-engine `903f4aa`, an RTX 3060 Ti), whose FLIP and mean 8-bit difference are against a kit's full detail.
+
+**A masonry wall** ([`greyhaven-masonry`](greyhaven-masonry.md#high-to-low), `wall-2m-h15`, through the operations). The source is 131,629 triangles; the game mesh keeps the recipe's 350, with a 512 px bake on `TEXCOORD_1` (11.3 m², 0.72 cm per texel) beside the atlas.
+
+![The wall in EEVEE: source, game mesh, game mesh with its object-space bake](../review/high-to-low/greyhaven-masonry.kit.wall-2m-h15.material.jpg)
+
+| Against the source (mean colour difference, 0–255) | Game camera | Eye level |
+| --- | ---: | ---: |
+| EEVEE, material: the recipe's LOD0 as it shipped (its tangent-space atlas normal) | 6.46 | 9.11 |
+| EEVEE, material: the high-to-low LOD0 | **5.59** | **7.85** |
+| EEVEE, grey: shipped → high to low | 5.56 → **3.23** | 6.86 → **5.49** |
+| render-engine, its own lighting: shipped → high to low (FLIP) | 5.70 → **4.78** (0.074 → 0.059) | 7.87 → **7.17** (0.041 → 0.035) |
+
+Silhouette IoU rises from 0.992 to 0.995. In render-engine the wall is a little further from the source from behind (the bank side, 2.0 → 2.4) and at its end (3.3 → 3.8), where the source has least relief. For the engine numbers a review kit takes the source as full detail ([`engine/`](../review/high-to-low/engine/)). The same triangles look more like the source because the joints' depth, the worn coping and the occlusion now come from geometry 376 times denser. `lod2` stays the recipe's own ([why](greyhaven-masonry.md#high-to-low)).
+
+**The crag's outcrops** ([`crag-kit`](crag-kit.md#object-space-outcrops), the recipe route: `crag.py` calls `bake_level` with its sculpts in its own session). Each rock's sculpt is baked again in object space onto its LOD0's own UVs, shipped beside the tangent-space levels as `default.baked` and `lod1.baked`.
+
+![buttress-1 in EEVEE: its 2.6 M-triangle sculpt, its 1,998-triangle LOD0, and LOD0 with the object-space map](../review/high-to-low/crag.kit.outcrop-buttress-1.object.material.jpg)
+
+| Outcrop | Sculpt | LOD0 | Game camera, without → with the map | Eye level |
+| --- | ---: | ---: | --- | --- |
+| `buttress-1` | 2,630,560 | 1,998 | 16.8 → **10.7** | 11.8 → **6.3** |
+| `buttress-2` | 2,036,364 | 2,000 | 13.7 → **7.9** | 11.1 → **5.4** |
+| `spire` | 1,476,068 | 2,000 | 15.4 → **7.8** | 13.1 → **5.1** |
+| `talus-1` | 626,730 | 1,599 | 11.1 → **5.9** | 10.3 → **4.7** |
+| `talus-2` | 335,736 | 2,000 | 9.7 → **5.0** | 9.2 → **4.5** |
+
+EEVEE material look against the sculpt ([metrics](../review/high-to-low/crag.kit.outcrops.object.metrics.json), [`talus-2`](../review/high-to-low/crag.kit.outcrop-talus-2.object.material.jpg)). In Blender the object-space map does as well as the recipe's tangent-space one (`talus-2`: 5.01 against 5.12), because Blender rebuilds the MikkTSpace frame it baked against. The engines do not, and there the move pays: in render-engine, against LOD0 as full detail, `lod1.baked` is nearer than `lod1` on all five rocks, from every side (game camera 10.4 → 6.6, eye level 10.0 → 5.5, from behind 10.9 → 6.9; FLIP 0.054 → 0.037).
+
+**The baked far levels from behind** (render-engine#348). `crag-baked` is double-sided now, like the levels it stands in for. render-engine's kit review of the published kit and of this build, the crag modules' 25 baked levels against full detail (mean 8-bit difference, silhouette IoU):
+
+| View | The level as it ships | Baked, published | Baked, #1038 |
+| --- | --- | --- | --- |
+| `x4`, front (20°) | 7.8 (0.988) | 4.3 (0.988) | **4.3** (0.988) |
+| `x4`, from behind (140°) | 7.4 (0.987) | 38.0 (0.445) | **4.1** (0.987) |
+| `x4`, from the side (260°) | 6.2 (0.985) | 36.8 (0.434) | **4.9** (0.986) |
+| high-tier switch, from behind | 7.7 (0.987) | 34.2 (0.424) | **6.0** (0.987) |
+| low-tier switch, from behind | 7.6 (0.984) | 35.6 (0.430) | **5.5** (0.984) |
+
+From behind at `x4` the baked level is now the nearer on 25 of 25 levels (4 before). Every view and side is in [`crag-kit.sides.txt`](../review/high-to-low/engine/crag-kit.sides.txt); the switch views of [`face-sheer-1`'s `lod2`](../review/high-to-low/engine/crag.kit.face-sheer-1.lod2.switch.before-after.jpg) and [`corner-climb-1`'s `lod3`](../review/high-to-low/engine/crag.kit.corner-climb-1.lod3.switch.before-after.jpg) show both builds. The outcrops, closed rocks, were never affected. `monument-baked` takes the same fix; the monuments were not rebuilt for this review.
+
+**Costs.** The crag kit gains one material (`outcrop-rock-object`) and one 1024 px UASTC normal texture: 22.7 MB of texture memory and an 8.9 MB download in all. The masonry kit gains one material and two textures (a 512 px normal map and its occlusion): 13.3 MB and 5.5 MB.
+
+## Decided
+
+The owner's answers on #1029 (2026-12-08), which slice 2 builds on:
+
+- **A second UV set: yes.** Tiling colour stays on `TEXCOORD_0`, and the baked object-space normal map and occlusion go on `TEXCOORD_1` (render-engine#337, `UvChannel`). [The module](#the-module)'s bake does that by default (`channel: "uv1"`).
+- **Declaring the space:** the glTF material's `extras.normalMapSpace: "object"`, so plain glTF loaders see it, and the kit's descriptor per piece and level (`lodBake.levels`, `highToLow`).
+- **`farm-structures`** leaves #1029's slice 5 (see [Not in the program](#not-in-the-program)).

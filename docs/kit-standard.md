@@ -70,11 +70,13 @@ The owner asked on 2026-12-08 for every model to be built like the appearance-pr
    Make it with geometry nodes or displacement and a remesh, or use a catalogued scan or CC0 high-poly model. A recipe that builds its game mesh directly has no source yet; make one.
 2. **A game mesh at the budget**, simplified from the source. It keeps the silhouette and the UV seams, and has unique UVs at an even texel density. Bake at about 1 cm per texel: one pixel of the Greyhaven game camera at 12 m. Pieces seen only from afar and large interiors may use 2–4 cm. Budgets may fall wherever the bake carries the detail.
 3. **An object-space normal map baked from the source** onto those UVs. This is render-engine's `NormalMapSpace::Object`: RGB = the mesh's local normal × 0.5 + 0.5, linear, in glTF's +Y-up frame. Blender bakes it with `normal_space="OBJECT"` and the swizzle `POS_X`, `POS_Z`, `NEG_Y`. Object space needs no tangents and no tangent frame shared with the renderer.
-   - Bake occlusion, and the base colour where it carries the source's detail, from the same source. render-engine reads one UV set, so a material whose normal map uses the unique UVs samples its colour through them too.
-   - Declare the space in the descriptor, because glTF has no field for it.
+   - Bake occlusion, and the base colour where it carries the source's detail, from the same source. A piece whose colour tiles (an atlas cell, a scan) keeps it on `TEXCOORD_0` and takes the normal map and occlusion on `TEXCOORD_1` (render-engine's `UvChannel::Uv1`, three-lighting's `normalMapChannel: 'uv1'`); a rock bakes its colour onto the unique UVs too.
+   - Declare the space: the material's `extras.normalMapSpace: "object"` and the descriptor, because glTF has no field for it.
 4. **Every coarser level bakes from the same source** onto its own UVs (#1024). Never reuse LOD0's map on a level whose UVs or tangents changed.
 5. **Micro detail below the bake's texel** stays with the tiling detail normals (the [`surface-detail`](surface-detail.md) set, render-engine's `detail_normal`). They tile at a constant size over the bake's even-density UVs.
 6. **The review shows the triptych** ([`scripts/review-triptych.py`](../scripts/review-triptych.py)): the source, the game mesh without its maps and the game mesh with its maps, at the game camera and at eye level. Each game mesh carries its silhouette IoU and colour difference against the source. Put the sheet in the PR with the kit's triangle, texture and download budgets.
+
+**Use the module** ([high to low](high-to-low.md#the-module), #1038) rather than a recipe's own bake: `src/high-to-low.ts` registers the steps as asset operations a build chains through `runHighToLow` (`mesh.high-to-low.source@1`, `.simplify@1`, `.bake@1`), sizes maps with `highToLowMapEdge` and renders the triptych with `highToLowTriptych` when `ASSET_TOOLING_HIGH_TO_LOW_REVIEW` is set. A recipe whose source exists only in its Blender session calls `adapters/blender/high_to_low.py` and `lod_bake.py`'s `bake_level` there (`crag.py`'s outcrops).
 
 Not covered by this rule:
 
