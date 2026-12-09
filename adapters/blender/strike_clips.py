@@ -1000,6 +1000,346 @@ STRIKES = {
     ]},
 }
 
+# #1062 (mmorpg#1802, arcade cleave): the Warden's sword strikes authored to the game's strike table, each cut in the
+# direction the table declares for it (the tip's travel over the active frames, 4 ticks before the contact to 2 after, on
+# the figure's frontal plane: 0° flat toward its left, -90° straight down). Arcade timing: a short wind-up that shows the
+# cut (raised for an overhead, drawn back to the side for a flat cut) and holds a beat, a strike over two or three frames,
+# a long follow-through that carries the blade through and wide past the target line, then a quick return to the sword
+# guard, the blade brought forward round the outside so its pommel never swings into the body. The chain
+# (``Sword_Arc_A``, ``_B``, ``_Finisher``) and the nine directed cuts (``Sword_Arc_<High|Mid|Low>_<L|C|R>``, by the
+# mouse's aim) are full-body ``body`` strikes, the run a ``run`` strike over the jog's legs and the jump a ``leap``.
+ARC_GUARD = {"g": (-.2, -.28, 1.12), "b": (.1, -.75, .65), "yaw": -6, "pitch": 6, "neck": 0, "roll": 0}
+# Every body field back at the guard's footing.
+ARC_SETTLE = {**ARC_GUARD, **{name: 0 for name in ("hy", "hp", "hr", "px", "py", "lx", "ly", "lz", "lw", "lh", "rx", "ry", "rz", "rw", "rh")},
+              "pz": -.02}
+# The shield: pushed out ahead on a forehand's wind-up, pulled back and up out of a forehand's path, dropped low to the
+# left out of a backhand's chamber, swung out to the left against a backhand, and up at the side over a low cut.
+ARC_SHIELD_OUT = {"g": (.14, -.44, 1.28), "f": (-.2, -1, .1), "t": (.05, 0, 1)}
+ARC_SHIELD_BACK = {"g": (.3, -.04, 1.32), "f": (.6, -.8, 0), "t": (0, 0, 1)}
+ARC_SHIELD_LOW = {"g": (.3, -.22, .98), "f": (.45, -.9, 0), "t": (0, 0, 1)}
+ARC_SHIELD_DROP = {"g": (.24, -.3, 1.04), "f": (.2, -1, 0), "t": (0, 0, 1)}
+ARC_SHIELD_SWING = {"g": (.36, -.18, 1.1), "f": (.65, -.75, 0), "t": (0, 0, 1)}
+ARC_SHIELD_HIGH = {"g": (.34, -.2, 1.3), "f": (.6, -.8, .1), "t": (0, 0, 1)}
+# The chain's light strikes (0.8 s): the wind-up ends at 0.2 s, the blade lands at 0.267 s (the game fits the wind-up to
+# its 12-tick contact), the follow-through carries on to 0.533 s and the guard is back at 0.733 s.
+ARC_LIGHT = {"weapon": "sword", "kind": "body", "duration": .8, "windup": .25, "contact": .333, "recovery": .667}
+# A directed cut (0.8 s): the wind-up ends at 0.233 s, the blade lands at 0.333 s (the table's 15-tick startup and the
+# active window's 4 ticks before the contact), the follow-through carries on to 0.6 s and the guard is back at 0.767 s.
+ARC_DIRECTED = {"weapon": "sword", "kind": "body", "duration": .8, "windup": .2917, "contact": .4167, "recovery": .75}
+ARC_STEP = {"l": [(0, .12), (.4167, .75), (.958, 1)], "r": [(0, 1)]}
+ARC_PIVOT = {"l": [(0, 1)], "r": [(0, 1)]}
+
+
+def arc_hold(key, **change):
+    """The wind-up's top held a beat: the same key, nudged."""
+    return {**key, **change}
+
+
+# The cocked forehand: blade up and back over the right shoulder, hips coiled right, the lead foot lifting to step.
+ARC_COCK_FORE = {"g": (-.32, .02, 1.56), "b": (-.32, .5, .8), "yaw": -32, "pitch": -2, "neck": -2, "hy": -24, "py": .05, "pz": -.05,
+                 "ly": -.04, "lz": .03, "l": ARC_SHIELD_OUT}
+# The chambered backhand: blade over the left shoulder, hips turned left, the shield dropped out of its way.
+ARC_COCK_BACK = {"g": (.08, -.3, 1.44), "b": (.74, .42, .52), "yaw": 26, "pitch": 0, "neck": -2, "hy": 24, "px": .03, "py": .02, "pz": -.06,
+                 "lh": 6, "l": ARC_SHIELD_LOW}
+# The return from a forehand's follow-through low on the left: the grip comes forward and the blade rises before it
+# swings back to the right into the guard.
+ARC_BACK_FROM_LEFT = {"g": (.04, -.6, 1.1), "b": (.5, -.66, .56), "yaw": 16, "pitch": 9, "hy": 20, "py": -.08, "pz": -.06, "rh": 10, "rw": 12}
+# The return from a backhand's follow-through on the right: up over the top into the guard.
+ARC_BACK_FROM_RIGHT = {"g": (-.3, -.24, 1.36), "b": (-.3, -.4, .87), "yaw": -16, "pitch": 6, "hy": -12, "px": -.01, "py": -.02, "pz": -.04,
+                       "rh": 6, "rw": -8, "l": SHIELD_GUARD}
+ARC_NEAR_GUARD = {"g": (-.14, -.32, 1.12), "b": (.2, -.74, .64), "yaw": 0, "pitch": 7, "hy": 4, "py": -.02, "pz": -.03, "rh": 3, "rw": 3,
+                  "l": SHIELD_GUARD}
+
+ARC_STRIKES = {
+    # First: a diagonal forehand (-55°). The blade snaps up and back over the right shoulder as the hips coil right and
+    # the shield pushes out, a beat, then the lead foot skips in, the hips fire left ahead of the chest and the blade
+    # cuts down across from high right to low left, landing as the foot plants; it carries on low and wide past the left
+    # hip, the chest and hips wound round after it, and comes forward and up into the guard.
+    "Sword_Arc_A": {**ARC_LIGHT, "plants": {"l": [(0, .12), (.333, .667), (.917, 1)], "r": [(0, 1)]}, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.1, {"g": (-.28, -.14, 1.4), "b": (-.3, .1, .95), "yaw": -18, "pitch": 2, "hy": -12, "py": .03, "pz": -.04}),
+        (.21, ARC_COCK_FORE),
+        (.25, arc_hold(ARC_COCK_FORE, g=(-.33, .04, 1.57), yaw=-34, hy=-26, ly=-.06, lz=.04)),
+        (.29, {"g": (-.24, -.3, 1.6), "b": (-.12, -.5, .86), "yaw": -10, "pitch": 4, "neck": 0, "hy": 4, "py": -.04, "pz": -.06,
+               "ly": -.18, "lz": .05}),
+        (.333, {"g": (-.04, -.56, 1.38), "b": (.45, -.8, -.4), "yaw": 16, "pitch": 10, "hy": 26, "py": -.12, "pz": -.08,
+                "ly": -.28, "lz": 0, "rh": 16, "rw": 16, "l": ARC_SHIELD_BACK}),
+        (.42, {"g": (.14, -.42, 1.0), "b": (.66, -.42, -.62), "yaw": 30, "pitch": 15, "hy": 36, "py": -.14, "pz": -.09, "rh": 20, "rw": 22}),
+        (.56, {"g": (.2, -.26, .98), "b": (.74, .1, -.66), "yaw": 36, "pitch": 16, "hy": 40, "py": -.14, "pz": -.1, "rh": 22, "rw": 24}),
+        (.667, {"g": (.19, -.26, .99), "b": (.74, .08, -.67), "yaw": 35, "pitch": 15, "hy": 39, "py": -.14, "pz": -.1}),
+        (.76, ARC_BACK_FROM_LEFT),
+        (.84, {**ARC_NEAR_GUARD, "ly": -.08, "lz": .03}),
+        (.917, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Second: a flat backhand at the chest (-155°). The blade chambers over the left shoulder as the hips turn left and
+    # the shield drops out of its way, a beat; then the rear heel turns out, the hips drive right ahead of the chest and
+    # the blade sweeps flat across, edge first, on round wide past the right side as the shield swings out against it,
+    # and comes up over the top into the guard.
+    "Sword_Arc_B": {**ARC_LIGHT, "plants": ARC_PIVOT, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.1, {"g": (-.04, -.4, 1.38), "b": (.4, -.4, .82), "yaw": 8, "pitch": 4, "hy": 8, "pz": -.04, "l": ARC_SHIELD_DROP}),
+        (.21, ARC_COCK_BACK),
+        (.25, arc_hold(ARC_COCK_BACK, g=(.09, -.28, 1.45), yaw=28, hy=26)),
+        (.29, {"g": (.02, -.5, 1.42), "b": (.62, -.68, .38), "yaw": 10, "pitch": 4, "neck": 0, "hy": 6, "px": .01, "py": -.03, "pz": -.07,
+               "lh": 0, "rh": 10, "rw": -10}),
+        (.333, {"g": (-.12, -.58, 1.36), "b": (-.22, -.97, -.06), "yaw": -14, "pitch": 8, "hy": -20, "px": -.03, "py": -.08, "pz": -.08,
+                "rh": 18, "rw": -22, "l": ARC_SHIELD_SWING}),
+        (.42, {"g": (-.36, -.38, 1.3), "b": (-.9, -.42, -.06), "yaw": -32, "pitch": 8, "hy": -36, "px": -.05, "py": -.08, "pz": -.09,
+               "rh": 22, "rw": -30}),
+        (.56, {"g": (-.44, -.1, 1.3), "b": (-.78, .6, .02), "yaw": -42, "pitch": 6, "hy": -44, "px": -.05, "py": -.06, "pz": -.09,
+               "rh": 24, "rw": -34}),
+        (.667, {"g": (-.44, -.08, 1.31), "b": (-.76, .62, .04), "yaw": -42, "pitch": 6, "hy": -44, "px": -.05, "py": -.06, "pz": -.09}),
+        (.8, ARC_BACK_FROM_RIGHT),
+        (.917, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Finisher: an overhead cleave down the centre line (-90°). The blade goes up and back over the head as the body
+    # rises on the rear leg and the lead foot lifts, held a beat at the top; then a long lead step, the body dropping on
+    # to it, and the blade comes over the top and straight down through the target into the ground ahead, the knees deep
+    # a beat under it before the heave back into the guard.
+    "Sword_Arc_Finisher": {"weapon": "sword", "kind": "body", "duration": 1.1, "windup": .212, "contact": .303, "recovery": .667,
+                           "plants": {"l": [(0, .06), (.303, .667), (.94, 1)], "r": [(0, 1)]}, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.08, {"g": (-.26, -.16, 1.48), "b": (-.2, -.05, .98), "yaw": -10, "pitch": 0, "hy": -6, "py": .03, "pz": -.04, "l": ARC_SHIELD_OUT}),
+        (.152, {"g": (-.2, .02, 1.78), "b": (-.12, .58, .8), "yaw": -14, "pitch": -12, "neck": -6, "hy": -12, "hp": -6, "py": .08, "pz": 0,
+                "rh": 10, "ly": -.12, "lz": .07}),
+        (.212, {"g": (-.19, .04, 1.8), "b": (-.12, .6, .79), "yaw": -14, "pitch": -13, "neck": -6, "hy": -13, "hp": -7, "py": .09, "pz": .01,
+                "rh": 12, "ly": -.24, "lz": .08}),
+        (.258, {"g": (-.16, -.44, 1.86), "b": (-.03, -.28, .96), "yaw": -6, "pitch": -2, "neck": -3, "hy": -4, "hp": 2, "py": -.04, "pz": -.05,
+                "ly": -.36, "lz": .05}),
+        (.303, {"g": (-.12, -.76, 1.26), "b": (-.02, -.9, -.42), "yaw": 4, "pitch": 14, "neck": 2, "hy": 8, "hp": 12, "py": -.2, "pz": -.18,
+                "ly": -.44, "lz": 0, "rh": 28, "l": {"g": (.46, -.36, 1.0), "f": (.75, -.65, 0), "t": (0, 0, 1)}}),
+        (.38, {"g": (-.18, -.62, .88), "b": (-.22, -.62, -.75), "yaw": 6, "pitch": 26, "neck": 4, "hy": 12, "hp": 18, "py": -.28, "pz": -.25, "rh": 30}),
+        (.55, {"g": (-.26, -.44, .92), "b": (-.45, -.32, -.83), "yaw": 6, "pitch": 26, "hy": 12, "hp": 18, "py": -.28, "pz": -.25}),
+        (.667, {"g": (-.26, -.43, .94), "b": (-.45, -.33, -.83), "yaw": 6, "pitch": 25, "hy": 12, "hp": 17, "py": -.27, "pz": -.24}),
+        (.82, {"g": (-.2, -.34, 1.14), "b": (-.05, -.65, .76), "yaw": -2, "pitch": 10, "neck": 2, "hy": 3, "hp": 4, "py": -.1, "pz": -.07,
+               "ly": -.18, "lz": .05, "rh": 8, "l": SHIELD_GUARD}),
+        (.94, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Running: the forehand diagonal (-55°) on the stride, the chest lunging forward over it; from the sword guard over
+    # the jog's legs back to it, the shield swinging out to the left against the cut.
+    "Sword_Arc_Run": {"weapon": "sword", "kind": "run", "guard": "Sword_Idle", "windup": .42, "contact": .55, "recovery": .82, "keys": [
+        (0, {**ARC_GUARD, "l": SHIELD_GUARD}),
+        (.2, {"g": (-.28, -.12, 1.4), "b": (-.3, .1, .95), "yaw": -20, "pitch": 4}),
+        (.38, {"g": (-.34, .02, 1.56), "b": (-.34, .52, .78), "yaw": -34, "pitch": 0, "l": ARC_SHIELD_OUT}),
+        (.42, {"g": (-.35, .04, 1.57), "b": (-.35, .53, .77), "yaw": -36, "pitch": 0}),
+        (.49, {"g": (-.32, -.46, 1.58), "b": (-.16, -.5, .85), "yaw": -12, "pitch": 8}),
+        (.55, {"g": (-.04, -.66, 1.32), "b": (.48, -.78, -.4), "yaw": 18, "pitch": 16,
+               "l": {"g": (.42, -.12, 1.22), "f": (.8, -.55, .1), "t": (0, 0, 1)}}),
+        (.66, {"g": (.16, -.44, 1.04), "b": (.8, -.36, -.48), "yaw": 30, "pitch": 18}),
+        (.82, {"g": (.2, -.34, 1.04), "b": (.84, -.06, -.54), "yaw": 32, "pitch": 16, "l": {"g": (.42, -.2, 1.12), "f": (.75, -.65, .1), "t": (0, 0, 1)}}),
+        (.88, {"g": (.02, -.52, 1.12), "b": (.5, -.66, .56), "yaw": 14, "pitch": 10}),
+        (.94, {"g": (-.16, -.32, 1.12), "b": (.15, -.75, .62), "yaw": -2, "pitch": 7, "l": SHIELD_GUARD}),
+        (1, ARC_GUARD),
+    ]},
+    # Jumping: an overhead slam (-90°). Up in the air the blade goes high over the head and back, the shield out ahead;
+    # as the feet touch it comes over the top and straight down into a target on the ground ahead, the knees taking the
+    # landing (0.27 m) with the chest bent over the blow, held, then the body rises into the guard.
+    "Sword_Arc_Jump": {"weapon": "sword", "kind": "leap", "duration": 1.0, "tuck": .22, "touch": .433, "windup": .32,
+                       "contact": .467, "recovery": .867, "guard": "Sword_Idle", "keys": [
+        (0, {"g": (-.22, -.2, 1.42), "b": (-.1, -.3, .95), "yaw": -8, "pitch": 0, "l": SHIELD_GUARD, "lz": .28, "rz": .24, "ly": .02}),
+        (.2, {"g": (-.2, -.02, 1.8), "b": (-.1, .45, .89), "yaw": -12, "pitch": -8, "neck": -5, "l": ARC_SHIELD_OUT}),
+        (.32, {"g": (-.19, .04, 1.84), "b": (-.1, .55, .83), "yaw": -14, "pitch": -12, "neck": -6, "hy": -8}),
+        (.4, {"g": (-.16, -.4, 1.86), "b": (-.03, -.3, .95), "yaw": -6, "pitch": 0, "neck": -2, "hy": -2}),
+        (.433, {"g": (-.13, -.64, 1.5), "b": (-.02, -.97, .2), "yaw": 0, "pitch": 8, "neck": 0, "hy": 2, "pz": .02, "lz": 0, "rz": 0, "ly": 0}),
+        (.467, {"g": (-.12, -.66, 1.12), "b": (-.03, -.85, -.52), "yaw": 4, "pitch": 18, "hy": 6, "hp": 10, "pz": -.16, "rh": 8,
+                "l": {"g": (.4, -.3, 1.06), "f": (.7, -.7, 0), "t": (0, 0, 1)}}),
+        (.55, {"g": (-.16, -.56, .86), "b": (-.15, -.6, -.79), "yaw": 6, "pitch": 28, "hy": 8, "hp": 16, "pz": -.27, "rh": 12}),
+        (.7, {"g": (-.17, -.55, .88), "b": (-.16, -.6, -.78), "yaw": 6, "pitch": 27, "hy": 8, "hp": 15, "pz": -.26, "rh": 12}),
+        (.867, {"g": (-.18, -.36, 1.08), "b": (0, -.7, .7), "yaw": -2, "pitch": 9, "hy": 2, "hp": 3, "pz": -.06, "rh": 3, "l": SHIELD_GUARD}),
+        (.96, {**ARC_GUARD, "hy": 0, "hp": 0, "pz": -.02, "rh": 0}),
+        (1, ARC_GUARD),
+    ]},
+    # The directed cuts. High_L: the diagonal forehand (-55°) cut at head height, stepping in.
+    "Sword_Arc_High_L": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.28, -.12, 1.44), "b": (-.3, .15, .94), "yaw": -18, "pitch": 2, "hy": -12, "py": .03, "pz": -.04}),
+        (.25, {**ARC_COCK_FORE, "g": (-.34, .04, 1.62), "b": (-.36, .55, .75), "yaw": -34, "pitch": -4, "neck": -3, "hy": -26}),
+        (.2917, {**ARC_COCK_FORE, "g": (-.35, .06, 1.63), "b": (-.36, .56, .74), "yaw": -36, "pitch": -4, "neck": -3, "hy": -28, "ly": -.06, "lz": .04}),
+        (.36, {"g": (-.26, -.32, 1.76), "b": (-.2, -.45, .87), "yaw": -12, "pitch": 0, "neck": 0, "hy": 2, "py": -.03, "pz": -.05,
+               "ly": -.18, "lz": .05}),
+        (.4167, {"g": (-.06, -.58, 1.72), "b": (.55, -.8, -.2), "yaw": 14, "pitch": 6, "hy": 24, "py": -.1, "pz": -.07, "ly": -.26, "lz": 0,
+                 "rh": 14, "rw": 14, "l": ARC_SHIELD_BACK}),
+        (.5, {"g": (.14, -.46, 1.24), "b": (.74, -.4, -.54), "yaw": 28, "pitch": 10, "hy": 34, "py": -.12, "pz": -.08, "rh": 18, "rw": 20}),
+        (.68, {"g": (.2, -.26, 1.0), "b": (.74, .12, -.66), "yaw": 36, "pitch": 14, "hy": 40, "py": -.13, "pz": -.09, "rh": 20, "rw": 22}),
+        (.75, {"g": (.19, -.26, 1.01), "b": (.74, .1, -.67), "yaw": 35, "pitch": 14, "hy": 39, "py": -.13, "pz": -.09}),
+        (.82, ARC_BACK_FROM_LEFT),
+        (.89, {**ARC_NEAR_GUARD, "ly": -.08, "lz": .03}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # High_C: the overhead (-90°): raised high over the head and back on a short lead step, held, then straight down the
+    # centre line through head height and on down low before the lead foot.
+    "Sword_Arc_High_C": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.26, -.12, 1.56), "b": (-.2, .1, .97), "yaw": -10, "pitch": -2, "hy": -6, "py": .03, "pz": -.03, "l": ARC_SHIELD_OUT}),
+        (.25, {"g": (-.19, .04, 1.82), "b": (-.12, .58, .8), "yaw": -14, "pitch": -12, "neck": -6, "hy": -12, "hp": -6, "py": .08, "pz": 0,
+               "rh": 10, "ly": -.06, "lz": .04}),
+        (.2917, {"g": (-.19, .05, 1.83), "b": (-.12, .6, .79), "yaw": -15, "pitch": -13, "neck": -6, "hy": -13, "hp": -7, "py": .09, "pz": 0,
+                 "rh": 11, "ly": -.08, "lz": .05}),
+        (.36, {"g": (-.16, -.4, 1.88), "b": (-.03, -.22, .97), "yaw": -6, "pitch": -2, "neck": -3, "hy": -4, "hp": 2, "py": -.03, "pz": -.04,
+               "ly": -.18, "lz": .05}),
+        (.4167, {"g": (-.12, -.74, 1.72), "b": (-.02, -.98, -.12), "yaw": 4, "pitch": 8, "neck": 0, "hy": 6, "hp": 6, "py": -.12, "pz": -.09,
+                 "ly": -.28, "lz": 0, "rh": 18, "l": {"g": (.4, -.34, 1.04), "f": (.7, -.7, 0), "t": (0, 0, 1)}}),
+        (.5, {"g": (-.16, -.66, 1.1), "b": (-.12, -.7, -.7), "yaw": 6, "pitch": 22, "hy": 10, "hp": 14, "py": -.2, "pz": -.16, "rh": 22}),
+        (.68, {"g": (-.24, -.44, .96), "b": (-.42, -.34, -.84), "yaw": 6, "pitch": 22, "hy": 10, "hp": 14, "py": -.2, "pz": -.16}),
+        (.75, {"g": (-.24, -.43, .97), "b": (-.42, -.35, -.84), "yaw": 6, "pitch": 21, "hy": 10, "hp": 13, "py": -.19, "pz": -.15}),
+        (.87, {"g": (-.2, -.32, 1.14), "b": (-.05, -.65, .76), "yaw": -2, "pitch": 9, "neck": 2, "hy": 3, "hp": 4, "py": -.06, "pz": -.06,
+               "ly": -.12, "lz": .04, "rh": 6, "l": SHIELD_GUARD}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # High_R: the diagonal backhand (-125°): chambered high over the left shoulder with the hips turned left, held, cut
+    # down across from high left to low right on the rear heel's turn, wide past the right side.
+    "Sword_Arc_High_R": {**ARC_DIRECTED, "plants": ARC_PIVOT, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.04, -.4, 1.42), "b": (.4, -.35, .85), "yaw": 8, "pitch": 2, "hy": 8, "pz": -.04, "l": ARC_SHIELD_DROP}),
+        (.25, {"g": (.1, -.22, 1.66), "b": (.6, .5, .62), "yaw": 28, "pitch": -4, "neck": -3, "hy": 24, "px": .03, "py": .03, "pz": -.05,
+               "lh": 6, "l": ARC_SHIELD_LOW}),
+        (.2917, {"g": (.11, -.2, 1.67), "b": (.6, .52, .61), "yaw": 30, "pitch": -4, "neck": -3, "hy": 26, "px": .03, "py": .03, "pz": -.05}),
+        (.36, {"g": (-.04, -.48, 1.76), "b": (.2, -.62, .76), "yaw": 12, "pitch": 2, "neck": 0, "hy": 6, "px": .01, "py": -.03, "pz": -.06,
+               "lh": 0, "rh": 8, "rw": -8}),
+        (.4167, {"g": (-.14, -.6, 1.68), "b": (-.45, -.82, -.32), "yaw": -14, "pitch": 8, "hy": -20, "px": -.03, "py": -.08, "pz": -.08,
+                 "rh": 18, "rw": -22, "l": ARC_SHIELD_SWING}),
+        (.5, {"g": (-.34, -.42, 1.26), "b": (-.86, -.32, -.4), "yaw": -30, "pitch": 10, "hy": -34, "px": -.05, "py": -.09, "pz": -.09,
+              "rh": 22, "rw": -30}),
+        (.68, {"g": (-.42, -.16, 1.12), "b": (-.72, .45, -.52), "yaw": -40, "pitch": 10, "hy": -42, "px": -.05, "py": -.08, "pz": -.09,
+               "rh": 24, "rw": -34}),
+        (.75, {"g": (-.42, -.15, 1.13), "b": (-.72, .46, -.51), "yaw": -40, "pitch": 10, "hy": -42, "px": -.05, "py": -.08, "pz": -.09}),
+        (.87, {**ARC_BACK_FROM_RIGHT, "g": (-.3, -.26, 1.28), "b": (-.25, -.5, .83), "yaw": -14, "hy": -10}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Mid_L: the flat forehand at the chest (-25°): drawn back flat to the right side with the hips coiled right, held,
+    # swept across from right to left on a lead step, the shield lifted back out of its way, and on round past the left.
+    "Sword_Arc_Mid_L": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.32, -.16, 1.24), "b": (-.5, .3, .81), "yaw": -18, "pitch": 4, "hy": -12, "py": .03, "pz": -.04}),
+        (.25, {"g": (-.4, 0, 1.3), "b": (-.62, .76, .18), "yaw": -38, "pitch": 4, "hy": -30, "py": .05, "pz": -.06, "rh": 6,
+               "ly": -.04, "lz": .03, "l": ARC_SHIELD_OUT}),
+        (.2917, {"g": (-.41, .02, 1.31), "b": (-.62, .77, .17), "yaw": -40, "pitch": 4, "hy": -32, "py": .05, "pz": -.06, "rh": 6,
+                 "ly": -.06, "lz": .04}),
+        (.36, {"g": (-.32, -.42, 1.38), "b": (-.7, -.68, .24), "yaw": -16, "pitch": 6, "hy": -6, "py": -.03, "pz": -.06, "rh": 8,
+               "ly": -.16, "lz": .05}),
+        (.4167, {"g": (-.06, -.62, 1.28), "b": (.3, -.95, -.15), "yaw": 10, "pitch": 8, "hy": 18, "py": -.1, "pz": -.07, "ly": -.24, "lz": 0,
+                 "rh": 14, "rw": 16, "l": ARC_SHIELD_BACK}),
+        (.5, {"g": (.24, -.46, 1.18), "b": (.94, -.18, -.28), "yaw": 32, "pitch": 10, "hy": 36, "py": -.12, "pz": -.08, "rh": 18, "rw": 22}),
+        (.68, {"g": (.3, -.2, 1.12), "b": (.72, .6, -.34), "yaw": 44, "pitch": 10, "hy": 44, "py": -.12, "pz": -.08, "rh": 22, "rw": 26}),
+        (.75, {"g": (.3, -.19, 1.12), "b": (.71, .61, -.34), "yaw": 43, "pitch": 10, "hy": 43, "py": -.12, "pz": -.08}),
+        (.82, {**ARC_BACK_FROM_LEFT, "g": (.1, -.54, 1.2), "b": (.6, -.5, .62)}),
+        (.89, {**ARC_NEAR_GUARD, "ly": -.08, "lz": .03}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Mid_C: the thrust. Drawn back to the right hip with the point forward and the hips coiled, held; then the rear heel
+    # lifts, the rear leg drives, the lead foot slides out and the point goes straight in along one line at the chest,
+    # driven on past it at full stretch before the body comes back into the guard.
+    "Sword_Arc_Mid_C": {**ARC_DIRECTED, "plants": {"l": [(0, .2917), (.4167, .75), (.958, 1)], "r": [(0, 1)]}, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.26, -.08, 1.2), "b": (-.05, -.99, .1), "yaw": -16, "pitch": 2, "hy": -10, "py": .03, "pz": -.04}),
+        (.25, {"g": (-.28, .1, 1.18), "b": (-.02, -1, .04), "yaw": -34, "pitch": 0, "hy": -24, "py": .07, "pz": -.07, "l": ARC_SHIELD_OUT}),
+        (.2917, {"g": (-.28, .12, 1.18), "b": (-.02, -1, .04), "yaw": -35, "pitch": 0, "hy": -25, "py": .08, "pz": -.07}),
+        (.36, {"g": (-.2, -.24, 1.21), "b": (.02, -1, .02), "yaw": -14, "pitch": 4, "hy": -6, "py": -.08, "pz": -.07, "ly": -.22, "lz": .05,
+               "rh": 14}),
+        (.4167, {"g": (-.13, -.64, 1.25), "b": (.05, -1, 0), "yaw": 8, "pitch": 10, "hy": 16, "py": -.24, "pz": -.1, "ly": -.4, "lz": 0,
+                 "rh": 26, "rw": 10, "l": {"g": (.3, -.1, 1.12), "f": (.5, -.85, 0), "t": (0, 0, 1)}}),
+        (.5, {"g": (-.1, -.8, 1.24), "b": (.06, -1, -.02), "yaw": 12, "pitch": 12, "hy": 18, "py": -.3, "pz": -.12, "rh": 30}),
+        (.68, {"g": (-.11, -.78, 1.22), "b": (.05, -1, -.04), "yaw": 12, "pitch": 12, "hy": 18, "py": -.3, "pz": -.12, "rh": 30}),
+        (.75, {"g": (-.11, -.77, 1.22), "b": (.05, -1, -.04), "yaw": 12, "pitch": 11, "hy": 17, "py": -.29, "pz": -.12, "rh": 29}),
+        (.87, {"g": (-.2, -.4, 1.14), "b": (.1, -.8, .55), "yaw": 0, "pitch": 7, "hy": 6, "py": -.08, "pz": -.05, "ly": -.16, "lz": .04,
+               "rh": 6, "rw": 2, "l": SHIELD_GUARD}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Mid_R: the flat backhand at the chest (-155°), as the chain's second strike on the directed timing.
+    "Sword_Arc_Mid_R": {**ARC_DIRECTED, "plants": ARC_PIVOT, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.04, -.4, 1.38), "b": (.4, -.4, .82), "yaw": 8, "pitch": 4, "hy": 8, "pz": -.04, "l": ARC_SHIELD_DROP}),
+        (.25, ARC_COCK_BACK),
+        (.2917, arc_hold(ARC_COCK_BACK, g=(.09, -.28, 1.45), yaw=28, hy=26)),
+        (.36, {"g": (.02, -.5, 1.42), "b": (.62, -.68, .38), "yaw": 10, "pitch": 4, "neck": 0, "hy": 6, "px": .01, "py": -.03, "pz": -.07,
+               "lh": 0, "rh": 10, "rw": -10}),
+        (.4167, {"g": (-.12, -.58, 1.36), "b": (-.22, -.97, -.06), "yaw": -14, "pitch": 8, "hy": -20, "px": -.03, "py": -.08, "pz": -.08,
+                 "rh": 18, "rw": -22, "l": ARC_SHIELD_SWING}),
+        (.5, {"g": (-.36, -.38, 1.3), "b": (-.9, -.42, -.06), "yaw": -32, "pitch": 8, "hy": -36, "px": -.05, "py": -.08, "pz": -.09,
+              "rh": 22, "rw": -30}),
+        (.68, {"g": (-.44, -.1, 1.3), "b": (-.78, .6, .02), "yaw": -42, "pitch": 6, "hy": -44, "px": -.05, "py": -.06, "pz": -.09,
+               "rh": 24, "rw": -34}),
+        (.75, {"g": (-.44, -.08, 1.31), "b": (-.76, .62, .04), "yaw": -42, "pitch": 6, "hy": -44, "px": -.05, "py": -.06, "pz": -.09}),
+        (.87, ARC_BACK_FROM_RIGHT),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Low_L: the low diagonal forehand (-60°): cocked at the right shoulder, held, then a deep lead step with the body
+    # dropping and the blade cut down across to the knee on the left, carried on low and wide past the lead leg.
+    "Sword_Arc_Low_L": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.28, -.12, 1.36), "b": (-.3, .1, .95), "yaw": -18, "pitch": 2, "hy": -12, "py": .03, "pz": -.05}),
+        (.25, {"g": (-.36, 0, 1.44), "b": (-.42, .45, .79), "yaw": -32, "pitch": 0, "neck": 0, "hy": -24, "py": .05, "pz": -.08,
+               "ly": -.04, "lz": .03, "l": ARC_SHIELD_OUT}),
+        (.2917, {"g": (-.37, .02, 1.45), "b": (-.42, .46, .78), "yaw": -34, "pitch": 0, "neck": 0, "hy": -26, "py": .05, "pz": -.09,
+                 "ly": -.06, "lz": .04}),
+        (.36, {"g": (-.3, -.44, 1.16), "b": (-.38, -.86, .34), "yaw": -10, "pitch": 10, "neck": 2, "hy": 0, "hp": 6, "py": -.08, "pz": -.14,
+               "ly": -.2, "lz": .05}),
+        (.4167, {"g": (-.06, -.62, .86), "b": (.3, -.72, -.62), "yaw": 14, "pitch": 20, "neck": 4, "hy": 22, "hp": 12, "py": -.18, "pz": -.2,
+                 "ly": -.32, "lz": 0, "rh": 20, "rw": 16, "l": ARC_SHIELD_HIGH}),
+        (.5, {"g": (.2, -.6, .8), "b": (.72, -.44, -.54), "yaw": 28, "pitch": 24, "hy": 34, "hp": 14, "py": -.2, "pz": -.22, "rh": 24, "rw": 22}),
+        (.68, {"g": (.3, -.42, .86), "b": (.8, .2, -.56), "yaw": 36, "pitch": 22, "hy": 40, "hp": 14, "py": -.2, "pz": -.22, "rh": 24, "rw": 24}),
+        (.75, {"g": (.29, -.42, .88), "b": (.8, .19, -.56), "yaw": 35, "pitch": 21, "hy": 39, "hp": 13, "py": -.19, "pz": -.21}),
+        (.82, {**ARC_BACK_FROM_LEFT, "g": (.06, -.54, 1.02), "b": (.55, -.6, .58), "pitch": 12, "hp": 6, "py": -.12, "pz": -.12}),
+        (.89, {**ARC_NEAR_GUARD, "pitch": 8, "hp": 2, "ly": -.08, "lz": .03}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Low_C: the low flat sweep at the knee (-5°): drawn back low to the right side as the body sinks, held, swept flat
+    # across from right to left on a deep lead step with the chest bent over it, and round past the lead leg.
+    "Sword_Arc_Low_C": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.32, -.14, 1.12), "b": (-.5, .2, .84), "yaw": -18, "pitch": 6, "hy": -12, "hp": 4, "py": .03, "pz": -.07}),
+        (.25, {"g": (-.42, .02, .96), "b": (-.6, .75, -.2), "yaw": -36, "pitch": 12, "hy": -28, "hp": 8, "py": .04, "pz": -.14, "rh": 4,
+               "ly": -.04, "lz": .03, "l": {"g": (.2, -.42, 1.3), "f": (-.1, -1, .1), "t": (.05, 0, 1)}}),
+        (.2917, {"g": (-.43, .04, .96), "b": (-.6, .76, -.2), "yaw": -38, "pitch": 12, "hy": -30, "hp": 8, "py": .04, "pz": -.15, "rh": 4,
+                 "ly": -.06, "lz": .04}),
+        (.36, {"g": (-.36, -.42, .82), "b": (-.66, -.72, -.2), "yaw": -14, "pitch": 18, "hy": -4, "hp": 12, "py": -.08, "pz": -.2, "rh": 10,
+               "ly": -.2, "lz": .05}),
+        (.4167, {"g": (-.06, -.68, .72), "b": (.22, -.96, -.12), "yaw": 6, "pitch": 26, "neck": 6, "hy": 20, "hp": 16, "py": -.2, "pz": -.28,
+                 "ly": -.34, "lz": 0, "rh": 24, "rw": 16, "l": ARC_SHIELD_HIGH}),
+        (.5, {"g": (.26, -.64, .74), "b": (.96, -.22, -.16), "yaw": 30, "pitch": 26, "hy": 36, "hp": 16, "py": -.2, "pz": -.28, "rh": 26, "rw": 22}),
+        (.68, {"g": (.32, -.26, .76), "b": (.8, .56, -.18), "yaw": 40, "pitch": 24, "hy": 42, "hp": 14, "py": -.2, "pz": -.27, "rh": 26, "rw": 24}),
+        (.75, {"g": (.31, -.26, .78), "b": (.8, .55, -.18), "yaw": 39, "pitch": 23, "hy": 41, "hp": 13, "py": -.19, "pz": -.26}),
+        (.82, {**ARC_BACK_FROM_LEFT, "g": (.1, -.56, .98), "b": (.6, -.55, .58), "pitch": 14, "hp": 8, "py": -.14, "pz": -.16}),
+        (.89, {**ARC_NEAR_GUARD, "pitch": 9, "hp": 3, "pz": -.06, "ly": -.08, "lz": .03}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Low_R: the low diagonal backhand (-120°): chambered by the left shoulder with the hips turned left, held, then the
+    # rear heel turns out and the body sinks as the blade cuts down across to the knee on the right and on low past the
+    # right leg.
+    "Sword_Arc_Low_R": {**ARC_DIRECTED, "plants": ARC_PIVOT, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.04, -.4, 1.36), "b": (.4, -.4, .82), "yaw": 8, "pitch": 2, "hy": 8, "pz": -.04, "l": ARC_SHIELD_DROP}),
+        (.25, {"g": (.1, -.24, 1.4), "b": (.75, .4, .52), "yaw": 28, "pitch": 2, "hy": 24, "px": .03, "py": .02, "pz": -.08, "lh": 6,
+               "l": {"g": (.3, -.4, 1.3), "f": (.3, -.95, .1), "t": (0, 0, 1)}}),
+        (.2917, {"g": (.11, -.22, 1.41), "b": (.75, .42, .51), "yaw": 30, "pitch": 2, "hy": 26, "px": .03, "py": .02, "pz": -.09, "lh": 6}),
+        (.36, {"g": (0, -.5, 1.16), "b": (.35, -.8, .48), "yaw": 10, "pitch": 10, "hy": 4, "hp": 6, "px": .01, "py": -.06, "pz": -.14,
+               "lh": 0, "rh": 10, "rw": -10}),
+        (.4167, {"g": (-.14, -.62, .84), "b": (-.26, -.8, -.54), "yaw": -14, "pitch": 20, "neck": 4, "hy": -18, "hp": 12, "px": -.02, "py": -.16,
+                 "pz": -.2, "rh": 20, "rw": -22, "l": {"g": (.34, -.24, 1.24), "f": (.6, -.8, .1), "t": (0, 0, 1)}}),
+        (.5, {"g": (-.32, -.46, .72), "b": (-.78, -.44, -.44), "yaw": -30, "pitch": 22, "hy": -32, "hp": 14, "px": -.04, "py": -.17, "pz": -.22,
+              "rh": 24, "rw": -30}),
+        (.68, {"g": (-.4, -.22, .76), "b": (-.7, .5, -.5), "yaw": -38, "pitch": 22, "hy": -40, "hp": 14, "px": -.04, "py": -.16, "pz": -.22,
+               "rh": 24, "rw": -32}),
+        (.75, {"g": (-.4, -.21, .78), "b": (-.7, .5, -.5), "yaw": -37, "pitch": 21, "hy": -39, "hp": 13, "px": -.04, "py": -.15, "pz": -.21}),
+        (.87, {"g": (-.28, -.26, 1.2), "b": (-.2, -.55, .81), "yaw": -12, "pitch": 8, "hy": -10, "hp": 4, "px": -.01, "py": -.04, "pz": -.06,
+               "rh": 6, "rw": -8, "l": SHIELD_GUARD}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+}
+STRIKES.update(ARC_STRIKES)
+
 # #737: the full-body standing strikes (``kind`` ``body``) drive the attack from the ground up. A key may also turn the
 # pelvis about its head (``hy`` yaw, ``hp`` pitch, ``hr`` roll, signed as the chest's), move it (``px``, ``py``, ``pz``)
 # and move each foot's ball from where it stands in the idle (``lx``/``ly``/``lz``, ``rx``...), turn the foot about
