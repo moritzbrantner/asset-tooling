@@ -56,7 +56,7 @@ bun test test/component-builds.test.ts         # the contract: reuse without exe
 
 ## A real recipe: the Greyhaven trees
 
-The broadleaf Greyhaven trees build as eight components (structure, three levels of bark, foliage, three assemblies) through [`scripts/greyhaven-tree-components.ts`](../scripts/greyhaven-tree-components.ts): a foliage reseed or a palette edit reuses the unchanged trunk and branches. See [Greyhaven trees: partial regeneration](greyhaven-trees.md#partial-regeneration) for what is preserved, what is rebuilt and the before/after renders.
+The broadleaf Greyhaven trees build as eight components (structure, three levels of bark, foliage, three assemblies) through [`scripts/greyhaven-tree-components.ts`](../scripts/greyhaven-tree-components.ts): a foliage reseed or a palette edit reuses the unchanged trunk and branches. Their species, components and seed groups are a [recipe parameter manifest](recipe-manifests.md) (#1042), which names the component each parameter belongs to, so an edit by key reruns its owner and what comes after it. See [Greyhaven trees: partial regeneration](greyhaven-trees.md#partial-regeneration) for what is preserved, what is rebuilt and the before/after renders.
 
 ## A real recipe: the Outpost houses
 

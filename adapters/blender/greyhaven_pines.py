@@ -101,138 +101,6 @@ LITTER = {
 # texels per unit of tone; the litter ``litter``).
 BARK_RELIEF = {"flaky": 8.0, "deadwood": 5.0}
 NEEDLE_RELIEF = {"roll": 0.6, "round": 1.2, "pillow": 1, "depth": 3.0, "detail": 5.0, "litter": 8.0}
-
-
-def level(count, span, angle, length, radius, bend, lift, sides, segs):
-    return {"count": count, "span": span, "angle": angle, "length": length, "radius": radius, "bend": bend, "lift": lift, "sides": sides, "segs": segs}
-
-
-# How a spruce's or fir's crown grows (#1016), for ``whorled``: ``whorls`` whorls from ``base`` (share of the height)
-# to the leader, each of ``arms`` branches (fewer near the top) and up to ``inter`` shorter branches between two whorls
-# (``interReach`` of the crown's reach there). A branch reaches the crown outline (``reach`` m at its foot, narrowing to
-# the top by ``profile``: radius = reach * (1 - h ** a) ** b, h up the crown; a cone by default) times ``ragged`` per
-# whorl; it leaves the trunk ``rise`` degrees above the horizontal (at the top and at the bottom whorl), droops by
-# ``sag`` and turns up by ``upturn`` towards its tip, both shares of its reach, more low down. Its inner ``bare`` share
-# (at the top and at the bottom whorl) carries no needles; the rest carries sprig cards ``card`` m long (``cardScale``
-# of the branch's length) on both sides, ``spray`` degrees from it, drooping by ``droop`` and rolled up to ``roll``
-# radians, and on a spruce ``comb`` hanging sprigs per pair below it. ``cards`` cards in all, ``leader`` of them around
-# the leader; ``shade``, ``mid`` and ``sun`` are the palette (Blender colour-attribute values) from deep shade to sun.
-# A crown may set its own ``wood`` (``WHORL_WOOD``) and ``envelope`` (``LOD2["envelope"]``'s resolution).
-WHORL = {
-    "base": 0.125, "reach": 3.2, "profile": None, "whorls": 14, "arms": (5, 7), "inter": 1, "interReach": (0.4, 0.65),
-    "rise": (30, -14), "sag": 0.22, "upturn": 0.34, "ragged": (0.92, 1.06), "bare": (0.06, 0.26), "comb": 0.75,
-    "spray": (38, 62), "droop": 0.45, "roll": 0.5, "card": (0.65, 1.45), "cardScale": 0.7, "cards": 1700, "leader": 0.025, "cull": 0.15,
-}
-
-
-def whorled(**changes):
-    return dict(WHORL, **changes)
-
-
-# How a Scots pine's crown grows (#1016): greyhaven_trees.py's ``GROW`` (its space colonization, cards and palette,
-# see there) with these changes: a flat, lobed envelope high on the trunk, attractors crowded at its surface, strong
-# scaffold limbs and shoots turning up; the tuft cards ``card`` m across gather into ``pads`` pads (``place_pads``:
-# ``crowd``, ``flat``) with gaps between them, and ``lod2``'s hull may set its own ``hull`` triangles.
-PINE_GROW = {
-    "top": 0.98, "profile": [(0.0, 0.3), (0.25, 0.8), (0.55, 1.0), (0.8, 0.9), (0.93, 0.55), (1.0, 0.0)], "lobes": 0.28,
-    "attractors": 1500, "shell": 2.2, "step": 0.38, "influence": 2.4, "kill": 0.62, "tropism": 0.16, "inertia": 0.55,
-    "scaffold": 0.6, "tube": 0.032, "foliage": 0.024, "outward": 0.5, "roll": 0.7, "leaf": "tuft", "card": (0.6, 0.88),
-    "pads": 34, "crowd": 0.75, "flat": 0.6, "hull": 360, "cull": 0.06,
-}
-
-
-def pine_grown(**changes):
-    return dict(PINE_GROW, **changes)
-
-
-# Per piece, in greyhaven_trees.py's skeleton format: target height (m), trunk (length, base radius, lean, bend, sides,
-# rings), leader, child levels (a Scots pine's first level is its scaffold limbs), seed. ``bark`` is the lower and upper
-# bark (cell, sRGB tint), the share of the height where the upper takes over and the height of the band (m) over which
-# it does; limbs take the upper. A Scots pine's crown is ``grow`` (``pine_grown``), and ``sway`` bends its trunk (share
-# of the height); a spruce's or fir's is ``crown`` (``whorled``); the sapling keeps a clump crown (greyhaven_trees.py's
-# keys, with ``leaf`` naming the tuft cells). ``wind`` shears the tree downwind and starves its upwind limbs.
-PIECES = {
-    "scots-pine": {
-        "height": 17.0, "trunk": (15.6, 0.32, 0.05, 0.07, 10, 12), "leader": True, "seed": 5691, "sway": 0.014,
-        "levels": [level(7, (0.62, 0.94), (52, 80), (0.24, 0.34), 0.42, 0.18, 0.04, 6, 4)],
-        "grow": pine_grown(base=0.6, radius=0.25, cards=1500, shade="#1a3027", sun="#5f8259"),
-        "bark": (("furrowed", "#6a5d52"), ("flaky", "#b5744f"), 0.38, 2.4),
-    },
-    "scots-pine-windswept": {
-        "height": 10.0, "trunk": (9.4, 0.28, 0.0, 0.1, 10, 10), "leader": True, "seed": 5692, "wind": 0.32, "sway": 0.02,
-        "levels": [level(8, (0.5, 0.95), (58, 86), (0.26, 0.36), 0.45, 0.22, 0.02, 6, 4)],
-        "grow": pine_grown(base=0.48, radius=0.26, cards=950, card=(0.52, 0.78), attractors=1100, step=0.32, influence=2.0,
-                           kill=0.52, hull=160, shade="#1d3326", sun="#6a8556"),
-        "bark": (("furrowed", "#665a50"), ("flaky", "#a96f4f"), 0.3, 1.6),
-    },
-    "spruce": {
-        "height": 15.0, "trunk": (14.8, 0.3, 0.0, 0.02, 9, 8), "leader": True, "seed": 5693, "levels": [],
-        "crown": whorled(whorls=14, base=0.125, reach=3.2, cards=1700,
-                         shade=(0.016, 0.044, 0.024), mid=(0.034, 0.1, 0.048), sun=(0.09, 0.2, 0.068)),
-        "bark": (("furrowed", "#5f5149"), ("furrowed", "#5f5149"), 1.0, 0.0),
-    },
-    "spruce-young": {
-        "height": 5.0, "trunk": (4.9, 0.1, 0.0, 0.03, 7, 6), "leader": True, "seed": 5694, "levels": [],
-        "crown": whorled(whorls=9, base=0.1, reach=1.35, arms=(5, 7), inter=2, cards=850, card=(0.4, 0.85), cardScale=0.62, comb=0.45,
-                         rise=(40, -2), sag=0.14, upturn=0.3, bare=(0.05, 0.22), envelope={"bands": 12, "sectors": 10},
-                         shade=(0.02, 0.054, 0.026), mid=(0.042, 0.122, 0.052), sun=(0.12, 0.25, 0.075)),
-        "bark": (("furrowed", "#6a5a4f"), ("furrowed", "#6a5a4f"), 1.0, 0.0),
-    },
-    "pine-dead": {
-        "height": 11.0, "trunk": (11.0, 0.3, 0.03, 0.05, 10, 9), "leader": False, "seed": 5695, "broken": True,
-        "levels": [level(11, (0.3, 0.95), (66, 92), (0.11, 0.2), 0.42, 0.22, 0.04, 5, 3)],
-        "crown": None,
-        "bark": (("furrowed", "#77706a"), ("deadwood", "#b3aca2"), 0.18),
-    },
-    "pine-sapling": {
-        "height": 2.2, "trunk": (2.0, 0.04, 0.03, 0.08, 6, 6), "leader": True, "taper": 0.7, "seed": 5696,
-        "levels": [level(10, (0.2, 0.88), (58, 72), (0.34, 0.46), 0.5, 0.2, 0.16, 4, 2)],
-        "crown": {"hull": 60, "fill": 3, "along": 0.3, "leaderFrom": 0.5, "clump": 0.3, "card": 0.34, "cards": 280, "core": 90, "leaf": "short", "shade": "#203b22", "sun": "#7c9a52", "inset": 0.05},
-        "bark": (("flaky", "#8a5a3e"), ("flaky", "#a2643f"), 0.5),
-    },
-    # The cathedral forest's old growth (#844, mmorpg#1302): towering trees whose long, clean boles are what the game
-    # camera sees, with the canopy high above. ``stubs`` are the dead lower limbs a shaded bole keeps (count, share of
-    # the height they run from and to, length and base radius in metres, bark tint); ``roots`` the buttress roots that
-    # run out over the ground from the foot (count, length in metres, radius as a share of the trunk's).
-    "spruce-giant": {
-        "height": 36.0, "trunk": (35.6, 0.5, 0.0, 0.015, 12, 14), "leader": True, "seed": 5697, "levels": [],
-        "crown": whorled(whorls=22, base=0.4, reach=4.4, profile=(1.0, 0.85), arms=(5, 7), wood=0.5, sag=0.26, ragged=(0.72, 1.12),
-                         cards=1750, card=(0.8, 1.6), comb=0.8,
-                         shade=(0.012, 0.036, 0.024), mid=(0.026, 0.078, 0.046), sun=(0.065, 0.165, 0.08)),
-        "bark": (("furrowed", "#624d41"), ("furrowed", "#624d41"), 1.0, 0.0),
-        "stubs": {"count": 18, "span": (0.1, 0.4), "length": (0.3, 1.1), "radius": 0.06, "tint": "#6f675e"},
-        "roots": {"count": 7, "length": (1.8, 3.0), "radius": 0.5},
-    },
-    "silver-fir-giant": {
-        "height": 38.0, "trunk": (37.6, 0.55, 0.0, 0.012, 12, 14), "leader": True, "seed": 5698, "levels": [],
-        "crown": whorled(whorls=19, base=0.44, reach=4.2, profile=(2.0, 0.75), arms=(5, 7), wood=0.5, inter=1, rise=(14, -6), sag=0.12,
-                         upturn=0.14, ragged=(0.66, 1.14), comb=0.3, spray=(50, 78), droop=0.3, roll=0.6, cards=1750,
-                         card=(0.8, 1.5), shade=(0.011, 0.034, 0.03), mid=(0.022, 0.07, 0.056), sun=(0.055, 0.155, 0.105)),
-        "bark": (("furrowed", "#6b6760"), ("flaky", "#8c8880"), 0.16, 3.0),
-        "stubs": {"count": 12, "span": (0.12, 0.44), "length": (0.25, 0.8), "radius": 0.055, "tint": "#7a756d"},
-        "roots": {"count": 6, "length": (1.6, 2.8), "radius": 0.48},
-    },
-    "scots-pine-giant": {
-        "height": 30.0, "trunk": (28.6, 0.48, 0.02, 0.045, 12, 16), "leader": True, "seed": 5699, "sway": 0.01,
-        "levels": [level(8, (0.8, 0.97), (52, 80), (0.12, 0.18), 0.4, 0.18, 0.04, 6, 4)],
-        "grow": pine_grown(base=0.75, radius=0.17, cards=1500, shade="#1b3125", sun="#5f8259"),
-        "bark": (("furrowed", "#645649"), ("flaky", "#b0714e"), 0.3, 4.0),
-        "stubs": {"count": 7, "span": (0.3, 0.75), "length": (0.2, 0.6), "radius": 0.05, "tint": "#7d766c"},
-        "roots": {"count": 5, "length": (1.3, 2.2), "radius": 0.45},
-    },
-    "spruce-pole": {
-        "height": 24.0, "trunk": (23.8, 0.24, 0.0, 0.02, 10, 12), "leader": True, "seed": 5700, "levels": [],
-        "crown": whorled(whorls=17, base=0.3, reach=2.5, profile=(1.0, 0.9), ragged=(0.8, 1.1), cards=1450,
-                         shade=(0.014, 0.04, 0.024), mid=(0.03, 0.088, 0.046), sun=(0.075, 0.18, 0.072)),
-        "bark": (("furrowed", "#66544a"), ("furrowed", "#66544a"), 1.0, 0.0),
-        "stubs": {"count": 12, "span": (0.08, 0.3), "length": (0.25, 0.7), "radius": 0.04, "tint": "#6f675e"},
-        "roots": {"count": 4, "length": (1.0, 1.6), "radius": 0.45},
-    },
-    # Walk-through needle litter (#844): ragged flat quads of the litter cells along a wandering spine, like
-    # greyhaven-forest-floor's leaf litter, floating ``FLOAT`` above the ground. Scatter: two levels, no collision.
-    "needle-litter": {"litter": {"length": 2.6, "width": 1.5, "quads": 10, "size": (0.75, 1.05)}, "seed": 5701},
-}
-LITTER_PIECES = {name for name, spec in PIECES.items() if "litter" in spec}
 FLOAT = 0.01  # needle litter above the ground (m); each quad a millimetre above the one before
 LITTER_LOD1 = {"keep": 0.4, "grow": 0.95}
 # The sapling's clump crown: lod1 keeps ``keep`` of its cards and its bark with half the sides and rings; lod2 its
@@ -254,33 +122,99 @@ CONE_NORMAL = 0.6
 CROWN_TONE = {"floor": 0.2, "range": 0.72, "depth": 0.6, "top": 0.12}
 BARK_SHADE = 0.35  # bark this much darker at the crown's heart
 
+# The species are data (#1042, docs/recipe-manifests.md): assets/recipes/greyhaven-pines.json describes every piece and
+# the family's settings, and each run takes the one piece it builds, resolved, as the declared input ``species``, read
+# with greyhaven_trees.py's ``read_piece`` and ``Values`` (each value once, with its type). Five forms: a Scots pine's
+# grown crown (``grow``: greyhaven_trees.py's growth plus ``pads``, ``crowd`` and ``flat``, ``place_pads``), a spruce's
+# or fir's whorls (``crown``, ``whorls``), the sapling's clump crown (``clump``, greyhaven_trees.py's ``build_crown``),
+# the bare snag and the needle litter. The manifest's help says what each value does.
+FAMILY = "greyhaven-pines"
+MANIFEST_VERSION = 1
+FORMS = ("grown", "whorled", "clump", "bare", "litter")
+BARK_KINDS = ("furrowed", "flaky", "deadwood")
+NEEDLE_KINDS = ("tuft", "sprig", "short")
+WHORL_NUMBERS = ("base", "reach", "sag", "upturn", "comb", "droop", "roll", "cardScale", "leader", "cull", "wood")
+WHORL_COUNTS = ("whorls", "inter", "cards")
+WHORL_RANGES = ("interReach", "ragged", "bare", "card")
+WHORL_DEGREES = ("arms", "rise", "spray")
+CLUMP_NUMBERS = ("along", "leaderFrom", "clump", "card", "inset")
+CLUMP_COUNTS = ("hull", "fill", "cards", "core")
 
-# Individuals per tree (#987), varied as greyhaven_trees.py varies its own (``vary_spec``); the litter has one.
-INDIVIDUALS = 3
+
+def pine_spec(trees, species):
+    """The piece's spec as the recipe grows it, in greyhaven_trees.py's skeleton format (target height, trunk, leader,
+    branch levels, seed) plus its bark (lower and upper, the share of the height where the upper takes over and, for a
+    grown or whorled crown, the band over which it does), its crown and any old-growth ``stubs`` and ``roots``; its
+    individuals' variation and their seed step (none for the litter, which has one)."""
+    form = species["form"]
+    values = trees["Values"](species["params"], f"{FAMILY} {species['piece']}")
+    settings = trees["Values"](species["settings"], f"{FAMILY} settings")
+    if form == "litter":
+        spec = {"litter": {"length": values.number("litter.length"), "width": values.number("litter.width"), "quads": values.integer("litter.quads"),
+                           "size": values.pair("litter.size")}, "seed": species["seed"]}
+        values.done()
+        settings.done()
+        return spec, None, None
+    spec = trees["trunk_spec"](values, species["seed"])
+    spec["levels"] = [] if form == "whorled" else [trees["branch_level"](values, "limbs")]
+    lower = (values.choice("bark.lower.cell", BARK_KINDS), values.colour("bark.lower.tint"))
+    upper = (values.choice("bark.upper.cell", BARK_KINDS), values.colour("bark.upper.tint"))
+    spec["bark"] = (lower, upper, values.number("bark.share")) + ((values.number("bark.band"),) if form in ("grown", "whorled") else ())
+    if form == "grown":
+        spec["grow"] = trees["grow_spec"](values, trees["GROW_NUMBERS"] + ("crowd", "flat"), trees["GROW_COUNTS"] + ("pads",), NEEDLE_KINDS)
+        spec.update(sway=values.number("sway"), wind=values.number("wind"), lods=trees["grown_lods"](settings))
+    elif form == "whorled":
+        crown = {key: values.number(f"crown.{key}") for key in WHORL_NUMBERS}
+        crown.update({key: values.integer(f"crown.{key}") for key in WHORL_COUNTS})
+        crown.update({key: values.pair(f"crown.{key}") for key in WHORL_RANGES})
+        crown.update({key: values.pair(f"crown.{key}", int) for key in WHORL_DEGREES})
+        crown.update(profile=values.pair("crown.profile", nullable=True), shade=values.triple("crown.shade"), mid=values.triple("crown.mid"),
+                     sun=values.triple("crown.sun"), envelope={"bands": values.integer("crown.envelope.bands"), "sectors": values.integer("crown.envelope.sectors")})
+        spec["crown"] = crown
+    elif form == "clump":
+        crown = {key: values.number(f"clump.{key}") for key in CLUMP_NUMBERS}
+        crown.update({key: values.integer(f"clump.{key}") for key in CLUMP_COUNTS})
+        crown.update(leaf=values.choice("clump.leaf", NEEDLE_KINDS), shade=values.colour("clump.shade"), sun=values.colour("clump.sun"),
+                     cone=values.flag("clump.cone"))
+        spec.update(crown=crown, taper=values.number("trunk.taper"))
+    else:
+        spec.update(crown=None, broken=values.flag("broken"), taper=values.number("trunk.taper"))
+    if values.has("stubs"):
+        spec["stubs"] = {"count": values.integer("stubs.count"), "span": values.pair("stubs.span"), "length": values.pair("stubs.length"),
+                         "radius": values.number("stubs.radius"), "tint": values.colour("stubs.tint")}
+    if values.has("roots"):
+        spec["roots"] = {"count": values.integer("roots.count"), "length": values.pair("roots.length"), "radius": values.number("roots.radius")}
+    variation, seed_step = trees["variation_spec"](settings)
+    values.done()
+    settings.done()
+    return spec, variation, seed_step
 
 
 def validate(p, inputs):
+    """The run's arguments and declared inputs; the piece itself is checked when it is read (``build``)."""
     if type(p) is not dict or set(p) - {"individual"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
         raise ValueError("greyhaven pines require exactly schemaVersion 1, piece, level and optionally individual")
-    if p.get("individual", 1) not in range(1, (1 if p.get("piece") in LITTER_PIECES else INDIVIDUALS) + 1):
-        raise ValueError(f"greyhaven pines: individual 1 to {INDIVIDUALS} (litter 1)")
-    if p["piece"] not in PIECES or p["level"] not in ((0, 1) if p["piece"] in LITTER_PIECES else (0, 1, 2)):
-        raise ValueError(f"greyhaven pines: piece in {sorted(PIECES)}, level 0, 1 or 2 (litter 0 or 1)")
-    if set(inputs) != {"trees", "conifer", "lod", "bark", "barkNormal", "needles", "needleAlpha"}:
-        raise ValueError("greyhaven pines take exactly the declared inputs trees, conifer, lod, bark, barkNormal, needles and needleAlpha")
+    if type(p["piece"]) is not str or type(p["level"]) is not int:
+        raise ValueError("greyhaven pines: piece is a name, level a whole number")
+    if type(p.get("individual", 1)) is not int or p.get("individual", 1) < 1:
+        raise ValueError("greyhaven pines: individual is 1 or more")
+    if set(inputs) != {"trees", "conifer", "lod", "bark", "barkNormal", "needles", "needleAlpha", "species"}:
+        raise ValueError("greyhaven pines take exactly the declared inputs trees, conifer, lod, bark, barkNormal, needles, needleAlpha and species")
 
 
-def individual_spec(trees, piece, individual):
-    """The piece's spec for one individual (greyhaven_trees.py's ``vary_spec``): a grown crown takes the trees' ``GROW``
-    under its own changes, and every individual but the first its own crown width (``VARIATION["crown"]``)."""
-    spec = trees["vary_spec"](PIECES[piece], individual)
+def individual_spec(trees, spec, individual, variation, seed_step):
+    """The piece's spec for one individual (greyhaven_trees.py's ``vary_spec``), and every individual but the first its
+    own crown width (``variation["crown"]``); a whorled crown also moves its whorl count by one. The litter has one."""
+    if "litter" in spec:
+        return spec
+    spec = trees["vary_spec"](spec, individual, variation, seed_step)
     vary = random.Random(spec["seed"] * 31 + 11)
     if spec.get("grow"):
-        spec = dict(spec, grow=dict(trees["GROW"], **spec["grow"]))
+        spec = dict(spec, grow=dict(spec["grow"]))
         if individual > 1:
-            spec["grow"]["radius"] *= vary.uniform(*trees["VARIATION"]["crown"])
+            spec["grow"]["radius"] *= vary.uniform(*variation["crown"])
     elif spec.get("crown") and "whorls" in spec["crown"] and individual > 1:
-        spec = dict(spec, crown=dict(spec["crown"], reach=spec["crown"]["reach"] * vary.uniform(*trees["VARIATION"]["crown"]),
+        spec = dict(spec, crown=dict(spec["crown"], reach=spec["crown"]["reach"] * vary.uniform(*variation["crown"]),
                                      whorls=spec["crown"]["whorls"] + vary.randint(-1, 1)))
     return spec
 
@@ -1460,7 +1394,7 @@ def build_pine(trees, conifer, needles, piece, spec, lod_level, collection, inpu
     blend = (lower, upper, share * spec["height"], band)
 
     def tubes_for(level_):
-        p = trees["GROWN_LODS"][level_]
+        p = spec["lods"][level_]
         tubes = trees["tube_branches"](tree, p["tube"] or g["tube"], p["sides"], p["rings"], p["trunk"] or g["tube"])
         if level_ == 2:
             tubes = [b for b in tubes if b["level"] <= p["maxLevel"]]
@@ -1655,6 +1589,12 @@ def build(piece, lod_level, collection, inputs, individual=1):
     """Build one individual of a piece at one level into ``collection``; return its objects (bark first) and
     observations."""
     trees = runpy.run_path(inputs["trees"])
+    species = trees["read_piece"](inputs["species"], FAMILY, MANIFEST_VERSION, FORMS, piece)
+    if lod_level not in species["levels"]:
+        raise ValueError(f"greyhaven pines: {piece} builds levels {', '.join(map(str, species['levels']))}, not {lod_level}")
+    if species["form"] == "litter" and individual != 1:
+        raise ValueError(f"greyhaven pines: {piece} has one individual")
+    base, variation, seed_step = pine_spec(trees, species)
     conifer = runpy.run_path(inputs["conifer"])
     needles = needle_atlas(trees, conifer, inputs["needles"], inputs["needleAlpha"])
     # greyhaven_trees.py's cards read this kit's atlas: the sapling's clump crown (``build_crown``) by its
@@ -1667,7 +1607,7 @@ def build(piece, lod_level, collection, inputs, individual=1):
         u0, v0, u1, v1 = boxes[name]
         return (u0 + u * (u1 - u0), v0 + v * (v1 - v0))
     trees["card_mesh"].__globals__.update(leaf_cell_uvs=cell_uvs(boxes), cell_uv=content_uv)
-    spec = individual_spec(trees, piece, individual)
+    spec = individual_spec(trees, base, individual, variation, seed_step)
     if "litter" in spec:
         needle_mat = trees["leaf_material"](needles[0], needles[2])
         needle_mat.name = NEEDLE_MATERIAL

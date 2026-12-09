@@ -94,6 +94,7 @@
     "./recipes/grass": "./src/grass-recipes.ts",
     "./recipes/terrain-patches": "./src/terrain-patch-recipes.ts",
     "./recipes/components": "./src/component-builds.ts",
+    "./recipes/manifests": "./src/recipe-manifest.ts",
     "./recipes/terrain-materials": "./src/terrain-material-transitions.ts",
     "./recipes/finishing": "./src/finishing-recipe.ts",
     "./maps/shortbread": "./src/maps-shortbread.ts"
