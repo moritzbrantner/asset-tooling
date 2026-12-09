@@ -11,6 +11,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import test from "node:test";
 import { resolveAssetObject } from "../../../src/asset-store.ts";
 import { readBlenderRecipeSource } from "../../../src/blender-recipe-source.ts";
+import { canonicalJson } from "../../../src/canonical.ts";
 import { runBlenderRecipe } from "../../../src/blender-recipe-run.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
 import { buildGreyhavenTrees, createTreeSpec, importTreeBarkSources, readTreesManifest, treeSpecies } from "../../../scripts/build-greyhaven-trees.ts";
@@ -39,8 +40,9 @@ test("an unchanged manifest reuses every run and rebuilds the same tar; a specie
     assert.notEqual(recut.tarSha256, cold.tarSha256);
     assert.equal(recut.lineage.recipe.species["dead-oak"], cold.lineage.recipe.species["dead-oak"]);
     assert.notEqual(recut.lineage.recipe.species.sapling, cold.lineage.recipe.species.sapling);
-    const asset = (build: typeof cold, key: string) => build.descriptor.assets.find((entry: { key: string }) => entry.key === key);
-    assert.deepEqual(asset(recut, "greyhaven-trees.kit.dead-oak"), asset(cold, "greyhaven-trees.kit.dead-oak"), "the snag is the same tree");
+    // As the descriptor is written (canonical JSON): a reused run's observations come back from the cache as JSON, -0 as 0.
+    const asset = (build: typeof cold, key: string) => canonicalJson(build.descriptor.assets.find((entry: { key: string }) => entry.key === key) as never);
+    assert.equal(asset(recut, "greyhaven-trees.kit.dead-oak"), asset(cold, "greyhaven-trees.kit.dead-oak"), "the snag is the same tree");
     assert.ok(recut.lineage.observations["greyhaven-trees.kit.sapling#default"].cardsGrown < cold.lineage.observations["greyhaven-trees.kit.sapling#default"].cardsGrown);
   } finally {
     await rm(root, { recursive: true, force: true });

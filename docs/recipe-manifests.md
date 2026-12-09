@@ -83,5 +83,5 @@ The kit build itself runs one run per piece, individual and level (schema 1), dr
 ## Not yet
 
 - The Outpost house keeps its own `outpost-house-recipe-v1` manifest (its `elevation` kind and its variants, validated by planning each one). Moving it to `recipe-manifest-v1` needs an extension kind and variants over pieces.
-- The rocks (`nature_rock.py`, `cliff_outcrop.py`) follow in their own change.
+- The rocks (`nature_rock.py`, `cliff_outcrop.py`) follow in [#1056](https://github.com/moritzbrantner/asset-tooling/issues/1056).
 - The pines' component builds are #1045.
