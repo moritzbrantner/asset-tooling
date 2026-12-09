@@ -16,6 +16,8 @@ python3 scripts/setup-tools.py doctor --profile comfyui --json
 
 Use `--gpu cpu` instead of `--gpu nvidia` when GPU inference is deliberately unavailable. The default `core` profile uses `bun install --frozen-lockfile` with the installed Bun (the latest stable release, from `mise install`); the lockfile keeps dependency resolution frozen. The `previews` profile reuses `scripts/install-blender.ts` and its SHA-256-pinned Blender release; FFmpeg/FFprobe must be on `PATH`. No privileged package-manager action is hidden in the script.
 
+`mise run setup:blender` and the `previews` profile install the release named in `adapters/blender/release.json` under `.artifacts/toolchain/blender/<version>/`. Each version has its own directory, so setup can install a new version while keeping prior installations. `python3 scripts/blender-executable.py` prints the path that `mise` exports as `ASSET_TOOLING_BLENDER`.
+
 ### Current stable FFmpeg on Ubuntu
 
 The distribution's `apt install ffmpeg` may supply an older release. To use the newest **stable release branch** without changing the system installation:

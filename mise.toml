@@ -25,7 +25,7 @@ run = ["bun install --frozen-lockfile", "uv pip install --requirement requiremen
 
 [tasks."setup:blender"]
 description = "The managed Blender release under .artifacts/toolchain/blender (ASSET_TOOLING_BLENDER)"
-run = "bun scripts/install-blender.ts .artifacts/toolchain/blender"
+run = '''blender_install_directory=$(python3 scripts/blender-executable.py --install-directory) && bun scripts/install-blender.ts "$blender_install_directory"'''
 
 [tasks."setup:ffmpeg"]
 description = "The latest stable FFmpeg build; prints the directory to put on PATH"
