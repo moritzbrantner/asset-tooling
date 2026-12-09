@@ -14,7 +14,9 @@ mise run setup:comfyui:nvidia
 mise run doctor
 ```
 
-Use `mise run setup:comfyui:cpu` instead of `mise run setup:comfyui:nvidia` when GPU inference is deliberately unavailable. The Python helper remains available for targeted diagnostics and scripted callers. The default `core` profile uses `bun install --frozen-lockfile` with the installed Bun (the latest stable release, from `mise install`); the lockfile keeps dependency resolution frozen. The `previews` profile reuses `scripts/install-blender.ts`, resolves the official current stable Blender release, and verifies its SHA-256; FFmpeg/FFprobe must be on `PATH`. No privileged package-manager action is hidden in the script.
+Use `mise run setup:comfyui:cpu` instead of `mise run setup:comfyui:nvidia` when GPU inference is deliberately unavailable. The Python helper remains available for targeted diagnostics and scripted callers. The default `core` profile uses `bun install --frozen-lockfile` with the installed Bun (the latest stable release, from `mise install`); the lockfile keeps dependency resolution frozen. The `previews` profile reuses `scripts/install-blender.ts`, installs the managed Blender archive declared in `adapters/blender/release.json`, and verifies its SHA-256; FFmpeg/FFprobe must be on `PATH`. No privileged package-manager action is hidden in the script.
+
+`mise run setup:blender` and the `previews` profile install the release named in `adapters/blender/release.json` under `.artifacts/toolchain/blender/<version>/`. Each version has its own directory, so setup can install a new version while keeping prior installations. `python3 scripts/blender-executable.py` prints the path that `mise` exports as `ASSET_TOOLING_BLENDER`.
 
 ### Current stable FFmpeg on Ubuntu
 

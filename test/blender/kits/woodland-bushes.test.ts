@@ -1,6 +1,6 @@
 // Woodland-edge bushes (docs/woodland-bushes.md, #532): the recipe builds a verified gltf-resources-v1 bundle of twelve
 // pieces on one leaf atlas, each with a footprint-centred frame, LODs that at least halve, and collision declared absent.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -9,8 +9,10 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
-  WOODLAND_BUSHES_DESCRIPTOR_ATTACHMENT, WOODLAND_BUSHES_RELEASE, WOODLAND_BUSH_KINDS, WOODLAND_BUSH_LOD_DISTANCES, WOODLAND_BUSH_PIECES, WOODLAND_BUSH_TRIANGLES, buildWoodlandBushes, createWoodlandBushSpec,
+  WOODLAND_BUSHES_DESCRIPTOR_ATTACHMENT, WOODLAND_BUSHES_RELEASE, WOODLAND_BUSH_IMPOSTOR, WOODLAND_BUSH_IMPOSTOR_DISTANCE, WOODLAND_BUSH_KINDS, WOODLAND_BUSH_LOD_DISTANCES,
+  WOODLAND_BUSH_PIECES, WOODLAND_BUSH_TRIANGLES, buildWoodlandBushes, createWoodlandBushSpec,
 } from "../../../scripts/build-woodland-bushes.ts";
+import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("the bush spec runs the packaged recipe for exactly one piece", () => {
@@ -22,7 +24,7 @@ test("the bush spec runs the packaged recipe for exactly one piece", () => {
 });
 
 test("the recipe builds a verified kit on one atlas within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_800_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "woodland-bushes-"));
   try {
@@ -30,14 +32,15 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
-      WOODLAND_BUSH_PIECES.flatMap(({ key }) => ["default", "lod1", "lod2"].map((variant) => `${key}#${variant}`)).sort());
+      WOODLAND_BUSH_PIECES.flatMap(({ key }) => ["default", "lod1", "lod2", "impostor"].map((variant) => `${key}#${variant}`)).sort());
 
-    // One cut-out atlas plus one untextured core, KTX2 and stored once, inside the kit's cost limit.
+    // One cut-out atlas plus one untextured core, and each piece's impostor atlas (albedo, normal and depth,
+    // translucency), KTX2 and stored once, inside the kit's cost limit.
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png")).length, 0);
-    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 1);
+    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 1 + 3 * WOODLAND_BUSH_PIECES.length);
     const cost = await kitCost(built.bundleDir);
-    assert.deepEqual(cost.materials, ["Leaves_Bush_Woodland", "Leaves_Core_Woodland"]);
+    assert.deepEqual(cost.materials, ["Leaves_Bush_Woodland", "Leaves_Core_Woodland", WOODLAND_BUSH_IMPOSTOR.material]);
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[WOODLAND_BUSHES_RELEASE]!), []);
 
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, WOODLAND_BUSH_PIECES[0]!.key, "default", WOODLAND_BUSHES_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
@@ -46,15 +49,18 @@ test("the recipe builds a verified kit on one atlas within its limits", {
       assert.equal(asset.collision, "none", `${asset.key}: walk-through foliage declares no collision`);
       assert.ok(Math.abs(asset.bounds.min[1]) < 1e-3, `${asset.key} stands on the ground`);
       for (const axis of [0, 2]) assert.ok(Math.abs(asset.bounds.min[axis] + asset.bounds.max[axis]) < 1e-3, `${asset.key} is centred on its footprint`);
-      const [lod0, lod1, lod2] = asset.lods.levels;
+      const [lod0, lod1, lod2, impostor] = asset.lods.levels;
       assert.ok(lod0.triangles <= WOODLAND_BUSH_TRIANGLES, `${asset.key}: ${lod0.triangles} triangles`);
       assert.ok(lod1.triangles * 2 <= lod0.triangles, `${asset.key}: lod1 ${lod1.triangles} is at most half of ${lod0.triangles}`);
       assert.ok(lod2.triangles * 2 <= lod1.triangles, `${asset.key}: lod2 ${lod2.triangles} is at most half of ${lod1.triangles}`);
-      // The switch distances are the same for every size of bush, and the plain hull stays far away.
-      assert.deepEqual(asset.lods.levels.map((level: any) => level.referenceMaxDistance), [...WOODLAND_BUSH_LOD_DISTANCES, null]);
+      // The switch distances are the same for every size of bush; past the plain hull, the octahedral impostor (#1060).
+      assert.deepEqual(asset.lods.levels.map((level: any) => level.referenceMaxDistance), [...WOODLAND_BUSH_LOD_DISTANCES, WOODLAND_BUSH_IMPOSTOR_DISTANCE, null]);
       const tan = Math.tan(30 * Math.PI / 180);
       assert.ok(Math.abs(asset.lods.boundingSphere.radius / (lod1.minScreenSize * tan) - 180) < 2, `${asset.key}: lod1 ends about 180 m away`);
-      assert.equal(lod2.minScreenSize, 0);
+      assert.deepEqual([impostor.variant, impostor.triangles, impostor.minScreenSize], ["impostor", 8, 0]);
+      assert.equal(asset.impostor.schema, OCTAHEDRAL_IMPOSTOR_SCHEMA);
+      assert.deepEqual([asset.impostor.layout, asset.impostor.frames, asset.impostor.frameSize, asset.impostor.atlasSize], ["hemi-octahedral", 16, 16, 256]);
+      assert.ok(asset.impostor.radius >= asset.lods.boundingSphere.radius * 0.5 && asset.impostor.radius <= asset.lods.boundingSphere.radius * 1.05, `${asset.key}: the impostor's sphere holds the bush`);
     }
     assert.ok(new Set(descriptor.assets.map((asset: any) => asset.footprint.height)).size >= 4, "the kinds differ in height");
   } finally {

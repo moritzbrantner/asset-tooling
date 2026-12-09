@@ -1,6 +1,6 @@
 // Build the textured hair kit (#557, docs/textured-hair-kit.md): curly, coily and braided hairstyles as attachable
 // skinned pieces on the shared `Head` joint, fitted to the male and female heads, as their own rolling release:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-textured-hair-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-textured-hair-kit.ts --out <directory>
 // The pieces are original: adapters/blender/textured_hair.py grows them on each head from the catalogued CC0 Universal
 // Base Characters body (read as the fit target, never shipped). Every piece is split into its own scene, skinned to a
 // `Head` joint at that figure's head rest pose (the inverse of its `head.hair` socket), given its accessory chains, and

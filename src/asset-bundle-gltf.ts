@@ -14,7 +14,7 @@ import { checkWeightSums, GLTF_WEIGHT_SUM_POLICY } from "./gltf-production-opera
 import { captureToolIdentity } from "./tool.js";
 import { createAssetOperationBuildIdentity, createAssetRef, type AssetRef } from "./operations.js";
 import { GLTF_RESOURCES_BUNDLE_ALLOWED_VALIDATOR_WARNINGS, GLTF_RESOURCES_BUNDLE_OPERATION, GLTF_RESOURCES_BUNDLE_PROFILE, MAX_ASSET_BYTES, MAX_ATTACHMENTS, MAX_BUNDLE_BYTES, MAX_MANIFEST_BYTES, MAX_SCENE_RESOURCES,
-  type BundleExportOptions, type GltfBundleAttachment, type GltfBundleObservations, type GltfBundleResource, type GltfResourcesAttachmentSelection, type GltfResourcesBundleEntry,
+  type BundleExportOptions, type GltfBundleAttachment, type GltfBundleObservations, type GltfBundleResource, type GltfResourcesAttachmentSelection, type GltfResourcesBundleAssetSelection, type GltfResourcesBundleEntry,
   type GltfResourcesBundleManifest, type GltfResourcesBundleParameters } from "./asset-bundle-contract.js";
 import { assertAbsolute, assertDirectory, assertRegular, hasCode, readHashed, writeAtomicIfChanged } from "./asset-bundle-files.js";
 import { attachmentPath, compareEntries, gltfResourcePath, gltfResourcesPolicy, object, parseGltfResourcesBundleManifest, resolveAssetBundleReadEntry, RESOURCE_URI_PREFIX, scenePath, selections, storeManifest, token,
@@ -35,13 +35,20 @@ export function gltfResourcesParameters(value:unknown):GltfResourcesBundleParame
   const p=object(value,["profile","assets"],"gltf-resources bundle parameters");
   if(!Array.isArray(p.assets)) throw new Error("bundle must select 1..256 assets");
   const plain=selections(p.assets.map((entry,index)=>{
-    const keys=entry && typeof entry==="object" && Object.hasOwn(entry,"attachments") ? ["key","variant","attachments"] : ["key","variant"];
+    const keys=["key","variant",...["attachments","levelsOf"].filter(name=>entry && typeof entry==="object" && Object.hasOwn(entry,name))];
     const e=object(entry,keys,`gltf-resources bundle selection[${index}]`);return {key:e.key,variant:e.variant};
   }));
-  return {profile:GLTF_RESOURCES_BUNDLE_PROFILE,assets:plain.map((selection,index)=>{
-    const raw=(p.assets as Record<string,unknown>[])[index]!;
-    return Object.hasOwn(raw,"attachments") ? {...selection,attachments:attachmentNames(raw.attachments,`selection '${selection.key}/${selection.variant}'`)} : selection;
-  })};
+  const pairs=new Set(plain.map(({key,variant})=>`${key}/${variant}`));
+  const parsed:GltfResourcesBundleAssetSelection[]=plain.map((selection,index)=>{
+    const raw=(p.assets as Record<string,unknown>[])[index]!,location=`selection '${selection.key}/${selection.variant}'`;
+    const levelsOf=Object.hasOwn(raw,"levelsOf") ? token(raw.levelsOf,"levelsOf variant") : undefined;
+    if(levelsOf!==undefined && (levelsOf===selection.variant || !pairs.has(`${selection.key}/${levelsOf}`))) throw new Error(`${location} levelsOf must name another selected variant of '${selection.key}'`);
+    return {...selection,...(Object.hasOwn(raw,"attachments") ? {attachments:attachmentNames(raw.attachments,location)} : {}),...(levelsOf!==undefined ? {levelsOf} : {})};
+  });
+  for(const selection of parsed) if(selection.levelsOf!==undefined && parsed.some(other=>other.key===selection.key && other.variant===selection.levelsOf && other.levelsOf!==undefined)) {
+    throw new Error(`selection '${selection.key}/${selection.variant}' levelsOf names a levels entry`);
+  }
+  return {profile:GLTF_RESOURCES_BUNDLE_PROFILE,assets:parsed};
 }
 /** Split a validated GLB container into its JSON and BIN chunk (declared buffer length). */
 function glbChunks(bytes:Buffer):{json:GltfJson;bin:Buffer|undefined} {
@@ -97,6 +104,33 @@ function externalizeGlb(bytes:Buffer,location:string):{gltf:Buffer;files:(GltfBu
   if(gltf.byteLength>MAX_MANIFEST_BYTES) throw new Error(`${location} glTF JSON exceeds its 8 MiB byte budget`);
   return {gltf,files:[...files.values()].sort((a,b)=>compareCodeUnitStrings(a.path,b.path))};
 }
+type ExternalizedGlb = ReturnType<typeof externalizeGlb>;
+const BIN_MEDIA_TYPE="application/octet-stream";
+/**
+ * A `levelsOf` entry (#995): the levels GLB externalized as usual, then split where LOD0's ends. Its leading
+ * bufferViews and the leading bytes of its .bin must be exactly LOD0's (src/gltf-index-levels.ts appends the level
+ * index views after LOD0's buffer), so buffer 0 becomes LOD0's resource itself and the rest a resource of its own.
+ */
+function shareLod0Resource(levels:ExternalizedGlb,lod0:ExternalizedGlb,location:string):ExternalizedGlb {
+  const json=JSON.parse(levels.gltf.toString("utf8")) as GltfJson,lod0Json=JSON.parse(lod0.gltf.toString("utf8")) as GltfJson;
+  const bin=(files:ExternalizedGlb["files"],uri:string|undefined)=>files.find(file=>file.uri===uri);
+  const lod0Bin=bin(lod0.files,lod0Json.buffers?.[0]?.uri),levelsBin=bin(levels.files,json.buffers?.[0]?.uri);
+  const lod0Views:GltfJson[]=lod0Json.bufferViews ?? [],views:GltfJson[]=json.bufferViews ?? [];
+  if(!lod0Bin || !levelsBin || json.buffers.length!==1 || lod0Json.buffers.length!==1) throw new Error(`${location}: levelsOf needs one buffer in LOD0 and in the levels`);
+  if(views.length<=lod0Views.length || canonicalJson(views.slice(0,lod0Views.length))!==canonicalJson(lod0Views)
+    || !levelsBin.bytes.subarray(0,lod0Bin.byteLength).equals(lod0Bin.bytes)) throw new Error(`${location}: the levels GLB does not start with LOD0's bufferViews and buffer`);
+  const tailStart=Math.min(...views.slice(lod0Views.length).map(view=>view.byteOffset ?? 0));
+  if(tailStart<lod0Bin.byteLength) throw new Error(`${location}: a level bufferView overlaps LOD0's buffer`);
+  const tail=levelsBin.bytes.subarray(tailStart),sha256=sha256Bytes(tail),filePath=gltfResourcePath(sha256,BIN_MEDIA_TYPE),uri=`${RESOURCE_URI_PREFIX}${filePath}`;
+  json.buffers=[{...lod0Json.buffers[0]},{byteLength:tail.byteLength,uri}];
+  json.bufferViews=views.map((view,index)=>{
+    if(index<lod0Views.length) return view;
+    const {byteOffset=0,...rest}=view,offset=byteOffset-tailStart;
+    return {...rest,buffer:1,...(offset?{byteOffset:offset}:{})};
+  });
+  const files=[...levels.files.filter(file=>file!==levelsBin),lod0Bin,{uri,path:filePath,sha256,byteLength:tail.byteLength,mediaType:BIN_MEDIA_TYPE,bytes:Buffer.from(tail)}];
+  return {gltf:Buffer.from(`${canonicalJson(json)}\n`),files:[...new Map(files.map(file=>[file.path,file])).values()].sort((a,b)=>compareCodeUnitStrings(a.path,b.path))};
+}
 /** Source GLB admission: the scene.import.gltf@2 loader, validator and weight-sum policy with the profile's warnings. */
 async function checkSourceGlb(source:AssetRef,bytes:Buffer,location:string) {
   if(source.kind!=="scene" || source.mediaType!=="model/gltf-binary") throw new Error(`${location} must be a scene/model/gltf-binary AssetRef`);
@@ -150,7 +184,7 @@ export async function prepareGltfResources(root:string,p:GltfResourcesBundlePara
     if(source.byteLength<1 || source.byteLength>MAX_ASSET_BYTES) throw new Error("bundle asset exceeds 64 MiB byte budget");
     const attachments=(selection.attachments ?? []).map(({name})=>{const ref=attachmentRefs[cursor++]!;return {name,source:ref,path:attachmentPath(ref)};})
       .sort((a,b)=>compareCodeUnitStrings(a.name,b.name));
-    return {key:selection.key,variant:selection.variant,source,attachments};
+    return {key:selection.key,variant:selection.variant,levelsOf:selection.levelsOf,source,attachments};
   }).sort(compareEntries);
   // Every declared dependency is read and checked before any export-file lookup.
   const blobs=new Map<string,PreparedGltfFile>(),sources=new Map<string,Buffer>();
@@ -158,11 +192,17 @@ export async function prepareGltfResources(root:string,p:GltfResourcesBundlePara
     signal?.throwIfAborted();const cached=sources.get(canonicalJson(ref));if(cached) return cached;
     const bytes=await resolveAssetObject(root,ref);signal?.throwIfAborted();sources.set(canonicalJson(ref),bytes);return bytes;
   };
-  const assets:GltfResourcesBundleEntry[]=[];
+  const assets:GltfResourcesBundleEntry[]=[],externalized=new Map<string,ExternalizedGlb>();
+  const externalize=async(entry:typeof selected[number])=>{
+    const pair=`${entry.key}/${entry.variant}`;
+    if(!externalized.has(pair)) externalized.set(pair,externalizeGlb(await read(entry.source),`gltf-resources bundle '${pair}'`));
+    return externalized.get(pair)!;
+  };
   for(const entry of selected) {
     const location=`gltf-resources bundle '${entry.key}/${entry.variant}'`;
     const document=await checkSourceGlb(entry.source,await read(entry.source),location);
-    const {gltf,files}=externalizeGlb(await read(entry.source),location);
+    const lod0=entry.levelsOf===undefined ? undefined : selected.find(other=>other.key===entry.key && other.variant===entry.levelsOf)!;
+    const {gltf,files}=lod0 ? shareLod0Resource(await externalize(entry),await externalize(lod0),location) : await externalize(entry);
     await checkExportedGltf(gltf,new Map(files.map(file=>[file.uri,file.bytes])),`${location} exported glTF`);
     const pathName=scenePath(entry.key,entry.variant);blobs.set(pathName,{bytes:gltf});
     for(const file of files) blobs.set(file.path,{bytes:file.bytes});
@@ -179,7 +219,10 @@ export async function prepareGltfResources(root:string,p:GltfResourcesBundlePara
   const manifest:GltfResourcesBundleManifest={schemaVersion:4,profile:GLTF_RESOURCES_BUNDLE_PROFILE,policy:gltfResourcesPolicy(),assets};
   const bytes=Buffer.from(`${canonicalJson(manifest)}\n`);parseGltfResourcesBundleManifest(bytes);
   const build=createAssetOperationBuildIdentity({operation:GLTF_RESOURCES_BUNDLE_OPERATION,
-    parameters:{profile:p.profile,assets:assets.map(({key,variant,attachments})=>({key,variant,attachments:attachments.map(({name})=>({name}))}))},
+    parameters:{profile:p.profile,assets:assets.map(({key,variant,attachments})=>{
+      const levelsOf=selected.find(entry=>entry.key===key && entry.variant===variant)!.levelsOf;
+      return {key,variant,attachments:attachments.map(({name})=>({name})),...(levelsOf!==undefined ? {levelsOf} : {})};
+    })},
     inputs:{assets:assets.map(entry=>entry.source),attachments:assets.flatMap(entry=>entry.attachments.map(a=>a.source))},
     implementation:{id:"builtin.asset.bundle",version:"4",profile:p.profile,algorithm:"glb-to-gltf-hash-addressed-resources-v1",
       policy:{...gltfResourcesPolicy(),supersededValidatorCodes:[...PRODUCTION_SUPERSEDED_VALIDATOR_CODES],weightSums:GLTF_WEIGHT_SUM_POLICY},

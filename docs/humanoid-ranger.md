@@ -360,6 +360,7 @@ The strokes are authored **upright**, with the body along +Y and facing +Z. Over
 - **Contact:** at `releaseSeconds`.
 - **Socket change:** the crossbow sockets turned 180° about the stock (`docs/humanoid-sockets.md`): the top of the stock now faces the fingertips, so the forearm hangs under it and the elbow drops at the shoulder.
 - **Review:** reviewed in the live Blender on the male `outfit.redbrand` (then a Ranger variant, now the [Redbrand faction kit](redbrand-kit.md)'s figure) with the crossbow on `hand_r.crossbow` and an arrow standing in for the bolt on `hand_r.arrow` (no grip poses applied; the Redbrand wears no quiver, so the bolt comes from where `back.quiver` would be).
+- **Joint limits (#918):** the arms are solved inside the [joint limits](humanoid-joint-limits.md#arms-solved-inside-the-limits-918) by the same arm block as the strikes, and the crossbow never turns in the hand (the crank's handle may). For the wrists to hold it, the reload cants the crossbow: muzzle down for the crank it is turned 45° further left and canted 30° back, and level at the waist 30° further left and canted 60° on to its right side, so the left hand cradles the fore-stock and the right lays the bolt in from above; the bolt is laid turned 150° about its shaft and on a frame, so `reloadedSeconds` is 1.333 s (was 1.344) and the bolt lies in the groove there. The aim, the fire and the start and end of the reload still need the right wrist up to 10° past its range (the butt in the shoulder and the groove under the eye leave it no other way), which the build's limiting takes.
 
 ### Casting, staff and mace clips (#420)
 
@@ -608,7 +609,7 @@ The same recipe ([`adapters/blender/strike_clips.py`](../adapters/blender/strike
 | Bow | `Bow_Draw_Weapon`, `Bow_Stow` 0.7 s | `hand_l.bow` | `back.bow.stowed` | 0.267 / 0.433 s | `Bow_Idle_Loop` (#736) | `Bow_Guard_Loop` (#738) |
 | Unarmed | — | — | — | — | `Unarmed_Idle_Loop` | `Unarmed_Guard_Loop` |
 
-- **Draw:** the hand reaches the stow socket open, closes on the item there (`swapSeconds`: the game moves the item from the stow socket to the hand socket on this frame), pulls it clear (0.62 m for the sword, 0.36 m for the mace, 0.26 m for the dagger, 0.16 m off the back) and brings it into the family's idle pose, which it holds for the last frames. The hip draws cross the sword over to the left hip and take the mace and dagger from the right; the back draws reach over the right shoulder (the bow over the left), lift the item off the back, carry it above the shoulder and bring it down in front, where the second hand joins the shaft. The sword's left hand ends in the shield guard, the mace's in a fist, the dagger's in the #418 off-hand guard.
+- **Draw:** the hand reaches the stow socket open, closes on the item there (`swapSeconds`: the game moves the item from the stow socket to the hand socket on this frame), pulls it clear (0.62 m for the sword, 0.36 m for the mace, 0.26 m for the dagger, 0.16 m off the back for the bow and #988 0.32 m for the staff, spear and maul) and brings it into the family's idle pose, which it holds for the last frames. #988: the staff, spear and maul draws and sheathes solve their arms inside the [joint limits](humanoid-joint-limits.md#the-trunk-988) with the strikes' arm block and keep the right arm out of the trunk; the build had only clamped them, which swung the right elbow up to 11 cm into the chest and moved the hand up to 23 cm off the stow socket at the swap. The hip draws cross the sword over to the left hip and take the mace and dagger from the right; the back draws reach over the right shoulder (the bow over the left), lift the item off the back, carry it above the shoulder and bring it down in front, where the second hand joins the shaft. The sword's left hand ends in the shield guard, the mace's in a fist, the dagger's in the #418 off-hand guard.
 - **Sheathe:** the reverse, from the idle pose: the item lined up over its socket, pushed home (`swapSeconds`: the game moves the item from the hand to the stow socket) and let go, the arm back in the idle's.
 - **`ready` object:** `family`, `kind` (`draw`, `sheathe`, `idle`, `guard`), `socket` (the hand socket that holds the item), and on draws and sheathes `item` (where the family has one), `stowSocket`, `swapSeconds`, `swapGapMeters` (how far the hand socket's origin still is from the stow socket's at the swap: at most 4 cm, the sword's sheathe; the others 2.3 cm or less) and `endsIn`/`startsIn` (`<family>.ready`, the role of the pose the draw ends in and the sheathe starts from).
 - **Roles:** `<family>.draw` (the bow's `bow.draw-weapon`, since `bow.draw` is the string draw), `<family>.sheathe`, `<family>.ready` for the combat idles (as `sword.ready`) and `<family>.guard`.
@@ -754,7 +755,7 @@ Both figures are rolling releases that CI builds (#399): merging a change to the
 
 - `base`: the library's idle, gaits, sword and shield idles, death, jumps, crouch, roll, climb and slide, plus the authored `gait` (back, strafe, start, stop and turn) and `grips` families;
 - `combat`: the library's sword, shield, hit and spell clips;
-- every other authored family under its own id: `bow`, `swim`, `hit`, `traversal`, `sword`, `dagger`, `bow-upper`, `crossbow`, `cast`, `social` (the emotes), `chores`, `posts`, `gather`, `raid`, `strike` (with the reactions and deaths), `ready`, `defend`, `move` and `work` (#767), `ride` (#769), `guard` and `signal` (#773), and `tinker` (#775).
+- every other authored family under its own id: `bow`, `swim`, `hit`, `traversal`, `sword`, `dagger`, `bow-upper`, `crossbow`, `cast`, `social` (the emotes), `chores`, `posts`, `gather`, `raid`, `strike` (with the reactions and deaths), `ready`, `defend`, `move` and `work` (#767), `ride` (#769), `guard` and `signal` (#773), `tinker` (#775), and `arc` (#1062, the arcade-cleave sword strikes, [combat-animation-standard.md](combat-animation-standard.md#arcade-cleave-1062)), last so no earlier clip moves.
 
 The index (`humanoid-ranger-<figure>.index.json`) lists the files under `clips.families`, with each family's bytes and each clip's name and duration ([release-downloads.md](release-downloads.md)). Every clip is in exactly one family, or the pack fails. A family file over 1 MB (`RANGER_CLIP_FAMILY_LIMIT_MB` in [`build-ranger-release.ts`](../scripts/build-ranger-release.ts)) also fails the build. That limit replaces raising one clip budget with every batch: a family that outgrows it splits into two. Sizes on 2026-11-17 (male; female within 1.2%), 3.52 MB together against 3.78 MB for the combined file:
 
@@ -798,14 +799,15 @@ To build locally:
 ```sh
 git clone https://github.com/moritzbrantner/3d-lab <checkout>
 git -C <checkout> checkout 4e69c0f64177d3babdf0ea991a631c62f577e684   # the stability/processors.json pin
+cat stability/processor-cargo-patch.toml >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"   # its serde 1.0.229 was yanked
 cargo fetch --manifest-path <checkout>/examples/asset-tooling-animation-adapter/Cargo.toml
 git lfs pull   # the humanoid members under assets/canonical/
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-ranger-character.ts --processor-checkout <absolute checkout> --out <directory> [--figure male|female]
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-ranger-character.ts --processor-checkout <absolute checkout> --out <directory> [--figure male|female]
 # or the whole release, downloads included:
 ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB=<absolute checkout> ASSET_TOOLING_KTX=<ktx CLI> bun scripts/build-ranger-release.ts --out <directory> --figure male
 ```
 
-The equipment, armour and authored clips run through `external.blender.script@1`, so the build needs Blender 5.2.2. `ASSET_TOOLING_BLENDER` names it, otherwise `blender` on `PATH` is used. Blender installed as a snap can only read and write under `$HOME`, so set `TMPDIR` to a directory there. The image codec also needs `ffmpeg` and `ffprobe`.
+The equipment, armour and authored clips run through `external.blender.script@1`, so the build needs Blender. `ASSET_TOOLING_BLENDER` names it, otherwise `blender` on `PATH` is used. Blender installed as a snap can only read and write under `$HOME`, so set `TMPDIR` to a directory there. The image codec also needs `ffmpeg` and `ffprobe`.
 
 The independent Blender-bound groups (the outfit kits, the pack and hand-modelled hairstyles, and the weapon, archery and headwear items) run through a bounded pool (#427). `ASSET_TOOLING_JOBS` sets how many steps run at once; the default is one less than `os.availableParallelism()`. Each step has its own workspace, and the results are added in their declared order, so the tar is the same at any job count. Every log line starts with the elapsed build time (`[mmm:ss]`), so a log is a step profile.
 
@@ -1035,7 +1037,7 @@ A consumer that needs a fixed input keeps its own copy of the tar. Adopting a ne
 - `test/male-variety.test.ts` checks the age, build, height, tone, hairstyle and beard tables against the Blender recipes, the descriptor sections and the transfer that appends the variety targets after the face targets.
 - `test/blender/recipes/face-variants.test.ts` checks the option table against the Blender recipe and the morph-target transfer. With `BLENDER_TESTS=1`, `ASSET_TOOLING_BLENDER` and hydrated LFS, it authors the keys on the real male and female head parts, checks that every key visibly moves the head and leaves the cranium, ears and neck still, and composes the result onto the outfit with the targets intact.
 
-  The full run skips unless the Git LFS payloads are hydrated, `ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB` names the pinned checkout and `ASSET_TOOLING_BLENDER` names Blender 5.2.2.
+  The full run skips unless the Git LFS payloads are hydrated, `ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB` names the pinned checkout and `ASSET_TOOLING_BLENDER` names a Blender.
 
 ## Visual check of the v2 clips
 

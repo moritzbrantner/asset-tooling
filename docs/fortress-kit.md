@@ -3,7 +3,7 @@
 The fortress kit (#445, pass 2 #459) is the authored art for the shared Battle Royale fortress ([battle-royale #31](https://github.com/moenarch-games/battle-royale/issues/31)), which MMORPG draws as graybox today ([mmorpg #552](https://github.com/moenarch-games/mmorpg/issues/552)). `battle_royale_core::arena` stays the only definition of the geometry. Every piece of this kit dresses one of its collider boxes, ramp wedges or lift pillars, built in that box's frame at its size.
 
 - Recipe: [`adapters/blender/fortress.py`](../adapters/blender/fortress.py), one run per piece and level of detail.
-- Build: `ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-fortress-kit.ts --out <directory>` (snap Blender: `TMPDIR` under `$HOME`). It reads the hydrated CC0 textures from `assets/canonical/`.
+- Build: `ASSET_TOOLING_BLENDER=<blender> bun scripts/build-fortress-kit.ts --out <directory>` (snap Blender: `TMPDIR` under `$HOME`). It reads the hydrated CC0 textures from `assets/canonical/`.
 - Release: the rolling `fortress-kit` GitHub release (`fortress.kit.tar` and `export.ref.json`), published by CI when the recipe or build changes.
 - Fitted to: `moenarch-games/battle-royale` at `d633da2`. The build's layout table is a transcription of `arena.rs`; `bun scripts/build-fortress-kit.ts --pieces` prints it, and it matched all 97 bodies of the real `arena::content()` (ids, centres, half extents and ramp rises) when the kit was made.
 

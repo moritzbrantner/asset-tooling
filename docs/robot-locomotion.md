@@ -9,7 +9,7 @@ It is a reproducible Blender recipe, [`adapters/blender/robot_locomotion.py`](..
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-robot-locomotion.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-robot-locomotion.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-robot-locomotion.ts`](../scripts/build-robot-locomotion.ts) runs the recipe once per part, variant and level, drops animation channels that never move, adds tangents and `COLOR_0`, writes the descriptor and encodes the shared atlas to KTX2. The recipe declares `combat_robot.py` and `kit_common.py` as its Python inputs. It needs KTX-Software's `ktx` CLI, but no network, GPU or LFS payloads, and takes about a minute.
@@ -95,7 +95,7 @@ No catalogued CC0 source has a socket-grid wheel or track: the Quaternius *Sci-F
 Review images are in [`review/shooter-robot-locomotion/`](../review/shooter-robot-locomotion/), rendered by [`scripts/review-robot-locomotion.py`](../scripts/review-robot-locomotion.py) in EEVEE from the three kits' recipes and a build's `descriptor.json`:
 
 ```sh
-<blender 5.2.2> -b --factory-startup -P scripts/review-robot-locomotion.py -- --descriptor <build>/descriptor.json --out review/shooter-robot-locomotion
+<blender> -b --factory-startup -P scripts/review-robot-locomotion.py -- --descriptor <build>/descriptor.json --out review/shooter-robot-locomotion
 ```
 
 Unless noted, at third-person gameplay scale: 3.6 m from the build, the eye 1.7 m up, a 60° vertical field of view.

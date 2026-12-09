@@ -10,7 +10,7 @@ function h(tag: string, attrs: Record<string, string> = {}, ...children: Child[]
   el.append(...children.map((c) => (typeof c === "number" ? String(c) : c)));
   return el;
 }
-const BASIS: Record<string, string> = { measured: "measured", estimated: "estimated", "not measured here": "not measured here" };
+const BASIS: Record<string, string> = { measured: "measured", estimated: "estimated", declared: "declared", "not measured here": "not measured here" };
 const badge = (basis: string) => h("span", { class: `basis basis-${basis.split(" ")[0]}` }, BASIS[basis] ?? basis);
 const ok = (pass: boolean) => h("span", { class: pass ? "ok" : "bad" }, pass ? "✓" : "✗");
 const kib = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(2)} MiB` : `${(bytes / 1024).toFixed(1)} KiB`;
@@ -39,6 +39,13 @@ export function renderEvidence(container: HTMLElement, e: MaterialEvidence, ktx2
       ["not opaque", n.translucent, ok(n.translucent === 0)],
       ["Y axis from height", `${n.yAxis.fromHeight} (declared +Y; r x ${n.yAxis.correlationX}, y ${n.yAxis.correlationY})`, ok(n.yAxis.fromHeight !== "negative")],
     ])),
+    section("Mean slope", "measured", h("p", { class: "hint" }, e.meanSlope.method),
+      table(["mean normal", "mean slope", "|slope| (≤ tolerance)", ""], [[e.meanSlope.meanNormal.join(", "), e.meanSlope.meanSlope.join(", "), `${e.meanSlope.magnitude} (≤ ${e.meanSlope.tolerance})`, ok(e.meanSlope.pass)]])),
+    section("Class and sampling", "declared", h("p", { class: "hint" }, `From the ${e.declaration.source}; render-engine#263 reads it from the kit descriptor.`),
+      table(["class", "sampling", "layout", ""], [[e.declaration.class, Object.entries(e.declaration.sampling).map(([k, v]) => `${k} ${v}`).join(", "),
+        e.declaration.layout ? `${e.declaration.layout.bond} ${e.declaration.layout.elementsPerTile.join("×")} per tile` : "–", h("span", { title: e.declaration.check.problems.join("; ") }, ok(e.declaration.check.pass))]])),
+    section("Self-similarity τ", "measured", h("p", { class: "hint" }, e.selfSimilarity.method),
+      table(["τ", "median best NCC", "analysis", ""], [[e.selfSimilarity.tau, e.selfSimilarity.medianMaximum, `${e.selfSimilarity.analysisSize} px, ${e.selfSimilarity.probes} patches of ${e.selfSimilarity.patch} px`, "recorded"]])),
     section("Mip seams", "measured", h("p", { class: "hint" }, `2×2 box chain of each consumer texture at its shipped size; levels under ${MIP_SEAM_ASSESSED}² shown without a verdict. The encoder's own chain: CLI with --ktx2 --evidence.`),
       table(["texture", "levels", "worst seam / interior", ""], mips.map(([c, m]) => {
         const judged = m.levels.filter((l) => l.assessed), worst = judged.flatMap((l) => [l.u, l.v]).reduce((a, b) => (b.seam - b.interiorMax > a.seam - a.interiorMax ? b : a), judged[0]!.u);

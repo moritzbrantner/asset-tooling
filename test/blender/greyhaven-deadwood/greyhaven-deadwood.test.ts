@@ -1,7 +1,7 @@
 // Greyhaven deadwood (docs/greyhaven-deadwood.md, #573): the recipe builds a verified gltf-resources-v1 bundle of fallen
 // logs, stumps, a root plate and branches on one opaque atlas, with LODs that at least halve, distance switch points
 // scaled by size, closed collision meshes on the solid pieces and none on the walk-through branches. The build skips
-// unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the hydrated bark, moss and soil scans (suite.json).
+// unless ASSET_TOOLING_BLENDER names a Blender; it needs the hydrated bark, moss and soil scans (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -26,7 +26,7 @@ test("the deadwood spec runs the packaged recipe for exactly one piece and level
 });
 
 test("the recipe builds a verified kit on one opaque atlas within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-deadwood-"));
   try {

@@ -41,6 +41,23 @@ export const BODY_CAPSULES: readonly { part: string; from: string; to: string; r
   { part: "thigh_l", from: "thigh_l", to: "calf_l", radius: .075 },
   { part: "thigh_r", from: "thigh_r", to: "calf_r", radius: .075 },
 ];
+/**
+ * #988: the trunk an arm must stay out of, as mmorpg's hurt skeleton draws it (mmorpg#1718): the abdomen from the pelvis
+ * to `spine_03` and the chest from there to the neck, each as thick as three quarters of the vertices its bones carry lie
+ * from it (the male Ranger in its idle: 14.1 and 13.1 cm). An arm is its bones' axes from joint to joint.
+ */
+export const TRUNK_CAPSULES: readonly { part: string; from: string; to: string; radius: number }[] = [
+  { part: "abdomen", from: "pelvis", to: "spine_03", radius: .141 },
+  { part: "chest", from: "spine_03", to: "neck_01", radius: .131 },
+];
+export const ARM_SEGMENTS: Readonly<Record<"l" | "r", readonly { part: string; from: string; to: string }[]>> = {
+  l: [{ part: "upper arm", from: "upperarm_l", to: "lowerarm_l" }, { part: "forearm", from: "lowerarm_l", to: "hand_l" }],
+  r: [{ part: "upper arm", from: "upperarm_r", to: "lowerarm_r" }, { part: "forearm", from: "lowerarm_r", to: "hand_r" }],
+};
+/** How deep an arm's axis may reach into the trunk (#988): 5 mm, the capsules being approximate (as `CLEARANCE_TOLERANCE`). */
+export const ARM_TRUNK_TOLERANCE = .005;
+/** How far an arm's axis is from the trunk at its deepest (negative: clear of it), where and when. */
+export type ArmReport = { deepestMeters: number; seconds: number; share: number; part: string; trunk: string; ok: boolean };
 /** How far from a hand's joint the held item may touch the body: the hand holds it there. */
 export const GRIP_TOLERANCE = .1;
 /** How deep the weapon may sink into a body capsule (the capsules are approximate). */
@@ -285,6 +302,45 @@ export function checkCombatClip(document: Document, entry: CombatClipEntry, sock
     };
   }
   return report;
+}
+
+/** The closest two segments `a`-`b` and `c`-`d` come (clamped closest points). */
+function segmentsDistance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+  const u = sub(b, a), w = sub(d, c), r = sub(a, c);
+  const uu = dot(u, u), ww = dot(w, w), uw = dot(u, w), ur = dot(u, r), wr = dot(w, r);
+  const denominator = uu * ww - uw * uw;
+  let s = denominator > 1e-12 ? Math.max(0, Math.min(1, (uw * wr - ww * ur) / denominator)) : 0;
+  let t = ww > 1e-12 ? (uw * s + wr) / ww : 0;
+  if (t < 0 || t > 1) {
+    t = Math.max(0, Math.min(1, t));
+    s = uu > 1e-12 ? Math.max(0, Math.min(1, (uw * t - ur) / uu)) : 0;
+  }
+  return length(sub([a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s], [c[0] + w[0] * t, c[1] + w[1] * t, c[2] + w[2] * t]));
+}
+
+/**
+ * #988: how deep the `side` arm of clip `name` reaches into the trunk (`TRUNK_CAPSULES`): at its deepest over the clip,
+ * sampled `substeps` times a frame, the upper arm's or forearm's axis less the capsule's radius. The joints the clip does
+ * not key stand in `base`'s first pose (the idle an upper-body clip is layered over), as `checkCombatClip` samples.
+ */
+export function checkArmClearance(document: Document, name: string, { side = "r", rate = 30, base = "Idle_Loop", substeps = CLEARANCE_SUBSTEPS }:
+  { side?: "l" | "r"; rate?: number; base?: string; substeps?: number } = {}): ArmReport {
+  const animations = document.getRoot().listAnimations();
+  const animation = animations.find((candidate) => candidate.getName() === name);
+  if (!animation) throw new Error(`${name}: no such clip`);
+  const { seconds, worlds } = samplePoses(document, animation, rate * substeps, animations.find((candidate) => candidate.getName() === base));
+  const last = seconds[seconds.length - 1] || 1;
+  let worst: ArmReport | undefined;
+  worlds.forEach((joints, sample) => {
+    const at = (joint: string) => position(joints.get(joint)!);
+    for (const arm of ARM_SEGMENTS[side]) for (const trunk of TRUNK_CAPSULES) {
+      const depth = trunk.radius - segmentsDistance(at(arm.from), at(arm.to), at(trunk.from), at(trunk.to));
+      if (!worst || depth > worst.deepestMeters) {
+        worst = { deepestMeters: depth, seconds: seconds[sample]!, share: round(seconds[sample]! / last, 2), part: arm.part, trunk: trunk.part, ok: false };
+      }
+    }
+  });
+  return { ...worst!, deepestMeters: round(worst!.deepestMeters), ok: worst!.deepestMeters <= ARM_TRUNK_TOLERANCE };
 }
 
 /** What a check needs from a strike clip's weapon: the item, its socket and the point that strikes, by role family. */

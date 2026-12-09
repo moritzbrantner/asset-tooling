@@ -24,7 +24,9 @@ type TextureParameters =
   | {kind:"texture";value:TileableHeightParameters & {mode:"grayscale"|"rgb"}}
   | {kind:"height";value:TileableHeightParameters}
   | {kind:"normal";value:NormalFromHeightParameters};
-const VERSION = "1";
+// Version 2 (#955): the noise lattices hash with hash-kernels v1 (src/hash-lattice.ts) and the normal is the one
+// normal-from-height kernel's, +Y up the image as glTF expects. Version 1 (FNV-1a lattices, a -Y integer normal) is gone.
+const VERSION = "2";
 const MAX_DIMENSION = 4096;
 const MAX_GRID = 256;
 const MAX_STRENGTH = 1024;
@@ -50,7 +52,7 @@ const OPERATION_REGISTRY = createAssetOperationRegistry([
     version: VERSION,
     label: "Generate tileable noise texture",
     description:
-      "Generate seeded periodic bilinear value noise as canonical grayscale or RGB RGBA8 texture bytes.",
+      "Generate seeded periodic bilinear value noise, its lattice hashed by hash-kernels v1, as canonical grayscale or RGB RGBA8 texture bytes.",
     category: "procedural.texture",
     inputs: [],
     outputs: [imageOutput],
@@ -74,7 +76,7 @@ const OPERATION_REGISTRY = createAssetOperationRegistry([
     version: VERSION,
     label: "Generate tileable height map",
     description:
-      "Generate seeded periodic bilinear value noise as an opaque grayscale canonical RGBA8 height field.",
+      "Generate seeded periodic bilinear value noise, its lattice hashed by hash-kernels v1, as an opaque grayscale canonical RGBA8 height field.",
     category: "procedural.height",
     inputs: [],
     outputs: [imageOutput],
@@ -97,7 +99,7 @@ const OPERATION_REGISTRY = createAssetOperationRegistry([
     version: VERSION,
     label: "Derive normal map from height",
     description:
-      "Derive a deterministic tangent-space XYZ UNORM8 normal map from Q8 Rec.709 luma using central differences.",
+      "Derive a deterministic tangent-space XYZ UNORM8 normal map, +Y up the image as glTF expects, from Q8 Rec.709 luma using central differences.",
     category: "texture.normal",
     inputs: [heightInput],
     outputs: [imageOutput],
@@ -227,9 +229,9 @@ function assertRoot(root: string) {
 
 function algorithm(operation: Descriptor) {
   const algorithms: Record<string,string> = {
-    "image.procedural.texture.tileable-noise": "periodic-integer-bilinear-value-noise-v1",
-    "image.procedural.height.tileable-noise": "periodic-integer-bilinear-height-v1",
-    "image.normal.from-height": "q8-luma-central-difference-integer-normal-v1",
+    "image.procedural.texture.tileable-noise": "hash-kernels-v1-periodic-integer-bilinear-value-noise-v2",
+    "image.procedural.height.tileable-noise": "hash-kernels-v1-periodic-integer-bilinear-height-v2",
+    "image.normal.from-height": "q8-luma-central-difference-gltf-normal-v2",
   };
   const result=algorithms[operation.id];
   if (!result) throw new Error(`unsupported texture algorithm ${operation.id}`);

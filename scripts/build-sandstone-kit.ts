@@ -1,6 +1,6 @@
 // Build the red sandstone building kit bundle for mmorpg (docs/sandstone-kit.md): the hand-authored geometry
 // assets/authored/sandstone-kit.blend, dressed with the textures of adapters/blender/sandstone.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-sandstone-kit.ts [--atlas 2048|1024] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-sandstone-kit.ts [--atlas 2048|1024] --out <directory>
 // Each module is one external.blender.script@1 run, imported through scene.import.gltf@2; every texture then ships as
 // KTX2. The sandstone-kit-descriptor-v1 attachment combines the observations stored on the authored modules, the
 // recipe's compositions and bounds measured on the imported GLBs. <directory> becomes the object-store root; the

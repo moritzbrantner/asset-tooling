@@ -1,5 +1,5 @@
 // Build the Greyhaven gatherables kit (docs/gatherables.md, #762) from the scripted recipe adapters/blender/gatherables.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-gatherables.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-gatherables.ts [--textures full|half] --out <directory>
 // Each piece's level is one external.blender.script@1 run, imported through scene.import.gltf@2, all on one atlas. The items'
 // level-0 runs also render their inventory icons, which ship as the gatherables-icons attachment. <directory> becomes the
 // object-store root; the bundle is exported to <directory>/bundle and packed to <directory>/gatherables.kit.tar.

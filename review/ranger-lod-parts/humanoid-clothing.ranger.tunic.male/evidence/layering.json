@@ -1,0 +1,187 @@
+{
+  "coverRadiusM": 0.05,
+  "inner": {
+    "part": "humanoid.body.male",
+    "regions": [
+      "Eyebrows",
+      "Eyes",
+      "SuperHero_Male",
+      "body.neck",
+      "body.hips",
+      "body.hands",
+      "body.thighs",
+      "body.shins",
+      "body.feet"
+    ]
+  },
+  "maxPokePx": 0.5,
+  "method": "Inner points LOD0 hides: inner LOD0 vertices behind (against the face normal of) the nearest outer LOD0 triangle within the cover radius, away from its open borders. At each level pair, those vertices the inner level still draws and the centroids of its triangles whose corners are all hidden are judged along the outer LOD0 normal where they project: the outer level's surface is where that line crosses it nearest to where it crosses LOD0, and a point more than the tolerance in front of that crossing (beyond how far in front of LOD0 it already was) pokes through. Points beside a hem, or whose line meets the level more than the cover radius from LOD0's crossing, are counted as unjudged. Over every gameplay pose and the idle pose under each extreme build. Pixels on the 50° camera at 1080p at the switch distance of the coarser level (LOD0 with LOD0: the 3.5 m near camera).",
+  "outer": {
+    "hides": [
+      "body.forearms",
+      "body.torso",
+      "body.upperarms"
+    ],
+    "part": "humanoid-clothing.ranger.tunic.male"
+  },
+  "pairs": [
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 0,
+      "judgedAtM": 3.5,
+      "maxPokeM": 0,
+      "maxPokePx": 0,
+      "outerLevel": 0,
+      "poked": 0,
+      "samples": 7667,
+      "unjudged": 19,
+      "worstPoint": null,
+      "worstSample": null
+    },
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 0,
+      "judgedAtM": 15,
+      "maxPokeM": 0.003759,
+      "maxPokePx": 0.29,
+      "outerLevel": 1,
+      "poked": 47,
+      "samples": 7667,
+      "unjudged": 20,
+      "worstPoint": [
+        -0.0647,
+        1.5721,
+        -0.0649
+      ],
+      "worstSample": "bow-aim"
+    },
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 0,
+      "judgedAtM": 35,
+      "maxPokeM": 0.02716,
+      "maxPokePx": 0.9,
+      "outerLevel": 2,
+      "poked": 824,
+      "samples": 7667,
+      "unjudged": 26,
+      "worstPoint": [
+        -0.0893,
+        1.5543,
+        0.6135
+      ],
+      "worstSample": "bow-aim"
+    },
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 1,
+      "judgedAtM": 15,
+      "maxPokeM": 0,
+      "maxPokePx": 0,
+      "outerLevel": 0,
+      "poked": 0,
+      "samples": 4533,
+      "unjudged": 7,
+      "worstPoint": null,
+      "worstSample": null
+    },
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 1,
+      "judgedAtM": 15,
+      "maxPokeM": 0.003575,
+      "maxPokePx": 0.28,
+      "outerLevel": 1,
+      "poked": 28,
+      "samples": 4533,
+      "unjudged": 7,
+      "worstPoint": [
+        -0.1365,
+        1.0112,
+        -0.0226
+      ],
+      "worstSample": "run"
+    },
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 1,
+      "judgedAtM": 35,
+      "maxPokeM": 0.02716,
+      "maxPokePx": 0.9,
+      "outerLevel": 2,
+      "poked": 509,
+      "samples": 4533,
+      "unjudged": 9,
+      "worstPoint": [
+        -0.0893,
+        1.5543,
+        0.6135
+      ],
+      "worstSample": "bow-aim"
+    },
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 2,
+      "judgedAtM": 35,
+      "maxPokeM": 0,
+      "maxPokePx": 0,
+      "outerLevel": 0,
+      "poked": 0,
+      "samples": 2508,
+      "unjudged": 4,
+      "worstPoint": null,
+      "worstSample": null
+    },
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 2,
+      "judgedAtM": 35,
+      "maxPokeM": 0.003575,
+      "maxPokePx": 0.12,
+      "outerLevel": 1,
+      "poked": 22,
+      "samples": 2508,
+      "unjudged": 4,
+      "worstPoint": [
+        -0.1365,
+        1.0112,
+        -0.0226
+      ],
+      "worstSample": "run"
+    },
+    {
+      "coveredVertices": 1070,
+      "innerLevel": 2,
+      "judgedAtM": 35,
+      "maxPokeM": 0.02716,
+      "maxPokePx": 0.9,
+      "outerLevel": 2,
+      "poked": 224,
+      "samples": 2508,
+      "unjudged": 6,
+      "worstPoint": [
+        -0.0893,
+        1.5543,
+        0.6135
+      ],
+      "worstSample": "bow-aim"
+    }
+  ],
+  "refinement": {
+    "lockedVertices": 253,
+    "rounds": 5,
+    "stoppedByRatio": true
+  },
+  "samples": [
+    "idle",
+    "walk",
+    "run",
+    "strike",
+    "contact",
+    "bow-aim",
+    "idle+build.heavy",
+    "idle+build.lean"
+  ],
+  "schema": "asset-tooling-lod-layering-v1",
+  "toleranceM": 0.0005
+}

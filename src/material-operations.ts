@@ -22,6 +22,8 @@ type Invocation = {parameters?:unknown;inputs?:unknown};
 export type TextureEntry = {sha256:string;byteLength:number;mediaType:string;width:number;height:number};
 export type MaterialTextureKey = "baseColor"|"normal"|"orm";
 const VERSION = "1";
+// material.pbr.bundle version 2 (#955): normals are +Y up the image (glTF) only; version 1 also took a -Y normal.
+const BUNDLE_VERSION = "2";
 export const PBR_MATERIAL_MEDIA_TYPE = "application/vnd.asset-tooling.pbr-material+json";
 const ORM_PORTS = ["ambient-occlusion", "roughness", "metallic"];
 const MATERIAL_TEXTURE_KEYS:Record<string,MaterialTextureKey> = {
@@ -66,7 +68,7 @@ const REGISTRY = createAssetOperationRegistry([
   {
     schemaVersion: 1,
     id: "material.pbr.bundle",
-    version: VERSION,
+    version: BUNDLE_VERSION,
     label: "Assemble PBR material bundle",
     description:
       "Assemble typed base-color, tangent-space normal, and packed ORM texture references into one canonical content-addressed PBR material asset.",
@@ -88,14 +90,14 @@ const REGISTRY = createAssetOperationRegistry([
       type: "object",
       additionalProperties: false,
       properties: {
-        normalYAxis: { type: "string", enum: ["positive", "negative"] },
+        normalYAxis: { type: "string", enum: ["positive"] },
       },
     },
   },
 ]);
 
 export const TEXTURE_ORM_PACK_OPERATION = REGISTRY.get("texture.orm.pack", VERSION)!;
-export const PBR_MATERIAL_BUNDLE_OPERATION = REGISTRY.get("material.pbr.bundle", VERSION)!;
+export const PBR_MATERIAL_BUNDLE_OPERATION = REGISTRY.get("material.pbr.bundle", BUNDLE_VERSION)!;
 export const MATERIAL_OPERATIONS = REGISTRY.list();
 
 function assertRoot(root:string) {
@@ -132,8 +134,8 @@ function normalizeParameters(operation:ReadonlyAssetOperationDescriptor,value:un
   }
   const hasNormal = Object.hasOwn(plainObject(inputs,"material inputs"), "normal");
   if (hasNormal) {
-    if (parameters.normalYAxis!=="positive" && parameters.normalYAxis!=="negative") {
-      throw new Error("material.pbr.bundle normalYAxis must be positive or negative when normal is present");
+    if (parameters.normalYAxis!=="positive") {
+      throw new Error("material.pbr.bundle normalYAxis must be positive (+Y up the image, as glTF expects) when normal is present");
     }
     return { normalYAxis: parameters.normalYAxis };
   }
@@ -147,7 +149,7 @@ async function implementationIdentity(operation:ReadonlyAssetOperationDescriptor
   if(operation.id!=="texture.orm.pack" && operation.id!=="material.pbr.bundle") throw new Error("unsupported material operation identity");
   return {
     id: `builtin.${operation.id}`,
-    version: VERSION,
+    version: operation.id === "material.pbr.bundle" ? BUNDLE_VERSION : VERSION,
     algorithm:
       operation.id === "texture.orm.pack"
         ? "q8-rec709-orm-linear-pack-v1"
@@ -349,7 +351,7 @@ export async function executePbrMaterialBundleOperation(root:string,invocation:I
 export type PbrMaterialDocument = {
   schemaVersion:1;model:"pbr-metallic-roughness";
   textures:Partial<Record<MaterialTextureKey,TextureEntry>>;
-  conventions:{normal?:{space:"tangent";encoding:"xyz-unorm8";yAxis:"positive"|"negative"};
+  conventions:{normal?:{space:"tangent";encoding:"xyz-unorm8";yAxis:"positive"};
     orm?:{colorSpace:"linear-srgb";red:"ambient-occlusion";green:"roughness";blue:"metallic";alpha:"one"}};
 };
 /** Admits the existing v1 reference bundle; it does not acquire or decode its textures. */
@@ -375,7 +377,7 @@ export function parsePbrMaterialDocument(bytes:Uint8Array):PbrMaterialDocument {
   if(Object.keys(conventions).some(key=>key!=="normal" && key!=="orm") || Object.hasOwn(conventions,"normal")!==Boolean(textures.normal) || Object.hasOwn(conventions,"orm")!==Boolean(textures.orm)) throw new Error("PBR conventions must correspond exactly to texture references");
   if(textures.normal) {
     const normal=exact(conventions.normal,["space","encoding","yAxis"],"normal conventions");
-    if(normal.space!=="tangent" || normal.encoding!=="xyz-unorm8" || (normal.yAxis!=="positive" && normal.yAxis!=="negative")) throw new Error("unsupported PBR normal convention");
+    if(normal.space!=="tangent" || normal.encoding!=="xyz-unorm8" || normal.yAxis!=="positive") throw new Error("unsupported PBR normal convention");
     result.conventions.normal={space:"tangent",encoding:"xyz-unorm8",yAxis:normal.yAxis};
   }
   if(textures.orm) {

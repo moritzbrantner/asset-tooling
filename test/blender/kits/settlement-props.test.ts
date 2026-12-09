@@ -1,7 +1,7 @@
 // Greyhaven settlement props (#369, docs/settlement-props.md): the scripted Blender recipe builds a verified
 // gltf-resources-v1 bundle with props from mmorpg#421's three families, each within its triangle budget,
 // sharing the Outpost kit's textures, and a square composition that keeps its walkway clear. The build skips
-// unless ASSET_TOOLING_BLENDER names Blender 5.2.2 (the hosted blender-script job).
+// unless ASSET_TOOLING_BLENDER names a Blender (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -71,7 +71,7 @@ test("the settlement-props-descriptor-v1 schema names the descriptor and its key
 });
 
 test("the settlement recipe builds verified props within budget that share the kit textures and keep the square's walkway clear", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "settlement-props-"));
   try {

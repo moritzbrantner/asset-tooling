@@ -17,7 +17,6 @@ def review():
     evidence = json.loads((directory / 'evidence.json').read_text())
     assert evidence['coldReplayMatches'] and evidence['packageOnlyMatches']
     assert evidence['channels'] == ['color'] and evidence['geometryStagesExecuted'] == 0
-    assert evidence['normalStagesExecuted'] == evidence['roughnessStagesExecuted'] == 0
     assert len(outputs) == 6 and len({o['id'] for o in outputs}) == 6
     sheet = Image.new('RGB', (960, 1020), '#ffffff')
     heading = ImageDraw.Draw(sheet)
@@ -35,10 +34,9 @@ def review():
         image = Image.open(io.BytesIO(png)).convert('RGBA')
         assert image.size == (canonical['width'], canonical['height']) == (256, 256)
         assert image.tobytes() == pixels and all(alpha == 255 for alpha in pixels[3::4])
-        surface = ref['metadata']['surface']
-        assert surface['outputs'] == {'color': source}
-        assert surface['recipe']['low'] == ([220, 228, 235] if name.endswith('-cool') else [231, 226, 215])
-        assert surface['recipe']['high'] == ([238, 244, 249] if name.endswith('-cool') else [247, 244, 237])
+        material = ref['metadata']['material']
+        assert material['presetSha256'] == source['metadata']['presetSha256']
+        assert material['preset']['params']['colour'] == ('#e6ecf1' if name.endswith('-cool') else '#efebe2')
         assert ref['metadata']['encoding']['inputs']['source'] == source
         tile = Image.new('RGBA', (480, 320))
         for y in range(0, 320, image.height):

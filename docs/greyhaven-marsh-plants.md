@@ -5,7 +5,7 @@ Walk-through wetland scatter for mmorpg's Marsh-Lake Wetlands, Eastwater Fen and
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-marsh-plants.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-marsh-plants.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-greyhaven-marsh-plants.ts`](../scripts/build-greyhaven-marsh-plants.ts) runs the recipe once per piece and level (14 runs, no bakes, about four minutes), imports each GLB through `scene.import.gltf@2`, encodes the atlas to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. The recipe reuses the [meadow](greyhaven-meadow.md) recipe's seeded spine, placement, image and colour helpers: `greyhaven_meadow.py` is a declared, hash-pinned input (`meadow`), so the meadow's own output is unchanged. It needs the hydrated Quaternius grass and flower textures (`git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.grass-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.flowers-png/**"`) and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.

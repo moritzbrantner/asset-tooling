@@ -1,7 +1,7 @@
 // Undead crypt environment kit (#269, docs/crypt-kit.md): the scripted Blender recipe builds a verified
 // gltf-resources-v1 bundle whose modules sit on the 2 m grid, whose doorways stay open, whose door fits its
 // doorway on the hinge, and whose stone textures are stored once. The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2 (the hosted blender-script job).
+// ASSET_TOOLING_BLENDER names a Blender (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -58,7 +58,7 @@ test("the crypt-kit-descriptor-v1 schema names the descriptor and its keys", asy
 });
 
 test("the crypt recipe builds a verified bundle on the 2 m grid with open doorways, a fitting door and shared stone textures", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "crypt-kit-"));
   try {

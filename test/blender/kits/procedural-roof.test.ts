@@ -1,7 +1,7 @@
 // Pilot: procedural shingle roof on the Outpost kit (docs/procedural-materials.md#pilot-outpost-roof). The opt-in
 // procedural variants swap only the shingle images of the unchanged outpost-kit GLBs (and the shingle wear mask), keep
 // triangles, UVs, samplers and texel density, and rebuild to the same bytes. The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -19,7 +19,7 @@ test("the pilot presets are 1 m roof tiles at the kit's 512 px per metre", async
 });
 
 test("the procedural roof variants swap only the shingle images and rebuild to the same bytes", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
 }, async () => {
   const dirs = [await mkdtemp(path.join(os.tmpdir(), "procedural-roof-")), await mkdtemp(path.join(os.tmpdir(), "procedural-roof-"))];
   try {

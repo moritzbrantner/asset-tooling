@@ -21,9 +21,9 @@ def review():
     for row, variant in enumerate(evidence["variants"]):
         name = variant["id"]
         for column, channel in enumerate(channels):
-            stem = directory / f"{name}-{channel}"
-            png = stem.with_suffix(".png").read_bytes()
-            raw = stem.with_suffix(".rgba.json").read_bytes()
+            stem = f"{name}-{channel}"
+            png = (directory / f"{stem}.png").read_bytes()
+            raw = (directory / f"{stem}.rgba.json").read_bytes()
             canonical = json.loads(raw)
             image_ref = (variant["partial"]["outputs"]["color"] if channel == "recolored" else
                          variant["result"]["outputs"][channel])

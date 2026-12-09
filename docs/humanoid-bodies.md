@@ -6,7 +6,7 @@ The generic human bodies of [#846](https://github.com/moritzbrantner/asset-tooli
 ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB=<absolute 3d-lab checkout> ASSET_TOOLING_KTX=<ktx CLI> bun scripts/build-humanoid-body-release.ts --out <directory> --figure male|female
 ```
 
-Each body is the `body` product of the Ranger figure build ([`build-ranger-character.ts`](../scripts/build-ranger-character.ts), [humanoid-ranger.md](humanoid-ranger.md#build)), so it needs the same tools (Blender 5.2.2, the pinned 3d-lab processor, KTX-Software, the hydrated `assets/canonical/`) and authors the same clips.
+Each body is the `body` product of the Ranger figure build ([`build-ranger-character.ts`](../scripts/build-ranger-character.ts), [humanoid-ranger.md](humanoid-ranger.md#build)), so it needs the same tools (Blender, the pinned 3d-lab processor, KTX-Software, the hydrated `assets/canonical/`) and authors the same clips.
 
 ## What it is
 
@@ -16,7 +16,7 @@ Each body is the `body` product of the Ranger figure build ([`build-ranger-chara
 - **Body regions:** the rest of the body, split by skin weight into one node per region ([`src/humanoid-body-regions.ts`](../src/humanoid-body-regions.ts)): `body.neck`, `body.torso`, `body.hips`, `body.upperarms`, `body.forearms`, `body.hands`, `body.thighs`, `body.shins`, `body.feet`. A garment lists the regions it covers in `hides`; the wearer stops drawing them, so nothing underneath pokes through. A triangle belongs to the region its three vertices weigh most toward; the regions share their seam vertices, so the body is closed while every region is drawn.
 - **Variants:** `default` (Dark skin) and `skin.light`, the Universal Base Characters' own Light body texture.
 - **Morph targets:** the face variants (#348), and the age, build and physique keys (#380, #588) on the head and every region, under the same names as the Ranger's. The physique descriptor lists both variants and the hair entries.
-- **Hair:** the woman's pack hairstyles (`hair.long`, `hair.buns`); the man's hair and beards are the [hair kit](hair-kit.md)'s (`hairKit`), as on the Ranger.
+- **Hair:** the woman's pack hairstyles (`hair.long`, `hair.buns`); the man's hair and beards are the [hair kit](hair-kit.md)'s (`hairKit`), as on the Ranger. The hair kit also fits its hairstyles to the woman's head (#856, the `female` variant).
 - **Equipment:** the [humanoid equipment kit](humanoid-equipment.md) (`equipmentKit`), on the Ranger's sockets.
 - **Clips:** the Ranger's whole clip set, one entry and one download per clip family, as on the Ranger figures.
 
@@ -89,7 +89,7 @@ The last two are the existing jaw keys, listed so one face panel offers every fa
 
 ### Not covered
 
-- The [hair kit](hair-kit.md)'s beards and moustaches take the age and build keys but not the face controls; a strong chin, jaw or face-length setting can show the skin through or gap under a beard. Fitting them is a hair-kit change.
+- The [hair kit](hair-kit.md)'s beards and moustaches take the age and build keys and, since #856, the face option and face control targets that move the skin under them (`morphs.face`), so a strong chin, jaw or face length carries the beard along; a consumer drives them with the body's own weights.
 - The ears, the cranium and the neck are fixed by design (headwear and garment fit), so there are no ear, forehead-slope or neck controls.
 - The overlays change the base colour only; scars and wrinkles add no normal-map relief, and the brow scar does not cut the eyebrow hair.
 - No control or overlay is authored for the Ranger figures or the residents; NPC variety stays the #380/#588 ages, builds, heights and the painted head skins.
@@ -102,6 +102,10 @@ The facial customization (#854, 2026-12-01) brings the man to 38 materials (the 
 
 The woman's (#855, 2026-12-01) brings her to 16 materials, 13.7 MB of texture memory and a 40.2 MB download; her budget is raised to 17 materials, 15 MB and 42 MB. Her review is [`review/humanoid-bodies/faces-female/`](../review/humanoid-bodies/faces-female/), the same sheets and videos: her eight preset faces with her long hair and buns and the garment library's plate helm and hood, the game-camera line-ups, every control, the complexion and the turntable, sweep and talk-and-walk videos. Her bust, glute and other physique controls, builds and heights are as before; the garment library fits her unchanged because no face control moves the cranium, ears or neck.
 
+
+## Levels of detail
+
+Each body release carries its levels beside the downloads ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): `<key>.<variant>.lods.gltf` (scenes `lod1` to `lod4` and `impostor`, [#1002](https://github.com/moritzbrantner/asset-tooling/issues/1002)) reads the variant's own `.bin` for its vertex data and `<key>.<variant>.lods.bin` for its index-only levels, and `<release>.lods.json` holds each variant's measured chain and its triangles per body region and level. See [levels of detail](levels-of-detail.md#humanoid-pieces).
 
 ## Dressing a body
 

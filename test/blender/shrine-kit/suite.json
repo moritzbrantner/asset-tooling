@@ -1,0 +1,10 @@
+{
+  "note": "The sunken shrine and cave kit (#345) with its masonry on the monuments' baked stone (#981): ten scripted modules, four baked pieces with three levels each, one atlas page and four silhouette measurements.",
+  "timeout": 45,
+  "ktx": true,
+  "lfs": [
+    "assets/canonical/poly-haven.rock-face-03-diff-2k-jpg/**",
+    "assets/canonical/poly-haven.rock-face-03-disp-2k-jpg/**",
+    "assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**"
+  ]
+}

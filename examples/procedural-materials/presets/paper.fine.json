@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"paper.fine","label":"Fine paper","family":"paper","seed":42,"size":256,"metresPerTile":0.3,"params":{"colour":"#efebe2","roughness":0.92,"grainCells":128,"grain":0.35,"fibres":0.1,"fibreCount":96,"mottle":0.2,"mottleScale":4}}

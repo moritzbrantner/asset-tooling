@@ -58,29 +58,37 @@ export function sourceClosure(entries: string[], root: string, external?: Set<st
       if (existsSync(path.join(root, BLENDER_DIR, match[1]!))) recipe(`${BLENDER_DIR}/${match[1]}`);
     }
     if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
-    const specifiers = [
-      ...transpiler.scanImports(text.replace(/^#!.*/, "")).map((entry) => entry.path),
-      ...[...text.matchAll(RELATIVE_URL)].map((match) => match[1]!),
-    ];
+    const source = text.replace(/^#!.*/, "");
+    const imports = new Set(transpiler.scanImports(source).map((entry) => entry.path));
+    const relativeUrls = [...text.matchAll(RELATIVE_URL)].map((match) => match[1]!);
     if (external) {
       // Some scripts load package data directly rather than importing a module.
       // An unresolved dynamic loader is a conservative wildcard, never "no dependencies".
-      const cleaned = code(text);
-      const constants = new Map([...cleaned.matchAll(/\bconst\s+([A-Z_][A-Z_0-9]*)\s*=\s*["']([^"']+)["']/g)].map(m => [m[1]!, m[2]!] as const));
-      for (const match of cleaned.matchAll(/\b(?:import|require(?:\.resolve)?)\s*\(/g)) {
-        const expression = cleaned.slice(match.index! + match[0].length).trimStart();
-        const literal = /^["']([^"']+)["']/.exec(expression);
-        const template = /^\x60\$\{([A-Z_][A-Z_0-9]*)\}([^\x60]*)\x60/.exec(expression);
-        const relativeUrl = /^new URL\(\s*["']\.\.?\/[^"']+["']\s*,\s*import\.meta\.url\s*\)\.href/.test(expression);
-        if (literal) collectExternal(literal[1]!);
-        else if (template && constants.has(template[1]!) && !template[2]!.includes("$")) collectExternal(constants.get(template[1]!)! + template[2]!);
-        else if (!relativeUrl) external.add("*");
+      // Bun normalizes call syntax and removes comments. A mention such as
+      // "asset import (see docs)" does not become an unknown runtime import.
+      const compiled = transpiler.transformSync(source);
+      const constants = new Map([...compiled.matchAll(/\bconst ([A-Z_][A-Z_0-9]*) = "([^"]+)";/g)].map(m => [m[1]!, m[2]!] as const));
+      // Spell the opening parenthesis as \x28 so this literal does not match itself.
+      for (const match of compiled.matchAll(/\b(?:import|require|require\.resolve)\x28/g)) {
+        const expression = compiled.slice(match.index! + match[0].length).trimStart();
+        const literal = /^(?:"([^"]+)"|'([^']+)')\s*[,)]/.exec(expression);
+        const template = /^\x60\$\{([A-Z_][A-Z_0-9]*)\}([^\x60]*)\x60\s*[,)]/.exec(expression);
+        const relativeUrl = /^new URL\(\s*["'](\.\.?\/[^"']+)["']\s*,\s*import\.meta\.url\s*\)\.href\s*[,)]/.exec(expression);
+        if (literal) {
+          imports.add((literal[1] ?? literal[2])!);
+        } else if (template && constants.has(template[1]!) && !template[2]!.includes("$")) {
+          imports.add(constants.get(template[1]!)! + template[2]!);
+        } else if (relativeUrl) {
+          imports.add(relativeUrl[1]!);
+        } else {
+          external.add("*");
+        }
       }
-      for (const match of cleaned.matchAll(/node_modules\/(@[\w.-]+\/[\w.-]+|[\w.-]+)/g)) collectExternal(match[1]!);
-      for (const match of cleaned.matchAll(/["']node_modules["']\s*,\s*["']([^"']+)["']/g)) collectExternal(match[1]!);
+      for (const match of compiled.matchAll(/node_modules\/(@[\w.-]+\/[\w.-]+|[\w.-]+)/g)) collectExternal(match[1]!);
+      for (const match of compiled.matchAll(/["']node_modules["']\s*,\s*["']([^"']+)["']/g)) collectExternal(match[1]!);
     }
-    for (const specifier of specifiers) {
-      collectExternal(specifier);
+    for (const specifier of new Set([...imports, ...relativeUrls])) {
+      if (imports.has(specifier)) collectExternal(specifier);
       let target: string | undefined;
       if (specifier.startsWith(".")) target = path.posix.join(path.posix.dirname(file), specifier);
       else if (specifier === self.name || specifier.startsWith(`${self.name}/`)) {
@@ -89,7 +97,7 @@ export function sourceClosure(entries: string[], root: string, external?: Set<st
       }
       const resolved = target && resolveLocal(root, target);
       if (resolved) pending.push(resolved);
-      else if (target && external && !/\.(?:json|png|wasm|glb|gltf)$/.test(target)) external.add("*");
+      else if (target && external && imports.has(specifier)) external.add("*");
     }
   }
   return [...sources].sort();

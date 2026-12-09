@@ -5,7 +5,7 @@ Water-worn stones for Greyhaven's brook ([#538](https://github.com/moritzbrantne
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-river-stones.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-river-stones.ts [--textures full|half] --out <directory>
 ```
 
 The steps are in [`scripts/baked-rock-kit.ts`](../scripts/baked-rock-kit.ts), which the rock kits share: one recipe run per piece, `lod1` and `lod2` with [`nature_lod.py`](../adapters/blender/nature_lod.py), the baked maps packed into one atlas and encoded to KTX2. It needs KTX-Software's `ktx` CLI and the hydrated scans, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there.

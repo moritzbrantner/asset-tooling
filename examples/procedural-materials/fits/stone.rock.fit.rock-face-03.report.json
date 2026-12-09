@@ -69,8 +69,8 @@
   },
   "generator": {
    "name": "asset-tooling/procedural-materials",
-   "version": 1,
-   "sourceSha256": "a33dbcb283e4d05c43110e252c85f04c5d511c0374ec13940a228cae636b7d59"
+   "version": 2,
+   "sourceSha256": "c7a350bacffeb2f83ad9faf477495c086f9964c00e7ec1fbb61d60aff660218f"
   },
   "fit": {
    "version": 1,
@@ -171,21 +171,21 @@
     "sha256": "c9feeaffc23cfcc8b97996bff99ba293f6fd0b7fa447cae79d1803f87af664db"
    },
    "overrides": {
+    "seed": 4125817924,
     "metresPerTile": 2.7,
     "params": {
-     "cells": 10,
      "cracks": 1,
-     "variation": 0.96,
-     "moss": 0.34,
-     "colour": "#866952",
+     "variation": 1,
+     "moss": 0.13,
+     "colour": "#866a52",
      "roughness": 0.82,
-     "normalStrength": 1.2
+     "normalStrength": 1.4
     }
    }
   },
-  "presetSha256": "1ade3d357fb38050224f994af3e4c24021295733deca4190d992c66892ce4a12",
-  "presetFileSha256": "87d1614e368ef14ad17ff45194532dc10ff1fbef893723200db4eafceb6822e7",
-  "baseColorSha256": "da2f9dc8fbd8c599f11a3cfd2bde6f34d091ab9582999b81efc766574d31df77"
+  "presetSha256": "3f1fa53db0afec2187f73c85bc762d1ed4c78015afc723b33e70b9ec17c73f04",
+  "presetFileSha256": "54d48a3006fc573a56cd90a03cc12fc270a82f1dafef79745757f0f219eeecc2",
+  "baseColorSha256": "beb987280de459bdb87ad7e9276ed67d30e600def08fb2203655019ba7c23ce2"
  },
  "comparison": [
   {
@@ -193,26 +193,26 @@
    "label": "stone.rock as shipped, retiled to 2.7 m (feature sizes kept)",
    "presetSha256": "a0a9d26d28e762a15830d44fc8edf292e10b5ab5cb152369b624a1f71e6b01c0",
    "train": {
-    "colour": 2.142283,
-    "tone": 0.22409,
-    "chroma": 0.99761,
-    "bands": 0.493035,
-    "relief": 0.176325,
-    "tilt": 0.734016,
+    "colour": 2.176567,
+    "tone": 0.254613,
+    "chroma": 0.9977,
+    "bands": 0.544343,
+    "relief": 0.176803,
+    "tilt": 0.723309,
     "roughness": 0.035381,
-    "structure": 1.802898,
-    "total": 4.32988
+    "structure": 1.885057,
+    "total": 4.440969
    },
    "heldOut": {
-    "colour": 1.97332,
-    "tone": 0.252996,
-    "chroma": 0.997692,
-    "bands": 0.526133,
-    "relief": 0.446775,
-    "tilt": 0.724244,
+    "colour": 2.053054,
+    "tone": 0.281777,
+    "chroma": 0.99778,
+    "bands": 0.585511,
+    "relief": 0.361507,
+    "tilt": 0.734073,
     "roughness": 0.037391,
-    "structure": 2.000208,
-    "total": 4.354345
+    "structure": 2.045822,
+    "total": 4.484608
    }
   },
   {
@@ -220,53 +220,53 @@
    "label": "stone.rock.manual.rock-face-03: manual tuning by eye",
    "presetSha256": "d50de4917a253e0de57b215943c0d4359b987b85b32d200d0462126e88f495e3",
    "train": {
-    "colour": 0.240796,
-    "tone": 0.170841,
-    "chroma": 0.988061,
-    "bands": 0.463225,
-    "relief": 0.199156,
-    "tilt": 0.67063,
+    "colour": 0.224035,
+    "tone": 0.219902,
+    "chroma": 0.990217,
+    "bands": 0.508444,
+    "relief": 0.201265,
+    "tilt": 0.659676,
     "roughness": 0.035381,
-    "structure": 1.721704,
-    "total": 2.315506
+    "structure": 1.819196,
+    "total": 2.390759
    },
    "heldOut": {
-    "colour": 0.271928,
-    "tone": 0.22546,
-    "chroma": 0.988996,
-    "bands": 0.504154,
-    "relief": 0.447946,
-    "tilt": 0.668145,
+    "colour": 0.265317,
+    "tone": 0.222297,
+    "chroma": 0.989529,
+    "bands": 0.504982,
+    "relief": 0.34143,
+    "tilt": 0.67488,
     "roughness": 0.037391,
-    "structure": 1.942584,
-    "total": 2.56728
+    "structure": 1.887523,
+    "total": 2.508976
    }
   },
   {
    "role": "fitted",
    "label": "stone.rock.fit.rock-face-03: the fit",
-   "presetSha256": "1ade3d357fb38050224f994af3e4c24021295733deca4190d992c66892ce4a12",
+   "presetSha256": "3f1fa53db0afec2187f73c85bc762d1ed4c78015afc723b33e70b9ec17c73f04",
    "train": {
-    "colour": 0.009692,
-    "tone": 0.098865,
-    "chroma": 0.954414,
-    "bands": 0.117607,
-    "relief": 0.275102,
-    "tilt": 0.007486,
-    "roughness": 0.009987,
-    "structure": 1.308436,
-    "total": 1.326865
+    "colour": 0.001568,
+    "tone": 0.09818,
+    "chroma": 0.942867,
+    "bands": 0.09818,
+    "relief": 0.234864,
+    "tilt": 0.018826,
+    "roughness": 0.007268,
+    "structure": 1.256659,
+    "total": 1.271274
    },
    "heldOut": {
-    "colour": 0.045971,
-    "tone": 0.125592,
-    "chroma": 0.981076,
-    "bands": 0.183581,
-    "relief": 0.463592,
-    "tilt": 0.063381,
-    "roughness": 0.013145,
-    "structure": 1.522045,
-    "total": 1.60628
+    "colour": 0.054077,
+    "tone": 0.109496,
+    "chroma": 0.955194,
+    "bands": 0.141726,
+    "relief": 0.416294,
+    "tilt": 0.118001,
+    "roughness": 0.008661,
+    "structure": 1.414563,
+    "total": 1.531971
    }
   }
  ],
@@ -460,17 +460,17 @@
   "untuned": {
    "train": {
     "meanLinear": [
-     0.294755,
-     0.281368,
-     0.255719
+     0.297991,
+     0.284463,
+     0.258509
     ],
-    "meanHex": "#94918a",
+    "meanHex": "#94918b",
     "meanSrgb": [
-     147.296539,
-     144.203644,
-     138.028564
+     148.119659,
+     145.012024,
+     138.798981
     ],
-    "contrast": 0.137664,
+    "contrast": 0.120687,
     "tone": [
      0,
      0,
@@ -482,25 +482,25 @@
      0,
      0,
      0,
-     0.000336,
-     0.003571,
-     0.006165,
-     0.009003,
-     0.014008,
-     0.04126,
-     0.080322,
-     0.082092,
-     0.127716,
-     0.115112,
-     0.120819,
-     0.150513,
-     0.117889,
-     0.069366,
-     0.039276,
-     0.015472,
-     0.00473,
-     0.002289,
-     0.000061,
+     0.000427,
+     0.002533,
+     0.005676,
+     0.009796,
+     0.011444,
+     0.028687,
+     0.044373,
+     0.085175,
+     0.115906,
+     0.17984,
+     0.153595,
+     0.148346,
+     0.112274,
+     0.065582,
+     0.024963,
+     0.006622,
+     0.00354,
+     0.00119,
+     0.000031,
      0,
      0,
      0,
@@ -524,46 +524,233 @@
      0
     ],
     "chroma": [
-     0.00112,
-     0.001131,
-     -0.326249
+     0.0011,
+     0.001106,
+     -0.310148
     ],
     "bands": [
-     0.033225,
-     0.03693,
-     0.038207,
-     0.046497,
-     0.060882,
-     0.067773,
-     0.061559
+     0.035167,
+     0.037191,
+     0.037282,
+     0.044107,
+     0.055593,
+     0.059596,
+     0.041214
     ],
     "relief": [
-     0.027152,
-     0.042618,
-     0.072735,
-     0.147079,
-     0.258889,
-     0.360031,
-     0.091496
+     0.033985,
+     0.048458,
+     0.075011,
+     0.156598,
+     0.304853,
+     0.311693,
+     0.069401
     ],
-    "tilt": 0.009664,
+    "tilt": 0.010053,
     "roughness": 0.85098,
-    "anisotropy": 0.97763
+    "anisotropy": 1.015837
    },
    "heldOut": {
     "meanLinear": [
-     0.290805,
-     0.277621,
-     0.252307
+     0.298636,
+     0.285088,
+     0.259073
     ],
-    "meanHex": "#93908a",
+    "meanHex": "#95918b",
     "meanSrgb": [
-     146.421021,
-     143.350281,
-     137.206451
+     148.289063,
+     145.180145,
+     138.959747
     ],
-    "contrast": 0.132378,
+    "contrast": 0.116048,
     "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.001526,
+     0.005188,
+     0.009369,
+     0.012115,
+     0.018677,
+     0.04715,
+     0.097748,
+     0.14389,
+     0.129395,
+     0.155884,
+     0.197571,
+     0.108643,
+     0.047852,
+     0.015167,
+     0.006104,
+     0.00351,
+     0.000183,
+     0.000031,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "chroma": [
+     0.00109,
+     0.001102,
+     -0.29735
+    ],
+    "bands": [
+     0.032504,
+     0.036245,
+     0.036787,
+     0.045182,
+     0.06137,
+     0.052678,
+     0.026212
+    ],
+    "relief": [
+     0.032662,
+     0.050336,
+     0.081873,
+     0.17728,
+     0.279133,
+     0.241741,
+     0.136974
+    ],
+    "tilt": 0.009713,
+    "roughness": 0.85098,
+    "anisotropy": 0.979086
+   }
+  },
+  "manual": {
+   "train": {
+    "meanLinear": [
+     0.21416,
+     0.117406,
+     0.063148
+    ],
+    "meanHex": "#806047",
+    "meanSrgb": [
+     127.183777,
+     95.915192,
+     70.897125
+    ],
+    "contrast": 0.139428,
+    "tone": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0.000244,
+     0.001617,
+     0.004333,
+     0.017151,
+     0.05365,
+     0.078217,
+     0.080109,
+     0.128754,
+     0.141296,
+     0.152435,
+     0.111969,
+     0.090607,
+     0.064941,
+     0.036133,
+     0.013306,
+     0.01004,
+     0.006256,
+     0.003784,
+     0.003937,
+     0.001221,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "chroma": [
+     0.002335,
+     0.001801,
+     -0.110569
+    ],
+    "bands": [
+     0.02719,
+     0.026106,
+     0.031542,
+     0.048144,
+     0.066751,
+     0.079354,
+     0.062512
+    ],
+    "relief": [
+     0.023056,
+     0.033021,
+     0.066717,
+     0.156671,
+     0.323071,
+     0.328867,
+     0.068598
+    ],
+    "tilt": 0.012365,
+    "roughness": 0.85098,
+    "anisotropy": 1.006998
+   },
+   "heldOut": {
+    "meanLinear": [
+     0.211254,
+     0.115842,
+     0.062343
+    ],
+    "meanHex": "#7f6047",
+    "meanSrgb": [
+     126.339996,
+     95.271851,
+     70.422668
+    ],
+    "contrast": 0.147234,
+    "tone": [
+     0,
      0,
      0,
      0,
@@ -575,121 +762,26 @@
      0,
      0,
      0.000183,
-     0.001984,
-     0.003387,
-     0.008942,
-     0.015991,
-     0.046539,
-     0.075562,
-     0.067261,
-     0.113525,
-     0.128632,
-     0.159851,
-     0.152649,
-     0.090729,
-     0.08075,
-     0.039642,
-     0.012054,
-     0.002106,
-     0.000214,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    "chroma": [
-     0.001111,
-     0.001126,
-     -0.302085
-    ],
-    "bands": [
-     0.034813,
-     0.039002,
-     0.040181,
-     0.045949,
-     0.058622,
-     0.079813,
-     0.034283
-    ],
-    "relief": [
-     0.025714,
-     0.040007,
-     0.067675,
-     0.130293,
-     0.225502,
-     0.470298,
-     0.04051
-    ],
-    "tilt": 0.010072,
-    "roughness": 0.85098,
-    "anisotropy": 0.9808
-   }
-  },
-  "manual": {
-   "train": {
-    "meanLinear": [
-     0.209213,
-     0.114771,
-     0.061784
-    ],
-    "meanHex": "#7e5f46",
-    "meanSrgb": [
-     125.674255,
-     94.777283,
-     70.054596
-    ],
-    "contrast": 0.165123,
-    "tone": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0.000336,
-     0.000916,
-     0.004211,
-     0.015747,
-     0.026184,
-     0.065216,
-     0.070923,
-     0.120911,
-     0.093719,
-     0.124054,
-     0.109558,
-     0.088531,
-     0.086884,
-     0.074249,
-     0.042877,
+     0.001282,
+     0.00528,
      0.030762,
-     0.020782,
-     0.013153,
-     0.007568,
-     0.001678,
-     0.001617,
-     0.000122,
+     0.04483,
+     0.090393,
+     0.094604,
+     0.129181,
+     0.103149,
+     0.116608,
+     0.123413,
+     0.106598,
+     0.080261,
+     0.033081,
+     0.01767,
+     0.008423,
+     0.006866,
+     0.004333,
+     0.002777,
+     0.000275,
+     0.000031,
      0,
      0,
      0,
@@ -710,174 +802,82 @@
      0
     ],
     "chroma": [
-     0.002592,
-     0.001838,
-     -0.095736
+     0.002434,
+     0.001831,
+     -0.112819
     ],
     "bands": [
-     0.027324,
-     0.026394,
-     0.03174,
-     0.048452,
-     0.077566,
-     0.084891,
-     0.091629
+     0.026936,
+     0.026038,
+     0.032777,
+     0.048558,
+     0.080237,
+     0.078609,
+     0.054356
     ],
     "relief": [
-     0.02054,
-     0.029546,
-     0.061451,
-     0.145854,
-     0.277652,
-     0.374449,
-     0.090508
+     0.024336,
+     0.035198,
+     0.073837,
+     0.174423,
+     0.293413,
+     0.251678,
+     0.147115
     ],
-    "tilt": 0.011967,
+    "tilt": 0.011875,
     "roughness": 0.85098,
-    "anisotropy": 1.037767
-   },
-   "heldOut": {
-    "meanLinear": [
-     0.209207,
-     0.114764,
-     0.061782
-    ],
-    "meanHex": "#7e5f46",
-    "meanSrgb": [
-     125.758759,
-     94.837555,
-     70.098389
-    ],
-    "contrast": 0.147453,
-    "tone": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0.000214,
-     0.001007,
-     0.006439,
-     0.019287,
-     0.0242,
-     0.050049,
-     0.062988,
-     0.084106,
-     0.080627,
-     0.164825,
-     0.139099,
-     0.116241,
-     0.092651,
-     0.06781,
-     0.045929,
-     0.026764,
-     0.014557,
-     0.002838,
-     0.000366,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    "chroma": [
-     0.0025,
-     0.001825,
-     -0.096988
-    ],
-    "bands": [
-     0.026824,
-     0.025992,
-     0.031363,
-     0.048472,
-     0.068003,
-     0.093465,
-     0.053973
-    ],
-    "relief": [
-     0.017502,
-     0.026042,
-     0.055107,
-     0.136808,
-     0.231171,
-     0.49403,
-     0.03934
-    ],
-    "tilt": 0.012121,
-    "roughness": 0.85098,
-    "anisotropy": 1.003377
+    "anisotropy": 1.013479
    }
   },
   "fitted": {
    "train": {
     "meanLinear": [
-     0.233465,
-     0.142553,
-     0.081937
+     0.23118,
+     0.141979,
+     0.081499
     ],
-    "meanHex": "#856951",
+    "meanHex": "#846951",
     "meanSrgb": [
-     131.459564,
-     104.611298,
-     80.070129
+     130.645325,
+     104.207642,
+     79.747223
     ],
-    "contrast": 0.230364,
+    "contrast": 0.246381,
     "tone": [
      0,
      0,
      0,
      0,
      0,
+     0.002594,
+     0.012085,
+     0.020905,
+     0.019867,
+     0.015961,
+     0.012939,
+     0.010956,
+     0.010468,
+     0.009583,
+     0.010803,
+     0.027344,
+     0.045563,
+     0.051453,
+     0.065247,
+     0.115601,
+     0.11554,
+     0.099792,
+     0.082397,
+     0.079987,
+     0.063324,
+     0.049896,
+     0.029785,
+     0.021362,
+     0.015106,
+     0.007904,
+     0.002838,
      0.000702,
-     0.003723,
-     0.010071,
-     0.016235,
-     0.016724,
-     0.012909,
-     0.011658,
-     0.010193,
-     0.012054,
-     0.020935,
-     0.033142,
-     0.065918,
-     0.067535,
-     0.094421,
-     0.093262,
-     0.086395,
-     0.095612,
-     0.088226,
-     0.082031,
-     0.063019,
-     0.044006,
-     0.026398,
-     0.01828,
-     0.011108,
-     0.006012,
-     0.004974,
-     0.002075,
-     0.002258,
-     0.000122,
+     0,
+     0,
      0,
      0,
      0,
@@ -896,77 +896,77 @@
      0
     ],
     "chroma": [
-     0.006608,
-     0.013753,
-     -0.892001
+     0.005431,
+     0.007829,
+     -0.784975
     ],
     "bands": [
-     0.093257,
-     0.097682,
-     0.082195,
-     0.079287,
-     0.084191,
-     0.075955,
-     0.090451
+     0.079683,
+     0.105102,
+     0.107008,
+     0.094231,
+     0.090663,
+     0.084924,
+     0.086858
     ],
     "relief": [
-     0.152891,
-     0.161008,
-     0.127553,
-     0.130819,
-     0.179384,
-     0.198134,
-     0.050211
+     0.090268,
+     0.152787,
+     0.166217,
+     0.148222,
+     0.207727,
+     0.124957,
+     0.109822
     ],
-    "tilt": 0.036061,
-    "roughness": 0.825586,
-    "anisotropy": 1.005766
+    "tilt": 0.035649,
+    "roughness": 0.822867,
+    "anisotropy": 1.130286
    },
    "heldOut": {
     "meanLinear": [
-     0.230947,
-     0.141965,
-     0.080956
+     0.245133,
+     0.149871,
+     0.086226
     ],
-    "meanHex": "#846950",
+    "meanHex": "#886c53",
     "meanSrgb": [
-     130.844971,
-     104.452301,
-     79.617371
+     134.431641,
+     107.03598,
+     82.10318
     ],
-    "contrast": 0.22113,
+    "contrast": 0.232373,
     "tone": [
      0,
      0,
      0,
      0,
-     0,
-     0.001221,
-     0.004089,
-     0.008636,
-     0.015778,
-     0.017548,
-     0.014984,
-     0.011902,
-     0.011932,
-     0.012482,
-     0.023621,
-     0.036469,
-     0.044922,
-     0.05545,
-     0.073822,
-     0.084106,
-     0.109253,
-     0.125793,
-     0.10675,
-     0.082367,
-     0.061218,
-     0.047577,
-     0.027679,
-     0.014343,
-     0.006409,
-     0.00116,
-     0.000488,
+     0.000153,
+     0.002441,
+     0.009033,
+     0.016815,
+     0.014923,
+     0.010773,
+     0.010132,
+     0.007965,
+     0.008575,
+     0.015167,
+     0.01947,
+     0.03421,
+     0.05481,
+     0.073975,
+     0.079376,
+     0.076324,
+     0.112274,
+     0.09024,
+     0.108887,
+     0.075897,
+     0.06366,
+     0.046234,
+     0.034576,
+     0.016998,
+     0.008301,
+     0.008575,
+     0.000214,
      0,
      0,
      0,
@@ -988,84 +988,84 @@
      0
     ],
     "chroma": [
-     0.007113,
-     0.015623,
-     -0.904819
+     0.004802,
+     0.006609,
+     -0.773164
     ],
     "bands": [
-     0.095168,
-     0.097039,
-     0.082367,
-     0.072838,
-     0.077781,
-     0.095557,
-     0.05239
+     0.07426,
+     0.097364,
+     0.093012,
+     0.096185,
+     0.078936,
+     0.092832,
+     0.069934
     ],
     "relief": [
-     0.14311,
-     0.143986,
-     0.116091,
-     0.111887,
-     0.148176,
-     0.313056,
-     0.023693
+     0.084189,
+     0.137953,
+     0.133816,
+     0.157215,
+     0.162898,
+     0.235646,
+     0.088283
     ],
-    "tilt": 0.03884,
-    "roughness": 0.826734,
-    "anisotropy": 0.995892
+    "tilt": 0.032215,
+    "roughness": 0.82225,
+    "anisotropy": 0.802779
    }
   }
  },
  "seeds": [
   {
    "seed": 892,
-   "train": 1.308447,
-   "heldOut": 1.522045
+   "train": 1.37504,
+   "heldOut": 1.513483
   },
   {
-   "seed": 1864689313,
-   "train": 1.345385,
-   "heldOut": 1.488607
+   "seed": 191670527,
+   "train": 1.321115,
+   "heldOut": 1.407225
   },
   {
-   "seed": 4255511703,
-   "train": 1.43235,
-   "heldOut": 1.513987
+   "seed": 3721359974,
+   "train": 1.465446,
+   "heldOut": 1.404291
   },
   {
-   "seed": 127055042,
-   "train": 1.338097,
-   "heldOut": 1.465325
+   "seed": 4099694161,
+   "train": 1.383468,
+   "heldOut": 1.49933
   },
   {
-   "seed": 2107517604,
-   "train": 1.377642,
-   "heldOut": 1.52743
+   "seed": 1238133274,
+   "train": 1.31508,
+   "heldOut": 1.394686
   },
   {
-   "seed": 4173811538,
-   "train": 1.315474,
-   "heldOut": 1.465771
+   "seed": 4125817924,
+   "train": 1.297695,
+   "heldOut": 1.414563
   },
   {
-   "seed": 2766734287,
-   "train": 1.469373,
-   "heldOut": 1.572932
+   "seed": 3406056555,
+   "train": 1.300949,
+   "heldOut": 1.479563
   },
   {
-   "seed": 3836677994,
-   "train": 1.416123,
-   "heldOut": 1.527009
+   "seed": 3837155358,
+   "train": 1.349495,
+   "heldOut": 1.544728
   }
  ],
  "cost": {
   "evaluations": {
    "start": 1,
-   "structure": 64,
+   "structure": 44,
    "seeds": 7,
    "colour": 2,
    "normal": 6,
-   "total": 80,
+   "total": 60,
    "cacheHits": 13
   },
   "perEvaluation": "one 512² generation of the stone family, reduced to 256² and measured over the training half",
@@ -1079,7 +1079,7 @@
    "evaluation": 1,
    "stage": "start",
    "change": {},
-   "score": 1.823376,
+   "score": 1.883757,
    "accepted": true
   },
   {
@@ -1088,7 +1088,7 @@
    "change": {
     "cells": 12
    },
-   "score": 1.838222,
+   "score": 1.926226,
    "accepted": false
   },
   {
@@ -1097,8 +1097,8 @@
    "change": {
     "cells": 2
    },
-   "score": 1.78936,
-   "accepted": true
+   "score": 1.88626,
+   "accepted": false
   },
   {
    "evaluation": 4,
@@ -1106,7 +1106,7 @@
    "change": {
     "cracks": 0.65
    },
-   "score": 1.599015,
+   "score": 1.708885,
    "accepted": true
   },
   {
@@ -1115,7 +1115,7 @@
    "change": {
     "moss": 0.13
    },
-   "score": 1.586724,
+   "score": 1.688537,
    "accepted": true
   },
   {
@@ -1124,781 +1124,601 @@
    "change": {
     "variation": 0.75
    },
-   "score": 1.528652,
+   "score": 1.625899,
    "accepted": true
   },
   {
    "evaluation": 7,
    "stage": "structure",
    "change": {
-    "cells": 8
+    "cells": 12
    },
-   "score": 1.582524,
+   "score": 1.689972,
    "accepted": false
   },
   {
    "evaluation": 8,
    "stage": "structure",
    "change": {
-    "cracks": 0.9
+    "cells": 2
    },
-   "score": 1.482993,
-   "accepted": true
+   "score": 1.644094,
+   "accepted": false
   },
   {
    "evaluation": 9,
    "stage": "structure",
    "change": {
-    "moss": 0.26
+    "cracks": 0.9
    },
-   "score": 1.478989,
+   "score": 1.470521,
    "accepted": true
   },
   {
    "evaluation": 10,
    "stage": "structure",
    "change": {
-    "variation": 1
+    "moss": 0.26
    },
-   "score": 1.471573,
+   "score": 1.46271,
    "accepted": true
   },
   {
    "evaluation": 11,
    "stage": "structure",
    "change": {
-    "cells": 8
+    "variation": 1
    },
-   "score": 1.395129,
+   "score": 1.424337,
    "accepted": true
   },
   {
    "evaluation": 12,
    "stage": "structure",
    "change": {
-    "cracks": 1
+    "cells": 12
    },
-   "score": 1.351789,
-   "accepted": true
+   "score": 1.497159,
+   "accepted": false
   },
   {
    "evaluation": 13,
    "stage": "structure",
    "change": {
-    "moss": 0.39
+    "cells": 2
    },
-   "score": 1.37226,
+   "score": 1.480521,
    "accepted": false
   },
   {
    "evaluation": 14,
    "stage": "structure",
    "change": {
-    "moss": 0.13
+    "cracks": 1
    },
-   "score": 1.354955,
-   "accepted": false
+   "score": 1.380002,
+   "accepted": true
   },
   {
    "evaluation": 15,
    "stage": "structure",
    "change": {
-    "variation": 0.75
+    "moss": 0.39
    },
-   "score": 1.371955,
+   "score": 1.421492,
    "accepted": false
   },
   {
    "evaluation": 16,
    "stage": "structure",
    "change": {
-    "cells": 14
+    "moss": 0.13
    },
-   "score": 1.341128,
+   "score": 1.37504,
    "accepted": true
   },
   {
    "evaluation": 17,
    "stage": "structure",
    "change": {
-    "cracks": 0.75
+    "variation": 0.75
    },
-   "score": 1.475556,
+   "score": 1.415314,
    "accepted": false
   },
   {
    "evaluation": 18,
    "stage": "structure",
    "change": {
-    "moss": 0.39
+    "cells": 12
    },
-   "score": 1.338555,
-   "accepted": true
+   "score": 1.45072,
+   "accepted": false
   },
   {
    "evaluation": 19,
    "stage": "structure",
    "change": {
-    "variation": 0.75
+    "cells": 2
    },
-   "score": 1.397163,
+   "score": 1.470853,
    "accepted": false
   },
   {
    "evaluation": 20,
    "stage": "structure",
    "change": {
-    "cells": 20
+    "cracks": 0.75
    },
-   "score": 1.394055,
+   "score": 1.516816,
    "accepted": false
   },
   {
    "evaluation": 20,
    "stage": "structure",
    "change": {
-    "cells": 8
+    "moss": 0.26
    },
-   "score": 1.37226,
+   "score": 1.380002,
    "accepted": false
   },
   {
    "evaluation": 21,
    "stage": "structure",
    "change": {
-    "cracks": 0.75
+    "moss": 0
    },
-   "score": 1.460743,
+   "score": 1.375791,
    "accepted": false
   },
   {
-   "evaluation": 22,
-   "stage": "structure",
-   "change": {
-    "moss": 0.5
-   },
-   "score": 1.369633,
-   "accepted": false
-  },
-  {
-   "evaluation": 22,
-   "stage": "structure",
-   "change": {
-    "moss": 0.26
-   },
-   "score": 1.341128,
-   "accepted": false
-  },
-  {
-   "evaluation": 22,
+   "evaluation": 21,
    "stage": "structure",
    "change": {
     "variation": 0.75
    },
-   "score": 1.397163,
+   "score": 1.415314,
+   "accepted": false
+  },
+  {
+   "evaluation": 22,
+   "stage": "structure",
+   "change": {
+    "cells": 9
+   },
+   "score": 1.395417,
    "accepted": false
   },
   {
    "evaluation": 23,
    "stage": "structure",
    "change": {
-    "cells": 17
+    "cells": 3
    },
-   "score": 1.358769,
+   "score": 1.493307,
    "accepted": false
   },
   {
    "evaluation": 24,
    "stage": "structure",
    "change": {
-    "cells": 11
+    "cracks": 0.87
    },
-   "score": 1.317926,
-   "accepted": true
+   "score": 1.445879,
+   "accepted": false
   },
   {
    "evaluation": 25,
    "stage": "structure",
    "change": {
-    "cracks": 0.87
+    "moss": 0.2
    },
-   "score": 1.376967,
+   "score": 1.375811,
    "accepted": false
   },
   {
    "evaluation": 26,
    "stage": "structure",
    "change": {
-    "moss": 0.46
+    "moss": 0.06
    },
-   "score": 1.338504,
+   "score": 1.375756,
    "accepted": false
   },
   {
    "evaluation": 27,
    "stage": "structure",
    "change": {
-    "moss": 0.32
+    "variation": 0.87
    },
-   "score": 1.314688,
-   "accepted": true
+   "score": 1.396745,
+   "accepted": false
   },
   {
    "evaluation": 28,
    "stage": "structure",
    "change": {
-    "variation": 0.87
+    "cells": 8
    },
-   "score": 1.337153,
+   "score": 1.420823,
    "accepted": false
   },
   {
    "evaluation": 29,
    "stage": "structure",
    "change": {
-    "cells": 14
+    "cells": 4
    },
-   "score": 1.337013,
+   "score": 1.406359,
    "accepted": false
   },
   {
    "evaluation": 30,
    "stage": "structure",
    "change": {
-    "cells": 8
+    "cracks": 0.93
    },
-   "score": 1.356402,
+   "score": 1.412131,
    "accepted": false
   },
   {
    "evaluation": 31,
    "stage": "structure",
    "change": {
-    "cracks": 0.87
+    "moss": 0.17
    },
-   "score": 1.381418,
-   "accepted": false
-  },
-  {
-   "evaluation": 31,
-   "stage": "structure",
-   "change": {
-    "moss": 0.39
-   },
-   "score": 1.317926,
+   "score": 1.375426,
    "accepted": false
   },
   {
    "evaluation": 32,
    "stage": "structure",
    "change": {
-    "moss": 0.25
+    "moss": 0.09
    },
-   "score": 1.316896,
-   "accepted": false
-  },
-  {
-   "evaluation": 32,
-   "stage": "structure",
-   "change": {
-    "variation": 0.87
-   },
-   "score": 1.337153,
+   "score": 1.376098,
    "accepted": false
   },
   {
    "evaluation": 33,
    "stage": "structure",
    "change": {
-    "cells": 13
+    "variation": 0.93
    },
-   "score": 1.336705,
+   "score": 1.388058,
    "accepted": false
   },
   {
    "evaluation": 34,
    "stage": "structure",
    "change": {
-    "cells": 9
+    "cells": 7
    },
-   "score": 1.314611,
-   "accepted": true
+   "score": 1.385112,
+   "accepted": false
   },
   {
    "evaluation": 35,
    "stage": "structure",
    "change": {
-    "cracks": 0.93
+    "cells": 5
    },
-   "score": 1.347916,
+   "score": 1.40135,
    "accepted": false
   },
   {
    "evaluation": 36,
    "stage": "structure",
    "change": {
-    "moss": 0.36
+    "cracks": 0.96
    },
-   "score": 1.31714,
+   "score": 1.397335,
    "accepted": false
   },
   {
    "evaluation": 37,
    "stage": "structure",
    "change": {
-    "moss": 0.28
+    "moss": 0.15
    },
-   "score": 1.313593,
-   "accepted": true
+   "score": 1.375854,
+   "accepted": false
   },
   {
    "evaluation": 38,
    "stage": "structure",
    "change": {
-    "variation": 0.93
+    "moss": 0.11
    },
-   "score": 1.324486,
+   "score": 1.376059,
    "accepted": false
   },
   {
    "evaluation": 39,
    "stage": "structure",
    "change": {
-    "cells": 11
+    "variation": 0.96
    },
-   "score": 1.315875,
+   "score": 1.382281,
+   "accepted": false
+  },
+  {
+   "evaluation": 39,
+   "stage": "structure",
+   "change": {
+    "cells": 7
+   },
+   "score": 1.385112,
+   "accepted": false
+  },
+  {
+   "evaluation": 39,
+   "stage": "structure",
+   "change": {
+    "cells": 5
+   },
+   "score": 1.40135,
    "accepted": false
   },
   {
    "evaluation": 40,
    "stage": "structure",
    "change": {
-    "cells": 7
+    "cracks": 0.98
    },
-   "score": 1.330039,
+   "score": 1.386559,
    "accepted": false
   },
   {
    "evaluation": 41,
    "stage": "structure",
    "change": {
-    "cracks": 0.93
+    "moss": 0.14
    },
-   "score": 1.349585,
-   "accepted": false
-  },
-  {
-   "evaluation": 41,
-   "stage": "structure",
-   "change": {
-    "moss": 0.32
-   },
-   "score": 1.314611,
+   "score": 1.375495,
    "accepted": false
   },
   {
    "evaluation": 42,
    "stage": "structure",
    "change": {
-    "moss": 0.24
+    "moss": 0.12
    },
-   "score": 1.313918,
-   "accepted": false
-  },
-  {
-   "evaluation": 42,
-   "stage": "structure",
-   "change": {
-    "variation": 0.93
-   },
-   "score": 1.324486,
+   "score": 1.375494,
    "accepted": false
   },
   {
    "evaluation": 43,
    "stage": "structure",
    "change": {
-    "cells": 10
+    "variation": 0.98
    },
-   "score": 1.309973,
-   "accepted": true
+   "score": 1.379168,
+   "accepted": false
+  },
+  {
+   "evaluation": 43,
+   "stage": "structure",
+   "change": {
+    "cells": 7
+   },
+   "score": 1.385112,
+   "accepted": false
+  },
+  {
+   "evaluation": 43,
+   "stage": "structure",
+   "change": {
+    "cells": 5
+   },
+   "score": 1.40135,
+   "accepted": false
   },
   {
    "evaluation": 44,
    "stage": "structure",
    "change": {
-    "cracks": 0.96
+    "cracks": 0.99
    },
-   "score": 1.330775,
+   "score": 1.380878,
+   "accepted": false
+  },
+  {
+   "evaluation": 44,
+   "stage": "structure",
+   "change": {
+    "moss": 0.14
+   },
+   "score": 1.375495,
+   "accepted": false
+  },
+  {
+   "evaluation": 44,
+   "stage": "structure",
+   "change": {
+    "moss": 0.12
+   },
+   "score": 1.375494,
    "accepted": false
   },
   {
    "evaluation": 45,
    "stage": "structure",
    "change": {
-    "moss": 0.3
+    "variation": 0.99
    },
-   "score": 1.310247,
+   "score": 1.376844,
    "accepted": false
   },
   {
-   "evaluation": 46,
-   "stage": "structure",
-   "change": {
-    "moss": 0.26
-   },
-   "score": 1.310718,
-   "accepted": false
-  },
-  {
-   "evaluation": 47,
-   "stage": "structure",
-   "change": {
-    "variation": 0.96
-   },
-   "score": 1.309922,
-   "accepted": true
-  },
-  {
-   "evaluation": 48,
-   "stage": "structure",
-   "change": {
-    "cells": 11
-   },
-   "score": 1.31802,
-   "accepted": false
-  },
-  {
-   "evaluation": 49,
-   "stage": "structure",
-   "change": {
-    "cells": 9
-   },
-   "score": 1.316518,
-   "accepted": false
-  },
-  {
-   "evaluation": 50,
-   "stage": "structure",
-   "change": {
-    "cracks": 0.96
-   },
-   "score": 1.332694,
-   "accepted": false
-  },
-  {
-   "evaluation": 51,
-   "stage": "structure",
-   "change": {
-    "moss": 0.3
-   },
-   "score": 1.309389,
-   "accepted": true
-  },
-  {
-   "evaluation": 51,
-   "stage": "structure",
-   "change": {
-    "variation": 1
-   },
-   "score": 1.310247,
-   "accepted": false
-  },
-  {
-   "evaluation": 52,
-   "stage": "structure",
-   "change": {
-    "variation": 0.92
-   },
-   "score": 1.313334,
-   "accepted": false
-  },
-  {
-   "evaluation": 53,
-   "stage": "structure",
-   "change": {
-    "cells": 11
-   },
-   "score": 1.317406,
-   "accepted": false
-  },
-  {
-   "evaluation": 54,
-   "stage": "structure",
-   "change": {
-    "cells": 9
-   },
-   "score": 1.315726,
-   "accepted": false
-  },
-  {
-   "evaluation": 55,
-   "stage": "structure",
-   "change": {
-    "cracks": 0.96
-   },
-   "score": 1.331425,
-   "accepted": false
-  },
-  {
-   "evaluation": 56,
-   "stage": "structure",
-   "change": {
-    "moss": 0.32
-   },
-   "score": 1.308903,
-   "accepted": true
-  },
-  {
-   "evaluation": 57,
-   "stage": "structure",
-   "change": {
-    "variation": 1
-   },
-   "score": 1.310434,
-   "accepted": false
-  },
-  {
-   "evaluation": 58,
-   "stage": "structure",
-   "change": {
-    "variation": 0.92
-   },
-   "score": 1.31386,
-   "accepted": false
-  },
-  {
-   "evaluation": 59,
-   "stage": "structure",
-   "change": {
-    "cells": 11
-   },
-   "score": 1.316878,
-   "accepted": false
-  },
-  {
-   "evaluation": 60,
-   "stage": "structure",
-   "change": {
-    "cells": 9
-   },
-   "score": 1.315592,
-   "accepted": false
-  },
-  {
-   "evaluation": 61,
-   "stage": "structure",
-   "change": {
-    "cracks": 0.96
-   },
-   "score": 1.329929,
-   "accepted": false
-  },
-  {
-   "evaluation": 62,
-   "stage": "structure",
-   "change": {
-    "moss": 0.34
-   },
-   "score": 1.308447,
-   "accepted": true
-  },
-  {
-   "evaluation": 63,
-   "stage": "structure",
-   "change": {
-    "variation": 1
-   },
-   "score": 1.311098,
-   "accepted": false
-  },
-  {
-   "evaluation": 64,
-   "stage": "structure",
-   "change": {
-    "variation": 0.92
-   },
-   "score": 1.313859,
-   "accepted": false
-  },
-  {
-   "evaluation": 65,
-   "stage": "structure",
-   "change": {
-    "cells": 11
-   },
-   "score": 1.316432,
-   "accepted": false
-  },
-  {
-   "evaluation": 65,
+   "evaluation": 45,
    "stage": "seeds",
    "change": {
     "seed": 892
    },
-   "score": 1.308447,
+   "score": 1.37504,
    "accepted": false
   },
   {
-   "evaluation": 66,
+   "evaluation": 46,
    "stage": "seeds",
    "change": {
-    "seed": 1864689313
+    "seed": 191670527
    },
-   "score": 1.345385,
-   "accepted": false
+   "score": 1.321115,
+   "accepted": true
   },
   {
-   "evaluation": 67,
+   "evaluation": 47,
    "stage": "seeds",
    "change": {
-    "seed": 4255511703
+    "seed": 3721359974
    },
-   "score": 1.43235,
+   "score": 1.465446,
    "accepted": false
   },
   {
-   "evaluation": 68,
+   "evaluation": 48,
    "stage": "seeds",
    "change": {
-    "seed": 127055042
+    "seed": 4099694161
    },
-   "score": 1.338097,
+   "score": 1.383468,
    "accepted": false
   },
   {
-   "evaluation": 69,
+   "evaluation": 49,
    "stage": "seeds",
    "change": {
-    "seed": 2107517604
+    "seed": 1238133274
    },
-   "score": 1.377642,
-   "accepted": false
+   "score": 1.31508,
+   "accepted": true
   },
   {
-   "evaluation": 70,
+   "evaluation": 50,
    "stage": "seeds",
    "change": {
-    "seed": 4173811538
+    "seed": 4125817924
    },
-   "score": 1.315474,
-   "accepted": false
+   "score": 1.297695,
+   "accepted": true
   },
   {
-   "evaluation": 71,
+   "evaluation": 51,
    "stage": "seeds",
    "change": {
-    "seed": 2766734287
+    "seed": 3406056555
    },
-   "score": 1.469373,
+   "score": 1.300949,
    "accepted": false
   },
   {
-   "evaluation": 72,
+   "evaluation": 52,
    "stage": "seeds",
    "change": {
-    "seed": 3836677994
+    "seed": 3837155358
    },
-   "score": 1.416123,
+   "score": 1.349495,
    "accepted": false
   },
   {
-   "evaluation": 73,
+   "evaluation": 53,
+   "stage": "colour",
+   "change": {
+    "colour": "#876b52"
+   },
+   "score": 0.018178,
+   "accepted": true
+  },
+  {
+   "evaluation": 54,
    "stage": "colour",
    "change": {
     "colour": "#866a52"
    },
-   "score": 0.022123,
+   "score": 0.001568,
    "accepted": true
   },
   {
-   "evaluation": 74,
-   "stage": "colour",
-   "change": {
-    "colour": "#866952"
-   },
-   "score": 0.009692,
-   "accepted": true
-  },
-  {
-   "evaluation": 75,
+   "evaluation": 55,
    "stage": "normal",
    "change": {
     "normalStrength": 4
    },
-   "score": 1.832439,
+   "score": 1.789998,
    "accepted": false
   },
   {
-   "evaluation": 76,
+   "evaluation": 56,
    "stage": "normal",
    "change": {
     "normalStrength": 2
    },
-   "score": 0.67052,
+   "score": 0.48705,
    "accepted": false
   },
   {
-   "evaluation": 77,
+   "evaluation": 57,
    "stage": "normal",
    "change": {
     "normalStrength": 1
    },
-   "score": 0.207167,
-   "accepted": true
+   "score": 0.38337,
+   "accepted": false
   },
   {
-   "evaluation": 77,
+   "evaluation": 57,
    "stage": "normal",
    "change": {
     "normalStrength": 1.5
    },
-   "score": 0.269259,
+   "score": 0.069771,
    "accepted": false
   },
   {
-   "evaluation": 78,
+   "evaluation": 58,
    "stage": "normal",
    "change": {
     "normalStrength": 1.25
    },
-   "score": 0.040514,
-   "accepted": true
-  },
-  {
-   "evaluation": 79,
-   "stage": "normal",
-   "change": {
-    "normalStrength": 1.15
-   },
-   "score": 0.056505,
+   "score": 0.154185,
    "accepted": false
   },
   {
-   "evaluation": 80,
+   "evaluation": 59,
    "stage": "normal",
    "change": {
-    "normalStrength": 1.2
+    "normalStrength": 1.4
    },
-   "score": 0.007486,
+   "score": 0.018826,
    "accepted": true
   },
   {
-   "evaluation": 80,
+   "evaluation": 60,
    "stage": "normal",
    "change": {
-    "normalStrength": 1.25
+    "normalStrength": 1.45
    },
-   "score": 0.040514,
+   "score": 0.025734,
+   "accepted": false
+  },
+  {
+   "evaluation": 60,
+   "stage": "normal",
+   "change": {
+    "normalStrength": 1.4
+   },
+   "score": 0.018826,
    "accepted": false
   }
  ],
- "reportSha256": "9058015a79a6d345cbff277bf187a76c8c9c68b1389770f8c6d445db2f8962da",
+ "reportSha256": "52e1a213509c4b7e7f5332e89699b2e088c8c117255d2f8e55bbb45ed325fdd4",
  "timings": {
   "basis": "measured on the machine that wrote this report; outside reportSha256",
   "environment": "Bun 1.4.5, AMD Ryzen 7 5700X 8-Core Processor (linux x64)",
-  "searchMs": 19961,
-  "perEvaluationMs": 250,
-  "comparisonMs": 2794
+  "searchMs": 94894,
+  "perEvaluationMs": 1582,
+  "comparisonMs": 17492
  }
 }

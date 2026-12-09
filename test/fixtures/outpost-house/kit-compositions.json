@@ -1,0 +1,1476 @@
+{
+  "compositions": {
+    "farmhouse": {
+      "footprint": {
+        "depth": 7,
+        "width": 8
+      },
+      "foundations": [
+        {
+          "module": "foundation",
+          "translation": [
+            -3,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -1,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            1,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            3,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            3,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            1,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -1,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -3,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            4,
+            0,
+            2.5
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            4,
+            0,
+            0.5
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            4,
+            0,
+            -1.5
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation-half",
+          "translation": [
+            4,
+            0,
+            -3
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -4,
+            0,
+            -2.5
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -4,
+            0,
+            -0.5
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -4,
+            0,
+            1.5
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation-half",
+          "translation": [
+            -4,
+            0,
+            3
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            4,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            -4,
+            0,
+            3.5
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            -4,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            4,
+            0,
+            -3.5
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation-chimney",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "yawDegrees": -90
+        }
+      ],
+      "items": [
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            -3,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            -1.5,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-door",
+          "translation": [
+            0,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            2,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            3.5,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            3.5,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            2,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            0,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            -2,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            -3.5,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            4,
+            0,
+            2.5
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            4,
+            0,
+            1
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            4,
+            0,
+            -0.5
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            4,
+            0,
+            -2.5
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.gable-wide",
+          "translation": [
+            4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            -4,
+            0,
+            -2.5
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.wall-hearth",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            -4,
+            0,
+            2.5
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.gable-wide",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.chimney",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.partition-door",
+          "translation": [
+            1,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            4,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            -4,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            -4,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            4,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.roof-wide",
+          "translation": [
+            -3,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof-wide",
+          "translation": [
+            -1,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof-wide",
+          "translation": [
+            1,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof-wide",
+          "translation": [
+            3,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof-wide-verge",
+          "translation": [
+            4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof-wide-verge",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        }
+      ],
+      "steps": [
+        {
+          "translation": [
+            0,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        }
+      ]
+    },
+    "house": {
+      "footprint": {
+        "depth": 6,
+        "width": 8
+      },
+      "foundations": [
+        {
+          "module": "foundation",
+          "translation": [
+            -3,
+            0,
+            3
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -1,
+            0,
+            3
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            1,
+            0,
+            3
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            3,
+            0,
+            3
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            3,
+            0,
+            -3
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            1,
+            0,
+            -3
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -1,
+            0,
+            -3
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -3,
+            0,
+            -3
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            4,
+            0,
+            2
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            4,
+            0,
+            0
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            4,
+            0,
+            -2
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -4,
+            0,
+            -2
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -4,
+            0,
+            2
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            4,
+            0,
+            3
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            -4,
+            0,
+            3
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            -4,
+            0,
+            -3
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            4,
+            0,
+            -3
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation-chimney",
+          "translation": [
+            4,
+            0,
+            0
+          ],
+          "yawDegrees": 90
+        }
+      ],
+      "items": [
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            -3,
+            0,
+            3
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            -1.5,
+            0,
+            3
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-door",
+          "translation": [
+            0,
+            0,
+            3
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            1.5,
+            0,
+            3
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            3,
+            0,
+            3
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            3,
+            0,
+            -3
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            1,
+            0,
+            -3
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            -1,
+            0,
+            -3
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            -3,
+            0,
+            -3
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            4,
+            0,
+            2
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            4,
+            0,
+            -2
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.gable",
+          "translation": [
+            4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.chimney",
+          "translation": [
+            4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            -4,
+            0,
+            -2
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            -4,
+            0,
+            2
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.gable",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.door",
+          "translation": [
+            -0.58,
+            0.01,
+            2.88
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            4,
+            0,
+            3
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            -4,
+            0,
+            3
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            -4,
+            0,
+            -3
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            4,
+            0,
+            -3
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.roof",
+          "translation": [
+            -3,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof",
+          "translation": [
+            -1,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof",
+          "translation": [
+            1,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof",
+          "translation": [
+            3,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof-verge",
+          "translation": [
+            4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof-verge",
+          "translation": [
+            -4,
+            0,
+            0
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        }
+      ],
+      "steps": [
+        {
+          "translation": [
+            0,
+            0,
+            3
+          ],
+          "yawDegrees": 0
+        }
+      ]
+    },
+    "smithy": {
+      "footprint": {
+        "depth": 7,
+        "width": 6
+      },
+      "foundations": [
+        {
+          "module": "foundation",
+          "translation": [
+            -3,
+            0,
+            -2.5
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -3,
+            0,
+            -0.5
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -3,
+            0,
+            1.5
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation-half",
+          "translation": [
+            -3,
+            0,
+            3
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            3,
+            0,
+            2.5
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            3,
+            0,
+            0.5
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            3,
+            0,
+            -1.5
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation-half",
+          "translation": [
+            3,
+            0,
+            -3
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -2,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            0,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            2,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            2,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            0,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation",
+          "translation": [
+            -2,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            -3,
+            0,
+            3.5
+          ],
+          "yawDegrees": -90
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            -3,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            3,
+            0,
+            -3.5
+          ],
+          "yawDegrees": 90
+        },
+        {
+          "module": "foundation-corner",
+          "translation": [
+            3,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        },
+        {
+          "module": "foundation-chimney",
+          "translation": [
+            0,
+            0,
+            -3.5
+          ],
+          "yawDegrees": -180
+        }
+      ],
+      "items": [
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            -3,
+            0,
+            -3
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            -3,
+            0,
+            -1.5
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            -3,
+            0,
+            0.5
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            -3,
+            0,
+            2.5
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            3,
+            0,
+            2.5
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            3,
+            0,
+            0.5
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall-window",
+          "translation": [
+            3,
+            0,
+            -1.5
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall-half",
+          "translation": [
+            3,
+            0,
+            -3
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            -2,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall-door",
+          "translation": [
+            0,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            2,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.gable",
+          "translation": [
+            0,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            2,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            0,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.wall",
+          "translation": [
+            -2,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.gable",
+          "translation": [
+            0,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.chimney",
+          "translation": [
+            0,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.door",
+          "translation": [
+            -0.58,
+            0.01,
+            3.38
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            -3,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            -3,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": -180
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            3,
+            0,
+            -3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 90
+        },
+        {
+          "key": "outpost.kit.corner",
+          "translation": [
+            3,
+            0,
+            3.5
+          ],
+          "variant": "default",
+          "yawDegrees": 0
+        },
+        {
+          "key": "outpost.kit.roof",
+          "translation": [
+            0,
+            0,
+            -2.5
+          ],
+          "variant": "slate",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.roof",
+          "translation": [
+            0,
+            0,
+            -0.5
+          ],
+          "variant": "slate",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.roof",
+          "translation": [
+            0,
+            0,
+            1.5
+          ],
+          "variant": "slate",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.roof-half",
+          "translation": [
+            0,
+            0,
+            3
+          ],
+          "variant": "slate",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.roof-verge",
+          "translation": [
+            0,
+            0,
+            3.5
+          ],
+          "variant": "slate",
+          "yawDegrees": -90
+        },
+        {
+          "key": "outpost.kit.roof-verge",
+          "translation": [
+            0,
+            0,
+            -3.5
+          ],
+          "variant": "slate",
+          "yawDegrees": 90
+        }
+      ],
+      "steps": [
+        {
+          "translation": [
+            0,
+            0,
+            3.5
+          ],
+          "yawDegrees": 0
+        }
+      ]
+    }
+  },
+  "note": "The Outpost kit's compositions (adapters/blender/outpost.py compositions(), the outpost-kit descriptor of a main build at 175427a0): what the house family's ported composer must reproduce. test/blender/outpost-house checks it against a live kit run."
+}

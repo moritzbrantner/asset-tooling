@@ -1,4 +1,4 @@
-// The procedural-materials kit (#866, docs/procedural-materials-kit.md): six opaque PBR materials from #860's seeded
+// The procedural-materials kit (#866, docs/procedural-materials-kit.md): thirteen opaque PBR materials from #860's seeded
 // generators (src/procedural-materials.ts), each a flat swatch at 2048 and 1024 px, for render-engine#210's material
 // showcase and benchmark. It reads only the shipped presets, needs no Blender, LFS or network, and encodes every map
 // to KTX2 (KTX-Software's `ktx`, ASSET_TOOLING_KTX or PATH) with wrapped mips, so the smaller levels still tile.
@@ -23,10 +23,13 @@ import {
   type MaterialMaps, type MaterialPreset, type MaterialSize,
 } from "../src/procedural-materials.ts";
 import type { AssetRef } from "../src/operations.js";
+import {
+  MEAN_SLOPE_TOLERANCE, SELF_SIMILARITY, checkMaterialDeclaration, heightAlpha, normalMeanSlope, presetDeclaration, selfSimilarity, withHeightAlpha,
+  type MaterialDeclarationOverride,
+} from "../src/material-sampling.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PRESET_DIRECTORY = path.join(ROOT, "examples", "procedural-materials", "presets");
-const GENERATOR_SOURCE = path.join(ROOT, "src", "procedural-materials.ts");
 
 export const PROCEDURAL_MATERIALS_RELEASE = "procedural-materials";
 export const PROCEDURAL_MATERIALS_TAR = "procedural-materials.tar";
@@ -34,8 +37,20 @@ export const PROCEDURAL_MATERIALS_DESCRIPTOR_SCHEMA = "procedural-materials-kit-
 export const PROCEDURAL_MATERIALS_DESCRIPTOR_ATTACHMENT = "procedural-materials-descriptor";
 /** The descriptor also ships next to the tar, as the effect releases do, so a consumer can read it without unpacking. */
 export const PROCEDURAL_MATERIALS_DESCRIPTOR_FILE = "procedural-materials.descriptor.json";
-/** The fixed preset set (examples/procedural-materials/presets/<id>.json): stone, wood and cloth, all opaque. */
-export const KIT_PRESETS = ["stone.rock", "stone.cobble", "wood.bark.oak", "wood.planks.oak", "cloth.linen", "cloth.wool"] as const;
+/** The fixed preset set (examples/procedural-materials/presets/<id>.json): stone, wood, cloth and, since #952, ground, all opaque. */
+export const KIT_PRESETS = [
+  "stone.rock", "stone.cobble", "wood.bark.oak", "wood.planks.oak", "cloth.linen", "cloth.wool",
+  "ground.grass", "ground.dirt", "ground.mud", "ground.moss", "ground.sand", "ground.sand.rippled", "ground.snow",
+] as const;
+/**
+ * Owner overrides of each material's class, sampling or layout (#951, docs/material-sampling.md). A material without
+ * one takes its pattern's class (`presetMaterialClass`: rock and every ground but rippled sand stochastic; bark and
+ * rippled sand directional; cobble and planks structured; linen and wool periodic weaves) with that class's defaults,
+ * weighted by the height in alpha.
+ */
+export const KIT_SAMPLING_OVERRIDES: Partial<Record<(typeof KIT_PRESETS)[number], MaterialDeclarationOverride>> = {};
+export const kitDeclaration = (preset: MaterialPreset) =>
+  presetDeclaration(preset, { heightAlpha: true, override: KIT_SAMPLING_OVERRIDES[preset.id as (typeof KIT_PRESETS)[number]] });
 export type KitVariant = { variant: string; size: MaterialSize; normalSize: MaterialSize };
 /**
  * The texture sizes, by variant. `default` is 2048 px base colour and ORM with the 1024 px normal the repository's
@@ -56,6 +71,12 @@ export const SWATCH_TILES = 2;
 export const KIT_MAPS = { baseColor: TERRAIN_KTX2.baseColor, normal: TERRAIN_KTX2.normal, orm: TERRAIN_KTX2.metallicRoughness } as const;
 export type KitMap = keyof typeof KIT_MAPS;
 export const kitKey = (presetId: string) => `procedural.${presetId}`;
+/**
+ * The generator the descriptor and lineage name: its name and PROCEDURAL_MATERIALS_VERSION, without a hash of
+ * src/procedural-materials.ts. The descriptor already pins each shipped map's canonical RGBA8 SHA-256, so a generator
+ * edit that moves no pixel of these presets, such as a new family (#870), leaves the release unchanged (#874).
+ */
+export const KIT_GENERATOR = { name: PROCEDURAL_MATERIALS_GENERATOR, version: PROCEDURAL_MATERIALS_VERSION } as const;
 
 type Json = Record<string, any>;
 
@@ -67,10 +88,14 @@ export async function kitPreset(id: string, size: MaterialSize): Promise<Materia
 
 export type KitMaps = Record<KitMap, { size: number; rgba: Uint8Array }>;
 
-/** The shipped maps of one generated size: base colour, normal and ORM, all at `generated.size`. */
+/**
+ * The shipped maps of one generated size: base colour (with height in alpha, #951), normal and ORM, all at
+ * `generated.size`. Alpha is `heightAlpha` (src/material-sampling.ts), as greyhaven-terrain ships it; the material
+ * stays OPAQUE, so a renderer that doesn't blend by height ignores it.
+ */
 export function kitMaps(generated: MaterialMaps): KitMaps {
   const size = generated.size;
-  return { baseColor: { size, rgba: generated.baseColor }, normal: { size, rgba: generated.normal }, orm: { size, rgba: generated.orm } };
+  return { baseColor: { size, rgba: withHeightAlpha(generated.baseColor, generated.height).pixels }, normal: { size, rgba: generated.normal }, orm: { size, rgba: generated.orm } };
 }
 
 /**
@@ -81,7 +106,8 @@ export function kitMaps(generated: MaterialMaps): KitMaps {
 export function variantMaps(bySize: ReadonlyMap<number, MaterialMaps>, { variant, size, normalSize }: KitVariant): KitMaps {
   const colour = bySize.get(size), normal = bySize.get(normalSize);
   if (!colour || !normal) throw new Error(`variant ${variant} needs the preset generated at ${size} and ${normalSize} px`);
-  return { baseColor: kitMaps(colour).baseColor, normal: kitMaps(normal).normal, orm: kitMaps(colour).orm };
+  const maps = kitMaps(colour);
+  return { ...maps, normal: kitMaps(normal).normal };
 }
 
 /**
@@ -105,11 +131,11 @@ export function swatchPrimitive(document: Document, edge: number) {
 /** One swatch GLB with PNG maps: an opaque metallic-roughness material named after the preset, every map REPEAT. */
 export async function swatchGlb(preset: MaterialPreset, maps: Record<KitMap, { rgba: Uint8Array; size: number }>): Promise<Uint8Array> {
   const document = new Document();
-  const png = (map: KitMap, srgb: boolean) => document.createTexture(`${preset.id}.${map}`)
-    .setImage(encodePng(maps[map].size, maps[map].rgba, srgb)).setMimeType("image/png");
+  const png = (map: KitMap, srgb: boolean, alpha = false) => document.createTexture(`${preset.id}.${map}`)
+    .setImage(encodePng(maps[map].size, maps[map].rgba, srgb, alpha)).setMimeType("image/png");
   const material = document.createMaterial(preset.id)
     .setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(1).setRoughnessFactor(1).setAlphaMode("OPAQUE").setDoubleSided(false)
-    .setBaseColorTexture(png("baseColor", true))
+    .setBaseColorTexture(png("baseColor", true, true))
     .setNormalTexture(png("normal", false))
     .setMetallicRoughnessTexture(png("orm", false));
   for (const info of [material.getBaseColorTextureInfo(), material.getNormalTextureInfo(), material.getMetallicRoughnessTextureInfo()]) {
@@ -145,7 +171,7 @@ async function encodeKtx2(cache: Ktx2Cache, texture: Texture, encoding: TextureE
 }
 
 /**
- * What one variant costs on its own, across all six materials: the bytes of its entries' distinct files and the GPU
+ * What one variant costs on its own, across all its materials: the bytes of its entries' distinct files and the GPU
  * memory of their textures, estimated as scripts/report-kit-costs.ts does (a third more than the base level for mips,
  * one byte per texel once Basis transcodes). The whole bundle shares maps between variants, so it costs less than the sum.
  */
@@ -179,7 +205,6 @@ export async function buildProceduralMaterials({ outDir, log = () => {} }: { out
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
-  const generatorSha256 = sha256Bytes(await readFile(GENERATOR_SOURCE));
   const tool = ktxVersion();
   const assets: { key: string; variant: string; asset: AssetRef }[] = [];
   const materials: Json[] = [];
@@ -195,6 +220,20 @@ export async function buildProceduralMaterials({ outDir, log = () => {} }: { out
         log(`${id} ${size}²: generated in ${Math.round(performance.now() - started)} ms`);
       }
       const preset = presets.get(KIT_SIZES[0]!)!;
+      // #951: generated normals are periodic, so their mean slope must already be ≈0; the declaration must hold; τ is
+      // measured on the smallest base colour (its analysis size is 128 px per repeat either way).
+      const meanSlope: Json = {}, heightPercentiles: Json = {};
+      for (const size of KIT_SIZES) {
+        const slope = normalMeanSlope(bySize.get(size)!.normal);
+        if (!slope.pass) throw new Error(`${id} ${size}²: normal mean slope ${slope.magnitude} exceeds ${MEAN_SLOPE_TOLERANCE}`);
+        meanSlope[size] = slope.meanSlope;
+        const { low, high } = heightAlpha(bySize.get(size)!.height);
+        heightPercentiles[size] = { low, high };
+      }
+      const declaration = kitDeclaration(preset);
+      const declared = checkMaterialDeclaration(declaration);
+      if (!declared.pass) throw new Error(`${id}: ${declared.problems.join("; ")}`);
+      const selfSimilarityTau = selfSimilarity(bySize.get(KIT_SIZES[0]!)!.baseColor, KIT_SIZES[0]!).tau;
       for (const kitVariant of KIT_VARIANTS) {
         const { variant, size, normalSize } = kitVariant;
         const maps = variantMaps(bySize, kitVariant);
@@ -217,20 +256,25 @@ export async function buildProceduralMaterials({ outDir, log = () => {} }: { out
       materials.push({
         key: kitKey(id), material: id, family: preset.family, label: preset.label, metresPerTile: preset.metresPerTile,
         swatchMetres: SWATCH_TILES * preset.metresPerTile, preset: identity, presetSha256: sha256Bytes(canonicalJson(identity)),
+        ...declaration, selfSimilarityTau, normalMeanSlope: meanSlope, heightPercentiles,
         variants: Object.fromEntries(KIT_VARIANTS.map(({ variant }) => [variant, variants[variant]])),
       });
     }
   });
   const descriptor = {
     schema: PROCEDURAL_MATERIALS_DESCRIPTOR_SCHEMA, release: PROCEDURAL_MATERIALS_RELEASE, units: "metre", up: "+Y",
-    generator: { name: PROCEDURAL_MATERIALS_GENERATOR, version: PROCEDURAL_MATERIALS_VERSION, sourceSha256: generatorSha256 },
+    generator: KIT_GENERATOR,
     swatch: {
       plane: "XZ, facing +Y, centred on the origin", tiles: SWATCH_TILES,
       uv: "TEXCOORD_0 runs 0..tiles across the swatch; one texture repeat covers metresPerTile metres",
     },
     variants: KIT_VARIANTS,
+    sampling: { doc: "docs/material-sampling.md", reader: "render-engine#263" },
     encoding: {
-      baseColor: "KTX2; sRGB colour, opaque",
+      baseColor: "KTX2; RGB = sRGB colour; A = round(255 * (0.5 + 0.5 * h)), h = the generator's height normalised from its 1st (0) to 99th (1) percentile (heightPercentiles, per size), clamped, as greyhaven-terrain; the material is OPAQUE",
+      heightAlpha: "h = 2 × alpha − 1 (alpha 0..1); the sampling weight `height` blends by it",
+      normalMeanSlope: `mean tangent-space slope (x / z, y / z) of the generated normal per size; periodic, so within ${MEAN_SLOPE_TOLERANCE} (the build fails otherwise)`,
+      selfSimilarityTau: { ...SELF_SIMILARITY, of: `the ${KIT_SIZES[0]}² base colour`, doc: "docs/material-sampling.md#self-similarity" },
       normal: "KTX2; OpenGL (+Y) tangent-space normal, at the variant's normalSize (1024 px except in 2048-normal, an exception to #681)",
       metallicRoughness: "KTX2; glTF ORM layout: R = 1 (no occlusion), G = roughness, B = metallic; metallicFactor and roughnessFactor are 1",
       ktx2: KIT_MAPS, mipmapWrap: "wrap", tool,

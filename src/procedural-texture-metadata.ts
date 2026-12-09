@@ -12,7 +12,7 @@ export function proceduralTextureMetadata(build: AssetOperationBuildIdentity, im
     case "image.normal.from-height": {
       const wrap = build.parameters.wrap;
       if (typeof wrap !== "boolean") throw new Error("normal build must declare wrap");
-      return {...metadata,field:"normal",normalEncoding:"xyz-unorm8",tangentSpace:true,
+      return {...metadata,field:"normal",normalEncoding:"xyz-unorm8",tangentSpace:true,normalYAxis:"positive",
         sourceSha256:createAssetRef(build.inputs.source).sha256,wrap};
     }
     default: throw new Error(`unsupported procedural texture metadata operation '${build.operation.id}'`);

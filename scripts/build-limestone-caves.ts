@@ -1,5 +1,5 @@
 // Build the limestone cave kit (docs/limestone-caves.md, #559) from the scripted recipe adapters/blender/limestone_caves.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-limestone-caves.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-limestone-caves.ts [--textures full|half] --out <directory>
 // Each piece is one external.blender.script@1 run, imported through scene.import.gltf@2; adapters/blender/nature_lod.py makes lod1 and lod2
 // from it in the same frame. <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/limestone-caves.kit.tar. No game places the kit yet.

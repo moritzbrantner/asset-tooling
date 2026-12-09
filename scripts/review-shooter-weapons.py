@@ -1,6 +1,6 @@
 """Review renders of the Shooter weapon kit (docs/shooter-weapons.md, #594) on the robot kit's review builds.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-shooter-weapons.py -- --descriptor <build>/descriptor.json --out review/shooter-weapons
+    <blender> -b --factory-startup -P scripts/review-shooter-weapons.py -- --descriptor <build>/descriptor.json --out review/shooter-weapons
 
 Reads the weapon kit's descriptor (compositions, anchors, states), builds every part from the recipes
 (adapters/blender/combat_robot.py and shooter_weapons.py, so no bundle is needed), places them by the descriptor's

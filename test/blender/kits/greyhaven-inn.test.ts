@@ -1,7 +1,7 @@
 // Greyhaven Outpost inn (#272, docs/greyhaven-inn.md): the scripted Blender recipe builds a verified
 // gltf-resources-v1 bundle whose descriptor fits mmorpg's inn collider 101, keeps the doorway open, and
 // gives the door a hinge whose open sweep stays inside the room and clear of the furniture.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2 (the hosted blender-script job).
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -22,7 +22,7 @@ test("the inn spec runs the packaged recipe with exactly one part", () => {
 });
 
 test("the inn recipe builds a verified bundle that fits collider 101 with an open doorway and a clear door swing", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-inn-"));
   try {

@@ -1,0 +1,354 @@
+{
+  "part": "humanoid.body.male",
+  "regions": [
+    "Eyebrows",
+    "Eyes",
+    "SuperHero_Male",
+    "body.neck",
+    "body.torso",
+    "body.hips",
+    "body.upperarms",
+    "body.forearms",
+    "body.hands",
+    "body.thighs",
+    "body.shins",
+    "body.feet"
+  ],
+  "rule": "Levels change index buffers only: the rig, its joints' rest frames, the sockets' joints and the part's skin binding are LOD0's in every level. A garment carries the same 65-joint rig as the body, joint for joint at rest.",
+  "schema": "asset-tooling-socket-alignment-v1",
+  "sockets": [
+    {
+      "id": "back.bow.stowed",
+      "joint": "spine_03",
+      "jointRestTranslation": [
+        0,
+        1.3109,
+        0.0069
+      ]
+    },
+    {
+      "id": "back.quiver",
+      "joint": "spine_03",
+      "jointRestTranslation": [
+        0,
+        1.3109,
+        0.0069
+      ]
+    },
+    {
+      "id": "back.stowed",
+      "joint": "spine_03",
+      "jointRestTranslation": [
+        0,
+        1.3109,
+        0.0069
+      ]
+    },
+    {
+      "id": "belt.throwable",
+      "joint": "pelvis",
+      "jointRestTranslation": [
+        0,
+        0.9491,
+        -0.043
+      ]
+    },
+    {
+      "id": "calf_l.armor",
+      "joint": "calf_l",
+      "jointRestTranslation": [
+        0.0906,
+        0.5424,
+        -0.0361
+      ]
+    },
+    {
+      "id": "calf_r.armor",
+      "joint": "calf_r",
+      "jointRestTranslation": [
+        -0.0906,
+        0.5424,
+        -0.0361
+      ]
+    },
+    {
+      "id": "chest.carry",
+      "joint": "spine_03",
+      "jointRestTranslation": [
+        0,
+        1.3109,
+        0.0069
+      ]
+    },
+    {
+      "id": "clavicle_l.armor",
+      "joint": "clavicle_l",
+      "jointRestTranslation": [
+        0.0314,
+        1.4953,
+        0.0335
+      ]
+    },
+    {
+      "id": "clavicle_r.armor",
+      "joint": "clavicle_r",
+      "jointRestTranslation": [
+        -0.0314,
+        1.4953,
+        0.0335
+      ]
+    },
+    {
+      "id": "foot_l.armor",
+      "joint": "foot_l",
+      "jointRestTranslation": [
+        0.0906,
+        0.0865,
+        -0.0875
+      ]
+    },
+    {
+      "id": "foot_r.armor",
+      "joint": "foot_r",
+      "jointRestTranslation": [
+        -0.0906,
+        0.0865,
+        -0.0875
+      ]
+    },
+    {
+      "id": "hand_l.armor",
+      "joint": "hand_l",
+      "jointRestTranslation": [
+        0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_l.bow",
+      "joint": "hand_l",
+      "jointRestTranslation": [
+        0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_l.carry",
+      "joint": "hand_l",
+      "jointRestTranslation": [
+        0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_l.crossbow",
+      "joint": "hand_l",
+      "jointRestTranslation": [
+        0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_l.shield",
+      "joint": "hand_l",
+      "jointRestTranslation": [
+        0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_l.staff",
+      "joint": "hand_l",
+      "jointRestTranslation": [
+        0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_l.weapon",
+      "joint": "hand_l",
+      "jointRestTranslation": [
+        0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_r.armor",
+      "joint": "hand_r",
+      "jointRestTranslation": [
+        -0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_r.arrow",
+      "joint": "hand_r",
+      "jointRestTranslation": [
+        -0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_r.carry",
+      "joint": "hand_r",
+      "jointRestTranslation": [
+        -0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_r.crossbow",
+      "joint": "hand_r",
+      "jointRestTranslation": [
+        -0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_r.shield",
+      "joint": "hand_r",
+      "jointRestTranslation": [
+        -0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_r.staff",
+      "joint": "hand_r",
+      "jointRestTranslation": [
+        -0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "hand_r.weapon",
+      "joint": "hand_r",
+      "jointRestTranslation": [
+        -0.6832,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "head.armor",
+      "joint": "Head",
+      "jointRestTranslation": [
+        0,
+        1.5998,
+        -0.0174
+      ]
+    },
+    {
+      "id": "head.hair",
+      "joint": "Head",
+      "jointRestTranslation": [
+        0,
+        1.5998,
+        -0.0174
+      ]
+    },
+    {
+      "id": "hip_l.stowed",
+      "joint": "pelvis",
+      "jointRestTranslation": [
+        0,
+        0.9491,
+        -0.043
+      ]
+    },
+    {
+      "id": "hip_r.stowed",
+      "joint": "pelvis",
+      "jointRestTranslation": [
+        0,
+        0.9491,
+        -0.043
+      ]
+    },
+    {
+      "id": "lowerarm_l.armor",
+      "joint": "lowerarm_l",
+      "jointRestTranslation": [
+        0.4429,
+        1.4555,
+        -0.073
+      ]
+    },
+    {
+      "id": "lowerarm_r.armor",
+      "joint": "lowerarm_r",
+      "jointRestTranslation": [
+        -0.4429,
+        1.4555,
+        -0.073
+      ]
+    },
+    {
+      "id": "pelvis.armor",
+      "joint": "pelvis",
+      "jointRestTranslation": [
+        0,
+        0.9491,
+        -0.043
+      ]
+    },
+    {
+      "id": "spine_03.armor",
+      "joint": "spine_03",
+      "jointRestTranslation": [
+        0,
+        1.3109,
+        0.0069
+      ]
+    },
+    {
+      "id": "thigh_l.armor",
+      "joint": "thigh_l",
+      "jointRestTranslation": [
+        0.0906,
+        0.9712,
+        -0.036
+      ]
+    },
+    {
+      "id": "thigh_r.armor",
+      "joint": "thigh_r",
+      "jointRestTranslation": [
+        -0.0906,
+        0.9712,
+        -0.036
+      ]
+    },
+    {
+      "id": "upperarm_l.armor",
+      "joint": "upperarm_l",
+      "jointRestTranslation": [
+        0.1919,
+        1.4555,
+        -0.0654
+      ]
+    },
+    {
+      "id": "upperarm_r.armor",
+      "joint": "upperarm_r",
+      "jointRestTranslation": [
+        -0.1919,
+        1.4555,
+        -0.0654
+      ]
+    }
+  ]
+}

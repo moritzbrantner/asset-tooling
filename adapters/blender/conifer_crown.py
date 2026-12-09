@@ -3,7 +3,8 @@
 The declared inputs are:
 
 * ``source``: the imported CC0 Quaternius ``Pine_1`` GLB. Its bark primitive keeps the trunk; the bare branch stubs
-  around the crown base are cut, so the trunk reads cleanly below the first whorl. Its leaf primitive is only measured
+  around the crown base are cut, so the trunk reads cleanly below the first whorl, and its orange bark image is
+  regraded to a natural grey-brown (``BARK_GRADE``, #974). Its leaf primitive is only measured
   (crown base, top and radius profile), then deleted and rebuilt;
 * ``needles`` and ``needleAlpha``: the CC0 Poly Haven ``fir_tree_01`` twig colour and alpha maps. Four fir sprigs on
   that atlas become the card texture, as a greyscale mask, so COLOR_0 alone sets the hue. The alpha is closed (the
@@ -56,6 +57,8 @@ NEEDLE_SHADE = (0.018, 0.055, 0.016)
 NEEDLE_MID = (0.05, 0.16, 0.03)
 NEEDLE_SUN = (0.17, 0.36, 0.04)
 CORE = (0.016, 0.045, 0.014)
+# Bark grade (#974): broadleaf_crown.py's, with the same values, since both trunks share the Quaternius bark image.
+BARK_GRADE = {"tint": "#635a50", "chroma": 0.3, "contrast": 1.25}
 
 
 def validate(p, inputs):
@@ -69,6 +72,42 @@ def validate(p, inputs):
 
 def mix(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def make_opaque(material):
+    """Cut the bark's alpha chain (#974), as broadleaf_crown.py does: bark has no holes, so it exports OPAQUE."""
+    bsdf = next(n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    for link in list(bsdf.inputs["Alpha"].links):
+        material.node_tree.links.remove(link)
+    bsdf.inputs["Alpha"].default_value = 1.0
+
+
+def grade_bark(tree, leaf_slot):
+    """Make the bark opaque and regrade its base-colour image in place (``BARK_GRADE``), as broadleaf_crown.py does."""
+    for index, material in enumerate(tree.data.materials):
+        if index == leaf_slot or not material or not material.use_nodes:
+            continue
+        make_opaque(material)
+        normals ={l.from_node for l in material.node_tree.links if l.to_node.type == "NORMAL_MAP"}
+        colour = [n for n in material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and n not in normals]
+        if len(colour) != 1:
+            continue
+        image = colour[0].image
+        width, height = image.size
+        px = np.empty(width * height * 4, dtype=np.float32)
+        image.pixels.foreach_get(px)
+        rgb = px.reshape(-1, 4)[:, :3]
+        weights = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+        lum = rgb @ weights
+        mean = max(1e-6, float(lum.mean()))
+        rel = 1.0 + (lum / mean - 1.0) * BARK_GRADE["contrast"]
+        hexa = BARK_GRADE["tint"]
+        tint = np.array([int(hexa[i:i + 2], 16) / 255 for i in (1, 3, 5)], dtype=np.float32)
+        chroma = (rgb - lum[:, None]) * BARK_GRADE["chroma"] * float(tint @ weights) / mean
+        px.reshape(-1, 4)[:, :3] = np.clip(tint[None, :] * rel[:, None] + chroma, 0.0, 1.0)
+        image.pixels.foreach_set(px)
+        image.update()
+        image.pack()
 
 
 def clamp(x, lo=0.0, hi=1.0):
@@ -468,6 +507,7 @@ def generate(output_path, arguments, inputs):
     bpy.ops.import_scene.gltf(filepath=inputs["source"])
     tree = next(o for o in bpy.context.scene.objects if o.type == "MESH")
     slot = next(i for i, m in enumerate(tree.data.materials) if m and m.name.startswith(SOURCE_LEAF_MATERIAL))
+    grade_bark(tree, slot)
     crown = Crown(tree, slot)
     # Drop the leaves, and the bare branch stubs around the crown base: the trunk shows cleanly below the first tier.
     bm = bmesh.new()

@@ -1,0 +1,75 @@
+name: Submit review candidates
+
+# Submits candidate directories a producer already built and committed under review/ (e.g. the per-part Ranger LODs,
+# #907) to the hosted Production Studio through the same task/revision/no-op path as the release review job (#906).
+# The producer token is only available here, as the PRODUCTION_STUDIO_TOKEN secret. The automation never approves.
+on:
+  workflow_dispatch:
+    inputs:
+      candidates:
+        description: Space-separated candidate directories or candidate.json globs under review/
+        required: true
+        default: "review/ranger-lod-parts/*/candidate.json"
+        type: string
+      dry_run:
+        description: Build and verify the submission plan without sending anything
+        required: false
+        default: false
+        type: boolean
+      github_ref:
+        description: Issue or pull request (owner/repo#number) the studio posts reviewer decisions and comments on (mmorpg#1669)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-studio-candidates
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    name: Submit candidates
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_STUDIO_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: false
+          persist-credentials: false
+      - name: Fetch the candidates' LFS payloads
+        env:
+          CANDIDATES: ${{ inputs.candidates }}
+        run: |
+          set -euo pipefail
+          includes=()
+          for pattern in $CANDIDATES; do
+            case "$pattern" in review/*) ;; *) echo "::error::candidates must live under review/: $pattern"; exit 1 ;; esac
+            includes+=("$(dirname "$pattern")/**")
+          done
+          git lfs pull --include "$(IFS=,; echo "${includes[*]}")"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - name: Submit
+        env:
+          CANDIDATES: ${{ inputs.candidates }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REVIEW_GITHUB_REF: ${{ inputs.github_ref }}
+          PRODUCTION_STUDIO_URL: ${{ vars.PRODUCTION_STUDIO_URL }}
+          PRODUCTION_STUDIO_TOKEN: ${{ secrets.PRODUCTION_STUDIO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PRODUCTION_STUDIO_TOKEN" ]]; then
+            echo "::error::PRODUCTION_STUDIO_URL is set but the PRODUCTION_STUDIO_TOKEN secret is not"
+            exit 1
+          fi
+          args=()
+          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          if [[ -n "$REVIEW_GITHUB_REF" ]]; then args+=(--github-ref "$REVIEW_GITHUB_REF"); fi
+          # shellcheck disable=SC2086 # the globs expand here on purpose
+          bun scripts/production-studio-submit.ts submit-candidates $CANDIDATES --summary "$GITHUB_STEP_SUMMARY" "${args[@]}"

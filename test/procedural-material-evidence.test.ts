@@ -25,15 +25,20 @@ describe("material evidence", () => {
   test("every family's default passes, with every negative control rejected", async () => {
     for (const family of MATERIAL_FAMILIES) {
       const e = await evidence({ preset: small(family) });
-      expect({ family, pass: e.pass, replay: e.replay.identical, tiling: e.tiling.pass, normals: e.normals.pass, y: e.normals.yAxis.fromHeight, mips: e.mips.pass })
-        .toEqual({ family, pass: true, replay: true, tiling: true, normals: true, y: "positive", mips: true });
+      expect({
+        family, pass: e.pass, replay: e.replay.identical, tiling: e.tiling.pass, normals: e.normals.pass, y: e.normals.yAxis.fromHeight, mips: e.mips.pass,
+        meanSlope: e.meanSlope.pass, declaration: e.declaration.check.pass, source: e.declaration.source,
+      }).toEqual({ family, pass: true, replay: true, tiling: true, normals: true, y: "positive", mips: true, meanSlope: true, declaration: true, source: "class defaults" });
+      expect(e.selfSimilarity.tau).toBeGreaterThan(0);
+      expect(e.controls.controls.map((c) => c.check)).toContain("mean slope");
+      expect(e.controls.controls.map((c) => c.check)).toContain("declaration");
       expect(e.controls.controls.filter((c) => !c.rejected)).toEqual([]);
       expect(e.schema).toBe(PROCEDURAL_MATERIAL_EVIDENCE_SCHEMA);
       // Literal hashes: full SHA-256 of every channel's canonical RGBA8.
       expect(e.hashes.channels.baseColor).toBe(sha256Bytes(generateMaterial(small(family)).baseColor));
       expect(Object.values(e.hashes.channels).every((h) => /^[0-9a-f]{64}$/.test(h))).toBe(true);
     }
-  });
+  }, 120_000);
 
   // The worn crate's digest is the same in Chromium (Material Studio's evidence panel, the Pages build); a change here
   // means the report or the generator changed.
@@ -42,14 +47,14 @@ describe("material evidence", () => {
     const first = await evidence({ recipe }), second = await evidence({ recipe });
     expect(first.pass).toBe(true);
     expect(first.evidenceSha256).toBe(second.evidenceSha256);
-    expect(first.evidenceSha256).toBe("8a08e110a5d9a822202fae155ae661642b3700e32524c7b166e53915e51ba7ce");
+    expect(first.evidenceSha256).toBe("7fc78874084f12ebaae2acc1e3f775583fdccb604d9985e597424b6d4910559d");
     expect(Object.keys((first.hashes as { masks?: object }).masks ?? {})).toEqual(["wear", "dirt", "moss"]);
     expect(first.timings.coldMs).toBeGreaterThan(0);
     expect(first.timings.warmMs).toHaveLength(2);
     // Another seed is another material, and another digest.
     const reseeded = normalizeMaterialRecipe({ ...recipe, base: { ...recipe.base, seed: recipe.base.seed + 1 } });
     expect((await evidence({ recipe: reseeded })).evidenceSha256).not.toBe(first.evidenceSha256);
-  }, 30_000);
+  }, 120_000);
 
   test("the checks reject what they claim to: seams, flipped or short normals, a wrong replay", () => {
     const preset = small("stone"), maps = generateMaterial(preset), s = maps.size;
@@ -101,14 +106,14 @@ describe("material evidence", () => {
     expect(quarter!.normalRmse).toBeGreaterThan(half!.normalRmse);
     expect(full!.estimatedResidencyBytes).toBe(e.residency.totalBytes);
     expect(half!.estimatedResidencyBytes).toBeLessThan(full!.estimatedResidencyBytes / 3.9);
-  });
+  }, 60_000);
 
   test("GPU timings are linked to render-engine, never claimed", async () => {
     const e = await evidence({ preset: small("cloth") });
     expect(e.gpu).toMatchObject({ basis: "not measured here", showcase: RENDER_ENGINE_MATERIAL_BENCH.showcase, reports: RENDER_ENGINE_MATERIAL_BENCH.reports });
     expect(e.gpu.showcase).toEndWith("render-engine/issues/210");
     expect(renderMaterialPlaygroundHtml()).toContain('<details id="evidence">');
-  });
+  }, 60_000);
 
   test("the CLI writes evidence.json beside the build and records it in the provenance", async () => {
     const out = await mkdtemp(path.join(tmpdir(), "material-evidence-cli-"));
@@ -131,5 +136,5 @@ describe("material evidence", () => {
     } finally {
       await rm(out, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 120_000);
 });

@@ -1,7 +1,7 @@
 // Greyhaven forest floor (docs/greyhaven-forest-floor.md, #572): the recipe builds a verified gltf-resources-v1 bundle
 // of seven walk-through fern, bracken, bluebell, wood-anemone, mushroom and leaf-litter patches on one cut-out atlas,
 // each at most a few hundred triangles, with one reduced level, drawn only to 60 m, and no collision. The
-// build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the hydrated Quaternius grass, flower and
+// build skips unless ASSET_TOOLING_BLENDER names a Blender; it needs the hydrated Quaternius grass, flower and
 // leaf textures (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +26,7 @@ test("the forest floor spec runs the packaged recipe, with the meadow and marsh 
 });
 
 test("the recipe builds a verified, cheap walk-through forest floor kit on one cut-out atlas", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-forest-floor-"));
   try {

@@ -8,7 +8,7 @@ import { createAssetCatalog, importAssetCatalogSource } from "../src/catalog.js"
 import { resolveAssetObject } from "../src/asset-store.js";
 import { createGltfProductionImportOperationBuildIdentity, executeGltfProductionImportOperation, executeGltfAnalyzeOperation } from "../src/gltf-production-operations.js";
 import { sha256Bytes } from "../src/hash.js";
-import { readBlenderVersion } from "../src/blender-recipe-source.js";
+import { configuredBlenderVersion } from "../src/blender-recipe-source.js";
 
 const [sourceId, filename, blenderExecutable] = process.argv.slice(2);
 if (!sourceId || !filename) throw new Error("usage: bun scripts/check-gltf-production-contract.ts <pinned-catalog-source-id> <explicitly-acquired-file> [blender-executable]");
@@ -95,7 +95,7 @@ try {
     const outputPath = path.join(root, "candidate.glb");
     const reportPath = path.join(root, "pose-report.json");
     const scriptPath = path.join(repositoryRoot, "scripts/compare-gltf-poses.py");
-    const version = await readBlenderVersion(blenderExecutable);
+    const version = await configuredBlenderVersion(blenderExecutable);
     await writeFile(inputPath, sourceBytes);
     await writeFile(outputPath, await resolveAssetObject(root, output));
     const process = spawnSync(blenderExecutable, [

@@ -8,7 +8,7 @@ import { canonicalJson } from "../../src/canonical.js";
 import { assetObjectPortablePath, resolveAssetObject, storeAssetObject } from "../../src/asset-store.js";
 import { createAssetRef, type AssetRef } from "../../src/operations.js";
 import { createRockVariantManifest, type RockVariant } from "../../src/rock-recipes.js";
-import { executeSurfaceTextureRecipe, SURFACE_TEXTURE_PRESETS } from "../../src/surface-texture-recipes.js";
+import { shippedMaterialPreset, storeProceduralMaterial } from "../../src/procedural-material-assets.js";
 import { createImageEncodePngOperationBuildIdentity, executeImageEncodePngOperation } from "../../src/image-codec-operations.js";
 import { createPbrMaterialBundleOperationBuildIdentity, executePbrMaterialBundleOperation } from "../../src/material-operations.js";
 import { createGltfBaseColorOperationBuildIdentity, executeGltfBaseColorOperation, type GltfBaseColorParameters } from "../../src/gltf-material-operations.js";
@@ -30,9 +30,9 @@ const variants: RockVariant[] = [], evidence: Record<string, unknown> = {};
 const cold = await mkdtemp(path.join(os.tmpdir(), "rock-material-replay-"));
 await mkdir(directory, { recursive: true });
 try {
-  for (const [palette, recipe] of Object.entries({ gray: SURFACE_TEXTURE_PRESETS["rock-grainy"],
-    warm: { ...SURFACE_TEXTURE_PRESETS["rock-grainy"], low: [75, 28, 12], high: [215, 178, 119] } })) {
-    const surface = await executeSurfaceTextureRecipe(root, recipe, { channels: ["color"] });
+  const grainy = await shippedMaterialPreset("stone.rock.grainy");
+  for (const [palette, preset] of Object.entries({ gray: grainy, warm: { ...grainy, params: { ...grainy.params, colour: "#a5764c" } } })) {
+    const surface = await storeProceduralMaterial(root, preset, { channels: ["color"] });
     const color = createAssetRef(surface.outputs.color);
     const encode = { inputs: { source: color }, parameters: { compressionLevel: 9 } };
     const encodeBuild = await createImageEncodePngOperationBuildIdentity(root, encode);

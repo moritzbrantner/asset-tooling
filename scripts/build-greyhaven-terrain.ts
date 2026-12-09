@@ -21,6 +21,10 @@ import { executeImageDecodeOperation, executeImageEncodePngOperation } from "../
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../src/image-rgba8.js";
 import { kitTextureTarget, takeKitTextureMode } from "../src/kit-bundle.js";
 import { TERRAIN_KTX2 } from "../src/ktx2-encodings.js";
+import {
+  HEIGHT_ALPHA_PERCENTILES, MEAN_SLOPE_TOLERANCE, SELF_SIMILARITY, checkMaterialDeclaration, classSampling, debiasNormalMap, heightAlpha, normalMeanSlope, selfSimilarity,
+  type MaterialClass, type MaterialSampling,
+} from "../src/material-sampling.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -32,14 +36,20 @@ export const TERRAIN_TAR_NAME = "greyhaven.terrain.tar";
  * `dimensions`, millimetres / 1000, rounded to 0.01): one texture repeat covers that many metres of ground.
  */
 export const TERRAIN_LAYERS = [
-  { layer: "grass", polyHavenId: "forrest_ground_01", tileMetres: 2 },
-  { layer: "forest", polyHavenId: "forest_leaves_02", tileMetres: 3 },
-  { layer: "path", polyHavenId: "rocky_trail", tileMetres: 2 },
-  { layer: "gravel", polyHavenId: "rocks_ground_02", tileMetres: 2 },
-  { layer: "rock", polyHavenId: "rock_face_03", tileMetres: 2.7 },
-  { layer: "mud", polyHavenId: "brown_mud_02", tileMetres: 1.3 },
-  { layer: "sand", polyHavenId: "sand_01", tileMetres: 1.5 },
-] as const;
+  { layer: "grass", polyHavenId: "forrest_ground_01", tileMetres: 2, class: "stochastic" },
+  { layer: "forest", polyHavenId: "forest_leaves_02", tileMetres: 3, class: "stochastic" },
+  { layer: "path", polyHavenId: "rocky_trail", tileMetres: 2, class: "stochastic" },
+  { layer: "gravel", polyHavenId: "rocks_ground_02", tileMetres: 2, class: "stochastic" },
+  { layer: "rock", polyHavenId: "rock_face_03", tileMetres: 2.7, class: "stochastic" },
+  { layer: "mud", polyHavenId: "brown_mud_02", tileMetres: 1.3, class: "stochastic" },
+  { layer: "sand", polyHavenId: "sand_01", tileMetres: 1.5, class: "stochastic" },
+] as const satisfies readonly { layer: string; polyHavenId: string; tileMetres: number; class: MaterialClass; sampling?: Partial<MaterialSampling> }[];
+/**
+ * Every layer's sampling (#951, docs/material-sampling.md): its class's defaults, weighted by the height in alpha, with a
+ * layer's own `sampling` on top. All seven scans are stochastic ground: hex tiling with free rotation.
+ */
+export const terrainSampling = (entry: (typeof TERRAIN_LAYERS)[number]): MaterialSampling =>
+  ({ ...classSampling(entry.class, { heightAlpha: true }), ...(entry as { sampling?: Partial<MaterialSampling> }).sampling });
 /** The Poly Haven 2K JPG maps each layer reads, by catalog source-id suffix. */
 export const TERRAIN_MAPS = ["diff", "nor-gl", "arm", "disp"] as const;
 export const terrainKey = (layer: string) => `greyhaven.terrain.${layer}`;
@@ -50,38 +60,12 @@ export const TERRAIN_TEXTURE_POLICY = {
   maxEdgeBySlot: { baseColor: 1024, normal: 512, metallicRoughness: 512, occlusion: 512 },
   default: 1024,
 } as const;
-/** Height percentiles that map to alpha 128 and 255. */
-export const TERRAIN_HEIGHT_PERCENTILES = [0.01, 0.99] as const;
+/** Height percentiles that map to alpha 128 and 255 (src/material-sampling.ts, shared with the procedural-materials kit). */
+export const TERRAIN_HEIGHT_PERCENTILES = HEIGHT_ALPHA_PERCENTILES;
 const POLICY = { allowedValidatorWarnings: [] as string[] };
 
-/**
- * Base-colour alpha from a height map's red channel (RGBA8 pixels): h is the height normalised so its 1st percentile
- * maps to 0 and its 99th to 1 (clamped), and alpha = round(255 * (0.5 + 0.5 * h)), so alpha lies in 128..255.
- */
-export function terrainHeightAlpha(heightRgba: Uint8Array): { alpha: Uint8Array; low: number; high: number } {
-  const count = heightRgba.length / 4;
-  const histogram = new Uint32Array(256);
-  for (let index = 0; index < count; index += 1) histogram[heightRgba[index * 4]!]! += 1;
-  const percentile = (fraction: number) => {
-    const target = fraction * count;
-    let cumulative = 0;
-    for (let value = 0; value < 256; value += 1) {
-      cumulative += histogram[value]!;
-      if (cumulative >= target) return value;
-    }
-    return 255;
-  };
-  const [low, high] = TERRAIN_HEIGHT_PERCENTILES.map(percentile) as [number, number];
-  const span = Math.max(high - low, 1);
-  const table = new Uint8Array(256);
-  for (let value = 0; value < 256; value += 1) {
-    const h = Math.min(1, Math.max(0, (value - low) / span));
-    table[value] = Math.round(255 * (0.5 + 0.5 * h));
-  }
-  const alpha = new Uint8Array(count);
-  for (let index = 0; index < count; index += 1) alpha[index] = table[heightRgba[index * 4]!]!;
-  return { alpha, low, high };
-}
+/** Base-colour alpha from a height map's red channel: `heightAlpha` in src/material-sampling.ts. */
+export const terrainHeightAlpha = heightAlpha;
 
 const srgbToLinear = (value: number) => {
   const c = value / 255;
@@ -162,6 +146,14 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
       bytes: encodeRgba8Image({ width: colour.width, height: colour.height, pixels }), kind: "image", mediaType: RGBA8_IMAGE_MEDIA_TYPE,
     })).asset;
     const basePng = await resolveAssetObject(root, single(await executeImageEncodePngOperation(root, { inputs: { source: rgba } })));
+    // #951: a scan's normal map carries the mean tilt of the scanned patch, which no tiling height field has. Remove
+    // the mean tangent-space slope at import, renormalise, and record what was removed.
+    const scannedNormal = await decode(maps["nor-gl"].asset);
+    const debiased = debiasNormalMap(scannedNormal.pixels);
+    const normalRgba = (await storeAssetObject(root, {
+      bytes: encodeRgba8Image({ width: scannedNormal.width, height: scannedNormal.height, pixels: debiased.pixels }), kind: "image", mediaType: RGBA8_IMAGE_MEDIA_TYPE,
+    })).asset;
+    const normalPng = await resolveAssetObject(root, single(await executeImageEncodePngOperation(root, { inputs: { source: normalRgba } })));
 
     // The full-resolution source GLB; scene.textures.resize.gltf@1 then brings every map to the policy edge as PNG.
     const document = new Document();
@@ -171,7 +163,7 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
       .setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(0).setRoughnessFactor(1)
       .setAlphaMode("MASK").setAlphaCutoff(0.5)
       .setBaseColorTexture(texture(`${entry.layer}-base`, new Uint8Array(basePng), "image/png"))
-      .setNormalTexture(texture(`${entry.layer}-normal`, new Uint8Array(await resolveAssetObject(root, maps["nor-gl"].asset)), "image/jpeg"))
+      .setNormalTexture(texture(`${entry.layer}-normal`, new Uint8Array(normalPng), "image/png"))
       .setMetallicRoughnessTexture(arm)
       .setOcclusionTexture(arm);
     for (const info of [material.getBaseColorTextureInfo(), material.getNormalTextureInfo(), material.getMetallicRoughnessTextureInfo(), material.getOcclusionTextureInfo()]) {
@@ -196,7 +188,23 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
       if (shippedTexture.getMimeType() !== "image/png" || size?.[0] !== edge || size[1] !== edge) throw new Error(`${key}: expected a ${edge}px PNG, got ${shippedTexture.getMimeType()} ${size}`);
     }
     const basePacked = (await storeAssetObject(root, { bytes: shippedBase.getImage()!, kind: "image", mediaType: "image/png" })).asset;
-    const meanColor = linearMeanColor(await decode(basePacked));
+    const shippedColour = await decode(basePacked);
+    const meanColor = linearMeanColor(shippedColour);
+    // Pack: resizing renormalises averaged normals, which brings a little slope back on rough scans, so the 512² map is
+    // de-biased again before Basis; it must then be within tolerance, and the declaration must hold.
+    const resizedNormal = await decode((await storeAssetObject(root, { bytes: shipped.getNormalTexture()!.getImage()!, kind: "image", mediaType: "image/png" })).asset);
+    const packed = debiasNormalMap(resizedNormal.pixels);
+    const packedRgba = (await storeAssetObject(root, {
+      bytes: encodeRgba8Image({ width: resizedNormal.width, height: resizedNormal.height, pixels: packed.pixels }), kind: "image", mediaType: RGBA8_IMAGE_MEDIA_TYPE,
+    })).asset;
+    shipped.getNormalTexture()!.setImage(new Uint8Array(await resolveAssetObject(root, single(await executeImageEncodePngOperation(root, { inputs: { source: packedRgba } })))));
+    const shippedNormal = packed.after;
+    if (!shippedNormal.pass) throw new Error(`${key}: shipped normal mean slope ${shippedNormal.magnitude} exceeds ${MEAN_SLOPE_TOLERANCE}`);
+    const sampling = terrainSampling(entry);
+    const declared = checkMaterialDeclaration({ class: entry.class, sampling });
+    if (!declared.pass) throw new Error(`${key}: ${declared.problems.join("; ")}`);
+    const tau = selfSimilarity(shippedColour.pixels, shippedColour.width).tau;
+    log(`${key}: mean normal ${debiased.before.meanNormal} → ${shippedNormal.meanNormal}, removed slope ${debiased.removedSlope} + ${packed.removedSlope}, τ ${tau}`);
     // Every map ships as KTX2; the AO/roughness/metal texture is also the occlusion texture, so it is encoded once.
     const scratch = await mkdtemp(path.join(os.tmpdir(), "greyhaven-terrain-"));
     try {
@@ -209,7 +217,11 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
     resized.createExtension(KHRTextureBasisu).setRequired(true);
     const delivered = (await storeAssetObject(root, { bytes: await io.writeBinary(resized), kind: "scene", mediaType: "model/gltf-binary" })).asset;
     built.push({
-      entry, key, asset: delivered, meanColor,
+      entry, key, asset: delivered, meanColor, sampling, selfSimilarityTau: tau,
+      normal: {
+        meanNormalScanned: debiased.before.meanNormal, removedSlope: { import: debiased.removedSlope, pack: packed.removedSlope },
+        meanNormal: shippedNormal.meanNormal, meanSlope: shippedNormal.meanSlope,
+      },
       provenance: {
         license: "CC0-1.0", authors: sources.sources.find((item: { id: string }) => item.id === maps.diff.sourceId)?.metadata?.author,
         evidenceUrl: `https://polyhaven.com/a/${entry.polyHavenId}`,
@@ -223,13 +235,18 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
     encoding: {
       baseColor: "KTX2; RGB = Poly Haven colour (sRGB); A = round(255 * (0.5 + 0.5 * h)), h = height normalised from its 1st (0) to 99th (1) percentile, clamped",
       metallicRoughness: "KTX2; R = ambient occlusion, G = roughness, B = metal (Poly Haven arm); also the occlusion texture",
-      normal: "KTX2; OpenGL (+Y) tangent-space normal",
+      normal: "KTX2; OpenGL (+Y) tangent-space normal; the scan's mean slope removed at import (#951)",
       ktx2: TERRAIN_KTX2,
       meanColor: "mean RGB of the 1024² base-colour texture in linear light, before Basis encoding",
+      heightAlpha: "h = 2 × alpha − 1 (alpha 0..1); the sampling weight `height` blends by it",
+      normalDebias: `every normal rotated so the mean normal points along +Z, then renormalised: on the 2K scan at import and again on the resized 512² map at pack (removedSlope, the mean normal's slope x / z, y / z before each); the shipped map's mean slope is within ${MEAN_SLOPE_TOLERANCE}`,
+      selfSimilarityTau: { ...SELF_SIMILARITY, of: "the 1024² base colour before Basis encoding", doc: "docs/material-sampling.md#self-similarity" },
     },
+    sampling: { doc: "docs/material-sampling.md", reader: "render-engine#263" },
     texturePolicy: TERRAIN_TEXTURE_POLICY,
-    layers: built.map(({ entry, key, meanColor, provenance }) => ({
-      key, variant: "default", layer: entry.layer, polyHavenId: entry.polyHavenId, tileMetres: entry.tileMetres, meanColor, provenance,
+    layers: built.map(({ entry, key, meanColor, sampling, selfSimilarityTau, normal, provenance }) => ({
+      key, variant: "default", layer: entry.layer, polyHavenId: entry.polyHavenId, tileMetres: entry.tileMetres, meanColor,
+      class: entry.class, sampling, selfSimilarityTau, normal, provenance,
     })),
   };
   const attachment = (await storeAssetObject(root, {

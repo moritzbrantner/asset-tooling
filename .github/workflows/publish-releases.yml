@@ -11,6 +11,20 @@ on:
         description: Rolling release to rebuild and publish (the name of a releases/<name>.json)
         required: true
         type: string
+      review_entries:
+        description: >-
+          Production Studio (#906): empty submits the entries this publish changed; '*' every entry of the release, or
+          comma-separated logical asset IDs, whether changed or not (unchanged bytes stay a no-op in the studio)
+        required: false
+        default: ""
+        type: string
+      review_github_ref:
+        description: >-
+          Production Studio (mmorpg#1669): issue or pull request (owner/repo#number) reviewer decisions and comments are
+          posted on; empty links none on a dispatch (a push links the pull request that merged the commit)
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -25,7 +39,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -73,7 +87,7 @@ jobs:
     env:
       OUT: release-out
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           lfs: false
           persist-credentials: false
@@ -96,6 +110,25 @@ jobs:
           set -euo pipefail
           bunx playwright install --with-deps chromium
           bun scripts/check-game-loaders.ts "$OUT" --live "$RELEASE"
+      # #906: the entries the live release holds before this publish replaces it, so the review job submits only what
+      # changed. A release with no live tar keeps `{}` and every entry is new.
+      - name: Keep the live entries for the Production Studio
+        if: vars.PRODUCTION_STUDIO_URL != ''
+        env:
+          RELEASE: ${{ matrix.release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/studio-previous"
+          bun scripts/production-studio-submit.ts previous "$RELEASE" "$RUNNER_TEMP/studio-previous/previous.json"
+      - name: Upload the live entries for the Production Studio
+        if: vars.PRODUCTION_STUDIO_URL != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-previous-${{ matrix.release }}
+          path: ${{ runner.temp }}/studio-previous/previous.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Check consumers and publish
         env:
           RELEASE: ${{ matrix.release }}
@@ -167,3 +200,70 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  # #906: every new or changed entry of a release this run rebuilt lands in the owner's Production Studio inbox, as a
+  # new task or a revision of the asset's task (docs/production-studio-submission.md). It reads the published release,
+  # so a refused publish submits nothing. The automation never approves.
+  review:
+    name: Production Studio (${{ matrix.release }})
+    needs: [plan, publish]
+    if: ${{ !cancelled() && needs.plan.outputs.matrix != '[]' && vars.PRODUCTION_STUDIO_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90  # a figure release submits dozens of textured variants on its first publish
+    permissions:
+      contents: read
+      pull-requests: read  # the pull request that merged the commit, for the studio link
+    concurrency:
+      group: production-studio-${{ matrix.release }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: false
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - name: Fetch the entries the release held before this publish
+        id: previous
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: studio-previous-${{ matrix.release }}
+          path: ${{ runner.temp }}/studio-previous
+      - name: Submit new and changed entries
+        env:
+          RELEASE: ${{ matrix.release }}
+          ENTRIES: ${{ inputs.review_entries }}
+          REVIEW_GITHUB_REF: ${{ inputs.review_github_ref }}
+          GH_TOKEN: ${{ github.token }}
+          PRODUCTION_STUDIO_URL: ${{ vars.PRODUCTION_STUDIO_URL }}
+          PRODUCTION_STUDIO_TOKEN: ${{ secrets.PRODUCTION_STUDIO_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous="$RUNNER_TEMP/studio-previous/previous.json"
+          if [[ ! -f "$previous" ]]; then
+            # Without the pre-publish entries every entry would look new; say so instead of flooding the inbox.
+            echo "### Production Studio: $RELEASE" >> "$GITHUB_STEP_SUMMARY"
+            echo "Not submitted: the publish job kept no pre-publish entries (it failed before publishing)." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::$RELEASE: no pre-publish entries were kept; nothing was submitted to the Production Studio"
+            exit 0
+          fi
+          if [[ -z "$PRODUCTION_STUDIO_TOKEN" ]]; then
+            echo "::error::PRODUCTION_STUDIO_URL is set but the PRODUCTION_STUDIO_TOKEN secret is not"
+            exit 1
+          fi
+          # mmorpg#1669: reviewer decisions are posted on the pull request that merged this commit, or the dispatch input.
+          github_ref="$REVIEW_GITHUB_REF"
+          if [[ -z "$github_ref" && "$GITHUB_EVENT_NAME" == push ]]; then
+            number="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].number // empty' || true)"
+            if [[ -n "$number" ]]; then github_ref="$GITHUB_REPOSITORY#$number"; fi
+          fi
+          args=()
+          if [[ -n "$github_ref" ]]; then args+=(--github-ref "$github_ref"); fi
+          bun scripts/production-studio-submit.ts submit "$RELEASE" --previous "$previous" --entries "$ENTRIES" --summary "$GITHUB_STEP_SUMMARY" "${args[@]}"

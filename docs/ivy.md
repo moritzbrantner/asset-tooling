@@ -5,7 +5,7 @@ Dark, sparse English ivy for Greyhaven's graveyards and ruins ([#552](https://gi
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-ivy.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-ivy.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-ivy.ts`](../scripts/build-ivy.ts) runs the recipe once per piece and level and encodes the shared atlas to KTX2. It takes about a minute and needs KTX-Software's `ktx` CLI, but no network, GPU or LFS payloads.

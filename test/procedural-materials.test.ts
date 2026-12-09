@@ -5,7 +5,7 @@ import path from "node:path";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.ts";
 import { sha256Bytes } from "../src/hash.ts";
 import {
-  MATERIAL_FAMILIES, MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_VERSION, RECESS_HOLE, ROOF_MISSING_SHARE, ROOF_UNIT_IDS, cosTurn, defaultMaterialPreset, generateMaterial, neutralShading,
+  MATERIAL_CHANNELS, MATERIAL_FAMILIES, MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_VERSION, RECESS_HOLE, ROOF_MISSING_SHARE, ROOF_UNIT_IDS, cosTurn, defaultMaterialPreset, generateMaterial, neutralShading,
   normalizeMaterialPreset, type MaterialFamily, type MaterialPreset,
 } from "../src/procedural-materials.ts";
 import { MATERIAL_REFERENCES } from "../src/procedural-material-references.ts";
@@ -65,34 +65,76 @@ describe("procedural material generator", () => {
 
   // Pinned canonical base-colour hashes at 128² per family default. A change here changes released-preset pixels:
   // bump PROCEDURAL_MATERIALS_VERSION and re-pin.
-  test("is deterministic and pinned to generator version 1", () => {
-    expect(PROCEDURAL_MATERIALS_VERSION).toBe(1);
+  test("is deterministic and pinned to generator version 2", () => {
+    expect(PROCEDURAL_MATERIALS_VERSION).toBe(2);
     const hashes = Object.fromEntries(MATERIAL_FAMILIES.map((family) => [family, sha256Bytes(generateMaterial(small(family)).baseColor).slice(0, 16)]));
-    for (const family of MATERIAL_FAMILIES) expect(sha256Bytes(generateMaterial(small(family)).baseColor).slice(0, 16)).toBe(hashes[family]!);
     expect(hashes).toEqual({
-      cloth: "79f35981b26e0047", leather: "31e27229659fac31", metal: "14951286ad6e62a1",
-      wood: "618d2ff2e8ef54bf", stone: "e58d96354dff5816", ground: "ba5f5b4061bb5bf2", roof: "94d67d5686d170e4",
+      cloth: "d537ab388461dedd", leather: "5cfa638b0229b9f2", metal: "a80ce0e91ba28645",
+      wood: "0556af68df66e5f6", stone: "ec57eec5d5d6edca", ground: "65469cf6e247be34", roof: "d342548680fdb753",
+      paper: "99c98a0cb43f71da",
     });
   });
 
+  // Every shipped preset at its own size, as the build writes it (#873): the base colour, and one hash over every
+  // channel it has. Literal pins: a change here changes released-preset pixels.
+  test("every shipped preset is pinned at its shipped size, in every channel", async () => {
+    const library = await loadPresetLibrary(), pins: Record<string, string> = {};
+    for (const file of (await readdir(presetDir)).filter((f) => f.endsWith(".json")).sort()) {
+      const preset = resolveMaterialPreset(JSON.parse(await readFile(path.join(presetDir, file), "utf8")), library).preset;
+      const maps = generateMaterial(preset);
+      const channels = MATERIAL_CHANNELS.flatMap((channel) => maps[channel] ? [`${channel}:${sha256Bytes(maps[channel])}\n`] : []).join("");
+      pins[preset.id] = `${sha256Bytes(maps.baseColor).slice(0, 12)}/${sha256Bytes(new TextEncoder().encode(channels)).slice(0, 12)}`;
+    }
+    expect(pins).toEqual(PRESET_PINS);
+  }, 300_000);
+
   // Sampling the surface half a tile further on must give the same image rolled by half a tile: the surface is
   // periodic, so the tile has no seam. Domain warps can move a sample by an ulp, so a rare byte may differ by one.
+  const expectPeriodic = (family: MaterialFamily, pattern: string | undefined, preset: MaterialPreset) => {
+    const s = preset.size, half = s / 2;
+    const plain = generateMaterial(preset), shifted = generateMaterial(preset, { offset: [half, half] });
+    for (const channel of ["baseColor", "normal", "roughness", "metallic", "height"] as const) {
+      let off = 0, worst = 0;
+      for (let y = 0; y < s; y += 1) for (let x = 0; x < s; x += 1) for (let c = 0; c < 3; c += 1) {
+        const d = Math.abs(shifted[channel][(y * s + x) * 4 + c]! - plain[channel][(((y + half) % s) * s + (x + half) % s) * 4 + c]!);
+        if (d) off += 1;
+        worst = Math.max(worst, d);
+      }
+      expect({ family, pattern, size: s, channel, worst: worst <= 1, rare: off < s * s * 3 * .001 }).toEqual({ family, pattern, size: s, channel, worst: true, rare: true });
+    }
+  };
   test("every pattern is periodic over the tile, in every channel", () => {
+    for (const family of MATERIAL_FAMILIES) for (const pattern of patterns(family)) expectPeriodic(family, pattern, small(family, pattern));
+  }, 60_000);
+  // The shipped presets are 512² and 1024², not 128² (#873): every family's default at 512², and ground's at its 1024².
+  test("every family is periodic at its shipped sizes", () => {
     for (const family of MATERIAL_FAMILIES) {
-      for (const pattern of patterns(family)) {
-        const preset = small(family, pattern), s = preset.size, half = s / 2;
-        const plain = generateMaterial(preset), shifted = generateMaterial(preset, { offset: [half, half] });
-        for (const channel of ["baseColor", "normal", "roughness", "metallic", "height"] as const) {
-          let off = 0, worst = 0;
-          for (let y = 0; y < s; y += 1) for (let x = 0; x < s; x += 1) for (let c = 0; c < 3; c += 1) {
-            const d = Math.abs(shifted[channel][(y * s + x) * 4 + c]! - plain[channel][(((y + half) % s) * s + (x + half) % s) * 4 + c]!);
-            if (d) off += 1;
-            worst = Math.max(worst, d);
-          }
-          expect({ family, pattern, channel, worst: worst <= 1, rare: off < s * s * 3 * .001 }).toEqual({ family, pattern, channel, worst: true, rare: true });
-        }
+      for (const size of family === "ground" ? [512, 1024] : [512]) {
+        expectPeriodic(family, undefined, normalizeMaterialPreset({ ...defaultMaterialPreset(family), size }));
       }
     }
+  }, 120_000);
+
+  // #955: a turn samples the pattern at its texel's turned coordinates, so turn 1 is the plain pattern rotated a quarter
+  // (texel (x, y) is the plain texel (y, s − 1 − x)); the normal follows from the turned height, and stays periodic.
+  test("a turn rotates the pattern a quarter per step, and turned or tilled presets stay periodic", () => {
+    const tilled = normalizeMaterialPreset({ ...small("ground", "tilled"), params: { ...small("ground", "tilled").params, ripples: .8, rippleCount: 6 } });
+    const s = tilled.size, plain = generateMaterial(tilled);
+    for (const turn of [1, 2, 3] as const) {
+      const turned = generateMaterial({ ...tilled, turn });
+      const source = (x: number, y: number) => (turn === 1 ? [y, s - 1 - x] : turn === 2 ? [s - 1 - x, s - 1 - y] : [s - 1 - y, x]);
+      let differing = 0;
+      for (let y = 0; y < s; y += 1) for (let x = 0; x < s; x += 1) {
+        const [px, py] = source(x, y), a = (y * s + x) * 4, b = (py! * s + px!) * 4;
+        for (const channel of ["baseColor", "height", "roughness"] as const) if (turned[channel][a] !== plain[channel][b]) differing += 1;
+      }
+      expect({ turn, differing }).toEqual({ turn, differing: 0 });
+      expectPeriodic("ground", "tilled", { ...tilled, turn });
+    }
+    expectPeriodic("ground", "tilled", tilled);
+    expect(() => normalizeMaterialPreset({ ...tilled, turn: 4 })).toThrow(/turn/);
+    // No turn is no field, so a preset without one keeps its identity.
+    expect("turn" in normalizeMaterialPreset({ ...tilled, turn: 0 })).toBe(false);
   });
 
   test("garment families also give the library's neutral shading; others do not", () => {
@@ -172,7 +214,7 @@ describe("roof family", () => {
       pins[id] = `${sha256Bytes(maps.baseColor).slice(0, 12)}/${sha256Bytes(maps.wearMask!).slice(0, 12)}`;
     }
     expect(pins).toEqual(ROOF_PINS);
-  });
+  }, 60_000);
 
   test("ports the Outpost conventions: 1 m tile, 4 courses, 0.11-0.22 m units", async () => {
     const preset = await load("roof.shingle");
@@ -251,9 +293,76 @@ describe("roof family", () => {
 });
 
 const ROOF_PINS: Record<string, string> = {
-  "roof.shingle": "6fc67b05db2b/dc27c5cea9d7",
-  "roof.shingle.rich": "d06bccac2f5a/dc27c5cea9d7",
-  "roof.shingle.rich.worn": "f99ce6b655a6/dc27c5cea9d7",
-  "roof.shingle.worn": "2add14183688/dc27c5cea9d7",
-  "roof.slate": "e523e21e7dc5/c5b1c7fc6006",
+  "roof.shingle": "bb3f58e70abf/84b5294d1442",
+  "roof.shingle.rich": "c7ae6f0bbac4/84b5294d1442",
+  "roof.shingle.rich.worn": "1f15db07a150/84b5294d1442",
+  "roof.shingle.worn": "d528951fa49c/84b5294d1442",
+  "roof.slate": "117865bf7e8f/057f3551b477",
+};
+
+/** Every shipped preset at its shipped size: base colour / every channel (#873). */
+const PRESET_PINS: Record<string, string> = {
+  "cloth.canvas": "b455cc09a6e9/c2f9db4bbb15",
+  "cloth.linen.coarse": "db5d16ae25cb/6532c52a5111",
+  "cloth.linen": "6039abae1c25/50ee1efa4775",
+  "cloth.wool.worn": "aa88b886cf03/4ee96ae9506a",
+  "cloth.wool": "1341e926c54d/0022dd057d1f",
+  "ground.dirt": "ba85e24ad6a5/993b22f00003",
+  "ground.grass.dense": "43360727a7c4/761f9ae3eb2a",
+  "ground.grass.dry": "5248f829aa52/931f2094e903",
+  "ground.grass.short": "c52927bf2837/4a9dd23fbea0",
+  "ground.grass.windswept": "ace5c5637494/03ec038b65f4",
+  "ground.grass": "25e9a4371550/9df4ad9acac7",
+  "ground.gravel": "b96042c1904c/50fa9a42aa1c",
+  "ground.moss": "1d0a8f4768fb/c6ea09ab2842",
+  "ground.mud": "aaed8f72bba3/bac2af4d0158",
+  "ground.sand.coarse": "ebd73234d06e/ace6b099a6b9",
+  "ground.sand.fine": "c341f56dca73/e739d0642817",
+  "ground.sand.rippled.fine": "2c7b1078ec55/69fbd1e51c49",
+  "ground.sand.rippled": "48e622522ca9/289c0d0915d3",
+  "ground.sand": "008c1d6520ab/885b0fb61957",
+  "ground.snow": "6753b6bc6af0/9b501402f3c9",
+  "ground.soil.coarse": "d06bb25b2816/cee0554dbd72",
+  "ground.soil.fine": "96a9049fff7b/79ab373df501",
+  "ground.soil.raked": "6ba7fbf8ea13/a6c16a4a172e",
+  "ground.soil.tilled.crosswise": "126501c2473b/61f66ac59738",
+  "ground.soil.tilled.deep": "47d1b664d619/7a0b37ee2369",
+  "ground.soil.tilled.shallow": "981577d84d4e/dbb1d949edac",
+  "leather.pebbled": "1f7c01e4e688/7a4b8039e6cf",
+  "leather.smooth": "3954d9001607/498dd22a5ac6",
+  "leather.worn": "705fc3689f8b/d6cc3d3d69d0",
+  "metal.brass.cast": "2fbb6134fe08/608e29c91b35",
+  "metal.iron.hammered": "edbd398fd0be/a99cfb7ef585",
+  "metal.iron.rusted": "b40fdddd37c7/2018eb8f55dc",
+  "metal.steel.brushed": "d9eca94222d2/73108fa6d94b",
+  "paper.coarse": "b7cf1a2bc7b4/b83b241522b6",
+  "paper.fibres": "3a4fad278dbe/834984ff8980",
+  "paper.fine": "03555eaff46c/cb3ec7f85bee",
+  "roof.shingle.rich.worn": "1f15db07a150/40adb9d3ee71",
+  "roof.shingle.rich": "c7ae6f0bbac4/7c6bedd67bf1",
+  "roof.shingle.worn": "d528951fa49c/e043ff773702",
+  "roof.shingle": "bb3f58e70abf/2e7777422cee",
+  "roof.slate": "117865bf7e8f/2add54b9f0bf",
+  "stone.cobble.mossy": "0db04cb92a6e/f888fea6a519",
+  "stone.cobble": "93a35608a2b4/75fa3e405868",
+  "stone.rock.fit.rock-face-03.bounded": "7524f8ba9d50/e828322d4908",
+  "stone.rock.fit.rock-face-03": "beb987280de4/2fd0806a972d",
+  "stone.rock.grainy": "4b47af21be6e/cac5c31d177d",
+  "stone.rock.manual.rock-face-03": "4b3197c0a9ca/f41aec4ec8a5",
+  "stone.rock.smooth": "629a7f6b0090/8707d5d5cce1",
+  "stone.rock": "45fcae4376be/6959b9fca760",
+  "stone.slate.layered": "4f1bf354ff45/ef045efab76c",
+  "stone.slate": "ec5cbdac9c5a/0bc473e8d04a",
+  "wood.bark.deep": "f4082de5ac96/c4e4427d3eda",
+  "wood.bark.fine": "94abe01f621c/eecab45d70e7",
+  "wood.bark.oak": "208d2097de70/a13ee226b0fc",
+  "wood.bark.ridged": "26ad76353f09/5eb1f7c4e617",
+  "wood.grain.cross": "32fa056f9ac4/fe52425ea617",
+  "wood.grain.long": "7a5d06327d87/4e4a4f988d30",
+  "wood.grain.short": "35bb52713732/d6b1f56888c9",
+  "wood.grain.timber": "c66df31f6f96/b4b1a61b9670",
+  "wood.grain.walnut": "9d0b3e281bfa/cebb34664dda",
+  "wood.planks.crate": "ec69c40c50dd/d74ca882a7bc",
+  "wood.planks.oak": "cf5c58a33d8a/9a92a5b080ba",
+  "wood.planks.weathered": "0b4f0a3a9863/45dbb0804bca",
 };

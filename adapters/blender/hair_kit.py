@@ -1,15 +1,17 @@
-"""Hair and beard kit (#517): the authored hairstyles and beards as static meshes wearing the pack's hair material.
+"""Hair and beard kit (#517, #856): the authored hairstyles and beards as static meshes wearing the pack's hair material.
 
 The hand-modelled pieces are authored geometry in ``assets/authored/hair-kit.blend`` (the declared input ``kit``,
-Decision 3.1.3): collection ``hair.kit.hair`` holds ``hair.balding``, ``hair.receding``, ``hair.swept`` and
-``hair.tied``; collection ``hair.kit.beards`` holds ``beard.full``, ``beard.long``, ``beard.short``, ``beard.goatee``,
-``beard.moustache`` and ``beard.walrus``. Every object sits at identity in the male Ranger's rest model space
+Decision 3.1.3): collection ``hair.kit.hair`` holds the hairstyles fitted to the male head (``hair.balding``,
+``hair.receding``, ``hair.swept``, ``hair.tied`` and the #856 styles), ``hair.kit.hair.female`` the #856 styles fitted
+to the female head (each named ``<id>.female`` and exported as ``<id>``) and ``hair.kit.beards`` the facial hair
+(``beard.full``, ``beard.long``, ``beard.short``, ``beard.goatee``, ``beard.moustache``, ``beard.walrus`` and the #856
+ones). Every object sits at identity in its figure's Ranger rest model space
 (Blender's Z-up frame of the glTF character), with its UVs in the strand column of the pack's ``T_Hair_1`` and a JSON
 custom property ``hairkit`` naming its material slots in order. The ``.blend`` holds no third-party bytes: materials in
 it are placeholders, and the real ``MI_Hair_1`` comes from the declared input ``material`` (the pack's Hair_Buzzed,
 through the Ranger's import). ``hair.tie`` is a factor-only leather material.
 
-``arguments["output"]`` selects ``hair`` or ``beards``. The build adds the age and build keys, the head skin and the
+``arguments["output"]`` selects ``hair``, ``hair-female`` or ``beards``. The build adds the keys, the head skin and the
 accessory chains after this recipe (``scripts/build-hair-kit.ts``), so the output is just the fitted, textured meshes.
 No randomness is used.
 """
@@ -17,7 +19,9 @@ import json
 
 import bpy
 
-OUTPUTS = {"hair": "hair.kit.hair", "beards": "hair.kit.beards"}
+OUTPUTS = {"hair": "hair.kit.hair", "beards": "hair.kit.beards", "hair-female": "hair.kit.hair.female"}
+# A female fit is stored as ``<id>.female`` (object names are unique in a .blend) and exported as ``<id>``.
+FIT_SUFFIX = ".female"
 PROPERTY = "hairkit"
 TIE = ((.06, .03, .015, 1), .7)
 
@@ -104,6 +108,10 @@ def generate(output_path, arguments, inputs):
                 raise ValueError(f"{obj.name} wears the unknown material {name}")
         obj.vertex_groups.clear()
         obj.modifiers.clear()
+        if arguments["output"] == "hair-female":
+            if not obj.name.endswith(FIT_SUFFIX):
+                raise ValueError(f"{obj.name}: a female fit is named <id>{FIT_SUFFIX}")
+            obj.name = obj.data.name = obj.name[:-len(FIT_SUFFIX)]
         pieces.append({"node": obj.name, "materials": names, "triangles": triangle_count(obj.data)})
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:

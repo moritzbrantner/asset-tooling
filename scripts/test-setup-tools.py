@@ -346,6 +346,56 @@ class LocalToolSetupTests(unittest.TestCase):
             invoked.assert_not_called()
 
 
+class ManagedBlenderTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        write_fixture(self.root)
+        manifest = self.root / "adapters/blender/release.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({
+            "version": "5.3.0", "releases": {"linux-x64": {"executable": "blender-5.3.0-linux-x64/blender"}},
+        }))
+        self.toolchain = setup.Toolchain(self.root)
+        self.destination = self.root / ".artifacts/toolchain/blender/5.3.0"
+        self.executable = self.destination / "blender-5.3.0-linux-x64/blender"
+
+    def test_setup_installs_the_new_release_beside_an_existing_release(self):
+        older = self.root / ".artifacts/toolchain/blender/blender-5.2.2-linux-x64/blender"
+        older.parent.mkdir(parents=True)
+        older.write_text("previous installation")
+
+        def run(*args, **_):
+            if args == ("/usr/bin/bun", "--version"):
+                return "1.4.0"
+            if args == ("bun", "scripts/install-blender.ts", str(self.destination)):
+                self.executable.parent.mkdir(parents=True)
+                self.executable.touch()
+                return str(self.executable)
+            if args == (str(self.executable), "--version"):
+                return "Blender 5.3.0\n"
+            self.fail(f"unexpected setup invocation: {args}")
+
+        with host(), patch.object(setup, "run", side_effect=run) as invoked:
+            self.assertFalse(self.toolchain.preview_status()[0])
+            self.toolchain.setup_previews()
+            self.assertTrue(self.toolchain.preview_status()[0])
+            self.toolchain.setup_previews()
+            self.assertEqual(sum(call.args[:2] == ("bun", "scripts/install-blender.ts") for call in invoked.call_args_list), 1)
+        self.assertEqual(older.read_text(), "previous installation")
+
+    def test_setup_preserves_an_unrecognized_current_release_directory(self):
+        self.destination.mkdir(parents=True)
+        marker = self.destination / "keep.txt"
+        marker.write_text("untouched")
+        with host(), patch.object(setup, "run", return_value="1.4.0") as invoked:
+            with self.assertRaisesRegex(setup.SetupError, "refusing to overwrite"):
+                self.toolchain.setup_previews()
+            invoked.assert_called_once_with("/usr/bin/bun", "--version")
+        self.assertEqual(marker.read_text(), "untouched")
+
+
 class CpuTorchPinTests(unittest.TestCase):
     """`comfyui.cpuTorch` is required and validated by pins()."""
 
@@ -943,6 +993,22 @@ class CurrentComfyResolutionTest(unittest.TestCase):
                 with self.assertRaisesRegex(setup.SetupError, "new runtime failed"):
                     setup.setup_current_comfy(root, "cpu")
             self.assertEqual(selection.read_text(encoding="utf8"), "previous selection")
+
+    def test_selecting_the_same_verified_installation_keeps_the_selection_file(self):
+        with tempfile.TemporaryDirectory() as directory, host():
+            root = Path(directory)
+            write_fixture(root)
+            selection = setup.comfy_selection(root)
+            selection.parent.mkdir(parents=True, exist_ok=True)
+            with patch.object(setup, "resolve_comfy_manifest", return_value=setup.pins(root)), \
+                 patch.object(setup.Toolchain, "setup_comfy"), \
+                 patch.object(setup.Toolchain, "comfy_status", return_value=(True, "ready")):
+                first = setup.setup_current_comfy(root, "cpu")
+                original = selection.stat()
+                second = setup.setup_current_comfy(root, "cpu")
+            self.assertEqual(first.storage, second.storage)
+            self.assertEqual(selection.stat().st_ino, original.st_ino)
+            self.assertEqual(selection.stat().st_mtime_ns, original.st_mtime_ns)
 
 if __name__ == "__main__":
     unittest.main()

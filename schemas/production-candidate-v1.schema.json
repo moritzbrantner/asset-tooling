@@ -110,7 +110,7 @@
         "required": ["path", "role", "mediaType", "sha256", "byteLength"],
         "properties": {
           "path": { "$ref": "#/$defs/portablePath" },
-          "role": { "enum": ["lod", "collision", "evidence", "receipt"] },
+          "role": { "enum": ["lod", "collision", "evidence", "receipt", "clip-library"] },
           "mediaType": { "enum": ["model/gltf-binary", "application/json", "image/png", "image/jpeg", "image/webp"] },
           "sha256": { "$ref": "#/$defs/sha256" },
           "byteLength": { "type": "integer", "minimum": 0 }
@@ -150,6 +150,12 @@
         "animations": { "type": "array", "items": { "type": "string" } },
         "sockets": { "type": "array", "items": { "type": "string" } }
       }
+    },
+    "clips": {
+      "description": "#914: the clip libraries (role clip-library artifacts) the candidate carries and the reviewer plays on it; present only when there are any.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
     },
     "collision": {
       "oneOf": [
@@ -247,13 +253,13 @@
       "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//).+$"
     },
     "vec3": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
-    "facet": { "enum": ["static-scenery", "movable-rigid", "articulated", "skinned", "vegetation", "modular-equipment", "deformable"] },
+    "facet": { "enum": ["static-scenery", "movable-rigid", "attached-rigid", "articulated", "skinned", "creature", "vegetation", "modular-equipment", "deformable"] },
     "lodStrategy": { "enum": ["edge-collapse", "card-thinning", "deformation-aware", "none"] },
     "animationKind": { "enum": ["none", "node-transform", "skinned", "morph"] },
     "collisionShape": { "enum": ["box", "sphere", "capsule", "convex-hull", "triangle-mesh"] },
     "collisionSpace": { "enum": ["asset-local", "part-local", "joint-local", "socket-local"] },
     "technicalCheck": {
-      "enum": ["lod-order", "lod-reduction", "lod-unsupported", "material-names-stable", "material-limits", "no-animation", "skin-present", "sockets-present", "collision-declared", "collision-shapes"]
+      "enum": ["lod-order", "lod-reduction", "lod-unsupported", "material-names-stable", "material-limits", "no-animation", "skin-present", "sockets-present", "collision-declared", "collision-shapes", "joint-limits"]
     },
     "evidenceKey": { "enum": ["pose-deformation", "alpha-coverage", "pivot-frames", "socket-alignment", "deformation-range"] },
     "nullableCount": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] },

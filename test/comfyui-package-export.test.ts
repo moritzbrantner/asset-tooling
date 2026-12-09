@@ -190,7 +190,7 @@ async function strictConsumerTypecheck(source: string) {
     const tsc = path.join(REPO_ROOT, "node_modules", "typescript", "bin", "tsc");
     assert.ok(
       (await stat(tsc).catch(() => undefined))?.isFile(),
-      "typescript must be installed (bun run typecheck installs it) for the consumer type-check",
+      "Run bun install --frozen-lockfile before the consumer typecheck",
     );
     const result = spawnSync(process.execPath, [tsc, "-p", path.join(directory, "tsconfig.json")], { encoding: "utf8" });
     return { status: result.status, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
@@ -535,7 +535,7 @@ async function exportedBridgeTemplates(): Promise<Record<string, string>> {
   return templates;
 }
 
-test("#221: existing exported operations and bridge templates are unchanged; exactly ComfyUI, asset.bundle@3 (#223), asset.bundle@4 (#118/#110), image.generate@1 (#222), scene.compose.skinned.gltf@1, scene.subset.skinned.gltf@1, animation.retarget@1 and the glTF clip extract/embed operations (#110) scene.place.gltf@1 (#118), scene.textures.resize.gltf@1 (#257), asset.bundle@5 (#297), asset.bundle@6 (#144) and the #135 SVG star/ring/rasterize operations are added", async () => {
+test("#221: existing exported operations and bridge templates are unchanged except scene.material.pbr@1 -> @2 (#872); exactly ComfyUI, asset.bundle@3 (#223), asset.bundle@4 (#118/#110), image.generate@1 (#222), scene.compose.skinned.gltf@1, scene.subset.skinned.gltf@1, animation.retarget@1 and the glTF clip extract/embed operations (#110) scene.place.gltf@1 (#118), scene.textures.resize.gltf@1 (#257), asset.bundle@5 (#297), asset.bundle@6 (#144) and the #135 SVG star/ring/rasterize operations are added", async () => {
   const baseline = JSON.parse(await readFile(BASELINE_PATH, "utf8")) as { templates: Record<string, string> };
   const current = await exportedBridgeTemplates();
   const added = Object.keys(current).filter((key) => !(key in baseline.templates)).sort();
@@ -555,15 +555,23 @@ test("#221: existing exported operations and bridge templates are unchanged; exa
   // #297 adds asset.bundle@5 (audio-wav-v1 bundle profile for the combat sounds).
   // #144 adds asset.bundle@6 (png-wav-v1 bundle profile for the coordinated feedback kits).
   // #135 adds vector.procedural.star@1 and vector.procedural.ring@1 (procedural-shapes subpath) and image.vector.rasterize@1 (asset-tooling/operations/image/vector).
+  // #872 replaces scene.material.pbr@1 with @2: optional sampler with mipmapped min filters, optional occlusion.
+  // #955 retires the surface-texture recipes (image.procedural.height.surface@1) and replaces the seeded noise, Voronoi
+  // and tileable-noise operations with @2 (hash-kernels v1), image.normal.from-height with @2 (+Y up, glTF) and
+  // material.pbr.bundle with @2 (+Y normals only). image.scalar.color-ramp@1 moves to the image filters unchanged.
+  // #1038 adds the high-to-low module's mesh.high-to-low.source@1, .simplify@1 and .bake@1 (asset-tooling/operations/mesh/high-to-low).
+  // #1060 adds mesh.impostor.octahedral@1 (asset-tooling/operations/mesh/impostor).
   assert.deepEqual(
     { added, removed, changed },
     {
       added: [
-        "animation.retarget@1", "asset.bundle@3", "asset.bundle@4", "asset.bundle@5", "asset.bundle@6", OPERATION_KEY, "image.generate@1", "image.vector.rasterize@1", "scene.compose.skinned.gltf@1",
-        "scene.embed.animation.gltf@1", "scene.extract.animation.gltf@1", "scene.place.gltf@1", "scene.subset.skinned.gltf@1", "scene.textures.resize.gltf@1",
-        "vector.procedural.ring@1", "vector.procedural.star@1",
+        "animation.retarget@1", "asset.bundle@3", "asset.bundle@4", "asset.bundle@5", "asset.bundle@6", OPERATION_KEY, "image.generate@1", "image.normal.from-height@2", "image.procedural.height.tileable-noise@2", "image.procedural.noise@2", "image.procedural.texture.tileable-noise@2", "image.procedural.voronoi@2", "image.vector.rasterize@1", "material.pbr.bundle@2", "mesh.high-to-low.bake@1", "mesh.high-to-low.simplify@1", "mesh.high-to-low.source@1", "mesh.impostor.octahedral@1", "scene.compose.skinned.gltf@1", "scene.embed.animation.gltf@1", "scene.extract.animation.gltf@1", "scene.material.pbr@2", "scene.place.gltf@1", "scene.subset.skinned.gltf@1", "scene.textures.resize.gltf@1", "vector.procedural.ring@1", "vector.procedural.star@1",
       ],
-      removed: [], changed: [],
+      removed: [
+        "image.normal.from-height@1", "image.procedural.height.surface@1", "image.procedural.height.tileable-noise@1", "image.procedural.noise@1",
+        "image.procedural.texture.tileable-noise@1", "image.procedural.voronoi@1", "material.pbr.bundle@1", "scene.material.pbr@1",
+      ],
+      changed: [],
     },
   );
 });

@@ -1,6 +1,6 @@
 // Build the Shooter combat robot part kit (docs/combat-robot-kit.md, #595) from the scripted recipe
 // adapters/blender/combat_robot.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-combat-robot.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-combat-robot.ts [--textures full|half] --out <directory>
 // Each part's variant and level is one external.blender.script@1 run, imported through scene.import.gltf@2, all on one
 // metal atlas. The descriptor (socket-grid-kit-descriptor-v1) carries the socket grid computed from the catalog below
 // (src/socket-grid.ts), so sockets never depend on mesh detail. No game places the kit yet.
@@ -54,6 +54,16 @@ export const ROBOT_PARTS: readonly RobotPartType[] = [
   { key: "robot.joint.hinge", kind: "joint", cells: [1, 1, 1], sockets: "TOP", variants: ["default"] },
   { key: "robot.joint.rotor", kind: "joint", cells: [1, 1, 1], sockets: "TOP", variants: ["default"] },
   { key: "robot.leg", kind: "locomotion", cells: [1, 1, 4], sockets: "NONE", variants: ["default"] },
+  { key: "robot.repair-module", kind: "repair", cells: [1, 1, 1], sockets: "NONE", variants: ["default"] },
+  { key: "robot.mount-rail.20x40", kind: "rail", cells: [1, 2, 1], sockets: "TOP", variants: ["default"] },
+  { key: "robot.mount-rail.20x80", kind: "rail", cells: [1, 4, 1], sockets: "TOP", variants: ["default"] },
+  { key: "robot.adapter", kind: "adapter", cells: [1, 1, 1], sockets: "EXPOSED", variants: ["default"] },
+  { key: "robot.fuel-tank", kind: "fuel-tank", cells: [1, 1, 1], sockets: "TOP", variants: ["default"] },
+  { key: "robot.generator", kind: "generator", cells: [1, 1, 1], sockets: "NONE", variants: ["default"] },
+  { key: "robot.engine", kind: "engine", cells: [1, 2, 1], sockets: "NONE", variants: ["default"] },
+  { key: "robot.chassis.combustion.20x40x80", kind: "chassis", cells: [1, 2, 4], sockets: "ALL", variants: ["default"] },
+  { key: "robot.chassis.combustion.40x40x80", kind: "chassis", cells: [2, 2, 4], sockets: "ALL", variants: ["default"] },
+  { key: "robot.chassis.combustion.40x60x80", kind: "chassis", cells: [2, 3, 4], sockets: "ALL", variants: ["default"] },
 ];
 
 export type RobotJoint = { name: string; kind: string; node: string; parent?: string; origin: Vec3; axis: Vec3; movingSockets?: number[]; range?: [number, number] };
@@ -85,6 +95,11 @@ export const ROBOT_JOINTS: Readonly<Record<string, { joints: RobotJoint[]; ancho
     ],
     // The sole's centre: its normal points out of the sole (along the leg, away from the hip), `up` is the toe.
     anchors: [{ name: "sole", kind: "foot-contact", node: "ankle", position: [0, 0.8, -0.01], normal: [0, 1, 0], up: [0, 0, -1] }],
+  },
+  "robot.repair-module": {
+    // Static: the nozzle's lit lens, where a client draws its repair beam or glow (combat_robot.py REPAIR_*).
+    joints: [],
+    anchors: [{ name: "emitter", kind: "repair-emitter", position: [0.012, 0.181, 0], normal: [0.6, 0.8, 0] }],
   },
 };
 

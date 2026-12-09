@@ -7,10 +7,10 @@ Gameplay owns the collision: the box stays the collider, and the modules are pre
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-crag-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-crag-kit.ts --out <directory>
 ```
 
-[`scripts/build-crag-kit.ts`](../scripts/build-crag-kit.ts) runs one `external.blender.script@1` job per part and level (13 modules × 3 levels and the macro texture), imports each GLB through `scene.import.gltf@2` with no validator exceptions, brings the textures to the greyhaven-terrain sizes with `scene.textures.resize.gltf@1` and encodes them to KTX2 exactly as the terrain does (`encodeKtx2` from [`build-greyhaven-terrain.ts`](../scripts/build-greyhaven-terrain.ts) and `TERRAIN_KTX2` from [`src/ktx2-encodings.ts`](../src/ktx2-encodings.ts)), writes the descriptor from the recipe's observations and the measured bounds, and packs `<directory>/crag.kit.tar` with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs KTX-Software's `ktx` CLI (`ASSET_TOOLING_KTX`, or `ktx` on PATH) and the hydrated scans:
+[`scripts/build-crag-kit.ts`](../scripts/build-crag-kit.ts) runs one `external.blender.script@1` job per part and level (the modules' LOD0 and lod1, the cap-corner's lod2, the macro texture and the five outcrops; `nature_lod.py` collapses the other modules' lod2 and lod3 from LOD0), imports each GLB through `scene.import.gltf@2` with no validator exceptions, brings the textures to the greyhaven-terrain sizes with `scene.textures.resize.gltf@1` and encodes them to KTX2 exactly as the terrain does (`encodeKtx2` from [`build-greyhaven-terrain.ts`](../scripts/build-greyhaven-terrain.ts) and `TERRAIN_KTX2` from [`src/ktx2-encodings.ts`](../src/ktx2-encodings.ts)), writes the descriptor from the recipe's observations and the measured bounds, and packs `<directory>/crag.kit.tar` with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs KTX-Software's `ktx` CLI (`ASSET_TOOLING_KTX`, or `ktx` on PATH) and the hydrated scans:
 
 ```sh
 git lfs pull --include="assets/canonical/poly-haven.rock-face-03-*/**,assets/canonical/poly-haven.rock-boulder-dry-diff-2k-jpg/**,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**"
@@ -41,7 +41,7 @@ Metres, +Y up, right-handed. Every face, corner and cap module covers a 3 m cell
 | `crag.kit.cap-corner` | rounded top corner | the top corner at the origin; the box fills x < 0, y < 0, z < 0 |
 | `crag.kit.rock-macro` | macro-variation texture | a 1 m quad on the XZ plane facing +Y, u along +X, v along +Z (as the terrain layers) |
 
-Triangles (LOD0 / lod1 / lod2): faces 3,200 / 512 / 98, corners 2,400 / 384 / 84, caps 2,320 / 384 / 84, cap-corner 682 / 190 / 64. The modules' four KTX2 textures, which the 40 scenes share, take about 4.9 MB of the release tar; the outcrops' atlas brings it to about 20 MB. A 10 × 10 × 16 m crag takes 60 face slabs, 20 corners, 12 caps and 4 cap-corners: about 270,000 triangles if every module were at LOD0, about 43,000 at lod1.
+Triangles (LOD0 / lod1 / lod2 / lod3): faces 3,200 / 512 / 240 / 96, corners 2,400 / 384 / 180 / 72, caps 2,320 / 384 / 174 / 69, cap-corner 682 / 190 / 64. The modules' four KTX2 textures, which the 40 scenes share, take about 4.9 MB of the release tar; the outcrops' atlas brings it to about 20 MB. A 10 × 10 × 16 m crag takes 60 face slabs, 20 corners, 12 caps and 4 cap-corners: about 270,000 triangles if every module were at LOD0, about 43,000 at lod1.
 
 - **Slabs, not tiles.** A face module is a rock slab that overhangs its cell by `OVERLAP` (0.5 m) on every side and sinks 0.15 m into the box along a ragged border. Neighbouring slabs interpenetrate, so their overlaps read as the joints of the rock and no cell edge or grid line shows. Inside its border a slab never drops below 6 cm off the face, so no crack opens onto the grey collider.
 - **Sheer.** Smooth fracture planes (two ridges and a valley of tilted planes), a broad swell, shallow fracture steps and fine roughness, with dark vertical water streaks in `COLOR_0` and little moss. Unclimbable: no grip.
@@ -51,7 +51,7 @@ Triangles (LOD0 / lod1 / lod2): faces 3,200 / 512 / 98, corners 2,400 / 384 / 84
 
 ### Material
 
-One material, `crag-rock`, on every module: `rock_face_03`'s base colour, OpenGL normal and AO/roughness/metal (`arm`, also the occlusion texture) maps at one repeat per 3 m, offset and mirrored per module so neighbours don't repeat. `COLOR_0` multiplies the base colour: cavities and joints darken, recessed rock is shadowed, moss gathers on up-facing rock, sheer faces carry streaks, and a broad drift moves towards `rock_boulder_dry`. Since every module embeds the same textures, the bundle stores the three KTX2 files once.
+One material, `crag-rock`, on every module: `rock_face_03`'s base colour, OpenGL normal and AO/roughness/metal (`arm`, also the occlusion texture) maps at one repeat per 3 m, offset and mirrored per module so neighbours don't repeat. `COLOR_0` multiplies the base colour: cavities and joints darken, recessed rock is shadowed, moss gathers on up-facing rock, sheer faces carry streaks, and a broad drift moves towards `rock_boulder_dry`. Since every module embeds the same textures, the bundle stores the three KTX2 files once. The base colour, the `COLOR_0` multipliers, the macro texture and the outcrops' colour atlas go through Greyhaven's [stone grade](stone-grade.md) (#1000).
 
 KTX2 (`KHR_texture_basisu`, required) as the terrain encodes it (#475/#478): ETC1S sRGB for base colour and UASTC linear for normals at 1024 px (`CRAG_TEXTURE_POLICY`: the terrain's normals are 512 px, but these faces are climbed), ETC1S linear for the AO/roughness/metal map at 512 px, all with full mip chains. Until #681 the base colour was UASTC. The outcrops' 4096 px atlas ships at 2048 px colour and 1024 px normals (`KTX2_MAX_EDGE`), down from 11.3 MB of UASTC normals.
 
@@ -81,7 +81,9 @@ The `crag-kit-descriptor-v1` attachment hangs on `crag.kit.face-sheer-1/default`
 
 ## Levels of detail
 
-Every module ships `default` (LOD0), `lod1` and `lod2` as bundle variants in the same frame, built by the same recipe at `lod` 1 and 2: the relief sampled on a 0.1 m, 0.25 m and 0.6 m grid (the cap-corner on 14 × 28, 8 × 14 and 5 × 8 segments). The descriptor carries the greyhaven-nature [#449 LOD metadata](greyhaven-nature-bundle.md#lod-metadata): `lodSelection` plus per module `lods: { boundingSphere, levels: [{ variant, triangles, minScreenSize, referenceMaxDistance }] }`. Switch points are 60 m and 180 m at a 60° vertical FOV (`CRAG_LOD_DISTANCES`). The macro texture has only `default`.
+Every module ships `default` (LOD0), `lod1`, `lod2` and `lod3` as bundle variants in the same frame, LOD0 and `lod1` from the recipe, the relief sampled on a 0.1 m and 0.25 m grid. Since #1000 `lod2` and `lod3` are LOD0 collapsed by `nature_lod.py`'s `decimate` to 7.5 and 3 % of its triangles (`CRAG_DECIMATED_LEVELS`) on the same maps and `COLOR_0`: the 0.6 m grid they had before lost too much of the outline for the [kit LOD policy](levels-of-detail.md#kit-lod-policy). The cap-corner keeps the recipe's three levels (14 × 28, 8 × 14 and 5 × 8 segments), whose 64-triangle `lod2` ends its chain. The descriptor carries the greyhaven-nature [#449 LOD metadata](greyhaven-nature-bundle.md#lod-metadata), `lodSelection` plus per module `lods: { boundingSphere, levels: [{ variant, triangles, minScreenSize, referenceMaxDistance }] }` over LOD0 to lod2 with switches at 60 m and 180 m at a 60° vertical FOV (`CRAG_LOD_DISTANCES`), and since #1000 the policy's `lodPolicy` and a measured `lodChain` per module and outcrop (#960): every level with its triangles, tiers and silhouette against LOD0, ending at 60, 180 and 400 m (`CRAG_LOD_CHAIN_DISTANCES`; the outcrops' at 60, 180 and 300 m, since their lod3 thins the rubble round the foot). The macro texture has only `default`.
+
+**Baked far levels (#1024).** Every module's and outcrop's `lod2` and `lod3` also ship as `lod2.baked` and `lod3.baked`: the same mesh with its own unique UVs and one material, `crag-baked`, on one 1024 px page for the kit. `crag-baked` is double-sided like `crag-rock` and `outcrop-rock` (#1038): a face module is an open relief shell, and seen from behind its baked levels were culled to a sliver (render-engine#348). The modules' maps (128 and 64 px) are baked from LOD0, the recipe's finest, `COLOR_0` included; the outcrops' (256 and 128 px: they stand up to 14 m and switch at fixed distances) from their sculpts, as LOD0 is, the colour through the stone grade. A consumer applies the macro texture to `crag-baked` as to `crag-rock`. See [baked levels](levels-of-detail.md#baked-levels).
 
 ## Outcrops
 
@@ -89,24 +91,32 @@ Every module ships `default` (LOD0), `lod1` and `lod2` as bundle variants in the
 
 | Key | Radii x × z (m) | Height (m) | LOD0 triangles | Baked maps |
 | --- | --- | --- | --- | --- |
-| `crag.kit.outcrop-buttress-1` | 3.9 × 4.7 | 14.0 | 9,000 | 2048 px |
-| `crag.kit.outcrop-buttress-2` | 3.1 × 3.9 | 11.0 | 7,500 | 2048 px |
-| `crag.kit.outcrop-spire` | 2.6 × 2.8 | 13.2 | 7,000 | 2048 px |
-| `crag.kit.outcrop-talus-1` | 1.8 × 2.2 | 5.2 | 3,500 | 1024 px |
-| `crag.kit.outcrop-talus-2` | 1.3 × 1.6 | 3.4 | 2,500 | 1024 px |
+| `crag.kit.outcrop-buttress-1` | 3.9 × 4.7 | 14.0 | 2,000 (9,000 before #1000) | 2048 px |
+| `crag.kit.outcrop-buttress-2` | 3.1 × 3.9 | 11.0 | 2,000 (7,500) | 2048 px |
+| `crag.kit.outcrop-spire` | 2.6 × 2.8 | 13.2 | 2,000 (7,000) | 2048 px |
+| `crag.kit.outcrop-talus-1` | 1.8 × 2.2 | 5.2 | 1,600 (3,500) | 1024 px |
+| `crag.kit.outcrop-talus-2` | 1.3 × 1.6 | 3.4 | 2,000 (2,500) | 1024 px |
 
 The baked-map column is each rock's area of the shared atlas.
 
 - **Shape.** [`adapters/blender/cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py) gives each height of a polar grid a radius. Dipping strata carry their own sets of fracture planes, so each has flat faces and sharp arrises and stands proud of or back from its neighbours, with cracks along the bedding and vertical joints. Ridged noise roughens the surface, and angular rubble gathers at the foot.
 - **Top and foot.** The foot spreads into a low apron and the fractures fade out towards it. It blends from rock through gravel to grass along noisy edges, the crown is grass over rounded shoulders, and moss and grass catch on the ledges.
 - **Colour.** The blend uses the terrain's own scans (`rock_face_03`, `forrest_ground_01`, `rocks_ground_02`, plus `mossy_rock`), each divided by its mean and multiplied by mmorpg's ground palette, as the clients do, so the foot's grass matches the grass around it. The palette is `PALETTE` in the recipe. Each rock has its own bake, because the blend differs across it, but the build packs the five bakes into one atlas (4096 px colour and normal, 2048 px roughness), so every outcrop and level draws with the single material `outcrop-rock`.
-- **Game mesh.** A decimated copy is UV-unwrapped and Cycles bakes the sculpt's colour, normal and roughness (half size) onto it. `lod1` and `lod2` come from `nature_lod.py`'s `decimate` at 35% and 10% and share LOD0's maps.
+- **Game mesh.** A decimated copy is UV-unwrapped and Cycles bakes the sculpt's colour, normal and roughness (half size) onto it. Since #1000 LOD0 is cut to the art direction's rock budget of 2,000 triangles (crag.py's `OUTCROP_TRIANGLES`, which runs `cliff_outcrop.py` with its own counts and leaves that recipe unchanged): the strata, fractures and cracks live in the baked normal map. The cut keeps every loose stone of the rubble at 16 triangles (`limestone_rocks.py`'s `kept_stones_mesh`), so the foot and footprint stay. `lod1`, `lod2` and `lod3` come from `nature_lod.py`'s `decimate` at 48, 23.5 and 11.5 % and share LOD0's maps.
 
 Each outcrop also carries `collisionMesh`: a closed triangle mesh (at most 240 triangles, wound outward, metres in the outcrop's frame) of rings that follow the rock's real outline. The apron and rubble are left out, so a character walks onto them. mmorpg's content build scales it with a placement to generate that rock's collision, and commits the result for review, so a new art release can't silently change physics. Tune it with `SECTORS`, `COLLISION_FOOT` and `COLLISION_PERCENTILE`.
 
 The descriptor's `outcrops` lists each one's `key`, `role`, `triangles`, `bounds`, `bury`, `fit`, `collisionMesh` and `lods`. The origin is on the ground at the footprint centre, +Y up, and the foot runs `bury` (0.9 m) below y = 0 so it meets uneven ground. Scale an outcrop to its site's footprint and height; `fit` holds the unscaled radii, height and lean.
 
 To shape one, run the recipe in a live Blender: `sculpt(name, part, collection)` builds the high-resolution rock, `sculpt_material(name, inputs)` its material. Raise `CELL` for quick looks.
+
+### Object-space outcrops
+
+The outcrops are built high to low already: a 3 cm sculpt, a 2,000-triangle game mesh, its maps baked from the sculpt. Their normal map is tangent space, though, and ships without tangents, so render-engine and three-lighting shade it in a frame they rebuild from the UVs rather than the one Blender baked against, and `lod1` reads LOD0's map on a collapse whose tangents changed. The [high-to-low module](high-to-low.md#the-module) (#1038) bakes the same sculpt again in **object space** onto LOD0's own UVs (`crag.py`'s outcrop bake at `lod` 0: `lod_bake.py`'s `bake_level` with `channel: "keep"` and the normal map alone), at the rock's place on the 4096 px atlas. An object-space map needs no tangents, so `lod1`, a collapse that keeps LOD0's UVs, reads it correctly too.
+
+`default` and `lod1` ship **beside** themselves as `default.baked` and `lod1.baked`: the same meshes on `outcrop-rock-object`, which is `outcrop-rock`'s colour and roughness (the same KTX2 files) with that normal page (UASTC, 1024 px like the tangent page), its `extras.normalMapSpace: "object"`. mmorpg fetches the kit unpinned and reads every normal map in tangent space, so the tangent-space levels stay as they ship; a consumer that reads object-space maps draws each level's `.baked` variant (render-engine's kit reader does). Each outcrop's `lodBake.levels` lists all four (`lod0`, `lod1` on `outcrop-rock-object`; `lod2`, `lod3` on `crag-baked`), and `outcrops.objectSpace` states the rule. The cost is one material and one 1024 px normal texture.
+
+The triptych, built in: `ASSET_TOOLING_HIGH_TO_LOW_REVIEW=<dir> bun scripts/build-crag-kit.ts --out <dir>` renders each outcrop's sculpt, its LOD0 without the normal map and with the object-space map (`scripts/review-triptych.py` mode `crag-outcrop`).
 
 ## Review
 

@@ -1,0 +1,6 @@
+{
+  "note": "The surface-detail release (#1007): eight generated detail normal maps, KTX2-encoded with wrapped mips, built twice for the same tar. It needs no Blender and reads no canonical payload; the one glob names the build script, which is no LFS file, so the hydrate step pulls nothing.",
+  "timeout": 15,
+  "ktx": true,
+  "lfs": ["scripts/build-surface-detail.ts"]
+}

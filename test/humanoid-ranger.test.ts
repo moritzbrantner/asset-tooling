@@ -25,9 +25,9 @@ import {
   RANGER_UBC_BONE_MAP, RANGER_WEAPONS, RANGER_THROWABLES, RANGER_ITEM_LOD_SELECTION, rangerItemLods, RANGER_OUTFIT_KITS, RANGER_PEASANT_OUTFITS, validateAppearancePresets,
   buildRangerCharacter, rangerItemDescriptor, rangerJobs, rangerPresets,
 } from "../scripts/build-ranger-character.ts";
-import { RANGER_BOW_CLIPS, RANGER_BOW_UPPER_CLIPS, RANGER_CROSSBOW_CLIPS, RANGER_CAST_CLIPS, RANGER_SOCIAL_CLIPS, RANGER_CHORE_CLIPS, RANGER_POST_CLIPS, RANGER_GATHER_CLIPS, RANGER_RAID_CLIPS, RANGER_STRIKE_CLIPS, RANGER_REACT_CLIPS, RANGER_READY_CLIPS, RANGER_DEFEND_CLIPS, RANGER_MOVE_CLIPS, RANGER_WORK_CLIPS, RANGER_RIDE_CLIPS, RANGER_GUARD_CLIPS, RANGER_SIGNAL_CLIPS, RANGER_TINKER_CLIPS, RANGER_CLIP_FAMILIES, RANGER_GAIT_CLIPS, RANGER_GRIPS, RANGER_HIT_CLIPS, RANGER_SWIM_CLIPS, RANGER_DAGGER_CLIPS, RANGER_SWORD_CLIPS, RANGER_TRAVERSAL_CLIPS, RANGER_COMBAT_STANDARD_CLIPS, RANGER_CLEARANCE_CLIPS, RANGER_HEAVY_CARRY_CLIPS, rangerGripJoints } from "../src/ranger-clips.js";
+import { RANGER_BOW_CLIPS, RANGER_BOW_UPPER_CLIPS, RANGER_CROSSBOW_CLIPS, RANGER_CAST_CLIPS, RANGER_SOCIAL_CLIPS, RANGER_CHORE_CLIPS, RANGER_POST_CLIPS, RANGER_GATHER_CLIPS, RANGER_RAID_CLIPS, RANGER_STRIKE_CLIPS, RANGER_REACT_CLIPS, RANGER_READY_CLIPS, RANGER_DEFEND_CLIPS, RANGER_MOVE_CLIPS, RANGER_WORK_CLIPS, RANGER_RIDE_CLIPS, RANGER_GUARD_CLIPS, RANGER_SIGNAL_CLIPS, RANGER_TINKER_CLIPS, RANGER_CLIP_FAMILIES, RANGER_GAIT_CLIPS, RANGER_GRIPS, RANGER_HIT_CLIPS, RANGER_SWIM_CLIPS, RANGER_DAGGER_CLIPS, RANGER_SWORD_CLIPS, RANGER_TRAVERSAL_CLIPS, RANGER_COMBAT_STANDARD_CLIPS, RANGER_CLEARANCE_CLIPS, RANGER_HEAVY_CARRY_CLIPS, RANGER_TRUNK_CLEAR_PREFIXES, RANGER_ARM_REPORTED_CLIPS, RANGER_ARC_CLIPS, arcAim, rangerGripJoints } from "../src/ranger-clips.js";
 import { MOUNT_GAITS, MOUNT_SEAT_HEIGHT, MOUNT_STILL_SECONDS } from "../src/mounts.js";
-import { CLEARANCE_SUBSTEPS, checkCombatClip, combatCheckEntry } from "../src/combat-clip-checks.js";
+import { CLEARANCE_SUBSTEPS, checkArmClearance, checkCombatClip, combatCheckEntry } from "../src/combat-clip-checks.js";
 import { WEAPON_ROLES } from "../src/weapon-recipes.js";
 import { FACE_MORPH_NODES, FACE_MORPH_TARGETS } from "../src/face-variants.js";
 import { VARIETY_BEARDS, VARIETY_BODY_TARGETS, VARIETY_MORPH_TARGETS } from "../src/male-variety.js";
@@ -38,7 +38,7 @@ const CHECKOUT = process.env.ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB;
 
 async function skipReason(): Promise<string | false> {
   if (!CHECKOUT) return "set ASSET_TOOLING_PROCESSOR_CHECKOUT_3DLAB to a clean 3d-lab checkout at the pinned three-d-animation-retarget commit";
-  if (!process.env.ASSET_TOOLING_BLENDER) return "set ASSET_TOOLING_BLENDER to Blender 5.2.2 for the weapon entries (snap Blender: TMPDIR under $HOME)";
+  if (!process.env.ASSET_TOOLING_BLENDER) return "set ASSET_TOOLING_BLENDER to a Blender for the weapon entries (snap Blender: TMPDIR under $HOME)";
   const sources = JSON.parse(await readFile(path.join(ROOT, "catalog/sources.json"), "utf8")).sources;
   const storage = JSON.parse(await readFile(path.join(ROOT, "catalog/storage.json"), "utf8"));
   for (const member of Object.values(RANGER_MEMBERS)) {
@@ -87,7 +87,7 @@ test("the Ranger retargets the library clips in bundle order, then authors its o
   assert.deepEqual([...RANGER_SWIM_CLIPS], ["Wade_Fwd_Loop", "Swim_Idle_Loop", "Swim_Fwd_Loop", "Swim_Down_Loop", "Swim_Up_Loop", "Swim_Enter", "Swim_Exit"]);
   assert.ok(RANGER_SWIM_CLIPS.every((name) => !names.includes(name)));
   // #425: one Blender run per family, in bundle order after the library clips.
-  assert.deepEqual(RANGER_CLIP_FAMILIES.map((family) => family.id), ["gait", "bow", "grips", "swim", "hit", "traversal", "sword", "dagger", "bow-upper", "crossbow", "cast", "social", "chores", "posts", "gather", "raid", "strike", "ready", "defend", "move", "work", "ride", "guard", "signal", "tinker"]);
+  assert.deepEqual(RANGER_CLIP_FAMILIES.map((family) => family.id), ["gait", "bow", "grips", "swim", "hit", "traversal", "sword", "dagger", "bow-upper", "crossbow", "cast", "social", "chores", "posts", "gather", "raid", "strike", "ready", "defend", "move", "work", "ride", "guard", "signal", "tinker", "arc"]);
   // #416: the climb, mantle, ladder and rope clips mmorpg#490 and #500 play by name.
   assert.ok(RANGER_TRAVERSAL_CLIPS.every((name) => !names.includes(name)) && RANGER_TRAVERSAL_CLIPS.length === 16);
   // #417: nine directed slashes and eleven more Warden and Redbrand clips, each with a sword or shield role.
@@ -170,7 +170,7 @@ test("the Ranger retargets the library clips in bundle order, then authors its o
   assert.deepEqual(RANGER_GUARD_CLIPS.filter((name) => RANGER_CLIP_ROLES[name]!.contact), ["Shield_Guard_Bash"]);
   assert.deepEqual(RANGER_GRIPS.find((grip) => grip.clip === "Grip_Crank_L"), { clip: "Grip_Crank_L", socket: "hand_l.weapon", role: "crank", surface: { kind: "cylinder", axis: [0, 1, 0], radius: .012 } });
   assert.deepEqual(RANGER_CLIP_FAMILIES.flatMap((family) => family.clips),
-    [...RANGER_GAIT_CLIPS, ...RANGER_BOW_CLIPS, ...RANGER_GRIPS.map((grip) => grip.clip), ...RANGER_SWIM_CLIPS, ...RANGER_HIT_CLIPS, ...RANGER_TRAVERSAL_CLIPS, ...RANGER_SWORD_CLIPS, ...RANGER_DAGGER_CLIPS, ...RANGER_BOW_UPPER_CLIPS, ...RANGER_CROSSBOW_CLIPS, ...RANGER_CAST_CLIPS, ...RANGER_SOCIAL_CLIPS, ...RANGER_CHORE_CLIPS, ...RANGER_POST_CLIPS, ...RANGER_GATHER_CLIPS, ...RANGER_RAID_CLIPS, ...RANGER_STRIKE_CLIPS, ...RANGER_REACT_CLIPS, ...RANGER_HEAVY_CARRY_CLIPS, ...RANGER_READY_CLIPS, ...RANGER_DEFEND_CLIPS, ...RANGER_MOVE_CLIPS, ...RANGER_WORK_CLIPS, ...RANGER_RIDE_CLIPS, ...RANGER_GUARD_CLIPS, ...RANGER_SIGNAL_CLIPS, ...RANGER_TINKER_CLIPS]);
+    [...RANGER_GAIT_CLIPS, ...RANGER_BOW_CLIPS, ...RANGER_GRIPS.map((grip) => grip.clip), ...RANGER_SWIM_CLIPS, ...RANGER_HIT_CLIPS, ...RANGER_TRAVERSAL_CLIPS, ...RANGER_SWORD_CLIPS, ...RANGER_DAGGER_CLIPS, ...RANGER_BOW_UPPER_CLIPS, ...RANGER_CROSSBOW_CLIPS, ...RANGER_CAST_CLIPS, ...RANGER_SOCIAL_CLIPS, ...RANGER_CHORE_CLIPS, ...RANGER_POST_CLIPS, ...RANGER_GATHER_CLIPS, ...RANGER_RAID_CLIPS, ...RANGER_STRIKE_CLIPS, ...RANGER_REACT_CLIPS, ...RANGER_HEAVY_CARRY_CLIPS, ...RANGER_READY_CLIPS, ...RANGER_DEFEND_CLIPS, ...RANGER_MOVE_CLIPS, ...RANGER_WORK_CLIPS, ...RANGER_RIDE_CLIPS, ...RANGER_GUARD_CLIPS, ...RANGER_SIGNAL_CLIPS, ...RANGER_TINKER_CLIPS, ...RANGER_ARC_CLIPS]);
   // #775: the Tinker's trap, throws and ready loop; only the throws have a contact (the release).
   assert.ok(RANGER_TINKER_CLIPS.every((name) => !names.includes(name) && RANGER_CLIP_ROLES[name]!.role.startsWith("tinker.")));
   assert.deepEqual(RANGER_TINKER_CLIPS.filter((name) => RANGER_CLIP_ROLES[name]!.contact), ["Tinker_Throw_Flask", "Tinker_Throw_Bomb"]);
@@ -181,13 +181,19 @@ test("the Ranger retargets the library clips in bundle order, then authors its o
   assert.equal(RANGER_CLIP_ROLES.Sword_Regular_A!.role, "sword.light-strike");
   assert.equal(RANGER_CLIP_ROLES.Hit_Shove_Spin!.role, "hit.shove");
   assert.ok(!names.some((name) => name.startsWith("Melee_Hook")));
+  // #1062: the arcade-cleave sword strikes, all hand_r contacts; the nine directed cuts share a role and name their aim.
+  assert.equal(RANGER_ARC_CLIPS.length, 14);
+  assert.ok(RANGER_ARC_CLIPS.every((name) => !names.includes(name) && RANGER_CLIP_ROLES[name]?.role.startsWith("sword.arc.") && RANGER_CLIP_ROLES[name]!.contact === "hand_r"));
+  assert.deepEqual(RANGER_ARC_CLIPS.filter((name) => RANGER_CLIP_ROLES[name]!.role === "sword.arc.directed").map((name) => Object.values(arcAim(name)!).join(" ")),
+    ["high left", "high centre", "high right", "mid left", "mid centre", "mid right", "low left", "low centre", "low right"]);
+  assert.ok(RANGER_ARC_CLIPS.every((name) => name === "Sword_Arc_Run" ? name in RANGER_CLEARANCE_CLIPS : RANGER_COMBAT_STANDARD_CLIPS.includes(name)));
 });
 
 test("#733: the clip downloads split every Ranger clip into one family each, in bundle order, with base first", () => {
   const bundleOrder = [...RANGER_CLIPS.map((clip) => clip.name), ...RANGER_CLIP_FAMILIES.flatMap((family) => family.clips)];
   assert.deepEqual(clipFamilyProblems(bundleOrder, RANGER_CLIP_DOWNLOADS), []);
   assert.deepEqual(RANGER_CLIP_DOWNLOADS.map((download) => download.family),
-    ["base", "combat", "bow", "swim", "hit", "traversal", "sword", "dagger", "bow-upper", "crossbow", "cast", "social", "chores", "posts", "gather", "raid", "strike", "ready", "defend", "move", "work", "ride", "guard", "signal", "tinker"]);
+    ["base", "combat", "bow", "swim", "hit", "traversal", "sword", "dagger", "bow-upper", "crossbow", "cast", "social", "chores", "posts", "gather", "raid", "strike", "ready", "defend", "move", "work", "ride", "guard", "signal", "tinker", "arc"]);
   const base = RANGER_CLIP_DOWNLOADS[0]!.clips;
   assert.ok(["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Jump_Loop", "Death01", "Walk_Bwd_Loop", "Grip_Crank_L"].every((clip) => base.includes(clip)));
 });
@@ -308,7 +314,7 @@ test("the Ranger recipe builds a verified bundle: in-place clips, equipment entr
       assert.ok(entries.includes(expected), expected);
     }
     const entry = manifest.assets.find((candidate) => candidate.key === RANGER_BUNDLE_KEY)!;
-    const clipNames = [...RANGER_CLIPS.map((clip) => clip.name), ...RANGER_GAIT_CLIPS, ...RANGER_BOW_CLIPS, ...RANGER_GRIPS.map((grip) => grip.clip), ...RANGER_SWIM_CLIPS, ...RANGER_HIT_CLIPS, ...RANGER_TRAVERSAL_CLIPS, ...RANGER_SWORD_CLIPS, ...RANGER_DAGGER_CLIPS, ...RANGER_BOW_UPPER_CLIPS, ...RANGER_CROSSBOW_CLIPS, ...RANGER_CAST_CLIPS, ...RANGER_SOCIAL_CLIPS, ...RANGER_CHORE_CLIPS, ...RANGER_POST_CLIPS, ...RANGER_GATHER_CLIPS, ...RANGER_RAID_CLIPS, ...RANGER_STRIKE_CLIPS, ...RANGER_REACT_CLIPS, ...RANGER_HEAVY_CARRY_CLIPS, ...RANGER_READY_CLIPS, ...RANGER_DEFEND_CLIPS, ...RANGER_MOVE_CLIPS, ...RANGER_WORK_CLIPS, ...RANGER_RIDE_CLIPS, ...RANGER_GUARD_CLIPS, ...RANGER_SIGNAL_CLIPS, ...RANGER_TINKER_CLIPS];
+    const clipNames = [...RANGER_CLIPS.map((clip) => clip.name), ...RANGER_GAIT_CLIPS, ...RANGER_BOW_CLIPS, ...RANGER_GRIPS.map((grip) => grip.clip), ...RANGER_SWIM_CLIPS, ...RANGER_HIT_CLIPS, ...RANGER_TRAVERSAL_CLIPS, ...RANGER_SWORD_CLIPS, ...RANGER_DAGGER_CLIPS, ...RANGER_BOW_UPPER_CLIPS, ...RANGER_CROSSBOW_CLIPS, ...RANGER_CAST_CLIPS, ...RANGER_SOCIAL_CLIPS, ...RANGER_CHORE_CLIPS, ...RANGER_POST_CLIPS, ...RANGER_GATHER_CLIPS, ...RANGER_RAID_CLIPS, ...RANGER_STRIKE_CLIPS, ...RANGER_REACT_CLIPS, ...RANGER_HEAVY_CARRY_CLIPS, ...RANGER_READY_CLIPS, ...RANGER_DEFEND_CLIPS, ...RANGER_MOVE_CLIPS, ...RANGER_WORK_CLIPS, ...RANGER_RIDE_CLIPS, ...RANGER_GUARD_CLIPS, ...RANGER_SIGNAL_CLIPS, ...RANGER_TINKER_CLIPS, ...RANGER_ARC_CLIPS];
     const libraryClips = new Set(RANGER_CLIPS.map((clip) => clip.name));
     // #775: one entry per clip download family carries its clips; the default entry carries none.
     assert.deepEqual(entry.observations.animations, []);
@@ -602,6 +608,13 @@ test("the Ranger recipe builds a verified bundle: in-place clips, equipment entr
       const { carry, groundSpeedMetersPerSecond, footPlants } = byName[name];
       const report = checkCombatClip(document, { ...byName[name], strike: { weapon: carry, groundSpeedMetersPerSecond, footPlants } }, socketList, { substeps: CLEARANCE_SUBSTEPS });
       assert.ok(report.clearance?.ok && report.feet?.ok, JSON.stringify(report));
+    }
+    // #988: the two-handed families keep the right arm out of the trunk (mmorpg's hurt skeleton), between their keys
+    // too; the clips the joint limits leave no clear arm for at a key are reported.
+    for (const name of Object.keys(byName).filter((clip) => RANGER_TRUNK_CLEAR_PREFIXES.some((prefix) => clip.startsWith(prefix)))) {
+      const report = checkArmClearance(document, name);
+      if (RANGER_ARM_REPORTED_CLIPS.includes(name)) { console.log(`right arm into the trunk (reported): ${name} ${JSON.stringify(report)}`); continue; }
+      assert.ok(report.ok, `${name}: the right arm reaches into the trunk ${JSON.stringify(report)}`);
     }
     // #285: each grip pose keys only its hand's 15 finger and thumb rotations.
     for (const grip of RANGER_GRIPS) {

@@ -2,7 +2,7 @@
 // (and the broken variants) on one atlas, every level and variant inside its placement box, the tiling modules filling
 // it exactly so neighbours meet without gaps, no vertex in the doorway's opening, the door's leaves as their own nodes,
 // LODs that at least halve, triangle budgets, the cost limit, and a descriptor that conforms to arena-kit-descriptor-v1.
-// Skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// Skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -72,7 +72,7 @@ test("the arena spec runs the packaged recipe for exactly one module, variant an
 });
 
 test("the recipe builds a verified arena kit on one atlas, every module inside its placement box", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "shooter-arena-"));
   try {

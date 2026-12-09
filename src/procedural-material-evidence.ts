@@ -17,6 +17,9 @@ import {
 } from "./procedural-materials.ts";
 import { PROCEDURAL_MATERIAL_LAYERS_VERSION, composeMaterial, type LoadedMaterialGuide, type MaterialRecipe } from "./procedural-material-layers.ts";
 import type { TextureEncoding } from "../scripts/pack-downloads.ts";
+import {
+  checkMaterialDeclaration, normalMeanSlope, presetDeclaration, selfSimilarity, tiltNormalMap, type MaterialDeclaration,
+} from "./material-sampling.ts";
 
 export const PROCEDURAL_MATERIAL_EVIDENCE_SCHEMA = "procedural-material-evidence-v1";
 
@@ -268,7 +271,10 @@ export function resolutionComparison(maps: MaterialMaps, preset: MaterialPreset)
  * Corrupted copies of the material that each check must reject. A control whose check passes means the check is blind
  * to that fault; the report says so instead of claiming the material is fine.
  */
-export function negativeControls(maps: MaterialMaps) {
+/** The biased normal fixture: the grass scan's mean slope (shader-lab#42), about 7° of tilt, added to a clean map. */
+export const BIASED_SLOPE = [.09, .083] as const;
+
+export function negativeControls(maps: MaterialMaps, declaration: MaterialDeclaration) {
   const size = maps.size;
   const flippedY = maps.normal.slice();
   for (let i = 1; i < flippedY.length; i += 4) flippedY[i] = 255 - flippedY[i]!;
@@ -290,6 +296,8 @@ export function negativeControls(maps: MaterialMaps) {
     { control: "base colour with a 96-byte ramp across the tile", check: "seams", rejected: !seamSteps(ramp, size).u.pass },
     { control: "the same ramp through the mip chain", check: "mip seams", rejected: !mipSeamsPass(rampMips) },
     { control: "half-tile replay off by one texel", check: "periodicity", rejected: !periodicity(maps.baseColor, misplaced, size).pass },
+    { control: "normals with the grass scan's 7° mean slope", check: "mean slope", rejected: !normalMeanSlope(tiltNormalMap(maps.normal, BIASED_SLOPE)).pass },
+    { control: "a declaration without its class", check: "declaration", rejected: !checkMaterialDeclaration({ ...declaration, class: undefined }).pass },
   ];
   return { basis: "measured" as const, controls, allRejected: controls.every((c) => c.rejected) };
 }
@@ -339,7 +347,10 @@ const CHANNEL_RGB: Partial<Record<MaterialChannel, number[]>> = { wearMask: [0, 
  * The evidence report of a measured material. `hash` is the platform's SHA-256 (hex). `environment` names where the
  * timings were taken and `generationsBefore` how many generations ran earlier in the same process or worker.
  */
-export async function materialEvidence(input: MaterialInput, measured: MeasuredMaterial, { hash, environment, generationsBefore = 0 }: { hash: Hash; environment: string; generationsBefore?: number }) {
+export async function materialEvidence(
+  input: MaterialInput, measured: MeasuredMaterial,
+  { hash, environment, generationsBefore = 0, declaration: declared }: { hash: Hash; environment: string; generationsBefore?: number; declaration?: MaterialDeclaration },
+) {
   const { maps, shifted } = measured, preset = input.recipe ? input.recipe.base : input.preset, size = maps.size;
   const text = (value: unknown) => new TextEncoder().encode(canonicalJson(value));
   const channels: Record<string, string> = {}, masks: Record<string, string> = {};
@@ -366,7 +377,11 @@ export async function materialEvidence(input: MaterialInput, measured: MeasuredM
     mips[t.channel] = { levels, pass: mipSeamsPass(levels) };
   }
   const normals = normalValidity(maps.normal, maps.height, size);
-  const controls = negativeControls(maps);
+  // A kit passes its declared class and sampling (#951); otherwise the preset's class defaults stand in, marked as such.
+  const declaration = declared ?? presetDeclaration(preset, { heightAlpha: true });
+  const declarationCheck = checkMaterialDeclaration(declaration);
+  const meanSlope = { ...normalMeanSlope(maps.normal), basis: "measured" as const, method: "slope (x / z, y / z) of the mean decoded normal (byte / 127.5 − 1)" };
+  const controls = negativeControls(maps, declaration);
   const deterministic = {
     schema: PROCEDURAL_MATERIAL_EVIDENCE_SCHEMA,
     subject: {
@@ -381,12 +396,15 @@ export async function materialEvidence(input: MaterialInput, measured: MeasuredM
       channels: tilingChannels, pass: tilingPass,
     },
     normals,
+    meanSlope,
+    declaration: { basis: "declared" as const, source: declared ? "kit" as const : "class defaults" as const, ...declaration, check: declarationCheck },
+    selfSimilarity: { ...selfSimilarity(maps.baseColor, size), use: "render-engine#263 repetition evidence: a duplicate patch is one whose best match elsewhere exceeds tau" },
     mips: { basis: "measured" as const, method: "2×2 box chain to 8² per consumer texture at its shipped size; the KTX2 encoder's chain is measured by the CLI with --ktx2", channels: mips, pass: Object.values(mips).every((m) => (m as { pass: boolean }).pass) },
     residency: estimateResidency(textures),
     resolutions: resolutionComparison(maps, preset),
     controls,
   };
-  const pass = deterministic.replay.identical && tilingPass && normals.pass && deterministic.mips.pass && controls.allRejected;
+  const pass = deterministic.replay.identical && tilingPass && normals.pass && meanSlope.pass && declarationCheck.pass && deterministic.mips.pass && controls.allRejected;
   return {
     ...deterministic, pass,
     evidenceSha256: await hash(text(deterministic)),

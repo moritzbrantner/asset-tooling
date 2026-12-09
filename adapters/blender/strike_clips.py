@@ -68,6 +68,9 @@ LEGS = {"l": ("thigh_l", "calf_l", "foot_l", "ball_l"), "r": ("thigh_r", "calf_r
 SPINE = (("spine_01", .3), ("spine_02", .35), ("spine_03", .35))
 X, Y, UP = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 C4 = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+DEG = 180 / math.pi
+# #918: the limited joints the recipe solves inside the rig's joint-limits table (``arguments["limits"]``).
+LIMITED = ("upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r")
 POLE = {"r": Vector((-.8, .35, -.5)), "l": Vector((.8, .35, -.5))}
 FINGERS = ("index", "middle", "ring", "pinky", "thumb")
 SOCKETS = ("weapon", "offhand", "shield", "staff", "staffLeft", "bow")
@@ -151,6 +154,16 @@ MAUL_RUN_GUARD = {**MAUL_GUARD, "g": (-.16, -.44, 1.06), "b": (.25, -.85, -.45),
 # shoulder and the butt low before the belly, clear of the leaning chest and the driving knees.
 HEAVY_RUN_GUARD = {"g": (-.22, -.46, 1.12), "b": (-.25, .05, .97), "yaw": -6, "pitch": 8, "neck": 4, "e": (-.8, .35, -.5)}
 HEAVY_SWORD_GUARD = {"g": (-.26, -.6, 1.1), "b": (-.25, -.4, .88), "yaw": -6, "pitch": 8, "neck": 4, "e": (-.8, .35, -.5), "pl": (.8, .35, -.5)}
+# #988: the trunk the two-handed families' right arm stays out of (``arm_solve``), as mmorpg's hurt skeleton draws it and
+# src/combat-clip-checks.ts measures it (``TRUNK_CAPSULES``): the abdomen from the pelvis to spine_03 and the chest from
+# there to the neck, with a centimetre to spare. A centimetre inside counts as only one degree past a joint limit, so the arm
+# swings clear where the limits allow it and takes little of a limit for it (what the build then clamps would turn the
+# weapon off its path).
+TRUNK = {"sides": "r", "capsules": (("pelvis", "spine_03", .141), ("spine_03", "neck_01", .131)), "margin": .01, "weight": 1.0}
+TRUNK_CLEAR = ("Spear_", "Staff_", "TwoHand_")
+# The spear's leap keeps its arm as it was: the overhand plunge has no clear arm at the top of its wind-up, and weighing the
+# trunk there only pushed the arm deeper elsewhere (reported, src/ranger-clips.ts `RANGER_ARM_REPORTED_CLIPS`).
+TRUNK_SKIP = ("Spear_Jump_Strike",)
 # The fists' guard (as ``Unarmed_Guard_Loop``): both fists up at the chin, knuckles up, the chest bent over them. A
 # left-handed strike keys the left fist and holds the right as ``r``; a right-handed one the other way round.
 FISTS = {"l": {"g": (.08, -.38, 1.55), "b": (-.3, -.25, .92), "z": (-1, 0, 0)}, "r": {"g": (-.08, -.34, 1.51), "b": (.3, -.25, .92), "z": (1, 0, 0)}}
@@ -479,8 +492,10 @@ STRIKES = {
         (0, STAFF_GUARD),
         (.2, {"g": (-.26, -.32, 1.2), "b": (-.6, .5, .62), "yaw": -18, "pitch": 6}),
         (.42, {"g": (-.26, -.3, 1.2), "b": (-.75, .5, .43), "yaw": -32, "pitch": 4}),
-        (.49, {"g": (-.3, -.42, 1.12), "b": (-.95, -.15, .27), "yaw": -10, "pitch": 6}),
-        (.55, {"g": (-.34, -.5, 1.08), "b": (.35, -.93, .12), "yaw": 14, "pitch": 10}),
+        # #918: the sweep rises: the staff comes round steep with the right hand further out and ahead, so its foot passes
+        # low before the right knee instead of through the hips.
+        (.49, {"g": (-.4, -.52, 1.18), "b": (-.6, -.3, .74), "yaw": -6, "pitch": 6}),
+        (.55, {"g": (-.4, -.54, 1.1), "b": (.35, -.93, .12), "yaw": 14, "pitch": 10}),
         (.68, {"g": (-.24, -.5, 1.06), "b": (.85, -.5, .2), "yaw": 26, "pitch": 10}),
         (.84, {"g": (-.16, -.3, 1.08), "b": (.6, -.5, .62), "yaw": 12, "pitch": 10}),
         (.94, STAFF_GUARD),
@@ -492,10 +507,13 @@ STRIKES = {
     "Staff_Jump_Strike": {"weapon": "staff", "tip": .95, "kind": "leap", "duration": 1.0, "tuck": .22, "touch": .433, "windup": .37,
                           "contact": .467, "recovery": .64, "guard": "Staff_Guard_Loop", "keys": [
         (0, {"g": (-.26, -.3, 1.4), "b": (.9, -.2, .38), "yaw": -4, "pitch": 0, "lz": .28, "rz": .24, "ly": .02}),
+        # #918: the staff comes up before the face first, so its head rocks back past the head, not through it.
+        (.18, {"g": (-.26, -.5, 1.32), "b": (.5, -.1, .86), "yaw": -9, "pitch": -3, "neck": -3}),
         (.32, {"g": (-.24, -.36, 1.25), "b": (-.2, .62, .76), "yaw": -14, "pitch": -8, "neck": -6, "hy": -8}),
         (.37, {"g": (-.24, -.36, 1.25), "b": (-.2, .63, .75), "yaw": -14, "pitch": -8, "neck": -6, "hy": -8}),
         (.433, {"g": (-.34, -.4, 1.3), "b": (.1, -.3, .95), "yaw": -4, "pitch": 4, "neck": -2, "hy": 0, "pz": .02, "lz": 0, "rz": 0, "ly": 0}),
-        (.467, {"g": (-.3, -.46, 1.08), "b": (.2, -.64, -.74), "yaw": 6, "pitch": 18, "neck": -2, "hy": 6, "hp": 12, "pz": -.2, "rh": 8}),
+        # #918: the hands land the slam 6 cm further out and ahead, so the foot swings up clear of the head.
+        (.467, {"g": (-.36, -.52, 1.08), "b": (.2, -.64, -.74), "yaw": 6, "pitch": 18, "neck": -2, "hy": 6, "hp": 12, "pz": -.2, "rh": 8}),
         (.56, {"g": (-.24, -.44, .92), "b": (.1, -.58, -.81), "yaw": 8, "pitch": 26, "neck": -6, "hy": 8, "hp": 16, "pz": -.28, "rh": 12}),
         (.64, {"g": (-.24, -.44, .93), "b": (.1, -.58, -.81), "yaw": 8, "pitch": 25, "neck": -6, "hy": 8, "hp": 15, "pz": -.27, "rh": 12}),
         (.82, {"g": (-.2, -.3, 1.06), "b": (.42, -.6, .68), "yaw": 6, "pitch": 12, "neck": 2, "hy": 0, "hp": 3, "pz": -.06, "rh": 2}),
@@ -511,8 +529,10 @@ STRIKES = {
         (.2, {"g": (-.22, .02, 1.07), "b": (.15, -.96, .2), "yaw": -15, "pitch": 3, "neck": 4}),
         (.42, {"g": (-.26, .14, 1.04), "b": (.14, -.96, .2), "yaw": -22, "pitch": -2, "neck": 4}),
         (.49, {"g": (-.19, -.16, 1.1), "b": (.12, -.98, .14), "yaw": -2, "pitch": 6, "neck": 4}),
-        (.55, {"g": (-.16, -.66, 1.18), "b": (.08, -.99, .08), "yaw": 10, "pitch": 14, "neck": 4}),
-        (.66, {"g": (-.16, -.64, 1.17), "b": (.08, -.99, .08), "yaw": 9, "pitch": 13, "neck": 4}),
+        # #918: on the stride the right hand drives the butt only to the chest, 30 cm short of a straight arm, which
+        # no wrist can hold along the shaft; the thrust reaches 1.78 m (was 1.97).
+        (.55, {"g": (-.16, -.36, 1.18), "b": (.08, -.99, .08), "yaw": 10, "pitch": 14, "neck": 4}),
+        (.66, {"g": (-.16, -.34, 1.17), "b": (.08, -.99, .08), "yaw": 9, "pitch": 13, "neck": 4}),
         (.86, {"g": (-.2, -.1, 1.1), "b": (.14, -.96, .22), "yaw": -11, "pitch": 5, "neck": 4}),
         (1, {"g": (-.2, -.12, 1.1), "b": (.14, -.96, .22), "yaw": -12, "pitch": 4, "neck": 4}),
     ]},
@@ -564,12 +584,12 @@ STRIKES = {
         (.18, {"g": (-.2, -.3, 1.1), "b": (.25, -.2, .95), "yaw": -6, "pitch": 4, "neck": 0, "hy": -10, "py": .03, "pz": -.05}),
         (.3, {"g": (-.24, -.32, .98), "b": (-.22, .48, .85), "yaw": -18, "pitch": -2, "neck": -4, "hy": -20, "py": .06, "pz": -.07}),
         (.36, {"g": (-.24, -.32, .97), "b": (-.23, .5, .84), "yaw": -19, "pitch": -2, "neck": -4, "hy": -21, "py": .06, "pz": -.07}),
-        (.41, {"g": (-.2, -.42, 1.3), "b": (.02, -.3, .95), "yaw": -6, "pitch": 4, "neck": -2, "hy": -4, "py": -.04, "pz": -.08,
+        (.41, {"g": (-.2, -.42, 1.3), "b": (.02, -.3, .95), "yaw": 2, "pitch": 4, "neck": -2, "hy": -4, "py": -.04, "pz": -.08,
                "ly": -.16, "lz": .06, "rh": 10}),
         (.46, {"g": (-.2, -.42, 1.3), "b": (.1, -.92, -.36), "yaw": 10, "pitch": 12, "neck": 2, "hy": 14, "hp": 6, "py": -.14, "pz": -.12,
                "ly": -.3, "lz": 0, "rh": 22, "rw": 14}),
-        (.56, {"g": (-.22, -.36, 1.2), "b": (.04, -.8, -.6), "yaw": 14, "pitch": 16, "neck": 3, "hy": 18, "hp": 8, "py": -.15, "pz": -.13}),
-        (.62, {"g": (-.22, -.35, 1.2), "b": (.04, -.8, -.6), "yaw": 14, "pitch": 16, "neck": 3, "hy": 18, "hp": 8, "py": -.15, "pz": -.13}),
+        (.56, {"g": (-.28, -.42, 1.2), "b": (.04, -.8, -.6), "yaw": 14, "pitch": 16, "neck": 3, "hy": 18, "hp": 8, "py": -.15, "pz": -.13}),
+        (.62, {"g": (-.28, -.41, 1.2), "b": (.04, -.8, -.6), "yaw": 14, "pitch": 16, "neck": 3, "hy": 18, "hp": 8, "py": -.15, "pz": -.13}),
         (.8, {"g": (-.21, -.3, 1.1), "b": (.4, -.6, .7), "yaw": 4, "pitch": 10, "neck": 4, "hy": 4, "hp": 2, "py": -.04, "pz": -.04,
               "ly": -.1, "lz": .04, "rh": 4, "rw": 4}),
         (.92, {**STAFF_GUARD, "hy": 0, "hp": 0, "py": 0, "pz": -.02, "ly": 0, "lz": 0, "rh": 0, "rw": 0}),
@@ -627,10 +647,12 @@ STRIKES = {
         (.3, {"g": (-.2, .19, 1.01), "b": (.12, -.97, .2), "yaw": -18, "pitch": 6, "neck": 4, "hy": -13, "py": .05, "pz": -.05}),
         (.37, {"g": (-.19, -.18, 1.06), "b": (.1, -.98, .16), "yaw": -6, "pitch": 8, "neck": 4, "hy": 0, "hp": 2, "py": -.07, "pz": -.06,
                "ly": -.12, "lz": .05, "rh": 14}),
-        (.43, {"g": (-.17, -.64, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.2, "pz": -.09,
-               "ly": -.26, "lz": 0, "rh": 26}),
-        (.54, {"g": (-.17, -.66, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.21, "pz": -.09,
-               "ly": -.26, "rh": 26}),
+        # #918: the lunge goes 10 cm deeper and the right hand stays 10 cm further back, so the elbow stays bent and the
+        # wrist holds the shaft across the fist (a straight arm along the shaft is past any wrist); 10 cm less reach.
+        (.43, {"g": (-.17, -.54, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.3, "pz": -.09,
+               "ly": -.36, "lz": 0, "rh": 26}),
+        (.54, {"g": (-.17, -.56, 1.12), "b": (.1, -.98, .14), "yaw": 4, "pitch": 11, "neck": 4, "hy": 12, "hp": 7, "py": -.3, "pz": -.09,
+               "ly": -.36, "rh": 26}),
         (.72, {"g": (-.16, -.06, 1.1), "b": (.16, -.96, .2), "yaw": -8, "pitch": 9, "neck": 4, "hy": -1, "hp": 2, "py": -.05, "pz": -.04,
                "ly": -.1, "lz": .04, "rh": 6}),
         (.86, {"g": (-.15, .04, 1.1), "b": (.18, -.95, .22), "yaw": -12, "pitch": 10, "neck": 4, "hy": 0, "hp": 0, "py": 0, "pz": -.02,
@@ -648,10 +670,12 @@ STRIKES = {
         (.37, {"g": (-.24, .26, .9), "b": (.06, -.96, .27), "yaw": -22, "pitch": -1, "hy": -28, "hp": -4, "py": .11, "pz": -.08}),
         (.45, {"g": (-.21, -.23, 1.03), "b": (.06, -.96, .27), "yaw": -4, "pitch": 6, "hy": 0, "hp": 3, "py": -.14, "pz": -.09,
                "ly": -.28, "lz": .06, "rh": 22}),
-        (.52, {"g": (-.17, -.85, 1.21), "b": (.06, -.96, .27), "yaw": 8, "pitch": 12, "hy": 18, "hp": 10, "py": -.34, "pz": -.13,
-               "ly": -.5, "lz": 0, "rh": 35}),
-        (.63, {"g": (-.17, -.9, 1.22), "b": (.06, -.96, .27), "yaw": 8, "pitch": 13, "hy": 18, "hp": 11, "py": -.35, "pz": -.14,
-               "ly": -.5, "rh": 35}),
+        # #918: the lunge goes 10 cm deeper and the right hand stays 10 cm further back, so the elbow stays bent and the
+        # wrist holds the shaft across the fist (a straight arm along the shaft is past any wrist); 10 cm less reach.
+        (.52, {"g": (-.17, -.75, 1.21), "b": (.06, -.96, .27), "yaw": 8, "pitch": 12, "hy": 18, "hp": 10, "py": -.44, "pz": -.13,
+               "ly": -.6, "lz": 0, "rh": 35}),
+        (.63, {"g": (-.17, -.8, 1.22), "b": (.06, -.96, .27), "yaw": 8, "pitch": 13, "hy": 18, "hp": 11, "py": -.44, "pz": -.14,
+               "ly": -.6, "rh": 35}),
         (.78, {"g": (-.17, -.12, 1.18), "b": (.14, -.97, .2), "yaw": -6, "pitch": 9, "hy": -2, "hp": 2, "py": -.1, "pz": -.06,
                "ly": -.2, "lz": .04, "rh": 8}),
         (.86, {"g": (-.15, .04, 1.1), "b": (.18, -.95, .22), "yaw": -12, "pitch": 10, "hy": 0, "py": 0, "pz": -.02,
@@ -756,8 +780,10 @@ STRIKES = {
                "lh": 0, "ly": -.16, "lz": .06}),
         (.45, {"g": (0, -.58, 1.08), "b": (.5, -.62, -.6), "yaw": 16, "pitch": 20, "hy": 28, "hp": 8, "py": -.16, "pz": -.16,
                "ly": -.32, "lz": 0, "rh": 22, "rw": 25}),
-        (.54, {"g": (.26, -.58, .74), "b": (.5, -.15, -.85), "yaw": 24, "pitch": 24, "hy": 38, "hp": 10, "py": -.18, "pz": -.18}),
-        (.61, {"g": (.27, -.56, .73), "b": (.5, -.13, -.86), "yaw": 24, "pitch": 24, "hy": 38, "hp": 10, "py": -.18, "pz": -.18}),
+        # #918: held low with the hands a little higher and the head nearer the centre line, the chest turned back, so
+        # the right wrist holds the haft inside its range (it needed 25 degrees more).
+        (.54, {"g": (.26, -.58, .82), "b": (.42, -.31, -.85), "yaw": 14, "pitch": 24, "hy": 38, "hp": 10, "py": -.18, "pz": -.18}),
+        (.61, {"g": (.27, -.56, .81), "b": (.43, -.29, -.86), "yaw": 14, "pitch": 24, "hy": 38, "hp": 10, "py": -.18, "pz": -.18}),
         (.8, {"g": (.14, -.55, .86), "b": (.55, -.45, .1), "yaw": 14, "pitch": 18, "hy": 24, "hp": 7, "py": -.14, "pz": -.15}),
         (.9, {"g": (-.04, -.44, 1.02), "b": (.25, -.5, .83), "yaw": 0, "pitch": 12, "hy": 6, "hp": 3, "py": -.05, "pz": -.08,
               "ly": -.12, "lz": .04, "rh": 5, "rw": 5}),
@@ -777,11 +803,11 @@ STRIKES = {
         (.41, {"g": (.21, -.1, 1.22), "b": (.6, .72, .35), "yaw": 36, "pitch": 4, "neck": 2, "hy": 32, "px": .04, "py": .04, "pz": -.14}),
         (.46, {"g": (.1, -.58, 1.14), "b": (.85, -.5, .15), "yaw": 16, "pitch": 6, "neck": 3, "hy": 12, "px": .01, "py": -.03, "pz": -.16,
                "rh": 10, "rw": -10}),
-        (.51, {"g": (-.1, -.62, 1.1), "b": (-.9, -.42, .05), "yaw": -10, "pitch": 10, "neck": 4, "hy": -20, "px": -.03, "py": -.08, "pz": -.19,
+        (.51, {"g": (-.1, -.62, 1.1), "b": (-.9, -.42, .05), "yaw": -4, "pitch": 10, "neck": 4, "hy": -20, "px": -.03, "py": -.08, "pz": -.19,
                "rh": 20, "rw": -26}),
-        (.6, {"g": (-.3, -.36, 1.06), "b": (-.92, .15, .05), "yaw": -36, "pitch": 12, "hy": -38, "px": -.05, "py": -.07, "pz": -.2,
+        (.6, {"g": (-.36, -.36, 1.06), "b": (-.92, .15, .05), "yaw": -8, "pitch": 12, "hy": -38, "px": -.05, "py": -.07, "pz": -.2,
               "rh": 22, "rw": -32}),
-        (.67, {"g": (-.31, -.34, 1.06), "b": (-.9, .22, .05), "yaw": -37, "pitch": 12, "hy": -39, "px": -.05, "py": -.07, "pz": -.2}),
+        (.67, {"g": (-.31, -.34, 1.06), "b": (-.9, .22, .05), "yaw": -9, "pitch": 12, "hy": -39, "px": -.05, "py": -.07, "pz": -.2}),
         (.85, {"g": (-.2, -.4, 1.12), "b": (-.2, -.4, .9), "yaw": -16, "pitch": 10, "hy": -12, "px": -.01, "py": -.02, "pz": -.06,
                "rh": 6, "rw": -6}),
         (.95, {**MAUL_GUARD, "hy": 0, "px": 0, "py": 0, "pz": -.02, "rh": 0, "rw": 0}),
@@ -824,8 +850,10 @@ STRIKES = {
         (.51, {"g": (-.2, -.62, 1.5), "b": (-.05, -.45, .89), "yaw": -2, "pitch": 6, "neck": 2, "hy": 4, "sink": .02}),
         (.55, {"g": (-.08, -.74, 1.5), "b": (.05, -.75, -.66), "yaw": 6, "pitch": 18, "neck": 4, "hy": 16, "sink": .07}),
         (.62, {"g": (-.1, -.8, 1.12), "b": (.06, -.7, -.71), "yaw": 6, "pitch": 14, "neck": 4, "hy": 20, "sink": .09}),
-        (.72, {"g": (-.02, -.76, 1.08), "b": (.1, -.72, -.69), "yaw": 6, "pitch": 12, "neck": 4, "hy": 18, "sink": .08, "e": (-1, .1, .3)}),
-        (.765, {"g": (0, -.62, .98), "b": (.9, -.35, .1), "yaw": 2, "pitch": 10, "neck": 4, "hy": 14, "sink": .06}),
+        # #918: the head carried on low and a little to the left, then swung out less far, so the right wrist turns the
+        # haft inside its range as the arms haul it round (it needed 4 to 15 degrees more).
+        (.72, {"g": (-.02, -.76, 1.08), "b": (.34, -.64, -.69), "yaw": 6, "pitch": 12, "neck": 4, "hy": 18, "sink": .08, "e": (-1, .1, .3)}),
+        (.765, {"g": (0, -.62, .98), "b": (.73, -.64, .1), "yaw": 2, "pitch": 10, "neck": 4, "hy": 14, "sink": .06}),
         (.82, {"g": (-.06, -.6, 1.04), "b": (.45, -.65, .6), "yaw": 0, "pitch": 10, "neck": 4, "hy": 10, "sink": .05}),
         (.86, {"g": (-.16, -.56, 1.14), "b": (-.05, -.45, .89), "yaw": -4, "pitch": 12, "neck": 6, "hy": 6, "sink": .02}),
         (.96, {**HEAVY_RUN_GUARD, "hy": 0, "sink": 0}),
@@ -972,6 +1000,346 @@ STRIKES = {
     ]},
 }
 
+# #1062 (mmorpg#1802, arcade cleave): the Warden's sword strikes authored to the game's strike table, each cut in the
+# direction the table declares for it (the tip's travel over the active frames, 4 ticks before the contact to 2 after, on
+# the figure's frontal plane: 0° flat toward its left, -90° straight down). Arcade timing: a short wind-up that shows the
+# cut (raised for an overhead, drawn back to the side for a flat cut) and holds a beat, a strike over two or three frames,
+# a long follow-through that carries the blade through and wide past the target line, then a quick return to the sword
+# guard, the blade brought forward round the outside so its pommel never swings into the body. The chain
+# (``Sword_Arc_A``, ``_B``, ``_Finisher``) and the nine directed cuts (``Sword_Arc_<High|Mid|Low>_<L|C|R>``, by the
+# mouse's aim) are full-body ``body`` strikes, the run a ``run`` strike over the jog's legs and the jump a ``leap``.
+ARC_GUARD = {"g": (-.2, -.28, 1.12), "b": (.1, -.75, .65), "yaw": -6, "pitch": 6, "neck": 0, "roll": 0}
+# Every body field back at the guard's footing.
+ARC_SETTLE = {**ARC_GUARD, **{name: 0 for name in ("hy", "hp", "hr", "px", "py", "lx", "ly", "lz", "lw", "lh", "rx", "ry", "rz", "rw", "rh")},
+              "pz": -.02}
+# The shield: pushed out ahead on a forehand's wind-up, pulled back and up out of a forehand's path, dropped low to the
+# left out of a backhand's chamber, swung out to the left against a backhand, and up at the side over a low cut.
+ARC_SHIELD_OUT = {"g": (.14, -.44, 1.28), "f": (-.2, -1, .1), "t": (.05, 0, 1)}
+ARC_SHIELD_BACK = {"g": (.3, -.04, 1.32), "f": (.6, -.8, 0), "t": (0, 0, 1)}
+ARC_SHIELD_LOW = {"g": (.3, -.22, .98), "f": (.45, -.9, 0), "t": (0, 0, 1)}
+ARC_SHIELD_DROP = {"g": (.24, -.3, 1.04), "f": (.2, -1, 0), "t": (0, 0, 1)}
+ARC_SHIELD_SWING = {"g": (.36, -.18, 1.1), "f": (.65, -.75, 0), "t": (0, 0, 1)}
+ARC_SHIELD_HIGH = {"g": (.34, -.2, 1.3), "f": (.6, -.8, .1), "t": (0, 0, 1)}
+# The chain's light strikes (0.8 s): the wind-up ends at 0.2 s, the blade lands at 0.267 s (the game fits the wind-up to
+# its 12-tick contact), the follow-through carries on to 0.533 s and the guard is back at 0.733 s.
+ARC_LIGHT = {"weapon": "sword", "kind": "body", "duration": .8, "windup": .25, "contact": .333, "recovery": .667}
+# A directed cut (0.8 s): the wind-up ends at 0.233 s, the blade lands at 0.333 s (the table's 15-tick startup and the
+# active window's 4 ticks before the contact), the follow-through carries on to 0.6 s and the guard is back at 0.767 s.
+ARC_DIRECTED = {"weapon": "sword", "kind": "body", "duration": .8, "windup": .2917, "contact": .4167, "recovery": .75}
+ARC_STEP = {"l": [(0, .12), (.4167, .75), (.958, 1)], "r": [(0, 1)]}
+ARC_PIVOT = {"l": [(0, 1)], "r": [(0, 1)]}
+
+
+def arc_hold(key, **change):
+    """The wind-up's top held a beat: the same key, nudged."""
+    return {**key, **change}
+
+
+# The cocked forehand: blade up and back over the right shoulder, hips coiled right, the lead foot lifting to step.
+ARC_COCK_FORE = {"g": (-.32, .02, 1.56), "b": (-.32, .5, .8), "yaw": -32, "pitch": -2, "neck": -2, "hy": -24, "py": .05, "pz": -.05,
+                 "ly": -.04, "lz": .03, "l": ARC_SHIELD_OUT}
+# The chambered backhand: blade over the left shoulder, hips turned left, the shield dropped out of its way.
+ARC_COCK_BACK = {"g": (.08, -.3, 1.44), "b": (.74, .42, .52), "yaw": 26, "pitch": 0, "neck": -2, "hy": 24, "px": .03, "py": .02, "pz": -.06,
+                 "lh": 6, "l": ARC_SHIELD_LOW}
+# The return from a forehand's follow-through low on the left: the grip comes forward and the blade rises before it
+# swings back to the right into the guard.
+ARC_BACK_FROM_LEFT = {"g": (.04, -.6, 1.1), "b": (.5, -.66, .56), "yaw": 16, "pitch": 9, "hy": 20, "py": -.08, "pz": -.06, "rh": 10, "rw": 12}
+# The return from a backhand's follow-through on the right: up over the top into the guard.
+ARC_BACK_FROM_RIGHT = {"g": (-.3, -.24, 1.36), "b": (-.3, -.4, .87), "yaw": -16, "pitch": 6, "hy": -12, "px": -.01, "py": -.02, "pz": -.04,
+                       "rh": 6, "rw": -8, "l": SHIELD_GUARD}
+ARC_NEAR_GUARD = {"g": (-.14, -.32, 1.12), "b": (.2, -.74, .64), "yaw": 0, "pitch": 7, "hy": 4, "py": -.02, "pz": -.03, "rh": 3, "rw": 3,
+                  "l": SHIELD_GUARD}
+
+ARC_STRIKES = {
+    # First: a diagonal forehand (-55°). The blade snaps up and back over the right shoulder as the hips coil right and
+    # the shield pushes out, a beat, then the lead foot skips in, the hips fire left ahead of the chest and the blade
+    # cuts down across from high right to low left, landing as the foot plants; it carries on low and wide past the left
+    # hip, the chest and hips wound round after it, and comes forward and up into the guard.
+    "Sword_Arc_A": {**ARC_LIGHT, "plants": {"l": [(0, .12), (.333, .667), (.917, 1)], "r": [(0, 1)]}, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.1, {"g": (-.28, -.14, 1.4), "b": (-.3, .1, .95), "yaw": -18, "pitch": 2, "hy": -12, "py": .03, "pz": -.04}),
+        (.21, ARC_COCK_FORE),
+        (.25, arc_hold(ARC_COCK_FORE, g=(-.33, .04, 1.57), yaw=-34, hy=-26, ly=-.06, lz=.04)),
+        (.29, {"g": (-.24, -.3, 1.6), "b": (-.12, -.5, .86), "yaw": -10, "pitch": 4, "neck": 0, "hy": 4, "py": -.04, "pz": -.06,
+               "ly": -.18, "lz": .05}),
+        (.333, {"g": (-.04, -.56, 1.38), "b": (.45, -.8, -.4), "yaw": 16, "pitch": 10, "hy": 26, "py": -.12, "pz": -.08,
+                "ly": -.28, "lz": 0, "rh": 16, "rw": 16, "l": ARC_SHIELD_BACK}),
+        (.42, {"g": (.14, -.42, 1.0), "b": (.66, -.42, -.62), "yaw": 30, "pitch": 15, "hy": 36, "py": -.14, "pz": -.09, "rh": 20, "rw": 22}),
+        (.56, {"g": (.2, -.26, .98), "b": (.74, .1, -.66), "yaw": 36, "pitch": 16, "hy": 40, "py": -.14, "pz": -.1, "rh": 22, "rw": 24}),
+        (.667, {"g": (.19, -.26, .99), "b": (.74, .08, -.67), "yaw": 35, "pitch": 15, "hy": 39, "py": -.14, "pz": -.1}),
+        (.76, ARC_BACK_FROM_LEFT),
+        (.84, {**ARC_NEAR_GUARD, "ly": -.08, "lz": .03}),
+        (.917, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Second: a flat backhand at the chest (-155°). The blade chambers over the left shoulder as the hips turn left and
+    # the shield drops out of its way, a beat; then the rear heel turns out, the hips drive right ahead of the chest and
+    # the blade sweeps flat across, edge first, on round wide past the right side as the shield swings out against it,
+    # and comes up over the top into the guard.
+    "Sword_Arc_B": {**ARC_LIGHT, "plants": ARC_PIVOT, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.1, {"g": (-.04, -.4, 1.38), "b": (.4, -.4, .82), "yaw": 8, "pitch": 4, "hy": 8, "pz": -.04, "l": ARC_SHIELD_DROP}),
+        (.21, ARC_COCK_BACK),
+        (.25, arc_hold(ARC_COCK_BACK, g=(.09, -.28, 1.45), yaw=28, hy=26)),
+        (.29, {"g": (.02, -.5, 1.42), "b": (.62, -.68, .38), "yaw": 10, "pitch": 4, "neck": 0, "hy": 6, "px": .01, "py": -.03, "pz": -.07,
+               "lh": 0, "rh": 10, "rw": -10}),
+        (.333, {"g": (-.12, -.58, 1.36), "b": (-.22, -.97, -.06), "yaw": -14, "pitch": 8, "hy": -20, "px": -.03, "py": -.08, "pz": -.08,
+                "rh": 18, "rw": -22, "l": ARC_SHIELD_SWING}),
+        (.42, {"g": (-.36, -.38, 1.3), "b": (-.9, -.42, -.06), "yaw": -32, "pitch": 8, "hy": -36, "px": -.05, "py": -.08, "pz": -.09,
+               "rh": 22, "rw": -30}),
+        (.56, {"g": (-.44, -.1, 1.3), "b": (-.78, .6, .02), "yaw": -42, "pitch": 6, "hy": -44, "px": -.05, "py": -.06, "pz": -.09,
+               "rh": 24, "rw": -34}),
+        (.667, {"g": (-.44, -.08, 1.31), "b": (-.76, .62, .04), "yaw": -42, "pitch": 6, "hy": -44, "px": -.05, "py": -.06, "pz": -.09}),
+        (.8, ARC_BACK_FROM_RIGHT),
+        (.917, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Finisher: an overhead cleave down the centre line (-90°). The blade goes up and back over the head as the body
+    # rises on the rear leg and the lead foot lifts, held a beat at the top; then a long lead step, the body dropping on
+    # to it, and the blade comes over the top and straight down through the target into the ground ahead, the knees deep
+    # a beat under it before the heave back into the guard.
+    "Sword_Arc_Finisher": {"weapon": "sword", "kind": "body", "duration": 1.1, "windup": .212, "contact": .303, "recovery": .667,
+                           "plants": {"l": [(0, .06), (.303, .667), (.94, 1)], "r": [(0, 1)]}, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.08, {"g": (-.26, -.16, 1.48), "b": (-.2, -.05, .98), "yaw": -10, "pitch": 0, "hy": -6, "py": .03, "pz": -.04, "l": ARC_SHIELD_OUT}),
+        (.152, {"g": (-.2, .02, 1.78), "b": (-.12, .58, .8), "yaw": -14, "pitch": -12, "neck": -6, "hy": -12, "hp": -6, "py": .08, "pz": 0,
+                "rh": 10, "ly": -.12, "lz": .07}),
+        (.212, {"g": (-.19, .04, 1.8), "b": (-.12, .6, .79), "yaw": -14, "pitch": -13, "neck": -6, "hy": -13, "hp": -7, "py": .09, "pz": .01,
+                "rh": 12, "ly": -.24, "lz": .08}),
+        (.258, {"g": (-.16, -.44, 1.86), "b": (-.03, -.28, .96), "yaw": -6, "pitch": -2, "neck": -3, "hy": -4, "hp": 2, "py": -.04, "pz": -.05,
+                "ly": -.36, "lz": .05}),
+        (.303, {"g": (-.12, -.76, 1.26), "b": (-.02, -.9, -.42), "yaw": 4, "pitch": 14, "neck": 2, "hy": 8, "hp": 12, "py": -.2, "pz": -.18,
+                "ly": -.44, "lz": 0, "rh": 28, "l": {"g": (.46, -.36, 1.0), "f": (.75, -.65, 0), "t": (0, 0, 1)}}),
+        (.38, {"g": (-.18, -.62, .88), "b": (-.22, -.62, -.75), "yaw": 6, "pitch": 26, "neck": 4, "hy": 12, "hp": 18, "py": -.28, "pz": -.25, "rh": 30}),
+        (.55, {"g": (-.26, -.44, .92), "b": (-.45, -.32, -.83), "yaw": 6, "pitch": 26, "hy": 12, "hp": 18, "py": -.28, "pz": -.25}),
+        (.667, {"g": (-.26, -.43, .94), "b": (-.45, -.33, -.83), "yaw": 6, "pitch": 25, "hy": 12, "hp": 17, "py": -.27, "pz": -.24}),
+        (.82, {"g": (-.2, -.34, 1.14), "b": (-.05, -.65, .76), "yaw": -2, "pitch": 10, "neck": 2, "hy": 3, "hp": 4, "py": -.1, "pz": -.07,
+               "ly": -.18, "lz": .05, "rh": 8, "l": SHIELD_GUARD}),
+        (.94, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Running: the forehand diagonal (-55°) on the stride, the chest lunging forward over it; from the sword guard over
+    # the jog's legs back to it, the shield swinging out to the left against the cut.
+    "Sword_Arc_Run": {"weapon": "sword", "kind": "run", "guard": "Sword_Idle", "windup": .42, "contact": .55, "recovery": .82, "keys": [
+        (0, {**ARC_GUARD, "l": SHIELD_GUARD}),
+        (.2, {"g": (-.28, -.12, 1.4), "b": (-.3, .1, .95), "yaw": -20, "pitch": 4}),
+        (.38, {"g": (-.34, .02, 1.56), "b": (-.34, .52, .78), "yaw": -34, "pitch": 0, "l": ARC_SHIELD_OUT}),
+        (.42, {"g": (-.35, .04, 1.57), "b": (-.35, .53, .77), "yaw": -36, "pitch": 0}),
+        (.49, {"g": (-.32, -.46, 1.58), "b": (-.16, -.5, .85), "yaw": -12, "pitch": 8}),
+        (.55, {"g": (-.04, -.66, 1.32), "b": (.48, -.78, -.4), "yaw": 18, "pitch": 16,
+               "l": {"g": (.42, -.12, 1.22), "f": (.8, -.55, .1), "t": (0, 0, 1)}}),
+        (.66, {"g": (.16, -.44, 1.04), "b": (.8, -.36, -.48), "yaw": 30, "pitch": 18}),
+        (.82, {"g": (.2, -.34, 1.04), "b": (.84, -.06, -.54), "yaw": 32, "pitch": 16, "l": {"g": (.42, -.2, 1.12), "f": (.75, -.65, .1), "t": (0, 0, 1)}}),
+        (.88, {"g": (.02, -.52, 1.12), "b": (.5, -.66, .56), "yaw": 14, "pitch": 10}),
+        (.94, {"g": (-.16, -.32, 1.12), "b": (.15, -.75, .62), "yaw": -2, "pitch": 7, "l": SHIELD_GUARD}),
+        (1, ARC_GUARD),
+    ]},
+    # Jumping: an overhead slam (-90°). Up in the air the blade goes high over the head and back, the shield out ahead;
+    # as the feet touch it comes over the top and straight down into a target on the ground ahead, the knees taking the
+    # landing (0.27 m) with the chest bent over the blow, held, then the body rises into the guard.
+    "Sword_Arc_Jump": {"weapon": "sword", "kind": "leap", "duration": 1.0, "tuck": .22, "touch": .433, "windup": .32,
+                       "contact": .467, "recovery": .867, "guard": "Sword_Idle", "keys": [
+        (0, {"g": (-.22, -.2, 1.42), "b": (-.1, -.3, .95), "yaw": -8, "pitch": 0, "l": SHIELD_GUARD, "lz": .28, "rz": .24, "ly": .02}),
+        (.2, {"g": (-.2, -.02, 1.8), "b": (-.1, .45, .89), "yaw": -12, "pitch": -8, "neck": -5, "l": ARC_SHIELD_OUT}),
+        (.32, {"g": (-.19, .04, 1.84), "b": (-.1, .55, .83), "yaw": -14, "pitch": -12, "neck": -6, "hy": -8}),
+        (.4, {"g": (-.16, -.4, 1.86), "b": (-.03, -.3, .95), "yaw": -6, "pitch": 0, "neck": -2, "hy": -2}),
+        (.433, {"g": (-.13, -.64, 1.5), "b": (-.02, -.97, .2), "yaw": 0, "pitch": 8, "neck": 0, "hy": 2, "pz": .02, "lz": 0, "rz": 0, "ly": 0}),
+        (.467, {"g": (-.12, -.66, 1.12), "b": (-.03, -.85, -.52), "yaw": 4, "pitch": 18, "hy": 6, "hp": 10, "pz": -.16, "rh": 8,
+                "l": {"g": (.4, -.3, 1.06), "f": (.7, -.7, 0), "t": (0, 0, 1)}}),
+        (.55, {"g": (-.16, -.56, .86), "b": (-.15, -.6, -.79), "yaw": 6, "pitch": 28, "hy": 8, "hp": 16, "pz": -.27, "rh": 12}),
+        (.7, {"g": (-.17, -.55, .88), "b": (-.16, -.6, -.78), "yaw": 6, "pitch": 27, "hy": 8, "hp": 15, "pz": -.26, "rh": 12}),
+        (.867, {"g": (-.18, -.36, 1.08), "b": (0, -.7, .7), "yaw": -2, "pitch": 9, "hy": 2, "hp": 3, "pz": -.06, "rh": 3, "l": SHIELD_GUARD}),
+        (.96, {**ARC_GUARD, "hy": 0, "hp": 0, "pz": -.02, "rh": 0}),
+        (1, ARC_GUARD),
+    ]},
+    # The directed cuts. High_L: the diagonal forehand (-55°) cut at head height, stepping in.
+    "Sword_Arc_High_L": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.28, -.12, 1.44), "b": (-.3, .15, .94), "yaw": -18, "pitch": 2, "hy": -12, "py": .03, "pz": -.04}),
+        (.25, {**ARC_COCK_FORE, "g": (-.34, .04, 1.62), "b": (-.36, .55, .75), "yaw": -34, "pitch": -4, "neck": -3, "hy": -26}),
+        (.2917, {**ARC_COCK_FORE, "g": (-.35, .06, 1.63), "b": (-.36, .56, .74), "yaw": -36, "pitch": -4, "neck": -3, "hy": -28, "ly": -.06, "lz": .04}),
+        (.36, {"g": (-.26, -.32, 1.76), "b": (-.2, -.45, .87), "yaw": -12, "pitch": 0, "neck": 0, "hy": 2, "py": -.03, "pz": -.05,
+               "ly": -.18, "lz": .05}),
+        (.4167, {"g": (-.06, -.58, 1.72), "b": (.55, -.8, -.2), "yaw": 14, "pitch": 6, "hy": 24, "py": -.1, "pz": -.07, "ly": -.26, "lz": 0,
+                 "rh": 14, "rw": 14, "l": ARC_SHIELD_BACK}),
+        (.5, {"g": (.14, -.46, 1.24), "b": (.74, -.4, -.54), "yaw": 28, "pitch": 10, "hy": 34, "py": -.12, "pz": -.08, "rh": 18, "rw": 20}),
+        (.68, {"g": (.2, -.26, 1.0), "b": (.74, .12, -.66), "yaw": 36, "pitch": 14, "hy": 40, "py": -.13, "pz": -.09, "rh": 20, "rw": 22}),
+        (.75, {"g": (.19, -.26, 1.01), "b": (.74, .1, -.67), "yaw": 35, "pitch": 14, "hy": 39, "py": -.13, "pz": -.09}),
+        (.82, ARC_BACK_FROM_LEFT),
+        (.89, {**ARC_NEAR_GUARD, "ly": -.08, "lz": .03}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # High_C: the overhead (-90°): raised high over the head and back on a short lead step, held, then straight down the
+    # centre line through head height and on down low before the lead foot.
+    "Sword_Arc_High_C": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.26, -.12, 1.56), "b": (-.2, .1, .97), "yaw": -10, "pitch": -2, "hy": -6, "py": .03, "pz": -.03, "l": ARC_SHIELD_OUT}),
+        (.25, {"g": (-.19, .04, 1.82), "b": (-.12, .58, .8), "yaw": -14, "pitch": -12, "neck": -6, "hy": -12, "hp": -6, "py": .08, "pz": 0,
+               "rh": 10, "ly": -.06, "lz": .04}),
+        (.2917, {"g": (-.19, .05, 1.83), "b": (-.12, .6, .79), "yaw": -15, "pitch": -13, "neck": -6, "hy": -13, "hp": -7, "py": .09, "pz": 0,
+                 "rh": 11, "ly": -.08, "lz": .05}),
+        (.36, {"g": (-.16, -.4, 1.88), "b": (-.03, -.22, .97), "yaw": -6, "pitch": -2, "neck": -3, "hy": -4, "hp": 2, "py": -.03, "pz": -.04,
+               "ly": -.18, "lz": .05}),
+        (.4167, {"g": (-.12, -.74, 1.72), "b": (-.02, -.98, -.12), "yaw": 4, "pitch": 8, "neck": 0, "hy": 6, "hp": 6, "py": -.12, "pz": -.09,
+                 "ly": -.28, "lz": 0, "rh": 18, "l": {"g": (.4, -.34, 1.04), "f": (.7, -.7, 0), "t": (0, 0, 1)}}),
+        (.5, {"g": (-.16, -.66, 1.1), "b": (-.12, -.7, -.7), "yaw": 6, "pitch": 22, "hy": 10, "hp": 14, "py": -.2, "pz": -.16, "rh": 22}),
+        (.68, {"g": (-.24, -.44, .96), "b": (-.42, -.34, -.84), "yaw": 6, "pitch": 22, "hy": 10, "hp": 14, "py": -.2, "pz": -.16}),
+        (.75, {"g": (-.24, -.43, .97), "b": (-.42, -.35, -.84), "yaw": 6, "pitch": 21, "hy": 10, "hp": 13, "py": -.19, "pz": -.15}),
+        (.87, {"g": (-.2, -.32, 1.14), "b": (-.05, -.65, .76), "yaw": -2, "pitch": 9, "neck": 2, "hy": 3, "hp": 4, "py": -.06, "pz": -.06,
+               "ly": -.12, "lz": .04, "rh": 6, "l": SHIELD_GUARD}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # High_R: the diagonal backhand (-125°): chambered high over the left shoulder with the hips turned left, held, cut
+    # down across from high left to low right on the rear heel's turn, wide past the right side.
+    "Sword_Arc_High_R": {**ARC_DIRECTED, "plants": ARC_PIVOT, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.04, -.4, 1.42), "b": (.4, -.35, .85), "yaw": 8, "pitch": 2, "hy": 8, "pz": -.04, "l": ARC_SHIELD_DROP}),
+        (.25, {"g": (.1, -.22, 1.66), "b": (.6, .5, .62), "yaw": 28, "pitch": -4, "neck": -3, "hy": 24, "px": .03, "py": .03, "pz": -.05,
+               "lh": 6, "l": ARC_SHIELD_LOW}),
+        (.2917, {"g": (.11, -.2, 1.67), "b": (.6, .52, .61), "yaw": 30, "pitch": -4, "neck": -3, "hy": 26, "px": .03, "py": .03, "pz": -.05}),
+        (.36, {"g": (-.04, -.48, 1.76), "b": (.2, -.62, .76), "yaw": 12, "pitch": 2, "neck": 0, "hy": 6, "px": .01, "py": -.03, "pz": -.06,
+               "lh": 0, "rh": 8, "rw": -8}),
+        (.4167, {"g": (-.14, -.6, 1.68), "b": (-.45, -.82, -.32), "yaw": -14, "pitch": 8, "hy": -20, "px": -.03, "py": -.08, "pz": -.08,
+                 "rh": 18, "rw": -22, "l": ARC_SHIELD_SWING}),
+        (.5, {"g": (-.34, -.42, 1.26), "b": (-.86, -.32, -.4), "yaw": -30, "pitch": 10, "hy": -34, "px": -.05, "py": -.09, "pz": -.09,
+              "rh": 22, "rw": -30}),
+        (.68, {"g": (-.42, -.16, 1.12), "b": (-.72, .45, -.52), "yaw": -40, "pitch": 10, "hy": -42, "px": -.05, "py": -.08, "pz": -.09,
+               "rh": 24, "rw": -34}),
+        (.75, {"g": (-.42, -.15, 1.13), "b": (-.72, .46, -.51), "yaw": -40, "pitch": 10, "hy": -42, "px": -.05, "py": -.08, "pz": -.09}),
+        (.87, {**ARC_BACK_FROM_RIGHT, "g": (-.3, -.26, 1.28), "b": (-.25, -.5, .83), "yaw": -14, "hy": -10}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Mid_L: the flat forehand at the chest (-25°): drawn back flat to the right side with the hips coiled right, held,
+    # swept across from right to left on a lead step, the shield lifted back out of its way, and on round past the left.
+    "Sword_Arc_Mid_L": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.32, -.16, 1.24), "b": (-.5, .3, .81), "yaw": -18, "pitch": 4, "hy": -12, "py": .03, "pz": -.04}),
+        (.25, {"g": (-.4, 0, 1.3), "b": (-.62, .76, .18), "yaw": -38, "pitch": 4, "hy": -30, "py": .05, "pz": -.06, "rh": 6,
+               "ly": -.04, "lz": .03, "l": ARC_SHIELD_OUT}),
+        (.2917, {"g": (-.41, .02, 1.31), "b": (-.62, .77, .17), "yaw": -40, "pitch": 4, "hy": -32, "py": .05, "pz": -.06, "rh": 6,
+                 "ly": -.06, "lz": .04}),
+        (.36, {"g": (-.32, -.42, 1.38), "b": (-.7, -.68, .24), "yaw": -16, "pitch": 6, "hy": -6, "py": -.03, "pz": -.06, "rh": 8,
+               "ly": -.16, "lz": .05}),
+        (.4167, {"g": (-.06, -.62, 1.28), "b": (.3, -.95, -.15), "yaw": 10, "pitch": 8, "hy": 18, "py": -.1, "pz": -.07, "ly": -.24, "lz": 0,
+                 "rh": 14, "rw": 16, "l": ARC_SHIELD_BACK}),
+        (.5, {"g": (.24, -.46, 1.18), "b": (.94, -.18, -.28), "yaw": 32, "pitch": 10, "hy": 36, "py": -.12, "pz": -.08, "rh": 18, "rw": 22}),
+        (.68, {"g": (.3, -.2, 1.12), "b": (.72, .6, -.34), "yaw": 44, "pitch": 10, "hy": 44, "py": -.12, "pz": -.08, "rh": 22, "rw": 26}),
+        (.75, {"g": (.3, -.19, 1.12), "b": (.71, .61, -.34), "yaw": 43, "pitch": 10, "hy": 43, "py": -.12, "pz": -.08}),
+        (.82, {**ARC_BACK_FROM_LEFT, "g": (.1, -.54, 1.2), "b": (.6, -.5, .62)}),
+        (.89, {**ARC_NEAR_GUARD, "ly": -.08, "lz": .03}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Mid_C: the thrust. Drawn back to the right hip with the point forward and the hips coiled, held; then the rear heel
+    # lifts, the rear leg drives, the lead foot slides out and the point goes straight in along one line at the chest,
+    # driven on past it at full stretch before the body comes back into the guard.
+    "Sword_Arc_Mid_C": {**ARC_DIRECTED, "plants": {"l": [(0, .2917), (.4167, .75), (.958, 1)], "r": [(0, 1)]}, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.26, -.08, 1.2), "b": (-.05, -.99, .1), "yaw": -16, "pitch": 2, "hy": -10, "py": .03, "pz": -.04}),
+        (.25, {"g": (-.28, .1, 1.18), "b": (-.02, -1, .04), "yaw": -34, "pitch": 0, "hy": -24, "py": .07, "pz": -.07, "l": ARC_SHIELD_OUT}),
+        (.2917, {"g": (-.28, .12, 1.18), "b": (-.02, -1, .04), "yaw": -35, "pitch": 0, "hy": -25, "py": .08, "pz": -.07}),
+        (.36, {"g": (-.2, -.24, 1.21), "b": (.02, -1, .02), "yaw": -14, "pitch": 4, "hy": -6, "py": -.08, "pz": -.07, "ly": -.22, "lz": .05,
+               "rh": 14}),
+        (.4167, {"g": (-.13, -.64, 1.25), "b": (.05, -1, 0), "yaw": 8, "pitch": 10, "hy": 16, "py": -.24, "pz": -.1, "ly": -.4, "lz": 0,
+                 "rh": 26, "rw": 10, "l": {"g": (.3, -.1, 1.12), "f": (.5, -.85, 0), "t": (0, 0, 1)}}),
+        (.5, {"g": (-.1, -.8, 1.24), "b": (.06, -1, -.02), "yaw": 12, "pitch": 12, "hy": 18, "py": -.3, "pz": -.12, "rh": 30}),
+        (.68, {"g": (-.11, -.78, 1.22), "b": (.05, -1, -.04), "yaw": 12, "pitch": 12, "hy": 18, "py": -.3, "pz": -.12, "rh": 30}),
+        (.75, {"g": (-.11, -.77, 1.22), "b": (.05, -1, -.04), "yaw": 12, "pitch": 11, "hy": 17, "py": -.29, "pz": -.12, "rh": 29}),
+        (.87, {"g": (-.2, -.4, 1.14), "b": (.1, -.8, .55), "yaw": 0, "pitch": 7, "hy": 6, "py": -.08, "pz": -.05, "ly": -.16, "lz": .04,
+               "rh": 6, "rw": 2, "l": SHIELD_GUARD}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Mid_R: the flat backhand at the chest (-155°), as the chain's second strike on the directed timing.
+    "Sword_Arc_Mid_R": {**ARC_DIRECTED, "plants": ARC_PIVOT, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.04, -.4, 1.38), "b": (.4, -.4, .82), "yaw": 8, "pitch": 4, "hy": 8, "pz": -.04, "l": ARC_SHIELD_DROP}),
+        (.25, ARC_COCK_BACK),
+        (.2917, arc_hold(ARC_COCK_BACK, g=(.09, -.28, 1.45), yaw=28, hy=26)),
+        (.36, {"g": (.02, -.5, 1.42), "b": (.62, -.68, .38), "yaw": 10, "pitch": 4, "neck": 0, "hy": 6, "px": .01, "py": -.03, "pz": -.07,
+               "lh": 0, "rh": 10, "rw": -10}),
+        (.4167, {"g": (-.12, -.58, 1.36), "b": (-.22, -.97, -.06), "yaw": -14, "pitch": 8, "hy": -20, "px": -.03, "py": -.08, "pz": -.08,
+                 "rh": 18, "rw": -22, "l": ARC_SHIELD_SWING}),
+        (.5, {"g": (-.36, -.38, 1.3), "b": (-.9, -.42, -.06), "yaw": -32, "pitch": 8, "hy": -36, "px": -.05, "py": -.08, "pz": -.09,
+              "rh": 22, "rw": -30}),
+        (.68, {"g": (-.44, -.1, 1.3), "b": (-.78, .6, .02), "yaw": -42, "pitch": 6, "hy": -44, "px": -.05, "py": -.06, "pz": -.09,
+               "rh": 24, "rw": -34}),
+        (.75, {"g": (-.44, -.08, 1.31), "b": (-.76, .62, .04), "yaw": -42, "pitch": 6, "hy": -44, "px": -.05, "py": -.06, "pz": -.09}),
+        (.87, ARC_BACK_FROM_RIGHT),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Low_L: the low diagonal forehand (-60°): cocked at the right shoulder, held, then a deep lead step with the body
+    # dropping and the blade cut down across to the knee on the left, carried on low and wide past the lead leg.
+    "Sword_Arc_Low_L": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.28, -.12, 1.36), "b": (-.3, .1, .95), "yaw": -18, "pitch": 2, "hy": -12, "py": .03, "pz": -.05}),
+        (.25, {"g": (-.36, 0, 1.44), "b": (-.42, .45, .79), "yaw": -32, "pitch": 0, "neck": 0, "hy": -24, "py": .05, "pz": -.08,
+               "ly": -.04, "lz": .03, "l": ARC_SHIELD_OUT}),
+        (.2917, {"g": (-.37, .02, 1.45), "b": (-.42, .46, .78), "yaw": -34, "pitch": 0, "neck": 0, "hy": -26, "py": .05, "pz": -.09,
+                 "ly": -.06, "lz": .04}),
+        (.36, {"g": (-.3, -.44, 1.16), "b": (-.38, -.86, .34), "yaw": -10, "pitch": 10, "neck": 2, "hy": 0, "hp": 6, "py": -.08, "pz": -.14,
+               "ly": -.2, "lz": .05}),
+        (.4167, {"g": (-.06, -.62, .86), "b": (.3, -.72, -.62), "yaw": 14, "pitch": 20, "neck": 4, "hy": 22, "hp": 12, "py": -.18, "pz": -.2,
+                 "ly": -.32, "lz": 0, "rh": 20, "rw": 16, "l": ARC_SHIELD_HIGH}),
+        (.5, {"g": (.2, -.6, .8), "b": (.72, -.44, -.54), "yaw": 28, "pitch": 24, "hy": 34, "hp": 14, "py": -.2, "pz": -.22, "rh": 24, "rw": 22}),
+        (.68, {"g": (.3, -.42, .86), "b": (.8, .2, -.56), "yaw": 36, "pitch": 22, "hy": 40, "hp": 14, "py": -.2, "pz": -.22, "rh": 24, "rw": 24}),
+        (.75, {"g": (.29, -.42, .88), "b": (.8, .19, -.56), "yaw": 35, "pitch": 21, "hy": 39, "hp": 13, "py": -.19, "pz": -.21}),
+        (.82, {**ARC_BACK_FROM_LEFT, "g": (.06, -.54, 1.02), "b": (.55, -.6, .58), "pitch": 12, "hp": 6, "py": -.12, "pz": -.12}),
+        (.89, {**ARC_NEAR_GUARD, "pitch": 8, "hp": 2, "ly": -.08, "lz": .03}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Low_C: the low flat sweep at the knee (-5°): drawn back low to the right side as the body sinks, held, swept flat
+    # across from right to left on a deep lead step with the chest bent over it, and round past the lead leg.
+    "Sword_Arc_Low_C": {**ARC_DIRECTED, "plants": ARC_STEP, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.32, -.14, 1.12), "b": (-.5, .2, .84), "yaw": -18, "pitch": 6, "hy": -12, "hp": 4, "py": .03, "pz": -.07}),
+        (.25, {"g": (-.42, .02, .96), "b": (-.6, .75, -.2), "yaw": -36, "pitch": 12, "hy": -28, "hp": 8, "py": .04, "pz": -.14, "rh": 4,
+               "ly": -.04, "lz": .03, "l": {"g": (.2, -.42, 1.3), "f": (-.1, -1, .1), "t": (.05, 0, 1)}}),
+        (.2917, {"g": (-.43, .04, .96), "b": (-.6, .76, -.2), "yaw": -38, "pitch": 12, "hy": -30, "hp": 8, "py": .04, "pz": -.15, "rh": 4,
+                 "ly": -.06, "lz": .04}),
+        (.36, {"g": (-.36, -.42, .82), "b": (-.66, -.72, -.2), "yaw": -14, "pitch": 18, "hy": -4, "hp": 12, "py": -.08, "pz": -.2, "rh": 10,
+               "ly": -.2, "lz": .05}),
+        (.4167, {"g": (-.06, -.68, .72), "b": (.22, -.96, -.12), "yaw": 6, "pitch": 26, "neck": 6, "hy": 20, "hp": 16, "py": -.2, "pz": -.28,
+                 "ly": -.34, "lz": 0, "rh": 24, "rw": 16, "l": ARC_SHIELD_HIGH}),
+        (.5, {"g": (.26, -.64, .74), "b": (.96, -.22, -.16), "yaw": 30, "pitch": 26, "hy": 36, "hp": 16, "py": -.2, "pz": -.28, "rh": 26, "rw": 22}),
+        (.68, {"g": (.32, -.26, .76), "b": (.8, .56, -.18), "yaw": 40, "pitch": 24, "hy": 42, "hp": 14, "py": -.2, "pz": -.27, "rh": 26, "rw": 24}),
+        (.75, {"g": (.31, -.26, .78), "b": (.8, .55, -.18), "yaw": 39, "pitch": 23, "hy": 41, "hp": 13, "py": -.19, "pz": -.26}),
+        (.82, {**ARC_BACK_FROM_LEFT, "g": (.1, -.56, .98), "b": (.6, -.55, .58), "pitch": 14, "hp": 8, "py": -.14, "pz": -.16}),
+        (.89, {**ARC_NEAR_GUARD, "pitch": 9, "hp": 3, "pz": -.06, "ly": -.08, "lz": .03}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+    # Low_R: the low diagonal backhand (-120°): chambered by the left shoulder with the hips turned left, held, then the
+    # rear heel turns out and the body sinks as the blade cuts down across to the knee on the right and on low past the
+    # right leg.
+    "Sword_Arc_Low_R": {**ARC_DIRECTED, "plants": ARC_PIVOT, "keys": [
+        (0, {**ARC_SETTLE, "l": SHIELD_GUARD}),
+        (.12, {"g": (-.04, -.4, 1.36), "b": (.4, -.4, .82), "yaw": 8, "pitch": 2, "hy": 8, "pz": -.04, "l": ARC_SHIELD_DROP}),
+        (.25, {"g": (.1, -.24, 1.4), "b": (.75, .4, .52), "yaw": 28, "pitch": 2, "hy": 24, "px": .03, "py": .02, "pz": -.08, "lh": 6,
+               "l": {"g": (.3, -.4, 1.3), "f": (.3, -.95, .1), "t": (0, 0, 1)}}),
+        (.2917, {"g": (.11, -.22, 1.41), "b": (.75, .42, .51), "yaw": 30, "pitch": 2, "hy": 26, "px": .03, "py": .02, "pz": -.09, "lh": 6}),
+        (.36, {"g": (0, -.5, 1.16), "b": (.35, -.8, .48), "yaw": 10, "pitch": 10, "hy": 4, "hp": 6, "px": .01, "py": -.06, "pz": -.14,
+               "lh": 0, "rh": 10, "rw": -10}),
+        (.4167, {"g": (-.14, -.62, .84), "b": (-.26, -.8, -.54), "yaw": -14, "pitch": 20, "neck": 4, "hy": -18, "hp": 12, "px": -.02, "py": -.16,
+                 "pz": -.2, "rh": 20, "rw": -22, "l": {"g": (.34, -.24, 1.24), "f": (.6, -.8, .1), "t": (0, 0, 1)}}),
+        (.5, {"g": (-.32, -.46, .72), "b": (-.78, -.44, -.44), "yaw": -30, "pitch": 22, "hy": -32, "hp": 14, "px": -.04, "py": -.17, "pz": -.22,
+              "rh": 24, "rw": -30}),
+        (.68, {"g": (-.4, -.22, .76), "b": (-.7, .5, -.5), "yaw": -38, "pitch": 22, "hy": -40, "hp": 14, "px": -.04, "py": -.16, "pz": -.22,
+               "rh": 24, "rw": -32}),
+        (.75, {"g": (-.4, -.21, .78), "b": (-.7, .5, -.5), "yaw": -37, "pitch": 21, "hy": -39, "hp": 13, "px": -.04, "py": -.15, "pz": -.21}),
+        (.87, {"g": (-.28, -.26, 1.2), "b": (-.2, -.55, .81), "yaw": -12, "pitch": 8, "hy": -10, "hp": 4, "px": -.01, "py": -.04, "pz": -.06,
+               "rh": 6, "rw": -8, "l": SHIELD_GUARD}),
+        (.958, ARC_SETTLE),
+        (1, ARC_GUARD),
+    ]},
+}
+STRIKES.update(ARC_STRIKES)
+
 # #737: the full-body standing strikes (``kind`` ``body``) drive the attack from the ground up. A key may also turn the
 # pelvis about its head (``hy`` yaw, ``hp`` pitch, ``hr`` roll, signed as the chest's), move it (``px``, ``py``, ``pz``)
 # and move each foot's ball from where it stands in the idle (``lx``/``ly``/``lz``, ``rx``...), turn the foot about
@@ -1078,8 +1446,12 @@ PLUMB = ("skirt_f_03", "skirt_l_02", "skirt_r_02")
 
 
 def validate(p, inputs):
-    if type(p) is not dict or set(p) != {"schemaVersion", "clips", "sockets"}:
-        raise ValueError("strike clips require exactly schemaVersion, clips and sockets")
+    if type(p) is not dict or set(p) != {"schemaVersion", "clips", "sockets", "limits"}:
+        raise ValueError("strike clips require exactly schemaVersion, clips, sockets and limits")
+    limits = p["limits"]
+    if (type(limits) is not dict or set(limits) != {"joints"} or set(limits["joints"]) != set(LIMITED)
+            or any(set(j) != {"x", "y", "z"} or any(len(j[a]) != 2 for a in "xyz") for j in limits["joints"].values())):
+        raise ValueError(f"strike clips need the joint limits of {LIMITED} (x, y, z ranges)")
     clips = p["clips"]
     if p["schemaVersion"] != 1 or type(clips) is not list or not clips or len(set(clips)) != len(clips) or any(c not in CLIPS for c in clips):
         raise ValueError(f"strike clips must be distinct names from {CLIPS}")
@@ -1161,13 +1533,14 @@ def palm_frame(point, y_axis, z_hint, offset=PALM):
 
 
 class Rig:
-    def __init__(self, rig, sockets, rest_gltf):
+    def __init__(self, rig, sockets, rest_gltf, limits=None):
         self.rig = rig
         self.bones = rig.pose.bones
         self.rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
         # The last forearm twist per side (``place_grip``), radians.
         self.twist = {}
         self.rest_gltf = rest_gltf
+        limit_rig(self, rest_gltf, limits)
         # The socket frame in its joint's bone frame: the frame in armature space is the bone matrix times this.
         self.socket = {}
         for name, s in sockets.items():
@@ -1251,11 +1624,291 @@ def two_bone(rig, a, b, c, target, pole):
     aim(rig, b, (root + u * d) - middle)
 
 
+# --- #918: the arms inside the joint limits; the same block in strike_clips.py, crossbow_clips.py and ready_clips.py (test/arm-solve.test.ts). ---
+
+
+def limit_rig(rig, rest_gltf, limits):
+    """Give ``rig`` (the recipe's ``Rig``: ``rig``, ``bones``) the arms' joint limits (``arguments["limits"]``) and what
+    measuring them needs: each joint's frame as the glTF rig has it (``correction``: a bone's armature-space rotation to
+    that frame) and its rest rotation under its parent (``rest_local``); ``record`` (the first pass) or ``plan`` and
+    ``cursor`` (the second) hold each arm's placements (``arm_solve``)."""
+    rig.limits = limits
+    rig.parent = {b.name: b.parent.name if b.parent else None for b in rig.rig.data.bones}
+    rig.correction = {}
+    for b in rig.rig.data.bones:
+        if b.name in rest_gltf:
+            world = rest_gltf[b.name].to_3x3().normalized()
+            rig.correction[b.name] = (C4.to_3x3() @ world).inverted() @ b.matrix_local.to_3x3().normalized()
+    rig.rest_local = {}
+    for name in (limits or {}).get("joints", {}):
+        world = rest_gltf[name].to_3x3().normalized().to_quaternion()
+        above = rest_gltf[rig.parent[name]].to_3x3().normalized().to_quaternion()
+        rig.rest_local[name] = (above.inverted() @ world).normalized()
+    rig.record, rig.plan, rig.cursor = {"l": [], "r": []}, None, {"l": 0, "r": 0}
+
+
+def joint_world(rig, name, rotation=None):
+    """The world rotation (glTF axes) of joint ``name``'s glTF frame, posed as the bone is (or as ``rotation``, an
+    armature-space 3x3 of the bone, would pose it)."""
+    m = rig.bones[name].matrix.to_3x3().normalized() if rotation is None else rotation
+    return (C4.to_3x3().inverted() @ m @ rig.correction[name].inverted()).to_quaternion().normalized()
+
+
+def bone_rotation(rig, name, rotation):
+    """The bone's armature-space 3x3 whose glTF frame has the world rotation ``rotation`` (glTF axes)."""
+    return C4.to_3x3() @ rotation.to_matrix() @ rig.correction[name]
+
+
+def joint_angles(rest, q):
+    """``q`` (a joint's local rotation) as degrees about its rest frame's axes, ``(x, y, z)``: ``x`` and ``z`` the swing,
+    ``y`` the twist about the bone (as src/humanoid-joint-limits.ts measures them)."""
+    d = (rest.inverted() @ q).normalized()
+    if d.w < 0:
+        d.negate()
+    half = math.atan2(d.y, d.w)
+    swing = d @ Quaternion((math.cos(half), 0, -math.sin(half), 0))
+    w = min(1.0, max(-1.0, swing.w))
+    s = math.sqrt(max(0.0, 1 - w * w))
+    scale = 2.0 if s < 1e-9 else 2 * math.acos(w) / s
+    return swing.x * scale * DEG, 2 * half * DEG, swing.z * scale * DEG
+
+
+def excess(rig, name, q):
+    """How far (degrees, summed over the axes) joint ``name``'s local rotation ``q`` lies outside its limits."""
+    limit = rig.limits["joints"][name]
+    return sum(max(0.0, lo - a, a - hi) for a, (lo, hi) in zip(joint_angles(rig.rest_local[name], q), (limit["x"], limit["y"], limit["z"])))
+
+
+def swivel(axis, degrees):
+    return Quaternion(axis, math.radians(degrees))
+
+
+def segments_apart(a, b, c, d):
+    """#988: the closest the segments ``a``-``b`` and ``c``-``d`` come."""
+    u, w, r = b - a, d - c, a - c
+    uu, ww, uw, ur, wr = u.dot(u), w.dot(w), u.dot(w), u.dot(r), w.dot(r)
+    denominator = uu * ww - uw * uw
+    s = min(1.0, max(0.0, (uw * wr - ww * ur) / denominator)) if denominator > 1e-12 else 0.0
+    t = (uw * s + wr) / ww if ww > 1e-12 else 0.0
+    if t < 0 or t > 1:
+        t = min(1.0, max(0.0, t))
+        s = min(1.0, max(0.0, (uw * t - ur) / uu)) if uu > 1e-12 else 0.0
+    return ((a + u * s) - (c + w * t)).length
+
+
+def arm_cost(excess_degrees, angles):
+    """What an arm answer ``[psi, tau, roll, theta]`` costs on its own: its excess over the joint limits above all, then a
+    roll (the item turned about itself), then the elbow swung or the upper arm turned away from the plain two-bone pose."""
+    return 10 * excess_degrees + .02 * abs(angles[2]) + .002 * (abs(angles[0]) + abs(math.remainder(angles[3], 180.0)))
+
+
+def arm_step(a, b):
+    """What moving an arm between two placements costs, from the three joints' rotations ``a`` to ``b`` (the upper arm, the
+    forearm and the hand, each under its parent): square in each joint's turn, so a change spread over several frames
+    costs less than a jump, which a game interpolating between the frames would swing through."""
+    turns = [math.degrees(2 * math.acos(min(1.0, abs(x.dot(y))))) for x, y in zip(a, b)]
+    return sum(.005 * t * t + .01 * t for t in turns)
+
+
+def arm_candidates(pose, previous, rolls=True):
+    """The candidate answers of one placement, cheapest first, as ``(angles, cost)``: each of the last placement's
+    candidates carried on (refined near where it was) and a search of the swing, each with alternating sweeps of the
+    two twists (as the build's limb solve searches, src/humanoid-joint-limits.ts), refined; then, where they leave the
+    joints outside, the same with the roll (unless ``rolls`` is off: an item that may not turn about itself)."""
+    def cost(angles):
+        return arm_cost(pose(*angles)[0], angles)
+
+    def refine(best, dims, anchor=None):
+        def score(angles):
+            return cost(angles) + (.02 * sum(abs(math.remainder(x - y, 360.0)) for x, y in zip(angles, anchor)) if anchor else 0.0)
+        value = score(best)
+        step = 8.0
+        while step > .5:
+            improved = False
+            for i in dims:
+                for sign in (1, -1):
+                    candidate = list(best)
+                    candidate[i] = math.remainder(candidate[i] + sign * step, 360.0)
+                    s = score(candidate)
+                    if s < value - 1e-9:
+                        best, value, improved = candidate, s, True
+            if not improved:
+                step /= 2
+        return best
+
+    found = []
+    for p in previous:
+        carried = refine(list(p), (0, 1, 3, 2) if rolls else (0, 1, 3), anchor=p)
+        found.append(carried)
+        if rolls and pose(*carried)[0] > .05:
+            # A branch the hand has run out of: also carried on with the hand turned about the item.
+            for roll in range(-150, 180, 30):
+                found.append(refine([carried[0], carried[1], math.remainder(carried[2] + roll, 360.0), carried[3]], (0, 1, 2, 3), anchor=p))
+    for psi in range(-180, 180, 20):
+        candidate = [float(psi), 0.0, 0.0, 0.0]
+        current = cost(candidate)
+        for _ in range(2):
+            for dim in (1, 3):
+                for turn in range(-180, 180, 15):
+                    trial = list(candidate)
+                    trial[dim] = float(turn)
+                    s = cost(trial)
+                    if s < current:
+                        candidate, current = trial, s
+        found.append(refine(candidate, (0, 1, 3)))
+    if rolls and min(pose(*angles)[0] for angles in found) > .05:
+        best = min(found, key=cost)
+        for roll in range(-180, 180, 30):
+            found.append(refine([best[0], best[1], float(roll), best[3]], (0, 1, 2, 3)))
+    kept = []
+    for angles in sorted(found, key=cost):
+        if all(max(abs(math.remainder(x - y, 360.0)) for x, y in zip(angles, other)) > 4 for other, _, _ in kept):
+            kept.append((angles, cost(angles), pose(*angles)[6]))
+        if len(kept) == 16:
+            break
+    return kept
+
+
+def plan_arm(placements):
+    """The answer per placement (a list of candidate lists, in the order the clip placed them) with the least total
+    cost: each answer's own and each step's from the one before (Viterbi)."""
+    if not placements:
+        return []
+    totals = [c for _, c, _ in placements[0]]
+    back = []
+    for before, now in zip(placements, placements[1:]):
+        step, choice = [], []
+        for _, c, joints in now:
+            k = min(range(len(before)), key=lambda i: totals[i] + arm_step(before[i][2], joints))
+            step.append(totals[k] + arm_step(before[k][2], joints) + c)
+            choice.append(k)
+        totals = step
+        back.append(choice)
+    k = min(range(len(totals)), key=lambda i: totals[i])
+    path = [k]
+    for choice in reversed(back):
+        k = choice[k]
+        path.append(k)
+    path.reverse()
+    return [placements[i][k][0] for i, k in enumerate(path)]
+
+
+def author_planned(rig, run):
+    """Author a clip with ``run`` (from a cleared pose; it returns the clip's poses and observations), and with the joint
+    limits a second time on the plan of each arm's placements the first run recorded (``arm_solve``)."""
+    result = run()
+    if rig.limits:
+        rig.plan = {side: plan_arm(placements) for side, placements in rig.record.items()}
+        rig.cursor = {"l": 0, "r": 0}
+        result = run()
+        if any(rig.cursor[side] != len(rig.plan[side]) for side in "lr"):
+            raise RuntimeError("the second pass placed the arms differently from the first")
+    return result
+
+
+def arm_solve(rig, side, frame, local, pole, rolls=True):
+    """#918: the arm that holds the socket frame ``frame`` (``local`` in the hand's bone frame) inside the joint limits.
+    The elbow swings round the shoulder-wrist line from where ``pole`` puts it (``psi``), the upper arm turns so the
+    elbow bends about its hinge and the forearm turns about itself (``tau``); only where nothing else brings the wrist
+    in, the hand turns round the held item's own line through the grip (``roll``, unless ``rolls`` is off), so the item
+    stays exactly where the key puts it and only turns about itself (a fist about the hand's line). A clip is authored
+    twice (``author_planned``): the first pass records every placement's candidates (``arm_candidates``), the plan picks
+    the sequence with the least excess, roll and turning between placements (``plan_arm``), and the second pass places
+    those. So the shoulder, the elbow and the forearm carry the weapon's angle and the arm moves smoothly from frame to
+    frame. #988: with ``rig.trunk`` set for this side (``sides``), how deep the upper arm and the forearm reach into the
+    trunk's ``capsules`` (joint, joint, radius) and its ``margin`` counts as excess, ``weight`` degrees a centimetre, so
+    the elbow swings clear of the chest wherever the limits allow it. Sets the three bones and returns the excess left."""
+    upper, lower, hand = ARMS[side]
+    clavicle = rig.parent[upper]
+    shoulder = rig.head(upper)
+    l1, l2 = rig.length(upper, lower), rig.length(lower, hand)
+    to_gltf = C4.to_3x3().inverted()
+    base = joint_world(rig, clavicle)
+    rest_u, rest_l = rig.rest_local[upper], rig.rest_local[lower]
+    hinge = rest_l @ X
+    inverse = local.inverted()
+    geometry = {}
+    trunk = getattr(rig, "trunk", None)
+    if trunk and side not in trunk["sides"]:
+        trunk = None
+    capsules = [(to_gltf @ (rig.head(a) - shoulder), to_gltf @ (rig.head(b) - shoulder), r) for a, b, r in trunk["capsules"]] if trunk else []
+
+    def inside(elbow, wrist):
+        """#988: how deep (as degrees of excess) the upper arm (from the shoulder, the origin) and the forearm reach into
+        the trunk's margin."""
+        deepest = 0.0
+        for a, b, r in capsules:
+            deepest = max(deepest, r + trunk["margin"] - segments_apart(Vector(), elbow, a, b), r + trunk["margin"] - segments_apart(elbow, wrist, a, b))
+        return deepest * 100 * trunk["weight"]
+
+    def reach_for(roll):
+        """Where the hand goes for a roll: the wrist the two-bone solve reaches, the elbow the pole puts and the hand's
+        world rotation (glTF axes)."""
+        if roll not in geometry:
+            want = frame @ Matrix.Rotation(math.radians(roll), 4, "Y") @ inverse if roll else frame @ inverse
+            reach = want.translation - shoulder
+            d = max(min(reach.length, (l1 + l2) * .999), abs(l1 - l2) + 1e-3)
+            u = reach.normalized()
+            x = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+            h = math.sqrt(max(l1 * l1 - x * x, 0.0))
+            out = pole - u * pole.dot(u)
+            out = out.normalized() if out.length > 1e-6 else Vector((0, 0, -1))
+            geometry[roll] = (to_gltf @ u, to_gltf @ (u * x + out * h), to_gltf @ (u * d), to_gltf @ out,
+                              joint_world(rig, hand, want.to_3x3().normalized()))
+        return geometry[roll]
+
+    def pose(psi, tau, roll, theta=0.0):
+        axis, elbow0, reach_l, out, palm = reach_for(roll)
+        elbow = swivel(axis, psi) @ elbow0
+        du, df = elbow.normalized(), (reach_l - elbow).normalized()
+        start = base @ rest_u
+        start = (start @ Y).rotation_difference(du) @ start
+        bend = du.cross(df)
+        if bend.length < 1e-5:
+            bend = du.cross(out)
+        # The upper arm turned about itself so the elbow's hinge lies across the arm's plane, and ``theta`` more (half a
+        # turn bends the elbow the other way; a nearly straight arm shares the hand's twist with the shoulder).
+        a = start @ hinge
+        a = a - du * a.dot(du)
+        n = bend.normalized()
+        turn = math.atan2(a.cross(n).dot(du), a.dot(n)) if a.length > 1e-9 else 0.0
+        arm = Quaternion(du, turn + math.radians(theta)) @ start
+        fore = arm @ rest_l
+        fore = Quaternion(df, math.radians(tau)) @ (fore @ Y).rotation_difference(df) @ fore
+        joints = (base.inverted() @ arm, arm.inverted() @ fore, fore.inverted() @ palm)
+        e = sum(excess(rig, name, q) for name, q in zip((upper, lower, hand), joints)) + (inside(elbow, reach_l) if capsules else 0.0)
+        return e, arm, fore, palm, elbow, reach_l, joints
+
+    if rig.plan is not None:
+        # The second pass: the answer the plan chose for this placement.
+        best = rig.plan[side][rig.cursor[side]]
+        rig.cursor[side] += 1
+    else:
+        # The first pass: this placement's candidates, recorded for the plan (``plan_arm``).
+        candidates = arm_candidates(pose, [angles for angles, _, _ in rig.record[side][-1]] if rig.record[side] else [], rolls)
+        rig.record[side].append(candidates)
+        best = candidates[0][0]
+    e, arm, fore, palm, elbow, wrist, _ = pose(*best)
+    for name, rotation, at in ((upper, arm, shoulder), (lower, fore, shoulder + C4.to_3x3() @ elbow), (hand, palm, shoulder + C4.to_3x3() @ wrist)):
+        m = bone_rotation(rig, name, rotation).to_4x4()
+        m.translation = at
+        rig.bones[name].matrix = m
+        bpy.context.view_layer.update()
+    return e
+
+
+# --- #918: end of the arm block. ---
+
+
 def place_grip(rig, socket, frame, pole):
-    """Solve the arm holding ``socket`` so its frame lands on ``frame``; half the hand's twist goes to the forearm."""
+    """Solve the arm holding ``socket`` so its frame lands on ``frame``; half the hand's twist goes to the forearm.
+    #918: with the joint limits (``Rig.limits``), ``arm_solve`` places the arm inside them instead."""
     joint, local = rig.socket[socket]
     side = joint[-1]
     upper, lower, hand = ARMS[side]
+    if rig.limits:
+        arm_solve(rig, side, frame, local, pole)
+        return
     want = frame @ local.inverted()
     two_bone(rig, upper, lower, hand, want.translation, pole)
     rotation = want.to_3x3()
@@ -1628,8 +2281,9 @@ class Striker:
         self.edge = edge
         return item_frame(g, b, edge), chest
 
-    def place(self, u, body=True):
-        """Turn the chest and put both hands on their keys, on whatever body the rig holds."""
+    def place(self, u, body=True, hands=True, chest_turn=True):
+        """Turn the chest and put both hands on their keys, on whatever body the rig holds. #918: ``hands`` off poses
+        the body and chest only; ``chest_turn`` off places the hands on the body and chest the rig already holds."""
         rig = self.rig
         frame, chest = self.weapon_frame(u)
         extra = self.motion.extra_at(u)
@@ -1640,13 +2294,15 @@ class Striker:
             reach(rig, socket, target)
             place_grip(rig, socket, target, pole)
 
-        if self.body and body:
+        if chest_turn and self.body and body:
             # The head stays on the target while the hips and chest turn and lean under it.
             k = self.place_body(u)
             turn_chest(rig, chest["yaw"] - self.stance.get("hy", 0.0), chest["pitch"], chest["roll"], chest["neck"] - .6 * k["hp"], gaze=.7,
                        look=-.8 * (k["hy"] - self.stance.get("hy", 0.0)))
-        else:
+        elif chest_turn:
             turn_chest(rig, chest["yaw"], chest["pitch"], chest["roll"], chest["neck"])
+        if not hands:
+            return frame
         hold(self.socket, frame, extra.get("e", POLE[self.side]))
         left = self.weapon["left"]
         keys = self.motion.left_at(u)
@@ -1693,11 +2349,12 @@ class Striker:
             rig.apply(self.hands.blend(side, shape, shape, 1.0))
         return frame
 
-    def pose(self, base, u, w, body=True):
-        """The base pose with the strike laid over it ``w`` of the way (the #737 body too unless ``body`` is off)."""
+    def pose(self, base, u, w, body=True, hands=True):
+        """The base pose with the strike laid over it ``w`` of the way (the #737 body too unless ``body`` is off; the
+        hands unless ``hands`` is off)."""
         rig = self.rig
         rig.apply(base)
-        self.place(u, body)
+        self.place(u, body, hands)
         struck = rig.capture()
         return blend_poses(base, struck, w) if w < 1 else struck
 
@@ -2082,9 +2739,15 @@ def leap_strike(striker, actions):
         if u >= spec["touch"]:
             return striker.pose(striker.seed, u, 1.0)
         base = blend_poses(air, tuck, smooth(u / spec["tuck"]))
-        flying = striker.pose(base, u, 1.0, body=False)
         reach_down = window(u, spec["tuck"], spec["touch"])
-        return blend_poses(flying, striker.pose(striker.seed, u, 1.0), reach_down) if reach_down > 0 else flying
+        if reach_down <= 0:
+            return striker.pose(base, u, 1.0, body=False)
+        # #918: the body in the air and the body reaching for the ground are blended first and the hands placed once on
+        # the blend, so they stay on their keys and the arms never average two different solutions.
+        flying = striker.pose(base, u, 1.0, body=False, hands=False)
+        rig.apply(blend_poses(flying, striker.pose(striker.seed, u, 1.0, hands=False), reach_down))
+        striker.place(u, chest_turn=False)
+        return rig.capture()
 
     count = frames_of(spec["duration"])
     hit = contact_frame(spec, count)
@@ -2222,8 +2885,16 @@ def author(rig, clip, actions):
         poses, observations = react(rig, seed, REACTS[clip])
         return poses, {"source": STAND, "durationSeconds": round((len(poses) - 1) / FPS, 4), **observations,
                        "secondaryPose": record_chains(rig, poses)}
-    striker = Striker(rig, seed, clip)
-    poses, observations = AUTHORS[striker.spec["kind"]](striker, actions)
+
+    def run():
+        rig.apply({name: Matrix.Identity(4) for name in rig.rest})
+        striker = Striker(rig, seed, clip)
+        return AUTHORS[striker.spec["kind"]](striker, actions)
+
+    # #918: twice with the joint limits, the second time on the plan of each arm's placements. #988: the two-handed
+    # families' right arm is also kept out of the trunk.
+    rig.trunk = TRUNK if clip.startswith(TRUNK_CLEAR) and clip not in TRUNK_SKIP else None
+    poses, observations = author_planned(rig, run)
     observations["secondaryPose"] = record_chains(rig, poses)
     return poses, {"source": STAND, "durationSeconds": round((len(poses) - 1) / FPS, 4), **observations}
 
@@ -2286,7 +2957,7 @@ def author_all(rig_object, arguments, target_path):
     authored = {}
     for clip in arguments["clips"]:
         restore_state(rig_object, fresh)
-        authored[clip] = author(Rig(rig_object, arguments["sockets"], rest_gltf), clip, actions)
+        authored[clip] = author(Rig(rig_object, arguments["sockets"], rest_gltf, arguments["limits"]), clip, actions)
     restore_state(rig_object, fresh)
     return authored
 

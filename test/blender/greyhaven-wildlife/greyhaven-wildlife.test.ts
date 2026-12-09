@@ -1,7 +1,7 @@
 // Greyhaven wildlife (#667, #715, #722, #778, #779, #782, #783, #784, docs/greyhaven-wildlife.md): the recipe turns five hash-pinned CC0 Quaternius sources and
 // sixteen authored animals into a verified gltf-resources-v1 bundle of grounded, forward-facing, metre-sized skinned animals
 // with in-place Idle, Walk and Eat clips (and Fly on the birds), and replays to the same tar. The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2 and the canonical sources are hydrated (git lfs pull).
+// ASSET_TOOLING_BLENDER names a Blender and the canonical sources are hydrated (git lfs pull).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -12,7 +12,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { readAssetBundleAttachment, readAssetBundleGltf, verifyAssetBundle, type GltfResourcesBundleManifest } from "../../../src/asset-bundle.js";
 import {
-  WILD_ANIMALS, WILD_CLIPS, WILD_DESCRIPTOR_ATTACHMENT, WILD_DESCRIPTOR_FILE, WILD_DESCRIPTOR_SCHEMA, WILD_RELEASE,
+  REACTING, REACTION_CLIPS, WILD_ANIMALS, WILD_CLIPS, WILD_DESCRIPTOR_ATTACHMENT, WILD_DESCRIPTOR_FILE, WILD_DESCRIPTOR_SCHEMA, WILD_RELEASE,
   buildGreyhavenWildlife, createWildAnimalAssetSpec, fights, wildKey,
 } from "../../../scripts/build-greyhaven-wildlife.ts";
 
@@ -25,7 +25,7 @@ for (const { sourceId } of WILD_ANIMALS) {
   assert.ok(entry, `${sourceId} has canonical storage`);
   if ((await readFile(path.join(root, entry.path))).subarray(0, 64).toString().startsWith("version https://git-lfs.github.com/spec/v1")) pointers.push(entry.path);
 }
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : pointers.length ? "requires hydrated canonical animal sources (git lfs pull)" : false;
 
 /** Greyhaven heights in metres, at the top of each idle pose; the marsh adder is authored at life size and measured by its length. */
@@ -42,7 +42,9 @@ test("each wildlife spec runs the packaged recipe with the farm recipe, over its
   assert.deepEqual(WILD_CLIPS.lynx, ["Idle", "Walk", "Run", "Crouch_Stalk_Loop", "Pounce_Windup", "Pounce_Lunge", "Pounce_Recover", "Hit", "Death"]);
   assert.deepEqual(WILD_CLIPS["marsh-adder"], ["Idle_Coil_Loop", "Slither_Loop", "Warn_Hiss_Loop", "Strike", "Strike_Recover", "Hit", "Death"]);
   assert.deepEqual(WILD_CLIPS["cave-bat"], ["Perch", "Launch", "Idle", "Fly", "Dive_Windup", "Dive_Contact", "Dive_Recover", "Land", "Hit", "Death"]);
-  assert.deepEqual(WILD_CLIPS.wolf, ["Idle", "Walk", "Eat", "Run", "Attack_A", "Attack_B", "Hit", "Death", "Alert"]);
+  assert.deepEqual(WILD_CLIPS.wolf, ["Idle", "Walk", "Eat", "Run", "Attack_A", "Attack_B", "Hit", "Death", "Alert", ...REACTION_CLIPS]);
+  // The beasts mmorpg fights carry the hit reactions (#945); the others do not.
+  for (const entry of WILD_ANIMALS) assert.equal(REACTION_CLIPS.every((clip) => WILD_CLIPS[entry.animal].includes(clip)), REACTING.includes(entry.animal), entry.animal);
   assert.deepEqual(WILD_CLIPS.duck, ["Idle", "Walk", "Eat", "Fly"]);
   assert.deepEqual(WILD_CLIPS.fox, ["Idle", "Walk", "Eat"]);
   // The neutral stag, highland ram (#782) and badger (#783) fight back without being hostile.
@@ -121,6 +123,14 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
         }
         assert.ok(asset.clips.Death.seconds >= 1, `${entry.animal} Death lasts at least a second`);
         if (asset.clips.Run) assert.equal(asset.clips.Run.loop, true, `${entry.animal} Run loops`);
+      }
+      if (REACTING.includes(entry.animal)) {
+        // The hit reactions (#945): one-shot, a flinch about half a second, a longer stagger and a longer knockback with its get-up.
+        const [left, right, stagger, knockback] = REACTION_CLIPS.map((clip) => asset.clips[clip]);
+        for (const clip of [left, right, stagger, knockback]) assert.equal(clip.loop, false, `${entry.animal} reactions are one-shot`);
+        assert.equal(left.seconds, right.seconds, `${entry.animal} flinches both ways alike`);
+        assert.ok(left.seconds >= 0.45 && left.seconds <= 0.7, `${entry.animal} flinch ${left.seconds}s`);
+        assert.ok(stagger.seconds > left.seconds && knockback.seconds > stagger.seconds && knockback.seconds <= 1.5, `${entry.animal} stagger and knockback`);
       }
       if (entry.animal === "lynx") {
         // Its gaits name the root speed that keeps planted paws still, and the pounce how far it flies (#778).

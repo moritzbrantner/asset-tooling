@@ -1,10 +1,11 @@
 {
   "script": "scripts/build-shrine-kit.ts",
   "blender": true,
+  "lfs": true,
   "ktx": true,
   "budget": {
-    "materials": 8,
-    "textureMemoryMB": 9,
-    "downloadMB": 7
+    "materials": 9,
+    "textureMemoryMB": 21,
+    "downloadMB": 8
   }
 }

@@ -5,7 +5,9 @@ and its equipped drop armour wore class outfits and the knight's plate built ove
 ``humanoid-ranger-*`` figures (``armor.py``, #379). Here every piece is rebuilt as a garment mesh of its slot, fitted to
 both generic bodies on the one humanoid rig, so a class outfit is a list of items and no class owns a figure. Shapes
 that differ only in cloth or colour are one mesh (one robe for the Arcanist, Cleric and Druid; one tabard for the Warden
-and the Cleric; the knight's plates for the Warden, the Cleric's gilded spaulders and every armour drop).
+and the Cleric; the knight's plates for the Warden, the Cleric's gilded spaulders and every armour drop). Greyhaven's
+residents' headwear (#928: the farmer's straw hat, the kettle hat and the Ironcrest helm) and the tanner's and smiths'
+leather work apron (#929) are built here too, last.
 
 Every piece is original and parametric, fitted with the commoner recipe's tools (``commoner_garments.py``, the
 ``commoner`` input: fitting bodies, zones, bindings, facings, seams, patches, eyelets, head shells, foot shells and
@@ -36,6 +38,11 @@ FIGURES = ("male", "female")
 R = None  # the resident recipe's namespace
 C = None  # the commoner recipe's namespace
 ARM_JOINT = re.compile(r"^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_")
+# The full-detail budget (#1003, players about 15k and townsfolk about 8k triangles a dressed figure): rolled rims and
+# small tubes are four-sided and sampled about every 2 cm; fine relief (quilting, rivets, plaits) is the zone textures'
+# normal maps rather than geometry.
+RIM_SPACING = .02
+RIM_SIDES = 4
 
 
 def use(resident, commoner):
@@ -173,18 +180,20 @@ def skin_offset(body, regions, clearance, cuts=(), side=0, smooth=0, keep=None):
     return bm
 
 
-def plate(piece, body, bm, w=None, thickness=.003, rim=.0035, zone="metal", rim_zone=None, decimate=None, weights=None):
-    """A plate from a shell: thickened, its open edges rolled (a tube along each), added in ``zone``; rigid on ``w`` or
-    weighted per vertex by ``weights(point)``, or like the body under it."""
+def plate(piece, body, bm, w=None, rim=.0035, zone="metal", rim_zone=None, decimate=None, weights=None):
+    """A plate from a shell: one surface, its open edges rolled (a tube along each, which also hides the plate's edge),
+    added in ``zone``; rigid on ``w`` or weighted per vertex by ``weights(point)``, or like the body under it. The
+    full-detail budget (#1003): no inner surface (it only faced the cloth under the plate), and the rolled rims are
+    four-sided tubes sampled every ``RIM_SPACING`` metres."""
     if decimate:
         bm = C["decimate"](bm, decimate)
     loops = C["edge_loops"](bm)
     start = len(piece.verts)
-    C["add_mesh"](piece, body, C["thicken"](bm, thickness), zone)
+    C["add_mesh"](piece, body, bm, zone)
     for loop in loops:
-        ring = C["resample"](loop, max(8, int(np.sum(np.linalg.norm(np.diff(np.vstack([loop, loop[:1]]), axis=0), axis=1)) / .008)))
-        rings, centres = R["tube"](ring, rim, 6, closed_path=True)
-        W = np.array([[body.nearest(p)[2]] * 6 for p in ring])
+        ring = C["resample"](loop, max(8, int(np.sum(np.linalg.norm(np.diff(np.vstack([loop, loop[:1]]), axis=0), axis=1)) / RIM_SPACING)))
+        rings, centres = R["tube"](ring, rim, RIM_SIDES, closed_path=True)
+        W = np.array([[body.nearest(p)[2]] * RIM_SIDES for p in ring])
         C["put"](piece, R["Grid"](rings, np.vstack([W, W[:1]]), centres), rim_zone or zone, lining=None)
     if w is not None:
         rigid(piece, start, w)
@@ -194,7 +203,7 @@ def plate(piece, body, bm, w=None, thickness=.003, rim=.0035, zone="metal", rim_
     return loops
 
 
-def tube_along(piece, body, pts, radius, zone, sides=6, w=None, taper=None, closed=False):
+def tube_along(piece, body, pts, radius, zone, sides=RIM_SIDES, w=None, taper=None, closed=False):
     pts = np.asarray(pts, float)
     rings, centres = R["tube"](pts, radius, sides, closed_path=closed)
     if taper is not None:
@@ -340,31 +349,27 @@ def plate_cuirass(body, lm, ctx):
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "plate.cuirass")
     waist = lm["waist"]
-    top = R["torso"](body, lm, 48, waist, R["neck_round"](.025 * s, .008 * s, .25), clearance=.01, ease=R["blouse"](lm, .004, .01 * s, waist + .05 * s),
-                     collar=.02 * s)
+    top = R["torso"](body, lm, 32, waist, R["neck_round"](.025 * s, .008 * s, .25), clearance=.01, ease=R["blouse"](lm, .004, .01 * s, waist + .05 * s),
+                     collar=.02 * s, rows_per_m=16, top_rows=6)
     hem = lm["pelvis"] - .35 * (lm["pelvis"] - lm["knee"])
     folds, _ = R["tube_folds"](12, .03, 61)
-    lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .06 * s * t ** .8, folds, stride=.92, rows=8, blend=.6, clear=.025)
+    lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .06 * s * t ** .8, folds, stride=.92, rows=5, blend=.6, clear=.025)
     C["put"](piece, lower, "cloth", facings=("bottom",), facing_depth=.03)
     C["put"](piece, top, "cloth", facings=("top",), facing_depth=.02)
     C["binding"](piece, lower, "bottom", .03 * s)
     C["binding"](piece, top, "top", .022 * s)
-    # Quilted channels down the skirt and the sleeves.
-    for col in range(0, lower.shape[1], 6):
-        C["seam"](piece, lower, col, out=.0022, width=.008)
+    # The quilting is the cloth texture's relief (#1003), not ridges.
     for side in (1, -1):
-        sl = R["sleeve"](body, lm, side, 16, -.2, 1.96, .01, lambda f: .004 + .006 * R["smooth"](.4, 1.4, f))
+        sl = R["sleeve"](body, lm, side, 10, -.2, 1.96, .01, lambda f: .004 + .006 * R["smooth"](.4, 1.4, f), rows_per_m=14)
         C["put"](piece, sl, "cloth", facings=("top",), facing_depth=.025)
         C["binding"](piece, sl, "top", .03 * s)
-        for col in range(0, 16, 4):
-            C["seam"](piece, sl, col, out=.002, width=.007, rows=range(2, len(sl.P) - 2))
     ctx["coat"] = piece.__class__(body, "coat")
     ctx["coat"].verts, ctx["coat"].weights, ctx["coat"].faces = list(piece.verts), list(piece.weights), list(piece.faces)
     # The plates over the coat: rigid on the chest above the belly, easing onto the lower spine below it.
     ob = over(body, ctx, "coat")
     start = len(piece.verts)
     bottom = waist - .02 * s
-    shell = R["torso"](ob, lm, 48, bottom, R["neck_scoop"](.06 * s, .55, .04 * s), clearance=.012, ease=R["constant"](.002), top_rows=5)
+    shell = R["torso"](ob, lm, 32, bottom, R["neck_scoop"](.06 * s, .55, .04 * s), clearance=.012, ease=R["constant"](.002), top_rows=4, rows_per_m=18)
     C["put"](piece, shell, "metal", lining=None)
     C["binding"](piece, shell, "top", .012 * s, "metal", out=.0035, roll=.004)
     C["binding"](piece, shell, "bottom", .016 * s, "metal", out=.0035, roll=.004)
@@ -379,7 +384,7 @@ def plate_cuirass(body, lm, ctx):
     # Faulds: three lames below the waist, each over the one under it, on the pelvis.
     layers = R["Layers"](ob, [])
     for k, z in enumerate((bottom - .035 * s, bottom - .075 * s, bottom - .115 * s)):
-        band, _, _ = waist_band(ob, lm, layers, z, .045 * s, .014 - .002 * k)
+        band, _, _ = waist_band(ob, lm, layers, z, .045 * s, .014 - .002 * k, cols=32)
         start = len(piece.verts)
         C["put"](piece, band, "metal", lining=None)
         C["binding"](piece, band, "bottom", .006 * s, "metal", out=.003, roll=.003)
@@ -394,7 +399,7 @@ def plate_cuirass(body, lm, ctx):
             mid = (a + b) / 2
             mid[0] = sx * (abs(mid[0]) + .02 * s)
             start = len(piece.verts)
-            C["put"](piece, R["strap"](ob, lm, R["Layers"](ob, []), [a, mid, b], .018 * s, .016, 12), "leather", lining=None)
+            C["put"](piece, R["strap"](ob, lm, R["Layers"](ob, []), [a, mid, b], .018 * s, .016, 6), "leather", lining=None)
             C["put"](piece, R["box"](a + np.array([0, 0, 0]), (.022 * s, .006, .02 * s), np.zeros(1), facing=a - np.array([0, lm["neck_cy"], a[2]])), "metal", lining=None)
             rigid(piece, start, body.weights({"spine_03": .7, "spine_02": .3}) if zf > .5 else body.weights({"spine_02": 1.0}))
     return piece
@@ -408,7 +413,7 @@ def plate_pauldrons(body, lm, ctx):
     ob = over(body, ctx, "cuirass")
     for side in (1, -1):
         sfx = "l" if side > 0 else "r"
-        cols = 24
+        cols = 16
         specs = ((-.32, .12, .03, 1.15), (.06, .25, .024, 1.0), (.2, .38, .019, .9), (.33, .5, .015, .8))
         for k, (f0, f1, clear, arc) in enumerate(specs):
             grid = R["sleeve"](ob, lm, side, cols, f0, f1, clear, lambda f: .0)
@@ -430,7 +435,7 @@ def plate_pauldrons(body, lm, ctx):
             C["binding"](piece, g, "bottom", .006 * s, "metal", out=.003, roll=.003)
             rigid(piece, start, body.weights({f"clavicle_{sfx}": .45, f"upperarm_{sfx}": .55}) if k == 0 else body.weights({f"upperarm_{sfx}": 1.0}))
         # The strap that holds the lames to the arm.
-        ring = R["sleeve"](ob, lm, side, 16, .52, .58, .008, None)
+        ring = R["sleeve"](ob, lm, side, 10, .52, .58, .008, None)
         start = len(piece.verts)
         C["put"](piece, ring, "leather", facings=("top", "bottom"), facing_depth=.004)
         rigid(piece, start, body.weights({f"upperarm_{sfx}": 1.0}))
@@ -449,7 +454,7 @@ def plate_vambraces(body, lm, ctx):
                  (.8, 1.2, .016, lambda f: .012 * s * math.sin(math.pi * (f - .8) / .4), {f"upperarm_{sfx}": .5, f"lowerarm_{sfx}": .5}),
                  (1.2, 1.86, .011, lambda f: .004 * s * R["smooth"](1.86, 1.2, f), {f"lowerarm_{sfx}": 1.0}))
         for f0, f1, clear, ease, joints in parts:
-            g = R["sleeve"](ob, lm, side, 20, f0, f1, clear, ease)
+            g = R["sleeve"](ob, lm, side, 12, f0, f1, clear, ease, rows_per_m=18)
             start = len(piece.verts)
             C["put"](piece, g, "metal", lining=None)
             C["binding"](piece, g, "top", .007 * s, "metal", out=.003, roll=.003)
@@ -458,13 +463,13 @@ def plate_vambraces(body, lm, ctx):
                 # The couter's fan: a disc over the outside of the elbow.
                 elbow = body.joint(f"lowerarm_{sfx}")
                 centre = elbow + np.array([0, .04 * s, 0])
-                t = np.linspace(0, 2 * math.pi, 16, endpoint=False)
-                disc = [centre + np.stack([np.cos(t) * r * s, np.full(16, -.006 * r / .036 + .004), np.sin(t) * r * s], -1) for r in (.001, .016, .028, .034)]
+                t = np.linspace(0, 2 * math.pi, 10, endpoint=False)
+                disc = [centre + np.stack([np.cos(t) * r * s, np.full(10, -.006 * r / .036 + .004), np.sin(t) * r * s], -1) for r in (.001, .02, .034)]
                 disc = np.array(disc)
                 C["put"](piece, R["Grid"](disc, np.zeros(disc.shape[:2] + (len(body.joints),)), np.repeat(centre[None] - [0, .05, 0], 4, 0)), "metal", lining=None)
             rigid(piece, start, body.weights(joints))
-        for f in (.6, 1.4, 1.75):
-            g = R["sleeve"](ob, lm, side, 16, f, f + .05, .0155 if f < 1 else .0145, None)
+        for f in (.6, 1.5):
+            g = R["sleeve"](ob, lm, side, 10, f, f + .05, .0155 if f < 1 else .0145, None)
             start = len(piece.verts)
             C["put"](piece, g, "leather", facings=("top", "bottom"), facing_depth=.003)
             rigid(piece, start, body.weights({f"upperarm_{sfx}" if f < 1 else f"lowerarm_{sfx}": 1.0}))
@@ -481,8 +486,8 @@ def plate_gauntlets(body, lm, ctx):
         sfx = "l" if side > 0 else "r"
         wrist = body.joint(f"hand_{sfx}")
         glove = skin_offset(body, ("hands", "forearms"), .0032, cuts=[((wrist[0] - side * .05 * s, 0, 0), (-side, 0, 0))], side=side, smooth=1)
-        C["add_mesh"](piece, body, C["decimate"](glove, .55), "leather")
-        cuff = R["sleeve"](ob, lm, side, 20, 1.8, 2.06, .012, lambda f: .016 * s * R["smooth"](1.95, 1.8, f))
+        C["add_mesh"](piece, body, C["decimate"](glove, .3), "leather")
+        cuff = R["sleeve"](ob, lm, side, 12, 1.8, 2.06, .012, lambda f: .016 * s * R["smooth"](1.95, 1.8, f), rows_per_m=18)
         start = len(piece.verts)
         C["put"](piece, cuff, "metal", lining=None)
         C["binding"](piece, cuff, "top", .006 * s, "metal", out=.003, roll=.003)
@@ -493,7 +498,7 @@ def plate_gauntlets(body, lm, ctx):
         hand_top = wrist[2]
         shell = skin_offset(body, ("hands",), .008, side=side, smooth=3,
                             cuts=[((wrist[0] + side * .012 * s, 0, 0), (-side, 0, 0)), ((wrist[0] + side * reach, 0, 0), (side, 0, 0)), ((0, 0, hand_top - .004), (0, 0, -1))])
-        plate(piece, body, shell, w=body.weights({f"hand_{sfx}": 1.0}), thickness=.0025, rim=.0025)
+        plate(piece, body, shell, w=body.weights({f"hand_{sfx}": 1.0}), rim=.0025, decimate=.4)
     return piece
 
 
@@ -504,11 +509,11 @@ def plate_legs(body, lm, ctx):
     piece = R["Piece"](body, "plate.legs")
     top = lm["waist"] - .01 * s
     hose = skin_offset(body, ("hips", "thighs", "shins"), .006, cuts=[((0, 0, top), (0, 0, 1)), ((0, 0, lm["ankle"] + .03 * s), (0, 0, -1))], smooth=4)
-    hose = C["decimate"](hose, .25)
+    hose = C["decimate"](hose, .1)
     loops = C["edge_loops"](hose)
     C["add_mesh"](piece, body, hose, "cloth")
     for loop in loops:
-        ring = C["resample"](loop, 64 if loop[:, 2].mean() > lm["knee"] else 32)
+        ring = C["resample"](loop, 32 if loop[:, 2].mean() > lm["knee"] else 16)
         tube_along(piece, body, ring, .0045 * s, "trim", closed=True)
     for side in (1, -1):
         sfx = "l" if side > 0 else "r"
@@ -517,22 +522,22 @@ def plate_legs(body, lm, ctx):
         z0, z1 = knee[2] + .06 * s, hip[2] - .07 * s
         cy = hip[1] + .01 * s
         shell = skin_offset(body, ("thighs",), .016, side=side, smooth=4, cuts=[((0, 0, z1), (0, 0, 1)), ((0, 0, z0), (0, 0, -1)), ((0, cy, 0), (0, 1, 0))])
-        plate(piece, body, shell, w=body.weights({f"thigh_{sfx}": 1.0}), decimate=.3)
+        plate(piece, body, shell, w=body.weights({f"thigh_{sfx}": 1.0}), decimate=.12)
         # The knee cop over the joint, rigid between thigh and calf.
         shell = skin_offset(body, ("thighs", "shins"), .022, side=side, smooth=5,
                             cuts=[((0, 0, knee[2] + .07 * s), (0, 0, 1)), ((0, 0, knee[2] - .055 * s), (0, 0, -1)), ((0, knee[1] + .005 * s, 0), (0, 1, 0))])
-        plate(piece, body, shell, w=body.weights({f"thigh_{sfx}": .5, f"calf_{sfx}": .5}), decimate=.35)
+        plate(piece, body, shell, w=body.weights({f"thigh_{sfx}": .5, f"calf_{sfx}": .5}), decimate=.18)
         # The fan at the outside of the knee.
         centre = knee + np.array([side * .055 * s, -.005 * s, .0])
-        t = np.linspace(0, 2 * math.pi, 16, endpoint=False)
-        disc = np.array([centre + np.stack([np.full(16, side * .006 * (1 - r / .035)), np.cos(t) * r * s, np.sin(t) * r * s], -1) for r in (.001, .016, .028, .033)])
+        t = np.linspace(0, 2 * math.pi, 10, endpoint=False)
+        disc = np.array([centre + np.stack([np.full(10, side * .006 * (1 - r / .035)), np.cos(t) * r * s, np.sin(t) * r * s], -1) for r in (.001, .02, .033)])
         start = len(piece.verts)
         C["put"](piece, R["Grid"](disc, np.zeros(disc.shape[:2] + (len(body.joints),)), np.repeat(centre[None] - [side * .05, 0, 0], 4, 0)), "metal", lining=None)
         rigid(piece, start, body.weights({f"thigh_{sfx}": .5, f"calf_{sfx}": .5}))
         # The greave, closed round the shin.
         shell = skin_offset(body, ("shins",), .014, side=side, smooth=4,
                             cuts=[((0, 0, knee[2] - .045 * s), (0, 0, 1)), ((0, 0, ankle[2] + .035 * s), (0, 0, -1))])
-        plate(piece, body, shell, w=body.weights({f"calf_{sfx}": 1.0}), decimate=.3)
+        plate(piece, body, shell, w=body.weights({f"calf_{sfx}": 1.0}), decimate=.12)
     return piece
 
 
@@ -557,12 +562,12 @@ def plate_sabatons(body, lm, ctx):
 
         def toe_or_foot(p, j=joint, sfx=sfx, y_ball=y_ball):
             return body.weights({j: 1.0}) if p[1] < y_ball - .005 and j != f"foot_{sfx}" else body.weights({f"foot_{sfx}": 1.0})
-        plate(piece, body, shell, weights=toe_or_foot, thickness=.0025, rim=.003, decimate=.3)
+        plate(piece, body, shell, weights=toe_or_foot, rim=.003, decimate=.15)
         # Lames: ridges across the top of the foot from the ankle to the toe cap.
-        for f in np.linspace(.12, .78, 6):
+        for f in np.linspace(.12, .78, 4):
             y = ankle[1] + .01 * s + (y_toe - ankle[1] - .01 * s) * f
             pts = []
-            for a in np.linspace(-1.25, 1.25, 11):
+            for a in np.linspace(-1.25, 1.25, 7):
                 d = np.array([math.sin(a), 0, math.cos(a)])
                 start = np.array([cx, y, sole_top + .03 * s]) + d * .2
                 hit = C["shell_hit"](body, side, start, -d, .0175)
@@ -573,7 +578,7 @@ def plate_sabatons(body, lm, ctx):
         # The heel cap.
         shell = C["skin_shell"](body, side, .012, [((0, 0, sole_top + .01 * s), (0, 0, -1)), ((0, 0, ankle[2] - .005 * s), (0, 0, 1)),
                                                    ((0, y_heel - .055 * s, 0), (0, -1, 0))], z_max=.3, relax=4)
-        plate(piece, body, shell, w=body.weights({f"foot_{sfx}": 1.0}), thickness=.0025, rim=.003, decimate=.3)
+        plate(piece, body, shell, w=body.weights({f"foot_{sfx}": 1.0}), rim=.003, decimate=.15)
     return piece
 
 
@@ -587,7 +592,7 @@ def plate_helm(body, lm, ctx):
         front = np.maximum(0, -np.cos(az - math.pi)) ** 1.3
         return .32 * front ** 2 - .58 * (1 - front)
 
-    grid, centre = C["head_shell"](body, lm, "helm", low, 14, 56, .018 * s, lift=.035 * s)
+    grid, centre = C["head_shell"](body, lm, "helm", low, 9, 32, .018 * s, lift=.035 * s)
     # Pull the crown into a point toward the back.
     for r in range(len(grid.P)):
         t = r / (len(grid.P) - 1)
@@ -599,14 +604,14 @@ def plate_helm(body, lm, ctx):
     out = edge - centre
     out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
     tube_along(piece, body, edge + out * .002, .0045 * s, "metal", w=body.weights({"Head": 1.0}), closed=True)
-    C["seam"](piece, grid, 0, out=.004, width=.014, zone="metal", rows=range(3, len(grid.P) - 1))
-    C["seam"](piece, grid, 28, out=.004, width=.014, zone="metal", rows=range(3, len(grid.P) - 1))
+    C["seam"](piece, grid, 0, out=.004, width=.014, zone="metal", rows=range(2, len(grid.P) - 1))
+    C["seam"](piece, grid, 16, out=.004, width=.014, zone="metal", rows=range(2, len(grid.P) - 1))
     # Rivets round the brow band.
-    r = 2
-    for c in range(0, 56, 4):
+    r = 1
+    for c in range(0, 32, 4):
         p = grid.P[r, c] + C["normals"](grid)[r, c] * .002
         n = C["normals"](grid)[r, c]
-        tube_along(piece, body, [p - n * .002, p + n * .0025, p + n * .003], .0035 * s, "metal", sides=6, w=body.weights({"Head": 1.0}),
+        tube_along(piece, body, [p - n * .002, p + n * .0025, p + n * .003], .0035 * s, "metal", w=body.weights({"Head": 1.0}),
                    taper=lambda f: 1 - .7 * f ** 2)
     return piece
 
@@ -623,7 +628,7 @@ def tabard(body, lm, ctx):
     cy = body.section(lm["pelvis"], .03 * s, .5, None)[0]
     panels = []
     for base in (0.0, math.pi):
-        cols, rows = 15, 22
+        cols, rows = 11, 11
         half = .62
         angles = base - half + 2 * half * np.arange(cols) / (cols - 1)
         d = np.stack([np.sin(angles), -np.cos(angles), np.zeros(cols)], -1)
@@ -662,7 +667,7 @@ def tabard(body, lm, ctx):
         C["binding"](piece, side_grid, "bottom", .022 * s)
         C["binding"](piece, side_grid, "top", .022 * s)
         R_ = len(g.P)
-        C["patch"](piece, g, int(R_ * .66), 4, max(2, R_ // 6), 6)
+        C["patch"](piece, g, int(R_ * .66), 3, max(2, R_ // 6), 4)
         panels.append(g)
     # Over the shoulders: a strap of the cloth from the front panel's top to the back panel's.
     front, back = panels
@@ -679,7 +684,7 @@ def tabard(body, lm, ctx):
             loc, normal, _, _ = lay.bvh.ray_cast(Vector(path[k]), Vector((0, 0, -1)), .3)
             if loc is not None:
                 path[k] = np.array(loc) + np.array(normal) * .008
-        g = R["strap"](ob, lm, lay, path, .06 * s, .008, 20)
+        g = R["strap"](ob, lm, lay, path, .06 * s, .008, 10)
         start = len(piece.verts)
         C["put"](piece, g, "cloth", lining=None)
         edges = transposed(g, lm["neck_cy"])
@@ -973,7 +978,8 @@ def jerkin(body, lm, ctx):
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "jerkin")
     waist = lm["waist"]
-    top = R["torso"](body, lm, 64, waist, R["neck_round"](.03 * s, .006 * s, .28), clearance=.011, ease=R["constant"](.004), collar=.022 * s)
+    top = R["torso"](body, lm, 32, waist, R["neck_round"](.03 * s, .006 * s, .28), clearance=.011, ease=R["constant"](.004), collar=.022 * s,
+                     rows_per_m=16, top_rows=6)
     hem = lm["pelvis"] - .11 * s
     folds, _ = R["tube_folds"](10, .02, 29)
     lower = R["skirt"](body, lm, top.P[0], top.W[0], hem, lambda t: .03 * s * t, folds, stride=.95, rows=5, blend=.6, clear=.022)
@@ -983,20 +989,15 @@ def jerkin(body, lm, ctx):
     C["binding"](piece, top, "top", .016 * s)
     C["placket"](piece, top, .03 * s, skip_top=2)
     C["eyelets"](piece, top, .034 * s, .003, waist + .03 * s, lm["armpit"] + .02 * s, 6, radius=.0035)
-    for col in (0, 16, 48):
+    for col in (0, 8, 24):
         C["seam"](piece, top, col, width=.005)
         C["seam"](piece, lower, col, width=.005)
-    # Quilting: seams on the diagonal over the chest and back.
-    N = top.shape[1]
-    for col in range(4, N, 8):
-        if abs(col - N // 2) < 4:
-            continue
-        C["seam"](piece, top, col, out=.0014, width=.006, rows=range(1, max(2, len(top.P) - 10)))
+    # The quilting over the chest and back is the cloth texture's relief (#1003), not ridges.
     for side in (1, -1):
-        sl = R["sleeve"](body, lm, side, 16, -.2, 1.94, .011, lambda f: .003 + .006 * R["smooth"](.4, 1.4, f))
+        sl = R["sleeve"](body, lm, side, 10, -.2, 1.94, .011, lambda f: .003 + .006 * R["smooth"](.4, 1.4, f), rows_per_m=14)
         C["put"](piece, sl, "cloth", facings=("top",), facing_depth=.02)
         C["binding"](piece, sl, "top", .025 * s)
-        C["seam"](piece, sl, 4 if side > 0 else 12, rows=range(1, len(sl.P) - 2))
+        C["seam"](piece, sl, 3 if side > 0 else 7, rows=range(1, len(sl.P) - 2))
     ctx["jerkin"] = piece
     return piece
 
@@ -1147,41 +1148,419 @@ def belt_sash(body, lm, ctx):
 
 
 def belt_rope(body, lm, ctx):
-    """A twisted rope belt round the waist, knotted at the front with two hanging ends finished in knots."""
+    """A rope belt round the waist (its twist the straw texture's, #1003), knotted at the front with two hanging ends
+    finished in knots."""
     s = lm["height"] / 1.76
     piece = R["Piece"](body, "belt.rope")
     layers = belt_layers(body, ctx)
     z = lm["waist"] - .03 * s
-    band, r, cy = waist_band(body, lm, layers, z, .012 * s, .009, cols=64)
+    band, r, cy = waist_band(body, lm, layers, z, .012 * s, .009, cols=40)
     path = band.P.mean(0)
     w_path = band.W[0]
     n = len(path)
-    # Two strands twisted round the path.
-    for strand in (0, 1):
-        pts = []
-        for j in range(n * 2):
-            t = j / (n * 2)
-            k = int(t * n)
-            p = path[k % n] * (1 - (t * n - k)) + path[(k + 1) % n] * (t * n - k)
-            o = p - np.array([0, cy, p[2]])
-            o /= max(np.linalg.norm(o), 1e-9)
-            a = t * 2 * math.pi * 45 + strand * math.pi
-            pts.append(p + (o * math.cos(a) + np.array([0, 0, 1]) * math.sin(a)) * .0035 * s)
-        pts = np.array(pts)
-        rings, centres = R["tube"](pts, .0042 * s, 6, closed_path=True)
-        W = np.array([[w_path[int(j / 2) % n]] * 6 for j in range(n * 2 + 1)])
-        C["put"](piece, R["Grid"](rings, W, centres), "cloth", lining=None)
+    # The rope as one round strand the two strands' width (#1003: their twist is the straw texture's relief).
+    rings, centres = R["tube"](path, .0068 * s, 5, closed_path=True)
+    W = np.array([[w_path[j % n]] * 5 for j in range(n + 1)])
+    C["put"](piece, R["Grid"](rings, W, centres), "cloth", lining=None)
     front = path[n // 2] + np.array([0, -.012, 0])
     w = w_path[n // 2]
     C["put"](piece, R["box"](front, (.03 * s, .02, .028 * s), w), "trim", lining=None)
     lw = R["skirt_weights"](body, front[0], front[2] - .1, lm["pelvis"] + .02 * s, lm["knee"], .6, lm["hip_x"] * .6)
     for dx, length in ((-.012, .34), (.014, .27)):
-        pts = [front + np.array([dx * s, -.004 * math.sin(math.pi * t), -length * s * t]) for t in np.linspace(0, 1, 10)]
-        rings, centres = R["tube"](pts, .0055 * s, 6)
-        W = np.array([[w * (1 - t) + lw * t] * 6 for t in np.linspace(0, 1, 10)])
+        pts = [front + np.array([dx * s, -.004 * math.sin(math.pi * t), -length * s * t]) for t in np.linspace(0, 1, 6)]
+        rings, centres = R["tube"](pts, .0055 * s, 5)
+        W = np.array([[w * (1 - t) + lw * t] * 5 for t in np.linspace(0, 1, 6)])
         C["put"](piece, R["Grid"](rings, W, centres), "cloth", lining=None)
         knot = pts[-1] + np.array([0, 0, .008 * s])
-        tube_along(piece, body, [knot + [0, 0, .01 * s], knot, knot - [0, 0, .012 * s]], .011 * s, "trim", sides=8, w=lw, taper=lambda f: .6 + .4 * math.sin(math.pi * f))
+        tube_along(piece, body, [knot + [0, 0, .01 * s], knot, knot - [0, 0, .012 * s]], .011 * s, "trim", sides=6, w=lw, taper=lambda f: .6 + .4 * math.sin(math.pi * f))
+    return piece
+
+
+# --- headwear for the residents (#928) -------------------------------------------------------------------------------
+#
+# A farmer's straw hat, the watch's and the outriders' kettle hat and the Ironcrest helm (the crested helm of the knight
+# and the Redbrand shield-bearers, after ``equipment.helm.ironcrest``), on the head shell like the other helms and rigid
+# on the head. Built after every other piece, so the pieces before them come out exactly as they did.
+
+def outward(edge, centre):
+    """Unit directions from the head's axis out through an edge ring's points, level."""
+    out = edge - centre
+    out[:, 2] = 0
+    return out / np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
+
+
+def rigid_grid(body, P, centres, closed=True):
+    """A grid from rows of points, every point riding the head."""
+    P = np.asarray(P, float)
+    w = body.weights({"Head": 1.0})
+    return R["Grid"](P, np.repeat(np.repeat(w[None, None, :], P.shape[0], 0), P.shape[1], 1), np.asarray(centres, float), closed=closed)
+
+
+def brim(body, edge, centre, width, drop, rows=6):
+    """A brim from a band ring ``edge`` out ``width(f)`` and down ``drop(f)`` (f from the band, 0, to the edge, 1), as
+    its rows from the band out."""
+    out = outward(edge, centre)
+    P = []
+    for f in np.linspace(0, 1, rows):
+        ring = edge + out * width(f)
+        ring[:, 2] -= drop(f)
+        P.append(ring)
+    return np.array(P)
+
+
+def sheet(piece, body, P, thickness, top_zone, under_zone, rim_radius, rim_zone):
+    """A brim's two faces ``thickness`` apart, joined round the outer edge by a rolled rim."""
+    below = P.mean((0, 1)) - np.array([0, 0, .3])
+    above = P.mean((0, 1)) + np.array([0, 0, .3])
+    C["put"](piece, rigid_grid(body, P, [below] * len(P)), top_zone, lining=None)
+    under = P - np.array([0, 0, thickness])
+    C["put"](piece, rigid_grid(body, under, [above] * len(P)), under_zone, lining=None)
+    edge = (P[-1] + under[-1]) / 2
+    tube_along(piece, body, edge, rim_radius, rim_zone, sides=6, w=body.weights({"Head": 1.0}), closed=True)
+
+
+def hat_straw(body, lm, ctx):
+    """A farmer's straw hat: a low crown with a flat, slightly sunken top over a leather band, and a wide brim drooping
+    at its edge, bound round it; the plaited straw shows as rows round the crown and brim, a sweatband inside."""
+    s = lm["height"] / 1.76
+    piece = R["Piece"](body, "hat.straw")
+
+    def low(az):
+        front = np.maximum(0, -np.cos(az - math.pi))
+        return .25 * front - .1 * (1 - front)
+
+    shell, centre = C["head_shell"](body, lm, "hat", low, 6, 24, .014 * s)
+    edge = shell.P[0]
+    head_top = body.co[body.part == "head"][:, 2].max()
+    top = head_top + .012 * s
+    out = outward(edge, centre)
+    # The crown: up from the band, narrowing and rounding over to a flat top that dips a little in the middle.
+    rows = []
+    for f, scale in ((0, 1.0), (.5, .978), (.8, .925), (.95, .84), (1, .76)):
+        ring = centre + (edge - centre) * [scale, scale, 0]
+        ring[:, 2] = edge[:, 2] + (top - edge[:, 2]) * f
+        rows.append(ring)
+    for scale, dip in ((.5, .002), (.2, .004), (.02, .004)):
+        ring = centre + (edge - centre) * [scale, scale, 0]
+        ring[:, 2] = top - dip * s
+        rows.append(ring)
+    crown = rigid_grid(body, rows, [centre] * len(rows))
+    C["put"](piece, crown, "cloth", lining=None)
+    C["facing"](piece, crown, "bottom", .03 * s, "lining")
+    # Plaited rows round the crown (two; the plait between them is the straw texture's).
+    n = C["normals"](crown)
+    w = body.weights({"Head": 1.0})
+    for r in (1, 3):
+        tube_along(piece, body, crown.P[r] + n[r] * .0006, .0015 * s, "cloth", sides=3, w=w, closed=True)
+    # The leather band round the crown's foot.
+    band = rigid_grid(body, [edge + out * .0025 + [0, 0, .002 * s], edge + out * .0025 + [0, 0, .03 * s]], [centre] * 2)
+    C["put"](piece, band, "leather", facings=("bottom", "top"), facing_depth=.003, lining="leather")
+    # The brim: about 9 cm out, the last half drooping 3 cm (a little more behind).
+    back = np.maximum(0, np.cos(R["ring_angles"](len(edge)) - math.pi))
+    P = brim(body, edge - [0, 0, .002 * s], centre, lambda f: .092 * s * f, lambda f: (.03 + .01 * back) * s * max(0, f - .4) ** 1.5 / .6 ** 1.5, rows=5)
+    sheet(piece, body, P, .005 * s, "cloth", "lining", .0042 * s, "trim")
+    tube_along(piece, body, P[2] + [0, 0, .0006], .0016 * s, "cloth", sides=3, w=w, closed=True)
+    return piece
+
+
+def helm_kettle(body, lm, ctx):
+    """A kettle hat: an iron skull with a low ridge from brow to nape over a padded liner, a riveted band round its
+    foot and a broad brim sloping down all round to a rolled edge, held by a leather chin strap with a buckle."""
+    s = lm["height"] / 1.76
+    piece = R["Piece"](body, "helm.kettle")
+    w = body.weights({"Head": 1.0})
+
+    def low(az):
+        front = np.maximum(0, -np.cos(az - math.pi))
+        return .26 * front + .02 * (1 - front)
+
+    grid, centre = C["head_shell"](body, lm, "kettle", low, 8, 32, .02 * s, lift=.028 * s)
+    C["put"](piece, grid, "metal", lining=None)
+    C["facing"](piece, grid, "bottom", .025 * s, "lining")
+    for col in (0, 16):
+        C["seam"](piece, grid, col, out=.0035, width=.014, zone="metal", rows=range(2, len(grid.P) - 1))
+    # The band round the skull's foot, folded over its edge, and its rivets.
+    C["binding"](piece, grid, "bottom", .024 * s, "metal", out=.003, roll=.004)
+    p, _, nrm = C["along"](grid, "bottom", .012 * s)
+    for c in range(2, 32, 4):
+        q = p[c] + nrm[c] * .003
+        tube_along(piece, body, [q - nrm[c] * .001, q + nrm[c] * .0025, q + nrm[c] * .003], .0032 * s, "metal", w=w, taper=lambda f: 1 - .7 * f ** 2)
+    # The brim: 7 cm out, sloping down 3.5 cm to a rolled edge.
+    P = brim(body, grid.P[0] - [0, 0, .004 * s], centre, lambda f: .07 * s * f, lambda f: .036 * s * f ** 1.15, rows=5)
+    sheet(piece, body, P, .003 * s, "metal", "metal", .0045 * s, "metal")
+    # The chin strap: from under the brim at each temple down the cheeks and under the jaw, with a buckle at the left.
+    strap(piece, body, lm, centre, grid.P[0], s)
+    return piece
+
+
+def strap(piece, body, lm, centre, edge, s):
+    """A leather chin strap round the jaw from the helm's edge at one temple to the other, and a buckle on it."""
+    w = body.weights({"Head": 1.0})
+    az = R["ring_angles"](len(edge))
+    # From the edge just in front of each ear (75 degrees round from the front, the left first).
+    sides = [int(np.argmin(np.abs(az - (2 * math.pi + k * 1.3)))) for k in (1, -1)]
+    a, b = edge[sides[0]], edge[sides[1]]
+    # Under the jaw, behind the chin's tip (the face's most forward point just above the neck).
+    hv = body.co[body.part == "head"]
+    mid = hv[(np.abs(hv[:, 0]) < .006) & (hv[:, 2] > lm["neck_top"]) & (hv[:, 2] < lm["neck_top"] + .04 * s)]
+    tip = mid[np.argmin(mid[:, 1])]
+    chin = np.array([0, tip[1] + .03 * s, tip[2] - .014 * s])
+    path = []
+    for t in np.linspace(0, 1, 25):
+        u = 2 * t if t < .5 else 2 * (1 - t)
+        side = a if t < .5 else b
+        p = side + (chin - side) * u
+        p[1] = side[1] + (chin[1] - side[1]) * u ** 1.6
+        path.append(p)
+    path = np.array(path)
+    fitted = path
+    for _ in range(2):
+        fitted, _ = R["fit_onto"](body, fitted, .006 * s)
+        fitted[0], fitted[-1] = path[0] - [0, 0, .002], path[-1] - [0, 0, .002]
+        fitted = R["relax"](fitted[None], 3, fixed_rows=(), closed=False, strength=.4)[0]
+    fitted, _ = R["fit_onto"](body, fitted, .006 * s, only_inside=True)
+    fitted[0], fitted[-1] = path[0] - [0, 0, .002], path[-1] - [0, 0, .002]
+    tube_along(piece, body, fitted, .0035 * s, "leather", sides=6, w=w)
+    k = 6
+    tangent = fitted[k + 1] - fitted[k - 1]
+    tangent /= np.linalg.norm(tangent)
+    ring = [fitted[k] + tangent * d for d in (-.008, .008)]
+    tube_along(piece, body, ring, .0055 * s, "metal", sides=6, w=w)
+
+
+def helm_ironcrest(body, lm, ctx):
+    """The Ironcrest helm: an iron skull down to the brow, over the ears' tops and to the nape, with a rolled rim, a
+    riveted brow band, a nasal bar, and along the crown a ridge holding a horsehair crest from brow to nape, tallest
+    over the crown."""
+    s = lm["height"] / 1.76
+    piece = R["Piece"](body, "helm.ironcrest")
+    w = body.weights({"Head": 1.0})
+    cols = 56
+
+    def low(az):
+        front = np.maximum(0, -np.cos(az - math.pi)) ** 1.3
+        return .3 * front ** 2 - .45 * (1 - front)
+
+    grid, centre = C["head_shell"](body, lm, "ironcrest", low, 14, cols, .017 * s, lift=.025 * s)
+    C["put"](piece, grid, "metal", lining=None)
+    C["facing"](piece, grid, "bottom", .02, "lining")
+    edge = grid.P[0]
+    out = edge - centre
+    out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
+    tube_along(piece, body, edge + out * .002, .0045 * s, "metal", w=w, closed=True)
+    C["binding"](piece, grid, "bottom", .028 * s, "metal", out=.0028, roll=.004)
+    p, _, nrm = C["along"](grid, "bottom", .015 * s)
+    for c in range(0, cols, 4):
+        q = p[c] + nrm[c] * .0028
+        tube_along(piece, body, [q - nrm[c] * .001, q + nrm[c] * .0025, q + nrm[c] * .003], .0032 * s, "metal", sides=6, w=w, taper=lambda f: 1 - .7 * f ** 2)
+    # The nasal bar: from the brow band down over the bridge of the nose.
+    front = cols // 2
+    top = edge[front] + out[front] * .002
+    bar = np.array([top + np.array([0, 0, -.012 * s * k]) for k in range(-2, 6)])
+    fitted, _ = R["fit_onto"](body, bar, .009 * s)
+    fitted[:2] = bar[:2]
+    fitted = R["relax"](fitted[None], 2, fixed_rows=(), closed=False, strength=.35)[0]
+    tube_along(piece, body, fitted, .0055 * s, "metal", sides=6, w=w, taper=lambda f: 1 + .25 * f)
+    # The ridge and the crest along the crown: the skull's middle line from the brow band over the top to the nape.
+    n = C["normals"](grid)
+    rows = range(3, len(grid.P))
+    line = [grid.P[r, front] for r in rows] + [grid.P[r, 0] for r in reversed(rows)][1:]
+    normal = [n[r, front] for r in rows] + [n[r, 0] for r in reversed(rows)][1:]
+    line, normal = np.array(line), np.array(normal)
+    t = np.linspace(0, 1, len(line))
+    lateral = np.array([1.0, 0, 0])
+    ridge, centres = [], []
+    for p, nn, f in zip(line, normal, t):
+        h = (.006 + .004 * math.sin(math.pi * f)) * s
+        ridge.append([p - lateral * .004 * s - nn * .002, p + nn * h - lateral * .004 * s, p + nn * h + lateral * .004 * s, p + lateral * .004 * s - nn * .002])
+        centres.append(p + nn * h / 2)
+    C["put"](piece, rigid_grid(body, ridge, centres), "metal", lining=None)
+    crest, centres = [], []
+    theta = np.linspace(0, 2 * math.pi, 12, endpoint=False)
+    for p, nn, f in zip(line, normal, t):
+        taper = math.sin(math.pi / 2 * f / .15) ** .6 if f < .15 else min(1, (1 - f) / .2) ** .6 if f > .8 else 1.0
+        base = p + nn * (.006 + .004 * math.sin(math.pi * f)) * s
+        height = (.036 + .022 * math.sin(math.pi * min(1, f * 1.3)) ** 1.5) * s * max(taper, .08)
+        half = .026 * s * max(taper, .15)
+        crest.append([base + lateral * half * math.cos(a) + nn * (height / 2) * (1 + math.sin(a)) - nn * .002 for a in theta])
+        centres.append(base + nn * height / 2)
+    C["put"](piece, rigid_grid(body, crest, centres), "trim", lining=None)
+    return piece
+
+
+# --- the leather work apron (#929) -----------------------------------------------------------------------------------
+#
+# The heavy apron of a tanner or a smith, worn over the commoner shirt, tunics, dress, skirt or vest in place of the
+# linen half-apron (``commoner.apron``). Built after every other piece, so the pieces before them come out unchanged.
+# Its name sorts after ``belt``: Blender writes the class meshes in name order, and the first one's morph targets are
+# laid out first in the keyed composition, so a name before ``belt`` would move the bytes of the belt's (#929).
+
+def commoner_under(body, lm, ctx):
+    """The commoner garments a work apron goes over (shirt, tunics, dress, skirt, vest), built as the commoner recipe
+    builds them on the same body."""
+    under = {"regions": ctx["regions"]}
+    for name in ("skirt", "shirt", "tunic_short", "tunic_long", "dress"):
+        C[name](body, lm, under)
+    return [under[n] for n in ("shirt", "tunic.short", "tunic.long", "dress", "skirt")] + [C["vest"](body, lm, under)]
+
+
+def front_hull(fan, r):
+    """Radii round the front (directions ``fan``) raised to their convex envelope, as a stiff sheet spans hollows."""
+    r = np.array(r, float)
+    for _ in range(3):
+        for j in (1, 2, 3, 5, 8, 13):
+            a1, a2, a = fan[:-2 * j], fan[2 * j:], fan[j:-j]
+            r1, r2 = r[:-2 * j], r[2 * j:]
+            chord = r1 * r2 * np.sin(a2 - a1) / np.maximum(r1 * np.sin(a - a1) + r2 * np.sin(a2 - a), 1e-9)
+            r[j:-j] = np.maximum(r[j:-j], chord)
+    return r
+
+
+def stitch(piece, grid, which, dist, s):
+    """A line of linen stitching (``trim``) along an open grid's ``which`` edge, ``dist`` metres in, on the cloth's
+    surface and riding its weights."""
+    p, w, nrm = C["along"](grid, which, dist)
+    rings, centres = R["tube"](p + nrm * .0009, .0011 * s, 4)
+    C["put"](piece, R["Grid"](rings, np.repeat(w[:, None], 4, 1), centres), "trim", lining=None)
+
+
+def apron_leather(body, lm, ctx):
+    """A heavy leather work apron: a bib over the chest widening at the waist into a straight skirt about the hips'
+    width to below the knee, its edges rolled and stitched in linen a little in; a strap round the neck through iron
+    rings at the bib's corners, waist straps buckled at the back, and a riveted pocket with a stitched divider."""
+    s = lm["height"] / 1.76
+    piece = R["Piece"](body, "leather.apron")
+    under = commoner_under(body, lm, ctx)
+    arm = np.array([bool(ARM_JOINT.match(n)) for n in body.joints])
+    # What the apron clears: the body without its arms, and the garments under it without their sleeves.
+    core = body.co[body.part != "arms"]
+    cloth = np.concatenate([np.array(p.verts)[np.array(p.weights)[:, arm].sum(1) < .3] for p in under])
+    top, waist, hip, hem = lm["armpit"] + .045 * s, lm["waist"], lm["pelvis"] + .02 * s, lm["knee"] - .15 * s
+    cy = body.section(lm["pelvis"], .03 * s, .5, None)[0]
+    cols, rows = 11, 14
+    zs = np.linspace(top, hem, rows + 1)
+    fan = np.linspace(-1.3, 1.3, 53)
+    raw = np.array([front_hull(fan, np.maximum(body.radius_profile(z, cy, fan, .025 * s, core), body.radius_profile(z, cy, fan, .025 * s, cloth))) for z in zs])
+    # The half-angle per row: the bib and the skirt each a fixed width across (the skirt's straight sides about the
+    # hips' width, never wrapping far round them; its edge smoothed down the rows), the bib cut out diagonally to the
+    # skirt at the waist.
+    bib_x, skirt_x = lm["shoulder_x"] * .62, lm["hip_x"] * 1.85
+
+    def across(k, x_half, most):
+        x = np.sin(fan) * raw[k]
+        right = np.where((fan > 0) & (x >= x_half))[0]
+        return min(most, float(fan[right[0]])) if len(right) else most
+
+    skirt = np.array([across(k, skirt_x, .95) for k in range(len(zs))])
+    for _ in range(6):
+        skirt[1:-1] = (skirt[:-2] + 2 * skirt[1:-1] + skirt[2:]) / 4
+    half = []
+    for k, z in enumerate(zs):
+        f = R["smooth"](waist + .015 * s, waist + .11 * s, z)
+        half.append(min(skirt[k], across(k, bib_x, skirt[k])) * f + skirt[k] * (1 - f))
+    # Hanging: going down, the sheet draws in toward what is under it by at most a gentle slope where it hung above.
+    need = raw + .012
+    for k in range(1, len(zs)):
+        covered = np.abs(fan) <= half[k - 1] + .1
+        hung = need[k - 1] - .3 * (zs[k - 1] - zs[k])
+        need[k] = np.where(covered, np.maximum(need[k], hung), need[k])
+    width = lm["hip_x"] * .7
+    P, W, Cs = [], [], []
+    for k, z in enumerate(zs):
+        angles = np.linspace(-half[k], half[k], cols)
+        t = min(1.0, max(0.0, (hip - z) / (hip - hem)))
+        r = np.interp(angles, fan, need[k]) + .01 * s * t ** 1.5
+        ring = np.stack([np.sin(angles) * r, cy - np.cos(angles) * r, np.full(cols, z)], -1)
+        P.append(ring)
+        row = []
+        # The front follows each thigh more (as ``follow_knees`` has long skirts do), so a knee raised in a run carries
+        # the stiff leather forward instead of pushing through it; below the knee a share goes to the shins.
+        for p, front in zip(ring, np.cos(angles) ** 2):
+            stride, blend = .75 + .2 * front, width * (1 - .45 * front)
+            if p[2] > hip:
+                w = no_arms(body, body.nearest(np.array([p[0] * .5, cy + (p[1] - cy) * .5, p[2]]), core=True)[2])
+                k2 = R["smooth"](hip, hip + .08 * s, p[2])
+                w = w * k2 + R["skirt_weights"](body, p[0], hip, hip, hem, stride, blend, .35) * (1 - k2)
+            else:
+                w = R["skirt_weights"](body, p[0], p[2], hip, hem, stride, blend, .35)
+            row.append(w)
+        W.append(row)
+        Cs.append([0, cy, z])
+    g = R["Grid"](np.array(P[::-1]), np.array(W[::-1]), np.array(Cs[::-1]), closed=False)
+    n = C["normals"](g)
+    # The leather's grain side out and its flesh side in, its thickness behind it, the edges rolled; linen stitching a
+    # little in from every edge.
+    C["put"](piece, g, "leather", lining=None)
+    C["put_facing_out"](piece, g.P - n * .0025, g.W, -n[0], "leather", False, centre=np.array([0, cy, (top + hem) / 2]))
+    sides = transposed(g, cy)
+    for grid, which in ((g, "bottom"), (g, "top"), (sides, "bottom"), (sides, "top")):
+        C["binding"](piece, grid, which, .007 * s, "leather", out=.0016, roll=.0038)
+        stitch(piece, grid, which, .014 * s, s)
+    # The pocket below the waist, of the same leather, stitched round and down its middle, riveted at its top corners.
+    mid = g.P[:, cols // 2, 2]
+    r_hi = int(np.argmin(np.abs(mid - (hip - .03 * s))))
+    r_lo = int(np.argmin(np.abs(mid - (hip - .19 * s))))
+    c0, c1 = cols // 2 - 3, cols // 2 + 3
+    C["patch"](piece, g, r_lo, c0, r_hi - r_lo, c1 - c0, zone="leather")
+    pocket = R["Grid"](g.P[r_lo:r_hi + 1, c0:c1 + 1] + n[r_lo:r_hi + 1, c0:c1 + 1] * .0025, g.W[r_lo:r_hi + 1, c0:c1 + 1], g.centres[r_lo:r_hi + 1], closed=False)
+    stitch(piece, pocket, "bottom", .01 * s, s)
+    stitch(piece, transposed(pocket, cy), "bottom", .01 * s, s)
+    stitch(piece, transposed(pocket, cy), "top", .01 * s, s)
+    line = pocket.P[1:-1, cols // 2 - c0] + n[r_lo + 1:r_hi, cols // 2] * .001
+    rings, centres = R["tube"](line, .0011 * s, 4)
+    C["put"](piece, R["Grid"](rings, np.repeat(pocket.W[1:-1, cols // 2 - c0][:, None], 4, 1), centres), "trim", lining=None)
+    for c in (c0, cols // 2, c1):
+        p, nn, w = g.P[r_hi - 1, c], n[r_hi - 1, c], g.W[r_hi - 1, c]
+        if c != cols // 2:
+            p = p + (g.P[r_hi - 1, cols // 2] - p) * .06
+        p = p + nn * .0025
+        tube_along(piece, body, [p - nn * .001, p + nn * .004, p + nn * .0045], .0034 * s, "metal", w=w, taper=lambda f: 1 - .6 * f ** 2)
+    # Iron rings at the bib's corners, and the neck strap through them round the back of the neck.
+    ends = []
+    for c in (cols - 1, 0):
+        a, b, nn = g.P[-1, c], g.P[-2, c], n[-1, c]
+        up = (a - b) / np.linalg.norm(a - b)
+        across = np.cross(nn, up)
+        o = a + up * .013 * s + nn * .002
+        ring = [o + (up * math.cos(t) + across * math.sin(t)) * .011 * s for t in np.linspace(0, 2 * math.pi, 10, endpoint=False)]
+        tube_along(piece, body, ring, .0024 * s, "metal", w=g.W[-1, c], closed=True)
+        # A leather tab from the bib's corner round the ring's foot.
+        tab = [a - up * .02 * s + nn * .002, a + nn * .003, o - up * .009 * s + nn * .004]
+        tube_along(piece, body, tab, .0045 * s, "leather", w=g.W[-1, c])
+        ends.append(o + up * .011 * s)
+    # The strap's path as the resident smith's apron lays it (``resident_clothing.py``): beside the neck's foot, then
+    # round behind it.
+    lay = R["Layers"](body, under)
+    nz = lm["neck_top"] - .015 * s
+    path = [ends[0], [lm["neck_rx"] + .035 * s, lm["neck_cy"] - .01, nz], [0, lm["neck_cy"] + lm["neck_ry"] + .03 * s, nz - .01 * s],
+            [-lm["neck_rx"] - .035 * s, lm["neck_cy"] - .01, nz], ends[1]]
+    strap = R["strap"](body, lm, lay, path, .022 * s, .006, 44)
+    start = len(piece.verts)
+    C["put"](piece, strap, "leather", lining=None)
+    # Its edges rolled, so the strap shows its thickness.
+    edges = transposed(strap, lm["neck_cy"])
+    C["binding"](piece, edges, "bottom", .006 * s, "leather", out=.0015, roll=.0025)
+    C["binding"](piece, edges, "top", .006 * s, "leather", out=.0015, roll=.0025)
+    for k in range(start, len(piece.verts)):
+        piece.weights[k] = no_arms(body, piece.weights[k])
+    # The waist straps: round the clothes under the apron from beneath its sides to an iron buckle at the back, its end
+    # hanging from it; riveted through the apron's sides at the waist.
+    band, _, _ = waist_band(body, lm, R["Layers"](body, under), waist - .01 * s, .03 * s, .004)
+    N = band.shape[1]
+    m = int((half[int(np.argmin(np.abs(zs - waist)))] - .12) * N / (2 * math.pi))
+    keep = list(range(N // 2 + m, N)) + list(range(0, N // 2 - m + 1))
+    ties = R["Grid"](band.P[:, keep], band.W[:, keep], band.centres, closed=False)
+    C["put"](piece, ties, "leather", facings=("top", "bottom"), facing_depth=.003, lining="leather")
+    r_w = int(np.argmin(np.abs(g.P[:, cols // 2, 2] - (waist - .01 * s))))
+    for c, inward in ((0, 1), (cols - 1, -1)):
+        p, nn, w = g.P[r_w, c], n[r_w, c], g.W[r_w, c]
+        p = p + (g.P[r_w, c + inward] - p) / np.linalg.norm(g.P[r_w, c + inward] - p) * .024 * s
+        tube_along(piece, body, [p - nn * .001, p + nn * .004, p + nn * .0045], .004 * s, "metal", w=w, taper=lambda f: 1 - .6 * f ** 2)
+    bk, w = band.P[:, 0].mean(0), band.W[0, 0]
+    C["put"](piece, R["box"](bk + np.array([0, .004, 0]), (.042 * s, .007, .04 * s), w, facing=(0, 1, 0)), "metal", lining=None)
+    end = np.linspace(bk + np.array([.03 * s, .006, -.006 * s]), bk + np.array([.034 * s, .008, -.11 * s]), 6)
+    rows_ = np.array([[p + [.009 * s, 0, 0], p - [.009 * s, 0, 0]] for p in end])
+    C["put"](piece, R["Grid"](rows_, np.repeat(np.repeat(w[None, None], 6, 0), 2, 1), rows_.mean(1) - [0, .05, 0], closed=False), "leather", lining=None)
     return piece
 
 
@@ -1193,7 +1572,8 @@ PIECES = (("plate.helm", plate_helm), ("plate.cuirass", plate_cuirass), ("plate.
           ("robe", robe), ("robe.tattered", robe_tattered), ("sleeves.bell", sleeves_bell), ("sleeves.fitted", sleeves_fitted),
           ("sleeves.tattered", sleeves_tattered), ("mantle", mantle), ("mantle.tattered", mantle_tattered), ("mantle.leaves", mantle_leaves),
           ("hood", hood), ("cowl", cowl), ("circlet.antler", circlet_antler), ("jerkin", jerkin), ("wraps.forearm", wraps_forearm),
-          ("cape.shoulder", cape_shoulder), ("belt", belt), ("belt.sash", belt_sash), ("belt.rope", belt_rope))
+          ("cape.shoulder", cape_shoulder), ("belt", belt), ("belt.sash", belt_sash), ("belt.rope", belt_rope),
+          ("hat.straw", hat_straw), ("helm.kettle", helm_kettle), ("helm.ironcrest", helm_ironcrest), ("leather.apron", apron_leather))
 FIRST = ("robe", "jerkin", "plate.cuirass")
 
 

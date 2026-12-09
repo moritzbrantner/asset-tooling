@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/moritzbrantner/asset-tooling/schemas/fence-wall-recipe-v1.schema.json",
+  "title": "Fence and wall family recipe manifest",
+  "description": "The typed parameters, seed groups, variants (styles) and preview layouts of the fence and wall family (asset-tooling#143, docs/fence-wall-kit.md), in the Outpost house family's format (outpost-house-recipe-v1) with the styles each parameter applies to. validateFenceWallManifest (src/fence-wall-recipe.ts) checks this shape and more: values against their descriptors, parameters a style does not read, each variant's geometry as a whole (posts and piers that fit their cell, rails that fit their post, a coping that covers its wall) and every preview layout through the reference evaluator.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "family", "label", "description", "version", "materials", "seedGroups", "parameters", "variants", "previews"],
+  "properties": {
+    "schema": { "const": "fence-wall-recipe-v1" },
+    "family": { "const": "fence-wall" },
+    "label": { "type": "string" },
+    "description": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1, "description": "Generation semantics: part of every sub-seed, bumped when the same parameters would build something else." },
+    "materials": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recipe", "note"],
+      "properties": { "recipe": { "type": "string" }, "note": { "type": "string" } }
+    },
+    "seedGroups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "help", "components", "default"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "label": { "type": "string" },
+          "help": { "type": "string" },
+          "components": { "type": "array", "items": { "$ref": "#/$defs/component" } },
+          "styles": { "$ref": "#/$defs/styles" },
+          "default": { "$ref": "#/$defs/seed" }
+        }
+      }
+    },
+    "parameters": { "type": "array", "items": { "$ref": "#/$defs/parameter" } },
+    "variants": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "description", "params"],
+        "properties": {
+          "label": { "type": "string" },
+          "description": { "type": "string" },
+          "params": { "type": "object", "description": "Values by parameter key; a key left out takes its default. A key the variant's style does not read is refused." },
+          "seeds": { "type": "object", "additionalProperties": { "$ref": "#/$defs/seed" } }
+        }
+      }
+    },
+    "previews": {
+      "type": "object",
+      "description": "Preview layouts every variant assembles. Each must connect: no mismatched port and no open end.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "description", "placements"],
+        "properties": {
+          "label": { "type": "string" },
+          "description": { "type": "string" },
+          "placements": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "piece", "cell", "turns"],
+              "properties": {
+                "id": { "type": "string", "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$" },
+                "piece": { "enum": ["end", "straight", "corner", "tee", "cross"] },
+                "cell": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer" }, "description": "The grid cell (x east, z south)." },
+                "turns": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Counter-clockwise quarter turns about +Y." }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "component": { "enum": ["shared", "ends", "straights", "junctions", "materials"] },
+    "styles": { "type": "array", "minItems": 1, "items": { "enum": ["rail-fence", "stone-wall"] } },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "parameter": {
+      "type": "object",
+      "required": ["key", "label", "help", "component", "kind", "default"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+)?$" },
+        "label": { "type": "string" },
+        "help": { "type": "string" },
+        "component": { "$ref": "#/$defs/component" },
+        "styles": { "$ref": "#/$defs/styles" },
+        "kind": { "enum": ["number", "choice", "colour"] }
+      },
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["min", "max", "step"],
+          "properties": {
+            "key": true, "label": true, "help": true, "component": true, "styles": true,
+            "kind": { "const": "number" },
+            "min": { "type": "number" }, "max": { "type": "number" }, "step": { "type": "number", "exclusiveMinimum": 0 },
+            "unit": { "type": "string" },
+            "default": { "type": "number" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["options"],
+          "properties": {
+            "key": true, "label": true, "help": true, "component": true, "styles": true,
+            "kind": { "const": "choice" },
+            "options": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "default": { "type": "string" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "key": true, "label": true, "help": true, "component": true, "styles": true,
+            "kind": { "const": "colour" },
+            "default": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+          }
+        }
+      ]
+    }
+  }
+}

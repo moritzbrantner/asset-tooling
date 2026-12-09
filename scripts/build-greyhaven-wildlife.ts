@@ -1,6 +1,6 @@
 // Greyhaven's wildlife (#667, docs/greyhaven-wildlife.md) and the hostile creatures' combat clips (#715, #722), the lynx and adder (#778) and the
 // stag's fights and the highland ram (#782), the badger, river crayfish and bog toad (#783) and the cave bat (#784), following the farm animals' conventions:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-wildlife.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out <directory>
 // Each animal is one external.blender.script@1 run of adapters/blender/wildlife.py, with the farm-animals recipe
 // (adapters/blender/farm_animals.py) as its declared Python input `farm`: the stag, doe, fox, wolf and rat over their hash-pinned
 // CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the rabbit, boar, four birds, bear, spider, marsh lurker, lynx, adder,
@@ -40,10 +40,14 @@ const AUTHORED = { pack: null, file: null, sourceClips: null } as const;
 const STAG_CLIPS = {
   ...UAA_CLIPS, Run: "Gallop", Death: "Death+layer", Attack_A: "Idle+Gallop+layer", Attack_B: "Idle+layer", Hit: "Idle_HitReact_Left+layer", Alert: "Idle+layer",
 } as const;
-const WOLF_CLIPS = { ...UAA_CLIPS, Run: "Gallop", Death: "Death", Attack_A: "Attack+layer", Attack_B: "Attack+layer", Hit: "Idle_HitReact_Left+layer", Alert: "Idle+layer" } as const;
+const WOLF_CLIPS = {
+  ...UAA_CLIPS, Run: "Gallop", Death: "Death", Attack_A: "Attack+layer", Attack_B: "Attack+layer", Hit: "Idle_HitReact_Left+layer", Alert: "Idle+layer",
+  hit_flinch_left: "Idle_HitReact_Right+layer", hit_flinch_right: "Idle_HitReact_Left+layer", hit_stagger: "Idle+layer", hit_knockback: "Death+Idle+layer",
+} as const;
 const RAT_CLIPS = {
   Idle: "Rat_Idle", Walk: "Rat_Walk", Eat: "Rat_Idle+layer", Run: "Rat_Run", Death: "Rat_Death",
   Attack_A: "Rat_Attack+layer", Attack_B: "Rat_Idle+layer", Hit: "Rat_Idle+layer", Alert: "Rat_Idle+layer",
+  hit_flinch_left: "Rat_Idle+layer", hit_flinch_right: "Rat_Idle+layer", hit_stagger: "Rat_Idle+layer", hit_knockback: "Rat_Death+Rat_Idle+layer",
 } as const;
 export const WILD_ANIMALS = [
   { animal: "stag", sourceId: "quaternius.ultimate-animated-animals-stag-glb", member: "Stag.glb", bird: false, hostile: false, ...UAA, sourceClips: STAG_CLIPS },
@@ -74,9 +78,14 @@ export const NEUTRAL_FIGHTERS: readonly WildAnimal[] = ["stag", "highland-ram", 
 export const fights = (entry: (typeof WILD_ANIMALS)[number]) => entry.hostile || NEUTRAL_FIGHTERS.includes(entry.animal);
 /** The combat clips (#715, #722, #782, #783): a looping in-place Run and one-shot attacks, flinch, death and alert. */
 export const COMBAT_CLIPS = ["Run", "Attack_A", "Attack_B", "Hit", "Death", "Alert"] as const;
+/** The hit reactions mmorpg's zone plays (#945, mmorpg #1627): a flinch from a blow on the beast's left or right, a stagger from a
+ * critical blow and a knockback down and back up, each one-shot, in place and ending in the idle stance. */
+export const REACTION_CLIPS = ["hit_flinch_left", "hit_flinch_right", "hit_stagger", "hit_knockback"] as const;
+/** The beasts mmorpg fights (#889) carry the reactions. */
+export const REACTING: readonly string[] = ["wolf", "rat", "boar", "bear", "spider", "marsh-lurker"];
 export const ONE_SHOT_CLIPS = [
   "Attack_A", "Attack_B", "Hit", "Death", "Alert", "Pounce_Windup", "Pounce_Lunge", "Pounce_Recover", "Strike", "Strike_Recover",
-  "Launch", "Land", "Dive_Windup", "Dive_Contact", "Dive_Recover",
+  "Launch", "Land", "Dive_Windup", "Dive_Contact", "Dive_Recover", ...REACTION_CLIPS,
 ] as const;
 /** The forest lynx, marsh adder (#778) and cave bat (#784) have their own clip sets instead of Idle, Walk, Eat and the combat clips: the lynx
  * stalks and pounces in three phases, the adder rests coiled, slithers, rears to warn and strikes, the bat hangs at its roost,
@@ -87,9 +96,12 @@ export const SPECIES_CLIPS = {
   "cave-bat": ["Perch", "Launch", "Idle", "Fly", "Dive_Windup", "Dive_Contact", "Dive_Recover", "Land", "Hit", "Death"],
 } as const;
 /** Every animal has Idle, Walk and Eat (grazing, rooting, pecking); the birds also a looping wingbeat, Fly; the hostile
- * wolf, boar, rat, bear, spider, marsh lurker, river crayfish and bog toad and the neutral stag, highland ram and badger also the combat clips. */
+ * wolf, boar, rat, bear, spider, marsh lurker, river crayfish and bog toad and the neutral stag, highland ram and badger also the combat clips;
+ * the wolf, rat, boar, bear, spider and marsh lurker also the hit reactions (#945). */
 export const WILD_CLIPS: Record<WildAnimal, readonly string[]> = Object.fromEntries(WILD_ANIMALS.map((entry) => [
-  entry.animal, (SPECIES_CLIPS as Record<string, readonly string[]>)[entry.animal] ?? ["Idle", "Walk", "Eat", ...(entry.bird ? ["Fly"] : []), ...(fights(entry) ? COMBAT_CLIPS : [])],
+  entry.animal, (SPECIES_CLIPS as Record<string, readonly string[]>)[entry.animal] ?? [
+    "Idle", "Walk", "Eat", ...(entry.bird ? ["Fly"] : []), ...(fights(entry) ? COMBAT_CLIPS : []), ...(REACTING.includes(entry.animal) ? REACTION_CLIPS : []),
+  ],
 ])) as Record<WildAnimal, readonly string[]>;
 export const wildKey = (animal: WildAnimal) => `greyhaven.wild.${animal}`;
 const POLICY = { allowedValidatorWarnings: [...GLTF_RESOURCES_BUNDLE_ALLOWED_VALIDATOR_WARNINGS] };
@@ -150,8 +162,9 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
     schema: WILD_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "footprint-ground-center",
     placement: "Cosmetic wildlife and the hostile creatures' presentation. The consumer owns world placement, wandering, flight paths, fleeing, collision, combat and gameplay; none is implied here.",
     clips: {
-      names: [...new Set(["Idle", "Walk", "Eat", "Fly", ...COMBAT_CLIPS, ...Object.values(SPECIES_CLIPS).flat()])], required: ["Idle", "Walk", "Eat"], birds: ["Fly"], hostile: [...COMBAT_CLIPS],
+      names: [...new Set(["Idle", "Walk", "Eat", "Fly", ...COMBAT_CLIPS, ...Object.values(SPECIES_CLIPS).flat(), ...REACTION_CLIPS])], required: ["Idle", "Walk", "Eat"], birds: ["Fly"], hostile: [...COMBAT_CLIPS],
       species: SPECIES_CLIPS,
+      reactions: { clips: [...REACTION_CLIPS], animals: [...REACTING], ends: "Idle", rootMotion: "in-place" },
       oneShot: [...ONE_SHOT_CLIPS], rootMotion: "in-place; travelSpeed (m/s) or rootTravel says how far the consumer moves the root", loop: "every clip but the oneShot ones",
     },
     assets: built.map(({ entry, source, observations, document }) => ({
@@ -220,7 +233,7 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-wildlife.ts --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out <directory>");
     process.exit(2);
   }
   try {

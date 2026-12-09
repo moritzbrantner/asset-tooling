@@ -1,0 +1,88 @@
+{
+ "name": "greyhaven-masonry.kit.wall-2m-h15",
+ "provenance": {
+  "source": "<scratch>/review/masonry-h2l/greyhaven-masonry.kit.wall-2m-h15.source.glb",
+  "game": "<scratch>/review/masonry-h2l/greyhaven-masonry.kit.wall-2m-h15.glb"
+ },
+ "triangles": {
+  "source": 131629,
+  "game": 350
+ },
+ "normalSpace": "object",
+ "views": {
+  "game": {
+   "distance": 12.0,
+   "pitch": 0.42,
+   "fovDegrees": 50,
+   "frame": [
+    1920,
+    1080
+   ],
+   "crop": [
+    851,
+    422,
+    222,
+    244
+   ]
+  },
+  "eye": {
+   "height": 1.7,
+   "distance": 3.285,
+   "fovDegrees": 50,
+   "frame": [
+    640,
+    480
+   ]
+  }
+ },
+ "sheets": {
+  "material": "greyhaven-masonry.kit.wall-2m-h15.material.jpg",
+  "grey": "greyhaven-masonry.kit.wall-2m-h15.grey.jpg"
+ },
+ "metrics": {
+  "material": {
+   "game": {
+    "plain": {
+     "iou": 0.9946,
+     "colourDifference": 11.33
+    },
+    "mapped": {
+     "iou": 0.9946,
+     "colourDifference": 5.59
+    }
+   },
+   "eye": {
+    "plain": {
+     "iou": 0.9934,
+     "colourDifference": 12.23
+    },
+    "mapped": {
+     "iou": 0.9934,
+     "colourDifference": 7.85
+    }
+   }
+  },
+  "grey": {
+   "game": {
+    "plain": {
+     "iou": 0.9946,
+     "colourDifference": 9.78
+    },
+    "mapped": {
+     "iou": 0.9946,
+     "colourDifference": 3.23
+    }
+   },
+   "eye": {
+    "plain": {
+     "iou": 0.9934,
+     "colourDifference": 9.49
+    },
+    "mapped": {
+     "iou": 0.9934,
+     "colourDifference": 5.49
+    }
+   }
+  }
+ }
+}

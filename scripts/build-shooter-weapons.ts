@@ -1,6 +1,6 @@
 // Build the Shooter weapon kit (docs/shooter-weapons.md, #594) from the scripted recipe adapters/blender/shooter_weapons.py,
 // the companion of the robot part kit (scripts/build-combat-robot.ts, #595) on the same socket-grid convention:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shooter-weapons.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-shooter-weapons.ts [--textures full|half] --out <directory>
 // Each weapon's and mod's level is one external.blender.script@1 run, imported through scene.import.gltf@2, all on one
 // atlas. The descriptor (socket-grid-kit-descriptor-v2) carries the anchors, emissive channels, states and the review
 // loadouts on the robot kit's parts. No game places the kit yet.

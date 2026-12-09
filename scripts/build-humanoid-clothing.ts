@@ -11,11 +11,17 @@
 // - Textures: adapters/blender/garment_textures.py paints the tileable surfaces; their colour is neutralised (colour is
 //   the palette's) and each family's textures are stacked, in order, in one entry.
 // - Colours: the palette in scripts/humanoid-clothing-library.ts.
+// - Levels of detail (#995): every garment variant also gets a `<figure>.lods` entry, its index-only lod1-lod3 over the
+//   shipped LOD0 (scripts/humanoid-lods.ts) sharing LOD0's vertex resource, and its measured kit-lod-chain-v1 chain in the
+//   descriptor, over LOD0 as shipped.
+// - Full-detail budgets (#1003): each garment mesh's LOD0 within its ceiling (GARMENT_LOD0_TRIANGLES), simplified and
+//   compacted after the cut where the recipe or the Quaternius mesh is still over it (scripts/humanoid-lods.ts budgetPiece).
 import path from "node:path";
+import pLimit from "p-limit";
 import { mkdir } from "node:fs/promises";
 import { Document, NodeIO, type Primitive } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
-import { prune } from "@gltf-transform/functions";
+import { cloneDocument, prune } from "@gltf-transform/functions";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { blenderScriptSpec, runBlenderRecipe } from "../src/blender-recipe-run.js";
@@ -28,15 +34,17 @@ import { slotKtx2Encoding } from "../src/ktx2-encodings.js";
 import type { AssetRef } from "../src/operations.js";
 import { RANGER_FIGURES, RANGER_PEASANT_OUTFITS, type RangerFigure } from "../src/ranger-figure.js";
 import { cachedImageDecode, cachedImageEncodePng } from "./cached-operations.ts";
+import { reshapeGarment, type GarmentReshape } from "./garment-reshape.ts";
+import { bodySurface, budgetPiece, garmentLevels, HUMANOID_BUDGET_KEEP_PART_TRIANGLES, HUMANOID_LOD_POLICY, humanoidIo, humanoidLevelsVariant, pieceLodFields, type BodySurface, type PieceBudget } from "./humanoid-lods.ts";
 import { CLOTHING_FIGURES, CLOTHING_JOINT_COUNT, clothingSources, garmentDocument, keyedGarments, orderedRegions, single } from "./clothing-fit.ts";
 import {
-  CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
+  CLASS_MESHES, COMMONER_MESHES, GARMENT_FAMILIES, GARMENT_LOD0_TRIANGLES, HUMANOID_FIGURE_BUDGETS, isModelled, GARMENT_MESHES, GARMENT_PALETTE, GARMENT_TEXTURES, GARMENT_ZONES, HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT,
   HUMANOID_CLOTHING_DESCRIPTOR_SCHEMA, HUMANOID_CLOTHING_RELEASE, HUMANOID_CLOTHING_TAR_NAME, OUTFIT_ATLASES, TEXTURE_SIZE, TEXTURES_VARIANT, familyTexturesKey,
   garmentMeshKey, zoneOf, type GarmentFamily, type GarmentZone,
 } from "./humanoid-clothing-library.ts";
 
 type Json = Record<string, any>;
-type Variant = { figure: RangerFigure; asset: AssetRef; nodes: string[]; zones: Record<string, number> };
+type Variant = { figure: RangerFigure; asset: AssetRef; nodes: string[]; zones: Record<string, number>; budget: PieceBudget };
 const toLinear = (c: number) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
 const toSrgb = (c: number) => (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055);
 const round4 = (value: number) => Math.round(value * 1e4) / 1e4 + 0;
@@ -172,6 +180,23 @@ export function cleanZones<Zone extends string>(positions: ArrayLike<number>, in
   return out;
 }
 
+/**
+ * Whether every mesh node's zones are clean as shipped: `cleanZones` over its faces (each primitive's material is its
+ * zone) changes nothing, as the library's check of a cut mesh asks.
+ */
+export function zonesClean(document: Document) {
+  return document.getRoot().listNodes().filter((node) => node.getMesh()).every((node) => {
+    const positions: number[] = [], indices: number[] = [], zones: string[] = [];
+    for (const primitive of node.getMesh()!.listPrimitives()) {
+      const base = positions.length / 3, list = primitive.getIndices()!.getArray()!;
+      positions.push(...primitive.getAttribute("POSITION")!.getArray()!);
+      for (let k = 0; k < list.length; k += 1) indices.push(base + list[k]!);
+      for (let t = 0; t < list.length / 3; t += 1) zones.push(primitive.getMaterial()!.getName());
+    }
+    return cleanZones(positions, indices, zones).every((zone, t) => zone === zones[t]);
+  });
+}
+
 /** Splits a primitive into one primitive per zone of its faces (`zones`, one per triangle), each with its zone's material. */
 function splitZones(document: Document, primitive: Primitive, zones: readonly GarmentFamily[], materials: ReadonlyMap<GarmentFamily, ReturnType<Document["createMaterial"]>>) {
   const indices = primitive.getIndices()!, list = indices.getArray()!;
@@ -202,6 +227,8 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   const io = new NodeIO();
   const variants = new Map<string, Variant[]>(GARMENT_MESHES.map(({ id }) => [id, []]));
   const fits: Json = {};
+  // #1002: each figure's body regions at rest, as composed under the garments, for the pieces dropped from lod4 on.
+  const bodies = {} as Record<RangerFigure, BodySurface>;
   let sceneKind = "";
   const commonerRecipe = await readBlenderRecipeSource("commoner_garments.py"), residentRecipe = await readBlenderRecipeSource("resident_clothing.py");
   const classRecipe = await readBlenderRecipeSource("class_garments.py");
@@ -239,6 +266,7 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
       return [modelled.glb, classes.glb];
     });
     sceneKind = keyed.kind;
+    bodies[figure] = bodySurface(await humanoidIo().readBinary(new Uint8Array(await resolveAssetObject(root, keyed))));
     const atlases = new Map<string, Rgba8Image>();
     for (const [outfitId, uri] of Object.entries(OUTFIT_ATLASES)) {
       const outfit = outfitId === "ranger" ? RANGER_FIGURES[figure].outfit : RANGER_PEASANT_OUTFITS[figure];
@@ -248,7 +276,9 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
     }
     for (const mesh of GARMENT_MESHES) {
       log(`${figure}: cut ${mesh.id}`);
-      const { document, nodes } = await garmentDocument(root, keyed, mesh.meshes[figure], { keepAttributes: isModelled(mesh) });
+      const cut = await garmentDocument(root, keyed, mesh.meshes[figure], { keepAttributes: isModelled(mesh) });
+      let document = cut.document;
+      const nodes = cut.nodes;
       // A garment mesh carries no textures: each zone is one material named after it, whose texture is the item's.
       const materials = new Map(GARMENT_ZONES.map(({ id, family }) => [id, document.createMaterial(id).setBaseColorFactor([1, 1, 1, 1])
         .setMetallicFactor(family === "metal" ? 1 : 0).setRoughnessFactor(family === "metal" ? .45 : .85)] as const));
@@ -269,12 +299,46 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
         uvToMetres(document, primitive);
         for (const [zone, count] of Object.entries(splitZones(document, primitive, faces, materials))) zones[zone] = (zones[zone] ?? 0) + count;
       }
+      // Owner review edits on a cut outfit mesh (#913), on its zoned faces; the zones are counted again after them.
+      const reshape = "reshape" in mesh ? (mesh.reshape as Partial<Record<RangerFigure, readonly GarmentReshape[]>>)[figure] : undefined;
+      const recount = () => {
+        for (const zone of Object.keys(zones)) delete zones[zone];
+        for (const primitive of document.getRoot().listMeshes().flatMap((entry) => entry.listPrimitives())) {
+          const count = primitive.getIndices()!.getCount() / 3;
+          if (!count) { primitive.dispose(); continue; }
+          const zone = primitive.getMaterial()!.getName();
+          zones[zone] = (zones[zone] ?? 0) + count;
+        }
+      };
+      if (reshape) {
+        for (const row of reshapeGarment(document, reshape)) log(`${figure}: ${mesh.id}: ${row.note}: ${row.parts} parts, -${row.removed} +${row.added} triangles, ${row.moved} vertices moved`);
+        recount();
+      }
+      // #1003: the full-detail budget. What the recipe or the cut leaves over the mesh's ceiling is simplified. A cut
+      // mesh's zones come from its painting, cleaned (`cleanZones`); simplifying can shrink a zone island under what that
+      // cleaning keeps, so a cut mesh is simplified again with larger loose parts (its zone islands) kept whole until its
+      // zones stay clean, and left as cut if they never do.
+      const pristine = cloneDocument(document), ceiling = GARMENT_LOD0_TRIANGLES[mesh.id];
+      let budget: PieceBudget | undefined;
+      for (const keepPartTriangles of isModelled(mesh) ? [HUMANOID_BUDGET_KEEP_PART_TRIANGLES] : [HUMANOID_BUDGET_KEEP_PART_TRIANGLES, 96, 384]) {
+        const trial = cloneDocument(pristine);
+        const result = await budgetPiece(trial, ceiling, { keepPartTriangles });
+        if (isModelled(mesh) || zonesClean(trial)) { document = trial; budget = result; break; }
+        log(`${figure}: ${mesh.id}: zone islands under ${keepPartTriangles + 1} triangles would not stay clean; kept whole up to more`);
+      }
+      if (!budget) {
+        document = pristine;
+        const authored = document.getRoot().listMeshes().flatMap((entry) => entry.listPrimitives()).reduce((sum, primitive) => sum + primitive.getIndices()!.getCount() / 3, 0);
+        budget = { budget: ceiling, authored, triangles: authored, errorM: 0 };
+      }
+      log(`${figure}: ${mesh.id}: ${budget.authored} triangles authored, ${budget.triangles} kept (budget ${budget.budget}${budget.triangles > budget.budget ? ", over: the recipe must give up more" : ""}, error ${(budget.errorM * 1000).toFixed(1)} mm)`);
+      if (budget.triangles !== budget.authored) recount();
       for (const material of document.getRoot().listMaterials()) if (!material.listParents().some((parent) => parent.propertyType === "Primitive")) material.dispose();
       // Keep the UVs, which no texture in the mesh itself uses: the zones' textures are the item's.
       await document.transform(prune({ keepLeaves: true, keepAttributes: true }));
       const asset = (await storeAssetObject(root, { bytes: await io.writeBinary(document), kind: keyed.kind, mediaType: keyed.mediaType,
         metadata: { operation: "humanoid-garment-mesh-v1", mesh: mesh.id, figure, source: keyed.sha256 } })).asset;
-      variants.get(mesh.id)!.push({ figure, asset, nodes, zones });
+      variants.get(mesh.id)!.push({ figure, asset, nodes, zones, budget });
     }
     fits[figure] = { figure: CLOTHING_FIGURES[figure], body: RANGER_FIGURES[figure].body.path.split("/").pop(),
       outfits: [RANGER_FIGURES[figure].outfit.path.split("/").pop(), RANGER_PEASANT_OUTFITS[figure].path.split("/").pop()] };
@@ -337,6 +401,22 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   const documents = new Map<string, Document>();
   for (const asset of delivered.values()) documents.set(asset.sha256, await reader.readBinary(new Uint8Array(await resolveAssetObject(root, asset))));
 
+  // #995: every garment variant's index-only levels over its shipped LOD0, as a `<figure>.lods` entry sharing LOD0's
+  // vertex resource, and its measured chain (scripts/humanoid-lods.ts); the levels leave LOD0 as it is. Each variant's
+  // silhouettes are one single-threaded Cycles run at its switches' pixel sizes (up to 919 px since #1002), so they run
+  // ASSET_TOOLING_JOBS at a time (default 3), as the masonry kit's recipes do; the results do not depend on the order.
+  const levels = new Map<string, { asset: AssetRef; fields: Json }>();
+  const pool = pLimit(process.env.ASSET_TOOLING_JOBS ? Number(process.env.ASSET_TOOLING_JOBS) : 3);
+  await Promise.all(GARMENT_MESHES.flatMap((mesh) => variants.get(mesh.id)!.map(({ figure, asset }) => pool(async () => {
+    const lod0 = shipped(asset), assetId = `${garmentMeshKey(mesh.id)}.${figure}`;
+    log(`${assetId}: levels of detail`);
+    const { piece, glb } = await garmentLevels(new Uint8Array(await resolveAssetObject(root, lod0)), documents.get(lod0.sha256)!,
+      { figure, assetId, workspace: path.join(root, "lod-silhouettes", assetId), hides: orderedRegions(mesh.hides[figure]), body: bodies[figure] });
+    const stored = (await storeAssetObject(root, { bytes: glb, kind: lod0.kind, mediaType: "model/gltf-binary",
+      metadata: { operation: "humanoid-garment-levels-v1", lod0: lod0.sha256 } })).asset;
+    levels.set(`${mesh.id}/${figure}`, { asset: stored, fields: pieceLodFields(piece) });
+  }))));
+
   log("write the humanoid-clothing descriptor");
   const morphs = (document: Document) => [...new Set(document.getRoot().listMeshes().flatMap((mesh) => (mesh.getExtras().targetNames as string[] | undefined) ?? []))].sort();
   const families = FAMILY_ORDER.filter((family) => textureAssets.has(family));
@@ -374,13 +454,17 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
         id: mesh.id, entry: garmentMeshKey(mesh.id), label: mesh.label, slot: mesh.slot, forcesOff: "forcesOff" in mesh ? [...mesh.forcesOff] : [],
         source: mesh.outfit === "commoner" ? "adapters/blender/commoner_garments.py" : mesh.outfit === "class" ? "adapters/blender/class_garments.py" : `Quaternius ${mesh.outfit === "ranger" ? "Ranger" : "Peasant"} outfit`,
         zones: zones.map(({ id, family, tint }) => ({ id, family, tint, material: id })),
-        variants: list.map(({ figure, asset, nodes, zones: counts }) => {
+        triangleBudget: GARMENT_LOD0_TRIANGLES[mesh.id],
+        variants: list.map(({ figure, asset, nodes, zones: counts, budget }) => {
           const document = documents.get(shipped(asset).sha256)!;
-          return { variant: figure, figure: CLOTHING_FIGURES[figure], nodes, hides: orderedRegions(mesh.hides[figure]), triangles: triangles(document), zoneTriangles: counts, morphs: morphs(document) };
+          return { variant: figure, figure: CLOTHING_FIGURES[figure], nodes, hides: orderedRegions(mesh.hides[figure]), triangles: triangles(document), authoredTriangles: budget.authored, zoneTriangles: counts, morphs: morphs(document),
+            ...levels.get(`${mesh.id}/${figure}`)!.fields };
         }),
       };
     }),
+    budgets: { figures: HUMANOID_FIGURE_BUDGETS, rule: "Full detail (#1003): a dressed figure at LOD0, its body without the regions its garments hide plus every garment, is about `figures.player` triangles for a player and `figures.townsfolk` for townsfolk and NPCs. Each mesh's `triangleBudget` caps its variants' LOD0 (`triangles`); `authoredTriangles` is what its recipe or cut made before the build simplified the rest." },
     collision: "None: garments ride the figure's character capsule.",
+    lodPolicy: HUMANOID_LOD_POLICY,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "humanoid-clothing-library-descriptor", mediaType: "application/json" })).asset;
 
@@ -388,6 +472,10 @@ export async function buildHumanoidClothing({ outDir, log = () => {} }: { outDir
   for (const [index, mesh] of GARMENT_MESHES.entries()) for (const [variantIndex, { figure, asset }] of variants.get(mesh.id)!.entries()) {
     selections.push({ key: garmentMeshKey(mesh.id), variant: figure, ...(index === 0 && variantIndex === 0 ? { attachments: [{ name: HUMANOID_CLOTHING_DESCRIPTOR_ATTACHMENT }] } : {}) });
     assets.push(shipped(asset));
+  }
+  for (const mesh of GARMENT_MESHES) for (const { figure } of variants.get(mesh.id)!) {
+    selections.push({ key: garmentMeshKey(mesh.id), variant: humanoidLevelsVariant(figure), levelsOf: figure });
+    assets.push(levels.get(`${mesh.id}/${figure}`)!.asset);
   }
   for (const [family, asset] of textureAssets) {
     selections.push({ key: familyTexturesKey(family), variant: TEXTURES_VARIANT });

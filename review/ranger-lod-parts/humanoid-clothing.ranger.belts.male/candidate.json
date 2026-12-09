@@ -1,0 +1,568 @@
+{
+  "artifacts": [
+    {
+      "byteLength": 633736,
+      "mediaType": "model/gltf-binary",
+      "path": "clips/humanoid.body.male.clips.base.glb",
+      "role": "clip-library",
+      "sha256": "ee93c97c24e9d123da65c4dc61fb565ca5254cc1157f41a61f02f5252cceb76c"
+    },
+    {
+      "byteLength": 175080,
+      "mediaType": "model/gltf-binary",
+      "path": "clips/humanoid.body.male.clips.bow.glb",
+      "role": "clip-library",
+      "sha256": "b618370913f84cbde185b64a0855cd34b3f8c7baf9a6cbf199f342e03ce70575"
+    },
+    {
+      "byteLength": 1152508,
+      "mediaType": "model/gltf-binary",
+      "path": "clips/humanoid.body.male.clips.strike.glb",
+      "role": "clip-library",
+      "sha256": "53b55ebd939317740969de8c5131ef287f69562ab7704e27846f48ddac8f680f"
+    },
+    {
+      "byteLength": 4282,
+      "mediaType": "application/json",
+      "path": "evidence/layering.json",
+      "role": "evidence",
+      "sha256": "ff6e0f023c4be2e3ec3387c08f8cc56f54c6c0f58e14d4589fa06eac852bbc43"
+    },
+    {
+      "byteLength": 1302,
+      "mediaType": "application/json",
+      "path": "evidence/open-borders.json",
+      "role": "evidence",
+      "sha256": "4affd3b82515f5619a3d26f2dc4c65788dcb7056fcdabef61ef4d767e44f8621"
+    },
+    {
+      "byteLength": 7224,
+      "mediaType": "application/json",
+      "path": "evidence/pose-deformation.json",
+      "role": "evidence",
+      "sha256": "d1e64537588b9c2b7923b0a8df6d6b5689a44e8de3a63fd1fee59bbbf75d3cea"
+    },
+    {
+      "byteLength": 6217,
+      "mediaType": "application/json",
+      "path": "evidence/socket-alignment.json",
+      "role": "evidence",
+      "sha256": "c1310dc6cdab64be9dea19a2a68646523b23112d331e12e31985a365c5cdcf2f"
+    },
+    {
+      "byteLength": 354640,
+      "mediaType": "model/gltf-binary",
+      "path": "lod0.glb",
+      "role": "lod",
+      "sha256": "e6048dd84e9a9da1a405bb69f662af639c040b7919e2c26069a87e4176f9f5ed"
+    },
+    {
+      "byteLength": 357260,
+      "mediaType": "model/gltf-binary",
+      "path": "lod1.glb",
+      "role": "lod",
+      "sha256": "d523335bdff5195cbaa61b2b059babf22e43951531d6875e00372ab0cfd5a71b"
+    },
+    {
+      "byteLength": 355688,
+      "mediaType": "model/gltf-binary",
+      "path": "lod2.glb",
+      "role": "lod",
+      "sha256": "7206cb2b070a659010cb9a24ba9131e49bc779a1edbaf9ee126810242d60e01e"
+    },
+    {
+      "byteLength": 1883,
+      "mediaType": "application/json",
+      "path": "receipts/build.json",
+      "role": "receipt",
+      "sha256": "f89ff826aac2d1801f27309d08f2464baa95efcadc22f123d2a69d410ae3828b"
+    }
+  ],
+  "baseline": {
+    "id": "humanoid-clothing:humanoid-clothing.ranger.belts:male",
+    "sha256": null,
+    "source": "release"
+  },
+  "candidateSha256": "95a657ebc8804db6a5f2368a69ddfd3249c3100a0261854600accf0460966acd",
+  "clips": [
+    "clips/humanoid.body.male.clips.base.glb",
+    "clips/humanoid.body.male.clips.bow.glb",
+    "clips/humanoid.body.male.clips.strike.glb"
+  ],
+  "collision": {
+    "authority": "game",
+    "declaration": "none",
+    "reason": "The game owns the humanoid's movement and hit/hurt volumes (mmorpg#1434 exports them); levels change index buffers only, never the rig those volumes follow."
+  },
+  "evidence": {
+    "layering": {
+      "path": "evidence/layering.json",
+      "summary": "Over every body level (3 × 3 level pairs, 8 poses and builds), the body stays behind the garment within 0.5 px at every switch: worst 0.4 px (body lod0, garment lod2, idle+build.heavy)"
+    },
+    "open-borders": {
+      "path": "evidence/open-borders.json",
+      "summary": "Every level keeps every locked open border (hems, region cuts) of LOD0 vertex for vertex"
+    },
+    "pose-deformation": {
+      "path": "evidence/pose-deformation.json",
+      "summary": "Over 6 gameplay poses, each level of this part stays within 0.71 px of its LOD0 at the level's switch distance on the 50° camera"
+    },
+    "socket-alignment": {
+      "path": "evidence/socket-alignment.json",
+      "summary": "Rig, socket joints and skin binding are LOD0's in every level; the garment's 65 rest joints match the body's"
+    }
+  },
+  "frames": {
+    "coordinateSystem": "right-handed-y-up",
+    "origins": [
+      "root-joint",
+      "socket-grip"
+    ],
+    "unit": "meter"
+  },
+  "kind": "asset-tooling.production-candidate",
+  "lods": [
+    {
+      "bounds": {
+        "max": [
+          0.145,
+          1.236,
+          0.134
+        ],
+        "min": [
+          -0.148,
+          1.184,
+          -0.116
+        ]
+      },
+      "level": 0,
+      "materials": [
+        "leather",
+        "metal"
+      ],
+      "path": "lod0.glb",
+      "switchDistanceM": null,
+      "triangles": 804,
+      "vertices": 928
+    },
+    {
+      "bounds": {
+        "max": [
+          0.145,
+          1.236,
+          0.134
+        ],
+        "min": [
+          -0.148,
+          1.184,
+          -0.116
+        ]
+      },
+      "level": 1,
+      "materials": [
+        "leather",
+        "metal"
+      ],
+      "path": "lod1.glb",
+      "switchDistanceM": 15,
+      "triangles": 400,
+      "vertices": 928
+    },
+    {
+      "bounds": {
+        "max": [
+          0.145,
+          1.236,
+          0.134
+        ],
+        "min": [
+          -0.148,
+          1.184,
+          -0.116
+        ]
+      },
+      "level": 2,
+      "materials": [
+        "leather",
+        "metal"
+      ],
+      "path": "lod2.glb",
+      "switchDistanceM": 35,
+      "triangles": 138,
+      "vertices": 928
+    }
+  ],
+  "logicalAssetId": "humanoid-clothing.ranger.belts.male",
+  "producer": {
+    "processors": [
+      {
+        "id": "gltf-transform",
+        "version": "4.5.1"
+      },
+      {
+        "id": "meshoptimizer",
+        "version": "1.3.0"
+      }
+    ],
+    "receipts": [
+      {
+        "kind": "build-observations",
+        "path": "receipts/build.json",
+        "sha256": "f89ff826aac2d1801f27309d08f2464baa95efcadc22f123d2a69d410ae3828b"
+      }
+    ],
+    "repository": "moritzbrantner/asset-tooling",
+    "revision": "954ca2972bc800b03c38b45df7cbafef33d94a3d"
+  },
+  "profile": {
+    "config": {
+      "attributeWeights": {
+        "color": 0.5,
+        "morph": 1,
+        "normal": 0.5,
+        "pose": 1,
+        "uv": 0.5
+      },
+      "camera": {
+        "fovDegrees": 50,
+        "heightPx": 1080,
+        "nearM": 3.5
+      },
+      "fittingMaterials": [
+        "metal"
+      ],
+      "layering": {
+        "coverRadiusM": 0.05,
+        "lockWithinM": 0.012,
+        "maxPokePx": 0.5,
+        "maxRounds": 12,
+        "morphPoses": [
+          {
+            "id": "idle+build.heavy",
+            "morph": "build.heavy",
+            "pose": "idle"
+          },
+          {
+            "id": "idle+build.lean",
+            "morph": "build.lean",
+            "pose": "idle"
+          }
+        ],
+        "toleranceM": 0.0005
+      },
+      "levels": [
+        {
+          "level": 1,
+          "maxErrorPx": 1,
+          "ratio": 0.5,
+          "switchDistanceM": 15
+        },
+        {
+          "level": 2,
+          "maxErrorPx": 1,
+          "ratio": 0.2,
+          "switchDistanceM": 35
+        }
+      ],
+      "morphAttributes": 2,
+      "part": {
+        "key": "humanoid-clothing.ranger.belts",
+        "release": "humanoid-clothing",
+        "variant": "male"
+      },
+      "poses": [
+        {
+          "clip": "Idle_Loop",
+          "id": "idle",
+          "timeSeconds": 0.625
+        },
+        {
+          "clip": "Walk_Loop",
+          "id": "walk",
+          "timeSeconds": 0.3333
+        },
+        {
+          "clip": "Run_Fwd_Loop",
+          "id": "run",
+          "timeSeconds": 0.15
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "id": "strike",
+          "timeSeconds": 0.25
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "id": "contact",
+          "timeSeconds": 0.4167
+        },
+        {
+          "clip": "Bow_Aim_Loop",
+          "id": "bow-aim",
+          "timeSeconds": 1.25
+        }
+      ],
+      "ratio": {
+        "capGrowth": 1.25,
+        "maxCapPx": 2,
+        "minFreeScale": 0.3
+      },
+      "waivers": {}
+    },
+    "configSha256": "b90c2e2eb897cf5f91a86fc5af312557361d45740628fdb4aaab6026e78d8b40",
+    "constraints": {
+      "animation": [
+        "skinned"
+      ],
+      "checks": [
+        "collision-declared",
+        "collision-shapes",
+        "joint-limits",
+        "lod-order",
+        "lod-reduction",
+        "material-names-stable",
+        "skin-present",
+        "sockets-present"
+      ],
+      "collision": {
+        "authority": "game",
+        "requirement": "declared",
+        "shapes": [
+          "box",
+          "capsule",
+          "sphere"
+        ],
+        "spaces": [
+          "joint-local",
+          "socket-local"
+        ]
+      },
+      "evidence": [
+        "pose-deformation",
+        "socket-alignment"
+      ],
+      "facets": [
+        "modular-equipment",
+        "skinned"
+      ],
+      "lod": {
+        "minReductionPerLevel": 0.5,
+        "ratios": [
+          0.5,
+          0.2
+        ],
+        "strategy": "deformation-aware",
+        "unsupported": []
+      },
+      "materials": {
+        "maxCutout": null,
+        "maxOpaque": null,
+        "sameNameAcrossLevels": true
+      },
+      "origins": [
+        "root-joint",
+        "socket-grip"
+      ],
+      "profile": "asset-tooling-processing-profile-v1",
+      "sockets": "required"
+    },
+    "facets": [
+      "modular-equipment",
+      "skinned"
+    ],
+    "sha256": "1bbc07f745062ccf5671d3fd77bc322d8bd259719fc42725741ead958900f97b"
+  },
+  "recipes": [
+    {
+      "path": "assets/descriptors/humanoid.ranger.joint-limits.json",
+      "sha256": "1dc908389254a9e784e49012814c036a6bba5f935310f340b44255a8ac49ccfd"
+    },
+    {
+      "path": "scripts/build-ranger-lod-parts.ts",
+      "sha256": "c6f62661ecc7559689d4396d7d6ca0db7acc431e0132fdb32bd232c1dd40e8f4"
+    },
+    {
+      "path": "scripts/lod-layering.ts",
+      "sha256": "b906bb48840792ac47d1fab567c5d72d74afba94c54609686e117a0c08cfc4b8"
+    },
+    {
+      "path": "scripts/skinned-lod.ts",
+      "sha256": "3984ba2f69834cbad07aa95e2f308e3baca32ed3ef4e49af2f96d20fc110c6db"
+    },
+    {
+      "path": "src/humanoid-joint-limits.ts",
+      "sha256": "f516a2fea311e8e11b5c25a9d8cad21d332d0f83cac7f5c4a515595f33d939cc"
+    }
+  ],
+  "review": {
+    "instructions": [
+      "The Ranger belts (male) on its own, as the garment library ships it: one part of any loot combination, on the shared 65-joint humanoid rig. Draw it over the generic male body (humanoid.body.male) at any of the body's levels; it hides no body region.",
+      "Levels are index-only over LOD0's vertices: skin weights, UVs, zone colours and all build morph targets are LOD0's. Check a heavy or lean build does not change at a switch.",
+      "Compare each level with LOD0 at the 50° game camera: lod0 at 3.5 m, lod1 at its 15 m switch, lod2 at its 35 m switch, in every pose below, alone and over the body.",
+      "Look for: blobby straps and buckles, faceted hems or openings, gaps between the garment and the body, the body showing through at bent joints (evidence/layering.json measures it for every body level).",
+      "The clips play from this candidate's clips/: the body release's base, strike and bow libraries kept inside the humanoid joint limits (#914, the joint-limits check). Look at the wrists, elbows, hands and knees, above all in the strikes and the bow aim: no wrist folded back or bent sideways, no elbow or knee bending sideways, no hand turned past the forearm."
+    ],
+    "poses": [
+      {
+        "clip": "Idle_Loop",
+        "timeSeconds": 0.625
+      },
+      {
+        "clip": "Walk_Loop",
+        "timeSeconds": 0.3333
+      },
+      {
+        "clip": "Run_Fwd_Loop",
+        "timeSeconds": 0.15
+      },
+      {
+        "clip": "Sword_Regular_A",
+        "timeSeconds": 0.25
+      },
+      {
+        "clip": "Sword_Regular_A",
+        "timeSeconds": 0.4167
+      },
+      {
+        "clip": "Bow_Aim_Loop",
+        "timeSeconds": 1.25
+      }
+    ],
+    "views": [
+      {
+        "distanceM": 3.5,
+        "lod": 0
+      },
+      {
+        "distanceM": 3.5,
+        "lod": 1
+      },
+      {
+        "distanceM": 15,
+        "lod": 1
+      },
+      {
+        "distanceM": 3.5,
+        "lod": 2
+      },
+      {
+        "distanceM": 35,
+        "lod": 2
+      }
+    ]
+  },
+  "rig": {
+    "animations": [],
+    "joints": 65,
+    "skins": 1,
+    "sockets": [
+      "Head",
+      "calf_l",
+      "calf_r",
+      "clavicle_l",
+      "clavicle_r",
+      "foot_l",
+      "foot_r",
+      "hand_l",
+      "hand_r",
+      "lowerarm_l",
+      "lowerarm_r",
+      "pelvis",
+      "spine_03",
+      "thigh_l",
+      "thigh_r",
+      "upperarm_l",
+      "upperarm_r"
+    ]
+  },
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "mediaType": "application/json",
+      "role": "garment-descriptor",
+      "sha256": "22e79be4c9626043280ebe453c81b11a44c19c52b5c7e0621b4363a8aede7642"
+    },
+    {
+      "mediaType": "model/gltf+json",
+      "role": "garment-gltf",
+      "sha256": "7eee2c3ddc838b033be106df5f4b2dcc8e93cafc77a1fefcfb05db0f60b5ed88"
+    },
+    {
+      "mediaType": "application/octet-stream",
+      "role": "garment-buffer",
+      "sha256": "24334838b57f371e52b0a55daf214a9b4199f2eff095a6b2bc44fb06a04071a0"
+    },
+    {
+      "mediaType": "model/gltf+json",
+      "role": "body-gltf",
+      "sha256": "18c658459bd9f1ca23212c93f4c6aa8b3d4660a5688601a893c49d9e12477045"
+    },
+    {
+      "mediaType": "application/octet-stream",
+      "role": "body-buffer",
+      "sha256": "7cfc8c89cd6894af5363cce27931555378519509bdf0b39a357811d8c091c1d0"
+    },
+    {
+      "mediaType": "application/json",
+      "role": "body-sockets",
+      "sha256": "4da85c4ad586bb8b3f039929b5ab6b046dc4410210c66bfdcaf29d89ff30ac37"
+    },
+    {
+      "mediaType": "model/gltf-binary",
+      "role": "clip-library-source",
+      "sha256": "523e08608d3f90e4b6b72c54f579944c1403e69087b30d976cc1bb5a1809d7b2"
+    },
+    {
+      "mediaType": "model/gltf-binary",
+      "role": "clip-library-source",
+      "sha256": "b7d7f10c3cfc4f8842cec6d13a8d61277749e455b8b23d91bb3a8e08b72cb0f4"
+    },
+    {
+      "mediaType": "model/gltf-binary",
+      "role": "clip-library-source",
+      "sha256": "e4f61a1964cd0c5ea1b0332dd9fd1739bdece82acb8cc11bb665310423b974d7"
+    }
+  ],
+  "technicalChecks": [
+    {
+      "id": "collision-declared",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "collision-shapes",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "joint-limits",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-order",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-reduction",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "material-names-stable",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "skin-present",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "sockets-present",
+      "reason": null,
+      "status": "pass"
+    }
+  ]
+}

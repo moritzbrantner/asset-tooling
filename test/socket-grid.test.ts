@@ -9,12 +9,16 @@ const cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]
 
 test("the kit's parts are Shooter's catalog rows, with its socket counts", () => {
   const rows = Object.fromEntries(ROBOT_PARTS.map((part) => [part.key, [part.cells, part.sockets]]));
-  // robot.rs parts: key, cells, socket faces (robot.battery from shooter#79; robot.core retired with shooter#89).
+  // robot.rs parts: key, cells, socket faces (robot.battery from shooter#79; robot.core retired with shooter#89; robot.repair-module from shooter#61; the rails and adapter from shooter#126; the fuel tank and generator from shooter#128, the engine and combustion chassis from shooter#130).
   assert.deepEqual(rows, {
     "robot.chassis.20x40x80": [[1, 2, 4], "ALL"], "robot.chassis.40x40x80": [[2, 2, 4], "ALL"], "robot.chassis.40x60x80": [[2, 3, 4], "ALL"],
     "robot.beam.20x20x40": [[1, 1, 2], "ALL"], "robot.beam.20x20x80": [[1, 1, 4], "ALL"],
     "robot.sensor": [[1, 1, 1], "NONE"], "robot.battery": [[1, 2, 1], "NONE"], "robot.armor.plate": [[2, 2, 1], "NONE"],
     "robot.joint.hinge": [[1, 1, 1], "TOP"], "robot.joint.rotor": [[1, 1, 1], "TOP"], "robot.leg": [[1, 1, 4], "NONE"],
+    "robot.repair-module": [[1, 1, 1], "NONE"],
+    "robot.mount-rail.20x40": [[1, 2, 1], "TOP"], "robot.mount-rail.20x80": [[1, 4, 1], "TOP"], "robot.adapter": [[1, 1, 1], "EXPOSED"],
+    "robot.fuel-tank": [[1, 1, 1], "TOP"], "robot.generator": [[1, 1, 1], "NONE"], "robot.engine": [[1, 2, 1], "NONE"],
+    "robot.chassis.combustion.20x40x80": [[1, 2, 4], "ALL"], "robot.chassis.combustion.40x40x80": [[2, 2, 4], "ALL"], "robot.chassis.combustion.40x60x80": [[2, 3, 4], "ALL"],
   });
   const count = (key: string) => { const part = ROBOT_PARTS.find((p) => p.key === key)!; return partSockets(part.cells, SOCKET_FACES[part.sockets]).length; };
   assert.equal(count("robot.joint.hinge"), 1);
@@ -26,6 +30,9 @@ test("the kit's parts are Shooter's catalog rows, with its socket counts", () =>
   assert.equal(count("robot.beam.20x20x40"), 10);
   assert.equal(count("robot.beam.20x20x80"), 18);
   assert.equal(count("robot.sensor"), 0);
+  assert.equal(count("robot.mount-rail.20x40"), 2);
+  assert.equal(count("robot.mount-rail.20x80"), 4);
+  assert.equal(count("robot.adapter"), 5);
   assert.equal(ROBOT_PARTS.find((p) => p.key === "robot.armor.plate")!.variants.includes("damaged"), true);
 });
 
@@ -100,7 +107,11 @@ test("joint frames: unit part axes through the part's centre line, the moving so
       }
       if (joint.range) assert.ok(joint.range[0] < joint.range[1]);
     }
-    for (const anchor of anchors) assert.ok(joints.some((joint) => joint.node === anchor.node), `${part.key} ${anchor.name} rides a joint node`);
+    for (const anchor of anchors) {
+      assert.ok(anchor.node === undefined || joints.some((joint) => joint.node === anchor.node), `${part.key} ${anchor.name} rides a joint node or the part`);
+      assert.ok(anchor.position.every((c, k) => c >= cuboid.min[k]! && c <= cuboid.max[k]!), `${part.key} ${anchor.name}: inside the part`);
+      assert.ok(Math.abs(Math.hypot(...anchor.normal) - 1) < 1e-9, `${part.key} ${anchor.name}: unit normal`);
+    }
   }
   // The hinge pitches about x, the rotor turns about the socket normal, the leg's three joints are a chain about x.
   assert.deepEqual(ROBOT_JOINTS["robot.joint.hinge"]!.joints.map((j) => [j.origin, j.axis, j.movingSockets]), [[[0, 0.1, 0], [1, 0, 0], [0]]]);

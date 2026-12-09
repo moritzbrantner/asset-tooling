@@ -14,6 +14,9 @@ import shutil
 import subprocess
 import sys
 
+sys.dont_write_bytecode = True
+from blender_release import managed_blender
+
 ROOT = Path(__file__).resolve().parents[1]
 COMFY_SOURCE = "https://github.com/Comfy-Org/ComfyUI.git"
 CPU_TORCH_PACKAGES = ("torch", "torchvision")
@@ -165,20 +168,16 @@ class Toolchain:
 
     def preview_status(self) -> tuple[bool, str]:
         try:
-            executable = self.blender / "current"
-            if not executable.is_symlink() or not executable.is_file():
-                return False, "Managed Blender is missing; run mise run setup:blender"
-            target = os.readlink(executable)
-            match = re.fullmatch(r"[0-9a-f]{64}/blender-(\d+\.\d+\.\d+)-linux-x64/blender", target)
-            if not match or not executable.resolve().is_relative_to(self.blender.resolve()):
-                return False, "Invalid managed Blender link"
+            version, _, executable = managed_blender(self.root)
+            if not executable.is_file():
+                return False, f"Managed Blender {version} is not installed at {executable}"
             actual = run(str(executable), "--version").splitlines()[0]
-            if not re.match(r"^Blender " + re.escape(match.group(1)) + r"(?:\s|$)", actual):
+            if actual.split()[:2] != ["Blender", version]:
                 return False, f"Managed Blender version differs: {actual}"
             for binary in ("ffmpeg", "ffprobe"):
                 if not shutil.which(binary):
                     return False, f"{binary} is missing (system codec prerequisite)"
-            return True, f"Managed Blender {match.group(1)} and system FFmpeg available"
+            return True, f"Managed Blender {version} and system FFmpeg available"
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             return False, f"Cannot check preview tools: {exc}"
 
@@ -268,15 +267,23 @@ class Toolchain:
 
     def setup_previews(self) -> None:
         self.safe_storage()
+        valid, _ = self.preview_status()
+        if valid:
+            return
         valid_bun, message = self.basic_status()
         if not valid_bun:
             raise SetupError(message)
         for binary in ("ffmpeg", "ffprobe"):
             if not shutil.which(binary):
                 raise SetupError(f"Install {binary} on the host before setting up native previews")
-        self.storage.mkdir(parents=True, exist_ok=True)
-        # The verified installer resolves stable releases and retains older installations.
-        run("bun", "scripts/install-blender.ts", str(self.blender), cwd=self.root, timeout=1200, capture=False)
+        try:
+            _, destination, _ = managed_blender(self.root)
+        except (ValueError, KeyError) as error:
+            raise SetupError(str(error)) from error
+        if destination.exists():
+            raise SetupError("Managed Blender directory exists but failed verification; refusing to overwrite it")
+        # Existing pinned, SHA-256-verified Blender installer owns archive selection and extraction.
+        run("bun", "scripts/install-blender.ts", str(destination), cwd=self.root, timeout=1200, capture=False)
         valid, message = self.preview_status()
         if not valid:
             raise SetupError(message)
@@ -595,11 +602,13 @@ def setup_current_comfy(root: Path, gpu: str) -> Toolchain:
     # Commit the selection only after the new isolated environment passes its checks.
     # Older installs, models and custom nodes stay untouched.
     state = {"schemaVersion": 1, "identity": tc.storage.name, "manifest": tc.manifest, "gpu": gpu, "python": python_identity}
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf8", dir=selection.parent,
+    encoded = (json.dumps(state, indent=2) + "\n").encode("utf8")
+    if selection.is_file() and selection.read_bytes() == encoded:
+        return tc
+    with tempfile.NamedTemporaryFile(mode="wb", dir=selection.parent,
                                      prefix=".comfy-current-", delete=False) as handle:
         temp = Path(handle.name)
-        json.dump(state, handle, indent=2)
-        handle.write("\n")
+        handle.write(encoded)
     try:
         temp.replace(selection)
     finally:

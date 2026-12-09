@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository without LFS hydration
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # A release event points at a tag; always publish the current main site, not an older tagged checkout.
           ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
@@ -69,23 +69,14 @@ jobs:
 
       # Same verified-archive cache as validate.yml: download.blender.org refuses repeated
       # runner downloads (HTTP 403), and installPinnedBlender reads this cache before fetching.
-      - name: Resolve current stable Blender
-        id: blender-release
-        run: |
-          set -euo pipefail
-          bun scripts/install-blender.ts --resolve > "$RUNNER_TEMP/blender-release.json"
-          echo "sha256=$(bun -e 'console.log(JSON.parse(await Bun.file(process.argv[1]).text()).sha256)' "$RUNNER_TEMP/blender-release.json")" >> "$GITHUB_OUTPUT"
       - name: Cache the Blender archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/asset-tooling-blender-*.archive
-          key: blender-${{ steps.blender-release.outputs.sha256 }}
+          key: blender-${{ hashFiles('adapters/blender/release.json') }}
 
-      - name: Install verified stable Blender
-        run: |
-          set -euo pipefail
-          BLENDER="$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender" --metadata "$RUNNER_TEMP/blender-release.json")"
-          echo "ASSET_TOOLING_BLENDER=$BLENDER" >> "$GITHUB_ENV"
+      - name: Install pinned Blender
+        run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
 
       - name: Acquire pinned Sapling recipe input
         run: |
@@ -139,7 +130,7 @@ jobs:
           test -s dist/pages/previews/index.json
           test -s dist/pages/previews/rock.rounded.glb
           test -s dist/pages/previews/wheat.mature.glb
-          test -s dist/pages/previews/surface.soil-fine.png
+          test -s dist/pages/previews/material.ground.soil.fine.png
           test -s dist/pages/previews/feedback.farm.harvest-pop.strong.wav
           test -s dist/pages/generate/index.html
           test -s dist/pages/generate/app.js

@@ -1,0 +1,26 @@
+{
+  "part": "humanoid-clothing.ranger.trousers.male",
+  "primitives": [
+    {
+      "borderEdges": 54,
+      "borderVertices": 54,
+      "levels": [
+        {
+          "level": 1,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        },
+        {
+          "level": 2,
+          "missingBorderEdges": 0,
+          "missingBorderVertices": 0
+        }
+      ],
+      "locked": true,
+      "material": "cloth",
+      "primitive": "trousers/Male_Ranger_Legs#0"
+    }
+  ],
+  "rule": "Hems, the hood's face opening and the body-region cuts are locked: every level keeps every open-border vertex and edge of LOD0, so a part stays stitched to whatever it meets (another region of the body, a garment's neighbour) at every level. Fittings (metal) are decoration; their borders may move or a small one go whole.",
+  "schema": "asset-tooling-open-borders-v1"
+}

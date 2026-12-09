@@ -1,6 +1,6 @@
 // Build the Redbrand faction kit (#517, docs/redbrand-kit.md): mmorpg's Redbrand bandits dressed on the male Ranger
 // figure, as its own rolling release:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-redbrand-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-redbrand-kit.ts --out <directory>
 // The Redbrand garments (coat, trousers, sleeves, scarf) and plates (belt, bracers) are hand-authored geometry in
 // assets/authored/redbrand-kit.blend. adapters/blender/redbrand.py skins the garments to the Ranger rig and bakes the
 // plates' occlusion. The rest of the figure is built the way scripts/build-ranger-character.ts builds the Ranger's

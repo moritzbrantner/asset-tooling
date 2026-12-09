@@ -57,7 +57,7 @@ describe("inherited presets", () => {
     expect(resolved.sources["params.colour"]).toEqual({ source: "inherited", from: "b" });
     expect(resolved.sources["params.planks"]).toEqual({ source: "inherited", from: "a" });
     // A parameter nobody set stays the family default of the generator version.
-    expect(resolveMaterialPreset({ ...defaultMaterialPreset("wood"), id: "root", params: { pattern: "planks" } }).sources["params.knots"]).toEqual({ source: "default", generatorVersion: 1 });
+    expect(resolveMaterialPreset({ ...defaultMaterialPreset("wood"), id: "root", params: { pattern: "planks" } }).sources["params.knots"]).toEqual({ source: "default", generatorVersion: 2 });
   });
 
   test("invalid and cyclic inheritance fails closed", () => {
@@ -198,7 +198,7 @@ describe("seed variants", () => {
   });
 });
 /** The 4-variant, 64-pixel sheet of the 128² test crate; Material Studio draws the same bytes. */
-const SHEET_PIN = "9257e478f50ed9c2929362f5ff0bebfd8a73d834967058f7b5b57795242aef76";
+const SHEET_PIN = "a3f261da1c27bf6fade16bd767ba9f7831652bfda6cc40d09d9bedd9183b9b43";
 
 describe("headless build", () => {
   test("a derived preset builds with its inheritance and a seed sheet that round-trips through the CLI", async () => {

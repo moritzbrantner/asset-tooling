@@ -92,7 +92,7 @@ test("pushes, validation edits and runtime changes run every job", () => {
 
 test("a Blender recipe runs only the tests that load it, on Linux", () => {
   expect(blenderTests(["adapters/blender/tree.py"])).toEqual({ recipes: ["test/blender/recipes/tree-recipes.test.ts"] });
-  expect(blenderTests(["adapters/blender/outpost.py"]).kits).toEqual(expect.arrayContaining(["test/blender/kits/outpost-kit.test.ts"]));
+  expect(blenderTests(["adapters/blender/outpost.py"])["outpost-kit"]).toEqual(["test/blender/outpost-kit"]);
   expect(blenderTests(["adapters/blender/outpost.py"]).fortress).toBeUndefined();
   const plan = ciPlan(["adapters/blender/tree.py"]);
   expect(plan.os).toEqual(["ubuntu-latest"]);
@@ -101,8 +101,10 @@ test("a Blender recipe runs only the tests that load it, on Linux", () => {
 
 test("a helper a recipe loads at runtime selects every kit that loads it", () => {
   expect(blenderTests(["adapters/blender/kit_common.py"]).kits).toEqual(expect.arrayContaining([
-    "test/blender/kits/outpost-kit.test.ts", "test/blender/kits/shrine-kit.test.ts", "test/blender/kits/crypt-kit.test.ts",
+    "test/blender/kits/crypt-kit.test.ts",
   ]));
+  expect(blenderTests(["adapters/blender/kit_common.py"])["shrine-kit"]).toBeDefined();
+  expect(blenderTests(["adapters/blender/kit_common.py"])["outpost-kit"]).toBeDefined();
 });
 
 test("a Blender adapter no test reaches, or the Blender runtime, runs every suite", () => {

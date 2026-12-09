@@ -6,6 +6,9 @@ export type PatternKind = "checker"|"stripes-horizontal"|"stripes-vertical"|"str
 export type PatternParameters = {width:number;height:number;pattern:PatternKind;size:number;colors:readonly [RgbaBytes,RgbaBytes]};
 export type VoronoiParameters = {width:number;height:number;seed:string;cellSize:number;mode:"cells"|"distance"};
 
+import { unitF32 } from "./hash-kernels.js";
+import { latticeByte, latticeKey, latticeLanes, latticeStream, type LatticeStream } from "./hash-lattice.js";
+
 const MAX_DIMENSION = 4096;
 const MAX_PATTERN_SIZE = 1024;
 const MAX_CELL_SIZE = 512;
@@ -62,38 +65,6 @@ function normalizedSeed(seed: unknown) {
   return seed;
 }
 
-function fnv1a32(text: string) {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
-function avalanche32(value: number) {
-  let mixed = value >>> 0;
-  mixed ^= mixed >>> 16;
-  mixed = Math.imul(mixed, 0x7feb352d);
-  mixed ^= mixed >>> 15;
-  mixed = Math.imul(mixed, 0x846ca68b);
-  mixed ^= mixed >>> 16;
-  return mixed >>> 0;
-}
-
-function coordinateHash32(seedHash: number, x: number, y: number, component: number) {
-  const mixed =
-    seedHash ^
-    Math.imul(x + 1, 0x9e3779b1) ^
-    Math.imul(y + 1, 0x85ebca6b) ^
-    Math.imul(component + 1, 0xc2b2ae35);
-  return avalanche32(mixed);
-}
-
-function coordinateNoiseByte(seedHash: number, x: number, y: number, component: number) {
-  return coordinateHash32(seedHash, x, y, component) >>> 24;
-}
-
 function roundRatioSigned(numerator: number, denominator: number) {
   if (numerator >= 0) {
     return Math.floor((numerator + Math.floor(denominator / 2)) / denominator);
@@ -142,14 +113,16 @@ function integerSqrt(value: number) {
   return result;
 }
 
-function featurePoint(seedHash: number, cellX: number, cellY: number, cellSize: number) {
+function featurePoint(stream: LatticeStream, cellX: number, cellY: number, cellSize: number) {
+  // Lanes 0 and 1 of the cell's hash, from their top bits: an exact whole offset in 0..cellSize - 1.
+  const lanes = latticeLanes(stream, cellX, cellY);
   return {
-    x: cellX * cellSize + (coordinateHash32(seedHash, cellX, cellY, 0) % cellSize),
-    y: cellY * cellSize + (coordinateHash32(seedHash, cellX, cellY, 1) % cellSize),
+    x: cellX * cellSize + Math.floor(unitF32(lanes[0]!) * cellSize),
+    y: cellY * cellSize + Math.floor(unitF32(lanes[1]!) * cellSize),
   };
 }
 
-function nearestFeature(seedHash: number, x: number, y: number, cellSize: number) {
+function nearestFeature(stream: LatticeStream, x: number, y: number, cellSize: number) {
   const originCellX = Math.floor(x / cellSize);
   const originCellY = Math.floor(y / cellSize);
   let bestDistanceSquared = Number.POSITIVE_INFINITY;
@@ -160,7 +133,7 @@ function nearestFeature(seedHash: number, x: number, y: number, cellSize: number
     const cellY = originCellY + offsetY;
     for (let offsetX = -2; offsetX <= 2; offsetX += 1) {
       const cellX = originCellX + offsetX;
-      const feature = featurePoint(seedHash, cellX, cellY, cellSize);
+      const feature = featurePoint(stream, cellX, cellY, cellSize);
       const deltaX = x - feature.x;
       const deltaY = y - feature.y;
       const distanceSquared = deltaX * deltaX + deltaY * deltaY;
@@ -182,7 +155,8 @@ function nearestFeature(seedHash: number, x: number, y: number, cellSize: number
 export function generateNoiseRgba8({ width, height, seed, mode = "grayscale" }: NoiseParameters) {
   const imageWidth = dimension(width, "noise width");
   const imageHeight = dimension(height, "noise height");
-  const seedHash = fnv1a32(normalizedSeed(seed));
+  const key = latticeKey("image.procedural.noise", normalizedSeed(seed));
+  const streams = [0, 1, 2].map((component) => latticeStream(key, component));
   if (!NOISE_MODES.has(mode)) {
     throw new Error("noise mode must be 'grayscale' or 'rgb'");
   }
@@ -192,14 +166,14 @@ export function generateNoiseRgba8({ width, height, seed, mode = "grayscale" }: 
     for (let x = 0; x < imageWidth; x += 1) {
       const offset = (y * imageWidth + x) * 4;
       if (mode === "grayscale") {
-        const value = coordinateNoiseByte(seedHash, x, y, 0);
+        const value = latticeByte(streams[0]!, x, y);
         output[offset] = value;
         output[offset + 1] = value;
         output[offset + 2] = value;
       } else if (mode === "rgb") {
-        output[offset] = coordinateNoiseByte(seedHash, x, y, 0);
-        output[offset + 1] = coordinateNoiseByte(seedHash, x, y, 1);
-        output[offset + 2] = coordinateNoiseByte(seedHash, x, y, 2);
+        output[offset] = latticeByte(streams[0]!, x, y);
+        output[offset + 1] = latticeByte(streams[1]!, x, y);
+        output[offset + 2] = latticeByte(streams[2]!, x, y);
       } else {
         const unreachable: never = mode;
         throw new Error(`unsupported noise mode ${unreachable}`);
@@ -280,7 +254,8 @@ export function generatePatternRgba8({ width, height, pattern, size, colors }: P
 export function generateVoronoiRgba8({ width, height, seed, cellSize, mode }: VoronoiParameters) {
   const imageWidth = dimension(width, "Voronoi width");
   const imageHeight = dimension(height, "Voronoi height");
-  const seedHash = fnv1a32(normalizedSeed(seed));
+  const key = latticeKey("image.procedural.voronoi", normalizedSeed(seed));
+  const points = latticeStream(key, 0), colours = latticeStream(key, 1);
   const normalizedCellSize = integer(cellSize, "Voronoi cellSize", 1, MAX_CELL_SIZE);
   if (!VORONOI_MODES.has(mode)) {
     throw new Error("Voronoi mode must be 'cells' or 'distance'");
@@ -289,7 +264,7 @@ export function generateVoronoiRgba8({ width, height, seed, cellSize, mode }: Vo
 
   for (let y = 0; y < imageHeight; y += 1) {
     for (let x = 0; x < imageWidth; x += 1) {
-      const nearest = nearestFeature(seedHash, x, y, normalizedCellSize);
+      const nearest = nearestFeature(points, x, y, normalizedCellSize);
       const offset = (y * imageWidth + x) * 4;
       if (mode === "distance") {
         const distance = Math.min(integerSqrt(nearest.distanceSquared), normalizedCellSize);
@@ -298,9 +273,11 @@ export function generateVoronoiRgba8({ width, height, seed, cellSize, mode }: Vo
         output[offset + 1] = value;
         output[offset + 2] = value;
       } else if (mode === "cells") {
-        output[offset] = coordinateNoiseByte(seedHash, nearest.cellX, nearest.cellY, 2);
-        output[offset + 1] = coordinateNoiseByte(seedHash, nearest.cellX, nearest.cellY, 3);
-        output[offset + 2] = coordinateNoiseByte(seedHash, nearest.cellX, nearest.cellY, 4);
+        // The cell's colour: the top bytes of lanes 0 to 2 of its hash in the colour stream.
+        const lanes = latticeLanes(colours, nearest.cellX, nearest.cellY);
+        output[offset] = lanes[0]! >>> 24;
+        output[offset + 1] = lanes[1]! >>> 24;
+        output[offset + 2] = lanes[2]! >>> 24;
       } else {
         const unreachable: never = mode;
         throw new Error(`unsupported Voronoi mode ${unreachable}`);

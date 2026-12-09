@@ -1,0 +1,1 @@
+{"schema":"procedural-material-preset-v1","id":"ground.soil.tilled.crosswise","label":"Ploughed rows, crosswise","family":"ground","seed":42,"size":256,"metresPerTile":2,"params":{"kind":"tilled","colour":"#6b4a2c","roughness":0.85,"rippleCount":8,"ripples":0.75,"pebbles":0.15,"normalStrength":1.3}}

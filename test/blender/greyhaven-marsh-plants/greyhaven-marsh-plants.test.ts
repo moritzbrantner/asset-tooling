@@ -1,7 +1,7 @@
 // Greyhaven marsh plants (docs/greyhaven-marsh-plants.md, #571): the recipe builds a verified gltf-resources-v1 bundle
 // of seven walk-through reed, cattail, sedge, rush, water-lily and marsh-marigold patches on one cut-out atlas, each at
 // most a few hundred triangles, with one reduced level, drawn only to 60 m, and no collision. The build
-// skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the hydrated Quaternius grass and flower textures
+// skips unless ASSET_TOOLING_BLENDER names a Blender; it needs the hydrated Quaternius grass and flower textures
 // (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +26,7 @@ test("the marsh spec runs the packaged recipe, with the meadow helpers, for exac
 });
 
 test("the recipe builds a verified, cheap walk-through marsh kit on one cut-out atlas", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-marsh-plants-"));
   try {

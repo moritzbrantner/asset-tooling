@@ -1,7 +1,7 @@
 // Strike effect meshes (#724, #771, #775, docs/strike-effects.md): the recipe builds a verified gltf-resources-v1 bundle of thirteen small
 // animated effects, each under 200 triangles with one Play clip of its declared length, vertex colour and opacity in
 // COLOR_0 and core-glTF blended materials, and replays to the same tar. The build skips unless ASSET_TOOLING_BLENDER
-// names Blender 5.2.2.
+// names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -25,7 +25,7 @@ test("the strike effect spec runs the packaged recipe for exactly one entry", ()
 });
 
 test("the recipe builds a verified, reproducible bundle of small animated effects", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "strike-effects-"));
   const replayDir = await mkdtemp(path.join(os.tmpdir(), "strike-effects-replay-"));

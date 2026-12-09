@@ -7,7 +7,7 @@ The smith's crafting bench the loop ends at is the settlement prop [`settlement.
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-gatherables.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-gatherables.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-gatherables.ts`](../scripts/build-gatherables.ts) runs the recipe once per piece and level, adds tangents and `COLOR_0`, and encodes the shared atlas to KTX2. The items' level-0 runs also render their icons in Cycles on the CPU. The build takes about a minute and a half, and needs KTX-Software's `ktx` CLI but no network, GPU or LFS payloads.

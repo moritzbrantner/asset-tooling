@@ -1,6 +1,6 @@
 // Build the Battle Royale fortress art kit (#445, docs/fortress-kit.md) from the scripted Blender recipe
 // adapters/blender/fortress.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-fortress-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-fortress-kit.ts --out <directory>
 // Each piece dresses one shared collider box (or ramp wedge, or lift pillar) of battle_royale_core::arena at the
 // revision in FORTRESS_SOURCE; its walks and blocking faces match the box within 5 cm (fortressFit). Each piece and level of detail is one
 // external.blender.script@1 run over the hydrated CC0 Poly Haven textures, imported through scene.import.gltf@2.

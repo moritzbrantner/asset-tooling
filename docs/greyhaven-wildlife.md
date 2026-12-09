@@ -202,6 +202,23 @@ A giant cave bat for mmorpg's bounded aerial encounter in Greyfang Cave ([mmorpg
 
 `Dive_Windup`, `Dive_Contact` and `Dive_Recover` chain, as do `Perch` → `Launch` → `Fly` → `Land` → `Perch`. The fur is the streaked `hair` detail, and the wings and ears a tenth detail texture, `membrane`: fine elastin wrinkles across the span, a faint vein network and a soft mottle, warm dark brown, roughness 0.78 and metallic 0, so they read as dull leather rather than plastic. Measured on the built GLB: the dead bat lies with its belly and wing tips on the ground (the lowest wing tip 7 mm below the belly), and in `Perch` the toes are its highest point. Review sheets at the game camera, with the consumer's flight path added back, are in [`review/greyhaven-wildlife-784/`](../review/greyhaven-wildlife-784/).
 
+## Hit reactions (#945)
+
+The six beasts mmorpg fights (#889) also carry the hit reactions its zone plays (mmorpg #1627): `hit_flinch_left` and `hit_flinch_right` from a blow on the beast's own left or right, `hit_stagger` from a critical blow and `hit_knockback`, a forced move that throws it down. Each is one-shot, in place and ends on the beast's idle stance, so the clip's length includes its settle and a consumer may blend straight into `Idle`. The flinch recoils away from the blow: the body is shoved off its planted feet and rolls away, the head whips away and tosses, the struck side's foreleg (the spider's legs, the lurker's limbs) buckles up. The stagger is driven back off its forefeet with the head snapped up, slams down, sways with its head shaking and steps back to where it stood. The knockback throws the beast onto its side (the spider and marsh lurker onto their backs, legs flailing), holds it down, then it scrambles up front first and shakes itself off. Its body stays over its footprint throughout (at most about half its width aside while it lies), so a hurt track measured from the clip follows it; the head is lowest while it lies and back at standing height when it is up.
+
+Seconds at 24 fps, with mmorpg's 60 Hz ticks in brackets (the humanoid's are flinch 34, stagger 51, knockback 59 ticks). Every beast shares one timeline, stretched: the flinch peaks at about a seventh of its length, the knockback lies down from a quarter to half its length and stands again at about 70 %. The bear is heavy and slow, the rat and spider quick.
+
+| Beast | `hit_flinch_left` / `_right` | `hit_stagger` | `hit_knockback` | Built from |
+| --- | --- | --- | --- | --- |
+| Wolf | 0.583 [35] | 0.917 [55] | 1.25 [75] | the source's `Idle_HitReact_Right` / `_Left` re-timed (its "Right" recoils to the wolf's right, answering a blow from the left), `Idle`, and `Death` up to where it lies, blended back into `Idle`; each with a scripted layer |
+| Rat | 0.5 [30] | 0.833 [50] | 1.083 [65] | `Rat_Idle`, and `Rat_Death` blended back into `Rat_Idle`, each with a scripted layer, sampled over the idle stance the older clips leave since `Rat_Idle` keys neither the hips, shoulders and head nor the feet (#953); its flinch is a startled jump away from the blow, the trunk flung up and aside and the struck forefoot lifted |
+| Boar | 0.583 [35] | 0.917 [55] | 1.25 [75] | scripted; legs solved to their feet in the stagger, the knockback's roll grounded as in its death |
+| Bear | 0.667 [40] | 1.083 [65] | 1.417 [85] | scripted like the boar's |
+| Spider | 0.5 [30] | 0.833 [50] | 1.167 [70] | scripted; feet planted by the solve but in the knockback, which flips it onto its back |
+| Marsh lurker | 0.583 [35] | 0.917 [55] | 1.25 [75] | scripted; the knockback flips it belly-up |
+
+The descriptor lists them under `clips.reactions` (`clips`, the `animals` that carry them) and in `oneShot`; each beast's `clips` carries their `seconds`. The names are mmorpg's; the GLB export orders clips by name ignoring case, so they sit between `Hit` and `Idle`, and every older clip, the meshes, skin and materials stay as they were. Review strips are in [`review/greyhaven-wildlife-945/`](../review/greyhaven-wildlife-945/).
+
 ## Organic surface (#779)
 
 The animals used to read as shaped metal at the game camera ([#779](https://github.com/moritzbrantner/asset-tooling/issues/779)). Read from the shipped GLBs, two things caused it:
@@ -217,13 +234,13 @@ Before/after stills at the game camera are in [`review/greyhaven-wildlife-779/`]
 
 - Metres, +Y up, right-handed. The head faces **+Z**. The origin is the centre of the idle footprint on the ground (y = 0), but for the cave bat, whose origin is its centre ([`flight`](#cave-bat-784)).
 - One root node per GLB, named by the key. It carries the uniform scale and turn.
-- **In-place** clips: `Idle`, `Walk` and `Eat` on every animal, `Fly` on the four birds and the [combat clips](#combat-clips-715) on the wolf, boar, rat, bear, spider, marsh lurker, stag, highland ram, badger, river crayfish and bog toad, and the [lynx's and adder's own sets](#forest-lynx-and-marsh-adder-778) and the [bat's](#cave-bat-784) (the walk's measured travel is below 1 mm). Every clip loops except the one-shot `Attack_A`, `Attack_B`, `Hit`, `Death`, `Alert`, `Pounce_Windup`, `Pounce_Lunge`, `Pounce_Recover`, `Strike`, `Strike_Recover`, `Launch`, `Land`, `Dive_Windup`, `Dive_Contact` and `Dive_Recover`. Where a clip travels, the descriptor says how the consumer moves the root: `travelSpeed` (m/s) on a gait, `rootTravel` (metres, from `startSeconds` to `endSeconds`) on the pounce, the stag's and ram's charges, the toad's hop and the bat's dive. `Fly` is posed at standing height; a consumer lifts the root into the air, moves it itself and may speed up the walk to match its pace.
+- **In-place** clips: `Idle`, `Walk` and `Eat` on every animal, `Fly` on the four birds and the [combat clips](#combat-clips-715) on the wolf, boar, rat, bear, spider, marsh lurker, stag, highland ram, badger, river crayfish and bog toad, and the [lynx's and adder's own sets](#forest-lynx-and-marsh-adder-778) and the [bat's](#cave-bat-784), and the [hit reactions](#hit-reactions-945) on the wolf, rat, boar, bear, spider and marsh lurker (the walk's measured travel is below 1 mm). Every clip loops except the one-shot `Attack_A`, `Attack_B`, `Hit`, `Death`, `Alert`, `Pounce_Windup`, `Pounce_Lunge`, `Pounce_Recover`, `Strike`, `Strike_Recover`, `Launch`, `Land`, `Dive_Windup`, `Dive_Contact`, `Dive_Recover` and the four `hit_` reactions. Where a clip travels, the descriptor says how the consumer moves the root: `travelSpeed` (m/s) on a gait, `rootTravel` (metres, from `startSeconds` to `endSeconds`) on the pounce, the stag's and ram's charges, the toad's hop and the bat's dive. `Fly` is posed at standing height; a consumer lifts the root into the air, moves it itself and may speed up the walk to match its pace.
 
 ## Build
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.ultimate-animated-animals-*/**,assets/canonical/quaternius.easy-enemy-rat-glb/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-wildlife.ts --out .artifacts/greyhaven-wildlife
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out .artifacts/greyhaven-wildlife
 ```
 
 [`scripts/build-greyhaven-wildlife.ts`](../scripts/build-greyhaven-wildlife.ts) imports each pinned payload from canonical storage (offline, hash-verified), runs [`adapters/blender/wildlife.py`](../adapters/blender/wildlife.py) once per animal through `external.blender.script@1` with the farm-animals recipe as its declared Python input `farm` (the authored animals take no source input), checks each GLB with `scene.import.gltf@2` and exports a `gltf-resources-v1` bundle. It writes `greyhaven.wildlife.tar`, `export.ref.json`, `greyhaven.wildlife.descriptor.json` and `lineage.json`. A rebuild packs the same tar bytes; it takes about fifteen seconds.
@@ -236,7 +253,7 @@ Attached as `wildlife-descriptor` to `greyhaven.wild.stag/default` and written b
 
 ## Release
 
-CI publishes the rolling `greyhaven-wildlife` release when the recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). `releases/greyhaven-wildlife.json` holds its budget: 122 materials, 1 MB of textures, 10 MB download (measured 122 materials, 0.83 MB of textures in the ten shared detail textures and 9.72 MB with the cave bat, #784, which adds 7 materials and the `membrane` texture; the badger, river crayfish and bog toad added 19 materials and no texture, #783).
+CI publishes the rolling `greyhaven-wildlife` release when the recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). `releases/greyhaven-wildlife.json` holds its budget: 122 materials, 1 MB of textures, 11 MB download (measured 122 materials, 0.83 MB of textures in the ten shared detail textures and 10.44 MB with the hit reactions, #945, which add sampled animation only; the cave bat, #784, added 7 materials and the `membrane` texture; the badger, river crayfish and bog toad 19 materials and no texture, #783).
 
 `test/blender/greyhaven-wildlife/` builds the real bundle and checks the keys, one skin with every mesh skinned and the expected clips per animal, one-shot attacks that land inside their clip, a death of at least a second, grounded and centred bounds, the +Z facing, the heights (the adder's length), the collision boxes, the lynx's and adder's root motion, the stag's and ram's charges, the toad's hop and the `combat` flag, the bat's centre origin, `flight` and dive, in-place walks, the triangle counts, provenance and a byte-identical replay. It skips without Blender or with unhydrated sources.
 

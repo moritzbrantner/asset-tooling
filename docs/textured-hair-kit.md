@@ -4,7 +4,7 @@ Curly, coily and braided hairstyles for the humanlike games, mmorpg and arpg ([#
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.universal-base-characters-standard.superhero-*-fullbody-*/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-textured-hair-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-textured-hair-kit.ts --out <directory>
 ```
 
 KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`).

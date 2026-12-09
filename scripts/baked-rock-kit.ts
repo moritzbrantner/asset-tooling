@@ -18,7 +18,11 @@ import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, scaledLodDistances, triangles, type KitPart } from "../src/kit-bundle.js";
+import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
+import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
+import { bakeLodLevels, LOD_BAKE_RECIPE, LOD_BAKE_REVIEW_ENV, LOD_BAKE_RULE, storeLodBaked, writeLodBakeReview, type LodBakeJob } from "../src/lod-bake.js";
+import { kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec } from "../src/surface-detail.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const LOD_VARIANTS = ["lod1", "lod2"] as const;
@@ -39,9 +43,29 @@ export type BakedRockKit<Part extends string> = {
   lodDistances: readonly [number, number];
   /** Grow lodDistances with each piece's widest side (scaledLodDistances). */
   scaleLodDistances?: boolean;
+  /**
+   * The kit LOD policy (#960, src/kit-lod-policy.ts): lod1, lod2 and lod3 at `ratios` of LOD0's triangles, and each piece's measured `lodChain`,
+   * whose levels end at `distances` (LOD0, lod1, lod2; scaled like lodDistances). The `lods` stay LOD0 to lod2. With
+   * `parts`, only those pieces take the chain; the others keep lod1 and lod2 at 35 and 10 % of LOD0. `partRatios` gives a
+   * piece its own ratios.
+   */
+  lodChain?: { ratios: readonly [number, number, number]; distances: readonly [number, number, number]; parts?: readonly Part[]; partRatios?: Partial<Record<Part, readonly [number, number, number]>> };
+  /** The recipe makes the levels itself (arguments `{part: "lod", piece, level, ratio}`, inputs `source` and `gravestones`), not nature_lod.py. */
+  ownLevels?: boolean;
   placement: string;
   /** The `--surface layered` trial (#567): the same meshes over a shared tileable library, blended by per-vertex masks. */
   surface?: BakedRockSurface;
+  /**
+   * Shader surface detail on the baked build (#1007, docs/surface-detail.md): each listed material's detail normal and
+   * moss or wetness, its mask written to every level's COLOR_0 alpha, and the descriptor's `surfaceDetail` fields.
+   */
+  surfaceDetail?: KitSurfaceDetailSpec;
+  /**
+   * Full detail baked onto coarser levels (#1024, src/lod-bake.ts): each chained piece's listed levels also ship baked, as
+   * `<variant>.baked`, at the given texels, all on the `material` pages. With surface detail, a baked level takes the
+   * kit material's masks and fields.
+   */
+  lodBake?: { material: string; levels: Readonly<Partial<Record<"lod1" | "lod2" | "lod3", number>>>; /** Bake from the recipe's own sculpt (part "bake"), not LOD0. */ source?: "sculpt" };
 };
 
 /** Where a layered build differs from the baked one. Its recipe takes the kit's recipe as `rocks`, plus `recipeInputs`. */
@@ -87,6 +111,8 @@ export async function withLightingAttributes(document: Document) {
 }
 
 const fileOf = (repoPath: string) => path.posix.basename(repoPath);
+/** Whether a piece takes the kit's measured LOD chain (`lodChain`, limited to `lodChain.parts` when given). */
+const chained = <Part extends string>(kit: BakedRockKit<Part>, part: Part) => !!kit.lodChain && (!kit.lodChain.parts || kit.lodChain.parts.includes(part));
 export const bakedRockKey = (kit: BakedRockKit<string>, part: string) => `${kit.keyPrefix}.${part}`;
 export const bakedRockKind = (part: string) => part.split("-")[0]!;
 
@@ -100,8 +126,20 @@ export function createBakedRockSpec<Part extends string>(kit: BakedRockKit<Part>
   return blenderScriptSpec({ assetId: bakedRockKey(kit, part), inputs, blenderVersion, arguments: { schemaVersion: 1, part }, output: "rock.glb" });
 }
 
-export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<Part>, { outDir, surface = "baked", log = () => {} }: {
-  outDir: string; surface?: RockSurface; log?: (line: string) => void;
+/**
+ * The kit's pieces built, levelled, atlased and encoded, without a bundle: for a kit whose bundle also holds pieces built
+ * another way (the shrine kit's masonry, #981). `delivered` and `pieces` are in the same order.
+ */
+export async function bakeRockKitAssets<Part extends string>(kit: BakedRockKit<Part>, options: { outDir: string; log?: (line: string) => void }) {
+  return (await buildBakedRockKit(kit, { ...options, bundle: false })) as unknown as BakedRockAssets<Part>;
+}
+export type BakedRockAssets<Part extends string> = {
+  descriptor: { lodPolicy?: unknown; lodSelection: unknown; assets: Record<string, any>[] };
+  delivered: AssetRef[]; pieces: (KitPart & { part: Part; variant: string })[]; lineage: Record<string, unknown>;
+};
+
+export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<Part>, { outDir, surface = "baked", bundle = true, log = () => {} }: {
+  outDir: string; surface?: RockSurface; bundle?: boolean; log?: (line: string) => void;
 }) {
   if (surface === "layered" && !kit.surface) throw new Error(`${kit.release} has no layered surface`);
   const root = path.resolve(outDir);
@@ -141,12 +179,24 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     });
     pieces.push({ ...main, part, variant: "default" });
     const sourceBytes = new Uint8Array(await resolveAssetObject(root, main.asset));
-    for (const [index, variant] of LOD_VARIANTS.entries()) {
+    const levels: [string, number][] = chained(kit, part)
+      ?(["lod1", "lod2", "lod3"] as const).map((variant, index) => [variant, (kit.lodChain!.partRatios?.[part] ?? kit.lodChain!.ratios)[index]!] as [string, number])
+      : LOD_VARIANTS.map((variant, index) => [variant, LOD_RATIOS[index]!] as [string, number]);
+    for (const [variant, ratio] of levels) {
+      // The policy's chain may stop once a level is irreducibly small (a floor tile may be so at LOD0); a smaller one only collapses.
+      if ((variant === "lod3" || chained(kit, part)) && triangles(pieces[pieces.length - 1]!.document) <= LOD_IRREDUCIBLE_TRIANGLES) break;
+      // A kit whose recipe makes its own levels (`ownLevels`) runs it with part "lod"; the others use nature_lod.py's decimate.
+      // An own level takes the recipe, every recipe it loads and the source.
+      const ownInputs: Record<string, BlenderSpecInput> = Object.fromEntries(Object.entries(kit.recipeInputs).map(([name, recipe]) => [name, { path: fileOf(recipe), sha256: recipeSha256[name]! }]));
       const level = await buildKitPart(root, {
-        workspace: path.join(root, "pieces", `${part}.${variant}`), files: { "nature_lod.py": lodSource.bytes, "source.glb": sourceBytes }, allowedValidatorWarnings: VALIDATOR_WARNINGS,
+        workspace: path.join(root, "pieces", `${part}.${variant}`), allowedValidatorWarnings: VALIDATOR_WARNINGS,
+        files: kit.ownLevels ? { ...recipeFiles, "source.glb": sourceBytes } : { "nature_lod.py": lodSource.bytes, "source.glb": sourceBytes },
         spec: blenderScriptSpec({
-          assetId: bakedRockKey(kit, part), inputs: { script: { path: "nature_lod.py", sha256: lodSource.sha256 }, source: { path: "source.glb", sha256: sha256Bytes(sourceBytes) } },
-          blenderVersion: lodSource.blenderVersion, arguments: { schemaVersion: 1, method: "decimate", ratio: LOD_RATIOS[index]! }, output: `${variant}.glb`,
+          assetId: bakedRockKey(kit, part), blenderVersion: lodSource.blenderVersion, output: `${variant}.glb`,
+          inputs: kit.ownLevels
+            ? { script: { path: fileOf(kit.recipe), sha256: source.sha256 }, ...ownInputs, source: { path: "source.glb", sha256: sha256Bytes(sourceBytes) } }
+            : { script: { path: "nature_lod.py", sha256: lodSource.sha256 }, source: { path: "source.glb", sha256: sha256Bytes(sourceBytes) } },
+          arguments: kit.ownLevels ? { schemaVersion: 1, part: "lod", piece: part, level: variant, ratio } : { schemaVersion: 1, method: "decimate", ratio },
         }),
       });
       pieces.push({ ...level, part, variant });
@@ -158,7 +208,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   const layered = surface === "layered" ? await layerRockSurface(kit, { root, pieces, files, recipeFiles, recipeSha256, source, log }) : undefined;
   if (layered) atlased.push(...layered.pieces);
   else {
-    log("pack the baked maps into one atlas");
+    log("pack the baked maps into the atlas");
     const atlasFiles: Record<string, Uint8Array> = { ...recipeFiles };
     const atlasInputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput> = { script: { path: fileOf(kit.recipe), sha256: source.sha256 } };
     for (const [name, recipe] of Object.entries(kit.recipeInputs)) atlasInputs[name] = { path: fileOf(recipe), sha256: recipeSha256[name]! };
@@ -174,11 +224,14 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
       workspace: path.join(root, "pieces", "atlas"), files: atlasFiles, allowedValidatorWarnings: VALIDATOR_WARNINGS,
       spec: blenderScriptSpec({ assetId: `${kit.keyPrefix}.atlas`, inputs: atlasInputs, blenderVersion: source.blenderVersion, arguments: { schemaVersion: 1, part: "atlas" }, output: "atlas.glb" }),
     });
-    const atlasMaterial = atlas.document.getRoot().listMaterials()[0]!;
-    const { edge: atlasEdge, rects } = atlas.observations as { edge: number; rects: Record<string, { x: number; y: number; edge: number }> };
+    // A recipe may pack several atlas pages (`pages`, and a `page` per rectangle), each its own material named after it.
+    const { edge: atlasEdge, rects, pages } = atlas.observations as { edge: number; pages?: string[]; rects: Record<string, { x: number; y: number; edge: number; page?: number }> };
+    const atlasMaterials = atlas.document.getRoot().listMaterials();
     for (const piece of pieces) {
-      // Every level moves onto its piece's rectangle of the shared maps and takes the one material name.
+      // Every level moves onto its piece's rectangle of the shared maps and takes its page's material name.
       const rect = rects[piece.part]!;
+      const name = pages ? pages[rect.page ?? 0]! : kit.material;
+      const atlasMaterial = pages ? atlasMaterials.find((material) => material.getName() === name)! : atlasMaterials[0]!;
       const point = [0, 0];
       for (const mesh of piece.document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
         const uv = primitive.getAttribute("TEXCOORD_0")!;
@@ -188,26 +241,98 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
         }
       }
       for (const material of piece.document.getRoot().listMaterials()) {
-        material.setName(kit.material);
+        if (!material.getBaseColorTexture()) continue; // a plain material beside the bake (the shrine altar's emissive inlay) keeps its own
+        material.setName(name);
         material.getBaseColorTexture()!.setImage(atlasMaterial.getBaseColorTexture()!.getImage()!);
         material.getNormalTexture()!.setImage(atlasMaterial.getNormalTexture()!.getImage()!);
         material.getMetallicRoughnessTexture()!.setImage(atlasMaterial.getMetallicRoughnessTexture()!.getImage()!);
       }
       await withLightingAttributes(piece.document);
+      if (kit.surfaceDetail) writeVertexMasks(piece.document, kit.surfaceDetail);
       atlased.push((await storeAssetObject(root, { bytes: await io.writeBinary(piece.document), kind: "scene", mediaType: "model/gltf-binary" })).asset);
     }
+  }
+
+  // Full detail baked onto the listed levels (#1024): their own `.baked` variants, from LOD0 as the recipe built it or,
+  // with `source: "sculpt"`, from the recipe's own sculpt (part "bake"), all on the kit's baked pages. They take the kit material's surface detail (its moss mask in COLOR_0's alpha).
+  const lodBake = kit.lodBake && !layered ? kit.lodBake : undefined;
+  const baked = lodBake ? await bakeLodLevels(root, {
+    material: lodBake.material, workspace: path.join(root, "pieces"), log,
+    jobs: kit.parts.filter((part) => chained(kit, part)).flatMap((part) => {
+      const own = pieces.filter((piece) => piece.part === part);
+      return own.flatMap((piece): LodBakeJob[] => {
+        const size = lodBake.levels[piece.variant as keyof typeof lodBake.levels];
+        if (!size) return [];
+        const job = { key: bakedRockKey(kit, part), level: piece.variant, variant: piece.variant, size, low: piece.asset };
+        if (lodBake.source !== "sculpt") return [{ ...job, high: own[0]!.asset }];
+        const inputs: Record<string, BlenderSpecInput> = Object.fromEntries([
+          ...Object.entries(kit.recipeInputs).map(([name, recipe]) => [name, { path: fileOf(recipe), sha256: recipeSha256[name]! }]),
+          ...Object.keys(kit.sources).map((name) => [name, { path: `${name}.jpg`, sha256: inputSha256[name]! }]),
+        ]);
+        return [{ ...job, recipe: { script: fileOf(kit.recipe), files, inputs, arguments: (settings) => ({ schemaVersion: 1, part: "bake", piece: part, ...settings }) } }];
+      });
+    }),
+  }) : undefined;
+  const bakedDetail = baked && kit.surfaceDetail?.materials[kit.material]
+    ? { ...kit.surfaceDetail, materials: { ...kit.surfaceDetail.materials, ...Object.fromEntries(baked.pages.map((page) => [page.material, kit.surfaceDetail!.materials[kit.material]!])) } }
+    : undefined;
+  const bakedAssets: AssetRef[] = [];
+  for (const level of baked?.levels ?? []) {
+    if (bakedDetail) writeVertexMasks(level.document, bakedDetail);
+    bakedAssets.push(await storeLodBaked(root, level));
   }
 
 
   log("measure the descriptor");
   const tan = Math.tan((LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
-  const assets = kit.parts.map((part) => {
+  const chains: Record<string, LodChain> = {};
+  const chainProblems: string[] = [];
+  if (kit.lodChain) for (const part of kit.parts.filter((each) => chained(kit, each))) {
     const levels = pieces.filter((piece) => piece.part === part);
+    const bounds = documentBounds(levels[0]!.document);
+    const distances = kit.scaleLodDistances ? scaledLodDistances(kit.lodChain.distances, bounds) : kit.lodChain.distances;
+    const unmeasured = lodChain({
+      bounds, coverage: "solid",
+      levels: levels.map((level, index) => ({ level: (["lod0", "lod1", "lod2", "lod3"] as const)[index]!, variant: level.variant, triangles: triangles(level.document), distance: index === levels.length - 1 ? null : distances[index]!,
+        // A chain of LOD0 alone (a piece irreducibly small) is the one level every tier draws.
+        ...(levels.length === 1 ? { tiers: [...LOD_TIER_NAMES] } : {}) })),
+    });
+    const glbs = Object.fromEntries(await Promise.all(levels.map(async (level) => [level.variant, new Uint8Array(await io.writeBinary(level.document))] as const)));
+    // A piece irreducibly small at LOD0 has no level to measure against it.
+    const measured = levels.length > 1 ? await measureLodSilhouettes(unmeasured, glbs, { workspace: path.join(root, "pieces", `${part}.silhouette`), assetId: bakedRockKey(kit, part) }) : { chain: unmeasured };
+    const problems = [...checkLodChain(measured.chain, { impostor: "forbidden" }), ...checkLodChainDocuments(measured.chain, Object.fromEntries(levels.map((level) => [level.variant, level.document])))];
+    chainProblems.push(...problems.map((problem) => `${bakedRockKey(kit, part)}: ${problem}`));
+    chains[part] = measured.chain;
+  }
+  if (chainProblems.length) throw new Error(`the LOD chains miss the policy (docs/levels-of-detail.md#kit-lod-policy):\n${chainProblems.join("\n")}`);
+  const reviewDirectory = process.env[LOD_BAKE_REVIEW_ENV];
+  if (baked && reviewDirectory) {
+    log(`write the baked levels' review set to ${reviewDirectory}`);
+    await writeLodBakeReview(reviewDirectory, kit.parts.filter((part) => baked.levels.some((level) => level.key === bakedRockKey(kit, part))).map((part) => {
+      const chain = chains[part]!, own = pieces.filter((piece) => piece.part === part);
+      return {
+        key: bakedRockKey(kit, part), lod0: own[0]!.document, center: chain.boundingSphere.center, radius: chain.boundingSphere.radius,
+        levels: baked.levels.filter((level) => level.key === bakedRockKey(kit, part)).map((level) => {
+          const index = chain.levels.findIndex((each) => each.variant === level.variant);
+          return { level: level.level, distance: chain.levels[index - 1]!.referenceMaxDistance!, plain: own.find((piece) => piece.variant === level.variant)!.document, baked: level.document };
+        }),
+      };
+    }));
+  }
+  const detail = kit.surfaceDetail && !layered
+    ? kitSurfaceDetail(kit.surfaceDetail, Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [bakedRockKey(kit, piece.part), piece.document])))
+    : undefined;
+  // The baked pages read the kit material's fields: the detail normal has faded out where they are drawn; the moss shows.
+  if (detail && baked) for (const page of baked.pages) if (detail.fields.materials[kit.material]) detail.fields.materials[page.material] = detail.fields.materials[kit.material]!;
+  const pageOf = (level: { cell: { page: number } }) => baked!.pages[level.cell.page]!.material;
+  const assets = kit.parts.map((part) => {
+    const levels = pieces.filter((piece) => piece.part === part && piece.variant !== "lod3");
     const bounds = documentBounds(levels[0]!.document);
     const radius = round(Math.hypot(...[0, 1, 2].map((k) => bounds.max[k]! - bounds.min[k]!)) / 2);
     const { fit, bury, collisionMesh, collisionProxies, interior } = levels[0]!.observations;
     const distances = kit.scaleLodDistances ? scaledLodDistances(kit.lodDistances, bounds) : kit.lodDistances;
     return {
+      ...(chains[part] ? { lodChain: chains[part] } : {}),
       key: bakedRockKey(kit, part), role: part, kind: bakedRockKind(part), triangles: triangles(levels[0]!.document), bounds, fit, bury,
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       ...(collisionProxies ? { collisionProxies } : collisionMesh ? { collisionMesh } : { collision: "none" }),
@@ -219,6 +344,10 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
           return { variant: level.variant, triangles: triangles(level.document), minScreenSize: distance ? round(Number((radius / (distance * tan)).toFixed(4))) : 0, referenceMaxDistance: distance ?? null };
         }),
       },
+      ...(detail?.entries[bakedRockKey(kit, part)] ? { surfaceDetail: detail.entries[bakedRockKey(kit, part)] } : {}),
+      ...(baked?.levels.some((level) => level.key === bakedRockKey(kit, part)) ? { lodBake: { levels: baked.levels.filter((level) => level.key === bakedRockKey(kit, part)).map((level) => ({
+        level: level.level, variant: level.bakedVariant, triangles: triangles(level.document), texels: level.size, material: pageOf(level),
+      })) } } : {}),
     };
   });
   const descriptor = {
@@ -227,15 +356,25 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
       metric: "projected-bounding-sphere-height-fraction", referenceFovYDegrees: LOD_REFERENCE_FOV_Y,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height (radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",
     },
+    ...(kit.lodChain ? { lodPolicy: KIT_LOD_POLICY } : {}),
     assets,
     ...(layered ? { surface: layered.descriptor } : {}),
+    ...(detail ? { surfaceDetail: detail.fields } : {}),
+    ...(baked ? { lodBake: { recipe: LOD_BAKE_RECIPE, rule: LOD_BAKE_RULE, pages: baked.pages } } : {}),
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: kit.descriptorAttachment, mediaType: "application/json" })).asset;
 
   log("encode every texture as KTX2 (ktx create)");
   const release = layered ? kit.surface!.release : kit.release;
-  const delivered = await ktx2Assets(root, release, layered ? [...atlased, layered.library] : atlased);
+  const delivered = await ktx2Assets(root, release, layered ? [...atlased, layered.library] : [...atlased, ...bakedAssets]);
+  const lineage = {
+    recipe: { script: kit.recipe, sha256: source.sha256, ...recipeLineage, lod: kit.ownLevels ? { script: kit.recipe, sha256: source.sha256 } : { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 }, blenderVersion: source.blenderVersion },
+    ...(baked ? { lodBake: baked.recipe } : {}),
+    sources: Object.fromEntries(Object.entries(kit.sources).map(([name, sourceId]) => [name, { sourceId, license: "CC0-1.0", asset: inputAssets[name] }])),
+  };
+  if (!bundle) return { descriptor, delivered: delivered.slice(0, pieces.length), pieces, lineage };
   const selections = pieces.map((piece, index) => ({ key: bakedRockKey(kit, piece.part), variant: piece.variant, ...(index === 0 ? { attachments: [{ name: kit.descriptorAttachment }] } : {}) }));
+  for (const level of baked?.levels ?? []) selections.push({ key: level.key, variant: level.bakedVariant });
   if (layered) selections.push({ key: layered.descriptor.library.key, variant: "default" });
   const packed = await exportKitBundle(root, {
     tarName: layered ? kit.surface!.tarName : kit.tarName, log,
@@ -244,11 +383,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   return {
     ...packed, descriptor,
     documents: Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [piece.part, piece.document])) as Record<Part, Document>,
-    lineage: {
-      recipe: { script: kit.recipe, sha256: source.sha256, ...recipeLineage, lod: { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 }, blenderVersion: source.blenderVersion },
-      release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}),
-      sources: Object.fromEntries(Object.entries(kit.sources).map(([name, sourceId]) => [name, { sourceId, license: "CC0-1.0", asset: inputAssets[name] }])),
-    },
+    lineage: { recipe: lineage.recipe, ...(baked ? { lodBake: baked.recipe } : {}), release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}), sources: lineage.sources },
   };
 }
 

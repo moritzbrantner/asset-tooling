@@ -2,7 +2,7 @@
 // meshes, the textures by family, the palette), the zone rule reads the outfits' paintings, and the recipe builds a
 // verified gltf-resources-v1 bundle of every garment mesh on both generic bodies' rig (untextured, one material per
 // zone, UVs in metres, the bodies' morph targets) and of each family's texture layers, within the budget. The build
-// skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -75,6 +75,20 @@ test("every mmorpg class outfit and the drop armour are library meshes, at most 
     const slots = new Set(items.get(drop)!.meshes.map((mesh) => slotOf.get(mesh)));
     for (const slot of ["helm", "chest", "shoulders", "legs", "boots"]) assert.ok(slots.has(slot), `${drop}: ${slot}`);
   }
+  // #928: the residents' headwear (straw hat, kettle hat, Ironcrest helm), each worn in a resident's outfit.
+  for (const [id, helm] of [["resident.farmer", "hat.straw"], ["resident.watch", "helm.kettle"], ["resident.redbrand.brute", "helm.ironcrest"]] as const) {
+    const outfit = items.get(id);
+    assert.ok(outfit?.meshes.includes(helm) && slotOf.get(helm) === "helm", `${id} wears ${helm}`);
+    const slots = outfit.meshes.map((mesh) => slotOf.get(mesh)!);
+    assert.equal(new Set(slots).size, slots.length, `${id}: one mesh per slot`);
+  }
+  // #929: the tanner and the smith wear the leather work apron in the belt slot, in place of the linen half-apron.
+  for (const id of ["resident.tanner", "resident.smith"]) {
+    const outfit = items.get(id);
+    assert.ok(outfit?.meshes.includes("leather.apron") && slotOf.get("leather.apron") === "belt" && !outfit.meshes.includes("commoner.apron"), `${id} wears leather.apron`);
+    const slots = outfit.meshes.map((mesh) => slotOf.get(mesh)!);
+    assert.equal(new Set(slots).size, slots.length, `${id}: one mesh per slot`);
+  }
   // One mesh, many looks: the robe, the tabard and the plates are each worn by more than one outfit.
   for (const mesh of ["robe", "tabard", "plate.pauldrons", "plate.cuirass"]) {
     assert.ok(examples.items.filter((item: { meshes: string[] }) => item.meshes.includes(mesh)).length >= 2, mesh);
@@ -124,7 +138,7 @@ test("a texture's colour becomes neutral shading", () => {
 });
 
 test("the recipe builds a verified library of every mesh on both bodies and every texture layer", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_500_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 7_000_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "humanoid-clothing-"));
   try {

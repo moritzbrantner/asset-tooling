@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/moritzbrantner/asset-tooling/schemas/recipe-manifest-v1.schema.json",
+  "title": "Recipe parameter manifest",
+  "description": "A Blender recipe family's pieces as data (asset-tooling#1042, docs/recipe-manifests.md): typed parameter descriptors keyed by dotted keys, family settings, piece forms, lockable components named by their component-build stage ids, seed groups and every piece's values over the defaults. validateRecipeManifest (src/recipe-manifest.ts) checks this shape and more, each failure with its JSON path: every default and piece value against its descriptor, a value a piece's form does not read, a required value left unset, an optional group set in part, components and seed groups that name what exists. Assets/recipes/greyhaven-trees.json and greyhaven-pines.json use it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "recipe", "label", "description", "version", "script", "individuals", "components", "seedGroups", "settings", "parameters", "forms", "pieces"],
+  "properties": {
+    "schema": { "const": "recipe-manifest-v1" },
+    "recipe": { "$ref": "#/$defs/token", "description": "The recipe family: also the recipe every resolved piece names." },
+    "label": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "minLength": 1 },
+    "version": { "type": "integer", "minimum": 1, "description": "Generation semantics: bumped when the same values would build something else. The recipe accepts only its own." },
+    "script": { "type": "string", "minLength": 1, "description": "The Blender recipe, repository-relative." },
+    "individuals": { "type": "integer", "minimum": 1, "description": "Individuals per piece; a form may have fewer." },
+    "components": {
+      "type": "array",
+      "description": "The lockable components of a component build (src/component-builds.ts), each owning parameters: an edit reruns its owner and the components after it. Empty when no form builds as components.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "help", "stages", "after"],
+        "properties": {
+          "id": { "$ref": "#/$defs/token" },
+          "label": { "type": "string", "minLength": 1 },
+          "help": { "type": "string", "minLength": 1 },
+          "stages": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$" }, "description": "The component build's stage ids: what a workbench locks (preserves)." },
+          "after": { "type": "array", "items": { "$ref": "#/$defs/token" }, "description": "Earlier components this one reads." }
+        }
+      }
+    },
+    "seedGroups": {
+      "type": "array",
+      "description": "Named seeds and the components they feed; a group a build leaves unset takes the individual's own seed.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "help", "components"],
+        "properties": {
+          "id": { "$ref": "#/$defs/token" },
+          "label": { "type": "string", "minLength": 1 },
+          "help": { "type": "string", "minLength": 1 },
+          "components": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/token" } }
+        }
+      }
+    },
+    "settings": { "type": "array", "items": { "$ref": "#/$defs/setting" }, "description": "Family-wide values every piece of their forms reads; each has a default." },
+    "parameters": { "type": "array", "items": { "$ref": "#/$defs/parameter" }, "description": "Each piece's parameters: those whose forms include its form." },
+    "forms": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/token" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "help", "levels"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "help": { "type": "string", "minLength": 1 },
+          "levels": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 }, "description": "The levels of detail a piece of this form builds, rising." },
+          "individuals": { "type": "integer", "minimum": 1 },
+          "componentBuild": { "const": true }
+        }
+      }
+    },
+    "pieces": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/token" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "form", "seed", "params"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "form": { "$ref": "#/$defs/token" },
+          "seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+          "params": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "description": "Values by parameter key, over the defaults." }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "token": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "key": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)*$" },
+    "common": {
+      "type": "object",
+      "required": ["key", "label", "help", "kind"],
+      "properties": {
+        "key": { "$ref": "#/$defs/key" },
+        "label": { "type": "string", "minLength": 1 },
+        "help": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["number", "integer", "boolean", "choice", "colour", "rgb", "pair", "curve"] },
+        "component": { "$ref": "#/$defs/token", "description": "The component that reads it first; required when the manifest declares components." },
+        "forms": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/token" }, "description": "The forms it applies to; every form when left out." },
+        "unit": { "type": "string", "minLength": 1 }
+      }
+    },
+    "kinds": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": { "const": "number" }, "min": { "type": "number" }, "max": { "type": "number" }, "step": { "type": "number", "exclusiveMinimum": 0 },
+            "nullable": { "const": true }, "default": { "type": ["number", "null"] }
+          },
+          "required": ["min", "max"]
+        },
+        {
+          "properties": { "kind": { "const": "integer" }, "min": { "type": "integer" }, "max": { "type": "integer" }, "default": { "type": "integer" } },
+          "required": ["min", "max"]
+        },
+        { "properties": { "kind": { "const": "boolean" }, "default": { "type": "boolean" } } },
+        {
+          "properties": { "kind": { "const": "choice" }, "options": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/token" } }, "default": { "type": "string" } },
+          "required": ["options"]
+        },
+        { "properties": { "kind": { "const": "colour" }, "default": { "type": "string", "pattern": "^#[0-9a-f]{6}$" } } },
+        { "properties": { "kind": { "const": "rgb" }, "default": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0, "maximum": 1 } } } },
+        {
+          "properties": {
+            "kind": { "const": "pair" }, "min": { "type": "number" }, "max": { "type": "number" }, "integer": { "const": true }, "ordered": { "const": true },
+            "nullable": { "const": true }, "default": { "oneOf": [{ "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }, { "type": "null" }] }
+          },
+          "required": ["min", "max"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "curve" }, "min": { "type": "number" }, "max": { "type": "number" },
+            "default": { "type": "array", "minItems": 2, "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } } }
+          },
+          "required": ["min", "max"]
+        }
+      ]
+    },
+    "parameter": {
+      "allOf": [{ "$ref": "#/$defs/common" }, { "$ref": "#/$defs/kinds" }],
+      "properties": { "optional": { "const": true, "description": "A piece may leave it unset (no default)." } },
+      "unevaluatedProperties": false
+    },
+    "setting": {
+      "allOf": [{ "$ref": "#/$defs/common" }, { "$ref": "#/$defs/kinds" }],
+      "required": ["default"],
+      "unevaluatedProperties": false
+    }
+  }
+}

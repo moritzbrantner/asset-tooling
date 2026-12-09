@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 
-export type Release = { url: string; sha256: string; executable: string };
+type Release = { url: string; sha256: string; executable: string };
 
 async function exists(filePath: string): Promise<boolean> {
   try {

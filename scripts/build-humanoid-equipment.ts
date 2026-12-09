@@ -1,8 +1,9 @@
 // Build the humanoid equipment kit (#517, docs/humanoid-equipment.md): the weapons, throwables, archery pieces and
 // headwear every Ranger figure holds or wears, once, as their own rolling release:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-humanoid-equipment.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-humanoid-equipment.ts --out <directory>
 // The items are recipe presets (scripts/humanoid-equipment.ts) whose origin is their grip frame, each with its
-// `humanoid-item` attachment; a consumer parents them through the figure's sockets descriptor. They ship no textures.
+// `humanoid-item` attachment; a consumer parents them through the figure's sockets descriptor. Only #969's textured items ship
+// textures, one atlas each, and their LOD chains.
 // <directory> becomes the object-store root: the bundle is exported to <directory>/bundle and packed to
 // <directory>/humanoid.equipment.tar, and the per-entry downloads (scripts/pack-downloads.ts) and their
 // humanoid-equipment.index.json are written next to it, as the Ranger figures publish theirs.
@@ -37,7 +38,7 @@ export async function buildHumanoidEquipment({ outDir, log = () => {} }: { outDi
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-humanoid-equipment.ts --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-humanoid-equipment.ts --out <directory>");
     process.exit(2);
   }
   // #516: the generation and operation caches outlive --out (ASSET_TOOLING_GENERATION_CACHE_DIR, default .asset-tooling/cache).

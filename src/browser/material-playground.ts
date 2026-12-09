@@ -115,7 +115,7 @@ const CRATE_ASSETS = { crate: "settlement.props.crate", "crate-stack": "settleme
 /** Distance markers along the tiled field (metres from the near edge's centre). */
 const FIELD_MARKERS = [5, 10, 25, 50, 100];
 const CHANNELS: Record<MapChannel, string> = { look: "As drawn (tinted)", baseColor: "Base colour", neutral: "Neutral shading", normal: "Normal", roughness: "Roughness", metallic: "Metallic", height: "Height", wearMask: "Wear mask (unit id, grime, moss; A, the recess, not shown)" };
-const FAMILY_TINT: Record<MaterialFamily, string> = { cloth: "undyed", leather: "tan", metal: "iron", wood: "undyed", stone: "undyed", ground: "undyed", roof: "undyed" };
+const FAMILY_TINT: Record<MaterialFamily, string> = { cloth: "undyed", leather: "tan", metal: "iron", wood: "undyed", stone: "undyed", ground: "undyed", roof: "undyed", paper: "undyed" };
 const ZONE_FAMILY: Record<string, "cloth" | "leather" | "metal"> = { cloth: "cloth", trim: "cloth", lining: "cloth", patch: "cloth", leather: "leather", sole: "leather", metal: "metal" };
 const isGarment = (family: MaterialFamily) => Boolean(MATERIAL_FAMILY_SPECS[family].garmentFamily);
 const shapesFor = (family: MaterialFamily): Shape[] => (isGarment(family) ? ["sphere", "drape", "plane", "figure", "field"]
@@ -1049,6 +1049,7 @@ function renderControls() {
     ...familyRecipes.map((r): [string, string] => [`recipe:${r.id}`, `Recipe: ${r.label} (${r.layers.length} layers)`]), ["defaults", "Family defaults"]], current);
   ($("seed") as HTMLInputElement).value = String(p.seed);
   options($("size"), MATERIAL_SIZES.map((s) => [String(s), `${s}²${s === spec.defaultSize ? " (consumer size)" : ""}`]), String(p.size));
+  options($("turn"), [["0", "none"], ["1", "90°"], ["2", "180°"], ["3", "270°"]], String(p.turn ?? 0));
   const mpt = $("metresPerTile") as HTMLInputElement; mpt.value = String(p.metresPerTile); rangeRow(mpt);
   ($("keepScale") as HTMLInputElement).checked = state.keepScale;
   renderDensity();
@@ -1328,6 +1329,7 @@ $("metresPerTile").addEventListener("change", () => { retileFrom = null; renderC
 $("seed").addEventListener("change", (e) => commit({ ...state.preset, id: customId(), seed: Number((e.target as HTMLInputElement).value) }));
 $("reseed").addEventListener("click", () => { commit({ ...state.preset, id: customId(), seed: crypto.getRandomValues(new Uint32Array(1))[0]! }); renderControls(); });
 $("size").addEventListener("change", (e) => commit({ ...state.preset, size: Number((e.target as HTMLSelectElement).value) }));
+$("turn").addEventListener("change", (e) => commit({ ...state.preset, id: customId(), turn: Number((e.target as HTMLSelectElement).value) }));
 $("metresPerTile").addEventListener("input", (e) => {
   const input = e.target as HTMLInputElement, metresPerTile = Number(input.value);
   rangeRow(input);

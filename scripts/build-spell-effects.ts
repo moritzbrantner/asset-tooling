@@ -1,5 +1,5 @@
 // Build the spell effect meshes (#726, #771, #775, docs/spell-effects.md) from the scripted recipe adapters/blender/spell_effects.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-spell-effects.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-spell-effects.ts --out <directory>
 // Each entry is one external.blender.script@1 run, imported through scene.import.gltf@2. The spell-effects-descriptor-v1
 // attachment lists each entry's clip, alignment, intended scale, school tint, triangles and bounds. <directory> becomes the
 // object-store root; the bundle is exported to <directory>/bundle and packed to <directory>/spell.effects.tar.

@@ -6,10 +6,37 @@ import { sourceClosure } from "../scripts/source-closure.ts";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
-  MANUAL_RELEASES, ROLLING_RELEASES, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, pinnedVersion, plan, planEntry, releaseFiles, releaseSources, rollingRelease, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, versionOf, type FetchFile,
+  MANUAL_RELEASES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, missingOrDifferent, pinnedVersion, plan, planDependencyChanges, planEntry,
+  releaseFiles, releaseSources, retryableGhError, rollingRelease, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, uploadBatches, versionOf, type FetchFile,
 } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
+
+describe("paced, checked release uploads (#982)", () => {
+  test("files go up in small batches, in order", () => {
+    const files = Array.from({ length: 457 }, (_, i) => `f${i}`);
+    const batches = uploadBatches(files);
+    expect(batches.length).toBe(Math.ceil(457 / UPLOAD_BATCH));
+    expect(batches.every((batch) => batch.length <= UPLOAD_BATCH)).toBe(true);
+    expect(batches.flat()).toEqual(files);
+  });
+
+  test("rate limits, server errors and dropped connections are retried; other errors are not", () => {
+    expect(retryableGhError("HTTP 403: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.")).toBe(true);
+    expect(retryableGhError("HTTP 429: Too Many Requests")).toBe(true);
+    expect(retryableGhError("HTTP 502: Bad Gateway (https://uploads.github.com/...)")).toBe(true);
+    expect(retryableGhError("read tcp: connection reset by peer")).toBe(true);
+    expect(retryableGhError("HTTP 422: Validation Failed (already_exists)")).toBe(false);
+    expect(retryableGhError("open /tmp/x.json: no such file or directory")).toBe(false);
+    expect(UPLOAD_BACKOFF_MS[0]).toBeGreaterThanOrEqual(60_000);
+  });
+
+  test("the read-back names every file the release lacks or holds other bytes for", () => {
+    const live = new Map<string, string | undefined>([["a.json", `sha256:${OLD}`], ["b.json", `sha256:${NEW}`], ["c.json", undefined]]);
+    const built = new Map([["a.json", NEW], ["b.json", NEW], ["c.json", OLD], ["d.json", OLD]]);
+    expect(missingOrDifferent(live, built)).toEqual(["a.json", "c.json", "d.json"]);
+  });
+});
 
 async function build() {
   const dir = await mkdtemp(path.join(os.tmpdir(), "publish-release-"));
@@ -35,6 +62,10 @@ describe("publish-release", () => {
       expect(packages.has("three")).toBe(true);
       expect(packages.has("*")).toBe(true);
       expect(packages.has("node:fs")).toBe(false);
+      await writeFile(path.join(root, "nested.ts"), 'await import("./" + process.env.PLUGIN);');
+      const dynamicPackages = new Set<string>();
+      sourceClosure(["entry.ts"], root, dynamicPackages);
+      expect(dynamicPackages.has("*")).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -145,6 +176,20 @@ describe("publish-release", () => {
     expect(changedDependencyFamilies(manifest, lock("1.0.0"), manifest.replace("asset-tooling", "other"), lock("1.0.0"))).toBeUndefined();
   });
 
+  test("the actual release graph scopes lockfile changes to their consumers", async () => {
+    const root = path.resolve(import.meta.dir, "..");
+    const manifest = await readFile(path.join(root, "package.json"), "utf8");
+    const lock = await readFile(path.join(root, "bun.lock"), "utf8");
+    const mapLock = Bun.JSONC.parse(lock);
+    mapLock.packages.pbf[3] = "changed integrity";
+    expect(planDependencyChanges(["bun.lock"], manifest, lock, manifest, JSON.stringify(mapLock), root)
+      .map(({ release }) => release)).toEqual(["maps-shortbread"]);
+
+    const previousManifest = JSON.parse(manifest);
+    previousManifest.scripts.typecheck = "bun add --no-save --dev typescript && bunx --no-install tsc --noEmit";
+    expect(planDependencyChanges(["package.json"], JSON.stringify(previousManifest), lock, manifest, lock, root)).toEqual([]);
+  }, 30_000);
+
   test("uploads every top-level build file with export.ref.json last", async () => {
     expect(await releaseFiles(await build())).toEqual(["kit.tar", "kit.tar.sha256", "lineage.json", "spark.png", "export.ref.json"]);
   });
@@ -161,6 +206,15 @@ describe("publish-release", () => {
     const live = new Map<string, string | undefined>([["kit.tar", "sha256:aa"], ["kit.clips.glb", "sha256:00"], ["old.bin", "sha256:dd"]]);
     expect(changedReleaseFiles(live, built)).toEqual(["kit.clips.glb", "tex-1.ktx2"]);
     expect(changedReleaseFiles(new Map([["kit.tar", "sha256:aa"]]), new Map([["kit.tar", "aa"]]))).toEqual([]);
+  });
+
+  test("an unrelated recipe edit that only changes lineage.json beside an unchanged tar publishes nothing (#874)", () => {
+    // marshal-house after #869: settlement_props.py's whole-file hash moved, the tar and descriptor did not.
+    const built = new Map([["greyhaven.marshal-house.tar", "aa"], ["descriptor.json", "bb"], ["lineage.json", "new"]]);
+    const live = new Map<string, string | undefined>([["greyhaven.marshal-house.tar", "sha256:aa"], ["descriptor.json", "sha256:bb"], ["lineage.json", "sha256:old"]]);
+    expect(changedReleaseFiles(live, built)).toEqual([]);
+    expect(changedReleaseFiles(new Map([...live].filter(([name]) => name !== "lineage.json")), built)).toEqual(["lineage.json"]);
+    expect(changedReleaseFiles(new Map([...live, ["descriptor.json", "sha256:00"]]), built)).toEqual(["descriptor.json"]);
   });
 
   test("a pinned consumer blocks unless its default or re-pin branch pins the new build", async () => {

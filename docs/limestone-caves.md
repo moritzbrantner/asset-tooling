@@ -5,7 +5,7 @@ Modular cave pieces in level-bedded limestone for Greyhaven ([#559](https://gith
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-limestone-caves.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-limestone-caves.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-limestone-caves.ts`](../scripts/build-limestone-caves.ts) runs the recipe once per piece, makes `lod1` and `lod2` with [`nature_lod.py`](../adapters/blender/nature_lod.py), adds tangents and encodes the tiles to KTX2. It takes about two minutes and needs KTX-Software's `ktx` CLI and the hydrated scans, but no network or GPU.

@@ -1,6 +1,6 @@
 // Red sandstone building kit (docs/sandstone-kit.md): the recipe builds a verified gltf-resources-v1 bundle whose wall
 // modules sit on the 2 m grid, whose doorway stays open for the door leaf and whose compositions fill their footprints,
-// with doors on long sides and gable ends. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// with doors on long sides and gable ends. The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -49,7 +49,7 @@ test("the sandstone spec runs the packaged recipe with exactly one module", () =
 });
 
 test("the 1024 atlas mode builds the same kit with a quarter of the texture memory", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "sandstone-kit-1024-"));
   try {
@@ -64,7 +64,7 @@ test("the 1024 atlas mode builds the same kit with a quarter of the texture memo
 });
 
 test("the sandstone recipe builds a verified kit whose doorway stays open and whose compositions fill their footprints", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "sandstone-kit-"));
   try {

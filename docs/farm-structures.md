@@ -10,7 +10,7 @@ This is the build recipe for My Farm's Farmhouse and Silo ([#353](https://github
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-farm-structures.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-farm-structures.ts --out <directory>
 ```
 
 [`scripts/build-farm-structures.ts`](../scripts/build-farm-structures.ts) runs `external.blender.script@1` once per structure and checks each GLB through `scene.import.gltf@2` with no validator exceptions. It writes:

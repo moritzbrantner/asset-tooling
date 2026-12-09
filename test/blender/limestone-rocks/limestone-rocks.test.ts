@@ -1,6 +1,6 @@
 // Limestone rocks (docs/limestone-rocks.md, #536): the recipe builds a verified gltf-resources-v1 bundle of eight pieces on
 // one atlas, whose bodies survived decimation, whose rocks carry closed collision and whose LODs at least halve.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -9,11 +9,15 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import type { Document } from "@gltf-transform/core";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
+import { checkLodChain } from "../../../src/kit-lod-policy.js";
 import {
-  LIMESTONE_DESCRIPTOR_ATTACHMENT, LIMESTONE_LOD_DISTANCES, LIMESTONE_MATERIAL, LIMESTONE_PARTS, LIMESTONE_RELEASE, buildLimestoneRocks, createLimestoneSpec, limestoneKey,
+  LIMESTONE_DESCRIPTOR_ATTACHMENT, LIMESTONE_LOD_CHAIN, LIMESTONE_LOD_DISTANCES, LIMESTONE_MATERIAL, LIMESTONE_PARTS, LIMESTONE_RELEASE, buildLimestoneRocks, createLimestoneSpec, limestoneKey,
 } from "../../../scripts/build-limestone-rocks.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { SURFACE_MASK_ATTRIBUTE, takeRockSurface } from "../../../scripts/baked-rock-kit.ts";
+
+/** A piece's bundle variants: the chained pieces go down to lod3. */
+const limestoneVariants = (part: string) => ["default", "lod1", "lod2", ...((LIMESTONE_LOD_CHAIN.parts as readonly string[]).includes(part) ? ["lod3"] : [])];
 
 /** The signed volume enclosed by a document's triangles, in cubic metres. */
 function enclosedVolume(document: Document): number {
@@ -33,7 +37,7 @@ function enclosedVolume(document: Document): number {
 
 test("the limestone spec runs the packaged recipe for exactly one piece", () => {
   const inputSha256 = { rockColour: "c".repeat(64), rockHeight: "d".repeat(64), grassColour: "e".repeat(64), gravelColour: "f".repeat(64), mossColour: "0".repeat(64) };
-  const spec = createLimestoneSpec({ part: "ledge", scriptSha256: "a".repeat(64), outcropSha256: "b".repeat(64), inputSha256, blenderVersion: "5.2.2" });
+  const spec = createLimestoneSpec({ part: "ledge", scriptSha256: "a".repeat(64), outcropSha256: "b".repeat(64), gradeSha256: "c".repeat(64), inputSha256, blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, part: "ledge" } });
   assert.equal(spec.assetId, "limestone-rocks.kit.ledge");
   assert.equal(LIMESTONE_RELEASE, "limestone-rocks", "one rolling release, never numbered");
@@ -48,7 +52,7 @@ test("--surface picks the baked or layered build and defaults to baked", () => {
 });
 
 test("the recipe builds a verified kit on one atlas within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 2_400_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 2_400_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "limestone-rocks-"));
   try {
@@ -56,7 +60,7 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
-      LIMESTONE_PARTS.flatMap((part) => ["default", "lod1", "lod2"].map((variant) => `${limestoneKey(part)}#${variant}`)).sort());
+      LIMESTONE_PARTS.flatMap((part) => limestoneVariants(part).map((variant) => `${limestoneKey(part)}#${variant}`)).sort());
 
     // One material on one atlas: colour, normal and roughness, KTX2 and stored once, inside the kit's cost limit.
     const resources = await readdir(path.join(built.bundleDir, "resources"));
@@ -76,6 +80,12 @@ test("the recipe builds a verified kit on one atlas within its limits", {
       const [lod0, lod1, lod2] = entry.lods.levels;
       assert.ok(lod1.triangles * 2 <= lod0.triangles && lod2.triangles * 2 <= lod1.triangles, `${entry.role}: LODs ${lod0.triangles} ${lod1.triangles} ${lod2.triangles} at least halve`);
       assert.deepEqual(entry.lods.levels.map((level: any) => level.referenceMaxDistance), [...LIMESTONE_LOD_DISTANCES, null]);
+      // The outcrops and the ledge within the art direction's rock budget (#1000), with the policy's measured chain (#960).
+      if ((LIMESTONE_LOD_CHAIN.parts as readonly string[]).includes(entry.role)) {
+        assert.ok(lod0.triangles <= 2000, `${entry.role}: ${lod0.triangles} LOD0 triangles`);
+        assert.deepEqual(entry.lodChain.levels.map((level: any) => level.level), ["lod0", "lod1", "lod2", "lod3"]);
+        assert.deepEqual(checkLodChain(entry.lodChain, { impostor: "forbidden" }), []);
+      } else assert.equal(entry.lodChain, undefined, entry.role);
       assert.ok(entry.bounds.min[1] < 0, `${entry.role} reaches below the ground`);
       if (entry.kind === "scree") {
         assert.equal(entry.collision, "none", `${entry.role}: walk-on debris declares no collision`);
@@ -110,7 +120,7 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     const layeredManifest = (await verifyAssetBundle(layered.bundleDir, layered.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE })).manifest;
     const library = layered.descriptor.surface!.library.key;
     assert.deepEqual(layeredManifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
-      [...LIMESTONE_PARTS.flatMap((part) => ["default", "lod1", "lod2"].map((variant) => `${limestoneKey(part)}#${variant}`)), `${library}#default`].sort());
+      [...LIMESTONE_PARTS.flatMap((part) => limestoneVariants(part).map((variant) => `${limestoneKey(part)}#${variant}`)), `${library}#default`].sort());
     const layeredCost = await kitCost(layered.bundleDir);
     assert.deepEqual(layeredCost.materials, ["limestone-rock-layered", "surface.limestone", "surface.moss", "surface.soil"]);
     // Since #681 caps the baked normal map at 1024 px, one baked kit takes about 8 MB, so one layered kit is no longer half.

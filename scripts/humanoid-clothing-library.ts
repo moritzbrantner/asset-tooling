@@ -8,6 +8,7 @@
 // scripts/build-humanoid-clothing.ts builds it; nothing here touches Blender.
 import type { BodyRegion } from "../src/humanoid-body-regions.js";
 import type { RangerFigure } from "../src/ranger-figure.js";
+import type { GarmentReshape } from "./garment-reshape.ts";
 
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const HUMANOID_CLOTHING_RELEASE = "humanoid-clothing";
@@ -112,6 +113,17 @@ export const GARMENT_PALETTE = [
 ] as const satisfies readonly { id: string; label: string; rgb: readonly [number, number, number] }[];
 
 /**
+ * #913 owner review of the man's Ranger boots (scripts/garment-reshape.ts, rest space, +Y up): of the three buckled
+ * straps round each shaft only the lowest and the highest stay, and the knee guard keeps its shape without its studs
+ * at 70 % of its height, from where it sits on the shin guard.
+ */
+const RANGER_BOOTS_MALE_RESHAPE = [
+  { op: "drop-parts", within: { min: [-1, .23, -1], max: [1, .29, 1] }, note: "the middle strap and its buckle" },
+  { op: "drop-zones", within: { min: [-1, .4, -1], max: [1, .6, 1] }, zones: ["metal", "cloth"], note: "the knee guard's studs" },
+  { op: "scale-parts", within: { min: [-1, .4, -1], max: [1, .6, 1] }, scale: [1, .7, 1], note: "a smaller knee guard" },
+] as const satisfies readonly GarmentReshape[];
+
+/**
  * The garment meshes, in entry order: their slot, the catalogued outfit meshes each figure's mesh is cut from
  * (docs/humanoid-sources.md), the body regions each figure's mesh covers (hidden while worn) and what else it forces
  * off. Their faces get their material zone from the outfit's painting under them (`zoneOf`); `brownIsCloth` marks a
@@ -128,12 +140,13 @@ export const GARMENT_MESHES = [
     hides: { male: [], female: [] } },
   { id: "ranger.bracers", label: "Ranger's bracers", slot: "arms", outfit: "ranger", meshes: { male: ["Male_Ranger_Arms_Bracer"], female: ["Female_Ranger_Arms_Bracer"] },
     hides: { male: [], female: [] } },
+  // #913 owner review: the man wears one belt, the outfit's upper one (the lower, `Male_Ranger_Body_Belt_1.001`, goes).
   { id: "ranger.belts", label: "Ranger's belts", slot: "belt", outfit: "ranger",
-    meshes: { male: ["Male_Ranger_Body_Belt_1", "Male_Ranger_Body_Belt_1.001"], female: ["Female_Ranger_Body_Belt_1", "Female_Ranger_Body_Belt_2"] }, hides: { male: [], female: [] } },
+    meshes: { male: ["Male_Ranger_Body_Belt_1"], female: ["Female_Ranger_Body_Belt_1", "Female_Ranger_Body_Belt_2"] }, hides: { male: [], female: [] } },
   { id: "ranger.trousers", label: "Ranger's trousers", slot: "legs", outfit: "ranger", meshes: { male: ["Male_Ranger_Legs"], female: ["Female_Ranger_Legs"] },
     hides: { male: ["hips", "thighs"], female: ["hips", "thighs"] } },
   { id: "ranger.boots", label: "Ranger's boots", slot: "boots", outfit: "ranger", meshes: { male: ["Male_Ranger_Feet_Boots"], female: ["Female_Ranger_Feet"] },
-    hides: { male: ["shins", "feet"], female: ["shins", "feet"] } },
+    hides: { male: ["shins", "feet"], female: ["shins", "feet"] }, reshape: { male: RANGER_BOOTS_MALE_RESHAPE } },
   { id: "peasant.shirt", label: "Peasant shirt", slot: "chest", outfit: "peasant", meshes: { male: ["Male_Peasant_Body", "Male_Peasant_Arms"], female: ["Female_Peasant_Body", "Female_Peasant_Arms"] },
     hides: { male: ["torso", "upperarms"], female: ["torso", "upperarms", "forearms", "hands"] } },
   { id: "peasant.trousers", label: "Peasant trousers", slot: "legs", outfit: "peasant", meshes: { male: ["Male_Peasant_Legs"], female: ["Female_Peasant_Legs"] },
@@ -179,6 +192,12 @@ export const GARMENT_MESHES = [
   ...classPiece("belt", "Leather belt: buckle, hanging strap end, studs and a pouch", "belt", []),
   ...classPiece("belt.sash", "Broad cloth sash wound round the waist, knotted, two fringed tails", "belt", []),
   ...classPiece("belt.rope", "Twisted rope belt knotted at the front, two hanging ends with knots", "belt", []),
+  // #928: headwear for Greyhaven's residents, built after every other class piece.
+  ...classPiece("hat.straw", "Farmer's straw hat: low flat crown, leather band, wide brim drooping at the edge, plaited rows", "helm", [], ["hair"]),
+  ...classPiece("helm.kettle", "Kettle hat: iron skull with a ridge and riveted band, broad sloping brim, leather chin strap", "helm", [], ["hair"]),
+  ...classPiece("helm.ironcrest", "Ironcrest helm: iron skull with a riveted brow band and nasal bar, a horsehair crest on a ridge from brow to nape", "helm", [], ["hair"]),
+  // #929: the tanner's and smiths' leather work apron, in the belt slot like the linen half-apron it replaces for them.
+  ...classPiece("leather.apron", "Heavy leather work apron: bib on a neck strap through iron rings, skirt to below the knee, bound edges, riveted pocket, waist straps buckled behind", "belt", []),
 ] as const satisfies readonly {
   id: string; label: string; slot: GarmentSlot; outfit: "ranger" | "peasant" | "commoner" | "class"; meshes: Record<RangerFigure, readonly string[]>; hides: Record<RangerFigure, readonly BodyRegion[]>;
   forcesOff?: readonly string[]; brownIsCloth?: boolean;
@@ -205,6 +224,33 @@ function classPiece<const Id extends string, const Slot extends GarmentSlot, con
   return [{ id, label, slot, outfit: "class" as const, meshes: { male: [id] as const, female: [id] as const }, hides: { male: hides, female: hides },
     ...(forcesOff ? { forcesOff } : {}) }] as const;
 }
+/**
+ * The full-detail budgets (#1003, owner decision 2026-12-08): a dressed figure at LOD0, its body without the regions
+ * its garments hide plus every garment, is about 15k triangles for a player and about 8k for townsfolk and NPCs.
+ */
+export const HUMANOID_FIGURE_BUDGETS = { player: 15_000, townsfolk: 8_000 } as const;
+
+/**
+ * Each garment mesh's LOD0 ceiling, in triangles per variant (#1003), by slot, so any outfit of one piece per slot
+ * stays near the figure budgets: the Warden's plate (the body's head and neck, 4,630 triangles on the man, and eight
+ * pieces) and the Ranger (head and hands, 7,976) at about 15k, a townsperson's three to five garments at about 4k
+ * (the rest of the 8k is the body's head and hands, which the body release owns). The recipes are authored near these
+ * (adapters/blender/class_garments.py, commoner_garments.py); the build simplifies what is still over, and the cut
+ * Quaternius meshes, with scripts/humanoid-lods.ts `budgetPiece`.
+ */
+export const GARMENT_LOD0_TRIANGLES = {
+  "ranger.hood": 1000, "ranger.tunic": 1700, "ranger.pauldron": 700, "ranger.bracers": 700, "ranger.belts": 500, "ranger.trousers": 800, "ranger.boots": 1400,
+  "peasant.shirt": 1600, "peasant.trousers": 900, "peasant.boots": 800,
+  "commoner.shirt": 1200, "commoner.tunic.short": 1200, "commoner.tunic.long": 1400, "commoner.dress": 1800, "commoner.skirt": 900, "commoner.vest": 900,
+  "commoner.bodice": 900, "commoner.apron": 500, "commoner.coif": 600, "commoner.cap": 600,
+  "footwear.shoes": 600, "footwear.ankleboots": 700, "footwear.wraps": 1000, "footwear.sandals": 600,
+  "plate.helm": 1000, "plate.cuirass": 2400, "plate.pauldrons": 800, "plate.vambraces": 1000, "plate.gauntlets": 1100, "plate.legs": 1800, "plate.sabatons": 900,
+  tabard: 1600, robe: 1600, "robe.tattered": 1800, "sleeves.bell": 900, "sleeves.fitted": 900, "sleeves.tattered": 900,
+  mantle: 1000, "mantle.tattered": 1200, "mantle.leaves": 1600, hood: 1000, cowl: 1000, "circlet.antler": 800, jerkin: 1400, "wraps.forearm": 800,
+  "cape.shoulder": 800, belt: 600, "belt.sash": 600, "belt.rope": 400,
+  "hat.straw": 700, "helm.kettle": 900, "helm.ironcrest": 1000, "leather.apron": 2500,
+} as const satisfies Record<(typeof GARMENT_MESHES)[number]["id"], number>;
+
 /** The commoner meshes' recipe nodes, in recipe order. */
 export const COMMONER_MESHES = GARMENT_MESHES.filter((mesh) => mesh.outfit === "commoner").map(({ id }) => id);
 /** The class meshes' recipe nodes, in recipe order. */

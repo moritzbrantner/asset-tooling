@@ -152,6 +152,16 @@ test("PBR bundle requires a texture and makes normal Y convention explicit only 
   const normal = await storeImage(root, 1, 1, pixels([128, 128, 255, 255]));
   await assert.rejects(
     () => createPbrMaterialBundleOperationBuildIdentity(root, { inputs: { normal }, parameters: {} }),
-    /normalYAxis must be positive or negative/,
+    /normalYAxis must be positive/,
+  );
+});
+
+test("material.pbr.bundle@2 takes only +Y normals (#955)", async () => {
+  const root = await workspace();
+  assert.equal(MATERIAL_OPERATIONS.find((operation) => operation.id === "material.pbr.bundle").version, "2");
+  const normal = await storeImage(root, 1, 1, pixels([128, 128, 255, 255]));
+  await assert.rejects(
+    () => createPbrMaterialBundleOperationBuildIdentity(root, { inputs: { normal }, parameters: { normalYAxis: "negative" } }),
+    /normalYAxis must be positive/,
   );
 });

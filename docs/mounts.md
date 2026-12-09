@@ -41,7 +41,7 @@ In place, 30 fps. The recipe places every hoof and solves the legs with two-bone
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.ultimate-animated-animals-horse-glb/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-mounts.ts --out .artifacts/mounts
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-mounts.ts --out .artifacts/mounts
 ```
 
 [`scripts/build-mounts.ts`](../scripts/build-mounts.ts) imports the pinned payload from canonical storage (offline, hash-verified), runs [`adapters/blender/mounts.py`](../adapters/blender/mounts.py) through `external.blender.script@1`, checks the GLB with `scene.import.gltf@2`, expresses the sockets in their joint's frame and exports a `gltf-resources-v1` bundle. It writes `greyhaven.mounts.tar`, `export.ref.json`, `greyhaven.mounts.descriptor.json` and `lineage.json`. A rebuild packs the same tar bytes.

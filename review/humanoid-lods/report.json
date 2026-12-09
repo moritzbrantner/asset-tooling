@@ -1,0 +1,2500 @@
+{
+  "bodies": {
+    "humanoid.body.male": {
+      "triangles": [
+        14318,
+        6878,
+        3372,
+        1354,
+        301,
+        138
+      ],
+      "silhouettes": [
+        0.9992,
+        0.9978,
+        0.99,
+        0.9729,
+        0.9718
+      ],
+      "regions": {
+        "Face": [
+          984,
+          472,
+          228,
+          154,
+          0,
+          0
+        ],
+        "Face.001": [
+          768,
+          368,
+          178,
+          44,
+          0,
+          0
+        ],
+        "Sphere.005_Retopology.004": [
+          2844,
+          1364,
+          660,
+          166,
+          29,
+          14
+        ],
+        "body.neck": [
+          34,
+          34,
+          34,
+          34,
+          0,
+          0
+        ],
+        "body.torso": [
+          1454,
+          696,
+          338,
+          126,
+          60,
+          30
+        ],
+        "body.hips": [
+          334,
+          160,
+          100,
+          100,
+          13,
+          6
+        ],
+        "body.upperarms": [
+          566,
+          270,
+          130,
+          86,
+          23,
+          11
+        ],
+        "body.forearms": [
+          680,
+          326,
+          158,
+          100,
+          32,
+          14
+        ],
+        "body.hands": [
+          3346,
+          1604,
+          778,
+          194,
+          38,
+          10
+        ],
+        "body.thighs": [
+          870,
+          416,
+          202,
+          142,
+          36,
+          18
+        ],
+        "body.shins": [
+          1110,
+          532,
+          258,
+          132,
+          46,
+          23
+        ],
+        "body.feet": [
+          1328,
+          636,
+          308,
+          76,
+          24,
+          12
+        ]
+      }
+    },
+    "humanoid.body.female": {
+      "triangles": [
+        15060,
+        7234,
+        3548,
+        1420,
+        278,
+        114
+      ],
+      "silhouettes": [
+        0.9997,
+        0.9989,
+        0.9893,
+        0.9791,
+        0.9754
+      ],
+      "regions": {
+        "Eyebrows": [
+          1480,
+          708,
+          344,
+          110,
+          0,
+          0
+        ],
+        "Eyes": [
+          768,
+          368,
+          178,
+          56,
+          0,
+          0
+        ],
+        "Superhero_Female": [
+          3020,
+          1448,
+          702,
+          224,
+          22,
+          11
+        ],
+        "body.neck": [
+          42,
+          42,
+          42,
+          42,
+          0,
+          0
+        ],
+        "body.torso": [
+          1728,
+          828,
+          400,
+          140,
+          58,
+          29
+        ],
+        "body.hips": [
+          376,
+          180,
+          110,
+          110,
+          23,
+          8
+        ],
+        "body.upperarms": [
+          638,
+          304,
+          148,
+          90,
+          19,
+          8
+        ],
+        "body.forearms": [
+          754,
+          360,
+          174,
+          110,
+          20,
+          8
+        ],
+        "body.hands": [
+          3016,
+          1446,
+          700,
+          224,
+          45,
+          5
+        ],
+        "body.thighs": [
+          906,
+          434,
+          210,
+          106,
+          34,
+          17
+        ],
+        "body.shins": [
+          1020,
+          488,
+          236,
+          112,
+          38,
+          19
+        ],
+        "body.feet": [
+          1312,
+          628,
+          304,
+          96,
+          19,
+          9
+        ]
+      }
+    }
+  },
+  "garments": {
+    "ranger.hood/male": {
+      "triangles": [
+        988,
+        484,
+        236,
+        92,
+        44,
+        22
+      ],
+      "silhouettes": [
+        0.9997,
+        0.9989,
+        0.9974,
+        0.9956,
+        0.9889
+      ]
+    },
+    "ranger.hood/female": {
+      "triangles": [
+        1000,
+        490,
+        240,
+        94,
+        44,
+        22
+      ],
+      "silhouettes": [
+        0.9997,
+        0.9993,
+        0.9981,
+        0.9949,
+        0.9889
+      ]
+    },
+    "ranger.tunic/male": {
+      "triangles": [
+        1698,
+        830,
+        371,
+        156,
+        64,
+        32
+      ],
+      "silhouettes": [
+        0.9969,
+        0.995,
+        0.976,
+        0.9603,
+        0.9376
+      ]
+    },
+    "ranger.tunic/female": {
+      "triangles": [
+        1700,
+        831,
+        371,
+        158,
+        65,
+        32
+      ],
+      "silhouettes": [
+        0.9977,
+        0.996,
+        0.99,
+        0.9764,
+        0.9675
+      ]
+    },
+    "ranger.pauldron/male": {
+      "triangles": [
+        700,
+        342,
+        168,
+        66,
+        30,
+        14
+      ],
+      "silhouettes": [
+        0.9998,
+        0.9993,
+        0.9989,
+        0.9982,
+        0.9942
+      ]
+    },
+    "ranger.pauldron/female": {
+      "triangles": [
+        700,
+        342,
+        168,
+        66,
+        18,
+        8
+      ],
+      "silhouettes": [
+        0.9999,
+        0.9995,
+        0.9991,
+        0.9983,
+        0.9966
+      ]
+    },
+    "ranger.bracers/male": {
+      "triangles": [
+        1214,
+        593,
+        280,
+        109,
+        0,
+        0
+      ],
+      "silhouettes": [
+        0.9982,
+        0.9968,
+        0.9955,
+        null,
+        null
+      ]
+    },
+    "ranger.bracers/female": {
+      "triangles": [
+        1180,
+        575,
+        279,
+        98,
+        0,
+        0
+      ],
+      "silhouettes": [
+        0.9988,
+        0.9982,
+        0.9969,
+        null,
+        null
+      ]
+    },
+    "ranger.belts/male": {
+      "triangles": [
+        496,
+        240,
+        93,
+        42,
+        0,
+        0
+      ],
+      "silhouettes": [
+        0.9995,
+        0.9973,
+        0.9953,
+        null,
+        null
+      ]
+    },
+    "ranger.belts/female": {
+      "triangles": [
+        500,
+        240,
+        115,
+        38,
+        8,
+        0
+      ],
+      "silhouettes": [
+        0.9988,
+        0.9971,
+        0.9923,
+        0.9893,
+        null
+      ]
+    },
+    "ranger.trousers/male": {
+      "triangles": [
+        800,
+        392,
+        192,
+        76,
+        36,
+        18
+      ],
+      "silhouettes": [
+        1,
+        0.9998,
+        0.9996,
+        0.9991,
+        0.9988
+      ]
+    },
+    "ranger.trousers/female": {
+      "triangles": [
+        798,
+        390,
+        190,
+        74,
+        34,
+        15
+      ],
+      "silhouettes": [
+        1,
+        0.9997,
+        0.9996,
+        0.9996,
+        0.9985
+      ]
+    },
+    "ranger.boots/male": {
+      "triangles": [
+        2412,
+        1177,
+        576,
+        222,
+        57,
+        27
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "ranger.boots/female": {
+      "triangles": [
+        3118,
+        1525,
+        746,
+        281,
+        71,
+        35
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "peasant.shirt/male": {
+      "triangles": [
+        1596,
+        782,
+        382,
+        146,
+        64,
+        23
+      ],
+      "silhouettes": [
+        0.9942,
+        0.9906,
+        0.9891,
+        0.9801,
+        0.966
+      ]
+    },
+    "peasant.shirt/female": {
+      "triangles": [
+        1780,
+        869,
+        322,
+        144,
+        50,
+        22
+      ],
+      "silhouettes": [
+        0.9928,
+        0.992,
+        0.9871,
+        0.9762,
+        0.9708
+      ]
+    },
+    "peasant.trousers/male": {
+      "triangles": [
+        896,
+        438,
+        214,
+        84,
+        40,
+        20
+      ],
+      "silhouettes": [
+        1,
+        0.9998,
+        0.9997,
+        0.9985,
+        0.9988
+      ]
+    },
+    "peasant.trousers/female": {
+      "triangles": [
+        900,
+        440,
+        216,
+        84,
+        40,
+        20
+      ],
+      "silhouettes": [
+        0.9999,
+        0.9999,
+        0.9995,
+        0.9985,
+        0.9985
+      ]
+    },
+    "peasant.boots/male": {
+      "triangles": [
+        798,
+        390,
+        191,
+        75,
+        34,
+        16
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "peasant.boots/female": {
+      "triangles": [
+        798,
+        390,
+        190,
+        75,
+        33,
+        16
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "commoner.shirt/male": {
+      "triangles": [
+        1200,
+        587,
+        287,
+        68,
+        30,
+        12
+      ],
+      "silhouettes": [
+        0.9979,
+        0.9886,
+        0.9756,
+        0.9348,
+        0.9301
+      ]
+    },
+    "commoner.shirt/female": {
+      "triangles": [
+        1192,
+        580,
+        284,
+        69,
+        32,
+        10
+      ],
+      "silhouettes": [
+        0.9986,
+        0.9861,
+        0.9842,
+        0.9607,
+        0.9438
+      ]
+    },
+    "commoner.tunic.short/male": {
+      "triangles": [
+        1566,
+        765,
+        373,
+        146,
+        70,
+        31
+      ],
+      "silhouettes": [
+        0.9988,
+        0.9957,
+        0.9897,
+        0.9742,
+        0.9461
+      ]
+    },
+    "commoner.tunic.short/female": {
+      "triangles": [
+        1486,
+        726,
+        354,
+        139,
+        63,
+        29
+      ],
+      "silhouettes": [
+        0.9993,
+        0.9976,
+        0.9928,
+        0.9854,
+        0.9565
+      ]
+    },
+    "commoner.tunic.long/male": {
+      "triangles": [
+        1400,
+        684,
+        255,
+        111,
+        52,
+        26
+      ],
+      "silhouettes": [
+        0.9896,
+        0.9888,
+        0.9669,
+        0.9389,
+        0.9163
+      ]
+    },
+    "commoner.tunic.long/female": {
+      "triangles": [
+        1400,
+        686,
+        249,
+        106,
+        52,
+        17
+      ],
+      "silhouettes": [
+        0.9929,
+        0.9906,
+        0.975,
+        0.9275,
+        0.9282
+      ]
+    },
+    "commoner.dress/male": {
+      "triangles": [
+        2770,
+        1355,
+        663,
+        182,
+        79,
+        38
+      ],
+      "silhouettes": [
+        0.9982,
+        0.9862,
+        0.9783,
+        0.9514,
+        0.919
+      ]
+    },
+    "commoner.dress/female": {
+      "triangles": [
+        2724,
+        1331,
+        646,
+        256,
+        103,
+        50
+      ],
+      "silhouettes": [
+        0.9988,
+        0.996,
+        0.9905,
+        0.9822,
+        0.9649
+      ]
+    },
+    "commoner.skirt/male": {
+      "triangles": [
+        896,
+        435,
+        212,
+        82,
+        38,
+        12
+      ],
+      "silhouettes": [
+        0.9995,
+        0.9988,
+        0.995,
+        0.9939,
+        0.9904
+      ]
+    },
+    "commoner.skirt/female": {
+      "triangles": [
+        898,
+        438,
+        169,
+        78,
+        33,
+        6
+      ],
+      "silhouettes": [
+        0.9993,
+        0.9991,
+        0.9982,
+        0.9982,
+        0.9971
+      ]
+    },
+    "commoner.vest/male": {
+      "triangles": [
+        1470,
+        718,
+        344,
+        136,
+        50,
+        24
+      ],
+      "silhouettes": [
+        0.9995,
+        0.9978,
+        0.9956,
+        0.9894,
+        0.9701
+      ]
+    },
+    "commoner.vest/female": {
+      "triangles": [
+        1430,
+        694,
+        331,
+        131,
+        44,
+        21
+      ],
+      "silhouettes": [
+        0.9994,
+        0.9985,
+        0.995,
+        0.9926,
+        0.975
+      ]
+    },
+    "commoner.bodice/male": {
+      "triangles": [
+        1548,
+        757,
+        365,
+        143,
+        45,
+        14
+      ],
+      "silhouettes": [
+        0.9995,
+        0.9987,
+        0.995,
+        0.9837,
+        0.9288
+      ]
+    },
+    "commoner.bodice/female": {
+      "triangles": [
+        1534,
+        749,
+        358,
+        143,
+        40,
+        14
+      ],
+      "silhouettes": [
+        0.9996,
+        0.9988,
+        0.9966,
+        0.9897,
+        0.9592
+      ]
+    },
+    "commoner.apron/male": {
+      "triangles": [
+        500,
+        242,
+        118,
+        47,
+        18,
+        6
+      ],
+      "silhouettes": [
+        1,
+        0.9997,
+        0.9993,
+        0.9969,
+        0.9928
+      ]
+    },
+    "commoner.apron/female": {
+      "triangles": [
+        500,
+        242,
+        117,
+        47,
+        17,
+        5
+      ],
+      "silhouettes": [
+        1,
+        0.9999,
+        0.9998,
+        0.9989,
+        0.9971
+      ]
+    },
+    "commoner.coif/male": {
+      "triangles": [
+        600,
+        292,
+        144,
+        49,
+        18,
+        5
+      ],
+      "silhouettes": [
+        0.9998,
+        0.9986,
+        0.9983,
+        0.998,
+        0.9953
+      ]
+    },
+    "commoner.coif/female": {
+      "triangles": [
+        600,
+        292,
+        144,
+        53,
+        19,
+        3
+      ],
+      "silhouettes": [
+        0.9997,
+        0.9984,
+        0.9982,
+        0.9967,
+        0.9907
+      ]
+    },
+    "commoner.cap/male": {
+      "triangles": [
+        598,
+        292,
+        140,
+        53,
+        20,
+        7
+      ],
+      "silhouettes": [
+        0.9998,
+        0.9979,
+        0.9977,
+        0.9911,
+        0.9921
+      ]
+    },
+    "commoner.cap/female": {
+      "triangles": [
+        596,
+        291,
+        143,
+        51,
+        20,
+        5
+      ],
+      "silhouettes": [
+        0.9998,
+        0.9974,
+        0.997,
+        0.9957,
+        0.9962
+      ]
+    },
+    "footwear.shoes/male": {
+      "triangles": [
+        600,
+        285,
+        142,
+        55,
+        0,
+        0
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        null,
+        null
+      ]
+    },
+    "footwear.shoes/female": {
+      "triangles": [
+        596,
+        292,
+        140,
+        55,
+        0,
+        0
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        null,
+        null
+      ]
+    },
+    "footwear.ankleboots/male": {
+      "triangles": [
+        1022,
+        497,
+        242,
+        96,
+        5,
+        1
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "footwear.ankleboots/female": {
+      "triangles": [
+        999,
+        487,
+        234,
+        94,
+        5,
+        1
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "footwear.wraps/male": {
+      "triangles": [
+        1898,
+        919,
+        451,
+        179,
+        56,
+        8
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "footwear.wraps/female": {
+      "triangles": [
+        1745,
+        843,
+        413,
+        161,
+        66,
+        18
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "footwear.sandals/male": {
+      "triangles": [
+        764,
+        369,
+        178,
+        70,
+        0,
+        0
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        null,
+        null
+      ]
+    },
+    "footwear.sandals/female": {
+      "triangles": [
+        683,
+        332,
+        161,
+        63,
+        0,
+        0
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        null,
+        null
+      ]
+    },
+    "plate.helm/male": {
+      "triangles": [
+        1000,
+        484,
+        238,
+        93,
+        27,
+        13
+      ],
+      "silhouettes": [
+        0.9997,
+        0.9981,
+        0.9979,
+        0.998,
+        0.9953
+      ]
+    },
+    "plate.helm/female": {
+      "triangles": [
+        1000,
+        484,
+        240,
+        94,
+        26,
+        12
+      ],
+      "silhouettes": [
+        0.9996,
+        0.9981,
+        0.9976,
+        0.9972,
+        0.9943
+      ]
+    },
+    "plate.cuirass/male": {
+      "triangles": [
+        2400,
+        1173,
+        575,
+        204,
+        90,
+        42
+      ],
+      "silhouettes": [
+        0.9981,
+        0.9924,
+        0.9837,
+        0.949,
+        0.9236
+      ]
+    },
+    "plate.cuirass/female": {
+      "triangles": [
+        2398,
+        1173,
+        575,
+        200,
+        95,
+        41
+      ],
+      "silhouettes": [
+        0.9985,
+        0.9926,
+        0.983,
+        0.9584,
+        0.9631
+      ]
+    },
+    "plate.pauldrons/male": {
+      "triangles": [
+        798,
+        390,
+        189,
+        75,
+        29,
+        14
+      ],
+      "silhouettes": [
+        0.9958,
+        0.9942,
+        0.9934,
+        0.9919,
+        0.9871
+      ]
+    },
+    "plate.pauldrons/female": {
+      "triangles": [
+        800,
+        390,
+        192,
+        76,
+        28,
+        14
+      ],
+      "silhouettes": [
+        0.9978,
+        0.9967,
+        0.9956,
+        0.9935,
+        0.9897
+      ]
+    },
+    "plate.vambraces/male": {
+      "triangles": [
+        1000,
+        488,
+        238,
+        95,
+        35,
+        11
+      ],
+      "silhouettes": [
+        0.9963,
+        0.9924,
+        0.9718,
+        0.9648,
+        0.968
+      ]
+    },
+    "plate.vambraces/female": {
+      "triangles": [
+        986,
+        482,
+        236,
+        83,
+        30,
+        15
+      ],
+      "silhouettes": [
+        0.9983,
+        0.9937,
+        0.9788,
+        0.9729,
+        0.9751
+      ]
+    },
+    "plate.gauntlets/male": {
+      "triangles": [
+        1091,
+        527,
+        260,
+        89,
+        40,
+        20
+      ],
+      "silhouettes": [
+        0.9985,
+        0.9975,
+        0.9942,
+        0.9939,
+        0.9902
+      ]
+    },
+    "plate.gauntlets/female": {
+      "triangles": [
+        1098,
+        526,
+        263,
+        92,
+        34,
+        17
+      ],
+      "silhouettes": [
+        0.9985,
+        0.9971,
+        0.9967,
+        0.9936,
+        0.9932
+      ]
+    },
+    "plate.legs/male": {
+      "triangles": [
+        1800,
+        824,
+        374,
+        171,
+        72,
+        33
+      ],
+      "silhouettes": [
+        0.9991,
+        0.9984,
+        0.9979,
+        0.9976,
+        0.9976
+      ]
+    },
+    "plate.legs/female": {
+      "triangles": [
+        1798,
+        850,
+        402,
+        168,
+        66,
+        29
+      ],
+      "silhouettes": [
+        0.9998,
+        0.9996,
+        0.9994,
+        0.9993,
+        0.9985
+      ]
+    },
+    "plate.sabatons/male": {
+      "triangles": [
+        894,
+        434,
+        212,
+        84,
+        15,
+        7
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "plate.sabatons/female": {
+      "triangles": [
+        868,
+        422,
+        207,
+        75,
+        36,
+        16
+      ],
+      "silhouettes": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "tabard/male": {
+      "triangles": [
+        1590,
+        773,
+        379,
+        148,
+        54,
+        17
+      ],
+      "silhouettes": [
+        0.9986,
+        0.9962,
+        0.9934,
+        0.9917,
+        0.9846
+      ]
+    },
+    "tabard/female": {
+      "triangles": [
+        1590,
+        773,
+        379,
+        148,
+        52,
+        15
+      ],
+      "silhouettes": [
+        0.9987,
+        0.9967,
+        0.992,
+        0.9877,
+        0.9949
+      ]
+    },
+    "robe/male": {
+      "triangles": [
+        1860,
+        910,
+        446,
+        142,
+        66,
+        33
+      ],
+      "silhouettes": [
+        0.9993,
+        0.9911,
+        0.9891,
+        0.9796,
+        0.9567
+      ]
+    },
+    "robe/female": {
+      "triangles": [
+        1844,
+        901,
+        441,
+        136,
+        62,
+        29
+      ],
+      "silhouettes": [
+        0.9993,
+        0.994,
+        0.9932,
+        0.9793,
+        0.9599
+      ]
+    },
+    "robe.tattered/male": {
+      "triangles": [
+        1800,
+        876,
+        311,
+        143,
+        57,
+        25
+      ],
+      "silhouettes": [
+        0.9925,
+        0.9924,
+        0.993,
+        0.9857,
+        0.9499
+      ]
+    },
+    "robe.tattered/female": {
+      "triangles": [
+        1800,
+        874,
+        311,
+        148,
+        58,
+        21
+      ],
+      "silhouettes": [
+        0.992,
+        0.9919,
+        0.9912,
+        0.9627,
+        0.9651
+      ]
+    },
+    "sleeves.bell/male": {
+      "triangles": [
+        896,
+        438,
+        167,
+        80,
+        33,
+        7
+      ],
+      "silhouettes": [
+        0.9952,
+        0.9933,
+        0.9862,
+        0.9489,
+        0.9416
+      ]
+    },
+    "sleeves.bell/female": {
+      "triangles": [
+        898,
+        438,
+        168,
+        74,
+        32,
+        10
+      ],
+      "silhouettes": [
+        0.9972,
+        0.996,
+        0.9908,
+        0.9818,
+        0.9666
+      ]
+    },
+    "sleeves.fitted/male": {
+      "triangles": [
+        894,
+        435,
+        213,
+        69,
+        26,
+        12
+      ],
+      "silhouettes": [
+        0.9988,
+        0.986,
+        0.9843,
+        0.9694,
+        0.951
+      ]
+    },
+    "sleeves.fitted/female": {
+      "triangles": [
+        900,
+        437,
+        215,
+        80,
+        31,
+        12
+      ],
+      "silhouettes": [
+        0.999,
+        0.9954,
+        0.9935,
+        0.9819,
+        0.9801
+      ]
+    },
+    "sleeves.tattered/male": {
+      "triangles": [
+        898,
+        438,
+        189,
+        84,
+        33,
+        7
+      ],
+      "silhouettes": [
+        0.9987,
+        0.9964,
+        0.9915,
+        0.9557,
+        0.9494
+      ]
+    },
+    "sleeves.tattered/female": {
+      "triangles": [
+        900,
+        434,
+        185,
+        84,
+        35,
+        11
+      ],
+      "silhouettes": [
+        0.9991,
+        0.9977,
+        0.9936,
+        0.9869,
+        0.9834
+      ]
+    },
+    "mantle/male": {
+      "triangles": [
+        1050,
+        509,
+        249,
+        96,
+        42,
+        20
+      ],
+      "silhouettes": [
+        0.9998,
+        0.9992,
+        0.997,
+        0.9901,
+        0.9833
+      ]
+    },
+    "mantle/female": {
+      "triangles": [
+        1036,
+        504,
+        244,
+        96,
+        41,
+        20
+      ],
+      "silhouettes": [
+        0.9998,
+        0.9996,
+        0.9975,
+        0.9911,
+        0.9815
+      ]
+    },
+    "mantle.tattered/male": {
+      "triangles": [
+        1590,
+        774,
+        322,
+        148,
+        24,
+        9
+      ],
+      "silhouettes": [
+        0.9993,
+        0.9972,
+        0.9952,
+        0.9831,
+        0.9828
+      ]
+    },
+    "mantle.tattered/female": {
+      "triangles": [
+        1594,
+        777,
+        381,
+        136,
+        25,
+        9
+      ],
+      "silhouettes": [
+        0.9995,
+        0.9951,
+        0.9936,
+        0.989,
+        0.9863
+      ]
+    },
+    "mantle.leaves/male": {
+      "triangles": [
+        4352,
+        2128,
+        976,
+        412,
+        77,
+        33
+      ],
+      "silhouettes": [
+        0.997,
+        0.9961,
+        0.9936,
+        0.9803,
+        0.9685
+      ]
+    },
+    "mantle.leaves/female": {
+      "triangles": [
+        4338,
+        2120,
+        972,
+        410,
+        65,
+        28
+      ],
+      "silhouettes": [
+        0.9963,
+        0.9956,
+        0.9938,
+        0.982,
+        0.9754
+      ]
+    },
+    "hood/male": {
+      "triangles": [
+        1004,
+        491,
+        237,
+        93,
+        44,
+        21
+      ],
+      "silhouettes": [
+        0.9994,
+        0.9972,
+        0.9923,
+        0.9762,
+        0.9552
+      ]
+    },
+    "hood/female": {
+      "triangles": [
+        1000,
+        487,
+        237,
+        93,
+        41,
+        19
+      ],
+      "silhouettes": [
+        0.9996,
+        0.9973,
+        0.9926,
+        0.9844,
+        0.9635
+      ]
+    },
+    "cowl/male": {
+      "triangles": [
+        1172,
+        572,
+        277,
+        109,
+        38,
+        18
+      ],
+      "silhouettes": [
+        0.9996,
+        0.9983,
+        0.9936,
+        0.9861,
+        0.965
+      ]
+    },
+    "cowl/female": {
+      "triangles": [
+        1152,
+        562,
+        274,
+        107,
+        33,
+        13
+      ],
+      "silhouettes": [
+        0.9997,
+        0.9983,
+        0.9943,
+        0.989,
+        0.9745
+      ]
+    },
+    "circlet.antler/male": {
+      "triangles": [
+        792,
+        385,
+        189,
+        74,
+        6,
+        0
+      ],
+      "silhouettes": [
+        0.9999,
+        0.9995,
+        0.998,
+        0.9967,
+        null
+      ]
+    },
+    "circlet.antler/female": {
+      "triangles": [
+        798,
+        389,
+        189,
+        72,
+        4,
+        0
+      ],
+      "silhouettes": [
+        0.9998,
+        0.9994,
+        0.9984,
+        0.9976,
+        null
+      ]
+    },
+    "jerkin/male": {
+      "triangles": [
+        1400,
+        683,
+        329,
+        126,
+        42,
+        16
+      ],
+      "silhouettes": [
+        0.9985,
+        0.996,
+        0.9853,
+        0.9606,
+        0.8948
+      ]
+    },
+    "jerkin/female": {
+      "triangles": [
+        1400,
+        681,
+        327,
+        129,
+        43,
+        17
+      ],
+      "silhouettes": [
+        0.9986,
+        0.9966,
+        0.9876,
+        0.9602,
+        0.9359
+      ]
+    },
+    "wraps.forearm/male": {
+      "triangles": [
+        1040,
+        509,
+        248,
+        38,
+        0,
+        0
+      ],
+      "silhouettes": [
+        0.9989,
+        0.9934,
+        0.991,
+        null,
+        null
+      ]
+    },
+    "wraps.forearm/female": {
+      "triangles": [
+        1032,
+        505,
+        247,
+        33,
+        0,
+        0
+      ],
+      "silhouettes": [
+        0.9993,
+        0.9952,
+        0.9941,
+        null,
+        null
+      ]
+    },
+    "cape.shoulder/male": {
+      "triangles": [
+        800,
+        392,
+        144,
+        67,
+        22,
+        8
+      ],
+      "silhouettes": [
+        0.9991,
+        0.9986,
+        0.9964,
+        0.9942,
+        0.9906
+      ]
+    },
+    "cape.shoulder/female": {
+      "triangles": [
+        800,
+        390,
+        143,
+        66,
+        21,
+        7
+      ],
+      "silhouettes": [
+        0.9996,
+        0.9994,
+        0.9983,
+        0.9968,
+        0.9903
+      ]
+    },
+    "belt/male": {
+      "triangles": [
+        656,
+        319,
+        156,
+        54,
+        8,
+        4
+      ],
+      "silhouettes": [
+        1,
+        0.9992,
+        0.9977,
+        0.9954,
+        0.9952
+      ]
+    },
+    "belt/female": {
+      "triangles": [
+        652,
+        317,
+        155,
+        61,
+        8,
+        4
+      ],
+      "silhouettes": [
+        1,
+        1,
+        0.9995,
+        0.9996,
+        0.9985
+      ]
+    },
+    "belt.sash/male": {
+      "triangles": [
+        946,
+        460,
+        225,
+        88,
+        23,
+        11
+      ],
+      "silhouettes": [
+        0.9999,
+        0.9999,
+        0.9986,
+        0.9942,
+        0.9916
+      ]
+    },
+    "belt.sash/female": {
+      "triangles": [
+        936,
+        455,
+        223,
+        87,
+        24,
+        12
+      ],
+      "silhouettes": [
+        1,
+        1,
+        0.9995,
+        0.9989,
+        0.9985
+      ]
+    },
+    "belt.rope/male": {
+      "triangles": [
+        400,
+        194,
+        96,
+        35,
+        13,
+        5
+      ],
+      "silhouettes": [
+        0.9996,
+        0.9975,
+        0.996,
+        0.9982,
+        0.9976
+      ]
+    },
+    "belt.rope/female": {
+      "triangles": [
+        398,
+        194,
+        92,
+        34,
+        10,
+        4
+      ],
+      "silhouettes": [
+        0.9999,
+        0.9995,
+        0.9993,
+        1,
+        0.9971
+      ]
+    },
+    "hat.straw/male": {
+      "triangles": [
+        700,
+        318,
+        150,
+        63,
+        25,
+        3
+      ],
+      "silhouettes": [
+        0.9994,
+        0.9984,
+        0.996,
+        0.9916,
+        0.986
+      ]
+    },
+    "hat.straw/female": {
+      "triangles": [
+        688,
+        315,
+        151,
+        64,
+        20,
+        6
+      ],
+      "silhouettes": [
+        0.9996,
+        0.9985,
+        0.9959,
+        0.9913,
+        0.987
+      ]
+    },
+    "helm.kettle/male": {
+      "triangles": [
+        900,
+        431,
+        215,
+        83,
+        33,
+        16
+      ],
+      "silhouettes": [
+        0.9994,
+        0.9982,
+        0.9977,
+        0.9936,
+        0.9874
+      ]
+    },
+    "helm.kettle/female": {
+      "triangles": [
+        900,
+        431,
+        209,
+        83,
+        33,
+        15
+      ],
+      "silhouettes": [
+        0.9997,
+        0.9988,
+        0.9969,
+        0.993,
+        0.9924
+      ]
+    },
+    "helm.ironcrest/male": {
+      "triangles": [
+        1000,
+        487,
+        233,
+        93,
+        35,
+        15
+      ],
+      "silhouettes": [
+        0.9996,
+        0.9975,
+        0.9954,
+        0.9934,
+        0.9919
+      ]
+    },
+    "helm.ironcrest/female": {
+      "triangles": [
+        1000,
+        488,
+        236,
+        90,
+        32,
+        14
+      ],
+      "silhouettes": [
+        0.9997,
+        0.9982,
+        0.9962,
+        0.9861,
+        0.9848
+      ]
+    },
+    "leather.apron/male": {
+      "triangles": [
+        2404,
+        1166,
+        541,
+        224,
+        75,
+        35
+      ],
+      "silhouettes": [
+        0.997,
+        0.9966,
+        0.995,
+        0.9953,
+        0.993
+      ]
+    },
+    "leather.apron/female": {
+      "triangles": [
+        2444,
+        1194,
+        527,
+        217,
+        71,
+        35
+      ],
+      "silhouettes": [
+        0.9992,
+        0.999,
+        0.9972,
+        0.9983,
+        0.995
+      ]
+    }
+  },
+  "compositions": [
+    {
+      "id": "ranger",
+      "label": "Ranger",
+      "figure": "male",
+      "parts": [
+        {
+          "part": "body without body.torso, body.upperarms, body.forearms, body.hips, body.thighs, body.shins, body.feet",
+          "triangles": [
+            7976,
+            3842,
+            1878,
+            592,
+            67,
+            24
+          ]
+        },
+        {
+          "part": "ranger.hood",
+          "triangles": [
+            988,
+            484,
+            236,
+            92,
+            44,
+            22
+          ]
+        },
+        {
+          "part": "ranger.tunic",
+          "triangles": [
+            1698,
+            830,
+            371,
+            156,
+            64,
+            32
+          ]
+        },
+        {
+          "part": "ranger.pauldron",
+          "triangles": [
+            700,
+            342,
+            168,
+            66,
+            30,
+            14
+          ]
+        },
+        {
+          "part": "ranger.bracers",
+          "triangles": [
+            1214,
+            593,
+            280,
+            109,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "ranger.belts",
+          "triangles": [
+            496,
+            240,
+            93,
+            42,
+            0,
+            0
+          ]
+        },
+        {
+          "part": "ranger.trousers",
+          "triangles": [
+            800,
+            392,
+            192,
+            76,
+            36,
+            18
+          ]
+        },
+        {
+          "part": "ranger.boots",
+          "triangles": [
+            2412,
+            1177,
+            576,
+            222,
+            57,
+            27
+          ]
+        }
+      ],
+      "triangles": [
+        16284,
+        7900,
+        3794,
+        1355,
+        298,
+        137
+      ]
+    },
+    {
+      "id": "class.warden",
+      "label": "Warden in plate",
+      "figure": "male",
+      "parts": [
+        {
+          "part": "body without body.torso, body.hips, body.upperarms, body.forearms, body.hands, body.thighs, body.shins, body.feet",
+          "triangles": [
+            4630,
+            2238,
+            1100,
+            398,
+            29,
+            14
+          ]
+        },
+        {
+          "part": "plate.helm",
+          "triangles": [
+            1000,
+            484,
+            238,
+            93,
+            27,
+            13
+          ]
+        },
+        {
+          "part": "plate.cuirass",
+          "triangles": [
+            2400,
+            1173,
+            575,
+            204,
+            90,
+            42
+          ]
+        },
+        {
+          "part": "tabard",
+          "triangles": [
+            1590,
+            773,
+            379,
+            148,
+            54,
+            17
+          ]
+        },
+        {
+          "part": "plate.pauldrons",
+          "triangles": [
+            798,
+            390,
+            189,
+            75,
+            29,
+            14
+          ]
+        },
+        {
+          "part": "plate.vambraces",
+          "triangles": [
+            1000,
+            488,
+            238,
+            95,
+            35,
+            11
+          ]
+        },
+        {
+          "part": "plate.gauntlets",
+          "triangles": [
+            1091,
+            527,
+            260,
+            89,
+            40,
+            20
+          ]
+        },
+        {
+          "part": "plate.legs",
+          "triangles": [
+            1800,
+            824,
+            374,
+            171,
+            72,
+            33
+          ]
+        },
+        {
+          "part": "plate.sabatons",
+          "triangles": [
+            894,
+            434,
+            212,
+            84,
+            15,
+            7
+          ]
+        }
+      ],
+      "triangles": [
+        15203,
+        7331,
+        3565,
+        1357,
+        391,
+        171
+      ]
+    },
+    {
+      "id": "resident.farmer",
+      "label": "Townsperson (Greyhaven's farmer)",
+      "figure": "male",
+      "parts": [
+        {
+          "part": "body without body.torso, body.hips, body.upperarms, body.forearms, body.thighs, body.shins, body.feet",
+          "triangles": [
+            7976,
+            3842,
+            1878,
+            592,
+            67,
+            24
+          ]
+        },
+        {
+          "part": "hat.straw",
+          "triangles": [
+            700,
+            318,
+            150,
+            63,
+            25,
+            3
+          ]
+        },
+        {
+          "part": "commoner.tunic.long",
+          "triangles": [
+            1400,
+            684,
+            255,
+            111,
+            52,
+            26
+          ]
+        },
+        {
+          "part": "belt.rope",
+          "triangles": [
+            400,
+            194,
+            96,
+            35,
+            13,
+            5
+          ]
+        },
+        {
+          "part": "peasant.trousers",
+          "triangles": [
+            896,
+            438,
+            214,
+            84,
+            40,
+            20
+          ]
+        },
+        {
+          "part": "peasant.boots",
+          "triangles": [
+            798,
+            390,
+            191,
+            75,
+            34,
+            16
+          ]
+        }
+      ],
+      "triangles": [
+        12170,
+        5866,
+        2784,
+        960,
+        231,
+        94
+      ]
+    },
+    {
+      "id": "resident.watch",
+      "label": "Townsperson (Greyhaven's watch)",
+      "figure": "male",
+      "parts": [
+        {
+          "part": "body without body.torso, body.hips, body.upperarms, body.forearms, body.thighs, body.shins, body.feet",
+          "triangles": [
+            7976,
+            3842,
+            1878,
+            592,
+            67,
+            24
+          ]
+        },
+        {
+          "part": "helm.kettle",
+          "triangles": [
+            900,
+            431,
+            215,
+            83,
+            33,
+            16
+          ]
+        },
+        {
+          "part": "jerkin",
+          "triangles": [
+            1400,
+            683,
+            329,
+            126,
+            42,
+            16
+          ]
+        },
+        {
+          "part": "plate.pauldrons",
+          "triangles": [
+            798,
+            390,
+            189,
+            75,
+            29,
+            14
+          ]
+        },
+        {
+          "part": "plate.vambraces",
+          "triangles": [
+            1000,
+            488,
+            238,
+            95,
+            35,
+            11
+          ]
+        },
+        {
+          "part": "ranger.trousers",
+          "triangles": [
+            800,
+            392,
+            192,
+            76,
+            36,
+            18
+          ]
+        },
+        {
+          "part": "ranger.boots",
+          "triangles": [
+            2412,
+            1177,
+            576,
+            222,
+            57,
+            27
+          ]
+        }
+      ],
+      "triangles": [
+        15286,
+        7403,
+        3617,
+        1269,
+        299,
+        126
+      ]
+    },
+    {
+      "id": "resident.smith",
+      "label": "Townsperson (Greyhaven's smith)",
+      "figure": "male",
+      "parts": [
+        {
+          "part": "body without body.torso, body.upperarms, body.forearms, body.hips, body.thighs, body.feet",
+          "triangles": [
+            9086,
+            4374,
+            2136,
+            724,
+            113,
+            47
+          ]
+        },
+        {
+          "part": "commoner.shirt",
+          "triangles": [
+            1200,
+            587,
+            287,
+            68,
+            30,
+            12
+          ]
+        },
+        {
+          "part": "leather.apron",
+          "triangles": [
+            2404,
+            1166,
+            541,
+            224,
+            75,
+            35
+          ]
+        },
+        {
+          "part": "ranger.trousers",
+          "triangles": [
+            800,
+            392,
+            192,
+            76,
+            36,
+            18
+          ]
+        },
+        {
+          "part": "footwear.ankleboots",
+          "triangles": [
+            1022,
+            497,
+            242,
+            96,
+            5,
+            1
+          ]
+        }
+      ],
+      "triangles": [
+        14512,
+        7016,
+        3398,
+        1188,
+        259,
+        113
+      ]
+    }
+  ]
+}

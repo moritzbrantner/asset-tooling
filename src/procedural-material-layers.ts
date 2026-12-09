@@ -11,13 +11,14 @@
 // a recipe gives the same bytes in Bun and in the playground page. Saved mask guides (#140) arrive already verified; the
 // headless build loads them (scripts/build-procedural-material.ts, `loadMaterialRecipeGuides`).
 import {
-  MATERIAL_FAMILY_SPECS, fbm, generateMaterial, hash3, neutralShading, normalizeMaterialPreset, worley,
+  MATERIAL_FAMILY_SPECS, PROCEDURAL_MATERIALS_GENERATOR, cellBits, fbm, generateMaterial, neutralShading, normalizeMaterialPreset, worley,
   type MaterialMaps, type MaterialPreset,
 } from "./procedural-materials.ts";
+import { deriveKey } from "./hash-kernels.ts";
 
 export const PROCEDURAL_MATERIAL_RECIPE_SCHEMA = "procedural-material-recipe-v1";
-/** Bump when the composition of an unchanged recipe (masks or blending) changes its output. */
-export const PROCEDURAL_MATERIAL_LAYERS_VERSION = 1;
+/** Bump when the composition of an unchanged recipe (masks or blending) changes its output. 2: hash-kernels v1 mask seeds (#952). */
+export const PROCEDURAL_MATERIAL_LAYERS_VERSION = 2;
 export const MAX_RECIPE_LAYERS = 8;
 export const MAX_MASK_TERMS = 6;
 /** The only space a material mask guide may declare: one material tile, columns along u, rows down v, wrapping. */
@@ -306,12 +307,11 @@ function decode(maps: MaterialMaps): Stack {
   return s;
 }
 
-/** A 32-bit FNV-1a hash of a layer id, so a layer's masks keep their pattern when layers are added or reordered. */
-function idHash(id: string) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < id.length; i += 1) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
-  return h >>> 0;
-}
+/**
+ * A layer's stream: the low word of `deriveKey(recipe seed, "asset-tooling/procedural-materials/layers", layer id)`
+ * (#952), so a layer's masks keep their pattern when layers are added or reordered.
+ */
+const layerStream = (seed: number, id: string) => Number(deriveKey(BigInt(seed >>> 0), `${PROCEDURAL_MATERIALS_GENERATOR}/layers`, id) & 0xffffffffn);
 
 /** A tent-weighted mean over `radius` texels: two wrapped box means of half the radius, so blurred masks have no square ends. */
 function smoothMean(field: Float64Array, size: number, radius: number): Float64Array {
@@ -352,16 +352,17 @@ function sampleGuide(guide: MaterialGuide, data: LoadedMaterialGuide, u: number,
 /** A layer's mask (0..1, before opacity) over the stack as the layers below left it. */
 function layerMask(layer: RecipeLayer, recipe: MaterialRecipe, stack: Stack, guides: Record<string, LoadedMaterialGuide>, ox: number, oy: number): Float64Array {
   const size = stack.size, count = size * size, mpt = recipe.base.metresPerTile, out = new Float64Array(count);
-  const layerSeed = hash3(idHash(layer.id), 0, recipe.base.seed >>> 0);
+  const stream = layerStream(recipe.base.seed, layer.id);
   layer.mask.forEach((term, t) => {
-    const seed = (hash3(layerSeed, t + 1, (term.seed ?? 0) + 0x51ed) & 0x3fffffff);
+    // The term's own stream: the top 30 bits of pcg3d(term index, term seed, layer stream).
+    const seed = cellBits(t + 1, term.seed ?? 0, stream) >>> 2;
     let raw: (i: number, u: number, v: number) => number;
     if (term.source === "constant") { const value = term.value!; raw = () => value; }
     else if (term.source === "noise" || term.source === "cells") {
       // Features across v; `stretch` times longer along u. Whole numbers per tile, so the mask tiles.
       const fy = featuresPerTile(mpt, term.scaleMetres!), fx = Math.max(1, Math.round(fy / term.stretch!));
       if (term.source === "noise") { const oct = term.octaves!; raw = (_, u, v) => clamp01(.5 + .5 * fbm(u, v, fx, fy, oct, seed)); }
-      else raw = (_, u, v) => (worley(u, v, fx, fy, .9, seed).id & 0xffff) / 65535;
+      else raw = (_, u, v) => (worley(u, v, fx, fy, .9, seed).id >>> 16) / 65535;
     } else if (term.source === "height") {
       const field = term.radiusMetres === undefined ? stack.h : smoothMean(stack.h, size, Math.round(term.radiusMetres / mpt * size));
       raw = (i) => field[i]!;

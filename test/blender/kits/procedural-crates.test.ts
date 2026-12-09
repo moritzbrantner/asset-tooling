@@ -1,7 +1,7 @@
 // Pilot: procedural wood on settlement crates (docs/procedural-materials.md#pilot-settlement-crates). The opt-in
 // `procedural-wood` variant swaps only the wood and timber images of the settlement-props GLBs, keeps triangles,
 // UVs, samplers and the timber tint, and rebuilds to the same bytes; the crates' plank faces are laid to whole boards. The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -18,7 +18,7 @@ test("the pilot presets are 1 m wood tiles at the kit's 512 px per metre", async
 });
 
 test("the procedural-wood variant swaps only the crates' wood images and rebuilds to the same bytes", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
 }, async () => {
   const dirs = [await mkdtemp(path.join(os.tmpdir(), "procedural-crates-")), await mkdtemp(path.join(os.tmpdir(), "procedural-crates-"))];
   try {

@@ -1,0 +1,201 @@
+{
+  "levels": [
+    {
+      "level": 1,
+      "pixelAtSwitchM": 0.012953,
+      "poses": [
+        {
+          "clip": "Idle_Loop",
+          "maxM": 0.012035,
+          "maxPx": 0.93,
+          "meanM": 0.001047,
+          "pose": "idle",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.012035,
+              "meanM": 0.001047
+            }
+          },
+          "timeSeconds": 0.625,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Walk_Loop",
+          "maxM": 0.009641,
+          "maxPx": 0.74,
+          "meanM": 0.00114,
+          "pose": "walk",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.009641,
+              "meanM": 0.00114
+            }
+          },
+          "timeSeconds": 0.3333,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Run_Fwd_Loop",
+          "maxM": 0.024248,
+          "maxPx": 1.87,
+          "meanM": 0.001518,
+          "pose": "run",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.024248,
+              "meanM": 0.001518
+            }
+          },
+          "timeSeconds": 0.15,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.012511,
+          "maxPx": 0.97,
+          "meanM": 0.001148,
+          "pose": "strike",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.012511,
+              "meanM": 0.001148
+            }
+          },
+          "timeSeconds": 0.25,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.01554,
+          "maxPx": 1.2,
+          "meanM": 0.001259,
+          "pose": "contact",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.01554,
+              "meanM": 0.001259
+            }
+          },
+          "timeSeconds": 0.4167,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Bow_Aim_Loop",
+          "maxM": 0.008913,
+          "maxPx": 0.69,
+          "meanM": 0.000974,
+          "pose": "bow-aim",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.008913,
+              "meanM": 0.000974
+            }
+          },
+          "timeSeconds": 1.25,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        }
+      ],
+      "switchDistanceM": 15
+    },
+    {
+      "level": 2,
+      "pixelAtSwitchM": 0.030224,
+      "poses": [
+        {
+          "clip": "Idle_Loop",
+          "maxM": 0.032605,
+          "maxPx": 1.08,
+          "meanM": 0.005618,
+          "pose": "idle",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.032605,
+              "meanM": 0.005618
+            }
+          },
+          "timeSeconds": 0.625,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Walk_Loop",
+          "maxM": 0.033282,
+          "maxPx": 1.1,
+          "meanM": 0.006374,
+          "pose": "walk",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.033282,
+              "meanM": 0.006374
+            }
+          },
+          "timeSeconds": 0.3333,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Run_Fwd_Loop",
+          "maxM": 0.047142,
+          "maxPx": 1.56,
+          "meanM": 0.007066,
+          "pose": "run",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.047142,
+              "meanM": 0.007066
+            }
+          },
+          "timeSeconds": 0.15,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.031777,
+          "maxPx": 1.05,
+          "meanM": 0.006027,
+          "pose": "strike",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.031777,
+              "meanM": 0.006027
+            }
+          },
+          "timeSeconds": 0.25,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Sword_Regular_A",
+          "maxM": 0.031528,
+          "maxPx": 1.04,
+          "meanM": 0.006324,
+          "pose": "contact",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.031528,
+              "meanM": 0.006324
+            }
+          },
+          "timeSeconds": 0.4167,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        },
+        {
+          "clip": "Bow_Aim_Loop",
+          "maxM": 0.032812,
+          "maxPx": 1.09,
+          "meanM": 0.005554,
+          "pose": "bow-aim",
+          "primitives": {
+            "trousers/Male_Ranger_Legs#0": {
+              "maxM": 0.032812,
+              "meanM": 0.005554
+            }
+          },
+          "timeSeconds": 1.25,
+          "worstPrimitive": "trousers/Male_Ranger_Legs#0"
+        }
+      ],
+      "switchDistanceM": 35
+    }
+  ],
+  "method": "Each LOD0 vertex of the part, skinned into the pose, to the nearest triangle of the part's level in the same pose (the levels share LOD0's vertices). Distances capped at 5 cm; pixels on the 50° camera at 1080p at the level's switch distance.",
+  "part": "humanoid-clothing.ranger.trousers.male",
+  "schema": "asset-tooling-pose-deformation-v1"
+}

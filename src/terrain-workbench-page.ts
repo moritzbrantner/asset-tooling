@@ -116,7 +116,7 @@ export function renderTerrainWorkbenchHtml(): string {
 </head>
 <body>
 <main id="stage">
-  <nav><a href="../../">Asset gallery</a><a href="../texture/">Texture workbench</a><strong>Terrain workbench</strong></nav>
+  <nav><a href="../../">Asset gallery</a><a href="../materials/">Material Studio</a><strong>Terrain workbench</strong></nav>
   <div class="toolbar" role="toolbar" aria-label="Preview">
     <span id="view-buttons" class="row"></span>
     <button type="button" id="overlay" title="Key D">Detail</button>

@@ -8,6 +8,9 @@ frame, node names and materials, so a consumer swaps the level in place. ``argum
 * ``thin`` (trees and bushes, LOD1): the bark is decimated to ``barkRatio``; the opaque core stays; a seeded ``keep``
   share of the leaf cards stays, each grown about its centre by ``1 / sqrt(keep)`` (times ``grow``) so the crown keeps
   its coverage, silhouette and colour. Each kept card keeps its bent normals, UVs and COLOR_0.
+* ``cards`` (trees, between LOD1 and the far shells, asset-tooling#999): ``thin`` with fewer, larger cards over the
+  core decimated to at most ``coreTriangles``; bark wholly inside that core is removed and the rest decimated to
+  ``barkRatio``. With ``thin``'s seed and a smaller ``keep`` its cards are a subset of ``thin``'s.
 * ``hull`` (broadleaf and bushes, LOD2): the cards and core are replaced by one opaque clump hull: the core pushed out along its
   normals to where the cards sit (``inflate`` times their median offset, so the clump lobes stay), fitted band by
   band to the cards' ``fit``-quantile reach around the crown axis and decimated to at most ``hullTriangles``.
@@ -37,6 +40,7 @@ RECIPE = "nature-lod-v1"
 METHODS = {
     "decimate": {"ratio"},
     "thin": {"seed", "keep", "grow", "barkRatio"},
+    "cards": {"seed", "keep", "grow", "coreTriangles", "barkRatio"},
     "hull": {"inflate", "fit", "hullTriangles", "neighbours", "coreShare", "gain", "underside", "barkRatio"},
     "envelope": {"bands", "sectors", "fit", "neighbours", "coreShare", "gain", "underside", "barkRatio"},
 }
@@ -54,6 +58,8 @@ def validate(p, inputs):
     for name in ("ratio", "keep", "barkRatio"):
         if name in p and not (type(p[name]) in (int, float) and 0.01 <= p[name] <= 1):
             raise ValueError(f"nature lod {name} must be in 0.01..1")
+    if "coreTriangles" in p and not (type(p["coreTriangles"]) is int and p["coreTriangles"] >= 12):
+        raise ValueError("nature lod coreTriangles must be a whole number of at least 12")
     if set(inputs) != {"source"}:
         raise ValueError("nature lod takes exactly the declared input source")
 
@@ -200,6 +206,20 @@ def inside(bvh, point):
     """Whether ``point`` is inside the closed mesh behind ``bvh``: the nearest face faces away from it."""
     location, normal, _index, _distance = bvh.find_nearest(point)
     return location is not None and (point - location).dot(normal) < 0
+
+
+def drop_hidden(bark, shell):
+    """Bark wholly inside the closed ``shell`` is never seen: drop it before the collapse."""
+    bm = bmesh.new()
+    bm.from_mesh(shell.data)
+    bvh = BVHTree.FromBMesh(bm)
+    bm.free()
+    bm = bmesh.new()
+    bm.from_mesh(bark.data)
+    hidden = [f for f in bm.faces if all(inside(bvh, v.co) for v in f.verts)]
+    bmesh.ops.delete(bm, geom=hidden, context="FACES")
+    bm.to_mesh(bark.data)
+    bm.free()
 
 
 FIT_BANDS = 24
@@ -359,11 +379,18 @@ def generate(output_path, arguments, inputs):
             raise ValueError("nature lod barkRatio is given exactly when the member has bark (bushes have none)")
         cards = read_cards(cards_obj)
         observations["cardsBefore"] = len(cards)
-        if p["method"] == "thin":
+        if p["method"] in ("thin", "cards"):
             rng = random.Random(p["seed"])
             kept = [card for card in cards if rng.random() < p["keep"]]
             write_cards(cards_obj, kept, p["grow"] / math.sqrt(p["keep"]))
             observations["cardsAfter"] = len(kept)
+            if p["method"] == "cards":
+                # A reduced core under the cards, and no bark it hides.
+                weld(core)
+                decimate(core, min(1.0, p["coreTriangles"] / max(1, triangles(core))))
+                observations["coreTriangles"] = triangles(core)
+                if bark:
+                    drop_hidden(bark, core)
             keep = [core, cards_obj]
         else:
             grey = card_grey(cards_obj)
@@ -374,17 +401,7 @@ def generate(output_path, arguments, inputs):
             observations["cardGrey"] = round(grey, 4)
             observations["hullTriangles"] = triangles(shell)
             if bark:
-                # Bark wholly inside the hull is never seen: drop it before the collapse.
-                bm = bmesh.new()
-                bm.from_mesh(shell.data)
-                bvh = BVHTree.FromBMesh(bm)
-                bm.free()
-                bm = bmesh.new()
-                bm.from_mesh(bark.data)
-                hidden = [f for f in bm.faces if all(inside(bvh, v.co) for v in f.verts)]
-                bmesh.ops.delete(bm, geom=hidden, context="FACES")
-                bm.to_mesh(bark.data)
-                bm.free()
+                drop_hidden(bark, shell)
             for gone in (cards_obj, core):
                 bpy.data.objects.remove(gone)
             keep = [shell]

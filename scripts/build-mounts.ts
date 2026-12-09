@@ -1,5 +1,5 @@
 // Greyhaven mounts (#769, docs/mounts.md): the tacked riding horse with its sockets and riding gaits.
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-mounts.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-mounts.ts --out <directory>
 // One external.blender.script@1 run of adapters/blender/mounts.py over the hash-pinned CC0 Quaternius Horse.glb
 // (imported offline from hydrated LFS storage), checked through scene.import.gltf@2 and exported as a
 // gltf-resources-v1 bundle packed to <directory>/greyhaven.mounts.tar, next to the measured
@@ -185,7 +185,7 @@ export async function buildMounts({ outDir, log = () => {} }: { outDir: string; 
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-mounts.ts --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-mounts.ts --out <directory>");
     process.exit(2);
   }
   try {

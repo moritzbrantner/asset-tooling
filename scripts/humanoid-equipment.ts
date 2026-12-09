@@ -12,6 +12,8 @@ import { canonicalJson } from "../src/canonical.js";
 import { HEADWEAR_CONTRACT, HEADWEAR_HIDES, HEADWEAR_PRESETS, createHeadwearAssetSpec, readHeadwearRecipeSource, type HeadwearPiece } from "../src/headwear-recipes.js";
 import { HUMANOID_ITEM_LOD_METRIC, createHumanoidItemDescriptor, type HumanoidItemDescriptor, type HumanoidItemLods } from "../src/humanoid-sockets.js";
 import { generateAsset } from "../src/index.js";
+import { KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, checkLodChain, lodChain, type LodChain, type LodLevelName } from "../src/kit-lod-policy.js";
+import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import { LOD_LEVELS } from "../src/lod-recipe.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
 import { WEAPON_LOD_PRESETS, WEAPON_LOD_SCREEN_SIZES, WEAPON_PRESETS, WEAPON_ROLES, createWeaponAssetSpec, readWeaponRecipeSource, type ThrowablePiece, type WeaponParameters, type WeaponPiece } from "../src/weapon-recipes.js";
@@ -240,6 +242,84 @@ async function buildHeldItem(root: string, item: string) {
   return { asset: single(await cachedImport(root, { inputs: { source: glb }, parameters: { policy: POLICY } })), observations };
 }
 
+/**
+ * #969: the provisional pieces players hold in every fight, rebuilt with painted textures (base colour, metallic-roughness
+ * and normal maps in one atlas per item) and a kit LOD chain by `textured_equipment.py`. Each keeps its key, roles,
+ * frames, node name and size, so it replaces its factor-only build in place: the tome (weapon recipe), the arrow (archery
+ * recipe) and the class two-handers and leaf spear (held-items recipe).
+ */
+export const TEXTURED_EQUIPMENT: Readonly<Record<string, string>> = Object.freeze({
+  "equipment.book.tome": "book.tome", "equipment.arrow": "arrow", "equipment.warhammer.maul": "warhammer.maul",
+  "equipment.spear.leaf": "spear.leaf", "equipment.sword.great": "sword.great", "equipment.axe.great": "axe.great",
+  "equipment.hammer.great": "hammer.great",
+});
+/** #969: a textured item's levels (the recipe's `level` 0 to 3) and their variants. */
+export const TEXTURED_LOD_LEVELS: readonly { level: LodLevelName; variant: string }[] = [
+  { level: "lod0", variant: DEFAULT_VARIANT }, { level: "lod1", variant: "lod1" }, { level: "lod2", variant: "lod2" }, { level: "lod3", variant: "lod3" },
+];
+/**
+ * #969: where lod0, lod1 and lod2 end, as the bounding sphere's projected diameter over the viewport height on the high
+ * tier, so a small tome switches nearer than a long spear. A chain stops at its first level of at most 64 triangles.
+ */
+export const TEXTURED_LOD_SWITCHES = [0.12, 0.08, 0.07] as const;
+/** #969: the per-item attachment carrying the kit LOD policy and the item's chain (docs/levels-of-detail.md#descriptor-format). */
+export const ITEM_LOD_CHAIN_ATTACHMENT = "kit-lod-chain";
+
+type TexturedObservations = HeldObservations & { level: number; texelDensity: number; textures: Record<string, [number, number]> };
+
+/** Generate one level of a textured item through the pinned Blender backend (ASSET_TOOLING_BLENDER) and import it. */
+async function generateTextured(root: string, item: string, level: number) {
+  const source = await readBlenderRecipeSource("textured_equipment.py");
+  const label = level ? `${item}.lod${level}` : item;
+  const workspace = path.join(root, "textured", label);
+  await mkdir(workspace, { recursive: true });
+  await writeFile(path.join(workspace, "textured_equipment.py"), source.bytes);
+  const spec = blenderScriptSpec({ assetId: `textured.${label}`, inputs: { script: { path: "textured_equipment.py", sha256: source.sha256 } },
+    blenderVersion: source.blenderVersion, arguments: { schemaVersion: 1, item, level }, output: "item.glb" });
+  const specPath = path.join(workspace, "asset.json");
+  await writeFile(specPath, `${canonicalJson(spec)}\n`);
+  const generated = await generateAsset(specPath);
+  const observations = generated.receipt.observations.script as TexturedObservations;
+  const bytes = new Uint8Array(await readFile(path.join(workspace, "item.glb")));
+  const glb = (await storeAssetObject(root, { bytes, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
+  return { asset: single(await cachedImport(root, { inputs: { source: glb }, parameters: { policy: POLICY } })), observations, bytes };
+}
+
+/** A textured item's `humanoid-item` `lods`, in the #457 format, from its measured chain. */
+export function texturedItemLods(chain: LodChain): HumanoidItemLods {
+  const round = (value: number) => Math.round(value * 1e4) / 1e4 + 0;
+  return {
+    boundingSphere: { center: chain.boundingSphere.center.map(round) as [number, number, number], radius: round(chain.boundingSphere.radius) },
+    levels: chain.levels.map(({ variant, triangles, minScreenSize, referenceMaxDistance }) => ({ variant, triangles, minScreenSize, referenceMaxDistance })),
+  };
+}
+
+/**
+ * #969: every level of a textured item, its chain measured (silhouettes at each switch) and checked against the kit LOD
+ * policy, and its `humanoid-item` descriptor with the levels. The levels run through `pool`.
+ */
+export async function buildTexturedItem(root: string, key: string, item: string, pool: <T>(task: () => Promise<T>) => Promise<T>) {
+  const built = await Promise.all(TEXTURED_LOD_LEVELS.map((_level, index) => pool(() => generateTextured(root, item, index))));
+  const stop = built.findIndex(({ observations }) => observations.triangleCount <= LOD_IRREDUCIBLE_TRIANGLES);
+  const levels = stop < 0 ? built : built.slice(0, stop + 1);
+  const first = levels[0]!.observations;
+  const radius = Math.hypot(...[0, 1, 2].map((axis) => first.bounds.max[axis]! - first.bounds.min[axis]!)) / 2;
+  const tan = Math.tan((KIT_LOD_POLICY.referenceFovYDegrees / 2) * Math.PI / 180);
+  const unmeasured = lodChain({ bounds: first.bounds, coverage: "solid",
+    levels: levels.map(({ observations }, index) => ({ ...TEXTURED_LOD_LEVELS[index]!, triangles: observations.triangleCount,
+      distance: index < levels.length - 1 ? Number((radius / (TEXTURED_LOD_SWITCHES[index]! * tan)).toFixed(1)) : null })) });
+  const glbs = Object.fromEntries(levels.map(({ bytes }, index) => [TEXTURED_LOD_LEVELS[index]!.variant, bytes]));
+  const measured = await pool(() => measureLodSilhouettes(unmeasured, glbs, { workspace: path.join(root, "textured", `${item}-silhouette`), assetId: key }));
+  const problems = checkLodChain(measured.chain, { impostor: "forbidden" });
+  if (problems.length) throw new Error(`${key}: the LOD chain misses the policy (docs/levels-of-detail.md#kit-lod-policy):\n${problems.join("\n")}`);
+  const descriptor = createHumanoidItemDescriptor({
+    item: key, roles: first.roles,
+    frames: heldItemDescriptor(key, first).frames, lodSelection: RANGER_ITEM_LOD_SELECTION, lods: texturedItemLods(measured.chain),
+  });
+  return { levels: levels.map(({ asset, observations }, index) => ({ variant: TEXTURED_LOD_LEVELS[index]!.variant, asset, observations })),
+    descriptor, chain: measured.chain };
+}
+
 /** Each equipment entry's `humanoid-item-v2` attachment (#264): its role and its `grip` frame. */
 export const RANGER_ITEM_ATTACHMENT = "humanoid-item";
 /** Every recipe GLB's origin is its grip frame, so `grip` is the identity in the item's scene frame. */
@@ -337,8 +417,9 @@ export type EquipmentItems = { selections: Json[]; assets: AssetRef[]; attachmen
 /**
  * Build every equipment item in its declared order: the weapons, the archery pieces, the headwear when `headwear` is
  * set (male figures only), then the throwables with their `lod1` and `lod2` variants. The Blender steps run through
- * `pool` (#427). `resize` brings an item's textures to game resolution; the recipes ship none, so it is the identity
- * unless the caller records its resizes.
+ * `pool` (#427). `resize` brings an item's textures to game resolution; it is the identity unless the caller records its
+ * resizes. #969's textured items (`TEXTURED_EQUIPMENT`) take their factor-only builds' places with their levels as
+ * further variants; their atlases are already at game resolution, so `resize` leaves them alone.
  */
 export async function buildEquipmentItems(root: string, { headwear, pool, log, resize = async (_key, asset) => asset }: {
   headwear: boolean; pool: <T>(task: () => Promise<T>) => Promise<T>; log: (line: string) => void;
@@ -366,11 +447,29 @@ export async function buildEquipmentItems(root: string, { headwear, pool, log, r
       return buildHeadwear(root, piece);
     } })),
   ];
+  // #969: the textured items build their levels and chains alongside, and take their factor-only builds' places.
+  const texturing = Object.fromEntries(Object.entries(TEXTURED_EQUIPMENT).map(([key, item]) => {
+    log(`generate ${item} lod0-lod3 (external.blender.script@1 textured-equipment recipe, scene.import.gltf@2) and its LOD chain`);
+    return [key, buildTexturedItem(root, key, item, pool)];
+  }));
+  const selectTextured = async (key: string) => {
+    const { levels, descriptor, chain } = await texturing[key]!;
+    out.items[key] = levels[0]!.asset;
+    out.selections.push({ key, variant: DEFAULT_VARIANT, attachments: [{ name: RANGER_ITEM_ATTACHMENT }, { name: ITEM_LOD_CHAIN_ATTACHMENT }] });
+    out.assets.push(levels[0]!.asset);
+    for (const [kind, value] of [[RANGER_ITEM_ATTACHMENT, descriptor], [ITEM_LOD_CHAIN_ATTACHMENT, { lodPolicy: KIT_LOD_POLICY, assets: [{ key, lodChain: chain }] }]] as const) {
+      out.attachments.push((await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(value)}\n`), kind, mediaType: "application/json" })).asset);
+    }
+    for (const { variant, asset } of levels.slice(1)) {
+      out.selections.push({ key, variant });
+      out.assets.push(asset);
+    }
+  };
   const throwing = RANGER_THROWABLES.map(({ piece }) => pool(() => {
     log(`generate ${piece} and its lod1/lod2 (external.blender.script@1 weapon recipe, scene.import.gltf@2)`);
     return buildThrowable(root, piece);
   }));
-  const holding = RANGER_HELD_ITEMS.map(({ item }) => pool(() => {
+  const holding = RANGER_HELD_ITEMS.map(({ key, item }) => TEXTURED_EQUIPMENT[key] ? undefined : pool(() => {
     log(`generate ${item} (external.blender.script@1 held-items recipe, scene.import.gltf@2)`);
     return buildHeldItem(root, item);
   }));
@@ -378,8 +477,12 @@ export async function buildEquipmentItems(root: string, { headwear, pool, log, r
     log(`generate ${item} (external.blender.script@1 held-items recipe, scene.import.gltf@2)`);
     return buildHeldItem(root, item);
   })));
-  const built = await Promise.all(items.map((item) => pool(item.build)));
+  const built = await Promise.all(items.map((item) => TEXTURED_EQUIPMENT[item.key] ? undefined : pool(item.build)));
   for (const [index, { key, role, resize: resized }] of items.entries()) {
+    if (TEXTURED_EQUIPMENT[key]) {
+      await selectTextured(key);
+      continue;
+    }
     out.items[key] = built[index]!;
     await selectItem(key, role, resized ? await resize(key, out.items[key]!) : out.items[key]!);
   }
@@ -395,6 +498,10 @@ export async function buildEquipmentItems(root: string, { headwear, pool, log, r
   }
   // #661: the held items follow every earlier entry, so those keep their order.
   for (const [index, { key }] of RANGER_HELD_ITEMS.entries()) {
+    if (TEXTURED_EQUIPMENT[key]) {
+      await selectTextured(key);
+      continue;
+    }
     const { asset, observations } = await holding[index]!;
     out.items[key] = asset;
     await selectItem(key, observations.roles[0]!, asset, undefined, heldItemDescriptor(key, observations));

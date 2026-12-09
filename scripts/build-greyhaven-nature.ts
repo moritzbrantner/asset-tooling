@@ -20,6 +20,8 @@ import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { sha256Bytes } from "../src/hash.js";
 import { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { ktx2Assets, takeKitTextureMode } from "../src/kit-bundle.js";
+import { checkLodChain, KIT_LOD_POLICY, lodChain } from "../src/kit-lod-policy.js";
+import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const ARCHIVE = "quaternius.stylized-nature-megakit-standard";
@@ -90,6 +92,8 @@ export const NATURE_LOD_VARIANTS = ["lod1", "lod2"] as const;
 export const NATURE_LOD_DISTANCES = { tree: [90, 300], rock: [60, 180], bush: [60, 180] } as const;
 /** Each descriptor entry carries its level-of-detail chain under this field. */
 export const NATURE_LODS = "lods";
+/** ... and its kit-lod-chain-v1 chain, every level with its tiers and silhouette, under this one (#960). */
+export const NATURE_LOD_CHAIN = "lodChain";
 export const NATURE_LOD_METRIC = "projected-bounding-sphere-height-fraction";
 /** The vertical field of view (degrees) the descriptor's convenience switch distances are computed for. */
 export const NATURE_LOD_REFERENCE_FOV_Y = 60;
@@ -106,7 +110,36 @@ export const NATURE_LOD_RECIPES = {
   bush: [{ method: "thin", seed: 449, keep: 0.3, grow: 0.7 },
     { method: "hull", inflate: 2.2, fit: 0.95, hullTriangles: 120, neighbours: 8, coreShare: 0.3, gain: 1.1, underside: 0.75 }],
 } as const;
-/** Rock levels halve LOD0's baked maps per level (512 px, then 256 px); tree and bush levels share LOD0's images. */
+/**
+ * The kit-lod-chain-v1 chain (#960, src/kit-lod-policy.ts): the descriptor's `lods` keep LOD0, lod1 and lod2 for
+ * existing consumers; each entry's `lodChain` adds `lod3` for every member and an `impostor` for the trees and bushes.
+ */
+export const NATURE_CHAIN_VARIANTS = ["lod3", "impostor"] as const;
+/** nature_lod.py arguments for lod3: coarser versions of each family's lod2. */
+export const NATURE_LOD3_RECIPES = {
+  broadleaf: { ...NATURE_LOD_RECIPES.broadleaf[1], hullTriangles: 260, barkRatio: 0.04 },
+  conifer: { ...NATURE_LOD_RECIPES.conifer[1], bands: 16, sectors: 8, barkRatio: 0.06 },
+  rock: { method: "decimate", ratio: 0.04 },
+  bush: { ...NATURE_LOD_RECIPES.bush[1], hullTriangles: 48 },
+} as const;
+/**
+ * The trees' leaf-card level between lod1 and the far shells (#999): nature_lod.py's `cards`, about 1,000 triangles of
+ * fewer, larger cards (a subset of lod1's, by the same seed) over a reduced core. It is the chain's `lod2` for the
+ * trees; the card-free shell stays variant `lod2` in the descriptor's `lods` for consumers that read those.
+ */
+export const NATURE_TREE_CARDS_VARIANT = "cards";
+export const NATURE_TREE_CARDS_RECIPES = {
+  broadleaf: { ...TREE_LOD1, method: "cards", keep: 0.25, grow: 0.9, coreTriangles: 200, barkRatio: 0.08 },
+  conifer: { ...TREE_LOD1, method: "cards", keep: 0.11, grow: 0.8, coreTriangles: 250, barkRatio: 0.15 },
+} as const;
+/** adapters/blender/lod_impostor.py arguments: four crossed planes, a 2 x 2 atlas of `cell` px views. */
+export const NATURE_IMPOSTORS = {
+  tree: { planes: 4, cell: 256, samples: 16, dilate: 8, crown: 0.6, material: "Impostor" },
+  bush: { planes: 4, cell: 128, samples: 16, dilate: 8, crown: 0.4, material: "Impostor" },
+} as const;
+/** Where each chain level ends, in metres at the reference FOV on the high tier; the last level has none. */
+export const NATURE_CHAIN_DISTANCES = { tree: [90, 300, 450, 650], rock: [60, 180, 360], bush: [60, 180, 240, 320] } as const;
+/** Rock levels halve LOD0's baked maps per level (512 px, 256 px, then 128 px); tree and bush levels share LOD0's images. */
 function lodTexturePolicy(family: "tree" | "rock" | "bush", level: number) {
   if (family !== "rock") return NATURE_TEXTURE_POLICY;
   const scale = 2 ** (level + 1);
@@ -230,7 +263,47 @@ export async function buildGreyhavenNature(outDir: string, log: (message: string
       }));
       lods.push({ variant, asset: resized, triangles: await trianglesOf(resized), provenance: { recipe: "adapters/blender/nature_lod.py", lod: level } });
     }
-    built.push({ entry, asset, bounds, triangles: await trianglesOf(asset), lods, collisionProxy, provenance: { ...provenance, placed } });
+    // #960: lod3 from the same recipe, and an impostor for the vegetation, both from the placed, resized LOD0.
+    const extra = [];
+    // #999: the trees' leaf-card level takes the chain's lod2 place from the card-free shell.
+    const chainLods = lods.map((lod, index) => ({ level: (["lod1", "lod2"] as const)[index]!, ...lod }));
+    if (entry.family === "tree") {
+      const variant = NATURE_TREE_CARDS_VARIANT;
+      const cards = await runRecipe(entry.key, "nature_lod.py", `${entry.shape}-${variant}`, `${variant}.glb`,
+        { schemaVersion: 1, ...NATURE_TREE_CARDS_RECIPES[entry.shape as "broadleaf" | "conifer"] }, {}, asset);
+      const resized = single(await executeGltfTextureResizeOperation(root, {
+        inputs: { source: cards.asset }, parameters: { ...lodTexturePolicy(entry.family, 1), policy: POLICY },
+      }));
+      const level = { level: "lod2" as const, variant, asset: resized, triangles: await trianglesOf(resized), provenance: { recipe: "adapters/blender/nature_lod.py", lod: cards } };
+      extra.push(level);
+      chainLods[1] = level;
+    }
+    const lod3 = await runRecipe(entry.key, "nature_lod.py", `${entry.shape}-lod3`, "lod3.glb",
+      { schemaVersion: 1, ...NATURE_LOD3_RECIPES[entry.family === "tree" ? entry.shape as "broadleaf" | "conifer" : entry.family] }, {}, asset);
+    const lod3Resized = single(await executeGltfTextureResizeOperation(root, {
+      inputs: { source: lod3.asset }, parameters: { ...lodTexturePolicy(entry.family, 2), policy: POLICY },
+    }));
+    extra.push({ level: "lod3" as const, variant: "lod3", asset: lod3Resized, triangles: await trianglesOf(lod3Resized), provenance: { recipe: "adapters/blender/nature_lod.py", lod: lod3 } });
+    if (entry.family !== "rock") {
+      const impostor = await runRecipe(entry.key, "lod_impostor.py", `${entry.shape}-impostor`, "impostor.glb",
+        { schemaVersion: 1, ...NATURE_IMPOSTORS[entry.family] }, {}, asset);
+      extra.push({ level: "impostor" as const, variant: "impostor", asset: impostor.asset, triangles: await trianglesOf(impostor.asset), provenance: { recipe: "adapters/blender/lod_impostor.py", lod: impostor } });
+    }
+    const levels = [{ level: "lod0" as const, variant: "default", asset, triangles: await trianglesOf(asset) },
+      ...chainLods, ...extra.filter((level) => level.level !== "lod2")];
+    const distances: readonly number[] = NATURE_CHAIN_DISTANCES[entry.family];
+    const unmeasured = lodChain({
+      bounds, coverage: entry.family === "rock" ? "solid" : "cutout",
+      levels: levels.map(({ level, variant, triangles }, index) => ({ level, variant, triangles, distance: distances[index] ?? null })),
+    });
+    const glbs = Object.fromEntries(await Promise.all(levels.map(async ({ variant, asset: level }) => [variant, new Uint8Array(await resolveAssetObject(root, level))] as const)));
+    const measured = await measureLodSilhouettes(unmeasured, glbs, { workspace: path.join(root, `${entry.shape}-silhouette`), assetId: entry.key });
+    const problems = checkLodChain(measured.chain, { impostor: entry.family === "rock" ? "forbidden" : "required" });
+    if (problems.length) throw new Error(`${entry.key}: the LOD chain misses the policy (docs/levels-of-detail.md#kit-lod-policy):\n${problems.join("\n")}`);
+    built.push({
+      entry, asset, bounds, triangles: levels[0]!.triangles, lods, extra, lodChain: measured.chain, collisionProxy,
+      provenance: { ...provenance, placed, silhouette: { script: measured.script, observations: measured.observations } },
+    });
   }
   const tan = Math.tan((NATURE_LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
   const levelsOfDetail = ({ entry, bounds, triangles, lods }: (typeof built)[number]) => {
@@ -257,13 +330,15 @@ export async function buildGreyhavenNature(outDir: string, log: (message: string
         + "the distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",
       referenceFovYDegrees: NATURE_LOD_REFERENCE_FOV_Y,
     },
+    lodPolicy: KIT_LOD_POLICY,
     assets: built.map((item) => ({
       key: item.entry.key, variant: "default", family: item.entry.family, shape: item.entry.shape,
       bounds: item.bounds,
       footprint: { width: item.bounds.max[0] - item.bounds.min[0], height: item.bounds.max[1] - item.bounds.min[1], depth: item.bounds.max[2] - item.bounds.min[2] },
       [NATURE_LODS]: levelsOfDetail(item),
+      [NATURE_LOD_CHAIN]: item.lodChain,
       ...(item.collisionProxy ? { [NATURE_COLLISION_PROXY]: item.collisionProxy } : {}),
-      provenance: { ...item.provenance, lods: Object.fromEntries(item.lods.map(({ variant, provenance }) => [variant, provenance])) },
+      provenance: { ...item.provenance, lods: Object.fromEntries([...item.lods, ...item.extra].map(({ variant, provenance }) => [variant, provenance])) },
     })),
   };
   const attachment = (await storeAssetObject(root, {
@@ -273,12 +348,15 @@ export async function buildGreyhavenNature(outDir: string, log: (message: string
   const exported = await exportAssetBundle(root, bundleDir, {
     parameters: {
       profile: GLTF_RESOURCES_BUNDLE_PROFILE,
-      assets: built.flatMap(({ entry, lods }, index) => [
+      assets: built.flatMap(({ entry, lods, extra }, index) => [
         { key: entry.key, variant: "default", ...(index === 0 ? { attachments: [{ name: NATURE_DESCRIPTOR_ATTACHMENT }] } : {}) },
-        ...lods.map(({ variant }) => ({ key: entry.key, variant })),
+        ...[...lods, ...extra].map(({ variant }) => ({ key: entry.key, variant })),
       ]),
     },
-    inputs: { assets: await ktx2Assets(root, "greyhaven-nature", built.flatMap(({ asset, lods }) => [asset, ...lods.map((lod) => lod.asset)])), attachments: [attachment] },
+    inputs: {
+      assets: await ktx2Assets(root, "greyhaven-nature", built.flatMap(({ asset, lods, extra }) => [asset, ...[...lods, ...extra].map((lod) => lod.asset)])),
+      attachments: [attachment],
+    },
   });
   const tar = path.join(root, NATURE_TAR_NAME);
   const pack = Bun.spawnSync(["bun", path.join(ROOT, "scripts/pack-asset-bundle.ts"), bundleDir, tar], { stdout: "pipe", stderr: "pipe" });

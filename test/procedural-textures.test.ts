@@ -22,6 +22,7 @@ import {
   executeTileableHeightOperation,
   executeTileableTextureOperation,
 } from "../src/procedural-texture-operations.js";
+import { cellHash2, deriveKey } from "../src/hash-kernels.js";
 
 function pixel(red, green = red, blue = red, alpha = 255) {
   return [red, green, blue, alpha];
@@ -74,10 +75,14 @@ test("tileable grayscale value noise pins periodic integer interpolation bytes",
   assert.deepEqual(
     output.pixels,
     pixels(
-      pixel(50), pixel(64), pixel(78), pixel(64),
-      pixel(50), pixel(64), pixel(78), pixel(64),
+      pixel(15), pixel(30), pixel(45), pixel(30),
+      pixel(15), pixel(30), pixel(45), pixel(30),
     ),
   );
+  // Version 2 (#955): the lattice values are the top bytes of hash-kernels v1's cellHash2 of the seed's derived key
+  // (an independent reference); the texels between them interpolate linearly.
+  const key = deriveKey(0n, "asset-tooling/image.procedural.tileable-noise", "42");
+  assert.deepEqual([output.pixels[0], output.pixels[8]], [cellHash2(key, 0, 0, 0)[0] >>> 24, cellHash2(key, 1, 0, 0)[0] >>> 24]);
 });
 
 test("tileable RGB noise derives channels independently and seed affects output", () => {
@@ -92,10 +97,10 @@ test("tileable RGB noise derives channels independently and seed affects output"
   assert.deepEqual(
     first.pixels.subarray(0, 16),
     pixels(
-      pixel(50, 35, 146),
-      pixel(64, 144, 181),
-      pixel(78, 252, 215),
-      pixel(64, 143, 180),
+      pixel(15, 72, 131),
+      pixel(30, 53, 101),
+      pixel(45, 35, 72),
+      pixel(30, 54, 102),
     ),
   );
   const second = generateTileableValueNoiseRgba8({
@@ -120,8 +125,8 @@ test("tileable height maps are opaque grayscale canonical fields", () => {
   assert.deepEqual(
     output.pixels,
     pixels(
-      pixel(50), pixel(64), pixel(78), pixel(64),
-      pixel(50), pixel(64), pixel(78), pixel(64),
+      pixel(15), pixel(30), pixel(45), pixel(30),
+      pixel(15), pixel(30), pixel(45), pixel(30),
     ),
   );
 });
@@ -150,11 +155,17 @@ test("wrapped normal derivation pins central-difference orientation", () => {
     output.pixels,
     pixels(
       pixel(159, 128, 251),
-      pixel(97, 128, 251),
-      pixel(97, 128, 251),
+      pixel(96, 128, 251),
+      pixel(96, 128, 251),
       pixel(159, 128, 251),
     ),
   );
+});
+
+test("normals are +Y up the image, as glTF expects (#955)", () => {
+  // The height falls towards the bottom of the image, so the surface faces down the image: green below 128.
+  const source = { width: 1, height: 3, pixels: pixels(pixel(255), pixel(128), pixel(0)) };
+  assert.deepEqual(deriveNormalMapRgba8(source, { strength: 1, wrap: false }).pixels, pixels(pixel(128, 97, 251), pixel(128, 70, 242), pixel(128, 96, 251)));
 });
 
 test("tileable height build identity pins seed and periodic algorithm", async () => {
@@ -162,10 +173,10 @@ test("tileable height build identity pins seed and periodic algorithm", async ()
   const build = await createTileableHeightOperationBuildIdentity(root, {
     parameters: { seed: "42", width: 4, height: 2, gridX: 2, gridY: 1 },
   });
-  assert.deepEqual(build.operation, { id: "image.procedural.height.tileable-noise", version: "1" });
+  assert.deepEqual(build.operation, { id: "image.procedural.height.tileable-noise", version: "2" });
   assert.equal(build.parameters.seed, "42");
   assert.equal(build.implementation.randomness, "seeded");
-  assert.equal(build.implementation.algorithm, "periodic-integer-bilinear-height-v1");
+  assert.equal(build.implementation.algorithm, "hash-kernels-v1-periodic-integer-bilinear-height-v2");
 });
 
 test("tileable texture and height execution are content-addressed and idempotent", async () => {
@@ -205,7 +216,7 @@ test("normal operation validates source at build time and records lineage", asyn
     parameters: { strength: 1, wrap: true },
     inputs: { source },
   });
-  assert.equal(build.implementation.algorithm, "q8-luma-central-difference-integer-normal-v1");
+  assert.equal(build.implementation.algorithm, "q8-luma-central-difference-gltf-normal-v2");
 
   const result = await executeNormalFromHeightOperation(root, {
     parameters: { strength: 1, wrap: true },
@@ -214,13 +225,14 @@ test("normal operation validates source at build time and records lineage", asyn
   assert.equal(result.outputs.output.metadata.sourceSha256, source.sha256);
   assert.equal(result.outputs.output.metadata.normalEncoding, "xyz-unorm8");
   assert.equal(result.outputs.output.metadata.wrap, true);
+  assert.equal(result.outputs.output.metadata.normalYAxis, "positive");
   const output = parseRgba8Image(await resolveAssetObject(root, result.outputs.output));
   assert.deepEqual(
     output.pixels,
     pixels(
       pixel(159, 128, 251),
-      pixel(97, 128, 251),
-      pixel(97, 128, 251),
+      pixel(96, 128, 251),
+      pixel(96, 128, 251),
       pixel(159, 128, 251),
     ),
   );

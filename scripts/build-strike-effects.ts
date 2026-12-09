@@ -1,5 +1,5 @@
 // Build the strike effect meshes (#724, #754, #771, #775, docs/strike-effects.md) from the scripted recipe adapters/blender/strike_effects.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-strike-effects.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-strike-effects.ts --out <directory>
 // Each entry is one external.blender.script@1 run, imported through scene.import.gltf@2. The strike-effects-descriptor-v1
 // attachment lists each entry's clip, alignment, intended scale, triangles and bounds. <directory> becomes the object-store
 // root; the bundle is exported to <directory>/bundle and packed to <directory>/strike.effects.tar. No game spawns them yet.

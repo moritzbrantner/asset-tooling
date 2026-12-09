@@ -45,6 +45,16 @@ PARTS = {
     "robot.joint.hinge": ((1, 1, 1), False),
     "robot.joint.rotor": ((1, 1, 1), False),
     "robot.leg": ((1, 1, 4), False),
+    "robot.repair-module": ((1, 1, 1), False),
+    "robot.mount-rail.20x40": ((1, 2, 1), False),
+    "robot.mount-rail.20x80": ((1, 4, 1), False),
+    "robot.adapter": ((1, 1, 1), False),
+    "robot.fuel-tank": ((1, 1, 1), False),
+    "robot.generator": ((1, 1, 1), False),
+    "robot.engine": ((1, 2, 1), False),
+    "robot.chassis.combustion.20x40x80": ((1, 2, 4), True),
+    "robot.chassis.combustion.40x40x80": ((2, 2, 4), True),
+    "robot.chassis.combustion.40x60x80": ((2, 3, 4), True),
 }
 VARIANTS = {"robot.armor.plate": ("default", "damaged")}
 
@@ -70,7 +80,8 @@ ARMOR = np.array((0.42, 0.44, 0.38))         # armor: olive drab
 ATLAS_EDGE = 2048
 CELL_PX = 512
 GUTTER = 8
-# "core-glow" is unused since robot.core was retired (shooter#89, #649); it stays so the atlas layout does not move.
+# "core-glow" was robot.core's until it was retired (shooter#89, #649); it stayed so the atlas layout does not move, and the
+# generator's alternator (#837) uses it.
 CELLS = {
     "socket": (0, 0), "socket-flat": (1, 0), "paint": (2, 0), "gunmetal": (3, 0),
     "steel": (0, 1), "socket-beam": (1, 1), "hazard": (2, 1), "vent": (3, 1),
@@ -486,6 +497,23 @@ class Part:
         res = bmesh.ops.bevel(self.bm, geom=outline + list(dict.fromkeys(v for e in outline for v in e.verts)), offset=EDGE_CHAMFER, segments=1, affect="EDGES", profile=0.5, clamp_overlap=True)
         self.tag(res["faces"], edge_cell, PLANAR)
 
+    def hardpoint(self, lo, hi, outward, rim_cell, socket_cell, flat_cell, edge_cell):
+        """A hardpoint plate: a box whose face along ``outward`` (a unit part axis) carries one coupling, recessed at
+        full detail and drawn flat below it; the rest of the box is ``rim_cell``."""
+        faces = self.box(lo, hi, rim_cell)
+        out = Vector(outward)
+        for f in faces:
+            f.normal_update()
+        face = next(f for f in faces if f.normal.dot(out) > 0.9)
+        if self.level > 0:
+            self.tag([face], flat_cell, FIT)
+            return
+        self.tag([face], socket_cell, FIT)
+        rim = bmesh.ops.inset_individual(self.bm, faces=[face], thickness=RIM, depth=0, use_even_offset=True)
+        self.tag(rim["faces"], rim_cell, PLANAR)
+        wall = bmesh.ops.inset_individual(self.bm, faces=[face], thickness=WALL, depth=-RECESS, use_even_offset=True)
+        self.tag(wall["faces"], edge_cell, PLANAR)
+
     # -- output ----------------------------------------------------------
 
     def mesh(self, name, collection):
@@ -565,6 +593,13 @@ class Part:
 
 def chassis(p):
     p.socket_cuboid("paint", "socket", "socket-flat", "gunmetal")
+
+
+def combustion_chassis(p):
+    """A combustion chassis (shooter#130): the electric chassis' cuboid and couplings with an olive rim. The atlas has no
+    flat olive coupling, so lod1 and lod2 draw each cell (lod1) or face (lod2) as an olive plate: a coupling is under
+    two pixels across where they start."""
+    p.socket_cuboid("armor", "socket", "armor", "gunmetal")
 
 
 def beam(p):
@@ -670,6 +705,171 @@ def armor_plate(p):
             x = tx0 + 0.02 if sx == 0 else tx1 - 0.02
             y = ty0 + 0.02 if sy == 0 else ty1 - 0.02
             p.cylinder((x, y, 0.148), (0, 0, 1), 0.012, 0.008, 8, "steel", cap="steel")
+    return {}
+
+
+# The repair module's emitter: the elbow its nozzle swings from, the nozzle's direction (away from the mount face and
+# tilted towards the part's +x) and length. The tip, its lit lens, is the descriptor's `emitter` anchor.
+REPAIR_ELBOW = Vector((-0.03, 0.0, 0.125))
+REPAIR_AIM = Vector((0.6, 0.0, 0.8))
+REPAIR_NOZZLE, REPAIR_BELL = 0.07, 0.015
+
+
+def repair_module(p):
+    """A field repair module: a round drum on a square flange with a hazard band, an elbow knuckle between cheeks on
+    top, and a tapered nozzle tilted up and towards the part's +x that flares to a lit emitter lens. Round and pointing
+    up, it reads apart from the sensor's square housing that looks sideways."""
+    lvl = p.level
+    sides = 20 if lvl == 0 else 8
+    bell = REPAIR_ELBOW + REPAIR_AIM * (REPAIR_NOZZLE - REPAIR_BELL)
+    if lvl == 2:
+        p.box((-0.085, -0.085, 0), (0.085, 0.085, 0.085), "paint", top="panel")
+        p.box((-0.058, -0.036, 0.085), (-0.002, 0.036, 0.15), "gunmetal")
+        p.cylinder(REPAIR_ELBOW, REPAIR_AIM, 0.022, REPAIR_NOZZLE, 4, "gunmetal", cap="lens", radius2=0.025)
+        return {}
+    p.box((-0.09, -0.09, 0), (0.09, 0.09, 0.022), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.cylinder((0, 0, 0.022), (0, 0, 1), 0.082, 0.063, sides, "paint", cap="panel")
+    p.cylinder((0, 0, 0.06), (0, 0, 1), 0.084, 0.014, sides, "hazard")
+    for sy in (-1, 1):  # the cheeks hold the elbow knuckle
+        y0, y1 = sorted((sy * 0.026, sy * 0.036))
+        p.box((-0.058, y0, 0.085), (-0.002, y1, 0.15), "paint", bevel=0.003 if lvl == 0 else 0)
+    p.cylinder((REPAIR_ELBOW.x, -0.026, REPAIR_ELBOW.z), (0, 1, 0), 0.024, 0.052, sides // 2 + 2, "gunmetal", cap="steel")
+    p.cylinder(REPAIR_ELBOW, REPAIR_AIM, 0.022, REPAIR_NOZZLE - REPAIR_BELL, sides // 2 + 2, "gunmetal", radius2=0.016)
+    p.cylinder(bell, REPAIR_AIM, 0.018, REPAIR_BELL, sides // 2 + 2, "steel", cap="lens", radius2=0.025)
+    if lvl == 0:
+        p.box((-0.089, -0.03, 0.028), (-0.07, 0.03, 0.056), "vent", FIT)  # a coolant grille below the band
+        for angle in (0.5, 1.5, 2.5, 3.5):  # flange bolts, at the corners outside the drum
+            c, s = math.cos(angle * math.pi / 2), math.sin(angle * math.pi / 2)
+            p.cylinder((0.11 * c, 0.11 * s, 0.022), (0, 0, 1), 0.007, 0.005, 6, "steel", cap="steel")
+    return {}
+
+
+def mount_rail(p):
+    """A mounting rail lying along the part's y: a footing on the parent's face, a graphite web with lightening grilles
+    and hazard end caps, and on top one hardpoint plate per cell with its coupling (Shooter's Faces::TOP), split by
+    narrow gaps so each hardpoint reads on its own."""
+    lvl, n = p.level, p.cells[1]
+    y0, y1 = p.lo.y, p.hi.y
+    if lvl == 2:
+        p.box((-0.1, y0, 0), (0.1, y1, 0.2), "beam-paint", top="socket-flat-beam")
+        return {}
+    p.box((-0.095, y0 + 0.005, 0), (0.095, y1 - 0.005, 0.025), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.box((-0.04, y0 + 0.012, 0.025), (0.04, y1 - 0.012, 0.16), "beam-paint")
+    for c in range(n):
+        yc = c * CELL
+        p.hardpoint((-0.1, yc - 0.096, 0.16), (0.1, yc + 0.096, 0.2), (0, 0, 1), "beam-paint", "socket-beam", "socket-flat-beam", "gunmetal")
+        if lvl == 0:
+            for sx in (-1, 1):
+                xa, xb = sorted((sx * 0.04, sx * 0.046))  # proud of the web, so it never fights its face
+                p.box((xa, yc - 0.06, 0.05), (xb, yc + 0.06, 0.135), "vent", FIT)
+                p.cylinder((sx * 0.068, yc, 0.025), (0, 0, 1), 0.009, 0.006, 6, "steel", cap="steel")
+    if lvl == 0:
+        p.box((-0.044, y0 + 0.008, 0.025), (0.044, y0 + 0.03, 0.16), "hazard")
+        p.box((-0.044, y1 - 0.03, 0.025), (0.044, y1 - 0.008, 0.16), "hazard")
+    return {}
+
+
+ADAPTER_PLATE, ADAPTER_THICKNESS = 0.08, 0.025  # half the plate's side, and its depth
+
+
+def adapter(p):
+    """An adapter block: a hazard-striped flange on the mount face and a pale hardpoint plate with its coupling on each
+    of the five free faces (Shooter's Faces::EXPOSED). The plates leave the block's vertical edges notched, so it reads
+    apart from the beams' graphite cuboids."""
+    lvl = p.level
+    if lvl == 2:
+        p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.2), "paint", top="socket-flat")
+        return {}
+    p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.02), "hazard", bevel=0.003 if lvl == 0 else 0)
+    if lvl == 1:
+        p.box((-0.1, -0.1, 0.02), (0.1, 0.1, 0.2), "socket-flat", FIT)
+        return {}
+    r, t = ADAPTER_PLATE, ADAPTER_THICKNESS
+    p.hardpoint((-r, -r, 0.2 - t), (r, r, 0.2), (0, 0, 1), "paint", "socket", "socket-flat", "gunmetal")
+    for axis in (0, 1):
+        for s in (-1, 1):
+            lo, hi = [-r, -r, 0.1 - r], [r, r, 0.1 + r]
+            lo[axis], hi[axis] = sorted((s * 0.1, s * (0.1 - t)))
+            outward = [0, 0, 0]
+            outward[axis] = s
+            p.hardpoint(lo, hi, outward, "paint", "socket", "socket-flat", "gunmetal")
+    return {}
+
+
+def fuel_tank(p):
+    """A fuel tank (shooter#128): an olive drum with steel bands and a hazard band in a four-post frame, a filler neck
+    with a hazard cap on the part's +x, and a hardpoint plate on top (Shooter's Faces::TOP)."""
+    lvl = p.level
+    if lvl == 2:
+        p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.2), "armor", top="socket-flat")
+        return {}
+    sides = 20 if lvl == 0 else 8
+    p.box((-0.095, -0.095, 0), (0.095, 0.095, 0.025), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.cylinder((0, 0, 0.025), (0, 0, 1), 0.082, 0.15, sides, "armor")
+    for sx in (-1, 1):  # the frame's corner posts
+        for sy in (-1, 1):
+            x0, x1 = sorted((sx * 0.075, sx * 0.095))
+            y0, y1 = sorted((sy * 0.075, sy * 0.095))
+            p.box((x0, y0, 0.025), (x1, y1, 0.175), "gunmetal")
+    p.hardpoint((-0.1, -0.1, 0.175), (0.1, 0.1, 0.2), (0, 0, 1), "paint", "socket", "socket-flat", "gunmetal")
+    if lvl == 0:
+        for z in (0.045, 0.145):
+            p.cylinder((0, 0, z), (0, 0, 1), 0.084, 0.01, sides, "steel")
+        p.cylinder((0, 0, 0.088), (0, 0, 1), 0.084, 0.016, sides, "hazard")
+        p.cylinder((0.07, 0, 0.122), (1, 0, 0), 0.016, 0.022, 10, "steel")
+        p.cylinder((0.092, 0, 0.122), (1, 0, 0), 0.02, 0.006, 12, "hazard", cap="gunmetal")
+    return {}
+
+
+def generator(p):
+    """A generator (shooter#128): a gunmetal engine housing with grilles on both sides, an exhaust stack and a fuel
+    inlet on top, and an alternator drum on the part's +x whose end glows orange while it burns."""
+    lvl = p.level
+    if lvl == 2:
+        p.box((-0.09, -0.085, 0), (0.05, 0.085, 0.17), "panel")
+        p.cylinder((0.05, 0, 0.095), (1, 0, 0), 0.07, 0.04, 4, "paint", cap="core-glow")
+        return {}
+    sides = 20 if lvl == 0 else 8
+    p.box((-0.095, -0.095, 0), (0.095, 0.095, 0.02), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.box((-0.09, -0.085, 0.02), (0.05, 0.085, 0.17), "panel", bevel=0.008 if lvl == 0 else 0)
+    p.cylinder((0.05, 0, 0.095), (1, 0, 0), 0.07, 0.04, sides, "paint", cap="core-glow")
+    p.cylinder((-0.06, 0.04, 0.17), (0, 0, 1), 0.014, 0.024, max(sides // 2, 6), "steel")
+    if lvl == 0:
+        p.cylinder((-0.06, 0.04, 0.194), (0, 0, 1), 0.017, 0.005, 10, "gunmetal")  # the stack's rain cap
+        for sy in (-1, 1):  # grilles proud of the housing's sides
+            y0, y1 = sorted((sy * 0.085, sy * 0.091))
+            p.box((-0.075, y0, 0.04), (0.035, y1, 0.15), "vent", FIT)
+        p.box((-0.03, -0.06, 0.17), (0.01, -0.025, 0.182), "hazard")  # the fuel inlet
+        p.cylinder((0.046, 0, 0.095), (1, 0, 0), 0.074, 0.012, sides, "gunmetal")  # the drum's mounting ring
+    return {}
+
+
+ENGINE_CYLINDERS = (0.0, 0.1, 0.2)  # the inline cylinders' y, one a cell along the engine
+
+
+def engine(p):
+    """A combustion engine (shooter#130), 20 x 40 x 20 cm: a crankcase on a base plate, three inline cylinders with
+    cooling fins under a pale valve cover, an exhaust manifold on the part's +x, an air-filter plenum on its -x and a
+    crank pulley on its -y end. Dark and finned, it reads apart from the battery's pale cell."""
+    lvl = p.level
+    if lvl == 2:
+        p.box((-0.09, -0.09, 0), (0.09, 0.29, 0.175), "beam-paint", top="paint")
+        return {}
+    sides = 16 if lvl == 0 else 6
+    p.box((-0.095, -0.095, 0), (0.095, 0.295, 0.015), "gunmetal", bevel=0.004 if lvl == 0 else 0)
+    p.box((-0.07, -0.08, 0.015), (0.07, 0.28, 0.09), "gunmetal", bevel=0.006 if lvl == 0 else 0)
+    for y in ENGINE_CYLINDERS:
+        p.cylinder((0, y, 0.09), (0, 0, 1), 0.045, 0.06, sides, "beam-paint")
+    p.box((-0.05, -0.06, 0.15), (0.05, 0.26, 0.175), "paint", bevel=0.006 if lvl == 0 else 0)
+    p.cylinder((0.075, -0.07, 0.12), (0, 1, 0), 0.014, 0.35, max(sides // 2, 6), "steel")  # the exhaust manifold
+    p.box((-0.092, -0.04, 0.095), (-0.06, 0.24, 0.155), "vent", FIT)  # the air filter
+    if lvl == 0:
+        for y in ENGINE_CYLINDERS:
+            for z in (0.102, 0.122):  # cooling fins
+                p.cylinder((0, y, z), (0, 0, 1), 0.056, 0.008, sides, "gunmetal")
+            p.cylinder((0.04, y, 0.12), (1, 0, 0), 0.01, 0.036, 6, "steel")  # the header pipe to the manifold
+            p.cylinder((0, y, 0.175), (0, 0, 1), 0.006, 0.018, 6, "steel", cap="hazard")  # the spark plug lead
+        p.cylinder((0, -0.08, 0.055), (0, -1, 0), 0.04, 0.015, sides, "steel", cap="hazard")  # the crank pulley
     return {}
 
 
@@ -855,7 +1055,11 @@ BUILDERS = {
     "robot.chassis.20x40x80": chassis, "robot.chassis.40x40x80": chassis, "robot.chassis.40x60x80": chassis,
     "robot.beam.20x20x40": beam, "robot.beam.20x20x80": beam,
     "robot.sensor": sensor, "robot.battery": battery, "robot.armor.plate": armor_plate,
-    "robot.joint.hinge": hinge, "robot.joint.rotor": rotor, "robot.leg": leg,
+    "robot.joint.hinge": hinge, "robot.joint.rotor": rotor, "robot.leg": leg, "robot.repair-module": repair_module,
+    "robot.mount-rail.20x40": mount_rail, "robot.mount-rail.20x80": mount_rail, "robot.adapter": adapter,
+    "robot.fuel-tank": fuel_tank, "robot.generator": generator, "robot.engine": engine,
+    "robot.chassis.combustion.20x40x80": combustion_chassis, "robot.chassis.combustion.40x40x80": combustion_chassis,
+    "robot.chassis.combustion.40x60x80": combustion_chassis,
 }
 
 

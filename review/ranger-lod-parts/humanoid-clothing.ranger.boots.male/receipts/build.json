@@ -1,0 +1,123 @@
+{
+  "glbBytes": {
+    "lod0.glb": 1907936,
+    "lod1.glb": 1930916,
+    "lod2.glb": 1916068
+  },
+  "layeringRefinement": {
+    "lockedVertices": 23,
+    "rounds": 5,
+    "stoppedByRatio": false
+  },
+  "levels": [
+    {
+      "budget": 3824,
+      "capPx": 1,
+      "freeScale": 0.8853,
+      "lockedVertices": 23,
+      "ratio": 0.494,
+      "triangles": 3778
+    },
+    {
+      "budget": 1529,
+      "capPx": 1.25,
+      "freeScale": 1,
+      "lockedVertices": 23,
+      "ratio": 0.1705,
+      "triangles": 1304
+    }
+  ],
+  "part": "humanoid-clothing.ranger.boots.male",
+  "primitives": [
+    {
+      "errorM": [
+        0,
+        0
+      ],
+      "limitedBy": [
+        "error",
+        "error"
+      ],
+      "material": "cloth",
+      "morphTargets": 16,
+      "primitive": "boots/Male_Ranger_Feet_Boots#0",
+      "triangles": [
+        28,
+        28,
+        28
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 76
+      }
+    },
+    {
+      "errorM": [
+        0.00325,
+        0.016072
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "leather",
+      "morphTargets": 16,
+      "primitive": "boots/Male_Ranger_Feet_Boots#1",
+      "triangles": [
+        5588,
+        2472,
+        1116
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 4564
+      }
+    },
+    {
+      "errorM": [
+        0.009075,
+        0.033229
+      ],
+      "limitedBy": [
+        "error",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "primitive": "boots/Male_Ranger_Feet_Boots#2",
+      "triangles": [
+        2032,
+        1278,
+        160
+      ],
+      "vertices": {
+        "source": 10174,
+        "welded": 3452
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      45888,
+      22668,
+      7824
+    ],
+    "vertexAttributesAndMorphTargets": 3560480
+  },
+  "totals": {
+    "referencedVertices": [
+      8092,
+      5110,
+      1684
+    ],
+    "triangles": [
+      7648,
+      3778,
+      1304
+    ],
+    "verticesSource": 30522,
+    "verticesWelded": 8092
+  }
+}

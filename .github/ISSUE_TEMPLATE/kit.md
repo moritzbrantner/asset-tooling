@@ -5,7 +5,7 @@ title: "Kit: "
 labels: enhancement
 ---
 
-Build the affected kits to [`docs/kit-standard.md`](../../docs/kit-standard.md). Keep release boundaries independently buildable and publishable.
+Build the affected kits to [`docs/kit-standard.md`](https://github.com/moritzbrantner/asset-tooling/blob/main/docs/kit-standard.md). Keep release boundaries independently buildable and publishable.
 
 **Release name(s):** <!-- for example greyhaven-trees -->
 

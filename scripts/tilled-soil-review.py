@@ -8,7 +8,7 @@ import bpy
 from mathutils import Vector
 
 root = Path(__file__).resolve().parent.parent / ".artifacts" / "tilled-soil"
-names = ("soil-tilled-shallow", "soil-tilled-deep", "soil-tilled-crosswise")
+names = ("ground.soil.tilled.shallow", "ground.soil.tilled.deep", "ground.soil.tilled.crosswise")
 for name in names:
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)

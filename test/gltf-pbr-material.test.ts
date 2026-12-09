@@ -59,7 +59,7 @@ async function fixture(t:TestContext) {
   const source=(await storeAssetObject(root,{bytes:materialGlb(),kind:"scene",mediaType:"model/gltf-binary",metadata:{license:"CC0-1.0",sourceId:"independent.paint"}})).asset;
   const image=async(pixels:Buffer,linear=false)=>(await storeAssetObject(root,{bytes:(linear?encodeLinearRgba8Image:encodeRgba8Image)({width:2,height:1,pixels}),kind:"image",mediaType:linear?LINEAR_RGBA8_IMAGE_MEDIA_TYPE:RGBA8_IMAGE_MEDIA_TYPE})).asset;
   const baseColor=await image(colors),normal=await image(normals),packed=await image(orm,true);
-  const material=createAssetRef((await executePbrMaterialBundleOperation(root,{parameters:{normalYAxis:"negative"},inputs:{"base-color":baseColor,normal,orm:packed}})).outputs.output);
+  const material=createAssetRef((await executePbrMaterialBundleOperation(root,{parameters:{normalYAxis:"positive"},inputs:{"base-color":baseColor,normal,orm:packed}})).outputs.output);
   return {root,invocation:{parameters:controls,inputs:{source,material,"base-color":baseColor,normal,orm:packed}},source,material,image};
 }
 async function decodedPixels(root:string,bytes:Uint8Array) {
@@ -88,7 +88,7 @@ test("complete PBR finishing preserves source geometry and unrelated meaning whi
   assert.deepEqual(after.getRoot().listNodes().map(n=>[n.getName(),n.getWorldTranslation()]),before.getRoot().listNodes().map(n=>[n.getName(),n.getWorldTranslation()]));
   const paint=after.getRoot().listMaterials()[0]!,keep=after.getRoot().listMaterials()[1]!;
   assert.deepEqual(await decodedPixels(root,paint.getBaseColorTexture()!.getImage()!),colors);
-  assert.deepEqual(await decodedPixels(root,paint.getNormalTexture()!.getImage()!),Buffer.from([128,191,255,255,32,55,240,255]));
+  assert.deepEqual(await decodedPixels(root,paint.getNormalTexture()!.getImage()!),normals,"a +Y bundle normal is embedded as it is");
   assert.deepEqual(await decodedPixels(root,paint.getMetallicRoughnessTexture()!.getImage()!),orm);
   assert.equal(paint.getOcclusionTexture(),paint.getMetallicRoughnessTexture(),"one ORM image supplies both native slots");
   assert.deepEqual([paint.getNormalScale(),paint.getMetallicFactor(),paint.getRoughnessFactor(),paint.getOcclusionStrength(),paint.getAlphaMode(),paint.getAlphaCutoff()],[.7,.8,.6,.5,"MASK",.4]);
@@ -161,7 +161,7 @@ test("one roughness edit invalidates the bundle while unrelated encoded maps rec
   const stable=[createAssetRef(original.baseColor),createAssetRef(original.normal)];
   const mtimes=await Promise.all(stable.map(a=>stat(path.join(root,assetObjectPortablePath(a))).then(s=>s.mtimeMs)));
   const changedOrm=await image(Buffer.from([255,150,0,255,99,150,35,255]),true);
-  const material=createAssetRef((await executePbrMaterialBundleOperation(root,{parameters:{normalYAxis:"negative"},inputs:{"base-color":invocation.inputs["base-color"],normal:invocation.inputs.normal,orm:changedOrm}})).outputs.output);
+  const material=createAssetRef((await executePbrMaterialBundleOperation(root,{parameters:{normalYAxis:"positive"},inputs:{"base-color":invocation.inputs["base-color"],normal:invocation.inputs.normal,orm:changedOrm}})).outputs.output);
   const edit={...invocation,inputs:{...invocation.inputs,material,orm:changedOrm}},changed=await executeGltfPbrMaterialOperation(root,edit);
   assert.notEqual(createAssetRef(changed.outputs.output).sha256,createAssetRef(first.outputs.output).sha256);
   const encoded=changed.observations.encodedTextures;assert.ok(encoded && typeof encoded==="object" && !Array.isArray(encoded));
@@ -174,4 +174,44 @@ test("one roughness edit invalidates the bundle while unrelated encoded maps rec
   assert.deepEqual(await executeGltfPbrMaterialOperation(cold,edit),changed);
   const repeated=await executeGltfPbrMaterialOperation(root,{...edit,inputs:{...edit.inputs,source:createAssetRef(changed.outputs.output)}});
   assert.equal(repeated.observations.imagesAdded,0);assert.equal(repeated.observations.imagesReused,3);assert.equal(createAssetRef(repeated.outputs.output).sha256,createAssetRef(changed.outputs.output).sha256);
+});
+
+test("#872: a swap keeps each slot's source sampler, adds occlusion only when asked and prunes the replaced images",{skip:!codecAvailable},async t=>{
+  const {root,invocation}=await fixture(t),io=new NodeIO().setAllowNetwork(false);
+  // Kit-shaped source: paint packs metallic/roughness in its own mipmapped image with no occlusion slot,
+  // its normal map is another image, and emission plus the other material keep the shared fixture image.
+  const kit=materialGlb({
+    materials:[{name:"paint",pbrMetallicRoughness:{baseColorTexture:{index:1},metallicRoughnessTexture:{index:2}},normalTexture:{index:3},emissiveTexture:{index:0}},
+      {name:"keep",pbrMetallicRoughness:{baseColorTexture:{index:0}}}],
+    images:[0,1,2,3].map(()=>({bufferView:5,mimeType:"image/png"})),
+    textures:[{source:0,sampler:0},{source:1,sampler:1},{source:2,sampler:1},{source:3,sampler:2}],
+    samplers:[{magFilter:9728,minFilter:9728,wrapS:10497,wrapT:10497},{magFilter:9729,minFilter:9987,wrapS:33071,wrapT:33648},{magFilter:9729,minFilter:9985,wrapS:10497,wrapT:10497}],
+  });
+  const source=(await storeAssetObject(root,{bytes:kit,kind:"scene",mediaType:"model/gltf-binary"})).asset;
+  const {sampler:_sampler,occlusionStrength:_occlusion,...rest}=controls;
+  const result=await executeGltfPbrMaterialOperation(root,{...invocation,parameters:rest,inputs:{...invocation.inputs,source}});
+  const after=await io.readBinary(await resolveAssetObject(root,createAssetRef(result.outputs.output))),paint=after.getRoot().listMaterials()[0]!;
+  const sampler=(info:import("@gltf-transform/core").TextureInfo|null)=>[info!.getMagFilter(),info!.getMinFilter(),info!.getWrapS(),info!.getWrapT()];
+  assert.deepEqual(sampler(paint.getBaseColorTextureInfo()),[9729,9987,33071,33648]);
+  assert.deepEqual(sampler(paint.getMetallicRoughnessTextureInfo()),[9729,9987,33071,33648]);
+  assert.deepEqual(sampler(paint.getNormalTextureInfo()),[9729,9985,10497,10497]);
+  assert.equal(paint.getOcclusionTexture(),null,"no occlusion map was given");
+  // Three new images plus the one emission and the other material still use: nothing orphaned.
+  const textures=after.getRoot().listTextures();
+  assert.equal(textures.length,4);assert.equal(result.observations.imagesPruned,3);assert.equal(result.observations.occlusionTexture,false);
+  for(const texture of textures) assert.ok(texture.listParents().some(parent=>parent.propertyType==="Material"),`${texture.getName()} is referenced`);
+  // Asked for, occlusion shares the ORM image and its sampler; an explicit mipmapped filter is accepted.
+  const occluded=await executeGltfPbrMaterialOperation(root,{...invocation,parameters:{...rest,occlusionStrength:.5},inputs:{...invocation.inputs,source}});
+  const withOcclusion=(await io.readBinary(await resolveAssetObject(root,createAssetRef(occluded.outputs.output)))).getRoot().listMaterials()[0]!;
+  assert.equal(withOcclusion.getOcclusionTexture(),withOcclusion.getMetallicRoughnessTexture());assert.equal(withOcclusion.getOcclusionStrength(),.5);
+  assert.deepEqual(sampler(withOcclusion.getOcclusionTextureInfo()),[9729,9987,33071,33648]);
+  const mipmapped=await executeGltfPbrMaterialOperation(root,{...invocation,parameters:{...controls,sampler:{magFilter:"linear",minFilter:"linear-mipmap-linear",wrapS:"repeat",wrapT:"repeat"}},inputs:{...invocation.inputs,source}});
+  const explicit=(await io.readBinary(await resolveAssetObject(root,createAssetRef(mipmapped.outputs.output)))).getRoot().listMaterials()[0]!;
+  for(const info of [explicit.getBaseColorTextureInfo(),explicit.getNormalTextureInfo(),explicit.getMetallicRoughnessTextureInfo(),explicit.getOcclusionTextureInfo()]) assert.deepEqual(sampler(info),[9729,9987,10497,10497]);
+  await assert.rejects(executeGltfPbrMaterialOperation(root,{...invocation,parameters:{...controls,sampler:{...controls.sampler!,minFilter:"trilinear"}}}),/minification filter/);
+  // A source without textures in the slots gets linear-mipmap-linear.
+  const bare=(await storeAssetObject(root,{bytes:materialGlb({materials:[{name:"paint"},{name:"keep"}],images:undefined,textures:undefined,samplers:undefined}),kind:"scene",mediaType:"model/gltf-binary"})).asset;
+  const fresh=(await io.readBinary(await resolveAssetObject(root,createAssetRef((await executeGltfPbrMaterialOperation(root,{...invocation,parameters:rest,inputs:{...invocation.inputs,source:bare}})).outputs.output)))).getRoot().listMaterials()[0]!;
+  for(const info of [fresh.getBaseColorTextureInfo(),fresh.getNormalTextureInfo(),fresh.getMetallicRoughnessTextureInfo()]) assert.deepEqual(sampler(info),[9729,9987,10497,10497]);
+  assert.equal(fresh.getOcclusionTexture(),null);
 });

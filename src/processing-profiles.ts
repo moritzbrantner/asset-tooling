@@ -16,8 +16,10 @@ export const PROCESSING_PROFILE_ID = "asset-tooling-processing-profile-v1";
 export const PROCESSING_FACETS = Object.freeze([
   "static-scenery",
   "movable-rigid",
+  "attached-rigid",
   "articulated",
   "skinned",
+  "creature",
   "vegetation",
   "modular-equipment",
   "deformable",
@@ -55,6 +57,8 @@ export const TECHNICAL_CHECKS = Object.freeze([
   "sockets-present",
   "collision-declared",
   "collision-shapes",
+  // #914: no clip of the shared humanoid rig turns a joint past assets/descriptors/humanoid.ranger.joint-limits.json.
+  "joint-limits",
 ] as const);
 export type TechnicalCheck = (typeof TECHNICAL_CHECKS)[number];
 
@@ -90,7 +94,7 @@ const BASE_CHECKS = ["lod-order", "material-names-stable"] as const;
 const FACETS: Record<ProcessingFacet, Facet> = {
   "static-scenery": {
     summary: "Placed, immovable scenery: buildings, rocks, modular pieces",
-    excludes: ["movable-rigid", "articulated", "skinned", "deformable"],
+    excludes: ["movable-rigid", "articulated", "skinned", "creature", "deformable"],
     requiresOneOf: [],
     lod: { strategy: "edge-collapse", ratios: STATIC_RATIOS },
     materials: { maxOpaque: 1, maxCutout: 1 },
@@ -103,7 +107,7 @@ const FACETS: Record<ProcessingFacet, Facet> = {
   },
   "movable-rigid": {
     summary: "One rigid body that moves as a whole: crates, carts' loose parts, thrown props",
-    excludes: ["static-scenery", "skinned", "deformable"],
+    excludes: ["static-scenery", "skinned", "creature", "deformable"],
     requiresOneOf: [],
     lod: { strategy: "edge-collapse", ratios: STATIC_RATIOS },
     materials: { maxOpaque: null, maxCutout: null },
@@ -112,6 +116,21 @@ const FACETS: Record<ProcessingFacet, Facet> = {
     sockets: "optional",
     collision: { requirement: "required", shapes: ["box", "sphere", "capsule", "convex-hull"], space: "asset-local" },
     checks: [...BASE_CHECKS, "lod-reduction", "collision-declared", "collision-shapes"],
+    evidence: [],
+  },
+  // A kit declares `attached-rigid` instead of `movable-rigid` for rigid pieces that only ever move on a character's
+  // socket (held weapons and tools, worn helmets): the wearer's body owns collision, so the piece declares none.
+  "attached-rigid": {
+    summary: "One rigid piece that moves only on a character socket: held weapons and tools, worn helmets; the wearer's body owns collision",
+    excludes: ["static-scenery", "movable-rigid", "skinned", "creature", "deformable"],
+    requiresOneOf: ["modular-equipment"],
+    lod: { strategy: "edge-collapse", ratios: STATIC_RATIOS },
+    materials: { maxOpaque: null, maxCutout: null },
+    animation: ["none"],
+    origin: "socket-grip",
+    sockets: "required",
+    collision: { requirement: "none", shapes: [...COLLISION_SHAPES], space: "socket-local" },
+    checks: [...BASE_CHECKS, "lod-reduction"],
     evidence: [],
   },
   articulated: {
@@ -137,7 +156,22 @@ const FACETS: Record<ProcessingFacet, Facet> = {
     origin: "root-joint",
     sockets: "required",
     collision: { requirement: "declared", shapes: ["sphere", "capsule", "box"], space: "joint-local" },
-    checks: [...BASE_CHECKS, "lod-reduction", "skin-present", "sockets-present", "collision-declared", "collision-shapes"],
+    checks: [...BASE_CHECKS, "lod-reduction", "skin-present", "sockets-present", "collision-declared", "collision-shapes", "joint-limits"],
+    evidence: ["pose-deformation"],
+  },
+  // A kit declares `creature` instead of `skinned` for skinned beings that carry no equipment (animals, monsters): the
+  // same deformation-aware levels and pose evidence, but no figure sockets and no humanoid joint limits.
+  creature: {
+    summary: "Skinned creatures that carry no equipment: animals and monsters deformed by a skeleton, without figure sockets",
+    excludes: ["static-scenery", "movable-rigid", "skinned", "modular-equipment"],
+    requiresOneOf: [],
+    lod: { strategy: "deformation-aware", ratios: STATIC_RATIOS },
+    materials: { maxOpaque: null, maxCutout: null },
+    animation: ["skinned"],
+    origin: "root-joint",
+    sockets: "none",
+    collision: { requirement: "declared", shapes: ["sphere", "capsule", "box"], space: "joint-local" },
+    checks: [...BASE_CHECKS, "lod-reduction", "skin-present", "collision-declared", "collision-shapes"],
     evidence: ["pose-deformation"],
   },
   vegetation: {
@@ -156,7 +190,7 @@ const FACETS: Record<ProcessingFacet, Facet> = {
   "modular-equipment": {
     summary: "Swappable equipment worn or held on a character socket: weapons, armour, clothing, hair",
     excludes: [],
-    requiresOneOf: ["movable-rigid", "articulated", "skinned"],
+    requiresOneOf: ["movable-rigid", "attached-rigid", "articulated", "skinned"],
     lod: { strategy: null, ratios: null },
     materials: { maxOpaque: null, maxCutout: null },
     animation: [],

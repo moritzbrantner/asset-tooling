@@ -1,6 +1,6 @@
 """Review renders of the Shooter arena kit (docs/shooter-arena.md, #593): its review compositions at Shooter's third-person camera.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-shooter-arena.py -- --descriptor <build>/descriptor.json --out review/shooter-arena
+    <blender> -b --factory-startup -P scripts/review-shooter-arena.py -- --descriptor <build>/descriptor.json --out review/shooter-arena
 
 Reads the kit's descriptor (its compositions), builds every module from the recipe (adapters/blender/shooter_arena.py, so
 no bundle is needed), places the compositions side by side and renders EEVEE contact sheets as JPEGs. In a live Blender
@@ -27,7 +27,7 @@ ADAPTERS = os.path.join(ROOT, "adapters", "blender")
 PANEL = (960, 540)
 FOV_Y, DISTANCE, SHOULDER, LIFT, EYE = 1.2, 3.5, 0.6, 0.3, 1.65
 # Where each composition stands in the review scene (metres along Blender X), so they never see each other.
-OFFSET = {"yard": 0.0, "heights": 60.0, "cover": 120.0, "hull": 180.0}
+OFFSET = {"yard": 0.0, "heights": 60.0, "cover": 120.0, "hull": 180.0, "works": 240.0, "drydock": 300.0, "depot": 360.0}
 
 
 def arguments():
@@ -261,6 +261,43 @@ def sheets(descriptor, out, only):
         aim(scene, b((14, 12, 14), "hull"), b((0, 3, 0), "hull"))
         panels.append(render(os.path.join(out, "_panel.png")))
         sheet(panels, 2, os.path.join(out, "hull.jpg"))
+    # The assembly works (#838): at the cradle with the arm reaching in; down the conveyor line; on the walkway over the
+    # cradle; at the crane tower's foot, up at the crane head on its mast.
+    if want("works"):
+        panels = [
+            shot((3, 0, 5), (-1, 1, 0), "works"),
+            shot((9, 0, 2), (0, 1, 0), "works"),
+            shot((-4, 3, 1.2), (1, 0, 0), "works", pitch=-0.5),
+            shot((-1, 0, -5), (5, 9, -4), "works", pitch=0.4),
+        ]
+        aim(scene, b((9, 9, 11), "works"), b((1, 2, -1), "works"))
+        panels.append(render(os.path.join(out, "_panel.png")))
+        sheet(panels, 2, os.path.join(out, "works.jpg"))
+    # The drydock (#839): along the marked hull wall toward the nozzles; at the stern, into the bells; under the clamp up
+    # at the bridge canopy; an overview.
+    if want("drydock"):
+        panels = [
+            shot((-6, 0, 4), (4, 1.5, 0), "drydock"),
+            shot((8, 0, 4), (5, 2, 0), "drydock"),
+            shot((-1, 0, 6), (0, 4.5, 0), "drydock", pitch=0.3),
+        ]
+        aim(scene, b((-9, 8, 10), "drydock"), b((1, 2, 0), "drydock"))
+        panels.append(render(os.path.join(out, "_panel.png")))
+        sheet(panels, 2, os.path.join(out, "drydock.jpg"))
+    # The resupply depot (#941): at the energy charger, 2 m out (its reach); down the line of stations; at the fuel pump;
+    # at the ammunition dispenser's tray; close, three-quarter, at the charger and the pump; an overview.
+    if want("depot"):
+        panels = [
+            shot((-4.8, 0, 0.2), (-4, 1.3, -2), "depot", pitch=-0.15),
+            shot((7, 0, 0.6), (-4, 1.2, -2.5), "depot"),
+            shot((0.8, 0, 0.2), (0.6, 1.2, -2), "depot", pitch=-0.15),
+            shot((3.6, 0, 0.2), (4, 1.0, -2), "depot", pitch=-0.15),
+        ]
+        aim(scene, b((-0.8, 2.2, 2.4), "depot"), b((-2.2, 1.2, -2), "depot"))
+        panels.append(render(os.path.join(out, "_panel.png")))
+        aim(scene, b((-7, 7, 9), "depot"), b((0, 1, -2), "depot"))
+        panels.append(render(os.path.join(out, "_panel.png")))
+        sheet(panels, 2, os.path.join(out, "depot.jpg"))
     # Every composition from above, then every module and variant in a row, close.
     if want("overview"):
         panels = []

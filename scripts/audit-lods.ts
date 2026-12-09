@@ -1,6 +1,7 @@
 // Level-of-detail coverage of built or fetched bundles (#858): per entry, which levels ship, their triangle ratios
 // against LOD0, the descriptor's switch distances, skinning, morph targets and cut-out materials, and the processing-
-// profile LOD strategy (asset-tooling/3d/processing-profiles) the entry's kind calls for.
+// profile LOD strategy (asset-tooling/3d/processing-profiles) the entry's kind calls for. Per level it also counts the
+// normal-mapped materials and the primitives that carry tangents (the high-to-low audit, #1030, docs/high-to-low.md).
 //   bun scripts/audit-lods.ts <dir>... [--markdown]
 // Each <dir> is either a gltf-resources-v1 bundle (manifest.json + scenes/) or a release directory of flat
 // `<key>.<variant>.gltf` files (the humanoid releases). Read-only: only glTF JSON and descriptors are read, never the
@@ -13,7 +14,7 @@ import { processingFacet, type LodStrategy, type ProcessingFacet } from "../src/
 export const LOD_AUDIT_SCHEMA = "lod-audit-v1";
 
 type Gltf = {
-  materials?: { name?: string; alphaMode?: string }[];
+  materials?: { name?: string; alphaMode?: string; normalTexture?: unknown }[];
   meshes?: { primitives: { indices?: number; mode?: number; attributes: Record<string, number>; targets?: unknown[] }[] }[];
   nodes?: { mesh?: number; skin?: number }[];
   skins?: { joints: number[] }[];
@@ -23,6 +24,8 @@ type Gltf = {
 
 export type LevelMeasure = {
   variant: string; triangles: number; vertices: number; materials: number; cutoutMaterials: number;
+  /** Materials with a normal map; drawn primitives, and those of them carrying `TANGENT`. */
+  normalMaps: number; primitives: number; tangentPrimitives: number;
   skins: number; joints: number; morphTargets: number; animations: number;
 };
 export type LevelEntry = LevelMeasure & { ratio: number; minScreenSize?: number; referenceMaxDistance?: number | null };
@@ -33,18 +36,21 @@ export type EntryAudit = {
 
 /** Triangles, vertices and rig facts of one glTF, counting every node instance of a mesh. */
 export function measureGltf(gltf: Gltf, variant: string): LevelMeasure {
-  let triangles = 0, vertices = 0, morphTargets = 0;
+  let triangles = 0, vertices = 0, morphTargets = 0, primitives = 0, tangentPrimitives = 0;
   for (const node of gltf.nodes ?? []) {
     for (const primitive of node.mesh === undefined ? [] : gltf.meshes?.[node.mesh]?.primitives ?? []) {
       const index = primitive.indices ?? primitive.attributes.POSITION;
       if ((primitive.mode ?? 4) === 4 && index !== undefined) triangles += gltf.accessors![index]!.count / 3;
       if (primitive.attributes.POSITION !== undefined) vertices += gltf.accessors![primitive.attributes.POSITION]!.count;
       morphTargets = Math.max(morphTargets, primitive.targets?.length ?? 0);
+      primitives += 1;
+      if (primitive.attributes.TANGENT !== undefined) tangentPrimitives += 1;
     }
   }
   return {
     variant, triangles, vertices, materials: gltf.materials?.length ?? 0,
     cutoutMaterials: (gltf.materials ?? []).filter((material) => material.alphaMode === "MASK" || material.alphaMode === "BLEND").length,
+    normalMaps: (gltf.materials ?? []).filter((material) => material.normalTexture !== undefined).length, primitives, tangentPrimitives,
     skins: gltf.skins?.length ?? 0, joints: Math.max(0, ...(gltf.skins ?? []).map((skin) => skin.joints.length)),
     morphTargets, animations: gltf.animations?.length ?? 0,
   };
@@ -52,7 +58,7 @@ export function measureGltf(gltf: Gltf, variant: string): LevelMeasure {
 
 /**
  * The processing-profile facets an entry's kind selects (docs/production-candidates.md): skinned bodies and worn
- * items are `skinned` (+ `modular-equipment` for items), held items `movable-rigid + modular-equipment`, clips
+ * items are `skinned` (+ `modular-equipment` for items), held items `attached-rigid + modular-equipment`, clips
  * without a skin `articulated`, cut-out foliage `static-scenery + vegetation`, everything else `static-scenery`. The
  * audit only reads the bundles, so the kind comes from the release and the measured rig.
  */
@@ -60,7 +66,7 @@ export function auditFacets(bundle: string, key: string, measure: LevelMeasure):
   const wornOrHeld = /humanoid\.(equipment|clothing)|hair\.kit|^armor\.|^skin\.|^equipment\./.test(`${bundle}/${key}`.replace(/^.*\//, "")) ||
     /humanoid\.(equipment|clothing)|hair\.kit/.test(bundle);
   if (measure.skins > 0) return wornOrHeld ? ["skinned", "modular-equipment"] : ["skinned"];
-  if (wornOrHeld) return ["movable-rigid", "modular-equipment"];
+  if (wornOrHeld) return ["attached-rigid", "modular-equipment"];
   if (measure.animations > 0) return ["articulated"];
   if (/effects/.test(bundle)) return ["static-scenery"];
   if (measure.cutoutMaterials > 0 && /nature|meadow|forest|marsh|ivy|moss|bush|pines|trees|climbing/.test(bundle)) return ["static-scenery", "vegetation"];
@@ -100,7 +106,7 @@ async function descriptorLevels(dir: string): Promise<Map<string, DescriptorLeve
 }
 
 /** The JSON of a `.gltf` file, or the JSON chunk of a `.glb`. */
-async function readGltfJson(file: string): Promise<Gltf> {
+export async function readGltfJson(file: string): Promise<Gltf> {
   const bytes = await readFile(file);
   if (!file.endsWith(".glb")) return JSON.parse(bytes.toString("utf8")) as Gltf;
   const length = bytes.readUInt32LE(12);
@@ -165,7 +171,8 @@ export function finding(levels: LevelEntry[], strategy: LodStrategy): string {
 }
 
 function markdown(entries: EntryAudit[]): string {
-  const rows = ["| Bundle | Entries | With LODs | Skinned | LOD0 triangles (max) | Typical lod1 / lod2 ratio | Switch distances (m) | Strategy |", "| --- | ---: | ---: | ---: | ---: | --- | --- | --- |"];
+  const rows = ["| Bundle | Entries | With LODs | Skinned | LOD0 triangles (max) | Typical lod1 / lod2 ratio | Switch distances (m) | Strategy | Normal-mapped / with tangents |",
+    "| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |"];
   const bundles = [...new Set(entries.map((entry) => entry.bundle))];
   for (const bundle of bundles) {
     const group = entries.filter((entry) => entry.bundle === bundle);
@@ -174,7 +181,9 @@ function markdown(entries: EntryAudit[]): string {
     const ratio = (variant: string) => median(withLods.flatMap((entry) => entry.levels.filter((level) => level.variant === variant).map((level) => level.ratio)));
     const distances = [...new Set(withLods.flatMap((entry) => entry.levels.map((level) => level.referenceMaxDistance).filter((value): value is number => typeof value === "number")))].sort((a, b) => a - b);
     const strategies = [...new Set(group.map((entry) => entry.strategy))].join(", ");
-    rows.push(`| ${bundle} | ${group.length} | ${withLods.length} | ${group.filter((entry) => entry.levels[0]!.skins > 0).length} | ${Math.max(...group.map((entry) => entry.levels[0]!.triangles))} | ${withLods.length ? `${ratio("lod1")} / ${ratio("lod2")}` : "—"} | ${distances.length ? `${distances[0]}–${distances.at(-1)}` : "—"} | ${strategies} |`);
+    const mapped = group.filter((entry) => entry.levels[0]!.normalMaps > 0);
+    const tangents = mapped.filter((entry) => entry.levels[0]!.primitives > 0 && entry.levels[0]!.tangentPrimitives === entry.levels[0]!.primitives);
+    rows.push(`| ${bundle} | ${group.length} | ${withLods.length} | ${group.filter((entry) => entry.levels[0]!.skins > 0).length} | ${Math.max(...group.map((entry) => entry.levels[0]!.triangles))} | ${withLods.length ? `${ratio("lod1")} / ${ratio("lod2")}` : "—"} | ${distances.length ? `${distances[0]}–${distances.at(-1)}` : "—"} | ${strategies} | ${mapped.length} / ${tangents.length} |`);
   }
   return rows.join("\n");
 }

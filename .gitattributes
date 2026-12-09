@@ -2,6 +2,8 @@ assets/canonical/** filter=lfs diff=lfs merge=lfs -text
 # First-party hand-authored Blender sources (pinned by SHA-256 in the builds that read them).
 assets/authored/** filter=lfs diff=lfs merge=lfs -text
 review/**/*.png filter=lfs diff=lfs merge=lfs -text
+# The owner's style reference for the waterside masonry kit (#915), kept byte for byte beside its docs.
+docs/greyhaven-masonry/*.png filter=lfs diff=lfs merge=lfs -text
 # Production candidates (#896): level GLBs are LFS payloads; the manifest pins their exact bytes and the sheets'.
 review/**/*.glb filter=lfs diff=lfs merge=lfs -text
 review/**/*.jpg -text
@@ -16,6 +18,8 @@ test/fixtures/maps-shortbread/*.geojson text eol=lf
 test/fixtures/maps-shortbread/*.yml text eol=lf
 test/fixtures/maps-shortbread/*.json text eol=lf
 test/fixtures/maps-shortbread/*.pmtiles -text
+# rust-kernels' hash conformance vectors (#952), pinned by SHA-256 in test/hash-kernels.test.ts.
+test/fixtures/hash-kernels/*.json text eol=lf
 
 # Terrain guides are pinned by SHA-256 in the recipes that read them.
 examples/terrain-patches/guides/** -text
@@ -30,3 +34,4 @@ examples/procedural-materials/presets/*.json text eol=lf
 # rebuild compares them byte for byte, so checkouts must not rewrite them.
 test/fixtures/production-candidates/** -text
 scripts/build-production-candidate-fixtures.ts text eol=lf
+test/fixtures/alpha-coverage/*.ktx2 -text

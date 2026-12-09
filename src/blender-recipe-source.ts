@@ -1,35 +1,44 @@
-import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { sha256Bytes } from "./hash.js";
 
-const versions = new Map<string, string>();
+const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 
-/** Resolve the installed runtime identity without acquiring or changing anything.
- * Without a runtime, retain the packaged historical fixture identity for offline spec tests.
- * An explicitly configured but unusable executable fails closed. */
-export async function readBlenderVersion(executable = process.env.ASSET_TOOLING_BLENDER || undefined): Promise<string> {
-  {
-    const command = executable ?? "blender";
-    const cached = versions.get(command);
-    if (cached) return cached;
-    const result = spawnSync(command, ["--version"], { encoding: "utf8", timeout: 30_000, maxBuffer: 1024 * 1024 });
-    const version = /^Blender (\d+\.\d+\.\d+)(?:\s|$)/.exec(result.stdout ?? "")?.[1];
-    if (result.status === 0 && version) {
-      versions.set(command, version);
-      return version;
-    }
-    if (executable || (result.error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") throw new Error("Cannot identify configured Blender: " + command);
-  }
+const configuredVersions = new Map<string, Promise<string>>();
+
+/** The managed Blender release (`adapters/blender/release.json`) that CI and `mise run setup:blender` install. */
+export async function managedBlenderVersion(): Promise<string> {
   const release: unknown = JSON.parse(await readFile(new URL("../adapters/blender/release.json", import.meta.url), "utf8"));
-  if (!release || typeof release !== "object" || !("version" in release) || typeof release.version !== "string" || !/^\d+\.\d+\.\d+$/.test(release.version)) throw new Error("packaged Blender release must declare an exact version");
+  if (!release || typeof release !== "object" || !("version" in release) || typeof release.version !== "string" || !EXACT_VERSION.test(release.version)) throw new Error("the managed Blender release must declare an exact version");
   return release.version;
 }
 
-/** Read a packaged Blender authoring source with its exact release identity. */
+/**
+ * Read the exact version from the selected Blender's `--version`, using `ASSET_TOOLING_BLENDER` by default.
+ * Without a configured executable, return the managed release. The script backend checks that the
+ * running Blender matches the version the recipe declares.
+ */
+export function configuredBlenderVersion(executable = process.env.ASSET_TOOLING_BLENDER ?? ""): Promise<string> {
+  const known = configuredVersions.get(executable);
+  if (known) return known;
+  const version = (async () => {
+    if (!executable) return managedBlenderVersion();
+    const probe = spawnSync(executable, ["--version"], { encoding: "utf8", timeout: 60_000 });
+    // Not installed yet (mise names the managed path before `mise run setup:blender`): the managed release.
+    if (probe.error && (probe.error as NodeJS.ErrnoException).code === "ENOENT") return managedBlenderVersion();
+    const version = /^Blender (\d+\.\d+\.\d+)/m.exec(probe.stdout ?? "")?.[1];
+    if (probe.status !== 0 || !version) throw new Error(`cannot read the version of Blender (${executable}): ${probe.error?.message ?? probe.stderr}`);
+    return version;
+  })();
+  configuredVersions.set(executable, version);
+  return version;
+}
+
+/** Read a packaged Blender authoring source with the exact version of the Blender it runs with. */
 export async function readBlenderRecipeSource(filename: string) {
   if (!/^[a-z_]+\.py$/.test(filename)) throw new Error("Blender recipe source must be a packaged Python basename");
   const bytes = await readFile(new URL(`../adapters/blender/${filename}`, import.meta.url));
-  return { bytes, sha256: sha256Bytes(bytes), blenderVersion: await readBlenderVersion() };
+  return { bytes, sha256: sha256Bytes(bytes), blenderVersion: await configuredBlenderVersion() };
 }
 
 /**

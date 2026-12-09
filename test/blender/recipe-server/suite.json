@@ -1,0 +1,11 @@
+{
+  "note": "The recipe server's warm Blender (#1067): runs of the trees (the sapling's eight components, the bare dead oak), a pine, an Outpost house and a fence style, each Blender run compared byte for byte with a cold run, steady warm runs against a cold build, a superseded run cancelled, a preview against the kit run of its saved manifest, and a process-dependent recipe sent back to cold, about 110 Blender runs. It reads the catalogued Quaternius bark and its normal map, the Poly Haven fir twig atlas and the authored Outpost .blend.",
+  "timeout": 30,
+  "lfs": [
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**",
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**",
+    "assets/canonical/poly-haven.fir-tree-01-twig-diff-2k-jpg/**",
+    "assets/canonical/poly-haven.fir-tree-01-twig-alpha-2k-jpg/**",
+    "assets/authored/**"
+  ]
+}

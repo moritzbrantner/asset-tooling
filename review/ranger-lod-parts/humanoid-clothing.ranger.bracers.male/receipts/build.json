@@ -1,0 +1,101 @@
+{
+  "glbBytes": {
+    "lod0.glb": 1097568,
+    "lod1.glb": 1108700,
+    "lod2.glb": 1101272
+  },
+  "layeringRefinement": {
+    "lockedVertices": 205,
+    "rounds": 5,
+    "stoppedByRatio": false
+  },
+  "levels": [
+    {
+      "budget": 1818,
+      "capPx": 1,
+      "freeScale": 1,
+      "lockedVertices": 205,
+      "ratio": 0.5,
+      "triangles": 1818
+    },
+    {
+      "budget": 727,
+      "capPx": 1.25,
+      "freeScale": 0.7374,
+      "lockedVertices": 205,
+      "ratio": 0.1595,
+      "triangles": 580
+    }
+  ],
+  "part": "humanoid-clothing.ranger.bracers.male",
+  "primitives": [
+    {
+      "errorM": [
+        0.004987,
+        0.036097
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "leather",
+      "morphTargets": 16,
+      "primitive": "bracers/Male_Ranger_Arms_Bracer#0",
+      "triangles": [
+        2124,
+        1062,
+        552
+      ],
+      "vertices": {
+        "source": 4000,
+        "welded": 2056
+      }
+    },
+    {
+      "errorM": [
+        0.001019,
+        0.031002
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "metal",
+      "morphTargets": 16,
+      "primitive": "bracers/Male_Ranger_Arms_Bracer#1",
+      "triangles": [
+        1512,
+        756,
+        28
+      ],
+      "vertices": {
+        "source": 4000,
+        "welded": 1944
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      21816,
+      10908,
+      3480
+    ],
+    "vertexAttributesAndMorphTargets": 1760000
+  },
+  "totals": {
+    "referencedVertices": [
+      4000,
+      2392,
+      739
+    ],
+    "triangles": [
+      3636,
+      1818,
+      580
+    ],
+    "verticesSource": 8000,
+    "verticesWelded": 4000
+  }
+}

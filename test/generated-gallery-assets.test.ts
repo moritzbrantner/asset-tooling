@@ -7,6 +7,7 @@ import { FENCE_PRESETS } from "../src/fence-kit-recipes.js";
 import { FEEDBACK_KIT_PRESETS } from "../src/feedback-kits.js";
 import { GRASS_PRESETS } from "../src/grass-recipes.js";
 import {
+  GALLERY_MATERIAL_PRESETS,
   attachGeneratedGalleryPreviews,
   createGeneratedGalleryAssets,
   extendCatalogGalleryModel,
@@ -16,8 +17,7 @@ import { LEAF_ARTWORK_PRESETS } from "../src/leaf-artwork-recipes.js";
 import { MEDIEVAL_CHARACTER_RECIPES } from "../src/medieval-character-kit.js";
 import { ROCK_PRESETS } from "../src/rock-recipes.js";
 import { renderCatalogAssetHtml, renderCatalogGalleryHtml } from "../src/catalog-pages-site.js";
-import { SURFACE_APPEARANCE_PRESETS } from "../src/surface-appearance-recipes.js";
-import { SURFACE_TEXTURE_PRESETS } from "../src/surface-texture-recipes.js";
+import { MATERIAL_APPEARANCE_PRESETS } from "../src/material-appearances.js";
 import { TREE_PRESETS } from "../src/tree-recipes.js";
 import { WHEAT_PRESETS } from "../src/wheat-recipes.js";
 
@@ -36,8 +36,8 @@ test("generated gallery inventory follows every built-in reusable asset preset",
     ...idsFor("wheat", WHEAT_PRESETS),
     ...idsFor("corn", CORN_PRESETS),
     ...idsFor("fence", FENCE_PRESETS),
-    ...idsFor("surface", SURFACE_TEXTURE_PRESETS),
-    ...SURFACE_APPEARANCE_PRESETS.soilMoisture.states.map((state) => `surface.soil-moisture.${state.id}`),
+    ...GALLERY_MATERIAL_PRESETS.map((id) => `material.${id}`),
+    ...MATERIAL_APPEARANCE_PRESETS.soilMoisture.states.map((state) => `material.soil-moisture.${state.id}`),
     ...idsFor("leaf", LEAF_ARTWORK_PRESETS),
     ...Object.entries(EFFECT_ARTWORK_PRESETS).flatMap(([shape, variants]) =>
       Object.keys(variants).map((variant) => `effect-artwork.${shape}.${variant}`),
@@ -138,4 +138,10 @@ test("Pages samples cover every recipe without becoming catalog provenance", () 
     ] } } }),
     /media mismatch/,
   );
+});
+
+test("every procedural material the gallery previews is a shipped preset", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const shipped = new Set((await readdir(new URL("../examples/procedural-materials/presets/", import.meta.url))).map((f) => f.replace(/\.json$/, "")));
+  assert.deepEqual(GALLERY_MATERIAL_PRESETS.filter((id) => !shipped.has(id)), []);
 });

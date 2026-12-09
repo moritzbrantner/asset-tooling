@@ -24,7 +24,8 @@ export const PHYSICAL_PARAMS: Readonly<Record<MaterialFamily, Readonly<Record<st
     furrows: { kind: "count", feature: "bark ridge spacing" },
   },
   stone: { cells: { kind: "count", feature: "stone size" }, layers: { kind: "count", feature: "bed thickness" } },
-  ground: { blades: { kind: "count", feature: "blade cell" }, pebbleCells: { kind: "count", feature: "pebble cell" }, rippleCount: { kind: "count", feature: "ripple spacing" } },
+  ground: { blades: { kind: "count", feature: "blade cell" }, pebbleCells: { kind: "count", feature: "pebble cell" }, rippleCount: { kind: "count", feature: "ripple or furrow spacing" } },
+  paper: { grainCells: { kind: "count", feature: "grain cell" }, fibreCount: { kind: "count", feature: "fibre spacing" }, mottleScale: { kind: "count", feature: "mottle patch" } },
   roof: {
     courses: { kind: "count", feature: "course height" }, widthMin: { kind: "tiles", feature: "narrowest unit" }, widthMax: { kind: "tiles", feature: "widest unit" },
     gap: { kind: "tiles", feature: "joint falloff" },

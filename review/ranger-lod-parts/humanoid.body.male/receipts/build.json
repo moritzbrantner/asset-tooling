@@ -1,0 +1,317 @@
+{
+  "glbBytes": {
+    "lod0.glb": 6140032,
+    "lod1.glb": 6182848,
+    "lod2.glb": 6158044
+  },
+  "layeringRefinement": null,
+  "levels": [
+    {
+      "budget": 7159,
+      "capPx": 1,
+      "freeScale": 0.97,
+      "lockedVertices": 0,
+      "ratio": 0.4854,
+      "triangles": 6950
+    },
+    {
+      "budget": 2863,
+      "capPx": 1,
+      "freeScale": 0.9409,
+      "lockedVertices": 0,
+      "ratio": 0.1968,
+      "triangles": 2818
+    }
+  ],
+  "part": "humanoid.body.male",
+  "primitives": [
+    {
+      "errorM": [
+        0.000652,
+        0.00676
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Hair_1",
+      "morphTargets": 78,
+      "primitive": "body/Eyebrows#0",
+      "triangles": [
+        984,
+        476,
+        184
+      ],
+      "vertices": {
+        "source": 646,
+        "welded": 646
+      }
+    },
+    {
+      "errorM": [
+        0.000756,
+        0.002598
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Eyes",
+      "morphTargets": 58,
+      "primitive": "body/Eyes#0",
+      "triangles": [
+        768,
+        372,
+        144
+      ],
+      "vertices": {
+        "source": 556,
+        "welded": 420
+      }
+    },
+    {
+      "errorM": [
+        0.00199,
+        0.008441
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 78,
+      "primitive": "body/SuperHero_Male#0",
+      "triangles": [
+        2844,
+        1378,
+        534
+      ],
+      "vertices": {
+        "source": 1555,
+        "welded": 1555
+      }
+    },
+    {
+      "errorM": [
+        0,
+        0
+      ],
+      "limitedBy": [
+        "error",
+        "error"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.neck#0",
+      "triangles": [
+        34,
+        34,
+        34
+      ],
+      "vertices": {
+        "source": 50,
+        "welded": 50
+      }
+    },
+    {
+      "errorM": [
+        0.006065,
+        0.025937
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.torso#0",
+      "triangles": [
+        1454,
+        704,
+        272
+      ],
+      "vertices": {
+        "source": 864,
+        "welded": 864
+      }
+    },
+    {
+      "errorM": [
+        0.006862,
+        0.028061
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.hips#0",
+      "triangles": [
+        334,
+        160,
+        112
+      ],
+      "vertices": {
+        "source": 250,
+        "welded": 250
+      }
+    },
+    {
+      "errorM": [
+        0.007723,
+        0.030204
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.upperarms#0",
+      "triangles": [
+        566,
+        274,
+        132
+      ],
+      "vertices": {
+        "source": 354,
+        "welded": 354
+      }
+    },
+    {
+      "errorM": [
+        0.005034,
+        0.025846
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.forearms#0",
+      "triangles": [
+        680,
+        328,
+        126
+      ],
+      "vertices": {
+        "source": 430,
+        "welded": 424
+      }
+    },
+    {
+      "errorM": [
+        0.001869,
+        0.007294
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.hands#0",
+      "triangles": [
+        3346,
+        1622,
+        628
+      ],
+      "vertices": {
+        "source": 2154,
+        "welded": 2026
+      }
+    },
+    {
+      "errorM": [
+        0.005626,
+        0.0302
+      ],
+      "limitedBy": [
+        "ratio",
+        "error"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.thighs#0",
+      "triangles": [
+        870,
+        420,
+        196
+      ],
+      "vertices": {
+        "source": 530,
+        "welded": 530
+      }
+    },
+    {
+      "errorM": [
+        0.00381,
+        0.020503
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.shins#0",
+      "triangles": [
+        1110,
+        538,
+        208
+      ],
+      "vertices": {
+        "source": 660,
+        "welded": 660
+      }
+    },
+    {
+      "errorM": [
+        0.003967,
+        0.015909
+      ],
+      "limitedBy": [
+        "ratio",
+        "ratio"
+      ],
+      "material": "MI_Superhero_Male",
+      "morphTargets": 16,
+      "primitive": "body/body.feet#0",
+      "triangles": [
+        1328,
+        644,
+        248
+      ],
+      "vertices": {
+        "source": 820,
+        "welded": 820
+      }
+    }
+  ],
+  "processor": "scripts/build-ranger-lod-parts.ts (meshoptimizer simplifyWithAttributes, index-only, chained, LockBorder, ErrorAbsolute)",
+  "schema": "asset-tooling-ranger-lod-part-build-v1",
+  "sharedLayoutBytes": {
+    "indicesPerLevel": [
+      85908,
+      41700,
+      16908
+    ],
+    "vertexAttributesAndMorphTargets": 3742684
+  },
+  "totals": {
+    "referencedVertices": [
+      8599,
+      4574,
+      2279
+    ],
+    "triangles": [
+      14318,
+      6950,
+      2818
+    ],
+    "verticesSource": 8869,
+    "verticesWelded": 8599
+  }
+}

@@ -162,13 +162,14 @@ export function renderMaterialPlaygroundHtml(): string {
     </div>
   </main>
   <aside>
-    <div><h1>Material Studio</h1><nav><a href="../../">Gallery</a><a href="../texture/">Texture workbench</a></nav></div>
+    <div><h1>Material Studio</h1><nav><a href="../../">Gallery</a><a href="../terrain/">Terrain workbench</a></nav></div>
     <p class="hint">Pick a family and a preset or a layered recipe, move the sliders, and compare the procedural texture with the current one under the same light. Layers stack dirt, moss or wear over the base through masks you can inspect as a flat channel. Nothing here changes a released texture.</p>
     <fieldset id="material"><legend>Material</legend>
       <label for="family">Family</label><select id="family"></select>
       <label for="preset">Start from</label><select id="preset"></select>
       <label for="seed">Seed</label><div class="row"><input id="seed" type="number" min="0" max="4294967295" step="1"><button id="reseed" type="button" title="New random seed">🎲</button></div>
       <label for="size">Size</label><select id="size"></select>
+      <label for="turn">Turn</label><select id="turn" title="Quarter turns of the pattern: rows along u become columns along v"></select>
       <label for="metresPerTile">Metres per tile</label><div class="row"><input id="metresPerTile" type="range" min="0.05" max="6" step="0.05"><output for="metresPerTile"></output></div>
       <label for="keepScale">Feature sizes</label><label class="check"><input id="keepScale" type="checkbox"> keep in metres when the tile changes</label>
       <label for="density">Texel density</label><output id="density"></output>
