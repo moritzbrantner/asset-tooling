@@ -1,0 +1,1022 @@
+{
+  "artifacts": [
+    {
+      "byteLength": 1397900,
+      "mediaType": "model/gltf-binary",
+      "path": "lod0.glb",
+      "role": "lod",
+      "sha256": "e200a8368178ca8499ff2d850955024313d0d62ecdce3ce6e12381e2ff9544f0"
+    },
+    {
+      "byteLength": 1267916,
+      "mediaType": "model/gltf-binary",
+      "path": "lod1.glb",
+      "role": "lod",
+      "sha256": "5c0c663e2458d338bcb72175db461229f397f42c3c18697c76f314b1379c25bb"
+    },
+    {
+      "byteLength": 211500,
+      "mediaType": "model/gltf-binary",
+      "path": "lod2.glb",
+      "role": "lod",
+      "sha256": "a948befd13a42e9ac693cf37d877a08959e1fb9a89dc80fe7bfee84e91fa3aa0"
+    },
+    {
+      "byteLength": 189880,
+      "mediaType": "model/gltf-binary",
+      "path": "lod3.glb",
+      "role": "lod",
+      "sha256": "49f5ad4f978630626c4425f114ebccdd7dbfc0b63c6e50f526f347bb461e9944"
+    },
+    {
+      "byteLength": 193884,
+      "mediaType": "model/gltf-binary",
+      "path": "lod4.glb",
+      "role": "lod",
+      "sha256": "43cad80aac9323351f8c76db49560ef5b964f710cf2ade113373be363eaa9a08"
+    }
+  ],
+  "baseline": null,
+  "candidateSha256": "d9d775f0c7455b14e3fe6d16be4ef2bc2b39a277d35c7664bb1c564f001c6ab6",
+  "collision": {
+    "authority": "game",
+    "declaration": "proxies",
+    "path": null,
+    "proxies": [
+      {
+        "geometry": {
+          "center": [
+            -4,
+            1.8,
+            2.84
+          ],
+          "size": [
+            2,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-0-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -2.5,
+            1.8,
+            2.84
+          ],
+          "size": [
+            1,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-1-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            0,
+            1.8,
+            -2.84
+          ],
+          "size": [
+            2,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-10-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -2,
+            1.8,
+            -2.84
+          ],
+          "size": [
+            2,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-11-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -4,
+            1.8,
+            -2.84
+          ],
+          "size": [
+            2,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-12-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4.84,
+            1.8,
+            2
+          ],
+          "size": [
+            0.32,
+            3.6,
+            2
+          ]
+        },
+        "id": "box-13-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4.84,
+            1.8,
+            0
+          ],
+          "size": [
+            0.32,
+            3.6,
+            2
+          ]
+        },
+        "id": "box-14-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4.84,
+            1.8,
+            -2
+          ],
+          "size": [
+            0.32,
+            3.6,
+            2
+          ]
+        },
+        "id": "box-15-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4.84,
+            4.461025,
+            0
+          ],
+          "size": [
+            0.32,
+            1.722051,
+            6
+          ]
+        },
+        "id": "box-16-gable",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            5.4,
+            3.19376,
+            0
+          ],
+          "size": [
+            0.84,
+            6.387521,
+            1.2
+          ]
+        },
+        "id": "box-17-chimney",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -4.84,
+            1.8,
+            -2
+          ],
+          "size": [
+            0.32,
+            3.6,
+            2
+          ]
+        },
+        "id": "box-18-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -4.84,
+            1.8,
+            0
+          ],
+          "size": [
+            0.32,
+            3.6,
+            2
+          ]
+        },
+        "id": "box-19-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -1,
+            1.8,
+            2.84
+          ],
+          "size": [
+            2,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-2-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -4.84,
+            1.8,
+            2
+          ],
+          "size": [
+            0.32,
+            3.6,
+            2
+          ]
+        },
+        "id": "box-20-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -4.84,
+            4.461025,
+            0
+          ],
+          "size": [
+            0.32,
+            1.722051,
+            6
+          ]
+        },
+        "id": "box-21-gable",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            1,
+            1.1,
+            2.88
+          ],
+          "size": [
+            1.16,
+            2.18,
+            0.06
+          ]
+        },
+        "id": "box-22-leaf",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4.83,
+            1.8,
+            2.83
+          ],
+          "size": [
+            0.42,
+            3.6,
+            0.42
+          ]
+        },
+        "id": "box-23-corner",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -4.83,
+            1.8,
+            2.83
+          ],
+          "size": [
+            0.42,
+            3.6,
+            0.42
+          ]
+        },
+        "id": "box-24-corner",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -4.83,
+            1.8,
+            -2.83
+          ],
+          "size": [
+            0.42,
+            3.6,
+            0.42
+          ]
+        },
+        "id": "box-25-corner",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4.83,
+            1.8,
+            -2.83
+          ],
+          "size": [
+            0.42,
+            3.6,
+            0.42
+          ]
+        },
+        "id": "box-26-corner",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -4,
+            4.466025,
+            0
+          ],
+          "size": [
+            2,
+            1.732051,
+            6
+          ]
+        },
+        "id": "box-27-roof",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -2,
+            4.466025,
+            0
+          ],
+          "size": [
+            2,
+            1.732051,
+            6
+          ]
+        },
+        "id": "box-28-roof",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            0,
+            4.466025,
+            0
+          ],
+          "size": [
+            2,
+            1.732051,
+            6
+          ]
+        },
+        "id": "box-29-roof",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            0.2,
+            1.8,
+            2.84
+          ],
+          "size": [
+            0.4,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-3-left-jamb",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            2,
+            4.466025,
+            0
+          ],
+          "size": [
+            2,
+            1.732051,
+            6
+          ]
+        },
+        "id": "box-30-roof",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4,
+            4.466025,
+            0
+          ],
+          "size": [
+            2,
+            1.732051,
+            6
+          ]
+        },
+        "id": "box-31-roof",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            5.15,
+            4.466025,
+            0
+          ],
+          "size": [
+            0.3,
+            1.732051,
+            6
+          ]
+        },
+        "id": "box-32-roof",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            -5.15,
+            4.466025,
+            0
+          ],
+          "size": [
+            0.3,
+            1.732051,
+            6
+          ]
+        },
+        "id": "box-33-roof",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            1.8,
+            1.8,
+            2.84
+          ],
+          "size": [
+            0.4,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-4-right-jamb",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            1,
+            2.9,
+            2.84
+          ],
+          "size": [
+            1.2,
+            1.4,
+            0.32
+          ]
+        },
+        "id": "box-5-lintel",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            2.5,
+            1.8,
+            2.84
+          ],
+          "size": [
+            1,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-6-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4,
+            1.8,
+            2.84
+          ],
+          "size": [
+            2,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-7-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            4,
+            1.8,
+            -2.84
+          ],
+          "size": [
+            2,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-8-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      },
+      {
+        "geometry": {
+          "center": [
+            2,
+            1.8,
+            -2.84
+          ],
+          "size": [
+            2,
+            3.6,
+            0.32
+          ]
+        },
+        "id": "box-9-wall",
+        "shape": "box",
+        "space": "asset-local",
+        "target": "outpost.house.long-house"
+      }
+    ]
+  },
+  "evidence": {},
+  "frames": {
+    "coordinateSystem": "right-handed-y-up",
+    "origins": [
+      "ground-center"
+    ],
+    "unit": "meter"
+  },
+  "kind": "asset-tooling.production-candidate",
+  "lods": [
+    {
+      "bounds": {
+        "max": [
+          5.82,
+          6.398,
+          3.427
+        ],
+        "min": [
+          -5.3,
+          -0.08,
+          -3.427
+        ]
+      },
+      "level": 0,
+      "materials": [
+        "outpost-glass",
+        "outpost-iron",
+        "outpost-plaster",
+        "outpost-slate",
+        "outpost-soot",
+        "outpost-stone",
+        "outpost-timber",
+        "outpost-wood"
+      ],
+      "path": "lod0.glb",
+      "switchDistanceM": null,
+      "triangles": 10068,
+      "vertices": 20696
+    },
+    {
+      "bounds": {
+        "max": [
+          5.82,
+          6.396,
+          3.427
+        ],
+        "min": [
+          -5.307,
+          -0.073,
+          -3.427
+        ]
+      },
+      "level": 1,
+      "materials": [
+        "outpost-glass",
+        "outpost-iron",
+        "outpost-plaster",
+        "outpost-slate",
+        "outpost-soot",
+        "outpost-stone",
+        "outpost-timber",
+        "outpost-wood"
+      ],
+      "path": "lod1.glb",
+      "switchDistanceM": 60,
+      "triangles": 4475,
+      "vertices": 11645
+    },
+    {
+      "bounds": {
+        "max": [
+          5.82,
+          6.398,
+          3.427
+        ],
+        "min": [
+          -5.3,
+          -0.08,
+          -3.427
+        ]
+      },
+      "level": 2,
+      "materials": [
+        "outpost-far"
+      ],
+      "path": "lod2.glb",
+      "switchDistanceM": 150,
+      "triangles": 1278,
+      "vertices": 2412
+    },
+    {
+      "bounds": {
+        "max": [
+          5.82,
+          6.398,
+          3.427
+        ],
+        "min": [
+          -5.3,
+          0,
+          -3.427
+        ]
+      },
+      "level": 3,
+      "materials": [
+        "outpost-far"
+      ],
+      "path": "lod3.glb",
+      "switchDistanceM": 300,
+      "triangles": 522,
+      "vertices": 920
+    },
+    {
+      "bounds": {
+        "max": [
+          5.82,
+          6.398,
+          3.427
+        ],
+        "min": [
+          -5.3,
+          0,
+          -3.427
+        ]
+      },
+      "level": 4,
+      "materials": [
+        "outpost-impostor",
+        "outpost-slate"
+      ],
+      "path": "lod4.glb",
+      "switchDistanceM": 600,
+      "triangles": 28,
+      "vertices": 54
+    }
+  ],
+  "logicalAssetId": "outpost.house.long-house",
+  "producer": {
+    "processors": [
+      {
+        "id": "external.blender.script",
+        "version": "1"
+      }
+    ],
+    "receipts": [],
+    "repository": "moritzbrantner/asset-tooling",
+    "revision": "686188767119ef6f75ce9a0ee483ae0e9f706644"
+  },
+  "profile": {
+    "config": {
+      "issue": "asset-tooling#1004",
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2",
+        "lod3",
+        "impostor"
+      ],
+      "recipe": "outpost-house",
+      "switchDistancesM": [
+        null,
+        60,
+        150,
+        300,
+        600
+      ],
+      "variant": "long-house",
+      "waivers": {
+        "material-limits": "NOT MET (automatic submission #906, not a deliberate waiver): 8 opaque materials exceed 1",
+        "material-names-stable": "NOT MET (automatic submission #906, not a deliberate waiver): lod2 uses a material lod0 does not have"
+      }
+    },
+    "configSha256": "761ca90eda05a398f3d4be1ea9fd72bf6f16d0564aab49e5a32bd870dd8221bb",
+    "constraints": {
+      "animation": [
+        "none"
+      ],
+      "checks": [
+        "collision-declared",
+        "collision-shapes",
+        "lod-order",
+        "lod-reduction",
+        "material-limits",
+        "material-names-stable",
+        "no-animation"
+      ],
+      "collision": {
+        "authority": "game",
+        "requirement": "declared",
+        "shapes": [
+          "box",
+          "convex-hull",
+          "triangle-mesh"
+        ],
+        "spaces": [
+          "asset-local"
+        ]
+      },
+      "evidence": [],
+      "facets": [
+        "static-scenery"
+      ],
+      "lod": {
+        "minReductionPerLevel": 0.5,
+        "ratios": [
+          0.5,
+          0.2
+        ],
+        "strategy": "edge-collapse",
+        "unsupported": []
+      },
+      "materials": {
+        "maxCutout": 1,
+        "maxOpaque": 1,
+        "sameNameAcrossLevels": true
+      },
+      "origins": [
+        "ground-center"
+      ],
+      "profile": "asset-tooling-processing-profile-v1",
+      "sockets": "none"
+    },
+    "facets": [
+      "static-scenery"
+    ],
+    "sha256": "b5e2ee0505fcf1847ae479b2dbb4026fa126fdce6a2806e791087db28fb84a09"
+  },
+  "recipes": [
+    {
+      "path": "adapters/blender/kit_common.py",
+      "sha256": "073bff957d67bc536a9225d12b30d0ec3b54d30bab00c41d9a8ed5bb6035292a"
+    },
+    {
+      "path": "adapters/blender/lod.py",
+      "sha256": "88699aba746955d6ed2b3fc479db4bb33e26ef443c4bd741590a6edc13c29f0b"
+    },
+    {
+      "path": "adapters/blender/lod_silhouette.py",
+      "sha256": "8ffc457ed8b4f2e8ff40a0a5b7df566c42406212a2b993d2815da003aa14aaac"
+    },
+    {
+      "path": "adapters/blender/outpost.py",
+      "sha256": "9ba9078dac57b78951f989204c340c4121f262e0cd47d6391b387d792137c502"
+    },
+    {
+      "path": "adapters/blender/outpost_house.py",
+      "sha256": "fb675f464645aef18196c27d6fe05a15890bf118c56f276e2a21e7f584597de6"
+    },
+    {
+      "path": "assets/recipes/outpost-house.json",
+      "sha256": "97cf488b87b919d7f471c7a65781a99640e0b286f5d5bc99579eed32f66095df"
+    },
+    {
+      "path": "scripts/outpost-house-components.ts",
+      "sha256": "0ed528605f706f5246238e095db769e675c5abe230c89f147f691dd5d0fc76d4"
+    },
+    {
+      "path": "src/outpost-house-recipe.ts",
+      "sha256": "73d0f3dd9a26618c3bcb741e84e5ebe428c23c1036b631f19c5652687931aae6"
+    }
+  ],
+  "review": {
+    "instructions": [
+      "Outpost house family (asset-tooling#1004), variant long-house: a whole house assembled from the Outpost kit's modules by the family's recipe.",
+      "Judge it at the Greyhaven game camera (12 m, pitched 0.42 rad, 50° field of view) beside the kit's houses: coherent timber framing, legible openings, roofline and chimney.",
+      "Each level is drawn from its switch distance on the high tier. Failed checks are the kit's design (eight opaque materials, far levels on one baked page), recorded as not met for the reviewer to decide."
+    ],
+    "poses": [],
+    "views": [
+      {
+        "distanceM": 12,
+        "lod": 0
+      },
+      {
+        "distanceM": 60,
+        "lod": 1
+      },
+      {
+        "distanceM": 150,
+        "lod": 2
+      },
+      {
+        "distanceM": 300,
+        "lod": 3
+      },
+      {
+        "distanceM": 600,
+        "lod": 4
+      }
+    ]
+  },
+  "rig": {
+    "animations": [],
+    "joints": 0,
+    "skins": 0,
+    "sockets": []
+  },
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "mediaType": "model/gltf+json",
+      "role": "review-kit-entry",
+      "sha256": "4dd0d4fbb1dacf0dfe220cb0a86cb008fcba0fff13f03f297fab0fa3f28295c8"
+    },
+    {
+      "mediaType": "model/gltf+json",
+      "role": "review-kit-level",
+      "sha256": "137b64578b2850e6e6ec784fdb574bae22120bf5feb6452dfe7d4156a6337dc2"
+    },
+    {
+      "mediaType": "model/gltf+json",
+      "role": "review-kit-level",
+      "sha256": "c43d54cd5990e8feb3969860eabb4c02ec589c3b6fa2bb30f688babcac3546c7"
+    },
+    {
+      "mediaType": "model/gltf+json",
+      "role": "review-kit-level",
+      "sha256": "2029a0c348b9531e1c2471a8d90b9019e88adbdb1b2c6ec08db0dd06ad0b49a4"
+    },
+    {
+      "mediaType": "model/gltf+json",
+      "role": "review-kit-level",
+      "sha256": "c1522f8084eaaa47c8270e8787c661216ec362207e2aec7e25025baee9a922e8"
+    }
+  ],
+  "technicalChecks": [
+    {
+      "id": "collision-declared",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "collision-shapes",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-order",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-reduction",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "material-limits",
+      "reason": "NOT MET (automatic submission #906, not a deliberate waiver): 8 opaque materials exceed 1",
+      "status": "waived"
+    },
+    {
+      "id": "material-names-stable",
+      "reason": "NOT MET (automatic submission #906, not a deliberate waiver): lod2 uses a material lod0 does not have",
+      "status": "waived"
+    },
+    {
+      "id": "no-animation",
+      "reason": null,
+      "status": "pass"
+    }
+  ]
+}
