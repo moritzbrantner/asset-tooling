@@ -31,6 +31,16 @@ keeps only the trunk and limbs, minus what the hull hides. The bare snag keeps i
 with ``greyhaven_pines.py``, ``greyhaven_old_growth.py`` and ``greyhaven_deadwood.py``), and its levels only thin its
 bark.
 
+A ``simulated`` piece (the oak and beech, #1039: grown, not assembled) is grown season by season instead: a
+self-organizing growth model (``tree_growth.py``, Palubicki et al. 2009: bud fates by light through a shadow-propagation
+grid, apical control, phyllotaxis, gravitropism and sag under load, pipe-model radii from the leaf area carried,
+self-pruning that leaves stubs and scars) grows a skeleton whose every internode knows its season; its wood is one fused
+surface (``tree_wood.py``: a signed distance field of the skeleton with branch collars, buttress roots, stubs, healed
+scars and bark relief deepening with age, meshed by OpenVDB), written whole by the ``stage: "wood"`` run so the kit
+build simplifies it to the game budget and bakes its object-space normals and occlusion onto charts the recipe lays out
+(the high-to-low module); its levels take that baked wood (``woodFull``) and carry twig cards at the buds of the last
+two seasons' shoots. See "simulated trees" below.
+
 ``individual`` (1 when absent; the manifest says how many the kit builds) picks one of each species' individuals
 (#987): the first is the species' own seed; the others grow from their own seed with their own height, lean, limb
 count and crown width, inside the manifest's ``variation`` ranges, so a wood of one species repeats no silhouette.
@@ -67,6 +77,7 @@ import runpy
 import struct
 from copy import deepcopy
 
+import bmesh
 import bpy
 import numpy
 from mathutils import Color, Vector
@@ -117,7 +128,7 @@ LEAF_CELLS = [f"{kind}-{n}" for kind in ("oak", "beech", "birch", "alder") for n
 FAMILY = "greyhaven-trees"
 MANIFEST_VERSION = 1
 PIECE_SCHEMA = "recipe-piece-v1"
-FORMS = ("grown", "bare")
+FORMS = ("grown", "bare", "simulated")
 BARK_KINDS = ("furrowed", "beech", "birch")
 # A grown crown's ``grow`` (#1015): the envelope (``base`` and ``top`` as shares of the height, ``radius`` as a share
 # of the height times the ``profile``'s radius shares from base to top, seeded ``lobes``), its ``attractors`` (denser
@@ -261,6 +272,11 @@ def tree_spec(species, edits=None):
     variation and their seed step. A grown crown carries its levels of detail as ``lods``."""
     values = Values(dict(species["params"], **(edits or {})), f"{FAMILY} {species['piece']}")
     settings = Values(species["settings"], f"{FAMILY} settings")
+    if species["form"] == "simulated":
+        spec, variation, seed_step = simulated_spec(values, settings, species["seed"])
+        values.done()
+        settings.done()
+        return spec, variation, seed_step
     spec = trunk_spec(values, species["seed"])
     spec["levels"] = [branch_level(values, "limbs")] + ([branch_level(values, "branches")] if values.has("branches") else [])
     spec["bark"] = (values.choice("bark.cell", BARK_KINDS), values.colour("bark.tint"))
@@ -302,6 +318,7 @@ CROWN_VOLUME = {"depth": 0.6, "rim": {"width": 0.3, "hue": -0.022, "value": 0.12
 CULL_LIGHT = 0.5
 COLLISION_SIDES = 8
 COLLISION_TOP = 3.0  # metres: the trunk's collision tube stops here or at the first fork
+COLLISION_RING = 0.4  # metres: the least spacing of a simulated trunk's collision rings
 
 
 # The wind's branch weight at the trunk's top (a leader carries leaves, so it moves more), and the least weight a
@@ -336,14 +353,21 @@ def validate(p, inputs):
     ``tree_spec``)."""
     if type(p) is dict and p.get("schemaVersion") == 2:
         return validate_component(p, inputs)
-    if type(p) is not dict or set(p) - {"individual"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
-        raise ValueError("greyhaven trees require exactly schemaVersion 1, piece, level and optionally individual")
+    if type(p) is not dict or set(p) - {"individual", "stage"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
+        raise ValueError("greyhaven trees require exactly schemaVersion 1, piece, level and optionally individual and stage")
     if type(p["piece"]) is not str or type(p["level"]) is not int:
         raise ValueError("greyhaven trees: piece is a name, level a whole number")
     if type(p.get("individual", 1)) is not int or p.get("individual", 1) < 1:
         raise ValueError("greyhaven trees: individual is 1 or more")
-    if set(inputs) != {"bark", "barkNormal", "lod", "species"}:
-        raise ValueError("greyhaven trees take exactly the declared inputs bark, barkNormal, lod and species")
+    if "stage" in p and (p["stage"] not in ("wood", "game") or p["level"] != 0):
+        raise ValueError("greyhaven trees: a stage is wood or game, at level 0 (a simulated piece's fused wood, then its game wood)")
+    # A simulated piece (#1039) also takes its growth model and wood; its game stage the collapsed wood, and a level
+    # full detail's baked wood.
+    expected = ({"bark", "barkNormal", "species", "growth", "wood"} | ({"woodGame"} if p["stage"] == "game" else set()) if "stage" in p
+                else {"bark", "barkNormal", "lod", "species", "growth", "wood", "woodFull"} if "woodFull" in set(inputs)
+                else {"bark", "barkNormal", "lod", "species"})
+    if set(inputs) != expected:
+        raise ValueError(f"greyhaven trees take exactly the declared inputs {', '.join(sorted(expected))}")
 
 
 def validate_component(p, inputs):
@@ -2072,18 +2096,19 @@ def write_card_wind(obj, field):
     attribute.data.foreach_set("value", values)
 
 
-def lod2_core(spec, tree, cards, collection, material):
-    """The opaque core ``nature_lod.py``'s hull grows from (``lod2`` only): a metaball union of the twig clusters,
-    coloured with the species' shade, which shows between the cards."""
-    clusters = {}
-    for card in cards:
-        clusters.setdefault(card["cluster"], []).append(sum(card["corners"], Vector()) / len(card["corners"]))
-    clumps = []
-    for centres in clusters.values():
-        mid = sum(centres, Vector()) / len(centres)
-        spread = max([(c - mid).length for c in centres] + [0.0])
-        clumps.append((mid, max(spec["grow"]["card"][1], spread * 0.8), 0.0))
-    clumps.sort(key=lambda item: (-item[1], round(item[0].x, 3), round(item[0].y, 3), round(item[0].z, 3)))
+def lod2_core(spec, tree, cards, collection, material, clumps=None):
+    """The opaque core ``nature_lod.py``'s hull grows from (``lod2`` only): a metaball union of the twig clusters (or
+    the given ``clumps``), coloured with the species' shade, which shows between the cards."""
+    if clumps is None:
+        clusters = {}
+        for card in cards:
+            clusters.setdefault(card["cluster"], []).append(sum(card["corners"], Vector()) / len(card["corners"]))
+        clumps = []
+        for centres in clusters.values():
+            mid = sum(centres, Vector()) / len(centres)
+            spread = max([(c - mid).length for c in centres] + [0.0])
+            clumps.append((mid, max(spec["grow"]["card"][1], spread * 0.8), 0.0))
+        clumps.sort(key=lambda item: (-item[1], round(item[0].x, 3), round(item[0].y, 3), round(item[0].z, 3)))
     clumps = clumps[:LOD2_CLUMPS]
     resolution = max(0.08, max(r for _c, r, _t in clumps) * 0.12)
     core = core_mesh(clumps, collection, LOD2_CORE, resolution)
@@ -2379,6 +2404,849 @@ def assemble_component(arguments, collection, inputs, species):
     return objects, observations
 
 
+# --------------------------------------------------------------------------------------- simulated trees (#1039)
+
+# Grown, not assembled (#1039): a ``simulated`` piece's skeleton is grown season by season by Palubicki et al.'s
+# self-organizing model (tree_growth.py, the declared input ``growth``), its wood is one fused surface of that skeleton
+# with branch collars, root buttresses, stubs, scars and bark relief by age (tree_wood.py, ``wood``), simplified to the
+# game budget and baked high to low by the kit build (mesh.high-to-low.simplify@1, bake@1), and its leaves sit at the
+# buds of its last seasons' shoots. The run with ``stage: "wood"`` writes the fused source, with flow UVs for the
+# tiling bark and its own bake charts; every level's run takes full detail's wood simplified and baked (``woodFull``):
+# full detail draws it, lod1 and lod2 draw tubes of the thicker axes on the same charts, and every level's light is
+# cast through it.
+GROWTH_KEYS = ("years", "internode", "flush", "vigour", "apical", "leader", "leaderYears", "shadow", "falloff", "depth",
+               "phototropism", "gravitropism", "trunkTropism", "inertia", "jitter", "divergence", "angle", "budLife", "shed",
+               "stub", "stubYears", "tip", "pipe", "sag", "sagMax", "leafYears", "clearBole")
+GROWTH_INTEGERS = ("years", "flush", "leaderYears", "depth", "budLife", "stubYears", "leafYears")
+WOOD_NUMBERS = ("voxel", "least", "collar", "flare", "rootRadius", "buttress", "relief", "tile", "scar", "adaptivity")
+WOOD_INTEGERS = ("roots", "reliefAge", "triangles")
+SIMULATED_GROW = ("cards", "card", "inner", "cull", "outward", "lift", "roll", "leaf", "shade", "sun", "hull")
+WOOD_TILE = 512  # the tiling wood colour, px (sampled with REPEAT)
+WOOD_RELIEF_TILE = 256  # the bark's relief the field is pushed out by, px
+WOOD_MATERIAL = "Greyhaven_Trees_Wood"
+# Seeded streams of a simulated piece, offsets from its seed (the grown form's ``SEED_STREAMS`` where they match).
+SIMULATED_STREAMS = {"growth": 0, "cards": 2, "lod1": 3, "occlusion": 4, "tints": 5, "barkShade": 6, "roots": 17}
+# Bark by age: shoots younger than ``young`` seasons are lighter and warmer by ``lift``; a dead stub is greyed by ``dead``.
+WOOD_AGE = {"young": 5, "lift": 0.18, "hue": -0.02, "dead": 0.35}
+SMOOTH_PASSES = 2  # relaxation of the internodes' kinks along each axis
+# The seasons' shoots whose buds carry twig cards: this year's and last year's (their spurs and short shoots keep
+# leaves too), so the leaf mass follows the last two seasons' growth into the crown, not only its outermost tips.
+FOLIAGE_SEASONS = 2
+LOD2_CELL = 0.45  # the cells a simulated crown's lod2 hull's core groups its cards by, as a share of the crown's largest radius
+
+
+def simulated_spec(values, settings, seed):
+    """A simulated piece's spec: height and foot radius, bark, the growth model's parameters (``growth.*``), the wood's
+    (``wood.*``), the crown's cards and palette (``grow.*``, as a grown crown's) and its coarser levels' thinnest wood
+    (``lod1.wood``, ``lod2.wood``: radii in metres)."""
+    spec = {"height": values.number("height"), "radius": values.number("trunk.radius"), "seed": seed, "leader": False,
+            "bark": (values.choice("bark.cell", BARK_KINDS), values.colour("bark.tint"))}
+    spec["growth"] = {key: (values.integer if key in GROWTH_INTEGERS else values.number)(f"growth.{key}") for key in GROWTH_KEYS}
+    spec["wood"] = {key: values.number(f"wood.{key}") for key in WOOD_NUMBERS}
+    spec["wood"].update({key: values.integer(f"wood.{key}") for key in WOOD_INTEGERS})
+    g = {key: values.number(f"grow.{key}") for key in ("inner", "cull", "outward", "lift", "roll")}
+    g.update(cards=values.integer("grow.cards"), hull=values.integer("grow.hull"), card=values.pair("grow.card"),
+             leaf=values.choice("grow.leaf", tuple(TWIGS)), shade=values.colour("grow.shade"), sun=values.colour("grow.sun"))
+    spec["grow"] = g
+    spec["lods"] = {1: settings.number("lod1.wood"), 2: settings.number("lod2.wood")}
+    variation = {"height": settings.pair("variation.height")}
+    return spec, variation, settings.integer("seedStep")
+
+
+def simulated_individual(spec, individual, variation, seed_step):
+    """One individual of a simulated species: the first is the species' own seed; the others grow from their own seed
+    (``seedStep`` on per individual), so their whole history differs, and stand ``variation.height`` taller or shorter."""
+    if individual == 1:
+        return spec
+    out = deepcopy(spec)
+    out["seed"] = spec["seed"] + seed_step * (individual - 1)
+    out["height"] = spec["height"] * random.Random(out["seed"] * 31 + 7).uniform(*variation["height"])
+    return out
+
+
+class CrownShape(Envelope):
+    """A simulated crown's shape for its one-volume shading: the axis-aligned ellipsoid round its leafy shoots (2nd to
+    98th percentile on each axis), with ``Envelope``'s ``scaled``, ``normal`` and ``depth``."""
+
+    def __init__(self, points):
+        xyz = numpy.array([tuple(p) for p in points], dtype=numpy.float64)
+        lo, hi = numpy.percentile(xyz, 2, axis=0), numpy.percentile(xyz, 98, axis=0)
+        half = numpy.maximum((hi - lo) / 2, 0.3)
+        self.centre = Vector(tuple((lo + hi) / 2))
+        self.axis = self.centre.xy
+        self.across = float(max(half[0], half[1]))
+        self.up = self.down = float(half[2])
+
+
+def simulated_tree(spec, inputs):
+    """The grown skeleton (``tree_growth.grow``), fitted so its crown stands at the species' height (about its foot on
+    the ground) and its pipe radii remapped in log space so the foot has the species' radius and every leafy shoot the
+    model's ``tip``: per internode, live or not, as arrays, with the growth module, the scars and the final season."""
+    growth = runpy.run_path(inputs["growth"])
+    GENERATED["skeletons"] += 1
+    raw = growth["grow"](spec["growth"], spec["seed"] + SIMULATED_STREAMS["growth"])
+    state = raw.view("state").copy()
+    live = state != growth["GONE"]
+    top = float(raw.view("end")[live, 2].max())
+    factor = (spec["height"] - 0.35 * sum(spec["grow"]["card"]) / 2) / max(1e-6, top)
+    tip = spec["growth"]["tip"]
+    pipe = raw.view("radius")
+    k = math.log(spec["radius"] / tip) / math.log(max(float(pipe[0]), tip * 1.01) / tip)
+
+    def remap(r):
+        return tip * (numpy.maximum(r, tip) / tip) ** k
+
+    radius = remap(pipe)
+    main = raw.view("main").copy()
+    start, end = raw.view("start") * factor, raw.view("end") * factor
+    # Relax the kinks of the seasons' internodes along each axis (forks, ends and the trunk's foot stay), then join
+    # every internode to its parent's end again.
+    parent, side = raw.view("parent"), raw.view("side")
+    inner = live & (main >= 0) & ~((side >= 0) & live[numpy.maximum(side, 0)])
+    inner &= live[numpy.maximum(main, 0)]
+    for _ in range(SMOOTH_PASSES):
+        end = numpy.where(inner[:, None], end * 0.5 + (start + end[numpy.maximum(main, 0)]) * 0.25, end)
+        start = numpy.where((parent >= 0)[:, None], end[numpy.maximum(parent, 0)], start)
+    end_radius = numpy.where(main >= 0, radius[numpy.maximum(main, 0)], numpy.where(state == growth["STUB"], radius * 0.8, tip))
+    scars = [dict(s, at=s["at"] * factor, radius=float(remap(numpy.array([s["radius"]]))[0])) for s in raw.scars]
+    return {"growth": growth, "raw": raw, "n": raw.n, "state": state, "live": live, "parent": raw.view("parent").copy(),
+            "main": main, "side": raw.view("side").copy(), "order": raw.view("order").copy(), "born": raw.view("born").copy(),
+            "start": start, "end": end, "dir": raw.view("dir").copy(),
+            "budDir": raw.view("budDir").copy(), "radius": radius, "endRadius": end_radius, "year": raw.year, "scars": scars,
+            "factor": factor, "leafy": live & (state == growth["ALIVE"]) & (raw.view("born") > raw.year - FOLIAGE_SEASONS)}
+
+
+def simulated_nodes(spec, sim):
+    """The skeleton in the grown form's terms (``grow_tree``'s): node 0 the trunk's foot, node ``i + 1`` internode
+    ``i``'s end, radii, chains (``chains``), the wind's weights and phases (``node_wind``) and the crown's shape."""
+    index = {}
+    nodes = [{"p": Vector(tuple(sim["start"][0])), "parent": -1, "dir": Vector((0, 0, 1)), "children": [], "trunk": True}]
+    radii = [float(sim["radius"][0])]
+    for i in numpy.nonzero(sim["live"])[0]:
+        parent = sim["parent"][i]
+        p = index[parent] if parent >= 0 else 0
+        index[i] = len(nodes)
+        nodes.append({"p": Vector(tuple(sim["end"][i])), "parent": p, "dir": Vector(tuple(sim["dir"][i])), "children": [],
+                      "trunk": bool(sim["order"][i] == 0)})
+        nodes[p]["children"].append(len(nodes) - 1)
+        radii.append(float(sim["radius"][i]))
+    tree_chains = chains(nodes, radii)
+    weight, phase = node_wind(nodes, radii, tree_chains, spec, {"tip": spec["growth"]["tip"]})
+    leafy = [Vector(tuple(p)) for p in sim["end"][sim["leafy"]]]
+    return {"nodes": nodes, "radii": radii, "chains": tree_chains, "weight": weight, "phase": phase,
+            "envelope": CrownShape(leafy), "index": index}
+
+
+def wood_relief(cell, bark_path):
+    """The bark's relief as a tileable height of mean 0 and range 1 (the furrowed bark's from its colour, the furrows
+    dark; the generated cells' from the heights painted with them), and the tiling colour the wood draws with."""
+    rng = numpy.random.RandomState(5680)
+    if cell == "furrowed":
+        colour = furrowed_cell(bark_path, WOOD_TILE)
+        height = furrowed_cell(bark_path, WOOD_RELIEF_TILE)
+        height = sum(numpy.roll(numpy.roll(height, dy, 0), dx, 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9
+    elif cell == "beech":
+        colour = beech_cell(WOOD_TILE, rng)
+        height = beech_cell(WOOD_RELIEF_TILE, numpy.random.RandomState(5680), relief=True)[1]
+    else:
+        colour = birch_cell(WOOD_TILE, rng)
+        height = birch_cell(WOOD_RELIEF_TILE, numpy.random.RandomState(5680), relief=True)[1]
+    # Mean 0, and the 2nd to the 98th percentile a range of 1, so a few bright texels do not flatten the rest.
+    lo, hi = numpy.percentile(height, (2, 98))
+    height = numpy.clip((height - (lo + hi) / 2) / max(1e-6, float(hi - lo)), -0.6, 0.6)
+    return colour, height - height.mean()
+
+
+def simulated_wood(spec, sim, inputs, relief=None):
+    """The wood as ``tree_wood.Wood``: a round cone per live internode at least ``wood.least`` thick, chain by chain
+    (an axis runs on through its main children; a chain's collar is ``collar`` times its first radius), the trunk run
+    on below the ground, ``roots`` buttress roots out and down from the foot (blended ``buttress`` times the foot's
+    radius), and a knob for every scar at least ``scar`` thick. Each cone's age, its share of the bark's ``relief``
+    (full by ``reliefAge`` seasons, never more than a third of its radius) and its flow coordinates (``tile`` metres of
+    bark per repeat on the trunk) come with it. Also returns, per cone, the internode it is (-1 for roots and knobs)."""
+    module = runpy.run_path(inputs["wood"])
+    w = spec["wood"]
+    growth, raw = sim["growth"], sim["raw"]
+    year = sim["year"]
+    a, b, ra, rb, chain_of, s0, age, frame, internode, dead, uvcone = [], [], [], [], [], [], [], [], [], [], []
+    chain_meta = []
+    s_end, chain_at, cone_at = {}, {}, {}
+
+    def add_chain(points, radii, ages, internodes, s_start, collar, base, parent, stub=None, kind="axis", host=-1):
+        """A chain of cones; ``parent`` is the wood chain it grows from (-1 for the trunk). Each chain's ``reach`` covers
+        its own collar and the collars of every chain growing from it, so every block a blend touches sees both. A
+        ``knob`` unrolls onto its ``host`` cone (it is a bump on its host's surface), a ``root`` at a smaller scale."""
+        directions = [(q - p) / max(1e-9, numpy.linalg.norm(q - p)) for p, q in zip(points, points[1:])]
+        frames = module["frames"](numpy.array(directions))
+        repeats = max(1, round(math.tau * base / w["tile"]))
+        chain_meta.append({"collar": collar, "reach": collar, "repeats": repeats, "scale": repeats / (math.tau * base), "kind": kind})
+        if parent >= 0:
+            chain_meta[parent]["reach"] = max(chain_meta[parent]["reach"], collar)
+        s = s_start
+        for k in range(len(points) - 1):
+            a.append(points[k]), b.append(points[k + 1]), ra.append(radii[k]), rb.append(radii[k + 1])
+            chain_of.append(len(chain_meta) - 1), s0.append(s), age.append(ages[k]), frame.append(frames[k])
+            internode.append(internodes[k]), dead.append(bool(stub and stub[k]))
+            uvcone.append(host if host >= 0 else len(a) - 1)
+            s += float(numpy.linalg.norm(points[k + 1] - points[k]))
+            if internodes[k] >= 0:
+                s_end[internodes[k]] = s
+                chain_at[internodes[k]] = len(chain_meta) - 1
+                cone_at[internodes[k]] = len(a) - 1
+
+    foot = sim["radius"][0]
+    for chain in growth["chains"](raw):
+        nodes = [i for i in chain["nodes"] if sim["live"][i]]
+        kept = []
+        for i in nodes:
+            if sim["radius"][i] < w["least"]:
+                break
+            kept.append(i)
+        if not kept:
+            continue
+        points = [sim["start"][kept[0]]] + [sim["end"][i] for i in kept]
+        radii = [sim["radius"][i] for i in kept] + [max(float(sim["endRadius"][kept[-1]]), w["least"] * 0.6)]
+        ages = [year - sim["born"][i] for i in kept]
+        stub = [sim["state"][i] == growth["STUB"] for i in kept]
+        if chain["parent"] < 0:
+            points = [numpy.array([0.0, 0.0, -BURY - 0.05])] + points
+            radii = [radii[0]] + radii
+            ages, kept, stub = [year] + ages, [-1] + kept, [False] + stub
+            add_chain(points, radii, ages, kept, -BURY - 0.05, 0.0, radii[1], -1, stub)
+        elif chain["fork"] in chain_at:
+            add_chain(points, radii, ages, kept, s_end[chain["fork"]], w["collar"] * radii[0], radii[0], chain_at[chain["fork"]], stub)
+    # Buttress roots: out and down from the foot into the ground, blended into the trunk's foot.
+    rng = numpy.random.RandomState(spec["seed"] + SIMULATED_STREAMS["roots"])
+    phase = rng.uniform(0, math.tau)
+    for k in range(w["roots"]):
+        azimuth = phase + math.tau * (k + rng.uniform(-0.2, 0.2)) / w["roots"]
+        out = numpy.array([math.cos(azimuth), math.sin(azimuth), 0.0])
+        reach = w["flare"] * foot * rng.uniform(0.8, 1.2)
+        r0 = w["rootRadius"] * foot * rng.uniform(0.85, 1.15)
+        rise = 0.6 * foot * rng.uniform(0.8, 1.3)
+        points = [out * 0.55 * foot + [0, 0, rise], out * 0.95 * foot + [0, 0, 0.45 * rise], out * (0.6 * reach) + [0, 0, 0.0],
+                  out * reach + [0, 0, -BURY - 0.1]]
+        add_chain(points, [r0, 0.85 * r0, 0.6 * r0, 0.35 * r0], [year] * 3, [-1] * 3, 0.0, w["buttress"] * foot, r0, 0, kind="root")
+    # Healed scars: a knob where a shed branch was, out of the wood it grew from.
+    for scar in sim["scars"]:
+        r = scar["radius"]
+        parent = scar["parent"]
+        if r < w["scar"] or parent not in chain_at:
+            continue
+        host = float(sim["endRadius"][parent])
+        d = scar["dir"] / max(1e-9, numpy.linalg.norm(scar["dir"]))
+        at = scar["at"]
+        add_chain([at + d * host * 0.5, at + d * (host + 0.35 * r)], [0.9 * r, 0.75 * r], [year - scar["year"]], [-1], 0.0, 1.2 * r, r,
+                  chain_at[parent], kind="knob", host=cone_at[parent])
+    cones = {"a": numpy.array(a), "b": numpy.array(b), "ra": numpy.array(ra), "rb": numpy.array(rb), "chain": numpy.array(chain_of),
+             "s0": numpy.array(s0), "age": numpy.array(age, dtype=numpy.float64), "frame": numpy.array(frame),
+             "uvcone": numpy.array(uvcone, dtype=numpy.int64)}
+    depth = None
+    if relief is not None:
+        grown = numpy.clip(cones["age"] / max(1, w["reliefAge"]), 0.0, 1.0)
+        depth = numpy.minimum(w["relief"] * grown * grown * (3 - 2 * grown), 0.33 * cones["ra"])
+    wood = module["Wood"](cones, chain_meta, w["voxel"], BURY, relief=relief, depth=depth)
+    wood.internode, wood.dead = numpy.array(internode), numpy.array(dead)
+    return wood
+
+
+def mesh_from_arrays(name, points, triangles, quads):
+    """A Blender mesh of ``points`` with ``triangles`` and ``quads`` (OpenVDB's output, wound inwards: turned round so
+    every face looks out), without Python lists per face."""
+    mesh = bpy.data.meshes.new(name)
+    mesh.vertices.add(len(points))
+    mesh.vertices.foreach_set("co", points.astype(numpy.float32).ravel())
+    corners = numpy.concatenate([quads[:, ::-1].ravel(), triangles[:, ::-1].ravel()]).astype(numpy.int32)
+    sizes = numpy.concatenate([numpy.full(len(quads), 4), numpy.full(len(triangles), 3)]).astype(numpy.int32)
+    starts = numpy.concatenate([[0], numpy.cumsum(sizes)[:-1]]).astype(numpy.int32)
+    mesh.loops.add(len(corners))
+    mesh.loops.foreach_set("vertex_index", corners)
+    mesh.polygons.add(len(sizes))
+    mesh.polygons.foreach_set("loop_start", starts)
+    mesh.update(calc_edges=True)
+    mesh.validate()
+    return mesh
+
+
+def loop_arrays(mesh):
+    """Each face corner's vertex and face."""
+    corners = numpy.empty(len(mesh.loops), dtype=numpy.int64)
+    mesh.loops.foreach_get("vertex_index", corners)
+    starts = numpy.empty(len(mesh.polygons), dtype=numpy.int64)
+    totals = numpy.empty(len(mesh.polygons), dtype=numpy.int64)
+    mesh.polygons.foreach_get("loop_start", starts)
+    mesh.polygons.foreach_get("loop_total", totals)
+    face = numpy.repeat(numpy.arange(len(starts)), totals)
+    return corners, face, starts, totals
+
+
+def vertex_points(mesh):
+    points = numpy.empty(len(mesh.vertices) * 3, dtype=numpy.float64)
+    mesh.vertices.foreach_get("co", points)
+    return points.reshape(-1, 3)
+
+
+# The wood's own bake charts (``chart_layout``): ``edge`` px the bake is packed for, ``margin`` texels between charts,
+# the axes at least ``thick`` metres thick that have charts (thinner ones are the twigs' primitive, unbaked), those at
+# least ``full`` at full scale and thinner ones down to ``least`` of it (roots, mostly underground, at ``root`` of their
+# scale), charts no longer than ``length`` metres, and ``pad`` of a chart's girth beyond its ends (the collars and tips
+# the cones' ends round off).
+WOOD_CHARTS = {"edge": 256, "margin": 2, "thick": 0.05, "full": 0.25, "least": 0.3, "root": 0.4, "length": 2.5, "pad": 1.0,
+               "eye": 4.0, "high": 0.6}  # charts starting above ``eye`` metres (seen from below or afar) at ``high`` scale
+TWIG_MATERIAL = "Greyhaven_Trees_Twigs"  # a simulated tree's thin wood: the tiling bark times COLOR_0, per bark cell
+
+
+def chart_layout(wood):
+    """The wood's unique UVs for its bake (``UV1``, TEXCOORD_1; the kit build bakes full detail onto them with
+    high_to_low's ``keep-uv1``, and every level reads that one bake through them): every axis unrolled into charts of
+    its own, round its axis by its thickest girth (so a tapering axis is a rectangle) and along it by its length, cut
+    every ``length`` metres, a thinner axis at a smaller scale (thin wood is only ever seen from afar), shelf-packed into
+    the unit square a few texels apart. A healed scar's knob has no chart: it unrolls onto its host's (``uvcone``). Laid
+    out from the cones alone, so the fused source and the coarser levels' tubes land on the same charts. A smart
+    projection of a whole crown's wood packs a sixth of the page; these most of it."""
+    c = WOOD_CHARTS
+    chains = wood.c["chain"]
+    # Only the thick axes (and the roots, and the knobs on thick hosts) are baked: a thin axis keeps a few vertices
+    # at the game budget, and a chart of its own would split nearly every one of them.
+    base = numpy.zeros(len(wood.chains))
+    numpy.maximum.at(base, chains, wood.c["ra"])
+    thick = (base[chains] >= c["thick"]) | numpy.array([wood.chains[k].get("kind") == "root" for k in chains])
+    own = (wood.c["uvcone"] == numpy.arange(len(chains))) & thick
+    s_min = numpy.full(len(wood.chains), numpy.inf)
+    numpy.minimum.at(s_min, chains[own], wood.c["s0"][own])
+    piece = numpy.floor((wood.c["s0"] - numpy.where(own, s_min[chains], 0.0)) / c["length"]).astype(numpy.int64)
+    keys = numpy.where(own, chains.astype(numpy.int64) * 100000 + piece, -1)
+    unique, chart_of_cone = numpy.unique(keys[own], return_inverse=True)
+    chart = numpy.full(len(chains), -1, dtype=numpy.int64)
+    chart[own] = chart_of_cone
+    chart = chart[wood.c["uvcone"]]
+    count = len(unique)
+    lengths = numpy.linalg.norm(wood.c["b"] - wood.c["a"], axis=1)
+    start = numpy.full(count, numpy.inf)
+    stop = numpy.full(count, -numpy.inf)
+    numpy.minimum.at(start, chart[own], wood.c["s0"][own])
+    numpy.maximum.at(stop, chart[own], wood.c["s0"][own] + lengths[own])
+    # Each chart round its own thickest girth and at its own scale, so a long tapering axis (the trunk runs on to the
+    # crown's top) is not as wide at its tip as at its foot.
+    girth = numpy.zeros(count)
+    numpy.maximum.at(girth, chart[own], numpy.maximum(wood.c["ra"], wood.c["rb"])[own])
+    root = numpy.zeros(count, dtype=bool)
+    root[chart[own]] = numpy.array([wood.chains[k].get("kind") == "root" for k in chains[own]])
+    low = numpy.full(count, numpy.inf)
+    numpy.minimum.at(low, chart[own], numpy.minimum(wood.c["a"][:, 2], wood.c["b"][:, 2])[own])
+    k = (numpy.clip(numpy.sqrt(girth / c["full"]), c["least"], 1.0) * numpy.where(root, c["root"], 1.0)
+         * numpy.where(low > c["eye"], c["high"], 1.0))
+    pad = c["pad"] * girth
+    widths = math.tau * girth * k * 1.06  # a face across the seam runs a little past one turn
+    heights = (stop - start + 2 * pad) * k
+    side = math.sqrt(float((widths * heights).sum()))
+    best = None
+    for _attempt in range(24):
+        gap = c["margin"] * side / c["edge"]
+        place, row_width, row_height, rows = {}, 0.0, 0.0, 0.0
+        for index in sorted(range(count), key=lambda i: (-heights[i], i)):
+            w, h = widths[index] + gap, heights[index] + gap
+            if row_width + w > side and row_width > 0:
+                rows += row_height
+                row_width, row_height = 0.0, 0.0
+            place[index] = (row_width, rows)
+            row_width += w
+            row_height = max(row_height, h)
+        total = max(side, rows + row_height)
+        if best is None or total < best[0]:
+            best = (total, place, gap)
+        side *= 1.04
+    side, place, gap = best
+    return {"chart": chart, "x": numpy.array([place[i][0] for i in range(count)]) + gap / 2,
+            "y": numpy.array([place[i][1] for i in range(count)]) + gap / 2, "start": start - pad, "k": k, "girth": girth,
+            "width": widths, "side": side, "coverage": round(float((widths * heights).sum()) / (side * side), 3), "count": count}
+
+
+def chart_uv(wood, layout, cone, angle, along):
+    """UV1 of points at ``angle`` (turns round their cone's axis, 0..1 and a little past at a seam) and ``along``
+    (metres from the cone's start) on ``cone``s' charts."""
+    chart = layout["chart"][cone]
+    k = layout["k"][chart]
+    x = layout["x"][chart] + layout["width"][chart] * 0.03 + angle * math.tau * layout["girth"][chart] * k
+    y = layout["y"][chart] + (wood.c["s0"][cone] + along - layout["start"][chart]) * k
+    return x / layout["side"], y / layout["side"]
+
+
+def face_spread(face, count, values):
+    """Per corner, how far its face's ``values`` spread (largest minus smallest)."""
+    lo = numpy.full(count, numpy.inf)
+    hi = numpy.full(count, -numpy.inf)
+    numpy.minimum.at(lo, face, values)
+    numpy.maximum.at(hi, face, values)
+    return (hi - lo)[face], lo[face]
+
+
+def wood_surface_uvs(mesh, wood, owner, layout):
+    """The fused wood's two UV sets: ``UVMap`` (TEXCOORD_0), the flow the tiling bark repeats along (round each axis,
+    and along the wood from the foot, continued from parent to child across every fork), and ``UV1`` (TEXCOORD_1), its
+    own bake charts (``chart_layout``). Each vertex takes them on its owning cone (a knob's on its host's), continuous
+    along an axis and across its joints, so the collapse to the game budget keeps the mesh whole. A face on a thick
+    axis whose corners lie on different charts, or any face that straddles the seam round an axis, takes every corner on
+    its first corner's cone, unwrapped within the face: the baked wood's seams are its forks', its charts' cuts and one
+    along each axis. A face on a thin axis (no chart: the twigs' primitive) keeps its corners' own flow across forks,
+    and its UV1 is one point (no texel of the bake)."""
+    corners, face, starts, _totals = loop_arrays(mesh)
+    points = vertex_points(mesh)
+    cone_v = wood.c["uvcone"][owner]
+    angle_v, along_v, _share = wood.coords(points, cone_v)
+    chart_v = layout["chart"][cone_v]
+    count = len(starts)
+    loop_cone = cone_v[corners]
+    thick = (chart_v[corners][starts] >= 0)[face]
+    split = (thick & (face_spread(face, count, chart_v[corners].astype(numpy.float64))[0] > 0)) | (face_spread(face, count, angle_v[corners])[0] > 0.5)
+    cone = loop_cone.copy()
+    # A thick face whose corners lie on other charts takes them all onto its first corner's chart, each vertex on that
+    # chart's cone nearest to it: one UV per vertex and chart, so neighbouring faces agree and the wood splits once per
+    # chart at a vertex, not once per face.
+    face_chart = numpy.where(thick, chart_v[corners][starts][face], -1)
+    moved = numpy.nonzero(thick & (chart_v[corners] != face_chart))[0]
+    if len(moved):
+        charted = numpy.nonzero(layout["chart"] >= 0)[0]
+        by_chart = {}
+        for c in charted:
+            by_chart.setdefault(int(layout["chart"][c]), []).append(int(c))
+        for chart_id in numpy.unique(face_chart[moved]):
+            loops = moved[face_chart[moved] == chart_id]
+            candidates = numpy.array([c for c in by_chart[int(chart_id)] if wood.c["uvcone"][c] == c], dtype=numpy.int64)
+            p = points[corners[loops]]
+            a, b = wood.c["a"][candidates], wood.c["b"][candidates]
+            ab = b - a
+            t = numpy.clip(numpy.einsum("nmk,mk->nm", p[:, None, :] - a[None], ab) / numpy.maximum(numpy.sum(ab * ab, 1), 1e-12), 0.0, 1.0)
+            nearest = numpy.linalg.norm(p[:, None, :] - (a[None] + t[..., None] * ab[None]), axis=2).argmin(1)
+            cone[loops] = candidates[nearest]
+    angle, along = angle_v[corners].copy(), along_v[corners].copy()
+    recompute = numpy.nonzero(cone != loop_cone)[0]
+    if len(recompute):
+        a, s, _share = wood.coords(points[corners[recompute]], cone[recompute])
+        angle[recompute], along[recompute] = a, s
+    # A face straddling the seam round its axis unwraps within itself.
+    spread, _low = face_spread(face, count, angle)
+    angle = numpy.where((spread > 0.5) & (angle < 0.5), angle + 1.0, angle)
+    length = numpy.linalg.norm(wood.c["b"][cone] - wood.c["a"][cone], axis=1)
+    pad = WOOD_CHARTS["pad"] * numpy.maximum(wood.c["ra"][cone], wood.c["rb"][cone])
+    along = numpy.clip(along, -pad, length + pad)
+    u1, v1 = chart_uv(wood, layout, cone, angle, along)
+    baked = thick & (layout["chart"][cone] >= 0)
+    for name, (u, v) in (("UVMap", wood.flow_of(cone, angle, along)), ("UV1", (numpy.where(baked, u1, 0.0), numpy.where(baked, v1, 0.0)))):
+        layer = mesh.uv_layers.new(name=name)
+        layer.data.foreach_set("uv", numpy.stack([u, v], 1).astype(numpy.float32).ravel())
+    mesh.uv_layers.active_index = 0
+    return {"charts": layout["count"], "atlasMetres": round(layout["side"], 3), "coverage": layout["coverage"],
+            "splitFaces": round(float(split[starts].mean()), 4), "bakedFaces": round(float(baked[starts].mean()), 4)}
+
+
+# A coarser level's wood (``wood_tubes``): the share of tube sides (``tube_sides``) and how far rings may run straight
+# (metres) or turn (radians) before another; the thinnest radius kept is the piece's ``lod1.wood`` or ``lod2.wood``.
+WOOD_TUBES = {1: {"sides": 0.5, "run": 2.4, "turn": 0.5}, 2: {"sides": 0.5, "run": 3.0, "turn": 0.7}}
+
+
+def wood_tubes(wood, layout, level, least):
+    """A coarser level's wood: a tube per axis at least ``least`` thick (its cones' rings, the straight runs dropped),
+    each starting inside the wood it grows from, with the fused wood's flow UVs and its charts (``UV1``), so it reads
+    full detail's bake; at 90 m and more the forks' seams are under a pixel and the bake shades the collars. Roots and
+    knobs stay with full detail. Returns the mesh and, per vertex, its cone and share along it."""
+    p = WOOD_TUBES[level]
+    verts, faces, rings_of, owners = [], [], [], []
+    chains = wood.c["chain"]
+    for chain in range(len(wood.chains)):
+        cones = numpy.nonzero(chains == chain)[0]
+        if not len(cones) or wood.c["ra"][cones[0]] < least or wood.chains[chain].get("kind", "axis") != "axis":
+            continue
+        cones = [i for i in cones if wood.c["ra"][i] >= least * 0.75]
+        if not cones:
+            continue
+        kept, run, turn = [cones[0]], 0.0, 0.0
+        for i, j in zip(cones, cones[1:]):
+            d0 = wood.c["b"][i] - wood.c["a"][i]
+            d1 = wood.c["b"][j] - wood.c["a"][j]
+            run += float(numpy.linalg.norm(d0))
+            turn += math.acos(max(-1.0, min(1.0, float(numpy.dot(d0, d1) / max(1e-9, numpy.linalg.norm(d0) * numpy.linalg.norm(d1))))))
+            if run >= p["run"] or turn >= p["turn"]:
+                kept.append(j)
+                run, turn = 0.0, 0.0
+        rings = [(i, 0.0) for i in kept] + [(cones[-1], 1.0)]
+        sides = max(3, round(tube_sides(wood.c["ra"][cones[0]]) * p["sides"]))
+        base = len(verts)
+        for cone, t in rings:
+            a, b = wood.c["a"][cone], wood.c["b"][cone]
+            _unit, f0, f1 = wood.frame_at(numpy.array([cone]), numpy.array([t]))
+            radius = wood.c["ra"][cone] + (wood.c["rb"][cone] - wood.c["ra"][cone]) * t
+            for side in range(sides + 1):
+                theta = side / sides * math.tau
+                verts.append(a + (b - a) * t + (f0[0] * math.cos(theta) + f1[0] * math.sin(theta)) * radius)
+                rings_of.append((cone, side / sides, float(numpy.linalg.norm(b - a)) * t))
+                owners.append((cone, t))
+        for r in range(len(rings) - 1):
+            for side in range(sides):
+                i0 = base + r * (sides + 1) + side
+                faces.append((i0, i0 + 1, i0 + sides + 2, i0 + sides + 1))
+        # The tip: a cone point beyond the last ring.
+        cone = rings[-1][0]
+        a, b = wood.c["a"][cone], wood.c["b"][cone]
+        tip = len(verts)
+        verts.append(b + (b - a) / max(1e-9, numpy.linalg.norm(b - a)) * wood.c["rb"][cone] * 0.5)
+        rings_of.append((cone, 0.5, float(numpy.linalg.norm(b - a))))
+        owners.append((cone, 1.0))
+        last = base + (len(rings) - 1) * (sides + 1)
+        for side in range(sides):
+            faces.append((last + side, last + side + 1, tip))
+    mesh = bpy.data.meshes.new("wood")
+    mesh.from_pydata([tuple(v) for v in verts], [], faces)
+    corners, _face, _starts, _totals = loop_arrays(mesh)
+    cone = numpy.array([r[0] for r in rings_of], dtype=numpy.int64)[corners]
+    angle = numpy.array([r[1] for r in rings_of])[corners]
+    along = numpy.array([r[2] for r in rings_of])[corners]
+    for name, (u, v) in (("UVMap", wood.flow_of(cone, angle, along)), ("UV1", chart_uv(wood, layout, cone, angle, along))):
+        layer = mesh.uv_layers.new(name=name)
+        layer.data.foreach_set("uv", numpy.stack([u, v], 1).astype(numpy.float32).ravel())
+    mesh.uv_layers.active_index = 0
+    owner = numpy.array([o[0] for o in owners], dtype=numpy.int64)
+    share = numpy.array([o[1] for o in owners])
+    return mesh, owner, share
+
+
+def wood_colours(spec, sim, wood, mesh, owner, envelope):
+    """``Col`` per corner: the species' bark tint, lighter and warmer on the last seasons' shoots, greyed on dead
+    stubs, darker at the foot (as the tubes were) and deep in the crown (``BARK_SHADE``)."""
+    corners, _face, _starts, _totals = loop_arrays(mesh)
+    points = vertex_points(mesh)
+    tint = numpy.array(lin(spec["bark"][1]))
+    age = wood.c["age"][owner]
+    youth = numpy.clip(1.0 - age / WOOD_AGE["young"], 0.0, 1.0)
+    colour = numpy.repeat(tint[None], len(points), 0)
+    hsv_shift = numpy.array([1.0 + WOOD_AGE["lift"] * 0.6, 1.0 + WOOD_AGE["lift"], 1.0 + WOOD_AGE["lift"] * 0.3])
+    colour = colour * (1.0 + (hsv_shift - 1.0) * youth[:, None])
+    grey = colour.mean(1, keepdims=True)
+    colour = numpy.where(wood.dead[owner][:, None], colour + (grey * 1.25 - colour) * WOOD_AGE["dead"], colour)
+    foot = numpy.clip((points[:, 2] + BURY) / 1.6, 0.0, 1.0)
+    d = points - numpy.array(tuple(envelope.centre))
+    scaled = d / numpy.stack([numpy.full(len(d), envelope.across)] * 2 + [numpy.where(d[:, 2] > 0, envelope.up, envelope.down)], 1)
+    shade = 1.0 - BARK_SHADE * numpy.clip(1.0 - numpy.linalg.norm(scaled, axis=1), 0.0, 1.0)
+    colour = colour * ((0.55 + 0.45 * foot) * shade)[:, None]
+    rgba = numpy.concatenate([numpy.clip(colour, 0, 1), numpy.ones((len(points), 1))], 1)[corners]
+    col = mesh.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    col.data.foreach_set("color", rgba.astype(numpy.float32).ravel())
+    return col
+
+
+def wood_material(image, name=WOOD_MATERIAL):
+    """The tiling bark ``image`` (REPEAT, on TEXCOORD_0) times COLOR_0. The kit build gives it the bake's object-space
+    normal map and occlusion on TEXCOORD_1."""
+    mat = bark_material(image, name)
+    tex = next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE")
+    tex.extension = "REPEAT"
+    return mat
+
+
+def generate_wood(output_path, arguments, inputs, species):
+    """``stage: "wood"``: the simulated tree's fused wood at full density (the high-to-low source), with its flow UVs,
+    colours and the tiling bark, as a GLB."""
+    spec, variation, seed_step = tree_spec(species)
+    individual = arguments.get("individual", 1)
+    spec = simulated_individual(spec, individual, variation, seed_step)
+    sim = simulated_tree(spec, inputs)
+    tree = simulated_nodes(spec, sim)
+    colour, relief = wood_relief(spec["bark"][0], inputs["bark"])
+    wood = simulated_wood(spec, sim, inputs, relief)
+    log = []
+    points, tris, quads = wood.mesh(spec["wood"]["adaptivity"], log.append)
+    mesh = mesh_from_arrays("wood", points, tris, quads)
+    obj = bpy.data.objects.new(arguments["piece"], mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    owner, _share = wood.owners(vertex_points(mesh))
+    charts = wood_surface_uvs(mesh, wood, owner, chart_layout(wood))
+    col = wood_colours(spec, sim, wood, mesh, owner, tree["envelope"])
+    mesh.color_attributes.active_color = col
+    mesh.shade_smooth()
+    image = atlas_image(f"greyhaven-trees-wood-{spec['bark'][0]}", numpy.concatenate([numpy.repeat(colour[:, :, None], 3, 2), numpy.ones((*colour.shape, 1))], 2).astype(numpy.float32))
+    mesh.materials.append(wood_material(image))
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=output_path, export_format="GLB", use_selection=True, export_yup=True, export_texcoords=True, export_normals=True,
+        export_tangents=False, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False,
+        export_skins=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False, export_attributes=False)
+    state = sim["state"]
+    growth = sim["growth"]
+    return {"recipe": RECIPE, "piece": arguments["piece"], "individual": individual, "stage": "wood", "seed": spec["seed"],
+            "height": round(spec["height"], 3), "seasons": sim["year"], "internodes": int(sim["live"].sum()),
+            "leafyShoots": int(sim["leafy"].sum()), "stubs": int((state == growth["STUB"]).sum()), "scars": len(sim["scars"]),
+            "cones": len(wood.c["a"]), "chains": len(wood.chains), "roots": spec["wood"]["roots"], "voxel": spec["wood"]["voxel"],
+            "field": log, "sourceTriangles": triangles(obj), "sourceVertices": len(mesh.vertices), "areaM2": round(face_area(mesh), 3),
+            "charts": charts}
+
+
+def generate_game_wood(output_path, arguments, inputs, species):
+    """``stage: "game"``: the fused wood collapsed to the game budget (``woodGame``, mesh.high-to-low.simplify@1's)
+    made whole again before its bake. A quadric collapse interpolates every face corner's UVs and normals on its own, so
+    the collapsed wood splits at nearly every vertex; here its vertices are welded, both UV sets laid again on the same
+    flow and charts as the source's (``wood_surface_uvs``, so the bake and the coarser levels' tubes read one mapping)
+    and its normals smoothed per vertex. Seams remain only at forks, chart cuts and along each axis."""
+    spec, variation, seed_step = tree_spec(species)
+    individual = arguments.get("individual", 1)
+    spec = simulated_individual(spec, individual, variation, seed_step)
+    sim = simulated_tree(spec, inputs)
+    tree = simulated_nodes(spec, sim)
+    colour, _relief = wood_relief(spec["bark"][0], inputs["bark"])
+    wood = simulated_wood(spec, sim, inputs)
+    obj = import_mesh(inputs["woodGame"], arguments["piece"])
+    mesh = obj.data
+    before = len(mesh.vertices)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(mesh)
+    bm.free()
+    for layer in list(mesh.uv_layers):
+        mesh.uv_layers.remove(layer)
+    for attribute in list(mesh.color_attributes):
+        mesh.color_attributes.remove(attribute)
+    if mesh.has_custom_normals:
+        with bpy.context.temp_override(object=obj, active_object=obj):
+            bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    owner, _share = wood.owners(vertex_points(mesh))
+    charts = wood_surface_uvs(mesh, wood, owner, chart_layout(wood))
+    mesh.color_attributes.active_color = wood_colours(spec, sim, wood, mesh, owner, tree["envelope"])
+    mesh.shade_smooth()
+    image = atlas_image(f"greyhaven-trees-wood-{spec['bark'][0]}", numpy.concatenate([numpy.repeat(colour[:, :, None], 3, 2), numpy.ones((*colour.shape, 1))], 2).astype(numpy.float32))
+    mesh.materials.append(wood_material(image))
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=output_path, export_format="GLB", use_selection=True, export_yup=True, export_texcoords=True, export_normals=True,
+        export_tangents=False, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False,
+        export_skins=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False, export_attributes=False)
+    return {"recipe": RECIPE, "piece": arguments["piece"], "individual": individual, "stage": "game", "triangles": triangles(obj),
+            "verticesCollapsed": before, "verticesWelded": len(mesh.vertices), "charts": charts}
+
+
+def face_area(mesh):
+    areas = numpy.empty(len(mesh.polygons), dtype=numpy.float64)
+    mesh.polygons.foreach_get("area", areas)
+    return float(areas.sum())
+
+
+def import_mesh(path, name):
+    """The one mesh a GLB holds, as an object named ``name``."""
+    before = set(bpy.context.scene.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    added = [o for o in bpy.context.scene.objects if o not in before]
+    found = [o for o in added if o.type == "MESH"]
+    for o in added:
+        if o.type != "MESH":
+            bpy.data.objects.remove(o)
+    # The GLB's own materials and images go: the recipe gives the wood its own, by its own names.
+    for o in found:
+        for material in [m for m in o.data.materials if m is not None]:
+            o.data.materials.clear()
+            bpy.data.materials.remove(material)
+    for image in [i for i in bpy.data.images if i.users == 0]:
+        bpy.data.images.remove(image)
+    if len(found) != 1:
+        raise ValueError(f"greyhaven trees: {path} holds {len(found)} meshes, not one")
+    obj = found[0]
+    obj.name = name
+    if obj.parent is not None:
+        matrix = obj.matrix_world.copy()
+        obj.parent = None
+        obj.matrix_world = matrix
+    return obj
+
+
+def place_bud_cards(spec, sim, tree, rng):
+    """Twig-cluster cards at the buds of the last seasons' shoots (#1039): every leafy internode's node carries cards in
+    proportion to the light its shoot gets (the growth model's shadow at the last season), each starting at the node
+    and running out along its leaves' direction (halfway between the shoot and its phyllotaxis bud), lying along the
+    crown's surface and facing out (``outward``, ``lift``, ``roll``, ``card`` and ``inner`` as a grown crown's)."""
+    GENERATED["cardSets"] += 1
+    g = spec["grow"]
+    growth = sim["growth"]
+    leafy = numpy.nonzero(sim["leafy"])[0]
+    ends = sim["end"][leafy]
+    p = spec["growth"]
+    light = growth["Light"](ends, p["internode"] * sim["factor"], p["shadow"], p["falloff"], p["depth"])
+    exposure = numpy.clip(1.0 - (light.at(ends) - p["shadow"]), 0.0, 1.0)
+    weights = 0.15 + exposure
+    total = float(weights.sum())
+    envelope = tree["envelope"]
+    owner = {}
+    for index, chain in enumerate(tree["chains"]):
+        for node_index in chain["nodes"][1:]:
+            owner[node_index] = index
+    cards = []
+    for i, w in zip(leafy, weights):
+        expected = g["cards"] * w / total
+        count = int(expected) + (1 if rng.random() < expected - int(expected) else 0)
+        node_index = tree["index"][i]
+        shoot = Vector(tuple(sim["dir"][i]))
+        bud = Vector(tuple(sim["budDir"][i]))
+        along = (shoot + bud).normalized()
+        start, end = Vector(tuple(sim["start"][i])), Vector(tuple(sim["end"][i]))
+        for _ in range(count):
+            at = start.lerp(end, rng.uniform(0.4, 1.0))
+            out = envelope.normal(at)
+            jitter = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1))) * 0.3
+            axis = along + Vector((0, 0, g["lift"])) + jitter
+            up = axis - out * axis.dot(out) * (1 - g["outward"])
+            up = up.normalized() if up.length > 1e-3 else perpendicular(out)
+            side = up.cross(out)
+            if side.length < 1e-3:
+                side = perpendicular(up)
+            side.normalize()
+            roll = rng.uniform(-g["roll"], g["roll"])
+            face = side.cross(up)
+            side = (side * math.cos(roll) + face * math.sin(roll)).normalized()
+            size = rng.uniform(*g["card"]) * (1 + g["inner"] * envelope.depth(at))
+            base = at - up * size * 0.06
+            cell = f"{g['leaf']}-{rng.randint(1, 2)}"
+            origin, across, along_up = base - side * size / 2, side * size, up * size
+            outline = twig_outline(cell)
+            cards.append({"corners": [origin + across * u + along_up * v for u, v in outline],
+                          "uvs": [cell_uv(cell, u, v) for u, v in outline], "frame": (origin, across, along_up),
+                          "node": node_index, "cluster": owner.get(node_index, 0), "cell": cell})
+    return cards
+
+
+def write_wood_wind(obj, wood, owner, share, sim, tree):
+    """``_WIND`` on the wood (#987's hierarchy): each vertex takes its owning cone's internode, its weight and phase
+    between the node it starts from and the node it ends at by its share along it; roots and knobs stay still."""
+    weight, phase = tree["weight"], tree["phase"]
+    values = numpy.zeros((len(owner), 4))
+    for v, (cone, t) in enumerate(zip(owner, share)):
+        i = wood.internode[cone]
+        if i < 0:
+            continue
+        end = tree["index"][i]
+        start = tree["nodes"][end]["parent"]
+        values[v] = (weight[start] + (weight[end] - weight[start]) * t, 0.0, phase[end], 0.0)
+    attribute = obj.data.attributes.new("_WIND", "QUATERNION", "POINT")
+    attribute.data.foreach_set("value", values.astype(numpy.float32).ravel())
+
+
+def simulated_collision(sim, tree):
+    """The trunk's collision tube (``collision_mesh``) from the trunk's chain, up to its first real fork (a limb at
+    least a third of the trunk's radius there)."""
+    trunk = tree["chains"][0]["nodes"]
+    # A ring at least ``COLLISION_RING`` metres from the last: the trunk's internodes are far shorter.
+    kept = [trunk[0]]
+    for i in trunk[1:]:
+        if (tree["nodes"][i]["p"] - tree["nodes"][kept[-1]]["p"]).length >= COLLISION_RING or i == trunk[-1]:
+            kept.append(i)
+    trunk = kept
+    points = [Vector((0, 0, -BURY))] + [tree["nodes"][i]["p"] for i in trunk]
+    radii = [tree["radii"][trunk[0]]] + [tree["radii"][i] for i in trunk]
+    branches = [{"points": points, "radii": radii, "level": 0}]
+    for chain in tree["chains"][1:]:
+        if chain["parent"] == 0 and tree["radii"][chain["nodes"][1]] >= tree["radii"][chain["nodes"][0]] / 3:
+            branches.append({"points": [tree["nodes"][chain["nodes"][0]]["p"]], "level": 1})
+    return collision_mesh(branches)
+
+
+def build_simulated(piece, spec, lod_level, collection, inputs, individual):
+    """One level of a simulated tree (#1039): its wood (full detail's simplified and baked, ``woodFull``, or a coarser
+    level's tubes on its charts, ``wood_tubes``), coloured and given the wind, and the cards at its buds, lit through
+    full detail's wood, culled, thinned for ``lod1`` or swapped for ``lod2``'s hull, as a grown crown's are."""
+    g = spec["grow"]
+    sim = simulated_tree(spec, inputs)
+    tree = simulated_nodes(spec, sim)
+    wood = simulated_wood(spec, sim, inputs)
+    colour, _relief = wood_relief(spec["bark"][0], inputs["bark"])
+    seeds = {stream: random.Random(spec["seed"] + offset) for stream, offset in SIMULATED_STREAMS.items()}
+    observations = {"recipe": RECIPE, "piece": piece, "individual": individual, "level": lod_level, "seed": spec["seed"],
+                    "height": round(spec["height"], 3), "seasons": sim["year"], "internodes": int(sim["live"].sum()), "branches": len(tree["chains"])}
+    full = import_mesh(inputs["woodFull"], piece if lod_level == 0 else "wood_full")
+    if lod_level == 0:
+        bark_obj = full
+        mesh = bark_obj.data
+        owner, share = wood.owners(vertex_points(mesh))
+    else:
+        mesh, owner, share = wood_tubes(wood, chart_layout(wood), lod_level, spec["lods"][lod_level])
+        bark_obj = bpy.data.objects.new(piece, mesh)
+        collection.objects.link(bark_obj)
+        observations["tubes"] = len(set(wood.c["chain"][owner]))
+    for attribute in list(mesh.color_attributes):
+        mesh.color_attributes.remove(attribute)
+    wood_colours(spec, sim, wood, mesh, owner, tree["envelope"])
+    image = atlas_image(f"greyhaven-trees-wood-{spec['bark'][0]}", numpy.concatenate([numpy.repeat(colour[:, :, None], 3, 2), numpy.ones((*colour.shape, 1))], 2).astype(numpy.float32))
+    mesh.materials.clear()
+    mesh.materials.append(wood_material(image))
+    # The thin wood (faces with no texel of the bake: one point on UV1) is the twigs' primitive, its tiling bark alone.
+    mesh.materials.append(wood_material(image, f"{TWIG_MATERIAL}.{spec['bark'][0]}"))
+    corners, face, starts, _totals = loop_arrays(mesh)
+    bake_uv = numpy.empty(len(corners) * 2, dtype=numpy.float32)
+    mesh.uv_layers[1].data.foreach_get("uv", bake_uv)
+    spread = face_spread(face, len(starts), numpy.abs(bake_uv.reshape(-1, 2)).sum(1))
+    thin = (spread[0] == 0) & (spread[1] == 0)
+    mesh.polygons.foreach_set("material_index", thin[starts].astype(numpy.int32))
+    observations["twigFaces"] = int(thin[starts].sum())
+    mesh.shade_smooth()
+    cards = place_bud_cards(spec, sim, tree, seeds["cards"])
+    card_normals(tree, cards)
+    light = crown_occlusion(cards, full.data, seeds["occlusion"])
+    bark_light = bark_exposure(mesh, cards, full.data, seeds["barkShade"])
+    if full is not bark_obj:
+        bpy.data.objects.remove(full)
+    darken_bark(mesh, bark_light)
+    crown_colours(spec, tree, cards, light, seeds["tints"])
+    observations["cardsGrown"] = len(cards)
+    cards, light = cull_hidden(cards, light, g["cull"])
+    if lod_level == 0:
+        observations["crown"] = crown_ellipsoid([corner for card in cards for corner in card["corners"]])
+    if lod_level == 1:
+        cards = lod1_cards(cards, light, seeds["lod1"])
+    atlas = twig_atlas()
+    leaves = bpy.data.objects.new("crown_leaves", card_mesh(cards, leaf_material(atlas, twig_normals())))
+    collection.objects.link(leaves)
+    observations["cards"] = len(cards)
+    if lod_level == 0:
+        observations["skyThrough"] = sky_through(cards, mesh, atlas)
+    objects = [bark_obj]
+    shoots = [{"points": [n["p"] for n in tree["nodes"]], "weights": tree["weight"], "phases": tree["phase"]}]
+    if lod_level < 2:
+        objects.append(leaves)
+    else:
+        lod = runpy.run_path(inputs["lod"])
+        # The hull draws as a grown crown's does, with the kit's bark atlas on its flat cell (its colour COLOR_0 alone),
+        # never through the wood's bake, whose charts it has no place on.
+        bark_image, bark_normals = bark_atlas(inputs["bark"], inputs["barkNormal"])
+        # A simulated crown's clusters are its last shoots' chains (hundreds; the leader's runs through the whole
+        # crown), so the hull's core is a ball per cell of the crown, the fullest cells, each reaching its neighbours.
+        cell = LOD2_CELL * max(tree["envelope"].across, tree["envelope"].up)
+        cells = {}
+        for card in cards:
+            centre = sum(card["corners"], Vector()) / len(card["corners"])
+            cells.setdefault(tuple(int(math.floor(x / cell)) for x in centre), []).append(centre)
+        clumps = sorted(((sum(c, Vector()) / len(c), cell * 0.75, 0.0, len(c)) for c in cells.values()),
+                        key=lambda item: (-item[3], round(item[0].x, 3), round(item[0].y, 3), round(item[0].z, 3)))
+        core = lod2_core(spec, tree, cards, collection, bark_material(bark_image, normals=bark_normals), [c[:3] for c in clumps])
+        cards_read = lod["read_cards"](leaves)
+        grey = lod["card_grey"](leaves)
+        hull = dict(LOD2["hull"], hullTriangles=g["hull"])
+        shell = lod["inflated_core"](cards_read, core, hull, collection)
+        lod["colour_hull"](shell, cards_read, core, hull, grey)
+        observations["hullTriangles"] = triangles(shell)
+        lod["drop_hidden"](bark_obj, shell)
+        for gone in (leaves, core):
+            bpy.data.objects.remove(gone)
+        objects.append(shell)
+        owner, share = wood.owners(vertex_points(mesh))
+    observations["barkTriangles"] = triangles(bark_obj)
+    write_wood_wind(bark_obj, wood, owner, share, sim, tree)
+    for obj in objects[1:]:
+        if obj.name.startswith("crown_leaves"):
+            write_card_wind(obj, wind_field(shoots))
+        else:
+            write_wind(obj, wind_field(shoots), "crown")
+    if lod_level == 0:
+        observations["collisionMesh"] = simulated_collision(sim, tree)
+    return objects, observations
+
+
 # -------------------------------------------------------------------------------------------------------------- build
 
 
@@ -2583,8 +3451,15 @@ def generate(output_path, arguments, inputs):
     species = read_piece(inputs["species"], FAMILY, MANIFEST_VERSION, FORMS, piece)
     if "level" in arguments and arguments["level"] not in species["levels"]:
         raise ValueError(f"greyhaven trees: {piece} builds levels {', '.join(map(str, species['levels']))}, not {arguments['level']}")
+    simulated = species["form"] == "simulated"
+    if arguments["schemaVersion"] == 1 and simulated != ("growth" in set(inputs)):
+        raise ValueError(f"greyhaven trees: {piece} is a {species['form']} piece; a simulated piece, and only one, takes growth and wood")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
+    if arguments.get("stage") == "wood":
+        return generate_wood(output_path, arguments, inputs, species)
+    if arguments.get("stage") == "game":
+        return generate_game_wood(output_path, arguments, inputs, species)
     if arguments["schemaVersion"] == 2 and arguments["component"] != "assembly":
         return generate_component(output_path, arguments, inputs, species)
     if arguments["schemaVersion"] == 2:
@@ -2592,8 +3467,12 @@ def generate(output_path, arguments, inputs):
     else:
         individual = arguments.get("individual", 1)
         spec, variation, seed_step = tree_spec(species)
-        spec = individual_spec(spec, individual, variation, seed_step)
-        objects, observations = build(piece, spec, arguments["level"], bpy.context.scene.collection, inputs, individual)
+        if simulated:
+            spec = simulated_individual(spec, individual, variation, seed_step)
+            objects, observations = build_simulated(piece, spec, arguments["level"], bpy.context.scene.collection, inputs, individual)
+        else:
+            spec = individual_spec(spec, individual, variation, seed_step)
+            objects, observations = build(piece, spec, arguments["level"], bpy.context.scene.collection, inputs, individual)
     result = objects[0]
     if len(objects) > 1:
         bpy.ops.object.select_all(action="DESELECT")

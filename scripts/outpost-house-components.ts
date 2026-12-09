@@ -18,7 +18,7 @@
 // on where it stands) and the materials. Every step is an asset operation (src/outpost-house-recipe.ts's
 // OUTPOST_HOUSE_OPERATIONS), so workflow-editor offers the same steps as nodes.
 import path from "node:path";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { Document, Logger, NodeIO, type Material, type Node } from "@gltf-transform/core";
 import { cloneDocument, copyToDocument, prune, unpartition } from "@gltf-transform/functions";
 import { resolveAssetObject, storeAssetObject, type AssetOperationRunContext, type AssetOperationRunRegistration } from "../src/asset-store.js";
@@ -61,23 +61,31 @@ type Sources = {
   house: Source & { blenderVersion: string }; outpost: Source; common: Source; kit: Source; lod: Source; silhouette: Source;
   code: { recipe: string; components: string };
 };
-let loaded: Promise<Sources> | undefined;
+let loaded: { stamp: string; sources: Promise<Sources> } | undefined;
 let codeLoaded: Promise<Sources["code"]> | undefined;
-/** The TypeScript stages' code identity: the family module and this script. Needs no Blender and no LFS payload. */
+/** The files `houseSources` reads; an edit to one (the recipe server running, #1067) reads them again. */
+const SOURCE_FILES = ["adapters/blender/outpost_house.py", "adapters/blender/outpost.py", "adapters/blender/kit_common.py", "adapters/blender/lod.py",
+  "adapters/blender/lod_silhouette.py", "adapters/blender/release.json", OUTPOST_GEOMETRY].map((file) => new URL(`../${file}`, import.meta.url));
+/** The TypeScript stages' code identity: the family module and this script, as this process loaded them. Needs no Blender and no LFS payload. */
 export function houseCode(): Promise<Sources["code"]> {
   codeLoaded ??= (async () => ({ recipe: sha256Bytes(await readFile(RECIPE_URL)), components: sha256Bytes(await readFile(SELF_URL)) }))();
   return codeLoaded;
 }
-/** Every source a stage reads, hashed once per process: the recipes, the kit's geometry and this TypeScript. */
-export function houseSources(): Promise<Sources> {
-  loaded ??= (async () => {
-    const [house, outpost, common, lod, silhouette, kit] = await Promise.all([
-      readBlenderRecipeSource("outpost_house.py"), readBlenderRecipeSource("outpost.py"), readBlenderRecipeSource("kit_common.py"),
-      readBlenderRecipeSource("lod.py"), readBlenderRecipeSource("lod_silhouette.py"), readAuthoredBlenderSource(OUTPOST_GEOMETRY),
-    ]);
-    return { house, outpost, common, kit, lod, silhouette, code: await houseCode() };
-  })();
-  return loaded;
+/** Every source a stage reads, hashed once until one of them changes on disk: the recipes, the kit's geometry and this TypeScript. */
+export async function houseSources(): Promise<Sources> {
+  const stamp = (await Promise.all(SOURCE_FILES.map((file) => stat(file).then((s) => `${s.size}:${s.mtimeMs}`, () => "missing")))).join("|");
+  if (loaded?.stamp !== stamp) {
+    loaded = {
+      stamp, sources: (async () => {
+        const [house, outpost, common, lod, silhouette, kit] = await Promise.all([
+          readBlenderRecipeSource("outpost_house.py"), readBlenderRecipeSource("outpost.py"), readBlenderRecipeSource("kit_common.py"),
+          readBlenderRecipeSource("lod.py"), readBlenderRecipeSource("lod_silhouette.py"), readAuthoredBlenderSource(OUTPOST_GEOMETRY),
+        ]);
+        return { house, outpost, common, kit, lod, silhouette, code: await houseCode() };
+      })(),
+    };
+  }
+  return loaded.sources;
 }
 
 const io = () => new NodeIO().setLogger(new Logger(Logger.Verbosity.WARN));

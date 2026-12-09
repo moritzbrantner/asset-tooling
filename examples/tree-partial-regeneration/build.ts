@@ -1,6 +1,6 @@
 // Partial regeneration on a real Greyhaven tree (#139, docs/greyhaven-trees.md#partial-regeneration):
 //
-//   ASSET_TOOLING_BLENDER=<pinned blender> bun examples/tree-partial-regeneration/build.ts [--piece oak] [--out <dir>]
+//   ASSET_TOOLING_BLENDER=<pinned blender> bun examples/tree-partial-regeneration/build.ts [--piece alder] [--out <dir>]
 //
 // builds one tree's components, then a fixed edit sequence in the same object store: a foliage reseed, a palette edit
 // and an undo. Each step's assembled levels go to <dir>/<step>.<variant>.glb and report.json records what every step
@@ -16,7 +16,8 @@ import { TREE_LEVELS, buildGreyhavenTreeComponents, compareTreePrimitives, treeC
 
 const ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const args = process.argv.slice(2), option = (name: string, fallback: string) => (args.includes(name) ? args[args.indexOf(name) + 1]! : fallback);
-const piece = option("--piece", "oak") as TreeComponentRequest["piece"];
+// A grown crown (the oak and beech grow season by season since #1039 and build no components yet).
+const piece = option("--piece", "alder") as TreeComponentRequest["piece"];
 const out = path.resolve(option("--out", path.join(ROOT, ".artifacts/tree-partial-regeneration")));
 await mkdir(out, { recursive: true });
 

@@ -35,15 +35,17 @@ const identical = (changes: Record<string, boolean> = {}) => ({
 
 test("a tree component request names seed groups and edits the manifest's parameters within their descriptors", async () => {
   const manifest = await readTreesManifest();
-  assert.deepEqual(normalizeTreeComponentRequest(manifest, { piece: "oak", seeds: { foliage: 3 } }).seeds, { structure: null, foliage: 3, palette: null });
-  assert.deepEqual(normalizeTreeComponentRequest(manifest, { piece: "oak", set: { "grow.cards": 900, "grow.sun": "#c08a32" } }).set, { "grow.cards": 900, "grow.sun": "#c08a32" });
-  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "oak", set: { "grow.cards": 0 } }), /\$\.request\.set\['grow\.cards'\]: 0 is below the minimum 1/);
-  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "oak", set: { "grow.sun": "orange" } }), /\$\.request\.set\['grow\.sun'\]: must be a lowercase #rrggbb/);
-  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "oak", set: { "grow.bark": 1 } }), /is not a parameter of greyhaven-trees/);
-  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "oak", set: { broken: true } }), /is not a parameter of the grown form/);
-  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "oak", seeds: { bark: 1 } as never }), /seeds may set only structure, foliage, palette/);
+  assert.deepEqual(normalizeTreeComponentRequest(manifest, { piece: "alder", seeds: { foliage: 3 } }).seeds, { structure: null, foliage: 3, palette: null });
+  assert.deepEqual(normalizeTreeComponentRequest(manifest, { piece: "alder", set: { "grow.cards": 900, "grow.sun": "#c08a32" } }).set, { "grow.cards": 900, "grow.sun": "#c08a32" });
+  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", set: { "grow.cards": 0 } }), /\$\.request\.set\['grow\.cards'\]: 0 is below the minimum 1/);
+  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", set: { "grow.sun": "orange" } }), /\$\.request\.set\['grow\.sun'\]: must be a lowercase #rrggbb/);
+  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", set: { "grow.bark": 1 } }), /is not a parameter of greyhaven-trees/);
+  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", set: { broken: true } }), /is not a parameter of the grown form/);
+  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", seeds: { bark: 1 } as never }), /seeds may set only structure, foliage, palette/);
   assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "dead-oak" as never }), /bare piece, which does not build as components/);
-  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "oak", individual: 4 }), /individual/);
+  // The oak and beech grow season by season (#1039) and build no components yet.
+  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "oak" }), /simulated piece, which does not build as components/);
+  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", individual: 4 }), /individual/);
 });
 
 test("the sapling's components assemble schema 1, and edits rebuild only what depends on them", { skip, timeout: 1_500_000 }, async () => {

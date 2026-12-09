@@ -4,7 +4,7 @@ A Blender recipe's species and pieces as data ([#1042](https://github.com/moritz
 
 | | |
 | --- | --- |
-| Manifests | [`assets/recipes/greyhaven-trees.json`](../assets/recipes/greyhaven-trees.json) (8 pieces, 65 parameters, 18 settings), [`assets/recipes/greyhaven-pines.json`](../assets/recipes/greyhaven-pines.json) (11 pieces, 114 parameters, 18 settings) |
+| Manifests | [`assets/recipes/greyhaven-trees.json`](../assets/recipes/greyhaven-trees.json) (8 pieces, 105 parameters, 20 settings), [`assets/recipes/greyhaven-pines.json`](../assets/recipes/greyhaven-pines.json) (11 pieces, 114 parameters, 18 settings) |
 | Format | `recipe-manifest-v1`: [`schemas/recipe-manifest-v1.schema.json`](../schemas/recipe-manifest-v1.schema.json), validated by `validateRecipeManifest` in [`src/recipe-manifest.ts`](../src/recipe-manifest.ts) (`asset-tooling/recipes/manifests`) |
 | Read side | `bun scripts/recipe-params.ts [<recipe>]` |
 | Recipes | [`greyhaven_trees.py`](../adapters/blender/greyhaven_trees.py) (`read_piece`, `Values`, `tree_spec`), [`greyhaven_pines.py`](../adapters/blender/greyhaven_pines.py) (`pine_spec`) |
@@ -20,7 +20,7 @@ It generalises the [Outpost house family's manifest](outpost-house-recipe.md) (#
 | `version` | Generation semantics: bumped when the same values would build something else. The recipe accepts only its own (`MANIFEST_VERSION`). |
 | `script` | The Blender recipe, repository-relative. |
 | `individuals` | Individuals per piece; a form may have fewer (the needle litter has one). |
-| `forms` | The kinds of piece the recipe builds, each with its `levels` of detail, optional `individuals` and whether it builds as components (`componentBuild`). The trees have `grown` and `bare`; the pines `grown`, `whorled`, `clump`, `bare` and `litter`. |
+| `forms` | The kinds of piece the recipe builds, each with its `levels` of detail, optional `individuals` and whether it builds as components (`componentBuild`). The trees have `grown`, `bare` and `simulated` (the oak and beech grown season by season, [#1039](greyhaven-trees.md#grown-not-assembled)); the pines `grown`, `whorled`, `clump`, `bare` and `litter`. |
 | `components` | The lockable components of a [component build](partial-regeneration.md): each `id` owns parameters, lists its component build's `stages` (what a workbench locks, by stage id: `structure`, `bark.lod0`…`bark.lod2`, `foliage`, `assembly.lod0`…`assembly.lod2`) and what it comes `after`. Empty while no form builds as components (the pines, #1045). |
 | `seedGroups` | Named seeds and the components they feed (`structure` → structure and bark, `foliage` → foliage and assembly, `palette` → assembly). A group a build leaves unset takes the individual's own seed. |
 | `parameters` | Each piece's parameters as typed descriptors, `ParamSpec`-like: `key` (dotted, `grow.cards`), `label`, `kind`, `component` (the one that reads it first), `forms` (the forms it applies to; every form when left out), the kind's range or options, `default` (the family's value; none means each piece sets it), `optional` (a piece may leave it unset; an optional group such as the birch's `twigBark.*` is set whole or not at all), `unit` and `help`. |
@@ -29,7 +29,7 @@ It generalises the [Outpost house family's manifest](outpost-house-recipe.md) (#
 
 Kinds: `number` (`min`, `max`, optional `step`, `nullable`), `integer`, `boolean`, `choice` (`options`), `colour` (lowercase sRGB `#rrggbb`), `rgb` (three linear values 0..1, the whorled crowns' palette), `pair` (two numbers in range; `ordered` for a [least, most] range, `integer` for whole numbers, `nullable`) and `curve` (`[t, value]` points, t rising from 0 to 1: a crown envelope's profile).
 
-A piece's own parameter list is every descriptor whose forms include its form: the oak reads `grow.*` and never `broken` or `branches.*`; the dead oak reads `branches.*` and `broken` and no crown; a spruce reads `crown.*`, a Scots pine `grow.*`, `sway` and `wind`, the sapling `clump.*`, the litter only `litter.*`.
+A piece's own parameter list is every descriptor whose forms include its form: the alder reads `grow.*` and never `broken` or `branches.*`; the oak reads its growth model (`growth.*`), its wood (`wood.*`) and a crown's cards and palette, and no scaffold or envelope; the dead oak reads `branches.*` and `broken` and no crown; a spruce reads `crown.*`, a Scots pine `grow.*`, `sway` and `wind`, the sapling `clump.*`, the litter only `litter.*`.
 
 ## A run takes one piece
 
@@ -45,8 +45,11 @@ The recipe reads nothing species-specific of its own. `read_piece` checks the in
 | --- | --- | --- | --- |
 | trees (72 runs) | unchanged manifest | 0 | 72 |
 | trees | one species edited (`grow.cards` of the birch) | 9 | 63 |
+| trees since #1039 (96 steps) | one simulated species edited (`grow.cards` of the beech) | 15 | 81 |
 | pines (92 runs) | unchanged manifest | 0 | 92 |
 | pines | one species edited (`crown.cards` of the spruce) | 9 | 83 |
+
+Since [#1039](greyhaven-trees.md#grown-not-assembled) the trees kit counts 96 steps. There are the 54 runs of the grown and bare trees, and each individual of the oak and beech has seven: its fused wood, the high-to-low simplify, the game stage, the bake and three levels. A simulated species is known up front by its wood run, which its other steps follow from (`greyhavenTreeRuns`). An edit to the beech's cards reruns its wood and game stages and its levels (five per individual). The wood comes out byte for byte the same, so the simplify and the bake are cache hits.
 
 Runs are counted from the generation cache (`generationCacheStatistics`), never timed; each build reports them (`runs` in its result and its command's summary). [`test/recipe-manifest.test.ts`](../test/recipe-manifest.test.ts) checks this isolation over every run of both kits without Blender, and [`test/blender/recipe-manifests`](../test/blender/recipe-manifests/recipe-manifests.test.ts) through Blender on part of each kit.
 
@@ -72,7 +75,7 @@ bun scripts/recipe-params.ts                    # every recipe-manifest-v1 manif
 bun scripts/recipe-params.ts greyhaven-trees    # one recipe's parameters (recipe-parameters-v1)
 ```
 
-The listing is the read side the recipe server (#1041 slice 3) and the workbench (#1014, #1046) use: the components with their stage ids, the seed groups, forms and settings, and every piece's own parameter list, each descriptor with that piece's `value`.
+The listing is the read side the [recipe server](recipe-server.md) (`GET /api/recipes/<recipe>`, #1067) and the workbench (#1014, #1046) use: the components with their stage ids, the seed groups, forms and settings, and every piece's own parameter list, each descriptor with that piece's `value`.
 
 ## Edits in a component build
 

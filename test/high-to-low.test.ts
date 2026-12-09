@@ -40,6 +40,8 @@ test("parameters are checked and their defaults filled, so the build identity ne
   assert.deepEqual(normalizeHighToLowParameters("bake", { size: 512 }), { size: 512, samples: 4, margin: 2, occlusion: true, channel: "uv1", maps: ["normal", "occlusion"] });
   assert.deepEqual(normalizeHighToLowParameters("bake", { size: 64, channel: "unique" }).maps, ["normal", "colour", "orm"]);
   assert.deepEqual(normalizeHighToLowParameters("bake", { size: 64, maps: ["occlusion", "normal"] }).maps, ["normal", "occlusion"], "maps in canonical order");
+  // A mesh with unique UVs of its own on TEXCOORD_1 (a grown tree's wood charts, #1039) keeps them.
+  assert.deepEqual(normalizeHighToLowParameters("bake", { size: 512, channel: "keep-uv1" }), { size: 512, samples: 4, margin: 2, occlusion: true, channel: "keep-uv1", maps: ["normal", "occlusion"] });
   for (const [stage, parameters, pattern] of [
     ["source", { material: "glass" }, /material/],
     ["source", { material: "stone", amplitude: 1 }, /amplitude/],
