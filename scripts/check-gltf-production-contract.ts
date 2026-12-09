@@ -95,7 +95,7 @@ try {
     const outputPath = path.join(root, "candidate.glb");
     const reportPath = path.join(root, "pose-report.json");
     const scriptPath = path.join(repositoryRoot, "scripts/compare-gltf-poses.py");
-    const version = await configuredBlenderVersion();
+    const version = await configuredBlenderVersion(blenderExecutable);
     await writeFile(inputPath, sourceBytes);
     await writeFile(outputPath, await resolveAssetObject(root, output));
     const process = spawnSync(blenderExecutable, [

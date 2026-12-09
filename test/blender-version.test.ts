@@ -6,7 +6,7 @@ import path from "node:path";
 import { configuredBlenderVersion, managedBlenderVersion, readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 
 // No Blender version is required (#993): recipes declare the version of the Blender they run with.
-test("recipes declare the configured Blender's version, else the managed release's", async () => {
+test("Blender version resolution honors the selected executable and falls back to the managed release", async () => {
   const previous = process.env.ASSET_TOOLING_BLENDER;
   const root = await mkdtemp(path.join(os.tmpdir(), "blender-version-test-"));
   try {
@@ -25,6 +25,12 @@ test("recipes declare the configured Blender's version, else the managed release
     process.env.ASSET_TOOLING_BLENDER = fake;
     assert.equal(await configuredBlenderVersion(), "9.8.7");
     assert.equal((await readBlenderRecipeSource("lod.py")).blenderVersion, "9.8.7");
+    const explicit = path.join(root, "explicit-blender");
+    await writeFile(explicit, "#!/bin/sh\necho 'Blender 8.7.6'\n");
+    await chmod(explicit, 0o755);
+    assert.equal(await configuredBlenderVersion(explicit), "8.7.6");
+    delete process.env.ASSET_TOOLING_BLENDER;
+    assert.equal(await configuredBlenderVersion(explicit), "8.7.6");
     // Something that is not Blender fails closed.
     const other = path.join(root, "other");
     await writeFile(other, "#!/bin/sh\necho 'not blender'\n");

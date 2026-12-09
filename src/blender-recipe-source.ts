@@ -14,12 +14,11 @@ export async function managedBlenderVersion(): Promise<string> {
 }
 
 /**
- * The exact version of the Blender recipes run with (#993): `ASSET_TOOLING_BLENDER`'s, read from its
- * `--version`, else the managed release's. There is no required Blender version; a recipe declares
- * this one and the script backend fails closed when the Blender it runs differs.
+ * Read the exact version from the selected Blender's `--version`, using `ASSET_TOOLING_BLENDER` by default.
+ * Without a configured executable, return the managed release. The script backend checks that the
+ * running Blender matches the version the recipe declares.
  */
-export function configuredBlenderVersion(): Promise<string> {
-  const executable = process.env.ASSET_TOOLING_BLENDER ?? "";
+export function configuredBlenderVersion(executable = process.env.ASSET_TOOLING_BLENDER ?? ""): Promise<string> {
   const known = configuredVersions.get(executable);
   if (known) return known;
   const version = (async () => {
@@ -28,7 +27,7 @@ export function configuredBlenderVersion(): Promise<string> {
     // Not installed yet (mise names the managed path before `mise run setup:blender`): the managed release.
     if (probe.error && (probe.error as NodeJS.ErrnoException).code === "ENOENT") return managedBlenderVersion();
     const version = /^Blender (\d+\.\d+\.\d+)/m.exec(probe.stdout ?? "")?.[1];
-    if (probe.status !== 0 || !version) throw new Error(`cannot read the version of ASSET_TOOLING_BLENDER (${executable}): ${probe.error?.message ?? probe.stderr}`);
+    if (probe.status !== 0 || !version) throw new Error(`cannot read the version of Blender (${executable}): ${probe.error?.message ?? probe.stderr}`);
     return version;
   })();
   configuredVersions.set(executable, version);
