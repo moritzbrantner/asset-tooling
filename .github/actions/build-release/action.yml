@@ -68,6 +68,8 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
+        # serde 1.0.229 was yanked; the accepted processors pin it (stability/processor-cargo-patch.toml).
+        cat stability/processor-cargo-patch.toml >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
         cargo generate-lockfile --manifest-path "processor/$MANIFEST"
     - name: Reuse the pinned processor's Cargo dependencies and compiled target
       if: inputs.processor != ''
