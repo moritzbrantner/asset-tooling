@@ -107,9 +107,11 @@ jobs:
         shell: bash
         run: |
           manifest="$GITHUB_WORKSPACE/processor/${{ matrix.manifestPath }}"
+          # serde 1.0.229 was yanked; the accepted processors pin it (stability/processor-cargo-patch.toml).
+          cat "$GITHUB_WORKSPACE/asset-tooling/stability/processor-cargo-patch.toml" >> "$CARGO_HOME/config.toml"
           cargo generate-lockfile --manifest-path "$manifest"
           cargo fetch --locked --manifest-path "$manifest"
-          cat > "$CARGO_HOME/config.toml" <<'EOF'
+          cat >> "$CARGO_HOME/config.toml" <<'EOF'
           [net]
           offline = true
           EOF

@@ -799,6 +799,7 @@ To build locally:
 ```sh
 git clone https://github.com/moritzbrantner/3d-lab <checkout>
 git -C <checkout> checkout 4e69c0f64177d3babdf0ea991a631c62f577e684   # the stability/processors.json pin
+cat stability/processor-cargo-patch.toml >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"   # its serde 1.0.229 was yanked
 cargo fetch --manifest-path <checkout>/examples/asset-tooling-animation-adapter/Cargo.toml
 git lfs pull   # the humanoid members under assets/canonical/
 ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-ranger-character.ts --processor-checkout <absolute checkout> --out <directory> [--figure male|female]
