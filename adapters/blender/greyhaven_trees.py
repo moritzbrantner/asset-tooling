@@ -35,7 +35,7 @@ bark.
 (#987): the first is the species' own seed; the others grow from their own seed with their own height, lean, limb
 count and crown width, inside the manifest's ``variation`` ranges, so a wood of one species repeats no silhouette.
 
-The species are data (#1042): ``assets/recipes/greyhaven-trees.json`` holds every piece and the family's settings, and
+The species are data (#1042): the manifest ``greyhaven-trees.json`` holds every piece and the family's settings, and
 each run takes the piece it builds, resolved, as the declared input ``species`` (``read_piece``, ``tree_spec``).
 Nothing here is specific to a species.
 
@@ -108,7 +108,7 @@ def lin(value):
 # The leaf atlas's cells: two twig clusters per leaf kind (``TWIGS``).
 LEAF_CELLS = [f"{kind}-{n}" for kind in ("oak", "beech", "birch", "alder") for n in (1, 2)]
 
-# The species are data (#1042, docs/recipe-manifests.md): assets/recipes/greyhaven-trees.json describes every piece
+# The species are data (#1042, docs/recipe-manifests.md): the manifest greyhaven-trees.json describes every piece
 # (height, trunk, branch levels, crown growth, bark, palette) and the family's settings (the individuals' variation and
 # seed step, a grown tree's levels of detail), and each run takes the one piece it builds, resolved by
 # src/recipe-manifest.ts's ``recipePieceInput``, as the declared input ``species``. ``tree_spec`` reads it into the

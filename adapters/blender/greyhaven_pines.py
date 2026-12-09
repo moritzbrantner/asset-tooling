@@ -122,7 +122,7 @@ CONE_NORMAL = 0.6
 CROWN_TONE = {"floor": 0.2, "range": 0.72, "depth": 0.6, "top": 0.12}
 BARK_SHADE = 0.35  # bark this much darker at the crown's heart
 
-# The species are data (#1042, docs/recipe-manifests.md): assets/recipes/greyhaven-pines.json describes every piece and
+# The species are data (#1042, docs/recipe-manifests.md): the manifest greyhaven-pines.json describes every piece and
 # the family's settings, and each run takes the one piece it builds, resolved, as the declared input ``species``, read
 # with greyhaven_trees.py's ``read_piece`` and ``Values`` (each value once, with its type). Five forms: a Scots pine's
 # grown crown (``grow``: greyhaven_trees.py's growth plus ``pads``, ``crowd`` and ``flat``, ``place_pads``), a spruce's
