@@ -82,17 +82,18 @@ test("steady warm runs build what a cold build builds, and a superseded run is c
     // A slider: the skeleton while dragging, then the full build on release; each later run on the channel cancels the
     // one before it, killing the warm Blender running it.
     const again = installWarmBlender(server.pool, { check: "off" });
+    // The birch, a grown broadleaf the server builds as components; the oak and beech grow season by season (#1039) now.
     try {
-      const dragged = await server.post("/api/runs", { recipe: "greyhaven-trees", piece: "oak", set: { height: 11 }, build: "lod0", channel: "drag" });
+      const dragged = await server.post("/api/runs", { recipe: "greyhaven-trees", piece: "birch", set: { height: 11 }, build: "lod0", channel: "drag" });
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      const skeleton = await server.run({ recipe: "greyhaven-trees", piece: "oak", set: { height: 11.5 }, build: "structure", channel: "drag" });
-      const released = await server.run({ recipe: "greyhaven-trees", piece: "oak", set: { height: 11.5 }, build: "lod0", channel: "drag" });
+      const skeleton = await server.run({ recipe: "greyhaven-trees", piece: "birch", set: { height: 11.5 }, build: "structure", channel: "drag" });
+      const released = await server.run({ recipe: "greyhaven-trees", piece: "birch", set: { height: 11.5 }, build: "lod0", channel: "drag" });
       const first = await (await server.handler.fetch(new Request(`http://127.0.0.1:4175/api/runs/${dragged.id}`))).json() as any;
       assert.equal(first.status, "cancelled");
       assert.deepEqual([skeleton.status, skeleton.build, skeleton.totals.executed], ["done", ["structure"], 1]);
       assert.deepEqual([released.status, released.totals.executed, released.totals.reused], ["done", 5, 1]);
       assert.ok(server.pool.status().killed >= 1);
-      console.log(`oak after a height edit: skeleton ${skeleton.seconds} s, then LOD0 ${released.seconds} s (load ${(await readFile("/proc/loadavg", "utf8").catch(() => "?")).split(" ").slice(0, 3).join(" ")})`);
+      console.log(`birch after a height edit: skeleton ${skeleton.seconds} s, then LOD0 ${released.seconds} s (load ${(await readFile("/proc/loadavg", "utf8").catch(() => "?")).split(" ").slice(0, 3).join(" ")})`);
     } finally { again.restore(); }
   } finally {
     await server.close();
