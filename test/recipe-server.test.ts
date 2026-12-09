@@ -305,7 +305,10 @@ describe("recipe server", () => {
     expect(resolveRecipePiece(saved, "sapling")).toEqual(resolveRecipePiece(before, "sapling", { set }));
     // The kit build's runs from the saved file are the runs of the edited manifest: the same specs, so the same cache
     // keys and bytes. Every other piece keeps its runs.
-    const hashes = { scriptSha256: "a".repeat(64), lodSha256: "b".repeat(64), barkSha256: "c".repeat(64), barkNormalSha256: "d".repeat(64) };
+    const hashes = {
+      scriptSha256: "a".repeat(64), lodSha256: "b".repeat(64), barkSha256: "c".repeat(64), barkNormalSha256: "d".repeat(64),
+      growthSha256: "e".repeat(64), woodSha256: "f".repeat(64),
+    };
     const edited = structuredClone(before);
     edited.pieces.sapling!.params = { ...edited.pieces.sapling!.params, ...set };
     const specs = (manifest: typeof before) => greyhavenTreeRuns(manifest, hashes, "5.2.2").map((run) => `${run.key}#${run.variant}:${sha256Bytes(canonicalJson(run.spec))}`);
