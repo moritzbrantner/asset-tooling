@@ -1,0 +1,5 @@
+{
+  "note": "The Outpost house family (#1004): the kit's own wall, wall-window, roof and chimney runs against the family's composer and module components, one variant cold with its chain, budgets and material closure, and the edit sequence (roofing, paint, layout reseed, open doorway, undo, preserved modules), about 120 Blender runs. It reads the authored Outpost .blend.",
+  "timeout": 30,
+  "lfs": ["assets/authored/**"]
+}

@@ -110,6 +110,7 @@ Notes for the consumer:
 
 - **Footprints:** the walls stand exactly on the collider footprints. Only the plinth (2 cm), the eaves (0.35 m), the verges (0.3 m), the door's threshold and the chimney stand outside them.
 - **Heights:** the ridge is at 5.52 m (the farmhouse's wide ridge at 5.81 m). That is 0.52 m above the houses' 5 m colliders and 1.02 m above the smithy's 4.5 m collider; the footprints are unchanged.
+- **Other houses:** the [Outpost house family](outpost-house-recipe.md) (#1004) composes houses of other footprints, rooflines and elevations from these modules, as components a designer edits one at a time. Its composer is the recipe's `composition` ported and checked against these three. It refuses the `house` as it stands: its chimney stands before the +X gable's window ([#1052](https://github.com/moritzbrantner/asset-tooling/issues/1052)).
 - **Door:** in the house and smithy the door hangs closed in the doorway. Those houses are not enterable, so a consumer should keep the door closed and the opening solid. There is then no traversable-looking entrance where none exists (mmorpg#420). The farmhouse is meant to be entered: its composition hangs no leaf, and the consumer keeps its doorway and the partition's doorway free of colliders.
 
 ## Slope footings
