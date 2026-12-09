@@ -956,7 +956,7 @@ def compositions():
     collider 102) and farmhouse (8 x 7 m), in a footprint-base-centre frame whose +Z side has the door."""
     house = composition(8.0, ["wall-window", "wall-half", "wall-door", "wall-half", "wall-window"],
                         ["wall", "wall-window", "wall-window", "wall"], ["wall", "wall-window", "wall"],
-                        ["wall", "wall-window", "wall"], "front", "right", "shingle", 0)
+                        ["wall", "wall", "wall"], "front", "right", "shingle", 0)
     # The smithy's ridge runs along its 7 m depth; its door is in the front gable wall.
     smithy = composition(7.0, ["wall-half", "wall-window", "wall", "wall-window"], ["wall-window", "wall", "wall-window", "wall-half"],
                          ["wall", "wall", "wall"], ["wall", "wall-door", "wall"], "right", "left", "slate", -90)

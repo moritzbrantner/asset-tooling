@@ -5,7 +5,8 @@
 Renders each GLB (a house level from ``bun scripts/build-outpost-house.ts build``, PNG textures) on a ground plane at
 the Greyhaven game camera (``GREYHAVEN_CAMERA`` in src/browser/terrain-game-view.ts: 12 m from the house's centre,
 pitched down 0.42 rad, a 50 degree vertical field of view, a 1920x1080 frame), from the front-right (``front``, the
-bearing scripts/review-triptych.py uses) and from the back-left (``back``), under the triptych's sun and sky (EEVEE).
+bearing scripts/review-triptych.py uses), the back-left (``back``), or at 60 degrees towards the +X gable
+(``chimney``), under the triptych's sun and sky (EEVEE).
 Each render is cropped to the house plus a margin, so a tile holds the pixels a player gets. Writes
 ``<out>/<label>.<view>.png`` and ``<out>/<name>.jpg``: one cell per label and view, labels in rows of ``--columns``
 (default: the views side by side, one label per row). Nothing here is part of a release.
@@ -21,7 +22,12 @@ from mathutils import Vector
 
 FOV = math.radians(50)
 GAME = {"distance": 12.0, "pitch": 0.42, "frame": (1920, 1080)}
-BEARINGS = {"front": math.radians(35), "back": math.radians(215)}  # from -Y (glTF +Z, the front) towards +X
+# From -Y (glTF +Z, the front) towards +X.
+BEARINGS = {
+    "front": math.radians(35),
+    "back": math.radians(215),
+    "chimney": math.radians(60),
+}
 SUN = {"elevation": math.radians(40), "left": math.radians(60), "strength": 5.0, "angle": math.radians(1.5)}
 SKY = ((0.52, 0.58, 0.66), 0.45)
 GROUND = (0.16, 0.2, 0.1)
