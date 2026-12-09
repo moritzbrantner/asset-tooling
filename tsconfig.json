@@ -98,6 +98,7 @@
     "src/component-builds.ts",
     "src/component-fixture.ts",
     "src/component-material.ts",
+    "src/outpost-house-recipe.ts",
     "test/component-builds.test.ts",
     "src/procedural-texture-metadata.ts",
     "src/terrain-mask-operations.ts",

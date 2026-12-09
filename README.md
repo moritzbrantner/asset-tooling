@@ -25,6 +25,8 @@ The [sunken shrine and cave kit](docs/shrine-kit.md) is a scripted Blender recip
 
 The [Greyhaven Outpost building kit](docs/outpost-kit.md) is a scripted Blender recipe for the MMORPG's Outpost house and smithy exteriors: 2 m timber-frame wall modules with windows and a doorway, a hinged plank door, corner posts, a gable, shingle or slate roof sections and a chimney, with compositions for the house, smithy and farmhouse footprints. Slope footings (socles to 4 m and door steps) and a level-of-detail chain per layout down to a baked block impostor (#992) let it stand on hillsides and far away.
 
+The [Outpost house family](docs/outpost-house-recipe.md) composes whole houses from the kit's modules as components (#1004): a typed parameter manifest (footprint, roofline, elevations, chimney, roofing, wear, palette) with a `layout` seed group, steps that are typed asset operations and workflow-editor nodes, and selective rebuilds, so a roofing or paint edit keeps every module and the plan while a structural edit reuses every module it still uses. Three variants are review candidates; nothing is released.
+
 The [woodland bushes](docs/woodland-bushes.md) are six dark woodland-edge shrubs for the MMORPG, in two shapes each, on one leaf atlas.
 
 The [Greyhaven trees](docs/greyhaven-trees.md) are eight broadleaf trees of Greyhaven's woods, field edges and shores for the MMORPG: a wide oak and a young one, a tall smooth-barked beech and a young one, a slender white birch, a dark shore alder, a dead oak snag and a sapling, on one bark atlas and one leaf atlas, each with its normal map (bark relief, every leaf's tilt, fold and veins), with far LODs and trunk collision.

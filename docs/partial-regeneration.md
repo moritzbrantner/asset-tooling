@@ -58,6 +58,10 @@ bun test test/component-builds.test.ts         # the contract: reuse without exe
 
 The broadleaf Greyhaven trees build as eight components (structure, three levels of bark, foliage, three assemblies) through [`scripts/greyhaven-tree-components.ts`](../scripts/greyhaven-tree-components.ts): a foliage reseed or a palette edit reuses the unchanged trunk and branches. See [Greyhaven trees: partial regeneration](greyhaven-trees.md#partial-regeneration) for what is preserved, what is rebuilt and the before/after renders.
 
+## A real recipe: the Outpost houses
+
+The [Outpost house family](outpost-house-recipe.md) (#1004) builds whole timber-framed houses from the Outpost kit's modules as about thirty components: a structural plan (seed group `layout`), one component per module and its `lod1`, the materials, the far geometry and its bake, the proxies, the LOD chain, five assembled levels and a descriptor. Its parameters and seed groups are a typed manifest. A roofing or paint edit reruns the materials, the bake and the assemblies and keeps every module, the plan, the proxies and the chain as the same objects; a structural edit reruns the plan's dependants and reuses every module still used.
+
 ## Not yet
 
 Rock outlines under new surface detail, sprite outlines under a new palette beyond [leaf artwork](leaf-artwork.md)'s masks, the conifers of [`greyhaven_pines.py`](greyhaven-pines.md), and the workbench's lock, reset and reseed controls are follow-ups of #139. [Terrain patches](terrain-patches.md) keep their own keyed components (#622), which predate this module.
