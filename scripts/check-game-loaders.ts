@@ -123,14 +123,16 @@ async function webCheck(entries: Entry[]): Promise<WebResult[]> {
 type NativeResult = { file: string; ok: boolean; error?: string; summary?: unknown };
 
 /**
- * Loads `entries` through the game's native path (consumers/mmorpg-native), built here with its locked crates. It
- * builds under its own Cargo home: a release that runs a pinned processor appends that processor's serde `[patch]`
- * (stability/processor-cargo-patch.toml, #1049) to the global Cargo config, which would otherwise reach this crate
- * and refuse its lock.
+ * Loads `entries` through the game's native path (consumers/mmorpg-native), built here with its locked crates. A
+ * release that runs a pinned processor appends that processor's serde `[patch]` (stability/processor-cargo-patch.toml,
+ * #1049) to `$CARGO_HOME/config.toml`, which would reach this crate and refuse its lock. Cargo reads that file both as
+ * its home's config and as a `.cargo/config.toml` above the working directory (CI's checkout lies under the runner's
+ * home), so the build runs under its own Cargo home from the filesystem root.
  */
 function nativeCheck(entries: Entry[]): NativeResult[] {
   const target = path.join(NATIVE, "target");
   const build = spawnSync("cargo", ["build", "--release", "--locked", "--quiet", "--manifest-path", path.join(NATIVE, "Cargo.toml")], {
+    cwd: path.parse(NATIVE).root,
     stdio: ["ignore", "inherit", "inherit"],
     env: { ...process.env, CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? target, CARGO_HOME: path.join(target, "cargo-home") },
   });
