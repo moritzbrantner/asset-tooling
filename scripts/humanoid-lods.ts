@@ -15,7 +15,7 @@
 // costs error. Open borders (body-region cuts, hems) stay locked where the level's share allows it.
 import path from "node:path";
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { Document, NodeIO, type Node } from "@gltf-transform/core";
+import { Document, Node, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { cloneDocument, compactPrimitive } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier, type SimplifierFlags } from "meshoptimizer";
@@ -330,12 +330,22 @@ export async function levelDocument(document: Document, level: IndexOnlyLevel | 
   for (const texture of copy.getRoot().listTextures()) texture.dispose();
   if (level) {
     const meshes = copy.getRoot().listMeshes();
-    for (const [mesh, indices] of level.meshes) meshes[mesh]!.listPrimitives().forEach((primitive, p) => {
-      // A primitive the level leaves nothing of is not drawn (src/gltf-index-levels.ts leaves it out).
-      if (!indices[p]!.length) { primitive.dispose(); return; }
-      const accessor = copy.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices[p]!)).setBuffer(copy.getRoot().listBuffers()[0]!);
-      primitive.setIndices(accessor);
-    });
+    for (const [meshIndex, indices] of level.meshes) {
+      const mesh = meshes[meshIndex]!;
+      mesh.listPrimitives().forEach((primitive, p) => {
+        // A primitive the level leaves nothing of is not drawn (src/gltf-index-levels.ts leaves it out).
+        if (!indices[p]!.length) { primitive.dispose(); return; }
+        const accessor = copy.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices[p]!)).setBuffer(copy.getRoot().listBuffers()[0]!);
+        primitive.setIndices(accessor);
+      });
+      if (mesh.listPrimitives().length === 0) {
+        // An empty glTF mesh is invalid and Blender 5.3 treats it as a point cloud. Preserve the node hierarchy.
+        for (const parent of mesh.listParents()) {
+          if (parent instanceof Node) parent.setMesh(null).setSkin(null).setWeights([]);
+        }
+        mesh.dispose();
+      }
+    }
   }
   return copy;
 }

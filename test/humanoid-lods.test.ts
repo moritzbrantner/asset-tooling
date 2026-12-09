@@ -10,7 +10,7 @@ import { exportAssetBundle, GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleGltf }
 import { storeAssetObject } from "../src/asset-store.ts";
 import { indexOnlyLevelsGlb, indexOnlyLevelsGltf, unpackGlb } from "../src/gltf-index-levels.ts";
 import { LOD_LEVEL_SHARES } from "../src/kit-lod-policy.ts";
-import { bodySurface, budgetPiece, garmentDrop, HUMANOID_LOD4_MAX_SHARE, humanoidPieceLevels, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
+import { bodySurface, budgetPiece, garmentDrop, HUMANOID_LOD4_MAX_SHARE, humanoidPieceLevels, levelDocument, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
 import { GARMENT_LOD0_TRIANGLES, GARMENT_MESHES, HUMANOID_FIGURE_BUDGETS } from "../scripts/humanoid-clothing-library.ts";
 import { simplifierReady } from "../scripts/skinned-lod.ts";
 
@@ -161,6 +161,28 @@ test("a level that leaves a primitive no triangle leaves it out and names the LO
   assert.deepEqual(lod1.extras.lod0Primitives, [0]);
   assert.equal(json.meshes.some((mesh: { name: string }) => mesh.name === "limb.lod2"), false);
   assert.deepEqual(json.scenes[1].nodes.map((index: number) => json.nodes[index].name), ["Armature"], "no mesh node where nothing is left");
+});
+
+test("silhouette GLBs omit a fully dropped mesh while retaining the other mesh and the rig", async () => {
+  const { document } = await limb();
+  const root = document.getRoot();
+  const trim = document.createMesh("trim").addPrimitive(root.listMeshes()[0]!.listPrimitives()[0]!.clone());
+  root.listScenes()[0]!.addChild(document.createNode("trim").setMesh(trim).setSkin(root.listSkins()[0]!).setWeights([0.5])
+    .addChild(document.createNode("marker")));
+  const level = await levelDocument(document, {
+    name: "lod4",
+    meshes: new Map([[0, [new Uint32Array([0, 16, 1])]], [1, [new Uint32Array()]]]),
+  });
+  const { json } = unpackGlb(await new NodeIO().writeBinary(level));
+  assert.deepEqual(json.meshes.map((mesh: { name: string }) => mesh.name), ["limb"]);
+  assert.equal(json.accessors[json.meshes[0].primitives[0].indices].count, 3);
+  assert.deepEqual(json.skins[0].joints.map((index: number) => json.nodes[index].name), ["upper", "lower"]);
+  const trimNode = json.nodes.find((node: { name: string }) => node.name === "trim");
+  assert.equal(trimNode.mesh, undefined);
+  assert.equal(trimNode.skin, undefined);
+  assert.equal(trimNode.weights, undefined);
+  assert.equal(json.nodes[trimNode.children[0]].name, "marker");
+  assert.equal(trim.listPrimitives().length, 1);
 });
 
 test("a piece over its full-detail budget is simplified to it and compacted; its skin, UVs and morph target stay per vertex", async () => {
