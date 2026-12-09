@@ -891,7 +891,7 @@
     ],
     "receipts": [],
     "repository": "moritzbrantner/asset-tooling",
-    "revision": "686188767119ef6f75ce9a0ee483ae0e9f706644"
+    "revision": "f4f19291e79469a278e10e696a33e912e59582b3"
   },
   "profile": {
     "config": {
@@ -913,11 +913,11 @@
       ],
       "variant": "hall-house",
       "waivers": {
-        "material-limits": "NOT MET (automatic submission #906, not a deliberate waiver): 7 opaque materials exceed 1",
-        "material-names-stable": "NOT MET (automatic submission #906, not a deliberate waiver): lod2 uses a material lod0 does not have"
+        "material-limits": "Owner decision 2026-12-09: a house keeps the Outpost kit's per-module materials (7 opaque materials exceed 1)",
+        "material-names-stable": "Owner decision 2026-12-09: the far levels draw the kit's baked page, the impostor its own (lod2 uses a material lod0 does not have)"
       }
     },
-    "configSha256": "3d8b991bead9398cb34321014444f75720fcf44bc4b6ed07e45f1d431b15efc1",
+    "configSha256": "398dac4dcc0f963491a15d167d4bd12d7d1cbdbddc4e9e556b9862caef5773a9",
     "constraints": {
       "animation": [
         "none"
@@ -1010,7 +1010,7 @@
     "instructions": [
       "Outpost house family (asset-tooling#1004), variant hall-house: a whole house assembled from the Outpost kit's modules by the family's recipe.",
       "Judge it at the Greyhaven game camera (12 m, pitched 0.42 rad, 50° field of view) beside the kit's houses: coherent timber framing, legible openings, roofline and chimney.",
-      "Each level is drawn from its switch distance on the high tier. Failed checks are the kit's design (eight opaque materials, far levels on one baked page), recorded as not met for the reviewer to decide."
+      "Each level is drawn from its switch distance on the high tier. The kit's per-module materials and the far levels' baked page are waived by the owner's decision of 2026-12-09; any other failed check is recorded as not met."
     ],
     "poses": [],
     "views": [
@@ -1093,12 +1093,12 @@
     },
     {
       "id": "material-limits",
-      "reason": "NOT MET (automatic submission #906, not a deliberate waiver): 7 opaque materials exceed 1",
+      "reason": "Owner decision 2026-12-09: a house keeps the Outpost kit's per-module materials (7 opaque materials exceed 1)",
       "status": "waived"
     },
     {
       "id": "material-names-stable",
-      "reason": "NOT MET (automatic submission #906, not a deliberate waiver): lod2 uses a material lod0 does not have",
+      "reason": "Owner decision 2026-12-09: the far levels draw the kit's baked page, the impostor its own (lod2 uses a material lod0 does not have)",
       "status": "waived"
     },
     {
