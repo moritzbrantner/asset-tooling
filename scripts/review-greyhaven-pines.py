@@ -2,7 +2,7 @@
 at eye level, from under a Scots pine's crown, side by side, level by level and individual by individual, and the
 cathedral forest's old growth.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-greyhaven-pines.py -- --kit <build out> --out review/greyhaven-pines [--before <build out>]
+    <blender> -b --factory-startup -P scripts/review-greyhaven-pines.py -- --kit <build out> --out review/greyhaven-pines [--before <build out>]
 
 <build out> is the --out directory of scripts/build-greyhaven-pines.ts; its `pieces/<key>.<variant>/<variant>.glb` are
 the PNG GLBs before the KTX2 pass (Blender reads no KTX2). ``--before`` names a build of an earlier recipe: the game

@@ -3,7 +3,7 @@
 //   bun scripts/build-fence-wall.ts params
 //       Every parameter's descriptor, the seed groups, the variants (styles), the preview layouts and the pieces of
 //       assets/recipes/fence-wall.json, as JSON: the read side a workbench or the recipe server lists (#1041).
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-fence-wall.ts build --out <dir> [--variants a,b] [--edits <variant>]
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-fence-wall.ts build --out <dir> [--variants a,b] [--edits <variant>]
 //       Builds each variant as components (scripts/fence-wall-components.ts) under <dir>. With --edits it then runs the
 //       edit sequence on that variant in <dir>/edits (one piece's width, the weathering, a cope-stone reseed, undo, a
 //       reversed build in a fresh store, and the piece edit again over a cleared cache with the other pieces preserved),

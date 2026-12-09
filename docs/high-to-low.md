@@ -199,9 +199,9 @@ The order follows what players see most in Greyhaven: first the ground, then rui
 
 ```sh
 # A kit piece: its source mesh and its game mesh's GLB before the KTX2 pass (Blender reads no KTX2)
-<blender 5.2.2> -b --factory-startup -P scripts/review-triptych.py -- files --source <mesh> --game <glb> --out <dir> [--normal-space object]
+<blender> -b --factory-startup -P scripts/review-triptych.py -- files --source <mesh> --game <glb> --out <dir> [--normal-space object]
 # A Greyhaven nature rock, rebuilt by nature_rock.py with the kit's arguments; its sculpt is the source
-<blender 5.2.2> -b --factory-startup -P scripts/review-triptych.py -- nature-rock --out <dir> [--shape stratified|boulder|slab]
+<blender> -b --factory-startup -P scripts/review-triptych.py -- nature-rock --out <dir> [--shape stratified|boulder|slab]
 python3 scripts/review-triptych-sheet.py <dir>
 ```
 

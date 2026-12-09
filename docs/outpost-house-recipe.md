@@ -160,13 +160,13 @@ gh workflow run production-studio-candidates.yml -f candidates='review/outpost-h
 
 ```sh
 bun scripts/build-outpost-house.ts params                                           # the parameter listing
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-outpost-house.ts build --out <dir> --edits long-house
-<blender 5.2.2> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir>/review --sheet variants \
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts build --out <dir> --edits long-house
+<blender> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir>/review --sheet variants \
   long-house=<dir>/houses/long-house/lod0.glb gable-house=<dir>/houses/gable-house/lod0.glb hall-house=<dir>/houses/hall-house/lod0.glb
 cargo run --release --example kit_review -- <dir>/bundle outpost.house.long-house outpost.house.gable-house outpost.house.hall-house --out <dir>/kit-review   # in render-engine
 bun scripts/build-outpost-house.ts candidates --out <dir> --to review/outpost-house
 bun test test/outpost-house-recipe.test.ts                                           # no Blender
-BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender 5.2.2> bun test test/blender/outpost-house
+BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/outpost-house
 ```
 
 `build` writes `<dir>/houses/<variant>/<level>.glb` (PNG textures, for Blender), the review kit (`<dir>/bundle`, `<dir>/outpost.house.tar`, `<dir>/descriptor.json`: a `gltf-resources-v1` bundle with KTX2 textures and an `outpost-house-descriptor-v1` attachment, which render-engine's kit reader opens like any kit) and `<dir>/report.json`.

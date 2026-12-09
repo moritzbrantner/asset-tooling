@@ -3,7 +3,7 @@
 The Redbrand faction kit (#517) dresses mmorpg's Redbrand Hollow bandits. They wear a rough dark oxblood long coat to mid-calf with long sleeves over brown work trousers and the Peasant boots, a mantle in the band's recolourable red (`faction`) round the neck and shoulders with a hanging end, a leather belt and leather bracers. It is the first of the Ranger bundle's unused variants rebuilt as its own model (owner answers on #517, 2026-11-08). mmorpg dresses its bandits and crossbowmen from the kit (moenarch-games/mmorpg#676), so the Ranger bundle no longer ships `outfit.redbrand` or `armor.redbrand`.
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-redbrand-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-redbrand-kit.ts --out <directory>
 ```
 
 The build needs the hydrated `assets/authored/redbrand-kit.blend` and the Quaternius Universal Base Characters and Modular Character Outfits packs (`git lfs pull --include="assets/authored/redbrand-kit.blend,assets/canonical/quaternius.universal-base-characters-standard.*/**,assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"`). KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`). It publishes the rolling release `redbrand-kit` (`redbrand.kit.tar`) from CI.

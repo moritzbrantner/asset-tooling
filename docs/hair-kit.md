@@ -5,7 +5,7 @@ The hair and beard kit (#517) ships hairstyles and beards as separate skinned pi
 #856 (owner direction 2026-11-30, mmorpg#1371) extends the same release instead of starting a third hair library: hairstyles fitted to the female head as the `female` variant of the same entries, eight more hairstyles, eight more facial hair styles that follow the face, and a wider tint palette. Every #517 id, variant and tint is unchanged. The curly, coily and braided [textured hair kit](textured-hair-kit.md) stays its own release; nothing here repeats its seven styles.
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-hair-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-hair-kit.ts --out <directory>
 ```
 
 The build needs the hydrated `assets/authored/hair-kit.blend` and the Quaternius Universal Base Characters and Modular Character Outfits packs (`git lfs pull --include="assets/authored/hair-kit.blend,assets/canonical/quaternius.universal-base-characters-standard.*/**,assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"`). KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`). It publishes the rolling release `hair-kit` (`hair.kit.tar`) from CI.

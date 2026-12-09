@@ -5,7 +5,7 @@
 //   - the caps stay on the head: nothing of them hangs below the ears;
 //   - two materials at most (the tinted atlas and the leather tie), every texture KTX2, within the release budget;
 //   - a second build gives the same tar.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2, `ktx` is available and the Universal Base
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender, `ktx` is available and the Universal Base
 // Characters bodies are hydrated.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +27,7 @@ const bodies = Object.values(TEXTURED_HAIR_FITS).flatMap(({ body }) => ["gltf", 
   `assets/canonical/quaternius.universal-base-characters-standard.${body.toLowerCase().replace(/_/g, "-")}-${ext}/${body}.${ext}`));
 const hydrated = !(await Promise.all(bodies.map(lfsPointer))).some(Boolean);
 const ktx = !!Bun.which(process.env.ASSET_TOOLING_KTX ?? "ktx");
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : !ktx ? "requires KTX-Software's ktx CLI (ASSET_TOOLING_KTX or ktx on PATH)"
   : !hydrated ? "requires the hydrated Universal Base Characters bodies (git lfs pull)" : false;
 const CAPS = new Set(["hair.short-coils", "hair.rounded-afro", "hair.cornrows", "hair.curly-bun"]);

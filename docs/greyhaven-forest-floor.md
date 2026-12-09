@@ -5,7 +5,7 @@ Walk-through woodland scatter for the floor under mmorpg's Vale woods, Wolfrun W
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-forest-floor.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-forest-floor.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-greyhaven-forest-floor.ts`](../scripts/build-greyhaven-forest-floor.ts) runs the recipe once per piece and level (14 runs, no bakes, about a minute), imports each GLB through `scene.import.gltf@2`, encodes the atlas to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. The recipe reuses the [meadow](greyhaven-meadow.md) recipe's seeded spine, placement, image and colour helpers and the [marsh](greyhaven-marsh-plants.md) recipe's stroke painters, flower regrader, card builder and material: `greyhaven_meadow.py` and `greyhaven_marsh.py` are declared, hash-pinned inputs (`meadow`, `marsh`), loaded as fresh module copies, so their own outputs are unchanged. It needs the hydrated Quaternius grass, flower and broadleaf-leaf textures (`git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.grass-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.flowers-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.leaves-normaltree-c-png/**"`) and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.

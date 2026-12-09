@@ -5,7 +5,7 @@ Walk-through grass and wildflower scatter for mmorpg's Vale meadows, farmland ve
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-meadow.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-meadow.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-greyhaven-meadow.ts`](../scripts/build-greyhaven-meadow.ts) runs the recipe once per piece and level (16 runs, no bakes, about two minutes), imports each GLB through `scene.import.gltf@2`, encodes the atlas to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated Quaternius grass and flower textures (`git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.grass-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.flowers-png/**"`) and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.

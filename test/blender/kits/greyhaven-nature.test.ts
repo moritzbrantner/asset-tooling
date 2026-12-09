@@ -30,7 +30,7 @@ const pointers = [];
 for (const entry of nature) {
   if ((await readFile(path.join(root, entry.path))).subarray(0, 64).toString().startsWith("version https://git-lfs.github.com/spec/v1")) pointers.push(entry.path);
 }
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : pointers.length ? "requires hydrated canonical nature payloads (git lfs pull)" : false;
 
 test("nature bundle supplies independently shaped, grounded families with game-resolution textures and provenance", {

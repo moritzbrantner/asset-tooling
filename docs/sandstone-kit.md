@@ -12,7 +12,7 @@ A modular building kit for mmorpg in a deliberately different architecture from 
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-sandstone-kit.ts [--atlas 2048|1024] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-sandstone-kit.ts [--atlas 2048|1024] --out <directory>
 ```
 
 The atlas has two modes, listed in `ATLAS_MODES` at the top of the recipe. `2048` (320 pixels per metre, about 16 MB of GPU memory) is the default, and the release ships it. `1024` (160 pixels per metre, about 4 MB) halves the edge. In a live Blender, call `use_atlas("1024")` before building to compare them.
@@ -66,7 +66,7 @@ The descriptor's `compositions` place the modules for six example buildings, eac
 
 ## Editing the geometry
 
-Open `assets/authored/sandstone-kit.blend` in Blender 5.2.2. It holds one collection `sandstone.<part>` per module, with one root empty `sandstone.<part>` and the mesh and its empties as children. The root's custom property `sandstone` is the JSON of the descriptor's observations; update it when an edit moves an opening, hinge or proxy. Materials are placeholders named `sandstone-<material>` (`ashlar`, `plinth`, `dressed`, `slate`, `wood`, `iron`, `glass`, `soot`). UVs are planar, 1 m per tile, and the recipe moves each face into its surface's atlas cell. A face must fit its cell, or the build fails: ashlar 2 × 4 m, slate and dressed stone 2 × 2 m, plinth 2 × 1 m, wood 3 × 2 m. That is why the roof slopes are split at every 2 m of texture.
+Open `assets/authored/sandstone-kit.blend` in Blender. It holds one collection `sandstone.<part>` per module, with one root empty `sandstone.<part>` and the mesh and its empties as children. The root's custom property `sandstone` is the JSON of the descriptor's observations; update it when an edit moves an opening, hinge or proxy. Materials are placeholders named `sandstone-<material>` (`ashlar`, `plinth`, `dressed`, `slate`, `wood`, `iron`, `glass`, `soot`). UVs are planar, 1 m per tile, and the recipe moves each face into its surface's atlas cell. A face must fit its cell, or the build fails: ashlar 2 × 4 m, slate and dressed stone 2 × 2 m, plinth 2 × 1 m, wood 3 × 2 m. That is why the roof slopes are split at every 2 m of texture.
 
 To see the kit textured while editing, run this in a live Blender (from the repository root):
 

@@ -1,7 +1,7 @@
 // Build the Greyhaven settlement prop bundle (#369, docs/settlement-props.md) from the scripted Blender recipe
 // adapters/blender/settlement_props.py, which reuses the Outpost kit recipe (adapters/blender/outpost.py)
 // as its declared Python input `outpost`:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-settlement-props.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-settlement-props.ts --out <directory>
 // Each prop is one external.blender.script@1 run, imported through scene.import.gltf@2. The
 // settlement-props-descriptor-v1 attachment combines the recipe's observations (proxies, nodes, composition)
 // with bounds measured on the imported GLBs. <directory> becomes the object-store root; the bundle is exported

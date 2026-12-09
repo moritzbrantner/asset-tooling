@@ -1,7 +1,7 @@
 // Climbing kit (#394, docs/climbing-kit.md): the scripted Blender recipe builds a verified gltf-resources-v1 bundle of
 // ladders, ropes and ivy whose rungs sit exactly 0.30 m apart (the Ranger's Ladder_* rungSpacingMeters), whose
 // tiles stack on the same pitch, whose grip-line empties match the descriptor and whose LOD chains shrink. The
-// build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2 and the ivy-leaf payload is hydrated.
+// build skips unless ASSET_TOOLING_BLENDER names a Blender and the ivy-leaf payload is hydrated.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -19,7 +19,7 @@ const root = path.resolve(import.meta.dirname, "../../..");
 const storage = JSON.parse(await readFile(path.join(root, "catalog/storage.json"), "utf8"));
 const leaves = storage.entries.find((entry: any) => entry.sourceId === CLIMBING_LEAVES);
 const hydrated = leaves && !(await readFile(path.join(root, leaves.path))).subarray(0, 64).toString().startsWith("version https://git-lfs");
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : !hydrated ? "requires the hydrated ivy-leaf payload (git lfs pull)" : false;
 
 /** Heights of the rung axes, from the vertex rings of the rungs' tenon ends (LOD0). */

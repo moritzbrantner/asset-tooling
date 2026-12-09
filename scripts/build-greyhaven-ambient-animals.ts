@@ -1,5 +1,5 @@
 // Greyhaven's ambient cat, dog and small rodent (#364, consumer mmorpg#419, docs/greyhaven-ambient-animals.md):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-ambient-animals.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-ambient-animals.ts --out <directory>
 // Each animal is one external.blender.script@1 run of adapters/blender/ambient_animals.py over its hash-pinned CC0
 // catalog payload (imported offline from hydrated LFS storage), checked through scene.import.gltf@2 and exported as
 // a gltf-resources-v1 bundle packed to <directory>/greyhaven.ambient-animals.tar, next to the measured
@@ -138,7 +138,7 @@ export async function buildGreyhavenAmbientAnimals({ outDir, log = () => {} }: {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-ambient-animals.ts --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-ambient-animals.ts --out <directory>");
     process.exit(2);
   }
   try {

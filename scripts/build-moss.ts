@@ -1,5 +1,5 @@
 // Build the moss kit (docs/moss.md, #554) from the scripted recipe adapters/blender/moss.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-moss.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-moss.ts [--textures full|half] --out <directory>
 // Each piece's level is one external.blender.script@1 run, imported through scene.import.gltf@2, all on one atlas.
 // <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/moss.kit.tar. No game places the kit yet.

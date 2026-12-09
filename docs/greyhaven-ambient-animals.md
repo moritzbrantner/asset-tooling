@@ -27,7 +27,7 @@ The numbers are from the build of 2026-10-24 (the cat's from 2026-11-17); the de
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.animal-pack-vol2.cat-blend/**,assets/canonical/quaternius.ultimate-animated-animals-shibainu-glb/**,assets/canonical/quaternius.easy-enemy-rat-glb/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-ambient-animals.ts --out .artifacts/greyhaven-ambient-animals
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-ambient-animals.ts --out .artifacts/greyhaven-ambient-animals
 ```
 
 [`scripts/build-greyhaven-ambient-animals.ts`](../scripts/build-greyhaven-ambient-animals.ts) imports each pinned payload from canonical storage (offline, hash-verified), runs [`adapters/blender/ambient_animals.py`](../adapters/blender/ambient_animals.py) once per animal through `external.blender.script@1`, checks each GLB with `scene.import.gltf@2` and exports a `gltf-resources-v1` bundle. It writes `greyhaven.ambient-animals.tar` (+ `.sha256`), `export.ref.json`, `greyhaven.ambient-animals.descriptor.json` and `lineage.json`. A rebuild packs the same tar bytes; it takes about ten seconds. Snap Blender needs `TMPDIR` under `$HOME`.

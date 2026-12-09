@@ -210,7 +210,7 @@ export async function impostorGate({ out, name, source, impostor, distance, base
 }): Promise<ImpostorGateResult> {
   await mkdir(out, { recursive: true });
   const blender = process.env.ASSET_TOOLING_BLENDER;
-  if (!blender) throw new Error("the impostor gate needs ASSET_TOOLING_BLENDER (Blender 5.2.2)");
+  if (!blender) throw new Error("the impostor gate needs ASSET_TOOLING_BLENDER");
   log(`impostor gate ${name}: scripts/review-impostor.py at ${distance} m`);
   const args = ["--source", source, "--impostor", impostor, "--distance", String(distance), "--out", out, "--name", name, ...(baseline ? ["--baseline", baseline] : [])];
   const run = Bun.spawnSync([blender, "-b", "--factory-startup", "--python-exit-code", "1", "-P", path.join(ROOT, "scripts/review-impostor.py"), "--", ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });

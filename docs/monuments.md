@@ -11,7 +11,7 @@ Weathered limestone monuments for Greyhaven's graveyards and memorial grounds ([
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-monuments.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-monuments.ts [--textures full|half] --out <directory>
 ```
 
 The steps are in [`scripts/baked-rock-kit.ts`](../scripts/baked-rock-kit.ts). It takes about fifteen minutes on eight cores and needs KTX-Software's `ktx` CLI and the hydrated scans, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there.

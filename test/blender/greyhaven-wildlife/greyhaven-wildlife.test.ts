@@ -1,7 +1,7 @@
 // Greyhaven wildlife (#667, #715, #722, #778, #779, #782, #783, #784, docs/greyhaven-wildlife.md): the recipe turns five hash-pinned CC0 Quaternius sources and
 // sixteen authored animals into a verified gltf-resources-v1 bundle of grounded, forward-facing, metre-sized skinned animals
 // with in-place Idle, Walk and Eat clips (and Fly on the birds), and replays to the same tar. The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2 and the canonical sources are hydrated (git lfs pull).
+// ASSET_TOOLING_BLENDER names a Blender and the canonical sources are hydrated (git lfs pull).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -25,7 +25,7 @@ for (const { sourceId } of WILD_ANIMALS) {
   assert.ok(entry, `${sourceId} has canonical storage`);
   if ((await readFile(path.join(root, entry.path))).subarray(0, 64).toString().startsWith("version https://git-lfs.github.com/spec/v1")) pointers.push(entry.path);
 }
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : pointers.length ? "requires hydrated canonical animal sources (git lfs pull)" : false;
 
 /** Greyhaven heights in metres, at the top of each idle pose; the marsh adder is authored at life size and measured by its length. */

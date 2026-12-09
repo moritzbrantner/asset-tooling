@@ -12,7 +12,7 @@ The workbench page itself is slice 5 ([#1014](https://github.com/moritzbrantner/
 | Tests | [`test/recipe-server.test.ts`](../test/recipe-server.test.ts) (no Blender), [`test/blender/recipe-server`](../test/blender/recipe-server/recipe-server.test.ts) (`BLENDER_TESTS=1`) |
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/recipe-server.ts [--port 4175] [--work <dir>] [--workers 2] \
+ASSET_TOOLING_BLENDER=<blender> bun scripts/recipe-server.ts [--port 4175] [--work <dir>] [--workers 2] \
   [--check first|always|off] [--cold] [--page <dir>]
 ```
 
@@ -65,7 +65,7 @@ The grown trees, the house, the fences and the field paths build as components. 
 
 ## The warm Blender
 
-Every cold step starts `blender --background --factory-startup`. A tree's stage paid about 1.3 s for that: Blender's start to probe its version and hash its executable, then a second start to run the recipe. The warm Blender keeps a few Blender 5.2.2 processes running ([`warm_runner.py`](../adapters/blender/warm_runner.py)), connected to the server over a localhost socket that takes only their own random tokens.
+Every cold step starts `blender --background --factory-startup` to probe its version and hash its executable, then starts Blender again to run the recipe. These starts cost about 1.3 s per tree stage on Blender 5.2.2. The warm server keeps a few processes of the configured Blender running ([`warm_runner.py`](../adapters/blender/warm_runner.py)), connected to the server over a localhost socket that accepts only their own random tokens.
 
 - **The same run.** A request runs `script_runner.py`, the cold backend's own runner, as the cold launch runs it. It gets the cold launch's `sys.argv`, the spec's directory as working directory and the cold launch's environment (the search path, the temporary directory, the offline flags). The runner's bytes are checked against their SHA-256 for every request. The recipe and every input are checked against the spec by the runner itself, as for a cold run. So an edited recipe is always what runs: nothing is cached between runs but Blender and Python themselves.
 - **Isolation.** Before every run, Blender is restored to its `--factory-startup` state (`wm.read_factory_settings`: a fresh startup scene, default preferences and add-ons), so no data block, name or setting of an earlier run remains. The runner runs as `__main__` in a fresh namespace. Its working directory, `sys.argv`, `sys.path`, `os.environ` and standard streams are put back after it. The runner's `os._exit` becomes the run's exit status instead of ending the process. A process is replaced after 200 runs.

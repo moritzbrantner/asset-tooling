@@ -12,7 +12,7 @@ This is the build recipe for the MMORPG's Sunken Shrine at the bottom of Stillwa
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shrine-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-shrine-kit.ts --out <directory>
 ```
 
 [`scripts/build-shrine-kit.ts`](../scripts/build-shrine-kit.ts) works like the [crypt build](crypt-kit.md#build): one `external.blender.script@1` run per module, each GLB imported through `scene.import.gltf@2` with no validator exceptions, the descriptor written from the recipe's observations and the measured bounds, then a `gltf-resources-v1` bundle (`asset.bundle@4`) packed to `<directory>/shrine.kit.tar`, plus `lineage.json` and `export.ref.json`. The masonry (`wall`, `arch`, `pillar`, `pillar-broken`) is the exception: it is laid by [`adapters/blender/shrine_masonry.py`](../adapters/blender/shrine_masonry.py) on the [monuments'](monuments.md) baked stone, through `bakeRockKitAssets` in [`scripts/baked-rock-kit.ts`](../scripts/baked-rock-kit.ts) ([The masonry](#the-masonry)). The build takes about ten minutes and needs the hydrated monument scans (`git lfs pull --include="assets/canonical/poly-haven.rock-face-03-diff-2k-jpg/**,assets/canonical/poly-haven.rock-face-03-disp-2k-jpg/**,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**"`), but no network or GPU. Snap Blender can only read and write under `$HOME`, so set `TMPDIR` to a directory there.

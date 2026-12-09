@@ -1,6 +1,6 @@
 // Build the Greyhaven Outpost inn bundle (#272, docs/greyhaven-inn.md) from the scripted Blender recipe
 // adapters/blender/inn.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-inn.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-inn.ts --out <directory>
 // Each part (shell, ceiling, roof, door, furniture, collision) is one external.blender.script@1 run,
 // imported through scene.import.gltf@2. The inn-descriptor attachment is measured on the imported GLBs.
 // <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to

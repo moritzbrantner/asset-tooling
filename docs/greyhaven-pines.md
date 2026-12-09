@@ -7,7 +7,7 @@ Since [#1016](https://github.com/moritzbrantner/asset-tooling/issues/1016) (slic
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-pines.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-pines.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-greyhaven-pines.ts`](../scripts/build-greyhaven-pines.ts) runs the recipe once per piece, individual and level (92 runs, no bakes, about half an hour), imports each GLB through `scene.import.gltf@2`, encodes both atlases to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated Quaternius bark and its normal map and the Poly Haven fir twig maps (`git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**,assets/canonical/poly-haven.fir-tree-01-twig-*/**"`) and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.

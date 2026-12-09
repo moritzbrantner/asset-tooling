@@ -1,7 +1,7 @@
 // Battle Royale fortress kit (#445, pass 2 #459, docs/fortress-kit.md): every piece dresses a shared collider box of
 // battle_royale_core::arena; what a character stands on or is blocked by matches the box within 5 cm while decoration
 // may reach outside it, the composition dresses every body but the ground exactly once, and the bundle ships three
-// levels of detail per piece over shared CC0 textures. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2
+// levels of detail per piece over shared CC0 textures. The build skips unless ASSET_TOOLING_BLENDER names a Blender
 // (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -94,7 +94,7 @@ test("every piece has a fit rule whose decoration reach contains its fitted box"
 });
 
 test("the fortress recipe builds a verified kit whose walks and blocking faces fit their colliders at every level", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 3_500_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 3_500_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "fortress-kit-"));
   try {

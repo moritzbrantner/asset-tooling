@@ -293,7 +293,7 @@ export async function highToLowTriptych({ out, name, game, source, mode = [], no
 }) {
   await mkdir(out, { recursive: true });
   const blender = process.env.ASSET_TOOLING_BLENDER;
-  if (!blender) throw new Error("the triptych review needs ASSET_TOOLING_BLENDER (Blender 5.2.2)");
+  if (!blender) throw new Error("the triptych review needs ASSET_TOOLING_BLENDER");
   const args = source ? ["files", "--source", source, "--game", game] : [...mode, "--game", game];
   log(`triptych ${name}: scripts/review-triptych.py ${args[0]}`);
   const render = Bun.spawnSync([blender, "-b", "--factory-startup", "-P", path.join(ROOT, "scripts/review-triptych.py"), "--", ...args, "--out", out, "--normal-space", normalSpace, "--name", name], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });

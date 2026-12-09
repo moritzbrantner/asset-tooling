@@ -13,7 +13,7 @@ Gameplay owns the collision (`StaticCollider`, `Grip`). The parts are presentati
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-climbing-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-climbing-kit.ts --out <directory>
 ```
 
 [`scripts/build-climbing-kit.ts`](../scripts/build-climbing-kit.ts) runs one `external.blender.script@1` job per part and level (15 parts × 3 levels), imports each GLB through `scene.import.gltf@2` with no validator exceptions, writes the descriptor from the recipe's observations and the measured bounds, and packs a `gltf-resources-v1` bundle to `<directory>/climbing.kit.tar` with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated ivy-leaf payload (`git lfs pull --include="assets/canonical/quaternius.medieval-village-megakit-standard.t-vineleaf-png-png/**"`) and takes about six minutes. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there.

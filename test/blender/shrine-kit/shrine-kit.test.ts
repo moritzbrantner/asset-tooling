@@ -2,7 +2,7 @@
 // gltf-resources-v1 bundle whose shrine modules sit on the 4 m grid, whose arch and cave passages stay open, whose cave
 // modules join without seams and whose textures are stored once; the masonry (#981) keeps the shipped footprints and
 // collision on the monuments' baked stone, with LOD chains that meet the kit LOD policy (#960). The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -85,7 +85,7 @@ test("the shrine-kit-descriptor-v3 schema names the descriptor and its keys", as
 });
 
 test("the shrine recipe builds a verified bundle with an open arch, open cave passages that join, a lit relic altar and shared textures", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 2_700_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 2_700_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "shrine-kit-"));
   try {

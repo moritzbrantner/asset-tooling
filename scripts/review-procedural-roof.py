@@ -2,7 +2,7 @@
 current shingle roof, the `roof.shingle` parity port and the `roof.shingle.rich` look side by side, from the Greyhaven
 game camera and close up, pristine and worn, plus the slate variant against `roof.slate`.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-procedural-roof.py -- --pilot <pilot out> --out review/procedural-roof
+    <blender> -b --factory-startup -P scripts/review-procedural-roof.py -- --pilot <pilot out> --out review/procedural-roof
 
 <pilot out> is the --out directory of scripts/build-procedural-roof.ts; its `<variant>/roof*.glb` are the PNG GLBs before
 the KTX2 pass (Blender reads no KTX2). Each panel is the same scene: two `outpost.kit.roof` modules (a 4 m run) over a

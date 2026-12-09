@@ -224,7 +224,7 @@ export async function runKitCli<R extends KitBuildResult>(script: string, label:
   const textures = takeKitTextureMode(process.argv);
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error(`Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun ${script} [--textures full|half] --out <directory>`);
+    console.error(`Usage: ASSET_TOOLING_BLENDER=<blender> bun ${script} [--textures full|half] --out <directory>`);
     process.exit(2);
   }
   try {

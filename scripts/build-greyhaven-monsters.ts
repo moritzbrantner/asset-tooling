@@ -1,6 +1,6 @@
 // Greyhaven's monsters (#971, docs/greyhaven-monsters.md): the Mirefin Lurker, the Hill Ogre and the summoned skeleton
 // that mmorpg drew as procedural stand-ins, each sculpted, painted, baked, rigged and animated by adapters/blender/monsters.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-monsters.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-monsters.ts [--textures full|half] --out <directory>
 // Each monster is one external.blender.script@1 run, checked through scene.import.gltf@2. Its levels of detail follow the
 // kit LOD policy (#960, kit-lod-chain-v1): lod1-lod3 are index-only levels over LOD0's own vertices, simplified by
 // meshoptimizer with each vertex's skinned position in sampled clip poses as attributes (scripts/skinned-lod.ts, the
@@ -267,7 +267,7 @@ if (import.meta.main) {
   takeKitTextureMode(process.argv);
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-monsters.ts [--textures full|half] --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-monsters.ts [--textures full|half] --out <directory>");
     process.exit(2);
   }
   try {

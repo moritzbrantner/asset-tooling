@@ -2,7 +2,7 @@
 // the expressive zebra, giraffe, tiger, elephant, capybara, flamingo and penguin built by adapters/blender/zoo_animals.py join them as the `expressive` variant
 // (and the zebra's `baby` and `juvenile` age stages, #747), with in-place idle, walk, feed and rest clips whose legs swing
 // about the animal's side axis. The build replays to the same tar.
-// It skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2 and the two canonical Zoo sources are hydrated.
+// It skips unless ASSET_TOOLING_BLENDER names a Blender and the two canonical Zoo sources are hydrated.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -25,7 +25,7 @@ for (const { sourceId } of ZOO_ANIMALS) {
   const entry = storage.entries.find((item) => item.sourceId === sourceId)!;
   if ((await readFile(path.join(root, entry.path))).subarray(0, 64).toString().startsWith("version https://git-lfs.github.com/spec/v1")) pointers.push(entry.path);
 }
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : pointers.length ? "requires the hydrated canonical Zoo animals (git lfs pull)" : false;
 
 const CLIPS = ["feed", "idle", "rest", "walk"];

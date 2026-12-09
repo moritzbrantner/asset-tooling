@@ -9,7 +9,7 @@ This is the build recipe for Zoo's scenery outside the park fence ([#357](https:
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-zoo-scenery.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-zoo-scenery.ts --out <directory>
 ```
 
 [`scripts/build-zoo-scenery.ts`](../scripts/build-zoo-scenery.ts) runs `external.blender.script@1` once per piece and checks each GLB through `scene.import.gltf@2` with no validator exceptions. It writes:

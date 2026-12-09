@@ -2,7 +2,7 @@
 // meshes, the textures by family, the palette), the zone rule reads the outfits' paintings, and the recipe builds a
 // verified gltf-resources-v1 bundle of every garment mesh on both generic bodies' rig (untextured, one material per
 // zone, UVs in metres, the bodies' morph targets) and of each family's texture layers, within the budget. The build
-// skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -138,7 +138,7 @@ test("a texture's colour becomes neutral shading", () => {
 });
 
 test("the recipe builds a verified library of every mesh on both bodies and every texture layer", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 7_000_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 7_000_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "humanoid-clothing-"));
   try {

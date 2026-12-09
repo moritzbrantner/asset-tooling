@@ -1,6 +1,6 @@
 // Build the toy-style, flat-colour Zoo scenery (#357, docs/zoo-scenery.md) from the scripted Blender recipe
 // adapters/blender/zoo_scenery.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-zoo-scenery.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-zoo-scenery.ts --out <directory>
 // Each piece is one external.blender.script@1 run, checked through scene.import.gltf@2. The GLBs are exported
 // as the self-contained static-glb-png-v1 package (the farm-structures format), packed to
 // <directory>/zoo-scenery.tar (+ .sha256), next to the measured zoo-scenery-descriptor-v2

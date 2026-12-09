@@ -1,9 +1,9 @@
 """The high-to-low triptych review (#1030, docs/high-to-low.md): a kit piece's detailed source, its game mesh without
 its maps and its game mesh with its maps, rendered side by side at the Greyhaven game camera and at eye level.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-triptych.py -- files --source <mesh> --game <glb> --out <dir> [options]
-    <blender 5.2.2> -b --factory-startup -P scripts/review-triptych.py -- nature-rock --out <dir> [--shape stratified] [options]
-    <blender 5.2.2> -b --factory-startup -P scripts/review-triptych.py -- crag-outcrop --rock <name> --game <glb> --out <dir> [options]
+    <blender> -b --factory-startup -P scripts/review-triptych.py -- files --source <mesh> --game <glb> --out <dir> [options]
+    <blender> -b --factory-startup -P scripts/review-triptych.py -- nature-rock --out <dir> [--shape stratified] [options]
+    <blender> -b --factory-startup -P scripts/review-triptych.py -- crag-outcrop --rock <name> --game <glb> --out <dir> [options]
     python3 scripts/review-triptych-sheet.py <dir>
 
 ``files`` reads the source from a .glb, .gltf, .obj, .ply, .stl or .blend (``--source-object <name>`` picks one object

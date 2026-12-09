@@ -5,7 +5,7 @@ Eight broadleaf trees of Greyhaven's woods for mmorpg ([#568](https://github.com
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-trees.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-greyhaven-trees.ts`](../scripts/build-greyhaven-trees.ts) runs the recipe once per piece, individual and level (54 runs for the grown and bare trees). For each individual of a simulated tree (the oak and beech, [#1039](#grown-not-assembled)) it runs the fused wood, its collapse, the game stage, the bake and three levels (36 steps; about 35 minutes for the whole kit on a busy 16-core machine). It imports each GLB through `scene.import.gltf@2`, encodes both atlases to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated Quaternius bark and its normal map (`git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"`) and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.

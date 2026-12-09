@@ -1,5 +1,5 @@
 // Build the limestone rock kit for mmorpg's Greyhaven (docs/limestone-rocks.md, #536):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-limestone-rocks.ts [--textures full|half] [--surface baked|layered] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-limestone-rocks.ts [--textures full|half] [--surface baked|layered] --out <directory>
 // <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/limestone-rocks.kit.tar. `--surface layered` is the #567 trial and packs limestone-rocks-layered.kit.tar
 // instead. The steps are in scripts/baked-rock-kit.ts.

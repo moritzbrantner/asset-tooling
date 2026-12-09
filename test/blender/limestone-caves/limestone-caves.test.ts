@@ -1,6 +1,6 @@
 // Limestone caves (docs/limestone-caves.md, #559): the recipe builds a verified gltf-resources-v1 bundle of twelve pieces on two tiling
 // materials, whose modules declare their openings and end exactly on the shared arch, whose LODs at least halve and whose rebuild is
-// byte-identical. The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// byte-identical. The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -25,7 +25,7 @@ test("the cave spec runs the packaged recipe for exactly one piece", () => {
 });
 
 test("the recipe builds a verified, reproducible kit whose modules meet on the shared arch", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_500_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_500_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "limestone-caves-"));
   const rebuildDir = await mkdtemp(path.join(os.tmpdir(), "limestone-caves-rebuild-"));

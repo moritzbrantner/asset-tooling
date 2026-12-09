@@ -11,7 +11,7 @@ This is the build recipe for the environment kit of ARPG's first adventure, an u
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-crypt-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-crypt-kit.ts --out <directory>
 ```
 
 [`scripts/build-crypt-kit.ts`](../scripts/build-crypt-kit.ts) works like the [inn build](greyhaven-inn.md):

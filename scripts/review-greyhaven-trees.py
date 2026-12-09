@@ -1,7 +1,7 @@
 """Review renders of the Greyhaven trees (docs/greyhaven-trees.md): the kit's trees from the Greyhaven game camera, at
 eye level, from under a crown, side by side, level by level and individual by individual.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-greyhaven-trees.py -- --kit <build out> --out review/greyhaven-trees
+    <blender> -b --factory-startup -P scripts/review-greyhaven-trees.py -- --kit <build out> --out review/greyhaven-trees
 
 <build out> is the --out directory of scripts/build-greyhaven-trees.ts; its `pieces/<key>.<variant>/<variant>.glb` are
 the PNG GLBs before the KTX2 pass (Blender reads no KTX2). Every shot is the same scene: the trees on a stand-in

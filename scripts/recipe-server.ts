@@ -1,6 +1,6 @@
 // The recipe server for the workbench (#1067, slice 3 of #1041; docs/recipe-server.md):
 //
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/recipe-server.ts [--port 4175] [--work <dir>] [--workers 2]
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/recipe-server.ts [--port 4175] [--work <dir>] [--workers 2]
 //       [--check first|always|off] [--cold] [--page <dir>]
 //
 // A local server, like the Material Studio's (scripts/material-playground.ts): Bun, 127.0.0.1 only, and only its own

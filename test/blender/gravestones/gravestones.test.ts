@@ -1,6 +1,6 @@
 // Gravestones (docs/gravestones.md, #548): the recipe builds a verified gltf-resources-v1 bundle of nine pieces on one atlas,
 // whose solid pieces carry box collision, whose LODs at least halve and scale with size, and whose rebuild is byte-identical.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -23,7 +23,7 @@ test("the gravestone spec runs the packaged recipe for exactly one piece", () =>
 });
 
 test("the recipe builds a verified, reproducible kit on one atlas within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "gravestones-"));
   const rebuildDir = await mkdtemp(path.join(os.tmpdir(), "gravestones-rebuild-"));

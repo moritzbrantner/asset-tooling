@@ -240,7 +240,7 @@ Before/after stills at the game camera are in [`review/greyhaven-wildlife-779/`]
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.ultimate-animated-animals-*/**,assets/canonical/quaternius.easy-enemy-rat-glb/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-wildlife.ts --out .artifacts/greyhaven-wildlife
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out .artifacts/greyhaven-wildlife
 ```
 
 [`scripts/build-greyhaven-wildlife.ts`](../scripts/build-greyhaven-wildlife.ts) imports each pinned payload from canonical storage (offline, hash-verified), runs [`adapters/blender/wildlife.py`](../adapters/blender/wildlife.py) once per animal through `external.blender.script@1` with the farm-animals recipe as its declared Python input `farm` (the authored animals take no source input), checks each GLB with `scene.import.gltf@2` and exports a `gltf-resources-v1` bundle. It writes `greyhaven.wildlife.tar`, `export.ref.json`, `greyhaven.wildlife.descriptor.json` and `lineage.json`. A rebuild packs the same tar bytes; it takes about fifteen seconds.

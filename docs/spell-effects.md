@@ -5,7 +5,7 @@ Twenty-six small meshes that make mmorpg's spells look like spells and its arrow
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-spell-effects.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-spell-effects.ts --out <directory>
 ```
 
 [`scripts/build-spell-effects.ts`](../scripts/build-spell-effects.ts) runs the recipe once per entry through `external.blender.script@1`, checks each GLB with `scene.import.gltf@2` and exports a `gltf-resources-v1` bundle. It writes `spell.effects.tar` (+ `.sha256`), `export.ref.json`, `descriptor.json` and `lineage.json` in about fifteen seconds. It needs no network, GPU, KTX-Software or LFS payloads, and a rebuild packs the same tar.

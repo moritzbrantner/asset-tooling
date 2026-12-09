@@ -1,7 +1,7 @@
 // Toy-style, flat-colour Zoo scenery (#357, docs/zoo-scenery.md): the scripted Blender recipe builds a verified
 // static-glb-png-v1 package of untextured pieces that stand on the ground at their footprint centre, fit one
 // 1 m tile, stay light for instancing and replay to the same tar. The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2 (the hosted blender-script job).
+// ASSET_TOOLING_BLENDER names a Blender (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -56,7 +56,7 @@ test("the zoo-scenery-descriptor-v2 schema names the descriptor and its keys", a
 });
 
 test("the zoo recipe builds a verified, reproducible package of grounded, untextured, tile-sized toy scenery", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 600_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "zoo-scenery-"));
   const replayDir = await mkdtemp(path.join(os.tmpdir(), "zoo-scenery-replay-"));

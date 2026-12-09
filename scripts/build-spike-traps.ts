@@ -1,5 +1,5 @@
 // Build the wooden spike trap kit (docs/spike-traps.md) from the scripted recipe adapters/blender/spike_traps.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-spike-traps.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-spike-traps.ts [--textures full|half] --out <directory>
 // Each piece's level is one external.blender.script@1 run, imported through scene.import.gltf@2, all on one wood atlas.
 // <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/spike-traps.kit.tar. No game places the kit yet.

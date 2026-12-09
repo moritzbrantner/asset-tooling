@@ -1,6 +1,6 @@
 // Build the Greyhaven waterside masonry kit (docs/greyhaven-masonry.md) from the scripted recipe
 // adapters/blender/greyhaven_masonry.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-masonry.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-masonry.ts [--textures full|half] --out <directory>
 // Each piece's level is one external.blender.script@1 run (ASSET_TOOLING_JOBS at a time, default 3), imported through
 // scene.import.gltf@2, all on one stone atlas. <directory> becomes the object-store root; the bundle is exported to
 // <directory>/bundle and packed to <directory>/greyhaven-masonry.kit.tar. No game places the kit yet (mmorpg#1598).

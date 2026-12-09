@@ -5,7 +5,7 @@ Thirteen small animated meshes that a game spawns at a strike's contact point or
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-strike-effects.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-strike-effects.ts --out <directory>
 ```
 
 [`scripts/build-strike-effects.ts`](../scripts/build-strike-effects.ts) runs the recipe once per entry through `external.blender.script@1`, checks each GLB with `scene.import.gltf@2` and exports a `gltf-resources-v1` bundle. It writes `strike.effects.tar` (+ `.sha256`), `export.ref.json`, `descriptor.json` and `lineage.json` in about twenty seconds. It needs no network, GPU, KTX-Software or LFS payloads, and a rebuild packs the same tar.

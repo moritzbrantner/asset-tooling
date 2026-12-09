@@ -7,7 +7,7 @@ The issue suggested reusing redbrand-kit and fortress-kit pieces for the lookout
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-discoveries.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-discoveries.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-discoveries.ts`](../scripts/build-discoveries.ts) runs the recipe once per piece and level, adds tangents and `COLOR_0`, and encodes the shared atlas to KTX2. It takes about two minutes, and needs KTX-Software's `ktx` CLI but no network, GPU or LFS payloads.
@@ -53,5 +53,5 @@ The tables at the top of the recipe set the atlas layout (`CELLS`) and each cell
 Game-camera review images of each assembled site, and the three two-state pieces side by side, are in [`review/discoveries/`](../review/discoveries/). They are rendered by [`scripts/review-discoveries.py`](../scripts/review-discoveries.py) on stand-in ground, water and reed cards that don't ship:
 
 ```sh
-<blender 5.2.2> -b --factory-startup -P scripts/review-discoveries.py -- --out review/discoveries
+<blender> -b --factory-startup -P scripts/review-discoveries.py -- --out review/discoveries
 ```

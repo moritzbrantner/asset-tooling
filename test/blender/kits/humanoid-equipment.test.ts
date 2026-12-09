@@ -1,7 +1,7 @@
 // Humanoid equipment (#517, docs/humanoid-equipment.md): the weapons, throwables, archery pieces and headwear build once
 // as their own verified kit, every item with its grip frame and `humanoid-item` attachment, within the kit's limits.
 // The item checks moved here from the Ranger test when the figures dropped their copies.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -55,7 +55,7 @@ test("#857's looks are named kit looks, reduced to each item's own materials", (
 });
 
 test("the recipe builds a verified equipment kit within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 900_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "humanoid-equipment-"));
   try {

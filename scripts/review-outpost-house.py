@@ -1,6 +1,6 @@
 """Game-camera review sheets of the Outpost house family (#1004, docs/outpost-house-recipe.md).
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir> --sheet <name> [--views front,back] [--columns n] <label>=<glb> ...
+    <blender> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir> --sheet <name> [--views front,back] [--columns n] <label>=<glb> ...
 
 Renders each GLB (a house level from ``bun scripts/build-outpost-house.ts build``, PNG textures) on a ground plane at
 the Greyhaven game camera (``GREYHAVEN_CAMERA`` in src/browser/terrain-game-view.ts: 12 m from the house's centre,

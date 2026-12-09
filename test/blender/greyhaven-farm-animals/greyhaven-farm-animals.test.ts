@@ -1,7 +1,7 @@
 // Greyhaven farm animals (#659, docs/greyhaven-farm-animals.md): the recipe turns five hash-pinned CC0 Quaternius
 // sources and two authored animals into a verified gltf-resources-v1 bundle of grounded, forward-facing, metre-sized
 // skinned animals with in-place Idle, Walk and (where available) Eat clips, and replays to the same tar. The build skips
-// unless ASSET_TOOLING_BLENDER names Blender 5.2.2 and the canonical sources are hydrated (git lfs pull).
+// unless ASSET_TOOLING_BLENDER names a Blender and the canonical sources are hydrated (git lfs pull).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -25,7 +25,7 @@ for (const { sourceId } of FARM_ANIMALS) {
   assert.ok(entry, `${sourceId} has canonical storage`);
   if ((await readFile(path.join(root, entry.path))).subarray(0, 64).toString().startsWith("version https://git-lfs.github.com/spec/v1")) pointers.push(entry.path);
 }
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : pointers.length ? "requires hydrated canonical animal sources (git lfs pull)" : false;
 /** Greyhaven heights in metres, at the top of each idle pose. */
 const HEIGHTS = { cow: 1.55, horse: 1.8, donkey: 1.4, pig: 0.7, sheep: 1.0, goat: 0.95, chicken: 0.45 } as const;

@@ -2,7 +2,7 @@
 // slabs, corners and caps that share one KTX2 rock material (stored once), carry the climbing kit's surface metadata
 // (rock grip on climbable modules, none on sheer ones), box collision proxies and shrinking LOD chains, plus the
 // tileable macro texture. The layout rule covers any 6-16 m box. The build skips unless ASSET_TOOLING_BLENDER names
-// Blender 5.2.2, `ktx` is available and the rock scans are hydrated.
+// a Blender, `ktx` is available and the rock scans are hydrated.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -30,7 +30,7 @@ async function hydrated(sourceId: string) {
 }
 const allHydrated = (await Promise.all(Object.values(CRAG_SOURCES).map(hydrated))).every(Boolean);
 const ktx = !!Bun.which(process.env.ASSET_TOOLING_KTX ?? "ktx");
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : !ktx ? "requires KTX-Software's ktx CLI (ASSET_TOOLING_KTX or ktx on PATH)"
   : !allHydrated ? "requires the hydrated rock scans (git lfs pull)" : false;
 

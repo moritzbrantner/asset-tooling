@@ -1,7 +1,7 @@
 """The octahedral impostor gate (#1060, docs/impostors.md#the-gate): a piece's impostor against its mesh at the switch
 distance, from 8 views, scored with FLIP.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-impostor.py -- --source <lod0.glb> --impostor <impostor.glb> \
+    <blender> -b --factory-startup -P scripts/review-impostor.py -- --source <lod0.glb> --impostor <impostor.glb> \
         --distance <m> --out <dir> [--baseline <level.glb>] [--name <label>] [--descriptor <observations.json>]
 
 ``--source`` is the piece's LOD0 and ``--impostor`` its octahedral impostor (adapters/blender/lod_impostor.py's

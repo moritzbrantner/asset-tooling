@@ -9,7 +9,7 @@ This is the build recipe for the first private home in mmorpg's Greyhaven Outpos
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-marshal-house.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-marshal-house.ts --out <directory>
 ```
 
 [`scripts/build-greyhaven-marshal-house.ts`](../scripts/build-greyhaven-marshal-house.ts) works like the [inn build](greyhaven-inn.md#build). It runs one `external.blender.script@1` per part, imports each GLB through `scene.import.gltf@2`, measures the descriptor, exports a `gltf-resources-v1` bundle (`asset.bundle@4`) and packs `<directory>/greyhaven.marshal-house.tar`. It writes `export.ref.json`, `descriptor.json` and `lineage.json` beside the tar. It takes under a minute and needs no network, no LFS payloads and no GPU. Snap Blender can only read and write under `$HOME`, so set `TMPDIR` to a directory there.

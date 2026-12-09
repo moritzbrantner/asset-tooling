@@ -246,8 +246,8 @@ These are three.js renders with a room environment and one sun, not render-engin
 An opt-in `procedural-wood` variant of the settlement props `crate`, `crate-stack` and `apple-crate` ([#868](https://github.com/moritzbrantner/asset-tooling/issues/868)). It shows the generator's wood on real Blender-built props. It is local only: no release reads it, and `settlement-props` keeps its kit textures.
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-crates.ts --out <directory>
-<blender 5.2.2> -b --factory-startup -P scripts/review-procedural-crates.py -- --pilot <directory> --out review/procedural-crates
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-procedural-crates.ts --out <directory>
+<blender> -b --factory-startup -P scripts/review-procedural-crates.py -- --pilot <directory> --out review/procedural-crates
 ```
 
 [`scripts/build-procedural-crates.ts`](../scripts/build-procedural-crates.ts) builds the three props with the settlement recipe and spec, so they are the release's own GLBs. It then swaps the images of two materials for procedural presets in the same texture slots:
@@ -275,8 +275,8 @@ Review images in [`review/procedural-crates/`](../review/procedural-crates/), cu
 An opt-in procedural variant of the Outpost kit's `outpost.kit.roof` and `outpost.kit.roof-wide` ([#870](https://github.com/moritzbrantner/asset-tooling/issues/870)). It shows the `roof` family on real Blender-built roof modules. It is local only: no release reads it, and `outpost-kit` keeps its recipe textures.
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-roof.ts --out <directory>
-<blender 5.2.2> -b --factory-startup -P scripts/review-procedural-roof.py -- --pilot <directory> --out review/procedural-roof
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-procedural-roof.ts --out <directory>
+<blender> -b --factory-startup -P scripts/review-procedural-roof.py -- --pilot <directory> --out review/procedural-roof
 ```
 
 [`scripts/build-procedural-roof.ts`](../scripts/build-procedural-roof.ts) builds the two modules and the wear masks with the Outpost recipe and spec unchanged, so they are the release's own GLBs. It then swaps the `outpost-shingle` images (colour, normal, ORM) for a preset's, in the same texture slots, and does the same for the shingle wear mask (`outpost-wear-shingle`'s base colour). The mask has to come from the preset, because its unit ids belong to the preset's unit layout. Geometry, UVs, tangents, samplers, factors and the other materials (ridge cap, fascia, rafters) stay byte for byte. The swap uses glTF Transform, as [the crate pilot](#pilot-settlement-crates) does, not `scene.material.pbr`. Both variants then go through the kit's KTX2 pass (the mask as UASTC) and are exported as `gltf-resources-v1` bundles.

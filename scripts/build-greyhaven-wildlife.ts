@@ -1,6 +1,6 @@
 // Greyhaven's wildlife (#667, docs/greyhaven-wildlife.md) and the hostile creatures' combat clips (#715, #722), the lynx and adder (#778) and the
 // stag's fights and the highland ram (#782), the badger, river crayfish and bog toad (#783) and the cave bat (#784), following the farm animals' conventions:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-wildlife.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out <directory>
 // Each animal is one external.blender.script@1 run of adapters/blender/wildlife.py, with the farm-animals recipe
 // (adapters/blender/farm_animals.py) as its declared Python input `farm`: the stag, doe, fox, wolf and rat over their hash-pinned
 // CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the rabbit, boar, four birds, bear, spider, marsh lurker, lynx, adder,
@@ -233,7 +233,7 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-wildlife.ts --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out <directory>");
     process.exit(2);
   }
   try {

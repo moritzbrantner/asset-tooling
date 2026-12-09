@@ -5,7 +5,7 @@ A rocky den mouth with flattened bedding and scattered bones for mmorpg's Wolfru
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-wolf-den.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-wolf-den.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-wolf-den.ts`](../scripts/build-wolf-den.ts) uses the rock kits' shared build ([`scripts/baked-rock-kit.ts`](../scripts/baked-rock-kit.ts)): it runs the recipe once per piece, makes `lod1` and `lod2` with [`nature_lod.py`](../adapters/blender/nature_lod.py), packs the baked maps into one atlas and encodes it to KTX2. It takes about a minute and a half, needs KTX-Software's `ktx` and the hydrated CC0 Poly Haven scans, and no network or GPU:

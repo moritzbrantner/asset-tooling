@@ -3,7 +3,7 @@
 //   bun scripts/build-outpost-house.ts params
 //       Every parameter's descriptor, the seed groups and the variants of assets/recipes/outpost-house.json, as JSON: the
 //       read side a workbench or the recipe server lists (#1041).
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-outpost-house.ts build --out <dir> [--variants a,b] [--edits <variant>]
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts build --out <dir> [--variants a,b] [--edits <variant>]
 //       Builds each variant as components (scripts/outpost-house-components.ts) under <dir>, timing each cold build. With
 //       --edits it then runs the edit sequence on that variant (a roofing edit, a paint edit, a layout reseed, an open
 //       doorway, undo, and the paint edit again over a cleared cache with the accepted modules preserved), each step's

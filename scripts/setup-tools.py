@@ -12,6 +12,9 @@ import shutil
 import subprocess
 import sys
 
+sys.dont_write_bytecode = True
+from blender_release import managed_blender
+
 ROOT = Path(__file__).resolve().parents[1]
 COMFY_SOURCE = "https://github.com/Comfy-Org/ComfyUI.git"
 CPU_TORCH_PACKAGES = ("torch", "torchvision")
@@ -158,21 +161,16 @@ class Toolchain:
 
     def preview_status(self) -> tuple[bool, str]:
         try:
-            blender = json.loads((self.root / "adapters/blender/release.json").read_text(encoding="utf8"))
-            arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().lower(), platform.machine())
-            release = blender["releases"].get(f"{sys.platform}-{arch}")
-            if not release:
-                return False, f"No pinned Blender release for {sys.platform}-{arch}"
-            executable = self.blender / release["executable"]
+            version, _, executable = managed_blender(self.root)
             if not executable.is_file():
-                return False, f"Pinned Blender {blender['version']} is not installed in managed tool storage"
+                return False, f"Managed Blender {version} is not installed at {executable}"
             actual = run(str(executable), "--version").splitlines()[0]
-            if not actual.startswith(f"Blender {blender['version']}"):
+            if actual.split()[:2] != ["Blender", version]:
                 return False, f"Managed Blender version differs: {actual}"
             for binary in ("ffmpeg", "ffprobe"):
                 if not shutil.which(binary):
                     return False, f"{binary} is missing (system codec prerequisite)"
-            return True, f"Managed Blender {blender['version']} and system FFmpeg available"
+            return True, f"Managed Blender {version} and system FFmpeg available"
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             return False, f"Cannot check preview tools: {exc}"
 
@@ -271,11 +269,14 @@ class Toolchain:
         for binary in ("ffmpeg", "ffprobe"):
             if not shutil.which(binary):
                 raise SetupError(f"Install {binary} on the host before setting up native previews")
-        if self.blender.exists():
+        try:
+            _, destination, _ = managed_blender(self.root)
+        except (ValueError, KeyError) as error:
+            raise SetupError(str(error)) from error
+        if destination.exists():
             raise SetupError("Managed Blender directory exists but failed verification; refusing to overwrite it")
-        self.storage.mkdir(parents=True, exist_ok=True)
         # Existing pinned, SHA-256-verified Blender installer owns archive selection and extraction.
-        run("bun", "scripts/install-blender.ts", str(self.blender), cwd=self.root, timeout=1200, capture=False)
+        run("bun", "scripts/install-blender.ts", str(destination), cwd=self.root, timeout=1200, capture=False)
         valid, message = self.preview_status()
         if not valid:
             raise SetupError(message)

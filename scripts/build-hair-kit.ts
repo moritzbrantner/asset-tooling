@@ -1,6 +1,6 @@
 // Build the hair and beard kit (#517, #856, docs/hair-kit.md): attachable skinned pieces on the Ranger head joints, as
 // their own rolling release:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-hair-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-hair-kit.ts --out <directory>
 // The hand-modelled hairstyles and beards are authored geometry in assets/authored/hair-kit.blend; the pack hairstyles
 // (Hair_Buzzed, Hair_SimpleParted, Hair_Long) stay recipe-built from the catalog, because a third-party mesh stays out
 // of the .blend (Decision 3.1.3). Every piece gets the Ranger's build keys (facial hair also the age keys and, #856, the

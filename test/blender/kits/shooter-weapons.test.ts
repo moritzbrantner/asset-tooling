@@ -2,7 +2,7 @@
 // eight weapons and four mods on one atlas, each weapon inside its catalog cuboid and closed (it detaches cleanly with its
 // parent), rigidly skinned to its moving and emissive-channel nodes, with its states as glTF animations, LODs that at
 // least halve and a descriptor that conforms to socket-grid-kit-descriptor-v2. Skips unless ASSET_TOOLING_BLENDER names
-// Blender 5.2.2.
+// a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -76,7 +76,7 @@ test("the weapon spec runs the packaged recipe for exactly one weapon or mod and
 });
 
 test("the recipe builds a verified weapon kit on one atlas, every weapon inside its cuboid", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "shooter-weapons-"));
   try {

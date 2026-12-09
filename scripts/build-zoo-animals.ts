@@ -1,5 +1,5 @@
 // The Zoo animals (docs/quadruped-rigid.md, docs/zoo-animals.md):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-zoo-animals.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-zoo-animals.ts --out <directory>
 // Zoo's existing zebra and giraffe (#128, Atlas Decisions 8.1.2 and 8.1.4) are hash-pinned MIT catalog payloads
 // imported offline from hydrated LFS storage, as authored, as the `default` variant. The expressive animals (#589)
 // are generated here by the Blender recipe adapters/blender/zoo_animals.py, as the `expressive` variant. Every

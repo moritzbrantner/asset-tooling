@@ -1,6 +1,6 @@
 // Build the toy-like My Farm Farmhouse and Silo (#353, docs/farm-structures.md) from the scripted Blender
 // recipe adapters/blender/farm_structures.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-farm-structures.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-farm-structures.ts --out <directory>
 // Each structure is one external.blender.script@1 run, checked through scene.import.gltf@2. The GLBs are
 // exported as the self-contained static-glb-png-v1 package My Farm already stages, packed to
 // <directory>/farm-structures.tar (+ .sha256), next to the measured farm-structures-descriptor-v1

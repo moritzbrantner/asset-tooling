@@ -1,6 +1,6 @@
 // Build the Shooter combat robot part kit (docs/combat-robot-kit.md, #595) from the scripted recipe
 // adapters/blender/combat_robot.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-combat-robot.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-combat-robot.ts [--textures full|half] --out <directory>
 // Each part's variant and level is one external.blender.script@1 run, imported through scene.import.gltf@2, all on one
 // metal atlas. The descriptor (socket-grid-kit-descriptor-v1) carries the socket grid computed from the catalog below
 // (src/socket-grid.ts), so sockets never depend on mesh detail. No game places the kit yet.

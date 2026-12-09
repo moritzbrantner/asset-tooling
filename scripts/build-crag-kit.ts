@@ -1,5 +1,5 @@
 // Build the crag kit (#480, docs/crag-kit.md) from the scripted Blender recipe adapters/blender/crag.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-crag-kit.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-crag-kit.ts --out <directory>
 // Rock-face slabs, edge corners, top caps and a macro-variation texture that dress Greyhaven's box-shaped crags and
 // cliffs (mmorpg highlands::CRAGS, the Redbrand Hollow), sheer and climbable. Each part and level of detail is one
 // external.blender.script@1 run, imported through scene.import.gltf@2; scene.textures.resize.gltf@1 brings the CC0

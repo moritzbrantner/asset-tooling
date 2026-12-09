@@ -46,7 +46,7 @@ test("tree recipes reject malformed controls and unbounded work before invocatio
 
 const enabled = Boolean(process.env.ASSET_TOOLING_BLENDER && process.env.ASSET_TOOLING_SAPLING_ARCHIVE);
 test("actual Sapling components have bounded grounded geometry, native hierarchy and replay parity", {
-  skip: !enabled && "pinned Blender and Sapling archive are required", timeout: 180000,
+  skip: !enabled && "set ASSET_TOOLING_BLENDER and ASSET_TOOLING_SAPLING_ARCHIVE", timeout: 180000,
 }, async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), "tree-recipe-"));
   t.after(() => rm(root, { recursive: true, force: true }));

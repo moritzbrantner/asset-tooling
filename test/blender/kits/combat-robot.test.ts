@@ -2,7 +2,7 @@
 // the socket-grid parts on one metal atlas, each inside its catalog cuboid and closed (it renders detached without
 // tears), with LODs that at least halve, a hit proxy and a descriptor that conforms to socket-grid-kit-descriptor-v1.
 // The hinge, rotor and leg are rigidly skinned to joint nodes at the descriptor's pivots; the leg carries its walk clips.
-// The build skips unless ASSET_TOOLING_BLENDER names Blender 5.2.2.
+// The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -76,7 +76,7 @@ test("the robot spec runs the packaged recipe for exactly one part, variant and 
 });
 
 test("the recipe builds a verified kit on one atlas, every part inside its cuboid", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "combat-robot-"));
   try {

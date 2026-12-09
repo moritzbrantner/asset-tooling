@@ -2,7 +2,7 @@
 // hero trees, roots, stones, pebbles, mossy branches and ferns on one opaque and one cut-out atlas (plus the trees'
 // impostors), with kit-lod-chain-v1 chains that pass the policy, scatter levels for the walk-through cover, trunk and
 // stone collision, and the foliage card conventions (wind weights in COLOR_1). The build skips unless
-// ASSET_TOOLING_BLENDER names Blender 5.2.2; it needs the hydrated scans (suite.json).
+// ASSET_TOOLING_BLENDER names a Blender; it needs the hydrated scans (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -39,7 +39,7 @@ test("wind weights move from the recipe's two extra UV maps into COLOR_1 on the 
 });
 
 test("the recipe builds a verified kit within its limits and the LOD policy", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 2_400_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 2_400_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-old-growth-"));
   try {

@@ -13,7 +13,7 @@ This is the build recipe for the modular building exteriors of mmorpg's Greyhave
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-outpost-kit.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-kit.ts --out <directory>
 ```
 
 [`scripts/build-outpost-kit.ts`](../scripts/build-outpost-kit.ts) works like the [shrine build](shrine-kit.md#build):
@@ -28,7 +28,7 @@ The build takes about 10 minutes and stays under 1 GB per Blender run. It needs 
 
 ### Editing the geometry
 
-Open `assets/authored/outpost-kit.blend` in Blender 5.2.2. It holds one collection `outpost.<part>` per module, laid out in a row; the export places each module's root at the origin, so the layout does not matter.
+Open `assets/authored/outpost-kit.blend` in Blender. It holds one collection `outpost.<part>` per module, laid out in a row; the export places each module's root at the origin, so the layout does not matter.
 
 - Every module has one root empty `outpost.<part>` with the mesh and its empties (`door.hinge`, `hinge`, `smoke`) as children. Keep the frames and the grid below: the kit's test checks the module widths, wall depth, open doorway and triangle budgets on every build.
 - Keep the joint ends square: bevel the timber and the plinth everywhere but in a joint's plane (a wall module's ends and `wall-hearth`'s x = 0.5, a roof section's ends and the verge's inner end), so the neighbours' half posts, beams, plinths and fascias meet flush ([Modules](#modules)). The test checks that the frame's, the plinth's and the fascias' faces reach every joint.

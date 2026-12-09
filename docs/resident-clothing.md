@@ -4,7 +4,7 @@ Everyday garments for Greyhaven's residents in the humanlike games, mmorpg and a
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-resident-clothing.ts --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-resident-clothing.ts --out <directory>
 ```
 
 KTX2 encoding needs KTX-Software's `ktx` (`ASSET_TOOLING_KTX` or on `PATH`).

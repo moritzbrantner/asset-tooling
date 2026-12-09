@@ -5,7 +5,7 @@ Thin, feathered cushion moss for Greyhaven's graveyards and ruins ([#554](https:
 ## Build
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-moss.ts [--textures full|half] --out <directory>
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-moss.ts [--textures full|half] --out <directory>
 ```
 
 [`scripts/build-moss.ts`](../scripts/build-moss.ts) runs the recipe once per piece and level, adds tangents and `COLOR_0`, and encodes the shared atlas to KTX2. It takes about a minute and needs KTX-Software's `ktx` CLI and the hydrated scan, but no network or GPU.

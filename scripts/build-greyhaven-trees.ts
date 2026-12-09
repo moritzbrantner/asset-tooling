@@ -1,5 +1,5 @@
 // Build the Greyhaven trees kit for mmorpg (docs/greyhaven-trees.md, #568):
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-trees.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts [--textures full|half] --out <directory>
 // Each individual of each piece (#987) and each level is one external.blender.script@1 run of
 // adapters/blender/greyhaven_trees.py, imported through
 // scene.import.gltf@2. The recipe grows every level from the same seeded skeleton in the same frame, so no placement

@@ -114,7 +114,7 @@ Every preview is evaluated too. `fence_wall.py` repeats these checks and refuses
 - **Collision proxies.** Inside the cell, reaching every port.
 - **The connection check.** It refuses a missing point, a point moved by 4 mm and geometry on an edge without a port, and accepts a 0.2 mm nudge. It runs through workflow-editor's executor with the same result as `runAssetOperation`.
 
-`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender 5.2.2> bun test test/blender/recipes/fence-wall.test.ts` builds every variant, plus a rail fence whose straights carry no post (about 65 s). On the GLBs Blender wrote, it checks:
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/fence-wall.test.ts` builds every variant, plus a rail fence whose straights carry no post (about 65 s). On the GLBs Blender wrote, it checks:
 
 - every piece stays inside its cell and above its footing, and has no face on any port plane;
 - each piece has exactly the port points an independently written formula gives for its style, and none on an edge without a port;
@@ -168,12 +168,12 @@ A piece on its own shows its open ports: an arm that ends on a port plane has no
 
 ```sh
 bun scripts/build-fence-wall.ts params
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-fence-wall.ts build --out <dir> [--variants a,b] [--edits stone-wall]
-<blender 5.2.2> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir>/review --sheet run \
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-fence-wall.ts build --out <dir> [--variants a,b] [--edits stone-wall]
+<blender> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir>/review --sheet run \
   rail=<dir>/pieces/rail-fence/preview-run.glb stone=<dir>/pieces/stone-wall/preview-run.glb
 cargo run --release --example kit_review -- <dir>/bundle fence-wall.stone-wall.preview.yard fence-wall.rail-fence.cross --out <dir>/kit-review   # in render-engine
 bun test test/fence-wall-recipe.test.ts
-BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender 5.2.2> bun test test/blender/recipes/fence-wall.test.ts
+BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/fence-wall.test.ts
 ```
 
 `build` writes:

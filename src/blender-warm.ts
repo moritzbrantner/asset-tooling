@@ -1,4 +1,4 @@
-// A warm Blender for the recipe server (#1067, docs/recipe-server.md): Blender 5.2.2 kept running, executing
+// A warm Blender for the recipe server (#1067, docs/recipe-server.md): the configured Blender kept running, executing
 // external.blender.script@1 runs on request instead of starting `blender --background --factory-startup` for each
 // one, with the cold backend as the authority.
 //

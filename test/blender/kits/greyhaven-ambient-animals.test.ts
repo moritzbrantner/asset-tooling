@@ -1,7 +1,7 @@
 // Greyhaven ambient cat, dog and rodent (#364, docs/greyhaven-ambient-animals.md): the recipe turns three hash-pinned
 // CC0 Quaternius sources into a verified gltf-resources-v1 bundle of grounded, forward-facing, metre-sized skinned
 // animals with in-place Idle and Walk clips, and replays to the same tar. The build skips unless ASSET_TOOLING_BLENDER
-// names Blender 5.2.2 and the canonical sources are hydrated (git lfs pull).
+// names a Blender and the canonical sources are hydrated (git lfs pull).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -24,7 +24,7 @@ for (const { sourceId } of AMBIENT_ANIMALS) {
   assert.ok(entry, `${sourceId} has canonical storage`);
   if ((await readFile(path.join(root, entry.path))).subarray(0, 64).toString().startsWith("version https://git-lfs.github.com/spec/v1")) pointers.push(entry.path);
 }
-const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)"
+const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)"
   : pointers.length ? "requires hydrated canonical animal sources (git lfs pull)" : false;
 /** Greyhaven sizes in metres: the dog and cat by idle height, the rodent by nose-to-tail length. */
 const SIZES = { cat: ["height", 0.45], dog: ["height", 0.65], rodent: ["depth", 0.5] } as const;

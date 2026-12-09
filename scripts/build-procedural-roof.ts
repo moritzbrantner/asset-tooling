@@ -1,5 +1,5 @@
 // Pilot: procedural shingle roof on the Outpost kit (docs/procedural-materials.md#pilot-outpost-roof). Opt-in and local:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-roof.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-procedural-roof.ts --out <directory>
 // Builds `outpost.kit.roof` and `outpost.kit.roof-wide` and the wear masks with the unchanged Outpost recipe and spec
 // (the release's own bytes), then derives procedural variants by swapping the images of the `outpost-shingle` material
 // for a roof preset (src/procedural-materials.ts), and the shingle wear mask for the preset's own (its unit ids belong
@@ -200,7 +200,7 @@ export async function buildProceduralRoof({ outDir, log = () => {} }: { outDir: 
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-roof.ts --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-procedural-roof.ts --out <directory>");
     process.exit(2);
   }
   const costs = await buildProceduralRoof({ outDir: args[1]!, log: (line) => console.error(`[procedural-roof] ${line}`) });

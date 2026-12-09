@@ -1,7 +1,7 @@
 // Greyhaven meadow (docs/greyhaven-meadow.md, #570): the recipe builds a verified gltf-resources-v1 bundle of eight
 // walk-through grass and flower patches on one cut-out atlas, each at most a few hundred triangles, with one
 // reduced level, drawn only to 60 m, and no collision. The build skips unless ASSET_TOOLING_BLENDER
-// names Blender 5.2.2; it needs the hydrated Quaternius grass and flower textures (suite.json).
+// names a Blender; it needs the hydrated Quaternius grass and flower textures (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -25,7 +25,7 @@ test("the meadow spec runs the packaged recipe for exactly one piece and level",
 });
 
 test("the recipe builds a verified, cheap walk-through kit on one cut-out atlas", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to Blender 5.2.2 (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "greyhaven-meadow-"));
   try {

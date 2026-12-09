@@ -30,7 +30,7 @@ The numbers are from the build of 2026-11-16; the descriptor carries each build'
 
 ```sh
 git lfs pull --include="assets/canonical/quaternius.ultimate-animated-animals-*/**,assets/canonical/quaternius.farm-animals-*/**"
-ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-greyhaven-farm-animals.ts --out .artifacts/greyhaven-farm-animals
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-farm-animals.ts --out .artifacts/greyhaven-farm-animals
 ```
 
 [`scripts/build-greyhaven-farm-animals.ts`](../scripts/build-greyhaven-farm-animals.ts) imports each pinned payload from canonical storage (offline, hash-verified), runs [`adapters/blender/farm_animals.py`](../adapters/blender/farm_animals.py) once per animal through `external.blender.script@1` (the goat and chicken take no source input), checks each GLB with `scene.import.gltf@2` and exports a `gltf-resources-v1` bundle. It writes `greyhaven.farm-animals.tar`, `export.ref.json`, `greyhaven.farm-animals.descriptor.json` and `lineage.json`. A rebuild packs the same tar bytes.

@@ -1,6 +1,6 @@
 """Review renders of chosen Shooter combat robot parts (docs/combat-robot-kit.md), built from the recipe.
 
-    <blender 5.2.2> -b --factory-startup -P scripts/review-combat-robot-parts.py -- --parts robot.repair-module[,...] --out review/shooter-combat-robot [--name repair-module]
+    <blender> -b --factory-startup -P scripts/review-combat-robot-parts.py -- --parts robot.repair-module[,...] --out review/shooter-combat-robot [--name repair-module]
 
 Writes three EEVEE sheets, with the lighting and helpers of scripts/review-shooter-weapons.py:
 

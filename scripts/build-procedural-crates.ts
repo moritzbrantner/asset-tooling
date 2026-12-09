@@ -1,5 +1,5 @@
 // Pilot: procedural wood on settlement crates (docs/procedural-materials.md#pilot-settlement-crates). Opt-in and local:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-crates.ts --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-procedural-crates.ts --out <directory>
 // Builds `crate`, `crate-stack` and `apple-crate` with the settlement recipe and spec as the release does (the release's own
 // bytes), then derives a `procedural-wood` variant of each by swapping the images of the `outpost-wood` and
 // `outpost-timber` materials for procedural presets (src/procedural-materials.ts). Nothing else in the GLB changes:
@@ -156,7 +156,7 @@ export async function buildProceduralCrates({ outDir, log = () => {} }: { outDir
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error("Usage: ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-procedural-crates.ts --out <directory>");
+    console.error("Usage: ASSET_TOOLING_BLENDER=<blender> bun scripts/build-procedural-crates.ts --out <directory>");
     process.exit(2);
   }
   const costs = await buildProceduralCrates({ outDir: args[1]!, log: (line) => console.error(`[procedural-crates] ${line}`) });

@@ -1,5 +1,5 @@
 // Build the Shooter arena kit (docs/shooter-arena.md, #593) from the scripted recipe adapters/blender/shooter_arena.py:
-//   ASSET_TOOLING_BLENDER=<blender 5.2.2> bun scripts/build-shooter-arena.ts [--textures full|half] --out <directory>
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-shooter-arena.ts [--textures full|half] --out <directory>
 // Modular clean-futuristic arena modules (floors, walls, doorways and doors, cover, platforms, ramps, walkway and
 // supports, jump pads, mechanical props and exterior ship-hull surfaces) on one atlas in the robot and weapon kits'
 // palette. Each module, variant and level is one external.blender.script@1 run, imported through scene.import.gltf@2.
