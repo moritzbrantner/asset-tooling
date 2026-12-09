@@ -77,7 +77,9 @@ export function errorBody(error: unknown) {
 /** What a family's run builds: component stages (a component build), or whole recipe runs (one per level). */
 export type RecipePlan =
   | { kind: "components"; recipe: string; stages: ComponentStage[]; builds: Record<string, string[]> }
-  | { kind: "runs"; recipe: string; runs: { id: string; spec: Spec; files: Record<string, Uint8Array>; workspace: string }[]; builds: Record<string, string[]> };
+  | { kind: "runs"; recipe: string; runs: { id: string; workspace: string }[]; load: RunPayload; builds: Record<string, string[]> };
+/** A whole run's files and each level's spec, read when it executes. */
+type RunPayload = () => Promise<{ files: Record<string, Uint8Array>; specs: Spec[] }>;
 
 /** A run request, as posted. */
 export interface RunRequest {
@@ -136,11 +138,14 @@ function individualOf(request: RunRequest, count: number) {
   return individual;
 }
 
-/** Whole recipe runs (one per level) of a recipe-manifest-v1 piece that does not build as components. */
-function wholeRuns(work: string, recipe: string, key: string, specs: Spec[], files: Record<string, Uint8Array>): RecipePlan {
+/**
+ * Whole recipe runs (one per level) of a recipe-manifest-v1 piece that does not build as components. Their recipes and
+ * payloads are read when the run executes, so a request is checked (its piece, edits and build) without them.
+ */
+function wholeRuns(work: string, recipe: string, key: string, levels: number, load: RunPayload): RecipePlan {
   return {
-    kind: "runs", recipe,
-    runs: specs.map((spec, level) => ({ id: `lod${level}`, spec, files, workspace: path.join(work, "work", "recipe-server", recipe, `${key}.lod${level}`) })),
+    kind: "runs", recipe, load,
+    runs: Array.from({ length: levels }, (_unused, level) => ({ id: `lod${level}`, workspace: path.join(work, "work", "recipe-server", recipe, `${key}.lod${level}`) })),
     builds: { lod0: ["lod0"] },
   };
 }
@@ -198,14 +203,16 @@ const GREYHAVEN_TREES: RecipeFamily = {
       return { kind: "components", recipe: TREE_COMPONENT_RECIPE, stages, builds: { structure: ["structure"], lod0: ["assembly.lod0"] } };
     }
     const species = editedSpecies(manifest, piece, request);
-    const [script, lod, barks] = await Promise.all([readBlenderRecipeSource("greyhaven_trees.py"), readBlenderRecipeSource("nature_lod.py"), importTreeBarkSources(work)]);
-    const [bark, barkNormal] = await Promise.all([resolveAssetObject(work, barks.bark), resolveAssetObject(work, barks.barkNormal)]);
-    const files = { "greyhaven_trees.py": script.bytes, "nature_lod.py": lod.bytes, "bark.png": new Uint8Array(bark), "bark-normal.png": new Uint8Array(barkNormal), "species.json": species.bytes };
-    const specs = TREE_VARIANTS.map((_variant, level) => createTreeSpec({
-      piece, individual, level, scriptSha256: script.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(bark), barkNormalSha256: sha256Bytes(barkNormal),
-      speciesSha256: species.sha256, blenderVersion: script.blenderVersion,
-    }));
-    return wholeRuns(work, this.id, `${treeKey(piece, individual)}.${species.sha256.slice(0, 12)}`, specs, files);
+    return wholeRuns(work, this.id, `${treeKey(piece, individual)}.${species.sha256.slice(0, 12)}`, TREE_VARIANTS.length, async () => {
+      const [script, lod, barks] = await Promise.all([readBlenderRecipeSource("greyhaven_trees.py"), readBlenderRecipeSource("nature_lod.py"), importTreeBarkSources(work)]);
+      const [bark, barkNormal] = await Promise.all([resolveAssetObject(work, barks.bark), resolveAssetObject(work, barks.barkNormal)]);
+      const files = { "greyhaven_trees.py": script.bytes, "nature_lod.py": lod.bytes, "bark.png": new Uint8Array(bark), "bark-normal.png": new Uint8Array(barkNormal), "species.json": species.bytes };
+      const specs = TREE_VARIANTS.map((_variant, level) => createTreeSpec({
+        piece, individual, level, scriptSha256: script.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(bark), barkNormalSha256: sha256Bytes(barkNormal),
+        speciesSha256: species.sha256, blenderVersion: script.blenderVersion,
+      }));
+      return { files, specs };
+    });
   },
   accept: acceptPiece,
 };
@@ -220,19 +227,20 @@ const GREYHAVEN_PINES: RecipeFamily = {
     const piece = named(request, "piece", Object.keys(manifest.pieces))! as PinePiece;
     const individual = individualOf(request, pineIndividuals(piece).length);
     const species = editedSpecies(manifest, piece, request);
-    const [script, trees, conifer, lod] = await Promise.all(["greyhaven_pines.py", "greyhaven_trees.py", "conifer_crown.py", "nature_lod.py"].map(readBlenderRecipeSource));
-    const load = await catalogImporter(work);
-    const [bark, barkNormal, needles, needleAlpha] = await Promise.all([PINES_SOURCES.bark, PINES_SOURCES.barkNormal, PINES_SOURCES.needles, PINES_SOURCES.needleAlpha].map(load));
-    const files = {
-      "greyhaven_pines.py": script!.bytes, "greyhaven_trees.py": trees!.bytes, "conifer_crown.py": conifer!.bytes, "nature_lod.py": lod!.bytes,
-      "bark.png": bark!, "bark-normal.png": barkNormal!, "needles.jpg": needles!, "needle-alpha.jpg": needleAlpha!, "species.json": species.bytes,
-    };
-    const hashes = {
-      script: script!.sha256, trees: trees!.sha256, conifer: conifer!.sha256, lod: lod!.sha256, bark: sha256Bytes(bark!), barkNormal: sha256Bytes(barkNormal!),
-      needles: sha256Bytes(needles!), needleAlpha: sha256Bytes(needleAlpha!), species: species.sha256,
-    };
-    const specs = pineVariants(piece).map((_variant, level) => createPineSpec({ piece, individual, level, hashes, blenderVersion: script!.blenderVersion }));
-    return wholeRuns(work, this.id, `${piece}-${individual}.${species.sha256.slice(0, 12)}`, specs, files);
+    return wholeRuns(work, this.id, `${piece}-${individual}.${species.sha256.slice(0, 12)}`, pineVariants(piece).length, async () => {
+      const [script, trees, conifer, lod] = await Promise.all(["greyhaven_pines.py", "greyhaven_trees.py", "conifer_crown.py", "nature_lod.py"].map(readBlenderRecipeSource));
+      const load = await catalogImporter(work);
+      const [bark, barkNormal, needles, needleAlpha] = await Promise.all([PINES_SOURCES.bark, PINES_SOURCES.barkNormal, PINES_SOURCES.needles, PINES_SOURCES.needleAlpha].map(load));
+      const files = {
+        "greyhaven_pines.py": script!.bytes, "greyhaven_trees.py": trees!.bytes, "conifer_crown.py": conifer!.bytes, "nature_lod.py": lod!.bytes,
+        "bark.png": bark!, "bark-normal.png": barkNormal!, "needles.jpg": needles!, "needle-alpha.jpg": needleAlpha!, "species.json": species.bytes,
+      };
+      const hashes = {
+        script: script!.sha256, trees: trees!.sha256, conifer: conifer!.sha256, lod: lod!.sha256, bark: sha256Bytes(bark!), barkNormal: sha256Bytes(barkNormal!),
+        needles: sha256Bytes(needles!), needleAlpha: sha256Bytes(needleAlpha!), species: species.sha256,
+      };
+      return { files, specs: pineVariants(piece).map((_variant, level) => createPineSpec({ piece, individual, level, hashes, blenderVersion: script!.blenderVersion })) };
+    });
   },
   accept: acceptPiece,
 };
@@ -532,17 +540,20 @@ export function recipeServer(options: RecipeServerOptions) {
           record: build.record,
         };
       } else {
-        const wanted = run.plan.runs.filter((item) => run.wanted.includes(item.id));
+        const plan = run.plan;
+        const wanted = plan.runs.map((item, level) => ({ ...item, level })).filter((item) => run.wanted.includes(item.id));
         const stages = await withBlenderSteps(run.steps, signal, async () => {
+          const { files, specs } = await plan.load();
           const out: Json[] = [];
           for (const item of wanted) {
             if (signal.aborted) throw Object.assign(new Error(`cancelled before ${item.id}; the runs before it are kept`), { name: "AbortError" });
+            const spec = specs[item.level]!;
             await mkdir(item.workspace, { recursive: true });
-            for (const [file, bytes] of Object.entries(item.files)) await writeFile(path.join(item.workspace, file), bytes);
+            for (const [file, bytes] of Object.entries(files)) await writeFile(path.join(item.workspace, file), bytes);
             const specPath = path.join(item.workspace, "asset.json");
-            await writeFile(specPath, `${canonicalJson(item.spec)}\n`);
+            await writeFile(specPath, `${canonicalJson(spec)}\n`);
             const generated = await generateAsset(specPath);
-            const bytes = await readFile(path.join(item.workspace, item.spec.output.path));
+            const bytes = await readFile(path.join(item.workspace, spec.output.path));
             const asset = (await storeAssetObject(work, { bytes, kind: "mesh", mediaType: "model/gltf-binary", metadata: { recipe: run.plan.recipe, run: item.id } })).asset;
             out.push({ id: item.id, status: generated.cache.status === "hit" ? "reused" : "executed", output: ref(asset), observations: (generated.receipt.observations as Json).script });
           }

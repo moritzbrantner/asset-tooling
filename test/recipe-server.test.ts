@@ -219,8 +219,9 @@ describe("recipe server", () => {
       .toEqual(["$.request.seeds", "seed groups need a component build; dead-oak is a bare piece, which builds whole"]);
     expect(await refused({ recipe: "greyhaven-trees", piece: "dead-oak", build: "structure" }))
       .toEqual(["$.request.build", "greyhaven-trees dead-oak has no 'structure' build; it has lod0, all"]);
-    expect(await refused({ recipe: "greyhaven-trees", piece: "oak", build: ["assembly.lod3"] }))
-      .toEqual(["$.request.build", "'assembly.lod3' is not a stage of greyhaven-trees oak: structure, bark.lod0, bark.lod1, bark.lod2, foliage, assembly.lod0, assembly.lod1, assembly.lod2"]);
+    expect(await refused({ recipe: "greyhaven-trees", piece: "dead-oak", build: ["lod3"] })).toEqual(["$.request.build", "'lod3' is not a stage of greyhaven-trees dead-oak: lod0, lod1, lod2"]);
+    expect(await refused({ recipe: "field-path", variant: "farm-track", build: ["tile.2222"] }))
+      .toEqual(["$.request.build", expect.stringMatching(/^'tile\.2222' is not a stage of field-path farm-track: tile\.0000, tile\.0001, /)]);
     expect(await refused({ recipe: "field-path", variant: "farm-track", set: { "path.width": "wide" } })).toEqual(["$.request.set.path.width", "must be a number"]);
     expect(await refused({ recipe: "field-path", pin: { run: "r999", components: ["tiles"] } })).toEqual(["$.request.pin.run", "run 'r999' is not a finished component build this server kept"]);
     expect((await post("/api/runs", { recipe: "maple" })).status).toBe(404);
@@ -332,7 +333,8 @@ describe("recipe server", () => {
 
   test("the manifests come back as the repository writes them", async () => {
     for (const family of RECIPE_FAMILIES) {
-      const text = await readFile(path.join(REPOSITORY, family.manifest), "utf8");
+      // A Windows checkout may end its lines with CRLF; the repository's own are LF.
+      const text = (await readFile(path.join(REPOSITORY, family.manifest), "utf8")).replace(/\r\n/g, "\n");
       // JSON has no 1.0: a value written so comes back as 1, the same number.
       expect(formatManifest(JSON.parse(text))).toBe(text.replace(/(-?\d+)\.0\b/g, "$1"));
     }
