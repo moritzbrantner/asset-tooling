@@ -33,11 +33,13 @@ A piece's own parameter list is every descriptor whose forms include its form: t
 
 ## A run takes one piece
 
-`resolveRecipePiece` fills a piece from the defaults and checks it; `recipePieceInput` writes it as canonical JSON (`recipe-piece-v1`): the recipe, version, piece, form, levels and seed, every value its form reads (`params`, by key) and its form's settings. No label, help, descriptor or other piece is in it. The kit builds declare it as each run's input `species`, so its SHA-256 is part of the run's cache key:
+`resolveRecipePiece` fills a piece from the defaults and checks it; `recipePieceInput` writes it as canonical JSON (`recipe-piece-v1`): the recipe, version, piece, form, levels and seed, every value its form reads (`params`, by key, without the build parameters below) and its form's settings. No label, help, descriptor or other piece is in it. The kit builds declare it as each run's input `species`, so its SHA-256 is part of the run's cache key:
 
 - an unchanged manifest gives every run the same spec, so a rebuild into the same directory reuses every run and packs the same bytes;
 - an edit to one piece changes that piece's runs' specs and no other's; an edit to a label, help or description changes none;
 - a family default changes the pieces that take it (raising `grow.cards`' default reruns the beech, the one tree without its own); a setting changes the pieces of its forms (a grown crown's `lod1.tube` never reruns the bare snag).
+
+**Build parameters** (`BUILD_PARAMETER_GROUPS`). A group of a piece's parameters that a kit build's own steps read after the recipe, not the recipe: `impostor.*` (`frames`, `cell`, `translucency`), the piece's [octahedral impostor](impostors.md) (#1060). They sit in the manifest with the piece's other values and its listing shows them, but `recipePieceInput` and `editsFor` leave them out, and the build reads them with `buildParameters(resolved, "impostor")`. An edit to one rebakes that piece's impostor and reruns nothing the recipe built.
 
 The recipe reads nothing species-specific of its own. `read_piece` checks the input against the run (schema, family, version, piece, form) before anything is built, and `tree_spec` / `pine_spec` read each value once with its type through `Values`, so a missing value, a value of the wrong type and a value the recipe does not read all fail, naming the key. The pines read through `greyhaven_trees.py`'s helpers, which remain a declared input of every pine run; the trees' manifest is not, so a broadleaf edit never reruns a conifer.
 

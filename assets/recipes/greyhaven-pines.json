@@ -1382,6 +1382,38 @@
       "ordered": true,
       "unit": "m",
       "help": "A quad's edge, drawn per quad from this range."
+    },
+    {
+      "key": "impostor.frames",
+      "label": "Impostor views per side",
+      "kind": "integer",
+      "forms": ["grown", "whorled", "clump", "bare"],
+      "min": 4,
+      "max": 32,
+      "default": 16,
+      "help": "The octahedral impostor's views over the upper hemisphere, per side of its atlas (4, 8, 16 or 32; mesh.impostor.octahedral@1). The kit build bakes it from full detail; the recipe never reads it."
+    },
+    {
+      "key": "impostor.cell",
+      "label": "Impostor view size",
+      "kind": "integer",
+      "forms": ["grown", "whorled", "clump", "bare"],
+      "min": 16,
+      "max": 256,
+      "default": 32,
+      "unit": "px",
+      "help": "Each view's edge (a power of two): about the piece's bounding sphere on screen where the impostor takes over."
+    },
+    {
+      "key": "impostor.translucency",
+      "label": "Impostor translucency",
+      "kind": "number",
+      "forms": ["grown", "whorled", "clump", "bare"],
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 1.0,
+      "help": "The translucency the impostor bakes for the needle cards (the bark takes 0), for render-engine's Translucency."
     }
   ],
   "forms": {
@@ -1525,6 +1557,7 @@
       "form": "whorled",
       "seed": 5694,
       "params": {
+        "impostor.cell": 16,
         "height": 5.0,
         "leader": true,
         "trunk.length": 4.9,
@@ -1595,6 +1628,7 @@
       "form": "clump",
       "seed": 5696,
       "params": {
+        "impostor.cell": 16,
         "height": 2.2,
         "leader": true,
         "trunk.length": 2.0,
@@ -1638,6 +1672,8 @@
       "form": "whorled",
       "seed": 5697,
       "params": {
+        "impostor.cell": 64,
+        "impostor.frames": 8,
         "height": 36.0,
         "leader": true,
         "trunk.length": 35.6,
@@ -1681,6 +1717,8 @@
       "form": "whorled",
       "seed": 5698,
       "params": {
+        "impostor.cell": 64,
+        "impostor.frames": 8,
         "height": 38.0,
         "leader": true,
         "trunk.length": 37.6,
@@ -1729,6 +1767,8 @@
       "form": "grown",
       "seed": 5699,
       "params": {
+        "impostor.cell": 64,
+        "impostor.frames": 8,
         "height": 30.0,
         "leader": true,
         "trunk.length": 28.6,
@@ -1774,6 +1814,8 @@
       "form": "whorled",
       "seed": 5700,
       "params": {
+        "impostor.cell": 64,
+        "impostor.frames": 8,
         "height": 24.0,
         "leader": true,
         "trunk.length": 23.8,
