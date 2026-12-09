@@ -36,8 +36,11 @@ own Blender session (the shared high-to-low step of asset-tooling#1029):
   colours and materials stay;
 * ``uv1``: the level keeps its first UV set (tiling colour, ``TEXCOORD_0``), its colours and its materials; a unique
   unwrap goes on a second set, ``UV1`` (``TEXCOORD_1``, render-engine's ``UvChannel::Uv1``), and the maps on it.
+* ``keep-uv1``: as ``uv1``, but the level already carries unique UVs of its own on its second set (a recipe's own
+  charts, carried through the collapse: a grown tree's wood, asset-tooling#1039): the maps go there, unwrapped no
+  further.
 
-With ``keep`` and ``uv1`` each of the level's materials keeps its own colour and takes the baked maps in their slots,
+With ``keep``, ``uv1`` and ``keep-uv1`` each of the level's materials keeps its own colour and takes the baked maps in their slots,
 read through the bake's UV set. ``maps`` picks what is baked: ``normal`` always, then any of ``colour``, ``orm`` and
 ``occlusion`` (the ORM map's R alone, the source's occlusion times, with ``occlusion``, its ambient occlusion).
 
@@ -55,7 +58,7 @@ from mathutils.bvhtree import BVHTree
 RECIPE = "lod-bake-v1"
 MAPS = ("normal", "colour", "orm")
 KINDS = ("normal", "colour", "orm", "occlusion")  # what a bake may write (``maps``)
-CHANNELS = ("unique", "keep", "uv1")
+CHANNELS = ("unique", "keep", "uv1", "keep-uv1")
 UV1 = "UV1"  # the second UV set; the glTF exporter writes it as TEXCOORD_1
 ANGLE_LIMIT = math.radians(66)  # smart project's island angle
 CAGE_FLOOR = 0.004  # metres: the least a ray starts out and reaches in, for a level lying on its source
@@ -389,6 +392,11 @@ def bake_level(lows, highs, size, samples, margin, occlusion=False, channel="uni
             for layer in [layer for layer in low.data.uv_layers if layer.name == UV1]:
                 low.data.uv_layers.remove(layer)
             unwrap(low, size, margin, UV1)
+        elif channel == "keep-uv1":
+            if len(low.data.uv_layers) < 2:
+                raise ValueError("lod_bake channel keep-uv1 needs a level with unique UVs of its own on its second set")
+            low.data.uv_layers[1].name = UV1  # the importer's name for TEXCOORD_1 is not UV1
+            low.data.uv_layers.active = low.data.uv_layers[1]
         else:
             low.data.uv_layers.active = low.data.uv_layers[0]
     layer = low.data.uv_layers.active.name
@@ -501,7 +509,7 @@ def bake_level(lows, highs, size, samples, margin, occlusion=False, channel="uni
                 own.use_nodes = True
             wire(own, images, layer)
             low.data.materials[index] = own
-        if channel == "uv1":
+        if channel in ("uv1", "keep-uv1"):
             low.data.uv_layers.active = low.data.uv_layers[0]  # colour stays on TEXCOORD_0
     else:
         bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
