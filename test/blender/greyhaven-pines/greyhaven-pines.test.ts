@@ -11,10 +11,12 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
-  PINES_DESCRIPTOR_ATTACHMENT, PINES_MATERIALS, PINES_RELEASE, PINE_LOD_DISTANCES, PINE_PIECES, PINE_SCATTER, PINE_SCATTER_TRIANGLES, PINE_TREES, PINE_TRIANGLES,
-  PINE_INDIVIDUALS, buildGreyhavenPines, createPineSpec, pineIndividuals, pineKey, pineVariants,
+  PINES_DESCRIPTOR_ATTACHMENT, PINES_IMPOSTOR_MATERIAL, PINES_MATERIALS, PINES_RELEASE, PINE_IMPOSTOR_DISTANCE, PINE_LOD_DISTANCES, PINE_PIECES, PINE_SCATTER, PINE_SCATTER_TRIANGLES, PINE_TREES, PINE_TRIANGLES,
+  PINE_INDIVIDUALS, buildGreyhavenPines, createPineSpec, pineImpostorParameters, pineIndividuals, pineKey, pineVariants, readPinesManifest,
 } from "../../../scripts/build-greyhaven-pines.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
+import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
+const isTree = (piece: string) => (PINE_TREES as readonly string[]).includes(piece);
 
 test("the pine spec runs the packaged recipe for exactly one piece and level", () => {
   const hashes = { script: "a", trees: "b", conifer: "c", lod: "d", bark: "e", barkNormal: "1", needles: "f", needleAlpha: "0", species: "9" };
@@ -38,7 +40,8 @@ test("the recipe builds a verified kit on two atlases within its limits", {
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
-      PINE_PIECES.flatMap((piece) => pineIndividuals(piece).flatMap((individual) => pineVariants(piece).map((variant) => `${pineKey(piece, individual)}#${variant}`))).sort());
+      PINE_PIECES.flatMap((piece) => pineIndividuals(piece).flatMap((individual) => [...pineVariants(piece), ...(isTree(piece) ? ["impostor"] : [])]
+        .map((variant) => `${pineKey(piece, individual)}#${variant}`))).sort());
 
     // The wind's hierarchy (#987): every primitive of every level carries _WIND as normalized UNSIGNED_BYTE VEC4.
     for (const entry of manifest.assets) {
@@ -49,21 +52,28 @@ test("the recipe builds a verified kit on two atlases within its limits", {
         assert.deepEqual([accessor.componentType, accessor.type, accessor.normalized], [5121, "VEC4", true], `${entry.key}#${entry.variant}: _WIND shape`);
         assert.equal(accessor.count, gltf.accessors[primitive.attributes.POSITION].count);
         assert.ok(primitive.attributes.COLOR_0, `${entry.key}#${entry.variant}: COLOR_0 keeps the tint`);
-        // Relief (#1023): every material has its normal map, on MikkTSpace tangents for every vertex.
-        assert.ok(gltf.materials[primitive.material].normalTexture, `${entry.key}#${entry.variant}: normal map`);
+        // Relief (#1023): every material has its normal map, on MikkTSpace tangents for every vertex; the impostor's
+        // (#1060) is in object space and needs none.
+        const material = gltf.materials[primitive.material];
+        assert.ok(material.normalTexture, `${entry.key}#${entry.variant}: normal map`);
+        if (entry.variant === "impostor") {
+          assert.deepEqual([material.name, material.extras.normalMapSpace, material.extras.octahedralImpostor.schema], [PINES_IMPOSTOR_MATERIAL, "object", OCTAHEDRAL_IMPOSTOR_SCHEMA]);
+          continue;
+        }
         const tangents = gltf.accessors[primitive.attributes.TANGENT];
         assert.ok(tangents, `${entry.key}#${entry.variant}: TANGENT`);
         assert.deepEqual([tangents.componentType, tangents.type, tangents.count], [5126, "VEC4", accessor.count], `${entry.key}#${entry.variant}: TANGENT shape`);
       }
     }
 
-    // One opaque bark atlas and one cut-out needle atlas, each with its normal map (#1023), KTX2 and stored once, inside the
-    // kit's cost limit.
+    // One opaque bark atlas and one cut-out needle atlas, each with its normal map (#1023), KTX2 and stored once, and every
+    // tree's impostor atlas (#1060: albedo, normal and depth, translucency), inside the kit's cost limit.
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png")).length, 0);
-    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 4);
+    // The snag has no needles: its individuals' translucency maps are the same blank map, stored once.
+    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 4 + 3 * PINE_TREES.length * PINE_INDIVIDUALS - (PINE_INDIVIDUALS - 1));
     const cost = await kitCost(built.bundleDir);
-    assert.deepEqual(cost.materials, [...PINES_MATERIALS]);
+    assert.deepEqual(cost.materials, [...PINES_MATERIALS, PINES_IMPOSTOR_MATERIAL].sort());
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[PINES_RELEASE]!), []);
 
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, pineKey(PINE_PIECES[0]), "default", PINES_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
@@ -92,9 +102,14 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       assert.ok(lod0.triangles <= PINE_TRIANGLES[asset.kind as keyof typeof PINE_TRIANGLES], `${asset.key}: ${lod0.triangles} triangles, budget ${PINE_TRIANGLES[asset.kind as keyof typeof PINE_TRIANGLES]}`);
       assert.ok(lod1.triangles * 2 <= lod0.triangles, `${asset.key}: lod1 ${lod1.triangles} is at most half of ${lod0.triangles}`);
       assert.ok(lod2.triangles * 2 <= lod1.triangles, `${asset.key}: lod2 ${lod2.triangles} is at most half of ${lod1.triangles}`);
-      assert.deepEqual(asset.lods.levels.map((level: any) => level.referenceMaxDistance), [...PINE_LOD_DISTANCES, null]);
+      assert.deepEqual(asset.lods.levels.map((level: any) => level.referenceMaxDistance), [...PINE_LOD_DISTANCES, PINE_IMPOSTOR_DISTANCE, null]);
       assert.ok(Math.abs(asset.lods.boundingSphere.radius / (lod1.minScreenSize * tan) - PINE_LOD_DISTANCES[1]) < 3, `${asset.key}: lod1 ends about ${PINE_LOD_DISTANCES[1]} m away`);
-      assert.equal(lod2.minScreenSize, 0);
+      // Past lod2, the octahedral impostor (#1060), its layout beside the levels.
+      const impostor = asset.lods.levels[3];
+      assert.deepEqual([impostor.variant, impostor.triangles, impostor.minScreenSize], ["impostor", 8, 0]);
+      const wanted = pineImpostorParameters(await readPinesManifest(), asset.kind);
+      assert.deepEqual([asset.impostor.schema, asset.impostor.layout, asset.impostor.frames, asset.impostor.frameSize, asset.impostor.atlasSize],
+        [OCTAHEDRAL_IMPOSTOR_SCHEMA, "hemi-octahedral", wanted.frames, wanted.cell, (wanted.frames as number) * (wanted.cell as number)], `${asset.key}: the species' impostor`);
       // The crown's ellipsoid (#1023, for render-engine#342): every tree but the snag, inside its bounds and above the ground.
       if (asset.kind === "pine-dead") assert.equal(asset.crown, undefined, `${asset.key}: no crown`);
       else {

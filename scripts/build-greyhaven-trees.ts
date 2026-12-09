@@ -27,11 +27,12 @@ import { generationCacheStatistics } from "../src/core.js";
 import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
 import { sha256Bytes, sha256Text } from "../src/hash.js";
 import { HIGH_TO_LOW_RECIPE, HIGH_TO_LOW_REVIEW_ENV, highToLowTriptych, markHighToLow, runHighToLow, surfaceArea } from "../src/high-to-low.js";
+import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, triangles, type KitPart } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
 
 type Json = Record<string, any>;
-import { RecipeManifestError, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
+import { RecipeManifestError, buildParameters, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
 import { NATURE_LOD_DISTANCES, NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -66,6 +67,16 @@ export const TREE_TRIANGLES: Record<TreePiece, number> = {
  * the same for every piece. Both are past the kit standard's 60 m and 180 m floors.
  */
 export const TREE_LOD_DISTANCES = NATURE_LOD_DISTANCES.tree;
+/**
+ * Where lod2 ends and the octahedral impostor (#1060) takes over, in metres at the reference FOV: greyhaven-nature's
+ * lod2 end for its trees. A 20 m tree's bounding sphere is then about 40 px high at 1080p.
+ */
+export const TREE_IMPOSTOR_DISTANCE = 450;
+/** The impostor's material, shared by name (each piece its own atlas), as greyhaven-nature's `Impostor`. */
+export const TREES_IMPOSTOR_MATERIAL = "Greyhaven_Trees_Impostor";
+/** A piece's mesh.impostor.octahedral@1 parameters: the species' `impostor.*` (frames, cell, translucency). */
+export const treeImpostorParameters = (manifest: RecipeManifest, piece: TreePiece) =>
+  ({ ...buildParameters(resolveRecipePiece(manifest, piece), "impostor"), layout: "hemi-octahedral", material: TREES_IMPOSTOR_MATERIAL } as const);
 
 export const treeKey = (piece: TreePiece, individual = 1) => `${TREES_KEY_PREFIX}.${piece}${individual === 1 ? "" : `-${individual}`}`;
 
@@ -213,7 +224,7 @@ export function finishSimulatedLevel(document: Document, baked: Document, key: s
   return name;
 }
 
-type Built = KitPart & { piece: TreePiece; individual: number; key: string; variant: (typeof TREE_VARIANTS)[number] };
+type Built = KitPart & { piece: TreePiece; individual: number; key: string; variant: (typeof TREE_VARIANTS)[number] | "impostor" };
 /** A simulated individual's wood (#1039): its fused source, the baked full detail and what each step observed. */
 type SimulatedWood = { source: AssetRef; baked: AssetRef; observations: { wood: Json; simplify: Json; game: Json; bake: Json }; area: number; material?: string };
 
@@ -354,10 +365,22 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
         document: await io.readBinary(new Uint8Array(await resolveAssetObject(root, finished))) });
     }
   }
+  // #1060: the last level, an octahedral impostor baked from full detail, its parameters from the species.
+  const impostors: Record<string, Awaited<ReturnType<typeof buildKitImpostor>>> = {};
+  for (const piece of pieces) for (const individual of individuals) {
+    const key = treeKey(piece, individual);
+    const levels = built.filter((part) => part.key === key);
+    const impostor = await count(`${key}#impostor`, () => buildKitImpostor(root, {
+      key, lod0: levels[0]!.asset, baseline: levels.at(-1)!.asset, distance: TREE_IMPOSTOR_DISTANCE, parameters: treeImpostorParameters(manifest, piece), wind: true, log,
+    }));
+    impostors[key] = impostor;
+    built.push({ piece, individual, key, variant: "impostor", asset: impostor.asset, document: impostor.document, observations: impostor.observations });
+  }
   log(`runs: ${counts.executed.length} executed, ${counts.reused.length} reused`);
 
   log("measure the descriptor");
   const tan = Math.tan((NATURE_LOD_REFERENCE_FOV_Y / 2) * Math.PI / 180);
+  const distances = [...TREE_LOD_DISTANCES, TREE_IMPOSTOR_DISTANCE];
   const assets = pieces.flatMap((piece) => individuals.map((individual) => ({ piece, individual }))).map(({ piece, individual }) => {
     const levels = built.filter((part) => part.piece === piece && part.individual === individual);
     const { document, observations } = levels[0]!;
@@ -368,11 +391,12 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       collisionMesh: observations.collisionMesh,
       ...(observations.crown ? { crown: observations.crown } : {}),
-      ...(woods[treeKey(piece, individual)] ? simulatedEntry(woods[treeKey(piece, individual)]!, levels) : {}),
+      ...(woods[treeKey(piece, individual)] ? simulatedEntry(woods[treeKey(piece, individual)]!, levels.filter((level) => level.variant !== "impostor")) : {}),
+      impostor: impostors[treeKey(piece, individual)]!.descriptor,
       lods: {
         boundingSphere: { center: [0, 1, 2].map((k) => round((bounds.min[k]! + bounds.max[k]!) / 2)), radius },
         levels: levels.map((level, index) => {
-          const distance = TREE_LOD_DISTANCES[index];
+          const distance = distances[index];
           return { variant: level.variant, triangles: triangles(level.document), minScreenSize: distance ? Number((radius / (distance * tan)).toFixed(4)) : 0, referenceMaxDistance: distance ?? null };
         }),
       },
@@ -384,13 +408,14 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
     collision: "Every piece carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). Crowns are walk-through.",
     crown: "A tree with foliage carries `crown`, the axis-aligned ellipsoid round its full-detail leaf or needle cards (2nd to 98th percentile on each axis): `center` and `radii` in metres in the piece's frame (+Y up), for runtime crown-volume shading (render-engine#342).",
     individuals: `Every species ('kind') has ${TREE_INDIVIDUALS} individuals with their own silhouettes: 'individual' 1 keeps the species' key, the others are '<key>-<n>'. Mix them, and turn and scale each placement, so no silhouette repeats.`,
-    wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, 1 at the outermost tips), y the leaf flutter (1 on leaf cards, 0 else), z a phase in 0..1 (one per limb), w 0. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
+    wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, 1 at the outermost tips), y the leaf flutter (1 on leaf cards, 0 else), z a phase in 0..1 (one per limb), w 0; all zero on the impostor. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
     lodSelection: {
       metric: NATURE_LOD_METRIC, referenceFovYDegrees: NATURE_LOD_REFERENCE_FOV_Y,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height "
         + "(radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that "
         + "level ends for an unscaled instance at referenceFovYDegrees.",
     },
+    impostorRule: IMPOSTOR_LEVEL_RULE,
     assets,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "greyhaven-trees-descriptor", mediaType: "application/json" })).asset;
@@ -410,6 +435,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
       recipe: {
         script: "adapters/blender/greyhaven_trees.py", sha256: source.sha256,
         lod: { script: "adapters/blender/nature_lod.py", sha256: lod.sha256 }, blenderVersion: source.blenderVersion,
+        impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
         // The species (#1042): the manifest's canonical JSON, and each piece as its runs declared it.
         manifest: { path: TREES_MANIFEST, version: manifest.version, canonicalSha256: sha256Text(canonicalJson(manifest as never)) },
         species: Object.fromEntries(pieces.map((piece) => [piece, sha256Bytes(runs.find((run) => run.piece === piece)!.species)])),

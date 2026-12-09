@@ -440,7 +440,21 @@ export function resolveRecipePiece(manifest: RecipeManifest, pieceId: string, re
 
 /** The resolved piece as a run's declared input: canonical JSON, a SHA-256 per piece. */
 export function recipePieceInput(resolved: ResolvedRecipePiece): Uint8Array {
-  return new TextEncoder().encode(`${canonicalJson({ schema: RECIPE_PIECE_SCHEMA, ...resolved } as never)}\n`);
+  const params = Object.fromEntries(Object.entries(resolved.params).filter(([key]) => !isBuildParameter(key)));
+  return new TextEncoder().encode(`${canonicalJson({ schema: RECIPE_PIECE_SCHEMA, ...resolved, params } as never)}\n`);
+}
+
+/**
+ * The parameter groups a kit build's own steps read after the recipe, not the recipe itself: `impostor.*`, the piece's
+ * octahedral impostor (#1060, mesh.impostor.octahedral@1). They stay in the manifest with the piece's other values, but
+ * out of the recipe's `species` input, so an edit to them reruns the impostor and nothing the recipe built.
+ */
+export const BUILD_PARAMETER_GROUPS = ["impostor"] as const;
+const isBuildParameter = (key: string) => BUILD_PARAMETER_GROUPS.some((group) => key.startsWith(`${group}.`));
+
+/** The piece's values in one build group (`impostor`), by key within it (`impostor.frames` as `frames`). */
+export function buildParameters(resolved: ResolvedRecipePiece, group: (typeof BUILD_PARAMETER_GROUPS)[number]): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(resolved.params).filter(([key]) => key.startsWith(`${group}.`)).map(([key, value]) => [key.slice(group.length + 1), value]));
 }
 
 /** How many individuals a piece of `form` has. */
@@ -460,7 +474,7 @@ export function componentsBefore(manifest: RecipeManifest, component: string): s
 export function editsFor(manifest: RecipeManifest, set: Record<string, unknown>, component: string): Record<string, unknown> {
   const owners = new Set(componentsBefore(manifest, component));
   const specs = new Map(manifest.parameters.map((spec) => [spec.key, spec]));
-  return sortedEntries(Object.entries(set).filter(([key]) => owners.has(specs.get(key)?.component ?? "")).map(([key, value]): [string, unknown] => [key, structuredClone(value)]));
+  return sortedEntries(Object.entries(set).filter(([key]) => !isBuildParameter(key) && owners.has(specs.get(key)?.component ?? "")).map(([key, value]): [string, unknown] => [key, structuredClone(value)]));
 }
 
 /**

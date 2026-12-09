@@ -1527,6 +1527,38 @@
       "max": 20000,
       "default": 4200,
       "help": "Full detail's wood: the fused source collapsed to this many triangles (mesh.high-to-low.simplify@1) and baked (bake@1)."
+    },
+    {
+      "key": "impostor.frames",
+      "label": "Impostor views per side",
+      "kind": "integer",
+      "component": "assembly",
+      "min": 4,
+      "max": 32,
+      "default": 16,
+      "help": "The octahedral impostor's views over the upper hemisphere, per side of its atlas (4, 8, 16 or 32; mesh.impostor.octahedral@1). The kit build bakes it from full detail; the recipe never reads it."
+    },
+    {
+      "key": "impostor.cell",
+      "label": "Impostor view size",
+      "kind": "integer",
+      "component": "assembly",
+      "min": 16,
+      "max": 256,
+      "default": 32,
+      "unit": "px",
+      "help": "Each view's edge (a power of two): about the piece's bounding sphere on screen where the impostor takes over."
+    },
+    {
+      "key": "impostor.translucency",
+      "label": "Impostor translucency",
+      "kind": "number",
+      "component": "assembly",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 1.0,
+      "help": "The translucency the impostor bakes for the leaf cards (the bark takes 0), for render-engine's Translucency."
     }
   ],
   "forms": {
@@ -1581,6 +1613,7 @@
       "form": "grown",
       "seed": 5682,
       "params": {
+        "impostor.cell": 16,
         "height": 7.0,
         "leader": false,
         "trunk.length": 2.0,
@@ -1653,6 +1686,7 @@
       "form": "grown",
       "seed": 5684,
       "params": {
+        "impostor.cell": 16,
         "height": 8.0,
         "leader": true,
         "trunk.length": 7.4,
@@ -1822,6 +1856,7 @@
       "form": "grown",
       "seed": 5688,
       "params": {
+        "impostor.cell": 16,
         "height": 2.6,
         "leader": true,
         "trunk.length": 2.3,

@@ -14,6 +14,7 @@ import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
 import { executeGltfPlaceOperation } from "../src/gltf-place-operations.js";
 import { sha256Bytes } from "../src/hash.js";
+import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, triangles } from "../src/kit-bundle.js";
 import { NATURE_LOD_METRIC, NATURE_LOD_RECIPES, NATURE_LOD_REFERENCE_FOV_Y, NATURE_LOD_VARIANTS } from "./build-greyhaven-nature.ts";
 
@@ -35,6 +36,12 @@ export const WOODLAND_BUSH_LODS = [{ ...NATURE_LOD_RECIPES.bush[0], keep: 0.33, 
  * bush doesn't drop to the plain hull sooner than a large one; at 180 m the hull is about 15 pixels tall at 1080p.
  */
 export const WOODLAND_BUSH_LOD_DISTANCES = [60, 180] as const;
+/**
+ * Where lod2 ends and the octahedral impostor (#1060) takes over: greyhaven-nature's bush distance. A 3.4 m bounding
+ * sphere (the hazel's) is then about 13 px high at 1080p, so each of the 16 x 16 views is 16 px.
+ */
+export const WOODLAND_BUSH_IMPOSTOR_DISTANCE = 240;
+export const WOODLAND_BUSH_IMPOSTOR = { layout: "hemi-octahedral", frames: 16, cell: 16, translucency: 1, material: "Woodland_Bushes_Impostor" } as const;
 
 export const woodlandBushKey =(kind: WoodlandBushKind, variant: number) => `${WOODLAND_BUSHES_KEY_PREFIX}.${kind}-${variant}`;
 export const WOODLAND_BUSH_PIECES = WOODLAND_BUSH_KINDS.flatMap((kind) => WOODLAND_BUSH_VARIANTS.map((variant) => ({ kind, variant, key: woodlandBushKey(kind, variant) })));
@@ -79,7 +86,12 @@ export async function buildWoodlandBushes({ outDir, log = () => {} }: { outDir: 
       });
       lods.push({ variant: variantName, asset: level.asset, triangles: triangles(level.document), observations: level.observations });
     }
-    built.push({ kind, variant, key, asset: placed, document, triangles: triangles(document), observations: part.observations, lods });
+    // #1060: the last level, an octahedral impostor baked from the placed full detail.
+    const impostor = await buildKitImpostor(root, {
+      key, lod0: placed, baseline: lods.at(-1)!.asset, distance: WOODLAND_BUSH_IMPOSTOR_DISTANCE, parameters: WOODLAND_BUSH_IMPOSTOR, log,
+    });
+    lods.push({ variant: "impostor", asset: impostor.asset, triangles: triangles(impostor.document), observations: impostor.observations });
+    built.push({ kind, variant, key, asset: placed, document, triangles: triangles(document), observations: part.observations, lods, impostor: impostor.descriptor });
   }
 
   log("measure the descriptor");
@@ -88,13 +100,15 @@ export async function buildWoodlandBushes({ outDir, log = () => {} }: { outDir: 
     const bounds = documentBounds(item.document);
     const radius = Math.hypot(...[0, 1, 2].map((axis) => bounds.max[axis]! - bounds.min[axis]!)) / 2;
     const levels = [{ variant: "default", triangles: item.triangles }, ...item.lods.map(({ variant, triangles: count }) => ({ variant, triangles: count }))];
+    const distances = [...WOODLAND_BUSH_LOD_DISTANCES, WOODLAND_BUSH_IMPOSTOR_DISTANCE];
     return {
       key: item.key, kind: item.kind, shape: item.variant, bounds, collision: "none",
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1] - bounds.min[1]) },
+      impostor: item.impostor,
       lods: {
         boundingSphere: { center: [0, 1, 2].map((axis) => round((bounds.min[axis]! + bounds.max[axis]!) / 2)), radius: round(radius) },
         levels: levels.map((level, index) => {
-          const distance = WOODLAND_BUSH_LOD_DISTANCES[index];
+          const distance = distances[index];
           return { ...level, minScreenSize: distance ? Number((radius / (distance * tan)).toFixed(4)) : 0, referenceMaxDistance: distance ?? null };
         }),
       },
@@ -109,6 +123,7 @@ export async function buildWoodlandBushes({ outDir, log = () => {} }: { outDir: 
         + "(radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that "
         + "level ends for an unscaled instance at referenceFovYDegrees.",
     },
+    impostorRule: IMPOSTOR_LEVEL_RULE,
     assets,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "woodland-bushes-descriptor", mediaType: "application/json" })).asset;
@@ -126,8 +141,13 @@ export async function buildWoodlandBushes({ outDir, log = () => {} }: { outDir: 
   return {
     ...packed, descriptor,
     lineage: {
-      recipe: { script: "adapters/blender/woodland_bushes.py", sha256: source.sha256, bush: { script: "adapters/blender/nature_bush.py", sha256: bush.sha256 }, lod: { script: "adapters/blender/nature_lod.py", sha256: lodRecipe.sha256 }, blenderVersion: source.blenderVersion },
-      release: WOODLAND_BUSHES_RELEASE, descriptor: descriptorAsset, observations: Object.fromEntries(built.map((item) => [item.key, item.observations])),
+      recipe: {
+        script: "adapters/blender/woodland_bushes.py", sha256: source.sha256, bush: { script: "adapters/blender/nature_bush.py", sha256: bush.sha256 },
+        lod: { script: "adapters/blender/nature_lod.py", sha256: lodRecipe.sha256 }, blenderVersion: source.blenderVersion,
+        impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
+      },
+      release: WOODLAND_BUSHES_RELEASE, descriptor: descriptorAsset,
+      observations: Object.fromEntries(built.flatMap((item) => [[item.key, item.observations], [`${item.key}#impostor`, item.lods.at(-1)!.observations]])),
     },
   };
 }

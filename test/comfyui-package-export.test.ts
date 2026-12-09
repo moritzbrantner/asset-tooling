@@ -560,11 +560,12 @@ test("#221: existing exported operations and bridge templates are unchanged exce
   // and tileable-noise operations with @2 (hash-kernels v1), image.normal.from-height with @2 (+Y up, glTF) and
   // material.pbr.bundle with @2 (+Y normals only). image.scalar.color-ramp@1 moves to the image filters unchanged.
   // #1038 adds the high-to-low module's mesh.high-to-low.source@1, .simplify@1 and .bake@1 (asset-tooling/operations/mesh/high-to-low).
+  // #1060 adds mesh.impostor.octahedral@1 (asset-tooling/operations/mesh/impostor).
   assert.deepEqual(
     { added, removed, changed },
     {
       added: [
-        "animation.retarget@1", "asset.bundle@3", "asset.bundle@4", "asset.bundle@5", "asset.bundle@6", OPERATION_KEY, "image.generate@1", "image.normal.from-height@2", "image.procedural.height.tileable-noise@2", "image.procedural.noise@2", "image.procedural.texture.tileable-noise@2", "image.procedural.voronoi@2", "image.vector.rasterize@1", "material.pbr.bundle@2", "mesh.high-to-low.bake@1", "mesh.high-to-low.simplify@1", "mesh.high-to-low.source@1", "scene.compose.skinned.gltf@1", "scene.embed.animation.gltf@1", "scene.extract.animation.gltf@1", "scene.material.pbr@2", "scene.place.gltf@1", "scene.subset.skinned.gltf@1", "scene.textures.resize.gltf@1", "vector.procedural.ring@1", "vector.procedural.star@1",
+        "animation.retarget@1", "asset.bundle@3", "asset.bundle@4", "asset.bundle@5", "asset.bundle@6", OPERATION_KEY, "image.generate@1", "image.normal.from-height@2", "image.procedural.height.tileable-noise@2", "image.procedural.noise@2", "image.procedural.texture.tileable-noise@2", "image.procedural.voronoi@2", "image.vector.rasterize@1", "material.pbr.bundle@2", "mesh.high-to-low.bake@1", "mesh.high-to-low.simplify@1", "mesh.high-to-low.source@1", "mesh.impostor.octahedral@1", "scene.compose.skinned.gltf@1", "scene.embed.animation.gltf@1", "scene.extract.animation.gltf@1", "scene.material.pbr@2", "scene.place.gltf@1", "scene.subset.skinned.gltf@1", "scene.textures.resize.gltf@1", "vector.procedural.ring@1", "vector.procedural.star@1",
       ],
       removed: [
         "image.normal.from-height@1", "image.procedural.height.surface@1", "image.procedural.height.tileable-noise@1", "image.procedural.noise@1",
