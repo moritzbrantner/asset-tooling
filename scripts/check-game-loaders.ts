@@ -122,12 +122,17 @@ async function webCheck(entries: Entry[]): Promise<WebResult[]> {
 
 type NativeResult = { file: string; ok: boolean; error?: string; summary?: unknown };
 
-/** Loads `entries` through the game's native path (consumers/mmorpg-native), built here with its locked crates. */
+/**
+ * Loads `entries` through the game's native path (consumers/mmorpg-native), built here with its locked crates. It
+ * builds under its own Cargo home: a release that runs a pinned processor appends that processor's serde `[patch]`
+ * (stability/processor-cargo-patch.toml, #1049) to the global Cargo config, which would otherwise reach this crate
+ * and refuse its lock.
+ */
 function nativeCheck(entries: Entry[]): NativeResult[] {
   const target = path.join(NATIVE, "target");
   const build = spawnSync("cargo", ["build", "--release", "--locked", "--quiet", "--manifest-path", path.join(NATIVE, "Cargo.toml")], {
     stdio: ["ignore", "inherit", "inherit"],
-    env: { ...process.env, CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? target },
+    env: { ...process.env, CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? target, CARGO_HOME: path.join(target, "cargo-home") },
   });
   if (build.status !== 0) throw new Error("could not build consumers/mmorpg-native");
   const binary = path.join(process.env.CARGO_TARGET_DIR ?? target, "release", "mmorpg-native-consumer");
