@@ -6,7 +6,8 @@ coverage and immutable archive digest. The north candidate deliberately omits th
 southern area; switching sources must visibly change that area. No historical
 claims, effective dates, rendered-tile scraping or global downloads are involved.
 
-On Linux x64 with Java **21.0.13.1** (Temurin `21.0.13+100000002.0.LTS`), GNU `time`, GNU `timeout`, `tar` and Bun installed:
+Run the recipe on Linux x64 with [Eclipse Temurin 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2), GNU `time`, GNU `timeout`, `tar` and Bun installed.
+CI selects this build with `25.0.5+100000002.0.LTS`. Generated specs require the exact `25.0.5.1` version reported by `java -version`.
 
 ```sh
 bun install --frozen-lockfile
