@@ -203,6 +203,9 @@ test("the outpost recipe builds a verified kit whose modules snap to the grid, k
     assert.ok(asset.roof.roof.ridgeTop > 5.4 && asset.roof.roof.ridgeTop < 5.7);
     assert.ok(asset.chimney.bounds.max[1] > asset.roof.roof.ridgeTop + 0.5, "the chimney clears the ridge");
 
+    // A solid wall behind the house chimney replaces the window without changing its collision proxy (#1052).
+    assert.deepEqual(asset.wall.collisionProxies, asset["wall-window"].collisionProxies);
+
     // Compositions: every item is a kit entry; the walls of each side lie on the footprint's edge and fill it.
     for (const [name, { footprint, items }] of Object.entries<any>(d.compositions)) {
       const hx = footprint.width / 2, hz = footprint.depth / 2;
