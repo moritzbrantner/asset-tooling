@@ -898,6 +898,13 @@ def flap(name, high, top_center, width, length, direction, rows=6, columns=7, th
 def sphere(name, center, radius, segments=12, rings=8, scale=(1, 1, 1)):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=radius)
+    # BMesh can emit the same sphere with faces in a different order. Simple subdivision depends on that order,
+    # which changes Blender 5.3's projected bake normals. Sort faces without changing their corner order.
+    bm.verts.index_update()
+    face_order = sorted(bm.faces, key=lambda face: tuple(sorted(v.index for v in face.verts)))
+    for index, face in enumerate(face_order):
+        face.index = index
+    bm.faces.sort()
     for v in bm.verts:
         v.co = V(center) + Vector((v.co.x * scale[0], v.co.y * scale[1], v.co.z * scale[2]))
     return mesh_object(name, bm)
