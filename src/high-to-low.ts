@@ -9,7 +9,8 @@
 //                                materials kept);
 //   mesh.high-to-low.bake@1      source + game mesh -> the game mesh with an object-space normal map (render-engine
 //                                NormalMapSpace::Object) and occlusion baked from the source on TEXCOORD_1 beside its
-//                                tiling colour (`channel: "uv1"`), on its own UVs (`keep`) or a fresh unwrap (`unique`).
+//                                tiling colour (`channel: "uv1"`; `keep-uv1` keeps unique UVs the mesh already has
+//                                there, a grown tree's charts, #1039), on its own UVs (`keep`) or a fresh unwrap (`unique`).
 //
 // A recipe whose source lives only in its Blender session (a sculpt and its procedural material) calls high_to_low.py
 // and lod_bake.py's functions in that session instead (crag.py's outcrops). The module also sizes maps by the kit
@@ -36,7 +37,7 @@ export type HighToLowStage = (typeof HIGH_TO_LOW_STAGES)[number];
 export const HIGH_TO_LOW_MATERIALS = ["stone", "timber", "bark", "plaster", "metal"] as const;
 export type HighToLowMaterial = (typeof HIGH_TO_LOW_MATERIALS)[number];
 /** Where a bake's maps go: TEXCOORD_1 beside tiling colour, the level's own unique UVs, or a fresh unique unwrap. */
-export const HIGH_TO_LOW_CHANNELS = ["uv1", "keep", "unique"] as const;
+export const HIGH_TO_LOW_CHANNELS = ["uv1", "keep", "unique", "keep-uv1"] as const;
 export type HighToLowChannel = (typeof HIGH_TO_LOW_CHANNELS)[number];
 export const HIGH_TO_LOW_MAPS = ["normal", "colour", "orm", "occlusion"] as const;
 export type HighToLowMap = (typeof HIGH_TO_LOW_MAPS)[number];
@@ -122,7 +123,7 @@ const REGISTRY = createAssetOperationRegistry([
   {
     schemaVersion: 1, id: "mesh.high-to-low.bake", version: "1", category: "mesh.high-to-low",
     label: "High to low: object-space bake",
-    description: "Bake the source onto the game mesh: an object-space normal map (render-engine NormalMapSpace::Object, glTF's +Y-up frame) and, by `maps`, occlusion, ORM or colour, on TEXCOORD_1 beside the tiling colour (`uv1`), on the mesh's own unique UVs (`keep`) or on a fresh unique unwrap (`unique`).",
+    description: "Bake the source onto the game mesh: an object-space normal map (render-engine NormalMapSpace::Object, glTF's +Y-up frame) and, by `maps`, occlusion, ORM or colour, on TEXCOORD_1 beside the tiling colour (`uv1`, unwrapped; `keep-uv1` on the unique UVs the mesh already has there), on the mesh's own unique UVs (`keep`) or on a fresh unique unwrap (`unique`).",
     inputs: [{ id: "source", label: "Detailed source (GLB)", ...GLB_PORT }, { id: "mesh", label: "Game mesh (GLB)", ...GLB_PORT }],
     outputs: [{ id: "baked", label: "Baked game mesh (GLB)", ...GLB_PORT }],
     parameterSchema: {

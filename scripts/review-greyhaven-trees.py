@@ -117,8 +117,33 @@ def translucent(material):
         tree.links.new(mix.outputs["Shader"], out.inputs["Surface"])
 
 
+def object_space(material):
+    """A simulated tree's wood (#1039) carries its bake as an object-space normal map in glTF's +Y-up frame
+    (render-engine's NormalMapSpace::Object); glTF's (x, y, z) is Blender's (x, -z, y), so (R, G, B) becomes
+    (R, 1 - B, G) for Blender's Normal Map node in object space (scripts/review-triptych.py's ``read_object_space``)."""
+    tree = material.node_tree
+    for normal_map in [n for n in tree.nodes if n.type == "NORMAL_MAP"]:
+        normal_map.space = "OBJECT"
+        for link in list(normal_map.inputs["Color"].links):
+            source = link.from_socket
+            tree.links.remove(link)
+            split = tree.nodes.new("ShaderNodeSeparateColor")
+            flip = tree.nodes.new("ShaderNodeMath")
+            flip.operation = "SUBTRACT"
+            flip.inputs[0].default_value = 1.0
+            join = tree.nodes.new("ShaderNodeCombineColor")
+            tree.links.new(source, split.inputs["Color"])
+            tree.links.new(split.outputs["Blue"], flip.inputs[1])
+            tree.links.new(split.outputs["Red"], join.inputs["Red"])
+            tree.links.new(flip.outputs["Value"], join.inputs["Green"])
+            tree.links.new(split.outputs["Green"], join.inputs["Blue"])
+            tree.links.new(join.outputs["Color"], normal_map.inputs["Color"])
+
+
 def place(kit, key, variant, x, y, yaw=0.0):
-    path = os.path.join(kit, "pieces", f"{key}.{variant}", f"{variant}.glb")
+    # A simulated tree's level as the kit ships it (its wood's bake attached), else the recipe's own GLB.
+    finished = os.path.join(kit, "pieces", f"{key}.{variant}.glb")
+    path = finished if os.path.exists(finished) else os.path.join(kit, "pieces", f"{key}.{variant}", f"{variant}.glb")
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=path)
     for obj in set(bpy.data.objects) - before:
@@ -131,6 +156,9 @@ def place(kit, key, variant, x, y, yaw=0.0):
                 material["review"] = True
                 translucent(material)
                 material.surface_render_method = "DITHERED"
+            if material and material.name.startswith("Greyhaven_Trees_Wood") and not material.get("review"):
+                material["review"] = True
+                object_space(material)
 
 
 def camera(scene, location, pitch, yaw, fov):
