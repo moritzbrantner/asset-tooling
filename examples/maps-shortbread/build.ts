@@ -16,6 +16,8 @@ const { generateAsset, verifyAsset }: {
 const execute = promisify(execFile);
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const root = path.join(repository, ".asset-tooling/maps-shortbread");
+// Match `java -version` for the Temurin JDK declared in releases/maps-shortbread.json.
+const javaVersion = "25.0.5.1";
 const pins = {
   planetiler: { file:"planetiler.jar", url:"https://github.com/onthegomap/planetiler/releases/download/v0.10.2/planetiler.jar", sha256:"f310bd0413e2e4512b27f4046d418664e8e1d3bf31603c2a70e23de06c167e4d", bytes:93278824 },
   // Geofabrik retains yearly January snapshots; transient daily snapshots can disappear (#406/#270).
@@ -98,7 +100,7 @@ async function build() {
   for (const candidate of candidates) {
     const spec = {schemaVersion:1,assetId:`maps.${candidate.id}`,generator:{id:"external.planetiler.shortbread",version:"1"},randomness:{mode:"none"},
       inputs:{profile:{path:"profile.yml",sha256:profileHash},osm:{path:pins.osm.file,sha256:pins.osm.sha256},planetiler:{path:pins.planetiler.file,sha256:pins.planetiler.sha256}},models:{},
-      parameters:{javaVersion:"21.0.13.1",bounds:candidate.bounds,minZoom:10,maxZoom:14},output:{path:`${candidate.id}.pmtiles`},reproducibility:{expected:"approximate"}};
+      parameters:{javaVersion,bounds:candidate.bounds,minZoom:10,maxZoom:14},output:{path:`${candidate.id}.pmtiles`},reproducibility:{expected:"approximate"}};
     const specPath = path.join(root,`${candidate.id}.asset.json`);
     await reconcile(specPath,JSON.stringify(spec,null,2)+"\n");
     const generation = await generateAsset(specPath);

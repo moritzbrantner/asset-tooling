@@ -1,4 +1,4 @@
 {
   "script": "scripts/build-maps-shortbread-release.ts",
-  "java": "21.0.13+100000002.0.LTS"
+  "java": "25.0.5+100000002.0.LTS"
 }

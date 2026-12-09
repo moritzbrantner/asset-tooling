@@ -5,12 +5,15 @@ on:
     paths:
       - .github/workflows/verify-maps-shortbread-release.yml
       - .github/workflows/publish-releases.yml
+      - releases/maps-shortbread.json
       - scripts/build-maps-shortbread-release.ts
       - scripts/publish-release.ts
       - examples/maps-shortbread/**
       - src/maps-shortbread.ts
+      - src/maps-shortbread-backend.ts
       - src/asset-bundle-pack.ts
       - test/maps-shortbread-release.test.ts
+      - test/maps-shortbread.test.ts
       - package.json
       - bun.lock
   workflow_dispatch:
@@ -31,9 +34,20 @@ jobs:
         with:
           bun-version: latest
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        id: java
         with:
           distribution: temurin
-          java-version: 21.0.13+100000002.0.LTS
+          java-version: 25.0.5+100000002.0.LTS
+      - name: Check that verification uses the release JDK
+        env:
+          INSTALLED_JAVA: ${{ steps.java.outputs.version }}
+        run: |
+          set -euo pipefail
+          release_java="$(jq -er .java releases/maps-shortbread.json)"
+          if [[ "$INSTALLED_JAVA" != "$release_java" ]]; then
+            echo "Verification installed Temurin $INSTALLED_JAVA; the Maps Shortbread release requires $release_java." >&2
+            exit 1
+          fi
       - run: bun install --frozen-lockfile
       - name: Validate the promotion rules and prior fixture contract
         run: bun test test/maps-shortbread-release.test.ts test/maps-shortbread.test.ts test/publish-release.test.ts
