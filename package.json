@@ -73,6 +73,8 @@
     "./recipes/procedural-materials": "./src/procedural-material-assets.ts",
     "./recipes/rocks": "./src/rock-recipes.ts",
     "./recipes/fence": "./src/fence-kit-recipes.ts",
+    "./recipes/fence-wall": "./src/fence-wall-recipe.ts",
+    "./recipes/field-path-tiles": "./src/field-path-tiles.ts",
     "./recipes/weapons": "./src/weapon-recipes.ts",
     "./humanoid/sockets": "./src/humanoid-sockets.ts",
     "./operations/image/atlas": "./src/sprite-atlas-operations.ts",

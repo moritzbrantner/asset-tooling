@@ -111,6 +111,8 @@ const expectedSourceExports: Record<string, string> = {
   "./recipes/medieval-character-materials": "./src/medieval-character-materials.ts",
   "./recipes/rocks": "./src/rock-recipes.ts",
   "./recipes/fence": "./src/fence-kit-recipes.ts",
+  "./recipes/fence-wall": "./src/fence-wall-recipe.ts",
+  "./recipes/field-path-tiles": "./src/field-path-tiles.ts",
   "./recipes/weapons": "./src/weapon-recipes.ts",
   "./humanoid/sockets": "./src/humanoid-sockets.ts",
   "./recipes/render-derivatives": "./src/render-derivative-recipes.ts",
