@@ -25,18 +25,19 @@ test("an unchanged manifest reuses every run and rebuilds the same tar; a specie
   const root = await mkdtemp(path.join(os.tmpdir(), "recipe-manifests-trees-"));
   try {
     const subset = { pieces: ["sapling", "dead-oak"] as const, individuals: [1] };
+    // Three levels and the octahedral impostor (#1060) per tree.
     const cold = await buildGreyhavenTrees({ outDir: root, ...subset });
-    assert.deepEqual([cold.runs.executed.length, cold.runs.reused.length], [6, 0]);
+    assert.deepEqual([cold.runs.executed.length, cold.runs.reused.length], [8, 0]);
     const again = await buildGreyhavenTrees({ outDir: root, ...subset });
-    assert.deepEqual([again.runs.executed.length, again.runs.reused.length], [0, 6], "an unchanged manifest runs nothing");
+    assert.deepEqual([again.runs.executed.length, again.runs.reused.length], [0, 8], "an unchanged manifest runs nothing");
     assert.equal(again.tarSha256, cold.tarSha256, "and packs the same bytes");
     assert.deepEqual(again.lineage.recipe.species, cold.lineage.recipe.species);
 
     const edited = await manifest("trees");
     edited.pieces.sapling.params["grow.cards"] = 110;
     const recut = await buildGreyhavenTrees({ outDir: root, ...subset, manifest: edited });
-    assert.deepEqual(recut.runs.executed, ["greyhaven-trees.kit.sapling#default", "greyhaven-trees.kit.sapling#lod1", "greyhaven-trees.kit.sapling#lod2"]);
-    assert.deepEqual(recut.runs.reused, ["greyhaven-trees.kit.dead-oak#default", "greyhaven-trees.kit.dead-oak#lod1", "greyhaven-trees.kit.dead-oak#lod2"]);
+    assert.deepEqual(recut.runs.executed, ["greyhaven-trees.kit.sapling#default", "greyhaven-trees.kit.sapling#lod1", "greyhaven-trees.kit.sapling#lod2", "greyhaven-trees.kit.sapling#impostor"]);
+    assert.deepEqual(recut.runs.reused, ["greyhaven-trees.kit.dead-oak#default", "greyhaven-trees.kit.dead-oak#lod1", "greyhaven-trees.kit.dead-oak#lod2", "greyhaven-trees.kit.dead-oak#impostor"]);
     assert.notEqual(recut.tarSha256, cold.tarSha256);
     assert.equal(recut.lineage.recipe.species["dead-oak"], cold.lineage.recipe.species["dead-oak"]);
     assert.notEqual(recut.lineage.recipe.species.sapling, cold.lineage.recipe.species.sapling);
@@ -44,22 +45,30 @@ test("an unchanged manifest reuses every run and rebuilds the same tar; a specie
     const asset = (build: typeof cold, key: string) => canonicalJson(build.descriptor.assets.find((entry: { key: string }) => entry.key === key) as never);
     assert.equal(asset(recut, "greyhaven-trees.kit.dead-oak"), asset(cold, "greyhaven-trees.kit.dead-oak"), "the snag is the same tree");
     assert.ok(recut.lineage.observations["greyhaven-trees.kit.sapling#default"].cardsGrown < cold.lineage.observations["greyhaven-trees.kit.sapling#default"].cardsGrown);
+
+    // A build parameter (#1060): the impostor's view size rebakes the impostor alone; the recipe's species input is unchanged.
+    edited.pieces.sapling.params["impostor.cell"] = 32;
+    const rebaked = await buildGreyhavenTrees({ outDir: root, ...subset, manifest: edited });
+    assert.deepEqual(rebaked.runs.executed, ["greyhaven-trees.kit.sapling#impostor"]);
+    assert.equal(rebaked.runs.reused.length, 7);
+    assert.equal(rebaked.lineage.recipe.species.sapling, recut.lineage.recipe.species.sapling);
+    assert.equal(rebaked.descriptor.assets.find((entry: { key: string }) => entry.key === "greyhaven-trees.kit.sapling").impostor.frameSize, 32);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test("the pines: an edit to the litter reruns its two runs and reuses the snag's nine", { skip, timeout: 1_100_000 }, async () => {
+test("the pines: an edit to the litter reruns its two runs and reuses the snag's nine and its three impostors", { skip, timeout: 1_100_000 }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "recipe-manifests-pines-"));
   try {
     const pieces = ["pine-dead", "needle-litter"] as const;
     const cold = await buildGreyhavenPines({ outDir: root, pieces });
-    assert.deepEqual([cold.runs.executed.length, cold.runs.reused.length], [11, 0]);
+    assert.deepEqual([cold.runs.executed.length, cold.runs.reused.length], [14, 0]);
     const edited = await manifest("pines");
     edited.pieces["needle-litter"].params["litter.quads"] = 12;
     const recut = await buildGreyhavenPines({ outDir: root, pieces, manifest: edited });
     assert.deepEqual(recut.runs.executed, ["greyhaven-pines.kit.needle-litter#default", "greyhaven-pines.kit.needle-litter#lod1"]);
-    assert.deepEqual(runsOf(recut.runs.reused, "pine-dead").length, 9);
+    assert.deepEqual(runsOf(recut.runs.reused, "pine-dead").length, 12);
     assert.equal(recut.lineage.observations["greyhaven-pines.kit.needle-litter#default"].litterQuads, 12);
   } finally {
     await rm(root, { recursive: true, force: true });
