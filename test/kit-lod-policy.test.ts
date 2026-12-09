@@ -118,6 +118,17 @@ test("a skinned piece may end in lod4 and a skinned proxy, and a dropped piece's
   assert.match(problems({ ...tree(), rig: undefined }, { impostor: "skinned-proxy" }), /a skinned proxy needs the piece's rig/);
 });
 
+test("a humanoid's measured far density can take precedence over halving", () => {
+  const options = { impostor: "skinned-proxy", skinnedProxyDensity: { lod4: 160, impostor: 80 } } as const;
+  assert.deepEqual(checkLodChain(figurePiece([2000, 1000, 500, 220, 160, 80]), options), []);
+  assert.match(checkLodChain(figurePiece([2000, 1000, 500, 220, 161, 80]), options).join("\n"), /lod4: .*limit of 160/);
+  assert.deepEqual(checkLodChain(figurePiece([2000, 1000, 500, 100, 160, 80]), options), []);
+  assert.match(checkLodChain(figurePiece([2000, 1000, 500, 100, 161, 80]), options).join("\n"), /lod4: .*limit of 160/);
+  assert.match(checkLodChain(figurePiece([2000, 1000, 600, 220, 160, 80]), options).join("\n"), /lod2: .*more than half/);
+  assert.deepEqual(checkLodChain(figurePiece([800, 400, 200, 96, 33, 16]), options), [], "shares at the rounding midpoint remain valid");
+  assert.deepEqual(checkLodChain(figurePiece([800, 400, 200, 96, 96, 49]), options), []);
+});
+
 test("the document check compares triangles, COLOR_0 and a skinned piece's joints, sockets and clips with the chain", () => {
   const level = (triangles: number, { joints = 2, socket = true, clip = true, colour = true } = {}) => {
     const document = new Document();

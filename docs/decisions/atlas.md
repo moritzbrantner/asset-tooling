@@ -156,6 +156,12 @@ A dressed figure switches at about 5, 10, 20, 40 and 80 m on the browser's 50° 
 
 A dressed figure at full detail, its body without the regions its garments hide plus every garment, is about 15k triangles for a player and about 8k for townsfolk and NPCs. Every garment mesh declares a LOD0 ceiling by slot, so any outfit of one piece per slot stays near the figure budget. The recipes are re-authored near those ceilings (rims and small tubes four-sided at about 2 cm, plates one surface under their rolled rims, fewer rings), and fine relief (quilting, plaits, a rope's twist) is the zone textures' normal maps rather than geometry. What a recipe or a cut Quaternius mesh still leaves over its ceiling is simplified by the levels' deformation-aware simplifier at one error bound for the piece, borders and small parts (buckles, rivets, eyelets) kept, up to an error ceiling; then its vertex streams are compacted. The body's head and hands belong to the body release, so townsfolk reach about 8k only once those shrink too.
 
+#### Decision 1.4.i1026 — Far humanoid levels keep their surface density after the full-detail reduction
+
+**Approved by owner:** 2026-12-08, on [#1026](https://github.com/moritzbrantner/asset-tooling/issues/1026). **Amends** the far-level triangle limits in Decision 1.4.i1002.
+
+Size the far levels by visible surface, aiming for about 600 triangles per dressed figure at `lod4` (40 m) and about 300 at the skinned proxy (80 m). Halve the triangles from LOD0 at each switch where the density floor permits it. Keep the #1002 whole-figure silhouettes at the same switches, including at least 0.88 silhouette IoU for the Ranger at `lod4`. Keep LOD0 byte-identical to the leaner meshes approved in Decision 1.4.i1003.
+
 ## 2. Character inspection and editing
 
 ### 2.1. Asset workbench
