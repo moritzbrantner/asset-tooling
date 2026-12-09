@@ -35,6 +35,15 @@ const ROOT = path.resolve(import.meta.dir, "..");
 export const HOUSE_DESCRIPTOR_SCHEMA = "outpost-house-descriptor-v1";
 export const HOUSE_DESCRIPTOR_ATTACHMENT = "outpost-house-descriptor";
 export const HOUSE_TAR = "outpost.house.tar";
+/**
+ * The owner's deliberate waivers (2026-12-09, after reviewing #1053's variants): the family draws the Outpost kit's
+ * modules as the kit builds them, each with its own opaque material, and its far levels draw the kit's baked page
+ * (the impostor its own). Any other failing check stays NOT MET for the reviewer.
+ */
+const OWNER_WAIVERS: Readonly<Record<string, string>> = {
+  "material-limits": "Owner decision 2026-12-09: a house keeps the Outpost kit's per-module materials",
+  "material-names-stable": "Owner decision 2026-12-09: the far levels draw the kit's baked page, the impostor its own",
+};
 /** Where a level ends on the high tier at the 60° reference (the kit's OUTPOST_LOD_DISTANCES): the studio's switch hints. */
 const SWITCH_M = [null, 60, 150, 300, 600] as const;
 /** The repository files a house's bytes depend on, hashed into every candidate. */
@@ -224,7 +233,7 @@ export async function writeHouseCandidates(outDir: string, to: string) {
         instructions: [
           `Outpost house family (asset-tooling#1004), variant ${variant}: a whole house assembled from the Outpost kit's modules by the family's recipe.`,
           "Judge it at the Greyhaven game camera (12 m, pitched 0.42 rad, 50° field of view) beside the kit's houses: coherent timber framing, legible openings, roofline and chimney.",
-          "Each level is drawn from its switch distance on the high tier. Failed checks are the kit's design (eight opaque materials, far levels on one baked page), recorded as not met for the reviewer to decide.",
+          "Each level is drawn from its switch distance on the high tier. The kit's per-module materials and the far levels' baked page are waived by the owner's decision of 2026-12-09; any other failed check is recorded as not met.",
         ],
         views: lods.map((lod, level) => ({ lod: level, distanceM: lod.switchDistanceM ?? 12 })),
         poses: [],
@@ -237,7 +246,8 @@ export async function writeHouseCandidates(outDir: string, to: string) {
       } catch (error) {
         const failed = /technical check '([a-z-]+)' failed: (.+)$/.exec((error as Error).message);
         if (!failed || attempt > 8) throw error;
-        waivers[failed[1]!] = `${NOT_MET}${failed[2]}`;
+        const owner = OWNER_WAIVERS[failed[1]!];
+        waivers[failed[1]!] = owner === undefined ? `${NOT_MET}${failed[2]}` : `${owner} (${failed[2]})`;
       }
     }
     await verifyProductionCandidate(dir, { repositoryRoot: ROOT });
