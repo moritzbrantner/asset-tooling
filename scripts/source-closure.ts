@@ -26,25 +26,48 @@ function selfExports(root: string): { name: string; exports: Record<string, stri
   return { name: manifest.name ?? "", exports };
 }
 
+export type SourceReference = {
+  rule: "path-literal" | "blender-recipe-name" | "local-import" | "relative-url";
+  from: string;
+};
+
+export type SourceClosureTrace = {
+  references?: Map<string, SourceReference>;
+  packages?: Map<string, string>;
+};
+
 /**
  * The entries, their transitive local imports (relative, through the package's own name, or through a relative
  * `new URL`), and every repo path literal they name (Blender recipes, catalog manifests, descriptors). Blender
  * recipes are followed in turn, so the helpers they load at runtime count too.
  */
-export function sourceClosure(entries: string[], root: string, external?: Set<string>): string[] {
+export function sourceClosure(entries: string[], root: string, external?: Set<string>, trace?: SourceClosureTrace): string[] {
   const transpiler = new Bun.Transpiler({ loader: "ts" });
   const self = selfExports(root);
   const sources = new Set<string>();
-  const collectExternal = (specifier: string) => {
-    if (!external || isBuiltin(specifier) || specifier === "bun" || specifier.startsWith("bun:")) return;
+  const trackExternal = external || trace?.packages;
+  const recordReference = (file: string, from: string, rule: SourceReference["rule"]) => {
+    if (trace?.references && !trace.references.has(file)) {
+      trace.references.set(file, { from, rule });
+    }
+  };
+  const recordPackage = (family: string, from: string) => {
+    external?.add(family);
+    if (trace?.packages && !trace.packages.has(family)) {
+      trace.packages.set(family, from);
+    }
+  };
+  const collectExternal = (specifier: string, from: string) => {
+    if (!trackExternal || isBuiltin(specifier) || specifier === "bun" || specifier.startsWith("bun:")) return;
     if (specifier.startsWith(".") || specifier === self.name || specifier.startsWith(self.name + "/")) return;
     const match = /^(@[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+|[a-zA-Z0-9_-][a-zA-Z0-9._-]*)(?:\/|$)/.exec(specifier);
-    external.add(match?.[1] ?? "*");
+    recordPackage(match?.[1] ?? "*", from);
   };
   const pending = [...entries];
   const seen = new Set<string>();
-  const recipe = (file: string) => {
+  const recipe = (file: string, from: string, rule: SourceReference["rule"]) => {
     sources.add(file);
+    recordReference(file, from, rule);
     if (file.startsWith(`${BLENDER_DIR}/`) && file.endsWith(".py") && existsSync(path.join(root, file))) pending.push(file);
   };
   while (pending.length) {
@@ -53,15 +76,21 @@ export function sourceClosure(entries: string[], root: string, external?: Set<st
     seen.add(file);
     sources.add(file);
     const text = readFileSync(path.join(root, file), "utf8");
-    for (const match of text.matchAll(PATH_LITERAL)) if (!/[/.]$/.test(match[1]!)) recipe(match[1]!);
+    for (const match of text.matchAll(PATH_LITERAL)) {
+      if (!/[/.]$/.test(match[1]!)) {
+        recipe(match[1]!, file, "path-literal");
+      }
+    }
     for (const match of code(text).matchAll(BLENDER_RECIPE)) {
-      if (existsSync(path.join(root, BLENDER_DIR, match[1]!))) recipe(`${BLENDER_DIR}/${match[1]}`);
+      if (existsSync(path.join(root, BLENDER_DIR, match[1]!))) {
+        recipe(`${BLENDER_DIR}/${match[1]}`, file, "blender-recipe-name");
+      }
     }
     if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
     const source = text.replace(/^#!.*/, "");
     const imports = new Set(transpiler.scanImports(source).map((entry) => entry.path));
     const relativeUrls = [...text.matchAll(RELATIVE_URL)].map((match) => match[1]!);
-    if (external) {
+    if (trackExternal) {
       // Some scripts load package data directly rather than importing a module.
       // An unresolved dynamic loader is a conservative wildcard, never "no dependencies".
       // Bun normalizes call syntax and removes comments. A mention such as
@@ -81,14 +110,20 @@ export function sourceClosure(entries: string[], root: string, external?: Set<st
         } else if (relativeUrl) {
           imports.add(relativeUrl[1]!);
         } else {
-          external.add("*");
+          recordPackage("*", file);
         }
       }
-      for (const match of compiled.matchAll(/node_modules\/(@[\w.-]+\/[\w.-]+|[\w.-]+)/g)) collectExternal(match[1]!);
-      for (const match of compiled.matchAll(/["']node_modules["']\s*,\s*["']([^"']+)["']/g)) collectExternal(match[1]!);
+      for (const match of compiled.matchAll(/node_modules\/(@[\w.-]+\/[\w.-]+|[\w.-]+)/g)) {
+        collectExternal(match[1]!, file);
+      }
+      for (const match of compiled.matchAll(/["']node_modules["']\s*,\s*["']([^"']+)["']/g)) {
+        collectExternal(match[1]!, file);
+      }
     }
     for (const specifier of new Set([...imports, ...relativeUrls])) {
-      if (imports.has(specifier)) collectExternal(specifier);
+      if (imports.has(specifier)) {
+        collectExternal(specifier, file);
+      }
       let target: string | undefined;
       if (specifier.startsWith(".")) target = path.posix.join(path.posix.dirname(file), specifier);
       else if (specifier === self.name || specifier.startsWith(`${self.name}/`)) {
@@ -96,8 +131,12 @@ export function sourceClosure(entries: string[], root: string, external?: Set<st
         if (exported) target = path.posix.normalize(exported);
       }
       const resolved = target && resolveLocal(root, target);
-      if (resolved) pending.push(resolved);
-      else if (target && external && imports.has(specifier)) external.add("*");
+      if (resolved) {
+        pending.push(resolved);
+        recordReference(resolved, file, imports.has(specifier) ? "local-import" : "relative-url");
+      } else if (target && trackExternal && imports.has(specifier)) {
+        recordPackage("*", file);
+      }
     }
   }
   return [...sources].sort();

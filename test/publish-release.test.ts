@@ -57,10 +57,12 @@ describe("publish-release", () => {
       await writeFile(path.join(root, "entry.ts"), 'import "@scope/pkg/subpath"; import "node:fs"; import "./nested.ts";');
       await writeFile(path.join(root, "nested.ts"), 'import "three"; await import(process.env.PLUGIN);');
       const packages = new Set<string>();
-      expect(sourceClosure(["entry.ts"], root, packages)).toEqual(["entry.ts", "nested.ts"]);
+      const importedFrom = new Map<string, string>();
+      expect(sourceClosure(["entry.ts"], root, packages, { packages: importedFrom })).toEqual(["entry.ts", "nested.ts"]);
       expect(packages.has("@scope/pkg")).toBe(true);
       expect(packages.has("three")).toBe(true);
       expect(packages.has("*")).toBe(true);
+      expect(importedFrom.get("*")).toBe("nested.ts");
       expect(packages.has("node:fs")).toBe(false);
       await writeFile(path.join(root, "nested.ts"), 'await import("./" + process.env.PLUGIN);');
       const dynamicPackages = new Set<string>();
@@ -132,6 +134,46 @@ describe("publish-release", () => {
     // Planning walks every release's import graph; windows-latest needs just over the 5 s default.
   }, 30_000);
 
+  test("the CLI explains the same release matrix using matched paths and fallback rules", async () => {
+    const root = path.resolve(import.meta.dir, "..");
+    const dir = await mkdtemp(path.join(os.tmpdir(), "release-plan-"));
+    const changes = path.join(dir, "changes");
+    const cli = (...args: string[]) => {
+      const result = Bun.spawnSync([process.execPath, path.join(root, "scripts/publish-release.ts"), "plan", ...args], { cwd: dir });
+      expect(result.stderr.toString()).toBe("");
+      expect(result.exitCode).toBe(0);
+      return JSON.parse(result.stdout.toString());
+    };
+    try {
+      await writeFile(changes, "adapters/blender/monsters.py\nREADME.md\n");
+      const matrix = cli("--changed", changes);
+      expect(matrix).toEqual([planEntry(rollingRelease("greyhaven-monsters"))]);
+      expect(cli("--changed", changes, "--explain")).toEqual([{
+        ...matrix[0], reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/monsters.py", source: "adapters/blender/monsters.py", from: expect.any(String) })],
+      }]);
+
+      await writeFile(changes, "scripts/pack-asset-bundle.ts\n");
+      const shared = cli("--changed", changes, "--explain");
+      expect(shared).toHaveLength(ROLLING_RELEASES.length);
+      expect(shared[0].reasons).toContainEqual({ rule: "shared-source", path: "scripts/pack-asset-bundle.ts", source: "scripts/pack-asset-bundle.ts" });
+
+      await writeFile(changes, "bun.lock\n");
+      const unavailable = cli("--changed", changes, "--base", "f".repeat(40), "--explain");
+      expect(unavailable).toHaveLength(ROLLING_RELEASES.length);
+      expect(unavailable[0].reasons).toEqual([{ rule: "dependency-fallback", path: "bun.lock", reason: "unreadable-baseline" }]);
+
+      await writeFile(changes, "*\n");
+      const unknown = cli("--changed", changes, "--explain");
+      expect(unknown).toHaveLength(ROLLING_RELEASES.length);
+      expect(unknown[0].reasons).toEqual([{ rule: "unknown-change-set" }]);
+      expect(cli("--release", "ivy", "--explain")).toEqual([{
+        ...planEntry(rollingRelease("ivy")), reasons: [{ rule: "manual-release" }],
+      }]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   test("only typecheck dependency updates can be excluded from release rebuilds", () => {
     const manifest = (types: string, runtime = "1.0.0") => JSON.stringify({
       name: "asset-tooling", dependencies: { "pbf": runtime },
@@ -180,14 +222,25 @@ describe("publish-release", () => {
     const root = path.resolve(import.meta.dir, "..");
     const manifest = await readFile(path.join(root, "package.json"), "utf8");
     const lock = await readFile(path.join(root, "bun.lock"), "utf8");
-    const mapLock = Bun.JSONC.parse(lock);
+    const mapLock = Bun.JSONC.parse(lock) as { packages: { pbf: unknown[] } };
     mapLock.packages.pbf[3] = "changed integrity";
     expect(planDependencyChanges(["bun.lock"], manifest, lock, manifest, JSON.stringify(mapLock), root)
       .map(({ release }) => release)).toEqual(["maps-shortbread"]);
+    expect(planDependencyChanges(["bun.lock"], manifest, lock, manifest, JSON.stringify(mapLock), root, true)).toEqual([{
+      ...planEntry(rollingRelease("maps-shortbread")), reasons: [
+        { rule: "dependency-import", path: "bun.lock", chain: ["pbf"], scope: "release", from: "examples/maps-shortbread/build.ts" },
+        { rule: "dependency-import", path: "bun.lock", chain: ["pbf", "@mapbox/vector-tile"], scope: "release", from: "examples/maps-shortbread/build.ts" },
+      ],
+    }]);
 
     const previousManifest = JSON.parse(manifest);
     previousManifest.scripts.typecheck = "bun add --no-save --dev typescript && bunx --no-install tsc --noEmit";
     expect(planDependencyChanges(["package.json"], JSON.stringify(previousManifest), lock, manifest, lock, root)).toEqual([]);
+    expect(planDependencyChanges(["package.json"], JSON.stringify(previousManifest), lock, manifest, lock, root, true)).toEqual([]);
+
+    const unsupported = planDependencyChanges(["bun.lock"], manifest, lock, manifest, "unreadable", root, true);
+    expect(unsupported).toHaveLength(ROLLING_RELEASES.length);
+    expect(unsupported[0]?.reasons).toEqual([{ rule: "dependency-fallback", path: "bun.lock", reason: "unclassified-dependency-diff" }]);
   }, 30_000);
 
   test("uploads every top-level build file with export.ref.json last", async () => {

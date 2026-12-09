@@ -27,6 +27,15 @@ Rolling releases publish themselves from CI (#397). Merging a change starts the 
 - **Manual rebuild.** Run `gh workflow run publish-releases.yml -f release=<release>`, or use **Run workflow** in the Actions tab. Use it to retry a release or to publish a build that merged but was never uploaded. Dispatches publish only from `main`.
 - **Not yet in CI.** `MANUAL_RELEASES` names the releases CI cannot build, and why: `greyhaven-starter` and `farm-crops`. Their publishing still ends with the owner's upload commands, which `prepare-release.ts` prints.
 
+Inspect the latest commit's plan from its checkout with Bash and Bun.
+
+```bash
+base=$(git rev-parse HEAD^1)
+bun scripts/publish-release.ts plan --changed <(git diff --name-only "$base" HEAD) --base "$base" --explain | jq .
+```
+
+`--explain` adds `reasons` to each selected release. A path match names the changed path and the release source that matched it. For transitive sources, `from` identifies the referring file. For dependency changes, `chain` starts with a changed package and ends with the package used by the build or a shared publish step, with `from` identifying its use. A fallback names the rule that required a conservative rebuild. The command only reads the checkout and emits JSON. With `--explain` omitted, it prints the matrix used by CI.
+
 Some consumers pin a rolling release, either by their own copy of its `export.ref.json` or by its tar sha256. A pinned consumer fails as soon as the release assets are replaced. [`consumers.json`](consumers.json) lists the consumers of each release: the repo, the pinned files, and how each file pins the release. A `tar-sha256` pin replaces the first sha256 after its `after` anchor. An `export-ref` or `file` pin is a copy of that release file. An optional `format` command runs in the consumer checkout after the rewrite. An entry with `"pinned": false` reads the live release and needs no re-pin. Update the list when a consumer adds or drops a pin.
 
 When the publish job refuses a release because of a pinned consumer, it keeps the exact build as a workflow artifact named after the release. Download it with `gh run download <run id> -n <release> -D <dir>` and prepare the re-pins:
