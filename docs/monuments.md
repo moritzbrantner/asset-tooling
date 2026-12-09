@@ -64,6 +64,12 @@ The kit follows the [kit LOD policy](levels-of-detail.md#kit-lod-policy) (#960):
 
 Every silhouette meets the solid floor of 0.9 at its switch; the lowest is 0.94. A level never changes collision.
 
+- **Baked hulls (#1024).** Every piece's `lod2` and `lod3` also ship as `lod2.baked` and `lod3.baked`: the same hull with its own unique UVs and one material, `monument-baked`, whose maps (128 and 64 px, one 512 px page for the kit) hold the colour, object-space normal and roughness the recipe bakes from the piece's sculpt, as LOD0's are (part `bake`). A consumer that reads object-space normal maps draws them instead of the hulls; the hulls stay for the rest. They carry the moss mask, and the descriptor's `surfaceDetail` lists `monument-baked` with the kit's fields. See [baked levels](levels-of-detail.md#baked-levels).
+
+## Surface detail
+
+For render-engine's detail normals and moss (#1007, [surface detail](surface-detail.md)) every page names the shared `stone-coursed` detail map (strength 0.7, the ruins' `monument-ruin` 0.85) and Greyhaven moss in the descriptor's top-level `surfaceDetail`, and every piece its own `uvScale` in its entry's `surfaceDetail`, since the pieces' texel densities differ (column drum 8.3, walk-in mausoleum 70.5 repeats per UV unit). Every level carries the moss mask in `COLOR_0`'s alpha (`RUIN_MOSS_MASK`: clumps at edges, corners and the lower quarter of tall pieces, never a sheet; [masks](surface-detail.md#masks)); RGB stays white. The fields are additive, so the descriptor stays `monuments-descriptor-v1`.
+
 ## Edit
 
 The weathering strengths are the gravestones' (`WEATHER` in [`gravestones.py`](../adapters/blender/gravestones.py)). Shapes and seeds are in the `PIECES` table and the assembly functions above it: `ashlar`, `drum`, `attic_base`, `doric_capital`, `porch_column`, `entablature` and `pitched_roof`. Moulding profiles are (radius, height) lists, built with `arc` and `entasis`. Tables at the top of the recipe hold:

@@ -270,7 +270,7 @@ The published `humanoid-ranger-male` bundle (before) and this build (after), fro
 
 With the stances under them, every other strike still passes. The 35 clips of the last step keep their feet and timing; their clearance moves by at most 2.5 cm (`Staff_Strike_C` 6.1 to 3.6 cm clear, `Bow_Bash_B` 7.9 to 5.7 cm, `Bow_Bash_A` 3.8 to 5.7 cm), and the least clear is `Staff_Jump_Strike`, 1.3 cm into the head, within tolerance (was 0.6 cm). All 40 of the recipe's strike clips pass every check. The five dagger strikes join `RANGER_COMBAT_STANDARD_CLIPS`.
 
-**The staff's left hand.** On a staff or spear the left hand holds the shaft where it passes nearest a point ahead of and below its shoulder. In a fast swing that point could be out of the arm's reach, and the hand came off the shaft (up to 22 cm in `Staff_Jump_Strike`, 13 cm in `Staff_Strike_C`). The hand now takes the nearest point of its range it can reach. That closes the gap only partly (20.5 and 10.9 cm): in those frames the right hand is so far out that even the hands together are beyond the left arm. The spear's full lunges show the same (`Spear_Thrust_B` 31 cm at full reach, `Spear_Thrust_A` 23 cm). Closing it needs those keys reworked, which is left open.
+**The staff's left hand.** On a staff or spear the left hand holds the shaft where it passes nearest a point ahead of and below its shoulder. In a fast swing that point could be out of the arm's reach, and the hand came off the shaft (up to 22 cm in `Staff_Jump_Strike`, 13 cm in `Staff_Strike_C`). The hand now takes the nearest point of its range it can reach. That closes the gap only partly (20.5 and 10.9 cm): in those frames the right hand is so far out that even the hands together are beyond the left arm. The spear's full lunges show the same (`Spear_Thrust_B` 31 cm at full reach, `Spear_Thrust_A` 23 cm). Closing it needs those keys reworked, which is left open. #988: mmorpg now fits the off hand on the haft by IK after the clips (mmorpg#1734), and the two-handed clips keep the right arm out of the trunk wherever the limits allow it ([the trunk](humanoid-joint-limits.md#the-trunk-988)).
 
 ## Heavy running (#823)
 
@@ -327,6 +327,39 @@ Eight strikes and the crossbow reload needed their keys re-authored, each keepin
 | `TwoHand_Sword_Run_Strike` | 4.3 cm into the head | 3.5 cm clear; 8.6× |
 
 All 42 pass the clearance, planted-feet and timing checks, and every clip is inside the joint limits. Three-angle videos of these 17 strikes, before and after with the weapon and the body, are on the pull request.
+
+## Arcade cleave (#1062)
+
+The owner (2026-12-09, mmorpg#1802): the Warden "isn't slicing through the enemies, he's just awkwardly bonking them"; the chosen feel is **arcade cleave**, fast readable wide arcs that carve through groups with follow-through, and the clip, the hitbox, the hurt boxes and the effects must line up ("a horizontal wind animation when we strike from the top"). The game's strike table (mmorpg#1802, `sim-combat`'s `strike_table.rs`) names every Warden sword strike, the direction of its cut and its timing; these 14 clips are authored to it, so the blade sweep the game measures from each clip cuts the way the table declares.
+
+They are the strike recipe's ([`strike_clips.py`](../adapters/blender/strike_clips.py), `ARC_STRIKES`) and a clip family of their own, `arc` (`RANGER_ARC_CLIPS` in [`src/ranger-clips.ts`](../src/ranger-clips.ts)), so they ship in their own `clips.arc.glb` download, last in bundle order; no existing clip changes. The chain and the directed cuts are full-body `body` strikes from the sword guard (`Sword_Idle`'s footing) back to it, the run a `run` strike over the jog's legs and the jump a `leap` that lands in the guard. Each records its `strike` object (`windupEnd`, `contactSeconds`, `recoveryStart`, `footPlants`, the strike point, band and reach), and the nine directed cuts also their `aim` cell, as the sword family's slashes do.
+
+**The cut.** The table declares each cut as the tip's travel over the game's active frames (4 ticks before the contact to 2 after, at 60 Hz) on the figure's frontal plane: 0° flat toward its left, -90° straight down; a thrust travels forward at least 1.5 times its frontal travel. The wind-up shows that cut (raised over the head for an overhead, cocked over the right shoulder for a forehand diagonal, chambered over the left shoulder for a backhand, drawn back flat to the side for a flat cut, drawn back to the hip point first for the thrust) and holds a beat; the strike crosses in two or three frames; the follow-through carries the blade through and wide past the target line (a flat cut sweeps from behind one side round to behind the other), the chest and hips wound round after it; the return brings the blade forward and up round the outside, so the pommel never swings into the body, and settles in the guard.
+
+**Timing.** The chain's light strikes land at 0.267 s (the game fits the wind-up to its 12-tick contact), the finisher at 0.333 s (20 ticks), the directed cuts at 0.333 s (the table's 15-tick startup and 4 ticks into the active window), each with at least 0.25 s of follow-through (the finisher 0.4 s, the jump's landing 0.4 s) before the recovery.
+
+| Clip | Strike | Length | Wind-up / contact / recovery | Cut (measured) | Band, reach | Clearance (male; female) | Planted feet | Strike / wind-up |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `Sword_Arc_A` | First | 0.8 s | 0.2 / 0.267 / 0.533 s | -54° (table -55°) | mid, 1.28 m | 0.3 cm into the torso; 1.1 cm into the torso | 0.4 cm | 5.5x |
+| `Sword_Arc_B` | Second | 0.8 s | 0.2 / 0.267 / 0.533 s | -157° (table -155°) | mid, 1.32 m | 9.7 cm clear; 3.9 cm clear | 0.0 cm | 4.6x |
+| `Sword_Arc_Finisher` | Finisher | 1.1 s | 0.233 / 0.333 / 0.733 s | -90° (table -90°) | mid, 1.53 m | 3.4 cm clear; 0.4 cm into the head | 0.0 cm | 5.1x |
+| `Sword_Arc_Run` | Running | 0.933 s | 0.4 / 0.5 / 0.767 s | -55° (table -55°) | mid, 1.41 m | 3.9 cm clear; 0.2 cm clear | on the run | 7.9x |
+| `Sword_Arc_Jump` | Jumping | 1 s | 0.333 / 0.467 / 0.867 s | -91° (table -90°) | low, 1.37 m | 2.1 cm clear; 0.0 cm clear | 0.0 cm | 9.7x |
+| `Sword_Arc_High_L` | `High_L` | 0.8 s | 0.233 / 0.333 / 0.6 s | -49° (table -55°) | high, 1.32 m | 1.0 cm clear; 0.2 cm clear | 0.0 cm | 4.4x |
+| `Sword_Arc_High_C` | `High_C` | 0.8 s | 0.233 / 0.333 / 0.6 s | -89° (table -90°) | high, 1.50 m | 2.8 cm clear; 0.4 cm into the head | 0.0 cm | 4.3x |
+| `Sword_Arc_High_R` | `High_R` | 0.8 s | 0.233 / 0.333 / 0.6 s | -132° (table -125°) | mid (1.27 m), 1.29 m | 4.5 cm clear; 1.1 cm into the head | 0.0 cm | 4.0x |
+| `Sword_Arc_Mid_L` | `Mid_L` | 0.8 s | 0.233 / 0.333 / 0.6 s | -18° (table -25°) | mid, 1.42 m | 9.5 cm clear; 8.9 cm clear | 0.0 cm | 3.7x |
+| `Sword_Arc_Mid_C` | `Mid_C` | 0.8 s | 0.233 / 0.333 / 0.6 s | a thrust: forward 3.9x its frontal travel | mid, 1.48 m | 5.6 cm clear; 4.9 cm clear | 0.0 cm | 3.2x |
+| `Sword_Arc_Mid_R` | `Mid_R` | 0.8 s | 0.233 / 0.333 / 0.6 s | -158° (table -155°) | mid, 1.31 m | 10.0 cm clear; 3.9 cm clear | 0.0 cm | 3.3x |
+| `Sword_Arc_Low_L` | `Low_L` | 0.8 s | 0.233 / 0.333 / 0.6 s | -50° (table -60°) | low, 1.24 m | 5.5 cm clear; 2.7 cm clear | 0.0 cm | 4.8x |
+| `Sword_Arc_Low_C` | `Low_C` | 0.8 s | 0.233 / 0.333 / 0.6 s | -1° (table -5°) | low, 1.50 m | 2.3 cm clear; 3.6 cm clear | 0.0 cm | 3.2x |
+| `Sword_Arc_Low_R` | `Low_R` | 0.8 s | 0.233 / 0.333 / 0.6 s | -131° (table -120°) | low, 1.30 m | 4.6 cm clear; 2.9 cm clear | 0.0 cm | 4.3x |
+
+Renders: [`review/arcade-cleave/`](../review/arcade-cleave/). The figure is drawn as mmorpg's humanoid hurt figure, the capsules the zone hits (`sim-combat`'s hurt volumes: torso, head, arms and legs to scale on its hurt skeleton's joints), with the arming sword and the heater shield on their sockets, so the blade can be judged against what it hits and what it must miss. A sheet per clip (the game camera, from its right and three-quarter front; the start, the wind-up's end, mid-strike, the contact, mid-follow-through, the recovery's start and the end, with the tip's path: the strike in red, the follow-through in orange), a plot of the blade's path per clip on the same capsules (`<clip>.path.jpg`: behind, from the right and from above, by phase, the active window thick and the table's direction as an arrow) and three overview sheets.
+
+The checks are this standard's (clearance between the keys, planted feet, strike against wind-up), on the strike recipe's output on the published male and female bodies; every cut is within 10° of the table's direction (its test tolerance is 30°). Beyond the standard's capsules, the blade also clears both shins and feet by at least 1.7 cm in every frame (the low cuts pass the lead knee closest), and no tip goes below the ground. The standing and jumping clips join `RANGER_COMBAT_STANDARD_CLIPS`, the run `RANGER_CLEARANCE_CLIPS`.
+
+**For the game:** play the chain, the directed cuts and the jump on the whole skeleton (they step, lunge and drop: `Low_*` sinks the pelvis 0.2 to 0.28 m), from the sword guard, in place; the run over the run's legs as `Sword_Run_Strike` is. The stand-ins they replace keep playing until the game switches (mmorpg#1802 re-records `blade_sweeps` and the traces against these clips).
 
 ## Renders
 

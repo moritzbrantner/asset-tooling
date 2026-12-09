@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://moritzbrantner.github.io/asset-tooling/schemas/kit-lod-chain-v1.schema.json",
   "title": "asset-tooling kit LOD chain v1",
-  "description": "A kit descriptor's level-of-detail policy and per-piece chain (docs/levels-of-detail.md#kit-lod-policy, #960). The descriptor carries `lodPolicy` (#/$defs/policy) once at its top level and `lodChain` (#/$defs/chain) on every piece that ships levels. src/kit-lod-policy.ts builds both and checkLodChain checks a chain against the policy: LOD1-3 at about 50, 25 and 10 % of LOD0's triangles, each at most half the level before, an optional impostor last, the silhouette held at each switch, and for skinned pieces the same skin, sockets and clips on every level. A level never carries its own collision or gameplay volumes.",
+  "description": "A kit descriptor's level-of-detail policy and per-piece chain (docs/levels-of-detail.md#kit-lod-policy, #960). The descriptor carries `lodPolicy` (#/$defs/policy) once at its top level and `lodChain` (#/$defs/chain) on every piece that ships levels. src/kit-lod-policy.ts builds both and checkLodChain checks a chain against the policy: LOD1-3 at about 50, 25 and 10 % of LOD0's triangles and an optional LOD4 of a few percent, each at most half the level before, an optional impostor last (for skinned pieces only a skinned proxy, #1002), the silhouette held at each switch, and for skinned pieces the same skin, sockets and clips on every level. A level never carries its own collision or gameplay volumes.",
   "$defs": {
     "tier": { "enum": ["high", "mid", "low"] },
     "policy": {
@@ -70,7 +70,7 @@
       "additionalProperties": false,
       "required": ["level", "variant", "triangles", "share", "minScreenSize", "referenceMaxDistance", "tiers"],
       "properties": {
-        "level": { "enum": ["lod0", "lod1", "lod2", "lod3", "impostor"] },
+        "level": { "enum": ["lod0", "lod1", "lod2", "lod3", "lod4", "impostor"] },
         "variant": { "type": "string" },
         "triangles": { "type": "integer" },
         "share": { "type": "number" },

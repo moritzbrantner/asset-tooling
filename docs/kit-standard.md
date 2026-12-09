@@ -26,7 +26,7 @@ Never use paid sources or generators, or raw Mixamo (Decisions 6.1.4 and 6.1.7).
 | Kind of kit | Template | How it's made |
 | --- | --- | --- |
 | Modular buildings and hard surfaces | [`sandstone.py`](../adapters/blender/sandstone.py), `scripts/build-sandstone-kit.ts` | Hand-editable `.blend` geometry in `assets/authored/`, procedural atlas (Decision 3.1.3) |
-| Sculpted natural objects | [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas |
+| Sculpted natural objects | [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), [`nature_rock.py`](../adapters/blender/nature_rock.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas. These are the high-to-low templates; their bakes are still tangent space until #1029's slice 3 |
 | Trees and foliage | `broadleaf_crown.py`, `conifer_crown.py`, `nature_lod.py` | Trunk plus leaf cards over an opaque core |
 | Small scripted props | `settlement_props.py` | Blender recipe using the `Builder` from `outpost.py` |
 
@@ -58,13 +58,42 @@ The owner decided on 2026-11-11 (#567), based on the [limestone-rocks surface tr
 
 A layered kit needs the game's blend shader (mmorpg#732) before a game can use it. Until a game has it, a kit that game already uses stays baked; switching it is a coordinated consumer change (see [One issue, one kit](#one-issue-one-kit)).
 
+### High to low
+
+The owner asked on 2026-12-08 for every model to be built like the appearance-preserving simplification triptych (#1029). **Static kit pieces are built high to low.** This is the standard for new and rebuilt kits. Existing kits migrate in #1029's slices, in the order of [the high-to-low audit](high-to-low.md#order-for-slices-37).
+
+1. **A detailed source**, many times the game mesh, carrying the material's real relief:
+   - stone: chips, fractures, tool marks and eroded edges;
+   - timber: grain, splits and worn edges;
+   - bark furrows, plaster cracks and metal dents.
+
+   Make it with geometry nodes or displacement and a remesh, or use a catalogued scan or CC0 high-poly model. A recipe that builds its game mesh directly has no source yet; make one.
+2. **A game mesh at the budget**, simplified from the source. It keeps the silhouette and the UV seams, and has unique UVs at an even texel density. Bake at about 1 cm per texel: one pixel of the Greyhaven game camera at 12 m. Pieces seen only from afar and large interiors may use 2–4 cm. Budgets may fall wherever the bake carries the detail.
+3. **An object-space normal map baked from the source** onto those UVs. This is render-engine's `NormalMapSpace::Object`: RGB = the mesh's local normal × 0.5 + 0.5, linear, in glTF's +Y-up frame. Blender bakes it with `normal_space="OBJECT"` and the swizzle `POS_X`, `POS_Z`, `NEG_Y`. Object space needs no tangents and no tangent frame shared with the renderer.
+   - Bake occlusion, and the base colour where it carries the source's detail, from the same source. A piece whose colour tiles (an atlas cell, a scan) keeps it on `TEXCOORD_0` and takes the normal map and occlusion on `TEXCOORD_1` (render-engine's `UvChannel::Uv1`, three-lighting's `normalMapChannel: 'uv1'`); a rock bakes its colour onto the unique UVs too.
+   - Declare the space: the material's `extras.normalMapSpace: "object"` and the descriptor, because glTF has no field for it.
+4. **Every coarser level bakes from the same source** onto its own UVs (#1024). Never reuse LOD0's map on a level whose UVs or tangents changed.
+5. **Micro detail below the bake's texel** stays with the tiling detail normals (the [`surface-detail`](surface-detail.md) set, render-engine's `detail_normal`). They tile at a constant size over the bake's even-density UVs.
+6. **The review shows the triptych** ([`scripts/review-triptych.py`](../scripts/review-triptych.py)): the source, the game mesh without its maps and the game mesh with its maps, at the game camera and at eye level. Each game mesh carries its silhouette IoU and colour difference against the source. Put the sheet in the PR with the kit's triangle, texture and download budgets.
+
+**Use the module** ([high to low](high-to-low.md#the-module), #1038) rather than a recipe's own bake: `src/high-to-low.ts` registers the steps as asset operations a build chains through `runHighToLow` (`mesh.high-to-low.source@1`, `.simplify@1`, `.bake@1`), sizes maps with `highToLowMapEdge` and renders the triptych with `highToLowTriptych` when `ASSET_TOOLING_HIGH_TO_LOW_REVIEW` is set. A recipe whose source exists only in its Blender session calls `adapters/blender/high_to_low.py` and `lod_bake.py`'s `bake_level` there (`crag.py`'s outcrops).
+
+Not covered by this rule:
+
+- cut-out cards and ground cover;
+- skinned meshes, on which an object-space map turns with the instance, not the bones;
+- material libraries;
+- other games' flat-colour styles.
+
+Layered stone ([above](#baked-or-layered-surfaces)) keeps its masks. Its bake is the "one small normal map per piece" that carries the sculpt's shape.
+
 ### Geometry and LODs
 
 - Metres, +Y up, right-handed, one documented origin per kind of piece, and modules on a stated grid.
 - As a guide: small props up to about 2,000 triangles at full detail, modular pieces up to about 1,000, hero objects up to about 9,000.
 - Ship LODs as `lod1`, `lod2` variants in the same frame, with the `lodSelection` and per-piece `lods` descriptor format of the crag and nature kits. A level only exists if it has at most half the triangles of the one before, so a very simple piece may have none.
 - Set switch points as distances, not screen-size ratios, which turn small objects into hulls right next to the camera. Keep full detail to at least 60 m and the last level beyond 180 m, at the 60° reference FOV. Those are the distances for a piece up to 1 m across. A larger piece's swap is more visible at the same distance, so new kits scale them with the piece's widest side, up to four times, using `scaledLodDistances` in `src/kit-bundle.ts`. Derive each level's `minScreenSize` from the piece's own bounding sphere (`build-spike-traps.ts` is the example).
-- **Kit LOD policy (#960).** A piece a game draws in numbers also declares a `lodChain` (`lod1`–`lod3` at about 50, 25 and 10 %, an impostor for vegetation and small far props, tiers, and the silhouette measured at each switch) and passes `checkLodChain`. See [the policy](levels-of-detail.md#kit-lod-policy); kits adopt it one per issue.
+- **Kit LOD policy (#960).** A piece a game draws in numbers also declares a `lodChain` (`lod1`–`lod3` at about 50, 25 and 10 %, an impostor for vegetation and small far props, tiers, and the silhouette measured at each switch) and passes `checkLodChain`. See [the policy](levels-of-detail.md#kit-lod-policy); kits adopt it one per issue. A tree, pine or bush ends in an [octahedral impostor](impostors.md) baked by `mesh.impostor.octahedral@1` (`buildKitImpostor`), not in crossed planes, with its frame about its size on screen where it takes over.
 - **Scatter exception.** Walk-through card scatter (`collision: "none"` ground cover such as grass, flowers, reeds, ferns and litter) keeps full detail to 40 m and its reduced level to 60 m, and is not drawn beyond 60 m. The 60 m is fixed and doesn't scale with the piece's size: overlapping cut-out cards cost far more in overdraw than in triangles. Such a kit ships `default` and `lod1` only, and each piece's descriptor entry says `maxDistance: 60` beside its `lods`. `scatterLods` and `SCATTER_LOD_SELECTION` in `src/kit-bundle.ts` write both (`build-greyhaven-meadow.ts` is the example). Solid props, bushes and trees keep the general rule.
 
 ### Collision
@@ -95,7 +124,7 @@ Generated surfaces should follow how the real thing is made. Weird proportions a
 
 ## Known traps
 
-- **Ship `COLOR_0` and, with a normal map, tangents.** mmorpg's lit material needs tangents for normal maps. It reads a missing `COLOR_0` from WebGL's global default attribute values, which other draws overwrite, so the mesh can render black up close. `withLightingAttributes` in `scripts/baked-rock-kit.ts` adds both.
+- **Ship `COLOR_0` and, with a tangent-space normal map, tangents.** mmorpg's lit material needs tangents for tangent-space normal maps; an object-space bake ([High to low](#high-to-low)) needs none. It reads a missing `COLOR_0` from WebGL's global default attribute values, which other draws overwrite, so the mesh can render black up close. `withLightingAttributes` in `scripts/baked-rock-kit.ts` adds both.
 - **Decimating a very dense mesh collapses it.** Size a sculpt's grid from the object (`CELL` in `cliff_outcrop.py`), and test the result: bounds can look right while the body is gone, so check enclosed volume.
 - **Atlas UVs.** Move faces by whole repeats so neighbours stay continuous, and fail the build when a face doesn't fit its cell. Split long faces at repeat boundaries.
 - **Material names in live Blender.** An appended placeholder can take the name of the finished material; rename it first.
@@ -108,7 +137,7 @@ Generated surfaces should follow how the real thing is made. Weird proportions a
 2. **Release:** add `releases/<release>.json` with its `script` and the `blender`, `lfs` and `ktx` flags it needs, plus its `budget`. Don't edit `scripts/publish-release.ts` or `scripts/report-kit-costs.ts`: they read every file there, and CI then plans only this kit's tests and release (#574).
 3. **Test:** under `test/blender/kits`, building the kit and checking the bundle, grid, openings, collision, LODs and cost limit. A slow kit, or one needing canonical LFS payloads, gets its own suite: a `test/blender/<suite>/` directory with a `suite.json` naming its `lfs` globs, `timeout` in minutes and `ktx`. Don't edit `scripts/ci-plan.ts`; a change there reruns every suite.
 4. **Docs:** `docs/<kit>.md` and one README line, covering what it contains, its frames, and how to edit it.
-5. **Review images:** a game-camera render, one close-up and an overview, as small JPEGs in `review/<kit>/`, shown in the PR. Use the 12 m, 0.42 rad pitch, 50° FOV Greyhaven camera for mmorpg kits. A passing test doesn't prove good-looking art.
+5. **Review images:** a game-camera render, one close-up and an overview, as small JPEGs in `review/<kit>/`, shown in the PR. Use the 12 m, 0.42 rad pitch, 50° vertical FOV Greyhaven camera for mmorpg kits. A static kit built high to low also shows the triptych of a representative piece ([`scripts/review-triptych.py`](../scripts/review-triptych.py)). A passing test doesn't prove good-looking art.
 
 Run the kit's test and `bun run check` before opening the PR. CI publishes the rolling release when the PR merges.
 
@@ -117,6 +146,7 @@ Run the kit's test and `bun run check` before opening the PR. CI publishes the r
 - [ ] One kit, one release, one PR
 - [ ] One opaque plus one cut-out material at most, or the issue says why not
 - [ ] All textures KTX2, with an atlas
+- [ ] Static pieces high to low: an object-space bake from a detailed source, with the triptych in the PR
 - [ ] LODs where they save at least half
 - [ ] Collision on every solid piece, or declared absent
 - [ ] A `budget` in its `releases/<release>.json`

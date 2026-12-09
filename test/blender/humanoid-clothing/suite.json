@@ -1,6 +1,6 @@
 {
-  "note": "The humanoid garment library (#846, mmorpg#1338): both figures' Ranger and Peasant outfits and Universal Base Characters body from the catalog, the commoner_garments and class_garments recipes per figure, one male_variety run per figure, and the garment_textures recipe.",
-  "timeout": 25,
+  "note": "The humanoid garment library (#846, mmorpg#1338): both figures' Ranger and Peasant outfits and Universal Base Characters body from the catalog, the commoner_garments and class_garments recipes per figure, one male_variety run per figure, and the garment_textures recipe. #1002: every garment variant also measures its silhouettes at five switches, up to 919 px in single-threaded Cycles (#995: three, up to 193 px), about 45-90 s a variant locally, three at a time; the suite builds the whole library once, so its timeout rises from 25 to 120 minutes.",
+  "timeout": 120,
   "ktx": true,
   "lfs": [
     "assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**",

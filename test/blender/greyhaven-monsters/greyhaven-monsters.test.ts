@@ -152,9 +152,8 @@ test("the monsters recipe builds a verified, reproducible bundle of grounded, ri
         assert.equal(p.length, q.length);
         let off = 0, worst = 0;
         for (let i = 0; i < p.length; i += 1) if (p[i] !== q[i]) { off += 1; worst = Math.max(worst, Math.abs(p[i]! - q[i]!)); }
-        // Cycles bakes differ in a few texels between runs (docs/greyhaven-monsters.md#build). On Blender 5.3 the normal bake
-        // varies whole small islands (up to 42 levels in under 6e-4 of the samples, #1006), so the bound is that until it is fixed.
-        assert.ok(worst <= 48 && off <= p.length * 1e-3, `${entry.monster} image view ${index}: ${off} samples differ by up to ${worst}`);
+        // Cycles bakes differ in a handful of texels between runs (docs/greyhaven-monsters.md#build): few, and by a few levels.
+        assert.ok(worst <= 8 && off <= p.length * 1e-4, `${entry.monster} image view ${index}: ${off} samples differ by up to ${worst}`);
       }
     }
   } finally {

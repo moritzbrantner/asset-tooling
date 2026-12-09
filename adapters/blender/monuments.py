@@ -425,10 +425,21 @@ PAGES = {
 }
 EDGES = {part: rect[2] for page in PAGES.values() for part, rect in page.items()}
 INPUTS = {"outcrop", "limestone", "gravestones", "rockColour", "rockHeight", "mossColour"}
+# part "bake" (#1024) bakes a level of ``piece`` (the declared input ``level``) from the piece's own sculpt and bake source,
+# as LOD0 is baked, through lod_bake.py's ``bake_level`` (the input ``lodbake``): object-space normal, colour and ORM on
+# the level's own unique UVs, at ``size`` texels.
+BAKE = "bake"
+BAKE_INPUTS = INPUTS | {"level", "lodbake"}
 ATLAS_INPUTS = {"outcrop", "limestone", "gravestones"} | {f"{kind}{i}" for kind in ("colour", "normal", "rough") for i in range(len(PIECES))}
 
 
 def validate(arguments, inputs):
+    if type(arguments) is dict and arguments.get("part") == BAKE:
+        if set(arguments) != {"schemaVersion", "part", "piece", "size", "samples", "margin"} or arguments["schemaVersion"] != 1 or arguments["piece"] not in PIECES:
+            raise ValueError("a monuments bake takes {schemaVersion: 1, part: 'bake', piece, size, samples, margin}")
+        if set(inputs) != BAKE_INPUTS:
+            raise ValueError(f"a monuments bake takes exactly the declared inputs {', '.join(sorted(BAKE_INPUTS))}")
+        return
     if type(arguments) is dict and arguments.get("part") == LOD:
         if (set(arguments) != {"schemaVersion", "part", "piece", "level", "ratio"} or arguments["schemaVersion"] != 1 or arguments["piece"] not in PIECES
                 or arguments["level"] not in ("lod1", *HULL_VOXELS) or not (type(arguments["ratio"]) in (int, float) and 0.01 <= arguments["ratio"] <= 1)):
@@ -1235,10 +1246,34 @@ def paint_hull(hull, source, part):
     layer.data.foreach_set("uv", np.tile(np.array(swatch, dtype=np.float32), len(layer.data)))
 
 
+def sculpt(part, inputs, o, G):
+    """The piece's sculpt with its bake source (``shaded_material``), in the frame of its game mesh."""
+    collection = bpy.context.scene.collection
+    name = f"{NAME}{part}"
+    cfg, blocks, points, shift = piece_blocks(part, G)
+    sculpted = G["linked"](f"{name}_sculpt", G["combined"](f"{name}_sculpt", [mesh for entry, mesh in blocks if not entry.get("low_only")], shift), collection)
+    sculpted.data.materials.append(shaded_material(f"{name}_sculpt", inputs, cfg["blocks"][0]["seed"], o, G))
+    return cfg, blocks, points, shift, sculpted
+
+
+def generate_bake(output_path, arguments, inputs):
+    """A level of a piece baked from the piece's sculpt (see ``BAKE``)."""
+    o, G, lod_bake = runpy.run_path(inputs["outcrop"]), runpy.run_path(inputs["gravestones"]), runpy.run_path(inputs["lodbake"])
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    *_, sculpted = sculpt(arguments["piece"], inputs, o, G)
+    lows = [obj for obj in lod_bake["imported"](inputs["level"]) if obj.type == "MESH"]
+    low, _, observations = lod_bake["bake_level"](lows, [sculpted], arguments["size"], arguments["samples"], arguments["margin"])
+    bpy.data.objects.remove(sculpted)
+    lod_bake["export_level"](low, output_path)
+    return {**observations, "monuments": RECIPE, "piece": arguments["piece"], "source": "sculpt"}
+
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
     if arguments["part"] == LOD:
         return generate_lod(output_path, arguments, inputs)
+    if arguments["part"] == BAKE:
+        return generate_bake(output_path, arguments, inputs)
     o = runpy.run_path(inputs["outcrop"])
     part = arguments["part"]
     if part == ATLAS:
@@ -1249,9 +1284,7 @@ def generate(output_path, arguments, inputs):
     bpy.ops.object.delete(use_global=False)
     collection = bpy.context.scene.collection
     name = f"{NAME}{part}"
-    cfg, blocks, points, shift = piece_blocks(part, G)
-    sculpted = G["linked"](f"{name}_sculpt", G["combined"](f"{name}_sculpt", [mesh for entry, mesh in blocks if not entry.get("low_only")], shift), collection)
-    sculpted.data.materials.append(shaded_material(f"{name}_sculpt", inputs, cfg["blocks"][0]["seed"], o, G))
+    cfg, blocks, points, shift, sculpted = sculpt(part, inputs, o, G)
 
     reduced = G["combined"](f"{name}_reduced", [block_mesh(f"{name}_{i}_low", entry, G, low=True) if rebuilt(entry) else G["decimated"](mesh, entry["triangles"], collection)
                                                 for i, (entry, mesh) in enumerate(blocks) if not entry.get("sculpt_only")], shift)

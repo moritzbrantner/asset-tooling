@@ -24,7 +24,8 @@ face line, turned (yaw about +Y) to the face's normal: two pieces join where the
 Attach nodes (``socket.attach.*``) mark where other things go: the landing, the footbridge's deck, the house.
 
 ``arguments`` are ``piece`` and ``level`` (0 is full detail, 1 and 2 are ``lod1`` and ``lod2`` in the same frame and on
-the same atlas). Variation is a SHA-256 of fixed keys (``rnd``), the same at every level; the textures come from numpy's
+the same atlas; ``"source"`` is full detail on a grid fine enough to hold every joint of the atlas's relief, the detailed
+source a high-to-low piece is simplified and baked from, docs/greyhaven-masonry.md#high-to-low). Variation is a SHA-256 of fixed keys (``rnd``), the same at every level; the textures come from numpy's
 legacy ``RandomState``, through the declared input ``common`` (``kit_common.py``).
 
 ``build(piece, collection, level, location, yaw)`` also works in a live Blender after ``use_common(runpy.run_path(...))``.
@@ -68,6 +69,9 @@ BRIDGE = {"width": 2.2, "deck": 6.6, "length": 9.0}  # settlement.props.footbrid
 FACE_STEP = {"rubble": (0.15, 0.3, 0.6), "coursed": (0.25, 0.5, 1.0)}
 # Icosphere subdivisions (bmesh counts the bare icosahedron as 1) at levels 0, 1 and 2, by kind of stone.
 STONE_SUBDIV = {"boulder": (4, 3, 2), "sill": (3, 2, 1), "pebble": (2, 1, 1)}
+# The detailed source (level "source"): full detail's shape on a grid of about the atlas relief's own joints.
+SOURCE_STEP = {"rubble": 0.02, "coursed": 0.025}
+SOURCE_SUBDIV = {"boulder": 6, "sill": 5, "pebble": 4}
 
 # ---------------------------------------------------------------- atlas
 ATLAS_EDGE = 2048
@@ -384,7 +388,8 @@ class Part:
     """One piece's mesh at one level, gathered in glTF axes, with per-corner UVs and tints."""
 
     def __init__(self, piece, level):
-        self.piece, self.level = piece, level
+        # The source is full detail (level 0) on the finer grids.
+        self.piece, self.level, self.source = piece, 0 if level == "source" else level, level == "source"
         self.points, self.faces, self.uvs, self.tints, self.smooth = [], [], [], [], []
 
     def vertex(self, point):
@@ -653,7 +658,7 @@ def attach(name, position, yaw=0.0):
 
 
 def face_step(p, cell="rubble"):
-    return FACE_STEP[cell][p.level]
+    return SOURCE_STEP[cell] if p.source else FACE_STEP[cell][p.level]
 
 
 def wall_run(p, path, height, key, cell="rubble", ends=(True, True), cap=True):
@@ -1063,7 +1068,7 @@ def stone(p, centre, size, key, kind="boulder", flat=0.0, sink=0.35, moss=0.4, w
     """A water-worn stone: an icosphere squashed to ``size`` (half extents x, y, z), lumpy, its top flattened by
     ``flat`` of its height and ``sink`` of it below the bed. Tinted wet below ``wet_line`` and mossy on top."""
     level = p.level
-    subdiv = STONE_SUBDIV[kind][level]
+    subdiv = SOURCE_SUBDIV[kind] if p.source else STONE_SUBDIV[kind][level]
     unit_points, faces = icosphere(subdiv)
     table = lattice(9700 + seed)
     lump = 1 + 0.32 * (vnoise(unit_points + 3.1, 1.6, table) - 0.5) + 0.1 * (vnoise(unit_points + 7.7, 3.4, table) - 0.5)
@@ -1242,8 +1247,8 @@ def validate(arguments, inputs):
         raise ValueError("greyhaven-masonry arguments must be {schemaVersion: 1, piece, level}")
     if arguments["piece"] not in PIECES:
         raise ValueError(f"greyhaven-masonry piece must be one of {', '.join(PIECES)}")
-    if arguments["level"] not in range(LEVELS[arguments["piece"]]):
-        raise ValueError(f"greyhaven-masonry {arguments['piece']} has levels 0 to {LEVELS[arguments['piece']] - 1}")
+    if arguments["level"] != "source" and arguments["level"] not in range(LEVELS[arguments["piece"]]):
+        raise ValueError(f"greyhaven-masonry {arguments['piece']} has levels 0 to {LEVELS[arguments['piece']] - 1} and \"source\"")
     if set(inputs) != {"common"}:
         raise ValueError("greyhaven-masonry recipe takes exactly the input 'common' (kit_common.py)")
 

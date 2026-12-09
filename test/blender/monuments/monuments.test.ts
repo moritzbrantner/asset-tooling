@@ -9,10 +9,12 @@ import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { MONUMENT_DESCRIPTOR_ATTACHMENT, MONUMENT_FOOTPRINTS, MONUMENT_LOD_DISTANCES, MONUMENT_MATERIALS, MONUMENT_PARTS, MONUMENT_RELEASE, buildMonuments, createMonumentSpec, monumentKey } from "../../../scripts/build-monuments.ts";
+import { MONUMENT_DESCRIPTOR_ATTACHMENT, MONUMENT_FOOTPRINTS, MONUMENT_LOD_BAKE, MONUMENT_LOD_DISTANCES, MONUMENT_MATERIALS, MONUMENT_PARTS, MONUMENT_RELEASE, MONUMENT_SURFACE_DETAIL, buildMonuments, createMonumentSpec, monumentKey } from "../../../scripts/build-monuments.ts";
+import { mossCoverage } from "../../../src/surface-detail.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { scaledLodDistances } from "../../../src/kit-bundle.js";
 import { KIT_LOD_POLICY, checkLodChain } from "../../../src/kit-lod-policy.js";
+import { LOD_BAKE_RULE } from "../../../src/lod-bake.js";
 
 const box = (proxy: any) => ({ min: proxy.center.map((c: number, i: number) => c - proxy.size[i] / 2), max: proxy.center.map((c: number, i: number) => c + proxy.size[i] / 2) });
 
@@ -36,14 +38,14 @@ test("the recipe builds a verified, reproducible kit on three atlas pages within
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
-      (built.descriptor.assets as any[]).flatMap((entry) => entry.lodChain.levels.map((level: any) => `${entry.key}#${level.variant}`)).sort(), "each piece ships its chain's levels");
+      (built.descriptor.assets as any[]).flatMap((entry) => [...entry.lodChain.levels, ...entry.lodBake.levels].map((level: any) => `${entry.key}#${level.variant}`)).sort(), "each piece ships its chain's levels and their baked variants");
     assert.deepEqual((built.descriptor.assets as any[]).map((entry) => entry.key).sort(), MONUMENT_PARTS.map(monumentKey).sort());
 
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png") || name.endsWith(".jpg")).length, 0);
-    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 3 * MONUMENT_MATERIALS.length, "colour, normal and roughness per page");
+    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 3 * (MONUMENT_MATERIALS.length + 1), "colour, normal and roughness per page, and the baked page's colour, normal and ORM");
     const cost = await kitCost(built.bundleDir);
-    assert.deepEqual([...cost.materials].sort(), [...MONUMENT_MATERIALS].sort());
+    assert.deepEqual([...cost.materials].sort(), [...MONUMENT_MATERIALS, MONUMENT_LOD_BAKE.material].sort());
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[MONUMENT_RELEASE]!), []);
     assert.ok(cost.maxima.triangles <= 9000, `${cost.maxima.triangles} triangles is within the hero-object guide`);
 
@@ -59,9 +61,38 @@ test("the recipe builds a verified, reproducible kit on three atlas pages within
       assert.ok(Math.abs(entry.footprint.width - footprint[0]) < 0.06 && Math.abs(entry.footprint.depth - footprint[1]) < 0.06,
         `${entry.role}: footprint ${entry.footprint.width} x ${entry.footprint.depth}, shipped ${footprint.join(" x ")}`);
     }
+    // Full detail baked onto the far hulls (#1024): each piece's lod2 and lod3 also ship baked, all on one page.
+    assert.equal(d.lodBake.rule, LOD_BAKE_RULE);
+    assert.deepEqual(d.lodBake.pages.map((page: any) => page.material), [MONUMENT_LOD_BAKE.material]);
+    for (const entry of d.assets) {
+      const far = entry.lodChain.levels.filter((level: any) => level.level in MONUMENT_LOD_BAKE.levels);
+      assert.deepEqual(entry.lodBake.levels.map((level: any) => [level.level, level.variant, level.texels, level.material]),
+        far.map((level: any) => [level.level, `${level.variant}.baked`, MONUMENT_LOD_BAKE.levels[level.level as keyof typeof MONUMENT_LOD_BAKE.levels], MONUMENT_LOD_BAKE.material]));
+      entry.lodBake.levels.forEach((level: any, index: number) => assert.ok(Math.abs(level.triangles - far[index].triangles) <= far[index].triangles * 0.02,
+        `${entry.role} ${level.level}: the baked level keeps the level's ${far[index].triangles} triangles (${level.triangles})`));
+    }
     // mmorpg's lit material needs both, or a piece renders black up close.
     for (const part of MONUMENT_PARTS) for (const mesh of built.documents[part].getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
       assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TANGENT"), `${part} has vertex colours and tangents`);
+    }
+    // Shader surface detail (#1007): every page names its detail map and moss, each piece its own uvScale, and the moss
+    // mask is in COLOR_0's alpha, varying over the piece.
+    assert.deepEqual(Object.keys(d.surfaceDetail.materials).sort(), [...MONUMENT_MATERIALS, MONUMENT_LOD_BAKE.material].sort());
+    for (const fields of Object.values(d.surfaceDetail.materials) as any[]) {
+      assert.equal(fields.detailNormal.key, "surface-detail.stone-coursed");
+      assert.equal(fields.moss.mask, "vertexColor.a");
+    }
+    for (const entry of d.assets) assert.equal(Object.keys(entry.surfaceDetail).length, 1, `${entry.role} has its own uvScale`);
+    for (const part of MONUMENT_PARTS) {
+      const colour = built.documents[part].getRoot().listMeshes()[0]!.listPrimitives()[0]!.getAttribute("COLOR_0")!;
+      const alpha = Array.from({ length: colour.getCount() }, (_, i) => colour.getElement(i, [0, 0, 0, 0])[3]!);
+      assert.ok(Math.max(...alpha) - Math.min(...alpha) > 0.1, `${part}'s moss mask varies`);
+      // Clumps, never a sheet (mmorpg#1749's review): at most 40 % of a piece's tops are mossed, upright or (drums,
+      // fallen columns) lying on their side.
+      for (const up of [[0, 1, 0], [0, 0, -1]] as const) {
+        const coverage = mossCoverage(built.documents[part], MONUMENT_SURFACE_DETAIL, up);
+        assert.ok(coverage.tops <= 0.4 && coverage.surface <= 0.25, `${part} (up ${up}): ${JSON.stringify(coverage)}`);
+      }
     }
     for (const entry of d.assets) {
       const [lod0, lod1, lod2] = entry.lods.levels;

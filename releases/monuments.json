@@ -4,8 +4,8 @@
   "lfs": true,
   "ktx": true,
   "budget": {
-    "materials": 3,
-    "textureMemoryMB": 25,
+    "materials": 4,
+    "textureMemoryMB": 26,
     "downloadMB": 9
   }
 }

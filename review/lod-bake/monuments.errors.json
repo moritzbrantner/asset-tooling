@@ -1,0 +1,452 @@
+[
+ {
+  "key": "monuments.kit.obelisk",
+  "level": "lod2",
+  "distance": 720,
+  "scales": {
+   "1": {
+    "pixels": 10,
+    "before": 1.35,
+    "after": 1.24,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 18,
+    "before": 2.6,
+    "after": 1.89,
+    "silhouette": 0.961
+   },
+   "4": {
+    "pixels": 34,
+    "before": 4.03,
+    "after": 2.89,
+    "silhouette": 0.965
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.obelisk",
+  "level": "lod3",
+  "distance": 1600,
+  "scales": {
+   "1": {
+    "pixels": 8,
+    "before": 2.06,
+    "after": 1.39,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 10,
+    "before": 3.78,
+    "after": 2.31,
+    "silhouette": 1.0
+   },
+   "4": {
+    "pixels": 17,
+    "before": 5.54,
+    "after": 3.35,
+    "silhouette": 0.953
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.broken-column",
+  "level": "lod2",
+  "distance": 704,
+  "scales": {
+   "1": {
+    "pixels": 9,
+    "before": 2.43,
+    "after": 1.87,
+    "silhouette": 0.952
+   },
+   "2": {
+    "pixels": 15,
+    "before": 4.32,
+    "after": 3.2,
+    "silhouette": 0.85
+   },
+   "4": {
+    "pixels": 28,
+    "before": 6.2,
+    "after": 4.29,
+    "silhouette": 0.985
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.broken-column",
+  "level": "lod3",
+  "distance": 1564,
+  "scales": {
+   "1": {
+    "pixels": 8,
+    "before": 1.78,
+    "after": 1.53,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 8,
+    "before": 2.53,
+    "after": 1.9,
+    "silhouette": 1.0
+   },
+   "4": {
+    "pixels": 14,
+    "before": 4.03,
+    "after": 2.94,
+    "silhouette": 0.986
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.column-drum",
+  "level": "lod2",
+  "distance": 180,
+  "scales": {
+   "1": {
+    "pixels": 11,
+    "before": 2.9,
+    "after": 1.93,
+    "silhouette": 0.982
+   },
+   "2": {
+    "pixels": 19,
+    "before": 4.76,
+    "after": 2.69,
+    "silhouette": 0.977
+   },
+   "4": {
+    "pixels": 35,
+    "before": 7.48,
+    "after": 4.19,
+    "silhouette": 0.974
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.column-drum",
+  "level": "lod3",
+  "distance": 400,
+  "scales": {
+   "1": {
+    "pixels": 8,
+    "before": 2.13,
+    "after": 1.83,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 10,
+    "before": 3.92,
+    "after": 3.0,
+    "silhouette": 0.958
+   },
+   "4": {
+    "pixels": 17,
+    "before": 6.82,
+    "after": 5.64,
+    "silhouette": 0.982
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.urn",
+  "level": "lod2",
+  "distance": 394,
+  "scales": {
+   "1": {
+    "pixels": 9,
+    "before": 1.99,
+    "after": 1.14,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 15,
+    "before": 3.24,
+    "after": 1.75,
+    "silhouette": 1.0
+   },
+   "4": {
+    "pixels": 27,
+    "before": 5.02,
+    "after": 2.36,
+    "silhouette": 0.979
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.urn",
+  "level": "lod3",
+  "distance": 876,
+  "scales": {
+   "1": {
+    "pixels": 8,
+    "before": 1.46,
+    "after": 1.32,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 8,
+    "before": 1.89,
+    "after": 1.33,
+    "silhouette": 0.958
+   },
+   "4": {
+    "pixels": 14,
+    "before": 3.32,
+    "after": 1.91,
+    "silhouette": 0.952
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.statue",
+  "level": "lod2",
+  "distance": 544,
+  "scales": {
+   "1": {
+    "pixels": 9,
+    "before": 1.31,
+    "after": 1.11,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 15,
+    "before": 2.95,
+    "after": 1.97,
+    "silhouette": 0.988
+   },
+   "4": {
+    "pixels": 28,
+    "before": 4.61,
+    "after": 2.81,
+    "silhouette": 0.988
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.statue",
+  "level": "lod3",
+  "distance": 1210,
+  "scales": {
+   "1": {
+    "pixels": 8,
+    "before": 1.21,
+    "after": 0.97,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 8,
+    "before": 1.55,
+    "after": 1.22,
+    "silhouette": 1.0
+   },
+   "4": {
+    "pixels": 14,
+    "before": 2.43,
+    "after": 2.02,
+    "silhouette": 0.987
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.memorial-wall",
+  "level": "lod2",
+  "distance": 720,
+  "scales": {
+   "1": {
+    "pixels": 9,
+    "before": 2.42,
+    "after": 2.16,
+    "silhouette": 0.976
+   },
+   "2": {
+    "pixels": 16,
+    "before": 3.95,
+    "after": 2.49,
+    "silhouette": 0.994
+   },
+   "4": {
+    "pixels": 30,
+    "before": 6.38,
+    "after": 3.99,
+    "silhouette": 0.99
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.memorial-wall",
+  "level": "lod3",
+  "distance": 1600,
+  "scales": {
+   "1": {
+    "pixels": 8,
+    "before": 1.18,
+    "after": 0.91,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 9,
+    "before": 2.15,
+    "after": 1.61,
+    "silhouette": 1.0
+   },
+   "4": {
+    "pixels": 15,
+    "before": 4.3,
+    "after": 2.66,
+    "silhouette": 0.986
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.mausoleum-sealed",
+  "level": "lod2",
+  "distance": 720,
+  "scales": {
+   "1": {
+    "pixels": 15,
+    "before": 4.16,
+    "after": 3.34,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 28,
+    "before": 5.68,
+    "after": 4.99,
+    "silhouette": 0.997
+   },
+   "4": {
+    "pixels": 54,
+    "before": 7.95,
+    "after": 7.32,
+    "silhouette": 0.982
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.mausoleum-sealed",
+  "level": "lod3",
+  "distance": 1600,
+  "scales": {
+   "1": {
+    "pixels": 8,
+    "before": 2.7,
+    "after": 2.64,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 14,
+    "before": 5.51,
+    "after": 5.14,
+    "silhouette": 0.975
+   },
+   "4": {
+    "pixels": 26,
+    "before": 7.91,
+    "after": 8.01,
+    "silhouette": 0.979
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.mausoleum-walk-in",
+  "level": "lod2",
+  "distance": 720,
+  "scales": {
+   "1": {
+    "pixels": 18,
+    "before": 4.8,
+    "after": 3.03,
+    "silhouette": 0.989
+   },
+   "2": {
+    "pixels": 34,
+    "before": 6.44,
+    "after": 4.7,
+    "silhouette": 0.994
+   },
+   "4": {
+    "pixels": 65,
+    "before": 8.03,
+    "after": 6.77,
+    "silhouette": 0.984
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.mausoleum-walk-in",
+  "level": "lod3",
+  "distance": 1600,
+  "scales": {
+   "1": {
+    "pixels": 10,
+    "before": 2.97,
+    "after": 2.61,
+    "silhouette": 1.0
+   },
+   "2": {
+    "pixels": 17,
+    "before": 4.45,
+    "after": 4.76,
+    "silhouette": 1.0
+   },
+   "4": {
+    "pixels": 31,
+    "before": 6.27,
+    "after": 6.92,
+    "silhouette": 0.985
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.mausoleum-walk-in-roof",
+  "level": "lod2",
+  "distance": 720,
+  "scales": {
+   "1": {
+    "pixels": 16,
+    "before": 3.71,
+    "after": 3.16,
+    "silhouette": 0.988
+   },
+   "2": {
+    "pixels": 29,
+    "before": 6.02,
+    "after": 5.32,
+    "silhouette": 0.977
+   },
+   "4": {
+    "pixels": 56,
+    "before": 9.12,
+    "after": 7.97,
+    "silhouette": 0.975
+   }
+  }
+ },
+ {
+  "key": "monuments.kit.mausoleum-walk-in-roof",
+  "level": "lod3",
+  "distance": 1600,
+  "scales": {
+   "1": {
+    "pixels": 9,
+    "before": 1.73,
+    "after": 3.15,
+    "silhouette": 0.933
+   },
+   "2": {
+    "pixels": 15,
+    "before": 3.87,
+    "after": 4.74,
+    "silhouette": 0.967
+   },
+   "4": {
+    "pixels": 27,
+    "before": 6.11,
+    "after": 7.86,
+    "silhouette": 0.978
+   }
+  }
+ }
+]

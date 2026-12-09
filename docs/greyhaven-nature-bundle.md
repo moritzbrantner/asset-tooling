@@ -130,8 +130,8 @@ The descriptor has one top-level `lodSelection` block, and each asset entry carr
 
 | Member | `lod0` | `lod1` | `lod2` | `lod3` | `impostor` | Ends (m, 60°, high tier) |
 | --- | --- | --- | --- | --- | --- | --- |
-| broadleaf | 7,217 | 2,708 (37.5 %) | 785 (10.9 %) | 317 (4.4 %) | 16 | 90, 300, 450, 650 |
-| conifer | 7,115 | 2,690 (37.8 %) | 720 (10.1 %) | 272 (3.8 %) | 16 | 90, 300, 450, 650 |
+| broadleaf | 7,217 | 2,708 (37.5 %) | 953 (13.2 %), `cards` ([#999](#leaf-card-level)) | 317 (4.4 %) | 16 | 90, 300, 450, 650 |
+| conifer | 7,115 | 2,690 (37.8 %) | 1,005 (14.1 %), `cards` ([#999](#leaf-card-level)) | 272 (3.8 %) | 16 | 90, 300, 450, 650 |
 | each rock | 2,000 | 700 (35 %) | 200 (10 %) | 80 (4 %) | — | 60, 180, 360 |
 | each bush | 564–670 | 268–292 (44–48 %) | 120 (18–21 %) | 48 (7–9 %) | 16 | 60, 180, 240, 320 |
 
@@ -139,6 +139,20 @@ The descriptor has one top-level `lodSelection` block, and each asset entry carr
 - **`impostor`** is [`lod_impostor.py`](../adapters/blender/lod_impostor.py) (`NATURE_IMPOSTORS`): four crossed, two-sided planes (16 triangles) showing LOD0 from four directions in a 2×2 atlas, 512 px for the trees and 256 px for the bushes, with one cut-out `Impostor` material. The atlas is albedo (texture times `COLOR_0`), so the game lights it like everything else. Rocks have none: they are solid and their `lod3` is already 80 triangles.
 - **Silhouettes** against LOD0 at each switch (largest tier pixel size, at least 24 px): trees 0.85–0.91 (conifer `lod2`/`lod3` 0.75), bushes 0.69–0.90, rocks 0.93–0.995. Every chain passes `checkLodChain`, and the build fails if one doesn't.
 - **Cost.** The kit has 9 materials (the `Impostor` material is new), about 18.2 MiB of GPU textures and a 9.4 MiB download; the tar grew from 9.4 MB to 10.1 MB (decimal).
+
+### Leaf-card level
+
+mmorpg's frame study ([its recommendation 4](https://github.com/moenarch-games/mmorpg/blob/main/docs/reviews/frame-budget/README.md)) found the trees' `lod1` (about 2,700 triangles) drawn down to about 54 px, because the next level, the card-free shell, reads visibly worse. [#999](https://github.com/moritzbrantner/asset-tooling/issues/999) adds a leaf-card level of about 1,000 triangles between them, variant `cards`, which is now each tree's `lod2` in `lodChain`:
+
+| Tree | `lod0` | `lod1` | `lod2` (`cards`) | `lod3` | `impostor` | Silhouette at each switch (IoU) |
+| --- | --- | --- | --- | --- | --- | --- |
+| broadleaf | 7,217 | 2,708 | 953 (13.2 %): 288 cards, a 200-triangle core, 177 bark | 317 | 16 | 0.91, 0.91 (the shell: 0.85), 0.86, 0.90 |
+| conifer | 7,115 | 2,690 | 1,005 (14.1 %): 318 sprigs, a 250-triangle core, 119 bark | 272 | 16 | 0.88, 0.80 (the shell: 0.76), 0.75, 0.87 |
+
+- **What it is.** `nature_lod.py`'s `cards` method (`NATURE_TREE_CARDS_RECIPES`): `lod1`'s thinning with a smaller `keep` (broadleaf 25 %, conifer 11 %) and the same seed, so its cards are a subset of `lod1`'s, each grown by `grow / sqrt(keep)` to keep the coverage; the core decimated to `coreTriangles`; the bark the core hides removed and the rest decimated. It keeps the foliage style ([mmorpg `docs/ART_DIRECTION.md`](https://github.com/moenarch-games/mmorpg/blob/main/docs/ART_DIRECTION.md), "Foliage style"): the same painted leaf-cluster and sprig cards, alpha `MASK`, with their bent normals and `COLOR_0`, over a dark core. Like `lod0` and `lod1` it carries no `COLOR_1`; the nature trees' wind comes from their height (mmorpg `foliage::plant_wind`), not the old-growth kit's weights. Fewer, larger cards also mean less overdraw.
+- **Chain.** `lod0`, `lod1`, `cards`, `lod3`, `impostor`, ending at the same 90, 300, 450 and 650 m. The shell drops out of the chain (after a 1,000-triangle level, the policy's halving rule leaves no room for a 720–785-triangle one), but still ships as variant `lod2` and stays in `lods`, so the meshes of `default`, `lod1`, `lod2`, `lod3` and `impostor` and the `lods` and `lodSelection` metadata are byte-identical to the build before (the impostor atlases are Cycles renders of the unchanged `default`). Bushes and rocks are unchanged.
+- **Switch.** The level holds up at about 0.12 screen size (about 83 m for the broadleaf and 79 m for the conifer at 60°, 130 px at 1080p), where `lod1` can hand over instead of at 0.05: mmorpg adopts it by setting `nature::TREE_MIN_SCREEN_SIZES` to `[0.35, 0.12]`, its trees then draw `cards` down to the chain's `lod2` end (about 23 px) and `lod3` after.
+- **Review.** [`review/greyhaven-nature/cards-999.jpg`](../review/greyhaven-nature/cards-999.jpg): each tree's `lod0`, old chain and new chain at 40 m, at the 83 m switch and at 200 m, at the pixel size a 60° 1080p camera gives them. At 83 m and 200 m the card level keeps the crown's leaf speckle, colour and outline where the shell was a smooth, lighter mass; the conifer's sprigs are larger and its lowest tier a little wider.
 
 ### Review: popping
 

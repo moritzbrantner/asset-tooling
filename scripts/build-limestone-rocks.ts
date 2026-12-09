@@ -10,10 +10,17 @@ export const LIMESTONE_PARTS = ["outcrop-1", "outcrop-2", "ledge", "block-1", "b
 export type LimestonePart = (typeof LIMESTONE_PARTS)[number];
 /** Where LOD0 and lod1 end, in metres at the reference FOV, for every piece. */
 export const LIMESTONE_LOD_DISTANCES = [60, 180] as const;
+/**
+ * The kit LOD policy's chain (#960, #1000) on the outcrops and the ledge, which LOD0 brings within the rock budget: lod1
+ * to lod3 at 48, 23.5 and 11.5 % of LOD0, ending at 60, 180 and 300 m, where lod3 still keeps 0.9 of the silhouette with
+ * the rubble round the foot thinned out. The blocks and scree keep their two levels: their small stones lose too much
+ * silhouette below lod2.
+ */
+export const LIMESTONE_LOD_CHAIN = { ratios: [0.48, 0.235, 0.115], distances: [60, 180, 300], parts: ["outcrop-1", "outcrop-2", "ledge"] } as const satisfies BakedRockKit<LimestonePart>["lodChain"];
 export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
   release: "limestone-rocks", tarName: "limestone-rocks.kit.tar", keyPrefix: "limestone-rocks.kit", material: "limestone-rock",
   descriptorSchema: "limestone-rocks-descriptor-v1", descriptorAttachment: "limestone-rocks-descriptor", parts: LIMESTONE_PARTS,
-  recipe: "adapters/blender/limestone_rocks.py", recipeInputs: { outcrop: "adapters/blender/cliff_outcrop.py" },
+  recipe: "adapters/blender/limestone_rocks.py", recipeInputs: { outcrop: "adapters/blender/cliff_outcrop.py", grade: "adapters/blender/stone_grade.py" },
   // The terrain's own scans, so the rock's foot and crown match the ground around it.
   sources: {
     rockColour: "poly-haven.rock-face-03-diff-2k-jpg",
@@ -22,7 +29,7 @@ export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
     gravelColour: "poly-haven.rocks-ground-02-diff-2k-jpg",
     mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
   },
-  lodDistances: LIMESTONE_LOD_DISTANCES,
+  lodDistances: LIMESTONE_LOD_DISTANCES, lodChain: LIMESTONE_LOD_CHAIN,
   surface: { recipe: "adapters/blender/limestone_rock_surface.py", release: "limestone-rocks-layered", tarName: "limestone-rocks-layered.kit.tar", material: "limestone-rock-layered" },
   placement: "Each rock's foot runs `bury` metres below y = 0 so it meets uneven ground. Scree lies loose on any terrain and declares `collision: \"none\"`; every other piece carries `collisionMesh`, a closed outward-wound triangle mesh that leaves the soft apron out.",
 };
@@ -31,10 +38,10 @@ export const LIMESTONE_MATERIAL = LIMESTONE_KIT.material;
 export const LIMESTONE_DESCRIPTOR_ATTACHMENT = LIMESTONE_KIT.descriptorAttachment;
 export const limestoneKey = (part: LimestonePart) => bakedRockKey(LIMESTONE_KIT, part);
 
-export function createLimestoneSpec({ part, scriptSha256, outcropSha256, inputSha256, blenderVersion }: {
-  part: LimestonePart; scriptSha256: string; outcropSha256: string; inputSha256: Record<string, string>; blenderVersion: string;
+export function createLimestoneSpec({ part, scriptSha256, outcropSha256, gradeSha256, inputSha256, blenderVersion }: {
+  part: LimestonePart; scriptSha256: string; outcropSha256: string; gradeSha256: string; inputSha256: Record<string, string>; blenderVersion: string;
 }) {
-  return createBakedRockSpec(LIMESTONE_KIT, { part, recipeSha256: { script: scriptSha256, outcrop: outcropSha256 }, inputSha256, blenderVersion });
+  return createBakedRockSpec(LIMESTONE_KIT, { part, recipeSha256: { script: scriptSha256, outcrop: outcropSha256, grade: gradeSha256 }, inputSha256, blenderVersion });
 }
 
 export const buildLimestoneRocks = (options: { outDir: string; surface?: RockSurface; log?: (line: string) => void }) => buildBakedRockKit(LIMESTONE_KIT, options);

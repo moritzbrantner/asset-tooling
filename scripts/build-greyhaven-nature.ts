@@ -122,6 +122,16 @@ export const NATURE_LOD3_RECIPES = {
   rock: { method: "decimate", ratio: 0.04 },
   bush: { ...NATURE_LOD_RECIPES.bush[1], hullTriangles: 48 },
 } as const;
+/**
+ * The trees' leaf-card level between lod1 and the far shells (#999): nature_lod.py's `cards`, about 1,000 triangles of
+ * fewer, larger cards (a subset of lod1's, by the same seed) over a reduced core. It is the chain's `lod2` for the
+ * trees; the card-free shell stays variant `lod2` in the descriptor's `lods` for consumers that read those.
+ */
+export const NATURE_TREE_CARDS_VARIANT = "cards";
+export const NATURE_TREE_CARDS_RECIPES = {
+  broadleaf: { ...TREE_LOD1, method: "cards", keep: 0.25, grow: 0.9, coreTriangles: 200, barkRatio: 0.08 },
+  conifer: { ...TREE_LOD1, method: "cards", keep: 0.11, grow: 0.8, coreTriangles: 250, barkRatio: 0.15 },
+} as const;
 /** adapters/blender/lod_impostor.py arguments: four crossed planes, a 2 x 2 atlas of `cell` px views. */
 export const NATURE_IMPOSTORS = {
   tree: { planes: 4, cell: 256, samples: 16, dilate: 8, crown: 0.6, material: "Impostor" },
@@ -255,6 +265,19 @@ export async function buildGreyhavenNature(outDir: string, log: (message: string
     }
     // #960: lod3 from the same recipe, and an impostor for the vegetation, both from the placed, resized LOD0.
     const extra = [];
+    // #999: the trees' leaf-card level takes the chain's lod2 place from the card-free shell.
+    const chainLods = lods.map((lod, index) => ({ level: (["lod1", "lod2"] as const)[index]!, ...lod }));
+    if (entry.family === "tree") {
+      const variant = NATURE_TREE_CARDS_VARIANT;
+      const cards = await runRecipe(entry.key, "nature_lod.py", `${entry.shape}-${variant}`, `${variant}.glb`,
+        { schemaVersion: 1, ...NATURE_TREE_CARDS_RECIPES[entry.shape as "broadleaf" | "conifer"] }, {}, asset);
+      const resized = single(await executeGltfTextureResizeOperation(root, {
+        inputs: { source: cards.asset }, parameters: { ...lodTexturePolicy(entry.family, 1), policy: POLICY },
+      }));
+      const level = { level: "lod2" as const, variant, asset: resized, triangles: await trianglesOf(resized), provenance: { recipe: "adapters/blender/nature_lod.py", lod: cards } };
+      extra.push(level);
+      chainLods[1] = level;
+    }
     const lod3 = await runRecipe(entry.key, "nature_lod.py", `${entry.shape}-lod3`, "lod3.glb",
       { schemaVersion: 1, ...NATURE_LOD3_RECIPES[entry.family === "tree" ? entry.shape as "broadleaf" | "conifer" : entry.family] }, {}, asset);
     const lod3Resized = single(await executeGltfTextureResizeOperation(root, {
@@ -267,7 +290,7 @@ export async function buildGreyhavenNature(outDir: string, log: (message: string
       extra.push({ level: "impostor" as const, variant: "impostor", asset: impostor.asset, triangles: await trianglesOf(impostor.asset), provenance: { recipe: "adapters/blender/lod_impostor.py", lod: impostor } });
     }
     const levels = [{ level: "lod0" as const, variant: "default", asset, triangles: await trianglesOf(asset) },
-      ...lods.map((lod, index) => ({ level: (["lod1", "lod2"] as const)[index]!, ...lod })), ...extra];
+      ...chainLods, ...extra.filter((level) => level.level !== "lod2")];
     const distances: readonly number[] = NATURE_CHAIN_DISTANCES[entry.family];
     const unmeasured = lodChain({
       bounds, coverage: entry.family === "rock" ? "solid" : "cutout",

@@ -95,6 +95,29 @@ test("the check names each way a chain misses the policy", () => {
   assert.match(problems(rigged), /a skinned piece has no impostor/);
 });
 
+/** A humanoid piece's chain (#1002): lod1-lod4 and a skinned proxy, measured well where drawn. */
+function figurePiece(triangles: number[]): LodChain {
+  const names = ["lod0", "lod1", "lod2", "lod3", "lod4", "impostor"] as const;
+  const chain = lodChain({
+    bounds: { min: [-0.75, 0.15, -0.77], max: [0.75, 1.65, 0.73] }, coverage: "solid", rig: { joints: 65, sockets: [], clips: [] },
+    levels: names.map((level, index) => ({ level, variant: index ? "male.lods" : "male", triangles: triangles[index]!, distance: [4, 8, 16, 32, 64][index] ?? null })),
+  });
+  return { ...chain, levels: chain.levels.map((level, index) => (index && level.triangles ? { ...level, silhouette: { iou: 0.95, pixels: silhouettePixels(chain, index) } } : level)) };
+}
+
+test("a skinned piece may end in lod4 and a skinned proxy, and a dropped piece's far levels are empty", () => {
+  const problems = (chain: LodChain, options?: Parameters<typeof checkLodChain>[1]) => checkLodChain(chain, options).join("\n");
+  assert.deepEqual(checkLodChain(figurePiece([6000, 2900, 1400, 560, 150, 37]), { impostor: "skinned-proxy" }), []);
+  assert.deepEqual(conforms(schema.$defs.chain, figurePiece([6000, 2900, 1400, 560, 150, 37])), []);
+  assert.deepEqual(checkLodChain(figurePiece([3600, 1780, 870, 290, 0, 0]), { impostor: "skinned-proxy" }), [], "a belt or bracer dropped from lod4 on");
+  assert.match(problems(figurePiece([6000, 2900, 1400, 560, 150, 37])), /a skinned piece has no impostor/);
+  assert.match(problems(figurePiece([6000, 2900, 1400, 560, 150, 90]), { impostor: "skinned-proxy" }), /impostor: 90 triangles, more than half of lod4's 150/);
+  assert.match(problems(figurePiece([6000, 2900, 1400, 560, 0, 37]), { impostor: "skinned-proxy" }), /lod4: a level after an empty one is empty too/);
+  assert.match(problems(figurePiece([6000, 2900, 1400, 0, 0, 0]), { impostor: "skinned-proxy" }), /lod3: only a skinned piece's lod4 or impostor may be empty/);
+  assert.match(problems(figurePiece([6000, 2900, 1400, 560, 6, 2]), { impostor: "skinned-proxy" }), /lod4: 6 triangles are 0.1 % of lod0, outside 0.2–6.25 %/);
+  assert.match(problems({ ...tree(), rig: undefined }, { impostor: "skinned-proxy" }), /a skinned proxy needs the piece's rig/);
+});
+
 test("the document check compares triangles, COLOR_0 and a skinned piece's joints, sockets and clips with the chain", () => {
   const level = (triangles: number, { joints = 2, socket = true, clip = true, colour = true } = {}) => {
     const document = new Document();

@@ -142,7 +142,7 @@ async function main() {
     return;
   }
   const blender = process.env.ASSET_TOOLING_BLENDER;
-  if (!blender) throw new Error("set ASSET_TOOLING_BLENDER to the pinned Blender (mise run setup:blender)");
+  if (!blender) throw new Error("set ASSET_TOOLING_BLENDER to a Blender executable");
 
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });

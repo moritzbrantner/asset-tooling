@@ -3,6 +3,20 @@
 // <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/monuments.kit.tar. The steps are in scripts/baked-rock-kit.ts.
 import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, runBakedRockKitCli, type BakedRockKit } from "./baked-rock-kit.ts";
+import { GREYHAVEN_MOSS, RUIN_MOSS_MASK, type KitSurfaceDetailSpec } from "../src/surface-detail.ts";
+
+/**
+ * Shader surface detail (#1007, docs/surface-detail.md): dressed-stone detail on every page, and moss by COLOR_0's alpha
+ * (ground and patches), since the Wolfrun ruins (mmorpg #1693) are overgrown. The ruins' broken pieces read rougher.
+ */
+export const MONUMENT_SURFACE_DETAIL: KitSurfaceDetailSpec = {
+  seed: "monuments",
+  materials: {
+    monument: { map: "stone-coursed", moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
+    "monument-ruin": { map: "stone-coursed", strength: 0.85, moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
+    "monument-hall": { map: "stone-coursed", moss: { fields: GREYHAVEN_MOSS, mask: RUIN_MOSS_MASK } },
+  },
+};
 
 /** In the order of the recipe's table, which the atlas's numbered inputs follow. */
 export const MONUMENT_PARTS = ["obelisk", "broken-column", "column-drum", "urn", "statue", "memorial-wall", "mausoleum-sealed", "mausoleum-walk-in", "mausoleum-walk-in-roof"] as const;
@@ -10,6 +24,11 @@ export type MonumentPart = (typeof MONUMENT_PARTS)[number];
 export const MONUMENT_LOD_DISTANCES = [60, 180] as const;
 /** The kit LOD policy (#960): lod1, lod2 and lod3 at 40, 18 and 8 % of LOD0, and where LOD0, lod1 and lod2 end in each piece's `lodChain`. */
 export const MONUMENT_LOD_CHAIN = { ratios: [0.4, 0.18, 0.08], distances: [60, 180, 400] } as const;
+/**
+ * Full detail baked onto the far hulls (#1024, docs/levels-of-detail.md#baked-levels): each piece's lod2 and lod3 also
+ * ship as `lod2.baked` and `lod3.baked`, baked from the piece's sculpt as LOD0 is, every one on the `monument-baked` page.
+ */
+export const MONUMENT_LOD_BAKE = { material: "monument-baked", levels: { lod2: 128, lod3: 64 }, source: "sculpt" } as const;
 /** The gravestones' stone: the same scans, and its helpers through the recipe's `gravestones` input. */
 export const MONUMENT_KIT: BakedRockKit<MonumentPart> = {
   release: "monuments", tarName: "monuments.kit.tar", keyPrefix: "monuments.kit", material: "monument",
@@ -22,6 +41,8 @@ export const MONUMENT_KIT: BakedRockKit<MonumentPart> = {
     mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
   },
   lodDistances: MONUMENT_LOD_DISTANCES, scaleLodDistances: true, lodChain: MONUMENT_LOD_CHAIN, ownLevels: true,
+  lodBake: MONUMENT_LOD_BAKE,
+  surfaceDetail: MONUMENT_SURFACE_DETAIL,
   placement: "Fronts face +Z. Solid pieces carry `collisionProxies` boxes; `floor` boxes are walkable steps. mausoleum-walk-in and mausoleum-walk-in-roof share one frame, so place them with the same transform; `interior` on the walk-in names the roof piece and gives the room's volume, for a game that hides the roof while a character is inside.",
 };
 /** The atlas pages' materials (the recipe's `PAGES`): the sealed tomb, the ruins' column, statue, wall and obelisk, the rest. */

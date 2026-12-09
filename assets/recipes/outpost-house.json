@@ -1,0 +1,236 @@
+{
+  "schema": "outpost-house-recipe-v1",
+  "family": "outpost-house",
+  "label": "Greyhaven Outpost houses",
+  "description": "Timber-framed houses over the Outpost kit's authored modules (asset-tooling#1004, docs/outpost-house-recipe.md): a structural plan (footprint, roofline, elevations, chimney) and a material set (roofing, wear, palette), each a component of its own, so an edit to one keeps the other's results.",
+  "version": 1,
+  "kit": {
+    "release": "outpost-kit",
+    "recipe": "adapters/blender/outpost.py",
+    "geometry": "assets/authored/outpost-kit.blend"
+  },
+  "seedGroups": [
+    {
+      "id": "layout",
+      "label": "Window layout",
+      "help": "Where the windows of a wall given as a count go (a balanced arrangement when one exists). Each wall draws its own sub-seed, so a reseed moves only counted walls' windows and never an explicit wall's.",
+      "components": ["plan"],
+      "default": 0
+    }
+  ],
+  "parameters": [
+    {
+      "key": "roofline",
+      "label": "Roofline",
+      "kind": "choice",
+      "options": ["eaves-front", "gable-front"],
+      "default": "eaves-front",
+      "component": "plan",
+      "help": "eaves-front: the ridge runs along the front, which is an eave wall (the Outpost house). gable-front: the ridge runs back from the front, which is a gable wall under the roof's triangle (the smithy)."
+    },
+    {
+      "key": "length",
+      "label": "Length along the ridge",
+      "kind": "number",
+      "min": 6,
+      "max": 12,
+      "step": 1,
+      "unit": "m",
+      "default": 8,
+      "component": "plan",
+      "help": "The eave walls' length: 2 m modules with a 1 m half where it is odd; the roof's 2 m sections with a 1 m half. A 7 m span needs an even length."
+    },
+    {
+      "key": "span",
+      "label": "Span",
+      "kind": "number",
+      "min": 6,
+      "max": 7,
+      "step": 1,
+      "unit": "m",
+      "default": 6,
+      "component": "plan",
+      "help": "The gable walls' width: 6 m takes the kit's gable and roof, 7 m its wide gable and roof (ridge 5.81 m instead of 5.52 m)."
+    },
+    {
+      "key": "elevations.front",
+      "label": "Front wall",
+      "kind": "elevation",
+      "modules": ["wall", "wall-half", "wall-window", "wall-door"],
+      "maxWindows": 6,
+      "default": { "windows": 2, "door": true },
+      "component": "plan",
+      "help": "The front's modules, left to right as seen from outside, or a count of windows and the door that the layout seed places. The front has the house's one door."
+    },
+    {
+      "key": "elevations.back",
+      "label": "Back wall",
+      "kind": "elevation",
+      "modules": ["wall", "wall-half", "wall-window", "wall-hearth"],
+      "maxWindows": 6,
+      "default": { "windows": 2 },
+      "component": "plan",
+      "help": "The back's modules, left to right as seen from outside, or a count of windows the layout seed places."
+    },
+    {
+      "key": "elevations.left",
+      "label": "Left wall",
+      "kind": "elevation",
+      "modules": ["wall", "wall-half", "wall-window", "wall-hearth"],
+      "maxWindows": 6,
+      "default": { "windows": 1 },
+      "component": "plan",
+      "help": "The left side's modules (seen from outside), or a count of windows the layout seed places."
+    },
+    {
+      "key": "elevations.right",
+      "label": "Right wall",
+      "kind": "elevation",
+      "modules": ["wall", "wall-half", "wall-window", "wall-hearth"],
+      "maxWindows": 6,
+      "default": { "windows": 0 },
+      "component": "plan",
+      "help": "The right side's modules (seen from outside), or a count of windows the layout seed places."
+    },
+    {
+      "key": "chimney",
+      "label": "Chimney",
+      "kind": "choice",
+      "options": ["left", "right", "back"],
+      "default": "right",
+      "component": "plan",
+      "help": "The gable wall the outside stone chimney stands against: left or right on an eaves-front house, back on a gable-front one. Its wall keeps its middle 1.2 m free of openings; a wall-hearth there stands inside, centred before it."
+    },
+    {
+      "key": "doorway",
+      "label": "Doorway",
+      "kind": "choice",
+      "options": ["leaf", "open"],
+      "default": "leaf",
+      "component": "plan",
+      "help": "leaf: the plank door hangs closed in the doorway (a house nobody enters). open: no leaf, for a house the game lets players into."
+    },
+    {
+      "key": "partition",
+      "label": "Partition",
+      "kind": "number",
+      "min": -3,
+      "max": 3,
+      "step": 1,
+      "unit": "m",
+      "nullable": true,
+      "default": null,
+      "component": "plan",
+      "help": "Where the inside partition-door crosses a 7 m wide house, along the ridge from the footprint's centre (towards the right gable, or the front of a gable-front house); null for none. It stands on a module joint of both eave walls and leaves rooms at least 3 m deep."
+    },
+    {
+      "key": "roof",
+      "label": "Roofing",
+      "kind": "choice",
+      "options": ["shingle", "slate"],
+      "default": "shingle",
+      "component": "materials",
+      "help": "The roof modules' covering: the kit's weathered grey-brown shingles or blue-grey slates."
+    },
+    {
+      "key": "wear",
+      "label": "Wear",
+      "kind": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 0,
+      "component": "materials",
+      "help": "The kit's baked wear: grime and rain streaks, plaster fallen to wattle and daub, greyed timber, moss and missing roof units. Textures only: the geometry is the same at every wear."
+    },
+    {
+      "key": "palette.plaster",
+      "label": "Plaster",
+      "kind": "colour",
+      "default": "#ffffff",
+      "component": "materials",
+      "help": "The lime plaster's base-colour factor (sRGB) over the kit's plaster: white keeps it, a warm tint washes it."
+    },
+    {
+      "key": "palette.timber",
+      "label": "Timber frame",
+      "kind": "colour",
+      "default": "#9e8f85",
+      "component": "materials",
+      "help": "The frame's base-colour factor (sRGB) over the kit's wood: the default is the kit's own factor (0.62, 0.56, 0.52), rounded to 8 bits."
+    },
+    {
+      "key": "palette.planks",
+      "label": "Planks (door, shutters)",
+      "kind": "colour",
+      "default": "#ffffff",
+      "component": "materials",
+      "help": "The planks' base-colour factor (sRGB) over the kit's wood: the door leaf, the shutters, the gable louvres and the roof's boards. White keeps the bare wood; a colour paints them."
+    }
+  ],
+  "variants": {
+    "long-house": {
+      "label": "Long house",
+      "description": "A 10 x 6 m house with its eave to the street: an off-centre door between three windows on a regular rhythm, a slate roof, the chimney on the right gable before a solid wall. Painted green shutters, lightly weathered.",
+      "params": {
+        "roofline": "eaves-front",
+        "length": 10,
+        "span": 6,
+        "elevations.front": ["wall-window", "wall-half", "wall-window", "wall-door", "wall-half", "wall-window"],
+        "elevations.back": { "windows": 3 },
+        "elevations.left": ["wall", "wall-window", "wall"],
+        "elevations.right": ["wall", "wall", "wall"],
+        "chimney": "right",
+        "doorway": "leaf",
+        "roof": "slate",
+        "wear": 0.25,
+        "palette.plaster": "#f4eddf",
+        "palette.timber": "#8a786b",
+        "palette.planks": "#7d9474"
+      },
+      "seeds": { "layout": 7 }
+    },
+    "gable-house": {
+      "label": "Gable house",
+      "description": "A 6 x 9 m townhouse with its gable to the street: the door between two windows under the roof's triangle, counted windows down both eave walls, the chimney on the back gable. A weathered shingle roof, ochre-washed plaster and oxblood shutters.",
+      "params": {
+        "roofline": "gable-front",
+        "length": 9,
+        "span": 6,
+        "elevations.front": ["wall-window", "wall-door", "wall-window"],
+        "elevations.back": ["wall", "wall", "wall"],
+        "elevations.left": { "windows": 2 },
+        "elevations.right": { "windows": 2 },
+        "chimney": "back",
+        "doorway": "leaf",
+        "roof": "shingle",
+        "wear": 0.5,
+        "palette.plaster": "#ead9b5",
+        "palette.timber": "#7b6a5e",
+        "palette.planks": "#9a5546"
+      },
+      "seeds": { "layout": 3 }
+    },
+    "hall-house": {
+      "label": "Hall house",
+      "description": "A 10 x 7 m two-room hall house under the wide roof: an open doorway (players may enter) into the 7 m hall with the hearth inside the left gable before the chimney, a partition 2 m right of the centre before a 3 m chamber, windows both sides. A slate roof, pale lime plaster and blue-grey shutters.",
+      "params": {
+        "roofline": "eaves-front",
+        "length": 10,
+        "span": 7,
+        "elevations.front": ["wall-half", "wall-window", "wall-door", "wall-window", "wall-window", "wall-half"],
+        "elevations.back": ["wall-half", "wall-window", "wall", "wall", "wall-window", "wall-half"],
+        "elevations.left": ["wall", "wall-hearth", "wall"],
+        "elevations.right": ["wall", "wall-half", "wall-window", "wall"],
+        "chimney": "left",
+        "doorway": "open",
+        "partition": 2,
+        "roof": "slate",
+        "wear": 0,
+        "palette.plaster": "#faf6ec",
+        "palette.timber": "#9e8f85",
+        "palette.planks": "#6f7f8c"
+      }
+    }
+  }
+}

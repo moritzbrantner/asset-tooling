@@ -3,7 +3,8 @@
 import { ARCHERY_PRESETS } from "./archery-recipes.js";
 import { WEAPON_PRESETS } from "./weapon-recipes.js";
 import { rideArguments } from "./mounts.js";
-import { readJointLimits } from "./humanoid-joint-limits.js";
+import { readJointLimits, type LimitOptions } from "./humanoid-joint-limits.js";
+import { TRUNK_CAPSULES } from "./combat-clip-checks.js";
 
 type Json = Record<string, any>;
 
@@ -187,6 +188,17 @@ export const RANGER_STRIKE_CLIPS = [
  */
 export const RANGER_HEAVY_CARRY_CLIPS = ["TwoHand_Run_Loop", "TwoHand_Sword_Run_Loop"] as const;
 /**
+ * #1062 (mmorpg#1802, arcade cleave): the Warden's sword strikes authored to the game's strike table by the strike recipe
+ * as a family of their own (`arc`, its own download): the chain `Sword_Arc_A` (diagonal forehand), `_B` (flat backhand)
+ * and `_Finisher` (overhead cleave), the running and jumping strikes and one directed cut per aim cell
+ * (`Sword_Arc_<High|Mid|Low>_<L|C|R>`, which record their `aim` as the sword family's slashes do). Each cuts in the
+ * direction the table declares, records its phases and planted feet, and starts and ends in the sword guard.
+ */
+export const RANGER_ARC_CLIPS = [
+  "Sword_Arc_A", "Sword_Arc_B", "Sword_Arc_Finisher", "Sword_Arc_Run", "Sword_Arc_Jump",
+  ...(["High", "Mid", "Low"] as const).flatMap((height) => (["L", "C", "R"] as const).map((side) => `Sword_Arc_${height}_${side}` as const)),
+] as const;
+/**
  * #737: the clips that meet the combat-animation standard (docs/combat-animation-standard.md); the Ranger build test
  * requires its checks to pass on each, between the keys too. Phase 2 (#738) adds every other attack as it is redone.
  */
@@ -199,6 +211,8 @@ export const RANGER_COMBAT_STANDARD_CLIPS: readonly string[] = [
   "Dagger_Stab_R", "Dagger_Slash_L", "Dagger_Sinister", "Dagger_Poison", "Dagger_Gouge",
   // #823: the heavy running strikes plant their striking stride deep and their feet hold still on the moving ground.
   "TwoHand_Run_Strike", "TwoHand_Axe_Run_Strike", "TwoHand_Sword_Run_Strike",
+  // #1062: the arcade-cleave sword strikes standing and jumping (the run is held to the clearance below).
+  ...RANGER_ARC_CLIPS.filter((name) => name !== "Sword_Arc_Run"),
 ];
 /**
  * mmorpg#804: strikes whose weapon passed through the torso in game, fixed without redoing them to the whole standard.
@@ -211,7 +225,7 @@ export const RANGER_COMBAT_STANDARD_CLIPS: readonly string[] = [
 export const RANGER_CLEARANCE_CLIPS: Readonly<Record<string, { footPlants?: Record<string, number[][]> }>> = {
   Sword_Cleave: { footPlants: { l: [[0, .9]], r: [[0, .9]] } },
   Sword_Run_Strike: {}, Spear_Run_Strike: {}, Mace_Run_Strike: {}, Staff_Run_Strike: {}, Dagger_Run_Strike: {},
-  Bow_Run_Strike: {},
+  Bow_Run_Strike: {}, Sword_Arc_Run: {},
 };
 /**
  * #711: hit reactions and deaths played on the victim (health-only rules, so purely presentation), full body and in
@@ -427,7 +441,7 @@ function nameOnly(id: string, script: string, clips: readonly string[], extra: (
 const pickKeys = (source: Json, keys: string[]) => Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]));
 const socketAt = (socket: ClipFamilyContext["socket"]) => (id: string) => { const { joint, translation, rotation } = socket(id); return { joint, translation, rotation }; };
 
-/** #918: the arms' joint limits the strike and crossbow recipes solve inside (assets/descriptors/humanoid.ranger.joint-limits.json). */
+/** #918: the arms' joint limits the strike, crossbow and (#988) ready recipes solve inside (assets/descriptors/humanoid.ranger.joint-limits.json). */
 export const ARM_LIMITED_JOINTS = ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r"] as const;
 function armLimits() {
   const table = readJointLimits();
@@ -706,43 +720,7 @@ export const RANGER_CLIP_FAMILIES: readonly ClipFamily[] = [
       };
     },
   },
-  {
-    id: "strike", script: "strike_clips.py", clips: [...RANGER_STRIKE_CLIPS, ...RANGER_REACT_CLIPS, ...RANGER_HEAVY_CARRY_CLIPS],
-    arguments: ({ socket }) => {
-      const at = socketAt(socket);
-      return {
-        schemaVersion: 1, clips: [...RANGER_STRIKE_CLIPS, ...RANGER_REACT_CLIPS, ...RANGER_HEAVY_CARRY_CLIPS],
-        sockets: {
-          weapon: at("hand_r.weapon"), offhand: at("hand_l.weapon"), shield: at("hand_l.shield"), staff: at("hand_r.staff"), staffLeft: at("hand_l.staff"),
-          bow: at("hand_l.bow"),
-        },
-        limits: armLimits(),
-      };
-    },
-    clip: (name, family) => {
-      // The standing strikes list their joints; the weapon, the contact's strike point, band and reach and the jump's
-      // hand-off go to the clip's `strike` object and the chain pose beside it. The contact is the authored strike.
-      // #711: a reaction's side, peak and fall go to its `react` object instead; it has no contact.
-      const { joints, source, secondaryPose, ...observed } = family.clips[name] as Json;
-      // #823: a great weapon's carry on the heavy run records the item, its stride, the ground speed and planted spans.
-      if (observed.carry) {
-        const fields = pickKeys(observed, ["groundSpeedMetersPerSecond", "footPlants"]);
-        return { authored: { recipe: family.recipe, clip: name, fps: family.fps, ...observed }, basedOn: source as string,
-          extra: { fields: { carry: { ...observed.carry, stride: observed.stride }, ...fields, secondaryPose } } };
-      }
-      if (observed.contactSeconds === undefined) {
-        const react = pickKeys(observed, ["hitSide", "peakSeconds", "landSeconds", "lies"]);
-        return { authored: { recipe: family.recipe, clip: name, fps: family.fps, ...observed }, basedOn: source as string, extra: { fields: { react, secondaryPose } } };
-      }
-      const strike = pickKeys(observed, ["weapon", "offhand", "strikeJoint", "contactSeconds", "tipAt", "band", "reachMeters", "landSeconds", "from", "to",
-        "windupEnd", "recoveryStart", "footPlants", "stride", "groundSpeedMetersPerSecond"]);
-      return {
-        ...(joints ? { keep: joints as string[] } : {}),
-        authored: { recipe: family.recipe, clip: name, fps: family.fps, ...observed }, basedOn: source as string,
-        extra: { fields: { strike, ...(secondaryPose ? { secondaryPose } : {}) }, contactSeconds: observed.contactSeconds as number },
-      };
-    },
-  },
+  strikeFamily("strike", [...RANGER_STRIKE_CLIPS, ...RANGER_REACT_CLIPS, ...RANGER_HEAVY_CARRY_CLIPS]),
   {
     id: "ready", script: "ready_clips.py", clips: RANGER_READY_CLIPS,
     arguments: ({ socket }) => {
@@ -753,6 +731,8 @@ export const RANGER_CLIP_FAMILIES: readonly ClipFamily[] = [
           weapon: at("hand_r.weapon"), offhand: at("hand_l.weapon"), shield: at("hand_l.shield"), staff: at("hand_r.staff"), staffLeft: at("hand_l.staff"),
           bow: at("hand_l.bow"), hipL: at("hip_l.stowed"), hipR: at("hip_r.stowed"), back: at("back.stowed"), backBow: at("back.bow.stowed"),
         },
+        // #988: the two-handed families solve their arms inside the limits, as the strikes do.
+        limits: armLimits(),
       };
     },
     clip: (name, family) => {
@@ -823,7 +803,61 @@ export const RANGER_CLIP_FAMILIES: readonly ClipFamily[] = [
       };
     },
   },
+  // #1062: the arcade-cleave sword strikes, a download of their own after every other family so no earlier clip moves.
+  strikeFamily("arc", RANGER_ARC_CLIPS),
 ];
+
+/** #1062: a directed arc's aim cell from its name (`Sword_Arc_<High|Mid|Low>_<L|C|R>`), as the sword family's slashes record it. */
+export function arcAim(name: string): { height: string; side: string } | undefined {
+  const match = /^Sword_Arc_(High|Mid|Low)_([LCR])$/.exec(name);
+  return match ? { height: match[1]!.toLowerCase(), side: { L: "left", C: "centre", R: "right" }[match[2] as "L" | "C" | "R"] } : undefined;
+}
+
+/**
+ * A family of adapters/blender/strike_clips.py's clips: the strikes (#709 onward), the reactions (#711), the heavy carries
+ * (#823) and (#1062) the arcade-cleave sword strikes, which are a family and a download of their own on the same recipe.
+ */
+function strikeFamily(id: "strike" | "arc", clips: readonly string[]): ClipFamily {
+  return {
+    id, script: "strike_clips.py", clips,
+    arguments: ({ socket }) => {
+      const at = socketAt(socket);
+      return {
+        schemaVersion: 1, clips: [...clips],
+        sockets: {
+          weapon: at("hand_r.weapon"), offhand: at("hand_l.weapon"), shield: at("hand_l.shield"), staff: at("hand_r.staff"), staffLeft: at("hand_l.staff"),
+          bow: at("hand_l.bow"),
+        },
+        limits: armLimits(),
+      };
+    },
+    clip: (name, family) => {
+      // The standing strikes list their joints; the weapon, the contact's strike point, band and reach and the jump's
+      // hand-off go to the clip's `strike` object and the chain pose beside it. The contact is the authored strike.
+      // #711: a reaction's side, peak and fall go to its `react` object instead; it has no contact.
+      const { joints, source, secondaryPose, ...observed } = family.clips[name] as Json;
+      // #823: a great weapon's carry on the heavy run records the item, its stride, the ground speed and planted spans.
+      if (observed.carry) {
+        const fields = pickKeys(observed, ["groundSpeedMetersPerSecond", "footPlants"]);
+        return { authored: { recipe: family.recipe, clip: name, fps: family.fps, ...observed }, basedOn: source as string,
+          extra: { fields: { carry: { ...observed.carry, stride: observed.stride }, ...fields, secondaryPose } } };
+      }
+      if (observed.contactSeconds === undefined) {
+        const react = pickKeys(observed, ["hitSide", "peakSeconds", "landSeconds", "lies"]);
+        return { authored: { recipe: family.recipe, clip: name, fps: family.fps, ...observed }, basedOn: source as string, extra: { fields: { react, secondaryPose } } };
+      }
+      const strike = pickKeys(observed, ["weapon", "offhand", "strikeJoint", "contactSeconds", "tipAt", "band", "reachMeters", "landSeconds", "from", "to",
+        "windupEnd", "recoveryStart", "footPlants", "stride", "groundSpeedMetersPerSecond"]);
+      // #1062: a directed arc names its aim cell beside its strike, as the sword family's slashes do.
+      const aim = arcAim(name);
+      return {
+        ...(joints ? { keep: joints as string[] } : {}),
+        authored: { recipe: family.recipe, clip: name, fps: family.fps, ...observed }, basedOn: source as string,
+        extra: { fields: { strike, ...(aim ? { aim } : {}), ...(secondaryPose ? { secondaryPose } : {}) }, contactSeconds: observed.contactSeconds as number },
+      };
+    },
+  };
+}
 
 /**
  * A family of adapters/blender/defend_clips.py's stance clips (#773): the clip's `guard` or `signal` object (its kind,
@@ -873,3 +907,31 @@ function moveFamily(id: string, clips: readonly string[]): ClipFamily {
     },
   };
 }
+
+/**
+ * #988: the two-handed families' clips, whose right arm stays out of the trunk: the strike and ready recipes keep it out
+ * as they author them (their `TRUNK`), and the build as it limits the joints of the others (`rangerLimitOptions`).
+ */
+export const RANGER_TRUNK_CLEAR_PREFIXES = ["Spear_", "Staff_", "TwoHand_"] as const;
+
+/**
+ * #988: how the build limits clip `name` beyond the joint limits table (src/humanoid-joint-limits.ts `LimitOptions`): a
+ * two-handed clip's right arm stays out of the trunk (`TRUNK_CAPSULES`, a centimetre clear, a centimetre inside weighing
+ * 10 degrees past a limit). Not the strikes: their recipe already weighs the trunk against the limits without moving
+ * the weapon, and trading limits for the trunk here would leave more for the clamp, which turns the weapon off its
+ * path. Undefined for other clips.
+ */
+export function rangerLimitOptions(name: string): LimitOptions | undefined {
+  if (!RANGER_TRUNK_CLEAR_PREFIXES.some((prefix) => name.startsWith(prefix)) || RANGER_STRIKE_CLIPS.includes(name)) return undefined;
+  return { trunk: { roots: ["upperarm_r"], capsules: TRUNK_CAPSULES, margin: .01, degreesPerCentimetre: 10 } };
+}
+/**
+ * #988: the two-handed clips whose right arm still reaches into the male Ranger's trunk where the joint limits leave no
+ * clear arm without moving the weapon (measured on the recipes' output; as shipped in brackets): `Spear_Jump_Strike` 5.2
+ * cm (5.2), `TwoHand_Swing_C` 5.4 (6.1), `Staff_Strike_C` 3.0 (4.1), `Staff_Jump_Strike` 1.4 (1.6), `Spear_Guard_Loop`
+ * 0.7 (0.7, the spear guard every spear clip starts and ends in), `TwoHand_Swing_B` 0.5 (8.9). The Ranger build test
+ * reports them and holds every other two-handed clip out of the trunk.
+ */
+export const RANGER_ARM_REPORTED_CLIPS: readonly string[] = [
+  "Spear_Guard_Loop", "Spear_Jump_Strike", "Staff_Jump_Strike", "Staff_Strike_C", "TwoHand_Swing_B", "TwoHand_Swing_C",
+];

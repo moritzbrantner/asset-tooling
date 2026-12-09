@@ -1,0 +1,8 @@
+{
+  "note": "Partial regeneration of a Greyhaven tree (#139): the sapling's eight component runs of greyhaven_trees.py schema 2 against its schema 1 runs, then palette, foliage and structure edits and preservation, about 40 Blender runs. It reads the catalogued Quaternius bark and its normal map.",
+  "timeout": 25,
+  "lfs": [
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**",
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"
+  ]
+}

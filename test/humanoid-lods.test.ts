@@ -10,7 +10,8 @@ import { exportAssetBundle, GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleGltf }
 import { storeAssetObject } from "../src/asset-store.ts";
 import { indexOnlyLevelsGlb, indexOnlyLevelsGltf, unpackGlb } from "../src/gltf-index-levels.ts";
 import { LOD_LEVEL_SHARES } from "../src/kit-lod-policy.ts";
-import { humanoidPieceLevels } from "../scripts/humanoid-lods.ts";
+import { bodySurface, budgetPiece, garmentDrop, HUMANOID_LOD4_MAX_SHARE, humanoidPieceLevels, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
+import { GARMENT_LOD0_TRIANGLES, GARMENT_MESHES, HUMANOID_FIGURE_BUDGETS } from "../scripts/humanoid-clothing-library.ts";
 import { simplifierReady } from "../scripts/skinned-lod.ts";
 
 await simplifierReady();
@@ -53,26 +54,56 @@ test("a piece's levels keep the policy's shares and halve, as index arrays over 
   const { document } = await limb();
   const built = humanoidPieceLevels(document);
   assert.equal(built.lod0, 768);
+  assert.deepEqual(built.levels.map((level) => level.level), ["lod1", "lod2", "lod3", "lod4", "impostor"]);
   let previous = built.lod0;
   for (const level of built.levels) {
     const band = LOD_LEVEL_SHARES[level.level as keyof typeof LOD_LEVEL_SHARES];
-    assert.ok(level.triangles / built.lod0 >= band.min && level.triangles / built.lod0 <= band.max, `${level.level}: ${level.triangles}`);
-    assert.ok(level.triangles <= previous / 2, `${level.level} halves`);
+    if (band) assert.ok(level.triangles / built.lod0 >= band.min && level.triangles / built.lod0 <= band.max, `${level.level}: ${level.triangles}`);
+    assert.ok(level.triangles > 0 && level.triangles <= previous / 2, `${level.level} halves`);
     assert.ok([...level.meshes.get(0)![0]!].every((index) => index < 400));
     previous = level.triangles;
   }
+  // lod4 by surface (2π · 0.1 m · 1 m = 0.63 m², at 200 per m²) capped at 4.5 % of LOD0, the proxy half of that.
+  const [lod4, impostor] = built.levels.slice(3);
+  assert.ok(lod4!.triangles <= Math.ceil(768 * HUMANOID_LOD4_MAX_SHARE), `lod4: ${lod4!.triangles}`);
+  assert.ok(impostor!.triangles <= Math.ceil(768 * HUMANOID_LOD4_MAX_SHARE / 2), `impostor: ${impostor!.triangles}`);
   assert.deepEqual(built.meshTriangles.limb, [built.lod0, ...built.levels.map((level) => level.triangles)]);
 });
+
+test("a piece dropped from lod4 on leaves those levels empty; a garment under a pixel from the body drops only if it hides nothing", async () => {
+  const { document } = await limb();
+  const dropped = humanoidPieceLevels(document, { dropFrom: "lod4" });
+  assert.deepEqual(dropped.levels.map((level) => level.triangles).slice(3), [0, 0]);
+  assert.deepEqual(dropped.levels.map((level) => level.borders).slice(3), ["dropped", "dropped"]);
+  assert.ok(dropped.levels[2]!.triangles > 0);
+  // A sleeve 1 cm over a 0.1 m limb stands well under one pixel (3.4 cm where lod4 starts); 10 cm off it does not.
+  const body = bodySurface(renamed((await limb()).document, "body.forearms"));
+  const sleeve = (await limb(0.11)).document, cape = (await limb(0.2)).document;
+  assert.ok(pixelAtSwitch("lod4") > 0.034 && pixelAtSwitch("lod4") < 0.035);
+  assert.equal(standoffBeyond(sleeve, body, pixelAtSwitch("lod4")), 0);
+  assert.equal(standoffBeyond(cape, body, pixelAtSwitch("lod4")), 1);
+  assert.equal(garmentDrop(sleeve, { hides: [], body }).dropFrom, "lod4");
+  assert.equal(garmentDrop(sleeve, { hides: ["body.forearms"], body }).dropFrom, undefined, "a garment that hides a region never drops");
+  assert.equal(garmentDrop(cape, { hides: [], body }).dropFrom, undefined);
+  const { json } = indexOnlyLevelsGltf(unpackGlb((await limb()).glb).json, dropped.levels, { uri: "limb.lods.bin" });
+  assert.deepEqual(json.scenes.slice(3).map((scene: { nodes: number[] }) => scene.nodes.map((index) => json.nodes[index].name)), [["Armature"], ["Armature"]]);
+});
+
+/** `document` with its mesh node renamed (a body region). */
+function renamed(document: Document, name: string) {
+  for (const node of document.getRoot().listNodes()) if (node.getMesh()) node.setName(name);
+  return document;
+}
 
 test("the levels glTF has a scene per level over LOD0's rig and vertex accessors, and only its own indices", async () => {
   const { document, glb } = await limb();
   const built = humanoidPieceLevels(document);
   const lod0 = unpackGlb(glb).json;
   const { json, bin } = indexOnlyLevelsGltf(lod0, built.levels, { uri: "limb.lods.bin" });
-  assert.deepEqual(json.scenes.map((scene: { name: string }) => scene.name), ["lod1", "lod2", "lod3"]);
+  assert.deepEqual(json.scenes.map((scene: { name: string }) => scene.name), ["lod1", "lod2", "lod3", "lod4", "impostor"]);
   assert.equal(json.scene, 0);
   assert.deepEqual(json.buffers, [...lod0.buffers, { byteLength: bin.byteLength, uri: "limb.lods.bin" }]);
-  assert.deepEqual(json.nodes.map((node: { name: string }) => node.name), ["upper", "lower", "Armature", "limb.lod1", "limb.lod2", "limb.lod3"]);
+  assert.deepEqual(json.nodes.map((node: { name: string }) => node.name), ["upper", "lower", "Armature", "limb.lod1", "limb.lod2", "limb.lod3", "limb.lod4", "limb.impostor"]);
   assert.deepEqual(json.nodes[2].children, [0], "the rig stays under Armature; the mesh nodes are scene roots");
   for (const [index, scene] of json.scenes.entries()) {
     const node = json.nodes[scene.nodes[1]];
@@ -105,7 +136,7 @@ test("gltf-resources-v1 `levelsOf` shares LOD0's resource, leaves LOD0's export 
     assert.ok(levelsBin.byteLength < lod0Bin.byteLength / 2, "the levels add only their indices");
     const read = await readAssetBundleGltf(both, manifest, "limb", "male.lods");
     const loaded = await new NodeIO().readJSON({ json: JSON.parse(read.gltf.toString("utf8")), resources: Object.fromEntries([...read.resources].map(([uri, bytes]) => [uri, new Uint8Array(bytes)])) });
-    assert.deepEqual(loaded.getRoot().listScenes().map((scene) => scene.getName()), ["lod1", "lod2", "lod3"]);
+    assert.deepEqual(loaded.getRoot().listScenes().map((scene) => scene.getName()), ["lod1", "lod2", "lod3", "lod4", "impostor"]);
 
     const other = await limb(0.12);
     const foreign = indexOnlyLevelsGlb(other.glb, humanoidPieceLevels(other.document).levels);
@@ -130,4 +161,48 @@ test("a level that leaves a primitive no triangle leaves it out and names the LO
   assert.deepEqual(lod1.extras.lod0Primitives, [0]);
   assert.equal(json.meshes.some((mesh: { name: string }) => mesh.name === "limb.lod2"), false);
   assert.deepEqual(json.scenes[1].nodes.map((index: number) => json.nodes[index].name), ["Armature"], "no mesh node where nothing is left");
+});
+
+test("a piece over its full-detail budget is simplified to it and compacted; its skin, UVs and morph target stay per vertex", async () => {
+  const { document } = await limb();
+  const kept = await budgetPiece(document, 300);
+  assert.equal(kept.authored, 768);
+  assert.ok(kept.triangles <= 300 && kept.triangles > 100, `${kept.triangles}`);
+  const primitive = document.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+  const count = primitive.getAttribute("POSITION")!.getCount();
+  assert.ok(count < 400, "unused vertices are compacted away");
+  for (const semantic of ["NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"]) assert.equal(primitive.getAttribute(semantic)!.getCount(), count, semantic);
+  assert.equal(primitive.listTargets()[0]!.getAttribute("POSITION")!.getCount(), count);
+  assert.equal(primitive.getIndices()!.getCount() / 3, kept.triangles);
+  assert.ok([...primitive.getIndices()!.getArray()!].every((index) => index < count));
+  // Within the budget, a piece is left as it is.
+  const { document: small } = await limb();
+  assert.deepEqual(await budgetPiece(small, 1000), { budget: 1000, authored: 768, triangles: 768, errorM: 0 });
+});
+
+test("every garment mesh has a full-detail ceiling, and the plate and the Ranger stay near a player's budget", () => {
+  for (const mesh of GARMENT_MESHES) assert.ok(GARMENT_LOD0_TRIANGLES[mesh.id] > 0, mesh.id);
+  // The man's body without the regions the outfit hides (#1001's report): the head and neck under plate, head and hands under the Ranger.
+  const warden = 4630 + ["plate.helm", "plate.cuirass", "tabard", "plate.pauldrons", "plate.vambraces", "plate.gauntlets", "plate.legs", "plate.sabatons"]
+    .reduce((sum, id) => sum + GARMENT_LOD0_TRIANGLES[id as keyof typeof GARMENT_LOD0_TRIANGLES], 0);
+  const ranger = 7976 + ["ranger.hood", "ranger.tunic", "ranger.pauldron", "ranger.bracers", "ranger.belts", "ranger.trousers", "ranger.boots"]
+    .reduce((sum, id) => sum + GARMENT_LOD0_TRIANGLES[id as keyof typeof GARMENT_LOD0_TRIANGLES], 0);
+  for (const total of [warden, ranger]) assert.ok(Math.abs(total - HUMANOID_FIGURE_BUDGETS.player) <= 0.05 * HUMANOID_FIGURE_BUDGETS.player, `${total}`);
+});
+
+test("the budget compacts zones split from one primitive (shared accessors and morph targets) each on its own", async () => {
+  const { document } = await limb();
+  const mesh = document.getRoot().listMeshes()[0]!, first = mesh.listPrimitives()[0]!, indices = first.getIndices()!.getArray()!;
+  const second = first.clone();
+  mesh.addPrimitive(second);
+  const half = Math.floor(indices.length / 6) * 3, buffer = document.getRoot().listBuffers()[0]!;
+  first.setIndices(document.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices.slice(0, half))).setBuffer(buffer));
+  second.setIndices(document.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices.slice(half))).setBuffer(buffer));
+  await budgetPiece(document, 300);
+  for (const primitive of mesh.listPrimitives()) {
+    const count = primitive.getAttribute("POSITION")!.getCount(), delta = primitive.listTargets()[0]!.getAttribute("POSITION")!;
+    assert.equal(delta.getCount(), count);
+    assert.ok([...delta.getArray()!].every(Number.isFinite));
+    assert.ok([...primitive.getIndices()!.getArray()!].every((index) => index < count));
+  }
 });

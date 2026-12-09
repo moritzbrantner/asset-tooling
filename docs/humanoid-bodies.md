@@ -105,7 +105,7 @@ The woman's (#855, 2026-12-01) brings her to 16 materials, 13.7 MB of texture me
 
 ## Levels of detail
 
-Each body release carries its levels beside the downloads ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): `<key>.<variant>.lods.gltf` (scenes `lod1` to `lod3`) reads the variant's own `.bin` for its vertex data and `<key>.<variant>.lods.bin` for its index-only levels, and `<release>.lods.json` holds each variant's measured chain and its triangles per body region and level. See [levels of detail](levels-of-detail.md#humanoid-pieces).
+Each body release carries its levels beside the downloads ([#995](https://github.com/moritzbrantner/asset-tooling/issues/995)): `<key>.<variant>.lods.gltf` (scenes `lod1` to `lod4` and `impostor`, [#1002](https://github.com/moritzbrantner/asset-tooling/issues/1002)) reads the variant's own `.bin` for its vertex data and `<key>.<variant>.lods.bin` for its index-only levels, and `<release>.lods.json` holds each variant's measured chain and its triangles per body region and level. See [levels of detail](levels-of-detail.md#humanoid-pieces).
 
 ## Dressing a body
 

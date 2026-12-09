@@ -49,14 +49,15 @@ function conforms(schema: any, value: any, root: any, at = "$"): string[] {
   return [];
 }
 
-/** Every vertex of a document in its module frame. */
-function vertices(document: Document): number[][] {
+/** Every vertex of a document in its module frame; with `material`, of the primitives whose material name starts with it. */
+function vertices(document: Document, material = ""): number[][] {
   const out: number[][] = [];
   for (const node of document.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
     const m = node.getWorldMatrix();
     for (const primitive of mesh.listPrimitives()) {
+      if (!(primitive.getMaterial()?.getName() ?? "").startsWith(material)) continue;
       const position = primitive.getAttribute("POSITION")!, p: number[] = [0, 0, 0];
       for (let i = 0; i < position.getCount(); i += 1) {
         position.getElement(i, p);
@@ -150,6 +151,15 @@ test("the outpost recipe builds a verified kit whose modules snap to the grid, k
       assert.ok(Math.abs(a.bounds.max[1] - 3.6) < 1e-6 || part === "wall-door", `${part} is 3.6 m high`);
       // The hearth wall's fireplace stands in the room, in front of its inner face.
       assert.ok(a.bounds.min[2] >= (part === "wall-hearth" ? -1.2 : -0.32) - 1e-6, `${part} stays inside the wall thickness`);
+      // #1009: neighbours meet flush on one shared post. At each joint the outer face (z 0) runs right to the end from
+      // the sill beam to the top plate, and the plinth's face (z 0.02) too, with no bevel to leave a groove between them.
+      const points = vertices(built.documents[part]);
+      for (const end of [-width / 2, width / 2]) {
+        const at = (z: number) => points.filter((p) => Math.abs(p[0]! - end) < 1e-5 && Math.abs(p[2]! - z) < 1e-5).map((p) => p[1]!);
+        const face = at(0), plinth = at(0.02);
+        assert.ok(face.length && Math.min(...face) <= 0.52 && Math.max(...face) >= 3.58, `${part}: the frame's face reaches its joint at x = ${end}`);
+        assert.ok(plinth.length && Math.min(...plinth) <= 0.04 && Math.max(...plinth) >= 0.46, `${part}: the plinth's face reaches its joint at x = ${end}`);
+      }
     }
 
     // Nothing reaches into the doorway, and the closed leaf fits it.
@@ -173,6 +183,16 @@ test("the outpost recipe builds a verified kit whose modules snap to the grid, k
         for (let i = 0; i < uv.getCount(); i += 1) top = Math.max(top, uv.getElement(i, t)[1]!);
       }
       assert.ok(top > 3, `${part}: V reaches ${top}, not one tile per four courses down the slope`);
+    }
+
+    // #1009: the eave fascias' faces run right to every roof joint, square, so neighbouring roof sections meet flush.
+    for (const [part, ends] of [["roof", [-1, 1]], ["roof-half", [-0.5, 0.5]], ["roof-wide", [-1, 1]], ["roof-verge", [0]], ["roof-wide-verge", [0]]] as const) {
+      const fascia = vertices(built.documents[part]!, "outpost-timber").filter((p) => p[1]! > 3.3 && p[1]! < 3.5);
+      const face = Math.max(...fascia.map((p) => Math.abs(p[2]!)));
+      for (const end of ends) {
+        const atEnd = fascia.filter((p) => Math.abs(p[0]! - end) < 1e-5).map((p) => Math.abs(p[2]!));
+        assert.ok(atEnd.length && Math.abs(Math.max(...atEnd) - face) < 1e-5, `${part}: the fascia's face reaches its joint at x = ${end}`);
+      }
     }
 
     // Roof variants share the geometry; the ridge clears the wall top.
@@ -232,6 +252,10 @@ test("the outpost recipe builds a verified kit whose modules snap to the grid, k
       assert.equal(own[0]!.triangles, asset[part].triangles, part);
       own.forEach((level, index) => { if (index) assert.ok(level.triangles <= own[index - 1]!.triangles / 2, `${part} ${level.level}`); });
       if (OUTPOST_ROOF_PARTS.includes(part)) assert.deepEqual(Object.keys(built.levels[`${part}#slate`]!), own.map((level) => outpostLevelVariant("slate", level.level)));
+      // Every coarser level carries tangents for the normal maps (#1009).
+      for (const variant of outpostRuns(part).map((run) => run.variant)) for (const [name, levelled] of Object.entries(built.levels[`${part}#${variant}`]!)) {
+        for (const p of levelled.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) assert.ok(p.getAttribute("TANGENT"), `${part} ${name} has tangents`);
+      }
       for (const level of own.filter((entry) => entry.level === "lod2" || entry.level === "lod3")) {
         assert.deepEqual(built.levels[`${part}#default`]![level.variant]!.getRoot().listMaterials().map((m) => m.getName()), ["outpost-far"], `${part} ${level.level}`);
       }

@@ -11,10 +11,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { emptyTranslation } from "../../../src/kit-bundle.js";
+import { checkLodChain } from "../../../src/kit-lod-policy.js";
 import type { Document } from "@gltf-transform/core";
 import {
-  CRAG_DESCRIPTOR_ATTACHMENT, CRAG_FACES, CRAG_MACRO, CRAG_MODULES, CRAG_OUTCROPS, CRAG_PARTS, CRAG_PITCH, CRAG_RELEASE, CRAG_SOURCES,
-  buildCragKit, cragKey, cragLayout, cragOutcropKey, createCragAssetSpec,
+  CRAG_DESCRIPTOR_ATTACHMENT, CRAG_FACES, CRAG_LOD_BAKE, CRAG_MACRO, CRAG_OUTCROP_OBJECT, CRAG_MODULES, CRAG_OUTCROPS, CRAG_PARTS, CRAG_PITCH, CRAG_RELEASE, CRAG_SOURCES,
+  buildCragKit, cragKey, cragLayout, cragOutcropKey, cragVariants, createCragAssetSpec,
 } from "../../../scripts/build-crag-kit.ts";
 import type { Document } from "@gltf-transform/core";
 import { ROLLING_RELEASES } from "../../../scripts/publish-release.ts";
@@ -34,11 +35,11 @@ const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to 
   : !allHydrated ? "requires the hydrated rock scans (git lfs pull)" : false;
 
 test("the crag spec runs the packaged recipe with one part at one level, from CC0 catalogued scans", () => {
-  const spec = createCragAssetSpec({ part: "face-climb-2", lod: 1, scriptSha256: "a".repeat(64), commonSha256: "b".repeat(64),
+  const spec = createCragAssetSpec({ part: "face-climb-2", lod: 1, scriptSha256: "a".repeat(64), commonSha256: "b".repeat(64), gradeSha256: "1".repeat(64),
     inputSha256: { diff: "c".repeat(64), normal: "d".repeat(64), arm: "e".repeat(64), boulder: "f".repeat(64), moss: "0".repeat(64) }, blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, part: "face-climb-2", lod: 1 } });
   assert.equal(spec.assetId, "crag.kit.face-climb-2");
-  assert.deepEqual(Object.keys(spec.inputs).sort(), ["arm", "boulder", "common", "diff", "moss", "normal", "script"]);
+  assert.deepEqual(Object.keys(spec.inputs).sort(), ["arm", "boulder", "common", "diff", "grade", "moss", "normal", "script"]);
   assert.equal(CRAG_MODULES.length, 13);
   assert.equal(CRAG_RELEASE, "crag-kit", "one rolling release, never numbered");
   assert.ok(ROLLING_RELEASES.some((r) => r.name === CRAG_RELEASE && r.script === "scripts/build-crag-kit.ts" && r.blender && r.lfs && r.ktx));
@@ -97,21 +98,52 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}/${entry.variant}`).sort(),
-      [...CRAG_MODULES.flatMap((part) => ["default", "lod1", "lod2"].map((v) => `${cragKey(part)}/${v}`)), `${cragKey(CRAG_MACRO)}/default`,
-        ...CRAG_OUTCROPS.flatMap((part) => ["default", "lod1", "lod2"].map((v) => `${cragOutcropKey(part)}/${v}`))].sort());
-    // Three rock textures and the macro texture, each stored once although 39 scenes use the rock material, and the
-    // three maps of the atlas every outcrop level shares.
+      [...CRAG_MODULES.flatMap((part) => cragVariants(part).map((variant) => `${cragKey(part)}/${variant}`)), `${cragKey(CRAG_MACRO)}/default`,
+        ...CRAG_OUTCROPS.flatMap((part) => ["default", "lod1", "lod2", "lod3", "default.baked", "lod1.baked", "lod2.baked", "lod3.baked"].map((v) => `${cragOutcropKey(part)}/${v}`)),
+        ...CRAG_MODULES.flatMap((part) => cragVariants(part).filter((variant) => variant in CRAG_LOD_BAKE.modules).map((variant) => `${cragKey(part)}/${variant}.baked`))].sort());
+    // Three rock textures and the macro texture, each stored once although 39 scenes use the rock material, the
+    // three maps of the atlas every outcrop level shares, the three of the page every baked level shares (#1024), and the
+    // outcrops' object-space normal page (#1038), beside the atlas's colour and roughness.
     const textures = new Set(manifest.assets.flatMap((entry) => entry.resources).filter((r) => r.mediaType === "image/ktx2").map((r) => r.path));
-    assert.equal(textures.size, 4 + 3, [...textures].join(", "));
+    assert.equal(textures.size, 4 + 3 + 3 + 1, [...textures].join(", "));
     assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), KIT_BUDGETS[CRAG_RELEASE]!), []);
+    const gltfOf = async (key: string, variant: string) => JSON.parse(await readFile(path.join(built.bundleDir, manifest.assets.find((entry) => entry.key === key && entry.variant === variant)!.path), "utf8"));
+    const imageOf = (gltf: any, info: { index: number }) => gltf.images[gltf.textures[info.index].extensions.KHR_texture_basisu.source].uri;
     for (const part of CRAG_OUTCROPS) {
-      const gltf = JSON.parse(await readFile(path.join(built.bundleDir, manifest.assets.find((entry) => entry.key === cragOutcropKey(part) && entry.variant === "default")!.path), "utf8"));
+      const gltf = await gltfOf(cragOutcropKey(part), "default");
       assert.deepEqual(gltf.materials.map((m: { name: string }) => m.name), ["outcrop-rock"], `${part} draws with the shared material`);
+      // Its baked far levels draw with the baked page, its normal map in object space and no tangents (#1024), from both
+      // sides as the levels they stand in for (render-engine#348).
+      for (const variant of ["lod2.baked", "lod3.baked"]) {
+        const baked = await gltfOf(cragOutcropKey(part), variant);
+        assert.deepEqual(baked.materials.map((m: { name: string; extras?: unknown; doubleSided?: boolean }) => [m.name, m.extras, m.doubleSided]), [[CRAG_LOD_BAKE.material, { normalMapSpace: "object" }, true]], `${part} ${variant}`);
+        assert.ok(baked.meshes.every((mesh: any) => mesh.primitives.every((p: any) => p.attributes.COLOR_0 !== undefined && p.attributes.TANGENT === undefined)));
+      }
+      // LOD0 and lod1 in object space beside themselves (#1038): outcrop-rock's colour and roughness, the sculpt's normal.
+      for (const variant of ["default", "lod1"]) {
+        const [own, object] = [await gltfOf(cragOutcropKey(part), variant), await gltfOf(cragOutcropKey(part), `${variant}.baked`)];
+        const [m, o] = [own.materials[0], object.materials[0]];
+        assert.deepEqual([o.name, o.extras, o.doubleSided], [CRAG_OUTCROP_OBJECT.material, { normalMapSpace: "object" }, m.doubleSided], `${part} ${variant}.baked`);
+        assert.equal(imageOf(object, o.pbrMetallicRoughness.baseColorTexture), imageOf(own, m.pbrMetallicRoughness.baseColorTexture));
+        assert.notEqual(imageOf(object, o.normalTexture), imageOf(own, m.normalTexture));
+        const vertices = (gltf: any) => gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION].count;
+        assert.equal(vertices(object), vertices(own), `${part} ${variant}.baked is the same mesh`);
+      }
     }
     const d = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, cragKey(CRAG_PARTS[0]), "default", CRAG_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
+    assert.deepEqual(d.outcrops.objectSpace.levels, ["lod0", "lod1"]);
+    assert.ok(d.lodBake.pages.every((page: any) => page.doubleSided === true), "the baked pages draw from both sides");
     for (const entry of d.outcrops.entries) {
+      assert.deepEqual(entry.lodBake.levels.map((level: any) => [level.level, level.variant, level.material]), [
+        ["lod0", "default.baked", CRAG_OUTCROP_OBJECT.material], ["lod1", "lod1.baked", CRAG_OUTCROP_OBJECT.material],
+        ["lod2", "lod2.baked", CRAG_LOD_BAKE.material], ["lod3", "lod3.baked", CRAG_LOD_BAKE.material],
+      ], entry.role);
       const levels = entry.lods.levels.map((level: any) => level.triangles);
       assert.ok(levels[0] > levels[1] && levels[1] > levels[2] && levels[2] > 100, `${entry.role} LOD triangles ${levels}`);
+      // The art direction's rock budget at LOD0, the relief in the normal map (#1000), and a measured #960 chain.
+      assert.ok(levels[0] <= 2000, `${entry.role} LOD0 has ${levels[0]} triangles`);
+      assert.deepEqual(entry.lodChain.levels.map((level: any) => level.level), ["lod0", "lod1", "lod2", "lod3"]);
+      assert.deepEqual(checkLodChain(entry.lodChain, { impostor: "forbidden" }), []);
       assert.ok(entry.bounds.min[1] < -0.5 && entry.bounds.max[1] > entry.fit.height * 0.9, `${entry.role} is buried at the foot and reaches its height`);
       // A decimation that collapses the body keeps the bounds but loses the volume: the rock must still fill a cone of its size.
       const enclosed = enclosedVolume(built.documents[`outcrop-${entry.role}.default`]!);
@@ -145,6 +177,8 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
       const counts = a.lods.levels.map((l: any) => l.triangles);
       assert.ok(counts[0] > counts[1] && counts[1] > counts[2], `${part} LOD chain ${counts}`);
       assert.deepEqual(a.lods.levels.map((l: any) => l.variant), ["default", "lod1", "lod2"]);
+      assert.deepEqual(a.lodChain.levels.map((l: any) => l.variant), cragVariants(part));
+      assert.deepEqual(checkLodChain(a.lodChain, { impostor: "forbidden" }), [], part);
       const material = built.documents[`${part}.default`]!.getRoot().listMaterials()[0]!;
       assert.equal(material.getBaseColorTexture()?.getMimeType(), "image/ktx2");
       assert.equal(material.getNormalTexture()?.getMimeType(), "image/ktx2");

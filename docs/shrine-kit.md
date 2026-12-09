@@ -3,7 +3,7 @@
 This is the build recipe for the MMORPG's Sunken Shrine at the bottom of Stillwater Lake ([#345](https://github.com/moritzbrantner/asset-tooling/issues/345), consumer mmorpg#274 part 2, quest 10 *The Sunken Shrine*). The owner decisions of 2026-10-22 on #345 are:
 
 - **Approach:** authored assets, not code-drawn geometry: a reproducible procedural Blender recipe, [`adapters/blender/shrine.py`](../adapters/blender/shrine.py), with a descriptor (collision proxies) and a `gltf-resources-v1` bundle. It uses no imported meshes and no third-party assets; its textures are generated.
-- **Palette:** pale weathered limestone/sandstone, teal-green algae on upward faces, ochre silt towards the base.
+- **Palette:** pale weathered limestone/sandstone, teal-green algae on upward faces, ochre silt towards the base, all through Greyhaven's [stone grade](stone-grade.md) (#1000), so the algae and silt read as faint olive and warm grey rather than saturated tints.
 - **Style:** an ancient lake temple, distinct from the [crypt kit](crypt-kit.md): rounded arches, a carved fish-and-wave frieze, fluted drum pillars. The carving is cut geometry on the arch and the altar.
 - **Air pocket:** a wider chamber, a proper room module. The MMORPG widens its chamber to fit (a cross-repository follow-up in mmorpg).
 - **Details:** hanging weed, silt drifts, fallen blocks, a glowing relic altar (a teal emissive inlay plus a descriptor light hint), shell and barnacle clusters, and a faint light shaft at the cave mouth.
@@ -55,7 +55,7 @@ The numbers are from the build of 2026-10-24; the descriptor carries the measure
 
 ## Look and materials
 
-- **Limestone** (the floor, altar and fallen blocks): a pale, warm limestone with faint sandstone bedding and solution pits (colour, normal and ORM at 1024 px). Blocks are chamfered and some corners are chipped. They stand slightly proud of a dark mortar core.
+- **Limestone** (until #1000 the floor, altar and fallen blocks, which now use the [baked props page](#the-stone-props)): a pale, warm limestone with faint sandstone bedding and solution pits (colour, normal and ORM at 1024 px). Blocks are chamfered and some corners are chipped. They stand slightly proud of a dark mortar core.
 - **Cave rock:** a darker, coarser rock texture (colour, normal and ORM at 1024 px). The rock surface is displaced by Blender's fixed Perlin noise, sampled on a torus. The noise repeats every 4 m along the cave and closes round the cross-section, so every open end of every cave module has the same cross-section and any sequence of cave modules joins without seams. The texture's U is x / 4 m, so it also runs on across joins.
 - **Algae and silt** (the scripted modules): vertex colours (`COLOR_0`, which multiplies the base colour). Teal-green algae grows on upward faces in noise patches. Ochre silt gathers towards the base of every module and on low upward faces.
 - **Carving:** the frieze is a 1.5 cm grid displaced by a cut pattern: a raised border and fillet, filled waves with a cut curl, fish with a forked tail, a cut eye and a gill line. The cut ground is darkened so that the carving reads at a distance.
@@ -84,6 +84,18 @@ Every texture ships as KTX2 (Basis Universal, `KHR_texture_basisu`, required, no
 
 Before and after review images are in [`review/shrine-kit/`](../review/shrine-kit/).
 
+### The stone props
+
+[#1000](https://github.com/moritzbrantner/asset-tooling/issues/1000) moved the floor, the altar, the fallen blocks, the silt drift and the shells onto the same path, so they fit the art direction's budget of 1,000 triangles for a modular piece and ship #960 chains. `shrine.py` still describes them for a live session, but the kit builds them in `shrine_masonry.py`:
+
+- **floor:** `shrine.py`'s flagstones over a dark mortar bed, sculpted and baked onto one 4 × 4 m game block whose top is y = 0.
+- **altar:** the dais, a body of two stones carved front and back with the fish-and-wave frieze, the top slab and the relic dish. The teal inlay ring and wave are laid on the baked game mesh in their own unbaked emissive material, `shrine-inlay-glow`, and LOD0 keeps the empty node `relic`; the descriptor's light hint stays.
+- **fallen-blocks:** the three tumbled blocks, chipped, and the fallen fluted drum.
+- **silt-drift:** the rippled mound; the lumps are geometry, the ripples are in the normal map.
+- **shells:** the shell stone, its barnacles baked into the normal and colour maps, and five ribbed clams round its foot.
+
+Their footprints, collision boxes, relic node and lights are those #345 shipped. Their levels take the policy's top shares (50, 24 and 11.5 % of LOD0, `SHRINE_PROP_LOD_RATIOS`), since a small prop is measured at the 24 px floor, and a chain stops once a level has at most 64 triangles: the floor tile ships LOD0 alone, the silt drift stops at lod1 and the fallen blocks at lod2. The altar's and the fallen blocks' far levels are the masonry's hulls; the floor's, the silt drift's and the shells' are LOD0 collapsed with every loose piece kept (`collapse_islands`), since a hull fuses scattered pieces. The shells stay at most 300 triangles, which the art direction draws without levels, so they keep a plain lod1 and lod2 and no `lodChain`. They share a second 2048 px page and material, `shrine-stone-props`. The limestone textures, mortar, shell and barnacle colours they used go, so the kit still stores nine textures.
+
 ## Conventions
 
 - **Units and axes:** metres, +Y up, right-handed. A module's front faces +Z; the cave runs along +X.
@@ -91,13 +103,13 @@ Before and after review images are in [`review/shrine-kit/`](../review/shrine-ki
 - **Joining the cave:** place `cave-mouth`, any number of `cave-tunnel` and `air-pocket` modules, and `cave-end` end to end along +X: tunnel-sized modules at 4 m centres, the air pocket over 8 m. The mouth's −X face meets the plaza.
 - **Lights:** the descriptor suggests a teal point light at the relic and a spot light down the light shaft. The GLBs contain no lights.
 
-## Descriptor `shrine-kit-descriptor-v2`
+## Descriptor `shrine-kit-descriptor-v3`
 
-The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.kit.wall`, and [`schemas/shrine-kit-descriptor-v2.schema.json`](../schemas/shrine-kit-descriptor-v2.schema.json) is its schema. v2 (#981) is v1 plus levels: `lods` on every asset (read by the top-level `lodSelection`; every scripted module has its default alone), and on the wall, arch and pillars a `lodChain` (read by `lodPolicy`) and `lod1` to `lod3` bundle variants. Every v1 field keeps its meaning. [`schemas/shrine-kit-descriptor-v1.schema.json`](../schemas/shrine-kit-descriptor-v1.schema.json) stays as published.
+The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.kit.wall`, and [`schemas/shrine-kit-descriptor-v3.schema.json`](../schemas/shrine-kit-descriptor-v3.schema.json) is its schema. v2 (#981) is v1 plus levels: `lods` on every asset (read by the top-level `lodSelection`; every scripted module has its default alone), and on the wall, arch and pillars a `lodChain` (read by `lodPolicy`) and `lod1` to `lod3` bundle variants. v3 (#1007) is v2 plus shader [surface detail](surface-detail.md): the top-level `surfaceDetail` and each asset's own `surfaceDetail`. Every earlier field keeps its meaning; [v1](../schemas/shrine-kit-descriptor-v1.schema.json) and [v2](../schemas/shrine-kit-descriptor-v2.schema.json) stay as published.
 
 | Field | Meaning |
 | --- | --- |
-| `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"shrine-kit-descriptor-v2"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"module-base-center"` |
+| `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"shrine-kit-descriptor-v3"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"module-base-center"` |
 | `grid` | `{ module: 4, wallHeight: 3, wallThickness: 0.6, floorTop: 0, caveWidth: 4, caveHeight: 3 }` |
 | `assets[]` | Sorted by `key`. Each has `key`, `role`, `category` (`structure`, `cave` or `prop`), `parentName`, `triangles`, `footprint`, measured `bounds` and `collisionProxies`. |
 | `assets[].module` | The wall, the arch, the floor and the cave modules: the module's `width`, `height` and `depth`. |
@@ -110,6 +122,10 @@ The descriptor is canonical JSON, the `shrine-descriptor` attachment of `shrine.
 | `assets[].lods` | Every asset's levels: the masonry's LOD0 to lod2, every other module's default alone. |
 | `assets[].lodChain` | The masonry's kit-lod-chain-v1 chain ([The masonry](#the-masonry)). |
 | `lodSelection`, `lodPolicy` | How a consumer reads the `lods` and the masonry's `lodChain`. |
+| `surfaceDetail` | Per material the detail normal (`map`, `key`, `tileMetres`, `uvScale`, `strength`, fade) and moss (render-engine's fields, mask `vertexColor.a`): dressed stone and moss on `shrine-stone` and `shrine-stone-props`, rough stone without moss on `shrine-rock` ([surface detail](surface-detail.md#kits)). |
+| `assets[].surfaceDetail` | The module's own `uvScale` per material. |
+
+The masonry and the stone props carry their moss mask in `COLOR_0`'s alpha on every level; their colour is unchanged.
 
 `collisionProxies` are axis-aligned boxes `{ name, tag, center, size }` in the module's frame. The tags are `solid` and `floor`. The arch's opening and every cave passage stay free, and weed, silt drifts and shells have no proxy because they only render. The MMORPG keeps its own colliders, and it may use, replace or ignore these proxies.
 

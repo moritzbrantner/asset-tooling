@@ -146,9 +146,9 @@ UPPER = {
     # The point circles under and beats across to the left, the shaft taking the blow.
     "Spear_Parry": {"family": "spear", "duration": .45, "kind": "parry", "mark": .42, "keys": [
         (0, {"r": G}),
-        (.28, {"r": {"g": (-.17, .03, 1.08), "b": (-.12, -.96, .2), "z": (-.4, -.6, .3)}, "yaw": -16}),
-        (.42, {"r": {"g": (-.12, .0, 1.13), "b": (.48, -.84, .26), "z": (-.4, -.6, .3)}, "yaw": -4, "pitch": 11}),
-        (.56, {"r": {"g": (-.12, .0, 1.13), "b": (.43, -.86, .26), "z": (-.4, -.6, .3)}, "yaw": -5}),
+        (.28, {"r": {"g": (-.22, .03, 1.08), "b": (-.12, -.96, .2), "z": (-.4, -.6, .3)}, "yaw": -16}),
+        (.42, {"r": {"g": (-.2, .0, 1.13), "b": (.48, -.84, .26), "z": (-.4, -.6, .3)}, "yaw": -4, "pitch": 11}),
+        (.56, {"r": {"g": (-.2, .0, 1.13), "b": (.43, -.86, .26), "z": (-.4, -.6, .3)}, "yaw": -5}),
         (1, {"r": G})]},
     # The maul's haft, upright, swung across to the right in both hands; slower and heavier than the one-handers.
     "TwoHand_Parry": {"family": "two-hand", "duration": .5, "kind": "parry", "mark": .44, "keys": [

@@ -1,8 +1,9 @@
 {
-  "note": "The Greyhaven trees (#568): 24 recipe runs, no bakes, from the catalogued Quaternius bark.",
-  "timeout": 20,
+  "note": "The Greyhaven trees (#568, #987): 54 recipe runs of the grown and bare trees and, for the oak and beech grown season by season (#1039), each individual's fused wood, its high-to-low simplify and bake and its three levels, from the catalogued Quaternius bark and its normal map (#1023).",
+  "timeout": 80,
   "ktx": true,
   "lfs": [
-    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**"
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**",
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"
   ]
 }

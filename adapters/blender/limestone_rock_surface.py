@@ -24,7 +24,7 @@ LAYERS = {
 }
 NORMAL_STRENGTH = 0.85  # as the bake source's bump node
 NORMAL_DISTANCE = 0.09  # metres of relief at full height, as the bake source's bump node
-PIECE_INPUTS = {"rocks", "outcrop"}
+PIECE_INPUTS = {"rocks", "outcrop", "grade"}  # grade: the kit's stone grade (#1000), unused by the trial surface
 LIBRARY_INPUTS = {"outcrop", "rockColour", "rockHeight", "mossColour", "gravelColour"}
 
 
@@ -152,7 +152,7 @@ def generate(output_path, arguments, inputs):
         sculpted = o["grid_mesh"](f"{name}_sculpt", p, masks, collection, cfg, np.random.RandomState(cfg["seed"] + 99))
     else:
         sculpted = r["scree_mesh"](f"{name}_sculpt", cfg, collection)
-    low = o["game_mesh"](sculpted, cfg["triangles"], collection)
+    low = r["game_mesh"](o, sculpted, cfg, collection)
     r["drop_splinters"](low)
     bpy.data.objects.remove(sculpted)
     low.name = low.data.name = name

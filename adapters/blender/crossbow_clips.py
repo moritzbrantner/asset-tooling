@@ -265,7 +265,7 @@ def two_bone(rig, a, b, c, target, pole):
     aim(rig, b, (root + u * d) - middle)
 
 
-# --- #918: the arms inside the joint limits; the same block in strike_clips.py and crossbow_clips.py (test/arm-solve.test.ts). ---
+# --- #918: the arms inside the joint limits; the same block in strike_clips.py, crossbow_clips.py and ready_clips.py (test/arm-solve.test.ts). ---
 
 
 def limit_rig(rig, rest_gltf, limits):
@@ -322,6 +322,19 @@ def excess(rig, name, q):
 
 def swivel(axis, degrees):
     return Quaternion(axis, math.radians(degrees))
+
+
+def segments_apart(a, b, c, d):
+    """#988: the closest the segments ``a``-``b`` and ``c``-``d`` come."""
+    u, w, r = b - a, d - c, a - c
+    uu, ww, uw, ur, wr = u.dot(u), w.dot(w), u.dot(w), u.dot(r), w.dot(r)
+    denominator = uu * ww - uw * uw
+    s = min(1.0, max(0.0, (uw * wr - ww * ur) / denominator)) if denominator > 1e-12 else 0.0
+    t = (uw * s + wr) / ww if ww > 1e-12 else 0.0
+    if t < 0 or t > 1:
+        t = min(1.0, max(0.0, t))
+        s = min(1.0, max(0.0, (uw * t - ur) / uu)) if uu > 1e-12 else 0.0
+    return ((a + u * s) - (c + w * t)).length
 
 
 def arm_cost(excess_degrees, angles):
@@ -443,7 +456,9 @@ def arm_solve(rig, side, frame, local, pole, rolls=True):
     twice (``author_planned``): the first pass records every placement's candidates (``arm_candidates``), the plan picks
     the sequence with the least excess, roll and turning between placements (``plan_arm``), and the second pass places
     those. So the shoulder, the elbow and the forearm carry the weapon's angle and the arm moves smoothly from frame to
-    frame. Sets the three bones and returns the excess left."""
+    frame. #988: with ``rig.trunk`` set for this side (``sides``), how deep the upper arm and the forearm reach into the
+    trunk's ``capsules`` (joint, joint, radius) and its ``margin`` counts as excess, ``weight`` degrees a centimetre, so
+    the elbow swings clear of the chest wherever the limits allow it. Sets the three bones and returns the excess left."""
     upper, lower, hand = ARMS[side]
     clavicle = rig.parent[upper]
     shoulder = rig.head(upper)
@@ -454,6 +469,18 @@ def arm_solve(rig, side, frame, local, pole, rolls=True):
     hinge = rest_l @ X
     inverse = local.inverted()
     geometry = {}
+    trunk = getattr(rig, "trunk", None)
+    if trunk and side not in trunk["sides"]:
+        trunk = None
+    capsules = [(to_gltf @ (rig.head(a) - shoulder), to_gltf @ (rig.head(b) - shoulder), r) for a, b, r in trunk["capsules"]] if trunk else []
+
+    def inside(elbow, wrist):
+        """#988: how deep (as degrees of excess) the upper arm (from the shoulder, the origin) and the forearm reach into
+        the trunk's margin."""
+        deepest = 0.0
+        for a, b, r in capsules:
+            deepest = max(deepest, r + trunk["margin"] - segments_apart(Vector(), elbow, a, b), r + trunk["margin"] - segments_apart(elbow, wrist, a, b))
+        return deepest * 100 * trunk["weight"]
 
     def reach_for(roll):
         """Where the hand goes for a roll: the wrist the two-bone solve reaches, the elbow the pole puts and the hand's
@@ -490,7 +517,7 @@ def arm_solve(rig, side, frame, local, pole, rolls=True):
         fore = arm @ rest_l
         fore = Quaternion(df, math.radians(tau)) @ (fore @ Y).rotation_difference(df) @ fore
         joints = (base.inverted() @ arm, arm.inverted() @ fore, fore.inverted() @ palm)
-        e = sum(excess(rig, name, q) for name, q in zip((upper, lower, hand), joints))
+        e = sum(excess(rig, name, q) for name, q in zip((upper, lower, hand), joints)) + (inside(elbow, reach_l) if capsules else 0.0)
         return e, arm, fore, palm, elbow, reach_l, joints
 
     if rig.plan is not None:

@@ -31,6 +31,7 @@ The build takes about 10 minutes and stays under 1 GB per Blender run. It needs 
 Open `assets/authored/outpost-kit.blend` in Blender. It holds one collection `outpost.<part>` per module, laid out in a row; the export places each module's root at the origin, so the layout does not matter.
 
 - Every module has one root empty `outpost.<part>` with the mesh and its empties (`door.hinge`, `hinge`, `smoke`) as children. Keep the frames and the grid below: the kit's test checks the module widths, wall depth, open doorway and triangle budgets on every build.
+- Keep the joint ends square: bevel the timber and the plinth everywhere but in a joint's plane (a wall module's ends and `wall-hearth`'s x = 0.5, a roof section's ends and the verge's inner end), so the neighbours' half posts, beams, plinths and fascias meet flush ([Modules](#modules)). The test checks that the frame's, the plinth's and the fascias' faces reach every joint.
 - The root's custom property `outpost` is the JSON of the descriptor's observations (`collisionProxies`, `module`, `window`, `doorway`, `mount`, `hinge`, `leafBounds`, `roof`, `span`, `smoke`). Update it when an edit moves an opening, the hinge or a proxy.
 - Materials are untextured placeholders named `outpost-<material>` (`plaster`, `stone`, `timber`, `wood`, `shingle`, `glass`, `iron`, `soot`). Assign these by name; the recipe replaces them with its textured materials. Roof modules use `shingle`, which the slate variants swap for `slate`. UVs follow the textures' tiles: 2 m per tile for plaster, 1 m for the others, one shingle course per quarter tile.
 
@@ -56,22 +57,23 @@ outpost["build_composition"]("house", bpy.context.scene.collection, wear=0.5)
 | `outpost.kit.partition-door` | wall | 712 | 6.38 × 0.14 × 3.60 | `left`, `right`, `lintel` |
 | `outpost.kit.gable` | wall | 250 | 5.96 × 0.32 × 1.72 | `gable` |
 | `outpost.kit.gable-wide` | wall | 250 | 6.96 × 0.32 × 2.01 | `gable` |
-| `outpost.kit.roof` | roof | 350 | 2.00 × 6.73 × 2.22 | `roof` |
-| `outpost.kit.roof-half` | roof | 302 | 1.00 × 6.73 × 2.22 | `roof` |
-| `outpost.kit.roof-verge` | roof | 366 | 0.30 × 6.85 × 2.23 | `roof` |
-| `outpost.kit.roof-wide` | roof | 366 | 2.00 × 7.73 × 2.51 | `roof` |
-| `outpost.kit.roof-wide-verge` | roof | 390 | 0.30 × 7.85 × 2.52 | `roof` |
-| `outpost.kit.wall` | wall | 384 | 2.00 × 0.34 × 3.60 | `wall` |
-| `outpost.kit.wall-door` | wall | 572 | 2.00 × 0.54 × 3.68 | `left-jamb`, `right-jamb`, `lintel` |
-| `outpost.kit.wall-hearth` | wall | 948 | 3.00 × 1.19 × 3.60 | `wall`, `hearth` |
-| `outpost.kit.wall-half` | wall | 276 | 1.00 × 0.34 × 3.60 | `wall` |
-| `outpost.kit.wall-window` | wall | 650 | 2.00 × 0.38 × 3.60 | `wall` |
+| `outpost.kit.roof` | roof | 286 | 2.00 × 6.73 × 2.22 | `roof` |
+| `outpost.kit.roof-half` | roof | 238 | 1.00 × 6.73 × 2.22 | `roof` |
+| `outpost.kit.roof-verge` | roof | 334 | 0.30 × 6.85 × 2.23 | `roof` |
+| `outpost.kit.roof-wide` | roof | 302 | 2.00 × 7.73 × 2.51 | `roof` |
+| `outpost.kit.roof-wide-verge` | roof | 358 | 0.30 × 7.85 × 2.52 | `roof` |
+| `outpost.kit.wall` | wall | 288 | 2.00 × 0.34 × 3.60 | `wall` |
+| `outpost.kit.wall-door` | wall | 476 | 2.00 × 0.54 × 3.68 | `left-jamb`, `right-jamb`, `lintel` |
+| `outpost.kit.wall-hearth` | wall | 756 | 3.00 × 1.19 × 3.60 | `wall`, `hearth` |
+| `outpost.kit.wall-half` | wall | 180 | 1.00 × 0.34 × 3.60 | `wall` |
+| `outpost.kit.wall-window` | wall | 554 | 2.00 × 0.38 × 3.60 | `wall` |
 
-The numbers are from the build of 2026-11-07 (pristine variants; the roof modules are unchanged), and for the wall modules from 2026-11-16 ([#672](https://github.com/moritzbrantner/asset-tooling/issues/672)), which changed no module's bounds, footprint or collision.  The farmhouse modules (`gable-wide`, `roof-wide`, `roof-wide-verge`, `wall-hearth`, `partition-door`; [#685](https://github.com/moritzbrantner/asset-tooling/issues/685)) were measured in the authored `.blend` on 2026-11-16. The descriptor carries the measured values of each build.
+The wall and roof modules' numbers are from the build of 2026-12-08 ([#1009](https://github.com/moritzbrantner/asset-tooling/issues/1009), square joint ends), which changed no module's bounds, footprint or collision; the others are from the build of 2026-11-07 (pristine variants), and the farmhouse's `gable-wide` and `partition-door` ([#685](https://github.com/moritzbrantner/asset-tooling/issues/685)) were measured in the authored `.blend` on 2026-11-16. The descriptor carries the measured values of each build.
 
 The frame is continuous: every timber ends on another member's face. Posts run from the sill beam (or a door post's stone pad) to the top plate, rails and the sill beam and top plate run from post to post, and braces run from a post or stud at a rail to a post at the next rail or the plate. Modules have no end caps: the faces in a wall module's end planes would only ever lie against its neighbour, or at a corner in the other wall's face, where they showed the plaster's and rails' cut ends.
 
 - **Walls:** each wall module has a 0.5 m stone plinth, plaster panels set 4 cm behind the timber face, a sill beam and a top plate. At each end stands half of a 0.18 m post, so two neighbouring modules make one post between them.
+  - **Joints** ([#1009](https://github.com/moritzbrantner/asset-tooling/issues/1009)): a joint's two halves are one post. The ends are cut square: the half posts, the sill beam, the top plate and the plinth carry no bevel in the joint's plane, so they meet their neighbour's flush, and only the post's outer edges are bevelled. The timber that reaches a joint is laid on UVs measured from the module's left end, which lies on a whole metre of the 1 m wood tile like the stone's `COURSE_ORIGIN`: the sill beam and top plate (grain along X) and the half posts (grain up, across their width from the left end) run on across the joint in one grain. Before, every end was bevelled, and the two bevels left a V-groove 3 cm wide down each joint, through the post, the beams and a 6 cm one through the plinth, with each member's grain starting afresh: the stray vertical lines on worldgen's houses. The roof sections' fascias had the same bevels at every roof joint, above the wall joints.
   - Every wall module carries a head rail at 2.25–2.41 m, so it reads as one timber around the building, and the window and door heads meet it. Braces are cut to their bay, so their ends sit flush against the posts, rails and sills.
   - `wall` has a centre post and a brace in each lower bay.
   - `wall-half` (1 m) has one brace below the rail.
@@ -80,9 +82,11 @@ The frame is continuous: every timber ends on another member's face. Posts run f
 - **`door`:** a five-plank leaf with inside battens and a brace, iron strap hinges and a latch. Its origin is the hinge, and the closed leaf runs along +X. It has an empty node `hinge`.
 - **`corner`:** the corner post and a stone plinth block. The 0.15 m post is the one both walls share: it covers the two walls' end half-posts and stands 2 cm proud, so their rails, sill beams, plates and braces end on it. The plinth block covers the overlap of the two plinths.
 - **`gable`:** the plaster gable triangle for the 6 m span. Rafters follow both roof edges, and every other gable timber ends on them: a collar cut to the rafters, two posts under it over the gable wall's module joints (clear of the window below) and a king post from the collar to the apex, with a louvred vent each side. It stands on a gable wall's top plate.
-- **`roof`, `roof-half`:** 2 m and 1 m sections of the 6 m span roof, built from overlapping courses that alternate slightly. Each has board sheathing, an eave fascia, rafter tails every 0.5 m and a board ridge cap.
+- **`roof`, `roof-half`:** 2 m and 1 m sections of the 6 m span roof, built from overlapping courses that alternate slightly. Each has board sheathing, an eave fascia, rafter tails every 0.5 m and a board ridge cap. Like the walls' timber, the fascias end square at the section's ends, with no bevel or end cap, and the fascias and the ridge cap take U from the section's left end, so they run on across every roof joint, the verge's included (#1009).
 - **`roof-verge`:** the 0.3 m roof overhang beyond a gable, with barge boards.
 - **`chimney`:** an outside stone chimney against a gable wall: a 1.2 m foot to 0.5 m, a 1.0 m breast to 2.5 m, sloped shoulders to 3.0 m and a 0.75 m stack that clears the ridge by about 0.75 m, with a cap. Those widths and heights are on the stone's course grid, so its corners take whole quoins. Its empty node `smoke` marks the flue.
+
+[`review/outpost-kit/joints.jpg`](../review/outpost-kit/joints.jpg): a wall joint at the sill (top) and a roof joint at the eave (bottom), before (left) and after (right) #1009 (Eevee, from the authored `.blend`).
 
 ## Grid and frames
 
@@ -98,14 +102,15 @@ The descriptor's `compositions` place every module on mmorpg's two Outpost footp
 
 | Composition | Footprint | Items | Triangles | Layout |
 | --- | --- | --- | --- | --- |
-| `house` | 8 × 6 m (colliders 103–106) | 29 | 10,488 | Ridge along X, shingle roof. The front has window, half, door, half, window, so the door is centred as in the blockout. The chimney is on the +X gable. |
-| `smithy` | 6 × 7 m (collider 102) | 28 | 9,484 | Ridge along its 7 m depth, slate roof. The door is in the front gable wall, and the chimney is on the back gable. |
-| `farmhouse` | 8 × 7 m | 31 | about 12,100 | Ridge along X over the 7 m span (`gable-wide`, `roof-wide`, `roof-wide-verge`), shingle roof. The front has window, half, door, window, half, and its doorway stays open. Inside, `partition-door` crosses the depth at x = 1 m, on the eave walls' module joints, its doorway at the back: the 5 m hall has `wall-hearth` on the -X gable in front of the chimney, the 3 m chamber a window in the +X gable. |
+| `house` | 8 × 6 m (colliders 103–106) | 29 | 8,940 | Ridge along X, shingle roof. The front has window, half, door, half, window, so the door is centred as in the blockout. The chimney is on the +X gable. |
+| `smithy` | 6 × 7 m (collider 102) | 28 | 8,072 | Ridge along its 7 m depth, slate roof. The door is in the front gable wall, and the chimney is on the back gable. |
+| `farmhouse` | 8 × 7 m | 31 | 10,062 | Ridge along X over the 7 m span (`gable-wide`, `roof-wide`, `roof-wide-verge`), shingle roof. The front has window, half, door, window, half, and its doorway stays open. Inside, `partition-door` crosses the depth at x = 1 m, on the eave walls' module joints, its doorway at the back: the 5 m hall has `wall-hearth` on the -X gable in front of the chimney, the 3 m chamber a window in the +X gable. |
 
 Notes for the consumer:
 
 - **Footprints:** the walls stand exactly on the collider footprints. Only the plinth (2 cm), the eaves (0.35 m), the verges (0.3 m), the door's threshold and the chimney stand outside them.
 - **Heights:** the ridge is at 5.52 m (the farmhouse's wide ridge at 5.81 m). That is 0.52 m above the houses' 5 m colliders and 1.02 m above the smithy's 4.5 m collider; the footprints are unchanged.
+- **Other houses:** the [Outpost house family](outpost-house-recipe.md) (#1004) composes houses of other footprints, rooflines and elevations from these modules, as components a designer edits one at a time. Its composer is the recipe's `composition` ported and checked against these three. It refuses the `house` as it stands: its chimney stands before the +X gable's window ([#1052](https://github.com/moritzbrantner/asset-tooling/issues/1052)).
 - **Door:** in the house and smithy the door hangs closed in the doorway. Those houses are not enterable, so a consumer should keep the door closed and the opening solid. There is then no traversable-looking entrance where none exists (mmorpg#420). The farmhouse is meant to be entered: its composition hangs no leaf, and the consumer keeps its doorway and the partition's doorway free of colliders.
 
 ## Slope footings
@@ -152,15 +157,17 @@ The low tier never draws `lod0`. Every module switches at the same distances as 
 
   One run (`far-levels`) bakes every card's albedo (Cycles) from its own module onto one shared 1024 px page, material `outpost-far`. Every far module then draws with one material.
 - **The impostor** of each layout is built analytically from its footprint, the roof's measured ridge and eaves, and the chimney (`impostor_shape`), in 32 triangles: four walls, a gable triangle under each verge, the two slopes with fascias and soffits, and the chimney as a tapered box. Every face but the slopes carries a 512 px Cycles bake of the layout, material `outpost-impostor-<composition>`. The bake never sees the roof run's roofing, so `default` (shingle) and `slate` share that page. The slopes take the kit's tiled `shingle` or `slate` material.
+- **Tangents:** every level carries MikkTSpace tangents for the normal maps (#1009). lod.py's collapse and the far cards' export have none, so the build adds them (`withTangents`, as the baked rock kit does), with any unit vector across the normal on a triangle the collapse made degenerate.
+- **Slate:** every roof module ships its slate levels too (`slate.lod1` to `slate.lod3`, the cards baked from the slate module). `itemLevels` names a level, not a bundle variant: an item draws `outpostLevelVariant(item.variant, level)`, so a slate roof item's `lod2` is `slate.lod2`. A consumer that roofs a building in slate whatever its composition's roof draws its roof items at `slate.<level>` the same way.
 - **Collision** stays per module, as before. No level carries proxies.
 
 | Layout | lod0 | lod1 | lod2 | lod3 | impostor | Silhouette IoU at the switches |
 | --- | --- | --- | --- | --- | --- | --- |
-| `house` | 10,700 | 4,788 (44.8 %) | 1,134 (10.6 %) | 466 (4.4 %) | 32 | 0.997, 0.986, 0.956, 0.982 |
-| `smithy` | 9,736 | 4,354 (44.7 %) | 1,014 (10.4 %) | 408 (4.2 %) | 32 | 0.996, 0.977, 0.955, 0.953 |
-| `farmhouse` | 12,110 | 5,424 (44.8 %) | 1,290 (10.7 %) | 510 (4.2 %) | 32 | 0.996, 0.985, 0.972, 0.985 |
+| `house` | 8,940 | 3,974 (44.5 %) | 1,134 (12.7 %) | 466 (5.2 %) | 32 | 0.998, 0.986, 0.956, 0.982 |
+| `smithy` | 8,072 | 3,588 (44.5 %) | 1,014 (12.6 %) | 408 (5.1 %) | 32 | 0.996, 0.977, 0.955, 0.953 |
+| `farmhouse` | 10,062 | 4,469 (44.4 %) | 1,290 (12.8 %) | 510 (5.1 %) | 32 | 0.996, 0.985, 0.972, 0.985 |
 
-Module levels, in triangles (lod0 / lod1 / lod2 / lod3): `wall` 384 / 172 / 28 / 10, `wall-half` 276 / 124 / 28 / 10, `wall-window` 650 / 292 / 74 / 34, `wall-door` 572 / 256 / 74 / 36, `wall-hearth` 948 / 426 / 98 / 42, `partition-door` 712 / 320 / 88 / 28, `gable` and `gable-wide` 250 / 111 / 28 / 8, `roof` 350 / 156 / 42 / 12, `roof-half` 302 / 134 / 42 / 12, `roof-wide` 366 / 164 / 42 / 12, `roof-verge` 366 / 164 / 40 / 10, `roof-wide-verge` 390 / 174 / 40 / 10, `chimney` 232 / 104 / 36 / 10, `door` 156 / 70 / 12, `corner` 88 / 38 / 10. The footings are irreducible (at most 64 triangles) and have `lod0` alone.
+Module levels, in triangles (lod0 / lod1 / lod2 / lod3): `wall` 288 / 129 / 28 / 10, `wall-half` 180 / 80 / 28 / 10, `wall-window` 554 / 245 / 74 / 34, `wall-door` 476 / 214 / 74 / 36, `wall-hearth` 756 / 339 / 98 / 42, `partition-door` 712 / 320 / 88 / 28, `gable` and `gable-wide` 250 / 111 / 28 / 8, `roof` 286 / 127 / 42 / 12, `roof-half` 238 / 102 / 42 / 12, `roof-wide` 302 / 132 / 42 / 12, `roof-verge` 334 / 150 / 40 / 10, `roof-wide-verge` 358 / 160 / 40 / 10, `chimney` 232 / 104 / 36 / 10, `door` 156 / 70 / 12, `corner` 88 / 38 / 10. The footings are irreducible (at most 64 triangles) and have `lod0` alone.
 
 [`review/outpost-kit/levels.jpg`](../review/outpost-kit/levels.jpg): the house, smithy and farmhouse (rows) at lod0, lod1, lod2, lod3 and the impostor (columns), from a local build.
 
@@ -268,13 +275,13 @@ The bundle is distributed as the rolling `outpost-kit` GitHub release, whose ass
 - the descriptor conforms to the schema;
 - there are exactly 24 KTX2 resources (15 maps, 5 wear masks, 3 impostor pages and the far page) and no PNG, and the wear-mask entry has one `outpost-wear-<texture>` material per texture;
 - every module stays within its triangle budget (`OUTPOST_TRIANGLE_BUDGET`), every footing within 64;
-- the wall modules span their 2 m or 1 m module and stay within the wall thickness;
+- the wall modules span their 2 m or 1 m module and stay within the wall thickness, and at every joint the frame's face and the plinth's face reach the end, square, as do the roof sections' fascias (#1009);
 - no vertex and no proxy reaches into the doorway, and the closed leaf fits it;
 - the roof variants share their geometry, and the chimney clears the ridge;
 - in both compositions, every item is a bundle entry and the walls fill every footprint edge, facing outwards;
 - the door is mounted at its doorway on the +Z side, except in the farmhouse, whose doorway is open;
 - the farmhouse uses the wide gable and roof, its hearth stands in front of the chimney, its partition spans between the eave walls with a doorway a figure fits through, and the chimney clears the wide ridge;
-- every module's levels halve, the slate levels match the shingle ones, the far cards use `outpost-far`, and the footings have `lod0` alone;
+- every module's levels halve, the slate levels match the shingle ones, every level carries tangents, the far cards use `outpost-far`, and the footings have `lod0` alone;
 - every composition's chain meets the policy, runs lod0 to lod3 to an impostor of at most 32 triangles, never puts lod0 on the low tier, and each level's triangles are its items' levels';
 - the socles reach their heights under their module, corner and chimney, the steps drop 0.25 m a tread within the threshold's width, and each composition's socles fill its footprint edges with the steps at its doorway.
 

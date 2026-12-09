@@ -9,8 +9,8 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
-  MASONRY_DESCRIPTOR_ATTACHMENT, MASONRY_MATERIAL, MASONRY_PIECES, MASONRY_RELEASE, MASONRY_TRIANGLE_BUDGET, buildGreyhavenMasonry, createMasonrySpec,
-  masonryKey, masonryVariants,
+  MASONRY_BAKED_MATERIAL, MASONRY_DESCRIPTOR_ATTACHMENT, MASONRY_HIGH_TO_LOW, MASONRY_MATERIAL, MASONRY_PIECES, MASONRY_RELEASE, MASONRY_TRIANGLE_BUDGET,
+  buildGreyhavenMasonry, createMasonrySpec, masonryKey, masonryVariants, type MasonryPiece,
 } from "../../../scripts/build-greyhaven-masonry.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { emptyTranslation } from "../../../src/kit-bundle.js";
@@ -37,25 +37,43 @@ test("the recipe builds a verified kit on one atlas, on the grid, with collision
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
       MASONRY_PIECES.flatMap((piece) => masonryVariants(piece).map((variant) => `${masonryKey(piece)}#${variant}`)).sort());
 
-    // One opaque material on one atlas of colour, normal and roughness, stored once as KTX2, inside the cost limit.
+    // One opaque material on one atlas of colour, normal and roughness, stored once as KTX2, inside the cost limit; each
+    // high-to-low piece (#1038) adds its own material: the atlas plus its bake (normal and occlusion), two more files.
+    const highToLow = Object.keys(MASONRY_HIGH_TO_LOW) as MasonryPiece[];
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png")).length, 0);
-    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 3);
+    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 3 + 2 * highToLow.length);
     const cost = await kitCost(built.bundleDir);
-    assert.deepEqual(cost.materials, [MASONRY_MATERIAL]);
+    assert.deepEqual(cost.materials, [MASONRY_MATERIAL, ...highToLow.map((piece) => `${MASONRY_BAKED_MATERIAL}.${piece}`)].sort());
     assert.equal(cost.maxima.drawCalls, 1);
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[MASONRY_RELEASE]!), []);
 
-    // mmorpg's lit material reads tangents and COLOR_0; the kit's damp, wet and moss tints are COLOR_0.
+    // mmorpg's lit material reads tangents and COLOR_0; the kit's damp, wet and moss tints are COLOR_0. A high-to-low
+    // piece's normal map is in object space on TEXCOORD_1 and needs no tangents.
     for (const [piece, document] of Object.entries(built.documents)) {
+      const baked = highToLow.includes(piece as MasonryPiece);
       for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
-        assert.ok(primitive.getAttribute("TANGENT"), `${piece} has tangents`);
+        assert.equal(!!primitive.getAttribute("TANGENT"), !baked, `${piece} has tangents unless its normal map is in object space`);
         assert.ok(primitive.getAttribute("COLOR_0"), `${piece} has COLOR_0`);
+        assert.equal(!!primitive.getAttribute("TEXCOORD_1"), baked, `${piece}: TEXCOORD_1 only where a bake reads it`);
+        if (!baked) continue;
+        const material = primitive.getMaterial()!;
+        assert.deepEqual(material.getExtras(), { normalMapSpace: "object" });
+        assert.equal(material.getNormalTextureInfo()!.getTexCoord(), 1);
+        assert.equal(material.getOcclusionTextureInfo()!.getTexCoord(), 1);
+        assert.equal(material.getBaseColorTextureInfo()!.getTexCoord(), 0, `${piece}: the atlas stays on TEXCOORD_0`);
       }
     }
 
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, masonryKey(MASONRY_PIECES[0]), "default", MASONRY_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.equal(descriptor.assets.length, MASONRY_PIECES.length);
+    for (const piece of highToLow) {
+      const entry = descriptor.assets.find((asset: any) => asset.role === piece).highToLow;
+      // A detailed source many times the game mesh, the levels at the recipe's own budgets, one bake at about 1 cm.
+      assert.ok(entry.source.triangles > 50 * entry.levels[0].triangles, `${piece}: source ${entry.source.triangles}, LOD0 ${entry.levels[0].triangles}`);
+      assert.equal(entry.maps.texCoord, 1);
+      assert.ok(entry.maps.texelMetres <= 0.0125, `${piece}: ${entry.maps.texelMetres} m per texel`);
+    }
     const byRole = Object.fromEntries(descriptor.assets.map((asset: any) => [asset.role, asset]));
     for (const asset of descriptor.assets) {
       const family = asset.family as string;
