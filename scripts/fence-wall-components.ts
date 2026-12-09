@@ -15,7 +15,7 @@
 // Every step is an asset operation (src/fence-wall-recipe.ts's FENCE_WALL_OPERATIONS), so workflow-editor offers the
 // same steps as nodes.
 import path from "node:path";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { Document, Logger, NodeIO, type Material, type Mesh } from "@gltf-transform/core";
 import { copyToDocument, prune, unpartition } from "@gltf-transform/functions";
 import { resolveAssetObject, storeAssetObject, type AssetOperationRunContext, type AssetOperationRunRegistration } from "../src/asset-store.js";
@@ -49,14 +49,27 @@ export async function readFenceWallManifest(): Promise<FenceWallManifest> {
 }
 
 type Source = { bytes: Uint8Array; sha256: string };
-let loaded: Promise<{ recipe: Source & { blenderVersion: string }; common: Source; outpost: Source; code: { recipe: string; components: string } }> | undefined;
-/** Every source a stage reads, hashed once per process: the Blender recipe, its helpers, the Outpost textures and this TypeScript. */
-export function fenceWallSources() {
-  loaded ??= (async () => {
-    const [recipe, common, outpost] = await Promise.all([readBlenderRecipeSource("fence_wall.py"), readBlenderRecipeSource("kit_common.py"), readBlenderRecipeSource("outpost.py")]);
-    return { recipe, common, outpost, code: { recipe: sha256Bytes(await readFile(RECIPE_URL)), components: sha256Bytes(await readFile(SELF_URL)) } };
-  })();
-  return loaded;
+type Sources = { recipe: Source & { blenderVersion: string }; common: Source; outpost: Source; code: { recipe: string; components: string } };
+let loaded: { stamp: string; sources: Promise<Sources> } | undefined;
+let code: Promise<Sources["code"]> | undefined;
+/** The files `fenceWallSources` reads; an edit to one (the recipe server running, #1067) reads them again. */
+const SOURCE_FILES = ["fence_wall.py", "kit_common.py", "outpost.py", "release.json"].map((file) => new URL(`../adapters/blender/${file}`, import.meta.url));
+/**
+ * Every source a stage reads, hashed once until one of them changes on disk: the Blender recipe, its helpers, the
+ * Outpost textures and this TypeScript (as this process loaded it).
+ */
+export async function fenceWallSources(): Promise<Sources> {
+  code ??= (async () => ({ recipe: sha256Bytes(await readFile(RECIPE_URL)), components: sha256Bytes(await readFile(SELF_URL)) }))();
+  const stamp = (await Promise.all(SOURCE_FILES.map((file) => stat(file).then((s) => `${s.size}:${s.mtimeMs}`, () => "missing")))).join("|");
+  if (loaded?.stamp !== stamp) {
+    loaded = {
+      stamp, sources: (async () => {
+        const [recipe, common, outpost] = await Promise.all([readBlenderRecipeSource("fence_wall.py"), readBlenderRecipeSource("kit_common.py"), readBlenderRecipeSource("outpost.py")]);
+        return { recipe, common, outpost, code: await code! };
+      })(),
+    };
+  }
+  return loaded.sources;
 }
 
 const io = () => new NodeIO().setLogger(new Logger(Logger.Verbosity.WARN));
