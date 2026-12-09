@@ -1,0 +1,358 @@
+{
+  "schema": "fence-wall-recipe-v1",
+  "family": "fence-wall",
+  "label": "Fences and walls that connect",
+  "description": "Modular fence and wall pieces on a square grid (asset-tooling#143, docs/fence-wall-kit.md): an end, a straight, a corner, a tee and a cross per style, whose ports share one cross-section, so any two connected pieces meet in the same edge loop at any quarter turn. Each piece, the material set and every preview layout is a component of its own, so an edit to one piece keeps the others.",
+  "version": 1,
+  "materials": {
+    "recipe": "adapters/blender/outpost.py",
+    "note": "The Outpost kit's tileable wood and stone maps (1 m per tile), tinted and weathered."
+  },
+  "seedGroups": [
+    {
+      "id": "stones",
+      "label": "Cope stones",
+      "help": "The height and width of a stone wall's inner cope stones. Each piece draws its own sub-seed from the group's seed, the family, its version and the piece, so a reseed moves every piece's inner stones but never a port's: the stone each port cuts keeps the profile's square section.",
+      "components": ["shared"],
+      "styles": ["stone-wall"],
+      "default": 0
+    }
+  ],
+  "parameters": [
+    {
+      "key": "style",
+      "label": "Style",
+      "kind": "choice",
+      "options": ["rail-fence", "stone-wall"],
+      "default": "rail-fence",
+      "component": "shared",
+      "help": "rail-fence: square timber posts with rails between them. stone-wall: a battered wall of coursed stone under a row of cope stones. The style picks the port profile, so a fence never connects to a wall."
+    },
+    {
+      "key": "cell",
+      "label": "Cell size",
+      "kind": "number",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "unit": "m",
+      "default": 2,
+      "component": "shared",
+      "help": "The square footprint of one piece. Its ports sit on the midpoints of the cell's edges. Whole metres keep the 1 m texture tiles continuous across every port."
+    },
+    {
+      "key": "height",
+      "label": "Height",
+      "kind": "number",
+      "min": 0.6,
+      "max": 2,
+      "step": 0.05,
+      "unit": "m",
+      "default": 1.1,
+      "component": "shared",
+      "help": "A fence's post height above the ground, or a wall's height to the top of its coping."
+    },
+    {
+      "key": "sink",
+      "label": "Footing",
+      "kind": "number",
+      "min": 0,
+      "max": 0.3,
+      "step": 0.02,
+      "unit": "m",
+      "default": 0.1,
+      "component": "shared",
+      "help": "How far posts and walls reach below the ground, so they stand on uneven terrain without a gap."
+    },
+    {
+      "key": "cap",
+      "label": "Caps",
+      "kind": "choice",
+      "options": ["flat", "pitched"],
+      "default": "pitched",
+      "component": "shared",
+      "help": "The top of every post (a fence) or pier (a wall): flat, or pitched to a point that sheds rain."
+    },
+    {
+      "key": "rails",
+      "label": "Rails",
+      "kind": "number",
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "default": 2,
+      "component": "shared",
+      "styles": ["rail-fence"],
+      "help": "Rails per arm, evenly spaced up the post."
+    },
+    {
+      "key": "rail.height",
+      "label": "Rail height",
+      "kind": "number",
+      "min": 0.04,
+      "max": 0.3,
+      "step": 0.01,
+      "unit": "m",
+      "default": 0.1,
+      "component": "shared",
+      "styles": ["rail-fence"],
+      "help": "Each rail's height. All rails together take at most half the post."
+    },
+    {
+      "key": "rail.depth",
+      "label": "Rail depth",
+      "kind": "number",
+      "min": 0.03,
+      "max": 0.2,
+      "step": 0.01,
+      "unit": "m",
+      "default": 0.06,
+      "component": "shared",
+      "styles": ["rail-fence"],
+      "help": "Each rail's thickness across the fence; at most the post's width, so a post hides the rail's end."
+    },
+    {
+      "key": "post.width",
+      "label": "Post width",
+      "kind": "number",
+      "min": 0.08,
+      "max": 0.4,
+      "step": 0.01,
+      "unit": "m",
+      "default": 0.14,
+      "component": "shared",
+      "styles": ["rail-fence"],
+      "help": "A straight's square post. Ends and junctions scale it by their own widths."
+    },
+    {
+      "key": "wall.base",
+      "label": "Wall base",
+      "kind": "number",
+      "min": 0.3,
+      "max": 1.2,
+      "step": 0.05,
+      "unit": "m",
+      "default": 0.6,
+      "component": "shared",
+      "styles": ["stone-wall"],
+      "help": "The wall's thickness at its footing. Piers are this wide times their piece's width."
+    },
+    {
+      "key": "wall.top",
+      "label": "Wall top",
+      "kind": "number",
+      "min": 0.2,
+      "max": 1,
+      "step": 0.02,
+      "unit": "m",
+      "default": 0.4,
+      "component": "shared",
+      "styles": ["stone-wall"],
+      "help": "The wall's thickness under its coping: less than the base gives the wall its batter."
+    },
+    {
+      "key": "coping.height",
+      "label": "Coping height",
+      "kind": "number",
+      "min": 0.1,
+      "max": 0.4,
+      "step": 0.02,
+      "unit": "m",
+      "default": 0.2,
+      "component": "shared",
+      "styles": ["stone-wall"],
+      "help": "The cope stones' height on top of the wall."
+    },
+    {
+      "key": "coping.width",
+      "label": "Coping width",
+      "kind": "number",
+      "min": 0.2,
+      "max": 1.2,
+      "step": 0.05,
+      "unit": "m",
+      "default": 0.5,
+      "component": "shared",
+      "styles": ["stone-wall"],
+      "help": "The cope stones' width across the wall: at least the wall's top, and wider for an overhang that sheds rain."
+    },
+    {
+      "key": "coping.stones",
+      "label": "Cope stones",
+      "kind": "number",
+      "min": 2,
+      "max": 12,
+      "step": 1,
+      "default": 6,
+      "component": "shared",
+      "styles": ["stone-wall"],
+      "help": "Cope stones per half cell. A stone is centred on every port, so the two pieces on either side each lay one half of it."
+    },
+    {
+      "key": "end.width",
+      "label": "End post width",
+      "kind": "number",
+      "min": 1,
+      "max": 2,
+      "step": 0.05,
+      "default": 1.25,
+      "component": "ends",
+      "help": "The end piece's post or pier, as a multiple of a straight's: a heavier post where a run stops."
+    },
+    {
+      "key": "straight.post",
+      "label": "Straight's post",
+      "kind": "choice",
+      "options": ["post", "none"],
+      "default": "post",
+      "component": "straights",
+      "help": "post: a straight carries a post (a fence) or pier (a wall) at its centre. none: its rails or wall run through from port to port."
+    },
+    {
+      "key": "junction.width",
+      "label": "Junction post width",
+      "kind": "number",
+      "min": 1,
+      "max": 2,
+      "step": 0.05,
+      "default": 1,
+      "component": "junctions",
+      "help": "The post or pier of a corner, tee or cross, as a multiple of a straight's. A wall's junction pier is at least as wide as its base, so it closes the arms' meeting."
+    },
+    {
+      "key": "palette.wood",
+      "label": "Wood",
+      "kind": "colour",
+      "default": "#ffffff",
+      "component": "materials",
+      "styles": ["rail-fence"],
+      "help": "The fence's base-colour factor (sRGB) over the Outpost kit's wood: white keeps it, a tint stains it."
+    },
+    {
+      "key": "palette.stone",
+      "label": "Stone",
+      "kind": "colour",
+      "default": "#ffffff",
+      "component": "materials",
+      "styles": ["stone-wall"],
+      "help": "The wall's base-colour factor (sRGB) over the Outpost kit's coursed stone."
+    },
+    {
+      "key": "weathering",
+      "label": "Weathering",
+      "kind": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 0,
+      "component": "materials",
+      "help": "The Outpost kit's baked wear: greyed, grimy timber, or moss and lichen in the stone's joints. Textures only."
+    }
+  ],
+  "variants": {
+    "rail-fence": {
+      "label": "Rail fence",
+      "description": "A 1.1 m post-and-rail fence on 2 m cells: two rails between square posts with pitched caps, heavier posts at the ends, weathered grey-brown timber.",
+      "params": {
+        "style": "rail-fence",
+        "cell": 2,
+        "height": 1.1,
+        "cap": "pitched",
+        "rails": 2,
+        "rail.height": 0.1,
+        "rail.depth": 0.06,
+        "post.width": 0.14,
+        "end.width": 1.25,
+        "straight.post": "post",
+        "junction.width": 1.15,
+        "palette.wood": "#e6dccf",
+        "weathering": 0.35
+      }
+    },
+    "paddock-fence": {
+      "label": "Paddock fence",
+      "description": "A 1.3 m three-rail paddock fence on 3 m cells: heavier rails between flat-topped posts, a cell size whose ports sit half a texture tile off the centre's grid.",
+      "params": {
+        "style": "rail-fence",
+        "cell": 3,
+        "height": 1.3,
+        "cap": "flat",
+        "rails": 3,
+        "rail.height": 0.12,
+        "rail.depth": 0.05,
+        "post.width": 0.16,
+        "end.width": 1.2,
+        "straight.post": "post",
+        "junction.width": 1.1,
+        "palette.wood": "#f2e6d6",
+        "weathering": 0.1
+      }
+    },
+    "stone-wall": {
+      "label": "Stone wall",
+      "description": "A 1 m battered field wall of coursed stone on 2 m cells, under a row of cope stones, with piers at the ends and junctions and a little moss in the joints.",
+      "params": {
+        "style": "stone-wall",
+        "cell": 2,
+        "height": 1,
+        "cap": "flat",
+        "wall.base": 0.6,
+        "wall.top": 0.42,
+        "coping.height": 0.2,
+        "coping.width": 0.5,
+        "coping.stones": 6,
+        "end.width": 1.2,
+        "straight.post": "none",
+        "junction.width": 1.1,
+        "palette.stone": "#f4f0e8",
+        "weathering": 0.3
+      },
+      "seeds": { "stones": 7 }
+    }
+  },
+  "previews": {
+    "run": {
+      "label": "Run",
+      "description": "A short run: an end, two straights, a tee with a branch to a corner and two more ends. Every piece but the cross, at the game camera's scale.",
+      "placements": [
+        { "id": "a", "piece": "end", "cell": [0, 0], "turns": 0 },
+        { "id": "b", "piece": "straight", "cell": [1, 0], "turns": 0 },
+        { "id": "c", "piece": "tee", "cell": [2, 0], "turns": 2 },
+        { "id": "d", "piece": "straight", "cell": [3, 0], "turns": 0 },
+        { "id": "e", "piece": "end", "cell": [4, 0], "turns": 2 },
+        { "id": "f", "piece": "straight", "cell": [2, 1], "turns": 1 },
+        { "id": "g", "piece": "corner", "cell": [2, 2], "turns": 0 },
+        { "id": "h", "piece": "end", "cell": [3, 2], "turns": 2 }
+      ]
+    },
+    "yard": {
+      "label": "Yard",
+      "description": "Four paddocks round a cross, with a lane running east from the yard to an end: every piece, and the corner at all four quarter turns.",
+      "placements": [
+        { "id": "nw", "piece": "corner", "cell": [0, 0], "turns": 3 },
+        { "id": "n1", "piece": "straight", "cell": [1, 0], "turns": 0 },
+        { "id": "n", "piece": "tee", "cell": [2, 0], "turns": 2 },
+        { "id": "n2", "piece": "straight", "cell": [3, 0], "turns": 0 },
+        { "id": "ne", "piece": "corner", "cell": [4, 0], "turns": 2 },
+        { "id": "w1", "piece": "straight", "cell": [0, 1], "turns": 1 },
+        { "id": "c1", "piece": "straight", "cell": [2, 1], "turns": 1 },
+        { "id": "e1", "piece": "straight", "cell": [4, 1], "turns": 1 },
+        { "id": "w", "piece": "tee", "cell": [0, 2], "turns": 3 },
+        { "id": "m1", "piece": "straight", "cell": [1, 2], "turns": 0 },
+        { "id": "x", "piece": "cross", "cell": [2, 2], "turns": 0 },
+        { "id": "m2", "piece": "straight", "cell": [3, 2], "turns": 0 },
+        { "id": "e", "piece": "cross", "cell": [4, 2], "turns": 0 },
+        { "id": "l1", "piece": "straight", "cell": [5, 2], "turns": 0 },
+        { "id": "l2", "piece": "end", "cell": [6, 2], "turns": 2 },
+        { "id": "w3", "piece": "straight", "cell": [0, 3], "turns": 1 },
+        { "id": "c3", "piece": "straight", "cell": [2, 3], "turns": 1 },
+        { "id": "e3", "piece": "straight", "cell": [4, 3], "turns": 1 },
+        { "id": "sw", "piece": "corner", "cell": [0, 4], "turns": 0 },
+        { "id": "s1", "piece": "straight", "cell": [1, 4], "turns": 0 },
+        { "id": "s", "piece": "tee", "cell": [2, 4], "turns": 0 },
+        { "id": "s2", "piece": "straight", "cell": [3, 4], "turns": 0 },
+        { "id": "se", "piece": "corner", "cell": [4, 4], "turns": 1 }
+      ]
+    }
+  }
+}
