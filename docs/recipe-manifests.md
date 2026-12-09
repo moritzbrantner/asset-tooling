@@ -72,7 +72,7 @@ bun scripts/recipe-params.ts                    # every recipe-manifest-v1 manif
 bun scripts/recipe-params.ts greyhaven-trees    # one recipe's parameters (recipe-parameters-v1)
 ```
 
-The listing is the read side the recipe server (#1041 slice 3) and the workbench (#1014, #1046) use: the components with their stage ids, the seed groups, forms and settings, and every piece's own parameter list, each descriptor with that piece's `value`.
+The listing is the read side the [recipe server](recipe-server.md) (`GET /api/recipes/<recipe>`, #1067) and the workbench (#1014, #1046) use: the components with their stage ids, the seed groups, forms and settings, and every piece's own parameter list, each descriptor with that piece's `value`.
 
 ## Edits in a component build
 

@@ -8,11 +8,12 @@
 // read-only under `bundles/` for the "on the body" view. "Save to presets folder" writes
 // examples/procedural-materials/presets/<id>.json (a layered recipe, #877: recipes/<id>.json) after validating it; nothing
 // else on disk is written. The settlement props are served for the crate view.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { LOCAL_MEDIA, crossOriginRefusal, servable, within } from "../src/local-server.ts";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.ts";
 import { isDerivedPreset, resolveMaterialPreset } from "../src/procedural-material-presets.ts";
 import { loadPresetLibrary } from "./build-procedural-material.ts";
@@ -21,23 +22,6 @@ import { REFERENCES_FORMAT } from "./procedural-material-references.ts";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const USAGE = "usage: bun scripts/material-playground.ts [--from <bundle root>] [--port <port>] [--no-serve]";
-
-const MEDIA = new Map([[".html", "text/html; charset=utf-8"], [".js", "text/javascript; charset=utf-8"], [".json", "application/json"], [".png", "image/png"],
-  [".wasm", "application/wasm"], [".gltf", "model/gltf+json"], [".bin", "application/octet-stream"], [".ktx2", "image/ktx2"], [".glb", "model/gltf-binary"]]);
-/** A file under `base` for a URL path, or null when it would leave `base`. */
-function within(base: string, relative: string) {
-  const candidate = path.resolve(base, decodeURIComponent(relative) || "index.html");
-  return candidate === base || candidate.startsWith(base + path.sep) ? candidate : null;
-}
-/** The regular file a resolved path names: itself, a directory's `index.html` (#873), or null. */
-function servable(file: string | null) {
-  if (!file) return null;
-  const stats = statSync(file, { throwIfNoEntry: false });
-  if (stats?.isFile()) return file;
-  if (!stats?.isDirectory()) return null;
-  const index = path.join(file, "index.html");
-  return statSync(index, { throwIfNoEntry: false })?.isFile() ? index : null;
-}
 // Only the character kits the body view reads, and the settlement props the crate view reads (#877), are served from the bundle root.
 const BUNDLE_PREFIXES = ["characters/humanoid.body.male/", "characters/humanoid.clothing/", "scenery/settlement.props/"];
 
@@ -60,10 +44,9 @@ export function playgroundHandler({ pageDir, referenceDir, presetDir, recipeDir,
     }
     const saving = /^api\/(presets|recipes)\//.exec(pathname);
     if (saving && request.method === "PUT") {
-      // Only the page itself saves (#873): a browser sends its page's origin with every PUT, so another site's page is
-      // refused. A request without an Origin does not come from a browser page.
-      const origin = request.headers.get("origin");
-      if (origin !== null && origin !== url.origin) return new Response(`saving is only allowed from ${url.origin}`, { status: 403 });
+      // Only the page itself saves (#873; src/local-server.ts, shared with the recipe server).
+      const refused = crossOriginRefusal(request, url);
+      if (refused) return refused;
       try {
         const kind = saving[1]!, body = await request.json();
         // A derived preset (#878) is saved as written (parent pin and overrides) once it resolves against the library.
@@ -87,7 +70,7 @@ export function playgroundHandler({ pageDir, referenceDir, presetDir, recipeDir,
     } else file = within(pageDir, pathname || "index.html");
     file = servable(file);
     if (!file) return new Response("not found", { status: 404 });
-    return new Response(Bun.file(file), { headers: { "content-type": MEDIA.get(path.extname(file)) ?? "application/octet-stream", "cache-control": "no-store" } });
+    return new Response(Bun.file(file), { headers: { "content-type": LOCAL_MEDIA.get(path.extname(file)) ?? "application/octet-stream", "cache-control": "no-store" } });
   };
 }
 
