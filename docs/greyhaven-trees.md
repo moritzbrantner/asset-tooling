@@ -71,3 +71,41 @@ Every cell has a gutter, filled with the cell's own wrapped bark or left transpa
 Each piece's trunk, scaffold limbs, crown growth (`grow`, over `GROW`), palette and bark are in the `PIECES` table at the top of the recipe; the twig clusters are `TWIGS`; the crown shading `CARD_LIGHT`, `CROWN_FLOOR`, `CROWN_RANGE`, `CLUMP_NORMAL` and `BARK_SHADE`; the level-of-detail settings `GROWN_LODS`, `GROWN_LOD1_CARDS`, `LOD2` and `BARE_LODS`; the individuals `INDIVIDUALS`, `SEED_STEP` and `VARIATION`; the wind's trunk and leaf weights `TRUNK_WIND` and `LEAF_WIND`; the crown volume `CROWN_VOLUME`; and the relief `BARK_RELIEF` (the furrowed map's slopes and the generated cells' depths in texels) and `LEAF_RELIEF` (each leaf's tilt, fold, cup, arch, midrib and veins, and the twigs' roundness). The recipe builds into any collection with `build(piece, level, collection, inputs)`, so it can be shaped in a live Blender scene; a single piece builds in a few seconds through `generate(output, arguments, inputs)`. The snag's random-walk skeleton (`skeleton`, `grow`, `tube`, `bark_atlas` and the old clump crown, `crown_clumps` and `build_crown`) stays for `greyhaven_pines.py`, `greyhaven_old_growth.py` and `greyhaven_deadwood.py`, which load them from this recipe. [`test/blender/greyhaven-trees/greyhaven-trees.test.ts`](../test/blender/greyhaven-trees/greyhaven-trees.test.ts) checks the bundle, frames, LODs, distances, collision, individuals, the `_WIND` attribute, every material's normal map and every vertex's tangent, the budgets, that no crown has a core and that the sky shows through every full-size crown; its suite hydrates only the bark and its normal map.
 
 Review images are in [`review/greyhaven-trees/`](../review/greyhaven-trees/), rendered from a build with [`scripts/review-greyhaven-trees.py`](../scripts/review-greyhaven-trees.py) (EEVEE, one sun and a sky colour, the leaves with a translucent lobe as render-engine gives them, a 1.8 m capsule for scale): `game.jpg` from the 12 m, 0.42 rad pitch, 50° Greyhaven camera over a stand of them, `close.jpg` at eye level in the same stand, `below.jpg` under an oak's crown looking up, as a player on foot sees it, `overview.jpg` with all eight side by side, `lods.jpg` with each level of the oak, beech, birch, alder and young oak, and `individuals.jpg` with every species' three individuals (oak, beech, birch and alder above, young oak, young beech, dead oak and sapling below). `engine-meadow.jpg`, `engine-close.jpg`, `engine-elevated.jpg` and `engine-canopy.jpg` are crops of render-engine's vegetation benchmark (`examples/vegetation --mode after`, with render-engine#325's bark detail normals; `canopy` stands under the meadow's oak looking up) with #1015's crowns above and #1020's below; its `woodland` and `slope` poses show no broadleaf tree. `engine-relief-canopy.jpg`, `engine-relief-close.jpg` and `engine-relief-meadow.jpg` are the same benchmark at 1:1 (its `canopy`, `close` and `meadow` poses) with #1020's kit above and #1023's relief and crown volume below, both kits swapped together, and `relief-atlases.jpg` shows the bark and leaf atlases beside their normal maps.
+
+## Partial regeneration
+
+A crowned tree can also build as components ([#139](https://github.com/moritzbrantner/asset-tooling/issues/139), the recipe's schema 2, [partial regeneration](partial-regeneration.md)), so a new crown or palette keeps the accepted trunk and branches. [`scripts/greyhaven-tree-components.ts`](../scripts/greyhaven-tree-components.ts) runs eight `external.blender.script@1` runs of the recipe through `runAssetOperation`, each over only what it depends on:
+
+| Component | Depends on | Holds |
+| --- | --- | --- |
+| `structure` | the piece and individual, seed group `structure` | the grown skeleton (nodes, radii, chains, wind weights and phases, envelope), unscaled, and the factor that fits it to the species' height |
+| `bark.lod0`…`bark.lod2` | the structure, the level | each level's bark tubes: vertices, faces, UVs and colours (tint, foot, envelope shade), the wind's field and, at full detail, the collision tube |
+| `foliage` | the structure, every level's bark, seed group `foliage`, foliage edits | the cards (placed on the skeleton, fitted with its factor), their normals and light, and the light the crown lets onto each level's bark |
+| `assembly.lod0`…`assembly.lod2` | the structure, its level's bark, the foliage, the bark images, seed groups `foliage` and `palette`, foliage and palette edits | the level's GLB, as the kit ships it |
+
+A foliage edit may change the crown's `cards`, `card`, `inner`, `cull`, `outward`, `lift`, `roll`, `clumping`, `clumpSize`, `foliage` and `leaf`; a palette edit its `shade` and `sun`. Each seeded stream takes its group's seed plus schema 1's fixed offset (`SEED_STREAMS`), and a group left out keeps the individual's seed, so with no edits the assemblies are schema 1's GLBs byte for byte (checked for the sapling in the suite and the oak in the example). The kit build still runs schema 1.
+
+What is preserved and what is rebuilt:
+
+- **A palette edit** runs the three assemblies (3 of 8 components). The structure, bark and foliage objects are reused; every attribute of the assembled bark and cards keeps its bytes but the leaves' `COLOR_0` (at `lod2`, the hull's: it is drawn with the bark material in the bark's primitive).
+- **A foliage edit or reseed** runs the foliage and the assemblies (4 of 8). The structure and the three barks are reused as the same objects, and at full detail and `lod1` the assembled bark keeps its positions, normals, UVs, tangents, `_WIND` and indices. Its `COLOR_0` takes the new crown's shade (`shade_bark`: a real dependency). `lod2` drops the bark its hull hides and draws the hull in the bark's primitive, so it follows the crown. The fit to height comes from the piece's own crown, so the trunk stays where it stands and the new crown's top may end a little above or below the species' height: the foliage component reports it (`heightDeviation`; +0.04 m for the oak's reseed below). A card-count edit re-places every card: the cards of one shoot draw from one stream, so this recipe promises no stable card identities under density edits.
+- **A structure reseed** grows a new skeleton, so all eight run.
+- **Preservation.** An accepted trunk and branches can be kept by their evidence (`preserve` with the `structure` and `bark.lod*` entries of an earlier build's record): they are then neither run nor looked up, also after the recipe changes, and a request that changes the structure's seed fails before anything runs. Bark without its structure cannot be preserved.
+
+An assembly grows no skeleton, tube or card and casts no light ray: the recipe counts what each run generated (`GENERATED`: skeletons, card sets, bark meshes, light rays), and every assembly reports zeros; the foliage reports one card set and no skeleton or bark mesh. The only geometry an assembly makes is `lod2`'s hull, from the cards (counted as its elements). Run the oak's edit sequence and render it:
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun examples/tree-partial-regeneration/build.ts --piece oak --out <dir>
+<blender> -b --factory-startup -P examples/tree-partial-regeneration/review.py -- --in <dir> --out <board.jpg>
+```
+
+| Oak step | Executed | Reused | Elements generated | Bytes written | Assembled bark at full detail |
+| --- | --- | --- | --- | --- | --- |
+| accepted | 8 | 0 | 4,081 | 9,427,867 | (reference) |
+| foliage reseed | 4 | 4 | 1,504 | 8,529,646 | geometry identical, colour shaded by the new crown |
+| autumn palette | 3 | 5 | 260 | 6,944,348 | identical |
+| undo | 0 | 8 | 0 | 0 | identical |
+
+[`review/greyhaven-trees/partial-regeneration.jpg`](../review/greyhaven-trees/partial-regeneration.jpg): the accepted oak, the reseeded crown on the same trunk and the palette edit (top), and the same three with their leaves removed (bottom). The palette's bark render is pixel-identical to the accepted one; the reseed's differs by less than 16/255 anywhere (the crown's shade on the bark). The palette is evidence for the mechanism, not a proposed autumn state.
+
+The suite `test/blender/tree-components` checks all of this on the sapling, including a partial build against a cold one and preservation across a deleted cache.

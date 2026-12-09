@@ -312,6 +312,8 @@ See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image pa
 
 [Offline tree recipes](docs/tree-recipes.md) invoke a separately acquired hash-pinned Sapling source through Blender, with broadleaf/conifer families and independent trunk, branch and foliage GLBs.
 
+[Partial regeneration](docs/partial-regeneration.md) (`./recipes/components`) builds an asset as components through the existing operation identities and object store, so an edit reruns only what depends on it: a palette edit keeps a material's relief, and a new crown or palette keeps a Greyhaven tree's accepted trunk and branches. Run `bun examples/partial-regeneration/build.ts` for the reuse evidence.
+
 Static puff/ring ingredients with explicit alpha, geometry and intensity controls are available through [`./recipes/effect-artwork`](docs/effect-artwork.md).
 
 See [leaf alpha artwork](docs/leaf-artwork.md) for independently generated masks, preserved recoloring, standalone PNG packaging and optional native tree-material inspection.
