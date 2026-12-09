@@ -1,0 +1,16 @@
+# Cargo configuration for building the accepted 3d-lab processors (stability/processors.json).
+#
+# serde 1.0.229, with serde_core and serde_derive 1.0.229, was yanked from crates.io in December
+# 2026. Every accepted processor commit pins `serde = "=1.0.229"` and 3d-lab commits no lockfile,
+# so a fresh lock no longer resolves. This patch takes the same release from its git commit (the
+# `v1.0.229` tag), outside the processor checkout, which therefore stays source-clean at its pin.
+# The processors' code and their serde source stay as accepted.
+#
+# CI appends this file to `$CARGO_HOME/config.toml` before resolving a processor's lock
+# (.github/workflows/stability.yml, .github/actions/build-release/action.yml). Do the same, or pass
+# `--config <this file>`, to build a pinned processor locally. Drop it when no accepted processor
+# pins serde 1.0.229 any more.
+[patch.crates-io]
+serde = { git = "https://github.com/serde-rs/serde", rev = "7fc3b4c30c94f73a96ebd1553f2b090d928fc3a8" }
+serde_core = { git = "https://github.com/serde-rs/serde", rev = "7fc3b4c30c94f73a96ebd1553f2b090d928fc3a8" }
+serde_derive = { git = "https://github.com/serde-rs/serde", rev = "7fc3b4c30c94f73a96ebd1553f2b090d928fc3a8" }
