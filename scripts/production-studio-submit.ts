@@ -657,6 +657,14 @@ function downloadLive(release: string, dir: string): string {
 }
 
 async function keepPrevious(release: string, file: string): Promise<number> {
+  // A release the studio does not review (maps-shortbread's tiles and styles) is no asset bundle and has no
+  // manifest.json; its review job submits nothing, so there are no live entries to keep.
+  const profile = (await readProfiles()).releases[release];
+  if (profile && "unsupported" in profile) {
+    await writeFile(file, "{}");
+    console.log(`${release}: not reviewed in the studio (${profile.unsupported}); kept no live entries in ${file}`);
+    return 0;
+  }
   const work = await mkdtemp(path.join(tmpdir(), `previous-${release}-`));
   try {
     const tar = liveTarName(release);
