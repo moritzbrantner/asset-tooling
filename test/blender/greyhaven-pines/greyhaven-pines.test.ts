@@ -17,7 +17,7 @@ import {
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("the pine spec runs the packaged recipe for exactly one piece and level", () => {
-  const hashes = { script: "a", trees: "b", conifer: "c", lod: "d", bark: "e", barkNormal: "1", needles: "f", needleAlpha: "0" };
+  const hashes = { script: "a", trees: "b", conifer: "c", lod: "d", bark: "e", barkNormal: "1", needles: "f", needleAlpha: "0", species: "9" };
   const spec = createPineSpec({ piece: "spruce", level: 2, hashes: Object.fromEntries(Object.entries(hashes).map(([k, v]) => [k, v.repeat(64)])) as typeof hashes, blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "spruce", level: 2 } });
   assert.equal(spec.assetId, "greyhaven-pines.kit.spruce");

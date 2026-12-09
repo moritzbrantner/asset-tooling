@@ -99,6 +99,8 @@
     "src/component-fixture.ts",
     "src/component-material.ts",
     "src/outpost-house-recipe.ts",
+    "src/recipe-manifest.ts",
+    "scripts/recipe-params.ts",
     "src/fence-wall-recipe.ts",
     "src/field-path-tiles.ts",
     "test/component-builds.test.ts",

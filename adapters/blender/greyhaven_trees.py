@@ -31,9 +31,13 @@ keeps only the trunk and limbs, minus what the hull hides. The bare snag keeps i
 with ``greyhaven_pines.py``, ``greyhaven_old_growth.py`` and ``greyhaven_deadwood.py``), and its levels only thin its
 bark.
 
-``individual`` (1 when absent, up to ``INDIVIDUALS``) picks one of each species' individuals (#987): the first is the
-species' own seed; the others grow from their own seed with their own height, lean, limb count and crown width,
-inside ``VARIATION``'s ranges, so a wood of one species repeats no silhouette.
+``individual`` (1 when absent; the manifest says how many the kit builds) picks one of each species' individuals
+(#987): the first is the species' own seed; the others grow from their own seed with their own height, lean, limb
+count and crown width, inside the manifest's ``variation`` ranges, so a wood of one species repeats no silhouette.
+
+The species are data (#1042): the manifest ``greyhaven-trees.json`` holds every piece and the family's settings, and
+each run takes the piece it builds, resolved, as the declared input ``species`` (``read_piece``, ``tree_spec``).
+Nothing here is specific to a species.
 
 Every vertex carries the wind's hierarchy in the custom attribute ``_WIND`` (#987, render-engine's
 ``WindWeights::Attribute``), so ``COLOR_0`` keeps its tint: x the branch weight (0 on the trunk, rising along each
@@ -42,7 +46,8 @@ cards, 0 else), z a phase (0..1, one per limb and shared by its twigs, so a limb
 weight of its shoot, raised so leaves always move, on all four corners. Blender exports it as a float VEC4;
 ``pack_wind`` stores it as normalized UNSIGNED_BYTE VEC4.
 
-The arguments are ``piece``, ``level`` and optionally ``individual``. The origin is the trunk's foot on the ground.
+The arguments are ``piece``, ``level`` and optionally ``individual``; the declared inputs ``bark``, ``barkNormal``,
+``lod`` and ``species``. The origin is the trunk's foot on the ground.
 Blender coordinates are Z up; the GLB is exported +Y up. Everything is seeded (``random.Random`` and
 ``numpy.random.RandomState``).
 
@@ -52,6 +57,8 @@ level's tubes from the structure), ``foliage`` (the cards on the structure, thei
 onto each level's bark) and ``assembly`` (one level's GLB from them, coloured with the palette). Three named seed
 groups (``structure``, ``foliage``, ``palette``) feed fixed streams (``SEED_STREAMS``); with every group at the
 individual's seed and no edits, the components assemble schema 1's tree. Schema 1 runs the same steps in one process.
+Edits (``set``) are values by the manifest's keys over the piece's; the build hands each component the edits its own
+components and the ones it reads own.
 """
 import json
 import math
@@ -101,111 +108,181 @@ def lin(value):
 # The leaf atlas's cells: two twig clusters per leaf kind (``TWIGS``).
 LEAF_CELLS = [f"{kind}-{n}" for kind in ("oak", "beech", "birch", "alder") for n in (1, 2)]
 
-# Branch levels, from the trunk out. Each child level grows from its parent between ``span`` (shares of its length),
-# ``count`` children per parent, at ``angle`` degrees from the parent's direction, ``length`` and ``radius`` as shares
-# of the parent's, bending by ``bend`` per segment and curving up (``lift`` > 0) or drooping (< 0). ``sides`` and
-# ``segs`` set the tube's resolution at full detail. A grown tree uses only the first level, as its scaffold limbs.
-def level(count, span, angle, length, radius, bend, lift, sides, segs):
-    return {"count": count, "span": span, "angle": angle, "length": length, "radius": radius, "bend": bend, "lift": lift, "sides": sides, "segs": segs}
+# The species are data (#1042, docs/recipe-manifests.md): the manifest greyhaven-trees.json describes every piece
+# (height, trunk, branch levels, crown growth, bark, palette) and the family's settings (the individuals' variation and
+# seed step, a grown tree's levels of detail), and each run takes the one piece it builds, resolved by
+# src/recipe-manifest.ts's ``recipePieceInput``, as the declared input ``species``. ``tree_spec`` reads it into the
+# shapes the recipe grows from, each value once and with its type, so a value the recipe does not read fails as surely
+# as one it is missing; the manifest's ranges are checked before Blender starts.
+FAMILY = "greyhaven-trees"
+MANIFEST_VERSION = 1
+PIECE_SCHEMA = "recipe-piece-v1"
+FORMS = ("grown", "bare")
+BARK_KINDS = ("furrowed", "beech", "birch")
+# A grown crown's ``grow`` (#1015): the envelope (``base`` and ``top`` as shares of the height, ``radius`` as a share
+# of the height times the ``profile``'s radius shares from base to top, seeded ``lobes``), its ``attractors`` (denser
+# towards the surface by ``shell``), the space colonization (``step``, ``influence`` and ``kill`` in metres,
+# ``tropism``, ``inertia`` the apical dominance), the share of the first level's limbs grown as a ``scaffold`` first,
+# the pipe model's ``tip`` radius, exponent and ``taper``, the thinnest bark (``tube``), the shoots that carry cards
+# (``foliage``), the cards (count, edge range, growing by ``inner`` towards the heart, the darkest ``cull`` share
+# dropped, ``outward``, ``lift``, ``roll``, the ``clumping`` field and its wavelength ``clumpSize``, ``leaf`` kind),
+# lod2's ``hull`` triangles and the palette from ``shade`` to ``sun`` (sRGB). The manifest's help says the rest.
+GROW_NUMBERS = ("base", "top", "radius", "lobes", "shell", "step", "influence", "kill", "tropism", "inertia", "scaffold", "tip", "pipe",
+                "taper", "tube", "foliage", "inner", "cull", "outward", "lift", "roll", "clumping", "clumpSize")
+GROW_COUNTS = ("attractors", "iterations", "cards", "hull")
 
 
-# How a crown grows (#1015), for ``grown``: the envelope (``base`` and ``top`` as shares of the height, ``radius`` as
-# a share of the height times the ``profile``'s radius shares from base to top, seeded ``lobes``), its ``attractors``
-# (denser towards the surface by ``shell``), the space colonization (``step``, ``influence`` and ``kill`` in metres,
-# ``tropism`` up or, below 0, drooping, ``inertia`` the apical dominance), the share of the first level's limbs grown
-# as a scaffold first, the pipe model's ``tip`` radius, exponent and ``taper`` per node, the thinnest bark (``tube``,
-# m radius: since #1020 just above ``tip``, so every shoot is bark nearly to its end and no cluster floats; the
-# skeleton is coarse enough to afford it) and the shoots that carry cards (``foliage``), the cards (count, edge range
-# in m, growing by ``inner`` towards the crown's heart, the darkest ``cull`` share dropped (``cull_hidden``), how much
-# of their axis points outwards rather than along the crown's surface, lift and roll, the ``clumping`` field and its
-# wavelength as a share of the height, leaf kind) and the palette from shade to sun (sRGB).
-GROW = {
-    "top": 0.95, "profile": [(0.0, 0.4), (0.3, 0.95), (0.5, 1.0), (0.75, 0.8), (0.92, 0.45), (1.0, 0.0)], "lobes": 0.16,
-    "attractors": 900, "shell": 1.6, "step": 0.6, "influence": 3.2, "kill": 1.1, "tropism": 0.05, "inertia": 0.6,
-    "iterations": 160, "scaffold": 0.0, "tip": 0.006, "pipe": 2.3, "taper": 0.0015, "tube": 0.008, "foliage": 0.04,
-    "cards": 1450, "card": (0.6, 0.95), "inner": 0.6, "cull": 0.12, "outward": 0.45, "lift": 0.25, "roll": 0.85, "clumping": 0.55,
-    "clumpSize": 0.2,
-}
+class Values:
+    """A resolved piece's values by dotted key (``trunk.length``), each read once with its type: ``done`` fails on a key
+    nothing read, every reader on a key that is missing or of the wrong type."""
+
+    def __init__(self, values, where):
+        if type(values) is not dict:
+            raise ValueError(f"{where}: the values are an object")
+        self.values, self.where, self.read = values, where, set()
+
+    def has(self, group):
+        return any(key.startswith(f"{group}.") for key in self.values)
+
+    def get(self, key, check, expected):
+        if key not in self.values:
+            raise ValueError(f"{self.where}: missing '{key}'")
+        self.read.add(key)
+        value = self.values[key]
+        if not check(value):
+            raise ValueError(f"{self.where}: '{key}' is {json.dumps(value)}, not {expected}")
+        return value
+
+    def number(self, key, nullable=False):
+        value = self.get(key, lambda v: (v is None and nullable) or type(v) in (int, float), "a number" + (" or null" if nullable else ""))
+        return None if value is None else float(value)
+
+    def integer(self, key):
+        return self.get(key, lambda v: type(v) is int, "an integer")
+
+    def flag(self, key):
+        return self.get(key, lambda v: type(v) is bool, "true or false")
+
+    def choice(self, key, options):
+        return self.get(key, lambda v: v in options, f"one of {', '.join(options)}")
+
+    def colour(self, key):
+        return self.get(key, lambda v: type(v) is str and len(v) == 7 and v[0] == "#" and all(c in "0123456789abcdef" for c in v[1:]), "a lowercase #rrggbb colour")
+
+    def pair(self, key, kind=float, nullable=False):
+        allowed = (int,) if kind is int else (int, float)
+        value = self.get(key, lambda v: (v is None and nullable) or (type(v) is list and len(v) == 2 and all(type(x) in allowed for x in v)),
+                         f"two {'integers' if kind is int else 'numbers'}" + (" or null" if nullable else ""))
+        return None if value is None else tuple(kind(x) for x in value)
+
+    def triple(self, key):
+        value = self.get(key, lambda v: type(v) is list and len(v) == 3 and all(type(x) in (int, float) for x in v), "three numbers")
+        return tuple(float(x) for x in value)
+
+    def curve(self, key):
+        value = self.get(key, lambda v: type(v) is list and len(v) >= 2 and all(type(p) is list and len(p) == 2 and all(type(x) in (int, float) for x in p) for p in v),
+                         "a list of [t, value] points")
+        return [(float(t), float(v)) for t, v in value]
+
+    def done(self):
+        unread = sorted(set(self.values) - self.read)
+        if unread:
+            raise ValueError(f"{self.where}: {', '.join(unread)} {'is' if len(unread) == 1 else 'are'} not read by the recipe")
 
 
-def grown(**changes):
-    return dict(GROW, **changes)
+def read_piece(path, family, version, forms, piece):
+    """The declared ``species`` input: one resolved piece of ``family``'s manifest (``recipe-piece-v1``), checked against
+    the run (its schema, family, version, piece and form) before any value is read."""
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    keys = {"schema", "recipe", "version", "piece", "form", "levels", "seed", "params", "settings"}
+    if type(data) is not dict or set(data) != keys:
+        raise ValueError(f"{family}: the species input holds exactly {', '.join(sorted(keys))}")
+    if data["schema"] != PIECE_SCHEMA:
+        raise ValueError(f"{family}: the species input is {data['schema']!r}, not a {PIECE_SCHEMA} piece")
+    if data["recipe"] != family:
+        raise ValueError(f"{family}: the species input is a piece of {data['recipe']!r}")
+    if data["version"] != version:
+        raise ValueError(f"{family}: the species input is manifest version {data['version']!r}; this recipe builds version {version}")
+    if data["piece"] != piece:
+        raise ValueError(f"{family}: the species input is {data['piece']!r}, the run builds {piece!r}")
+    if data["form"] not in forms:
+        raise ValueError(f"{family}: {piece}'s form is {data['form']!r}, not one of {', '.join(forms)}")
+    if type(data["seed"]) is not int or data["seed"] < 0:
+        raise ValueError(f"{family}: {piece}'s seed is a whole number")
+    if type(data["levels"]) is not list or not data["levels"] or any(type(level) is not int for level in data["levels"]):
+        raise ValueError(f"{family}: {piece}'s levels are whole numbers")
+    return data
 
 
-# Per piece: target height (m), trunk (length, base radius, lean, bend, sides, rings), whether the trunk runs on as a
-# leader to the top, child levels, how the crown grows (``grow``; none for the bare snag), bark cell and tint (sRGB),
-# optionally another for the branches thinner than a radius (``twigBark``: cell, tint, m), and the seed.
-PIECES = {
-    "oak": {
-        "height": 12.0, "trunk": (3.4, 0.46, 0.05, 0.12, 12, 6), "leader": False, "seed": 5681,
-        "levels": [level(5, (0.86, 1.0), (58, 72), (1.9, 2.2), 0.58, 0.3, 0.14, 9, 6)],
-        "grow": grown(base=0.3, radius=0.68, scaffold=0.45, profile=[(0.0, 0.45), (0.25, 0.95), (0.45, 1.0), (0.7, 0.85), (0.9, 0.5), (1.0, 0.0)],
-                      lobes=0.18, foliage=0.045, cards=1250, leaf="oak", shade="#1f3d18", sun="#6c923e"),
-        "bark": ("furrowed", "#6f655a"),
-    },
-    "oak-young": {
-        "height": 7.0, "trunk": (2.0, 0.17, 0.04, 0.15, 9, 5), "leader": False, "seed": 5682,
-        "levels": [level(3, (0.85, 1.0), (40, 56), (1.6, 1.9), 0.62, 0.32, 0.15, 7, 5)],
-        "grow": grown(base=0.25, radius=0.42, scaffold=0.4, attractors=520, step=0.45, influence=2.2, kill=0.8, foliage=0.032,
-                      cards=730, card=(0.5, 0.8), leaf="oak", shade="#22421c", sun="#709542", hull=200),
-        "bark": ("furrowed", "#77695b"),
-    },
-    "beech": {
-        "height": 16.0, "trunk": (6.4, 0.4, 0.02, 0.04, 12, 6), "leader": False, "seed": 5683,
-        "levels": [level(4, (0.9, 1.0), (22, 34), (1.25, 1.45), 0.62, 0.16, 0.05, 9, 6)],
-        "grow": grown(base=0.42, radius=0.38, scaffold=0.4, tropism=0.12, profile=[(0.0, 0.3), (0.2, 0.85), (0.45, 1.0), (0.75, 0.85), (0.92, 0.5), (1.0, 0.0)],
-                      leaf="beech", shade="#1d4319", sun="#7aa646"),
-        "bark": ("beech", "#8e9089"),
-    },
-    "beech-young": {
-        "height": 8.0, "trunk": (7.4, 0.11, 0.01, 0.05, 8, 7), "leader": True, "seed": 5684,
-        "levels": [level(9, (0.18, 0.92), (68, 80), (0.3, 0.4), 0.5, 0.18, 0.04, 5, 3)],
-        "grow": grown(base=0.08, radius=0.33, profile=[(0.0, 0.5), (0.2, 1.0), (0.6, 0.75), (1.0, 0.0)], attractors=450, step=0.42,
-                      influence=2.0, kill=0.72, tropism=0.02, inertia=0.5, foliage=0.028, cards=650, card=(0.5, 0.75),
-                      leaf="beech", shade="#21481c", sun="#7da847", hull=200),
-        "bark": ("beech", "#8f928a"),
-    },
-    "birch": {
-        "height": 13.0, "trunk": (12.2, 0.17, 0.03, 0.07, 9, 8), "leader": True, "seed": 5685,
-        "levels": [level(15, (0.32, 0.96), (38, 55), (0.13, 0.2), 0.4, 0.22, -0.12, 4, 4)],
-        "grow": grown(base=0.27, radius=0.165, profile=[(0.0, 0.3), (0.3, 0.9), (0.55, 1.0), (0.8, 0.75), (1.0, 0.0)], attractors=700,
-                      step=0.5, influence=2.5, kill=0.9, tropism=-0.12, inertia=0.45, tip=0.004, tube=0.0055, foliage=0.024,
-                      cards=1300, card=(0.45, 0.7), lift=-0.65, leaf="birch", shade="#30501e", sun="#8db455"),
-        "bark": ("birch", "#ecebe4"), "twigBark": ("furrowed", "#5a4540", 0.035),
-    },
-    "alder": {
-        "height": 11.0, "trunk": (10.4, 0.22, 0.015, 0.03, 10, 8), "leader": True, "seed": 5686,
-        "levels": [level(13, (0.2, 0.94), (64, 80), (0.24, 0.34), 0.4, 0.15, 0.02, 5, 3)],
-        "grow": grown(base=0.15, radius=0.235, profile=[(0.0, 0.6), (0.12, 1.0), (0.5, 0.65), (0.85, 0.28), (1.0, 0.0)], attractors=700,
-                      step=0.5, influence=2.5, kill=0.9, inertia=0.5, foliage=0.032, cards=1350, card=(0.5, 0.8),
-                      leaf="alder", shade="#142f16", sun="#4c6b30"),
-        "bark": ("furrowed", "#4d4a46"),
-    },
-    "dead-oak": {
-        "height": 8.0, "trunk": (4.2, 0.55, 0.06, 0.16, 12, 7), "leader": False, "seed": 5687,
-        "levels": [level(4, (0.62, 1.0), (40, 70), (0.7, 0.95), 0.62, 0.34, 0.06, 9, 6),
-                   level(2, (0.3, 0.8), (35, 60), (0.25, 0.4), 0.5, 0.4, 0.05, 6, 3)],
-        "crown": None, "broken": True,
-        "bark": ("furrowed", "#9a948a"),
-    },
-    "sapling": {
-        "height": 2.6, "trunk": (2.3, 0.035, 0.03, 0.12, 6, 5), "leader": True, "seed": 5688,
-        "levels": [level(4, (0.35, 0.85), (45, 60), (0.3, 0.38), 0.55, 0.25, 0.15, 4, 2)],
-        "grow": grown(base=0.22, radius=0.3, profile=[(0.0, 0.45), (0.35, 1.0), (0.7, 0.7), (1.0, 0.0)], attractors=170, step=0.22,
-                      influence=1.0, kill=0.35, inertia=0.5, tip=0.0025, tube=0.0035, foliage=0.016, cards=130, card=(0.32, 0.48),
-                      leaf="beech", shade="#2a5322", sun="#82ad4d", hull=50),
-        "bark": ("beech", "#7a6f62"),
-    },
-}
+def branch_level(values, group):
+    """One level of the skeleton (``limbs``, ``branches``): see ``skeleton``."""
+    return {"count": values.integer(f"{group}.count"), "span": values.pair(f"{group}.span"), "angle": values.pair(f"{group}.angle", int),
+            "length": values.pair(f"{group}.length"), "radius": values.number(f"{group}.radius"), "bend": values.number(f"{group}.bend"),
+            "lift": values.number(f"{group}.lift"), "sides": values.integer(f"{group}.sides"), "segs": values.integer(f"{group}.segs")}
+
+
+def trunk_spec(values, seed):
+    """What every tree reads: target height (m), trunk (length, base radius, lean, bend, sides, rings), leader, seed."""
+    return {"height": values.number("height"), "leader": values.flag("leader"), "seed": seed,
+            "trunk": (values.number("trunk.length"), values.number("trunk.radius"), values.number("trunk.lean"), values.number("trunk.bend"),
+                      values.integer("trunk.sides"), values.integer("trunk.rings"))}
+
+
+def grow_spec(values, numbers=GROW_NUMBERS, counts=GROW_COUNTS, leaves=None):
+    g = {key: values.number(f"grow.{key}") for key in numbers}
+    g.update({key: values.integer(f"grow.{key}") for key in counts})
+    g.update(profile=values.curve("grow.profile"), card=values.pair("grow.card"), leaf=values.choice("grow.leaf", leaves or tuple(TWIGS)),
+             shade=values.colour("grow.shade"), sun=values.colour("grow.sun"))
+    return g
+
+
+def variation_spec(settings):
+    """The individuals' variation (#987) and seed step: every individual but the first grows from the piece's seed plus
+    ``seedStep`` per individual, with its height and lean scaled within ``height`` and ``lean``, each branch level's
+    count moved by at most ``count`` (never below 1; a snag's never down) and its crown's width scaled within ``crown``."""
+    return ({"height": settings.pair("variation.height"), "lean": settings.pair("variation.lean"), "count": settings.integer("variation.count"),
+             "crown": settings.pair("variation.crown")}, settings.integer("seedStep"))
+
+
+def grown_lods(settings):
+    """A grown tree's levels of detail, by level: the thinnest bark (m radius; ``None`` for the species' ``tube``, every
+    shoot down to its tip) and, for the trunk and leader, ``trunk``, shares of tube sides and ring spacing, and (``lod2``)
+    the deepest chain level kept."""
+    lods = {}
+    for level in (0, 1, 2):
+        lods[level] = {field: settings.number(f"lod{level}.{field}", nullable=field in ("tube", "trunk")) for field in ("tube", "trunk", "sides", "rings")}
+    lods[2]["maxLevel"] = settings.integer("lod2.maxLevel")
+    return lods
+
+
+def tree_spec(species, edits=None):
+    """The piece's spec as the recipe grows it (``species``, with ``edits`` by key over its values), its individuals'
+    variation and their seed step. A grown crown carries its levels of detail as ``lods``."""
+    values = Values(dict(species["params"], **(edits or {})), f"{FAMILY} {species['piece']}")
+    settings = Values(species["settings"], f"{FAMILY} settings")
+    spec = trunk_spec(values, species["seed"])
+    spec["levels"] = [branch_level(values, "limbs")] + ([branch_level(values, "branches")] if values.has("branches") else [])
+    spec["bark"] = (values.choice("bark.cell", BARK_KINDS), values.colour("bark.tint"))
+    if values.has("twigBark"):
+        spec["twigBark"] = (values.choice("twigBark.cell", BARK_KINDS), values.colour("twigBark.tint"), values.number("twigBark.radius"))
+    if species["form"] == "grown":
+        spec["grow"] = grow_spec(values)
+        spec["lods"] = grown_lods(settings)
+    else:
+        spec.update(broken=values.flag("broken"), taper=values.number("trunk.taper"))
+    variation, seed_step = variation_spec(settings)
+    values.done()
+    settings.done()
+    return spec, variation, seed_step
+
+
 # Level of detail of a bare snag: share of tube sides and rings, the thinnest branch kept (m radius), the deepest level.
 BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12, "maxLevel": 1}}
-# Level of detail of a grown tree: the thinnest bark (m radius; ``None`` for the species' ``tube``, every shoot down
-# to its tip) and, for the trunk and leader, ``trunk``, shares of tube sides and ring spacing, and (``lod2``) the deepest
-# chain level kept. ``lod1`` keeps about ``keep`` of the cards, the open ones more likely, grown to ``area`` of full
-# detail's card area (#1020: a far crown is seen by its outside); ``lod2`` swaps the cards for ``nature_lod.py``'s
-# coloured hull (``LOD2``) over a metaball core (``LOD2_CORE`` faces) of the ``LOD2_CLUMPS`` largest twig clusters.
-GROWN_LODS = {0: {"tube": None, "trunk": None, "sides": 1.0, "rings": 1.0}, 1: {"tube": 0.045, "trunk": None, "sides": 0.5, "rings": 0.5},
-              2: {"tube": 0.12, "trunk": 0.05, "sides": 0.4, "rings": 0.4, "maxLevel": 1}}
+# Level of detail of a grown tree beyond its ``lods`` (the manifest's settings): ``lod1`` keeps about ``keep`` of the
+# cards, the open ones more likely, grown to ``area`` of full detail's card area (#1020: a far crown is seen by its
+# outside); ``lod2`` swaps the cards for ``nature_lod.py``'s coloured hull (``LOD2``, its triangles the species'
+# ``hull``) over a metaball core (``LOD2_CORE`` faces) of the ``LOD2_CLUMPS`` largest twig clusters.
 GROWN_LOD1_CARDS = {"keep": 0.3, "area": 0.6}
 LOD2 = {"hull": {"inflate": 1.0, "fit": 0.9, "hullTriangles": 260, "neighbours": 8, "coreShare": 0.35, "gain": 0.8, "underside": 0.65}}
 LOD2_CLUMPS, LOD2_CORE = 60, 380
@@ -227,12 +304,6 @@ COLLISION_SIDES = 8
 COLLISION_TOP = 3.0  # metres: the trunk's collision tube stops here or at the first fork
 
 
-# Individuals per species (#987): the first is the kit's original tree; each other one grows from its own seed (the
-# species' seed plus ``SEED_STEP`` per individual) with its height scaled within ``height``, its trunk's lean within
-# ``lean`` and each branch level's count moved by at most ``count`` (never below 1; a snag's never down).
-INDIVIDUALS = 3
-SEED_STEP = 7919
-VARIATION = {"height": (0.86, 1.12), "lean": (0.6, 1.4), "count": 1, "crown": (0.86, 1.14)}
 # The wind's branch weight at the trunk's top (a leader carries leaves, so it moves more), and the least weight a
 # leaf, core or hull vertex gets from its branch (leaves always move).
 TRUNK_WIND = {"leader": 0.2, "other": 0.05}
@@ -242,37 +313,37 @@ LEAF_WIND = 0.4
 # group's seed plus a fixed offset: schema 1's offsets, so a stream never depends on which other streams ran or in what
 # order, and with every group at the individual's seed a component build grows schema 1's tree. The structure group
 # grows the skeleton and the bark; the foliage group places the cards and casts the rays that light them and shade the
-# bark under them; the palette group tints each twig cluster.
+# bark under them; the palette group tints each twig cluster. An edit (``set``: values by key over the piece's, #1042)
+# reaches the component that owns it in the manifest and every component after it, so each component grows the piece
+# as far as it reads it; the components it reads record the edits they were grown with, and a component given an input
+# grown with other edits fails.
 COMPONENTS = ("structure", "bark", "foliage", "assembly")
 SEED_GROUPS = ("structure", "foliage", "palette")
 SEED_STREAMS = {"skeleton": ("structure", 0), "bark": ("structure", 1), "cards": ("foliage", 2), "lod1": ("foliage", 3),
                 "occlusion": ("foliage", 4), "tints": ("palette", 5), "barkShade": ("foliage", 6)}
-# What a foliage edit may change in the piece's ``grow`` (none of it touches the skeleton) and what a palette edit may.
-FOLIAGE_CONTROLS = {"cards": (int, 1, 5000), "card": (list, 0.05, 3.0), "inner": (float, 0.0, 2.0), "cull": (float, 0.0, 0.9),
-                    "outward": (float, 0.0, 1.0), "lift": (float, -1.0, 1.0), "roll": (float, 0.0, 3.2), "clumping": (float, 0.0, 2.0),
-                    "clumpSize": (float, 0.01, 2.0), "foliage": (float, 0.001, 0.5), "leaf": (str, None, None)}
-PALETTE_CONTROLS = ("shade", "sun")
-COMPONENT_SCHEMAS = {"structure": "greyhaven-trees-structure-v1", "bark": "greyhaven-trees-bark-v1", "foliage": "greyhaven-trees-foliage-v1"}
+COMPONENT_SCHEMAS = {"structure": "greyhaven-trees-structure-v2", "bark": "greyhaven-trees-bark-v2", "foliage": "greyhaven-trees-foliage-v2"}
 # Per component: its arguments beyond schemaVersion, piece, individual and component, its seed groups and its inputs.
-COMPONENT_ARGUMENTS = {"structure": {"seeds"}, "bark": {"level"}, "foliage": {"seeds", "foliage"}, "assembly": {"level", "seeds", "foliage", "palette"}}
+COMPONENT_ARGUMENTS = {"structure": {"seeds", "set"}, "bark": {"level", "set"}, "foliage": {"seeds", "set"}, "assembly": {"level", "seeds", "set"}}
 COMPONENT_SEEDS = {"structure": {"structure"}, "foliage": {"foliage"}, "assembly": {"foliage", "palette"}}
-COMPONENT_INPUTS = {"structure": set(), "bark": {"structure"}, "foliage": {"structure", "bark0", "bark1", "bark2"},
-                    "assembly": {"structure", "barkLevel", "foliage", "bark", "barkNormal", "lod"}}
+COMPONENT_INPUTS = {"structure": {"species"}, "bark": {"structure", "species"}, "foliage": {"structure", "bark0", "bark1", "bark2", "species"},
+                    "assembly": {"structure", "barkLevel", "foliage", "bark", "barkNormal", "lod", "species"}}
 # What this run generated, for a component build's evidence that a reused component was not regrown (#139).
 GENERATED = {"skeletons": 0, "cardSets": 0, "barkMeshes": 0, "lightRays": 0}
 
 
 def validate(p, inputs):
+    """The run's arguments and declared inputs; the piece itself is checked when it is read (``read_piece``,
+    ``tree_spec``)."""
     if type(p) is dict and p.get("schemaVersion") == 2:
         return validate_component(p, inputs)
     if type(p) is not dict or set(p) - {"individual"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
         raise ValueError("greyhaven trees require exactly schemaVersion 1, piece, level and optionally individual")
-    if p["piece"] not in PIECES or p["level"] not in (0, 1, 2):
-        raise ValueError(f"greyhaven trees: piece in {sorted(PIECES)}, level 0, 1 or 2")
-    if p.get("individual", 1) not in range(1, INDIVIDUALS + 1):
-        raise ValueError(f"greyhaven trees: individual 1 to {INDIVIDUALS}")
-    if set(inputs) != {"bark", "barkNormal", "lod"}:
-        raise ValueError("greyhaven trees take exactly the declared inputs bark, barkNormal and lod")
+    if type(p["piece"]) is not str or type(p["level"]) is not int:
+        raise ValueError("greyhaven trees: piece is a name, level a whole number")
+    if type(p.get("individual", 1)) is not int or p.get("individual", 1) < 1:
+        raise ValueError("greyhaven trees: individual is 1 or more")
+    if set(inputs) != {"bark", "barkNormal", "lod", "species"}:
+        raise ValueError("greyhaven trees take exactly the declared inputs bark, barkNormal, lod and species")
 
 
 def validate_component(p, inputs):
@@ -283,10 +354,10 @@ def validate_component(p, inputs):
     expected = {"schemaVersion", "piece", "individual", "component"} | COMPONENT_ARGUMENTS[component]
     if set(p) != expected:
         raise ValueError(f"greyhaven tree component {component} takes exactly {', '.join(sorted(expected))}")
-    if p["piece"] not in PIECES or not PIECES[p["piece"]].get("grow"):
-        raise ValueError(f"greyhaven tree components: piece is a crowned tree, one of {sorted(k for k, v in PIECES.items() if v.get('grow'))}")
-    if type(p["individual"]) is not int or p["individual"] not in range(1, INDIVIDUALS + 1):
-        raise ValueError(f"greyhaven tree components: individual 1 to {INDIVIDUALS}")
+    if type(p["piece"]) is not str:
+        raise ValueError("greyhaven tree components: piece is a name")
+    if type(p["individual"]) is not int or p["individual"] < 1:
+        raise ValueError("greyhaven tree components: individual is 1 or more")
     if "level" in p and (type(p["level"]) is not int or p["level"] not in (0, 1, 2)):
         raise ValueError("greyhaven tree components: level 0, 1 or 2")
     if "seeds" in p:
@@ -296,31 +367,10 @@ def validate_component(p, inputs):
         for group, seed in seeds.items():
             if seed is not None and (type(seed) is not int or not 0 <= seed < 2 ** 31 - 16):
                 raise ValueError(f"greyhaven tree components: seed group {group} is null (the individual's seed) or an integer 0 to {2 ** 31 - 17}")
-    if "foliage" in p:
-        for key, value in check_dict(p["foliage"], "foliage").items():
-            kind, low, high = FOLIAGE_CONTROLS.get(key, (None, None, None))
-            if kind is None:
-                raise ValueError(f"greyhaven tree components: foliage may change only {', '.join(sorted(FOLIAGE_CONTROLS))}, not {key}")
-            if kind is str:
-                if value not in TWIGS:
-                    raise ValueError(f"greyhaven tree components: foliage leaf is one of {sorted(TWIGS)}")
-            elif kind is list:
-                if type(value) is not list or len(value) != 2 or not all(type(v) in (int, float) and low <= v <= high for v in value) or value[0] > value[1]:
-                    raise ValueError(f"greyhaven tree components: foliage {key} is [least, most] metres in {low}..{high}")
-            elif type(value) not in ((int,) if kind is int else (int, float)) or not low <= value <= high:
-                raise ValueError(f"greyhaven tree components: foliage {key} is {'an integer' if kind is int else 'a number'} in {low}..{high}")
-    if "palette" in p:
-        for key, value in check_dict(p["palette"], "palette").items():
-            if key not in PALETTE_CONTROLS or type(value) is not str or len(value) != 7 or value[0] != "#" or any(c not in "0123456789abcdef" for c in value[1:]):
-                raise ValueError(f"greyhaven tree components: palette may set only {', '.join(PALETTE_CONTROLS)}, each a lowercase #rrggbb colour")
+    if type(p["set"]) is not dict:
+        raise ValueError("greyhaven tree components: set is an object of values by parameter key")
     if set(inputs) != COMPONENT_INPUTS[component]:
-        raise ValueError(f"greyhaven tree component {component} takes exactly the declared inputs {sorted(COMPONENT_INPUTS[component]) or 'none'}")
-
-
-def check_dict(value, name):
-    if type(value) is not dict:
-        raise ValueError(f"greyhaven tree components: {name} is an object")
-    return value
+        raise ValueError(f"greyhaven tree component {component} takes exactly the declared inputs {sorted(COMPONENT_INPUTS[component])}")
 
 
 # ----------------------------------------------------------------------------------------------------------- skeleton
@@ -347,31 +397,32 @@ def grow(start, direction, length, radius, tip, segs, bend, lift, rng):
     return {"points": points, "radii": radii}
 
 
-def individual_spec(piece, individual):
+def individual_spec(spec, individual, variation, seed_step):
     """The species' spec for one individual: the original for the first, a varied copy with its own seed else; a grown
-    crown's envelope also takes its own width (``VARIATION["crown"]``) and, from the seed, its own lobes."""
-    spec = vary_spec(PIECES[piece], individual)
+    crown's envelope also takes its own width (``variation["crown"]``) and, from the seed, its own lobes."""
+    spec = vary_spec(spec, individual, variation, seed_step)
     if individual > 1 and spec.get("grow"):
-        spec["grow"]["radius"] *= random.Random(spec["seed"] * 31 + 11).uniform(*VARIATION["crown"])
+        spec["grow"]["radius"] *= random.Random(spec["seed"] * 31 + 11).uniform(*variation["crown"])
     return spec
 
 
-def vary_spec(spec, individual):
+def vary_spec(spec, individual, variation, seed_step):
     """``spec`` for one individual (any recipe's piece spec with a seed, height, trunk and levels; greyhaven_pines.py
-    varies its own): itself for the first, a copy with its own seed, height, lean and branch counts else."""
+    varies its own): itself for the first, a copy with its own seed (``seed_step`` on per individual), height, lean and
+    branch counts within ``variation`` (``variation_spec``) else."""
     if individual == 1:
         return spec
-    seed = spec["seed"] + SEED_STEP * (individual - 1)
+    seed = spec["seed"] + seed_step * (individual - 1)
     vary = random.Random(seed * 31 + 7)
     out = deepcopy(spec)
     out["seed"] = seed
-    out["height"] = spec["height"] * vary.uniform(*VARIATION["height"])
+    out["height"] = spec["height"] * vary.uniform(*variation["height"])
     length, radius, lean, bend, sides, segs = spec["trunk"]
-    out["trunk"] = (length, radius, lean * vary.uniform(*VARIATION["lean"]), bend, sides, segs)
+    out["trunk"] = (length, radius, lean * vary.uniform(*variation["lean"]), bend, sides, segs)
     for lv in out["levels"]:
         # A snag keeps at least its limbs: with fewer, its top drops and the fit to its height swells its foot.
-        least = 0 if spec.get("broken") else -VARIATION["count"]
-        lv["count"] = max(1, lv["count"] + vary.randint(least, VARIATION["count"]))
+        least = 0 if spec.get("broken") else -variation["count"]
+        lv["count"] = max(1, lv["count"] + vary.randint(least, variation["count"]))
     return out
 
 
@@ -2093,7 +2144,7 @@ def grown_bark(spec, scaled, level, seeds):
     """One level's bark (#139's secondary geometry): its tubes as ``tube_data`` (the species' tint, darker at the foot
     and inside the crown's envelope), the points of the wind's field along its branches and, at full detail, the
     trunk's collision tube; plain data, so a component build stores it."""
-    g, p = spec["grow"], GROWN_LODS[level]
+    g, p = spec["grow"], spec["lods"][level]
     branches = tube_branches(scaled, p["tube"] or g["tube"], p["sides"], p["rings"], p["trunk"] or g["tube"])
     if level == 2:
         branches = [b for b in branches if b["level"] <= p["maxLevel"]]
@@ -2191,11 +2242,19 @@ def assemble_grown(piece, spec, scaled, lod_level, bark_data, cards, light, bark
 # --------------------------------------------------------------------------------------------- components (#139)
 
 
-def component_spec(arguments):
-    """The piece's spec for one individual, with the request's foliage and palette edits over its ``grow``."""
-    spec = individual_spec(arguments["piece"], arguments["individual"])
-    edits = dict(arguments.get("foliage", {}), **arguments.get("palette", {}))
-    return dict(spec, grow=dict(spec["grow"], **edits)) if edits else spec
+def component_spec(arguments, species):
+    """The piece's spec for one individual, with the component's edits (``set``) over the piece's values."""
+    if species["form"] != "grown":
+        raise ValueError(f"greyhaven tree components: {arguments['piece']} is a {species['form']} piece; only grown crowns build as components")
+    spec, variation, seed_step = tree_spec(species, arguments["set"])
+    return individual_spec(spec, arguments["individual"], variation, seed_step)
+
+
+def check_edits(data, component, arguments):
+    """A stored component grown with edits this component does not have, or has otherwise, belongs to another build."""
+    differ = sorted(key for key, value in data["set"].items() if key not in arguments["set"] or arguments["set"][key] != value)
+    if differ:
+        raise ValueError(f"greyhaven tree components: the {component} input was grown with other edits ({', '.join(differ)})")
 
 
 def component_seeds(arguments, spec):
@@ -2218,13 +2277,14 @@ def read_component(path, component, arguments):
     if (data.get("piece"), data.get("individual")) != (arguments["piece"], arguments["individual"]):
         raise ValueError(f"greyhaven tree components: the {component} input belongs to {data.get('piece')} {data.get('individual')}, "
                          f"not {arguments['piece']} {arguments['individual']}")
+    check_edits(data, component, arguments)
     return data
 
 
 def structure_data(arguments, seeds, tree, factor):
     e = tree["envelope"]
     return {"schema": COMPONENT_SCHEMAS["structure"], "recipe": RECIPE, "piece": arguments["piece"], "individual": arguments["individual"],
-            "seeds": seeds, "factor": factor,
+            "seeds": seeds, "set": arguments["set"], "factor": factor,
             "nodes": [{"p": list(n["p"]), "parent": n["parent"], "children": n["children"], "trunk": n["trunk"]} for n in tree["nodes"]],
             "radii": tree["radii"], "chains": tree["chains"], "weight": tree["weight"], "phase": tree["phase"],
             "envelope": {"axis": list(e.axis), "base": e.base, "top": e.top, "radius": e.radius, "lobes": e.lobes,
@@ -2249,7 +2309,7 @@ def load_structure(path, spec, arguments):
 
 def foliage_data(arguments, seeds, cards, light, bark_light, top):
     return {"schema": COMPONENT_SCHEMAS["foliage"], "recipe": RECIPE, "piece": arguments["piece"], "individual": arguments["individual"],
-            "seeds": seeds, "foliage": arguments["foliage"], "top": top,
+            "seeds": seeds, "set": arguments["set"], "top": top,
             "cards": [{"corners": [list(c) for c in card["corners"]], "uvs": [list(uv) for uv in card["uvs"]],
                        "normals": [list(n) for n in card["normals"]], "frame": [list(v) for v in card["frame"]],
                        "node": card["node"], "cluster": card["cluster"], "cell": card["cell"]} for card in cards],
@@ -2263,10 +2323,10 @@ def load_cards(data):
     return cards, data["light"]
 
 
-def generate_component(output_path, arguments, inputs):
+def generate_component(output_path, arguments, inputs, species):
     """Schema 2's structure, bark and foliage components (#139): each a JSON file the next ones and the assembly read."""
     component = arguments["component"]
-    spec = component_spec(arguments)
+    spec = component_spec(arguments, species)
     observations = {"recipe": RECIPE, "component": component, "piece": arguments["piece"], "individual": arguments["individual"]}
     if component == "structure":
         seeds = component_seeds(arguments, spec)
@@ -2278,7 +2338,8 @@ def generate_component(output_path, arguments, inputs):
         scaled = fitted(tree, structure["factor"])
         if component == "bark":
             data = dict(grown_bark(spec, scaled, arguments["level"], structure["seeds"]), schema=COMPONENT_SCHEMAS["bark"],
-                        recipe=RECIPE, piece=arguments["piece"], individual=arguments["individual"], level=arguments["level"])
+                        recipe=RECIPE, piece=arguments["piece"], individual=arguments["individual"], level=arguments["level"],
+                        set=arguments["set"])
             observations.update(level=arguments["level"], vertices=len(data["verts"]), faces=len(data["faces"]), tubes=len(data["branches"]))
         else:
             barks = {}
@@ -2297,9 +2358,9 @@ def generate_component(output_path, arguments, inputs):
     return observations
 
 
-def assemble_component(arguments, collection, inputs):
+def assemble_component(arguments, collection, inputs, species):
     """Schema 2's assembly (#139): one level's tree from its stored structure, bark and foliage."""
-    spec = component_spec(arguments)
+    spec = component_spec(arguments, species)
     level = arguments["level"]
     structure, tree = load_structure(inputs["structure"], spec, arguments)
     bark = read_component(inputs["barkLevel"], "bark", arguments)
@@ -2307,8 +2368,8 @@ def assemble_component(arguments, collection, inputs):
         raise ValueError(f"greyhaven tree components: the assembly of level {level} was given level {bark['level']}'s bark")
     foliage = read_component(inputs["foliage"], "foliage", arguments)
     seeds = dict(structure["seeds"], **component_seeds(arguments, spec))
-    if foliage["seeds"]["foliage"] != seeds["foliage"] or foliage["foliage"] != arguments["foliage"]:
-        raise ValueError("greyhaven tree components: the foliage input was grown from another foliage seed or other foliage edits")
+    if foliage["seeds"]["foliage"] != seeds["foliage"]:
+        raise ValueError("greyhaven tree components: the foliage input was grown from another foliage seed")
     cards, light = load_cards(foliage)
     observations = grown_observations(arguments["piece"], arguments["individual"], level, spec, tree)
     observations.update(component="assembly", seeds=seeds)
@@ -2356,10 +2417,10 @@ def write_wind(obj, field, role):
     attribute.data.foreach_set("value", values)
 
 
-def build(piece, lod_level, collection, inputs, individual=1):
-    """Build one individual of a piece at one level into ``collection``; return its objects (bark first) and
-    observations. A crowned piece is grown (``build_grown``); the bare snag keeps its random-walk skeleton."""
-    spec = individual_spec(piece, individual)
+def build(piece, spec, lod_level, collection, inputs, individual=1):
+    """Build one individual (``spec``, ``individual_spec``'s) of a piece at one level into ``collection``; return its
+    objects (bark first) and observations. A crowned piece is grown (``build_grown``); the bare snag keeps its
+    random-walk skeleton."""
     if spec.get("grow"):
         return build_grown(piece, spec, lod_level, collection, inputs, individual)
     rng = random.Random(spec["seed"])
@@ -2518,15 +2579,21 @@ def triangulate(obj):
 
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
+    piece = arguments["piece"]
+    species = read_piece(inputs["species"], FAMILY, MANIFEST_VERSION, FORMS, piece)
+    if "level" in arguments and arguments["level"] not in species["levels"]:
+        raise ValueError(f"greyhaven trees: {piece} builds levels {', '.join(map(str, species['levels']))}, not {arguments['level']}")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     if arguments["schemaVersion"] == 2 and arguments["component"] != "assembly":
-        return generate_component(output_path, arguments, inputs)
-    piece = arguments["piece"]
+        return generate_component(output_path, arguments, inputs, species)
     if arguments["schemaVersion"] == 2:
-        objects, observations = assemble_component(arguments, bpy.context.scene.collection, inputs)
+        objects, observations = assemble_component(arguments, bpy.context.scene.collection, inputs, species)
     else:
-        objects, observations = build(piece, arguments["level"], bpy.context.scene.collection, inputs, arguments.get("individual", 1))
+        individual = arguments.get("individual", 1)
+        spec, variation, seed_step = tree_spec(species)
+        spec = individual_spec(spec, individual, variation, seed_step)
+        objects, observations = build(piece, spec, arguments["level"], bpy.context.scene.collection, inputs, individual)
     result = objects[0]
     if len(objects) > 1:
         bpy.ops.object.select_all(action="DESELECT")

@@ -25,7 +25,7 @@ const ACCEPTED: TreeComponentRequest = { piece };
 const STEPS: { name: string; request: TreeComponentRequest; note: string }[] = [
   { name: "accepted", request: ACCEPTED, note: "the kit's tree, every seed group at the individual's seed" },
   { name: "foliage-reseed", request: { piece, seeds: { foliage: 20261209 } }, note: "a new crown (foliage seed group) on the accepted trunk and branches" },
-  { name: "palette", request: { piece, palette: { sun: "#c08a32", shade: "#4a3014" } }, note: "the accepted crown in another palette" },
+  { name: "palette", request: { piece, set: { "grow.sun": "#c08a32", "grow.shade": "#4a3014" } }, note: "the accepted crown in another palette" },
   { name: "undo", request: ACCEPTED, note: "back to the accepted tree" },
 ];
 
