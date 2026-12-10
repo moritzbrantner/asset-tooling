@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -18,7 +18,7 @@ test("the seasonal tree workbench saves live groups and exports textured evaluat
   const glb = join(folder, "oak.glb");
   try {
     const settings = join(folder, "modifier.json");
-    await writeFile(settings, JSON.stringify({ "Twig thickness": 0.5 }));
+    await writeFile(settings, JSON.stringify({ "Twig thickness": 0.5, "Crown starts at": 0.125 }));
     const author = spawnSync(process.execPath, ["scripts/author-greyhaven-tree.ts", "--out", blend, "--glb", glb, "--settings", settings], {
       cwd: root, encoding: "utf8",
     });
@@ -36,6 +36,15 @@ test("the seasonal tree workbench saves live groups and exports textured evaluat
     assert.ok(bark?.getAttribute("TEXCOORD_0") && bark.getMaterial()?.getBaseColorTexture());
     assert.ok(leaves?.getAttribute("TEXCOORD_0") && leaves.getMaterial()?.getBaseColorTexture());
     assert.equal(leaves.getMaterial()?.getAlphaMode(), "MASK");
+    const growth = join(folder, "growth-settings.json");
+    const exportCrown = spawnSync(process.execPath, ["scripts/author-greyhaven-tree.ts", "--export-crown", blend, "--out", growth], {
+      cwd: root, encoding: "utf8",
+    });
+    assert.ifError(exportCrown.error);
+    assert.equal(exportCrown.status, 0, exportCrown.stderr + exportCrown.stdout);
+    assert.deepEqual(JSON.parse(await readFile(growth, "utf8")), { crownShape: { oak: {
+      "Crown starts at": 0.125, "Crown shift X": 0, "Crown shift Y": 0, "Crown width": 1,
+    } } });
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

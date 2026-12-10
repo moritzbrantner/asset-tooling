@@ -36,7 +36,14 @@ Use `--piece oak|beech`, `--individual 1|2|3` and an optional `--recipe <directo
 
 The authoring mesh uses separate swept branches that overlap at forks. Its optional GLB is the evaluated high-resolution review mesh.
 
-To build a game-kit candidate from the crown settings, add them for each selected species in `--growth-settings`. Use the four **Crown shape** modifier names. For the ridge oak, use:
+To build a game-kit candidate from the crown settings, select the tree and save its Blender project. Export the current four **Crown shape** controls to a growth settings file, then pass that file to the kit build.
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun scripts/author-greyhaven-tree.ts --export-crown dist/greyhaven-oak.blend --out dist/oak-growth.json
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts --simulated-only --growth-settings dist/oak-growth.json --out dist/trees
+```
+
+The exported file is keyed by species. For the ridge oak, it contains:
 
 ```json
 {"crownShape":{"oak":{"Crown starts at":0.13,"Crown shift X":2.7,"Crown shift Y":0.7,"Crown width":0.9}}}

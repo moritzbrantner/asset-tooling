@@ -230,17 +230,44 @@ def make_tree(args, root):
     return asset, spec["height"]
 
 
+def export_crown(path):
+    from tree_author_crown import CROWN_SOCKETS
+
+    text = bpy.data.texts.get("Greyhaven tree recipe.json")
+    if not text:
+        raise ValueError("Open a Greyhaven tree authoring project to export its crown")
+    piece = json.loads(text.as_string())["species"]["piece"]
+    asset = bpy.context.view_layer.objects.active
+    modifiers = [modifier for modifier in asset.modifiers if modifier.type == "NODES" and modifier.node_group] if asset else []
+    labels = set(CROWN_SOCKETS.values())
+    for modifier in modifiers:
+        sockets = {item.name: item for item in modifier.node_group.interface.items_tree
+                   if item.item_type == "SOCKET" and item.in_out == "INPUT" and item.name in labels}
+        if sockets.keys() == labels:
+            values = {name: float(modifier.properties.inputs[socket.identifier]["value"]) for name, socket in sockets.items()}
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"crownShape": {piece: values}}, indent=2, allow_nan=False) + "\n")
+            return
+    raise ValueError("Select the Greyhaven tree with its Crown shape controls, save the project, and export again")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--species", type=Path, required=True)
-    parser.add_argument("--bark", type=Path, required=True)
-    parser.add_argument("--individual", type=int, required=True)
+    parser.add_argument("--species", type=Path)
+    parser.add_argument("--bark", type=Path)
+    parser.add_argument("--individual", type=int)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--glb", type=Path)
     parser.add_argument("--settings", type=Path)
+    parser.add_argument("--export-crown", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     root = Path(__file__).resolve().parents[1] / "adapters/blender"
     sys.path.insert(0, str(root))
+    if args.export_crown:
+        export_crown(args.out)
+        return
+    if args.species is None or args.bark is None or args.individual is None:
+        parser.error("--species, --bark and --individual are required to build a project")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     asset, height = make_tree(args, root)

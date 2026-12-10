@@ -9,13 +9,33 @@ import { readTreeRecipeInputs, readTreesManifest, treeSpecies, validateTreesMani
 const { values } = parseArgs({ options: {
   piece: { type: "string", default: "oak" }, individual: { type: "string", default: "1" },
   recipe: { type: "string" }, settings: { type: "string" }, out: { type: "string" }, glb: { type: "string" }, help: { type: "boolean" },
+  "export-crown": { type: "string" },
 } });
 
 if (values.help) {
   console.log("bun scripts/author-greyhaven-tree.ts --out <tree.blend> [--piece oak|beech] [--individual 1|2|3] [--recipe <manifest.json>] [--settings <modifier.json>] [--glb <tree.glb>]");
+  console.log("bun scripts/author-greyhaven-tree.ts --export-crown <tree.blend> --out <growth-settings.json>");
   process.exit(0);
 }
 const { piece, out, glb } = values;
+const builder = join(import.meta.dir, "author-greyhaven-tree.py");
+
+async function runBlender(load: string[], args: string[]) {
+  const process = Bun.spawn([blenderExecutable(), "--background", "--factory-startup", "--disable-autoexec", ...load,
+    "--python-exit-code", "1", "--python", builder, "--", ...args], { stdout: "inherit", stderr: "inherit" });
+  const code = await process.exited;
+  if (code !== 0) throw new Error(`Blender tree authoring exited with code ${code}`);
+}
+
+if (values["export-crown"] !== undefined) {
+  if (!values["export-crown"].endsWith(".blend") || !out?.endsWith(".json") || values.settings || values.recipe || glb) {
+    throw new Error("Use --export-crown <tree.blend> --out <growth-settings.json>");
+  }
+  await runBlender([resolve(values["export-crown"])], ["--export-crown", "--out", resolve(out)]);
+  console.log(resolve(out));
+  process.exit(0);
+}
+
 const individual = Number(values.individual);
 if (piece !== "oak" && piece !== "beech") throw new Error("Choose oak or beech for seasonal tree authoring");
 if (!Number.isInteger(individual) || individual < 1 || individual > 3) throw new Error("Choose individual 1, 2 or 3");
@@ -31,13 +51,9 @@ try {
   const bark = join(work, "bark.png");
   await Promise.all([writeFile(species, treeSpecies(manifest, [piece])[piece].bytes), writeFile(bark, files["bark.png"])]);
   const output = resolve(out);
-  const builder = join(import.meta.dir, "author-greyhaven-tree.py");
-  const process = Bun.spawn([blenderExecutable(), "--background", "--factory-startup", "--python-exit-code", "1",
-    "--python", builder, "--", "--species", species, "--individual", String(individual), "--bark", bark, "--out", output,
+  await runBlender([], ["--species", species, "--individual", String(individual), "--bark", bark, "--out", output,
     ...(values.settings ? ["--settings", resolve(values.settings)] : []),
-    ...(glb ? ["--glb", resolve(glb)] : [])], { stdout: "inherit", stderr: "inherit" });
-  const code = await process.exited;
-  if (code !== 0) throw new Error(`Blender tree authoring exited with code ${code}`);
+    ...(glb ? ["--glb", resolve(glb)] : [])]);
   console.log(output);
 } finally {
   await rm(work, { recursive: true, force: true });
