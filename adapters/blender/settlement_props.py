@@ -739,6 +739,195 @@ def build_table(part, col, root):
             "collisionProxies": [proxy("table", (-hw, 0, -hd), (hw, top, hd))]}
 
 
+# Normalized by the settlement-props kit CLI. Keep this boundary check for direct recipe use.
+FURNITURE_LIMITS = {
+    "table": {"length": (1.0, 2.6), "width": (0.60, 1.2), "height": (0.68, 0.88), "plankCount": (3, 8)},
+    "bench": {"length": (0.9, 2.4), "width": (0.30, 0.58), "height": (0.41, 0.59), "plankCount": (2, 5)},
+    "stool": {"length": (0.38, 0.75), "width": (0.32, 0.65), "height": (0.38, 0.69), "plankCount": (2, 4)},
+}
+FURNITURE_SHARED_LIMITS = {
+    "seed": (0, 0xffffffff), "plankThickness": (0.025, 0.085), "beamThickness": (0.045, 0.12),
+    "taper": (0.55, 1), "splay": (0, 0.10),
+}
+
+
+def validate_furniture(prop, furniture):
+    if prop not in FURNITURE_LIMITS:
+        raise ValueError("furniture is supported only for table, bench, and stool")
+    limits = {**FURNITURE_LIMITS[prop], **FURNITURE_SHARED_LIMITS}
+    if not isinstance(furniture, dict) or set(furniture) != set(limits) | {"runner"}:
+        raise ValueError(f"furniture requires exactly {', '.join(limits)}, and runner")
+    for field, (low, high) in limits.items():
+        value = furniture[field]
+        types = (int,) if field in ("seed", "plankCount") else (int, float)
+        if type(value) not in types or not low <= value <= high:
+            raise ValueError(f"furniture.{field} must be in [{low}, {high}]")
+    if type(furniture["runner"]) is not bool or (furniture["runner"] and prop != "table"):
+        raise ValueError("furniture.runner must be a boolean and can be true only for tables")
+
+
+def furniture_runner_material():
+    """Bake a plain-weave tile with a dyed field, flax borders and fine selvedge stripes."""
+    name = "furniture-runner-weave"
+    K["MATERIALS"].setdefault(name, ((1, 1, 1), 0.0, 0.94, None))
+    mat = K["material"](name)
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    if any(node.type == "TEX_IMAGE" for node in nodes):
+        return
+    np = K["np"]
+    size = 256
+    v, u = np.indices((size, size)) / size
+    warp, weft = u * 80, v * 64
+    crossing = (warp.astype(int) + weft.astype(int)) % 2 == 0
+    warp_crown = np.sin(math.pi * (warp % 1))
+    weft_crown = np.sin(math.pi * (weft % 1))
+    relief = np.where(crossing, warp_crown, weft_crown) * 0.8 + np.minimum(warp_crown, weft_crown) * 0.2
+    border = np.minimum(u, 1 - u)
+    palette = np.full((size, size, 3), (0.46, 0.20, 0.15))
+    palette[border < 0.13] = (0.74, 0.62, 0.44)
+    palette[(border < 0.024) | ((0.065 < border) & (border < 0.087))] = (0.30, 0.16, 0.12)
+    shade = (0.82 + 0.18 * relief) * (0.94 + 0.12 * K["fbm"](size, 4, 3, 2413))
+    albedo = K["make_image"](name + "-color", palette * shade[..., None], True)
+    normals = K["make_image"](name + "-normal", K["normal_map"](relief, 0.16), False)
+    bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+    diffuse = nodes.new("ShaderNodeTexImage")
+    diffuse.image = albedo
+    links.new(diffuse.outputs["Color"], bsdf.inputs["Base Color"])
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = normals
+    normal = nodes.new("ShaderNodeNormalMap")
+    links.new(texture.outputs["Color"], normal.inputs["Color"])
+    links.new(normal.outputs["Normal"], bsdf.inputs["Normal"])
+    mat.use_backface_culling = False
+
+
+def build_furniture_runner(part, col, root, furniture, key):
+    """Sweep a strip across the top and around its edges, with folds forming down each drop."""
+    half_width = furniture["width"] / 2
+    span = min(0.39, furniture["length"] * 0.32)
+    top = furniture["height"]
+    drop = min(0.19, top * 0.24)
+    phase = math.tau * rnd(key, "runner-phase")
+    drift = (rnd(key, "runner-center") - 0.5) * 0.13
+    # Distance past the tabletop, descent, and fraction of the hanging fold amplitude.
+    edge = ((-0.027, 0, 0), (-0.008, 0, 0), (0.004, 0.003, 0), (0.012, 0.017, 0.1),
+            (0.018, drop * 0.43, 0.48), (0.021, drop * 0.73, 0.82), (0.027, drop, 1))
+    positive = [(half_width + z, y, fold) for z, y, fold in edge]
+    rows = [(-z, y, fold) for z, y, fold in reversed(positive)]
+    rows += [(f * half_width, 0, 0) for f in (-0.5, 0, 0.5)] + positive
+    columns = 21
+    verts, uvs = [], []
+    distance = 0.0
+    for row, (z, descent, fold) in enumerate(rows):
+        if row:
+            last_z, last_descent, _ = rows[row - 1]
+            distance += math.hypot(z - last_z, descent - last_descent)
+        direction = math.copysign(1, z)
+        for column in range(columns):
+            u = column / (columns - 1)
+            wave = math.sin(math.tau * 2.5 * u + direction * phase)
+            fine = math.sin(math.tau * 4 * u + phase)
+            lift = (0.003 + 0.0015 * math.sin(math.tau * u + z * 3 + phase)) * (1 - fold)
+            x = drift + (u - 0.5) * span * (1 - 0.09 * fold) + 0.009 * fold * fine
+            y = top + lift - descent + fold * (0.009 * wave + 0.005 * fine)
+            verts.append((x, y, z + direction * fold * (0.012 * wave + 0.004 * fine)))
+            uvs.append((u, distance / 0.24))
+    faces = [[i, i + columns, i + columns + 1, i + 1]
+             for row in range(len(rows) - 1) for i in range(row * columns, (row + 1) * columns - 1)]
+    furniture_runner_material()
+    runner = K["Builder"](f"settlement.{part}.runner")
+    made = runner.faces(verts, faces, "furniture-runner-weave", key, uvs=uvs)
+    for face in made:
+        face.smooth = True
+    runner.finish(col, root)
+
+
+def build_furniture(part, col, root, furniture):
+    """Make a plank surface over a pegged frame, with each form's own rail layout."""
+    key = f"furniture/{part}/{furniture['seed']}"
+    b = K["Builder"](f"settlement.{part}.mesh")
+    half_length, half_width = furniture["length"] / 2, furniture["width"] / 2
+    top, plank, beam = furniture["height"], furniture["plankThickness"], furniture["beamThickness"]
+    underside = top - plank
+    count = furniture["plankCount"]
+    pitch = 2 * half_width / count
+    boundaries = [-half_width] + [
+        -half_width + pitch * (i + 0.16 * (rnd(key, "seam", i) - 0.5)) for i in range(1, count)
+    ] + [half_width]
+    gaps = [0] + [0.0016 + 0.002 * rnd(key, "gap", i) for i in range(1, count)] + [0]
+    for i, (z0, z1) in enumerate(zip(boundaries, boundaries[1:])):
+        chamfer = 0.0035 + 0.0045 * rnd(key, "edge", i)
+        b.block((-half_length, underside, z0 + gaps[i] / 2), (half_length, top, z1 - gaps[i + 1] / 2),
+                "wood", chamfer, f"{key}/plank/{i}", grain=(1, 0, 0))
+
+    # Leave an inset around the feet. At narrow widths the available span limits the splay.
+    length_inset = {"table": 0.16, "bench": 0.22, "stool": 0.12}[part]
+    foot_x = half_length * (1 - length_inset) - beam / 2
+    foot_z = half_width * 0.92 - beam / 2
+    splay = furniture["splay"]
+    dx, dz = min(splay * 0.75, foot_x * 0.38), min(splay, foot_z * 0.42)
+    leg_half = beam / 2
+
+    def leg_center(side_x, side_z, y):
+        return side_x * (foot_x - dx * y / underside), side_z * (foot_z - dz * y / underside)
+
+    for side_x in (-1, 1):
+        for side_z in (-1, 1):
+            leg_key = f"{key}/leg/{side_x}/{side_z}"
+            shoulder = 0.72 + 0.08 * rnd(leg_key, "shoulder")
+            sections = []
+            for t, size in ((0, furniture["taper"]), (0.035, furniture["taper"]), (shoulder, 0.94), (1, 1)):
+                x, z = leg_center(side_x, side_z, t * underside)
+                sections.append((t * underside, x, z, leg_half * size, leg_half * size))
+            timber_sections(b, sections, leg_key)
+
+    def rail(axis, side, height, thickness):
+        x, z = leg_center(1, 1, height)
+        half = thickness / 2
+        if axis == "x":
+            lo, hi = (-x, height - half, side * z - half), (x, height + half, side * z + half)
+            grain = (1, 0, 0)
+        else:
+            lo, hi = (side * x - half, height - half, -z), (side * x + half, height + half, z)
+            grain = (0, 0, 1)
+        b.block(lo, hi, "timber", 0.004, f"{key}/rail/{axis}/{side}/{height:.5f}", grain)
+
+    # Every form has two transverse bearers seated directly against the planks.
+    for side in (-1, 1):
+        rail("z", side, underside - beam * 0.33, beam * 0.66)
+    if part == "bench":
+        for side in (-1, 1):
+            rail("z", side, underside * 0.36, beam * 0.48)
+        rail("x", 0, underside * 0.36, beam * 0.46)
+    else:
+        rung_height = underside * 0.33 if part == "stool" else underside - beam * 0.48
+        for side in (-1, 1):
+            rail("x", side, rung_height, beam * 0.61)
+            if part == "stool":
+                rail("z", side, rung_height, beam * 0.52)
+
+    # Visible drawbore pins sit along the ends of the transverse bearer tenons.
+    for side_x in (-1, 1):
+        for side_z in (-1, 1):
+            peg_key = f"{key}/peg/{side_x}/{side_z}"
+            y = underside - beam * (0.30 + 0.17 * rnd(peg_key, "height"))
+            x, z = leg_center(side_x, side_z, y)
+            reach = leg_half + min(0.006, half_length * length_inset / 2)
+            peg_z = z + (rnd(peg_key, "offset") - 0.5) * beam * 0.3
+            rod(b, (x, y, peg_z), (x + side_x * reach, y, peg_z), beam * 0.135, 7, "endgrain", peg_key)
+
+    b.finish(col, root)
+    if furniture["runner"]:
+        build_furniture_runner(part, col, root, furniture, key)
+    surface = {"height": top, "depth": furniture["width"]}
+    if part == "table":
+        info = {"top": {**surface, "width": furniture["length"]}}
+    else:
+        info = {"seat": {**surface, "length": furniture["length"]}}
+    info["collisionProxies"] = [proxy(part, (-half_length, 0, -half_width), (half_length, top, half_width))]
+    return info
+
+
 def build_chair(part, col, root):
     """A splayed oak chair with a carved splat, shaped crest and pegged stretchers."""
     b = K["Builder"](f"settlement.{part}.mesh")
@@ -3515,14 +3704,15 @@ def compositions():
 
 # ---------------------------------------------------------------- entry points
 
-def build(prop, collection, location=(0, 0, 0), yaw=0.0):
+def build(prop, collection, location=(0, 0, 0), yaw=0.0, furniture=None):
     """Build one prop under an empty root ``settlement.<prop>`` at ``location`` (glTF axes)."""
     if prop not in BUILDERS:
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
     root = bpy.data.objects.new(f"settlement.{prop}", None)
     root.empty_display_size = 0.3
     collection.objects.link(root)
-    info = BUILDERS[prop](prop, collection, root)
+    info = (BUILDERS[prop](prop, collection, root) if furniture is None
+            else build_furniture(prop, collection, root, furniture))
     root.location = K["to_blender"](location)
     root.rotation_euler = (0, 0, math.radians(yaw))
     return root, info
@@ -3539,13 +3729,17 @@ def build_composition(name, collection, location=(0, 0, 0)):
 
 
 def validate(arguments, inputs):
-    if not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1 or set(arguments) - {"schemaVersion", "prop", "cropSeed"} or "prop" not in arguments:
-        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop, cropSeed?}")
+    fields = {"schemaVersion", "prop", "cropSeed", "furniture"}
+    if (not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1
+            or set(arguments) - fields or "prop" not in arguments):
+        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop, cropSeed?, furniture?}")
     if "cropSeed" in arguments and (arguments["prop"] != "vegetable-bed" or type(arguments["cropSeed"]) is not int
                                     or not 0 <= arguments["cropSeed"] <= 0xffffffff):
         raise ValueError("cropSeed must be an unsigned 32-bit integer for vegetable-bed")
     if arguments["prop"] not in PROPS:
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
+    if "furniture" in arguments:
+        validate_furniture(arguments["prop"], arguments["furniture"])
     if set(inputs) != {"outpost", "common"}:
         raise ValueError("settlement-props recipe takes exactly the inputs 'outpost' (outpost.py) and 'common' (kit_common.py)")
 
@@ -3600,7 +3794,7 @@ def generate(output_path, arguments, inputs):
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = CLIP_FPS, 1.0
-    root, info = build(prop, bpy.context.scene.collection)
+    root, info = build(prop, bpy.context.scene.collection, furniture=arguments.get("furniture"))
     objects = [root] + list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:

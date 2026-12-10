@@ -238,7 +238,7 @@ The bundle is distributed as the rolling `settlement-props` GitHub release, whos
 
 ## Discover individual producers
 
-Run `bun scripts/build-settlement-props.ts catalog` to print the versioned catalogue without starting Blender. Each record includes its asset ID and key, family, triangle budget and supported parameter schema. The catalogue comes from the same table as the builder. The vegetable bed accepts an unsigned 32-bit crop seed (default 1402). The other 91 entries accept an empty settings object.
+Run `bun scripts/build-settlement-props.ts catalog` to print the versioned catalogue without starting Blender. Each record includes its asset ID and key, family, triangle budget and supported parameter schema. The catalogue comes from the same table as the builder. The vegetable bed accepts an unsigned 32-bit crop seed (default 1402). Tables, benches and stools also offer opt-in furniture settings.
 
 A selected build returns the ordinary game tar alongside a normalized GLB with embedded preview textures, the resolved recipe, descriptor, generation receipt and lineage. The command reports paths, byte counts and SHA-256 values for verification. The game archive uses KTX2 textures. The preview GLB exposes the geometry and materials before texture encoding. `generation.executed` and `generation.reused` count Blender generation for this prop. Bundling still runs to assemble the requested output. `producerRevision` is the checkout commit when available. Independent source digests in the recipe pin the Blender inputs.
 
@@ -249,6 +249,19 @@ The bed and chair share a four-petal carved relief. The bed has a raised headboa
 The pieces use the settlement kit’s shared textures. Their original dimensions and interaction measurements carry through into the new exports. The measured triangle counts for the bed, chair and table are 604, 692 and 1,366 respectively.
 
 ![Before and after Studio views of the bed, chair and table](settlement-furniture/before-after.jpg)
+
+### Make a furniture variant
+
+The table, bench and stool variants share plank layout, tapered supports, rails and pegged joints. Set the overall size, plank count and thickness, frame thickness, taper and feet splay in metres where applicable. A seed varies seams, chamfers and peg positions while preserving the nominal dimensions. Supports fit inside the footprint, with less splay where a narrow frame needs room for a joint. Tables can carry a woven runner with folds over both long edges. The measured visual bounds include the cloth, and the tabletop dimensions and solid proxy describe the wood.
+
+```sh
+bun scripts/build-settlement-props.ts --prop table \
+  --settings '{"length":1.75,"width":0.84,"seed":3221,"plankCount":5,"runner":true}' \
+  --out dist/runner-table
+bun scripts/build-settlement-props.ts --recipe dist/runner-table/recipe.json --out dist/runner-table-replay
+```
+
+Omitting `--settings` uses the curated prop. A configured build saves all resolved dimensions and options in its recipe and declaration of Blender inputs. The same catalogue fields appear in the Procgen Studio settlement workflow. [Generator workflow reference](https://www.youtube.com/shorts/hJKXH7pEGA0)
 
 ## Tests
 

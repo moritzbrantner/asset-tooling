@@ -105,11 +105,40 @@ test("the producer lists every stand-alone prop with only its real parameter sch
   for (const asset of catalog.assets) {
     assert.equal(asset.family, SETTLEMENT_FAMILY[asset.id as keyof typeof SETTLEMENT_FAMILY]);
     assert.equal(asset.key, `settlement.props.${asset.id}`);
+    if (["table", "bench", "stool"].includes(asset.id)) {
+      assert.equal(asset.parameterSchema["x-opt-in"], true);
+      assert.equal(asset.parameterSchema.additionalProperties, false);
+      assert.deepEqual(Object.keys(asset.parameterSchema.properties).sort(), [
+        "beamThickness", "height", "length", "plankCount", "plankThickness", "runner", "seed", "splay", "taper", "width",
+      ]);
+      continue;
+    }
     assert.deepEqual(asset.parameterSchema, {
       type: "object", additionalProperties: false,
       properties: asset.id === "vegetable-bed" ? { cropSeed: { type: "integer", minimum: 0, maximum: 4294967295, default: 1402 } } : {},
     });
   }
+});
+
+test("the advertised budgets admit the most detailed selected furniture", {
+  skip: !process.env.ASSET_TOOLING_BLENDER, timeout: 240_000,
+}, async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "settlement-furniture-"));
+  try {
+    const catalog = JSON.parse(selectedCli("catalog").stdout.toString());
+    for (const prop of ["table", "bench", "stool"] as const) {
+      const { triangleBudget, parameterSchema } = catalog.assets.find(({ id }: { id: string }) => id === prop);
+      const { plankCount } = parameterSchema.properties;
+      const result = await buildSelectedSettlementProp({
+        outDir: path.join(outDir, prop), prop, furniture: { plankCount: plankCount.maximum, runner: prop === "table" },
+      });
+      const document = await new NodeIO().readBinary(await readFile(result.model.path));
+      const triangles = document.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives())
+        .reduce((sum, primitive) => sum + (primitive.getIndices() ?? primitive.getAttribute("POSITION"))!.getCount() / 3, 0);
+      assert.equal(triangles, result.descriptor.triangles);
+      assert.ok(triangles > 0 && triangles <= triangleBudget, `${prop} has ${triangles} triangles for a budget of ${triangleBudget}`);
+    }
+  } finally { await rm(outDir, { recursive: true, force: true }); }
 });
 
 test("selected prop CLI exports verified models and replays one prop independently", {
