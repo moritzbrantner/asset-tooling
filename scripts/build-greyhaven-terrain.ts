@@ -19,7 +19,7 @@ import { executeGltfProductionImportOperation } from "../src/gltf-production-ope
 import { executeGltfTextureResizeOperation } from "../src/gltf-texture-resize-operations.js";
 import { executeImageDecodeOperation, executeImageEncodePngOperation } from "../src/image-codec-operations.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "../src/image-rgba8.js";
-import { kitTextureTarget, takeKitTextureMode } from "../src/kit-bundle.js";
+import { kitTextureTarget, takeKitRecipePath, takeKitTextureMode } from "../src/kit-bundle.js";
 import { TERRAIN_KTX2 } from "../src/ktx2-encodings.js";
 import {
   HEIGHT_ALPHA_PERCENTILES, MEAN_SLOPE_TOLERANCE, SELF_SIMILARITY, checkMaterialDeclaration, classSampling, debiasNormalMap, heightAlpha, normalMeanSlope, selfSimilarity,
@@ -50,6 +50,28 @@ export const TERRAIN_LAYERS = [
  */
 export const terrainSampling = (entry: (typeof TERRAIN_LAYERS)[number]): MaterialSampling =>
   ({ ...classSampling(entry.class, { heightAlpha: true }), ...(entry as { sampling?: Partial<MaterialSampling> }).sampling });
+type TerrainLayer = (typeof TERRAIN_LAYERS)[number]["layer"];
+type TerrainRecipe = Partial<Record<TerrainLayer, { normalScale: number }>>;
+
+export function parseTerrainRecipe(value: unknown): TerrainRecipe {
+  if (!value || typeof value !== "object" || Object.keys(value).length !== 1 || !("layers" in value)
+      || !value.layers || typeof value.layers !== "object" || Array.isArray(value.layers)) {
+    throw new Error("terrain recipe must contain a layers object");
+  }
+  const recipe: TerrainRecipe = {};
+  for (const [layer, settings] of Object.entries(value.layers)) {
+    const entry = TERRAIN_LAYERS.find((candidate) => candidate.layer === layer);
+    if (!entry) throw new Error(`unknown terrain layer: ${layer}`);
+    const scale: unknown = settings?.normalScale;
+    if (!settings || typeof settings !== "object" || Object.keys(settings).length !== 1
+        || typeof scale !== "number" || !Number.isFinite(scale) || scale < 0 || scale > 8) {
+      throw new Error(`${layer}: expected normalScale between 0 and 8`);
+    }
+    recipe[entry.layer] = { normalScale: scale };
+  }
+  return recipe;
+}
+
 /** The Poly Haven 2K JPG maps each layer reads, by catalog source-id suffix. */
 export const TERRAIN_MAPS = ["diff", "nor-gl", "arm", "disp"] as const;
 export const terrainKey = (layer: string) => `greyhaven.terrain.${layer}`;
@@ -112,7 +134,7 @@ function quad(document: Document) {
     .setIndices(accessor("SCALAR", new Uint16Array([0, 3, 2, 0, 2, 1])));
 }
 
-export async function buildGreyhavenTerrain(outDir: string, log: (message: string) => void = () => {}) {
+export async function buildGreyhavenTerrain(outDir: string, log: (message: string) => void = () => {}, recipe: TerrainRecipe = {}) {
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const providers = JSON.parse(await readFile(path.join(ROOT, "catalog/providers.json"), "utf8"));
@@ -200,6 +222,8 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
     shipped.getNormalTexture()!.setImage(new Uint8Array(await resolveAssetObject(root, single(await executeImageEncodePngOperation(root, { inputs: { source: packedRgba } })))));
     const shippedNormal = packed.after;
     if (!shippedNormal.pass) throw new Error(`${key}: shipped normal mean slope ${shippedNormal.magnitude} exceeds ${MEAN_SLOPE_TOLERANCE}`);
+    const settings = recipe[entry.layer];
+    if (settings) shipped.setNormalScale(settings.normalScale);
     const sampling = terrainSampling(entry);
     const declared = checkMaterialDeclaration({ class: entry.class, sampling });
     if (!declared.pass) throw new Error(`${key}: ${declared.problems.join("; ")}`);
@@ -246,7 +270,7 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
     texturePolicy: TERRAIN_TEXTURE_POLICY,
     layers: built.map(({ entry, key, meanColor, sampling, selfSimilarityTau, normal, provenance }) => ({
       key, variant: "default", layer: entry.layer, polyHavenId: entry.polyHavenId, tileMetres: entry.tileMetres, meanColor,
-      class: entry.class, sampling, selfSimilarityTau, normal, provenance,
+      class: entry.class, sampling, selfSimilarityTau, normal, provenance, ...recipe[entry.layer],
     })),
   };
   const attachment = (await storeAssetObject(root, {
@@ -274,8 +298,12 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
 
 if (import.meta.main) {
   takeKitTextureMode(process.argv);
+  const recipePath = takeKitRecipePath(process.argv);
   const [flag, out, ...extra] = process.argv.slice(2);
-  if (flag !== "--out" || !out || extra.length) throw new Error("Usage: bun scripts/build-greyhaven-terrain.ts [--textures full|half] --out <directory>");
-  const built = await buildGreyhavenTerrain(out, console.error);
+  if (flag !== "--out" || !out || extra.length) {
+    throw new Error("Usage: bun scripts/build-greyhaven-terrain.ts [--textures full|half] --out <directory> [--recipe <JSON>]");
+  }
+  const recipe = recipePath ? parseTerrainRecipe(JSON.parse(await readFile(recipePath, "utf8"))) : undefined;
+  const built = await buildGreyhavenTerrain(out, console.error, recipe);
   console.log(JSON.stringify({ tar: built.tar, byteLength: built.byteLength, exportRef: built.exportRef }, null, 2));
 }

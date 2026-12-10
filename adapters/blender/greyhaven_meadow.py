@@ -118,10 +118,13 @@ LOD1 = {"keep": 0.4, "grow": 0.85}
 
 
 def validate(p, inputs):
-    if type(p) is not dict or set(p) != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
+    if type(p) is not dict or set(p) - {"grassTallHeightScale"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
         raise ValueError("greyhaven meadow requires exactly schemaVersion 1, piece and level")
     if p["piece"] not in PIECES or p["level"] not in (0, 1):
         raise ValueError(f"greyhaven meadow: piece in {sorted(PIECES)}, level 0 or 1")
+    scale = p.get("grassTallHeightScale", 1.0)
+    if type(scale) not in (int, float) or not 0.5 <= scale <= 1.5 or ("grassTallHeightScale" in p and p["piece"] != "grass-tall"):
+        raise ValueError("grassTallHeightScale must be between 0.5 and 1.5 and applies only to grass-tall")
     if set(inputs) != {"grass", "flowers"}:
         raise ValueError("greyhaven meadow takes exactly the declared inputs grass and flowers")
 
@@ -467,7 +470,7 @@ def jitter(colour, rng, amount=0.08):
     return numpy.clip(colour * rng.uniform(1 - amount, 1 + amount) * (1 + numpy.array([rng.uniform(-0.04, 0.04) for _ in range(3)])), 0, 1)
 
 
-def build(piece, lod_level, collection, inputs):
+def build(piece, lod_level, collection, inputs, grass_tall_height_scale=1.0):
     """Builds ``piece`` at ``lod_level`` into ``collection``; returns the object and its observations."""
     spec = PIECES[piece]
     rng = random.Random(spec["seed"])
@@ -492,6 +495,8 @@ def build(piece, lod_level, collection, inputs):
         n = rng.randint(*kind["cards"])
         yaw0 = rng.uniform(0, math.pi)
         height = rng.uniform(*kind["height"])
+        if piece == "grass-tall" and kind is spec["kinds"][0]:
+            height *= grass_tall_height_scale
         base_c, tip_c = (linear(srgb(c)) for c in GREENS[kind["green"]])
         tint = jitter(numpy.ones(3), rng, 0.1)
         for k in range(n):
@@ -589,7 +594,10 @@ def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    obj, observations = build(arguments["piece"], arguments["level"], bpy.context.scene.collection, inputs)
+    obj, observations = build(
+        arguments["piece"], arguments["level"], bpy.context.scene.collection, inputs,
+        grass_tall_height_scale=arguments.get("grassTallHeightScale", 1.0),
+    )
     colours = obj.data.color_attributes
     colours.active_color = colours["Col"]
     colours.render_color_index = colours.active_color_index

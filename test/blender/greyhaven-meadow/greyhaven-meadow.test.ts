@@ -11,15 +11,24 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   MEADOW_DESCRIPTOR_ATTACHMENT, MEADOW_MATERIAL, MEADOW_PIECES, MEADOW_RELEASE, MEADOW_TRIANGLES,
-  buildGreyhavenMeadow, createMeadowSpec, meadowKey,
+  buildGreyhavenMeadow, createMeadowSpec, meadowKey, parseMeadowRecipe,
 } from "../../../scripts/build-greyhaven-meadow.ts";
 import { SCATTER_LOD_DISTANCES, SCATTER_MAX_DISTANCE } from "../../../src/kit-bundle.js";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("the meadow spec runs the packaged recipe for exactly one piece and level", () => {
   const hashes = { script: "a".repeat(64), grass: "b".repeat(64), flowers: "c".repeat(64) };
-  const spec = createMeadowSpec({ piece: "flowers-red", level: 1, hashes, blenderVersion: "5.2.2" });
+  const authored = parseMeadowRecipe({ grassTallHeightScale: 1.38 });
+  const settings = { hashes, blenderVersion: "5.2.2", grassTallHeightScale: authored };
+  const spec = createMeadowSpec({ piece: "flowers-red", level: 1, ...settings });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "flowers-red", level: 1 } });
+  for (const level of [0, 1]) {
+    assert.deepEqual(createMeadowSpec({ piece: "grass-tall", level, ...settings }).parameters,
+      { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "grass-tall", level, grassTallHeightScale: 1.38 } });
+  }
+  for (const grassTallHeightScale of [Infinity, 0.49, 1.51, "1.25"]) {
+    assert.throws(() => parseMeadowRecipe({ grassTallHeightScale }), /grassTallHeightScale/);
+  }
   assert.equal(spec.assetId, "greyhaven-meadow.kit.flowers-red");
   assert.equal(MEADOW_RELEASE, "greyhaven-meadow", "one rolling release, never numbered");
 });

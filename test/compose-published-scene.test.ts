@@ -136,7 +136,7 @@ describe("compose-published-scene", () => {
     const texels = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=", "base64");
     const image = source.document.createTexture("Published pixels").setMimeType("image/png").setImage(texels);
     const material = source.document.createMaterial("Forest").setBaseColorTexture(image).setRoughnessFactor(0.6)
-      .setAlphaMode("MASK").setAlphaCutoff(0.4);
+      .setNormalTexture(image).setNormalScale(0.35).setAlphaMode("MASK").setAlphaCutoff(0.4);
     source.primitive.setMaterial(material).setAttribute("TEXCOORD_0", source.document.createAccessor()
       .setBuffer(source.buffer).setType("VEC2").setArray(new Float32Array([0, 0, 1, 0, 0, 1])));
     source.origin.addChild(source.document.createNode("Material carrier").setMesh(source.mesh));
@@ -172,6 +172,7 @@ describe("compose-published-scene", () => {
     expect(surface.getAttribute("COLOR_0")!.getArray()).toEqual(colour.getArray());
     expect(surface.getAttribute("TEXCOORD_0")!.getArray()).toEqual(new Float32Array([40, 0, 40.4, 0, 40, 0.8]));
     expect(surface.getMaterial()!.getRoughnessFactor()).toBe(0.6);
+    expect(surface.getMaterial()!.getNormalScale()).toBe(0.35);
     expect(surface.getMaterial()!.getAlphaMode()).toBe("MASK");
     expect(surface.getMaterial()!.getAlphaCutoff()).toBe(0.4);
     expect(surface.getMaterial()!.getBaseColorTexture()!.getImage()).toEqual(new Uint8Array(texels));
