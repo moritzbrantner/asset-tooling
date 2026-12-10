@@ -28,7 +28,7 @@ Each tile's `AssetRef.metadata.connection` (`field-path-connection-v1`) describe
 - **Boundary sampling.** Every pattern is a function of the pixel's position in the world and repeats once per tile: the speckle, the edge's wander and the furrows. The noise is integer-hashed value noise on a lattice with a whole number of cells per tile. A tile also draws nothing beyond 0.45 of a tile from its centre lines. Half the path's width (or the dead end's turning circle), plus the softness and the wobble, must fit within that reach, or the manifest fails. So an edge's pixels depend on that edge's port and nothing else, and a tile's pixels are those of an endless field cut at its edges.
 - **Pattern scale is the tile's, not the pixel's.** The same family at 32 px averages down from 64 px within 4 levels.
 
-`evaluateFieldPathLayout` is the reference evaluator over a grid of codes, for previews and tests. It reports connections, mismatches (neighbours that disagree on an edge) and open edges (a path leaving the layout). Which tile a game draws where, and what is walkable, stay with the game. A rendered path makes nothing passable.
+`evaluateFieldPathLayout` is the reference evaluator over a grid of codes, for previews and tests. It reports connections, mismatches (neighbours that disagree on an edge) and open edges (a path leaving the layout). The composition operation validates the selected family and rejects mismatched neighbours before assembling pixels; standalone layouts may have open edges, which remain in the report. Which tile a game draws where, and what is walkable, stay with the game. A rendered path makes nothing passable.
 
 ## Parameters and seed groups
 

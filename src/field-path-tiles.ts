@@ -327,19 +327,25 @@ export function canConnectFieldPaths(first: unknown, second: unknown, edge: Fiel
   return a.appearance === b.appearance && canonicalJson(a.dimensions) === canonicalJson(b.dimensions) && a.ports[edge] === b.ports[OPPOSITE[edge]];
 }
 
+/** Validate a selected family once, before either lookup or composition. */
+function indexFieldPathTiles(values: readonly unknown[]): Map<string, AssetRef> {
+  if (!Array.isArray(values) || values.length < 1 || values.length > 16) throw new Error("a selected field-path family holds 1..16 tiles");
+  const refs = values.map(parseAssetRef), connections = refs.map(readFieldPathConnection);
+  const indexed = new Map<string, AssetRef>();
+  for (const [index, c] of connections.entries()) {
+    if (indexed.has(c.code)) throw new Error(`duplicate field-path piece '${c.id}'`);
+    if (c.appearance !== connections[0]!.appearance || canonicalJson(c.dimensions) !== canonicalJson(connections[0]!.dimensions)) throw new Error("the selected field-path family mixes appearances or sizes");
+    indexed.set(c.code, refs[index]!);
+  }
+  return indexed;
+}
+
 /** A piece from a selected family: duplicates, mixed appearances or sizes and an absent combination fail. */
 export function findFieldPathTile(values: readonly unknown[], wanted: unknown): AssetRef {
   const code = checkCode(wanted);
-  if (!Array.isArray(values) || values.length < 1 || values.length > 16) throw new Error("a selected field-path family holds 1..16 tiles");
-  const refs = values.map(parseAssetRef), connections = refs.map(readFieldPathConnection), seen = new Set<string>();
-  for (const c of connections) {
-    if (seen.has(c.id)) throw new Error(`duplicate field-path piece '${c.id}'`);
-    seen.add(c.id);
-    if (c.appearance !== connections[0]!.appearance || canonicalJson(c.dimensions) !== canonicalJson(connections[0]!.dimensions)) throw new Error("the selected field-path family mixes appearances or sizes");
-  }
-  const index = connections.findIndex((c) => c.code === code);
-  if (index < 0) throw new Error(`the selected field-path family has no piece 'path.${code}'`);
-  return refs[index]!;
+  const ref = indexFieldPathTiles(values).get(code);
+  if (!ref) throw new Error(`the selected field-path family has no piece 'path.${code}'`);
+  return ref;
 }
 
 export interface FieldPathLayoutReport {
@@ -579,17 +585,21 @@ export async function fieldPathRegistrations(): Promise<Record<"tile" | "composi
       descriptor: FIELD_PATH_OPERATIONS.composition, implementation: await implementation(),
       async execute(root, invocation) {
         const rows = (invocation.parameters as { rows: string[][] }).rows;
+        const evaluation = evaluateFieldPathLayout(rows);
+        if (evaluation.mismatches.length) throw new Error(`field-path layout has mismatched neighbouring ports: ${canonicalJson(evaluation.mismatches)}`);
         const tiles = new Map<string, Rgba8Image>();
-        for (const value of [invocation.inputs.tiles].flat()) {
-          const ref = createAssetRef(value);
-          tiles.set(readFieldPathConnection(ref).code, parseRgba8Image(await resolveAssetObject(root, ref)));
+        for (const [code, ref] of indexFieldPathTiles([invocation.inputs.tiles].flat())) {
+          const pixels = parseRgba8Image(await resolveAssetObject(root, ref));
+          const [width, height] = readFieldPathConnection(ref).dimensions.pixels;
+          if (pixels.width !== width || pixels.height !== height) throw new Error(`path.${code}: image dimensions do not match its connection`);
+          tiles.set(code, pixels);
         }
         const assembled = assembleFieldPathTiles(tiles, rows);
         const stored = await storeAssetObject(root, {
           bytes: encodeRgba8Image(assembled), kind: "image", mediaType: RGBA8_IMAGE_MEDIA_TYPE,
           metadata: { width: assembled.width, height: assembled.height, pixelFormat: "rgba8", colorSpace: "srgb", alphaMode: "straight", generator: "recipe.field-path.composition@1" },
         });
-        return normalizeAssetOperationResult(FIELD_PATH_OPERATIONS.composition, { outputs: { output: stored.asset }, observations: { cells: rows.length * rows[0]!.length, evaluation: evaluateFieldPathLayout(rows) as never } });
+        return normalizeAssetOperationResult(FIELD_PATH_OPERATIONS.composition, { outputs: { output: stored.asset }, observations: { cells: rows.length * rows[0]!.length, evaluation: evaluation as never } });
       },
     },
     atlas: { descriptor: SPRITE_ATLAS_OPERATION, implementation: { id: "builtin.image.sprite-atlas", version: "1" } as never, execute: (root, invocation) => executeSpriteAtlasOperation(root, invocation) },
