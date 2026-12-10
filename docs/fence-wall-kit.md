@@ -64,7 +64,7 @@ The previews (`previews` in the manifest) are deterministic layouts that every v
 | `preview.<name>` | `recipe.fence-wall.assembly@1` | the pieces it uses and the material | the layout, each piece's mesh stored once |
 | `descriptor` | `recipe.fence-wall.descriptor@1` (TypeScript) | the connection and every assembly | ports, anchors, levels, bounds, proxies and each preview's evaluation |
 
-The `connection` component fails the build when a piece's port points leave the profile, when a port has a point too many or too few, or when a piece has geometry on an edge without a port. Pieces that would not meet their neighbours never reach an assembly.
+The `connection` component fails the build when a piece's port points leave the profile, when a port has a point too many or too few, or when a piece has geometry on an edge without a port. The assembly also checks the selected pieces' common profile, grid, style and placements directly, including when invoked without the connection node. A standalone piece or partial run may have open ends, but occupied neighbours must agree.
 
 ## Parameters and seed groups
 
