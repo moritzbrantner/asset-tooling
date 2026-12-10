@@ -801,37 +801,113 @@ def furniture_runner_material():
     mat.use_backface_culling = False
 
 
+def runner_drape_modifier(obj, drop, phase):
+    """Deform the UV-mapped rest strip with a live hem drop and seeded folds."""
+    graph = bpy.data.node_groups.new("Cottage Table Runner Drape", "GeometryNodeTree")
+    graph.interface.new_socket(name="Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    graph.interface.new_socket(name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+
+    def control(name, value, low, high, description):
+        socket = graph.interface.new_socket(name=name, in_out="INPUT", socket_type="NodeSocketFloat")
+        socket.default_value, socket.min_value, socket.max_value = value, low, high
+        socket.description = description
+
+    control("Drop (m)", drop, 0.02, 0.28, "Height of the hanging ends below the tabletop")
+    control("Fold amplitude", 1, 0, 2, "Strength of the folds in the hanging cloth")
+    control("Fold phase", phase, 0, math.tau, "Phase of the ripples in the hanging cloth")
+
+    # Lay the graph out from inputs to output, with a separate row for each node in a column.
+    rows = {}
+
+    def node(kind, label, column):
+        created = graph.nodes.new(kind)
+        created.label = label
+        created.location = (column * 205, -rows.get(column, 0) * 195)
+        rows[column] = rows.get(column, 0) + 1
+        return created
+
+    def math_output(operation, label, column, *values):
+        oper = node("ShaderNodeMath", label, column)
+        oper.operation = operation
+        for socket, value in zip(oper.inputs, values):
+            if isinstance(value, (int, float)):
+                socket.default_value = value
+            else:
+                graph.links.new(value, socket)
+        return oper.outputs[0]
+
+    def field(name, label):
+        attribute = node("GeometryNodeInputNamedAttribute", label, 0)
+        attribute.data_type = "FLOAT"
+        attribute.inputs["Name"].default_value = "runner_" + name
+        return attribute.outputs["Attribute"]
+
+    controls = node("NodeGroupInput", "Runner controls", 0).outputs
+    u = field("across", "Across the cloth")
+    side = field("side", "Hanging edge direction")
+    fall = field("fall", "Hem drop profile")
+    envelope = field("fold", "Fold profile")
+
+    signed_phase = math_output("MULTIPLY", "Mirror the phase across the top", 1, side, controls["Fold phase"])
+    coarse_angle = math_output("MULTIPLY_ADD", "Coarse ripple angle", 2, u, math.tau * 2.5, signed_phase)
+    fine_angle = math_output("MULTIPLY_ADD", "Fine ripple angle", 2, u, math.tau * 4, controls["Fold phase"])
+    coarse = math_output("SINE", "Coarse ripple", 3, coarse_angle)
+    fine = math_output("SINE", "Fine ripple", 3, fine_angle)
+    strength = math_output("MULTIPLY", "Fade folds near the table edge", 3, envelope, controls["Fold amplitude"])
+    descent = math_output("MULTIPLY", "Drop below the tabletop", 5, fall, controls["Drop (m)"])
+    along = math_output("MULTIPLY", "Along the tabletop", 4, fine, 0.009)
+    # Blender Y points opposite the tabletop width axis used by the recipe.
+    outward_fine = math_output("MULTIPLY", "Fine outward ripple", 4, fine, -0.004)
+    outward = math_output("MULTIPLY_ADD", "Outward folds", 5, coarse, -0.012, outward_fine)
+    outward = math_output("MULTIPLY", "Outward in Blender Y", 6, outward, side)
+    vertical_fine = math_output("MULTIPLY", "Fine vertical ripple", 4, fine, 0.005)
+    vertical = math_output("MULTIPLY_ADD", "Vertical folds", 5, coarse, 0.009, vertical_fine)
+
+    offset = node("ShaderNodeCombineXYZ", "Cloth displacement", 9)
+    graph.links.new(math_output("MULTIPLY", "Along the tabletop", 7, along, strength), offset.inputs["X"])
+    graph.links.new(math_output("MULTIPLY", "Across the tabletop", 7, outward, strength), offset.inputs["Y"])
+    rise = math_output("MULTIPLY", "Vertical fold displacement", 7, vertical, strength)
+    graph.links.new(math_output("SUBTRACT", "Folds and hem drop", 8, rise, descent), offset.inputs["Z"])
+    deform = node("GeometryNodeSetPosition", "Drape the cloth", 10)
+    graph.links.new(controls["Geometry"], deform.inputs["Geometry"])
+    graph.links.new(offset.outputs["Vector"], deform.inputs["Offset"])
+    output = node("NodeGroupOutput", "Draped runner", 11)
+    graph.links.new(deform.outputs["Geometry"], output.inputs["Geometry"])
+    modifier = obj.modifiers.new(name="Runner Drape", type="NODES")
+    modifier.node_group = graph
+
+
 def build_furniture_runner(part, col, root, furniture, key):
-    """Sweep a strip across the top and around its edges, with folds forming down each drop."""
+    """Make the UV-mapped rest strip and let Geometry Nodes drape its ends."""
     half_width = furniture["width"] / 2
     span = min(0.39, furniture["length"] * 0.32)
     top = furniture["height"]
     drop = min(0.19, top * 0.24)
     phase = math.tau * rnd(key, "runner-phase")
     drift = (rnd(key, "runner-center") - 0.5) * 0.13
-    # Distance past the tabletop, descent, and fraction of the hanging fold amplitude.
-    edge = ((-0.027, 0, 0), (-0.008, 0, 0), (0.004, 0.003, 0), (0.012, 0.017, 0.1),
-            (0.018, drop * 0.43, 0.48), (0.021, drop * 0.73, 0.82), (0.027, drop, 1))
-    positive = [(half_width + z, y, fold) for z, y, fold in edge]
-    rows = [(-z, y, fold) for z, y, fold in reversed(positive)]
-    rows += [(f * half_width, 0, 0) for f in (-0.5, 0, 0.5)] + positive
+    # Distance past the tabletop, fixed lip descent, fraction of hem drop, and fold envelope.
+    edge = ((-0.027, 0, 0, 0), (-0.008, 0, 0, 0), (0.004, 0.003, 0, 0), (0.012, 0.017, 0, 0.1),
+            (0.018, 0, 0.43, 0.48), (0.021, 0, 0.73, 0.82), (0.027, 0, 1, 1))
+    positive = [(half_width + z, lip, fall, fold) for z, lip, fall, fold in edge]
+    rows = [(-z, lip, fall, fold) for z, lip, fall, fold in reversed(positive)]
+    rows += [(f * half_width, 0, 0, 0) for f in (-0.5, 0, 0.5)] + positive
     columns = 21
-    verts, uvs = [], []
+    verts, uvs, drape = [], [], []
     distance = 0.0
-    for row, (z, descent, fold) in enumerate(rows):
-        if row:
-            last_z, last_descent, _ = rows[row - 1]
+    last_z = last_descent = None
+    for z, lip, fall, fold in rows:
+        descent = lip + drop * fall
+        if last_z is not None:
             distance += math.hypot(z - last_z, descent - last_descent)
+        last_z, last_descent = z, descent
         direction = math.copysign(1, z)
         for column in range(columns):
             u = column / (columns - 1)
-            wave = math.sin(math.tau * 2.5 * u + direction * phase)
-            fine = math.sin(math.tau * 4 * u + phase)
             lift = (0.003 + 0.0015 * math.sin(math.tau * u + z * 3 + phase)) * (1 - fold)
-            x = drift + (u - 0.5) * span * (1 - 0.09 * fold) + 0.009 * fold * fine
-            y = top + lift - descent + fold * (0.009 * wave + 0.005 * fine)
-            verts.append((x, y, z + direction * fold * (0.012 * wave + 0.004 * fine)))
+            x = drift + (u - 0.5) * span * (1 - 0.09 * fold)
+            verts.append((x, top + lift - lip, z))
             uvs.append((u, distance / 0.24))
+            drape.append((u, direction, fall, fold))
     faces = [[i, i + columns, i + columns + 1, i + 1]
              for row in range(len(rows) - 1) for i in range(row * columns, (row + 1) * columns - 1)]
     furniture_runner_material()
@@ -839,7 +915,11 @@ def build_furniture_runner(part, col, root, furniture, key):
     made = runner.faces(verts, faces, "furniture-runner-weave", key, uvs=uvs)
     for face in made:
         face.smooth = True
-    runner.finish(col, root)
+    for name, values in zip(("across", "side", "fall", "fold"), zip(*drape)):
+        layer = runner.bm.verts.layers.float.new("runner_" + name)
+        for vertex, value in zip(runner.bm.verts, values):
+            vertex[layer] = value
+    runner_drape_modifier(runner.finish(col, root), drop, phase)
 
 
 def build_furniture(part, col, root, furniture):
@@ -3794,15 +3874,24 @@ def generate(output_path, arguments, inputs):
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = CLIP_FPS, 1.0
-    root, info = build(prop, bpy.context.scene.collection, furniture=arguments.get("furniture"))
+    furniture = arguments.get("furniture")
+    root, info = build(prop, bpy.context.scene.collection, furniture=furniture)
     objects = [root] + list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
         obj.select_set(True)
-    triangles = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objects if o.type == "MESH")
     scene.frame_set(0)  # the rest pose is the clips' first key
+    evaluate_modifiers = bool(furniture and furniture["runner"])
+    depsgraph = bpy.context.evaluated_depsgraph_get() if evaluate_modifiers else None
+    triangles = 0
+    for obj in objects:
+        if obj.type != "MESH":
+            continue
+        evaluated = obj.evaluated_get(depsgraph) if depsgraph is not None else obj
+        triangles += sum(len(face.vertices) - 2 for face in evaluated.data.polygons)
     bpy.ops.export_scene.gltf(
         filepath=output_path, export_format="GLB", use_selection=True,
+        export_apply=evaluate_modifiers,
         export_yup=True, export_texcoords=True, export_normals=True, export_tangents=True,
         export_vertex_color="NONE", export_animations=bool(info.get("clips")), export_animation_mode="ACTIONS",
         export_skins=False, export_morph=False,         export_cameras=False, export_lights=False, export_extras=False)

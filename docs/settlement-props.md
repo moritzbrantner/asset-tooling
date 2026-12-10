@@ -263,6 +263,18 @@ bun scripts/build-settlement-props.ts --recipe dist/runner-table/recipe.json --o
 
 Omitting `--settings` uses the curated prop. A configured build saves all resolved dimensions and options in its recipe and declaration of Blender inputs. The same catalogue fields appear in the Procgen Studio settlement workflow. [Generator workflow reference](https://www.youtube.com/shorts/hJKXH7pEGA0)
 
+### Edit the runner in Blender
+
+Open the recipe in an editable scene with the same materials, timber frame and live **Runner Drape** Geometry Nodes modifier. The runner starts selected. Adjust **Drop (m)**, **Fold amplitude** and **Fold phase** in the modifier. The timber dimensions still come from the selected-prop recipe. Blender's applied-modifier GLB export evaluates the cloth before it writes the geometry. [Blender glTF export options](https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html)
+
+```sh
+"$ASSET_TOOLING_BLENDER" --background --factory-startup --python-exit-code 1 \
+  --python scripts/author-settlement-furniture.py -- \
+  --recipe dist/runner-table/recipe.json --out dist/runner-table/table.blend
+```
+
+The focused Blender test reopens the `.blend`, edits the modifier and measures the evaluated mesh. It compares the exported cloth's positions and triangle count independently with that reference and checks that the export retains UVs and the weave normal map.
+
 ## Tests
 
 `test/blender/kits/settlement-props.test.ts` runs in the hosted `blender-script` job. It checks:
