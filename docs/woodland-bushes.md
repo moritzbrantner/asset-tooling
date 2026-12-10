@@ -1,6 +1,6 @@
 # Woodland bushes
 
-Dark woodland-edge shrubs for mmorpg ([#532](https://github.com/moritzbrantner/asset-tooling/issues/532)), built to the [kit standard](kit-standard.md). It is one habitat on purpose: plants from other habitats, such as ferns, belong in another area's set. It is a reproducible Blender recipe, [`adapters/blender/woodland_bushes.py`](../adapters/blender/woodland_bushes.py), in one rolling release, `woodland-bushes` (`woodland-bushes.kit.tar`). No game places it yet.
+Dark woodland-edge shrubs for mmorpg ([#532](https://github.com/moritzbrantner/asset-tooling/issues/532)), built to the [kit standard](kit-standard.md). It is one habitat on purpose: plants from other habitats, such as ferns, belong in another area's set. It is a reproducible Blender recipe, [`adapters/blender/woodland_bushes.py`](../adapters/blender/woodland_bushes.py), in one rolling release, `woodland-bushes` (`woodland-bushes.kit.tar`). The R077 development workflow places these shrubs in a preview of Greyhaven. Placement in the live game remains separate. [MMORPG #1847](https://github.com/moenarch-games/mmorpg/pull/1847)
 
 ## Build
 
