@@ -180,6 +180,8 @@ gh workflow run production-studio-candidates.yml -f candidates='review/outpost-h
 bun scripts/build-outpost-house.ts params                                           # the parameter listing
 printf '%s\n' '{"requests":[{"variant":"gable-house","set":{"length":8,"doorway":"open","roof":"slate"},"seeds":{"layout":1402}}]}' |
   bun scripts/build-outpost-house.ts plan
+printf '%s\n' '{"variant":"long-house","set":{"entryProfile":"recessed","flooring":"planks","attachment":"side-porch"},"seeds":{"layout":7}}' |
+  ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts model --out <dir>
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts build --out <dir> --edits long-house
 <blender> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir>/review --sheet variants \
   long-house=<dir>/houses/long-house/lod0.glb gable-house=<dir>/houses/gable-house/lod0.glb hall-house=<dir>/houses/hall-house/lod0.glb
@@ -188,6 +190,8 @@ bun scripts/build-outpost-house.ts candidates --out <dir> --to review/outpost-ho
 bun test test/outpost-house-recipe.test.ts                                           # no Blender
 BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/outpost-house
 ```
+
+`model` accepts one request directly on stdin. The command uses the same component build as `build` and returns one JSON object with the absolute path, SHA-256 and byte length of its self-contained LOD0 GLB with embedded PNG textures. The path is content-addressed in the workspace object store. The response includes the assembled plan, stored mesh triangle count, material names, component execution and reuse evidence, and the Blender version. Shared meshes, such as the plank floor panels, contribute their triangles once to that count. `producerRevision` records the producer checkout's Git HEAD when available and is `null` otherwise. Keep using the same workspace to reuse verified components across edits. The command needs the pinned Blender version and a Git LFS-hydrated `assets/authored/outpost-kit.blend`.
 
 `build` writes `<dir>/houses/<variant>/<level>.glb` (PNG textures, for Blender), the review kit (`<dir>/bundle`, `<dir>/outpost.house.tar`, `<dir>/descriptor.json`: a `gltf-resources-v1` bundle with KTX2 textures and an `outpost-house-descriptor-v1` attachment, which render-engine's kit reader opens like any kit) and `<dir>/report.json`.
 

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { test } from "bun:test";
 import { resolveAssetObject, runAssetOperation } from "../src/asset-store.ts";
 import { canonicalJson } from "../src/canonical.ts";
@@ -53,6 +53,28 @@ function runPlanCli(json: string) {
     stderr: "pipe",
   });
 }
+
+test("the model CLI rejects batch envelopes and invalid recipe edits before building", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "outpost-house-model-invalid-"));
+  try {
+    for (const [request, message] of [
+      [{ requests: [{}] }, /expected a house request/],
+      [{ set: { length: 11, span: 7 } }, /wide roof/],
+    ] as const) {
+      const result = Bun.spawnSync([process.execPath, "scripts/build-outpost-house.ts", "model", "--out", root], {
+        cwd: path.join(import.meta.dir, ".."),
+        env: { ...process.env, ASSET_TOOLING_BLENDER: "/nonexistent/blender" },
+        stdin: Buffer.from(JSON.stringify(request)), stdout: "pipe", stderr: "pipe",
+      });
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout.toString(), "");
+      assert.match(result.stderr.toString(), message);
+    }
+    assert.deepEqual(await readdir(root), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("the plan CLI returns ordered canonical layouts and roof selections without Blender", () => {
   const requests = [
