@@ -38,6 +38,8 @@ comes from a SHA-256 of fixed keys (the kit's ``rnd``).
 work in a live Blender session after ``use_kit(namespace)``; ``generate`` is the script-backend entry point.
 """
 import math
+import json
+import struct
 
 import bmesh
 import bpy
@@ -3435,6 +3437,44 @@ def validate(arguments, inputs):
         raise ValueError("settlement-props recipe takes exactly the inputs 'outpost' (outpost.py) and 'common' (kit_common.py)")
 
 
+def strip_unneeded_crop_tangents(path):
+    """Keep normal-mapped timber tangents; omit unstable, unused crop tangents."""
+    with open(path, "rb") as source:
+        data = source.read()
+    json_size, json_type = struct.unpack_from("<II", data, 12)
+    if json_type != 0x4e4f534a:
+        raise ValueError("Invalid glTF JSON chunk")
+    document = json.loads(data[20:20 + json_size])
+    binary_offset = 20 + json_size
+    binary_size, binary_type = struct.unpack_from("<II", data, binary_offset)
+    if binary_type != 0x004e4942:
+        raise ValueError("Invalid glTF binary chunk")
+    binary = bytearray(data[binary_offset + 8:binary_offset + 8 + binary_size])
+    for mesh in document["meshes"]:
+        for primitive in mesh["primitives"]:
+            material = document["materials"][primitive["material"]]
+            if "normalTexture" in material or "TANGENT" not in primitive["attributes"]:
+                continue
+            accessor = document["accessors"][primitive["attributes"].pop("TANGENT")]
+            view_index = accessor["bufferView"]
+            if sum(item.get("bufferView") == view_index for item in document["accessors"]) != 1:
+                raise ValueError("Crop tangent buffer view is shared")
+            view = document["bufferViews"][view_index]
+            if view.get("byteStride") or accessor.get("byteOffset", 0) or view.get("buffer", 0) != 0:
+                raise ValueError("Unexpected interleaved crop tangent accessor")
+            start, size = view.get("byteOffset", 0), view["byteLength"]
+            binary[start:start + size] = bytes(size)
+    payload = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    payload += b" " * (-len(payload) % 4)
+    total = 12 + 8 + len(payload) + 8 + len(binary)
+    with open(path, "wb") as target:
+        target.write(struct.pack("<III", 0x46546c67, 2, total))
+        target.write(struct.pack("<II", len(payload), json_type))
+        target.write(payload)
+        target.write(struct.pack("<II", len(binary), binary_type))
+        target.write(binary)
+
+
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
     outpost = inputs.load_source("outpost")
@@ -3459,6 +3499,8 @@ def generate(output_path, arguments, inputs):
         export_yup=True, export_texcoords=True, export_normals=True, export_tangents=True,
         export_vertex_color="NONE", export_animations=bool(info.get("clips")), export_animation_mode="ACTIONS",
         export_skins=False, export_morph=False,         export_cameras=False, export_lights=False, export_extras=False)
+    if prop == "vegetable-bed":
+        strip_unneeded_crop_tangents(output_path)
     result = {"recipe": "settlement-props-v1", "prop": prop, "family": FAMILY[prop], "unit": "meter",
               "axes": "right-handed-y-up", "origin": "footprint-base-center", "facing": "+Z", "triangleCount": triangles, **info}
     if prop == "stall":

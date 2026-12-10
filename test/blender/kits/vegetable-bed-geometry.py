@@ -2,6 +2,8 @@
 from pathlib import Path
 import importlib.util
 import tempfile
+import json
+import struct
 from mathutils import Vector
 
 import bpy
@@ -93,4 +95,30 @@ for seed in (-1, 2**32, True, 1.5):
         pass
     else:
         raise AssertionError(f"Accepted invalid seed {seed}")
+# Production export preserves the normal-mapped board basis and removes only
+# unused crop tangents, preventing irrelevant tangent jitter in replay.
+class Inputs:
+    def __iter__(self):
+        return iter(("outpost", "common"))
+
+    def load_source(self, name):
+        return load({"outpost": "outpost.py", "common": "kit_common.py"}[name])
+
+with tempfile.TemporaryDirectory() as directory:
+    path = str(Path(directory) / "bed.glb")
+    crop.generate(path, {"schemaVersion": 1, "prop": "vegetable-bed"}, Inputs())
+    data = Path(path).read_bytes()
+    json_size = struct.unpack_from("<I", data, 12)[0]
+    document = json.loads(data[20:20 + json_size])
+    materials = set()
+    for primitive in document["meshes"][0]["primitives"]:
+        material = document["materials"][primitive["material"]]
+        if material["name"] in ("outpost-wood", "outpost-timber"):
+            assert material.get("normalTexture")
+            assert material["pbrMetallicRoughness"].get("baseColorTexture")
+            assert "TANGENT" in primitive["attributes"]
+            materials.add(material["name"])
+        elif material["name"].startswith(("outpost-crop-", "outpost-carrot-")):
+            assert "TANGENT" not in primitive["attributes"]
+    assert materials == {"outpost-wood", "outpost-timber"}
 print("vegetable geometry checks passed")
