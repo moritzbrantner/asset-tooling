@@ -61,6 +61,8 @@ For example, `printf '%s' '{"requests":[{"variant":"long-house","set":{"attachme
 
 ### What fails closed
 
+Run `uv run scripts/verify-outpost-house-enclosures.py` for the independent wall-outline check. It uses GEOS to polygonize the placed wall segments and compare the resulting enclosure with the reported outlines. The 588 cases cover every two-metre door position on the supported metre grids, both roof orientations and both porch settings. This checks the plan geometry. The regional consumer separately measures the exported triangles at the threshold.
+
 The manifest and every request are checked before anything runs, each failure naming its JSON path (`$.variants.long-house.params.length: 13 is above the maximum 12`): unknown fields, parameters and seed groups, out-of-range and off-step numbers, unknown choices and modules, colours that are not `#rrggbb`. Every variant is then planned, so a combination the kit cannot build fails too:
 
 - modules that do not fill their wall (`the front wall: wall-window, wall-door, wall-window make 6 m, not the wall's 10 m`);
