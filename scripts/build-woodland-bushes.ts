@@ -5,7 +5,7 @@
 // the same frame. Every texture ships as KTX2. <directory> becomes the object-store root; the bundle is exported to
 // <directory>/bundle and packed to <directory>/woodland-bushes.kit.tar.
 import path from "node:path";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
@@ -15,7 +15,7 @@ import { canonicalJson } from "../src/canonical.js";
 import { executeGltfPlaceOperation } from "../src/gltf-place-operations.js";
 import { sha256Bytes } from "../src/hash.js";
 import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
-import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, triangles } from "../src/kit-bundle.js";
+import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, takeKitRecipePath, triangles } from "../src/kit-bundle.js";
 import { NATURE_LOD_METRIC, NATURE_LOD_RECIPES, NATURE_LOD_REFERENCE_FOV_Y, NATURE_LOD_VARIANTS } from "./build-greyhaven-nature.ts";
 
 export const WOODLAND_BUSH_KINDS = ["hazel", "holly", "bramble", "hawthorn", "juniper", "elder"] as const;
@@ -46,17 +46,85 @@ export const WOODLAND_BUSH_IMPOSTOR = { layout: "hemi-octahedral", frames: 16, c
 export const woodlandBushKey =(kind: WoodlandBushKind, variant: number) => `${WOODLAND_BUSHES_KEY_PREFIX}.${kind}-${variant}`;
 export const WOODLAND_BUSH_PIECES = WOODLAND_BUSH_KINDS.flatMap((kind) => WOODLAND_BUSH_VARIANTS.map((variant) => ({ kind, variant, key: woodlandBushKey(kind, variant) })));
 
-export function createWoodlandBushSpec({ kind, variant, scriptSha256, bushSha256, blenderVersion }: {
-  kind: WoodlandBushKind; variant: number; scriptSha256: string; bushSha256: string; blenderVersion: string;
+const WOODLAND_BUSH_RECIPE = "woodland-bushes";
+const MIN_SEED = 5321 - 10000;
+const MAX_SEED = 5372 + 10000;
+
+function recipeObject(value: unknown, label: string): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${label} must be an object`);
+  return Object.fromEntries(Object.entries(value));
+}
+
+function validateSpread(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0.75 || value > 1.35) {
+    throw new Error("spreadMultiplier must be a finite number from 0.75 to 1.35");
+  }
+  return value;
+}
+
+export function validateWoodlandBushGrowthSettings(value: unknown) {
+  const settings = recipeObject(value, "Woodland bush growth settings");
+  for (const key of Object.keys(settings)) {
+    if (key !== "seedOffset" && key !== "spreadMultiplier") throw new Error(`unknown woodland bush growth setting '${key}'`);
+  }
+  const seedOffset = Object.hasOwn(settings, "seedOffset") ? settings.seedOffset : 0;
+  if (typeof seedOffset !== "number" || !Number.isInteger(seedOffset) || seedOffset < -10000 || seedOffset > 10000) {
+    throw new Error("seedOffset must be an integer from -10000 to 10000");
+  }
+  return { seedOffset, spreadMultiplier: validateSpread(Object.hasOwn(settings, "spreadMultiplier") ? settings.spreadMultiplier : 1) };
+}
+
+export function resolveWoodlandBushRecipe(value: unknown = {}) {
+  const { seedOffset, spreadMultiplier } = validateWoodlandBushGrowthSettings(value);
+  return {
+    recipe: WOODLAND_BUSH_RECIPE,
+    schemaVersion: 1,
+    pieces: WOODLAND_BUSH_PIECES.map(({ key, kind, variant }) => ({
+      key, seed: 5320 + 10 * WOODLAND_BUSH_KINDS.indexOf(kind) + variant + seedOffset, spreadMultiplier,
+    })),
+  };
+}
+
+export function validateWoodlandBushRecipe(value: unknown) {
+  const input = recipeObject(value, "Woodland bush recipe");
+  if (input.recipe !== WOODLAND_BUSH_RECIPE || input.schemaVersion !== 1 || Object.keys(input).length !== 3 ||
+      !Array.isArray(input.pieces) || input.pieces.length !== WOODLAND_BUSH_PIECES.length) {
+    throw new Error("woodland-bushes recipe schemaVersion 1 requires all twelve pieces");
+  }
+  const pieces: unknown[] = input.pieces;
+  return {
+    recipe: WOODLAND_BUSH_RECIPE,
+    schemaVersion: 1,
+    pieces: WOODLAND_BUSH_PIECES.map(({ key }, index) => {
+      const piece = recipeObject(pieces[index], key);
+      if (piece.key !== key || Object.keys(piece).length !== 3) throw new Error(`expected recipe piece '${key}' with seed and spreadMultiplier`);
+      const seed = piece.seed;
+      if (typeof seed !== "number" || !Number.isInteger(seed) || seed < MIN_SEED || seed > MAX_SEED) {
+        throw new Error(`${key}: seed must be an integer from ${MIN_SEED} to ${MAX_SEED}`);
+      }
+      return { key, seed, spreadMultiplier: validateSpread(piece.spreadMultiplier) };
+    }),
+  };
+}
+
+type BushGrowth = Pick<ReturnType<typeof resolveWoodlandBushRecipe>["pieces"][number], "seed" | "spreadMultiplier">;
+
+export function createWoodlandBushSpec({ kind, variant, scriptSha256, bushSha256, blenderVersion, growth }: {
+  kind: WoodlandBushKind; variant: number; scriptSha256: string; bushSha256: string; blenderVersion: string; growth?: BushGrowth;
 }) {
   return blenderScriptSpec({
     assetId: woodlandBushKey(kind, variant),
     inputs: { script: { path: "woodland_bushes.py", sha256: scriptSha256 }, bush: { path: "nature_bush.py", sha256: bushSha256 } },
-    blenderVersion, arguments: { schemaVersion: 1, kind, variant }, output: "bush.glb",
+    blenderVersion,
+    arguments: growth ? { schemaVersion: 2, kind, variant, seed: growth.seed, spreadMultiplier: growth.spreadMultiplier } : { schemaVersion: 1, kind, variant },
+    output: "bush.glb",
   });
 }
 
-export async function buildWoodlandBushes({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
+export async function buildWoodlandBushes({ outDir, recipe: input = resolveWoodlandBushRecipe(), log = () => {} }: {
+  outDir: string; recipe?: ReturnType<typeof resolveWoodlandBushRecipe>; log?: (line: string) => void;
+}) {
+  const recipe = validateWoodlandBushRecipe(input);
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const source = await readBlenderRecipeSource("woodland_bushes.py");
@@ -64,12 +132,12 @@ export async function buildWoodlandBushes({ outDir, log = () => {} }: { outDir: 
   const lodRecipe = await readBlenderRecipeSource("nature_lod.py");
   const io = new NodeIO();
   const built = [];
-  for (const { kind, variant, key } of WOODLAND_BUSH_PIECES) {
+  for (const [index, { kind, variant, key }] of WOODLAND_BUSH_PIECES.entries()) {
     log(`generate ${key}`);
     const part = await buildKitPart(root, {
       workspace: path.join(root, "bushes", `${kind}-${variant}`),
       files: { "woodland_bushes.py": source.bytes, "nature_bush.py": bush.bytes },
-      spec: createWoodlandBushSpec({ kind, variant, scriptSha256: source.sha256, bushSha256: bush.sha256, blenderVersion: source.blenderVersion }),
+      spec: createWoodlandBushSpec({ kind, variant, scriptSha256: source.sha256, bushSha256: bush.sha256, blenderVersion: source.blenderVersion, growth: recipe.pieces[index]! }),
     });
     const placed = single(await executeGltfPlaceOperation(root, { inputs: { source: part.asset }, parameters: { parentName: key, anchor: "footprint-base-center", policy: { allowedValidatorWarnings: [] } } }));
     const placedBytes = new Uint8Array(await resolveAssetObject(root, placed));
@@ -139,19 +207,31 @@ export async function buildWoodlandBushes({ outDir, log = () => {} }: { outDir: 
     invocation: { parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: selections }, inputs: { assets: delivered, attachments: [descriptorAsset] } },
   });
   return {
-    ...packed, descriptor,
+    ...packed, descriptor, recipe,
     lineage: {
       recipe: {
         script: "adapters/blender/woodland_bushes.py", sha256: source.sha256, bush: { script: "adapters/blender/nature_bush.py", sha256: bush.sha256 },
         lod: { script: "adapters/blender/nature_lod.py", sha256: lodRecipe.sha256 }, blenderVersion: source.blenderVersion,
         impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
       },
-      release: WOODLAND_BUSHES_RELEASE, descriptor: descriptorAsset,
+      release: WOODLAND_BUSHES_RELEASE, descriptor: descriptorAsset, resolvedRecipeSha256: sha256Bytes(Buffer.from(canonicalJson(recipe))),
       observations: Object.fromEntries(built.flatMap((item) => [[item.key, item.observations], [`${item.key}#impostor`, item.lods.at(-1)!.observations]])),
     },
   };
 }
 
 if (import.meta.main) {
-  await runKitCli("scripts/build-woodland-bushes.ts", "woodland-bushes", buildWoodlandBushes, { descriptorFile: true });
+  const recipePath = takeKitRecipePath(process.argv);
+  const growthSettingsPath = takeKitRecipePath(process.argv, "--growth-settings");
+  if (growthSettingsPath && recipePath) throw new Error("use either --recipe or --growth-settings");
+  await runKitCli("scripts/build-woodland-bushes.ts", "woodland-bushes", async (options) => {
+    const settings = growthSettingsPath ? validateWoodlandBushGrowthSettings(JSON.parse(await readFile(growthSettingsPath, "utf8"))) : undefined;
+    const recipe = recipePath ? validateWoodlandBushRecipe(JSON.parse(await readFile(recipePath, "utf8"))) : resolveWoodlandBushRecipe(settings);
+    const result = await buildWoodlandBushes({ ...options, recipe });
+    await writeFile(path.join(options.outDir, "recipe.json"), `${JSON.stringify(result.recipe, null, 2)}\n`);
+    const settingsFile = path.join(options.outDir, "growth-settings.json");
+    if (settings) await writeFile(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
+    else await rm(settingsFile, { force: true });
+    return result;
+  }, { descriptorFile: true, extraUsage: " [--recipe <JSON> | --growth-settings <JSON>]" });
 }
