@@ -183,7 +183,7 @@ def carve(cfg, o):
     # A slight blur removes the pinched spots in the raw surface, which otherwise stop the mesh reduction well short of its target.
     for axis in range(3):
         solid = (solid * 2 + np.roll(solid, 1, axis) + np.roll(solid, -1, axis)) / 4
-    return solid.astype(np.float32), origin, np.where(reach < 2.0, floor_map, -99.0), cave
+    return solid.astype(np.float32), origin, np.where(reach < 2.0, floor_map, -99.0)
 
 
 def mound_field(cfg, gx, gy, xs, ys, zs, cave, wave):
@@ -206,6 +206,13 @@ def mound_field(cfg, gx, gy, xs, ys, zs, cave, wave):
     field = np.empty((len(xs), len(ys), len(zs)), dtype=np.float32)
     for k, z in enumerate(zs):
         field[:, :, k] = z - hill
+    # End the entire mound at the join, including the rock outside the arch.
+    # The passage extends beyond this plane, so subtracting it opens the rock
+    # face without leaving a second mound or blind wall in the next module.
+    for side, ox, oy, _ in cfg["openings"]:
+        dx, dy = s(side)
+        past = (gx - ox) * dx + (gy - oy) * dy - OVERLAP
+        np.maximum(field, past[:, :, None], out=field)
     return field
 
 
@@ -383,16 +390,12 @@ def snap_rims(bm, cfg):
 
 
 def cave_mesh(piece, cfg, o, common, inputs, collection):
-    solid, origin, floor_map, cave = carve(cfg, o)
+    solid, origin, floor_map = carve(cfg, o)
     grid, faces = surface_nets(solid)
     verts = grid * CELL + origin
-    centres = verts[faces].mean(axis=1)
-    keep = np.ones(len(faces), dtype=bool)
     if cfg.get("mound"):
-        keep &= verts[faces].max(axis=1)[:, 2] > -0.3  # the skirt below the ground goes
-        at = np.clip(((centres - origin) / CELL).astype(int), 0, np.array(cave.shape) - 1)
-        keep &= ~((centres[:, 1] > cfg["openings"][0][2] + OVERLAP) & (np.abs(cave[at[:, 0], at[:, 1], at[:, 2]]) < 0.4))  # past the opening, the passage's own walls go
-    kept = main_surfaces(faces[keep], len(verts))
+        faces = faces[verts[faces].max(axis=1)[:, 2] > -0.3]  # remove the skirt below the ground
+    kept = main_surfaces(faces, len(verts))
     dense = bpy.data.meshes.new("dense")
     dense.from_pydata(verts.tolist(), [], kept.tolist())
     dense.update()
