@@ -403,8 +403,11 @@ def validate(arguments, inputs):
     expected = {"schemaVersion", "component"} | COMPONENT_ARGUMENTS[component]
     if set(arguments) != expected:
         raise ValueError(f"outpost house component {component} takes exactly the arguments {sorted(expected)}")
-    if set(inputs) != KIT_INPUTS | COMPONENT_INPUTS[component]:
-        raise ValueError(f"outpost house component {component} takes exactly the inputs {sorted(KIT_INPUTS | COMPONENT_INPUTS[component])}")
+    expected_inputs = KIT_INPUTS | COMPONENT_INPUTS[component]
+    if component == "module" and arguments.get("part") == "floor-tile":
+        expected_inputs = expected_inputs | {"floor"}
+    if set(inputs) != expected_inputs:
+        raise ValueError(f"outpost house component {component} takes exactly the inputs {sorted(expected_inputs)}")
     if component == "materials":
         if arguments["roof"] not in ("shingle", "slate"):
             raise ValueError("outpost house materials: roof is shingle or slate")
@@ -436,7 +439,21 @@ def generate(output_path, arguments, inputs):
     result = {"recipe": "outpost-house-v1", "component": component}
     if component == "module":
         part = arguments["part"]
-        root, info = undressed(part, collection)
+        if part == "floor-tile":
+            floor = inputs.load_source("floor")
+            original = KIT["outpost"]["material"]
+            KIT["outpost"]["material"] = placeholder
+            try:
+                mesh = floor["build_tile"](KIT["outpost"], collection)
+                mesh.name = "outpost.floor-tile.mesh"
+            finally:
+                KIT["outpost"]["material"] = original
+            root = bpy.data.objects.new("outpost.floor-tile", None)
+            collection.objects.link(root)
+            mesh.parent = root
+            info = {"collisionProxies": []}
+        else:
+            root, info = undressed(part, collection)
         objects = [root] + list(root.children_recursive)
         bpy.context.view_layer.update()
         points = [o.matrix_world @ v.co for o in objects if o.type == "MESH" for v in o.data.vertices]

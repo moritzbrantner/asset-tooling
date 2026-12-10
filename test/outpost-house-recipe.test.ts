@@ -107,7 +107,7 @@ test("the manifest declares every parameter with its owner, the seed groups and 
   const owners = Object.fromEntries(listing.parameters.map((spec) => [spec.key, spec.component]));
   assert.deepEqual(Object.keys(owners).filter((key) => owners[key] === "materials").sort(), ["palette.planks", "palette.plaster", "palette.timber", "roof", "wear"]);
   assert.deepEqual(Object.keys(owners).filter((key) => owners[key] === "plan").sort(),
-    ["attachment", "chimney", "doorway", "elevations.back", "elevations.front", "elevations.left", "elevations.right", "entryProfile", "length", "partition", "roofline", "span"]);
+    ["attachment", "chimney", "doorway", "elevations.back", "elevations.front", "elevations.left", "elevations.right", "entryProfile", "flooring", "length", "partition", "roofline", "span"]);
   assert.deepEqual(listing.seedGroups.map((group) => [group.id, group.components]), [["layout", ["plan"]]]);
   assert.deepEqual(Object.keys(listing.variants).sort(), ["gable-house", "hall-house", "long-house"]);
   for (const spec of listing.parameters) assert.ok(spec.help.length > 20 && spec.label.length > 2, spec.key);
@@ -343,8 +343,16 @@ test("recessed doorway shifts the leaf and adds supported return walls, includin
       }
       const half = recessed.footprint.width / 2;
       const count = Number(Math.abs(entry.left) < half) + Number(Math.abs(entry.right) < half);
-      assert.equal(recessed.items.filter((item) => item.entry === "recess" && item.key.endsWith("wall-half")).length, count);
-      assert.equal(recessed.foundations.filter((item) => item.entry === "recess" && Math.abs(item.translation[2]! - (entry.facadeZ - .5)) < 1e-6).length, count);
+      const returns = recessed.items.filter((item) => item.entry === "recess" && item.key.endsWith("wall-half"));
+      assert.equal(returns.length, count);
+      for (const wall of returns) {
+        const sign = wall.yawDegrees > 0 ? -1 : 1;
+        // Published half-wall interior face is 0.04m behind its anchor.
+        assert.ok(Math.abs((wall.translation[0]! + sign * .04) - (sign < 0 ? entry.left : entry.right)) < 1e-6);
+        assert.ok(Math.abs(wall.translation[2]! - .5 - (entry.threshold[2]! - .04)) < 1e-6);
+        assert.ok(Math.abs(wall.translation[2]! + .5 - (entry.facadeZ - .04)) < 1e-6);
+      }
+      assert.equal(recessed.foundations.filter((item) => item.entry === "recess" && Math.abs(item.translation[2]! - (entry.facadeZ - .54)) < 1e-6).length, count);
       assert.ok(recessed.footprint.outline!.some(([x, z]) => x === entry.left && z === entry.facadeZ - 1));
       const ring = recessed.footprint.enclosedOutline!;
       const twiceArea = ring.reduce((sum, point, index) => {
@@ -400,5 +408,44 @@ test("corner recess outlines trace the house and optional porch without spurs", 
     const porchArea = result.porch ? 2 * 3.365 : 0;
     assert.ok(Math.abs(twiceArea / 2 - (result.footprint.width * result.footprint.depth - 2 + porchArea)) < 1e-8);
     assert.equal(new Set(ring.map((point) => point.join(","))).size, ring.length);
+  }
+});
+
+test("plank panels fit the interior and cut out the recessed entry", () => {
+  for (const variant of ["long-house", "gable-house", "hall-house"]) for (const entryProfile of ["flush", "recessed"]) {
+    const base = { variant, set: { entryProfile, partition: null } };
+    assert.equal(plan(base).floor, undefined);
+    const built = plan({ ...base, set: { ...base.set, flooring: "planks" } });
+    const floor = built.floor!;
+    assert.equal(floor.top, 0.02);
+    assert.equal(floor.wallInset, 0.32);
+    assert.equal(floor.grain, "+X");
+    let area = 0;
+    for (const tile of floor.tiles) {
+      assert.equal(tile.translation[1], 0);
+      assert.ok(tile.scale[0] > 0 && tile.scale[0] <= 1 && tile.scale[2] > 0 && tile.scale[2] <= 1);
+      area += tile.scale[0] * tile.scale[2];
+    }
+    let twiceArea = 0;
+    floor.outline.forEach((point, index) => {
+      const next = floor.outline[(index + 1) % floor.outline.length]!;
+      twiceArea += point[0]! * next[1]! - next[0]! * point[1]!;
+    });
+    assert.ok(Math.abs(area - twiceArea / 2) < 1e-5);
+  }
+});
+
+test("plank outline has no retraced edges for either corner entry", () => {
+  for (const index of [0, 3]) {
+    const front = ["wall", "wall", "wall", "wall"];
+    front[index] = "wall-door";
+    const floor = plan({ set: { entryProfile: "recessed", flooring: "planks", chimney: "right",
+      "elevations.front": front, "elevations.left": ["wall", "wall", "wall"], "elevations.right": ["wall", "wall", "wall"] } }).floor!;
+    const ring = floor.outline;
+    assert.equal(new Set(ring.map((point) => point.join(","))).size, ring.length);
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!, b = ring[(i + 1) % ring.length]!, c = ring[(i + 2) % ring.length]!;
+      assert.notEqual((b[0]! - a[0]!) * (c[1]! - b[1]!) - (b[1]! - a[1]!) * (c[0]! - b[0]!), 0);
+    }
   }
 });

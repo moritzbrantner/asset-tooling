@@ -34,6 +34,7 @@ plan ─┬─ proxies ◀── module.<part> ──▶ lod1.<part>
 
 | Key | Owner | Kind | Values |
 | --- | --- | --- | --- |
+| `flooring` | plan | choice | `earth` (default) or `planks` (Outpost timber panels inside the walls) |
 | `entryProfile` | plan | choice | `flush` or `recessed` (a one-metre inset front door bay) |
 | `attachment` | plan | choice | `none` or `side-porch` (an open work porch on the side opposite the chimney) |
 | `roofline` | plan | choice | `eaves-front` (the ridge along the front, the Outpost house), `gable-front` (the ridge running back, a gable to the street, the smithy) |
@@ -58,6 +59,10 @@ For a consumer composing published Outpost modules, the plan gives item keys, me
 A `side-porch` projects 2 m from the rear 3.365 m of a side wall. Its roof uses the published narrow roof with local scale `[1, 0.25, 0.5]`; its eave is at 3.10 m and its ridge at 3.58 m, below the 3.60 m wall top. Two shortened corner modules stand on scaled chimney-footing pads centred under their bases and meet the outer eave. The front entrance and its steps are unchanged. The plan marks the added items and foundations with `attachment`, includes their scales and a concave `footprint.outline`, and reports their support positions. Consumers must apply each item’s scale before yaw and translation. The family assembly, collision proxies, far cards and simplified block impostor use the same transforms; the impostor trades small fascia faces for the porch roof and posts within the existing triangle budget.
 
 For example, `printf '%s' '{"requests":[{"variant":"long-house","set":{"attachment":"side-porch"}}]}' | bun scripts/build-outpost-house.ts plan` prints the plan without invoking Blender. `none` remains the default and preserves existing plans.
+
+For `flooring: "planks"`, the plan also gives `floor.outline` and exact `floor.tiles` transforms for 1 m panels, at y=0 with a 0.02 m top and grain along +X. The floor is inset 0.32 m to the wall's inner face; a recessed entry is cut out including its side returns, whose room-facing edges sit 0.28 m beyond the bay after the return joint adjustment. A floor tile has local x/z bounds −0.5…0.5 m and y bounds −0.01…0.02 m. Use its per-tile scale before translation. A porch is outside this enclosure. `earth` omits `floor` and does not change older plans. The house family places the panels at lod0 and lod1, provides floor collision proxies, and omits the interior floor from its exterior far cards and impostor.
+
+Build just the independently consumable tile with `ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-floor.ts --out <directory>`. This produces `outpost-floor.kit.tar`, `recipe.json`, and `lineage.json`; stdout gives the tar hash and export reference. Pass `--recipe <recipe.json>` to replay after validating the declared settings and source hashes. The tar contains `outpost-floor.kit.tile` / `default`, built from the Marshal-house 0.2 m board construction and Outpost's wood and dark joint materials. Its declared sources are `outpost_floor.py`, `outpost.py` and `kit_common.py`; it does not need the authored kit `.blend` or a full Outpost release.
 
 ### What fails closed
 

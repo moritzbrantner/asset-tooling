@@ -168,6 +168,15 @@
       "help": "The planks' base-colour factor (sRGB) over the kit's wood: the door leaf, the shutters, the gable louvres and the roof's boards. White keeps the bare wood; a colour paints them."
     },
     {
+      "key": "flooring",
+      "label": "Interior floor",
+      "kind": "choice",
+      "options": ["earth", "planks"],
+      "default": "earth",
+      "component": "plan",
+      "help": "Fit Outpost timber boards within the enclosed walls."
+    },
+    {
       "key": "entryProfile",
       "label": "Front entry",
       "kind": "choice",

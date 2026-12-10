@@ -58,13 +58,13 @@ export async function readOutpostHouseManifest(): Promise<OutpostHouseManifest> 
 
 type Source = { bytes: Uint8Array; sha256: string };
 type Sources = {
-  house: Source & { blenderVersion: string }; outpost: Source; common: Source; kit: Source; lod: Source; silhouette: Source;
+  house: Source & { blenderVersion: string }; floor: Source; outpost: Source; common: Source; kit: Source; lod: Source; silhouette: Source;
   code: { recipe: string; components: string };
 };
 let loaded: { stamp: string; sources: Promise<Sources> } | undefined;
 let codeLoaded: Promise<Sources["code"]> | undefined;
 /** The files `houseSources` reads; an edit to one (the recipe server running, #1067) reads them again. */
-const SOURCE_FILES = ["adapters/blender/outpost_house.py", "adapters/blender/outpost.py", "adapters/blender/kit_common.py", "adapters/blender/lod.py",
+const SOURCE_FILES = ["adapters/blender/outpost_house.py", "adapters/blender/outpost_floor.py", "adapters/blender/outpost.py", "adapters/blender/kit_common.py", "adapters/blender/lod.py",
   "adapters/blender/lod_silhouette.py", "adapters/blender/release.json", OUTPOST_GEOMETRY].map((file) => new URL(`../${file}`, import.meta.url));
 /** The TypeScript stages' code identity: the family module and this script, as this process loaded them. Needs no Blender and no LFS payload. */
 export function houseCode(): Promise<Sources["code"]> {
@@ -77,11 +77,11 @@ export async function houseSources(): Promise<Sources> {
   if (loaded?.stamp !== stamp) {
     loaded = {
       stamp, sources: (async () => {
-        const [house, outpost, common, lod, silhouette, kit] = await Promise.all([
-          readBlenderRecipeSource("outpost_house.py"), readBlenderRecipeSource("outpost.py"), readBlenderRecipeSource("kit_common.py"),
+        const [house, floor, outpost, common, lod, silhouette, kit] = await Promise.all([
+          readBlenderRecipeSource("outpost_house.py"), readBlenderRecipeSource("outpost_floor.py"), readBlenderRecipeSource("outpost.py"), readBlenderRecipeSource("kit_common.py"),
           readBlenderRecipeSource("lod.py"), readBlenderRecipeSource("lod_silhouette.py"), readAuthoredBlenderSource(OUTPOST_GEOMETRY),
         ]);
-        return { house, outpost, common, kit, lod, silhouette, code: await houseCode() };
+        return { house, floor, outpost, common, kit, lod, silhouette, code: await houseCode() };
       })(),
     };
   }
@@ -115,6 +115,10 @@ async function runBlenderComponent(root: string, component: BlenderComponent, ar
     outpost: { path: "outpost.py", sha256: s.outpost.sha256 }, common: { path: "kit_common.py", sha256: s.common.sha256 },
     ...(KIT_GEOMETRY[component] ? { kit: { path: "outpost-kit.blend", sha256: s.kit.sha256 } } : {}),
   };
+  if (component === "module" && args.part === "floor-tile") {
+    files["outpost_floor.py"] = s.floor;
+    declared.floor = { path: "outpost_floor.py", sha256: s.floor.sha256 };
+  }
   for (const [name, file] of Object.entries(files)) await writeFile(path.join(workspace, name), file.bytes);
   for (const [port, ref] of Object.entries(inputs)) {
     const file = INPUT_FILES[port]!;
@@ -147,11 +151,11 @@ const yawQuaternion = (degrees: number): [number, number, number, number] => {
 
 /** `node` and its subtree re-created in the same document: each node a mesh of its own (so every count of a level is what it
  * draws), whose primitives and accessors stay shared with every other item of the module (the file stores them once). */
-function instantiate(document: Document, node: Node, name = node.getName()): Node {
+function instantiate(document: Document, node: Node, name = node.getName(), shareMesh = false): Node {
   const copy = document.createNode(name).setTranslation(node.getTranslation()).setRotation(node.getRotation()).setScale(node.getScale());
   const mesh = node.getMesh();
-  if (mesh) copy.setMesh(mesh.clone());
-  for (const child of node.listChildren()) copy.addChild(instantiate(document, child));
+  if (mesh) copy.setMesh(shareMesh ? mesh : mesh.clone());
+  for (const child of node.listChildren()) copy.addChild(instantiate(document, child, child.getName(), shareMesh));
   return copy;
 }
 
@@ -213,6 +217,15 @@ async function assembleLevel(root: string, level: HouseLevel, plan: OutpostHouse
     for (const ref of inputs.modules) {
       const document = await readDocument(root, ref);
       const part = String(ref.metadata.part);
+      if (part === "floor-tile") {
+        // Soot is an untextured joint backing. Hundreds of repeated instances
+        // otherwise emit redundant UV/tangent diagnostics in glTF validation.
+        for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+          if (primitive.getMaterial()?.getName() === "outpost-soot") {
+            primitive.setAttribute("TANGENT", null).setAttribute("TEXCOORD_0", null);
+          }
+        }
+      }
       copyRoot(document, roots(document).get(`outpost.${part}`)!, part);
     }
     plan.items.forEach((item, index) => {
@@ -220,6 +233,13 @@ async function assembleLevel(root: string, level: HouseLevel, plan: OutpostHouse
       if (!proto) throw new Error(`no ${level} module for ${item.key}`);
       house.addChild(instantiate(target, proto, `${String(index).padStart(2, "0")}.${partOf(item.key)}`).setTranslation(translationOf(item)).setRotation(yawQuaternion(item.yawDegrees)).setScale(item.scale ?? [1, 1, 1]));
     });
+    if (plan.floor) {
+      const proto = prototypes.get("floor-tile");
+      if (!proto) throw new Error(`no ${level} floor tile`);
+      plan.floor.tiles.forEach((tile, index) => {
+        house.addChild(instantiate(target, proto, `floor.${index}`, true).setTranslation(tile.translation as [number, number, number]).setScale(tile.scale));
+      });
+    }
   } else {
     const far = await readDocument(root, inputs.far!);
     const levels = itemLevels(plan, (far.getRoot().listScenes()[0]!.listChildren().map((n) => n.getName()).filter((n) => n.startsWith("far|"))
@@ -267,12 +287,13 @@ async function measureChain(root: string, plan: OutpostHousePlan, inputs: { modu
   const cardNames = far.getRoot().listScenes()[0]!.listChildren().map((n) => n.getName()).filter((n) => n.startsWith("far|"));
   const levels = itemLevels(plan, cardNames.map((n) => ({ part: n.split("|")[1]!, level: n.split("|")[2]! })));
   const cards = new Map(await Promise.all(cardNames.map(async (name) => [name, await farPart(far, name)] as const)));
-  const compose = (pick: (part: string, index: number) => Document) => composeDocument(plan.items.map((item, index) => ({
-    document: pick(partOf(item.key), index), translation: item.translation, yawDegrees: item.yawDegrees, scale: item.scale,
-  })));
+  const compose = (pick: (part: string, index: number) => Document, floor?: Document) => composeDocument([
+    ...plan.items.map((item, index) => ({ document: pick(partOf(item.key), index), translation: item.translation, yawDegrees: item.yawDegrees, scale: item.scale })),
+    ...(floor ? (plan.floor?.tiles ?? []).map((tile) => ({ document: floor, translation: tile.translation, yawDegrees: 0, scale: tile.scale })) : []),
+  ]);
   const documents: Record<string, Document> = {
-    default: compose((part) => lod0.get(part)!),
-    lod1: compose((part) => lod1.get(part)!),
+    default: compose((part) => lod0.get(part)!, lod0.get("floor-tile")),
+    lod1: compose((part) => lod1.get(part)!, lod1.get("floor-tile")),
     lod2: compose((part, index) => cards.get(`far|${part}|${levels.lod2[index]}`)!),
     lod3: compose((part, index) => cards.get(`far|${part}|${levels.lod3[index]}`)!),
     impostor: await farPart(far, "impostor"),
@@ -319,7 +340,7 @@ export async function outpostHousePlanRegistration(): Promise<AssetOperationRunR
 async function registrations() {
   const s = await houseSources();
   const blender = implementation("external.blender.script@1", {
-    blenderVersion: s.house.blenderVersion, script: s.house.sha256, outpost: s.outpost.sha256, common: s.common.sha256, kit: s.kit.sha256,
+    blenderVersion: s.house.blenderVersion, script: s.house.sha256, floor: s.floor.sha256, outpost: s.outpost.sha256, common: s.common.sha256, kit: s.kit.sha256,
   });
   const materialsImplementation = { ...blender };
   delete materialsImplementation.kit;
@@ -346,6 +367,10 @@ async function registrations() {
       const plan = await readJson<OutpostHousePlan>(root, createAssetRef(invocation.inputs.plan));
       const own = Object.fromEntries(refs(invocation.inputs.modules).map((ref) => [String(ref.metadata.part), ref.metadata.collisionProxies as unknown as CollisionProxy[]]));
       const proxies = houseCollisionProxies(plan, own);
+      for (const [index, tile] of (plan.floor?.tiles ?? []).entries()) proxies.push({
+        item: plan.items.length + index, key: "outpost.kit.floor-tile", name: "floor", tag: "floor",
+        center: [tile.translation[0]!, 0.005, tile.translation[2]!], size: [tile.scale[0], 0.03, tile.scale[2]],
+      });
       return { outputs: { output: await storeJson(root, "collision-proxies", { schema: "outpost-house-proxies-v1", proxies }, { component: "proxies" }) }, observations: { proxies: proxies.length } };
     }),
     farGeometry: reg(OUTPOST_HOUSE_OPERATIONS.farGeometry, blender, (root, invocation, _context, run) => runBlenderComponent(root, "far-geometry", {}, { plan: createAssetRef(invocation.inputs.plan) }, run, {
@@ -398,7 +423,7 @@ export function houseDescriptorEntry(key: string, plan: OutpostHousePlan, chain:
   for (const [name, { value, max }] of Object.entries(budgets)) if (value > max) throw new Error(`${key}: ${name} ${value} exceeds the house budget ${max}`);
   return {
     key, category: "house", family: OUTPOST_HOUSE_FAMILY, roofline: plan.roofline, footprint: plan.footprint, frame: plan.frame, elevations: plan.elevations,
-    chimney: plan.chimney, doorway: plan.doorway, partition: plan.partition,
+    chimney: plan.chimney, doorway: plan.doorway, partition: plan.partition, ...(plan.floor ? { floor: plan.floor } : {}),
     items: plan.items.map((item) => ({ ...item, variant: OUTPOST_ROOF_PARTS.includes(partOf(item.key) as never) ? roofVariant : "default" })),
     foundations: plan.foundations, steps: plan.steps, materials,
     levels: levels.map(({ level, document }) => ({ level, variant: level === "lod0" ? "default" : level, triangles: triangles(document),
@@ -416,14 +441,15 @@ export async function outpostHouseStages(request: OutpostHouseRequest & { key?: 
   const structure = componentParameters(manifest, resolved, "plan");
   const materials = outpostHouseMaterials(manifest, resolved);
   const key = request.key ?? `outpost.house.${request.variant ?? "custom"}`;
-  const modules = plan.parts.map((part) => `module.${part}`), lod1 = plan.parts.map((part) => `lod1.${part}`);
+  const parts = [...plan.parts, ...(plan.floor ? ["floor-tile"] : [])];
+  const modules = parts.map((part) => `module.${part}`), lod1 = parts.map((part) => `lod1.${part}`);
   const stage = (id: string, registration: AssetOperationRunRegistration, parameters: CanonicalJsonObject, inputs: ComponentStage["inputs"] = {},
     elements?: (result: AssetOperationResult) => number): ComponentStage => ({ id, registration, parameters, inputs, ...(elements ? { elements } : {}) });
   const count = (field: string) => (result: AssetOperationResult) => Number((result.observations as Record<string, unknown>)[field] ?? 0);
   return [
     stage("plan", r.plan, { version: manifest.version, params: structure.params as CanonicalJsonObject, seeds: structure.seeds as CanonicalJsonObject }, {}, count("items")),
-    ...plan.parts.map((part) => stage(`module.${part}`, r.module, { part }, {}, count("triangleCount"))),
-    ...plan.parts.map((part) => stage(`lod1.${part}`, r.moduleLod, { ratio: OUTPOST_LOD1_RATIO }, { source: `module.${part}` }, count("triangles"))),
+    ...parts.map((part) => stage(`module.${part}`, r.module, { part }, {}, count("triangleCount"))),
+    ...parts.map((part) => stage(`lod1.${part}`, r.moduleLod, { ratio: OUTPOST_LOD1_RATIO }, { source: `module.${part}` }, count("triangles"))),
     stage("materials", r.materials, materials as unknown as CanonicalJsonObject, {}, (result) => ((result.observations as { images?: unknown[] }).images ?? []).length),
     stage("proxies", r.proxies, {}, { plan: "plan", modules }, count("proxies")),
     stage("far-geometry", r.farGeometry, {}, { plan: "plan" }, (result) => ((result.observations as { cards?: unknown[] }).cards ?? []).length + 1),

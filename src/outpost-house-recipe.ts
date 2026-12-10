@@ -226,7 +226,7 @@ function checkSeed(value: unknown, at: string) {
 }
 
 /** The keys the plan and the materials read: the recipe's contract with the manifest. */
-const PLAN_KEYS = ["attachment", "entryProfile", "roofline", "length", "span", "elevations.front", "elevations.back", "elevations.left", "elevations.right", "chimney", "doorway", "partition"] as const;
+const PLAN_KEYS = ["attachment", "entryProfile", "flooring", "roofline", "length", "span", "elevations.front", "elevations.back", "elevations.left", "elevations.right", "chimney", "doorway", "partition"] as const;
 const MATERIAL_KEYS = ["roof", "wear", "palette.plaster", "palette.timber", "palette.planks"] as const;
 export const SEED_GROUPS = ["layout"] as const;
 export type HouseSeedGroupId = (typeof SEED_GROUPS)[number];
@@ -309,6 +309,7 @@ export interface OutpostHousePlan {
   version: number;
   roofline: HouseRoofline;
   footprint: { width: number; depth: number; outline?: number[][]; enclosedOutline?: number[][] };
+  floor?: { material: "planks"; top: number; wallInset: number; returnInset: number; grain: "+X"; outline: number[][]; tiles: { translation: number[]; scale: [number, number, number] }[] };
   entry?: { depth: number; left: number; right: number; facadeZ: number; threshold: number[]; outerThreshold: number[] };
   porch?: { side: "left" | "right"; bounds: [number, number, number, number]; eaveHeight: number; ridgeHeight: number; supports: number[][] };
   /** The ridge frame the kit's compositions use: length along the ridge, span, the building's yaw. */
@@ -552,7 +553,15 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
     // would leave coincident geometry and z-fighting.
     for (const [x, yaw] of [[left, 90], [right, -90]] as const) {
       if (Math.abs(Math.abs(x) - frontWidth / 2) < 1e-6) continue;
-      items.push({ key: "outpost.kit.wall-half", translation: [x, 0, facadeZ - 0.5], yawDegrees: yaw, entry: "recess" });
+      // Published wall plaster is 0.04 m behind its anchor. Bring both
+      // return joints to the inner faces of the door and facade modules;
+      // their open bay remains the full two metres between these faces.
+      const shift = x === left ? 0.04 : -0.04;
+      items.push({ key: "outpost.kit.wall-half", translation: [r6(x + shift), 0, r6(facadeZ - 0.54)], yawDegrees: yaw, entry: "recess" });
+      // A kit corner post closes the exposed, uncapped end faces where the
+      // inset jamb and its return meet. It sits outside the door aperture.
+      items.push({ key: "outpost.kit.corner", translation: [x, 0, r6(facadeZ - 1.04)],
+        yawDegrees: x === left ? 0 : -90, entry: "recess" });
     }
     // Keep disjoint front footings in their original order and split only a
     // two-metre footing partially covered by the removed doorway bay.
@@ -575,7 +584,8 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
     foundations.push({ module: "foundation", translation: [centre, 0, facadeZ - 1], yawDegrees: 0, entry: "recess" });
     for (const [x, yaw] of [[left, 90], [right, -90]] as const) {
       if (Math.abs(Math.abs(x) - frontWidth / 2) < 1e-6) continue;
-      foundations.push({ module: "foundation-half", translation: [x, 0, facadeZ - 0.5], yawDegrees: yaw, entry: "recess" });
+      const shift = x === left ? 0.04 : -0.04;
+      foundations.push({ module: "foundation-half", translation: [r6(x + shift), 0, r6(facadeZ - 0.54)], yawDegrees: yaw, entry: "recess" });
     }
     steps[0]!.translation = [...door.translation];
     entry = { depth: 1, left, right, facadeZ, threshold: [...door.translation], outerThreshold: [centre, 0, facadeZ] };
@@ -642,9 +652,49 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
       });
     }
   }
+  let floor: OutpostHousePlan["floor"];
+  if (p.flooring === "planks") {
+    const inset = 0.32, x0 = -footprint.width / 2 + inset, x1 = footprint.width / 2 - inset;
+    const z0 = -footprint.depth / 2 + inset, z1 = footprint.depth / 2 - inset;
+    const rectangles: number[][] = [];
+    let outline = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+    if (entry) {
+      // Return anchors sit 0.04 m towards the bay, to join the actual
+      // plaster faces; their room-facing inner edge is therefore 0.28 m out.
+      const left = Math.max(x0, entry.left - 0.28), right = Math.min(x1, entry.right + 0.28);
+      const bottom = entry.facadeZ - entry.depth - inset;
+      rectangles.push([x0, z0, x1, bottom]);
+      if (left > x0) rectangles.push([x0, bottom, left, z1]);
+      if (right < x1) rectangles.push([right, bottom, x1, z1]);
+      // The walls do not occupy the entire mitered inset beside each jamb.
+      // Fill the room-side pockets up to the actual return's inside face.
+      const pocketTop = entry.facadeZ - entry.depth - 0.04;
+      const innerLeft = Math.max(x0, entry.left), innerRight = Math.min(x1, entry.right);
+      if (innerLeft > left) rectangles.push([left, bottom, innerLeft, pocketTop]);
+      if (right > innerRight) rectangles.push([innerRight, bottom, right, pocketTop]);
+      outline = [[x0, z0], [x1, z0],
+        ...(right < x1 ? [[x1, z1], [right, z1], [right, pocketTop]]
+          : right > innerRight ? [[x1, pocketTop]] : []),
+        ...(right > innerRight ? [[innerRight, pocketTop]] : []),
+        [innerRight, bottom], [innerLeft, bottom],
+        ...(innerLeft > left ? [[innerLeft, pocketTop], [left, pocketTop]] : []),
+        ...(left > x0 ? [[left, z1], [x0, z1]] : [])];
+    } else rectangles.push([x0, z0, x1, z1]);
+    const tiles: NonNullable<OutpostHousePlan["floor"]>["tiles"] = [];
+    for (const [left, bottom, right, top] of rectangles) {
+      for (let x = left!; x < right! - 1e-8; x += 1) {
+        const endX = Math.min(x + 1, right!);
+        for (let z = bottom!; z < top! - 1e-8; z += 1) {
+          const endZ = Math.min(z + 1, top!);
+          tiles.push({ translation: [r6((x + endX) / 2), 0, r6((z + endZ) / 2)], scale: [r6(endX - x), 1, r6(endZ - z)] });
+        }
+      }
+    }
+    floor = { material: "planks", top: 0.02, wallInset: inset, returnInset: 0.28, grain: "+X", outline, tiles };
+  }
   return {
     schema: OUTPOST_HOUSE_PLAN_SCHEMA, family: OUTPOST_HOUSE_FAMILY, version: manifest.version, roofline,
-    footprint, ...(porch ? { porch } : {}),
+    ...(floor ? { floor } : {}), footprint, ...(porch ? { porch } : {}),
     frame, elevations, chimney, doorway, partition, ...(entry ? { entry } : {}), items, foundations, steps,
     parts: [...new Set(items.map((item) => item.key.slice("outpost.kit.".length)))].sort(),
   };
