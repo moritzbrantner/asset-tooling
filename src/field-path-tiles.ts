@@ -21,7 +21,7 @@ import { canonicalJson } from "./canonical.js";
 import { buildComponents, type ComponentBuildOptions, type ComponentStage } from "./component-builds.js";
 import { sha256Bytes, sha256Text } from "./hash.js";
 import { encodeRgba8Image, parseRgba8Image, RGBA8_IMAGE_MEDIA_TYPE, type Rgba8Image } from "./image-rgba8.js";
-import { createAssetOperationDescriptor, createAssetRef, normalizeAssetOperationResult, parseAssetRef, type AssetOperationDescriptor, type AssetRef, type CanonicalJsonObject } from "./operations.js";
+import { createAssetOperationDescriptor, normalizeAssetOperationResult, parseAssetRef, type AssetOperationDescriptor, type AssetRef, type CanonicalJsonObject } from "./operations.js";
 import { SPRITE_ATLAS_OPERATION, executeSpriteAtlasOperation } from "./sprite-atlas-operations.js";
 
 export const FIELD_PATH_FAMILY = "field-path";
