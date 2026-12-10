@@ -346,11 +346,19 @@ test("recessed doorway shifts the leaf and adds supported return walls, includin
       assert.equal(recessed.items.filter((item) => item.entry === "recess" && item.key.endsWith("wall-half")).length, count);
       assert.equal(recessed.foundations.filter((item) => item.entry === "recess" && Math.abs(item.translation[2]! - (entry.facadeZ - .5)) < 1e-6).length, count);
       assert.ok(recessed.footprint.outline!.some(([x, z]) => x === entry.left && z === entry.facadeZ - 1));
+      const ring = recessed.footprint.enclosedOutline!;
+      const twiceArea = ring.reduce((sum, point, index) => {
+        const next = ring[(index + 1) % ring.length]!;
+        return sum + point[0]! * next[1]! - next[0]! * point[1]!;
+      }, 0);
+      assert.equal(twiceArea / 2, recessed.footprint.width * recessed.footprint.depth - 2);
+      assert.equal(new Set(ring.map((point) => point.join(","))).size, ring.length);
       assert.deepEqual(recessed.items.filter((item) => item.key.includes("roof")), flush.items.filter((item) => item.key.includes("roof")));
     }
   }
   const corner = plan({ set: { entryProfile: "recessed", "elevations.front": ["wall-door", "wall", "wall", "wall"] } });
   assert.equal(corner.entry!.left, -corner.footprint.width / 2);
+  assert.equal(corner.footprint.enclosedOutline!.length, 6);
   assert.equal(corner.items.filter((item) => item.entry === "recess" && item.key.endsWith("wall-half")).length, 1);
 });
 

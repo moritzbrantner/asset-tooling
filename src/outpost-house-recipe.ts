@@ -308,7 +308,7 @@ export interface OutpostHousePlan {
   family: typeof OUTPOST_HOUSE_FAMILY;
   version: number;
   roofline: HouseRoofline;
-  footprint: { width: number; depth: number; outline?: number[][] };
+  footprint: { width: number; depth: number; outline?: number[][]; enclosedOutline?: number[][] };
   entry?: { depth: number; left: number; right: number; facadeZ: number; threshold: number[]; outerThreshold: number[] };
   porch?: { side: "left" | "right"; bounds: [number, number, number, number]; eaveHeight: number; ridgeHeight: number; supports: number[][] };
   /** The ridge frame the kit's compositions use: length along the ridge, span, the building's yaw. */
@@ -612,6 +612,15 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
   }
   if (entry) {
     const w = footprint.width / 2, d = footprint.depth / 2;
+    // Trace only enclosed wall area; the open porch is deliberately excluded.
+    // Corner bays omit the exposed corner rather than tracing a zero-area spur.
+    footprint.enclosedOutline = [
+      [-w, -d], [w, -d],
+      ...(entry.right < w ? [[w, d], [entry.right, d]] : [[w, d - 1]]),
+      ...(entry.right < w ? [[entry.right, d - 1]] : []),
+      [entry.left, d - 1],
+      ...(entry.left > -w ? [[entry.left, d], [-w, d]] : []),
+    ];
     const outline = footprint.outline ?? [[-w, -d], [w, -d], [w, d], [-w, d]];
     const out: number[][] = [];
     for (let i = 0; i < outline.length; i++) {
