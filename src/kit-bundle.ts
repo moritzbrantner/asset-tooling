@@ -201,11 +201,11 @@ export function takeKitTextureMode(argv: string[]): KitTextureMode {
 }
 
 /** Removes a single optional authoring recipe flag before parsing the common kit arguments. */
-export function takeKitRecipePath(argv: string[]): string | undefined {
-  const at = argv.indexOf("--recipe", 2);
+export function takeKitRecipePath(argv: string[], flag = "--recipe"): string | undefined {
+  const at = argv.indexOf(flag, 2);
   if (at < 0) return undefined;
   const file = argv[at + 1];
-  if (!file || file.startsWith("--") || argv.includes("--recipe", at + 2)) throw new Error("expected one --recipe <JSON>");
+  if (!file || file.startsWith("--") || argv.includes(flag, at + 2)) throw new Error(`expected one ${flag} <JSON>`);
   argv.splice(at, 2);
   return file;
 }
@@ -230,11 +230,13 @@ export function kitTextureTarget(width: number, height: number, encoding?: Textu
  * with `descriptorFile`, `descriptor.json`) next to the tar, and print the bundle, tar and export ref plus `summary`.
  */
 export async function runKitCli<R extends KitBuildResult>(script: string, label: string, build: (options: { outDir: string; log: (line: string) => void }) => Promise<R>,
-  { descriptorFile = false, recipe = false, summary = () => ({}) }: { descriptorFile?: boolean; recipe?: boolean; summary?: (result: R) => Json } = {}) {
+  { descriptorFile = false, recipe = false, extraUsage = "", summary = () => ({}) }: {
+    descriptorFile?: boolean; recipe?: boolean; extraUsage?: string; summary?: (result: R) => Json;
+  } = {}) {
   const textures = takeKitTextureMode(process.argv);
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error(`Usage: ASSET_TOOLING_BLENDER=<blender> bun ${script} [--textures full|half] --out <directory>${recipe ? " [--recipe <JSON>]" : ""}`);
+    console.error(`Usage: ASSET_TOOLING_BLENDER=<blender> bun ${script} [--textures full|half] --out <directory>${recipe ? " [--recipe <JSON>]" : ""}${extraUsage}`);
     process.exit(2);
   }
   try {

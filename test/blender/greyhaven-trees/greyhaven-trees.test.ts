@@ -12,7 +12,7 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   TREES_DESCRIPTOR_ATTACHMENT, TREES_IMPOSTOR_MATERIAL, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_IMPOSTOR_DISTANCE, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
-  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, type TreePiece,
+  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, type TreePiece,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
@@ -41,6 +41,25 @@ test("the tree spec runs the packaged recipe for exactly one piece and level", (
   assert.throws(() => createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) }, stage: "game" }), /game from the collapsed wood/);
   assert.equal(TREES_RELEASE, "greyhaven-trees", "one rolling release, never numbered");
   assert.ok(TREE_LOD_DISTANCES[0] >= 60 && TREE_LOD_DISTANCES[1] >= 180, "full detail to at least 60 m, the last level beyond 180 m");
+});
+
+test("growth settings preserve species differences and affect only simulated recipe inputs", async () => {
+  const manifest = await readTreesManifest();
+  const adjusted = applyTreeGrowthSettings(manifest, { seedOffset: 17, branchAngleMultiplier: 0.9 });
+  assert.deepEqual(applyTreeGrowthSettings(manifest, {}), manifest);
+  const originalInputs = treeSpecies(manifest);
+  const adjustedInputs = treeSpecies(adjusted);
+  for (const piece of simulatedTreePieces(manifest)) {
+    const original = manifest.pieces[piece]!;
+    const edited = adjusted.pieces[piece]!;
+    assert.equal(edited.seed, original.seed + 17);
+    assert.equal(edited.params["growth.angle"], Number(original.params["growth.angle"]) * 0.9);
+    assert.notEqual(adjustedInputs[piece].sha256, originalInputs[piece].sha256);
+  }
+  assert.equal(adjustedInputs.birch.sha256, originalInputs.birch.sha256);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { seedOffset: -6000 }), /must be an integer seed/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { branchAngleMultiplier: 2 }), /growth.angle/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { seed: 2 }), /unknown tree growth setting/);
 });
 
 test("the recipe builds a verified kit on two atlases within its limits", {

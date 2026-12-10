@@ -30,7 +30,7 @@ import {
   HIGH_TO_LOW_RECIPE, HIGH_TO_LOW_REVIEW_ENV, highToLowTriptych, markHighToLow, normalizeHighToLowParameters, runHighToLow, surfaceArea,
 } from "../src/high-to-low.js";
 import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
-import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, triangles, type KitPart } from "../src/kit-bundle.js";
+import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, takeKitRecipePath, triangles, type KitPart } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
 
 type Json = Record<string, any>;
@@ -120,6 +120,29 @@ export function validateTreesManifest(value: unknown): RecipeManifest {
 /** The committed manifest, validated. */
 export async function readTreesManifest(): Promise<RecipeManifest> {
   return validateTreesManifest(JSON.parse(await readFile(path.join(ROOT, TREES_MANIFEST), "utf8")));
+}
+
+/** Adjust seasonal growth relative to each species' authored defaults. */
+export function applyTreeGrowthSettings(manifest: RecipeManifest, settings: unknown): RecipeManifest {
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("tree growth settings must be an object");
+  for (const key of Object.keys(settings)) {
+    if (key !== "seedOffset" && key !== "branchAngleMultiplier") throw new Error(`unknown tree growth setting '${key}'`);
+  }
+  const seedOffset = "seedOffset" in settings ? settings.seedOffset : 0;
+  const branchAngleMultiplier = "branchAngleMultiplier" in settings ? settings.branchAngleMultiplier : 1;
+  if (typeof seedOffset !== "number" || !Number.isSafeInteger(seedOffset)) throw new Error("seedOffset must be a safe integer");
+  if (typeof branchAngleMultiplier !== "number" || !Number.isFinite(branchAngleMultiplier) || branchAngleMultiplier <= 0) {
+    throw new Error("branchAngleMultiplier must be a finite positive number");
+  }
+  const edited = structuredClone(manifest);
+  for (const piece of simulatedTreePieces(manifest)) {
+    const species = edited.pieces[piece]!;
+    const angle = resolveRecipePiece(manifest, piece).params["growth.angle"];
+    if (typeof angle !== "number") throw new Error(`${piece} does not declare a numeric growth.angle`);
+    species.seed += seedOffset;
+    if (branchAngleMultiplier !== 1) species.params["growth.angle"] = angle * branchAngleMultiplier;
+  }
+  return validateTreesManifest(edited);
 }
 
 /** Each piece's declared `species` input: the piece resolved from the manifest, and its SHA-256. */
@@ -510,7 +533,25 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
 }
 
 if (import.meta.main) {
-  await runKitCli("scripts/build-greyhaven-trees.ts", "greyhaven-trees", buildGreyhavenTrees, {
-    descriptorFile: true, summary: (result) => ({ runs: { executed: result.runs.executed.length, reused: result.runs.reused.length } }),
+  const recipePath = takeKitRecipePath(process.argv);
+  const growthSettingsPath = takeKitRecipePath(process.argv, "--growth-settings");
+  const simulatedAt = process.argv.indexOf("--simulated-only", 2);
+  const simulatedOnly = simulatedAt >= 0;
+  if (simulatedOnly) process.argv.splice(simulatedAt, 1);
+  if (growthSettingsPath && !simulatedOnly) throw new Error("--growth-settings requires --simulated-only");
+  if (growthSettingsPath && recipePath) throw new Error("use either --recipe or --growth-settings");
+  await runKitCli("scripts/build-greyhaven-trees.ts", "greyhaven-trees", async (options) => {
+    const base = recipePath ? validateTreesManifest(JSON.parse(await readFile(recipePath, "utf8"))) : await readTreesManifest();
+    const manifest = growthSettingsPath ? applyTreeGrowthSettings(base, JSON.parse(await readFile(growthSettingsPath, "utf8"))) : base;
+    const pieces = simulatedOnly ? simulatedTreePieces(manifest) : TREE_PIECES;
+    if (!pieces.length) throw new Error("the trees manifest has no simulated pieces");
+    const result = await buildGreyhavenTrees({ ...options, manifest, pieces });
+    if (simulatedOnly || recipePath) {
+      await writeFile(path.join(options.outDir, "recipe.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    }
+    return result;
+  }, {
+    descriptorFile: true, extraUsage: " [--simulated-only] [--recipe <JSON> | --growth-settings <JSON>]",
+    summary: (result) => ({ runs: { executed: result.runs.executed.length, reused: result.runs.reused.length } }),
   });
 }

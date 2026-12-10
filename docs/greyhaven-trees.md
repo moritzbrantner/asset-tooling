@@ -10,6 +10,18 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts [--textures
 
 [`scripts/build-greyhaven-trees.ts`](../scripts/build-greyhaven-trees.ts) runs the recipe once per piece, individual and level (54 runs for the grown and bare trees). For each individual of a simulated tree (the oak and beech, [#1039](#grown-not-assembled)) it runs the fused wood, its collapse, the game stage, the bake and three levels (36 steps; about 35 minutes for the whole kit on a busy 16-core machine). It imports each GLB through `scene.import.gltf@2`, encodes both atlases to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated Quaternius bark and its normal map (`git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"`) and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.
 
+### Build only the seasonally grown trees
+
+`--simulated-only` builds the species whose recipe form is `simulated` (currently oak and beech), including all three individuals and their four distance variants. The partial bundle uses the ordinary model keys, descriptor, materials and tar format.
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts --simulated-only --out <directory>
+```
+
+Use `--growth-settings <JSON>` with `--simulated-only` to adjust the species' recipes. Both fields are optional. For example, `{"seedOffset":17,"branchAngleMultiplier":0.9}` adds 17 to each species' first seed and multiplies each branching angle by 0.9. The individuals retain their seed spacing and the oak and beech keep their own branching angles. Defaults are 0 and 1. The adjusted seeds and angles must fit the manifest ranges, including 5–90° for branching angle.
+
+The output includes the resolved `recipe.json`. Replay it with `--simulated-only --recipe <directory>/recipe.json` in place of the growth settings, using the same texture mode and Blender version.
+
 ## Pieces
 
 Metres, +Y up, right-handed. The origin is the trunk's foot on the ground; the root flare runs 0.3 m below it, so a tree stays rooted on uneven ground. Each key is `greyhaven-trees.kit.<piece>`. The game scales and turns each placement.
