@@ -302,7 +302,7 @@ export function outpostHouseMaterials(manifest: OutpostHouseManifest, resolved: 
 // ---------------------------------------------------------------------------------------------------- the plan
 
 export type PlanItem = { key: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch" };
-export type PlanFooting = { module: string; translation: number[]; yawDegrees: number; attachment?: "side-porch" };
+export type PlanFooting = { module: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch" };
 export interface OutpostHousePlan {
   schema: typeof OUTPOST_HOUSE_PLAN_SCHEMA;
   family: typeof OUTPOST_HOUSE_FAMILY;
@@ -533,7 +533,11 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
     items.push({ key: "outpost.kit.roof", translation: [sign * (wall + 1), 2.2, centreZ], yawDegrees: 0, scale: [1, 0.25, 0.5], attachment: "side-porch" });
     for (const [index, translation] of supports.entries()) {
       items.push({ key: "outpost.kit.corner", translation, yawDegrees: index ? 90 : 0, scale: [1, 3.1 / 3.6, 1], attachment: "side-porch" });
-      foundations.push({ module: "foundation-corner", translation, yawDegrees: index ? 90 : 0, attachment: "side-porch" });
+      // The corner footing is a tiny inside fillet, not a post pad. Scale the
+      // broad chimney footing and centre it under the corner module's base.
+      const offset = yawPoint([-0.17, 0, -0.3988], index ? 90 : 0);
+      foundations.push({ module: "foundation-chimney", translation: [r6(translation[0]! + offset[0]!), 0, r6(translation[2]! + offset[2]!)],
+        yawDegrees: index ? 90 : 0, scale: [0.36, 1, 0.52], attachment: "side-porch" });
     }
     // Trace the union of the house rectangle and the porch rectangle; retain
     // the concave corners rather than reporting its bounding rectangle.

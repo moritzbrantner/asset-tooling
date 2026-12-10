@@ -309,8 +309,13 @@ test("side porch is a supported lower 2 m projection with an open approach", () 
       assert.equal(post.translation[1], 0);
       assert.ok(Math.abs(3.6 * post.scale![1] - eave) < 1e-9);
     }
-    assert.deepEqual(attached.foundations.filter((footing) => footing.attachment === "side-porch")
-      .map((footing) => footing.translation), porch.supports);
+    const pads = attached.foundations.filter((footing) => footing.attachment === "side-porch");
+    assert.equal(pads.length, 2);
+    for (const pad of pads) {
+      assert.equal(pad.module, "foundation-chimney");
+      assert.deepEqual(pad.scale, [0.36, 1, 0.52]);
+      assert.equal(pad.translation[1], 0);
+    }
     assert.equal(attached.footprint.outline!.length, 6);
     assert.equal(porch.side, base.chimney === "right" ? "left" : "right");
     const proxies = Object.fromEntries(attached.parts.map((part) => [part, [{ name: "box", tag: "solid", center: [0, 0, 0], size: [2, 4, 6] }]]));
