@@ -30,7 +30,7 @@ def build(seed):
     points = [tuple(round(v, 6) for v in vertex.co) for vertex in mesh.vertices]
     names = {mat.name for mat in mesh.materials}
     assert {"outpost-crop-outer", "outpost-crop-leaf", "outpost-crop-heart", "outpost-crop-vein", "outpost-carrot-leaf"} <= names
-    assert 2000 < sum(len(face.vertices) - 2 for face in mesh.polygons) < 4000
+    assert 12000 < sum(len(face.vertices) - 2 for face in mesh.polygons) < 28000
     assert info["collisionProxies"][0]["size"] == [1.8, 0.3, 1.0]
     # Frame footprint and crop height remain appropriate for the consumer.
     assert max(abs(p[0]) for p in points) <= .96

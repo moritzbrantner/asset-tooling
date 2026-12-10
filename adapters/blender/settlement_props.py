@@ -89,10 +89,11 @@ EXTRA_MATERIALS = {
     "dye": ((0.5, 0.2, 0.16), 0.0, 0.92, None),
     "sacking": ((0.6, 0.52, 0.38), 0.0, 1.0, None),
     "soil": ((0.2, 0.15, 0.11), 0.0, 1.0, None),
+    "soil-clod": ((0.24, 0.18, 0.12), 0.0, 1.0, None),
     "leaf": ((0.24, 0.33, 0.16), 0.0, 0.85, None),
-    "crop-outer": ((0.19, 0.31, 0.16), 0.0, 0.88, None),
-    "crop-leaf": ((0.27, 0.40, 0.21), 0.0, 0.88, None),
-    "crop-heart": ((0.43, 0.52, 0.29), 0.0, 0.88, None),
+    "crop-outer": ((0.19, 0.34, 0.27), 0.0, 0.88, None),
+    "crop-leaf": ((0.26, 0.41, 0.31), 0.0, 0.88, None),
+    "crop-heart": ((0.40, 0.51, 0.34), 0.0, 0.88, None),
     "crop-vein": ((0.45, 0.52, 0.30), 0.0, 0.92, None),
     "carrot-leaf": ((0.22, 0.38, 0.12), 0.0, 0.9, None),
     "endgrain": ((0.66, 0.53, 0.38), 0.0, 0.95, None),
@@ -921,20 +922,20 @@ def cabbage_leaf(b, key, angle, length, width, rise, curl, mat):
     ca, sa = math.cos(angle), math.sin(angle)
     verts = []
     phase = rnd(key, "phase") * math.tau
-    for row in range(6):
-        t = row / 5
-        spread = max(.001, width * max(0, math.sin(math.pi * t)) ** 0.45)
-        for column in range(3):
-            v = column - 1
+    for row in range(10):
+        t = row / 9
+        spread = max(.001, width * max(0, math.sin(math.pi * t)) ** 0.4)
+        for column in range(7):
+            v = (column - 3) / 3
             edge = 1 + abs(v) ** 3 * (0.12 * math.sin(t * 19 + phase) + 0.06 * math.sin(t * 31 + phase))
             sideways = v * spread * edge
             radial = length * t - curl * t ** 4
             height = rise * t + 0.035 * math.sin(math.pi * t) + 0.055 * v * v * math.sin(math.pi * t)
             height += 0.012 * abs(v) ** 2 * math.sin(t * 17 + phase)
             verts.append((radial * ca - sideways * sa, height, radial * sa + sideways * ca))
-    faces = [(r * 3 + c, (r + 1) * 3 + c, (r + 1) * 3 + c + 1, r * 3 + c + 1)
-             for r in range(5) for c in range(2)]
-    uvs = [(row / 5, column / 2) for row in range(6) for column in range(3)]
+    faces = [(r * 7 + c, (r + 1) * 7 + c, (r + 1) * 7 + c + 1, r * 7 + c + 1)
+             for r in range(9) for c in range(6)]
+    uvs = [(row / 9, column / 6) for row in range(10) for column in range(7)]
     made = b.faces(verts, [face[::-1] for face in faces], mat, key, uvs=uvs)
     for face in made:
         face.smooth = True
@@ -959,42 +960,83 @@ def cabbage_leaf(b, key, angle, length, width, rise, curl, mat):
                 return (r * ca - side * sa, y, r * sa + side * ca)
             end_r = radial + length * .09
             p = [xyz(radial, 0, height + .002), xyz(end_r, v * spread, end_y),
-                 xyz(end_r + .002, v * spread, end_y)]
+                 xyz(end_r + .006, v * spread, end_y + .001)]
             b.faces(p, [(0, 1, 2)], "crop-leaf" if mat == "crop-outer" else "crop-vein", key + "/side-vein", uvs=[(0, 0), (1, 0), (1, 1)])
 
 
 def cabbage(b, key):
     phase = rnd(key, "rotation") * math.tau
-    # Offset spirals overlap in three tiers, with raised, inward-curled hearts.
-    for tier, (count, length, width, rise, curl, mat) in enumerate(((5, .19, .10, .055, .0, "crop-outer"),
-                                                                    (4, .145, .085, .13, .025, "crop-leaf"),
-                                                                    (3, .09, .065, .18, .045, "crop-heart"))):
-        for i in range(count):
-            leafkey = f"{key}/leaf{tier}-{i}"
-            angle = phase + i * math.tau / count + tier * .73 + (rnd(leafkey, "angle") - .5) * .3
-            variation = .9 + .2 * rnd(leafkey, "size")
-            cabbage_leaf(b, leafkey, angle, length * variation, width * variation,
-                         rise * variation, curl, mat)
+    # Broad lower wrappers overlap under a compact head of curved overlapping
+    # shell leaves, like the waxy heads in the Delaware extension reference.
+    for i in range(6):
+        leafkey = f"{key}/wrapper{i}"
+        angle = phase + i * math.tau / 6 + (rnd(leafkey, "angle") - .5) * .25
+        variation = .91 + .18 * rnd(leafkey, "size")
+        cabbage_leaf(b, leafkey, angle, .19 * variation, .135 * variation, .07 * variation, .0,
+                     "crop-outer" if i % 3 else "crop-leaf")
+    for leaf in range(5):
+        points, uvs = [], []
+        # Overlapping spherical strips cover the whole head including the top;
+        # wavy edges and asymmetry distinguish individual folded leaves.
+        for row in range(11):
+            t = row / 10
+            polar = .18 + t * (math.pi - .36)
+            radius = .112 * math.sin(polar)
+            y = .123 - .108 * math.cos(polar)
+            for col in range(9):
+                v = col / 8
+                angle = phase + leaf * math.tau / 5 + (v - .5) * 1.6 + .2 * t
+                r = radius * (1 + .025 * math.sin(v * 12 + t * 9 + leaf)) + leaf * .0004
+                points.append((r * math.cos(angle), y, r * math.sin(angle)))
+                uvs.append((t, v))
+        faces = [(r * 9 + c, r * 9 + c + 1, (r + 1) * 9 + c + 1, (r + 1) * 9 + c)
+                 for r in range(10) for c in range(8)]
+        for face in b.faces(points, faces, "crop-heart" if leaf % 2 else "crop-leaf", f"{key}/head{leaf}", uvs=uvs):
+            face.smooth = True
+        # A curved raised midrib makes each overlapping shell read as a leaf.
+        rib = []
+        for row in range(2, 10):
+            t = row / 10
+            polar = .18 + t * (math.pi - .36)
+            radius = .112 * math.sin(polar) + .0015
+            y = .123 - .108 * math.cos(polar)
+            angle = phase + leaf * math.tau / 5 + .2 * t
+            for offset in (-.009, .009):
+                rib.append((radius * math.cos(angle + offset), y, radius * math.sin(angle + offset)))
+        b.faces(rib, [(i, i + 1, i + 3, i + 2) for i in range(0, 14, 2)], "crop-vein", f"{key}/head-rib{leaf}", uvs=[(i // 2, i % 2) for i in range(16)])
+    # Close the crown with a shallow, faceted folded leaf rather than an opening.
+    top = [(0, .231, 0)] + [(.021 * math.cos(phase + i * math.tau / 12), .229,
+                              .021 * math.sin(phase + i * math.tau / 12)) for i in range(12)]
+    b.faces(top, [(0, (i + 1) % 12 + 1, i + 1) for i in range(12)], "crop-heart", f"{key}/crown",
+            uvs=[(.5, .5)] + [(.5 + .5 * math.cos(i * math.tau / 12), .5 + .5 * math.sin(i * math.tau / 12)) for i in range(12)])
 
 
 def carrot_top(b, key):
-    """Fine divided fronds: a central stem with alternating tapered leaflets."""
+    """Fine double-pinnate fronds with slender tapered divisions."""
     phase = rnd(key, "phase") * math.tau
     for stem in range(5):
         angle = phase + stem * math.tau / 5 + (rnd(key, stem) - .5) * .3
         ca, sa = math.cos(angle), math.sin(angle)
-        lean = .09 + .025 * rnd(key, stem, "lean")
-        height = .19 + .04 * rnd(key, stem, "height")
+        lean = .10 + .035 * rnd(key, stem, "lean")
+        height = .20 + .04 * rnd(key, stem, "height")
         def point(t, side=0):
             return (ca * lean * t - sa * side, height * t, sa * lean * t + ca * side)
-        verts = [point(0, -.003), point(0, .003), point(1, .001), point(1, -.001)]
+        verts = [point(0, -.002), point(0, .002), point(1, .001), point(1, -.001)]
         b.faces(verts + verts, [(0, 1, 2, 3), (7, 6, 5, 4)], "carrot-leaf", f"{key}/stem{stem}", uvs=[(0, 0), (0, 1), (1, 1), (1, 0)] * 2)
-        for j in range(1, 5):
-            t = j / 5
+        for j in range(1, 6):
+            t = j / 7
             for sign in (-1, 1):
-                span = sign * .045 * (1 - t * .6)
-                points = [point(t, 0), point(t + .12, span), point(t + .19, span * .15)]
-                b.faces(points + points, [(0, 1, 2), (5, 4, 3)], "carrot-leaf", f"{key}/frond{stem}-{j}-{sign}", uvs=[(0, 0), (1, 0), (1, 1)] * 2)
+                span = sign * .09 * (1 - t * .55)
+                for branch in range(3):
+                    u = .20 + branch * .25
+                    center = span * u
+                    length = .09 * (1 - t * .45) * (1 - u * .4)
+                    base_t = t + .13 * u
+                    # Narrow serrated lobes spread to both sides of each lateral branch.
+                    for side in (-1, 1):
+                        points = [point(base_t, center), point(base_t + length * .35, center + sign * .012 * side),
+                                  point(base_t + length, center + sign * .012 * side)]
+                        b.faces(points + points, [(0, 1, 2), (5, 4, 3)], "carrot-leaf", f"{key}/frond{stem}-{j}-{sign}-{branch}-{side}", uvs=[(0, 0), (1, 0), (1, 1)] * 2)
 
 
 def build_vegetable_bed(part, col, root):
@@ -1009,11 +1051,23 @@ def build_vegetable_bed(part, col, root):
     b.box((-hw + 0.005, 0, -hd + t), (-hw + 0.035, h, hd - t), "wood", "bed/left", grain=(0, 0, 1))
     b.box((hw - 0.035, 0, -hd + t), (hw - 0.005, h, hd - t), "wood", "bed/right", grain=(0, 0, 1))
     b.box((-hw + 0.035, 0.02, -hd + 0.035), (hw - 0.035, h - 0.03, hd - 0.035), "soil", "bed/soil")
+    # Small irregular clods break up the exposed soil without obscuring roots.
+    for i in range(85):
+        x = -.82 + 1.64 * rnd("bed/soil", CROP_SEED, i, "x")
+        z = -.42 + .84 * rnd("bed/soil", CROP_SEED, i, "z")
+        radius = .008 + .013 * rnd("bed/soil", CROP_SEED, i, "r")
+        placed(b, Matrix.Translation((x, h - .03, z)), lambda i=i, radius=radius: lathe(
+            b, [(0, radius), (.006 + radius * .35, radius * .48), (.009 + radius * .35, 0)],
+            5, "soil-clod" if i % 3 else "soil", f"bed/soil-clod{i}", jitter=.24))
     for row, z in enumerate((-0.25, 0.02)):
         for k in range(4):
             x = -0.6 + k * 0.4 + (0.12 if row else 0)
             key = f"bed/cabbage{row}{k}/seed{CROP_SEED}"
-            placed(b, Matrix.Translation((x, h - 0.04, z)), lambda key=key: cabbage(b, key))
+            size = .86 + .24 * rnd(key, "maturity")
+            offset_x = (rnd(key, "offset-x") - .5) * .035
+            offset_z = (rnd(key, "offset-z") - .5) * .025
+            transform = Matrix.Translation((x + offset_x, h - 0.04, z + offset_z)) @ Matrix.Scale(size, 4)
+            placed(b, transform, lambda key=key: cabbage(b, key))
     for k in range(7):
         x = -0.72 + k * 0.24
         key = f"bed/carrot{k}/seed{CROP_SEED}"
