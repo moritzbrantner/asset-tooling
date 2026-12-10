@@ -362,25 +362,64 @@ async function registrations() {
     }, run, { kind: "outpost-material-library", metadata: (o) => ({ roof: o.roof, pages: o.pages }) })),
     assembly: reg(OUTPOST_HOUSE_OPERATIONS.assembly, bun, async (root, invocation) => {
       const level = invocation.parameters.level as HouseLevel;
-      const plan = await readJson<OutpostHousePlan>(root, createAssetRef(invocation.inputs.plan));
+      if (!HOUSE_LEVELS.includes(level)) throw new Error(`unknown outpost house level '${level}'`);
+      const planRef = createAssetRef(invocation.inputs.plan);
+      const materials = createAssetRef(invocation.inputs.materials);
+      const plan = await readJson<OutpostHousePlan>(root, planRef);
       const document = await assembleLevel(root, level, plan, {
-        modules: refs(invocation.inputs.modules), materials: createAssetRef(invocation.inputs.materials),
+        modules: refs(invocation.inputs.modules), materials,
         ...(invocation.inputs.far ? { far: createAssetRef(invocation.inputs.far) } : {}), ...(invocation.inputs.pages ? { pages: createAssetRef(invocation.inputs.pages) } : {}),
       });
       const stored = await storeGlb(root, "mesh", await new NodeIO().writeBinary(document), { component: "assembly", level });
-      const output = single(await executeGltfProductionImportOperation(root, { inputs: { source: stored }, parameters: { policy: { allowedValidatorWarnings: [] } } }));
+      const imported = single(await executeGltfProductionImportOperation(root, { inputs: { source: stored }, parameters: { policy: { allowedValidatorWarnings: [] } } }));
+      // The generic scene import describes the scene format, not which house level this operation assembled.
+      const output = createAssetRef({ ...imported, metadata: { ...imported.metadata,
+        outpostHouseLevel: level, outpostHousePlanSha256: planRef.sha256, outpostHouseMaterialsSha256: materials.sha256,
+      } });
       return { outputs: { output }, observations: { level, triangles: triangles(document), materials: document.getRoot().listMaterials().map((m) => m.getName()).sort(), nodes: plan.items.length } };
     }),
     descriptor: reg(OUTPOST_HOUSE_OPERATIONS.descriptor, bun, async (root, invocation) => {
-      const plan = await readJson<OutpostHousePlan>(root, createAssetRef(invocation.inputs.plan));
+      const planRef = createAssetRef(invocation.inputs.plan);
+      const selectedLevels = orderHouseLevelRefs(planRef, refs(invocation.inputs.levels));
+      const plan = await readJson<OutpostHousePlan>(root, planRef);
       const chain = await readJson<Awaited<ReturnType<typeof measureChain>>>(root, createAssetRef(invocation.inputs.chain));
       const { proxies } = await readJson<{ proxies: unknown[] }>(root, createAssetRef(invocation.inputs.proxies));
-      const levels = await Promise.all(refs(invocation.inputs.levels).map(async (ref, index) => ({ level: HOUSE_LEVELS[index]!, document: await readDocument(root, ref) })));
+      const levels = await Promise.all(selectedLevels.map(async ({ level, ref }) => {
+        const document = await readDocument(root, ref);
+        const measured = chain.lodChain.levels.find((entry) => entry.level === level);
+        if (!measured || measured.triangles !== triangles(document)) throw new Error(`outpost house ${level}: triangle count does not match the measured LOD chain`);
+        return { level, document };
+      }));
       const { key, materials } = invocation.parameters as { key: string; materials: { roof: string } };
       const entry = houseDescriptorEntry(key, plan, chain, proxies, levels, materials as never);
       return { outputs: { output: await storeJson(root, "outpost-house-descriptor", entry, { component: "descriptor", key }) }, observations: { budgets: entry.budgets } as never };
     }),
   };
+}
+
+/**
+ * A house descriptor consumes the five identified assemblies of one plan and material set.
+ * Input order is not a LOD identity; use the assembly's own metadata and canonical level order.
+ */
+export function orderHouseLevelRefs(plan: AssetRef, levels: readonly AssetRef[]): { level: HouseLevel; ref: AssetRef }[] {
+  const byLevel = new Map<HouseLevel, AssetRef>();
+  let materialHash: string | undefined;
+  for (const ref of levels) {
+    const level = ref.metadata.outpostHouseLevel as HouseLevel;
+    if (!HOUSE_LEVELS.includes(level)) throw new Error("outpost house descriptor: scene has no valid assembled LOD identity");
+    if (byLevel.has(level)) throw new Error(`outpost house descriptor: duplicate level '${level}'`);
+    if (ref.metadata.outpostHousePlanSha256 !== plan.sha256) throw new Error(`outpost house descriptor: ${level} was assembled for another plan`);
+    const hash = ref.metadata.outpostHouseMaterialsSha256;
+    if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) throw new Error(`outpost house descriptor: ${level} has no material identity`);
+    if (materialHash !== undefined && materialHash !== hash) throw new Error(`outpost house descriptor: ${level} belongs to another material set`);
+    materialHash = hash;
+    byLevel.set(level, ref);
+  }
+  return HOUSE_LEVELS.map((level) => {
+    const ref = byLevel.get(level);
+    if (!ref) throw new Error(`outpost house descriptor: missing level '${level}'`);
+    return { level, ref };
+  });
 }
 
 /** The descriptor entry of one house: its composition as the kit's descriptor states one, its levels, chain, proxies and budgets. */

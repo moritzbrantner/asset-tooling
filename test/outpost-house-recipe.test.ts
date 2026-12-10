@@ -16,7 +16,8 @@ import {
 import {
   createAssetOperationWorkflowExecutor, createAssetOperationWorkflowNodeTemplate, createAssetOperationWorkflowNodeTemplates, validateAssetOperationWorkflowConnection,
 } from "../src/workflow-operations.js";
-import { outpostHousePlanRegistration } from "../scripts/outpost-house-components.ts";
+import { HOUSE_LEVELS, orderHouseLevelRefs, outpostHousePlanRegistration } from "../scripts/outpost-house-components.ts";
+import { createAssetRef } from "../src/operations.ts";
 
 const manifestValue = JSON.parse(await readFile(new URL("../assets/recipes/outpost-house.json", import.meta.url), "utf8"));
 const manifest = validateOutpostHouseManifest(manifestValue);
@@ -223,4 +224,19 @@ test("every variant is meaningfully different: footprint, roofline and openings,
   assert.deepEqual(new Set(plans.map((p) => p.roofline)), new Set(["eaves-front", "gable-front"]));
   const _unused: OutpostHouseManifest = manifest;
   void _unused;
+});
+
+test("house descriptor levels are identified by their assembly metadata, not array order", () => {
+  const planRef = createAssetRef({ kind: "outpost-house-plan", mediaType: "application/json", sha256: "a".repeat(64), byteLength: 1 });
+  const levels = HOUSE_LEVELS.map((level, index) => createAssetRef({
+    kind: "scene", mediaType: "model/gltf-binary", sha256: "bcdef"[index]!.repeat(64), byteLength: 1,
+    metadata: { outpostHouseLevel: level, outpostHousePlanSha256: planRef.sha256, outpostHouseMaterialsSha256: "9".repeat(64) },
+  }));
+  assert.deepEqual(orderHouseLevelRefs(planRef, [...levels].reverse()).map(({ ref }) => ref), levels);
+  assert.throws(() => orderHouseLevelRefs(planRef, [levels[0]!, ...levels.slice(0, 4)]), /duplicate level 'lod0'/);
+  assert.throws(() => orderHouseLevelRefs(planRef, levels.slice(0, 4)), /missing level 'impostor'/);
+  const changed = (metadata: Record<string, string>) => createAssetRef({ ...levels[0]!, metadata: { ...levels[0]!.metadata, ...metadata } });
+  assert.throws(() => orderHouseLevelRefs(planRef, [changed({ outpostHouseLevel: "unknown" }), ...levels.slice(1)]), /no valid assembled LOD identity/);
+  assert.throws(() => orderHouseLevelRefs(planRef, [changed({ outpostHousePlanSha256: "0".repeat(64) }), ...levels.slice(1)]), /another plan/);
+  assert.throws(() => orderHouseLevelRefs(planRef, [changed({ outpostHouseMaterialsSha256: "0".repeat(64) }), ...levels.slice(1)]), /another material set/);
 });

@@ -26,7 +26,9 @@ plan ─┬─ proxies ◀── module.<part> ──▶ lod1.<part>
 | `chain` | `recipe.outpost-house.chain` ([`lod_silhouette.py`](../adapters/blender/lod_silhouette.py)) | | plan, modules, lod1s, far geometry | the kit-lod-chain-v1 chain, silhouettes measured on the untextured levels; a chain that misses the policy fails |
 | `far-bake` | `recipe.outpost-house.far-bake` (`outpost_house.py`) | | plan, far geometry, materials | the far page and the impostor page, baked from the modules dressed with the materials |
 | `assembly.<level>` | `recipe.outpost-house.assembly` (TypeScript, glTF-Transform) | the level | plan, modules or far geometry, materials, pages | one level of the house, imported through `scene.import.gltf@2` |
-| `descriptor` | `recipe.outpost-house.descriptor` (TypeScript) | the house's key | plan, chain, proxies, the five levels | the house's composition, levels, chain, proxies and budgets |
+| `descriptor` | `recipe.outpost-house.descriptor` (TypeScript) | the house's key | plan, chain, proxies, the five identified levels | the house's composition, levels, chain, proxies and budgets |
+
+Each assembled scene ref records its LOD, plan and material-set identity after generic scene import. The descriptor validates those identities, orders the five levels canonically, and checks triangle counts against the measured chain instead of trusting the order of workflow edges.
 
 [`scripts/outpost-house-components.ts`](../scripts/outpost-house-components.ts) declares the stages; `module.<part>` and `lod1.<part>` are keyed by part, so a module does not depend on where it stands and every variant that uses it reuses it. The Blender components call the kit recipe's own functions (`load_module`, `course_stone`, `roof_tiles`, `material`, `far_cards`, `impostor_shape`), declared as the inputs `outpost`, `common` and `kit` as [Marshal Greywatch's house](greyhaven-marshal-house.md) does; none of the kit's runs or bytes change.
 

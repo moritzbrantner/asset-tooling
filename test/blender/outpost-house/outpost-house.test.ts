@@ -11,13 +11,14 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import test from "node:test";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { resolveAssetObject } from "../../../src/asset-store.ts";
+import { resolveAssetObject, runAssetOperation } from "../../../src/asset-store.ts";
+import { createAssetOperationWorkflowExecutor, createAssetOperationWorkflowNodeTemplate } from "../../../src/workflow-operations.js";
 import { readAuthoredBlenderSource, readBlenderRecipeSource } from "../../../src/blender-recipe-source.ts";
 import { runBlenderRecipe } from "../../../src/blender-recipe-run.ts";
 import { canonicalJson } from "../../../src/canonical.ts";
 import { checkLodChain } from "../../../src/kit-lod-policy.ts";
 import { OUTPOST_GEOMETRY, createOutpostAssetSpec } from "../../../scripts/build-outpost-kit.ts";
-import { HOUSE_BUDGETS, HOUSE_LEVELS, buildOutpostHouse } from "../../../scripts/outpost-house-components.ts";
+import { HOUSE_BUDGETS, HOUSE_LEVELS, buildOutpostHouse, outpostHouseStages } from "../../../scripts/outpost-house-components.ts";
 import { editSequence } from "../../../scripts/build-outpost-house.ts";
 
 const skip = process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to the pinned Blender and BLENDER_TESTS=1";
@@ -94,6 +95,19 @@ test("a variant builds within its budgets, its chain meets the kit policy, every
       }
       assert.equal(descriptor.levels.find((l: { level: string }) => l.level === level).triangles, descriptor.lodChain.levels.find((l: { level: string }) => l.level === level).triangles, `${level}: the assembly draws what the chain measured`);
     }
+    // A real descriptor node must produce the same descriptor even when the editor changes edge ordering.
+    const stage = (await outpostHouseStages({ variant: "hall-house", key: "outpost.house.hall-house" })).find((s) => s.id === "descriptor")!;
+    const levels = HOUSE_LEVELS.map((level) => build.outputs[`assembly.${level}`]!);
+    const inputs = { plan: build.outputs.plan!, chain: build.outputs.chain!, proxies: build.outputs.proxies!, levels: [...levels].reverse() };
+    const reversed = await runAssetOperation(root, stage.registration, { parameters: stage.parameters, inputs });
+    assert.deepEqual(reversed.result.outputs.output, build.outputs.descriptor);
+    await assert.rejects(runAssetOperation(root, stage.registration, { parameters: stage.parameters, inputs: { ...inputs, levels: [levels[0]!, ...levels.slice(0, 4)] } }), /duplicate level 'lod0'/);
+    const executor = createAssetOperationWorkflowExecutor({
+      root, registrations: [{ operation: stage.registration.descriptor, execute: stage.registration.execute as never }], onOperationResult: undefined,
+    });
+    const template = createAssetOperationWorkflowNodeTemplate(stage.registration.descriptor, { parameters: stage.parameters });
+    const executed = await executor({ runId: "descriptor-order", node: { id: "descriptor", label: template.label, kind: template.kind, data: template.data }, inputs, workflowInput: {}, context: {} });
+    assert.deepEqual(executed.outputs.output, build.outputs.descriptor);
     const proxies = descriptor.collisionProxies as { key: string }[];
     assert.ok(proxies.length >= descriptor.items.length - 1, "every module's proxies, in the house's frame");
   } finally {
