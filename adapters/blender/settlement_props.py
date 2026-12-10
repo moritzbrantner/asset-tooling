@@ -1155,7 +1155,7 @@ def cabbage(b, key):
         # wavy edges and asymmetry distinguish individual folded leaves.
         for row in range(11):
             t = row / 10
-            polar = .18 + t * (math.pi - .36)
+            polar = .025 + t * (math.pi - .05)
             radius = .112 * math.sin(polar)
             y = .123 - .108 * math.cos(polar)
             for col in range(9):
@@ -1166,24 +1166,31 @@ def cabbage(b, key):
                 uvs.append((t, v))
         faces = [(r * 9 + c, r * 9 + c + 1, (r + 1) * 9 + c + 1, (r + 1) * 9 + c)
                  for r in range(10) for c in range(8)]
-        for face in b.faces(points, faces, "crop-heart" if leaf % 2 else "crop-leaf", f"{key}/head{leaf}", uvs=uvs):
+        for face in b.faces(points, [face[::-1] for face in faces], "crop-heart" if leaf % 2 else "crop-leaf", f"{key}/head{leaf}", uvs=uvs):
             face.smooth = True
         # A curved raised midrib makes each overlapping shell read as a leaf.
         rib = []
         for row in range(2, 10):
             t = row / 10
-            polar = .18 + t * (math.pi - .36)
+            polar = .025 + t * (math.pi - .05)
             radius = .112 * math.sin(polar) + .0015
             y = .123 - .108 * math.cos(polar)
             angle = phase + leaf * math.tau / 5 + .2 * t
             for offset in (-.009, .009):
                 rib.append((radius * math.cos(angle + offset), y, radius * math.sin(angle + offset)))
-        b.faces(rib, [(i, i + 1, i + 3, i + 2) for i in range(0, 14, 2)], "crop-vein", f"{key}/head-rib{leaf}", uvs=[(i // 2, i % 2) for i in range(16)])
-    # Close the crown with a shallow, faceted folded leaf rather than an opening.
-    top = [(0, .231, 0)] + [(.021 * math.cos(phase + i * math.tau / 12), .229,
-                              .021 * math.sin(phase + i * math.tau / 12)) for i in range(12)]
-    b.faces(top, [(0, (i + 1) % 12 + 1, i + 1) for i in range(12)], "crop-heart", f"{key}/crown",
-            uvs=[(.5, .5)] + [(.5 + .5 * math.cos(i * math.tau / 12), .5 + .5 * math.sin(i * math.tau / 12)) for i in range(12)])
+        b.faces(rib, [(i + 2, i + 3, i + 1, i) for i in range(0, 14, 2)], "crop-vein", f"{key}/head-rib{leaf}", uvs=[(i // 2, i % 2) for i in range(16)])
+    # A bent, asymmetric fold crosses the crown and joins the surrounding
+    # shells, hiding their tiny pole seam without a contrasting circular cap.
+    fold = []
+    for i in range(9):
+        x = -.035 + .07 * i / 8
+        for side in (-1, 1):
+            z = side * .014 * math.sin(math.pi * (.08 + .84 * i / 8))
+            y = .123 + .108 * math.sqrt(max(0, 1 - (x*x + z*z) / (.112*.112))) + .0007
+            fold.append((x * math.cos(phase) - z * math.sin(phase), y,
+                         x * math.sin(phase) + z * math.cos(phase)))
+    b.faces(fold, [(i + 1, i + 3, i + 2, i) for i in range(0, 16, 2)], "crop-leaf", f"{key}/fold",
+            uvs=[(i // 2, i % 2) for i in range(18)])
 
 
 def carrot_top(b, key):
@@ -1202,6 +1209,10 @@ def carrot_top(b, key):
             t = j / 7
             for sign in (-1, 1):
                 span = sign * .09 * (1 - t * .55)
+                # A continuous narrow rachis joins the fine divisions to the stem.
+                rachis = [point(t, -.002), point(t, .002), point(t + .13, span + .002), point(t + .13, span - .002)]
+                b.faces(rachis + rachis, [(0, 1, 2, 3), (7, 6, 5, 4)], "carrot-leaf",
+                        f"{key}/rachis{stem}-{j}-{sign}", uvs=[(0, 0), (0, 1), (1, 1), (1, 0)] * 2)
                 for branch in range(3):
                     u = .20 + branch * .25
                     center = span * u
@@ -1209,8 +1220,8 @@ def carrot_top(b, key):
                     base_t = t + .13 * u
                     # Narrow serrated lobes spread to both sides of each lateral branch.
                     for side in (-1, 1):
-                        points = [point(base_t, center), point(base_t + length * .35, center + sign * .012 * side),
-                                  point(base_t + length, center + sign * .012 * side)]
+                        points = [point(base_t, center), point(base_t + length * .35, center + sign * .018 * side),
+                                  point(base_t + length, center + sign * .018 * side)]
                         b.faces(points + points, [(0, 1, 2), (5, 4, 3)], "carrot-leaf", f"{key}/frond{stem}-{j}-{sign}-{branch}-{side}", uvs=[(0, 0), (1, 0), (1, 1)] * 2)
 
 

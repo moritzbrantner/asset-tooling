@@ -1,6 +1,8 @@
 """Blender-native geometry and seed contract for the vegetable bed."""
 from pathlib import Path
 import sys
+import tempfile
+from mathutils import Vector
 
 import bpy
 
@@ -41,6 +43,47 @@ def build(seed):
 
 assert build(1402) == build(1402)
 assert build(1402) != build(1403)
+# Inspect the exported GLB after reimport rather than trusting Blender's viewport.
+# Heart panels are the closed shell; their geometric normals must face away
+# from its center so single-sided WebGL materials show the outside.
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.object.delete(use_global=False)
+root = bpy.data.objects.new("head", None)
+bpy.context.scene.collection.objects.link(root)
+builder = kit["Builder"]("head")
+crop.cabbage(builder, "normal-check")
+builder.finish(bpy.context.scene.collection, root)
+with tempfile.TemporaryDirectory() as directory:
+    path = str(Path(directory) / "head.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_normals=True, export_materials="EXPORT")
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    bpy.ops.import_scene.gltf(filepath=path)
+    mesh = next(obj.data for obj in bpy.context.scene.objects if obj.type == "MESH")
+    heart = [face for face in mesh.polygons if mesh.materials[face.material_index].name.startswith("outpost-crop-heart")]
+    assert len(heart) > 200
+    outward = [face.normal.dot(face.center - Vector((0, 0, .123))) for face in heart]
+    assert min(outward) > 0, f"Inward-facing exported cabbage shell: {min(outward)}"
+    # Export just the head ribs so their normals are checked independently
+    # of the separate veins on the low wrapper leaves.
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    root = bpy.data.objects.new("ribs", None)
+    bpy.context.scene.collection.objects.link(root)
+    class RibBuilder(kit["Builder"]):
+        def faces(self, verts, polys, mat, key="", **kwargs):
+            return super().faces(verts, polys, mat, key, **kwargs) if "head-rib" in key else []
+    builder = RibBuilder("ribs")
+    crop.cabbage(builder, "normal-check")
+    builder.finish(bpy.context.scene.collection, root)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_normals=True)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    bpy.ops.import_scene.gltf(filepath=path)
+    mesh = next(obj.data for obj in bpy.context.scene.objects if obj.type == "MESH")
+    assert len(mesh.polygons) > 30
+    assert min(face.normal.dot(face.center - Vector((0, 0, .123))) for face in mesh.polygons) > 0
+
 for seed in (-1, 2**32, True, 1.5):
     try:
         crop.validate({"schemaVersion": 1, "prop": "vegetable-bed", "cropSeed": seed}, {"outpost": 1, "common": 1})
