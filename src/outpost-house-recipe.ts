@@ -751,7 +751,7 @@ export const OUTPOST_HOUSE_OPERATIONS = {
   plan: operation("plan", "Outpost house: structural plan", "Footprint, roofline, elevations and chimney: which kit module goes where.", [],
     json("output", "outpost-house-plan"), {
       required: ["params", "seeds"],
-      properties: { params: { type: "object" }, seeds: { type: "object", additionalProperties: false, properties: { layout: { type: "integer", minimum: 0, maximum: SEED_MAX } } } },
+      properties: { version: { type: "integer", minimum: 1 }, params: { type: "object" }, seeds: { type: "object", additionalProperties: false, properties: { layout: { type: "integer", minimum: 0, maximum: SEED_MAX } } } },
     }),
   module: operation("module", "Outpost house: module geometry", "One authored kit module, laid as the kit lays it, with untextured placeholder materials.", [],
     glb("output", "outpost-module"), { required: ["part"], properties: { part: { type: "string" } } }),
