@@ -25,6 +25,22 @@ p = {"years": 16, "internode": 0.45, "flush": 3, "vigour": 2.0, "apical": 0.44, 
      "leafYears": 1, "clearBole": 0.25}
 out = {}
 a, b = g["grow"](p, 5681), g["grow"](p, 5681)
+# Inspect the actual output, then mutate its parentage, geometry and wood independently.
+inspect = runpy.run_path(f"{root}/scripts/tree-population.py")["inspect"]
+out["population"] = inspect(a, g, p)
+for field, index, changed, expected in [
+    ("parent", 1, 1, "parent links"), ("start", 1, a.start[1] + 1, "disconnected junction"),
+    ("radius", 0, p["tip"] / 2, "pipe radius"), ("end", 0, np.full(3, np.nan), "junction"),
+]:
+    old = getattr(a, field)[index].copy()
+    getattr(a, field)[index] = changed
+    try:
+        inspect(a, g, p)
+    except ValueError as exc:
+        assert expected in str(exc), exc
+    else:
+        raise AssertionError(f"accepted invalid {field}")
+    getattr(a, field)[index] = old
 out["same"] = a.n == b.n and bool(np.array_equal(a.view("end"), b.view("end"))) and bool(np.array_equal(a.view("radius"), b.view("radius")))
 out["other"] = g["grow"](p, 13600).n != a.n or not np.allclose(g["grow"](p, 13600).view("end")[:10], a.view("end")[:10])
 live = a.view("state") != g["GONE"]
@@ -82,6 +98,8 @@ test("the growth model grows a history and the wood fuses a fork with a collar",
     const line = run.stdout.split("\n").find((l) => l.startsWith("RESULT "));
     assert.ok(line, `${run.stdout.slice(-2000)}\n${run.stderr.slice(-2000)}`);
     const out = JSON.parse(line.slice(7));
+    assert.equal(out.population.internodes, out.internodes);
+    assert.ok(out.population.forks > 0 && out.population.rootRadius > 0);
     assert.equal(out.same, true, "the same seed grows the same tree");
     assert.equal(out.other, true, "another seed grows another");
     assert.ok(out.internodes > 300, `${out.internodes} internodes`);

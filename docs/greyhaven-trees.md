@@ -273,3 +273,9 @@ ASSET_TOOLING_BLENDER=<blender> bun examples/tree-partial-regeneration/build.ts 
 [`review/greyhaven-trees/partial-regeneration.jpg`](../review/greyhaven-trees/partial-regeneration.jpg): the accepted oak, the reseeded crown on the same trunk and the palette edit (top), and the same three with their leaves removed (bottom). The palette's bark render is pixel-identical to the accepted one; the reseed's differs by less than 16/255 anywhere (the crown's shade on the bark). The palette is evidence for the mechanism, not a proposed autumn state.
 
 The suite `test/blender/tree-components` checks all of this on the sapling, including a partial build against a cold one and preservation across a deleted cache.
+
+### Inspect a population before meshing
+
+From the repository root, run `python3 scripts/tree-population.py oak --seed 0 --count 32 --years 16` with NumPy and Bun installed. Choose `beech` for the other simulated species and omit `--years` for the manifest's mature stage. Seeds here feed the growth model directly. The command gets the effective growth parameters through the same recipe parameter listing as the workbench. Its JSON includes each seed, the parameters, NumPy version, elapsed seconds, and minimum, median and maximum dimensions and branch counts. Dimensions describe the raw skeleton before the kit fits it to the artist's target height.
+
+The verifier checks chronological parentage, connected segment endpoints and measured lengths. For the pipe-model check it walks from each leafy segment to the root and counts the pipes each ancestor must carry. Retained wood after shedding makes this a lower bound. The report measures variation within a species. Biological calibration against field measurements and review of the final silhouette at the game camera are separate evaluations. The growth model follows [Palubicki et al.](https://algorithmicbotany.org/papers/selforg.sig2009.html).
