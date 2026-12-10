@@ -611,58 +611,171 @@ def build_footbridge(part, col, root):
 
 # ---------------------------------------------------------------- furniture (cottage interiors)
 
+def timber_sections(b, sections, key):
+    """Join square timber sections with independently shaped shoulders and feet."""
+    verts = [(x + dx * width, y, z + dz * depth)
+             for y, x, z, width, depth in sections
+             for dx, dz in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+    faces = [[3, 2, 1, 0], list(range(len(verts) - 4, len(verts)))]
+    for start in range(0, len(verts) - 4, 4):
+        for corner in range(4):
+            i, j = start + corner, start + (corner + 1) % 4
+            faces.append([i, j, j + 4, i + 4])
+    made = b.faces(verts, faces, "timber", key, grain=(0, 1, 0))
+    bmesh.ops.recalc_face_normals(b.bm, faces=made)
+
+
+def carved_flower(b, y, z, radius, key):
+    """A four-petal relief, with each petal rising from the face of the panel."""
+    for i in range(4):
+        angle = math.tau * i / 4
+        outline = [(0, 0), (0.46, -0.22), (0.78, -0.19), (1, 0), (0.78, 0.19), (0.46, 0.22)]
+        petal = [(radius * (u * math.cos(angle) - v * math.sin(angle)),
+                  y + radius * (u * math.sin(angle) + v * math.cos(angle)), z - 0.002)
+                 for u, v in outline]
+        petal.append((radius * 0.59 * math.cos(angle), y + radius * 0.59 * math.sin(angle), z + 0.006))
+        faces = [[i, (i + 1) % 6, 6] for i in range(6)] + [[5, 4, 3, 2, 1, 0]]
+        made = b.faces(petal, faces, "timber", f"{key}/petal{i}", grain=(0, 1, 0))
+        bmesh.ops.recalc_face_normals(b.bm, faces=made)
+    rod(b, (0, y, z - 0.007), (0, y, z + 0.008), 0.19 * radius, 8, "timber", f"{key}/center")
+
+
+def bed_cover(b):
+    """A woven cover with a turned head edge and a folded right-hand drop."""
+    columns = (-0.46, -0.27, 0.02, 0.28, 0.427, 0.487)
+    rows = (  # Z, then heights across the mattress and down its right side
+        (-0.51, (0.454, 0.458, 0.457, 0.455, 0.446, 0.39)),
+        (-0.45, (0.471, 0.48, 0.478, 0.48, 0.467, 0.375)),
+        (-0.37, (0.461, 0.471, 0.467, 0.471, 0.46, 0.341)),
+        (0.12, (0.457, 0.465, 0.465, 0.469, 0.449, 0.354)),
+        (0.66, (0.461, 0.471, 0.468, 0.467, 0.454, 0.323)),
+        (0.93, (0.431, 0.454, 0.448, 0.455, 0.431, 0.341)),
+    )
+    stride = len(columns)
+    verts = [(x, y, z) for z, heights in rows for x, y in zip(columns, heights)]
+    upper_count = len(verts)
+    verts += [(x, y - 0.008, z) for x, y, z in verts]
+    top = [[i, i + stride, i + stride + 1, i + 1]
+           for row in range(len(rows) - 1) for i in range(row * stride, (row + 1) * stride - 1)]
+    perimeter = (list(range(stride)) + list(range(2 * stride - 1, upper_count, stride))
+                 + list(range(upper_count - 2, upper_count - stride - 1, -1))
+                 + list(range(upper_count - 2 * stride, 0, -stride)))
+    seams = [[i, j, j + upper_count, i + upper_count]
+             for i, j in zip(perimeter, perimeter[1:] + perimeter[:1])]
+    underside = [[i + upper_count for i in reversed(quad)] for quad in top]
+    cloth = b.faces(verts, top + underside + seams, "dye", "bed/woven-cover", grain=(0, 0, 1))
+    for face in cloth[:stride - 1]:
+        face.material_index = b.slot("canvas")
+    bmesh.ops.recalc_face_normals(b.bm, faces=cloth)
+
+
 def build_bed(part, col, root):
-    """A 1.0 x 2.0 m plank bed along Z, headboard at -Z: a straw mattress 0.48 m up under a dyed blanket."""
+    """A framed plank bed with an arched headboard, straw mattress and folded woven cover."""
     b = K["Builder"](f"settlement.{part}.mesh")
-    hw, hl, rail = 0.5, 1.0, 0.3
-    for x in (-hw, hw - 0.07):
-        for z, top in ((-hl, 0.95), (hl - 0.07, 0.55)):
-            b.block((x, 0, z), (x + 0.07, top, z + 0.07), "timber", 0.008, f"bed/post{x}{z}", grain=(0, 1, 0))
-    b.block((-hw + 0.07, 0.5, -hl + 0.01), (hw - 0.07, 0.9, -hl + 0.05), "wood", 0.008, "bed/headboard", grain=(1, 0, 0))
-    b.block((-hw + 0.07, 0.24, hl - 0.06), (hw - 0.07, 0.5, hl - 0.02), "wood", 0.008, "bed/footboard", grain=(1, 0, 0))
+    hw, hl = 0.5, 1.0
+    for side in (-1, 1):
+        for end, top in ((-1, 0.95), (1, 0.55)):
+            x, z = 0.46 * side, 0.96 * end
+            timber_sections(b, [(0, x, z, 0.028, 0.028), (0.25, x, z, 0.04, 0.04),
+                                (top - 0.052, x, z, 0.037, 0.037), (top, x, z, 0.021, 0.021)],
+                            f"bed/post{side}/{end}")
+    crest = [(-0.43, 0.5), (0.43, 0.5), (0.43, 0.75), (0.32, 0.79), (0.22, 0.86),
+             (0.1, 0.91), (0.0, 0.93), (-0.1, 0.91), (-0.22, 0.86), (-0.32, 0.79), (-0.43, 0.75)]
+    b.prism(crest, -0.985, -0.964, "timber", "bed/crest", grain=(1, 0, 0))
+    panel = [(-0.363, 0.556), (0.363, 0.556), (0.363, 0.735), (0.23, 0.785),
+             (0.11, 0.857), (0.0, 0.875), (-0.11, 0.857), (-0.23, 0.785), (-0.363, 0.735)]
+    b.prism(panel, -0.968, -0.94, "wood", "bed/raised-panel", grain=(0, 1, 0))
+    carved_flower(b, 0.729, -0.94, 0.083, "bed/crest-carving")
+    foot = [(-0.43, 0.235), (0.43, 0.235), (0.43, 0.455), (0.24, 0.438),
+            (0.0, 0.47), (-0.24, 0.438), (-0.43, 0.455)]
+    b.prism(foot, 0.943, 0.977, "wood", "bed/footboard", grain=(1, 0, 0))
     for x in (-hw, hw - 0.05):
-        b.box((x, 0.18, -hl + 0.07), (x + 0.05, rail, hl - 0.07), "wood", f"bed/rail{x}", grain=(0, 0, 1))
-    b.box((-hw + 0.05, 0.24, -hl + 0.07), (hw - 0.05, 0.28, hl - 0.07), "wood", "bed/slats", grain=(1, 0, 0))
-    b.block((-hw + 0.06, 0.28, -hl + 0.08), (hw - 0.06, 0.44, hl - 0.08), "sacking", 0.04, "bed/mattress")
-    b.block((-hw + 0.04, 0.42, -hl + 0.5), (hw - 0.04, 0.48, hl - 0.06), "dye", 0.03, "bed/blanket")
-    b.block((-hw + 0.14, 0.44, -hl + 0.1), (hw - 0.14, 0.54, -hl + 0.42), "canvas", 0.04, "bed/pillow")
+        b.block((x, 0.18, -0.947), (x + 0.05, 0.3, 0.947), "wood", 0.008, f"bed/rail{x}", grain=(0, 0, 1))
+    b.box((-0.45, 0.24, -0.93), (0.45, 0.28, 0.93), "wood", "bed/slat-base", grain=(1, 0, 0))
+    b.block((-0.44, 0.28, -0.92), (0.44, 0.442, 0.92), "sacking", 0.04, "bed/mattress")
+    b.block((-0.333, 0.434, -0.858), (0.337, 0.548, -0.59), "canvas", 0.047, "bed/pillow")
+    bed_cover(b)
     b.finish(col, root)
     return {"sleep": {"height": 0.48, "head": [0.0, 0.48, -0.75]},
             "collisionProxies": [proxy("bed", (-hw, 0, -hl), (hw, 0.55, hl)), proxy("headboard", (-hw, 0, -hl), (hw, 0.95, -hl + 0.07))]}
 
 
 def build_table(part, col, root):
-    """A 1.4 x 0.8 m trestle table, its top 0.76 m up, with a jug and two bowls."""
+    """A pegged trestle table with a jointed plank top and earthenware place settings."""
     b = K["Builder"](f"settlement.{part}.mesh")
     hw, hd, top = 0.7, 0.4, 0.76
-    b.block((-hw, top - 0.05, -hd), (hw, top, hd), "wood", 0.01, "table/top", grain=(1, 0, 0))
-    for x in (-hw + 0.12, hw - 0.18):
-        b.box((x, 0.05, -0.04), (x + 0.06, top - 0.05, 0.04), "timber", f"table/leg{x}", grain=(0, 1, 0))
-        b.block((x - 0.03, 0, -hd + 0.06), (x + 0.09, 0.06, hd - 0.06), "timber", 0.01, f"table/foot{x}", grain=(0, 0, 1))
-        b.box((x - 0.02, top - 0.11, -hd + 0.06), (x + 0.08, top - 0.05, hd - 0.06), "timber", f"table/bearer{x}", grain=(0, 0, 1))
-    b.box((-hw + 0.18, 0.2, -0.03), (hw - 0.18, 0.27, 0.03), "timber", "table/stretcher", grain=(1, 0, 0))
-    placed(b, Matrix.Translation(Vector((0.35, top, -0.1))), lambda: lathe(
-        b, [(0, 0.06), (0.12, 0.08), (0.2, 0.05), (0.24, 0.035), (0.25, 0)], 10, "endgrain", "table/jug"))
-    for x, z in ((-0.3, 0.12), (0.0, -0.15)):
-        placed(b, Matrix.Translation(Vector((x, top, z))), lambda: lathe(
-            b, [(0, 0.04), (0.04, 0.08), (0.05, 0.085), (0.05, 0)], 10, "wood", f"table/bowl{x}"))
+    for i, (z0, z1) in enumerate(zip((-hd, -0.195, 0.007, 0.207), (-0.197, 0.005, 0.205, hd))):
+        b.block((-hw, 0.704, z0), (hw, top, z1), "wood", 0.006, f"table/plank{i}", grain=(1, 0, 0))
+    shoe = [(-0.334, 0), (-0.24, 0), (-0.185, 0.024), (0.185, 0.024),
+            (0.24, 0), (0.334, 0), (0.341, 0.027), (0.288, 0.075), (0.194, 0.096),
+            (0.097, 0.123), (-0.097, 0.123), (-0.194, 0.096), (-0.288, 0.075), (-0.341, 0.027)]
+    for x in (-0.51, 0.51):
+        placed(b, Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Y"),
+               lambda: b.prism(shoe, -0.064, 0.064, "timber", f"table/shoe{x}", grain=(1, 0, 0)))
+        timber_sections(b, [(0.088, x, 0, 0.052, 0.081), (0.155, x, 0, 0.062, 0.09),
+                            (0.199, x, 0, 0.049, 0.057), (0.465, x, 0, 0.045, 0.054),
+                            (0.527, x, 0, 0.057, 0.083), (0.704, x, 0, 0.052, 0.083)], f"table/upright{x}")
+        b.block((x - 0.061, 0.648, -0.352), (x + 0.061, 0.712, 0.352),
+                "timber", 0.013, f"table/bearer{x}", grain=(0, 0, 1))
+        for side in (-1, 1):
+            placed(b, Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Y"),
+                   lambda: b.beam((side * 0.032, 0.486), (side * 0.287, 0.676), 0.053,
+                                  -0.045, 0.045, "timber", f"table/knee{x}/{side}"))
+            b.block((x + side * 0.104 - 0.008, 0.246, -0.026), (x + side * 0.104 + 0.008, 0.334, 0.026),
+                    "endgrain", 0.004, f"table/wedge{x}/{side}")
+    b.block((-0.65, 0.257, -0.036), (0.65, 0.32, 0.036), "timber", 0.008, "table/stretcher", grain=(1, 0, 0))
+    placed(b, Matrix.Translation((0.35, top, -0.1)), lambda: lathe(
+        b, [(0, 0.048), (0.012, 0.063), (0.073, 0.083), (0.121, 0.082), (0.171, 0.066),
+            (0.205, 0.038), (0.238, 0.038), (0.25, 0.045), (0.25, 0.033), (0.223, 0.028), (0.03, 0)],
+        14, "clay", "table/jug"))
+    placed(b, Matrix.Translation((0.401, top + 0.147, -0.1)), lambda: ring(
+        b, 0.041, 0.055, -0.01, 0.01, 10, "clay", "table/jug-handle"))
+    for x, z, mat in ((-0.31, 0.114, "endgrain"), (-0.047, -0.158, "clay")):
+        placed(b, Matrix.Translation((x, top, z)), lambda: lathe(
+            b, [(0, 0.036), (0.008, 0.05), (0.042, 0.082), (0.05, 0.084), (0.047, 0.076),
+                (0.018, 0.047), (0.013, 0)], 12, mat, f"table/bowl{x}"))
     b.finish(col, root)
     return {"top": {"height": top, "width": 2 * hw, "depth": 2 * hd},
             "collisionProxies": [proxy("table", (-hw, 0, -hd), (hw, top, hd))]}
 
 
 def build_chair(part, col, root):
-    """A 0.45 m square chair, its seat 0.45 m up and its back towards -Z."""
+    """A splayed oak chair with a carved splat, shaped crest and pegged stretchers."""
     b = K["Builder"](f"settlement.{part}.mesh")
     h, seat = 0.225, 0.45
-    for x in (-h, h - 0.045):
-        for z in (-h, h - 0.045):
-            top = 0.95 if z < 0 else seat - 0.04
-            b.box((x, 0, z), (x + 0.045, top, z + 0.045), "timber", f"chair/leg{x}{z}", grain=(0, 1, 0))
-    b.block((-h, seat - 0.04, -h), (h, seat, h), "wood", 0.008, "chair/seat", grain=(1, 0, 0))
-    for y in (0.62, 0.8):
-        b.box((-h + 0.045, y, -h + 0.005), (h - 0.045, y + 0.08, -h + 0.035), "wood", f"chair/slat{y}", grain=(1, 0, 0))
-    b.box((-h + 0.045, 0.14, -0.02), (h - 0.045, 0.18, 0.02), "timber", "chair/stretcher", grain=(1, 0, 0))
+    for side in (-1, 1):
+        timber_sections(b, [(0, side * 0.198, 0.204, 0.018, 0.018),
+                            (0.064, side * 0.192, 0.198, 0.016, 0.017),
+                            (0.258, side * 0.173, 0.176, 0.018, 0.019),
+                            (0.36, side * 0.171, 0.169, 0.025, 0.025),
+                            (0.416, side * 0.17, 0.169, 0.025, 0.026)], f"chair/front-leg{side}")
+        timber_sections(b, [(0, side * 0.202, -0.207, 0.017, 0.017),
+                            (0.22, side * 0.184, -0.176, 0.019, 0.019),
+                            (0.406, side * 0.171, -0.161, 0.026, 0.025),
+                            (0.56, side * 0.171, -0.175, 0.024, 0.021),
+                            (0.807, side * 0.173, -0.199, 0.022, 0.023),
+                            (0.885, side * 0.17, -0.201, 0.018, 0.022)], f"chair/back-post{side}")
+        b.block((side * 0.171 - 0.019, 0.356, -0.176), (side * 0.171 + 0.019, 0.414, 0.177),
+                "wood", 0.006, f"chair/side-apron{side}", grain=(0, 0, 1))
+        b.block((side * 0.183 - 0.014, 0.169, -0.179), (side * 0.183 + 0.014, 0.205, 0.187),
+                "timber", 0.006, f"chair/side-stretcher{side}", grain=(0, 0, 1))
+    b.block((-0.186, 0.173, -0.014), (0.186, 0.203, 0.014), "timber", 0.005, "chair/cross-stretcher", grain=(1, 0, 0))
+    apron = [(-0.181, 0.358), (-0.108, 0.358), (-0.074, 0.37), (0.074, 0.37),
+             (0.108, 0.358), (0.181, 0.358), (0.181, 0.412), (-0.181, 0.412)]
+    b.prism(apron, 0.146, 0.197, "timber", "chair/front-apron", grain=(1, 0, 0))
+    for x in (-0.164, 0.164):
+        rod(b, (x, 0.386, 0.191), (x, 0.386, 0.199), 0.007, 6, "endgrain", f"chair/apron-peg{x}")
+    b.block((-h, seat - 0.04, -0.195), (h, seat, h), "wood", 0.017, "chair/seat", grain=(1, 0, 0))
+    crest = [(-0.197, 0.815), (-0.119, 0.82), (0.0, 0.847), (0.119, 0.82), (0.197, 0.815),
+             (0.19, 0.879), (0.12, 0.892), (0.052, 0.927), (0, 0.95),
+             (-0.052, 0.927), (-0.12, 0.892), (-0.19, 0.879)]
+    b.prism(crest, -h, -0.176, "timber", "chair/crest", grain=(1, 0, 0))
+    b.block((-0.179, 0.503, -0.192), (0.179, 0.555, -0.154), "wood", 0.006, "chair/lower-back-rail", grain=(1, 0, 0))
+    splat = [(-0.071, 0.541), (0.071, 0.541), (0.044, 0.617), (0.062, 0.676), (0.108, 0.75),
+             (0.104, 0.798), (0.077, 0.865), (-0.077, 0.865), (-0.104, 0.798),
+             (-0.108, 0.75), (-0.062, 0.676), (-0.044, 0.617)]
+    b.prism(splat, -0.186, -0.154, "wood", "chair/splat", grain=(0, 1, 0))
+    carved_flower(b, 0.752, -0.154, 0.047, "chair/splat-carving")
     b.finish(col, root)
     return {"seat": {"height": seat, "length": 2 * h, "depth": 2 * h},
             "collisionProxies": [proxy("chair", (-h, 0, -h), (h, seat, h))]}

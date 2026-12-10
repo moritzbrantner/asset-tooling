@@ -242,6 +242,14 @@ Run `bun scripts/build-settlement-props.ts catalog` to print the versioned catal
 
 A selected build returns the ordinary game tar alongside a normalized GLB with embedded preview textures, the resolved recipe, descriptor, generation receipt and lineage. The command reports paths, byte counts and SHA-256 values for verification. The game archive uses KTX2 textures. The preview GLB exposes the geometry and materials before texture encoding. `generation.executed` and `generation.reused` count Blender generation for this prop. Bundling still runs to assemble the requested output. `producerRevision` is the checkout commit when available. Independent source digests in the recipe pin the Blender inputs.
 
+## Greyhaven cottage furniture
+
+The bed and chair share a four-petal carved relief. The bed has a raised headboard panel, shaped posts and a folded cover with a linen edge. The chair uses splayed legs, connected braces and a pierced silhouette around the carved back. The table has shaped trestles, pegged bracing, separated planks and hollow pottery.
+
+The pieces use the settlement kit’s shared textures. Their original dimensions and interaction measurements carry through into the new exports. The measured triangle counts for the bed, chair and table are 604, 692 and 1,366 respectively.
+
+![Before and after Studio views of the bed, chair and table](settlement-furniture/before-after.jpg)
+
 ## Tests
 
 `test/blender/kits/settlement-props.test.ts` runs in the hosted `blender-script` job. It checks:
