@@ -9,6 +9,7 @@ import numpy as np
 adapters = Path(__file__).resolve().parents[3] / "adapters" / "blender"
 tree = runpy.run_path(str(adapters / "greyhaven_trees.py"))
 wood_module = runpy.run_path(str(adapters / "tree_wood.py"))
+tubes = runpy.run_path(str(adapters / "tree_wood_tubes.py"))
 
 # A five-metre stem crosses a chart boundary at 3 m. The 4 cm branch still has geometry at these levels.
 starts = np.array([[0, 0, z] for z in range(5)] + [[2, 0, 1]], dtype=float)
@@ -21,7 +22,8 @@ wood = wood_module["Wood"]({
 layout = tree["chart_layout"](wood)
 
 for level in (1, 2):
-    mesh, _owner, _share = tree["wood_tubes"](wood, layout, level, 0.02)
+    mesh, _owner, _share = tubes["wood_tubes"](
+        wood, layout, level, 0.02, tube_sides=tree["tube_sides"], loop_arrays=tree["loop_arrays"], chart_uv=tree["chart_uv"])
     points = tree["vertex_points"](mesh)
     corners, _face, offsets, totals = tree["loop_arrays"](mesh)
     uv = np.empty(len(corners) * 2, dtype=np.float32)

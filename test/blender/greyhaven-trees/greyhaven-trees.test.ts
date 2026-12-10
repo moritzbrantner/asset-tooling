@@ -33,8 +33,12 @@ test("the tree spec runs the packaged recipe for exactly one piece and level", (
   const wood = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) }, stage: "wood" });
   assert.deepEqual(wood.parameters.arguments, { schemaVersion: 1, piece: "oak", level: 0, stage: "wood" });
   assert.deepEqual(Object.keys(wood.inputs).sort(), ["bark", "barkNormal", "growth", "script", "species", "wood"]);
-  const level = createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) } });
-  assert.deepEqual(Object.keys(level.inputs).sort(), ["bark", "barkNormal", "growth", "lod", "script", "species", "wood", "woodFull"]);
+  const level = createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64), woodTubesSha256: "5".repeat(64) } });
+  assert.deepEqual(Object.keys(level.inputs).sort(), ["bark", "barkNormal", "growth", "lod", "script", "species", "wood", "woodFull", "woodTubes"]);
+  const full = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) } });
+  assert.deepEqual(Object.keys(full.inputs).sort(), ["bark", "barkNormal", "growth", "lod", "script", "species", "wood", "woodFull"]);
+  assert.throws(() => createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) } }), /coarse wood tube recipe/);
+  assert.throws(() => createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64), woodTubesSha256: "5".repeat(64) } }), /coarse wood tube recipe/);
   assert.throws(() => createTreeSpec({ piece: "oak", level: 1, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) } }), /baked full-detail wood/);
   // Between the collapse and the bake, the game stage takes the collapsed wood and makes it whole again.
   const game = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodGameSha256: "4".repeat(64) }, stage: "game" });
@@ -42,6 +46,30 @@ test("the tree spec runs the packaged recipe for exactly one piece and level", (
   assert.throws(() => createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) }, stage: "game" }), /game from the collapsed wood/);
   assert.equal(TREES_RELEASE, "greyhaven-trees", "one rolling release, never numbered");
   assert.ok(TREE_LOD_DISTANCES[0] >= 60 && TREE_LOD_DISTANCES[1] >= 180, "full detail to at least 60 m, the last level beyond 180 m");
+});
+
+test("only reduced simulated specs depend on the tube module", () => {
+  const common = {
+    piece: "oak" as const, scriptSha256: "a".repeat(64), lodSha256: "b".repeat(64), barkSha256: "c".repeat(64),
+    barkNormalSha256: "d".repeat(64), speciesSha256: "e".repeat(64), blenderVersion: "5.3.0",
+  };
+  const sharedWood = { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) };
+  const bakedWood = { ...sharedWood, woodFullSha256: "3".repeat(64) };
+  const plans = (woodTubesSha256: string) => [
+    createTreeSpec({ ...common, level: 0, simulated: sharedWood, stage: "wood" }),
+    createTreeSpec({ ...common, level: 0, simulated: { ...sharedWood, woodGameSha256: "4".repeat(64) }, stage: "game" }),
+    createTreeSpec({ ...common, level: 0, simulated: bakedWood }),
+    createTreeSpec({ ...common, level: 1, simulated: { ...bakedWood, woodTubesSha256 } }),
+    createTreeSpec({ ...common, level: 2, simulated: { ...bakedWood, woodTubesSha256 } }),
+    createTreeSpec({ ...common, piece: "birch", level: 2 }),
+  ];
+  const before = plans("5".repeat(64));
+  const after = plans("6".repeat(64));
+  assert.deepEqual(after.flatMap((spec, i) => JSON.stringify(spec) === JSON.stringify(before[i]) ? [] : [spec.output.path]),
+    ["lod1.glb", "lod2.glb"]);
+  for (const spec of after.slice(3, 5)) {
+    assert.deepEqual(spec.inputs.woodTubes, { path: "tree_wood_tubes.py", sha256: "6".repeat(64) });
+  }
 });
 
 test("growth settings preserve species differences and affect only simulated recipe inputs", async () => {
