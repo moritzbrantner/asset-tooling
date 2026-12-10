@@ -6,13 +6,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { resolveAssetObject, storeAssetObject } from "../../../src/asset-store.js";
 import { packSettlementRelease } from "../../../src/settlement-release-packing.js";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
+import { verifyAsset } from "../../../src/core.js";
+import { sha256Bytes } from "../../../src/hash.js";
 import {
   SETTLEMENT_CLIPS, SETTLEMENT_DESCRIPTOR_ATTACHMENT, SETTLEMENT_DESCRIPTOR_SCHEMA, SETTLEMENT_FAMILY, SETTLEMENT_PROPS, SETTLEMENT_RELEASE, SETTLEMENT_TRIANGLE_BUDGET,
   buildSelectedSettlementProp, buildSettlementProps, createSettlementAssetSpec, settlementKey,
@@ -21,6 +23,12 @@ import {
 type Box = { min: number[]; max: number[] };
 const overlaps = (a: Box, b: Box, epsilon = 1e-6) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - epsilon && b.min[k]! < a.max[k]! - epsilon);
 const schemaUrl = new URL("../../../schemas/settlement-props-descriptor-v1.schema.json", import.meta.url);
+
+function selectedCli(...args: string[]) {
+  return Bun.spawnSync([process.execPath, "scripts/build-settlement-props.ts", ...args], {
+    cwd: path.join(import.meta.dir, "../../.."), stdout: "pipe", stderr: "pipe",
+  });
+}
 
 /** The subset of JSON Schema the descriptor schema uses: const, enum, type, required, additionalProperties, items, $ref. */
 function conforms(schema: any, value: any, root: any, at = "$"): string[] {
@@ -80,7 +88,107 @@ test("selected props reject a bad crop seed or a stale replay before Blender run
     await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "haystack", cropSeed: 42 }), /vegetable bed/);
     await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "vegetable-bed", cropSeed: -1 }), /unsigned/);
     await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "vegetable-bed", replay: { prop: "haystack" } }), /replay differs/);
+    const invalid = selectedCli("--prop", "square", "--out", outDir);
+    assert.equal(invalid.exitCode, 1);
+    assert.match(invalid.stderr.toString(), /Unknown settlement prop: square/);
+    assert.equal(invalid.stdout.byteLength, 0);
     assert.deepEqual(await readdir(outDir), []);
+  } finally { await rm(outDir, { recursive: true, force: true }); }
+});
+
+test("the producer lists every stand-alone prop with only its real parameter schema", () => {
+  const result = selectedCli("catalog");
+  assert.equal(result.exitCode, 0, result.stderr.toString());
+  const catalog = JSON.parse(result.stdout.toString());
+  assert.equal(catalog.schema, "settlement-prop-catalog-v1");
+  assert.deepEqual(catalog.assets.map(({ id }: { id: string }) => id), [...SETTLEMENT_PROPS]);
+  for (const asset of catalog.assets) {
+    assert.equal(asset.family, SETTLEMENT_FAMILY[asset.id as keyof typeof SETTLEMENT_FAMILY]);
+    assert.equal(asset.key, `settlement.props.${asset.id}`);
+    assert.deepEqual(asset.parameterSchema, {
+      type: "object", additionalProperties: false,
+      properties: asset.id === "vegetable-bed" ? { cropSeed: { type: "integer", minimum: 0, maximum: 4294967295, default: 1402 } } : {},
+    });
+  }
+});
+
+test("selected prop CLI exports verified models and replays one prop independently", {
+  skip: !process.env.ASSET_TOOLING_BLENDER, timeout: 240_000,
+}, async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "settlement-selected-"));
+  const build = (...args: string[]) => {
+    const result = selectedCli(...args);
+    assert.equal(result.exitCode, 0, result.stderr.toString());
+    return JSON.parse(result.stdout.toString());
+  };
+  try {
+    for (const prop of ["crate", "bed", "bench", "footbridge", "vegetable-bed"] as const) {
+      const workspace = path.join(outDir, prop);
+      const selected = build("--prop", prop, "--out", workspace);
+      assert.equal(selected.generation.executed, 1);
+      assert.equal(selected.generation.reused, 0);
+      const bytes = await readFile(selected.model.path);
+      const document = await new NodeIO().readBinary(bytes);
+      assert.equal(sha256Bytes(bytes), selected.model.sha256);
+      assert.equal(bytes.byteLength, selected.model.byteLength);
+      assert.ok(document.getRoot().listTextures().length > 0);
+      assert.ok(document.getRoot().listTextures().every((texture) => texture.getMimeType() === "image/png"));
+      assert.deepEqual(document.getRoot().listMaterials().map((material) => material.getName()).sort(), selected.model.materials);
+      for (const file of ["recipe", "descriptor", "lineage", "receipt"] as const) {
+        const content = await readFile(selected[file]);
+        assert.deepEqual(selected.artifacts[file], { sha256: sha256Bytes(content), byteLength: content.byteLength });
+      }
+      const receipt = JSON.parse(await readFile(selected.receipt, "utf8"));
+      const lineage = JSON.parse(await readFile(selected.lineage, "utf8"));
+      const descriptor = JSON.parse(await readFile(selected.descriptor, "utf8"));
+      assert.equal(receipt.assetId, settlementKey(prop));
+      assert.equal(lineage.prop.sha256, selected.model.sha256);
+      assert.equal(receipt.output.sha256, lineage.prop.metadata.sourceSha256);
+      assert.equal(receipt.inputs.script.sha256, lineage.recipe.source.sha256);
+      assert.equal(receipt.inputs.outpost.sha256, lineage.recipe.source.outpost.sha256);
+      assert.equal(receipt.inputs.common.sha256, lineage.recipe.source.common.sha256);
+      assert.equal(receipt.parameters.blenderVersion, selected.blenderVersion);
+      assert.equal(descriptor.triangles, selected.model.triangles);
+      assert.equal(descriptor.key, settlementKey(prop));
+      const tar = await readFile(selected.tar);
+      assert.equal(tar.byteLength, selected.tarByteLength);
+      const { manifest } = await verifyAssetBundleTar(tar, { sha256: selected.tarSha256, ref: selected.exportRef });
+      assert.equal(manifest.assets.length, 1);
+      assert.equal(manifest.assets[0]!.key, settlementKey(prop));
+      assert.equal(manifest.assets[0]!.observations.triangles, selected.model.triangles);
+      assert.ok(manifest.assets[0]!.resources.some((resource) => resource.mediaType === "image/ktx2"));
+
+      if (prop === "vegetable-bed") {
+        const clean = build("--recipe", selected.recipe, "--out", path.join(outDir, "replay"));
+        assert.equal(clean.generation.executed, 1);
+        assert.deepEqual(await readFile(clean.model.path), bytes);
+        assert.deepEqual(await readFile(clean.tar), tar);
+        assert.deepEqual(await readFile(clean.receipt), await readFile(selected.receipt));
+        const spec = path.join(path.dirname(clean.receipt), "asset.json");
+        assert.equal((await verifyAsset(spec)).status, "exact");
+        const rawGlb = path.join(path.dirname(clean.receipt), receipt.output.path);
+        await writeFile(rawGlb, Buffer.from("corrupt"));
+        const verifyCorrupt = await verifyAsset(spec);
+        assert.equal(verifyCorrupt.status, "drift");
+        assert.equal(verifyCorrupt.checks?.acceptedOutputMatchesReceipt, false);
+
+        const changed = build("--prop", prop, "--crop-seed", "81", "--out", workspace);
+        assert.equal(changed.generation.executed, 1);
+        assert.notEqual(changed.model.sha256, selected.model.sha256);
+        const repeated = build("--recipe", changed.recipe, "--out", workspace);
+        assert.equal(repeated.generation.reused, 1);
+        assert.equal(repeated.tarSha256, changed.tarSha256);
+        const original = build("--recipe", clean.recipe, "--out", workspace);
+        assert.equal(original.generation.reused, 1);
+        assert.equal(original.tarSha256, selected.tarSha256);
+        const corruptRecipe = { ...lineage.recipe, source: { ...lineage.recipe.source, sha256: "0".repeat(64) } };
+        const corruptPath = path.join(outDir, "corrupt.json");
+        await writeFile(corruptPath, JSON.stringify(corruptRecipe));
+        const rejected = selectedCli("--recipe", corruptPath, "--out", workspace);
+        assert.equal(rejected.exitCode, 1);
+        assert.match(rejected.stderr.toString(), /replay differs/);
+      }
+    }
   } finally { await rm(outDir, { recursive: true, force: true }); }
 });
 

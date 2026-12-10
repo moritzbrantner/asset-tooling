@@ -7,16 +7,18 @@
 // with bounds measured on the imported GLBs. <directory> becomes the object-store root; the bundle is exported
 // to <directory>/bundle and packed to <directory>/settlement.props.tar.
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { Document } from "@gltf-transform/core";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
-import { storeAssetObject } from "../src/asset-store.js";
+import { assetObjectPortablePath, storeAssetObject } from "../src/asset-store.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
+import { sha256Bytes } from "../src/hash.js";
 import { packSettlementRelease } from "../src/settlement-release-packing.js";
-import { buildKitPart, byKey, exportKitBundle, ktx2Assets, kitEntry, runKitCli, takeKitRecipePath, type KitPart } from "../src/kit-bundle.js";
+import { buildKitPart, byKey, exportKitBundle, ktx2Assets, kitEntry, runKitCli, takeKitRecipePath } from "../src/kit-bundle.js";
 
 export const SETTLEMENT_PROPS = [
   "stall", "cart", "crate", "barrel", "signpost", "lantern-post", "bench", "fence", "planter", "firewood", "footbridge",
@@ -102,8 +104,22 @@ export const SETTLEMENT_CLIPS: Partial<Record<SettlementProp, Record<string, num
 };
 /** Recipe observations copied into the descriptor when a prop declares them. */
 const EXTRAS = ["stackTop", "sign", "light", "seat", "module"] as const;
+const CROP_SEED = { type: "integer", minimum: 0, maximum: 0xffffffff, default: 1402 } as const;
 
 export const settlementKey = (prop: SettlementProp) => `${SETTLEMENT_KEY_PREFIX}.${prop}`;
+
+export function settlementPropCatalog() {
+  return {
+    schema: "settlement-prop-catalog-v1",
+    assets: SETTLEMENT_PROPS.map((id) => ({
+      id, key: settlementKey(id), label: id.replaceAll("-", " ").replace(/\b[a-z]/g, (letter) => letter.toUpperCase()),
+      family: SETTLEMENT_FAMILY[id], triangleBudget: SETTLEMENT_TRIANGLE_BUDGET[id],
+      parameterSchema: {
+        type: "object", properties: id === "vegetable-bed" ? { cropSeed: CROP_SEED } : {}, additionalProperties: false,
+      },
+    })),
+  };
+}
 
 export function createSettlementAssetSpec({ prop, scriptSha256, outpostSha256, commonSha256, blenderVersion, cropSeed }: { cropSeed?: number; prop: SettlementProp; scriptSha256: string; outpostSha256: string; commonSha256: string; blenderVersion: string }) {
   return blenderScriptSpec({
@@ -113,7 +129,7 @@ export function createSettlementAssetSpec({ prop, scriptSha256, outpostSha256, c
   });
 }
 
-type Built = KitPart & { prop: SettlementProp };
+type Built = Awaited<ReturnType<typeof buildKitPart>> & { prop: SettlementProp };
 
 async function buildSettlementParts(root: string, parts: readonly SettlementProp[], log: (line: string) => void,
   cropSeed?: number, replay?: unknown) {
@@ -141,21 +157,49 @@ function settlementDescriptor(part: Built) {
     fields: { family: SETTLEMENT_FAMILY[part.prop], parentName: `settlement.${part.prop}` }, extras: EXTRAS, ...part });
 }
 
-export async function buildSelectedSettlementProp({ outDir, prop, cropSeed = prop === "vegetable-bed" ? 1402 : undefined,
+export async function buildSelectedSettlementProp({ outDir, prop, cropSeed = prop === "vegetable-bed" ? CROP_SEED.default : undefined,
   log = () => {}, replay }: { outDir: string; prop: SettlementProp; cropSeed?: number; log?: (line: string) => void; replay?: unknown }) {
   if (!SETTLEMENT_PROPS.includes(prop)) throw new Error("Unknown settlement prop");
-  if (cropSeed !== undefined && (prop !== "vegetable-bed" || !Number.isSafeInteger(cropSeed) || cropSeed < 0 || cropSeed > 0xffffffff)) {
+  if (cropSeed !== undefined && (prop !== "vegetable-bed" || !Number.isSafeInteger(cropSeed) || cropSeed < CROP_SEED.minimum || cropSeed > CROP_SEED.maximum)) {
     throw new Error("Crop seed requires a vegetable bed and an unsigned 32-bit integer");
   }
   const root = path.resolve(outDir);
   const { built, selection } = await buildSettlementParts(root, [prop], log, cropSeed, replay);
+  const part = built[0]!;
   const key = settlementKey(prop);
   const packed = await exportKitBundle(root, { tarName: key + ".tar", log, invocation: {
     parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: [{ key, variant: SETTLEMENT_VARIANT }] },
-    inputs: { assets: await ktx2Assets(root, "settlement-props", built.map(part => part.asset)) },
+    inputs: { assets: await ktx2Assets(root, "settlement-props", [part.asset]) },
   } });
-  await writeFile(path.join(root, "recipe.json"), JSON.stringify(selection, null, 2) + "\n");
-  return { ...packed, descriptor: settlementDescriptor(built[0]!), lineage: { recipe: selection, prop: built[0]!.asset } };
+  const recipe = path.join(root, "recipe.json");
+  await writeFile(recipe, JSON.stringify(selection, null, 2) + "\n");
+  const descriptor = settlementDescriptor(part);
+  return {
+    ...packed, descriptor, lineage: { recipe: selection, prop: part.asset },
+    recipe, receipt: part.generation.receiptPath,
+    model: {
+      path: path.join(root, assetObjectPortablePath(part.asset)), sha256: part.asset.sha256, byteLength: part.asset.byteLength,
+      triangles: descriptor.triangles,
+      materials: part.document.getRoot().listMaterials().map((material) => material.getName()).sort(),
+    },
+    generation: {
+      executed: Number(part.generation.cache.status === "miss"), reused: Number(part.generation.cache.status === "hit"),
+      cacheKey: part.generation.cache.key,
+    },
+    blenderVersion: selection.source.blenderVersion,
+  };
+}
+
+async function selectedPropSummary(result: Awaited<ReturnType<typeof buildSelectedSettlementProp>>) {
+  const root = path.dirname(result.tar);
+  const { recipe, receipt, model, generation, blenderVersion } = result;
+  const files = { recipe, receipt, descriptor: path.join(root, "descriptor.json"), lineage: path.join(root, "lineage.json") };
+  const artifacts = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([name, file]) => {
+    const bytes = await readFile(file);
+    return [name, { sha256: sha256Bytes(bytes), byteLength: bytes.byteLength }];
+  })));
+  const git = spawnSync("git", ["rev-parse", "HEAD"], { cwd: path.resolve(import.meta.dir, ".."), encoding: "utf8" });
+  return { ...files, artifacts, model, generation, blenderVersion, producerRevision: git.status === 0 ? git.stdout.trim() || null : null };
 }
 
 export async function buildSettlementProps({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
@@ -193,6 +237,10 @@ export async function buildSettlementProps({ outDir, log = () => {} }: { outDir:
 }
 
 if (import.meta.main) {
+  if (process.argv.length === 3 && process.argv[2] === "catalog") {
+    console.log(JSON.stringify(settlementPropCatalog(), null, 2));
+    process.exit(0);
+  }
   const recipePath = takeKitRecipePath(process.argv);
   const replay = recipePath ? JSON.parse(await readFile(recipePath, "utf8")) : undefined;
   const selected = takeKitRecipePath(process.argv, "--prop") ?? replay?.prop;
@@ -202,7 +250,12 @@ if (import.meta.main) {
   const prop = SETTLEMENT_PROPS.find(candidate => candidate === selected);
   if (selected !== undefined && !prop) throw new Error("Unknown settlement prop: " + selected);
   if (!prop && (recipePath || rawSeed !== undefined)) throw new Error("Choose a prop for a seeded or replayed build");
-  await runKitCli("scripts/build-settlement-props.ts", "settlement",
-    prop ? options => buildSelectedSettlementProp({ ...options, prop, cropSeed, replay }) : buildSettlementProps,
-    { descriptorFile: true, recipe: true, extraUsage: " [--prop <name>] [--crop-seed <integer>]" });
+  const script = "scripts/build-settlement-props.ts";
+  const options = { descriptorFile: true, recipe: true, extraUsage: " [--prop <name>] [--crop-seed <integer>] | catalog" };
+  if (prop) {
+    await runKitCli(script, "settlement", options => buildSelectedSettlementProp({ ...options, prop, cropSeed, replay }),
+      { ...options, summary: selectedPropSummary });
+  } else {
+    await runKitCli(script, "settlement", buildSettlementProps, options);
+  }
 }
