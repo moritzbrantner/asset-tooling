@@ -195,13 +195,35 @@ def far_geometry(plan, collection):
     main_plan = {**plan, "items": [item for item in plan["items"] if not item.get("attachment")]}
     placed = place(main_plan, collection, lambda part, t, yaw: undressed(part, collection, t, yaw)[0])
     baked_faces, roof_faces = k("impostor_shape")(PLAN_FRAME, placed)
+    if plan.get("porch") or plan.get("entry"):
+        # Recover the triangle budget from small main-roof fascia/soffits.
+        omitted = {3, 4, 8, 9}
+        if plan.get("porch") and plan.get("entry"):
+            # Keep the combined shape within 32 triangles. Two far chimney
+            # faces are less visible than the recess and porch roof silhouette.
+            omitted.update((10, 11))
+        baked_faces = [face for i, face in enumerate(baked_faces) if i not in omitted]
+    if plan.get("entry"):
+        entry = plan["entry"]
+        front = entry["facadeZ"]
+        width = plan["footprint"]["width"] / 2
+        # Replace the solid facade by the recessed wall and its returns. The
+        # far impostor is a block, so the doorway itself remains a baked face.
+        baked_faces = [face for face in baked_faces if not (
+            len(face) == 4 and all(abs(point[2] - front) < 1e-5 for point in face)
+            and min(point[1] for point in face) < 0.01 and max(point[1] for point in face) > 3.59)]
+        orient = k("oriented")
+        for left, right, z in ((-width, entry["left"], front),
+                               (entry["right"], width, front),
+                               (entry["left"], entry["right"], front - 1)):
+            if right - left > 1e-6:
+                baked_faces.append(orient([(left, 0, z), (right, 0, z), (right, 3.6, z), (left, 3.6, z)], (0, 0, 1)))
+        for x, sign in ((entry["left"], 1), (entry["right"], -1)):
+            baked_faces.append(orient([(x, 0, front - 1), (x, 0, front), (x, 3.6, front), (x, 3.6, front - 1)], (sign, 0, 0)))
     if plan.get("porch"):
         # Preserve the second roof and its two posts in the distant silhouette.
         # The main block generator assumes one roof, so the porch is appended
         # separately instead of inflating the main roof's bounds.
-        # Spend the existing 32-triangle budget on the new silhouette: the
-        # four small main-roof fascia/soffit faces are negligible at this LOD.
-        baked_faces = [face for i, face in enumerate(baked_faces) if i not in (3, 4, 8, 9)]
         porch = plan["porch"]
         x0, z0, x1, z1 = porch["bounds"]
         mid = (z0 + z1) / 2
@@ -211,7 +233,9 @@ def far_geometry(plan, collection):
             points = [(x0, ridge, mid), (x1, ridge, mid), (x1, eave, edge), (x0, eave, edge)]
             ordered = orient(points, (0, 1, sign * 0.5))
             roof_faces.append((ordered, [(x, abs(z - mid)) for x, _, z in ordered]))
-        for x, y, z in porch["supports"]:
+        # In a combined recess/porch, retain the two roof slopes within the
+        # same budget and omit the narrow porch-post cards at the farthest LOD.
+        for x, y, z in ([] if plan.get("entry") else porch["supports"]):
             # A single front-facing card represents each narrow post at the
             # farthest LOD; real geometry remains in the nearer levels.
             half = 0.21

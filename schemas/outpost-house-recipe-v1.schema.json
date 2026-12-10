@@ -67,7 +67,7 @@
       "type": "object",
       "required": ["key", "label", "help", "component", "kind", "default"],
       "properties": {
-        "key": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+)?$" },
+        "key": { "type": "string", "pattern": "^(?:entryProfile|[a-z]+(?:\\.[a-z]+)?)$" },
         "label": { "type": "string" },
         "help": { "type": "string" },
         "component": { "$ref": "#/$defs/component" },

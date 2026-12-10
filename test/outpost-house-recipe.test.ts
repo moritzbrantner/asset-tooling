@@ -107,7 +107,7 @@ test("the manifest declares every parameter with its owner, the seed groups and 
   const owners = Object.fromEntries(listing.parameters.map((spec) => [spec.key, spec.component]));
   assert.deepEqual(Object.keys(owners).filter((key) => owners[key] === "materials").sort(), ["palette.planks", "palette.plaster", "palette.timber", "roof", "wear"]);
   assert.deepEqual(Object.keys(owners).filter((key) => owners[key] === "plan").sort(),
-    ["attachment", "chimney", "doorway", "elevations.back", "elevations.front", "elevations.left", "elevations.right", "length", "partition", "roofline", "span"]);
+    ["attachment", "chimney", "doorway", "elevations.back", "elevations.front", "elevations.left", "elevations.right", "entryProfile", "length", "partition", "roofline", "span"]);
   assert.deepEqual(listing.seedGroups.map((group) => [group.id, group.components]), [["layout", ["plan"]]]);
   assert.deepEqual(Object.keys(listing.variants).sort(), ["gable-house", "hall-house", "long-house"]);
   for (const spec of listing.parameters) assert.ok(spec.help.length > 20 && spec.label.length > 2, spec.key);
@@ -322,5 +322,56 @@ test("side porch is a supported lower 2 m projection with an open approach", () 
     const roofIndex = attached.items.indexOf(roof!);
     const projected = houseCollisionProxies(attached, proxies).find((proxy) => proxy.item === roofIndex)!;
     assert.deepEqual(projected.size, [2, 1, 3]);
+  }
+});
+
+test("recessed doorway shifts the leaf and adds supported return walls, including corner bays", () => {
+  for (const variant of ["long-house", "gable-house", "hall-house"]) {
+    for (const withPorch of [false, true]) {
+      const set = { doorway: "leaf", ...(withPorch ? { attachment: "side-porch" } : {}) };
+      const flush = plan({ variant, set });
+      const recessed = plan({ variant, set: { ...set, entryProfile: "recessed" } });
+      assert.deepEqual(recessed, plan({ variant, set: { ...set, entryProfile: "recessed" } }));
+      const entry = recessed.entry!;
+      assert.equal(entry.depth, 1);
+      assert.equal(entry.threshold[2], entry.facadeZ - 1);
+      assert.deepEqual(recessed.steps[0]!.translation, entry.threshold);
+      for (const key of ["outpost.kit.wall-door", "outpost.kit.door"]) {
+        const before = flush.items.find((item) => item.key === key)!;
+        const after = recessed.items.find((item) => item.key === key)!;
+        assert.equal(after.translation[2], before.translation[2]! - 1);
+      }
+      const half = recessed.footprint.width / 2;
+      const count = Number(Math.abs(entry.left) < half) + Number(Math.abs(entry.right) < half);
+      assert.equal(recessed.items.filter((item) => item.entry === "recess" && item.key.endsWith("wall-half")).length, count);
+      assert.equal(recessed.foundations.filter((item) => item.entry === "recess" && Math.abs(item.translation[2]! - (entry.facadeZ - .5)) < 1e-6).length, count);
+      assert.ok(recessed.footprint.outline!.some(([x, z]) => x === entry.left && z === entry.facadeZ - 1));
+      assert.deepEqual(recessed.items.filter((item) => item.key.includes("roof")), flush.items.filter((item) => item.key.includes("roof")));
+    }
+  }
+  const corner = plan({ set: { entryProfile: "recessed", "elevations.front": ["wall-door", "wall", "wall", "wall"] } });
+  assert.equal(corner.entry!.left, -corner.footprint.width / 2);
+  assert.equal(corner.items.filter((item) => item.entry === "recess" && item.key.endsWith("wall-half")).length, 1);
+});
+
+test("recess preserves distant footings and rejects side openings or partitions at the inset", () => {
+  const front = ["wall-door", "wall", "wall", "wall"];
+  const solidSide = ["wall-window", "wall", "wall"];
+  const set = { "elevations.front": front, "elevations.left": solidSide, chimney: "right" };
+  const flush = plan({ set });
+  const inset = plan({ set: { ...set, entryProfile: "recessed" } });
+  for (const footing of flush.foundations) {
+    if (footing.translation[2] === inset.entry!.facadeZ && footing.yawDegrees === 0
+        && footing.translation[0]! - 1 >= inset.entry!.right) {
+      assert.ok(inset.foundations.some((actual) => canonicalJson(actual) === canonicalJson(footing)));
+    }
+  }
+  assert.throws(() => plan({ set: { ...set, entryProfile: "recessed", "elevations.left": ["wall", "wall", "wall-window"] } }), /side window or hearth/);
+  assert.throws(() => plan({ variant: "hall-house", set: { entryProfile: "recessed", partition: 1,
+    "elevations.front": ["wall", "wall", "wall-door", "wall", "wall"],
+    "elevations.back": ["wall", "wall", "wall", "wall", "wall"] } }), /partition intersects/);
+  for (let seed = 0; seed < 30; seed++) {
+    const item = plan({ seeds: { layout: seed }, set: { entryProfile: "recessed" } });
+    assert.ok(item.entry!.left > -item.footprint.width / 2 && item.entry!.right < item.footprint.width / 2);
   }
 });

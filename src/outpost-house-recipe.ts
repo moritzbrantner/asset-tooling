@@ -140,7 +140,7 @@ function checkSpec(value: unknown, at: string): HouseParamSpec {
   else if (kind === "colour") exactKeys(value, base, [], at);
   else if (kind === "elevation") exactKeys(value, [...base, "modules", "maxWindows"], [], at);
   else throw new ManifestError(`${at}.kind`, "must be number, choice, colour or elevation");
-  if (typeof value.key !== "string" || !/^[a-z]+(?:\.[a-z]+)?$/.test(value.key)) throw new ManifestError(`${at}.key`, "must be a lowercase key, at most one dot");
+  if (typeof value.key !== "string" || !/^(?:entryProfile|[a-z]+(?:\.[a-z]+)?)$/.test(value.key)) throw new ManifestError(`${at}.key`, "must be a lowercase key, at most one dot");
   text(value.label, `${at}.label`);
   text(value.help, `${at}.help`);
   if (!(HOUSE_PARAMETER_OWNERS as readonly unknown[]).includes(value.component)) throw new ManifestError(`${at}.component`, `must be one of ${HOUSE_PARAMETER_OWNERS.join(", ")}`);
@@ -226,7 +226,7 @@ function checkSeed(value: unknown, at: string) {
 }
 
 /** The keys the plan and the materials read: the recipe's contract with the manifest. */
-const PLAN_KEYS = ["attachment", "roofline", "length", "span", "elevations.front", "elevations.back", "elevations.left", "elevations.right", "chimney", "doorway", "partition"] as const;
+const PLAN_KEYS = ["attachment", "entryProfile", "roofline", "length", "span", "elevations.front", "elevations.back", "elevations.left", "elevations.right", "chimney", "doorway", "partition"] as const;
 const MATERIAL_KEYS = ["roof", "wear", "palette.plaster", "palette.timber", "palette.planks"] as const;
 export const SEED_GROUPS = ["layout"] as const;
 export type HouseSeedGroupId = (typeof SEED_GROUPS)[number];
@@ -301,14 +301,15 @@ export function outpostHouseMaterials(manifest: OutpostHouseManifest, resolved: 
 
 // ---------------------------------------------------------------------------------------------------- the plan
 
-export type PlanItem = { key: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch" };
-export type PlanFooting = { module: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch" };
+export type PlanItem = { key: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch"; entry?: "recess" };
+export type PlanFooting = { module: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch"; entry?: "recess" };
 export interface OutpostHousePlan {
   schema: typeof OUTPOST_HOUSE_PLAN_SCHEMA;
   family: typeof OUTPOST_HOUSE_FAMILY;
   version: number;
   roofline: HouseRoofline;
   footprint: { width: number; depth: number; outline?: number[][] };
+  entry?: { depth: number; left: number; right: number; facadeZ: number; threshold: number[]; outerThreshold: number[] };
   porch?: { side: "left" | "right"; bounds: [number, number, number, number]; eaveHeight: number; ridgeHeight: number; supports: number[][] };
   /** The ridge frame the kit's compositions use: length along the ridge, span, the building's yaw. */
   frame: { length: number; span: number; yaw: number };
@@ -480,7 +481,11 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
     const value = p[`elevations.${side}`] as Elevation;
     if (Array.isArray(value)) { elevations[side] = [...value]; continue; }
     if (value.door && side !== "front") throw new Error(`only the front has the door, not the ${side}`);
-    const candidates = elevationCandidates(run(side), value.windows, !!value.door, side === chimney);
+    let candidates = elevationCandidates(run(side), value.windows, !!value.door, side === chimney);
+    if (side === "front" && p.entryProfile === "recessed") {
+      // Prefer an internal bay, leaving a complete end wall on both sides.
+      candidates = candidates.filter((modules) => modules[0] !== "wall-door" && modules.at(-1) !== "wall-door");
+    }
     if (!candidates.length) throw new Error(`the ${side} wall (${run(side)} m) cannot hold ${value.windows} windows${value.door ? " and the door" : ""}${side === chimney ? " clear of the chimney" : ""}`);
     const seed = componentSeed({ recipe: OUTPOST_HOUSE_FAMILY, version: manifest.version, group: "layout", seed: resolved.seeds.layout, component: "plan", stream: side });
     elevations[side] = candidates[seed % candidates.length]!;
@@ -515,6 +520,66 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
   });
   const frame = { length, span, yaw: buildingYaw };
   const { foundations, steps } = ridgeFootings(frame, items);
+  let entry: OutpostHousePlan["entry"];
+  if (p.entryProfile === "recessed") {
+    // All plans are already in the entrance-facing (+Z) frame here.
+    const door = items.find((item) => item.key === "outpost.kit.wall-door")!;
+    const facadeZ = door.translation[2]!, centre = door.translation[0]!;
+    const left = centre - 1, right = centre + 1;
+    const frontWidth = roofline === "eaves-front" ? length : span;
+    for (const x of [left, right]) {
+      if (Math.abs(Math.abs(x) - frontWidth / 2) > 1e-6) continue;
+      for (const item of items) {
+        const isOpening = item.key === "outpost.kit.wall-window" || item.key === "outpost.kit.wall-hearth";
+        const halfLength = item.key === "outpost.kit.wall-hearth" ? 1.5 : 1;
+        if (isOpening && Math.abs(item.translation[0]! - x) < 1e-6
+            && item.translation[2]! + halfLength > facadeZ - 1 + 1e-6) {
+          throw new Error("a corner recess intersects a side window or hearth: move the front door or use a solid side bay");
+        }
+      }
+    }
+    const partitionItem = items.find((item) => item.key === "outpost.kit.partition-door");
+    if (partitionItem && partitionItem.translation[0]! >= left - 1e-6 && partitionItem.translation[0]! <= right + 1e-6) {
+      throw new Error("the interior partition intersects the recessed entrance: move the partition or front door");
+    }
+    for (const item of items) {
+      if (item === door || item.key === "outpost.kit.door") {
+        item.translation[2] = r6(item.translation[2]! - 1);
+        item.entry = "recess";
+      }
+    }
+    // At an end bay the existing side wall closes the recess; duplicating it
+    // would leave coincident geometry and z-fighting.
+    for (const [x, yaw] of [[left, 90], [right, -90]] as const) {
+      if (Math.abs(Math.abs(x) - frontWidth / 2) < 1e-6) continue;
+      items.push({ key: "outpost.kit.wall-half", translation: [x, 0, facadeZ - 0.5], yawDegrees: yaw, entry: "recess" });
+    }
+    // Keep disjoint front footings in their original order and split only a
+    // two-metre footing partially covered by the removed doorway bay.
+    for (let i = foundations.length - 1; i >= 0; i--) {
+      const footing = foundations[i]!;
+      if (Math.abs(footing.translation[2]! - facadeZ) > 1e-6 || Math.abs(footing.yawDegrees) > 1e-6
+          || !["foundation", "foundation-half"].includes(footing.module)) continue;
+      const half = footing.module === "foundation" ? 1 : 0.5;
+      const start = footing.translation[0]! - half, end = footing.translation[0]! + half;
+      if (end <= left + 1e-6 || start >= right - 1e-6) continue;
+      const remainder: PlanFooting[] = [];
+      for (const [a, b] of [[start, Math.min(end, left)], [Math.max(start, right), end]]) {
+        if (b! - a! > 1e-6) {
+          if (Math.abs(b! - a! - 1) > 1e-6) throw new Error("recess does not align with the footing grid");
+          remainder.push({ module: "foundation-half", translation: [r6((a! + b!) / 2), 0, facadeZ], yawDegrees: 0, entry: "recess" });
+        }
+      }
+      foundations.splice(i, 1, ...remainder);
+    }
+    foundations.push({ module: "foundation", translation: [centre, 0, facadeZ - 1], yawDegrees: 0, entry: "recess" });
+    for (const [x, yaw] of [[left, 90], [right, -90]] as const) {
+      if (Math.abs(Math.abs(x) - frontWidth / 2) < 1e-6) continue;
+      foundations.push({ module: "foundation-half", translation: [x, 0, facadeZ - 0.5], yawDegrees: yaw, entry: "recess" });
+    }
+    steps[0]!.translation = [...door.translation];
+    entry = { depth: 1, left, right, facadeZ, threshold: [...door.translation], outerThreshold: [centre, 0, facadeZ] };
+  }
   const footprint: OutpostHousePlan["footprint"] = roofline === "eaves-front"
     ? { width: length, depth: span } : { width: span, depth: length };
   let porch: OutpostHousePlan["porch"];
@@ -545,10 +610,27 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
     footprint.outline = sign > 0 ? sideOutline : sideOutline.map(([x, z]) => [-x!, z!]).reverse();
     porch = { side, bounds: [sign > 0 ? wall : -end, z0, sign > 0 ? end : -wall, z1], eaveHeight: 3.1, ridgeHeight: 3.58, supports };
   }
+  if (entry) {
+    const w = footprint.width / 2, d = footprint.depth / 2;
+    const outline = footprint.outline ?? [[-w, -d], [w, -d], [w, d], [-w, d]];
+    const out: number[][] = [];
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i]!, b = outline[(i + 1) % outline.length]!;
+      out.push(a);
+      if (Math.abs(a[1]! - d) < 1e-6 && Math.abs(b[1]! - d) < 1e-6
+          && a[0]! >= entry.right && b[0]! <= entry.left) {
+        out.push([entry.right, d], [entry.right, d - 1], [entry.left, d - 1], [entry.left, d]);
+      }
+    }
+    footprint.outline = out.filter((point, index) => {
+      const previous = out[(index + out.length - 1) % out.length]!;
+      return point[0] !== previous[0] || point[1] !== previous[1];
+    });
+  }
   return {
     schema: OUTPOST_HOUSE_PLAN_SCHEMA, family: OUTPOST_HOUSE_FAMILY, version: manifest.version, roofline,
     footprint, ...(porch ? { porch } : {}),
-    frame, elevations, chimney, doorway, partition, items, foundations, steps,
+    frame, elevations, chimney, doorway, partition, ...(entry ? { entry } : {}), items, foundations, steps,
     parts: [...new Set(items.map((item) => item.key.slice("outpost.kit.".length)))].sort(),
   };
 }
