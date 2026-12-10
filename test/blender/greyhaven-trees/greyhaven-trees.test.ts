@@ -5,6 +5,7 @@
 // hydrated Quaternius bark and its normal map (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -60,6 +61,14 @@ test("growth settings preserve species differences and affect only simulated rec
   assert.throws(() => applyTreeGrowthSettings(manifest, { seedOffset: -6000 }), /must be an integer seed/);
   assert.throws(() => applyTreeGrowthSettings(manifest, { branchAngleMultiplier: 2 }), /growth.angle/);
   assert.throws(() => applyTreeGrowthSettings(manifest, { seed: 2 }), /unknown tree growth setting/);
+});
+
+const blender = process.env.ASSET_TOOLING_BLENDER;
+test("coarse wood UVs stay on the bark chart for each face", { skip: !blender }, () => {
+  const check = spawnSync(blender!, ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1",
+    "--python", path.join(import.meta.dir, "wood-tube-charts.py")], { encoding: "utf8", timeout: 30_000 });
+  assert.ifError(check.error);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
 test("the recipe builds a verified kit on two atlases within its limits", {
