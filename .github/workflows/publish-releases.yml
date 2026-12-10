@@ -70,7 +70,8 @@ jobs:
     name: ${{ matrix.release }}
     needs: plan
     if: needs.plan.outputs.matrix != '[]'
-    runs-on: ubuntu-latest
+    # Match the release-consumer check, including Chromium’s system dependencies.
+    runs-on: ubuntu-24.04
     # Per release (PlanEntry.timeout): 60 minutes, more for the Ranger figures.
     timeout-minutes: ${{ matrix.timeout }}
     permissions:
