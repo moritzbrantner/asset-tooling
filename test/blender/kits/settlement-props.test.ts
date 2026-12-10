@@ -11,7 +11,7 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   SETTLEMENT_CLIPS, SETTLEMENT_DESCRIPTOR_ATTACHMENT, SETTLEMENT_DESCRIPTOR_SCHEMA, SETTLEMENT_FAMILY, SETTLEMENT_PROPS, SETTLEMENT_RELEASE, SETTLEMENT_TRIANGLE_BUDGET,
-  buildSettlementProps, createSettlementAssetSpec, settlementKey,
+  buildSelectedSettlementProp, buildSettlementProps, createSettlementAssetSpec, settlementKey,
 } from "../../../scripts/build-settlement-props.ts";
 
 type Box = { min: number[]; max: number[] };
@@ -70,6 +70,16 @@ test("the settlement-props-descriptor-v1 schema names the descriptor and its key
   assert.ok(conforms(schema, { schema: SETTLEMENT_DESCRIPTOR_SCHEMA }, schema).length > 0, "an incomplete descriptor is rejected");
 });
 
+test("selected props reject a bad crop seed or a stale replay before Blender runs", async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "settlement-replay-"));
+  try {
+    await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "haystack", cropSeed: 42 }), /vegetable bed/);
+    await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "vegetable-bed", cropSeed: -1 }), /unsigned/);
+    await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "vegetable-bed", replay: { prop: "haystack" } }), /replay differs/);
+    assert.deepEqual(await readdir(outDir), []);
+  } finally { await rm(outDir, { recursive: true, force: true }); }
+});
+
 test("the settlement recipe builds verified props within budget that share the kit textures and keep the square's walkway clear", {
   skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
@@ -88,7 +98,14 @@ test("the settlement recipe builds verified props within budget that share the k
     // Wood, stone and shingle from the Outpost kit (colour, normal and ORM each), as KTX2 and stored once.
     const textures = (await readdir(path.join(built.bundleDir, "resources"))).filter((name) => /\.(ktx2|png|jpe?g)$/.test(name));
     assert.deepEqual([...new Set(textures.map((name) => path.extname(name)))], [".ktx2"]);
-    assert.equal(textures.length, 9);
+    const resourcesOf = (entry: typeof manifest.assets[number]) =>
+      entry.resources.filter(file => file.mediaType === "image/ktx2").map(file => file.path);
+    const farmKeys = new Set([settlementKey("vegetable-bed"), settlementKey("haystack")]);
+    const shared = new Set(manifest.assets.filter(entry => !farmKeys.has(entry.key)).flatMap(resourcesOf));
+    assert.equal(shared.size, 9, "ordinary props still share the nine Outpost textures");
+    const hay = manifest.assets.find(entry => entry.key === settlementKey("haystack"))!;
+    assert.ok(resourcesOf(hay).some(file => !shared.has(file)), "the haystack carries its own directional fibre texture");
+    assert.equal(textures.length, new Set(manifest.assets.flatMap(resourcesOf)).size);
 
     for (const prop of SETTLEMENT_PROPS) {
       const a = asset[prop];

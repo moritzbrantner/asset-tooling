@@ -837,13 +837,188 @@ def build_hay_bale(part, col, root):
     return {"stackTop": h, "collisionProxies": [proxy("bale", (-hw, 0, -hd), (hw, h, hd))]}
 
 
+def hay_materials():
+    """Bake a tile of dry stems with overlapping trajectories and rounded fiber normals."""
+    if bpy.data.images.get("haystack-fiber-color") is not None:
+        return
+    np = K["np"]
+    size = 512
+    relief = np.zeros((size, size), dtype=np.float32)
+    tone = np.full((size, size), .63, dtype=np.float32)
+    for i in range(2500):
+        key = f"haystack/weave{i}"
+        x, y = (size * rnd(key, axis) for axis in ("x", "y"))
+        length = 9 + int(84 * rnd(key, "length") ** 1.4)
+        width = 1 + int(2.4 * rnd(key, "width"))
+        bend = (rnd(key, "bend") - .5) * 17
+        drift = (rnd(key, "slope") - .45) * .55
+        tx = np.arange(length)
+        center = np.rint(x + drift * tx + bend * np.sin(math.pi * tx / length)).astype(int)
+        row = (int(y) + tx) % size
+        stem = .32 + .62 * rnd(key, "tone")
+        for j in range(-width, width + 1):
+            coverage = 1 - abs(j) / (width + 1)
+            column = (center + j) % size
+            tone[row, column] = tone[row, column] * (1 - coverage) + stem * coverage
+            relief[row, column] = max(.036, stem * .12) * coverage
+    y, x = np.indices(tone.shape) * (math.tau / size)
+    tone *= .96 + .045 * np.sin(3 * x + 2 * y) + .032 * np.sin(11 * x - 5 * y)
+    color = np.stack((tone, tone * .98, tone * .91), axis=-1).clip(0, 1)
+    dx = np.roll(relief, 1, 1) - np.roll(relief, -1, 1)
+    dy = np.roll(relief, -1, 0) - np.roll(relief, 1, 0)
+    normal = np.stack((dx, dy, np.ones_like(dx)), axis=-1)
+    normal = normal / np.linalg.norm(normal, axis=-1, keepdims=True) * .5 + .5
+    albedo = K["make_image"]("haystack-fiber-color", color, True)
+    normals = K["make_image"]("haystack-fiber-normal", normal, False)
+    for material in ("hay-body-0", "hay-body-1", "hay-body-2"):
+        mat = K["material"](material)
+        nodes, links = mat.node_tree.nodes, mat.node_tree.links
+        bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+        base = nodes.new("ShaderNodeTexImage")
+        base.image = albedo
+        tint = nodes.new("ShaderNodeMix")
+        tint.data_type, tint.blend_type = "RGBA", "MULTIPLY"
+        tint.inputs["Factor"].default_value = 1
+        links.new(base.outputs["Color"], tint.inputs[6])
+        tint.inputs[7].default_value = tuple(bsdf.inputs["Base Color"].default_value)
+        links.new(tint.outputs[2], bsdf.inputs["Base Color"])
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = normals
+        nmap = nodes.new("ShaderNodeNormalMap")
+        links.new(texture.outputs["Color"], nmap.inputs["Color"])
+        links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+
+def hay_surface(y, a, lift=0.0):
+    """Sample the settled stack skin in glTF coordinates."""
+    profile = ((0, 1.04), (.14, 1.17), (.42, 1.13), (.70, 1.095), (1.01, 1.02),
+               (1.29, .91), (1.57, .74), (1.83, .54), (2.05, .34), (2.20, .17), (2.30, .015))
+    for (lo, r0), (hi, r1) in zip(profile, profile[1:]):
+        if y <= hi:
+            ratio = (y - lo) / (hi - lo)
+            radius = r0 + (r1 - r0) * ratio
+            break
+    else:
+        radius = profile[-1][1]
+    slump = y / 2.3
+    shift_x = .065 * math.sin(math.pi * slump) - .055 * slump
+    shift_z = .067 * slump * slump
+    shoulder = 1 + .057 * math.cos(2 * a + y * .92) + .032 * math.sin(5 * a - 1.8 * y)
+    ripple = .019 * math.cos(21 * a + 8.3 * y) + .016 * math.sin(9 * a - 20 * y)
+    r = radius * shoulder + ripple * min(1, radius * 2) + lift
+    return (.984 * (shift_x + r * math.cos(a)), y, .984 * (shift_z - r * math.sin(a)))
+
+
+def hay_body(b):
+    layers = (0, .12, .23, .42, .55, .70, .83, 1.01, 1.15, 1.29, 1.43, 1.57,
+              1.69, 1.83, 1.94, 2.05, 2.13, 2.20, 2.26, 2.30)
+    segments = 36
+    row_size = segments + 1
+    points = [hay_surface(y, i * math.tau / segments) for y in layers for i in range(row_size)]
+    uvs = [(8 * i / segments, 1.65 * y) for y in layers for i in range(row_size)]
+    mat = [[], [], []]
+    for row in range(len(layers) - 1):
+        for i in range(segments):
+            quad = (row * row_size + i, row * row_size + i + 1,
+                    (row + 1) * row_size + i + 1, (row + 1) * row_size + i)
+            band = math.sin(i * .37 + row * .53) + .13 * rnd("haystack/body", row, i)
+            tone = 0 if band < -.7 else 2 if band > .8 else 1
+            mat[tone].append(quad)
+    for i, polygons in enumerate(mat):
+        for face in b.faces(points, polygons, f"hay-body-{i}", f"haystack/body{i}", uvs=uvs):
+            face.smooth = True
+    b.faces(points, [tuple(reversed(range(segments))),
+                     tuple(range(len(points) - row_size, len(points) - 1))], "hay-body-1", "haystack/caps", uvs=uvs)
+
+
+def hay_tuft(b, angle, y, length, spread, drift, material, key):
+    """A low shingle of piled straw with a narrow ridge and uneven hanging tip."""
+    vertices, uv = [], []
+    for t, w, relief in ((0, .20, -.025), (.34, .71, .010), (.71, .55, .023), (1, .08, .002)):
+        center = angle + drift * t
+        for across in (-1, 0, 1):
+            azimuth = center + spread * w * across
+            height = y - t * length
+            vertices.append(hay_surface(height, azimuth, relief - .013 * abs(across)))
+            uv.append((azimuth * 8 / math.tau + .17, height * 1.65))
+    quads = [(r * 3 + c, (r + 1) * 3 + c, (r + 1) * 3 + c + 1, r * 3 + c + 1)
+             for r in range(3) for c in range(2)]
+    for face in b.faces(vertices, quads, material, key, uvs=uv):
+        face.smooth = True
+
+
+def hay_fibers(b):
+    """Follow the drape with thin raised ribbons that read as grouped straw."""
+    for i in range(460):
+        key = f"haystack/fiber{i}"
+        angle = math.tau * rnd(key, "angle")
+        y = .17 + 2.07 * rnd(key, "height")
+        length = min(y - .033, .035 + .19 * rnd(key, "length"))
+        drift = .27 * (rnd(key, "drift") - .4)
+        width = .0015 + .0045 * rnd(key, "width")
+        # Narrow ends and occasional loose tips keep the silhouette irregular.
+        points = []
+        for t, w, lift in ((0, .25, .020), (.39, 1, .023), (1, .08, .034 + .039 * rnd(key, "tip"))):
+            for side in (-1, 1):
+                points.append(hay_surface(y - t * length, angle + t * drift + side * w * width, lift))
+        shade = 0 if i % 7 == 0 else 2 if i % 3 == 0 else 1
+        b.faces(points, [(0, 2, 3, 1), (2, 4, 5, 3)], f"hay-fiber-{shade}", key)
+
+
+def hay_skirt(b):
+    """Compressed, irregular spill with stalks extending from the piled base."""
+    vertices = []
+    segments = 36
+    for ring in range(3):
+        for i in range(segments):
+            a = i * math.tau / segments
+            if ring == 0:
+                radius = 1.198 + .066 * math.sin(3 * a + .2) + .034 * math.sin(7 * a)
+                vertices.append((radius * math.cos(a), 0, -radius * math.sin(a)))
+            else:
+                rise = .038 + .033 * rnd("haystack/skirt", i) if ring == 1 else .185
+                vertices.append(hay_surface(rise, a, .065 if ring == 1 else -.035))
+    quads = [(r * segments + i, r * segments + n, (r + 1) * segments + n, (r + 1) * segments + i)
+             for r in range(2) for i in range(segments) for n in ((i + 1) % segments,)]
+    b.faces(vertices, quads[::3], "hay-body-0", "haystack/skirt-shadow")
+    b.faces(vertices, [face for i, face in enumerate(quads) if i % 3], "hay-body-1", "haystack/skirt")
+    for i in range(75):
+        key = f"haystack/spill{i}"
+        a = i * math.tau / 75 + .08 * rnd(key, "angle")
+        inner = hay_surface(.08 + .1 * rnd(key, "height"), a, .028)
+        r = 1.23 + .064 * rnd(key, "run")
+        outer = (r * math.cos(a + .07), .009 + .035 * rnd(key, "tip"), -r * math.sin(a + .07))
+        dx, dz = .008 * math.sin(a), .008 * math.cos(a)
+        b.faces([(inner[0] - dx, inner[1], inner[2] - dz), (inner[0] + dx, inner[1], inner[2] + dz),
+                 outer], [(0, 1, 2)], f"hay-fiber-{i % 3}", key)
+
+
 def build_haystack(part, col, root):
-    """A rounded field haystack about 2.3 m across, built around a pole that sticks out of the top."""
+    """A settled field haystack gathered around a weathered central pole."""
+    K["MATERIALS"].update({
+        "hay-body-0": ((.65, .49, .28), 0, 1, None),
+        "hay-body-1": ((.69, .55, .34), 0, 1, None),
+        "hay-body-2": ((.74, .61, .41), 0, 1, None),
+        "hay-fiber-0": ((.48, .41, .27), 0, .98, None),
+        "hay-fiber-1": ((.69, .59, .39), 0, .97, None),
+        "hay-fiber-2": ((.77, .67, .46), 0, .96, None),
+    })
     b = K["Builder"](f"settlement.{part}.mesh")
-    rings = [(0, 1.0), (0.35, 1.12), (0.9, 1.08), (1.4, 0.86), (1.85, 0.55), (2.15, 0.26), (2.3, 0.08), (2.33, 0)]
-    lathe(b, rings, 12, "straw", "haystack/body", jitter=0.06)
-    # A loose skirt of fallen hay around the foot.
-    lathe(b, [(0, 1.3), (0.08, 1.12)], 12, "straw", "haystack/skirt", jitter=0.08, phase=0.3)
+    hay_materials()
+    hay_body(b)
+    hay_skirt(b)
+    for row, y in enumerate((.33, .58, .87, 1.16, 1.48, 1.77, 2.03, 2.23)):
+        count = (22, 24, 24, 22, 20, 17, 12, 8)[row]
+        for i in range(count):
+            key = f"haystack/tuft{row}-{i}"
+            angle = (i + .49 * row + .45 * rnd(key, "phase")) * math.tau / count
+            top = y + .09 * (rnd(key, "height") - .5)
+            length = min(top - .05, .17 + .29 * rnd(key, "length"))
+            spread = (.25 + .20 * rnd(key, "width")) * math.tau / count
+            drift = .20 * (rnd(key, "lean") - .35)
+            mat = "hay-body-2" if rnd(key, "tone") > .64 else "hay-body-1"
+            hay_tuft(b, angle, top, length, spread, drift, mat, key)
+    hay_fibers(b)
     rod(b, (0.02, 2.0, -0.03), (0.05, 2.75, -0.08), 0.04, 6, "timber", "haystack/pole", "endgrain")
     b.finish(col, root)
     return {"collisionProxies": [proxy("haystack", (-1.12, 0, -1.12), (1.12, 2.3, 1.12))]}
