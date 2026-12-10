@@ -1,6 +1,19 @@
 """Shape the crown of the assembled tree with a shared, height-dependent deformation."""
 
 import bpy
+import numpy
+
+
+CROWN_SOCKETS = {
+    "startsAt": "Crown starts at",
+    "shiftX": "Crown shift X",
+    "shiftY": "Crown shift Y",
+    "width": "Crown width",
+}
+
+
+def crown_socket_values(shape):
+    return {CROWN_SOCKETS[key]: value for key, value in shape.items()}
 
 
 def crown_group():
@@ -76,3 +89,54 @@ def crown_group():
     output = node("NodeGroupOutput", "", (680, 240))
     connect(deform, "Geometry", output, "Geometry")
     return group
+
+
+def evaluate_crown_points(points, shape, height):
+    """Evaluate the same node group on growth positions before building bark and foliage."""
+    data = bpy.data.meshes.new("Crown samples")
+    obj = bpy.data.objects.new("Crown samples", data)
+    graph = crown_group()
+    try:
+        data.vertices.add(len(points))
+        data.vertices.foreach_set("co", numpy.asarray(points, dtype=numpy.float32).ravel())
+        data.update()
+        bpy.context.scene.collection.objects.link(obj)
+        modifier = obj.modifiers.new("Crown shape", "NODES")
+        modifier.node_group = graph
+        values = {**crown_socket_values(shape), "Reference height": height}
+        for item in graph.interface.items_tree:
+            if item.in_out == "INPUT" and item.name in values:
+                modifier.properties.inputs[item.identifier]["value"] = values[item.name]
+        obj.update_tag()
+        mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+        samples = numpy.empty(len(points) * 3, dtype=numpy.float32)
+        mesh.vertices.foreach_get("co", samples)
+        return samples.reshape((-1, 3)).astype(numpy.float64)
+    finally:
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.meshes.remove(data)
+        bpy.data.node_groups.remove(graph)
+
+
+def shape_growth(start, end, directions, buds, scars, shape, height):
+    """Move the skeleton, bud frames and old scar anchors through one crown field."""
+    # Evaluate direction vectors by central differences on the same field.
+    # Use centimetre samples to avoid cancellation at tree-scale coordinates.
+    def samples(anchors, vectors):
+        return (anchors - 0.02 * vectors, anchors + 0.02 * vectors)
+
+    scar_anchors = numpy.asarray([scar["at"] for scar in scars]).reshape((-1, 3))
+    scar_directions = numpy.asarray([scar["dir"] for scar in scars]).reshape((-1, 3))
+    groups = (start, end, *samples(end, directions), *samples(end, buds), scar_anchors,
+              *samples(scar_anchors, scar_directions))
+    points = evaluate_crown_points(numpy.concatenate(groups), shape, height)
+    start, end, direction_a, direction_b, bud_a, bud_b, scar_at, scar_a, scar_b = numpy.split(
+        points, numpy.cumsum([len(group) for group in groups[:-1]]))
+
+    def direction(a, b):
+        displacement = b - a
+        length = numpy.linalg.norm(displacement, axis=1, keepdims=True)
+        return numpy.divide(displacement, length, out=numpy.zeros_like(displacement), where=length > 0)
+
+    scars = [dict(scar, at=at, dir=axis) for scar, at, axis in zip(scars, scar_at, direction(scar_a, scar_b))]
+    return start, end, direction(direction_a, direction_b), direction(bud_a, bud_b), scars

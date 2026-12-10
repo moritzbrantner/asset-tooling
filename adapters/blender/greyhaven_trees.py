@@ -368,6 +368,8 @@ def validate(p, inputs):
                 else {"bark", "barkNormal", "lod", "species"})
     if "woodFull" in expected and p["level"] > 0:
         expected.add("woodTubes")
+    if "growth" in expected and "crown" in inputs:
+        expected.add("crown")
     if set(inputs) != expected:
         raise ValueError(f"greyhaven trees take exactly the declared inputs {', '.join(sorted(expected))}")
 
@@ -2451,6 +2453,10 @@ def simulated_spec(values, settings, seed):
              leaf=values.choice("grow.leaf", tuple(TWIGS)), shade=values.colour("grow.shade"), sun=values.colour("grow.sun"))
     spec["grow"] = g
     spec["lods"] = {1: settings.number("lod1.wood"), 2: settings.number("lod2.wood")}
+    if values.has("crown"):
+        crown = {key: values.number(f"crown.{key}") for key in ("startsAt", "shiftX", "shiftY", "width")}
+        if crown["shiftX"] or crown["shiftY"] or crown["width"] != 1.0:
+            spec["crown"] = crown
     variation = {"height": settings.pair("variation.height")}
     return spec, variation, settings.integer("seedStep")
 
@@ -2511,10 +2517,14 @@ def simulated_tree(spec, inputs):
         start = numpy.where((parent >= 0)[:, None], end[numpy.maximum(parent, 0)], start)
     end_radius = numpy.where(main >= 0, radius[numpy.maximum(main, 0)], numpy.where(state == growth["STUB"], radius * 0.8, tip))
     scars = [dict(s, at=s["at"] * factor, radius=float(remap(numpy.array([s["radius"]]))[0])) for s in raw.scars]
+    directions, buds = raw.view("dir").copy(), raw.view("budDir").copy()
+    if "crown" in spec:
+        shape_growth = inputs.load_source("crown")["shape_growth"]
+        start, end, directions, buds, scars = shape_growth(start, end, directions, buds, scars, spec["crown"], spec["height"])
     return {"growth": growth, "raw": raw, "n": raw.n, "state": state, "live": live, "parent": raw.view("parent").copy(),
             "main": main, "side": raw.view("side").copy(), "order": raw.view("order").copy(), "born": raw.view("born").copy(),
-            "start": start, "end": end, "dir": raw.view("dir").copy(),
-            "budDir": raw.view("budDir").copy(), "radius": radius, "endRadius": end_radius, "year": raw.year, "scars": scars,
+            "start": start, "end": end, "dir": directions,
+            "budDir": buds, "radius": radius, "endRadius": end_radius, "year": raw.year, "scars": scars,
             "factor": factor, "leafy": live & (state == growth["ALIVE"]) & (raw.view("born") > raw.year - FOLIAGE_SEASONS)}
 
 

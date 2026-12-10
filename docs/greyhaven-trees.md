@@ -34,7 +34,15 @@ Use **Crown shape** to lean the crown in local X and Y or narrow and widen its o
 
 Use `--piece oak|beech`, `--individual 1|2|3` and an optional `--recipe <directory>/recipe.json` to choose the growth inputs. To replay modifier values, supply `--settings <modifier.json>` with socket names and values, for example `{"Twig thickness":0.55,"Foliage density":0.72,"Leaf droop":0.23}`. Angles in this JSON are radians. The file's **Greyhaven tree recipe.json** text records the initial growth and modifier values. Later edits are saved in the modifier with the Blender project.
 
-The authoring mesh uses separate swept branches that overlap at forks. The optional GLB contains the evaluated high-resolution mesh for review. The rolling game kit build still generates fused wood, distance variants, wind and collision from its own release pipeline.
+The authoring mesh uses separate swept branches that overlap at forks. Its optional GLB is the evaluated high-resolution review mesh.
+
+To build a game-kit candidate from the crown settings, add them for each selected species in `--growth-settings`. Use the four **Crown shape** modifier names. For the ridge oak, use:
+
+```json
+{"crownShape":{"oak":{"Crown starts at":0.13,"Crown shift X":2.7,"Crown shift Y":0.7,"Crown width":0.9}}}
+```
+
+The kit evaluates the same Blender node group on grown axes and buds before building fused wood, bark maps, foliage, collision and distance variants. The live preview deforms the assembled mesh, so the regenerated wood and foliage can vary in detail. The other authoring controls apply to the live review project. Replay the exported `recipe.json` to rebuild the candidate.
 
 ## Pieces
 

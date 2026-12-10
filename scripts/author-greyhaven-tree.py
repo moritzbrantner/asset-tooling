@@ -166,7 +166,7 @@ def read_controls(path, group):
 
 
 def make_tree(args, root):
-    from tree_author_crown import crown_group
+    from tree_author_crown import crown_group, crown_socket_values
     from tree_author_foliage import foliage_group, foliage_source
     from tree_author_wood import wood_group
 
@@ -176,6 +176,8 @@ def make_tree(args, root):
     recipe = source["read_piece"](args.species, source["FAMILY"], source["MANIFEST_VERSION"], source["FORMS"], piece)
     spec, variation, stride = source["tree_spec"](recipe)
     spec = source["simulated_individual"](spec, args.individual, variation, stride)
+    # In the authoring file, keep the same pose adjustable on the live mesh.
+    crown = crown_socket_values(spec.pop("crown", {}))
     inputs = {name: str(root / f"tree_{name}.py") for name in ("growth", "wood")}
     simulated = source["simulated_tree"](spec, inputs)
     tree = source["simulated_nodes"](spec, simulated)
@@ -196,7 +198,7 @@ def make_tree(args, root):
     asset = bpy.data.objects.new(f"Greyhaven {piece} {args.individual}", bpy.data.meshes.new("Live tree"))
     scene.collection.objects.link(asset)
     graph = tree_graph(wood_nodes, leaf_nodes, crown_nodes, spec["height"])
-    controls = read_controls(args.settings, graph) if args.settings else {}
+    controls = {**crown, **(read_controls(args.settings, graph) if args.settings else {})}
     modifier = asset.modifiers.new("Greyhaven tree", "NODES")
     modifier.node_group = graph
     set_controls(modifier, graph, **{"Main axes": main, "Fine shoots": fine, "Bark": bark})

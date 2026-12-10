@@ -1,6 +1,8 @@
 """Exercise the saved artist controls on an evaluated Greyhaven tree."""
 
 import json
+from pathlib import Path
+import runpy
 
 import bpy
 import numpy as np
@@ -84,5 +86,25 @@ np.testing.assert_array_equal(after[blend == 0], before[blend == 0])
 assert shaped == full and shaped_uv == uv and np.max(np.abs(after - before)) > 1
 set_controls(**{"Crown shift X": 0.0, "Crown shift Y": 0.0, "Crown width": 1.0})
 assert np.array_equal(sample()[0], varied)
+
+# Production sends fitted branch stations and direction samples through the
+# same Blender graph. For this height and lean the middle tangent is analytic.
+crown_source = Path(__file__).resolve().parents[3] / "adapters/blender/tree_author_crown.py"
+shape_growth = runpy.run_path(str(crown_source))["shape_growth"]
+stations = np.array([[0, 0, 0], [1, 0, 6], [1, 0, 10]], dtype=np.float64)
+vertical = np.tile([0., 0., 1.], (3, 1))
+scars = [{"at": stations[1], "dir": vertical[1], "parent": 0, "radius": .2}]
+shape = {"startsAt": .2, "shiftX": 2., "shiftY": 0., "width": 1.2}
+starts, ends, shoots, buds, marks = shape_growth(stations[:1].repeat(3, axis=0), stations, vertical, vertical, scars, shape, 10.)
+np.testing.assert_array_equal(starts, np.zeros_like(stations))
+np.testing.assert_allclose(ends, [[0, 0, 0], [2.1, 0, 6], [3.2, 0, 10]], atol=2e-6)
+np.testing.assert_array_equal(shoots[0], vertical[0])
+slope = 2.2 * 1.5 / 8
+axis = np.array([slope, 0, 1.]) / np.hypot(slope, 1)
+np.testing.assert_allclose(shoots[1], axis, atol=1e-5)
+np.testing.assert_array_equal(buds, shoots)
+np.testing.assert_array_equal(marks[0]["at"], ends[1])
+np.testing.assert_array_equal(marks[0]["dir"], shoots[1])
+assert marks[0]["parent"] == 0 and marks[0]["radius"] == .2
 print("TREE_CONTROLS " + json.dumps({"woodFaces": full[bark], "fullLeafCards": full[leaves],
                                     "thinnedLeafCards": thinned[leaves], "linearWoodFaces": angular[bark]}))

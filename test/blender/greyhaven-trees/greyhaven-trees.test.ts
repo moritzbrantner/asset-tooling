@@ -13,10 +13,11 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   TREES_DESCRIPTOR_ATTACHMENT, TREES_IMPOSTOR_MATERIAL, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_IMPOSTOR_DISTANCE, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
-  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, type TreePiece,
+  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, validateTreesManifest, type TreePiece,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
+import { resolveRecipePiece } from "../../../src/recipe-manifest.js";
 
 test("the tree spec runs the packaged recipe for exactly one piece and level", () => {
   const spec = createTreeSpec({ piece: "birch", level: 2, scriptSha256: "a".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), barkNormalSha256: "e".repeat(64), speciesSha256: "f".repeat(64), blenderVersion: "5.2.2" });
@@ -89,6 +90,20 @@ test("growth settings preserve species differences and affect only simulated rec
   assert.throws(() => applyTreeGrowthSettings(manifest, { seedOffset: -6000 }), /must be an integer seed/);
   assert.throws(() => applyTreeGrowthSettings(manifest, { branchAngleMultiplier: 2 }), /growth.angle/);
   assert.throws(() => applyTreeGrowthSettings(manifest, { seed: 2 }), /unknown tree growth setting/);
+});
+
+test("saved crown controls change the resolved recipe only for their selected species", async () => {
+  const manifest = await readTreesManifest();
+  const adjusted = applyTreeGrowthSettings(manifest, {
+    crownShape: { oak: { "Crown starts at": 0.13, "Crown shift X": 2.7, "Crown shift Y": 0.7, "Crown width": 0.9 } },
+  });
+  assert.notEqual(treeSpecies(adjusted).oak.sha256, treeSpecies(manifest).oak.sha256);
+  assert.equal(treeSpecies(adjusted).beech.sha256, treeSpecies(manifest).beech.sha256);
+  assert.equal(resolveRecipePiece(adjusted, "oak").params["crown.shiftX"], 2.7);
+  assert.deepEqual(treeSpecies(validateTreesManifest(JSON.parse(JSON.stringify(adjusted)))), treeSpecies(adjusted));
+  assert.throws(() => applyTreeGrowthSettings(manifest, { crownShape: { birch: {} } }), /simulated species/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { crownShape: { oak: { "Twig thickness": 2 } } }), /unknown crown control/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { crownShape: { oak: { "Crown width": 0 } } }), /crown.width/);
 });
 
 const blender = process.env.ASSET_TOOLING_BLENDER;
