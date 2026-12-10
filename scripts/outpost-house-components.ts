@@ -305,18 +305,29 @@ const reg = (descriptor: (typeof OUTPOST_HOUSE_OPERATIONS)[keyof typeof OUTPOST_
  * The plan's registration: pure TypeScript, so a workflow (or a test) runs it with no Blender and no LFS payload. Its
  * parameters are the plan-owned values and seed groups; they are checked against the manifest's descriptors again.
  */
-export async function outpostHousePlanRegistration(): Promise<AssetOperationRunRegistration> {
+export async function outpostHousePlanRegistration(sourceManifest?: OutpostHouseManifest): Promise<AssetOperationRunRegistration> {
   const code = await houseCode();
-  return reg(OUTPOST_HOUSE_OPERATIONS.plan, implementation("bun", { recipe: code.recipe, components: code.components }), async (root, invocation) => {
-    const { version, params, seeds } = invocation.parameters as { version: number; params: Record<string, unknown>; seeds: Record<string, number> };
-    const manifest = await readOutpostHouseManifest();
+  // Capture exactly the manifest used for planning. Material-only edits must not invalidate the structural plan.
+  const manifest = structuredClone(sourceManifest ?? await readOutpostHouseManifest());
+  const planContract = sha256Bytes(Buffer.from(canonicalJson({
+    version: manifest.version,
+    parameters: manifest.parameters.filter((spec) => spec.component === "plan"),
+    seedGroups: manifest.seedGroups.filter((group) => group.components.includes("plan")),
+  })));
+  return reg(OUTPOST_HOUSE_OPERATIONS.plan, implementation("bun", { recipe: code.recipe, components: code.components, planContract }), async (root, invocation) => {
+    const { version = manifest.version, params, seeds } = invocation.parameters as { version?: number; params: Record<string, unknown>; seeds: Record<string, number> };
+    if (version !== manifest.version) throw new Error(`outpost house plan: version must match the recipe version ${manifest.version}`);
+    if (!params || typeof params !== "object" || Array.isArray(params) || !seeds || typeof seeds !== "object" || Array.isArray(seeds)) {
+      throw new Error("outpost house plan: params and seeds must be objects");
+    }
+    for (const key of Object.keys(invocation.parameters)) if (!["version", "params", "seeds"].includes(key)) throw new Error(`outpost house plan: unknown parameter '${key}'`);
     for (const key of Object.keys(params)) if (manifest.parameters.find((spec) => spec.key === key)?.component !== "plan") throw new Error(`the plan does not read '${key}'`);
-    const plan = planOutpostHouse({ version }, resolveOutpostHouse(manifest, { set: params, seeds }));
+    const plan = planOutpostHouse(manifest, resolveOutpostHouse(manifest, { set: params, seeds }));
     return { outputs: { output: await storeJson(root, "outpost-house-plan", plan, { component: "plan" }) }, observations: { items: plan.items.length, parts: plan.parts.length } };
   });
 }
 
-async function registrations() {
+async function registrations(manifest?: OutpostHouseManifest) {
   const s = await houseSources();
   const blender = implementation("external.blender.script@1", {
     blenderVersion: s.house.blenderVersion, script: s.house.sha256, outpost: s.outpost.sha256, common: s.common.sha256, kit: s.kit.sha256,
@@ -325,7 +336,7 @@ async function registrations() {
   delete materialsImplementation.kit;
   const bun = implementation("bun", { recipe: s.code.recipe, components: s.code.components });
   return {
-    plan: await outpostHousePlanRegistration(),
+    plan: await outpostHousePlanRegistration(manifest),
     module: reg(OUTPOST_HOUSE_OPERATIONS.module, blender, (root, invocation, _context, run) => runBlenderComponent(root, "module", { part: String(invocation.parameters.part) }, {}, run, {
       kind: "outpost-module",
       metadata: (o) => ({ part: o.part, level: "lod0", triangles: o.triangleCount, bounds: o.bounds, ...Object.fromEntries(MODULE_EXTRAS.filter((key) => o[key] !== undefined).map((key) => [key, o[key]])) }),
@@ -412,7 +423,7 @@ export async function outpostHouseStages(request: OutpostHouseRequest & { key?: 
   manifest ??= await readOutpostHouseManifest();
   const resolved = resolveOutpostHouse(manifest, request);
   const plan = planOutpostHouse(manifest, resolved);
-  const r = await registrations();
+  const r = await registrations(manifest);
   const structure = componentParameters(manifest, resolved, "plan");
   const materials = outpostHouseMaterials(manifest, resolved);
   const key = request.key ?? `outpost.house.${request.variant ?? "custom"}`;
