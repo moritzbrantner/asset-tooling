@@ -1,12 +1,12 @@
 /** Compose local published asset entries into named wrappers of a self-contained review GLB. */
 import path from "node:path";
 import { readFile, realpath } from "node:fs/promises";
-import { Document, MathUtils, Mesh, Node, NodeIO, PropertyType, type Extension, type GLTF, type Property, type vec3, type vec4 } from "@gltf-transform/core";
+import { Document, Material, MathUtils, Mesh, Node, NodeIO, PropertyType, type Accessor, type Extension, type GLTF, type Property, type vec3, type vec4 } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTMeshGPUInstancing, EXTMeshoptCompression } from "@gltf-transform/extensions";
 import { copyToDocument, createDefaultPropertyResolver, dedup, unpartition } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { Matrix4 } from "three";
-import { ASSET_BUNDLE_MEDIA_TYPE, createAssetBundleReadSnapshot, parseGltfResourcesBundleManifest, readAssetBundleGltf } from "../src/asset-bundle.ts";
+import { ASSET_BUNDLE_MEDIA_TYPE, createAssetBundleReadSnapshot, parseGltfResourcesBundleManifest, readAssetBundleAttachment, readAssetBundleGltf } from "../src/asset-bundle.ts";
 import { hasCode, readPinned, readRegularNoFollow, writeAtomicIfChanged } from "../src/asset-bundle-files.ts";
 import { ASSET_BUNDLE_REF_FILE } from "../src/asset-bundle-pack.ts";
 import { canonicalJson } from "../src/canonical.ts";
@@ -15,8 +15,10 @@ import { sha256Bytes } from "../src/hash.ts";
 import { createAssetRef } from "../src/operations.ts";
 
 type Placement = readonly [number, number, number, number, number, number, number];
-type Binding = { node: string; path: string; placements?: Placement[] };
-type Source = { document: Document; sha256: string; sceneSha256: string; resources: { path: string; sha256: string }[] };
+type Binding = { node: string; path: string } & ({ material: true; placements?: never } | { material?: never; placements?: Placement[] });
+type TileScale = { tileMetres: number; descriptorSha256: string };
+type Source = { document: Document; sha256: string; sceneSha256: string; resources: { path: string; sha256: string }[];
+  readTileScale?: () => Promise<TileScale> };
 type Transform = { translation: vec3; rotation: vec4; scale: vec3 };
 
 function parseBindings(value: unknown): Binding[] {
@@ -24,13 +26,17 @@ function parseBindings(value: unknown): Binding[] {
   const names = new Set<string>();
   return value.map((row: unknown, i) => {
     if (!row || typeof row !== "object" || Array.isArray(row) || !("node" in row) || !("path" in row)
-        || typeof row.node !== "string" || !row.node.trim() || Object.keys(row).some((key) => !["node", "path", "placements"].includes(key))) {
+        || typeof row.node !== "string" || !row.node.trim() || Object.keys(row).some((key) => !["node", "path", "placements", "material"].includes(key))) {
       throw new Error(`Binding ${i} must name a wrapper node and a published glTF path`);
     }
     if (names.has(row.node)) throw new Error(`Binding ${i}: duplicate wrapper '${row.node}'`);
     names.add(row.node);
     const sourcePath = portableGltfUri(row.path);
     if (!sourcePath.endsWith(".gltf")) throw new Error(`Binding ${i}: expected a published .gltf path`);
+    if ("material" in row) {
+      if (row.material !== true || "placements" in row) throw new Error(`Binding ${i}: material bindings cannot have placements`);
+      return { node: row.node, path: sourcePath, material: true };
+    }
     if (!("placements" in row)) return { node: row.node, path: sourcePath };
     if (!Array.isArray(row.placements) || !row.placements.length) throw new Error(`Binding ${i}: placements must be nonempty`);
     return { node: row.node, path: sourcePath, placements: row.placements.map((placement: unknown, j: number): Placement => {
@@ -90,16 +96,35 @@ async function readFlat(directory: string, file: string) {
   return { gltf, resources };
 }
 
-async function readSource(io: NodeIO, publicDirectory: string, sourcePath: string): Promise<Source> {
+async function readSource(io: NodeIO, publicDirectory: string, sourcePath: string, wantsMaterial: boolean): Promise<Source> {
   const file = path.join(publicDirectory, sourcePath);
   const selected = /(?:^|\/)scenes\/([^/]+)\/([^/]+)\.gltf$/.exec(sourcePath);
   let closure;
+  let readTileScale: Source["readTileScale"];
   if (selected) {
     const bundle = await realpath(path.dirname(path.dirname(path.dirname(file))));
     const ref = createAssetRef(JSON.parse((await readRegularNoFollow(path.join(bundle, ASSET_BUNDLE_REF_FILE))).toString("utf8")));
     if (ref.kind !== "asset-bundle" || ref.mediaType !== ASSET_BUNDLE_MEDIA_TYPE) throw new Error(`${bundle}: invalid bundle export identity`);
     const manifest = parseGltfResourcesBundleManifest(await readPinned(bundle, "manifest.json", ref));
-    closure = await readAssetBundleGltf(bundle, createAssetBundleReadSnapshot(manifest), selected[1]!, selected[2]!);
+    const snapshot = createAssetBundleReadSnapshot(manifest);
+    const [key, variant] = [selected[1]!, selected[2]!];
+    closure = await readAssetBundleGltf(bundle, snapshot, key, variant);
+    if (wantsMaterial) readTileScale = async () => {
+      const carriers = manifest.assets.filter((entry) => entry.attachments.some((attachment) => attachment.name === "terrain-descriptor"));
+      if (carriers.length !== 1) throw new Error(`Expected one pinned terrain-descriptor in ${bundle}`);
+      const carrier = carriers[0]!;
+      const bytes = await readAssetBundleAttachment(bundle, snapshot, carrier.key, carrier.variant, "terrain-descriptor");
+      const descriptor = JSON.parse(bytes.toString("utf8")) as { schema?: unknown; layers?: unknown };
+      if (descriptor?.schema !== "greyhaven-terrain-descriptor-v1" || !Array.isArray(descriptor.layers)) {
+        throw new Error(`Unsupported terrain-descriptor in ${bundle}`);
+      }
+      const layer = descriptor.layers.filter((entry) => entry?.key === key && entry.variant === variant);
+      const tileMetres: unknown = layer[0]?.tileMetres;
+      if (layer.length !== 1 || typeof tileMetres !== "number" || !Number.isFinite(tileMetres) || tileMetres <= 0) {
+        throw new Error(`Invalid tileMetres for '${key}/${variant}' in ${bundle}`);
+      }
+      return { tileMetres, descriptorSha256: sha256Bytes(bytes) };
+    };
   } else {
     const directory = await realpath(path.dirname(file));
     closure = await readFlat(directory, path.join(directory, path.basename(file)));
@@ -112,7 +137,7 @@ async function readSource(io: NodeIO, publicDirectory: string, sourcePath: strin
     .sort((a, b) => a.path < b.path ? -1 : Number(a.path !== b.path));
   const sceneSha256 = sha256Bytes(closure.gltf);
   const sha256 = sha256Bytes(Buffer.from(canonicalJson({ gltf: sceneSha256, resources })));
-  return { document, sha256, sceneSha256, resources };
+  return { document, sha256, sceneSha256, resources, ...(readTileScale ? { readTileScale } : {}) };
 }
 
 function placementTransform([x, y, z, yaw, sx, sy, sz]: Placement): Transform {
@@ -179,7 +204,7 @@ function composer(output: Document, source: Document) {
     if (mesh) leaves.push(node);
   });
   const meshes = new Map<Mesh, Mesh>();
-  return (wrapper: Node, placements?: Placement[]) => {
+  const place = (wrapper: Node, placements?: Placement[]) => {
     if (!placements) return attach(wrapper);
     const transforms = placements.map(placementTransform);
     if (placements.length < 2 || !canInstance || transforms.some((transform) => transform.scale.some((scale) => scale < 0))) {
@@ -202,6 +227,41 @@ function composer(output: Document, source: Document) {
       addBatch(output, wrapper, copied, leaf.getName() || mesh.getName(), batches[i]!.filter((item) => item !== undefined));
     }
   };
+  let transferredMaterial: Material | undefined;
+  const material = (node: Node, tileMetres: number) => {
+    if (!transferredMaterial) {
+      const materials = root.listMaterials();
+      if (materials.length !== 1 || !materials[0]!.getBaseColorTexture()) {
+        throw new Error("A terrain material carrier must publish exactly one textured material");
+      }
+      const copied = copyToDocument(output, source, materials, shared).get(materials[0]!);
+      if (!(copied instanceof Material)) throw new Error("Failed to copy the published terrain material");
+      transferredMaterial = copied;
+    }
+    const mesh = node.getMesh()!;
+    const world = node.getWorldMatrix();
+    const uvs = new Map<Accessor, Accessor>();
+    for (const primitive of mesh.listPrimitives()) {
+      const position = primitive.getAttribute("POSITION");
+      if (!position || position.getType() !== "VEC3") throw new Error(`Terrain node '${node.getName()}' lacks VEC3 positions`);
+      let accessor = uvs.get(position);
+      if (!accessor) {
+        const coords = new Float32Array(position.getCount() * 2);
+        const xyz: vec3 = [0, 0, 0];
+        for (let i = 0; i < position.getCount(); i++) {
+          const [x, y, z] = position.getElement(i, xyz);
+          coords[i * 2] = (world[0] * x + world[4] * y + world[8] * z + world[12]) / tileMetres;
+          coords[i * 2 + 1] = (world[2] * x + world[6] * y + world[10] * z + world[14]) / tileMetres;
+        }
+        accessor = output.createAccessor("World XZ UVs").setType("VEC2").setBuffer(position.getBuffer()).setArray(coords);
+        uvs.set(position, accessor);
+      }
+      // A receiver may derive the normal-map tangent frame from these UVs. Any
+      // previous TANGENT stream belongs to the old projection and no longer applies.
+      primitive.setAttribute("TEXCOORD_0", accessor).setAttribute("TANGENT", null).setMaterial(transferredMaterial);
+    }
+  };
+  return { place, material };
 }
 
 export async function composePublishedScene(basePath: string, publicDirectory: string, bindingsPath: string, outputPath: string, receiptPath: string) {
@@ -216,18 +276,26 @@ export async function composePublishedScene(basePath: string, publicDirectory: s
   const wrappers = new Map<string, Node>();
   for (const binding of bindings) {
     const nodes = output.getRoot().listNodes().filter((node) => node.getName() === binding.node);
-    if (nodes.length !== 1 || nodes[0]!.getMesh() || nodes[0]!.getSkin() || nodes[0]!.getCamera()) {
-      throw new Error(`Expected one empty wrapper named '${binding.node}'`);
+    const node = nodes[0];
+    const mesh = node?.getMesh();
+    if (nodes.length !== 1 || !node || node.getSkin() || node.getCamera() || (binding.material ? !mesh : !!mesh)) {
+      throw new Error(`Expected one ${binding.material ? "terrain mesh node" : "empty wrapper"} named '${binding.node}'`);
     }
-    wrappers.set(binding.node, nodes[0]!);
+    if (binding.material && (node.getExtension("EXT_mesh_gpu_instancing") ||
+        output.getRoot().listNodes().some((other) => other !== node && other.getMesh() === mesh))) {
+      throw new Error(`Material binding '${binding.node}' requires a uniquely owned, non-instanced mesh`);
+    }
+    wrappers.set(binding.node, node);
   }
-  const sources = new Map<string, { source: Source; attach: ReturnType<typeof composer>; instances: number }>();
+  const sources = new Map<string, { source: Source; apply: ReturnType<typeof composer>; instances: number;
+    materialBindings: number; tileScale?: TileScale }>();
+  const materialPaths = new Set(bindings.filter((binding) => binding.material).map((binding) => binding.path));
   for (const binding of bindings) {
     let cached = sources.get(binding.path);
     if (!cached) {
       try {
-        const source = await readSource(io, publicDirectory, binding.path);
-        cached = { source, attach: composer(output, source.document), instances: 0 };
+        const source = await readSource(io, publicDirectory, binding.path, materialPaths.has(binding.path));
+        cached = { source, apply: composer(output, source.document), instances: 0, materialBindings: 0 };
         sources.set(binding.path, cached);
       } catch (error) {
         throw new Error(`Unable to load published glTF '${binding.path}': ${String(error)}`, { cause: error });
@@ -235,13 +303,22 @@ export async function composePublishedScene(basePath: string, publicDirectory: s
     }
     const wrapper = wrappers.get(binding.node)!;
     wrapper.setExtras({ ...wrapper.getExtras(), publishedScene: binding.path });
-    cached.attach(wrapper, binding.placements);
-    cached.instances += binding.placements?.length ?? 1;
+    if (binding.material) {
+      if (!cached.source.readTileScale) throw new Error(`Material binding '${binding.path}' requires a checked terrain bundle`);
+      const scale = cached.tileScale ??= await cached.source.readTileScale();
+      cached.apply.material(wrapper, scale.tileMetres);
+      wrapper.setExtras({ ...wrapper.getExtras(), publishedMaterial: { ...scale, projection: "world-xz" } });
+      cached.materialBindings++;
+    } else {
+      cached.apply.place(wrapper, binding.placements);
+      cached.instances += binding.placements?.length ?? 1;
+    }
   }
   await output.transform(dedup({ propertyTypes: [PropertyType.TEXTURE] }), unpartition());
   const assets = [...sources.keys()].sort().map((sourcePath) => {
-    const { source, instances } = sources.get(sourcePath)!;
-    return { path: sourcePath, sha256: source.sha256, sceneSha256: source.sceneSha256, resources: source.resources, instances };
+    const { source, instances, materialBindings, tileScale } = sources.get(sourcePath)!;
+    return { path: sourcePath, sha256: source.sha256, sceneSha256: source.sceneSha256, resources: source.resources, instances,
+      ...(tileScale ? { materialBindings, materialDescriptorSha256: tileScale.descriptorSha256 } : {}) };
   });
   const glb = Buffer.from(await io.writeBinary(output));
   const receipt = { sha256: sha256Bytes(glb), assets, nodes: output.getRoot().listNodes().length, meshes: output.getRoot().listMeshes().length };

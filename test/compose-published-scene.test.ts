@@ -26,7 +26,7 @@ async function fixture(names: string[]) {
   const [basePath, bindingsPath, outputPath, receiptPath] = ["base.glb", "bindings.json", "out.glb", "receipt.json"]
     .map((file) => path.join(directory, file)) as [string, string, string, string];
   await io.write(basePath, base);
-  return { directory, outputPath, receiptPath,
+  return { directory, basePath, outputPath, receiptPath,
     async run(bindings: unknown) {
       await writeFile(bindingsPath, JSON.stringify(bindings));
       return composePublishedScene(basePath, directory, bindingsPath, outputPath, receiptPath);
@@ -117,6 +117,59 @@ describe("compose-published-scene", () => {
     expect(receipt.assets[0]!.resources).toHaveLength(1);
     await writeFile(path.join(bundle, "manifest.json"), "{}");
     await expect(fixtureFiles.run(bindings)).rejects.toThrow("does not match content pin");
+  });
+
+  test("applies a published terrain material and its world repeat without copying the carrier mesh", async () => {
+    const fixtureFiles = await fixture(["ground"]);
+    const base = await io.read(fixtureFiles.basePath);
+    const baseBuffer = base.createBuffer();
+    const position = base.createAccessor().setBuffer(baseBuffer).setType("VEC3")
+      .setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 2]));
+    const colour = base.createAccessor().setBuffer(baseBuffer).setType("VEC3")
+      .setArray(new Uint8Array([220, 210, 200, 220, 210, 200, 220, 210, 200])).setNormalized(true);
+    const target = base.getRoot().listNodes().find((node) => node.getName() === "ground")!;
+    target.setMesh(base.createMesh("Consumer geometry").addPrimitive(base.createPrimitive()
+      .setAttribute("POSITION", position).setAttribute("COLOR_0", colour)));
+    await io.write(fixtureFiles.basePath, base);
+
+    const source = model();
+    const texels = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=", "base64");
+    const image = source.document.createTexture("Published pixels").setMimeType("image/png").setImage(texels);
+    const material = source.document.createMaterial("Forest").setBaseColorTexture(image).setRoughnessFactor(0.6)
+      .setAlphaMode("MASK").setAlphaCutoff(0.4);
+    source.primitive.setMaterial(material).setAttribute("TEXCOORD_0", source.document.createAccessor()
+      .setBuffer(source.buffer).setType("VEC2").setArray(new Float32Array([0, 0, 1, 0, 0, 1])));
+    source.origin.addChild(source.document.createNode("Material carrier").setMesh(source.mesh));
+    const { asset } = await storeAssetObject(fixtureFiles.directory,
+      { bytes: await io.writeBinary(source.document), kind: "scene", mediaType: "model/gltf-binary" });
+    const descriptor = Buffer.from(JSON.stringify({ schema: "greyhaven-terrain-descriptor-v1",
+      layers: [{ key: "forest", variant: "default", tileMetres: 2.5 }] }));
+    const { asset: attachment } = await storeAssetObject(fixtureFiles.directory,
+      { bytes: descriptor, kind: "descriptor", mediaType: "application/json" });
+    const bundle = path.join(fixtureFiles.directory, "terrain");
+    await exportAssetBundle(fixtureFiles.directory, bundle, {
+      parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE,
+        assets: [{ key: "forest", variant: "default", attachments: [{ name: "terrain-descriptor" }] }] },
+      inputs: { assets: [asset], attachments: [attachment] },
+    });
+    const { ref } = await packAssetBundle(bundle);
+    await writeFile(path.join(bundle, "export.ref.json"), JSON.stringify(ref));
+    const bindings = [{ node: "ground", path: "terrain/scenes/forest/default.gltf", material: true }];
+    const receipt = await fixtureFiles.run(bindings);
+    expect(receipt.assets[0]).toMatchObject({ instances: 0, materialBindings: 1, materialDescriptorSha256: sha256Bytes(descriptor) });
+    const composed = (await io.read(fixtureFiles.outputPath)).getRoot();
+    expect(composed.listMeshes()).toHaveLength(1);
+    const ground = composed.listNodes().find((node) => node.getName() === "ground")!;
+    expect(ground.listChildren()).toHaveLength(0);
+    expect(ground.getExtras()).toMatchObject({ publishedMaterial: { tileMetres: 2.5, projection: "world-xz" } });
+    const surface = ground.getMesh()!.listPrimitives()[0]!;
+    expect(surface.getAttribute("POSITION")!.getArray()).toEqual(position.getArray());
+    expect(surface.getAttribute("COLOR_0")!.getArray()).toEqual(colour.getArray());
+    expect(surface.getAttribute("TEXCOORD_0")!.getArray()).toEqual(new Float32Array([40, 0, 40.4, 0, 40, 0.8]));
+    expect(surface.getMaterial()!.getRoughnessFactor()).toBe(0.6);
+    expect(surface.getMaterial()!.getAlphaMode()).toBe("MASK");
+    expect(surface.getMaterial()!.getAlphaCutoff()).toBe(0.4);
+    expect(surface.getMaterial()!.getBaseColorTexture()!.getImage()).toEqual(new Uint8Array(texels));
   });
 
   test("refuses missing resources and mismatched local release pins before writing output", async () => {
