@@ -172,6 +172,8 @@ The descriptor's `compositions.square` is a working layout of a small market cor
 
 ## Look and materials
 
+The full release shares material slots when opaque finishes differ only in tint. It carries the tint in linear vertex colors and keeps roughness, emission, textures and triangle geometry. The standalone prop command exports the authored material slots for inspection and replay.
+
 The props use the kit's wood, stone and shingle texture sets (colour, normal and ORM, 512 px each) and its `timber`, `iron` and `soot` materials. The recipe adds these plain-colour materials:
 
 - `canvas` and `dye`: the awning stripes and the painted sign;
