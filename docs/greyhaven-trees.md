@@ -22,6 +22,18 @@ Use `--growth-settings <JSON>` with `--simulated-only` to adjust the species' re
 
 The output includes the resolved `recipe.json`. Replay it with `--simulated-only --recipe <directory>/recipe.json` in place of the growth settings, using the same texture mode and Blender version.
 
+### Shape a grown tree in Blender
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun scripts/author-greyhaven-tree.ts --piece oak --out dist/greyhaven-oak.blend --glb dist/greyhaven-oak.glb
+```
+
+Open the packed `.blend` in Blender 5.3 and select the tree. In the **Greyhaven tree** modifier, adjust wood and twig thickness, spline smoothing and sweep resolution under **Branch shape**. Under **Foliage shape**, adjust cluster spread, density and droop around the original buds. Use **Spread variation** and **Droop variation** to break up uniform foliage shapes. Each cluster retains its own seeded variation across edits. In the Geometry Nodes workspace, open **Tree · Wood and twigs** and **Greyhaven · Leaf Clusters** to edit the operations or append them as node group assets in another file. The **Grown curves and bud attachments** collection contains the input geometry. Reveal those objects in the Outliner to inspect them.
+
+Use `--piece oak|beech`, `--individual 1|2|3` and an optional `--recipe <directory>/recipe.json` to choose the growth inputs. To replay modifier values, supply `--settings <modifier.json>` with socket names and values, for example `{"Twig thickness":0.55,"Foliage density":0.72,"Leaf droop":0.23}`. Angles in this JSON are radians. The file's **Greyhaven tree recipe.json** text records the initial growth and modifier values. Later edits are saved in the modifier with the Blender project.
+
+The authoring mesh uses separate swept branches that overlap at forks. The optional GLB contains the evaluated high-resolution mesh for review. The rolling game kit build still generates fused wood, distance variants, wind and collision from its own release pipeline.
+
 ## Pieces
 
 Metres, +Y up, right-handed. The origin is the trunk's foot on the ground; the root flare runs 0.3 m below it, so a tree stays rooted on uneven ground. Each key is `greyhaven-trees.kit.<piece>`. The game scales and turns each placement.

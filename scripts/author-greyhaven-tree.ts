@@ -1,0 +1,44 @@
+/** Open a resolved seasonal Greyhaven tree as a live Blender Geometry Nodes project. */
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { blenderExecutable } from "../src/blender-script-backend.js";
+import { readTreeRecipeInputs, readTreesManifest, treeSpecies, validateTreesManifest } from "./build-greyhaven-trees.ts";
+
+const { values } = parseArgs({ options: {
+  piece: { type: "string", default: "oak" }, individual: { type: "string", default: "1" },
+  recipe: { type: "string" }, settings: { type: "string" }, out: { type: "string" }, glb: { type: "string" }, help: { type: "boolean" },
+} });
+
+if (values.help) {
+  console.log("bun scripts/author-greyhaven-tree.ts --out <tree.blend> [--piece oak|beech] [--individual 1|2|3] [--recipe <manifest.json>] [--settings <modifier.json>] [--glb <tree.glb>]");
+  process.exit(0);
+}
+const { piece, out, glb } = values;
+const individual = Number(values.individual);
+if (piece !== "oak" && piece !== "beech") throw new Error("Choose oak or beech for seasonal tree authoring");
+if (!Number.isInteger(individual) || individual < 1 || individual > 3) throw new Error("Choose individual 1, 2 or 3");
+if (!out?.endsWith(".blend")) throw new Error("--out must name a .blend file");
+if (glb && !glb.endsWith(".glb")) throw new Error("--glb must name a .glb file");
+
+const manifest = values.recipe ? validateTreesManifest(JSON.parse(await readFile(values.recipe, "utf8"))) : await readTreesManifest();
+if (manifest.pieces[piece]?.form !== "simulated") throw new Error(`${piece} must use seasonal growth`);
+const work = await mkdtemp(join(tmpdir(), "greyhaven-tree-author-"));
+try {
+  const { files } = await readTreeRecipeInputs(work);
+  const species = join(work, "species.json");
+  const bark = join(work, "bark.png");
+  await Promise.all([writeFile(species, treeSpecies(manifest, [piece])[piece].bytes), writeFile(bark, files["bark.png"])]);
+  const output = resolve(out);
+  const builder = join(import.meta.dir, "author-greyhaven-tree.py");
+  const process = Bun.spawn([blenderExecutable(), "--background", "--factory-startup", "--python-exit-code", "1",
+    "--python", builder, "--", "--species", species, "--individual", String(individual), "--bark", bark, "--out", output,
+    ...(values.settings ? ["--settings", resolve(values.settings)] : []),
+    ...(glb ? ["--glb", resolve(glb)] : [])], { stdout: "inherit", stderr: "inherit" });
+  const code = await process.exited;
+  if (code !== 0) throw new Error(`Blender tree authoring exited with code ${code}`);
+  console.log(output);
+} finally {
+  await rm(work, { recursive: true, force: true });
+}
