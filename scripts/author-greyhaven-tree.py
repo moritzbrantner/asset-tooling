@@ -74,7 +74,7 @@ def bark_surface(tree, spec, path):
     return material
 
 
-def tree_graph(wood, foliage):
+def tree_graph(wood, foliage, crown, height):
     graph = bpy.data.node_groups.new("Greyhaven · Grown tree", "GeometryNodeTree")
     graph.interface.new_socket(name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     for name in ("Main axes", "Fine shoots", "Foliage at buds"):
@@ -101,11 +101,18 @@ def tree_graph(wood, foliage):
     foliage_node.node_tree = foliage
     foliage_node.location = (-190, -225)
     graph.links.new(sources[2], foliage_node.inputs["Leaf clusters"])
-    inspectable = {"Axes", "Twigs", "Bark", "Leaf clusters"}
-    for group, node in ((wood, wood_node), (foliage, foliage_node)):
-        panel = graph.interface.new_panel("Branch shape" if group == wood else "Foliage shape")
+    crown_node = graph.nodes.new("GeometryNodeGroup")
+    crown_node.label = "Shape the whole tree"
+    crown_node.node_tree = crown
+    crown_node.location = (340, 80)
+    crown_node.width = 200
+    crown_node.inputs["Reference height"].default_value = height
+    internal_inputs = {"Axes", "Twigs", "Bark", "Leaf clusters", "Geometry", "Reference height"}
+    for group, node, panel_name in ((wood, wood_node, "Branch shape"), (foliage, foliage_node, "Foliage shape"),
+                                    (crown, crown_node, "Crown shape")):
+        panel = graph.interface.new_panel(panel_name)
         for item in group.interface.items_tree:
-            if item.item_type != "SOCKET" or item.in_out != "INPUT" or item.name in inspectable:
+            if item.item_type != "SOCKET" or item.in_out != "INPUT" or item.name in internal_inputs:
                 continue
             outer = graph.interface.new_socket(name=item.name, in_out="INPUT", socket_type=item.socket_type, parent=panel)
             outer.default_value = item.default_value
@@ -119,9 +126,10 @@ def tree_graph(wood, foliage):
     join.location = (115, 80)
     graph.links.new(wood_node.outputs["Geometry"], join.inputs["Geometry"])
     graph.links.new(foliage_node.outputs["Geometry"], join.inputs["Geometry"])
+    graph.links.new(join.outputs["Geometry"], crown_node.inputs["Geometry"])
     output = graph.nodes.new("NodeGroupOutput")
-    output.location = (300, 80)
-    graph.links.new(join.outputs["Geometry"], output.inputs["Geometry"])
+    output.location = (610, 80)
+    graph.links.new(crown_node.outputs["Geometry"], output.inputs["Geometry"])
     for node in graph.nodes:
         node.select = False
     return graph
@@ -158,6 +166,7 @@ def read_controls(path, group):
 
 
 def make_tree(args, root):
+    from tree_author_crown import crown_group
     from tree_author_foliage import foliage_group, foliage_source
     from tree_author_wood import wood_group
 
@@ -180,13 +189,13 @@ def make_tree(args, root):
     main = curve_source("Main axes and buttress roots", axes, source_collection)
     fine = curve_source("Fine shoots", twigs, source_collection)
     bark = bark_surface(source, spec, args.bark)
-    wood_nodes, leaf_nodes = wood_group(), foliage_group()
-    for group in (wood_nodes, leaf_nodes):
+    wood_nodes, leaf_nodes, crown_nodes = wood_group(), foliage_group(), crown_group()
+    for group in (wood_nodes, leaf_nodes, crown_nodes):
         group.asset_mark()
 
     asset = bpy.data.objects.new(f"Greyhaven {piece} {args.individual}", bpy.data.meshes.new("Live tree"))
     scene.collection.objects.link(asset)
-    graph = tree_graph(wood_nodes, leaf_nodes)
+    graph = tree_graph(wood_nodes, leaf_nodes, crown_nodes, spec["height"])
     controls = read_controls(args.settings, graph) if args.settings else {}
     modifier = asset.modifiers.new("Greyhaven tree", "NODES")
     modifier.node_group = graph
@@ -214,7 +223,8 @@ def make_tree(args, root):
         obj.hide_render = True
         obj.hide_set(True)
     notes = bpy.data.texts.new("Greyhaven tree recipe.json")
-    notes.write(json.dumps({"individual": args.individual, "species": recipe, "modifier": controls}, indent=2) + "\n")
+    notes.write(json.dumps({"individual": args.individual, "species": recipe, "height": spec["height"],
+                            "modifier": controls}, indent=2) + "\n")
     return asset, spec["height"]
 
 

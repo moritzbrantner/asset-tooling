@@ -156,7 +156,7 @@ def foliage_group():
     group.links.new(shading, tilt_normal.inputs["Vector"])
     group.links.new(hinge, tilt_normal.inputs["Axis"])
     connect(droop_angle, "Value", tilt_normal, "Angle")
-    set_normal = node("GeometryNodeSetMeshNormal", "Preserve crown shading", 440, 330, mode="FREE", domain="POINT")
+    set_normal = node("GeometryNodeSetMeshNormal", "Carry shading through crown edits", 440, 330, mode="TANGENT_SPACE")
     connect(deform, "Geometry", set_normal, "Mesh")
     connect(tilt_normal, "Vector", set_normal, "Custom Normal")
     connect(set_normal, "Mesh", output, "Geometry")
