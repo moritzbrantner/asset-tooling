@@ -44,6 +44,55 @@ const KIT_LAYOUTS: Record<"house" | "smithy" | "farmhouse", Record<string, unkno
   },
 };
 
+function runPlanCli(json: string) {
+  return Bun.spawnSync([process.execPath, "scripts/build-outpost-house.ts", "plan"], {
+    cwd: path.join(import.meta.dir, ".."),
+    env: { ...process.env, ASSET_TOOLING_BLENDER: "/nonexistent/blender" },
+    stdin: Buffer.from(json),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+}
+
+test("the plan CLI returns ordered canonical layouts and roof selections without Blender", () => {
+  const requests = [
+    { variant: "gable-house", set: { length: 8, doorway: "leaf", roof: "slate" }, seeds: { layout: 1402 } },
+    { variant: "gable-house", set: { length: 8, doorway: "open" }, seeds: { layout: 1402 } },
+  ] satisfies OutpostHouseRequest[];
+  const json = JSON.stringify({ requests });
+  const result = runPlanCli(json);
+  assert.equal(result.exitCode, 0, result.stderr.toString());
+  const output = JSON.parse(result.stdout.toString());
+  assert.deepEqual(output, { plans: [{ plan: plan(requests[0]!), roof: "slate" }, { plan: plan(requests[1]!), roof: "shingle" }] });
+  const [closed, open] = output.plans.map((item: { plan: ReturnType<typeof plan> }) => item.plan);
+  assert.deepEqual(closed.frame, { length: 8, span: 6, yaw: -90 });
+  assert.deepEqual(closed.steps, [{ translation: [0, 0, 4], yawDegrees: 0 }]);
+  assert.deepEqual(closed.items.find((item: { key: string }) => item.key === "outpost.kit.door"), {
+    key: "outpost.kit.door", translation: [-0.58, 0.01, 3.88], yawDegrees: 0,
+  });
+  assert.deepEqual(open.items, closed.items.filter((item: { key: string }) => item.key !== "outpost.kit.door"));
+  assert.equal(runPlanCli(json).stdout.toString(), result.stdout.toString());
+});
+
+test("the plan CLI rejects malformed requests without emitting a partial batch", () => {
+  const inputs = [
+    ["{", /JSON Parse error|Unexpected/],
+    [JSON.stringify({ requests: [], extra: true }), /expected a JSON object with a requests array/],
+    [JSON.stringify({ requests: {} }), /expected a JSON object with a requests array/],
+    [JSON.stringify({ requests: [{}, null] }), /requests\[1\]: expected a house request/],
+    [JSON.stringify({ requests: [{ variant: "__proto__" }] }), /requests\[0\]: no outpost house variant/],
+    [JSON.stringify({ requests: [{ set: [] }] }), /requests\[0\]: set must be an object/],
+    [JSON.stringify({ requests: [{ seeds: { layout: -1 } }] }), /requests\[0\]: .*must be an integer seed/],
+    [JSON.stringify({ requests: [{ set: { length: 11, span: 7 } }] }), /requests\[0\]: .*wide roof/],
+  ] as const;
+  for (const [input, message] of inputs) {
+    const result = runPlanCli(input);
+    assert.equal(result.exitCode, 1, input);
+    assert.equal(result.stdout.toString(), "", input);
+    assert.match(result.stderr.toString(), message, input);
+  }
+});
+
 test("the manifest declares every parameter with its owner, the seed groups and the variants", () => {
   const listing = outpostHouseParameters(manifest);
   assert.equal(listing.schema, "outpost-house-parameters-v1");

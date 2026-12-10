@@ -49,6 +49,10 @@ The **`layout`** seed group places the windows of a wall given as a count. Each 
 
 `bun scripts/build-outpost-house.ts params` lists every descriptor, the seed groups and the variants as JSON: the read side a workbench or the recipe server ([#1041](https://github.com/moritzbrantner/asset-tooling/issues/1041)) needs.
 
+`bun scripts/build-outpost-house.ts plan` reads one JSON object with a `requests` array from stdin and writes `{"plans":[{"plan": …, "roof": …}]}` in request order. Each request can select a manifest `variant`, override its parameter values with `set`, and supply a `seeds.layout` integer. The command needs neither Blender nor the authored kit payload. An invalid request fails the entire batch and identifies its array index on stderr.
+
+For a consumer composing published Outpost modules, the plan gives item keys, metre translations and yaw angles in degrees about +Y. The entrance faces +Z. The ridge yaw in `frame` is already applied to the item, foundation and step transforms. The separate `roof` value selects the published `slate` roof modules or the `default` shingle roof modules. A `leaf` doorway includes the closed door module at its hinge. An `open` doorway omits the leaf. The consumer can swing a retained leaf about +Y using the kit's hinge angle and choose footing heights and step treads for the terrain. [Outpost kit placement and footings](outpost-kit.md#compositions)
+
 ### What fails closed
 
 The manifest and every request are checked before anything runs, each failure naming its JSON path (`$.variants.long-house.params.length: 13 is above the maximum 12`): unknown fields, parameters and seed groups, out-of-range and off-step numbers, unknown choices and modules, colours that are not `#rrggbb`. Every variant is then planned, so a combination the kit cannot build fails too:
@@ -160,6 +164,8 @@ gh workflow run production-studio-candidates.yml -f candidates='review/outpost-h
 
 ```sh
 bun scripts/build-outpost-house.ts params                                           # the parameter listing
+printf '%s\n' '{"requests":[{"variant":"gable-house","set":{"length":8,"doorway":"open","roof":"slate"},"seeds":{"layout":1402}}]}' |
+  bun scripts/build-outpost-house.ts plan
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts build --out <dir> --edits long-house
 <blender> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir>/review --sheet variants \
   long-house=<dir>/houses/long-house/lod0.glb gable-house=<dir>/houses/gable-house/lod0.glb hall-house=<dir>/houses/hall-house/lod0.glb
