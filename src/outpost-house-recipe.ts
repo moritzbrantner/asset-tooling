@@ -621,20 +621,26 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
       [entry.left, d - 1],
       ...(entry.left > -w ? [[entry.left, d], [-w, d]] : []),
     ];
-    const outline = footprint.outline ?? [[-w, -d], [w, -d], [w, d], [-w, d]];
-    const out: number[][] = [];
-    for (let i = 0; i < outline.length; i++) {
-      const a = outline[i]!, b = outline[(i + 1) % outline.length]!;
-      out.push(a);
-      if (Math.abs(a[1]! - d) < 1e-6 && Math.abs(b[1]! - d) < 1e-6
-          && a[0]! >= entry.right && b[0]! <= entry.left) {
-        out.push([entry.right, d], [entry.right, d - 1], [entry.left, d - 1], [entry.left, d]);
+    const outline = footprint.enclosedOutline;
+    if (!porch) {
+      footprint.outline = outline.map((point) => [...point]);
+    } else {
+      const out: number[][] = [];
+      for (let i = 0; i < outline.length; i++) {
+        const a = outline[i]!, b = outline[(i + 1) % outline.length]!;
+        out.push(a);
+        if (porch.side === "right" && a[0] === w && b[0] === w && a[1] === -d) {
+          out.push([porch.bounds[2], -d], [porch.bounds[2], porch.bounds[3]], [w, porch.bounds[3]]);
+        } else if (porch.side === "left" && a[0] === -w && b[0] === -w && b[1] === -d) {
+          out.push([-w, porch.bounds[3]], [porch.bounds[0], porch.bounds[3]], [porch.bounds[0], -d]);
+        }
       }
+      // Remove only redundant points, preserving all re-entrant corners.
+      footprint.outline = out.filter((point, index) => {
+        const a = out[(index + out.length - 1) % out.length]!, b = out[(index + 1) % out.length]!;
+        return Math.abs((point[0]! - a[0]!) * (b[1]! - point[1]!) - (point[1]! - a[1]!) * (b[0]! - point[0]!)) > 1e-9;
+      });
     }
-    footprint.outline = out.filter((point, index) => {
-      const previous = out[(index + out.length - 1) % out.length]!;
-      return point[0] !== previous[0] || point[1] !== previous[1];
-    });
   }
   return {
     schema: OUTPOST_HOUSE_PLAN_SCHEMA, family: OUTPOST_HOUSE_FAMILY, version: manifest.version, roofline,

@@ -383,3 +383,22 @@ test("recess preserves distant footings and rejects side openings or partitions 
     assert.ok(item.entry!.left > -item.footprint.width / 2 && item.entry!.right < item.footprint.width / 2);
   }
 });
+
+test("corner recess outlines trace the house and optional porch without spurs", () => {
+  for (const doorIndex of [0, 3]) for (const chimney of ["left", "right"]) for (const attachment of ["none", "side-porch"]) {
+    const front = ["wall", "wall", "wall", "wall"];
+    front[doorIndex] = "wall-door";
+    const result = plan({ set: { entryProfile: "recessed", attachment, chimney,
+      "elevations.front": front, "elevations.left": ["wall", "wall", "wall"], "elevations.right": ["wall", "wall", "wall"] } });
+    const ring = result.footprint.outline!;
+    let twiceArea = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!, b = ring[(i + 1) % ring.length]!, c = ring[(i + 2) % ring.length]!;
+      twiceArea += a[0]! * b[1]! - b[0]! * a[1]!;
+      assert.notEqual((b[0]! - a[0]!) * (c[1]! - b[1]!) - (b[1]! - a[1]!) * (c[0]! - b[0]!), 0);
+    }
+    const porchArea = result.porch ? 2 * 3.365 : 0;
+    assert.ok(Math.abs(twiceArea / 2 - (result.footprint.width * result.footprint.depth - 2 + porchArea)) < 1e-8);
+    assert.equal(new Set(ring.map((point) => point.join(","))).size, ring.length);
+  }
+});
