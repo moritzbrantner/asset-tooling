@@ -308,3 +308,26 @@ jq -n --slurpfile before /tmp/bundle-consumer-before.json --slurpfile after /tmp
      ($after[0].measurements[] | select(.scenario == $scenario)) |
      {scenario: $scenario, beforeMs: $baseline, afterMs: .medianMs, speedup: ($baseline / .medianMs), sameOutput: ($digest == .contentSha256)} ]'
 ```
+
+
+### Composing a review scene from published assets
+
+Use the scene composer to bring published models into a self-contained glTF scene. The consumer supplies site layout and named, empty attachment nodes in its base GLB. The producer reads the selected model hierarchies, materials and textures from released files. The command runs offline after installing the repository’s locked dependencies.
+
+```sh
+bun scripts/compose-published-scene.ts base.glb ./public placements.json scene.glb receipt.json
+```
+
+For example, the following placements attach an Outpost door and two Greyhaven conifers to nodes already present in the base scene. Each row in `placements` supplies X, Y, Z in metres, yaw in radians, and scale along X, Y and Z, all relative to the named node.
+
+```json
+[
+  {"node":"Forge doorway","path":"buildings/outpost.kit/scenes/outpost.kit.door/default.gltf"},
+  {"node":"North grove","path":"scenery/greyhaven.nature/scenes/greyhaven.nature.tree.conifer/lod1.gltf",
+   "placements":[[2,0,4,0.5,1,1,1],[9,0,5,0,1.2,1.2,1.2]]}
+]
+```
+
+The composer uses the bundle reader for `gltf-resources-v1` entries. Flat release glTFs can reference local sibling resources. A release’s `DIGESTS` file, when present, is checked against the selected flat files. Compatible repeated static meshes become GPU instances. Skinned models keep independent hierarchies and share reusable mesh data. A consumer that uses a separate animation library still has to load the clips for the matching rig.
+
+Each attachment node records its source path in `extras.publishedScene`. The receipt gives the output GLB hash, per-source placement counts, the original scene and resource hashes, and a combined identity for each input. A viewer needs KTX2 support for sources that publish Basis textures.
