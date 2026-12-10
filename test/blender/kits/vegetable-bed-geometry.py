@@ -1,0 +1,51 @@
+"""Blender-native geometry and seed contract for the vegetable bed."""
+from pathlib import Path
+import sys
+
+import bpy
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "adapters/blender"))
+import settlement_props as crop
+
+
+def load(name):
+    path = ROOT / "adapters/blender" / name
+    scope = {"__file__": str(path), "__name__": name}
+    exec(compile(path.read_text(), str(path), "exec"), scope)
+    return scope
+
+
+kit = load("outpost.py")
+kit["use_common"](load("kit_common.py"))
+crop.use_kit(kit)
+
+
+def build(seed):
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    crop.CROP_SEED = seed
+    root, info = crop.build("vegetable-bed", bpy.context.scene.collection)
+    mesh = next(obj.data for obj in root.children_recursive if obj.type == "MESH")
+    points = [tuple(round(v, 6) for v in vertex.co) for vertex in mesh.vertices]
+    names = {mat.name for mat in mesh.materials}
+    assert {"outpost-crop-outer", "outpost-crop-leaf", "outpost-crop-heart", "outpost-crop-vein", "outpost-carrot-leaf"} <= names
+    assert 2000 < sum(len(face.vertices) - 2 for face in mesh.polygons) < 4000
+    assert info["collisionProxies"][0]["size"] == [1.8, 0.3, 1.0]
+    # Frame footprint and crop height remain appropriate for the consumer.
+    assert max(abs(p[0]) for p in points) <= .96
+    assert max(abs(p[1]) for p in points) <= .55
+    assert .40 < max(p[2] for p in points) < .55
+    return points
+
+
+assert build(1402) == build(1402)
+assert build(1402) != build(1403)
+for seed in (-1, 2**32, True, 1.5):
+    try:
+        crop.validate({"schemaVersion": 1, "prop": "vegetable-bed", "cropSeed": seed}, {"outpost": 1, "common": 1})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"Accepted invalid seed {seed}")
+print("vegetable geometry checks passed")

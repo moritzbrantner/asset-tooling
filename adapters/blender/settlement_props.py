@@ -90,6 +90,11 @@ EXTRA_MATERIALS = {
     "sacking": ((0.6, 0.52, 0.38), 0.0, 1.0, None),
     "soil": ((0.2, 0.15, 0.11), 0.0, 1.0, None),
     "leaf": ((0.24, 0.33, 0.16), 0.0, 0.85, None),
+    "crop-outer": ((0.19, 0.31, 0.16), 0.0, 0.88, None),
+    "crop-leaf": ((0.27, 0.40, 0.21), 0.0, 0.88, None),
+    "crop-heart": ((0.43, 0.52, 0.29), 0.0, 0.88, None),
+    "crop-vein": ((0.45, 0.52, 0.30), 0.0, 0.92, None),
+    "carrot-leaf": ((0.22, 0.38, 0.12), 0.0, 0.9, None),
     "endgrain": ((0.66, 0.53, 0.38), 0.0, 0.95, None),
     "horn": ((0.86, 0.66, 0.36), 0.0, 0.4, None),
     "straw": ((0.8, 0.67, 0.37), 0.0, 0.95, None),
@@ -104,6 +109,7 @@ EXTRA_MATERIALS = {
 EMISSIVE = {"ember": (1.0, 0.36, 0.08)}
 
 K = {}
+CROP_SEED = 1402
 
 
 def use_kit(namespace):
@@ -910,6 +916,87 @@ def build_flower_tub(part, col, root):
     return {"collisionProxies": [proxy("tub", (-r, 0, -r), (r, h, r))]}
 
 
+def cabbage_leaf(b, key, angle, length, width, rise, curl, mat):
+    """A cupped, irregular blade, sampled across its midrib and rolled tip."""
+    ca, sa = math.cos(angle), math.sin(angle)
+    verts = []
+    phase = rnd(key, "phase") * math.tau
+    for row in range(6):
+        t = row / 5
+        spread = max(.001, width * max(0, math.sin(math.pi * t)) ** 0.45)
+        for column in range(3):
+            v = column - 1
+            edge = 1 + abs(v) ** 3 * (0.12 * math.sin(t * 19 + phase) + 0.06 * math.sin(t * 31 + phase))
+            sideways = v * spread * edge
+            radial = length * t - curl * t ** 4
+            height = rise * t + 0.035 * math.sin(math.pi * t) + 0.055 * v * v * math.sin(math.pi * t)
+            height += 0.012 * abs(v) ** 2 * math.sin(t * 17 + phase)
+            verts.append((radial * ca - sideways * sa, height, radial * sa + sideways * ca))
+    faces = [(r * 3 + c, (r + 1) * 3 + c, (r + 1) * 3 + c + 1, r * 3 + c + 1)
+             for r in range(5) for c in range(2)]
+    uvs = [(row / 5, column / 2) for row in range(6) for column in range(3)]
+    made = b.faces(verts, [face[::-1] for face in faces], mat, key, uvs=uvs)
+    for face in made:
+        face.smooth = True
+    # Narrow pale ribbon along the midrib, raised above the leaf.
+    rib = []
+    for row in range(1, 5):
+        t = row / 5
+        radial = length * t - curl * t ** 4
+        height = rise * t + 0.035 * math.sin(math.pi * t) + 0.002
+        w = 0.003 * (1 - 0.5 * t)
+        rib.extend([(radial * ca - v * sa, height, radial * sa + v * ca) for v in (-w, w)])
+    b.faces(rib, [(i + 1, i + 3, i + 2, i) for i in range(0, 6, 2)], "crop-vein", key + "/rib", uvs=[(i // 2, i % 2) for i in range(8)])
+    # Subtle lateral veins follow the blade's cupped cross section.
+    for t in (.35, .55, .72):
+        for sign in (-1, 1):
+            v = sign * .72
+            spread = width * math.sin(math.pi * t) ** .45
+            radial = length * t - curl * t ** 4
+            height = rise * t + .035 * math.sin(math.pi * t)
+            end_y = height + .055 * v * v * math.sin(math.pi * t) + .002
+            def xyz(r, side, y):
+                return (r * ca - side * sa, y, r * sa + side * ca)
+            end_r = radial + length * .09
+            p = [xyz(radial, 0, height + .002), xyz(end_r, v * spread, end_y),
+                 xyz(end_r + .002, v * spread, end_y)]
+            b.faces(p, [(0, 1, 2)], "crop-leaf" if mat == "crop-outer" else "crop-vein", key + "/side-vein", uvs=[(0, 0), (1, 0), (1, 1)])
+
+
+def cabbage(b, key):
+    phase = rnd(key, "rotation") * math.tau
+    # Offset spirals overlap in three tiers, with raised, inward-curled hearts.
+    for tier, (count, length, width, rise, curl, mat) in enumerate(((5, .19, .10, .055, .0, "crop-outer"),
+                                                                    (4, .145, .085, .13, .025, "crop-leaf"),
+                                                                    (3, .09, .065, .18, .045, "crop-heart"))):
+        for i in range(count):
+            leafkey = f"{key}/leaf{tier}-{i}"
+            angle = phase + i * math.tau / count + tier * .73 + (rnd(leafkey, "angle") - .5) * .3
+            variation = .9 + .2 * rnd(leafkey, "size")
+            cabbage_leaf(b, leafkey, angle, length * variation, width * variation,
+                         rise * variation, curl, mat)
+
+
+def carrot_top(b, key):
+    """Fine divided fronds: a central stem with alternating tapered leaflets."""
+    phase = rnd(key, "phase") * math.tau
+    for stem in range(5):
+        angle = phase + stem * math.tau / 5 + (rnd(key, stem) - .5) * .3
+        ca, sa = math.cos(angle), math.sin(angle)
+        lean = .09 + .025 * rnd(key, stem, "lean")
+        height = .19 + .04 * rnd(key, stem, "height")
+        def point(t, side=0):
+            return (ca * lean * t - sa * side, height * t, sa * lean * t + ca * side)
+        verts = [point(0, -.003), point(0, .003), point(1, .001), point(1, -.001)]
+        b.faces(verts + verts, [(0, 1, 2, 3), (7, 6, 5, 4)], "carrot-leaf", f"{key}/stem{stem}", uvs=[(0, 0), (0, 1), (1, 1), (1, 0)] * 2)
+        for j in range(1, 5):
+            t = j / 5
+            for sign in (-1, 1):
+                span = sign * .045 * (1 - t * .6)
+                points = [point(t, 0), point(t + .12, span), point(t + .19, span * .15)]
+                b.faces(points + points, [(0, 1, 2), (5, 4, 3)], "carrot-leaf", f"{key}/frond{stem}-{j}-{sign}", uvs=[(0, 0), (1, 0), (1, 1)] * 2)
+
+
 def build_vegetable_bed(part, col, root):
     """A 1.8 x 1.0 m raised plank bed with two rows of cabbages and a row of carrot tops."""
     b = K["Builder"](f"settlement.{part}.mesh")
@@ -925,13 +1012,12 @@ def build_vegetable_bed(part, col, root):
     for row, z in enumerate((-0.25, 0.02)):
         for k in range(4):
             x = -0.6 + k * 0.4 + (0.12 if row else 0)
-            key = f"bed/cabbage{row}{k}"
-            placed(b, Matrix.Translation((x, h - 0.04, z)), lambda key=key: lathe(
-                b, [(0, 0), (0.05, 0.13), (0.15, 0.14), (0.21, 0)], 6, "leaf", key, jitter=0.12, phase=rnd(key, "p")))
+            key = f"bed/cabbage{row}{k}/seed{CROP_SEED}"
+            placed(b, Matrix.Translation((x, h - 0.04, z)), lambda key=key: cabbage(b, key))
     for k in range(7):
         x = -0.72 + k * 0.24
-        key = f"bed/carrot{k}"
-        placed(b, Matrix.Translation((x, h - 0.03, 0.3)), lambda key=key: lathe(b, [(0, 0.05), (0.16, 0)], 4, "leaf", key, phase=rnd(key, "p")))
+        key = f"bed/carrot{k}/seed{CROP_SEED}"
+        placed(b, Matrix.Translation((x, h - 0.03, 0.3)), lambda key=key: carrot_top(b, key))
     b.finish(col, root)
     return {"collisionProxies": [proxy("bed", (-hw, 0, -hd), (hw, h + 0.04, hd))]}
 
@@ -3098,8 +3184,11 @@ def build_composition(name, collection, location=(0, 0, 0)):
 
 
 def validate(arguments, inputs):
-    if not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1 or set(arguments) != {"schemaVersion", "prop"}:
-        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop}")
+    if not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1 or set(arguments) - {"schemaVersion", "prop", "cropSeed"} or "prop" not in arguments:
+        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop, cropSeed?}")
+    if "cropSeed" in arguments and (arguments["prop"] != "vegetable-bed" or type(arguments["cropSeed"]) is not int
+                                    or not 0 <= arguments["cropSeed"] <= 0xffffffff):
+        raise ValueError("cropSeed must be an unsigned 32-bit integer for vegetable-bed")
     if arguments["prop"] not in PROPS:
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
     if set(inputs) != {"outpost", "common"}:
@@ -3112,6 +3201,8 @@ def generate(output_path, arguments, inputs):
     outpost["use_common"](inputs.load_source("common"))
     use_kit(outpost)
     prop = arguments["prop"]
+    global CROP_SEED
+    CROP_SEED = arguments.get("cropSeed", 1402)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
