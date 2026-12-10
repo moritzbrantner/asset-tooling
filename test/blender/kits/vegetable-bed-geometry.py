@@ -1,18 +1,20 @@
 """Blender-native geometry and seed contract for the vegetable bed."""
 from pathlib import Path
-import sys
+import importlib.util
 import tempfile
 from mathutils import Vector
 
 import bpy
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "adapters/blender"))
-import settlement_props as crop
+CROP_SOURCE = ROOT / "adapters/blender/settlement_props.py"
+spec = importlib.util.spec_from_file_location("settlement_props", CROP_SOURCE)
+crop = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(crop)
 
 
 def load(name):
-    path = ROOT / "adapters/blender" / name
+    path = CROP_SOURCE.with_name(name)
     scope = {"__file__": str(path), "__name__": name}
     exec(compile(path.read_text(), str(path), "exec"), scope)
     return scope

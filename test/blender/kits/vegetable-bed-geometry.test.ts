@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 test("vegetable bed has seeded, bounded crop geometry", {
-  skip: process.env.BLENDER_TESTS === "1" && process.env.ASSET_TOOLING_BLENDER ? false : "set BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER",
+  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to run the crop geometry checks",
   timeout: 120_000,
 }, () => {
   const script = fileURLToPath(new URL("./vegetable-bed-geometry.py", import.meta.url));
