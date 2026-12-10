@@ -142,26 +142,31 @@ describe("compose-published-scene", () => {
     source.origin.addChild(source.document.createNode("Material carrier").setMesh(source.mesh));
     const { asset } = await storeAssetObject(fixtureFiles.directory,
       { bytes: await io.writeBinary(source.document), kind: "scene", mediaType: "model/gltf-binary" });
-    const descriptor = Buffer.from(JSON.stringify({ schema: "greyhaven-terrain-descriptor-v1",
-      layers: [{ key: "forest", variant: "default", tileMetres: 2.5 }] }));
-    const { asset: attachment } = await storeAssetObject(fixtureFiles.directory,
-      { bytes: descriptor, kind: "descriptor", mediaType: "application/json" });
-    const bundle = path.join(fixtureFiles.directory, "terrain");
-    await exportAssetBundle(fixtureFiles.directory, bundle, {
-      parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE,
-        assets: [{ key: "forest", variant: "default", attachments: [{ name: "terrain-descriptor" }] }] },
-      inputs: { assets: [asset], attachments: [attachment] },
-    });
-    const { ref } = await packAssetBundle(bundle);
-    await writeFile(path.join(bundle, "export.ref.json"), JSON.stringify(ref));
-    const bindings = [{ node: "ground", path: "terrain/scenes/forest/default.gltf", material: true }];
+    const sampling = { stochastic: "hex", rotation: "free", weight: "height", latticeScaleRepeats: 1,
+      macroMetres: 9, macroStrength: 0.18 };
+    async function publishLayer(variant: string, samplingSettings?: Record<string, unknown>) {
+      const descriptor = Buffer.from(JSON.stringify({ schema: "greyhaven-terrain-descriptor-v1",
+        layers: [{ key: "forest", variant: "default", tileMetres: 2.5, sampling: samplingSettings }] }));
+      const { asset: attachment } = await storeAssetObject(fixtureFiles.directory,
+        { bytes: descriptor, kind: "descriptor", mediaType: "application/json" });
+      const bundle = path.join(fixtureFiles.directory, variant);
+      await exportAssetBundle(fixtureFiles.directory, bundle, {
+        parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE,
+          assets: [{ key: "forest", variant: "default", attachments: [{ name: "terrain-descriptor" }] }] },
+        inputs: { assets: [asset], attachments: [attachment] },
+      });
+      const { ref } = await packAssetBundle(bundle);
+      await writeFile(path.join(bundle, "export.ref.json"), JSON.stringify(ref));
+      return { descriptor, bindings: [{ node: "ground", path: variant + "/scenes/forest/default.gltf", material: true }] };
+    }
+    const { descriptor, bindings } = await publishLayer("terrain", sampling);
     const receipt = await fixtureFiles.run(bindings);
     expect(receipt.assets[0]).toMatchObject({ instances: 0, materialBindings: 1, materialDescriptorSha256: sha256Bytes(descriptor) });
     const composed = (await io.read(fixtureFiles.outputPath)).getRoot();
     expect(composed.listMeshes()).toHaveLength(1);
     const ground = composed.listNodes().find((node) => node.getName() === "ground")!;
     expect(ground.listChildren()).toHaveLength(0);
-    expect(ground.getExtras()).toMatchObject({ publishedMaterial: { tileMetres: 2.5, projection: "world-xz" } });
+    expect(ground.getExtras()).toMatchObject({ publishedMaterial: { tileMetres: 2.5, projection: "world-xz", sampling } });
     const surface = ground.getMesh()!.listPrimitives()[0]!;
     expect(surface.getAttribute("POSITION")!.getArray()).toEqual(position.getArray());
     expect(surface.getAttribute("COLOR_0")!.getArray()).toEqual(colour.getArray());
@@ -170,6 +175,12 @@ describe("compose-published-scene", () => {
     expect(surface.getMaterial()!.getAlphaMode()).toBe("MASK");
     expect(surface.getMaterial()!.getAlphaCutoff()).toBe(0.4);
     expect(surface.getMaterial()!.getBaseColorTexture()!.getImage()).toEqual(new Uint8Array(texels));
+    const legacy = await publishLayer("legacy");
+    await fixtureFiles.run(legacy.bindings);
+    const legacyGround = (await io.read(fixtureFiles.outputPath)).getRoot().listNodes().find(node => node.getName() === "ground")!;
+    expect(legacyGround.getExtras().publishedMaterial).not.toHaveProperty("sampling");
+    const broken = await publishLayer("invalid", { ...sampling, macroMetres: 0 });
+    await expect(fixtureFiles.run(broken.bindings)).rejects.toThrow("Invalid or unsupported terrain sampling fields");
   });
 
   test("refuses missing resources and mismatched local release pins before writing output", async () => {

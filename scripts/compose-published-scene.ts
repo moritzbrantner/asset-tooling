@@ -16,7 +16,11 @@ import { createAssetRef } from "../src/operations.ts";
 
 type Placement = readonly [number, number, number, number, number, number, number];
 type Binding = { node: string; path: string } & ({ material: true; placements?: never } | { material?: never; placements?: Placement[] });
-type TileScale = { tileMetres: number; descriptorSha256: string };
+type TileSampling = {
+  stochastic: "hex"; rotation: "free" | "flip" | "none"; weight: "height" | "luminance";
+  latticeScaleRepeats: number; macroMetres: number; macroStrength: number;
+};
+type TileScale = { tileMetres: number; descriptorSha256: string; sampling?: TileSampling };
 type Source = { document: Document; sha256: string; sceneSha256: string; resources: { path: string; sha256: string }[];
   readTileScale?: () => Promise<TileScale> };
 type Transform = { translation: vec3; rotation: vec4; scale: vec3 };
@@ -96,6 +100,20 @@ async function readFlat(directory: string, file: string) {
   return { gltf, resources };
 }
 
+function checkedTileSampling(value: unknown): TileSampling | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid terrain sampling");
+  const { stochastic, rotation, weight, latticeScaleRepeats, macroMetres, macroStrength } = value as Record<string, unknown>;
+  if (stochastic !== "hex" || (rotation !== "free" && rotation !== "flip" && rotation !== "none")
+      || (weight !== "height" && weight !== "luminance") || typeof latticeScaleRepeats !== "number"
+      || !Number.isFinite(latticeScaleRepeats) || latticeScaleRepeats <= 0 || typeof macroMetres !== "number"
+      || !Number.isFinite(macroMetres) || macroMetres <= 0 || typeof macroStrength !== "number"
+      || !Number.isFinite(macroStrength) || macroStrength < 0 || macroStrength > 1) {
+    throw new Error("Invalid or unsupported terrain sampling fields");
+  }
+  return { stochastic, rotation, weight, latticeScaleRepeats, macroMetres, macroStrength };
+}
+
 async function readSource(io: NodeIO, publicDirectory: string, sourcePath: string, wantsMaterial: boolean): Promise<Source> {
   const file = path.join(publicDirectory, sourcePath);
   const selected = /(?:^|\/)scenes\/([^/]+)\/([^/]+)\.gltf$/.exec(sourcePath);
@@ -123,7 +141,8 @@ async function readSource(io: NodeIO, publicDirectory: string, sourcePath: strin
       if (layer.length !== 1 || typeof tileMetres !== "number" || !Number.isFinite(tileMetres) || tileMetres <= 0) {
         throw new Error(`Invalid tileMetres for '${key}/${variant}' in ${bundle}`);
       }
-      return { tileMetres, descriptorSha256: sha256Bytes(bytes) };
+      const sampling = checkedTileSampling(layer[0]?.sampling);
+      return { tileMetres, descriptorSha256: sha256Bytes(bytes), ...(sampling ? { sampling } : {}) };
     };
   } else {
     const directory = await realpath(path.dirname(file));
