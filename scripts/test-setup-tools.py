@@ -962,5 +962,53 @@ class CpuTorchSetupTests(unittest.TestCase):
                 self.assertTrue(ready, message)
 
 
+
+class CurrentComfyResolutionTest(unittest.TestCase):
+    def test_stable_release_uses_peeled_commit(self):
+        release = {"draft": False, "prerelease": False, "tag_name": "v1.2.3"}
+        refs = "a" * 40 + "\trefs/tags/v1.2.3\n" + "b" * 40 + "\trefs/tags/v1.2.3^{}\n"
+        self.assertEqual(setup.stable_comfy_commit(release, refs), "b" * 40)
+        with self.assertRaises(setup.SetupError):
+            setup.stable_comfy_commit(dict(release, prerelease=True), refs)
+        with self.assertRaises(setup.SetupError):
+            setup.stable_comfy_commit(release, "")
+
+    def test_cli_mcp_are_resolved_as_stable_pair(self):
+        report = {"install": [{"metadata": {"name": "comfy_cli", "version": "2.0.0"}},
+                              {"metadata": {"name": "comfy-mcp", "version": "1.1.0"}}]}
+        self.assertEqual(setup.stable_comfy_packages(report), {"comfy-cli": "2.0.0", "comfy-mcp": "1.1.0"})
+        report["install"][0]["metadata"]["version"] = "2.0.0rc1"
+        with self.assertRaises(setup.SetupError):
+            setup.stable_comfy_packages(report)
+
+    def test_failed_upgrade_preserves_previous_selection(self):
+        with tempfile.TemporaryDirectory() as directory, host():
+            root = Path(directory)
+            write_fixture(root)
+            selection = setup.comfy_selection(root)
+            selection.parent.mkdir(parents=True, exist_ok=True)
+            selection.write_text("previous selection", encoding="utf8")
+            with patch.object(setup, "resolve_comfy_manifest", return_value=setup.pins(root)), \
+                 patch.object(setup.Toolchain, "setup_comfy", side_effect=setup.SetupError("new runtime failed")):
+                with self.assertRaisesRegex(setup.SetupError, "new runtime failed"):
+                    setup.setup_current_comfy(root, "cpu")
+            self.assertEqual(selection.read_text(encoding="utf8"), "previous selection")
+
+    def test_selecting_the_same_verified_installation_keeps_the_selection_file(self):
+        with tempfile.TemporaryDirectory() as directory, host():
+            root = Path(directory)
+            write_fixture(root)
+            selection = setup.comfy_selection(root)
+            selection.parent.mkdir(parents=True, exist_ok=True)
+            with patch.object(setup, "resolve_comfy_manifest", return_value=setup.pins(root)), \
+                 patch.object(setup.Toolchain, "setup_comfy"), \
+                 patch.object(setup.Toolchain, "comfy_status", return_value=(True, "ready")):
+                first = setup.setup_current_comfy(root, "cpu")
+                original = selection.stat()
+                second = setup.setup_current_comfy(root, "cpu")
+            self.assertEqual(first.storage, second.storage)
+            self.assertEqual(selection.stat().st_ino, original.st_ino)
+            self.assertEqual(selection.stat().st_mtime_ns, original.st_mtime_ns)
+
 if __name__ == "__main__":
     unittest.main()

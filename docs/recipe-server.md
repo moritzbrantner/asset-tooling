@@ -38,7 +38,7 @@ A failed request answers `{ error, path, reason }`, where `path` is the JSON pat
 ### A run
 
 ```json
-{ "recipe": "greyhaven-trees", "piece": "oak", "individual": 1,
+{ "recipe": "greyhaven-trees", "piece": "birch", "individual": 1,
   "set": { "height": 11.5 }, "seeds": { "foliage": 7 },
   "build": "structure", "pin": { "run": "r12", "components": ["structure", "bark"] }, "channel": "drag" }
 ```
@@ -47,10 +47,10 @@ A failed request answers `{ error, path, reason }`, where `path` is the JSON pat
 - `seeds` reseeds named seed groups. Seed groups need a component build, so a piece that builds whole refuses them.
 - `build` names a build:
   - `structure`: what a slider shows while it drags. For the trees it is the grown skeleton (`structure.json`). For the house it is its plan. For the fences it is their five untextured pieces.
-  - `lod0`: full detail, built on release. For a grown tree that is the skeleton, the barks, the foliage and the LOD0 assembly. For a whole piece it is its level 0 run.
+  - `lod0`: full detail, built on release. A grown tree builds its skeleton, barks, foliage and LOD0 assembly. A simulated tree uses its baked wood to build the level.
   - `all`: everything (the default).
   - A list of stage ids builds those stages and every stage they read.
-  - A piece without a named build says so: the pines, the simulated oak and beech, and the bare dead oak build whole, with no `structure` until their components exist (#1045).
+  - `structure` needs components. Simulated oak and beech, the pines and the bare dead oak build whole levels.
 - `pin` keeps components from an earlier run of this server by their recorded evidence ([preservation](partial-regeneration.md)). A manifest component stands for its stages (`bark` is `bark.lod0`…`bark.lod2`). `preserve` takes the evidence itself, for instance from an earlier session's `record`. A pin the request contradicts fails the run and says why.
 - `channel`: a run on a channel cancels that channel's earlier runs. While a slider drags, each new value replaces the last. On release, the full build replaces the last skeleton.
 
@@ -61,7 +61,7 @@ Runs execute one at a time, in order. A finished run reports:
 - `totals` and the canonical `record` (`component-build-v1`);
 - `blender`: how each Blender run was satisfied.
 
-The grown trees, the house, the fences and the field paths build as components. The pines and the dead oak build one whole recipe run per level. The simulated oak and beech build their fused wood, simplify it, rebuild its game mesh and bake it once per individual. Each requested level uses that bake. Run totals count requested levels, and the Blender trace includes their prerequisites.
+The grown trees, the house, the fences and the field paths build as components. The pines and the dead oak build one recipe run per level. For the simulated oak and beech, the server runs the kit's fused wood, high-to-low simplify, game wood and `keep-uv1` bake before building the requested levels. Each of `lod0`, `lod1` and `lod2` reads that same bake. For example, request `"build": ["lod2"]` to preview just the far mesh. The generation and operation caches reuse the wood and any requested levels whose build inputs match an earlier run.
 
 ## The warm Blender
 
@@ -85,16 +85,16 @@ A warm run's output must be the cold run's, byte for byte. With `--check first` 
 
 Checked identical (`--check always`, every run compared; [`test/blender/recipe-server`](../test/blender/recipe-server/recipe-server.test.ts)):
 
-- `greyhaven_trees.py`: every component of the sapling and the oak (structure, three barks, foliage, three assemblies), and the bare dead oak's whole run;
+- `greyhaven_trees.py`: every component of the sapling (structure, three barks, foliage, three assemblies) and the bare dead oak's whole run;
 - `greyhaven_pines.py`: the pine sapling;
 - the Outpost houses' `outpost_house.py` modules, materials, far geometry and far bake, `lod.py` and `lod_silhouette.py` (the long house and the gable house, every level);
 - `fence_wall.py`'s pieces and materials (the rail fence, the paddock fence, the stone wall).
 
-The suite also builds the sapling on processes that have run other recipes before, with no check, and compares it with a cold build: the same record and outputs.
+The suite also compares warm sapling components and the simulated oak's warm LOD0 with cold builds using the same inputs.
 
 ## Preview latency
 
-On this machine (16 cores, 30 GB), 2026-12-09, with the same edit sequence sent to a `--cold` server and then to a warm one. These are CPU and Blender timings, not GPU timings. Load is the one-minute load average when each request started. Other agents share the machine.
+These CPU and Blender timings come from the same edit sequence sent to a cold server and then to a warm one on 2026-12-09 (16 cores, 30 GB). The oak rows measure the earlier grown form, before its switch to simulated growth. Load is the one-minute load average when each request started. Other agents share the machine.
 
 | Edit | Cold | Warm | Load (cold / warm) |
 | --- | --- | --- | --- |
@@ -114,9 +114,9 @@ The gate was a tree skeleton under 5 s and a full LOD0 under 20 s after an edit.
 
 A saved manifest is what the kit build reads. `PUT …/manifest` and `POST …/accept` write it only once its family's validator accepts it, and leave a manifest with the same canonical JSON untouched. They write it as the repository writes manifests: two-space indents, with plain arrays and short objects on one line. JSON has no `1.0`, so a value written that way comes back as `1`, the same manifest canonically. The kit build's runs from a saved file are the runs of the edited manifest: the same specs, cache keys and bytes, with every other piece's runs unchanged (`test/recipe-server.test.ts`).
 
-A simulated tree preview returns the kit’s finished GLB before KTX2 encoding, including its baked wood normal and occlusion maps. The oak test compares the downloadable warm preview to a cold kit build and checks that a repeat uses no Blender steps.
+A simulated tree preview serves the kit's finished level GLB before KTX2 texture compression, including its baked wood maps. The recipe server test compares warm oak LOD0 after a height edit with the kit build of the saved manifest.
 
-A grown tree preview builds edits through the component build (`set`). For the trees' structure, bark and palette edits, its LOD0 is byte for byte the kit build's run of the saved manifest (checked for the sapling). **A foliage edit is not**: the component build keeps the trunk fitted to the piece's unedited crown, so the structure is reused ([Greyhaven trees: partial regeneration](greyhaven-trees.md#partial-regeneration), #139). The kit build refits the trunk to the edited crown. A preview of `grow.cards` 130 → 200 on the sapling and the kit built from the saved manifest differ by that fit.
+Grown tree previews apply edits through the component build. For structure, bark and palette edits, LOD0 is byte for byte the kit build's run of the saved manifest (checked for the sapling). For foliage edits, the component build reuses the trunk fitted to the piece's unedited crown ([Greyhaven trees: partial regeneration](greyhaven-trees.md#partial-regeneration), #139). The kit build refits the trunk to the edited crown. A preview of `grow.cards` 130 → 200 on the sapling and the kit built from the saved manifest differ by that fit.
 
 ## Not yet
 

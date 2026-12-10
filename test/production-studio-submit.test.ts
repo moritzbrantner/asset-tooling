@@ -6,6 +6,7 @@ import path from "node:path";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
+import { writeAssetBundleTar } from "../src/asset-bundle-pack.js";
 import { verifyProductionCandidate } from "../src/production-candidate.js";
 import { cards, halfAlpha } from "./fixtures/alpha-coverage/cards.ts";
 import { sha256Bytes } from "../src/hash.js";
@@ -93,6 +94,28 @@ test("the plan names a reason for everything it does not build", async () => {
   ]);
   assert.match((submissionPlan("combat-sounds", changes, profiles)[1] as { reason: string }).reason, /Audio/);
   assert.match((submissionPlan("not-a-release", changes, profiles)[1] as { reason: string }).reason, /no review profile in review\/production-studio\/releases.json/);
+});
+
+test("the CLI summarizes an unsupported release without unpacking its tar", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "studio-unsupported-"));
+  try {
+    const work = path.join(dir, "work");
+    const summary = path.join(dir, "summary.md");
+    await writeFile(path.join(dir, "maps-shortbread.tar"), writeAssetBundleTar([
+      { path: "maps-shortbread.json", bytes: Buffer.from("{}") },
+    ]));
+    const result = Bun.spawnSync([
+      process.execPath, "scripts/production-studio-submit.ts", "submit", "maps-shortbread",
+      "--bundle", dir, "--work", work, "--summary", summary, "--dry-run",
+    ], { cwd: ROOT, env: { ...process.env, PRODUCTION_STUDIO_URL: "", PRODUCTION_STUDIO_TOKEN: "" }, timeout: 10_000 });
+    assert.equal(result.exitCode, 0, result.stderr.toString());
+    const markdown = await readFile(summary, "utf8");
+    assert.match(markdown, /Production Studio: maps-shortbread \(dry run\)/);
+    assert.match(markdown, /Not submitted: Map tiles and styles/);
+    await assert.rejects(readFile(path.join(work, "bundle", "maps-shortbread.json")), { code: "ENOENT" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 const manifest = (artifacts: [string, number][]): StudioManifest => ({

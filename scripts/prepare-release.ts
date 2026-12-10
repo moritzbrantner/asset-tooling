@@ -12,6 +12,7 @@ import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readReleaseData } from "./release-data.ts";
 
 export type Pin =
   | { type: "export-ref"; path: string }
@@ -180,8 +181,7 @@ async function main(args: string[]): Promise<number> {
     console.log(`${consumer.repo}: ${pr.url}`);
     prs.push({ repo: consumer.repo, clone, ...pr });
   }
-  const { ROLLING_RELEASES } = await import("./publish-release.ts");
-  const ci = ROLLING_RELEASES.some((entry) => entry.name === release);
+  const ci = readReleaseData(ROOT).some(([name]) => name === release);
   const { publish, land } = publishCommands(release, artifacts, prs, ci);
   console.log(ci
     ? `\n# Publish: re-run the refused "Publish rolling releases" job, or dispatch it (it rebuilds, re-checks the pins and uploads)\n${publish.join("\n")}`

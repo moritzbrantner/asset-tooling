@@ -61,7 +61,7 @@ jobs:
             else
               git diff --name-only "$BEFORE" "$GITHUB_SHA" > "$RUNNER_TEMP/changed"
             fi
-            matrix=$(bun scripts/publish-release.ts plan --changed "$RUNNER_TEMP/changed")
+            matrix=$(bun scripts/publish-release.ts plan --changed "$RUNNER_TEMP/changed" --base "$BEFORE")
           fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "Releases to rebuild: $matrix"
@@ -75,7 +75,6 @@ jobs:
     timeout-minutes: ${{ matrix.timeout }}
     permissions:
       contents: write
-      actions: write
       issues: write
     # One publish per release at a time; a newer push supersedes a queued one.
     concurrency:
@@ -137,13 +136,6 @@ jobs:
         run: |
           set -o pipefail
           bun scripts/publish-release.ts publish "$RELEASE" "$OUT" 2>&1 | tee "$RUNNER_TEMP/publish.log"
-      - name: Rebuild Pages from the replaced release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if grep -q ': published tar ' "$RUNNER_TEMP/publish.log"; then
-            gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
-          fi
       # When a pinned consumer blocks the publish, the exact build is kept for scripts/prepare-release.ts.
       - name: Keep the refused build
         if: failure()
@@ -193,6 +185,21 @@ jobs:
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/issue.md"
           fi
+
+  refresh-pages:
+    name: Refresh Pages after publication batch
+    needs: [plan, publish]
+    # A failed matrix can still have published some releases. Do not dispatch once per release.
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || needs.publish.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch Pages once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   # #906: every new or changed entry of a release this run rebuilt lands in the owner's Production Studio inbox, as a
   # new task or a revision of the asset's task (docs/production-studio-submission.md). It reads the published release,

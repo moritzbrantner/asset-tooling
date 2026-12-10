@@ -10,7 +10,7 @@ import { exportAssetBundle, GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleGltf }
 import { storeAssetObject } from "../src/asset-store.ts";
 import { indexOnlyLevelsGlb, indexOnlyLevelsGltf, unpackGlb } from "../src/gltf-index-levels.ts";
 import { LOD_LEVEL_SHARES } from "../src/kit-lod-policy.ts";
-import { bodySurface, budgetPiece, garmentDrop, HUMANOID_LOD4_MAX_SHARE, humanoidPieceLevels, levelDocument, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
+import { bodySurface, budgetPiece, garmentDrop, HUMANOID_LOD4_TRIANGLES_PER_M2, humanoidPieceLevels, levelDocument, pixelAtSwitch, standoffBeyond } from "../scripts/humanoid-lods.ts";
 import { GARMENT_LOD0_TRIANGLES, GARMENT_MESHES, HUMANOID_FIGURE_BUDGETS } from "../scripts/humanoid-clothing-library.ts";
 import { simplifierReady } from "../scripts/skinned-lod.ts";
 
@@ -50,23 +50,30 @@ async function limb(radius = 0.1) {
   return { document, glb: Buffer.from(await new NodeIO().writeBinary(document)) };
 }
 
-test("a piece's levels keep the policy's shares and halve, as index arrays over LOD0's vertices", async () => {
+test("a piece's near levels halve and its far levels keep a surface density over LOD0's vertices", async () => {
   const { document } = await limb();
-  const built = humanoidPieceLevels(document);
+  const built = humanoidPieceLevels(document, { figure: "male" });
   assert.equal(built.lod0, 768);
   assert.deepEqual(built.levels.map((level) => level.level), ["lod1", "lod2", "lod3", "lod4", "impostor"]);
   let previous = built.lod0;
   for (const level of built.levels) {
-    const band = LOD_LEVEL_SHARES[level.level as keyof typeof LOD_LEVEL_SHARES];
-    if (band) assert.ok(level.triangles / built.lod0 >= band.min && level.triangles / built.lod0 <= band.max, `${level.level}: ${level.triangles}`);
-    assert.ok(level.triangles > 0 && level.triangles <= previous / 2, `${level.level} halves`);
+    if (level.level === "lod1" || level.level === "lod2" || level.level === "lod3") {
+      const band = LOD_LEVEL_SHARES[level.level];
+      assert.ok(level.triangles / built.lod0 >= band.min && level.triangles / built.lod0 <= band.max, `${level.level}: ${level.triangles}`);
+      assert.ok(level.triangles > 0 && level.triangles <= previous / 2, `${level.level} halves`);
+    } else if (level.level === "lod4" || level.level === "impostor") {
+      assert.ok(level.triangles > 0 && level.triangles <= Math.max(Math.floor(previous / 2), built.density[level.level]), `${level.level} stays within its density allowance`);
+    }
     assert.ok([...level.meshes.get(0)![0]!].every((index) => index < 400));
     previous = level.triangles;
   }
-  // lod4 by surface (2π · 0.1 m · 1 m = 0.63 m², at 200 per m²) capped at 4.5 % of LOD0, the proxy half of that.
+  // Surface area of the tube's 16-sided cross-section times its 1 m length.
   const [lod4, impostor] = built.levels.slice(3);
-  assert.ok(lod4!.triangles <= Math.ceil(768 * HUMANOID_LOD4_MAX_SHARE), `lod4: ${lod4!.triangles}`);
-  assert.ok(impostor!.triangles <= Math.ceil(768 * HUMANOID_LOD4_MAX_SHARE / 2), `impostor: ${impostor!.triangles}`);
+  const area = 16 * 2 * 0.1 * Math.sin(Math.PI / 16);
+  assert.equal(built.density.lod4, Math.round(area * HUMANOID_LOD4_TRIANGLES_PER_M2) + 1);
+  assert.equal(built.density.impostor, Math.round(area * HUMANOID_LOD4_TRIANGLES_PER_M2 / 2) + 1);
+  assert.ok(lod4!.triangles > built.levels[2]!.triangles / 2, "the density can take precedence over halving");
+  assert.ok(impostor!.triangles <= built.density.impostor);
   assert.deepEqual(built.meshTriangles.limb, [built.lod0, ...built.levels.map((level) => level.triangles)]);
 });
 

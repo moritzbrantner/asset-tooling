@@ -1,5 +1,5 @@
 {
-  "note": "The recipe server's warm Blender (#1067): runs of the trees (the sapling's eight components, the bare dead oak), a pine, an Outpost house and a fence style, each Blender run compared byte for byte with a cold run, steady warm runs against a cold build, a superseded run cancelled, a preview against the kit run of its saved manifest, a simulated oak preview compared to the cold kit's finished LOD0, and a process-dependent recipe sent back to cold, about 110 Blender runs. It reads the catalogued Quaternius bark and its normal map, the Poly Haven fir twig atlas and the authored Outpost .blend.",
+  "note": "Exercises the recipe server's warm Blender (#1067) through component and whole runs, warm/cold byte comparisons, cancellation and manifest edits. Simulated oak and beech share baked wood across their levels, with the oak preview compared to the cold kit build (#1073). Reads the catalogued Quaternius bark and its normal map, the Poly Haven fir twig atlas and the authored Outpost .blend.",
   "timeout": 30,
   "ktx": true,
   "lfs": [

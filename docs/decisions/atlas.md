@@ -1,6 +1,6 @@
 # Decision Atlas
 
-This is the owner-controlled source of **what asset-tooling should let users produce, inspect, customize and export**. Its only semantic entries are **Decisions** (explicit owner choices) and **Questions** (consequential choices not yet settled). IDs are stable: preserve Questions after answering them, append Decisions with an `Answers` link, and retain historical intent when revising a Decision. A Decision records desired behavior, **not** proof that it is implemented or visually approved.
+This is the owner-controlled source of **what asset-tooling should let users produce, inspect, customize and export**. Its only semantic entries are **Decisions** (explicit owner choices) and **Questions** (consequential choices not yet settled). Keep stable IDs for effective Decisions and open Questions. Consolidate superseded wording into the effective decision; remove answered question bodies, retaining short ID redirects where needed. Git history preserves earlier wording. A Decision records desired behavior, **not** proof that it is implemented or visually approved.
 
 Engineering boundaries and reproducibility rules remain in [AGENTS.md](../../AGENTS.md); issues track execution, not another product-intent authority. Other asset families may have different visual styles.
 
@@ -12,7 +12,7 @@ Engineering boundaries and reproducibility rules remain in [AGENTS.md](../../AGE
 
 **Approved by owner:** 2026-10-14. **Revises** the 2026-09-30 Quaternius-based direction recorded in [issue #107](https://github.com/moritzbrantner/asset-tooling/issues/107).
 
-~~Use Quaternius Universal Base Characters as the reference and make them only a little less cartoony.~~ Produce recognizably **humanlike, properly modeled fantasy humanoids** rather than Roblox/Minecraft/Lego-like collections of rectangular primitives. Natural-looking body, head, hand and joint shapes; credible clothing, footwear and materials; and convincing movement matter more than merely adding polygons or bones.
+Produce recognizably **humanlike, properly modeled fantasy humanoids** rather than Roblox/Minecraft/Lego-like collections of rectangular primitives. Natural-looking body, head, hand and joint shapes; credible clothing, footwear and materials; and convincing movement matter more than merely adding polygons or bones.
 
 Contemporary *World of Warcraft* characters are an **intermediate quality and presentation reference**: recognizable articulated people, shaped bodies, readable garments and equipment, and usable fantasy stylization. This is not a commitment to duplicate Blizzard models, a fixed polygon/bone count, or photorealism. Existing primitive-built characters may remain debug fallbacks but do not meet the intended visual result. Judge real model candidates in motion and at their intended gameplay camera distance, not only through validation results.
 
@@ -21,9 +21,7 @@ Contemporary *World of Warcraft* characters are an **intermediate quality and pr
 
 #### Question 1.1.2 — First real humanoid source candidate
 
-In [issue #108](https://github.com/moritzbrantner/asset-tooling/issues/108), the owner compared three candidates for the **first** humanlike clothed, skinned fantasy character: (A) Quaternius Universal Base Characters (Standard) plus Modular Character Outfits – Fantasy (Standard), `Male_Ranger`; (B) KayKit Adventurers 2.0 Ranger; or (C) MPFB/MakeHuman CC0 character. This selects the source direction for a verified baseline; it is not by itself a passed animation/appearance inspection.
-
-**Answered by Decision 1.1.3.**
+Resolved by Decision 1.1.3.
 
 #### Decision 1.1.3 — Start the humanoid baseline with Quaternius Ranger (candidate A)
 
@@ -42,7 +40,7 @@ asset-tooling produces **two character style families**:
 - **Realistic / humanlike** for **mmorpg** and **arpg**, following Decision 1.1.1.
 - **Cartoony** for **My Farm**.
 
-Earlier wording treated a single "less cartoony" direction as universal; that was a misconception. Each family is judged against its own target; neither is a degraded version of the other.
+Each family is judged against its own target; neither is a degraded version of the other.
 
 #### Decision 1.1.5 — My Farm's cartoony family starts from Quaternius toy packs
 
@@ -102,7 +100,7 @@ These are editable, reusable visual-asset compositions that can be inspected and
 
 #### Question 1.3.2 — First supported source of replacement parts
 
-For the first usable Pages-based humanoid customization experience, should users initially (A) choose from a curated library of pre-compatible heads/tops/footwear, (B) also import outside parts with explicit compatibility checks and failure feedback but no automatic refit, or (C) expect arbitrary imported parts to be automatically fitted and rigged? The chosen initial boundary materially changes what a successful first live edit proves. The longer-term scope can expand separately.
+Resolved by Decision 1.3.3.
 
 #### Decision 1.3.3 — Start customization with a curated compatible parts library
 
@@ -118,13 +116,13 @@ Importing arbitrary third-party replacement parts or automatically fitting/riggi
 
 **Approved by owner:** 2026-10-18, answer A on [#123](https://github.com/moritzbrantner/asset-tooling/issues/123). Recorded here retroactively on 2026-11-08. **Superseded for characters** by Decision 1.4.2.
 
-Assets get source-derived `lod1` and `lod2` variants of the same bundle entry, decimated in Blender from LOD0 (about 50 % and 20 % of the triangles), with switch-distance hints that consumers may ignore. As first applied, this covered every Ranger character variant (with a 25 % `lod2`) as well as props and vegetation. See [levels-of-detail.md](../levels-of-detail.md).
+Static kits, props, vegetation and items get source-derived `lod1` and `lod2` variants of the same bundle entry, decimated in Blender from LOD0 (about 50 % and 20 % of the triangles), with switch-distance hints that consumers may ignore. Character-specific rules are in Decisions 1.4.2 and 1.4.3. See [levels-of-detail.md](../levels-of-detail.md).
 
 #### Decision 1.4.2 — Characters ship no levels of detail
 
 **Approved by owner:** 2026-11-08, on [#516](https://github.com/moritzbrantner/asset-tooling/issues/516). **Supersedes** Decision 1.4.1 for characters. **Superseded for the dressed male Ranger pilot** by Decision 1.4.3.
 
-The Ranger character variants (the default character and every outfit and skin variant) ship only at full detail: no `lod1`/`lod2`. No consumer loaded them, and they made up a large share of the Ranger build's Blender runs. Items keep their levels: the throwables' and any other weapon, prop or item levels built from their own recipes are unchanged, as are the static kit and nature levels. The currently unused character variants (`hair-2`, the unused outfit and skin combinations, `redbrand`, `staff.gilded`, the default `skin.light`) are kept for now.
+Character variants ship only at full detail except where superseded by Decisions 1.4.3, 1.4.4 and 1.4.i995. Items keep their levels: the throwables' and any other weapon, prop or item levels built from their own recipes are unchanged, as are the static kit and nature levels. The currently unused character variants (`hair-2`, the unused outfit and skin combinations, `redbrand`, `staff.gilded`, the default `skin.light`) are kept for now.
 
 #### Decision 1.4.3 — Ranger LOD pilot: deformation-aware, index-only character levels
 
@@ -155,6 +153,12 @@ A dressed figure switches at about 5, 10, 20, 40 and 80 m on the browser's 50° 
 **Approved by owner:** 2026-12-08, on [#1003](https://github.com/moritzbrantner/asset-tooling/issues/1003) (step 2 of 2, after Decision 1.4.i1002). **Amends** Decisions 1.4.i995 and 1.4.i1002: LOD0 is no longer left untouched; the levels are built from the budgeted LOD0.
 
 A dressed figure at full detail, its body without the regions its garments hide plus every garment, is about 15k triangles for a player and about 8k for townsfolk and NPCs. Every garment mesh declares a LOD0 ceiling by slot, so any outfit of one piece per slot stays near the figure budget. The recipes are re-authored near those ceilings (rims and small tubes four-sided at about 2 cm, plates one surface under their rolled rims, fewer rings), and fine relief (quilting, plaits, a rope's twist) is the zone textures' normal maps rather than geometry. What a recipe or a cut Quaternius mesh still leaves over its ceiling is simplified by the levels' deformation-aware simplifier at one error bound for the piece, borders and small parts (buckles, rivets, eyelets) kept, up to an error ceiling; then its vertex streams are compacted. The body's head and hands belong to the body release, so townsfolk reach about 8k only once those shrink too.
+
+#### Decision 1.4.i1026 — Far humanoid levels keep their surface density after the full-detail reduction
+
+**Approved by owner:** 2026-12-08, on [#1026](https://github.com/moritzbrantner/asset-tooling/issues/1026). **Amends** the far-level triangle limits in Decision 1.4.i1002.
+
+Size the far levels by visible surface, aiming for about 600 triangles per dressed figure at `lod4` (40 m) and about 300 at the skinned proxy (80 m). Halve the triangles from LOD0 at each switch where the density floor permits it. Keep the #1002 whole-figure silhouettes at the same switches, including at least 0.88 silhouette IoU for the Ranger at `lod4`. Keep LOD0 byte-identical to the leaner meshes approved in Decision 1.4.i1003.
 
 ## 2. Character inspection and editing
 
@@ -258,7 +262,7 @@ Implementation boundary and evidence: [ComfyUI-first architecture](../comfyui-fi
 
 **Approved by owner:** 2026-10-17 ("we will use flux and zimage turbo, but yea. That option."), on [#222](https://github.com/moritzbrantner/asset-tooling/issues/222). **Applies** Decision 5.1.1's explicit provider choice to prompt-level image generation.
 
-Where an internal (Diffusers) and a ComfyUI path both generate images, they sit behind **one evolved, versioned operation with prompt-level inputs and a required `provider` choice** (`diffusers` or `comfyui`). The ComfyUI provider fills a **repository-owned, hash-pinned template workflow** and runs it through the existing ComfyUI transport. The provider is part of the build identity. There is no implicit fallback, and an unavailable provider fails visibly. The existing `image.stable-diffusion.generate@1` stays unchanged and Diffusers-only, so past builds never switch provider. The target models are FLUX.2 [klein] 4B and Z-Image Turbo (Decision 4.1.4), not only SD 1.5. The operation's exact name and its model-specific parameters (for example guidance, scheduler, precision and text encoders) are an implementation question for #222 and still need owner confirmation. They are not settled by this Decision.
+Where an internal (Diffusers) and a ComfyUI path both generate images, they sit behind **one evolved, versioned operation with prompt-level inputs and a required `provider` choice** (`diffusers` or `comfyui`). The ComfyUI provider fills a **repository-owned, hash-pinned template workflow** and runs it through the existing ComfyUI transport. The provider is part of the build identity. There is no implicit fallback, and an unavailable provider fails visibly. The existing `image.stable-diffusion.generate@1` stays unchanged and Diffusers-only, so past builds never switch provider. The target models are FLUX.2 [klein] 4B and Z-Image Turbo (Decision 4.1.4), not only SD 1.5. See Decision 5.1.4 for the operation and parameter contract.
 
 #### Decision 5.1.3 — Local tool setup is idempotent and converges managed state
 
@@ -268,7 +272,7 @@ Re-running repository setup on a managed installation under `.artifacts/toolchai
 
 #### Decision 5.1.4 — `image.generate@1`: provider plus pinned model profiles
 
-**Approved by owner:** 2026-10-17, answering the #222 pre-implementation questions. **Refines** Decision 5.1.2, settling the operation name and parameters that 5.1.2 left open.
+**Approved by owner:** 2026-10-17, answering the #222 pre-implementation questions. **Refines** Decision 5.1.2.
 
 - **Operation:** the evolved operation is **`image.generate@1`** with a required `provider`.
 - **Model profile:** a required `model` id (initially `flux2-klein-4b` and `z-image-turbo`) pins the model files (diffusion model, text encoder, VAE), a newly authored, repository-owned template workflow and the default settings.
@@ -312,6 +316,15 @@ Blind geometry scripts plus full rebuilds of every Blender job per tweak made ea
 2. **Incremental builds.** Rebuild only what changed: Blender step outputs are reused by spec hash (the generation cache, [cache.md](../cache.md)), so rebuild into the same output directory instead of a fresh one. A review build may limit itself to the one variant under review.
 3. **Live Blender for shaping.** Shape and inspect interactively in a running Blender through the Blender MCP add-on (the owner starts Blender and its MCP server). The scripted recipe stays the reproducible build; changes found interactively go back into the recipe.
 4. **Light review loop.** Iterate with quick single renders. Run the full browser suite and the review sheets only before merge.
+
+#### Decision 5.1.8 — Current authoring toolchains and exact runtime identities
+
+**Approved by owner:** 2026-12-03 (maintenance discussion). **Refined for Blender:** 2026-12-08, [#993](https://github.com/moritzbrantner/asset-tooling/issues/993).
+
+Mise is the primary entry point for development setup and delegates to the existing installers and read-only diagnostics. Use latest stable Bun and keep project dependencies in the committed lockfile for frozen installation. During explicit ComfyUI setup, resolve the latest stable ComfyUI release and a compatible stable comfy-cli and comfy-mcp pair. Record exact runtime identities, retain previous installations, and preserve declared model and workflow identity.
+
+CI and `mise run setup:blender` install the managed Blender release declared in `adapters/blender/release.json`. Verify its archive SHA-256, key the hosted archive cache by the manifest, and keep local installations alongside each other by version. Recipes declare the exact version of the configured Blender executable, falling back to the managed version for offline spec construction. Receipts record the Blender build and exact replay still requires the declared version. Acquisition stays separate from generation.
+
 ## 6. Shared source acquisition
 
 ### 6.1. Sources without a stable download URL
@@ -329,7 +342,7 @@ Some selected sources, such as the Quaternius Universal Base Characters and Modu
 The first humanoid source is the **Quaternius Universal Base Characters** pack (<https://quaternius.com/packs/universalbasecharacters.html>), not the Ultimate Animated Character pack that mmorpg picked up by mistake (corrected in mmorpg#210).
 
 - **Members promoted:** the **Male Ranger** outfit from Modular Character Outfits – Fantasy and the **matching male base body**, together with every buffer and texture they reference, stored as archive members in canonical LFS.
-- **Missing normal maps:** ~~two normal maps that the base body references but the archive does not contain are left out, and that is recorded as a known import gap. No data is invented. Whether they can be derived deterministically (for example by a Blender bake) is investigated separately.~~ Superseded by Decision 6.1.3: the known gap is replaced by a declared substitution.
+- **Normal maps:** use the declared substitutions in Decision 6.1.3.
 - **Clips:** the **UAL1 Standard `Idle_Loop` and `Walk_Loop`** clips are promoted as source members. Retargeting stays with #110/#115.
 
 #### Decision 6.1.3 — Declared substitution for the two misnamed normal maps
@@ -399,11 +412,13 @@ During experimentation, maintain one replaceable **current** output per asset fa
 
 Remove redundant proof ceremonies from the disposable-output path, but keep source rights/attribution, safe acquisition, required resource/format checks and compatibility of public asset-operation schemas. Those checks protect reuse and user data; they do not require archiving every experiment. Internal tooling can be improved before expanding foundations when a specific quality or control gap has been demonstrated against an external reference; do not clone unrelated Blender, ComfyUI, renderer or workflow responsibilities.
 
-#### Decision 7.1.5 — One rolling release per experimental bundle
+#### Decision 7.1.5 — Rolling experimental releases and immutable consumer updates
 
-**Approved by owner:** 2026-10-18 (live session). **Refines** Decision 7.1.4.
+**Approved by owner:** 2026-10-18 (live session), refined 2026-11-14 by Decision 7.1.8.
 
-Experimental asset bundles are not published as numbered releases. Each bundle has **one rolling GitHub release named after the bundle**, for example `humanoid-ranger-male`. Every update replaces that release's assets in place ("don't create a million versions of some experimental asset"). Review surfaces such as the Pages Ranger comparison read that fixed name. Existing numbered releases (`humanoid-ranger-male-v1` … `-v9`, `humanoid-ranger-female-v7` … `-v9`, `greyhaven-starter-v1`, `greyhaven-inn-v1`) stay published because consumers may still pin them. No new numbered releases are made. Consumers switch to the rolling name in their own issues, when they deliberately adopt the current output.
+Each experimental bundle has **one rolling GitHub release named after the bundle**, for example `humanoid-ranger-male`. Every update replaces that release's assets in place; review surfaces such as the Pages Ranger comparison read that fixed name. Consumers deliberately adopt new outputs.
+
+A release whose consumer opts in (`"updates": "renovate"` in `consumers.json`) also gets each new build as an immutable `<release>-v<N>` GitHub release, created by the publish workflow, never by hand. The consumer pins one version by its tar URL and sha256 in a `<release>.pin.json`, and Renovate updates that pin using the shared [`renovate/asset-releases.json`](../../renovate/asset-releases.json) preset, merging on the consumer's green CI. Publishing does not wait for these consumers. These versions exist for consumer updates, not per-iteration review history: keep the newest five plus every version a consumer still pins. Releases without such a consumer stay rolling-only; exact re-pins remain for consumers that have not opted in. Existing numbered releases remain available while consumers need them.
 
 #### Decision 7.1.6 — Show real consumer-camera art review before adoption
 
@@ -421,9 +436,7 @@ An approximately **3,600-sprite bundle across multiple atlases is a supported wo
 
 #### Decision 7.1.8 — Pinned consumers follow immutable builds through Renovate
 
-**Approved by owner:** 2026-11-14 (live session): Zoo "does not use exact build pins … I'd like it to get updated via renovate bot." **Refines** Decision 7.1.5; Decision 9.1's retention preference applies.
-
-A consumer that pins a rolling release no longer holds up its publish with copied release files and hand-opened re-pin PRs. The rolling release stays the current output under its fixed name. A release whose consumer opts in (`"updates": "renovate"` in `consumers.json`) also gets each new build as an immutable `<release>-v<N>` GitHub release, created by the publish workflow, never by hand. The consumer pins one version by its tar URL and sha256 in a `<release>.pin.json`, and Renovate moves that pin through the shared [`renovate/asset-releases.json`](../../renovate/asset-releases.json) preset, merging on the consumer's green CI. These versions exist for consumer updates, not as per-iteration review history: keep the newest five plus every version a consumer still pins. Releases without such a consumer stay rolling-only, and exact re-pins remain for consumers that have not opted in.
+The current release and retention policy is consolidated in Decision 7.1.5; this ID remains a stable reference for the Renovate consumer-update decision.
 
 #### Decision 7.1.9 — Production Studio candidates: composable profiles and hash-bound manifests
 
@@ -431,15 +444,25 @@ A consumer that pins a rolling release no longer holds up its publish with copie
 
 asset-tooling owns generation, processing profiles, authored proxy geometry and receipts; the game-neutral review service in the consuming game's tooling owns review tasks, comments, human decisions and audit history. Processing profiles are **compositions of capability facets** (static scenery, movable rigid, articulated, skinned living beings, vegetation, modular equipment, deformable), not an inheritance hierarchy, and unsupported cases such as deformable levels of detail are declared explicitly. A submitted candidate carries a versioned manifest binding its logical asset ID, artifact, recipe and profile/config SHA-256s, producer receipts and baseline; changed bytes are a new candidate. The manifest and its technical checks are **evidence, not approval**: only an authenticated human reviewer approves, for that exact revision, and the game integrates it separately. Candidate collision is review evidence; each game keeps authority over its colliders. Previews stay disposable; only submitted candidates are retained, under Decision 9.1.1.
 
+#### Decision 7.1.10 — Avoid unnecessary release and gallery rebuilds
+
+**Approved by owner:** 2026-12-03 (maintenance discussion).
+
+Development-only dependency changes that cannot affect generation, processing, packaging or release acceptance must not rebuild asset releases. Preserve conservative validation when dependency impact is unknown; rebuild affected releases for material changes. Refresh Pages once after a publication batch, including partial success, rather than dispatching it from every release job.
+
+#### Decision 7.1.11 — Disposable review artifacts
+
+**Approved by owner:** 2026-12-03 (maintenance discussion).
+
+Use PR/temporary build evidence for provisional screenshots, reports and logs. Remove completed review artifacts from the active tree after acceptance unless they are approval/provenance evidence, regression fixtures, style references, or still consumed by a live review or gallery. Preserve canonical sources, accepted hash-bound manifests and required payloads; do not infer acceptance from a merged PR or delete required evidence.
+
 ## 8. Non-humanoid asset families
 
 ### 8.1. Zoo-first animated rigid quadrupeds
 
 #### Question 8.1.1 — Source and deformation model for the first non-humanoid family
 
-In [#128](https://github.com/moritzbrantner/asset-tooling/issues/128), should the first non-humanoid pipeline proof reuse **A:** Zoo's existing animated zebra with named rigid pivot joints, or create **B:** a newly authored skinned quadruped, or switch to **C:** an MMORPG wolf first? This choice separates source/model authorship from shared import, validation and packaging.
-
-**Answered by Decision 8.1.2.**
+Resolved by Decision 8.1.2.
 
 #### Decision 8.1.2 — Reuse Zoo's existing animated zebra and introduce quadruped-rigid
 
@@ -449,9 +472,7 @@ Package the **existing recognizable low-poly Zoo zebra as authored**, through th
 
 #### Question 8.1.3 — Boundary between asset-tooling and Zoo runtime proof
 
-For [#128](https://github.com/moritzbrantner/asset-tooling/issues/128), should the work **A:** deliver the reusable profile, validation, inspectable animal bundle and a second compatible variant, leaving in-Zoo runtime adoption to Zoo's own issue; or **B:** also require the actual Zoo exhibit/runtime integration in this issue?
-
-**Answered by Decision 8.1.4.**
+Resolved by Decision 8.1.4.
 
 #### Decision 8.1.4 — Deliver asset-tooling proof first; Zoo owns the playable adoption
 

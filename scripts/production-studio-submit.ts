@@ -682,17 +682,28 @@ async function keepPrevious(release: string, file: string): Promise<number> {
 }
 
 type Outcome = { id: string; status: string; result: string; detail: string };
+type SubmissionSummary = { outcomes: Outcome[]; removed: string[] } | { unsupported: string };
 
-function summaryMarkdown(release: string, dryRun: boolean, outcomes: Outcome[], removed: string[], studioUrl: string | undefined): string {
+function summaryMarkdown(release: string, dryRun: boolean, summary: SubmissionSummary, studioUrl?: string): string {
   const lines = [`### Production Studio: ${release}${dryRun ? " (dry run)" : ""}`, ""];
-  if (!outcomes.length) lines.push("No new or changed entries.");
-  else {
-    lines.push("| Asset | Change | Result | Detail |", "| --- | --- | --- | --- |");
-    for (const outcome of outcomes) lines.push(`| \`${outcome.id}\` | ${outcome.status} | ${outcome.result} | ${outcome.detail.replaceAll("|", "\\|")} |`);
+  if ("unsupported" in summary) {
+    lines.push(`Not submitted: ${summary.unsupported}`);
+  } else {
+    const { outcomes, removed } = summary;
+    if (!outcomes.length) lines.push("No new or changed entries.");
+    else {
+      lines.push("| Asset | Change | Result | Detail |", "| --- | --- | --- | --- |");
+      for (const outcome of outcomes) lines.push(`| \`${outcome.id}\` | ${outcome.status} | ${outcome.result} | ${outcome.detail.replaceAll("|", "\\|")} |`);
+    }
+    if (removed.length) lines.push("", `Removed from the release (their studio tasks stay): ${removed.map((id) => `\`${id}\``).join(", ")}`);
   }
-  if (removed.length) lines.push("", `Removed from the release (their studio tasks stay): ${removed.map((id) => `\`${id}\``).join(", ")}`);
   if (studioUrl) lines.push("", `Inbox: ${studioUrl.replace(/\/+$/, "")}/`);
   return `${lines.join("\n")}\n`;
+}
+
+async function writeSummary(file: string | undefined, markdown: string): Promise<void> {
+  if (file) await writeFile(file, markdown, { flag: "a" });
+  else console.log(markdown);
 }
 
 /**
@@ -791,9 +802,7 @@ export async function submitCandidates(paths: string[], options: CandidatesOptio
       console.error(`${dir} failed: ${(error as Error).message}`);
     }
   }
-  const markdown = summaryMarkdown("candidates", options.dryRun || !studio.client, outcomes, [], studio.studioUrl);
-  if (options.summary) await writeFile(options.summary, markdown, { flag: "a" });
-  else console.log(markdown);
+  await writeSummary(options.summary, summaryMarkdown("candidates", options.dryRun || !studio.client, { outcomes, removed: [] }, studio.studioUrl));
   return failures ? 1 : 0;
 }
 
@@ -801,6 +810,11 @@ type SubmitOptions = { previous?: string; bundle?: string; entries: "changed" | 
 
 async function submit(release: string, options: SubmitOptions): Promise<number> {
   const profiles = await readProfiles();
+  const profile = profiles.releases[release];
+  if (profile && "unsupported" in profile) {
+    await writeSummary(options.summary, summaryMarkdown(release, options.dryRun, profile));
+    return 0;
+  }
   const releaseData = new Map(readReleaseData(ROOT));
   const { studioUrl, client } = studioClient(options.dryRun);
 
@@ -854,9 +868,7 @@ async function submit(release: string, options: SubmitOptions): Promise<number> 
     }
   }
   if (!options.work) await rm(work, { recursive: true, force: true });
-  const markdown = summaryMarkdown(release, options.dryRun || !client, outcomes, removed, studioUrl);
-  if (options.summary) await writeFile(options.summary, markdown, { flag: "a" });
-  else console.log(markdown);
+  await writeSummary(options.summary, summaryMarkdown(release, options.dryRun || !client, { outcomes, removed }, studioUrl));
   return failures ? 1 : 0;
 }
 

@@ -2,7 +2,8 @@
 // trees (the sapling's eight components, the bare dead oak), a pine, an Outpost house and a fence style is run warm
 // and cold and must be byte-identical; steady warm runs give a cold build's record and outputs; a slider's superseded
 // run is cancelled on the warm Blender; a preview's edits, accepted, give a kit run of the saved manifest the same
-// bytes; and a recipe that depends on its process is sent back to cold Blender, saying why. Skips unless
+// bytes. Simulated oak and beech build their baked levels. A recipe that depends on its process is sent back to
+// cold Blender, saying why. This suite skips unless
 // ASSET_TOOLING_BLENDER names the pinned Blender (with BLENDER_TESTS=1); its payloads are in suite.json.
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -135,30 +136,72 @@ test("a preview's structure, bark and palette edits, accepted, are what the kit 
   }
 });
 
-test("the simulated oak preview builds lod0 warm, matches the kit GLB and reuses the wood and level on a repeat", { skip, timeout: 1_500_000 }, async () => {
-  const scratch = await mkdtemp(path.join(os.tmpdir(), "recipe-server-oak-"));
+test("the warm oak preview builds the same baked LOD0 as the kit and shares its wood across levels", { skip, timeout: 1_500_000 }, async () => {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), "recipe-server-simulated-"));
   const server = await serve(scratch, "off");
   try {
-    const request = { recipe: "greyhaven-trees", piece: "oak", build: "lod0" };
-    const first = await server.run(request);
-    assert.equal(first.status, "done", JSON.stringify(first.error));
-    assert.deepEqual(Object.keys(first.outputs), ["lod0"]);
-    assert.ok(first.blender.length >= 3, "the wood, game and level ran");
-    assert.ok(first.blender.every((step: BlenderStep) => step.mode === "warm"));
-    const again = await server.run(request);
-    assert.equal(again.status, "done", JSON.stringify(again.error));
-    assert.deepEqual(again.outputs, first.outputs);
-    assert.deepEqual(again.blender, [], "the second request needs no Blender steps");
-    assert.deepEqual(again.totals, { executed: 0, reused: 1, preserved: 0 });
+    const request = { recipe: "greyhaven-trees", piece: "oak", set: { height: 11.5 } };
+    const preview = await server.run({ ...request, build: "lod0" });
+    assert.equal(preview.status, "done", JSON.stringify(preview.error));
+    assert.deepEqual(Object.keys(preview.outputs), ["lod0"]);
+    assert.deepEqual(preview.blender.map((step: BlenderStep) => step.mode), Array(5).fill("warm"));
+    const response = await server.handler.fetch(new Request(`http://127.0.0.1:4175${preview.outputs.lod0.url}`));
+    assert.equal(response.status, 200);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    assert.equal(sha256Bytes(bytes), preview.outputs.lod0.sha256);
 
-    // The kit builds one individual cold into its own workspace. Compare the downloadable preview to the
-    // finished GLB the kit writes for review before KTX2 encoding, including the baked wood material and maps.
+    const levels = await server.run(request);
+    assert.equal(levels.status, "done", JSON.stringify(levels.error));
+    assert.deepEqual(Object.keys(levels.outputs), ["lod0", "lod1", "lod2"]);
+    assert.equal(levels.outputs.lod0.sha256, preview.outputs.lod0.sha256);
+    assert.deepEqual(levels.totals, { executed: 2, reused: 1, preserved: 0 });
+    assert.equal(levels.blender.length, 2, "only the newly requested levels ran Blender");
+
+    const saved = await server.post("/api/recipes/greyhaven-trees/accept", request);
+    assert.equal(saved.saved, true);
+    const manifest = JSON.parse(await readFile(path.join(server.root, "assets/recipes/greyhaven-trees.json"), "utf8"));
     server.installed.restore();
-    const kit = path.join(scratch, "kit");
-    await buildGreyhavenTrees({ outDir: kit, pieces: ["oak"], individuals: [1] });
-    const output = await server.handler.fetch(new Request(`http://127.0.0.1:4175${first.outputs.lod0.url}`));
-    assert.equal(output.status, 200);
-    assert.deepEqual(Buffer.from(await output.arrayBuffer()), await readFile(path.join(kit, "pieces", "oak.default.glb")));
+    const outDir = path.join(scratch, "kit");
+    await buildGreyhavenTrees({ outDir, manifest, pieces: ["oak"], individuals: [1] });
+    const kitLevel = await readFile(path.join(outDir, "pieces", "oak.default.glb"));
+    assert.ok(Buffer.compare(bytes, kitLevel) === 0, `the warm preview (${sha256Bytes(bytes)}) matches the kit's finished LOD0 before KTX2 (${sha256Bytes(kitLevel)})`);
+  } finally {
+    await server.close();
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+test("a beech height drag can be cancelled and the next preview reuses only matching builds", { skip, timeout: 1_500_000 }, async () => {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), "recipe-server-beech-"));
+  const server = await serve(scratch, "off");
+  try {
+    const request = { recipe: "greyhaven-trees", piece: "beech", individual: 2, build: ["lod1", "lod2"], channel: "drag" };
+    const initial = await server.run(request);
+    assert.equal(initial.status, "done", JSON.stringify(initial.error));
+    assert.deepEqual(Object.keys(initial.outputs), ["lod1", "lod2"]);
+    assert.equal(initial.blender.length, 6);
+
+    const edited = { ...request, set: { height: 15.5 }, build: ["lod2"] };
+    const dragged = await server.post("/api/runs", edited);
+    const deadline = performance.now() + 10_000;
+    while (!server.pool.status().busy && performance.now() < deadline) {
+      await Bun.sleep(20);
+    }
+    assert.ok(server.pool.status().busy, "the height edit reached warm Blender");
+    const restored = await server.run(request);
+    const cancelled = await (await server.handler.fetch(new Request(`http://127.0.0.1:4175/api/runs/${dragged.id}`))).json() as any;
+    assert.equal(cancelled.status, "cancelled");
+    assert.ok(server.pool.status().killed >= 1);
+    assert.equal(restored.status, "done", JSON.stringify(restored.error));
+    assert.deepEqual(restored.outputs, initial.outputs);
+    assert.deepEqual(restored.totals, { executed: 0, reused: 2, preserved: 0 });
+    assert.deepEqual(restored.blender, []);
+
+    const rebuilt = await server.run(edited);
+    assert.equal(rebuilt.status, "done", JSON.stringify(rebuilt.error));
+    assert.deepEqual(Object.keys(rebuilt.outputs), ["lod2"]);
+    assert.equal(rebuilt.blender.length, 5, "a new height rebuilt the wood and requested level");
+    assert.notEqual(rebuilt.outputs.lod2.sha256, initial.outputs.lod2.sha256);
   } finally {
     await server.close();
     await rm(scratch, { recursive: true, force: true });

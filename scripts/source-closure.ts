@@ -1,6 +1,7 @@
 // The repository files a script or test reads, shared by the rolling-release plan (scripts/publish-release.ts)
 // and the PR validation plan (scripts/ci-plan.ts).
 import path from "node:path";
+import { isBuiltin } from "node:module";
 import { existsSync, readFileSync, statSync } from "node:fs";
 
 // A repo path literal, such as the shrine kit's Blender recipe path; an unfinished template prefix ending in a slash is skipped.
@@ -30,10 +31,16 @@ function selfExports(root: string): { name: string; exports: Record<string, stri
  * `new URL`), and every repo path literal they name (Blender recipes, catalog manifests, descriptors). Blender
  * recipes are followed in turn, so the helpers they load at runtime count too.
  */
-export function sourceClosure(entries: string[], root: string): string[] {
+export function sourceClosure(entries: string[], root: string, external?: Set<string>): string[] {
   const transpiler = new Bun.Transpiler({ loader: "ts" });
   const self = selfExports(root);
   const sources = new Set<string>();
+  const collectExternal = (specifier: string) => {
+    if (!external || isBuiltin(specifier) || specifier === "bun" || specifier.startsWith("bun:")) return;
+    if (specifier.startsWith(".") || specifier === self.name || specifier.startsWith(self.name + "/")) return;
+    const match = /^(@[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+|[a-zA-Z0-9_-][a-zA-Z0-9._-]*)(?:\/|$)/.exec(specifier);
+    external.add(match?.[1] ?? "*");
+  };
   const pending = [...entries];
   const seen = new Set<string>();
   const recipe = (file: string) => {
@@ -51,11 +58,37 @@ export function sourceClosure(entries: string[], root: string): string[] {
       if (existsSync(path.join(root, BLENDER_DIR, match[1]!))) recipe(`${BLENDER_DIR}/${match[1]}`);
     }
     if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
-    const specifiers = [
-      ...transpiler.scanImports(text.replace(/^#!.*/, "")).map((entry) => entry.path),
-      ...[...text.matchAll(RELATIVE_URL)].map((match) => match[1]!),
-    ];
-    for (const specifier of specifiers) {
+    const source = text.replace(/^#!.*/, "");
+    const imports = new Set(transpiler.scanImports(source).map((entry) => entry.path));
+    const relativeUrls = [...text.matchAll(RELATIVE_URL)].map((match) => match[1]!);
+    if (external) {
+      // Some scripts load package data directly rather than importing a module.
+      // An unresolved dynamic loader is a conservative wildcard, never "no dependencies".
+      // Bun normalizes call syntax and removes comments. A mention such as
+      // "asset import (see docs)" does not become an unknown runtime import.
+      const compiled = transpiler.transformSync(source);
+      const constants = new Map([...compiled.matchAll(/\bconst ([A-Z_][A-Z_0-9]*) = "([^"]+)";/g)].map(m => [m[1]!, m[2]!] as const));
+      // Spell the opening parenthesis as \x28 so this literal does not match itself.
+      for (const match of compiled.matchAll(/\b(?:import|require|require\.resolve)\x28/g)) {
+        const expression = compiled.slice(match.index! + match[0].length).trimStart();
+        const literal = /^(?:"([^"]+)"|'([^']+)')\s*[,)]/.exec(expression);
+        const template = /^\x60\$\{([A-Z_][A-Z_0-9]*)\}([^\x60]*)\x60\s*[,)]/.exec(expression);
+        const relativeUrl = /^new URL\(\s*["'](\.\.?\/[^"']+)["']\s*,\s*import\.meta\.url\s*\)\.href\s*[,)]/.exec(expression);
+        if (literal) {
+          imports.add((literal[1] ?? literal[2])!);
+        } else if (template && constants.has(template[1]!) && !template[2]!.includes("$")) {
+          imports.add(constants.get(template[1]!)! + template[2]!);
+        } else if (relativeUrl) {
+          imports.add(relativeUrl[1]!);
+        } else {
+          external.add("*");
+        }
+      }
+      for (const match of compiled.matchAll(/node_modules\/(@[\w.-]+\/[\w.-]+|[\w.-]+)/g)) collectExternal(match[1]!);
+      for (const match of compiled.matchAll(/["']node_modules["']\s*,\s*["']([^"']+)["']/g)) collectExternal(match[1]!);
+    }
+    for (const specifier of new Set([...imports, ...relativeUrls])) {
+      if (imports.has(specifier)) collectExternal(specifier);
       let target: string | undefined;
       if (specifier.startsWith(".")) target = path.posix.join(path.posix.dirname(file), specifier);
       else if (specifier === self.name || specifier.startsWith(`${self.name}/`)) {
@@ -64,6 +97,7 @@ export function sourceClosure(entries: string[], root: string): string[] {
       }
       const resolved = target && resolveLocal(root, target);
       if (resolved) pending.push(resolved);
+      else if (target && external && imports.has(specifier)) external.add("*");
     }
   }
   return [...sources].sort();

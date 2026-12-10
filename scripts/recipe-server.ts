@@ -29,15 +29,15 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
+import type { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { WarmBlender, installWarmBlender, withBlenderSteps, type BlenderStep, type WarmVerdicts } from "../src/blender-warm.js";
-import { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import type { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { buildComponents, type ComponentBuild, type ComponentEvidence, type ComponentStage } from "../src/component-builds.js";
-import { GENERATION_CACHE_DIRECTORY_ENV } from "../src/core.js";
+import { GENERATION_CACHE_DIRECTORY_ENV, generateAsset } from "../src/core.js";
 import { FENCE_WALL_MANIFEST, fenceWallParameters, validateFenceWallManifest, type FenceWallManifest } from "../src/fence-wall-recipe.js";
 import { FIELD_PATH_MANIFEST, fieldPathParameters, fieldPathStages, validateFieldPathManifest, type FieldPathManifest } from "../src/field-path-tiles.js";
 import { sha256Bytes, sha256Text } from "../src/hash.js";
@@ -46,7 +46,10 @@ import type { AssetRef } from "../src/operations.js";
 import { OUTPOST_HOUSE_MANIFEST, OUTPOST_HOUSE_OPERATIONS, outpostHouseParameters, validateOutpostHouseManifest, type OutpostHouseManifest } from "../src/outpost-house-recipe.js";
 import { recipePieceInput, recipeParameters, resolveRecipePiece, type RecipeManifest } from "../src/recipe-manifest.js";
 import { PINES_MANIFEST, PINES_SOURCES, createPineSpec, pineIndividuals, pineVariants, validatePinesManifest, type PinePiece } from "./build-greyhaven-pines.ts";
-import { TREES_MANIFEST, TREE_INDIVIDUALS, TREE_VARIANTS, createTreeSpec, simulatedTreeWoodRun, importTreeBarkSources, prepareSimulatedTree, treeBuildInputs, treeKey, validateTreesManifest, type TreePiece } from "./build-greyhaven-trees.ts";
+import {
+  TREES_MANIFEST, TREE_INDIVIDUALS, TREE_VARIANTS, createTreeSpec, importTreeBarkSources, prepareSimulatedTree,
+  readTreeRecipeInputs, treeKey, validateTreesManifest, type TreePiece,
+} from "./build-greyhaven-trees.ts";
 import { fenceWallStages } from "./fence-wall-components.ts";
 import { TREE_COMPONENT_RECIPE, greyhavenTreeComponentStages } from "./greyhaven-tree-components.ts";
 import { HOUSE_COMPONENT_RECIPE, outpostHouseStages } from "./outpost-house-components.ts";
@@ -75,11 +78,12 @@ export function errorBody(error: unknown) {
 
 // ---------------------------------------------------------------------------------------------------- families
 
-/** What a family's run builds: component stages (a component build), or whole recipe runs (one per level). */
+/** What a family's run builds: component stages, or whole levels with any shared preparation. */
 export type RecipePlan =
   | { kind: "components"; recipe: string; stages: ComponentStage[]; builds: Record<string, string[]> }
-  | { kind: "runs"; recipe: string; runs: string[]; prepare: PrepareLevels; builds: Record<string, string[]> };
-type PrepareLevels = (signal: AbortSignal) => Promise<(level: number, id: string) => Promise<{ glb: AssetRef; observations: Json; reused: boolean }>>;
+  | { kind: "runs"; recipe: string; runs: LevelRun[]; prepare: (signal: AbortSignal) => Promise<BuildLevel>; builds: Record<string, string[]> };
+type LevelRun = { id: string; level: number };
+type BuildLevel = (run: LevelRun) => Promise<{ asset: AssetRef; observations: Json; reused: boolean }>;
 /** A whole run's files and each level's spec, read when it executes. */
 type RunPayload = () => Promise<{ files: Record<string, Uint8Array>; specs: Spec[] }>;
 
@@ -137,22 +141,40 @@ function individualOf(request: RunRequest, count: number) {
   return individual;
 }
 
-/**
- * Whole recipe runs (one per level) of a recipe-manifest-v1 piece that does not build as components. Their recipes and
- * payloads are read when the run executes, so a request is checked (its piece, edits and build) without them.
- */
-function wholeRuns(work: string, recipe: string, key: string, levels: number, load: RunPayload): RecipePlan {
-  return levelPlan(recipe, levels, async () => {
-    const { files, specs } = await load();
-    return (level, id) => runBlenderRecipe(work, {
-      workspace: path.join(work, "work", "recipe-server", recipe, `${key}.${id}`), files, spec: specs[level]!,
-      metadata: { recipe, run: id }, cacheDirectory: path.join(work, ".asset-tooling", "cache"),
-    });
-  });
+function wholeLevelPlan(recipe: string, levels: number, prepare: (signal: AbortSignal) => Promise<BuildLevel>): RecipePlan {
+  return {
+    kind: "runs", recipe, prepare,
+    runs: Array.from({ length: levels }, (_unused, level) => ({ id: `lod${level}`, level })),
+    builds: { lod0: ["lod0"] },
+  };
 }
 
-function levelPlan(recipe: string, levels: number, prepare: PrepareLevels): RecipePlan {
-  return { kind: "runs", recipe, runs: Array.from({ length: levels }, (_, level) => `lod${level}`), prepare, builds: { lod0: ["lod0"] } };
+/** Generate in a disposable workspace while keeping the result in the server's cache and object store. */
+async function runServerRecipe(work: string, { workspace, spec, files, kind = "mesh", metadata }: Parameters<typeof runBlenderRecipe>[1]) {
+  await mkdir(workspace, { recursive: true });
+  for (const [file, bytes] of Object.entries(files)) {
+    await writeFile(path.join(workspace, file), bytes);
+  }
+  const specPath = path.join(workspace, "asset.json");
+  await writeFile(specPath, `${canonicalJson(spec)}\n`);
+  const generated = await generateAsset(specPath, { cacheDirectory: path.join(work, ".asset-tooling", "cache") });
+  const bytes = await readFile(path.join(workspace, spec.output.path));
+  const { asset: glb } = await storeAssetObject(work, { bytes, kind, mediaType: "model/gltf-binary", ...(metadata ? { metadata } : {}) });
+  return { glb, observations: (generated.receipt.observations as Json).script as Json, reused: generated.cache.status === "hit" };
+}
+
+/** Run one Blender recipe per requested level. Read the payload when the queued run starts. */
+function wholeRuns(work: string, recipe: string, key: string, levels: number, load: RunPayload): RecipePlan {
+  return wholeLevelPlan(recipe, levels, async () => {
+    const { files, specs } = await load();
+    return async ({ id, level }) => {
+      const { glb, observations, reused } = await runServerRecipe(work, {
+        workspace: path.join(work, "work", "recipe-server", recipe, `${key}.${id}`), files, spec: specs[level]!,
+        metadata: { recipe, run: id },
+      });
+      return { asset: glb, observations, reused };
+    };
+  });
 }
 
 /** The edited piece, as a whole run's declared `species` input; seed groups need a component build. */
@@ -194,7 +216,7 @@ const GREYHAVEN_TREES: RecipeFamily = {
   id: "greyhaven-trees", label: "Greyhaven broadleaf trees", manifest: TREES_MANIFEST, target: "piece", build: "bun scripts/build-greyhaven-trees.ts --out <dir>",
   builds: {
     structure: "The grown skeleton alone (structure.json), while a slider drags; grown pieces only.",
-    lod0: "Full detail: the skeleton, the barks the foliage lights, the foliage and the LOD0 assembly (a GLB).",
+    lod0: "Full detail (a GLB): skeleton, bark and foliage for grown pieces, or the level with baked wood for simulated pieces.",
   },
   validate: validateTreesManifest,
   parameters: recipeParameters,
@@ -209,20 +231,17 @@ const GREYHAVEN_TREES: RecipeFamily = {
       return { kind: "components", recipe: TREE_COMPONENT_RECIPE, stages, builds: { structure: ["structure"], lod0: ["assembly.lod0"] } };
     }
     const species = editedSpecies(manifest, piece, request);
-    if (manifest.pieces[piece]!.form === "simulated") {
-      const triangles = species.resolved.params["wood.triangles"] as number;
-      const recipe = this.id;
-      return levelPlan(recipe, TREE_VARIANTS.length, async (signal) => {
-        const inputs = await treeBuildInputs(work);
-        const run = simulatedTreeWoodRun(piece, individual, species, inputs.hashes, inputs.blenderVersion);
-        const { buildLevel } = await prepareSimulatedTree(work, inputs, run, {
-          workspace: (stage) => path.join(work, "work", "recipe-server", recipe, `${run.key}.${stage}`),
-          triangles, signal, cacheDirectory: path.join(work, ".asset-tooling", "cache"),
+    if (species.resolved.form === "simulated") {
+      return wholeLevelPlan(this.id, TREE_VARIANTS.length, async (signal) => {
+        const inputs = await readTreeRecipeInputs(work);
+        const { buildLevel } = await prepareSimulatedTree(work, {
+          piece, individual, species: species.bytes, woodTriangles: species.resolved.params["wood.triangles"], inputs,
+          workspace: (variant) => path.join(work, "work", "recipe-server", this.id, `${treeKey(piece, individual)}.${variant}`),
+          runRecipe: runServerRecipe, signal,
         });
-        return async (level, id) => {
-          const { bytes, observations, reused } = await buildLevel(level);
-          const { asset } = await storeAssetObject(work, { bytes, kind: "mesh", mediaType: "model/gltf-binary", metadata: { recipe, run: id } });
-          return { glb: asset, observations, reused };
+        return async ({ level }) => {
+          const { preview, observations, reused } = await buildLevel(level);
+          return { asset: preview, observations, reused: reused === true };
         };
       });
     }
@@ -475,7 +494,7 @@ export function stageClosure(stages: readonly ComponentStage[], wanted: readonly
 
 /** The ids a request's `build` names in a plan. */
 function wantedIds(plan: RecipePlan, build: RunRequest["build"], target: string): string[] {
-  const all = plan.kind === "components" ? plan.stages.map((stage) => stage.id) : plan.runs;
+  const all = plan.kind === "components" ? plan.stages.map((stage) => stage.id) : plan.runs.map((run) => run.id);
   if (build === undefined || build === "all") return all;
   if (typeof build === "string") {
     const ids = plan.builds[build];
@@ -564,14 +583,16 @@ export function recipeServer(options: RecipeServerOptions) {
         };
       } else {
         const plan = run.plan;
-        const wanted = plan.runs.map((id, level) => ({ id, level })).filter((item) => run.wanted.includes(item.id));
+        const wanted = plan.runs.filter((item) => run.wanted.includes(item.id));
         const stages = await withBlenderSteps(run.steps, signal, async () => {
+          if (!wanted.length) return [];
+          signal.throwIfAborted();
           const buildLevel = await plan.prepare(signal);
           const out: Json[] = [];
           for (const item of wanted) {
-            if (signal.aborted) throw Object.assign(new Error(`cancelled before ${item.id}; the runs before it are kept`), { name: "AbortError" });
-            const { glb, observations, reused } = await buildLevel(item.level, item.id);
-            out.push({ id: item.id, status: reused ? "reused" : "executed", output: ref(glb), observations });
+            signal.throwIfAborted();
+            const { asset, observations, reused } = await buildLevel(item);
+            out.push({ id: item.id, status: reused ? "reused" : "executed", output: ref(asset), observations });
           }
           return out;
         });

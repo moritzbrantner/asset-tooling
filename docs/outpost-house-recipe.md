@@ -61,7 +61,7 @@ The manifest and every request are checked before anything runs, each failure na
 - a partition outside a wide house, off a module joint of both eave walls, or leaving a room under 3 m;
 - a counted wall that cannot hold its windows.
 
-The kit's own `house` composition fails the chimney rule: its chimney stands before the +X gable's window ([`review/outpost-kit/house-after-chimney.jpg`](../review/outpost-kit/house-after-chimney.jpg) shows the shutter behind it). The family states the kit's smithy and farmhouse exactly and refuses that house; the kit composition itself is left as it is here (a consumer-visible change, [#1052](https://github.com/moritzbrantner/asset-tooling/issues/1052)).
+The planner accepts all three [Outpost kit compositions](outpost-kit.md#compositions). The kit's `house` uses a solid wall module behind the chimney on the +X gable ([#1052](https://github.com/moritzbrantner/asset-tooling/issues/1052)).
 
 ## Compatibility with the kit
 

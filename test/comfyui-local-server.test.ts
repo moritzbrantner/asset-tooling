@@ -22,8 +22,7 @@
  *                                            `comfyui-evidence.json` (probe, receipt, hashes)
  *
  * The ComfyUI commit is taken from the managed setup receipt
- * (.artifacts/toolchain/comfyui-install.json) when present and checked against the
- * scripts/toolchain.json pin; without a receipt, no commit is claimed.
+ * for the active managed installation; without a receipt, no commit is claimed.
  *
  * Run: ASSET_TOOLING_COMFYUI_URL=http://127.0.0.1:8188 \
  *      ASSET_TOOLING_COMFYUI_CHECKPOINT=.../ComfyUI/models/checkpoints/v1-5-pruned-emaonly.safetensors \
@@ -76,9 +75,20 @@ async function hashFile(file: string): Promise<{ sha256: string; byteLength: num
 
 async function managedComfyUiCommit(): Promise<string | undefined> {
   try {
-    const receipt = JSON.parse(await readFile(path.join(REPO, ".artifacts/toolchain/comfyui-install.json"), "utf8"));
-    const pins = JSON.parse(await readFile(path.join(REPO, "scripts/toolchain.json"), "utf8"));
-    assert.equal(receipt.commit, pins.comfyui.commit, "the setup receipt must match the repository ComfyUI pin");
+    const selection = await readFile(path.join(REPO, ".artifacts/toolchain/comfyui-current.json"), "utf8").catch(error => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    });
+    let receiptPath = ".artifacts/toolchain/comfyui-install.json";
+    let expected = JSON.parse(await readFile(path.join(REPO, "scripts/toolchain.json"), "utf8")).comfyui.commit;
+    if (selection) {
+      const current = JSON.parse(selection);
+      assert.match(current.identity, /^[0-9a-f]{64}$/);
+      receiptPath = path.join(".artifacts/toolchain/comfy-installations", current.identity, "comfyui-install.json");
+      expected = current.manifest.comfyui.commit;
+    }
+    const receipt = JSON.parse(await readFile(path.join(REPO, receiptPath), "utf8"));
+    assert.equal(receipt.commit, expected, "the receipt must match the selected ComfyUI revision");
     return receipt.commit;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;

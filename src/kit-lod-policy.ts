@@ -139,15 +139,27 @@ export function withSilhouettes(chain: LodChain, measured: readonly { iou: numbe
 const LEVEL_KEYS = new Set(["level", "variant", "triangles", "share", "minScreenSize", "referenceMaxDistance", "tiers", "silhouette"]);
 const CHAIN_KEYS = new Set(["boundingSphere", "coverage", "levels", "rig"]);
 
+/** Each far level's triangle allowance from the piece's visible surface. */
+export type SkinnedProxyDensity = Readonly<Record<"lod4" | "impostor", number>>;
+
+export function skinnedProxyTriangleLimit(previous: number, density: number): number {
+  return Math.max(Math.floor(previous / 2), density);
+}
+
 /**
  * Whether `chain` meets the policy. Returns the problems, empty when it does. `impostor` says whether this piece must,
  * may or must not end in an impostor (vegetation and small far props may; skinned pieces never do, except as a
  * `skinned-proxy`: the humanoid pieces' last level, #1002, a mesh level over the piece's own rig of at most half the
  * level before, with no card's triangle cap). A skinned piece's `lod4` and impostor may be empty (0 triangles: a piece
  * a dressed figure no longer draws that far, docs/levels-of-detail.md#humanoid-pieces); every later level is then empty
- * too, and an empty level has no silhouette.
+ * too, and an empty level has no silhouette. `skinnedProxyDensity` replaces lod4's share band and lets the far
+ * levels exceed half the previous count up to their surface quota. The full-detail triangle count remains the
+ * upper limit.
  */
-export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impostor?: "required" | "allowed" | "forbidden" | "skinned-proxy" } = {}): string[] {
+export function checkLodChain(chain: LodChain, { impostor = "allowed", skinnedProxyDensity }: {
+  impostor?: "required" | "allowed" | "forbidden" | "skinned-proxy";
+  skinnedProxyDensity?: SkinnedProxyDensity;
+} = {}): string[] {
   const problems: string[] = [];
   const fail = (message: string) => problems.push(message);
   for (const key of Object.keys(chain)) if (!CHAIN_KEYS.has(key)) fail(`unknown field '${key}' (a level never carries its own collision or gameplay volumes)`);
@@ -158,6 +170,7 @@ export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impos
   for (const level of levels) for (const key of Object.keys(level)) if (!LEVEL_KEYS.has(key)) fail(`${level.level}: unknown field '${key}'`);
   const proxy = impostor === "skinned-proxy";
   if (proxy && !chain.rig) fail("a skinned proxy needs the piece's rig");
+  if (skinnedProxyDensity && !proxy) fail("far triangle density applies only to a skinned proxy chain");
   const forbidImpostor = impostor === "forbidden" || (chain.rig !== undefined && !proxy);
   // Empty levels: only a skinned piece's lod4 or impostor, and nothing after them comes back.
   const empty = (level: LodChainLevel) => level.triangles === 0 && level.level !== "lod0";
@@ -185,8 +198,20 @@ export function checkLodChain(chain: LodChain, { impostor = "allowed" }: { impos
   const lod0 = levels[0]!.triangles;
   if (!(Number.isInteger(lod0) && lod0 > 0)) fail("lod0 needs a positive whole triangle count");
   levels.forEach((level, index) => {
-    if (Math.abs(level.share - (lod0 ? level.triangles / lod0 : 0)) > 5e-5) fail(`${level.level}: share ${level.share} is not triangles / lod0`);
+    const share = lod0 ? level.triangles / lod0 : 0;
+    if (level.share !== round4(share) && Math.abs(level.share - share) > 5e-5) fail(`${level.level}: share ${level.share} is not triangles / lod0`);
     if (index === 0 || empty(level)) return;
+    if (proxy && skinnedProxyDensity && (level.level === "lod4" || level.level === "impostor")) {
+      const previous = levels[index - 1]!.triangles;
+      const density = skinnedProxyDensity[level.level];
+      if (!Number.isInteger(density) || density < 0) {
+        fail(`${level.level}: expected a non-negative whole triangle count for the density allowance`);
+      } else {
+        const limit = Math.min(lod0, skinnedProxyTriangleLimit(previous, density));
+        if (level.triangles > limit) fail(`${level.level}: ${level.triangles} triangles exceed the density-adjusted limit of ${limit}`);
+      }
+      return;
+    }
     if (level.level === "impostor" && proxy) {
       if (level.triangles > levels[index - 1]!.triangles / 2) fail(`impostor: ${level.triangles} triangles, more than half of ${levels[index - 1]!.level}'s ${levels[index - 1]!.triangles}`);
       return;

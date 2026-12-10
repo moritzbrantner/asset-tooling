@@ -102,7 +102,7 @@ The descriptor's `compositions` place every module on mmorpg's two Outpost footp
 
 | Composition | Footprint | Items | Triangles | Layout |
 | --- | --- | --- | --- | --- |
-| `house` | 8 × 6 m (colliders 103–106) | 29 | 8,940 | Ridge along X, shingle roof. The front has window, half, door, half, window, so the door is centred as in the blockout. The chimney is on the +X gable. |
+| `house` | 8 × 6 m (colliders 103–106) | 29 | 8,674 | Ridge along X, shingle roof. The front has window, half, door, half, window, so the door is centred as in the blockout. The chimney is on the +X gable, which has three solid wall modules. |
 | `smithy` | 6 × 7 m (collider 102) | 28 | 8,072 | Ridge along its 7 m depth, slate roof. The door is in the front gable wall, and the chimney is on the back gable. |
 | `farmhouse` | 8 × 7 m | 31 | 10,062 | Ridge along X over the 7 m span (`gable-wide`, `roof-wide`, `roof-wide-verge`), shingle roof. The front has window, half, door, window, half, and its doorway stays open. Inside, `partition-door` crosses the depth at x = 1 m, on the eave walls' module joints, its doorway at the back: the 5 m hall has `wall-hearth` on the -X gable in front of the chimney, the 3 m chamber a window in the +X gable. |
 
@@ -110,8 +110,14 @@ Notes for the consumer:
 
 - **Footprints:** the walls stand exactly on the collider footprints. Only the plinth (2 cm), the eaves (0.35 m), the verges (0.3 m), the door's threshold and the chimney stand outside them.
 - **Heights:** the ridge is at 5.52 m (the farmhouse's wide ridge at 5.81 m). That is 0.52 m above the houses' 5 m colliders and 1.02 m above the smithy's 4.5 m collider; the footprints are unchanged.
-- **Other houses:** the [Outpost house family](outpost-house-recipe.md) (#1004) composes houses of other footprints, rooflines and elevations from these modules, as components a designer edits one at a time. Its composer is the recipe's `composition` ported and checked against these three. It refuses the `house` as it stands: its chimney stands before the +X gable's window ([#1052](https://github.com/moritzbrantner/asset-tooling/issues/1052)).
+- **Other houses:** the [Outpost house family](outpost-house-recipe.md) (#1004) composes houses of other footprints, rooflines and elevations from these modules, as components a designer edits one at a time. Its planner reproduces these three layouts, including their footings and step placement.
 - **Door:** in the house and smithy the door hangs closed in the doorway. Those houses are not enterable, so a consumer should keep the door closed and the opening solid. There is then no traversable-looking entrance where none exists (mmorpg#420). The farmhouse is meant to be entered: its composition hangs no leaf, and the consumer keeps its doorway and the partition's doorway free of colliders.
+
+The +X gable of `house` before (left, kit at `d7d4cbe3`) and after (right, [#1052](https://github.com/moritzbrantner/asset-tooling/issues/1052)). Both panels use the same authored kit geometry and [`review-outpost-house.py`](../scripts/review-outpost-house.py) camera 12 m away at the `chimney` bearing. The shutter visible to the left of the chimney in the first panel is replaced by timber framing and plaster.
+
+![The chimney-side gable of the Outpost house before and after the wall swap](../review/outpost-kit/house-chimney-1052.jpg)
+
+[Render-engine comparison](../review/outpost-kit/house-chimney-1052-render-engine.jpg) at the same camera scale, using the local bundle’s KTX2 materials and the two compositions’ placements.
 
 ## Slope footings
 
@@ -163,7 +169,7 @@ The low tier never draws `lod0`. Every module switches at the same distances as 
 
 | Layout | lod0 | lod1 | lod2 | lod3 | impostor | Silhouette IoU at the switches |
 | --- | --- | --- | --- | --- | --- | --- |
-| `house` | 8,940 | 3,974 (44.5 %) | 1,134 (12.7 %) | 466 (5.2 %) | 32 | 0.998, 0.986, 0.956, 0.982 |
+| `house` | 8,674 | 3,858 (44.5 %) | 1,088 (12.5 %) | 442 (5.1 %) | 32 | 0.998, 0.986, 0.956, 0.982 |
 | `smithy` | 8,072 | 3,588 (44.5 %) | 1,014 (12.6 %) | 408 (5.1 %) | 32 | 0.996, 0.977, 0.955, 0.953 |
 | `farmhouse` | 10,062 | 4,469 (44.4 %) | 1,290 (12.8 %) | 510 (5.1 %) | 32 | 0.996, 0.985, 0.972, 0.985 |
 

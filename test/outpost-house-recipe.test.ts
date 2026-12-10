@@ -30,7 +30,7 @@ const KIT_LAYOUTS: Record<"house" | "smithy" | "farmhouse", Record<string, unkno
   house: {
     roofline: "eaves-front", length: 8, span: 6, chimney: "right", doorway: "leaf",
     "elevations.front": ["wall-window", "wall-half", "wall-door", "wall-half", "wall-window"], "elevations.back": ["wall", "wall-window", "wall-window", "wall"],
-    "elevations.left": ["wall", "wall-window", "wall"], "elevations.right": ["wall", "wall-window", "wall"],
+    "elevations.left": ["wall", "wall-window", "wall"], "elevations.right": ["wall", "wall", "wall"],
   },
   smithy: {
     roofline: "gable-front", length: 7, span: 6, chimney: "back", doorway: "leaf",
@@ -83,7 +83,7 @@ test("an invalid manifest fails with the offending path before anything runs", (
 
 test("the ported composer reproduces the kit's three compositions exactly", () => {
   const ridge: Record<string, Parameters<typeof ridgeComposition>[0]> = {
-    house: { length: 8, sides: { front: ["wall-window", "wall-half", "wall-door", "wall-half", "wall-window"], back: ["wall", "wall-window", "wall-window", "wall"], left: ["wall", "wall-window", "wall"], right: ["wall", "wall-window", "wall"] }, doorSide: "front", chimneySide: "right", buildingYaw: 0, wide: false, hangDoor: true },
+    house: { length: 8, sides: { front: ["wall-window", "wall-half", "wall-door", "wall-half", "wall-window"], back: ["wall", "wall-window", "wall-window", "wall"], left: ["wall", "wall-window", "wall"], right: ["wall", "wall", "wall"] }, doorSide: "front", chimneySide: "right", buildingYaw: 0, wide: false, hangDoor: true },
     smithy: { length: 7, sides: { front: ["wall-half", "wall-window", "wall", "wall-window"], back: ["wall-window", "wall", "wall-window", "wall-half"], left: ["wall", "wall", "wall"], right: ["wall", "wall-door", "wall"] }, doorSide: "right", chimneySide: "left", buildingYaw: -90, wide: false, hangDoor: true },
     farmhouse: { length: 8, sides: { front: ["wall-window", "wall-half", "wall-door", "wall-window", "wall-half"], back: ["wall-half", "wall-window", "wall", "wall-window", "wall-half"], left: ["wall", "wall-hearth", "wall"], right: ["wall", "wall-half", "wall-window", "wall"] }, doorSide: "front", chimneySide: "left", buildingYaw: 0, wide: true, hangDoor: false, inside: [{ part: "partition-door", translation: [1, 0, 0], yaw: 90 }] },
   };
@@ -96,16 +96,15 @@ test("the ported composer reproduces the kit's three compositions exactly", () =
   }
 });
 
-test("the family states the kit's smithy and farmhouse as parameters, and refuses the kit house's chimney before a window", () => {
-  for (const name of ["smithy", "farmhouse"]) {
-    const built = plan({ set: KIT_LAYOUTS[name as "smithy" | "farmhouse"] });
-    assert.equal(canonicalJson(built.items), canonicalJson(withoutVariant(fixture[name].items)), name);
-    assert.equal(canonicalJson(built.foundations), canonicalJson(fixture[name].foundations), name);
-    assert.deepEqual(built.footprint, fixture[name].footprint, name);
+test("the house planner accepts and reproduces all three kit layouts", () => {
+  for (const [name, set] of Object.entries(KIT_LAYOUTS)) {
+    const built = plan({ set });
+    const composition = fixture[name];
+    assert.deepEqual(built.footprint, composition.footprint, `${name} footprint`);
+    assert.equal(canonicalJson(built.items), canonicalJson(withoutVariant(composition.items)), `${name} placements`);
+    assert.equal(canonicalJson(built.foundations), canonicalJson(composition.foundations), `${name} foundations`);
+    assert.equal(canonicalJson(built.steps), canonicalJson(composition.steps), `${name} steps`);
   }
-  // The kit's house (docs/outpost-kit.md#compositions) stands its chimney on the +X gable before that gable's window.
-  assert.throws(() => plan({ set: KIT_LAYOUTS.house }), /the chimney would stand before an opening of the right wall \(wall, wall-window, wall\)/);
-  assert.equal(canonicalJson(plan({ set: { ...KIT_LAYOUTS.house, "elevations.right": ["wall", "wall", "wall"] } }).items.length), "29");
 });
 
 test("unsupported combinations fail closed, naming what is wrong", () => {
@@ -121,6 +120,8 @@ test("unsupported combinations fail closed, naming what is wrong", () => {
   fails({ "elevations.back": { windows: 2, door: true } }, /only the front has the door, not the back/);
   fails({ roofline: "gable-front", length: 6, "elevations.front": ["wall", "wall-door", "wall"], "elevations.left": ["wall", "wall", "wall"], "elevations.right": ["wall", "wall", "wall"], "elevations.back": ["wall", "wall", "wall"] },
     /the chimney stands against a gable wall: a gable-front house's gables are its front and back, not its right/);
+  assert.throws(() => plan({ set: { ...KIT_LAYOUTS.house, "elevations.right": ["wall", "wall-window", "wall"] } }),
+    /the chimney would stand before an opening of the right wall \(wall, wall-window, wall\)/);
   fails({ "elevations.left": ["wall", "wall-hearth", "wall-half"] }, /a wall-hearth stands inside the chimney's wall \(right\), once; the left wall has 1/);
   fails({ "elevations.right": ["wall-hearth", "wall", "wall-half"] }, /the wall-hearth stands centred before the chimney on the right wall/);
   fails({ partition: 1 }, /the partition-door spans the 7 m wide house only/);
