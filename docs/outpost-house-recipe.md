@@ -34,6 +34,7 @@ plan ─┬─ proxies ◀── module.<part> ──▶ lod1.<part>
 
 | Key | Owner | Kind | Values |
 | --- | --- | --- | --- |
+| `attachment` | plan | choice | `none` or `side-porch` (an open work porch on the side opposite the chimney) |
 | `roofline` | plan | choice | `eaves-front` (the ridge along the front, the Outpost house), `gable-front` (the ridge running back, a gable to the street, the smithy) |
 | `length` | plan | number | 6–12 m along the ridge, 1 m steps |
 | `span` | plan | number | 6 m (the kit's gable and roof) or 7 m (the wide ones) |
@@ -52,6 +53,10 @@ The **`layout`** seed group places the windows of a wall given as a count. Each 
 `bun scripts/build-outpost-house.ts plan` reads one JSON object with a `requests` array from stdin and writes `{"plans":[{"plan": …, "roof": …, "roofParts": […]}]}` in request order. Each request can select a manifest `variant`, override its parameter values with `set`, and supply a `seeds.layout` integer. The command needs neither Blender nor the authored kit payload. An invalid request fails the entire batch and identifies its array index on stderr.
 
 For a consumer composing published Outpost modules, the plan gives item keys, metre translations and yaw angles in degrees about +Y. The entrance faces +Z. The ridge yaw in `frame` is already applied to the item, foundation and step transforms. `roofParts` lists only the published roof keys used by that plan. For those keys, use the `slate` variant if `roof` is `slate`. Shingle roofs and all other keys use `default`. A `leaf` doorway includes the closed door module at its hinge. An `open` doorway omits the leaf. The consumer can swing a retained leaf about +Y using the kit's hinge angle and choose footing heights and step treads for the terrain. [Outpost kit placement and footings](outpost-kit.md#compositions)
+
+A `side-porch` projects 2 m from the rear 3.365 m of a side wall. Its roof uses the published narrow roof with local scale `[1, 0.25, 0.5]`; its eave is at 3.10 m and its ridge at 3.58 m, below the 3.60 m wall top. Two shortened corner modules stand on separate footings and meet the outer eave. The front entrance and its steps are unchanged. The plan marks the added items and foundations with `attachment`, includes their scales and a concave `footprint.outline`, and reports their support positions. Consumers must apply each item’s scale before yaw and translation. The family assembly, collision proxies, far cards and simplified block impostor use the same transforms; the impostor trades small fascia faces for the porch roof and posts within the existing triangle budget.
+
+For example, `printf '%s' '{"requests":[{"variant":"long-house","set":{"attachment":"side-porch"}}]}' | bun scripts/build-outpost-house.ts plan` prints the plan without invoking Blender. `none` remains the default and preserves existing plans.
 
 ### What fails closed
 

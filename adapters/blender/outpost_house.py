@@ -199,6 +199,9 @@ def far_geometry(plan, collection):
         # Preserve the second roof and its two posts in the distant silhouette.
         # The main block generator assumes one roof, so the porch is appended
         # separately instead of inflating the main roof's bounds.
+        # Spend the existing 32-triangle budget on the new silhouette: the
+        # four small main-roof fascia/soffit faces are negligible at this LOD.
+        baked_faces = [face for i, face in enumerate(baked_faces) if i not in (3, 4, 8, 9)]
         porch = plan["porch"]
         x0, z0, x1, z1 = porch["bounds"]
         mid = (z0 + z1) / 2
@@ -209,17 +212,11 @@ def far_geometry(plan, collection):
             ordered = orient(points, (0, 1, sign * 0.5))
             roof_faces.append((ordered, [(x, abs(z - mid)) for x, _, z in ordered]))
         for x, y, z in porch["supports"]:
+            # A single front-facing card represents each narrow post at the
+            # farthest LOD; real geometry remains in the nearer levels.
             half = 0.21
-            for axis, sign in ((0, -1), (0, 1), (2, -1), (2, 1)):
-                if axis == 0:
-                    xx = x + sign * half
-                    points = [(xx, y, z-half), (xx, y, z+half), (xx, 3.1, z+half), (xx, 3.1, z-half)]
-                    normal = (sign, 0, 0)
-                else:
-                    zz = z + sign * half
-                    points = [(x-half, y, zz), (x+half, y, zz), (x+half, 3.1, zz), (x-half, 3.1, zz)]
-                    normal = (0, 0, sign)
-                baked_faces.append(orient(points, normal))
+            baked_faces.append(orient([(x-half, y, z), (x+half, y, z),
+                                        (x+half, 3.1, z), (x-half, 3.1, z)], (0, 0, 1)))
     for objs in placed.values():
         for obj in objs:
             bpy.data.objects.remove(obj)
