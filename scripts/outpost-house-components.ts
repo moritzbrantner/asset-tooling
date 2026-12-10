@@ -218,7 +218,7 @@ async function assembleLevel(root: string, level: HouseLevel, plan: OutpostHouse
     plan.items.forEach((item, index) => {
       const proto = prototypes.get(partOf(item.key));
       if (!proto) throw new Error(`no ${level} module for ${item.key}`);
-      house.addChild(instantiate(target, proto, `${String(index).padStart(2, "0")}.${partOf(item.key)}`).setTranslation(translationOf(item)).setRotation(yawQuaternion(item.yawDegrees)));
+      house.addChild(instantiate(target, proto, `${String(index).padStart(2, "0")}.${partOf(item.key)}`).setTranslation(translationOf(item)).setRotation(yawQuaternion(item.yawDegrees)).setScale(item.scale ?? [1, 1, 1]));
     });
   } else {
     const far = await readDocument(root, inputs.far!);
@@ -229,7 +229,7 @@ async function assembleLevel(root: string, level: HouseLevel, plan: OutpostHouse
       const part = partOf(item.key), own = `far|${part}|${levels[index]}`;
       const proto = prototypes.get(own) ?? (byName.has(own) ? copyRoot(far, byName.get(own)!, own) : undefined);
       if (!proto) throw new Error(`no ${levels[index]} card for ${item.key}`);
-      house.addChild(instantiate(target, proto, `${String(index).padStart(2, "0")}.${part}`).setTranslation(translationOf(item)).setRotation(yawQuaternion(item.yawDegrees)));
+      house.addChild(instantiate(target, proto, `${String(index).padStart(2, "0")}.${part}`).setTranslation(translationOf(item)).setRotation(yawQuaternion(item.yawDegrees)).setScale(item.scale ?? [1, 1, 1]));
     });
   }
   for (const proto of prototypes.values()) for (const node of [proto, ...proto.listChildren().flatMap(function walk(n: Node): Node[] { return [n, ...n.listChildren().flatMap(walk)]; })]) node.dispose();
@@ -268,7 +268,7 @@ async function measureChain(root: string, plan: OutpostHousePlan, inputs: { modu
   const levels = itemLevels(plan, cardNames.map((n) => ({ part: n.split("|")[1]!, level: n.split("|")[2]! })));
   const cards = new Map(await Promise.all(cardNames.map(async (name) => [name, await farPart(far, name)] as const)));
   const compose = (pick: (part: string, index: number) => Document) => composeDocument(plan.items.map((item, index) => ({
-    document: pick(partOf(item.key), index), translation: item.translation, yawDegrees: item.yawDegrees,
+    document: pick(partOf(item.key), index), translation: item.translation, yawDegrees: item.yawDegrees, scale: item.scale,
   })));
   const documents: Record<string, Document> = {
     default: compose((part) => lod0.get(part)!),

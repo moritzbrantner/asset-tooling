@@ -226,7 +226,7 @@ function checkSeed(value: unknown, at: string) {
 }
 
 /** The keys the plan and the materials read: the recipe's contract with the manifest. */
-const PLAN_KEYS = ["roofline", "length", "span", "elevations.front", "elevations.back", "elevations.left", "elevations.right", "chimney", "doorway", "partition"] as const;
+const PLAN_KEYS = ["attachment", "roofline", "length", "span", "elevations.front", "elevations.back", "elevations.left", "elevations.right", "chimney", "doorway", "partition"] as const;
 const MATERIAL_KEYS = ["roof", "wear", "palette.plaster", "palette.timber", "palette.planks"] as const;
 export const SEED_GROUPS = ["layout"] as const;
 export type HouseSeedGroupId = (typeof SEED_GROUPS)[number];
@@ -301,14 +301,15 @@ export function outpostHouseMaterials(manifest: OutpostHouseManifest, resolved: 
 
 // ---------------------------------------------------------------------------------------------------- the plan
 
-export type PlanItem = { key: string; translation: number[]; yawDegrees: number };
-export type PlanFooting = { module: string; translation: number[]; yawDegrees: number };
+export type PlanItem = { key: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch" };
+export type PlanFooting = { module: string; translation: number[]; yawDegrees: number; attachment?: "side-porch" };
 export interface OutpostHousePlan {
   schema: typeof OUTPOST_HOUSE_PLAN_SCHEMA;
   family: typeof OUTPOST_HOUSE_FAMILY;
   version: number;
   roofline: HouseRoofline;
-  footprint: { width: number; depth: number };
+  footprint: { width: number; depth: number; outline?: number[][] };
+  porch?: { side: "left" | "right"; bounds: [number, number, number, number]; eaveHeight: number; ridgeHeight: number; supports: number[][] };
   /** The ridge frame the kit's compositions use: length along the ridge, span, the building's yaw. */
   frame: { length: number; span: number; yaw: number };
   /** Each side's modules, left to right as seen from outside, after the layout seed placed any counted windows. */
@@ -392,7 +393,7 @@ export function ridgeComposition({ length, sides, doorSide, chimneySide, buildin
 }
 
 /** The kit's `footings` (adapters/blender/outpost.py), ported: a socle under every footprint edge and corner, one round the chimney, the steps at the door. */
-export function ridgeFootings(frame: { length: number; span: number; yaw: number }, items: readonly PlanItem[]) {
+export function ridgeFootings(frame: { length: number; span: number; yaw: number }, items: readonly PlanItem[]): { foundations: PlanFooting[]; steps: { translation: number[]; yawDegrees: number }[] } {
   const { length, span, yaw: buildingYaw } = frame;
   const out: PlanFooting[] = [];
   for (const [origin, yaw, run] of [[[0, 0, span / 2], 0, length], [[0, 0, -span / 2], 180, length], [[length / 2, 0, 0], 90, span], [[-length / 2, 0, 0], -90, span]] as const) {
@@ -514,9 +515,35 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
   });
   const frame = { length, span, yaw: buildingYaw };
   const { foundations, steps } = ridgeFootings(frame, items);
+  const footprint: OutpostHousePlan["footprint"] = roofline === "eaves-front"
+    ? { width: length, depth: span } : { width: span, depth: length };
+  let porch: OutpostHousePlan["porch"];
+  if (p.attachment === "side-porch") {
+    // One whole published roof section spans 6.73 m: turn it perpendicular to
+    // the side wall, lower its eaves, and carry the free end on two shortened corner posts.
+    // It sits at the rear so the front door and its approach remain unobstructed.
+    const side = chimney === "right" ? "left" : "right";
+    const sign = side === "right" ? 1 : -1;
+    const wall = footprint.width / 2, rear = -footprint.depth / 2, front = footprint.depth / 2;
+    const projection = 2, span = 6.73 * 0.5, end = wall + projection;
+    const centreZ = rear + span / 2;
+    const z0 = centreZ - span / 2, z1 = centreZ + span / 2;
+    const supports = [[sign * (end - 0.14), 0, z0 + 0.14],
+      [sign * (end - 0.14), 0, z1 - 0.14]];
+    items.push({ key: "outpost.kit.roof", translation: [sign * (wall + 1), 2.2, centreZ], yawDegrees: 0, scale: [1, 0.25, 0.5], attachment: "side-porch" });
+    for (const [index, translation] of supports.entries()) {
+      items.push({ key: "outpost.kit.corner", translation, yawDegrees: index ? 90 : 0, scale: [1, 3.1 / 3.6, 1], attachment: "side-porch" });
+      foundations.push({ module: "foundation-corner", translation, yawDegrees: index ? 90 : 0, attachment: "side-porch" });
+    }
+    // Trace the union of the house rectangle and the porch rectangle; retain
+    // the concave corners rather than reporting its bounding rectangle.
+    const sideOutline = [[-wall, rear], [end, z0], [end, z1], [wall, z1], [wall, front], [-wall, front]];
+    footprint.outline = sign > 0 ? sideOutline : sideOutline.map(([x, z]) => [-x!, z!]).reverse();
+    porch = { side, bounds: [sign > 0 ? wall : -end, z0, sign > 0 ? end : -wall, z1], eaveHeight: 3.1, ridgeHeight: 3.58, supports };
+  }
   return {
     schema: OUTPOST_HOUSE_PLAN_SCHEMA, family: OUTPOST_HOUSE_FAMILY, version: manifest.version, roofline,
-    footprint: roofline === "eaves-front" ? { width: length, depth: span } : { width: span, depth: length },
+    footprint, ...(porch ? { porch } : {}),
     frame, elevations, chimney, doorway, partition, items, foundations, steps,
     parts: [...new Set(items.map((item) => item.key.slice("outpost.kit.".length)))].sort(),
   };
@@ -538,12 +565,14 @@ export function houseCollisionProxies(plan: OutpostHousePlan, proxies: Record<st
     const quarter = Math.round(item.yawDegrees / 90);
     if (Math.abs(quarter * 90 - item.yawDegrees) > 1e-6) throw new Error(`${item.key} is turned ${item.yawDegrees}°, off the quarter turns a box proxy keeps`);
     return own.map((proxy) => {
-      const c = yawPoint(proxy.center, item.yawDegrees);
+      const scale = item.scale ?? [1, 1, 1];
+      const c = yawPoint(proxy.center.map((v, i) => v * scale[i]!), item.yawDegrees);
+      const size = proxy.size.map((v, i) => v * scale[i]!);
       const swap = quarter % 2 !== 0;
       return {
         item: index, key: item.key, name: proxy.name, tag: proxy.tag,
         center: [r6(c[0]! + item.translation[0]!), r6(c[1]! + item.translation[1]!), r6(c[2]! + item.translation[2]!)],
-        size: swap ? [proxy.size[2]!, proxy.size[1]!, proxy.size[0]!] : [...proxy.size],
+        size: swap ? [size[2]!, size[1]!, size[0]!] : size,
       };
     });
   });

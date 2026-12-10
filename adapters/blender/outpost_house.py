@@ -168,6 +168,7 @@ def place(plan, collection, build):
     for item in plan["items"]:
         part = item["key"].split(".")[-1]
         root = build(part, item["translation"], item["yawDegrees"])
+        root.scale = item.get("scale", [1, 1, 1])
         placed.setdefault(part, []).extend(mesh_objects(root))
     bpy.context.view_layer.update()
     return placed
@@ -191,8 +192,34 @@ def far_geometry(plan, collection):
         obj.data.materials.append(far)
     unwrap(objects, island_margin=0.004, pack=True)
 
-    placed = place(plan, collection, lambda part, t, yaw: undressed(part, collection, t, yaw)[0])
+    main_plan = {**plan, "items": [item for item in plan["items"] if not item.get("attachment")]}
+    placed = place(main_plan, collection, lambda part, t, yaw: undressed(part, collection, t, yaw)[0])
     baked_faces, roof_faces = k("impostor_shape")(PLAN_FRAME, placed)
+    if plan.get("porch"):
+        # Preserve the second roof and its two posts in the distant silhouette.
+        # The main block generator assumes one roof, so the porch is appended
+        # separately instead of inflating the main roof's bounds.
+        porch = plan["porch"]
+        x0, z0, x1, z1 = porch["bounds"]
+        mid = (z0 + z1) / 2
+        eave, ridge = 3.1, 3.58
+        orient = k("oriented")
+        for edge, sign in ((z0, -1), (z1, 1)):
+            points = [(x0, ridge, mid), (x1, ridge, mid), (x1, eave, edge), (x0, eave, edge)]
+            ordered = orient(points, (0, 1, sign * 0.5))
+            roof_faces.append((ordered, [(x, abs(z - mid)) for x, _, z in ordered]))
+        for x, y, z in porch["supports"]:
+            half = 0.21
+            for axis, sign in ((0, -1), (0, 1), (2, -1), (2, 1)):
+                if axis == 0:
+                    xx = x + sign * half
+                    points = [(xx, y, z-half), (xx, y, z+half), (xx, 3.1, z+half), (xx, 3.1, z-half)]
+                    normal = (sign, 0, 0)
+                else:
+                    zz = z + sign * half
+                    points = [(x-half, y, zz), (x+half, y, zz), (x+half, 3.1, zz), (x-half, 3.1, zz)]
+                    normal = (0, 0, sign)
+                baked_faces.append(orient(points, normal))
     for objs in placed.values():
         for obj in objs:
             bpy.data.objects.remove(obj)

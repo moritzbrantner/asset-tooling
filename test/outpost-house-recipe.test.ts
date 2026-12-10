@@ -107,7 +107,7 @@ test("the manifest declares every parameter with its owner, the seed groups and 
   const owners = Object.fromEntries(listing.parameters.map((spec) => [spec.key, spec.component]));
   assert.deepEqual(Object.keys(owners).filter((key) => owners[key] === "materials").sort(), ["palette.planks", "palette.plaster", "palette.timber", "roof", "wear"]);
   assert.deepEqual(Object.keys(owners).filter((key) => owners[key] === "plan").sort(),
-    ["chimney", "doorway", "elevations.back", "elevations.front", "elevations.left", "elevations.right", "length", "partition", "roofline", "span"]);
+    ["attachment", "chimney", "doorway", "elevations.back", "elevations.front", "elevations.left", "elevations.right", "length", "partition", "roofline", "span"]);
   assert.deepEqual(listing.seedGroups.map((group) => [group.id, group.components]), [["layout", ["plan"]]]);
   assert.deepEqual(Object.keys(listing.variants).sort(), ["gable-house", "hall-house", "long-house"]);
   for (const spec of listing.parameters) assert.ok(spec.help.length > 20 && spec.label.length > 2, spec.key);
@@ -280,4 +280,42 @@ test("every variant is meaningfully different: footprint, roofline and openings,
   assert.deepEqual(new Set(plans.map((p) => p.roofline)), new Set(["eaves-front", "gable-front"]));
   const _unused: OutpostHouseManifest = manifest;
   void _unused;
+});
+
+test("side porch is a supported lower 2 m projection with an open approach", () => {
+  for (const variant of ["long-house", "gable-house", "hall-house"]) {
+    const base = plan({ variant });
+    const request = { variant, set: { attachment: "side-porch" } };
+    const attached = plan(request);
+    assert.deepEqual(attached, plan(request));
+    assert.deepEqual(attached.steps, base.steps);
+    assert.deepEqual(attached.items.filter((item) => !item.attachment), base.items);
+    const { porch } = attached;
+    assert.ok(porch);
+    assert.equal(porch.bounds[2] - porch.bounds[0], 2);
+    assert.ok(Math.abs(porch.bounds[3] - porch.bounds[1] - 3.365) < 1e-9);
+    assert.ok(porch.bounds[3] < base.footprint.depth / 2);
+    const [roof, ...posts] = attached.items.filter((item) => item.attachment === "side-porch");
+    assert.equal(roof!.key, "outpost.kit.roof");
+    assert.deepEqual(roof!.scale, [1, 0.25, 0.5]);
+    // Published narrow roof's eave/ridge heights are 3.6 m and 5.52 m.
+    const eave = 3.6 * roof!.scale![1] + roof!.translation[1]!;
+    const ridge = 5.52 * roof!.scale![1] + roof!.translation[1]!;
+    assert.ok(Math.abs(eave - 3.1) < 1e-9);
+    assert.ok(ridge < 3.6 && ridge > 3.5, "ridge meets solid wall below eaves");
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts.map((post) => post.translation), porch.supports);
+    for (const post of posts) {
+      assert.equal(post.translation[1], 0);
+      assert.ok(Math.abs(3.6 * post.scale![1] - eave) < 1e-9);
+    }
+    assert.deepEqual(attached.foundations.filter((footing) => footing.attachment === "side-porch")
+      .map((footing) => footing.translation), porch.supports);
+    assert.equal(attached.footprint.outline!.length, 6);
+    assert.equal(porch.side, base.chimney === "right" ? "left" : "right");
+    const proxies = Object.fromEntries(attached.parts.map((part) => [part, [{ name: "box", tag: "solid", center: [0, 0, 0], size: [2, 4, 6] }]]));
+    const roofIndex = attached.items.indexOf(roof!);
+    const projected = houseCollisionProxies(attached, proxies).find((proxy) => proxy.item === roofIndex)!;
+    assert.deepEqual(projected.size, [2, 1, 3]);
+  }
 });

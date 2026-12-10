@@ -166,6 +166,15 @@
       "default": "#ffffff",
       "component": "materials",
       "help": "The planks' base-colour factor (sRGB) over the kit's wood: the door leaf, the shutters, the gable louvres and the roof's boards. White keeps the bare wood; a colour paints them."
+    },
+    {
+      "key": "attachment",
+      "label": "Side work porch",
+      "kind": "choice",
+      "options": ["none", "side-porch"],
+      "default": "none",
+      "component": "plan",
+      "help": "Add a roofed, open work porch at the rear of the side opposite the chimney; the entrance remains clear."
     }
   ],
   "variants": {
