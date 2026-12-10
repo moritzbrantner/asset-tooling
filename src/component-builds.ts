@@ -92,7 +92,7 @@ export function componentSeed({ recipe, version, group, seed, component, stream 
 
 const same = (a: unknown, b: unknown) => canonicalJson(a as never) === canonicalJson(b as never);
 const isRef = (value: ComponentInput): value is AssetRef => typeof value === "object" && !Array.isArray(value);
-const portRefs = (value: AssetRef | AssetRef[] | undefined) => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
+const portRefs = (value: AssetRef | AssetRef[] | undefined) => (value === undefined ? [] : Array.isArray(value) ? value : [value]).map(createAssetRef);
 
 function validateStages(stages: readonly ComponentStage[]) {
   const seen = new Set<string>();
@@ -118,15 +118,16 @@ function preserveBlocker(stage: ComponentStage, evidence: ComponentEvidence, pre
     return `this build changes its parameters (${keys.sort().join(", ")})`;
   }
   for (const [name, input] of Object.entries(stage.inputs ?? {})) {
-    const recorded = portRefs(evidence.inputs?.[name] as AssetRef | AssetRef[] | undefined).map((ref) => ref.sha256);
+    // The operation build identity includes the entire AssetRef, not just its object bytes.
+    const recorded = portRefs(evidence.inputs?.[name] as AssetRef | AssetRef[] | undefined);
     if (isRef(input)) {
-      if (!same(recorded, [input.sha256])) return `its input '${name}' was another object`;
+      if (!same(recorded, [createAssetRef(input)])) return `its input '${name}' was another object or asset reference`;
       continue;
     }
     const upstream = typeof input === "string" ? [input] : [...input];
     const missing = upstream.filter((id) => !preserve[id]);
     if (missing.length) return `its input '${name}' comes from ${missing.join(", ")}, which this build would not preserve`;
-    if (!same(recorded, upstream.map((id) => preserve[id]!.output.sha256))) return `its input '${name}' was built from other ${upstream.join(", ")} objects`;
+    if (!same(recorded, upstream.map((id) => createAssetRef(preserve[id]!.output)))) return `its input '${name}' was built from other ${upstream.join(", ")} objects or asset references`;
   }
   if (Object.keys(evidence.inputs ?? {}).some((name) => !Object.hasOwn(stage.inputs ?? {}, name))) return "it was built from inputs this component no longer takes";
   return null;
