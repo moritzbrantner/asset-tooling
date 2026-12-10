@@ -299,3 +299,48 @@ test("the family's operations are typed workflow nodes, and the connection check
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("the assembly operation rejects incompatible pieces and invalid placements before reading their geometry", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "fence-wall-assembly-"));
+  try {
+    const { assembly: registration } = await fenceWallTypeScriptRegistrations();
+    const resolved = resolve({ variant: "rail-fence" });
+    const connection = fenceWallConnection(resolved);
+    const piece = async (name: FenceWallPiece, options: { offset?: number; style?: string } = {}) => (await storeAssetObject(root, {
+      bytes: Buffer.from(`piece ${name} ${options.offset ?? 0} ${options.style ?? "rail-fence"}`),
+      kind: "fence-wall-piece", mediaType: "model/gltf-binary",
+      metadata: { piece: name, style: options.style ?? "rail-fence", ports: Object.fromEntries(PORT_TABLE[name][0]!.map((d) =>
+        [d, fenceWallPortPoints(connection.profile, d as FenceWallDirection, 2).map(([x, y, z]) => [x, y + (options.offset ?? 0), z])])) },
+    })).asset;
+    const [end, straight, wrongHeight, wrongStyle] = await Promise.all([
+      piece("end"), piece("straight"), piece("straight", { offset: 0.1 }), piece("straight", { style: "stone-wall" }),
+    ]);
+    const materials = (await storeAssetObject(root, {
+      bytes: Buffer.from("material library"), kind: "fence-wall-material-library", mediaType: "model/gltf-binary", metadata: { style: "rail-fence" },
+    })).asset;
+    const a = { id: "a", piece: "end", cell: [0, 0], turns: 0 };
+    const b = { id: "b", piece: "straight", cell: [1, 0], turns: 0 };
+    const parameters = { key: "test", cell: 2, placements: [a, b] };
+    const run = (pieces: typeof end[], params = parameters) => runAssetOperation(root, registration, {
+      parameters: params, inputs: { pieces, materials },
+    });
+    await assert.rejects(run([end, end]), /duplicate piece/);
+    await assert.rejects(run([end, wrongStyle]), /different style/);
+    await assert.rejects(run([end, wrongHeight]), /incompatible profile/);
+    await assert.rejects(run([end, straight], { ...parameters, cell: 3 }), /wrong cell/);
+    await assert.rejects(run([end, straight], { ...parameters, placements: [a, { ...b, cell: [0, 0] }] }), /occupied twice/);
+    await assert.rejects(run([end], { ...parameters, placements: [a, { ...b, piece: "end" }] }), /mismatched neighbouring ports/);
+    await assert.rejects(run([end]), /needs the straight piece/);
+
+    const executor = createAssetOperationWorkflowExecutor({
+      root, registrations: [{ operation: registration.descriptor, execute: registration.execute as never }], onOperationResult: undefined,
+    });
+    const template = createAssetOperationWorkflowNodeTemplate(FENCE_WALL_OPERATIONS.assembly, { parameters });
+    await assert.rejects(executor({
+      runId: "assembly-test", node: { id: "assembly", label: template.label, kind: template.kind, data: template.data },
+      inputs: { pieces: [end, wrongHeight], materials }, workflowInput: {}, context: {},
+    }), /incompatible profile/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

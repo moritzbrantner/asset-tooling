@@ -24,7 +24,7 @@ import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
 import { buildComponents, type ComponentBuildOptions, type ComponentStage } from "../src/component-builds.js";
 import {
-  FENCE_WALL_FAMILY, FENCE_WALL_OPERATIONS, FENCE_WALL_PIECES, FENCE_WALL_PORTS, FENCE_WALL_TOLERANCE, evaluateFenceWallLayout, fenceWallAnchor,
+  FENCE_WALL_FAMILY, FENCE_WALL_OPERATIONS, FENCE_WALL_PIECES, FENCE_WALL_PORTS, FENCE_WALL_STYLES, FENCE_WALL_TOLERANCE, FENCE_WALL_VECTORS, evaluateFenceWallLayout, fenceWallAnchor,
   fenceWallConnection, fenceWallMaterialArguments, fenceWallMaterialName, fenceWallPieceArguments, fenceWallPortPoints, fenceWallProxies,
   resolveFenceWall, turnPoint, validateFenceWallManifest, type FenceWallConnection, type FenceWallDirection, type FenceWallManifest,
   type FenceWallPiece, type FenceWallPlacement, type FenceWallRequest, type ResolvedFenceWall,
@@ -117,6 +117,7 @@ export const turnQuaternion = (turns: number): [number, number, number, number] 
  * that name (none left untextured), then tangents and a white COLOR_0 for the engines (withLightingAttributes).
  */
 export async function assemble(root: string, key: string, cell: number, placements: readonly FenceWallPlacement[], inputs: { pieces: AssetRef[]; materials: AssetRef }) {
+  checkAssemblyInputs(cell, placements, inputs);
   const target = new Document().setLogger(new Logger(Logger.Verbosity.WARN));
   target.createBuffer();
   const scene = target.createScene(key);
@@ -173,7 +174,7 @@ export function drawnTriangles(document: Document) {
  * profile's points on its plane (within the position tolerance), and no piece has a point on a plane where it declares
  * no port. A piece that would not meet its neighbours fails the build here, before anything is assembled.
  */
-export function checkPieceAgainstConnection(connection: FenceWallConnection, piece: FenceWallPiece, observed: Record<string, number[][]>) {
+export function checkPieceAgainstConnection(connection: { profile: Pick<FenceWallConnection["profile"], "points">; grid: { cell: number } }, piece: FenceWallPiece, observed: Record<string, number[][]>) {
   const problems: string[] = [];
   const declared = FENCE_WALL_PORTS[piece];
   for (const direction of Object.keys(observed)) if (!declared.includes(direction as FenceWallDirection)) problems.push(`${piece} has geometry on its ${direction} edge, where it has no port`);
@@ -188,6 +189,52 @@ export function checkPieceAgainstConnection(connection: FenceWallConnection, pie
     }
   }
   return problems;
+}
+
+/**
+ * Assembly can also run as a standalone workflow node, without the family connection stage. Infer a common
+ * cross-section from the selected pieces' recorded port geometry, and use the same point and layout checks.
+ * Only selected pieces are needed; a change to an unrelated piece does not invalidate this assembly.
+ */
+function checkAssemblyInputs(cell: number, placements: readonly FenceWallPlacement[], inputs: { pieces: AssetRef[]; materials: AssetRef }) {
+  if (!Number.isFinite(cell) || cell < 1 || cell > 4) throw new Error("fence-wall assembly: cell must be 1..4 metres");
+  const style = inputs.materials.metadata.style;
+  if (!FENCE_WALL_STYLES.includes(style as (typeof FENCE_WALL_STYLES)[number])) throw new Error("fence-wall assembly: the material library needs a valid style");
+  const pieces = new Map<FenceWallPiece, Record<string, number[][]>>();
+  for (const ref of inputs.pieces) {
+    const piece = ref.metadata.piece as FenceWallPiece;
+    if (!FENCE_WALL_PIECES.includes(piece)) throw new Error("fence-wall assembly: unknown piece");
+    if (pieces.has(piece)) throw new Error(`fence-wall assembly: duplicate piece '${piece}'`);
+    if (ref.metadata.style !== style) throw new Error(`fence-wall assembly: '${piece}' has a different style from the materials`);
+    const ports = ref.metadata.ports as unknown as Record<string, number[][]>;
+    if (!ports || typeof ports !== "object" || Array.isArray(ports) || Object.values(ports).some((points) =>
+      !Array.isArray(points) || !points.length || points.some((point) => !Array.isArray(point) || point.length !== 3 || !point.every(Number.isFinite)))) {
+      throw new Error(`fence-wall assembly: '${piece}' has invalid port points`);
+    }
+    pieces.set(piece, ports);
+  }
+  const first = pieces.entries().next().value;
+  if (!first) throw new Error("fence-wall assembly: no pieces");
+  const [firstPiece, firstPorts] = first;
+  const direction = FENCE_WALL_PORTS[firstPiece][0]!;
+  const port = firstPorts[direction];
+  if (!port?.length) throw new Error(`fence-wall assembly: '${firstPiece}' is missing its ${direction} port`);
+  const [dx, dz] = FENCE_WALL_VECTORS[direction];
+  const points = port.map(([x, y, z]): [number, number] => [dz * x! - dx * z!, y!]);
+  const connection = { grid: { cell }, profile: { points } };
+  // The profile is symmetric: opposite-facing port frames reverse their across axis.
+  const mirrored = { grid: { cell }, profile: { points: points.map(([across, up]): [number, number] => [-across, up]) } };
+  const asymmetry = checkPieceAgainstConnection(mirrored, firstPiece, firstPorts);
+  if (asymmetry.length) throw new Error(`fence-wall assembly: asymmetric profile or wrong cell: ${asymmetry.join("; ")}`);
+  for (const [piece, ports] of pieces) {
+    const problems = checkPieceAgainstConnection(connection, piece, ports);
+    if (problems.length) throw new Error(`fence-wall assembly: incompatible profile: ${problems.join("; ")}`);
+  }
+  if (!Array.isArray(placements) || !placements.length) throw new Error("fence-wall assembly: no placements");
+  const report = evaluateFenceWallLayout(placements.map((p) => ({ ...p, profile: "checked-common-profile" })));
+  for (const p of placements) if (!pieces.has(p.piece)) throw new Error(`fence-wall assembly: placement '${p.id}' needs the ${p.piece} piece`);
+  // A standalone piece or partial run may have open ends. Two occupied neighbours must agree.
+  if (report.mismatches.length) throw new Error(`fence-wall assembly: mismatched neighbouring ports: ${canonicalJson(report.mismatches)}`);
 }
 
 // ---------------------------------------------------------------------------------------------------- the stages
