@@ -30,6 +30,7 @@ import { KIT_LOD_POLICY } from "../src/kit-lod-policy.js";
 import { hashRepositoryFiles, verifyProductionCandidate, writeProductionCandidate, type ProductionCandidateInput } from "../src/production-candidate.js";
 import type { AssetRef } from "../src/operations.js";
 import { outpostHouseMaterials, outpostHouseParameters, planOutpostHouse, resolveOutpostHouse, type OutpostHouseRequest } from "../src/outpost-house-recipe.js";
+import { OUTPOST_KEY_PREFIX, OUTPOST_ROOF_PARTS } from "./build-outpost-kit.ts";
 import { HOUSE_LEVELS, buildOutpostHouse, readOutpostHouseManifest } from "./outpost-house-components.ts";
 import { NOT_MET } from "./production-studio-submit.ts";
 
@@ -294,7 +295,9 @@ async function planHouseRequests(value: unknown) {
         throw new Error(`no outpost house variant '${request.variant}'`);
       }
       const resolved = resolveOutpostHouse(manifest, request);
-      return { plan: planOutpostHouse(manifest, resolved), roof: outpostHouseMaterials(manifest, resolved).roof };
+      const plan = planOutpostHouse(manifest, resolved);
+      const roofParts = OUTPOST_ROOF_PARTS.filter((part) => plan.parts.includes(part)).map((part) => `${OUTPOST_KEY_PREFIX}.${part}`);
+      return { plan, roof: outpostHouseMaterials(manifest, resolved).roof, roofParts };
     } catch (error) {
       throw new Error(`requests[${index}]: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }

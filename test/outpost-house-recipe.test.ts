@@ -58,12 +58,20 @@ test("the plan CLI returns ordered canonical layouts and roof selections without
   const requests = [
     { variant: "gable-house", set: { length: 8, doorway: "leaf", roof: "slate" }, seeds: { layout: 1402 } },
     { variant: "gable-house", set: { length: 8, doorway: "open" }, seeds: { layout: 1402 } },
+    { variant: "gable-house" },
+    { variant: "hall-house" },
   ] satisfies OutpostHouseRequest[];
   const json = JSON.stringify({ requests });
   const result = runPlanCli(json);
   assert.equal(result.exitCode, 0, result.stderr.toString());
   const output = JSON.parse(result.stdout.toString());
-  assert.deepEqual(output, { plans: [{ plan: plan(requests[0]!), roof: "slate" }, { plan: plan(requests[1]!), roof: "shingle" }] });
+  const narrowRoof = ["outpost.kit.roof", "outpost.kit.roof-verge"];
+  assert.deepEqual(output, { plans: [
+    { plan: plan(requests[0]!), roof: "slate", roofParts: narrowRoof },
+    { plan: plan(requests[1]!), roof: "shingle", roofParts: narrowRoof },
+    { plan: plan(requests[2]!), roof: "shingle", roofParts: ["outpost.kit.roof", "outpost.kit.roof-half", "outpost.kit.roof-verge"] },
+    { plan: plan(requests[3]!), roof: "slate", roofParts: ["outpost.kit.roof-wide", "outpost.kit.roof-wide-verge"] },
+  ] });
   const [closed, open] = output.plans.map((item: { plan: ReturnType<typeof plan> }) => item.plan);
   assert.deepEqual(closed.frame, { length: 8, span: 6, yaw: -90 });
   assert.deepEqual(closed.steps, [{ translation: [0, 0, 4], yawDegrees: 0 }]);
