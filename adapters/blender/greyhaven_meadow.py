@@ -118,13 +118,16 @@ LOD1 = {"keep": 0.4, "grow": 0.85}
 
 
 def validate(p, inputs):
-    if type(p) is not dict or set(p) - {"grassTallHeightScale"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
+    if type(p) is not dict or set(p) - {"grassTallHeightScale", "grassDryness"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
         raise ValueError("greyhaven meadow requires exactly schemaVersion 1, piece and level")
     if p["piece"] not in PIECES or p["level"] not in (0, 1):
         raise ValueError(f"greyhaven meadow: piece in {sorted(PIECES)}, level 0 or 1")
     scale = p.get("grassTallHeightScale", 1.0)
     if type(scale) not in (int, float) or not 0.5 <= scale <= 1.5 or ("grassTallHeightScale" in p and p["piece"] != "grass-tall"):
         raise ValueError("grassTallHeightScale must be between 0.5 and 1.5 and applies only to grass-tall")
+    dryness = p.get("grassDryness", 0.0)
+    if type(dryness) not in (int, float) or not 0 <= dryness <= 1:
+        raise ValueError("grassDryness must be between 0 and 1")
     if set(inputs) != {"grass", "flowers"}:
         raise ValueError("greyhaven meadow takes exactly the declared inputs grass and flowers")
 
@@ -470,7 +473,15 @@ def jitter(colour, rng, amount=0.08):
     return numpy.clip(colour * rng.uniform(1 - amount, 1 + amount) * (1 + numpy.array([rng.uniform(-0.04, 0.04) for _ in range(3)])), 0, 1)
 
 
-def build(piece, lod_level, collection, inputs, grass_tall_height_scale=1.0):
+def grass_palette(kind, dryness):
+    live = tuple(linear(srgb(colour)) for colour in GREENS[kind])
+    if not dryness or kind == "dry":
+        return live
+    dry = (linear(srgb(colour)) for colour in GREENS["dry"])
+    return tuple(living + (straw - living) * dryness for living, straw in zip(live, dry))
+
+
+def build(piece, lod_level, collection, inputs, grass_tall_height_scale=1.0, grass_dryness=0.0):
     """Builds ``piece`` at ``lod_level`` into ``collection``; returns the object and its observations."""
     spec = PIECES[piece]
     rng = random.Random(spec["seed"])
@@ -497,7 +508,7 @@ def build(piece, lod_level, collection, inputs, grass_tall_height_scale=1.0):
         height = rng.uniform(*kind["height"])
         if piece == "grass-tall" and kind is spec["kinds"][0]:
             height *= grass_tall_height_scale
-        base_c, tip_c = (linear(srgb(c)) for c in GREENS[kind["green"]])
+        base_c, tip_c = grass_palette(kind["green"], grass_dryness)
         tint = jitter(numpy.ones(3), rng, 0.1)
         for k in range(n):
             yaw = yaw0 + k * math.pi / n + rng.uniform(-0.25, 0.25)
@@ -514,7 +525,7 @@ def build(piece, lod_level, collection, inputs, grass_tall_height_scale=1.0):
 
     if "clump" in spec:  # one tussock: arching cards fanning out from a tight foot, upright ones inside
         c = spec["clump"]
-        base_c, tip_c = (linear(srgb(col)) for col in GREENS["lush"])
+        base_c, tip_c = grass_palette("lush", grass_dryness)
         for k in range(c["cards"] + c["inner"]):
             inner = k >= c["cards"]
             ang = k * math.tau / c["cards"] + rng.uniform(-0.2, 0.2) if not inner else rng.uniform(0, math.tau)
@@ -597,6 +608,7 @@ def generate(output_path, arguments, inputs):
     obj, observations = build(
         arguments["piece"], arguments["level"], bpy.context.scene.collection, inputs,
         grass_tall_height_scale=arguments.get("grassTallHeightScale", 1.0),
+        grass_dryness=arguments.get("grassDryness", 0.0),
     )
     colours = obj.data.color_attributes
     colours.active_color = colours["Col"]
