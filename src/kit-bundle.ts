@@ -136,11 +136,11 @@ export type KitPart = { asset: AssetRef; document: Document; observations: Json 
 export async function buildKitPart(root: string, { workspace, spec, files, use = "imported", allowedValidatorWarnings = [] }: {
   workspace: string; spec: ReturnType<typeof blenderScriptSpec>; files: Record<string, Uint8Array>; use?: "imported" | "source";
   allowedValidatorWarnings?: string[];
-}): Promise<KitPart> {
-  const { glb, observations } = await runBlenderRecipe(root, { workspace, spec, files });
+}) {
+  const { glb, observations, generation } = await runBlenderRecipe(root, { workspace, spec, files });
   const imported = single(await executeGltfProductionImportOperation(root, { inputs: { source: glb }, parameters: { policy: { allowedValidatorWarnings } } }));
   const asset = use === "imported" ? imported : glb;
-  return { asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))), observations };
+  return { asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))), observations, generation };
 }
 
 /**
@@ -231,7 +231,7 @@ export function kitTextureTarget(width: number, height: number, encoding?: Textu
  */
 export async function runKitCli<R extends KitBuildResult>(script: string, label: string, build: (options: { outDir: string; log: (line: string) => void }) => Promise<R>,
   { descriptorFile = false, recipe = false, extraUsage = "", summary = () => ({}) }: {
-    descriptorFile?: boolean; recipe?: boolean; extraUsage?: string; summary?: (result: R) => Json;
+    descriptorFile?: boolean; recipe?: boolean; extraUsage?: string; summary?: (result: R) => Json | Promise<Json>;
   } = {}) {
   const textures = takeKitTextureMode(process.argv);
   const args = process.argv.slice(2);
@@ -243,7 +243,8 @@ export async function runKitCli<R extends KitBuildResult>(script: string, label:
     const result = await build({ outDir: args[1]!, log: (line) => console.error(`[${label}] ${line}`) });
     await writeFile(path.join(path.resolve(args[1]!), "lineage.json"), `${JSON.stringify({ ...result.lineage, ...(textures === "full" ? {} : { textures }) }, null, 2)}\n`);
     if (descriptorFile) await writeFile(path.join(path.resolve(args[1]!), "descriptor.json"), `${JSON.stringify(result.descriptor, null, 2)}\n`);
-    console.log(JSON.stringify({ bundle: result.bundleDir, tar: result.tar, tarSha256: result.tarSha256, tarByteLength: result.tarByteLength, exportRef: result.exportRef, ...summary(result) }, null, 2));
+    const details = await summary(result);
+    console.log(JSON.stringify({ bundle: result.bundleDir, tar: result.tar, tarSha256: result.tarSha256, tarByteLength: result.tarByteLength, exportRef: result.exportRef, ...details }, null, 2));
   } catch (error) {
     console.error(error instanceof Error ? error.stack ?? error.message : String(error));
     process.exit(1);
