@@ -25,6 +25,22 @@ The build takes about a minute. It needs no network, no LFS payloads and no GPU.
 
 In a live Blender session, run `outpost.py` and `settlement_props.py` into two namespaces, bind the shared helpers with `outpost_namespace["use_common"](runpy.run_path("adapters/blender/kit_common.py"))`, then call `use_kit(outpost_namespace)`. After that, `build(prop, collection, location, yaw)` and `build_composition("square", collection, location)` work, for example through the Blender MCP.
 
+### Regenerate one farm asset
+
+Use the same producer for the full release or a single prop. The selected build retains its published scene key, records the source hashes and Blender version, and writes a measured descriptor, an archive and a replay recipe.
+
+```sh
+bun scripts/build-settlement-props.ts --prop vegetable-bed --crop-seed 81 --out dist/vegetable-bed
+bun scripts/build-settlement-props.ts --prop haystack --out dist/haystack
+bun scripts/build-settlement-props.ts --recipe dist/vegetable-bed/recipe.json --out dist/replayed-bed
+```
+
+![Original and rebuilt vegetable beds seen from player eye height](../review/settlement-farm/vegetable-bed-comparison.jpg)
+
+![Original and rebuilt field haystacks under the same lighting](../review/settlement-farm/haystack-comparison.jpg)
+
+The crop seed changes individual plants in the 1.8 × 1 m timber frame. The default is 1402. Seeds range from 0 to 4,294,967,295. For replay, use the same source revision, Blender version and texture mode as the original build.
+
 ## Props
 
 | Key | Family | Triangles | Footprint W × D × H (m) | Collision proxies | Notes |
@@ -52,11 +68,11 @@ In a live Blender session, run `outpost.py` and `settlement_props.py` into two n
 | `settlement.props.well` | street | 550 | 2.20 × 1.59 × 2.64 | `curb`, `post-left`, `post-right` | A 1.5 m round stone well curb with dark water inside, two posts with a windlass and crank (+X), a rope to a hanging bucket and a shingle gable roof, ridge along X. |
 | `settlement.props.fingerpost` | street | 222 | 1.54 × 1.07 × 2.61 | `post` | A 2.5 m fingerpost on a stone footing with three pointed, lettered arms at different heights and bearings. |
 | `settlement.props.hay-bale` | dressing | 100 | 1.00 × 0.48 × 0.50 | `bale` | A rectangular bale tied with two twine bands, a few wisps on top. `stackTop` is 0.45. |
-| `settlement.props.haystack` | dressing | 230 | 2.65 × 2.61 × 2.75 | `haystack` | A rounded field haystack 2.3 m high around a pole, with a skirt of fallen hay. |
+| `settlement.props.haystack` | dressing | 5,303 | 2.55 × 2.56 × 2.75 | `haystack` | A settled stack with sloping layers around a timber stake, directional hay fibres and loose stalks at the base. |
 | `settlement.props.chopping-block` | dressing | 228 | 1.63 × 0.94 × 0.94 | `block`, `logs` | A stump with an axe bitten into it, split pieces at its foot and three logs to its left (−X). |
 | `settlement.props.washing-line` | dressing | 298 | 3.70 × 1.05 × 2.05 | `post-left`, `post-right` | A 3.6 m line along X between two T-posts, sagging under a sheet, a shirt and two cloths, with a basket in front. Only the posts collide. |
 | `settlement.props.flower-tub` | dressing | 492 | 0.74 × 0.74 × 0.69 | `tub` | A hooped half-barrel of soil with leafy clumps and red, white and yellow flowers. |
-| `settlement.props.vegetable-bed` | dressing | 342 | 1.80 × 1.00 × 0.43 | `bed` | A raised plank bed with two rows of cabbages and a row of carrot tops at the front. |
+| `settlement.props.vegetable-bed` | dressing | 17,356 | 1.81 × 1.00 × 0.47 | `bed` | Eight seeded cabbage heads with overlapping wrapper leaves and visible ribs, a row of divided carrot fronds, and cultivated soil. Dimensions are for seed 1402. |
 | `settlement.props.kennel` | dressing | 216 | 1.13 × 1.55 × 1.06 | `kennel` | A plank dog kennel with a shingle gable, its doorway to +Z, and a water bowl in front. |
 | `settlement.props.dresser` | dressing | 754 | 1.28 × 0.50 × 1.96 | `cupboard`, `racks` | A kitchen dresser for a wall at −Z ([#663](https://github.com/moritzbrantner/asset-tooling/issues/663)): a two-door cupboard under a worktop and open plate racks above, with plates, cups and a jug. |
 | `settlement.props.settle` | dressing | 300 | 1.50 × 0.51 × 1.25 | `seat`, `back` | A high-backed settle for a wall at −Z, shaped arms and a cushion. The seat is at 0.45 m (`seat`). |
@@ -155,6 +171,8 @@ The descriptor's `compositions.square` is a working layout of a small market cor
 `walkway` is a 3 m wide box along X through the middle (z −1.5..1.5). The test checks that no item's collision proxy enters it and that every item stays inside the footprint. The layout is a starting point. mmorpg chooses the real space and the placements.
 
 ## Look and materials
+
+The full release shares material slots when opaque finishes differ only in tint. It carries the tint in linear vertex colors and keeps roughness, emission, textures and triangle geometry. The standalone prop command exports the authored material slots for inspection and replay.
 
 The props use the kit's wood, stone and shingle texture sets (colour, normal and ORM, 512 px each) and its `timber`, `iron` and `soot` materials. The recipe adds these plain-colour materials:
 

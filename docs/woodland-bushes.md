@@ -1,6 +1,6 @@
 # Woodland bushes
 
-Dark woodland-edge shrubs for mmorpg ([#532](https://github.com/moritzbrantner/asset-tooling/issues/532)), built to the [kit standard](kit-standard.md). It is one habitat on purpose: plants from other habitats, such as ferns, belong in another area's set. It is a reproducible Blender recipe, [`adapters/blender/woodland_bushes.py`](../adapters/blender/woodland_bushes.py), in one rolling release, `woodland-bushes` (`woodland-bushes.kit.tar`). No game places it yet.
+Dark woodland-edge shrubs for mmorpg ([#532](https://github.com/moritzbrantner/asset-tooling/issues/532)), built to the [kit standard](kit-standard.md). It is one habitat on purpose: plants from other habitats, such as ferns, belong in another area's set. It is a reproducible Blender recipe, [`adapters/blender/woodland_bushes.py`](../adapters/blender/woodland_bushes.py), in one rolling release, `woodland-bushes` (`woodland-bushes.kit.tar`). The R077 development workflow places these shrubs in a preview of Greyhaven. Placement in the live game remains separate. [MMORPG #1847](https://github.com/moenarch-games/mmorpg/pull/1847)
 
 ## Build
 
@@ -31,4 +31,14 @@ Each piece has 660–760 triangles at full detail, with `lod1` at most half of t
 
 ## Edit
 
-Sizes, leaf shapes, card counts and colours are in the tables at the top of the recipe. `test/blender/kits/woodland-bushes.test.ts` checks the bundle, frames, LODs and cost limit. Review images are in [`review/woodland-bushes/`](../review/woodland-bushes/), from the 12 m, 0.42 rad pitch, 50° Greyhaven camera.
+Pass a JSON object with either or both growth settings. `seedOffset` is an integer from −10,000 to 10,000, with default 0. It changes each piece's seeded clump and foliage layout. `spreadMultiplier` ranges from 0.75 to 1.35, with default 1. It adjusts the horizontal extent when Blender builds each core and samples its foliage while retaining the authored height, palette and leaf atlas.
+
+```sh
+printf '%s\n' '{"seedOffset":19,"spreadMultiplier":1.24}' > shrub-edit.json
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-woodland-bushes.ts --growth-settings shrub-edit.json --out woodland-edit
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-woodland-bushes.ts --recipe woodland-edit/recipe.json --out woodland-replay
+```
+
+Every successful CLI build writes `recipe.json` with the effective seed and spread multiplier for each of the twelve pieces. The edited build also writes the normalized `growth-settings.json`. To replay, use the same producer revision, Blender version and texture mode as the original build. `lineage.json` records the Blender recipe source hashes and the SHA-256 of the canonicalized recipe JSON.
+
+Sizes, leaf shapes, card counts and colours live in the Blender recipe's tables. The kit tests check default compatibility, geometry edits, deterministic recipe replay, frame, LODs and cost limit. The original review images use the 12 m, 0.42 rad pitch, 50° Greyhaven camera. [Woodland bush review images](../review/woodland-bushes/)

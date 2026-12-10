@@ -11,17 +11,49 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   MEADOW_DESCRIPTOR_ATTACHMENT, MEADOW_MATERIAL, MEADOW_PIECES, MEADOW_RELEASE, MEADOW_TRIANGLES,
-  buildGreyhavenMeadow, createMeadowSpec, meadowKey,
+  buildGreyhavenMeadow, createMeadowSpec, meadowKey, parseMeadowRecipe,
 } from "../../../scripts/build-greyhaven-meadow.ts";
-import { SCATTER_LOD_DISTANCES, SCATTER_MAX_DISTANCE } from "../../../src/kit-bundle.js";
+import { resolveAssetObject } from "../../../src/asset-store.js";
+import { readBlenderRecipeSource } from "../../../src/blender-recipe-source.js";
+import { buildKitPart, SCATTER_LOD_DISTANCES, SCATTER_MAX_DISTANCE } from "../../../src/kit-bundle.js";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("the meadow spec runs the packaged recipe for exactly one piece and level", () => {
   const hashes = { script: "a".repeat(64), grass: "b".repeat(64), flowers: "c".repeat(64) };
-  const spec = createMeadowSpec({ piece: "flowers-red", level: 1, hashes, blenderVersion: "5.2.2" });
+  const authored = parseMeadowRecipe({ grassTallHeightScale: 1.38 });
+  const settings = { hashes, blenderVersion: "5.2.2", ...authored };
+  const spec = createMeadowSpec({ piece: "flowers-red", level: 1, ...settings });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "flowers-red", level: 1 } });
+  for (const level of [0, 1]) {
+    assert.deepEqual(createMeadowSpec({ piece: "grass-tall", level, ...settings }).parameters,
+      { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "grass-tall", level, grassTallHeightScale: 1.38 } });
+  }
+  for (const grassTallHeightScale of [Infinity, 0.49, 1.51, "1.25"]) {
+    assert.throws(() => parseMeadowRecipe({ grassTallHeightScale }), /grassTallHeightScale/);
+  }
   assert.equal(spec.assetId, "greyhaven-meadow.kit.flowers-red");
   assert.equal(MEADOW_RELEASE, "greyhaven-meadow", "one rolling release, never numbered");
+});
+
+test("the same recipe accepts dryness, height, or both", () => {
+  const appearance = parseMeadowRecipe({ grassDryness: 0.65 });
+  assert.deepEqual(appearance, { grassTallHeightScale: 1, grassDryness: 0.65 });
+  const combined = parseMeadowRecipe({ grassDryness: 1, grassTallHeightScale: 1.38 });
+  const hashes = { script: "a".repeat(64), grass: "b".repeat(64), flowers: "c".repeat(64) };
+  const settings = { hashes, blenderVersion: "5.2.2", ...combined };
+  for (const level of [0, 1]) {
+    const expected = { schemaVersion: 1, piece: "grass-tall", level, grassTallHeightScale: 1.38, grassDryness: 1 };
+    assert.deepEqual(createMeadowSpec({ piece: "grass-tall", level, ...settings }).parameters,
+      { blenderVersion: "5.2.2", arguments: expected });
+    assert.deepEqual(createMeadowSpec({ piece: "grass-dry", level, ...settings }).parameters,
+      { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "grass-dry", level } });
+    assert.deepEqual(createMeadowSpec({ piece: "flowers-mixed", level, ...settings }).parameters,
+      { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "flowers-mixed", level, grassDryness: 1 } });
+  }
+  for (const grassDryness of [-0.01, 1.01, NaN, "0.65", false]) {
+    assert.throws(() => parseMeadowRecipe({ grassDryness }), /grassDryness/);
+  }
+  assert.throws(() => parseMeadowRecipe({ grassDryness: 0.6, grassHeight: 1.3 }), /meadow recipe/);
 });
 
 test("the recipe builds a verified, cheap walk-through kit on one cut-out atlas", {
@@ -50,6 +82,46 @@ test("the recipe builds a verified, cheap walk-through kit on one cut-out atlas"
       assert.equal(materials[0]!.getAlphaMode(), "MASK", `${name}: cut-out`);
       assert.equal(materials[0]!.getDoubleSided(), true, `${name}: double-sided cards`);
       for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) assert.ok(primitive.getAttribute("COLOR_0"), `${name}: cards carry COLOR_0`);
+    }
+
+    const recipe = await readBlenderRecipeSource("greyhaven_meadow.py");
+    const { sources } = built.lineage;
+    const files = {
+      "greyhaven_meadow.py": recipe.bytes,
+      "grass.png": await resolveAssetObject(outDir, sources.grass.asset),
+      "flowers.png": await resolveAssetObject(outDir, sources.flowers.asset),
+    };
+    for (const [level, lod] of ["default", "lod1"].entries()) {
+      const altered = await buildKitPart(outDir, {
+        workspace: path.join(outDir, "dry-flowers-" + lod), files,
+        spec: createMeadowSpec({ piece: "flowers-mixed", level, grassDryness: 0.65, blenderVersion: recipe.blenderVersion,
+          hashes: { script: recipe.sha256, grass: sources.grass.asset.sha256, flowers: sources.flowers.asset.sha256 } }),
+      });
+      const reference = built.documents["flowers-mixed." + lod]!.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+      const revised = altered.document.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+      assert.deepEqual(reference.getIndices()!.getArray(), revised.getIndices()!.getArray());
+      for (const attr of ["POSITION", "NORMAL", "TEXCOORD_0"]) {
+        assert.deepEqual(reference.getAttribute(attr)!.getArray(), revised.getAttribute(attr)!.getArray());
+      }
+      assert.deepEqual(reference.getMaterial()!.getBaseColorTexture()!.getImage(), revised.getMaterial()!.getBaseColorTexture()!.getImage());
+      const uv = reference.getAttribute("TEXCOORD_0")!;
+      const oldColour = reference.getAttribute("COLOR_0")!;
+      const newColour = revised.getAttribute("COLOR_0")!;
+      let changedGrass = 0;
+      let flowerVertices = 0;
+      for (let i = 0; i < uv.getCount(); i++) {
+        const [u, v] = uv.getElement(i, []);
+        const before = oldColour.getElement(i, []);
+        const after = newColour.getElement(i, []);
+        if (u! > 0.5 && v! > 0.25 && v! < 0.5) {
+          // The flower stems and heads occupy these atlas cells (glTF V down).
+          assert.deepEqual(before, after);
+          flowerVertices++;
+        } else if (before.some((value, index) => value !== after[index])) {
+          changedGrass++;
+        }
+      }
+      assert.ok(changedGrass > 0 && flowerVertices > 0, lod + ": changed grass around unchanged flowers");
     }
 
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, meadowKey(MEADOW_PIECES[0]), "default", MEADOW_DESCRIPTOR_ATTACHMENT)).toString("utf8"));

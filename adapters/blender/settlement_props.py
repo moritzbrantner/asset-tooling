@@ -38,6 +38,8 @@ comes from a SHA-256 of fixed keys (the kit's ``rnd``).
 work in a live Blender session after ``use_kit(namespace)``; ``generate`` is the script-backend entry point.
 """
 import math
+import json
+import struct
 
 import bmesh
 import bpy
@@ -89,7 +91,13 @@ EXTRA_MATERIALS = {
     "dye": ((0.5, 0.2, 0.16), 0.0, 0.92, None),
     "sacking": ((0.6, 0.52, 0.38), 0.0, 1.0, None),
     "soil": ((0.2, 0.15, 0.11), 0.0, 1.0, None),
+    "soil-clod": ((0.24, 0.18, 0.12), 0.0, 1.0, None),
     "leaf": ((0.24, 0.33, 0.16), 0.0, 0.85, None),
+    "crop-outer": ((0.19, 0.34, 0.27), 0.0, 0.88, None),
+    "crop-leaf": ((0.26, 0.41, 0.31), 0.0, 0.88, None),
+    "crop-heart": ((0.40, 0.51, 0.34), 0.0, 0.88, None),
+    "crop-vein": ((0.45, 0.52, 0.30), 0.0, 0.92, None),
+    "carrot-leaf": ((0.22, 0.38, 0.12), 0.0, 0.9, None),
     "endgrain": ((0.66, 0.53, 0.38), 0.0, 0.95, None),
     "horn": ((0.86, 0.66, 0.36), 0.0, 0.4, None),
     "straw": ((0.8, 0.67, 0.37), 0.0, 0.95, None),
@@ -104,6 +112,7 @@ EXTRA_MATERIALS = {
 EMISSIVE = {"ember": (1.0, 0.36, 0.08)}
 
 K = {}
+CROP_SEED = 1402
 
 
 def use_kit(namespace):
@@ -830,13 +839,188 @@ def build_hay_bale(part, col, root):
     return {"stackTop": h, "collisionProxies": [proxy("bale", (-hw, 0, -hd), (hw, h, hd))]}
 
 
+def hay_materials():
+    """Bake a tile of dry stems with overlapping trajectories and rounded fiber normals."""
+    if bpy.data.images.get("haystack-fiber-color") is not None:
+        return
+    np = K["np"]
+    size = 512
+    relief = np.zeros((size, size), dtype=np.float32)
+    tone = np.full((size, size), .63, dtype=np.float32)
+    for i in range(2500):
+        key = f"haystack/weave{i}"
+        x, y = (size * rnd(key, axis) for axis in ("x", "y"))
+        length = 9 + int(84 * rnd(key, "length") ** 1.4)
+        width = 1 + int(2.4 * rnd(key, "width"))
+        bend = (rnd(key, "bend") - .5) * 17
+        drift = (rnd(key, "slope") - .45) * .55
+        tx = np.arange(length)
+        center = np.rint(x + drift * tx + bend * np.sin(math.pi * tx / length)).astype(int)
+        row = (int(y) + tx) % size
+        stem = .32 + .62 * rnd(key, "tone")
+        for j in range(-width, width + 1):
+            coverage = 1 - abs(j) / (width + 1)
+            column = (center + j) % size
+            tone[row, column] = tone[row, column] * (1 - coverage) + stem * coverage
+            relief[row, column] = max(.036, stem * .12) * coverage
+    y, x = np.indices(tone.shape) * (math.tau / size)
+    tone *= .96 + .045 * np.sin(3 * x + 2 * y) + .032 * np.sin(11 * x - 5 * y)
+    color = np.stack((tone, tone * .98, tone * .91), axis=-1).clip(0, 1)
+    dx = np.roll(relief, 1, 1) - np.roll(relief, -1, 1)
+    dy = np.roll(relief, -1, 0) - np.roll(relief, 1, 0)
+    normal = np.stack((dx, dy, np.ones_like(dx)), axis=-1)
+    normal = normal / np.linalg.norm(normal, axis=-1, keepdims=True) * .5 + .5
+    albedo = K["make_image"]("haystack-fiber-color", color, True)
+    normals = K["make_image"]("haystack-fiber-normal", normal, False)
+    for material in ("hay-body-0", "hay-body-1", "hay-body-2"):
+        mat = K["material"](material)
+        nodes, links = mat.node_tree.nodes, mat.node_tree.links
+        bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+        base = nodes.new("ShaderNodeTexImage")
+        base.image = albedo
+        tint = nodes.new("ShaderNodeMix")
+        tint.data_type, tint.blend_type = "RGBA", "MULTIPLY"
+        tint.inputs["Factor"].default_value = 1
+        links.new(base.outputs["Color"], tint.inputs[6])
+        tint.inputs[7].default_value = tuple(bsdf.inputs["Base Color"].default_value)
+        links.new(tint.outputs[2], bsdf.inputs["Base Color"])
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = normals
+        nmap = nodes.new("ShaderNodeNormalMap")
+        links.new(texture.outputs["Color"], nmap.inputs["Color"])
+        links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+
+def hay_surface(y, a, lift=0.0):
+    """Sample the settled stack skin in glTF coordinates."""
+    profile = ((0, 1.04), (.14, 1.17), (.42, 1.13), (.70, 1.095), (1.01, 1.02),
+               (1.29, .91), (1.57, .74), (1.83, .54), (2.05, .34), (2.20, .17), (2.30, .015))
+    for (lo, r0), (hi, r1) in zip(profile, profile[1:]):
+        if y <= hi:
+            ratio = (y - lo) / (hi - lo)
+            radius = r0 + (r1 - r0) * ratio
+            break
+    else:
+        radius = profile[-1][1]
+    slump = y / 2.3
+    shift_x = .065 * math.sin(math.pi * slump) - .055 * slump
+    shift_z = .067 * slump * slump
+    shoulder = 1 + .057 * math.cos(2 * a + y * .92) + .032 * math.sin(5 * a - 1.8 * y)
+    ripple = .019 * math.cos(21 * a + 8.3 * y) + .016 * math.sin(9 * a - 20 * y)
+    r = radius * shoulder + ripple * min(1, radius * 2) + lift
+    return (.984 * (shift_x + r * math.cos(a)), y, .984 * (shift_z - r * math.sin(a)))
+
+
+def hay_body(b):
+    layers = (0, .12, .23, .42, .55, .70, .83, 1.01, 1.15, 1.29, 1.43, 1.57,
+              1.69, 1.83, 1.94, 2.05, 2.13, 2.20, 2.26, 2.30)
+    segments = 36
+    row_size = segments + 1
+    points = [hay_surface(y, i * math.tau / segments) for y in layers for i in range(row_size)]
+    uvs = [(8 * i / segments, 1.65 * y) for y in layers for i in range(row_size)]
+    mat = [[], [], []]
+    for row in range(len(layers) - 1):
+        for i in range(segments):
+            quad = (row * row_size + i, row * row_size + i + 1,
+                    (row + 1) * row_size + i + 1, (row + 1) * row_size + i)
+            band = math.sin(i * .37 + row * .53) + .13 * rnd("haystack/body", row, i)
+            tone = 0 if band < -.7 else 2 if band > .8 else 1
+            mat[tone].append(quad)
+    for i, polygons in enumerate(mat):
+        for face in b.faces(points, polygons, f"hay-body-{i}", f"haystack/body{i}", uvs=uvs):
+            face.smooth = True
+    b.faces(points, [tuple(reversed(range(segments))),
+                     tuple(range(len(points) - row_size, len(points) - 1))], "hay-body-1", "haystack/caps", uvs=uvs)
+
+
+def hay_tuft(b, angle, y, length, spread, drift, material, key):
+    """A low shingle of piled straw with a narrow ridge and uneven hanging tip."""
+    vertices, uv = [], []
+    for t, w, relief in ((0, .20, -.025), (.34, .71, .010), (.71, .55, .023), (1, .08, .002)):
+        center = angle + drift * t
+        for across in (-1, 0, 1):
+            azimuth = center + spread * w * across
+            height = y - t * length
+            vertices.append(hay_surface(height, azimuth, relief - .013 * abs(across)))
+            uv.append((azimuth * 8 / math.tau + .17, height * 1.65))
+    quads = [(r * 3 + c, (r + 1) * 3 + c, (r + 1) * 3 + c + 1, r * 3 + c + 1)
+             for r in range(3) for c in range(2)]
+    for face in b.faces(vertices, quads, material, key, uvs=uv):
+        face.smooth = True
+
+
+def hay_fibers(b):
+    """Follow the drape with thin raised ribbons that read as grouped straw."""
+    for i in range(460):
+        key = f"haystack/fiber{i}"
+        angle = math.tau * rnd(key, "angle")
+        y = .17 + 2.07 * rnd(key, "height")
+        length = min(y - .033, .035 + .19 * rnd(key, "length"))
+        drift = .27 * (rnd(key, "drift") - .4)
+        width = .0015 + .0045 * rnd(key, "width")
+        # Narrow ends and occasional loose tips keep the silhouette irregular.
+        points = []
+        for t, w, lift in ((0, .25, .020), (.39, 1, .023), (1, .08, .034 + .039 * rnd(key, "tip"))):
+            for side in (-1, 1):
+                points.append(hay_surface(y - t * length, angle + t * drift + side * w * width, lift))
+        shade = 0 if i % 7 == 0 else 2 if i % 3 == 0 else 1
+        b.faces(points, [(0, 2, 3, 1), (2, 4, 5, 3)], f"hay-fiber-{shade}", key)
+
+
+def hay_skirt(b):
+    """Compressed, irregular spill with stalks extending from the piled base."""
+    vertices = []
+    segments = 36
+    for ring in range(3):
+        for i in range(segments):
+            a = i * math.tau / segments
+            if ring == 0:
+                radius = 1.198 + .066 * math.sin(3 * a + .2) + .034 * math.sin(7 * a)
+                vertices.append((radius * math.cos(a), 0, -radius * math.sin(a)))
+            else:
+                rise = .038 + .033 * rnd("haystack/skirt", i) if ring == 1 else .185
+                vertices.append(hay_surface(rise, a, .065 if ring == 1 else -.035))
+    quads = [(r * segments + i, r * segments + n, (r + 1) * segments + n, (r + 1) * segments + i)
+             for r in range(2) for i in range(segments) for n in ((i + 1) % segments,)]
+    b.faces(vertices, quads[::3], "hay-body-0", "haystack/skirt-shadow")
+    b.faces(vertices, [face for i, face in enumerate(quads) if i % 3], "hay-body-1", "haystack/skirt")
+    for i in range(75):
+        key = f"haystack/spill{i}"
+        a = i * math.tau / 75 + .08 * rnd(key, "angle")
+        inner = hay_surface(.08 + .1 * rnd(key, "height"), a, .028)
+        r = 1.23 + .064 * rnd(key, "run")
+        outer = (r * math.cos(a + .07), .009 + .035 * rnd(key, "tip"), -r * math.sin(a + .07))
+        dx, dz = .008 * math.sin(a), .008 * math.cos(a)
+        b.faces([(inner[0] - dx, inner[1], inner[2] - dz), (inner[0] + dx, inner[1], inner[2] + dz),
+                 outer], [(0, 1, 2)], f"hay-fiber-{i % 3}", key)
+
+
 def build_haystack(part, col, root):
-    """A rounded field haystack about 2.3 m across, built around a pole that sticks out of the top."""
+    """A settled field haystack gathered around a weathered central pole."""
+    K["MATERIALS"].update({
+        "hay-body-0": ((.65, .49, .28), 0, 1, None),
+        "hay-body-1": ((.69, .55, .34), 0, 1, None),
+        "hay-body-2": ((.74, .61, .41), 0, 1, None),
+        "hay-fiber-0": ((.48, .41, .27), 0, .98, None),
+        "hay-fiber-1": ((.69, .59, .39), 0, .97, None),
+        "hay-fiber-2": ((.77, .67, .46), 0, .96, None),
+    })
     b = K["Builder"](f"settlement.{part}.mesh")
-    rings = [(0, 1.0), (0.35, 1.12), (0.9, 1.08), (1.4, 0.86), (1.85, 0.55), (2.15, 0.26), (2.3, 0.08), (2.33, 0)]
-    lathe(b, rings, 12, "straw", "haystack/body", jitter=0.06)
-    # A loose skirt of fallen hay around the foot.
-    lathe(b, [(0, 1.3), (0.08, 1.12)], 12, "straw", "haystack/skirt", jitter=0.08, phase=0.3)
+    hay_materials()
+    hay_body(b)
+    hay_skirt(b)
+    for row, y in enumerate((.33, .58, .87, 1.16, 1.48, 1.77, 2.03, 2.23)):
+        count = (22, 24, 24, 22, 20, 17, 12, 8)[row]
+        for i in range(count):
+            key = f"haystack/tuft{row}-{i}"
+            angle = (i + .49 * row + .45 * rnd(key, "phase")) * math.tau / count
+            top = y + .09 * (rnd(key, "height") - .5)
+            length = min(top - .05, .17 + .29 * rnd(key, "length"))
+            spread = (.25 + .20 * rnd(key, "width")) * math.tau / count
+            drift = .20 * (rnd(key, "lean") - .35)
+            mat = "hay-body-2" if rnd(key, "tone") > .64 else "hay-body-1"
+            hay_tuft(b, angle, top, length, spread, drift, mat, key)
+    hay_fibers(b)
     rod(b, (0.02, 2.0, -0.03), (0.05, 2.75, -0.08), 0.04, 6, "timber", "haystack/pole", "endgrain")
     b.finish(col, root)
     return {"collisionProxies": [proxy("haystack", (-1.12, 0, -1.12), (1.12, 2.3, 1.12))]}
@@ -910,6 +1094,139 @@ def build_flower_tub(part, col, root):
     return {"collisionProxies": [proxy("tub", (-r, 0, -r), (r, h, r))]}
 
 
+def cabbage_leaf(b, key, angle, length, width, rise, curl, mat):
+    """A cupped, irregular blade, sampled across its midrib and rolled tip."""
+    ca, sa = math.cos(angle), math.sin(angle)
+    verts = []
+    phase = rnd(key, "phase") * math.tau
+    for row in range(10):
+        t = row / 9
+        spread = max(.001, width * max(0, math.sin(math.pi * t)) ** 0.4)
+        for column in range(7):
+            v = (column - 3) / 3
+            edge = 1 + abs(v) ** 3 * (0.12 * math.sin(t * 19 + phase) + 0.06 * math.sin(t * 31 + phase))
+            sideways = v * spread * edge
+            radial = length * t - curl * t ** 4
+            height = rise * t + 0.035 * math.sin(math.pi * t) + 0.055 * v * v * math.sin(math.pi * t)
+            height += 0.012 * abs(v) ** 2 * math.sin(t * 17 + phase)
+            verts.append((radial * ca - sideways * sa, height, radial * sa + sideways * ca))
+    faces = [(r * 7 + c, (r + 1) * 7 + c, (r + 1) * 7 + c + 1, r * 7 + c + 1)
+             for r in range(9) for c in range(6)]
+    uvs = [(row / 9, column / 6) for row in range(10) for column in range(7)]
+    made = b.faces(verts, [face[::-1] for face in faces], mat, key, uvs=uvs)
+    for face in made:
+        face.smooth = True
+    # Narrow pale ribbon along the midrib, raised above the leaf.
+    rib = []
+    for row in range(1, 5):
+        t = row / 5
+        radial = length * t - curl * t ** 4
+        height = rise * t + 0.035 * math.sin(math.pi * t) + 0.002
+        w = 0.003 * (1 - 0.5 * t)
+        rib.extend([(radial * ca - v * sa, height, radial * sa + v * ca) for v in (-w, w)])
+    b.faces(rib, [(i + 1, i + 3, i + 2, i) for i in range(0, 6, 2)], "crop-vein", key + "/rib", uvs=[(i // 2, i % 2) for i in range(8)])
+    # Subtle lateral veins follow the blade's cupped cross section.
+    for t in (.35, .55, .72):
+        for sign in (-1, 1):
+            v = sign * .72
+            spread = width * math.sin(math.pi * t) ** .45
+            radial = length * t - curl * t ** 4
+            height = rise * t + .035 * math.sin(math.pi * t)
+            end_y = height + .055 * v * v * math.sin(math.pi * t) + .002
+            def xyz(r, side, y):
+                return (r * ca - side * sa, y, r * sa + side * ca)
+            end_r = radial + length * .09
+            p = [xyz(radial, 0, height + .002), xyz(end_r, v * spread, end_y),
+                 xyz(end_r + .006, v * spread, end_y + .001)]
+            b.faces(p, [(0, 1, 2)], "crop-leaf" if mat == "crop-outer" else "crop-vein", key + "/side-vein", uvs=[(0, 0), (1, 0), (1, 1)])
+
+
+def cabbage(b, key):
+    phase = rnd(key, "rotation") * math.tau
+    # Broad lower wrappers overlap under a compact head of curved overlapping
+    # shell leaves, like the waxy heads in the Delaware extension reference.
+    for i in range(6):
+        leafkey = f"{key}/wrapper{i}"
+        angle = phase + i * math.tau / 6 + (rnd(leafkey, "angle") - .5) * .25
+        variation = .91 + .18 * rnd(leafkey, "size")
+        cabbage_leaf(b, leafkey, angle, .19 * variation, .135 * variation, .07 * variation, .0,
+                     "crop-outer" if i % 3 else "crop-leaf")
+    for leaf in range(5):
+        points, uvs = [], []
+        # Overlapping spherical strips cover the whole head including the top;
+        # wavy edges and asymmetry distinguish individual folded leaves.
+        for row in range(11):
+            t = row / 10
+            polar = .025 + t * (math.pi - .05)
+            radius = .112 * math.sin(polar)
+            y = .123 - .108 * math.cos(polar)
+            for col in range(9):
+                v = col / 8
+                angle = phase + leaf * math.tau / 5 + (v - .5) * 1.6 + .2 * t
+                r = radius * (1 + .025 * math.sin(v * 12 + t * 9 + leaf)) + leaf * .0004
+                points.append((r * math.cos(angle), y, r * math.sin(angle)))
+                uvs.append((t, v))
+        faces = [(r * 9 + c, r * 9 + c + 1, (r + 1) * 9 + c + 1, (r + 1) * 9 + c)
+                 for r in range(10) for c in range(8)]
+        for face in b.faces(points, [face[::-1] for face in faces], "crop-heart" if leaf % 2 else "crop-leaf", f"{key}/head{leaf}", uvs=uvs):
+            face.smooth = True
+        # A curved raised midrib makes each overlapping shell read as a leaf.
+        rib = []
+        for row in range(2, 10):
+            t = row / 10
+            polar = .025 + t * (math.pi - .05)
+            radius = .112 * math.sin(polar) + .0015
+            y = .123 - .108 * math.cos(polar)
+            angle = phase + leaf * math.tau / 5 + .2 * t
+            for offset in (-.009, .009):
+                rib.append((radius * math.cos(angle + offset), y, radius * math.sin(angle + offset)))
+        b.faces(rib, [(i + 2, i + 3, i + 1, i) for i in range(0, 14, 2)], "crop-vein", f"{key}/head-rib{leaf}", uvs=[(i // 2, i % 2) for i in range(16)])
+    # A bent, asymmetric fold crosses the crown and joins the surrounding
+    # shells, hiding their tiny pole seam without a contrasting circular cap.
+    fold = []
+    for i in range(9):
+        x = -.035 + .07 * i / 8
+        for side in (-1, 1):
+            z = side * .014 * math.sin(math.pi * (.08 + .84 * i / 8))
+            y = .123 + .108 * math.sqrt(max(0, 1 - (x*x + z*z) / (.112*.112))) + .0007
+            fold.append((x * math.cos(phase) - z * math.sin(phase), y,
+                         x * math.sin(phase) + z * math.cos(phase)))
+    b.faces(fold, [(i + 1, i + 3, i + 2, i) for i in range(0, 16, 2)], "crop-leaf", f"{key}/fold",
+            uvs=[(i // 2, i % 2) for i in range(18)])
+
+
+def carrot_top(b, key):
+    """Fine double-pinnate fronds with slender tapered divisions."""
+    phase = rnd(key, "phase") * math.tau
+    for stem in range(5):
+        angle = phase + stem * math.tau / 5 + (rnd(key, stem) - .5) * .3
+        ca, sa = math.cos(angle), math.sin(angle)
+        lean = .10 + .035 * rnd(key, stem, "lean")
+        height = .20 + .04 * rnd(key, stem, "height")
+        def point(t, side=0):
+            return (ca * lean * t - sa * side, height * t, sa * lean * t + ca * side)
+        verts = [point(0, -.002), point(0, .002), point(1, .001), point(1, -.001)]
+        b.faces(verts + verts, [(0, 1, 2, 3), (7, 6, 5, 4)], "carrot-leaf", f"{key}/stem{stem}", uvs=[(0, 0), (0, 1), (1, 1), (1, 0)] * 2)
+        for j in range(1, 6):
+            t = j / 7
+            for sign in (-1, 1):
+                span = sign * .09 * (1 - t * .55)
+                # A continuous narrow rachis joins the fine divisions to the stem.
+                rachis = [point(t, -.002), point(t, .002), point(t + .13, span + .002), point(t + .13, span - .002)]
+                b.faces(rachis + rachis, [(0, 1, 2, 3), (7, 6, 5, 4)], "carrot-leaf",
+                        f"{key}/rachis{stem}-{j}-{sign}", uvs=[(0, 0), (0, 1), (1, 1), (1, 0)] * 2)
+                for branch in range(3):
+                    u = .20 + branch * .25
+                    center = span * u
+                    length = .09 * (1 - t * .45) * (1 - u * .4)
+                    base_t = t + .13 * u
+                    # Narrow serrated lobes spread to both sides of each lateral branch.
+                    for side in (-1, 1):
+                        points = [point(base_t, center), point(base_t + length * .35, center + sign * .018 * side),
+                                  point(base_t + length, center + sign * .018 * side)]
+                        b.faces(points + points, [(0, 1, 2), (5, 4, 3)], "carrot-leaf", f"{key}/frond{stem}-{j}-{sign}-{branch}-{side}", uvs=[(0, 0), (1, 0), (1, 1)] * 2)
+
+
 def build_vegetable_bed(part, col, root):
     """A 1.8 x 1.0 m raised plank bed with two rows of cabbages and a row of carrot tops."""
     b = K["Builder"](f"settlement.{part}.mesh")
@@ -922,16 +1239,27 @@ def build_vegetable_bed(part, col, root):
     b.box((-hw + 0.005, 0, -hd + t), (-hw + 0.035, h, hd - t), "wood", "bed/left", grain=(0, 0, 1))
     b.box((hw - 0.035, 0, -hd + t), (hw - 0.005, h, hd - t), "wood", "bed/right", grain=(0, 0, 1))
     b.box((-hw + 0.035, 0.02, -hd + 0.035), (hw - 0.035, h - 0.03, hd - 0.035), "soil", "bed/soil")
+    # Small irregular clods break up the exposed soil without obscuring roots.
+    for i in range(85):
+        x = -.82 + 1.64 * rnd("bed/soil", CROP_SEED, i, "x")
+        z = -.42 + .84 * rnd("bed/soil", CROP_SEED, i, "z")
+        radius = .008 + .013 * rnd("bed/soil", CROP_SEED, i, "r")
+        placed(b, Matrix.Translation((x, h - .03, z)), lambda i=i, radius=radius: lathe(
+            b, [(0, radius), (.006 + radius * .35, radius * .48), (.009 + radius * .35, 0)],
+            5, "soil-clod" if i % 3 else "soil", f"bed/soil-clod{i}", jitter=.24))
     for row, z in enumerate((-0.25, 0.02)):
         for k in range(4):
             x = -0.6 + k * 0.4 + (0.12 if row else 0)
-            key = f"bed/cabbage{row}{k}"
-            placed(b, Matrix.Translation((x, h - 0.04, z)), lambda key=key: lathe(
-                b, [(0, 0), (0.05, 0.13), (0.15, 0.14), (0.21, 0)], 6, "leaf", key, jitter=0.12, phase=rnd(key, "p")))
+            key = f"bed/cabbage{row}{k}/seed{CROP_SEED}"
+            size = .86 + .24 * rnd(key, "maturity")
+            offset_x = (rnd(key, "offset-x") - .5) * .035
+            offset_z = (rnd(key, "offset-z") - .5) * .025
+            transform = Matrix.Translation((x + offset_x, h - 0.04, z + offset_z)) @ Matrix.Scale(size, 4)
+            placed(b, transform, lambda key=key: cabbage(b, key))
     for k in range(7):
         x = -0.72 + k * 0.24
-        key = f"bed/carrot{k}"
-        placed(b, Matrix.Translation((x, h - 0.03, 0.3)), lambda key=key: lathe(b, [(0, 0.05), (0.16, 0)], 4, "leaf", key, phase=rnd(key, "p")))
+        key = f"bed/carrot{k}/seed{CROP_SEED}"
+        placed(b, Matrix.Translation((x, h - 0.03, 0.3)), lambda key=key: carrot_top(b, key))
     b.finish(col, root)
     return {"collisionProxies": [proxy("bed", (-hw, 0, -hd), (hw, h + 0.04, hd))]}
 
@@ -3098,12 +3426,53 @@ def build_composition(name, collection, location=(0, 0, 0)):
 
 
 def validate(arguments, inputs):
-    if not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1 or set(arguments) != {"schemaVersion", "prop"}:
-        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop}")
+    if not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1 or set(arguments) - {"schemaVersion", "prop", "cropSeed"} or "prop" not in arguments:
+        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop, cropSeed?}")
+    if "cropSeed" in arguments and (arguments["prop"] != "vegetable-bed" or type(arguments["cropSeed"]) is not int
+                                    or not 0 <= arguments["cropSeed"] <= 0xffffffff):
+        raise ValueError("cropSeed must be an unsigned 32-bit integer for vegetable-bed")
     if arguments["prop"] not in PROPS:
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
     if set(inputs) != {"outpost", "common"}:
         raise ValueError("settlement-props recipe takes exactly the inputs 'outpost' (outpost.py) and 'common' (kit_common.py)")
+
+
+def strip_unneeded_crop_tangents(path):
+    """Keep normal-mapped timber tangents; omit unstable, unused crop tangents."""
+    with open(path, "rb") as source:
+        data = source.read()
+    json_size, json_type = struct.unpack_from("<II", data, 12)
+    if json_type != 0x4e4f534a:
+        raise ValueError("Invalid glTF JSON chunk")
+    document = json.loads(data[20:20 + json_size])
+    binary_offset = 20 + json_size
+    binary_size, binary_type = struct.unpack_from("<II", data, binary_offset)
+    if binary_type != 0x004e4942:
+        raise ValueError("Invalid glTF binary chunk")
+    binary = bytearray(data[binary_offset + 8:binary_offset + 8 + binary_size])
+    for mesh in document["meshes"]:
+        for primitive in mesh["primitives"]:
+            material = document["materials"][primitive["material"]]
+            if "normalTexture" in material or "TANGENT" not in primitive["attributes"]:
+                continue
+            accessor = document["accessors"][primitive["attributes"].pop("TANGENT")]
+            view_index = accessor["bufferView"]
+            if sum(item.get("bufferView") == view_index for item in document["accessors"]) != 1:
+                raise ValueError("Crop tangent buffer view is shared")
+            view = document["bufferViews"][view_index]
+            if view.get("byteStride") or accessor.get("byteOffset", 0) or view.get("buffer", 0) != 0:
+                raise ValueError("Unexpected interleaved crop tangent accessor")
+            start, size = view.get("byteOffset", 0), view["byteLength"]
+            binary[start:start + size] = bytes(size)
+    payload = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    payload += b" " * (-len(payload) % 4)
+    total = 12 + 8 + len(payload) + 8 + len(binary)
+    with open(path, "wb") as target:
+        target.write(struct.pack("<III", 0x46546c67, 2, total))
+        target.write(struct.pack("<II", len(payload), json_type))
+        target.write(payload)
+        target.write(struct.pack("<II", len(binary), binary_type))
+        target.write(binary)
 
 
 def generate(output_path, arguments, inputs):
@@ -3112,6 +3481,8 @@ def generate(output_path, arguments, inputs):
     outpost["use_common"](inputs.load_source("common"))
     use_kit(outpost)
     prop = arguments["prop"]
+    global CROP_SEED
+    CROP_SEED = arguments.get("cropSeed", 1402)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
@@ -3128,6 +3499,8 @@ def generate(output_path, arguments, inputs):
         export_yup=True, export_texcoords=True, export_normals=True, export_tangents=True,
         export_vertex_color="NONE", export_animations=bool(info.get("clips")), export_animation_mode="ACTIONS",
         export_skins=False, export_morph=False,         export_cameras=False, export_lights=False, export_extras=False)
+    if prop == "vegetable-bed":
+        strip_unneeded_crop_tangents(output_path)
     result = {"recipe": "settlement-props-v1", "prop": prop, "family": FAMILY[prop], "unit": "meter",
               "axes": "right-handed-y-up", "origin": "footprint-base-center", "facing": "+Z", "triangleCount": triangles, **info}
     if prop == "stall":

@@ -7,11 +7,15 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { Document, NodeIO } from "@gltf-transform/core";
+import { resolveAssetObject, storeAssetObject } from "../../../src/asset-store.js";
+import { packSettlementRelease } from "../../../src/settlement-release-packing.js";
+import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   SETTLEMENT_CLIPS, SETTLEMENT_DESCRIPTOR_ATTACHMENT, SETTLEMENT_DESCRIPTOR_SCHEMA, SETTLEMENT_FAMILY, SETTLEMENT_PROPS, SETTLEMENT_RELEASE, SETTLEMENT_TRIANGLE_BUDGET,
-  buildSettlementProps, createSettlementAssetSpec, settlementKey,
+  buildSelectedSettlementProp, buildSettlementProps, createSettlementAssetSpec, settlementKey,
 } from "../../../scripts/build-settlement-props.ts";
 
 type Box = { min: number[]; max: number[] };
@@ -70,6 +74,67 @@ test("the settlement-props-descriptor-v1 schema names the descriptor and its key
   assert.ok(conforms(schema, { schema: SETTLEMENT_DESCRIPTOR_SCHEMA }, schema).length > 0, "an incomplete descriptor is rejected");
 });
 
+test("selected props reject a bad crop seed or a stale replay before Blender runs", async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "settlement-replay-"));
+  try {
+    await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "haystack", cropSeed: 42 }), /vegetable bed/);
+    await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "vegetable-bed", cropSeed: -1 }), /unsigned/);
+    await assert.rejects(buildSelectedSettlementProp({ outDir, prop: "vegetable-bed", replay: { prop: "haystack" } }), /replay differs/);
+    assert.deepEqual(await readdir(outDir), []);
+  } finally { await rm(outDir, { recursive: true, force: true }); }
+});
+
+test("the release palette preserves triangle corners and effective tint while sharing shader state", async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "settlement-palette-"));
+  try {
+    const io = new NodeIO();
+    const document = new Document();
+    const buffer = document.createBuffer();
+    const mesh = document.createMesh();
+    document.createScene().addChild(document.createNode().setMesh(mesh));
+    const tints = [[0.15, 0.3, 0.4, 1], [0.35, 0.2, 0.6, 1], [0.2, 0.4, 0.1, 1]] as const;
+    for (const [i, tint] of tints.entries()) {
+      const offset = i * 2;
+      const primitive = document.createPrimitive();
+      primitive.setAttribute("POSITION", document.createAccessor().setBuffer(buffer).setType("VEC3")
+        .setArray(new Float32Array([offset, 0, 0, offset + 1, 0, 0, offset, 1, 0])));
+      primitive.setAttribute("TEXCOORD_0", document.createAccessor().setBuffer(buffer).setType("VEC2")
+        .setArray(new Float32Array([0, 0, 1, 0, 0, 1])));
+      primitive.setAttribute("COLOR_0", document.createAccessor().setBuffer(buffer).setType("VEC3")
+        .setArray(new Float32Array([0.75, 0.5, 1, 0.75, 0.5, 1, 0.75, 0.5, 1])));
+      primitive.setMaterial(document.createMaterial(`tint-${i}`).setBaseColorFactor([...tint])
+        .setMetallicFactor(0).setRoughnessFactor(i === 2 ? 0.85 : 0.9));
+      mesh.addPrimitive(primitive);
+    }
+    const original = await io.writeBinary(document);
+    const { asset } = await storeAssetObject(outDir, { bytes: original, kind: "scene", mediaType: "model/gltf-binary" });
+    const [packed] = await packSettlementRelease(outDir, [{ asset, document, observations: {} }]);
+    const released = await io.readBinary(await resolveAssetObject(outDir, packed!));
+    const primitives = released.getRoot().listMeshes()[0]!.listPrimitives();
+    assert.equal(primitives.length, 2, "only equal shader states share a draw");
+    const corners = [];
+    for (const primitive of primitives) {
+      assert.equal(primitive.getAttribute("TEXCOORD_0"), null);
+      const material = primitive.getMaterial()!;
+      const position = primitive.getAttribute("POSITION")!;
+      const rgb = primitive.getAttribute("COLOR_0")!;
+      for (const index of primitive.getIndices()!.getArray()!) {
+        const xyz = position.getElement(index, []);
+        const i = Math.floor(xyz[0]! / 2);
+        corners.push(xyz);
+        assert.ok(Math.abs(material.getRoughnessFactor() - (i === 2 ? 0.85 : 0.9)) < 1e-6);
+        for (const [channel, value] of rgb.getElement(index, []).slice(0, 3).entries()) {
+          const expected = tints[i]![channel]! * [0.75, 0.5, 1][channel]!;
+          assert.ok(Math.abs(value * material.getBaseColorFactor()[channel]! - expected) < 0.002);
+        }
+      }
+    }
+    assert.deepEqual(corners.sort(), [[0, 0, 0], [0, 1, 0], [1, 0, 0], [2, 0, 0], [2, 1, 0],
+      [3, 0, 0], [4, 0, 0], [4, 1, 0], [5, 0, 0]]);
+    assert.deepEqual(new Uint8Array(await resolveAssetObject(outDir, asset)), original);
+  } finally { await rm(outDir, { recursive: true, force: true }); }
+});
+
 test("the settlement recipe builds verified props within budget that share the kit textures and keep the square's walkway clear", {
   skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_200_000,
 }, async () => {
@@ -77,6 +142,7 @@ test("the settlement recipe builds verified props within budget that share the k
   try {
     const built = await buildSettlementProps({ outDir });
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
+    assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), KIT_BUDGETS[SETTLEMENT_RELEASE]!), []);
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     const entries = manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort();
     assert.deepEqual(entries, SETTLEMENT_PROPS.map((prop) => `${settlementKey(prop)}#default`).sort());
@@ -88,7 +154,14 @@ test("the settlement recipe builds verified props within budget that share the k
     // Wood, stone and shingle from the Outpost kit (colour, normal and ORM each), as KTX2 and stored once.
     const textures = (await readdir(path.join(built.bundleDir, "resources"))).filter((name) => /\.(ktx2|png|jpe?g)$/.test(name));
     assert.deepEqual([...new Set(textures.map((name) => path.extname(name)))], [".ktx2"]);
-    assert.equal(textures.length, 9);
+    const resourcesOf = (entry: typeof manifest.assets[number]) =>
+      entry.resources.filter(file => file.mediaType === "image/ktx2").map(file => file.path);
+    const farmKeys = new Set([settlementKey("vegetable-bed"), settlementKey("haystack")]);
+    const shared = new Set(manifest.assets.filter(entry => !farmKeys.has(entry.key)).flatMap(resourcesOf));
+    assert.equal(shared.size, 9, "ordinary props still share the nine Outpost textures");
+    const hay = manifest.assets.find(entry => entry.key === settlementKey("haystack"))!;
+    assert.ok(resourcesOf(hay).some(file => !shared.has(file)), "the haystack carries its own directional fibre texture");
+    assert.equal(textures.length, new Set(manifest.assets.flatMap(resourcesOf)).size);
 
     for (const prop of SETTLEMENT_PROPS) {
       const a = asset[prop];

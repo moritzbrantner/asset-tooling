@@ -15,7 +15,7 @@ import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
-import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, SCATTER_LOD_SELECTION, scatterLods, triangles, type KitPart } from "../src/kit-bundle.js";
+import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, SCATTER_LOD_SELECTION, scatterLods, takeKitRecipePath, triangles, type KitPart } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -40,8 +40,27 @@ export const MEADOW_TRIANGLES = 300;
 
 export const meadowKey = (piece: MeadowPiece) => `${MEADOW_KEY_PREFIX}.${piece}`;
 
-export function createMeadowSpec({ piece, level, hashes, blenderVersion }: {
-  piece: MeadowPiece; level: number; blenderVersion: string; hashes: { script: string; grass: string; flowers: string };
+type MeadowRecipe = { grassTallHeightScale: number; grassDryness: number };
+
+export function parseMeadowRecipe(value: unknown): MeadowRecipe {
+  if (!value || typeof value !== "object" || Object.keys(value).length === 0
+      || Object.keys(value).some((key) => key !== "grassTallHeightScale" && key !== "grassDryness")) {
+    throw new Error("meadow recipe must contain grassTallHeightScale, grassDryness, or both");
+  }
+  const grassTallHeightScale = "grassTallHeightScale" in value ? value.grassTallHeightScale : 1;
+  const grassDryness = "grassDryness" in value ? value.grassDryness : 0;
+  if (typeof grassTallHeightScale !== "number" || !Number.isFinite(grassTallHeightScale)
+      || grassTallHeightScale < 0.5 || grassTallHeightScale > 1.5) {
+    throw new Error("grassTallHeightScale must be between 0.5 and 1.5");
+  }
+  if (typeof grassDryness !== "number" || !Number.isFinite(grassDryness) || grassDryness < 0 || grassDryness > 1) {
+    throw new Error("grassDryness must be between 0 and 1");
+  }
+  return { grassTallHeightScale, grassDryness };
+}
+
+export function createMeadowSpec({ piece, level, hashes, blenderVersion, grassTallHeightScale = 1, grassDryness = 0 }: {
+  piece: MeadowPiece; level: number; blenderVersion: string; grassTallHeightScale?: number; grassDryness?: number; hashes: { script: string; grass: string; flowers: string };
 }) {
   return blenderScriptSpec({
     assetId: meadowKey(piece),
@@ -50,13 +69,17 @@ export function createMeadowSpec({ piece, level, hashes, blenderVersion }: {
       grass: { path: "grass.png", sha256: hashes.grass },
       flowers: { path: "flowers.png", sha256: hashes.flowers },
     },
-    blenderVersion, arguments: { schemaVersion: 1, piece, level }, output: `${MEADOW_VARIANTS[level]}.glb`,
+    blenderVersion, arguments: {
+      schemaVersion: 1, piece, level, ...(piece === "grass-tall" && grassTallHeightScale !== 1 ? { grassTallHeightScale } : {}),
+      ...(piece !== "grass-dry" && grassDryness !== 0 ? { grassDryness } : {}),
+    }, output: `${MEADOW_VARIANTS[level]}.glb`,
   });
 }
 
 type Built = KitPart & { piece: MeadowPiece; variant: (typeof MEADOW_VARIANTS)[number] };
 
-export async function buildGreyhavenMeadow({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
+export async function buildGreyhavenMeadow({ outDir, grassTallHeightScale = 1, grassDryness = 0, log = () => {} }: { outDir: string; log?: (line: string) => void } & Partial<MeadowRecipe>) {
+  parseMeadowRecipe({ grassTallHeightScale, grassDryness });
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const source = await readBlenderRecipeSource("greyhaven_meadow.py");
@@ -78,7 +101,7 @@ export async function buildGreyhavenMeadow({ outDir, log = () => {} }: { outDir:
       log(`generate ${piece} ${variant}`);
       const part = await buildKitPart(root, {
         workspace: path.join(root, "pieces", `${piece}.${variant}`), files,
-        spec: createMeadowSpec({ piece, level, hashes, blenderVersion: source.blenderVersion }),
+        spec: createMeadowSpec({ piece, level, hashes, grassTallHeightScale, grassDryness, blenderVersion: source.blenderVersion }),
       });
       built.push({ piece, variant, ...part });
     }
@@ -124,7 +147,9 @@ export async function buildGreyhavenMeadow({ outDir, log = () => {} }: { outDir:
     ...packed, descriptor,
     documents: Object.fromEntries(built.map((part) => [`${part.piece}.${part.variant}`, part.document])),
     lineage: {
-      recipe: { script: "adapters/blender/greyhaven_meadow.py", sha256: source.sha256, blenderVersion: source.blenderVersion },
+      recipe: { script: "adapters/blender/greyhaven_meadow.py", sha256: source.sha256, blenderVersion: source.blenderVersion,
+        ...(grassTallHeightScale === 1 ? {} : { grassTallHeightScale }),
+        ...(grassDryness === 0 ? {} : { grassDryness }) },
       sources: Object.fromEntries(Object.entries(MEADOW_SOURCES).map(([name, id]) => [name, { id, license: "CC0-1.0", asset: imported[name as keyof typeof MEADOW_SOURCES].asset }])),
       release: MEADOW_RELEASE, descriptor: descriptorAsset,
       observations: Object.fromEntries(built.map((part) => [`${meadowKey(part.piece)}#${part.variant}`, part.observations])),
@@ -133,5 +158,8 @@ export async function buildGreyhavenMeadow({ outDir, log = () => {} }: { outDir:
 }
 
 if (import.meta.main) {
-  await runKitCli("scripts/build-greyhaven-meadow.ts", MEADOW_RELEASE, buildGreyhavenMeadow, { descriptorFile: true });
+  const recipePath = takeKitRecipePath(process.argv);
+  const recipe = recipePath ? parseMeadowRecipe(JSON.parse(await readFile(recipePath, "utf8"))) : {};
+  await runKitCli("scripts/build-greyhaven-meadow.ts", MEADOW_RELEASE,
+    (options) => buildGreyhavenMeadow({ ...options, ...recipe }), { descriptorFile: true, recipe: true });
 }

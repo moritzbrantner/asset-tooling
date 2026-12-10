@@ -166,6 +166,33 @@
       "default": "#ffffff",
       "component": "materials",
       "help": "The planks' base-colour factor (sRGB) over the kit's wood: the door leaf, the shutters, the gable louvres and the roof's boards. White keeps the bare wood; a colour paints them."
+    },
+    {
+      "key": "flooring",
+      "label": "Interior floor",
+      "kind": "choice",
+      "options": ["earth", "planks"],
+      "default": "earth",
+      "component": "plan",
+      "help": "Fit Outpost timber boards within the enclosed walls."
+    },
+    {
+      "key": "entryProfile",
+      "label": "Front entry",
+      "kind": "choice",
+      "options": ["flush", "recessed"],
+      "default": "flush",
+      "component": "plan",
+      "help": "Recess the front door bay by one metre with enclosed side returns."
+    },
+    {
+      "key": "attachment",
+      "label": "Side work porch",
+      "kind": "choice",
+      "options": ["none", "side-porch"],
+      "default": "none",
+      "component": "plan",
+      "help": "Add a roofed, open work porch at the rear of the side opposite the chimney; the entrance remains clear."
     }
   ],
   "variants": {

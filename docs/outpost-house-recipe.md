@@ -34,6 +34,9 @@ plan ─┬─ proxies ◀── module.<part> ──▶ lod1.<part>
 
 | Key | Owner | Kind | Values |
 | --- | --- | --- | --- |
+| `flooring` | plan | choice | `earth` (default) or `planks` (Outpost timber panels inside the walls) |
+| `entryProfile` | plan | choice | `flush` or `recessed` (a one-metre inset front door bay) |
+| `attachment` | plan | choice | `none` or `side-porch` (an open work porch on the side opposite the chimney) |
 | `roofline` | plan | choice | `eaves-front` (the ridge along the front, the Outpost house), `gable-front` (the ridge running back, a gable to the street, the smithy) |
 | `length` | plan | number | 6–12 m along the ridge, 1 m steps |
 | `span` | plan | number | 6 m (the kit's gable and roof) or 7 m (the wide ones) |
@@ -49,7 +52,21 @@ The **`layout`** seed group places the windows of a wall given as a count. Each 
 
 `bun scripts/build-outpost-house.ts params` lists every descriptor, the seed groups and the variants as JSON: the read side a workbench or the recipe server ([#1041](https://github.com/moritzbrantner/asset-tooling/issues/1041)) needs.
 
+`bun scripts/build-outpost-house.ts plan` reads one JSON object with a `requests` array from stdin and writes `{"plans":[{"plan": …, "roof": …, "roofParts": […]}]}` in request order. Each request can select a manifest `variant`, override its parameter values with `set`, and supply a `seeds.layout` integer. The command needs neither Blender nor the authored kit payload. An invalid request fails the entire batch and identifies its array index on stderr.
+
+For a consumer composing published Outpost modules, the plan gives item keys, metre translations and yaw angles in degrees about +Y. The entrance faces +Z. The ridge yaw in `frame` is already applied to the item, foundation and step transforms. `roofParts` lists only the published roof keys used by that plan. For those keys, use the `slate` variant if `roof` is `slate`. Shingle roofs and all other keys use `default`. A `leaf` doorway includes the closed door module at its hinge. An `open` doorway omits the leaf. The consumer can swing a retained leaf about +Y using the kit's hinge angle and choose footing heights and step treads for the terrain. [Outpost kit placement and footings](outpost-kit.md#compositions) A recessed entry shifts the door frame and retained leaf one metre inward. One-metre wall returns close both sides; a return at an outer corner reuses the existing side wall. The front footings are replaced around the opening and supplemented below the inset frame and returns. `entry` records the real threshold, outer threshold, bay bounds and depth; affected modules and footings carry `entry: "recess"`. `steps` locates the actual threshold, while consumers provide a supported path from the outer threshold to it. The roof remains unchanged over the entry, the concave footprint records the inset, and `footprint.enclosedOutline` traces the wall enclosure without any open porch. The enclosure polygon is present for recessed plans and has counterclockwise winding without a spur at a corner bay. Near levels and collision proxies retain each module; the far block impostor simplifies the recess within its 32-triangle budget.
+
+A `side-porch` projects 2 m from the rear 3.365 m of a side wall. Its roof uses the published narrow roof with local scale `[1, 0.25, 0.5]`; its eave is at 3.10 m and its ridge at 3.58 m, below the 3.60 m wall top. Two shortened corner modules stand on scaled chimney-footing pads centred under their bases and meet the outer eave. The front entrance and its steps are unchanged. The plan marks the added items and foundations with `attachment`, includes their scales and a concave `footprint.outline`, and reports their support positions. Consumers must apply each item’s scale before yaw and translation. The family assembly, collision proxies, far cards and simplified block impostor use the same transforms; the impostor trades small fascia faces for the porch roof and posts within the existing triangle budget.
+
+For example, `printf '%s' '{"requests":[{"variant":"long-house","set":{"attachment":"side-porch"}}]}' | bun scripts/build-outpost-house.ts plan` prints the plan without invoking Blender. `none` remains the default and preserves existing plans.
+
+For `flooring: "planks"`, the plan also gives `floor.outline` and exact `floor.tiles` transforms for 1 m panels, at y=0 with a 0.02 m top and grain along +X. The floor is inset 0.32 m to the wall's inner face; a recessed entry is cut out including its side returns, whose room-facing edges sit 0.28 m beyond the bay after the return joint adjustment. A floor tile has local x/z bounds −0.5…0.5 m and y bounds −0.01…0.02 m. Use its per-tile scale before translation. A porch is outside this enclosure. `earth` omits `floor` and does not change older plans. The house family places the panels at lod0 and lod1, provides floor collision proxies, and omits the interior floor from its exterior far cards and impostor.
+
+Build just the independently consumable tile with `ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-floor.ts --out <directory>`. This produces `outpost-floor.kit.tar`, `recipe.json`, and `lineage.json`; stdout gives the tar hash and export reference. Pass `--recipe <recipe.json>` to replay after validating the declared settings and source hashes. The tar contains `outpost-floor.kit.tile` / `default`, built from the Marshal-house 0.2 m board construction and Outpost's wood and dark joint materials. Its declared sources are `outpost_floor.py`, `outpost.py` and `kit_common.py`; it does not need the authored kit `.blend` or a full Outpost release.
+
 ### What fails closed
+
+Run `uv run scripts/verify-outpost-house-enclosures.py` for the independent wall-outline check. It uses GEOS to polygonize the placed wall segments and compare the resulting enclosure with the reported outlines. The 588 cases cover every two-metre door position on the supported metre grids, both roof orientations and both porch settings. This checks the plan geometry. The regional consumer separately measures the exported triangles at the threshold.
 
 The manifest and every request are checked before anything runs, each failure naming its JSON path (`$.variants.long-house.params.length: 13 is above the maximum 12`): unknown fields, parameters and seed groups, out-of-range and off-step numbers, unknown choices and modules, colours that are not `#rrggbb`. Every variant is then planned, so a combination the kit cannot build fails too:
 
@@ -59,7 +76,8 @@ The manifest and every request are checked before anything runs, each failure na
 - a chimney on an eave, on the front, or before an opening of its gable (it keeps the gable's middle 1.2 m solid);
 - a `wall-hearth` away from the chimney's gable or off its centre;
 - a partition outside a wide house, off a module joint of both eave walls, or leaving a room under 3 m;
-- a counted wall that cannot hold its windows.
+- a counted wall that cannot hold its windows;
+- an explicitly placed corner recess that intersects a side window or hearth, or an interior partition crossing the inset. Counted front layouts select a non-corner doorway for a recess.
 
 The planner accepts all three [Outpost kit compositions](outpost-kit.md#compositions). The kit's `house` uses a solid wall module behind the chimney on the +X gable ([#1052](https://github.com/moritzbrantner/asset-tooling/issues/1052)).
 
@@ -160,6 +178,10 @@ gh workflow run production-studio-candidates.yml -f candidates='review/outpost-h
 
 ```sh
 bun scripts/build-outpost-house.ts params                                           # the parameter listing
+printf '%s\n' '{"requests":[{"variant":"gable-house","set":{"length":8,"doorway":"open","roof":"slate"},"seeds":{"layout":1402}}]}' |
+  bun scripts/build-outpost-house.ts plan
+printf '%s\n' '{"variant":"long-house","set":{"entryProfile":"recessed","flooring":"planks","attachment":"side-porch"},"seeds":{"layout":7}}' |
+  ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts model --out <dir>
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts build --out <dir> --edits long-house
 <blender> -b --factory-startup -P scripts/review-outpost-house.py -- --out <dir>/review --sheet variants \
   long-house=<dir>/houses/long-house/lod0.glb gable-house=<dir>/houses/gable-house/lod0.glb hall-house=<dir>/houses/hall-house/lod0.glb
@@ -168,6 +190,8 @@ bun scripts/build-outpost-house.ts candidates --out <dir> --to review/outpost-ho
 bun test test/outpost-house-recipe.test.ts                                           # no Blender
 BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/outpost-house
 ```
+
+`model` accepts one request directly on stdin. The command uses the same component build as `build` and returns one JSON object with the absolute path, SHA-256 and byte length of its self-contained LOD0 GLB with embedded PNG textures. The path is content-addressed in the workspace object store. The response includes the assembled plan, stored mesh triangle count, material names, component execution and reuse evidence, and the Blender version. Shared meshes, such as the plank floor panels, contribute their triangles once to that count. `producerRevision` records the producer checkout's Git HEAD when available and is `null` otherwise. Keep using the same workspace to reuse verified components across edits. The command needs the pinned Blender version and a Git LFS-hydrated `assets/authored/outpost-kit.blend`.
 
 `build` writes `<dir>/houses/<variant>/<level>.glb` (PNG textures, for Blender), the review kit (`<dir>/bundle`, `<dir>/outpost.house.tar`, `<dir>/descriptor.json`: a `gltf-resources-v1` bundle with KTX2 textures and an `outpost-house-descriptor-v1` attachment, which render-engine's kit reader opens like any kit) and `<dir>/report.json`.
 

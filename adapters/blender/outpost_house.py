@@ -168,6 +168,7 @@ def place(plan, collection, build):
     for item in plan["items"]:
         part = item["key"].split(".")[-1]
         root = build(part, item["translation"], item["yawDegrees"])
+        root.scale = item.get("scale", [1, 1, 1])
         placed.setdefault(part, []).extend(mesh_objects(root))
     bpy.context.view_layer.update()
     return placed
@@ -191,8 +192,55 @@ def far_geometry(plan, collection):
         obj.data.materials.append(far)
     unwrap(objects, island_margin=0.004, pack=True)
 
-    placed = place(plan, collection, lambda part, t, yaw: undressed(part, collection, t, yaw)[0])
+    main_plan = {**plan, "items": [item for item in plan["items"] if not item.get("attachment")]}
+    placed = place(main_plan, collection, lambda part, t, yaw: undressed(part, collection, t, yaw)[0])
     baked_faces, roof_faces = k("impostor_shape")(PLAN_FRAME, placed)
+    if plan.get("porch") or plan.get("entry"):
+        # Recover the triangle budget from small main-roof fascia/soffits.
+        omitted = {3, 4, 8, 9}
+        if plan.get("porch") and plan.get("entry"):
+            # Keep the combined shape within 32 triangles. Two far chimney
+            # faces are less visible than the recess and porch roof silhouette.
+            omitted.update((10, 11))
+        baked_faces = [face for i, face in enumerate(baked_faces) if i not in omitted]
+    if plan.get("entry"):
+        entry = plan["entry"]
+        front = entry["facadeZ"]
+        width = plan["footprint"]["width"] / 2
+        # Replace the solid facade by the recessed wall and its returns. The
+        # far impostor is a block, so the doorway itself remains a baked face.
+        baked_faces = [face for face in baked_faces if not (
+            len(face) == 4 and all(abs(point[2] - front) < 1e-5 for point in face)
+            and min(point[1] for point in face) < 0.01 and max(point[1] for point in face) > 3.59)]
+        orient = k("oriented")
+        for left, right, z in ((-width, entry["left"], front),
+                               (entry["right"], width, front),
+                               (entry["left"], entry["right"], front - 1)):
+            if right - left > 1e-6:
+                baked_faces.append(orient([(left, 0, z), (right, 0, z), (right, 3.6, z), (left, 3.6, z)], (0, 0, 1)))
+        for x, sign in ((entry["left"], 1), (entry["right"], -1)):
+            baked_faces.append(orient([(x, 0, front - 1), (x, 0, front), (x, 3.6, front), (x, 3.6, front - 1)], (sign, 0, 0)))
+    if plan.get("porch"):
+        # Preserve the second roof and its two posts in the distant silhouette.
+        # The main block generator assumes one roof, so the porch is appended
+        # separately instead of inflating the main roof's bounds.
+        porch = plan["porch"]
+        x0, z0, x1, z1 = porch["bounds"]
+        mid = (z0 + z1) / 2
+        eave, ridge = 3.1, 3.58
+        orient = k("oriented")
+        for edge, sign in ((z0, -1), (z1, 1)):
+            points = [(x0, ridge, mid), (x1, ridge, mid), (x1, eave, edge), (x0, eave, edge)]
+            ordered = orient(points, (0, 1, sign * 0.5))
+            roof_faces.append((ordered, [(x, abs(z - mid)) for x, _, z in ordered]))
+        # In a combined recess/porch, retain the two roof slopes within the
+        # same budget and omit the narrow porch-post cards at the farthest LOD.
+        for x, y, z in ([] if plan.get("entry") else porch["supports"]):
+            # A single front-facing card represents each narrow post at the
+            # farthest LOD; real geometry remains in the nearer levels.
+            half = 0.21
+            baked_faces.append(orient([(x-half, y, z), (x+half, y, z),
+                                        (x+half, 3.1, z), (x-half, 3.1, z)], (0, 0, 1)))
     for objs in placed.values():
         for obj in objs:
             bpy.data.objects.remove(obj)
@@ -355,8 +403,11 @@ def validate(arguments, inputs):
     expected = {"schemaVersion", "component"} | COMPONENT_ARGUMENTS[component]
     if set(arguments) != expected:
         raise ValueError(f"outpost house component {component} takes exactly the arguments {sorted(expected)}")
-    if set(inputs) != KIT_INPUTS | COMPONENT_INPUTS[component]:
-        raise ValueError(f"outpost house component {component} takes exactly the inputs {sorted(KIT_INPUTS | COMPONENT_INPUTS[component])}")
+    expected_inputs = KIT_INPUTS | COMPONENT_INPUTS[component]
+    if component == "module" and arguments.get("part") == "floor-tile":
+        expected_inputs = expected_inputs | {"floor"}
+    if set(inputs) != expected_inputs:
+        raise ValueError(f"outpost house component {component} takes exactly the inputs {sorted(expected_inputs)}")
     if component == "materials":
         if arguments["roof"] not in ("shingle", "slate"):
             raise ValueError("outpost house materials: roof is shingle or slate")
@@ -388,7 +439,21 @@ def generate(output_path, arguments, inputs):
     result = {"recipe": "outpost-house-v1", "component": component}
     if component == "module":
         part = arguments["part"]
-        root, info = undressed(part, collection)
+        if part == "floor-tile":
+            floor = inputs.load_source("floor")
+            original = KIT["outpost"]["material"]
+            KIT["outpost"]["material"] = placeholder
+            try:
+                mesh = floor["build_tile"](KIT["outpost"], collection)
+                mesh.name = "outpost.floor-tile.mesh"
+            finally:
+                KIT["outpost"]["material"] = original
+            root = bpy.data.objects.new("outpost.floor-tile", None)
+            collection.objects.link(root)
+            mesh.parent = root
+            info = {"collisionProxies": []}
+        else:
+            root, info = undressed(part, collection)
         objects = [root] + list(root.children_recursive)
         bpy.context.view_layer.update()
         points = [o.matrix_world @ v.co for o in objects if o.type == "MESH" for v in o.data.vertices]

@@ -10,6 +10,18 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts [--textures
 
 [`scripts/build-greyhaven-trees.ts`](../scripts/build-greyhaven-trees.ts) runs the recipe once per piece, individual and level (54 runs for the grown and bare trees). For each individual of a simulated tree (the oak and beech, [#1039](#grown-not-assembled)) it runs the fused wood, its collapse, the game stage, the bake and three levels (36 steps; about 35 minutes for the whole kit on a busy 16-core machine). It imports each GLB through `scene.import.gltf@2`, encodes both atlases to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated Quaternius bark and its normal map (`git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"`) and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.
 
+### Build only the seasonally grown trees
+
+`--simulated-only` builds the species whose recipe form is `simulated` (currently oak and beech), including all three individuals and their four distance variants. The partial bundle uses the ordinary model keys, descriptor, materials and tar format.
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts --simulated-only --out <directory>
+```
+
+Use `--growth-settings <JSON>` with `--simulated-only` to adjust the species' recipes. Both fields are optional. For example, `{"seedOffset":17,"branchAngleMultiplier":0.9}` adds 17 to each species' first seed and multiplies each branching angle by 0.9. The individuals retain their seed spacing and the oak and beech keep their own branching angles. Defaults are 0 and 1. The adjusted seeds and angles must fit the manifest ranges, including 5–90° for branching angle.
+
+The output includes the resolved `recipe.json`. Replay it with `--simulated-only --recipe <directory>/recipe.json` in place of the growth settings, using the same texture mode and Blender version.
+
 ## Pieces
 
 Metres, +Y up, right-handed. The origin is the trunk's foot on the ground; the root flare runs 0.3 m below it, so a tree stays rooted on uneven ground. Each key is `greyhaven-trees.kit.<piece>`. The game scales and turns each placement.
@@ -111,6 +123,10 @@ The run with `stage: "wood"` writes the fused source. The kit build then chains 
 2. The run with `stage: "game"` makes the collapsed wood whole again. A quadric collapse interpolates each face corner's UVs and normals on its own, so the collapsed wood splits at nearly every vertex. The run welds it, lays both UV sets again on the same flow and charts as the source's, and smooths its normals per vertex.
 3. `mesh.high-to-low.bake@1` bakes its object-space normals and occlusion (with the source's ambient occlusion) on TEXCOORD_1, one 256 px page per individual. The page holds the wood's own charts, which the recipe lays out from the skeleton alone. Every axis at least 5 cm thick is unrolled round its girth and along its length, cut every 2.5 m. Thinner axes, charts above 4 m and the roots are at a smaller scale; a healed scar unrolls onto its host's chart. The charts are shelf-packed two texels apart, and the bake keeps them (the module's new `keep-uv1` channel). A smart projection of a crown's wood covers about a sixth of the page.
 4. Every level's run takes that baked wood (`woodFull`). Full detail draws it. `lod1` and `lod2` draw tubes of the axes at least `lod1.wood` (8 cm) and `lod2.wood` (15 cm) thick, on the same charts, so all three read the one bake. A collapse of a branching structure webs thin branches into sheets well before `lod1`'s budget.
+
+Only simulated `lod1` and `lod2` declare `adapters/blender/tree_wood_tubes.py` as a hashed input. Editing that file therefore rebuilds the two reduced assemblies while reusing the fused wood, simplification, game wood, bake, full assembly and impostor. Shared chart packing and projection remain in `greyhaven_trees.py`. Edits there also invalidate the stages that consume the shared script.
+
+Saved species manifests still use the same schema. An exact replay of an older run uses that run's original pinned source files and Blender version, including the version of `greyhaven_trees.py` that owned the tube code.
 
 Each individual's baked wood has its own material, `Greyhaven_Trees_Wood.<piece>`: the tiling bark (REPEAT) on TEXCOORD_0 times `COLOR_0`, and the normal map and occlusion on TEXCOORD_1 in object space (`extras.normalMapSpace: "object"`, render-engine's `NormalMapSpace::Object` with `UvChannel::Uv1`). It needs no tangents, so the wood's primitive carries none. The thin wood (axes under 5 cm, which have no charts: a chart of its own would split nearly every vertex of a thin axis at the game budget) is a primitive of its own, `Greyhaven_Trees_Twigs.<bark cell>`: the same tiling bark times `COLOR_0`, no maps, shared by every individual of that bark. The descriptor gives each simulated asset `growth` (seasons, internodes, stubs, scars, roots) and `highToLow` (source, maps, levels). `COLOR_0` tints the wood by its species and age (the last seasons' shoots lighter and warmer, dead stubs greyed), darkens the foot and the heart of the crown, and takes the crown's light through the cards (`shade_bark`). `_WIND` comes from the growth hierarchy: each wood vertex takes its owning internode's weight and phase.
 

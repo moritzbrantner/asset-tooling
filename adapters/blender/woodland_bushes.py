@@ -9,8 +9,8 @@ surface sampling, materials and fit it reuses. What differs is here:
 * clumps climb from the soil to the crown, so the foliage reaches the ground and no stem shows;
 * a fruiting kind adds a few proud cards of its fruit cell, coloured through ``COLOR_0``.
 
-The arguments are ``kind`` and ``variant`` (1 or 2); the variant only changes the seed. The result is one mesh node,
-fitted to the kind's size on the ground and centred on its footprint. Blender coordinates are Z up; the GLB is
+The recipe uses ``kind`` and ``variant`` (1 or 2). Schema 2 also takes the resolved seed and horizontal spread
+multiplier. The result is one mesh node, fitted to the kind's adjusted size on the ground and centred on its footprint. Blender coordinates are Z up; the GLB is
 exported +Y up. Everything is seeded (``numpy.random.RandomState`` and ``random.Random``), so builds are repeatable.
 """
 import math
@@ -68,9 +68,20 @@ CELL_NAMES = [f"{kind}-{n}" for kind in KINDS for n in (1, 2)] + list(MARKS)
 
 
 def validate(p, inputs):
-    if type(p) is not dict or set(p) != {"schemaVersion", "kind", "variant"} or p["schemaVersion"] != 1:
-        raise ValueError("woodland bushes require exactly schemaVersion 1, kind and variant")
-    if p["kind"] not in KINDS or p["variant"] not in (1, 2):
+    if type(p) is not dict or type(p.get("schemaVersion")) is not int:
+        raise ValueError("woodland bushes require a versioned argument object")
+    keys = {"schemaVersion", "kind", "variant"}
+    if p["schemaVersion"] == 2:
+        if set(p) != keys | {"seed", "spreadMultiplier"}:
+            raise ValueError("woodland bushes schema 2 requires kind, variant, seed and spreadMultiplier")
+        if type(p["seed"]) is not int or not -4679 <= p["seed"] <= 15372:
+            raise ValueError("seed must be an integer from -4679 to 15372")
+        spread = p["spreadMultiplier"]
+        if type(spread) not in (int, float) or not 0.75 <= spread <= 1.35:
+            raise ValueError("spreadMultiplier must be a finite number from 0.75 to 1.35")
+    elif p["schemaVersion"] != 1 or set(p) != keys:
+        raise ValueError("woodland bushes schema 1 requires kind and variant")
+    if type(p["kind"]) is not str or p["kind"] not in KINDS or type(p["variant"]) is not int or p["variant"] not in (1, 2):
         raise ValueError(f"woodland bushes: kind in {sorted(KINDS)}, variant 1 or 2")
     if set(inputs) != {"bush"}:
         raise ValueError("woodland bushes take exactly the declared input bush")
@@ -196,11 +207,9 @@ def add_card(buffers, point, normal, edge, facing_jitter, uvs, rgb, centre, rng)
     colours.append(rgb)
 
 
-def build_bush(kind, variant, collection, bush):
+def build_bush(kind, seed, size, collection, bush):
     spec = KINDS[kind]
-    seed = 5320 + 10 * list(KINDS).index(kind) + variant
     rng = random.Random(seed)
-    size = spec["size"]
     w, d, h = size
     centres = clump_centres(size, rng)
     core = bush["core_mesh"](centres, collection, CORE_FACES)
@@ -261,7 +270,7 @@ def build_bush(kind, variant, collection, bush):
     mesh.materials.append(leaf_mat)
     leaves = bpy.data.objects.new("bush_leaves", mesh)
     collection.objects.link(leaves)
-    return core, leaves, seed
+    return core, leaves
 
 
 def generate(output_path, arguments, inputs):
@@ -270,8 +279,12 @@ def generate(output_path, arguments, inputs):
     bpy.ops.object.delete(use_global=False)
     bush = runpy.run_path(inputs["bush"])
     kind, variant = arguments["kind"], arguments["variant"]
-    core, leaves, seed = build_bush(kind, variant, bpy.context.scene.collection, bush)
-    factor = bush["fit"]((core, leaves), [float(v) for v in KINDS[kind]["size"]])
+    seed = arguments.get("seed", 5320 + 10 * list(KINDS).index(kind) + variant)
+    spread = arguments.get("spreadMultiplier", 1.0)
+    w, d, h = KINDS[kind]["size"]
+    size = (w * spread, d * spread, h)
+    core, leaves = build_bush(kind, seed, size, bpy.context.scene.collection, bush)
+    factor = bush["fit"]((core, leaves), size)
     core_triangles, leaf_triangles = bush["triangles"](core), bush["triangles"](leaves)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in (core, leaves):

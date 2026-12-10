@@ -1,6 +1,6 @@
 # Greyhaven meadow
 
-Walk-through grass and wildflower scatter for mmorpg's Vale meadows, farmland verges and downs ([#570](https://github.com/moritzbrantner/asset-tooling/issues/570)), built to the [kit standard](kit-standard.md). It is the "grass" base kit: a humanlike-world temperate meadow of mixed tall and short grass with sparse buttercups, ox-eye daisies, clover and red campion, never an even lawn. It is a reproducible Blender recipe, [`adapters/blender/greyhaven_meadow.py`](../adapters/blender/greyhaven_meadow.py), in one rolling release, `greyhaven-meadow` (`greyhaven-meadow.kit.tar`). No game places it yet; placement and density belong to the game (mmorpg#683).
+Walk-through grass and wildflower scatter for mmorpg's Vale meadows, farmland verges and downs ([#570](https://github.com/moritzbrantner/asset-tooling/issues/570)), built to the [kit standard](kit-standard.md). It is the "grass" base kit: a humanlike-world temperate meadow of mixed tall and short grass with sparse buttercups, ox-eye daisies, clover and red campion, never an even lawn. It is a reproducible Blender recipe, [`adapters/blender/greyhaven_meadow.py`](../adapters/blender/greyhaven_meadow.py), in one rolling release, `greyhaven-meadow` (`greyhaven-meadow.kit.tar`). Placement and density belong to the game (mmorpg#683).
 
 ## Build
 
@@ -50,6 +50,16 @@ Grass is where the frame budget goes, so here are the numbers for planning (the 
 - At 175 triangles per m², a meadow filling the view at full detail to 40 m and at `lod1` (about a third of the triangles) from 40 to 60 m is about 0.25 million triangles; under the general rule it stayed at full detail to 112–125 m, about 1.9 million. Cut-out overdraw costs more than the triangles, which is why the kit ends at 60 m, where a patch is a few pixels tall.
 
 ## Edit
+
+For a local edit to grass height or colour at both levels, save a recipe file and run the same kit builder:
+
+```sh
+printf '%s\n' '{"grassTallHeightScale":1.38,"grassDryness":0.65}' > meadow.json
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-meadow.ts --out .artifacts/meadow-edit --recipe meadow.json
+bun scripts/pack-asset-bundle.ts --verify .artifacts/meadow-edit/greyhaven-meadow.kit.tar --ref .artifacts/meadow-edit/export.ref.json
+```
+
+`grassTallHeightScale` ranges from 0.5 to 1.5, with a default of 1. It scales the height of the primary tall tufts at the same seeded feet. `grassDryness` ranges from 0 to 1, with a default of 0. It blends the living grass cards' vertex colours toward the existing dry grass palette in linear light. Flower stems and heads keep their colours. Either field can stand alone. The builder measures the regenerated geometry for the descriptor and records the edit in `lineage.json`. Extract the verified tar into `scenery/greyhaven-meadow.kit` under a private public root. Existing bindings, including `scenery/greyhaven-meadow.kit/scenes/greyhaven-meadow.kit.grass-tall/lod1.gltf`, resolve through [the published scene composer](asset-bundles.md#composing-a-review-scene-from-published-assets).
 
 The tables at the top of the recipe set everything: each piece's patch length and width, tuft count, strays, tuft kinds and flowers (`PIECES`), the painted grass cells (`BLADES`), the atlas layout (`CELLS`), the regraded Quaternius heads (`SOURCE_HEADS`), the flower sizes, heights and tilts (`HEADS`), the `COLOR_0` palettes (`GREENS`), and the reduced level (`LOD1`). The recipe builds into any collection with `build(piece, level, collection, inputs)`, so it can be shaped in a live Blender scene. [`test/blender/greyhaven-meadow/greyhaven-meadow.test.ts`](../test/blender/greyhaven-meadow/greyhaven-meadow.test.ts) checks the bundle, single cut-out material, `COLOR_0`, frames, outlines, triangle ceiling, LODs, distances, absent collision and cost limit; its suite hydrates only the two Quaternius textures.
 
