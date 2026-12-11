@@ -72,6 +72,8 @@ Build just the independently consumable tile with `ASSET_TOOLING_BLENDER=<blende
 
 Run `uv run scripts/verify-outpost-house-enclosures.py` for the independent wall-outline check. It uses GEOS to polygonize the placed wall segments, subtract the plinths, and compare the result with the reported enclosure and floor tiles. The 882 cases cover every two-metre front door position on the supported metre grids, both roof orientations, and all three side attachment settings. The regional consumer separately measures the exported triangles at the thresholds.
 
+The two faces of a shared workroom wall have different offsets. On the workroom side, its stone face is 10 mm past the wall datum at finished floor height. The planks extend 2 mm under that face, so `floor.workroomInset` is 8 mm. The three outer edges and the main room retain the 320 mm inset to the back of their walls. The reused socles under the partition sit 72 mm toward the main room, keeping their footing edge on the terrain side of the plank cut. The doorway remains open through both finishes.
+
 The manifest and every request are checked before anything runs, each failure naming its JSON path (`$.variants.long-house.params.length: 13 is above the maximum 12`): unknown fields, parameters and seed groups, out-of-range and off-step numbers, unknown choices and modules, colours that are not `#rrggbb`. Every variant is then planned, so a combination the kit cannot build fails too:
 
 - modules that do not fill their wall (`the front wall: wall-window, wall-door, wall-window make 6 m, not the wall's 10 m`);

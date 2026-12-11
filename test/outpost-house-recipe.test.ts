@@ -365,9 +365,10 @@ test("the side workroom connects to one supported bay without changing the front
     assert.ok(room.ridgeHeight < 3.6);
     const addedFloor = attached.floor!.tiles.reduce((area, tile) => area + tile.scale[0] * tile.scale[2], 0)
       - original.floor!.tiles.reduce((area, tile) => area + tile.scale[0] * tile.scale[2], 0);
-    // The plinth setbacks leave a 2.36 × 3.36 m workroom and a continuous
-    // 1.2 × 0.64 m strip meeting both floors across the shared side.
-    assert.ok(Math.abs(addedFloor - (2.36 * 3.36 + 1.2 * 0.64)) < 1e-8);
+    // The workroom boards meet the measured plinth on its exposed face,
+    // while the main room boards meet the other face of the thicker wall.
+    assert.equal(attached.floor!.workroomInset, 0.008);
+    assert.ok(Math.abs(addedFloor - (2.672 * 3.36 + 1.2 * 0.328)) < 1e-8);
   }
 });
 

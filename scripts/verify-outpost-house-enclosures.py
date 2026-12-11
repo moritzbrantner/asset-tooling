@@ -89,7 +89,10 @@ def verify_floor(case, plan, enclosed, workroom=None):
     if workroom is not None:
         main_outline = box(-width / 2, -depth / 2, width / 2, depth / 2)
         shared = workroom.boundary.intersection(main_outline.boundary)
-        inside = workroom.difference(shared.buffer(.32, cap_style="flat"))
+        # A horizontal ray through the packed plinth at the finished floor
+        # finds its front 10 mm past the wall datum. Seat the boards 2 mm in.
+        joint = .008
+        inside = workroom.difference(shared.buffer(joint, cap_style="flat"))
         passage = None
         for item in plan["items"]:
             if item.get("attachment") != "side-workroom":
@@ -99,7 +102,7 @@ def verify_floor(case, plan, enclosed, workroom=None):
                 continue
             half = 0.6 if kind == "wall-door" else 0.5 if kind == "wall-half" else 1
             x, _, z = item["translation"]
-            plinth = translate(rotate(box(-half, -.32, half, .32 if kind == "wall-door" else 0),
+            plinth = translate(rotate(box(-half, -.32, half, joint if kind == "wall-door" else 0),
                                       -item["yawDegrees"], origin=(0, 0)),
                                xoff=x, yoff=z)
             if kind == "wall-door":
@@ -153,13 +156,17 @@ def verify(case, plan):
                     raise ValueError("An exterior window opens into the enclosed workroom")
         for footing in plan["foundations"]:
             mid_x, _, mid_z = footing["translation"]
-            if mid_x != x or abs(footing["yawDegrees"]) != 90:
+            if abs(mid_x - x) > .10 or abs(footing["yawDegrees"]) != 90:
                 continue
             if footing["module"] in ("foundation", "foundation-half"):
                 base_width = 1 if footing["module"] == "foundation-half" else 2
                 half = base_width * footing.get("scale", [1])[0] / 2
                 if mid_z - half < z + .6 - 1e-8 and mid_z + half > z - .6 + 1e-8:
                     raise ValueError("A footing crosses beneath the workroom aperture")
+                if mid_z - half < shared.bounds[3] - 1e-8 and mid_z + half > shared.bounds[1] + 1e-8:
+                    side = 1 if x > 0 else -1
+                    if side * (mid_x - x) + .08 > .008 + 1e-8:
+                        raise ValueError("A socle projects into the workroom floor cut")
     recessed = case.entry == "recessed"
     cx = -width / 2 + case.slot + 1
     expected_area = width * depth - (2 if recessed else 0) + (12 if has_workroom else 0)
@@ -211,7 +218,7 @@ def check_workroom_counterexamples(case, plan):
     # The house and the workroom each still have all their own floor boards.
     tiles = plan["floor"]["tiles"]
     neck = [i for i, tile in enumerate(tiles)
-            if tile["scale"][0] == .64 and abs(tile["translation"][0] - wall_x) < 1e-8
+            if abs(tile["translation"][0] - wall_x) < tile["scale"][0] / 2
             and abs(tile["translation"][2] - door_z) < .6]
     if not neck:
         raise ValueError("The example contains no boards crossing the side wall")
