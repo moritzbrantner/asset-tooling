@@ -18,9 +18,11 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts [--textures
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts --simulated-only --out <directory>
 ```
 
-Use `--growth-settings <JSON>` with `--simulated-only` to adjust the species' recipes. Both fields are optional. For example, `{"seedOffset":17,"branchAngleMultiplier":0.9}` adds 17 to each species' first seed and multiplies each branching angle by 0.9. The individuals retain their seed spacing and the oak and beech keep their own branching angles. Defaults are 0 and 1. The adjusted seeds and angles must fit the manifest ranges, including 5–90° for branching angle.
+Add `--include-piece <piece>` with `--simulated-only` to build an additional piece alongside the simulated species. Repeat the flag to add more pieces. All individuals and distance variants are included, and the kit uses its usual piece order. For example, `--simulated-only --include-piece alder` builds oak, beech and alder.
 
-The output includes the resolved `recipe.json`. Replay it with `--simulated-only --recipe <directory>/recipe.json` in place of the growth settings, using the same texture mode and Blender version.
+Use `--growth-settings <JSON>` with `--simulated-only` to adjust the simulated species' recipes. For example, `{"seedOffset":17,"branchAngleMultiplier":0.9}` adds 17 to each simulated species' first seed and multiplies each branching angle by 0.9. The individuals retain their seed spacing and the oak and beech keep their own branching angles. Defaults are 0 and 1. The adjusted seeds and angles must fit the manifest ranges, including 5–90° for branching angle. Included pieces with a different recipe form use their authored values.
+
+The output includes the resolved `recipe.json` and the ordered `recipe.pieces` list in `lineage.json`. To replay the oak, beech and alder example, pass `--simulated-only --include-piece alder --recipe <directory>/recipe.json`, using the same source files, texture mode and Blender version. The lineage records the recipe file hashes. For other selections, pass the extra pieces from `recipe.pieces`. The saved manifest already contains any growth settings that were applied.
 
 ### Shape a grown tree in Blender
 

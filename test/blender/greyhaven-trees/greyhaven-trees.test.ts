@@ -13,7 +13,7 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   TREES_DESCRIPTOR_ATTACHMENT, TREES_IMPOSTOR_MATERIAL, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_IMPOSTOR_DISTANCE, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
-  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, validateTreesManifest, type TreePiece,
+  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, selectTreeBuildPieces, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, validateTreesManifest, type TreePiece,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
@@ -90,6 +90,19 @@ test("growth settings preserve species differences and affect only simulated rec
   assert.throws(() => applyTreeGrowthSettings(manifest, { seedOffset: -6000 }), /must be an integer seed/);
   assert.throws(() => applyTreeGrowthSettings(manifest, { branchAngleMultiplier: 2 }), /growth.angle/);
   assert.throws(() => applyTreeGrowthSettings(manifest, { seed: 2 }), /unknown tree growth setting/);
+});
+
+test("simulated kit selections add explicit pieces once in kit order and replay from the saved recipe", async () => {
+  const manifest = await readTreesManifest();
+  const adjusted = applyTreeGrowthSettings(manifest, { crownShape: { oak: { "Crown width": 0.9 } } });
+  assert.deepEqual(selectTreeBuildPieces(manifest, false, []), TREE_PIECES);
+  assert.deepEqual(selectTreeBuildPieces(manifest, true, []), ["oak", "beech"]);
+  assert.deepEqual(selectTreeBuildPieces(adjusted, true, ["alder"]), ["oak", "beech", "alder"]);
+  const saved = validateTreesManifest(JSON.parse(JSON.stringify(adjusted)));
+  assert.deepEqual(selectTreeBuildPieces(saved, true, ["alder", "oak-young", "alder", "oak"]), ["oak", "oak-young", "beech", "alder"]);
+  assert.equal(treeSpecies(saved).alder.sha256, treeSpecies(manifest).alder.sha256);
+  assert.throws(() => selectTreeBuildPieces(manifest, true, ["pine"]), /pine is not a piece of the trees kit/);
+  assert.throws(() => selectTreeBuildPieces(manifest, false, ["alder"]), /--include-piece requires --simulated-only/);
 });
 
 test("saved crown controls change the resolved recipe only for their selected species", async () => {

@@ -110,6 +110,21 @@ const WOOD_VALIDATOR_WARNINGS = ["MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"];
 export const simulatedTreePieces = (manifest: RecipeManifest, pieces: readonly TreePiece[] = TREE_PIECES) =>
   pieces.filter((piece) => manifest.pieces[piece]!.form === "simulated");
 
+/** Resolve the CLI's partial kit selection in the same order as the full kit. */
+export function selectTreeBuildPieces(manifest: RecipeManifest, simulatedOnly: boolean, includePieces: readonly string[]): readonly TreePiece[] {
+  if (!simulatedOnly) {
+    if (includePieces.length) throw new Error("--include-piece requires --simulated-only");
+    return TREE_PIECES;
+  }
+  for (const piece of includePieces) {
+    if (!TREE_PIECES.some((knownPiece) => knownPiece === piece)) throw new Error(`${piece} is not a piece of the trees kit`);
+  }
+  const simulated = simulatedTreePieces(manifest);
+  const pieces = TREE_PIECES.filter((piece) => simulated.includes(piece) || includePieces.includes(piece));
+  if (!pieces.length) throw new Error("the trees manifest has no simulated pieces");
+  return pieces;
+}
+
 const crownParameters = new Map([
   ["Crown starts at", "crown.startsAt"],
   ["Crown shift X", "crown.shiftX"],
@@ -559,6 +574,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
         impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
         // The species (#1042): the manifest's canonical JSON, and each piece as its runs declared it.
         manifest: { path: TREES_MANIFEST, version: manifest.version, canonicalSha256: sha256Text(canonicalJson(manifest as never)) },
+        pieces: [...pieces],
         species: Object.fromEntries(pieces.map((piece) => [piece, sha256Bytes(runs.find((run) => run.piece === piece)!.species)])),
       },
       sources: {
@@ -580,20 +596,26 @@ if (import.meta.main) {
   const simulatedAt = process.argv.indexOf("--simulated-only", 2);
   const simulatedOnly = simulatedAt >= 0;
   if (simulatedOnly) process.argv.splice(simulatedAt, 1);
+  const includePieces: string[] = [];
+  for (let at = process.argv.indexOf("--include-piece", 2); at >= 0; at = process.argv.indexOf("--include-piece", 2)) {
+    const piece = process.argv[at + 1];
+    if (!piece || piece.startsWith("--")) throw new Error("expected --include-piece <piece>");
+    includePieces.push(piece);
+    process.argv.splice(at, 2);
+  }
   if (growthSettingsPath && !simulatedOnly) throw new Error("--growth-settings requires --simulated-only");
   if (growthSettingsPath && recipePath) throw new Error("use either --recipe or --growth-settings");
   await runKitCli("scripts/build-greyhaven-trees.ts", "greyhaven-trees", async (options) => {
     const base = recipePath ? validateTreesManifest(JSON.parse(await readFile(recipePath, "utf8"))) : await readTreesManifest();
     const manifest = growthSettingsPath ? applyTreeGrowthSettings(base, JSON.parse(await readFile(growthSettingsPath, "utf8"))) : base;
-    const pieces = simulatedOnly ? simulatedTreePieces(manifest) : TREE_PIECES;
-    if (!pieces.length) throw new Error("the trees manifest has no simulated pieces");
+    const pieces = selectTreeBuildPieces(manifest, simulatedOnly, includePieces);
     const result = await buildGreyhavenTrees({ ...options, manifest, pieces });
     if (simulatedOnly || recipePath) {
       await writeFile(path.join(options.outDir, "recipe.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     }
     return result;
   }, {
-    descriptorFile: true, extraUsage: " [--simulated-only] [--recipe <JSON> | --growth-settings <JSON>]",
+    descriptorFile: true, extraUsage: " [--simulated-only [--include-piece <piece>]...] [--recipe <JSON> | --growth-settings <JSON>]",
     summary: (result) => ({ runs: { executed: result.runs.executed.length, reused: result.runs.reused.length } }),
   });
 }
