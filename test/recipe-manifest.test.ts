@@ -80,7 +80,10 @@ test("the trees' components are the component build's stages, and each parameter
   assert.deepEqual(trees.seedGroups.map((group) => group.id), [...TREE_SEED_GROUPS]);
   const owned = (component: string) => trees.parameters.filter((spec) => spec.component === component).map((spec) => spec.key).sort();
   // #139's foliage and palette controls, now descriptors owned by their components.
-  assert.deepEqual(owned("foliage"), ["grow.card", "grow.cards", "grow.clumpSize", "grow.clumping", "grow.cull", "grow.foliage", "grow.inner", "grow.leaf", "grow.lift", "grow.outward", "grow.roll"]);
+  assert.deepEqual(owned("foliage"), [
+    "foliage.density", "foliage.droop", "foliage.droopVariation", "foliage.spread", "foliage.spreadVariation",
+    "grow.card", "grow.cards", "grow.clumpSize", "grow.clumping", "grow.cull", "grow.foliage", "grow.inner", "grow.leaf", "grow.lift", "grow.outward", "grow.roll",
+  ]);
   // The impostor (#1060) is baked from the assembled full detail, by the kit build rather than the recipe.
   assert.deepEqual(owned("assembly"), ["grow.hull", "grow.shade", "grow.sun", "impostor.cell", "impostor.frames", "impostor.translucency"]);
   assert.deepEqual(owned("bark"), ["bark.cell", "bark.tint", "grow.tube", "twigBark.cell", "twigBark.radius", "twigBark.tint",

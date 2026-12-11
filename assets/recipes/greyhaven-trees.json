@@ -1416,6 +1416,63 @@
       "help": "Scale the horizontal spacing of growing axes in the upper crown."
     },
     {
+      "key": "foliage.spread",
+      "label": "Cluster spread",
+      "kind": "number",
+      "component": "foliage",
+      "forms": ["simulated"],
+      "min": 0.1,
+      "max": 3,
+      "default": 1,
+      "help": "Scale the spread of leaves within each twig cluster."
+    },
+    {
+      "key": "foliage.spreadVariation",
+      "label": "Spread variation",
+      "kind": "number",
+      "component": "foliage",
+      "forms": ["simulated"],
+      "min": 0,
+      "max": 0.9,
+      "default": 0,
+      "help": "Vary cluster spread by up to this fraction in either direction."
+    },
+    {
+      "key": "foliage.density",
+      "label": "Foliage density",
+      "kind": "number",
+      "component": "foliage",
+      "forms": ["simulated"],
+      "min": 0.25,
+      "max": 1,
+      "default": 1,
+      "help": "Keep this share of the foliage clusters."
+    },
+    {
+      "key": "foliage.droop",
+      "label": "Leaf droop",
+      "kind": "number",
+      "component": "foliage",
+      "forms": ["simulated"],
+      "min": -1.5707963267948966,
+      "max": 1.5707963267948966,
+      "default": 0,
+      "unit": "rad",
+      "help": "Tilt each leaf cluster, with positive angles drooping down."
+    },
+    {
+      "key": "foliage.droopVariation",
+      "label": "Droop variation",
+      "kind": "number",
+      "component": "foliage",
+      "forms": ["simulated"],
+      "min": 0,
+      "max": 1.5707963267948966,
+      "default": 0,
+      "unit": "rad",
+      "help": "Vary the droop angle up to this amount in either direction."
+    },
+    {
       "key": "wood.voxel",
       "label": "Wood voxel",
       "kind": "number",

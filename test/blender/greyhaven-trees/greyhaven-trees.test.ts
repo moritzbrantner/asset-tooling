@@ -13,7 +13,7 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   TREES_DESCRIPTOR_ATTACHMENT, TREES_IMPOSTOR_MATERIAL, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_IMPOSTOR_DISTANCE, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
-  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, selectTreeBuildPieces, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, validateTreesManifest, type TreePiece,
+  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, greyhavenTreeRuns, readTreesManifest, selectTreeBuildPieces, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, validateTreesManifest, type TreePiece,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
@@ -34,16 +34,21 @@ test("the tree spec runs the packaged recipe for exactly one piece and level", (
   const wood = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) }, stage: "wood" });
   assert.deepEqual(wood.parameters.arguments, { schemaVersion: 1, piece: "oak", level: 0, stage: "wood" });
   assert.deepEqual(Object.keys(wood.inputs).sort(), ["bark", "barkNormal", "growth", "script", "species", "wood"]);
-  const level = createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64), woodTubesSha256: "5".repeat(64) } });
-  assert.deepEqual(Object.keys(level.inputs).sort(), ["bark", "barkNormal", "growth", "lod", "script", "species", "wood", "woodFull", "woodTubes"]);
-  const full = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) } });
-  assert.deepEqual(Object.keys(full.inputs).sort(), ["bark", "barkNormal", "growth", "lod", "script", "species", "wood", "woodFull"]);
+  const foliageSha256 = "6".repeat(64);
+  const bakedWood = { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) };
+  const level = createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { ...bakedWood, foliageSha256, woodTubesSha256: "5".repeat(64) } });
+  assert.deepEqual(Object.keys(level.inputs).sort(), ["bark", "barkNormal", "foliage", "growth", "lod", "script", "species", "wood", "woodFull", "woodTubes"]);
+  const full = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { ...bakedWood, foliageSha256 } });
+  assert.deepEqual(Object.keys(full.inputs).sort(), ["bark", "barkNormal", "foliage", "growth", "lod", "script", "species", "wood", "woodFull"]);
+  assert.deepEqual(full.inputs.foliage, { path: "tree_author_foliage.py", sha256: foliageSha256 });
+  assert.throws(() => createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: bakedWood }), /foliage recipe/);
   assert.throws(() => createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) } }), /coarse wood tube recipe/);
   assert.throws(() => createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64), woodTubesSha256: "5".repeat(64) } }), /coarse wood tube recipe/);
   assert.throws(() => createTreeSpec({ piece: "oak", level: 1, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) } }), /baked full-detail wood/);
   // Between the collapse and the bake, the game stage takes the collapsed wood and makes it whole again.
   const game = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodGameSha256: "4".repeat(64) }, stage: "game" });
   assert.deepEqual([game.parameters.arguments, game.output.path], [{ schemaVersion: 1, piece: "oak", level: 0, stage: "game" }, "game.glb"]);
+  assert.equal(game.inputs.foliage, undefined);
   assert.throws(() => createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) }, stage: "game" }), /game from the collapsed wood/);
   assert.equal(TREES_RELEASE, "greyhaven-trees", "one rolling release, never numbered");
   assert.ok(TREE_LOD_DISTANCES[0] >= 60 && TREE_LOD_DISTANCES[1] >= 180, "full detail to at least 60 m, the last level beyond 180 m");
@@ -55,7 +60,7 @@ test("only reduced simulated specs depend on the tube module", () => {
     barkNormalSha256: "d".repeat(64), speciesSha256: "e".repeat(64), blenderVersion: "5.3.0",
   };
   const sharedWood = { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) };
-  const bakedWood = { ...sharedWood, woodFullSha256: "3".repeat(64) };
+  const bakedWood = { ...sharedWood, woodFullSha256: "3".repeat(64), foliageSha256: "4".repeat(64) };
   const plans = (woodTubesSha256: string) => [
     createTreeSpec({ ...common, level: 0, simulated: sharedWood, stage: "wood" }),
     createTreeSpec({ ...common, level: 0, simulated: { ...sharedWood, woodGameSha256: "4".repeat(64) }, stage: "game" }),
@@ -117,6 +122,42 @@ test("saved crown controls change the resolved recipe only for their selected sp
   assert.throws(() => applyTreeGrowthSettings(manifest, { crownShape: { birch: {} } }), /simulated species/);
   assert.throws(() => applyTreeGrowthSettings(manifest, { crownShape: { oak: { "Twig thickness": 2 } } }), /unknown crown control/);
   assert.throws(() => applyTreeGrowthSettings(manifest, { crownShape: { oak: { "Crown width": 0 } } }), /crown.width/);
+});
+
+test("foliage settings reach only the selected species' crown and preserve its wood inputs", async () => {
+  const manifest = await readTreesManifest();
+  const hashes = {
+    scriptSha256: "a".repeat(64), lodSha256: "b".repeat(64), barkSha256: "c".repeat(64), barkNormalSha256: "d".repeat(64),
+    growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), foliageSha256: "3".repeat(64),
+  };
+  const settings = { foliageShape: { oak: { "Cluster spread": 1.4, "Foliage density": 0.6, "Leaf droop": -0.5 } } };
+  const adjusted = applyTreeGrowthSettings(manifest, settings);
+  const original = treeSpecies(manifest);
+  const changed = treeSpecies(adjusted);
+  assert.notEqual(changed.oak.sha256, original.oak.sha256);
+  assert.equal(changed.beech.sha256, original.beech.sha256);
+  assert.equal(changed.birch.sha256, original.birch.sha256);
+  const foliage = (bytes: Uint8Array) => Object.fromEntries(Object.entries(JSON.parse(new TextDecoder().decode(bytes)).params)
+    .filter(([name]) => name.startsWith("foliage.")));
+  assert.deepEqual(foliage(changed.oak.bytes), {
+    "foliage.spread": 1.4, "foliage.spreadVariation": 0, "foliage.density": 0.6, "foliage.droop": -0.5, "foliage.droopVariation": 0,
+  });
+  assert.deepEqual(foliage(original.oak.bytes), {});
+  const explicitIdentity = applyTreeGrowthSettings(manifest, { foliageShape: { oak: { "Cluster spread": 1, "Foliage density": 1 } } });
+  assert.deepEqual(treeSpecies(explicitIdentity), original);
+  assert.deepEqual(treeSpecies(validateTreesManifest(JSON.parse(JSON.stringify(adjusted)))), changed);
+
+  const start = (value: typeof manifest) => greyhavenTreeRuns(value, hashes, "5.3.0", { pieces: ["oak"], individuals: [1] })[0]!;
+  assert.deepEqual(start(adjusted).spec, start(manifest).spec);
+  assert.deepEqual(foliage(start(adjusted).species), {});
+  const crownEdit = applyTreeGrowthSettings(adjusted, { crownShape: { oak: { "Crown width": 1.3 } } });
+  assert.notDeepEqual(start(crownEdit).spec, start(adjusted).spec);
+
+  assert.throws(() => applyTreeGrowthSettings(manifest, { foliageShape: { birch: {} } }), /simulated species/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { foliageShape: { oak: null } }), /foliage controls/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { foliageShape: { oak: { "Crown width": 1 } } }), /unknown foliage control/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { foliageShape: { oak: { "Foliage density": 0.2 } } }), /foliage.density/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { foliageShape: { oak: { "Leaf droop": Math.PI } } }), /foliage.droop/);
 });
 
 const blender = process.env.ASSET_TOOLING_BLENDER;

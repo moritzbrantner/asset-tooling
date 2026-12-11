@@ -10,11 +10,13 @@ const { values } = parseArgs({ options: {
   piece: { type: "string", default: "oak" }, individual: { type: "string", default: "1" },
   recipe: { type: "string" }, settings: { type: "string" }, out: { type: "string" }, glb: { type: "string" }, help: { type: "boolean" },
   "export-crown": { type: "string" },
+  "export-foliage": { type: "string" },
 } });
 
 if (values.help) {
   console.log("bun scripts/author-greyhaven-tree.ts --out <tree.blend> [--piece oak|beech] [--individual 1|2|3] [--recipe <manifest.json>] [--settings <modifier.json>] [--glb <tree.glb>]");
   console.log("bun scripts/author-greyhaven-tree.ts --export-crown <tree.blend> --out <growth-settings.json>");
+  console.log("bun scripts/author-greyhaven-tree.ts --export-foliage <tree.blend> --out <growth-settings.json>");
   process.exit(0);
 }
 const { piece, out, glb } = values;
@@ -27,11 +29,17 @@ async function runBlender(load: string[], args: string[]) {
   if (code !== 0) throw new Error(`Blender tree authoring exited with code ${code}`);
 }
 
-if (values["export-crown"] !== undefined) {
-  if (!values["export-crown"].endsWith(".blend") || !out?.endsWith(".json") || values.settings || values.recipe || glb) {
-    throw new Error("Use --export-crown <tree.blend> --out <growth-settings.json>");
+const exports = (["export-crown", "export-foliage"] as const).filter((option) => values[option] !== undefined);
+if (exports.length > 1) {
+  throw new Error("Choose either --export-crown or --export-foliage");
+}
+const exportOption = exports[0];
+if (exportOption) {
+  const project = values[exportOption];
+  if (!project?.endsWith(".blend") || !out?.endsWith(".json") || values.settings || values.recipe || glb) {
+    throw new Error(`Use --${exportOption} <tree.blend> --out <growth-settings.json>`);
   }
-  await runBlender([resolve(values["export-crown"])], ["--export-crown", "--out", resolve(out)]);
+  await runBlender([resolve(project)], [`--${exportOption}`, "--out", resolve(out)]);
   console.log(resolve(out));
   process.exit(0);
 }
