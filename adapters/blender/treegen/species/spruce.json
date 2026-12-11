@@ -1,0 +1,41 @@
+{
+  "name": "Spruce",
+  "description": "Norway spruce: straight leader, whorled drooping branches with hanging curtains of shoots, a closed cone",
+  "parameters": {
+    "Seed": {"type": "int", "default": 1, "description": "Grows a different individual"},
+    "Show Foliage": {"type": "bool", "default": true, "description": "Include the needles"}
+  },
+  "nodes": {
+    "trunk": {"group": "Trunk", "inputs": {"Seed": "$Seed", "Height": 21.0, "Radius": 0.3, "Tip Ratio": 0.02,
+      "Flare": 0.5, "Flare Height": 0.8, "Lean": 0.01, "Bend": 0.015, "Resolution": 64}},
+    "limbs": {"group": "Branches", "links": {"Curves": "trunk"}, "inputs": {"Parent Level": 0, "Seed": "$Seed",
+      "Density": 1.4, "Whorl": 5, "Start": 0.05, "End": 0.995, "Length": 0.27, "Length Base": 1.0,
+      "Length Peak": 0.02, "Length Tip": 0.04, "Angle": 88.0, "Angle Tip": 62.0, "Angle Random": 8.0,
+      "Spread Random": 18.0, "Gravity": 0.3, "Upturn": 0.16, "Noise": 0.06, "Radius Ratio": 0.3, "Tip Ratio": 0.12,
+      "Resolution": 12}},
+    "branches": {"group": "Branches", "links": {"Curves": "limbs"}, "inputs": {"Parent Level": 1, "Seed": "$Seed",
+      "Density": 5.0, "Start": 0.08, "Length": 0.42, "Planar": 0.6, "Phyllotaxis": 180.0, "Length Base": 0.9,
+      "Length Peak": 0.2, "Length Tip": 0.3, "Angle": 62.0, "Angle Tip": 50.0, "Gravity": 0.35, "Upturn": 0.05,
+      "Noise": 0.1, "Radius Ratio": 0.5, "Tip Ratio": 0.25, "Resolution": 7}},
+    "twigs": {"group": "Branches", "links": {"Curves": "branches"}, "inputs": {"Parent Level": 2, "Seed": "$Seed",
+      "Density": 5.0, "Start": 0.15, "Length": 0.32, "Planar": 0.4, "Length Base": 0.9, "Length Peak": 0.3,
+      "Length Tip": 0.5, "Angle": 50.0, "Angle Tip": 40.0, "Gravity": 0.18, "Upturn": 0.0, "Noise": 0.12,
+      "Radius Ratio": 0.5, "Tip Ratio": 0.4, "Min Radius": 0.003, "Resolution": 4}},
+    "bark": {"group": "Bark Mesh", "links": {"Curves": "twigs"}, "inputs": {"Bark Scale": 0.3, "Bark Stretch": 1.2,
+      "Bark Depth": 0.012, "Buttress": 0.35, "Buttresses": 6.0, "Plate Color": [0.075, 0.05, 0.037],
+      "Furrow Color": [0.02, 0.014, 0.011], "Upper Color": [0.075, 0.05, 0.037], "Ridge Scale": 6.0,
+      "Ridge Stretch": 1.2, "Furrow Width": 0.08, "Ridge Wobble": 0.3, "Moss": 0.3, "Lichen": 0.3, "Ridge Breaks": 0.6, "Algae": 0.25, "Top Color": [0.1, 0.075, 0.055]}},
+    "needle": {"group": "Leaf Blade", "inputs": {"Width": 0.12, "Widest": 1.0, "Tip": 0.4, "Fold": 0.4,
+      "Curl": 0.05, "Petiole": 0.0, "Rows": 3, "Columns": 2}},
+    "spray": {"group": "Leaf Spray", "links": {"Leaf": "needle"}, "inputs": {"Seed": 11, "Count": 50,
+      "Leaf Scale": 0.12, "Angle": 58.0, "Phyllotaxis": 137.5, "Up Bias": 0.0, "Droop": 0.06, "Start": 0.02,
+      "Tip Scale": 0.6, "Twig Radius": 0.012, "Twig Color": [0.06, 0.04, 0.022], "Color A": [0.02, 0.05, 0.03],
+      "Color B": [0.04, 0.08, 0.045], "Veins": 0.0, "Translucency": 0.12, "Roughness": 0.5}},
+    "foliage": {"group": "Foliage", "links": {"Curves": "twigs", "Spray": "spray"}, "inputs": {"Seed": "$Seed",
+      "Min Level": 0, "Density": 12.0, "Start": 0.03, "Tip Cluster": 3, "Size": 0.4, "Size Random": 0.2,
+      "Tip Shrink": 0.1, "Angle": 50.0, "Up Bias": 0.5, "Tilt Random": 0.3}},
+    "tree": {"group": "Assemble", "links": {"Bark": "bark", "Foliage": "foliage"},
+      "inputs": {"Show Foliage": "$Show Foliage"}}
+  },
+  "output": "tree"
+}

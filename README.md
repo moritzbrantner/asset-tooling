@@ -209,6 +209,8 @@ See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image pa
 
 [Offline tree recipes](docs/tree-recipes.md) invoke a separately acquired hash-pinned Sapling source through Blender, with broadleaf/conifer families and independent trunk, branch and foliage GLBs.
 
+[TreeGen](docs/treegen.md) (#1104) grows whole trees in Blender Geometry Nodes. It provides an oak, beech, birch, Scots pine and spruce, each with real leaf or needle geometry and procedural bark. Change a tree's Seed to grow a new individual. Its groups are composable steps with a documented interface manifest, ready for Procgen Studio's Geometry project.
+
 [Partial regeneration](docs/partial-regeneration.md) (`./recipes/components`) builds an asset as components through the existing operation identities and object store, so an edit reruns only what depends on it: a palette edit keeps a material's relief, and a new crown or palette keeps a Greyhaven tree's accepted trunk and branches. Run `bun examples/partial-regeneration/build.ts` for the reuse evidence.
 
 [Recipe parameter manifests](docs/recipe-manifests.md) (`./recipes/manifests`, #1042) hold a Blender recipe's species as data: typed descriptors with ranges and help, each piece's own parameter list, seed groups and the components a workbench locks, validated with JSON paths before Blender starts. The Greyhaven trees and pines are built from theirs (`assets/recipes/greyhaven-trees.json`, `greyhaven-pines.json`), each run declaring only its piece, so an edit to one species reruns that species' runs and reuses every other's; `bun scripts/recipe-params.ts <recipe>` lists the parameters as JSON.

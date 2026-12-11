@@ -1,0 +1,43 @@
+{
+  "name": "Scots Pine",
+  "description": "Mature Scots pine: tall bare bole, orange upper bark, an open umbrella crown of needle tufts",
+  "parameters": {
+    "Seed": {"type": "int", "default": 1, "description": "Grows a different individual"},
+    "Show Foliage": {"type": "bool", "default": true, "description": "Include the needles"}
+  },
+  "nodes": {
+    "trunk": {"group": "Trunk", "inputs": {"Seed": "$Seed", "Height": 19.0, "Radius": 0.32, "Tip Ratio": 0.05,
+      "Flare": 0.4, "Flare Height": 0.8, "Lean": 0.05, "Bend": 0.06, "Bend Frequency": 0.18, "Gnarl": 0.05,
+      "Resolution": 56}},
+    "limbs": {"group": "Branches", "links": {"Curves": "trunk"}, "inputs": {"Parent Level": 0, "Seed": "$Seed",
+      "Density": 2.0, "Start": 0.58, "End": 0.98, "Length": 0.33, "Length Base": 0.8, "Length Peak": 0.3,
+      "Length Tip": 0.3, "Angle": 78.0, "Angle Tip": 50.0, "Angle Random": 14.0, "Gravity": 0.08, "Upturn": 0.22,
+      "Noise": 0.22, "Noise Frequency": 0.6, "Kink": 0.08, "Radius Ratio": 0.5, "Tip Ratio": 0.15,
+      "Resolution": 14, "Crown Prune": 0.5, "Crown Base": 0.55, "Crown Top": 1.04, "Crown Width": 0.3}},
+    "branches": {"group": "Branches", "links": {"Curves": "limbs"}, "inputs": {"Parent Level": 1, "Seed": "$Seed",
+      "Density": 3.5, "Start": 0.12, "Length": 0.6, "Length Base": 0.8, "Length Peak": 0.35, "Length Tip": 0.4,
+      "Angle": 52.0, "Angle Tip": 40.0, "Gravity": 0.06, "Upturn": 0.24, "Noise": 0.25, "Kink": 0.1,
+      "Radius Ratio": 0.5, "Tip Ratio": 0.2, "Resolution": 9}},
+    "twigs": {"group": "Branches", "links": {"Curves": "branches"}, "inputs": {"Parent Level": 2, "Seed": "$Seed",
+      "Density": 6.0, "Start": 0.2, "Length": 0.38, "Length Base": 0.8, "Length Peak": 0.4, "Length Tip": 0.6,
+      "Angle": 42.0, "Angle Tip": 30.0, "Gravity": 0.0, "Upturn": 0.32, "Noise": 0.2, "Noise Frequency": 2.0,
+      "Radius Ratio": 0.55, "Tip Ratio": 0.4, "Resolution": 5}},
+    "bark": {"group": "Bark Mesh", "links": {"Curves": "twigs"}, "inputs": {"Bark Scale": 0.4, "Bark Stretch": 1.6,
+      "Bark Depth": 0.03, "Buttress": 0.2, "Buttresses": 5.0, "Plate Color": [0.07, 0.046, 0.03],
+      "Furrow Color": [0.012, 0.008, 0.006], "Upper Color": [0.36, 0.14, 0.05], "Upper Start": 0.45,
+      "Upper Blend": 0.15, "Ridge Scale": 2.2, "Ridge Stretch": 0.5, "Furrow Width": 0.14, "Ridge Wobble": 0.25,
+      "Moss": 0.2, "Lichen": 0.15, "Ridge Breaks": 0.85, "Algae": 0.1, "Top Color": [0.095, 0.07, 0.05]}},
+    "needle": {"group": "Leaf Blade", "inputs": {"Width": 0.08, "Widest": 1.0, "Tip": 0.25, "Fold": 0.0,
+      "Curl": 0.08, "Twist": 0.6, "Petiole": 0.0, "Rows": 3, "Columns": 2}},
+    "spray": {"group": "Leaf Spray", "links": {"Leaf": "needle"}, "inputs": {"Seed": 9, "Count": 60,
+      "Leaf Scale": 0.2, "Angle": 32.0, "Phyllotaxis": 137.5, "Up Bias": 0.0, "Droop": -0.05, "Start": 0.04,
+      "Tip Scale": 0.5, "Twig Radius": 0.025, "Twig Color": [0.06, 0.05, 0.025], "Color A": [0.04, 0.08, 0.05],
+      "Color B": [0.07, 0.12, 0.07], "Veins": 0.0, "Translucency": 0.15, "Roughness": 0.5}},
+    "foliage": {"group": "Foliage", "links": {"Curves": "twigs", "Spray": "spray"}, "inputs": {"Seed": "$Seed",
+      "Min Level": 3, "Density": 8.0, "Start": 0.25, "Tip Cluster": 4, "Size": 0.38, "Size Random": 0.2,
+      "Tip Shrink": 0.1, "Angle": 28.0, "Up Bias": 0.3, "Tilt Random": 0.3}},
+    "tree": {"group": "Assemble", "links": {"Bark": "bark", "Foliage": "foliage"},
+      "inputs": {"Show Foliage": "$Show Foliage"}}
+  },
+  "output": "tree"
+}

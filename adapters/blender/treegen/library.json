@@ -1,0 +1,1046 @@
+{
+  "library": "treegen",
+  "groups": [
+    {
+      "name": "TreeGen \u00b7 Assemble",
+      "description": "Join the bark and the foliage into one tree",
+      "inputs": [
+        {
+          "name": "Bark",
+          "type": "geometry",
+          "description": "Bark mesh"
+        },
+        {
+          "name": "Foliage",
+          "type": "geometry",
+          "description": "Foliage instances"
+        },
+        {
+          "name": "Show Foliage",
+          "type": "bool",
+          "description": "Include the foliage",
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Tree",
+          "type": "geometry",
+          "description": "The tree"
+        }
+      ]
+    },
+    {
+      "name": "TreeGen \u00b7 Bark Mesh",
+      "description": "Turn tree curves into bark tubes with seamless bark coordinates, UVs, furrows, root buttresses and the bark look as attributes",
+      "inputs": [
+        {
+          "name": "Curves",
+          "type": "geometry",
+          "description": "Tree curves"
+        },
+        {
+          "name": "Bark Scale",
+          "type": "float",
+          "description": "Size in metres of one bark coordinate unit",
+          "default": 0.5,
+          "min": 0.01,
+          "max": 5.0
+        },
+        {
+          "name": "Bark Stretch",
+          "type": "float",
+          "description": "How much longer than wide a coordinate unit runs up the stem",
+          "default": 3.0,
+          "min": 0.1,
+          "max": 10.0
+        },
+        {
+          "name": "Bark Depth",
+          "type": "float",
+          "description": "Depth of the modelled furrows on the trunk in metres",
+          "default": 0.03,
+          "min": 0.0,
+          "max": 0.3
+        },
+        {
+          "name": "Buttress",
+          "type": "float",
+          "description": "Root buttress swelling as a fraction of the radius",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 3.0
+        },
+        {
+          "name": "Buttresses",
+          "type": "float",
+          "description": "Number of root buttresses",
+          "default": 5.0,
+          "min": 0.0,
+          "max": 12.0
+        },
+        {
+          "name": "Buttress Height",
+          "type": "float",
+          "description": "Height in metres over which buttresses fade",
+          "default": 0.6,
+          "min": 0.01,
+          "max": 5.0
+        },
+        {
+          "name": "Trunk Sides",
+          "type": "int",
+          "description": "Sides of the trunk tube; enough to model the furrows",
+          "default": 64,
+          "min": 3,
+          "max": 256
+        },
+        {
+          "name": "Limb Sides",
+          "type": "int",
+          "description": "Sides of first-level branches",
+          "default": 18,
+          "min": 3,
+          "max": 64
+        },
+        {
+          "name": "Twig Sides",
+          "type": "int",
+          "description": "Sides of finer branches",
+          "default": 5,
+          "min": 3,
+          "max": 32
+        },
+        {
+          "name": "Ring Length",
+          "type": "float",
+          "description": "Trunk ring spacing in metres (limbs use three times this)",
+          "default": 0.03,
+          "min": 0.005,
+          "max": 2.0
+        },
+        {
+          "name": "Plate Color",
+          "type": "color",
+          "description": "Colour of the ridge sides (linear)",
+          "default": [
+            0.14,
+            0.11,
+            0.08,
+            1.0
+          ]
+        },
+        {
+          "name": "Top Color",
+          "type": "color",
+          "description": "Weathered colour of the ridge tops (linear)",
+          "default": [
+            0.2,
+            0.18,
+            0.15,
+            1.0
+          ]
+        },
+        {
+          "name": "Furrow Color",
+          "type": "color",
+          "description": "Colour inside the furrows (linear)",
+          "default": [
+            0.012,
+            0.009,
+            0.007,
+            1.0
+          ]
+        },
+        {
+          "name": "Upper Color",
+          "type": "color",
+          "description": "Bark colour high on the tree (pine's orange)",
+          "default": [
+            0.14,
+            0.11,
+            0.08,
+            1.0
+          ]
+        },
+        {
+          "name": "Upper Start",
+          "type": "float",
+          "description": "Fraction of tree height where the upper colour begins",
+          "default": 2.0,
+          "min": 0.0,
+          "max": 2.0
+        },
+        {
+          "name": "Upper Blend",
+          "type": "float",
+          "description": "Fraction of tree height over which it blends in",
+          "default": 0.2,
+          "min": 0.01,
+          "max": 1.0
+        },
+        {
+          "name": "Ridge Scale",
+          "type": "float",
+          "description": "Fine ridges per coarse pattern unit",
+          "default": 4.5,
+          "min": 0.1,
+          "max": 20.0
+        },
+        {
+          "name": "Ridge Stretch",
+          "type": "float",
+          "description": "Below 1 the fine ridges run longer up the stem",
+          "default": 0.3,
+          "min": 0.05,
+          "max": 4.0
+        },
+        {
+          "name": "Furrow Width",
+          "type": "float",
+          "description": "Width of the fine furrows",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 0.6
+        },
+        {
+          "name": "Ridge Wobble",
+          "type": "float",
+          "description": "How wavy the fine ridges run",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 2.0
+        },
+        {
+          "name": "Ridge Breaks",
+          "type": "float",
+          "description": "Cross cracks that break the ridges into plates",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Algae",
+          "type": "float",
+          "description": "Green algae in the furrows and on the weather side",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Moss",
+          "type": "float",
+          "description": "Moss on upward faces near the ground",
+          "default": 0.4,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Lichen",
+          "type": "float",
+          "description": "Pale lichen patches",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Lenticels",
+          "type": "float",
+          "description": "Dark horizontal lenticels and fissured patches (birch)",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Mesh",
+          "type": "geometry",
+          "description": "Bark mesh"
+        }
+      ]
+    },
+    {
+      "name": "TreeGen \u00b7 Branches",
+      "description": "Grow one level of branches off the curves of a parent level",
+      "inputs": [
+        {
+          "name": "Curves",
+          "type": "geometry",
+          "description": "Tree curves; children grow off those at Parent Level and are added"
+        },
+        {
+          "name": "Parent Level",
+          "type": "int",
+          "description": "Level the new branches grow from (0 = trunk)",
+          "default": 0,
+          "min": 0,
+          "max": 8
+        },
+        {
+          "name": "Seed",
+          "type": "int",
+          "description": "Random seed; the same seed always grows the same tree",
+          "default": 0,
+          "min": -2147483648,
+          "max": 2147483647
+        },
+        {
+          "name": "Density",
+          "type": "float",
+          "description": "Branch sites per metre of parent",
+          "default": 2.0,
+          "min": 0.0,
+          "max": 60.0
+        },
+        {
+          "name": "Whorl",
+          "type": "int",
+          "description": "Branches per site, spread evenly around the parent",
+          "default": 1,
+          "min": 1,
+          "max": 12
+        },
+        {
+          "name": "Probability",
+          "type": "float",
+          "description": "Chance that a site grows",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Start",
+          "type": "float",
+          "description": "Lowest site as a fraction along the parent",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "End",
+          "type": "float",
+          "description": "Highest site as a fraction along the parent",
+          "default": 0.98,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Length",
+          "type": "float",
+          "description": "Branch length as a fraction of the parent's length",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 2.0
+        },
+        {
+          "name": "Length Base",
+          "type": "float",
+          "description": "Length factor at Start",
+          "default": 0.7,
+          "min": 0.0,
+          "max": 2.0
+        },
+        {
+          "name": "Length Peak",
+          "type": "float",
+          "description": "Where along Start..End the longest branches grow",
+          "default": 0.3,
+          "min": 0.001,
+          "max": 0.999
+        },
+        {
+          "name": "Length Tip",
+          "type": "float",
+          "description": "Length factor at End",
+          "default": 0.2,
+          "min": 0.0,
+          "max": 2.0
+        },
+        {
+          "name": "Length Random",
+          "type": "float",
+          "description": "Random shortening per branch",
+          "default": 0.25,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Angle",
+          "type": "float",
+          "description": "Angle from the parent at Start, in degrees",
+          "default": 55.0,
+          "min": 0.0,
+          "max": 180.0
+        },
+        {
+          "name": "Angle Tip",
+          "type": "float",
+          "description": "Angle from the parent at End, in degrees",
+          "default": 35.0,
+          "min": 0.0,
+          "max": 180.0
+        },
+        {
+          "name": "Angle Random",
+          "type": "float",
+          "description": "Random angle change in degrees",
+          "default": 10.0,
+          "min": 0.0,
+          "max": 90.0
+        },
+        {
+          "name": "Phyllotaxis",
+          "type": "float",
+          "description": "Turn between successive sites in degrees (180 = alternate)",
+          "default": 137.5,
+          "min": 0.0,
+          "max": 360.0
+        },
+        {
+          "name": "Spread Random",
+          "type": "float",
+          "description": "Random turn around the parent in degrees",
+          "default": 25.0,
+          "min": 0.0,
+          "max": 180.0
+        },
+        {
+          "name": "Planar",
+          "type": "float",
+          "description": "Pull branches into the parent's horizontal plane (flat sprays)",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Gravity",
+          "type": "float",
+          "description": "Droop of the tip as a fraction of the branch length",
+          "default": 0.1,
+          "min": -1.0,
+          "max": 2.0
+        },
+        {
+          "name": "Upturn",
+          "type": "float",
+          "description": "Lift of the tip as a fraction of the branch length",
+          "default": 0.0,
+          "min": -1.0,
+          "max": 2.0
+        },
+        {
+          "name": "Noise",
+          "type": "float",
+          "description": "Slow wander as a fraction of the branch length",
+          "default": 0.08,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Noise Frequency",
+          "type": "float",
+          "description": "Wander frequency per metre",
+          "default": 1.2,
+          "min": 0.0,
+          "max": 10.0
+        },
+        {
+          "name": "Kink",
+          "type": "float",
+          "description": "Short zigzag as a fraction of the branch length (gnarled wood)",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Radius Ratio",
+          "type": "float",
+          "description": "Base radius as a fraction of the parent's radius there",
+          "default": 0.55,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Tip Ratio",
+          "type": "float",
+          "description": "Tip radius as a fraction of the base radius",
+          "default": 0.15,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Min Radius",
+          "type": "float",
+          "description": "Thinnest base radius in metres",
+          "default": 0.004,
+          "min": 0.0,
+          "max": 0.1
+        },
+        {
+          "name": "Collar",
+          "type": "float",
+          "description": "Swelling where a branch joins its parent, as a fraction of its radius",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 3.0
+        },
+        {
+          "name": "Crown Prune",
+          "type": "float",
+          "description": "How strongly branches are cut back to the crown envelope",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Crown Base",
+          "type": "float",
+          "description": "Bottom of the crown envelope as a fraction of tree height",
+          "default": 0.3,
+          "min": -0.5,
+          "max": 1.5
+        },
+        {
+          "name": "Crown Top",
+          "type": "float",
+          "description": "Top of the crown envelope as a fraction of tree height",
+          "default": 1.05,
+          "min": 0.0,
+          "max": 2.0
+        },
+        {
+          "name": "Crown Width",
+          "type": "float",
+          "description": "Envelope radius as a fraction of tree height",
+          "default": 0.45,
+          "min": 0.01,
+          "max": 2.0
+        },
+        {
+          "name": "Resolution",
+          "type": "int",
+          "description": "Points along each branch",
+          "default": 10,
+          "min": 2,
+          "max": 64
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Curves",
+          "type": "geometry",
+          "description": "The parent curves plus the new level"
+        }
+      ]
+    },
+    {
+      "name": "TreeGen \u00b7 Foliage",
+      "description": "Place shoots along the finest branches and in a cluster at every tip",
+      "inputs": [
+        {
+          "name": "Curves",
+          "type": "geometry",
+          "description": "Tree curves"
+        },
+        {
+          "name": "Spray",
+          "type": "geometry",
+          "description": "Shoot to place (one metre long along +Y)"
+        },
+        {
+          "name": "Min Level",
+          "type": "int",
+          "description": "Lowest branch level that carries shoots",
+          "default": 2,
+          "min": 0,
+          "max": 8
+        },
+        {
+          "name": "Seed",
+          "type": "int",
+          "description": "Random seed; the same seed always grows the same tree",
+          "default": 0,
+          "min": -2147483648,
+          "max": 2147483647
+        },
+        {
+          "name": "Density",
+          "type": "float",
+          "description": "Shoots per metre of branch",
+          "default": 8.0,
+          "min": 0.0,
+          "max": 200.0
+        },
+        {
+          "name": "Start",
+          "type": "float",
+          "description": "Bare part at each branch base",
+          "default": 0.2,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Tip Cluster",
+          "type": "int",
+          "description": "Extra shoots at each branch tip",
+          "default": 3,
+          "min": 0,
+          "max": 32
+        },
+        {
+          "name": "Size",
+          "type": "float",
+          "description": "Shoot length in metres",
+          "default": 0.4,
+          "min": 0.0,
+          "max": 5.0
+        },
+        {
+          "name": "Size Random",
+          "type": "float",
+          "description": "Random size change",
+          "default": 0.25,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Tip Shrink",
+          "type": "float",
+          "description": "Smaller shoots towards branch tips",
+          "default": 0.2,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Angle",
+          "type": "float",
+          "description": "Shoot angle from its branch in degrees",
+          "default": 50.0,
+          "min": 0.0,
+          "max": 180.0
+        },
+        {
+          "name": "Phyllotaxis",
+          "type": "float",
+          "description": "Turn between successive shoots in degrees",
+          "default": 137.5,
+          "min": 0.0,
+          "max": 360.0
+        },
+        {
+          "name": "Up Bias",
+          "type": "float",
+          "description": "Turn shoot faces towards the sky",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Tilt Random",
+          "type": "float",
+          "description": "Random tilt of each shoot",
+          "default": 0.4,
+          "min": 0.0,
+          "max": 2.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Foliage",
+          "type": "geometry",
+          "description": "Shoot instances"
+        }
+      ]
+    },
+    {
+      "name": "TreeGen \u00b7 Leaf Blade",
+      "description": "One leaf (or needle) one metre long along +Y, facing +Z, with UVs",
+      "inputs": [
+        {
+          "name": "Width",
+          "type": "float",
+          "description": "Width as a fraction of the length",
+          "default": 0.5,
+          "min": 0.005,
+          "max": 2.0
+        },
+        {
+          "name": "Widest",
+          "type": "float",
+          "description": "Below 1 the widest point moves towards the base",
+          "default": 0.7,
+          "min": 0.05,
+          "max": 3.0
+        },
+        {
+          "name": "Tip",
+          "type": "float",
+          "description": "Above 1 the ends are pointed, below 1 blunt",
+          "default": 1.0,
+          "min": 0.05,
+          "max": 4.0
+        },
+        {
+          "name": "Lobes",
+          "type": "float",
+          "description": "Number of lobes along each edge (oak)",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 12.0
+        },
+        {
+          "name": "Lobe Depth",
+          "type": "float",
+          "description": "How deep the lobes cut in",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Serration",
+          "type": "float",
+          "description": "Fine teeth along the edge",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 0.5
+        },
+        {
+          "name": "Fold",
+          "type": "float",
+          "description": "V-fold up from the midrib",
+          "default": 0.25,
+          "min": -1.0,
+          "max": 1.0
+        },
+        {
+          "name": "Curl",
+          "type": "float",
+          "description": "Tip curls down (positive) or up",
+          "default": 0.15,
+          "min": -1.0,
+          "max": 1.0
+        },
+        {
+          "name": "Twist",
+          "type": "float",
+          "description": "Twist about the midrib towards the tip, in radians",
+          "default": 0.0,
+          "min": -3.0,
+          "max": 3.0
+        },
+        {
+          "name": "Petiole",
+          "type": "float",
+          "description": "Bare stalk at the base as a fraction of the length",
+          "default": 0.15,
+          "min": 0.0,
+          "max": 0.9
+        },
+        {
+          "name": "Rows",
+          "type": "int",
+          "description": "Vertices along the leaf",
+          "default": 9,
+          "min": 2,
+          "max": 64
+        },
+        {
+          "name": "Columns",
+          "type": "int",
+          "description": "Vertices across the leaf",
+          "default": 5,
+          "min": 2,
+          "max": 16
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Mesh",
+          "type": "geometry",
+          "description": "The leaf mesh with UVMap"
+        }
+      ]
+    },
+    {
+      "name": "TreeGen \u00b7 Leaf Spray",
+      "description": "One leafy shoot one metre long along +Y: leaves along it, a terminal leaf, and the shoot itself, as one mesh",
+      "inputs": [
+        {
+          "name": "Leaf",
+          "type": "geometry",
+          "description": "Leaf mesh (one metre long along +Y)"
+        },
+        {
+          "name": "Seed",
+          "type": "int",
+          "description": "Random seed; the same seed always grows the same tree",
+          "default": 0,
+          "min": -2147483648,
+          "max": 2147483647
+        },
+        {
+          "name": "Count",
+          "type": "int",
+          "description": "Leaves along the shoot",
+          "default": 7,
+          "min": 1,
+          "max": 200
+        },
+        {
+          "name": "Leaf Scale",
+          "type": "float",
+          "description": "Leaf length as a fraction of the shoot length",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 2.0
+        },
+        {
+          "name": "Angle",
+          "type": "float",
+          "description": "Leaf angle from the shoot in degrees",
+          "default": 55.0,
+          "min": 0.0,
+          "max": 180.0
+        },
+        {
+          "name": "Phyllotaxis",
+          "type": "float",
+          "description": "Turn between leaves in degrees (180 = alternate)",
+          "default": 180.0,
+          "min": 0.0,
+          "max": 360.0
+        },
+        {
+          "name": "Up Bias",
+          "type": "float",
+          "description": "Turn leaf faces towards the sky",
+          "default": 0.7,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Droop",
+          "type": "float",
+          "description": "Shoot tip droop as a fraction of its length",
+          "default": 0.15,
+          "min": -1.0,
+          "max": 1.0
+        },
+        {
+          "name": "Start",
+          "type": "float",
+          "description": "Bare part of the shoot at its base",
+          "default": 0.15,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Size Random",
+          "type": "float",
+          "description": "Random leaf size change",
+          "default": 0.2,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Tip Scale",
+          "type": "float",
+          "description": "Size of the terminal leaf",
+          "default": 1.15,
+          "min": 0.0,
+          "max": 3.0
+        },
+        {
+          "name": "Twig Radius",
+          "type": "float",
+          "description": "Shoot radius as a fraction of its length",
+          "default": 0.012,
+          "min": 0.0,
+          "max": 0.2
+        },
+        {
+          "name": "Twig Color",
+          "type": "color",
+          "description": "Shoot colour (linear)",
+          "default": [
+            0.045,
+            0.036,
+            0.026,
+            1.0
+          ]
+        },
+        {
+          "name": "Color A",
+          "type": "color",
+          "description": "Leaf colour, one end of the range (linear)",
+          "default": [
+            0.045,
+            0.095,
+            0.015,
+            1.0
+          ]
+        },
+        {
+          "name": "Color B",
+          "type": "color",
+          "description": "Leaf colour, other end of the range (linear)",
+          "default": [
+            0.09,
+            0.15,
+            0.025,
+            1.0
+          ]
+        },
+        {
+          "name": "Veins",
+          "type": "float",
+          "description": "Strength of the drawn veins (0 for needles)",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0
+        },
+        {
+          "name": "Translucency",
+          "type": "float",
+          "description": "Light passing through the leaf",
+          "default": 0.25,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Roughness",
+          "type": "float",
+          "description": "Leaf surface roughness",
+          "default": 0.55,
+          "min": 0.0,
+          "max": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Spray",
+          "type": "geometry",
+          "description": "The shoot as one mesh"
+        }
+      ]
+    },
+    {
+      "name": "TreeGen \u00b7 Trunk",
+      "description": "Grow a trunk curve: tapered, flared at the foot, leaning and bent by noise",
+      "inputs": [
+        {
+          "name": "Seed",
+          "type": "int",
+          "description": "Random seed; the same seed always grows the same tree",
+          "default": 0,
+          "min": -2147483648,
+          "max": 2147483647
+        },
+        {
+          "name": "Height",
+          "type": "float",
+          "description": "Trunk height in metres before variation",
+          "default": 12.0,
+          "min": 0.5,
+          "max": 80.0
+        },
+        {
+          "name": "Height Variation",
+          "type": "float",
+          "description": "Random height change per seed, as a fraction",
+          "default": 0.12,
+          "min": 0.0,
+          "max": 0.5
+        },
+        {
+          "name": "Radius",
+          "type": "float",
+          "description": "Radius at the foot above the flare, in metres",
+          "default": 0.35,
+          "min": 0.01,
+          "max": 3.0
+        },
+        {
+          "name": "Tip Ratio",
+          "type": "float",
+          "description": "Radius at the top as a fraction of the foot's",
+          "default": 0.1,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Taper Power",
+          "type": "float",
+          "description": "Taper curve: below 1 thins early, above 1 stays thick longer",
+          "default": 0.85,
+          "min": 0.1,
+          "max": 4.0
+        },
+        {
+          "name": "Flare",
+          "type": "float",
+          "description": "Extra radius at the root flare, as a fraction of the radius",
+          "default": 0.7,
+          "min": 0.0,
+          "max": 3.0
+        },
+        {
+          "name": "Flare Height",
+          "type": "float",
+          "description": "Height in metres over which the flare fades",
+          "default": 1.0,
+          "min": 0.05,
+          "max": 5.0
+        },
+        {
+          "name": "Lean",
+          "type": "float",
+          "description": "Lean of the top as a fraction of the height",
+          "default": 0.04,
+          "min": 0.0,
+          "max": 0.5
+        },
+        {
+          "name": "Bend",
+          "type": "float",
+          "description": "Slow sideways wander as a fraction of the height",
+          "default": 0.05,
+          "min": 0.0,
+          "max": 0.5
+        },
+        {
+          "name": "Bend Frequency",
+          "type": "float",
+          "description": "Wander frequency per metre",
+          "default": 0.25,
+          "min": 0.0,
+          "max": 4.0
+        },
+        {
+          "name": "Gnarl",
+          "type": "float",
+          "description": "Short kinks in metres, strongest low on the trunk",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "name": "Resolution",
+          "type": "int",
+          "description": "Points along the trunk curve",
+          "default": 48,
+          "min": 4,
+          "max": 256
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Curves",
+          "type": "geometry",
+          "description": "Trunk curve, level 0"
+        }
+      ]
+    }
+  ]
+}
