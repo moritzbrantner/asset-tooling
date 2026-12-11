@@ -1064,27 +1064,149 @@ def build_chest(part, col, root):
     return {"collisionProxies": [proxy("chest", (-hw - 0.01, 0, -hd - 0.012), (hw + 0.01, h + 0.09, hd + 0.012))]}
 
 
+def hearth_stone_uvs(b):
+    """Sample individual stones from the existing bond texture so mortar follows the geometry."""
+    course, length = K["COURSE"]
+    stone = b.slot("stone")
+    for i, face in enumerate(b.bm.faces):
+        if face.material_index != stone:
+            continue
+        uvs = [loop[b.uv].uv for loop in face.loops]
+        u0, v0 = (min(uv[d] for uv in uvs) for d in (0, 1))
+        u1, v1 = (max(uv[d] for uv in uvs) for d in (0, 1))
+        row = int(rnd("hearth/stone/row", i) / course)
+        column = int(rnd("hearth/stone/column", i) / length)
+        u = (column + 0.5 + 0.5 * (row % 2)) * length
+        v = 1 - (row + 0.5) * course  # Blender UVs are bottom-up.
+        scale = min(1, (length - 0.14) / max(length - 0.14, u1 - u0),
+                    (course - 0.10) / max(course - 0.10, v1 - v0))
+        for uv in uvs:
+            uv.x = u + (uv.x - (u0 + u1) / 2) * scale
+            uv.y = v + (uv.y - (v0 + v1) / 2) * scale
+
+
+def hearth_masonry(b):
+    """Lay the raised hearthstone, segmental arch, battered breast and open chimney."""
+    back, spring = -0.60, 0.62
+    b.block((-0.90, 0, back), (0.90, 0.08, 0.25), "stone", 0.018, "hearth/foundation")
+    for i, (left, right) in enumerate(zip((-0.86, -0.29, 0.32), (-0.29, 0.32, 0.86))):
+        b.block((left + 0.004, 0.08, back), (right - 0.004, 0.16, 0.226), "stone", 0.013, f"hearth/floor{i}")
+    b.box((-0.76, 0.16, back), (0.76, 1.13, -0.51), "stone", "hearth/rear-wall")
+    # The fireback stops short of the front face, leaving a deep, dark recess.
+    b.box((-0.49, 0.16, -0.515), (0.49, 0.97, -0.504), "soot", "hearth/fireback")
+    for side in (-1, 1):
+        x0, x1 = sorted((side * 0.49, side * 0.76))
+        b.box((x0, 0.16, back), (x1, spring, -0.052), "stone", f"hearth/jamb-core{side}")
+        heights = (0.16, 0.29, 0.47, spring) if side < 0 else (0.16, 0.32, 0.49, spring)
+        for row, (lower, upper) in enumerate(zip(heights, heights[1:])):
+            key = f"hearth/jamb{side}/{row}"
+            outer = side * (0.805 - 0.021 * rnd(key))
+            left, right = sorted((side * 0.483, outer))
+            b.block((left, lower + 0.003, -0.37), (right, upper - 0.003, 0.026 + 0.016 * rnd(key, "face")),
+                    "stone", 0.015, key)
+
+    # A recessed spandrel backs the joints between the radial arch stones.
+    angles = [math.pi * i / 9 for i in range(10)]
+    inner = [(0.484 * math.cos(a), spring + 0.312 * math.sin(a)) for a in angles]
+    outline = [(-0.77, spring), (-0.77, 1.10), (0.77, 1.10), (0.77, spring), *inner]
+    b.prism(outline, -0.508, -0.014, "stone", "hearth/spandrel")
+    for i, (start, end) in enumerate(zip(angles, angles[1:])):
+        key = f"hearth/arch{i}"
+        start, end = start + 0.011, end - 0.011
+        # Extra depth and height distinguish the keystone at the crown.
+        outer_rise = 0.455 + 0.011 * rnd(key) + (0.014 if i == 4 else 0)
+        wedge = [(0.495 * math.cos(start), spring + 0.32 * math.sin(start)),
+                 (0.685 * math.cos(start), spring + outer_rise * math.sin(start)),
+                 (0.685 * math.cos(end), spring + outer_rise * math.sin(end)),
+                 (0.495 * math.cos(end), spring + 0.32 * math.sin(end))]
+        b.prism(wedge, -0.07, 0.043 + 0.011 * rnd(key, "face") + (0.015 if i == 4 else 0), "stone", key)
+    b.block((-0.84, 1.086, back), (0.84, 1.13, 0.102), "stone", 0.014, "hearth/mantel")
+
+    # Stagger the breast's courses over a recessed core. The outer beds taper toward the flue.
+    levels = [(1.13, 0.70, -0.080), (1.35, 0.60, -0.128), (1.58, 0.48, -0.188),
+              (1.76, 0.38, -0.236), (1.88, 0.34, -0.270)]
+    for row, ((y0, w0, front0), (y1, w1, front1)) in enumerate(zip(levels, levels[1:])):
+        # Recessed mortar closes the small joints on the front and returns.
+        backing = [(-w0 + 0.009, y0, front0 - 0.014), (w0 - 0.009, y0, front0 - 0.014),
+                   (w1 - 0.009, y1, front1 - 0.014), (-w1 + 0.009, y1, front1 - 0.014)]
+        backing += [(x, y, back) for x, y, _ in backing]
+        b.faces(backing, [[0, 1, 2, 3], [4, 7, 6, 5], [0, 3, 7, 4], [1, 5, 6, 2],
+                          [0, 4, 5, 1], [3, 2, 6, 7]], "stone", f"hearth/breast-core{row}")
+        joints = (-1, -0.53, 0.12, 0.61, 1) if row % 2 == 0 else (-1, -0.31, 0.42, 1)
+        for i, (left, right) in enumerate(zip(joints, joints[1:])):
+            key = f"hearth/breast{row}/{i}"
+            inset = 0.01 * rnd(key)
+            corners = [((left + 0.004) * w0, y0, front0 - inset), ((right - 0.004) * w0, y0, front0 - inset),
+                       ((right - 0.004) * w1, y1 - 0.006, front1 - inset), ((left + 0.004) * w1, y1 - 0.006, front1 - inset)]
+            b.faces(corners, [[0, 1, 2, 3]], "stone", key)
+        for side in (-1, 1):
+            # The side stones break course across the taper and return to the flat wall datum.
+            points = [(side * w0, y0, back), (side * w0, y0, front0),
+                      (side * w1, y1 - 0.006, front1), (side * w1, y1 - 0.006, back)]
+            b.quad(points if side < 0 else points[::-1], "stone", f"hearth/breast-side{row}/{side}")
+
+    for row, y0 in enumerate((1.88, 2.04, 2.20, 2.36)):
+        seam = 0.09 if row % 2 else -0.095
+        b.box((-0.34, y0, back), (0.34, y0 + 0.154, -0.53), "stone", f"hearth/chimney-back{row}")
+        for side in (-1, 1):
+            x0, x1 = sorted((side * 0.18, side * 0.34))
+            b.box((x0, y0, -0.53), (x1, y0 + 0.154, -0.325), "stone", f"hearth/chimney-side{row}/{side}")
+        for i, (left, right) in enumerate(((-0.34, seam - 0.004), (seam + 0.004, 0.34))):
+            b.box((left, y0, -0.325), (right, y0 + 0.154, -0.252 + 0.008 * rnd("hearth/chimney", row, i)),
+                  "stone", f"hearth/chimney-front{row}/{i}")
+    for i, (x0, z0, x1, z1) in enumerate(((-0.38, back, 0.38, -0.525), (-0.38, -0.325, 0.38, -0.229),
+                                          (-0.38, -0.527, -0.174, -0.323), (0.174, -0.527, 0.38, -0.323))):
+        b.block((x0, 2.51, z0), (x1, 2.6, z1), "stone", 0.012, f"hearth/flue-cap{i}")
+
+
+def hearth_ironwork(b):
+    """A back-mounted wrought crane, pot and firedogs around a spent wood fire."""
+    x, z = 0.11, -0.16
+    b.box((x - 0.046, 0.74, -0.51), (x + 0.046, 0.87, -0.48), "iron", "hearth/crane-plate")
+    b.block((x - 0.016, 0.804, -0.49), (x + 0.016, 0.842, z + 0.012), "iron", 0.004, "hearth/crane-arm")
+    rod(b, (x, 0.75, -0.48), (x, 0.818, -0.27), 0.011, 5, "iron", "hearth/crane-brace")
+    rod(b, (x, 0.828, z), (x + 0.018, 0.736, z), 0.011, 5, "iron", "hearth/pot-hook")
+    rod(b, (x + 0.018, 0.736, z), (x + 0.005, 0.716, z), 0.011, 5, "iron", "hearth/hook-tip")
+    placed(b, Matrix.Translation((x, 0.43, z)), lambda: lathe(
+        b, [(0, 0.09), (0.043, 0.141), (0.115, 0.154), (0.164, 0.131), (0.177, 0.135),
+            (0.177, 0.113), (0.064, 0)], 12, "iron", "hearth/cauldron"))
+    angles = [i * math.pi / 8 for i in range(9)]
+    outer = [(x + 0.149 * math.cos(a), 0.592 + 0.143 * math.sin(a)) for a in angles]
+    inner = [(x + 0.131 * math.cos(a), 0.592 + 0.125 * math.sin(a)) for a in reversed(angles)]
+    b.prism(outer + inner, z - 0.007, z + 0.007, "iron", "hearth/bail")
+    for side in (-1, 1):
+        dog = 0.29 * side
+        b.box((dog - 0.016, 0.16, -0.056), (dog + 0.016, 0.33, -0.018), "iron", f"hearth/dog{side}")
+        b.box((dog - 0.016, 0.218, -0.455), (dog + 0.016, 0.25, -0.033), "iron", f"hearth/grate{side}")
+        b.box((dog - 0.016, 0.16, -0.455), (dog + 0.016, 0.23, -0.425), "iron", f"hearth/grate-foot{side}")
+    rod(b, (-0.32, 0.287, -0.28), (0.35, 0.291, -0.31), 0.050, 7, "soot", "hearth/charred-log")
+    rod(b, (-0.33, 0.291, -0.18), (0.33, 0.288, -0.22), 0.044, 7, "timber", "hearth/log", "endgrain")
+    for i in range(7):
+        key = f"hearth/coal{i}"
+        x = -0.26 + 0.075 * i
+        z = -0.22 - 0.15 * rnd(key, "depth")
+        placed(b, Matrix.Translation((x, 0.16, z)), lambda: lathe(
+            b, [(0, 0.028), (0.022 + 0.016 * rnd(key), 0.023), (0.049, 0)], 5,
+            "ember" if i % 2 else "soot", key, jitter=0.25))
+
+
 def build_hearth(part, col, root):
-    """A 1.6 m stone fireplace against a wall at -Z: a raised firebox with logs and embers under a
-    stone hood that narrows to a 2.6 m flue; its ``fire`` point is where a warm light belongs."""
+    """A cottage cooking hearth opening to +Z with a flat back against a wall at -Z."""
     b = K["Builder"](f"settlement.{part}.mesh")
-    hw, d, mouth, hood = 0.8, 0.6, 0.85, 2.6
-    b.block((-hw - 0.1, 0, -d), (hw + 0.1, 0.18, 0.25), "stone", 0.02, "hearth/plinth")
-    for x0, x1 in ((-hw, -hw + 0.28), (hw - 0.28, hw)):
-        b.block((x0, 0.18, -d), (x1, mouth, 0.0), "stone", 0.02, f"hearth/cheek{x0}")
-    b.box((-hw + 0.28, 0.18, -d), (hw - 0.28, mouth, -d + 0.06), "soot", "hearth/back")
-    b.block((-hw - 0.05, mouth, -d), (hw + 0.05, mouth + 0.22, 0.05), "stone", 0.02, "hearth/lintel")
-    b.block((-hw + 0.1, mouth + 0.22, -d), (hw - 0.1, mouth + 0.9, -0.08), "stone", 0.02, "hearth/hood")
-    b.block((-0.35, mouth + 0.9, -d), (0.35, hood, -0.25), "stone", 0.02, "hearth/flue")
-    b.box((-hw + 0.1, mouth + 0.22, -0.11), (hw - 0.1, mouth + 0.28, 0.0), "timber", "hearth/mantel", grain=(1, 0, 0))
-    for k, (x, ry) in enumerate(((-0.12, 0.3), (0.1, -0.25), (0.0, 1.4))):
-        rod(b, (x - 0.22 * math.cos(ry), 0.26 + 0.07 * (k == 2), -0.3 - 0.22 * math.sin(ry)),
-            (x + 0.22 * math.cos(ry), 0.26 + 0.07 * (k == 2), -0.3 + 0.22 * math.sin(ry)), 0.055, 7, "timber", f"hearth/log{k}", "endgrain")
-    b.box((-0.25, 0.18, -0.45), (0.25, 0.22, -0.15), "horn", "hearth/embers")
+    hearth_masonry(b)
+    hearth_stone_uvs(b)
+    hearth_ironwork(b)
     b.finish(col, root)
-    return {"fire": {"position": [0.0, 0.4, -0.3]},
-            "collisionProxies": [proxy("hearth", (-hw - 0.1, 0, -d), (hw + 0.1, mouth + 0.28, 0.25)),
-                                 proxy("flue", (-hw + 0.1, mouth + 0.28, -d), (hw - 0.1, hood, -0.08))]}
+    fire = (0, 0.4, -0.3)
+    for name, position in (("fire", fire), ("flue", (0, 2.6, -0.425))):
+        anchor = bpy.data.objects.new(name, None)
+        col.objects.link(anchor)
+        anchor.parent = root
+        anchor.location = K["to_blender"](position)
+        anchor.empty_display_size = 0.1
+    return {"fire": {"position": list(fire)},
+            "collisionProxies": [proxy("hearth", (-0.9, 0, -0.6), (0.9, 1.13, 0.25)),
+                                 proxy("flue", (-0.7, 1.13, -0.6), (0.7, 2.6, -0.08))]}
 
 
 # ---------------------------------------------------------------- village dressing (Barrowdown, Fenford)

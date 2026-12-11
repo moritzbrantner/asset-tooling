@@ -77,7 +77,7 @@ export const SETTLEMENT_TAR_NAME = "settlement.props.tar";
 export const SETTLEMENT_TRIANGLE_BUDGET: Record<SettlementProp, number> = {
   stall: 1400, cart: 1600, crate: 300, barrel: 500, signpost: 450, "lantern-post": 400, bench: 350,
   fence: 250, planter: 600, firewood: 1200, footbridge: 2400,
-  bed: 650, table: 1450, chair: 750, chest: 250, hearth: 900,
+  bed: 650, table: 1450, chair: 750, chest: 250, hearth: 1800,
   "barrel-group": 900, "crate-stack": 750, "grain-sacks": 650, wheelbarrow: 600, well: 900, fingerpost: 350,
   "hay-bale": 200, haystack: 5700, "chopping-block": 600, "washing-line": 400, "flower-tub": 700, "vegetable-bed": 26000,
   kennel: 400, dresser: 850, settle: 400, rug: 350, "cooking-pot": 800, "jar-shelf": 900, "spinning-wheel": 600,
