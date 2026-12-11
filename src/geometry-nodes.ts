@@ -38,7 +38,15 @@ export const GEOMETRY_NODES_LISTING_SCHEMA = "geometry-nodes-library-v1";
 export const GEOMETRY_NODES_RUN_SCHEMA = "geometry-nodes-run-v1";
 export const GEOMETRY_NODES_RECEIPT_SCHEMA = "geometry-nodes-receipt-v1";
 export const GEOMETRY_NODES_BUNDLE_SCHEMA = "geometry-nodes-run-bundle-v1";
-export const GEOMETRY_SIDECAR_SCHEMA = "geometry-nodes-sidecar-v1";
+/** The sidecar every output is written in: v2 adds each curve's evaluated polyline (asset-tooling#1106). */
+export const GEOMETRY_SIDECAR_SCHEMA = "geometry-nodes-sidecar-v2";
+/** The sidecars an input may carry and parseGeometrySidecar accepts. */
+export const GEOMETRY_SIDECAR_SCHEMAS = ["geometry-nodes-sidecar-v1", GEOMETRY_SIDECAR_SCHEMA] as const;
+/**
+ * The geometry kind a geometry socket takes or gives (asset-tooling#1106): one component (`mesh`, `curve`, `points`
+ * for a point cloud, `instances`) or `any`. Inputs never declare `instances`: an input's instances arrive realized.
+ */
+export const GEOMETRY_KINDS = ["mesh", "curve", "points", "instances", "any"] as const;
 /** The socket types a step can supply: geometry and single values. Anything else is rejected, naming the socket. */
 export const GEOMETRY_NODE_VALUE_TYPES = ["FLOAT", "INT", "BOOLEAN", "VECTOR", "RGBA", "STRING"] as const;
 export const GEOMETRY_NODE_SOCKET_TYPES = ["GEOMETRY", ...GEOMETRY_NODE_VALUE_TYPES] as const;
@@ -56,6 +64,7 @@ export type GeometryNodeSocketType = (typeof GEOMETRY_NODE_SOCKET_TYPES)[number]
 export type GeometryNodeValue = number | boolean | string | number[];
 export type GeometryAttributeType = keyof typeof GEOMETRY_ATTRIBUTE_TYPES;
 export type GeometryCurveType = (typeof GEOMETRY_CURVE_TYPES)[number];
+export type GeometryKind = (typeof GEOMETRY_KINDS)[number];
 export type FileFingerprint = { sha256: string; byteLength: number };
 
 /** One socket of a group's interface, read from Blender. `type` is a GeometryNodeSocketType when `supported`. */
@@ -63,6 +72,8 @@ export interface GeometryNodeSocket {
   name: string;
   identifier: string;
   type: string;
+  /** The reviewed geometry kind of a GEOMETRY socket; null for a value socket (and for an unsupported one). */
+  geometryKind: GeometryKind | null;
   description: string;
   default: GeometryNodeValue | null;
   min: number | null;
@@ -269,6 +280,9 @@ export function normalizeGeometryNodeValues(group: GeometryNodeGroup, request: G
     if (!socket.supported || !(GEOMETRY_NODE_SOCKET_TYPES as readonly string[]).includes(socket.type)) {
       throw new Error(`the group '${group.name}' cannot run: socket '${socket.name}' has unsupported type ${socket.type}`);
     }
+    if (socket.type === "GEOMETRY" && !(GEOMETRY_KINDS as readonly unknown[]).includes(socket.geometryKind)) {
+      throw new Error(`the group '${group.name}' cannot run: geometry socket '${socket.name}' declares no geometry kind`);
+    }
   }
   const inputs = new Map(group.inputs.map((socket) => [socket.name, socket]));
   for (const name of Object.keys(request.values ?? {})) {
@@ -306,12 +320,131 @@ export function geometryNodesCacheKey(identity: GeometryNodesIdentity): string {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Geometry kinds (asset-tooling#1106)
+
+/**
+ * What an input geometry holds, as a group input receives it: its mesh (the GLB's triangles, instances realized), its
+ * point cloud and its curves (from the sidecar). Null where the component is absent or empty.
+ */
+export interface GeometryInputContent {
+  mesh: { triangles: number; instances: number } | null;
+  points: { count: number } | null;
+  curve: { count: number; points: number } | null;
+}
+
+function glbJson(glb: Uint8Array, at: string): Json {
+  const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  if (glb.length < 12 || view.getUint32(0, true) !== 0x46546c67) throw new Error(`${at} is not a GLB`);
+  for (let offset = 12; offset + 8 <= glb.length;) {
+    const length = view.getUint32(offset, true);
+    if (view.getUint32(offset + 4, true) === 0x4e4f534a) {
+      try {
+        return object(JSON.parse(new TextDecoder().decode(glb.subarray(offset + 8, offset + 8 + length))), at);
+      } catch (error) {
+        throw new Error(`${at} has an invalid JSON chunk: ${(error as Error).message}`);
+      }
+    }
+    offset += 8 + length;
+  }
+  throw new Error(`${at} has no JSON chunk`);
+}
+
+/**
+ * The content of an input geometry: the GLB's default scene walked as the interchange reads it (every mesh node, with
+ * EXT_mesh_gpu_instancing instances realized) and the sidecar's point cloud and curves.
+ */
+export function geometryInputContent(glb: Uint8Array, sidecar: GeometrySidecar | null, at = "geometry"): GeometryInputContent {
+  const document = glbJson(glb, at);
+  const list = (key: string) => (Array.isArray(document[key]) ? document[key] as Json[] : []);
+  const accessors = list("accessors"), meshes = list("meshes"), nodes = list("nodes"), scenes = list("scenes");
+  const elements = (index: unknown) => (typeof index === "number" && isObject(accessors[index]) && typeof accessors[index]!.count === "number" ? accessors[index]!.count as number : 0);
+  const trianglesOf = (mesh: Json | undefined) => (Array.isArray(mesh?.primitives) ? mesh.primitives as Json[] : []).reduce((sum, primitive) => {
+    const attributes = isObject(primitive.attributes) ? primitive.attributes : {};
+    return sum + Math.floor((primitive.indices === undefined ? elements(attributes.POSITION) : elements(primitive.indices)) / 3);
+  }, 0);
+  let triangles = 0, instances = 0;
+  const seen = new Set<number>();
+  const visit = (index: unknown) => {
+    if (typeof index !== "number" || seen.has(index) || !isObject(nodes[index])) return;
+    seen.add(index);
+    const node = nodes[index]!;
+    if (typeof node.mesh === "number") {
+      const instancing = isObject(node.extensions) && isObject(node.extensions.EXT_mesh_gpu_instancing) ? node.extensions.EXT_mesh_gpu_instancing : null;
+      let copies = 1;
+      if (instancing) {
+        const attributes = isObject(instancing.attributes) ? instancing.attributes : {};
+        copies = elements(["TRANSLATION", "ROTATION", "SCALE"].map((name) => attributes[name]).find((accessor) => accessor !== undefined));
+        instances += copies;
+      }
+      triangles += trianglesOf(meshes[node.mesh]) * copies;
+    }
+    for (const child of Array.isArray(node.children) ? node.children : []) visit(child);
+  };
+  const scene = scenes[typeof document.scene === "number" ? document.scene : 0];
+  for (const root of Array.isArray(scene?.nodes) ? scene.nodes : []) visit(root);
+  return {
+    mesh: triangles > 0 ? { triangles, instances } : null,
+    points: sidecar?.pointCloud && sidecar.pointCloud.count > 0 ? { count: sidecar.pointCloud.count } : null,
+    curve: sidecar?.curves && sidecar.curves.count > 0 ? { count: sidecar.curves.count, points: sidecar.curves.pointCount } : null,
+  };
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** What an input holds, in words: `a mesh (12 triangles)`, `curves (2 curves, 9 points)`, `empty geometry`. */
+export function describeGeometryInputContent(content: GeometryInputContent): string {
+  const parts = [
+    content.mesh && `a mesh (${plural(content.mesh.triangles, "triangle")}${content.mesh.instances ? `, from ${plural(content.mesh.instances, "instance")} realized` : ""})`,
+    content.points && `a point cloud (${plural(content.points.count, "point")})`,
+    content.curve && `curves (${plural(content.curve.count, "curve")}, ${plural(content.curve.points, "point")})`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" and ") : "empty geometry";
+}
+
+/**
+ * Reject an input whose content is not its socket's kind. A typed socket takes geometry whose only component is its
+ * kind; empty geometry (like an omitted input) is accepted, and so is a mesh made of realized instances for `mesh`.
+ * `any` takes everything, mixed content included.
+ */
+export function checkGeometryInputKind(group: string, socket: Pick<GeometryNodeSocket, "name" | "geometryKind">, content: GeometryInputContent) {
+  const kind = socket.geometryKind;
+  if (!(GEOMETRY_KINDS as readonly unknown[]).includes(kind)) throw new Error(`${group}: geometry '${socket.name}' declares no geometry kind`);
+  if (kind === "any") return;
+  const foreign = (["mesh", "points", "curve"] as const).filter((component) => content[component] !== null && component !== kind);
+  if (foreign.length === 0) return;
+  throw new Error(`${group}: geometry '${socket.name}' expects ${kind} geometry, but received ${describeGeometryInputContent(content)}`);
+}
+
+/**
+ * Reject an output whose content is not its socket's declared kind (the producer's guarantee to the next step), before
+ * anything is written. Empty output is accepted.
+ */
+export function checkGeometryOutputKind(group: string, socket: Pick<GeometryNodeSocket, "name" | "geometryKind">, sidecar: GeometrySidecar) {
+  const kind = socket.geometryKind;
+  if (kind === "any") return;
+  const components = { mesh: sidecar.mesh, instances: sidecar.instances, points: sidecar.pointCloud, curve: sidecar.curves };
+  const foreign = Object.entries(components).filter(([component, value]) => value !== null && component !== kind).map(([component]) => component);
+  if (foreign.length) throw new Error(`${group}: output '${socket.name}' declares ${kind} geometry but holds ${foreign.join(" and ")}`);
+}
+
+/**
+ * Whether an output of kind `output` may feed an input of kind `input`, judged from the listing alone (port typing):
+ * equal kinds, an `any` input, instances into a mesh input (an input realizes them), and an `any` output (its content
+ * is checked when the step runs).
+ */
+export function geometryKindAccepts(input: GeometryKind, output: GeometryKind): boolean {
+  return input === "any" || output === "any" || input === output || (input === "mesh" && output === "instances");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Sidecar
 
 export interface GeometrySidecarAttribute { name: string; domain: string; type: GeometryAttributeType; data: Array<number | boolean> }
 export interface GeometrySidecarAttributeInfo { name: string; semantic: string; domain: string; type: GeometryAttributeType }
+/** Every curve's polyline as Blender evaluates it (v2): curve i owns evaluated points offsets[i] … offsets[i + 1] − 1. */
+export interface GeometryEvaluatedCurves { pointCount: number; offsets: number[]; positions: number[] }
 export interface GeometrySidecar {
-  schema: typeof GEOMETRY_SIDECAR_SCHEMA;
+  schema: (typeof GEOMETRY_SIDECAR_SCHEMAS)[number];
   socket: string;
   frame: "gltf";
   glb: FileFingerprint;
@@ -321,6 +454,8 @@ export interface GeometrySidecar {
   curves: {
     count: number; pointCount: number; offsets: number[]; types: GeometryCurveType[]; cyclic: boolean[];
     resolution: number[]; positions: number[]; pointAttributes: GeometrySidecarAttribute[]; curveAttributes: GeometrySidecarAttribute[];
+    /** Present in v2, absent in v1. */
+    evaluated?: GeometryEvaluatedCurves;
   } | null;
 }
 
@@ -371,14 +506,26 @@ function attributeData(value: unknown, domain: string, elements: number, at: str
   });
 }
 
-/** Validate a sidecar (geometry-nodes-sidecar-v1, schemas/geometry-nodes-sidecar-v1.schema.json) and its topology. */
+function offsetsOf(value: unknown, curves: number, total: number, strict: boolean, at: string): number[] {
+  const offsets = numbers(value, curves + 1, at);
+  if (offsets[0] !== 0 || offsets[curves] !== total || offsets.some((v, i) => !Number.isSafeInteger(v) || (i > 0 && (strict ? v <= offsets[i - 1]! : v < offsets[i - 1]!)))) {
+    throw new Error(strict ? `${at} must rise strictly from 0 to pointCount: every curve has at least one point` : `${at} must rise from 0 to pointCount`);
+  }
+  return offsets;
+}
+
+/**
+ * Validate a sidecar and its topology: geometry-nodes-sidecar-v2 (schemas/geometry-nodes-sidecar-v2.schema.json), which
+ * every output is written in, or v1, which an input may still carry. v2's curves carry `evaluated`; v1's do not.
+ */
 export function parseGeometrySidecar(value: unknown, at = "sidecar"): GeometrySidecar {
   const sidecar = object(value, at);
   keys(sidecar, ["schema", "socket", "frame", "glb", "mesh", "instances", "pointCloud", "curves"], [], at);
-  if (sidecar.schema !== GEOMETRY_SIDECAR_SCHEMA) throw new Error(`${at}.schema must be ${GEOMETRY_SIDECAR_SCHEMA}`);
+  if (!(GEOMETRY_SIDECAR_SCHEMAS as readonly unknown[]).includes(sidecar.schema)) throw new Error(`${at}.schema must be ${GEOMETRY_SIDECAR_SCHEMAS.join(" or ")}`);
+  const schema = sidecar.schema as GeometrySidecar["schema"];
   if (sidecar.frame !== "gltf") throw new Error(`${at}.frame must be gltf`);
   const result: GeometrySidecar = {
-    schema: GEOMETRY_SIDECAR_SCHEMA, socket: string(sidecar.socket, `${at}.socket`), frame: "gltf",
+    schema, socket: string(sidecar.socket, `${at}.socket`), frame: "gltf",
     glb: fingerprint(sidecar.glb, `${at}.glb`), mesh: null, instances: null, pointCloud: null, curves: null,
   };
   if (sidecar.mesh !== null) {
@@ -417,13 +564,11 @@ export function parseGeometrySidecar(value: unknown, at = "sidecar"): GeometrySi
   if (sidecar.curves !== null) {
     const where = `${at}.curves`;
     const curves = object(sidecar.curves, where);
-    keys(curves, ["count", "pointCount", "offsets", "types", "cyclic", "resolution", "positions", "pointAttributes", "curveAttributes"], [], where);
+    const fields = ["count", "pointCount", "offsets", "types", "cyclic", "resolution", "positions", "pointAttributes", "curveAttributes"];
+    keys(curves, schema === GEOMETRY_SIDECAR_SCHEMA ? [...fields, "evaluated"] : fields, [], where);
     const curveCount = count(curves.count, `${where}.count`);
     const pointCount = count(curves.pointCount, `${where}.pointCount`);
-    const offsets = numbers(curves.offsets, curveCount + 1, `${where}.offsets`);
-    if (offsets[0] !== 0 || offsets[curveCount] !== pointCount || offsets.some((v, i) => !Number.isSafeInteger(v) || (i > 0 && v <= offsets[i - 1]!))) {
-      throw new Error(`${where}.offsets must rise strictly from 0 to pointCount: every curve has at least one point`);
-    }
+    const offsets = offsetsOf(curves.offsets, curveCount, pointCount, true, `${where}.offsets`);
     const types = curves.types;
     if (!Array.isArray(types) || types.length !== curveCount || !types.every((t) => (GEOMETRY_CURVE_TYPES as readonly unknown[]).includes(t))) {
       throw new Error(`${where}.types must name ${curveCount} curve types (${GEOMETRY_CURVE_TYPES.join(", ")})`);
@@ -438,6 +583,16 @@ export function parseGeometrySidecar(value: unknown, at = "sidecar"): GeometrySi
       pointAttributes: attributeData(curves.pointAttributes, "POINT", pointCount, `${where}.pointAttributes`),
       curveAttributes: attributeData(curves.curveAttributes, "CURVE", curveCount, `${where}.curveAttributes`),
     };
+    if (schema === GEOMETRY_SIDECAR_SCHEMA) {
+      const evaluated = object(curves.evaluated, `${where}.evaluated`);
+      keys(evaluated, ["pointCount", "offsets", "positions"], [], `${where}.evaluated`);
+      const evaluatedCount = count(evaluated.pointCount, `${where}.evaluated.pointCount`);
+      result.curves.evaluated = {
+        pointCount: evaluatedCount,
+        offsets: offsetsOf(evaluated.offsets, curveCount, evaluatedCount, false, `${where}.evaluated.offsets`),
+        positions: numbers(evaluated.positions, evaluatedCount * 3, `${where}.evaluated.positions`),
+      };
+    }
   }
   return result;
 }
@@ -517,10 +672,10 @@ function parseListing(value: unknown, library: Source): GeometryNodeLibraryListi
 }
 
 /**
- * Every group of the reviewed library with its interface as Blender reports it: socket name, identifier, type,
- * default, limits, subtype and description, and whether the group can run (`diagnostics` name each unsupported
- * socket). Cached by the library digest (with the runner's and the Blender version) in this process and in the
- * generation cache.
+ * Every group of the reviewed library with its interface as Blender reports it: socket name, identifier, type, the
+ * reviewed geometry kind of a geometry socket (`geometryKind`, asset-tooling#1106), default, limits, subtype and
+ * description, and whether the group can run (`diagnostics` name each unsupported socket). Cached by the library digest
+ * (with the runner's and the Blender version) in this process and in the generation cache.
  */
 export async function listGeometryNodeGroups(options: GeometryNodesOptions & { blenderVersion?: string } = {}): Promise<GeometryNodeLibraryListing> {
   const sources = await geometryNodesSources();
@@ -575,7 +730,7 @@ async function readGeometry(socket: string, files: GeometryInput, base: string |
   const glb = new Uint8Array(await readFile(resolve(files.glb)));
   if (glb.length < 12 || new TextDecoder().decode(glb.subarray(0, 4)) !== "glTF") throw new Error(`geometry '${socket}': ${files.glb} is not a GLB`);
   const glbPrint = { sha256: sha256Bytes(glb), byteLength: glb.length };
-  if (files.sidecar === undefined) return { glb, glbPrint, sidecar: null, sidecarPrint: null };
+  if (files.sidecar === undefined) return { glb, glbPrint, sidecar: null, sidecarPrint: null, parsed: null };
   const sidecar = new Uint8Array(await readFile(resolve(files.sidecar)));
   let parsed: GeometrySidecar;
   try {
@@ -586,7 +741,7 @@ async function readGeometry(socket: string, files: GeometryInput, base: string |
   if (parsed.glb.sha256 !== glbPrint.sha256 || parsed.glb.byteLength !== glbPrint.byteLength) {
     throw new Error(`geometry '${socket}': the sidecar ${files.sidecar} belongs to another GLB (its SHA-256 differs from ${files.glb})`);
   }
-  return { glb, glbPrint, sidecar, sidecarPrint: { sha256: sha256Bytes(sidecar), byteLength: sidecar.length } };
+  return { glb, glbPrint, sidecar, sidecarPrint: { sha256: sha256Bytes(sidecar), byteLength: sidecar.length }, parsed };
 }
 
 function parseBundle(value: unknown, group: GeometryNodeGroup) {
@@ -638,6 +793,9 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
     const given = parsed.geometry?.[socket];
     if (given === undefined || given === null) { identityGeometry[socket] = null; continue; }
     const read = await readGeometry(socket, given, options.baseDirectory);
+    // The input's content must be its socket's kind (asset-tooling#1106): rejected here, before Blender runs.
+    checkGeometryInputKind(group.name, group.inputs.find((candidate) => candidate.name === socket)!,
+      geometryInputContent(read.glb, read.parsed, `geometry '${socket}': ${given.glb}`));
     identityGeometry[socket] = { glb: read.glbPrint, sidecar: read.sidecarPrint };
     files[`geometry/${index}.glb`] = read.glb;
     inputs[`geometry.${index}.glb`] = { path: `geometry/${index}.glb`, sha256: read.glbPrint.sha256 };
@@ -674,12 +832,18 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   const used = new Set<string>();
   const written: GeometryNodesRunResult["outputs"] = {};
   const receiptOutputs: Record<string, unknown> = {};
-  for (const output of outputs) {
+  // Every output is checked before any file is written: a malformed or wrongly-kinded output writes nothing.
+  const checked = outputs.map((output) => {
     const base = slug(output.socket);
     if (used.has(base)) throw new Error(`two outputs of '${group.name}' write ${base}.glb`);
     used.add(base);
     const sidecar = parseGeometrySidecar(JSON.parse(new TextDecoder().decode(output.sidecar)), `output '${output.socket}' sidecar`);
+    if (sidecar.schema !== GEOMETRY_SIDECAR_SCHEMA) throw new Error(`output '${output.socket}': its sidecar is not ${GEOMETRY_SIDECAR_SCHEMA}`);
     if (sidecar.glb.sha256 !== sha256Bytes(output.glb) || sidecar.socket !== output.socket) throw new Error(`output '${output.socket}': its sidecar does not pin its GLB`);
+    checkGeometryOutputKind(group.name, group.outputs.find((socket) => socket.name === output.socket)!, sidecar);
+    return { output, base, sidecar };
+  });
+  for (const { output, base, sidecar } of checked) {
     const summary: GeometryOutputSummary = {
       mesh: sidecar.mesh && { points: sidecar.mesh.points, faces: sidecar.mesh.faces, triangles: sidecar.mesh.triangles },
       instances: sidecar.instances && { count: sidecar.instances.count },

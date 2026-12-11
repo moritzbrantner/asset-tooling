@@ -13,6 +13,7 @@ Group rules, checked by test/blender/recipes/geometry-nodes.test.ts:
 - every group has a description, and every interface socket a unique name and a description;
 - inputs are geometry or single values of the supported socket types (float, integer, boolean, vector, colour,
   string); outputs are geometry;
+- every geometry socket declares the geometry kind it takes or gives in GEOMETRY_KINDS below (asset-tooling#1106);
 - no group reads files, objects, collections, images, the scene frame or the network.
 """
 
@@ -27,9 +28,28 @@ LIBRARY_VERSION = 1
 SCATTER_ON_SURFACE = "Scatter on Surface"
 CURVE_TO_MESH = "Curve to Mesh"
 BOOLEAN_CUT = "Boolean Cut"
-GROUPS = (SCATTER_ON_SURFACE, CURVE_TO_MESH, BOOLEAN_CUT)
+SPIRAL = "Spiral"
+POINTS_TO_CURVE = "Points to Curve"
+INSTANCE_ON_POINTS = "Instance on Points"
+GROUPS = (SCATTER_ON_SURFACE, CURVE_TO_MESH, BOOLEAN_CUT, SPIRAL, POINTS_TO_CURVE, INSTANCE_ON_POINTS)
 
 INT_MAX = 2147483647
+
+# The geometry kind every geometry socket takes (inputs) or gives (outputs), reviewed here because a Blender geometry
+# socket carries any component. `mesh`, `curve`, `points` (a point cloud) and `instances` name one component; `any`
+# takes or gives every component. An input never declares `instances`: instances in an input GLB arrive realized as a
+# mesh. The runner (geometry_nodes.py) checks this table against the interface Blender reads from each group: a
+# geometry socket without a kind, a kind for a socket that does not exist or is not geometry, or an unknown kind makes
+# the group unsupported. runGeometryNodeGroup rejects an input whose content is not its socket's kind before Blender
+# runs, and an output that is not its socket's kind before anything is written (docs/geometry-nodes.md).
+GEOMETRY_KINDS = {
+    SCATTER_ON_SURFACE: {"inputs": {"Surface": "mesh", "Instance": "mesh"}, "outputs": {"Points": "points", "Instances": "instances"}},
+    CURVE_TO_MESH: {"inputs": {"Curve": "curve"}, "outputs": {"Mesh": "mesh"}},
+    BOOLEAN_CUT: {"inputs": {"Mesh": "mesh", "Cutter": "mesh"}, "outputs": {"Mesh": "mesh"}},
+    SPIRAL: {"inputs": {}, "outputs": {"Curve": "curve"}},
+    POINTS_TO_CURVE: {"inputs": {"Points": "points"}, "outputs": {"Curve": "curve"}},
+    INSTANCE_ON_POINTS: {"inputs": {"Points": "points", "Instance": "mesh"}, "outputs": {"Instances": "instances", "Mesh": "mesh"}},
+}
 
 
 def _socket(tree, name, in_out, socket_type, description, default=None, minimum=None, maximum=None, subtype=None):
@@ -223,9 +243,130 @@ def build_boolean_cut():
     return tree
 
 
+def build_spiral():
+    tree = _tree(
+        SPIRAL,
+        "A spiral curve around the vertical axis: one poly curve turning counter-clockwise seen from above, its radius "
+        "running linearly from Start Radius to End Radius while it rises by Height. Equal radii give a helix, zero "
+        "Height a flat spiral. It has floor(Resolution × Turns) + 1 points.",
+    )
+    _socket(tree, "Start Radius", "INPUT", "NodeSocketFloat", "Distance from the axis at the start, in metres.", 1.0, 0.0, 1000.0, "DISTANCE")
+    _socket(tree, "End Radius", "INPUT", "NodeSocketFloat", "Distance from the axis at the end, in metres.", 1.0, 0.0, 1000.0, "DISTANCE")
+    _socket(tree, "Turns", "INPUT", "NodeSocketFloat", "Turns around the axis (fractions allowed).", 2.0, 0.01, 100.0)
+    _socket(tree, "Height", "INPUT", "NodeSocketFloat", "Rise along the axis over all turns, in metres.", 1.0, -1000.0, 1000.0, "DISTANCE")
+    _socket(tree, "Resolution", "INPUT", "NodeSocketInt", "Points per turn.", 32, 3, 256)
+    _socket(tree, "Curve", "OUTPUT", "NodeSocketGeometry", "The spiral (one poly curve).")
+
+    group_in = _node(tree, "NodeGroupInput", (-500, 0))
+    group_out = _node(tree, "NodeGroupOutput", (300, 0))
+    spiral = _node(tree, "GeometryNodeCurveSpiral", (-100, 0))
+    # Blender's spiral turns clockwise seen from above unless reversed; the library's turns counter-clockwise (the
+    # right-hand rule around +Z), so the angle grows with the point index.
+    spiral.inputs["Reverse"].default_value = True
+    _link(tree, group_in.outputs["Resolution"], spiral.inputs["Resolution"])
+    _link(tree, group_in.outputs["Turns"], spiral.inputs["Rotations"])
+    _link(tree, group_in.outputs["Start Radius"], spiral.inputs["Start Radius"])
+    _link(tree, group_in.outputs["End Radius"], spiral.inputs["End Radius"])
+    _link(tree, group_in.outputs["Height"], spiral.inputs["Height"])
+    _link(tree, spiral.outputs["Curve"], group_out.inputs["Curve"])
+    return tree
+
+
+def build_points_to_curve():
+    tree = _tree(
+        POINTS_TO_CURVE,
+        "Connect a point cloud's points, in point order, into one curve. A poly curve runs through every point; a "
+        "smooth curve is a cubic NURBS with the points as its control points, so it starts and ends on the first and "
+        "last point and passes near the others. Point attributes travel onto the curve's points.",
+    )
+    _socket(tree, "Points", "INPUT", "NodeSocketGeometry", "The point cloud whose points become the curve's points.")
+    _socket(tree, "Cyclic", "INPUT", "NodeSocketBool", "Close the curve from the last point back to the first.", False)
+    _socket(tree, "Smooth", "INPUT", "NodeSocketBool", "A cubic NURBS with endpoint knots instead of a poly curve.", False)
+    _socket(tree, "Resolution", "INPUT", "NodeSocketInt", "Evaluated points per segment of a smooth curve.", 12, 1, 256)
+    _socket(tree, "Curve", "OUTPUT", "NodeSocketGeometry", "The curve (one poly or NURBS curve).")
+
+    group_in = _node(tree, "NodeGroupInput", (-900, 0))
+    group_out = _node(tree, "NodeGroupOutput", (700, 0))
+    index = _node(tree, "GeometryNodeInputIndex", (-900, -200))
+    join = _node(tree, "GeometryNodePointsToCurves", (-650, 0))
+    _link(tree, group_in.outputs["Points"], join.inputs["Points"])
+    # Points to Curves orders each curve's points by weight: the point index keeps the cloud's order.
+    _link(tree, index.outputs["Index"], join.inputs["Weight"])
+
+    cyclic = _node(tree, "GeometryNodeSetSplineCyclic", (-450, 0))
+    _link(tree, join.outputs["Curves"], cyclic.inputs["Geometry"])
+    _link(tree, group_in.outputs["Cyclic"], cyclic.inputs["Cyclic"])
+
+    nurbs = _node(tree, "GeometryNodeCurveSplineType", (-250, -150), spline_type="NURBS")
+    _link(tree, cyclic.outputs["Geometry"], nurbs.inputs["Curve"])
+    # Order 4 is Set Spline Type's default for NURBS; endpoint knots (knots_mode 1) clamp the curve to its ends.
+    order = _node(tree, "GeometryNodeStoreNamedAttribute", (-50, -150), label="nurbs_order", data_type="INT8", domain="CURVE")
+    order.inputs["Name"].default_value = "nurbs_order"
+    order.inputs["Value"].default_value = 4
+    _link(tree, nurbs.outputs["Curve"], order.inputs["Geometry"])
+    knots = _node(tree, "GeometryNodeStoreNamedAttribute", (150, -150), label="knots_mode", data_type="INT8", domain="CURVE")
+    knots.inputs["Name"].default_value = "knots_mode"
+    knots.inputs["Value"].default_value = 1
+    _link(tree, order.outputs["Geometry"], knots.inputs["Geometry"])
+
+    smooth = _node(tree, "GeometryNodeSwitch", (350, 0), label="Smooth", input_type="GEOMETRY")
+    _link(tree, group_in.outputs["Smooth"], smooth.inputs["Switch"])
+    _link(tree, cyclic.outputs["Geometry"], smooth.inputs["False"])
+    _link(tree, knots.outputs["Geometry"], smooth.inputs["True"])
+    resolution = _node(tree, "GeometryNodeSetSplineResolution", (550, 0))
+    _link(tree, smooth.outputs["Output"], resolution.inputs["Geometry"])
+    _link(tree, group_in.outputs["Resolution"], resolution.inputs["Resolution"])
+    _link(tree, resolution.outputs["Geometry"], group_out.inputs["Curve"])
+    return tree
+
+
+def build_instance_on_points():
+    tree = _tree(
+        INSTANCE_ON_POINTS,
+        "Place the Instance mesh on every point of a point cloud, in point order, uniformly scaled and, when asked, "
+        "with its +Z along each point's `surface_normal` (as Scatter on Surface writes it). Instances keeps them as "
+        "instances; Mesh realizes them into one mesh.",
+    )
+    _socket(tree, "Points", "INPUT", "NodeSocketGeometry", "The point cloud whose points receive an instance each.")
+    _socket(tree, "Instance", "INPUT", "NodeSocketGeometry", "The mesh placed on every point.")
+    _socket(tree, "Scale", "INPUT", "NodeSocketFloat", "Uniform scale of every instance.", 1.0, 0.0, 1000.0)
+    _socket(tree, "Align to Normal", "INPUT", "NodeSocketBool", "Rotate each instance so its +Z follows the point's `surface_normal`; points without one stay upright.", False)
+    _socket(tree, "Instances", "OUTPUT", "NodeSocketGeometry", "The Instance on every point (instances).")
+    _socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The same instances realized into one mesh.")
+
+    group_in = _node(tree, "NodeGroupInput", (-900, 0))
+    group_out = _node(tree, "NodeGroupOutput", (500, 0))
+    normal = _node(tree, "GeometryNodeInputNamedAttribute", (-900, -250), label="surface_normal", data_type="FLOAT_VECTOR")
+    normal.inputs["Name"].default_value = "surface_normal"
+    aligned = _node(tree, "FunctionNodeAlignRotationToVector", (-650, -250), axis="Z", pivot_axis="AUTO")
+    _link(tree, normal.outputs["Attribute"], aligned.inputs["Vector"])
+    rotation = _node(tree, "GeometryNodeSwitch", (-400, -250), label="Rotation", input_type="ROTATION")
+    _link(tree, group_in.outputs["Align to Normal"], rotation.inputs["Switch"])
+    _link(tree, aligned.outputs["Rotation"], rotation.inputs["True"])
+
+    scale = _node(tree, "ShaderNodeCombineXYZ", (-400, -450), label="Uniform scale")
+    for axis in ("X", "Y", "Z"):
+        _link(tree, group_in.outputs["Scale"], scale.inputs[axis])
+
+    instance = _node(tree, "GeometryNodeInstanceOnPoints", (-100, 0))
+    _link(tree, group_in.outputs["Points"], instance.inputs["Points"])
+    _link(tree, group_in.outputs["Instance"], instance.inputs["Instance"])
+    _link(tree, rotation.outputs["Output"], instance.inputs["Rotation"])
+    _link(tree, scale.outputs["Vector"], instance.inputs["Scale"])
+    _link(tree, instance.outputs["Instances"], group_out.inputs["Instances"])
+
+    realize = _node(tree, "GeometryNodeRealizeInstances", (200, -150))
+    _link(tree, instance.outputs["Instances"], realize.inputs["Geometry"])
+    _link(tree, realize.outputs["Geometry"], group_out.inputs["Mesh"])
+    return tree
+
+
 def build_library():
     """Add every library group to the current session; returns them by name, in GROUPS order."""
-    trees = {tree.name: tree for tree in (build_scatter_on_surface(), build_curve_to_mesh(), build_boolean_cut())}
+    trees = {tree.name: tree for tree in (
+        build_scatter_on_surface(), build_curve_to_mesh(), build_boolean_cut(), build_spiral(), build_points_to_curve(),
+        build_instance_on_points(),
+    )}
     if tuple(trees) != GROUPS:
         raise RuntimeError(f"the library built {tuple(trees)}, expected {GROUPS}")
     return trees
