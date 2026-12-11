@@ -16,13 +16,15 @@ import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBu
 import { verifyAsset } from "../../../src/core.js";
 import { sha256Bytes } from "../../../src/hash.js";
 import {
-  SETTLEMENT_CLIPS, SETTLEMENT_DESCRIPTOR_ATTACHMENT, SETTLEMENT_DESCRIPTOR_SCHEMA, SETTLEMENT_FAMILY, SETTLEMENT_PROPS, SETTLEMENT_RELEASE, SETTLEMENT_TRIANGLE_BUDGET,
+  SETTLEMENT_CLIPS, SETTLEMENT_DESCRIPTOR_ATTACHMENT, SETTLEMENT_DESCRIPTOR_SCHEMA, SETTLEMENT_FAMILY, SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA, SETTLEMENT_PROPS, SETTLEMENT_RELEASE, SETTLEMENT_TRIANGLE_BUDGET,
   buildSelectedSettlementProp, buildSettlementProps, createSettlementAssetSpec, settlementKey,
 } from "../../../scripts/build-settlement-props.ts";
 
 type Box = { min: number[]; max: number[] };
 const overlaps = (a: Box, b: Box, epsilon = 1e-6) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - epsilon && b.min[k]! < a.max[k]! - epsilon);
 const schemaUrl = new URL("../../../schemas/settlement-props-descriptor-v1.schema.json", import.meta.url);
+const v1Schema = JSON.parse(await readFile(schemaUrl, "utf8"));
+const v2Schema = JSON.parse(await readFile(new URL("../../../schemas/settlement-props-descriptor-v2.schema.json", import.meta.url), "utf8"));
 
 function selectedCli(...args: string[]) {
   return Bun.spawnSync([process.execPath, "scripts/build-settlement-props.ts", ...args], {
@@ -82,6 +84,53 @@ test("the settlement-props-descriptor-v1 schema names the descriptor and its key
   assert.ok(conforms(schema, { schema: SETTLEMENT_DESCRIPTOR_SCHEMA }, schema).length > 0, "an incomplete descriptor is rejected");
 });
 
+test("settlement-props-descriptor-v2 adds only the furniture table's top to the unchanged v1 contract", () => {
+  assert.equal(SETTLEMENT_DESCRIPTOR_SCHEMA, "settlement-props-descriptor-v1", "the rolling release keeps the published v1 descriptor");
+  assert.equal(v1Schema.properties.schema.const, SETTLEMENT_DESCRIPTOR_SCHEMA);
+  assert.equal(v1Schema.$defs.asset.properties.top, undefined, "v1 stays as published");
+  assert.equal(v2Schema.properties.schema.const, SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA);
+  assert.equal(v2Schema.$id, v1Schema.$id.replace("-v1.", "-v2."));
+
+  // Apart from its identity, prose and the new optional `top`, v2 is v1.
+  const withoutProse = (value: any): any => Array.isArray(value) ? value.map(withoutProse) : value && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => !["$id", "title", "description"].includes(key)).map(([key, child]) => [key, withoutProse(child)]))
+    : value;
+  const v2AsV1 = withoutProse(v2Schema);
+  assert.deepEqual(v2AsV1.$defs.asset.properties.top, {
+    type: "object", additionalProperties: false, required: ["height", "width", "depth"],
+    properties: { height: { type: "number" }, width: { type: "number" }, depth: { type: "number" } },
+  });
+  assert.ok(!v2AsV1.$defs.asset.required.includes("top"), "top is optional");
+  delete v2AsV1.$defs.asset.properties.top;
+  v2AsV1.properties.schema.const = SETTLEMENT_DESCRIPTOR_SCHEMA;
+  assert.deepEqual(v2AsV1, withoutProse(v1Schema));
+
+  const proxy = { name: "table", tag: "solid", center: [0, 0.38, 0], size: [1.4, 0.76, 0.8] };
+  const entry = {
+    key: "settlement.props.table", role: "table", family: "dressing", parentName: "settlement.table", triangles: 420,
+    footprint: { width: 1.4, depth: 0.8, height: 0.76 }, bounds: { min: [-0.7, 0, -0.4], max: [0.7, 0.76, 0.4] }, collisionProxies: [proxy],
+  };
+  const top = { height: 0.76, width: 1.4, depth: 0.8 };
+  const asset = (schema: any, value: unknown) => conforms(schema.$defs.asset, value, schema);
+  assert.deepEqual(asset(v1Schema, entry), []);
+  assert.deepEqual(asset(v2Schema, entry), [], "a v1 entry is a v2 entry");
+  assert.deepEqual(asset(v2Schema, { ...entry, top }), []);
+  assert.deepEqual(asset(v1Schema, { ...entry, top }), ["$.top is not allowed"]);
+  assert.deepEqual(asset(v2Schema, { ...entry, top: { height: 0.76, width: 1.4 } }), ["$.top.depth is missing"]);
+  assert.deepEqual(asset(v2Schema, { ...entry, top: { ...top, thickness: 0.05 } }), ["$.top.thickness is not allowed"]);
+
+  const document = (schema: string, assets: unknown[]) => ({
+    schema, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "footprint-base-center", assets,
+    compositions: { square: { footprint: { width: 12, depth: 9 }, walkway: { min: [-1, 0, 0], max: [1, 2, 4.5] },
+      items: [{ key: "settlement.props.table", variant: "default", translation: [2, 0, -2], yawDegrees: 90 }] } },
+  });
+  assert.deepEqual(conforms(v2Schema, document(SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA, [{ ...entry, top }]), v2Schema), []);
+  assert.deepEqual(conforms(v1Schema, document(SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA, [entry]), v1Schema),
+    ["$.schema is not settlement-props-descriptor-v1"]);
+  assert.deepEqual(conforms(v2Schema, document(SETTLEMENT_DESCRIPTOR_SCHEMA, [entry]), v2Schema),
+    ["$.schema is not settlement-props-descriptor-v2"]);
+});
+
 test("selected props reject a bad crop seed or a stale replay before Blender runs", async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "settlement-replay-"));
   try {
@@ -105,11 +154,45 @@ test("the producer lists every stand-alone prop with only its real parameter sch
   for (const asset of catalog.assets) {
     assert.equal(asset.family, SETTLEMENT_FAMILY[asset.id as keyof typeof SETTLEMENT_FAMILY]);
     assert.equal(asset.key, `settlement.props.${asset.id}`);
+    if (["table", "bench", "stool"].includes(asset.id)) {
+      assert.equal(asset.parameterSchema["x-opt-in"], true);
+      assert.equal(asset.parameterSchema.additionalProperties, false);
+      assert.deepEqual(Object.keys(asset.parameterSchema.properties).sort(), [
+        "beamThickness", "height", "length", "plankCount", "plankThickness", "runner", "seed", "splay", "taper", "width",
+      ]);
+      continue;
+    }
     assert.deepEqual(asset.parameterSchema, {
       type: "object", additionalProperties: false,
       properties: asset.id === "vegetable-bed" ? { cropSeed: { type: "integer", minimum: 0, maximum: 4294967295, default: 1402 } } : {},
     });
   }
+});
+
+test("the advertised budgets admit the most detailed selected furniture", {
+  skip: process.env.BLENDER_TESTS !== "1" || !process.env.ASSET_TOOLING_BLENDER, timeout: 240_000,
+}, async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "settlement-furniture-"));
+  try {
+    const catalog = JSON.parse(selectedCli("catalog").stdout.toString());
+    for (const prop of ["table", "bench", "stool"] as const) {
+      const { triangleBudget, parameterSchema } = catalog.assets.find(({ id }: { id: string }) => id === prop);
+      const { plankCount } = parameterSchema.properties;
+      const result = await buildSelectedSettlementProp({
+        outDir: path.join(outDir, prop), prop, furniture: { plankCount: plankCount.maximum, runner: prop === "table" },
+      });
+      const document = await new NodeIO().readBinary(await readFile(result.model.path));
+      const triangles = document.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives())
+        .reduce((sum, primitive) => sum + (primitive.getIndices() ?? primitive.getAttribute("POSITION"))!.getCount() / 3, 0);
+      assert.equal(triangles, result.descriptor.triangles);
+      assert.ok(triangles > 0 && triangles <= triangleBudget, `${prop} has ${triangles} triangles for a budget of ${triangleBudget}`);
+      assert.deepEqual(conforms(v2Schema.$defs.asset, result.descriptor, v2Schema), [], `${prop} is a v2 descriptor entry`);
+      if (prop === "table") {
+        assert.ok(result.descriptor.top.height > 0 && result.descriptor.top.width > 0 && result.descriptor.top.depth > 0);
+        assert.ok(conforms(v1Schema.$defs.asset, result.descriptor, v1Schema).includes("$.top is not allowed"), "top is v2-only");
+      }
+    }
+  } finally { await rm(outDir, { recursive: true, force: true }); }
 });
 
 test("selected prop CLI exports verified models and replays one prop independently", {
@@ -150,6 +233,9 @@ test("selected prop CLI exports verified models and replays one prop independent
       assert.equal(receipt.parameters.blenderVersion, selected.blenderVersion);
       assert.equal(descriptor.triangles, selected.model.triangles);
       assert.equal(descriptor.key, settlementKey(prop));
+      assert.equal(selected.descriptorSchema, SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA);
+      // Without furniture settings a selected entry has no v2-only field, so it still reads as a v1 entry.
+      for (const schema of [v1Schema, v2Schema]) assert.deepEqual(conforms(schema.$defs.asset, descriptor, schema), [], schema.$id);
       const tar = await readFile(selected.tar);
       assert.equal(tar.byteLength, selected.tarByteLength);
       const { manifest } = await verifyAssetBundleTar(tar, { sha256: selected.tarSha256, ref: selected.exportRef });

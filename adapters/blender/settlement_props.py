@@ -739,6 +739,275 @@ def build_table(part, col, root):
             "collisionProxies": [proxy("table", (-hw, 0, -hd), (hw, top, hd))]}
 
 
+# Normalized by the settlement-props kit CLI. Keep this boundary check for direct recipe use.
+FURNITURE_LIMITS = {
+    "table": {"length": (1.0, 2.6), "width": (0.60, 1.2), "height": (0.68, 0.88), "plankCount": (3, 8)},
+    "bench": {"length": (0.9, 2.4), "width": (0.30, 0.58), "height": (0.41, 0.59), "plankCount": (2, 5)},
+    "stool": {"length": (0.38, 0.75), "width": (0.32, 0.65), "height": (0.38, 0.69), "plankCount": (2, 4)},
+}
+FURNITURE_SHARED_LIMITS = {
+    "seed": (0, 0xffffffff), "plankThickness": (0.025, 0.085), "beamThickness": (0.045, 0.12),
+    "taper": (0.55, 1), "splay": (0, 0.10),
+}
+
+
+def validate_furniture(prop, furniture):
+    if prop not in FURNITURE_LIMITS:
+        raise ValueError("furniture is supported only for table, bench, and stool")
+    limits = {**FURNITURE_LIMITS[prop], **FURNITURE_SHARED_LIMITS}
+    if not isinstance(furniture, dict) or set(furniture) != set(limits) | {"runner"}:
+        raise ValueError(f"furniture requires exactly {', '.join(limits)}, and runner")
+    for field, (low, high) in limits.items():
+        value = furniture[field]
+        types = (int,) if field in ("seed", "plankCount") else (int, float)
+        if type(value) not in types or not low <= value <= high:
+            raise ValueError(f"furniture.{field} must be in [{low}, {high}]")
+    if type(furniture["runner"]) is not bool or (furniture["runner"] and prop != "table"):
+        raise ValueError("furniture.runner must be a boolean and can be true only for tables")
+
+
+def furniture_runner_material():
+    """Bake a plain-weave tile with a dyed field, flax borders and fine selvedge stripes."""
+    name = "furniture-runner-weave"
+    K["MATERIALS"].setdefault(name, ((1, 1, 1), 0.0, 0.94, None))
+    mat = K["material"](name)
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    if any(node.type == "TEX_IMAGE" for node in nodes):
+        return
+    np = K["np"]
+    size = 256
+    v, u = np.indices((size, size)) / size
+    warp, weft = u * 80, v * 64
+    crossing = (warp.astype(int) + weft.astype(int)) % 2 == 0
+    warp_crown = np.sin(math.pi * (warp % 1))
+    weft_crown = np.sin(math.pi * (weft % 1))
+    relief = np.where(crossing, warp_crown, weft_crown) * 0.8 + np.minimum(warp_crown, weft_crown) * 0.2
+    border = np.minimum(u, 1 - u)
+    palette = np.full((size, size, 3), (0.46, 0.20, 0.15))
+    palette[border < 0.13] = (0.74, 0.62, 0.44)
+    palette[(border < 0.024) | ((0.065 < border) & (border < 0.087))] = (0.30, 0.16, 0.12)
+    shade = (0.82 + 0.18 * relief) * (0.94 + 0.12 * K["fbm"](size, 4, 3, 2413))
+    albedo = K["make_image"](name + "-color", palette * shade[..., None], True)
+    normals = K["make_image"](name + "-normal", K["normal_map"](relief, 0.16), False)
+    bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+    diffuse = nodes.new("ShaderNodeTexImage")
+    diffuse.image = albedo
+    links.new(diffuse.outputs["Color"], bsdf.inputs["Base Color"])
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = normals
+    normal = nodes.new("ShaderNodeNormalMap")
+    links.new(texture.outputs["Color"], normal.inputs["Color"])
+    links.new(normal.outputs["Normal"], bsdf.inputs["Normal"])
+    mat.use_backface_culling = False
+
+
+def runner_drape_modifier(obj, drop, phase):
+    """Deform the UV-mapped rest strip with a live hem drop and seeded folds."""
+    graph = bpy.data.node_groups.new("Cottage Table Runner Drape", "GeometryNodeTree")
+    graph.interface.new_socket(name="Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    graph.interface.new_socket(name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+
+    def control(name, value, low, high, description):
+        socket = graph.interface.new_socket(name=name, in_out="INPUT", socket_type="NodeSocketFloat")
+        socket.default_value, socket.min_value, socket.max_value = value, low, high
+        socket.description = description
+
+    control("Drop (m)", drop, 0.02, 0.28, "Height of the hanging ends below the tabletop")
+    control("Fold amplitude", 1, 0, 2, "Strength of the folds in the hanging cloth")
+    control("Fold phase", phase, 0, math.tau, "Phase of the ripples in the hanging cloth")
+
+    # Lay the graph out from inputs to output, with a separate row for each node in a column.
+    rows = {}
+
+    def node(kind, label, column):
+        created = graph.nodes.new(kind)
+        created.label = label
+        created.location = (column * 205, -rows.get(column, 0) * 195)
+        rows[column] = rows.get(column, 0) + 1
+        return created
+
+    def math_output(operation, label, column, *values):
+        oper = node("ShaderNodeMath", label, column)
+        oper.operation = operation
+        for socket, value in zip(oper.inputs, values):
+            if isinstance(value, (int, float)):
+                socket.default_value = value
+            else:
+                graph.links.new(value, socket)
+        return oper.outputs[0]
+
+    def field(name, label):
+        attribute = node("GeometryNodeInputNamedAttribute", label, 0)
+        attribute.data_type = "FLOAT"
+        attribute.inputs["Name"].default_value = "runner_" + name
+        return attribute.outputs["Attribute"]
+
+    controls = node("NodeGroupInput", "Runner controls", 0).outputs
+    u = field("across", "Across the cloth")
+    side = field("side", "Hanging edge direction")
+    fall = field("fall", "Hem drop profile")
+    envelope = field("fold", "Fold profile")
+
+    signed_phase = math_output("MULTIPLY", "Mirror the phase across the top", 1, side, controls["Fold phase"])
+    coarse_angle = math_output("MULTIPLY_ADD", "Coarse ripple angle", 2, u, math.tau * 2.5, signed_phase)
+    fine_angle = math_output("MULTIPLY_ADD", "Fine ripple angle", 2, u, math.tau * 4, controls["Fold phase"])
+    coarse = math_output("SINE", "Coarse ripple", 3, coarse_angle)
+    fine = math_output("SINE", "Fine ripple", 3, fine_angle)
+    strength = math_output("MULTIPLY", "Fade folds near the table edge", 3, envelope, controls["Fold amplitude"])
+    descent = math_output("MULTIPLY", "Drop below the tabletop", 5, fall, controls["Drop (m)"])
+    along = math_output("MULTIPLY", "Along the tabletop", 4, fine, 0.009)
+    # Blender Y points opposite the tabletop width axis used by the recipe.
+    outward_fine = math_output("MULTIPLY", "Fine outward ripple", 4, fine, -0.004)
+    outward = math_output("MULTIPLY_ADD", "Outward folds", 5, coarse, -0.012, outward_fine)
+    outward = math_output("MULTIPLY", "Outward in Blender Y", 6, outward, side)
+    vertical_fine = math_output("MULTIPLY", "Fine vertical ripple", 4, fine, 0.005)
+    vertical = math_output("MULTIPLY_ADD", "Vertical folds", 5, coarse, 0.009, vertical_fine)
+
+    offset = node("ShaderNodeCombineXYZ", "Cloth displacement", 9)
+    graph.links.new(math_output("MULTIPLY", "Along the tabletop", 7, along, strength), offset.inputs["X"])
+    graph.links.new(math_output("MULTIPLY", "Across the tabletop", 7, outward, strength), offset.inputs["Y"])
+    rise = math_output("MULTIPLY", "Vertical fold displacement", 7, vertical, strength)
+    graph.links.new(math_output("SUBTRACT", "Folds and hem drop", 8, rise, descent), offset.inputs["Z"])
+    deform = node("GeometryNodeSetPosition", "Drape the cloth", 10)
+    graph.links.new(controls["Geometry"], deform.inputs["Geometry"])
+    graph.links.new(offset.outputs["Vector"], deform.inputs["Offset"])
+    output = node("NodeGroupOutput", "Draped runner", 11)
+    graph.links.new(deform.outputs["Geometry"], output.inputs["Geometry"])
+    modifier = obj.modifiers.new(name="Runner Drape", type="NODES")
+    modifier.node_group = graph
+
+
+def build_furniture_runner(part, col, root, furniture, key):
+    """Make the UV-mapped rest strip and let Geometry Nodes drape its ends."""
+    half_width = furniture["width"] / 2
+    span = min(0.39, furniture["length"] * 0.32)
+    top = furniture["height"]
+    drop = min(0.19, top * 0.24)
+    phase = math.tau * rnd(key, "runner-phase")
+    drift = (rnd(key, "runner-center") - 0.5) * 0.13
+    # Distance past the tabletop, fixed lip descent, fraction of hem drop, and fold envelope.
+    edge = ((-0.027, 0, 0, 0), (-0.008, 0, 0, 0), (0.004, 0.003, 0, 0), (0.012, 0.017, 0, 0.1),
+            (0.018, 0, 0.43, 0.48), (0.021, 0, 0.73, 0.82), (0.027, 0, 1, 1))
+    positive = [(half_width + z, lip, fall, fold) for z, lip, fall, fold in edge]
+    rows = [(-z, lip, fall, fold) for z, lip, fall, fold in reversed(positive)]
+    rows += [(f * half_width, 0, 0, 0) for f in (-0.5, 0, 0.5)] + positive
+    columns = 21
+    verts, uvs, drape = [], [], []
+    distance = 0.0
+    last_z = last_descent = None
+    for z, lip, fall, fold in rows:
+        descent = lip + drop * fall
+        if last_z is not None:
+            distance += math.hypot(z - last_z, descent - last_descent)
+        last_z, last_descent = z, descent
+        direction = math.copysign(1, z)
+        for column in range(columns):
+            u = column / (columns - 1)
+            lift = (0.003 + 0.0015 * math.sin(math.tau * u + z * 3 + phase)) * (1 - fold)
+            x = drift + (u - 0.5) * span * (1 - 0.09 * fold)
+            verts.append((x, top + lift - lip, z))
+            uvs.append((u, distance / 0.24))
+            drape.append((u, direction, fall, fold))
+    faces = [[i, i + columns, i + columns + 1, i + 1]
+             for row in range(len(rows) - 1) for i in range(row * columns, (row + 1) * columns - 1)]
+    furniture_runner_material()
+    runner = K["Builder"](f"settlement.{part}.runner")
+    made = runner.faces(verts, faces, "furniture-runner-weave", key, uvs=uvs)
+    for face in made:
+        face.smooth = True
+    for name, values in zip(("across", "side", "fall", "fold"), zip(*drape)):
+        layer = runner.bm.verts.layers.float.new("runner_" + name)
+        for vertex, value in zip(runner.bm.verts, values):
+            vertex[layer] = value
+    runner_drape_modifier(runner.finish(col, root), drop, phase)
+
+
+def build_furniture(part, col, root, furniture):
+    """Make a plank surface over a pegged frame, with each form's own rail layout."""
+    key = f"furniture/{part}/{furniture['seed']}"
+    b = K["Builder"](f"settlement.{part}.mesh")
+    half_length, half_width = furniture["length"] / 2, furniture["width"] / 2
+    top, plank, beam = furniture["height"], furniture["plankThickness"], furniture["beamThickness"]
+    underside = top - plank
+    count = furniture["plankCount"]
+    pitch = 2 * half_width / count
+    boundaries = [-half_width] + [
+        -half_width + pitch * (i + 0.16 * (rnd(key, "seam", i) - 0.5)) for i in range(1, count)
+    ] + [half_width]
+    gaps = [0] + [0.0016 + 0.002 * rnd(key, "gap", i) for i in range(1, count)] + [0]
+    for i, (z0, z1) in enumerate(zip(boundaries, boundaries[1:])):
+        chamfer = 0.0035 + 0.0045 * rnd(key, "edge", i)
+        b.block((-half_length, underside, z0 + gaps[i] / 2), (half_length, top, z1 - gaps[i + 1] / 2),
+                "wood", chamfer, f"{key}/plank/{i}", grain=(1, 0, 0))
+
+    # Leave an inset around the feet. At narrow widths the available span limits the splay.
+    length_inset = {"table": 0.16, "bench": 0.22, "stool": 0.12}[part]
+    foot_x = half_length * (1 - length_inset) - beam / 2
+    foot_z = half_width * 0.92 - beam / 2
+    splay = furniture["splay"]
+    dx, dz = min(splay * 0.75, foot_x * 0.38), min(splay, foot_z * 0.42)
+    leg_half = beam / 2
+
+    def leg_center(side_x, side_z, y):
+        return side_x * (foot_x - dx * y / underside), side_z * (foot_z - dz * y / underside)
+
+    for side_x in (-1, 1):
+        for side_z in (-1, 1):
+            leg_key = f"{key}/leg/{side_x}/{side_z}"
+            shoulder = 0.72 + 0.08 * rnd(leg_key, "shoulder")
+            sections = []
+            for t, size in ((0, furniture["taper"]), (0.035, furniture["taper"]), (shoulder, 0.94), (1, 1)):
+                x, z = leg_center(side_x, side_z, t * underside)
+                sections.append((t * underside, x, z, leg_half * size, leg_half * size))
+            timber_sections(b, sections, leg_key)
+
+    def rail(axis, side, height, thickness):
+        x, z = leg_center(1, 1, height)
+        half = thickness / 2
+        if axis == "x":
+            lo, hi = (-x, height - half, side * z - half), (x, height + half, side * z + half)
+            grain = (1, 0, 0)
+        else:
+            lo, hi = (side * x - half, height - half, -z), (side * x + half, height + half, z)
+            grain = (0, 0, 1)
+        b.block(lo, hi, "timber", 0.004, f"{key}/rail/{axis}/{side}/{height:.5f}", grain)
+
+    # Every form has two transverse bearers seated directly against the planks.
+    for side in (-1, 1):
+        rail("z", side, underside - beam * 0.33, beam * 0.66)
+    if part == "bench":
+        for side in (-1, 1):
+            rail("z", side, underside * 0.36, beam * 0.48)
+        rail("x", 0, underside * 0.36, beam * 0.46)
+    else:
+        rung_height = underside * 0.33 if part == "stool" else underside - beam * 0.48
+        for side in (-1, 1):
+            rail("x", side, rung_height, beam * 0.61)
+            if part == "stool":
+                rail("z", side, rung_height, beam * 0.52)
+
+    # Visible drawbore pins sit along the ends of the transverse bearer tenons.
+    for side_x in (-1, 1):
+        for side_z in (-1, 1):
+            peg_key = f"{key}/peg/{side_x}/{side_z}"
+            y = underside - beam * (0.30 + 0.17 * rnd(peg_key, "height"))
+            x, z = leg_center(side_x, side_z, y)
+            reach = leg_half + min(0.006, half_length * length_inset / 2)
+            peg_z = z + (rnd(peg_key, "offset") - 0.5) * beam * 0.3
+            rod(b, (x, y, peg_z), (x + side_x * reach, y, peg_z), beam * 0.135, 7, "endgrain", peg_key)
+
+    b.finish(col, root)
+    if furniture["runner"]:
+        build_furniture_runner(part, col, root, furniture, key)
+    surface = {"height": top, "depth": furniture["width"]}
+    if part == "table":
+        info = {"top": {**surface, "width": furniture["length"]}}
+    else:
+        info = {"seat": {**surface, "length": furniture["length"]}}
+    info["collisionProxies"] = [proxy(part, (-half_length, 0, -half_width), (half_length, top, half_width))]
+    return info
+
+
 def build_chair(part, col, root):
     """A splayed oak chair with a carved splat, shaped crest and pegged stretchers."""
     b = K["Builder"](f"settlement.{part}.mesh")
@@ -795,27 +1064,149 @@ def build_chest(part, col, root):
     return {"collisionProxies": [proxy("chest", (-hw - 0.01, 0, -hd - 0.012), (hw + 0.01, h + 0.09, hd + 0.012))]}
 
 
+def hearth_stone_uvs(b):
+    """Sample individual stones from the existing bond texture so mortar follows the geometry."""
+    course, length = K["COURSE"]
+    stone = b.slot("stone")
+    for i, face in enumerate(b.bm.faces):
+        if face.material_index != stone:
+            continue
+        uvs = [loop[b.uv].uv for loop in face.loops]
+        u0, v0 = (min(uv[d] for uv in uvs) for d in (0, 1))
+        u1, v1 = (max(uv[d] for uv in uvs) for d in (0, 1))
+        row = int(rnd("hearth/stone/row", i) / course)
+        column = int(rnd("hearth/stone/column", i) / length)
+        u = (column + 0.5 + 0.5 * (row % 2)) * length
+        v = 1 - (row + 0.5) * course  # Blender UVs are bottom-up.
+        scale = min(1, (length - 0.14) / max(length - 0.14, u1 - u0),
+                    (course - 0.10) / max(course - 0.10, v1 - v0))
+        for uv in uvs:
+            uv.x = u + (uv.x - (u0 + u1) / 2) * scale
+            uv.y = v + (uv.y - (v0 + v1) / 2) * scale
+
+
+def hearth_masonry(b):
+    """Lay the raised hearthstone, segmental arch, battered breast and open chimney."""
+    back, spring = -0.60, 0.62
+    b.block((-0.90, 0, back), (0.90, 0.08, 0.25), "stone", 0.018, "hearth/foundation")
+    for i, (left, right) in enumerate(zip((-0.86, -0.29, 0.32), (-0.29, 0.32, 0.86))):
+        b.block((left + 0.004, 0.08, back), (right - 0.004, 0.16, 0.226), "stone", 0.013, f"hearth/floor{i}")
+    b.box((-0.76, 0.16, back), (0.76, 1.13, -0.51), "stone", "hearth/rear-wall")
+    # The fireback stops short of the front face, leaving a deep, dark recess.
+    b.box((-0.49, 0.16, -0.515), (0.49, 0.97, -0.504), "soot", "hearth/fireback")
+    for side in (-1, 1):
+        x0, x1 = sorted((side * 0.49, side * 0.76))
+        b.box((x0, 0.16, back), (x1, spring, -0.052), "stone", f"hearth/jamb-core{side}")
+        heights = (0.16, 0.29, 0.47, spring) if side < 0 else (0.16, 0.32, 0.49, spring)
+        for row, (lower, upper) in enumerate(zip(heights, heights[1:])):
+            key = f"hearth/jamb{side}/{row}"
+            outer = side * (0.805 - 0.021 * rnd(key))
+            left, right = sorted((side * 0.483, outer))
+            b.block((left, lower + 0.003, -0.37), (right, upper - 0.003, 0.026 + 0.016 * rnd(key, "face")),
+                    "stone", 0.015, key)
+
+    # A recessed spandrel backs the joints between the radial arch stones.
+    angles = [math.pi * i / 9 for i in range(10)]
+    inner = [(0.484 * math.cos(a), spring + 0.312 * math.sin(a)) for a in angles]
+    outline = [(-0.77, spring), (-0.77, 1.10), (0.77, 1.10), (0.77, spring), *inner]
+    b.prism(outline, -0.508, -0.014, "stone", "hearth/spandrel")
+    for i, (start, end) in enumerate(zip(angles, angles[1:])):
+        key = f"hearth/arch{i}"
+        start, end = start + 0.011, end - 0.011
+        # Extra depth and height distinguish the keystone at the crown.
+        outer_rise = 0.455 + 0.011 * rnd(key) + (0.014 if i == 4 else 0)
+        wedge = [(0.495 * math.cos(start), spring + 0.32 * math.sin(start)),
+                 (0.685 * math.cos(start), spring + outer_rise * math.sin(start)),
+                 (0.685 * math.cos(end), spring + outer_rise * math.sin(end)),
+                 (0.495 * math.cos(end), spring + 0.32 * math.sin(end))]
+        b.prism(wedge, -0.07, 0.043 + 0.011 * rnd(key, "face") + (0.015 if i == 4 else 0), "stone", key)
+    b.block((-0.84, 1.086, back), (0.84, 1.13, 0.102), "stone", 0.014, "hearth/mantel")
+
+    # Stagger the breast's courses over a recessed core. The outer beds taper toward the flue.
+    levels = [(1.13, 0.70, -0.080), (1.35, 0.60, -0.128), (1.58, 0.48, -0.188),
+              (1.76, 0.38, -0.236), (1.88, 0.34, -0.270)]
+    for row, ((y0, w0, front0), (y1, w1, front1)) in enumerate(zip(levels, levels[1:])):
+        # Recessed mortar closes the small joints on the front and returns.
+        backing = [(-w0 + 0.009, y0, front0 - 0.014), (w0 - 0.009, y0, front0 - 0.014),
+                   (w1 - 0.009, y1, front1 - 0.014), (-w1 + 0.009, y1, front1 - 0.014)]
+        backing += [(x, y, back) for x, y, _ in backing]
+        b.faces(backing, [[0, 1, 2, 3], [4, 7, 6, 5], [0, 3, 7, 4], [1, 5, 6, 2],
+                          [0, 4, 5, 1], [3, 2, 6, 7]], "stone", f"hearth/breast-core{row}")
+        joints = (-1, -0.53, 0.12, 0.61, 1) if row % 2 == 0 else (-1, -0.31, 0.42, 1)
+        for i, (left, right) in enumerate(zip(joints, joints[1:])):
+            key = f"hearth/breast{row}/{i}"
+            inset = 0.01 * rnd(key)
+            corners = [((left + 0.004) * w0, y0, front0 - inset), ((right - 0.004) * w0, y0, front0 - inset),
+                       ((right - 0.004) * w1, y1 - 0.006, front1 - inset), ((left + 0.004) * w1, y1 - 0.006, front1 - inset)]
+            b.faces(corners, [[0, 1, 2, 3]], "stone", key)
+        for side in (-1, 1):
+            # The side stones break course across the taper and return to the flat wall datum.
+            points = [(side * w0, y0, back), (side * w0, y0, front0),
+                      (side * w1, y1 - 0.006, front1), (side * w1, y1 - 0.006, back)]
+            b.quad(points if side < 0 else points[::-1], "stone", f"hearth/breast-side{row}/{side}")
+
+    for row, y0 in enumerate((1.88, 2.04, 2.20, 2.36)):
+        seam = 0.09 if row % 2 else -0.095
+        b.box((-0.34, y0, back), (0.34, y0 + 0.154, -0.53), "stone", f"hearth/chimney-back{row}")
+        for side in (-1, 1):
+            x0, x1 = sorted((side * 0.18, side * 0.34))
+            b.box((x0, y0, -0.53), (x1, y0 + 0.154, -0.325), "stone", f"hearth/chimney-side{row}/{side}")
+        for i, (left, right) in enumerate(((-0.34, seam - 0.004), (seam + 0.004, 0.34))):
+            b.box((left, y0, -0.325), (right, y0 + 0.154, -0.252 + 0.008 * rnd("hearth/chimney", row, i)),
+                  "stone", f"hearth/chimney-front{row}/{i}")
+    for i, (x0, z0, x1, z1) in enumerate(((-0.38, back, 0.38, -0.525), (-0.38, -0.325, 0.38, -0.229),
+                                          (-0.38, -0.527, -0.174, -0.323), (0.174, -0.527, 0.38, -0.323))):
+        b.block((x0, 2.51, z0), (x1, 2.6, z1), "stone", 0.012, f"hearth/flue-cap{i}")
+
+
+def hearth_ironwork(b):
+    """A back-mounted wrought crane, pot and firedogs around a spent wood fire."""
+    x, z = 0.11, -0.16
+    b.box((x - 0.046, 0.74, -0.51), (x + 0.046, 0.87, -0.48), "iron", "hearth/crane-plate")
+    b.block((x - 0.016, 0.804, -0.49), (x + 0.016, 0.842, z + 0.012), "iron", 0.004, "hearth/crane-arm")
+    rod(b, (x, 0.75, -0.48), (x, 0.818, -0.27), 0.011, 5, "iron", "hearth/crane-brace")
+    rod(b, (x, 0.828, z), (x + 0.018, 0.736, z), 0.011, 5, "iron", "hearth/pot-hook")
+    rod(b, (x + 0.018, 0.736, z), (x + 0.005, 0.716, z), 0.011, 5, "iron", "hearth/hook-tip")
+    placed(b, Matrix.Translation((x, 0.43, z)), lambda: lathe(
+        b, [(0, 0.09), (0.043, 0.141), (0.115, 0.154), (0.164, 0.131), (0.177, 0.135),
+            (0.177, 0.113), (0.064, 0)], 12, "iron", "hearth/cauldron"))
+    angles = [i * math.pi / 8 for i in range(9)]
+    outer = [(x + 0.149 * math.cos(a), 0.592 + 0.143 * math.sin(a)) for a in angles]
+    inner = [(x + 0.131 * math.cos(a), 0.592 + 0.125 * math.sin(a)) for a in reversed(angles)]
+    b.prism(outer + inner, z - 0.007, z + 0.007, "iron", "hearth/bail")
+    for side in (-1, 1):
+        dog = 0.29 * side
+        b.box((dog - 0.016, 0.16, -0.056), (dog + 0.016, 0.33, -0.018), "iron", f"hearth/dog{side}")
+        b.box((dog - 0.016, 0.218, -0.455), (dog + 0.016, 0.25, -0.033), "iron", f"hearth/grate{side}")
+        b.box((dog - 0.016, 0.16, -0.455), (dog + 0.016, 0.23, -0.425), "iron", f"hearth/grate-foot{side}")
+    rod(b, (-0.32, 0.287, -0.28), (0.35, 0.291, -0.31), 0.050, 7, "soot", "hearth/charred-log")
+    rod(b, (-0.33, 0.291, -0.18), (0.33, 0.288, -0.22), 0.044, 7, "timber", "hearth/log", "endgrain")
+    for i in range(7):
+        key = f"hearth/coal{i}"
+        x = -0.26 + 0.075 * i
+        z = -0.22 - 0.15 * rnd(key, "depth")
+        placed(b, Matrix.Translation((x, 0.16, z)), lambda: lathe(
+            b, [(0, 0.028), (0.022 + 0.016 * rnd(key), 0.023), (0.049, 0)], 5,
+            "ember" if i % 2 else "soot", key, jitter=0.25))
+
+
 def build_hearth(part, col, root):
-    """A 1.6 m stone fireplace against a wall at -Z: a raised firebox with logs and embers under a
-    stone hood that narrows to a 2.6 m flue; its ``fire`` point is where a warm light belongs."""
+    """A cottage cooking hearth opening to +Z with a flat back against a wall at -Z."""
     b = K["Builder"](f"settlement.{part}.mesh")
-    hw, d, mouth, hood = 0.8, 0.6, 0.85, 2.6
-    b.block((-hw - 0.1, 0, -d), (hw + 0.1, 0.18, 0.25), "stone", 0.02, "hearth/plinth")
-    for x0, x1 in ((-hw, -hw + 0.28), (hw - 0.28, hw)):
-        b.block((x0, 0.18, -d), (x1, mouth, 0.0), "stone", 0.02, f"hearth/cheek{x0}")
-    b.box((-hw + 0.28, 0.18, -d), (hw - 0.28, mouth, -d + 0.06), "soot", "hearth/back")
-    b.block((-hw - 0.05, mouth, -d), (hw + 0.05, mouth + 0.22, 0.05), "stone", 0.02, "hearth/lintel")
-    b.block((-hw + 0.1, mouth + 0.22, -d), (hw - 0.1, mouth + 0.9, -0.08), "stone", 0.02, "hearth/hood")
-    b.block((-0.35, mouth + 0.9, -d), (0.35, hood, -0.25), "stone", 0.02, "hearth/flue")
-    b.box((-hw + 0.1, mouth + 0.22, -0.11), (hw - 0.1, mouth + 0.28, 0.0), "timber", "hearth/mantel", grain=(1, 0, 0))
-    for k, (x, ry) in enumerate(((-0.12, 0.3), (0.1, -0.25), (0.0, 1.4))):
-        rod(b, (x - 0.22 * math.cos(ry), 0.26 + 0.07 * (k == 2), -0.3 - 0.22 * math.sin(ry)),
-            (x + 0.22 * math.cos(ry), 0.26 + 0.07 * (k == 2), -0.3 + 0.22 * math.sin(ry)), 0.055, 7, "timber", f"hearth/log{k}", "endgrain")
-    b.box((-0.25, 0.18, -0.45), (0.25, 0.22, -0.15), "horn", "hearth/embers")
+    hearth_masonry(b)
+    hearth_stone_uvs(b)
+    hearth_ironwork(b)
     b.finish(col, root)
-    return {"fire": {"position": [0.0, 0.4, -0.3]},
-            "collisionProxies": [proxy("hearth", (-hw - 0.1, 0, -d), (hw + 0.1, mouth + 0.28, 0.25)),
-                                 proxy("flue", (-hw + 0.1, mouth + 0.28, -d), (hw - 0.1, hood, -0.08))]}
+    fire = (0, 0.4, -0.3)
+    for name, position in (("fire", fire), ("flue", (0, 2.6, -0.425))):
+        anchor = bpy.data.objects.new(name, None)
+        col.objects.link(anchor)
+        anchor.parent = root
+        anchor.location = K["to_blender"](position)
+        anchor.empty_display_size = 0.1
+    return {"fire": {"position": list(fire)},
+            "collisionProxies": [proxy("hearth", (-0.9, 0, -0.6), (0.9, 1.13, 0.25)),
+                                 proxy("flue", (-0.7, 1.13, -0.6), (0.7, 2.6, -0.08))]}
 
 
 # ---------------------------------------------------------------- village dressing (Barrowdown, Fenford)
@@ -3515,14 +3906,15 @@ def compositions():
 
 # ---------------------------------------------------------------- entry points
 
-def build(prop, collection, location=(0, 0, 0), yaw=0.0):
+def build(prop, collection, location=(0, 0, 0), yaw=0.0, furniture=None):
     """Build one prop under an empty root ``settlement.<prop>`` at ``location`` (glTF axes)."""
     if prop not in BUILDERS:
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
     root = bpy.data.objects.new(f"settlement.{prop}", None)
     root.empty_display_size = 0.3
     collection.objects.link(root)
-    info = BUILDERS[prop](prop, collection, root)
+    info = (BUILDERS[prop](prop, collection, root) if furniture is None
+            else build_furniture(prop, collection, root, furniture))
     root.location = K["to_blender"](location)
     root.rotation_euler = (0, 0, math.radians(yaw))
     return root, info
@@ -3539,13 +3931,17 @@ def build_composition(name, collection, location=(0, 0, 0)):
 
 
 def validate(arguments, inputs):
-    if not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1 or set(arguments) - {"schemaVersion", "prop", "cropSeed"} or "prop" not in arguments:
-        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop, cropSeed?}")
+    fields = {"schemaVersion", "prop", "cropSeed", "furniture"}
+    if (not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1
+            or set(arguments) - fields or "prop" not in arguments):
+        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop, cropSeed?, furniture?}")
     if "cropSeed" in arguments and (arguments["prop"] != "vegetable-bed" or type(arguments["cropSeed"]) is not int
                                     or not 0 <= arguments["cropSeed"] <= 0xffffffff):
         raise ValueError("cropSeed must be an unsigned 32-bit integer for vegetable-bed")
     if arguments["prop"] not in PROPS:
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
+    if "furniture" in arguments:
+        validate_furniture(arguments["prop"], arguments["furniture"])
     if set(inputs) != {"outpost", "common"}:
         raise ValueError("settlement-props recipe takes exactly the inputs 'outpost' (outpost.py) and 'common' (kit_common.py)")
 
@@ -3600,15 +3996,24 @@ def generate(output_path, arguments, inputs):
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = CLIP_FPS, 1.0
-    root, info = build(prop, bpy.context.scene.collection)
+    furniture = arguments.get("furniture")
+    root, info = build(prop, bpy.context.scene.collection, furniture=furniture)
     objects = [root] + list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
         obj.select_set(True)
-    triangles = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objects if o.type == "MESH")
     scene.frame_set(0)  # the rest pose is the clips' first key
+    evaluate_modifiers = bool(furniture and furniture["runner"])
+    depsgraph = bpy.context.evaluated_depsgraph_get() if evaluate_modifiers else None
+    triangles = 0
+    for obj in objects:
+        if obj.type != "MESH":
+            continue
+        evaluated = obj.evaluated_get(depsgraph) if depsgraph is not None else obj
+        triangles += sum(len(face.vertices) - 2 for face in evaluated.data.polygons)
     bpy.ops.export_scene.gltf(
         filepath=output_path, export_format="GLB", use_selection=True,
+        export_apply=evaluate_modifiers,
         export_yup=True, export_texcoords=True, export_normals=True, export_tangents=True,
         export_vertex_color="NONE", export_animations=bool(info.get("clips")), export_animation_mode="ACTIONS",
         export_skins=False, export_morph=False,         export_cameras=False, export_lights=False, export_extras=False)

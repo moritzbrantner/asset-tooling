@@ -32,6 +32,7 @@ const PUBLISHED_SCHEMA_BLOBS = {
   "processing-receipt-v1.schema.json": "30bbc442c12fbf65f62073fbbec58247f79f6293",
   "processing-receipt-v2.schema.json": "417820551f5033140addac3684a4ed105ede6195",
   "settlement-props-descriptor-v1.schema.json": "92ce800c43d49ea4ce6fddfdcc8ee13e5964b08c",
+  "settlement-props-descriptor-v2.schema.json": "57a934c91922e67ff38f3a41fb83fb9640672406",
   "shrine-kit-descriptor-v1.schema.json": "45b2c3f319d8e6b7b8b85b9c74ccdb1415dbf727",
   "shrine-kit-descriptor-v2.schema.json": "4359b9a8ca2ebbb6aec3bf2b89fa941a0ad7fb3d",
   "shrine-kit-descriptor-v3.schema.json": "6fadfdc9030f33b98fc17466793e9e01e2dc384e",
