@@ -68,7 +68,10 @@ export const SETTLEMENT_FAMILY: Record<SettlementProp, SettlementFamily> = {
 };
 export const SETTLEMENT_KEY_PREFIX = "settlement.props";
 export const SETTLEMENT_VARIANT = "default";
+/** The rolling release's descriptor keeps the published v1 contract: none of its entries carries a v2-only field. */
 export const SETTLEMENT_DESCRIPTOR_SCHEMA = "settlement-props-descriptor-v1";
+/** A selected-prop build's descriptor.json is one `$defs/asset` entry of v2, which adds the furniture table's `top`. */
+export const SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA = "settlement-props-descriptor-v2";
 export const SETTLEMENT_DESCRIPTOR_ATTACHMENT = "settlement-descriptor";
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const SETTLEMENT_RELEASE = "settlement-props";
@@ -212,7 +215,7 @@ async function selectedPropSummary(result: Awaited<ReturnType<typeof buildSelect
     return [name, { sha256: sha256Bytes(bytes), byteLength: bytes.byteLength }];
   })));
   const git = spawnSync("git", ["rev-parse", "HEAD"], { cwd: path.resolve(import.meta.dir, ".."), encoding: "utf8" });
-  return { ...files, artifacts, model, generation, blenderVersion, producerRevision: git.status === 0 ? git.stdout.trim() || null : null };
+  return { ...files, descriptorSchema: SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA, artifacts, model, generation, blenderVersion, producerRevision: git.status === 0 ? git.stdout.trim() || null : null };
 }
 
 export async function buildSettlementProps({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {

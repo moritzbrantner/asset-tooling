@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "bun:test";
+import test from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +47,10 @@ function sameSurface(first: Point3[], second: Point3[]) {
 }
 
 const blender = process.env.ASSET_TOOLING_BLENDER;
-test("the live Blender runner controls and exported cloth agree with the evaluated reference", async () => {
+// node:test honours `skip`; bun:test ignores it in an options argument, which ran this test in the unit job without Blender.
+test("the live Blender runner controls and exported cloth agree with the evaluated reference", {
+  skip: process.env.BLENDER_TESTS !== "1" || !blender, timeout: 240_000,
+}, async () => {
   const outDir = await mkdtemp(join(tmpdir(), "settlement-furniture-reference-"));
   const blend = join(outDir, "cottage-table.blend");
   const reference = join(outDir, "runner-reference.json");
@@ -94,4 +97,4 @@ test("the live Blender runner controls and exported cloth agree with the evaluat
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
-}, { skip: !blender, timeout: 240_000 });
+});

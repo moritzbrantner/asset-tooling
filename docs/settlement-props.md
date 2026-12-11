@@ -230,6 +230,8 @@ The descriptor is canonical JSON and the `settlement-descriptor` attachment of `
 | `assets[].sign` | `signpost`: `{ node: "sign", board: { min, max } }`. |
 | `compositions.square` | `{ footprint, walkway, items[] }`, where an item is `{ key, variant, translation, yawDegrees }` and the yaw is about +Y. |
 
+v1 is published and immutable. [`schemas/settlement-props-descriptor-v2.schema.json`](../schemas/settlement-props-descriptor-v2.schema.json) adds one optional asset field, `top`: `{ height, width, depth }`, the wooden tabletop of a table built with furniture settings. The rolling release emits no `top`, so its descriptor stays `settlement-props-descriptor-v1`. A selected-prop build's `descriptor.json` is one v2 `$defs/asset` entry. The command reports it as `descriptorSchema: "settlement-props-descriptor-v2"`. A selected build without furniture settings carries no `top`, so it also conforms to the v1 entry.
+
 `collisionProxies` are axis-aligned `solid` boxes `{ name, tag, center, size }` in the prop's frame. They are presentation metadata. The props carry no gameplay: a consumer keeps its own colliders and interactions, and it may use, replace or ignore these proxies (mmorpg#421).
 
 ## Release
@@ -240,7 +242,7 @@ The bundle is distributed as the rolling `settlement-props` GitHub release, whos
 
 Run `bun scripts/build-settlement-props.ts catalog` to print the versioned catalogue without starting Blender. Each record includes its asset ID and key, family, triangle budget and supported parameter schema. The catalogue comes from the same table as the builder. The vegetable bed accepts an unsigned 32-bit crop seed (default 1402). Tables, benches and stools also offer opt-in furniture settings.
 
-A selected build returns the ordinary game tar alongside a normalized GLB with embedded preview textures, the resolved recipe, descriptor, generation receipt and lineage. The command reports paths, byte counts and SHA-256 values for verification. The game archive uses KTX2 textures. The preview GLB exposes the geometry and materials before texture encoding. `generation.executed` and `generation.reused` count Blender generation for this prop. Bundling still runs to assemble the requested output. `producerRevision` is the checkout commit when available. Independent source digests in the recipe pin the Blender inputs.
+A selected build returns the ordinary game tar alongside a normalized GLB with embedded preview textures, the resolved recipe, descriptor, generation receipt and lineage. The command reports paths, byte counts and SHA-256 values for verification, and the descriptor's schema. The game archive uses KTX2 textures. The preview GLB exposes the geometry and materials before texture encoding. `generation.executed` and `generation.reused` count Blender generation for this prop. Bundling still runs to assemble the requested output. `producerRevision` is the checkout commit when available. Independent source digests in the recipe pin the Blender inputs.
 
 ## Greyhaven cottage furniture
 
@@ -252,7 +254,7 @@ The pieces use the settlement kit’s shared textures. Their original dimensions
 
 ### Make a furniture variant
 
-The table, bench and stool variants share plank layout, tapered supports, rails and pegged joints. Set the overall size, plank count and thickness, frame thickness, taper and feet splay in metres where applicable. A seed varies seams, chamfers and peg positions while preserving the nominal dimensions. Supports fit inside the footprint, with less splay where a narrow frame needs room for a joint. Tables can carry a woven runner with folds over both long edges. The measured visual bounds include the cloth, and the tabletop dimensions and solid proxy describe the wood.
+The table, bench and stool variants share plank layout, tapered supports, rails and pegged joints. Set the overall size, plank count and thickness, frame thickness, taper and feet splay in metres where applicable. A seed varies seams, chamfers and peg positions while preserving the nominal dimensions. Supports fit inside the footprint, with less splay where a narrow frame needs room for a joint. Tables can carry a woven runner with folds over both long edges. The measured visual bounds include the cloth, and the descriptor's `top` (v2) and solid proxy describe the wood.
 
 ```sh
 bun scripts/build-settlement-props.ts --prop table \
