@@ -34,7 +34,7 @@ import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKi
 import type { AssetRef } from "../src/operations.js";
 
 type Json = Record<string, any>;
-import { RecipeManifestError, buildParameters, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
+import { RecipeManifestError, buildParameters, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest, type ResolvedRecipePiece } from "../src/recipe-manifest.js";
 import { NATURE_LOD_DISTANCES, NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -110,6 +110,66 @@ const WOOD_VALIDATOR_WARNINGS = ["MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"];
 export const simulatedTreePieces = (manifest: RecipeManifest, pieces: readonly TreePiece[] = TREE_PIECES) =>
   pieces.filter((piece) => manifest.pieces[piece]!.form === "simulated");
 
+/** Resolve the CLI's partial kit selection in the same order as the full kit. */
+export function selectTreeBuildPieces(manifest: RecipeManifest, simulatedOnly: boolean, includePieces: readonly string[]): readonly TreePiece[] {
+  if (!simulatedOnly) {
+    if (includePieces.length) throw new Error("--include-piece requires --simulated-only");
+    return TREE_PIECES;
+  }
+  for (const piece of includePieces) {
+    if (!TREE_PIECES.some((knownPiece) => knownPiece === piece)) throw new Error(`${piece} is not a piece of the trees kit`);
+  }
+  const simulated = simulatedTreePieces(manifest);
+  const pieces = TREE_PIECES.filter((piece) => simulated.includes(piece) || includePieces.includes(piece));
+  if (!pieces.length) throw new Error("the trees manifest has no simulated pieces");
+  return pieces;
+}
+
+const crownParameters = new Map([
+  ["Crown starts at", "crown.startsAt"],
+  ["Crown shift X", "crown.shiftX"],
+  ["Crown shift Y", "crown.shiftY"],
+  ["Crown width", "crown.width"],
+]);
+
+const foliageParameters = new Map([
+  ["Cluster spread", "foliage.spread"],
+  ["Spread variation", "foliage.spreadVariation"],
+  ["Foliage density", "foliage.density"],
+  ["Leaf droop", "foliage.droop"],
+  ["Droop variation", "foliage.droopVariation"],
+]);
+
+const foliageIdentity = new Map([
+  ["foliage.spread", 1],
+  ["foliage.spreadVariation", 0],
+  ["foliage.density", 1],
+  ["foliage.droop", 0],
+  ["foliage.droopVariation", 0],
+]);
+
+function applyTreeShape(manifest: RecipeManifest, shapeKind: "crown" | "foliage", controls: unknown, parameters: ReadonlyMap<string, string>) {
+  if (!controls || typeof controls !== "object" || Array.isArray(controls)) {
+    throw new Error(`${shapeKind}Shape needs an object keyed by simulated species`);
+  }
+  for (const [piece, shape] of Object.entries(controls)) {
+    const species = Object.hasOwn(manifest.pieces, piece) ? manifest.pieces[piece] : undefined;
+    if (species?.form !== "simulated") {
+      throw new Error(`${shapeKind}Shape is only supported for simulated species: ${piece}`);
+    }
+    if (!shape || typeof shape !== "object" || Array.isArray(shape)) {
+      throw new Error(`${piece} needs ${shapeKind} controls`);
+    }
+    for (const [label, value] of Object.entries(shape)) {
+      const parameter = parameters.get(label);
+      if (!parameter) {
+        throw new Error(`unknown ${shapeKind} control '${label}'`);
+      }
+      species.params[parameter] = value;
+    }
+  }
+}
+
 /** A trees manifest, validated against the kit: its recipe, version, forms, pieces and individuals. */
 export function validateTreesManifest(value: unknown): RecipeManifest {
   const manifest = validateRecipeManifest(value, { recipe: "greyhaven-trees", version: TREES_MANIFEST_VERSION, forms: TREE_FORMS, pieces: TREE_PIECES });
@@ -126,7 +186,9 @@ export async function readTreesManifest(): Promise<RecipeManifest> {
 export function applyTreeGrowthSettings(manifest: RecipeManifest, settings: unknown): RecipeManifest {
   if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("tree growth settings must be an object");
   for (const key of Object.keys(settings)) {
-    if (key !== "seedOffset" && key !== "branchAngleMultiplier") throw new Error(`unknown tree growth setting '${key}'`);
+    if (key !== "seedOffset" && key !== "branchAngleMultiplier" && key !== "crownShape" && key !== "foliageShape") {
+      throw new Error(`unknown tree growth setting '${key}'`);
+    }
   }
   const seedOffset = "seedOffset" in settings ? settings.seedOffset : 0;
   const branchAngleMultiplier = "branchAngleMultiplier" in settings ? settings.branchAngleMultiplier : 1;
@@ -142,13 +204,31 @@ export function applyTreeGrowthSettings(manifest: RecipeManifest, settings: unkn
     species.seed += seedOffset;
     if (branchAngleMultiplier !== 1) species.params["growth.angle"] = angle * branchAngleMultiplier;
   }
+  if ("crownShape" in settings) {
+    applyTreeShape(edited, "crown", settings.crownShape, crownParameters);
+  }
+  if ("foliageShape" in settings) {
+    applyTreeShape(edited, "foliage", settings.foliageShape, foliageParameters);
+  }
   return validateTreesManifest(edited);
+}
+
+/** Treat missing and all-identity foliage settings alike. Wood stages never use foliage treatment. */
+function treeSpeciesInput(resolved: ResolvedRecipePiece, stage: "wood" | "full") {
+  const params = Object.fromEntries(Object.entries(resolved.params).filter(([key]) => !foliageIdentity.has(key)));
+  if (resolved.form === "simulated" && stage === "full") {
+    const foliage = [...foliageIdentity].map(([key, defaultValue]) => [key, resolved.params[key] ?? defaultValue] as const);
+    if (foliage.some(([key, value]) => value !== foliageIdentity.get(key))) {
+      Object.assign(params, Object.fromEntries(foliage));
+    }
+  }
+  return recipePieceInput({ ...resolved, params });
 }
 
 /** Each piece's declared `species` input: the piece resolved from the manifest, and its SHA-256. */
 export function treeSpecies(manifest: RecipeManifest, pieces: readonly TreePiece[] = TREE_PIECES) {
   return Object.fromEntries(pieces.map((piece) => {
-    const bytes = recipePieceInput(resolveRecipePiece(manifest, piece));
+    const bytes = treeSpeciesInput(resolveRecipePiece(manifest, piece), "full");
     return [piece, { bytes, sha256: sha256Bytes(bytes) }];
   })) as Record<TreePiece, { bytes: Uint8Array; sha256: string }>;
 }
@@ -161,7 +241,7 @@ export function treeSpecies(manifest: RecipeManifest, pieces: readonly TreePiece
  */
 export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lodSha256, barkSha256, barkNormalSha256, speciesSha256, blenderVersion, simulated, stage }: {
   piece: TreePiece; individual?: number; level: number; scriptSha256: string; lodSha256: string; barkSha256: string; barkNormalSha256: string; speciesSha256: string; blenderVersion: string;
-  simulated?: { growthSha256: string; woodSha256: string; woodGameSha256?: string; woodFullSha256?: string; woodTubesSha256?: string }; stage?: "wood" | "game";
+  simulated?: { growthSha256: string; woodSha256: string; crownSha256?: string; foliageSha256?: string; woodGameSha256?: string; woodFullSha256?: string; woodTubesSha256?: string }; stage?: "wood" | "game";
 }) {
   if (!TREE_INDIVIDUAL_NUMBERS.includes(individual)) throw new Error(`tree individual must be 1..${TREE_INDIVIDUALS}`);
   if (stage && (!simulated || level !== 0 || simulated.woodFullSha256 || (stage === "game") !== Boolean(simulated.woodGameSha256))) {
@@ -170,6 +250,9 @@ export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lod
   if (simulated && !stage && !simulated.woodFullSha256) throw new Error("a simulated piece's level takes its baked full-detail wood");
   if (Boolean(simulated && !stage && level > 0) !== Boolean(simulated?.woodTubesSha256)) {
     throw new Error("the coarse wood tube recipe is required only for a reduced simulated level");
+  }
+  if (Boolean(simulated && !stage) !== Boolean(simulated?.foliageSha256)) {
+    throw new Error("the foliage recipe is required only for a simulated level");
   }
   return blenderScriptSpec({
     assetId: treeKey(piece, individual),
@@ -180,6 +263,8 @@ export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lod
       barkNormal: { path: "bark-normal.png", sha256: barkNormalSha256 },
       species: { path: "species.json", sha256: speciesSha256 },
       ...(simulated ? { growth: { path: "tree_growth.py", sha256: simulated.growthSha256 }, wood: { path: "tree_wood.py", sha256: simulated.woodSha256 } } : {}),
+      ...(simulated?.crownSha256 ? { crown: { path: "tree_author_crown.py", sha256: simulated.crownSha256 } } : {}),
+      ...(simulated?.foliageSha256 ? { foliage: { path: "tree_author_foliage.py", sha256: simulated.foliageSha256 } } : {}),
       ...(simulated?.woodGameSha256 ? { woodGame: { path: "wood-game.glb", sha256: simulated.woodGameSha256 } } : {}),
       ...(simulated?.woodFullSha256 ? { woodFull: { path: "wood-full.glb", sha256: simulated.woodFullSha256 } } : {}),
       ...(simulated?.woodTubesSha256 ? { woodTubes: { path: "tree_wood_tubes.py", sha256: simulated.woodTubesSha256 } } : {}),
@@ -189,29 +274,38 @@ export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lod
   });
 }
 
-export type TreeRecipeHashes = { scriptSha256: string; lodSha256: string; barkSha256: string; barkNormalSha256: string; growthSha256: string; woodSha256: string };
+export type TreeRecipeHashes = { scriptSha256: string; lodSha256: string; barkSha256: string; barkNormalSha256: string; growthSha256: string; woodSha256: string; crownSha256?: string; foliageSha256?: string };
+type TreeRun = { piece: TreePiece; individual: number; key: string; species: Uint8Array; level: number; spec: ReturnType<typeof createTreeSpec> } & (
+  | { variant: "wood"; productionSpecies: Uint8Array }
+  | { variant: (typeof TREE_VARIANTS)[number] }
+);
 
 /**
  * Every run of the kit (or of `pieces` × `individuals`) whose spec is known before any runs, in build order: its piece,
- * individual, level and spec. The spec names its piece's `species` input by SHA-256, so two manifests give a run the
- * same spec, and the same cache entry, exactly when they resolve its piece the same. A simulated piece's (#1039) run is
- * its `wood` stage: its levels' runs take that wood once simplified and baked, so their specs follow from it.
+ * individual, level and spec. Each run pins its piece's relevant `species` bytes. A simulated piece's (#1039) initial
+ * run is its `wood` stage. Its levels use the baked wood and the full species settings, including foliage.
  */
 export function greyhavenTreeRuns(manifest: RecipeManifest, hashes: TreeRecipeHashes,
   blenderVersion: string, { pieces = TREE_PIECES, individuals = TREE_INDIVIDUAL_NUMBERS }: { pieces?: readonly TreePiece[]; individuals?: readonly number[] } = {}) {
-  const species = treeSpecies(manifest, pieces);
-  const { growthSha256, woodSha256, ...base } = hashes;
-  return pieces.flatMap((piece) => individuals.flatMap((individual) => {
-    const common = { piece, individual, key: treeKey(piece, individual), species: species[piece].bytes };
-    if (manifest.pieces[piece]!.form === "simulated") {
-      return [{ ...common, level: 0, variant: "wood" as const, spec: createTreeSpec({
-        piece, individual, level: 0, ...base, speciesSha256: species[piece].sha256, blenderVersion, simulated: { growthSha256, woodSha256 }, stage: "wood",
-      }) }];
-    }
-    return TREE_VARIANTS.map((variant, level) => ({
-      ...common, level, variant, spec: createTreeSpec({ piece, individual, level, ...base, speciesSha256: species[piece].sha256, blenderVersion }),
-    }));
-  }));
+  const { growthSha256, woodSha256, crownSha256, foliageSha256: _foliageSha256, ...base } = hashes;
+  const simulation = { growthSha256, woodSha256, ...(crownSha256 ? { crownSha256 } : {}) };
+  return pieces.flatMap((piece) => {
+    const resolved = resolveRecipePiece(manifest, piece);
+    const productionSpecies = treeSpeciesInput(resolved, "full");
+    const species = resolved.form === "simulated" ? treeSpeciesInput(resolved, "wood") : productionSpecies;
+    const speciesSha256 = sha256Bytes(species);
+    return individuals.flatMap<TreeRun>((individual) => {
+      const common = { piece, individual, key: treeKey(piece, individual), species };
+      if (resolved.form === "simulated") {
+        return [{ ...common, productionSpecies, level: 0, variant: "wood", spec: createTreeSpec({
+          piece, individual, level: 0, ...base, speciesSha256, blenderVersion, simulated: simulation, stage: "wood",
+        }) }];
+      }
+      return TREE_VARIANTS.map((variant, level) => ({
+        ...common, level, variant, spec: createTreeSpec({ piece, individual, level, ...base, speciesSha256, blenderVersion }),
+      }));
+    });
+  });
 }
 
 /**
@@ -295,20 +389,21 @@ export async function importTreeBarkSources(root: string): Promise<{ bark: Asset
 
 /** Read the kit's declared recipe inputs, including the scripts the simulated form needs. */
 export async function readTreeRecipeInputs(root: string) {
-  const [source, lod, growth, wood, woodTubes, barks] = await Promise.all([
+  const [source, lod, growth, wood, woodTubes, crown, foliage, barks] = await Promise.all([
     readBlenderRecipeSource("greyhaven_trees.py"), readBlenderRecipeSource("nature_lod.py"),
     readBlenderRecipeSource("tree_growth.py"), readBlenderRecipeSource("tree_wood.py"),
-    readBlenderRecipeSource("tree_wood_tubes.py"), importTreeBarkSources(root),
+    readBlenderRecipeSource("tree_wood_tubes.py"), readBlenderRecipeSource("tree_author_crown.py"),
+    readBlenderRecipeSource("tree_author_foliage.py"), importTreeBarkSources(root),
   ]);
   const bark = new Uint8Array(await resolveAssetObject(root, barks.bark));
   const barkNormal = new Uint8Array(await resolveAssetObject(root, barks.barkNormal));
   return {
-    barks, blenderVersion: source.blenderVersion, woodTubes,
+    barks, blenderVersion: source.blenderVersion, woodTubes, foliage,
     files: { "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": bark, "bark-normal.png": barkNormal },
-    simulatedFiles: { "tree_growth.py": growth.bytes, "tree_wood.py": wood.bytes },
+    simulatedFiles: { "tree_growth.py": growth.bytes, "tree_wood.py": wood.bytes, "tree_author_crown.py": crown.bytes },
     hashes: {
       scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(bark), barkNormalSha256: sha256Bytes(barkNormal),
-      growthSha256: growth.sha256, woodSha256: wood.sha256,
+      growthSha256: growth.sha256, woodSha256: wood.sha256, crownSha256: crown.sha256,
     },
   };
 }
@@ -318,19 +413,28 @@ export async function readTreeRecipeInputs(root: string) {
  * from the same wood, specs and pre-KTX2 finish. The server supplies its recipe runner to reuse its generation cache.
  */
 export async function prepareSimulatedTree(root: string, {
-  piece, individual, species, woodTriangles, inputs, workspace, signal, runRecipe = runBlenderRecipe, log = () => {},
+  piece, individual, species, woodSpecies, woodTriangles, inputs, workspace, signal, runRecipe = runBlenderRecipe, log = () => {},
   count = (_label, step) => step(),
 }: {
-  piece: TreePiece; individual: number; species: Uint8Array; woodTriangles: unknown;
+  piece: TreePiece; individual: number; species: Uint8Array; woodSpecies?: Uint8Array; woodTriangles: unknown;
   inputs: Awaited<ReturnType<typeof readTreeRecipeInputs>>;
   workspace: (variant: string) => string; signal?: AbortSignal; runRecipe?: TreeRecipeRunner;
   log?: (line: string) => void; count?: <T>(label: string, step: () => Promise<T>) => Promise<T>;
 }) {
   const key = treeKey(piece, individual);
   const { hashes, blenderVersion } = inputs;
-  const files = { ...inputs.files, ...inputs.simulatedFiles, "species.json": species };
-  const common = { piece, individual, ...hashes, speciesSha256: sha256Bytes(species), blenderVersion };
-  const simulation = { growthSha256: hashes.growthSha256, woodSha256: hashes.woodSha256 };
+  if (!woodSpecies) {
+    // The recipe server supplies a resolved and validated species, serialized by recipePieceInput.
+    const resolved: ResolvedRecipePiece = JSON.parse(new TextDecoder().decode(species));
+    woodSpecies = treeSpeciesInput(resolved, "wood");
+    species = treeSpeciesInput(resolved, "full");
+  }
+  const files = { ...inputs.files, ...inputs.simulatedFiles };
+  const woodFiles = { ...files, "species.json": woodSpecies };
+  const common = { piece, individual, ...hashes, blenderVersion };
+  const woodCommon = { ...common, speciesSha256: sha256Bytes(woodSpecies) };
+  const levelCommon = { ...common, speciesSha256: sha256Bytes(species) };
+  const simulation = { growthSha256: hashes.growthSha256, woodSha256: hashes.woodSha256, crownSha256: hashes.crownSha256 };
   const simplify = normalizeHighToLowParameters("simplify", { triangles: woodTriangles });
   const operationOptions = signal === undefined ? {} : { signal };
   const step = <T>(name: string, run: () => Promise<T>) => {
@@ -338,15 +442,15 @@ export async function prepareSimulatedTree(root: string, {
     return count(`${key}#${name}`, run);
   };
   const wood = await step("wood", () => runRecipe(root, {
-    workspace: workspace("wood"), files,
-    spec: createTreeSpec({ ...common, level: 0, simulated: simulation, stage: "wood" }),
+    workspace: workspace("wood"), files: woodFiles,
+    spec: createTreeSpec({ ...woodCommon, level: 0, simulated: simulation, stage: "wood" }),
   }));
   log(`high to low ${key}: wood at ${simplify.triangles} triangles (mesh.high-to-low.simplify@1), baked at ${TREE_WOOD_BAKE.size} px (bake@1)`);
   const simplified = await step("wood.simplify", () => runHighToLow(root, "simplify", { parameters: simplify, inputs: { mesh: wood.glb } }, operationOptions));
   const collapsed = new Uint8Array(await resolveAssetObject(root, simplified.asset));
   const game = await step("game", () => runRecipe(root, {
-    workspace: workspace("game"), files: { ...files, "wood-game.glb": collapsed },
-    spec: createTreeSpec({ ...common, level: 0, simulated: { ...simulation, woodGameSha256: simplified.asset.sha256 }, stage: "game" }),
+    workspace: workspace("game"), files: { ...woodFiles, "wood-game.glb": collapsed },
+    spec: createTreeSpec({ ...woodCommon, level: 0, simulated: { ...simulation, woodGameSha256: simplified.asset.sha256 }, stage: "game" }),
   }));
   const baked = await step("wood.bake", () => runHighToLow(root, "bake", {
     parameters: { ...TREE_WOOD_BAKE, maps: [...TREE_WOOD_BAKE.maps] }, inputs: { source: wood.glb, mesh: game.glb },
@@ -364,10 +468,11 @@ export async function prepareSimulatedTree(root: string, {
       const variant = TREE_VARIANTS[level]!;
       const woodTubes = level > 0 ? inputs.woodTubes : undefined;
       const { glb, observations, reused } = await step(variant, () => runRecipe(root, {
-        workspace: workspace(variant), files: { ...files, "wood-full.glb": bakedBytes,
+        workspace: workspace(variant), files: { ...files, "species.json": species, "wood-full.glb": bakedBytes,
+          "tree_author_foliage.py": inputs.foliage.bytes,
           ...(woodTubes ? { "tree_wood_tubes.py": woodTubes.bytes } : {}),
         },
-        spec: createTreeSpec({ ...common, level, simulated: { ...simulation, woodFullSha256: baked.asset.sha256,
+        spec: createTreeSpec({ ...levelCommon, level, simulated: { ...simulation, woodFullSha256: baked.asset.sha256, foliageSha256: inputs.foliage.sha256,
           ...(woodTubes ? { woodTubesSha256: woodTubes.sha256 } : {}),
         } }),
       }));
@@ -430,7 +535,8 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
     // A simulated piece (#1039): its fused wood, collapsed to the budget and baked high to low, then its levels.
     const params = resolveRecipePiece(manifest, run.piece).params;
     const { wood, buildLevel } = await prepareSimulatedTree(root, {
-      piece: run.piece, individual: run.individual, species: run.species, woodTriangles: params["wood.triangles"], inputs, workspace, log, count,
+      piece: run.piece, individual: run.individual, species: run.productionSpecies, woodSpecies: run.species,
+      woodTriangles: params["wood.triangles"], inputs, workspace, log, count,
     });
     woods[run.key] = wood;
     const reviewDirectory = process.env[HIGH_TO_LOW_REVIEW_ENV];
@@ -528,11 +634,20 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
           growth: { script: "adapters/blender/tree_growth.py", sha256: hashes.growthSha256 },
           wood: { script: "adapters/blender/tree_wood.py", sha256: hashes.woodSha256 },
           woodTubes: { script: "adapters/blender/tree_wood_tubes.py", sha256: inputs.woodTubes.sha256 },
+          crown: { script: "adapters/blender/tree_author_crown.py", sha256: hashes.crownSha256 },
+          foliage: { script: "adapters/blender/tree_author_foliage.py", sha256: inputs.foliage.sha256 },
         } : {}),
         impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
         // The species (#1042): the manifest's canonical JSON, and each piece as its runs declared it.
         manifest: { path: TREES_MANIFEST, version: manifest.version, canonicalSha256: sha256Text(canonicalJson(manifest as never)) },
-        species: Object.fromEntries(pieces.map((piece) => [piece, sha256Bytes(runs.find((run) => run.piece === piece)!.species)])),
+        pieces: [...pieces],
+        species: Object.fromEntries(pieces.map((piece) => {
+          const run = runs.find((run) => run.piece === piece)!;
+          return [piece, sha256Bytes(run.variant === "wood" ? run.productionSpecies : run.species)];
+        })),
+        ...(Object.keys(woods).length ? {
+          woodSpecies: Object.fromEntries(runs.filter((run) => run.variant === "wood").map((run) => [run.piece, run.spec.inputs.species!.sha256])),
+        } : {}),
       },
       sources: {
         bark: { id: TREES_BARK_SOURCE, license: "CC0-1.0", asset: barkAsset },
@@ -553,20 +668,26 @@ if (import.meta.main) {
   const simulatedAt = process.argv.indexOf("--simulated-only", 2);
   const simulatedOnly = simulatedAt >= 0;
   if (simulatedOnly) process.argv.splice(simulatedAt, 1);
+  const includePieces: string[] = [];
+  for (let at = process.argv.indexOf("--include-piece", 2); at >= 0; at = process.argv.indexOf("--include-piece", 2)) {
+    const piece = process.argv[at + 1];
+    if (!piece || piece.startsWith("--")) throw new Error("expected --include-piece <piece>");
+    includePieces.push(piece);
+    process.argv.splice(at, 2);
+  }
   if (growthSettingsPath && !simulatedOnly) throw new Error("--growth-settings requires --simulated-only");
   if (growthSettingsPath && recipePath) throw new Error("use either --recipe or --growth-settings");
   await runKitCli("scripts/build-greyhaven-trees.ts", "greyhaven-trees", async (options) => {
     const base = recipePath ? validateTreesManifest(JSON.parse(await readFile(recipePath, "utf8"))) : await readTreesManifest();
     const manifest = growthSettingsPath ? applyTreeGrowthSettings(base, JSON.parse(await readFile(growthSettingsPath, "utf8"))) : base;
-    const pieces = simulatedOnly ? simulatedTreePieces(manifest) : TREE_PIECES;
-    if (!pieces.length) throw new Error("the trees manifest has no simulated pieces");
+    const pieces = selectTreeBuildPieces(manifest, simulatedOnly, includePieces);
     const result = await buildGreyhavenTrees({ ...options, manifest, pieces });
     if (simulatedOnly || recipePath) {
       await writeFile(path.join(options.outDir, "recipe.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     }
     return result;
   }, {
-    descriptorFile: true, extraUsage: " [--simulated-only] [--recipe <JSON> | --growth-settings <JSON>]",
+    descriptorFile: true, extraUsage: " [--simulated-only [--include-piece <piece>]...] [--recipe <JSON> | --growth-settings <JSON>]",
     summary: (result) => ({ runs: { executed: result.runs.executed.length, reused: result.runs.reused.length } }),
   });
 }

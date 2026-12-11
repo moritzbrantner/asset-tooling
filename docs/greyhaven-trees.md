@@ -18,9 +18,51 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts [--textures
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts --simulated-only --out <directory>
 ```
 
-Use `--growth-settings <JSON>` with `--simulated-only` to adjust the species' recipes. Both fields are optional. For example, `{"seedOffset":17,"branchAngleMultiplier":0.9}` adds 17 to each species' first seed and multiplies each branching angle by 0.9. The individuals retain their seed spacing and the oak and beech keep their own branching angles. Defaults are 0 and 1. The adjusted seeds and angles must fit the manifest ranges, including 5–90° for branching angle.
+Add `--include-piece <piece>` with `--simulated-only` to build an additional piece alongside the simulated species. Repeat the flag to add more pieces. All individuals and distance variants are included, and the kit uses its usual piece order. For example, `--simulated-only --include-piece alder` builds oak, beech and alder.
 
-The output includes the resolved `recipe.json`. Replay it with `--simulated-only --recipe <directory>/recipe.json` in place of the growth settings, using the same texture mode and Blender version.
+Use `--growth-settings <JSON>` with `--simulated-only` to adjust the simulated species' recipes. For example, `{"seedOffset":17,"branchAngleMultiplier":0.9}` adds 17 to each simulated species' first seed and multiplies each branching angle by 0.9. The individuals retain their seed spacing and the oak and beech keep their own branching angles. Defaults are 0 and 1. The adjusted seeds and angles must fit the manifest ranges, including 5–90° for branching angle. Included pieces with a different recipe form use their authored values.
+
+The output includes the resolved `recipe.json` and the ordered `recipe.pieces` list in `lineage.json`. To replay the oak, beech and alder example, pass `--simulated-only --include-piece alder --recipe <directory>/recipe.json`, using the same source files, texture mode and Blender version. The lineage records the recipe file hashes. For other selections, pass the extra pieces from `recipe.pieces`. The saved manifest already contains any growth settings that were applied.
+
+### Shape a grown tree in Blender
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun scripts/author-greyhaven-tree.ts --piece oak --out dist/greyhaven-oak.blend --glb dist/greyhaven-oak.glb
+```
+
+Open the packed `.blend` in Blender 5.3 and select the tree. In the **Greyhaven tree** modifier, adjust wood and twig thickness, spline smoothing and sweep resolution under **Branch shape**. Under **Foliage shape**, adjust cluster spread, density and droop around the original buds. Use **Spread variation** and **Droop variation** to break up uniform foliage shapes. Each cluster retains its own seeded variation across edits. In the Geometry Nodes workspace, open **Tree · Wood and twigs** and **Greyhaven · Leaf Clusters** to edit the operations or append them as node group assets in another file. The **Grown curves and bud attachments** collection contains the input geometry. Reveal those objects in the Outliner to inspect them.
+
+Use **Crown shape** to lean the crown in local X and Y or narrow and widen its outline. **Crown starts at** marks the fraction of the tree height where the edit begins. Below that level the trunk and roots hold their positions. The **Tree · Crown shape** group applies the same height-dependent deformation to the assembled wood and foliage. For example, `{"Crown starts at":0.13,"Crown shift X":2.7,"Crown width":0.9}` gives the oak an asymmetric crown above the foot of the trunk. Crown shifts are in metres.
+
+Use `--piece oak|beech`, `--individual 1|2|3` and an optional `--recipe <directory>/recipe.json` to choose the growth inputs. To replay modifier values, supply `--settings <modifier.json>` with socket names and values, for example `{"Twig thickness":0.55,"Foliage density":0.72,"Leaf droop":0.23}`. Angles in this JSON are radians. The file's **Greyhaven tree recipe.json** text records the initial growth and modifier values. Later edits are saved in the modifier with the Blender project.
+
+The authoring mesh uses separate swept branches that overlap at forks. Its optional GLB is the evaluated high-resolution review mesh.
+
+To build a game-kit candidate from the crown settings, select the tree and save its Blender project. Export the current four **Crown shape** controls to a growth settings file, then pass that file to the kit build.
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun scripts/author-greyhaven-tree.ts --export-crown dist/greyhaven-oak.blend --out dist/oak-growth.json
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts --simulated-only --growth-settings dist/oak-growth.json --out dist/trees
+```
+
+The exported file is keyed by species. For the ridge oak, it contains:
+
+```json
+{"crownShape":{"oak":{"Crown starts at":0.13,"Crown shift X":2.7,"Crown shift Y":0.7,"Crown width":0.9}}}
+```
+
+The kit evaluates the same Blender node group on grown axes and buds before building fused wood, bark maps, foliage, collision and distance variants. The live preview deforms the assembled mesh, so the regenerated wood and foliage can vary in detail. Replay the exported `recipe.json` to rebuild the candidate.
+
+Use `--export-foliage` to save the five **Foliage shape** controls from the selected tree in a saved Blender project.
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun scripts/author-greyhaven-tree.ts --export-foliage dist/greyhaven-oak.blend --out dist/oak-foliage.json
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts --simulated-only --growth-settings dist/oak-foliage.json --out dist/trees
+```
+
+The `foliageShape` object accepts separate settings for oak and beech. Its angle values are radians. The game-kit build requires at least 0.25 foliage density so the distant crown has foliage to represent. The Geometry Nodes operation scales and tilts each retained cluster around the same bud. At any density, retained clusters keep their seeded spread and tilt. The kit recalculates light through the edited crown and rebuilds its foliage and distant hull. The fused wood source, simplification and normal bake can be reused when the growth and crown shape inputs match.
+
+Branch thickness, branch smoothing and tube resolution remain controls for Blender's live review mesh.
 
 ## Pieces
 
