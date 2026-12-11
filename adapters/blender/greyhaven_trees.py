@@ -1836,7 +1836,9 @@ def lod1_cards(cards, light, rng):
     out = []
     for card, seen in zip(cards, light):
         if rng.random() < keep * exposure(seen) / max(1e-6, mean):
-            centre = sum(card["corners"], Vector()) / len(card["corners"])
+            centre = card.get("attachment")
+            if centre is None:
+                centre = sum(card["corners"], Vector()) / len(card["corners"])
             out.append(dict(card, corners=[centre + (c - centre) * grow for c in card["corners"]]))
     return out
 
@@ -2084,15 +2086,19 @@ def bark_from_data(data, name="bark"):
     return mesh
 
 
-def write_card_wind(obj, field):
+def write_card_wind(obj, field, attachments=None):
     """``_WIND`` per card: every corner of a card takes the weight and phase of the shoot nearest the card's base edge
     (raised to ``LEAF_WIND``) and flutter 1, so a card moves as one."""
     tree, points = field
     mesh = obj.data
     values = [0.0] * (4 * len(mesh.vertices))
     for poly in mesh.polygons:
-        corners = [mesh.vertices[v].co for v in poly.vertices]
-        _co, index, _d = tree.find(obj.matrix_world @ ((corners[0] + corners[1]) / 2))
+        if attachments is None:
+            a, b = [mesh.vertices[v].co for v in poly.vertices[:2]]
+            point = (a + b) / 2
+        else:
+            point = attachments[poly.index]
+        _co, index, _d = tree.find(obj.matrix_world @ point)
         _p, weight, phase = points[index]
         for v in poly.vertices:
             values[4 * v:4 * v + 4] = (LEAF_WIND + (1.0 - LEAF_WIND) * weight, 1.0, phase, 0.0)
@@ -2457,6 +2463,9 @@ def simulated_spec(values, settings, seed):
         crown = {key: values.number(f"crown.{key}") for key in ("startsAt", "shiftX", "shiftY", "width")}
         if crown["shiftX"] or crown["shiftY"] or crown["width"] != 1.0:
             spec["crown"] = crown
+    if values.has("foliage"):
+        spec["foliage"] = {key: values.number(f"foliage.{key}")
+                           for key in ("spread", "spreadVariation", "density", "droop", "droopVariation")}
     variation = {"height": settings.pair("variation.height")}
     return spec, variation, settings.integer("seedStep")
 
@@ -3050,7 +3059,7 @@ def place_bud_cards(spec, sim, tree, rng):
             outline = twig_outline(cell)
             cards.append({"corners": [origin + across * u + along_up * v for u, v in outline],
                           "uvs": [cell_uv(cell, u, v) for u, v in outline], "frame": (origin, across, along_up),
-                          "node": node_index, "cluster": owner.get(node_index, 0), "cell": cell})
+                          "node": node_index, "cluster": owner.get(node_index, 0), "cell": cell, "id": len(cards)})
     return cards
 
 
@@ -3131,6 +3140,11 @@ def build_simulated(piece, spec, lod_level, collection, inputs, individual):
     observations["twigFaces"] = int(thin[starts].sum())
     mesh.shade_smooth()
     cards = place_bud_cards(spec, sim, tree, seeds["cards"])
+    if "foliage" in spec:
+        foliage = inputs.load_source("foliage")
+        cards = foliage["evaluate_foliage"](cards, foliage["foliage_socket_values"](spec["foliage"]))
+        if not cards:
+            raise ValueError(f"{piece} foliage controls removed every leaf cluster")
     card_normals(tree, cards)
     light = crown_occlusion(cards, full.data, seeds["occlusion"])
     bark_light = bark_exposure(mesh, cards, full.data, seeds["barkShade"])
@@ -3184,7 +3198,8 @@ def build_simulated(piece, spec, lod_level, collection, inputs, individual):
     write_wood_wind(bark_obj, wood, owner, share, sim, tree)
     for obj in objects[1:]:
         if obj.name.startswith("crown_leaves"):
-            write_card_wind(obj, wind_field(shoots))
+            attachments = [card["attachment"] for card in cards] if "foliage" in spec else None
+            write_card_wind(obj, wind_field(shoots), attachments)
         else:
             write_wind(obj, wind_field(shoots), "crown")
     if lod_level == 0:

@@ -1,11 +1,13 @@
 """Exercise the saved artist controls on an evaluated Greyhaven tree."""
 
 import json
+from math import cos, sin
 from pathlib import Path
 import runpy
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 
 tree = bpy.context.view_layer.objects.active
@@ -106,5 +108,40 @@ np.testing.assert_array_equal(buds, shoots)
 np.testing.assert_array_equal(marks[0]["at"], ends[1])
 np.testing.assert_array_equal(marks[0]["dir"], shoots[1])
 assert marks[0]["parent"] == 0 and marks[0]["radius"] == .2
+
+# Test the game handoff against a known rotation and scaling about the bud,
+# independently of the Geometry Nodes graph's offset calculation.
+foliage_source = crown_source.with_name("tree_author_foliage.py")
+foliage = runpy.run_path(str(foliage_source))
+origin, across, along = Vector((0, -.06, 1)), Vector((1, 0, 0)), Vector((0, 1, 0))
+cards = [
+    {"id": 13 * i, "frame": (origin, across, along),
+     "corners": [origin, origin + across, origin + across + along], "node": i}
+    for i in range(96)
+]
+
+
+def edit(shape):
+    return foliage["evaluate_foliage"](cards, foliage["foliage_socket_values"](shape))
+
+
+angle, scale = .42, 1.4
+edited = edit({"spread": scale, "droop": angle})
+bud = np.array([.5, 0, 1])
+matrix = np.array([[1, 0, 0], [0, cos(angle), sin(angle)], [0, -sin(angle), cos(angle)]])
+expected = bud + scale * (np.asarray(cards[0]["corners"]) - bud) @ matrix.T
+np.testing.assert_allclose(edited[0]["corners"], expected, atol=2e-6, rtol=0)
+for card in edited:
+    base, right, forward = card["frame"]
+    np.testing.assert_allclose(base + right * .5 + forward * .06, bud, atol=2e-6, rtol=0)
+
+thin = edit({"density": .35, "spreadVariation": .4, "droopVariation": .3})
+thick = edit({"density": .75, "spreadVariation": .4, "droopVariation": .3})
+larger = {card["id"]: card for card in thick}
+assert 0 < len(thin) < len(thick) < len(cards)
+for card in thin:
+    np.testing.assert_array_equal(card["corners"], larger[card["id"]]["corners"])
+    assert card["node"] == larger[card["id"]]["node"]
+
 print("TREE_CONTROLS " + json.dumps({"woodFaces": full[bark], "fullLeafCards": full[leaves],
                                     "thinnedLeafCards": thinned[leaves], "linearWoodFaces": angular[bark]}))

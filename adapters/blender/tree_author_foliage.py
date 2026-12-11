@@ -10,6 +10,38 @@ CARD_ID = "greyhaven_leaf_card"
 ATTACHMENT = "greyhaven_leaf_attachment"
 HINGE = "greyhaven_leaf_hinge"
 SHADING_NORMAL = "greyhaven_leaf_normal"
+CARD_POINT = "greyhaven_leaf_point"
+FOLIAGE_SOCKETS = {
+    "spread": "Cluster spread",
+    "spreadVariation": "Spread variation",
+    "density": "Foliage density",
+    "droop": "Leaf droop",
+    "droopVariation": "Droop variation",
+}
+DEFAULT_FOLIAGE = {"spread": 1.0, "spreadVariation": 0.0, "density": 1.0, "droop": 0.0, "droopVariation": 0.0}
+
+
+def foliage_socket_values(shape):
+    return {socket: shape.get(key, DEFAULT_FOLIAGE[key]) for key, socket in FOLIAGE_SOCKETS.items()}
+
+
+def _attachment_frame(card):
+    origin, across, along = map(Vector, card["frame"])
+    # place_bud_cards backs up 6% and shifts left half a card from the bud.
+    attachment = origin + across * 0.5 + along * 0.06
+    hinge = across.normalized()
+    if hinge.cross(along).z > 0:
+        hinge = -hinge
+    return attachment, hinge
+
+
+def _vector_attribute(mesh, name, vectors):
+    attribute = mesh.attributes.new(name, "FLOAT_VECTOR", "POINT")
+    attribute.data.foreach_set("vector", [value for vector in vectors for value in vector])
+
+
+def _integer_attribute(mesh, name, values):
+    mesh.attributes.new(name, "INT", "POINT").data.foreach_set("value", values)
 
 
 def foliage_source(cards, material, *, card_mesh):
@@ -24,34 +56,27 @@ def foliage_source(cards, material, *, card_mesh):
     normals = [None] * len(mesh.vertices)
     corner_normals = mesh.corner_normals
     for card_id, (card, polygon) in enumerate(zip(cards, mesh.polygons)):
-        origin, across, along = map(Vector, card["frame"])
-        # place_bud_cards backs up 6% and shifts left half a card from the bud.
-        attachment = origin + across * 0.5 + along * 0.06
-        hinge = across.normalized()
-        if hinge.cross(along).z > 0:
-            hinge = -hinge
+        attachment, hinge = _attachment_frame(card)
         if polygon.loop_total != len(card["corners"]):
             raise ValueError("Foliage face does not match its source card")
         for loop_index in polygon.loop_indices:
             vertex = mesh.loops[loop_index].vertex_index
             if card_ids[vertex] >= 0:
                 raise ValueError("Foliage cards must have independent vertices")
-            card_ids[vertex] = card_id
+            card_ids[vertex] = card.get("id", card_id)
             attachments[vertex] = attachment
             hinges[vertex] = hinge
             normals[vertex] = corner_normals[loop_index].vector[:]
     if -1 in card_ids:
         raise ValueError("Found a foliage vertex outside any card")
 
-    ids = mesh.attributes.new(CARD_ID, "INT", "POINT")
-    ids.data.foreach_set("value", card_ids)
+    _integer_attribute(mesh, CARD_ID, card_ids)
     for name, vectors in ((ATTACHMENT, attachments), (HINGE, hinges), (SHADING_NORMAL, normals)):
-        attribute = mesh.attributes.new(name, "FLOAT_VECTOR", "POINT")
-        attribute.data.foreach_set("vector", [value for vector in vectors for value in vector])
+        _vector_attribute(mesh, name, vectors)
     return mesh
 
 
-def foliage_group():
+def foliage_group(*, preview_normals=True):
     """Deform around each bud and thin whole cards by a fixed, per-card draw."""
     group = bpy.data.node_groups.new("Greyhaven · Leaf Clusters", "GeometryNodeTree")
 
@@ -151,6 +176,10 @@ def foliage_group():
     connect(keep, "Selection", deform, "Geometry")
     connect(offset, "Vector", deform, "Offset")
 
+    if not preview_normals:
+        connect(deform, "Geometry", output, "Geometry")
+        return group
+
     shading = attribute(SHADING_NORMAL, "Authored crown normal", -370, -680)
     tilt_normal = node("ShaderNodeVectorRotate", "Rotate the authored normal", 90, -420, rotation_type="AXIS_ANGLE")
     group.links.new(shading, tilt_normal.inputs["Vector"])
@@ -161,3 +190,61 @@ def foliage_group():
     connect(tilt_normal, "Vector", set_normal, "Custom Normal")
     connect(set_normal, "Mesh", output, "Geometry")
     return group
+
+
+def evaluate_foliage(cards, settings):
+    """Run the live node graph on the card corners and three frame points.
+
+    The kit shades the edited crown and rebuilds its distance levels downstream.
+    """
+    vertices, ids, points, attachments, hinges = [], [], [], [], []
+    for card in cards:
+        origin, across, along = card["frame"]
+        attachment, hinge = _attachment_frame(card)
+        positions = [origin, origin + across, origin + along, *card["corners"]]
+        vertices.extend(positions)
+        ids.extend([card["id"]] * len(positions))
+        points.extend(range(len(positions)))
+        attachments.extend([attachment] * len(positions))
+        hinges.extend([hinge] * len(positions))
+    mesh = bpy.data.meshes.new("Greyhaven foliage input")
+    mesh.from_pydata(vertices, [], [])
+    _integer_attribute(mesh, CARD_ID, ids)
+    _integer_attribute(mesh, CARD_POINT, points)
+    _vector_attribute(mesh, ATTACHMENT, attachments)
+    _vector_attribute(mesh, HINGE, hinges)
+    obj = bpy.data.objects.new("Greyhaven foliage input", mesh)
+    group = foliage_group(preview_normals=False)
+    bpy.context.scene.collection.objects.link(obj)
+    try:
+        modifier = obj.modifiers.new("Foliage at buds", "NODES")
+        modifier.node_group = group
+        for socket in group.interface.items_tree:
+            if socket.item_type == "SOCKET" and socket.in_out == "INPUT" and socket.name in FOLIAGE_SOCKETS.values():
+                modifier.properties.inputs[socket.identifier]["value"] = settings[socket.name]
+        obj.update_tag()
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        result = evaluated.to_mesh()
+        try:
+            by_card = {}
+            if len(result.vertices):
+                for vertex, card, point in zip(result.vertices, result.attributes[CARD_ID].data,
+                                               result.attributes[CARD_POINT].data, strict=True):
+                    by_card.setdefault(card.value, {})[point.value] = vertex.co.copy()
+        finally:
+            evaluated.to_mesh_clear()
+    finally:
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.meshes.remove(mesh)
+        bpy.data.node_groups.remove(group)
+
+    edited = []
+    for card in cards:
+        positions = by_card.get(card["id"])
+        if positions is not None:
+            size = len(card["corners"])
+            origin, right, tip, *corners = (positions[i] for i in range(size + 3))
+            attachment, _hinge = _attachment_frame(card)
+            edited.append({**card, "frame": (origin, right - origin, tip - origin),
+                           "corners": corners, "attachment": attachment})
+    return edited

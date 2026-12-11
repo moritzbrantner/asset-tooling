@@ -167,7 +167,7 @@ def read_controls(path, group):
 
 def make_tree(args, root):
     from tree_author_crown import crown_group, crown_socket_values
-    from tree_author_foliage import foliage_group, foliage_source
+    from tree_author_foliage import foliage_group, foliage_socket_values, foliage_source
     from tree_author_wood import wood_group
 
     source = runpy.run_path(str(root / "greyhaven_trees.py"))
@@ -178,6 +178,7 @@ def make_tree(args, root):
     spec = source["simulated_individual"](spec, args.individual, variation, stride)
     # In the authoring file, keep the same pose adjustable on the live mesh.
     crown = crown_socket_values(spec.pop("crown", {}))
+    foliage = foliage_socket_values(spec.pop("foliage", {}))
     inputs = {name: str(root / f"tree_{name}.py") for name in ("growth", "wood")}
     simulated = source["simulated_tree"](spec, inputs)
     tree = source["simulated_nodes"](spec, simulated)
@@ -198,7 +199,7 @@ def make_tree(args, root):
     asset = bpy.data.objects.new(f"Greyhaven {piece} {args.individual}", bpy.data.meshes.new("Live tree"))
     scene.collection.objects.link(asset)
     graph = tree_graph(wood_nodes, leaf_nodes, crown_nodes, spec["height"])
-    controls = {**crown, **(read_controls(args.settings, graph) if args.settings else {})}
+    controls = {**crown, **foliage, **(read_controls(args.settings, graph) if args.settings else {})}
     modifier = asset.modifiers.new("Greyhaven tree", "NODES")
     modifier.node_group = graph
     set_controls(modifier, graph, **{"Main axes": main, "Fine shoots": fine, "Bark": bark})
@@ -230,25 +231,30 @@ def make_tree(args, root):
     return asset, spec["height"]
 
 
-def export_crown(path):
+def export_shape(path, *, foliage):
     from tree_author_crown import CROWN_SOCKETS
+    from tree_author_foliage import FOLIAGE_SOCKETS
 
+    shape = "foliageShape" if foliage else "crownShape"
+    controls = "Foliage shape" if foliage else "Crown shape"
     text = bpy.data.texts.get("Greyhaven tree recipe.json")
     if not text:
-        raise ValueError("Open a Greyhaven tree authoring project to export its crown")
+        raise ValueError("Open a Greyhaven tree authoring project to export its shape controls")
     piece = json.loads(text.as_string())["species"]["piece"]
     asset = bpy.context.view_layer.objects.active
     modifiers = [modifier for modifier in asset.modifiers if modifier.type == "NODES" and modifier.node_group] if asset else []
-    labels = set(CROWN_SOCKETS.values())
+    labels = set((FOLIAGE_SOCKETS if foliage else CROWN_SOCKETS).values())
     for modifier in modifiers:
         sockets = {item.name: item for item in modifier.node_group.interface.items_tree
                    if item.item_type == "SOCKET" and item.in_out == "INPUT" and item.name in labels}
         if sockets.keys() == labels:
             values = {name: float(modifier.properties.inputs[socket.identifier]["value"]) for name, socket in sockets.items()}
+            if foliage and values["Foliage density"] < 0.25:
+                raise ValueError("Game-kit foliage density must be at least 0.25")
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"crownShape": {piece: values}}, indent=2, allow_nan=False) + "\n")
+            path.write_text(json.dumps({shape: {piece: values}}, indent=2, allow_nan=False) + "\n")
             return
-    raise ValueError("Select the Greyhaven tree with its Crown shape controls, save the project, and export again")
+    raise ValueError(f"Select the Greyhaven tree with its {controls} controls, save the project, and export again")
 
 
 def main():
@@ -259,12 +265,14 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--glb", type=Path)
     parser.add_argument("--settings", type=Path)
-    parser.add_argument("--export-crown", action="store_true")
+    exports = parser.add_mutually_exclusive_group()
+    exports.add_argument("--export-crown", action="store_true")
+    exports.add_argument("--export-foliage", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     root = Path(__file__).resolve().parents[1] / "adapters/blender"
     sys.path.insert(0, str(root))
-    if args.export_crown:
-        export_crown(args.out)
+    if args.export_crown or args.export_foliage:
+        export_shape(args.out, foliage=args.export_foliage)
         return
     if args.species is None or args.bark is None or args.individual is None:
         parser.error("--species, --bark and --individual are required to build a project")

@@ -51,7 +51,18 @@ The exported file is keyed by species. For the ridge oak, it contains:
 {"crownShape":{"oak":{"Crown starts at":0.13,"Crown shift X":2.7,"Crown shift Y":0.7,"Crown width":0.9}}}
 ```
 
-The kit evaluates the same Blender node group on grown axes and buds before building fused wood, bark maps, foliage, collision and distance variants. The live preview deforms the assembled mesh, so the regenerated wood and foliage can vary in detail. The other authoring controls apply to the live review project. Replay the exported `recipe.json` to rebuild the candidate.
+The kit evaluates the same Blender node group on grown axes and buds before building fused wood, bark maps, foliage, collision and distance variants. The live preview deforms the assembled mesh, so the regenerated wood and foliage can vary in detail. Replay the exported `recipe.json` to rebuild the candidate.
+
+Use `--export-foliage` to save the five **Foliage shape** controls from the selected tree in a saved Blender project.
+
+```sh
+ASSET_TOOLING_BLENDER=<blender> bun scripts/author-greyhaven-tree.ts --export-foliage dist/greyhaven-oak.blend --out dist/oak-foliage.json
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts --simulated-only --growth-settings dist/oak-foliage.json --out dist/trees
+```
+
+The `foliageShape` object accepts separate settings for oak and beech. Its angle values are radians. The game-kit build requires at least 0.25 foliage density so the distant crown has foliage to represent. The Geometry Nodes operation scales and tilts each retained cluster around the same bud. At any density, retained clusters keep their seeded spread and tilt. The kit recalculates light through the edited crown and rebuilds its foliage and distant hull. The fused wood source, simplification and normal bake can be reused when the growth and crown shape inputs match.
+
+Branch thickness, branch smoothing and tube resolution remain controls for Blender's live review mesh.
 
 ## Pieces
 
