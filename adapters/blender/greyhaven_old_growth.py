@@ -18,8 +18,8 @@ The recipe reuses its siblings rather than copying them. The declared inputs are
 Two materials, both painted in colour (the owner asked for textures, not flat colours):
 
 * ``Greyhaven_Old_Growth_Bark``, opaque: oak, beech and yew bark, mossy root and branch bark, a mossy stone, pebbles
-  and a flat white cell for the crown cores and far hulls. ``COLOR_0`` only shades it (darker at the ground and in
-  the buttress hollows) and colours the cores and hulls on the flat cell;
+  and a flat white cell for the far hulls. ``COLOR_0`` only shades it (darker at the ground and in
+  the buttress hollows) and colours the hulls on the flat cell;
 * ``Greyhaven_Old_Growth_Foliage``, cut-out, double-sided: oak and beech leaf clusters, yew sprigs, polypody fronds
   and hart's-tongue fronds. The colour is in the texture; ``COLOR_0`` is a mild per-card brightness (0.82 to 1).
 
@@ -29,9 +29,9 @@ valid tint in every glTF viewer; **authored normals** that lean up and out, the 
 mode); and an **anti-aliased alpha** with colour bled into the transparent texels, for alpha-to-coverage (#276) and
 the plain 0.5 cut-out alike.
 
-``level`` picks the level of detail, built from the same seed in the same frame. Trees: ``1`` keeps 30 % of the
-cards (grown to keep the coverage) and rebuilds the bark with half the sides and rings; ``2`` replaces cards and
-core with ``nature_lod.py``'s coloured hull and keeps trunk, buttresses and limbs; ``3`` a coarser hull and the trunk
+``level`` picks the level of detail, built from the same seed in the same frame. Nearby crowns use layered
+cutouts, including recessed canopy foliage. ``1`` keeps 36 % of the cards and rebuilds the bark with half the
+sides and rings; ``2`` uses ``nature_lod.py``'s coloured hull and keeps trunk, buttresses and limbs; ``3`` a coarser hull and the trunk
 alone. Roots, stones and branches thin their sides and rings (stones decimate); the walk-through scatter (ferns,
 pebbles) has only ``1``.
 
@@ -137,7 +137,7 @@ BURY = 0.3  # metres of trunk below the ground
 # Levels: share of cards kept and their growth; share of tube sides and rings; thinnest branch kept (m radius);
 # deepest branch level kept; the hull's triangles. Each level has at most half the triangles of the one before.
 TREE_LODS = {
-    1: {"keep": 0.3, "grow": 0.92, "sides": 0.5, "rings": 0.5, "minRadius": 0.05, "maxLevel": 99},
+    1: {"keep": 0.36, "grow": 0.90, "sides": 0.5, "rings": 0.5, "minRadius": 0.05, "maxLevel": 99},
     2: {"sides": 0.4, "rings": 0.5, "minRadius": 0.12, "maxLevel": 1, "buttress": 0.5,
         "hull": {"inflate": 1.0, "fit": 0.9, "hullTriangles": 520, "neighbours": 8, "coreShare": 0.35, "gain": 0.9, "underside": 0.6}},
     3: {"sides": 0.3, "rings": 0.34, "minRadius": 0.3, "maxLevel": 0, "buttress": 0.0,
@@ -761,9 +761,8 @@ def tree_bark(spec, branches, roots, angles, burls, lod, collection, material):
     return buf.mesh("bark", material, collection, shared=True)
 
 
-def tree_crown(mods, spec, clumps, rng, collection, bark_mat, leaf_mat, means):
-    """greyhaven_trees.py's crown (metaball core, cards over it) on this kit's cells: each card picks a sun or shade
-    cell by where it sits, and its COLOR_0 holds the cell's mean colour until the wind weights are written."""
+def tree_crown(mods, spec, clumps, rng, collection, bark_mat, leaf_mat, means, layered):
+    """Sample the clump envelope and grow cutouts on its surface and in its interior."""
     trees = mods["trees"]
     crown = spec["crown"]
     core = trees["core_mesh"](clumps, collection, crown["core"], max(0.08, crown["clump"] * 0.12))
@@ -788,9 +787,14 @@ def tree_crown(mods, spec, clumps, rng, collection, bark_mat, leaf_mat, means):
 
     buf = Buffers()
     leaf = crown["leaf"]
+    layer_rng = random.Random(spec["seed"] + 4)
     for point, normal in samples:
         size = crown["card"] * rng.uniform(0.82, 1.15)
         offset = crown["card"] * (-0.05 + 0.22 * rng.random())
+        interior = layered and layer_rng.random() < 0.28
+        if interior:
+            offset -= size * layer_rng.uniform(0.38, 0.72)
+            size *= 1.1
         c = point + normal * offset
         jitter = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))
         facing = (normal + jitter * 0.55 + Vector((0, 0, 0.25))).normalized()
@@ -805,7 +809,7 @@ def tree_crown(mods, spec, clumps, rng, collection, bark_mat, leaf_mat, means):
         t = max(0.0, min(1.0, (c.z - zmin) / max(1e-6, zmax - zmin)))
         lit = max(0.0, normal.dot(KEY_LIGHT))
         tone = 0.15 + 0.35 * t + 0.25 * lit + 0.2 * max(0.0, normal.z) - 0.3 * max(0.0, -normal.z) + rng.uniform(-0.18, 0.18)
-        cell = f"{leaf}-{1 if tone > 0.45 else 2}"
+        cell = f"{leaf}-{1 if tone > 0.45 and not interior else 2}"
         brightness = rng.uniform(0.82, 1.0) * (0.86 + 0.14 * min(1.0, max(0.0, tone)))
         albedo = tuple(m * brightness for m in means[cell])
         corners, normals = [], []
@@ -866,7 +870,8 @@ def build_tree(piece, lod, collection, mods, mats, means):
     burls = [(rng2.uniform(0.4, 2.2), rng2.uniform(-math.pi, math.pi), size * rng2.uniform(0.6, 1.0)) for _ in range(count)]
     bark_mat, leaf_mat = mats
     bark = tree_bark(spec, branches, roots, angles, burls, lod, collection, bark_mat)
-    core, leaves = tree_crown(mods, spec, clumps, random.Random(spec["seed"] + 2), collection, bark_mat, leaf_mat, means)
+    core, leaves = tree_crown(mods, spec, clumps, random.Random(spec["seed"] + 2),
+                              collection, bark_mat, leaf_mat, means, layered=lod < 2)
     observations = {"branches": len(branches), "buttresses": len(roots), "cardsBefore": len(leaves.data.polygons), "coreTriangles": triangles(core)}
     axis = Vector((0.0, 0.0))
     reach = max((Vector((c.x, c.y)) - axis).length + r for c, r, _t in clumps)
@@ -879,7 +884,8 @@ def build_tree(piece, lod, collection, mods, mats, means):
             lod_mod["write_cards"](leaves, kept, TREE_LODS[1]["grow"] / math.sqrt(TREE_LODS[1]["keep"]))
             observations["cardsAfter"] = len(kept)
         card_wind(leaves, clumps, axis, reach, spec["height"], means)
-        objects += [core, leaves]
+        bpy.data.objects.remove(core, do_unlink=True)
+        objects.append(leaves)
     else:
         cards = lod_mod["read_cards"](leaves)
         hull_spec = TREE_LODS[lod]["hull"]

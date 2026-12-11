@@ -86,6 +86,24 @@ test("the recipe builds a verified kit within its limits and the LOD policy", {
 
     // Foliage: cut-out, double-sided, COLOR_1 wind weights in 0..1; the opaque bark carries none.
     const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
+    for (const piece of OLD_GROWTH_TREES) {
+      for (const variant of ["default", "lod1"]) {
+        const entry = manifest.assets.find((asset) => asset.key === oldGrowthKey(piece) && asset.variant === variant)!;
+        const tree = await io.read(path.join(built.bundleDir, entry.path));
+        const primitives = tree.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives());
+        const foliage = primitives.find((primitive) => primitive.getMaterial()!.getName() === OLD_GROWTH_FOLIAGE);
+        assert.equal(foliage?.getMaterial()?.getAlphaMode(), "MASK");
+        assert.ok(foliage?.getAttribute("COLOR_1"), `${piece} ${variant} retains leaf wind`);
+        for (const primitive of primitives.filter((item) => item.getMaterial()!.getName() === OLD_GROWTH_BARK)) {
+          const uv = primitive.getAttribute("TEXCOORD_0")!;
+          const coordinate: number[] = [];
+          for (let index = 0; index < uv.getCount(); index++) {
+            uv.getElement(index, coordinate);
+            assert.ok(coordinate[0]! < 0.75, `${piece} ${variant} must use a bark cell, not the opaque crown cell`);
+          }
+        }
+      }
+    }
     const fern = manifest.assets.find((entry) => entry.key === oldGrowthKey("fern-hartstongue") && entry.variant === "default")!;
     const document = await io.read(path.join(built.bundleDir, fern.path));
     for (const primitive of document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives())) {
