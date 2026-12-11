@@ -39,6 +39,7 @@ const DOOR = { x0: -0.6, x1: 0.6 };
 // partition, clear of the terrain opening for the boards (outpost.py: SOCLE).
 const WORKROOM_FLOOR_INSET = 0.008;
 const SOCLE_PROJECTION = 0.08;
+const FLOOR_CUT_CLEARANCE = 0.002;
 const LEAF = { width: 1.16, z: -0.12 };
 /** Half the chimney's foot: an outside chimney stands over x -0.6..0.6 of its gable. */
 const CHIMNEY_HALF_WIDTH = 0.6;
@@ -492,9 +493,10 @@ function addSideWorkroom(footprint: OutpostHousePlan["footprint"], chimney: Hous
   next.key = "outpost.kit.wall";
   const passageZ = bay.translation[2]!;
   const aperture = [passageZ + DOOR.x0, passageZ + DOOR.x1] as const;
-  const bearingX = planked ? r6(wall - sign * (SOCLE_PROJECTION - WORKROOM_FLOOR_INSET)) : wall;
+  const bearingX = planked ? r6(wall - sign * (SOCLE_PROJECTION - WORKROOM_FLOOR_INSET + FLOOR_CUT_CLEARANCE)) : wall;
   const bands = planked
-    ? [[-Infinity, z0, false], [z0, aperture[0], true], [aperture[1], z1, true], [z1, Infinity, false]] as const
+    ? [[-Infinity, z0, false], [z0, aperture[0] - FLOOR_CUT_CLEARANCE, true],
+      [aperture[1] + FLOOR_CUT_CLEARANCE, z1, true], [z1, Infinity, false]] as const
     : [[-Infinity, aperture[0], true], [aperture[1], Infinity, true]] as const;
   const limits = planked ? [z0, z1] : aperture;
   for (let i = foundations.length - 1; i >= 0; i--) {
