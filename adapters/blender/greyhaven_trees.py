@@ -370,6 +370,8 @@ def validate(p, inputs):
         expected.add("woodTubes")
     if "growth" in expected and "crown" in inputs:
         expected.add("crown")
+    if "woodFull" in expected and "foliage" in inputs:
+        expected.add("foliage")
     if set(inputs) != expected:
         raise ValueError(f"greyhaven trees take exactly the declared inputs {', '.join(sorted(expected))}")
 
