@@ -6,10 +6,11 @@ One geometry (a Geometry Nodes geometry set) travels as two files:
   factors and a packed base colour image), named point, face and corner attributes as glTF custom attributes
   (`_<name>`, their Blender domain and type in the mesh's `extras.assetTooling`), and instances through
   EXT_mesh_gpu_instancing (TRANSLATION, ROTATION, SCALE and the instances' named attributes);
-- a JSON sidecar (schemas/geometry-nodes-sidecar-v1.schema.json) with its point cloud and curves, kept as point
+- a JSON sidecar (schemas/geometry-nodes-sidecar-v2.schema.json) with its point cloud and curves, kept as point
   clouds and curves: their points, curve topology (per-curve point ranges, cyclic, type, resolution) and every named
-  attribute. It also summarises the GLB's contents and pins the GLB's SHA-256, so a sidecar never pairs with another
-  GLB.
+  attribute, plus every curve's polyline as Blender evaluates it (`curves.evaluated`, asset-tooling#1106). It also
+  summarises the GLB's contents and pins the GLB's SHA-256, so a sidecar never pairs with another GLB. Reading accepts
+  v1 sidecars too; the evaluated polylines are derived data and are not read back.
 
 Both files are written byte-deterministically from the geometry (no timestamps, no session state, sorted JSON keys,
 float32 values written as their shortest round-trip decimal) and use glTF's frame: +Y up, metres, Blender's (x, y, z)
@@ -36,7 +37,12 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
-SIDECAR_SCHEMA = "geometry-nodes-sidecar-v1"
+SIDECAR_SCHEMA = "geometry-nodes-sidecar-v2"
+# Sidecars an input may carry: v1 has no evaluated polylines, which are derived data and not read back anyway.
+READ_SIDECAR_SCHEMAS = ("geometry-nodes-sidecar-v1", SIDECAR_SCHEMA)
+# Blender's NURBS knots modes (knots_mode): NORMAL 0, ENDPOINT 1, BEZIER 2, ENDPOINT_BEZIER 3, CUSTOM 4. Custom knots
+# live outside the attributes, so the sidecar cannot carry them; a curve using them fails instead of losing its shape.
+CUSTOM_KNOTS = 4
 GLB_GENERATOR = "asset-tooling geometry-nodes-interchange-v1"
 EXTRAS_KEY = "assetTooling"
 
@@ -267,11 +273,17 @@ class GltfWriter:
         return len(nodes) - 1
 
     def custom(self, values: np.ndarray, data_type: str, target=None) -> int:
-        """A custom attribute's accessor: 32-bit integers as their unsigned bit pattern (glTF has no signed 32-bit
-        component), every other type as float32 (exact for 8- and 16-bit integers and booleans)."""
+        """A custom attribute's accessor, every type but 32-bit integers as float32 (exact for 8- and 16-bit integers
+        and booleans). glTF has no signed 32-bit component and forbids UNSIGNED_INT in a mesh's custom vertex
+        attributes, so a mesh's 32-bit integers (`target` 34962) travel as two UNSIGNED_SHORTs each, the low and the
+        high 16 bits of their bit pattern (asset-tooling#1106); an instance attribute keeps the unsigned bit pattern."""
         width = ATTRIBUTE_TYPES[data_type][1]
         if data_type in WIDE_INTEGERS:
-            return self.accessor(np.ascontiguousarray(values, dtype=np.int32).view(np.uint32), GLTF_TYPE[width], 5125, target)
+            bits = np.ascontiguousarray(values, dtype=np.int32).view(np.uint32).reshape(-1, width)
+            if target == 34962:
+                halves = np.stack([bits & 0xFFFF, bits >> 16], axis=-1).astype(np.uint16).reshape(-1, 2 * width)
+                return self.accessor(halves, GLTF_TYPE[2 * width], 5123, target)
+            return self.accessor(bits, GLTF_TYPE[width], 5125, target)
         return self.accessor(values.astype(np.float32), GLTF_TYPE[width], 5126, target)
 
     def glb(self) -> bytes:
@@ -514,10 +526,11 @@ def curves_sidecar(curves, label: str):
     types = curve_values("curve_type", 0)
     if types.size and (types.min() < 0 or types.max() >= len(CURVE_TYPES)):
         raise InterchangeError(f"{label}: unknown curve type {int(types.max())}")
+    check_knots(curve_values("knots_mode", 0), types, label)
     position = to_gltf(read_attribute(attributes["position"], label).astype(np.float32))
     skip = {"position", "curve_type", "cyclic", "resolution"}
     entries = attribute_entries(attributes, skip, label, convert={"handle_left", "handle_right"})
-    return {
+    data = {
         "count": count,
         "pointCount": len(curves.points),
         "offsets": [int(v) for v in offsets.tolist()],
@@ -528,6 +541,53 @@ def curves_sidecar(curves, label: str):
         "pointAttributes": [entry for entry in entries if entry["domain"] == "POINT"],
         "curveAttributes": [entry for entry in entries if entry["domain"] == "CURVE"],
     }
+    data["evaluated"] = evaluated_curves(data, label)
+    return data
+
+
+def check_knots(knots_mode, types, label: str):
+    nurbs = CURVE_TYPES.index("NURBS")
+    for index, (mode, kind) in enumerate(zip(np.asarray(knots_mode).tolist(), np.asarray(types).tolist())):
+        if int(kind) == nurbs and int(mode) == CUSTOM_KNOTS:
+            raise InterchangeError(f"{label}: NURBS curve {index} has custom knots, which the sidecar cannot carry")
+
+
+def evaluated_curves(data, label: str):
+    """Every curve's polyline as Blender evaluates it (asset-tooling#1106): the curves `data` describes (a sidecar's
+    `curves`, which carries everything that shapes them) are read into a scratch object, resampled at their evaluated
+    points by Geometry Nodes' Resample Curve, and read back in glTF's frame. Bezier, Catmull-Rom and NURBS curves are
+    evaluated at their resolution (NURBS with their order, weights and knots mode); a poly curve is its own points."""
+    name = "geometry-nodes.evaluate"
+    curves = read_curves(data, name, label)
+    host = bpy.data.objects.new(name, curves)
+    bpy.context.scene.collection.objects.link(host)
+    tree = bpy.data.node_groups.new(name, "GeometryNodeTree")
+    try:
+        tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+        tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+        group_in = tree.nodes.new("NodeGroupInput")
+        resample = tree.nodes.new("GeometryNodeResampleCurve")
+        resample.inputs["Mode"].default_value = "Evaluated"
+        group_out = tree.nodes.new("NodeGroupOutput")
+        tree.links.new(group_in.outputs[0], resample.inputs["Curve"])
+        tree.links.new(resample.outputs["Curve"], group_out.inputs[0])
+        host.modifiers.new("evaluate", "NODES").node_group = tree
+        geometry = host.evaluated_get(bpy.context.evaluated_depsgraph_get()).evaluated_geometry()
+        evaluated = geometry.curves
+        if evaluated is None or len(evaluated.curves) != data["count"]:
+            raise InterchangeError(f"{label}: evaluating the curves gave {0 if evaluated is None else len(evaluated.curves)} curves, not {data['count']}")
+        offsets = np.empty(data["count"] + 1, dtype=np.int32)
+        evaluated.curve_offset_data.foreach_get("value", offsets)
+        position = to_gltf(read_attribute(evaluated.attributes["position"], label).astype(np.float32))
+        return {
+            "pointCount": len(evaluated.points),
+            "offsets": [int(v) for v in offsets.tolist()],
+            "positions": json_numbers(position, "FLOAT_VECTOR", f"{label}: evaluated curve positions"),
+        }
+    finally:
+        bpy.data.objects.remove(host)
+        bpy.data.hair_curves.remove(curves)
+        bpy.data.node_groups.remove(tree)
 
 
 def write_geometry(geometry, socket: str):
@@ -805,6 +865,10 @@ def read_glb_mesh(data: bytes, name: str, label: str, workdir: str):
                     if semantic.startswith("COLOR_") and values.shape[1] == 3:
                         values = np.concatenate([values.astype(np.float32), np.ones((values.shape[0], 1), np.float32)], axis=1)
                     width = ATTRIBUTE_TYPES[entry["type"]][1]
+                    if entry["type"] in WIDE_INTEGERS and values.dtype == np.uint16 and values.shape[1] == 2 * width:
+                        # A 32-bit integer as two UNSIGNED_SHORTs, low then high (GltfWriter.custom).
+                        halves = values.astype(np.uint32).reshape(values.shape[0], width, 2)
+                        values = halves[:, :, 0] | (halves[:, :, 1] << 16)
                     if values.shape[1] != width:
                         raise InterchangeError(f"{label}: attribute '{entry['name']}' has {values.shape[1]} components, {entry['type']} needs {width}")
                     if entry["type"] in WIDE_INTEGERS:
@@ -909,6 +973,8 @@ def read_point_cloud(data, name, label):
 def read_curves(data, name, label):
     if data is None:
         return None
+    knots = next((entry["data"] for entry in data["curveAttributes"] if entry["name"] == "knots_mode"), [0] * data["count"])
+    check_knots(knots, [CURVE_TYPES.index(value) for value in data["types"]], label)
     curves = bpy.data.hair_curves.new(name)
     offsets = data["offsets"]
     curves.add_curves([offsets[i + 1] - offsets[i] for i in range(data["count"])])
@@ -934,8 +1000,8 @@ def read_geometry(glb_path: str, sidecar_path, socket: str, collection):
     if sidecar_path is not None:
         with open(sidecar_path, "rb") as handle:
             sidecar = json.loads(handle.read().decode("utf8"))
-        if sidecar.get("schema") != SIDECAR_SCHEMA:
-            raise InterchangeError(f"{label}: the sidecar is not {SIDECAR_SCHEMA}")
+        if sidecar.get("schema") not in READ_SIDECAR_SCHEMAS:
+            raise InterchangeError(f"{label}: the sidecar is not {' or '.join(READ_SIDECAR_SCHEMAS)}")
         if sidecar["glb"]["sha256"] != sha256(glb) or sidecar["glb"]["byteLength"] != len(glb):
             raise InterchangeError(f"{label}: the sidecar belongs to another GLB (its SHA-256 differs)")
     objects = []

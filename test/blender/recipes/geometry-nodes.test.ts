@@ -3,12 +3,15 @@
 // scattered points lie on the surface and scale with density, tubes have the requested radius and resolution, a boolean
 // cut removes exactly the cutter's volume, geometry chains between steps, curves and point clouds keep their topology
 // and attributes, replays are byte-identical, the cache is reused and verified, and the wrong Blender fails closed.
+// asset-tooling#1106: the listing declares every geometry socket's kind and a wrong kind is rejected before Blender runs;
+// a spiral matches its analytic curve and sweeps into a tube around it; points become instances and curves; every
+// curve's evaluated polyline (NURBS included) matches an independent evaluation.
 // Runs with BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER (any Blender: the steps declare the configured version).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Document, NodeIO, type Node } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing } from "@gltf-transform/extensions";
@@ -85,10 +88,10 @@ async function emptyGlb() {
 
 type CurveSpec = { type: "POLY" | "BEZIER" | "NURBS" | "CATMULL_ROM"; points: Vec3[]; cyclic?: boolean; resolution?: number };
 
-/** A GLB without a mesh and a sidecar carrying `curves`, `pointCloud` or both. */
+/** A GLB (without a mesh unless given one) and a v1 sidecar carrying `curves`, `pointCloud` or both. */
 type CurvesData = NonNullable<GeometrySidecar["curves"]>;
-async function curvesInput(name: string, curves: CurveSpec[], extra: { pointCloud?: GeometrySidecar["pointCloud"]; pointAttributes?: CurvesData["pointAttributes"]; curveAttributes?: CurvesData["curveAttributes"] } = {}) {
-  const glb = await emptyGlb();
+async function curvesInput(name: string, curves: CurveSpec[], extra: { pointCloud?: GeometrySidecar["pointCloud"]; pointAttributes?: CurvesData["pointAttributes"]; curveAttributes?: CurvesData["curveAttributes"]; glb?: Uint8Array } = {}) {
+  const glb = extra.glb ?? await emptyGlb();
   const offsets = [0];
   for (const curve of curves) offsets.push(offsets.at(-1)! + curve.points.length);
   const sidecar: GeometrySidecar = {
@@ -117,11 +120,12 @@ async function output(result: GeometryNodesRunResult, socket: string) {
   const report = await validateBytes(glb, { format: "glb", writeTimestamp: false, maxIssues: 100, externalResourceFunction: () => Promise.reject(new Error("no external resources")) });
   assert.equal(report.issues.numErrors, 0, `${socket}.glb is valid glTF: ${JSON.stringify(report.issues.messages.filter((m) => m.severity === 0))}`);
   const sidecar = parseGeometrySidecar(JSON.parse(sidecarBytes.toString("utf8")));
+  assert.equal(sidecar.schema, "geometry-nodes-sidecar-v2", "outputs are written as v2");
   assert.deepEqual(validateJsonSchema(sidecarSchema, sidecar), [], "the sidecar matches its published schema");
   assert.equal(sidecar.glb.sha256, entry.glb.sha256, "the sidecar pins its GLB");
   return { glb, document: await io.readBinary(glb), sidecar };
 }
-const sidecarSchema = JSON.parse(await readFile(path.join(ROOT, "schemas/geometry-nodes-sidecar-v1.schema.json"), "utf8"));
+const sidecarSchema = JSON.parse(await readFile(path.join(ROOT, "schemas/geometry-nodes-sidecar-v2.schema.json"), "utf8"));
 
 /** Every triangle of the document's plain mesh nodes (not instanced), in glTF space. */
 function triangles(document: Document): Vec3[][] {
@@ -192,6 +196,60 @@ function attribute(sidecar: GeometrySidecar, name: string) {
   return found;
 }
 
+// --- Independent curve evaluation (asset-tooling#1106) -------------------------------------------------------------
+
+const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** The distance from `p` to a densely sampled curve (its polyline of segments). */
+function distanceTo(curve: Vec3[], p: Vec3) {
+  let best = Infinity;
+  for (let i = 0; i + 1 < curve.length; i += 1) {
+    const a = curve[i]!, b = curve[i + 1]!;
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+    const length = ab[0]! ** 2 + ab[1]! ** 2 + ab[2]! ** 2;
+    const t = length ? Math.min(1, Math.max(0, (ap[0]! * ab[0]! + ap[1]! * ab[1]! + ap[2]! * ab[2]!) / length)) : 0;
+    best = Math.min(best, distance(p, [a[0] + t * ab[0]!, a[1] + t * ab[1]!, a[2] + t * ab[2]!]));
+  }
+  return best;
+}
+const sample = (at: (t: number) => Vec3, steps = 4000): Vec3[] => Array.from({ length: steps + 1 }, (_, i) => at(i / steps));
+function cubic(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {
+  const s = 1 - t;
+  return [0, 1, 2].map((k) => s * s * s * p0[k]! + 3 * s * s * t * p1[k]! + 3 * s * t * t * p2[k]! + t * t * t * p3[k]!) as Vec3;
+}
+/** Blender's knot vectors for an open NURBS (knots_mode NORMAL: 0, 1, 2, …; ENDPOINT: clamped to the ends). */
+const uniformKnots = (points: number, order: number) => Array.from({ length: points + order }, (_, i) => i);
+const endpointKnots = (points: number, order: number) =>
+  Array.from({ length: points + order }, (_, i) => Math.min(Math.max(i - order + 1, 0), points - order + 1));
+/** A rational B-spline at t ∈ [0, 1] over its domain [knots[order − 1], knots[points]], by Cox–de Boor. */
+function nurbsPoint(controls: Vec3[], weights: number[], order: number, knots: number[], t: number): Vec3 {
+  const low = knots[order - 1]!, high = knots[controls.length]!;
+  const u = Math.min(low + t * (high - low), high - 1e-9);
+  const basis = (i: number, k: number): number => {
+    if (k === 1) return knots[i]! <= u && u < knots[i + 1]! ? 1 : 0;
+    const left = knots[i + k - 1]! - knots[i]!, right = knots[i + k]! - knots[i + 1]!;
+    return (left ? ((u - knots[i]!) / left) * basis(i, k - 1) : 0) + (right ? ((knots[i + k]! - u) / right) * basis(i + 1, k - 1) : 0);
+  };
+  const sum: Vec3 = [0, 0, 0];
+  let total = 0;
+  controls.forEach((p, i) => {
+    const w = basis(i, order) * weights[i]!;
+    total += w;
+    for (let k = 0; k < 3; k += 1) sum[k]! += w * p[k]!;
+  });
+  return sum.map((v) => v / total) as Vec3;
+}
+/** Point i of N on the library's spiral (docs/geometry-nodes.md#starter-groups), in glTF's frame. */
+function spiralPoint(values: { start: number; end: number; turns: number; height: number }, n: number, i: number): Vec3 {
+  const f = i / n, angle = 2 * Math.PI * values.turns * f, radius = values.start + (values.end - values.start) * f;
+  return toGltf([radius * Math.cos(angle), radius * Math.sin(angle), values.height * f]);
+}
+/** Every vertex of a document's plain meshes, once. */
+function vertices(document: Document): Vec3[] {
+  const seen = new Map<string, Vec3>();
+  for (const p of triangles(document).flat()) seen.set(p.join(","), p);
+  return [...seen.values()];
+}
+
 // --- The library -----------------------------------------------------------------------------------------------
 
 test("the library lists its groups with the interfaces Blender reads from them", { skip, timeout: TIMEOUT }, async () => {
@@ -199,21 +257,37 @@ test("the library lists its groups with the interfaces Blender reads from them",
   const librarySource = await readFile(path.join(ROOT, GEOMETRY_NODES_LIBRARY_PATH));
   assert.deepEqual(listing.library, { id: "asset-tooling.geometry-nodes", version: 1, path: GEOMETRY_NODES_LIBRARY_PATH, sha256: sha256Bytes(librarySource) });
   assert.equal(listing.blenderVersion, await configuredBlenderVersion());
-  const shape = (sockets: typeof listing.groups[number]["inputs"]) => sockets.map(({ name, type, default: value, min, max, subtype }) => [name, type, value, min, max, subtype]);
+  const shape = (sockets: typeof listing.groups[number]["inputs"]) => sockets.map(({ name, type, geometryKind, default: value, min, max, subtype }) =>
+    type === "GEOMETRY" ? [name, type, geometryKind] : [name, type, geometryKind, value, min, max, subtype]);
+  // The reviewed interfaces, geometry kinds included (docs/geometry-nodes.md#starter-groups): what Studio types its ports by.
   const expected = {
     "Scatter on Surface": {
-      inputs: [["Surface", "GEOMETRY", null, null, null, null], ["Density", "FLOAT", 10, 0, 10000, null], ["Seed", "INT", 0, 0, 2147483647, null],
-        ["Instance", "GEOMETRY", null, null, null, null], ["Instance Scale", "FLOAT", 1, 0, 1000, null], ["Align to Normal", "BOOLEAN", true, null, null, null]],
-      outputs: [["Points", "GEOMETRY", null, null, null, null], ["Instances", "GEOMETRY", null, null, null, null]],
+      inputs: [["Surface", "GEOMETRY", "mesh"], ["Density", "FLOAT", null, 10, 0, 10000, null], ["Seed", "INT", null, 0, 0, 2147483647, null],
+        ["Instance", "GEOMETRY", "mesh"], ["Instance Scale", "FLOAT", null, 1, 0, 1000, null], ["Align to Normal", "BOOLEAN", null, true, null, null, null]],
+      outputs: [["Points", "GEOMETRY", "points"], ["Instances", "GEOMETRY", "instances"]],
     },
     "Curve to Mesh": {
-      inputs: [["Curve", "GEOMETRY", null, null, null, null], ["Radius", "FLOAT", 0.1, 0.001, 100, "DISTANCE"], ["Resolution", "INT", 8, 3, 256, null],
-        ["Fill Caps", "BOOLEAN", false, null, null, null]],
-      outputs: [["Mesh", "GEOMETRY", null, null, null, null]],
+      inputs: [["Curve", "GEOMETRY", "curve"], ["Radius", "FLOAT", null, 0.1, 0.001, 100, "DISTANCE"], ["Resolution", "INT", null, 8, 3, 256, null],
+        ["Fill Caps", "BOOLEAN", null, false, null, null, null]],
+      outputs: [["Mesh", "GEOMETRY", "mesh"]],
     },
     "Boolean Cut": {
-      inputs: [["Mesh", "GEOMETRY", null, null, null, null], ["Cutter", "GEOMETRY", null, null, null, null], ["Hole Tolerant", "BOOLEAN", false, null, null, null]],
-      outputs: [["Mesh", "GEOMETRY", null, null, null, null]],
+      inputs: [["Mesh", "GEOMETRY", "mesh"], ["Cutter", "GEOMETRY", "mesh"], ["Hole Tolerant", "BOOLEAN", null, false, null, null, null]],
+      outputs: [["Mesh", "GEOMETRY", "mesh"]],
+    },
+    "Spiral": {
+      inputs: [["Start Radius", "FLOAT", null, 1, 0, 1000, "DISTANCE"], ["End Radius", "FLOAT", null, 1, 0, 1000, "DISTANCE"], ["Turns", "FLOAT", null, 2, 0.01, 100, null],
+        ["Height", "FLOAT", null, 1, -1000, 1000, "DISTANCE"], ["Resolution", "INT", null, 32, 3, 256, null]],
+      outputs: [["Curve", "GEOMETRY", "curve"]],
+    },
+    "Points to Curve": {
+      inputs: [["Points", "GEOMETRY", "points"], ["Cyclic", "BOOLEAN", null, false, null, null, null], ["Smooth", "BOOLEAN", null, false, null, null, null],
+        ["Resolution", "INT", null, 12, 1, 256, null]],
+      outputs: [["Curve", "GEOMETRY", "curve"]],
+    },
+    "Instance on Points": {
+      inputs: [["Points", "GEOMETRY", "points"], ["Instance", "GEOMETRY", "mesh"], ["Scale", "FLOAT", null, 1, 0, 1000, null], ["Align to Normal", "BOOLEAN", null, false, null, null, null]],
+      outputs: [["Instances", "GEOMETRY", "instances"], ["Mesh", "GEOMETRY", "mesh"]],
     },
   };
   assert.deepEqual(listing.groups.map((group) => group.name), Object.keys(expected));
@@ -224,7 +298,9 @@ test("the library lists its groups with the interfaces Blender reads from them",
     assert.deepEqual({ inputs: shape(group.inputs), outputs: shape(group.outputs) }, expected[group.name as keyof typeof expected], group.name);
     for (const socket of [...group.inputs, ...group.outputs]) {
       assert.ok(socket.description.length > 5 && socket.supported && /^Socket_\d+$/.test(socket.identifier), `${group.name}.${socket.name}`);
+      assert.equal(socket.geometryKind === null, socket.type !== "GEOMETRY", `${group.name}.${socket.name}: a kind exactly on geometry sockets`);
     }
+    assert.ok(group.inputs.every((socket) => socket.geometryKind !== "instances"), "inputs never declare instances");
   }
   assert.equal(await listGeometryNodeGroups({ cacheDirectory: await cacheDir() }), listing, "listed once per library digest and Blender");
 });
@@ -421,6 +497,217 @@ test("a chain passes geometry between steps: curve, tube, cut tube, points on th
   }
 });
 
+// --- Geometry kinds (asset-tooling#1106) ---------------------------------------------------------------------------
+
+const blobCount = async (cache: string) => (await readdir(path.join(cache, "v1", "blobs")).catch(() => [])).length;
+const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+test("an input of the wrong geometry kind is rejected before Blender runs, naming the socket, the kind and what arrived", { skip, timeout: TIMEOUT }, async () => {
+  const cache = path.join(await work(), "kind-cache");
+  await listGeometryNodeGroups({ cacheDirectory: cache });
+  const block = { glb: await box("kind-block", [0, 0, 0], [1, 1, 1]) };
+  const line = await curvesInput("kind-line", [{ type: "POLY", points: [[0, 0, 0], [1, 0, 0]] }]);
+  const cloud = await curvesInput("kind-cloud", [], { pointCloud: { count: 3, positions: [0, 0, 0, 1, 0, 0, 0, 0, 1], attributes: [] } });
+  const blockBytes = new Uint8Array(await readFile(path.join(await work(), block.glb)));
+  const mixed = await curvesInput("kind-mixed", [{ type: "POLY", points: [[0, 0, 0], [1, 0, 0]] }], { glb: blockBytes });
+  const given = {
+    mesh: { input: block, received: "a mesh \\(12 triangles\\)" },
+    curve: { input: { glb: line.glb, sidecar: line.sidecar }, received: "curves \\(1 curve, 2 points\\)" },
+    points: { input: { glb: cloud.glb, sidecar: cloud.sidecar }, received: "a point cloud \\(3 points\\)" },
+    mixed: { input: { glb: mixed.glb, sidecar: mixed.sidecar }, received: "a mesh \\(12 triangles\\) and curves \\(1 curve, 2 points\\)" },
+  };
+  // Every geometry input of the library, given geometry of another kind (and Curve to Mesh mixed content).
+  const cases: Array<[string, string, string, keyof typeof given]> = [
+    ["Scatter on Surface", "Surface", "mesh", "curve"], ["Scatter on Surface", "Instance", "mesh", "points"],
+    ["Curve to Mesh", "Curve", "curve", "mesh"], ["Curve to Mesh", "Curve", "curve", "points"], ["Curve to Mesh", "Curve", "curve", "mixed"],
+    ["Boolean Cut", "Mesh", "mesh", "curve"], ["Boolean Cut", "Cutter", "mesh", "points"],
+    ["Points to Curve", "Points", "points", "mesh"],
+    ["Instance on Points", "Points", "points", "curve"], ["Instance on Points", "Instance", "mesh", "points"],
+  ];
+  const listing = await listGeometryNodeGroups({ cacheDirectory: cache });
+  const inputs = listing.groups.flatMap((group) => group.inputs.filter((socket) => socket.type === "GEOMETRY").map((socket) => `${group.name}.${socket.name}`));
+  assert.deepEqual([...new Set(cases.map(([group, socket]) => `${group}.${socket}`))].sort(), inputs.sort(), "every geometry input of the library is covered");
+  const blobs = await blobCount(cache);
+  for (const [group, socket, kind, wrong] of cases) {
+    const out = path.join(await work(), `kind-${slugOf(group)}-${slugOf(socket)}-${wrong}`);
+    await assert.rejects(run({ group, geometry: { [socket]: given[wrong].input } }, { cache, out }),
+      new RegExp(`^Error: ${group}: geometry '${socket}' expects ${kind} geometry, but received ${given[wrong].received}$`), `${group}.${socket} ← ${wrong}`);
+    await assert.rejects(stat(out), /ENOENT/, `${group}.${socket} ← ${wrong}: nothing is written`);
+  }
+  assert.equal(await blobCount(cache), blobs, "Blender ran no step for a rejected input");
+  // Control: the same files on sockets of their kind run in Blender (each adds its output to the cache).
+  await run({ group: "Curve to Mesh", geometry: { Curve: given.curve.input } }, { cache });
+  await run({ group: "Instance on Points", geometry: { Points: given.points.input, Instance: block } }, { cache });
+  await run({ group: "Boolean Cut", geometry: { Mesh: block } }, { cache });
+  assert.equal(await blobCount(cache), blobs + 3, "accepted inputs do reach Blender");
+});
+
+// --- Spiral, Points to Curve and Instance on Points (asset-tooling#1106) -----------------------------------------------
+
+test("Spiral's points lie on the analytic spiral, and their count follows Resolution × Turns", { skip, timeout: TIMEOUT }, async () => {
+  const cases = [
+    { values: { "Start Radius": 1, "End Radius": 1, Turns: 2, Height: 1, Resolution: 16 }, n: 32 },
+    { values: { "Start Radius": 1, "End Radius": 1, Turns: 2, Height: 1, Resolution: 40 }, n: 80 },
+    { values: { "Start Radius": 0.5, "End Radius": 2, Turns: 1.5, Height: -0.75, Resolution: 12 }, n: 18 },
+    { values: { "Start Radius": 3, "End Radius": 0, Turns: 2.5, Height: 0, Resolution: 7 }, n: 17 },
+  ];
+  for (const { values, n } of cases) {
+    const result = await output(await run({ group: "Spiral", values }), "Curve");
+    const curves = result.sidecar.curves!;
+    assert.deepEqual([result.sidecar.mesh, result.sidecar.instances, result.sidecar.pointCloud], [null, null, null], "only a curve");
+    assert.deepEqual([curves.count, curves.types, curves.cyclic], [1, ["POLY"], [false]]);
+    assert.equal(curves.pointCount, n + 1, `floor(${values.Resolution} × ${values.Turns}) + 1 points`);
+    const shape = { start: values["Start Radius"], end: values["End Radius"], turns: values.Turns, height: values.Height };
+    triples(curves.positions).forEach((p, i) => {
+      const expected = spiralPoint(shape, n, i);
+      near(distance(p, expected), 0, 2e-5, `${JSON.stringify(values)}: point ${i} ${p} is the analytic ${expected}`);
+    });
+    assert.deepEqual(curves.evaluated, { pointCount: n + 1, offsets: [0, n + 1], positions: curves.positions }, "a poly curve evaluates to its own points");
+  }
+  const defaults = await output(await run({ group: "Spiral" }), "Curve");
+  assert.equal(defaults.sidecar.curves!.pointCount, 32 * 2 + 1, "the defaults: 32 points per turn, two turns");
+});
+
+test("a spiral sweeps into a tube around the analytic spiral: curves flow from group to group", { skip, timeout: TIMEOUT }, async () => {
+  const shape = { start: 1, end: 1, turns: 1.5, height: 2 };
+  const spiral = await run({ group: "Spiral", values: { "Start Radius": 1, "End Radius": 1, Turns: 1.5, Height: 2, Resolution: 24 } });
+  const n = 36;
+  const analytic = Array.from({ length: n + 1 }, (_, i) => spiralPoint(shape, n, i));
+  for (const [radius, resolution] of [[0.05, 8], [0.1, 5]] as const) {
+    const tube = await output(await run({
+      group: "Curve to Mesh", values: { Radius: radius, Resolution: resolution },
+      geometry: { Curve: { glb: spiral.outputs.Curve!.glb.path, sidecar: spiral.outputs.Curve!.sidecar.path } },
+    }), "Mesh");
+    assert.equal(tube.sidecar.mesh!.points, (n + 1) * resolution, "a ring per spiral point");
+    const rings = new Map<number, number>();
+    for (const v of vertices(tube.document)) {
+      const distances = analytic.map((p) => distance(p, v));
+      const nearest = distances.indexOf(Math.min(...distances));
+      near(distances[nearest]!, radius, 1e-5, `tube vertex ${v} is ${radius} m from the analytic spiral`);
+      rings.set(nearest, (rings.get(nearest) ?? 0) + 1);
+    }
+    assert.deepEqual([...rings.keys()].sort((a, b) => a - b), analytic.map((_, i) => i), "every spiral point has a ring");
+    assert.ok([...rings.values()].every((count) => count === resolution), `each ring has ${resolution} vertices`);
+  }
+});
+
+test("Instance on Points puts one instance on every scattered point: points are useful downstream", { skip, timeout: TIMEOUT }, async () => {
+  const surface = { glb: await box("iop-surface", SURFACE.min, SURFACE.max) };
+  const pebble = { glb: await box("iop-pebble", [-0.05, 0, -0.05], [0.05, 0.2, 0.05], { name: "pebble", color: [0.4, 0.4, 0.45, 1] }) };
+  const scatter = await run({ group: "Scatter on Surface", values: { Density: 40, Seed: 11 }, geometry: { Surface: surface } });
+  const points = await output(scatter, "Points");
+  const positions = triples(points.sidecar.pointCloud!.positions);
+  const normals = triples(attribute(points.sidecar, "surface_normal").data as number[]).map(toGltf);
+  assert.ok(positions.length > 20, `points to instance on: ${positions.length}`);
+  const fromPoints = { glb: scatter.outputs.Points!.glb.path, sidecar: scatter.outputs.Points!.sidecar.path };
+
+  const placed = await run({ group: "Instance on Points", values: { Scale: 0.5, "Align to Normal": true }, geometry: { Points: fromPoints, Instance: pebble } });
+  const instances = await output(placed, "Instances");
+  const nodes = instances.document.getRoot().listNodes().filter((node: Node) => node.getExtension("EXT_mesh_gpu_instancing"));
+  assert.equal(nodes.length, 1, "one instanced mesh");
+  const extension = nodes[0]!.getExtension<any>("EXT_mesh_gpu_instancing")!;
+  const translation = extension.getAttribute("TRANSLATION"), rotation = extension.getAttribute("ROTATION"), scale = extension.getAttribute("SCALE");
+  assert.equal(translation.getCount(), positions.length, "one instance per point");
+  assert.equal(instances.sidecar.instances!.count, positions.length);
+  for (let i = 0; i < positions.length; i += 1) {
+    const t = translation.getElement(i, [0, 0, 0]) as Vec3;
+    near(distance(t, positions[i]!), 0, 1e-6, `instance ${i} sits on point ${i}`);
+    for (const s of scale.getElement(i, [0, 0, 0])) near(s, 0.5, 1e-6, `instance ${i} scale`);
+    const up = rotate(rotation.getElement(i, [0, 0, 0, 1]), [0, 1, 0]);
+    near(distance(up, normals[i]!), 0, 1e-4, `instance ${i}: +Z follows the point's surface normal`);
+  }
+  // The realized Mesh: twelve pebble triangles per point, each pebble around its point.
+  const mesh = await output(placed, "Mesh");
+  assert.equal(mesh.sidecar.mesh!.triangles, positions.length * 12, "a pebble per point, realized");
+  assert.equal(mesh.sidecar.mesh!.points, positions.length * 8);
+  const reach = 0.5 * Math.hypot(0.05, 0.2, 0.05) + 1e-5;
+  for (const v of vertices(mesh.document)) assert.ok(Math.min(...positions.map((p) => distance(p, v))) <= reach, `realized vertex ${v} belongs to a point's pebble`);
+  assert.deepEqual(mesh.sidecar.mesh!.materials, ["pebble"]);
+
+  const upright = await output(await run({ group: "Instance on Points", geometry: { Points: fromPoints, Instance: pebble } }), "Instances");
+  const fixed = upright.document.getRoot().listNodes().find((node: Node) => node.getExtension("EXT_mesh_gpu_instancing"))!.getExtension<any>("EXT_mesh_gpu_instancing")!.getAttribute("ROTATION");
+  assert.equal(fixed.getCount(), positions.length);
+  for (let i = 0; i < fixed.getCount(); i += 1) near(Math.abs(fixed.getElement(i, [0, 0, 0, 0])[3]), 1, 1e-6, "without alignment every instance is upright");
+});
+
+test("Points to Curve joins points in order; smooth gives a NURBS whose evaluated polyline is the analytic curve", { skip, timeout: TIMEOUT }, async () => {
+  const controls: Vec3[] = [[0, 0, 0], [1, 1, 0], [2, 0, 0.5], [3, 1, 0], [4, 0, 0], [5, 0.5, 1]];
+  const cloud = await curvesInput("p2c-cloud", [], { pointCloud: { count: 6, positions: controls.flat(), attributes: [{ name: "tag", domain: "POINT", type: "INT", data: [10, 11, 12, 13, 14, 15] }] } });
+  const points = { glb: cloud.glb, sidecar: cloud.sidecar };
+  const curveOf = async (values: Record<string, number | boolean>) => (await output(await run({ group: "Points to Curve", values, geometry: { Points: points } }), "Curve")).sidecar.curves!;
+
+  const poly = await curveOf({});
+  assert.deepEqual([poly.count, poly.types, poly.cyclic], [1, ["POLY"], [false]]);
+  assert.deepEqual(triples(poly.positions), controls, "the points in point order");
+  assert.deepEqual(poly.pointAttributes.find((a) => a.name === "tag")?.data, [10, 11, 12, 13, 14, 15], "point attributes travel onto the curve");
+  assert.deepEqual(poly.evaluated!.positions, poly.positions, "a poly curve evaluates to its points");
+  const loop = await curveOf({ Cyclic: true });
+  assert.deepEqual([loop.cyclic, loop.evaluated!.pointCount], [[true], 6], "a cyclic poly curve does not repeat its start");
+
+  const analytic = sample((t) => nurbsPoint(controls, controls.map(() => 1), 4, endpointKnots(6, 4), t));
+  for (const resolution of [4, 10]) {
+    const smooth = await curveOf({ Smooth: true, Resolution: resolution });
+    assert.deepEqual(smooth.types, ["NURBS"]);
+    assert.deepEqual(triples(smooth.positions), controls, "the points are the control points");
+    assert.deepEqual(smooth.curveAttributes.filter((a) => a.name === "nurbs_order" || a.name === "knots_mode").map((a) => [a.name, a.data]),
+      [["knots_mode", [1]], ["nurbs_order", [4]]], "cubic, endpoint knots");
+    const evaluated = triples(smooth.evaluated!.positions);
+    assert.equal(evaluated.length, resolution * (6 - 4 + 1) + 1, `resolution ${resolution}: resolution × (points − order + 1) + 1 evaluated points`);
+    for (const p of evaluated) near(distanceTo(analytic, p), 0, 1e-4, `evaluated point ${p} lies on the analytic B-spline`);
+    near(distance(evaluated[0]!, controls[0]!), 0, 1e-6, "it starts on the first point");
+    near(distance(evaluated.at(-1)!, controls.at(-1)!), 0, 1e-6, "and ends on the last");
+    // The evaluated polyline covers the whole curve: no analytic sample is far from it.
+    assert.ok(analytic.every((p) => distanceTo(evaluated, p) < 0.1), "the polyline follows the curve from end to end");
+  }
+  // Negative control for the check above: the inner control points are not on the curve.
+  assert.ok(controls.slice(1, -1).every((p) => distanceTo(analytic, p) > 0.05), "the control polygon is not the curve");
+
+  // Downstream, Curve to Mesh sweeps the evaluated curve, not the control polygon.
+  const smooth = await run({ group: "Points to Curve", values: { Smooth: true, Resolution: 10 }, geometry: { Points: points } });
+  const evaluated = triples((await output(smooth, "Curve")).sidecar.curves!.evaluated!.positions);
+  const tube = await output(await run({ group: "Curve to Mesh", values: { Radius: 0.05, Resolution: 6 }, geometry: { Curve: { glb: smooth.outputs.Curve!.glb.path, sidecar: smooth.outputs.Curve!.sidecar.path } } }), "Mesh");
+  assert.equal(tube.sidecar.mesh!.points, evaluated.length * 6, "a ring per evaluated point");
+  for (const v of vertices(tube.document)) near(Math.min(...evaluated.map((p) => distance(p, v))), 0.05, 1e-4, `tube vertex ${v} is the radius from the evaluated curve`);
+});
+
+test("a NURBS curve with custom knots cannot travel and fails naming the curve", { skip, timeout: TIMEOUT }, async () => {
+  const custom = await curvesInput("custom-knots", [{ type: "NURBS", points: [[0, 0, 0], [1, 1, 0], [2, 0, 0], [3, 1, 0]] }], {
+    curveAttributes: [{ name: "knots_mode", domain: "CURVE", type: "INT8", data: [4] }],
+  });
+  const out = path.join(await work(), "custom-knots");
+  await assert.rejects(run({ group: "Curve to Mesh", geometry: { Curve: { glb: custom.glb, sidecar: custom.sidecar } } }, { out }),
+    /running 'Curve to Mesh': input 'Curve': NURBS curve 0 has custom knots, which the sidecar cannot carry/);
+  await assert.rejects(stat(out), /ENOENT/, "nothing is written");
+});
+
+test("a curve chain (Spiral → Curve to Mesh) replays byte for byte and is reused unchanged from the cache", { skip, timeout: TIMEOUT }, async () => {
+  const cache = path.join(await work(), "chain-cache");
+  const spiralRequest = { group: "Spiral", values: { "Start Radius": 0.8, "End Radius": 1.2, Turns: 2.25, Height: 1.5, Resolution: 20 } };
+  const chain = async (extra: { replay?: boolean; cache?: string }, request = spiralRequest) => {
+    const spiral = await run(request, extra);
+    const tube = await run({ group: "Curve to Mesh", values: { Radius: 0.07, Resolution: 9, "Fill Caps": true },
+      geometry: { Curve: { glb: spiral.outputs.Curve!.glb.path, sidecar: spiral.outputs.Curve!.sidecar.path } } }, extra);
+    return { spiral, tube, files: { spiral: await files(spiral), tube: await files(tube) } };
+  };
+  const first = await chain({ cache });
+  assert.deepEqual([first.spiral.cache, first.tube.cache], ["miss", "miss"]);
+  const reused = await chain({ cache });
+  assert.deepEqual([reused.spiral.cache, reused.tube.cache], ["hit", "hit"], "an unchanged chain is reused");
+  assert.deepEqual(reused.files, first.files, "with the original bytes");
+  const replayed = await chain({ replay: true });
+  const again = await chain({ replay: true });
+  assert.deepEqual([replayed.spiral.cache, replayed.tube.cache], ["miss", "miss"], "a replay runs Blender");
+  assert.deepEqual(replayed.files, first.files, "Blender reproduces both steps' outputs and receipts byte for byte");
+  assert.deepEqual(again.files, first.files);
+  const receipt = JSON.parse(await readFile(first.tube.receipt.path, "utf8"));
+  assert.deepEqual(receipt.identity.geometry.Curve.sidecar, { sha256: first.spiral.outputs.Curve!.sidecar.sha256, byteLength: first.spiral.outputs.Curve!.sidecar.byteLength },
+    "the tube's identity names the spiral it swept");
+
+  const turned = await chain({ cache }, { ...spiralRequest, values: { ...spiralRequest.values, Turns: 2.5 } });
+  assert.deepEqual([turned.spiral.cache, turned.tube.cache], ["miss", "miss"], "a changed spiral misses, and so does the tube it feeds");
+  assert.notEqual(turned.tube.outputs.Mesh!.glb.sha256, first.tube.outputs.Mesh!.glb.sha256);
+});
+
 // --- Interchange ---------------------------------------------------------------------------------------------
 
 function codec(mode: string, directory: string, ...inputs: string[]) {
@@ -475,13 +762,47 @@ test("curves and point clouds survive the sidecar round trip with their topology
   assert.deepEqual(result.objects, ["CURVES", "POINTCLOUD"], "curves stay curves and points stay a point cloud");
   assert.equal(result.summary.mesh, null, "nothing is meshed");
   const written = parseGeometrySidecar(result.sidecar);
-  const { socket: _s, glb: _g, ...back } = written;
-  const { socket: _t, glb: _h, ...sent } = input.document;
-  assert.deepEqual(back, sent, "every point, range, type, cyclic flag, resolution and attribute comes back as sent");
+  assert.equal(written.schema, "geometry-nodes-sidecar-v2", "a v1 input is written back as v2");
+  const { socket: _s, glb: _g, schema: _v, curves: writtenCurves, ...back } = written;
+  const { socket: _t, glb: _h, schema: _w, curves: sentCurves, ...sent } = input.document;
+  const { evaluated, ...backCurves } = writtenCurves!;
+  assert.deepEqual({ ...back, curves: backCurves }, { ...sent, curves: sentCurves }, "every point, range, type, cyclic flag, resolution and attribute comes back as sent");
+
+  // Each curve's evaluated polyline, against an independent evaluation of its control data.
+  assert.ok(evaluated, "v2 carries the evaluated polylines");
+  const polyline = (curve: number) => triples(evaluated.positions.slice(evaluated.offsets[curve]! * 3, evaluated.offsets[curve + 1]! * 3));
+  const controls = (curve: number) => triples(sentCurves!.positions.slice(sentCurves!.offsets[curve]! * 3, sentCurves!.offsets[curve + 1]! * 3));
+  assert.deepEqual(polyline(0), controls(0), "a poly curve is its own points");
+  // The cyclic Bezier: 2 segments at resolution 5, no repeated start; every point on the analytic cubic segments.
+  const left = triples(sentCurves!.pointAttributes.find((a) => a.name === "handle_left")!.data as number[]).slice(3, 5);
+  const right = triples(sentCurves!.pointAttributes.find((a) => a.name === "handle_right")!.data as number[]).slice(3, 5);
+  const [b0, b1] = controls(1) as [Vec3, Vec3];
+  const bezier = [...sample((t) => cubic(b0, right[0]!, left[1]!, b1, t)), ...sample((t) => cubic(b1, right[1]!, left[0]!, b0, t))];
+  assert.equal(polyline(1).length, 2 * 5, "a cyclic Bezier of two segments at resolution 5");
+  for (const p of polyline(1)) near(distanceTo(bezier, p), 0, 1e-4, `Bezier point ${p} lies on the analytic curve`);
+  // The rational NURBS (order 3, uniform knots, weights 1, 0.5, 2, 1): every evaluated point on the analytic curve,
+  // the curve covered from end to end, and the control polygon off it, so drawing the controls is not drawing the curve.
+  const nurbsControls = controls(2);
+  const nurbs = sample((t) => nurbsPoint(nurbsControls, [1, 0.5, 2, 1], 3, uniformKnots(4, 3), t));
+  const evaluatedNurbs = polyline(2);
+  assert.equal(evaluatedNurbs.length, 7 * (4 - 3 + 1) + 1, "resolution × (points − order + 1) + 1 evaluated points");
+  for (const p of evaluatedNurbs) near(distanceTo(nurbs, p), 0, 1e-4, `NURBS point ${p} lies on the analytic curve`);
+  near(distance(evaluatedNurbs[0]!, nurbs[0]!), 0, 1e-5, "the evaluated NURBS starts where the analytic one does");
+  near(distance(evaluatedNurbs.at(-1)!, nurbs.at(-1)!), 0, 1e-5, "and ends where it does");
+  assert.ok(nurbsControls.slice(1, 3).every((p) => distanceTo(nurbs, p) > 0.05), "the inner control points are off the curve");
+  assert.equal(polyline(3).length, 3 + 1, "a Catmull-Rom segment at resolution 3");
 });
 
 test("a mesh keeps its point, face and corner attributes, UV maps, materials and shading through GLB", { skip, timeout: TIMEOUT }, async () => {
-  const result = await codec("mesh", await mkdtemp(path.join(await work(), "codec-")));
+  const directory = await mkdtemp(path.join(await work(), "codec-"));
+  const result = await codec("mesh", directory);
+  // The GLBs are valid glTF: 32-bit integer attributes (`big`, `pair`) travel as UNSIGNED_SHORT pairs, since glTF forbids
+  // UNSIGNED_INT custom vertex attributes (asset-tooling#1106).
+  for (const name of ["first", "second", "third"]) {
+    const glb = new Uint8Array(await readFile(path.join(directory, `${name}.glb`)));
+    const report = await validateBytes(glb, { format: "glb", writeTimestamp: false, maxIssues: 100, externalResourceFunction: () => Promise.reject(new Error("no external resources")) });
+    assert.equal(report.issues.numErrors, 0, `${name}.glb is valid glTF: ${JSON.stringify(report.issues.messages.filter((m) => m.severity === 0))}`);
+  }
   assert.deepEqual(result.points, [16, 16], "welded back to the same points");
   assert.deepEqual(result.faces, [9, 18], "quads arrive as triangles");
   assert.deepEqual(result.materials, ["stone", "moss"]);
@@ -506,6 +827,18 @@ test("a group with an unsupported socket is listed with diagnostics naming each 
   }
   const sockets = Object.fromEntries([...result.described.inputs, ...result.described.outputs].map((s: { name: string; supported: boolean }) => [s.name, s.supported]));
   assert.deepEqual(sockets, { Mesh: true, Finish: false, Turn: false, Offset: false, Strength: true, Area: false });
+
+  // A geometry kind table that disagrees with the interface makes the group unsupported, naming each socket.
+  assert.equal(result.kinds.supported, false);
+  assert.deepEqual([...result.kinds.diagnostics].sort(), [
+    "Kinds: geometry input socket 'Cutter' declares no geometry kind",
+    "Kinds: geometry input socket 'Strands' declares instances, but input instances arrive realized as a mesh",
+    "Kinds: geometry input socket 'Surface' declares the unknown geometry kind 'volume'",
+    "Kinds: geometry output socket 'Result' declares no geometry kind",
+    "Kinds: input socket 'Scale' has type FLOAT but declares the geometry kind 'mesh'",
+    "Kinds: the geometry kind table names the input socket 'Ghost', which the group does not have",
+  ]);
+  assert.ok([...result.kinds.inputs, ...result.kinds.outputs].every((s: { geometryKind: unknown }) => s.geometryKind === null), "no kind is listed from a bad table");
 });
 
 // --- Replay, cache and fail-closed checks --------------------------------------------------------------------------
@@ -583,7 +916,7 @@ test("a tampered cache blob, a sidecar of another GLB and another Blender all fa
     "a request pinned to another Blender fails closed");
   await assert.rejects(stat(path.join(await work(), "other-blender", "mesh.glb")), /ENOENT/);
 
-  await assert.rejects(run({ group: "Extrude" }), /the library has no group named 'Extrude'; it has 'Scatter on Surface', 'Curve to Mesh', 'Boolean Cut'/);
+  await assert.rejects(run({ group: "Extrude" }), /the library has no group named 'Extrude'; it has 'Scatter on Surface', 'Curve to Mesh', 'Boolean Cut', 'Spiral', 'Points to Curve', 'Instance on Points'/);
   await assert.rejects(run({ ...request, values: { Radius: 1000 } }), /Curve to Mesh: input 'Radius' is 1000, outside 0.001..100/);
 });
 
@@ -607,7 +940,7 @@ test("the CLI runs one request file and lists the library", { skip, timeout: TIM
 
   const listed = cli("list", "--cache-dir", await cacheDir());
   assert.equal(listed.code, 0, listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout).groups.map((g: { name: string }) => g.name), ["Scatter on Surface", "Curve to Mesh", "Boolean Cut"]);
+  assert.deepEqual(JSON.parse(listed.stdout).groups.map((g: { name: string }) => g.name), ["Scatter on Surface", "Curve to Mesh", "Boolean Cut", "Spiral", "Points to Curve", "Instance on Points"]);
 
   await writeFile(requestFile, JSON.stringify({ schemaVersion: 1, group: "Curve to Mesh", values: { Radius: -1 } }));
   const refused = cli("run", requestFile, "--out", path.join(directory, "refused"));
@@ -627,6 +960,8 @@ test("a warm Blender runs the steps byte for byte as cold runs do", { skip, time
   const requests = [
     { group: "Scatter on Surface", values: { Density: 40, Seed: 3 }, geometry: { Surface: surface, Instance: surface } },
     { group: "Curve to Mesh", values: { Radius: 0.2, Resolution: 9 }, geometry: { Curve: { glb: line.glb, sidecar: line.sidecar } } },
+    // A curve output: its evaluated polylines come from a scratch object, which must leave the warm session as it found it.
+    { group: "Spiral", values: { Turns: 1.25, Resolution: 10 } },
   ];
   const cold = await Promise.all(requests.map((request) => run(request, { replay: true }).then(files)));
   const pool = await new WarmBlender({ workers: 1 }).start();
@@ -644,7 +979,7 @@ test("a warm Blender runs the steps byte for byte as cold runs do", { skip, time
     await pool.close();
   }
   const runSteps = steps.filter((step) => step.asset === "geometry-nodes.run");
-  assert.equal(runSteps.length, 2);
+  assert.equal(runSteps.length, 3);
   assert.ok(runSteps.every((step) => step.mode === "checked" && !step.reason), `warm and cold agree: ${JSON.stringify(runSteps)}`);
 });
 
