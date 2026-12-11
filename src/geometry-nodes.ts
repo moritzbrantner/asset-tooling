@@ -1,0 +1,719 @@
+// Geometry Nodes groups as pinned, replayable producer steps (Decision 5.1.i1101, asset-tooling#1101,
+// docs/geometry-nodes.md). The reviewed library is adapters/blender/geometry_nodes_library.py, the only source of
+// groups. `listGeometryNodeGroups` reads every group's interface from Blender; `runGeometryNodeGroup` runs one group
+// with input values and input geometry and writes each output's GLB and sidecar with a receipt.
+//
+// Both run adapters/blender/geometry_nodes.py through external.blender.script@1 and `generateAsset`, so they get the
+// existing pinned-Blender check (the declared `blenderVersion` must be the configured Blender's, Decision 5.1.8), the
+// generation cache (an unchanged request reuses a blob verified by its SHA-256; a tampered blob fails closed) and a
+// warm Blender when the process installed one (installWarmBlender). The request's own identity (library digest, group,
+// values, input geometry digests, Blender version, runner and interchange digests) is the cache key the receipt names.
+import os from "node:os";
+import path from "node:path";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { blenderScriptSpec, type BlenderSpecInput } from "./blender-script-spec.js";
+import { blenderExecutable } from "./blender-script-backend.js";
+import { configuredBlenderVersion } from "./blender-recipe-source.js";
+import { canonicalJson, stablePrettyJson } from "./canonical.js";
+import { sha256Bytes } from "./hash.js";
+
+type GeneratedAsset = {
+  receipt: { environment: { components: Array<Record<string, unknown>> }; spec: { sha256: string }; output: { sha256: string } };
+  receiptPath: string;
+  cache: { status: "hit" | "miss"; key: string; outputSha256: string };
+};
+// core.ts is untyped; load it through the same dynamic seam src/blender-script-backend.ts uses for process-adapter.
+const { generateAsset, GENERATION_CACHE_DIRECTORY_ENV }: {
+  generateAsset: (specPath: string, options?: { cacheDirectory?: string }) => Promise<GeneratedAsset>;
+  GENERATION_CACHE_DIRECTORY_ENV: string;
+} = await import(new URL("./core.js", import.meta.url).href);
+
+const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+/** The reviewed library, the only source of groups (Decision 5.1.i1101). */
+export const GEOMETRY_NODES_LIBRARY_PATH = "adapters/blender/geometry_nodes_library.py";
+export const GEOMETRY_NODES_RUNNER_PATH = "adapters/blender/geometry_nodes.py";
+export const GEOMETRY_NODES_INTERCHANGE_PATH = "adapters/blender/geometry_nodes_interchange.py";
+export const GEOMETRY_NODES_LISTING_SCHEMA = "geometry-nodes-library-v1";
+export const GEOMETRY_NODES_RUN_SCHEMA = "geometry-nodes-run-v1";
+export const GEOMETRY_NODES_RECEIPT_SCHEMA = "geometry-nodes-receipt-v1";
+export const GEOMETRY_NODES_BUNDLE_SCHEMA = "geometry-nodes-run-bundle-v1";
+export const GEOMETRY_SIDECAR_SCHEMA = "geometry-nodes-sidecar-v1";
+/** The socket types a step can supply: geometry and single values. Anything else is rejected, naming the socket. */
+export const GEOMETRY_NODE_VALUE_TYPES = ["FLOAT", "INT", "BOOLEAN", "VECTOR", "RGBA", "STRING"] as const;
+export const GEOMETRY_NODE_SOCKET_TYPES = ["GEOMETRY", ...GEOMETRY_NODE_VALUE_TYPES] as const;
+/** Blender attribute types the interchange carries, with their component counts. */
+export const GEOMETRY_ATTRIBUTE_TYPES = {
+  FLOAT: 1, INT: 1, INT8: 1, BOOLEAN: 1, FLOAT2: 2, INT16_2D: 2, INT32_2D: 2, FLOAT_VECTOR: 3, FLOAT_COLOR: 4,
+  BYTE_COLOR: 4, QUATERNION: 4, FLOAT4X4: 16,
+} as const;
+export const GEOMETRY_CURVE_TYPES = ["CATMULL_ROM", "POLY", "BEZIER", "NURBS"] as const;
+const INTEGER_ATTRIBUTES = new Set(["INT", "INT8", "INT16_2D", "INT32_2D"]);
+const SHA256 = /^[0-9a-f]{64}$/;
+const BLENDER_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+$/;
+
+export type GeometryNodeSocketType = (typeof GEOMETRY_NODE_SOCKET_TYPES)[number];
+export type GeometryNodeValue = number | boolean | string | number[];
+export type GeometryAttributeType = keyof typeof GEOMETRY_ATTRIBUTE_TYPES;
+export type GeometryCurveType = (typeof GEOMETRY_CURVE_TYPES)[number];
+export type FileFingerprint = { sha256: string; byteLength: number };
+
+/** One socket of a group's interface, read from Blender. `type` is a GeometryNodeSocketType when `supported`. */
+export interface GeometryNodeSocket {
+  name: string;
+  identifier: string;
+  type: string;
+  description: string;
+  default: GeometryNodeValue | null;
+  min: number | null;
+  max: number | null;
+  subtype: string | null;
+  supported: boolean;
+}
+
+export interface GeometryNodeGroup {
+  name: string;
+  description: string;
+  inputs: GeometryNodeSocket[];
+  outputs: GeometryNodeSocket[];
+  /** False when any socket is unsupported; `diagnostics` then names each one and the group cannot run. */
+  supported: boolean;
+  diagnostics: string[];
+}
+
+export interface GeometryNodeLibraryListing {
+  schema: typeof GEOMETRY_NODES_LISTING_SCHEMA;
+  library: { id: string; version: number; path: string; sha256: string };
+  blenderVersion: string;
+  groups: GeometryNodeGroup[];
+}
+
+/** An input geometry: a GLB and, for point clouds and curves, its sidecar. */
+export interface GeometryInput { glb: string; sidecar?: string }
+
+export interface GeometryNodesRequest {
+  schemaVersion: 1;
+  /** A group name from listGeometryNodeGroups(). */
+  group: string;
+  /** Values by input socket name; an omitted input takes its default. */
+  values?: Record<string, GeometryNodeValue>;
+  /** Geometry by input socket name; an omitted or null geometry input is empty geometry. */
+  geometry?: Record<string, GeometryInput | null>;
+  /** The Blender release this run must use; fails closed when the configured Blender differs. */
+  blenderVersion?: string;
+}
+
+export interface GeometryNodesOptions {
+  /** The generation-cache directory (absolute); default ASSET_TOOLING_GENERATION_CACHE_DIR or `.asset-tooling/cache`. */
+  cacheDirectory?: string;
+}
+
+export interface GeometryNodesRunOptions extends GeometryNodesOptions {
+  /** Where the outputs and the receipt are written (absolute). */
+  outputDirectory: string;
+  /** Relative geometry paths resolve against this absolute directory; without it they are rejected. */
+  baseDirectory?: string;
+  /** Replay Blender instead of reading the cache (a fresh, discarded cache): the cache-independent check. */
+  replay?: boolean;
+}
+
+/** The request's identity: what the cache key hashes and the receipt records. */
+export interface GeometryNodesIdentity {
+  schema: typeof GEOMETRY_NODES_RUN_SCHEMA;
+  library: { id: string; version: number; sha256: string };
+  runner: { sha256: string };
+  interchange: { sha256: string };
+  group: string;
+  values: Record<string, GeometryNodeValue>;
+  geometry: Record<string, { glb: FileFingerprint; sidecar: FileFingerprint | null } | null>;
+  blenderVersion: string;
+}
+
+export interface GeometryOutputSummary {
+  mesh: { points: number; faces: number; triangles: number } | null;
+  instances: { count: number } | null;
+  pointCloud: { count: number } | null;
+  curves: { count: number; points: number } | null;
+}
+
+export interface GeometryNodesOutputFile extends FileFingerprint { path: string }
+
+export interface GeometryNodesRunResult {
+  group: string;
+  cacheKey: string;
+  cache: "hit" | "miss";
+  blenderVersion: string;
+  outputs: Record<string, { glb: GeometryNodesOutputFile; sidecar: GeometryNodesOutputFile; summary: GeometryOutputSummary }>;
+  receipt: GeometryNodesOutputFile;
+  generationReceipt: GeometryNodesOutputFile;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shapes
+
+type Json = Record<string, unknown>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function object(value: unknown, at: string): Json {
+  if (!isObject(value)) throw new Error(`${at} must be an object`);
+  return value;
+}
+
+function keys(value: Json, required: readonly string[], optional: readonly string[], at: string) {
+  for (const key of Object.keys(value)) if (!required.includes(key) && !optional.includes(key)) throw new Error(`${at} has unknown field '${key}'`);
+  for (const key of required) if (!(key in value)) throw new Error(`${at}.${key} is required`);
+}
+
+function string(value: unknown, at: string): string {
+  if (typeof value !== "string" || value.length === 0) throw new Error(`${at} must be a non-empty string`);
+  return value;
+}
+
+function count(value: unknown, at: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error(`${at} must be a non-negative integer`);
+  return value;
+}
+
+function fingerprint(value: unknown, at: string): FileFingerprint {
+  const entry = object(value, at);
+  keys(entry, ["sha256", "byteLength"], [], at);
+  if (typeof entry.sha256 !== "string" || !SHA256.test(entry.sha256)) throw new Error(`${at}.sha256 must be a SHA-256`);
+  return { sha256: entry.sha256, byteLength: count(entry.byteLength, `${at}.byteLength`) };
+}
+
+function isValue(value: unknown): value is GeometryNodeValue {
+  return typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value)) ||
+    (Array.isArray(value) && value.every((v) => typeof v === "number" && Number.isFinite(v)));
+}
+
+/** Check a request's shape (no Blender, no files): the CLI's request file and the API's argument. */
+export function parseGeometryNodesRequest(value: unknown): GeometryNodesRequest {
+  const request = object(value, "request");
+  keys(request, ["schemaVersion", "group"], ["values", "geometry", "blenderVersion"], "request");
+  if (request.schemaVersion !== 1) throw new Error("request.schemaVersion must be 1");
+  const parsed: GeometryNodesRequest = { schemaVersion: 1, group: string(request.group, "request.group") };
+  if (request.values !== undefined) {
+    const values = object(request.values, "request.values");
+    for (const [name, entry] of Object.entries(values)) {
+      if (!isValue(entry)) throw new Error(`request.values['${name}'] must be a finite number, boolean, string or list of numbers`);
+    }
+    parsed.values = values as Record<string, GeometryNodeValue>;
+  }
+  if (request.geometry !== undefined) {
+    const geometry = object(request.geometry, "request.geometry");
+    const result: Record<string, GeometryInput | null> = {};
+    for (const [name, entry] of Object.entries(geometry)) {
+      const at = `request.geometry['${name}']`;
+      if (entry === null) { result[name] = null; continue; }
+      const files = object(entry, at);
+      keys(files, ["glb"], ["sidecar"], at);
+      result[name] = { glb: string(files.glb, `${at}.glb`), ...(files.sidecar === undefined ? {} : { sidecar: string(files.sidecar, `${at}.sidecar`) }) };
+    }
+    parsed.geometry = result;
+  }
+  if (request.blenderVersion !== undefined) {
+    if (typeof request.blenderVersion !== "string" || !BLENDER_VERSION.test(request.blenderVersion)) {
+      throw new Error("request.blenderVersion must be an exact MAJOR.MINOR.PATCH Blender release");
+    }
+    parsed.blenderVersion = request.blenderVersion;
+  }
+  return parsed;
+}
+
+function checkValue(group: string, socket: GeometryNodeSocket, value: unknown): GeometryNodeValue {
+  const at = `${group}: input '${socket.name}'`;
+  const finite = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  const bounded = (v: number) => {
+    if ((socket.min !== null && v < socket.min) || (socket.max !== null && v > socket.max)) {
+      throw new Error(`${at} is ${v}, outside ${socket.min}..${socket.max}`);
+    }
+    return v;
+  };
+  switch (socket.type) {
+    case "FLOAT":
+      if (!finite(value)) throw new Error(`${at} must be a finite number`);
+      return bounded(value as number);
+    case "INT":
+      if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new Error(`${at} must be an integer`);
+      return bounded(value);
+    case "BOOLEAN":
+      if (typeof value !== "boolean") throw new Error(`${at} must be true or false`);
+      return value;
+    case "VECTOR":
+    case "RGBA": {
+      const size = Array.isArray(socket.default) ? socket.default.length : socket.type === "RGBA" ? 4 : 3;
+      if (!Array.isArray(value) || value.length !== size || !value.every(finite)) throw new Error(`${at} must be ${size} finite numbers`);
+      return socket.type === "VECTOR" ? value.map((v) => bounded(v as number)) : [...(value as number[])];
+    }
+    case "STRING":
+      if (typeof value !== "string") throw new Error(`${at} must be a string`);
+      return value;
+    default:
+      throw new Error(`${at} has unsupported type ${socket.type}`);
+  }
+}
+
+/**
+ * Check a request against its group's interface: the group must be supported (an unsupported socket is rejected with
+ * the diagnostic naming it), every value names a value input of the right type within its limits, every geometry names
+ * a geometry input. Returns every value input's value (defaults filled, in interface order) and the geometry inputs.
+ */
+export function normalizeGeometryNodeValues(group: GeometryNodeGroup, request: GeometryNodesRequest) {
+  if (!group.supported) {
+    throw new Error(`the group '${group.name}' cannot run: ${group.diagnostics.join("; ") || "it has unsupported sockets"}`);
+  }
+  for (const socket of [...group.inputs, ...group.outputs]) {
+    if (!socket.supported || !(GEOMETRY_NODE_SOCKET_TYPES as readonly string[]).includes(socket.type)) {
+      throw new Error(`the group '${group.name}' cannot run: socket '${socket.name}' has unsupported type ${socket.type}`);
+    }
+  }
+  const inputs = new Map(group.inputs.map((socket) => [socket.name, socket]));
+  for (const name of Object.keys(request.values ?? {})) {
+    const socket = inputs.get(name);
+    if (!socket) throw new Error(`${group.name}: has no input socket named '${name}'`);
+    if (socket.type === "GEOMETRY") throw new Error(`${group.name}: input '${name}' is geometry; pass it under geometry, not values`);
+  }
+  for (const name of Object.keys(request.geometry ?? {})) {
+    const socket = inputs.get(name);
+    if (!socket) throw new Error(`${group.name}: has no input socket named '${name}'`);
+    if (socket.type !== "GEOMETRY") throw new Error(`${group.name}: input '${name}' is ${socket.type}, not geometry`);
+  }
+  const values: Record<string, GeometryNodeValue> = {};
+  const geometry: string[] = [];
+  for (const socket of group.inputs) {
+    if (socket.type === "GEOMETRY") { geometry.push(socket.name); continue; }
+    const given = request.values?.[socket.name];
+    values[socket.name] = checkValue(group.name, socket, given === undefined ? socket.default : given);
+  }
+  return { values, geometry };
+}
+
+/** The identity of one run. Every field is part of the cache key. */
+export function geometryNodesIdentity(identity: Omit<GeometryNodesIdentity, "schema">): GeometryNodesIdentity {
+  if (!BLENDER_VERSION.test(identity.blenderVersion)) throw new Error("blenderVersion must be an exact MAJOR.MINOR.PATCH Blender release");
+  for (const digest of [identity.library.sha256, identity.runner.sha256, identity.interchange.sha256]) {
+    if (!SHA256.test(digest)) throw new Error("library, runner and interchange digests must be SHA-256");
+  }
+  return { schema: GEOMETRY_NODES_RUN_SCHEMA, ...identity };
+}
+
+/** The cache key a receipt records: the SHA-256 of the identity's canonical JSON. */
+export function geometryNodesCacheKey(identity: GeometryNodesIdentity): string {
+  return sha256Bytes(canonicalJson(identity));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sidecar
+
+export interface GeometrySidecarAttribute { name: string; domain: string; type: GeometryAttributeType; data: Array<number | boolean> }
+export interface GeometrySidecarAttributeInfo { name: string; semantic: string; domain: string; type: GeometryAttributeType }
+export interface GeometrySidecar {
+  schema: typeof GEOMETRY_SIDECAR_SCHEMA;
+  socket: string;
+  frame: "gltf";
+  glb: FileFingerprint;
+  mesh: { points: number; faces: number; triangles: number; materials: Array<string | null>; uvMaps: string[]; attributes: GeometrySidecarAttributeInfo[] } | null;
+  instances: { count: number; references: Array<{ reference: number; count: number }>; attributes: GeometrySidecarAttributeInfo[] } | null;
+  pointCloud: { count: number; positions: number[]; attributes: GeometrySidecarAttribute[] } | null;
+  curves: {
+    count: number; pointCount: number; offsets: number[]; types: GeometryCurveType[]; cyclic: boolean[];
+    resolution: number[]; positions: number[]; pointAttributes: GeometrySidecarAttribute[]; curveAttributes: GeometrySidecarAttribute[];
+  } | null;
+}
+
+function attributeType(value: unknown, at: string): GeometryAttributeType {
+  if (typeof value !== "string" || !(value in GEOMETRY_ATTRIBUTE_TYPES)) throw new Error(`${at} must be one of ${Object.keys(GEOMETRY_ATTRIBUTE_TYPES).join(", ")}`);
+  return value as GeometryAttributeType;
+}
+
+function numbers(value: unknown, length: number, at: string): number[] {
+  if (!Array.isArray(value) || value.length !== length || !value.every((v) => typeof v === "number" && Number.isFinite(v))) {
+    throw new Error(`${at} must be ${length} finite numbers`);
+  }
+  return value as number[];
+}
+
+function attributeInfo(value: unknown, domains: readonly string[], at: string): GeometrySidecarAttributeInfo[] {
+  if (!Array.isArray(value)) throw new Error(`${at} must be a list`);
+  return value.map((entry, index) => {
+    const info = object(entry, `${at}[${index}]`);
+    keys(info, ["name", "semantic", "domain", "type"], [], `${at}[${index}]`);
+    const name = string(info.name, `${at}[${index}].name`);
+    if (info.semantic !== `_${name}`) throw new Error(`${at}[${index}].semantic must be '_${name}'`);
+    if (!domains.includes(info.domain as string)) throw new Error(`${at}[${index}].domain must be one of ${domains.join(", ")}`);
+    return { name, semantic: info.semantic, domain: info.domain as string, type: attributeType(info.type, `${at}[${index}].type`) };
+  });
+}
+
+function attributeData(value: unknown, domain: string, elements: number, at: string): GeometrySidecarAttribute[] {
+  if (!Array.isArray(value)) throw new Error(`${at} must be a list`);
+  const seen = new Set<string>();
+  return value.map((entry, index) => {
+    const where = `${at}[${index}]`;
+    const attribute = object(entry, where);
+    keys(attribute, ["name", "domain", "type", "data"], [], where);
+    const name = string(attribute.name, `${where}.name`);
+    if (seen.has(name)) throw new Error(`${where}.name '${name}' repeats`);
+    seen.add(name);
+    if (attribute.domain !== domain) throw new Error(`${where}.domain must be ${domain}`);
+    const type = attributeType(attribute.type, `${where}.type`);
+    const length = elements * GEOMETRY_ATTRIBUTE_TYPES[type];
+    const data = attribute.data;
+    if (!Array.isArray(data) || data.length !== length) throw new Error(`${where}.data must hold ${length} values`);
+    const valid = type === "BOOLEAN" ? data.every((v) => typeof v === "boolean")
+      : INTEGER_ATTRIBUTES.has(type) ? data.every((v) => typeof v === "number" && Number.isSafeInteger(v))
+        : data.every((v) => typeof v === "number" && Number.isFinite(v));
+    if (!valid) throw new Error(`${where}.data must hold ${type} values`);
+    return { name, domain, type, data: data as Array<number | boolean> };
+  });
+}
+
+/** Validate a sidecar (geometry-nodes-sidecar-v1, schemas/geometry-nodes-sidecar-v1.schema.json) and its topology. */
+export function parseGeometrySidecar(value: unknown, at = "sidecar"): GeometrySidecar {
+  const sidecar = object(value, at);
+  keys(sidecar, ["schema", "socket", "frame", "glb", "mesh", "instances", "pointCloud", "curves"], [], at);
+  if (sidecar.schema !== GEOMETRY_SIDECAR_SCHEMA) throw new Error(`${at}.schema must be ${GEOMETRY_SIDECAR_SCHEMA}`);
+  if (sidecar.frame !== "gltf") throw new Error(`${at}.frame must be gltf`);
+  const result: GeometrySidecar = {
+    schema: GEOMETRY_SIDECAR_SCHEMA, socket: string(sidecar.socket, `${at}.socket`), frame: "gltf",
+    glb: fingerprint(sidecar.glb, `${at}.glb`), mesh: null, instances: null, pointCloud: null, curves: null,
+  };
+  if (sidecar.mesh !== null) {
+    const mesh = object(sidecar.mesh, `${at}.mesh`);
+    keys(mesh, ["points", "faces", "triangles", "materials", "uvMaps", "attributes"], [], `${at}.mesh`);
+    if (!Array.isArray(mesh.materials) || !mesh.materials.every((m) => m === null || typeof m === "string")) throw new Error(`${at}.mesh.materials must list names or null`);
+    if (!Array.isArray(mesh.uvMaps) || !mesh.uvMaps.every((m) => typeof m === "string")) throw new Error(`${at}.mesh.uvMaps must list names`);
+    result.mesh = {
+      points: count(mesh.points, `${at}.mesh.points`), faces: count(mesh.faces, `${at}.mesh.faces`), triangles: count(mesh.triangles, `${at}.mesh.triangles`),
+      materials: mesh.materials as Array<string | null>, uvMaps: mesh.uvMaps as string[],
+      attributes: attributeInfo(mesh.attributes, ["POINT", "FACE", "CORNER"], `${at}.mesh.attributes`),
+    };
+  }
+  if (sidecar.instances !== null) {
+    const instances = object(sidecar.instances, `${at}.instances`);
+    keys(instances, ["count", "references", "attributes"], [], `${at}.instances`);
+    if (!Array.isArray(instances.references)) throw new Error(`${at}.instances.references must be a list`);
+    const references = instances.references.map((entry, index) => {
+      const reference = object(entry, `${at}.instances.references[${index}]`);
+      keys(reference, ["reference", "count"], [], `${at}.instances.references[${index}]`);
+      return { reference: count(reference.reference, `${at}.instances.references[${index}].reference`), count: count(reference.count, `${at}.instances.references[${index}].count`) };
+    });
+    const total = count(instances.count, `${at}.instances.count`);
+    if (references.reduce((sum, r) => sum + r.count, 0) > total) throw new Error(`${at}.instances.references hold more instances than count`);
+    result.instances = { count: total, references, attributes: attributeInfo(instances.attributes, ["INSTANCE"], `${at}.instances.attributes`) };
+  }
+  if (sidecar.pointCloud !== null) {
+    const cloud = object(sidecar.pointCloud, `${at}.pointCloud`);
+    keys(cloud, ["count", "positions", "attributes"], [], `${at}.pointCloud`);
+    const points = count(cloud.count, `${at}.pointCloud.count`);
+    result.pointCloud = {
+      count: points, positions: numbers(cloud.positions, points * 3, `${at}.pointCloud.positions`),
+      attributes: attributeData(cloud.attributes, "POINT", points, `${at}.pointCloud.attributes`),
+    };
+  }
+  if (sidecar.curves !== null) {
+    const where = `${at}.curves`;
+    const curves = object(sidecar.curves, where);
+    keys(curves, ["count", "pointCount", "offsets", "types", "cyclic", "resolution", "positions", "pointAttributes", "curveAttributes"], [], where);
+    const curveCount = count(curves.count, `${where}.count`);
+    const pointCount = count(curves.pointCount, `${where}.pointCount`);
+    const offsets = numbers(curves.offsets, curveCount + 1, `${where}.offsets`);
+    if (offsets[0] !== 0 || offsets[curveCount] !== pointCount || offsets.some((v, i) => !Number.isSafeInteger(v) || (i > 0 && v <= offsets[i - 1]!))) {
+      throw new Error(`${where}.offsets must rise strictly from 0 to pointCount: every curve has at least one point`);
+    }
+    const types = curves.types;
+    if (!Array.isArray(types) || types.length !== curveCount || !types.every((t) => (GEOMETRY_CURVE_TYPES as readonly unknown[]).includes(t))) {
+      throw new Error(`${where}.types must name ${curveCount} curve types (${GEOMETRY_CURVE_TYPES.join(", ")})`);
+    }
+    const cyclic = curves.cyclic;
+    if (!Array.isArray(cyclic) || cyclic.length !== curveCount || !cyclic.every((c) => typeof c === "boolean")) throw new Error(`${where}.cyclic must be ${curveCount} booleans`);
+    const resolution = numbers(curves.resolution, curveCount, `${where}.resolution`);
+    if (!resolution.every((r) => Number.isSafeInteger(r) && r >= 1)) throw new Error(`${where}.resolution must be positive integers`);
+    result.curves = {
+      count: curveCount, pointCount, offsets, types: types as GeometryCurveType[],
+      cyclic: cyclic as boolean[], resolution, positions: numbers(curves.positions, pointCount * 3, `${where}.positions`),
+      pointAttributes: attributeData(curves.pointAttributes, "POINT", pointCount, `${where}.pointAttributes`),
+      curveAttributes: attributeData(curves.curveAttributes, "CURVE", curveCount, `${where}.curveAttributes`),
+    };
+  }
+  return result;
+}
+
+/** A sidecar's canonical JSON bytes (sorted keys, a final newline). */
+export function serializeGeometrySidecar(sidecar: GeometrySidecar): string {
+  return `${canonicalJson(parseGeometrySidecar(sidecar))}\n`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Blender runs
+
+type Source = { path: string; bytes: Uint8Array; sha256: string };
+
+async function source(relative: string): Promise<Source> {
+  const bytes = new Uint8Array(await readFile(path.join(ROOT, relative)));
+  return { path: relative, bytes, sha256: sha256Bytes(bytes) };
+}
+
+/** The reviewed library, runner and interchange sources with their SHA-256 (the library digest is the first). */
+export async function geometryNodesSources() {
+  const [library, runner, interchange] = await Promise.all([
+    source(GEOMETRY_NODES_LIBRARY_PATH), source(GEOMETRY_NODES_RUNNER_PATH), source(GEOMETRY_NODES_INTERCHANGE_PATH),
+  ]);
+  return { library, runner, interchange };
+}
+
+function cacheDirectory(options: GeometryNodesOptions) {
+  const directory = options.cacheDirectory ?? (process.env[GENERATION_CACHE_DIRECTORY_ENV] || path.join(ROOT, ".asset-tooling", "cache"));
+  if (!path.isAbsolute(directory)) throw new Error("cacheDirectory must be an absolute path");
+  return directory;
+}
+
+/** The message a failed Blender run gives: the runner's last diagnostic, without the traceback. */
+function blenderError(error: unknown, context: string): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  const failure = [...message.matchAll(/Blender script runner failed: (.+)/g)].at(-1)?.[1];
+  const declared = /Blender \S+ does not match declared blenderVersion \S+/.exec(message)?.[0];
+  return new Error(`${context}: ${failure ?? declared ?? message}`, { cause: error });
+}
+
+async function runRecipe({ assetId, blenderVersion, arguments: args, files, inputs, cache, output }: {
+  assetId: string; blenderVersion: string; arguments: Json; files: Record<string, Uint8Array>;
+  inputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput>; cache: string; output: string;
+}) {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "geometry-nodes-"));
+  try {
+    for (const [file, bytes] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(workspace, file)), { recursive: true });
+      await writeFile(path.join(workspace, file), bytes);
+    }
+    const spec = blenderScriptSpec({ assetId, blenderVersion, arguments: args, inputs, output });
+    const specPath = path.join(workspace, "asset.json");
+    await writeFile(specPath, `${canonicalJson(spec)}\n`);
+    const generated = await generateAsset(specPath, { cacheDirectory: cache });
+    const bytes = new Uint8Array(await readFile(path.join(workspace, output)));
+    if (sha256Bytes(bytes) !== generated.receipt.output.sha256) throw new Error(`${assetId}: the output differs from its receipt`);
+    const receipt = new Uint8Array(await readFile(path.join(workspace, generated.receiptPath)));
+    return { bytes, generated, receipt };
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+}
+
+const listings = new Map<string, Promise<GeometryNodeLibraryListing>>();
+
+function parseListing(value: unknown, library: Source): GeometryNodeLibraryListing {
+  const listing = object(value, "listing");
+  if (listing.schema !== GEOMETRY_NODES_LISTING_SCHEMA || !Array.isArray(listing.groups)) throw new Error("the runner returned an invalid listing");
+  const info = object(listing.library, "listing.library");
+  return {
+    schema: GEOMETRY_NODES_LISTING_SCHEMA,
+    library: { id: string(info.id, "listing.library.id"), version: count(info.version, "listing.library.version"), path: library.path, sha256: library.sha256 },
+    blenderVersion: string(listing.blenderVersion, "listing.blenderVersion"),
+    groups: listing.groups as GeometryNodeGroup[],
+  };
+}
+
+/**
+ * Every group of the reviewed library with its interface as Blender reports it: socket name, identifier, type,
+ * default, limits, subtype and description, and whether the group can run (`diagnostics` name each unsupported
+ * socket). Cached by the library digest (with the runner's and the Blender version) in this process and in the
+ * generation cache.
+ */
+export async function listGeometryNodeGroups(options: GeometryNodesOptions & { blenderVersion?: string } = {}): Promise<GeometryNodeLibraryListing> {
+  const sources = await geometryNodesSources();
+  const blenderVersion = options.blenderVersion ?? await configuredBlenderVersion();
+  const cache = cacheDirectory(options);
+  const key = canonicalJson([sources.library.sha256, sources.runner.sha256, sources.interchange.sha256, blenderVersion, blenderExecutable(), cache]);
+  let listing = listings.get(key);
+  if (!listing) {
+    listing = (async () => {
+      const { library, runner, interchange } = sources;
+      try {
+        const { bytes } = await runRecipe({
+          assetId: "geometry-nodes.interface", blenderVersion, cache, output: "interface.json",
+          arguments: { schemaVersion: 1, mode: "interface" },
+          files: { "geometry_nodes.py": runner.bytes, "geometry_nodes_library.py": library.bytes, "geometry_nodes_interchange.py": interchange.bytes },
+          inputs: {
+            script: { path: "geometry_nodes.py", sha256: runner.sha256 },
+            library: { path: "geometry_nodes_library.py", sha256: library.sha256 },
+            interchange: { path: "geometry_nodes_interchange.py", sha256: interchange.sha256 },
+          },
+        });
+        return parseListing(JSON.parse(new TextDecoder().decode(bytes)), library);
+      } catch (error) {
+        throw blenderError(error, "listing the Geometry Nodes library");
+      }
+    })();
+    listings.set(key, listing);
+    listing.catch(() => listings.delete(key));
+  }
+  return listing;
+}
+
+function slug(name: string) {
+  const text = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return text || "output";
+}
+
+async function writeIfChanged(file: string, bytes: Uint8Array) {
+  const current = await readFile(file).catch(() => undefined);
+  if (current && Buffer.compare(current, Buffer.from(bytes)) === 0) return false;
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, bytes);
+  return true;
+}
+
+async function readGeometry(socket: string, files: GeometryInput, base: string | undefined) {
+  const resolve = (file: string) => {
+    if (path.isAbsolute(file)) return file;
+    if (!base) throw new Error(`geometry '${socket}': the relative path '${file}' needs a baseDirectory`);
+    return path.resolve(base, file);
+  };
+  const glb = new Uint8Array(await readFile(resolve(files.glb)));
+  if (glb.length < 12 || new TextDecoder().decode(glb.subarray(0, 4)) !== "glTF") throw new Error(`geometry '${socket}': ${files.glb} is not a GLB`);
+  const glbPrint = { sha256: sha256Bytes(glb), byteLength: glb.length };
+  if (files.sidecar === undefined) return { glb, glbPrint, sidecar: null, sidecarPrint: null };
+  const sidecar = new Uint8Array(await readFile(resolve(files.sidecar)));
+  let parsed: GeometrySidecar;
+  try {
+    parsed = parseGeometrySidecar(JSON.parse(new TextDecoder().decode(sidecar)), `geometry '${socket}' sidecar`);
+  } catch (error) {
+    throw new Error(`geometry '${socket}': ${files.sidecar} is not a valid sidecar: ${(error as Error).message}`);
+  }
+  if (parsed.glb.sha256 !== glbPrint.sha256 || parsed.glb.byteLength !== glbPrint.byteLength) {
+    throw new Error(`geometry '${socket}': the sidecar ${files.sidecar} belongs to another GLB (its SHA-256 differs from ${files.glb})`);
+  }
+  return { glb, glbPrint, sidecar, sidecarPrint: { sha256: sha256Bytes(sidecar), byteLength: sidecar.length } };
+}
+
+function parseBundle(value: unknown, group: GeometryNodeGroup) {
+  const bundle = object(value, "bundle");
+  if (bundle.schema !== GEOMETRY_NODES_BUNDLE_SCHEMA || bundle.group !== group.name || !Array.isArray(bundle.outputs)) {
+    throw new Error("the runner returned an invalid bundle");
+  }
+  const names = bundle.outputs.map((entry) => object(entry, "bundle output").socket);
+  if (canonicalJson(names) !== canonicalJson(group.outputs.map((socket) => socket.name))) {
+    throw new Error(`the runner returned outputs ${names.join(", ")}, the group declares ${group.outputs.map((s) => s.name).join(", ")}`);
+  }
+  return bundle.outputs.map((entry) => {
+    const output = entry as { socket: string; glb: string; sidecar: string };
+    return { socket: output.socket, glb: new Uint8Array(Buffer.from(output.glb, "base64")), sidecar: new Uint8Array(Buffer.from(output.sidecar, "base64")) };
+  });
+}
+
+/**
+ * Run one group of the reviewed library in the pinned Blender. Writes `<output>.glb` and `<output>.geometry.json` for
+ * every output socket (lower-case, hyphenated), `geometry-nodes.receipt.json` and the underlying
+ * `generation.receipt.json` into `outputDirectory`, rewriting only files whose bytes change. An unchanged request is a
+ * cache hit (`cache: "hit"`), verified against its content hash; the same request on the same Blender writes the same
+ * bytes.
+ */
+export async function runGeometryNodeGroup(request: GeometryNodesRequest, options: GeometryNodesRunOptions): Promise<GeometryNodesRunResult> {
+  const parsed = parseGeometryNodesRequest(request);
+  if (!path.isAbsolute(options.outputDirectory)) throw new Error("outputDirectory must be an absolute path");
+  if (options.baseDirectory !== undefined && !path.isAbsolute(options.baseDirectory)) throw new Error("baseDirectory must be an absolute path");
+  const listing = await listGeometryNodeGroups({
+    ...(options.cacheDirectory === undefined ? {} : { cacheDirectory: options.cacheDirectory }),
+    ...(parsed.blenderVersion === undefined ? {} : { blenderVersion: parsed.blenderVersion }),
+  });
+  const group = listing.groups.find((candidate) => candidate.name === parsed.group);
+  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${listing.groups.map((g) => `'${g.name}'`).join(", ")}`);
+  const { values, geometry: geometrySockets } = normalizeGeometryNodeValues(group, parsed);
+
+  const sources = await geometryNodesSources();
+  const files: Record<string, Uint8Array> = {
+    "geometry_nodes.py": sources.runner.bytes, "geometry_nodes_library.py": sources.library.bytes, "geometry_nodes_interchange.py": sources.interchange.bytes,
+  };
+  const inputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput> = {
+    script: { path: "geometry_nodes.py", sha256: sources.runner.sha256 },
+    library: { path: "geometry_nodes_library.py", sha256: sources.library.sha256 },
+    interchange: { path: "geometry_nodes_interchange.py", sha256: sources.interchange.sha256 },
+  };
+  const identityGeometry: GeometryNodesIdentity["geometry"] = {};
+  const geometryArguments: Record<string, { glb: string; sidecar: string | null }> = {};
+  for (const [index, socket] of geometrySockets.entries()) {
+    const given = parsed.geometry?.[socket];
+    if (given === undefined || given === null) { identityGeometry[socket] = null; continue; }
+    const read = await readGeometry(socket, given, options.baseDirectory);
+    identityGeometry[socket] = { glb: read.glbPrint, sidecar: read.sidecarPrint };
+    files[`geometry/${index}.glb`] = read.glb;
+    inputs[`geometry.${index}.glb`] = { path: `geometry/${index}.glb`, sha256: read.glbPrint.sha256 };
+    geometryArguments[socket] = { glb: `geometry.${index}.glb`, sidecar: null };
+    if (read.sidecar && read.sidecarPrint) {
+      files[`geometry/${index}.geometry.json`] = read.sidecar;
+      inputs[`geometry.${index}.sidecar`] = { path: `geometry/${index}.geometry.json`, sha256: read.sidecarPrint.sha256 };
+      geometryArguments[socket].sidecar = `geometry.${index}.sidecar`;
+    }
+  }
+  const blenderVersion = listing.blenderVersion;
+  const identity = geometryNodesIdentity({
+    library: { id: listing.library.id, version: listing.library.version, sha256: sources.library.sha256 },
+    runner: { sha256: sources.runner.sha256 }, interchange: { sha256: sources.interchange.sha256 },
+    group: group.name, values, geometry: identityGeometry, blenderVersion,
+  });
+  const cacheKey = geometryNodesCacheKey(identity);
+
+  const replayCache = options.replay ? await mkdtemp(path.join(os.tmpdir(), "geometry-nodes-replay-")) : undefined;
+  let run;
+  try {
+    run = await runRecipe({
+      assetId: "geometry-nodes.run", blenderVersion, cache: replayCache ?? cacheDirectory(options), output: "bundle.json", files, inputs,
+      arguments: { schemaVersion: 1, mode: "run", cacheKey, group: group.name, values, geometry: geometryArguments },
+    });
+  } catch (error) {
+    throw blenderError(error, `running '${group.name}'`);
+  } finally {
+    if (replayCache) await rm(replayCache, { recursive: true, force: true });
+  }
+  const outputs = parseBundle(JSON.parse(new TextDecoder().decode(run.bytes)), group);
+
+  const out = options.outputDirectory;
+  const used = new Set<string>();
+  const written: GeometryNodesRunResult["outputs"] = {};
+  const receiptOutputs: Record<string, unknown> = {};
+  for (const output of outputs) {
+    const base = slug(output.socket);
+    if (used.has(base)) throw new Error(`two outputs of '${group.name}' write ${base}.glb`);
+    used.add(base);
+    const sidecar = parseGeometrySidecar(JSON.parse(new TextDecoder().decode(output.sidecar)), `output '${output.socket}' sidecar`);
+    if (sidecar.glb.sha256 !== sha256Bytes(output.glb) || sidecar.socket !== output.socket) throw new Error(`output '${output.socket}': its sidecar does not pin its GLB`);
+    const summary: GeometryOutputSummary = {
+      mesh: sidecar.mesh && { points: sidecar.mesh.points, faces: sidecar.mesh.faces, triangles: sidecar.mesh.triangles },
+      instances: sidecar.instances && { count: sidecar.instances.count },
+      pointCloud: sidecar.pointCloud && { count: sidecar.pointCloud.count },
+      curves: sidecar.curves && { count: sidecar.curves.count, points: sidecar.curves.pointCount },
+    };
+    const glbFile = { path: `${base}.glb`, sha256: sha256Bytes(output.glb), byteLength: output.glb.length };
+    const sidecarFile = { path: `${base}.geometry.json`, sha256: sha256Bytes(output.sidecar), byteLength: output.sidecar.length };
+    await writeIfChanged(path.join(out, glbFile.path), output.glb);
+    await writeIfChanged(path.join(out, sidecarFile.path), output.sidecar);
+    receiptOutputs[output.socket] = { glb: glbFile, sidecar: sidecarFile, summary };
+    written[output.socket] = { glb: { ...glbFile, path: path.join(out, glbFile.path) }, sidecar: { ...sidecarFile, path: path.join(out, sidecarFile.path) }, summary };
+  }
+
+  const blender = run.generated.receipt.environment.components.find((component) => component.id === "blender") ?? {};
+  const receipt = {
+    schema: GEOMETRY_NODES_RECEIPT_SCHEMA,
+    cacheKey,
+    identity,
+    blender: { version: blender.version, buildHash: blender.buildHash, executableSha256: blender.executableSha256 },
+    generation: {
+      generator: "external.blender.script@1",
+      specSha256: run.generated.receipt.spec.sha256,
+      outputSha256: run.generated.receipt.output.sha256,
+      receipt: { path: "generation.receipt.json", sha256: sha256Bytes(run.receipt), byteLength: run.receipt.length },
+    },
+    outputs: receiptOutputs,
+  };
+  const receiptBytes = new TextEncoder().encode(stablePrettyJson(receipt));
+  await writeIfChanged(path.join(out, "generation.receipt.json"), run.receipt);
+  await writeIfChanged(path.join(out, "geometry-nodes.receipt.json"), receiptBytes);
+  return {
+    group: group.name, cacheKey, cache: options.replay ? "miss" : run.generated.cache.status, blenderVersion, outputs: written,
+    receipt: { path: path.join(out, "geometry-nodes.receipt.json"), sha256: sha256Bytes(receiptBytes), byteLength: receiptBytes.length },
+    generationReceipt: { path: path.join(out, "generation.receipt.json"), sha256: sha256Bytes(run.receipt), byteLength: run.receipt.length },
+  };
+}

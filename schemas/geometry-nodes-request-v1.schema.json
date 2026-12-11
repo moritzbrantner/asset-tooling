@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/moritzbrantner/asset-tooling/schemas/geometry-nodes-request-v1.schema.json",
+  "title": "Geometry Nodes group run request",
+  "description": "One run of a group from the reviewed Geometry Nodes library (asset-tooling#1101, docs/geometry-nodes.md#a-run): runGeometryNodeGroup's request and the file `bun scripts/geometry-nodes.ts run` reads, whose relative geometry paths resolve against the file's directory. parseGeometryNodesRequest (src/geometry-nodes.ts) checks this shape; normalizeGeometryNodeValues then checks it against the group's interface (socket names, types and limits).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "group"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "group": { "type": "string", "minLength": 1, "description": "A group name from listGeometryNodeGroups()." },
+    "values": {
+      "type": "object",
+      "description": "Values by input socket name. An omitted input takes its default.",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "number" },
+          { "type": "boolean" },
+          { "type": "string" },
+          { "type": "array", "items": { "type": "number" } }
+        ]
+      }
+    },
+    "geometry": {
+      "type": "object",
+      "description": "Geometry by input socket name. An omitted or null input is empty geometry.",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "null" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["glb"],
+            "properties": {
+              "glb": { "type": "string", "minLength": 1 },
+              "sidecar": { "type": "string", "minLength": 1, "description": "A geometry-nodes-sidecar-v1 file pinning this GLB, for point clouds and curves." }
+            }
+          }
+        ]
+      }
+    },
+    "blenderVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "Fail closed unless the configured Blender is this release." }
+  }
+}

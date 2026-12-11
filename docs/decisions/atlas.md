@@ -325,6 +325,14 @@ Mise is the primary entry point for development setup and delegates to the exist
 
 CI and `mise run setup:blender` install the managed Blender release declared in `adapters/blender/release.json`. Verify its archive SHA-256, key the hosted archive cache by the manifest, and keep local installations alongside each other by version. Recipes declare the exact version of the configured Blender executable, falling back to the managed version for offline spec construction. Receipts record the Blender build and exact replay still requires the declared version. Acquisition stays separate from generation.
 
+#### Decision 5.1.i1101 — A reviewed Geometry Nodes library runs as pinned producer steps
+
+**Approved by owner:** 2026-12-11 (live session; answers procgen-studio#7.Q1 and Q3). Execution: [#1101](https://github.com/moritzbrantner/asset-tooling/issues/1101). **Builds on** Decisions 5.1.6 and 5.1.8.
+
+Procgen Studio composes Blender Geometry Nodes groups as graph nodes ([procgen-studio#7](https://github.com/moritzbrantner/procgen-studio/issues/7)). The groups come only from a **reviewed node-group library** versioned in asset-tooling. Authors do not run arbitrary local `.blend` files through this path, so every run replays from a pinned library, the declared Blender version and its receipt. Asset-tooling lists each group's exposed interface and runs one group per step. Studio owns the palette, ports, inspector, viewer and run controls.
+
+Geometry crosses between steps as GLB for meshes, including UVs, materials, instances and named attributes. **Curves and point clouds are part of the first delivery**, carried in a sidecar alongside the GLB rather than dropped or meshed. The first library includes the starter groups for Studio's Geometry project: scatter on a surface, curve to mesh and a boolean cut.
+
 ## 6. Shared source acquisition
 
 ### 6.1. Sources without a stable download URL

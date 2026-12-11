@@ -2,17 +2,23 @@
 # requires-python = ">=3.11"
 # dependencies = ["shapely>=2.1,<3"]
 # ///
-"""Verify house plan polygons independently with GEOS. Run with uv from any directory."""
+"""Verify house plan polygons independently with GEOS. Run with uv from any directory.
+
+Without --plan, plan and verify every supported house case. With --plan, verify one
+plan file against the house it was requested as, given by the case options.
+"""
 
 import argparse
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from itertools import product
 import json
 import math
 from pathlib import Path
 import subprocess
+import sys
 
+import shapely
 from shapely.affinity import rotate, translate
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize, unary_union
@@ -153,6 +159,22 @@ def check_floor_counterexamples(case, plan):
             raise ValueError("Floor verifier accepted missing or overlapping boards")
 
 
+def verify_plan_file(case, path):
+    """Verify one plan file, the planner's wrapped `{"plan": ...}` entry or a bare plan, as the requested case.
+
+    Returns the verdict as a JSON-ready dict: `pass`, or `rejected` with the failed invariant's reason.
+    """
+    data = json.loads(Path(path).read_text())
+    plan = data if "items" in data else data["plan"]
+    result = {"plan": str(path), "case": asdict(case), "shapely": shapely.__version__, "geos": shapely.geos_version_string}
+    try:
+        verify(case, plan)
+    except ValueError as error:
+        return {"verdict": "rejected", "reason": str(error), **result}
+    return {"verdict": "pass", "enclosedArea": wall_enclosure(plan["items"]).area,
+            "floorTiles": len(plan["floor"]["tiles"]), **result}
+
+
 def main():
     cases = []
     for length, span, gable in product(range(6, 13), (6, 7), (False, True)):
@@ -163,7 +185,25 @@ def main():
             cases.append(Case(length, span, gable, slot, profile, porch))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1], help="Asset Tooling checkout")
-    root = parser.parse_args().repo
+    single = parser.add_argument_group("one plan file", "Verify --plan as the requested house; every option is required. "
+                                       "Prints the verdict as JSON and exits 1 if a geometry invariant rejects the plan.")
+    single.add_argument("--plan", type=Path, help='plan JSON: the planner\'s {"plan": ...} entry or a bare plan')
+    single.add_argument("--length", type=int, help="requested length in metres")
+    single.add_argument("--span", type=int, help="requested span in metres")
+    single.add_argument("--roofline", choices=("eaves-front", "gable-front"))
+    single.add_argument("--door-slot", type=int, help="metres from the left end of the front elevation to the door bay")
+    single.add_argument("--entry", choices=("flush", "recessed"), help="requested entryProfile")
+    single.add_argument("--attachment", choices=("none", "side-porch"))
+    args = parser.parse_args()
+    if args.plan:
+        missing = [name for name in ("length", "span", "roofline", "door_slot", "entry", "attachment") if getattr(args, name) is None]
+        if missing:
+            parser.error("--plan needs " + ", ".join("--" + name.replace("_", "-") for name in missing))
+        case = Case(args.length, args.span, args.roofline == "gable-front", args.door_slot, args.entry, args.attachment == "side-porch")
+        result = verify_plan_file(case, args.plan)
+        print(json.dumps(result, indent=2))
+        sys.exit(0 if result["verdict"] == "pass" else 1)
+    root = args.repo
     counts = Counter()
     for start in range(0, len(cases), 24):
         batch = cases[start:start + 24]
