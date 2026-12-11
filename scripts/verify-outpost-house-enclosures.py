@@ -25,7 +25,7 @@ class Case:
     gable_front: bool
     slot: int
     entry: str
-    porch: bool
+    attachment: str
 
     @property
     def size(self):
@@ -44,11 +44,11 @@ class Case:
             "elevations.front": solid(self.slot) + ["wall-door"] + solid(width - self.slot - 2),
             "elevations.back": {"windows": 0}, "elevations.left": {"windows": 0},
             "elevations.right": {"windows": 0}, "entryProfile": self.entry,
-            "attachment": "side-porch" if self.porch else "none", "flooring": "planks",
+            "attachment": self.attachment, "flooring": "planks",
         }}
 
 
-def wall_enclosure(items):
+def wall_rooms(items):
     # The published Outpost wall and door modules span 2 m along local X,
     # except the 1 m half wall. Treat the doorway as a closed threshold.
     segments = []
@@ -69,13 +69,10 @@ def wall_enclosure(items):
         dx = round(half * math.cos(angle), 8)
         dz = round(-half * math.sin(angle), 8)
         segments.append(LineString([(x - dx, z - dz), (x + dx, z + dz)]))
-    rooms = list(polygonize(unary_union(segments)))
-    if len(rooms) != 1:
-        raise ValueError(f"{len(rooms)} closed rooms, expected one")
-    return rooms[0]
+    return list(polygonize(unary_union(segments)))
 
 
-def verify_floor(case, plan, enclosed):
+def verify_floor(case, plan, enclosed, workroom=None):
     # Subtract measured wall modules from the enclosed room, independently
     # of the producer's offset and tile decomposition. The backing boards
     # meet the inner face of the stone plinth, 32 cm behind the wall datum.
@@ -89,6 +86,33 @@ def verify_floor(case, plan, enclosed):
         footprint = box(-half, -.32, half, 0)
         x, _, z = item["translation"]
         interior = interior.difference(translate(rotate(footprint, -item["yawDegrees"], origin=(0, 0)), xoff=x, yoff=z))
+    if workroom is not None:
+        main_outline = box(-width / 2, -depth / 2, width / 2, depth / 2)
+        shared = workroom.boundary.intersection(main_outline.boundary)
+        inside = workroom.difference(shared.buffer(.32, cap_style="flat"))
+        passage = None
+        for item in plan["items"]:
+            if item.get("attachment") != "side-workroom":
+                continue
+            kind = item["key"].removeprefix("outpost.kit.")
+            if kind not in {"wall", "wall-half", "wall-window", "wall-door"}:
+                continue
+            half = 0.6 if kind == "wall-door" else 0.5 if kind == "wall-half" else 1
+            x, _, z = item["translation"]
+            plinth = translate(rotate(box(-half, -.32, half, .32 if kind == "wall-door" else 0),
+                                      -item["yawDegrees"], origin=(0, 0)),
+                               xoff=x, yoff=z)
+            if kind == "wall-door":
+                if passage is not None:
+                    raise ValueError("Workroom has multiple passage frames")
+                passage = plinth
+            else:
+                inside = inside.difference(plinth)
+        if passage is None:
+            raise ValueError("Workroom has no passage frame")
+        interior = unary_union((interior, passage, inside))
+        if interior.geom_type != "Polygon":
+            raise ValueError("The plinths separate the workroom floor from the house")
     floor = plan["floor"]
     outline = Polygon(floor["outline"])
     if not outline.is_valid or not outline.exterior.is_ccw or outline.symmetric_difference(interior).area > 1e-7:
@@ -107,25 +131,53 @@ def verify_floor(case, plan, enclosed):
 
 def verify(case, plan):
     width, depth = case.size
-    enclosed = wall_enclosure(plan["items"])
+    rooms = wall_rooms(plan["items"])
+    has_workroom = case.attachment == "side-workroom"
+    if len(rooms) != (2 if has_workroom else 1):
+        raise ValueError(f"Incorrect number of closed rooms: {len(rooms)}")
+    enclosed = unary_union(rooms)
+    workroom = None
+    if has_workroom:
+        core = box(-width / 2, -depth / 2, width / 2, depth / 2)
+        workroom, = [room for room in rooms if room.intersection(core).area < 1e-8]
+        if not workroom.equals(box(*plan["workroom"]["bounds"])):
+            raise ValueError("Declared workroom bounds differ from its wall axes")
+        shared = workroom.boundary.intersection(core.boundary)
+        x, _, z = plan["workroom"]["passage"]
+        portal = Point(x, z)
+        if abs(shared.length - 4) > 1e-8 or not shared.covers(portal):
+            raise ValueError("Workroom passage misses the shared side wall")
+        for item in plan["items"]:
+            if item["key"] == "outpost.kit.wall-window" and item.get("attachment") != "side-workroom":
+                if shared.covers(Point(item["translation"][0], item["translation"][2])):
+                    raise ValueError("An exterior window opens into the enclosed workroom")
+        for footing in plan["foundations"]:
+            mid_x, _, mid_z = footing["translation"]
+            if mid_x != x or abs(footing["yawDegrees"]) != 90:
+                continue
+            if footing["module"] in ("foundation", "foundation-half"):
+                base_width = 1 if footing["module"] == "foundation-half" else 2
+                half = base_width * footing.get("scale", [1])[0] / 2
+                if mid_z - half < z + .6 - 1e-8 and mid_z + half > z - .6 + 1e-8:
+                    raise ValueError("A footing crosses beneath the workroom aperture")
     recessed = case.entry == "recessed"
     cx = -width / 2 + case.slot + 1
-    expected_area = width * depth - (2 if recessed else 0)
+    expected_area = width * depth - (2 if recessed else 0) + (12 if has_workroom else 0)
     if not enclosed.is_valid or abs(enclosed.area - expected_area) > 1e-8:
         raise ValueError(f"Incorrect enclosed area {enclosed.area}")
     if enclosed.contains(Point(cx, depth / 2 - 0.5)) == recessed or not enclosed.contains(Point(cx, depth / 2 - 1.1)):
         raise ValueError("The walls do not enclose the expected side of the threshold")
 
     data = plan["footprint"]
-    if recessed:
+    if recessed or has_workroom:
         ring = Polygon(data["enclosedOutline"])
         if not ring.is_valid or not ring.exterior.is_ccw or not ring.equals(enclosed):
             raise ValueError("Declared indoor outline differs from the polygonized walls")
 
-    verify_floor(case, plan, enclosed)
+    verify_floor(case, plan, enclosed, workroom)
 
     envelope = enclosed
-    if case.porch:
+    if case.attachment == "side-porch":
         panel, = [p for p in plan["items"] if p.get("attachment") == "side-porch" and p["key"] == "outpost.kit.roof"]
         x, _, z = panel["translation"]
         sx, _, sz = panel["scale"]
@@ -134,14 +186,14 @@ def verify(case, plan):
         # The published roof section spans 2.00 m along X and 6.73 m along Z.
         half_z = 6.73 * sz / 2
         envelope = enclosed.union(box(x - sx, z - half_z, x + sx, z + half_z))
-    if recessed or case.porch:
+    if recessed or case.attachment != "none":
         ring = Polygon(data["outline"])
         if not ring.is_valid or not ring.exterior.is_ccw or ring.symmetric_difference(envelope).area > 1e-8:
             raise ValueError("Total outline differs from the projected house and porch")
 
 
 def check_floor_counterexamples(case, plan):
-    enclosed = wall_enclosure(plan["items"])
+    enclosed = unary_union(wall_rooms(plan["items"]))
     tiles = plan["floor"]["tiles"]
     for corrupted in (tiles[1:], [*tiles, tiles[0]]):
         try:
@@ -153,18 +205,40 @@ def check_floor_counterexamples(case, plan):
             raise ValueError("Floor verifier accepted missing or overlapping boards")
 
 
+def check_workroom_counterexamples(case, plan):
+    wall_x, _, door_z = plan["workroom"]["passage"]
+    # Remove just the boards occupying the doorway's original wall thickness.
+    # The house and the workroom each still have all their own floor boards.
+    tiles = plan["floor"]["tiles"]
+    neck = [i for i, tile in enumerate(tiles)
+            if tile["scale"][0] == .64 and abs(tile["translation"][0] - wall_x) < 1e-8
+            and abs(tile["translation"][2] - door_z) < .6]
+    if not neck:
+        raise ValueError("The example contains no boards crossing the side wall")
+    index = neck[0]
+    damaged = {**plan, "floor": {**plan["floor"], "tiles": tiles[:index] + tiles[index + 1:]}}
+    try:
+        verify(case, damaged)
+    except ValueError as error:
+        if "union or multiplicity" not in str(error):
+            raise
+    else:
+        raise ValueError("Workroom verifier accepted a broken floor passage")
+
+
 def main():
     cases = []
     for length, span, gable in product(range(6, 13), (6, 7), (False, True)):
         if span == 7 and length % 2:  # no half-bay wide roof in this kit
             continue
         width = span if gable else length
-        for slot, profile, porch in product(range(width - 1), ("flush", "recessed"), (False, True)):
-            cases.append(Case(length, span, gable, slot, profile, porch))
+        for slot, profile, attachment in product(range(width - 1), ("flush", "recessed"), ("none", "side-porch", "side-workroom")):
+            cases.append(Case(length, span, gable, slot, profile, attachment))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1], help="Asset Tooling checkout")
     root = parser.parse_args().repo
     counts = Counter()
+    checked_workroom = False
     for start in range(0, len(cases), 24):
         batch = cases[start:start + 24]
         result = subprocess.run(
@@ -177,9 +251,12 @@ def main():
                 verify(case, wrapped["plan"])
                 if case == cases[0]:
                     check_floor_counterexamples(case, wrapped["plan"])
+                if not checked_workroom and case.attachment == "side-workroom":
+                    check_workroom_counterexamples(case, wrapped["plan"])
+                    checked_workroom = True
             except (KeyError, ValueError) as error:
                 raise ValueError(f"{case}: {error}") from error
-            counts[f"{case.entry}/{'side-porch' if case.porch else 'none'}"] += 1
+            counts[f"{case.entry}/{case.attachment}"] += 1
     print(json.dumps({"method": "GEOS bay polygonization, plinth subtraction and union of transformed floor tiles", "passing": counts}, indent=2))
 
 

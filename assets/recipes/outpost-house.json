@@ -187,12 +187,12 @@
     },
     {
       "key": "attachment",
-      "label": "Side work porch",
+      "label": "Side attachment",
       "kind": "choice",
-      "options": ["none", "side-porch"],
+      "options": ["none", "side-porch", "side-workroom"],
       "default": "none",
       "component": "plan",
-      "help": "Add a roofed, open work porch at the rear of the side opposite the chimney; the entrance remains clear."
+      "help": "Add an open porch or an enclosed workroom with its own window, roof and passage from the house."
     }
   ],
   "variants": {

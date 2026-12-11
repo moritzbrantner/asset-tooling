@@ -191,6 +191,34 @@ export function itemLevels(plan: OutpostHousePlan, cards: { part: string; level:
   return Object.fromEntries((["lod1", "lod2", "lod3"] as const).map((level) => [level, plan.items.map((item) => at(partOf(item.key), level))])) as Record<"lod1" | "lod2" | "lod3", HouseLevel[]>;
 }
 
+/** Keep the board tops, the visible groove sides, and the tops of the dark joint backing.
+ * The workroom floor runs into plinths or neighboring panels at its board ends. Its occupied
+ * area and physical floor proxies still come from the full source tile. */
+function retainWorkroomFloorFaces(document: Document, grooves: boolean) {
+  for (const mesh of document.getRoot().listMeshes()) {
+    for (const primitive of mesh.listPrimitives()) {
+      const positions = primitive.getAttribute("POSITION"), indices = primitive.getIndices();
+      if (!positions || !indices) throw new Error("The authored floor tile must contain indexed triangles");
+      const jointBacking = primitive.getMaterial()?.getName() === "outpost-soot";
+      const a: number[] = [], b: number[] = [], c: number[] = [], kept: number[] = [];
+      for (let i = 0; i < indices.getCount(); i += 3) {
+        const ai = indices.getScalar(i), bi = indices.getScalar(i + 1), ci = indices.getScalar(i + 2);
+        positions.getElement(ai, a);
+        positions.getElement(bi, b);
+        positions.getElement(ci, c);
+        const ax = b[0]! - a[0]!, ay = b[1]! - a[1]!, az = b[2]! - a[2]!;
+        const bx = c[0]! - a[0]!, by = c[1]! - a[1]!, bz = c[2]! - a[2]!;
+        const up = az * bx - ax * bz;
+        const acrossGrain = ax * by - ay * bx;
+        if (up > 1e-10 || (grooves && !jointBacking && Math.abs(acrossGrain) > 1e-10)) kept.push(ai, bi, ci);
+      }
+      if (!kept.length) throw new Error("The authored floor tile has no visible faces");
+      primitive.setIndices(document.createAccessor().setType("SCALAR")
+        .setArray(Uint16Array.from(kept)).setBuffer(indices.getBuffer()));
+    }
+  }
+}
+
 /**
  * One level of the house as a glTF document: every item placed by the plan (`<index>.<part>` nodes under one root
  * `outpost.house`), each module's or card's mesh stored once and shared by its items, the materials bound.
@@ -218,6 +246,7 @@ async function assembleLevel(root: string, level: HouseLevel, plan: OutpostHouse
       const document = await readDocument(root, ref);
       const part = String(ref.metadata.part);
       if (part === "floor-tile") {
+        if (plan.workroom) retainWorkroomFloorFaces(document, level === "lod0");
         // Soot is an untextured joint backing. Hundreds of repeated instances
         // otherwise emit redundant UV/tangent diagnostics in glTF validation.
         for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
@@ -226,10 +255,13 @@ async function assembleLevel(root: string, level: HouseLevel, plan: OutpostHouse
           }
         }
       }
-      copyRoot(document, roots(document).get(`outpost.${part}`)!, part);
+      const prototype = level === "lod0" && ref.metadata.level === "lod1" ? `${part}@lod1` : part;
+      copyRoot(document, roots(document).get(`outpost.${part}`)!, prototype);
     }
     plan.items.forEach((item, index) => {
-      const proto = prototypes.get(partOf(item.key));
+      const part = partOf(item.key);
+      const prototype = level === "lod0" && item.attachment === "side-workroom" ? `${part}@lod1` : part;
+      const proto = prototypes.get(prototype);
       if (!proto) throw new Error(`no ${level} module for ${item.key}`);
       house.addChild(instantiate(target, proto, `${String(index).padStart(2, "0")}.${partOf(item.key)}`).setTranslation(translationOf(item)).setRotation(yawQuaternion(item.yawDegrees)).setScale(item.scale ?? [1, 1, 1]));
     });
@@ -283,6 +315,13 @@ async function farPart(far: Document, name: string) {
 async function measureChain(root: string, plan: OutpostHousePlan, inputs: { modules: AssetRef[]; lod1: AssetRef[]; far: AssetRef }, workspace: string) {
   const byPart = async (list: AssetRef[]) => new Map(await Promise.all(list.map(async (ref) => [String(ref.metadata.part), await readDocument(root, ref)] as const)));
   const lod0 = await byPart(inputs.modules), lod1 = await byPart(inputs.lod1);
+  if (plan.workroom && plan.floor) {
+    const floor = lod0.get("floor-tile")!;
+    const flatterFloor = cloneDocument(floor);
+    retainWorkroomFloorFaces(floor, true);
+    retainWorkroomFloorFaces(flatterFloor, false);
+    lod1.set("floor-tile", flatterFloor);
+  }
   const far = await readDocument(root, inputs.far);
   const cardNames = far.getRoot().listScenes()[0]!.listChildren().map((n) => n.getName()).filter((n) => n.startsWith("far|"));
   const levels = itemLevels(plan, cardNames.map((n) => ({ part: n.split("|")[1]!, level: n.split("|")[2]! })));
@@ -292,7 +331,8 @@ async function measureChain(root: string, plan: OutpostHousePlan, inputs: { modu
     ...(floor ? (plan.floor?.tiles ?? []).map((tile) => ({ document: floor, translation: tile.translation, yawDegrees: 0, scale: tile.scale })) : []),
   ]);
   const documents: Record<string, Document> = {
-    default: compose((part) => lod0.get(part)!, lod0.get("floor-tile")),
+    default: compose((part, index) => (plan.items[index]!.attachment === "side-workroom" ? lod1 : lod0).get(part)!,
+      lod0.get("floor-tile")),
     lod1: compose((part) => lod1.get(part)!, lod1.get("floor-tile")),
     lod2: compose((part, index) => cards.get(`far|${part}|${levels.lod2[index]}`)!),
     lod3: compose((part, index) => cards.get(`far|${part}|${levels.lod3[index]}`)!),
@@ -424,6 +464,7 @@ export function houseDescriptorEntry(key: string, plan: OutpostHousePlan, chain:
   return {
     key, category: "house", family: OUTPOST_HOUSE_FAMILY, roofline: plan.roofline, footprint: plan.footprint, frame: plan.frame, elevations: plan.elevations,
     chimney: plan.chimney, doorway: plan.doorway, partition: plan.partition, ...(plan.floor ? { floor: plan.floor } : {}),
+    ...(plan.workroom ? { workroom: plan.workroom } : {}),
     items: plan.items.map((item) => ({ ...item, variant: OUTPOST_ROOF_PARTS.includes(partOf(item.key) as never) ? roofVariant : "default" })),
     foundations: plan.foundations, steps: plan.steps, materials,
     levels: levels.map(({ level, document }) => ({ level, variant: level === "lod0" ? "default" : level, triangles: triangles(document),
@@ -443,6 +484,10 @@ export async function outpostHouseStages(request: OutpostHouseRequest & { key?: 
   const key = request.key ?? `outpost.house.${request.variant ?? "custom"}`;
   const parts = [...plan.parts, ...(plan.floor ? ["floor-tile"] : [])];
   const modules = parts.map((part) => `module.${part}`), lod1 = parts.map((part) => `lod1.${part}`);
+  const lod1Assembly = plan.workroom && plan.floor
+    ? [...lod1.filter((part) => part !== "lod1.floor-tile"), "module.floor-tile"] : lod1;
+  const workroomParts = [...new Set(plan.items.filter((item) => item.attachment === "side-workroom")
+    .map((item) => partOf(item.key)))];
   const stage = (id: string, registration: AssetOperationRunRegistration, parameters: CanonicalJsonObject, inputs: ComponentStage["inputs"] = {},
     elements?: (result: AssetOperationResult) => number): ComponentStage => ({ id, registration, parameters, inputs, ...(elements ? { elements } : {}) });
   const count = (field: string) => (result: AssetOperationResult) => Number((result.observations as Record<string, unknown>)[field] ?? 0);
@@ -455,8 +500,10 @@ export async function outpostHouseStages(request: OutpostHouseRequest & { key?: 
     stage("far-geometry", r.farGeometry, {}, { plan: "plan" }, (result) => ((result.observations as { cards?: unknown[] }).cards ?? []).length + 1),
     stage("chain", r.chain, {}, { plan: "plan", modules, lod1, far: "far-geometry" }, () => HOUSE_LEVELS.length),
     stage("far-bake", r.farBake, {}, { plan: "plan", far: "far-geometry", materials: "materials" }, () => 2),
-    stage("assembly.lod0", r.assembly, { level: "lod0" }, { plan: "plan", modules, materials: "materials" }, count("nodes")),
-    stage("assembly.lod1", r.assembly, { level: "lod1" }, { plan: "plan", modules: lod1, materials: "materials" }, count("nodes")),
+    stage("assembly.lod0", r.assembly, { level: "lod0" },
+      { plan: "plan", modules: [...modules, ...workroomParts.map((part) => `lod1.${part}`)], materials: "materials" },
+      count("nodes")),
+    stage("assembly.lod1", r.assembly, { level: "lod1" }, { plan: "plan", modules: lod1Assembly, materials: "materials" }, count("nodes")),
     ...(["lod2", "lod3"] as const).map((level) => stage(`assembly.${level}`, r.assembly, { level }, { plan: "plan", far: "far-geometry", materials: "materials", pages: "far-bake" }, count("nodes"))),
     stage("assembly.impostor", r.assembly, { level: "impostor" }, { plan: "plan", far: "far-geometry", materials: "materials", pages: "far-bake" }, () => 1),
     stage("descriptor", r.descriptor, { key, materials: materials as unknown as CanonicalJsonObject }, {

@@ -347,6 +347,30 @@ test("side porch is a supported lower 2 m projection with an open approach", () 
   }
 });
 
+test("the side workroom connects to one supported bay without changing the front threshold", () => {
+  for (const variant of ["long-house", "gable-house", "hall-house"]) {
+    const set = { flooring: "planks", doorway: "leaf" };
+    const original = plan({ variant, set });
+    const attached = plan({ variant, set: { ...set, attachment: "side-workroom" } });
+    assert.deepEqual(attached.steps, original.steps);
+    const room = attached.workroom!;
+    const [left, back, right, front] = room.bounds;
+    assert.deepEqual([right - left, front - back], [3, 4]);
+    const portal = attached.items.filter((item) => item.key === "outpost.kit.wall-door" && item.attachment === "side-workroom");
+    assert.equal(portal.length, 1);
+    assert.deepEqual(portal[0]!.translation, room.passage);
+    assert.equal(attached.items.filter((item) => item.key === "outpost.kit.door").length, 1);
+    assert.ok(attached.items.some((item) => item.key === "outpost.kit.wall-window" && item.attachment === "side-workroom"));
+    assert.ok(attached.foundations.some((footing) => footing.attachment === "side-workroom"));
+    assert.ok(room.ridgeHeight < 3.6);
+    const addedFloor = attached.floor!.tiles.reduce((area, tile) => area + tile.scale[0] * tile.scale[2], 0)
+      - original.floor!.tiles.reduce((area, tile) => area + tile.scale[0] * tile.scale[2], 0);
+    // The plinth setbacks leave a 2.36 × 3.36 m workroom and a continuous
+    // 1.2 × 0.64 m strip meeting both floors across the shared side.
+    assert.ok(Math.abs(addedFloor - (2.36 * 3.36 + 1.2 * 0.64)) < 1e-8);
+  }
+});
+
 test("recessed doorway shifts the leaf and adds supported return walls, including corner bays", () => {
   for (const variant of ["long-house", "gable-house", "hall-house"]) {
     for (const withPorch of [false, true]) {
