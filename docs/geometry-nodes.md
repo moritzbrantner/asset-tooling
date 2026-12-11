@@ -1,0 +1,231 @@
+# Geometry Nodes groups as producer steps
+
+A caller names a group in asset-tooling's reviewed Geometry Nodes library, supplies values for its exposed inputs and geometry for each geometry input, and receives each output's geometry with a generation receipt ([#1101](https://github.com/moritzbrantner/asset-tooling/issues/1101), [Decision 5.1.i1101](decisions/atlas.md)). The same request on the same pinned Blender reproduces the output bytes, and an unchanged request is reused from the cache. A second call lists the library's groups and their interfaces, which Procgen Studio turns into node templates ([procgen-studio#7](https://github.com/moritzbrantner/procgen-studio/issues/7)).
+
+asset-tooling owns the library, Blender execution, the pinned toolchain, the interchange format and the receipts. Studio owns the palette, ports, inspector, viewer and run controls.
+
+| | |
+| --- | --- |
+| Library | [`adapters/blender/geometry_nodes_library.py`](../adapters/blender/geometry_nodes_library.py) |
+| Runner (Blender) | [`adapters/blender/geometry_nodes.py`](../adapters/blender/geometry_nodes.py) through `external.blender.script@1` |
+| Interchange (Blender) | [`adapters/blender/geometry_nodes_interchange.py`](../adapters/blender/geometry_nodes_interchange.py) |
+| API | `asset-tooling/operations/geometry-nodes` ([`src/geometry-nodes.ts`](../src/geometry-nodes.ts)) |
+| CLI | [`scripts/geometry-nodes.ts`](../scripts/geometry-nodes.ts) |
+| Schemas | [`geometry-nodes-request-v1`](../schemas/geometry-nodes-request-v1.schema.json), [`geometry-nodes-sidecar-v1`](../schemas/geometry-nodes-sidecar-v1.schema.json) |
+| Tests | [`test/geometry-nodes.test.ts`](../test/geometry-nodes.test.ts) (no Blender), [`test/blender/recipes/geometry-nodes.test.ts`](../test/blender/recipes/geometry-nodes.test.ts) (`BLENDER_TESTS=1`) |
+
+## The library
+
+The library is the only source of groups. Arbitrary local `.blend` files cannot be run through this path.
+
+It is a Python file that builds real Geometry Nodes trees through `bpy`, rather than a binary `.blend`:
+
+- **Reviewable.** A change to a group is a text diff of nodes, links and socket settings in the pull request. A `.blend` would be an opaque Git LFS object (`assets/authored/**`) whose review needs Blender.
+- **One identity.** The library digest is the file's SHA-256. It is the same in every checkout and needs no LFS hydration, so Studio's sibling checkout and every CI job read it as they read the other recipes.
+- **The repository's rule for Blender work** (Decision 5.1.7): the scripted recipe is the reproducible build, and shapes found interactively go back into it.
+- **Determinism.** Blender does not promise byte-identical `.blend` files across sessions. The groups the script builds are the same in every session, and the outputs are what the tests compare.
+
+To inspect or reshape the groups in Blender, write the library as a `.blend` (`bun scripts/geometry-nodes.ts library --blend library.blend`) and open it. In a live Blender, for example through the Blender MCP, run the library file and call `build_library()`. A change goes back into the Python file, and the tests check it.
+
+Library rules, checked by the Blender tests: every group and socket has a description, socket names are unique on each side, inputs are geometry or supported single values, and outputs are geometry. No group reads files, objects, collections, images, the scene frame or the network. `LIBRARY_VERSION` changes when the same group and inputs would build different geometry. The digest changes with every edit anyway.
+
+### Starter groups
+
+| Group | Inputs (type, default, limits) | Outputs |
+| --- | --- | --- |
+| **Scatter on Surface** | Surface (geometry); Density (float, 10, 0–10000, points per m²); Seed (int, 0, 0–2147483647); Instance (geometry, optional); Instance Scale (float, 1, 0–1000); Align to Normal (boolean, true) | **Points**: a point cloud with `surface_normal` (plus the surface's interpolated attributes, `id` and `radius`). **Instances**: Instance on every point, scaled, +Z along the normal when aligned. |
+| **Curve to Mesh** | Curve (geometry); Radius (float, 0.1, 0.001–100, distance); Resolution (int, 8, 3–256); Fill Caps (boolean, false) | **Mesh**: a smooth-shaded tube with `UVMap`. U runs along the curve and V around the profile. Faces that wrap around a closed loop (the profile's seam, a closed curve's last segment) run forward to 1. |
+| **Boolean Cut** | Mesh (geometry); Cutter (geometry); Hole Tolerant (boolean, false) | **Mesh**: an exact boolean difference. It keeps the Mesh's materials and UVs and takes the Cutter's materials on the cut faces. |
+
+## API
+
+```ts
+import { listGeometryNodeGroups, runGeometryNodeGroup } from "asset-tooling/operations/geometry-nodes";
+
+const library = await listGeometryNodeGroups({ cacheDirectory });
+const result = await runGeometryNodeGroup({
+  schemaVersion: 1,
+  group: "Curve to Mesh",
+  values: { Radius: 0.2, Resolution: 12 },
+  geometry: { Curve: { glb: "path.glb", sidecar: "path.geometry.json" } },
+}, { outputDirectory, baseDirectory, cacheDirectory });
+```
+
+### Listing
+
+`listGeometryNodeGroups(options?: { cacheDirectory?: string; blenderVersion?: string }): Promise<GeometryNodeLibraryListing>`
+
+```jsonc
+{
+  "schema": "geometry-nodes-library-v1",
+  "library": { "id": "asset-tooling.geometry-nodes", "version": 1, "path": "adapters/blender/geometry_nodes_library.py", "sha256": "…" },
+  "blenderVersion": "5.3.0",
+  "groups": [{
+    "name": "Curve to Mesh", "description": "…", "supported": true, "diagnostics": [],
+    "inputs": [
+      { "name": "Curve", "identifier": "Socket_0", "type": "GEOMETRY", "description": "…", "default": null, "min": null, "max": null, "subtype": null, "supported": true },
+      { "name": "Radius", "identifier": "Socket_1", "type": "FLOAT", "description": "Tube radius in metres.", "default": 0.1, "min": 0.001, "max": 100, "subtype": "DISTANCE", "supported": true }
+    ],
+    "outputs": [{ "name": "Mesh", "identifier": "Socket_4", "type": "GEOMETRY", … }]
+  }]
+}
+```
+
+Blender reads each interface from the groups the library builds. Defaults and limits are float32 values written as their shortest decimal. Socket types are `GEOMETRY`, `FLOAT`, `INT`, `BOOLEAN`, `VECTOR` (a list of numbers), `RGBA` (four numbers) and `STRING`. A socket of any other type (material, object, rotation, menu…), an input whose default is an implicit field (position, normal…) or a non-geometry output makes the group `supported: false`. Its `diagnostics` name each such socket, for example `Paint: input socket 'Finish' has unsupported type MATERIAL`, and the group refuses to run. Unsupported sockets are never dropped silently.
+
+The listing is cached in the process by library digest, runner digest and Blender version. It is also kept in the generation cache.
+
+### A run
+
+`runGeometryNodeGroup(request: GeometryNodesRequest, options: GeometryNodesRunOptions): Promise<GeometryNodesRunResult>`
+
+Request ([`geometry-nodes-request-v1`](../schemas/geometry-nodes-request-v1.schema.json)):
+
+| Field | |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `group` | A group name from the listing. |
+| `values` | Values by input socket name. An omitted input takes its default. Values are checked against the socket's type and limits before Blender starts. |
+| `geometry` | `{ glb, sidecar? }` by geometry input name: file paths, absolute or relative to `options.baseDirectory`. An omitted or `null` input is empty geometry. |
+| `blenderVersion` | Optional: the run fails closed unless the configured Blender is this release. |
+
+Options: `outputDirectory` (absolute, required); `baseDirectory`; `cacheDirectory` (default `ASSET_TOOLING_GENERATION_CACHE_DIR`, else the repository's `.asset-tooling/cache`); `replay: true` to run Blender with a throwaway cache, which is the cache-independent check.
+
+The run writes into `outputDirectory`, rewriting only files whose bytes change:
+
+- `<output>.glb` and `<output>.geometry.json` for every output socket. The name is the socket name, lower-case and hyphenated (`points.glb`, `instances.geometry.json`).
+- `geometry-nodes.receipt.json`: the receipt below.
+- `generation.receipt.json`: the underlying `external.blender.script@1` receipt, with the whole tool and environment identity.
+
+It returns:
+
+```jsonc
+{
+  "group": "Curve to Mesh",
+  "cacheKey": "…",               // SHA-256 of the identity below
+  "cache": "hit" | "miss",
+  "blenderVersion": "5.3.0",
+  "outputs": { "Mesh": { "glb": { "path", "sha256", "byteLength" }, "sidecar": { … }, "summary": { "mesh": { "points", "faces", "triangles" } | null, "instances": { "count" } | null, "pointCloud": { "count" } | null, "curves": { "count", "points" } | null } } },
+  "receipt": { "path", "sha256", "byteLength" },
+  "generationReceipt": { "path", "sha256", "byteLength" }
+}
+```
+
+A request that cannot run is rejected with a message naming what is wrong, for example `Curve to Mesh: input 'Radius' is 1000, outside 0.001..100`, `geometry 'Curve': the sidecar … belongs to another GLB`, an unsupported socket's diagnostic, or the Blender script's own error. Nothing is written in that case.
+
+### Identity, cache and receipt
+
+The identity of a run, `geometry-nodes-run-v1`, is: the library id, version and digest; the runner's and the interchange's digests; the group name; every value input's value, with defaults filled; each geometry input's GLB and sidecar SHA-256 and byte length (`null` for an empty input); and the Blender version. The cache key is the SHA-256 of its canonical JSON. A change to any component misses, and `test/geometry-nodes.test.ts` checks each one.
+
+The step runs through `generateAsset` (`external.blender.script@1`), so it uses the existing contracts:
+
+- **Pinned Blender** (Decision 5.1.8). The spec declares the configured Blender's exact version. The probe fails closed when the executable differs, for example when a request pins another `blenderVersion`.
+- **Generation cache** ([cache.md](cache.md)). An unchanged request is a hit. The cached blob is verified against its SHA-256 before reuse, and a tampered blob fails closed with `generation cache blob hash mismatch`.
+- **Warm Blender.** When the process has installed one (`installWarmBlender`, [recipe-server.md](recipe-server.md)), the step runs warm with the cold run's cache key and receipt. The Blender tests check warm against cold byte for byte.
+
+The receipt, `geometry-nodes-receipt-v1`, records the cache key, the identity, the Blender build (version, build hash, executable SHA-256), the underlying generation (spec SHA-256, output SHA-256 and the generation receipt's digest) and every output file with its summary. A replay on the same Blender writes the same bytes, receipt included.
+
+## CLI
+
+```sh
+bun scripts/geometry-nodes.ts list [--cache-dir <dir>]
+bun scripts/geometry-nodes.ts run <request.json> --out <dir> [--cache-dir <dir>] [--replay]
+bun scripts/geometry-nodes.ts library --blend <file.blend>
+```
+
+`run` reads one request file. Its relative geometry paths resolve against the file's directory. It prints the run result as JSON on stdout. A rejected request prints its diagnostic on stderr and exits 1. `list` prints the listing. Set `ASSET_TOOLING_BLENDER` to the Blender to use.
+
+## Geometry interchange
+
+A geometry travels as two files. Both are written byte-deterministically, and both use glTF's frame: +Y up, metres, with Blender's (x, y, z) written as (x, z, −y). Positions, normals, Bezier handles and instance transforms are converted. Other named attributes, such as `surface_normal`, keep Blender's values verbatim. Convert them yourself if they are directions.
+
+### The GLB: meshes and instances
+
+- **Mesh.** One node named after the socket, with one primitive per material slot. All primitives share a vertex set, split only where a corner's normal, UVs or corner/face attribute values differ. Each mesh carries:
+  - `NORMAL`: Blender's corner normals.
+  - `TEXCOORD_n`: one per UV map, in the mesh's order (V flipped as glTF requires).
+  - Materials: name, base colour, metallic, roughness, emission and alpha, plus a packed PNG or JPEG base colour image.
+  - Named point, face and corner attributes as custom attributes `_<name>`. 32-bit integers (`INT`, `INT32_2D`) are written as their unsigned bit pattern (`UNSIGNED_INT`); every other type as float32. The mesh's `extras.assetTooling.attributes` lists each attribute's name, glTF semantic, Blender domain and type. `extras.assetTooling.uvMaps` lists the UV map names. `sharp_face` travels as an attribute, so flat shading survives exactly.
+- **Instances.** One `EXT_mesh_gpu_instancing` node per instanced mesh, with `TRANSLATION`, `ROTATION` and `SCALE`, and the instances' named attributes as `_<name>` instance attributes.
+- **An output without a mesh or instances** is a valid GLB with an empty scene.
+
+### The sidecar: point clouds and curves
+
+[`schemas/geometry-nodes-sidecar-v1.schema.json`](../schemas/geometry-nodes-sidecar-v1.schema.json); `parseGeometrySidecar` checks the shape and the topology.
+
+```jsonc
+{
+  "schema": "geometry-nodes-sidecar-v1",
+  "socket": "Points",
+  "frame": "gltf",
+  "glb": { "sha256": "…", "byteLength": 144 },          // the GLB this sidecar belongs to
+  "mesh": null | { "points", "faces", "triangles", "materials": ["stone", null], "uvMaps": ["UVMap"], "attributes": [{ "name", "semantic", "domain", "type" }] },
+  "instances": null | { "count", "references": [{ "reference", "count" }], "attributes": [{ "name", "semantic", "domain": "INSTANCE", "type" }] },
+  "pointCloud": null | {
+    "count": 2,
+    "positions": [x, y, z, x, y, z],
+    "attributes": [{ "name": "surface_normal", "domain": "POINT", "type": "FLOAT_VECTOR", "data": [0, 0, 1, 0, 1, 0] }]
+  },
+  "curves": null | {
+    "count": 2, "pointCount": 5,
+    "offsets": [0, 2, 5],                                // curve i owns points offsets[i] … offsets[i + 1] − 1
+    "types": ["POLY", "BEZIER"],                          // CATMULL_ROM, POLY, BEZIER, NURBS
+    "cyclic": [false, true],
+    "resolution": [12, 4],
+    "positions": [x, y, z, …],
+    "pointAttributes": [{ "name": "radius", "domain": "POINT", "type": "FLOAT", "data": […] }],
+    "curveAttributes": [{ "name": "nurbs_order", "domain": "CURVE", "type": "INT8", "data": […] }]
+  }
+}
+```
+
+- `mesh` and `instances` summarise the GLB. The point cloud and the curves are the data itself, so they are neither dropped nor meshed.
+- Attribute `data` is flat, element after element. Floats are float32 written as their shortest round-trip decimal, integers as integers and booleans as booleans. Types are `FLOAT`, `INT`, `INT8`, `BOOLEAN`, `FLOAT2`, `INT16_2D`, `INT32_2D`, `FLOAT_VECTOR`, `FLOAT_COLOR`, `BYTE_COLOR` (sRGB, 0–1), `QUATERNION` and `FLOAT4X4`.
+- Curve point attributes include Blender's built-ins: `radius`, `tilt`, `handle_left`/`handle_right` (converted to glTF's frame), handle types and `nurbs_weight`. Curve attributes include `nurbs_order`, `knots_mode` and `normal_mode` when present. Attributes are listed by name, and attributes whose names start with `.` (Blender's internal selection state) are not carried.
+- A geometry with only a point cloud or curves still has its (empty) GLB, so every output has the same two files.
+
+### Reading geometry in
+
+Inputs may be GLBs from this producer or ordinary triangle GLBs. Reading supports any node hierarchy, `KHR_mesh_quantization`, `EXT_mesh_gpu_instancing`, embedded or data-URI buffers, `COLOR_n` and `_` custom attributes.
+
+- Vertices of one glTF mesh with the same position are welded, as Blender's importer does with *merge vertices*. Faces arrive as triangles.
+- Instances in an input are realized.
+- Points, face and corner attributes come back on their domains from `extras.assetTooling`. Without it, `_` attributes are point attributes.
+- In a GLB without `sharp_face`, triangles whose corner normals agree become flat-shaded and the rest smooth. No custom-normal data is created, so none leaks into the next group's attributes.
+- A sidecar must pin the GLB it is given (SHA-256 and length), or the input is rejected.
+
+### What cannot travel, and fails instead
+
+Each of these fails with a diagnostic naming the socket and the item:
+
+- an edge-domain mesh attribute (`sharp_edge` and custom normals travel through `NORMAL` instead);
+- a string attribute;
+- a volume or Grease Pencil;
+- instances of objects, collections, curves, point clouds or nested instances (realize them in the group);
+- a sheared instance transform;
+- a material whose base colour comes from anything but an image texture, or an unpacked image;
+- a GLB needing another required extension (Draco, meshopt), a sparse accessor, a non-triangle primitive or an external buffer.
+
+Point clouds and curves carry their attributes, but not their materials.
+
+## Tests
+
+`bun test test/geometry-nodes.test.ts` (no Blender) covers:
+
+- request validation and its JSON schema;
+- values checked against an interface;
+- unsupported sockets rejected by name;
+- the cache key: every component moves it;
+- the sidecar's parser, canonical serialization and schema, with nineteen kinds of broken sidecars.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/geometry-nodes.test.ts` runs the producer on a real Blender and measures the geometry independently:
+
+- **Listing.** The interfaces match the library.
+- **Scatter on Surface.** Every scattered point lies on the box surface with its outward `surface_normal`. Four times the density gives about four times the points, and another seed moves them. Instances sit on their points, scaled and with +Z along the normal, through `EXT_mesh_gpu_instancing`.
+- **Curve to Mesh.** Every tube vertex is the requested radius from the curve. The vertex count follows the resolution and a Bezier curve's own resolution. Capped tubes are closed, with a prism's volume. The UVs run forward across seams.
+- **Boolean Cut.** The cut removes exactly 1 m³ of an 8 m³ block, and no face lies inside the cutter. The result is closed and keeps both meshes' materials. A cutter outside the block removes nothing.
+- **A chain.** Curve → tube → half a tube by boolean (half the volume, cut at x = 1) → points scattered on the cut tube, all on its surface.
+- **Round trips.** Curves of all four types (cyclic flags, resolutions, Bezier handles, NURBS weights and order) and a point cloud with every attribute type survive the sidecar exactly. A mesh keeps its point, face and corner attributes, UV maps, materials (with a packed image) and flat faces through GLB, and a second round trip reproduces the GLB byte for byte.
+- **Replay and cache.** Two replays reproduce every output and the receipt byte for byte. An unchanged request is a cache hit with identical bytes, and a changed value or input geometry misses.
+- **Fail-closed checks.** A tampered cache blob, a sidecar of another GLB, a request pinned to another Blender, an unknown group, an out-of-range value and an unsupported socket are all rejected.
+- **CLI and warm Blender.** The CLI writes the API's bytes. A warm Blender writes the cold run's bytes.
