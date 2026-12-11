@@ -36,7 +36,7 @@ plan ─┬─ proxies ◀── module.<part> ──▶ lod1.<part>
 | --- | --- | --- | --- |
 | `flooring` | plan | choice | `earth` (default) or `planks` (Outpost timber panels inside the walls) |
 | `entryProfile` | plan | choice | `flush` or `recessed` (a one-metre inset front door bay) |
-| `attachment` | plan | choice | `none` or `side-porch` (an open work porch on the side opposite the chimney) |
+| `attachment` | plan | choice | `none`, `side-porch` (an open work porch), or `side-workroom` (an enclosed workroom) |
 | `roofline` | plan | choice | `eaves-front` (the ridge along the front, the Outpost house), `gable-front` (the ridge running back, a gable to the street, the smithy) |
 | `length` | plan | number | 6–12 m along the ridge, 1 m steps |
 | `span` | plan | number | 6 m (the kit's gable and roof) or 7 m (the wide ones) |
@@ -58,6 +58,10 @@ For a consumer composing published Outpost modules, the plan gives item keys, me
 
 A `side-porch` projects 2 m from the rear 3.365 m of a side wall. Its roof uses the published narrow roof with local scale `[1, 0.25, 0.5]`; its eave is at 3.10 m and its ridge at 3.58 m, below the 3.60 m wall top. Two shortened corner modules stand on scaled chimney-footing pads centred under their bases and meet the outer eave. The front entrance and its steps are unchanged. The plan marks the added items and foundations with `attachment`, includes their scales and a concave `footprint.outline`, and reports their support positions. Consumers must apply each item’s scale before yaw and translation. The family assembly, collision proxies, far cards and simplified block impostor use the same transforms; the impostor trades small fascia faces for the porch roof and posts within the existing triangle budget.
 
+A `side-workroom` adds a 3 × 4 m room beside two shared wall bays. One bay becomes a 1.2 m open interior doorway, and the outer wall has a window. The lower roof spans between the gable and the house, below the main eaves. Three exterior walls have their own footings. The main front threshold remains the first step in the plan. With planks selected, the floor tiles cover the room and the passage through the wall at the main floor height. `workroom` reports the side, wall bounds, roof heights, and passage coordinates. The far impostor preserves the workroom outline and roof within the existing triangle budget.
+
+The shared wall has two footing segments beside the opening. The passage boards run 0.32 m to either side of the wall datum and meet both inset floors. In the standalone assembly, the attached room uses the kit's simplified module meshes. The floor retains the visible board faces at full detail and uses the board tops at the next level. The long-house workroom with a recessed entry measured 11,654 triangles against the existing 12,000-triangle assembly budget.
+
 For example, `printf '%s' '{"requests":[{"variant":"long-house","set":{"attachment":"side-porch"}}]}' | bun scripts/build-outpost-house.ts plan` prints the plan without invoking Blender. `none` remains the default and preserves existing plans.
 
 For `flooring: "planks"`, the plan also gives `floor.outline` and exact `floor.tiles` transforms for 1 m panels, at y=0 with a 0.02 m top and grain along +X. The floor is inset 0.32 m to the wall's inner face; a recessed entry is cut out including its side returns, whose room-facing edges sit 0.28 m beyond the bay after the return joint adjustment. A floor tile has local x/z bounds −0.5…0.5 m and y bounds −0.01…0.02 m. Use its per-tile scale before translation. A porch is outside this enclosure. `earth` omits `floor` and does not change older plans. The house family places the panels at lod0 and lod1, provides floor collision proxies, and omits the interior floor from its exterior far cards and impostor.
@@ -66,7 +70,9 @@ Build just the independently consumable tile with `ASSET_TOOLING_BLENDER=<blende
 
 ### What fails closed
 
-Run `uv run scripts/verify-outpost-house-enclosures.py` for the independent wall-outline check. It uses GEOS to polygonize the placed wall segments and compare the resulting enclosure with the reported outlines. The 588 cases cover every two-metre door position on the supported metre grids, both roof orientations and both porch settings. This checks the plan geometry. The regional consumer separately measures the exported triangles at the threshold.
+Run `uv run scripts/verify-outpost-house-enclosures.py` for the independent wall-outline check. It uses GEOS to polygonize the placed wall segments, subtract the plinths, and compare the result with the reported enclosure and floor tiles. The 882 cases cover every two-metre front door position on the supported metre grids, both roof orientations, and all three side attachment settings. The regional consumer separately measures the exported triangles at the thresholds.
+
+The two faces of a shared workroom wall have different offsets. On the workroom side, its stone face is 10 mm past the wall datum at finished floor height. The planks extend 2 mm under that face, so `floor.workroomInset` is 8 mm. The three outer edges and the main room retain the 320 mm inset to the back of their walls. The reused socles under the partition sit 74 mm toward the main room, so their footing edge bears on terrain 2 mm clear of the plank cut. The doorway remains open through both finishes.
 
 The manifest and every request are checked before anything runs, each failure naming its JSON path (`$.variants.long-house.params.length: 13 is above the maximum 12`): unknown fields, parameters and seed groups, out-of-range and off-step numbers, unknown choices and modules, colours that are not `#rrggbb`. Every variant is then planned, so a combination the kit cannot build fails too:
 

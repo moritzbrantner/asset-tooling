@@ -34,6 +34,12 @@ const SPAN = 6;
 const WIDE_SPAN = 7;
 const WIDTHS: Record<string, number> = { "wall-half": 1, "wall-hearth": 3, "foundation-half": 1 };
 const DOOR = { x0: -0.6, x1: 0.6 };
+// The ordinary wall's room-side stone is the exterior plinth in the attached
+// workroom. Seat the floor 2 mm under its face and keep the socle below the
+// partition, clear of the terrain opening for the boards (outpost.py: SOCLE).
+const WORKROOM_FLOOR_INSET = 0.008;
+const SOCLE_PROJECTION = 0.08;
+const FLOOR_CUT_CLEARANCE = 0.002;
 const LEAF = { width: 1.16, z: -0.12 };
 /** Half the chimney's foot: an outside chimney stands over x -0.6..0.6 of its gable. */
 const CHIMNEY_HALF_WIDTH = 0.6;
@@ -301,17 +307,19 @@ export function outpostHouseMaterials(manifest: OutpostHouseManifest, resolved: 
 
 // ---------------------------------------------------------------------------------------------------- the plan
 
-export type PlanItem = { key: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch"; entry?: "recess" };
-export type PlanFooting = { module: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: "side-porch"; entry?: "recess" };
+type HouseAttachment = "side-porch" | "side-workroom";
+export type PlanItem = { key: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: HouseAttachment; entry?: "recess" };
+export type PlanFooting = { module: string; translation: number[]; yawDegrees: number; scale?: [number, number, number]; attachment?: HouseAttachment; entry?: "recess" };
 export interface OutpostHousePlan {
   schema: typeof OUTPOST_HOUSE_PLAN_SCHEMA;
   family: typeof OUTPOST_HOUSE_FAMILY;
   version: number;
   roofline: HouseRoofline;
   footprint: { width: number; depth: number; outline?: number[][]; enclosedOutline?: number[][] };
-  floor?: { material: "planks"; top: number; wallInset: number; returnInset: number; grain: "+X"; outline: number[][]; tiles: { translation: number[]; scale: [number, number, number] }[] };
+  floor?: { material: "planks"; top: number; wallInset: number; returnInset: number; workroomInset?: number; grain: "+X"; outline: number[][]; tiles: { translation: number[]; scale: [number, number, number] }[] };
   entry?: { depth: number; left: number; right: number; facadeZ: number; threshold: number[]; outerThreshold: number[] };
   porch?: { side: "left" | "right"; bounds: [number, number, number, number]; eaveHeight: number; ridgeHeight: number; supports: number[][] };
+  workroom?: { side: "left" | "right"; bounds: [number, number, number, number]; eaveHeight: number; ridgeHeight: number; passage: number[] };
   /** The ridge frame the kit's compositions use: length along the ridge, span, the building's yaw. */
   frame: { length: number; span: number; yaw: number };
   /** Each side's modules, left to right as seen from outside, after the layout seed placed any counted windows. */
@@ -457,6 +465,113 @@ export function elevationCandidates(run: number, windows: number, door: boolean,
 /** Whether a window or door of `modules` on a gable of `run` metres lies behind an outside chimney (x -0.6..0.6). */
 function blocksChimney(modules: readonly string[], run: number) {
   return layout(modules, run, "the chimney's wall").some(({ module, x0, x1 }) => OPENINGS.has(module) && x0 < CHIMNEY_HALF_WIDTH && x1 > -CHIMNEY_HALF_WIDTH);
+}
+
+function addSideWorkroom(footprint: OutpostHousePlan["footprint"], chimney: HouseSide, items: PlanItem[],
+  foundations: PlanFooting[], entry: OutpostHousePlan["entry"], planked: boolean): NonNullable<OutpostHousePlan["workroom"]> {
+  const side = chimney === "right" ? "left" : "right";
+  const sign = side === "right" ? 1 : -1;
+  const wall = sign * footprint.width / 2;
+  const yaw = sign * 90;
+  const end = wall + sign * 3;
+  const bays = items.filter((item) => item.translation[0] === wall && item.yawDegrees === yaw
+    && (item.key === "outpost.kit.wall" || item.key === "outpost.kit.wall-window"))
+    .sort((a, b) => a.translation[2]! - b.translation[2]!);
+  const bay = bays.find((item, index) => {
+    const next = bays[index + 1];
+    return next && next.translation[2]! - item.translation[2]! === 2
+      && (!entry || next.translation[2]! + 1 <= entry.facadeZ - entry.depth);
+  });
+  if (!bay) throw new Error("the side workroom needs two adjoining full bays clear of the front recess");
+  const next = bays[bays.indexOf(bay) + 1]!;
+  const z0 = bay.translation[2]! - 1, z1 = next.translation[2]! + 1, centreZ = (z0 + z1) / 2;
+  const attachment = "side-workroom";
+  // The original wall becomes the shared partition. Its opening and
+  // foundations remain at the main floor height.
+  bay.key = "outpost.kit.wall-door";
+  bay.attachment = attachment;
+  next.key = "outpost.kit.wall";
+  const passageZ = bay.translation[2]!;
+  const aperture = [passageZ + DOOR.x0, passageZ + DOOR.x1] as const;
+  const bearingX = planked ? r6(wall - sign * (SOCLE_PROJECTION - WORKROOM_FLOOR_INSET + FLOOR_CUT_CLEARANCE)) : wall;
+  const bands = planked
+    ? [[-Infinity, z0, false], [z0, aperture[0] - FLOOR_CUT_CLEARANCE, true],
+      [aperture[1] + FLOOR_CUT_CLEARANCE, z1, true], [z1, Infinity, false]] as const
+    : [[-Infinity, aperture[0], true], [aperture[1], Infinity, true]] as const;
+  const limits = planked ? [z0, z1] : aperture;
+  for (let i = foundations.length - 1; i >= 0; i--) {
+    const footing = foundations[i]!;
+    if (footing.translation[0] !== wall || footing.yawDegrees !== yaw
+        || (footing.module !== "foundation" && footing.module !== "foundation-half")) continue;
+    const half = width(footing.module) / 2;
+    const middle = footing.translation[2]!;
+    const lower = middle - half, upper = middle + half;
+    if (upper <= limits[0]! || lower >= limits[1]!) continue;
+    // Stock socles and wall bays have different joints on half-metre grids.
+    // Clip each stock interval at the attachment and the actual aperture.
+    const segments: PlanFooting[] = [];
+    for (const [start, end, inside] of bands) {
+      const a = Math.max(start, lower), b = Math.min(end, upper);
+      if (b - a <= 1e-8) continue;
+      const module = b - a > 1 ? "foundation" : "foundation-half";
+      const stockWidth = width(module);
+      segments.push({ ...footing, module, translation: [inside ? bearingX : wall, 0, r6((a + b) / 2)],
+        ...(Math.abs(b - a - stockWidth) > 1e-8 ? { scale: [r6((b - a) / stockWidth), 1, 1] } : {}),
+        ...(inside ? { attachment } : {}) });
+    }
+    foundations.splice(i, 1, ...segments);
+  }
+  const eaveHeight = 2.7;
+  const wallScale = eaveHeight / 3.6;
+  const roofScale = 0.35;
+  const roofBase = r6(eaveHeight - 3.6 * roofScale);
+  const roomSpan = (z1 - z0) / SPAN;
+  const edges = [
+    { centre: [end, 0, centreZ], yaw, width: 4, modules: ["wall-window", "wall"] },
+    { centre: [(wall + end) / 2, 0, z0], yaw: 180, width: 3, modules: ["wall", "wall-half"] },
+    { centre: [(wall + end) / 2, 0, z1], yaw: 0, width: 3, modules: ["wall", "wall-half"] },
+  ];
+  for (const edge of edges) {
+    for (const { module, centre } of layout(edge.modules, edge.width, "the workroom wall")) {
+      const local = yawPoint([centre, 0, 0], edge.yaw);
+      const translation = edge.centre.map((value, i) => r6(value + local[i]!));
+      items.push({ key: `outpost.kit.${module}`, translation, yawDegrees: edge.yaw,
+        scale: [1, wallScale, 1], attachment });
+      foundations.push({ module: module === "wall-half" ? "foundation-half" : "foundation",
+        translation, yawDegrees: edge.yaw, attachment });
+    }
+  }
+  for (const [z, turn] of [[z0, sign > 0 ? 90 : 180], [z1, sign > 0 ? 0 : -90]] as const) {
+    const translation = [end, 0, z];
+    items.push({ key: "outpost.kit.corner", translation, yawDegrees: turn, scale: [1, wallScale, 1], attachment });
+    foundations.push({ module: "foundation-corner", translation, yawDegrees: turn, attachment });
+  }
+  for (const [part, x] of [["roof", wall + sign], ["roof-half", wall + sign * 2.5], ["roof-verge", end]] as const) {
+    items.push({ key: `outpost.kit.${part}`, translation: [x, roofBase, centreZ],
+      yawDegrees: sign > 0 ? 0 : 180, scale: [1, roofScale, roomSpan], attachment });
+  }
+  items.push({ key: "outpost.kit.gable", translation: [end, roofBase, centreZ], yawDegrees: yaw,
+    scale: [roomSpan, roofScale, 1], attachment });
+  return { side, bounds: [Math.min(wall, end), z0, Math.max(wall, end), z1],
+    eaveHeight, ridgeHeight: r6(roofBase + 5.52 * roofScale), passage: [...bay.translation] };
+}
+
+/** Insert a connected projection into one edge of a counterclockwise enclosure. */
+function extendSide(outline: number[][], wall: number, lower: number, upper: number, projection: number[][]): number[][] {
+  const result: number[][] = [];
+  let inserted = false;
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!;
+    result.push(a);
+    if (a[0] !== wall || b[0] !== wall || Math.min(a[1]!, b[1]!) > lower || Math.max(a[1]!, b[1]!) < upper) continue;
+    result.push(...(a[1]! < b[1]! ? projection : [...projection].reverse()));
+    inserted = true;
+  }
+  if (!inserted) throw new Error("the side workroom does not meet the house enclosure");
+  return result.filter((point, index) => {
+    const previous = result[(index + result.length - 1) % result.length]!;
+    return previous[0] !== point[0] || previous[1] !== point[1];
+  });
 }
 
 /**
@@ -652,6 +767,19 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
       });
     }
   }
+  let workroom: OutpostHousePlan["workroom"];
+  if (p.attachment === "side-workroom") {
+    workroom = addSideWorkroom(footprint, chimney, items, foundations, entry, p.flooring === "planks");
+    const sign = workroom.side === "right" ? 1 : -1;
+    const wall = sign * footprint.width / 2, depth = footprint.depth / 2;
+    const [left, rear, right, front] = workroom.bounds;
+    const end = sign > 0 ? right : left;
+    const outline = footprint.enclosedOutline ?? [[-footprint.width / 2, -depth], [footprint.width / 2, -depth],
+      [footprint.width / 2, depth], [-footprint.width / 2, depth]];
+    footprint.enclosedOutline = extendSide(outline, wall, rear, front,
+      [[wall, rear], [end, rear], [end, front], [wall, front]]);
+    footprint.outline = footprint.enclosedOutline;
+  }
   let floor: OutpostHousePlan["floor"];
   if (p.flooring === "planks") {
     const inset = 0.32, x0 = -footprint.width / 2 + inset, x1 = footprint.width / 2 - inset;
@@ -680,6 +808,20 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
         ...(innerLeft > left ? [[innerLeft, pocketTop], [left, pocketTop]] : []),
         ...(left > x0 ? [[left, z1], [x0, z1]] : [])];
     } else rectangles.push([x0, z0, x1, z1]);
+    if (workroom) {
+      const sign = workroom.side === "right" ? 1 : -1;
+      const wall = workroom.passage[0]!, insideWall = r6(wall - sign * inset);
+      const roomWall = r6(wall + sign * WORKROOM_FLOOR_INSET);
+      const [left, rear, right, front] = workroom.bounds;
+      const roomRear = r6(rear + inset), roomFront = r6(front - inset);
+      const roomEnd = r6((sign > 0 ? right : left) - sign * inset);
+      const doorRear = r6(workroom.passage[2]! + DOOR.x0), doorFront = r6(workroom.passage[2]! + DOOR.x1);
+      rectangles.push([Math.min(roomWall, roomEnd), roomRear, Math.max(roomWall, roomEnd), roomFront],
+        [Math.min(roomWall, insideWall), doorRear, Math.max(roomWall, insideWall), doorFront]);
+      outline = extendSide(outline, insideWall, doorRear, doorFront,
+        [[insideWall, doorRear], [roomWall, doorRear], [roomWall, roomRear], [roomEnd, roomRear],
+         [roomEnd, roomFront], [roomWall, roomFront], [roomWall, doorFront], [insideWall, doorFront]]);
+    }
     const tiles: NonNullable<OutpostHousePlan["floor"]>["tiles"] = [];
     for (const [left, bottom, right, top] of rectangles) {
       for (let x = left!; x < right! - 1e-8; x += 1) {
@@ -690,11 +832,12 @@ export function planOutpostHouse(manifest: Pick<OutpostHouseManifest, "version">
         }
       }
     }
-    floor = { material: "planks", top: 0.02, wallInset: inset, returnInset: 0.28, grain: "+X", outline, tiles };
+    floor = { material: "planks", top: 0.02, wallInset: inset, returnInset: 0.28,
+      ...(workroom ? { workroomInset: WORKROOM_FLOOR_INSET } : {}), grain: "+X", outline, tiles };
   }
   return {
     schema: OUTPOST_HOUSE_PLAN_SCHEMA, family: OUTPOST_HOUSE_FAMILY, version: manifest.version, roofline,
-    ...(floor ? { floor } : {}), footprint, ...(porch ? { porch } : {}),
+    ...(floor ? { floor } : {}), footprint, ...(porch ? { porch } : {}), ...(workroom ? { workroom } : {}),
     frame, elevations, chimney, doorway, partition, ...(entry ? { entry } : {}), items, foundations, steps,
     parts: [...new Set(items.map((item) => item.key.slice("outpost.kit.".length)))].sort(),
   };

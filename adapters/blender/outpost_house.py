@@ -174,6 +174,43 @@ def place(plan, collection, build):
     return placed
 
 
+def add_workroom_impostor(workroom, baked_faces, roof_faces):
+    """Append the workroom's exterior shell at the planned wall axes."""
+    orient = k("oriented")
+    x0, z0, x1, z1 = workroom["bounds"]
+    sign = 1 if workroom["side"] == "right" else -1
+    outer = x1 if sign > 0 else x0
+    eave, ridge = workroom["eaveHeight"], workroom["ridgeHeight"]
+    mid = (z0 + z1) / 2
+    down = math.hypot((z1 - z0) / 2, ridge - eave)
+    for z, facing in ((z0, -1), (z1, 1)):
+        baked_faces.append(orient([(x0, 0, z), (x1, 0, z), (x1, eave, z), (x0, eave, z)], (0, 0, facing)))
+        points = orient([(x0, ridge, mid), (x1, ridge, mid), (x1, eave, z), (x0, eave, z)], (0, 1, facing))
+        roof_faces.append((points, [(x, 0 if depth == mid else down) for x, _, depth in points]))
+    baked_faces.append(orient([(outer, 0, z0), (outer, 0, z1), (outer, eave, z1), (outer, eave, z0)], (sign, 0, 0)))
+    baked_faces.append(orient([(outer, eave, z0), (outer, eave, z1), (outer, ridge, mid)], (sign, 0, 0)))
+
+
+def workroom_chimney_impostor(sides, yaw):
+    """Keep the chimney's exterior face and silhouette with a triangular cross-section."""
+    orient = k("oriented")
+    yaw_point = k("yaw_point")
+    local = [[yaw_point(p, -yaw) for p in face] for face in sides]
+    outer = max(local, key=lambda face: sum(p[2] for p in face))
+    inner = min(local, key=lambda face: sum(p[2] for p in face))
+    heights = (min(p[1] for p in outer), max(p[1] for p in outer))
+    foot, stack = (sorted((p for p in outer if p[1] == height), key=lambda p: p[0]) for height in heights)
+    inner_foot, inner_stack = (tuple(sum(p[i] for p in inner if p[1] == height) / 2 for i in range(3))
+                               for height in heights)
+    # Work in the chimney's own frame so the unsimplified face always points
+    # away from the building, including chimneys on a house's rear gable.
+    faces = [outer,
+             orient([foot[0], inner_foot, inner_stack, stack[0]], (-1, 0, 0)),
+             orient([foot[1], inner_foot, inner_stack, stack[1]], (1, 0, 0)),
+             orient([stack[0], stack[1], inner_stack], (0, 1, 0))]
+    return [[yaw_point(point, yaw) for point in face] for face in faces]
+
+
 def far_geometry(plan, collection):
     """The plan's far cards and block impostor, untextured, each page's UVs laid: roots ``far|<part>|<level>`` and
     ``impostor`` (children ``impostor.mesh``, baked, and ``impostor.roof``, the slopes on the roofing's tiles)."""
@@ -195,7 +232,15 @@ def far_geometry(plan, collection):
     main_plan = {**plan, "items": [item for item in plan["items"] if not item.get("attachment")]}
     placed = place(main_plan, collection, lambda part, t, yaw: undressed(part, collection, t, yaw)[0])
     baked_faces, roof_faces = k("impostor_shape")(PLAN_FRAME, placed)
-    if plan.get("porch") or plan.get("entry"):
+    workroom = plan.get("workroom")
+    if workroom:
+        # 14 triangles for the main shell and roof, seven for the chimney,
+        # and eleven for the workroom. The far entry is baked on the facade.
+        chimney_yaw = next(item["yawDegrees"] for item in main_plan["items"] if item["key"] == "outpost.kit.chimney")
+        chimney = workroom_chimney_impostor(baked_faces[10:14], chimney_yaw)
+        baked_faces = [baked_faces[i] for i in (0, 1, 2, 5, 6, 7)] + chimney
+        add_workroom_impostor(workroom, baked_faces, roof_faces)
+    elif plan.get("porch") or plan.get("entry"):
         # Recover the triangle budget from small main-roof fascia/soffits.
         omitted = {3, 4, 8, 9}
         if plan.get("porch") and plan.get("entry"):
@@ -203,7 +248,7 @@ def far_geometry(plan, collection):
             # faces are less visible than the recess and porch roof silhouette.
             omitted.update((10, 11))
         baked_faces = [face for i, face in enumerate(baked_faces) if i not in omitted]
-    if plan.get("entry"):
+    if plan.get("entry") and not workroom:
         entry = plan["entry"]
         front = entry["facadeZ"]
         width = plan["footprint"]["width"] / 2
@@ -386,8 +431,10 @@ def far_bake(plan, far_path, materials_path, collection):
             obj.select_set(True)
     target.select_set(True)
     bpy.context.view_layer.objects.active = target
+    # A combined workroom's planar far facade bakes the doorway one metre back.
+    ray_distance = 1.6 if plan.get("workroom") and plan.get("entry") else 0.8
     bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, use_selected_to_active=True, cage_extrusion=0.3,
-                        max_ray_distance=0.8, margin=4, target="IMAGE_TEXTURES")
+                        max_ray_distance=ray_distance, margin=4, target="IMAGE_TEXTURES")
     for image in (far_image, impostor_image):
         image.file_format = "PNG"
         image.pack()
