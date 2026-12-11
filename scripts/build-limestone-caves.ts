@@ -136,7 +136,7 @@ export async function buildLimestoneCaves({ outDir, log = () => {} }: { outDir: 
   });
   const descriptor = {
     schema: CAVE_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", origin: "module-centre-on-upper-floor", grid: 4,
-    placement: "Join modules by matching `openings`: put two openings at the same point, facing opposite ways. Every opening is the same plain arch, 4 m wide and 3 m high. Turn modules in quarter turns. Close unused room openings with a cap. The ramp drops 4 m between its openings. The mouth's passage runs out at its north opening under its rocky mound, so the terrain needs a hole there.",
+    placement: "Join modules by matching `openings`: put two openings at the same point, facing opposite ways. Every opening is the same plain arch, 4 m wide and 3 m high. Turn modules in quarter turns. Close unused room openings with a cap. The ramp drops 4 m between its openings. The mouth's north opening joins the next module. The rocky mound ends at that join's overlap, and the outer entrance needs a terrain hole.",
     collision: "Modules carry `collisionMesh`, a simplified shell of the cave's inner surface with faces looking into the cave; it is open at the openings. spikes-floor carries `collisionProxies`; spikes-roof declares `collision: \"none\"`.",
     lodSelection: {
       metric: "projected-bounding-sphere-height-fraction", referenceFovYDegrees: LOD_REFERENCE_FOV_Y,

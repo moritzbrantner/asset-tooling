@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import type { Document } from "@gltf-transform/core";
+import { Matrix4, Ray, Vector3 } from "three";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { CAVE_DESCRIPTOR_ATTACHMENT, CAVE_LOD_DISTANCES, CAVE_MATERIALS, CAVE_PIECES, CAVE_RELEASE, CAVE_TRIANGLE_BUDGET, CAVE_VARIANTS, buildLimestoneCaves, caveKey, createCaveSpec } from "../../../scripts/build-limestone-caves.ts";
@@ -13,6 +15,52 @@ import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/repo
 import { scaledLodDistances } from "../../../src/kit-bundle.js";
 
 const HALF = 2.15, TALL = 3.3, OVERLAP = 0.25;
+
+type Triangle = readonly [Vector3, Vector3, Vector3];
+type CollisionMesh = { vertices: [number, number, number][]; triangles: [number, number, number][] };
+
+function renderTriangles(document: Document, offset: Vector3): Triangle[] {
+  const triangles: Triangle[] = [];
+  const scene = document.getRoot().getDefaultScene() ?? document.getRoot().listScenes()[0]!;
+  scene.traverse((node) => {
+    const world = new Matrix4().fromArray(node.getWorldMatrix());
+    for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
+      const positions = primitive.getAttribute("POSITION")!;
+      const indices = primitive.getIndices()?.getArray();
+      const vertices = Array.from({ length: positions.getCount() }, (_, i) => new Vector3()
+        .fromArray(positions.getElement(i, [0, 0, 0])).applyMatrix4(world).add(offset));
+      for (let i = 0; i < (indices?.length ?? vertices.length); i += 3) {
+        triangles.push([vertices[indices?.[i] ?? i]!, vertices[indices?.[i + 1] ?? i + 1]!, vertices[indices?.[i + 2] ?? i + 2]!]);
+      }
+    }
+  });
+  return triangles;
+}
+
+function collisionTriangles(mesh: CollisionMesh, offset: Vector3): Triangle[] {
+  const vertices = mesh.vertices.map((vertex) => new Vector3(...vertex).add(offset));
+  return mesh.triangles.map(([a, b, c]) => [vertices[a]!, vertices[b]!, vertices[c]!]);
+}
+
+function assertClearMouthJoin(mouth: Triangle[], room: Triangle[], socket: Vector3, label: string) {
+  const joined = [...mouth, ...room];
+  const hit = new Vector3();
+  function clearRay(x: number, y: number, start: number, end: number) {
+    const ray = new Ray(socket.clone().add(new Vector3(x, y, start)), new Vector3(0, 0, -1));
+    for (const [a, b, c] of joined) {
+      const crossing = ray.intersectTriangle(a, b, c, false, hit);
+      assert.ok(!crossing || crossing.z < socket.z + end, `${label}: corridor blocked at ${hit.toArray()}`);
+    }
+  }
+  // Cross the join and continue well into the chamber. Checking only the socket
+  // plane missed the disconnected exterior rock farther inside the next module.
+  for (const x of [-0.55, 0, 0.55]) for (const y of [0.18, 0.45, 0.75, 1.05, 1.35, 1.65, 1.95, 2.25]) {
+    clearRay(x, y, 2.5, -5.5);
+  }
+  for (const [x, y] of [[-1.95, 0.18], [1.95, 0.18], [0, 2.95]] as const) clearRay(x, y, 0.7, -0.7);
+  const rear = Math.min(...mouth.flatMap((triangle) => triangle.map((vertex) => vertex.z)));
+  assert.ok(rear >= socket.z - OVERLAP - 0.04, `${label}: mound overhangs its socket at z=${rear}`);
+}
 
 test("the cave spec runs the packaged recipe for exactly one piece", () => {
   const spec = createCaveSpec({
@@ -60,6 +108,16 @@ test("the recipe builds a verified, reproducible kit whose modules meet on the s
       }
     }
     const byRole = Object.fromEntries(d.assets.map((entry: any) => [entry.role, entry]));
+    const north = byRole.mouth.openings.find((opening: { name: string }) => opening.name === "north");
+    const south = byRole["room-small"].openings.find((opening: { name: string }) => opening.name === "south");
+    const mouthSocket = new Vector3().fromArray(north.position);
+    const roomOffset = mouthSocket.clone().sub(new Vector3().fromArray(south.position));
+    assert.deepEqual(north.facing, [0, 0, -1]);
+    assert.deepEqual(south.facing, [0, 0, 1]);
+    assertClearMouthJoin(renderTriangles(built.documents.mouth, new Vector3()),
+      renderTriangles(built.documents["room-small"], roomOffset), mouthSocket, "render mesh");
+    assertClearMouthJoin(collisionTriangles(byRole.mouth.collisionMesh, new Vector3()),
+      collisionTriangles(byRole["room-small"].collisionMesh, roomOffset), mouthSocket, "collision mesh");
     assert.deepEqual(byRole.tunnel.openings.map((opening: any) => opening.position), [[0, 0, 4], [0, 0, -4]]);
     assert.deepEqual(byRole.ramp.openings.map((opening: any) => opening.position[1]), [0, -4], "the ramp drops 4 m");
     assert.equal(byRole["room-large"].openings.length, 4);

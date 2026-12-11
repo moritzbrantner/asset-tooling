@@ -33,10 +33,11 @@ Metres, +Y up, right-handed. The origin is the module's centre on its upper floo
 | `room-small` | 4 | 12.5 × 12.5 × 4.8 | 3,199 / 1,119 / 319 | 199 |
 | `room-medium` | 4 | 20.5 × 20.5 × 5.9 | 5,599 / 1,959 / 559 | 320 |
 | `room-large` | 4 | 28.5 × 20.5 × 7.0 | 7,999 / 2,799 / 798 | 419 |
-| `mouth` | 1 | 18.0 × 12.5 × 5.9 | 5,000 / 1,747 / 499 | 259 |
+| `mouth` | 1 | 18.0 × 8.5 × 5.9 | 5,000 / about 1,750 / about 500 | 260 |
 | `spikes-floor` | none | 1.6 × 2.6 × 2.2 | 490 / 170 / 49 | boxes |
 | `spikes-roof` | none | 2.3 × 2.8 × 1.6 | 420 / 146 / 42 | none |
 
+- **`mouth`** meets the next module at its north opening. The mound ends at the 0.25 m overlap, and the entrance passage cuts through that rear face so the next module stays clear.
 - **Rooms** have four openings. Close the ones you don't use with a `cap`.
 - **`ramp`** falls 4 m over 8 m, about 28° over its sloped middle, and its origin is on its upper floor.
 - **`spikes-floor`** stands on the floor; **`spikes-roof`** hangs from the ceiling, its origin at the roof. Both run a little into the rock.
@@ -53,4 +54,4 @@ Metres, +Y up, right-handed. The origin is the module's centre on its upper floo
 
 ## Edit
 
-The `PIECES` table at the top of the recipe sets each module's bounds, passages, rooms, openings and triangle targets. `HALF` and `TALL` are the arch; change them and every module changes. `BED_HEIGHT` is the limestone beds. `test/blender/limestone-caves/limestone-caves.test.ts` checks the bundle, materials, openings, rims on the arch, collision, LODs, cost limit and that two builds are byte-identical. Review images are in [`review/limestone-caves/`](../review/limestone-caves/).
+The `PIECES` table at the top of the recipe sets each module's bounds, passages, rooms, openings and triangle targets. `HALF` and `TALL` are the arch; change them and every module changes. `BED_HEIGHT` is the limestone beds. `test/blender/limestone-caves/limestone-caves.test.ts` checks the bundle, materials, openings, rims on the arch, collision, LODs, cost limit and that two builds are byte-identical. It also joins the mouth to a room and checks the passage against both exported render and collision triangles. Review images are in [`review/limestone-caves/`](../review/limestone-caves/).
