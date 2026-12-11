@@ -30,9 +30,9 @@ Metres, +Y up, right-handed. Each key is `greyhaven-old-growth.kit.<piece>`. Tre
 
 | Piece | What it is | Width × depth × height (m) | Triangles (full detail) | Collision |
 | --- | --- | --- | --- | --- |
-| `ancient-oak` | short, massive furrowed trunk on a flared, buttressed foot with burls; six heavy limbs into a broad, lumpy crown | 23.2 × 22.7 × 16.0 | 8,608 | trunk tube, 112 |
-| `ancient-beech` | a smooth grey column with algae patches, flanged foot, high dome | 18.8 × 24.8 × 25.1 | 8,206 | trunk tube, 80 |
-| `ancient-yew` | a fat, fluted red-brown and grey trunk splitting low into upright stems under a dense, dark crown | 11.5 × 13.6 × 12.5 | 8,509 | trunk tube, 96 |
+| `ancient-oak` | short, massive furrowed trunk on a flared, buttressed foot with burls and six heavy limbs into a broad, lumpy crown | 23.2 × 22.7 × 16.0 | 7,894 | trunk tube, 112 |
+| `ancient-beech` | a smooth grey column with algae patches, flanged foot, high dome | 18.4 × 24.8 × 25.1 | 7,492 | trunk tube, 80 |
+| `ancient-yew` | a fat, fluted red-brown and grey trunk splitting low into upright stems under a dense, dark crown | 11.5 × 13.6 × 12.5 | 7,769 | trunk tube, 96 |
 | `boulder-mossy` | a lumpy boulder, a third sunk, moss over its top | 1.4 × 1.1 × 0.62 | 1,043 | convex hull, 92 |
 | `stones-mossy` | five lumpy, half-sunk mossy stones up to 0.5 m | 1.5 × 1.0 × 0.21 | 2,478 | none |
 | `roots-trunk-ring` | seven surface roots round a 0.5 m circle, four forking | 5.0 × 5.0 × 0.35 | 3,092 | none |
@@ -46,7 +46,7 @@ Metres, +Y up, right-handed. Each key is `greyhaven-old-growth.kit.<piece>`. Tre
 
 The counts and sizes are from the current build; the descriptor (the `greyhaven-old-growth-descriptor` attachment on the first piece) has the exact values.
 
-**Trees.** Each grows from `greyhaven_trees.py`'s seeded skeleton, with what makes an old tree read as old at the game camera: a thick trunk fluted by lobes (`lobes`), flaring near the ground into **buttress roots** (`buttress`): flanges in the trunk itself that run on as flattened roots, tall at the trunk and sinking as they go, and burls on the oak and yew (`burls`). The oak is short and massive, its limbs spreading into a broad, lumpy crown; the beech a tall, smooth grey column with green algae patches, its flanges reaching 2.8 m up, under a high dome; the yew a fluted red-brown and grey trunk splitting low into upright stems under a dense, dark crown down to head height. Crowns are `greyhaven_trees.py`'s metaball core with cards over it, on this kit's cells: each card takes a sun or a shade cell by where it sits.
+**Trees.** Each grows from `greyhaven_trees.py`'s seeded skeleton, with what makes an old tree read as old at the game camera: a thick trunk fluted by lobes (`lobes`), flaring near the ground into **buttress roots** (`buttress`): flanges in the trunk itself that run on as flattened roots, tall at the trunk and sinking as they go, and burls on the oak and yew (`burls`). The oak is short and massive, its limbs spreading into a broad, lumpy crown; the beech a tall, smooth grey column with green algae patches, its flanges reaching 2.8 m up, under a high dome; the yew a fluted red-brown and grey trunk splitting low into upright stems under a dense, dark crown down to head height. Near crowns sample the seeded clump envelope on branch tips. Some cutouts grow inward along the surface normal and use the shade atlas cell. The two layers give the crown depth and let sky show through openings between branches. The metaball envelope is retained as a sampling surface and as the basis for the distant hull.
 
 **Roots.** `roots-trunk-ring` is seven surface roots leaving a 0.5 m circle free, four of them forking, to set round any trunk's foot (the `greyhaven-nature` broadleaf's or a stump's); `roots-sprawl` three long roots surfacing in humps across 4 m of ground, for paths; `roots-over-stone` four roots from a tree on its -X side gripping `boulder-mossy` and running on beyond it, so place the two with the same transform. Roots are flattened tubes, half sunk, with moss along their tops.
 
@@ -68,20 +68,20 @@ The recipe writes the weights as two extra UV maps, because Blender's exporter c
 
 The trees and both stone pieces declare a `lodChain` ([kit LOD policy](levels-of-detail.md#kit-lod-policy), #960), and the build fails if one misses it; the rest is walk-through scatter:
 
-- **Trees**: `lod1` keeps a seeded 30 % of the cards, grown to keep the coverage, and rebuilds the bark with half the sides and rings; `lod2` replaces cards and core with `nature_lod.py`'s coloured hull (520 triangles) and keeps trunk, buttresses and limbs, minus what the hull hides; `lod3` a 240-triangle hull and the trunk alone; then an `impostor`, four crossed picture planes (16 triangles, 512 px atlas). They end at 90, 300, 450 and 650 m on the high tier, `greyhaven-nature`'s tree distances.
+- **Trees**. `lod1` keeps a seeded 36% of the cards, enlarges them, and rebuilds the bark with half the sides and rings. `lod2` uses `nature_lod.py`'s coloured hull and keeps the visible trunk, buttresses and limbs. `lod3` uses a 240-triangle hull and the trunk alone. The final level is an impostor with four crossed picture planes (16 triangles, 512 px atlas). The high tier switches at 90, 300, 450 and 650 m, matching the `greyhaven-nature` tree distances.
 - **Stones** (`boulder-mossy`, `stones-mossy`) decimate the same displaced surface (`lods`); the large ones are tessellated finer at full detail, so the far levels keep their outline (silhouettes 0.96–1). They end at 60, 180 and 360 m for a piece up to 1 m across, scaled with the widest side up to four times (`scaledLodDistances`). No impostor: they are solid.
 - **Ferns, pebbles, roots and branches** are walk-through scatter ([kit standard](kit-standard.md#geometry-and-lods)): `default` to 40 m, `lod1` to 60 m, and never drawn beyond `maxDistance: 60`. `lod1` keeps the longer half of the fronds, widened 1.8 times and bent once; the larger half of the pebbles, a fifth larger, as cones; the roots and branches with half the sides and rings and no forks or twigs (`TUBE_LODS`). The roots and branches are under a pixel wide where a chain would switch, so a silhouette there measures noise; a full chain made them fail the policy's 0.9 floor at 0.4–0.85 without any visible difference.
 
 | Piece | Levels (triangles) | Silhouette at each switch (IoU) |
 | --- | --- | --- |
-| `ancient-oak` | 8,608 / 3,824 / 1,198 / 306 / impostor 16 | 0.92, 0.81, 0.71, 0.79 |
-| `ancient-beech` | 8,206 / 3,560 / 1,024 / 330 / impostor 16 | 0.93, 0.89, 0.86, 0.82 |
-| `ancient-yew` | 8,509 / 3,798 / 906 / 280 / impostor 16 | 0.93, 0.91, 0.88, 0.88 |
+| `ancient-oak` | 7,894 / 3,284 / 1,198 / 306 / impostor 16 | 0.83, 0.80, 0.70, 0.79 |
+| `ancient-beech` | 7,492 / 3,002 / 1,024 / 330 / impostor 16 | 0.80, 0.85, 0.82, 0.78 |
+| `ancient-yew` | 7,769 / 3,280 / 906 / 280 / impostor 16 | 0.84, 0.89, 0.88, 0.87 |
 | `boulder-mossy` | 1,043 / 468 / 229 / 104 | 0.99, 0.99, 0.99 |
 | `stones-mossy` | 2,478 / 1,038 / 494 / 217 | 1, 0.98, 0.96 |
 | scatter | `default` / `lod1`: roots 3,092 / 724, 2,426 / 500, 1,680 / 480; branches 1,464 / 276; pebbles 756 / 126; ferns 160 / 32, 80 / 20, 132 / 44 | — |
 
-The tree floors are the policy's cut-out 0.65; the oak's far hulls are its weakest (0.71 at `lod3`), because its broad, lobed crown is the least like a hull. The studio's alpha-coverage evidence (#979) measured the first scatter `lod1`s at 0.55 (hart's-tongue), 0.58 (pebbles) and 0.73 (polypody) of LOD0's coverage; keeping the longer fronds and larger pebbles, widened, brings every scatter `lod1` to 0.95–1.09.
+The tree policy requires a cut-out silhouette IoU of 0.65. The oak's far hull has the lowest agreement at 0.70 because its crown is broad and lobed. The studio's alpha-coverage evidence (#979) measured the first scatter `lod1`s at 0.55 (hart's-tongue), 0.58 (pebbles) and 0.73 (polypody) of LOD0's coverage; keeping the longer fronds and larger pebbles, widened, brings every scatter `lod1` to 0.95–1.09.
 
 ## Collision
 
