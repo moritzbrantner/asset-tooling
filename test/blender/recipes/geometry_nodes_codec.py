@@ -8,9 +8,10 @@ Modes, each writing result.json into the work directory:
   packed image) and flat and smooth faces is written to GLB, read back and written again. Reports both GLBs' digests
   and the attribute values before and after, keyed by position so the comparison is independent of element order.
 - `sidecar`: the point cloud and curves of <sidecar> (pinning <glb>, which has no mesh) are read into Blender and written
-  back; reports the written sidecar.
+  back; reports the written sidecar (v2, with every curve's evaluated polyline).
 - `unsupported`: a group with a material input, a rotation input, an implicit-field input and a float output is
-  described and run by geometry_nodes.py; reports the diagnostics and the run's error.
+  described and run by geometry_nodes.py; reports the diagnostics and the run's error. A second group is described
+  against a geometry kind table that disagrees with it in every way the runner checks.
 """
 
 import json
@@ -173,18 +174,29 @@ def unsupported_mode():
     tree.interface.new_socket("Strength", in_out="INPUT", socket_type="NodeSocketFloat")
     tree.interface.new_socket("Mesh", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     tree.interface.new_socket("Area", in_out="OUTPUT", socket_type="NodeSocketFloat")
-    described = runner["describe_group"](tree)
+    library = {"GEOMETRY_KINDS": {"Paint": {"inputs": {"Mesh": "mesh"}, "outputs": {"Mesh": "mesh"}}}}
+    described = runner["describe_group"](tree, runner["geometry_kinds"](library, "Paint"))
 
     class Inputs(dict):
         def load_source(self, name):
             return runpy.run_path(os.path.join(adapters, f"geometry_nodes_{name}.py"))
 
     try:
-        runner["run"]({"group": "Paint", "values": {"Strength": 1.0}, "geometry": {}}, Inputs(), None, None, {"Paint": tree})
+        runner["run"]({"group": "Paint", "values": {"Strength": 1.0}, "geometry": {}}, Inputs(), library, None, {"Paint": tree})
         error = None
     except ValueError as caught:
         error = str(caught)
-    return {"described": described, "error": error}
+
+    # The geometry kind table is checked against the interface (asset-tooling#1106): each way it can disagree with the
+    # group is a diagnostic naming the socket, and the group cannot run.
+    kinds = bpy.data.node_groups.new("Kinds", "GeometryNodeTree")
+    for name, in_out, socket_type in (("Surface", "INPUT", "NodeSocketGeometry"), ("Cutter", "INPUT", "NodeSocketGeometry"),
+                                      ("Scale", "INPUT", "NodeSocketFloat"), ("Strands", "INPUT", "NodeSocketGeometry"),
+                                      ("Result", "OUTPUT", "NodeSocketGeometry")):
+        kinds.interface.new_socket(name, in_out=in_out, socket_type=socket_type)
+    table = {"inputs": {"Surface": "volume", "Scale": "mesh", "Strands": "instances", "Ghost": "curve"}, "outputs": {}}
+    kinds_described = runner["describe_group"](kinds, table)
+    return {"described": described, "error": error, "kinds": kinds_described}
 
 
 if mode == "mesh":

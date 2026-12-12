@@ -33,6 +33,8 @@ SOCKET_TYPES = {
 }
 VALUE_TYPES = {"FLOAT", "INT", "BOOLEAN", "VECTOR", "RGBA", "STRING"}
 STRUCTURES = {"AUTO", "SINGLE", "FIELD", "DYNAMIC"}
+# The geometry kinds a geometry socket declares (the library's GEOMETRY_KINDS, asset-tooling#1106).
+GEOMETRY_KINDS = ("mesh", "curve", "points", "instances", "any")
 
 
 def socket_type(item) -> str:
@@ -66,12 +68,13 @@ def plain(value, kind):
     return None
 
 
-def describe_socket(item, direction: str, group: str):
+def describe_socket(item, direction: str, group: str, geometry_kind=None):
     kind = socket_type(item)
     entry = {
         "name": item.name,
         "identifier": item.identifier,
         "type": kind,
+        "geometryKind": None,
         "description": item.description,
         "default": None,
         "min": None,
@@ -80,6 +83,17 @@ def describe_socket(item, direction: str, group: str):
         "supported": True,
     }
     problems = []
+    if kind == "GEOMETRY":
+        if geometry_kind is None:
+            problems.append(f"geometry {direction} socket '{item.name}' declares no geometry kind")
+        elif geometry_kind not in GEOMETRY_KINDS:
+            problems.append(f"geometry {direction} socket '{item.name}' declares the unknown geometry kind {geometry_kind!r}")
+        elif direction == "input" and geometry_kind == "instances":
+            problems.append(f"geometry input socket '{item.name}' declares instances, but input instances arrive realized as a mesh")
+        else:
+            entry["geometryKind"] = geometry_kind
+    elif geometry_kind is not None:
+        problems.append(f"{direction} socket '{item.name}' has type {kind} but declares the geometry kind {geometry_kind!r}")
     if kind == "GEOMETRY":
         pass
     elif direction == "output":
@@ -102,19 +116,25 @@ def describe_socket(item, direction: str, group: str):
     return entry, [f"{group}: {problem}" for problem in problems]
 
 
-def describe_group(tree):
+def describe_group(tree, kinds=None):
+    """The group's interface as Blender reads it. `kinds` is the group's entry in the library's GEOMETRY_KINDS
+    (`{"inputs": {name: kind}, "outputs": {name: kind}}`); every geometry socket must declare one there."""
+    kinds = kinds or {}
+    declared = {"input": dict(kinds.get("inputs", {})), "output": dict(kinds.get("outputs", {}))}
     inputs, outputs, diagnostics = [], [], []
     for item in tree.interface.items_tree:
         if item.item_type != "SOCKET":
             continue
         direction = "input" if item.in_out == "INPUT" else "output"
-        entry, problems = describe_socket(item, direction, tree.name)
+        entry, problems = describe_socket(item, direction, tree.name, declared[direction].get(item.name))
         (inputs if direction == "input" else outputs).append(entry)
         diagnostics.extend(problems)
     for side, entries in (("input", inputs), ("output", outputs)):
         names = [entry["name"] for entry in entries]
         for name in sorted({name for name in names if names.count(name) > 1}):
             diagnostics.append(f"{tree.name}: two {side} sockets are named '{name}'")
+        for name in sorted(set(declared[side]) - set(names)):
+            diagnostics.append(f"{tree.name}: the geometry kind table names the {side} socket '{name}', which the group does not have")
     if not any(entry["type"] == "GEOMETRY" for entry in outputs):
         diagnostics.append(f"{tree.name}: the group has no geometry output")
     return {
@@ -127,12 +147,21 @@ def describe_group(tree):
     }
 
 
+def geometry_kinds(library, group):
+    """The group's reviewed geometry kinds from the library (empty without one: every geometry socket then fails)."""
+    table = (library or {}).get("GEOMETRY_KINDS") or {}
+    return table.get(group) or {}
+
+
 def listing(library, trees):
+    stray = sorted(set(library.get("GEOMETRY_KINDS") or {}) - set(trees))
+    if stray:
+        raise ValueError(f"the library's geometry kind table names groups it does not build: {', '.join(stray)}")
     return {
         "schema": LISTING_SCHEMA,
         "library": {"id": library["LIBRARY_ID"], "version": library["LIBRARY_VERSION"]},
         "blenderVersion": ".".join(str(part) for part in bpy.app.version),
-        "groups": [describe_group(tree) for tree in trees.values()],
+        "groups": [describe_group(tree, geometry_kinds(library, tree.name)) for tree in trees.values()],
     }
 
 
@@ -177,7 +206,7 @@ def run(arguments, inputs, library, interchange, trees):
     tree = trees.get(group)
     if tree is None:
         raise ValueError(f"the library has no group named {group!r}")
-    described = describe_group(tree)
+    described = describe_group(tree, geometry_kinds(library, group))
     if described["diagnostics"]:
         raise ValueError("; ".join(described["diagnostics"]))
     values = arguments["values"]
@@ -237,10 +266,12 @@ def run(arguments, inputs, library, interchange, trees):
         hosts.append((output, host))
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
+    # Every output's geometry set first: writing evaluates the curves' polylines in a scratch object, which updates the
+    # depsgraph (a geometry set is the evaluated geometry's own copy, so it stays valid).
+    evaluated = [(output, host.evaluated_get(depsgraph).evaluated_geometry()) for output, host in hosts]
     bundle, summaries = [], {}
-    for output, host in hosts:
-        evaluated = host.evaluated_get(depsgraph)
-        glb, sidecar, summary = interchange["write_geometry"](evaluated.evaluated_geometry(), output["name"])
+    for output, geometry_set in evaluated:
+        glb, sidecar, summary = interchange["write_geometry"](geometry_set, output["name"])
         bundle.append({
             "socket": output["name"],
             "glb": base64.b64encode(glb).decode("ascii"),

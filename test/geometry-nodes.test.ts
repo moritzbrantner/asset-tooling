@@ -1,20 +1,28 @@
 // The Geometry Nodes producer's host-side contract (asset-tooling#1101, docs/geometry-nodes.md), without Blender:
 // request validation, values checked against a group's interface, unsupported sockets rejected by name, the cache key
-// (every identity component moves it), and the sidecar's parser against its published JSON schema. The Blender runs
-// are test/blender/recipes/geometry-nodes.test.ts.
+// (every identity component moves it), the sidecar's parser against its published JSON schemas (v1 and v2), and the
+// geometry kinds (asset-tooling#1106): an input's content read from its GLB and sidecar, the kind check on inputs and
+// outputs and the port-typing rule. The Blender runs are test/blender/recipes/geometry-nodes.test.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { Document, NodeIO } from "@gltf-transform/core";
+import { EXTMeshGPUInstancing } from "@gltf-transform/extensions";
 import {
-  geometryNodesCacheKey, geometryNodesIdentity, normalizeGeometryNodeValues, parseGeometryNodesRequest, parseGeometrySidecar,
-  serializeGeometrySidecar, type GeometryNodeGroup, type GeometryNodeSocket, type GeometryNodesIdentity, type GeometrySidecar,
+  checkGeometryInputKind, checkGeometryOutputKind, GEOMETRY_KINDS, geometryInputContent, geometryKindAccepts, geometryNodesCacheKey,
+  geometryNodesIdentity, normalizeGeometryNodeValues, parseGeometryNodesRequest, parseGeometrySidecar, serializeGeometrySidecar,
+  type GeometryKind, type GeometryNodeGroup, type GeometryNodeSocket, type GeometryNodesIdentity, type GeometrySidecar,
 } from "../src/geometry-nodes.ts";
 import { validateJsonSchema } from "./json-schema-subset.ts";
 
 const schema = async (name: string) => JSON.parse(await readFile(new URL(`../schemas/${name}`, import.meta.url), "utf8"));
 
+/** A socket as the runner lists it; geometry sockets take `mesh` unless the test says otherwise. */
 function socket(name: string, type: string, extra: Partial<GeometryNodeSocket> = {}): GeometryNodeSocket {
-  return { name, identifier: `Socket_${name}`, type, description: `${name}.`, default: null, min: null, max: null, subtype: null, supported: true, ...extra };
+  return {
+    name, identifier: `Socket_${name}`, type, geometryKind: type === "GEOMETRY" ? "mesh" : null, description: `${name}.`,
+    default: null, min: null, max: null, subtype: null, supported: true, ...extra,
+  };
 }
 
 /** The interface Blender reports for the library's Curve to Mesh (test/blender/recipes/geometry-nodes.test.ts checks it). */
@@ -22,7 +30,7 @@ const curveToMesh: GeometryNodeGroup = {
   name: "Curve to Mesh",
   description: "Sweep a profile.",
   inputs: [
-    socket("Curve", "GEOMETRY"),
+    socket("Curve", "GEOMETRY", { geometryKind: "curve" }),
     socket("Radius", "FLOAT", { default: 0.1, min: 0.001, max: 100, subtype: "DISTANCE" }),
     socket("Resolution", "INT", { default: 8, min: 3, max: 256 }),
     socket("Fill Caps", "BOOLEAN", { default: false }),
@@ -117,6 +125,115 @@ test("a group with an unsupported socket is rejected with a diagnostic naming th
     const group: GeometryNodeGroup = { name: "Paint", description: "", supported: true, diagnostics: [], inputs: [...inputs], outputs: [...outputs] };
     assert.throws(() => normalizeGeometryNodeValues(group, request), new RegExp(`socket '${name}' has unsupported type ${type}`));
   }
+  // A geometry socket without a reviewed kind (a listing from before asset-tooling#1106, or a tampered one) cannot run.
+  for (const kind of [null, "volume"]) {
+    const group: GeometryNodeGroup = {
+      name: "Paint", description: "", supported: true, diagnostics: [],
+      inputs: [socket("Mesh", "GEOMETRY", { geometryKind: kind as GeometryKind })], outputs: [socket("Mesh", "GEOMETRY")],
+    };
+    assert.throws(() => normalizeGeometryNodeValues(group, request), /the group 'Paint' cannot run: geometry socket 'Mesh' declares no geometry kind/);
+  }
+});
+
+// --- Geometry kinds (asset-tooling#1106) -------------------------------------------------------------------------
+
+/** A GLB with `plain` triangles on a mesh node, and `instances` copies of a one-triangle mesh through EXT_mesh_gpu_instancing. */
+async function glb({ plain = 0, instances = 0 }: { plain?: number; instances?: number }) {
+  const document = new Document(), buffer = document.createBuffer(), scene = document.createScene();
+  const triangleMesh = (triangles: number) => {
+    const positions = new Float32Array(Array.from({ length: triangles * 9 }, (_, i) => (i % 3 === 0 ? i : (i * 7) % 5)));
+    return document.createMesh().addPrimitive(document.createPrimitive().setAttribute("POSITION", document.createAccessor().setType("VEC3").setArray(positions).setBuffer(buffer)));
+  };
+  if (plain) scene.addChild(document.createNode("plain").setMesh(triangleMesh(plain)));
+  if (instances) {
+    const extension = document.createExtension(EXTMeshGPUInstancing).setRequired(true);
+    const translation = document.createAccessor().setType("VEC3").setArray(new Float32Array(instances * 3)).setBuffer(buffer);
+    // Nested under a parent, as the interchange reads any node hierarchy.
+    const parent = document.createNode("parent");
+    parent.addChild(document.createNode("instanced").setMesh(triangleMesh(1)).setExtension("EXT_mesh_gpu_instancing", extension.createInstancedMesh().setAttribute("TRANSLATION", translation)));
+    scene.addChild(parent);
+  }
+  return new NodeIO().registerExtensions([EXTMeshGPUInstancing]).writeBinary(document);
+}
+
+function sidecarWith(parts: { points?: number; curves?: number }): GeometrySidecar {
+  const full = fullSidecar();
+  return {
+    ...full, mesh: null, instances: null,
+    pointCloud: parts.points ? { count: parts.points, positions: Array(parts.points * 3).fill(0), attributes: [] } : null,
+    curves: parts.curves ? full.curves : null,
+  };
+}
+
+test("an input's content is read from its GLB (instances realized) and its sidecar", async () => {
+  assert.deepEqual(geometryInputContent(await glb({}), null), { mesh: null, points: null, curve: null }, "an empty scene");
+  assert.deepEqual(geometryInputContent(await glb({ plain: 12 }), null).mesh, { triangles: 12, instances: 0 });
+  assert.deepEqual(geometryInputContent(await glb({ instances: 5 }), null).mesh, { triangles: 5, instances: 5 }, "five instances of one triangle realize five");
+  assert.deepEqual(geometryInputContent(await glb({ plain: 2, instances: 3 }), sidecarWith({ points: 4, curves: 3 })), {
+    mesh: { triangles: 5, instances: 3 }, points: { count: 4 }, curve: { count: 3, points: 7 },
+  });
+  assert.throws(() => geometryInputContent(new TextEncoder().encode("not a glb at all"), null, "geometry 'Curve'"), /geometry 'Curve' is not a GLB/);
+});
+
+test("an input is rejected unless its content is its socket's kind; any takes everything, empty geometry passes", async () => {
+  const contents = {
+    empty: geometryInputContent(await glb({}), null),
+    mesh: geometryInputContent(await glb({ plain: 12 }), null),
+    instances: geometryInputContent(await glb({ instances: 3 }), null),
+    points: geometryInputContent(await glb({}), sidecarWith({ points: 4 })),
+    curve: geometryInputContent(await glb({}), sidecarWith({ curves: 3 })),
+    "curve and mesh": geometryInputContent(await glb({ plain: 2 }), sidecarWith({ curves: 3 })),
+  };
+  // What each declared input kind accepts, from the contract (docs/geometry-nodes.md#geometry-kinds).
+  const accepts: Record<string, string[]> = {
+    mesh: ["empty", "mesh", "instances"],
+    curve: ["empty", "curve"],
+    points: ["empty", "points"],
+    any: Object.keys(contents),
+  };
+  for (const [kind, accepted] of Object.entries(accepts)) {
+    for (const [name, content] of Object.entries(contents)) {
+      const check = () => checkGeometryInputKind("Group", { name: "Input", geometryKind: kind as GeometryKind }, content);
+      if (accepted.includes(name)) assert.doesNotThrow(check, `${kind} accepts ${name}`);
+      else assert.throws(check, new RegExp(`^Error: Group: geometry 'Input' expects ${kind} geometry, but received `), `${kind} rejects ${name}`);
+    }
+  }
+  assert.throws(() => checkGeometryInputKind("Curve to Mesh", { name: "Curve", geometryKind: "curve" }, contents.mesh),
+    /^Error: Curve to Mesh: geometry 'Curve' expects curve geometry, but received a mesh \(12 triangles\)$/);
+  assert.throws(() => checkGeometryInputKind("Boolean Cut", { name: "Mesh", geometryKind: "mesh" }, contents["curve and mesh"]),
+    /expects mesh geometry, but received a mesh \(2 triangles\) and curves \(3 curves, 7 points\)$/, "mixed content names every component");
+  assert.throws(() => checkGeometryInputKind("Curve to Mesh", { name: "Curve", geometryKind: "curve" }, contents.instances),
+    /received a mesh \(3 triangles, from 3 instances realized\)$/);
+  assert.throws(() => checkGeometryInputKind("Group", { name: "Input", geometryKind: null }, contents.empty), /geometry 'Input' declares no geometry kind/);
+});
+
+test("an output must hold only its declared kind", () => {
+  const full = fullSidecar();
+  const only = (component: "mesh" | "instances" | "pointCloud" | "curves"): GeometrySidecar => ({ ...full, mesh: null, instances: null, pointCloud: null, curves: null, [component]: full[component] });
+  const components = { mesh: only("mesh"), instances: only("instances"), points: only("pointCloud"), curve: only("curves") };
+  const empty = { ...full, mesh: null, instances: null, pointCloud: null, curves: null };
+  for (const kind of GEOMETRY_KINDS) {
+    assert.doesNotThrow(() => checkGeometryOutputKind("Group", { name: "Out", geometryKind: kind }, empty), `${kind}: empty output`);
+    for (const [component, sidecar] of Object.entries(components)) {
+      const check = () => checkGeometryOutputKind("Group", { name: "Out", geometryKind: kind }, sidecar);
+      if (kind === "any" || kind === component) assert.doesNotThrow(check, `${kind} holds ${component}`);
+      else assert.throws(check, new RegExp(`Group: output 'Out' declares ${kind} geometry but holds ${component}$`));
+    }
+  }
+  assert.throws(() => checkGeometryOutputKind("Group", { name: "Out", geometryKind: "mesh" }, full), /declares mesh geometry but holds instances and points and curve/);
+  assert.doesNotThrow(() => checkGeometryOutputKind("Group", { name: "Out", geometryKind: "any" }, full));
+});
+
+test("port typing: which output kinds may feed which input kinds", () => {
+  const allowed = new Set(["mesh<mesh", "mesh<instances", "curve<curve", "points<points", "instances<instances"]);
+  for (const input of GEOMETRY_KINDS) {
+    for (const output of GEOMETRY_KINDS) {
+      const expected = input === "any" || output === "any" || allowed.has(`${input}<${output}`);
+      assert.equal(geometryKindAccepts(input, output), expected, `${output} → ${input}`);
+    }
+  }
+  assert.equal(geometryKindAccepts("curve", "mesh"), false, "a mesh output never feeds a curve input");
+  assert.equal(geometryKindAccepts("instances", "mesh"), false);
 });
 
 const digest = (character: string) => character.repeat(64);
@@ -203,7 +320,8 @@ test("a sidecar round-trips through its parser and serialization and matches its
 
   // Each break is rejected by the parser; the shape breaks are rejected by the schema too.
   const breaks: Array<[string, (s: any) => void, boolean]> = [
-    ["another schema", (s) => { s.schema = "geometry-nodes-sidecar-v2"; }, true],
+    ["another schema", (s) => { s.schema = "geometry-nodes-sidecar-v3"; }, true],
+    ["a v1 sidecar with evaluated curves", (s) => { s.curves.evaluated = { pointCount: 7, offsets: [0, 2, 5, 7], positions: s.curves.positions }; }, true],
     ["another frame", (s) => { s.frame = "blender"; }, true],
     ["an unknown field", (s) => { s.colour = 1; }, true],
     ["a GLB without its digest", (s) => { s.glb = { byteLength: 3 }; }, true],
@@ -222,6 +340,49 @@ test("a sidecar round-trips through its parser and serialization and matches its
     ["a zero resolution", (s) => { s.curves.resolution[0] = 0; }, true],
     ["a repeated attribute name", (s) => { s.pointCloud.attributes.push(structuredClone(s.pointCloud.attributes[0])); }, false],
     ["a semantic that is not _name", (s) => { s.mesh.attributes[0].semantic = "_WEAR"; }, false],
+  ];
+  for (const [name, mutate, schemaRejects] of breaks) {
+    const broken = structuredClone(sidecar) as any;
+    mutate(broken);
+    assert.throws(() => parseGeometrySidecar(broken), Error, `the parser accepts ${name}`);
+    if (schemaRejects) assert.notDeepEqual(validateJsonSchema(sidecarSchema, broken), [], `the schema accepts ${name}`);
+  }
+});
+
+/** The v2 sidecar every output is written in: v1's fields plus each curve's evaluated polyline (asset-tooling#1106). */
+function fullSidecarV2(): GeometrySidecar {
+  const sidecar = fullSidecar();
+  return {
+    ...sidecar, schema: "geometry-nodes-sidecar-v2",
+    curves: { ...sidecar.curves!, evaluated: { pointCount: 5, offsets: [0, 2, 4, 5], positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 1.5, 0, 0.5, 2, 0] } },
+  };
+}
+
+test("a v2 sidecar carries every curve's evaluated polyline; its parser and its published schema agree", async () => {
+  const sidecarSchema = await schema("geometry-nodes-sidecar-v2.schema.json");
+  const v1Schema = await schema("geometry-nodes-sidecar-v1.schema.json");
+  const sidecar = fullSidecarV2();
+  assert.deepEqual(validateJsonSchema(sidecarSchema, sidecar), []);
+  assert.notDeepEqual(validateJsonSchema(v1Schema, sidecar), [], "the published v1 schema stays v1");
+  const text = serializeGeometrySidecar(sidecar);
+  assert.deepEqual(parseGeometrySidecar(JSON.parse(text)), sidecar, "parse(serialize(sidecar)) is the sidecar");
+  const empty = { ...sidecar, mesh: null, instances: null, pointCloud: null, curves: null };
+  assert.deepEqual(validateJsonSchema(sidecarSchema, empty), []);
+  assert.deepEqual(parseGeometrySidecar(empty), empty);
+  // A NURBS curve may evaluate to no points; the evaluated offsets rise, not strictly.
+  const unevaluated = structuredClone(sidecar);
+  unevaluated.curves!.evaluated = { pointCount: 4, offsets: [0, 2, 4, 4], positions: sidecar.curves!.evaluated!.positions.slice(0, 12) };
+  assert.doesNotThrow(() => parseGeometrySidecar(unevaluated));
+
+  const breaks: Array<[string, (s: any) => void, boolean]> = [
+    ["v2 curves without evaluated", (s) => { delete s.curves.evaluated; }, true],
+    ["evaluated without positions", (s) => { delete s.curves.evaluated.positions; }, true],
+    ["an unknown evaluated field", (s) => { s.curves.evaluated.types = []; }, true],
+    ["evaluated offsets of another curve count", (s) => { s.curves.evaluated.offsets.pop(); }, false],
+    ["evaluated offsets that fall", (s) => { s.curves.evaluated.offsets = [0, 3, 2, 5]; }, false],
+    ["evaluated offsets that end before the points", (s) => { s.curves.evaluated.offsets[3] = 4; }, false],
+    ["evaluated positions short of the count", (s) => { s.curves.evaluated.positions.pop(); }, false],
+    ["a negative evaluated count", (s) => { s.curves.evaluated.pointCount = -1; }, true],
   ];
   for (const [name, mutate, schemaRejects] of breaks) {
     const broken = structuredClone(sidecar) as any;
