@@ -587,7 +587,8 @@ class Buffers:
 
 def frames(pts, up=Vector((0, 0, 1))):
     """Per point: direction, and two perpendiculars. A lying tube's second perpendicular leans towards ``up`` (its
-    top, where the moss grows); a standing one's are carried along by parallel transport, so its rings never twist."""
+    top, where the moss grows); a standing one's are carried along by parallel transport, so its rings never twist.
+    ``side x top`` is ``-d``: ``tube`` winds its faces for that handedness."""
     dirs = [(pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized() for i in range(len(pts))]
     lying = sum(abs(d.z) for d in dirs) / len(dirs) < 0.6
     out = []
@@ -652,16 +653,18 @@ def tube(buf, pts, radii, sides, cell, *, shape=None, flat=1.0, shade=None, cap=
             k2 = (k + 1) % sides
             per = sides // around
             u0, u1 = (k % per) / per, (k % per + 1) / per
-            corners = (rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k])
-            uvs = [bark_uv(cell, u0, v0), bark_uv(cell, u1, v0), bark_uv(cell, u1, v1), bark_uv(cell, u0, v1)]
+            # ``k`` runs clockwise seen down the tube (``frames`` gives ``side x top = -d``), so this order winds the
+            # face counter-clockwise seen from outside.
+            corners = (rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k2])
+            uvs = [bark_uv(cell, u0, v0), bark_uv(cell, u0, v1), bark_uv(cell, u1, v1), bark_uv(cell, u1, v0)]
             buf.face(corners, uvs, [(grey(c),) * 3 for c in corners])
     if cap:
         last = rings[-1]
         tip = pts[-1] + fr[-1][0] * radii[-1] * (0.6 if cap == "point" else 0.05)
         for k in range(sides):
             k2 = (k + 1) % sides
-            corners = (last[k], last[k2], tip)
-            uvs = [bark_uv(cell, k / sides, 0.9), bark_uv(cell, (k + 1) / sides, 0.9), bark_uv(cell, (k + 0.5) / sides, 1.0)]
+            corners = (last[k], tip, last[k2])
+            uvs = [bark_uv(cell, k / sides, 0.9), bark_uv(cell, (k + 0.5) / sides, 1.0), bark_uv(cell, (k + 1) / sides, 0.9)]
             buf.face(corners, uvs, [(grey(c),) * 3 for c in corners])
 
 
@@ -852,9 +855,8 @@ def card_wind(leaves, clumps, axis, reach, height, means):
             col.data[li].color = (*([max(0.7, min(1.0, brightness))] * 3), 1.0)
 
 
-def build_tree(piece, lod, collection, mods, mats, means):
-    trees, lod_mod = mods["trees"], mods["lod"]
-    spec = TREES[piece]
+def grow_tree(spec, trees):
+    """A tree's skeleton (``greyhaven_trees.py``'s), crown clumps, buttress roots and burls."""
     rng = random.Random(spec["seed"])
     branches = trees["skeleton"](spec, rng)
     clumps = trees["crown_clumps"](spec, branches, rng)
@@ -864,6 +866,13 @@ def build_tree(piece, lod, collection, mods, mats, means):
     angles, roots = buttress_roots(spec, branches[0], rng2)
     count, size = spec["burls"]
     burls = [(rng2.uniform(0.4, 2.2), rng2.uniform(-math.pi, math.pi), size * rng2.uniform(0.6, 1.0)) for _ in range(count)]
+    return branches, clumps, angles, roots, burls
+
+
+def build_tree(piece, lod, collection, mods, mats, means):
+    trees, lod_mod = mods["trees"], mods["lod"]
+    spec = TREES[piece]
+    branches, clumps, angles, roots, burls = grow_tree(spec, trees)
     bark_mat, leaf_mat = mats
     bark = tree_bark(spec, branches, roots, angles, burls, lod, collection, bark_mat)
     core, leaves = tree_crown(mods, spec, clumps, random.Random(spec["seed"] + 2), collection, bark_mat, leaf_mat, means)
