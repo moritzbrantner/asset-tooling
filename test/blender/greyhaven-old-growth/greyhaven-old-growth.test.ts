@@ -49,6 +49,15 @@ test("old-growth and deadwood bark faces outward at every level", { skip: !blend
   assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
+// #1114: from under an ancient tree the crown is leaves, limbs and sky, not the dark core, and from beside it the crown
+// keeps its fullness; rays through the recipe's own trees and the foliage atlas's cut-out (no hydrated scans needed).
+test("the crown core stays out of view from under the ancient trees", { skip: !blender, timeout: 300_000 }, () => {
+  const check = spawnSync(blender!, ["--background", "--factory-startup", "--python-exit-code", "1",
+    "--python", path.join(import.meta.dir, "crown-underside.py")], { encoding: "utf8", timeout: 300_000 });
+  assert.ifError(check.error);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+});
+
 test("the recipe builds a verified kit within its limits and the LOD policy", {
   skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 2_400_000,
 }, async () => {
