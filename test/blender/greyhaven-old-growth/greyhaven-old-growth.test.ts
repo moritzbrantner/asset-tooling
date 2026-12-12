@@ -5,6 +5,7 @@
 // ASSET_TOOLING_BLENDER names a Blender; it needs the hydrated scans (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -36,6 +37,16 @@ test("wind weights move from the recipe's two extra UV maps into COLOR_1 on the 
   for (const p of [foliage, bark]) assert.deepEqual(p.listSemantics().filter((s) => s.startsWith("TEXCOORD_")), []);
   assert.equal(bark.getAttribute("COLOR_1"), null);
   assert.equal(OLD_GROWTH_RELEASE, "greyhaven-old-growth", "one rolling release, never numbered");
+});
+
+// #1112: the bark tubes (trunks, flanges, limbs, roots, branches) and the deadwood pieces face outward at every level,
+// checked per shell by ray parity in Blender from the recipes' own builders (no atlases, so it needs no hydrated scans).
+const blender = process.env.ASSET_TOOLING_BLENDER;
+test("old-growth and deadwood bark faces outward at every level", { skip: !blender, timeout: 120_000 }, () => {
+  const check = spawnSync(blender!, ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1",
+    "--python", path.join(import.meta.dir, "outward-bark.py")], { encoding: "utf8", timeout: 120_000 });
+  assert.ifError(check.error);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
 test("the recipe builds a verified kit within its limits and the LOD policy", {
