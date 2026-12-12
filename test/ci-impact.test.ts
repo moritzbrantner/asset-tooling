@@ -91,10 +91,10 @@ test("pushes, validation edits and runtime changes run every job", () => {
 });
 
 test("a Blender recipe runs only the tests that load it, on Linux", () => {
-  expect(blenderTests(["adapters/blender/tree.py"])).toEqual({ recipes: ["test/blender/recipes/tree-recipes.test.ts"] });
+  expect(blenderTests(["adapters/blender/corn.py"])).toEqual({ recipes: ["test/blender/recipes/corn-recipes.test.ts"] });
   expect(blenderTests(["adapters/blender/outpost.py"])["outpost-kit"]).toEqual(["test/blender/outpost-kit"]);
   expect(blenderTests(["adapters/blender/outpost.py"]).fortress).toBeUndefined();
-  const plan = ciPlan(["adapters/blender/tree.py"]);
+  const plan = ciPlan(["adapters/blender/corn.py"]);
   expect(plan.os).toEqual(["ubuntu-latest"]);
   expect(plan.stability || plan["selected-bundle-consumer"]).toBe(false);
 });

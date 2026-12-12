@@ -100,9 +100,9 @@ For unattended local batches, choose either the Stable Fast 3D example or the TR
 
 For acquisition, `scripts/acquire-huggingface-model.py` resolves a requested Hugging Face revision to an immutable commit, downloads that exact complete snapshot, records license and per-file evidence, and emits a deterministic hash-pinned ZIP plus an independently verifiable receipt. The manually dispatched `Hugging Face model acquisition evidence` workflow provides the same boundary in hosted CI without promoting model bytes automatically.
 
-The [GitHub Pages asset gallery](https://moritzbrantner.github.io/asset-tooling/) contains real previews of the built-in recipes, including rotating generated GLBs, surface/2D PNGs, effect-frame galleries, and playable feedback-kit WAV cues. These files are **presentation-only generated samples**, not canonical catalog sources, license evidence, or output-replay receipts. Pages CI uses the managed Blender release and hash-checked Sapling input for 3D, and the existing procedural operations plus FFmpeg PNG codec for 2D. The static gallery consumes `dist/pages/previews/index.json`; missing media or missing recipes fail the Pages build rather than silently reverting to generic icons.
+The [GitHub Pages asset gallery](https://moritzbrantner.github.io/asset-tooling/) contains real previews of the built-in recipes, including rotating generated GLBs, surface/2D PNGs, effect-frame galleries, and playable feedback-kit WAV cues. These files are **presentation-only generated samples**, not canonical catalog sources, license evidence, or output-replay receipts. Pages CI uses the managed Blender release for 3D, and the existing procedural operations plus FFmpeg PNG codec for 2D. The static gallery consumes `dist/pages/previews/index.json`; missing media or missing recipes fail the Pages build rather than silently reverting to generic icons.
 
-For a local preview build, use Bun, a configured Blender, such as the managed release from `bun scripts/install-blender.ts <directory>`, the latest stable FFmpeg/FFprobe via `export PATH="$(bun scripts/install-ffmpeg.ts):$PATH"`, and the pinned Sapling ZIP referenced in `src/tree-recipes.ts`. Set `ASSET_TOOLING_BLENDER` and `ASSET_TOOLING_SAPLING_ARCHIVE`, then run `bun run pages:previews && bun run pages:build`. Ordinary `bun run check` does not require these optional native tools and can build the catalog-only fallback. Tests that spawn Blender run only with `BLENDER_TESTS=1` (as well as `ASSET_TOOLING_BLENDER`); iterate with `bun test <file>`. See [local tool setup](docs/local-tool-setup.md) for the idempotent FFmpeg installer and its approved-byte constraints.
+For a local preview build, use Bun, a configured Blender, such as the managed release from `bun scripts/install-blender.ts <directory>`, the latest stable FFmpeg/FFprobe via and `export PATH="$(bun scripts/install-ffmpeg.ts):$PATH"`. Set `ASSET_TOOLING_BLENDER`, then run `bun run pages:previews && bun run pages:build`. Ordinary `bun run check` does not require these optional native tools and can build the catalog-only fallback. Tests that spawn Blender run only with `BLENDER_TESTS=1` (as well as `ASSET_TOOLING_BLENDER`); iterate with `bun test <file>`. See [local tool setup](docs/local-tool-setup.md) for the idempotent FFmpeg installer and its approved-byte constraints.
 
 For zero-Python browser use, the same static 3D studio runs locally and on GitHub Pages. Run `bun run studio` from a checkout or open `/generate/` on the deployed Pages site. **Prepare model** is an explicit acquisition step: it downloads the immutable, hash-pinned Stable Fast 3D WebGPU artifacts, re-verifies cached bytes, and then enables local WebGPU generation. Source images and generated GLBs stay in the browser. TRELLIS.2 remains local CUDA-only and is intentionally not exposed by Pages. See `docs/browser-3d-studio.md`.
 
@@ -194,21 +194,17 @@ The additive `asset-tooling/operations`, `asset-tooling/operations/store`, `asse
 
 Seeded [procedural materials](docs/procedural-materials.md) (woven cloth, leather, metal, wood, stone, ground, roof and paper) build tileable PBR maps from JSON presets, including the soil, ploughed, rock, grain, bark, grass, sand and paper presets that replaced the surface-texture recipes in #955 and that the operation pipeline takes as [asset objects](docs/procedural-materials.md#as-asset-objects), and [layered recipes](docs/procedural-materials.md#layered-recipes) stack dirt, moss and wear over them through procedural masks (`bun scripts/build-procedural-material.ts`); `bun scripts/material-playground.ts --from <bundle root>` opens the local Material Studio that compares them, lit, on the body and on the settlement crates, with the current textures and exports presets and recipes; split and wipe layouts draw baseline and candidate through one camera and light (exposure, tone mapping, review light setups), a tiled field shows them to 100 m, flat maps show each mip level, and *Capture matched pair* saves both frames ([compare](docs/procedural-materials.md#real-asset-comparison)). `--evidence` and the Studio's Evidence panel report texture validation and cost: literal hashes, tiling, normals, mip seams, estimated GPU residency, KTX2 size and timings ([evidence](docs/procedural-materials.md#evidence)). Presets can [extend another](docs/procedural-materials.md#inherited-presets) with pinned parents and explicit overrides, per-tile parameters read in metres with the texel density beside them ([physical scale](docs/procedural-materials.md#physical-scale)), and `--seeds` and the Studio draw the same [seed contact sheet](docs/procedural-materials.md#seed-variants). An experiment fits a preset to a licensed scan with a bounded search and explicit metrics (`bun scripts/fit-procedural-material.ts`), compared with manual tuning on a held-out half and in the Studio ([reference-guided fitting](docs/procedural-materials.md#reference-guided-fitting)).
 
-A pinned Blender [rock recipe](docs/rock-recipes.md) produces grounded rounded, angular, flat and boulder GLBs with ordinary generation-cache and exact-verification evidence. Run `bun examples/rocks/build.ts` to exercise the family.
-
 See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image packing, trim/pivot metadata and the actual PNG puzzle-art fixture.
 
 [Editable vector artwork](docs/vector-artwork.md) authors tiles, rings, stars/bursts and tokens as SVG and derives transparent rasters at explicit sizes through the pinned resvg rasterizer. Run `bun examples/vector-artwork/build.ts`.
 
-[Static GLB material finishing](docs/gltf-materials.md) applies generated PNG colors to existing named slots. Run `bun examples/rock-materials/build.ts` after the rock master example to inspect gray/warm families without regenerating geometry.
+[Static GLB material finishing](docs/gltf-materials.md) applies generated PNG colors to existing named slots without regenerating geometry.
 
 [Static GLB render derivatives](docs/render-derivatives.md) declare transparent icons and thumbnails through the pinned Blender backend, preserving source identity and camera/framing evidence.
 
 [Saved terrain masks](docs/terrain-masks.md) flatten a verified height field with explicit same-grid guide weights. Run `bun examples/terrain-mask/build.ts` for height bytes, unchanged-topology meshes and before/after renders.
 
 [Terrain patches](docs/terrain-patches.md) sample heights, slope/exclusion/paint masks, meshes and cosmetic detail from one world-space recipe, so adjacent patches share their edges and rebuild in any order. Run `bun examples/terrain-patches/build.ts` for a 2×2 grid. [Material transitions](docs/terrain-patches.md#material-transitions) weight grass, dirt and rock from Material Studio presets by slope and by authored road and settlement masks (`bun examples/terrain-patches/build-materials.ts`); the [terrain workbench](docs/terrain-workbench.md) edits both and previews them from the game camera.
-
-[Offline tree recipes](docs/tree-recipes.md) invoke a separately acquired hash-pinned Sapling source through Blender, with broadleaf/conifer families and independent trunk, branch and foliage GLBs.
 
 [Partial regeneration](docs/partial-regeneration.md) (`./recipes/components`) builds an asset as components through the existing operation identities and object store, so an edit reruns only what depends on it: a palette edit keeps a material's relief, and a new crown or palette keeps a Greyhaven tree's accepted trunk and branches. Run `bun examples/partial-regeneration/build.ts` for the reuse evidence.
 
@@ -218,7 +214,7 @@ The [recipe server](docs/recipe-server.md) (`bun scripts/recipe-server.ts`, #106
 
 Static puff/ring ingredients with explicit alpha, geometry and intensity controls are available through [`./recipes/effect-artwork`](docs/effect-artwork.md).
 
-See [leaf alpha artwork](docs/leaf-artwork.md) for independently generated masks, preserved recoloring, standalone PNG packaging and optional native tree-material inspection.
+See [leaf alpha artwork](docs/leaf-artwork.md) for independently generated masks, preserved recoloring and standalone PNG packaging.
 
 Selected static GLB/PNG and sprite-atlas/PNG handoff with original frame metadata, content-addressed resource closure, source lineage and recoverable export is available through [`./operations/bundle`](docs/asset-bundles.md). `bun examples/atlas-bundle/build.ts` proves package-only loading after deleting an independent source store.
 
@@ -226,16 +222,13 @@ See [complete static GLB PBR finishing](docs/gltf-pbr-materials.md) for applying
 
 For ploughed soil rows and directional wood grain on a PBR review quad, see the [tilled-soil](examples/tilled-soil/build.ts) and [wood-surface](examples/wood-surfaces/build.ts) examples, with independent pixel inspection and optional native renders.
 
-[Saved instance exclusion masks](docs/instance-exclusion.md) remove cosmetic detail from an accepted candidate set while preserving retained IDs, order and XYZ positions. The native rock-field example compares a path mask with a localized edit under identical camera framing.
+[Saved instance exclusion masks](docs/instance-exclusion.md) remove cosmetic detail from an accepted candidate set while preserving retained IDs, order and XYZ positions.
 
 [Authored effect frame sequences](docs/authored-effect-sequences.md) compose explicit puff/ring poses and millisecond schedules into the existing atlas format, with preserved frame IDs/pivots, transparent one-shot endings and cancellation between stages.
 
 [Feedback kits](docs/feedback-kits.md) pair an authored effect sequence with a synthesized, clip-free WAV cue per strong/subtle intensity, a reduced-motion still and declared onsets/concurrency in one content-addressed manifest.
 
 The [selected-bundle adoption example](examples/selected-bundle/README.md) consumes the installed public package, verifies real recipe pixels and distribution provenance, and documents a clean consumer setup using the existing native generator.
-
-[Native-ground tree appearances](docs/tree-appearances.md) derive explicit summer/autumn/winter foliage states from one accepted master, preserving bark, geometry and placement while supporting isolated material edits.
-
 [Material appearance families](docs/material-appearances.md) derive dry/damp/wet-style states from one procedural material. Height and normal stay shared and verified, and only each state's color and roughness are rebuilt.
 
 [Authored Wheat appearances](examples/wheat/README.md) provide bounded early/mature/harvested-looking static meshes, isolated leaf palettes and derived icons through the existing Blender, material and bundle contracts. [Corn appearances](examples/corn/README.md) reuse the same native authoring and selected-package path in the same bright-toy style (asset-tooling#355): a golden Wheat sheaf and a tall green Corn stalk with a big yellow cob and an orange tassel.

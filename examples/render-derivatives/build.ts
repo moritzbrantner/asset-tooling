@@ -19,13 +19,10 @@ const sources = JSON.parse(await readFile(path.join(root, "catalog/sources.json"
 const catalog = createAssetCatalog({ providers, sources });
 const avocado = await importAssetCatalogStorageSource({ catalog, sourceId: "khronos.avocado-glb", storageRoot: root, objectStoreRoot: root,
   storage: JSON.parse(await readFile(path.join(root, "catalog/storage.json"), "utf8")) });
-const rocks = JSON.parse(await readFile(path.join(root, ".artifacts/rocks/variants.json"), "utf8"));
-const rounded = rocks.variants.find((variant: { id: string }) => variant.id === "rounded");
-if (!rounded) throw new Error("run examples/rocks/build.ts first to prepare the rounded rock source");
 const renderer = await readRenderDerivativeRecipeSource();
 const outputs: { id: string; image: AssetRef }[] = [];
 const evidence: Record<string, unknown> = {};
-for (const [sourceId, source] of [["avocado", avocado.asset], ["rock", createAssetRef(rounded.mesh)]] as const) {
+for (const [sourceId, source] of [["avocado", avocado.asset]] as const) {
   for (const [presetId, parameters] of Object.entries(RENDER_DERIVATIVE_PRESETS)) {
     const id = `${sourceId}-${presetId}`, workspace = path.join(directory, id);
     await mkdir(workspace, { recursive: true });

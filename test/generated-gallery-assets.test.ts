@@ -5,7 +5,6 @@ import { CORN_PRESETS } from "../src/corn-recipes.js";
 import { EFFECT_ARTWORK_PRESETS } from "../src/effect-artwork-recipes.js";
 import { FENCE_PRESETS } from "../src/fence-kit-recipes.js";
 import { FEEDBACK_KIT_PRESETS } from "../src/feedback-kits.js";
-import { GRASS_PRESETS } from "../src/grass-recipes.js";
 import {
   GALLERY_MATERIAL_PRESETS,
   attachGeneratedGalleryPreviews,
@@ -15,10 +14,8 @@ import {
 } from "../src/generated-gallery-assets.js";
 import { LEAF_ARTWORK_PRESETS } from "../src/leaf-artwork-recipes.js";
 import { MEDIEVAL_CHARACTER_RECIPES } from "../src/medieval-character-kit.js";
-import { ROCK_PRESETS } from "../src/rock-recipes.js";
 import { renderCatalogAssetHtml, renderCatalogGalleryHtml } from "../src/catalog-pages-site.js";
 import { MATERIAL_APPEARANCE_PRESETS } from "../src/material-appearances.js";
-import { TREE_PRESETS } from "../src/tree-recipes.js";
 import { WHEAT_PRESETS } from "../src/wheat-recipes.js";
 
 function idsFor(prefix, record) {
@@ -30,9 +27,6 @@ test("generated gallery inventory follows every built-in reusable asset preset",
   const ids = new Set(assets.map((asset) => asset.id));
   const expected = [
     ...idsFor("medieval", MEDIEVAL_CHARACTER_RECIPES),
-    ...idsFor("rock", ROCK_PRESETS),
-    ...idsFor("tree", TREE_PRESETS),
-    ...idsFor("grass", GRASS_PRESETS),
     ...idsFor("wheat", WHEAT_PRESETS),
     ...idsFor("corn", CORN_PRESETS),
     ...idsFor("fence", FENCE_PRESETS),
@@ -81,12 +75,12 @@ test("catalog gallery extension keeps catalog authority separate from generated 
   };
   const model = extendCatalogGalleryModel(catalog);
   assert(model.assets.some((asset) => asset.id === "source.asset" && asset.state === "pinned"));
-  assert(model.assets.some((asset) => asset.id === "rock.rounded" && asset.state === "recipe"));
+  assert(model.assets.some((asset) => asset.id === "wheat.mature" && asset.state === "recipe"));
   assert(model.providers.some((provider) => provider.id === "asset-tooling" && provider.distribution === "generated"));
 });
 
 test("gallery and detail pages explain generated recipe entries without fake provenance", () => {
-  const asset = createGeneratedGalleryAssets().find((entry) => entry.id === "rock.rounded");
+  const asset = createGeneratedGalleryAssets().find((entry) => entry.id === "wheat.mature");
   const model = {
     schemaVersion: 1,
     assets: [asset],
@@ -96,12 +90,12 @@ test("gallery and detail pages explain generated recipe entries without fake pro
   const gallery = renderCatalogGalleryHtml(model);
   assert.match(gallery, /built-in asset recipes/);
   assert.match(gallery, /<option value="recipe">recipe<\/option>/);
-  assert.match(gallery, /Rounded/);
+  assert.match(gallery, /Mature/);
   assert.match(gallery, /asset-tooling/);
 
   const detail = renderCatalogAssetHtml(asset);
   assert.match(detail, /Recipe/);
-  assert.match(detail, /asset-tooling\/recipes\/rocks/);
+  assert.match(detail, /asset-tooling\/recipes\/wheat/);
   assert.match(detail, /generated on demand/);
   assert.doesNotMatch(detail, /SHA-256/);
   assert.doesNotMatch(detail, /License evidence/);
@@ -126,14 +120,14 @@ test("Pages samples cover every recipe without becoming catalog provenance", () 
     /cover exactly/,
   );
   const missing = { ...previews };
-  delete missing["rock.rounded"];
+  delete missing["wheat.mature"];
   assert.throws(() => attachGeneratedGalleryPreviews(initial, { schemaVersion: 1, assets: missing }), /cover exactly/);
   assert.throws(
-    () => attachGeneratedGalleryPreviews(initial, { schemaVersion: 1, assets: { ...previews, "rock.rounded": { previewUrl: "../../secrets" } } }),
+    () => attachGeneratedGalleryPreviews(initial, { schemaVersion: 1, assets: { ...previews, "wheat.mature": { previewUrl: "../../secrets" } } }),
     /invalid Pages preview URL/,
   );
   assert.throws(
-    () => attachGeneratedGalleryPreviews(initial, { schemaVersion: 1, assets: { ...previews, "rock.rounded": { previewMembers: [
+    () => attachGeneratedGalleryPreviews(initial, { schemaVersion: 1, assets: { ...previews, "wheat.mature": { previewMembers: [
       { title: "Sound", mediaType: "audio/wav", url: "previews/wrong.png" },
     ] } } }),
     /media mismatch/,

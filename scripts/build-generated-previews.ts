@@ -4,16 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { canonicalJson } from "../src/canonical.js";
-import { sha256Bytes } from "../src/hash.js";
 import { createAssetRef } from "../src/operations.js";
 import { resolveAssetObject } from "../src/asset-store.js";
 import { executeImageEncodePngOperation } from "../src/image-codec-operations.js";
 import { executeSpriteAtlasOperation } from "../src/sprite-atlas-operations.js";
 import { generateAsset } from "../src/core.js";
 import { GALLERY_MATERIAL_PRESETS, createGeneratedGalleryAssets } from "../src/generated-gallery-assets.js";
-import { ROCK_PRESETS, createRockAssetSpec, readRockRecipeSource } from "../src/rock-recipes.js";
-import { TREE_PRESETS, SAPLING_TREE_SOURCE, createTreeAssetSpec, readTreeRecipeSource } from "../src/tree-recipes.js";
-import { GRASS_PRESETS, createGrassAssetSpec, readGrassRecipeSource } from "../src/grass-recipes.js";
 import { WHEAT_PRESETS, createWheatAssetSpec, readWheatRecipeSource } from "../src/wheat-recipes.js";
 import { CORN_PRESETS, createCornAssetSpec, readCornRecipeSource } from "../src/corn-recipes.js";
 import { FENCE_PRESETS, createFenceAssetSpec, readFenceRecipeSource } from "../src/fence-kit-recipes.js";
@@ -105,12 +101,6 @@ const warden = await buildWardenReviewPage({
 for (const asset of generateMedievalCharacterKit()) {
   await runBlenderObj("medieval." + asset.archetype, asset.bytes);
 }
-const rocks = await readRockRecipeSource();
-for (const [name, parameters] of Object.entries(ROCK_PRESETS)) {
-  await mesh("rock." + name, createRockAssetSpec({
-    assetId: "preview.rock." + name, parameters, scriptSha256: rocks.sha256, blenderVersion: rocks.blenderVersion,
-  }), [{ path: "rock.py", bytes: rocks.bytes }]);
-}
 const wheat = await readWheatRecipeSource();
 for (const [name, parameters] of Object.entries(WHEAT_PRESETS)) {
   await mesh("wheat." + name, createWheatAssetSpec({
@@ -124,30 +114,11 @@ for (const [name, parameters] of Object.entries(CORN_PRESETS)) {
     authoringSha256: corn.authoring.sha256, blenderVersion: corn.blenderVersion,
   }), [{ path: "corn.py", bytes: corn.bytes }, { path: "wheat.py", bytes: corn.authoring.bytes }]);
 }
-const grass = await readGrassRecipeSource();
-for (const [name, parameters] of Object.entries(GRASS_PRESETS)) {
-  await mesh("grass." + name, createGrassAssetSpec({
-    assetId: "preview.grass." + name, parameters, scriptSha256: grass.sha256,
-    authoringSha256: grass.authoring.sha256, blenderVersion: grass.blenderVersion,
-  }), [{ path: "grass.py", bytes: grass.bytes }, { path: "wheat.py", bytes: grass.authoring.bytes }]);
-}
 const fences = await readFenceRecipeSource();
 for (const [name, parameters] of Object.entries(FENCE_PRESETS)) {
   await mesh("fence." + name, createFenceAssetSpec({
     assetId: "preview.fence." + name, parameters, scriptSha256: fences.sha256, blenderVersion: fences.blenderVersion,
   }), [{ path: "fence.py", bytes: fences.bytes }]);
-}
-const trees = await readTreeRecipeSource();
-const saplingPath = process.env.ASSET_TOOLING_SAPLING_ARCHIVE;
-if (!saplingPath) throw new Error("ASSET_TOOLING_SAPLING_ARCHIVE must point to the pinned Sapling input");
-const sapling = await readFile(saplingPath);
-if (sapling.length !== SAPLING_TREE_SOURCE.byteLength || sha256Bytes(sapling) !== SAPLING_TREE_SOURCE.sha256) {
-  throw new Error("Sapling archive does not match the declared pin");
-}
-for (const [name, parameters] of Object.entries(TREE_PRESETS)) {
-  await mesh("tree." + name, createTreeAssetSpec({
-    assetId: "preview.tree." + name, parameters, scriptSha256: trees.sha256, blenderVersion: trees.blenderVersion,
-  }), [{ path: "tree.py", bytes: trees.bytes }, { path: "sapling.zip", bytes: sapling }]);
 }
 
 // Images use the existing procedural operations and the declared FFmpeg PNG encoder.
