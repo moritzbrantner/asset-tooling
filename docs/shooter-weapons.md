@@ -16,7 +16,7 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-shooter-weapons.ts [--textures
 
 ## Weapons
 
-Each key and cuboid is Shooter's catalog row (`crates/shooter-sim/src/robot.rs`, `parts::weapon`: a light weapon is 1 × 1 × 2 cells, a heavy one 1 × 2 × 2, no sockets). The glow is Shooter's energy colour for the weapon (`crates/shooter-client/src/effects.rs`, `tint`), so a weapon reads by colour as well as by shape.
+Each key and cuboid is Shooter's catalog row (`crates/shooter-sim/src/robot.rs`, `parts::weapon`: a light weapon is 1 × 1 × 2 cells, the rail gun 1 × 2 × 2 and the rocket launcher, a bazooka, 1 × 2 × 4 (two cells on its mount and 80 cm long, #1133), no sockets). The glow is Shooter's energy colour for the weapon (`crates/shooter-client/src/effects.rs`, `tint`), so a weapon reads by colour as well as by shape.
 
 | Key | Cells | Triangles (LOD0 / lod1 / lod2) | States | Look |
 | --- | --- | --- | --- | --- |
@@ -27,13 +27,13 @@ Each key and cuboid is Shooter's catalog row (`crates/shooter-sim/src/robot.rs`,
 | `weapon.grapple-hook` | 1 × 1 × 2 | 544 / 268 / 132 | `launch`, `retract` | a hazard-striped launch tube, a cable winch, the hook (a steel spike, a green band, three claws that open) |
 | `weapon.energy-blade` | 1 × 1 × 2 | 478 / 194 / 82 | `extend`, `retract`, `swing` | a gunmetal hilt with a grip and a pale guard, and a magenta plasma blade |
 | `weapon.rail-gun` | 1 × 2 × 2 | 712 / 304 / 96 | `charge`, `fire` | a pale capacitor block, two gunmetal rails with an open violet channel between them that fills as it charges |
-| `weapon.rocket-launcher` | 1 × 2 × 2 | 872 / 404 / 132 | `fire-a`, `fire-b`, `reload` | a gunmetal cradle with two teal tubes, a red warhead showing in each, orange ready lights |
+| `weapon.rocket-launcher` | 1 × 2 × 4 | 820 / 388 / 108 | `fire`, `reload` | a heavy bazooka: a gunmetal breech block, a white launch tube with a steel ring, a teal grip band and a hazard band, a flared gunmetal muzzle shroud with the red warhead showing, a fire-control box along its side with an orange ready bar, a scope on two posts |
 
 **Axes.** A weapon points out of its socket: its barrel, emitter, hook or blade runs along the part's +z (glTF +Y), its muzzle at the far end, and its up is the part's +y (glTF −Z). How a weapon is aimed on a robot is the build's choice of socket and orientation (Shooter's). Every level stays inside the weapon's cuboid at rest, so weapons on neighbouring sockets never clip. A stock barrel ends 9 to 10 cm short of the cuboid's top on the rifle, laser and rail gun, which leaves room for the long barrel.
 
-**Rig.** A weapon is one mesh skinned rigidly (every vertex weight 1 on one node) to a short node chain: `base`, the moving pieces (`barrel`, `pump`, `emitter`, `nozzle`, `hook`, `claw-1..3`, `spool`, `wrist`, `blade`, `rails`, `rocket-a`, `rocket-b`) and the two emissive channels. Every node rests unrotated at its pivot, in the part's own axes, and is one draw call. lod1 and lod2 have the same nodes and the same animations.
+**Rig.** A weapon is one mesh skinned rigidly (every vertex weight 1 on one node) to a short node chain: `base`, the moving pieces (`barrel`, `pump`, `emitter`, `nozzle`, `hook`, `claw-1..3`, `spool`, `wrist`, `blade`, `rails`, `rocket`) and the two emissive channels. Every node rests unrotated at its pivot, in the part's own axes, and is one draw call. lod1 and lod2 have the same nodes and the same animations.
 
-**Emissive channels.** `glow-charge` (energy, charge or readiness: the rifle's cell, the shotgun's shell lights, the laser's strip, the fuel gauge, the grapple's ready light, the blade's guard lights, the rail gun's channel, the rocket pod's ready lights) and `glow-fire` (the flash when it fires: muzzle rings, the laser's lens, the pilot ring, the hook's band, the launch light; the blade has none, its blade is the glow). A channel's glow geometry sits proud of a dark housing; its node's scale is the channel's level: 1 lit as modelled, 0 hidden, above 1 a flash. A charge channel scales along its length, like a bar filling. The clips animate them; a renderer may also set them from game state. The glow colour is in the atlas's emissive map at glTF emissive strength 1.
+**Emissive channels.** `glow-charge` (energy, charge or readiness: the rifle's cell, the shotgun's shell lights, the laser's strip, the fuel gauge, the grapple's ready light, the blade's guard lights, the rail gun's channel, the bazooka's ready bar) and `glow-fire` (the flash when it fires: muzzle rings, the laser's lens, the pilot ring, the hook's band, the launch light; the blade has none, its blade is the glow). A channel's glow geometry sits proud of a dark housing; its node's scale is the channel's level: 1 lit as modelled, 0 hidden, above 1 a flash. A charge channel scales along its length, like a bar filling. The clips animate them; a renderer may also set them from game state. The glow colour is in the atlas's emissive map at glTF emissive strength 1.
 
 **States.** Each is one glTF animation at 30 frames a second:
 
@@ -49,8 +49,8 @@ Each key and cuboid is Shooter's catalog row (`crates/shooter-sim/src/robot.rs`,
 | | `swing` | – | 0.47 | the hilt swings about its wrist from −0.9 to +0.9 rad and back (the quick-melee reference) |
 | rail gun | `charge` | – | 1.0 | the charge fills the channel between the rails; the muzzle ring lights at the end |
 | | `fire` | – | 0.3 | the rails kick 3 cm; the muzzle flashes; the channel empties |
-| rocket launcher | `fire-a`, `fire-b` | – | 0.27 | that tube's rocket slides out and disappears (it is in flight: Shooter's); the launch light flashes |
-| | `reload` | – | 0.83 | both rockets slide back up their tubes; the ready lights come on |
+| rocket launcher | `fire` | – | 0.27 | the rocket slides out and disappears (it is in flight: Shooter's); the launch light flashes |
+| | `reload` | – | 0.83 | the next rocket slides up the tube; the ready bar comes on |
 
 Shooter's grapple moves the `hook` node to its target itself (it leaves the cuboid) and draws the cable from the `muzzle` anchor to the `cable` anchor.
 
@@ -67,7 +67,7 @@ Anchors use the robot kit's `anchors[]` (glTF part frame, metres; `normal` is th
 | grapple | `muzzle` (kind `launcher`) (0, 0.283, 0), where the cable leaves; `cable` (kind `cable-anchor`) (0, 0.24, 0) on `hook`, where it ends; `hook-tip` (0, 0.4, 0) on `hook` |
 | blade | `blade-base` (0, 0.195, 0) and `blade-tip` (0, 0.4, 0) on `blade` (kind `blade-edge`, `up` the cutting edge, the part's +x), for a swing trail; joint `wrist` (kind `blade-swing`) at (0, 0.045, 0) about (1, 0, 0), range ±0.9 |
 | rail gun | `muzzle` (0, 0.31, −0.1) on `rails`; `mod-muzzle` there; `mod-side` (−0.05, 0.075, −0.1) |
-| rocket launcher | `muzzle-a` (0.008, 0.353, 0) and `muzzle-b` (0.008, 0.353, −0.2); `mod-side` (−0.05, 0.17, −0.1) |
+| rocket launcher | `muzzle` (0, 0.775, −0.1); `mod-side` (−0.05, 0.3, −0.23), on the fire-control box |
 
 The muzzle frames are for effects only: Shooter owns where shots start and what they hit.
 
@@ -99,7 +99,7 @@ The descriptor is canonical JSON, the `socket-grid-descriptor` attachment of `we
 
 ## Compositions
 
-`standard`, `heavy`, `skirmisher` and `marksman` are Shooter's named loadouts exactly (`robot.rs`, `LOADOUTS`, with their mods), on the robot kit's parts. `turret` is the robot kit's turret with the rail gun, a laser and a flamethrower on its housing; `mini-tank` is its mini-tank with a long-barrel rail gun on the turret hinge and a rocket pod on the deck (the tracks stay placeholders until #634). `test/shooter-weapons.test.ts` checks that they assemble flush without overlaps, that every mod sits inside its weapon and that between them they show every weapon and mod.
+`standard`, `heavy`, `skirmisher` and `marksman` are Shooter's named loadouts exactly (`robot.rs`, `LOADOUTS`, with their mods), on the robot kit's parts. `turret` is the robot kit's turret with the rail gun, a laser and a flamethrower on its housing; `mini-tank` is its mini-tank with a long-barrel rail gun on the turret hinge and a bazooka on its nose beside the plate, facing forward (the tracks stay placeholders until #634). `test/shooter-weapons.test.ts` checks that they assemble flush without overlaps, that every mod sits inside its weapon and that between them they show every weapon and mod.
 
 ## Attach and detach
 

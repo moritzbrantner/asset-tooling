@@ -351,7 +351,7 @@ def fire_cue(build, item_id, kind, length=2.5):
             cylinder_between(col, q, q + (d + spread).normalized() * 0.35, 0.008, tint, 10, sides=6)
     elif kind == "rocket":
         obj = build.objects[item_id]
-        rocket = bone_point(obj, "rocket-a", (0.008, 0.3, 0))
+        rocket = bone_point(obj, "rocket", (0.0, 0.72, -0.1))
         cylinder_between(col, rocket - d * 0.02, rocket - d * 0.6, 0.03, (1.0, 0.6, 0.2), 8, radius2=0.09, sides=12)
         sphere_at(col, p, 0.08, (1.0, 0.7, 0.3), 6)
 
@@ -506,7 +506,7 @@ def sheets(descriptor, out, only):
     if want("firing"):
         # One shot per weapon on a build, from the side of its fire direction: the fire state's pose and glow, and a review cue.
         shots = [("standard", "rifle", "fire", 1, "bolt"), ("standard", "shotgun", "fire", 1, "pellets"), ("turret", "laser", "beam", 7, "beam"),
-                 ("turret", "flamethrower", "fire", 3, "flame"), ("heavy", "rail-gun", "fire", 1, "rail"), ("heavy", "rockets", "fire-a", 4, "rocket"),
+                 ("turret", "flamethrower", "fire", 3, "flame"), ("heavy", "rail-gun", "fire", 1, "rail"), ("heavy", "rockets", "fire", 4, "rocket"),
                  ("mini-tank", "rail-gun", "fire", 1, "rail"), ("marksman", "rifle", "fire", 1, "bolt")]
         panels = []
         for name, item_id, state, frame, kind in shots:

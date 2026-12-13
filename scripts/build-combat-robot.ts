@@ -116,7 +116,7 @@ export const PLACEHOLDER_PARTS: readonly Omit<RobotPartType, "variants">[] = [
   { key: "weapon.energy-blade", kind: "weapon", cells: [1, 1, 2], sockets: "NONE" },
   { key: "weapon.grapple-hook", kind: "weapon", cells: [1, 1, 2], sockets: "NONE" },
   { key: "weapon.rail-gun", kind: "weapon", cells: [1, 2, 2], sockets: "NONE" },
-  { key: "weapon.rocket-launcher", kind: "weapon", cells: [1, 2, 2], sockets: "NONE" },
+  { key: "weapon.rocket-launcher", kind: "weapon", cells: [1, 2, 4], sockets: "NONE" },
 ];
 
 const LEVELS = [0, 1, 2] as const;
