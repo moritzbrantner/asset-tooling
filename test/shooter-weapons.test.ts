@@ -13,10 +13,10 @@ const cross = (a: readonly number[], b: readonly number[]) => [a[1]! * b[2]! - a
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, c, k) => sum + c * b[k]!, 0);
 
 test("the kit's weapons and mods are Shooter's catalog rows", () => {
-  // robot.rs parts::weapon: light 1 x 1 x 2, heavy (rail gun, rocket launcher) 1 x 2 x 2; BETA.mods (code 4, the heat sink, retired).
+  // robot.rs parts::weapon: light 1 x 1 x 2, the rail gun 1 x 2 x 2, the bazooka 1 x 4 x 1 lying along its mount; BETA.mods (code 4, the heat sink, retired).
   assert.deepEqual(Object.fromEntries(WEAPON_PARTS.map((part) => [part.key, part.cells])), {
     "weapon.energy-rifle": [1, 1, 2], "weapon.shotgun": [1, 1, 2], "weapon.laser": [1, 1, 2], "weapon.flamethrower": [1, 1, 2],
-    "weapon.grapple-hook": [1, 1, 2], "weapon.energy-blade": [1, 1, 2], "weapon.rail-gun": [1, 2, 2], "weapon.rocket-launcher": [1, 2, 4],
+    "weapon.grapple-hook": [1, 1, 2], "weapon.energy-blade": [1, 1, 2], "weapon.rail-gun": [1, 2, 2], "weapon.rocket-launcher": [1, 4, 1],
   });
   const single = ["weapon.energy-rifle", "weapon.rail-gun", "weapon.shotgun"];
   assert.deepEqual(Object.fromEntries(WEAPON_MODS.map((mod) => [mod.key, [...mod.fits].sort()])), {
