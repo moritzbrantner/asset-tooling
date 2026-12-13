@@ -28,7 +28,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-RECIPE = "combat-robot-v1"
+RECIPE = "combat-robot-v2"
 CELL = 0.2  # metres per socket cell (Shooter's CELL_MM, provisional Q2.i70.2)
 MATERIAL = "robot-metal"
 
@@ -65,16 +65,16 @@ RECESS = 0.012
 EDGE_CHAMFER = 0.012  # the cuboid's own edges
 
 # sRGB colours.
-PAINT = np.array((0.55, 0.56, 0.53))         # chassis: pale industrial grey
-BEAM_PAINT = np.array((0.32, 0.33, 0.34))    # beams: graphite
+PAINT = np.array((0.84, 0.84, 0.8))          # chassis: warm white (the owner's art direction of 2026-12-13)
+BEAM_PAINT = np.array((0.13, 0.16, 0.22))    # beams: navy
 GUNMETAL = np.array((0.11, 0.115, 0.12))
 STEEL = np.array((0.56, 0.57, 0.58))
 RUBBER = np.array((0.035, 0.035, 0.04))
-HAZARD = np.array((0.86, 0.55, 0.06))
+HAZARD = np.array((0.97, 0.45, 0.06))        # orange: hazard stripes and trims
 CORE_HOT, CORE_RIM = np.array((1.0, 0.5, 0.08)), np.array((0.85, 0.06, 0.0))
 LENS_GLOW = np.array((0.25, 0.85, 1.0))
 CHARGE = np.array((0.35, 1.0, 0.45))
-ARMOR = np.array((0.42, 0.44, 0.38))         # armor: olive drab
+ARMOR = np.array((0.05, 0.46, 0.48))         # armor: teal
 
 # Atlas: a 4 x 4 grid of 512 px cells, each with an 8 px gutter of its own edge pixels.
 ATLAS_EDGE = 2048
@@ -287,7 +287,7 @@ def armor_surface(n, seed, damaged):
 def paint_panel(n):
     """Closed housings (core base, sensor, battery cradle): gunmetal with a recessed panel line."""
     x, y = grid(n)
-    c, h, r, m = painted(np.array((0.3, 0.31, 0.32)), n, 9901)
+    c, h, r, m = painted(np.array((0.17, 0.2, 0.26)), n, 9901)
     seam = box_mask(x, y, 0.08, 0.92) * (1 - box_mask(x, y, 0.09, 0.91))
     return c * (1 - 0.6 * seam[..., None]), h - seam * 0.6, r, m, None, 4.0
 
