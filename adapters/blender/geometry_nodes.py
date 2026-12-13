@@ -1,12 +1,15 @@
 """The Geometry Nodes producer's Blender recipe (asset-tooling#1101, docs/geometry-nodes.md).
 
-Runs through external.blender.script@1 (adapters/blender/script_runner.py) with three declared Python inputs: the
-reviewed library (`library`, geometry_nodes_library.py), the geometry interchange (`interchange`,
-geometry_nodes_interchange.py) and, for a run, every input geometry file. Two modes:
+Runs through external.blender.script@1 (adapters/blender/script_runner.py) with declared Python inputs: the reviewed
+library's core (`core`, geometry_nodes/core.py), the families the run needs (`family.<name>`, geometry_nodes/<name>.py,
+named in `arguments.families`), the geometry interchange (`interchange`, geometry_nodes_interchange.py) and, for a
+run, every input geometry file. Two modes:
 
-- `interface`: build the library and write its groups' interfaces, read from Blender (geometry-nodes-library-v1).
-- `run`: build the library, load each geometry input (GLB + sidecar), evaluate one group with the given values in a
-  modifier per output socket, and write every output's GLB and sidecar into one bundle
+- `interface`: build the blocks and every family and write their interfaces, read from Blender
+  (geometry-nodes-library-v1). Each entry names its family and its role: a `group` runs as a step, a `block` is a
+  building block used inside groups and never runs.
+- `run`: build the blocks and the group's family, load each geometry input (GLB + sidecar), evaluate one group with the
+  given values in a modifier per output socket, and write every output's GLB and sidecar into one bundle
   (geometry-nodes-run-bundle-v1), which src/geometry-nodes.ts unpacks.
 
 A group whose interface uses an unsupported socket is listed with a diagnostic naming the socket and is never run.
@@ -153,16 +156,71 @@ def geometry_kinds(library, group):
     return table.get(group) or {}
 
 
-def listing(library, trees):
+def describe_block(tree):
+    """A building block's interface: its sockets as Blender reads them, and why it never runs as a step."""
+    sockets = {"input": [], "output": []}
+    for item in tree.interface.items_tree:
+        if item.item_type != "SOCKET":
+            continue
+        direction = "input" if item.in_out == "INPUT" else "output"
+        entry, _ = describe_socket(item, direction, tree.name)
+        entry["supported"] = False
+        sockets[direction].append(entry)
+    return {
+        "name": tree.name,
+        "description": tree.description,
+        "inputs": sockets["input"],
+        "outputs": sockets["output"],
+        "supported": False,
+        "diagnostics": [f"{tree.name}: a building block used inside other groups; it does not run as a step"],
+    }
+
+
+def listing(library, trees, roles=None, families=None):
+    """The listing of every built tree. `roles` and `families` name each tree's role and family (a library before
+    asset-tooling#1122 has neither: every tree is a group of the one library)."""
+    roles, families = roles or {}, families or {}
     stray = sorted(set(library.get("GEOMETRY_KINDS") or {}) - set(trees))
     if stray:
         raise ValueError(f"the library's geometry kind table names groups it does not build: {', '.join(stray)}")
+    groups = []
+    for tree in trees.values():
+        role = roles.get(tree.name, "group")
+        entry = describe_block(tree) if role == "block" else describe_group(tree, geometry_kinds(library, tree.name))
+        groups.append({**entry, "family": families.get(tree.name), "role": role})
     return {
         "schema": LISTING_SCHEMA,
         "library": {"id": library["LIBRARY_ID"], "version": library["LIBRARY_VERSION"]},
         "blenderVersion": ".".join(str(part) for part in bpy.app.version),
-        "groups": [describe_group(tree, geometry_kinds(library, tree.name)) for tree in trees.values()],
+        "groups": groups,
     }
+
+
+def build_library(inputs, family_names):
+    """Build the core's blocks and the named families. Returns (library, trees, roles, families): `library` carries
+    the core's identity and every family's geometry kinds, as `listing` and `run` read them."""
+    from types import SimpleNamespace
+
+    core_module = inputs.load_source("core")
+    core = SimpleNamespace(**core_module)
+    trees, roles, families = {}, {}, {}
+    for name, tree in core.build_blocks().items():
+        trees[name], roles[name], families[name] = tree, "block", "core"
+    kinds = {}
+    for family_name in family_names:
+        family = inputs.load_source(f"family.{family_name}")
+        if family.get("FAMILY") != family_name:
+            raise ValueError(f"the family module family.{family_name} declares FAMILY {family.get('FAMILY')!r}")
+        built = family["build"](core)
+        if tuple(built) != tuple(family["GROUPS"]):
+            raise ValueError(f"the family {family_name} built {tuple(built)}, but declares {tuple(family['GROUPS'])}")
+        for name, tree in built.items():
+            if name in trees:
+                raise ValueError(f"two library modules build a group named {name!r}")
+            trees[name], roles[name], families[name] = tree, "group", family_name
+        kinds.update(family.get("GEOMETRY_KINDS") or {})
+    library = {"LIBRARY_ID": core.LIBRARY_ID, "LIBRARY_VERSION": core.LIBRARY_VERSION, "GEOMETRY_KINDS": kinds}
+    return library, trees, roles, families
 
 
 def check_value(socket, value, group):
@@ -201,11 +259,13 @@ def check_value(socket, value, group):
     raise ValueError(f"{where} has unsupported type {kind}")
 
 
-def run(arguments, inputs, library, interchange, trees):
+def run(arguments, inputs, library, interchange, trees, roles=None):
     group = arguments["group"]
     tree = trees.get(group)
     if tree is None:
         raise ValueError(f"the library has no group named {group!r}")
+    if (roles or {}).get(group) == "block":
+        raise ValueError(f"{group}: a building block used inside other groups; it does not run as a step")
     described = describe_group(tree, geometry_kinds(library, group))
     if described["diagnostics"]:
         raise ValueError("; ".join(described["diagnostics"]))
@@ -284,17 +344,19 @@ def run(arguments, inputs, library, interchange, trees):
 def generate(output_path, arguments, inputs):
     if arguments.get("schemaVersion") != 1:
         raise ValueError("geometry_nodes.py needs arguments.schemaVersion 1")
-    library = inputs.load_source("library")
+    families = arguments.get("families")
+    if not isinstance(families, list) or not families or not all(isinstance(name, str) for name in families):
+        raise ValueError("geometry_nodes.py needs arguments.families, the library families to build")
+    library, trees, roles, family_of = build_library(inputs, families)
     interchange = inputs.load_source("interchange")
-    trees = library["build_library"]()
     mode = arguments["mode"]
     if mode == "interface":
-        document = listing(library, trees)
+        document = listing(library, trees, roles, family_of)
         with open(output_path, "wb") as handle:
             handle.write(json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8") + b"\n")
         return {"mode": "interface", "groups": [group["name"] for group in document["groups"]]}
     if mode == "run":
-        bundle, summaries = run(arguments, inputs, library, interchange, trees)
+        bundle, summaries = run(arguments, inputs, library, interchange, trees, roles)
         document = {"schema": BUNDLE_SCHEMA, "group": arguments["group"], "outputs": bundle}
         with open(output_path, "wb") as handle:
             handle.write(json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8") + b"\n")

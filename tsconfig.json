@@ -53,6 +53,8 @@
     "test/blender/recipes/shared-render-framing.test.ts",
     "src/blender-script-backend.ts",
     "src/geometry-nodes.ts",
+    "src/seeded.ts",
+    "test/seeded.test.ts",
     "scripts/geometry-nodes.ts",
     "test/geometry-nodes.test.ts",
     "test/blender/recipes/geometry-nodes.test.ts",
