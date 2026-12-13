@@ -999,8 +999,8 @@ def hinge(p):
     knuckle(p, z, 0.058, 0.043, sides)
     p.box((-0.05, -0.032, z), (0.05, 0.032, 0.158), "gunmetal", bevel=bevel)
     p.box((-0.097, -0.097, 0.152), (0.097, 0.097, 0.167), "accent-teal", bevel=bevel)
-    p.box((-0.1, -0.1, 0.165), (0.1, 0.1, 0.2), "paint", bevel=bevel, top="socket" if lvl == 0 else "socket-flat")
-    p.box((-0.024, 0.098, 0.176), (0.024, 0.1015, 0.188), "glow-cyan")
+    p.box((-0.1, -0.1, 0.165), (0.1, 0.098, 0.2), "paint", bevel=bevel, top="socket" if lvl == 0 else "socket-flat")
+    p.box((-0.024, 0.096, 0.176), (0.024, 0.1, 0.188), "glow-cyan")
     return {}
 
 
