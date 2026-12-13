@@ -351,7 +351,7 @@ def fire_cue(build, item_id, kind, length=2.5):
             cylinder_between(col, q, q + (d + spread).normalized() * 0.35, 0.008, tint, 10, sides=6)
     elif kind == "rocket":
         obj = build.objects[item_id]
-        rocket = bone_point(obj, "rocket", (0.0, 0.72, -0.1))
+        rocket = bone_point(obj, "rocket", (0.03, 0.11, -0.6))
         cylinder_between(col, rocket - d * 0.02, rocket - d * 0.6, 0.03, (1.0, 0.6, 0.2), 8, radius2=0.09, sides=12)
         sphere_at(col, p, 0.08, (1.0, 0.7, 0.3), 6)
 

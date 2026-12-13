@@ -39,7 +39,7 @@ export type WeaponPart = { key: string; kind: "weapon"; cells: [number, number, 
 
 /**
  * The weapons, exactly as Shooter's catalog declares them (crates/shooter-sim/src/robot.rs `parts::weapon`: a light
- * weapon is 1 x 1 x 2 cells, the rail gun 1 x 2 x 2 and the rocket launcher, a bazooka, 1 x 2 x 4, no sockets), with Shooter's energy colour
+ * weapon is 1 x 1 x 2 cells, the rail gun 1 x 2 x 2 and the rocket launcher, a bazooka lying along its mount, 1 x 4 x 1, no sockets), with Shooter's energy colour
  * (crates/shooter-client/src/effects.rs `tint`, linear), which their glow uses.
  */
 export const WEAPON_PARTS: readonly WeaponPart[] = [
@@ -50,7 +50,7 @@ export const WEAPON_PARTS: readonly WeaponPart[] = [
   { key: "weapon.grapple-hook", kind: "weapon", cells: [1, 1, 2], tint: [0.45, 1.0, 0.55] },
   { key: "weapon.energy-blade", kind: "weapon", cells: [1, 1, 2], tint: [1.0, 0.25, 0.6] },
   { key: "weapon.rail-gun", kind: "weapon", cells: [1, 2, 2], tint: [0.75, 0.35, 1.0] },
-  { key: "weapon.rocket-launcher", kind: "weapon", cells: [1, 2, 4], tint: [1.0, 0.55, 0.15] },
+  { key: "weapon.rocket-launcher", kind: "weapon", cells: [1, 4, 1], tint: [1.0, 0.55, 0.15] },
 ];
 
 /** The mod anchor kinds: a side mod sits on the weapon's -x rail, the long barrel on its muzzle. */
@@ -105,7 +105,8 @@ export const WEAPON_RIGS: Readonly<Record<string, { anchors: RobotAnchor[]; join
   "weapon.rail-gun": { joints: [], anchors: [anchor("muzzle", "muzzle", [0, 0.31, -0.1], "rails"), anchor("mod-muzzle", "mod-mount", [0, 0.31, -0.1], "rails"), sideMod([-0.05, 0.075, -0.1])] },
   "weapon.rocket-launcher": {
     joints: [],
-    anchors: [anchor("muzzle", "muzzle", [0, 0.775, -0.1], "base"), sideMod([-0.05, 0.3, -0.23])],
+    // The bazooka lies along its mount (#1136): its barrel is the part's +y (glTF -Z), out of the face is up.
+    anchors: [anchor("muzzle", "muzzle", [0.03, 0.11, -0.69], "base", UP, FORWARD), anchor("mod-side", "mod-mount", [-0.05, 0.11, -0.4], "base", [-1, 0, 0], UP)],
   },
 };
 
@@ -119,7 +120,7 @@ export function weaponChannels(part: WeaponPart): Channel[] {
   const charge: Record<string, string> = {
     "weapon.energy-rifle": "the energy cell on the +x side", "weapon.shotgun": "four shell lights on the +x side", "weapon.laser": "the strip along the body's +y side",
     "weapon.flamethrower": "the fuel gauge on the tank", "weapon.grapple-hook": "the ready light on the housing", "weapon.energy-blade": "the guard lights",
-    "weapon.rail-gun": "the charge filling the channel between the rails", "weapon.rocket-launcher": "the ready bar on the fire-control box",
+    "weapon.rail-gun": "the charge filling the channel between the rails", "weapon.rocket-launcher": "the ready bar on the +x side",
   };
   const fire: Record<string, string> = {
     "weapon.energy-rifle": "the muzzle ring", "weapon.shotgun": "the two muzzle rings", "weapon.laser": "the lens", "weapon.flamethrower": "the nozzle's pilot ring",
@@ -232,8 +233,8 @@ export const WEAPON_COMPOSITIONS: Record<string, { note: string; items: Item[] }
     ]),
   },
   "mini-tank": {
-    note: "The robot kit's mini-tank with this kit's rail gun on its turret hinge (with a long barrel) and a bazooka beside the plate on its nose, facing forward; the tracks stay placeholders until #634.",
-    items: robotBuild("mini-tank", [{ id: "rockets", key: "weapon.rocket-launcher", parent: "hull", mount: { face: "PosZ", u: 0, v: 2 } }], { "rail-gun": "mod.long-barrel" }),
+    note: "The robot kit's mini-tank with this kit's rail gun on its turret hinge (with a long barrel) and a bazooka lying along its deck beside the turret; the tracks stay placeholders until #634.",
+    items: robotBuild("mini-tank", [{ id: "rockets", key: "weapon.rocket-launcher", parent: "hull", mount: { face: "NegX", u: 0, v: 2 } }], { "rail-gun": "mod.long-barrel" }),
   },
 };
 
