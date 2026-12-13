@@ -15,7 +15,7 @@ const overlap = (a: { min: number[]; max: number[] }, b: { min: number[]; max: n
   [0, 1, 2].map((k) => Math.max(0, Math.min(a.max[k]!, b.max[k]!) - Math.max(a.min[k]!, b.min[k]!)));
 const isCm = (v: number) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6;
 /** Modules whose proxies are not one solid filling of their box: an opening, leaves lapping into jambs, a trigger, a mast. */
-const NOT_FILLED = new Set(["arena.doorway", "arena.door", "arena.jump-pad", "arena.hull-mast", "arena.assembly-arm", "arena.crane-head", "arena.bridge-canopy", "arena.station-energy", "arena.station-fuel", "arena.station-ammo"]);
+const NOT_FILLED = new Set(["arena.sign-sector-a", "arena.sign-sector-d", "arena.sign-logo", "arena.banner", "arena.doorway", "arena.door", "arena.jump-pad", "arena.hull-mast", "arena.assembly-arm", "arena.crane-head", "arena.bridge-canopy", "arena.station-energy", "arena.station-fuel", "arena.station-ammo"]);
 
 test("the module table matches the recipe's parts and placement boxes", async () => {
   const recipe = await readFile(new URL("../adapters/blender/shooter_arena.py", import.meta.url), "utf8");
@@ -104,7 +104,7 @@ test("the review compositions use every module and variant, meet without overlap
     }
     items.forEach((item, index) => {
       const own = worldProxies(items).filter((p) => p.item === index);
-      if (own.some((p) => p.min[1]! <= EPS)) return;
+      if (own.length === 0 || own.some((p) => p.min[1]! <= EPS)) return; // decor has no proxy to rest on
       const touches = own.some((p) => proxies.some((q) => {
         if (q.item === index) return false;
         const o = overlap(p, q);

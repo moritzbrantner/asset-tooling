@@ -23,11 +23,11 @@ Each key and cuboid is Shooter's catalog row (`crates/shooter-sim/src/robot.rs`,
 | `weapon.energy-rifle` | 1 × 1 × 2 | 524 / 220 / 72 | `fire` | a short pale receiver with a sight and a cyan energy cell, a long finned gunmetal shroud, a cyan muzzle ring |
 | `weapon.shotgun` | 1 × 1 × 2 | 568 / 268 / 96 | `fire` (kick, then pump) | a chunky gunmetal receiver with a hazard band, two stacked wide barrels, a ribbed pump, yellow shell lights |
 | `weapon.laser` | 1 × 1 × 2 | 848 / 424 / 84 | `beam` (loop) | a round finned body, a flared head with a red lens and three focusing prongs on a ring that turns while it fires |
-| `weapon.flamethrower` | 1 × 1 × 2 | 540 / 256 / 84 | `fire` (loop) | a pale body, an olive striped fuel tank with a gauge, a flared steel nozzle with an orange pilot ring |
+| `weapon.flamethrower` | 1 × 1 × 2 | 540 / 256 / 84 | `fire` (loop) | a white body, an teal striped fuel tank with a gauge, a flared steel nozzle with an orange pilot ring |
 | `weapon.grapple-hook` | 1 × 1 × 2 | 544 / 268 / 132 | `launch`, `retract` | a hazard-striped launch tube, a cable winch, the hook (a steel spike, a green band, three claws that open) |
 | `weapon.energy-blade` | 1 × 1 × 2 | 478 / 194 / 82 | `extend`, `retract`, `swing` | a gunmetal hilt with a grip and a pale guard, and a magenta plasma blade |
 | `weapon.rail-gun` | 1 × 2 × 2 | 712 / 304 / 96 | `charge`, `fire` | a pale capacitor block, two gunmetal rails with an open violet channel between them that fills as it charges |
-| `weapon.rocket-launcher` | 1 × 2 × 2 | 872 / 404 / 132 | `fire-a`, `fire-b`, `reload` | a gunmetal cradle with two olive tubes, a red warhead showing in each, orange ready lights |
+| `weapon.rocket-launcher` | 1 × 2 × 2 | 872 / 404 / 132 | `fire-a`, `fire-b`, `reload` | a gunmetal cradle with two teal tubes, a red warhead showing in each, orange ready lights |
 
 **Axes.** A weapon points out of its socket: its barrel, emitter, hook or blade runs along the part's +z (glTF +Y), its muzzle at the far end, and its up is the part's +y (glTF −Z). How a weapon is aimed on a robot is the build's choice of socket and orientation (Shooter's). Every level stays inside the weapon's cuboid at rest, so weapons on neighbouring sockets never clip. A stock barrel ends 9 to 10 cm short of the cuboid's top on the rifle, laser and rail gun, which leaves room for the long barrel.
 
