@@ -6,11 +6,13 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { readBlenderRecipeSource } from "../../../src/blender-recipe-source.js";
+import { buildKitPart, documentBounds } from "../../../src/kit-bundle.js";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   WOODLAND_BUSHES_DESCRIPTOR_ATTACHMENT, WOODLAND_BUSHES_RELEASE, WOODLAND_BUSH_IMPOSTOR, WOODLAND_BUSH_IMPOSTOR_DISTANCE, WOODLAND_BUSH_KINDS, WOODLAND_BUSH_LOD_DISTANCES,
-  WOODLAND_BUSH_PIECES, WOODLAND_BUSH_TRIANGLES, buildWoodlandBushes, createWoodlandBushSpec,
+  WOODLAND_BUSH_PIECES, WOODLAND_BUSH_TRIANGLES, buildWoodlandBushes, createWoodlandBushSpec, resolveWoodlandBushRecipe, validateWoodlandBushRecipe,
 } from "../../../scripts/build-woodland-bushes.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
@@ -23,8 +25,66 @@ test("the bush spec runs the packaged recipe for exactly one piece", () => {
   assert.equal(WOODLAND_BUSH_PIECES.length, WOODLAND_BUSH_KINDS.length * 2);
 });
 
+test("growth settings resolve stable seeds and reject malformed or out-of-range edits", () => {
+  const baseline = resolveWoodlandBushRecipe();
+  const edited = resolveWoodlandBushRecipe({ seedOffset: 19, spreadMultiplier: 1.24 });
+  assert.deepEqual(baseline.pieces[0], { key: "woodland-bushes.kit.hazel-1", seed: 5321, spreadMultiplier: 1 });
+  assert.deepEqual(edited.pieces, baseline.pieces.map(({ key, seed }) => ({ key, seed: seed + 19, spreadMultiplier: 1.24 })));
+  assert.deepEqual(validateWoodlandBushRecipe(JSON.parse(JSON.stringify(edited))), edited);
+  for (const settings of [null, [], { seedOffset: 10001 }, { seedOffset: 0.5 }, { seedOffset: null },
+    { spreadMultiplier: 1.36 }, { spreadMultiplier: Infinity }, { spreadMultiplier: null }, { colour: 1 }]) {
+    assert.throws(() => resolveWoodlandBushRecipe(settings));
+  }
+  assert.throws(() => validateWoodlandBushRecipe({ ...edited, pieces: edited.pieces.slice(1) }), /all twelve pieces/);
+  assert.throws(() => validateWoodlandBushRecipe({ ...edited, pieces: [...edited.pieces].reverse() }), /expected recipe piece/);
+  assert.throws(() => validateWoodlandBushRecipe({ ...edited, pieces: edited.pieces.map((piece) => ({ ...piece, seed: 99999 })) }), /seed must be an integer/);
+});
+
+test("Blender preserves the default and replays seed and spread as geometry edits", {
+  skip: process.env.BLENDER_TESTS === "1" && process.env.ASSET_TOOLING_BLENDER ? false : "set BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER",
+  timeout: 240_000,
+}, async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "woodland-bush-growth-"));
+  try {
+    const source = await readBlenderRecipeSource("woodland_bushes.py");
+    const bush = await readBlenderRecipeSource("nature_bush.py");
+    async function buildPiece(directory: string, growth?: { seed: number; spreadMultiplier: number }) {
+      return buildKitPart(root, {
+        workspace: path.join(root, directory),
+        files: { "woodland_bushes.py": source.bytes, "nature_bush.py": bush.bytes },
+        spec: createWoodlandBushSpec({ kind: "hazel", variant: 1, scriptSha256: source.sha256, bushSha256: bush.sha256,
+          blenderVersion: source.blenderVersion, ...(growth ? { growth } : {}) }),
+      });
+    }
+    const baseline = await buildPiece("baseline");
+    const defaultRecipe = resolveWoodlandBushRecipe();
+    const resolvedDefault = await buildPiece("resolved-default", defaultRecipe.pieces[0]);
+    const reseeded = await buildPiece("reseeded", resolveWoodlandBushRecipe({ seedOffset: 19 }).pieces[0]);
+    const editedRecipe = resolveWoodlandBushRecipe({ seedOffset: 19, spreadMultiplier: 1.24 });
+    const edited = await buildPiece("edited", editedRecipe.pieces[0]);
+    const replayRecipe = validateWoodlandBushRecipe(JSON.parse(JSON.stringify(editedRecipe)));
+    const replay = await buildPiece("replay", replayRecipe.pieces[0]);
+    assert.equal(baseline.asset.sha256, resolvedDefault.asset.sha256);
+    assert.notEqual(baseline.asset.sha256, reseeded.asset.sha256);
+    assert.notEqual(reseeded.asset.sha256, edited.asset.sha256);
+    assert.equal(edited.asset.sha256, replay.asset.sha256);
+
+    function dimensions(part: typeof baseline) {
+      const { min, max } = documentBounds(part.document);
+      return max.map((value, axis) => value - min[axis]!);
+    }
+    const unedited = dimensions(reseeded);
+    const wider = dimensions(edited);
+    for (const axis of [0, 2]) assert.ok(Math.abs(wider[axis]! / unedited[axis]! - 1.24) < 1e-4);
+    assert.ok(Math.abs(wider[1]! - unedited[1]!) < 1e-4);
+    assert.ok(Math.abs(wider[1]! - 1.7) < 1e-4);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("the recipe builds a verified kit on one atlas within its limits", {
-  skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 1_800_000,
+  skip: process.env.BLENDER_TESTS === "1" && process.env.ASSET_TOOLING_BLENDER ? false : "set BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER", timeout: 1_800_000,
 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "woodland-bushes-"));
   try {

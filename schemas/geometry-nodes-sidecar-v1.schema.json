@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/moritzbrantner/asset-tooling/schemas/geometry-nodes-sidecar-v1.schema.json",
+  "title": "Geometry Nodes geometry sidecar",
+  "description": "The JSON file beside a Geometry Nodes step's GLB (asset-tooling#1101, docs/geometry-nodes.md#the-sidecar). It pins its GLB, summarises the GLB's mesh and instances, and carries the geometry's point cloud and curves as point clouds and curves: points, per-curve point ranges, curve types, cyclic flags, resolutions and every named attribute. Positions and Bezier handles are in glTF's frame (+Y up, metres; Blender's (x, y, z) is (x, z, -y)); other attributes are Blender's values verbatim. Attribute `data` is flat: element after element, each with the type's component count. parseGeometrySidecar (src/geometry-nodes.ts) checks this shape and the topology (offsets rise strictly from 0 to pointCount; every array has its element count).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "socket", "frame", "glb", "mesh", "instances", "pointCloud", "curves"],
+  "properties": {
+    "schema": { "const": "geometry-nodes-sidecar-v1" },
+    "socket": { "type": "string", "minLength": 1, "description": "The output socket that produced this geometry." },
+    "frame": { "const": "gltf" },
+    "glb": { "$ref": "#/$defs/fingerprint", "description": "The GLB this sidecar belongs to." },
+    "mesh": {
+      "description": "The GLB's mesh, or null when the geometry has none.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["points", "faces", "triangles", "materials", "uvMaps", "attributes"],
+          "properties": {
+            "points": { "$ref": "#/$defs/count" },
+            "faces": { "$ref": "#/$defs/count" },
+            "triangles": { "$ref": "#/$defs/count" },
+            "materials": { "type": "array", "items": { "type": ["string", "null"] }, "description": "Material slots in order; null for an empty slot." },
+            "uvMaps": { "type": "array", "items": { "type": "string" }, "description": "UV map names; the first is TEXCOORD_0." },
+            "attributes": { "type": "array", "items": { "$ref": "#/$defs/glbAttribute" } }
+          }
+        }
+      ]
+    },
+    "instances": {
+      "description": "The GLB's EXT_mesh_gpu_instancing instances, or null.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["count", "references", "attributes"],
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "references": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["reference", "count"],
+                "properties": { "reference": { "$ref": "#/$defs/count" }, "count": { "$ref": "#/$defs/count" } }
+              }
+            },
+            "attributes": { "type": "array", "items": { "$ref": "#/$defs/glbAttribute" } }
+          }
+        }
+      ]
+    },
+    "pointCloud": {
+      "description": "The point cloud, or null.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["count", "positions", "attributes"],
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "positions": { "type": "array", "items": { "type": "number" }, "description": "x, y, z per point." },
+            "attributes": { "type": "array", "items": { "$ref": "#/$defs/attribute" } }
+          }
+        }
+      ]
+    },
+    "curves": {
+      "description": "The curves, or null.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["count", "pointCount", "offsets", "types", "cyclic", "resolution", "positions", "pointAttributes", "curveAttributes"],
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "pointCount": { "$ref": "#/$defs/count" },
+            "offsets": { "type": "array", "items": { "$ref": "#/$defs/count" }, "description": "count + 1 entries: curve i owns points offsets[i] to offsets[i + 1] - 1." },
+            "types": { "type": "array", "items": { "enum": ["CATMULL_ROM", "POLY", "BEZIER", "NURBS"] } },
+            "cyclic": { "type": "array", "items": { "type": "boolean" } },
+            "resolution": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+            "positions": { "type": "array", "items": { "type": "number" } },
+            "pointAttributes": { "type": "array", "items": { "$ref": "#/$defs/attribute" }, "description": "Including radius, tilt, handle_left/right (glTF frame), handle types and NURBS weights when present." },
+            "curveAttributes": { "type": "array", "items": { "$ref": "#/$defs/attribute" }, "description": "Including normal_mode, nurbs_order and knots_mode when present." }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "fingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "byteLength"],
+      "properties": { "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "byteLength": { "$ref": "#/$defs/count" } }
+    },
+    "attributeType": { "enum": ["FLOAT", "INT", "INT8", "BOOLEAN", "FLOAT2", "INT16_2D", "INT32_2D", "FLOAT_VECTOR", "FLOAT_COLOR", "BYTE_COLOR", "QUATERNION", "FLOAT4X4"] },
+    "glbAttribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "semantic", "domain", "type"],
+      "description": "A named attribute the GLB carries as the custom attribute `semantic` (`_` + name): 32-bit integers as their unsigned bit pattern (UNSIGNED_INT), every other type as float32.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "semantic": { "type": "string", "pattern": "^_" },
+        "domain": { "enum": ["POINT", "FACE", "CORNER", "INSTANCE"] },
+        "type": { "$ref": "#/$defs/attributeType" }
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "domain", "type", "data"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "domain": { "enum": ["POINT", "CURVE"] },
+        "type": { "$ref": "#/$defs/attributeType" },
+        "data": { "type": "array", "items": { "type": ["number", "boolean"] } }
+      }
+    }
+  }
+}

@@ -107,6 +107,14 @@ test("a helper a recipe loads at runtime selects every kit that loads it", () =>
   expect(blenderTests(["adapters/blender/kit_common.py"])["outpost-kit"]).toBeDefined();
 });
 
+test("a module in a directory a test names selects that test, not every suite", () => {
+  // src/geometry-nodes.ts names the Geometry Nodes library directory and lists its family modules at runtime.
+  for (const file of ["adapters/blender/geometry_nodes/starter.py", "adapters/blender/geometry_nodes/core.py"]) {
+    expect(blenderTests([file]).recipes).toEqual(expect.arrayContaining(["test/blender/recipes/geometry-nodes.test.ts"]));
+    expect(blenderTests([file]).crag).toBeUndefined();
+  }
+});
+
 test("a Blender adapter no test reaches, or the Blender runtime, runs every suite", () => {
   for (const file of ["adapters/blender/script_runner.py", "adapters/blender/release.json"]) {
     expect(Object.keys(blenderTests([file]))).toEqual(BLENDER_SUITES.map(({ suite }) => suite));

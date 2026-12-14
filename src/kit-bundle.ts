@@ -136,11 +136,11 @@ export type KitPart = { asset: AssetRef; document: Document; observations: Json 
 export async function buildKitPart(root: string, { workspace, spec, files, use = "imported", allowedValidatorWarnings = [] }: {
   workspace: string; spec: ReturnType<typeof blenderScriptSpec>; files: Record<string, Uint8Array>; use?: "imported" | "source";
   allowedValidatorWarnings?: string[];
-}): Promise<KitPart> {
-  const { glb, observations } = await runBlenderRecipe(root, { workspace, spec, files });
+}) {
+  const { glb, observations, generation } = await runBlenderRecipe(root, { workspace, spec, files });
   const imported = single(await executeGltfProductionImportOperation(root, { inputs: { source: glb }, parameters: { policy: { allowedValidatorWarnings } } }));
   const asset = use === "imported" ? imported : glb;
-  return { asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))), observations };
+  return { asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))), observations, generation };
 }
 
 /**
@@ -200,6 +200,16 @@ export function takeKitTextureMode(argv: string[]): KitTextureMode {
   return mode;
 }
 
+/** Removes a single optional authoring recipe flag before parsing the common kit arguments. */
+export function takeKitRecipePath(argv: string[], flag = "--recipe"): string | undefined {
+  const at = argv.indexOf(flag, 2);
+  if (at < 0) return undefined;
+  const file = argv[at + 1];
+  if (!file || file.startsWith("--") || argv.includes(flag, at + 2)) throw new Error(`expected one ${flag} <JSON>`);
+  argv.splice(at, 2);
+  return file;
+}
+
 /**
  * The power-of-two size an image of `width` x `height` is encoded at in the selected mode. With `encoding`, both
  * edges are then halved until the longest fits that encoding's cap (`ktx2MaxEdge`, src/ktx2-encodings.ts).
@@ -220,18 +230,21 @@ export function kitTextureTarget(width: number, height: number, encoding?: Textu
  * with `descriptorFile`, `descriptor.json`) next to the tar, and print the bundle, tar and export ref plus `summary`.
  */
 export async function runKitCli<R extends KitBuildResult>(script: string, label: string, build: (options: { outDir: string; log: (line: string) => void }) => Promise<R>,
-  { descriptorFile = false, summary = () => ({}) }: { descriptorFile?: boolean; summary?: (result: R) => Json } = {}) {
+  { descriptorFile = false, recipe = false, extraUsage = "", summary = () => ({}) }: {
+    descriptorFile?: boolean; recipe?: boolean; extraUsage?: string; summary?: (result: R) => Json | Promise<Json>;
+  } = {}) {
   const textures = takeKitTextureMode(process.argv);
   const args = process.argv.slice(2);
   if (args.length !== 2 || args[0] !== "--out") {
-    console.error(`Usage: ASSET_TOOLING_BLENDER=<blender> bun ${script} [--textures full|half] --out <directory>`);
+    console.error(`Usage: ASSET_TOOLING_BLENDER=<blender> bun ${script} [--textures full|half] --out <directory>${recipe ? " [--recipe <JSON>]" : ""}${extraUsage}`);
     process.exit(2);
   }
   try {
     const result = await build({ outDir: args[1]!, log: (line) => console.error(`[${label}] ${line}`) });
     await writeFile(path.join(path.resolve(args[1]!), "lineage.json"), `${JSON.stringify({ ...result.lineage, ...(textures === "full" ? {} : { textures }) }, null, 2)}\n`);
     if (descriptorFile) await writeFile(path.join(path.resolve(args[1]!), "descriptor.json"), `${JSON.stringify(result.descriptor, null, 2)}\n`);
-    console.log(JSON.stringify({ bundle: result.bundleDir, tar: result.tar, tarSha256: result.tarSha256, tarByteLength: result.tarByteLength, exportRef: result.exportRef, ...summary(result) }, null, 2));
+    const details = await summary(result);
+    console.log(JSON.stringify({ bundle: result.bundleDir, tar: result.tar, tarSha256: result.tarSha256, tarByteLength: result.tarByteLength, exportRef: result.exportRef, ...details }, null, 2));
   } catch (error) {
     console.error(error instanceof Error ? error.stack ?? error.message : String(error));
     process.exit(1);

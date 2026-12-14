@@ -599,13 +599,14 @@ def build_plate(buf, spec, share, rng):
         rims_[face_sign] = grid[-1]
         for k in range(sectors):
             k2 = (k + 1) % sectors
+            # ``k`` runs counter-clockwise about +X, so this order faces +X: reversed on the -X face.
             tri = [centre, grid[0][k], grid[0][k2]]
-            if face_sign > 0:
+            if face_sign < 0:
                 tri = tri[::-1]
             buf.face(tri, [uv(buf.verts[i]) for i in tri])
             for b in range(bands - 1):
                 quad = [grid[b][k], grid[b + 1][k], grid[b + 1][k2], grid[b][k2]]
-                if face_sign > 0:
+                if face_sign < 0:
                     quad = quad[::-1]
                 buf.face(quad, [uv(buf.verts[i]) for i in quad])
     # The rim joins the two faces; the earth there is torn and ragged. The soil cell tiles across, so the rim runs
