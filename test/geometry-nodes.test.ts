@@ -9,8 +9,8 @@ import { readFile } from "node:fs/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing } from "@gltf-transform/extensions";
 import {
-  checkGeometryInputKind, checkGeometryOutputKind, GEOMETRY_KINDS, geometryInputContent, geometryKindAccepts, geometryNodesCacheKey,
-  geometryNodesIdentity, normalizeGeometryNodeValues, parseGeometryNodesRequest, parseGeometrySidecar, serializeGeometrySidecar,
+  checkGeometryInputKind, checkGeometryOutputKind, GEOMETRY_KINDS, geometryInputContent, geometryKindAccepts, geometryNodeDigests,
+  geometryNodeFamilies, geometryNodesCacheKey, geometryNodesIdentity, geometryNodesSources, normalizeGeometryNodeValues, parseGeometryNodesRequest, parseGeometrySidecar, serializeGeometrySidecar,
   type GeometryKind, type GeometryNodeGroup, type GeometryNodeSocket, type GeometryNodesIdentity, type GeometrySidecar,
 } from "../src/geometry-nodes.ts";
 import { validateJsonSchema } from "./json-schema-subset.ts";
@@ -24,6 +24,9 @@ function socket(name: string, type: string, extra: Partial<GeometryNodeSocket> =
     default: null, min: null, max: null, subtype: null, supported: true, ...extra,
   };
 }
+
+/** Where a listed group comes from (asset-tooling#1122): a starter family group. */
+const member = { family: "starter", role: "group" as const, digest: "0".repeat(64) };
 
 /** The interface Blender reports for the library's Curve to Mesh (test/blender/recipes/geometry-nodes.test.ts checks it). */
 const curveToMesh: GeometryNodeGroup = {
@@ -41,6 +44,9 @@ const curveToMesh: GeometryNodeGroup = {
   outputs: [socket("Mesh", "GEOMETRY")],
   supported: true,
   diagnostics: [],
+  family: "starter",
+  role: "group",
+  digest: "0".repeat(64),
 };
 
 test("a request's shape is checked before Blender runs", () => {
@@ -113,23 +119,29 @@ test("a group with an unsupported socket is rejected with a diagnostic naming th
   // What the runner lists for a group with a material input: unsupported, with its diagnostic.
   const listed: GeometryNodeGroup = {
     name: "Paint", description: "", supported: false, diagnostics: ["Paint: input socket 'Finish' has unsupported type MATERIAL"],
-    inputs: [socket("Mesh", "GEOMETRY"), socket("Finish", "MATERIAL", { supported: false })], outputs: [socket("Mesh", "GEOMETRY")],
+    inputs: [socket("Mesh", "GEOMETRY"), socket("Finish", "MATERIAL", { supported: false })], outputs: [socket("Mesh", "GEOMETRY")], ...member,
   };
   assert.throws(() => normalizeGeometryNodeValues(listed, request), /the group 'Paint' cannot run: Paint: input socket 'Finish' has unsupported type MATERIAL/);
+  // A building block (asset-tooling#1122) is listed unsupported with its reason and never runs as a step.
+  const block: GeometryNodeGroup = {
+    name: "Seeded Value", description: "", supported: false, diagnostics: ["Seeded Value: a building block used inside other groups; it does not run as a step"],
+    inputs: [socket("Seed", "INT", { supported: false })], outputs: [socket("Value", "FLOAT", { supported: false })], family: "core", role: "block", digest: "0".repeat(64),
+  };
+  assert.throws(() => normalizeGeometryNodeValues(block, { schemaVersion: 1, group: "Seeded Value" }), /cannot run: Seeded Value: a building block/);
   // Even a listing that claims support is checked socket by socket, so an unsupported socket is never dropped.
   for (const [inputs, outputs, name, type] of [
     [[socket("Mesh", "GEOMETRY"), socket("Finish", "MATERIAL")], [socket("Mesh", "GEOMETRY")], "Finish", "MATERIAL"],
     [[socket("Mesh", "GEOMETRY"), socket("Turn", "ROTATION")], [socket("Mesh", "GEOMETRY")], "Turn", "ROTATION"],
     [[socket("Mesh", "GEOMETRY")], [socket("Mesh", "GEOMETRY"), socket("Area", "FLOAT", { supported: false })], "Area", "FLOAT"],
   ] as const) {
-    const group: GeometryNodeGroup = { name: "Paint", description: "", supported: true, diagnostics: [], inputs: [...inputs], outputs: [...outputs] };
+    const group: GeometryNodeGroup = { name: "Paint", description: "", supported: true, diagnostics: [], inputs: [...inputs], outputs: [...outputs], ...member };
     assert.throws(() => normalizeGeometryNodeValues(group, request), new RegExp(`socket '${name}' has unsupported type ${type}`));
   }
   // A geometry socket without a reviewed kind (a listing from before asset-tooling#1106, or a tampered one) cannot run.
   for (const kind of [null, "volume"]) {
     const group: GeometryNodeGroup = {
       name: "Paint", description: "", supported: true, diagnostics: [],
-      inputs: [socket("Mesh", "GEOMETRY", { geometryKind: kind as GeometryKind })], outputs: [socket("Mesh", "GEOMETRY")],
+      inputs: [socket("Mesh", "GEOMETRY", { geometryKind: kind as GeometryKind })], outputs: [socket("Mesh", "GEOMETRY")], ...member,
     };
     assert.throws(() => normalizeGeometryNodeValues(group, request), /the group 'Paint' cannot run: geometry socket 'Mesh' declares no geometry kind/);
   }
@@ -238,7 +250,7 @@ test("port typing: which output kinds may feed which input kinds", () => {
 
 const digest = (character: string) => character.repeat(64);
 const baseIdentity: Omit<GeometryNodesIdentity, "schema"> = {
-  library: { id: "asset-tooling.geometry-nodes", version: 1, sha256: digest("a") },
+  library: { id: "asset-tooling.geometry-nodes", version: 1, family: "starter", sha256: digest("a") },
   runner: { sha256: digest("b") },
   interchange: { sha256: digest("c") },
   group: "Curve to Mesh",
@@ -258,6 +270,7 @@ test("the cache key changes with every identity component and only with them", (
   const variants: Record<string, Omit<GeometryNodesIdentity, "schema">> = {
     "library digest": { ...baseIdentity, library: { ...baseIdentity.library, sha256: digest("f") } },
     "library version": { ...baseIdentity, library: { ...baseIdentity.library, version: 2 } },
+    "group family": { ...baseIdentity, library: { ...baseIdentity.library, family: "rocks" } },
     "runner digest": { ...baseIdentity, runner: { sha256: digest("f") } },
     "interchange digest": { ...baseIdentity, interchange: { sha256: digest("f") } },
     "group name": { ...baseIdentity, group: "Boolean Cut" },
@@ -279,6 +292,32 @@ test("the cache key changes with every identity component and only with them", (
   }
   assert.throws(() => key({ ...baseIdentity, blenderVersion: "5.3" }), /exact MAJOR.MINOR.PATCH/);
   assert.throws(() => key({ ...baseIdentity, library: { ...baseIdentity.library, sha256: "abc" } }), /must be SHA-256/);
+});
+
+test("a group's digest covers the core and its own family, not the other families (asset-tooling#1122)", async () => {
+  const families = { starter: digest("1"), rocks: digest("2"), trees: digest("3") };
+  const base = geometryNodeDigests(digest("0"), families);
+  const treesEdited = geometryNodeDigests(digest("0"), { ...families, trees: digest("4") });
+  assert.equal(treesEdited.families.starter, base.families.starter, "editing the trees keeps the starter groups' identity");
+  assert.equal(treesEdited.families.rocks, base.families.rocks, "and the rocks'");
+  assert.equal(treesEdited.core, base.core, "and the building blocks'");
+  assert.notEqual(treesEdited.families.trees, base.families.trees);
+  assert.notEqual(treesEdited.library, base.library, "the whole library's digest moves");
+  const coreEdited = geometryNodeDigests(digest("5"), families);
+  for (const name of [...Object.keys(families)] as Array<keyof typeof families>) {
+    assert.notEqual(coreEdited.families[name], base.families[name], `editing the core moves ${name}`);
+  }
+  assert.notEqual(coreEdited.core, base.core);
+  assert.equal(geometryNodeDigests(digest("0"), { trees: digest("3"), rocks: digest("2"), starter: digest("1") }).library, base.library,
+    "family order does not matter");
+  assert.equal(new Set([base.core, ...Object.values(base.families)]).size, 4, "every family has its own digest");
+  assert.throws(() => geometryNodeDigests("abc", families), /must be SHA-256/);
+  // The checkout's library: its families by file stem, the core excluded.
+  const sources = await geometryNodesSources();
+  assert.deepEqual(await geometryNodeFamilies(), Object.keys(sources.families));
+  assert.ok(Object.keys(sources.families).includes("starter"));
+  assert.deepEqual(sources.digests, geometryNodeDigests(sources.core.sha256,
+    Object.fromEntries(Object.entries(sources.families).map(([name, module]) => [name, module.sha256]))));
 });
 
 /** A sidecar with every part: a mesh and instances summarised, a point cloud and three curves of different types. */

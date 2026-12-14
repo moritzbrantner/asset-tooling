@@ -19,10 +19,11 @@ import { validateBytes } from "gltf-validator";
 import { configuredBlenderVersion } from "../../../src/blender-recipe-source.ts";
 import { installWarmBlender, WarmBlender, withBlenderSteps, type BlenderStep } from "../../../src/blender-warm.ts";
 import {
-  GEOMETRY_NODES_LIBRARY_PATH, listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, serializeGeometrySidecar,
+  GEOMETRY_NODES_LIBRARY_PATH, GEOMETRY_NODES_RUNNER_PATH, geometryNodesSources, listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, serializeGeometrySidecar,
   type GeometryNodesRequest, type GeometryNodesRunResult, type GeometrySidecar,
 } from "../../../src/geometry-nodes.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
+import { seeded } from "../../../src/seeded.ts";
 import { validateJsonSchema } from "../../json-schema-subset.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -254,8 +255,8 @@ function vertices(document: Document): Vec3[] {
 
 test("the library lists its groups with the interfaces Blender reads from them", { skip, timeout: TIMEOUT }, async () => {
   const listing = await listGeometryNodeGroups({ cacheDirectory: await cacheDir() });
-  const librarySource = await readFile(path.join(ROOT, GEOMETRY_NODES_LIBRARY_PATH));
-  assert.deepEqual(listing.library, { id: "asset-tooling.geometry-nodes", version: 1, path: GEOMETRY_NODES_LIBRARY_PATH, sha256: sha256Bytes(librarySource) });
+  const { digests } = await geometryNodesSources();
+  assert.deepEqual(listing.library, { id: "asset-tooling.geometry-nodes", version: 1, path: GEOMETRY_NODES_LIBRARY_PATH, sha256: digests.library });
   assert.equal(listing.blenderVersion, await configuredBlenderVersion());
   const shape = (sockets: typeof listing.groups[number]["inputs"]) => sockets.map(({ name, type, geometryKind, default: value, min, max, subtype }) =>
     type === "GEOMETRY" ? [name, type, geometryKind] : [name, type, geometryKind, value, min, max, subtype]);
@@ -290,8 +291,16 @@ test("the library lists its groups with the interfaces Blender reads from them",
       outputs: [["Instances", "GEOMETRY", "instances"], ["Mesh", "GEOMETRY", "mesh"]],
     },
   };
-  assert.deepEqual(listing.groups.map((group) => group.name), Object.keys(expected));
-  for (const group of listing.groups) {
+  // The core's building blocks come first, listed as blocks that never run (asset-tooling#1122).
+  const blocks = listing.groups.filter((group) => group.role === "block");
+  assert.deepEqual(blocks.map((block) => [block.name, block.family, block.supported, block.digest]), [["Seeded Value", "core", false, digests.core]]);
+  assert.deepEqual(blocks[0]!.diagnostics, ["Seeded Value: a building block used inside other groups; it does not run as a step"]);
+  assert.deepEqual(blocks[0]!.inputs.map((socket) => socket.name), ["Seed", "Slot", "Index", "Min", "Max"]);
+  await assert.rejects(run({ group: "Seeded Value" }), /a building block used inside other groups/);
+  const starter = listing.groups.filter((group) => group.family === "starter");
+  assert.ok(starter.every((group) => group.role === "group" && group.digest === digests.families.starter), "every starter group has the starter family's digest");
+  assert.deepEqual(starter.map((group) => group.name), Object.keys(expected));
+  for (const group of starter) {
     assert.equal(group.supported, true, `${group.name}: ${group.diagnostics.join("; ")}`);
     assert.deepEqual(group.diagnostics, []);
     assert.ok(group.description.length > 40, `${group.name} describes itself`);
@@ -303,6 +312,28 @@ test("the library lists its groups with the interfaces Blender reads from them",
     assert.ok(group.inputs.every((socket) => socket.geometryKind !== "instances"), "inputs never declare instances");
   }
   assert.equal(await listGeometryNodeGroups({ cacheDirectory: await cacheDir() }), listing, "listed once per library digest and Blender");
+});
+
+test("Seeded Value draws the seed function's numbers bit for bit, and no library tree uses Random Value", { skip, timeout: TIMEOUT }, async () => {
+  const directory = await mkdtemp(path.join(await work(), "seeded-"));
+  // [seed, slot, min, max, count]: plain, negative and extreme seeds and slots, a narrow and a negative range.
+  const cases: Array<[number, number, number, number, number]> = [
+    [0, 0, 0, 1, 64], [5404, 3, -0.12, 0.42, 256], [-1, 7, 0, 6.2831855, 64], [2147483647, -2147483648, 8, 12.999, 32], [123, 4, -1, 1, 1000],
+  ];
+  await writeFile(path.join(directory, "cases.json"), JSON.stringify(cases));
+  const result = Bun.spawnSync([process.env.ASSET_TOOLING_BLENDER!, "--background", "--factory-startup", "--python-exit-code", "1", "--python",
+    path.join(ROOT, "test/blender/recipes/geometry_nodes_seeded.py"), "--", path.join(ROOT, GEOMETRY_NODES_LIBRARY_PATH), directory,
+    path.join(directory, "cases.json")], { stdout: "pipe", stderr: "pipe" });
+  assert.equal(result.exitCode, 0, result.stderr.toString().slice(-3000));
+  const report = JSON.parse(await readFile(path.join(directory, "result.json"), "utf8")) as {
+    randomValueNodes: string[]; values: Array<{ case: number[]; indexed: number[]; constant: number[] }>;
+  };
+  assert.deepEqual(report.randomValueNodes, [], "every library number comes from Seeded Value (Decision 5.1.i1121)");
+  for (const { case: [seed, slot, low, high], indexed, constant } of report.values) {
+    const port = indexed.map((_, index) => seeded(seed!, slot!, index, low, high));
+    assert.deepEqual(indexed, port, `seed ${seed}, slot ${slot}: Blender and src/seeded.ts agree`);
+    assert.deepEqual(constant, [seeded(seed!, slot!, 7, low, high)], "a linked constant Index replaces the element's index");
+  }
 });
 
 // --- Scatter on Surface ----------------------------------------------------------------------------------------
@@ -714,7 +745,7 @@ function codec(mode: string, directory: string, ...inputs: string[]) {
   const blender = process.env.ASSET_TOOLING_BLENDER!;
   const script = path.join(ROOT, "test/blender/recipes/geometry_nodes_codec.py");
   const result = Bun.spawnSync([blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", script, "--",
-    path.dirname(path.join(ROOT, GEOMETRY_NODES_LIBRARY_PATH)), mode, directory, ...inputs], { stdout: "pipe", stderr: "pipe" });
+    path.dirname(path.join(ROOT, GEOMETRY_NODES_RUNNER_PATH)), mode, directory, ...inputs], { stdout: "pipe", stderr: "pipe" });
   if (result.exitCode !== 0) throw new Error(`codec ${mode} failed: ${result.stderr.toString().slice(-3000)}`);
   return readFile(path.join(directory, "result.json"), "utf8").then(JSON.parse);
 }
@@ -865,9 +896,11 @@ test("the same request replays byte for byte, an unchanged request reuses the ca
   assert.deepEqual(await files(again), await files(first));
 
   const receipt = JSON.parse(await readFile(first.receipt.path, "utf8"));
-  const librarySha = sha256Bytes(await readFile(path.join(ROOT, GEOMETRY_NODES_LIBRARY_PATH)));
+  const { digests } = await geometryNodesSources();
   assert.equal(receipt.cacheKey, first.cacheKey);
-  assert.equal(receipt.identity.library.sha256, librarySha, "the receipt names the library digest");
+  assert.equal(receipt.identity.schema, "geometry-nodes-run-v2");
+  assert.deepEqual([receipt.identity.library.family, receipt.identity.library.sha256], ["starter", digests.families.starter],
+    "the receipt names the group's family and its digest (the core and the starter module), not the whole library's");
   assert.equal(receipt.identity.group, "Curve to Mesh");
   assert.deepEqual(receipt.identity.values, { Radius: 0.15, Resolution: 7, "Fill Caps": false }, "and every input value");
   assert.deepEqual(receipt.identity.geometry.Curve.glb, { sha256: sha256Bytes(await readFile(path.join(await work(), line.glb))), byteLength: (await stat(path.join(await work(), line.glb))).size });
@@ -940,7 +973,8 @@ test("the CLI runs one request file and lists the library", { skip, timeout: TIM
 
   const listed = cli("list", "--cache-dir", await cacheDir());
   assert.equal(listed.code, 0, listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout).groups.map((g: { name: string }) => g.name), ["Scatter on Surface", "Curve to Mesh", "Boolean Cut", "Spiral", "Points to Curve", "Instance on Points"]);
+  assert.deepEqual(JSON.parse(listed.stdout).groups.filter((g: { family: string }) => g.family === "starter").map((g: { name: string }) => g.name),
+    ["Scatter on Surface", "Curve to Mesh", "Boolean Cut", "Spiral", "Points to Curve", "Instance on Points"]);
 
   await writeFile(requestFile, JSON.stringify({ schemaVersion: 1, group: "Curve to Mesh", values: { Radius: -1 } }));
   const refused = cli("run", requestFile, "--out", path.join(directory, "refused"));

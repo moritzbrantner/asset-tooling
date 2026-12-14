@@ -1,7 +1,9 @@
 // Geometry Nodes groups as pinned, replayable producer steps (Decision 5.1.i1101, asset-tooling#1101,
-// docs/geometry-nodes.md). The reviewed library is adapters/blender/geometry_nodes_library.py, the only source of
-// groups. `listGeometryNodeGroups` reads every group's interface from Blender; `runGeometryNodeGroup` runs one group
-// with input values and input geometry and writes each output's GLB and sidecar with a receipt.
+// docs/geometry-nodes.md). The reviewed library is adapters/blender/geometry_nodes/, the only source of groups: its
+// core (helpers and building blocks) and one module per family (Decision 5.1.i1122, asset-tooling#1122). A group's
+// identity is the digest of the core and its own family, so editing one family leaves the others' cached runs valid.
+// `listGeometryNodeGroups` reads every group's interface from Blender; `runGeometryNodeGroup` runs one group with input
+// values and input geometry and writes each output's GLB and sidecar with a receipt.
 //
 // Both run adapters/blender/geometry_nodes.py through external.blender.script@1 and `generateAsset`, so they get the
 // existing pinned-Blender check (the declared `blenderVersion` must be the configured Blender's, Decision 5.1.8), the
@@ -10,7 +12,7 @@
 // values, input geometry digests, Blender version, runner and interchange digests) is the cache key the receipt names.
 import os from "node:os";
 import path from "node:path";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { blenderScriptSpec, type BlenderSpecInput } from "./blender-script-spec.js";
 import { blenderExecutable } from "./blender-script-backend.js";
@@ -30,12 +32,21 @@ const { generateAsset, GENERATION_CACHE_DIRECTORY_ENV }: {
 } = await import(new URL("./core.js", import.meta.url).href);
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-/** The reviewed library, the only source of groups (Decision 5.1.i1101). */
-export const GEOMETRY_NODES_LIBRARY_PATH = "adapters/blender/geometry_nodes_library.py";
+/**
+ * The reviewed library, the only source of groups (Decision 5.1.i1101): a directory holding `core.py` and one module
+ * per family (Decision 5.1.i1122). Every `.py` there but `core.py` is a family, named by its file's stem.
+ */
+export const GEOMETRY_NODES_LIBRARY_PATH = "adapters/blender/geometry_nodes";
+export const GEOMETRY_NODES_CORE_FILE = "core.py";
+/** Writes the library as a .blend to inspect (scripts/geometry-nodes.ts library --blend). */
+export const GEOMETRY_NODES_BLEND_SCRIPT_PATH = "adapters/blender/geometry_nodes_blend.py";
 export const GEOMETRY_NODES_RUNNER_PATH = "adapters/blender/geometry_nodes.py";
 export const GEOMETRY_NODES_INTERCHANGE_PATH = "adapters/blender/geometry_nodes_interchange.py";
 export const GEOMETRY_NODES_LISTING_SCHEMA = "geometry-nodes-library-v1";
-export const GEOMETRY_NODES_RUN_SCHEMA = "geometry-nodes-run-v1";
+/** v2: the identity names the group's family, and its library digest is the group's own (asset-tooling#1122). */
+export const GEOMETRY_NODES_RUN_SCHEMA = "geometry-nodes-run-v2";
+/** A group of the core's building blocks: they run only inside other groups. */
+export const GEOMETRY_NODES_CORE_FAMILY = "core";
 export const GEOMETRY_NODES_RECEIPT_SCHEMA = "geometry-nodes-receipt-v1";
 export const GEOMETRY_NODES_BUNDLE_SCHEMA = "geometry-nodes-run-bundle-v1";
 /** The sidecar every output is written in: v2 adds each curve's evaluated polyline (asset-tooling#1106). */
@@ -87,13 +98,20 @@ export interface GeometryNodeGroup {
   description: string;
   inputs: GeometryNodeSocket[];
   outputs: GeometryNodeSocket[];
-  /** False when any socket is unsupported; `diagnostics` then names each one and the group cannot run. */
+  /** False when any socket is unsupported, and for every block; `diagnostics` then names why and it cannot run. */
   supported: boolean;
   diagnostics: string[];
+  /** The library module that builds it: a family's name, or `core` for a building block (asset-tooling#1122). */
+  family: string;
+  /** `group`: a step for the palette; `block`: a building block used inside groups, never run (Studio may hide it). */
+  role: "group" | "block";
+  /** Its identity: the SHA-256 over the core's and its own family module's digests. Runs and cache keys use it. */
+  digest: string;
 }
 
 export interface GeometryNodeLibraryListing {
   schema: typeof GEOMETRY_NODES_LISTING_SCHEMA;
+  /** `sha256` is the whole library's digest (the core and every family); each group carries its own `digest`. */
   library: { id: string; version: number; path: string; sha256: string };
   blenderVersion: string;
   groups: GeometryNodeGroup[];
@@ -131,7 +149,8 @@ export interface GeometryNodesRunOptions extends GeometryNodesOptions {
 /** The request's identity: what the cache key hashes and the receipt records. */
 export interface GeometryNodesIdentity {
   schema: typeof GEOMETRY_NODES_RUN_SCHEMA;
-  library: { id: string; version: number; sha256: string };
+  /** `sha256` is the group's digest (its family's and the core's), not the whole library's. */
+  library: { id: string; version: number; family: string; sha256: string };
   runner: { sha256: string };
   interchange: { sha256: string };
   group: string;
@@ -612,12 +631,60 @@ async function source(relative: string): Promise<Source> {
   return { path: relative, bytes, sha256: sha256Bytes(bytes) };
 }
 
-/** The reviewed library, runner and interchange sources with their SHA-256 (the library digest is the first). */
+/**
+ * The library's digests from its modules' SHA-256 (asset-tooling#1122). `library` covers the core and every family;
+ * `families[name]` covers the core and that family only, so it is the identity of every group the family builds;
+ * `core` is the building blocks' identity. Each is the SHA-256 of a canonical JSON naming exactly what it covers.
+ */
+export function geometryNodeDigests(core: string, families: Record<string, string>) {
+  for (const digest of [core, ...Object.values(families)]) if (!SHA256.test(digest)) throw new Error("library module digests must be SHA-256");
+  const sorted = Object.fromEntries(Object.entries(families).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return {
+    library: sha256Bytes(canonicalJson({ core, families: sorted })),
+    core: sha256Bytes(canonicalJson({ core, family: GEOMETRY_NODES_CORE_FAMILY })),
+    families: Object.fromEntries(Object.entries(sorted).map(([name, sha256]) => [name, sha256Bytes(canonicalJson({ core, family: name, sha256 }))])),
+  };
+}
+
+/** The family modules' names: every `.py` in the library directory but the core, by file stem, sorted. */
+export async function geometryNodeFamilies(directory = path.join(ROOT, GEOMETRY_NODES_LIBRARY_PATH)) {
+  const names = (await readdir(directory)).filter((file) => file.endsWith(".py") && file !== GEOMETRY_NODES_CORE_FILE)
+    .map((file) => file.slice(0, -3)).sort();
+  for (const name of names) {
+    if (!/^[a-z][a-z0-9_]*$/.test(name) || name === GEOMETRY_NODES_CORE_FAMILY) throw new Error(`the library module ${name}.py has no valid family name`);
+  }
+  return names;
+}
+
+/** The reviewed library's core and family modules, runner and interchange, with their SHA-256 and the digests. */
 export async function geometryNodesSources() {
-  const [library, runner, interchange] = await Promise.all([
-    source(GEOMETRY_NODES_LIBRARY_PATH), source(GEOMETRY_NODES_RUNNER_PATH), source(GEOMETRY_NODES_INTERCHANGE_PATH),
+  const families = await geometryNodeFamilies();
+  const [core, runner, interchange, ...modules] = await Promise.all([
+    source(`${GEOMETRY_NODES_LIBRARY_PATH}/${GEOMETRY_NODES_CORE_FILE}`), source(GEOMETRY_NODES_RUNNER_PATH), source(GEOMETRY_NODES_INTERCHANGE_PATH),
+    ...families.map((name) => source(`${GEOMETRY_NODES_LIBRARY_PATH}/${name}.py`)),
   ]);
-  return { library, runner, interchange };
+  const familySources = Object.fromEntries(families.map((name, index) => [name, modules[index]!]));
+  const digests = geometryNodeDigests(core.sha256, Object.fromEntries(families.map((name) => [name, familySources[name]!.sha256])));
+  return { core, families: familySources, runner, interchange, digests };
+}
+
+/** The files and declared inputs of a Blender job that builds the core and `families`. */
+function libraryJob(sources: Awaited<ReturnType<typeof geometryNodesSources>>, families: string[]) {
+  const files: Record<string, Uint8Array> = {
+    "geometry_nodes.py": sources.runner.bytes, "geometry_nodes_interchange.py": sources.interchange.bytes, "geometry_nodes/core.py": sources.core.bytes,
+  };
+  const inputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput> = {
+    script: { path: "geometry_nodes.py", sha256: sources.runner.sha256 },
+    interchange: { path: "geometry_nodes_interchange.py", sha256: sources.interchange.sha256 },
+    core: { path: "geometry_nodes/core.py", sha256: sources.core.sha256 },
+  };
+  for (const name of families) {
+    const module = sources.families[name];
+    if (!module) throw new Error(`the library has no family '${name}'`);
+    files[`geometry_nodes/${name}.py`] = module.bytes;
+    inputs[`family.${name}`] = { path: `geometry_nodes/${name}.py`, sha256: module.sha256 };
+  }
+  return { files, inputs };
 }
 
 function cacheDirectory(options: GeometryNodesOptions) {
@@ -659,45 +726,49 @@ async function runRecipe({ assetId, blenderVersion, arguments: args, files, inpu
 
 const listings = new Map<string, Promise<GeometryNodeLibraryListing>>();
 
-function parseListing(value: unknown, library: Source): GeometryNodeLibraryListing {
+function parseListing(value: unknown, digests: ReturnType<typeof geometryNodeDigests>): GeometryNodeLibraryListing {
   const listing = object(value, "listing");
   if (listing.schema !== GEOMETRY_NODES_LISTING_SCHEMA || !Array.isArray(listing.groups)) throw new Error("the runner returned an invalid listing");
   const info = object(listing.library, "listing.library");
+  const groups = listing.groups.map((entry, index) => {
+    const group = object(entry, `listing.groups[${index}]`) as unknown as GeometryNodeGroup;
+    const digest = group.family === GEOMETRY_NODES_CORE_FAMILY ? digests.core : digests.families[group.family];
+    if (digest === undefined || (group.role !== "group" && group.role !== "block") || (group.role === "block") !== (group.family === GEOMETRY_NODES_CORE_FAMILY)) {
+      throw new Error(`the runner listed '${group.name}' with family ${JSON.stringify(group.family)} and role ${JSON.stringify(group.role)}`);
+    }
+    return { ...group, digest };
+  });
   return {
     schema: GEOMETRY_NODES_LISTING_SCHEMA,
-    library: { id: string(info.id, "listing.library.id"), version: count(info.version, "listing.library.version"), path: library.path, sha256: library.sha256 },
+    library: { id: string(info.id, "listing.library.id"), version: count(info.version, "listing.library.version"), path: GEOMETRY_NODES_LIBRARY_PATH, sha256: digests.library },
     blenderVersion: string(listing.blenderVersion, "listing.blenderVersion"),
-    groups: listing.groups as GeometryNodeGroup[],
+    groups,
   };
 }
 
 /**
- * Every group of the reviewed library with its interface as Blender reports it: socket name, identifier, type, the
- * reviewed geometry kind of a geometry socket (`geometryKind`, asset-tooling#1106), default, limits, subtype and
- * description, and whether the group can run (`diagnostics` name each unsupported socket). Cached by the library digest
- * (with the runner's and the Blender version) in this process and in the generation cache.
+ * Every group and building block of the reviewed library with its interface as Blender reports it: socket name,
+ * identifier, type, the reviewed geometry kind of a geometry socket (`geometryKind`, asset-tooling#1106), default,
+ * limits, subtype and description, whether the group can run (`diagnostics` name each unsupported socket), its family,
+ * role and digest (asset-tooling#1122). Cached by the library digest (with the runner's and the Blender version) in
+ * this process and in the generation cache.
  */
 export async function listGeometryNodeGroups(options: GeometryNodesOptions & { blenderVersion?: string } = {}): Promise<GeometryNodeLibraryListing> {
   const sources = await geometryNodesSources();
   const blenderVersion = options.blenderVersion ?? await configuredBlenderVersion();
   const cache = cacheDirectory(options);
-  const key = canonicalJson([sources.library.sha256, sources.runner.sha256, sources.interchange.sha256, blenderVersion, blenderExecutable(), cache]);
+  const key = canonicalJson([sources.digests.library, sources.runner.sha256, sources.interchange.sha256, blenderVersion, blenderExecutable(), cache]);
   let listing = listings.get(key);
   if (!listing) {
     listing = (async () => {
-      const { library, runner, interchange } = sources;
+      const families = Object.keys(sources.families);
       try {
         const { bytes } = await runRecipe({
           assetId: "geometry-nodes.interface", blenderVersion, cache, output: "interface.json",
-          arguments: { schemaVersion: 1, mode: "interface" },
-          files: { "geometry_nodes.py": runner.bytes, "geometry_nodes_library.py": library.bytes, "geometry_nodes_interchange.py": interchange.bytes },
-          inputs: {
-            script: { path: "geometry_nodes.py", sha256: runner.sha256 },
-            library: { path: "geometry_nodes_library.py", sha256: library.sha256 },
-            interchange: { path: "geometry_nodes_interchange.py", sha256: interchange.sha256 },
-          },
+          arguments: { schemaVersion: 1, mode: "interface", families },
+          ...libraryJob(sources, families),
         });
-        return parseListing(JSON.parse(new TextDecoder().decode(bytes)), library);
+        return parseListing(JSON.parse(new TextDecoder().decode(bytes)), sources.digests);
       } catch (error) {
         throw blenderError(error, "listing the Geometry Nodes library");
       }
@@ -775,18 +846,14 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
     ...(parsed.blenderVersion === undefined ? {} : { blenderVersion: parsed.blenderVersion }),
   });
   const group = listing.groups.find((candidate) => candidate.name === parsed.group);
-  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${listing.groups.map((g) => `'${g.name}'`).join(", ")}`);
+  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${listing.groups.filter((g) => g.role === "group").map((g) => `'${g.name}'`).join(", ")}`);
   const { values, geometry: geometrySockets } = normalizeGeometryNodeValues(group, parsed);
 
   const sources = await geometryNodesSources();
-  const files: Record<string, Uint8Array> = {
-    "geometry_nodes.py": sources.runner.bytes, "geometry_nodes_library.py": sources.library.bytes, "geometry_nodes_interchange.py": sources.interchange.bytes,
-  };
-  const inputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput> = {
-    script: { path: "geometry_nodes.py", sha256: sources.runner.sha256 },
-    library: { path: "geometry_nodes_library.py", sha256: sources.library.sha256 },
-    interchange: { path: "geometry_nodes_interchange.py", sha256: sources.interchange.sha256 },
-  };
+  // Only the core and the group's own family go to Blender: the run's identity covers exactly what it reads.
+  const groupDigest = sources.digests.families[group.family];
+  if (groupDigest !== group.digest) throw new Error(`the library changed while '${group.name}' was being prepared; run it again`);
+  const { files, inputs } = libraryJob(sources, [group.family]);
   const identityGeometry: GeometryNodesIdentity["geometry"] = {};
   const geometryArguments: Record<string, { glb: string; sidecar: string | null }> = {};
   for (const [index, socket] of geometrySockets.entries()) {
@@ -808,7 +875,7 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   }
   const blenderVersion = listing.blenderVersion;
   const identity = geometryNodesIdentity({
-    library: { id: listing.library.id, version: listing.library.version, sha256: sources.library.sha256 },
+    library: { id: listing.library.id, version: listing.library.version, family: group.family, sha256: groupDigest },
     runner: { sha256: sources.runner.sha256 }, interchange: { sha256: sources.interchange.sha256 },
     group: group.name, values, geometry: identityGeometry, blenderVersion,
   });
@@ -819,7 +886,7 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   try {
     run = await runRecipe({
       assetId: "geometry-nodes.run", blenderVersion, cache: replayCache ?? cacheDirectory(options), output: "bundle.json", files, inputs,
-      arguments: { schemaVersion: 1, mode: "run", cacheKey, group: group.name, values, geometry: geometryArguments },
+      arguments: { schemaVersion: 1, mode: "run", cacheKey, families: [group.family], group: group.name, values, geometry: geometryArguments },
     });
   } catch (error) {
     throw blenderError(error, `running '${group.name}'`);
