@@ -115,10 +115,12 @@ LOD2 = {"sides": 0.4, "maxLevel": 1, "hull": {"inflate": 0.8, "fit": 0.85, "hull
 BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12}}
 # A spruce's or fir's levels (#1138): MTree's same tree meshed with ``radial`` of the trunk's sides, drawing wood to
 # MTree's hierarchy ``depth`` (1: trunk and branches; the twigs only carry the cards) and no thinner than ``minRadius``
-# of the trunk's foot radius (a branch's tip lies under its sprays), the old growth's stubs and roots with ``extras``
-# of their sides. ``lod1`` keeps ``keep`` of the cards, grown; ``lod2`` the trunk alone under the tier envelope.
-MTREE_LODS = {0: {"radial": 1.0, "depth": 1, "minRadius": 0.022, "extras": 1.0},
-              1: {"radial": 0.5, "depth": 1, "minRadius": 0.1, "extras": 0.5, "keep": 0.36, "grow": 0.94},
+# of the trunk's foot radius (a branch's outer part lies under its sprays), the old growth's stubs and roots with
+# ``extras`` of their sides. As game conifers are built (SpeedTree's fronds), real wood is the trunk and the thick inner
+# limbs only and the cards carry the rest: a tenth of the trunk's radius frees about 900 of a spruce's triangles for
+# cards (#1141). ``lod1`` keeps ``keep`` of the cards, grown; ``lod2`` the trunk alone under the tier envelope.
+MTREE_LODS = {0: {"radial": 1.0, "depth": 1, "minRadius": 0.1, "extras": 1.0},
+              1: {"radial": 0.5, "depth": 1, "minRadius": 0.16, "extras": 0.5, "keep": 0.36, "grow": 0.94},
               2: {"radial": 0.4, "depth": 0, "minRadius": 0.0, "extras": 0.4}}
 # Crown shading (#1016): how far a card's normal bends towards the crown's outline normal (the rest is its own face),
 # and its tone from shade (0) to sun (1): ``floor`` in no light, plus ``range`` times the light reaching it (rays through
