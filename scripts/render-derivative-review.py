@@ -16,10 +16,10 @@ for entry in manifest["sprites"]:
     for index in range(0, len(original), 4):
         assert original[index + 3] == restored[index + 3]
         assert original[index + 3] == 0 or original[index:index + 4] == restored[index:index + 4]
-review = Image.new("RGB", (900, 680), "#f5f3ef")
+review = Image.new("RGB", (900, 370), "#f5f3ef")
 draw = ImageDraw.Draw(review)
 draw.text((20, 15), "Actual source-derived PNGs: fixed source framing, Standard sRGB, pinned Cycles CPU", fill="#263341")
-for row, source in enumerate(("avocado", "rock")):
+for row, source in enumerate(("avocado",)):
     for column, preset in enumerate(("icon", "thumbnail", "perspective")):
         x, y = 20 + column * 295, 50 + row * 310
         image = Image.open(root / (source + "-" + preset) / "render.png").convert("RGBA")

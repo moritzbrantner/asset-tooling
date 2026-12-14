@@ -78,14 +78,6 @@ jobs:
       - name: Install pinned Blender
         run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
 
-      - name: Acquire pinned Sapling recipe input
-        run: |
-          set -euo pipefail
-          SAPLING_SOURCE_URL=$(bun -e 'import { SAPLING_TREE_SOURCE } from "./src/tree-recipes.ts"; console.log(SAPLING_TREE_SOURCE.download)')
-          curl --fail --location --max-time 30 --max-filesize 36296 "$SAPLING_SOURCE_URL" --output "$RUNNER_TEMP/sapling.zip"
-          bun -e 'import { readFile } from "node:fs/promises"; import { sha256Bytes } from "./src/hash.ts"; import { SAPLING_TREE_SOURCE } from "./src/tree-recipes.ts"; const bytes = await readFile(process.argv[1]); if (bytes.length !== SAPLING_TREE_SOURCE.byteLength || sha256Bytes(bytes) !== SAPLING_TREE_SOURCE.sha256) throw new Error("Sapling input pin mismatch")' "$RUNNER_TEMP/sapling.zip"
-          echo "ASSET_TOOLING_SAPLING_ARCHIVE=$RUNNER_TEMP/sapling.zip" >> "$GITHUB_ENV"
-
       # Build the public review against the rolling Ranger release; no hand-maintained tar hash or version.
       - name: Download current Ranger output for comparison
         env:
@@ -128,7 +120,6 @@ jobs:
           test -s dist/pages/index.html
           test -s dist/pages/catalog.json
           test -s dist/pages/previews/index.json
-          test -s dist/pages/previews/rock.rounded.glb
           test -s dist/pages/previews/wheat.mature.glb
           test -s dist/pages/previews/material.ground.soil.fine.png
           test -s dist/pages/previews/feedback.farm.harvest-pop.strong.wav

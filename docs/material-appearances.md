@@ -1,6 +1,6 @@
 # Material appearance families
 
-`asset-tooling/recipes/material-appearances` maps stable state ids to appearances of one [procedural material](procedural-materials.md), such as dry, damp and wet soil. It is the surface family slice of #141, using the same pattern as the [tree appearance family](tree-appearances.md): one declared base, explicit shared components and state-specific changes. Until #955 it was `asset-tooling/recipes/surface-appearances` over the retired surface-texture recipes.
+`asset-tooling/recipes/material-appearances` maps stable state ids to appearances of one [procedural material](procedural-materials.md), such as dry, damp and wet soil. It is the surface family slice of #141: one declared base, explicit shared components and state-specific changes. Until #955 it was `asset-tooling/recipes/surface-appearances` over the retired surface-texture recipes.
 
 ```ts
 import { MATERIAL_APPEARANCE_PRESETS, executeMaterialAppearanceFamily } from "asset-tooling/recipes/material-appearances";

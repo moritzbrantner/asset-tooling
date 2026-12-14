@@ -3,11 +3,9 @@ import { CORN_PRESETS } from "./corn-recipes.js";
 import { EFFECT_ARTWORK_PRESETS } from "./effect-artwork-recipes.js";
 import { FENCE_PRESETS } from "./fence-kit-recipes.js";
 import { FEEDBACK_KIT_MEDIA_TYPE, FEEDBACK_KIT_PRESETS } from "./feedback-kits.js";
-import { GRASS_PRESETS } from "./grass-recipes.js";
 import { RGBA8_IMAGE_MEDIA_TYPE } from "./image-rgba8.js";
 import { LEAF_ARTWORK_PRESETS } from "./leaf-artwork-recipes.js";
 import { MEDIEVAL_CHARACTER_RECIPES } from "./medieval-character-kit.js";
-import { ROCK_PRESETS } from "./rock-recipes.js";
 import { MATERIAL_APPEARANCE_PRESETS } from "./material-appearances.js";
 
 /**
@@ -21,7 +19,6 @@ export const GALLERY_MATERIAL_PRESETS = Object.freeze([
   "ground.grass.short", "ground.grass.dense", "ground.grass.windswept", "ground.sand.fine", "ground.sand.rippled.fine", "ground.sand.coarse",
 ]);
 import { TRANSITION_TILE_PRESET } from "./transition-tile-recipes.js";
-import { TREE_PRESETS } from "./tree-recipes.js";
 import { WHEAT_PRESETS } from "./wheat-recipes.js";
 
 const PROVIDER = Object.freeze({
@@ -94,33 +91,6 @@ export function createGeneratedGalleryAssets() {
       purpose: "Deterministic built-in medieval character geometry.",
       tags: ["character", "medieval", "three-d"],
     })),
-    ...presetAssets(ROCK_PRESETS, {
-      prefix: "rock",
-      titlePrefix: "Rock",
-      kind: "mesh",
-      mediaType: "model/gltf-binary",
-      recipe: "asset-tooling/recipes/rocks",
-      purpose: "Controllable procedural rock geometry preset.",
-      tags: ["natural", "rock", "three-d"],
-    }),
-    ...presetAssets(TREE_PRESETS, {
-      prefix: "tree",
-      titlePrefix: "Tree",
-      kind: "mesh",
-      mediaType: "model/gltf-binary",
-      recipe: "asset-tooling/recipes/trees",
-      purpose: "Controllable native-ground tree or shrub geometry preset.",
-      tags: ["natural", "vegetation", "three-d"],
-    }),
-    ...presetAssets(GRASS_PRESETS, {
-      prefix: "grass",
-      titlePrefix: "Grass",
-      kind: "mesh",
-      mediaType: "model/gltf-binary",
-      recipe: "asset-tooling/recipes/grass",
-      purpose: "Bounded procedural grass-clump geometry preset.",
-      tags: ["grass", "natural", "vegetation", "three-d"],
-    }),
     ...presetAssets(WHEAT_PRESETS, {
       prefix: "wheat",
       titlePrefix: "Wheat",

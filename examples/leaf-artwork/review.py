@@ -1,13 +1,13 @@
-"""Inspect actual standalone PNGs and optional native tree renders; no generation."""
+"""Inspect actual standalone PNGs; no generation."""
 from pathlib import Path
 import sys
 from io import BytesIO
 from PIL import Image, ImageDraw
 
 root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / ".artifacts/leaf-artwork"
-board = Image.new("RGB", (1576, 1050), "#20252b")
+board = Image.new("RGB", (1576, 470), "#20252b")
 draw = ImageDraw.Draw(board)
-draw.text((20, 12), "Leaf artwork: actual PNGs / saved alpha masks / existing GLB material finishing", fill="white")
+draw.text((20, 12), "Leaf artwork: actual PNGs / saved alpha masks", fill="white")
 
 def checker(size):
     image = Image.new("RGB", size, "#38434b")
@@ -32,18 +32,7 @@ for row, shape in enumerate(["rounded", "slender", "broad"]):
             board.paste(background, (x + offset, y))
         draw.text((x, y + 100), f"{variant}: 96 / 64 / 32 px", fill="white")
 
-for column, name in enumerate(["source", "broad.summer", "broad.autumn", "slender.summer"]):
-    filename = root / "tree" / name / "render.png"
-    x, y = 10 + 394 * column, 502
-    draw.text((x + 4, y - 22), name + " / native GLB", fill="white")
-    if filename.exists():
-        with Image.open(filename) as source:
-            rgba = source.convert("RGBA")
-        background = Image.new("RGB", rgba.size, "#30383f")
-        background.paste(rgba, (0, 0), rgba)
-        board.paste(background, (x, y))
-
-draw.text((20, 1030), "Identical tree geometry and framing; palette-only alpha unchanged. Offline artwork evidence, not game approval or growth states.", fill="white")
+draw.text((20, 440), "Offline artwork evidence, not game approval or growth states.", fill="white")
 buffer = BytesIO()
 board.save(buffer, format="PNG")
 output = root / "review.png"
