@@ -10,18 +10,18 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { test } from "bun:test";
-import { resolveAssetObject, storeAssetObject } from "../src/asset-store.ts";
+import { resolveAssetObject, runAssetOperation, storeAssetObject } from "../src/asset-store.ts";
 import { canonicalJson } from "../src/canonical.ts";
 import { stagesWith } from "../src/component-builds.ts";
 import {
   FIELD_PATH_CODES, FIELD_PATH_EDGES, FIELD_PATH_OPERATIONS, assembleFieldPathTiles, buildFieldPath, canConnectFieldPaths, evaluateFieldPathLayout,
-  fieldPathAppearance, fieldPathParameters, fieldPathPorts, fieldPathRole, fieldPathStages, fieldPathTileArguments, fieldPathTilePixels, findFieldPathTile,
+  fieldPathAppearance, fieldPathParameters, fieldPathPorts, fieldPathRegistrations, fieldPathRole, fieldPathStages, fieldPathTileArguments, fieldPathTilePixels, findFieldPathTile,
   readFieldPathConnection, renderFieldPathLayout, resolveFieldPath, turnFieldPath, validateFieldPathManifest, type FieldPathRequest,
 } from "../src/field-path-tiles.ts";
 import { parseRgba8Image, type Rgba8Image } from "../src/image-rgba8.ts";
 import { createAssetRef } from "../src/operations.ts";
 import { parseSpriteAtlasManifest } from "../src/sprite-atlas-operations.ts";
-import { createAssetOperationWorkflowNodeTemplates } from "../src/workflow-operations.js";
+import { createAssetOperationWorkflowExecutor, createAssetOperationWorkflowNodeTemplate, createAssetOperationWorkflowNodeTemplates } from "../src/workflow-operations.js";
 
 const manifestValue = JSON.parse(await readFile(new URL("../assets/recipes/field-path-tiles.json", import.meta.url), "utf8"));
 const manifest = validateFieldPathManifest(manifestValue);
@@ -196,6 +196,48 @@ test("selected tiles find, connect and refuse by their own connection, never by 
     assert.throws(() => readFieldPathConnection(forged), /invalid ports/);
     const store = await storeAssetObject(root, { bytes: Buffer.from("x"), kind: "image", mediaType: "application/octet-stream" });
     assert.throws(() => readFieldPathConnection(store.asset), /original RGBA8 tile ref/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the composition operation rejects invalid connections even outside the manifest", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "field-path-composition-"));
+  try {
+    const registrations = await fieldPathRegistrations();
+    const tile = async (variant: string, code: string) => {
+      const parameters = fieldPathTileArguments(resolve({ variant, set: { size: 24 } }), code);
+      const run = await runAssetOperation(root, registrations.tile, { parameters: parameters as never });
+      return createAssetRef(run.result.outputs.output);
+    };
+    const [left, right, field, other] = await Promise.all([
+      tile("farm-track", "0100"), tile("farm-track", "0001"),
+      tile("farm-track", "0000"), tile("meadow-path", "0001"),
+    ]);
+    const compose = (rows: string[][], tiles: typeof left[]) => runAssetOperation(root, registrations.composition, { parameters: { rows }, inputs: { tiles } });
+    const good = await compose([["0100", "0001"]], [left, right]);
+    assert.deepEqual(good.result.observations.evaluation, { connections: 1, mismatches: [], openEdges: [] });
+    assert.equal((await compose([["0100", "0001"]], [left, right])).status, "hit");
+    await assert.rejects(compose([["0100", "0001"]], [left, other]), /mixes appearances or sizes/);
+    await assert.rejects(compose([["0100", "0001"]], [left, right, right]), /duplicate field-path piece/);
+    await assert.rejects(compose([["0100", "0000"]], [left, field]), /mismatched neighbouring ports/);
+    await assert.rejects(compose([["0100", "0001"], ["0000"]], [left, right, field]), /equally long/);
+    await assert.rejects(compose([["0100", "0001"]], [left]), /not selected/);
+    // A standalone layout may be a chunk of a larger world: report, but do not forbid, boundary ports.
+    assert.deepEqual((await compose([["0100"]], [left])).result.observations.evaluation, {
+      connections: 0, mismatches: [], openEdges: [{ cell: [0, 0], edge: "east" }],
+    });
+
+    const executor = createAssetOperationWorkflowExecutor({
+      root, registrations: [{ operation: registrations.composition.descriptor, execute: registrations.composition.execute as never }], onOperationResult: undefined,
+    });
+    const template = createAssetOperationWorkflowNodeTemplate(FIELD_PATH_OPERATIONS.composition, { parameters: { rows: [["0100", "0001"]] } });
+    const execute = (tiles: typeof left[]) => executor({
+      runId: "composition-test", node: { id: "composition", label: template.label, kind: template.kind, data: template.data },
+      inputs: { tiles }, workflowInput: {}, context: {},
+    });
+    assert.deepEqual((await execute([left, right])).outputs.output, good.result.outputs.output);
+    await assert.rejects(execute([left, other]), /mixes appearances or sizes/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

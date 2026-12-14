@@ -326,18 +326,29 @@ const reg = (descriptor: (typeof OUTPOST_HOUSE_OPERATIONS)[keyof typeof OUTPOST_
  * The plan's registration: pure TypeScript, so a workflow (or a test) runs it with no Blender and no LFS payload. Its
  * parameters are the plan-owned values and seed groups; they are checked against the manifest's descriptors again.
  */
-export async function outpostHousePlanRegistration(): Promise<AssetOperationRunRegistration> {
+export async function outpostHousePlanRegistration(sourceManifest?: OutpostHouseManifest): Promise<AssetOperationRunRegistration> {
   const code = await houseCode();
-  return reg(OUTPOST_HOUSE_OPERATIONS.plan, implementation("bun", { recipe: code.recipe, components: code.components }), async (root, invocation) => {
-    const { version, params, seeds } = invocation.parameters as { version: number; params: Record<string, unknown>; seeds: Record<string, number> };
-    const manifest = await readOutpostHouseManifest();
+  // Capture exactly the manifest used for planning. Material-only edits must not invalidate the structural plan.
+  const manifest = structuredClone(sourceManifest ?? await readOutpostHouseManifest());
+  const planContract = sha256Bytes(Buffer.from(canonicalJson({
+    version: manifest.version,
+    parameters: manifest.parameters.filter((spec) => spec.component === "plan"),
+    seedGroups: manifest.seedGroups.filter((group) => group.components.includes("plan")),
+  })));
+  return reg(OUTPOST_HOUSE_OPERATIONS.plan, implementation("bun", { recipe: code.recipe, components: code.components, planContract }), async (root, invocation) => {
+    const { version = manifest.version, params, seeds } = invocation.parameters as { version?: number; params: Record<string, unknown>; seeds: Record<string, number> };
+    if (version !== manifest.version) throw new Error(`outpost house plan: version must match the recipe version ${manifest.version}`);
+    if (!params || typeof params !== "object" || Array.isArray(params) || !seeds || typeof seeds !== "object" || Array.isArray(seeds)) {
+      throw new Error("outpost house plan: params and seeds must be objects");
+    }
+    for (const key of Object.keys(invocation.parameters)) if (!["version", "params", "seeds"].includes(key)) throw new Error(`outpost house plan: unknown parameter '${key}'`);
     for (const key of Object.keys(params)) if (manifest.parameters.find((spec) => spec.key === key)?.component !== "plan") throw new Error(`the plan does not read '${key}'`);
-    const plan = planOutpostHouse({ version }, resolveOutpostHouse(manifest, { set: params, seeds }));
+    const plan = planOutpostHouse(manifest, resolveOutpostHouse(manifest, { set: params, seeds }));
     return { outputs: { output: await storeJson(root, "outpost-house-plan", plan, { component: "plan" }) }, observations: { items: plan.items.length, parts: plan.parts.length } };
   });
 }
 
-async function registrations() {
+async function registrations(manifest?: OutpostHouseManifest) {
   const s = await houseSources();
   const blender = implementation("external.blender.script@1", {
     blenderVersion: s.house.blenderVersion, script: s.house.sha256, floor: s.floor.sha256, outpost: s.outpost.sha256, common: s.common.sha256, kit: s.kit.sha256,
@@ -346,7 +357,7 @@ async function registrations() {
   delete materialsImplementation.kit;
   const bun = implementation("bun", { recipe: s.code.recipe, components: s.code.components });
   return {
-    plan: await outpostHousePlanRegistration(),
+    plan: await outpostHousePlanRegistration(manifest),
     module: reg(OUTPOST_HOUSE_OPERATIONS.module, blender, (root, invocation, _context, run) => runBlenderComponent(root, "module", { part: String(invocation.parameters.part) }, {}, run, {
       kind: "outpost-module",
       metadata: (o) => ({ part: o.part, level: "lod0", triangles: o.triangleCount, bounds: o.bounds, ...Object.fromEntries(MODULE_EXTRAS.filter((key) => o[key] !== undefined).map((key) => [key, o[key]])) }),
@@ -387,25 +398,64 @@ async function registrations() {
     }, run, { kind: "outpost-material-library", metadata: (o) => ({ roof: o.roof, pages: o.pages }) })),
     assembly: reg(OUTPOST_HOUSE_OPERATIONS.assembly, bun, async (root, invocation) => {
       const level = invocation.parameters.level as HouseLevel;
-      const plan = await readJson<OutpostHousePlan>(root, createAssetRef(invocation.inputs.plan));
+      if (!HOUSE_LEVELS.includes(level)) throw new Error(`unknown outpost house level '${level}'`);
+      const planRef = createAssetRef(invocation.inputs.plan);
+      const materials = createAssetRef(invocation.inputs.materials);
+      const plan = await readJson<OutpostHousePlan>(root, planRef);
       const document = await assembleLevel(root, level, plan, {
-        modules: refs(invocation.inputs.modules), materials: createAssetRef(invocation.inputs.materials),
+        modules: refs(invocation.inputs.modules), materials,
         ...(invocation.inputs.far ? { far: createAssetRef(invocation.inputs.far) } : {}), ...(invocation.inputs.pages ? { pages: createAssetRef(invocation.inputs.pages) } : {}),
       });
       const stored = await storeGlb(root, "mesh", await new NodeIO().writeBinary(document), { component: "assembly", level });
-      const output = single(await executeGltfProductionImportOperation(root, { inputs: { source: stored }, parameters: { policy: { allowedValidatorWarnings: [] } } }));
+      const imported = single(await executeGltfProductionImportOperation(root, { inputs: { source: stored }, parameters: { policy: { allowedValidatorWarnings: [] } } }));
+      // The generic scene import describes the scene format, not which house level this operation assembled.
+      const output = createAssetRef({ ...imported, metadata: { ...imported.metadata,
+        outpostHouseLevel: level, outpostHousePlanSha256: planRef.sha256, outpostHouseMaterialsSha256: materials.sha256,
+      } });
       return { outputs: { output }, observations: { level, triangles: triangles(document), materials: document.getRoot().listMaterials().map((m) => m.getName()).sort(), nodes: plan.items.length } };
     }),
     descriptor: reg(OUTPOST_HOUSE_OPERATIONS.descriptor, bun, async (root, invocation) => {
-      const plan = await readJson<OutpostHousePlan>(root, createAssetRef(invocation.inputs.plan));
+      const planRef = createAssetRef(invocation.inputs.plan);
+      const selectedLevels = orderHouseLevelRefs(planRef, refs(invocation.inputs.levels));
+      const plan = await readJson<OutpostHousePlan>(root, planRef);
       const chain = await readJson<Awaited<ReturnType<typeof measureChain>>>(root, createAssetRef(invocation.inputs.chain));
       const { proxies } = await readJson<{ proxies: unknown[] }>(root, createAssetRef(invocation.inputs.proxies));
-      const levels = await Promise.all(refs(invocation.inputs.levels).map(async (ref, index) => ({ level: HOUSE_LEVELS[index]!, document: await readDocument(root, ref) })));
+      const levels = await Promise.all(selectedLevels.map(async ({ level, ref }) => {
+        const document = await readDocument(root, ref);
+        const measured = chain.lodChain.levels.find((entry) => entry.level === level);
+        if (!measured || measured.triangles !== triangles(document)) throw new Error(`outpost house ${level}: triangle count does not match the measured LOD chain`);
+        return { level, document };
+      }));
       const { key, materials } = invocation.parameters as { key: string; materials: { roof: string } };
       const entry = houseDescriptorEntry(key, plan, chain, proxies, levels, materials as never);
       return { outputs: { output: await storeJson(root, "outpost-house-descriptor", entry, { component: "descriptor", key }) }, observations: { budgets: entry.budgets } as never };
     }),
   };
+}
+
+/**
+ * A house descriptor consumes the five identified assemblies of one plan and material set.
+ * Input order is not a LOD identity; use the assembly's own metadata and canonical level order.
+ */
+export function orderHouseLevelRefs(plan: AssetRef, levels: readonly AssetRef[]): { level: HouseLevel; ref: AssetRef }[] {
+  const byLevel = new Map<HouseLevel, AssetRef>();
+  let materialHash: string | undefined;
+  for (const ref of levels) {
+    const level = ref.metadata.outpostHouseLevel as HouseLevel;
+    if (!HOUSE_LEVELS.includes(level)) throw new Error("outpost house descriptor: scene has no valid assembled LOD identity");
+    if (byLevel.has(level)) throw new Error(`outpost house descriptor: duplicate level '${level}'`);
+    if (ref.metadata.outpostHousePlanSha256 !== plan.sha256) throw new Error(`outpost house descriptor: ${level} was assembled for another plan`);
+    const hash = ref.metadata.outpostHouseMaterialsSha256;
+    if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) throw new Error(`outpost house descriptor: ${level} has no material identity`);
+    if (materialHash !== undefined && materialHash !== hash) throw new Error(`outpost house descriptor: ${level} belongs to another material set`);
+    materialHash = hash;
+    byLevel.set(level, ref);
+  }
+  return HOUSE_LEVELS.map((level) => {
+    const ref = byLevel.get(level);
+    if (!ref) throw new Error(`outpost house descriptor: missing level '${level}'`);
+    return { level, ref };
+  });
 }
 
 /** The descriptor entry of one house: its composition as the kit's descriptor states one, its levels, chain, proxies and budgets. */
@@ -437,7 +487,7 @@ export async function outpostHouseStages(request: OutpostHouseRequest & { key?: 
   manifest ??= await readOutpostHouseManifest();
   const resolved = resolveOutpostHouse(manifest, request);
   const plan = planOutpostHouse(manifest, resolved);
-  const r = await registrations();
+  const r = await registrations(manifest);
   const structure = componentParameters(manifest, resolved, "plan");
   const materials = outpostHouseMaterials(manifest, resolved);
   const key = request.key ?? `outpost.house.${request.variant ?? "custom"}`;

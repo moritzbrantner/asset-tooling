@@ -1,6 +1,6 @@
 {
-  "note": "The kit bundles ship KTX2 textures. About 13 minutes when it passes, too close to the 15-minute default; by 2026-11-16 the grown suite ran past 30 minutes with every test passing (#685).",
-  "timeout": 45,
+  "note": "The kit bundles ship KTX2 textures. About 13 minutes when it passes, too close to the 15-minute default; by 2026-11-16 the grown suite ran past 30 minutes with every test passing (#685). On 2026-12-14 passing runs took 29 to 44 minutes, and three runs were cancelled at 45 minutes with every test passing, so it has 60.",
+  "timeout": 60,
   "ktx": true,
   "lfs": [
     "assets/authored/**",

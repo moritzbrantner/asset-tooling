@@ -16,7 +16,8 @@ import {
 import {
   createAssetOperationWorkflowExecutor, createAssetOperationWorkflowNodeTemplate, createAssetOperationWorkflowNodeTemplates, validateAssetOperationWorkflowConnection,
 } from "../src/workflow-operations.js";
-import { outpostHousePlanRegistration } from "../scripts/outpost-house-components.ts";
+import { HOUSE_LEVELS, orderHouseLevelRefs, outpostHousePlanRegistration } from "../scripts/outpost-house-components.ts";
+import { createAssetRef } from "../src/operations.ts";
 
 const manifestValue = JSON.parse(await readFile(new URL("../assets/recipes/outpost-house.json", import.meta.url), "utf8"));
 const manifest = validateOutpostHouseManifest(manifestValue);
@@ -294,6 +295,41 @@ test("the family's operations are typed workflow nodes: plan feeds what reads a 
   }
 });
 
+test("the house plan node defaults to its captured manifest and invalidates only on plan-contract edits", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "outpost-plan-contract-"));
+  try {
+    const registration = await outpostHousePlanRegistration(manifest);
+    const invocation = { parameters: { params: {}, seeds: {} } };
+    const original = await runAssetOperation(root, registration, invocation);
+    const read = async (run: typeof original) => JSON.parse((await resolveAssetObject(root, run.result.outputs.output as never)).toString("utf8"));
+    assert.equal((await read(original)).version, manifest.version);
+    assert.equal((await read(original)).doorway, "leaf");
+    const executor = createAssetOperationWorkflowExecutor({
+      root, registrations: [{ operation: registration.descriptor, execute: registration.execute as never }], onOperationResult: undefined,
+    });
+    const template = createAssetOperationWorkflowNodeTemplate(OUTPOST_HOUSE_OPERATIONS.plan, invocation);
+    const executed = await executor({ runId: "defaults-test", node: { id: "plan", label: template.label, kind: template.kind, data: template.data }, inputs: {}, workflowInput: {}, context: {} });
+    assert.deepEqual(executed.outputs.output, original.result.outputs.output);
+    const schema = registration.descriptor.parameterSchema as { properties: Record<string, unknown>; required: string[] };
+    assert.ok(Object.hasOwn(schema.properties, "version"));
+    assert.ok(!schema.required.includes("version"));
+    await assert.rejects(runAssetOperation(root, registration, { parameters: { ...invocation.parameters, version: manifest.version + 1 } }), /version must match/);
+
+    const changed = validateOutpostHouseManifest(mutate((m) => { m.parameters.find((spec: { key: string }) => spec.key === "doorway").default = "open"; }));
+    const revised = await runAssetOperation(root, await outpostHousePlanRegistration(changed), invocation);
+    assert.equal(revised.status, "miss");
+    assert.notEqual(revised.cacheKey, original.cacheKey);
+    assert.equal((await read(revised)).doorway, "open");
+    assert.equal((await runAssetOperation(root, registration, invocation)).status, "hit");
+    const paint = validateOutpostHouseManifest(mutate((m) => { m.parameters.find((spec: { key: string }) => spec.key === "wear").default = 0.1; }));
+    const unchanged = await runAssetOperation(root, await outpostHousePlanRegistration(paint), invocation);
+    assert.equal(unchanged.status, "hit");
+    assert.equal(unchanged.cacheKey, original.cacheKey);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("every variant is meaningfully different: footprint, roofline and openings, not only paint", () => {
   const plans = Object.keys(manifest.variants).map((id) => plan({ variant: id }));
   const shape = (p: ReturnType<typeof plan>) => canonicalJson({ footprint: p.footprint, roofline: p.roofline, span: p.frame.span, chimney: p.chimney, doorway: p.doorway, elevations: p.elevations });
@@ -302,6 +338,21 @@ test("every variant is meaningfully different: footprint, roofline and openings,
   assert.deepEqual(new Set(plans.map((p) => p.roofline)), new Set(["eaves-front", "gable-front"]));
   const _unused: OutpostHouseManifest = manifest;
   void _unused;
+});
+
+test("house descriptor levels are identified by their assembly metadata, not array order", () => {
+  const planRef = createAssetRef({ kind: "outpost-house-plan", mediaType: "application/json", sha256: "a".repeat(64), byteLength: 1 });
+  const levels = HOUSE_LEVELS.map((level, index) => createAssetRef({
+    kind: "scene", mediaType: "model/gltf-binary", sha256: "bcdef"[index]!.repeat(64), byteLength: 1,
+    metadata: { outpostHouseLevel: level, outpostHousePlanSha256: planRef.sha256, outpostHouseMaterialsSha256: "9".repeat(64) },
+  }));
+  assert.deepEqual(orderHouseLevelRefs(planRef, [...levels].reverse()).map(({ ref }) => ref), levels);
+  assert.throws(() => orderHouseLevelRefs(planRef, [levels[0]!, ...levels.slice(0, 4)]), /duplicate level 'lod0'/);
+  assert.throws(() => orderHouseLevelRefs(planRef, levels.slice(0, 4)), /missing level 'impostor'/);
+  const changed = (metadata: Record<string, string>) => createAssetRef({ ...levels[0]!, metadata: { ...levels[0]!.metadata, ...metadata } });
+  assert.throws(() => orderHouseLevelRefs(planRef, [changed({ outpostHouseLevel: "unknown" }), ...levels.slice(1)]), /no valid assembled LOD identity/);
+  assert.throws(() => orderHouseLevelRefs(planRef, [changed({ outpostHousePlanSha256: "0".repeat(64) }), ...levels.slice(1)]), /another plan/);
+  assert.throws(() => orderHouseLevelRefs(planRef, [changed({ outpostHouseMaterialsSha256: "0".repeat(64) }), ...levels.slice(1)]), /another material set/);
 });
 
 test("side porch is a supported lower 2 m projection with an open approach", () => {
