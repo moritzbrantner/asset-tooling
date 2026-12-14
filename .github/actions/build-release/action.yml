@@ -149,6 +149,11 @@ runs:
       if: inputs.blender == 'true'
       shell: bash
       run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
+    # #1138: the tree kits grow with MTree; scripts/install-mtree.ts checks the archive against src/mtree.ts's pin.
+    - name: Acquire pinned MTree
+      if: inputs.blender == 'true'
+      shell: bash
+      run: echo "ASSET_TOOLING_MTREE_ARCHIVE=$(bun scripts/install-mtree.ts "$RUNNER_TEMP/mtree/modular_tree.zip")" >> "$GITHUB_ENV"
     # #516, docs/cache.md#shared-cache-directory: every Blender release keeps its generation cache (the Blender
     # step outputs) between runs, so a merge that leaves the Blender backend, the recipes and their inputs alone
     # reuses every Blender step. The key prefix names the release, the Blender pin and the backend's scoped

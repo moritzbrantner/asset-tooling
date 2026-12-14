@@ -26,6 +26,7 @@ import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, SCATTER_LOD_SELECTION, scatterLods, triangles, type KitPart } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
 import { RecipeManifestError, buildParameters, formIndividuals, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
+import { MTREE_SOURCE, readMtreeArchive } from "../src/mtree.js";
 import { NATURE_LOD_DISTANCES, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -90,7 +91,7 @@ export const pineKey = (piece: PinePiece, individual = 1) => `${PINES_KEY_PREFIX
 export const PINES_MANIFEST = "assets/recipes/greyhaven-pines.json";
 /** The manifest version the recipe builds (its MANIFEST_VERSION). */
 export const PINES_MANIFEST_VERSION = 1;
-export const PINE_FORMS = ["grown", "whorled", "clump", "bare", "litter"] as const;
+export const PINE_FORMS = ["grown", "mtree", "clump", "bare", "litter"] as const;
 
 /** A pines manifest, validated against the kit: its recipe, version, forms, pieces, individuals and levels. */
 export function validatePinesManifest(value: unknown): RecipeManifest {
@@ -108,7 +109,7 @@ export async function readPinesManifest(): Promise<RecipeManifest> {
   return validatePinesManifest(JSON.parse(await readFile(path.join(ROOT, PINES_MANIFEST), "utf8")));
 }
 
-export type PineHashes = { script: string; trees: string; conifer: string; lod: string; bark: string; barkNormal: string; needles: string; needleAlpha: string; species: string };
+export type PineHashes = { script: string; trees: string; conifer: string; lod: string; mtree: string; mtreeArchive: string; bark: string; barkNormal: string; needles: string; needleAlpha: string; species: string };
 
 export function createPineSpec({ piece, individual = 1, level, hashes, blenderVersion }: {
   piece: PinePiece; individual?: number; level: number; blenderVersion: string; hashes: PineHashes;
@@ -121,6 +122,8 @@ export function createPineSpec({ piece, individual = 1, level, hashes, blenderVe
       trees: { path: "greyhaven_trees.py", sha256: hashes.trees },
       conifer: { path: "conifer_crown.py", sha256: hashes.conifer },
       lod: { path: "nature_lod.py", sha256: hashes.lod },
+      mtree: { path: "mtree_tree.py", sha256: hashes.mtree },
+      mtreeArchive: { path: "modular_tree.zip", sha256: hashes.mtreeArchive },
       bark: { path: "bark.png", sha256: hashes.bark },
       barkNormal: { path: "bark-normal.png", sha256: hashes.barkNormal },
       needles: { path: "needles.jpg", sha256: hashes.needles },
@@ -164,6 +167,9 @@ export async function buildGreyhavenPines({ outDir, log = () => {}, manifest: gi
   const trees = await readBlenderRecipeSource("greyhaven_trees.py");
   const conifer = await readBlenderRecipeSource("conifer_crown.py");
   const lod = await readBlenderRecipeSource("nature_lod.py");
+  // MTree (#1138): the adapter and the pinned release archive, read and checked before anything runs.
+  const mtree = await readBlenderRecipeSource("mtree_tree.py");
+  const mtreeArchive = await readMtreeArchive();
   const sources = JSON.parse(await readFile(path.join(ROOT, "catalog/sources.json"), "utf8"));
   const providers = JSON.parse(await readFile(path.join(ROOT, "catalog/providers.json"), "utf8"));
   const storage = JSON.parse(await readFile(path.join(ROOT, "catalog/storage.json"), "utf8"));
@@ -175,10 +181,11 @@ export async function buildGreyhavenPines({ outDir, log = () => {}, manifest: gi
   }
   const files = {
     "greyhaven_pines.py": source.bytes, "greyhaven_trees.py": trees.bytes, "conifer_crown.py": conifer.bytes, "nature_lod.py": lod.bytes,
+    "mtree_tree.py": mtree.bytes, "modular_tree.zip": mtreeArchive,
     "bark.png": imported.bark.bytes, "bark-normal.png": imported.barkNormal.bytes, "needles.jpg": imported.needles.bytes, "needle-alpha.jpg": imported.needleAlpha.bytes,
   };
   const hashes = {
-    script: source.sha256, trees: trees.sha256, conifer: conifer.sha256, lod: lod.sha256,
+    script: source.sha256, trees: trees.sha256, conifer: conifer.sha256, lod: lod.sha256, mtree: mtree.sha256, mtreeArchive: MTREE_SOURCE.sha256,
     bark: sha256Bytes(imported.bark.bytes), barkNormal: sha256Bytes(imported.barkNormal.bytes), needles: sha256Bytes(imported.needles.bytes), needleAlpha: sha256Bytes(imported.needleAlpha.bytes),
   };
 
@@ -274,6 +281,8 @@ export async function buildGreyhavenPines({ outDir, log = () => {}, manifest: gi
         trees: { script: "adapters/blender/greyhaven_trees.py", sha256: trees.sha256 },
         conifer: { script: "adapters/blender/conifer_crown.py", sha256: conifer.sha256 },
         lod: { script: "adapters/blender/nature_lod.py", sha256: lod.sha256 }, blenderVersion: source.blenderVersion,
+        // MTree (#1138): the adapter, and the pinned release it runs (core MIT, add-on GPL-3.0-or-later; the meshes are not GPL).
+        mtree: { script: "adapters/blender/mtree_tree.py", sha256: mtree.sha256, source: MTREE_SOURCE },
         impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
         // The species (#1042): the manifest's canonical JSON, and each piece as its runs declared it.
         manifest: { path: PINES_MANIFEST, version: manifest.version, canonicalSha256: sha256Text(canonicalJson(manifest as never)) },

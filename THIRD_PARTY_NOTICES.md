@@ -46,3 +46,18 @@ of [moenarch-games/zoo](https://github.com/moenarch-games/zoo) at commit
 MIT licensed ([owner statement](https://github.com/moritzbrantner/asset-tooling/issues/128#issuecomment-6719424007)).
 The notice is `licenses/zoo-animals-MIT.txt` (`Copyright (c) 2026 moritzbrantner`)
 and travels with the bundle.
+
+## MTree (Modular Tree)
+
+The tree kits grow their spruces and firs with [MTree](https://github.com/GoodPie/modular_tree) 5.6.0
+(#1138, [docs/mtree.md](docs/mtree.md)), from the pinned official release archive
+`modular_tree-5.6.0-linux_x64.zip` (SHA-256 `698cf57c2fc9e695d241aea7d232493f48027b5930538e6062a6e9e320c9044a`,
+`src/mtree.ts`). Nothing of it is copied into this repository: `scripts/install-mtree.ts` acquires the archive and
+`adapters/blender/mtree_tree.py` runs it from there at build time.
+
+- Its C++ core (`m_tree`, PyPI `modular-tree`) is MIT licensed, Copyright (c) 2021 MaximeHerpin.
+- Its Blender add-on (`mesh_utils.py` and `resources/node_groups.py` are run) is GPL-3.0-or-later,
+  Copyright 2021 MaximeHerpin and 2026 Brandyn Britton.
+
+The meshes MTree generates are the kits' output; the kits keep their own sources' licences (their CC0 bark and needle
+maps).

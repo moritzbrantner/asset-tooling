@@ -25,7 +25,7 @@ const edit = (value: unknown, change: (copy: any) => void) => { const copy = str
 const TREE_HASHES = {
   scriptSha256: "a".repeat(64), lodSha256: "b".repeat(64), barkSha256: "c".repeat(64), barkNormalSha256: "d".repeat(64), growthSha256: "e".repeat(64), woodSha256: "f".repeat(64),
 };
-const PINE_HASHES = { script: "a", trees: "b", conifer: "c", lod: "d", bark: "e", barkNormal: "f", needles: "1", needleAlpha: "2" };
+const PINE_HASHES = { script: "a", trees: "b", conifer: "c", lod: "d", mtree: "3", mtreeArchive: "4", bark: "e", barkNormal: "f", needles: "1", needleAlpha: "2" };
 const pineHashes = Object.fromEntries(Object.entries(PINE_HASHES).map(([k, v]) => [k, v.repeat(64)])) as typeof PINE_HASHES;
 /** The runs whose spec (and so cache key) differs between two manifests, as `<key>#<variant>`. */
 function changedRuns(kit: "trees" | "pines", before: unknown, after: unknown) {
@@ -64,7 +64,7 @@ test("the trees' and pines' manifests declare every species with its own paramet
   for (const piece of Object.values(listing.pieces)) for (const spec of piece.parameters) assert.ok(spec.help.length > 20 && spec.label.length > 2, spec.key);
   // The pines: five forms, each with its own crown.
   const conifers = recipeParameters(pines);
-  assert.ok(keys("spruce", conifers).includes("crown.whorls") && !keys("spruce", conifers).includes("grow.pads"));
+  assert.ok(keys("spruce", conifers).includes("mtree.limbs.density") && keys("spruce", conifers).includes("foot.flare") && !keys("spruce", conifers).includes("grow.pads"));
   assert.ok(keys("scots-pine", conifers).includes("grow.pads") && keys("scots-pine", conifers).includes("sway"));
   assert.ok(keys("pine-sapling", conifers).includes("clump.cards"));
   assert.deepEqual(keys("needle-litter", conifers), ["litter.length", "litter.width", "litter.quads", "litter.size"]);
@@ -157,7 +157,7 @@ test("an invalid manifest fails with the offending JSON path", () => {
   trees_((m) => { m.individuals = 4; }, /\$\.individuals: must be 3, the kit's individuals per piece/);
   const pines_ = (change: (copy: any) => void, message: RegExp) => assert.throws(() => validatePinesManifest(edit(pinesValue, change)), message);
   pines_((m) => { m.pieces.spruce.params["crown.shade"] = [0.016, 0.044]; }, /\$\.pieces\.spruce\.params\['crown\.shade'\]: must be three linear values/);
-  pines_((m) => { m.pieces.spruce.params["crown.profile"] = null; m.pieces.spruce.params["crown.arms"] = [5, 7.5]; }, /\$\.pieces\.spruce\.params\['crown\.arms'\]\[1\]: must be an integer/);
+  pines_((m) => { m.pieces.spruce.params["crown.profile"] = null; m.pieces.spruce.params["foot.lobes"] = 5.5; }, /\$\.pieces\.spruce\.params\['foot\.lobes'\]: must be an integer/);
   pines_((m) => { m.pieces["needle-litter"].params.height = 1; }, /\$\.pieces\.needle-litter\.params\['height'\]: is not a parameter of the litter form/);
   pines_((m) => { m.forms.litter.individuals = 2; }, /\$\.forms\.litter: must give needle-litter the kit's 1 individual/);
   pines_((m) => { m.parameters[0].component = "structure"; }, /\$\.parameters\[0\]\.component: names a component, but the manifest declares none/);
@@ -167,8 +167,8 @@ test("an invalid manifest fails before Blender starts: nothing is imported, writ
   const outDir = path.join(os.tmpdir(), `recipe-manifest-never-${process.pid}`);
   const invalid = edit(treesValue, (m) => { m.pieces.oak.params["grow.cards"] = 0; });
   await assert.rejects(buildGreyhavenTrees({ outDir, manifest: invalid }), /\$\.pieces\.oak\.params\['grow\.cards'\]: 0 is below the minimum 1/);
-  await assert.rejects(buildGreyhavenPines({ outDir, manifest: edit(pinesValue, (m) => { m.pieces.spruce.params["crown.whorls"] = 99; }) }),
-    /\$\.pieces\.spruce\.params\['crown\.whorls'\]: 99 is above the maximum 40/);
+  await assert.rejects(buildGreyhavenPines({ outDir, manifest: edit(pinesValue, (m) => { m.pieces.spruce.params["mtree.limbs.density"] = 99; }) }),
+    /\$\.pieces\.spruce\.params\['mtree\.limbs\.density'\]: 99 is above the maximum 30/);
   await assert.rejects(access(outDir), /ENOENT/, "the build created nothing");
 });
 
