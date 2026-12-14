@@ -652,6 +652,16 @@ class Builder:
         return obj
 
 
+def build_plank_floor(builder, half_width, half_depth):
+    """The Marshal house's 0.2 m boards and dark joints, in the glTF frame."""
+    z, index = -half_depth, 0
+    while z < half_depth - 1e-9:
+        z1 = min(z + 0.2, half_depth)
+        builder.box((-half_width, 0.0, z + 0.004), (half_width, 0.02, z1 - 0.004), "wood", f"floor/board{index}", grain=(1, 0, 0))
+        z, index = z1, index + 1
+    builder.box((-half_width, -0.01, -half_depth), (half_width, 0.016, half_depth), "soot", "floor/joints")
+
+
 def r6(v):
     return [round(c, 6) for c in v]
 

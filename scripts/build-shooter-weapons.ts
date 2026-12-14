@@ -39,7 +39,7 @@ export type WeaponPart = { key: string; kind: "weapon"; cells: [number, number, 
 
 /**
  * The weapons, exactly as Shooter's catalog declares them (crates/shooter-sim/src/robot.rs `parts::weapon`: a light
- * weapon is 1 x 1 x 2 cells, the rail gun and the rocket launcher 1 x 2 x 2, no sockets), with Shooter's energy colour
+ * weapon is 1 x 1 x 2 cells, the rail gun 1 x 2 x 2 and the rocket launcher, a bazooka lying along its mount, 1 x 4 x 1, no sockets), with Shooter's energy colour
  * (crates/shooter-client/src/effects.rs `tint`, linear), which their glow uses.
  */
 export const WEAPON_PARTS: readonly WeaponPart[] = [
@@ -50,7 +50,7 @@ export const WEAPON_PARTS: readonly WeaponPart[] = [
   { key: "weapon.grapple-hook", kind: "weapon", cells: [1, 1, 2], tint: [0.45, 1.0, 0.55] },
   { key: "weapon.energy-blade", kind: "weapon", cells: [1, 1, 2], tint: [1.0, 0.25, 0.6] },
   { key: "weapon.rail-gun", kind: "weapon", cells: [1, 2, 2], tint: [0.75, 0.35, 1.0] },
-  { key: "weapon.rocket-launcher", kind: "weapon", cells: [1, 2, 2], tint: [1.0, 0.55, 0.15] },
+  { key: "weapon.rocket-launcher", kind: "weapon", cells: [1, 4, 1], tint: [1.0, 0.55, 0.15] },
 ];
 
 /** The mod anchor kinds: a side mod sits on the weapon's -x rail, the long barrel on its muzzle. */
@@ -105,7 +105,8 @@ export const WEAPON_RIGS: Readonly<Record<string, { anchors: RobotAnchor[]; join
   "weapon.rail-gun": { joints: [], anchors: [anchor("muzzle", "muzzle", [0, 0.31, -0.1], "rails"), anchor("mod-muzzle", "mod-mount", [0, 0.31, -0.1], "rails"), sideMod([-0.05, 0.075, -0.1])] },
   "weapon.rocket-launcher": {
     joints: [],
-    anchors: [anchor("muzzle-a", "muzzle", [0.008, 0.353, 0], "base"), anchor("muzzle-b", "muzzle", [0.008, 0.353, -0.2], "base"), sideMod([-0.05, 0.17, -0.1])],
+    // The bazooka lies along its mount (#1136): its barrel is the part's +y (glTF -Z), out of the face is up.
+    anchors: [anchor("muzzle", "muzzle", [0.03, 0.11, -0.69], "base", UP, FORWARD), anchor("mod-side", "mod-mount", [-0.05, 0.11, -0.4], "base", [-1, 0, 0], UP)],
   },
 };
 
@@ -119,11 +120,11 @@ export function weaponChannels(part: WeaponPart): Channel[] {
   const charge: Record<string, string> = {
     "weapon.energy-rifle": "the energy cell on the +x side", "weapon.shotgun": "four shell lights on the +x side", "weapon.laser": "the strip along the body's +y side",
     "weapon.flamethrower": "the fuel gauge on the tank", "weapon.grapple-hook": "the ready light on the housing", "weapon.energy-blade": "the guard lights",
-    "weapon.rail-gun": "the charge filling the channel between the rails", "weapon.rocket-launcher": "the ready lights on the cradle",
+    "weapon.rail-gun": "the charge filling the channel between the rails", "weapon.rocket-launcher": "the ready bar on the +x side",
   };
   const fire: Record<string, string> = {
     "weapon.energy-rifle": "the muzzle ring", "weapon.shotgun": "the two muzzle rings", "weapon.laser": "the lens", "weapon.flamethrower": "the nozzle's pilot ring",
-    "weapon.grapple-hook": "the band on the hook", "weapon.rail-gun": "the muzzle ring", "weapon.rocket-launcher": "the launch light between the tubes",
+    "weapon.grapple-hook": "the band on the hook", "weapon.rail-gun": "the muzzle ring", "weapon.rocket-launcher": "the launch light by the muzzle",
   };
   return [
     { name: "charge", node: "glow-charge", kind: "emissive", colour: part.tint, meaning: `${charge[part.key]}: energy, charge or readiness; its scale along its length is the level` },
@@ -151,8 +152,7 @@ export const WEAPON_STATES: Readonly<Record<string, Omit<State, "animation" | "n
     { name: "fire", loop: false, seconds: 0.3, use: "fire" },
   ],
   "weapon.rocket-launcher": [
-    { name: "fire-a", loop: false, seconds: 8 / 30, use: "fire" },
-    { name: "fire-b", loop: false, seconds: 8 / 30, use: "fire" },
+    { name: "fire", loop: false, seconds: 8 / 30, use: "fire" },
     { name: "reload", loop: false, seconds: 25 / 30, use: "reload" },
   ],
 };
@@ -202,7 +202,7 @@ function robotBuild(name: string, extra: Item[] = [], mods: Record<string, strin
 /**
  * Review builds. The four humanoids are Shooter's named loadouts exactly (robot.rs `LOADOUTS`: standard, heavy,
  * skirmisher, marksman, with their mods); `turret` and `mini-tank` are the robot kit's review builds with this kit's
- * weapons on them, the turret adding a laser and a flamethrower beside its rail gun and the tank a rocket pod.
+ * weapons on them, the turret adding a laser and a flamethrower beside its rail gun and the tank a bazooka.
  */
 export const WEAPON_COMPOSITIONS: Record<string, { note: string; items: Item[] }> = {
   standard: {
@@ -233,8 +233,8 @@ export const WEAPON_COMPOSITIONS: Record<string, { note: string; items: Item[] }
     ]),
   },
   "mini-tank": {
-    note: "The robot kit's mini-tank with this kit's rail gun on its turret hinge (with a long barrel) and a rocket pod on its deck; the tracks stay placeholders until #634.",
-    items: robotBuild("mini-tank", [{ id: "rockets", key: "weapon.rocket-launcher", parent: "hull", mount: { face: "NegX", u: 3, v: 1 } }], { "rail-gun": "mod.long-barrel" }),
+    note: "The robot kit's mini-tank with this kit's rail gun on its turret hinge (with a long barrel) and a bazooka lying along its deck beside the turret; the tracks stay placeholders until #634.",
+    items: robotBuild("mini-tank", [{ id: "rockets", key: "weapon.rocket-launcher", parent: "hull", mount: { face: "NegX", u: 0, v: 2 } }], { "rail-gun": "mod.long-barrel" }),
   },
 };
 

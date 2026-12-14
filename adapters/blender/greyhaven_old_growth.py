@@ -109,7 +109,7 @@ TREES = {
         "levels": [level(6, (0.7, 1.0), (40, 66), (1.7, 2.1), 0.6, 0.3, 0.1, 11, 5),
                    level(3, (0.3, 1.0), (30, 58), (0.42, 0.56), 0.52, 0.34, 0.14, 7, 3),
                    level(2, (0.45, 1.0), (28, 52), (0.38, 0.5), 0.5, 0.38, 0.16, 4, 2)],
-        "crown": {"fill": 18, "along": 0.5, "leaderFrom": 1.0, "clump": 1.85, "card": 1.3, "cards": 1500, "core": 440, "leaf": "oak", "inset": 0.26,
+        "crown": {"fill": 18, "along": 0.5, "leaderFrom": 1.0, "clump": 1.85, "card": 1.3, "cards": 1500, "under": 180, "core": 440, "leaf": "oak", "inset": 0.26,
                   "shade": "#18300f", "core_colour": "#16290e"},
         "bark": "oak", "lobes": (5, 0.16, 2.2), "buttress": (7, (1.4, 2.2), 0.5, 1.9, 1.3), "burls": (7, 0.28),
     },
@@ -118,7 +118,7 @@ TREES = {
         "levels": [level(5, (0.84, 1.0), (22, 40), (1.2, 1.4), 0.72, 0.2, 0.05, 11, 5),
                    level(3, (0.3, 1.0), (28, 50), (0.42, 0.54), 0.5, 0.24, 0.08, 7, 3),
                    level(2, (0.4, 1.0), (30, 50), (0.36, 0.48), 0.5, 0.3, 0.1, 4, 2)],
-        "crown": {"fill": 32, "along": 0.34, "leaderFrom": 1.0, "clump": 2.3, "card": 1.35, "cards": 1600, "core": 440, "leaf": "beech", "inset": 0.26,
+        "crown": {"fill": 32, "along": 0.34, "leaderFrom": 1.0, "clump": 2.3, "card": 1.35, "cards": 1600, "under": 160, "core": 440, "leaf": "beech", "inset": 0.26,
                   "shade": "#17320f", "core_colour": "#142c0e"},
         "bark": "beech", "lobes": (6, 0.08, 3.5), "buttress": (6, (1.3, 2.0), 0.5, 2.6, 2.8), "burls": (0, 0.0),
     },
@@ -127,7 +127,7 @@ TREES = {
         "levels": [level(5, (0.55, 1.0), (12, 34), (4.0, 4.8), 0.62, 0.14, 0.12, 11, 5),
                    level(4, (0.25, 1.0), (45, 80), (0.38, 0.5), 0.5, 0.3, -0.02, 6, 3),
                    level(2, (0.4, 1.0), (35, 60), (0.4, 0.5), 0.5, 0.36, 0.0, 4, 2)],
-        "crown": {"fill": 46, "along": 0.12, "leaderFrom": 1.0, "clump": 1.7, "card": 1.05, "cards": 1800, "core": 460, "leaf": "yew", "inset": 0.2,
+        "crown": {"fill": 46, "along": 0.12, "leaderFrom": 1.0, "clump": 1.7, "card": 1.05, "cards": 1800, "under": 200, "core": 460, "leaf": "yew", "inset": 0.2,
                   "shade": "#0e1f10", "core_colour": "#0c1a0e"},
         "bark": "yew", "lobes": (7, 0.3, 4.0), "buttress": (5, (1.0, 1.6), 0.4, 1.4, 0.9), "burls": (5, 0.22),
     },
@@ -144,6 +144,10 @@ TREE_LODS = {
         "hull": {"inflate": 1.0, "fit": 0.9, "hullTriangles": 240, "neighbours": 8, "coreShare": 0.35, "gain": 0.9, "underside": 0.6}},
 }
 KEY_LIGHT = Vector((0.35, -0.45, 0.82)).normalized()
+# The drawn crown core (levels 0 and 1) is open underneath (#1114): faces whose normal points further down than this
+# are left out, so from under a crown the culled inside lets the limbs, the cards above and the sky show, not a dark
+# mass. Each crown's ``under`` cards cover that underside instead. The far hulls inflate the whole, closed core.
+CORE_OPEN = -0.1
 
 # Ground pieces. Roots run over the ground (``rise`` the most they lift, ``flat`` their cross-section's height over
 # width); ``ring`` is the inner radius the trunk-base roots leave free for a trunk.
@@ -587,7 +591,8 @@ class Buffers:
 
 def frames(pts, up=Vector((0, 0, 1))):
     """Per point: direction, and two perpendiculars. A lying tube's second perpendicular leans towards ``up`` (its
-    top, where the moss grows); a standing one's are carried along by parallel transport, so its rings never twist."""
+    top, where the moss grows); a standing one's are carried along by parallel transport, so its rings never twist.
+    ``side x top`` is ``-d``: ``tube`` winds its faces for that handedness."""
     dirs = [(pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized() for i in range(len(pts))]
     lying = sum(abs(d.z) for d in dirs) / len(dirs) < 0.6
     out = []
@@ -652,16 +657,18 @@ def tube(buf, pts, radii, sides, cell, *, shape=None, flat=1.0, shade=None, cap=
             k2 = (k + 1) % sides
             per = sides // around
             u0, u1 = (k % per) / per, (k % per + 1) / per
-            corners = (rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k])
-            uvs = [bark_uv(cell, u0, v0), bark_uv(cell, u1, v0), bark_uv(cell, u1, v1), bark_uv(cell, u0, v1)]
+            # ``k`` runs clockwise seen down the tube (``frames`` gives ``side x top = -d``), so this order winds the
+            # face counter-clockwise seen from outside.
+            corners = (rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k2])
+            uvs = [bark_uv(cell, u0, v0), bark_uv(cell, u0, v1), bark_uv(cell, u1, v1), bark_uv(cell, u1, v0)]
             buf.face(corners, uvs, [(grey(c),) * 3 for c in corners])
     if cap:
         last = rings[-1]
         tip = pts[-1] + fr[-1][0] * radii[-1] * (0.6 if cap == "point" else 0.05)
         for k in range(sides):
             k2 = (k + 1) % sides
-            corners = (last[k], last[k2], tip)
-            uvs = [bark_uv(cell, k / sides, 0.9), bark_uv(cell, (k + 1) / sides, 0.9), bark_uv(cell, (k + 0.5) / sides, 1.0)]
+            corners = (last[k], tip, last[k2])
+            uvs = [bark_uv(cell, k / sides, 0.9), bark_uv(cell, (k + 0.5) / sides, 1.0), bark_uv(cell, (k + 1) / sides, 0.9)]
             buf.face(corners, uvs, [(grey(c),) * 3 for c in corners])
 
 
@@ -763,7 +770,9 @@ def tree_bark(spec, branches, roots, angles, burls, lod, collection, material):
 
 def tree_crown(mods, spec, clumps, rng, collection, bark_mat, leaf_mat, means):
     """greyhaven_trees.py's crown (metaball core, cards over it) on this kit's cells: each card picks a sun or shade
-    cell by where it sits, and its COLOR_0 holds the cell's mean colour until the wind weights are written."""
+    cell by where it sits, and its COLOR_0 holds the cell's mean colour until the wind weights are written. Besides
+    ``cards`` over the whole core, ``under`` more sit on its underside (where ``open_core`` leaves it open), drawn from
+    their own seed after the others, so the other cards stay where they were."""
     trees = mods["trees"]
     crown = spec["crown"]
     core = trees["core_mesh"](clumps, collection, crown["core"], max(0.08, crown["clump"] * 0.12))
@@ -771,6 +780,10 @@ def tree_crown(mods, spec, clumps, rng, collection, bark_mat, leaf_mat, means):
     zmin, zmax = min(zs), max(zs)
     centre = sum((c for c, _r, _t in clumps), Vector()) / len(clumps)
     samples = trees["sample_surface"](core, crown["cards"], rng)
+    under_rng = random.Random(spec["seed"] + 5)
+    under = [s for s in trees["sample_surface"](core, 12 * crown["under"], under_rng) if s[1].z < CORE_OPEN][:crown["under"]]
+    if len(under) < crown["under"]:
+        raise ValueError(f"{spec['crown']['leaf']}: only {len(under)} of {crown['under']} underside cards found")
     for v in core.data.vertices:
         v.co = v.co - v.normal * crown["inset"]
     core_dark = tuple(float(c) for c in srgb_linear(crown["core_colour"]))
@@ -788,7 +801,7 @@ def tree_crown(mods, spec, clumps, rng, collection, bark_mat, leaf_mat, means):
 
     buf = Buffers()
     leaf = crown["leaf"]
-    for point, normal in samples:
+    for point, normal in samples + under:
         size = crown["card"] * rng.uniform(0.82, 1.15)
         offset = crown["card"] * (-0.05 + 0.22 * rng.random())
         c = point + normal * offset
@@ -818,6 +831,17 @@ def tree_crown(mods, spec, clumps, rng, collection, bark_mat, leaf_mat, means):
         buf.face(corners, foliage_uvs(cell), [albedo] * 4, normals=normals)
     leaves = buf.mesh("crown_leaves", leaf_mat, collection, shared=False)
     return core, leaves
+
+
+def open_core(core):
+    """Leave out the drawn core's faces that point down past ``CORE_OPEN`` (#1114); return how many."""
+    bm = bmesh.new()
+    bm.from_mesh(core.data)
+    gone = [f for f in bm.faces if f.normal.z < CORE_OPEN]
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    bm.to_mesh(core.data)
+    bm.free()
+    return len(gone)
 
 
 def cell_at(uv):
@@ -852,9 +876,8 @@ def card_wind(leaves, clumps, axis, reach, height, means):
             col.data[li].color = (*([max(0.7, min(1.0, brightness))] * 3), 1.0)
 
 
-def build_tree(piece, lod, collection, mods, mats, means):
-    trees, lod_mod = mods["trees"], mods["lod"]
-    spec = TREES[piece]
+def grow_tree(spec, trees):
+    """A tree's skeleton (``greyhaven_trees.py``'s), crown clumps, buttress roots and burls."""
     rng = random.Random(spec["seed"])
     branches = trees["skeleton"](spec, rng)
     clumps = trees["crown_clumps"](spec, branches, rng)
@@ -864,6 +887,13 @@ def build_tree(piece, lod, collection, mods, mats, means):
     angles, roots = buttress_roots(spec, branches[0], rng2)
     count, size = spec["burls"]
     burls = [(rng2.uniform(0.4, 2.2), rng2.uniform(-math.pi, math.pi), size * rng2.uniform(0.6, 1.0)) for _ in range(count)]
+    return branches, clumps, angles, roots, burls
+
+
+def build_tree(piece, lod, collection, mods, mats, means):
+    trees, lod_mod = mods["trees"], mods["lod"]
+    spec = TREES[piece]
+    branches, clumps, angles, roots, burls = grow_tree(spec, trees)
     bark_mat, leaf_mat = mats
     bark = tree_bark(spec, branches, roots, angles, burls, lod, collection, bark_mat)
     core, leaves = tree_crown(mods, spec, clumps, random.Random(spec["seed"] + 2), collection, bark_mat, leaf_mat, means)
@@ -879,6 +909,7 @@ def build_tree(piece, lod, collection, mods, mats, means):
             lod_mod["write_cards"](leaves, kept, TREE_LODS[1]["grow"] / math.sqrt(TREE_LODS[1]["keep"]))
             observations["cardsAfter"] = len(kept)
         card_wind(leaves, clumps, axis, reach, spec["height"], means)
+        observations["coreOpened"] = open_core(core)
         objects += [core, leaves]
     else:
         cards = lod_mod["read_cards"](leaves)

@@ -164,13 +164,7 @@ def rod(b, a, c, radius, mat, key, segments=8):
 def build_shell(collection):
     objects = kit_modules(SHELL_MODULES, collection)
     b = K["Builder"]("marshal-house.floor")
-    # Floorboards along X, 0.2 m wide, with a joint line between them.
-    z, k = -IZ, 0
-    while z < IZ - 1e-9:
-        z1 = min(z + 0.2, IZ)
-        b.box((-IX, 0.0, z + 0.004), (IX, FLOOR_TOP, z1 - 0.004), "wood", f"floor/board{k}", grain=(1, 0, 0))
-        z, k = z1, k + 1
-    b.box((-IX, -0.01, -IZ), (IX, FLOOR_TOP - 0.004, IZ), "soot", "floor/joints")
+    K["build_plank_floor"](b, IX, IZ)
     objects.append(b.finish(collection))
     shell = bake(objects, "marshal-house.shell", collection)
     return {"nodes": ["door.hinge", "smoke"], "mesh": shell.name}

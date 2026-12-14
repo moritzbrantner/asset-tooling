@@ -28,12 +28,13 @@ PIECE_INPUTS = {"rocks", "outcrop", "grade"}  # grade: the kit's stone grade (#1
 LIBRARY_INPUTS = {"outcrop", "rockColour", "rockHeight", "mossColour", "gravelColour"}
 
 
-def validate(arguments, inputs, parts):
+def validate(arguments, inputs, parts, scans=frozenset()):
     if type(arguments) is not dict or set(arguments) != {"schemaVersion", "part"} or arguments["schemaVersion"] != 1:
         raise ValueError("limestone rock surface arguments must be {schemaVersion: 1, part}")
     if arguments["part"] != LIBRARY and arguments["part"] not in parts:
         raise ValueError(f"limestone rock surface part must be one of {', '.join(parts)} or {LIBRARY}")
-    expected = LIBRARY_INPUTS if arguments["part"] == LIBRARY else PIECE_INPUTS
+    # A piece built from the scans (#1139) also takes the scan recipe and the scans' files.
+    expected = LIBRARY_INPUTS if arguments["part"] == LIBRARY else PIECE_INPUTS | ({"scan"} | scans if scans else set())
     if set(inputs) != expected:
         raise ValueError(f"limestone rock surface takes exactly the inputs {', '.join(sorted(expected))}")
 
@@ -138,22 +139,16 @@ def generate(output_path, arguments, inputs):
         validate(arguments, inputs, ())
         return generate_library(output_path, inputs, o)
     r = runpy.run_path(inputs["rocks"])
-    validate(arguments, inputs, r["CELLS"])
+    validate(arguments, inputs, r["CELLS"], r["scan_inputs"]())
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     part = arguments["part"]
-    cfg = r["CELLS"][part]
     collection = bpy.context.scene.collection
     name = f"limestone_{part}"
     # The same steps, in the same order, as limestone_rocks.py's generate, up to the bake it leaves out.
-    if part in r["ROCKS"]:
-        p, masks, rise = r["bedded_arrays"](cfg, o)
-        o["collision_mesh"].__globals__.update(BURY=r["BURY"], COLLISION_FOOT=max(0.2, rise * 1.5))
-        sculpted = o["grid_mesh"](f"{name}_sculpt", p, masks, collection, cfg, np.random.RandomState(cfg["seed"] + 99))
-    else:
-        sculpted = r["scree_mesh"](f"{name}_sculpt", cfg, collection)
-    low = r["game_mesh"](o, sculpted, cfg, collection)
-    r["drop_splinters"](low)
+    sculpted, low = r["source"](o, part, inputs, collection, materials=False)[:2]
+    if r["drop_splinters"](low) and r["SCANNED"].get(part, {}).get("kind") == "scatter":  # as limestone_rocks.py refits
+        inputs.load_source("scan")["refit_footprint"]([low, sculpted], low, *r["BOUNDS"][part])
     bpy.data.objects.remove(sculpted)
     low.name = low.data.name = name
     low.data.color_attributes.active_color = low.data.color_attributes["Mask"]
