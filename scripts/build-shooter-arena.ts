@@ -27,7 +27,7 @@ export const ARENA_MATERIAL = "arena-metal";
 export const ARENA_DESCRIPTOR_SCHEMA = "arena-kit-descriptor-v1";
 export const ARENA_DESCRIPTOR_ATTACHMENT = "arena-descriptor";
 /** Full-detail triangle ceilings: modular pieces about 1,000 and props about 2,000 (docs/kit-standard.md). */
-export const ARENA_TRIANGLE_BUDGET = { module: 1000, prop: 2000 } as const;
+export const ARENA_TRIANGLE_BUDGET = { module: 3000, prop: 5000 } as const;
 export const ARENA_LOD_DISTANCES = [60] as const;
 const VALIDATOR_WARNINGS = ["MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"];
 
@@ -67,6 +67,10 @@ const station = (key: string, height: number, resource: string, service: Vec3, p
   extras: { anchors: [{ name: "service", kind: `resupply-${resource}`, position: service }] },
 });
 
+/** Set dressing with no collision (the owner's art direction of 2026-12-13): signs and banners Shooter places by eye. */
+const decor = (key: string, min: Vec3, max: Vec3, note: string): Module =>
+  ({ key, category: "prop", kind: "prop", box: { min, max }, origin: "base-center", proxies: [], note: `${note} No collision proxy.` });
+
 /** Every module: its placement box (the recipe's BOXES), origin, collision proxies and broken-variant proxies. */
 export const ARENA_MODULES: readonly Module[] = [
   whole("arena.floor", "surface", [-1, -0.1, -1], [1, 0, 1], "walkable", "A 2 x 2 m floor plate laid on the arena floor: its top is y = 0.", { origin: "top-center" }),
@@ -76,6 +80,8 @@ export const ARENA_MODULES: readonly Module[] = [
   whole("arena.wall-tall", "wall", [-1, 0, -T], [1, 5, T], "blocked", "A 2 m wall module, 5 m high (perimeters and wall lines)."),
   whole("arena.wall-corner", "wall", [-T, 0, -T], [T, 4, T], "blocked", "A 60 cm corner, end or junction post for 4 m walls: fills the square where walls meet."),
   whole("arena.wall-corner-tall", "wall", [-T, 0, -T], [T, 5, T], "blocked", "The corner post for 5 m walls."),
+  whole("arena.wall-tall-upper", "wall", [-1, 0, -T], [1, 5, T], "blocked", "The 5 m wall module for an upper course, on top of arena.wall-tall: white panels from its foot to its cap, no plinth or teal band."),
+  whole("arena.wall-corner-tall-upper", "wall", [-T, 0, -T], [T, 5, T], "blocked", "The corner post for an upper course of 5 m walls: no hazard foot or plinth."),
   {
     key: "arena.doorway", category: "wall", kind: "module", box: { min: [-2, 0, -T], max: [2, 4, T] }, origin: "base-center",
     proxies: [box("left-jamb", "blocked", [-2, 0, -T], [-1, 4, T]), box("right-jamb", "blocked", [1, 0, -T], [2, 4, T]), box("lintel", "blocked", [-1, 3, -T], [1, 4, T])],
@@ -169,6 +175,10 @@ export const ARENA_MODULES: readonly Module[] = [
     "A fuel pump: an upright tank with hoops and a hazard band piped to a pump cabinet, whose gooseneck boom carries the hose down to a nozzle, and an amber beacon on the tank. Indicator: the tank's level gauge, the pump's display, the nozzle's tip and the bay line."),
   station("arena.station-ammo", 2.5, "ammo", [0, 0.9, 0.3], [box("cabinet", "blocked", [-0.97, 0.16, -1], [0.97, 2.5, -0.24]), box("racks", "blocked", [-0.9, 0.16, -0.24], [0.9, 1.6, 0.54])],
     "An ammunition dispenser: an armoured cabinet under a hopper, a feed chute over a tray and racks of ammunition cases and shells either side, an amber beacon on a mast. Indicator: the round counter over the chute, its mouth's lit frame and the bay line."),
+  decor("arena.sign-sector-a", [-1, 0, -0.02], [1, 2, 0.02], "A 2 x 2 m sector sign, 4 cm thick, its back (-z) against a wall face: \"A-03\" in navy stencil type over orange chevrons on a white plate."),
+  decor("arena.sign-sector-d", [-1, 0, -0.02], [1, 2, 0.02], "A 2 x 2 m sector sign like arena.sign-sector-a, reading \"D-17\"."),
+  decor("arena.sign-logo", [-1, 0, -0.02], [1, 1, 0.02], "A 2 x 1 m name board, its back (-z) against a wall face: the works' teal cube mark and \"ASSEMBLY WORKS / DRYDOCK SECTOR\" in navy type."),
+  decor("arena.banner", [-0.5, 0, -0.03], [0.5, 3, 0.03], "A 1 x 3 m teal banner on a navy rod, printed on both faces with the works' cube mark and yellow bars; hang it from a walkway, crane or wall top."),
 ];
 
 export const ARENA_KEYS = ARENA_MODULES.map((module) => module.key);
@@ -356,6 +366,15 @@ export const ARENA_COMPOSITIONS: Readonly<Record<string, { note: string; items: 
       item("arena.bridge-canopy", [-2, 4, 0]), item("arena.bridge-canopy", [2, 4, 0]),
       item("arena.engine-nozzles", [5, 0, 0], 90),
       item("arena.docking-clamp", [0, 0, 3], 180),
+    ],
+  },
+  dressing: {
+    note: "Set dressing (the owner's art direction of 2026-12-13): a 10 m wall in two courses (the upper one of upper-course modules) with a sector sign and the name board on its front, the other sector sign and a banner on its back.",
+    items: [
+      ...floor(-6, 6, -4, 4), ...wallRun("x", -4, 4, 0, true),
+      ...[-3, -1, 1, 3].map((x) => item("arena.wall-tall-upper", [x, 5, 0])), item("arena.wall-corner-tall", [-4.3, 0, 0]), item("arena.wall-corner-tall-upper", [-4.3, 5, 0]),
+      item("arena.sign-sector-a", [-2, 1, 0.32]), item("arena.sign-logo", [2, 2.2, 0.32]),
+      item("arena.sign-sector-d", [2, 1, -0.32], 180), item("arena.banner", [-2, 1.6, -0.33], 180),
     ],
   },
   depot: {

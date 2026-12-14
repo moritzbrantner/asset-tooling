@@ -194,12 +194,12 @@ type Item = { key: string; variant: string; translation: number[]; yawDegrees: n
  * One single-sided, untextured document of `placed` documents, each moved by its item's yaw about +Y and translation:
  * what a composition covers at one level, for its silhouette.
  */
-export function composeDocument(placed: { document: Document; translation: readonly number[]; yawDegrees: number }[]): Document {
+export function composeDocument(placed: { document: Document; translation: readonly number[]; yawDegrees: number; scale?: readonly number[] | undefined }[]): Document {
   const composed = new Document();
   const buffer = composed.createBuffer();
   const material = composed.createMaterial("composition").setDoubleSided(false);
   const mesh = composed.createMesh("composition");
-  for (const { document, translation, yawDegrees } of placed) {
+  for (const { document, translation, yawDegrees, scale = [1, 1, 1] } of placed) {
     const a = (yawDegrees * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
     for (const node of document.getRoot().listNodes()) {
       const source = node.getMesh();
@@ -211,7 +211,7 @@ export function composeDocument(placed: { document: Document; translation: reado
         for (let i = 0; i < position.getCount(); i += 1) {
           position.getElement(i, p);
           const w = [0, 1, 2].map((k) => m[k]! * p[0]! + m[4 + k]! * p[1]! + m[8 + k]! * p[2]! + m[12 + k]!);
-          out.set([w[0]! * c + w[2]! * s + translation[0]!, w[1]! + translation[1]!, -w[0]! * s + w[2]! * c + translation[2]!], i * 3);
+          out.set([w[0]! * scale[0]! * c + w[2]! * scale[2]! * s + translation[0]!, w[1]! * scale[1]! + translation[1]!, -w[0]! * scale[0]! * s + w[2]! * scale[2]! * c + translation[2]!], i * 3);
         }
         const indices = primitive.getIndices();
         const index = indices ? Uint32Array.from(indices.getArray()!) : Uint32Array.from({ length: position.getCount() }, (_, i) => i);

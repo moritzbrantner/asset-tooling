@@ -27,44 +27,71 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-RECIPE = "shooter-arena-v1"
+RECIPE = "shooter-arena-v2"
 MATERIAL = "arena-metal"
 
 PARTS = (
     "arena.floor", "arena.ceiling", "arena.wall", "arena.wall-half", "arena.wall-tall", "arena.wall-corner", "arena.wall-corner-tall",
+    "arena.wall-tall-upper", "arena.wall-corner-tall-upper",
     "arena.doorway", "arena.door", "arena.cover-low", "arena.barrier", "arena.crate", "arena.platform", "arena.platform-half",
     "arena.ramp", "arena.ramp-tall", "arena.walkway", "arena.support", "arena.pillar", "arena.jump-pad", "arena.container",
     "arena.generator", "arena.pipes", "arena.hull-deck", "arena.hull-shoulder", "arena.hull-side", "arena.hull-rib", "arena.hull-mast",
     "arena.assembly-cradle", "arena.assembly-arm", "arena.conveyor", "arena.crane-head", "arena.railing",
     "arena.engine-nozzles", "arena.bridge-canopy", "arena.docking-clamp", "arena.hull-side-marked",
     "arena.station-energy", "arena.station-fuel", "arena.station-ammo",
+    "arena.sign-sector-a", "arena.sign-sector-d", "arena.sign-logo", "arena.banner",
 )
 BROKEN = ("arena.door", "arena.cover-low", "arena.barrier", "arena.crate")
 
-# The atlas: 2048 px in 512 px cells (4 x 4). TILE is how many metres one cell covers on a tiling surface.
+# The atlas: 2048 px in 512 px cells (4 x 4); three of them are split into four 256 px quarter cells for the flat paints.
+# CELLS maps a cell to its top-left corner and edge in pixels. TILE is how many metres one cell covers on a tiling surface.
 ATLAS_EDGE = 2048
 CELL_PX = 512
+QUARTER_PX = 256
 GUTTER = 8
+
+
+def _full(cx, cy):
+    return (cx * CELL_PX, cy * CELL_PX, CELL_PX)
+
+
+def _quarter(cx, cy, k):
+    return (cx * CELL_PX + (k % 2) * QUARTER_PX, cy * CELL_PX + (k // 2) * QUARTER_PX, QUARTER_PX)
+
+
 CELLS = {
-    "panel": (0, 0), "panel-dark": (1, 0), "deck": (2, 0), "hull": (3, 0),
-    "gunmetal": (0, 1), "steel": (1, 1), "hazard": (2, 1), "vent": (3, 1),
-    "grate": (0, 2), "glow": (1, 2), "pad": (2, 2), "scorch": (3, 2),
-    "crate": (0, 3), "container": (1, 3), "glow-warn": (2, 3), "hull-dark": (3, 3),
+    "panel": _full(0, 0), "panel-dark": _full(1, 0), "deck": _full(2, 0), "hull": _full(3, 0),
+    "teal": _full(0, 1), "grate": _full(2, 1), "hull-dark": _full(3, 1),
+    "gunmetal": _quarter(1, 1, 0), "steel": _quarter(1, 1, 1), "hazard": _quarter(1, 1, 2), "vent": _quarter(1, 1, 3),
+    "glow": _quarter(0, 2, 0), "glow-warn": _quarter(0, 2, 1), "scorch": _quarter(0, 2, 2), "orange": _quarter(0, 2, 3),
+    "pad": _full(1, 2), "container": _full(2, 2),
+    "yellow": _quarter(3, 2, 0), "white": _quarter(3, 2, 1), "crate": _quarter(3, 2, 2), "glass": _quarter(3, 2, 3),
+    "sign-a03": _full(0, 3), "sign-d17": _full(1, 3), "sign-logo": _full(2, 3), "banner": _full(3, 3),
 }
+FITTED = ("crate", "pad", "sign-a03", "sign-d17", "sign-logo", "banner")
 TILE = {
-    "panel": 2.0, "panel-dark": 2.0, "deck": 2.0, "hull": 4.0, "hull-dark": 4.0, "gunmetal": 1.0, "steel": 1.0, "hazard": 1.0,
-    "vent": 0.5, "grate": 1.0, "scorch": 0.5, "container": 2.0, "glow": 0.5, "glow-warn": 0.5,
+    "panel": 2.0, "panel-dark": 2.0, "deck": 2.0, "hull": 4.0, "hull-dark": 4.0, "teal": 2.0, "gunmetal": 1.0, "steel": 1.0,
+    "hazard": 1.0, "vent": 0.5, "grate": 1.0, "scorch": 0.5, "container": 2.0, "glow": 0.5, "glow-warn": 0.5,
+    "orange": 1.0, "yellow": 1.0, "white": 1.0, "glass": 1.0,
 }
 
-# The palette (sRGB): the robot kit's paints (combat_robot.py) plus the arena's own pale wall and hull paints.
-PALE = np.array((0.6, 0.615, 0.62))       # wall panels: a cool pale grey, a step lighter than the robot chassis
-DECK = np.array((0.25, 0.26, 0.27))       # floors and platform tops
-HULL = np.array((0.7, 0.7, 0.67))         # ship hull plating: warm off-white
-HULL_DARK = np.array((0.2, 0.21, 0.22))   # the hull's under and inner faces
-CONTAINER = np.array((0.36, 0.42, 0.46))  # cargo containers: a muted steel blue
-GLOW = (0.25, 0.85, 1.0)                  # the robot kit's lens cyan, the arena's light strips
+# The palette (sRGB), after the owner's reference of 2026-12-13: a bright, saturated industrial look. Warm white panels
+# over teal bands, deep navy frames, orange trims, yellow and navy hazard stripes, cyan light; blue-grey glossy decks.
+WHITE = np.array((0.84, 0.84, 0.8))       # wall panels and hull plating: a warm white
+TEAL = np.array((0.05, 0.42, 0.44))       # the lower wall bands, container sides and liveries
+NAVY = np.array((0.13, 0.16, 0.22))       # frames, posts, caps' undersides: the structural colour
+NAVY_DARK = np.array((0.09, 0.11, 0.15))  # plinths, sides, undersides
+ORANGE = np.array((0.97, 0.42, 0.06))     # trims: wall caps, platform edges, door frames
+YELLOW = np.array((0.98, 0.72, 0.06))     # hazard stripes, railings, cranes, crate corners
+DECK = np.array((0.3, 0.34, 0.4))         # floors and platform tops: blue-grey, glossy
+HULL = np.array((0.86, 0.86, 0.83))       # ship hull plating: white
+HULL_DARK = np.array((0.16, 0.2, 0.27))   # the hull's under and inner faces: navy
+CONTAINER = np.array((0.08, 0.36, 0.4))   # cargo containers: teal
+GLOW = (0.2, 0.9, 1.0)                    # the robot kit's lens cyan, the arena's light strips
 PAD_GLOW = (0.35, 1.0, 0.75)              # jump pads
 WARN = (1.0, 0.55, 0.12)                  # status and warning lights
+BEVEL = 0.018                             # the edge chamfer of every box at full detail (lod1 keeps sharp edges)
+BEVEL_MIN = 0.08                          # boxes thinner than this (trims, rails, strips) keep sharp edges
 
 R = {}  # combat_robot.py's namespace (palette and painters)
 C = {}  # kit_common.py's helpers
@@ -92,37 +119,55 @@ def seams(x, y, count, width=0.006):
     return 1 - R["smoothstep"](width * 0.5, width, d)
 
 
-def paint_panel(base, seed, rivets=True):
+def mix(a, b, t):
+    return a * (1 - t[..., None]) + b * t[..., None]
+
+
+def paint_panel(base, seed, rivets=True, wear=0.35):
+    """Satin-painted wall panels: recessed joints round the 2 m tile and across it at 1 m, steel corner fasteners."""
     def painter(n):
         x, y = R["grid"](n)
-        c, h, r, m = R["painted"](base, n, seed, 0.6)
-        seam = seams(x, y, 1, 0.005)
-        mid = 1 - R["smoothstep"](0.002, 0.004, np.abs(y - 0.5))  # a fine joint at mid height (1 m)
-        dots = sum(R["disc"](x, y, px, py, 0.008) for px in (0.03, 0.97) for py in (0.03, 0.47, 0.53, 0.97)) if rivets else 0 * x
-        c = c * (1 - 0.55 * seam[..., None]) * (1 - 0.3 * mid[..., None])
-        c = c * (1 - dots[..., None]) + R["STEEL"][None, None] * 0.7 * dots[..., None]
-        return c, h - seam * 0.8 - mid * 0.3 + dots * 0.3, r, np.maximum(m, dots * 0.9), None, 3.0
+        c, h, r, m = R["painted"](base, n, seed, wear)
+        seam = seams(x, y, 1, 0.006)
+        mid = 1 - R["smoothstep"](0.003, 0.0055, np.abs(y - 0.5))  # the joint at mid height (1 m)
+        dots = sum(R["disc"](x, y, px, py, 0.009) for px in (0.03, 0.97) for py in (0.03, 0.47, 0.53, 0.97)) if rivets else 0 * x
+        c = c * (1 - 0.6 * seam[..., None]) * (1 - 0.5 * mid[..., None])
+        c = c * (1 - dots[..., None]) + R["STEEL"][None, None] * 0.75 * dots[..., None]
+        return c, h - seam * 0.9 - mid * 0.5 + dots * 0.4, r * 0.75, np.maximum(m, dots * 0.9), None, 3.0
+    return painter
+
+
+def paint_satin(base, seed, wear=0.3, rough=0.7):
+    """A flat satin paint: the trims, railings and liveries."""
+    def painter(n):
+        c, h, r, m = R["painted"](base, n, seed, wear)
+        return c, h, r * rough, m, None, 3.0
     return painter
 
 
 def paint_deck(n):
-    """Floor plate: dark anti-slip dimples in staggered rows, a joint round the 2 m plate and one across it."""
+    """Floor plate: blue-grey with a fine raised tread in alternating diagonal pairs, a joint every metre, and wet, glossier
+    patches where the paint is smoother: the floors pick up the sky and the light strips."""
     x, y = R["grid"](n)
-    c, h, r, m = R["painted"](DECK, n, 7101, 0.8)
-    rows = 40
+    c, h, r, m = R["painted"](DECK, n, 7101, 0.5)
+    seam = seams(x, y, 2, 0.005)
+    rows = 18
     gx, gy = x * rows, y * rows
-    gx = gx + 0.5 * (np.floor(gy) % 2)
-    dimple = 1 - R["smoothstep"](0.16, 0.24, np.hypot((gx % 1.0) - 0.5, (gy % 1.0) - 0.5))
-    seam = seams(x, y, 2, 0.006)
-    c = c * (1 + 0.12 * dimple[..., None]) * (1 - 0.5 * seam[..., None])
-    return c, h + dimple * 0.6 - seam, r - 0.12 * dimple, m + 0.3 * dimple, None, 3.0
+    fx, fy = gx % 1.0, gy % 1.0
+    flip = (np.floor(gx) + np.floor(gy)) % 2
+    d = np.where(flip > 0.5, np.abs(fx - fy), np.abs(fx + fy - 1)) / np.sqrt(2)
+    tread = (1 - R["smoothstep"](0.05, 0.08, d)) * R["box_mask"](fx, fy, 0.22, 0.78, 0.02)
+    wet = R["smoothstep"](0.55, 0.72, R["noise"](7102, 2, 4, n))
+    c = c * (1 + 0.18 * tread[..., None]) * (1 - 0.6 * seam[..., None]) * (1 - 0.18 * wet[..., None])
+    rough = 0.34 - 0.24 * wet + 0.12 * tread
+    return c, tread * 0.5 - seam, rough, 0.2 + 0.3 * tread, None, 3.0
 
 
 def paint_hull(base, seed):
     """Hull plating: 1 m plates in rows that break joint, rivet lines along the joints, faint vertical grime streaks."""
     def painter(n):
         x, y = R["grid"](n)
-        c, h, r, m = R["painted"](base, n, seed, 0.9)
+        c, h, r, m = R["painted"](base, n, seed, 0.5)
         plates = 4
         row = np.floor(y * plates)
         sx = (x * plates / 2 + 0.5 * (row % 2)) % 1.0
@@ -131,9 +176,9 @@ def paint_hull(base, seed):
         seam = 1 - R["smoothstep"](0.0012, 0.0025, d)
         line = (1 - R["smoothstep"](0.006, 0.009, d)) * (1 - seam)
         rivet = line * (1 - R["smoothstep"](0.18, 0.28, np.abs((x * plates * 8) % 1.0 - 0.5)))
-        streak = R["smoothstep"](0.6, 0.9, R["noise"](seed + 5, 6, 3, n, (6, 0.4))) * 0.12
+        streak = R["smoothstep"](0.6, 0.9, R["noise"](seed + 5, 6, 3, n, (6, 0.4))) * 0.08
         c = c * (1 - 0.45 * seam[..., None]) * (1 - streak[..., None]) * (1 - 0.15 * rivet[..., None])
-        return c, h - seam * 0.9 + rivet * 0.25, r + streak * 0.5, m, None, 3.0
+        return c, h - seam * 0.9 + rivet * 0.25, r * 0.7 + streak * 0.5, m, None, 3.0
     return painter
 
 
@@ -141,26 +186,34 @@ def paint_grate(n):
     """Ramp and walkway grip: transverse steel ribs, eight to the metre, between dark gaps."""
     x, y = R["grid"](n)
     rib = R["smoothstep"](0.25, 0.4, np.abs(((y * 8) % 1.0) - 0.5) * 2)
-    c, h, r, m = R["painted"](np.array((0.34, 0.35, 0.36)), n, 7201, 0.7)
-    c = c * (0.35 + 0.65 * rib[..., None])
-    return c, rib * 0.8, r - 0.15 * rib, np.maximum(m, rib * 0.7), None, 5.0
+    c, h, r, m = R["painted"](np.array((0.3, 0.34, 0.4)), n, 7201, 0.5)
+    c = c * (0.3 + 0.7 * rib[..., None])
+    return c, rib * 0.8, r - 0.2 * rib, np.maximum(m, rib * 0.7), None, 5.0
 
 
 def paint_glow(tint, seed):
     glow = srgb(tint)
 
     def painter(n):
-        x, y = R["grid"](n)
-        flicker = 0.92 + 0.08 * R["noise"](seed, 4, 2, n)
+        flicker = 0.94 + 0.06 * R["noise"](seed, 4, 2, n)
         g = glow[None, None] * flicker[..., None]
         return g * 0.6, np.zeros((n, n)), np.full((n, n), 0.25), np.zeros((n, n)), g, 0.5
     return painter
 
 
+def paint_hazard(n):
+    """Hazard stripes: yellow and navy at 45 degrees, four pairs to the metre."""
+    x, y = R["grid"](n)
+    stripe = R["smoothstep"](0.47, 0.53, ((x + y) * 4) % 1.0)
+    c, h, r, m = R["painted"](YELLOW, n, 7211, 0.4)
+    dark = R["painted"](NAVY_DARK, n, 7212, 0.3)[0]
+    return mix(c, dark, stripe), h - stripe * 0.1, r * 0.7, m, None, 3.0
+
+
 def paint_pad(n):
     """The jump pad's plate, fitted: a dark disc with two glowing rings and four inward chevrons."""
     x, y = R["grid"](n)
-    c, h, r, m = R["painted"](R["GUNMETAL"], n, 7301, 0.6)
+    c, h, r, m = R["painted"](NAVY_DARK, n, 7301, 0.6)
     rr = np.hypot(x - 0.5, y - 0.5)
     rings = (R["smoothstep"](0.37, 0.38, rr) * (1 - R["smoothstep"](0.405, 0.415, rr))
              + R["smoothstep"](0.2, 0.21, rr) * (1 - R["smoothstep"](0.225, 0.235, rr)))
@@ -174,14 +227,13 @@ def paint_pad(n):
     glow = srgb(PAD_GLOW)
     c = c * (1 - lit[..., None]) + glow[None, None] * 0.7 * lit[..., None]
     c = c * (1 - 0.4 * hub[..., None])
-    c = c * (1 - stripe[..., None]) + R["HAZARD"][None, None] * stripe[..., None]
+    c = c * (1 - stripe[..., None]) + YELLOW[None, None] * stripe[..., None]
     g = glow[None, None] * lit[..., None]
     return c, lit * 0.3 - hub * 0.5 - frame * 0.2, r, m, g, 3.0
 
 
 def paint_scorch(n):
     """A torn, blast-blackened edge: burnt metal with heat tint and a ragged dark core."""
-    x, y = R["grid"](n)
     burn = R["noise"](7401, 8, 4, n)
     tint = R["noise"](7402, 3, 3, n)
     base = np.array((0.09, 0.085, 0.08))
@@ -191,65 +243,187 @@ def paint_scorch(n):
 
 
 def paint_crate(n):
-    """A crate face, fitted: a pale frame, a recessed centre with a dark diagonal brace and a hazard label."""
+    """A crate face, fitted: a navy frame round a recessed teal-navy centre carrying a white cube mark."""
     x, y = R["grid"](n)
-    c, h, r, m = R["painted"](np.array((0.5, 0.5, 0.46)), n, 7501, 0.8)
+    c, h, r, m = R["painted"](np.array((0.16, 0.24, 0.3)), n, 7501, 0.5)
     inner = R["box_mask"](x, y, 0.1, 0.9)
-    brace = (np.abs(x - y) < 0.05) * inner
-    label = R["box_mask"](x, y, 0.62, 0.86) * (y > 0.12) * (y < 0.22) * 1.0
-    c = c * (1 - 0.25 * inner[..., None]) * (1 - 0.35 * brace[..., None])
-    c = c * (1 - label[..., None]) + R["HAZARD"][None, None] * label[..., None]
-    return c, -inner * 0.6 + brace * 0.4, r, m, None, 4.0
+    mark = cube_mark(x, y, 0.5, 0.5, 0.24, 0.035)
+    c = c * (1 - 0.3 * inner[..., None])
+    c = mix(c, WHITE[None, None] * np.ones_like(c), mark * 0.95)
+    return c, -inner * 0.6 + mark * 0.2, r * 0.75, m, None, 4.0
 
 
 def paint_container(n):
-    """Corrugated container sides: vertical ribs every 25 cm (a 2 m tile), muted steel blue."""
+    """Corrugated container sides: vertical ribs every 25 cm (a 2 m tile), teal, a white cube mark at mid height."""
     x, y = R["grid"](n)
-    c, h, r, m = R["painted"](CONTAINER, n, 7601, 1.0)
+    c, h, r, m = R["painted"](CONTAINER, n, 7601, 0.6)
     wave = np.cos(x * 8 * 2 * np.pi)
-    c = c * (0.9 + 0.1 * wave[..., None])
-    return c, wave * 0.6, r, m, None, 6.0
+    c = c * (0.88 + 0.12 * wave[..., None])
+    return c, wave * 0.6, r * 0.75, m, None, 6.0
+
+
+def paint_glass(n):
+    """Dark blue window glass with a faint reflection band."""
+    x, y = R["grid"](n)
+    band = R["smoothstep"](0.55, 0.7, y) * (1 - R["smoothstep"](0.75, 0.9, y))
+    c = mix(np.array((0.02, 0.05, 0.09))[None, None] * np.ones((n, n, 3)), np.array((0.15, 0.28, 0.38))[None, None] * np.ones((n, n, 3)), band * 0.6)
+    return c, np.zeros((n, n)), np.full((n, n), 0.06), np.full((n, n), 0.1), None, 1.0
+
+
+# -- stencil lettering for the signs ---------------------------------------------------------------
+# Each glyph is polylines on a 4 x 6 grid (x right, y up); strokes are drawn with round ends, so the letters read as
+# heavy stencil type. Only the characters the signs use.
+GLYPHS = {
+    "0": [[(1, 0), (3, 0), (4, 1), (4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0)]],
+    "1": [[(1, 5), (2, 6), (2, 0)], [(1, 0), (3, 0)]],
+    "3": [[(0, 5), (1, 6), (3, 6), (4, 5), (4, 4), (3, 3), (1.5, 3)], [(3, 3), (4, 2), (4, 1), (3, 0), (1, 0), (0, 1)]],
+    "7": [[(0, 6), (4, 6), (1.5, 0)]],
+    "-": [[(0.6, 3), (3.4, 3)]],
+    "A": [[(0, 0), (2, 6), (4, 0)], [(0.8, 2.2), (3.2, 2.2)]],
+    "B": [[(0, 0), (0, 6), (3, 6), (4, 5), (4, 4), (3, 3), (0, 3)], [(3, 3), (4, 2), (4, 1), (3, 0), (0, 0)]],
+    "C": [[(4, 6), (1, 6), (0, 5), (0, 1), (1, 0), (4, 0)]],
+    "D": [[(0, 0), (0, 6), (3, 6), (4, 5), (4, 1), (3, 0), (0, 0)]],
+    "E": [[(4, 6), (0, 6), (0, 0), (4, 0)], [(0, 3), (3, 3)]],
+    "K": [[(0, 0), (0, 6)], [(4, 6), (0, 2.4)], [(1.4, 3.6), (4, 0)]],
+    "L": [[(0, 6), (0, 0), (4, 0)]],
+    "M": [[(0, 0), (0, 6), (2, 3), (4, 6), (4, 0)]],
+    "O": [[(1, 0), (3, 0), (4, 1), (4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0)]],
+    "R": [[(0, 0), (0, 6), (3, 6), (4, 5), (4, 4), (3, 3), (0, 3)], [(2, 3), (4, 0)]],
+    "S": [[(4, 5), (3, 6), (1, 6), (0, 5), (0, 4), (1, 3), (3, 3), (4, 2), (4, 1), (3, 0), (1, 0), (0, 1)]],
+    "T": [[(0, 6), (4, 6)], [(2, 6), (2, 0)]],
+    "W": [[(0, 6), (1, 0), (2, 3), (3, 0), (4, 6)]],
+    "Y": [[(0, 6), (2, 3), (4, 6)], [(2, 3), (2, 0)]],
+}
+
+
+def segment_distance(x, y, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    t = np.clip(((x - ax) * dx + (y - ay) * dy) / max(dx * dx + dy * dy, 1e-12), 0, 1)
+    return np.hypot(x - ax - t * dx, y - ay - t * dy)
+
+
+def strokes(x, y, lines, weight):
+    """Coverage of polylines (cell units) drawn ``weight`` wide with round ends."""
+    d = np.full(x.shape, 1e9)
+    for line in lines:
+        for (ax, ay), (bx, by) in zip(line, line[1:]):
+            d = np.minimum(d, segment_distance(x, y, ax, ay, bx, by))
+    soft = 0.0025
+    return 1 - R["smoothstep"](weight / 2 - soft, weight / 2 + soft, d)
+
+
+def text(x, y, string, left, base, height, weight=0.17, advance=1.5):
+    """Stencil type: ``string`` with its baseline's left end at (left, base), ``height`` tall, in cell units."""
+    s = height / 6
+    lines = []
+    for i, ch in enumerate(string):
+        ox = left + i * 4 * s * advance
+        lines += [[(ox + px * s, base + py * s) for px, py in line] for line in GLYPHS.get(ch, ())]
+    return strokes(x, y, lines, weight * height)
+
+
+def cube_mark(x, y, cx, cy, r, weight):
+    """The works' mark: an isometric cube in outline, centred on (cx, cy) with corner radius ``r``."""
+    corners = [(cx + r * math.cos(math.radians(90 + 60 * k)), cy + r * math.sin(math.radians(90 + 60 * k))) for k in range(7)]
+    spokes = [[(cx, cy), corners[k]] for k in (0, 2, 4)]
+    return strokes(x, y, [corners] + spokes, weight)
+
+
+def chevrons(x, y, x0, x1, y0, y1, count):
+    """``count`` slanted bars between x0 and x1, y0 and y1 (the hazard chevrons under a sector code)."""
+    width = (x1 - x0) / count
+    inside = (x >= x0) * (x <= x1) * (y >= y0) * (y <= y1)
+    phase = ((x - x0 + (y - y0) * 0.6) / width) % 1.0
+    return inside * R["smoothstep"](0.38, 0.42, phase) * (1 - R["smoothstep"](0.88, 0.92, phase))
+
+
+def sign_plate(n, seed):
+    """A sign's white plate: a navy border and corner bolts, the paint a little cleaner than the walls'."""
+    x, y = R["grid"](n)
+    c, h, r, m = R["painted"](WHITE, n, seed, 0.25)
+    border = 1 - R["box_mask"](x, y, 0.025, 0.975, 0.002)
+    bolts = sum(R["disc"](x, y, px, py, 0.012) for px in (0.05, 0.95) for py in (0.05, 0.95))
+    c = mix(c, NAVY[None, None] * np.ones_like(c), border)
+    c = mix(c, R["STEEL"][None, None] * np.ones_like(c), np.clip(bolts, 0, 1))
+    return x, y, c, h - border * 0.3 + bolts * 0.4, r * 0.7, np.maximum(m, bolts * 0.9)
+
+
+def paint_sector_code(code):
+    """A sector sign, fitted to a 2 x 2 m plate: the code in navy stencil type over a row of orange chevrons."""
+    def painter(n):
+        x, y, c, h, r, m = sign_plate(n, 7701)
+        height = 0.21
+        width = (len(code) - 1) * 4 * (height / 6) * 1.4 + 4 * (height / 6)
+        letters = text(x, y, code, 0.5 - width / 2, 0.46, height, 0.21, 1.4)
+        bars = chevrons(x, y, 0.2, 0.8, 0.24, 0.33, 6)
+        c = mix(c, NAVY[None, None] * np.ones_like(c), letters)
+        c = mix(c, ORANGE[None, None] * np.ones_like(c), bars)
+        return c, h - letters * 0.15, r, m, None, 3.0
+    return painter
+
+
+def paint_sign_logo(n):
+    """The works' name board, fitted to a 2 x 1 m plate: the teal cube mark and two lines of navy type."""
+    x, y, c, h, r, m = sign_plate(n, 7711)
+    # The plate is 2 x 1 m on a square cell: x runs twice as fast as y in metres, so the type is drawn half as wide.
+    sx = x * 2
+    mark = cube_mark(sx, y, 0.3, 0.5, 0.2, 0.045)
+    lines = text(sx, y, "ASSEMBLY WORKS", 0.6, 0.56, 0.1, 0.2, 1.45) + text(sx, y, "DRYDOCK SECTOR", 0.6, 0.34, 0.1, 0.2, 1.45)
+    c = mix(c, TEAL[None, None] * np.ones_like(c), mark)
+    c = mix(c, NAVY[None, None] * np.ones_like(c), np.clip(lines, 0, 1))
+    return c, h - np.clip(lines, 0, 1) * 0.1, r, m, None, 3.0
+
+
+def paint_banner(n):
+    """A hanging banner, fitted to a 1 x 3 m cloth: teal, the white cube mark near the top and yellow bars at the foot."""
+    x, y = R["grid"](n)
+    c, h, r, m = R["painted"](TEAL, n, 7721, 0.2)
+    sy = y * 3  # the cloth is three times as tall as wide
+    mark = cube_mark(x, sy, 0.5, 2.35, 0.26, 0.06)
+    hem = (np.abs(y - 0.985) < 0.015) + (y < 0.012)
+    bars = chevrons(x, sy, 0.0, 1.0, 0.2, 0.7, 3)
+    c = mix(c, WHITE[None, None] * np.ones_like(c), mark)
+    c = mix(c, YELLOW[None, None] * np.ones_like(c), bars)
+    c = mix(c, NAVY[None, None] * np.ones_like(c), np.clip(hem, 0, 1))
+    return c, mark * 0.1, np.clip(r * 1.2, 0, 1), m * 0, None, 2.0
 
 
 PAINTERS = {
-    "panel": paint_panel(PALE, 7001), "panel-dark": None,
+    "panel": paint_panel(WHITE, 7001), "panel-dark": paint_panel(NAVY_DARK, 7011, rivets=False), "teal": paint_panel(TEAL, 7031),
     "deck": paint_deck, "hull": paint_hull(HULL, 7801), "hull-dark": paint_hull(HULL_DARK, 7811),
-    "gunmetal": None, "steel": None, "hazard": None, "vent": None,  # the robot kit's own painters (bound in paint_atlas)
-    "grate": paint_grate, "glow": paint_glow(GLOW, 7901), "pad": paint_pad, "scorch": paint_scorch,
-    "crate": paint_crate, "container": paint_container, "glow-warn": paint_glow(WARN, 7911),
+    "gunmetal": paint_satin(NAVY, 7021, 0.4, 0.8), "orange": paint_satin(ORANGE, 7041), "yellow": paint_satin(YELLOW, 7051),
+    "white": paint_satin(WHITE, 7061), "hazard": paint_hazard, "grate": paint_grate, "glow": paint_glow(GLOW, 7901),
+    "glow-warn": paint_glow(WARN, 7911), "pad": paint_pad, "scorch": paint_scorch, "crate": paint_crate,
+    "container": paint_container, "glass": paint_glass,
+    "sign-a03": paint_sector_code("A-03"), "sign-d17": paint_sector_code("D-17"), "sign-logo": paint_sign_logo, "banner": paint_banner,
+    "steel": None, "vent": None,  # the robot kit's own painters (bound in painter)
 }
 
 
 def painter(name):
-    if name == "gunmetal":
-        return R["paint_flat"](R["GUNMETAL"] * 1.6, 7021, 0.6)
     if name == "steel":
         return R["paint_steel"]
-    if name == "hazard":
-        return R["paint_hazard"]
     if name == "vent":
         return R["paint_vent"]
-    if name == "panel-dark":
-        return paint_panel(R["BEAM_PAINT"], 7011, rivets=False)
     return PAINTERS[name]
 
 
 def paint_atlas():
-    edge, n = ATLAS_EDGE, CELL_PX - 2 * GUTTER
+    edge = ATLAS_EDGE
     colour = np.zeros((edge, edge, 3))
     normal = np.zeros((edge, edge, 3)) + np.array((0.5, 0.5, 1.0))
     orm = np.ones((edge, edge, 3))
     emissive = np.zeros((edge, edge, 3))
-    for name, (cx, cy) in CELLS.items():
+    for name, (x0, y0, size) in CELLS.items():
+        n = size - 2 * GUTTER
         c, height, rough, metal, glow, strength = painter(name)(n)
-        nm = C["normal_map"](height, strength * 0.3)
+        nm = C["normal_map"](height, strength * 0.3 * n / (CELL_PX - 2 * GUTTER))
         o = np.ones((n, n, 3))
         o[..., 1] = np.clip(rough, 0.04, 1)
         o[..., 2] = np.clip(metal, 0, 1)
         g = np.zeros((n, n, 3)) if glow is None else glow
-        x0, y0 = cx * CELL_PX, cy * CELL_PX
         for target, pixels in ((colour, c), (normal, nm), (orm, o), (emissive, g)):
-            target[y0:y0 + CELL_PX, x0:x0 + CELL_PX] = np.pad(pixels, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
+            target[y0:y0 + size, x0:x0 + size] = np.pad(pixels, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
     return np.clip(colour, 0, 1), normal, orm, np.clip(emissive, 0, 1)
 
 
@@ -283,10 +457,10 @@ def atlas_material():
 
 def cell_uv(cell, u, v):
     """A cell-local (u, v) in [0, 1] (v up) as an atlas coordinate, inside the cell's gutter."""
-    cx, cy = CELLS[cell]
-    inner = CELL_PX - 2 * GUTTER
+    x0, y0, size = CELLS[cell]
+    inner = size - 2 * GUTTER
     u, v = min(max(u, 0.0), 1.0), min(max(v, 0.0), 1.0)
-    return ((cx * CELL_PX + GUTTER + u * inner) / ATLAS_EDGE, 1 - (cy * CELL_PX + GUTTER + (1 - v) * inner) / ATLAS_EDGE)
+    return ((x0 + GUTTER + u * inner) / ATLAS_EDGE, 1 - (y0 + GUTTER + (1 - v) * inner) / ATLAS_EDGE)
 
 
 # ---------------------------------------------------------------- geometry
@@ -392,9 +566,19 @@ class Module:
 
     # -- solids ---------------------------------------------------------
 
-    def box(self, lo, hi, cell, sides=None, mode=TILED, detail=False, skip=()):
-        """An axis-aligned box; ``sides`` maps a face (``+x``, ``-x``, ``+y``, ``-y``, ``+z``, ``-z``) to another cell."""
+    def box(self, lo, hi, cell, sides=None, mode=TILED, detail=False, skip=(), bevel=None):
+        """An axis-aligned box; ``sides`` maps a face (``+x``, ``-x``, ``+y``, ``-y``, ``+z``, ``-z``) to another cell.
+        At full detail its edges are chamfered by ``bevel`` (default ``BEVEL``, at most a quarter of its thinnest side) where
+        both faces are drawn, so hard edges catch the light; details and ``lod1`` keep sharp edges."""
+        if detail and self.level > 0:
+            return
         lo, hi = Vector(lo), Vector(hi)
+        b = BEVEL if bevel is None else bevel
+        thinnest = min(hi[k] - lo[k] for k in range(3))
+        b = min(b, 0.25 * thinnest)
+        if self.level == 0 and not detail and b >= 0.004 and thinnest >= BEVEL_MIN:
+            self.bevelled(lo, hi, cell, sides or {}, mode, skip, b)
+            return
         centre = (lo + hi) / 2
         sides = sides or {}
         for axis in range(3):
@@ -411,7 +595,58 @@ class Module:
                     p[a2] = (lo, hi)[d2][a2]
                     pts.append(p)
                 face_cell = sides.get(face, cell)
-                self.poly(pts, face_cell, FIT if face_cell in ("crate", "pad") else mode, detail, outward=centre)
+                self.poly(pts, face_cell, FIT if face_cell in FITTED else mode, detail, outward=centre)
+
+    def bevelled(self, lo, hi, cell, sides, mode, skip, b):
+        """A box with its edges chamfered by ``b``: the faces inset, a strip along each edge between two drawn faces and a
+        triangle at each corner of three. An edge next to a skipped face stays sharp, so the box still meets its neighbour."""
+        centre = (lo + hi) / 2
+        name = lambda axis, sign: f"{'-' if sign < 0 else '+'}{'xyz'[axis]}"
+        drawn = [(axis, sign) for axis in range(3) for sign in (-1, 1) if name(axis, sign) not in skip]
+        present = set(drawn)
+
+        def plane(axis, sign):
+            return lo[axis] if sign < 0 else hi[axis]
+
+        def limit(axis, sign):
+            inset = b if (axis, sign) in present else 0.0
+            return lo[axis] + inset if sign < 0 else hi[axis] - inset
+
+        def point(values):
+            return tuple(values[k] for k in range(3))
+
+        def face_cell(axis, sign):
+            c = sides.get(name(axis, sign), cell)
+            return c
+
+        for axis, sign in drawn:
+            a1, a2 = [k for k in range(3) if k != axis]
+            pts = []
+            for s1, s2 in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                v = {axis: plane(axis, sign), a1: limit(a1, s1), a2: limit(a2, s2)}
+                pts.append(point(v))
+            c = face_cell(axis, sign)
+            self.poly(pts, c, FIT if c in FITTED else mode, False, outward=centre)
+        for i, (ax1, s1) in enumerate(drawn):
+            for ax2, s2 in drawn[i + 1:]:
+                if ax1 == ax2:
+                    continue
+                k = 3 - ax1 - ax2
+                pts = []
+                for t in (-1, 1):
+                    pts.append(point({ax1: plane(ax1, s1), ax2: limit(ax2, s2), k: limit(k, t)}))
+                for t in (1, -1):
+                    pts.append(point({ax1: limit(ax1, s1), ax2: plane(ax2, s2), k: limit(k, t)}))
+                c1, c2 = face_cell(ax1, s1), face_cell(ax2, s2)
+                c = c1 if c1 == cell else c2 if c2 == cell else c1
+                self.poly(pts, "gunmetal" if c in FITTED else c, mode, False, outward=centre)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    signs = (sx, sy, sz)
+                    if all((k, signs[k]) in present for k in range(3)):
+                        pts = [point({k: plane(k, signs[k]) if k == j else limit(k, signs[k]) for k in range(3)}) for j in range(3)]
+                        self.poly(pts, "gunmetal" if cell in FITTED else cell, mode, False, outward=centre)
 
     def prism(self, axis, profile, start, end, cell, caps=None, sides=None, detail=False):
         """A convex profile extruded along ``axis`` ('x': profile in (z, y); 'z': profile in (x, y)) from start to end.
@@ -497,48 +732,75 @@ class Module:
 
 T = 0.3     # half the wall thickness (0.6 m, Shooter's inner walls)
 FIELD = 0.26  # the recessed panel field's face
-PLINTH = 0.45
+PLINTH = 0.2   # the navy plinth under the teal band
+BAND = 1.2     # the teal band's top, and the navy rail between it and the white panels
+RAIL = 0.1
 CAP = 0.3
+POST = 0.08    # half an end post: two neighbours make one 16 cm post
 
 
 def wall_run(m, x0, x1, y0, y1, ends=(True, True), cap=True, plinth=True, light=True):
-    """A stretch of wall from x0 to x1 and y0 to y1: graphite plinth, pale recessed panel field, gunmetal cap and end ribs
-    (half a rib at each module edge, so two neighbours make one), and a cyan light strip under the cap."""
-    yb = y0 + (PLINTH if plinth and y0 == 0 else 0)
+    """A stretch of wall from x0 to x1 and y0 to y1, after the owner's reference: a navy plinth, a teal band to 1.2 m
+    under a proud navy rail, warm white panels above, a chunky orange cap with short cyan lights tucked under it, and
+    navy end posts (half a post at each module edge, so two neighbours make one) with orange brackets."""
+    ground = plinth and y0 == 0
+    yb = y0 + (PLINTH if ground else 0)
     yt = y1 - (CAP if cap else 0)
-    m.box((x0, yb, -FIELD), (x1, yt, FIELD), "panel", {"+x": "gunmetal", "-x": "gunmetal", "+y": "gunmetal", "-y": "gunmetal"})
+    trims = {"+x": "gunmetal", "-x": "gunmetal", "+y": "gunmetal", "-y": "gunmetal"}
+    if ground and yt > BAND + RAIL:
+        m.box((x0, yb, -FIELD), (x1, BAND, FIELD), "teal", trims)
+        m.box((x0, BAND, -FIELD - 0.02), (x1, BAND + RAIL, FIELD + 0.02), "gunmetal")
+        m.box((x0, BAND + RAIL, -FIELD), (x1, yt, FIELD), "panel", trims)
+    else:
+        m.box((x0, yb, -FIELD), (x1, yt, FIELD), "panel", trims)
     if yb > y0:
         m.box((x0, y0, -T), (x1, yb, T), "panel-dark", {"+y": "gunmetal"})
     if cap:
-        m.box((x0, yt, -T), (x1, y1, T), "gunmetal")
+        m.box((x0, yt, -T), (x1, yt + 0.06, T), "gunmetal")
+        m.box((x0, yt + 0.06, -T), (x1, y1, T), "orange")
     for x, ok in ((x0, ends[0]), (x1, ends[1])):
         if not ok:
             continue
-        a, b = (x, x + 0.06) if x == x0 else (x - 0.06, x)
+        a, b = (x, x + POST) if x == x0 else (x - POST, x)
         for z0, z1 in ((FIELD, T), (-T, -FIELD)):
-            m.box((a, yb, z0), (b, yt, z1), "gunmetal", skip=("-y", "+y"))
+            if ground and yt > 2.8:  # an orange bracket band on the post at head height
+                m.box((a, yb, z0), (b, 2.4, z1), "gunmetal", skip=("-y",))
+                m.box((a, 2.4, z0), (b, 2.6, z1), "orange")
+                m.box((a, 2.6, z0), (b, yt, z1), "gunmetal", skip=("+y",))
+            else:
+                m.box((a, yb, z0), (b, yt, z1), "gunmetal", skip=("-y", "+y"))
     if light and yt - yb > 2.5:
-        for z0, z1 in ((FIELD, FIELD + 0.012), (-FIELD - 0.012, -FIELD)):
-            m.box((x0 + (0.06 if ends[0] else 0), yt - 0.14, z0), (x1 - (0.06 if ends[1] else 0), yt - 0.1, z1), "glow", detail=True)
-            m.box((x0 + (0.06 if ends[0] else 0), yb + 1.2, z0), (x1 - (0.06 if ends[1] else 0), yb + 1.28, z1), "gunmetal", detail=True)
+        inner0, inner1 = x0 + (POST if ends[0] else 0), x1 - (POST if ends[1] else 0)
+        mid, half = (inner0 + inner1) / 2, min(0.6, (inner1 - inner0) / 2 - 0.1)
+        for z0, z1 in ((FIELD, FIELD + 0.02), (-FIELD - 0.02, -FIELD)):
+            m.box((mid - half, yt - 0.12, z0), (mid + half, yt - 0.04, z1), "glow", detail=True)
 
 
-def wall(width, height):
+def wall(width, height, upper=False):
+    """A wall module; ``upper`` builds the upper course of a stacked wall: no plinth or teal band, white to the cap."""
     def build(m):
-        wall_run(m, -width / 2, width / 2, 0, height)
+        wall_run(m, -width / 2, width / 2, 0, height, plinth=not upper)
     return build
 
 
-def corner(height):
+def corner(height, upper=False):
+    """A corner, end or junction post: navy, a hazard-striped foot, the orange cap and a cyan light up each face; on an
+    upper course (``upper``) no plinth or hazard foot."""
     def build(m):
-        m.box((-0.28, PLINTH, -0.28), (0.28, height - CAP, 0.28), "panel-dark")
-        m.box((-T, 0, -T), (T, PLINTH, T), "panel-dark", {"+y": "gunmetal"})
-        m.box((-T, height - CAP, -T), (T, height, T), "gunmetal")
+        foot = 0 if upper else PLINTH
+        m.box((-0.28, foot, -0.28), (0.28, height - CAP, 0.28), "panel-dark", skip=("-y",) if upper else ())
+        if not upper:
+            m.box((-T, 0, -T), (T, PLINTH, T), "panel-dark", {"+y": "gunmetal"})
+        m.box((-T, height - CAP, -T), (T, height - CAP + 0.06, T), "gunmetal")
+        m.box((-T, height - CAP + 0.06, -T), (T, height, T), "orange")
         for sx in (-1, 1):
             for sz in (-1, 1):
-                m.box((min(sx * 0.3, sx * 0.22), PLINTH, min(sz * 0.3, sz * 0.22)), (max(sx * 0.3, sx * 0.22), height - CAP, max(sz * 0.3, sz * 0.22)), "gunmetal", skip=("-y", "+y"))
+                m.box((min(sx * 0.3, sx * 0.22), foot, min(sz * 0.3, sz * 0.22)), (max(sx * 0.3, sx * 0.22), height - CAP, max(sz * 0.3, sz * 0.22)), "gunmetal", skip=("-y", "+y"))
         for sz in (-1, 1):
-            m.box((-0.08, PLINTH + 0.4, min(sz * 0.28, sz * 0.295)), (0.08, height - CAP - 0.4, max(sz * 0.28, sz * 0.295)), "glow", detail=True)
+            if not upper:
+                m.box((-0.22, PLINTH, min(sz * 0.28, sz * 0.3)), (0.22, 0.9, max(sz * 0.28, sz * 0.3)), "hazard", detail=True)
+                m.box((min(sz * 0.28, sz * 0.3), PLINTH, -0.22), (max(sz * 0.28, sz * 0.3), 0.9, 0.22), "hazard", detail=True)
+            m.box((-0.06, 0.5 if upper else 1.3, min(sz * 0.28, sz * 0.3)), (0.06, height - CAP - 0.4, max(sz * 0.28, sz * 0.3)), "glow", detail=True)
     return build
 
 
@@ -554,7 +816,7 @@ def doorway(m):
     for z0, z1 in ((FIELD, T), (-T, -FIELD)):
         m.box((-DOOR_W / 2 - 0.16, PLINTH, z0), (-DOOR_W / 2, DOOR_H, z1), "gunmetal")
         m.box((DOOR_W / 2, PLINTH, z0), (DOOR_W / 2 + 0.16, DOOR_H, z1), "gunmetal")
-        m.box((-DOOR_W / 2 - 0.16, DOOR_H, z0), (DOOR_W / 2 + 0.16, DOOR_H + 0.16, z1), "gunmetal")
+        m.box((-DOOR_W / 2 - 0.16, DOOR_H, z0), (DOOR_W / 2 + 0.16, DOOR_H + 0.16, z1), "orange")
         m.box((-0.5, DOOR_H + 0.22, z0), (0.5, DOOR_H + 0.28, z1), "glow", detail=True)
 
 
@@ -566,7 +828,7 @@ def door(m):
         outer, inner = side * 1.05, 0.0
         x0, x1 = min(outer, inner), max(outer, inner)
         if m.variant == "default":
-            m.box((x0, 0, -0.05), (x1, 3.05, 0.05), "panel", {"+x": "gunmetal", "-x": "gunmetal", "+y": "gunmetal", "-y": "gunmetal"})
+            m.box((x0, 0, -0.05), (x1, 3.05, 0.05), "teal", {"+x": "gunmetal", "-x": "gunmetal", "+y": "gunmetal", "-y": "gunmetal"})
             seam_x = (inner + side * 0.12, inner)
             for z0, z1 in ((0.05, 0.07), (-0.07, -0.05)):
                 m.box((min(seam_x), 0.35, z0), (max(seam_x), 3.05, z1), "gunmetal")
@@ -576,10 +838,10 @@ def door(m):
         else:
             # The outer strip stands; below and above the hole the leaf ends in a ragged line.
             strip = (min(outer, side * 0.56), max(outer, side * 0.56))
-            m.box((strip[0], 0, -0.05), (strip[1], 3.05, 0.05), "panel", {"+x": "gunmetal", "-x": "gunmetal", "+y": "gunmetal", "-y": "gunmetal"})
+            m.box((strip[0], 0, -0.05), (strip[1], 3.05, 0.05), "teal", {"+x": "gunmetal", "-x": "gunmetal", "+y": "gunmetal", "-y": "gunmetal"})
             hole = (min(side * 0.56, inner), max(side * 0.56, inner))
-            m.jagged(hole[0], hole[1], -0.05, 0.05, 0, 0.8, 1.0, "panel", f"{name}.lower")
-            m.jagged(hole[0], hole[1], -0.05, 0.05, 3.05, 2.25, 2.4, "panel", f"{name}.upper", top=False)
+            m.jagged(hole[0], hole[1], -0.05, 0.05, 0, 0.8, 1.0, "teal", f"{name}.lower")
+            m.jagged(hole[0], hole[1], -0.05, 0.05, 3.05, 2.25, 2.4, "teal", f"{name}.upper", top=False)
             for z0, z1 in ((0.05, 0.07), (-0.07, -0.05)):
                 m.box((strip[0], 0, z0), (strip[1], 0.35, z1), "hazard")
                 m.box((hole[0], 0, z0), (hole[1], 0.35, z1), "hazard")
@@ -587,7 +849,7 @@ def door(m):
     m.node = "body"
 
 
-def cover(height, broken_low, broken_high, stub, seed):
+def cover(height, broken_low, broken_high, stub, seed, body_cell="panel"):
     """A free-standing barrier with a chamfered top, a graphite base band, a hazard edge and small warning lights.
     Broken: a stub stands at one end; the rest is torn down to a ragged line."""
     chamfer = 0.25
@@ -595,7 +857,7 @@ def cover(height, broken_low, broken_high, stub, seed):
     def body(m, x0, x1, y1, flat=False):
         top = y1 if flat else y1 - chamfer
         profile = [(-0.28, 0.15), (0.28, 0.15), (0.28, top), (0.14, y1), (-0.14, y1), (-0.28, top)] if not flat else [(-0.28, 0.15), (0.28, 0.15), (0.28, y1), (-0.28, y1)]
-        m.prism("x", profile, x0, x1, "panel", caps="gunmetal", sides={3: "gunmetal"} if not flat else {2: "scorch"})
+        m.prism("x", profile, x0, x1, body_cell, caps="gunmetal", sides={3: "orange"} if not flat else {2: "scorch"})
 
     def build(m):
         m.box((-1, 0, -T), (1, 0.15, T), "panel-dark", {"+y": "gunmetal"})
@@ -613,7 +875,7 @@ def cover(height, broken_low, broken_high, stub, seed):
             for x0, x1 in (((-1, -0.97),) if s0 == -1 else ((0.97, 1),)):
                 m.prism("x", [(-T, 0.15), (T, 0.15), (T, height - chamfer), (0.15, height), (-0.15, height), (-T, height - chamfer)], x0, x1, "gunmetal")
             r0, r1 = (stub, 0.97) if stub < 0 else (-0.97, stub)
-            m.jagged(r0, r1, -0.28, 0.28, 0.15, broken_low, broken_high, "panel", seed)
+            m.jagged(r0, r1, -0.28, 0.28, 0.15, broken_low, broken_high, body_cell, seed)
             for z0, z1 in ((0.28, 0.295), (-0.295, -0.28)):
                 m.box((-0.8, 0.15, z0), (0.8, 0.27, z1), "hazard", detail=True)
     return build
@@ -634,7 +896,7 @@ def crate(m):
                     lo[o2], hi[o2] = sorted((s2 * 0.4, s2 * (0.4 - e)))
                     lo[1] += 0.4
                     hi[1] += 0.4
-                    m.box(lo, hi, "gunmetal")
+                    m.box(lo, hi, "yellow")
         return
     m.box((-0.38, 0.02, -0.38), (0.38, 0.06, 0.38), "crate")
     for sx in (-1, 1):
@@ -655,7 +917,7 @@ def platform(height):
         m.box((-0.97, 0.15, -0.97), (0.97, height, 0.97), "panel-dark", {"+y": "deck"}, skip=("-y",))
         m.box((-1, 0, -1), (1, 0.15, 1), "gunmetal", skip=("-y",))
         for x0, x1, z0, z1 in ((-1, 1, 0.97, 1), (-1, 1, -1, -0.97), (0.97, 1, -0.97, 0.97), (-1, -0.97, -0.97, 0.97)):
-            m.box((x0, height - 0.12, z0), (x1, height, z1), "gunmetal", skip=("-y",))
+            m.box((x0, height - 0.12, z0), (x1, height, z1), "orange", skip=("-y",))
         for x0, x1, z0, z1 in ((-0.6, 0.6, 0.97, 0.985), (-0.6, 0.6, -0.985, -0.97), (0.97, 0.985, -0.6, 0.6), (-0.985, -0.97, -0.6, 0.6)):
             m.box((x0, height - 0.2, z0), (x1, height - 0.16, z1), "glow", detail=True)
     return build
@@ -667,7 +929,7 @@ def ramp(rise, run):
         h = run / 2
         m.prism("x", [(h, 0), (-h, rise), (-h, 0)], -0.97, 0.97, "panel-dark", sides={0: "grate"})
         for x0, x1 in ((-1, -0.97), (0.97, 1)):
-            m.prism("x", [(h, 0), (-h, rise), (-h, 0)], x0, x1, "gunmetal")
+            m.prism("x", [(h, 0), (-h, rise), (-h, 0)], x0, x1, "hazard", caps="gunmetal", sides={1: "gunmetal", 2: "gunmetal"})
         # Guide lights along both sides, just under the deck line.
         slope = rise / run
         for i in range(int(run // 2)):
@@ -697,7 +959,7 @@ def support(m):
 def pillar(m):
     m.box((-0.45, 0.4, -0.45), (0.45, 3.7, 0.45), "panel-dark", skip=("-y", "+y"))
     m.box((-0.6, 0, -0.6), (0.6, 0.4, 0.6), "gunmetal", skip=("-y",))
-    m.box((-0.6, 3.7, -0.6), (0.6, 4.0, 0.6), "gunmetal")
+    m.box((-0.6, 3.7, -0.6), (0.6, 4.0, 0.6), "orange")
     for sx in (-1, 1):
         for sz in (-1, 1):
             m.box((min(sx * 0.45, sx * 0.6), 0.4, min(sz * 0.45, sz * 0.6)), (max(sx * 0.45, sx * 0.6), 3.7, max(sz * 0.45, sz * 0.6)), "gunmetal", skip=("-y", "+y"))
@@ -735,7 +997,7 @@ def container(m):
 def generator(m):
     """A power unit on a skid: a panelled housing with vents, a cylindrical drum on top, pipes and status lights."""
     m.box((-1, 0, -0.6), (1, 0.15, 0.6), "gunmetal", skip=("-y",))
-    m.box((-0.9, 0.15, -0.5), (0.9, 1.15, 0.5), "panel", {"+y": "gunmetal"})
+    m.box((-0.9, 0.15, -0.5), (0.9, 1.15, 0.5), "teal", {"+y": "gunmetal"})
     m.cylinder((-0.85, 1.2, 0), "x", 0.36, 1.7, 16, "steel", cap="gunmetal")
     for x in (-0.6, 0.6):
         m.box((x - 0.12, 1.15, -0.4), (x + 0.12, 1.25, 0.4), "gunmetal")
@@ -803,7 +1065,7 @@ def assembly_cradle(m):
         m.box((-0.85, 0.36, z0), (0.85, 0.46, z1), "hazard", detail=True)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            m.box((min(sx * 0.85, sx * 1), 0.5, min(sz * 0.85, sz * 1)), (max(sx * 0.85, sx * 1), 1.85, max(sz * 0.85, sz * 1)), "gunmetal")
+            m.box((min(sx * 0.85, sx * 1), 0.5, min(sz * 0.85, sz * 1)), (max(sx * 0.85, sx * 1), 1.85, max(sz * 0.85, sz * 1)), "yellow")
     for sz in (-1, 1):
         m.box((-1, 1.85, min(sz * 0.85, sz * 1)), (1, 2, max(sz * 0.85, sz * 1)), "steel")
         m.box((-0.75, 1.88, min(sz * 0.83, sz * 0.85)), (0.75, 1.94, max(sz * 0.83, sz * 0.85)), "glow-warn", detail=True)
@@ -838,11 +1100,11 @@ def assembly_arm(m):
     high, it fits under a 3 m walkway deck."""
     m.box((-0.6, 0, -0.6), (0.6, 0.25, 0.6), "gunmetal", skip=("-y",))
     m.cylinder((0, 0.25, 0), "y", 0.48, 0.14, 16, "hazard", cap="gunmetal")
-    m.box((-0.32, 0.39, -0.55), (0.32, 0.95, -0.05), "panel", {"+y": "gunmetal"})
+    m.box((-0.32, 0.39, -0.55), (0.32, 0.95, -0.05), "orange", {"+y": "gunmetal"})
     m.cylinder((-0.36, ARM_SHOULDER[1], ARM_SHOULDER[0]), "x", 0.2, 0.72, 16, "steel")
-    slanted(m, ARM_SHOULDER, ARM_ELBOW, 0.26, -0.18, 0.18, "panel")
+    slanted(m, ARM_SHOULDER, ARM_ELBOW, 0.26, -0.18, 0.18, "orange")
     m.cylinder((-0.24, ARM_ELBOW[1], ARM_ELBOW[0]), "x", 0.17, 0.48, 16, "steel")
-    slanted(m, ARM_ELBOW, ARM_WRIST, 0.18, -0.14, 0.14, "panel")
+    slanted(m, ARM_ELBOW, ARM_WRIST, 0.18, -0.14, 0.14, "orange")
     m.cylinder((-0.17, ARM_WRIST[1], ARM_WRIST[0]), "x", 0.11, 0.34, 12, "gunmetal")
     m.box((-0.1, 1.22, ARM_WRIST[0] - 0.09), (0.1, 1.4, ARM_WRIST[0] + 0.09), "gunmetal")
     for sx in (-1, 1):  # the gripper's fingers
@@ -887,20 +1149,20 @@ def crane_head(m):
     apex, and a trolley with its hook block hanging no lower than 50 cm above the mast top."""
     m.box((-0.35, 0, -0.35), (0.35, 0.5, 0.35), "gunmetal")
     m.cylinder((0, 0.38, 0), "y", 0.45, 0.12, 16, "hazard", cap="gunmetal")
-    m.box((-0.3, 0.5, -0.3), (0.3, 2.0, 0.3), "panel", {"+y": "gunmetal"})
+    m.box((-0.3, 0.5, -0.3), (0.3, 2.0, 0.3), "yellow", {"+y": "gunmetal"})
     m.box((0.3, 1.2, -0.22), (0.32, 1.45, 0.22), "glow", detail=True)
     m.box((-0.12, 2.0, -0.12), (0.12, 2.2, 0.12), "hazard")
     m.cylinder((0, 2.2, 0), "y", 0.05, 0.1, 8, "glow-warn")
     for sz in (-1, 1):  # the jib's two side trusses: chords, end posts and a zigzag web
         z0, z1 = sorted((sz * 0.25, sz * 0.35))
-        m.box((JIB_BACK, JIB_LOW, z0), (JIB_REACH, JIB_LOW + 0.1, z1), "steel")
-        m.box((JIB_BACK, JIB_HIGH - 0.1, z0), (JIB_REACH, JIB_HIGH, z1), "steel")
+        m.box((JIB_BACK, JIB_LOW, z0), (JIB_REACH, JIB_LOW + 0.1, z1), "yellow")
+        m.box((JIB_BACK, JIB_HIGH - 0.1, z0), (JIB_REACH, JIB_HIGH, z1), "yellow")
         for x in (JIB_BACK, JIB_REACH - 0.08):
-            m.box((x, JIB_LOW + 0.1, z0), (x + 0.08, JIB_HIGH - 0.1, z1), "steel")
+            m.box((x, JIB_LOW + 0.1, z0), (x + 0.08, JIB_HIGH - 0.1, z1), "yellow")
         xs = [JIB_BACK + 0.08 + i * 0.5 for i in range(11)]
         for i, (xa, xb) in enumerate(zip(xs, xs[1:])):
             a, b = ((xa, JIB_LOW + 0.1), (xb, JIB_HIGH - 0.1)) if i % 2 == 0 else ((xa, JIB_HIGH - 0.1), (xb, JIB_LOW + 0.1))
-            slanted_xy(m, a, b, 0.06, z0 + 0.02, z1 - 0.02, "steel", detail=True)
+            slanted_xy(m, a, b, 0.06, z0 + 0.02, z1 - 0.02, "yellow", detail=True)
     m.box((JIB_BACK, JIB_LOW - 0.02, -0.25), (JIB_REACH, JIB_LOW, 0.25), "grate")  # the walkway grating along the jib
     m.box((JIB_BACK, 0.6, -0.35), (-0.9, JIB_LOW - 0.02, 0.35), "hull-dark", {"+x": "hazard", "-x": "hazard"})
     for sz in (-1, 1):  # tie bars from the apex to both ends
@@ -917,9 +1179,9 @@ def railing(m):
     """A 2 m walkway railing along x, 1.1 m high: posts every metre (one at -x, one in the middle; the next section's
     post closes the +x end), a top rail, a mid rail and a hazard kick plate."""
     for x in (-0.97, 0.0):
-        m.box((x - 0.03, 0, -0.04), (x + 0.03, 1.02, 0.04), "gunmetal")
-    m.box((-1, 1.02, -0.05), (1, 1.1, 0.05), "steel")
-    m.box((-1, 0.55, -0.025), (1, 0.6, 0.025), "steel")
+        m.box((x - 0.03, 0, -0.04), (x + 0.03, 1.02, 0.04), "yellow")
+    m.box((-1, 1.02, -0.05), (1, 1.1, 0.05), "yellow")
+    m.box((-1, 0.55, -0.025), (1, 0.6, 0.025), "yellow")
     m.box((-1, 0, -0.015), (1, 0.15, 0.015), "hazard")
 
 
@@ -963,7 +1225,7 @@ def bridge_canopy(m):
     dark glass sloping back from the front (+Z) under a gunmetal brow, mullions every 80 cm and a lit strip under the
     glass."""
     m.prism("x", [(-0.25, 0), (0.24, 0), (0.24, 0.3), (-0.25, 0.3)], -2, 2, "hull")
-    m.prism("x", [(-0.25, 0.3), (0.22, 0.3), (0.0, 0.84), (-0.25, 0.84)], -2, 2, "hull-dark", caps="hull")
+    m.prism("x", [(-0.25, 0.3), (0.22, 0.3), (0.0, 0.84), (-0.25, 0.84)], -2, 2, "glass", caps="hull")
     m.box((-2, 0.84, -0.25), (2, 0.9, 0.04), "gunmetal")
     for i in range(5):  # mullions every 80 cm, centred on the glass
         x = -1.6 + i * 0.8 - 0.025
@@ -988,7 +1250,8 @@ def hull_side_marked(m):
     """The hull side plate with a livery: a steel-blue band along its upper course and a registration block, so two ships
     built from the same plates read apart."""
     hull_side(m)
-    m.box((-1.94, 1.3, 0.22), (1.94, 1.62, 0.235), "container")
+    m.box((-1.94, 1.3, 0.22), (1.94, 1.62, 0.235), "orange")
+    m.box((-1.94, 1.2, 0.22), (1.94, 1.28, 0.235), "teal", detail=True)
     m.box((-1.94, 1.66, 0.22), (1.94, 1.7, 0.235), "glow-warn", detail=True)
     for i, (h, w) in enumerate(((0.36, 0.06), (0.24, 0.06), (0.36, 0.14), (0.36, 0.06), (0.18, 0.06))):
         x = 0.9 + i * 0.18
@@ -1123,6 +1386,19 @@ def station_ammo(m):
     m.node = "body"
 
 
+def sign(cell, width, height):
+    """A sign plate, 4 cm thick, its back (-z) against a wall face: its front fitted with ``cell``, its edges navy."""
+    def build(m):
+        m.box((-width / 2, 0, -0.02), (width / 2, height, 0.02), "gunmetal", {"+z": cell}, bevel=0.008)
+    return build
+
+
+def banner(m):
+    """A 1 x 3 m teal banner hung from a navy rod, printed on both faces: the works' mark and yellow bars at the foot."""
+    m.box((-0.5, 0, -0.008), (0.5, 2.92, 0.008), "teal", {"+z": "banner", "-z": "banner"}, bevel=0)
+    m.box((-0.5, 2.92, -0.03), (0.5, 3, 0.03), "gunmetal")
+
+
 def floor(m):
     m.box((-1, -0.1, -1), (1, 0, 1), "panel-dark", {"+y": "deck"}, skip=("-y",))
 
@@ -1139,8 +1415,9 @@ BUILDERS = {
     "arena.floor": floor, "arena.ceiling": ceiling,
     "arena.wall": wall(2, 4), "arena.wall-half": wall(1, 4), "arena.wall-tall": wall(2, 5),
     "arena.wall-corner": corner(4), "arena.wall-corner-tall": corner(5),
+    "arena.wall-tall-upper": wall(2, 5, upper=True), "arena.wall-corner-tall-upper": corner(5, upper=True),
     "arena.doorway": doorway, "arena.door": door,
-    "arena.cover-low": cover(1.2, 0.56, 0.76, -0.4, "cover-low"), "arena.barrier": cover(2.0, 1.0, 1.25, 0.5, "barrier"),
+    "arena.cover-low": cover(1.2, 0.56, 0.76, -0.4, "cover-low", "teal"), "arena.barrier": cover(2.0, 1.0, 1.25, 0.5, "barrier"),
     "arena.crate": crate, "arena.platform": platform(2), "arena.platform-half": platform(1),
     "arena.ramp": ramp(2, 8), "arena.ramp-tall": ramp(3, 12), "arena.walkway": walkway, "arena.support": support, "arena.pillar": pillar,
     "arena.jump-pad": jump_pad, "arena.container": container, "arena.generator": generator, "arena.pipes": pipes,
@@ -1150,6 +1427,8 @@ BUILDERS = {
     "arena.engine-nozzles": engine_nozzles, "arena.bridge-canopy": bridge_canopy, "arena.docking-clamp": docking_clamp,
     "arena.hull-side-marked": hull_side_marked,
     "arena.station-energy": station_energy, "arena.station-fuel": station_fuel, "arena.station-ammo": station_ammo,
+    "arena.sign-sector-a": sign("sign-a03", 2, 2), "arena.sign-sector-d": sign("sign-d17", 2, 2), "arena.sign-logo": sign("sign-logo", 2, 1),
+    "arena.banner": banner,
 }
 
 # Each module's placement box (glTF min, max), as the build script's MODULES declares it.
@@ -1157,6 +1436,7 @@ BOXES = {
     "arena.floor": ((-1, -0.1, -1), (1, 0, 1)), "arena.ceiling": ((-1, 0, -1), (1, 0.2, 1)),
     "arena.wall": ((-1, 0, -T), (1, 4, T)), "arena.wall-half": ((-0.5, 0, -T), (0.5, 4, T)), "arena.wall-tall": ((-1, 0, -T), (1, 5, T)),
     "arena.wall-corner": ((-T, 0, -T), (T, 4, T)), "arena.wall-corner-tall": ((-T, 0, -T), (T, 5, T)),
+    "arena.wall-tall-upper": ((-1, 0, -T), (1, 5, T)), "arena.wall-corner-tall-upper": ((-T, 0, -T), (T, 5, T)),
     "arena.doorway": ((-2, 0, -T), (2, 4, T)), "arena.door": ((-1.05, 0, -0.07), (1.05, 3.05, 0.07)),
     "arena.cover-low": ((-1, 0, -T), (1, 1.2, T)), "arena.barrier": ((-1, 0, -T), (1, 2, T)), "arena.crate": ((-0.4, 0, -0.4), (0.4, 0.8, 0.4)),
     "arena.platform": ((-1, 0, -1), (1, 2, 1)), "arena.platform-half": ((-1, 0, -1), (1, 1, 1)),
@@ -1171,6 +1451,8 @@ BOXES = {
     "arena.engine-nozzles": ((-2, 0, -1), (2, 4, 1)), "arena.bridge-canopy": ((-2, 0, -0.25), (2, 0.9, 0.25)),
     "arena.docking-clamp": ((-1, 0, -1), (1, 4, 1)), "arena.hull-side-marked": ((-2, 0, -0.25), (2, 2, 0.25)),
     "arena.station-energy": ((-1, 0, -1), (1, 2.6, 1)), "arena.station-fuel": ((-1, 0, -1), (1, 2.4, 1)), "arena.station-ammo": ((-1, 0, -1), (1, 2.5, 1)),
+    "arena.sign-sector-a": ((-1, 0, -0.02), (1, 2, 0.02)), "arena.sign-sector-d": ((-1, 0, -0.02), (1, 2, 0.02)),
+    "arena.sign-logo": ((-1, 0, -0.02), (1, 1, 0.02)), "arena.banner": ((-0.5, 0, -0.03), (0.5, 3, 0.03)),
 }
 
 

@@ -40,6 +40,18 @@ The `terrain-descriptor` attachment (on the `grass` entry, schema `greyhaven-ter
 
 Since #951 each layer also declares its `class` (all seven are `stochastic`) and `sampling` (hex tiling with free rotation at 1 repeat, weighted by the height in alpha, 9 m macro variation at ±18 %), which render-engine#263 reads, and records `selfSimilarityTau` and `normal`: the scan's mean normal, the slope removed at import and at pack, and the shipped map's mean normal and slope. [Material sampling](material-sampling.md) describes the fields and has every layer's mean normal before and after. The fields are additive: a reader of the earlier ones is unaffected.
 
+## Edit a local candidate
+
+`--recipe` accepts a JSON file with a `layers` object keyed by the layer names above. Set an entry's `normalScale` from 0 to 8. The default is 1. This adjusts how strongly the scan reacts to light using glTF's `normalTexture.scale`. The PBR texture bytes, scan size and placement are independent of this setting.
+
+```sh
+printf '%s\n' '{"layers":{"forest":{"normalScale":0.35}}}' > forest.json
+bun scripts/build-greyhaven-terrain.ts --out .artifacts/forest-edit --recipe forest.json
+bun scripts/pack-asset-bundle.ts --verify .artifacts/forest-edit/greyhaven.terrain.tar --ref .artifacts/forest-edit/export.ref.json
+```
+
+Hydrate the catalog before an offline build with `git lfs pull --include="assets/canonical/poly-haven.*/**"`. The builder records any explicit scale in the pinned terrain descriptor and `lineage.json`. Extract the verified tar into `scenery/greyhaven.terrain` under a private public root, then keep the existing `scenery/greyhaven.terrain/scenes/greyhaven.terrain.forest/default.gltf` binding to preview it with [the published scene composer](asset-bundles.md#composing-a-review-scene-from-published-assets).
+
 ## Rock macro variation
 
 The `rock` layer's 2.7 m tile repeats visibly on the escarpment. The [crag kit](crag-kit.md#rock-macro-variation)'s `crag.kit.rock-macro` texture is tileable at 32 m per repeat: sample it at world xz / 32 and multiply the layer's linear base colour by 2 × its linear RGB, as the crag modules do, so crags and escarpment break their repeat the same way.

@@ -3,6 +3,10 @@
 //   bun scripts/build-outpost-house.ts params
 //       Every parameter's descriptor, the seed groups and the variants of assets/recipes/outpost-house.json, as JSON: the
 //       read side a workbench or the recipe server lists (#1041).
+//   bun scripts/build-outpost-house.ts plan
+//       Reads a batch of house requests as JSON on stdin and prints their structural plans and roofing selections.
+//   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts model --out <dir>
+//       Reads one house request as JSON on stdin and returns the assembled LOD0 GLB and build evidence.
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-outpost-house.ts build --out <dir> [--variants a,b] [--edits <variant>]
 //       Builds each variant as components (scripts/outpost-house-components.ts) under <dir>, timing each cold build. With
 //       --edits it then runs the edit sequence on that variant (a roofing edit, a paint edit, a layout reseed, an open
@@ -19,7 +23,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { NodeIO, type Document } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
+import { assetObjectPortablePath, resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { canonicalJson, stablePrettyJson } from "../src/canonical.js";
 import { stagesWith, type ComponentBuild, type ComponentEvidence } from "../src/component-builds.js";
@@ -27,7 +31,8 @@ import { exportKitBundle, ktx2Asset, withKtx2Cache } from "../src/kit-bundle.js"
 import { KIT_LOD_POLICY } from "../src/kit-lod-policy.js";
 import { hashRepositoryFiles, verifyProductionCandidate, writeProductionCandidate, type ProductionCandidateInput } from "../src/production-candidate.js";
 import type { AssetRef } from "../src/operations.js";
-import { outpostHouseParameters } from "../src/outpost-house-recipe.js";
+import { outpostHouseMaterials, outpostHouseParameters, planOutpostHouse, resolveOutpostHouse, type OutpostHouseRequest } from "../src/outpost-house-recipe.js";
+import { OUTPOST_KEY_PREFIX, OUTPOST_ROOF_PARTS } from "./build-outpost-kit.ts";
 import { HOUSE_LEVELS, buildOutpostHouse, readOutpostHouseManifest } from "./outpost-house-components.ts";
 import { NOT_MET } from "./production-studio-submit.ts";
 
@@ -57,6 +62,11 @@ export const HOUSE_RECIPES = [
 const houseKey = (variant: string) => `outpost.house.${variant}`;
 const glbBytes = async (root: string, ref: AssetRef) => new Uint8Array(await resolveAssetObject(root, ref));
 const seconds = (started: number) => Math.round((performance.now() - started) / 100) / 10;
+
+function producerRevision(): string | null {
+  const git = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" });
+  return git.status === 0 ? git.stdout.trim() || null : null;
+}
 
 /** What a step of the report keeps of a build: the stages by status, its totals, and every component's output hash. */
 function summary(build: ComponentBuild, started: number) {
@@ -201,7 +211,8 @@ export async function writeHouseCandidates(outDir: string, to: string) {
   const descriptor = JSON.parse(await readFile(path.join(root, "descriptor.json"), "utf8")) as { assets: { key: string; collisionProxies: { name: string; center: number[]; size: number[] }[]; lodChain: { levels: { level: string }[] } }[] };
   const manifest = JSON.parse(await readFile(path.join(root, "bundle", "manifest.json"), "utf8")) as { assets: { key: string; variant: string; path: string; sha256: string }[] };
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-  const revision = spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+  const revision = producerRevision();
+  if (!revision) throw new Error("cannot determine the Outpost house candidate's producer revision");
   const recipes = await hashRepositoryFiles(ROOT, [...HOUSE_RECIPES]);
   const written: string[] = [];
   for (const house of descriptor.assets) {
@@ -256,6 +267,68 @@ export async function writeHouseCandidates(outDir: string, to: string) {
   return written;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseHouseRequest(value: unknown): OutpostHouseRequest {
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== "variant" && key !== "set" && key !== "seeds")) {
+    throw new Error("expected a house request with optional variant, set and seeds fields");
+  }
+  const { variant, set, seeds } = value;
+  if (variant !== undefined && typeof variant !== "string") throw new Error("variant must be a string");
+  if (set !== undefined && !isRecord(set)) throw new Error("set must be an object");
+  if (seeds !== undefined && (!isRecord(seeds) || Object.keys(seeds).some((key) => key !== "layout"))) {
+    throw new Error("seeds must be an object with an optional layout seed");
+  }
+  const layout = seeds?.layout;
+  if (layout !== undefined && typeof layout !== "number") throw new Error("the layout seed must be a number");
+  const request: OutpostHouseRequest = {};
+  if (variant !== undefined) request.variant = variant;
+  if (set !== undefined) request.set = set;
+  if (layout !== undefined) request.seeds = { layout };
+  return request;
+}
+
+async function planHouseRequests(value: unknown) {
+  if (!isRecord(value) || Object.keys(value).length !== 1 || !Array.isArray(value.requests)) {
+    throw new Error("expected a JSON object with a requests array");
+  }
+  const manifest = await readOutpostHouseManifest();
+  const requests: unknown[] = value.requests;
+  return { plans: requests.map((input, index) => {
+    try {
+      const request = parseHouseRequest(input);
+      if (request.variant !== undefined && !Object.hasOwn(manifest.variants, request.variant)) {
+        throw new Error(`no outpost house variant '${request.variant}'`);
+      }
+      const resolved = resolveOutpostHouse(manifest, request);
+      const plan = planOutpostHouse(manifest, resolved);
+      const roofParts = OUTPOST_ROOF_PARTS.filter((part) => plan.parts.includes(part)).map((part) => `${OUTPOST_KEY_PREFIX}.${part}`);
+      return { plan, roof: outpostHouseMaterials(manifest, resolved).roof, roofParts };
+    } catch (error) {
+      throw new Error(`requests[${index}]: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+  }) };
+}
+
+async function buildHouseModel(outDir: string, request: OutpostHouseRequest) {
+  const root = path.resolve(outDir);
+  const started = performance.now();
+  const build = await buildOutpostHouse(root, request);
+  const assembly = build.stages.find(({ id }) => id === "assembly.lod0")!;
+  const { triangles, materials } = assembly.observations;
+  const { blenderVersion } = build.record.components.materials!.implementation;
+  const output = assembly.output;
+  const plan: unknown = JSON.parse((await resolveAssetObject(root, build.outputs.plan!)).toString("utf8"));
+  return {
+    path: path.join(root, assetObjectPortablePath(output)),
+    sha256: output.sha256, byteLength: output.byteLength, triangles, materials, plan,
+    blenderVersion, producerRevision: producerRevision(),
+    ...summary(build, started),
+  };
+}
+
 if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2);
   const option = (name: string) => { const at = args.indexOf(name); return at < 0 ? undefined : args[at + 1]; };
@@ -263,6 +336,12 @@ if (import.meta.main) {
   try {
     if (command === "params") {
       console.log(stablePrettyJson(outpostHouseParameters(await readOutpostHouseManifest())).trimEnd());
+    } else if (command === "plan" && args.length === 0) {
+      const input: unknown = JSON.parse(await Bun.stdin.text());
+      console.log(stablePrettyJson(await planHouseRequests(input)).trimEnd());
+    } else if (command === "model" && args.length === 2 && args[0] === "--out" && args[1] && !args[1].startsWith("--")) {
+      const input: unknown = JSON.parse(await Bun.stdin.text());
+      console.log(stablePrettyJson(await buildHouseModel(args[1], parseHouseRequest(input))).trimEnd());
     } else if (command === "build" && option("--out")) {
       const variants = option("--variants")?.split(",");
       const result = await buildHouses({ outDir: option("--out")!, ...(variants ? { variants } : {}), ...(option("--edits") ? { edits: option("--edits")! } : {}), log });
@@ -270,7 +349,7 @@ if (import.meta.main) {
     } else if (command === "candidates" && option("--out") && option("--to")) {
       console.log((await writeHouseCandidates(option("--out")!, option("--to")!)).join("\n"));
     } else {
-      console.error("usage: bun scripts/build-outpost-house.ts params | build --out <dir> [--variants a,b] [--edits <variant>] | candidates --out <dir> --to <review dir>");
+      console.error("usage: bun scripts/build-outpost-house.ts params | plan | model --out <dir> | build --out <dir> [--variants a,b] [--edits <variant>] | candidates --out <dir> --to <review dir>");
       process.exit(2);
     }
   } catch (error) {

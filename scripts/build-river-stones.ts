@@ -2,7 +2,14 @@
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-river-stones.ts [--textures full|half] --out <directory>
 // <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/river-stones.kit.tar. The steps are in scripts/baked-rock-kit.ts.
-import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, runBakedRockKitCli, type BakedRockKit } from "./baked-rock-kit.ts";
+import { GREYHAVEN_MOSS } from "../src/surface-detail.ts";
+import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, ROCK_MOSS_MASK, ROCK_SCAN_RECIPE, runBakedRockKitCli, scanSources, type BakedRockKit } from "./baked-rock-kit.ts";
+
+/**
+ * The CC0 Poly Haven scans the beds, banks and bars are built from (#1139, docs/rock-scans.md), as river_stones.py's
+ * `SCANS`: cobbles and pebbles. The boulders and stepping stones stay sculpted.
+ */
+export const RIVER_SCANS = { namaqualand_boulders_01: "arm", namaqualand_rocks_01: "arm", namaqualand_stones_01: "arm" } as const;
 
 /** In the order of the recipe's tables, which the atlas's numbered inputs follow. */
 export const RIVER_PARTS = ["boulder-1", "boulder-2", "boulder-3", "step-1", "step-2", "bed-1", "bed-2", "bank-1", "bank-2", "bar-1", "bar-2"] as const;
@@ -12,15 +19,19 @@ export const RIVER_LOD_DISTANCES = [60, 180] as const;
 export const RIVER_KIT: BakedRockKit<RiverPart> = {
   release: "river-stones", tarName: "river-stones.kit.tar", keyPrefix: "river-stones.kit", material: "river-stone",
   descriptorSchema: "river-stones-descriptor-v1", descriptorAttachment: "river-stones-descriptor", parts: RIVER_PARTS,
-  recipe: "adapters/blender/river_stones.py", recipeInputs: { outcrop: "adapters/blender/cliff_outcrop.py", limestone: "adapters/blender/limestone_rocks.py" },
+  recipe: "adapters/blender/river_stones.py", recipeInputs: { outcrop: "adapters/blender/cliff_outcrop.py", limestone: "adapters/blender/limestone_rocks.py", scan: ROCK_SCAN_RECIPE, grade: "adapters/blender/stone_grade.py" },
   sources: {
     rockColour: "poly-haven.rock-boulder-dry-diff-2k-jpg",
     rockHeight: "poly-haven.rock-boulder-dry-disp-2k-jpg",
     grassColour: "poly-haven.forrest-ground-01-diff-2k-jpg",
     gravelColour: "poly-haven.rocks-ground-02-diff-2k-jpg",
     mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
+    ...scanSources(RIVER_SCANS),
   },
   lodDistances: RIVER_LOD_DISTANCES,
+  // render-engine's material moss (worldgen#212), by the mask in COLOR_0's alpha, and the stone detail normal up close. The
+  // scanned pieces bake no moss; the sculpted ones still carry their baked moss.
+  surfaceDetail: { seed: "river-stones", materials: { "river-stone": { map: "stone-rough", moss: { fields: GREYHAVEN_MOSS, mask: ROCK_MOSS_MASK } } } },
   placement: "Each piece's foot runs `bury` metres below y = 0. Boulders and stepping stones carry `collisionMesh`, a closed outward-wound triangle mesh; beds, banks and bars are walk-on debris and declare `collision: \"none\"`.",
 };
 export const RIVER_RELEASE = RIVER_KIT.release;
