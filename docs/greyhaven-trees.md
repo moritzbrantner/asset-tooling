@@ -95,6 +95,10 @@ Every cell has a gutter, filled with the cell's own wrapped bark or left transpa
 
 The skeleton is a history: every internode records the season it grew in, so the wood knows its age. A growth stage is the same seed grown for more or fewer `years`. The recipe fits the grown tree to the species' height about its foot, remaps the pipe radii in log space so the foot has `trunk.radius`, and relaxes each axis's kinks.
 
+Each straight internode carries a radial frame shared by the fused wood's bark coordinates and the reduced-detail tube rings. At a bend, the shortest rotation between the two edge tangents carries the radial axes into the next internode. At an exact reversal the frame keeps the previous seam direction. This keeps the radial basis defined even when the new tangent points along the old seam. [Rotation-minimizing frame methods](https://doi.org/10.1145/1330511.1330513)
+
+The focused Blender test checks a 90° elbow with a known bark angle and longitudinal station. It also compares seeded direction sequences against Blender's shortest-arc quaternions. Across 3,787 joints of the six oak and beech individuals, the largest one-joint difference from Blender was 2.46° with projection and under 0.000009° with the shortest-rotation method. The measurement tests angular alignment of the bark frame.
+
 The two species differ only in their parameters ([manifest](#species-as-data); `bun scripts/recipe-params.ts greyhaven-trees`):
 
 | | Oak | Beech |
