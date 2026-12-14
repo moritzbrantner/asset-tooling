@@ -294,6 +294,41 @@ test("the family's operations are typed workflow nodes: plan feeds what reads a 
   }
 });
 
+test("the house plan node defaults to its captured manifest and invalidates only on plan-contract edits", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "outpost-plan-contract-"));
+  try {
+    const registration = await outpostHousePlanRegistration(manifest);
+    const invocation = { parameters: { params: {}, seeds: {} } };
+    const original = await runAssetOperation(root, registration, invocation);
+    const read = async (run: typeof original) => JSON.parse((await resolveAssetObject(root, run.result.outputs.output as never)).toString("utf8"));
+    assert.equal((await read(original)).version, manifest.version);
+    assert.equal((await read(original)).doorway, "leaf");
+    const executor = createAssetOperationWorkflowExecutor({
+      root, registrations: [{ operation: registration.descriptor, execute: registration.execute as never }], onOperationResult: undefined,
+    });
+    const template = createAssetOperationWorkflowNodeTemplate(OUTPOST_HOUSE_OPERATIONS.plan, invocation);
+    const executed = await executor({ runId: "defaults-test", node: { id: "plan", label: template.label, kind: template.kind, data: template.data }, inputs: {}, workflowInput: {}, context: {} });
+    assert.deepEqual(executed.outputs.output, original.result.outputs.output);
+    const schema = registration.descriptor.parameterSchema as { properties: Record<string, unknown>; required: string[] };
+    assert.ok(Object.hasOwn(schema.properties, "version"));
+    assert.ok(!schema.required.includes("version"));
+    await assert.rejects(runAssetOperation(root, registration, { parameters: { ...invocation.parameters, version: manifest.version + 1 } }), /version must match/);
+
+    const changed = validateOutpostHouseManifest(mutate((m) => { m.parameters.find((spec: { key: string }) => spec.key === "doorway").default = "open"; }));
+    const revised = await runAssetOperation(root, await outpostHousePlanRegistration(changed), invocation);
+    assert.equal(revised.status, "miss");
+    assert.notEqual(revised.cacheKey, original.cacheKey);
+    assert.equal((await read(revised)).doorway, "open");
+    assert.equal((await runAssetOperation(root, registration, invocation)).status, "hit");
+    const paint = validateOutpostHouseManifest(mutate((m) => { m.parameters.find((spec: { key: string }) => spec.key === "wear").default = 0.1; }));
+    const unchanged = await runAssetOperation(root, await outpostHousePlanRegistration(paint), invocation);
+    assert.equal(unchanged.status, "hit");
+    assert.equal(unchanged.cacheKey, original.cacheKey);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("every variant is meaningfully different: footprint, roofline and openings, not only paint", () => {
   const plans = Object.keys(manifest.variants).map((id) => plan({ variant: id }));
   const shape = (p: ReturnType<typeof plan>) => canonicalJson({ footprint: p.footprint, roofline: p.roofline, span: p.frame.span, chimney: p.chimney, doorway: p.doorway, elevations: p.elevations });
