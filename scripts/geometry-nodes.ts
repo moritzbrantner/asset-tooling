@@ -8,12 +8,12 @@
 //
 // `run` reads one request (geometry-nodes-request-v1; geometry paths relative to the request file) and writes every
 // output's GLB and sidecar with geometry-nodes.receipt.json into --out. `library --blend` saves the reviewed library
-// as a .blend to open in Blender; the library's source stays adapters/blender/geometry_nodes_library.py.
+// as a .blend to open in Blender; the library's source stays the Python modules in adapters/blender/geometry_nodes/.
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { blenderExecutable } from "../src/blender-script-backend.ts";
-import { GEOMETRY_NODES_LIBRARY_PATH, listGeometryNodeGroups, parseGeometryNodesRequest, runGeometryNodeGroup } from "../src/geometry-nodes.ts";
+import { GEOMETRY_NODES_BLEND_SCRIPT_PATH, GEOMETRY_NODES_LIBRARY_PATH, listGeometryNodeGroups, parseGeometryNodesRequest, runGeometryNodeGroup } from "../src/geometry-nodes.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 
@@ -44,7 +44,7 @@ async function main(argv: string[]) {
   if (command === "library" && rest.length === 0 && values.blend !== undefined) {
     const target = path.resolve(values.blend);
     const save = Bun.spawnSync([blenderExecutable(), "--background", "--factory-startup", "--python-exit-code", "1", "--python",
-      path.join(ROOT, GEOMETRY_NODES_LIBRARY_PATH), "--", "--save", target], { stdout: "pipe", stderr: "pipe" });
+      path.join(ROOT, GEOMETRY_NODES_BLEND_SCRIPT_PATH), "--", "--save", target], { stdout: "pipe", stderr: "pipe" });
     if (save.exitCode !== 0) throw new Error(`saving the library failed: ${save.stderr.toString().slice(-2000)}`);
     return { library: GEOMETRY_NODES_LIBRARY_PATH, blend: target };
   }

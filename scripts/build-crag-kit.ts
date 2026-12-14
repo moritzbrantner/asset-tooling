@@ -33,7 +33,8 @@ import {
   storeLodBaked, writeLodBakeReview, type LodBakeJob,
 } from "../src/lod-bake.js";
 import type { AssetRef } from "../src/operations.js";
-import { withLightingAttributes } from "./baked-rock-kit.ts";
+import { GREYHAVEN_MOSS, kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec } from "../src/surface-detail.ts";
+import { ROCK_MOSS_MASK, withLightingAttributes } from "./baked-rock-kit.ts";
 import { TERRAIN_KTX2, TERRAIN_TEXTURE_POLICY, encodeKtx2 } from "./build-greyhaven-terrain.ts";
 import type { TextureEncoding } from "./pack-downloads.ts";
 
@@ -110,6 +111,15 @@ export const CRAG_OUTCROP_SOURCES = {
   gravelColour: "poly-haven.rocks-ground-02-diff-2k-jpg",
   mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
 } as const;
+/**
+ * render-engine's material moss (worldgen#212): the outcrops' materials take the rock moss mask in COLOR_0's alpha and the
+ * descriptor's `surfaceDetail` fields (#1139), as the limestone rocks do. The modules keep their own COLOR_0. The outcrops'
+ * maps still carry the moss their sculpt bakes.
+ */
+export const CRAG_OUTCROP_SURFACE_DETAIL: KitSurfaceDetailSpec = {
+  seed: "crag-outcrops",
+  materials: Object.fromEntries(["outcrop-rock", "outcrop-rock-object"].map((material) => [material, { map: "stone-rough", moss: { fields: GREYHAVEN_MOSS, mask: ROCK_MOSS_MASK } }])),
+};
 /**
  * High to low (#1038, docs/high-to-low.md#the-crag-outcrops): each outcrop's sculpt is baked again in object space onto
  * LOD0's own UVs (crag.py's outcrop bake at lod 0, channel "keep", through lod_bake.py), packed on the atlas's places.
@@ -443,6 +453,8 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
       material.getNormalTexture()!.setImage(atlasMaterial.getNormalTexture()!.getImage()!);
       material.getMetallicRoughnessTexture()!.setImage(atlasMaterial.getMetallicRoughnessTexture()!.getImage()!);
     }
+    // The moss mask in COLOR_0's alpha (#1139), on a white COLOR_0 the outcrops had none of.
+    writeVertexMasks(document, CRAG_OUTCROP_SURFACE_DETAIL);
     atlased.push((await storeAssetObject(root, { bytes: await outcropIo.writeBinary(document), kind: "scene", mediaType: "model/gltf-binary" })).asset);
     if ((CRAG_OUTCROP_OBJECT.variants as readonly string[]).includes(outcrop.variant)) {
       // The same level beside itself, its normal map the object-space page.
@@ -545,13 +557,20 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
     assets.push({ ...entry, collisionProxies: o.collisionProxies, climb: o.climb, lods: selectionLods([main!, ...lods].slice(0, 3), bounds), lodChain, ...lodBakeEntry(cragKey(part)) });
   }
   const outcropEntries: Record<string, unknown>[] = [];
+  // The outcrops' surface detail fields (#1139): outcrop-rock's from LOD0's texel density, outcrop-rock-object the same maps.
+  const outcropDetail = kitSurfaceDetail(CRAG_OUTCROP_SURFACE_DETAIL, Object.fromEntries(outcrops.filter((o) => o.variant === "default").map((o) => [cragOutcropKey(o.part), o.document])));
+  outcropDetail.fields.materials[CRAG_OUTCROP_OBJECT.material] = outcropDetail.fields.materials["outcrop-rock"]!;
   for (const part of CRAG_OUTCROPS) {
     const levels = outcrops.filter((o) => o.part === part);
     const bounds = documentBounds(levels[0]!.document);
     const { fit, bury, collisionMesh } = levels[0]!.observations;
     log(`measure outcrop ${part}'s LOD silhouettes`);
     const lodChain = await measuredChain(cragOutcropKey(part), levels, bounds, CRAG_OUTCROP_LOD_CHAIN_DISTANCES);
-    outcropEntries.push({ key: cragOutcropKey(part), role: part, kind: "outcrop", triangles: triangles(levels[0]!.document), bounds, fit, bury, collisionMesh, lods: selectionLods(levels.slice(0, 3), bounds), lodChain, ...lodBakeEntry(cragOutcropKey(part)) });
+    const own = outcropDetail.entries[cragOutcropKey(part)];
+    outcropEntries.push({
+      key: cragOutcropKey(part), role: part, kind: "outcrop", triangles: triangles(levels[0]!.document), bounds, fit, bury, collisionMesh, lods: selectionLods(levels.slice(0, 3), bounds), lodChain,
+      ...lodBakeEntry(cragOutcropKey(part)), ...(own ? { surfaceDetail: { ...own, [CRAG_OUTCROP_OBJECT.material]: own["outcrop-rock"]! } } : {}),
+    });
   }
   if (chainProblems.length) throw new Error(`the LOD chains miss the policy (docs/levels-of-detail.md#kit-lod-policy):\n${chainProblems.join("\n")}`);
   const reviewDirectory = process.env[LOD_BAKE_REVIEW_ENV];
@@ -616,6 +635,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
     },
     lodPolicy: KIT_LOD_POLICY,
     lodBake: { recipe: LOD_BAKE_RECIPE, rule: LOD_BAKE_RULE, pages: baked.pages, note: "The baked crag modules take the macro texture by the same rule as crag-rock." },
+    surfaceDetail: outcropDetail.fields,
     assets,
     outcrops: {
       frame: "Freestanding rock with its origin on the ground at the footprint centre, +Y up. The foot runs `bury` metres below y = 0, so it meets uneven ground. Scale to the rock's own footprint and height; `fit` gives the unscaled radii, height and lean (x, z metres at the top).",

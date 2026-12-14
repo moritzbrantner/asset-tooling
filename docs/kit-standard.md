@@ -26,7 +26,8 @@ Never use paid sources or generators, or raw Mixamo (Decisions 6.1.4 and 6.1.7).
 | Kind of kit | Template | How it's made |
 | --- | --- | --- |
 | Modular buildings and hard surfaces | [`sandstone.py`](../adapters/blender/sandstone.py), `scripts/build-sandstone-kit.ts` | Hand-editable `.blend` geometry in `assets/authored/`, procedural atlas (Decision 3.1.3) |
-| Sculpted natural objects | [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), [`nature_rock.py`](../adapters/blender/nature_rock.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas. These are the high-to-low templates; their bakes are still tangent space until #1029's slice 3 |
+| Natural rock | [`rock_scan.py`](../adapters/blender/rock_scan.py) and the rock kits ([rock scans](rock-scans.md), #1139) | CC0 photogrammetry scans, single or scattered, fitted to the piece's bounds and baked onto a decimated game mesh, then packed into an atlas |
+| Sculpted natural objects | [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), [`nature_rock.py`](../adapters/blender/nature_rock.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas: for a shape no scan has. These are the high-to-low templates; their bakes are still tangent space until #1029's slice 3 |
 | Trees and foliage | [`mtree_tree.py`](../adapters/blender/mtree_tree.py) ([MTree](mtree.md), the golden standard since #1138), `conifer_crown.py`, `nature_lod.py` | MTree grows the trunk and branches as one UV-mapped mesh and scatters the leaf cards; the kits shade, cull and level the crown |
 | Small scripted props | `settlement_props.py` | Blender recipe using the `Builder` from `outpost.py` |
 

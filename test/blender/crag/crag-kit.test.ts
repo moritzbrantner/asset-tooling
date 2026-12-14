@@ -133,6 +133,9 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
     const d = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, cragKey(CRAG_PARTS[0]), "default", CRAG_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.deepEqual(d.outcrops.objectSpace.levels, ["lod0", "lod1"]);
     assert.ok(d.lodBake.pages.every((page: any) => page.doubleSided === true), "the baked pages draw from both sides");
+    // The outcrops carry the moss mask render-engine's material moss reads (#1139, worldgen#212).
+    assert.deepEqual(Object.keys(d.surfaceDetail.materials).sort(), ["outcrop-rock", CRAG_OUTCROP_OBJECT.material].sort());
+    assert.equal(d.surfaceDetail.materials["outcrop-rock"].moss.mask, "vertexColor.a");
     for (const entry of d.outcrops.entries) {
       assert.deepEqual(entry.lodBake.levels.map((level: any) => [level.level, level.variant, level.material]), [
         ["lod0", "default.baked", CRAG_OUTCROP_OBJECT.material], ["lod1", "lod1.baked", CRAG_OUTCROP_OBJECT.material],
