@@ -10,7 +10,7 @@
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { NodeIO } from "@gltf-transform/core";
+import { NodeIO, type Document } from "@gltf-transform/core";
 import { GLTF_RESOURCES_BUNDLE_ALLOWED_VALIDATOR_WARNINGS, GLTF_RESOURCES_BUNDLE_PROFILE, exportAssetBundle } from "../src/asset-bundle.js";
 import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "../src/asset-bundle-pack.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
@@ -22,6 +22,7 @@ import { executeGltfProductionImportOperation } from "../src/gltf-production-ope
 import { generateAsset } from "../src/index.js";
 import { parseAssetSpec } from "../src/schema.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
+import { WILD_LOD0, WILD_LOD_ANIMALS, wildLodLevels } from "./wildlife-lod.ts";
 
 type Json = Record<string, any>;
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -106,6 +107,10 @@ export const WILD_CLIPS: Record<WildAnimal, readonly string[]> = Object.fromEntr
 export const wildKey = (animal: WildAnimal) => `greyhaven.wild.${animal}`;
 const POLICY = { allowedValidatorWarnings: [...GLTF_RESOURCES_BUNDLE_ALLOWED_VALIDATOR_WARNINGS] };
 
+function triangleCount(document: Document) {
+  return document.getRoot().listMeshes().reduce((sum, mesh) => sum + mesh.listPrimitives().reduce((n, p) => n + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0);
+}
+
 function single(result: AssetOperationResult): AssetRef {
   const output = result.outputs.output;
   if (!output || Array.isArray(output)) throw new Error("asset operation returned no single output");
@@ -153,7 +158,17 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
     const glb = (await storeAssetObject(root, { bytes: await readFile(path.join(workspace, `${entry.animal}.glb`)), kind: "mesh", mediaType: "model/gltf-binary" })).asset;
     const imported = single(await executeGltfProductionImportOperation(root, { inputs: { source: glb }, parameters: { policy: POLICY } }));
     const document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, imported)));
-    built.push({ entry, source, glb, imported, document, observations });
+    // The redesigned boar and bear (#961) ship a level-of-detail chain under #960's policy (scripts/wildlife-lod.ts).
+    const levels = [];
+    if (WILD_LOD_ANIMALS.includes(entry.animal)) {
+      log(`levels of detail for ${wildKey(entry.animal)}`);
+      for (const level of (await wildLodLevels(new Uint8Array(await resolveAssetObject(root, glb)))).levels) {
+        const levelGlb = (await storeAssetObject(root, { bytes: level.bytes, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
+        const levelImported = single(await executeGltfProductionImportOperation(root, { inputs: { source: levelGlb }, parameters: { policy: POLICY } }));
+        levels.push({ ...level, glb: levelGlb, imported: levelImported });
+      }
+    }
+    built.push({ entry, source, glb, imported, document, observations, levels });
   }
 
   log("measure the wildlife descriptor");
@@ -167,11 +182,27 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
       reactions: { clips: [...REACTION_CLIPS], animals: [...REACTING], ends: "Idle", rootMotion: "in-place" },
       oneShot: [...ONE_SHOT_CLIPS], rootMotion: "in-place; travelSpeed (m/s) or rootTravel says how far the consumer moves the root", loop: "every clip but the oneShot ones",
     },
-    assets: built.map(({ entry, source, observations, document }) => ({
+    assets: built.map(({ entry, source, observations, document, levels }) => ({
       key: wildKey(entry.animal), variant: "default", animal: entry.animal, bird: entry.bird, hostile: entry.hostile, combat: fights(entry),
       idleBounds: observations.idleBounds,
       size: Object.fromEntries((["width", "height", "depth"] as const).map((name, axis) => [name, +(observations.idleBounds.max[axis] - observations.idleBounds.min[axis]).toFixed(5)])),
-      triangles: document.getRoot().listMeshes().reduce((sum, mesh) => sum + mesh.listPrimitives().reduce((n, p) => n + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0),
+      triangles: triangleCount(document),
+      // #961 under #960: each level's bundle variant, triangles and share of LOD0's, the screen-height fraction (the
+      // animal's idle height over the viewport's) below which a consumer may switch to it, the hardware tiers it is meant
+      // for (mmorpg #1469) and the simplifier's largest error in metres. Every level is LOD0's skin, joints and clips.
+      ...(levels.length ? {
+        lod: {
+          policy: "asset-tooling#960",
+          gameplayGeometry: "unchanged: every level keeps LOD0's rig, skin weights and clips, so hurt and strike volumes follow LOD0",
+          levels: [
+            { level: WILD_LOD0.level, variant: WILD_LOD0.variant, triangles: triangleCount(document), ratio: 1, tiers: [...WILD_LOD0.tiers] },
+            ...levels.map((level) => ({
+              level: level.level, variant: level.variant, triangles: level.triangles, ratio: +(level.triangles / triangleCount(document)).toFixed(3),
+              belowScreenHeight: level.belowScreenHeight, tiers: [...level.tiers], maxErrorMetres: level.errorM,
+            })),
+          ],
+        },
+      } : {}),
       joints: observations.joints,
       clips: Object.fromEntries(document.getRoot().listAnimations().map((a) => [a.getName(), {
         seconds: +Math.max(...a.listSamplers().map((s) => s.getInput()!.getMax([])[0]!)).toFixed(5),
@@ -206,9 +237,12 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
   const exported = await exportAssetBundle(root, bundleDir, {
     parameters: {
       profile: GLTF_RESOURCES_BUNDLE_PROFILE,
-      assets: built.map(({ entry }, index) => ({ key: wildKey(entry.animal), variant: "default", ...(index === 0 ? { attachments: [{ name: WILD_DESCRIPTOR_ATTACHMENT }] } : {}) })),
+      assets: [
+        ...built.map(({ entry }, index) => ({ key: wildKey(entry.animal), variant: "default", ...(index === 0 ? { attachments: [{ name: WILD_DESCRIPTOR_ATTACHMENT }] } : {}) })),
+        ...built.flatMap(({ entry, levels }) => levels.map((level) => ({ key: wildKey(entry.animal), variant: level.variant }))),
+      ],
     },
-    inputs: { assets: built.map(({ imported }) => imported), attachments: [attachment] },
+    inputs: { assets: [...built.map(({ imported }) => imported), ...built.flatMap(({ levels }) => levels.map((level) => level.imported))], attachments: [attachment] },
   });
   const tar = path.join(root, WILD_TAR_NAME);
   const pack = Bun.spawnSync(["bun", path.join(ROOT, "scripts/pack-asset-bundle.ts"), bundleDir, tar], { stdout: "pipe", stderr: "pipe" });
@@ -219,8 +253,9 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
   await writeFile(path.join(root, ASSET_BUNDLE_REF_FILE), ref.bytes);
   const lineage = {
     release: WILD_RELEASE, recipe: { ...recipeRef, blenderVersion: recipe.blenderVersion },
-    animals: Object.fromEntries(built.map(({ entry, source, glb, imported, observations }) => [entry.animal, {
+    animals: Object.fromEntries(built.map(({ entry, source, glb, imported, observations, levels }) => [entry.animal, {
       key: wildKey(entry.animal), catalogSource: entry.sourceId, license: source ? "CC0-1.0" : "original", source, generated: glb, imported, observations,
+      ...(levels.length ? { levels: levels.map((level) => ({ variant: level.variant, generated: level.glb, imported: level.imported, triangles: level.triangles })) } : {}),
     }])),
   };
   await writeFile(path.join(root, "lineage.json"), `${JSON.stringify(lineage, null, 2)}\n`);
