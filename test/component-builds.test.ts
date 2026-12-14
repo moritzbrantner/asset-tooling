@@ -172,6 +172,32 @@ test("preserving an accepted stem keeps it without running or looking it up, and
   assert.throws(() => saplingFixtureStages(edit(SAPLING_FIXTURE, (f) => { f.clusters.push({ ...f.clusters[0]! }); })), /duplicate cluster 'crown'/);
 });
 
+test("preservation rejects changed input metadata even when the object bytes are identical", async () => {
+  const root = await freshRoot();
+  const accepted = await buildSaplingFixture(root, SAPLING_FIXTURE);
+  const stages = saplingFixtureStages(SAPLING_FIXTURE);
+  const stem = accepted.record.components.stem!;
+  const leaves = accepted.record.components["leaves.crown"]!;
+  const updatedStem = { ...stem.output, metadata: { ...stem.output.metadata, contractRevision: 2 } };
+  assert.equal(updatedStem.sha256, stem.output.sha256);
+  const { calls } = await counting(async () => {
+    await assert.rejects(buildComponents(root, accepted.record.recipe, stages, {
+      preserve: { stem: { ...stem, output: updatedStem }, "leaves.crown": leaves },
+    }), /cannot preserve component 'leaves.crown':.*asset references/);
+
+    const stage = stages.find((s) => s.id === "leaves.crown")!;
+    const external = { ...stage, inputs: { stem: stem.output } };
+    const kept = await buildComponents(root, accepted.record.recipe, [external], {
+      preserve: { "leaves.crown": leaves },
+    });
+    assert.deepEqual(stagesWith(kept, "preserved"), ["leaves.crown"]);
+    await assert.rejects(buildComponents(root, accepted.record.recipe, [{ ...external, inputs: { stem: updatedStem } }], {
+      preserve: { "leaves.crown": leaves },
+    }), /cannot preserve component 'leaves.crown':.*asset reference/);
+  });
+  assert.deepEqual(calls, {}, "contradictory preservation runs no executor");
+});
+
 test("the stage list must be in dependency order", async () => {
   const [stem, ...rest] = saplingFixtureStages(SAPLING_FIXTURE);
   await assert.rejects(buildComponents(await freshRoot(), "sapling-fixture", [...rest, stem!]), /not an earlier component/);
