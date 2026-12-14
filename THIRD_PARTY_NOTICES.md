@@ -62,3 +62,18 @@ The optional local sources downloaded by `bun scripts/fetch-world-sources.ts` ar
 [Quaternius Medieval Village MegaKit Standard](https://quaternius.com/packs/medievalvillagemegakit.html), CC0-1.0, supplies the separate glTF meshes and textures in the [Village workflow](docs/village.md) and its rendered review. The catalog entry `quaternius.medieval-village-megakit-standard` identifies the original archive. The first-party bay node group references the adapted parts at build time.
 
 [py_straight_skeleton 0.1.0](https://pypi.org/project/py_straight_skeleton/0.1.0/) (Copyright 2024 ICON, BSD-3-Clause) computes roof faces in the optional Village outline workflow. The generated Blender add-on contains the original wheel including the copyright, terms and disclaimer in py_straight_skeleton-0.1.0.dist-info/LICENSE. Keep the wheel intact when sharing the add-on.
+
+## MTree (Modular Tree)
+
+The tree kits grow their spruces and firs with [MTree](https://github.com/GoodPie/modular_tree) 5.6.0
+(#1138, [docs/mtree.md](docs/mtree.md)), from the pinned official release archive
+`modular_tree-5.6.0-linux_x64.zip` (SHA-256 `698cf57c2fc9e695d241aea7d232493f48027b5930538e6062a6e9e320c9044a`,
+`src/mtree.ts`). Nothing of it is copied into this repository: `scripts/install-mtree.ts` acquires the archive and
+`adapters/blender/mtree_tree.py` runs it from there at build time.
+
+- Its C++ core (`m_tree`, PyPI `modular-tree`) is MIT licensed, Copyright (c) 2021 MaximeHerpin.
+- Its Blender add-on (`mesh_utils.py` and `resources/node_groups.py` are run) is GPL-3.0-or-later,
+  Copyright 2021 MaximeHerpin and 2026 Brandyn Britton.
+
+The meshes MTree generates are the kits' output; the kits keep their own sources' licences (their CC0 bark and needle
+maps).
