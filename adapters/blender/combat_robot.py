@@ -28,7 +28,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-RECIPE = "combat-robot-v1"
+RECIPE = "combat-robot-v3"
 CELL = 0.2  # metres per socket cell (Shooter's CELL_MM, provisional Q2.i70.2)
 MATERIAL = "robot-metal"
 
@@ -65,29 +65,46 @@ RECESS = 0.012
 EDGE_CHAMFER = 0.012  # the cuboid's own edges
 
 # sRGB colours.
-PAINT = np.array((0.55, 0.56, 0.53))         # chassis: pale industrial grey
-BEAM_PAINT = np.array((0.32, 0.33, 0.34))    # beams: graphite
+PAINT = np.array((0.84, 0.84, 0.8))          # chassis: warm white (the owner's art direction of 2026-12-13)
+BEAM_PAINT = np.array((0.13, 0.16, 0.22))    # beams: navy
 GUNMETAL = np.array((0.11, 0.115, 0.12))
 STEEL = np.array((0.56, 0.57, 0.58))
 RUBBER = np.array((0.035, 0.035, 0.04))
-HAZARD = np.array((0.86, 0.55, 0.06))
+HAZARD = np.array((0.97, 0.45, 0.06))        # orange: hazard stripes and trims
 CORE_HOT, CORE_RIM = np.array((1.0, 0.5, 0.08)), np.array((0.85, 0.06, 0.0))
 LENS_GLOW = np.array((0.25, 0.85, 1.0))
 CHARGE = np.array((0.35, 1.0, 0.45))
-ARMOR = np.array((0.42, 0.44, 0.38))         # armor: olive drab
+ARMOR = np.array((0.05, 0.46, 0.48))         # armor: teal
 
-# Atlas: a 4 x 4 grid of 512 px cells, each with an 8 px gutter of its own edge pixels.
+# Atlas: 2048 px of 512 px cells and 256 px quarter cells, each with an 8 px gutter of its own edge pixels.
 ATLAS_EDGE = 2048
 CELL_PX = 512
+QUARTER_PX = 256
 GUTTER = 8
-# "core-glow" was robot.core's until it was retired (shooter#89, #649); it stayed so the atlas layout does not move, and the
-# generator's alternator (#837) uses it.
+
+
+def _full(cx, cy):
+    return (cx * CELL_PX, cy * CELL_PX, CELL_PX)
+
+
+def _quarter(cx, cy, k):
+    return (cx * CELL_PX + (k % 2) * QUARTER_PX, cy * CELL_PX + (k // 2) * QUARTER_PX, QUARTER_PX)
+
+
+# Each cell's top-left corner and edge in pixels: 512 px cells, and two cells split into 256 px quarter cells for the flat
+# paints, which leaves room for the teal and orange couplings and plates of the owner's art direction (2026-12-13).
+# "core-glow" was robot.core's until it was retired (shooter#89, #649); the generator's alternator (#837) uses it.
 CELLS = {
-    "socket": (0, 0), "socket-flat": (1, 0), "paint": (2, 0), "gunmetal": (3, 0),
-    "steel": (0, 1), "socket-beam": (1, 1), "hazard": (2, 1), "vent": (3, 1),
-    "core-glow": (0, 2), "lens": (1, 2), "battery": (2, 2), "armor": (3, 2),
-    "armor-damaged": (0, 3), "beam-paint": (1, 3), "socket-flat-beam": (2, 3), "panel": (3, 3),
+    "socket": _full(0, 0), "socket-flat": _full(1, 0), "socket-teal": _full(2, 0), "socket-orange": _full(3, 0),
+    "paint": _quarter(0, 1, 0), "gunmetal": _quarter(0, 1, 1), "steel": _quarter(0, 1, 2), "beam-paint": _quarter(0, 1, 3),
+    "socket-beam": _full(1, 1), "socket-flat-teal": _full(2, 1), "socket-flat-orange": _full(3, 1),
+    "hazard": _quarter(0, 2, 0), "vent": _quarter(0, 2, 1), "panel": _quarter(0, 2, 2), "core-glow": _quarter(0, 2, 3),
+    "lens": _full(1, 2), "battery": _full(2, 2), "armor": _full(3, 2),
+    "armor-damaged": _full(0, 3), "socket-flat-beam": _full(1, 3), "accent-teal": _quarter(2, 3, 0), "accent-orange": _quarter(2, 3, 1),
+    "accent-white": _quarter(2, 3, 2), "rubber": _quarter(2, 3, 3), "glow-cyan": _quarter(3, 3, 0),
 }
+# The share of a chassis' socket cells drawn as teal and as orange couplings (the rest white), chosen per cell by a hash.
+ACCENT_TEAL, ACCENT_ORANGE = 0.22, 0.1
 
 C = {}
 
@@ -145,7 +162,7 @@ def painted(base, n, seed, wear=1.0):
 
 
 def coupling(x, y, n, seed, plate):
-    """A socket's hardpoint as seen from outside: a plate in a darker shade of the part's paint, a narrow steel collar
+    """A socket's hardpoint as seen from outside: a plate (a shade of the part's paint, or an accent), a narrow steel collar
     round a keyed bayonet bore with a locking pin, and four countersunk screws."""
     colour, height, rough, metal = painted(plate, n, seed, 0.7)
     r = np.hypot(x - 0.5, y - 0.5)
@@ -167,20 +184,20 @@ def coupling(x, y, n, seed, plate):
     return colour, height, rough, metal
 
 
-def paint_socket(rim_colour, seed):
+def paint_socket(plate, seed):
     def painter(n):
         x, y = grid(n)
-        return (*coupling(x, y, n, seed, rim_colour * 0.55), None, 6.0)
+        return (*coupling(x, y, n, seed, plate), None, 6.0)
     return painter
 
 
-def paint_socket_flat(n, rim_colour, seed):
+def paint_socket_flat(n, rim_colour, plate, seed):
     """A whole cell drawn flat for lod1: the painted rim, the recess's shadowed wall, then the coupling."""
     x, y = grid(n)
     inner = 0.5 - RIM / CELL  # where the rim ends, in cell units from the centre
     lo, hi = 0.5 - inner, 0.5 + inner
     sx, sy = (x - lo) / (hi - lo), (y - lo) / (hi - lo)
-    c, h, r, m = coupling(np.clip(sx, 0, 1), np.clip(sy, 0, 1), n, seed + 1, rim_colour * 0.55)
+    c, h, r, m = coupling(np.clip(sx, 0, 1), np.clip(sy, 0, 1), n, seed + 1, plate)
     rim_c, rim_h, rim_r, rim_m = painted(rim_colour, n, seed)
     inside = box_mask(x, y, lo, hi)
     wall = inside * (1 - box_mask(x, y, lo + 0.02, hi - 0.02))
@@ -244,6 +261,13 @@ def paint_lens(n):
     return colour, housing * 0.6 + ring * 0.2, rough, housing * 0.5, glow, 4.0
 
 
+def paint_glow(n):
+    """The cyan light strips on the legs and the turret joints (the owner's art direction of 2026-12-13): an even lit
+    strip behind frosted glass."""
+    glow = LENS_GLOW[None, None] * (0.9 + 0.1 * noise(9271, 4, 2, n)[..., None])
+    return glow * 0.8, np.zeros((n, n)), np.full((n, n), 0.2), np.zeros((n, n)), glow, 1.0
+
+
 def paint_battery(n):
     """The charge window along the battery: eight green bars behind dark glass."""
     x, y = grid(n)
@@ -287,16 +311,27 @@ def armor_surface(n, seed, damaged):
 def paint_panel(n):
     """Closed housings (core base, sensor, battery cradle): gunmetal with a recessed panel line."""
     x, y = grid(n)
-    c, h, r, m = painted(np.array((0.3, 0.31, 0.32)), n, 9901)
+    c, h, r, m = painted(np.array((0.17, 0.2, 0.26)), n, 9901)
     seam = box_mask(x, y, 0.08, 0.92) * (1 - box_mask(x, y, 0.09, 0.91))
     return c * (1 - 0.6 * seam[..., None]), h - seam * 0.6, r, m, None, 4.0
 
 
 PAINTERS = {
-    "socket": paint_socket(PAINT, 9101),
-    "socket-beam": paint_socket(BEAM_PAINT, 9131),
-    "socket-flat": lambda n: paint_socket_flat(n, PAINT, 9111),
-    "socket-flat-beam": lambda n: paint_socket_flat(n, BEAM_PAINT, 9121),
+    # The couplings: a light plate in the white paint with a dark bore, so a chassis reads white with dark sockets; the
+    # accent couplings in teal and orange; the beams' in a lighter navy.
+    "socket": paint_socket(PAINT * 0.86, 9101),
+    "socket-teal": paint_socket(ARMOR, 9141),
+    "socket-orange": paint_socket(HAZARD, 9151),
+    "socket-beam": paint_socket(BEAM_PAINT * 1.3, 9131),
+    "socket-flat": lambda n: paint_socket_flat(n, PAINT, PAINT * 0.86, 9111),
+    "socket-flat-teal": lambda n: paint_socket_flat(n, PAINT, ARMOR, 9161),
+    "socket-flat-orange": lambda n: paint_socket_flat(n, PAINT, HAZARD, 9171),
+    "socket-flat-beam": lambda n: paint_socket_flat(n, BEAM_PAINT, BEAM_PAINT * 1.3, 9121),
+    "accent-teal": paint_flat(ARMOR, 9231, 0.4),
+    "accent-orange": paint_flat(HAZARD, 9241, 0.4),
+    "accent-white": paint_flat(PAINT, 9251, 0.3),
+    "rubber": paint_flat(RUBBER, 9261, 0.2),
+    "glow-cyan": paint_glow,
     "paint": paint_flat(PAINT, 9201),
     "beam-paint": paint_flat(BEAM_PAINT, 9211),
     "gunmetal": paint_flat(GUNMETAL, 9221, 0.6),
@@ -313,21 +348,21 @@ PAINTERS = {
 
 
 def paint_atlas():
-    edge, n = ATLAS_EDGE, CELL_PX - 2 * GUTTER
+    edge = ATLAS_EDGE
     colour = np.zeros((edge, edge, 3))
     normal = np.zeros((edge, edge, 3)) + np.array((0.5, 0.5, 1.0))
     orm = np.ones((edge, edge, 3))
     emissive = np.zeros((edge, edge, 3))
-    for name, (cx, cy) in CELLS.items():
+    for name, (x0, y0, size) in CELLS.items():
+        n = size - 2 * GUTTER
         c, height, rough, metal, glow, strength = PAINTERS[name](n)
         nm = C["normal_map"](height, strength * 0.3)
         o = np.ones((n, n, 3))
         o[..., 1] = np.clip(rough, 0.04, 1)
         o[..., 2] = np.clip(metal, 0, 1)
         g = np.zeros((n, n, 3)) if glow is None else glow
-        x0, y0 = cx * CELL_PX, cy * CELL_PX
         for target, pixels in ((colour, c), (normal, nm), (orm, o), (emissive, g)):
-            target[y0:y0 + CELL_PX, x0:x0 + CELL_PX] = np.pad(pixels, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
+            target[y0:y0 + size, x0:x0 + size] = np.pad(pixels, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), mode="edge")
     return np.clip(colour, 0, 1), normal, orm, np.clip(emissive, 0, 1)
 
 
@@ -361,9 +396,9 @@ def atlas_material():
 
 def cell_uv(cell, u, v):
     """A cell-local (u, v) in [0, 1] (v up) as an atlas coordinate, inside the cell's gutter."""
-    cx, cy = CELLS[cell]
-    inner = CELL_PX - 2 * GUTTER
-    return ((cx * CELL_PX + GUTTER + u * inner) / ATLAS_EDGE, 1 - (cy * CELL_PX + GUTTER + (1 - v) * inner) / ATLAS_EDGE)
+    x0, y0, size = CELLS[cell]
+    inner = size - 2 * GUTTER
+    return ((x0 + GUTTER + u * inner) / ATLAS_EDGE, 1 - (y0 + GUTTER + (1 - v) * inner) / ATLAS_EDGE)
 
 
 # ---------------------------------------------------------------- mesh
@@ -456,11 +491,36 @@ class Part:
         self.tag(faces, cell, PLANAR)
         return faces
 
+    def loft(self, rings, cell, along="z", cells=None, caps=(True, True)):
+        """An armour shell lofted through chamfered rectangles: each ring is (c, half, lo, hi, chamfer_lo, chamfer_hi)
+        at ``c`` along ``along``, ``half`` either side of the part's centre line across it (x, or y lofting along x) and
+        from ``lo`` to ``hi`` deep (y, or z lofting along x or y), its corners chamfered ``chamfer_lo`` and ``chamfer_hi`` on
+        those sides. ``cells(segment, side)`` can paint the 8 sides of each segment apart: side 0 is the low one, 2 the
+        +half one, 4 the high one and 6 the -half one, the odd sides the chamfers between. Returns the side faces by
+        segment."""
+        def point(c, a, b):
+            return Vector((c, a, b)) if along == "x" else Vector((a, c, b)) if along == "y" else Vector((a, b, c))
+        loops = []
+        for c, half, lo, hi, cl, ch in rings:
+            outline = ((-half + cl, lo), (half - cl, lo), (half, lo + cl), (half, hi - ch), (half - ch, hi), (-half + ch, hi), (-half, hi - ch), (-half, lo + cl))
+            loops.append([self.bm.verts.new(point(c, a, b)) for a, b in outline])
+        segments = []
+        for s, (r0, r1) in enumerate(zip(loops, loops[1:])):
+            faces = [self.bm.faces.new((r0[i], r0[(i + 1) % 8], r1[(i + 1) % 8], r1[i])) for i in range(8)]
+            for i, f in enumerate(faces):
+                self.tag([f], cells(s, i) if cells else cell)
+            segments.append(faces)
+        ends = [self.bm.faces.new(loop) for loop, keep in ((loops[0], caps[0]), (loops[-1], caps[1])) if keep]
+        self.tag(ends, cell)
+        bmesh.ops.recalc_face_normals(self.bm, faces=[f for faces in segments for f in faces] + ends)
+        return segments
+
     # -- socket cuboids -------------------------------------------------
 
-    def socket_cuboid(self, rim_cell, socket_cell, flat_cell, edge_cell):
+    def socket_cuboid(self, rim_cell, socket_cell, flat_cell, edge_cell, accents=False):
         """The part's whole cuboid with one cell per socket on every face: recessed couplings at full detail, a flat
-        painted coupling per cell at lod1, a plain box at lod2."""
+        painted coupling per cell at lod1, a plain box at lod2. With ``accents`` a hashed share of the cells
+        (``ACCENT_TEAL``, ``ACCENT_ORANGE``) carries a teal or orange coupling instead."""
         lo, hi, n = self.lo, self.hi, self.cells
         if self.level == 2:
             self.box(lo, hi, flat_cell, FIT)  # one coupling drawn per face keeps the average tone of lod1
@@ -472,7 +532,7 @@ class Part:
             if key not in verts:
                 verts[key] = self.bm.verts.new(Vector((lo.x + i * CELL, lo.y + j * CELL, lo.z + k * CELL)))
             return verts[key]
-        cells = []
+        cells, tones = [], []
         for axis in range(3):
             a1, a2 = [i for i in range(3) if i != axis]
             for side in (0, n[axis]):
@@ -485,8 +545,15 @@ class Part:
                             corners.append(vert(*idx))
                         f = self.bm.faces.new(corners)
                         cells.append(f)
+                        accent = between(0, 1, self.key, "accent", axis, side, p, q) if accents else 1.0
+                        tone = "-teal" if accent < ACCENT_TEAL else "-orange" if accent < ACCENT_TEAL + ACCENT_ORANGE else ""
+                        tones.append(tone)
         bmesh.ops.recalc_face_normals(self.bm, faces=cells)
-        self.tag(cells, flat_cell if self.level == 1 else socket_cell, FIT)
+        for f, tone in zip(cells, tones):
+            if self.level == 1:
+                self.tag([f], f"socket-flat{tone}" if tone else flat_cell, FIT)
+            else:
+                self.tag([f], f"socket{tone}" if tone else socket_cell, FIT)
         outline = [e for e in self.bm.edges if e.calc_face_angle(0) > 0.1]
         if self.level == 0:
             rim = bmesh.ops.inset_individual(self.bm, faces=cells, thickness=RIM, depth=0, use_even_offset=True)
@@ -592,7 +659,7 @@ class Part:
 # ---------------------------------------------------------------- parts
 
 def chassis(p):
-    p.socket_cuboid("paint", "socket", "socket-flat", "gunmetal")
+    p.socket_cuboid("paint", "socket", "socket-flat", "gunmetal", accents=True)
 
 
 def combustion_chassis(p):
@@ -901,102 +968,152 @@ def clevis(p, z, inner, outer, half_depth, below, radius, sides, cell="gunmetal"
         p.cylinder((x0, 0, z), (1, 0, 0), radius, x1 - x0, sides, cell)
 
 
+def drive_cap(p, sx, x, z, radius, sides, glow=True):
+    """A servo's drive cap on its axis along x at ``sx * x``, facing out: an orange cap, a cyan lit ring and a steel
+    hub, 7 mm proud in all."""
+    p.cylinder((sx * x, 0, z), (sx, 0, 0), radius, 0.004, sides, "accent-orange")
+    if glow:
+        p.cylinder((sx * (x + 0.004), 0, z), (sx, 0, 0), radius * 0.72, 0.0015, sides, "glow-cyan")
+    p.cylinder((sx * (x + 0.004), 0, z), (sx, 0, 0), radius * 0.42, 0.003, max(6, sides // 2), "steel")
+
+
 def hinge(p):
-    """A hinge servo: a clevis bracket on the mount face holds a knuckle on x through the cell's centre; the knuckle
-    carries the moving plate, whose top is the joint's one socket. The plate clears the bracket a quarter turn either
-    way."""
+    """A hinge servo: white cheeks on a gunmetal base hold a knuckle on x through the cell's centre, each with an
+    orange drive cap round a cyan lit ring; the knuckle carries the moving plate (a teal underplate and a white top
+    that is the joint's one socket), a cyan pointer on its front so its pitch reads. The plate clears the cheeks a
+    quarter turn either way."""
     lvl = p.level
     sides = 16 if lvl == 0 else 8
     z = HINGE_PIVOT[2]
     if lvl == 2:
-        p.box((-0.1, -0.045, 0), (0.1, 0.045, 0.145), "gunmetal")
+        p.box((-0.1, -0.045, 0), (0.1, 0.045, 0.145), "paint")
         p.bone("hinge", HINGE_PIVOT, "base")
         p.box((-0.1, -0.1, 0.155), (0.1, 0.1, 0.2), "paint", top="socket-flat")
         return {}
     bevel = 0.004 if lvl == 0 else 0.0
-    p.box((-0.1, -0.045, 0), (0.1, 0.045, 0.03), "gunmetal", bevel=bevel)
-    clevis(p, z, 0.06, 0.096, 0.045, 0.03, 0.045, sides, "paint", bevel)
-    for sx in (-1, 1):  # the servo's drive caps on the axis
-        p.cylinder((sx * 0.096, 0, z), (sx, 0, 0), 0.028, 0.004, sides, "hazard" if sx > 0 else "steel", cap="steel")
+    p.box((-0.1, -0.05, 0), (0.1, 0.05, 0.026), "gunmetal", bevel=bevel)
+    clevis(p, z, 0.06, 0.092, 0.05, 0.026, 0.05, sides, "paint", bevel)
+    for sx in (-1, 1):
+        drive_cap(p, sx, 0.092, z, 0.034, sides, glow=lvl == 0)
     p.bone("hinge", HINGE_PIVOT, "base")
     knuckle(p, z, 0.058, 0.043, sides)
-    p.box((-0.055, -0.03, z), (0.055, 0.03, 0.156), "gunmetal", bevel=bevel)
-    p.box((-0.1, -0.1, 0.155), (0.1, 0.1, 0.2), "paint", bevel=bevel, top="socket-flat")
+    p.box((-0.05, -0.032, z), (0.05, 0.032, 0.158), "gunmetal", bevel=bevel)
+    p.box((-0.097, -0.097, 0.152), (0.097, 0.097, 0.167), "accent-teal", bevel=bevel)
+    p.box((-0.1, -0.1, 0.165), (0.1, 0.098, 0.2), "paint", bevel=bevel, top="socket" if lvl == 0 else "socket-flat")
+    p.box((-0.024, 0.096, 0.176), (0.024, 0.1, 0.188), "glow-cyan")
     return {}
 
 
 def rotor(p):
-    """A continuous rotor: a square flange and a drum on the mount face, a steel bearing ring, and the moving turntable
-    with hazard stripes round its rim (so a turn reads) and the joint's one socket on top."""
+    """A continuous turret ring: a gunmetal flange under a white octagonal drum, a cyan lit seam where the fixed and
+    moving halves meet, and the moving turntable: an octagonal band in teal with orange corners (so a turn reads), a
+    white shoulder, a cyan pointer on its front and the joint's one socket on top."""
     lvl = p.level
-    sides = 24 if lvl == 0 else 12
     if lvl == 2:
-        p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.09), "gunmetal")
+        p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.074), "paint")
         p.bone("rotor", ROTOR_PIVOT, "base")
-        p.box((-0.085, -0.085, 0.09), (0.085, 0.085, 0.2), "hazard", top="socket-flat")
+        p.box((-0.095, -0.095, 0.074), (0.095, 0.095, 0.2), "accent-teal", top="socket-flat")
         return {}
     bevel = 0.004 if lvl == 0 else 0.0
-    p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.025), "gunmetal", bevel=bevel)
-    p.cylinder((0, 0, 0.025), (0, 0, 1), 0.094, 0.06, sides, "paint")
+    p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.02), "gunmetal", bevel=bevel)
+    p.loft([(0.02, 0.094, -0.094, 0.094, 0.034, 0.034), (0.066, 0.086, -0.086, 0.086, 0.03, 0.03)], "paint")
     if lvl == 0:
         for sx in (-1, 1):  # flange bolts
             for sy in (-1, 1):
-                p.cylinder((sx * 0.082, sy * 0.082, 0.025), (0, 0, 1), 0.008, 0.005, 6, "steel", cap="steel")
+                p.cylinder((sx * 0.084, sy * 0.084, 0.02), (0, 0, 1), 0.007, 0.005, 6, "steel")
+        p.box((-0.012, 0.083, 0.028), (0.012, 0.093, 0.058), "accent-orange")  # the fixed half's front mark
+    p.cylinder((0, 0, 0.066), (0, 0, 1), 0.088, 0.008, 24 if lvl == 0 else 12, "glow-cyan")
     p.bone("rotor", ROTOR_PIVOT, "base")
-    p.cylinder((0, 0, 0.08), (0, 0, 1), 0.08, 0.035, sides, "steel")
-    p.cylinder((0, 0, 0.115), (0, 0, 1), 0.098, 0.045, sides, "hazard")
-    p.cylinder((0, 0, 0.16), (0, 0, 1), 0.098, 0.04, sides, "paint", cap="socket")
+    p.cylinder((0, 0, 0.074), (0, 0, 1), 0.08, 0.012, 24 if lvl == 0 else 12, "steel")
+    band = lambda s, side: ("accent-teal" if side % 2 == 0 else "accent-orange") if s == 0 else "paint"
+    p.loft([(0.086, 0.094, -0.094, 0.094, 0.036, 0.036), (0.128, 0.097, -0.097, 0.097, 0.038, 0.038), (0.17, 0.088, -0.088, 0.088, 0.034, 0.034)], "paint", cells=band)
+    p.box((-0.085, -0.085, 0.168), (0.085, 0.085, 0.2), "paint", bevel=bevel, top="socket" if lvl == 0 else "socket-flat")
+    p.box((-0.022, 0.094, 0.1), (0.022, 0.1, 0.114), "glow-cyan")
     return {}
 
 
 def leg(p):
-    """The self-contained 80 cm leg, hip at the mount face, sole at the far end: a clevis hip bracket, a pale thigh
-    with a steel actuator behind it, a graphite shin with an olive guard in front, and a foot whose toe points along
-    the part's +y. Hip, knee and ankle turn about x; a positive knee angle folds the shin back (the knee forward)."""
+    """The self-contained 80 cm leg, hip at the mount face, sole at the far end, its toe along the part's +y (the
+    owner's art direction of 2026-12-13): white cheeks with orange drive caps at the hip; an armoured white thigh shell,
+    wide at the hip and tapering to the knee, with teal flank plates and cyan lights and a teal back plate with two more
+    over a piston; an orange knee cap over a tapered white shin with an angular teal shin guard, a cyan light down it
+    and a teal calf plate with two more by a piston; and a two-toed foot with orange toe caps, a teal heel and a steel
+    spur. Hip, knee and ankle turn about x; a positive knee angle folds the shin back (the knee forward)."""
     lvl = p.level
     if lvl == 2:
         p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.03), "gunmetal")
         p.bone("hip", (0, 0, LEG_HIP), "base")
-        p.box((-0.06, -0.065, 0.035), (0.06, 0.055, LEG_KNEE), "paint")
+        p.box((-0.075, -0.07, 0.035), (0.075, 0.085, LEG_KNEE), "accent-white")
         p.bone("knee", (0, 0, LEG_KNEE), "hip")
-        p.box((-0.05, -0.045, LEG_KNEE), (0.05, 0.06, LEG_ANKLE), "beam-paint")
+        p.box((-0.06, -0.055, LEG_KNEE), (0.06, 0.09, LEG_ANKLE), "accent-teal")
         p.bone("ankle", (0, 0, LEG_ANKLE), "knee")
-        p.box((-0.085, -0.08, LEG_ANKLE), (0.085, 0.1, LEG_SOLE), "gunmetal")
+        p.box((-0.088, -0.09, LEG_ANKLE), (0.088, 0.1, LEG_SOLE), "accent-teal")
         return {}
-    sides = 16 if lvl == 0 else 8
-    bevel = 0.004 if lvl == 0 else 0.0
-    # The hip bracket (fixed to the parent).
-    p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.03), "gunmetal", bevel=bevel)
-    clevis(p, LEG_HIP, 0.06, 0.095, 0.05, 0.03, 0.05, sides, "paint", bevel)
-    if lvl == 0:
-        p.box((-0.07, 0.06, 0.03), (0.07, 0.1, 0.04), "hazard")  # the front edge, so a leg's facing reads
-    # The thigh.
+    full = lvl == 0
+    sides = 12 if full else 8  # 12 keeps the leg within its triangle budget
+    bevel = 0.004 if full else 0.0
+    # The hip bracket (fixed to the parent): a gunmetal plate, white cheeks with orange drive caps.
+    p.box((-0.1, -0.1, 0), (0.1, 0.1, 0.028), "gunmetal", bevel=bevel)
+    clevis(p, LEG_HIP, 0.062, 0.092, 0.05, 0.028, 0.05, sides, "paint", bevel)
+    for sx in (-1, 1):
+        drive_cap(p, sx, 0.092, LEG_HIP, 0.034, sides, glow=full)
+    if full:
+        p.box((-0.05, 0.07, 0.028), (0.05, 0.1, 0.036), "accent-orange")  # the front edge, so a leg's facing reads
+    # The thigh: an armoured white shell, its front a keel, teal flank plates with a cyan light each, a piston behind.
     p.bone("hip", (0, 0, LEG_HIP), "base")
-    knuckle(p, LEG_HIP, 0.058, 0.045, sides)
-    p.box((-0.055, -0.06, 0.13), (0.055, 0.05, 0.385), "paint", bevel=0.008 if lvl == 0 else 0.0)
-    p.box((-0.04, -0.03, LEG_HIP), (0.04, 0.03, 0.135), "gunmetal")
-    clevis(p, LEG_KNEE, 0.06, 0.09, 0.045, 0.37, 0.045, sides, "gunmetal", bevel)
-    p.box((-0.09, -0.045, 0.37), (0.09, 0.03, 0.39), "gunmetal")  # the bridge joining the knee cheeks
-    if lvl == 0:
-        p.cylinder((0, -0.075, 0.14), (0, 0, 1), 0.013, 0.24, 8, "steel", cap="steel")  # the knee actuator
-        p.box((-0.02, -0.08, 0.13), (0.02, -0.06, 0.15), "gunmetal")
-        p.box((-0.02, -0.08, 0.37), (0.02, -0.06, 0.39), "gunmetal")
-        p.box((-0.056, 0.05, 0.16), (0.056, 0.056, 0.35), "vent", FIT)
-    # The shin.
+    knuckle(p, LEG_HIP, 0.06, 0.045, min(sides, 10))
+    p.box((-0.04, -0.03, LEG_HIP), (0.04, 0.03, 0.125), "gunmetal")
+    p.loft([(0.115, 0.062, -0.056, 0.06, 0.02, 0.026), (0.15, 0.08, -0.07, 0.088, 0.026, 0.04),
+            (0.3, 0.075, -0.066, 0.084, 0.022, 0.034), (0.37, 0.058, -0.05, 0.055, 0.018, 0.022)], "accent-white")
+    clevis(p, LEG_KNEE, 0.06, 0.088, 0.045, 0.36, 0.047, sides, "gunmetal", bevel)
+    p.box((-0.088, -0.045, 0.36), (0.088, 0.03, 0.38), "gunmetal")  # the bridge joining the knee cheeks
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * 0.07, sx * 0.086))
+        p.box((x0, -0.048, 0.17), (x1, 0.05, 0.315), "accent-teal", bevel=0.003 if full else 0.0)
+        x0, x1 = sorted((sx * 0.085, sx * 0.0875))
+        p.box((x0, -0.032, 0.236), (x1, 0.032, 0.246), "glow-cyan")
+        if full:  # lod1 must stay within half of lod0's triangles
+            drive_cap(p, sx, 0.088, LEG_KNEE, 0.03, sides, glow=False)
+    p.box((-0.005, 0.082, 0.175), (0.005, 0.0885, 0.285), "glow-cyan")  # down the keel
+    if full:  # the knee piston behind the thigh: a gunmetal sleeve, a steel rod and their lugs
+        p.cylinder((0, -0.083, 0.15), (0, 0, 1), 0.016, 0.12, 10, "gunmetal")
+        p.cylinder((0, -0.083, 0.27), (0, 0, 1), 0.009, 0.09, 8, "steel")
+        p.box((-0.018, -0.097, 0.135), (0.018, -0.066, 0.152), "gunmetal")
+        p.box((-0.018, -0.097, 0.355), (0.018, -0.066, 0.372), "gunmetal")
+    p.box((-0.052, -0.074, 0.175), (0.052, -0.06, 0.3), "accent-teal")  # the thigh's back plate, two cyan lights on it
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * 0.03, sx * 0.038))
+        p.box((x0, -0.0755, 0.2), (x1, -0.073, 0.275), "glow-cyan")
+    # The shin: an orange knee cap, a tapered white shell, an angular teal guard with a cyan light, a calf plate.
     p.bone("knee", (0, 0, LEG_KNEE), "hip")
-    knuckle(p, LEG_KNEE, 0.058, 0.042, sides)
-    p.box((-0.05, -0.045, 0.45), (0.05, 0.045, 0.70), "beam-paint", bevel=0.006 if lvl == 0 else 0.0)
-    p.box((-0.035, -0.03, LEG_KNEE), (0.035, 0.03, 0.455), "gunmetal")
-    p.box((-0.045, 0.045, 0.46), (0.045, 0.062, 0.68), "armor", bevel=0.003 if lvl == 0 else 0.0)
+    knuckle(p, LEG_KNEE, 0.058, 0.042, min(sides, 10))
+    p.box((-0.035, -0.03, LEG_KNEE), (0.035, 0.03, 0.46), "gunmetal")
+    p.loft([(0.405, 0.044, 0.02, 0.07, 0.01, 0.02), (0.44, 0.052, 0.02, 0.094, 0.01, 0.03), (0.475, 0.046, 0.02, 0.082, 0.01, 0.026)], "accent-orange")
+    p.loft([(0.45, 0.062, -0.055, 0.05, 0.018, 0.015), (0.5, 0.066, -0.06, 0.055, 0.02, 0.016),
+            (0.66, 0.056, -0.05, 0.045, 0.018, 0.014), (0.705, 0.044, -0.04, 0.035, 0.014, 0.01)], "accent-white")
+    p.loft([(0.47, 0.056, 0.0, 0.088, 0.004, 0.03), (0.53, 0.062, 0.0, 0.096, 0.004, 0.036), (0.6, 0.058, 0.0, 0.094, 0.004, 0.034),
+            (0.66, 0.05, 0.0, 0.074, 0.004, 0.024), (0.7, 0.04, 0.0, 0.058, 0.004, 0.018)], "accent-teal")
+    p.box((-0.005, 0.09, 0.54), (0.005, 0.0965, 0.59), "glow-cyan")  # down the shin guard
+    p.box((-0.046, -0.066, 0.5), (0.046, -0.048, 0.64), "accent-teal")  # the calf plate, two cyan lights on it
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * 0.026, sx * 0.034))
+        p.box((x0, -0.0675, 0.52), (x1, -0.065, 0.6), "glow-cyan")
+    if full:  # the calf piston
+        p.cylinder((0, -0.077, 0.48), (0, 0, 1), 0.012, 0.12, 10, "gunmetal")
+        p.cylinder((0, -0.077, 0.6), (0, 0, 1), 0.007, 0.09, 8, "steel")
     p.box((-0.035, -0.025, 0.695), (0.035, 0.025, LEG_ANKLE), "gunmetal")
-    knuckle(p, LEG_ANKLE, 0.052, 0.03, sides)
-    # The foot (its clevis holds the shin's ankle knuckle).
+    knuckle(p, LEG_ANKLE, 0.052, 0.03, min(sides, 10))
+    # The foot: a gunmetal clevis on the ankle, two toes with orange caps and a teal heel on rubber soles, a steel spur.
     p.bone("ankle", (0, 0, LEG_ANKLE), "knee")
     clevis(p, LEG_ANKLE, 0.056, 0.085, 0.035, 0.765, 0.035, sides, "gunmetal", bevel)
-    p.box((-0.085, -0.075, 0.765), (0.085, 0.1, 0.785), "paint", bevel=bevel)
-    p.box((-0.09, -0.08, 0.785), (0.09, 0.1, LEG_SOLE), "panel")
-    if lvl == 0:
-        p.box((-0.07, 0.065, 0.758), (0.07, 0.095, 0.765), "hazard")  # the toe
+    p.box((-0.075, -0.09, 0.758), (0.075, -0.01, 0.786), "accent-teal", bevel=0.006 if full else 0.0)
+    p.box((-0.075, -0.088, LEG_SOLE - 0.014), (0.075, -0.012, LEG_SOLE), "rubber")
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * 0.008, sx * 0.088))
+        p.box((x0, -0.03, 0.762), (x1, 0.07, 0.786), "accent-teal", bevel=0.006 if full else 0.0)
+        p.box((x0, 0.06, 0.756), (x1, 0.1, 0.786), "accent-orange", bevel=0.008 if full else 0.0)
+        p.box((x0, -0.028, LEG_SOLE - 0.014), (x1, 0.098, LEG_SOLE), "rubber")
+    p.box((-0.016, -0.1, 0.764), (0.016, -0.084, 0.79), "steel", bevel=0.003 if full else 0.0)
     return {}
 
 

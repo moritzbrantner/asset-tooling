@@ -1,6 +1,6 @@
 // Rebuild and publish rolling releases from CI (#397, README "Publishing a rolling release"). The
 // `Publish rolling releases` workflow runs it on every push to main and on a manual dispatch per release:
-//   bun scripts/publish-release.ts plan --changed <file>    # releases whose sources a push changed, as a matrix
+//   bun scripts/publish-release.ts plan --changed <file> [--base <commit>] [--explain]
 //   bun scripts/publish-release.ts plan --release <name>    # one release (workflow_dispatch)
 //   bun scripts/publish-release.ts build <release> <out>    # run the release's maintained build into <out>
 //   bun scripts/publish-release.ts budget <release> <out>   # the publish budget check alone, for pull requests (#732)
@@ -19,7 +19,7 @@ import { findConsumers, loadConsumers, readArtifacts, type Artifacts, type Consu
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "./report-kit-costs.ts";
 import { verifyMapsShortbreadRelease } from "./build-maps-shortbread-release.ts";
 import { readReleaseData, RELEASES_DIR } from "./release-data.ts";
-import { sourceClosure, touches } from "./source-closure.ts";
+import { sourceClosure, touches, type SourceReference } from "./source-closure.ts";
 import { useSharedGenerationCache } from "./generation-cache.ts";
 
 export { touches };
@@ -50,6 +50,7 @@ export type RollingRelease = {
 };
 
 export const DEFAULT_TIMEOUT_MINUTES = 60;
+
 /**
  * Every rolling release CI rebuilds: one releases/<name>.json each (scripts/release-data.ts), so adding a release
  * edits no shared file. A manual dispatch accepts exactly these names.
@@ -72,22 +73,57 @@ export function rollingRelease(name: string): RollingRelease {
   throw new Error(`unknown rolling release '${name}'`);
 }
 
+type DeclaredSourceRule = "shared-source" | "release-manifest" | "build-script" | "blender-pin" | "lfs-input" | "processor-pin";
+
 /**
  * The repository paths a release's build reads: the build script's transitive local imports, every repo path
  * literal they name (Blender recipes, catalog manifests, descriptors), its own releases/<name>.json, Blender's pin
  * when it needs Blender, the canonical payloads when it needs LFS, and the shared packing/publishing files.
  * Over-matching only costs a rebuild that `publish` then skips as unchanged.
  */
-export function releaseSources(release: RollingRelease, root = ROOT): string[] {
-  const sources = new Set<string>([...SHARED_SOURCES, `${RELEASES_DIR}/${release.name}.json`, ...sourceClosure([release.script], root)]);
-  if (release.blender) sources.add("adapters/blender/release.json");
-  if (release.lfs) sources.add("assets/canonical");
-  if (release.processor) sources.add("stability/processors.json");
-  return [...sources].sort();
+export function releaseSources(release: RollingRelease, root = ROOT, trace?: Map<string, SourceReference | { rule: DeclaredSourceRule }>): string[] {
+  const declared = new Map<string, DeclaredSourceRule>(SHARED_SOURCES.map(source => [source, "shared-source"]));
+  declared.set(`${RELEASES_DIR}/${release.name}.json`, "release-manifest");
+  declared.set(release.script, "build-script");
+  if (release.blender) {
+    declared.set("adapters/blender/release.json", "blender-pin");
+  }
+  if (release.lfs) {
+    declared.set("assets/canonical", "lfs-input");
+  }
+  if (release.processor) {
+    declared.set("stability/processors.json", "processor-pin");
+  }
+  const references = trace && new Map<string, SourceReference>();
+  const transitive = sourceClosure([release.script], root, undefined, references && { references });
+  if (trace && references) {
+    for (const [source, reference] of references) {
+      trace.set(source, reference);
+    }
+    for (const [source, rule] of declared) {
+      trace.set(source, { rule });
+    }
+  }
+  return [...new Set([...declared.keys(), ...transitive])].sort();
 }
 
 /** One publish job: the release and what its runner needs (an empty `processor` means none). */
 export type PlanEntry = { release: string; blender: boolean; lfs: boolean; processor: string; ktx: boolean; timeout: number; java?: string };
+
+type DependencyPath = "package.json" | "bun.lock";
+type DependencyScope = "shared" | "release";
+type DependencyFallback = "missing-baseline" | "invalid-baseline" | "unreadable-baseline" | "unclassified-dependency-diff" | "unreadable-import-graph";
+type PlanReason =
+  | { rule: "unknown-change-set" | "manual-release" }
+  | ({ path: string; source: string } & (SourceReference | { rule: DeclaredSourceRule | "release-source" }))
+  | { rule: "dependency-import"; path: DependencyPath; chain: string[]; scope: DependencyScope; from: string }
+  | { rule: "unresolved-dependency-import"; path: DependencyPath; scope: DependencyScope; from: string }
+  | { rule: "dependency-fallback"; path: DependencyPath; reason: DependencyFallback };
+type ExplainedPlanEntry = PlanEntry & { reasons: PlanReason[] };
+
+function isDependencyPath(file: string): file is DependencyPath {
+  return file === "package.json" || file === "bun.lock";
+}
 
 export function planEntry(release: RollingRelease): PlanEntry {
   return {
@@ -169,10 +205,19 @@ function packageFamily(entry: unknown): string {
   return name;
 }
 
-/** Undefined means that a safe scope could not be established; rebuild conservatively. */
-export function changedDependencyFamilies(beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string): Set<string> | undefined {
+/** Each impacted family keeps a dependency chain back to each changed input. */
+function dependencyImpact(beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string): Map<string, Map<DependencyPath, string[]>> | undefined {
   try {
-    const changed = new Set<string>();
+    const changed = new Map<string, Map<DependencyPath, string[]>>();
+    const pending: { family: string; file: DependencyPath; chain: string[] }[] = [];
+    const mark = (family: string, file: DependencyPath, chain = [family]) => {
+      const causes = changed.get(family) ?? new Map<DependencyPath, string[]>();
+      if (!causes.has(file)) {
+        causes.set(file, chain);
+        changed.set(family, causes);
+        pending.push({ family, file, chain });
+      }
+    };
     const parents = new Map<string, Set<string>>();
     const parse = (manifestText: string, lockText: string) => {
       const manifest = splitDependencies(releaseManifest(manifestText));
@@ -184,21 +229,27 @@ export function changedDependencyFamilies(beforeManifest: string, beforeLock: st
     const before = parse(beforeManifest, beforeLock), after = parse(afterManifest, afterLock);
     const same = (a: unknown, b: unknown) => Bun.deepEquals(a, b, true);
     if (!same(before.header, after.header) || !same(before.manifest.rest, after.manifest.rest) || !same(before.workspace.rest, after.workspace.rest)) return undefined;
-    const compareGroups = (a: Record<string, JsonObject>, b: Record<string, JsonObject>) => {
+    const compareGroups = (a: Record<string, JsonObject>, b: Record<string, JsonObject>, file: DependencyPath) => {
       for (const key of DEPENDENCY_FIELDS) {
         const old = a[key]!, next = b[key]!;
         for (const name of new Set([...Object.keys(old), ...Object.keys(next)])) {
-          if (!same(old[name], next[name])) changed.add(name);
+          if (!same(old[name], next[name])) {
+            mark(name, file);
+          }
         }
       }
     };
-    compareGroups(before.manifest.groups, after.manifest.groups);
-    compareGroups(before.workspace.groups, after.workspace.groups);
+    compareGroups(before.manifest.groups, after.manifest.groups, "package.json");
+    compareGroups(before.workspace.groups, after.workspace.groups, "bun.lock");
     for (const key of new Set([...Object.keys(before.packages), ...Object.keys(after.packages)])) {
       const old = before.packages[key], next = after.packages[key];
       if (!same(old, next)) {
-        if (old !== undefined) changed.add(packageFamily(old));
-        if (next !== undefined) changed.add(packageFamily(next));
+        if (old !== undefined) {
+          mark(packageFamily(old), "bun.lock");
+        }
+        if (next !== undefined) {
+          mark(packageFamily(next), "bun.lock");
+        }
       }
     }
     for (const snapshot of [before, after]) {
@@ -215,10 +266,9 @@ export function changedDependencyFamilies(beforeManifest: string, beforeLock: st
         }
       }
     }
-    const queue = [...changed];
-    while (queue.length) {
-      for (const parent of parents.get(queue.pop()!) ?? []) {
-        if (!changed.has(parent)) { changed.add(parent); queue.push(parent); }
+    for (const { family, file, chain } of pending) {
+      for (const parent of parents.get(family) ?? []) {
+        mark(parent, file, [...chain, parent]);
       }
     }
     return changed;
@@ -227,51 +277,140 @@ export function changedDependencyFamilies(beforeManifest: string, beforeLock: st
   }
 }
 
-/** Share the existing source-closure walker with CI; include package data used by
- * the common release packer, budget check and game-loader acceptance. */
-export function planDependencyChanges(changed: string[], beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string, root = ROOT): PlanEntry[] {
-  const withoutDependencies = changed.filter(file => file !== "package.json" && file !== "bun.lock");
-  if (typecheckOnlyDependencyChange(beforeManifest, beforeLock, afterManifest, afterLock)) return plan(withoutDependencies, root);
-  const families = changedDependencyFamilies(beforeManifest, beforeLock, afterManifest, afterLock);
-  if (!families) return plan(changed, root);
-  if (families.size === 0) return plan(withoutDependencies, root);
-  try {
-    const shared = new Set<string>(["playwright", "@playwright/test"]);
-    sourceClosure(["scripts/pack-asset-bundle.ts", "scripts/report-kit-costs.ts", "scripts/prepare-release.ts", "scripts/check-game-loaders.ts", "scripts/game-loaders/web-check.ts"], root, shared);
-    const selected = new Set(plan(withoutDependencies, root).map(entry => entry.release));
-    for (const release of ROLLING_RELEASES) {
-      const external = new Set(shared);
-      const entries = [release.script];
-      if (release.name === "maps-shortbread") entries.push("examples/maps-shortbread/build.ts");
-      sourceClosure(entries, root, external);
-      if (external.has("*") || [...families].some(name => external.has(name))) selected.add(release.name);
-    }
-    return ROLLING_RELEASES.filter(release => selected.has(release.name)).map(planEntry);
-  } catch {
-    return plan(changed, root);
-  }
+/** Undefined means that a safe scope could not be established; rebuild conservatively. */
+export function changedDependencyFamilies(beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string): Set<string> | undefined {
+  const impact = dependencyImpact(beforeManifest, beforeLock, afterManifest, afterLock);
+  return impact && new Set(impact.keys());
 }
 
-async function releasePlanAtBase(changed: string[] | "all", base?: string): Promise<PlanEntry[]> {
-  if (changed === "all" || !changed.some(file => file === "package.json" || file === "bun.lock") || !base || !/^[0-9a-f]{40}$/i.test(base)) return plan(changed);
-  const previous = (file: string) => spawnSync("git", ["show", base + ":" + file], { cwd: ROOT, encoding: "utf8", timeout: 30_000, maxBuffer: 64 * 1024 * 1024 });
+function dependencyFallback(changed: string[], root: string, reason: DependencyFallback): ExplainedPlanEntry[] {
+  const reasons = changed.filter(isDependencyPath).map((file): PlanReason => ({ rule: "dependency-fallback", path: file, reason }));
+  return selectPlan(changed.filter(file => !isDependencyPath(file)), root, () => reasons);
+}
+
+/** Use the same closure for ordinary builds, shared checks and external package usage. */
+function selectDependencyChanges(changed: string[], beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string, root: string): ExplainedPlanEntry[] {
+  const withoutDependencies = changed.filter(file => !isDependencyPath(file));
+  if (typecheckOnlyDependencyChange(beforeManifest, beforeLock, afterManifest, afterLock)) {
+    return selectPlan(withoutDependencies, root);
+  }
+  const impact = dependencyImpact(beforeManifest, beforeLock, afterManifest, afterLock);
+  if (!impact) {
+    return dependencyFallback(changed, root, "unclassified-dependency-diff");
+  }
+  if (impact.size === 0) {
+    return selectPlan(withoutDependencies, root);
+  }
+  const dependencyPaths = new Set([...impact.values()].flatMap(causes => [...causes.keys()]));
+  const dependencyReasons = (packages: Map<string, string>, scope: DependencyScope): PlanReason[] => {
+    const reasons: PlanReason[] = [];
+    for (const [family, causes] of impact) {
+      const from = packages.get(family);
+      if (from) {
+        for (const [file, chain] of causes) {
+          reasons.push({ rule: "dependency-import", path: file, chain, scope, from });
+        }
+      }
+    }
+    const unresolved = packages.get("*");
+    if (unresolved) {
+      for (const file of dependencyPaths) {
+        reasons.push({ rule: "unresolved-dependency-import", path: file, scope, from: unresolved });
+      }
+    }
+    return reasons;
+  };
+  const selections = new Map<string, PlanReason[]>();
   try {
-    const manifest = previous("package.json"), lock = previous("bun.lock");
-    if (manifest.status === 0 && lock.status === 0) {
-      return planDependencyChanges(changed, manifest.stdout, lock.stdout,
-        await readFile(path.join(ROOT, "package.json"), "utf8"), await readFile(path.join(ROOT, "bun.lock"), "utf8"));
+    const shared = new Map([["playwright", ".github/workflows/publish-releases.yml"], ["@playwright/test", "scripts/check-game-loaders.ts"]]);
+    sourceClosure(["scripts/pack-asset-bundle.ts", "scripts/report-kit-costs.ts", "scripts/prepare-release.ts", "scripts/check-game-loaders.ts", "scripts/game-loaders/web-check.ts"], root, undefined, { packages: shared });
+    const sharedReasons = dependencyReasons(shared, "shared");
+    for (const release of ROLLING_RELEASES) {
+      const entries = [release.script];
+      if (release.name === "maps-shortbread") {
+        entries.push("examples/maps-shortbread/build.ts");
+      }
+      const packages = new Map<string, string>();
+      sourceClosure(entries, root, undefined, { packages });
+      selections.set(release.name, [...sharedReasons, ...dependencyReasons(packages, "release")]);
     }
   } catch {
-    // Missing or unreadable baseline: preserve all original changed paths.
+    return dependencyFallback(changed, root, "unreadable-import-graph");
   }
-  return plan(changed);
+  return selectPlan(withoutDependencies, root, release => selections.get(release.name) ?? []);
+}
+
+async function releasePlanAtBase(changed: string[] | "all", base?: string): Promise<ExplainedPlanEntry[]> {
+  if (changed === "all" || !changed.some(isDependencyPath)) {
+    return selectPlan(changed, ROOT);
+  }
+  if (!base) {
+    return dependencyFallback(changed, ROOT, "missing-baseline");
+  }
+  if (!/^[0-9a-f]{40}$/i.test(base)) {
+    return dependencyFallback(changed, ROOT, "invalid-baseline");
+  }
+  const previous = (file: string) => spawnSync("git", ["show", base + ":" + file], { cwd: ROOT, encoding: "utf8", timeout: 30_000, maxBuffer: 64 * 1024 * 1024 });
+  let manifest: string;
+  let lock: string;
+  const beforeManifest = previous("package.json"), beforeLock = previous("bun.lock");
+  if (beforeManifest.status !== 0 || beforeLock.status !== 0) {
+    return dependencyFallback(changed, ROOT, "unreadable-baseline");
+  }
+  try {
+    [manifest, lock] = await Promise.all([
+      readFile(path.join(ROOT, "package.json"), "utf8"), readFile(path.join(ROOT, "bun.lock"), "utf8"),
+    ]);
+  } catch {
+    return dependencyFallback(changed, ROOT, "unclassified-dependency-diff");
+  }
+  return planDependencyChanges(changed, beforeManifest.stdout, beforeLock.stdout, manifest, lock, ROOT, true);
 }
 
 /** The releases whose sources `changed` touches, or all of them when the change set is unknown. */
+function selectPlan(changed: string[] | "all", root: string, extraReasons = (_release: RollingRelease): PlanReason[] => []): ExplainedPlanEntry[] {
+  if (changed === "all") {
+    return ROLLING_RELEASES.map(release => ({ ...planEntry(release), reasons: [{ rule: "unknown-change-set" }] }));
+  }
+  const paths = [...new Set(changed)].sort();
+  return ROLLING_RELEASES.flatMap(release => {
+    const reasons = [...extraReasons(release)];
+    if (paths.length) {
+      const references = new Map<string, SourceReference | { rule: DeclaredSourceRule }>();
+      let sources: string[];
+      try {
+        sources = releaseSources(release, root, references);
+      } catch (error) {
+        if (reasons.some(reason => reason.rule === "dependency-fallback")) {
+          return [{ ...planEntry(release), reasons }];
+        }
+        throw error;
+      }
+      for (const file of paths) {
+        for (const source of sources) {
+          if (touches([source], file)) {
+            const reference = references.get(source) ?? { rule: "release-source" as const };
+            reasons.push({ ...reference, path: file, source });
+          }
+        }
+      }
+    }
+    return reasons.length ? [{ ...planEntry(release), reasons }] : [];
+  });
+}
+
+function planOutput(entries: ExplainedPlanEntry[], explain: boolean): PlanEntry[] {
+  return explain ? entries : entries.map(({ reasons: _reasons, ...entry }) => entry);
+}
+
+export function planDependencyChanges(changed: string[], beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string, root: string, explain: true): ExplainedPlanEntry[];
+export function planDependencyChanges(changed: string[], beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string, root?: string): PlanEntry[];
+export function planDependencyChanges(changed: string[], beforeManifest: string, beforeLock: string, afterManifest: string, afterLock: string, root = ROOT, explain = false): PlanEntry[] {
+  return planOutput(selectDependencyChanges(changed, beforeManifest, beforeLock, afterManifest, afterLock, root), explain);
+}
+
 export function plan(changed: string[] | "all", root = ROOT): PlanEntry[] {
-  return ROLLING_RELEASES
-    .filter((release) => changed === "all" || changed.some((file) => touches(releaseSources(release, root), file)))
-    .map(planEntry);
+  return planOutput(selectPlan(changed, root), false);
 }
 
 /** Every top-level regular file of the build output, with export.ref.json last so a reader keyed on it sees the new tar. */
@@ -607,16 +746,23 @@ async function publish(name: string, out: string, dryRun: boolean): Promise<numb
 
 async function main(args: string[]): Promise<number> {
   const [command, ...rest] = args;
-  if (command === "plan" && rest[0] === "--release" && rest[1] && rest.length === 2) {
-    const release = rollingRelease(rest[1]);
-    console.log(JSON.stringify([planEntry(release)]));
-    return 0;
-  }
-  if (command === "plan" && rest[0] === "--changed" && rest[1] && (rest.length === 2 || (rest.length === 4 && rest[2] === "--base" && rest[3]))) {
-    const text = await readFile(rest[1], "utf8");
-    const changed = text.trim() === "*" ? "all" : text.split("\n").map((line) => line.trim()).filter(Boolean);
-    console.log(JSON.stringify(await releasePlanAtBase(changed, rest[3])));
-    return 0;
+  if (command === "plan") {
+    const flags = rest.filter(arg => arg !== "--explain");
+    const explain = rest.length === flags.length + 1;
+    if (rest.length === flags.length || explain) {
+      const [mode, input, baseFlag, base] = flags;
+      if (mode === "--release" && input && flags.length === 2) {
+        const entry = planEntry(rollingRelease(input));
+        console.log(JSON.stringify(planOutput([{ ...entry, reasons: [{ rule: "manual-release" }] }], explain)));
+        return 0;
+      }
+      if (mode === "--changed" && input && (flags.length === 2 || (flags.length === 4 && baseFlag === "--base" && base))) {
+        const text = await readFile(input, "utf8");
+        const changed = text.trim() === "*" ? "all" : text.split("\n").map((line) => line.trim()).filter(Boolean);
+        console.log(JSON.stringify(planOutput(await releasePlanAtBase(changed, base), explain)));
+        return 0;
+      }
+    }
   }
   if (command === "build" && rest.length === 2) {
     const release = rollingRelease(rest[0]!);
@@ -630,7 +776,7 @@ async function main(args: string[]): Promise<number> {
   if (command === "publish" && (rest.length === 2 || (rest.length === 3 && rest[2] === "--dry-run"))) {
     return publish(rest[0]!, rest[1]!, rest[2] === "--dry-run");
   }
-  console.error("Usage: bun scripts/publish-release.ts plan --changed <file> [--base <commit>] | plan --release <name> | build <release> <out> | budget <release> <out> | publish <release> <out> [--dry-run]");
+  console.error("Usage: bun scripts/publish-release.ts plan --changed <file> [--base <commit>] [--explain] | plan --release <name> [--explain] | build <release> <out> | budget <release> <out> | publish <release> <out> [--dry-run]");
   return 2;
 }
 

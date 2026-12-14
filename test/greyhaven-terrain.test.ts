@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
-import { TERRAIN_LAYERS, TERRAIN_MAPS, linearMeanColor, terrainHeightAlpha, terrainSampling, terrainSourceId } from "../scripts/build-greyhaven-terrain.ts";
+import { TERRAIN_LAYERS, TERRAIN_MAPS, linearMeanColor, parseTerrainRecipe, terrainHeightAlpha, terrainSampling, terrainSourceId } from "../scripts/build-greyhaven-terrain.ts";
 import { checkMaterialDeclaration } from "../src/material-sampling.ts";
 
 const root = path.resolve(import.meta.dir, "..");
@@ -43,6 +43,17 @@ describe("greyhaven terrain", () => {
       expect(checkMaterialDeclaration({ class: entry.class, sampling: terrainSampling(entry) })).toEqual({ pass: true, problems: [] });
       expect(terrainSampling(entry)).toMatchObject({ stochastic: "hex", rotation: "free", weight: "height", latticeScaleRepeats: 1 });
     }
+  });
+
+  test("terrain recipe accepts only named layers and finite normal scales", () => {
+    expect(parseTerrainRecipe({ layers: { forest: { normalScale: 0.35 }, gravel: { normalScale: 0 } } }))
+      .toEqual({ forest: { normalScale: 0.35 }, gravel: { normalScale: 0 } });
+    expect(() => parseTerrainRecipe({ layers: { lava: { normalScale: 0.8 } } })).toThrow("unknown terrain layer");
+    for (const normalScale of [-0.1, 8.1, Infinity, "0.35"]) {
+      expect(() => parseTerrainRecipe({ layers: { forest: { normalScale } } })).toThrow("normalScale");
+    }
+    expect(() => parseTerrainRecipe({ layers: { forest: { normalScale: 0.35, tileMetres: 5 } } })).toThrow("normalScale");
+    expect(() => parseTerrainRecipe({ layers: [] })).toThrow("layers object");
   });
 
   test("mean colour averages in linear light", () => {

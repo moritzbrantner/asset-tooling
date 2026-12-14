@@ -27,6 +27,15 @@ Rolling releases publish themselves from CI (#397). Merging a change starts the 
 - **Manual rebuild.** Run `gh workflow run publish-releases.yml -f release=<release>`, or use **Run workflow** in the Actions tab. Use it to retry a release or to publish a build that merged but was never uploaded. Dispatches publish only from `main`.
 - **Not yet in CI.** `MANUAL_RELEASES` names the releases CI cannot build, and why: `greyhaven-starter` and `farm-crops`. Their publishing still ends with the owner's upload commands, which `prepare-release.ts` prints.
 
+Inspect the latest commit's plan from its checkout with Bash and Bun.
+
+```bash
+base=$(git rev-parse HEAD^1)
+bun scripts/publish-release.ts plan --changed <(git diff --name-only "$base" HEAD) --base "$base" --explain | jq .
+```
+
+`--explain` adds `reasons` to each selected release. A path match names the changed path and the release source that matched it. For transitive sources, `from` identifies the referring file. For dependency changes, `chain` starts with a changed package and ends with the package used by the build or a shared publish step, with `from` identifying its use. A fallback names the rule that required a conservative rebuild. The command only reads the checkout and emits JSON. With `--explain` omitted, it prints the matrix used by CI.
+
 Some consumers pin a rolling release, either by their own copy of its `export.ref.json` or by its tar sha256. A pinned consumer fails as soon as the release assets are replaced. [`consumers.json`](consumers.json) lists the consumers of each release: the repo, the pinned files, and how each file pins the release. A `tar-sha256` pin replaces the first sha256 after its `after` anchor. An `export-ref` or `file` pin is a copy of that release file. An optional `format` command runs in the consumer checkout after the rewrite. An entry with `"pinned": false` reads the live release and needs no re-pin. Update the list when a consumer adds or drops a pin.
 
 When the publish job refuses a release because of a pinned consumer, it keeps the exact build as a workflow artifact named after the release. Download it with `gh run download <run id> -n <release> -D <dir>` and prepare the re-pins:
@@ -78,6 +87,7 @@ The generation architecture supports the same provenance model across:
 
 - deterministic/seeded procedural generators;
 - consumer-owned Blender scripts declare the exact version of the configured Blender (`external.blender.script`, see `docs/blender-script.md`);
+- groups from the reviewed Geometry Nodes library run as pinned, replayable producer steps: list the groups' interfaces with each geometry socket's kind (mesh, curve, points, instances, any), run one group on input values and geometry of the right kind, and receive each output as a GLB (meshes, instances) and a JSON sidecar (point clouds, curves with their evaluated polylines) with a receipt (`asset-tooling/operations/geometry-nodes`, `bun scripts/geometry-nodes.ts`, see `docs/geometry-nodes.md`);
 - one reusable finishing recipe that inspects an editable source (a catalog glTF or an authored `.blend`), applies only declared Blender repairs, records them with the source lineage and promotes the finished GLB only when every step passes (`asset-tooling/recipes/finishing`, see `docs/finishing-recipe.md`);
 - local model-backed generators such as Stable Diffusion, TRELLIS.2, Stable Fast 3D, and TripoSR;
 - utility backends used to prove contracts.
@@ -199,6 +209,8 @@ See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image pa
 [Terrain patches](docs/terrain-patches.md) sample heights, slope/exclusion/paint masks, meshes and cosmetic detail from one world-space recipe, so adjacent patches share their edges and rebuild in any order. Run `bun examples/terrain-patches/build.ts` for a 2×2 grid. [Material transitions](docs/terrain-patches.md#material-transitions) weight grass, dirt and rock from Material Studio presets by slope and by authored road and settlement masks (`bun examples/terrain-patches/build-materials.ts`); the [terrain workbench](docs/terrain-workbench.md) edits both and previews them from the game camera.
 
 [Offline tree recipes](docs/tree-recipes.md) invoke a separately acquired hash-pinned Sapling source through Blender, with broadleaf/conifer families and independent trunk, branch and foliage GLBs.
+
+[TreeGen](docs/treegen.md) (#1104) grows whole trees in Blender Geometry Nodes. It provides an oak, beech, birch, Scots pine and spruce, each with real leaf or needle geometry and procedural bark. Change a tree's Seed to grow a new individual. Its groups are composable steps with a documented interface manifest, ready for Procgen Studio's Geometry project.
 
 [Partial regeneration](docs/partial-regeneration.md) (`./recipes/components`) builds an asset as components through the existing operation identities and object store, so an edit reruns only what depends on it: a palette edit keeps a material's relief, and a new crown or palette keeps a Greyhaven tree's accepted trunk and branches. Run `bun examples/partial-regeneration/build.ts` for the reuse evidence.
 

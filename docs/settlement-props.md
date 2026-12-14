@@ -1,7 +1,7 @@
 # Greyhaven settlement props
 
 This is the build recipe for the reusable settlement props of one Greyhaven Outpost public space ([#369](https://github.com/moritzbrantner/asset-tooling/issues/369), consumer [mmorpg#421](https://github.com/moritzbrantner/mmorpg/issues/421)). mmorpg#421 asks for at least one prop from each of three families: work and market props, street furniture and architectural dressing. The footbridge ([#651](https://github.com/moritzbrantner/asset-tooling/issues/651)) joins the street family for the region's stream crossings.
-The cottage furniture (bed, table, chair, chest and hearth) joins the dressing family to furnish the cottage interiors of [mmorpg#843](https://github.com/moenarch-games/mmorpg/issues/843). Its `sleep`, `top` and `fire` observations stay in the recipe result; the descriptor schema keeps its published extras.
+The cottage furniture (bed, table, chair, chest and hearth) joins the dressing family to furnish the cottage interiors of [mmorpg#843](https://github.com/moenarch-games/mmorpg/issues/843). Its `sleep`, `top` and `fire` observations stay in the recipe result. The hearth GLB also has two empty children under `settlement.hearth`. `fire` sits above the embers at `[0, 0.4, −0.3]` and `flue` sits over the rear throat at `[0, 2.6, −0.425]`, in local glTF metres.
 
 - **Approach:** an original scripted Blender recipe, [`adapters/blender/settlement_props.py`](../adapters/blender/settlement_props.py), as Atlas Decisions 1.1.7 and 3.1.2 direct for mmorpg's humanlike-world environments. Quaternius props were the inspiration only. The set uses no imported meshes and no third-party assets.
 - **Style:** it matches the [Outpost building kit](outpost-kit.md) and the [Greyhaven inn](greyhaven-inn.md): dark braced timber, plain plank wood, iron straps and hoops, coursed stone footings and shingle. The recipe builds its props with the kit's own `Builder`, materials and numpy textures, so the textures are byte-identical to the kit's.
@@ -25,6 +25,22 @@ The build takes about a minute. It needs no network, no LFS payloads and no GPU.
 
 In a live Blender session, run `outpost.py` and `settlement_props.py` into two namespaces, bind the shared helpers with `outpost_namespace["use_common"](runpy.run_path("adapters/blender/kit_common.py"))`, then call `use_kit(outpost_namespace)`. After that, `build(prop, collection, location, yaw)` and `build_composition("square", collection, location)` work, for example through the Blender MCP.
 
+### Regenerate one farm asset
+
+Use the same producer for the full release or a single prop. The selected build retains its published scene key, records the source hashes and Blender version, and writes a measured descriptor, an archive and a replay recipe.
+
+```sh
+bun scripts/build-settlement-props.ts --prop vegetable-bed --crop-seed 81 --out dist/vegetable-bed
+bun scripts/build-settlement-props.ts --prop haystack --out dist/haystack
+bun scripts/build-settlement-props.ts --recipe dist/vegetable-bed/recipe.json --out dist/replayed-bed
+```
+
+![Original and rebuilt vegetable beds seen from player eye height](../review/settlement-farm/vegetable-bed-comparison.jpg)
+
+![Original and rebuilt field haystacks under the same lighting](../review/settlement-farm/haystack-comparison.jpg)
+
+The crop seed changes individual plants in the 1.8 × 1 m timber frame. The default is 1402. Seeds range from 0 to 4,294,967,295. For replay, use the same source revision, Blender version and texture mode as the original build.
+
 ## Props
 
 | Key | Family | Triangles | Footprint W × D × H (m) | Collision proxies | Notes |
@@ -44,7 +60,7 @@ In a live Blender session, run `outpost.py` and `settlement_props.py` into two n
 | `settlement.props.table` | dressing | 386 | 1.40 × 0.80 × 1.01 | `table` | A trestle table, its top 0.76 m up, with a jug and two bowls. |
 | `settlement.props.chair` | dressing | 128 | 0.45 × 0.45 × 0.95 | `chair` | A slat-backed chair, its back towards −Z. The seat is at 0.45 m. |
 | `settlement.props.chest` | dressing | 168 | 0.92 × 0.53 × 0.55 | `chest` | An iron-bound chest with a slightly domed lid and a hasp to +Z. |
-| `settlement.props.hearth` | dressing | 372 | 1.80 × 0.85 × 2.60 | `hearth`, `flue` | A stone fireplace for a wall at −Z: a raised firebox with logs and embers under a mantel and a hood narrowing to a 2.6 m flue. |
+| `settlement.props.hearth` | dressing | 1,754 | 1.80 × 0.85 × 2.60 | `hearth`, `flue` | A cottage cooking hearth for a wall at −Z, with a stone arch, a soot-darkened firebox, and a cauldron hanging from an iron crane over logs and embers. |
 | `settlement.props.barrel-group` | market | 766 | 1.27 × 1.25 × 0.90 | `barrels-back`, `barrel-lying` | Two standing barrels at the back and a third lying along X on wedges in front ([#657](https://github.com/moritzbrantner/asset-tooling/issues/657)). |
 | `settlement.props.crate-stack` | market | 720 | 1.96 × 0.84 × 1.32 | `crates`, `crate-top` | Two 0.7 m crates side by side, a 0.62 m crate turned across them and a small crate beside, for a wall at −Z. |
 | `settlement.props.grain-sacks` | market | 564 | 1.42 × 0.99 × 0.63 | `sacks` | Five tied sacks standing in two rows and one lying across the front. |
@@ -52,11 +68,11 @@ In a live Blender session, run `outpost.py` and `settlement_props.py` into two n
 | `settlement.props.well` | street | 550 | 2.20 × 1.59 × 2.64 | `curb`, `post-left`, `post-right` | A 1.5 m round stone well curb with dark water inside, two posts with a windlass and crank (+X), a rope to a hanging bucket and a shingle gable roof, ridge along X. |
 | `settlement.props.fingerpost` | street | 222 | 1.54 × 1.07 × 2.61 | `post` | A 2.5 m fingerpost on a stone footing with three pointed, lettered arms at different heights and bearings. |
 | `settlement.props.hay-bale` | dressing | 100 | 1.00 × 0.48 × 0.50 | `bale` | A rectangular bale tied with two twine bands, a few wisps on top. `stackTop` is 0.45. |
-| `settlement.props.haystack` | dressing | 230 | 2.65 × 2.61 × 2.75 | `haystack` | A rounded field haystack 2.3 m high around a pole, with a skirt of fallen hay. |
+| `settlement.props.haystack` | dressing | 5,303 | 2.55 × 2.56 × 2.75 | `haystack` | A settled stack with sloping layers around a timber stake, directional hay fibres and loose stalks at the base. |
 | `settlement.props.chopping-block` | dressing | 228 | 1.63 × 0.94 × 0.94 | `block`, `logs` | A stump with an axe bitten into it, split pieces at its foot and three logs to its left (−X). |
 | `settlement.props.washing-line` | dressing | 298 | 3.70 × 1.05 × 2.05 | `post-left`, `post-right` | A 3.6 m line along X between two T-posts, sagging under a sheet, a shirt and two cloths, with a basket in front. Only the posts collide. |
 | `settlement.props.flower-tub` | dressing | 492 | 0.74 × 0.74 × 0.69 | `tub` | A hooped half-barrel of soil with leafy clumps and red, white and yellow flowers. |
-| `settlement.props.vegetable-bed` | dressing | 342 | 1.80 × 1.00 × 0.43 | `bed` | A raised plank bed with two rows of cabbages and a row of carrot tops at the front. |
+| `settlement.props.vegetable-bed` | dressing | 17,356 | 1.81 × 1.00 × 0.47 | `bed` | Eight seeded cabbage heads with overlapping wrapper leaves and visible ribs, a row of divided carrot fronds, and cultivated soil. Dimensions are for seed 1402. |
 | `settlement.props.kennel` | dressing | 216 | 1.13 × 1.55 × 1.06 | `kennel` | A plank dog kennel with a shingle gable, its doorway to +Z, and a water bowl in front. |
 | `settlement.props.dresser` | dressing | 754 | 1.28 × 0.50 × 1.96 | `cupboard`, `racks` | A kitchen dresser for a wall at −Z ([#663](https://github.com/moritzbrantner/asset-tooling/issues/663)): a two-door cupboard under a worktop and open plate racks above, with plates, cups and a jug. |
 | `settlement.props.settle` | dressing | 300 | 1.50 × 0.51 × 1.25 | `seat`, `back` | A high-backed settle for a wall at −Z, shaped arms and a cushion. The seat is at 0.45 m (`seat`). |
@@ -156,6 +172,8 @@ The descriptor's `compositions.square` is a working layout of a small market cor
 
 ## Look and materials
 
+The full release shares material slots when opaque finishes differ only in tint. It carries the tint in linear vertex colors and keeps roughness, emission, textures and triangle geometry. The standalone prop command exports the authored material slots for inspection and replay.
+
 The props use the kit's wood, stone and shingle texture sets (colour, normal and ORM, 512 px each) and its `timber`, `iron` and `soot` materials. The recipe adds these plain-colour materials:
 
 - `canvas` and `dye`: the awning stripes and the painted sign;
@@ -212,11 +230,52 @@ The descriptor is canonical JSON and the `settlement-descriptor` attachment of `
 | `assets[].sign` | `signpost`: `{ node: "sign", board: { min, max } }`. |
 | `compositions.square` | `{ footprint, walkway, items[] }`, where an item is `{ key, variant, translation, yawDegrees }` and the yaw is about +Y. |
 
+v1 is published and immutable. [`schemas/settlement-props-descriptor-v2.schema.json`](../schemas/settlement-props-descriptor-v2.schema.json) adds one optional asset field, `top`: `{ height, width, depth }`, the wooden tabletop of a table built with furniture settings. The rolling release emits no `top`, so its descriptor stays `settlement-props-descriptor-v1`. A selected-prop build's `descriptor.json` is one v2 `$defs/asset` entry. The command reports it as `descriptorSchema: "settlement-props-descriptor-v2"`. A selected build without furniture settings carries no `top`, so it also conforms to the v1 entry.
+
 `collisionProxies` are axis-aligned `solid` boxes `{ name, tag, center, size }` in the prop's frame. They are presentation metadata. The props carry no gameplay: a consumer keeps its own colliders and interactions, and it may use, replace or ignore these proxies (mmorpg#421).
 
 ## Release
 
 The bundle is distributed as the rolling `settlement-props` GitHub release, whose assets are replaced in place. A consumer pins the release, the tar sha256 and its own copy of `export.ref.json` ([asset-bundles.md](asset-bundles.md#release-distribution-and-consumer-pinning)). It reads each prop with `readAssetBundleGltf(dir, manifest, "settlement.props.<prop>", "default")` and the descriptor with `readAssetBundleAttachment(dir, manifest, "settlement.props.stall", "default", "settlement-descriptor")`. CI publishes it when a change to its recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)).
+
+## Discover individual producers
+
+Run `bun scripts/build-settlement-props.ts catalog` to print the versioned catalogue without starting Blender. Each record includes its asset ID and key, family, triangle budget and supported parameter schema. The catalogue comes from the same table as the builder. The vegetable bed accepts an unsigned 32-bit crop seed (default 1402). Tables, benches and stools also offer opt-in furniture settings.
+
+A selected build returns the ordinary game tar alongside a normalized GLB with embedded preview textures, the resolved recipe, descriptor, generation receipt and lineage. The command reports paths, byte counts and SHA-256 values for verification, and the descriptor's schema. The game archive uses KTX2 textures. The preview GLB exposes the geometry and materials before texture encoding. `generation.executed` and `generation.reused` count Blender generation for this prop. Bundling still runs to assemble the requested output. `producerRevision` is the checkout commit when available. Independent source digests in the recipe pin the Blender inputs.
+
+## Greyhaven cottage furniture
+
+The bed and chair share a four-petal carved relief. The bed has a raised headboard panel, shaped posts and a folded cover with a linen edge. The chair uses splayed legs, connected braces and a pierced silhouette around the carved back. The table has shaped trestles, pegged bracing, separated planks and hollow pottery.
+
+The pieces use the settlement kit’s shared textures. Their original dimensions and interaction measurements carry through into the new exports. The measured triangle counts for the bed, chair and table are 604, 692 and 1,366 respectively.
+
+![Before and after Studio views of the bed, chair and table](settlement-furniture/before-after.jpg)
+
+### Make a furniture variant
+
+The table, bench and stool variants share plank layout, tapered supports, rails and pegged joints. Set the overall size, plank count and thickness, frame thickness, taper and feet splay in metres where applicable. A seed varies seams, chamfers and peg positions while preserving the nominal dimensions. Supports fit inside the footprint, with less splay where a narrow frame needs room for a joint. Tables can carry a woven runner with folds over both long edges. The measured visual bounds include the cloth, and the descriptor's `top` (v2) and solid proxy describe the wood.
+
+```sh
+bun scripts/build-settlement-props.ts --prop table \
+  --settings '{"length":1.75,"width":0.84,"seed":3221,"plankCount":5,"runner":true}' \
+  --out dist/runner-table
+bun scripts/build-settlement-props.ts --recipe dist/runner-table/recipe.json --out dist/runner-table-replay
+```
+
+Omitting `--settings` uses the curated prop. A configured build saves all resolved dimensions and options in its recipe and declaration of Blender inputs. The same catalogue fields appear in the Procgen Studio settlement workflow. [Generator workflow reference](https://www.youtube.com/shorts/hJKXH7pEGA0)
+
+### Edit the runner in Blender
+
+Open the recipe in an editable scene with the same materials, timber frame and live **Runner Drape** Geometry Nodes modifier. The runner starts selected. Adjust **Drop (m)**, **Fold amplitude** and **Fold phase** in the modifier. The timber dimensions still come from the selected-prop recipe. Blender's applied-modifier GLB export evaluates the cloth before it writes the geometry. [Blender glTF export options](https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html)
+
+```sh
+"$ASSET_TOOLING_BLENDER" --background --factory-startup --python-exit-code 1 \
+  --python scripts/author-settlement-furniture.py -- \
+  --recipe dist/runner-table/recipe.json --out dist/runner-table/table.blend
+```
+
+The focused Blender test reopens the `.blend`, edits the modifier and measures the evaluated mesh. It compares the exported cloth's positions and triangle count independently with that reference and checks that the export retains UVs and the weave normal map.
 
 ## Tests
 

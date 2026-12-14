@@ -1,0 +1,43 @@
+{
+  "name": "Beech",
+  "description": "Common beech: tall clean grey bole, steep limbs, a high domed crown of oval leaves in layered sprays",
+  "parameters": {
+    "Seed": {"type": "int", "default": 1, "description": "Grows a different individual"},
+    "Show Foliage": {"type": "bool", "default": true, "description": "Include the leaves"}
+  },
+  "nodes": {
+    "trunk": {"group": "Trunk", "inputs": {"Seed": "$Seed", "Height": 18.0, "Radius": 0.36, "Tip Ratio": 0.06,
+      "Flare": 0.45, "Flare Height": 0.9, "Lean": 0.02, "Bend": 0.025, "Resolution": 48}},
+    "limbs": {"group": "Branches", "links": {"Curves": "trunk"}, "inputs": {"Parent Level": 0, "Seed": "$Seed",
+      "Density": 1.8, "Start": 0.38, "End": 0.96, "Length": 0.4, "Length Base": 1.0, "Length Peak": 0.2,
+      "Length Tip": 0.3, "Angle": 40.0, "Angle Tip": 26.0, "Gravity": 0.04, "Upturn": 0.12, "Noise": 0.08,
+      "Noise Frequency": 0.5, "Radius Ratio": 0.6, "Tip Ratio": 0.12, "Resolution": 16, "Crown Prune": 0.7,
+      "Crown Base": 0.35, "Crown Top": 1.06, "Crown Width": 0.33}},
+    "branches": {"group": "Branches", "links": {"Curves": "limbs"}, "inputs": {"Parent Level": 1, "Seed": "$Seed",
+      "Density": 4.0, "Start": 0.1, "Length": 0.6, "Planar": 0.3, "Phyllotaxis": 180.0, "Length Base": 0.9,
+      "Length Peak": 0.3, "Length Tip": 0.3, "Angle": 55.0, "Angle Tip": 40.0, "Gravity": 0.16, "Upturn": 0.08,
+      "Noise": 0.12, "Radius Ratio": 0.5, "Tip Ratio": 0.18, "Resolution": 10, "Crown Prune": 0.7,
+      "Crown Base": 0.35, "Crown Top": 1.06, "Crown Width": 0.33}},
+    "twigs": {"group": "Branches", "links": {"Curves": "branches"}, "inputs": {"Parent Level": 2, "Seed": "$Seed",
+      "Density": 6.5, "Start": 0.12, "Length": 0.45, "Planar": 0.5, "Phyllotaxis": 180.0, "Length Base": 0.8,
+      "Length Peak": 0.3, "Length Tip": 0.45, "Angle": 50.0, "Angle Tip": 40.0, "Gravity": 0.06, "Upturn": 0.04,
+      "Noise": 0.15, "Noise Frequency": 2.0, "Radius Ratio": 0.5, "Tip Ratio": 0.3, "Resolution": 5,
+      "Crown Prune": 0.5, "Crown Base": 0.35, "Crown Top": 1.06, "Crown Width": 0.33}},
+    "bark": {"group": "Bark Mesh", "links": {"Curves": "twigs"}, "inputs": {"Bark Scale": 0.7, "Bark Stretch": 1.0,
+      "Bark Depth": 0.004, "Buttress": 0.3, "Buttresses": 4.0, "Plate Color": [0.095, 0.092, 0.085],
+      "Furrow Color": [0.085, 0.082, 0.076], "Upper Color": [0.095, 0.092, 0.085], "Ridge Scale": 1.5,
+      "Ridge Stretch": 0.6, "Furrow Width": 0.55, "Ridge Wobble": 0.3, "Moss": 0.3, "Lichen": 0.55, "Ridge Breaks": 0.0, "Algae": 0.45, "Top Color": [0.105, 0.102, 0.094]}},
+    "leaf": {"group": "Leaf Blade", "inputs": {"Width": 0.58, "Widest": 0.85, "Tip": 1.15, "Serration": 0.04,
+      "Fold": 0.22, "Curl": 0.06, "Petiole": 0.06, "Rows": 9, "Columns": 5}},
+    "spray": {"group": "Leaf Spray", "links": {"Leaf": "leaf"}, "inputs": {"Seed": 5, "Count": 9, "Leaf Scale": 0.24,
+      "Angle": 62.0, "Phyllotaxis": 180.0, "Up Bias": 0.7, "Droop": 0.05, "Start": 0.1, "Tip Scale": 1.0,
+      "Twig Radius": 0.01, "Twig Color": [0.05, 0.04, 0.03], "Color A": [0.06, 0.13, 0.02],
+      "Color B": [0.12, 0.2, 0.03], "Veins": 1.0, "Translucency": 0.3, "Roughness": 0.5}},
+    "foliage": {"group": "Foliage", "links": {"Curves": "twigs", "Spray": "spray"}, "inputs": {"Seed": "$Seed",
+      "Min Level": 3, "Density": 9.0, "Start": 0.08, "Tip Cluster": 2, "Size": 0.4, "Angle": 62.0,
+      "Phyllotaxis": 180.0, "Up Bias": 0.6, "Tilt Random": 0.35}},
+    "tree": {"group": "Assemble", "links": {"Bark": "bark", "Foliage": "foliage"},
+      "inputs": {"Show Foliage": "$Show Foliage"}}
+  },
+  "output": "tree"
+}
