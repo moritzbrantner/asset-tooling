@@ -59,8 +59,39 @@ BURY = 0.4  # how far below the ground the foot reaches, metres
 RISE = 0.18  # the foot's height as a share of the rock's, up to 0.5 m
 APRON = 0.35  # how far the foot spreads, as a share of the radius
 SCREE_BURY = 0.3  # how much of a stone is below the ground, as a share of its radius
-INPUTS = {"outcrop", "grade", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"}
-ATLAS_INPUTS = {"outcrop", "grade"} | {f"{kind}{i}" for kind in ("colour", "normal", "rough") for i in range(len(CELLS))}
+# The CC0 Poly Haven scans the blocks and the scree are built from (#1139, docs/rock-scans.md): the two moss sets'
+# angular stones and slabs (they ship a roughness map instead of an occlusion-roughness-metal one) and a square-edged
+# block. The outcrops and the ledge stay sculpted (``bedded_arrays``): scanned slabs stacked in courses read as heaps of
+# plates, and the cliff scans that could serve them are open at the back (docs/rock-scans.md).
+SCANS = ("rock_moss_set_01", "rock_moss_set_02", "namaqualand_boulder_03")
+ROUGH_SCANS = ("rock_moss_set_01", "rock_moss_set_02")
+# Each scanned piece's bounds as the kit shipped them before the scans (glTF +Y up), which the scans are fitted to, so
+# every consumer's footprint, height and bury stay as they were.
+BOUNDS = {
+    "block-1": ((-2.469, -0.907, -2.061), (2.668, 2.255, 2.131)),
+    "block-2": ((-1.791, -0.508, -1.596), (1.335, 1.453, 1.33)),
+    "block-3": ((-1.441, -0.534, -1.184), (1.131, 0.963, 0.996)),
+    "scree-1": ((-3.567, -0.196, -2.331), (3.55, 0.267, 2.281)),
+    "scree-2": ((-2.157, -0.165, -1.511), (2.114, 0.195, 1.395)),
+}
+# How each scanned piece is made of the scans: one scan (``single``, turned ``yaw`` degrees) or the scree's loose stones
+# (``scatter``, placed as the procedural scree placed its own, but fewer and larger: a closed scanned stone keeps a few
+# triangles at every level, so 70 of them would not let the levels halve).
+SCANNED = {
+    "block-1": dict(kind="single", scan="namaqualand_boulder_03", member="boulder_03_LOD0", yaw=90),
+    "block-2": dict(kind="single", scan="rock_moss_set_01", member="rock_moss_set_01_rock06", yaw=90),
+    "block-3": dict(kind="single", scan="rock_moss_set_01", member="rock_moss_set_01_rock03", yaw=0),
+    "scree-1": dict(kind="scatter", stones=36, largest=0.4),
+    "scree-2": dict(kind="scatter", stones=22, largest=0.3),
+}
+SCREE_DECIMATE = 1500  # each scanned scree stone's triangles in the bake source
+# The scree's stones: the moss sets' slabs and stones but set 01's rock 02, whose surface a collapse cannot take below
+# 210 triangles, so the scree's levels would not halve.
+SCREE_POOL = tuple(("rock_moss_set_01", f"rock_moss_set_01_rock0{i}") for i in (1, 3, 5, 6)) + tuple(
+    ("rock_moss_set_02", f"rock_moss_set_02_rock{i}") for i in ("10", "11", "13", "07", "08", "09", "12"))
+COLLISION_TRIANGLES, COLLISION_VOXELS = 120, 14  # a block's collision mesh: its triangles at most, its remesh in voxels
+INPUTS = {"outcrop", "grade", "scan", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"}
+ATLAS_INPUTS = {"outcrop", "grade", "scan"} | {f"{kind}{i}" for kind in ("colour", "normal", "rough") for i in range(len(CELLS))}
 
 
 def validate(arguments, inputs):
@@ -68,9 +99,18 @@ def validate(arguments, inputs):
         raise ValueError("limestone rocks arguments must be {schemaVersion: 1, part}")
     if arguments["part"] != ATLAS and arguments["part"] not in CELLS:
         raise ValueError(f"limestone rocks part must be one of {', '.join(CELLS)} or {ATLAS}")
-    expected = ATLAS_INPUTS if arguments["part"] == ATLAS else INPUTS
+    expected = ATLAS_INPUTS if arguments["part"] == ATLAS else INPUTS | scan_inputs()
     if set(inputs) != expected:
         raise ValueError(f"limestone rocks take exactly the inputs {', '.join(sorted(expected))}")
+
+
+def scan_inputs():
+    """The declared inputs of the scans (rock_scan.py's ``scan:<id>:<file>``)."""
+    names = set()
+    for scan in SCANS:
+        names |= {f"scan:{scan}:{file}" for file in ("gltf", "bin", "diff", "normal")}
+        names.add(f"scan:{scan}:{'rough' if scan in ROUGH_SCANS else 'arm'}")
+    return names
 
 
 def bedded_arrays(cfg, o):
@@ -250,6 +290,104 @@ def inset_uvs(obj):
     layer.foreach_set("uv", UV_INSET + uv * (1 - 2 * UV_INSET))
 
 
+def foot_masks(o, cfg, seed):
+    """The scanned pieces' ``Mask``: gravel (R) and grass (G) along a noisy line at the foot, moss (B) in clumps on
+    upward faces (the layered trial's; the baked kit leaves moss to the renderer), no cavity (A): the scans carry their
+    own."""
+    smoothstep, vnoise = o["smoothstep"], o["vnoise"]
+    table = o["lattice"](seed)
+    k = max(0.25, min(1.0, cfg.get("height", 1.0) / 5.0))
+
+    def masks(p, n):
+        edge = vnoise(p, 0.7, table) * 0.6 + vnoise(p, 3.1, table) * 0.4
+        z = p[:, 2]
+        moss = smoothstep(0.55, 0.85, n[:, 2]) * smoothstep(0.45, 0.6, vnoise(p, 1.3, table)) * 0.9
+        if "stones" in cfg:  # scree: a little grit between the stones, nothing grows
+            return np.stack([np.full(len(z), 0.15), np.zeros(len(z)), moss * 0.3, np.zeros(len(z))], -1)
+        grass = 1 - smoothstep(0.0, 0.45 * k, z + (edge - 0.5) * 0.9 * k)
+        gravel = (1 - smoothstep(0.15 * k, 1.3 * k, z + (edge - 0.5) * 1.4 * k)) * (1 - grass)
+        return np.stack([gravel, grass, moss, np.zeros(len(z))], -1)
+    return masks
+
+
+def scree_rows(cfg):
+    """Where ``scree_mesh`` puts its stones, for scanned ones: (centre, half extents, spin, pick) per stone."""
+    rng = np.random.RandomState(cfg["seed"])
+    rx, ry = cfg["radii"]
+    rows = []
+    for _ in range(cfg["stones"]):
+        a, d = rng.uniform(0, math.tau), math.sqrt(rng.uniform(0, 1))
+        size = cfg["largest"] * (1 - 0.72 * d) * rng.uniform(0.55, 1.0)
+        stretch = rng.uniform(0.85, 1.4, 3) * np.array([1.0, 1.0, 0.62])
+        rows.append(((rx * d * math.cos(a), ry * d * math.sin(a), size * (0.4 - SCREE_BURY)), stretch * size, rng.uniform(0, math.tau), int(rng.randint(1 << 30))))
+    return rows
+
+
+def scanned_source(o, rs, part, cfg, inputs, collection, materials=True):
+    """A piece built from the scans (``SCANNED``): its bake source, its game mesh, its collision and the scan members
+    it used."""
+    name = f"limestone_{part}"
+    spec = SCANNED[part]
+    palette = o["PALETTE"]
+    foot = {"gravel": (inputs.get("gravelColour"), palette["gravel"]), "grass": (inputs.get("grassColour"), palette["grass"])}
+    scans = rs["Scans"](inputs, o, palette["rock"], foot, collection, materials=materials)
+    if spec["kind"] == "single":
+        obj = scans.object(f"{name}_scan", spec["scan"], spec["member"])
+        rs["place"](obj, math.radians(spec["yaw"]))
+        body, stones = [obj], []
+    else:
+        body, stones = [], rs["scatter"](name, scree_rows({**cfg, **{k: spec[k] for k in ("stones", "largest") if k in spec}}), scans, collection, SCREE_POOL, SCREE_DECIMATE)
+    if spec["kind"] == "scatter":  # walk-on debris: the footprint fitted, the scanned stones not flattened
+        stones = rs["fit_debris"](stones, *BOUNDS[part])
+    else:
+        rs["fit_bounds"](body + stones, *BOUNDS[part])
+    masks = foot_masks(o, cfg, cfg["seed"])
+    for obj in body + stones:
+        rs["write_masks"](obj, masks)
+    lo, hi = rs["bounds_of"](body + stones)
+    extent = float(max(hi - lo))
+    collision = rs["collision_mesh"](body, name, COLLISION_TRIANGLES, collection, extent / COLLISION_VOXELS) if part in ROCKS else None
+    cut = None
+    if spec["kind"] == "scatter":  # every stone keeps its share of the budget
+        cut = rs["clip_below"]([rs["scatter_cut"](stones, name, cfg["triangles"], collection)], BOUNDS[part][0][1], cap=True)[0]
+        stones = rs["clip_below"](stones, BOUNDS[part][0][1])  # underground, never seen
+    if cut is not None:
+        rs["write_masks"](cut, masks)
+    sculpted = rs["join"](body + stones, f"{name}_sculpt")
+    low = game_mesh(o, cut or sculpted, cfg, collection)
+    if spec["kind"] == "scatter":  # the cut pulls the outermost stones in: the footprint stays the declared one
+        rs["refit_footprint"]([low, sculpted], low, *BOUNDS[part])
+    if cut is not None:
+        bpy.data.objects.remove(cut)
+    rs["write_masks"](low, masks)
+    return sculpted, low, collision, scans.used()
+
+
+def source(o, part, inputs, collection, materials=True):
+    """The piece's bake source, its game mesh, collision, fit, bury and scan members: from the scans (``SCANNED``), or
+    sculpted as before the scans for a piece no scan fits yet (the outcrops and the ledge, ``bedded_arrays``)."""
+    cfg = CELLS[part]
+    name = f"limestone_{part}"
+    fit, bury = {"radii": list(cfg["radii"])}, SCREE_BURY * cfg.get("largest", 0)
+    if part in ROCKS:
+        fit, bury = {"radii": list(cfg["radii"]), "height": cfg["height"], "lean": [cfg["lean"][0], -cfg["lean"][1]]}, BURY
+    if part in SCANNED:
+        sculpted, low, collision, used = scanned_source(o, inputs.load_source("scan"), part, cfg, inputs, collection, materials)
+        return sculpted, low, collision, fit, bury, used
+    collision = None
+    if part in ROCKS:
+        p, masks, rise = bedded_arrays(cfg, o)
+        # collision_mesh reads these two from its own module; a low rock's foot starts lower than a tall one's.
+        o["collision_mesh"].__globals__.update(BURY=BURY, COLLISION_FOOT=max(0.2, rise * 1.5))
+        collision = o["collision_mesh"](p, cfg)
+        sculpted = o["grid_mesh"](f"{name}_sculpt", p, masks, collection, cfg, np.random.RandomState(cfg["seed"] + 99))
+    else:
+        sculpted = scree_mesh(f"{name}_sculpt", cfg, collection)
+    if materials:
+        sculpted.data.materials.append(o["sculpt_material"](f"{name}_sculpt", inputs))
+    return sculpted, game_mesh(o, sculpted, cfg, collection), collision, fit, bury, []
+
+
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
     o = runpy.run_path(inputs["outcrop"])
@@ -265,19 +403,10 @@ def generate(output_path, arguments, inputs):
     cfg = CELLS[part]
     collection = bpy.context.scene.collection
     name = f"limestone_{part}"
-    collision, fit, bury = None, {"radii": list(cfg["radii"])}, SCREE_BURY * cfg.get("largest", 0)
-    if part in ROCKS:
-        p, masks, rise = bedded_arrays(cfg, o)
-        # collision_mesh reads these two from its own module; a low rock's foot starts lower than a tall one's.
-        o["collision_mesh"].__globals__.update(BURY=BURY, COLLISION_FOOT=max(0.2, rise * 1.5))
-        collision = o["collision_mesh"](p, cfg)
-        sculpted = o["grid_mesh"](f"{name}_sculpt", p, masks, collection, cfg, np.random.RandomState(cfg["seed"] + 99))
-        fit, bury = {"radii": list(cfg["radii"]), "height": cfg["height"], "lean": [cfg["lean"][0], -cfg["lean"][1]]}, BURY
-    else:
-        sculpted = scree_mesh(f"{name}_sculpt", cfg, collection)
-    sculpted.data.materials.append(o["sculpt_material"](f"{name}_sculpt", inputs))
-    low = game_mesh(o, sculpted, cfg, collection)
+    sculpted, low, collision, fit, bury, scans = source(o, part, inputs, collection)
     splinters = drop_splinters(low)
+    if SCANNED.get(part, {}).get("kind") == "scatter" and splinters:  # dropping splinters can take an outermost stone: refit
+        inputs.load_source("scan")["refit_footprint"]([low, sculpted], low, *BOUNDS[part])
     inset_uvs(low)
     o["bake"](sculpted, low, name, cfg["edge"])
     bpy.data.objects.remove(sculpted)
@@ -290,4 +419,4 @@ def generate(output_path, arguments, inputs):
         filepath=output_path, export_format="GLB", use_selection=True, export_yup=True,
         export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="NONE", export_image_format="AUTO",
         export_animations=False, export_skins=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
-    return {"recipe": RECIPE, "part": part, "triangles": o["triangles"](low), "bakeEdge": cfg["edge"], "bury": bury, "collisionMesh": collision, "fit": fit, "splinterFaces": splinters}
+    return {"recipe": RECIPE, "part": part, "triangles": o["triangles"](low), "bakeEdge": cfg["edge"], "bury": bury, "collisionMesh": collision, "fit": fit, "splinterFaces": splinters, "scans": scans}

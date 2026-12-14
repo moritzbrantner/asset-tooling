@@ -11,10 +11,12 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-limestone-rocks.ts [--textures
 [`scripts/build-limestone-rocks.ts`](../scripts/build-limestone-rocks.ts) runs the recipe once per piece, imports each GLB through `scene.import.gltf@2`, makes `lod1` and `lod2` with [`nature_lod.py`](../adapters/blender/nature_lod.py), packs the baked maps into one atlas and encodes it to KTX2. It takes about 5 minutes and needs KTX-Software's `ktx` CLI and the hydrated scans, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there.
 
 ```sh
-git lfs pull --include="assets/canonical/poly-haven.rock-face-03-*/**,assets/canonical/poly-haven.forrest-ground-01-diff-2k-jpg/**,assets/canonical/poly-haven.rocks-ground-02-diff-2k-jpg/**,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**"
+git lfs pull --include="assets/canonical/poly-haven.rock-face-03-*/**,assets/canonical/poly-haven.forrest-ground-01-diff-2k-jpg/**,assets/canonical/poly-haven.rocks-ground-02-diff-2k-jpg/**,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/**,assets/canonical/poly-haven.rock-moss-set-0*/**,assets/canonical/poly-haven.namaqualand-boulder-03-*/**"
 ```
 
 The recipe reuses the sculpt, bake and atlas steps of [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), which it reads as a declared input and does not change. Its colours are the terrain's own CC0 Poly Haven scans (`rock_face_03`, `forrest_ground_01`, `rocks_ground_02`, `mossy_rock`), each divided by its mean and multiplied by mmorpg's ground palette, so a rock matches the ground around it. The atlas step packs the baked colour through Greyhaven's [stone grade](stone-grade.md) (`stone_grade.py`, the input `grade`, #1000).
+
+**Blocks and scree from CC0 scans ([#1139](https://github.com/moritzbrantner/asset-tooling/issues/1139), [rock scans](rock-scans.md)).** The blocks are single Poly Haven scans (`namaqualand_boulder_03`, two of the `rock_moss_set_01` rocks) and the scree is the moss sets' scanned stones where the procedural scree put its own, through the scan steps of [`rock_scan.py`](../adapters/blender/rock_scan.py) (the input `scan`). Each is fitted to the bounds it shipped with, so its footprint, height and bury are unchanged. The scans' colour is divided by its mean and multiplied by mmorpg's rock palette, and their moss is not baked. The outcrops and the ledge stay sculpted: scanned slabs laid in courses read as heaps of plates. Every piece carries a moss mask in `COLOR_0`'s alpha and the descriptor's `surfaceDetail` (the `stone-rough` detail normal and Greyhaven moss) for render-engine's material moss (worldgen#212); the outcrops' and ledge's maps still carry their sculpt's moss.
 
 ## Pieces
 
@@ -25,13 +27,13 @@ Metres, +Y up, right-handed, origin on the ground at the centre of the footprint
 | `outcrop-1` | 12.1 × 7.8 × 4.5 | 2,000 / 960 / 466 / 212 | `collisionMesh` |
 | `outcrop-2` | 8.6 × 5.9 × 3.2 | 1,800 / 863 / 423 / 192 | `collisionMesh` |
 | `ledge` | 12.0 × 5.8 × 1.8 | 1,798 / 863 / 420 / 191 | `collisionMesh` |
-| `block-1` | 5.1 × 4.2 × 2.3 | 2,199 / 768 / 208 | `collisionMesh` |
-| `block-2` | 3.1 × 2.9 × 1.5 | 1,499 / 523 / 137 | `collisionMesh` |
-| `block-3` | 2.6 × 2.2 × 1.0 | 900 / 312 / 75 | `collisionMesh` |
-| `scree-1` | 7.1 × 4.6 × 0.3 | 1,800 / 630 / 127 | none |
-| `scree-2` | 4.3 × 2.9 × 0.2 | 1,100 / 384 / 78 | none |
+| `block-1` | 5.1 × 4.2 × 2.3 | 2,200 / 770 / 220 | `collisionMesh` |
+| `block-2` | 3.1 × 2.9 × 1.5 | 1,500 / 524 / 150 | `collisionMesh` |
+| `block-3` | 2.6 × 2.2 × 1.0 | 900 / 314 / 90 | `collisionMesh` |
+| `scree-1` | 7.1 × 4.6 × 0.3 | 1,796 / 624 / 262 | none |
+| `scree-2` | 4.3 × 2.9 × 0.2 | 1,096 / 378 / 189 | none |
 
-- **Rocks** run below ground by `bury`, so they meet uneven terrain, and blend through gravel to grass at the foot. `collisionMesh` is a closed outward-wound mesh of 120 triangles that leaves the soft apron out, so a character can walk onto it.
+- **Rocks** run below ground by `bury`, so they meet uneven terrain, and blend through gravel to grass at the foot. `collisionMesh` is a closed outward-wound mesh of 120 triangles that leaves the soft apron out, so a character can walk onto it: from the sculpt for the outcrops and the ledge, from the scan remeshed and decimated for the blocks (`rock_scan.py`'s `collision_mesh`).
 - **Scree** is loose stones with nothing between them, so it lies on any terrain with no edge to hide. It's walk-on and declares `collision: "none"`.
 - **Levels** end at 60 m and 180 m at the descriptor's 60° reference field of view (`LIMESTONE_LOD_DISTANCES`). The descriptor (the `limestone-rocks-descriptor` attachment on the first piece) has `lodSelection` and per-piece `lods`, in the format of the [nature bundle](greyhaven-nature-bundle.md#levels-of-detail).
 - **Budget and chain (#1000).** The outcrops and the ledge stay within the art direction's rock budget of 2,000 triangles at LOD0: the bake carries the sculpt's strata and cracks into the normal map, and the cut keeps every loose stone of the rubble at 16 triangles (`kept_stones_mesh`), so the foot stays. Their collision meshes come from the sculpt and are unchanged. They also ship `lod3` and the [kit LOD policy's](levels-of-detail.md#kit-lod-policy) measured `lodChain` (`LIMESTONE_LOD_CHAIN`: 48, 23.5 and 11.5 % of LOD0, ending at 60, 180 and 300 m, silhouettes 0.91 to 0.99) beside `lodPolicy`. The blocks and scree keep their two levels, because their small stones lose too much silhouette below lod2. outcrop-1 is 0.85 m wider than before: the old cut dropped a 30 cm stone at its foot.
@@ -40,7 +42,7 @@ Metres, +Y up, right-handed, origin on the ground at the centre of the footprint
 
 ## Edit
 
-Sizes, seeds, triangle counts and how far each rock tapers are in the tables at the top of the recipe. A long thin rock needs its own coarser `cell`, or decimation collapses its body. `test/blender/limestone-rocks/limestone-rocks.test.ts` checks the bundle, volumes, collision, LODs and cost limit. Review images are in [`review/limestone-rocks/`](../review/limestone-rocks/), from the 12 m, 0.42 rad pitch, 50° Greyhaven camera.
+Sizes, seeds, triangle counts and how far each rock tapers are in the tables at the top of the recipe; the scanned pieces' scans and members are in `SCANNED` and `BOUNDS`. A long thin rock needs its own coarser `cell`, or decimation collapses its body. `test/blender/limestone-rocks/limestone-rocks.test.ts` checks the bundle, footprints, scans, volumes, collision, LODs, moss mask and cost limit. Review images are in [`review/limestone-rocks/`](../review/limestone-rocks/), from the 12 m, 0.42 rad pitch, 50° Greyhaven camera.
 
 ## Layered surface trial
 

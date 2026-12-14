@@ -325,6 +325,38 @@ Mise is the primary entry point for development setup and delegates to the exist
 
 CI and `mise run setup:blender` install the managed Blender release declared in `adapters/blender/release.json`. Verify its archive SHA-256, key the hosted archive cache by the manifest, and keep local installations alongside each other by version. Recipes declare the exact version of the configured Blender executable, falling back to the managed version for offline spec construction. Receipts record the Blender build and exact replay still requires the declared version. Acquisition stays separate from generation.
 
+#### Decision 5.1.i1101 — A reviewed Geometry Nodes library runs as pinned producer steps
+
+**Approved by owner:** 2026-12-11 (live session; answers procgen-studio#7.Q1 and Q3). Execution: [#1101](https://github.com/moritzbrantner/asset-tooling/issues/1101). **Builds on** Decisions 5.1.6 and 5.1.8.
+
+Procgen Studio composes Blender Geometry Nodes groups as graph nodes ([procgen-studio#7](https://github.com/moritzbrantner/procgen-studio/issues/7)). The groups come only from a **reviewed node-group library** versioned in asset-tooling. Authors do not run arbitrary local `.blend` files through this path, so every run replays from a pinned library, the declared Blender version and its receipt. Asset-tooling lists each group's exposed interface and runs one group per step. Studio owns the palette, ports, inspector, viewer and run controls.
+
+Geometry crosses between steps as GLB for meshes, including UVs, materials, instances and named attributes. **Curves and point clouds are part of the first delivery**, carried in a sidecar alongside the GLB rather than dropped or meshed. The first library includes the starter groups for Studio's Geometry project: scatter on a surface, curve to mesh and a boolean cut.
+
+#### Decision 5.1.i1121 — One seed function, owned by asset-tooling, decides every procedural number
+
+**Approved by owner:** 2026-12-13 (live session): "We shouldn't create new random values at all, use seeds." Execution: [#1121](https://github.com/moritzbrantner/asset-tooling/issues/1121). **Builds on** Decision 5.1.i1101.
+
+A procedural step takes every number it needs from one documented function of a seed, never from a tool's own random generator. `seeded(seed, slot, index)` is Bob Jenkins' lookup3 hash as Blender's `Hash Value` node computes it for integers, `hash(value, seed) = lookup3(lookup3(value), seed)`: `seeded = hash(index, hash(slot, seed))`, whose low 24 bits divided by 2^24 give a number in [0, 1) that float32 holds exactly. Geometry Nodes groups compute it with the library's Seeded Value group and use no `Random Value` node. The same function exists in TypeScript and Python, so a seed means the same numbers in Blender, Procgen Studio, three.js and tests. Noise textures stay Blender's, offset by seeded values.
+
+A kit moved from numpy to Geometry Nodes is re-rolled once, because numpy's generator gives the same seed other numbers; after that its seeds keep their shapes. Porting Blender's noise to another runtime waits until a runtime has to draw the same shapes.
+
+#### Decision 5.1.i1122 — The Geometry Nodes library is families of groups built from shared building blocks
+
+**Approved by owner:** 2026-12-13 (live session): "find better ways to handle groups". Execution: [#1122](https://github.com/moritzbrantner/asset-tooling/issues/1122). **Refines** Decision 5.1.i1101.
+
+The reviewed library stays Python that builds real node trees, but it is split by family: `adapters/blender/geometry_nodes/core.py` holds the tree-building helpers and the **building blocks** (Seeded Value, Smoothstep, Ridged Noise, Fractured Stones and more as families need them), and each family (starter groups, rocks, later ground cover and trees) has its own module. A family group is made from building blocks as nested node groups, so the expanded tree stays inspectable in Blender and a fix to a block reaches every family.
+
+Each group's identity is the digest of its own family module and `core.py`. Runs and their cache keys use it, so editing one family leaves the others' cached runs valid. The listing keeps a library digest over every module and adds, per group, its family, its role (a `group` for the palette or a `block`) and its digest. Studio may hide blocks from the palette.
+
+#### Decision 5.1.i1123 — Geometry Nodes make geometry; operations do everything else, and both are graph nodes
+
+**Approved by owner:** 2026-12-13 (live session): "overthink why some steps don't suit nodes … or we should think about making our own tools that have these steps as nodes." Execution: [#1123](https://github.com/moritzbrantner/asset-tooling/issues/1123), slice 2 of [#1041](https://github.com/moritzbrantner/asset-tooling/issues/1041). **Builds on** Decisions 5.1.6 and 5.1.i1101.
+
+Procedural shape, masks, scatter, UV unwrap and packing, and collision hulls belong in library groups. Steps that make images or files, or that Blender offers no node for, are **registered asset-tooling operations** with parameter schemas and typed inputs and outputs: decimation for levels of detail, high-to-low and texture bakes, impostors, silhouette checks, finishing, the stone grade, atlas packing and KTX2. Both cross steps as the same GLB and sidecar interchange, so Procgen Studio and workflow-editor show groups and operations alike as nodes of one graph. asset-tooling supplies the steps and does not build a graph engine.
+
+Levels of detail of sculpted shapes keep coming from decimating the full sculpt. Measured on limestone block-1 at 2,115 triangles, the same group evaluated on a coarse grid loses the strata that decimation keeps. Levels generated from parameters suit structures such as TreeGen's trees.
+
 ## 6. Shared source acquisition
 
 ### 6.1. Sources without a stable download URL

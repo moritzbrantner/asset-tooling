@@ -74,6 +74,22 @@ test("a variant builds within its budgets, its chain meets the kit policy, every
     const build = await buildOutpostHouse(root, { variant: "hall-house", key: "outpost.house.hall-house" });
     assert.equal(build.totals.reused, 0);
     const descriptor = JSON.parse((await resolveAssetObject(root, build.outputs.descriptor!)).toString("utf8"));
+    const model = Bun.spawnSync([process.execPath, "scripts/build-outpost-house.ts", "model", "--out", root], {
+      cwd: path.join(import.meta.dir, "../../.."),
+      stdin: Buffer.from(JSON.stringify({ variant: "hall-house" })), stdout: "pipe", stderr: "pipe",
+    });
+    assert.equal(model.exitCode, 0, model.stderr.toString());
+    const preview = JSON.parse(model.stdout.toString());
+    assert.deepEqual(preview.executed, []);
+    assert.ok(preview.reused.includes("assembly.lod0"));
+    assert.equal(preview.sha256, build.outputs["assembly.lod0"]!.sha256);
+    assert.equal(preview.byteLength, build.outputs["assembly.lod0"]!.byteLength);
+    assert.deepEqual(await readFile(preview.path), await resolveAssetObject(root, build.outputs["assembly.lod0"]!));
+    assert.deepEqual(preview.plan, JSON.parse((await resolveAssetObject(root, build.outputs.plan!)).toString("utf8")));
+    assert.equal(preview.triangles, descriptor.levels[0].triangles);
+    assert.deepEqual(preview.materials, descriptor.levels[0].materials);
+    assert.equal(preview.blenderVersion, build.record.components.materials!.implementation.blenderVersion);
+    if (preview.producerRevision !== null) assert.match(preview.producerRevision, /^[0-9a-f]{40,64}$/);
     assert.deepEqual(checkLodChain(descriptor.lodChain, { impostor: "required" }), []);
     assert.deepEqual(descriptor.lodChain.levels.map((level: { level: string }) => level.level), [...HOUSE_LEVELS]);
     for (const [name, { value, max }] of Object.entries(descriptor.budgets as Record<string, { value: number; max: number }>)) assert.ok(value <= max, `${name} ${value} <= ${max}`);

@@ -22,7 +22,7 @@ import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
 import { bakeLodLevels, LOD_BAKE_RECIPE, LOD_BAKE_REVIEW_ENV, LOD_BAKE_RULE, storeLodBaked, writeLodBakeReview, type LodBakeJob } from "../src/lod-bake.js";
-import { kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec } from "../src/surface-detail.ts";
+import { kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec, type VertexMaskRule } from "../src/surface-detail.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const LOD_VARIANTS = ["lod1", "lod2"] as const;
@@ -111,6 +111,37 @@ export async function withLightingAttributes(document: Document) {
 }
 
 const fileOf = (repoPath: string) => path.posix.basename(repoPath);
+
+/** The recipe that reads the CC0 scans (#1139, docs/rock-scans.md), a declared input `scan` of the kits that use them. */
+export const ROCK_SCAN_RECIPE = "adapters/blender/rock_scan.py";
+/**
+ * Moss on natural rock (#1139, worldgen#212), for the rock kits' `surfaceDetail`: clumps on the open faces render-engine's
+ * `facing` already keeps to the tops, more of it in the creases between beds and stones and in the damp band at the foot.
+ */
+export const ROCK_MOSS_MASK: VertexMaskRule = {
+  clumpMetres: .6, clumpThreshold: .5, clusterMetres: 2.4,
+  open: .55, edge: .45, ground: .5, reach: 1, groundShare: .2, shortHeight: .3, tallHeight: 2,
+};
+/**
+ * The catalog sources of Poly Haven scans by input name (`scan:<id>:<file>`, rock_scan.py's `scan_inputs`): the glTF,
+ * its buffer, and the 1K colour, OpenGL normal and occlusion-roughness-metal maps (`rough` for a scan that ships a plain
+ * roughness map instead).
+ */
+export function scanSources(scans: Readonly<Record<string, "arm" | "rough">>): Record<string, string> {
+  return Object.fromEntries(Object.entries(scans).flatMap(([scan, third]) => {
+    const id = `poly-haven.${scan.replaceAll("_", "-")}`;
+    return [
+      [`scan:${scan}:gltf`, `${id}-model-1k-gltf`], [`scan:${scan}:bin`, `${id}-model-bin`], [`scan:${scan}:diff`, `${id}-diff-1k-jpg`],
+      [`scan:${scan}:normal`, `${id}-nor-gl-1k-jpg`], [`scan:${scan}:${third}`, `${id}-${third}-1k-jpg`],
+    ];
+  }));
+}
+/** The workspace file of a catalog input: `<name>.jpg` for a map, `scan-<id>-<file>.<ext>` for a scan's files (workspaces are flat). */
+export function sourceFile(name: string, sourceId: string) {
+  const scan = /^scan:([a-z0-9_]+):([a-z]+)$/.exec(name);
+  if (!scan) return `${name}.jpg`;
+  return `scan-${scan[1]}-${scan[2]}.${sourceId.split("-").at(-1)}`;
+}
 /** Whether a piece takes the kit's measured LOD chain (`lodChain`, limited to `lodChain.parts` when given). */
 const chained = <Part extends string>(kit: BakedRockKit<Part>, part: Part) => !!kit.lodChain && (!kit.lodChain.parts || kit.lodChain.parts.includes(part));
 export const bakedRockKey = (kit: BakedRockKit<string>, part: string) => `${kit.keyPrefix}.${part}`;
@@ -122,7 +153,7 @@ export function createBakedRockSpec<Part extends string>(kit: BakedRockKit<Part>
 }) {
   const inputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput> = { script: { path: fileOf(kit.recipe), sha256: recipeSha256.script! } };
   for (const [name, recipe] of Object.entries(kit.recipeInputs)) inputs[name] = { path: fileOf(recipe), sha256: recipeSha256[name]! };
-  for (const name of Object.keys(kit.sources)) inputs[name] = { path: `${name}.jpg`, sha256: inputSha256[name]! };
+  for (const [name, sourceId] of Object.entries(kit.sources)) inputs[name] = { path: sourceFile(name, sourceId), sha256: inputSha256[name]! };
   return blenderScriptSpec({ assetId: bakedRockKey(kit, part), inputs, blenderVersion, arguments: { schemaVersion: 1, part }, output: "rock.glb" });
 }
 
@@ -165,7 +196,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   for (const [name, sourceId] of Object.entries(kit.sources)) {
     const asset = (await importAssetCatalogStorageSource({ catalog, storage, sourceId, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
     const bytes = new Uint8Array(await resolveAssetObject(root, asset));
-    files[`${name}.jpg`] = bytes;
+    files[sourceFile(name, sourceId)] = bytes;
     inputSha256[name] = sha256Bytes(bytes);
     inputAssets[name] = asset;
   }
@@ -267,7 +298,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
         if (lodBake.source !== "sculpt") return [{ ...job, high: own[0]!.asset }];
         const inputs: Record<string, BlenderSpecInput> = Object.fromEntries([
           ...Object.entries(kit.recipeInputs).map(([name, recipe]) => [name, { path: fileOf(recipe), sha256: recipeSha256[name]! }]),
-          ...Object.keys(kit.sources).map((name) => [name, { path: `${name}.jpg`, sha256: inputSha256[name]! }]),
+          ...Object.entries(kit.sources).map(([name, sourceId]) => [name, { path: sourceFile(name, sourceId), sha256: inputSha256[name]! }]),
         ]);
         return [{ ...job, recipe: { script: fileOf(kit.recipe), files, inputs, arguments: (settings) => ({ schemaVersion: 1, part: "bake", piece: part, ...settings }) } }];
       });
@@ -370,7 +401,14 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   const lineage = {
     recipe: { script: kit.recipe, sha256: source.sha256, ...recipeLineage, lod: kit.ownLevels ? { script: kit.recipe, sha256: source.sha256 } : { script: "adapters/blender/nature_lod.py", sha256: lodSource.sha256 }, blenderVersion: source.blenderVersion },
     ...(baked ? { lodBake: baked.recipe } : {}),
-    sources: Object.fromEntries(Object.entries(kit.sources).map(([name, sourceId]) => [name, { sourceId, license: "CC0-1.0", asset: inputAssets[name] }])),
+    sources: Object.fromEntries(Object.entries(kit.sources).map(([name, sourceId]) => {
+      const catalogued = catalog.getSource(sourceId)!;
+      return [name, { sourceId, license: catalogued.license.spdx, asset: inputAssets[name] }];
+    })),
+    // Which scans and scan members each piece is built from (#1139).
+    ...(pieces.some((piece) => piece.observations.scans) ? {
+      scans: Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [piece.part, piece.observations.scans ?? []])),
+    } : {}),
   };
   if (!bundle) return { descriptor, delivered: delivered.slice(0, pieces.length), pieces, lineage };
   const selections = pieces.map((piece, index) => ({ key: bakedRockKey(kit, piece.part), variant: piece.variant, ...(index === 0 ? { attachments: [{ name: kit.descriptorAttachment }] } : {}) }));
@@ -383,7 +421,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   return {
     ...packed, descriptor,
     documents: Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [piece.part, piece.document])) as Record<Part, Document>,
-    lineage: { recipe: lineage.recipe, ...(baked ? { lodBake: baked.recipe } : {}), release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}), sources: lineage.sources },
+    lineage: { recipe: lineage.recipe, ...(baked ? { lodBake: baked.recipe } : {}), release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}), sources: lineage.sources, ...(lineage.scans ? { scans: lineage.scans } : {}) },
   };
 }
 
@@ -441,9 +479,16 @@ async function layerRockSurface<Part extends string>(kit: BakedRockKit<Part>, { 
 }) {
   const surface = kit.surface!;
   const recipe = await readBlenderRecipeSource(fileOf(surface.recipe));
-  const surfaceFiles: Record<string, Uint8Array> = { ...recipeFiles, [fileOf(surface.recipe)]: recipe.bytes };
+  // A scanned piece's game mesh is cut from its scans, so the surface runs take them too.
+  const scanInputs: Record<string, BlenderSpecInput> = Object.fromEntries(Object.entries(kit.sources).filter(([name]) => name.startsWith("scan:"))
+    .map(([name, sourceId]) => [name, { path: sourceFile(name, sourceId), sha256: sha256Bytes(files[sourceFile(name, sourceId)]!) }]));
+  const surfaceFiles: Record<string, Uint8Array> = {
+    ...recipeFiles, [fileOf(surface.recipe)]: recipe.bytes, ...Object.fromEntries(Object.values(scanInputs).map((input) => [input.path, files[input.path]!])),
+  };
   const script: BlenderSpecInput = { path: fileOf(surface.recipe), sha256: recipe.sha256 };
-  const recipeInputs: Record<string, BlenderSpecInput> = Object.fromEntries(Object.entries(kit.recipeInputs).map(([name, file]) => [name, { path: fileOf(file), sha256: recipeSha256[name]! }]));
+  const recipeInputs: Record<string, BlenderSpecInput> = {
+    ...Object.fromEntries(Object.entries(kit.recipeInputs).map(([name, file]) => [name, { path: fileOf(file), sha256: recipeSha256[name]! }])), ...scanInputs,
+  };
   const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
   const stored: AssetRef[] = [];
   let farthest = 0;

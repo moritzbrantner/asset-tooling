@@ -38,6 +38,8 @@ comes from a SHA-256 of fixed keys (the kit's ``rnd``).
 work in a live Blender session after ``use_kit(namespace)``; ``generate`` is the script-backend entry point.
 """
 import math
+import json
+import struct
 
 import bmesh
 import bpy
@@ -89,7 +91,13 @@ EXTRA_MATERIALS = {
     "dye": ((0.5, 0.2, 0.16), 0.0, 0.92, None),
     "sacking": ((0.6, 0.52, 0.38), 0.0, 1.0, None),
     "soil": ((0.2, 0.15, 0.11), 0.0, 1.0, None),
+    "soil-clod": ((0.24, 0.18, 0.12), 0.0, 1.0, None),
     "leaf": ((0.24, 0.33, 0.16), 0.0, 0.85, None),
+    "crop-outer": ((0.19, 0.34, 0.27), 0.0, 0.88, None),
+    "crop-leaf": ((0.26, 0.41, 0.31), 0.0, 0.88, None),
+    "crop-heart": ((0.40, 0.51, 0.34), 0.0, 0.88, None),
+    "crop-vein": ((0.45, 0.52, 0.30), 0.0, 0.92, None),
+    "carrot-leaf": ((0.22, 0.38, 0.12), 0.0, 0.9, None),
     "endgrain": ((0.66, 0.53, 0.38), 0.0, 0.95, None),
     "horn": ((0.86, 0.66, 0.36), 0.0, 0.4, None),
     "straw": ((0.8, 0.67, 0.37), 0.0, 0.95, None),
@@ -104,6 +112,7 @@ EXTRA_MATERIALS = {
 EMISSIVE = {"ember": (1.0, 0.36, 0.08)}
 
 K = {}
+CROP_SEED = 1402
 
 
 def use_kit(namespace):
@@ -602,58 +611,440 @@ def build_footbridge(part, col, root):
 
 # ---------------------------------------------------------------- furniture (cottage interiors)
 
+def timber_sections(b, sections, key):
+    """Join square timber sections with independently shaped shoulders and feet."""
+    verts = [(x + dx * width, y, z + dz * depth)
+             for y, x, z, width, depth in sections
+             for dx, dz in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+    faces = [[3, 2, 1, 0], list(range(len(verts) - 4, len(verts)))]
+    for start in range(0, len(verts) - 4, 4):
+        for corner in range(4):
+            i, j = start + corner, start + (corner + 1) % 4
+            faces.append([i, j, j + 4, i + 4])
+    made = b.faces(verts, faces, "timber", key, grain=(0, 1, 0))
+    bmesh.ops.recalc_face_normals(b.bm, faces=made)
+
+
+def carved_flower(b, y, z, radius, key):
+    """A four-petal relief, with each petal rising from the face of the panel."""
+    for i in range(4):
+        angle = math.tau * i / 4
+        outline = [(0, 0), (0.46, -0.22), (0.78, -0.19), (1, 0), (0.78, 0.19), (0.46, 0.22)]
+        petal = [(radius * (u * math.cos(angle) - v * math.sin(angle)),
+                  y + radius * (u * math.sin(angle) + v * math.cos(angle)), z - 0.002)
+                 for u, v in outline]
+        petal.append((radius * 0.59 * math.cos(angle), y + radius * 0.59 * math.sin(angle), z + 0.006))
+        faces = [[i, (i + 1) % 6, 6] for i in range(6)] + [[5, 4, 3, 2, 1, 0]]
+        made = b.faces(petal, faces, "timber", f"{key}/petal{i}", grain=(0, 1, 0))
+        bmesh.ops.recalc_face_normals(b.bm, faces=made)
+    rod(b, (0, y, z - 0.007), (0, y, z + 0.008), 0.19 * radius, 8, "timber", f"{key}/center")
+
+
+def bed_cover(b):
+    """A woven cover with a turned head edge and a folded right-hand drop."""
+    columns = (-0.46, -0.27, 0.02, 0.28, 0.427, 0.487)
+    rows = (  # Z, then heights across the mattress and down its right side
+        (-0.51, (0.454, 0.458, 0.457, 0.455, 0.446, 0.39)),
+        (-0.45, (0.471, 0.48, 0.478, 0.48, 0.467, 0.375)),
+        (-0.37, (0.461, 0.471, 0.467, 0.471, 0.46, 0.341)),
+        (0.12, (0.457, 0.465, 0.465, 0.469, 0.449, 0.354)),
+        (0.66, (0.461, 0.471, 0.468, 0.467, 0.454, 0.323)),
+        (0.93, (0.431, 0.454, 0.448, 0.455, 0.431, 0.341)),
+    )
+    stride = len(columns)
+    verts = [(x, y, z) for z, heights in rows for x, y in zip(columns, heights)]
+    upper_count = len(verts)
+    verts += [(x, y - 0.008, z) for x, y, z in verts]
+    top = [[i, i + stride, i + stride + 1, i + 1]
+           for row in range(len(rows) - 1) for i in range(row * stride, (row + 1) * stride - 1)]
+    perimeter = (list(range(stride)) + list(range(2 * stride - 1, upper_count, stride))
+                 + list(range(upper_count - 2, upper_count - stride - 1, -1))
+                 + list(range(upper_count - 2 * stride, 0, -stride)))
+    seams = [[i, j, j + upper_count, i + upper_count]
+             for i, j in zip(perimeter, perimeter[1:] + perimeter[:1])]
+    underside = [[i + upper_count for i in reversed(quad)] for quad in top]
+    cloth = b.faces(verts, top + underside + seams, "dye", "bed/woven-cover", grain=(0, 0, 1))
+    for face in cloth[:stride - 1]:
+        face.material_index = b.slot("canvas")
+    bmesh.ops.recalc_face_normals(b.bm, faces=cloth)
+
+
 def build_bed(part, col, root):
-    """A 1.0 x 2.0 m plank bed along Z, headboard at -Z: a straw mattress 0.48 m up under a dyed blanket."""
+    """A framed plank bed with an arched headboard, straw mattress and folded woven cover."""
     b = K["Builder"](f"settlement.{part}.mesh")
-    hw, hl, rail = 0.5, 1.0, 0.3
-    for x in (-hw, hw - 0.07):
-        for z, top in ((-hl, 0.95), (hl - 0.07, 0.55)):
-            b.block((x, 0, z), (x + 0.07, top, z + 0.07), "timber", 0.008, f"bed/post{x}{z}", grain=(0, 1, 0))
-    b.block((-hw + 0.07, 0.5, -hl + 0.01), (hw - 0.07, 0.9, -hl + 0.05), "wood", 0.008, "bed/headboard", grain=(1, 0, 0))
-    b.block((-hw + 0.07, 0.24, hl - 0.06), (hw - 0.07, 0.5, hl - 0.02), "wood", 0.008, "bed/footboard", grain=(1, 0, 0))
+    hw, hl = 0.5, 1.0
+    for side in (-1, 1):
+        for end, top in ((-1, 0.95), (1, 0.55)):
+            x, z = 0.46 * side, 0.96 * end
+            timber_sections(b, [(0, x, z, 0.028, 0.028), (0.25, x, z, 0.04, 0.04),
+                                (top - 0.052, x, z, 0.037, 0.037), (top, x, z, 0.021, 0.021)],
+                            f"bed/post{side}/{end}")
+    crest = [(-0.43, 0.5), (0.43, 0.5), (0.43, 0.75), (0.32, 0.79), (0.22, 0.86),
+             (0.1, 0.91), (0.0, 0.93), (-0.1, 0.91), (-0.22, 0.86), (-0.32, 0.79), (-0.43, 0.75)]
+    b.prism(crest, -0.985, -0.964, "timber", "bed/crest", grain=(1, 0, 0))
+    panel = [(-0.363, 0.556), (0.363, 0.556), (0.363, 0.735), (0.23, 0.785),
+             (0.11, 0.857), (0.0, 0.875), (-0.11, 0.857), (-0.23, 0.785), (-0.363, 0.735)]
+    b.prism(panel, -0.968, -0.94, "wood", "bed/raised-panel", grain=(0, 1, 0))
+    carved_flower(b, 0.729, -0.94, 0.083, "bed/crest-carving")
+    foot = [(-0.43, 0.235), (0.43, 0.235), (0.43, 0.455), (0.24, 0.438),
+            (0.0, 0.47), (-0.24, 0.438), (-0.43, 0.455)]
+    b.prism(foot, 0.943, 0.977, "wood", "bed/footboard", grain=(1, 0, 0))
     for x in (-hw, hw - 0.05):
-        b.box((x, 0.18, -hl + 0.07), (x + 0.05, rail, hl - 0.07), "wood", f"bed/rail{x}", grain=(0, 0, 1))
-    b.box((-hw + 0.05, 0.24, -hl + 0.07), (hw - 0.05, 0.28, hl - 0.07), "wood", "bed/slats", grain=(1, 0, 0))
-    b.block((-hw + 0.06, 0.28, -hl + 0.08), (hw - 0.06, 0.44, hl - 0.08), "sacking", 0.04, "bed/mattress")
-    b.block((-hw + 0.04, 0.42, -hl + 0.5), (hw - 0.04, 0.48, hl - 0.06), "dye", 0.03, "bed/blanket")
-    b.block((-hw + 0.14, 0.44, -hl + 0.1), (hw - 0.14, 0.54, -hl + 0.42), "canvas", 0.04, "bed/pillow")
+        b.block((x, 0.18, -0.947), (x + 0.05, 0.3, 0.947), "wood", 0.008, f"bed/rail{x}", grain=(0, 0, 1))
+    b.box((-0.45, 0.24, -0.93), (0.45, 0.28, 0.93), "wood", "bed/slat-base", grain=(1, 0, 0))
+    b.block((-0.44, 0.28, -0.92), (0.44, 0.442, 0.92), "sacking", 0.04, "bed/mattress")
+    b.block((-0.333, 0.434, -0.858), (0.337, 0.548, -0.59), "canvas", 0.047, "bed/pillow")
+    bed_cover(b)
     b.finish(col, root)
     return {"sleep": {"height": 0.48, "head": [0.0, 0.48, -0.75]},
             "collisionProxies": [proxy("bed", (-hw, 0, -hl), (hw, 0.55, hl)), proxy("headboard", (-hw, 0, -hl), (hw, 0.95, -hl + 0.07))]}
 
 
 def build_table(part, col, root):
-    """A 1.4 x 0.8 m trestle table, its top 0.76 m up, with a jug and two bowls."""
+    """A pegged trestle table with a jointed plank top and earthenware place settings."""
     b = K["Builder"](f"settlement.{part}.mesh")
     hw, hd, top = 0.7, 0.4, 0.76
-    b.block((-hw, top - 0.05, -hd), (hw, top, hd), "wood", 0.01, "table/top", grain=(1, 0, 0))
-    for x in (-hw + 0.12, hw - 0.18):
-        b.box((x, 0.05, -0.04), (x + 0.06, top - 0.05, 0.04), "timber", f"table/leg{x}", grain=(0, 1, 0))
-        b.block((x - 0.03, 0, -hd + 0.06), (x + 0.09, 0.06, hd - 0.06), "timber", 0.01, f"table/foot{x}", grain=(0, 0, 1))
-        b.box((x - 0.02, top - 0.11, -hd + 0.06), (x + 0.08, top - 0.05, hd - 0.06), "timber", f"table/bearer{x}", grain=(0, 0, 1))
-    b.box((-hw + 0.18, 0.2, -0.03), (hw - 0.18, 0.27, 0.03), "timber", "table/stretcher", grain=(1, 0, 0))
-    placed(b, Matrix.Translation(Vector((0.35, top, -0.1))), lambda: lathe(
-        b, [(0, 0.06), (0.12, 0.08), (0.2, 0.05), (0.24, 0.035), (0.25, 0)], 10, "endgrain", "table/jug"))
-    for x, z in ((-0.3, 0.12), (0.0, -0.15)):
-        placed(b, Matrix.Translation(Vector((x, top, z))), lambda: lathe(
-            b, [(0, 0.04), (0.04, 0.08), (0.05, 0.085), (0.05, 0)], 10, "wood", f"table/bowl{x}"))
+    for i, (z0, z1) in enumerate(zip((-hd, -0.195, 0.007, 0.207), (-0.197, 0.005, 0.205, hd))):
+        b.block((-hw, 0.704, z0), (hw, top, z1), "wood", 0.006, f"table/plank{i}", grain=(1, 0, 0))
+    shoe = [(-0.334, 0), (-0.24, 0), (-0.185, 0.024), (0.185, 0.024),
+            (0.24, 0), (0.334, 0), (0.341, 0.027), (0.288, 0.075), (0.194, 0.096),
+            (0.097, 0.123), (-0.097, 0.123), (-0.194, 0.096), (-0.288, 0.075), (-0.341, 0.027)]
+    for x in (-0.51, 0.51):
+        placed(b, Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Y"),
+               lambda: b.prism(shoe, -0.064, 0.064, "timber", f"table/shoe{x}", grain=(1, 0, 0)))
+        timber_sections(b, [(0.088, x, 0, 0.052, 0.081), (0.155, x, 0, 0.062, 0.09),
+                            (0.199, x, 0, 0.049, 0.057), (0.465, x, 0, 0.045, 0.054),
+                            (0.527, x, 0, 0.057, 0.083), (0.704, x, 0, 0.052, 0.083)], f"table/upright{x}")
+        b.block((x - 0.061, 0.648, -0.352), (x + 0.061, 0.712, 0.352),
+                "timber", 0.013, f"table/bearer{x}", grain=(0, 0, 1))
+        for side in (-1, 1):
+            placed(b, Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.pi / 2, 4, "Y"),
+                   lambda: b.beam((side * 0.032, 0.486), (side * 0.287, 0.676), 0.053,
+                                  -0.045, 0.045, "timber", f"table/knee{x}/{side}"))
+            b.block((x + side * 0.104 - 0.008, 0.246, -0.026), (x + side * 0.104 + 0.008, 0.334, 0.026),
+                    "endgrain", 0.004, f"table/wedge{x}/{side}")
+    b.block((-0.65, 0.257, -0.036), (0.65, 0.32, 0.036), "timber", 0.008, "table/stretcher", grain=(1, 0, 0))
+    placed(b, Matrix.Translation((0.35, top, -0.1)), lambda: lathe(
+        b, [(0, 0.048), (0.012, 0.063), (0.073, 0.083), (0.121, 0.082), (0.171, 0.066),
+            (0.205, 0.038), (0.238, 0.038), (0.25, 0.045), (0.25, 0.033), (0.223, 0.028), (0.03, 0)],
+        14, "clay", "table/jug"))
+    placed(b, Matrix.Translation((0.401, top + 0.147, -0.1)), lambda: ring(
+        b, 0.041, 0.055, -0.01, 0.01, 10, "clay", "table/jug-handle"))
+    for x, z, mat in ((-0.31, 0.114, "endgrain"), (-0.047, -0.158, "clay")):
+        placed(b, Matrix.Translation((x, top, z)), lambda: lathe(
+            b, [(0, 0.036), (0.008, 0.05), (0.042, 0.082), (0.05, 0.084), (0.047, 0.076),
+                (0.018, 0.047), (0.013, 0)], 12, mat, f"table/bowl{x}"))
     b.finish(col, root)
     return {"top": {"height": top, "width": 2 * hw, "depth": 2 * hd},
             "collisionProxies": [proxy("table", (-hw, 0, -hd), (hw, top, hd))]}
 
 
+# Normalized by the settlement-props kit CLI. Keep this boundary check for direct recipe use.
+FURNITURE_LIMITS = {
+    "table": {"length": (1.0, 2.6), "width": (0.60, 1.2), "height": (0.68, 0.88), "plankCount": (3, 8)},
+    "bench": {"length": (0.9, 2.4), "width": (0.30, 0.58), "height": (0.41, 0.59), "plankCount": (2, 5)},
+    "stool": {"length": (0.38, 0.75), "width": (0.32, 0.65), "height": (0.38, 0.69), "plankCount": (2, 4)},
+}
+FURNITURE_SHARED_LIMITS = {
+    "seed": (0, 0xffffffff), "plankThickness": (0.025, 0.085), "beamThickness": (0.045, 0.12),
+    "taper": (0.55, 1), "splay": (0, 0.10),
+}
+
+
+def validate_furniture(prop, furniture):
+    if prop not in FURNITURE_LIMITS:
+        raise ValueError("furniture is supported only for table, bench, and stool")
+    limits = {**FURNITURE_LIMITS[prop], **FURNITURE_SHARED_LIMITS}
+    if not isinstance(furniture, dict) or set(furniture) != set(limits) | {"runner"}:
+        raise ValueError(f"furniture requires exactly {', '.join(limits)}, and runner")
+    for field, (low, high) in limits.items():
+        value = furniture[field]
+        types = (int,) if field in ("seed", "plankCount") else (int, float)
+        if type(value) not in types or not low <= value <= high:
+            raise ValueError(f"furniture.{field} must be in [{low}, {high}]")
+    if type(furniture["runner"]) is not bool or (furniture["runner"] and prop != "table"):
+        raise ValueError("furniture.runner must be a boolean and can be true only for tables")
+
+
+def furniture_runner_material():
+    """Bake a plain-weave tile with a dyed field, flax borders and fine selvedge stripes."""
+    name = "furniture-runner-weave"
+    K["MATERIALS"].setdefault(name, ((1, 1, 1), 0.0, 0.94, None))
+    mat = K["material"](name)
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    if any(node.type == "TEX_IMAGE" for node in nodes):
+        return
+    np = K["np"]
+    size = 256
+    v, u = np.indices((size, size)) / size
+    warp, weft = u * 80, v * 64
+    crossing = (warp.astype(int) + weft.astype(int)) % 2 == 0
+    warp_crown = np.sin(math.pi * (warp % 1))
+    weft_crown = np.sin(math.pi * (weft % 1))
+    relief = np.where(crossing, warp_crown, weft_crown) * 0.8 + np.minimum(warp_crown, weft_crown) * 0.2
+    border = np.minimum(u, 1 - u)
+    palette = np.full((size, size, 3), (0.46, 0.20, 0.15))
+    palette[border < 0.13] = (0.74, 0.62, 0.44)
+    palette[(border < 0.024) | ((0.065 < border) & (border < 0.087))] = (0.30, 0.16, 0.12)
+    shade = (0.82 + 0.18 * relief) * (0.94 + 0.12 * K["fbm"](size, 4, 3, 2413))
+    albedo = K["make_image"](name + "-color", palette * shade[..., None], True)
+    normals = K["make_image"](name + "-normal", K["normal_map"](relief, 0.16), False)
+    bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+    diffuse = nodes.new("ShaderNodeTexImage")
+    diffuse.image = albedo
+    links.new(diffuse.outputs["Color"], bsdf.inputs["Base Color"])
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = normals
+    normal = nodes.new("ShaderNodeNormalMap")
+    links.new(texture.outputs["Color"], normal.inputs["Color"])
+    links.new(normal.outputs["Normal"], bsdf.inputs["Normal"])
+    mat.use_backface_culling = False
+
+
+def runner_drape_modifier(obj, drop, phase):
+    """Deform the UV-mapped rest strip with a live hem drop and seeded folds."""
+    graph = bpy.data.node_groups.new("Cottage Table Runner Drape", "GeometryNodeTree")
+    graph.interface.new_socket(name="Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    graph.interface.new_socket(name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+
+    def control(name, value, low, high, description):
+        socket = graph.interface.new_socket(name=name, in_out="INPUT", socket_type="NodeSocketFloat")
+        socket.default_value, socket.min_value, socket.max_value = value, low, high
+        socket.description = description
+
+    control("Drop (m)", drop, 0.02, 0.28, "Height of the hanging ends below the tabletop")
+    control("Fold amplitude", 1, 0, 2, "Strength of the folds in the hanging cloth")
+    control("Fold phase", phase, 0, math.tau, "Phase of the ripples in the hanging cloth")
+
+    # Lay the graph out from inputs to output, with a separate row for each node in a column.
+    rows = {}
+
+    def node(kind, label, column):
+        created = graph.nodes.new(kind)
+        created.label = label
+        created.location = (column * 205, -rows.get(column, 0) * 195)
+        rows[column] = rows.get(column, 0) + 1
+        return created
+
+    def math_output(operation, label, column, *values):
+        oper = node("ShaderNodeMath", label, column)
+        oper.operation = operation
+        for socket, value in zip(oper.inputs, values):
+            if isinstance(value, (int, float)):
+                socket.default_value = value
+            else:
+                graph.links.new(value, socket)
+        return oper.outputs[0]
+
+    def field(name, label):
+        attribute = node("GeometryNodeInputNamedAttribute", label, 0)
+        attribute.data_type = "FLOAT"
+        attribute.inputs["Name"].default_value = "runner_" + name
+        return attribute.outputs["Attribute"]
+
+    controls = node("NodeGroupInput", "Runner controls", 0).outputs
+    u = field("across", "Across the cloth")
+    side = field("side", "Hanging edge direction")
+    fall = field("fall", "Hem drop profile")
+    envelope = field("fold", "Fold profile")
+
+    signed_phase = math_output("MULTIPLY", "Mirror the phase across the top", 1, side, controls["Fold phase"])
+    coarse_angle = math_output("MULTIPLY_ADD", "Coarse ripple angle", 2, u, math.tau * 2.5, signed_phase)
+    fine_angle = math_output("MULTIPLY_ADD", "Fine ripple angle", 2, u, math.tau * 4, controls["Fold phase"])
+    coarse = math_output("SINE", "Coarse ripple", 3, coarse_angle)
+    fine = math_output("SINE", "Fine ripple", 3, fine_angle)
+    strength = math_output("MULTIPLY", "Fade folds near the table edge", 3, envelope, controls["Fold amplitude"])
+    descent = math_output("MULTIPLY", "Drop below the tabletop", 5, fall, controls["Drop (m)"])
+    along = math_output("MULTIPLY", "Along the tabletop", 4, fine, 0.009)
+    # Blender Y points opposite the tabletop width axis used by the recipe.
+    outward_fine = math_output("MULTIPLY", "Fine outward ripple", 4, fine, -0.004)
+    outward = math_output("MULTIPLY_ADD", "Outward folds", 5, coarse, -0.012, outward_fine)
+    outward = math_output("MULTIPLY", "Outward in Blender Y", 6, outward, side)
+    vertical_fine = math_output("MULTIPLY", "Fine vertical ripple", 4, fine, 0.005)
+    vertical = math_output("MULTIPLY_ADD", "Vertical folds", 5, coarse, 0.009, vertical_fine)
+
+    offset = node("ShaderNodeCombineXYZ", "Cloth displacement", 9)
+    graph.links.new(math_output("MULTIPLY", "Along the tabletop", 7, along, strength), offset.inputs["X"])
+    graph.links.new(math_output("MULTIPLY", "Across the tabletop", 7, outward, strength), offset.inputs["Y"])
+    rise = math_output("MULTIPLY", "Vertical fold displacement", 7, vertical, strength)
+    graph.links.new(math_output("SUBTRACT", "Folds and hem drop", 8, rise, descent), offset.inputs["Z"])
+    deform = node("GeometryNodeSetPosition", "Drape the cloth", 10)
+    graph.links.new(controls["Geometry"], deform.inputs["Geometry"])
+    graph.links.new(offset.outputs["Vector"], deform.inputs["Offset"])
+    output = node("NodeGroupOutput", "Draped runner", 11)
+    graph.links.new(deform.outputs["Geometry"], output.inputs["Geometry"])
+    modifier = obj.modifiers.new(name="Runner Drape", type="NODES")
+    modifier.node_group = graph
+
+
+def build_furniture_runner(part, col, root, furniture, key):
+    """Make the UV-mapped rest strip and let Geometry Nodes drape its ends."""
+    half_width = furniture["width"] / 2
+    span = min(0.39, furniture["length"] * 0.32)
+    top = furniture["height"]
+    drop = min(0.19, top * 0.24)
+    phase = math.tau * rnd(key, "runner-phase")
+    drift = (rnd(key, "runner-center") - 0.5) * 0.13
+    # Distance past the tabletop, fixed lip descent, fraction of hem drop, and fold envelope.
+    edge = ((-0.027, 0, 0, 0), (-0.008, 0, 0, 0), (0.004, 0.003, 0, 0), (0.012, 0.017, 0, 0.1),
+            (0.018, 0, 0.43, 0.48), (0.021, 0, 0.73, 0.82), (0.027, 0, 1, 1))
+    positive = [(half_width + z, lip, fall, fold) for z, lip, fall, fold in edge]
+    rows = [(-z, lip, fall, fold) for z, lip, fall, fold in reversed(positive)]
+    rows += [(f * half_width, 0, 0, 0) for f in (-0.5, 0, 0.5)] + positive
+    columns = 21
+    verts, uvs, drape = [], [], []
+    distance = 0.0
+    last_z = last_descent = None
+    for z, lip, fall, fold in rows:
+        descent = lip + drop * fall
+        if last_z is not None:
+            distance += math.hypot(z - last_z, descent - last_descent)
+        last_z, last_descent = z, descent
+        direction = math.copysign(1, z)
+        for column in range(columns):
+            u = column / (columns - 1)
+            lift = (0.003 + 0.0015 * math.sin(math.tau * u + z * 3 + phase)) * (1 - fold)
+            x = drift + (u - 0.5) * span * (1 - 0.09 * fold)
+            verts.append((x, top + lift - lip, z))
+            uvs.append((u, distance / 0.24))
+            drape.append((u, direction, fall, fold))
+    faces = [[i, i + columns, i + columns + 1, i + 1]
+             for row in range(len(rows) - 1) for i in range(row * columns, (row + 1) * columns - 1)]
+    furniture_runner_material()
+    runner = K["Builder"](f"settlement.{part}.runner")
+    made = runner.faces(verts, faces, "furniture-runner-weave", key, uvs=uvs)
+    for face in made:
+        face.smooth = True
+    for name, values in zip(("across", "side", "fall", "fold"), zip(*drape)):
+        layer = runner.bm.verts.layers.float.new("runner_" + name)
+        for vertex, value in zip(runner.bm.verts, values):
+            vertex[layer] = value
+    runner_drape_modifier(runner.finish(col, root), drop, phase)
+
+
+def build_furniture(part, col, root, furniture):
+    """Make a plank surface over a pegged frame, with each form's own rail layout."""
+    key = f"furniture/{part}/{furniture['seed']}"
+    b = K["Builder"](f"settlement.{part}.mesh")
+    half_length, half_width = furniture["length"] / 2, furniture["width"] / 2
+    top, plank, beam = furniture["height"], furniture["plankThickness"], furniture["beamThickness"]
+    underside = top - plank
+    count = furniture["plankCount"]
+    pitch = 2 * half_width / count
+    boundaries = [-half_width] + [
+        -half_width + pitch * (i + 0.16 * (rnd(key, "seam", i) - 0.5)) for i in range(1, count)
+    ] + [half_width]
+    gaps = [0] + [0.0016 + 0.002 * rnd(key, "gap", i) for i in range(1, count)] + [0]
+    for i, (z0, z1) in enumerate(zip(boundaries, boundaries[1:])):
+        chamfer = 0.0035 + 0.0045 * rnd(key, "edge", i)
+        b.block((-half_length, underside, z0 + gaps[i] / 2), (half_length, top, z1 - gaps[i + 1] / 2),
+                "wood", chamfer, f"{key}/plank/{i}", grain=(1, 0, 0))
+
+    # Leave an inset around the feet. At narrow widths the available span limits the splay.
+    length_inset = {"table": 0.16, "bench": 0.22, "stool": 0.12}[part]
+    foot_x = half_length * (1 - length_inset) - beam / 2
+    foot_z = half_width * 0.92 - beam / 2
+    splay = furniture["splay"]
+    dx, dz = min(splay * 0.75, foot_x * 0.38), min(splay, foot_z * 0.42)
+    leg_half = beam / 2
+
+    def leg_center(side_x, side_z, y):
+        return side_x * (foot_x - dx * y / underside), side_z * (foot_z - dz * y / underside)
+
+    for side_x in (-1, 1):
+        for side_z in (-1, 1):
+            leg_key = f"{key}/leg/{side_x}/{side_z}"
+            shoulder = 0.72 + 0.08 * rnd(leg_key, "shoulder")
+            sections = []
+            for t, size in ((0, furniture["taper"]), (0.035, furniture["taper"]), (shoulder, 0.94), (1, 1)):
+                x, z = leg_center(side_x, side_z, t * underside)
+                sections.append((t * underside, x, z, leg_half * size, leg_half * size))
+            timber_sections(b, sections, leg_key)
+
+    def rail(axis, side, height, thickness):
+        x, z = leg_center(1, 1, height)
+        half = thickness / 2
+        if axis == "x":
+            lo, hi = (-x, height - half, side * z - half), (x, height + half, side * z + half)
+            grain = (1, 0, 0)
+        else:
+            lo, hi = (side * x - half, height - half, -z), (side * x + half, height + half, z)
+            grain = (0, 0, 1)
+        b.block(lo, hi, "timber", 0.004, f"{key}/rail/{axis}/{side}/{height:.5f}", grain)
+
+    # Every form has two transverse bearers seated directly against the planks.
+    for side in (-1, 1):
+        rail("z", side, underside - beam * 0.33, beam * 0.66)
+    if part == "bench":
+        for side in (-1, 1):
+            rail("z", side, underside * 0.36, beam * 0.48)
+        rail("x", 0, underside * 0.36, beam * 0.46)
+    else:
+        rung_height = underside * 0.33 if part == "stool" else underside - beam * 0.48
+        for side in (-1, 1):
+            rail("x", side, rung_height, beam * 0.61)
+            if part == "stool":
+                rail("z", side, rung_height, beam * 0.52)
+
+    # Visible drawbore pins sit along the ends of the transverse bearer tenons.
+    for side_x in (-1, 1):
+        for side_z in (-1, 1):
+            peg_key = f"{key}/peg/{side_x}/{side_z}"
+            y = underside - beam * (0.30 + 0.17 * rnd(peg_key, "height"))
+            x, z = leg_center(side_x, side_z, y)
+            reach = leg_half + min(0.006, half_length * length_inset / 2)
+            peg_z = z + (rnd(peg_key, "offset") - 0.5) * beam * 0.3
+            rod(b, (x, y, peg_z), (x + side_x * reach, y, peg_z), beam * 0.135, 7, "endgrain", peg_key)
+
+    b.finish(col, root)
+    if furniture["runner"]:
+        build_furniture_runner(part, col, root, furniture, key)
+    surface = {"height": top, "depth": furniture["width"]}
+    if part == "table":
+        info = {"top": {**surface, "width": furniture["length"]}}
+    else:
+        info = {"seat": {**surface, "length": furniture["length"]}}
+    info["collisionProxies"] = [proxy(part, (-half_length, 0, -half_width), (half_length, top, half_width))]
+    return info
+
+
 def build_chair(part, col, root):
-    """A 0.45 m square chair, its seat 0.45 m up and its back towards -Z."""
+    """A splayed oak chair with a carved splat, shaped crest and pegged stretchers."""
     b = K["Builder"](f"settlement.{part}.mesh")
     h, seat = 0.225, 0.45
-    for x in (-h, h - 0.045):
-        for z in (-h, h - 0.045):
-            top = 0.95 if z < 0 else seat - 0.04
-            b.box((x, 0, z), (x + 0.045, top, z + 0.045), "timber", f"chair/leg{x}{z}", grain=(0, 1, 0))
-    b.block((-h, seat - 0.04, -h), (h, seat, h), "wood", 0.008, "chair/seat", grain=(1, 0, 0))
-    for y in (0.62, 0.8):
-        b.box((-h + 0.045, y, -h + 0.005), (h - 0.045, y + 0.08, -h + 0.035), "wood", f"chair/slat{y}", grain=(1, 0, 0))
-    b.box((-h + 0.045, 0.14, -0.02), (h - 0.045, 0.18, 0.02), "timber", "chair/stretcher", grain=(1, 0, 0))
+    for side in (-1, 1):
+        timber_sections(b, [(0, side * 0.198, 0.204, 0.018, 0.018),
+                            (0.064, side * 0.192, 0.198, 0.016, 0.017),
+                            (0.258, side * 0.173, 0.176, 0.018, 0.019),
+                            (0.36, side * 0.171, 0.169, 0.025, 0.025),
+                            (0.416, side * 0.17, 0.169, 0.025, 0.026)], f"chair/front-leg{side}")
+        timber_sections(b, [(0, side * 0.202, -0.207, 0.017, 0.017),
+                            (0.22, side * 0.184, -0.176, 0.019, 0.019),
+                            (0.406, side * 0.171, -0.161, 0.026, 0.025),
+                            (0.56, side * 0.171, -0.175, 0.024, 0.021),
+                            (0.807, side * 0.173, -0.199, 0.022, 0.023),
+                            (0.885, side * 0.17, -0.201, 0.018, 0.022)], f"chair/back-post{side}")
+        b.block((side * 0.171 - 0.019, 0.356, -0.176), (side * 0.171 + 0.019, 0.414, 0.177),
+                "wood", 0.006, f"chair/side-apron{side}", grain=(0, 0, 1))
+        b.block((side * 0.183 - 0.014, 0.169, -0.179), (side * 0.183 + 0.014, 0.205, 0.187),
+                "timber", 0.006, f"chair/side-stretcher{side}", grain=(0, 0, 1))
+    b.block((-0.186, 0.173, -0.014), (0.186, 0.203, 0.014), "timber", 0.005, "chair/cross-stretcher", grain=(1, 0, 0))
+    apron = [(-0.181, 0.358), (-0.108, 0.358), (-0.074, 0.37), (0.074, 0.37),
+             (0.108, 0.358), (0.181, 0.358), (0.181, 0.412), (-0.181, 0.412)]
+    b.prism(apron, 0.146, 0.197, "timber", "chair/front-apron", grain=(1, 0, 0))
+    for x in (-0.164, 0.164):
+        rod(b, (x, 0.386, 0.191), (x, 0.386, 0.199), 0.007, 6, "endgrain", f"chair/apron-peg{x}")
+    b.block((-h, seat - 0.04, -0.195), (h, seat, h), "wood", 0.017, "chair/seat", grain=(1, 0, 0))
+    crest = [(-0.197, 0.815), (-0.119, 0.82), (0.0, 0.847), (0.119, 0.82), (0.197, 0.815),
+             (0.19, 0.879), (0.12, 0.892), (0.052, 0.927), (0, 0.95),
+             (-0.052, 0.927), (-0.12, 0.892), (-0.19, 0.879)]
+    b.prism(crest, -h, -0.176, "timber", "chair/crest", grain=(1, 0, 0))
+    b.block((-0.179, 0.503, -0.192), (0.179, 0.555, -0.154), "wood", 0.006, "chair/lower-back-rail", grain=(1, 0, 0))
+    splat = [(-0.071, 0.541), (0.071, 0.541), (0.044, 0.617), (0.062, 0.676), (0.108, 0.75),
+             (0.104, 0.798), (0.077, 0.865), (-0.077, 0.865), (-0.104, 0.798),
+             (-0.108, 0.75), (-0.062, 0.676), (-0.044, 0.617)]
+    b.prism(splat, -0.186, -0.154, "wood", "chair/splat", grain=(0, 1, 0))
+    carved_flower(b, 0.752, -0.154, 0.047, "chair/splat-carving")
     b.finish(col, root)
     return {"seat": {"height": seat, "length": 2 * h, "depth": 2 * h},
             "collisionProxies": [proxy("chair", (-h, 0, -h), (h, seat, h))]}
@@ -673,27 +1064,149 @@ def build_chest(part, col, root):
     return {"collisionProxies": [proxy("chest", (-hw - 0.01, 0, -hd - 0.012), (hw + 0.01, h + 0.09, hd + 0.012))]}
 
 
+def hearth_stone_uvs(b):
+    """Sample individual stones from the existing bond texture so mortar follows the geometry."""
+    course, length = K["COURSE"]
+    stone = b.slot("stone")
+    for i, face in enumerate(b.bm.faces):
+        if face.material_index != stone:
+            continue
+        uvs = [loop[b.uv].uv for loop in face.loops]
+        u0, v0 = (min(uv[d] for uv in uvs) for d in (0, 1))
+        u1, v1 = (max(uv[d] for uv in uvs) for d in (0, 1))
+        row = int(rnd("hearth/stone/row", i) / course)
+        column = int(rnd("hearth/stone/column", i) / length)
+        u = (column + 0.5 + 0.5 * (row % 2)) * length
+        v = 1 - (row + 0.5) * course  # Blender UVs are bottom-up.
+        scale = min(1, (length - 0.14) / max(length - 0.14, u1 - u0),
+                    (course - 0.10) / max(course - 0.10, v1 - v0))
+        for uv in uvs:
+            uv.x = u + (uv.x - (u0 + u1) / 2) * scale
+            uv.y = v + (uv.y - (v0 + v1) / 2) * scale
+
+
+def hearth_masonry(b):
+    """Lay the raised hearthstone, segmental arch, battered breast and open chimney."""
+    back, spring = -0.60, 0.62
+    b.block((-0.90, 0, back), (0.90, 0.08, 0.25), "stone", 0.018, "hearth/foundation")
+    for i, (left, right) in enumerate(zip((-0.86, -0.29, 0.32), (-0.29, 0.32, 0.86))):
+        b.block((left + 0.004, 0.08, back), (right - 0.004, 0.16, 0.226), "stone", 0.013, f"hearth/floor{i}")
+    b.box((-0.76, 0.16, back), (0.76, 1.13, -0.51), "stone", "hearth/rear-wall")
+    # The fireback stops short of the front face, leaving a deep, dark recess.
+    b.box((-0.49, 0.16, -0.515), (0.49, 0.97, -0.504), "soot", "hearth/fireback")
+    for side in (-1, 1):
+        x0, x1 = sorted((side * 0.49, side * 0.76))
+        b.box((x0, 0.16, back), (x1, spring, -0.052), "stone", f"hearth/jamb-core{side}")
+        heights = (0.16, 0.29, 0.47, spring) if side < 0 else (0.16, 0.32, 0.49, spring)
+        for row, (lower, upper) in enumerate(zip(heights, heights[1:])):
+            key = f"hearth/jamb{side}/{row}"
+            outer = side * (0.805 - 0.021 * rnd(key))
+            left, right = sorted((side * 0.483, outer))
+            b.block((left, lower + 0.003, -0.37), (right, upper - 0.003, 0.026 + 0.016 * rnd(key, "face")),
+                    "stone", 0.015, key)
+
+    # A recessed spandrel backs the joints between the radial arch stones.
+    angles = [math.pi * i / 9 for i in range(10)]
+    inner = [(0.484 * math.cos(a), spring + 0.312 * math.sin(a)) for a in angles]
+    outline = [(-0.77, spring), (-0.77, 1.10), (0.77, 1.10), (0.77, spring), *inner]
+    b.prism(outline, -0.508, -0.014, "stone", "hearth/spandrel")
+    for i, (start, end) in enumerate(zip(angles, angles[1:])):
+        key = f"hearth/arch{i}"
+        start, end = start + 0.011, end - 0.011
+        # Extra depth and height distinguish the keystone at the crown.
+        outer_rise = 0.455 + 0.011 * rnd(key) + (0.014 if i == 4 else 0)
+        wedge = [(0.495 * math.cos(start), spring + 0.32 * math.sin(start)),
+                 (0.685 * math.cos(start), spring + outer_rise * math.sin(start)),
+                 (0.685 * math.cos(end), spring + outer_rise * math.sin(end)),
+                 (0.495 * math.cos(end), spring + 0.32 * math.sin(end))]
+        b.prism(wedge, -0.07, 0.043 + 0.011 * rnd(key, "face") + (0.015 if i == 4 else 0), "stone", key)
+    b.block((-0.84, 1.086, back), (0.84, 1.13, 0.102), "stone", 0.014, "hearth/mantel")
+
+    # Stagger the breast's courses over a recessed core. The outer beds taper toward the flue.
+    levels = [(1.13, 0.70, -0.080), (1.35, 0.60, -0.128), (1.58, 0.48, -0.188),
+              (1.76, 0.38, -0.236), (1.88, 0.34, -0.270)]
+    for row, ((y0, w0, front0), (y1, w1, front1)) in enumerate(zip(levels, levels[1:])):
+        # Recessed mortar closes the small joints on the front and returns.
+        backing = [(-w0 + 0.009, y0, front0 - 0.014), (w0 - 0.009, y0, front0 - 0.014),
+                   (w1 - 0.009, y1, front1 - 0.014), (-w1 + 0.009, y1, front1 - 0.014)]
+        backing += [(x, y, back) for x, y, _ in backing]
+        b.faces(backing, [[0, 1, 2, 3], [4, 7, 6, 5], [0, 3, 7, 4], [1, 5, 6, 2],
+                          [0, 4, 5, 1], [3, 2, 6, 7]], "stone", f"hearth/breast-core{row}")
+        joints = (-1, -0.53, 0.12, 0.61, 1) if row % 2 == 0 else (-1, -0.31, 0.42, 1)
+        for i, (left, right) in enumerate(zip(joints, joints[1:])):
+            key = f"hearth/breast{row}/{i}"
+            inset = 0.01 * rnd(key)
+            corners = [((left + 0.004) * w0, y0, front0 - inset), ((right - 0.004) * w0, y0, front0 - inset),
+                       ((right - 0.004) * w1, y1 - 0.006, front1 - inset), ((left + 0.004) * w1, y1 - 0.006, front1 - inset)]
+            b.faces(corners, [[0, 1, 2, 3]], "stone", key)
+        for side in (-1, 1):
+            # The side stones break course across the taper and return to the flat wall datum.
+            points = [(side * w0, y0, back), (side * w0, y0, front0),
+                      (side * w1, y1 - 0.006, front1), (side * w1, y1 - 0.006, back)]
+            b.quad(points if side < 0 else points[::-1], "stone", f"hearth/breast-side{row}/{side}")
+
+    for row, y0 in enumerate((1.88, 2.04, 2.20, 2.36)):
+        seam = 0.09 if row % 2 else -0.095
+        b.box((-0.34, y0, back), (0.34, y0 + 0.154, -0.53), "stone", f"hearth/chimney-back{row}")
+        for side in (-1, 1):
+            x0, x1 = sorted((side * 0.18, side * 0.34))
+            b.box((x0, y0, -0.53), (x1, y0 + 0.154, -0.325), "stone", f"hearth/chimney-side{row}/{side}")
+        for i, (left, right) in enumerate(((-0.34, seam - 0.004), (seam + 0.004, 0.34))):
+            b.box((left, y0, -0.325), (right, y0 + 0.154, -0.252 + 0.008 * rnd("hearth/chimney", row, i)),
+                  "stone", f"hearth/chimney-front{row}/{i}")
+    for i, (x0, z0, x1, z1) in enumerate(((-0.38, back, 0.38, -0.525), (-0.38, -0.325, 0.38, -0.229),
+                                          (-0.38, -0.527, -0.174, -0.323), (0.174, -0.527, 0.38, -0.323))):
+        b.block((x0, 2.51, z0), (x1, 2.6, z1), "stone", 0.012, f"hearth/flue-cap{i}")
+
+
+def hearth_ironwork(b):
+    """A back-mounted wrought crane, pot and firedogs around a spent wood fire."""
+    x, z = 0.11, -0.16
+    b.box((x - 0.046, 0.74, -0.51), (x + 0.046, 0.87, -0.48), "iron", "hearth/crane-plate")
+    b.block((x - 0.016, 0.804, -0.49), (x + 0.016, 0.842, z + 0.012), "iron", 0.004, "hearth/crane-arm")
+    rod(b, (x, 0.75, -0.48), (x, 0.818, -0.27), 0.011, 5, "iron", "hearth/crane-brace")
+    rod(b, (x, 0.828, z), (x + 0.018, 0.736, z), 0.011, 5, "iron", "hearth/pot-hook")
+    rod(b, (x + 0.018, 0.736, z), (x + 0.005, 0.716, z), 0.011, 5, "iron", "hearth/hook-tip")
+    placed(b, Matrix.Translation((x, 0.43, z)), lambda: lathe(
+        b, [(0, 0.09), (0.043, 0.141), (0.115, 0.154), (0.164, 0.131), (0.177, 0.135),
+            (0.177, 0.113), (0.064, 0)], 12, "iron", "hearth/cauldron"))
+    angles = [i * math.pi / 8 for i in range(9)]
+    outer = [(x + 0.149 * math.cos(a), 0.592 + 0.143 * math.sin(a)) for a in angles]
+    inner = [(x + 0.131 * math.cos(a), 0.592 + 0.125 * math.sin(a)) for a in reversed(angles)]
+    b.prism(outer + inner, z - 0.007, z + 0.007, "iron", "hearth/bail")
+    for side in (-1, 1):
+        dog = 0.29 * side
+        b.box((dog - 0.016, 0.16, -0.056), (dog + 0.016, 0.33, -0.018), "iron", f"hearth/dog{side}")
+        b.box((dog - 0.016, 0.218, -0.455), (dog + 0.016, 0.25, -0.033), "iron", f"hearth/grate{side}")
+        b.box((dog - 0.016, 0.16, -0.455), (dog + 0.016, 0.23, -0.425), "iron", f"hearth/grate-foot{side}")
+    rod(b, (-0.32, 0.287, -0.28), (0.35, 0.291, -0.31), 0.050, 7, "soot", "hearth/charred-log")
+    rod(b, (-0.33, 0.291, -0.18), (0.33, 0.288, -0.22), 0.044, 7, "timber", "hearth/log", "endgrain")
+    for i in range(7):
+        key = f"hearth/coal{i}"
+        x = -0.26 + 0.075 * i
+        z = -0.22 - 0.15 * rnd(key, "depth")
+        placed(b, Matrix.Translation((x, 0.16, z)), lambda: lathe(
+            b, [(0, 0.028), (0.022 + 0.016 * rnd(key), 0.023), (0.049, 0)], 5,
+            "ember" if i % 2 else "soot", key, jitter=0.25))
+
+
 def build_hearth(part, col, root):
-    """A 1.6 m stone fireplace against a wall at -Z: a raised firebox with logs and embers under a
-    stone hood that narrows to a 2.6 m flue; its ``fire`` point is where a warm light belongs."""
+    """A cottage cooking hearth opening to +Z with a flat back against a wall at -Z."""
     b = K["Builder"](f"settlement.{part}.mesh")
-    hw, d, mouth, hood = 0.8, 0.6, 0.85, 2.6
-    b.block((-hw - 0.1, 0, -d), (hw + 0.1, 0.18, 0.25), "stone", 0.02, "hearth/plinth")
-    for x0, x1 in ((-hw, -hw + 0.28), (hw - 0.28, hw)):
-        b.block((x0, 0.18, -d), (x1, mouth, 0.0), "stone", 0.02, f"hearth/cheek{x0}")
-    b.box((-hw + 0.28, 0.18, -d), (hw - 0.28, mouth, -d + 0.06), "soot", "hearth/back")
-    b.block((-hw - 0.05, mouth, -d), (hw + 0.05, mouth + 0.22, 0.05), "stone", 0.02, "hearth/lintel")
-    b.block((-hw + 0.1, mouth + 0.22, -d), (hw - 0.1, mouth + 0.9, -0.08), "stone", 0.02, "hearth/hood")
-    b.block((-0.35, mouth + 0.9, -d), (0.35, hood, -0.25), "stone", 0.02, "hearth/flue")
-    b.box((-hw + 0.1, mouth + 0.22, -0.11), (hw - 0.1, mouth + 0.28, 0.0), "timber", "hearth/mantel", grain=(1, 0, 0))
-    for k, (x, ry) in enumerate(((-0.12, 0.3), (0.1, -0.25), (0.0, 1.4))):
-        rod(b, (x - 0.22 * math.cos(ry), 0.26 + 0.07 * (k == 2), -0.3 - 0.22 * math.sin(ry)),
-            (x + 0.22 * math.cos(ry), 0.26 + 0.07 * (k == 2), -0.3 + 0.22 * math.sin(ry)), 0.055, 7, "timber", f"hearth/log{k}", "endgrain")
-    b.box((-0.25, 0.18, -0.45), (0.25, 0.22, -0.15), "horn", "hearth/embers")
+    hearth_masonry(b)
+    hearth_stone_uvs(b)
+    hearth_ironwork(b)
     b.finish(col, root)
-    return {"fire": {"position": [0.0, 0.4, -0.3]},
-            "collisionProxies": [proxy("hearth", (-hw - 0.1, 0, -d), (hw + 0.1, mouth + 0.28, 0.25)),
-                                 proxy("flue", (-hw + 0.1, mouth + 0.28, -d), (hw - 0.1, hood, -0.08))]}
+    fire = (0, 0.4, -0.3)
+    for name, position in (("fire", fire), ("flue", (0, 2.6, -0.425))):
+        anchor = bpy.data.objects.new(name, None)
+        col.objects.link(anchor)
+        anchor.parent = root
+        anchor.location = K["to_blender"](position)
+        anchor.empty_display_size = 0.1
+    return {"fire": {"position": list(fire)},
+            "collisionProxies": [proxy("hearth", (-0.9, 0, -0.6), (0.9, 1.13, 0.25)),
+                                 proxy("flue", (-0.7, 1.13, -0.6), (0.7, 2.6, -0.08))]}
 
 
 # ---------------------------------------------------------------- village dressing (Barrowdown, Fenford)
@@ -830,13 +1343,188 @@ def build_hay_bale(part, col, root):
     return {"stackTop": h, "collisionProxies": [proxy("bale", (-hw, 0, -hd), (hw, h, hd))]}
 
 
+def hay_materials():
+    """Bake a tile of dry stems with overlapping trajectories and rounded fiber normals."""
+    if bpy.data.images.get("haystack-fiber-color") is not None:
+        return
+    np = K["np"]
+    size = 512
+    relief = np.zeros((size, size), dtype=np.float32)
+    tone = np.full((size, size), .63, dtype=np.float32)
+    for i in range(2500):
+        key = f"haystack/weave{i}"
+        x, y = (size * rnd(key, axis) for axis in ("x", "y"))
+        length = 9 + int(84 * rnd(key, "length") ** 1.4)
+        width = 1 + int(2.4 * rnd(key, "width"))
+        bend = (rnd(key, "bend") - .5) * 17
+        drift = (rnd(key, "slope") - .45) * .55
+        tx = np.arange(length)
+        center = np.rint(x + drift * tx + bend * np.sin(math.pi * tx / length)).astype(int)
+        row = (int(y) + tx) % size
+        stem = .32 + .62 * rnd(key, "tone")
+        for j in range(-width, width + 1):
+            coverage = 1 - abs(j) / (width + 1)
+            column = (center + j) % size
+            tone[row, column] = tone[row, column] * (1 - coverage) + stem * coverage
+            relief[row, column] = max(.036, stem * .12) * coverage
+    y, x = np.indices(tone.shape) * (math.tau / size)
+    tone *= .96 + .045 * np.sin(3 * x + 2 * y) + .032 * np.sin(11 * x - 5 * y)
+    color = np.stack((tone, tone * .98, tone * .91), axis=-1).clip(0, 1)
+    dx = np.roll(relief, 1, 1) - np.roll(relief, -1, 1)
+    dy = np.roll(relief, -1, 0) - np.roll(relief, 1, 0)
+    normal = np.stack((dx, dy, np.ones_like(dx)), axis=-1)
+    normal = normal / np.linalg.norm(normal, axis=-1, keepdims=True) * .5 + .5
+    albedo = K["make_image"]("haystack-fiber-color", color, True)
+    normals = K["make_image"]("haystack-fiber-normal", normal, False)
+    for material in ("hay-body-0", "hay-body-1", "hay-body-2"):
+        mat = K["material"](material)
+        nodes, links = mat.node_tree.nodes, mat.node_tree.links
+        bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+        base = nodes.new("ShaderNodeTexImage")
+        base.image = albedo
+        tint = nodes.new("ShaderNodeMix")
+        tint.data_type, tint.blend_type = "RGBA", "MULTIPLY"
+        tint.inputs["Factor"].default_value = 1
+        links.new(base.outputs["Color"], tint.inputs[6])
+        tint.inputs[7].default_value = tuple(bsdf.inputs["Base Color"].default_value)
+        links.new(tint.outputs[2], bsdf.inputs["Base Color"])
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = normals
+        nmap = nodes.new("ShaderNodeNormalMap")
+        links.new(texture.outputs["Color"], nmap.inputs["Color"])
+        links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+
+def hay_surface(y, a, lift=0.0):
+    """Sample the settled stack skin in glTF coordinates."""
+    profile = ((0, 1.04), (.14, 1.17), (.42, 1.13), (.70, 1.095), (1.01, 1.02),
+               (1.29, .91), (1.57, .74), (1.83, .54), (2.05, .34), (2.20, .17), (2.30, .015))
+    for (lo, r0), (hi, r1) in zip(profile, profile[1:]):
+        if y <= hi:
+            ratio = (y - lo) / (hi - lo)
+            radius = r0 + (r1 - r0) * ratio
+            break
+    else:
+        radius = profile[-1][1]
+    slump = y / 2.3
+    shift_x = .065 * math.sin(math.pi * slump) - .055 * slump
+    shift_z = .067 * slump * slump
+    shoulder = 1 + .057 * math.cos(2 * a + y * .92) + .032 * math.sin(5 * a - 1.8 * y)
+    ripple = .019 * math.cos(21 * a + 8.3 * y) + .016 * math.sin(9 * a - 20 * y)
+    r = radius * shoulder + ripple * min(1, radius * 2) + lift
+    return (.984 * (shift_x + r * math.cos(a)), y, .984 * (shift_z - r * math.sin(a)))
+
+
+def hay_body(b):
+    layers = (0, .12, .23, .42, .55, .70, .83, 1.01, 1.15, 1.29, 1.43, 1.57,
+              1.69, 1.83, 1.94, 2.05, 2.13, 2.20, 2.26, 2.30)
+    segments = 36
+    row_size = segments + 1
+    points = [hay_surface(y, i * math.tau / segments) for y in layers for i in range(row_size)]
+    uvs = [(8 * i / segments, 1.65 * y) for y in layers for i in range(row_size)]
+    mat = [[], [], []]
+    for row in range(len(layers) - 1):
+        for i in range(segments):
+            quad = (row * row_size + i, row * row_size + i + 1,
+                    (row + 1) * row_size + i + 1, (row + 1) * row_size + i)
+            band = math.sin(i * .37 + row * .53) + .13 * rnd("haystack/body", row, i)
+            tone = 0 if band < -.7 else 2 if band > .8 else 1
+            mat[tone].append(quad)
+    for i, polygons in enumerate(mat):
+        for face in b.faces(points, polygons, f"hay-body-{i}", f"haystack/body{i}", uvs=uvs):
+            face.smooth = True
+    b.faces(points, [tuple(reversed(range(segments))),
+                     tuple(range(len(points) - row_size, len(points) - 1))], "hay-body-1", "haystack/caps", uvs=uvs)
+
+
+def hay_tuft(b, angle, y, length, spread, drift, material, key):
+    """A low shingle of piled straw with a narrow ridge and uneven hanging tip."""
+    vertices, uv = [], []
+    for t, w, relief in ((0, .20, -.025), (.34, .71, .010), (.71, .55, .023), (1, .08, .002)):
+        center = angle + drift * t
+        for across in (-1, 0, 1):
+            azimuth = center + spread * w * across
+            height = y - t * length
+            vertices.append(hay_surface(height, azimuth, relief - .013 * abs(across)))
+            uv.append((azimuth * 8 / math.tau + .17, height * 1.65))
+    quads = [(r * 3 + c, (r + 1) * 3 + c, (r + 1) * 3 + c + 1, r * 3 + c + 1)
+             for r in range(3) for c in range(2)]
+    for face in b.faces(vertices, quads, material, key, uvs=uv):
+        face.smooth = True
+
+
+def hay_fibers(b):
+    """Follow the drape with thin raised ribbons that read as grouped straw."""
+    for i in range(460):
+        key = f"haystack/fiber{i}"
+        angle = math.tau * rnd(key, "angle")
+        y = .17 + 2.07 * rnd(key, "height")
+        length = min(y - .033, .035 + .19 * rnd(key, "length"))
+        drift = .27 * (rnd(key, "drift") - .4)
+        width = .0015 + .0045 * rnd(key, "width")
+        # Narrow ends and occasional loose tips keep the silhouette irregular.
+        points = []
+        for t, w, lift in ((0, .25, .020), (.39, 1, .023), (1, .08, .034 + .039 * rnd(key, "tip"))):
+            for side in (-1, 1):
+                points.append(hay_surface(y - t * length, angle + t * drift + side * w * width, lift))
+        shade = 0 if i % 7 == 0 else 2 if i % 3 == 0 else 1
+        b.faces(points, [(0, 2, 3, 1), (2, 4, 5, 3)], f"hay-fiber-{shade}", key)
+
+
+def hay_skirt(b):
+    """Compressed, irregular spill with stalks extending from the piled base."""
+    vertices = []
+    segments = 36
+    for ring in range(3):
+        for i in range(segments):
+            a = i * math.tau / segments
+            if ring == 0:
+                radius = 1.198 + .066 * math.sin(3 * a + .2) + .034 * math.sin(7 * a)
+                vertices.append((radius * math.cos(a), 0, -radius * math.sin(a)))
+            else:
+                rise = .038 + .033 * rnd("haystack/skirt", i) if ring == 1 else .185
+                vertices.append(hay_surface(rise, a, .065 if ring == 1 else -.035))
+    quads = [(r * segments + i, r * segments + n, (r + 1) * segments + n, (r + 1) * segments + i)
+             for r in range(2) for i in range(segments) for n in ((i + 1) % segments,)]
+    b.faces(vertices, quads[::3], "hay-body-0", "haystack/skirt-shadow")
+    b.faces(vertices, [face for i, face in enumerate(quads) if i % 3], "hay-body-1", "haystack/skirt")
+    for i in range(75):
+        key = f"haystack/spill{i}"
+        a = i * math.tau / 75 + .08 * rnd(key, "angle")
+        inner = hay_surface(.08 + .1 * rnd(key, "height"), a, .028)
+        r = 1.23 + .064 * rnd(key, "run")
+        outer = (r * math.cos(a + .07), .009 + .035 * rnd(key, "tip"), -r * math.sin(a + .07))
+        dx, dz = .008 * math.sin(a), .008 * math.cos(a)
+        b.faces([(inner[0] - dx, inner[1], inner[2] - dz), (inner[0] + dx, inner[1], inner[2] + dz),
+                 outer], [(0, 1, 2)], f"hay-fiber-{i % 3}", key)
+
+
 def build_haystack(part, col, root):
-    """A rounded field haystack about 2.3 m across, built around a pole that sticks out of the top."""
+    """A settled field haystack gathered around a weathered central pole."""
+    K["MATERIALS"].update({
+        "hay-body-0": ((.65, .49, .28), 0, 1, None),
+        "hay-body-1": ((.69, .55, .34), 0, 1, None),
+        "hay-body-2": ((.74, .61, .41), 0, 1, None),
+        "hay-fiber-0": ((.48, .41, .27), 0, .98, None),
+        "hay-fiber-1": ((.69, .59, .39), 0, .97, None),
+        "hay-fiber-2": ((.77, .67, .46), 0, .96, None),
+    })
     b = K["Builder"](f"settlement.{part}.mesh")
-    rings = [(0, 1.0), (0.35, 1.12), (0.9, 1.08), (1.4, 0.86), (1.85, 0.55), (2.15, 0.26), (2.3, 0.08), (2.33, 0)]
-    lathe(b, rings, 12, "straw", "haystack/body", jitter=0.06)
-    # A loose skirt of fallen hay around the foot.
-    lathe(b, [(0, 1.3), (0.08, 1.12)], 12, "straw", "haystack/skirt", jitter=0.08, phase=0.3)
+    hay_materials()
+    hay_body(b)
+    hay_skirt(b)
+    for row, y in enumerate((.33, .58, .87, 1.16, 1.48, 1.77, 2.03, 2.23)):
+        count = (22, 24, 24, 22, 20, 17, 12, 8)[row]
+        for i in range(count):
+            key = f"haystack/tuft{row}-{i}"
+            angle = (i + .49 * row + .45 * rnd(key, "phase")) * math.tau / count
+            top = y + .09 * (rnd(key, "height") - .5)
+            length = min(top - .05, .17 + .29 * rnd(key, "length"))
+            spread = (.25 + .20 * rnd(key, "width")) * math.tau / count
+            drift = .20 * (rnd(key, "lean") - .35)
+            mat = "hay-body-2" if rnd(key, "tone") > .64 else "hay-body-1"
+            hay_tuft(b, angle, top, length, spread, drift, mat, key)
+    hay_fibers(b)
     rod(b, (0.02, 2.0, -0.03), (0.05, 2.75, -0.08), 0.04, 6, "timber", "haystack/pole", "endgrain")
     b.finish(col, root)
     return {"collisionProxies": [proxy("haystack", (-1.12, 0, -1.12), (1.12, 2.3, 1.12))]}
@@ -910,6 +1598,139 @@ def build_flower_tub(part, col, root):
     return {"collisionProxies": [proxy("tub", (-r, 0, -r), (r, h, r))]}
 
 
+def cabbage_leaf(b, key, angle, length, width, rise, curl, mat):
+    """A cupped, irregular blade, sampled across its midrib and rolled tip."""
+    ca, sa = math.cos(angle), math.sin(angle)
+    verts = []
+    phase = rnd(key, "phase") * math.tau
+    for row in range(10):
+        t = row / 9
+        spread = max(.001, width * max(0, math.sin(math.pi * t)) ** 0.4)
+        for column in range(7):
+            v = (column - 3) / 3
+            edge = 1 + abs(v) ** 3 * (0.12 * math.sin(t * 19 + phase) + 0.06 * math.sin(t * 31 + phase))
+            sideways = v * spread * edge
+            radial = length * t - curl * t ** 4
+            height = rise * t + 0.035 * math.sin(math.pi * t) + 0.055 * v * v * math.sin(math.pi * t)
+            height += 0.012 * abs(v) ** 2 * math.sin(t * 17 + phase)
+            verts.append((radial * ca - sideways * sa, height, radial * sa + sideways * ca))
+    faces = [(r * 7 + c, (r + 1) * 7 + c, (r + 1) * 7 + c + 1, r * 7 + c + 1)
+             for r in range(9) for c in range(6)]
+    uvs = [(row / 9, column / 6) for row in range(10) for column in range(7)]
+    made = b.faces(verts, [face[::-1] for face in faces], mat, key, uvs=uvs)
+    for face in made:
+        face.smooth = True
+    # Narrow pale ribbon along the midrib, raised above the leaf.
+    rib = []
+    for row in range(1, 5):
+        t = row / 5
+        radial = length * t - curl * t ** 4
+        height = rise * t + 0.035 * math.sin(math.pi * t) + 0.002
+        w = 0.003 * (1 - 0.5 * t)
+        rib.extend([(radial * ca - v * sa, height, radial * sa + v * ca) for v in (-w, w)])
+    b.faces(rib, [(i + 1, i + 3, i + 2, i) for i in range(0, 6, 2)], "crop-vein", key + "/rib", uvs=[(i // 2, i % 2) for i in range(8)])
+    # Subtle lateral veins follow the blade's cupped cross section.
+    for t in (.35, .55, .72):
+        for sign in (-1, 1):
+            v = sign * .72
+            spread = width * math.sin(math.pi * t) ** .45
+            radial = length * t - curl * t ** 4
+            height = rise * t + .035 * math.sin(math.pi * t)
+            end_y = height + .055 * v * v * math.sin(math.pi * t) + .002
+            def xyz(r, side, y):
+                return (r * ca - side * sa, y, r * sa + side * ca)
+            end_r = radial + length * .09
+            p = [xyz(radial, 0, height + .002), xyz(end_r, v * spread, end_y),
+                 xyz(end_r + .006, v * spread, end_y + .001)]
+            b.faces(p, [(0, 1, 2)], "crop-leaf" if mat == "crop-outer" else "crop-vein", key + "/side-vein", uvs=[(0, 0), (1, 0), (1, 1)])
+
+
+def cabbage(b, key):
+    phase = rnd(key, "rotation") * math.tau
+    # Broad lower wrappers overlap under a compact head of curved overlapping
+    # shell leaves, like the waxy heads in the Delaware extension reference.
+    for i in range(6):
+        leafkey = f"{key}/wrapper{i}"
+        angle = phase + i * math.tau / 6 + (rnd(leafkey, "angle") - .5) * .25
+        variation = .91 + .18 * rnd(leafkey, "size")
+        cabbage_leaf(b, leafkey, angle, .19 * variation, .135 * variation, .07 * variation, .0,
+                     "crop-outer" if i % 3 else "crop-leaf")
+    for leaf in range(5):
+        points, uvs = [], []
+        # Overlapping spherical strips cover the whole head including the top;
+        # wavy edges and asymmetry distinguish individual folded leaves.
+        for row in range(11):
+            t = row / 10
+            polar = .025 + t * (math.pi - .05)
+            radius = .112 * math.sin(polar)
+            y = .123 - .108 * math.cos(polar)
+            for col in range(9):
+                v = col / 8
+                angle = phase + leaf * math.tau / 5 + (v - .5) * 1.6 + .2 * t
+                r = radius * (1 + .025 * math.sin(v * 12 + t * 9 + leaf)) + leaf * .0004
+                points.append((r * math.cos(angle), y, r * math.sin(angle)))
+                uvs.append((t, v))
+        faces = [(r * 9 + c, r * 9 + c + 1, (r + 1) * 9 + c + 1, (r + 1) * 9 + c)
+                 for r in range(10) for c in range(8)]
+        for face in b.faces(points, [face[::-1] for face in faces], "crop-heart" if leaf % 2 else "crop-leaf", f"{key}/head{leaf}", uvs=uvs):
+            face.smooth = True
+        # A curved raised midrib makes each overlapping shell read as a leaf.
+        rib = []
+        for row in range(2, 10):
+            t = row / 10
+            polar = .025 + t * (math.pi - .05)
+            radius = .112 * math.sin(polar) + .0015
+            y = .123 - .108 * math.cos(polar)
+            angle = phase + leaf * math.tau / 5 + .2 * t
+            for offset in (-.009, .009):
+                rib.append((radius * math.cos(angle + offset), y, radius * math.sin(angle + offset)))
+        b.faces(rib, [(i + 2, i + 3, i + 1, i) for i in range(0, 14, 2)], "crop-vein", f"{key}/head-rib{leaf}", uvs=[(i // 2, i % 2) for i in range(16)])
+    # A bent, asymmetric fold crosses the crown and joins the surrounding
+    # shells, hiding their tiny pole seam without a contrasting circular cap.
+    fold = []
+    for i in range(9):
+        x = -.035 + .07 * i / 8
+        for side in (-1, 1):
+            z = side * .014 * math.sin(math.pi * (.08 + .84 * i / 8))
+            y = .123 + .108 * math.sqrt(max(0, 1 - (x*x + z*z) / (.112*.112))) + .0007
+            fold.append((x * math.cos(phase) - z * math.sin(phase), y,
+                         x * math.sin(phase) + z * math.cos(phase)))
+    b.faces(fold, [(i + 1, i + 3, i + 2, i) for i in range(0, 16, 2)], "crop-leaf", f"{key}/fold",
+            uvs=[(i // 2, i % 2) for i in range(18)])
+
+
+def carrot_top(b, key):
+    """Fine double-pinnate fronds with slender tapered divisions."""
+    phase = rnd(key, "phase") * math.tau
+    for stem in range(5):
+        angle = phase + stem * math.tau / 5 + (rnd(key, stem) - .5) * .3
+        ca, sa = math.cos(angle), math.sin(angle)
+        lean = .10 + .035 * rnd(key, stem, "lean")
+        height = .20 + .04 * rnd(key, stem, "height")
+        def point(t, side=0):
+            return (ca * lean * t - sa * side, height * t, sa * lean * t + ca * side)
+        verts = [point(0, -.002), point(0, .002), point(1, .001), point(1, -.001)]
+        b.faces(verts + verts, [(0, 1, 2, 3), (7, 6, 5, 4)], "carrot-leaf", f"{key}/stem{stem}", uvs=[(0, 0), (0, 1), (1, 1), (1, 0)] * 2)
+        for j in range(1, 6):
+            t = j / 7
+            for sign in (-1, 1):
+                span = sign * .09 * (1 - t * .55)
+                # A continuous narrow rachis joins the fine divisions to the stem.
+                rachis = [point(t, -.002), point(t, .002), point(t + .13, span + .002), point(t + .13, span - .002)]
+                b.faces(rachis + rachis, [(0, 1, 2, 3), (7, 6, 5, 4)], "carrot-leaf",
+                        f"{key}/rachis{stem}-{j}-{sign}", uvs=[(0, 0), (0, 1), (1, 1), (1, 0)] * 2)
+                for branch in range(3):
+                    u = .20 + branch * .25
+                    center = span * u
+                    length = .09 * (1 - t * .45) * (1 - u * .4)
+                    base_t = t + .13 * u
+                    # Narrow serrated lobes spread to both sides of each lateral branch.
+                    for side in (-1, 1):
+                        points = [point(base_t, center), point(base_t + length * .35, center + sign * .018 * side),
+                                  point(base_t + length, center + sign * .018 * side)]
+                        b.faces(points + points, [(0, 1, 2), (5, 4, 3)], "carrot-leaf", f"{key}/frond{stem}-{j}-{sign}-{branch}-{side}", uvs=[(0, 0), (1, 0), (1, 1)] * 2)
+
+
 def build_vegetable_bed(part, col, root):
     """A 1.8 x 1.0 m raised plank bed with two rows of cabbages and a row of carrot tops."""
     b = K["Builder"](f"settlement.{part}.mesh")
@@ -922,16 +1743,27 @@ def build_vegetable_bed(part, col, root):
     b.box((-hw + 0.005, 0, -hd + t), (-hw + 0.035, h, hd - t), "wood", "bed/left", grain=(0, 0, 1))
     b.box((hw - 0.035, 0, -hd + t), (hw - 0.005, h, hd - t), "wood", "bed/right", grain=(0, 0, 1))
     b.box((-hw + 0.035, 0.02, -hd + 0.035), (hw - 0.035, h - 0.03, hd - 0.035), "soil", "bed/soil")
+    # Small irregular clods break up the exposed soil without obscuring roots.
+    for i in range(85):
+        x = -.82 + 1.64 * rnd("bed/soil", CROP_SEED, i, "x")
+        z = -.42 + .84 * rnd("bed/soil", CROP_SEED, i, "z")
+        radius = .008 + .013 * rnd("bed/soil", CROP_SEED, i, "r")
+        placed(b, Matrix.Translation((x, h - .03, z)), lambda i=i, radius=radius: lathe(
+            b, [(0, radius), (.006 + radius * .35, radius * .48), (.009 + radius * .35, 0)],
+            5, "soil-clod" if i % 3 else "soil", f"bed/soil-clod{i}", jitter=.24))
     for row, z in enumerate((-0.25, 0.02)):
         for k in range(4):
             x = -0.6 + k * 0.4 + (0.12 if row else 0)
-            key = f"bed/cabbage{row}{k}"
-            placed(b, Matrix.Translation((x, h - 0.04, z)), lambda key=key: lathe(
-                b, [(0, 0), (0.05, 0.13), (0.15, 0.14), (0.21, 0)], 6, "leaf", key, jitter=0.12, phase=rnd(key, "p")))
+            key = f"bed/cabbage{row}{k}/seed{CROP_SEED}"
+            size = .86 + .24 * rnd(key, "maturity")
+            offset_x = (rnd(key, "offset-x") - .5) * .035
+            offset_z = (rnd(key, "offset-z") - .5) * .025
+            transform = Matrix.Translation((x + offset_x, h - 0.04, z + offset_z)) @ Matrix.Scale(size, 4)
+            placed(b, transform, lambda key=key: cabbage(b, key))
     for k in range(7):
         x = -0.72 + k * 0.24
-        key = f"bed/carrot{k}"
-        placed(b, Matrix.Translation((x, h - 0.03, 0.3)), lambda key=key: lathe(b, [(0, 0.05), (0.16, 0)], 4, "leaf", key, phase=rnd(key, "p")))
+        key = f"bed/carrot{k}/seed{CROP_SEED}"
+        placed(b, Matrix.Translation((x, h - 0.03, 0.3)), lambda key=key: carrot_top(b, key))
     b.finish(col, root)
     return {"collisionProxies": [proxy("bed", (-hw, 0, -hd), (hw, h + 0.04, hd))]}
 
@@ -3074,14 +3906,15 @@ def compositions():
 
 # ---------------------------------------------------------------- entry points
 
-def build(prop, collection, location=(0, 0, 0), yaw=0.0):
+def build(prop, collection, location=(0, 0, 0), yaw=0.0, furniture=None):
     """Build one prop under an empty root ``settlement.<prop>`` at ``location`` (glTF axes)."""
     if prop not in BUILDERS:
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
     root = bpy.data.objects.new(f"settlement.{prop}", None)
     root.empty_display_size = 0.3
     collection.objects.link(root)
-    info = BUILDERS[prop](prop, collection, root)
+    info = (BUILDERS[prop](prop, collection, root) if furniture is None
+            else build_furniture(prop, collection, root, furniture))
     root.location = K["to_blender"](location)
     root.rotation_euler = (0, 0, math.radians(yaw))
     return root, info
@@ -3098,12 +3931,57 @@ def build_composition(name, collection, location=(0, 0, 0)):
 
 
 def validate(arguments, inputs):
-    if not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1 or set(arguments) != {"schemaVersion", "prop"}:
-        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop}")
+    fields = {"schemaVersion", "prop", "cropSeed", "furniture"}
+    if (not isinstance(arguments, dict) or arguments.get("schemaVersion") != 1
+            or set(arguments) - fields or "prop" not in arguments):
+        raise ValueError("settlement-props arguments must be {schemaVersion: 1, prop, cropSeed?, furniture?}")
+    if "cropSeed" in arguments and (arguments["prop"] != "vegetable-bed" or type(arguments["cropSeed"]) is not int
+                                    or not 0 <= arguments["cropSeed"] <= 0xffffffff):
+        raise ValueError("cropSeed must be an unsigned 32-bit integer for vegetable-bed")
     if arguments["prop"] not in PROPS:
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
+    if "furniture" in arguments:
+        validate_furniture(arguments["prop"], arguments["furniture"])
     if set(inputs) != {"outpost", "common"}:
         raise ValueError("settlement-props recipe takes exactly the inputs 'outpost' (outpost.py) and 'common' (kit_common.py)")
+
+
+def strip_unneeded_crop_tangents(path):
+    """Keep normal-mapped timber tangents; omit unstable, unused crop tangents."""
+    with open(path, "rb") as source:
+        data = source.read()
+    json_size, json_type = struct.unpack_from("<II", data, 12)
+    if json_type != 0x4e4f534a:
+        raise ValueError("Invalid glTF JSON chunk")
+    document = json.loads(data[20:20 + json_size])
+    binary_offset = 20 + json_size
+    binary_size, binary_type = struct.unpack_from("<II", data, binary_offset)
+    if binary_type != 0x004e4942:
+        raise ValueError("Invalid glTF binary chunk")
+    binary = bytearray(data[binary_offset + 8:binary_offset + 8 + binary_size])
+    for mesh in document["meshes"]:
+        for primitive in mesh["primitives"]:
+            material = document["materials"][primitive["material"]]
+            if "normalTexture" in material or "TANGENT" not in primitive["attributes"]:
+                continue
+            accessor = document["accessors"][primitive["attributes"].pop("TANGENT")]
+            view_index = accessor["bufferView"]
+            if sum(item.get("bufferView") == view_index for item in document["accessors"]) != 1:
+                raise ValueError("Crop tangent buffer view is shared")
+            view = document["bufferViews"][view_index]
+            if view.get("byteStride") or accessor.get("byteOffset", 0) or view.get("buffer", 0) != 0:
+                raise ValueError("Unexpected interleaved crop tangent accessor")
+            start, size = view.get("byteOffset", 0), view["byteLength"]
+            binary[start:start + size] = bytes(size)
+    payload = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    payload += b" " * (-len(payload) % 4)
+    total = 12 + 8 + len(payload) + 8 + len(binary)
+    with open(path, "wb") as target:
+        target.write(struct.pack("<III", 0x46546c67, 2, total))
+        target.write(struct.pack("<II", len(payload), json_type))
+        target.write(payload)
+        target.write(struct.pack("<II", len(binary), binary_type))
+        target.write(binary)
 
 
 def generate(output_path, arguments, inputs):
@@ -3112,22 +3990,35 @@ def generate(output_path, arguments, inputs):
     outpost["use_common"](inputs.load_source("common"))
     use_kit(outpost)
     prop = arguments["prop"]
+    global CROP_SEED
+    CROP_SEED = arguments.get("cropSeed", 1402)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = CLIP_FPS, 1.0
-    root, info = build(prop, bpy.context.scene.collection)
+    furniture = arguments.get("furniture")
+    root, info = build(prop, bpy.context.scene.collection, furniture=furniture)
     objects = [root] + list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
         obj.select_set(True)
-    triangles = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objects if o.type == "MESH")
     scene.frame_set(0)  # the rest pose is the clips' first key
+    evaluate_modifiers = bool(furniture and furniture["runner"])
+    depsgraph = bpy.context.evaluated_depsgraph_get() if evaluate_modifiers else None
+    triangles = 0
+    for obj in objects:
+        if obj.type != "MESH":
+            continue
+        evaluated = obj.evaluated_get(depsgraph) if depsgraph is not None else obj
+        triangles += sum(len(face.vertices) - 2 for face in evaluated.data.polygons)
     bpy.ops.export_scene.gltf(
         filepath=output_path, export_format="GLB", use_selection=True,
+        export_apply=evaluate_modifiers,
         export_yup=True, export_texcoords=True, export_normals=True, export_tangents=True,
         export_vertex_color="NONE", export_animations=bool(info.get("clips")), export_animation_mode="ACTIONS",
         export_skins=False, export_morph=False,         export_cameras=False, export_lights=False, export_extras=False)
+    if prop == "vegetable-bed":
+        strip_unneeded_crop_tangents(output_path)
     result = {"recipe": "settlement-props-v1", "prop": prop, "family": FAMILY[prop], "unit": "meter",
               "axes": "right-handed-y-up", "origin": "footprint-base-center", "facing": "+Z", "triangleCount": triangles, **info}
     if prop == "stall":

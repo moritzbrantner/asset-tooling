@@ -5,6 +5,7 @@
 // hydrated Quaternius bark and its normal map (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -12,7 +13,7 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   TREES_DESCRIPTOR_ATTACHMENT, TREES_IMPOSTOR_MATERIAL, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_IMPOSTOR_DISTANCE, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
-  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, type TreePiece,
+  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, type TreePiece,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
@@ -32,8 +33,12 @@ test("the tree spec runs the packaged recipe for exactly one piece and level", (
   const wood = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) }, stage: "wood" });
   assert.deepEqual(wood.parameters.arguments, { schemaVersion: 1, piece: "oak", level: 0, stage: "wood" });
   assert.deepEqual(Object.keys(wood.inputs).sort(), ["bark", "barkNormal", "growth", "script", "species", "wood"]);
-  const level = createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) } });
-  assert.deepEqual(Object.keys(level.inputs).sort(), ["bark", "barkNormal", "growth", "lod", "script", "species", "wood", "woodFull"]);
+  const level = createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64), woodTubesSha256: "5".repeat(64) } });
+  assert.deepEqual(Object.keys(level.inputs).sort(), ["bark", "barkNormal", "growth", "lod", "script", "species", "wood", "woodFull", "woodTubes"]);
+  const full = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) } });
+  assert.deepEqual(Object.keys(full.inputs).sort(), ["bark", "barkNormal", "growth", "lod", "script", "species", "wood", "woodFull"]);
+  assert.throws(() => createTreeSpec({ piece: "oak", level: 2, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64) } }), /coarse wood tube recipe/);
+  assert.throws(() => createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodFullSha256: "3".repeat(64), woodTubesSha256: "5".repeat(64) } }), /coarse wood tube recipe/);
   assert.throws(() => createTreeSpec({ piece: "oak", level: 1, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) } }), /baked full-detail wood/);
   // Between the collapse and the bake, the game stage takes the collapsed wood and makes it whole again.
   const game = createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64), woodGameSha256: "4".repeat(64) }, stage: "game" });
@@ -41,6 +46,57 @@ test("the tree spec runs the packaged recipe for exactly one piece and level", (
   assert.throws(() => createTreeSpec({ piece: "oak", level: 0, ...hashes, simulated: { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) }, stage: "game" }), /game from the collapsed wood/);
   assert.equal(TREES_RELEASE, "greyhaven-trees", "one rolling release, never numbered");
   assert.ok(TREE_LOD_DISTANCES[0] >= 60 && TREE_LOD_DISTANCES[1] >= 180, "full detail to at least 60 m, the last level beyond 180 m");
+});
+
+test("only reduced simulated specs depend on the tube module", () => {
+  const common = {
+    piece: "oak" as const, scriptSha256: "a".repeat(64), lodSha256: "b".repeat(64), barkSha256: "c".repeat(64),
+    barkNormalSha256: "d".repeat(64), speciesSha256: "e".repeat(64), blenderVersion: "5.3.0",
+  };
+  const sharedWood = { growthSha256: "1".repeat(64), woodSha256: "2".repeat(64) };
+  const bakedWood = { ...sharedWood, woodFullSha256: "3".repeat(64) };
+  const plans = (woodTubesSha256: string) => [
+    createTreeSpec({ ...common, level: 0, simulated: sharedWood, stage: "wood" }),
+    createTreeSpec({ ...common, level: 0, simulated: { ...sharedWood, woodGameSha256: "4".repeat(64) }, stage: "game" }),
+    createTreeSpec({ ...common, level: 0, simulated: bakedWood }),
+    createTreeSpec({ ...common, level: 1, simulated: { ...bakedWood, woodTubesSha256 } }),
+    createTreeSpec({ ...common, level: 2, simulated: { ...bakedWood, woodTubesSha256 } }),
+    createTreeSpec({ ...common, piece: "birch", level: 2 }),
+  ];
+  const before = plans("5".repeat(64));
+  const after = plans("6".repeat(64));
+  assert.deepEqual(after.flatMap((spec, i) => JSON.stringify(spec) === JSON.stringify(before[i]) ? [] : [spec.output.path]),
+    ["lod1.glb", "lod2.glb"]);
+  for (const spec of after.slice(3, 5)) {
+    assert.deepEqual(spec.inputs.woodTubes, { path: "tree_wood_tubes.py", sha256: "6".repeat(64) });
+  }
+});
+
+test("growth settings preserve species differences and affect only simulated recipe inputs", async () => {
+  const manifest = await readTreesManifest();
+  const adjusted = applyTreeGrowthSettings(manifest, { seedOffset: 17, branchAngleMultiplier: 0.9 });
+  assert.deepEqual(applyTreeGrowthSettings(manifest, {}), manifest);
+  const originalInputs = treeSpecies(manifest);
+  const adjustedInputs = treeSpecies(adjusted);
+  for (const piece of simulatedTreePieces(manifest)) {
+    const original = manifest.pieces[piece]!;
+    const edited = adjusted.pieces[piece]!;
+    assert.equal(edited.seed, original.seed + 17);
+    assert.equal(edited.params["growth.angle"], Number(original.params["growth.angle"]) * 0.9);
+    assert.notEqual(adjustedInputs[piece].sha256, originalInputs[piece].sha256);
+  }
+  assert.equal(adjustedInputs.birch.sha256, originalInputs.birch.sha256);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { seedOffset: -6000 }), /must be an integer seed/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { branchAngleMultiplier: 2 }), /growth.angle/);
+  assert.throws(() => applyTreeGrowthSettings(manifest, { seed: 2 }), /unknown tree growth setting/);
+});
+
+const blender = process.env.ASSET_TOOLING_BLENDER;
+test("coarse wood UVs stay on the bark chart for each face", { skip: !blender }, () => {
+  const check = spawnSync(blender!, ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1",
+    "--python", path.join(import.meta.dir, "wood-tube-charts.py")], { encoding: "utf8", timeout: 30_000 });
+  assert.ifError(check.error);
+  assert.equal(check.status, 0, check.stdout + check.stderr);
 });
 
 test("the recipe builds a verified kit on two atlases within its limits", {
