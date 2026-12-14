@@ -11,7 +11,8 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { checkLodChain } from "../../../src/kit-lod-policy.js";
 import {
-  LIMESTONE_DESCRIPTOR_ATTACHMENT, LIMESTONE_LOD_CHAIN, LIMESTONE_LOD_DISTANCES, LIMESTONE_MATERIAL, LIMESTONE_PARTS, LIMESTONE_RELEASE, buildLimestoneRocks, createLimestoneSpec, limestoneKey,
+  LIMESTONE_DESCRIPTOR_ATTACHMENT, LIMESTONE_KIT, LIMESTONE_LOD_CHAIN, LIMESTONE_LOD_DISTANCES, LIMESTONE_MATERIAL, LIMESTONE_PARTS, LIMESTONE_RELEASE, LIMESTONE_SCANS, buildLimestoneRocks,
+  createLimestoneSpec, limestoneKey,
 } from "../../../scripts/build-limestone-rocks.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { SURFACE_MASK_ATTRIBUTE, takeRockSurface } from "../../../scripts/baked-rock-kit.ts";
@@ -35,12 +36,28 @@ function enclosedVolume(document: Document): number {
   return Math.abs(volume);
 }
 
-test("the limestone spec runs the packaged recipe for exactly one piece", () => {
-  const inputSha256 = { rockColour: "c".repeat(64), rockHeight: "d".repeat(64), grassColour: "e".repeat(64), gravelColour: "f".repeat(64), mossColour: "0".repeat(64) };
-  const spec = createLimestoneSpec({ part: "ledge", scriptSha256: "a".repeat(64), outcropSha256: "b".repeat(64), gradeSha256: "c".repeat(64), inputSha256, blenderVersion: "5.2.2" });
+/**
+ * Each piece's footprint (width, depth, height) as the kit shipped it before the scans (#1139): worldgen places the pieces
+ * by these (its `RockKind::shapes`), so the scans are fitted to them.
+ */
+const SHIPPED_FOOTPRINTS: Record<string, [number, number, number]> = {
+  "outcrop-1": [12.06, 7.792, 4.462], "outcrop-2": [8.551, 5.91, 3.214], ledge: [11.973, 5.758, 1.836], "block-1": [5.137, 4.192, 2.255],
+  "block-2": [3.126, 2.926, 1.453], "block-3": [2.572, 2.18, 0.963], "scree-1": [7.116, 4.612, 0.267], "scree-2": [4.271, 2.906, 0.195],
+};
+
+test("the limestone spec runs the packaged recipe for exactly one piece, with its scans", () => {
+  const inputSha256 = Object.fromEntries(Object.keys(LIMESTONE_KIT.sources).map((name, index) => [name, index.toString(16).padStart(64, "0")]));
+  const spec = createLimestoneSpec({ part: "ledge", scriptSha256: "a".repeat(64), outcropSha256: "b".repeat(64), gradeSha256: "c".repeat(64), scanSha256: "d".repeat(64), inputSha256, blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, part: "ledge" } });
   assert.equal(spec.assetId, "limestone-rocks.kit.ledge");
   assert.equal(LIMESTONE_RELEASE, "limestone-rocks", "one rolling release, never numbered");
+  // Every scan arrives as its glTF, buffer and maps, each a catalogued CC0 source.
+  for (const scan of Object.keys(LIMESTONE_SCANS)) {
+    assert.equal(spec.inputs[`scan:${scan}:gltf`]!.path, `scan-${scan}-gltf.gltf`);
+    assert.equal(spec.inputs[`scan:${scan}:bin`]!.path, `scan-${scan}-bin.bin`);
+    assert.equal(spec.inputs[`scan:${scan}:diff`]!.path, `scan-${scan}-diff.jpg`);
+  }
+  assert.equal(spec.inputs.scan!.path, "rock_scan.py");
 });
 
 test("--surface picks the baked or layered build and defaults to baked", () => {
@@ -76,7 +93,18 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     for (const part of LIMESTONE_PARTS) for (const mesh of built.documents[part].getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
       assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TANGENT"), `${part} has vertex colours and tangents`);
     }
+    // Built from the scans (#1139): every piece names the scan members it took, and keeps the footprint it shipped with.
+    const lineage = built.lineage as { scans: Record<string, { scan: string; member: string }[]>; sources: Record<string, { license: string }> };
+    for (const part of LIMESTONE_PARTS) assert.ok(lineage.scans[part]!.length > 0, `${part} is built from scans`);
+    for (const [name, source] of Object.entries(lineage.sources)) assert.equal(source.license, "CC0-1.0", name);
+    // Moss is the renderer's (worldgen#212): a mask in COLOR_0's alpha and the descriptor's surfaceDetail fields.
+    assert.deepEqual(Object.keys(d.surfaceDetail.materials), [LIMESTONE_MATERIAL]);
+    assert.equal(d.surfaceDetail.materials[LIMESTONE_MATERIAL].moss.mask, "vertexColor.a");
     for (const entry of d.assets) {
+      const shipped = SHIPPED_FOOTPRINTS[entry.role]!;
+      for (const [index, axis] of (["width", "depth", "height"] as const).entries()) {
+        assert.ok(Math.abs(entry.footprint[axis] - shipped[index]!) <= 0.02 * shipped[index]!, `${entry.role}'s ${axis} ${entry.footprint[axis]} stays ${shipped[index]}`);
+      }
       const [lod0, lod1, lod2] = entry.lods.levels;
       assert.ok(lod1.triangles * 2 <= lod0.triangles && lod2.triangles * 2 <= lod1.triangles, `${entry.role}: LODs ${lod0.triangles} ${lod1.triangles} ${lod2.triangles} at least halve`);
       assert.deepEqual(entry.lods.levels.map((level: any) => level.referenceMaxDistance), [...LIMESTONE_LOD_DISTANCES, null]);

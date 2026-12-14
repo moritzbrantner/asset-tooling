@@ -8,17 +8,30 @@ import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { RIVER_DESCRIPTOR_ATTACHMENT, RIVER_LOD_DISTANCES, RIVER_MATERIAL, RIVER_PARTS, RIVER_RELEASE, buildRiverStones, createRiverSpec, riverKey } from "../../../scripts/build-river-stones.ts";
+import {
+  RIVER_DESCRIPTOR_ATTACHMENT, RIVER_KIT, RIVER_LOD_DISTANCES, RIVER_MATERIAL, RIVER_PARTS, RIVER_RELEASE, RIVER_SCANS, buildRiverStones, createRiverSpec, riverKey,
+} from "../../../scripts/build-river-stones.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
-test("the river spec runs the packaged recipe for exactly one piece", () => {
+/**
+ * Each piece's footprint (width, depth, height) as the kit shipped it before the scans (#1139): worldgen places the pieces
+ * by these (its `RockKind::shapes`), so the scans are fitted to them.
+ */
+const SHIPPED_FOOTPRINTS: Record<string, [number, number, number]> = {
+  "boulder-1": [1.789, 1.372, 0.821], "boulder-2": [1.33, 1.059, 0.615], "boulder-3": [0.998, 0.871, 0.497], "step-1": [0.878, 0.711, 0.295],
+  "step-2": [0.719, 0.623, 0.277], "bed-1": [2.705, 1.783, 0.08], "bed-2": [1.627, 1.419, 0.077], "bank-1": [4.1, 1.235, 0.177],
+  "bank-2": [2.736, 0.967, 0.142], "bar-1": [3.633, 1.433, 0.064], "bar-2": [1.834, 1.101, 0.055],
+};
+
+test("the river spec runs the packaged recipe for exactly one piece, with its scans", () => {
   const spec = createRiverSpec({
-    part: "bank-1", recipeSha256: { script: "a".repeat(64), outcrop: "b".repeat(64), limestone: "c".repeat(64) },
-    inputSha256: { rockColour: "d".repeat(64), rockHeight: "e".repeat(64), grassColour: "f".repeat(64), gravelColour: "0".repeat(64), mossColour: "1".repeat(64) }, blenderVersion: "5.2.2",
+    part: "bank-1", recipeSha256: { script: "a".repeat(64), outcrop: "b".repeat(64), limestone: "c".repeat(64), scan: "d".repeat(64), grade: "e".repeat(64) },
+    inputSha256: Object.fromEntries(Object.keys(RIVER_KIT.sources).map((name, index) => [name, index.toString(16).padStart(64, "0")])), blenderVersion: "5.2.2",
   });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, part: "bank-1" } });
   assert.equal(spec.assetId, "river-stones.kit.bank-1");
   assert.equal(RIVER_RELEASE, "river-stones", "one rolling release, never numbered");
+  for (const scan of Object.keys(RIVER_SCANS)) assert.equal(spec.inputs[`scan:${scan}:gltf`]!.path, `scan-${scan}-gltf.gltf`);
 });
 
 test("the recipe builds a verified kit on one atlas within its limits", {
@@ -45,7 +58,16 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     for (const part of RIVER_PARTS) for (const mesh of built.documents[part].getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
       assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TANGENT"), `${part} has vertex colours and tangents`);
     }
+    // Built from the scans (#1139): every piece names the scan members it took, and keeps the footprint it shipped with.
+    const lineage = built.lineage as { scans: Record<string, { scan: string; member: string }[]>; sources: Record<string, { license: string }> };
+    for (const part of RIVER_PARTS) assert.ok(lineage.scans[part]!.length > 0, `${part} is built from scans`);
+    for (const [name, source] of Object.entries(lineage.sources)) assert.equal(source.license, "CC0-1.0", name);
+    assert.equal(d.surfaceDetail.materials[RIVER_MATERIAL].moss.mask, "vertexColor.a");
     for (const entry of d.assets) {
+      const shipped = SHIPPED_FOOTPRINTS[entry.role]!;
+      for (const [index, axis] of (["width", "depth", "height"] as const).entries()) {
+        assert.ok(Math.abs(entry.footprint[axis] - shipped[index]!) <= Math.max(0.02 * shipped[index]!, 0.01), `${entry.role}'s ${axis} ${entry.footprint[axis]} stays ${shipped[index]}`);
+      }
       const [lod0, lod1, lod2] = entry.lods.levels;
       assert.ok(lod1.triangles * 2 <= lod0.triangles && lod2.triangles * 2 <= lod1.triangles, `${entry.role}: LODs ${lod0.triangles} ${lod1.triangles} ${lod2.triangles} at least halve`);
       assert.deepEqual(entry.lods.levels.map((level: any) => level.referenceMaxDistance), [...RIVER_LOD_DISTANCES, null]);

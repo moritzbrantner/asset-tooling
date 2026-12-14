@@ -133,7 +133,22 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
     const d = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, cragKey(CRAG_PARTS[0]), "default", CRAG_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.deepEqual(d.outcrops.objectSpace.levels, ["lod0", "lod1"]);
     assert.ok(d.lodBake.pages.every((page: any) => page.doubleSided === true), "the baked pages draw from both sides");
+    // Built from CC0 scans (#1139): each outcrop names its scan members, keeps the bounds it shipped with (worldgen places
+    // the outcrops by them), and carries the moss mask render-engine's material moss reads (worldgen#212).
+    const SHIPPED_BOUNDS: Record<string, [number[], number[]]> = {
+      "buttress-1": [[-6.563, -1.219, -6.113], [5.829, 14.081, 6.439]], "buttress-2": [[-3.665, -1.468, -5.858], [4.648, 11.087, 5.462]],
+      spire: [[-3.903, -1.529, -4.003], [4.424, 13.215, 4.035]], "talus-1": [[-2.831, -0.994, -3.784], [2.602, 5.274, 2.696]], "talus-2": [[-1.965, -0.96, -2.339], [1.819, 3.461, 2.394]],
+    };
+    const lineage = built.lineage as { outcropScans: Record<string, { scan: string; member: string }[]>; outcropSources: Record<string, { license: string }> };
+    for (const part of CRAG_OUTCROPS) assert.ok(lineage.outcropScans[part]!.length > 0, `${part} is built from scans`);
+    for (const [name, source] of Object.entries(lineage.outcropSources)) assert.equal(source.license, "CC0-1.0", name);
+    assert.deepEqual(Object.keys(d.surfaceDetail.materials).sort(), ["outcrop-rock", CRAG_OUTCROP_OBJECT.material].sort());
     for (const entry of d.outcrops.entries) {
+      const [min, max] = SHIPPED_BOUNDS[entry.role]!;
+      for (let k = 0; k < 3; k += 1) {
+        const span = max[k]! - min[k]!, size = entry.bounds.max[k] - entry.bounds.min[k];
+        assert.ok(Math.abs(size - span) <= 0.03 * span, `${entry.role}: extent ${size.toFixed(2)} on axis ${k} stays ${span.toFixed(2)}`);
+      }
       assert.deepEqual(entry.lodBake.levels.map((level: any) => [level.level, level.variant, level.material]), [
         ["lod0", "default.baked", CRAG_OUTCROP_OBJECT.material], ["lod1", "lod1.baked", CRAG_OUTCROP_OBJECT.material],
         ["lod2", "lod2.baked", CRAG_LOD_BAKE.material], ["lod3", "lod3.baked", CRAG_LOD_BAKE.material],
