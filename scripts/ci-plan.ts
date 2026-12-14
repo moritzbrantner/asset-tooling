@@ -130,14 +130,14 @@ export function ciPlan(changed: string[] | "all", root = ROOT): CiPlan {
   const contract = code.filter((file) => !PAGES_ONLY.test(file));
   const runtime = matches(RUNTIME, code);
 
-  // A Blender test runs when its own closure changed. A Blender adapter no test's closure reaches is loaded some
-  // other way, so it runs every suite rather than none. A suite's own suite.json or canonical payloads run that
-  // whole suite.
+  // A Blender test runs when its own closure changed (a directory it names covers the files in it). A Blender adapter
+  // no test's closure reaches is loaded some other way, so it runs every suite rather than none. A suite's own
+  // suite.json or canonical payloads run that whole suite.
   const suites = blenderSuites(root).map((suite) => ({ suite, tests: files(`${BLENDER_DIR}/${suite.suite}`, ".test.ts", root) }));
   const closures = new Map(suites.flatMap(({ tests }) => tests).map((test) => [test, sourceClosure([test], root)]));
   const reached = new Set([...closures.values()].flat());
   const allBlender = runtime || matches(BLENDER_RUNTIME, code) ||
-    code.some((file) => file.startsWith("adapters/blender/") && !reached.has(file));
+    code.some((file) => file.startsWith("adapters/blender/") && !touches([...reached], file));
   const blender = suites.flatMap(({ suite, tests }) => {
     const whole = allBlender || lfsMatches(suite.lfs, code) || code.includes(`${BLENDER_DIR}/${suite.suite}/${SUITE_FILE}`);
     const selected = whole ? tests : tests.filter((test) => matches(closures.get(test)!, code));

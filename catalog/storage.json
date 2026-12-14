@@ -393,6 +393,126 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulder-03-arm-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulder-03-arm-1k-jpg/namaqualand_boulder_03_arm_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulder-03-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulder-03-diff-1k-jpg/namaqualand_boulder_03_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulder-03-model-1k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulder-03-model-1k-gltf/namaqualand_boulder_03.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulder-03-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulder-03-model-bin/namaqualand_boulder_03.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulder-03-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulder-03-nor-gl-1k-jpg/namaqualand_boulder_03_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulders-01-arm-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulders-01-arm-1k-jpg/namaqualand_boulders_01_arm_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulders-01-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulders-01-diff-1k-jpg/namaqualand_boulders_01_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulders-01-model-1k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulders-01-model-1k-gltf/namaqualand_boulders_01.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulders-01-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulders-01-model-bin/namaqualand_boulders_01.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-boulders-01-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-boulders-01-nor-gl-1k-jpg/namaqualand_boulders_01_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-rocks-01-arm-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-rocks-01-arm-1k-jpg/namaqualand_rocks_01_arm_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-rocks-01-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-rocks-01-diff-1k-jpg/namaqualand_rocks_01_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-rocks-01-model-1k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-rocks-01-model-1k-gltf/namaqualand_rocks_01.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-rocks-01-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-rocks-01-model-bin/namaqualand_rocks_01.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-rocks-01-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-rocks-01-nor-gl-1k-jpg/namaqualand_rocks_01_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-stones-01-arm-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-stones-01-arm-1k-jpg/namaqualand_stones_01_arm_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-stones-01-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-stones-01-diff-1k-jpg/namaqualand_stones_01_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-stones-01-model-1k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-stones-01-model-1k-gltf/namaqualand_stones_01.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-stones-01-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-stones-01-model-bin/namaqualand_stones_01.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.namaqualand-stones-01-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.namaqualand-stones-01-nor-gl-1k-jpg/namaqualand_stones_01_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "poly-haven.old-planks-02-diff-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/old_planks_02_diff_2k.jpg"
@@ -450,6 +570,66 @@
       "sourceId": "poly-haven.rock-face-03-nor-gl-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.rock-face-03-nor-gl-2k-jpg/rock_face_03_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-01-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-01-diff-1k-jpg/rock_moss_set_01_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-01-model-1k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-01-model-1k-gltf/rock_moss_set_01.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-01-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-01-model-bin/rock_moss_set_01.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-01-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-01-nor-gl-1k-jpg/rock_moss_set_01_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-01-rough-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-01-rough-1k-jpg/rock_moss_set_01_rough_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-02-diff-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-02-diff-1k-jpg/rock_moss_set_02_diff_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-02-model-1k-gltf",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-02-model-1k-gltf/rock_moss_set_02.gltf"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-02-model-bin",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-02-model-bin/rock_moss_set_02.bin"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-02-nor-gl-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-02-nor-gl-1k-jpg/rock_moss_set_02_nor_gl_1k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.rock-moss-set-02-rough-1k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.rock-moss-set-02-rough-1k-jpg/rock_moss_set_02_rough_1k.jpg"
     },
     {
       "schemaVersion": 1,
@@ -1161,12 +1341,6 @@
     },
     {
       "schemaVersion": 1,
-      "sourceId": "quaternius.ultimate-animated-animals-wolf-glb",
-      "storage": "git-lfs",
-      "path": "assets/canonical/quaternius.ultimate-animated-animals-wolf-glb/Wolf.glb"
-    },
-    {
-      "schemaVersion": 1,
       "sourceId": "quaternius.ultimate-animated-animals-horse-glb",
       "storage": "git-lfs",
       "path": "assets/canonical/quaternius.ultimate-animated-animals-horse-glb/Horse.glb"
@@ -1182,6 +1356,12 @@
       "sourceId": "quaternius.ultimate-animated-animals-stag-glb",
       "storage": "git-lfs",
       "path": "assets/canonical/quaternius.ultimate-animated-animals-stag-glb/Stag.glb"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "quaternius.ultimate-animated-animals-wolf-glb",
+      "storage": "git-lfs",
+      "path": "assets/canonical/quaternius.ultimate-animated-animals-wolf-glb/Wolf.glb"
     },
     {
       "schemaVersion": 1,

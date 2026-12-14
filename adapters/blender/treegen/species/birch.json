@@ -1,0 +1,42 @@
+{
+  "name": "Birch",
+  "description": "Silver birch: slender white stem, narrow airy crown, weeping shoots of small toothed leaves",
+  "parameters": {
+    "Seed": {"type": "int", "default": 1, "description": "Grows a different individual"},
+    "Show Foliage": {"type": "bool", "default": true, "description": "Include the leaves"}
+  },
+  "nodes": {
+    "trunk": {"group": "Trunk", "inputs": {"Seed": "$Seed", "Height": 14.0, "Radius": 0.19, "Tip Ratio": 0.05,
+      "Flare": 0.35, "Flare Height": 0.7, "Lean": 0.05, "Bend": 0.04, "Resolution": 48}},
+    "limbs": {"group": "Branches", "links": {"Curves": "trunk"}, "inputs": {"Parent Level": 0, "Seed": "$Seed",
+      "Density": 2.4, "Start": 0.3, "End": 0.97, "Length": 0.3, "Length Base": 0.9, "Length Peak": 0.15,
+      "Length Tip": 0.3, "Angle": 48.0, "Angle Tip": 28.0, "Gravity": 0.24, "Upturn": 0.16, "Noise": 0.1,
+      "Radius Ratio": 0.45, "Tip Ratio": 0.12, "Resolution": 14, "Crown Prune": 0.5, "Crown Base": 0.25,
+      "Crown Top": 1.05, "Crown Width": 0.24}},
+    "branches": {"group": "Branches", "links": {"Curves": "limbs"}, "inputs": {"Parent Level": 1, "Seed": "$Seed",
+      "Density": 4.0, "Start": 0.1, "Length": 0.6, "Length Base": 0.9, "Length Peak": 0.3, "Length Tip": 0.45,
+      "Angle": 38.0, "Angle Tip": 25.0, "Gravity": 0.5, "Upturn": 0.0, "Noise": 0.2, "Radius Ratio": 0.5,
+      "Tip Ratio": 0.25, "Resolution": 10}},
+    "twigs": {"group": "Branches", "links": {"Curves": "branches"}, "inputs": {"Parent Level": 2, "Seed": "$Seed",
+      "Density": 10.0, "Start": 0.1, "Length": 0.45, "Length Base": 0.8, "Length Peak": 0.3, "Length Tip": 0.6,
+      "Angle": 28.0, "Angle Tip": 20.0, "Gravity": 0.45, "Upturn": 0.0, "Noise": 0.2, "Noise Frequency": 2.5,
+      "Radius Ratio": 0.5, "Tip Ratio": 0.35, "Min Radius": 0.003, "Resolution": 6}},
+    "bark": {"group": "Bark Mesh", "links": {"Curves": "twigs"}, "inputs": {"Bark Scale": 0.35, "Bark Stretch": 0.5,
+      "Bark Depth": 0.004, "Buttress": 0.15, "Buttresses": 4.0, "Plate Color": [0.62, 0.6, 0.55],
+      "Furrow Color": [0.42, 0.4, 0.36], "Upper Color": [0.62, 0.6, 0.55], "Ridge Scale": 1.0,
+      "Ridge Stretch": 1.0, "Furrow Width": 0.03, "Ridge Wobble": 0.1, "Moss": 0.12, "Lichen": 0.1, "Ridge Breaks": 0.0, "Algae": 0.1, "Top Color": [0.66, 0.64, 0.6],
+      "Lenticels": 1.0}},
+    "leaf": {"group": "Leaf Blade", "inputs": {"Width": 0.7, "Widest": 0.55, "Tip": 1.5, "Serration": 0.09,
+      "Fold": 0.15, "Curl": 0.05, "Petiole": 0.2, "Rows": 9, "Columns": 5}},
+    "spray": {"group": "Leaf Spray", "links": {"Leaf": "leaf"}, "inputs": {"Seed": 7, "Count": 10, "Leaf Scale": 0.25,
+      "Angle": 55.0, "Phyllotaxis": 180.0, "Up Bias": 0.35, "Droop": 0.35, "Start": 0.08, "Tip Scale": 0.9,
+      "Twig Radius": 0.008, "Twig Color": [0.035, 0.018, 0.012], "Color A": [0.08, 0.15, 0.02],
+      "Color B": [0.15, 0.22, 0.035], "Veins": 1.0, "Translucency": 0.3, "Roughness": 0.52}},
+    "foliage": {"group": "Foliage", "links": {"Curves": "twigs", "Spray": "spray"}, "inputs": {"Seed": "$Seed",
+      "Min Level": 3, "Density": 18.0, "Start": 0.06, "Tip Cluster": 3, "Size": 0.32, "Angle": 45.0,
+      "Up Bias": 0.2, "Tilt Random": 0.5}},
+    "tree": {"group": "Assemble", "links": {"Bark": "bark", "Foliage": "foliage"},
+      "inputs": {"Show Foliage": "$Show Foliage"}}
+  },
+  "output": "tree"
+}

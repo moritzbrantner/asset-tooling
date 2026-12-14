@@ -3,7 +3,15 @@
 // <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
 // <directory>/limestone-rocks.kit.tar. `--surface layered` is the #567 trial and packs limestone-rocks-layered.kit.tar
 // instead. The steps are in scripts/baked-rock-kit.ts.
-import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, runBakedRockKitCli, type BakedRockKit, type RockSurface } from "./baked-rock-kit.ts";
+import { GREYHAVEN_MOSS } from "../src/surface-detail.ts";
+import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, ROCK_MOSS_MASK, ROCK_SCAN_RECIPE, runBakedRockKitCli, scanSources, type BakedRockKit, type RockSurface } from "./baked-rock-kit.ts";
+
+/**
+ * The CC0 Poly Haven scans the blocks and the scree are built from (#1139, docs/rock-scans.md), as limestone_rocks.py's
+ * `SCANS`: the two moss sets' angular stones and slabs (a plain roughness map) and a square-edged block. The outcrops and
+ * the ledge stay sculpted.
+ */
+export const LIMESTONE_SCANS = { rock_moss_set_01: "rough", rock_moss_set_02: "rough", namaqualand_boulder_03: "arm" } as const;
 
 /** In the order of the recipe's tables, which the atlas's numbered inputs follow. */
 export const LIMESTONE_PARTS = ["outcrop-1", "outcrop-2", "ledge", "block-1", "block-2", "block-3", "scree-1", "scree-2"] as const;
@@ -20,16 +28,20 @@ export const LIMESTONE_LOD_CHAIN = { ratios: [0.48, 0.235, 0.115], distances: [6
 export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
   release: "limestone-rocks", tarName: "limestone-rocks.kit.tar", keyPrefix: "limestone-rocks.kit", material: "limestone-rock",
   descriptorSchema: "limestone-rocks-descriptor-v1", descriptorAttachment: "limestone-rocks-descriptor", parts: LIMESTONE_PARTS,
-  recipe: "adapters/blender/limestone_rocks.py", recipeInputs: { outcrop: "adapters/blender/cliff_outcrop.py", grade: "adapters/blender/stone_grade.py" },
-  // The terrain's own scans, so the rock's foot and crown match the ground around it.
+  recipe: "adapters/blender/limestone_rocks.py", recipeInputs: { outcrop: "adapters/blender/cliff_outcrop.py", grade: "adapters/blender/stone_grade.py", scan: ROCK_SCAN_RECIPE },
+  // The rock scans, and the terrain's own scans, so the rock's foot matches the ground around it.
   sources: {
     rockColour: "poly-haven.rock-face-03-diff-2k-jpg",
     rockHeight: "poly-haven.rock-face-03-disp-2k-jpg",
     grassColour: "poly-haven.forrest-ground-01-diff-2k-jpg",
     gravelColour: "poly-haven.rocks-ground-02-diff-2k-jpg",
     mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
+    ...scanSources(LIMESTONE_SCANS),
   },
   lodDistances: LIMESTONE_LOD_DISTANCES, lodChain: LIMESTONE_LOD_CHAIN,
+  // render-engine's material moss (worldgen#212), by the mask in COLOR_0's alpha, and the stone detail normal up close. The
+  // scanned pieces bake no moss; the sculpted ones still carry their baked moss.
+  surfaceDetail: { seed: "limestone-rocks", materials: { "limestone-rock": { map: "stone-rough", moss: { fields: GREYHAVEN_MOSS, mask: ROCK_MOSS_MASK } } } },
   surface: { recipe: "adapters/blender/limestone_rock_surface.py", release: "limestone-rocks-layered", tarName: "limestone-rocks-layered.kit.tar", material: "limestone-rock-layered" },
   placement: "Each rock's foot runs `bury` metres below y = 0 so it meets uneven ground. Scree lies loose on any terrain and declares `collision: \"none\"`; every other piece carries `collisionMesh`, a closed outward-wound triangle mesh that leaves the soft apron out.",
 };
@@ -38,10 +50,10 @@ export const LIMESTONE_MATERIAL = LIMESTONE_KIT.material;
 export const LIMESTONE_DESCRIPTOR_ATTACHMENT = LIMESTONE_KIT.descriptorAttachment;
 export const limestoneKey = (part: LimestonePart) => bakedRockKey(LIMESTONE_KIT, part);
 
-export function createLimestoneSpec({ part, scriptSha256, outcropSha256, gradeSha256, inputSha256, blenderVersion }: {
-  part: LimestonePart; scriptSha256: string; outcropSha256: string; gradeSha256: string; inputSha256: Record<string, string>; blenderVersion: string;
+export function createLimestoneSpec({ part, scriptSha256, outcropSha256, gradeSha256, scanSha256, inputSha256, blenderVersion }: {
+  part: LimestonePart; scriptSha256: string; outcropSha256: string; gradeSha256: string; scanSha256: string; inputSha256: Record<string, string>; blenderVersion: string;
 }) {
-  return createBakedRockSpec(LIMESTONE_KIT, { part, recipeSha256: { script: scriptSha256, outcrop: outcropSha256, grade: gradeSha256 }, inputSha256, blenderVersion });
+  return createBakedRockSpec(LIMESTONE_KIT, { part, recipeSha256: { script: scriptSha256, outcrop: outcropSha256, grade: gradeSha256, scan: scanSha256 }, inputSha256, blenderVersion });
 }
 
 export const buildLimestoneRocks = (options: { outDir: string; surface?: RockSurface; log?: (line: string) => void }) => buildBakedRockKit(LIMESTONE_KIT, options);
