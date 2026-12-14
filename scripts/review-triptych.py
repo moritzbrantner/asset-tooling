@@ -14,8 +14,8 @@ decimated and Cycles-baked game mesh the candidate. It needs the four Poly Haven
 
     git lfs pull --include="assets/canonical/poly-haven.rock-boulder-dry-*,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/*"
 
-``crag-outcrop`` rebuilds a crag kit outcrop's source, its CC0 scans with their materials (adapters/blender/crag.py's
-``outcrop_source`` over rock_scan.py and scripts/build-crag-kit.ts's ``CRAG_OUTCROP_SOURCES``, #1139), and reads the game mesh
+``crag-outcrop`` rebuilds a crag kit outcrop's sculpt and its procedural material with adapters/blender/cliff_outcrop.py
+(the crag's five scans, scripts/build-crag-kit.ts's ``CRAG_OUTCROP_SOURCES``) as the source, and reads the game mesh
 from ``--game``: the outcrop's level as the kit build baked it, before the atlas and the KTX2 pass.
 
 Options:
@@ -261,33 +261,18 @@ def nature_rock(shape):
     return sculpted, low, recipe["BAKE_EDGE"]
 
 
-class _Inputs(dict):
-    """Declared recipe inputs by path, with the script runner's ``load_source``."""
-
-    def load_source(self, name):
-        return runpy.run_path(self[name])
-
-
 def crag_outcrop(rock):
-    """The crag kit outcrop's source, its CC0 scans with their materials (crag.py's ``outcrop_source``, #1139), as the
-    kit build bakes it."""
-    blender = os.path.join(ROOT, "adapters", "blender")
-    crag = runpy.run_path(os.path.join(blender, "crag.py"))
-    if rock not in crag["OUTCROP_BOUNDS"]:
-        raise SystemExit(f"unknown outcrop {rock}: one of {sorted(crag['OUTCROP_BOUNDS'])}")
-    inputs = _Inputs({key: os.path.join(ROOT, path) for key, path in OUTCROP_TEXTURES.items()})
-    for name in crag["outcrop_scan_inputs"]():
-        scan, file = name.split(":")[1:]
-        dashed = scan.replace("_", "-")
-        folder = os.path.join(ROOT, "assets", "canonical", f"poly-haven.{dashed}-" + {
-            "gltf": "model-1k-gltf", "bin": "model-bin", "diff": "diff-1k-jpg", "normal": "nor-gl-1k-jpg", "arm": "arm-1k-jpg", "rough": "rough-1k-jpg"}[file])
-        inputs[name] = os.path.join(folder, sorted(os.listdir(folder))[0]) if os.path.isdir(folder) else folder
-    inputs.update({"outcrop": os.path.join(blender, "cliff_outcrop.py"), "limestone": os.path.join(blender, "limestone_rocks.py"), "scan": os.path.join(blender, "rock_scan.py")})
+    """The crag kit outcrop's sculpt with its procedural material, as cliff_outcrop.py builds it before its bake."""
+    recipe = runpy.run_path(os.path.join(ROOT, "adapters", "blender", "cliff_outcrop.py"))
+    if rock not in recipe["OUTCROPS"]:
+        raise SystemExit(f"unknown outcrop {rock}: one of {sorted(recipe['OUTCROPS'])}")
+    inputs = {key: os.path.join(ROOT, path) for key, path in OUTCROP_TEXTURES.items()}
     missing = [path for path in inputs.values() if not os.path.exists(path)]
     if missing:
         raise SystemExit(f"missing Git LFS payloads {missing}; see docs/crag-kit.md's git lfs pull")
-    sculpted, cut = crag["outcrop_source"](rock, inputs, bpy.context.scene.collection)[:2]
-    bpy.data.objects.remove(cut)
+    name = f"outcrop_{rock}_sculpt"
+    sculpted = recipe["sculpt"](name, rock, bpy.context.scene.collection)
+    sculpted.data.materials.append(recipe["sculpt_material"](name, inputs))
     return sculpted
 
 

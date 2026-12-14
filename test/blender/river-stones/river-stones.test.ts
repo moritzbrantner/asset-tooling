@@ -22,6 +22,14 @@ const SHIPPED_FOOTPRINTS: Record<string, [number, number, number]> = {
   "step-2": [0.719, 0.623, 0.277], "bed-1": [2.705, 1.783, 0.08], "bed-2": [1.627, 1.419, 0.077], "bank-1": [4.1, 1.235, 0.177],
   "bank-2": [2.736, 0.967, 0.142], "bar-1": [3.633, 1.433, 0.064], "bar-2": [1.834, 1.101, 0.055],
 };
+/**
+ * The stones still sculpted (#1139: the scanned boulders are angular, not water-worn), with the triangles per level and the
+ * collision triangles the kit shipped before the scans: their recipe is the one it was.
+ */
+const SCULPTED: Record<string, { lods: number[]; collision: number }> = {
+  "boulder-1": { lods: [900, 314, 90], collision: 80 }, "boulder-2": { lods: [700, 244, 70], collision: 80 }, "boulder-3": { lods: [500, 174, 50], collision: 80 },
+  "step-1": { lods: [420, 146, 42], collision: 80 }, "step-2": { lods: [380, 132, 38], collision: 80 },
+};
 
 test("the river spec runs the packaged recipe for exactly one piece, with its scans", () => {
   const spec = createRiverSpec({
@@ -58,9 +66,11 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     for (const part of RIVER_PARTS) for (const mesh of built.documents[part].getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
       assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TANGENT"), `${part} has vertex colours and tangents`);
     }
-    // Built from the scans (#1139): every piece names the scan members it took, and keeps the footprint it shipped with.
+    // The beds, banks and bars are built from the scans (#1139) and name the scan members they took; every piece keeps the
+    // footprint it shipped with, and every catalogued scan serves a piece.
     const lineage = built.lineage as { scans: Record<string, { scan: string; member: string }[]>; sources: Record<string, { license: string }> };
-    for (const part of RIVER_PARTS) assert.ok(lineage.scans[part]!.length > 0, `${part} is built from scans`);
+    for (const part of RIVER_PARTS) assert.equal(lineage.scans[part]!.length > 0, !(part in SCULPTED), `${part} is ${part in SCULPTED ? "sculpted" : "built from scans"}`);
+    assert.deepEqual([...new Set(Object.values(lineage.scans).flat().map((member) => member.scan))].sort(), Object.keys(RIVER_SCANS).sort());
     for (const [name, source] of Object.entries(lineage.sources)) assert.equal(source.license, "CC0-1.0", name);
     assert.equal(d.surfaceDetail.materials[RIVER_MATERIAL].moss.mask, "vertexColor.a");
     for (const entry of d.assets) {
@@ -71,6 +81,11 @@ test("the recipe builds a verified kit on one atlas within its limits", {
       const [lod0, lod1, lod2] = entry.lods.levels;
       assert.ok(lod1.triangles * 2 <= lod0.triangles && lod2.triangles * 2 <= lod1.triangles, `${entry.role}: LODs ${lod0.triangles} ${lod1.triangles} ${lod2.triangles} at least halve`);
       assert.deepEqual(entry.lods.levels.map((level: any) => level.referenceMaxDistance), [...RIVER_LOD_DISTANCES, null]);
+      const sculpted = SCULPTED[entry.role];
+      if (sculpted) {
+        assert.deepEqual(entry.lods.levels.map((level: any) => level.triangles), sculpted.lods, `${entry.role} is the sculpt it was`);
+        assert.equal(entry.collisionMesh.triangles.length, sculpted.collision, `${entry.role}'s collision is the coarse sphere it was`);
+      }
       assert.ok(entry.bounds.min[1] < 0 && entry.bounds.max[1] > 0, `${entry.role} stands across y = 0`);
       if (entry.kind !== "boulder" && entry.kind !== "step") {
         assert.equal(entry.collision, "none", `${entry.role}: walk-on debris declares no collision`);

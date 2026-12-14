@@ -1,10 +1,12 @@
 """CC0 photogrammetry scans as the rock kits' bake source (#1139, docs/rock-scans.md).
 
-The rock kits (``limestone_rocks.py``, ``river_stones.py`` and ``crag.py``'s outcrops) used to sculpt each piece from
-noise. They now start from Poly Haven's CC0 scans: a piece is one scan fitted to the piece's footprint, several scans
-kitbashed into an outcrop, or a scatter of scanned stones. The steps after the source are the kits' own and unchanged:
-the decimated game mesh, the Cycles bake onto it (``cliff_outcrop.py``'s ``bake``), the atlas, the levels and the
-collision mesh, which now comes from the scans' own surface.
+The rock kits sculpted each piece from noise. Where a CC0 Poly Haven scan fits, a piece now starts from scans: a
+limestone block is one scan fitted to the piece's footprint, and the limestone scree and the river stones' beds, banks
+and bars are scatters of scanned stones. The big formations (the limestone outcrops and ledge, the crag outcrops) and
+the river boulders and stepping stones stay sculpted: scanned slabs stacked in courses read as heaps of plates, and the
+scanned boulders are angular, not water-worn (docs/rock-scans.md). The steps after the source are the kits' own and
+unchanged: the decimated game mesh, the Cycles bake onto it (``cliff_outcrop.py``'s ``bake``), the atlas and the
+levels. A scanned block's collision mesh comes from the scan's own surface.
 
 * **Reading a scan.** ``read_scan`` parses the scan's glTF and its binary buffer with numpy, not the glTF importer, so
   the result does not depend on the importer's version or on the file names the glTF refers to. Every mesh node is a
@@ -17,10 +19,10 @@ collision mesh, which now comes from the scans' own surface.
 * **Placing scans.** ``place`` turns a member about the up axis and any tilt, scales it and moves it; ``fit_bounds``
   scales a whole piece per axis so its bounds are the piece's declared bounds exactly, so the footprint, height and bury
   every consumer reads stay as they were.
-* **The game mesh of a kitbash.** ``body_mesh`` remeshes the overlapping scans of a body into one closed surface, which
-  the kits decimate; the scans themselves stay the bake source.
-* **Collision.** ``collision_mesh`` is the body remeshed coarsely and decimated to a closed, outward-wound triangle
-  mesh; ``hull_mesh`` the convex hull, for compact stones.
+* **The game mesh of a scatter.** ``scatter_cut`` cuts each scanned stone to its share of the budget, so the small
+  stones are not shredded; the scans themselves stay the bake source.
+* **Collision.** ``collision_mesh`` is the scan remeshed coarsely (``body_mesh``) and decimated to a closed,
+  outward-wound triangle mesh.
 
 No randomness beyond ``numpy``'s legacy ``RandomState`` that the callers seed. Blender coordinates are Z up.
 """
@@ -37,8 +39,6 @@ WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 # occlusion-roughness-metal maps. A scan with a plain roughness map instead declares ``rough``.
 FILES = ("gltf", "bin", "diff", "normal", "arm")
 OCCLUSION = 0.6  # the power of the scan's occlusion that darkens its colour
-OVERLAP = 0.45  # how much of the thinnest slab of a course the next course overlaps
-MAX_COURSES = 24
 WELD = 1e-5  # metres: the scan's split seam vertices that are one point
 NORMAL_STRENGTH = 1.0
 
@@ -50,15 +50,6 @@ def scan_inputs(inputs, scan):
     if missing or not (found["arm"] or found["rough"]):
         raise ValueError(f"scan {scan} lacks the inputs {', '.join(missing) or 'arm or rough'}")
     return found
-
-
-def required_inputs(scans, rough=()):
-    """Every input name the ``scans`` take; the scans in ``rough`` ship a roughness map instead of ``arm``."""
-    names = set()
-    for scan in scans:
-        names |= {f"scan:{scan}:{file}" for file in ("gltf", "bin", "diff", "normal")}
-        names.add(f"scan:{scan}:{'rough' if scan in rough else 'arm'}")
-    return names
 
 
 def _quat_matrix(q):
@@ -291,17 +282,6 @@ def place(obj, yaw=0.0, tilt=(0.0, 0.0), scale=1.0, at=(0.0, 0.0, 0.0)):
     return obj
 
 
-def rebase(obj, at):
-    """Move ``obj`` so its bounds' base centre is ``at``: a turn about the base centre lifts or sinks the member."""
-    lo, hi = bounds_of([obj])
-    shift = np.array([at[0] - (lo[0] + hi[0]) / 2, at[1] - (lo[1] + hi[1]) / 2, at[2] - lo[2]])
-    co = np.empty(len(obj.data.vertices) * 3)
-    obj.data.vertices.foreach_get("co", co)
-    obj.data.vertices.foreach_set("co", (co.reshape(-1, 3) + shift).ravel())
-    obj.data.update()
-    return obj
-
-
 def points(objects):
     out = []
     for obj in objects:
@@ -450,16 +430,9 @@ def remeshed(objects, name, voxel, collection):
     return body
 
 
-def body_mesh(objects, name, voxel, collection, smooth=0):
-    """The closed body of a kitbash: its scans remeshed into one surface (largest island only), smooth. ``smooth``
-    Laplacian passes round off the thin edges and notches a deep cut would otherwise lose from the silhouette; the bake
-    from the scans keeps their relief."""
+def body_mesh(objects, name, voxel, collection):
+    """The closed body of ``objects``: remeshed into one surface (largest island only), smooth."""
     body = keep_largest(remeshed(objects, name, voxel, collection))
-    if smooth:
-        modifier = body.modifiers.new("smooth", "SMOOTH")
-        modifier.factor, modifier.iterations = 0.5, smooth
-        with bpy.context.temp_override(object=body, active_object=body):
-            bpy.ops.object.modifier_apply(modifier=modifier.name)
     body.data.polygons.foreach_set("use_smooth", np.ones(len(body.data.polygons), dtype=bool))
     body.data.update()
     return body
@@ -535,50 +508,6 @@ def collision_mesh(objects, name, target, collection, voxel):
     raise ValueError(f"{name}: no closed collision mesh of at most {target} triangles")
 
 
-def hull_mesh(objects, name, target, collection):
-    """The convex hull of ``objects``, decimated to at most ``target`` triangles, closed and wound outward."""
-    p = points(objects)
-    bm = bmesh.new()
-    for point in p:
-        bm.verts.new(point)
-    bmesh.ops.convex_hull(bm, input=bm.verts, use_existing_faces=False)
-    loose = [v for v in bm.verts if not v.link_faces]
-    bmesh.ops.delete(bm, geom=loose, context="VERTS")
-    mesh = bpy.data.meshes.new(f"{name}_hull")
-    bm.to_mesh(mesh)
-    bm.free()
-    hull = bpy.data.objects.new(mesh.name, mesh)
-    collection.objects.link(hull)
-    for ratio in (1.0, 0.9, 0.8, 0.7, 0.6):
-        decimated(hull, int(target * ratio))
-        result = _triangle_mesh(hull)
-        if closed(result) and signed_volume(result) > 0 and len(result["triangles"]) <= target:
-            bpy.data.objects.remove(hull)
-            return result
-    raise ValueError(f"{name}: no closed hull of at most {target} triangles")
-
-
-def _member_size(scans, scan, member):
-    p = scans.member(scan, member)["positions"]
-    return p.max(0) - p.min(0)
-
-
-def kitbash(name, spec, scans, collection):
-    """The scans of a kitbash, each placed by its row: ``scan``, ``member``, ``at`` (metres, Z up, its base centre),
-    ``yaw`` and ``tilt`` (degrees), ``scale`` (a number, or per axis after the turn) or ``size`` (its largest extent in
-    metres) and ``stone`` (loose rubble, kept out of the body and the collision). Returns (body, stones)."""
-    body, stones = [], []
-    for i, row in enumerate(spec["members"]):
-        obj = scans.object(f"{name}_{i}", row["scan"], row["member"])
-        scale = row.get("scale", 1.0)
-        if "size" in row:
-            scale = row["size"] / float(max(_member_size(scans, row["scan"], row["member"])))
-        place(obj, math.radians(row.get("yaw", 0.0)), tuple(math.radians(t) for t in row.get("tilt", (0.0, 0.0))), scale, row.get("at", (0.0, 0.0, 0.0)))
-        if row.get("decimate"):
-            decimated(obj, row["decimate"])
-        (stones if row.get("stone") else body).append(obj)
-    return body, stones
-
 
 def scatter(name, stones, scans, collection, pool, decimate):
     """Scanned stones in the places a kit's scatter gives: each row of ``stones`` is (centre, half extents, spin in
@@ -602,67 +531,6 @@ def scatter(name, stones, scans, collection, pool, decimate):
     for master in cache.values():
         bpy.data.objects.remove(master)
     return made
-
-
-def tiers(name, spec, scans, collection, rng):
-    """A bedded outcrop of scanned slabs, as rock is built from beds: courses from below ``-bury`` up to ``height``, each
-    a ring of ``slabs[course]`` members from ``pool`` (the last count for any further course) laid flat on the bedding,
-    about ``(height + bury) / tiers`` thick, drawn in towards the top by ``taper`` and moved by ``lean`` (metres at the
-    top), each slab turned ``jitter`` degrees at most off the bed. A slab no wider than its course allows is thinner than
-    the course, so every course rests on the thinnest slab below it, overlapping it by ``OVERLAP``, and the courses go on
-    until they reach the height: the body is one connected mass. Loose ``rubble`` stones of ``rubbleSize`` (a share of the
-    height) lie round the foot. Returns (body, stones)."""
-    rx, ry = spec["radii"]
-    height, bury = spec["height"], spec["bury"]
-    course = (height + bury) / spec["tiers"]
-    pool = spec["pool"]
-    counts = spec["slabs"] if isinstance(spec["slabs"], (list, tuple)) else (spec["slabs"],)
-    jitter = math.radians(spec.get("jitter", 6.0))
-    body, stones = [], []
-    base, tier = -bury - course * 0.3, 0
-    while True:
-        t = min(1.0, max(0.0, (base + bury) / (height + bury)))
-        shrink = 1.0 - spec.get("taper", 0.3) * t ** 1.3
-        centre = np.array(spec.get("lean", (0.0, 0.0))) * t ** 1.25
-        slabs = counts[min(tier, len(counts) - 1)]
-        phase = rng.uniform(0, math.tau)
-        thinnest, thickest = math.inf, 0.0
-        for k in range(slabs):
-            scan, member = pool[rng.randint(len(pool))]
-            size = _member_size(scans, scan, member)
-            # Lay the slab flat on its broadest face, its height its smallest extent; or, ``upright``, stand it on end
-            # (a quarter turn about the horizontal axis across its longest extent), as the joints of a crag stand.
-            stand = (0.0, 0.0)
-            if spec.get("upright"):
-                stand = (math.pi / 2, 0.0) if size[1] >= size[0] else (0.0, math.pi / 2)
-                size = np.array([size[0], size[2], size[1]]) if size[1] >= size[0] else np.array([size[2], size[1], size[0]])
-            scale = course * rng.uniform(1.5, 1.8) / float(size[2])
-            reach = max(rx, ry) * shrink * (0.9 if spec.get("upright") else 1.15)
-            scale = min(scale, reach / float(max(size[0], size[1])))
-            a = phase + math.tau * k / slabs + rng.uniform(-0.25, 0.25)
-            d = 0.0 if slabs == 1 else rng.uniform(*spec.get("spread", (0.3, 0.55)))
-            at = (centre[0] + rx * shrink * d * math.cos(a), centre[1] + ry * shrink * d * math.sin(a), base)
-            obj = scans.object(f"{name}_{tier}_{k}", scan, member)
-            tilt = (stand[0] + rng.uniform(-jitter, jitter), stand[1] + rng.uniform(-jitter, jitter))
-            place(obj, a + math.pi / 2 + rng.uniform(-0.3, 0.3), tilt, scale, at)
-            rebase(obj, at)
-            body.append(obj)
-            thinnest, thickest = min(thinnest, float(size[2]) * scale), max(thickest, float(size[2]) * scale)
-        if base + thickest >= height or tier >= MAX_COURSES:
-            break
-        base += thinnest * (1 - OVERLAP)
-        tier += 1
-    for k in range(spec.get("rubble", 0)):
-        scan, member = spec.get("rubblePool", pool)[rng.randint(len(spec.get("rubblePool", pool)))]
-        size = _member_size(scans, scan, member)
-        scale = height * spec.get("rubbleSize", 0.1) * rng.uniform(0.5, 1.0) / float(max(size))
-        a = rng.uniform(0, math.tau)
-        d = rng.uniform(*spec.get("rubbleReach", (0.85, 1.08)))
-        obj = scans.object(f"{name}_rubble_{k}", scan, member)
-        place(obj, rng.uniform(0, math.tau), (rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4)), scale, (rx * d * math.cos(a), ry * d * math.sin(a), -float(size[2]) * scale * rng.uniform(0.2, 0.45)))
-        decimated(obj, spec.get("rubbleDecimate", 3000))
-        stones.append(obj)
-    return body, stones
 
 
 def scatter_cut(stones, name, target, collection, least=12):

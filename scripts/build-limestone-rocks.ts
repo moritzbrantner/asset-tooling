@@ -7,8 +7,9 @@ import { GREYHAVEN_MOSS } from "../src/surface-detail.ts";
 import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, ROCK_MOSS_MASK, ROCK_SCAN_RECIPE, runBakedRockKitCli, scanSources, type BakedRockKit, type RockSurface } from "./baked-rock-kit.ts";
 
 /**
- * The CC0 Poly Haven scans the pieces are built from (#1139, docs/rock-scans.md), as limestone_rocks.py's `SCANS`: the
- * two moss sets' angular slabs and stones (a plain roughness map) and a square-edged block.
+ * The CC0 Poly Haven scans the blocks and the scree are built from (#1139, docs/rock-scans.md), as limestone_rocks.py's
+ * `SCANS`: the two moss sets' angular stones and slabs (a plain roughness map) and a square-edged block. The outcrops and
+ * the ledge stay sculpted.
  */
 export const LIMESTONE_SCANS = { rock_moss_set_01: "rough", rock_moss_set_02: "rough", namaqualand_boulder_03: "arm" } as const;
 
@@ -38,7 +39,8 @@ export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
     ...scanSources(LIMESTONE_SCANS),
   },
   lodDistances: LIMESTONE_LOD_DISTANCES, lodChain: LIMESTONE_LOD_CHAIN,
-  // Moss is render-engine's material moss now (worldgen#212), by the mask in COLOR_0's alpha; the stone detail normal up close.
+  // render-engine's material moss (worldgen#212), by the mask in COLOR_0's alpha, and the stone detail normal up close. The
+  // scanned pieces bake no moss; the sculpted ones still carry their baked moss.
   surfaceDetail: { seed: "limestone-rocks", materials: { "limestone-rock": { map: "stone-rough", moss: { fields: GREYHAVEN_MOSS, mask: ROCK_MOSS_MASK } } } },
   surface: { recipe: "adapters/blender/limestone_rock_surface.py", release: "limestone-rocks-layered", tarName: "limestone-rocks-layered.kit.tar", material: "limestone-rock-layered" },
   placement: "Each rock's foot runs `bury` metres below y = 0 so it meets uneven ground. Scree lies loose on any terrain and declares `collision: \"none\"`; every other piece carries `collisionMesh`, a closed outward-wound triangle mesh that leaves the soft apron out.",

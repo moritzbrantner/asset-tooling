@@ -1,7 +1,9 @@
 """River stones for Greyhaven's brook (docs/river-stones.md): water-worn boulders, stepping stones, cobble beds, bank stones
 and gravel bars, at the width of a 2 m brook.
 
-Every stone is rounded, with no fracture planes: low, smooth lumps on an icosphere. The bake and atlas are those of
+The boulders and stepping stones are rounded, with no fracture planes: low, smooth lumps on an icosphere. The beds,
+banks and bars are CC0 Poly Haven scans of cobbles and pebbles (#1139, ``rock_scan.py``, the declared input ``scan``)
+placed where the sculpted clusters put their stones. The bake and atlas are those of
 ``cliff_outcrop.py`` (the declared input ``outcrop``), and two small steps come from ``limestone_rocks.py`` (the declared
 input ``limestone``). Each stone's ``Mask`` varies its tint a little and darkens it towards the waterline, so stones
 read as wet below and dry above.
@@ -44,31 +46,18 @@ ATLAS_RECTS = {
     "bank-1": (0, 0), "boulder-1": (512, 0), "boulder-2": (768, 0), "boulder-3": (512, 256), "bed-1": (768, 256),
     "bed-2": (0, 512), "bank-2": (256, 512), "bar-1": (512, 512), "bar-2": (768, 512), "step-1": (0, 768), "step-2": (256, 768),
 }
-# The CC0 Poly Haven scans the stones are built from (#1139, docs/rock-scans.md): rounded boulders, a flat-topped slab
-# for the stepping stones, and cobbles and pebbles for the beds, banks and bars.
-SCANS = ("namaqualand_boulder_04", "namaqualand_boulder_06", "namaqualand_boulders_01", "namaqualand_rocks_01", "namaqualand_stones_01", "rock_07")
+# The CC0 Poly Haven scans the beds, banks and bars are built from (#1139, docs/rock-scans.md): cobbles and pebbles. The
+# boulders and stepping stones stay sculpted (``single_stone``): the scanned boulders are angular, not water-worn.
+SCANS = ("namaqualand_boulders_01", "namaqualand_rocks_01", "namaqualand_stones_01")
 ROUGH_SCANS = ()
-# Each piece's bounds as the kit shipped them before the scans (glTF +Y up), which the scans are fitted to.
+# Each cluster's bounds as the kit shipped them before the scans (glTF +Y up), which the scans are fitted to.
 BOUNDS = {
-    "boulder-1": ((-0.905, -0.357, -0.688), (0.884, 0.821, 0.684)),
-    "boulder-2": ((-0.659, -0.231, -0.544), (0.671, 0.615, 0.515)),
-    "boulder-3": ((-0.473, -0.178, -0.438), (0.525, 0.497, 0.434)),
-    "step-1": ((-0.424, -0.188, -0.362), (0.454, 0.295, 0.349)),
-    "step-2": ((-0.372, -0.167, -0.311), (0.347, 0.277, 0.312)),
     "bed-1": ((-1.296, -0.094, -0.891), (1.409, 0.08, 0.892)),
     "bed-2": ((-0.924, -0.087, -0.707), (0.703, 0.077, 0.712)),
     "bank-1": ((-2.018, -0.221, -0.581), (2.081, 0.177, 0.654)),
     "bank-2": ((-1.344, -0.181, -0.414), (1.392, 0.142, 0.553)),
     "bar-1": ((-1.816, -0.084, -0.681), (1.816, 0.064, 0.752)),
     "bar-2": ((-0.915, -0.066, -0.529), (0.919, 0.055, 0.572)),
-}
-# A single stone's scan, member and turn (degrees about z, then the tilt about x and y that lays it on its side).
-SCANNED = {
-    "boulder-1": dict(scan="namaqualand_boulder_04", member="boulder_04", yaw=20),
-    "boulder-2": dict(scan="namaqualand_boulders_01", member="namaqualand_rocks_01_a", yaw=200),
-    "boulder-3": dict(scan="namaqualand_boulder_06", member="namaqualand_boulder_06", yaw=90),
-    "step-1": dict(scan="rock_07", member="rock_07", yaw=90),
-    "step-2": dict(scan="rock_07", member="rock_07", yaw=0),
 }
 # The cluster stones: cobbles for the banks, pebbles and small stones for the beds and bars.
 COBBLES = (("namaqualand_boulders_01", "namaqualand_rocks_01_a"), ("namaqualand_boulders_01", "namaqualand_rocks_01_b"),
@@ -77,7 +66,6 @@ PEBBLES = tuple(("namaqualand_stones_01", f"namaqualand_stones_01_{c}") for c in
     ("namaqualand_rocks_01", f"namaqualand_rocks_02_{c}") for c in "bc")
 POOLS = {"bed": PEBBLES + COBBLES[2:], "bank": COBBLES, "bar": PEBBLES}
 CLUSTER_DECIMATE = 1200  # each scanned cluster stone's triangles in the bake source
-COLLISION_TRIANGLES = 80
 SINGLE_SUBDIVISIONS, CLUSTER_SUBDIVISIONS = 5, 3
 LUMP = 0.11  # how far a stone's outline wanders from an ellipsoid, as a share of its radius
 WATERLINE = 0.18  # metres above y = 0 below which a stone darkens
@@ -106,18 +94,16 @@ def scan_inputs():
     return names
 
 
-def scan_masks(o, cfg, seed, cluster):
-    """The scanned stones' ``Mask``: a little gravel tint (R) that varies over the stone, no grass, moss (B) in clumps
-    on upward faces of the boulders (for the layered blend; the baked kit leaves moss to the renderer), and the wet
-    darkening below the waterline (A), as the sculpted stones had."""
+def scan_masks(o, seed):
+    """The scanned cluster stones' ``Mask``: a little gravel tint (R) that varies over the stone, no grass, no moss (B),
+    and the wet darkening below the waterline (A), as the sculpted stones had."""
     smoothstep, vnoise = o["smoothstep"], o["vnoise"]
     table = o["lattice"](seed)
 
     def masks(p, n):
         tint = 0.05 + 0.35 * vnoise(p, 2.2, table)
-        moss = 0.0 if cluster else cfg["moss"] * smoothstep(0.45, 0.85, n[:, 2]) * smoothstep(0.45, 0.62, vnoise(p, 2.5, table))
         wet = WET * (1 - smoothstep(-0.05, WATERLINE, p[:, 2]))
-        return np.stack([tint, np.zeros(len(p)), np.broadcast_to(moss, (len(p),)), np.clip(wet, 0, 1)], -1)
+        return np.stack([tint, np.zeros(len(p)), np.zeros(len(p)), np.clip(wet, 0, 1)], -1)
     return masks
 
 
@@ -134,40 +120,56 @@ def cluster_rows(cfg):
     return rows
 
 
-def scanned_source(o, rs, part, cfg, inputs, collection):
-    """A piece built from the scans: its bake source, game mesh, collision, bury and the scan members it used."""
+def scanned_cluster(o, rs, part, cfg, inputs, collection):
+    """A bed, bank or bar built from the scans: its bake source, game mesh, bury and the scan members it used."""
     name = f"river_{part}"
     palette = o["PALETTE"]
     scans = rs["Scans"](inputs, o, palette["rock"], {"gravel": (inputs["gravelColour"], palette["gravel"])}, collection)
-    cluster = part in CLUSTERS
-    if cluster:
-        stones = rs["scatter"](name, cluster_rows(cfg), scans, collection, POOLS[part.split("-")[0]], CLUSTER_DECIMATE)
-    else:
-        spec = SCANNED[part]
-        stone = scans.object(f"{name}_scan", spec["scan"], spec["member"])
-        rs["place"](stone, math.radians(spec["yaw"]))
-        stones = [stone]
-    if cluster:  # walk-on debris: the footprint fitted, the scanned stones not flattened
-        stones = rs["fit_debris"](stones, *BOUNDS[part])
-    else:
-        rs["fit_bounds"](stones, *BOUNDS[part])
-    masks = scan_masks(o, cfg, cfg["seed"], cluster)
+    stones = rs["scatter"](name, cluster_rows(cfg), scans, collection, POOLS[part.split("-")[0]], CLUSTER_DECIMATE)
+    stones = rs["fit_debris"](stones, *BOUNDS[part])  # walk-on debris: the footprint fitted, the scanned stones not flattened
+    masks = scan_masks(o, cfg["seed"])
     for stone in stones:
         rs["write_masks"](stone, masks)
-    collision = None if cluster else rs["hull_mesh"](stones, name, COLLISION_TRIANGLES, collection)
-    # A cluster's stones each keep their share of the budget, so a uniform cut does not shred the small ones.
-    cut = rs["scatter_cut"](stones, name, cfg["triangles"], collection) if cluster else None
-    if cluster:  # what lies below the old foot is underground and never seen
-        cut = rs["clip_below"]([cut], BOUNDS[part][0][1], cap=True)[0]
-        stones = rs["clip_below"](stones, BOUNDS[part][0][1])
+    # Each stone keeps its share of the budget, so a uniform cut does not shred the small ones; what lies below the old
+    # foot is underground and never seen.
+    cut = rs["clip_below"]([rs["scatter_cut"](stones, name, cfg["triangles"], collection)], BOUNDS[part][0][1], cap=True)[0]
+    stones = rs["clip_below"](stones, BOUNDS[part][0][1])
     sculpted = rs["join"](stones, f"{name}_sculpt")
-    low = o["game_mesh"](cut or sculpted, cfg["triangles"], collection)
-    if cluster:  # the cut pulls the outermost stones in: the footprint stays the declared one
-        rs["refit_footprint"]([low, sculpted], low, *BOUNDS[part])
-    if cut is not None:
-        bpy.data.objects.remove(cut)
+    low = o["game_mesh"](cut, cfg["triangles"], collection)
+    rs["refit_footprint"]([low, sculpted], low, *BOUNDS[part])  # the cut pulls the outermost stones in: the footprint stays
+    bpy.data.objects.remove(cut)
     rs["write_masks"](low, masks)
-    return sculpted, low, collision, -BOUNDS[part][0][1], scans.used()
+    return sculpted, low, -BOUNDS[part][0][1], scans.used()
+
+
+def graded_scanned_cells(generate_atlas, grade):
+    """Make ``generate_atlas`` grade the packed colour with Greyhaven's stone grade (#1000), as the limestone rocks', but
+    keep the sculpted stones' cells as they were packed: only the scanned clusters need it, their scans come in many
+    colours (#1139)."""
+    scope = generate_atlas.__globals__
+    pack = scope["pack_map"]
+
+    def packed(name, inputs, kind, edge, colour):
+        image = pack(name, inputs, kind, edge, colour)
+        if kind != "colour":
+            return image
+        before = np.empty(edge * edge * 4, dtype=np.float32)
+        image.pixels.foreach_get(before)
+        grade["grade_blender_image"](image)
+        after = np.empty(edge * edge * 4, dtype=np.float32)
+        image.pixels.foreach_get(after)
+        before, after = before.reshape(edge, edge, 4), after.reshape(edge, edge, 4)
+        scale = edge / ATLAS_EDGE
+        for part in SINGLES:
+            x, y = (int(c * scale) for c in ATLAS_RECTS[part])
+            size = int(CELLS[part]["edge"] * scale)
+            after[edge - y - size:edge - y, x:x + size] = before[edge - y - size:edge - y, x:x + size]  # rows run bottom-up
+        image.pixels.foreach_set(after.ravel())
+        image.update()
+        image.pack()
+        return image
+
+    scope["pack_map"] = packed
 
 
 def unit_sphere(subdivisions):
@@ -260,8 +262,7 @@ def generate(output_path, arguments, inputs):
     if part == ATLAS:
         # generate_atlas packs the table it finds in its own module, so it is pointed at this kit's.
         o["generate_atlas"].__globals__.update(OUTCROPS=CELLS, ATLAS_EDGE=ATLAS_EDGE, ATLAS_RECTS=ATLAS_RECTS)
-        # Greyhaven's stone grade (#1000) on the packed colour, as the limestone rocks': the scans come in many colours (#1139).
-        inputs.load_source("grade")["grade_atlas_colour"](o["generate_atlas"])
+        graded_scanned_cells(o["generate_atlas"], inputs.load_source("grade"))
         return {**o["generate_atlas"](output_path, inputs), "recipe": RECIPE}
     limestone = runpy.run_path(inputs["limestone"])
     bpy.ops.object.select_all(action="SELECT")
@@ -269,9 +270,17 @@ def generate(output_path, arguments, inputs):
     cfg = CELLS[part]
     collection = bpy.context.scene.collection
     name = f"river_{part}"
-    fit = {"size": list(cfg["size"]), "flat": cfg["flat"]} if part in SINGLES else {"radii": list(cfg["radii"])}
-    # Every piece comes from the scans; ``single_stone`` and ``cluster`` stay for a stone no scan fits.
-    sculpted, low, collision, bury, scans = scanned_source(o, inputs.load_source("scan"), part, cfg, inputs, collection)
+    collision, scans = None, []
+    if part in SINGLES:
+        # The boulders and stepping stones stay sculpted, water-worn (#1139: the scanned boulders are angular).
+        sculpted, collision, bury = single_stone(f"{name}_sculpt", cfg, collection, o)
+        fit = {"size": list(cfg["size"]), "flat": cfg["flat"]}
+        sculpted.data.materials.append(o["sculpt_material"](f"{name}_sculpt", inputs))
+        low = o["game_mesh"](sculpted, cfg["triangles"], collection)
+    else:
+        # The clusters come from the scans; ``cluster`` stays for a bed no scan fits.
+        sculpted, low, bury, scans = scanned_cluster(o, inputs.load_source("scan"), part, cfg, inputs, collection)
+        fit = {"radii": list(cfg["radii"])}
     splinters = limestone["drop_splinters"](low)
     if part in CLUSTERS and splinters:  # dropping splinters can take an outermost stone: refit
         inputs.load_source("scan")["refit_footprint"]([low, sculpted], low, *BOUNDS[part])

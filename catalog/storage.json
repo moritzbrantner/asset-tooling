@@ -423,66 +423,6 @@
     },
     {
       "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-04-arm-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-04-arm-1k-jpg/namaqualand_boulder_04_arm_1k.jpg"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-04-diff-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-04-diff-1k-jpg/namaqualand_boulder_04_diff_1k.jpg"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-04-model-1k-gltf",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-04-model-1k-gltf/namaqualand_boulder_04.gltf"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-04-model-bin",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-04-model-bin/namaqualand_boulder_04.bin"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-04-nor-gl-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-04-nor-gl-1k-jpg/namaqualand_boulder_04_nor_gl_1k.jpg"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-06-arm-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-06-arm-1k-jpg/namaqualand_boulder_06_arm_1k.jpg"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-06-diff-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-06-diff-1k-jpg/namaqualand_boulder_06_diff_1k.jpg"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-06-model-1k-gltf",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-06-model-1k-gltf/namaqualand_boulder_06.gltf"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-06-model-bin",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-06-model-bin/namaqualand_boulder_06.bin"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.namaqualand-boulder-06-nor-gl-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.namaqualand-boulder-06-nor-gl-1k-jpg/namaqualand_boulder_06_nor_gl_1k.jpg"
-    },
-    {
-      "schemaVersion": 1,
       "sourceId": "poly-haven.namaqualand-boulders-01-arm-1k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.namaqualand-boulders-01-arm-1k-jpg/namaqualand_boulders_01_arm_1k.jpg"
@@ -588,36 +528,6 @@
       "sourceId": "poly-haven.old-planks-02-rough-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.old-planks-02-rough-2k-jpg/old_planks_02_rough_2k.jpg"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.rock-07-arm-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.rock-07-arm-1k-jpg/rock_07_arm_1k.jpg"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.rock-07-diff-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.rock-07-diff-1k-jpg/rock_07_diff_1k.jpg"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.rock-07-model-1k-gltf",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.rock-07-model-1k-gltf/rock_07.gltf"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.rock-07-model-bin",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.rock-07-model-bin/rock_07.bin"
-    },
-    {
-      "schemaVersion": 1,
-      "sourceId": "poly-haven.rock-07-nor-gl-1k-jpg",
-      "storage": "git-lfs",
-      "path": "assets/canonical/poly-haven.rock-07-nor-gl-1k-jpg/rock_07_nor_gl_1k.jpg"
     },
     {
       "schemaVersion": 1,

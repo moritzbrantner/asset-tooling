@@ -6,12 +6,10 @@ import { GREYHAVEN_MOSS } from "../src/surface-detail.ts";
 import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, ROCK_MOSS_MASK, ROCK_SCAN_RECIPE, runBakedRockKitCli, scanSources, type BakedRockKit } from "./baked-rock-kit.ts";
 
 /**
- * The CC0 Poly Haven scans the stones are built from (#1139, docs/rock-scans.md), as river_stones.py's `SCANS`: rounded
- * boulders, a flat-faced slab for the stepping stones, and cobbles and pebbles for the clusters.
+ * The CC0 Poly Haven scans the beds, banks and bars are built from (#1139, docs/rock-scans.md), as river_stones.py's
+ * `SCANS`: cobbles and pebbles. The boulders and stepping stones stay sculpted.
  */
-export const RIVER_SCANS = {
-  namaqualand_boulder_04: "arm", namaqualand_boulder_06: "arm", namaqualand_boulders_01: "arm", namaqualand_rocks_01: "arm", namaqualand_stones_01: "arm", rock_07: "arm",
-} as const;
+export const RIVER_SCANS = { namaqualand_boulders_01: "arm", namaqualand_rocks_01: "arm", namaqualand_stones_01: "arm" } as const;
 
 /** In the order of the recipe's tables, which the atlas's numbered inputs follow. */
 export const RIVER_PARTS = ["boulder-1", "boulder-2", "boulder-3", "step-1", "step-2", "bed-1", "bed-2", "bank-1", "bank-2", "bar-1", "bar-2"] as const;
@@ -31,7 +29,8 @@ export const RIVER_KIT: BakedRockKit<RiverPart> = {
     ...scanSources(RIVER_SCANS),
   },
   lodDistances: RIVER_LOD_DISTANCES,
-  // Moss is render-engine's material moss now (worldgen#212), by the mask in COLOR_0's alpha; the stone detail normal up close.
+  // render-engine's material moss (worldgen#212), by the mask in COLOR_0's alpha, and the stone detail normal up close. The
+  // scanned pieces bake no moss; the sculpted ones still carry their baked moss.
   surfaceDetail: { seed: "river-stones", materials: { "river-stone": { map: "stone-rough", moss: { fields: GREYHAVEN_MOSS, mask: ROCK_MOSS_MASK } } } },
   placement: "Each piece's foot runs `bury` metres below y = 0. Boulders and stepping stones carry `collisionMesh`, a closed outward-wound triangle mesh; beds, banks and bars are walk-on debris and declare `collision: \"none\"`.",
 };

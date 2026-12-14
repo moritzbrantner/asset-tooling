@@ -612,43 +612,7 @@ OUTCROP_ATLAS_INPUTS = {"grade", "outcrop"} | {f"{kind}{i}" for kind in ("colour
 # ``kept_stones_mesh``, the input ``limestone``), so the footprint stays too. The inputs are cliff_outcrop.py's scans,
 # ``outcrop`` and ``limestone``.
 OUTCROP_TRIANGLES = {"buttress-1": 2000, "buttress-2": 2000, "spire": 2000, "talus-1": 1600, "talus-2": 2000}
-# The outcrops are built from CC0 Poly Haven scans (#1139, docs/rock-scans.md), the limestone rocks' slabs stacked in
-# courses (rock_scan.py's ``tiers``, the declared input ``scan``), not sculpted: a buttress or spire is a stack of
-# bedded slabs drawn in towards its top, a talus a low heap of them, tumbled. Each is fitted to the bounds it shipped
-# with (glTF +Y up), so its footprint, height and bury stay.
-OUTCROP_SCANS = ("rock_moss_set_01", "rock_moss_set_02", "namaqualand_boulder_03")
-OUTCROP_ROUGH_SCANS = ("rock_moss_set_01", "rock_moss_set_02")
-OUTCROP_BOUNDS = {
-    "buttress-1": ((-6.563, -1.219, -6.113), (5.829, 14.081, 6.439)),
-    "buttress-2": ((-3.665, -1.468, -5.858), (4.648, 11.087, 5.462)),
-    "spire": ((-3.903, -1.529, -4.003), (4.424, 13.215, 4.035)),
-    "talus-1": ((-2.831, -0.994, -3.784), (2.602, 5.274, 2.696)),
-    "talus-2": ((-1.965, -0.96, -2.339), (1.819, 3.461, 2.394)),
-}
-OUTCROP_SCANNED = {
-    "buttress-1": dict(upright=True, tiers=3, slabs=(7, 6, 4), taper=0.5, jitter=5, spread=(0.2, 0.5), rubble=4, rubbleSize=0.04, rubbleReach=(0.75, 0.95)),
-    "buttress-2": dict(upright=True, tiers=3, slabs=(6, 5, 3), taper=0.5, jitter=5, spread=(0.2, 0.5), rubble=3, rubbleSize=0.045, rubbleReach=(0.75, 0.95)),
-    "spire": dict(upright=True, tiers=3, slabs=(5, 4, 2), taper=0.6, jitter=3, spread=(0.15, 0.4), rubble=0, rubbleSize=0.035, rubbleReach=(0.75, 0.95)),
-    "talus-1": dict(upright=True, tiers=2, slabs=(6, 4), taper=0.5, jitter=12, spread=(0.2, 0.5), rubble=4, rubbleSize=0.08, rubbleReach=(0.75, 0.95)),
-    "talus-2": dict(upright=True, tiers=2, slabs=(5, 3), taper=0.5, jitter=12, spread=(0.2, 0.5), rubble=5, rubbleSize=0.08, rubbleReach=(0.75, 0.95)),
-}
-OUTCROP_SLABS = tuple(("rock_moss_set_01", f"rock_moss_set_01_rock0{i}") for i in (1, 2, 3, 5, 6)) + tuple(
-    ("rock_moss_set_02", f"rock_moss_set_02_rock{i}") for i in (10, 11, 13)) + (("namaqualand_boulder_03", "boulder_03_LOD0"),)
-OUTCROP_STONES = tuple(("rock_moss_set_02", f"rock_moss_set_02_rock{i}") for i in ("07", "08", "09", "12"))
-OUTCROP_VOXEL, OUTCROP_SMOOTH = 140, 12  # the body's remesh (its largest extent over this many voxels) and smoothing passes
-OUTCROP_COLLISION = (200, 16)  # the collision mesh's triangles at most, and its remesh in voxels over the largest extent
-
-
-def outcrop_scan_inputs():
-    """The declared inputs of the outcrops' scans (rock_scan.py's ``scan:<id>:<file>``)."""
-    names = set()
-    for scan in OUTCROP_SCANS:
-        names |= {f"scan:{scan}:{file}" for file in ("gltf", "bin", "diff", "normal")}
-        names.add(f"scan:{scan}:{'rough' if scan in OUTCROP_ROUGH_SCANS else 'arm'}")
-    return names
-
-
-OUTCROP_INPUTS = {"outcrop", "limestone", "scan", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"} | outcrop_scan_inputs()
+OUTCROP_INPUTS = {"outcrop", "limestone", "rockColour", "rockHeight", "grassColour", "gravelColour", "mossColour"}
 # An outcrop level baked (#1024): ``{part: "outcrop-<rock>", lod, bake: {size, samples, margin}}`` bakes the declared input
 # ``level`` from the rock's own sculpt and bake source, as LOD0 is baked, through lod_bake.py's ``bake_level`` (the
 # input ``lodbake``), its colour through the stone grade as the outcrop atlas's is. ``lod`` 0 (the high-to-low module,
@@ -681,66 +645,27 @@ def validate(arguments, inputs):
         raise ValueError(f"crag recipe takes exactly {', '.join(sorted(INPUTS))}")
 
 
-def outcrop_source(rock, inputs, collection):
-    """The outcrop's bake source (its scans, with the foot's ``Mask``), the closed body its game mesh is cut from (the
-    scans remeshed, the loose rubble beside it), its collision mesh and the scan members it took."""
-    outcrop, limestone, rs = inputs.load_source("outcrop"), inputs.load_source("limestone"), inputs.load_source("scan")
-    cfg = outcrop["OUTCROPS"][rock]
-    lo, hi = OUTCROP_BOUNDS[rock]
-    name = f"outcrop_{rock}"
-    palette = outcrop["PALETTE"]
-    scans = rs["Scans"](inputs, outcrop, palette["rock"], {"gravel": (inputs["gravelColour"], palette["gravel"]), "grass": (inputs["grassColour"], palette["grass"])}, collection)
-    spec = {**OUTCROP_SCANNED[rock], "radii": ((hi[0] - lo[0]) * 0.38, (hi[2] - lo[2]) * 0.38), "height": hi[1], "bury": -lo[1],
-            "lean": (cfg["lean"][0] * 0.5, cfg["lean"][1] * 0.5), "pool": OUTCROP_SLABS, "rubblePool": OUTCROP_STONES}
-    body, stones = rs["tiers"](name, spec, scans, collection, np.random.RandomState(cfg["seed"]))
-    rs["fit_bounds"](body + stones, lo, hi)
-    masks = limestone["foot_masks"](outcrop, cfg, cfg["seed"])
-    for obj in body + stones:
-        rs["write_masks"](obj, masks)
-    extent = float(max(rs["bounds_of"](body + stones)[1] - rs["bounds_of"](body + stones)[0]))
-    collision = rs["collision_mesh"](body, name, OUTCROP_COLLISION[0], collection, extent / OUTCROP_COLLISION[1])
-    cut = rs["join"]([rs["body_mesh"](body, f"{name}_body", extent / OUTCROP_VOXEL, collection, OUTCROP_SMOOTH)]
-                     + [rs["keep_largest"](rs["copy"](stone, f"{name}_cut_{i}", collection)) for i, stone in enumerate(stones)], f"{name}_cut")
-    rs["write_masks"](cut, masks)
-    sculpted = rs["join"](body + stones, f"{name}_sculpt")
-    return sculpted, cut, collision, scans.used()
-
-
 def generate_outcrop(output_path, rock, inputs):
-    """One outcrop from the scans (``outcrop_source``), cut to ``OUTCROP_TRIANGLES`` with every loose stone kept
-    (limestone_rocks.py's ``kept_stones_mesh``) and baked as cliff_outcrop.py bakes its own."""
-    outcrop, limestone = inputs.load_source("outcrop"), inputs.load_source("limestone")
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.delete(use_global=False)
-    collection = bpy.context.scene.collection
-    cfg = outcrop["OUTCROPS"][rock]
-    name = f"outcrop_{rock}"
-    sculpted, cut, collision, used = outcrop_source(rock, inputs, collection)
-    low = limestone["kept_stones_mesh"](outcrop, cut, int(OUTCROP_TRIANGLES[rock] * limestone["CUT_MARGIN"]), collection)
-    bpy.data.objects.remove(cut)
-    outcrop["bake"](sculpted, low, name, cfg["edge"])
-    bpy.data.objects.remove(sculpted)
-    low.name = low.data.name = name
-    for attribute in list(low.data.color_attributes):
-        low.data.color_attributes.remove(attribute)
-    bpy.ops.object.select_all(action="DESELECT")
-    low.select_set(True)
-    bpy.ops.export_scene.gltf(
-        filepath=output_path, export_format="GLB", use_selection=True, export_yup=True,
-        export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color="NONE", export_image_format="AUTO",
-        export_animations=False, export_skins=False, export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
-    return {"recipe": outcrop["RECIPE"], "part": rock, "triangles": outcrop["triangles"](low), "bakeEdge": cfg["edge"], "bury": outcrop["BURY"],
-            "collisionMesh": collision, "fit": {"radii": list(cfg["radii"]), "height": cfg["height"], "lean": [cfg["lean"][0], -cfg["lean"][1]]},
-            "crag": RECIPE, "scans": used}
+    """One outcrop through cliff_outcrop.py with its triangle count from ``OUTCROP_TRIANGLES``."""
+    outcrop = inputs.load_source("outcrop")
+    table = outcrop["generate"].__globals__  # the module's real globals, which its functions read
+    table["OUTCROPS"] = {**table["OUTCROPS"], rock: {**table["OUTCROPS"][rock], "triangles": OUTCROP_TRIANGLES[rock]}}
+    limestone = inputs.load_source("limestone")
+    table["game_mesh"] = lambda sculpted, target, collection: limestone["kept_stones_mesh"](outcrop, sculpted, target, collection)
+    scans = {name: inputs[name] for name in OUTCROP_INPUTS - {"outcrop", "limestone"}}
+    return {**outcrop["generate"](output_path, {"schemaVersion": 1, "part": rock}, scans), "crag": RECIPE}
 
 
 def generate_outcrop_bake(output_path, rock, arguments, inputs):
-    """An outcrop level baked from the rock's scans (see ``OUTCROP_BAKE_INPUTS``)."""
-    lod_bake, grade = inputs.load_source("lodbake"), inputs.load_source("grade")
+    """An outcrop level baked from the rock's sculpt (see ``OUTCROP_BAKE_INPUTS``)."""
+    outcrop, lod_bake, grade = inputs.load_source("outcrop"), inputs.load_source("lodbake"), inputs.load_source("grade")
+    table = outcrop["generate"].__globals__
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    sculpted, cut = outcrop_source(rock, inputs, bpy.context.scene.collection)[:2]
-    bpy.data.objects.remove(cut)
+    cfg = table["OUTCROPS"][rock]
+    p, masks = table["sculpt_arrays"](cfg)
+    sculpted = table["grid_mesh"](f"outcrop_{rock}_sculpt", p, masks, bpy.context.scene.collection, cfg, np.random.RandomState(cfg["seed"] + 99))
+    sculpted.data.materials.append(table["sculpt_material"](f"outcrop_{rock}_sculpt", {name: inputs[name] for name in OUTCROP_INPUTS - {"outcrop", "limestone"}}))
     lows = [obj for obj in lod_bake["imported"](inputs["level"]) if obj.type == "MESH"]
     bake = arguments["bake"]
     # LOD0 keeps its own UVs (the atlas's) and takes the object-space normal only; a coarser level gets every map anew.
@@ -751,7 +676,7 @@ def generate_outcrop_bake(output_path, rock, arguments, inputs):
         grade["grade_blender_image"](images["colour"])
     bpy.data.objects.remove(sculpted)
     lod_bake["export_level"](low, output_path)
-    return {**observations, "crag": RECIPE, "part": arguments["part"], "lod": arguments["lod"], "source": "scans"}
+    return {**observations, "crag": RECIPE, "part": arguments["part"], "lod": arguments["lod"], "source": "sculpt"}
 
 
 def generate(output_path, arguments, inputs):
