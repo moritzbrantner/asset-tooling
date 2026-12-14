@@ -26,48 +26,54 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-shooter-arena.ts [--textures f
 
 | Key | Box W × H × D (m) | Triangles (full / lod1) | Proxies | Use |
 | --- | --- | --- | --- | --- |
-| `arena.floor` | 2 × 0.1 × 2 | 10 / – | `floor` (walkable) | A 2 x 2 m floor plate laid on the arena floor: its top is y = 0. |
-| `arena.ceiling` | 2 × 0.2 × 2 | 170 / 18 | `ceiling` (blocked) | A 2 x 2 m ceiling panel, 20 cm thick, with light strips underneath; its origin is the centre of its underside. |
-| `arena.wall` | 2 × 4 × 0.6 | 306 / – | `wall` (blocked) | A 2 m wall module, 4 m high, 60 cm thick, finished the same on both faces. |
-| `arena.wall-half` | 1 × 4 × 0.6 | 244 / – | `wall-half` (blocked) | A 1 m wall filler, 4 m high. |
-| `arena.wall-tall` | 2 × 5 × 0.6 | 346 / – | `wall-tall` (blocked) | A 2 m wall module, 5 m high (perimeters and wall lines). |
-| `arena.wall-corner` | 0.6 × 4 × 0.6 | 276 / – | `wall-corner` (blocked) | A 60 cm corner, end or junction post for 4 m walls: fills the square where walls meet. |
-| `arena.wall-corner-tall` | 0.6 × 5 × 0.6 | 348 / – | `wall-corner-tall` (blocked) | The corner post for 5 m walls. |
-| `arena.doorway` | 4 × 4 × 0.6 | 624 / – | `left-jamb` (blocked), `right-jamb` (blocked), `lintel` (blocked) | A 4 m wall module, 4 m high, with a 2 x 3 m opening: nothing reaches into the opening. |
-| `arena.door` | 2.1 × 3.05 × 0.14 | 648 / – | `leaf-left` (blocked), `leaf-right` (blocked) | Two sliding leaves (nodes leaf-left and leaf-right) for the doorway's opening, mounted at the doorway's origin. Each laps 5 cm into its jamb and the lintel; the proxies cover the opening only. Broken: a blast hole across the meeting seam. |
-| `arena.cover-low` | 2 × 1.2 × 0.6 | 180 / – | `cover-low` (blocked) | Low cover, 1.2 m: a 2 m barrier with a chamfered top. Broken: a 60 cm stub stands at its -x end; the rest is torn down to 56 cm. |
-| `arena.barrier` | 2 × 2 × 0.6 | 184 / – | `barrier` (blocked) | High cover, 2 m: a robot cannot see over it. Broken: a 50 cm stub stands at its +x end; the rest is torn down to 1 m. |
-| `arena.crate` | 0.8 × 0.8 × 0.8 | 156 / – | `crate` (walkable) | An 80 cm crate; crates stack. Broken: lid gone, sides torn to 46 cm. |
-| `arena.platform` | 2 × 2 × 2 | 242 / 98 | `platform` (walkable) | A 2 x 2 x 2 m platform block: blocks side by side make a platform, stacked a tower. |
-| `arena.platform-half` | 2 × 1 × 2 | 242 / 98 | `platform-half` (walkable) | A 1 m platform block, for odd heights (3, 5, 7 m). |
+| `arena.floor` | 2 × 0.1 × 2 | 44 / 10 | `floor` (walkable) | A 2 x 2 m floor plate laid on the arena floor: its top is y = 0. |
+| `arena.ceiling` | 2 × 0.2 × 2 | 210 / 18 | `ceiling` (blocked) | A 2 x 2 m ceiling panel, 20 cm thick, with light strips underneath; its origin is the centre of its underside. |
+| `arena.wall` | 2 × 4 × 0.6 | 630 / – | `wall` (blocked) | A 2 m wall module, 4 m high, 60 cm thick, finished the same on both faces. |
+| `arena.wall-half` | 1 × 4 × 0.6 | 534 / – | `wall-half` (blocked) | A 1 m wall filler, 4 m high. |
+| `arena.wall-tall` | 2 × 5 × 0.6 | 670 / – | `wall-tall` (blocked) | A 2 m wall module, 5 m high (perimeters and wall lines). |
+| `arena.wall-corner` | 0.6 × 4 × 0.6 | 620 / 184 | `wall-corner` (blocked) | A 60 cm corner, end or junction post for 4 m walls: fills the square where walls meet. |
+| `arena.wall-corner-tall` | 0.6 × 5 × 0.6 | 736 / 224 | `wall-corner-tall` (blocked) | The corner post for 5 m walls. |
+| `arena.wall-tall-upper` | 2 × 5 × 0.6 | 410 / – | `wall-tall-upper` (blocked) | The 5 m wall module for an upper course on top of `arena.wall-tall`: white panels from its foot to its cap, no plinth or teal band. |
+| `arena.wall-corner-tall-upper` | 0.6 × 5 × 0.6 | 636 / 210 | `wall-corner-tall-upper` (blocked) | The corner post for an upper course of 5 m walls: no hazard foot or plinth. |
+| `arena.doorway` | 4 × 4 × 0.6 | 1,202 / – | `left-jamb` (blocked), `right-jamb` (blocked), `lintel` (blocked) | A 4 m wall module, 4 m high, with a 2 x 3 m opening: nothing reaches into the opening. |
+| `arena.door` | 2.1 × 3.05 × 0.14 | 738 / 336 | `leaf-left` (blocked), `leaf-right` (blocked) | Two sliding leaves (nodes leaf-left and leaf-right) for the doorway's opening, mounted at the doorway's origin. Each laps 5 cm into its jamb and the lintel; the proxies cover the opening only. Broken: a blast hole across the meeting seam. |
+| `arena.cover-low` | 2 × 1.2 × 0.6 | 216 / 92 | `cover-low` (blocked) | Low cover, 1.2 m: a 2 m barrier with a chamfered top. Broken: a 60 cm stub stands at its -x end; the rest is torn down to 56 cm. |
+| `arena.barrier` | 2 × 2 × 0.6 | 222 / 96 | `barrier` (blocked) | High cover, 2 m: a robot cannot see over it. Broken: a 50 cm stub stands at its +x end; the rest is torn down to 1 m. |
+| `arena.crate` | 0.8 × 0.8 × 0.8 | 212 / – | `crate` (walkable) | An 80 cm crate; crates stack. Broken: lid gone, sides torn to 46 cm. |
+| `arena.platform` | 2 × 2 × 2 | 302 / 98 | `platform` (walkable) | A 2 x 2 x 2 m platform block: blocks side by side make a platform, stacked a tower. |
+| `arena.platform-half` | 2 × 1 × 2 | 302 / 98 | `platform-half` (walkable) | A 1 m platform block, for odd heights (3, 5, 7 m). |
 | `arena.ramp` | 2 × 2 × 8 | 384 / – | `ramp` (walkable, ramp -Z) | A 2 m wide ramp, 8 m long, rising 2 m toward -Z (1:4, 14 degrees): onto a 2 m platform. |
 | `arena.ramp-tall` | 2 × 3 × 12 | 628 / – | `ramp` (walkable, ramp -Z) | A 2 m wide ramp, 12 m long, rising 3 m toward -Z (1:4): onto the 3 m walkway. |
-| `arena.walkway` | 2 × 0.4 × 4 | 200 / 72 | `walkway` (walkable) | A 2 m section of a 4 m wide, 40 cm walkway deck (along x), with lit fascias. |
-| `arena.support` | 1 × 2.6 × 1 | 134 / 46 | `support` (blocked) | A 1 m walkway support, 2.6 m: the deck sits on it at 2.6 m (top 3 m). |
-| `arena.pillar` | 1.2 × 4 × 1.2 | 408 / 200 | `pillar` (blocked) | A 1.2 m pillar, 4 m high. |
+| `arena.walkway` | 2 × 0.4 × 4 | 240 / 72 | `walkway` (walkable) | A 2 m section of a 4 m wide, 40 cm walkway deck (along x), with lit fascias. |
+| `arena.support` | 1 × 2.6 × 1 | 184 / 46 | `support` (blocked) | A 1 m walkway support, 2.6 m: the deck sits on it at 2.6 m (top 3 m). |
+| `arena.pillar` | 1.2 × 4 × 1.2 | 698 / 200 | `pillar` (blocked) | A 1.2 m pillar, 4 m high. |
 | `arena.jump-pad` | 1.6 × 0.07 × 1.6 | 74 / – | `pad` (trigger) | A 1.6 m jump pad flush with the floor (its top 2 cm up): no collider, only its footprint. Its origin is Shooter's JumpPad center; Shooter owns the launch. |
-| `arena.container` | 8 × 2 × 3 | 576 / – | `container` (walkable) | An 8 x 3 m cargo container, 2 m high. |
-| `arena.generator` | 2 × 1.6 × 1.2 | 350 / 170 | `generator` (blocked) | A power unit on a skid, 1.6 m. |
-| `arena.pipes` | 2 × 1.2 × 0.5 | 296 / – | `pipes` (blocked) | A 2 m run of two pipes on brackets; its back (-z) goes against a wall face. |
-| `arena.hull-deck` | 4 × 0.5 × 4 | 10 / – | `hull` (walkable) | A 4 x 4 m hull deck plate, 50 cm thick: the walking surface on top of a hull section. |
+| `arena.container` | 8 × 2 × 3 | 1,104 / 408 | `container` (walkable) | An 8 x 3 m cargo container, 2 m high. |
+| `arena.generator` | 2 × 1.6 × 1.2 | 481 / 170 | `generator` (blocked) | A power unit on a skid, 1.6 m. |
+| `arena.pipes` | 2 × 1.2 × 0.5 | 506 / 224 | `pipes` (blocked) | A 2 m run of two pipes on brackets; its back (-z) goes against a wall face. |
+| `arena.hull-deck` | 4 × 0.5 × 4 | 36 / 10 | `hull` (walkable) | A 4 x 4 m hull deck plate, 50 cm thick: the walking surface on top of a hull section. |
 | `arena.hull-shoulder` | 4 × 2 × 2 | 10 / – | `hull` (walkable, ramp -Z) | The 45 degree chamfer, 4 m long, from a hull deck's edge (its high side, -z, 2 m up) down to the side plating. |
-| `arena.hull-side` | 4 × 2 × 0.5 | 176 / 52 | `hull` (blocked) | A 4 x 2 m hull side plate, 50 cm thick; plates stack in 2 m courses and close a section's ends. |
+| `arena.hull-side` | 4 × 2 × 0.5 | 208 / 52 | `hull` (blocked) | A 4 x 2 m hull side plate, 50 cm thick; plates stack in 2 m courses and close a section's ends. |
 | `arena.hull-rib` | 4 × 0.8 × 0.6 | 176 / 56 | `hull` (blocked) | A 4 m structural frame band across a deck, 80 cm: low cover. |
-| `arena.hull-mast` | 1 × 3 × 1 | 232 / – | `foot` (blocked), `mast` (blocked) | A 3 m sensor mast with a grapple ring near its top. |
-| `arena.assembly-cradle` | 2 × 2 × 2 | 620 / – | `assembly-cradle` (walkable) | A robot assembly jig (#838): a plinth, four corner posts under a steel frame and a half-built robot torso held by clamp arms. One walkable box on the platform block's 2 × 2 × 2 m, so it can stand in for one. |
-| `arena.assembly-arm` | 2 × 2.3 × 2 | 570 / – | `base` (blocked), `arm` (blocked) | An industrial robot arm (#838) in one working pose, reaching toward +Z: base, turntable, shoulder housing, upper arm, forearm and gripper. 2.3 m high, under a 3 m walkway deck. |
-| `arena.conveyor` | 2 × 1 × 1.2 | 310 / 146 | `conveyor` (walkable) | A 2 m straight conveyor section along x (#838), 1 m high: a belt over end rollers between side frames on two leg frames. Sections chain end to end along x. |
-| `arena.crane-head` | 5.1 × 2.3 × 0.9 | 1,000 / – | `slew`, `cab`, `counterweight`, `jib`, `apex`, `hook` (blocked) | A gantry crane head (#838) for the top of `arena.hull-mast` (its origin on the mast's top, 3 m up): a slewing collar, a cab, a 3.6 m box-truss jib toward +X with a counterweight behind, and a trolley with its hook block (anchor `hook`). Beyond the mast's 1 m foot nothing hangs lower than 50 cm above the mast top, so on a 5 m tower everything reaching over it stays above 8.5 m. |
-| `arena.railing` | 2 × 1.1 × 0.1 | 112 / – | `railing` (blocked, optional) | A 2 m walkway railing along x (#838), 1.1 m high: posts every metre, top and mid rails, a hazard kick plate. Sections chain along x; Shooter decides whether to place its proxy. |
-| `arena.engine-nozzles` | 4 × 4 × 2 | 1,852 / – | `engine-nozzles` (blocked) | An engine nozzle cluster for a hull's stern (#839): four steel thruster bells pointing +Z with sooty exits in a dark thrust frame on a skid. Its back (−z) goes against a hull's end plates or a stern deck's end. |
-| `arena.bridge-canopy` | 4 × 0.9 × 0.5 | 196 / – | `sill` (blocked, 30 cm) | A bridge window band (#839) for the top of a 2 m hull side plate or a deck's edge: dark glass sloping back from the front (+Z) under a gunmetal brow, mullions and a lit strip. Low collision: only its sill. |
-| `arena.docking-clamp` | 2 × 4 × 2 | 222 / – | `docking-clamp` (blocked) | A dock-side clamp (#839): a hazard-banded base, a dark tower, an arm over the top with a padded jaw reaching toward a hull's side (+Z), a hydraulic ram and a beacon. |
-| `arena.hull-side-marked` | 4 × 2 × 0.5 | 324 / 72 | `hull` (blocked) | The hull side plate with a livery (#839): a steel-blue band along its upper course and a registration block. Built from the same plates, a ship in plain plates and one in marked plates read apart. |
-| `arena.station-energy` | 2 × 2.6 × 2 | 1,248 / 494 | `skid` (walkable, 16 cm), `charger`, `arm` (blocked) | An energy charger (#941, shooter#129): a panelled housing with a capacitor tower of steel collars under a hazard crown and a cyan beacon, and a charge arm reaching forward (+Z) to a plug head (anchor `service`, kind `resupply-energy`). |
-| `arena.station-fuel` | 2 × 2.4 × 2 | 952 / 444 | `skid` (walkable, 16 cm), `tank`, `pump`, `hose` (blocked) | A fuel pump (#941): an upright hull-white tank with hoops and a hazard band, piped to a pump cabinet whose gooseneck boom carries the hose down to a nozzle at its front (anchor `service`, kind `resupply-fuel`), and an amber beacon. |
-| `arena.station-ammo` | 2 × 2.5 × 2 | 1,252 / 534 | `skid` (walkable, 16 cm), `cabinet`, `racks` (blocked) | An ammunition dispenser (#941): an armoured cabinet under a hopper with a hazard-striped slope, a feed chute over a tray (anchor `service`, kind `resupply-ammo`), racks of ammunition cases and shells either side, and an amber beacon on a mast. |
+| `arena.hull-mast` | 1 × 3 × 1 | 258 / – | `foot` (blocked), `mast` (blocked) | A 3 m sensor mast with a grapple ring near its top. |
+| `arena.assembly-cradle` | 2 × 2 × 2 | 1,128 / 332 | `assembly-cradle` (walkable) | A robot assembly jig (#838): a plinth, four corner posts under a steel frame and a half-built robot torso held by clamp arms. One walkable box on the platform block's 2 × 2 × 2 m, so it can stand in for one. |
+| `arena.assembly-arm` | 2 × 2.3 × 2 | 726 / – | `base` (blocked), `arm` (blocked) | An industrial robot arm (#838) in one working pose, reaching toward +Z: base, turntable, shoulder housing, upper arm, forearm and gripper. 2.3 m high, under a 3 m walkway deck. |
+| `arena.conveyor` | 2 × 1 × 1.2 | 624 / 146 | `conveyor` (walkable) | A 2 m straight conveyor section along x (#838), 1 m high: a belt over end rollers between side frames on two leg frames. Sections chain end to end along x. |
+| `arena.crane-head` | 5.1 × 2.3 × 0.9 | 1,596 / 660 | `slew`, `cab`, `counterweight`, `jib`, `apex`, `hook` (blocked) | A gantry crane head (#838) for the top of `arena.hull-mast` (its origin on the mast's top, 3 m up): a slewing collar, a cab, a 3.6 m box-truss jib toward +X with a counterweight behind, and a trolley with its hook block (anchor `hook`). Beyond the mast's 1 m foot nothing hangs lower than 50 cm above the mast top, so on a 5 m tower everything reaching over it stays above 8.5 m. |
+| `arena.railing` | 2 × 1.1 × 0.1 | 152 / – | `railing` (blocked, optional) | A 2 m walkway railing along x (#838), 1.1 m high: posts every metre, top and mid rails, a hazard kick plate. Sections chain along x; Shooter decides whether to place its proxy. |
+| `arena.engine-nozzles` | 4 × 4 × 2 | 2,090 / – | `engine-nozzles` (blocked) | An engine nozzle cluster for a hull's stern (#839): four steel thruster bells pointing +Z with sooty exits in a dark thrust frame on a skid. Its back (−z) goes against a hull's end plates or a stern deck's end. |
+| `arena.bridge-canopy` | 4 × 0.9 × 0.5 | 220 / – | `sill` (blocked, 30 cm) | A bridge window band (#839) for the top of a 2 m hull side plate or a deck's edge: dark glass sloping back from the front (+Z) under a gunmetal brow, mullions and a lit strip. Low collision: only its sill. |
+| `arena.docking-clamp` | 2 × 4 × 2 | 414 / 198 | `docking-clamp` (blocked) | A dock-side clamp (#839): a hazard-banded base, a dark tower, an arm over the top with a padded jaw reaching toward a hull's side (+Z), a hydraulic ram and a beacon. |
+| `arena.hull-side-marked` | 4 × 2 × 0.5 | 392 / 88 | `hull` (blocked) | The hull side plate with a livery (#839): a steel-blue band along its upper course and a registration block. Built from the same plates, a ship in plain plates and one in marked plates read apart. |
+| `arena.station-energy` | 2 × 2.6 × 2 | 1,406 / 494 | `skid` (walkable, 16 cm), `charger`, `arm` (blocked) | An energy charger (#941, shooter#129): a panelled housing with a capacitor tower of steel collars under a hazard crown and a cyan beacon, and a charge arm reaching forward (+Z) to a plug head (anchor `service`, kind `resupply-energy`). |
+| `arena.station-fuel` | 2 × 2.4 × 2 | 1,084 / 444 | `skid` (walkable, 16 cm), `tank`, `pump`, `hose` (blocked) | A fuel pump (#941): an upright hull-white tank with hoops and a hazard band, piped to a pump cabinet whose gooseneck boom carries the hose down to a nozzle at its front (anchor `service`, kind `resupply-fuel`), and an amber beacon. |
+| `arena.station-ammo` | 2 × 2.5 × 2 | 1,542 / 534 | `skid` (walkable, 16 cm), `cabinet`, `racks` (blocked) | An ammunition dispenser (#941): an armoured cabinet under a hopper with a hazard-striped slope, a feed chute over a tray (anchor `service`, kind `resupply-ammo`), racks of ammunition cases and shells either side, and an amber beacon on a mast. |
+| `arena.sign-sector-a` | 2 × 2 × 0.04 | 26 / – | – | A sector sign, its back (-z) against a wall face: "A-03" in navy stencil type over orange chevrons on a white plate. Set dressing: no collision. |
+| `arena.sign-sector-d` | 2 × 2 × 0.04 | 26 / – | – | The same sector sign reading "D-17". |
+| `arena.sign-logo` | 2 × 1 × 0.04 | 18 / – | – | A name board: the works' teal cube mark and "ASSEMBLY WORKS / DRYDOCK SECTOR" in navy type. No collision. |
+| `arena.banner` | 1 × 3 × 0.06 | 28 / – | – | A teal banner on a navy rod, printed on both faces with the works' white cube mark and yellow bars. No collision. |
 
-The numbers are from the build of 2026-11-14 (the assembly and drydock props' and the resupply stations' from 2026-12-07); the descriptor carries the measured values of each build. The cost is one material, four 2048 px KTX2 textures (22.4 MB of texture memory) and a 2.8 MB download (with the assembly and drydock props and the resupply stations), against the release budget of 1 material, 24 MB and 3.0 MB (`releases/shooter-arena.json`).
+The numbers are from the build of 2026-12-13 (the owner's art direction: bevelled edges, the new palette, the upper-course walls and the set dressing); the descriptor carries the measured values of each build. The cost is one material, four 2048 px KTX2 textures (22.4 MB of texture memory) and a 4.9 MB download, against the release budget of 1 material, 24 MB and 5.5 MB (`releases/shooter-arena.json`; 3.0 MB before the bevels and the set dressing).
 
 Broken variants (`broken`) keep their module's key, box, origin and placement:
 
@@ -101,20 +107,25 @@ The smallest set that composes a walkable exterior hull section, on 4 m modules:
 
 ## Look and materials
 
-One opaque material, `arena-metal`, on one 2048 px atlas of sixteen 512 px cells (colour, normal, ORM and emissive maps), shared by every module, level and variant. Tiling surfaces repeat per cell size (`TILE` in the recipe) and are cut at the tile lines, which start at the module box's corner, so neighbours continue each other; small parts are fitted.
+The look follows the owner's art direction of 2026-12-13, a reference concept of a bright, saturated industrial drydock: warm white wall panels over a teal band, deep navy frames and posts, chunky orange caps and trims, yellow and navy hazard stripes, cyan light tucked under the caps, glossy blue-grey decks, yellow railings and cranes, an orange assembly arm, and sector signs, name boards and banners as set dressing. It replaces the muted grey look of 2026-11-14.
+
+One opaque material, `arena-metal`, on one 2048 px atlas (colour, normal, ORM and emissive maps), shared by every module, level and variant: thirteen 512 px cells and, for the flat paints, three cells split into four 256 px quarter cells each (`CELLS` in the recipe gives each cell's corner and size). Tiling surfaces repeat per cell size (`TILE` in the recipe) and are cut at the tile lines, which start at the module box's corner, so neighbours continue each other; small parts and the signs are fitted.
 
 | Cell | Look | Tile |
 | --- | --- | --- |
-| `panel` | cool pale grey wall panel, recessed joints at the 2 m edges and a fine one at 1 m, corner fasteners | 2 m |
-| `panel-dark` | graphite (the robot kit's beam paint): plinths, sides, undersides | 2 m |
-| `deck` | dark floor plate with staggered anti-slip dimples, joints every metre | 2 m |
+| `panel` | warm white satin wall panel, recessed joints at the 2 m edges and at 1 m, steel corner fasteners | 2 m |
+| `teal` | the same panel in teal: the walls' lower band, door leaves, low cover, generator housings | 2 m |
+| `panel-dark` | dark navy: plinths, sides, undersides | 2 m |
+| `deck` | blue-grey floor plate, a fine raised tread in alternating diagonal pairs, joints every metre, smoother wet patches that pick up the sky | 2 m |
 | `grate` | ribbed steel grip, eight ribs a metre: ramps and the walkway | 1 m |
-| `hull`, `hull-dark` | warm off-white and dark hull plating, 2 × 1 m plates breaking joint with rivet lines and faint streaks | 4 m |
-| `gunmetal`, `steel`, `hazard`, `vent` | the robot kit's paints: trims, caps, end ribs, rails, frames; brushed steel; hazard stripes; vents | 1 m, 0.5 m (vent) |
-| `glow`, `glow-warn`, `pad` | the robot kit's lens cyan light strips, amber status lights, the jump pad's green-cyan rings (emissive) | 0.5 m, fitted |
-| `container`, `crate`, `scorch` | corrugated steel blue, a crate face, blast-blackened torn metal on broken edges | 2 m, fitted, 0.5 m |
+| `hull`, `hull-dark` | white and navy hull plating, 2 × 1 m plates breaking joint with rivet lines and faint streaks | 4 m |
+| `gunmetal`, `orange`, `yellow`, `white` | satin paints (quarter cells): navy frames, posts and rails; orange caps and trims; yellow railings, cranes and crate corners; white trims | 1 m |
+| `steel`, `vent`, `hazard`, `glass` | brushed steel and vents (the robot kit's); yellow and navy hazard stripes; dark blue window glass (quarter cells) | 1 m, 0.5 m (vent) |
+| `glow`, `glow-warn`, `pad` | cyan light strips, amber status lights, the jump pad's green-cyan rings (emissive) | 0.5 m, fitted |
+| `container`, `crate`, `scorch` | corrugated teal, a navy crate face with the works' white cube mark, blast-blackened torn metal on broken edges | 2 m, fitted, 0.5 m |
+| `sign-a03`, `sign-d17`, `sign-logo`, `banner` | the sector signs ("A-03", "D-17" in navy stencil type over orange chevrons), the name board (the teal cube mark, "ASSEMBLY WORKS / DRYDOCK SECTOR") and the teal banner with the white cube mark and yellow bars | fitted |
 
-The surfaces are flat-shaded; hard edges come from geometry: recessed panel fields between proud plinths, caps and end ribs, chamfered cover tops, and flush kerbs on ramps. Light is sparing: one cyan strip under each wall cap, door and frame lights, guide lights along ramps and walkway fascias, amber status lights on props and hull. Every texture is KTX2 (colour ETC1S sRGB, ORM ETC1S linear, normal UASTC); see [outpost-kit.md](outpost-kit.md#textures-on-the-gpu).
+The signs' type is drawn in the recipe from stroked polylines (`GLYPHS`), no font file. The surfaces are flat-shaded; hard edges come from geometry: at full detail the edges of every box at least 8 cm thick are chamfered by 1.8 cm (`BEVEL`, `BEVEL_MIN`) where both faces are drawn, so they catch a highlight; thin trims and `lod1` keep sharp edges. Recessed panel fields stand between proud posts, rails and caps, cover tops are chamfered, and ramps have hazard-striped kerb tops. Light: one short cyan strip under each wall cap, cyan lights up the corner posts, door and frame lights, guide lights along ramps and walkway fascias, amber status lights on props and hull. Every texture is KTX2 (colour ETC1S sRGB, ORM ETC1S linear, normal UASTC); see [outpost-kit.md](outpost-kit.md#textures-on-the-gpu).
 
 **LODs:** `lod1` drops the details (light strips, bands, small trims); it ships only for modules where that at least halves the triangles. Full detail is kept to 60 m, scaled with the module's widest side (`scaledLodDistances`), and `lod1` beyond.
 
@@ -144,6 +155,7 @@ A consumer reads a module with `readAssetBundleGltf(dir, manifest, "arena.<name>
 | `hull` | Shipyard: the 12 m hull section above on a drydock floor. |
 | `works` | Assembly works (#838, shooter#152): an assembly cradle with the arm reaching into it, a conveyor line leading away, a 3 m walkway with railings over both, and a 5 m crane tower of platform blocks with the hull mast and the crane head on top, its jib reaching back over the line. |
 | `drydock` | Drydock (#839, shooter#153): a two-course hull wall whose lower course is the marked livery plate, the bridge canopy on top, the engine nozzle cluster against its stern end and a docking clamp reaching toward its side. |
+| `dressing` | Set dressing: a 10 m wall in two courses (the upper one of upper-course modules) with a sector sign and the name board on its front, the other sector sign and a banner on its back. |
 | `depot` | Resupply depot (#941, shooter#129): the energy charger, fuel pump and ammunition dispenser side by side in front of a 4 m wall, facing the lane they serve, with low cover at its ends. |
 
 `test/shooter-arena.test.ts` checks that they use every module and variant, that their proxies never overlap, that every item rests on the ground or meets another face to face, and that they turn into integer Shooter pieces.

@@ -39,7 +39,7 @@ def wood_tubes(wood, layout, level, least, *, tube_sides, loop_arrays, chart_uv)
         base = len(verts)
         for cone, t in rings:
             a, b = wood.c["a"][cone], wood.c["b"][cone]
-            _unit, f0, f1 = wood.frame_at(numpy.array([cone]), numpy.array([t]))
+            _unit, f0, f1 = wood.frame_of(numpy.array([cone]))
             radius = wood.c["ra"][cone] + (wood.c["rb"][cone] - wood.c["ra"][cone]) * t
             for side in range(sides + 1):
                 theta = side / sides * math.tau

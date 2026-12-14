@@ -30,7 +30,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
-RECIPE = "shooter-weapons-v1"
+RECIPE = "shooter-weapons-v3"
 CELL = 0.2
 MATERIAL = "weapon-metal"
 CLIP_FPS = 30
@@ -44,7 +44,7 @@ PARTS = {
     "weapon.grapple-hook": (1, 1, 2),
     "weapon.energy-blade": (1, 1, 2),
     "weapon.rail-gun": (1, 2, 2),
-    "weapon.rocket-launcher": (1, 2, 2),
+    "weapon.rocket-launcher": (1, 4, 1),
     "mod.rapid-cycler": None,
     "mod.overcharger": None,
     "mod.long-barrel": None,
@@ -240,8 +240,10 @@ def cell_uv(cell, u, v):
 def new_part(key, level):
     cells = PARTS[key] or (1, 1, 1)
     p = R["Part"](key, cells, level, "default")
-    # Planar surfaces: half a metre round the part's middle fills a large cell (about 470 px a metre).
-    p.planar_centre, p.planar_span = Vector((0, 0.1 if cells[1] == 2 else 0, 0.2)), 0.5
+    # Planar surfaces: half a metre round the part's middle fills a large cell (about 470 px a metre), 0.9 m on the
+    # 80 cm bazooka.
+    p.planar_centre = Vector((0, (cells[1] - 1) * CELL / 2, cells[2] * CELL / 2))
+    p.planar_span = 0.5 if max(cells) <= 2 else 0.9
     return p
 
 
@@ -315,8 +317,9 @@ def sides_for(lvl, full=16):
 # ---------------------------------------------------------------- weapons
 #
 # Each builder returns the weapon's bones (via p.bone), and STATES below names its clips. Coordinates are the part frame
-# in metres: light weapons x, y in [-0.1, 0.1], heavy ones y in [-0.1, 0.3]; z from 0 (the mount face) to 0.4. The side
-# mods sit on a rail whose outer face is at x = -0.05 (a mod is at most 0.05 deep); the muzzle mod continues the barrel.
+# in metres: light weapons x, y in [-0.1, 0.1], the rail gun y in [-0.1, 0.3]; z from 0 (the mount face) to 0.4. The
+# bazooka lies along the face instead: y in [-0.1, 0.7], z to 0.2, its barrel along +y. The side mods sit on a rail
+# whose outer face is at x = -0.05 (a mod is at most 0.05 deep); the muzzle mod continues the barrel.
 
 def energy_rifle(p):
     """A slim energy rifle: a short pale receiver with a sight on top and a lit energy cell on its +x side, a long vented
@@ -543,35 +546,42 @@ def rail_gun(p):
     return {}
 
 
-ROCKET_X = 0.008
-TUBES = {"rocket-a": 0.0, "rocket-b": 0.2}
+ROCKET_AXIS = (0.03, 0.11)  # the tube's axis (x, z): it runs along the part's +y, a little toward +x for the mod rail
+ROCKET_MOUTH = 0.69  # where the muzzle shroud ends along y, the kit's `muzzle` anchor
 
 
 def rocket_launcher(p):
-    """A twin rocket pod over two cells: a gunmetal cradle, two olive tubes with hazard bands, a red warhead nose
-    showing in each, orange ready lights on the cradle. Each tube fires and reloads on its own rocket node."""
+    """A heavy bazooka held at its middle (the owner, 2026-12-13): 80 cm long along the part's +y, lying on a gunmetal
+    saddle over its two middle cells (the cells it stands on; a cell of tube reaches out ahead of them and one behind),
+    a flared venturi at the back, a white launch tube with steel clamp rings, a teal grip band and a hazard band, a
+    gunmetal muzzle shroud with the red warhead showing, a scope on top, the side-mod rail on its -x side and an orange
+    ready bar on its +x side. Fire sends the rocket out of the front; reload slides the next one up the tube."""
     lvl = p.level
-    s = sides_for(lvl, 18)
+    s = sides_for(lvl, 20)
     bevel = 0.006 if lvl == 0 else 0.0
-    mount(p, 0.3)
-    p.box((-0.045, -0.07, 0.02), (0.075, 0.27, 0.1), "gunmetal", bevel=bevel)
+    ax, az = ROCKET_AXIS
+    along = (0, 1, 0)
+    p.box((-0.07, 0.115, 0), (0.09, 0.485, 0.03), "gunmetal", bevel=bevel)  # the saddle on the middle cells
+    p.cylinder((ax, -0.1, az), along, 0.07, 0.04, s, "gunmetal", cap="bore", radius2=0.064)  # the venturi
+    p.cylinder((ax, -0.06, az), along, 0.065, 0.67, s, "paint")  # the launch tube
+    p.cylinder((ax, 0.61, az), along, 0.066, ROCKET_MOUTH - 0.61, s, "gunmetal", cap="bore", radius2=0.07)  # the shroud
+    p.box((-0.05, 0.34, 0.08), (-0.03, 0.46, 0.14), "panel")  # the side-mod rail
     if lvl < 2:
-        p.cylinder((-0.046, 0.1, 0.06), (1, 0, 0), 0.03, 0.122, s, "steel", cap="steel")  # the elevation trunnion
-    mod_rail(p, -0.044, 0.1, 0.17, 0.08)
-    for y in TUBES.values():
-        p.cylinder((ROCKET_X, y, 0.1), (0, 0, 1), 0.072, 0.25, s, "olive", cap="bore")
-        if lvl < 2:
-            p.cylinder((ROCKET_X, y, 0.29), (0, 0, 1), 0.074, 0.025, s, "hazard", cap="hazard")
-            p.cylinder((ROCKET_X, y, 0.345), (0, 0, 1), 0.075, 0.008, s, "steel", cap="bore")
-    p.bone("glow-charge", (0.075, 0.1, 0.03), "base")
-    for y in (0.03, 0.17):
-        p.box((0.072, y - 0.02, 0.03), (0.082, y + 0.02, 0.09), "glow-rocket", "fit")
-    p.bone("glow-fire", (ROCKET_X, 0.1, 0.1), "base")
-    p.box((ROCKET_X - 0.02, 0.085, 0.1), (ROCKET_X + 0.02, 0.115, 0.11), "glow-rocket", "fit")
-    for name, y in TUBES.items():
-        p.bone(name, (ROCKET_X, y, 0.3), "base")
-        p.cylinder((ROCKET_X, y, 0.27), (0, 0, 1), 0.045, 0.08, sides_for(lvl, 12), "paint", cap="paint")
-        p.cylinder((ROCKET_X, y, 0.35), (0, 0, 1), 0.045, 0.048, sides_for(lvl, 12), "warhead", radius2=0.006, cap="warhead")
+        for y in (0.13, 0.41):  # the clamps: a foot on the saddle and a ring round the tube
+            p.box((ax - 0.045, y, 0.02), (ax + 0.045, y + 0.05, 0.07), "gunmetal", bevel=bevel)
+            p.cylinder((ax, y, az), along, 0.068, 0.05, s, "steel")
+        p.cylinder((ax, 0.22, az), along, 0.067, 0.14, s, "olive")  # the grip band
+        p.cylinder((ax, 0.5, az), along, 0.067, 0.04, s, "hazard")
+        for y in (0.26, 0.4):  # the scope's posts and the scope
+            p.box((ax - 0.007, y, 0.168), (ax + 0.007, y + 0.015, 0.184), "gunmetal")
+        p.cylinder((ax, 0.24, 0.189), along, 0.011, 0.2, sides_for(lvl, 10), "gunmetal", cap="bore")
+    p.bone("glow-charge", (0.096, 0.3, 0.07), "base")
+    p.box((0.092, 0.285, 0.07), (0.1, 0.315, 0.15), "glow-rocket", "fit")
+    p.bone("glow-fire", (ax, 0.62, 0.183), "base")
+    p.box((ax - 0.015, 0.6, 0.176), (ax + 0.015, 0.64, 0.19), "glow-rocket", "fit")
+    p.bone("rocket", (ax, 0.6, az), "base")
+    p.cylinder((ax, 0.56, az), along, 0.045, 0.1, sides_for(lvl, 12), "paint", cap="paint")
+    p.cylinder((ax, 0.66, az), along, 0.045, 0.035, sides_for(lvl, 12), "warhead", radius2=0.006, cap="warhead")
     return {}
 
 
@@ -723,11 +733,9 @@ STATES = {
                  + [(0, "glow-charge", {"scale": (1, 1, 1)}), (2, "glow-charge", {"scale": (1, 1, 0.0)}), (9, "glow-charge", {"scale": (1, 1, 0.0)})]},
     },
     "weapon.rocket-launcher": {
-        **{f"fire-{tube[-1]}": {"loop": False, "use": "fire", "keys": [(0, tube, {"loc": (0, 0, 0), "scale": (1, 1, 1)}), (4, tube, {"loc": (0, 0, 0.12), "scale": (1, 1, 1)}),
-                                                                       (5, tube, {"loc": (0, 0, 0.12), "scale": (0.0, 0.0, 0.0)})] + keys_pulse("glow-fire", (0, 2, 8), (2.0, 2.0, 2.0))}
-           for tube in TUBES},
-        "reload": {"loop": False, "use": "reload", "keys": [(f, tube, k) for tube in TUBES for f, k in (
-            (0, {"loc": (0, 0, -0.2), "scale": (1, 1, 1)}), (24, {"loc": (0, 0, 0), "scale": (1, 1, 1)}))]
+        "fire": {"loop": False, "use": "fire", "keys": [(0, "rocket", {"loc": (0, 0, 0), "scale": (1, 1, 1)}), (4, "rocket", {"loc": (0, 0.12, 0), "scale": (1, 1, 1)}),
+                                                      (5, "rocket", {"loc": (0, 0.12, 0), "scale": (0.0, 0.0, 0.0)})] + keys_pulse("glow-fire", (0, 2, 8), (2.0, 2.0, 2.0))},
+        "reload": {"loop": False, "use": "reload", "keys": [(0, "rocket", {"loc": (0, -0.3, 0), "scale": (1, 1, 1)}), (24, "rocket", {"loc": (0, 0, 0), "scale": (1, 1, 1)})]
                    + [(0, "glow-charge", {"scale": (1, 1, 0.0)}), (24, "glow-charge", {"scale": (1, 1, 0.0)}), (25, "glow-charge", {"scale": (1, 1, 1)})]},
     },
 }

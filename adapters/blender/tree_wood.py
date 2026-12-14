@@ -56,6 +56,22 @@ def round_cone(p, a, b, ra, rb):
 CREASE = 0.04  # metres: at most this far either side of where two chains' flows meet, the bark's relief fades out
 
 
+def _unit_directions(directions):
+    """Normalize direction rows and return their lengths."""
+    scale = np.max(np.abs(directions), axis=1)
+    if not np.all(np.isfinite(scale)):
+        raise ValueError("Wood directions must have finite lengths")
+    if np.any(scale == 0):
+        raise ValueError("Wood directions must have nonzero lengths")
+    scaled = directions / scale[:, None]
+    norm = np.linalg.norm(scaled, axis=1)
+    with np.errstate(over="ignore"):
+        length = scale * norm
+    if not np.all(np.isfinite(length)):
+        raise ValueError("Wood directions must have finite lengths")
+    return scaled / norm[:, None], length
+
+
 def smin(a, b, k):
     """Quilez's polynomial smooth minimum of ``a`` and ``b`` within ``k``, and how near each point is to the crease
     where the two meet (1 on it, 0 from a quarter of ``k`` or ``CREASE`` out), where the owning cone, and so the bark's
@@ -83,17 +99,13 @@ class Wood:
         self.bury = bury
         self.relief = relief  # (size, size) tileable height, mean 0, or None
         self.depth = depth  # per cone: the bark's relief in metres, or None
+        self.unit, self.length = _unit_directions(cones["b"] - cones["a"])
         lo = np.minimum(cones["a"] - cones["ra"][:, None], cones["b"] - cones["rb"][:, None])
         hi = np.maximum(cones["a"] + cones["ra"][:, None], cones["b"] + cones["rb"][:, None])
         # A cone changes the field within its collar's reach of its own surface (a smooth minimum blends wherever the two
         # distances are that close) and the bark's relief; every block it can change must see it, or blocks disagree.
         self.reach = np.array([chains[c].get("reach", chains[c]["collar"]) for c in cones["chain"]]) + (0 if depth is None else depth) + 3 * voxel
         self.lo, self.hi = lo - self.reach[:, None], hi + self.reach[:, None]
-        # Each cone's frame at its end: the next cone's of its chain (cones run on chain by chain), else its own.
-        nxt = np.arange(1, len(cones["a"]) + 1).clip(max=len(cones["a"]) - 1)
-        same = cones["chain"][nxt] == cones["chain"]
-        same[-1] = False
-        self.frame1 = np.where(same[:, None, None], cones["frame"][nxt], cones["frame"])
 
     # ------------------------------------------------------------------ blocks
 
@@ -152,26 +164,22 @@ class Wood:
         field = np.maximum(field, -(points[:, 2] + self.bury))
         return field, owner, share, blend
 
-    def frame_at(self, cones, share):
-        """The frame across ``cones``' axes at ``share`` along them: carried smoothly from the frame at a cone's start
-        to the next cone's along its chain, so an axis's flow runs on across its joints. Returns the axis and the two
-        unit vectors across it."""
-        axis = self.c["b"][cones] - self.c["a"][cones]
-        unit = axis / np.maximum(np.linalg.norm(axis, axis=1), 1e-9)[:, None]
-        f0 = self.c["frame"][cones][:, 0] * (1 - share[:, None]) + self.frame1[cones][:, 0] * share[:, None]
-        f0 = f0 - unit * np.sum(f0 * unit, 1)[:, None]
-        f0 /= np.maximum(np.linalg.norm(f0, axis=1), 1e-12)[:, None]
-        return unit, f0, np.cross(unit, f0)
+    def frame_of(self, cones):
+        """Return the axis and both radial unit vectors for each straight cone.
+
+        At each joint, the shortest rotation carrying the old axis to the next carries the ring phase with it.
+        """
+        frame = self.c["frame"][cones]
+        return self.unit[cones], frame[:, 0], frame[:, 1]
 
     def coords(self, points, cones):
-        """``points`` round and along ``cones``: the angle in turns (0..1) in the frame at their share (``frame_at``);
+        """``points`` round and along ``cones``: the angle in turns (0..1) in the cone's frame (``frame_of``);
         how far along the cone's axis (metres, unclamped); and the share along it (0..1)."""
         a = self.c["a"][cones]
-        length = np.maximum(np.linalg.norm(self.c["b"][cones] - a, axis=1), 1e-9)
-        unit = (self.c["b"][cones] - a) / length[:, None]
+        length = self.length[cones]
+        unit, f0, f1 = self.frame_of(cones)
         along = np.sum((points - a) * unit, 1)
         share = np.clip(along / length, 0.0, 1.0)
-        unit, f0, f1 = self.frame_at(cones, share)
         q = points - a - unit * along[:, None]
         angle = np.arctan2(np.sum(q * f1, 1), np.sum(q * f0, 1)) / math.tau % 1.0
         return angle, along, share
@@ -187,8 +195,7 @@ class Wood:
     def flow(self, points, owner, share=None):
         """Flow coordinates of ``points`` on their owning cones (``coords``, ``flow_of``), along clamped to the cone."""
         angle, along, share = self.coords(points, owner)
-        length = np.linalg.norm(self.c["b"][owner] - self.c["a"][owner], axis=1)
-        return self.flow_of(owner, angle, share * length)
+        return self.flow_of(owner, angle, share * self.length[owner])
 
     def height(self, u, v):
         """The tiling relief at ``u``, ``v`` (bilinear)."""
@@ -262,15 +269,33 @@ class Wood:
 
 
 def frames(directions):
-    """Unit vectors across each direction along a chain, parallel-transported so they do not twist (m, 2, 3)."""
+    """Unit vectors across each direction (m, 2, 3), carried by the shortest rotation at each joint."""
+    if not len(directions):
+        return np.zeros((0, 2, 3))
+    directions, _length = _unit_directions(np.asarray(directions, dtype=np.float64))
     out = np.zeros((len(directions), 2, 3))
     d0 = directions[0]
     n = np.cross(d0, [0.0, 0.0, 1.0])
     if np.linalg.norm(n) < 1e-4:
         n = np.cross(d0, [1.0, 0.0, 0.0])
     n /= np.linalg.norm(n)
-    for i, d in enumerate(directions):
-        n = n - d * np.dot(n, d)
-        n /= max(1e-9, np.linalg.norm(n))
-        out[i, 0], out[i, 1] = n, np.cross(d, n)
+    out[0, 0], out[0, 1] = n, np.cross(d0, n)
+    for i, (previous, current) in enumerate(zip(directions, directions[1:]), start=1):
+        cosine = np.dot(previous, current)
+        # Cross with the small difference (or sum) to retain the turn axis close to parallel or antiparallel.
+        offset = current + previous if cosine < 0 else current - previous
+        axis = np.cross(previous, offset)
+        sine = math.hypot(*axis)
+        if sine:
+            axis /= sine
+            # Rodrigues' rotation formula. Normalize the angle's sine and cosine together for roundoff.
+            magnitude = math.hypot(sine, cosine)
+            sin_turn, cos_turn = sine / magnitude, cosine / magnitude
+            n = n * cos_turn + np.cross(axis, n) * sin_turn + axis * np.dot(axis, n) * (1 - cos_turn)
+        # For an exact reversal use a half-turn about the previous normal, leaving that normal fixed.
+        # For an unchanged direction use the identity. Remove accumulated roundoff from the rotated normal.
+        b = np.cross(current, n)
+        b /= np.linalg.norm(b)
+        n = np.cross(b, current)
+        out[i, 0], out[i, 1] = n, b
     return out
