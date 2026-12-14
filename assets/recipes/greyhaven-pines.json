@@ -1876,8 +1876,12 @@
         "crown.mid": [0.034, 0.1, 0.048],
         "crown.sun": [0.09, 0.2, 0.068],
         "crown.base": 0.06,
-        "crown.card": [0.4, 0.85],
-        "crown.cards": 2250
+        "crown.card": [0.6, 1.25],
+        "crown.cards": 3050,
+        "mtree.twigs.density": 7,
+        "mtree.leaves.rotation": 0.18,
+        "mtree.limbs.density": 6,
+        "crown.reach": 3.5
       }
     },
     "spruce-young": {
@@ -1902,16 +1906,16 @@
         "bark.share": 1.0,
         "bark.band": 0.0,
         "crown.base": 0.05,
-        "crown.reach": 1.35,
-        "crown.card": [0.3, 0.55],
-        "crown.cards": 920,
+        "crown.reach": 1.5,
+        "crown.card": [0.4, 0.75],
+        "crown.cards": 1200,
         "crown.shade": [0.02, 0.054, 0.026],
         "crown.mid": [0.042, 0.122, 0.052],
         "crown.sun": [0.12, 0.25, 0.075],
         "crown.envelope.bands": 12,
         "crown.envelope.sectors": 10,
         "mtree.limbs.angle": [100, 55],
-        "mtree.limbs.density": 5.5,
+        "mtree.limbs.density": 8,
         "mtree.limbs.end": 1.0,
         "mtree.limbs.gravity": 5,
         "mtree.limbs.randomness": 0.05,
@@ -1919,8 +1923,9 @@
         "mtree.limbs.resolution": 2,
         "mtree.trunk.endRadius": 0.004,
         "mtree.twigs.angle": [60, 50],
-        "mtree.twigs.density": 5,
-        "mtree.twigs.length": [0.3, 0.15]
+        "mtree.twigs.density": 8,
+        "mtree.twigs.length": [0.3, 0.15],
+        "mtree.leaves.rotation": 0.18
       }
     },
     "pine-dead": {
@@ -2031,18 +2036,20 @@
         "crown.base": 0.4,
         "crown.reach": 4.4,
         "crown.profile": [1.0, 0.85],
-        "crown.card": [0.8, 1.6],
-        "crown.cards": 1750,
+        "crown.card": [0.9, 1.7],
+        "crown.cards": 3000,
         "crown.shade": [0.012, 0.036, 0.024],
         "crown.mid": [0.026, 0.078, 0.046],
         "crown.sun": [0.065, 0.165, 0.08],
-        "mtree.limbs.density": 2.8,
+        "mtree.limbs.density": 4,
         "mtree.limbs.reach": [1.3, 0.12],
         "mtree.limbs.resolution": 1.0,
         "mtree.trunk.endRadius": 0.008,
         "mtree.trunk.resolution": 1.0,
         "mtree.twigs.angle": [60, 50],
-        "mtree.twigs.length": [1.1, 0.6]
+        "mtree.twigs.length": [1.1, 0.6],
+        "mtree.twigs.density": 8,
+        "mtree.leaves.rotation": 0.18
       }
     },
     "silver-fir-giant": {
@@ -2076,15 +2083,15 @@
         "roots.length": [1.6, 2.8],
         "roots.radius": 0.48,
         "crown.base": 0.44,
-        "crown.reach": 4.2,
+        "crown.reach": 4.7,
         "crown.profile": [2.0, 0.75],
-        "crown.card": [0.8, 1.5],
-        "crown.cards": 1750,
+        "crown.card": [0.9, 1.6],
+        "crown.cards": 3050,
         "crown.shade": [0.011, 0.034, 0.03],
         "crown.mid": [0.022, 0.07, 0.056],
         "crown.sun": [0.055, 0.155, 0.105],
         "mtree.limbs.angle": [90, 75],
-        "mtree.limbs.density": 3.0,
+        "mtree.limbs.density": 4.5,
         "mtree.limbs.flatness": 0.9,
         "mtree.limbs.gravity": 3,
         "mtree.limbs.reach": [1.1, 0.45],
@@ -2095,7 +2102,9 @@
         "mtree.twigs.angle": [70, 60],
         "mtree.twigs.flatness": 1,
         "mtree.twigs.gravity": 2,
-        "mtree.twigs.length": [1.1, 0.6]
+        "mtree.twigs.length": [1.1, 0.6],
+        "mtree.twigs.density": 6,
+        "mtree.leaves.rotation": 0.08
       }
     },
     "scots-pine-giant": {
@@ -2178,7 +2187,7 @@
         "crown.base": 0.3,
         "crown.reach": 2.5,
         "crown.profile": [1.0, 0.9],
-        "crown.cards": 1450,
+        "crown.cards": 2150,
         "crown.shade": [0.014, 0.04, 0.024],
         "crown.mid": [0.03, 0.088, 0.046],
         "crown.sun": [0.075, 0.18, 0.072],
@@ -2187,7 +2196,11 @@
         "mtree.trunk.endRadius": 0.008,
         "mtree.trunk.resolution": 1.0,
         "mtree.twigs.angle": [60, 50],
-        "mtree.twigs.length": [0.8, 0.45]
+        "mtree.twigs.length": [0.8, 0.45],
+        "crown.card": [0.7, 1.45],
+        "mtree.twigs.density": 6,
+        "mtree.leaves.rotation": 0.18,
+        "mtree.limbs.density": 6
       }
     },
     "needle-litter": {

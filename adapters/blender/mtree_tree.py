@@ -22,8 +22,10 @@ TreeGen catches up to it later. This module is the kits' adapter to it, so every
 
 Everything is seeded: MTree's functions take their seeds from the spec and the leaf distribution its seed input.
 """
+import atexit
 import math
 import os
+import shutil
 import sys
 import tempfile
 import zipfile
@@ -58,6 +60,8 @@ def load(archive):
         if len(wheels) != 1:
             raise RuntimeError(f"mtree: no MTree {VERSION} wheel for Python {tag} in the archive (Blender's Python is {sys.version.split()[0]})")
         site = tempfile.mkdtemp(prefix="mtree-")
+        # The wheel's files are only needed until the core is imported (its library stays mapped); gone when Blender exits.
+        atexit.register(shutil.rmtree, site, ignore_errors=True)
         wheel = os.path.join(site, "core.whl")
         with open(wheel, "wb") as out:
             out.write(z.read(wheels[0]))
@@ -324,7 +328,9 @@ def cap(bm):
                 for loop in face.loops:
                     loop[uv].uv = corner[loop.vert]
             continue
-        verts = list({v for e in rim for v in e.verts})
+        # In the rim's order, not a set's: a set of BMesh elements iterates by address, so the centre's sum (and the
+        # GLB's bytes) would change from run to run.
+        verts = list(dict.fromkeys(v for e in rim for v in e.verts))
         centre = bm.verts.new(sum((v.co for v in verts), Vector()) / len(verts))
         for layer in floats:
             centre[layer] = sum(v[layer] for v in verts) / len(verts)
@@ -382,7 +388,7 @@ def displace_foot(data, foot, p, seed):
     depth = bm.verts.layers.float.get("hierarchy_depth")
     reach = p["radius"]
     near = [f for f in bm.faces if all(hd[v.index] == 0 and (v.co - foot).length < reach for v in f.verts)]
-    edges = list({e for f in near for e in f.edges})
+    edges = list(dict.fromkeys(e for f in near for e in f.edges))  # in face order, so the cuts' vertices come in one order
     if p["cuts"] and edges:
         bmesh.ops.subdivide_edges(bm, edges=edges, cuts=int(p["cuts"]), use_grid_fill=True)
     offset = Vector((seed % 97, seed % 89, seed % 83)) * 0.37
