@@ -153,3 +153,39 @@ Run the kit's test and `bun run check` before opening the PR. CI publishes the r
 - [ ] A `budget` in its `releases/<release>.json`
 - [ ] Docs and review images in the PR
 - [ ] No consumer repository changed
+
+### Baking local collision for consumers
+
+Use `bun scripts/kit-collision.ts RECIPE DESCRIPTOR MODEL_KIT OUTPUT` at content
+build time. Pass `-` for an unused descriptor or model kit. A model kit is a
+directory with a manifest selecting one static variant per requested key.
+The descriptor can supply Outpost-style modular compositions, authored
+`collisionProxies`, foundation heights and stair metadata. Existing closed
+`collisionMesh` assets such as rocks and trunks already have runtime shapes
+and can be read directly by the kit reader.
+
+```json
+{
+  "version": 1,
+  "poses": { "outpost.kit.door": 90 },
+  "models": {
+    "infinigen-chair": { "strategy": "box", "yawDegrees": -90 },
+    "infinigen-flower": { "strategy": "none", "yawDegrees": 0 }
+  }
+}
+```
+
+The `poses` offsets turn a module about its authored pivot. Model yaw maps the
+authored front to the consumer's frame. Boxes enclose the evaluated scene
+including node transforms, so they also enclose gaps under seats and tables.
+A `none` model keeps its bounds and orientation for drawing and has no solid.
+The compiler verifies referenced resource hashes, loads static scenes with
+glTF Transform, and uses three.js convex geometry for each closed solid.
+An opening stays open because jamb and lintel proxies remain separate.
+
+The `kit-collision-v1` JSON output carries input SHA-256s, indexed local
+meshes, model bounds and poses, assembled shells, selectable foundations,
+entrances and unit-drop approach ramps. Use the same placement transform
+for an asset and its collision. Scale an approach vertically to the local
+ground drop. Reject stale catalogs when any input changes. Check the compiler
+with `bun test test/kit-collision.test.ts`.

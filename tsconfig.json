@@ -24,6 +24,8 @@
     "noUnusedParameters": true
   },
   "include": [
+    "scripts/kit-collision.ts",
+    "test/kit-collision.test.ts",
     "playwright.config.ts",
     "scripts/prepare-native-downloads.ts",
     "scripts/compose-published-scene.ts",

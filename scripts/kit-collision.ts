@@ -1,0 +1,268 @@
+// Compile kit-declared proxies and static Studio scenes into local-space
+// collision meshes. Consumers place the result without reconstructing solids.
+import { KHRTextureBasisu } from "@gltf-transform/extensions";
+import { getBounds, NodeIO } from "@gltf-transform/core";
+import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
+import { Matrix4, Vector3 } from "three";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { resolve, dirname, sep } from "node:path";
+import { sha256Bytes } from "../src/hash.js";
+import assert from "node:assert/strict";
+
+type Point = [number, number, number];
+type Mesh = { vertices: Point[]; triangles: Point[] };
+type Proxy = { name: string; tag: string; center: Point; size: Point };
+type Pose = { translation: Point; yawDegrees: number };
+type Module = {
+  key: string;
+  collisionProxies: Proxy[];
+  steps?: { treads: number; front: number; width: number };
+  roof?: { wallTop: number; ridgeTop: number };
+};
+type Plan = {
+  items: (Pose & { key: string })[];
+  foundations: (Pose & { module: string })[];
+  steps: Pose[];
+};
+type Descriptor = {
+  assets: Module[];
+  compositions: Record<string, Plan>;
+  footings: { foundationHeights: number[] };
+};
+type Resource = { path: string; sha256: string; uri?: string };
+type Entry = Resource & { key: string; variant: string; resources?: Resource[] };
+type Recipe = {
+  version: 1;
+  poses: Record<string, number>;
+  models: Record<string, { strategy: "box" | "none"; yawDegrees: number }>;
+};
+
+function mesh(): Mesh {
+  return { vertices: [], triangles: [] };
+}
+function vector(v: Point): Vector3 {
+  assert(v.length === 3 && v.every(Number.isFinite), "expected finite xyz");
+  return new Vector3(...v);
+}
+function transform(pose: Pose, offset = 0) {
+  assert(Number.isFinite(pose.yawDegrees) && Number.isFinite(offset));
+  return new Matrix4()
+    .makeRotationY(((pose.yawDegrees + offset) * Math.PI) / 180)
+    .setPosition(vector(pose.translation));
+}
+
+// Weld the hull's non-indexed triangles within each solid. Keep adjacent
+// solids independent, even when they share an edge at a module boundary.
+function hull(out: Mesh, points: Vector3[], matrix: Matrix4) {
+  const geometry = new ConvexGeometry(points);
+  const attr = geometry.getAttribute("position");
+  const ids = new Map<string, number>();
+  const edges = new Set<string>();
+  const index = (i: number) => {
+    const xyz = new Vector3()
+      .fromBufferAttribute(attr, i)
+      .applyMatrix4(matrix)
+      .toArray()
+      .map((n) => Math.round(n * 1e6) / 1e6) as Point;
+    assert(xyz.every(Number.isFinite));
+    const key = xyz.join(",");
+    if (!ids.has(key)) ids.set(key, out.vertices.push(xyz) - 1);
+    return ids.get(key)!;
+  };
+  assert(attr.count >= 12 && attr.count % 3 === 0);
+  for (let i = 0; i < attr.count; i += 3) {
+    const face: Point = [index(i), index(i + 1), index(i + 2)];
+    for (let j = 0; j < 3; j++) {
+      const a = face[j],
+        b = face[(j + 1) % 3];
+      assert(a !== b && !edges.has(a + "," + b), "degenerate collision hull");
+      edges.add(a + "," + b);
+    }
+    out.triangles.push(face);
+  }
+  for (const edge of edges)
+    assert(edges.has(edge.split(",").reverse().join(",")), "open collision hull");
+  geometry.dispose();
+}
+
+export function appendModule(out: Mesh, asset: Module, pose: Pose, yaw = 0) {
+  const matrix = transform(pose, yaw);
+  assert(asset.collisionProxies?.length, asset.key + " lacks collision proxies");
+  for (const proxy of asset.collisionProxies) {
+    const c = vector(proxy.center),
+      h = vector(proxy.size).multiplyScalar(0.5);
+    assert(Math.min(h.x, h.y, h.z) > 0, "empty collision box");
+    const points: Vector3[] = [];
+    for (const sign of [-1, 1]) {
+      const x = c.x + sign * h.x,
+        z = c.z + sign * h.z;
+      if (proxy.tag === "roof" && asset.roof) {
+        points.push(
+          new Vector3(x, asset.roof.wallTop, c.z - h.z),
+          new Vector3(x, asset.roof.wallTop, c.z + h.z),
+          new Vector3(x, asset.roof.ridgeTop, c.z),
+        );
+      } else if (proxy.name === "gable") {
+        points.push(
+          new Vector3(c.x - h.x, c.y - h.y, z),
+          new Vector3(c.x + h.x, c.y - h.y, z),
+          new Vector3(c.x, c.y + h.y, z),
+        );
+      } else {
+        for (const dy of [-h.y, h.y])
+          for (const dz of [-h.z, h.z]) points.push(new Vector3(x, c.y + dy, c.z + dz));
+      }
+    }
+    hull(out, points, matrix);
+  }
+}
+
+// A flight's width and run come from the kit. Unit drop lets the placement
+// fit its toe below the terrain without changing the horizontal footprint.
+function stairRamp(steps: NonNullable<Module["steps"]>) {
+  const out = mesh(),
+    points: Vector3[] = [];
+  assert(steps.width > 0 && steps.front > 0 && Number.isInteger(steps.treads) && steps.treads > 0);
+  for (const x of [-steps.width / 2, steps.width / 2]) {
+    points.push(new Vector3(x, 0, 0), new Vector3(x, -1, 0), new Vector3(x, -1, steps.front));
+  }
+  hull(out, points, new Matrix4());
+  return out;
+}
+
+export function compilePlans(descriptor: Descriptor, poses: Record<string, number>) {
+  const byKey = new Map(descriptor.assets.map((a) => [a.key, a]));
+  assert.equal(byKey.size, descriptor.assets.length, "duplicate module key");
+  for (const [key, degrees] of Object.entries(poses))
+    assert(byKey.has(key) && Number.isFinite(degrees), "bad module pose " + key);
+  const plans = Object.fromEntries(
+    Object.entries(descriptor.compositions).map(([name, plan]) => {
+      const shell = mesh();
+      for (const item of plan.items) {
+        const asset = byKey.get(item.key);
+        assert(asset, "unknown module " + item.key);
+        appendModule(shell, asset, item, poses[item.key] ?? 0);
+      }
+      const foundations = descriptor.footings.foundationHeights.map((height) => {
+        const body = mesh();
+        for (const f of plan.foundations) {
+          const suffix = String(Math.round(height * 100)).padStart(3, "0");
+          const key = f.module + "-" + suffix;
+          const asset = byKey.get(key) ?? descriptor.assets.find((a) => a.key.endsWith("." + key));
+          assert(asset, "missing footing " + key);
+          appendModule(body, asset, f);
+        }
+        return { height, body };
+      });
+      assert(shell.triangles.length > 0, "empty assembly " + name);
+      for (const entrance of plan.steps) transform(entrance);
+      return [name, { shell, foundations, entrances: plan.steps }];
+    }),
+  );
+  const ramps = Object.fromEntries(
+    descriptor.assets.flatMap((a) => (a.steps ? [[a.steps.treads, stairRamp(a.steps)]] : [])),
+  );
+  return { plans, ramps };
+}
+
+async function verified(root: string, r: Resource) {
+  const path = resolve(root, r.path);
+  assert(path.startsWith(resolve(root) + sep), "path outside kit");
+  const bytes = await readFile(path);
+  assert.equal(sha256Bytes(bytes), r.sha256, "changed resource " + r.path);
+  return bytes;
+}
+
+export async function compileModels(root: string, entries: Entry[], rules: Recipe["models"]) {
+  const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
+  const result: Record<
+    string,
+    { variant: string; bounds: { min: Point; max: Point }; yawDegrees: number; body: Mesh }
+  > = {};
+  for (const [key, rule] of Object.entries(rules)) {
+    const matches = entries.filter((a) => a.key === key);
+    assert(matches.length === 1, "select exactly one variant for " + key);
+    const a = matches[0]!;
+    const bytes = await verified(root, a);
+    const resources: Record<string, Uint8Array<ArrayBuffer>> = {};
+    for (const r of a.resources ?? []) {
+      const uri = r.uri;
+      assert(uri, "missing resource URI");
+      resources[uri] = new Uint8Array(await verified(root, r));
+    }
+    const doc = a.path.endsWith(".glb")
+      ? await io.readBinary(bytes)
+      : await io.readJSON({ json: JSON.parse(bytes.toString()), resources });
+    const scenes = doc.getRoot().listScenes();
+    assert(
+      scenes.length === 1 &&
+        doc.getRoot().listSkins().length === 0 &&
+        doc.getRoot().listAnimations().length === 0,
+      "expected one static scene",
+    );
+    const bounds = getBounds(scenes[0]!);
+    const min = vector(bounds.min),
+      max = vector(bounds.max),
+      size = max.clone().sub(min);
+    assert(Math.min(...size.toArray()) > 0 && Number.isFinite(rule.yawDegrees));
+    const body = mesh();
+    if (rule.strategy === "box") {
+      appendModule(
+        body,
+        {
+          key,
+          collisionProxies: [
+            { name: key, center: min.lerp(max, 0.5).toArray(), size: size.toArray(), tag: "solid" },
+          ],
+        },
+        { translation: [0, 0, 0], yawDegrees: 0 },
+      );
+    } else assert.equal(rule.strategy, "none");
+    result[key] = { variant: a.variant, bounds, yawDegrees: rule.yawDegrees, body };
+  }
+  return result;
+}
+
+export async function bakeCollision(
+  recipePath: string,
+  descriptorPath: string,
+  modelsRoot: string,
+  out: string,
+) {
+  const spec = await readFile(recipePath);
+  const recipe: Recipe = JSON.parse(spec.toString());
+  assert.equal(recipe.version, 1);
+  const descriptor = descriptorPath === "-" ? null : await readFile(descriptorPath);
+  const manifest = modelsRoot === "-" ? null : await readFile(resolve(modelsRoot, "manifest.json"));
+  assert(descriptor || manifest, "provide a descriptor, models or both");
+  assert(descriptor || Object.keys(recipe.poses).length === 0, "poses need a descriptor");
+  assert(manifest || Object.keys(recipe.models).length === 0, "model rules need a kit");
+  const models = manifest
+    ? await compileModels(modelsRoot, JSON.parse(manifest.toString()).assets, recipe.models)
+    : {};
+  const compiled = descriptor
+    ? compilePlans(JSON.parse(descriptor.toString()), recipe.poses)
+    : { plans: {}, ramps: {} };
+  assert(
+    Object.keys(models).length + Object.keys(compiled.plans).length > 0,
+    "empty collision catalog",
+  );
+  const data = {
+    schema: "kit-collision-v1",
+    recipeSha256: sha256Bytes(spec),
+    descriptorSha256: descriptor && sha256Bytes(descriptor),
+    manifestSha256: manifest && sha256Bytes(manifest),
+    poses: recipe.poses,
+    models,
+    ...compiled,
+  };
+  const text = JSON.stringify(data) + "\n";
+  await mkdir(dirname(out), { recursive: true });
+  if ((await Bun.file(out).exists()) && (await Bun.file(out).text()) === text) return;
+  await writeFile(out, text);
+}
+if (import.meta.main) {
+  const args = Bun.argv.slice(2);
+  assert(args.length === 4, "kit-collision.ts RECIPE DESCRIPTOR MODEL_KIT OUTPUT");
+  await bakeCollision(args[0]!, args[1]!, args[2]!, args[3]!);
+}
