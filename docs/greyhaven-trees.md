@@ -28,11 +28,27 @@ under its crown shell and the impostor is baked from LOD0.
 
 The shared atlas samples leaf margins from MTree's Oak and Birch presets.
 Beech and alder use the Birch blade with species-specific proportions and
-twig arrangements. These are alpha-cutout sprays. Each LOD0 stem is projected
-onto the reduced bark before lighting and thinning. LOD1 retains fewer, larger
-sprays. The kit tests recover stems from the exported UVs and require them to
-touch bark within 1 mm at LOD0. They also check that the bark triangles form
-one connected surface across UV seams on both detailed levels.
+twig arrangements. The detailed woodland levels use alpha-cutout sprays.
+Each spray folds along its stem, sharing six vertices across four triangles.
+Successive sprays turn around a shoot by the golden angle. Lateral growth,
+roll and lift break up the silhouette in side views. This follows the
+[SpeedTree crease and orientation controls](https://docs.unity.com/en-us/speedtree-modeler/10/batched-leaf-generator-properties)
+and [The Grove’s lateral and terminal twig placement](https://www.thegrove3d.com/learn/twigs/).
+Both halves participate separately in visibility and impostor baking.
+
+The original twig outlines remain the reference for fitting wood to height.
+Changing the display atlas therefore leaves the bark scale and collision
+unchanged. The outermost leaves can extend beyond the nominal tree height.
+Adjust the growth profile's `card` length range, `roll`, `lift`, `outward`
+and `inner` to tune spread, droop, orientation and interior fill. Negative
+lift also limits lateral reach. Compare a broad oak and a narrow birch from
+the front, side and below using the same camera for each before/after pair.
+
+LOD1 retains fewer, larger sprays. The kit tests recover each LOD0 stem
+from the exported UVs, require attachment to within 1 mm of the reduced bark,
+and reject flat sprays by measuring depth along the shortest principal axis.
+They also check that the bark triangles form one connected surface across UV
+seams on both detailed levels.
 
 Run the suite with the same prerequisites as the build.
 

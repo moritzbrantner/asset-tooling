@@ -1,4 +1,4 @@
-"""Measure twig stem attachment directly on exported bark, independent of generator frames."""
+"""Measure stem attachment and depth on exported sprays independently of generator frames."""
 import math
 import sys
 from pathlib import Path
@@ -40,7 +40,13 @@ def distances(path):
             for index in face.vertices:
                 pending.extend(adjacent[index])
         assert len(group) == 4
-        assert len({v for p in group for v in p.vertices}) == 6
+        vertices = {v for p in group for v in p.vertices}
+        assert len(vertices) == 6
+        # The smallest principal extent vanishes for a flat card at any
+        # orientation. Require real depth even on the smallest sapling.
+        xyz = np.array([points[i] for i in vertices])
+        extent = np.linalg.svd(xyz - xyz.mean(axis=0), compute_uv=False)
+        assert extent[2] > .10 * extent[0], f"{path} has a flat spray {extent}"
         face = max(group, key=lambda p: p.area)
         chart = np.array([[*uv[i].uv, 1] for i in face.loop_indices])
         # Four columns and two rows, stem centred just inside the ten-pixel gutter.
