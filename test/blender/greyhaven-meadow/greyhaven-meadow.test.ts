@@ -75,6 +75,16 @@ test("the recipe builds a verified, cheap walk-through kit on one cut-out atlas"
     assert.deepEqual(cost.materials, [MEADOW_MATERIAL]);
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[MEADOW_RELEASE]!), []);
 
+    for (const entry of manifest.assets) {
+      const scene = JSON.parse(await readFile(path.join(built.bundleDir, entry.path), "utf8"));
+      const attributes = scene.meshes[0].primitives[0].attributes;
+      for (const [semantic, type] of [["TEXCOORD_0", 5123], ["COLOR_0", 5121]] as const) {
+        const stream = scene.accessors[attributes[semantic]];
+        assert.equal(stream.componentType, type, entry.path + " " + semantic);
+        assert.equal(stream.normalized, true, entry.path + " " + semantic);
+      }
+    }
+
     // Cut-out, double-sided cards that carry COLOR_0, so the game can tint them.
     for (const [name, document] of Object.entries(built.documents)) {
       const materials = document.getRoot().listMaterials();

@@ -17,23 +17,23 @@ Metres, +Y up, right-handed. The origin is the patch's centre on the ground; car
 | Piece | Habitat | Width × depth × height (m) | Covers (m²) | Triangles (LOD0 / lod1) |
 | --- | --- | --- | --- | --- |
 | `grass-short` | meadow and verge turf: short tufts, a few taller seed heads | 2.1 × 1.0 × 0.41 | 1.17 | 168 / 62 |
-| `grass-tall` | uncut meadow: timothy and cocksfoot with seed heads over short grass | 1.9 × 1.1 × 0.88 | 0.77 | 228 / 52 |
-| `grass-clump` | a tussock, arching blades from a tight foot, with a few small tufts beside it | 1.1 × 0.9 × 0.59 | 0.43 | 116 / 24 |
+| `grass-tall` | uncut meadow: timothy and cocksfoot with seed heads over short grass | 1.9 × 1.1 × 0.88 | 0.77 | 136 / 52 |
+| `grass-clump` | a tussock, arching blades from a tight foot, with a few small tufts beside it | 1.1 × 0.9 × 0.59 | 0.43 | 104 / 24 |
 | `grass-dry` | the downs: sun-bleached, sparse, fine bent with seed sprays | 2.0 × 1.2 × 0.54 | 1.11 | 140 / 54 |
 | `flowers-yellow` | buttercups in two or three drifts in short grass | 1.9 × 1.1 × 0.42 | 1.08 | 178 / 70 |
 | `flowers-white` | ox-eye daisies and white clover | 1.9 × 1.1 × 0.51 | 1.13 | 172 / 68 |
 | `flowers-red` | red campion (two or three heads a stem) and red clover | 2.0 × 1.0 × 0.57 | 1.11 | 196 / 74 |
 | `flowers-mixed` | a few of each among short and tall grass | 2.1 × 1.2 × 0.60 | 1.14 | 188 / 62 |
 
-The counts and sizes are from the current build; the descriptor (the `greyhaven-meadow-descriptor` attachment on the first piece) has the exact values, each piece's `coverM2` (the ground its cards stand on) and `trianglesPerCoveredM2` (126 to 296).
+The counts and sizes are from the current build; the descriptor (the `greyhaven-meadow-descriptor` attachment on the first piece) has the exact values, each piece's `coverM2` (the ground its cards stand on) and `trianglesPerCoveredM2` (126 to 240).
 
-**Cards.** A tuft is two or three crossed vertical cards; `grass-tall` and the tussock's cards bend once (two segments), every other card is a single quad. A flower is a stem card with one to three small heads, each a square tilted 10–70° from facing up so it reads from the game camera. Card normals lean towards +Z, so a patch shades like the ground it stands on rather than as flat planes.
+**Cards.** A tuft is two or three crossed vertical cards; `grass-tall` and the tussock's cards can bend once (two segments), every other card is a single quad. A flower is a stem card with one to three small heads, each a square tilted 10–70° from facing up so it reads from the game camera. Card normals lean towards +Z, so a patch shades like the ground it stands on rather than as flat planes.
 
 **Levels of detail.** `lod1` is a variant in the same frame, in the format of the [nature bundle](greyhaven-nature-bundle.md#levels-of-detail). It keeps exactly a seeded 40 % of the tufts, tussock cards and flowers of each kind, grown so the patch keeps its coverage and outline, with every card single-segment, and has at most half the triangles of full detail. The kit follows the [kit standard's scatter exception](kit-standard.md#geometry-and-lods) (#586): full detail to 40 m, `lod1` to 60 m, and nothing beyond. Each piece's descriptor entry says `maxDistance: 60`, and the game doesn't draw a patch farther away than that, whatever its scale. The distances are fixed, not scaled with the piece's size, so there is no far card.
 
 **Collision.** None. Every piece declares `collision: "none"`, so characters walk through.
 
-**Materials and textures.** One material for the whole kit, `Greyhaven_Meadow`: cut-out (`MASK`), double-sided, a 1024 px KTX2 atlas times `COLOR_0`. The atlas has painted grass cells (short, tall with timothy spikes or cocksfoot panicles, dry with seed sprays, tussock), two stem cells (a stem with narrow leaves, a clover stalk with trefoil leaves) and four flower heads. Grass, stems and clover heads are greyscale, so their colour is `COLOR_0` (dark at the foot, lighter at the tip, with per-tuft jitter) and the game can tint them; only the buttercup, campion and daisy heads carry their own colour. Every cell has a gutter filled with its mean colour, so mips don't bleed or fringe. The kit costs 1 material, 1.4 MB of texture memory and a 0.6 MB download (`budget` in [`releases/greyhaven-meadow.json`](../releases/greyhaven-meadow.json)).
+**Materials and textures.** One material for the whole kit, `Greyhaven_Meadow`: cut-out (`MASK`), double-sided, a 1024 px KTX2 atlas times `COLOR_0`. The atlas has painted grass cells (short, tall with timothy spikes or cocksfoot panicles, dry with seed sprays, tussock), two stem cells (a stem with narrow leaves, a clover stalk with trefoil leaves) and four flower heads. Grass, stems and clover heads are greyscale, so their colour is `COLOR_0` (dark at the foot, lighter at the tip, with per-tuft jitter) and the game can tint them; only the buttercup, campion and daisy heads carry their own colour. Every cell has a gutter filled with its mean colour, so mips don't bleed or fringe. The kit costs 1 material, 1.4 MB of texture memory and a 0.53 MB download (`budget` in [`releases/greyhaven-meadow.json`](../releases/greyhaven-meadow.json)).
 
 **Sources.** Both catalogued CC0 Quaternius Stylized Nature MegaKit textures:
 
@@ -44,7 +44,9 @@ The catalogued `Grass_Common_Short` and `Bush_Common_Flowers` models are not use
 
 ## Cost at the game's density
 
-Grass is where the frame budget goes, so here are the numbers for planning (the game decides density and draw distance):
+The builder drops the middle row of a two-span card when the bend at that row is within 2 cm of the straight chord. The endpoints, atlas cell and placement stay fixed. Bent cards share their shading normal at the join. The default release caps each patch at 200 triangles and one draw.
+
+Historical planning figures before this simplification follow. Grass is where the frame budget goes, so here are the numbers for planning (the game decides density and draw distance):
 
 - The review meadow (`game.jpg`) has 0.96 patches per m² (with bare gaps), about **175 triangles per m²** at full detail. A sparser 0.6 patches per m² is about 110 triangles per m² and already reads as patchy meadow.
 - At 175 triangles per m², a meadow filling the view at full detail to 40 m and at `lod1` (about a third of the triangles) from 40 to 60 m is about 0.25 million triangles; under the general rule it stayed at full detail to 112–125 m, about 1.9 million. Cut-out overdraw costs more than the triangles, which is why the kit ends at 60 m, where a patch is a few pixels tall.

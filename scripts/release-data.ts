@@ -7,8 +7,8 @@ import { readdirSync, readFileSync } from "node:fs";
 /** The repository directory holding one `<release>.json` per rolling release. */
 export const RELEASES_DIR = "releases";
 
-/** A kit's cost limits as written in its release file, in whole MiB. */
-export type ReleaseBudgetData = { note?: string; materials: number; textureMemoryMB: number; downloadMB: number };
+/** A kit's cost limits as written in its release file, with sizes in MiB. */
+export type ReleaseBudgetData = { note?: string; materials: number; textureMemoryMB: number; downloadMB: number; maxTriangles?: number; maxDrawCalls?: number };
 
 /** One `releases/<name>.json`: the release's build and runner needs, and its kit cost limits when it has them. */
 export type ReleaseData = {
@@ -36,6 +36,12 @@ function parse(name: string, text: string): ReleaseData {
   if (typeof data.script !== "string" || !data.script.startsWith("scripts/")) throw new Error(`${file}: script must be a path under scripts/`);
   if (data.budget && !BUDGET_KEYS.every((key) => typeof data.budget![key as keyof ReleaseBudgetData] === "number")) {
     throw new Error(`${file}: budget needs numeric ${BUDGET_KEYS.join(", ")}`);
+  }
+  for (const key of ["maxTriangles", "maxDrawCalls"] as const) {
+    const limit = data.budget?.[key];
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+      throw new Error(`${file}: ${key} must be a positive integer`);
+    }
   }
   return data;
 }

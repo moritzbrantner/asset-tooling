@@ -118,7 +118,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
       shell: bash
-      run: gh api repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest > "$RUNNER_TEMP/ffmpeg-release.json"
+      run: gh api repos/FFmpeg-Builds/FFmpeg-Builds/releases/latest > "$RUNNER_TEMP/ffmpeg-release.json"
     - name: Install latest stable FFmpeg
       shell: bash
       run: |
