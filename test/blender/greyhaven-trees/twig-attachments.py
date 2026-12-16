@@ -45,6 +45,7 @@ def distances(path):
         # The smallest principal extent vanishes for a flat card at any
         # orientation. Require real depth even on the smallest sapling.
         xyz = np.array([points[i] for i in vertices])
+        assert xyz[:, 2].min() > 0, f"{path} has foliage below ground"
         extent = np.linalg.svd(xyz - xyz.mean(axis=0), compute_uv=False)
         assert extent[2] > .10 * extent[0], f"{path} has a flat spray {extent}"
         face = max(group, key=lambda p: p.area)

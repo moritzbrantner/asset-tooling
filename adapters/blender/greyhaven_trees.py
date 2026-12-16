@@ -1950,6 +1950,14 @@ def spread_sprays(spec, tree, cards, bark, rng):
                 vector.y *= horizontal
         # Leave space for the centre stem and taper toward the top of the atlas.
         outline = ((.5, gutter), (.97, .04), (.89, .98), (.5, .98), (.11, .98), (.03, .04))
+        # Shorten shoots that would grow through the crown base. Scale all
+        # three axes together so the crease and UV aspect survive pruning.
+        floor = min(spec["height"] * g["base"], root.z - .05 * size)
+        drop = max(-((right if u > .5 else left).z * (u - .5) + length.z * (v - gutter)) for u, v in outline)
+        if drop > root.z - floor:
+            scale = (root.z - floor) / drop
+            for vector in (length, right, left):
+                vector *= scale
         card["corners"] = [root + (right if u > .5 else left) * (u - .5) + length * (v - gutter) for u, v in outline]
         card["uvs"] = [cell_uv(card["cell"], u, v) for u, v in outline]
         card["faces"] = SPRAY_FACES

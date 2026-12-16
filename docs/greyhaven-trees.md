@@ -41,7 +41,9 @@ Changing the display atlas therefore leaves the bark scale and collision
 unchanged. The outermost leaves can extend beyond the nominal tree height.
 Adjust the growth profile's `card` length range, `roll`, `lift`, `outward`
 and `inner` to tune spread, droop, orientation and interior fill. Negative
-lift also limits lateral reach. Compare a broad oak and a narrow birch from
+lift also limits lateral reach. Sprays extending below the configured crown
+base are shortened proportionally, preserving the fold while leaving room
+for trunk attachments. Compare a broad oak and a narrow birch from
 the front, side and below using the same camera for each before/after pair.
 
 LOD1 retains fewer, larger sprays. The kit tests recover each LOD0 stem
