@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
+import { waitForBusyWorker } from "../../warm-blender-helpers.ts";
 import { resolveAssetObject } from "../../../src/asset-store.ts";
 import { runBlenderRecipe } from "../../../src/blender-recipe-run.ts";
 import { readBlenderRecipeSource } from "../../../src/blender-recipe-source.ts";
@@ -86,7 +87,7 @@ test("steady warm runs build what a cold build builds, and a superseded run is c
     // The birch, a grown broadleaf the server builds as components; the oak and beech grow season by season (#1039) now.
     try {
       const dragged = await server.post("/api/runs", { recipe: "greyhaven-trees", piece: "birch", set: { height: 11 }, build: "lod0", channel: "drag" });
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await waitForBusyWorker(server.pool);
       const skeleton = await server.run({ recipe: "greyhaven-trees", piece: "birch", set: { height: 11.5 }, build: "structure", channel: "drag" });
       const released = await server.run({ recipe: "greyhaven-trees", piece: "birch", set: { height: 11.5 }, build: "lod0", channel: "drag" });
       const first = await (await server.handler.fetch(new Request(`http://127.0.0.1:4175/api/runs/${dragged.id}`))).json() as any;
@@ -191,11 +192,7 @@ test("a beech height drag can be cancelled and the next preview reuses only matc
 
     const edited = { ...request, set: { height: 15.5 }, build: ["lod2"] };
     const dragged = await server.post("/api/runs", edited);
-    const deadline = performance.now() + 10_000;
-    while (!server.pool.status().busy && performance.now() < deadline) {
-      await Bun.sleep(20);
-    }
-    assert.ok(server.pool.status().busy, "the height edit reached warm Blender");
+    await waitForBusyWorker(server.pool);
     const restored = await server.run(request);
     const cancelled = await (await server.handler.fetch(new Request(`http://127.0.0.1:4175/api/runs/${dragged.id}`))).json() as any;
     assert.equal(cancelled.status, "cancelled");

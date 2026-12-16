@@ -5,6 +5,7 @@
 // Blender on real recipes, against cold Blender: test/blender/recipe-server.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { connect } from "node:net";
+import { waitForBusyWorker } from "./warm-blender-helpers.ts";
 import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -113,8 +114,9 @@ describe.skipIf(skip)("warm Blender (stand-in)", () => {
     try {
       const controller = new AbortController();
       const slow = withBlenderSteps([], controller.signal, async () => generateAsset(await fakeSpec(path.join(scratch, "cancel"), "slow", "# SLEEP\n")));
-      setTimeout(() => controller.abort(), 300);
       const started = performance.now();
+      await waitForBusyWorker(warm);
+      controller.abort();
       await expect(slow).rejects.toThrow(/cancelled: the warm Blender running it was stopped/);
       expect(performance.now() - started).toBeLessThan(4000);
       expect(warm.status().killed).toBe(1);
