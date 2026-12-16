@@ -1,0 +1,383 @@
+// Derive a separate render-engine kit from the static meshes in a Studio bake.
+import { getBounds, NodeIO, type Document } from "@gltf-transform/core";
+import { compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
+import { MeshoptSimplifier } from "meshoptimizer";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve, sep } from "node:path";
+import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
+import { sha256Bytes } from "../src/hash.js";
+import {
+  checkLodChain, checkLodChainDocuments, documentTriangles, KIT_LOD_POLICY,
+  lodChain, LOD_LEVEL_SHARES, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, type LodChain,
+} from "../src/kit-lod-policy.js";
+import { blenderScriptSpec } from "../src/blender-script-spec.js";
+import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
+import type { AssetRef } from "../src/operations.js";
+
+// These Blender recipes still depend on the untyped generation backend.
+const { generateLodLevel }: {
+  generateLodLevel(root: string, source: AssetRef, ratio: number, label: string): Promise<{ glb: AssetRef }>;
+} = await import(new URL("../src/lod-recipe.js", import.meta.url).href);
+const { measureLodSilhouettes }: {
+  measureLodSilhouettes(chain: LodChain, glbs: Record<string, Uint8Array>,
+    options: { workspace: string; assetId: string }): Promise<{ chain: LodChain }>;
+} = await import(new URL("../src/kit-lod-silhouette.js", import.meta.url).href);
+
+const io = new NodeIO();
+const json = (data: unknown) => JSON.stringify(data, null, 2) + "\n";
+
+// world_sources.py emits one eight-corner blade per MTree leaf. Keep each
+// blade visible at distance where the budget allows. A global collapse erases whole twigs.
+async function treeCanopy(bytes: Buffer) {
+  const mesh = await io.readBinary(bytes);
+  await MeshoptSimplifier.ready;
+  const budget = Math.floor(documentTriangles(mesh) * .123);
+  const primitives = mesh.getRoot().listMeshes().flatMap(m => m.listPrimitives());
+  const leaves = primitives.find(p => p.getMaterial()?.getName() === "Leaves");
+  let remaining = budget;
+  for (const primitive of primitives) {
+    if (primitive === leaves) continue;
+    compactPrimitive(primitive);
+    simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio: leaves ? .05 : .10, error: 1 });
+    remaining -= primitive.getIndices()!.getCount() / 3;
+  }
+  if (leaves) {
+    if (remaining <= 0) throw new Error("No triangle budget left for MTree leaves");
+    const primitive = compactPrimitive(leaves);
+    const indices = primitive.getIndices()!;
+    const positions = primitive.getAttribute("POSITION")!;
+    if (indices.getCount() % 18) throw new Error("Incomplete MTree blade");
+    const count = indices.getCount() / 18;
+    const centers = new Float32Array(count * 3);
+    for (let offset = 0; offset < indices.getCount(); offset += 18) {
+      const corners = new Set(indices.getArray()!.slice(offset, offset + 18));
+      if (corners.size !== 8) throw new Error("Expected an eight-corner MTree blade");
+      const center = [0, 0, 0];
+      for (const id of corners) {
+        positions.getElement(id, []).forEach((value, i) => { center[i]! += value / 8; });
+      }
+      centers.set(center, offset / 6);
+    }
+    // Follow nature_lod.py's thin-and-grow rule. Sample densely foliated
+    // trees spatially, then compensate for the lost area on surviving cards.
+    const selected = remaining < count ? MeshoptSimplifier.simplifyPoints(centers, 3, remaining)
+      : Uint32Array.from({ length: count }, (_, i) => i);
+    const scale = 1.53 * Math.sqrt(count / selected.length);
+    const cards = [];
+    for (const blade of selected) {
+      const center = centers.subarray(blade * 3, blade * 3 + 3);
+      // The first three ears of Blender's triangulation follow the blade rim.
+      for (const corner of [0, 3, 6]) {
+        const id = indices.getScalar(blade * 18 + corner);
+        cards.push(id);
+        const point = positions.getElement(id, []);
+        positions.setElement(id, point.map((v, i) => center[i]! + scale * (v - center[i]!)));
+      }
+    }
+    indices.setArray(new Uint32Array(cards));
+    compactPrimitive(primitive);
+  }
+  await mesh.transform(prune());
+  return io.writeBinary(mesh);
+}
+
+// A generator can declare a profile. Unknown generators and standalone GLBs
+// use the same material and topology rules, regardless of the asset name.
+// Switch distances in source diagonals at the reference field of view.
+// Keep fine, open foliage longer than solid models.
+const profiles = {
+  solid: { coverage: "solid", switches: [3, 6, 12] },
+  terrain: { coverage: "solid", switches: [3, 6, 18] },
+  foliage: { coverage: "cutout", switches: [6, 16, 60] },
+  "blade-canopy": { coverage: "cutout", switches: [3, 6, 12] },
+  "bush-cards": { coverage: "cutout", switches: [16, 48, 64] },
+} as const;
+type Profile = keyof typeof profiles;
+
+function profileFor(document: Document, requested?: Profile): Profile {
+  const materials = document.getRoot().listMaterials();
+  if ((!requested || requested === "foliage") && materials.some(m => m.getName().startsWith("Leaves_Core"))
+    && materials.some(m => m.getName().startsWith("Leaves_Bush"))) return "bush-cards";
+  if (requested) return requested;
+  if (materials.some(m => m.getAlphaMode() === "MASK")) return "foliage";
+  return "solid";
+}
+
+// Reuse the production woodland recipe for the two-part core/card convention.
+// Collapsing both together can leave a bare tetrahedron at close range.
+async function bushLevel(work: string, key: string, bytes: Buffer, level: "lod1" | "lod2" | "lod3") {
+  const { WOODLAND_BUSH_LODS } = await import(new URL("./build-woodland-bushes.ts", import.meta.url).href);
+  const { NATURE_LOD3_RECIPES } = await import(new URL("./build-greyhaven-nature.ts", import.meta.url).href);
+  const { runBlenderRecipe } = await import(new URL("../src/blender-recipe-run.js", import.meta.url).href);
+  const recipe = await readBlenderRecipeSource("nature_lod.py");
+  const parameters = level === "lod3" ? NATURE_LOD3_RECIPES.bush : WOODLAND_BUSH_LODS[level === "lod1" ? 0 : 1];
+  const result = await runBlenderRecipe(work, {
+    workspace: join(work, "bushes", key, level),
+    files: { "nature_lod.py": recipe.bytes, "source.glb": bytes },
+    spec: blenderScriptSpec({
+      assetId: "lod." + key + "." + level, blenderVersion: recipe.blenderVersion, output: level + ".glb",
+      arguments: { schemaVersion: 1, ...parameters },
+      inputs: { script: { path: "nature_lod.py", sha256: recipe.sha256 }, source: { path: "source.glb", sha256: sha256Bytes(bytes) } },
+    }),
+  });
+  return resolveAssetObject(work, result.glb);
+}
+
+async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = false) {
+  const document = await io.readBinary(bytes);
+  await MeshoptSimplifier.ready;
+  for (const primitive of document.getRoot().listMeshes().flatMap(m => m.listPrimitives())) {
+    compactPrimitive(primitive);
+    const indices = primitive.getIndices()!;
+    const positions = primitive.getAttribute("POSITION")!.getArray();
+    if (!indices || !(positions instanceof Float32Array)) throw new Error("Mesh simplification needs indexed float positions");
+    const budget = Math.max(3, 3 * Math.floor(indices.getCount() * ratio / 3));
+    // Flat shading splits vertices at every face. Allow seam collapse
+    // inside a material, keeping the original per-corner attributes.
+    const [reduced] = MeshoptSimplifier.simplify(new Uint32Array(indices.getArray()!), positions, 3,
+      budget, 1, lockBorder ? ["Permissive", "LockBorder"] : ["Permissive"]);
+    indices.setArray(new Uint32Array(reduced));
+    compactPrimitive(primitive);
+  }
+  await document.transform(prune());
+  return { glb: await io.writeBinary(document), document };
+}
+
+// Welding can remove substantially more triangles than Decimate requested.
+// Correct the requested ratio against the measured count, always starting
+// from LOD0. Keep the candidate closest to the target inside the budget.
+async function reduce(work: string, source: AssetRef, label: string, ratio: number, original: number, previous: number) {
+  const cap = Math.floor(previous / 2);
+  const target = Math.min(cap, Math.floor(original * ratio));
+  let best;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const generated = await generateLodLevel(work, source, ratio, label);
+    const glb = await resolveAssetObject(work, generated.glb);
+    const document = await io.readBinary(glb);
+    const count = documentTriangles(document);
+    if (count <= cap && count > 0 && (!best || Math.abs(target - count) < Math.abs(target - best.count))) {
+      best = { glb, document, count };
+      if (count >= target * .8) break;
+    }
+    const next = Math.max(.05, Math.min(.95, ratio + (target - count) / original));
+    if (next === ratio) break;
+    ratio = next;
+  }
+  return best ?? materialReduction(await resolveAssetObject(work, source), target / original);
+}
+
+// render-engine resolves images by URI. Share identical textures and buffers
+// by digest across the kit. Untextured sources can remain byte-exact GLBs.
+async function writeLevel(dir: string, key: string, variant: string, document: Document, glb: Uint8Array) {
+  const resources = [];
+  let bytes = glb;
+  let path = key + "." + variant + ".glb";
+  if (document.getRoot().listTextures().length) {
+    const data = await io.writeJSON(document);
+    for (const resource of [...(data.json.images ?? []), ...(data.json.buffers ?? [])]) {
+      const uri = resource.uri;
+      if (!uri || !data.resources[uri]) throw new Error("Unresolved texture or geometry buffer");
+      const content = data.resources[uri];
+      const sha256 = sha256Bytes(content);
+      const extension = uri.split(".").at(-1)!.toLowerCase();
+      if (!["png", "jpg", "jpeg", "bin"].includes(extension)) throw new Error("Unsupported kit resource: " + uri);
+      resource.uri = sha256 + "." + extension;
+      await writeFile(join(dir, resource.uri), content);
+      resources.push({ path: resource.uri, sha256, byteLength: content.length });
+    }
+    bytes = Buffer.from(json(data.json));
+    path = key + "." + variant + ".gltf";
+  }
+  await writeFile(join(dir, path), bytes);
+  return { key, variant, path, sha256: sha256Bytes(bytes), byteLength: bytes.length, resources };
+}
+
+async function buildPiece(work: string, dir: string, key: string, bytes: Buffer, requested?: Profile) {
+  const input = await io.binaryToJSON(bytes);
+  if (input.json.extensionsUsed?.includes("EXT_mesh_gpu_instancing")) {
+    throw new Error(key + " requires realized geometry before simplification");
+  }
+  const original = await io.readJSON(input);
+  const profile = profileFor(original, requested);
+  const { coverage, switches } = profiles[profile];
+  const canopy = profile === "blade-canopy";
+  const source = (await storeAssetObject(work, { bytes, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
+  const documents: Record<string, Document> = {};
+  const glbs: Record<string, Uint8Array> = {};
+  const levels: Parameters<typeof lodChain>[0]["levels"] = [];
+  const files = [];
+  const ratios = [
+    ["lod0", 1], ["lod1", profile !== "solid" ? .498 : .48],
+    ["lod2", profile !== "solid" ? .248 : .23], ["lod3", profile !== "solid" ? .123 : LOD_LEVEL_SHARES.lod3.target],
+  ] as const;
+  for (const [level, ratio] of ratios) {
+    const variant = level === "lod0" ? "default" : level;
+    let glb: Uint8Array = bytes;
+    let document = original;
+    if (profile === "bush-cards" && level !== "lod0") {
+      glb = await bushLevel(work, key, bytes, level);
+      document = await io.readBinary(glb);
+    } else if (profile === "terrain" && level !== "lod0") {
+      ({ glb, document } = await materialReduction(bytes, ratio, true));
+    } else if (canopy && level === "lod3") {
+      glb = await treeCanopy(bytes);
+      document = await io.readBinary(glb);
+    } else if (level !== "lod0") {
+      ({ glb, document } = await reduce(work, source, key + "." + level, ratio, levels[0]!.triangles, levels.at(-1)!.triangles));
+    }
+    const root = document.getRoot();
+    if (root.listScenes().length !== 1 || root.listSkins().length || root.listAnimations().length || root.listMeshes().some(mesh =>
+      mesh.listPrimitives().some(p => p.getMode() !== 4 || p.listTargets().length))) {
+      throw new Error(`${key} requires a static triangle mesh`);
+    }
+    const triangles = documentTriangles(document);
+    if (!Number.isSafeInteger(triangles) || triangles <= 0) {
+      throw new Error(`${key} has invalid geometry at ${level}`);
+    }
+    documents[variant] = document;
+    glbs[variant] = glb;
+    levels.push({ level, variant, triangles, distance: null });
+    files.push(await writeLevel(dir, key, variant, document, glb));
+    if (triangles <= LOD_IRREDUCIBLE_TRIANGLES) {
+      break;
+    }
+  }
+  const bounds = getBounds(documents.default!.getRoot().listScenes()[0]!);
+  const diagonal = Math.hypot(...bounds.max.map((v, i) => v - bounds.min[i]!));
+  for (const [i, level] of levels.entries()) {
+    if (i + 1 < levels.length) {
+      level.distance = diagonal * switches[i]!;
+    } else {
+      level.tiers = [...LOD_TIER_NAMES];
+    }
+  }
+
+  let chain = lodChain({ bounds, coverage, levels });
+  if (levels.length > 1) {
+    chain = (await measureLodSilhouettes(chain, glbs, { workspace: join(work, key), assetId: "studio." + key })).chain;
+  }
+  const errors = [...checkLodChain(chain), ...checkLodChainDocuments(chain, documents)];
+  console.error(key, chain.levels.map(l => [l.triangles, l.silhouette?.iou]));
+  if (errors.length) {
+    throw new Error(key + ": " + errors.join(", "));
+  }
+  return { files, chain, profile };
+}
+
+async function* sources(run: string, requested?: Profile) {
+  const root = await realpath(run);
+  if (root.toLowerCase().endsWith(".glb")) {
+    const key = basename(root).slice(0, -4).replace(/[^a-zA-Z0-9_-]+/g, "-");
+    yield { key, bytes: await readFile(root), profile: requested };
+    return;
+  }
+  const geometry = JSON.parse(await readFile(join(root, "geometry.json"), "utf8"));
+  if (geometry.schema !== "procgen-studio.geometry-run.v1" || !Array.isArray(geometry.nodes)) {
+    throw new Error("Expected a Studio Geometry run");
+  }
+  const groupProfiles = new Map<string, Profile>([
+    ["MTree", "blade-canopy"], ["Infinigen Plant", "foliage"], ["Infinigen Flower", "foliage"],
+  ]);
+  for (const landform of ["Cliff", "Mountain", "River", "Mesa", "Canyon", "Volcano"]) {
+    groupProfiles.set("Infinigen " + landform, "terrain");
+  }
+  for (const node of geometry.nodes) {
+    for (const output of node.outputs) {
+      if (!(output.summary?.mesh?.triangles > 0)) {
+        continue;
+      }
+      const key = output.key === "mesh" ? node.id : node.id + "-" + output.key;
+      const path = await realpath(resolve(root, output.glb.path));
+      if (!path.startsWith(root + sep)) {
+        throw new Error("Mesh outside Studio run");
+      }
+      const bytes = await readFile(path);
+      if (sha256Bytes(bytes) !== output.glb.sha256 || bytes.length !== output.glb.byteLength) {
+        throw new Error("Changed Studio mesh: " + key);
+      }
+      yield { key, bytes, profile: requested ?? groupProfiles.get(node.group) };
+    }
+  }
+}
+
+export async function buildStudioLods(run: string, destination: string, requested?: Profile) {
+  const target = resolve(destination);
+  await mkdir(dirname(target), { recursive: true });
+  const stage = await mkdtemp(target + ".stage-");
+  const work = await mkdtemp(join(tmpdir(), "studio-lod-"));
+  try {
+    const pieces: { key: string; profile: Profile; lodChain: LodChain }[] = [];
+    const assets = [];
+    for await (const { key, bytes, profile } of sources(run, requested)) {
+      if (typeof key !== "string" || !/^[a-z0-9][a-z0-9_-]*$/i.test(key) || pieces.some(p => p.key === key)) {
+        throw new Error("Invalid or duplicate mesh key: " + key);
+      }
+      const piece = await buildPiece(work, stage, key, bytes, profile);
+      pieces.push({ key, profile: piece.profile, lodChain: piece.chain });
+      assets.push(...piece.files);
+    }
+    if (!assets.length) {
+      throw new Error("Studio run has no triangle meshes");
+    }
+    const descriptor = "studio.json";
+    const attachments = [{ name: "studio-descriptor", path: descriptor, mediaType: "application/json" }];
+    await writeFile(join(stage, descriptor), json({ lodPolicy: KIT_LOD_POLICY, assets: pieces }));
+    await writeFile(join(stage, "manifest.json"), json({ assets: [{ ...assets[0], attachments }, ...assets.slice(1)] }));
+    await rename(stage, target);
+    return target;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
+// A smaller application may want one level per piece and no transition
+// machinery. Copy only the selected meshes and their resources, checking the recorded bytes again.
+export async function packLevel(kit: string, destination: string, level: number) {
+  if (!Number.isInteger(level) || level < 0 || level > 3) throw new Error("Expected a level from 0 to 3");
+  const root = await realpath(kit);
+  const descriptor = JSON.parse(await readFile(join(root, "studio.json"), "utf8"));
+  const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf8"));
+  const target = resolve(destination);
+  await mkdir(dirname(target), { recursive: true });
+  const stage = await mkdtemp(target + ".stage-");
+  try {
+    const assets = [];
+    for (const { key, lodChain } of descriptor.assets) {
+      const variant = (lodChain.levels[level] ?? lodChain.levels.at(-1)).variant;
+      const asset = manifest.assets.find((entry: { key: string; variant: string }) => entry.key === key && entry.variant === variant);
+      const path = asset?.path;
+      if (!/^[a-z0-9][a-z0-9_-]*\.(default|lod[1-3])\.(glb|gltf)$/i.test(path) || !path.startsWith(key + "." + variant + ".")) {
+        throw new Error("Missing kit mesh for " + key);
+      }
+      const resources = asset.resources ?? [];
+      for (const file of [asset, ...resources]) {
+        if (file !== asset && !/^[a-f0-9]{64}\.(png|jpe?g|bin)$/.test(file.path)) throw new Error("Invalid resource path");
+        const source = await realpath(join(root, file.path));
+        if (!source.startsWith(root + sep)) throw new Error("Mesh outside kit");
+        const bytes = await readFile(source);
+        if (bytes.length !== file.byteLength || sha256Bytes(bytes) !== file.sha256) throw new Error("Changed kit mesh: " + file.path);
+        await writeFile(join(stage, file.path), bytes);
+      }
+      assets.push({ key, variant, path, sha256: asset.sha256, byteLength: asset.byteLength, resources });
+    }
+    if (!assets.length) throw new Error("Empty kit");
+    await writeFile(join(stage, "manifest.json"), json({ assets }));
+    await rename(stage, target);
+    return target;
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main) {
+  const [, , run, target, profile, level] = process.argv;
+  if (run && target && profile === "--fixed" && level && process.argv.length === 6) {
+    console.log(await packLevel(run, target, Number(level)));
+  } else if (run && target && process.argv.length <= 5 && (profile === undefined || profile === "terrain" || profile === "solid" || profile === "foliage" || profile === "blade-canopy")) {
+    console.log(await buildStudioLods(run, target, profile));
+  } else {
+    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|terrain|foliage|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
+  }
+}
