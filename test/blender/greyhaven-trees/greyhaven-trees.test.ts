@@ -170,7 +170,11 @@ test("the recipe builds a verified kit on two atlases within its limits", {
         assert.ok(accessor, `${entry.key}#${entry.variant}: _WIND`);
         assert.deepEqual([accessor.componentType, accessor.type, accessor.normalized], [5121, "VEC4", true], `${entry.key}#${entry.variant}: _WIND shape`);
         assert.equal(accessor.count, gltf.accessors[primitive.attributes.POSITION].count);
-        assert.ok(primitive.attributes.COLOR_0, `${entry.key}#${entry.variant}: COLOR_0 keeps the tint`);
+        for (const [semantic, type] of [["TEXCOORD_0", 5123], ["COLOR_0", 5121]] as const) {
+          const stream = gltf.accessors[primitive.attributes[semantic]];
+          assert.deepEqual([stream.componentType, stream.normalized, stream.count],
+            [type, true, accessor.count], entry.path + " " + semantic);
+        }
         const material = gltf.materials[primitive.material];
         assert.ok(material.normalTexture, `${entry.key}#${entry.variant}: normal map`);
         if (entry.variant === "impostor") {

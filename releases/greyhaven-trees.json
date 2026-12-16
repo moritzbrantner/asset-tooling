@@ -5,7 +5,9 @@
   "ktx": true,
   "budget": {
     "materials": 11,
-    "textureMemoryMB": 18.8,
-    "downloadMB": 22.5
+    "textureMemoryMB": 18,
+    "downloadMB": 21,
+    "maxTriangles": 9000,
+    "maxDrawCalls": 2
   }
 }

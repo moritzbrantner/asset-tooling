@@ -12,7 +12,7 @@ import { readReleaseData } from "./release-data.ts";
 
 export const KIT_COST_SCHEMA = "kit-cost-report-v1";
 
-export type KitBudget = { materials: number; textureMemoryBytes: number; downloadBytes: number };
+export type KitBudget = { materials: number; textureMemoryBytes: number; downloadBytes: number; maxTriangles?: number; maxDrawCalls?: number };
 const MB = 1024 * 1024;
 /**
  * Limits per rolling release, checked when a release is published: the `budget` in its releases/<release>.json
@@ -21,7 +21,10 @@ const MB = 1024 * 1024;
  */
 export const KIT_BUDGETS: Record<string, KitBudget> = Object.fromEntries(
   readReleaseData(path.resolve(import.meta.dir, "..")).flatMap(([name, { budget }]) => budget
-    ? [[name, { materials: budget.materials, textureMemoryBytes: budget.textureMemoryMB * MB, downloadBytes: budget.downloadMB * MB }]]
+    ? [[name, { materials: budget.materials, textureMemoryBytes: budget.textureMemoryMB * MB, downloadBytes: budget.downloadMB * MB,
+      ...(budget.maxTriangles === undefined ? {} : { maxTriangles: budget.maxTriangles }),
+      ...(budget.maxDrawCalls === undefined ? {} : { maxDrawCalls: budget.maxDrawCalls }),
+    }]]
     : []),
 );
 
@@ -85,6 +88,14 @@ export function kitBudgetViolations(cost: KitCost, budget: KitBudget): string[] 
   if (cost.materials.length > budget.materials) over.push(`${cost.materials.length} materials (${cost.materials.join(", ")}), limit ${budget.materials}`);
   if (cost.textureMemoryBytes > budget.textureMemoryBytes) over.push(`${(cost.textureMemoryBytes / MB).toFixed(1)} MB of GPU textures, limit ${(budget.textureMemoryBytes / MB).toFixed(1)} MB`);
   if (cost.downloadBytes > budget.downloadBytes) over.push(`${(cost.downloadBytes / MB).toFixed(1)} MB download, limit ${(budget.downloadBytes / MB).toFixed(1)} MB`);
+  for (const { key, variant, triangles, drawCalls } of cost.entries) {
+    if (budget.maxTriangles !== undefined && triangles > budget.maxTriangles) {
+      over.push(`${key}#${variant}: ${triangles} triangles, limit ${budget.maxTriangles}`);
+    }
+    if (budget.maxDrawCalls !== undefined && drawCalls > budget.maxDrawCalls) {
+      over.push(`${key}#${variant}: ${drawCalls} draws, limit ${budget.maxDrawCalls}`);
+    }
+  }
   return over;
 }
 

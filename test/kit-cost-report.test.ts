@@ -53,6 +53,11 @@ describe("kit cost report", () => {
       ]);
       expect(cost.maxima).toEqual({ drawCalls: 2, triangles: 100 });
       expect(cost.downloadBytes).toBeGreaterThan(28);
+      const budget = { materials: 2, textureMemoryBytes: 1 << 30, downloadBytes: 1 << 30 };
+      expect(kitBudgetViolations(cost, { ...budget, maxTriangles: 100, maxDrawCalls: 2 })).toEqual([]);
+      expect(kitBudgetViolations(cost, { ...budget, maxTriangles: 99, maxDrawCalls: 1 })).toEqual([
+        "a#default: 100 triangles, limit 99", "b#default: 2 draws, limit 1",
+      ]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

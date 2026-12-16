@@ -343,3 +343,9 @@ A terrain material can also be bound to a named mesh already in the base GLB. Us
 This mode copies the published material and its textures from the carrier quad onto the consumer mesh. The named node must own its mesh uniquely. The composer reads `tileMetres` from the bundle's checked `terrain-descriptor`, projects world X and Z in metres into `TEXCOORD_0`, and discards tangents from any earlier projection. Positions, indices, normals, and vertex colors stay on the supplied mesh. Standard glTF uses one material per primitive here. Height blends, stochastic sampling, and terrain streaming belong to the renderer.
 
 A material-bound node records `extras.publishedMaterial` with `projection`, `tileMetres`, and `descriptorSha256`. When the pinned layer declares stochastic sampling, the composer carries its settings as `publishedMaterial.sampling` for renderers that support it. Standard glTF readers still draw the authored repeating material. Its source's receipt lists `materialBindings` separately from model `instances`, and records the descriptor hash as `materialDescriptorSha256`.
+
+### Vegetation delivery
+
+Tree and meadow builders pass `packVegetationStreams` to `ktx2Assets` before bundling. Use the same callback for other atlas-based plants. It packs unit-square UVs to normalized 16-bit integers and opaque vertex colors to normalized bytes. Tiling, varying alpha, wind, positions and shading frames stay intact. These encodings reduce transfer size. Consumers may expand them on upload. Shared KTX2 textures count once across all levels.
+
+Set `maxTriangles` and `maxDrawCalls` for the heaviest individual piece or variant in the release JSON alongside kit-wide material, texture and download limits. Run `bun scripts/report-kit-costs.ts --bundle <output>/bundle --budget <release>` on a complete build. In Worldgen run the vegetation checks in docs/grass-lab.md against the staged kits to measure placement, load and frame costs separately.

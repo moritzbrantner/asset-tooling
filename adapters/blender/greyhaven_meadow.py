@@ -390,6 +390,10 @@ class Cards:
         d = Vector((math.cos(yaw), math.sin(yaw), 0))
         n = Vector((-d.y, d.x, 0))
         lean = Vector((lean[0], lean[1], 0))
+        # A second span only changes the midpoint. Keep the bend when its
+        # deviation from a straight blade exceeds two centimetres.
+        if segs == 2 and lean.length * (0.5 - 0.5 ** 1.5) <= 0.02:
+            segs = 1
         rows = []
         for k in range(segs + 1):
             t = k / segs
@@ -404,7 +408,7 @@ class Cards:
             for (i, s, t) in ((a, 0, k / segs), (a + 1, 1, k / segs), (a + 3, 1, (k + 1) / segs), (a + 2, 0, (k + 1) / segs)):
                 self.uvs.append((u0 + (u1 - u0) * s, v0 + (v1 - v0) * t))
                 self.cols.append(tuple(base + (tip - base) * t))
-                up = Vector((0, 0, 1)) * 0.8 + n * (0.2 if (k % 2 == 0) else -0.2)
+                up = Vector((0, 0, 1)) * 0.8 + n * (0.2 if segs == 1 else 0.2 * (1 - 2 * t))
                 self.normals.append(up.normalized())
         return segs * 2
 

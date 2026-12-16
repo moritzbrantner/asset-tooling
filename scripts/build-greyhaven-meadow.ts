@@ -5,6 +5,7 @@
 // The atlas ships as KTX2. <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and
 // packed to <directory>/greyhaven-meadow.kit.tar. No game places the kit yet.
 import path from "node:path";
+import { packVegetationStreams } from "../src/vegetation-streams.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
@@ -135,7 +136,7 @@ export async function buildGreyhavenMeadow({ outDir, grassTallHeightScale = 1, g
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: MEADOW_DESCRIPTOR_ATTACHMENT, mediaType: "application/json" })).asset;
 
   log("encode the atlas as KTX2 (ktx create)");
-  const delivered = await ktx2Assets(root, MEADOW_RELEASE, built.map((part) => part.asset));
+  const delivered = await ktx2Assets(root, MEADOW_RELEASE, built.map((part) => part.asset), packVegetationStreams);
   const selections = built.map((part, index) => ({
     key: meadowKey(part.piece), variant: part.variant, ...(index === 0 ? { attachments: [{ name: MEADOW_DESCRIPTOR_ATTACHMENT }] } : {}),
   }));

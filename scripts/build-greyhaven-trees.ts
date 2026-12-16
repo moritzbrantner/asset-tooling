@@ -11,6 +11,7 @@
 // the same <directory>, an edit to one species reruns that species' runs and reuses every other's. `bun
 // scripts/recipe-params.ts greyhaven-trees` lists the parameters.
 import path from "node:path";
+import { packVegetationStreams } from "../src/vegetation-streams.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { NodeIO, type Document } from "@gltf-transform/core";
@@ -37,7 +38,7 @@ import type { AssetRef } from "../src/operations.js";
 
 type Json = Record<string, any>;
 import { RecipeManifestError, buildParameters, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
-import { NATURE_LOD_DISTANCES, NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
+import { NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const TREE_PIECES = ["oak", "oak-young", "beech", "beech-young", "birch", "alder", "dead-oak", "sapling"] as const;
@@ -67,10 +68,10 @@ export const TREE_TRIANGLES: Record<TreePiece, number> = {
   oak: 9000, "oak-young": 4200, beech: 9000, "beech-young": 4200, birch: 6000, alder: 6500, "dead-oak": 1000, sapling: 800,
 };
 /**
- * Where LOD0 and lod1 end, in metres at the reference FOV: greyhaven-nature's tree distances (#534), as the issue asks,
- * the same for every piece. Both are past the kit standard's 60 m and 180 m floors.
+ * Where LOD0 and lod1 end, in metres at the reference FOV: using the same distances
+ * for every piece. Both are past the kit standard's 60 m and 180 m floors.
  */
-export const TREE_LOD_DISTANCES = NATURE_LOD_DISTANCES.tree;
+export const TREE_LOD_DISTANCES = [68, 200] as const;
 /**
  * Where lod2 ends and the octahedral impostor (#1060) takes over, in metres at the reference FOV: greyhaven-nature's
  * lod2 end for its trees. A 20 m tree's bounding sphere is then about 40 px high at 1080p.
@@ -558,7 +559,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "greyhaven-trees-descriptor", mediaType: "application/json" })).asset;
 
   log("encode every texture as KTX2 (ktx create)");
-  const delivered = await ktx2Assets(root, TREES_RELEASE, built.map((part) => part.asset));
+  const delivered = await ktx2Assets(root, TREES_RELEASE, built.map((part) => part.asset), packVegetationStreams);
   const selections = built.map((part, index) => ({
     key: part.key, variant: part.variant, ...(index === 0 ? { attachments: [{ name: TREES_DESCRIPTOR_ATTACHMENT }] } : {}),
   }));

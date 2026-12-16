@@ -282,9 +282,10 @@ export type Ktx2Cache = { scratch: string; encoded: Map<string, Uint8Array> };
  * two, as scripts/pack-downloads.ts does.
  */
 export async function ktx2Asset(root: string, asset: AssetRef, cache: Ktx2Cache,
-  { slotEncoding }: { slotEncoding?: (slots: ReadonlySet<string>, alphaMasked: boolean) => TextureEncoding } = {}): Promise<AssetRef> {
+  { slotEncoding, prepare }: { prepare?: (document: Document) => void; slotEncoding?: (slots: ReadonlySet<string>, alphaMasked: boolean) => TextureEncoding } = {}): Promise<AssetRef> {
   const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
   const document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, asset)));
+  prepare?.(document);
   const slots = new Map<Texture, { slots: Set<string>; alphaMasked: boolean }>();
   for (const material of document.getRoot().listMaterials()) {
     const alphaMasked = material.getAlphaMode() !== "OPAQUE";
@@ -337,10 +338,10 @@ export async function withKtx2Cache<T>(label: string, encode: (cache: Ktx2Cache)
 }
 
 /** Every asset of a kit with its textures as KTX2 (`ktx2Asset`), sharing one cache, in order. */
-export async function ktx2Assets(root: string, label: string, assets: readonly AssetRef[]): Promise<AssetRef[]> {
+export async function ktx2Assets(root: string, label: string, assets: readonly AssetRef[], prepare?: (document: Document) => void): Promise<AssetRef[]> {
   return withKtx2Cache(label, async (cache) => {
     const delivered: AssetRef[] = [];
-    for (const asset of assets) delivered.push(await ktx2Asset(root, asset, cache));
+    for (const asset of assets) delivered.push(await ktx2Asset(root, asset, cache, prepare ? { prepare } : {}));
     return delivered;
   });
 }
