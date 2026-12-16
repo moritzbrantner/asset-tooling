@@ -141,6 +141,15 @@ export function woodlandManifest(source: RecipeManifest) {
       "grow.card": [...card], "grow.hull": 360, "grow.base": base, "limbs.angle": [angle, angle],
       "grow.clumping": .29, "grow.foliage": .054, "impostor.cell": 32 };
   }
+  // Reserve room for connected branch collars at the existing per-species triangle budgets.
+  const cardLimits = { oak: 875, beech: 875, birch: 760, alder: 830, "oak-young": 511, "beech-young": 455, sapling: 91 };
+  for (const [piece, limit] of Object.entries(cardLimits)) {
+    const params = manifest.pieces[piece]!.params;
+    params["grow.cards"] = Math.min(Number(params["grow.cards"]), limit);
+  }
+  const birch = manifest.pieces.birch!.params;
+  birch["grow.radius"] = Math.max(.25, Number(birch["grow.radius"]));
+  birch["trunk.bend"] = Math.max(.18, Number(birch["trunk.bend"]));
   const sapling = manifest.pieces.sapling!.params;
   sapling["grow.tube"] = Math.max(.006, Number(sapling["grow.tube"]));
   manifest.pieces["oak-young"]!.params["grow.clumping"] ??= .3;
@@ -211,7 +220,7 @@ export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lod
       ...(simulated?.woodFullSha256 ? { woodFull: { path: "wood-full.glb", sha256: simulated.woodFullSha256 } } : {}),
       ...(simulated?.woodTubesSha256 ? { woodTubes: { path: "tree_wood_tubes.py", sha256: simulated.woodTubesSha256 } } : {}),
     },
-    blenderVersion, arguments: { schemaVersion: 1, piece, level, ...(individual === 1 ? {} : { individual }), ...(stage ? { stage } : {}) },
+    blenderVersion, arguments: { schemaVersion: 1, piece, level, ...(mtree ? { triangleBudget: TREE_TRIANGLES[piece] } : {}), ...(individual === 1 ? {} : { individual }), ...(stage ? { stage } : {}) },
     output: stage ? `${stage}.glb` : `${TREE_VARIANTS[level]}.glb`,
   });
 }

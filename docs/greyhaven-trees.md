@@ -19,14 +19,54 @@ ASSET_TOOLING_BLENDER="$PWD/scripts/blender-heavy.sh" bun scripts/build-greyhave
 The build verifies the wheel against [the source pin](../adapters/blender/world-sources.json)
 and declares both the wheel and the [shared Blender adapter](../adapters/blender/world_sources.py)
 as hashed inputs of each leafy level. Missing or changed dependencies fail the build.
-MTree produces the branch axes. The kit recovers their sections from BasicMesher
-and applies the same bark tubes, cutout twigs, wind, shading, LODs and impostor
-bake to every species. The distant shell samples across the whole crown.
+MTree meshes a single growth model twice. BasicMesher supplies the centre lines
+for wind, foliage placement and collision. ManifoldMesher builds continuous
+forks with 16 radial samples and four smoothing iterations. Blender collapses
+the joined surface as a whole for LOD0 and LOD1, preserving MTree's bark UVs
+with mirrored repeats inside the atlas. LOD2 retains the inexpensive tubes
+under its crown shell and the impostor is baked from LOD0.
+
+The shared atlas samples leaf margins from MTree's Oak and Birch presets.
+Beech and alder use the Birch blade with species-specific proportions and
+twig arrangements. The detailed woodland levels use alpha-cutout sprays.
+Each spray folds along its stem, sharing six vertices across four triangles.
+Successive sprays turn around a shoot by the golden angle. Lateral growth,
+roll and lift break up the silhouette in side views. This follows the
+[SpeedTree crease and orientation controls](https://docs.unity.com/en-us/speedtree-modeler/10/batched-leaf-generator-properties)
+and [The Grove’s lateral and terminal twig placement](https://www.thegrove3d.com/learn/twigs/).
+Both halves participate separately in visibility and impostor baking.
+
+The original twig outlines remain the reference for fitting wood to height.
+Changing the display atlas therefore leaves the bark scale and collision
+unchanged. The outermost leaves can extend beyond the nominal tree height.
+Adjust the growth profile's `card` length range, `roll`, `lift`, `outward`
+and `inner` to tune spread, droop, orientation and interior fill. Negative
+lift also limits lateral reach. Sprays extending below the configured crown
+base are shortened proportionally, preserving the fold while leaving room
+for trunk attachments. Compare a broad oak and a narrow birch from
+the front, side and below using the same camera for each before/after pair.
+
+LOD1 retains fewer, larger sprays. The kit tests recover each LOD0 stem
+from the exported UVs, require attachment to within 1 mm of the reduced bark,
+and reject flat sprays by measuring depth along the shortest principal axis.
+They also check that the bark triangles form one connected surface across UV
+seams on both detailed levels.
+
+Run the suite with the same prerequisites as the build.
+
+```sh
+BLENDER_TESTS=1 ASSET_TOOLING_BLENDER="$PWD/scripts/blender-heavy.sh" bun test test/blender/greyhaven-trees/greyhaven-trees.test.ts
+```
 
 For a new variant, edit a copy of the [recipe](../assets/recipes/greyhaven-trees.json)
 and pass `--mtree --recipe path.json`. Set the seed, height, trunk radius and
 bend, limb angle range, crown base and radius as fractions of height, twig
-size, foliage density and palette. A grown form uses those settings directly.
+size, foliage density and palette. The woodland profile caps card counts by
+species to leave space for joined forks within `TREE_TRIANGLES`. It also sets
+a minimum crown radius of 0.25 times height and bend of 0.18 for birch.
+When adding a species, choose its blade profile in `mtree_atlas`, set its
+twig arrangement in `TWIGS` and check all three individuals against both
+the per-level and bundle budgets.
 [woodlandManifest](../scripts/build-greyhaven-trees.ts) supplies the mature oak
 and beech branch profiles when converting from seasonal forms. Save an already
 resolved grown form to override those profiles. Use `--recipe` alone to replay
