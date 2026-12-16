@@ -19,7 +19,7 @@ import { validateBytes } from "gltf-validator";
 import { configuredBlenderVersion } from "../../../src/blender-recipe-source.ts";
 import { installWarmBlender, WarmBlender, withBlenderSteps, type BlenderStep } from "../../../src/blender-warm.ts";
 import {
-  GEOMETRY_NODES_LIBRARY_PATH, GEOMETRY_NODES_RUNNER_PATH, geometryNodesSources, listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, serializeGeometrySidecar,
+  GEOMETRY_NODES_LIBRARY_PATH, GEOMETRY_NODES_RUNNER_PATH, geometryNodesSources, listGeometryNodeGroups, listGeometryOperations, parseGeometrySidecar, runGeometryNodeGroup, serializeGeometrySidecar,
   type GeometryNodesRequest, type GeometryNodesRunResult, type GeometrySidecar,
 } from "../../../src/geometry-nodes.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
@@ -951,7 +951,13 @@ test("a tampered cache blob, a sidecar of another GLB and another Blender all fa
     "a request pinned to another Blender fails closed");
   await assert.rejects(stat(path.join(await work(), "other-blender", "mesh.glb")), /ENOENT/);
 
-  await assert.rejects(run({ group: "Extrude" }), /the library has no group named 'Extrude'; it has 'Scatter on Surface', 'Curve to Mesh', 'Boolean Cut', 'Spiral', 'Points to Curve', 'Instance on Points'/);
+  // The diagnostic should match the entire Studio palette as new families are registered.
+  const palette = await listGeometryOperations({ cacheDirectory: await cacheDir() });
+  const choices = palette.groups.filter(group => group.role === "group").map(group => `'${group.name}'`);
+  assert.ok(choices.includes("'Rock Field'"));
+  await assert.rejects(run({ group: "Extrude" }), {
+    message: `the library has no group named 'Extrude'; it has ${choices.join(", ")}`,
+  });
   await assert.rejects(run({ ...request, values: { Radius: 1000 } }), /Curve to Mesh: input 'Radius' is 1000, outside 0.001..100/);
 });
 
