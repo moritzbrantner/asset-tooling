@@ -100,7 +100,7 @@ lo, hi = (min(r0x, r1x) - 1e-4, min(r0y, r1y) - 1e-4), (max(r0x, r1x) + 1e-4, ma
 in_rotten = lambda uvs: bool(uvs) and all(lo[0] <= u.x <= hi[0] and lo[1] <= u.y <= hi[1] for u in uvs)
 for piece, spec in deadwood["PIECES"].items():
     for lod in deadwood["LODS"]:
-        obj, _ = deadwood["build"](piece, lod, collection, {}, mat=material)
+        obj, _ = deadwood["build"](piece, lod, collection, {"trees": str(adapters / "greyhaven_trees.py")}, mat=material)
         check(f"{piece} lod{lod}", obj, in_rotten if spec.get("hollow") else lambda uvs: False)
 
 if failures:
