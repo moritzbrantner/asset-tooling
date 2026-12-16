@@ -46,3 +46,13 @@ of [moenarch-games/zoo](https://github.com/moenarch-games/zoo) at commit
 MIT licensed ([owner statement](https://github.com/moritzbrantner/asset-tooling/issues/128#issuecomment-6719424007)).
 The notice is `licenses/zoo-animals-MIT.txt` (`Copyright (c) 2026 moritzbrantner`)
 and travels with the bundle.
+
+## World mesh sources
+
+The optional local sources downloaded by `bun scripts/fetch-world-sources.ts` are listed with immutable URLs and SHA-256 hashes in [world-sources.json](adapters/blender/world-sources.json). These inputs are not bundled in the repository.
+
+- [French Houses](https://github.com/IRCSS/Blender-Geometry-Node-French-Houses) by Shahriar Shahrabi, [MIT](licenses/ircss-french-houses.txt). Preserve this notice when distributing the house assets.
+- [Modular Tree 5.6.0](https://pypi.org/project/modular-tree/5.6.0/) by MaximeHerpin and Brandyn Britton. The native Python wheel includes its MIT licence. The Blender add-on is not used.
+- [Infinigen2](https://github.com/princeton-vl/infinigen/tree/3a33ea7191a9cece395eb572ee6136643b3c2a80/src/infinigen2/objects), Princeton University, [BSD-3-Clause](https://github.com/princeton-vl/infinigen/blob/3a33ea7191a9cece395eb572ee6136643b3c2a80/LICENSE). The adapter reads the landscape and boulder preset parameters.
+- [A.N.T. Landscape](https://github.com/blender/blender-addons/tree/b42d68627734cb18af0e6f41537063984313a284/ant_landscape) by Jimmy Hazevoet and contributors, GPL-2.0-or-later. Runs inside Blender, with the original source headers.
+- The optional object runtime uses [Infinigen 1.27.0](https://pypi.org/project/infinigen/1.27.0/) and [ProcFunc 0.37.1](https://pypi.org/project/procfunc/0.37.1/) from Princeton University (BSD-3-Clause) with Blender's [bpy 4.2.0](https://pypi.org/project/bpy/4.2.0/). The packages and their licence files stay in the local Python environment.

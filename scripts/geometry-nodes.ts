@@ -13,7 +13,7 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { blenderExecutable } from "../src/blender-script-backend.ts";
-import { GEOMETRY_NODES_BLEND_SCRIPT_PATH, GEOMETRY_NODES_LIBRARY_PATH, listGeometryNodeGroups, parseGeometryNodesRequest, runGeometryNodeGroup } from "../src/geometry-nodes.ts";
+import { GEOMETRY_NODES_BLEND_SCRIPT_PATH, GEOMETRY_NODES_LIBRARY_PATH, listGeometryOperations, parseGeometryNodesRequest, runGeometryNodeGroup } from "../src/geometry-nodes.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 
@@ -31,7 +31,7 @@ async function main(argv: string[]) {
   const cache = cacheDirectory === undefined ? {} : { cacheDirectory };
   const [command, ...rest] = positionals;
   if (command === "list" && rest.length === 0) {
-    return listGeometryNodeGroups(cache);
+    return listGeometryOperations(cache);
   }
   if (command === "run" && rest.length === 1) {
     if (values.out === undefined) usage();

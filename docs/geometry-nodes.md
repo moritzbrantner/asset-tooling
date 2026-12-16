@@ -304,3 +304,31 @@ Point clouds and curves carry their attributes, but not their materials.
 - **Replay and cache.** Two replays reproduce every output and the receipt byte for byte. An unchanged request is a cache hit with identical bytes, and a changed value or input geometry misses.
 - **Fail-closed checks.** A tampered cache blob, a sidecar of another GLB, a request pinned to another Blender, an unknown group, an out-of-range value and an unsupported socket are all rejected.
 - **CLI and warm Blender.** The CLI writes the API's bytes. A warm Blender writes the cold run's bytes.
+
+## World mesh sources
+
+Run `bun scripts/fetch-world-sources.ts` once from asset-tooling. The [sources](../THIRD_PARTY_NOTICES.md#world-mesh-sources) live under the ignored `.asset-tooling/world-sources/`. The command repairs missing or altered files. Generation is offline and checks each required file before cache lookup. Use Blender 5.3 with CPython 3.13 on Linux x86-64 for the full selection.
+
+`listGeometryOperations` adds fifteen mesh sources to the group listing for Studio. They run through `runGeometryNodeGroup` with the same typed settings, mesh interchange, generation receipts and replay option. For example, pass `{"schemaVersion":1,"group":"French House","values":{"Floors":3}}`. These are producer operations. The CLI list includes these sources. The exported library blend contains only native groups, including Street Path and Street Sweep.
+
+The house evaluates GenerateHouse on HouseOne, realizes instances and maps its shader slots to portable base colours. MTree generates the wood and leaf outlines. Its basic mesher supplies eight-vertex rings for placing leaves on thin branches. The landscape adapter reads the named Infinigen2 presets from pinned Python syntax as data, samples their parameter ranges with the shared seed function and calls Blender's A.N.T. Landscape operator. It fits the output to the requested dimensions. This path does not install ProcFunc, run Infinigen's scene generator or reproduce its random stream or shading. The river is a relief mesh without water simulation.
+
+These are inspection assets. The local workflows do not produce production LODs, wind, collision descriptors or rolling releases.
+
+### Infinigen object generators
+
+Install uv and run `bun scripts/fetch-world-sources.ts --infinigen` to include furniture and vegetation. This syncs the [pinned environment](../adapters/blender/infinigen-requirements.txt) in `.asset-tooling/infinigen-env`. Infinigen 1.27.0 uses Python 3.11, ProcFunc 0.37.1 and bpy 4.2.0. Keeping those separate lets the main Blender continue to use its own Python and MTree wheel.
+
+Try a direct generation in Asset Tooling with `ASSET_TOOLING_BLENDER` set to the Blender executable or the shared machine's `scripts/blender-heavy.sh`.
+
+```sh
+mkdir -p .asset-tooling/table
+echo '{"schemaVersion":1,"group":"Infinigen Table","values":{"Seed":42,"Depth":1.2}}' > .asset-tooling/table/request.json
+bun scripts/geometry-nodes.ts run .asset-tooling/table/request.json --out .asset-tooling/table
+```
+
+[The bridge](../adapters/blender/infinigen_mesh.py) calls the upstream dining table, dining chair, bench, sofa, basal plant and flower generators. A shared hash of Seed initializes Infinigen's own random stream. The bridge checks package versions and evaluates the returned mesh with modifiers, excluding intermediate scene objects. Positions, triangle indices and face material slots travel as numeric arrays. Blender 5 validates and grounds the mesh, maps slots to portable colours and writes the usual GLB and sidecar. The generation inputs include the bridge, requirements and intermediate mesh. The bridge runs before the Blender 5 cache lookup even on a hit. It does not export procedural shader networks, subdivision controls, UVs or animation.
+
+### Street groups
+
+[Street Path and Street Sweep](../adapters/blender/geometry_nodes/streets.py) are native, editable Geometry Nodes groups. The path is a quadratic Bézier with a signed midpoint offset. Sweep takes a level, untilted curve with unit radius and builds a 0.12 m road bed and two raised sidewalks. The total width is Road Width plus twice Sidewalk. Keep the centre line's radius of curvature larger than half that width. The groups do not resolve intersections, terrain grades or overlapping segments.

@@ -52,6 +52,7 @@
     "src/seeded.ts",
     "test/seeded.test.ts",
     "scripts/geometry-nodes.ts",
+    "scripts/fetch-world-sources.ts",
     "test/geometry-nodes.test.ts",
     "test/blender/recipes/geometry-nodes.test.ts",
     "test/blender/recipes/blender-input-snapshot.test.ts",
