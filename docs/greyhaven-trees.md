@@ -22,8 +22,16 @@ as hashed inputs of each leafy level. Missing or changed dependencies fail the b
 MTree meshes a single growth model twice. BasicMesher supplies the centre lines
 for wind, foliage placement and collision. ManifoldMesher builds continuous
 forks with 16 radial samples and four smoothing iterations. Blender collapses
-the joined surface as a whole for LOD0 and LOD1, preserving MTree's bark UVs
-with mirrored repeats inside the atlas. LOD2 retains the inexpensive tubes
+the joined surface for LOD0 and LOD1 and protects the stem boundary.
+Both levels extend that boundary down into the soil with the same seeded
+`root_flare` profile as [deadwood stumps](greyhaven-deadwood.md). Use that
+profile on the lowest rings of additional species. Keep the angular phase
+fixed across levels and leave the spawn transform to the game. Extra rings
+come from the piece's triangle budget. When connected forks constrain
+simplification, LOD1 limits the remaining four-triangle sprays to half
+the total LOD0 cost after accounting for the wood.
+Bark repeats within its atlas cell. Birch uses height on the lower stem
+to keep the papery markings level, blending back to MTree UVs above it. LOD2 retains the inexpensive tubes
 under its crown shell and the impostor is baked from LOD0.
 
 The shared atlas samples leaf margins from MTree's Oak and Birch presets.

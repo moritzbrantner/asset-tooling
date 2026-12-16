@@ -19,8 +19,8 @@ the log is the middle of its cell, and the moss grows along that middle with a r
 tileable noise fields, feathered into speckles. A stump's cell has moss creeping down from its broken top.
 
 ``level`` picks the level of detail, built in the same frame from the same seed: ``1`` halves the sides and rings and
-drops the stubs and twigs (stumps keep thinner roots; the root plate half its roots); ``2`` thins them again, drops
-every root and keeps only the larger branches. Each level has at most half the triangles of the one before.
+drops the stubs and twigs (stumps keep their flares and the plate half its roots); ``2`` thins them again, drops
+the plate roots and keeps only the larger branches. Each level has at most half the triangles of the one before.
 
 The arguments are ``piece`` and ``level``. Blender coordinates are Z up; the GLB is exported +Y up. Everything is
 seeded (``random.Random`` and ``numpy.random.RandomState``).
@@ -79,8 +79,8 @@ PIECES = {
                  "stubs": 6, "bark": "pine-log", "strip": 0.32, "lump": 0.03},
     "log-hollow": {"kind": "log", "seed": 5733, "length": 3.4, "radius": 0.46, "taper": 0.9, "bend": 0.1, "sides": 18, "ring": 0.24,
                    "stubs": 1, "bark": "oak-log", "strip": 0.0, "lump": 0.06, "hollow": 0.68},
-    "stump-oak": {"kind": "stump", "seed": 5734, "height": 0.55, "radius": 0.42, "sides": 18, "rings": 7, "roots": 5, "bark": "oak-stump", "repeats": 2, "jag": 0.5},
-    "stump-pine": {"kind": "stump", "seed": 5735, "height": 0.75, "radius": 0.27, "sides": 14, "rings": 8, "roots": 4, "bark": "pine-stump", "repeats": 1, "jag": 0.9},
+    "stump-oak": {"kind": "stump", "seed": 5734, "height": 0.55, "radius": 0.42, "sides": 56, "rings": 11, "roots": 5, "bark": "oak-stump", "repeats": 2, "jag": 0.5},
+    "stump-pine": {"kind": "stump", "seed": 5735, "height": 0.75, "radius": 0.27, "sides": 48, "rings": 12, "roots": 4, "bark": "pine-stump", "repeats": 1, "jag": 0.9},
     "root-plate": {"kind": "plate", "seed": 5736, "width": 2.7, "height": 2.3, "thick": 0.32, "bury": 0.25, "sectors": 20, "bands": 4, "roots": 20,
                    "trunk": {"radius": 0.36, "length": 1.1}},
     "branch-pile": {"kind": "pile", "seed": 5737, "count": 21, "spread": (0.95, 0.7), "heap": 0.95, "length": (0.9, 2.3), "radius": (0.022, 0.06), "twigs": 2, "tone": 0.62},
@@ -515,7 +515,7 @@ def rims(buf, pts, radii, inner_pts, inner, sides):
 BURY = 0.25  # metres of stump and root plate below the ground
 
 
-def build_stump(buf, spec, share, rng):
+def build_stump(buf, spec, share, rng, root_flare):
     """An upright stump with a lobed root flare buried below the ground and a jagged, splintered break on top."""
     height, radius = spec["height"], spec["radius"]
     sides = max(6, round(spec["sides"] * share["sides"]))
@@ -523,11 +523,13 @@ def build_stump(buf, spec, share, rng):
     rings = max(3, round(spec["rings"] * share["rings"]))
     per = sides // spec["repeats"]
     lean = Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), 0))
-    jag = [rng.uniform(0, 1) ** 2 for _ in range(sides)]
-    for spike in rng.sample(range(sides), 2):
-        jag[spike] = 1.0
-        for near in (spike - 1, (spike + 1) % sides):
-            jag[near] = max(jag[near], rng.uniform(0.4, 0.65))
+    phase = rng.uniform(0, math.tau)
+    # Continuous angular detail keeps the same broken edge when the sample count changes.
+    def break_height(a):
+        return (.22 + .13 * math.sin(2 * a) + .08 * math.cos(5 * a + phase)
+                + .47 * (.5 + .5 * math.cos(3 * a + phase)) ** 9
+                + .11 * (.5 + .5 * math.sin(17 * a)) ** 3)
+
     grid = []
     for i in range(rings + 1):
         t = i / rings
@@ -535,9 +537,9 @@ def build_stump(buf, spec, share, rng):
         ring = []
         for k in range(sides):
             a = math.tau * k / sides
-            fade = max(0.0, 1.0 - (z + BURY) / (0.45 + BURY))
-            r = radius * (1 + 0.6 * fade ** 2 * (0.7 + 0.3 * math.cos(spec["roots"] * a + 0.4))) * (1 + 0.04 * rng.uniform(-1, 1))
-            top = z + (jag[k] * spec["jag"] * radius if i == rings else 0.0)
+            r = radius * root_flare(a, z, radius, spec["roots"], phase)
+            r *= 1 + .042 * math.sin(3 * a + phase + t) + .023 * math.sin(9 * a - t)
+            top = z + break_height(a) * spec["jag"] * radius * t ** 5
             ring.append(buf.add(Vector((math.cos(a) * r, math.sin(a) * r, top)) + lean * (z + BURY)))
         grid.append(ring)
     top_z = height + spec["jag"] * radius
@@ -549,26 +551,32 @@ def build_stump(buf, spec, share, rng):
             zc, zd = [(buf.verts[grid[j][k2]].z + BURY) / (top_z + BURY) for j in (i, i + 1)]
             buf.face((grid[i][k], grid[i][k2], grid[i + 1][k2], grid[i + 1][k]),
                      [cell_uv(spec["bark"], u0, za), cell_uv(spec["bark"], u1, zc), cell_uv(spec["bark"], u1, zd), cell_uv(spec["bark"], u0, zb)])
-    # The broken top: an inner ring of splinters, then the low centre where the wood tore.
+    # Roll bark into a chipped lip and a shallow, recessed end-grain bowl.
     centre = Vector((0, 0, height)) + lean * (height + BURY)
-    cap(buf, grid[-1], centre, radius, Vector((0, 0, 1)), "flat", sides, rng, "end-grain")
-    if share["roots"]:
-        roots(buf, spec, rng, sides)
+    middle = buf.add(centre - Vector((0, 0, radius * .08)))
+    outer = grid[-1]
+    last = 1.0
+
+    def grain(k, scale):
+        a = math.tau * k / sides
+        return cell_uv("end-grain", .5 + .47 * scale * math.cos(a), .5 + .47 * scale * math.sin(a))
+
+    for scale, relief in ((.93, .97), (.82, .5), (.61, .15)):
+        inner = []
+        for index in grid[-1]:
+            delta = buf.verts[index] - centre
+            delta.xy *= scale
+            delta.z = delta.z * relief - radius * .06 * (1 - relief)
+            inner.append(buf.add(centre + delta))
+        for k in range(sides):
+            j = (k + 1) % sides
+            buf.face((outer[k], outer[j], inner[j], inner[k]),
+                     [grain(k, last), grain(j, last), grain(j, scale), grain(k, scale)])
+        outer, last = inner, scale
+    for k in range(sides):
+        j = (k + 1) % sides
+        buf.face((outer[k], outer[j], middle), [grain(k, last), grain(j, last), grain(0, 0)])
     return grid
-
-
-def roots(buf, spec, rng, sides):
-    """Root tubes running out from the flare and down into the ground."""
-    radius = spec["radius"]
-    for j in range(spec["roots"]):
-        a = math.tau * j / spec["roots"] + 0.4 / spec["roots"] + rng.uniform(-0.1, 0.1)
-        out = Vector((math.cos(a), math.sin(a), 0))
-        length = radius * rng.uniform(1.1, 1.8)
-        r0 = radius * rng.uniform(0.3, 0.38)
-        side = Vector((-out.y, out.x, 0)) * rng.uniform(-0.25, 0.25) * length
-        pts = [out * radius * 0.75 + Vector((0, 0, 0.14)), out * (radius + length * 0.4) + side * 0.5 + Vector((0, 0, 0.0)),
-               out * (radius + length) + side + Vector((0, 0, -0.16))]
-        lying_tube(buf, pts, [r0, r0 * 0.6, r0 * 0.3], max(4, round(6 * sides / spec["sides"])), spec["bark"].replace("stump", "log"), rng)
 
 
 def build_plate(buf, spec, share, rng):
@@ -846,7 +854,7 @@ def build(piece, lod_level, collection, inputs, mat=None):
     if kind == "log":
         shape = build_log(buf, spec, share, rng)
     elif kind == "stump":
-        shape = build_stump(buf, spec, share, rng)
+        shape = build_stump(buf, spec, share, rng, runpy.run_path(inputs["trees"])["root_flare"])
     elif kind == "plate":
         shape = build_plate(buf, spec, share, rng)
     else:

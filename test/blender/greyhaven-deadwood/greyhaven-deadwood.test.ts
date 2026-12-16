@@ -2,6 +2,8 @@
 // logs, stumps, a root plate and branches on one opaque atlas, with LODs that at least halve, distance switch points
 // scaled by size, closed collision meshes on the solid pieces and none on the walk-through branches. The build skips
 // unless ASSET_TOOLING_BLENDER names a Blender; it needs the hydrated bark, moss and soil scans (suite.json).
+import { NodeIO } from "@gltf-transform/core";
+import { barkIslands } from "../../wood-connectivity.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -48,6 +50,18 @@ test("the recipe builds a verified kit on one opaque atlas within its limits", {
     assert.equal(descriptor.assets.length, DEADWOOD_PIECES.length);
     const tan = Math.tan(30 * Math.PI / 180);
     for (const asset of descriptor.assets) {
+      if (asset.key.includes(".stump-")) {
+        const stem = asset.key.split(".").at(-1);
+        for (const variant of ["default", "lod1", "lod2"]) {
+          const file = path.join(outDir, "pieces", `${stem}.${variant}`, `${variant}.glb`);
+          const model = await new NodeIO().readBinary(new Uint8Array(await readFile(file)));
+          const parts = model.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives());
+          assert.equal(parts.length, 1);
+          const position = parts[0]!.getAttribute("POSITION")!;
+          const points = Array.from({ length: position.getCount() }, (_, i) => position.getElement(i, []).join(","));
+          assert.equal(barkIslands(points, parts[0]!.getIndices()!.getArray()!), 1, `${stem} ${variant} has disconnected roots`);
+        }
+      }
       const [lod0, lod1, lod2] = asset.lods.levels;
       assert.ok(lod0.triangles <= DEADWOOD_TRIANGLES, `${asset.key}: ${lod0.triangles} triangles`);
       assert.ok(lod1.triangles * 2 <= lod0.triangles, `${asset.key}: lod1 ${lod1.triangles} is at most half of ${lod0.triangles}`);

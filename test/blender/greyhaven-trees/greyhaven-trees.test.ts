@@ -3,6 +3,7 @@
 // least halve, far switch distances, trunk collision, the wind's hierarchy on every vertex (_WIND) and both atlases' normal
 // maps on exported tangents (#1023). The build skips unless ASSET_TOOLING_BLENDER names a Blender; it needs the
 // hydrated Quaternius bark and its normal map (suite.json).
+import { barkIslands } from "../../wood-connectivity.js";
 import test from "node:test";
 import { NodeIO } from "@gltf-transform/core";
 import assert from "node:assert/strict";
@@ -102,28 +103,6 @@ test("woodland resolves all leafy species to shared crowns without changing the 
   }
   assert.deepEqual(woodlandManifest(resolved), resolved);
 });
-
-// glTF duplicates positions at bark UV and tangent seams. Only shared geometric
-// edges join faces. A tube touching another tube at one vertex is still separate.
-function barkIslands(points: string[], indices: ArrayLike<number>) {
-  const edges = new Map<string, number>();
-  const parents = Array.from({ length: indices.length / 3 }, (_, i) => i);
-  function root(face: number) {
-    while (parents[face] !== face) face = parents[face]!;
-    return face;
-  }
-  for (let i = 0; i < indices.length; i += 3) {
-    for (let j = 0; j < 3; j++) {
-      const a = points[indices[i + j]!]!;
-      const b = points[indices[i + (j + 1) % 3]!]!;
-      const edge = a < b ? `${a}|${b}` : `${b}|${a}`;
-      const previous = edges.get(edge);
-      if (previous === undefined) edges.set(edge, i / 3);
-      else parents[root(i / 3)] = root(previous);
-    }
-  }
-  return new Set(parents.map((_, face) => root(face))).size;
-}
 
 test("bark connectivity crosses UV seams and rejects point contacts", () => {
   const points = ["a", "b", "c", "b", "c", "d", "e"];
@@ -225,6 +204,8 @@ test("the recipe builds a verified kit on two atlases within its limits", {
           assert.equal(bark.length, 1);
           const position = bark[0]!.getAttribute("POSITION")!;
           const points = Array.from({ length: position.getCount() }, (_, i) => position.getElement(i, []).join(","));
+          const foot = new Set(points.filter(point => Number(point.split(",")[1]) < -.29));
+          assert.ok(foot.size >= 8, `${stem} ${variant} lost its stem cross-section`);
           assert.equal(barkIslands(points, bark[0]!.getIndices()!.getArray()!), 1, `${stem} ${variant} has disconnected branches`);
         }
         assert.equal(asset.growth.wheel, built.lineage.recipe.mtree?.wheel);

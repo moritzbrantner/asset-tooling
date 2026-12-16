@@ -101,7 +101,7 @@ KEY_LIGHT = Vector((0.35, -0.45, 0.82)).normalized()
 # U, y along V up the image, the exported MikkTSpace tangents). The furrowed cell's is the catalogued source's own
 # (``barkNormal``), its slopes times ``furrowed``; the generated cells' come from heights painted with their colour,
 # in texels (``beech``, ``birch``: how many texels deep their deepest relief is).
-BARK_RELIEF = {"furrowed": 2.0, "beech": 6.0, "birch": 7.0}
+BARK_RELIEF = {"furrowed": 2.0, "beech": 6.0, "birch": 2.6}
 # A leaf's relief, as slopes (rise over run) in its own frame: its tilt (``pitch`` along it, ``roll`` across it, both
 # Gaussian per leaf), its blade folded up from the midrib (``fold``) and cupped more towards its edge (``cup``), arched
 # along its length (``arch``: rising from the stalk, falling to the tip), a rounded midrib ``rib`` high over the
@@ -775,10 +775,10 @@ def birch_cell(size, rng, relief=False):
     height = 0.3 * paper + 0.2 * (0.5 + 0.5 * numpy.sin(yy * math.tau * 23 + 2.0 * paper))
     for _ in range(70):
         cx, cy = rng.uniform(0, 1, 2)
-        w, h = rng.uniform(0.04, 0.16), rng.uniform(0.004, 0.009)
+        w, h = rng.uniform(0.015, 0.085), rng.uniform(0.002, 0.006)
         dx = (xx - cx + 0.5) % 1 - 0.5
         dy = (yy - cy + 0.5) % 1 - 0.5
-        ellipse = (dx / w) ** 2 + (dy / h) ** 2
+        ellipse = (dx / w) ** 2 + ((dy + .011 * (paper - .5)) / h) ** 2
         mask = ellipse < 1
         grey = numpy.where(mask, 0.18 + 0.15 * rng.uniform(), grey)
         height = height - 0.35 * numpy.clip(1 - ellipse, 0, 1) ** 0.5
@@ -787,7 +787,7 @@ def birch_cell(size, rng, relief=False):
         w, h = rng.uniform(0.08, 0.18), rng.uniform(0.04, 0.09)
         dx = (xx - cx + 0.5) % 1 - 0.5
         dy = (yy - cy + 0.5) % 1 - 0.5
-        diamond = numpy.abs(dx / w) + numpy.abs(dy / h)
+        diamond = numpy.abs(dx / w) + numpy.abs(dy / h) + 1.4 * (paper - .5)
         mask = diamond < 1
         grey = numpy.where(mask, 0.12, grey)
         height = numpy.where(mask, height - 0.45 * numpy.clip((1 - diamond) * 4, 0, 1) * (0.6 + 0.8 * (paper - 0.5)), height)
@@ -2366,6 +2366,12 @@ def build_grown(piece, spec, lod_level, collection, inputs, individual):
     observations = grown_observations(piece, individual, lod_level, spec, tree)
     barks = {level: grown_bark(spec, scaled, level, seeds) for level in sorted({0, lod_level})}
     cards, light, bark_light = grow_foliage(spec, tree, scaled, factor, seeds, barks, [lod_level])
+    if lod_level == 1 and scaled.get("surface"):
+        # Decimation can stop early at connected forks. Preserve the half-cost
+        # handover by fitting the folded (four triangle) sprays to what remains.
+        full, _ = cull_hidden(cards, light, spec["grow"]["cull"])
+        wood = [sum(len(face) - 2 for face in barks[i]["faces"]) for i in (0, 1)]
+        barks[1]["sprayLimit"] = max(1, ((wood[0] + 4 * len(full)) // 2 - wood[1]) // 4)
     return assemble_grown(piece, spec, scaled, lod_level, barks[lod_level], cards, light, bark_light[lod_level], seeds,
                           collection, inputs, observations)
 
@@ -2398,6 +2404,49 @@ def fitted(tree, factor):
     return scaled
 
 
+def root_flare(angle, height, radius, count, phase):
+    """Continuous buttresses, sampled in metres so different LOD rings follow the same ridges."""
+    t = min(1.0, max(0.0, 1 - height / (1.65 * radius)))
+    a = angle + phase + 0.13 * math.sin(3 * angle + phase) + 0.12 * t
+    ridge = (0.5 + 0.5 * math.cos(count * a)) ** 2
+    strength = 0.58 + 0.18 * math.sin(2 * angle - phase)
+    return 1 + t ** 2 * (0.14 + strength * ridge)
+
+
+def flare_mtree_base(verts, faces, charts, colours, cell, seed, level, budget):
+    """Extend the open MTree boundary down into soil, sharing its indices and UV seam."""
+    foot = {i: p for i, p in enumerate(verts) if abs(p[2] + BURY) < .0001}
+    edges = [(i, j, uv[k][0], uv[(k + 1) % len(face)][0])
+             for face, uv in zip(faces, charts) for k, i in enumerate(face)
+             if i in foot and (j := face[(k + 1) % len(face)]) in foot]
+    if len(edges) != len(foot) or len(foot) < 3:
+        raise ValueError("MTree needs one open stem boundary")
+    radius = sum(math.hypot(x, y) for x, y, _ in foot.values()) / len(foot)
+    shoulder = min(.09, radius * .55, min(z for i, (_, _, z) in enumerate(verts) if i not in foot) * .5)
+    previous = None
+    heights = [shoulder, -BURY] if level else [shoulder, 0, -BURY]
+    if budget >= 2000:
+        heights.insert(1, shoulder * .45)
+    for z in heights:
+        ring = {}
+        for i, (x, y, _) in foot.items():
+            scale = root_flare(math.atan2(y, x), z, radius, 4, seed % 31)
+            point = (x * scale, y * scale, z)
+            if previous is None:
+                verts[i] = point
+                ring[i] = i
+            else:
+                ring[i] = len(verts)
+                verts.append(point)
+                colours.append(tuple(c * (.68 + .32 * max(0, z / shoulder)) for c in colours[i]))
+        v = bark_cell_uv(cell, 0, .34 * (z + BURY) / (shoulder + BURY))[1]
+        if previous is not None:
+            for i, j, u, w in edges:
+                faces.append((previous[j], previous[i], ring[i], ring[j]))
+                charts.append([(w, last_v), (u, last_v), (u, v), (w, v)])
+        previous, last_v = ring, v
+
+
 def manifold_bark(spec, tree, level):
     """Collapse MTree's shared fork topology as a whole, keeping its longitudinal UV charts."""
     GENERATED["barkMeshes"] += 1
@@ -2415,6 +2464,12 @@ def manifold_bark(spec, tree, level):
         if level:
             target = int(target * .36)
         collapse = obj.modifiers.new("Reduce joined branches", "DECIMATE")
+        # A low error on a straight stem can otherwise collapse it to a triangle.
+        trunk = obj.vertex_groups.new(name="Stem")
+        trunk.add([v.index for v in mesh.vertices if v.co.z < (.45 if budget >= 2000 else 0)], 1, "REPLACE")
+        collapse.vertex_group = trunk.name
+        collapse.invert_vertex_group = True
+        collapse.vertex_group_factor = 1000
         collapse.ratio = min(1, target / (2 * len(mesh.polygons)))
         collapse.use_collapse_triangulate = True
         reduced = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
@@ -2430,8 +2485,19 @@ def manifold_bark(spec, tree, level):
         # Mirror repeat inside a single atlas cell. The same corner always gets
         # the same UV, so adjacent triangles can still share exported vertices.
         uv = reduced.uv_layers.active.data
-        charts = [[bark_cell_uv(cell, 1 - abs(u % 2 - 1), 1 - abs(v * .25 % 2 - 1))
-                   for u, v in (uv[i].uv for i in poly.loop_indices)] for poly in reduced.polygons]
+        def bark_uv(index):
+            u, v = uv[index].uv
+            if cell == "birch":
+                # Keep lenticels horizontal across decimated stem triangles.
+                z = verts[reduced.loops[index].vertex_index][2]
+                blend = min(1, max(0, z - 2))
+                v = (1 - blend) * min(.66, max(0, z - .09) * .38) + blend * v
+            else:
+                v *= .45
+            return bark_cell_uv(cell, 1 - abs(u % 2 - 1), 1 - abs((v + .34) % 2 - 1))
+
+        charts = [[bark_uv(i) for i in poly.loop_indices] for poly in reduced.polygons]
+        flare_mtree_base(verts, faces, charts, colours, cell, spec["seed"], level, budget)
         return {"verts": verts, "faces": faces, "uvs": charts, "colours": [[colours[i] for i in face] for face in faces]}
     finally:
         bpy.data.meshes.remove(reduced)
@@ -2504,7 +2570,7 @@ def assemble_grown(piece, spec, scaled, lod_level, bark_data, cards, light, bark
     if lod_level == 0:
         observations["crown"] = crown_ellipsoid([corner for card in cards for corner in card["corners"]])
     if lod_level == 1:
-        cards = lod1_cards(cards, light, seeded(seeds, "lod1"))
+        cards = lod1_cards(cards, light, seeded(seeds, "lod1"))[:bark_data.get("sprayLimit")]
     atlas = twig_atlas()
     leaf_mat = leaf_material(atlas, twig_normals())
     leaves = bpy.data.objects.new("crown_leaves", card_mesh(cards, leaf_mat))

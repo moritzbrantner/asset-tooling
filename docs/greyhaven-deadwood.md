@@ -32,8 +32,8 @@ Metres, +Y up, right-handed. Each key is `greyhaven-deadwood.kit.<piece>`. The g
 | `log-oak` | 4.8 × 0.9 × 0.8 | a bowed, lumpy oak trunk, snapped at both ends, with three bark stubs | 794 / 176 / 60 | `collisionMesh`, 80 triangles |
 | `log-pine` | 6.1 × 0.8 × 0.6 | a long, straight, tapering pine trunk with six stubs; its last third has lost its bark to silver deadwood | 852 / 182 / 70 | `collisionMesh`, 80 |
 | `log-hollow` | 3.6 × 1.4 × 0.9 | a thick oak section rotted hollow, open at both ends | 1,110 / 288 / 100 | `collisionMesh`, 80 (solid: nothing walks inside) |
-| `stump-oak` | 2.1 × 2.0 × 0.8 | a broad stump on a lobed root flare with five roots into the ground, its top torn into splinters | 390 / 152 / 42 | `collisionMesh`, 48 |
-| `stump-pine` | 1.4 × 1.3 × 1.0 | a narrower, taller pine stump with two tall splinters | 334 / 127 / 42 | `collisionMesh`, 48 |
+| `stump-oak` | 1.45 × 1.29 × 0.74 | a broad stump on a lobed root flare with five roots into the ground, its top torn into splinters | 1,624 / 532 / 208 | `collisionMesh`, 48 |
+| `stump-pine` | 0.84 × 0.97 × 0.95 | a narrower pine stump with a chipped rim and recessed heartwood | 1,488 / 456 / 182 | `collisionMesh`, 48 |
 | `root-plate` | 1.7 × 3.1 × 2.1 | a fallen tree's upturned roots: a lumpy disc of earth standing on edge, roots running over both faces and snapped beyond its rim, the old forest floor's moss along its top, and the torn trunk stub | 1,161 / 265 / 94 | `collisionMesh`, 60 (plate and stub) |
 | `branch-pile` | 3.1 × 2.6 × 0.5 | about twenty crossing branches heaped highest in the middle, with forked twigs | 1,638 / 252 / 48 | none (walk-through) |
 | `branches-scatter` | 3.0 × 2.1 × 0.07 | eleven thinner branches flat on the ground | 858 / 132 / 24 | none (walk-through) |
@@ -44,7 +44,9 @@ The counts and sizes are from the current build; the descriptor (the `greyhaven-
 
 **Collision.** Logs, stumps and the root plate carry `collisionMesh`: a closed, outward-wound mesh of at most 240 triangles (8-sided tubes through the log or stump, the plate as an 8-sided slab plus its stub) that stays at or just inside the wood and never above it, so a character can step or climb onto a log or stump. Roots, stubs and splinters are left out. The branch pile and scatter declare `collision: "none"`.
 
-**Levels of detail.** `lod1` and `lod2` are variants in the same frame from the same seed, in the crag and nature kits' format. `lod1` halves the sides and rings and drops stubs and twigs (stumps keep thinner roots, the root plate half its roots); `lod2` thins them again, drops every root and keeps only the thickest branches. Each level has at most half the triangles of the one before. Switch points are distances, 60 m and 180 m for a piece up to 1 m across, scaled by `scaledLodDistances` with the widest side up to four times, so the logs keep full detail to 240 m (the hollow log 217 m) and the smallest stump to 85 m. The descriptor has `lodSelection` and each piece's `lods`.
+**Stump bases.** The wall and broken rim follow a continuous angular profile. Each ring uses the standing trees’ `root_flare` function with the piece’s root count and seed. The rim rolls into the end-grain cell around a recessed centre. Each exported stump must remain one connected surface across UV seams at all three levels.
+
+**Levels of detail.** `lod1` and `lod2` are variants in the same frame from the same seed, in the crag and nature kits' format. `lod1` halves the sides and rings and drops stubs and twigs (stumps resample the same continuous flare and the plate keeps half its roots); `lod2` thins them again, drops the plate roots and keeps only the thickest branches. Each level has at most half the triangles of the one before. Switch points are distances, 60 m and 180 m for a piece up to 1 m across, scaled by `scaledLodDistances` with the widest side up to four times, so the logs keep full detail to 240 m (the hollow log 217 m) and the smallest stump to 85 m. The descriptor has `lodSelection` and each piece's `lods`.
 
 ## Look
 
