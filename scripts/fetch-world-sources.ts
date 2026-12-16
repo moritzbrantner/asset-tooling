@@ -6,6 +6,7 @@ import { sha256Bytes } from "../src/hash.js";
 const directory = new URL("../.asset-tooling/world-sources/", import.meta.url);
 await mkdir(directory, { recursive: true });
 for (const [name, pin] of Object.entries(pins)) {
+  if (process.argv.includes("--mtree-only") && name !== "mtree.whl") continue;
   const file = new URL(name, directory);
   const local = await readFile(file).catch(() => undefined);
   if (local && sha256Bytes(local) === pin.sha256) {

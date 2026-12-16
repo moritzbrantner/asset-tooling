@@ -13,7 +13,7 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   TREES_DESCRIPTOR_ATTACHMENT, TREES_IMPOSTOR_MATERIAL, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_IMPOSTOR_DISTANCE, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
-  TREE_TWIG_MATERIAL, TREE_WOOD_MATERIAL, applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, type TreePiece,
+  applyTreeGrowthSettings, buildGreyhavenTrees, createTreeSpec, readTreesManifest, simulatedTreePieces, treeImpostorParameters, treeKey, treeSpecies, woodlandManifest, type TreePiece,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
@@ -91,6 +91,17 @@ test("growth settings preserve species differences and affect only simulated rec
   assert.throws(() => applyTreeGrowthSettings(manifest, { seed: 2 }), /unknown tree growth setting/);
 });
 
+test("woodland resolves all leafy species to shared crowns without changing the saved recipe", async () => {
+  const saved = await readTreesManifest();
+  const resolved = woodlandManifest(saved);
+  assert.deepEqual(simulatedTreePieces(saved), ["oak", "beech"]);
+  for (const piece of TREE_PIECES) {
+    assert.equal(resolved.pieces[piece]!.form, piece === "dead-oak" ? "bare" : "grown");
+    assert.equal(resolved.pieces[piece]!.seed, saved.pieces[piece]!.seed);
+  }
+  assert.deepEqual(woodlandManifest(resolved), resolved);
+});
+
 const blender = process.env.ASSET_TOOLING_BLENDER;
 test("coarse wood UVs stay on the bark chart for each face", { skip: !blender }, () => {
   const check = spawnSync(blender!, ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1",
@@ -110,19 +121,16 @@ test("the recipe builds a verified kit on two atlases within its limits", {
     assert.deepEqual(manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort(),
       TREE_PIECES.flatMap((piece) => TREE_INDIVIDUAL_NUMBERS.flatMap((individual) => ["default", "lod1", "lod2", "impostor"].map((variant) => `${treeKey(piece, individual)}#${variant}`))).sort());
 
-    // One opaque bark atlas and one cut-out leaf atlas, each with its normal map (#1023), KTX2 and stored once; for
-    // every simulated tree (#1039), its wood's tiling bark per bark kind and its own bake (an object-space normal map and
-    // occlusion per individual); and every individual's impostor atlas (#1060: albedo, normal and depth, translucency);
-    // inside the kit's cost limit.
-    const simulated = simulatedTreePieces(await readTreesManifest());
+    // Two shared atlases, their normal maps, and three textures for each impostor.
+    const recipe = woodlandManifest(await readTreesManifest());
+    const simulated = simulatedTreePieces(recipe);
+    assert.deepEqual(simulated, []);
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png")).length, 0);
     // The dead oak has no leaves: its individuals' translucency maps are the same blank map, stored once.
-    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 4 + 2 + 2 * simulated.length * TREE_INDIVIDUALS + 3 * TREE_PIECES.length * TREE_INDIVIDUALS - (TREE_INDIVIDUALS - 1));
+    assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 4 + 3 * TREE_PIECES.length * TREE_INDIVIDUALS - (TREE_INDIVIDUALS - 1));
     const cost = await kitCost(built.bundleDir);
-    const woodMaterials = simulated.flatMap((piece) => TREE_INDIVIDUAL_NUMBERS.map((individual) => `${TREE_WOOD_MATERIAL}.${treeKey(piece, individual).split(".").at(-1)}`));
-    const twigMaterials = [`${TREE_TWIG_MATERIAL}.beech`, `${TREE_TWIG_MATERIAL}.furrowed`];
-    assert.deepEqual(cost.materials, [...TREES_MATERIALS, TREES_IMPOSTOR_MATERIAL, ...woodMaterials, ...twigMaterials].sort());
+    assert.deepEqual(cost.materials, [...TREES_MATERIALS, TREES_IMPOSTOR_MATERIAL].sort());
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[TREES_RELEASE]!), []);
 
     // The wind's hierarchy (#987): every primitive of every level carries _WIND as normalized UNSIGNED_BYTE VEC4.
@@ -134,26 +142,13 @@ test("the recipe builds a verified kit on two atlases within its limits", {
         assert.deepEqual([accessor.componentType, accessor.type, accessor.normalized], [5121, "VEC4", true], `${entry.key}#${entry.variant}: _WIND shape`);
         assert.equal(accessor.count, gltf.accessors[primitive.attributes.POSITION].count);
         assert.ok(primitive.attributes.COLOR_0, `${entry.key}#${entry.variant}: COLOR_0 keeps the tint`);
-        // Relief (#1023): every material has its normal map, on MikkTSpace tangents for every vertex; a simulated tree's
-        // wood (#1039) has its bake in object space on TEXCOORD_1 instead, which needs none.
         const material = gltf.materials[primitive.material];
-        if (material.name.startsWith(TREE_TWIG_MATERIAL)) {
-          // A simulated tree's thin wood: the tiling bark alone, no maps and so no tangents.
-          assert.ok(!material.normalTexture && primitive.attributes.TANGENT === undefined && primitive.attributes.TEXCOORD_1 === undefined, `${entry.key}#${entry.variant}: twigs`);
-          continue;
-        }
         assert.ok(material.normalTexture, `${entry.key}#${entry.variant}: normal map`);
         if (entry.variant === "impostor") {
           // The octahedral impostor (#1060): its atlas's normals in object space, its layout in the material.
           assert.equal(material.name, TREES_IMPOSTOR_MATERIAL);
           assert.equal(material.extras.normalMapSpace, "object");
           assert.equal(material.extras.octahedralImpostor.schema, OCTAHEDRAL_IMPOSTOR_SCHEMA);
-          continue;
-        }
-        if (material.extras?.normalMapSpace === "object") {
-          assert.ok(material.name.startsWith(TREE_WOOD_MATERIAL), `${entry.key}#${entry.variant}: an object-space map is the wood's`);
-          assert.deepEqual([material.normalTexture.texCoord, material.occlusionTexture.texCoord], [1, 1], `${entry.key}#${entry.variant}: the bake on TEXCOORD_1`);
-          assert.ok(primitive.attributes.TEXCOORD_1 !== undefined && primitive.attributes.TANGENT === undefined, `${entry.key}#${entry.variant}: wood UVs`);
           continue;
         }
         const tangents = gltf.accessors[primitive.attributes.TANGENT];
@@ -178,21 +173,29 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       // Past lod2, the octahedral impostor (#1060), its layout beside the levels.
       const impostor = asset.lods.levels[3];
       assert.deepEqual([impostor.variant, impostor.triangles, impostor.minScreenSize], ["impostor", 8, 0]);
-      const wanted = treeImpostorParameters(await readTreesManifest(), asset.kind as TreePiece);
+      const wanted = treeImpostorParameters(recipe, asset.kind as TreePiece);
       assert.deepEqual([asset.impostor.schema, asset.impostor.layout, asset.impostor.frames, asset.impostor.frameSize, asset.impostor.atlasSize],
         [OCTAHEDRAL_IMPOSTOR_SCHEMA, "hemi-octahedral", wanted.frames, wanted.cell, (wanted.frames as number) * (wanted.cell as number)], `${asset.key}: the species' impostor`);
       // The crown's ellipsoid (#1023, for render-engine#342): every tree but the bare snag, inside its bounds and above the ground.
       if (asset.kind === "dead-oak") assert.equal(asset.crown, undefined, `${asset.key}: no crown`);
       else {
+        assert.equal(asset.growth.generator, "MTree");
+        assert.equal(asset.growth.wheel, built.lineage.recipe.mtree?.wheel);
+        if (["oak", "beech", "alder"].includes(asset.kind)) {
+          assert.ok(asset.trunk.foot > 0 && asset.trunk.middle > 0 && asset.trunk.centre.every(Number.isFinite));
+        }
+        if (asset.kind === "sapling") assert.equal(asset.trunk, undefined);
         assert.ok(asset.crown.radii.every((r: number) => r > 0.1), `${asset.key}: crown radii ${asset.crown.radii}`);
         assert.ok(asset.crown.center.every((c: number, k: number) => c > asset.bounds.min[k] && c < asset.bounds.max[k]), `${asset.key}: crown centre inside the tree`);
         assert.ok(asset.crown.center[1] - asset.crown.radii[1] > 0, `${asset.key}: crown above the ground`);
       }
 
-      // The trunk's collision: a closed tube of at most 240 triangles around the origin, every edge shared twice.
+      // The trunk's collision: a closed convex prism of 20 triangles around the origin, every edge shared twice.
       const mesh = asset.collisionMesh;
       assert.equal(mesh.shape, "triangle-mesh");
-      assert.ok(mesh.triangles.length <= 240, `${asset.key}: ${mesh.triangles.length} collision triangles`);
+      assert.equal(mesh.convex, true);
+      assert.equal(mesh.vertices.length, 12);
+      assert.equal(mesh.triangles.length, 20);
       const edges = new Map<string, number>();
       for (const [a, b, c] of mesh.triangles) for (const [p, q] of [[a, b], [b, c], [c, a]]) edges.set(`${p}>${q}`, (edges.get(`${p}>${q}`) ?? 0) + 1);
       for (const key of edges.keys()) assert.ok(edges.has(key.split(">").reverse().join(">")), `${asset.key}: collision edge ${key} has its opposite`);
@@ -202,6 +205,14 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       let volume = 0;
       for (const [a, b, c] of mesh.triangles) {
         const [p, q, r] = [mesh.vertices[a], mesh.vertices[b], mesh.vertices[c]];
+        // Every vertex must lie behind every outward-facing plane.
+        const u = q.map((v: number, i: number) => v - p[i]);
+        const v = r.map((n: number, i: number) => n - p[i]);
+        const normal = [0, 1, 2].map(i => u[(i+1)%3]*v[(i+2)%3] - u[(i+2)%3]*v[(i+1)%3]);
+        assert.ok(Math.hypot(...normal) > 1e-8);
+        for (const point of mesh.vertices) {
+          assert.ok(normal.reduce((sum, n, k) => sum + n * (point[k] - p[k]), 0) < 1e-8, asset.key);
+        }
         volume += (p[0] * (q[1] * r[2] - q[2] * r[1]) - p[1] * (q[0] * r[2] - q[2] * r[0]) + p[2] * (q[0] * r[1] - q[1] * r[0])) / 6;
       }
       assert.ok(volume > 0, `${asset.key}: collision winds outward (${volume})`);
@@ -221,16 +232,6 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       assert.equal(observed.coreTriangles, undefined, `${part}: no crown core`);
       if (part.endsWith("#default")) assert.ok(observed.skyThrough >= 0.03, `${part}: sky through ${observed.skyThrough}`);
       if (part.endsWith("#lod1")) assert.ok(observed.cards < observations[part.replace("#lod1", "#default")].cards / 2, `${part}: ${observed.cards} cards`);
-    }
-    // Grown, not assembled (#1039): a simulated tree records how it grew and its wood high to low, every level reading
-    // the one 256 px bake of its fused wood.
-    for (const asset of descriptor.assets.filter((asset: any) => simulated.includes(asset.kind))) {
-      assert.ok(asset.growth.seasons >= 10 && asset.growth.internodes > 500 && asset.growth.scars > 0, `${asset.key}: grown ${JSON.stringify(asset.growth)}`);
-      const wood = asset.highToLow;
-      assert.equal(wood.material, `${TREE_WOOD_MATERIAL}.${asset.key.split(".").at(-1)}`);
-      assert.deepEqual([wood.maps.texCoord, wood.maps.normalMapSpace, wood.maps.normal, wood.maps.occlusion], [1, "object", 256, 256]);
-      assert.ok(wood.source.triangles > 50 * wood.levels[0].woodTriangles, `${asset.key}: the source is far denser than its game wood`);
-      assert.deepEqual(wood.levels.map((level: any) => level.variant), ["default", "lod1", "lod2"]);
     }
     const height = (piece: string) => descriptor.assets.find((asset: any) => asset.kind === piece).footprint.height;
     const width = (piece: string) => descriptor.assets.find((asset: any) => asset.kind === piece).footprint.width;

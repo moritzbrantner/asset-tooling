@@ -24,7 +24,7 @@ const runsOf = (runs: string[], piece: string) => runs.filter((run) => run.repla
 test("an unchanged manifest reuses every run and rebuilds the same tar; a species edit reruns only that species", { skip, timeout: 1_100_000 }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "recipe-manifests-trees-"));
   try {
-    const subset = { pieces: ["sapling", "dead-oak"] as const, individuals: [1] };
+    const subset = { backend: "authored" as const, pieces: ["sapling", "dead-oak"] as const, individuals: [1] };
     // Three levels and the octahedral impostor (#1060) per tree.
     const cold = await buildGreyhavenTrees({ outDir: root, ...subset });
     assert.deepEqual([cold.runs.executed.length, cold.runs.reused.length], [8, 0]);

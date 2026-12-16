@@ -18,7 +18,7 @@ import { WarmBlender, installWarmBlender, withBlenderSteps, type BlenderStep } f
 import { canonicalJson } from "../../../src/canonical.ts";
 import { generateAsset } from "../../../src/core.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
-import { buildGreyhavenTrees, createTreeSpec, importTreeBarkSources, treeSpecies, validateTreesManifest } from "../../../scripts/build-greyhaven-trees.ts";
+import { TREE_WOOD_MATERIAL, buildGreyhavenTrees, createTreeSpec, importTreeBarkSources, treeSpecies, validateTreesManifest } from "../../../scripts/build-greyhaven-trees.ts";
 import { buildGreyhavenTreeComponents } from "../../../scripts/greyhaven-tree-components.ts";
 import { RECIPE_FAMILIES, recipeServer } from "../../../scripts/recipe-server.ts";
 
@@ -162,7 +162,15 @@ test("the warm oak preview builds the same baked LOD0 as the kit and shares its 
     const manifest = JSON.parse(await readFile(path.join(server.root, "assets/recipes/greyhaven-trees.json"), "utf8"));
     server.installed.restore();
     const outDir = path.join(scratch, "kit");
-    await buildGreyhavenTrees({ outDir, manifest, pieces: ["oak"], individuals: [1] });
+    const kit = await buildGreyhavenTrees({ outDir, manifest, pieces: ["oak"], individuals: [1] });
+    // The explicit seasonal workflow still delivers its shared high-to-low bake.
+    const asset = kit.descriptor.assets[0]!;
+    assert.ok(asset.growth.seasons >= 10 && asset.growth.internodes > 500 && asset.growth.scars > 0, `${asset.key}: grown ${JSON.stringify(asset.growth)}`);
+    const wood = asset.highToLow;
+    assert.equal(wood.material, `${TREE_WOOD_MATERIAL}.${asset.key.split(".").at(-1)}`);
+    assert.deepEqual([wood.maps.texCoord, wood.maps.normalMapSpace, wood.maps.normal, wood.maps.occlusion], [1, "object", 256, 256]);
+    assert.ok(wood.source.triangles > 50 * wood.levels[0].woodTriangles, `${asset.key}: the source is far denser than its game wood`);
+    assert.deepEqual(wood.levels.map((level: any) => level.variant), ["default", "lod1", "lod2"]);
     const kitLevel = await readFile(path.join(outDir, "pieces", "oak.default.glb"));
     assert.ok(Buffer.compare(bytes, kitLevel) === 0, `the warm preview (${sha256Bytes(bytes)}) matches the kit's finished LOD0 before KTX2 (${sha256Bytes(kitLevel)})`);
   } finally {

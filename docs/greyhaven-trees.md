@@ -1,14 +1,43 @@
 # Greyhaven trees
 
-Eight broadleaf trees of Greyhaven's woods for mmorpg ([#568](https://github.com/moritzbrantner/asset-tooling/issues/568)), three individuals of each ([#987](https://github.com/moritzbrantner/asset-tooling/issues/987)), built to the [kit standard](kit-standard.md): the Vale woods, Wolfrun Woods, the farmland's field edges and the wetland shores. They are one habitat, temperate European broadleaf forest. Since [#1015](https://github.com/moritzbrantner/asset-tooling/issues/1015) every crown is grown: branches by space colonization inside the species' crown envelope, carrying twig-cluster cards at true leaf size, with no opaque core, so the sky shows through each crown and its branches show inside it. It is a reproducible Blender recipe, [`adapters/blender/greyhaven_trees.py`](../adapters/blender/greyhaven_trees.py), in one rolling release, `greyhaven-trees` (`greyhaven-trees.kit.tar`). No game places it yet; placement belongs to the game (mmorpg#683).
+The rolling kit has 24 individuals. Modular Tree 5.6.0 (MTree) grows
+the mature and young oaks and beeches, birches, alders and saplings.
+The three leafless dead oaks retain the authored snag form. All eight
+keys retain their placements, wind channels and four levels.
 
-## Build
+## Build the rolling kit
+
+Use the managed Blender on Linux x86-64 with CPython 3.13, the hydrated
+Quaternius bark sources and KTX-Software. On a shared GPU machine use the
+[Blender wrapper](../scripts/blender-heavy.sh) with Blender on PATH.
 
 ```sh
-ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-trees.ts [--textures full|half] --out <directory>
+bun scripts/fetch-world-sources.ts --mtree-only
+ASSET_TOOLING_BLENDER="$PWD/scripts/blender-heavy.sh" bun scripts/build-greyhaven-trees.ts --out .artifacts/trees
 ```
 
-[`scripts/build-greyhaven-trees.ts`](../scripts/build-greyhaven-trees.ts) runs the recipe once per piece, individual and level (54 runs for the grown and bare trees). For each individual of a simulated tree (the oak and beech, [#1039](#grown-not-assembled)) it runs the fused wood, its collapse, the game stage, the bake and three levels (36 steps; about 35 minutes for the whole kit on a busy 16-core machine). It imports each GLB through `scene.import.gltf@2`, encodes both atlases to KTX2 and packs the tar with `lineage.json`, `descriptor.json` and `export.ref.json`. It needs the hydrated Quaternius bark and its normal map (`git lfs pull --include="assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**,assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"`) and KTX-Software's `ktx` CLI, but no network or GPU. Snap Blender reads and writes only under `$HOME`, so set `TMPDIR` there. Two builds give identical tars.
+The build verifies the wheel against [the source pin](../adapters/blender/world-sources.json)
+and declares both the wheel and the [shared Blender adapter](../adapters/blender/world_sources.py)
+as hashed inputs of each leafy level. Missing or changed dependencies fail the build.
+MTree produces the branch axes. The kit recovers their sections from BasicMesher
+and applies the same bark tubes, cutout twigs, wind, shading, LODs and impostor
+bake to every species. The distant shell samples across the whole crown.
+
+For a new variant, edit a copy of the [recipe](../assets/recipes/greyhaven-trees.json)
+and pass `--mtree --recipe path.json`. Set the seed, height, trunk radius and
+bend, limb angle range, crown base and radius as fractions of height, twig
+size, foliage density and palette. A grown form uses those settings directly.
+[woodlandManifest](../scripts/build-greyhaven-trees.ts) supplies the mature oak
+and beech branch profiles when converting from seasonal forms. Save an already
+resolved grown form to override those profiles. Use `--recipe` alone to replay
+the authored growth strategy and `--simulated-only` for seasonal experiments.
+The historical comparisons below describe those earlier recipes.
+
+Each leafy descriptor records `growth.generator`, the seed and source hashes.
+When the crown clears 1.6 m, the `trunk` field comes from cross-sections of LOD0 bark. Its `foot` and
+`middle` radii and signed horizontal `centre` in metres let consumers fit
+moss and ivy independently of collision padding. The attachment heights are
+0.15 and 0.25 m for the foot and 0.8, 1.2 and 1.6 m for the middle.
 
 ### Build only the seasonally grown trees
 
@@ -22,7 +51,7 @@ Use `--growth-settings <JSON>` with `--simulated-only` to adjust the species' re
 
 The output includes the resolved `recipe.json`. Replay it with `--simulated-only --recipe <directory>/recipe.json` in place of the growth settings, using the same texture mode and Blender version.
 
-## Pieces
+## Authored recipe and historical measurements
 
 Metres, +Y up, right-handed. The origin is the trunk's foot on the ground; the root flare runs 0.3 m below it, so a tree stays rooted on uneven ground. Each key is `greyhaven-trees.kit.<piece>`. The game scales and turns each placement.
 
@@ -76,7 +105,12 @@ Every cell has a gutter, filled with the cell's own wrapped bark or left transpa
 
 **Sources.** The catalog holds one Quaternius trunk (`CommonTree_1`, which `greyhaven-nature` already uses). Reshaping it could not give eight species their own silhouettes, so the trees are grown in the recipe from scratch. The bark texture and its normal map are the catalogued Quaternius ones; the twig clusters and their relief are painted in the recipe. No new source is needed.
 
-**Collision.** Each piece's descriptor entry carries `collisionMesh`, `{ "shape": "triangle-mesh", "vertices": [[x, y, z], ...], "triangles": [[a, b, c], ...] }` in the piece's frame: a closed, outward-wound eight-sided tube around the trunk from below the ground up to its first fork, at most 3 m (48 to 112 triangles). Crowns are walk-through.
+**Collision.** Each `collisionMesh` declares `convex: true`, with 12 vertices and
+20 outward-wound triangles. A leaning hexagonal prism encloses the lower
+trunk sections up to the first fork above shoulder height or 3 m, whichever
+comes first. A physics engine can use just the points for a convex hull.
+The closed mesh remains available for inspectors and triangle consumers.
+Canopies stay walk-through.
 
 ## Grown, not assembled
 
