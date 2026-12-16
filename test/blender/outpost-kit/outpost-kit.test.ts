@@ -151,6 +151,14 @@ test("the outpost recipe builds a verified kit whose modules snap to the grid, k
       assert.ok(Math.abs(a.bounds.max[1] - 3.6) < 1e-6 || part === "wall-door", `${part} is 3.6 m high`);
       // The hearth wall's fireplace stands in the room, in front of its inner face.
       assert.ok(a.bounds.min[2] >= (part === "wall-hearth" ? -1.2 : -0.32) - 1e-6, `${part} stays inside the wall thickness`);
+      // A perpendicular wall has its outside plaster 40 mm behind the timber.
+      // Neither the panel nor its inner skin may emerge through that surface.
+      const plaster = vertices(built.documents[part]!, "outpost-plaster");
+      assert.ok(plaster.length > 0);
+      for (const sign of [-1, 1]) {
+        const extent = Math.max(...plaster.map(point => sign * point[0]!));
+        assert.ok(extent < width / 2 - .04 && extent > width / 2 - .09, `${part} plaster must end behind the post`);
+      }
       // #1009: neighbours meet flush on one shared post. At each joint the outer face (z 0) runs right to the end from
       // the sill beam to the top plate, and the plinth's face (z 0.02) too, with no bevel to leave a groove between them.
       const points = vertices(built.documents[part]);

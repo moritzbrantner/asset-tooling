@@ -833,6 +833,37 @@ def course_stone(objects, part):
                     uv[li].uv = (u * scale, v * scale)
 
 
+def return_plaster(mesh, half_width):
+    """Stop the lining behind the perpendicular panel and close it against the back of the end post."""
+    plaster = next(i for i, mat in enumerate(mesh.materials) if mat.name.startswith("outpost-plaster"))
+    # Blender +Y is the depth into the wall. The post is 90 mm wide and
+    # reaches 120 mm back, hiding the return on both straight runs and corners.
+    inset = -TRIMS["plaster"] + .004
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        uv = bm.loops.layers.uv.active
+        for sign in (-1, 1):
+            end = {v for f in bm.faces if f.material_index == plaster for v in f.verts
+                   if abs(v.co.x - sign * half_width) < 1e-5}
+            back = max(v.co.y for v in end)
+            for v in end:
+                v.co.x = sign * (half_width - inset)
+            # Window and door panels have a separate inner skin. Only the
+            # room-facing boundary needs a return, across the full thickness.
+            edge = [v for v in end if abs(v.co.y - back) < 1e-5]
+            low, high = min(v.co.z for v in edge), max(v.co.z for v in edge)
+            x = sign * (half_width - inset)
+            corners = [(x, y, z) for y, z in ((.09, low), (back, low), (back, high), (.09, high))]
+            face = bm.faces.new([bm.verts.new(p) for p in corners[::sign]])
+            face.material_index = plaster
+            for loop in face.loops:
+                loop[uv].uv = (loop.vert.co.y / TILE["plaster"], loop.vert.co.z / TILE["plaster"])
+        bm.to_mesh(mesh)
+    finally:
+        bm.free()
+
+
 def load_module(part, collection):
     """Append module ``part`` from the authored geometry into ``collection``, undressed; its root and the
     observations stored on the root."""
@@ -854,6 +885,8 @@ def load_module(part, collection):
     # Placeholders are renamed so ``material`` never mistakes one for a dressed material.
     for obj in objects:
         if obj.type == "MESH":
+            if part == "wall" or part.startswith("wall-"):
+                return_plaster(obj.data, WIDTHS.get(part, MODULE) / 2)
             for placeholder in obj.data.materials:
                 if placeholder and not placeholder.name.endswith(".authored"):
                     match = PLACEHOLDER.match(placeholder.name)
