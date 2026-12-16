@@ -4,6 +4,7 @@
 // maps on exported tangents (#1023). The build skips unless ASSET_TOOLING_BLENDER names a Blender; it needs the
 // hydrated Quaternius bark and its normal map (suite.json).
 import test from "node:test";
+import { NodeIO } from "@gltf-transform/core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
@@ -102,6 +103,34 @@ test("woodland resolves all leafy species to shared crowns without changing the 
   assert.deepEqual(woodlandManifest(resolved), resolved);
 });
 
+// glTF duplicates positions at bark UV and tangent seams. Only shared geometric
+// edges join faces. A tube touching another tube at one vertex is still separate.
+function barkIslands(points: string[], indices: ArrayLike<number>) {
+  const edges = new Map<string, number>();
+  const parents = Array.from({ length: indices.length / 3 }, (_, i) => i);
+  function root(face: number) {
+    while (parents[face] !== face) face = parents[face]!;
+    return face;
+  }
+  for (let i = 0; i < indices.length; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = points[indices[i + j]!]!;
+      const b = points[indices[i + (j + 1) % 3]!]!;
+      const edge = a < b ? `${a}|${b}` : `${b}|${a}`;
+      const previous = edges.get(edge);
+      if (previous === undefined) edges.set(edge, i / 3);
+      else parents[root(i / 3)] = root(previous);
+    }
+  }
+  return new Set(parents.map((_, face) => root(face))).size;
+}
+
+test("bark connectivity crosses UV seams and rejects point contacts", () => {
+  const points = ["a", "b", "c", "b", "c", "d", "e"];
+  assert.equal(barkIslands(points, [0, 1, 2, 4, 3, 5]), 1);
+  assert.equal(barkIslands(points, [0, 1, 2, 4, 6, 5]), 2);
+});
+
 const blender = process.env.ASSET_TOOLING_BLENDER;
 test("coarse wood UVs stay on the bark chart for each face", { skip: !blender }, () => {
   const check = spawnSync(blender!, ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1",
@@ -159,6 +188,8 @@ test("the recipe builds a verified kit on two atlases within its limits", {
 
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, treeKey(TREE_PIECES[0]), "default", TREES_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.equal(descriptor.assets.length, TREE_PIECES.length * TREE_INDIVIDUALS);
+    const io = new NodeIO();
+    const crowns: string[] = [];
     const tan = Math.tan(30 * Math.PI / 180);
     for (const asset of descriptor.assets) {
       // Rooted at the trunk foot: the flare runs below the ground, and the tree stands up from it.
@@ -180,6 +211,18 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       if (asset.kind === "dead-oak") assert.equal(asset.crown, undefined, `${asset.key}: no crown`);
       else {
         assert.equal(asset.growth.generator, "MTree");
+        const stem = asset.individual === 1 ? asset.kind : `${asset.kind}-${asset.individual}`;
+        for (const variant of ["default", "lod1"]) {
+          const file = path.join(outDir, "pieces", `${stem}.${variant}`, `${variant}.glb`);
+          if (variant === "default") crowns.push(file);
+          const model = await io.readBinary(new Uint8Array(await readFile(file)));
+          const bark = model.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives())
+            .filter(part => part.getMaterial()?.getName() === "Greyhaven_Trees_Bark");
+          assert.equal(bark.length, 1);
+          const position = bark[0]!.getAttribute("POSITION")!;
+          const points = Array.from({ length: position.getCount() }, (_, i) => position.getElement(i, []).join(","));
+          assert.equal(barkIslands(points, bark[0]!.getIndices()!.getArray()!), 1, `${stem} ${variant} has disconnected branches`);
+        }
         assert.equal(asset.growth.wheel, built.lineage.recipe.mtree?.wheel);
         if (["oak", "beech", "alder"].includes(asset.kind)) {
           assert.ok(asset.trunk.foot > 0 && asset.trunk.middle > 0 && asset.trunk.centre.every(Number.isFinite));
@@ -217,6 +260,11 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       }
       assert.ok(volume > 0, `${asset.key}: collision winds outward (${volume})`);
     }
+    const attachments = spawnSync(blender!, ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1",
+      "--python", path.join(import.meta.dir, "twig-attachments.py"), "--", ...crowns], { encoding: "utf8", timeout: 120_000 });
+    assert.ifError(attachments.error);
+    assert.equal(attachments.status, 0, attachments.stdout + attachments.stderr);
+
     // Individuals (#987): every species has its own, none sharing a silhouette with another.
     for (const piece of TREE_PIECES) {
       const own = descriptor.assets.filter((asset: any) => asset.kind === piece);

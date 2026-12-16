@@ -79,6 +79,8 @@ def mtree_wood(wheel_path, values, seed):
         trunk.start_radius = values.get("Radius", trunk.length * .031)
         if "Bend" in values:
             trunk.randomness = values["Bend"]
+        trunk.resolution = 48 / trunk.length
+        trunk.end_radius = trunk.start_radius * .06
         trunk.seed = seed
         parent = trunk
         for level, length in enumerate((values["Spread"], values["Spread"] * .34)):
@@ -90,26 +92,31 @@ def mtree_wood(wheel_path, values, seed):
                 branch.start_angle.set_constant_property(mt.ConstantProperty(values["Angle"] if not level else 52))
                 branch.resolution = values["Resolution"]
                 branch.start_radius.set_constant_property(mt.ConstantProperty(.52 if not level else .36))
+            # The default 50% split rate compounds at every growth step on broad crowns.
+            branch.split.probability = .22 if not level else .08
             branch.distribution.density = values["Density"]
+            if level:
+                branch.distribution.density *= min(1.7, .30 * values["Height"] / values["Spread"])
             parent.add_child(branch)
             parent = branch
         model = mt.Tree()
         model.set_trunk_function(trunk)
         model.execute_functions()
         wood = mt.BasicMesher().mesh_tree(model)
-        return mt, wood
+        mesher = mt.ManifoldMesher()
+        mesher.radial_n_points = 16
+        mesher.smooth_iterations = 4
+        return mt, wood, mesher.mesh_tree(model)
 
 
 def tree(inputs, values, seed, draw):
-    mt, wood = mtree_wood(inputs["mtree.whl"], values, seed)
+    mt, axes, wood = mtree_wood(inputs["mtree.whl"], values, seed)
     mesh = bpy.data.meshes.new("MTree")
-    vertices = np.asarray(wood.get_vertices()).reshape(-1, 3)
+    points = np.asarray(wood.get_vertices()).reshape(-1, 3).tolist()
     faces = np.asarray(wood.get_polygons()).reshape(-1, 4).tolist()
     bark_faces = len(faces)
-    points = vertices.tolist()
-    # BasicMesher emits eight vertices per branch cross-section. Attach MTree
-    # leaves at the centres of thin twig rings, leaving the trunk bare.
-    rings = vertices.reshape(-1, 8, 3)
+    # BasicMesher is only a guide for attachment. The visible forks share vertices.
+    rings = np.asarray(axes.get_vertices()).reshape(-1, 8, 3)
     centers = rings.mean(axis=1)
     radius = np.linalg.norm(rings[:, 0] - centers, axis=1)
     leaf = mt.LeafShapeGenerator()

@@ -354,8 +354,8 @@ def validate(p, inputs):
     ``tree_spec``)."""
     if type(p) is dict and p.get("schemaVersion") == 2:
         return validate_component(p, inputs)
-    if type(p) is not dict or set(p) - {"individual", "stage"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
-        raise ValueError("greyhaven trees require exactly schemaVersion 1, piece, level and optionally individual and stage")
+    if type(p) is not dict or set(p) - {"individual", "stage", "triangleBudget"} != {"schemaVersion", "piece", "level"} or p["schemaVersion"] != 1:
+        raise ValueError("greyhaven trees require exactly schemaVersion 1, piece, level and optionally individual, stage or triangleBudget")
     if type(p["piece"]) is not str or type(p["level"]) is not int:
         raise ValueError("greyhaven trees: piece is a name, level a whole number")
     if type(p.get("individual", 1)) is not int or p.get("individual", 1) < 1:
@@ -369,6 +369,8 @@ def validate(p, inputs):
                 else {"bark", "barkNormal", "lod", "species"})
     if "woodFull" in expected and p["level"] > 0:
         expected.add("woodTubes")
+    if "triangleBudget" in p and ("mtree" not in inputs or type(p["triangleBudget"]) is not int or p["triangleBudget"] < 1):
+        raise ValueError("MTree triangle budget must be a positive integer")
     if "mtree" in inputs and "growth" not in expected:
         expected.update(("mtree", "worldSources"))
     if set(inputs) != expected:
@@ -1322,10 +1324,15 @@ def node_wind(nodes, radii, tree_chains, spec, g):
 def mtree_skeleton(spec, inputs):
     """Recover the pinned BasicMesher axes for the shared bark, card, wind and LOD passes."""
     g, height = spec["grow"], spec["height"]
+    # Fit the branch count to the kit budget, with at least seven samples per primary limb.
+    spread = max(.01, g["radius"])
+    density = 7 + min(spec.get("triangleBudget", 9000) / 650, 6 / spread)
     values = {"Height": height * .78, "Radius": spec["trunk"][1], "Base": g["base"],
               "Bend": spec["trunk"][3], "Angle": sum(spec["levels"][0]["angle"]) / 2,
-              "Spread": height * g["radius"], "Density": 19 / height, "Resolution": 24 / height}
-    _, wood = runpy.run_path(inputs["worldSources"])["mtree_wood"](inputs["mtree"], values, spec["seed"])
+              "Spread": height * spread, "Density": density / height,
+              "Resolution": max(24, 7 / max(.1, spread)) / height}
+    mt, wood, surface = runpy.run_path(inputs["worldSources"])["mtree_wood"](inputs["mtree"], values, spec["seed"])
+    mtree_atlas(mt)
     rings = numpy.asarray(wood.get_vertices()).reshape(-1, 8, 3)
     faces = numpy.asarray(wood.get_polygons()).reshape(-1, 4)
     centres = rings.mean(axis=1)
@@ -1357,15 +1364,20 @@ def mtree_skeleton(spec, inputs):
     tips = [n["p"] for n in nodes if not n["children"] and not n["trunk"]]
     if len(tips) < 3:
         raise ValueError("MTree produced no usable crown")
-    return nodes, radii, CrownShape(tips)
+    return nodes, radii, CrownShape(tips), {
+        "verts": numpy.asarray(surface.get_vertices()).reshape(-1, 3).copy(),
+        "faces": numpy.asarray(surface.get_polygons()).reshape(-1, 4).copy(),
+        "uv": numpy.asarray(surface.get_uvs()).reshape(-1, 2)[numpy.asarray(surface.get_uv_loops()).ravel()],
+    }
 
 
 def grow_tree(spec, rng, inputs=None):
     """The grown skeleton: nodes, radii, chains, per-node wind and the crown envelope."""
     GENERATED["skeletons"] += 1
     g = spec["grow"]
+    surface = None
     if inputs and "mtree" in inputs:
-        nodes, radii, envelope = mtree_skeleton(spec, inputs)
+        nodes, radii, envelope, surface = mtree_skeleton(spec, inputs)
     else:
         nodes = scaffold(spec, g, rng)
         trunk_top = [n["p"] for n in nodes if n["trunk"]][-1]
@@ -1375,7 +1387,7 @@ def grow_tree(spec, rng, inputs=None):
         radii = pipe_radii(nodes, spec, g)
     tree_chains = chains(nodes, radii)
     weight, phase = node_wind(nodes, radii, tree_chains, spec, g)
-    return {"nodes": nodes, "radii": radii, "chains": tree_chains, "weight": weight, "phase": phase, "envelope": envelope}
+    return {"surface": surface, "nodes": nodes, "radii": radii, "chains": tree_chains, "weight": weight, "phase": phase, "envelope": envelope}
 
 
 def simplify(indices, nodes, radii, max_turn, max_length):
@@ -1468,7 +1480,7 @@ def leaf_outline(u, shape):
     return numpy.sin(math.pi * u) ** 0.85 * (1.0 - 0.12 * u) * (0.96 + 0.04 * numpy.sin(u * 38))
 
 
-def paint_twig(kind, n, rng, relief_rng):
+def paint_twig(kind, n, rng, relief_rng, blade=None):
     """One twig cluster in an ``n`` px cell: grey ``tone``, ``alpha`` and tangent-space ``normal`` (#1023). Rows run from
     the card's base (where its stem enters, on its shoot) to its tip; side twigs carry leaves at true size, each shaded
     by its own tilt, a fold along its midrib and its veins, with soft shadows from the leaves over it and the cluster's
@@ -1476,12 +1488,15 @@ def paint_twig(kind, n, rng, relief_rng):
     leaves lie over the lower in both; the twigs are round. ``relief_rng`` draws the leaves' tilts, so ``rng``'s draws,
     and with them the colour and alpha, are what they were without relief."""
     t = TWIGS[kind]
+    if blade is not None:
+        # Keep the branching visible between sprays, especially at the outside of a crown.
+        t = dict(t, twigs=7, twiglets=1, spacing=t["spacing"] * 1.45)
     r = LEAF_RELIEF
     y, x = numpy.mgrid[0:n, 0:n].astype(numpy.float32) / n
     tone = numpy.zeros((n, n), dtype=numpy.float32)
     alpha = numpy.zeros((n, n), dtype=numpy.float32)
     normal = flat_normals(n, n)
-    scale = t["length"] / TWIG_CELL
+    scale = t["length"] / (1.05 if blade is not None else TWIG_CELL)
 
     def tangent(slope_x, slope_y):
         """Unit normals of a surface rising ``slope_x`` per unit x and ``slope_y`` per unit y (up the cell)."""
@@ -1533,8 +1548,16 @@ def paint_twig(kind, n, rng, relief_rng):
         normal_w = normal[rows, cols]
         u = ((px - bx) * c + (py - by) * s) / length - 0.08
         v = (-(px - bx) * s + (py - by) * c) / length
-        half = 0.5 * t["width"] * leaf_outline(u / 0.92, t["outline"])
-        mask = (u >= 0) & (u <= 0.92) & (numpy.abs(v) < half)
+        if blade is None:
+            half = 0.5 * t["width"] * leaf_outline(u / 0.92, t["outline"])
+            mask = (u >= 0) & (u <= 0.92) & (numpy.abs(v) < half)
+        else:
+            width = t["width"]
+            i = numpy.clip(u / .92 * len(blade), 0, len(blade) - 1).astype(int)
+            left, right = blade[i, 0] * width, blade[i, 1] * width
+            half = numpy.maximum(-left, right)
+            mask = (u >= 0) & (u <= .92) & (v >= left) & (v <= right)
+
         stalk = (u > -0.08) & (u < 0.02) & (numpy.abs(v) < 0.6 / n / length)
         # The leaf's relief (#1023) as slopes along it (``rise_u``) and across it (``rise_v``), in leaf lengths: its
         # tilt, the arch along it, the blade folded up from the midrib and cupped towards its edge, the rounded midrib,
@@ -1607,7 +1630,7 @@ def paint_twig(kind, n, rng, relief_rng):
             leaf(twig[-1], end + rng.uniform(-0.2, 0.2), 1.0)
     for twig, _end, _start in twigs[1:]:
         stroke(twig, 0.007, 0.003, 0.42)
-    stroke(stem, 0.014, 0.004, 0.4)
+    stroke(stem, .008 if blade is not None else .014, .003 if blade is not None else .004, .4)
     # The cluster's heart is darker: leaves there are shaded by the ones around them.
     weight = alpha.sum()
     cx, cy = (alpha * x).sum() / weight, (alpha * y).sum() / weight
@@ -1618,7 +1641,7 @@ def paint_twig(kind, n, rng, relief_rng):
     halo = alpha.copy()
     for _ in range(3):
         halo = box_blur(halo, max(1, round(0.02 * n)))
-    alpha[(alpha == 0) & (halo > 0.12)] = TWIG_HALO
+    alpha[(alpha == 0) & (halo > 0.12)] = TWIG_HALO if blade is None else .16
     return tone, alpha, normal
 
 
@@ -1634,6 +1657,41 @@ def box_blur(field, radius):
 
 
 CELL_PAINT = {}
+
+
+def mtree_blade(mt, preset, seed, samples=128):
+    """Sample the two margins of a native MTree broadleaf along the petiole-to-tip axis."""
+    shape = mt.LeafShapeGenerator()
+    profile = mt.get_leaf_preset(preset)
+    for key in ("a", "b", "m", "n1", "n2", "n3", "aspect_ratio", "margin_type",
+                "tooth_count", "tooth_depth", "tooth_sharpness"):
+        setattr(shape, key, getattr(profile, key))
+    shape.seed = seed
+    shape.contour_resolution = 64
+    shape.enable_venation = False
+    mesh = shape.generate()
+    x, y, _ = numpy.asarray(mesh.get_vertices()).reshape(-1, 3).T
+    # The outermost edge intersections on each scanline delimit a single broad blade.
+    faces = numpy.asarray(mesh.get_polygons()).reshape(-1, 4)
+    a, b = faces.ravel(), numpy.roll(faces, 1, axis=1).ravel()
+    t = (y.max() - y) / numpy.ptp(y)
+    rows = (numpy.arange(samples)[:, None] + .5) / samples
+    cross = (t[a] > rows) != (t[b] > rows)
+    hit = x[a] + (x[b] - x[a]) * (rows - t[a]) / numpy.where(cross, t[b] - t[a], 1)
+    margin = numpy.stack([numpy.where(cross, hit, numpy.inf).min(1), numpy.where(cross, hit, -numpy.inf).max(1)], axis=1)
+    if not numpy.isfinite(margin).all() or numpy.ptp(margin) <= 0:
+        raise ValueError("MTree blade has no continuous silhouette")
+    return (margin - margin.mean(axis=1, keepdims=True)) / (margin[:, 1] - margin[:, 0]).max()
+
+
+def mtree_atlas(mt):
+    """Bake the same native leaf variants into the shared twig atlas for every individual."""
+    for index, name in enumerate(LEAF_CELLS):
+        kind = name.rsplit("-", 1)[0]
+        # MTree ships oak and birch broadleaf presets. Use the serrated blade for the oval species.
+        blade = mtree_blade(mt, "Oak" if kind == "oak" else "Birch", 5690 + index)
+        CELL_PAINT[name] = paint_twig(kind, LEAF_ATLAS[0] // 4 - 2 * LEAF_GUTTER, random.Random(5690 + index),
+                                      random.Random(5790 + index), blade)
 
 
 def cell_paint(name):
@@ -1730,6 +1788,8 @@ def place_cards(spec, tree, rng):
         for i in chain["nodes"][1:]:
             owner[i] = index
     shoots = [i for i in range(len(nodes)) if radii[i] < g["foliage"] and nodes[i]["parent"] >= 0 and not nodes[i]["trunk"]]
+    if tree.get("surface"):
+        shoots.extend(i for i, n in enumerate(nodes) if n["trunk"] and not n["children"])
     weights = [(1.0 if not nodes[i]["children"] else 0.55) * density(nodes[i]["p"]) for i in shoots]
     total = sum(weights)
     envelope = tree["envelope"]
@@ -1757,6 +1817,9 @@ def place_cards(spec, tree, rng):
             side = (side * math.cos(roll) + face * math.sin(roll)).normalized()
             # Larger cards towards the crown's inside (``inner``), where they are seen only through gaps (#1020).
             size = rng.uniform(*g["card"]) * (1 + g["inner"] * envelope.depth(n["p"]))
+            if tree.get("surface"):
+                # Small terminal sprays, larger groups inside. Avoid an oversized wall at the tips.
+                size *= .71 if not n["children"] else .80
             # Along the shoot's last step, so the cards of one shoot spread out instead of stacking on its node.
             base = nodes[n["parent"]]["p"].lerp(n["p"], rng.uniform(0.35, 1.0)) - up * size * 0.06
             cell = f"{g['leaf']}-{rng.randint(1, 2)}"
@@ -1791,6 +1854,12 @@ def apply_fit(tree, cards, factor):
         card["corners"] = [scale(c) for c in card["corners"]]
     if tree is None:
         return
+    if tree.get("surface"):
+        points = tree["surface"]["verts"]
+        points *= factor
+        points[:, 2] += BURY * (factor - 1)
+        # MTree starts on the ground. Keep the root ring buried even on a sloped placement.
+        points[points[:, 2] < BURY * (factor - 1) + .001, 2] = -BURY
     for n in tree["nodes"]:
         n["p"] = scale(n["p"])
     tree["radii"] = [r * factor for r in tree["radii"]]
@@ -2222,6 +2291,45 @@ def fitted(tree, factor):
     return scaled
 
 
+def manifold_bark(spec, tree, level):
+    """Collapse MTree's shared fork topology as a whole, keeping its longitudinal UV charts."""
+    GENERATED["barkMeshes"] += 1
+    surface = tree["surface"]
+    mesh = bpy.data.meshes.new("MTree forks")
+    mesh.from_pydata(surface["verts"].tolist(), [], surface["faces"].tolist())
+    mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", surface["uv"].astype(numpy.float32).ravel())
+    obj = bpy.data.objects.new("MTree wood", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    try:
+        # Reserve four triangles per twig card. LOD1 retains under half the cards.
+        cards = spec["grow"]["cards"]
+        budget = spec.get("triangleBudget", 8 * cards)
+        target = max(120, int(.82 * (budget - 4.05 * cards)))
+        if level:
+            target = int(target * .36)
+        collapse = obj.modifiers.new("Reduce joined branches", "DECIMATE")
+        collapse.ratio = min(1, target / (2 * len(mesh.polygons)))
+        collapse.use_collapse_triangulate = True
+        reduced = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    finally:
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.meshes.remove(mesh)
+    try:
+        verts = [tuple(v.co) for v in reduced.vertices]
+        faces = [tuple(p.vertices) for p in reduced.polygons]
+        cell, tint = spec["bark"]
+        base = lin(tint)
+        colours = [tuple(c * (1 - BARK_SHADE * tree["envelope"].depth(v.co)) for c in base) for v in reduced.vertices]
+        # Mirror repeat inside a single atlas cell. The same corner always gets
+        # the same UV, so adjacent triangles can still share exported vertices.
+        uv = reduced.uv_layers.active.data
+        charts = [[bark_cell_uv(cell, 1 - abs(u % 2 - 1), 1 - abs(v * .25 % 2 - 1))
+                   for u, v in (uv[i].uv for i in poly.loop_indices)] for poly in reduced.polygons]
+        return {"verts": verts, "faces": faces, "uvs": charts, "colours": [[colours[i] for i in face] for face in faces]}
+    finally:
+        bpy.data.meshes.remove(reduced)
+
+
 def grown_bark(spec, scaled, level, seeds):
     """One level's bark (#139's secondary geometry): its tubes as ``tube_data`` (the species' tint, darker at the foot
     and inside the crown's envelope), the points of the wind's field along its branches and, at full detail, the
@@ -2230,7 +2338,10 @@ def grown_bark(spec, scaled, level, seeds):
     branches = tube_branches(scaled, p["tube"] or g["tube"], p["sides"], p["rings"], p["trunk"] or g["tube"])
     if level == 2:
         branches = [b for b in branches if b["level"] <= p["maxLevel"]]
-    bark = tube_data(spec, branches, seeded(seeds, "bark"), scaled["envelope"])
+    if scaled.get("surface") and level < 2:
+        bark = manifold_bark(spec, scaled, level)
+    else:
+        bark = tube_data(spec, branches, seeded(seeds, "bark"), scaled["envelope"])
     bark["wind"] = [(tuple(point), weight, phase) for point, weight, phase in wind_field(branches)[1]]
     bark["branches"] = [{"level": b["level"], "sides": b["sides"], "rings": len(b["points"])} for b in branches]
     if level == 0:
@@ -2244,6 +2355,18 @@ def grow_foliage(spec, tree, scaled, factor, seeds, barks, shade_levels):
     and the full-detail bark (``barks[0]``), and per level in ``shade_levels`` the light the crown lets onto its bark."""
     cards = place_cards(spec, tree, seeded(seeds, "cards"))
     apply_fit(None, cards, factor)
+    if scaled.get("surface"):
+        # Attach the base of each twig to the actual smoothed, reduced bark.
+        bark = barks[0]
+        bvh = BVHTree.FromPolygons(bark["verts"], bark["faces"])
+        for card in cards:
+            origin, across, up = card["frame"]
+            origin = origin * factor + Vector((0, 0, BURY * (factor - 1)))
+            across, up = across * factor, up * factor
+            stem = origin + .5 * across + (LEAF_GUTTER / (LEAF_ATLAS[0] // 4)) * up
+            offset = bvh.find_nearest(stem)[0] - stem
+            card["corners"] = [corner + offset for corner in card["corners"]]
+            card["frame"] = (origin + offset, across, up)
     card_normals(scaled, cards)
     meshes = {level: bark_from_data(barks[level], "occluder") for level in sorted({0, *shade_levels})}
     light = crown_occlusion(cards, meshes[0], seeded(seeds, "occlusion"))
@@ -2590,7 +2713,7 @@ def simulated_nodes(spec, sim):
     tree_chains = chains(nodes, radii)
     weight, phase = node_wind(nodes, radii, tree_chains, spec, {"tip": spec["growth"]["tip"]})
     leafy = [Vector(tuple(p)) for p in sim["end"][sim["leafy"]]]
-    return {"nodes": nodes, "radii": radii, "chains": tree_chains, "weight": weight, "phase": phase,
+    return {"surface": surface, "nodes": nodes, "radii": radii, "chains": tree_chains, "weight": weight, "phase": phase,
             "envelope": CrownShape(leafy), "index": index}
 
 
@@ -3457,6 +3580,8 @@ def generate(output_path, arguments, inputs):
     else:
         individual = arguments.get("individual", 1)
         spec, variation, seed_step = tree_spec(species)
+        if "triangleBudget" in arguments:
+            spec["triangleBudget"] = arguments["triangleBudget"]
         if simulated:
             spec = simulated_individual(spec, individual, variation, seed_step)
             objects, observations = build_simulated(piece, spec, arguments["level"], bpy.context.scene.collection, inputs, individual)
