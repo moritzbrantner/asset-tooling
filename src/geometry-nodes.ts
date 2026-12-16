@@ -10,6 +10,7 @@
 // generation cache (an unchanged request reuses a blob verified by its SHA-256; a tampered blob fails closed) and a
 // warm Blender when the process installed one (installWarmBlender). The request's own identity (library digest, group,
 // values, input geometry digests, Blender version, runner and interchange digests) is the cache key the receipt names.
+import { worldInputs, worldSources } from "./world-sources.js";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -687,10 +688,31 @@ function libraryJob(sources: Awaited<ReturnType<typeof geometryNodesSources>>, f
   return { files, inputs };
 }
 
+async function worldJob(name: string, values: Record<string, GeometryNodeValue>, sources: Awaited<ReturnType<typeof worldSources>>, interchange: Source) {
+  const script = { path: "world_sources.py", sha256: sha256Bytes(sources.script) };
+  const files: Record<string, Uint8Array> = { [script.path]: sources.script, "geometry_nodes_interchange.py": interchange.bytes };
+  const inputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput> = {
+    script, interchange: { path: "geometry_nodes_interchange.py", sha256: interchange.sha256 },
+  };
+  const dependencies = { ...await worldInputs(name, values, sources.runtime), "seeded.py": sources.seeded };
+  for (const [file, bytes] of Object.entries(dependencies)) {
+    files[file] = bytes;
+    inputs[file] = { path: file, sha256: sha256Bytes(bytes) };
+  }
+  return { files, inputs };
+}
+
 function cacheDirectory(options: GeometryNodesOptions) {
   const directory = options.cacheDirectory ?? (process.env[GENERATION_CACHE_DIRECTORY_ENV] || path.join(ROOT, ".asset-tooling", "cache"));
   if (!path.isAbsolute(directory)) throw new Error("cacheDirectory must be an absolute path");
   return directory;
+}
+
+/** The Studio palette includes registered mesh sources alongside the editable node groups. */
+export async function listGeometryOperations(options: GeometryNodesOptions & { blenderVersion?: string } = {}) {
+  const listing = await listGeometryNodeGroups(options);
+  const { groups } = await worldSources();
+  return { ...listing, groups: [...listing.groups, ...groups] };
 }
 
 /** The message a failed Blender run gives: the runner's last diagnostic, without the traceback. */
@@ -845,15 +867,18 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
     ...(options.cacheDirectory === undefined ? {} : { cacheDirectory: options.cacheDirectory }),
     ...(parsed.blenderVersion === undefined ? {} : { blenderVersion: parsed.blenderVersion }),
   });
-  const group = listing.groups.find((candidate) => candidate.name === parsed.group);
-  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${listing.groups.filter((g) => g.role === "group").map((g) => `'${g.name}'`).join(", ")}`);
+  const native = listing.groups.find((candidate) => candidate.name === parsed.group);
+  const external = native ? undefined : await worldSources();
+  const group = native ?? external?.groups.find((candidate) => candidate.name === parsed.group);
+  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${[...listing.groups, ...external?.groups ?? []].filter((g) => g.role === "group").map((g) => `'${g.name}'`).join(", ")}`);
   const { values, geometry: geometrySockets } = normalizeGeometryNodeValues(group, parsed);
 
   const sources = await geometryNodesSources();
-  // Only the core and the group's own family go to Blender: the run's identity covers exactly what it reads.
-  const groupDigest = sources.digests.families[group.family];
+  const groupDigest = external ? group.digest : sources.digests.families[group.family];
   if (groupDigest !== group.digest) throw new Error(`the library changed while '${group.name}' was being prepared; run it again`);
-  const { files, inputs } = libraryJob(sources, [group.family]);
+  const { files, inputs } = external
+    ? await worldJob(group.name, values, external, sources.interchange)
+    : libraryJob(sources, [group.family]);
   const identityGeometry: GeometryNodesIdentity["geometry"] = {};
   const geometryArguments: Record<string, { glb: string; sidecar: string | null }> = {};
   for (const [index, socket] of geometrySockets.entries()) {
@@ -876,7 +901,7 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   const blenderVersion = listing.blenderVersion;
   const identity = geometryNodesIdentity({
     library: { id: listing.library.id, version: listing.library.version, family: group.family, sha256: groupDigest },
-    runner: { sha256: sources.runner.sha256 }, interchange: { sha256: sources.interchange.sha256 },
+    runner: { sha256: inputs.script.sha256 }, interchange: { sha256: sources.interchange.sha256 },
     group: group.name, values, geometry: identityGeometry, blenderVersion,
   });
   const cacheKey = geometryNodesCacheKey(identity);

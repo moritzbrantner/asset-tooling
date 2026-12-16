@@ -430,3 +430,16 @@ test("a v2 sidecar carries every curve's evaluated polyline; its parser and its 
     if (schemaRejects) assert.notDeepEqual(validateJsonSchema(sidecarSchema, broken), [], `the schema accepts ${name}`);
   }
 });
+
+test("world sources declare typed mesh outputs and reject unsafe or irrelevant controls before acquisition", async () => {
+  const { worldSources } = await import("../src/world-sources.ts");
+  const { groups } = await worldSources();
+  assert.equal(new Set(groups.map(group => group.digest)).size, 15);
+  for (const group of groups) {
+    assert.equal(group.outputs[0]?.geometryKind, "mesh");
+    const request = { schemaVersion: 1 as const, group: group.name };
+    assert.equal(normalizeGeometryNodeValues(group, request).values.Seed, 42);
+    assert.throws(() => normalizeGeometryNodeValues(group, { ...request, values: { Seed: -1 } }));
+    assert.throws(() => normalizeGeometryNodeValues(group, { ...request, values: { File: "local.blend" } }));
+  }
+});

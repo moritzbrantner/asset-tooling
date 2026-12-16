@@ -1,0 +1,50 @@
+{
+  "__init__.py": {
+    "url": "https://raw.githubusercontent.com/blender/blender-addons/b42d68627734cb18af0e6f41537063984313a284/ant_landscape/__init__.py",
+    "sha256": "9e2f234d10bd91f36bb49c7bd0262f8041da63a729eaf5407489494a65a04203"
+  },
+  "add_mesh_ant_landscape.py": {
+    "url": "https://raw.githubusercontent.com/blender/blender-addons/b42d68627734cb18af0e6f41537063984313a284/ant_landscape/add_mesh_ant_landscape.py",
+    "sha256": "661ba647404b28614974e1cdb5bbd92028e736c573de7a1ebc7de6367e09a61e"
+  },
+  "ant_functions.py": {
+    "url": "https://raw.githubusercontent.com/blender/blender-addons/b42d68627734cb18af0e6f41537063984313a284/ant_landscape/ant_functions.py",
+    "sha256": "17a70fd9364c1ad626c6951d4e4dead7dfc9851b71d367a6568d5aa64426181f"
+  },
+  "ant_noise.py": {
+    "url": "https://raw.githubusercontent.com/blender/blender-addons/b42d68627734cb18af0e6f41537063984313a284/ant_landscape/ant_noise.py",
+    "sha256": "b4dab3820a429df0f85c163a9ab7a7c5755de3aebdad6728c025a4eb96fc9bf2"
+  },
+  "eroder.py": {
+    "url": "https://raw.githubusercontent.com/blender/blender-addons/b42d68627734cb18af0e6f41537063984313a284/ant_landscape/eroder.py",
+    "sha256": "bc5b531ae431b0320f8b301a19193e8ebce94319aedafe838487471aa7d6ed32"
+  },
+  "mesh_ant_displace.py": {
+    "url": "https://raw.githubusercontent.com/blender/blender-addons/b42d68627734cb18af0e6f41537063984313a284/ant_landscape/mesh_ant_displace.py",
+    "sha256": "e1c6d696b3e34daf31c1388c486aac2a63a8ee0fa502e2b35f43967f33b9376e"
+  },
+  "stats.py": {
+    "url": "https://raw.githubusercontent.com/blender/blender-addons/b42d68627734cb18af0e6f41537063984313a284/ant_landscape/stats.py",
+    "sha256": "64448afdda13fb28ddbe9ee4ccd582235932a12f5bd978c02af1f777612ed748"
+  },
+  "utils.py": {
+    "url": "https://raw.githubusercontent.com/blender/blender-addons/b42d68627734cb18af0e6f41537063984313a284/ant_landscape/utils.py",
+    "sha256": "c1faaf5b5c1447b5e4b049a9d7d45fdbee94b11da4c0c88ddea9aa8e7a26ef2d"
+  },
+  "ant.py": {
+    "url": "https://raw.githubusercontent.com/princeton-vl/infinigen/3a33ea7191a9cece395eb572ee6136643b3c2a80/src/infinigen2/objects/ant_landscape.py",
+    "sha256": "4076ad0b8143d3f2a54da64f235d2f79f01303906c969e90145529574ea90c0b"
+  },
+  "boulder.py": {
+    "url": "https://raw.githubusercontent.com/princeton-vl/infinigen/3a33ea7191a9cece395eb572ee6136643b3c2a80/src/infinigen2/objects/boulder.py",
+    "sha256": "87352ced25db24b9dadbc907cdf39c92118936a373e49007cd0f77d292612302"
+  },
+  "house.blend": {
+    "url": "https://raw.githubusercontent.com/IRCSS/Blender-Geometry-Node-French-Houses/b49b3c1dca15a57f3696e23c6f3ba8badf1fa6a3/GeometryNodesFrenchHous.blend",
+    "sha256": "f44b4be96176204ada3fd768327e2a86129f536c6412129eca0478c72b3d5ae5"
+  },
+  "mtree.whl": {
+    "url": "https://files.pythonhosted.org/packages/1b/5b/aa795ee43f7f890317785cc2f1b0839635c448d9eb9b65a3bebdad760dd8/modular_tree-5.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "sha256": "89e0f4a6065216e45800d48e57c761ea6bf2ffbf4b2e56466fb6a364af3c541d"
+  }
+}

@@ -1,0 +1,41 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import pins from "../adapters/blender/world-sources.json";
+import { sha256Bytes } from "../src/hash.js";
+
+const directory = new URL("../.asset-tooling/world-sources/", import.meta.url);
+await mkdir(directory, { recursive: true });
+for (const [name, pin] of Object.entries(pins)) {
+  const file = new URL(name, directory);
+  const local = await readFile(file).catch(() => undefined);
+  if (local && sha256Bytes(local) === pin.sha256) {
+    continue;
+  }
+  const response = await fetch(pin.url, { signal: AbortSignal.timeout(120_000) });
+  if (!response.ok) {
+    throw new Error(`${pin.url} returned ${response.status}`);
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (sha256Bytes(bytes) !== pin.sha256) {
+    throw new Error(`Unexpected content for ${name}`);
+  }
+  await writeFile(file, bytes);
+  console.log(name);
+}
+
+if (process.argv.includes("--infinigen")) {
+  const root = new URL("../", import.meta.url);
+  const env = new URL(".asset-tooling/infinigen-env/", root);
+  const python = fileURLToPath(new URL("bin/python", env));
+  if (!(await Bun.file(python).exists())) {
+    await Bun.$`uv venv --python 3.11 ${fileURLToPath(env)}`;
+  }
+  const requirements = new URL("adapters/blender/infinigen-requirements.txt", root);
+  // bpy 4.2.0's Linux cp311 wheel has a stale cp39 tag inside WHEEL, so uv
+  // would reinstall it on every sync. Compare the exact installed versions first.
+  const installed = await Bun.$`uv pip freeze --python ${python}`.text();
+  if (installed.trim() !== (await readFile(requirements, "utf8")).trim()) {
+    await Bun.$`uv pip sync --python ${python} ${fileURLToPath(requirements)}`;
+  }
+  await Bun.$`${python} -I -c "import bpy, infinigen2, procfunc; print(bpy.app.version_string)"`;
+}
