@@ -1,5 +1,19 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "platformAutomerge": true,
-  "extends": ["github>moritzbrantner/coding-agent-conventions"]
+  "extends": ["github>moritzbrantner/coding-agent-conventions"],
+  "packageRules": [
+    {
+      "description": "Infinigen 1.27 requires bpy 4.2.0. Upgrade the generator and its Blender runtime together.",
+      "matchFileNames": ["adapters/blender/infinigen-requirements.txt"],
+      "matchPackageNames": ["bpy"],
+      "allowedVersions": "==4.2.0"
+    },
+    {
+      "description": "The Infinigen environment uses Python 3.11. ContourPy 1.4 requires Python 3.12.",
+      "matchFileNames": ["adapters/blender/infinigen-requirements.txt"],
+      "matchPackageNames": ["contourpy"],
+      "allowedVersions": "<1.4"
+    }
+  ]
 }
