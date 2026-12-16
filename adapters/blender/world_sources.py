@@ -106,14 +106,24 @@ def mtree_wood(wheel_path, values, seed):
         mesher = mt.ManifoldMesher()
         mesher.radial_n_points = 16
         mesher.smooth_iterations = 4
-        return mt, wood, mesher.mesh_tree(model)
+        surface = mesher.mesh_tree(model)
+        # ManifoldMesher walks the inside of the stem. Reverse each quad
+        # around its first corner, including the matching per-loop UVs.
+        order = [0, 3, 2, 1]
+        faces = np.asarray(surface.get_polygons()).reshape(-1, 4)[:, order]
+        loops = np.asarray(surface.get_uv_loops()).reshape(-1, 4)[:, order]
+        return mt, wood, {
+            "verts": np.asarray(surface.get_vertices()).reshape(-1, 3).copy(),
+            "faces": faces,
+            "uv": np.asarray(surface.get_uvs()).reshape(-1, 2)[loops.ravel()],
+        }
 
 
 def tree(inputs, values, seed, draw):
     mt, axes, wood = mtree_wood(inputs["mtree.whl"], values, seed)
     mesh = bpy.data.meshes.new("MTree")
-    points = np.asarray(wood.get_vertices()).reshape(-1, 3).tolist()
-    faces = np.asarray(wood.get_polygons()).reshape(-1, 4).tolist()
+    points = wood["verts"].tolist()
+    faces = wood["faces"].tolist()
     bark_faces = len(faces)
     # BasicMesher is only a guide for attachment. The visible forks share vertices.
     rings = np.asarray(axes.get_vertices()).reshape(-1, 8, 3)
