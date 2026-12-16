@@ -333,7 +333,30 @@ bun scripts/geometry-nodes.ts run .asset-tooling/table/request.json --out .asset
 
 [Street Path and Street Sweep](../adapters/blender/geometry_nodes/streets.py) are native, editable Geometry Nodes groups. The path is a quadratic Bézier with a signed midpoint offset. Sweep takes a level, untilted curve with unit radius and builds a 0.12 m road bed and two raised sidewalks. The total width is Road Width plus twice Sidewalk. Keep the centre line's radius of curvature larger than half that width. The groups do not resolve intersections, terrain grades or overlapping segments.
 
+## Rock Field
+
+Connect an upward-facing **Terrain** mesh and a solid **Rock** mesh in metres.
+Try the A.N.T. Landscape cliff or mesa with a boulder. The field assigns turf,
+soil and exposed beds by slope and height. **Cliff Angle** sets the exposure
+threshold and **Bed Height** controls layer thickness. Change the terrain
+source for the actual relief.
+
+Blender's [Poisson disk distribution](https://docs.blender.org/manual/en/latest/modeling/geometry_nodes/point/distribute_points_on_faces.html)
+spaces anchors on gentle ground. **Density** limits candidates per square
+metre. Set it to zero for bare relief. **Seed** varies placement, weathering,
+rotation and proportions. **Scale** sets the largest stone and **Burial**
+sets the fraction of its bounding height below the anchor. Inspect unusual
+shapes and steep surfaces for contact. The border inset is approximate and
+centre spacing permits overlapping footprints. The field limits realized
+stones to 500,000 source faces in total. Reduce source detail for denser fields.
+
 ## Application LODs
+
+For terrain with shared vertex attributes and multiple material groups,
+the baker follows [meshoptimizer’s multi-material guidance](https://github.com/zeux/meshoptimizer#simplification).
+It simplifies groups together with material attributes and locks the outside
+border. Internal soil and rock boundaries can move as triangles collapse.
+
 
 Use [studio-lods.ts](../scripts/studio-lods.ts) on a baked Studio Geometry run or a self-contained static triangle GLB in metres. Use the same Blender setup as the geometry producer. An absolute `ASSET_TOOLING_GENERATION_CACHE_DIR` lets later builds reuse verified Blender operations. Choose a new destination on each run.
 

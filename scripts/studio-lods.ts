@@ -1,5 +1,5 @@
 // Derive a separate render-engine kit from the static meshes in a Studio bake.
-import { getBounds, NodeIO, type Document } from "@gltf-transform/core";
+import { getBounds, NodeIO, type Document, type Primitive } from "@gltf-transform/core";
 import { compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
 import { MeshoptSimplifier } from "meshoptimizer";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
@@ -124,10 +124,63 @@ async function bushLevel(work: string, key: string, bytes: Buffer, level: "lod1"
   return resolveAssetObject(work, result.glb);
 }
 
+// A material split is not a terrain border. Follow meshoptimizer's multi-material
+// guidance: split vertices by material, simplify all faces together, then recover
+// each triangle's material from its surviving corners. Studio GLBs share attributes.
+function reduceTerrain(primitives: Primitive[], ratio: number) {
+  if (primitives.length < 2) return false;
+  const first = primitives[0]!;
+  const positions = first.getAttribute("POSITION")?.getArray();
+  const semantics = first.listSemantics();
+  if (!(positions instanceof Float32Array) ||
+      !primitives.every(p => p.getIndices() && p.listSemantics().length === semantics.length &&
+        semantics.every(key => p.getAttribute(key) === first.getAttribute(key)))) return false;
+  const vertices: number[] = [];
+  const slots: number[] = [];
+  const corners: number[] = [];
+  const indices: number[] = [];
+  for (const [slot, primitive] of primitives.entries()) {
+    const lookup = new Map<number, number>();
+    for (const original of primitive.getIndices()!.getArray()!) {
+      let vertex = lookup.get(original);
+      if (vertex === undefined) {
+        vertex = corners.length;
+        lookup.set(original, vertex);
+        corners.push(original);
+        slots.push(slot);
+        vertices.push(positions[original * 3]!, positions[original * 3 + 1]!, positions[original * 3 + 2]!);
+      }
+      indices.push(vertex);
+    }
+  }
+  const [cut] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(indices), new Float32Array(vertices), 3,
+    new Float32Array(slots), 1, [.02], null, 3 * Math.max(1, Math.floor(indices.length * ratio / 3)), 1,
+    ["Permissive", "LockBorder"]);
+  const faces = primitives.map((): number[] => []);
+  for (let i = 0; i < cut.length; i += 3) {
+    const a = cut[i]!, b = cut[i + 1]!, c = cut[i + 2]!;
+    const slot = slots[b] === slots[c] ? slots[b]! : slots[a]!;
+    faces[slot]!.push(corners[a]!, corners[b]!, corners[c]!);
+  }
+  for (const [slot, primitive] of primitives.entries()) {
+    if (!faces[slot]!.length) {
+      primitive.dispose();
+      continue;
+    }
+    primitive.getIndices()!.setArray(new Uint32Array(faces[slot]!));
+    compactPrimitive(primitive);
+  }
+  return true;
+}
+
 async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = false) {
   const document = await io.readBinary(bytes);
   await MeshoptSimplifier.ready;
-  for (const primitive of document.getRoot().listMeshes().flatMap(m => m.listPrimitives())) {
+  const remaining = document.getRoot().listMeshes().flatMap(mesh => {
+    const parts = mesh.listPrimitives();
+    return lockBorder && reduceTerrain(parts, ratio) ? [] : parts;
+  });
+  for (const primitive of remaining) {
     compactPrimitive(primitive);
     const indices = primitive.getIndices()!;
     const positions = primitive.getAttribute("POSITION")!.getArray();
@@ -277,6 +330,7 @@ async function* sources(run: string, requested?: Profile) {
     throw new Error("Expected a Studio Geometry run");
   }
   const groupProfiles = new Map<string, Profile>([
+    ["Rock Field", "terrain"],
     ["MTree", "blade-canopy"], ["Infinigen Plant", "foliage"], ["Infinigen Flower", "foliage"],
   ]);
   for (const landform of ["Cliff", "Mountain", "River", "Mesa", "Canyon", "Volcano"]) {
