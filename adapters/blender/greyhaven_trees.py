@@ -76,6 +76,7 @@ import random
 import runpy
 import struct
 from copy import deepcopy
+from functools import cache
 
 import bmesh
 import bpy
@@ -316,7 +317,7 @@ CROWN_VOLUME = {"depth": 0.6, "rim": {"width": 0.3, "hue": -0.022, "value": 0.12
                 "core": {"from": 0.3, "hue": 0.03, "value": 0.22}, "bark": 0.45}
 # The light under which a card among a crown's darkest ``cull`` share is dropped (``cull_hidden``).
 CULL_LIGHT = 0.5
-COLLISION_SIDES = 8
+COLLISION_SIDES = 6
 COLLISION_TOP = 3.0  # metres: the trunk's collision tube stops here or at the first fork
 COLLISION_RING = 0.4  # metres: the least spacing of a simulated trunk's collision rings
 
@@ -368,6 +369,8 @@ def validate(p, inputs):
                 else {"bark", "barkNormal", "lod", "species"})
     if "woodFull" in expected and p["level"] > 0:
         expected.add("woodTubes")
+    if "mtree" in inputs and "growth" not in expected:
+        expected.update(("mtree", "worldSources"))
     if set(inputs) != expected:
         raise ValueError(f"greyhaven trees take exactly the declared inputs {', '.join(sorted(expected))}")
 
@@ -677,10 +680,10 @@ def bark_mesh(spec, branches, sides_share, ring_share, min_radius, max_level, rn
 
 
 def collision_mesh(branches):
-    """The trunk as a closed, outward-wound tube up to its first fork (or COLLISION_TOP), in glTF coordinates."""
+    """Convex trunk to the first fork above shoulder height or COLLISION_TOP, in glTF coordinates."""
     trunk = branches[0]
     forks = [b["points"][0].z for b in branches if b["level"] == 1]
-    top = min([COLLISION_TOP, trunk["points"][-1].z] + [z for z in forks if z > 1.0])
+    top = min([COLLISION_TOP, trunk["points"][-1].z] + [z for z in forks if z > 1.65])
     rings = []
     for p, r in zip(trunk["points"], trunk["radii"]):
         if p.z <= top:
@@ -690,27 +693,22 @@ def collision_mesh(branches):
         a, b = trunk["points"][i], trunk["points"][i + 1]
         t = (top - a.z) / max(1e-6, b.z - a.z)
         rings.append((a.lerp(b, t), trunk["radii"][i] + (trunk["radii"][i + 1] - trunk["radii"][i]) * t))
-    rings[0] = (Vector((rings[0][0].x, rings[0][0].y, -BURY)), rings[0][1] * 1.3)
-    verts = []
-    for p, r in rings:
-        for k in range(COLLISION_SIDES):
-            a = math.tau * k / COLLISION_SIDES
-            verts.append((p.x + math.cos(a) * r, p.y + math.sin(a) * r, p.z))
+    # Fit a leaning hexagonal prism to the swept trunk discs. Translate identical
+    # quantized rings so the side quads remain planar after millimetre rounding.
+    foot, head = rings[0][0].copy(), rings[-1][0].copy()
+    foot.z = -BURY
+    reach = max(r + (p.xy - foot.lerp(head, (p.z - foot.z) / (head.z - foot.z)).xy).length for p, r in rings)
+    n = COLLISION_SIDES
+    radius = (reach + .002) / math.cos(math.pi / n)
+    offsets = [(round(math.cos(math.tau*k/n)*radius, 3), round(math.sin(math.tau*k/n)*radius, 3)) for k in range(n)]
+    verts = [(round(p.x, 3)+x, round(p.y, 3)+y, p.z) for p in (foot, head) for x, y in offsets]
     tris = []
-    for i in range(len(rings) - 1):
-        for k in range(COLLISION_SIDES):
-            a, b = i * COLLISION_SIDES + k, i * COLLISION_SIDES + (k + 1) % COLLISION_SIDES
-            c, d = a + COLLISION_SIDES, b + COLLISION_SIDES
-            tris += [[a, b, d], [a, d, c]]
-    bottom, top_i = len(verts), len(verts) + 1
-    verts.append((rings[0][0].x, rings[0][0].y, rings[0][0].z))
-    verts.append((rings[-1][0].x, rings[-1][0].y, rings[-1][0].z))
-    last = (len(rings) - 1) * COLLISION_SIDES
-    for k in range(COLLISION_SIDES):
-        k2 = (k + 1) % COLLISION_SIDES
-        tris.append([bottom, k2, k])
-        tris.append([top_i, last + k, last + k2])
-    return {"shape": "triangle-mesh", "vertices": [[round(x, 3), round(z, 3), round(-y, 3)] for x, y, z in verts], "triangles": tris}
+    for i in range(n):
+        j = (i + 1) % n
+        tris.extend([[i, j, j+n], [i, j+n, i+n]])
+    for i in range(1, n-1):
+        tris.extend([[0, i+1, i], [n, n+i, n+i+1]])
+    return {"shape": "triangle-mesh", "convex": True, "vertices": [[round(x, 3), round(z, 3), round(-y, 3)] for x, y, z in verts], "triangles": tris}
 
 
 # --------------------------------------------------------------------------------------------------------- textures
@@ -1321,16 +1319,60 @@ def node_wind(nodes, radii, tree_chains, spec, g):
     return weight, phase
 
 
-def grow_tree(spec, rng):
+def mtree_skeleton(spec, inputs):
+    """Recover the pinned BasicMesher axes for the shared bark, card, wind and LOD passes."""
+    g, height = spec["grow"], spec["height"]
+    values = {"Height": height * .78, "Radius": spec["trunk"][1], "Base": g["base"],
+              "Bend": spec["trunk"][3], "Angle": sum(spec["levels"][0]["angle"]) / 2,
+              "Spread": height * g["radius"], "Density": 19 / height, "Resolution": 24 / height}
+    _, wood = runpy.run_path(inputs["worldSources"])["mtree_wood"](inputs["mtree"], values, spec["seed"])
+    rings = numpy.asarray(wood.get_vertices()).reshape(-1, 8, 3)
+    faces = numpy.asarray(wood.get_polygons()).reshape(-1, 4)
+    centres = rings.mean(axis=1)
+    widths = numpy.linalg.norm(rings[:, 0] - centres, axis=1)
+    # Quads join consecutive sections within an axis. A new axis starts with a
+    # duplicate fork ring, sometimes partway along a parent segment.
+    if not numpy.all(faces[:, 1] // 8 == faces[:, 0] // 8 + 1) or not numpy.isfinite(rings).all():
+        raise ValueError("unexpected MTree branch topology")
+    starts = numpy.setdiff1d(numpy.arange(len(rings)), faces[:, 1] // 8)
+    nodes = [{"p": Vector((0, 0, -BURY)), "parent": -1, "children": [], "trunk": True, "dir": Vector((0, 0, 1))}]
+    radii = [spec["trunk"][1]]
+    indices = [0] * len(rings)
+    for start, stop in zip(starts, [*starts[1:], len(rings)]):
+        parent = 0
+        if start:
+            nearest = numpy.argmin(numpy.sum((centres[:start] - centres[start]) ** 2, axis=1))
+            parent = indices[nearest]
+            indices[start] = parent
+        for i in range(start + int(bool(start)), stop):
+            point = Vector(centres[i])
+            direction = point - nodes[parent]["p"]
+            if direction.length < .0001:
+                indices[i] = parent
+                continue
+            nodes[parent]["children"].append(len(nodes))
+            nodes.append({"p": point, "parent": parent, "children": [], "trunk": not start, "dir": direction.normalized()})
+            radii.append(max(g["tip"], float(widths[i])))
+            parent = indices[i] = len(nodes) - 1
+    tips = [n["p"] for n in nodes if not n["children"] and not n["trunk"]]
+    if len(tips) < 3:
+        raise ValueError("MTree produced no usable crown")
+    return nodes, radii, CrownShape(tips)
+
+
+def grow_tree(spec, rng, inputs=None):
     """The grown skeleton: nodes, radii, chains, per-node wind and the crown envelope."""
     GENERATED["skeletons"] += 1
     g = spec["grow"]
-    nodes = scaffold(spec, g, rng)
-    trunk_top = [n["p"] for n in nodes if n["trunk"]][-1]
-    envelope = Envelope(g, spec["height"], trunk_top, rng)
-    nodes = colonize(nodes, attractors(envelope, g, rng), g)
-    smooth(nodes, 2)
-    radii = pipe_radii(nodes, spec, g)
+    if inputs and "mtree" in inputs:
+        nodes, radii, envelope = mtree_skeleton(spec, inputs)
+    else:
+        nodes = scaffold(spec, g, rng)
+        trunk_top = [n["p"] for n in nodes if n["trunk"]][-1]
+        envelope = Envelope(g, spec["height"], trunk_top, rng)
+        nodes = colonize(nodes, attractors(envelope, g, rng), g)
+        smooth(nodes, 2)
+        radii = pipe_radii(nodes, spec, g)
     tree_chains = chains(nodes, radii)
     weight, phase = node_wind(nodes, radii, tree_chains, spec, g)
     return {"nodes": nodes, "radii": radii, "chains": tree_chains, "weight": weight, "phase": phase, "envelope": envelope}
@@ -1638,6 +1680,7 @@ def twig_normals():
     return atlas_image("greyhaven-trees-twigs-normal", pixels, data=True)
 
 
+@cache
 def twig_outline(name, sides=OUTLINE_SIDES):
     """The card's outline for a twig cell (#1020): the ``sides``-gon of half-planes at even angles (the first facing
     down, at the stem) hugging every pixel the cell paints, halo included, in the cell's own 0..1 (gutter included),
@@ -2111,6 +2154,18 @@ def lod2_core(spec, tree, cards, collection, material, clumps=None):
             spread = max([(c - mid).length for c in centres] + [0.0])
             clumps.append((mid, max(spec["grow"]["card"][1], spread * 0.8), 0.0))
         clumps.sort(key=lambda item: (-item[1], round(item[0].x, 3), round(item[0].y, 3), round(item[0].z, 3)))
+        # Many MTree twigs have identical radii. Taking the first N would cut
+        # along X. Sample farthest first so every lobe contributes to the hull.
+        if len(clumps) > LOD2_CLUMPS:
+            xyz = numpy.array([tuple(c) for c, _, _ in clumps])
+            distance = numpy.full(len(xyz), numpy.inf)
+            chosen = []
+            index = 0
+            for _ in range(LOD2_CLUMPS):
+                chosen.append(clumps[index])
+                distance = numpy.minimum(distance, numpy.sum((xyz - xyz[index]) ** 2, axis=1))
+                index = int(numpy.argmax(distance))
+            clumps = chosen
     clumps = clumps[:LOD2_CLUMPS]
     resolution = max(0.08, max(r for _c, r, _t in clumps) * 0.12)
     core = core_mesh(clumps, collection, LOD2_CORE, resolution)
@@ -2130,7 +2185,7 @@ def build_grown(piece, spec, lod_level, collection, inputs, individual):
     """A grown tree (#1015): skeleton, bark tubes and twig cards at one level of detail; the component steps (#139) in
     one process, every seed group at the individual's seed."""
     seeds = {group: spec["seed"] for group in SEED_GROUPS}
-    tree, factor = grow_structure(spec, seeds)
+    tree, factor = grow_structure(spec, seeds, inputs)
     scaled = fitted(tree, factor)
     observations = grown_observations(piece, individual, lod_level, spec, tree)
     barks = {level: grown_bark(spec, scaled, level, seeds) for level in sorted({0, lod_level})}
@@ -2150,12 +2205,12 @@ def grown_observations(piece, individual, level, spec, tree):
             "height": round(spec["height"], 3), "nodes": len(tree["nodes"]), "branches": len(tree["chains"])}
 
 
-def grow_structure(spec, seeds):
+def grow_structure(spec, seeds, inputs=None):
     """The primary structure (#139): the grown skeleton, unscaled, and the factor that fits it to the species' height.
     The factor is taken with the piece's own crown (its cards from the individual's seed), whatever the foliage
     group's seed or edits, so a foliage edit leaves the trunk and branches where they stand (its crown's top may then
     end a little above or below the species' height). ``spec`` is the piece's, without foliage edits."""
-    tree = grow_tree(spec, seeded(seeds, "skeleton"))
+    tree = grow_tree(spec, seeded(seeds, "skeleton"), inputs)
     reference = place_cards(spec, tree, random.Random(spec["seed"] + SEED_STREAMS["cards"][1]))
     return tree, fit_factor(spec, tree, reference)
 

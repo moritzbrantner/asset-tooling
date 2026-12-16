@@ -142,15 +142,19 @@ export async function worldInputs(name: string, values: Record<string, unknown>,
     files["mesh.npz"] = await infinigenMesh(runtime, name, values);
   }
   for (const key of dependencies(name)) {
-    const bytes = await readFile(
-      new URL("../.asset-tooling/world-sources/" + key, import.meta.url),
-    ).catch(() => undefined);
-    if (!bytes || sha256Bytes(bytes) !== pins[key].sha256) {
-      throw new Error(
-        `Missing or changed ${key}. Run bun scripts/fetch-world-sources.ts in asset-tooling`,
-      );
-    }
-    files[key] = bytes;
+    files[key] = await pinnedWorldSource(key);
   }
   return files;
+}
+
+export async function pinnedWorldSource(key: keyof typeof pins) {
+  const bytes = await readFile(
+    new URL("../.asset-tooling/world-sources/" + key, import.meta.url),
+  ).catch(() => undefined);
+  if (!bytes || sha256Bytes(bytes) !== pins[key].sha256) {
+    throw new Error(
+      `Missing or changed ${key}. Run bun scripts/fetch-world-sources.ts in asset-tooling`,
+    );
+  }
+  return bytes;
 }

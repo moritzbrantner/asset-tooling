@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
+import { waitForBusyWorker } from "../../warm-blender-helpers.ts";
 import { resolveAssetObject } from "../../../src/asset-store.ts";
 import { runBlenderRecipe } from "../../../src/blender-recipe-run.ts";
 import { readBlenderRecipeSource } from "../../../src/blender-recipe-source.ts";
@@ -18,7 +19,7 @@ import { WarmBlender, installWarmBlender, withBlenderSteps, type BlenderStep } f
 import { canonicalJson } from "../../../src/canonical.ts";
 import { generateAsset } from "../../../src/core.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
-import { buildGreyhavenTrees, createTreeSpec, importTreeBarkSources, treeSpecies, validateTreesManifest } from "../../../scripts/build-greyhaven-trees.ts";
+import { TREE_WOOD_MATERIAL, buildGreyhavenTrees, createTreeSpec, importTreeBarkSources, treeSpecies, validateTreesManifest } from "../../../scripts/build-greyhaven-trees.ts";
 import { buildGreyhavenTreeComponents } from "../../../scripts/greyhaven-tree-components.ts";
 import { RECIPE_FAMILIES, recipeServer } from "../../../scripts/recipe-server.ts";
 
@@ -86,7 +87,7 @@ test("steady warm runs build what a cold build builds, and a superseded run is c
     // The birch, a grown broadleaf the server builds as components; the oak and beech grow season by season (#1039) now.
     try {
       const dragged = await server.post("/api/runs", { recipe: "greyhaven-trees", piece: "birch", set: { height: 11 }, build: "lod0", channel: "drag" });
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await waitForBusyWorker(server.pool);
       const skeleton = await server.run({ recipe: "greyhaven-trees", piece: "birch", set: { height: 11.5 }, build: "structure", channel: "drag" });
       const released = await server.run({ recipe: "greyhaven-trees", piece: "birch", set: { height: 11.5 }, build: "lod0", channel: "drag" });
       const first = await (await server.handler.fetch(new Request(`http://127.0.0.1:4175/api/runs/${dragged.id}`))).json() as any;
@@ -162,7 +163,15 @@ test("the warm oak preview builds the same baked LOD0 as the kit and shares its 
     const manifest = JSON.parse(await readFile(path.join(server.root, "assets/recipes/greyhaven-trees.json"), "utf8"));
     server.installed.restore();
     const outDir = path.join(scratch, "kit");
-    await buildGreyhavenTrees({ outDir, manifest, pieces: ["oak"], individuals: [1] });
+    const kit = await buildGreyhavenTrees({ outDir, manifest, pieces: ["oak"], individuals: [1] });
+    // The explicit seasonal workflow still delivers its shared high-to-low bake.
+    const asset = kit.descriptor.assets[0]!;
+    assert.ok(asset.growth.seasons >= 10 && asset.growth.internodes > 500 && asset.growth.scars > 0, `${asset.key}: grown ${JSON.stringify(asset.growth)}`);
+    const wood = asset.highToLow;
+    assert.equal(wood.material, `${TREE_WOOD_MATERIAL}.${asset.key.split(".").at(-1)}`);
+    assert.deepEqual([wood.maps.texCoord, wood.maps.normalMapSpace, wood.maps.normal, wood.maps.occlusion], [1, "object", 256, 256]);
+    assert.ok(wood.source.triangles > 50 * wood.levels[0].woodTriangles, `${asset.key}: the source is far denser than its game wood`);
+    assert.deepEqual(wood.levels.map((level: any) => level.variant), ["default", "lod1", "lod2"]);
     const kitLevel = await readFile(path.join(outDir, "pieces", "oak.default.glb"));
     assert.ok(Buffer.compare(bytes, kitLevel) === 0, `the warm preview (${sha256Bytes(bytes)}) matches the kit's finished LOD0 before KTX2 (${sha256Bytes(kitLevel)})`);
   } finally {
@@ -183,11 +192,7 @@ test("a beech height drag can be cancelled and the next preview reuses only matc
 
     const edited = { ...request, set: { height: 15.5 }, build: ["lod2"] };
     const dragged = await server.post("/api/runs", edited);
-    const deadline = performance.now() + 10_000;
-    while (!server.pool.status().busy && performance.now() < deadline) {
-      await Bun.sleep(20);
-    }
-    assert.ok(server.pool.status().busy, "the height edit reached warm Blender");
+    await waitForBusyWorker(server.pool);
     const restored = await server.run(request);
     const cancelled = await (await server.handler.fetch(new Request(`http://127.0.0.1:4175/api/runs/${dragged.id}`))).json() as any;
     assert.equal(cancelled.status, "cancelled");

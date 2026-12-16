@@ -66,8 +66,8 @@ def house(inputs, values, seed):
     return mesh
 
 
-def tree(inputs, values, seed, draw):
-    with tempfile.TemporaryDirectory() as directory, zipfile.ZipFile(inputs["mtree.whl"]) as wheel:
+def mtree_wood(wheel_path, values, seed):
+    with tempfile.TemporaryDirectory() as directory, zipfile.ZipFile(wheel_path) as wheel:
         if sys.version_info[:2] != (3, 13) or sys.platform != "linux" or platform.machine() != "x86_64":
             raise ValueError("MTree requires Blender with CPython 3.13 on Linux x86-64")
         binary = wheel.extract("m_tree/m_tree.cpython-313-x86_64-linux-gnu.so", directory)
@@ -76,14 +76,20 @@ def tree(inputs, values, seed, draw):
         spec.loader.exec_module(mt)
         trunk = mt.TrunkFunction()
         trunk.length = values["Height"]
-        trunk.start_radius = trunk.length * .031
+        trunk.start_radius = values.get("Radius", trunk.length * .031)
+        if "Bend" in values:
+            trunk.randomness = values["Bend"]
         trunk.seed = seed
         parent = trunk
         for level, length in enumerate((values["Spread"], values["Spread"] * .34)):
             branch = mt.BranchFunction()
             branch.seed = seed + level + 1
             branch.length.set_constant_property(mt.ConstantProperty(length))
-            branch.distribution.start = .29 if level == 0 else .18
+            branch.distribution.start = values.get("Base", .29) if level == 0 else .18
+            if "Angle" in values:
+                branch.start_angle.set_constant_property(mt.ConstantProperty(values["Angle"] if not level else 52))
+                branch.resolution = values["Resolution"]
+                branch.start_radius.set_constant_property(mt.ConstantProperty(.52 if not level else .36))
             branch.distribution.density = values["Density"]
             parent.add_child(branch)
             parent = branch
@@ -91,37 +97,42 @@ def tree(inputs, values, seed, draw):
         model.set_trunk_function(trunk)
         model.execute_functions()
         wood = mt.BasicMesher().mesh_tree(model)
-        mesh = bpy.data.meshes.new("MTree")
-        vertices = np.asarray(wood.get_vertices()).reshape(-1, 3)
-        faces = np.asarray(wood.get_polygons()).reshape(-1, 4).tolist()
-        bark_faces = len(faces)
-        points = vertices.tolist()
-        # BasicMesher emits eight vertices per branch cross-section. Attach MTree
-        # leaves at the centres of thin twig rings, leaving the trunk bare.
-        rings = vertices.reshape(-1, 8, 3)
-        centers = rings.mean(axis=1)
-        radius = np.linalg.norm(rings[:, 0] - centers, axis=1)
-        leaf = mt.LeafShapeGenerator()
-        leaf.contour_resolution = 8
-        leaf.enable_venation = False
-        leaf.seed = seed
-        blade = leaf.generate()
-        outline = np.asarray(blade.get_vertices()).reshape(-1, 3)[:16:2]
-        for i, center in enumerate(centers[radius < .012]):
-            for k in range(values["Leaves"]):
-                index = 200 + 2 * (i * 8 + k)
-                turn = Matrix.Rotation(draw(index) * math.tau, 3, 'Z')
-                tilt = Matrix.Rotation(draw(index + 1) * 2.4 - 1.2, 3, 'X')
-                start = len(points)
-                points.extend((center + .14 * outline @ np.asarray(turn @ tilt).T).tolist())
-                faces.append(list(range(start, len(points))))
-        mesh.from_pydata(points, [], faces)
-        mesh.materials.append(material("Bark", (.135, .071, .036)))
-        mesh.materials.append(material("Leaves", (.145, .32, .044)))
-        for face in mesh.polygons:
-            face.material_index = int(face.index >= bark_faces)
-            face.use_smooth = face.index < bark_faces
-        return mesh
+        return mt, wood
+
+
+def tree(inputs, values, seed, draw):
+    mt, wood = mtree_wood(inputs["mtree.whl"], values, seed)
+    mesh = bpy.data.meshes.new("MTree")
+    vertices = np.asarray(wood.get_vertices()).reshape(-1, 3)
+    faces = np.asarray(wood.get_polygons()).reshape(-1, 4).tolist()
+    bark_faces = len(faces)
+    points = vertices.tolist()
+    # BasicMesher emits eight vertices per branch cross-section. Attach MTree
+    # leaves at the centres of thin twig rings, leaving the trunk bare.
+    rings = vertices.reshape(-1, 8, 3)
+    centers = rings.mean(axis=1)
+    radius = np.linalg.norm(rings[:, 0] - centers, axis=1)
+    leaf = mt.LeafShapeGenerator()
+    leaf.contour_resolution = 8
+    leaf.enable_venation = False
+    leaf.seed = seed
+    blade = leaf.generate()
+    outline = np.asarray(blade.get_vertices()).reshape(-1, 3)[:16:2]
+    for i, center in enumerate(centers[radius < .012]):
+        for k in range(values["Leaves"]):
+            index = 200 + 2 * (i * 8 + k)
+            turn = Matrix.Rotation(draw(index) * math.tau, 3, 'Z')
+            tilt = Matrix.Rotation(draw(index + 1) * 2.4 - 1.2, 3, 'X')
+            start = len(points)
+            points.extend((center + .14 * outline @ np.asarray(turn @ tilt).T).tolist())
+            faces.append(list(range(start, len(points))))
+    mesh.from_pydata(points, [], faces)
+    mesh.materials.append(material("Bark", (.135, .071, .036)))
+    mesh.materials.append(material("Leaves", (.145, .32, .044)))
+    for face in mesh.polygons:
+        face.material_index = int(face.index >= bark_faces)
+        face.use_smooth = face.index < bark_faces
+    return mesh
 
 
 def preset(path, name, draw):

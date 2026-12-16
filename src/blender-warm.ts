@@ -267,11 +267,14 @@ export class WarmBlender {
    * launch would. An abort kills the process running it (it is replaced) and rejects with an AbortError.
    */
   async run(args: string[], cwd: string, signal?: AbortSignal): Promise<WarmRunResult> {
-    const worker = await this.#acquire(signal);
+    // Finish file I/O before marking a worker busy. There must be no I/O
+    // gap between claiming the worker and attaching its cancellation handler.
     const runner = await readFile(SCRIPT_RUNNER);
+    const worker = await this.#acquire(signal);
     const abort = () => { worker.kill(); this.counts.killed += 1; };
     signal?.addEventListener("abort", abort, { once: true });
     try {
+      if (signal?.aborted) throw abortError("cancelled before the warm Blender started the run");
       const result = await worker.send({ id: this.#nextId++, cwd, runner: SCRIPT_RUNNER, runnerSha256: sha256Bytes(runner), arguments: args });
       this.counts.runs += 1;
       worker.runs += 1;
