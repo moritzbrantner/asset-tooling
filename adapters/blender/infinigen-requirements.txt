@@ -1,5 +1,5 @@
 anyio==4.16.0
-bpy==4.2.0
+bpy==4.5.18
 certifi==2026.11.20
 charset-normalizer==3.5.3
 click==8.5.1
