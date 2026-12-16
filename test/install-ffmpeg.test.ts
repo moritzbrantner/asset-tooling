@@ -167,3 +167,27 @@ test("offline installer rejects archive digest mismatch without leaving an insta
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a missing rolling tag resolves the same publisher's dated stable branch with the exact tag and digest", async () => {
+  const tag = "autobuild-2026-12-16-13-58";
+  const name = "ffmpeg-n9.1-53-gc00b149001-linux64-lgpl-9.1.tar.xz";
+  const url = `https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${tag}/${name}`;
+  const dated = { ...asset("9.1"), name, browser_download_url: url };
+  const release = { tag_name: tag, assets: [dated] };
+  assert.equal(selectStableLinuxAsset(release).url, url);
+  assert.throws(() => selectStableLinuxAsset({ ...release, tag_name: tag + "/other" }), /latest release/);
+  assert.throws(() => selectStableLinuxAsset({ ...release, tag_name: "autobuild-2026-12-15-12-47" }), /download URL/);
+  assert.throws(() => selectStableLinuxAsset({ ...release, assets: [{ ...dated, digest: null }] }), /SHA-256/);
+  if (process.platform !== "linux" || process.arch !== "x64") return;
+  for (const status of [404, 403]) {
+    const calls: string[] = [];
+    const fetcher = (async (input: string | URL | Request) => {
+      calls.push(String(input));
+      if (calls.length === 1) return new Response(null, { status });
+      return Response.json({ ...release, assets: [{ ...dated, digest: null }] });
+    }) as typeof fetch;
+    await assert.rejects(installLatestStableFFmpeg({ fetcher }), status === 404 ? /SHA-256/ : /HTTP 403/);
+    const base = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases";
+    assert.deepEqual(calls, status === 404 ? [base + "/tags/latest", base + "/latest"] : [base + "/tags/latest"]);
+  }
+});

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NodeIO } from "@gltf-transform/core";
+import { TorusGeometry } from "three";
+import { Document, NodeIO } from "@gltf-transform/core";
 import { buildStudioLods, packLevel } from "../../../scripts/studio-lods.ts";
 import { sha256Bytes } from "../../../src/hash.js";
 
@@ -93,6 +94,53 @@ test("a standalone textured bush retains its core and masked cards before changi
     await writeFile(join(kit, texture.path), "changed");
     await assert.rejects(packLevel(kit, join(root, "tampered"), 1), /Changed kit mesh/);
     await assert.rejects(access(join(root, "tampered")), /ENOENT/);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("baked static prop keeps a mapped surface in every package and refuses cutouts", {
+  skip: !process.env.ASSET_TOOLING_BLENDER || !process.env.BLENDER_TESTS, timeout: 300000,
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), "studio-bake-"));
+  try {
+    const io = new NodeIO();
+    const source = join(root, "ring.glb");
+    const ring = new TorusGeometry(.3, .075, 24, 64);
+    const doc = new Document(), buffer = doc.createBuffer();
+    const material = doc.createMaterial("metal").setRoughnessFactor(.45);
+    const primitive = doc.createPrimitive().setMaterial(material)
+      .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(ring.index!.array)).setBuffer(buffer));
+    for (const name of ["position", "normal"]) {
+      primitive.setAttribute(name.toUpperCase(), doc.createAccessor().setType("VEC3")
+        .setArray(new Float32Array(ring.getAttribute(name).array)).setBuffer(buffer));
+    }
+    doc.createScene().addChild(doc.createNode().setMesh(doc.createMesh().addPrimitive(primitive)));
+    await io.write(source, doc);
+    const kit = await buildStudioLods(source, join(root, "kit"), "baked");
+    const { assets } = JSON.parse(await readFile(join(kit, "studio.json"), "utf8"));
+    assert.equal(assets[0].bake.originalCount, ring.index!.count / 3);
+    assert.ok(assets[0].bake.silhouette.iou >= .9);
+    assert.equal(assets[0].bake.maps.length, 4);
+    for (const index of [0, 1, 2, 3]) {
+      const packed = await packLevel(kit, join(root, "fixed-" + index), index);
+      const manifest = JSON.parse(await readFile(join(packed, "manifest.json"), "utf8"));
+      const item = manifest.assets[0];
+      for (const resource of item.resources) assert.equal(resource.uri, resource.path);
+      const mesh = await io.read(join(packed, item.path));
+      const part = mesh.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+      const surface = part.getMaterial()!;
+      assert.ok(part.getAttribute("TEXCOORD_0"));
+      assert.equal(surface.getExtras().normalMapSpace, "object");
+      assert.ok(surface.getNormalTexture()!.getImage()!.length);
+      assert.ok(surface.getBaseColorTexture()!.getImage()!.length);
+      assert.ok(surface.getMetallicRoughnessTexture()!.getImage()!.length);
+      assert.ok(part.getIndices()!.getCount() < ring.index!.count);
+    }
+    material.setAlphaMode("MASK");
+    await io.write(source, doc);
+    await assert.rejects(buildStudioLods(source, join(root, "masked"), "baked"), /opaque static/);
+    await assert.rejects(access(join(root, "masked")), /ENOENT/);
   } finally {
     await rm(root, { force: true, recursive: true });
   }

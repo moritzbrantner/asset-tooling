@@ -9,7 +9,7 @@ import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { sha256Bytes } from "../src/hash.js";
 import {
   checkLodChain, checkLodChainDocuments, documentTriangles, KIT_LOD_POLICY,
-  lodChain, LOD_LEVEL_SHARES, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, type LodChain,
+  lodChain, LOD_LEVEL_SHARES, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, LOD_SILHOUETTE, type LodChain,
 } from "../src/kit-lod-policy.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
@@ -23,6 +23,17 @@ const { measureLodSilhouettes }: {
   measureLodSilhouettes(chain: LodChain, glbs: Record<string, Uint8Array>,
     options: { workspace: string; assetId: string }): Promise<{ chain: LodChain }>;
 } = await import(new URL("../src/kit-lod-silhouette.js", import.meta.url).href);
+
+const { highToLowMapEdge, surfaceArea }: {
+  highToLowMapEdge(area: number, options: { max: number }): number;
+  surfaceArea(document: Document): number;
+} = await import(new URL("../src/high-to-low.js", import.meta.url).href);
+const { bakeLodLevels }: {
+  bakeLodLevels(root: string, options: {
+    jobs: { key: string; level: string; variant: string; low: AssetRef; high: AssetRef; size: number }[];
+    material: string; workspace: string;
+  }): Promise<{ levels: { document: Document }[]; recipe: { sha256: string; blenderVersion: string } }>;
+} = await import(new URL("../src/lod-bake.js", import.meta.url).href);
 
 const io = new NodeIO();
 const json = (data: unknown) => JSON.stringify(data, null, 2) + "\n";
@@ -88,6 +99,7 @@ async function treeCanopy(bytes: Buffer) {
 // Keep fine, open foliage longer than solid models.
 const profiles = {
   solid: { coverage: "solid", switches: [3, 6, 12] },
+  baked: { coverage: "solid", switches: [3, 6, 18] },
   terrain: { coverage: "solid", switches: [3, 6, 18] },
   foliage: { coverage: "cutout", switches: [6, 16, 60] },
   "blade-canopy": { coverage: "cutout", switches: [3, 6, 12] },
@@ -173,7 +185,50 @@ function reduceTerrain(primitives: Primitive[], ratio: number) {
   return true;
 }
 
-async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = false) {
+// A collapsed pocket can leave two coincident, oppositely wound faces.
+// Blender's weld keeps one, creating three spurious open edges. Cancel both
+// before unwrapping. Compare positions across split material/normal seams.
+function removeCollapsedPairs(parts: Primitive[]) {
+  const pending = new Map<string, { indices: Set<number>; offset: number }>();
+  const kept = parts.map(() => new Set<number>());
+  for (const [slot, part] of parts.entries()) {
+    const indices = part.getIndices()!.getArray()!;
+    const positions = part.getAttribute("POSITION")!;
+    const keys = new Map<number, string>();
+    const point = (index: number) => {
+      if (!keys.has(index)) keys.set(index, positions.getElement(index, []).join(","));
+      return keys.get(index)!;
+    };
+    for (let i = 0; i < indices.length; i += 3) {
+      const corners = [point(indices[i]!), point(indices[i + 1]!), point(indices[i + 2]!)];
+      const first = corners.indexOf([...corners].sort()[0]!);
+      const a = corners[first], b = corners[(first + 1) % 3], c = corners[(first + 2) % 3];
+      const opposite = [a, c, b].join("/");
+      const pair = pending.get(opposite);
+      if (pair) {
+        pair.indices.delete(pair.offset);
+        pending.delete(opposite);
+      } else {
+        kept[slot]!.add(i);
+        pending.set([a, b, c].join("/"), { indices: kept[slot]!, offset: i });
+      }
+    }
+  }
+  for (const [slot, part] of parts.entries()) {
+    const indices = part.getIndices()!;
+    const array = indices.getArray()!;
+    const offsets = kept[slot]!;
+    if (offsets.size * 3 === array.length) continue;
+    if (!offsets.size) {
+      part.dispose();
+      continue;
+    }
+    indices.setArray(new Uint32Array([...offsets].flatMap(i => [array[i]!, array[i + 1]!, array[i + 2]!])));
+    compactPrimitive(part);
+  }
+}
+
+async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = false, forBake = false) {
   const document = await io.readBinary(bytes);
   await MeshoptSimplifier.ready;
   const remaining = document.getRoot().listMeshes().flatMap(mesh => {
@@ -193,6 +248,7 @@ async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = 
     indices.setArray(new Uint32Array(reduced));
     compactPrimitive(primitive);
   }
+  if (forBake) for (const mesh of document.getRoot().listMeshes()) removeCollapsedPairs(mesh.listPrimitives());
   await document.transform(prune());
   return { glb: await io.writeBinary(document), document };
 }
@@ -237,7 +293,7 @@ async function writeLevel(dir: string, key: string, variant: string, document: D
       if (!["png", "jpg", "jpeg", "bin"].includes(extension)) throw new Error("Unsupported kit resource: " + uri);
       resource.uri = sha256 + "." + extension;
       await writeFile(join(dir, resource.uri), content);
-      resources.push({ path: resource.uri, sha256, byteLength: content.length });
+      resources.push({ path: resource.uri, uri: resource.uri, sha256, byteLength: content.length });
     }
     bytes = Buffer.from(json(data.json));
     path = key + "." + variant + ".gltf";
@@ -246,7 +302,9 @@ async function writeLevel(dir: string, key: string, variant: string, document: D
   return { key, variant, path, sha256: sha256Bytes(bytes), byteLength: bytes.length, resources };
 }
 
-async function buildPiece(work: string, dir: string, key: string, bytes: Buffer, requested?: Profile) {
+class CoverageError extends Error {}
+
+async function buildPiece(work: string, dir: string, key: string, bytes: Buffer, requested?: Profile, nearShare = .65) {
   const input = await io.binaryToJSON(bytes);
   if (input.json.extensionsUsed?.includes("EXT_mesh_gpu_instancing")) {
     throw new Error(key + " requires realized geometry before simplification");
@@ -255,11 +313,19 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
   const profile = profileFor(original, requested);
   const { coverage, switches } = profiles[profile];
   const canopy = profile === "blade-canopy";
+  const bake = profile === "baked";
+  if (bake && (original.getRoot().listMaterials().some(m => m.getAlphaMode() !== "OPAQUE")
+    || original.getRoot().listSkins().length || original.getRoot().listAnimations().length
+    || original.getRoot().listMeshes().some(m => m.listPrimitives().some(p => p.listTargets().length)))) {
+    throw new Error(key + " needs opaque static geometry for baking");
+  }
+  const maps = [];
+  const originalCount = documentTriangles(original);
+  const firstEdge = bake ? highToLowMapEdge(surfaceArea(original), { max: 512 }) : 0;
   const source = (await storeAssetObject(work, { bytes, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
   const documents: Record<string, Document> = {};
   const glbs: Record<string, Uint8Array> = {};
   const levels: Parameters<typeof lodChain>[0]["levels"] = [];
-  const files = [];
   const ratios = [
     ["lod0", 1], ["lod1", profile !== "solid" ? .498 : .48],
     ["lod2", profile !== "solid" ? .248 : .23], ["lod3", profile !== "solid" ? .123 : LOD_LEVEL_SHARES.lod3.target],
@@ -268,7 +334,25 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
     const variant = level === "lod0" ? "default" : level;
     let glb: Uint8Array = bytes;
     let document = original;
-    if (profile === "bush-cards" && level !== "lod0") {
+    if (bake) {
+      // Preserve the silhouette and open boundaries. Each level sees the original
+      // source, never a texture resampled from the previous reduction.
+      const reduced = await materialReduction(bytes, ratio * nearShare, true, true);
+      const low = (await storeAssetObject(work, { bytes: reduced.glb, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
+      const size = Math.max(64, firstEdge >> levels.length);
+      const result = await bakeLodLevels(work, {
+        jobs: [{ key, level, variant, low, high: source, size }],
+        material: key + "-" + level, workspace: join(work, "bakes"),
+      });
+      document = result.levels[0]!.document;
+      glb = await io.writeBinary(document);
+      const material = document.getRoot().listMaterials()[0]!;
+      if (!material.getNormalTexture() || material.getExtras().normalMapSpace !== "object"
+          || !material.getBaseColorTexture() || !material.getMetallicRoughnessTexture()) {
+        throw new Error(key + " incomplete surface bake at " + level);
+      }
+      maps.push({ level, size, recipe: result.recipe, rgba8Bytes: 3 * size * size * 4 });
+    } else if (profile === "bush-cards" && level !== "lod0") {
       glb = await bushLevel(work, key, bytes, level);
       document = await io.readBinary(glb);
     } else if (profile === "terrain" && level !== "lod0") {
@@ -291,7 +375,6 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
     documents[variant] = document;
     glbs[variant] = glb;
     levels.push({ level, variant, triangles, distance: null });
-    files.push(await writeLevel(dir, key, variant, document, glb));
     if (triangles <= LOD_IRREDUCIBLE_TRIANGLES) {
       break;
     }
@@ -312,10 +395,30 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
   }
   const errors = [...checkLodChain(chain), ...checkLodChainDocuments(chain, documents)];
   console.error(key, chain.levels.map(l => [l.triangles, l.silhouette?.iou]));
-  if (errors.length) {
-    throw new Error(key + ": " + errors.join(", "));
+  if (bake && chain.levels.some(l => l.silhouette && l.silhouette.iou < LOD_SILHOUETTE.minIoU.solid)) {
+    throw new CoverageError(key + ": " + errors.join(", "));
   }
-  return { files, chain, profile };
+  if (errors.length) throw new Error(key + ": " + errors.join(", "));
+  const publish = async () => {
+    const files = [];
+    for (const { variant } of levels) {
+      files.push(await writeLevel(dir, key, variant, documents[variant]!, glbs[variant]!));
+    }
+    return files;
+  };
+  if (!bake) return { files: await publish(), chain, profile };
+  // Normal maps cannot repair a lost silhouette. Compare the delivered near
+  // mesh with the authoring mesh as well as checking intra-chain switches.
+  const comparison = lodChain({ bounds, coverage, levels: [
+    { level: "lod0", variant: "source", triangles: originalCount, distance: diagonal * 1.5 },
+    { level: "lod1", variant: "default", triangles: levels[0]!.triangles, distance: null },
+  ] });
+  const measured = await measureLodSilhouettes(comparison, { source: bytes, default: glbs.default! },
+    { workspace: join(work, "source-review", key), assetId: "source." + key });
+  const silhouette = measured.chain.levels[1]!.silhouette!;
+  if (silhouette.iou < LOD_SILHOUETTE.minIoU.solid) throw new CoverageError(key + " failed source silhouette");
+  if (levels[0]!.triangles >= originalCount) throw new Error(key + " failed triangle reduction");
+  return { files: await publish(), chain, profile, bake: { source: sha256Bytes(bytes), originalCount, nearShare, silhouette, maps } };
 }
 
 async function* sources(run: string, requested?: Profile) {
@@ -330,7 +433,7 @@ async function* sources(run: string, requested?: Profile) {
     throw new Error("Expected a Studio Geometry run");
   }
   const groupProfiles = new Map<string, Profile>([
-    ["Rock Field", "terrain"],
+    ["Rock Field", "baked"],
     ["MTree", "blade-canopy"], ["Infinigen Plant", "foliage"], ["Infinigen Flower", "foliage"],
   ]);
   for (const landform of ["Cliff", "Mountain", "River", "Mesa", "Canyon", "Volcano"]) {
@@ -367,8 +470,16 @@ export async function buildStudioLods(run: string, destination: string, requeste
       if (typeof key !== "string" || !/^[a-z0-9][a-z0-9_-]*$/i.test(key) || pieces.some(p => p.key === key)) {
         throw new Error("Invalid or duplicate mesh key: " + key);
       }
-      const piece = await buildPiece(work, stage, key, bytes, profile);
-      pieces.push({ key, profile: piece.profile, lodChain: piece.chain });
+      // Thin shapes can need more geometry. Retain the same acceptance
+      // threshold and rebuild from the authoring source before publishing.
+      let piece;
+      try {
+        piece = await buildPiece(work, stage, key, bytes, profile);
+      } catch (error) {
+        if (!(error instanceof CoverageError)) throw error;
+        piece = await buildPiece(await mkdtemp(join(work, "detail-")), stage, key, bytes, profile, .85);
+      }
+      pieces.push({ key, profile: piece.profile, lodChain: piece.chain, ...("bake" in piece ? { bake: piece.bake } : {}) });
       assets.push(...piece.files);
     }
     if (!assets.length) {
@@ -429,9 +540,9 @@ if (import.meta.main) {
   const [, , run, target, profile, level] = process.argv;
   if (run && target && profile === "--fixed" && level && process.argv.length === 6) {
     console.log(await packLevel(run, target, Number(level)));
-  } else if (run && target && process.argv.length <= 5 && (profile === undefined || profile === "terrain" || profile === "solid" || profile === "foliage" || profile === "blade-canopy")) {
+  } else if (run && target && process.argv.length <= 5 && (profile === undefined || profile === "terrain" || profile === "solid" || profile === "baked" || profile === "foliage" || profile === "blade-canopy")) {
     console.log(await buildStudioLods(run, target, profile));
   } else {
-    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|terrain|foliage|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
+    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|terrain|baked|foliage|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
   }
 }
