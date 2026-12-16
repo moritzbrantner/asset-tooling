@@ -1,7 +1,7 @@
 /**
  * Explicitly acquire the newest stable-branch FFmpeg/FFprobe build for Linux.
  *
- * The publisher's `latest` release contains `nX.Y` release-branch builds as well as
+ * The publisher's rolling and dated releases contain `nX.Y` release-branch builds as well as
  * development (`master`) builds. Choose the highest numeric release branch, not
  * master, and verify the publisher-supplied SHA-256 before installing anything.
  *
@@ -17,8 +17,8 @@ import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const RELEASE_API = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest";
-const RELEASE_PREFIX = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/";
+const RELEASE_API = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases";
+const RELEASE_PREFIX = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INSTALL_ROOT = path.join(ROOT, ".artifacts", "toolchain", "ffmpeg");
 
@@ -37,12 +37,14 @@ function record(value: unknown): Record<string, unknown> {
 
 export function selectStableLinuxAsset(release: unknown, architecture: "x64" | "arm64" = "x64"): StableLinuxAsset {
   const data = record(release);
-  if (data.tag_name !== "latest") throw new Error("Expected the publisher's latest release");
+  const dated = typeof data.tag_name === "string" && /^autobuild-\d{4}(?:-\d{2}){4}$/.test(data.tag_name);
+  if (!dated && data.tag_name !== "latest") throw new Error("Expected the publisher's latest release");
   if (data.draft === true || data.prerelease === true) throw new Error("FFmpeg release must be published and stable");
   if (!Array.isArray(data.assets)) throw new Error("FFmpeg release assets are missing");
 
   const platform = architecture === "arm64" ? "linuxarm64" : "linux64";
-  const pattern = new RegExp(`^ffmpeg-n(\\d+)\\.(\\d+)-latest-${platform}-lgpl-\\1\\.\\2\\.tar\\.xz$`);
+  const revision = dated ? String.raw`(?:\.\d+)?-\d+-g[0-9a-f]{7,40}` : "-latest";
+  const pattern = new RegExp(`^ffmpeg-n(\\d+)\\.(\\d+)${revision}-${platform}-lgpl-\\1\\.\\2\\.tar\\.xz$`);
   const candidates = data.assets.flatMap((value: unknown) => {
     const asset = record(value);
     const match = typeof asset.name === "string" ? pattern.exec(asset.name) : null;
@@ -54,7 +56,7 @@ export function selectStableLinuxAsset(release: unknown, architecture: "x64" | "
   if (!selected) throw new Error(`No stable Linux ${architecture} FFmpeg release-branch build is available`);
   const { asset, major, minor } = selected;
   const name = asset.name as string;
-  if (asset.browser_download_url !== RELEASE_PREFIX + name) throw new Error("Unexpected FFmpeg publisher download URL");
+  if (asset.browser_download_url !== RELEASE_PREFIX + data.tag_name + "/" + name) throw new Error("Unexpected FFmpeg publisher download URL");
   if (typeof asset.digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(asset.digest)) {
     throw new Error("FFmpeg publisher must supply an archive SHA-256 digest");
   }
@@ -187,7 +189,11 @@ export async function installLatestStableFFmpeg({
   if (published === undefined) {
     const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "asset-tooling-ffmpeg-installer" };
     if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
-    const response = await fetcher(RELEASE_API, { headers, signal: AbortSignal.timeout(30_000) });
+    const metadata = (suffix: string) => fetcher(RELEASE_API + suffix, { headers, signal: AbortSignal.timeout(30_000) });
+    let response = await metadata("/tags/latest");
+    // The rolling alias can disappear while dated builds remain available.
+    // Authentication, rate limit and server failures must still surface.
+    if (response.status === 404) response = await metadata("/latest");
     if (!response.ok) throw new Error(`Cannot resolve latest published FFmpeg build: HTTP ${response.status}`);
     published = await response.json();
   }
