@@ -2549,6 +2549,23 @@ def stored_field(points):
     return tree, field
 
 
+def smooth_bark_folds(mesh):
+    """Keep averaged corner normals unless the face would shade from inside.
+
+    A decimated fork can connect several narrow branches at a single vertex.
+    Split only the affected loops, without touching shared positions or UVs.
+    Keep the original smooth normals even across newly split fans.
+    """
+    normals = [tuple(c.vector) for c in mesh.corner_normals]
+    corners = mesh.corner_normals
+    for face in mesh.polygons:
+        if sum(face.normal.dot(corners[i].vector) for i in face.loop_indices) < .01:
+            for i in face.loop_indices:
+                if face.normal.dot(corners[i].vector) < 0:
+                    normals[i] = tuple(face.normal)
+    mesh.normals_split_custom_set(normals)
+
+
 def assemble_grown(piece, spec, scaled, lod_level, bark_data, cards, light, bark_light, seeds, collection, inputs, observations):
     """One level of a grown tree from its parts (#139): the bark from its data, darkened by the crown's light on it, and
     the cards coloured with the palette, culled, thinned for ``lod1`` or swapped for ``lod2``'s hull, with the wind's
@@ -2557,6 +2574,8 @@ def assemble_grown(piece, spec, scaled, lod_level, bark_data, cards, light, bark
     bark_image, bark_normals = bark_atlas(inputs["bark"], inputs["barkNormal"])
     bark_mat = bark_material(bark_image, normals=bark_normals)
     bark = bark_from_data(bark_data)
+    if scaled.get("surface") is not None and lod_level < 2:
+        smooth_bark_folds(bark)
     bark.materials.append(bark_mat)
     bark_obj = bpy.data.objects.new(piece, bark)
     collection.objects.link(bark_obj)

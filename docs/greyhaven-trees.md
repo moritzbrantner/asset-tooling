@@ -23,7 +23,10 @@ MTree meshes a single growth model twice. BasicMesher supplies the centre lines
 for wind, foliage placement and collision. ManifoldMesher builds continuous
 forks with 16 radial samples and four smoothing iterations. The shared MTree adapter
 reverses the inward quads and their UV loops together before simplification.
-Check exported bark winding separately from foliage shading normals. Blender collapses
+Check exported bark winding separately from foliage shading normals.
+If smooth shading points into a collapsed fork at its triangle centre,
+split the opposing loop normals there. Preserve the smooth stem and shared
+positions. The Blender test checks both winding and shading at LOD0 and LOD1. Blender collapses
 the joined surface for LOD0 and LOD1 and protects the stem boundary.
 Both levels extend that boundary down into the soil with the same seeded
 `root_flare` profile as [deadwood stumps](greyhaven-deadwood.md). Use that

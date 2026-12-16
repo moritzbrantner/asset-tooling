@@ -4,7 +4,7 @@ import { KHRTextureBasisu } from "@gltf-transform/extensions";
 // Signed horizontal flux through a Y-up trunk. Open horizontal end rings
 // contribute zero. Winding and normals can both be inverted, so derive this
 // from positions and indices alone. Exclude leaf cards and billboard shells.
-export function barkFacesOut(positions: ArrayLike<number>, indices: ArrayLike<number>) {
+export function barkFacesOut(positions: ArrayLike<number>, indices: ArrayLike<number>, normals?: ArrayLike<number>) {
   // Weld exact UV/normal splits for the edge test. A manifold edge
   // must be walked in opposite directions by its two triangles.
   const points = Array.from({ length: positions.length / 3 }, (_, i) =>
@@ -25,7 +25,15 @@ export function barkFacesOut(positions: ArrayLike<number>, indices: ArrayLike<nu
     const x = positions[a]!, y = positions[a + 1]!, z = positions[a + 2]!;
     const ux = positions[b]! - x, uy = positions[b + 1]! - y, uz = positions[b + 2]! - z;
     const vx = positions[c]! - x, vy = positions[c + 1]! - y, vz = positions[c + 2]! - z;
-    flux += (uy * vz - uz * vy) * (3 * x + ux + vx) + (ux * vy - uy * vx) * (3 * z + uz + vz);
+    const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx;
+    flux += nx * (3 * x + ux + vx) + nz * (3 * z + uz + vz);
+    if (normals) {
+      // The centroid interpolates all three corners equally. Inspect
+      // shading separately from topology on smoothed, reduced forks.
+      const ny = uz * vx - ux * vz;
+      const dot = (i: number) => normals[i]! * nx + normals[i + 1]! * ny + normals[i + 2]! * nz;
+      if (dot(a) + dot(b) + dot(c) < -1e-10) return false;
+    }
   }
   for (const edge of edges.values()) {
     if (edge.count === 2 && edge.balance !== 0) return false;

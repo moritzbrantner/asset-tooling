@@ -115,6 +115,7 @@ test("bark winding rejects inside-out faces even when their shading normals agre
   const panel = [1, 0, 0, 1, 1, 0, 1, 0, 1];
   assert.ok(barkFacesOut(panel, [0, 1, 2]));
   assert.ok(!barkFacesOut(panel, [0, 2, 1]));
+  assert.ok(!barkFacesOut(panel, [0, 1, 2], [-1, 0, 0, -1, 0, 0, 1, 0, 0]));
   // The smaller triangle shares a UV seam. Flipping only it keeps positive total flux.
   const seam = [...panel, 1, 1, 0, 1, 0, 1, 1, 0.6, 0.6];
   assert.ok(barkFacesOut(seam, [0, 1, 2, 4, 3, 5]));
@@ -214,7 +215,8 @@ test("the recipe builds a verified kit on two atlases within its limits", {
             .filter(part => part.getMaterial()?.getName() === "Greyhaven_Trees_Bark");
           assert.equal(bark.length, 1);
           const position = bark[0]!.getAttribute("POSITION")!;
-          assert.ok(barkFacesOut(position.getArray()!, bark[0]!.getIndices()!.getArray()!), `${stem} ${variant} has inside-out bark`);
+          const normals = bark[0]!.getAttribute("NORMAL")!.getArray()!;
+          assert.ok(barkFacesOut(position.getArray()!, bark[0]!.getIndices()!.getArray()!, normals), `${stem} ${variant} has inside-out bark`);
           const points = Array.from({ length: position.getCount() }, (_, i) => position.getElement(i, []).join(","));
           const foot = new Set(points.filter(point => Number(point.split(",")[1]) < -.29));
           assert.ok(foot.size >= 8, `${stem} ${variant} lost its stem cross-section`);
