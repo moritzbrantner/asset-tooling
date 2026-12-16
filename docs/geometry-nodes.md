@@ -362,6 +362,7 @@ Use [studio-lods.ts](../scripts/studio-lods.ts) on a baked Studio Geometry run o
 
 ```sh
 bun scripts/studio-lods.ts /path/to/geometry-run /tmp/scene-kit
+bun scripts/studio-lods.ts /path/to/sculpt.glb /tmp/prop-kit baked
 bun scripts/studio-lods.ts /path/to/shrub.glb /tmp/shrub-kit foliage
 bun scripts/studio-lods.ts /tmp/scene-kit /tmp/compact --fixed 2
 ```
@@ -375,6 +376,7 @@ The optional final argument sets one profile for an input. For mixed runs, omit 
 | Profile | Applicable input | Reduction |
 | --- | --- | --- |
 | `solid` | Default for opaque meshes, including buildings, streets, furniture and rocks | Blender Decimate with measured triangle feedback. When welding prevents a requested budget, meshoptimizer simplifies within material boundaries. |
+| `baked` | Rock Field by default, or an opaque static prop on request | Reduce the display geometry from the original, then transfer colour, normals and packed surface properties with the [existing Blender baker](levels-of-detail.md#baked-levels). |
 | `terrain` | Open landforms, automatically selected for the Infinigen landscape groups | meshoptimizer with border locking. Verify shared edges separately before using a patch in tiled terrain. |
 | `foliage` | Masked materials, Infinigen plants and flowers | Keep more faces and switch later to protect thin geometry. |
 | `blade-canopy` | MTree's eight-corner leaf blades with a Leaves material | Simplify wood and use one triangle per blade at distance. Sample and enlarge surviving blades on dense canopies. |
@@ -382,8 +384,16 @@ The optional final argument sets one profile for an input. For mixed runs, omit 
 
 For a new generator, reuse the existing profile through the CLI or add its group mapping in `sources`. For a genuinely different representation, add a profile and a reduction step in `buildPiece`. Keep source verification, packaging, measurement and selection shared. Do not select by the model's filename. Inspect the result in the consumer at close range and at the switches. A silhouette pass alone can miss collapsed interiors or wrong materials.
 
+### Baked surfaces
+
+Keep relief that changes outlines, contact and traversal in the mesh. The `baked` profile targets 65% of the source triangles at the closest level, then halves the budget at each switch. If a silhouette misses the solid coverage threshold, the producer retries at 85% near detail before rejecting the piece. Each level samples the original independently. The baker unwraps it, combines the source materials into one opaque surface and stores its normal in glTF object space. Its colour, normal and packed occlusion/roughness/metallic maps use the same UVs. Consumers must honour `extras.normalMapSpace` as render-engine does. Keep the unmodified authoring mesh for edits and material selection. Use `terrain` for intact height grids and a foliage profile for cutouts.
+
+The near map follows the shared surface area rule in local metres, capped at 512 pixels per side. Each subsequent map halves its edge down to 64. Separate maps let a fixed or Low package omit larger images. In `studio.json`, inspect `bake` for the source hash, original triangle count, source-to-near silhouette, recipe and per-level costs. The `rgba8Bytes` estimate counts three uncompressed base images without mipmaps. The manifest measures encoded bytes. Sum unique resource paths when comparing downloads.
+
+Before enabling another group by default, compare the same source with and without baking. Use Worldgen's `studio_load` example for both quality tiers and its `--studio` flight for the close view and switches. Check physical borders and collision separately. Normal maps cannot recover silhouettes, and image decoding can outweigh mesh savings on small assets. Run the standalone prop test with `BLENDER_TESTS=1` and the configured Blender.
+
 ### Limits and verification
 
-For Studio inputs the source digest and length must match. The [kit policy](levels-of-detail.md) checks actual triangles, tier switches and rendered coverage before the destination is renamed. A budget or silhouette error identifies the piece and level. Inspect its topology and choose a suitable strategy. Very small meshes can be irreducible. Rigged meshes, clips, morphs and unrealized GPU instances need other workflows. The command does not create collision, streaming, material bakes or gameplay data.
+For Studio inputs the source digest and length must match. The [kit policy](levels-of-detail.md) checks actual triangles, tier switches and rendered coverage before the destination is renamed. A budget or silhouette error identifies the piece and level. Inspect its topology and choose a suitable strategy. Very small meshes can be irreducible. Rigged meshes, clips, morphs and unrealized GPU instances need other workflows. The command does not create collision, streaming or gameplay data.
 
 Run the real integration checks with `STUDIO_HAMLET=/path/to/hamlet STUDIO_BUSH=/path/to/hawthorn-1/bush.glb bun test test/blender/recipes/studio-lods.test.ts`. Use the hamlet workflow in ProcGen Studio and the source GLB produced by [build-woodland-bushes.ts](../scripts/build-woodland-bushes.ts). The checks cover replay, source identity, material slots, bush core and leaf cards, fixed packing and corrupt inputs.
