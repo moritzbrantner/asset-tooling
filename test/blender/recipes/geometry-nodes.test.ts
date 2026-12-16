@@ -552,6 +552,7 @@ test("an input of the wrong geometry kind is rejected before Blender runs, namin
     ["Scatter on Surface", "Surface", "mesh", "curve"], ["Scatter on Surface", "Instance", "mesh", "points"],
     ["Curve to Mesh", "Curve", "curve", "mesh"], ["Curve to Mesh", "Curve", "curve", "points"], ["Curve to Mesh", "Curve", "curve", "mixed"],
     ["Boolean Cut", "Mesh", "mesh", "curve"], ["Boolean Cut", "Cutter", "mesh", "points"],
+    ["Street Sweep", "Curve", "curve", "mesh"],
     ["Points to Curve", "Points", "points", "mesh"],
     ["Instance on Points", "Points", "points", "curve"], ["Instance on Points", "Instance", "mesh", "points"],
   ];
