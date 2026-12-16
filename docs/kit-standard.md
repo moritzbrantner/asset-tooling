@@ -158,7 +158,8 @@ Run the kit's test and `bun run check` before opening the PR. CI publishes the r
 
 Use `bun scripts/kit-collision.ts RECIPE DESCRIPTOR MODEL_KIT OUTPUT` at content
 build time. Pass `-` for an unused descriptor or model kit. A model kit is a
-directory with a manifest selecting one static variant per requested key.
+directory with a manifest. Set `variant` per key when the manifest contains
+multiple levels. Missing or ambiguous selections fail the bake.
 The descriptor can supply Outpost-style modular compositions, authored
 `collisionProxies`, foundation heights and stair metadata. Existing closed
 `collisionMesh` assets such as rocks and trunks already have runtime shapes
@@ -169,6 +170,8 @@ and can be read directly by the kit reader.
   "version": 1,
   "poses": { "outpost.kit.door": 90 },
   "models": {
+    "terrain": { "strategy": "trimesh", "variant": "lod1", "yawDegrees": 0 },
+    "boulder": { "strategy": "convex", "variant": "lod2", "yawDegrees": 0 },
     "infinigen-chair": { "strategy": "box", "yawDegrees": -90 },
     "infinigen-flower": { "strategy": "none", "yawDegrees": 0 }
   }
@@ -179,6 +182,10 @@ The `poses` offsets turn a module about its authored pivot. Model yaw maps the
 authored front to the consumer's frame. Boxes enclose the evaluated scene
 including node transforms, so they also enclose gaps under seats and tables.
 A `none` model keeps its bounds and orientation for drawing and has no solid.
+Use `trimesh` for static relief and concave fields. It preserves the selected
+nondegenerate triangles, welds coincident positions and corrects winding for reflections.
+Use `convex` for a single loose stone. One hull across a whole field would
+fill the gaps. Both strategies require realized static triangle meshes.
 The compiler verifies referenced resource hashes, loads static scenes with
 glTF Transform, and uses three.js convex geometry for each closed solid.
 An opening stays open because jamb and lintel proxies remain separate.

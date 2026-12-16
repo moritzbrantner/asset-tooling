@@ -1,7 +1,7 @@
 // Compile kit-declared proxies and static Studio scenes into local-space
 // collision meshes. Consumers place the result without reconstructing solids.
-import { KHRTextureBasisu } from "@gltf-transform/extensions";
-import { getBounds, NodeIO } from "@gltf-transform/core";
+import { EXTMeshGPUInstancing, KHRTextureBasisu } from "@gltf-transform/extensions";
+import { getBounds, NodeIO, type Scene } from "@gltf-transform/core";
 import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 import { Matrix4, Vector3 } from "three";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -34,7 +34,10 @@ type Entry = Resource & { key: string; variant: string; resources?: Resource[] }
 type Recipe = {
   version: 1;
   poses: Record<string, number>;
-  models: Record<string, { strategy: "box" | "none"; yawDegrees: number }>;
+  models: Record<
+    string,
+    { strategy: "box" | "none" | "trimesh" | "convex"; yawDegrees: number; variant?: string }
+  >;
 };
 
 function mesh(): Mesh {
@@ -173,14 +176,69 @@ async function verified(root: string, r: Resource) {
   return bytes;
 }
 
+// A static terrain keeps its concavities. Weld exact positions across normal,
+// UV and material splits so physics sees shared edges, including at ledges.
+function staticSurface(scene: Scene) {
+  const out = mesh();
+  const ids = new Map<string, number>();
+  scene.traverse((node) => {
+    const model = node.getMesh();
+    if (!model) return;
+    const matrix = new Matrix4().fromArray(node.getWorldMatrix());
+    const determinant = matrix.determinant();
+    assert(Number.isFinite(determinant) && determinant !== 0, "invalid collision transform");
+    for (const primitive of model.listPrimitives()) {
+      assert(
+        primitive.getMode() === 4 && !primitive.listTargets().length,
+        "expected static triangles",
+      );
+      const positions = primitive.getAttribute("POSITION");
+      assert(positions?.getType() === "VEC3", "missing collision positions");
+      const indices = primitive.getIndices();
+      const count = indices?.getCount() ?? positions.getCount();
+      assert(count > 0 && count % 3 === 0, "incomplete triangles");
+      const corner = (offset: number) => {
+        const index = indices ? indices.getScalar(offset) : offset;
+        assert(
+          Number.isInteger(index) && index >= 0 && index < positions.getCount(),
+          "bad triangle index",
+        );
+        const xyz = vector(positions.getElement(index, [0, 0, 0] as Point))
+          .applyMatrix4(matrix)
+          .toArray();
+        assert(xyz.every(Number.isFinite));
+        const key = xyz.join(",");
+        if (!ids.has(key)) ids.set(key, out.vertices.push(xyz) - 1);
+        return ids.get(key)!;
+      };
+      for (let i = 0; i < count; i += 3) {
+        const a = corner(i),
+          b = corner(i + 1),
+          c = corner(i + 2);
+        const origin = vector(out.vertices[a]!);
+        const area = vector(out.vertices[b]!)
+          .sub(origin)
+          .cross(vector(out.vertices[c]!).sub(origin));
+        // A simplifier may leave three distinct collinear samples on a flat bed.
+        if (area.lengthSq() === 0) continue;
+        out.triangles.push(determinant < 0 ? [a, c, b] : [a, b, c]);
+      }
+    }
+  });
+  assert(out.triangles.length, "empty collision mesh");
+  return out;
+}
+
 export async function compileModels(root: string, entries: Entry[], rules: Recipe["models"]) {
-  const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
+  const io = new NodeIO().registerExtensions([KHRTextureBasisu, EXTMeshGPUInstancing]);
   const result: Record<
     string,
     { variant: string; bounds: { min: Point; max: Point }; yawDegrees: number; body: Mesh }
   > = {};
   for (const [key, rule] of Object.entries(rules)) {
-    const matches = entries.filter((a) => a.key === key);
+    const matches = entries.filter(
+      (a) => a.key === key && (rule.variant === undefined || a.variant === rule.variant),
+    );
     assert(matches.length === 1, "select exactly one variant for " + key);
     const a = matches[0]!;
     const bytes = await verified(root, a);
@@ -204,7 +262,11 @@ export async function compileModels(root: string, entries: Entry[], rules: Recip
     const min = vector(bounds.min),
       max = vector(bounds.max),
       size = max.clone().sub(min);
-    assert(Math.min(...size.toArray()) > 0 && Number.isFinite(rule.yawDegrees));
+    const dimensions = size.toArray();
+    assert(dimensions.every(Number.isFinite) && Number.isFinite(rule.yawDegrees));
+    assert(
+      dimensions.filter((length) => length > 0).length >= (rule.strategy === "trimesh" ? 2 : 3),
+    );
     const body = mesh();
     if (rule.strategy === "box") {
       appendModule(
@@ -217,6 +279,17 @@ export async function compileModels(root: string, entries: Entry[], rules: Recip
         },
         { translation: [0, 0, 0], yawDegrees: 0 },
       );
+    } else if (rule.strategy === "trimesh" || rule.strategy === "convex") {
+      assert(
+        !doc
+          .getRoot()
+          .listExtensionsUsed()
+          .some((ext) => ext.extensionName === "EXT_mesh_gpu_instancing"),
+        "realize instances before collision",
+      );
+      const surface = staticSurface(scenes[0]!);
+      if (rule.strategy === "convex") hull(body, surface.vertices.map(vector), new Matrix4());
+      else Object.assign(body, surface);
     } else assert.equal(rule.strategy, "none");
     result[key] = { variant: a.variant, bounds, yawDegrees: rule.yawDegrees, body };
   }
