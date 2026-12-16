@@ -3,6 +3,7 @@
 // least halve, far switch distances, trunk collision, the wind's hierarchy on every vertex (_WIND) and both atlases' normal
 // maps on exported tangents (#1023). The build skips unless ASSET_TOOLING_BLENDER names a Blender; it needs the
 // hydrated Quaternius bark and its normal map (suite.json).
+import { barkFacesOut } from "../../../scripts/verify-tree-winding.js";
 import { barkIslands } from "../../wood-connectivity.js";
 import test from "node:test";
 import { NodeIO } from "@gltf-transform/core";
@@ -110,6 +111,16 @@ test("bark connectivity crosses UV seams and rejects point contacts", () => {
   assert.equal(barkIslands(points, [0, 1, 2, 4, 6, 5]), 2);
 });
 
+test("bark winding rejects inside-out faces even when their shading normals agree", () => {
+  const panel = [1, 0, 0, 1, 1, 0, 1, 0, 1];
+  assert.ok(barkFacesOut(panel, [0, 1, 2]));
+  assert.ok(!barkFacesOut(panel, [0, 2, 1]));
+  // The smaller triangle shares a UV seam. Flipping only it keeps positive total flux.
+  const seam = [...panel, 1, 1, 0, 1, 0, 1, 1, 0.6, 0.6];
+  assert.ok(barkFacesOut(seam, [0, 1, 2, 4, 3, 5]));
+  assert.ok(!barkFacesOut(seam, [0, 1, 2, 3, 4, 5]));
+});
+
 const blender = process.env.ASSET_TOOLING_BLENDER;
 test("coarse wood UVs stay on the bark chart for each face", { skip: !blender }, () => {
   const check = spawnSync(blender!, ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1",
@@ -203,6 +214,7 @@ test("the recipe builds a verified kit on two atlases within its limits", {
             .filter(part => part.getMaterial()?.getName() === "Greyhaven_Trees_Bark");
           assert.equal(bark.length, 1);
           const position = bark[0]!.getAttribute("POSITION")!;
+          assert.ok(barkFacesOut(position.getArray()!, bark[0]!.getIndices()!.getArray()!), `${stem} ${variant} has inside-out bark`);
           const points = Array.from({ length: position.getCount() }, (_, i) => position.getElement(i, []).join(","));
           const foot = new Set(points.filter(point => Number(point.split(",")[1]) < -.29));
           assert.ok(foot.size >= 8, `${stem} ${variant} lost its stem cross-section`);

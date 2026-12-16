@@ -21,7 +21,9 @@ and declares both the wheel and the [shared Blender adapter](../adapters/blender
 as hashed inputs of each leafy level. Missing or changed dependencies fail the build.
 MTree meshes a single growth model twice. BasicMesher supplies the centre lines
 for wind, foliage placement and collision. ManifoldMesher builds continuous
-forks with 16 radial samples and four smoothing iterations. Blender collapses
+forks with 16 radial samples and four smoothing iterations. The shared MTree adapter
+reverses the inward quads and their UV loops together before simplification.
+Check exported bark winding separately from foliage shading normals. Blender collapses
 the joined surface for LOD0 and LOD1 and protects the stem boundary.
 Both levels extend that boundary down into the soil with the same seeded
 `root_flare` profile as [deadwood stumps](greyhaven-deadwood.md). Use that
@@ -365,3 +367,19 @@ The suite `test/blender/tree-components` checks all of this on the sapling, incl
 From the repository root, run `python3 scripts/tree-population.py oak --seed 0 --count 32 --years 16` with NumPy and Bun installed. Choose `beech` for the other simulated species and omit `--years` for the manifest's mature stage. Seeds here feed the growth model directly. The command gets the effective growth parameters through the same recipe parameter listing as the workbench. Its JSON includes each seed, the parameters, NumPy version, elapsed seconds, and minimum, median and maximum dimensions and branch counts. Dimensions describe the raw skeleton before the kit fits it to the artist's target height.
 
 The verifier checks chronological parentage, connected segment endpoints and measured lengths. For the pipe-model check it walks from each leafy segment to the root and counts the pipes each ancestor must carry. Retained wood after shedding makes this a lower bound. The report measures variation within a species. Biological calibration against field measurements and review of the final silhouette at the game camera are separate evaluations. The growth model follows [Palubicki et al.](https://algorithmicbotany.org/papers/selforg.sig2009.html).
+
+### Check exported trunks
+
+Run from Asset Tooling against a bundle or installed kit. Supply the opaque
+bark material and indexed, Y-up geometry levels, excluding impostors.
+
+```bash
+kits=../worldgen/apps/web-three/public/kits
+bun scripts/verify-tree-winding.ts Greyhaven_Trees_Bark "$kits"/greyhaven-trees/scenes/*/{default,lod1,lod2}.gltf
+bun scripts/verify-tree-winding.ts Greyhaven_Pines_Bark "$kits"/greyhaven-pines/scenes/*.{pine-*,scots-*,silver-*,spruce*}/{default,lod1,lod2}.gltf
+```
+
+The check detects an inverted trunk even if its vertex normals point inward
+too. It also checks the direction of each two-face edge across UV seams.
+Small local folds or a disconnected reversed twig
+inside a larger mesh still need inspection.

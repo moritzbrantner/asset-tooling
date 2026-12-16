@@ -1367,9 +1367,7 @@ def mtree_skeleton(spec, inputs):
         raise ValueError("MTree produced no usable crown")
     return nodes, radii, CrownShape(tips), {
         "blades": blades,
-        "verts": numpy.asarray(surface.get_vertices()).reshape(-1, 3).copy(),
-        "faces": numpy.asarray(surface.get_polygons()).reshape(-1, 4).copy(),
-        "uv": numpy.asarray(surface.get_uvs()).reshape(-1, 2)[numpy.asarray(surface.get_uv_loops()).ravel()],
+        **surface,
     }
 
 
