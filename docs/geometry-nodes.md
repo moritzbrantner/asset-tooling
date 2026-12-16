@@ -332,3 +332,35 @@ bun scripts/geometry-nodes.ts run .asset-tooling/table/request.json --out .asset
 ### Street groups
 
 [Street Path and Street Sweep](../adapters/blender/geometry_nodes/streets.py) are native, editable Geometry Nodes groups. The path is a quadratic Bézier with a signed midpoint offset. Sweep takes a level, untilted curve with unit radius and builds a 0.12 m road bed and two raised sidewalks. The total width is Road Width plus twice Sidewalk. Keep the centre line's radius of curvature larger than half that width. The groups do not resolve intersections, terrain grades or overlapping segments.
+
+## Application LODs
+
+Use [studio-lods.ts](../scripts/studio-lods.ts) on a baked Studio Geometry run or a self-contained static triangle GLB in metres. Use the same Blender setup as the geometry producer. An absolute `ASSET_TOOLING_GENERATION_CACHE_DIR` lets later builds reuse verified Blender operations. Choose a new destination on each run.
+
+```sh
+bun scripts/studio-lods.ts /path/to/geometry-run /tmp/scene-kit
+bun scripts/studio-lods.ts /path/to/shrub.glb /tmp/shrub-kit foliage
+bun scripts/studio-lods.ts /tmp/scene-kit /tmp/compact --fixed 2
+```
+
+Open the output directory with Worldgen's native `--studio` option. The adaptive kit has a manifest, a `studio.json` descriptor with the profile and [LOD chain](levels-of-detail.md) per piece, and the meshes. For textured inputs, the kit stores glTF with content-addressed shared buffers and images so render-engine can resolve texture URIs. Other meshes remain GLBs. Copy the entire directory. Fixed packages include one mesh per key and only its resources. Level 0 is full resolution, level 3 is the coarsest, and short chains stop at their last available level. Fixed packages skip transitions and can reduce startup and memory costs.
+
+### Picking a strategy
+
+The optional final argument sets one profile for an input. For mixed runs, omit it and let the producer select per output.
+
+| Profile | Applicable input | Reduction |
+| --- | --- | --- |
+| `solid` | Default for opaque meshes, including buildings, streets, furniture and rocks | Blender Decimate with measured triangle feedback. When welding prevents a requested budget, meshoptimizer simplifies within material boundaries. |
+| `terrain` | Open landforms, automatically selected for the Infinigen landscape groups | meshoptimizer with border locking. Verify shared edges separately before using a patch in tiled terrain. |
+| `foliage` | Masked materials, Infinigen plants and flowers | Keep more faces and switch later to protect thin geometry. |
+| `blade-canopy` | MTree's eight-corner leaf blades with a Leaves material | Simplify wood and use one triangle per blade at distance. Sample and enlarge surviving blades on dense canopies. |
+| Automatic woodland bush | A Leaves_Core and Leaves_Bush material pair, including suffixed names | Use the existing Woodland Bushes recipe to thin and grow cards around the retained core, then fit two coloured hulls. |
+
+For a new generator, reuse the existing profile through the CLI or add its group mapping in `sources`. For a genuinely different representation, add a profile and a reduction step in `buildPiece`. Keep source verification, packaging, measurement and selection shared. Do not select by the model's filename. Inspect the result in the consumer at close range and at the switches. A silhouette pass alone can miss collapsed interiors or wrong materials.
+
+### Limits and verification
+
+For Studio inputs the source digest and length must match. The [kit policy](levels-of-detail.md) checks actual triangles, tier switches and rendered coverage before the destination is renamed. A budget or silhouette error identifies the piece and level. Inspect its topology and choose a suitable strategy. Very small meshes can be irreducible. Rigged meshes, clips, morphs and unrealized GPU instances need other workflows. The command does not create collision, streaming, material bakes or gameplay data.
+
+Run the real integration checks with `STUDIO_HAMLET=/path/to/hamlet STUDIO_BUSH=/path/to/hawthorn-1/bush.glb bun test test/blender/recipes/studio-lods.test.ts`. Use the hamlet workflow in ProcGen Studio and the source GLB produced by [build-woodland-bushes.ts](../scripts/build-woodland-bushes.ts). The checks cover replay, source identity, material slots, bush core and leaf cards, fixed packing and corrupt inputs.
