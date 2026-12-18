@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
 
 
 def check_rig(script, spec, rig):
@@ -19,10 +20,10 @@ def check_rig(script, spec, rig):
     (graph,) = data.node_groups
     (menu,) = (n for n in graph.nodes if n.type == "MENU_SWITCH")
     names = {name for name, _ in recipe["modules"]()}
-    assert len(names) == 14 and names == {item.name for item in menu.enum_items}
+    assert len(names) == 15 and names == {item.name for item in menu.enum_items}
     for name in names:
         assert menu.inputs[name].links[0].from_node == graph.nodes[name]
-    cottage, hall = doc["plans"].values()
+    cottage, hall = doc["plans"]["Cottage"], doc["plans"]["Guildhall"]
     dimensions = recipe["dimensions"]
     assert dimensions(cottage) == (2, 3)
     assert dimensions(hall) == (3, 4)
@@ -40,12 +41,96 @@ def check_rig(script, spec, rig):
             continue
         raise AssertionError(invalid)
 
+    layout = recipe["layout"]
+    wayside = doc["plans"]["Wayside"]
+    tower = doc["plans"]["Gatehouse"]
+    cloister = doc["plans"]["Cloister"]
+    assert [(b.x, b.y) for b in layout(wayside)] == [(0, 0), (5, 1)]
+    assert [(b.x, b.y) for b in layout(tower)] == [(0, 0), (5, 0), (-4, 0)]
+    assert [(b.x, b.y) for b in layout(cloister)] == [(0, 0), (6, -5), (6, 5)]
+    # Rotate a joint onto both gable ends and check the outside-in order.
+    wing = wayside["wings"][0]
+    for side, expected in (("front", (-1, -7)), ("back", (1, 7))):
+        floor, upper = wayside["levels"]
+        candidate = dict(
+            wayside,
+            levels=[dict(floor, **{side: "D.A"}), dict(upper, **{side: "..A"})],
+            wings=[dict(wing, side=side, start=0)],
+        )
+        last = layout(candidate)[1]
+        assert (last.x, last.y) == expected
+    for invalid in (
+        dict(wayside, wings=[wing, wing]),
+        dict(wayside, wings=[dict(wing, start=3)]),
+        dict(wayside, wings=[dict(wing, front="A")]),
+        dict(wayside, dormers={"right": [1, 2]}),
+        dict(tower, dormers={"left": [1]}),
+        dict(wayside, roof="spire"),
+        dict(wayside, levels=[dict(wayside["levels"][0], front="A.A"), wayside["levels"][1]]),
+        dict(wayside, levels=[wayside["levels"][0], dict(wayside["levels"][1], right="C.A.C")]),
+    ):
+        try:
+            layout(invalid)
+        except ValueError:
+            continue
+        raise AssertionError(invalid)
+
+
+def check_joints(scene, joints):
+    bpy.context.window.scene = scene
+    dg = bpy.context.evaluated_depsgraph_get()
+    for x, y, wall_y in joints:
+        # Ray crosses the shared wall, then repeat against the adjacent solid bay.
+        for offset in (-0.35, 0, 0.35):
+            for centre, blocked in ((y, False), (wall_y, True)):
+                hit = scene.ray_cast(dg, (x - 0.7, centre + offset, 1.5), (1, 0, 0), distance=1.4)[0]
+                assert hit == blocked, (scene.name, x, centre, offset)
+    for i, (x, y, wall_y) in enumerate(joints, 1):
+        cover = scene.collection.children[scene.name + " · Roof"].children[f"{scene.name} wing {i} · Cover"]
+        (roof,) = [o for o in cover.objects if o.name.startswith("Roof_RoundTiles")]
+        verts = [roof.matrix_world @ v.co for v in roof.data.vertices]
+        peak = max(v.z for v in verts)
+        ridge = [v for v in verts if v.z > peak - 0.15]
+        assert max(v.x for v in ridge) - min(v.x for v in ridge) > 3
+        assert all(abs(v.y - (y + wall_y) / 2) < 0.3 for v in ridge)
+        assert abs(min(abs(v.x) for v in verts) - abs(x) + 0.04) < 0.01
+        assert peak < 5.4
+
 
 def check_built():
     parts = [o for o in bpy.data.objects if o.asset_data]
-    assert len(parts) == 27, len(parts)
+    assert len(parts) == 33, len(parts)
     assert all(o.preview and o.preview.image_size[0] and not o.location.length for o in parts)
     assert all(i.packed_file for i in bpy.data.images if i.filepath)
+    check_joints(bpy.data.scenes["Wayside"], [(3, 0, 2)])
+    check_joints(bpy.data.scenes["Gatehouse"], [(2, -1, 1), (-2, -1, 1)])
+    check_joints(bpy.data.scenes["Cloister"], [(3, -4, -6), (3, 4, 6)])
+    for name, tint, dormers in (
+        ("Cloister", "Verdigris", 3),
+        ("Gatehouse", "Blue", 0),
+        ("Wayside", "Clay", 3),
+    ):
+        house = bpy.data.scenes[name]
+        bpy.context.window.scene = house
+        roofs = house.collection.children[name + " · Roof"]
+        assert sum(o.name.startswith("Roof_Dormer") for o in roofs.all_objects) == dormers
+        for obj in roofs.all_objects:
+            if obj.name.startswith(("Roof_Dormer", "Roof_Tower", "Roof_RoundTiles")):
+                assert any(
+                    slot.material.name.startswith(
+                        "MI_RoundTiles" if tint == "Clay" else "Village tiles · " + tint
+                    )
+                    for slot in obj.material_slots
+                )
+            if obj.name.startswith("Roof_Front") and obj.location.y > 0 and abs(obj.location.x) < 0.1:
+                assert (obj.matrix_world.to_3x3() @ Vector((0, -1, 0))).y > 0.99
+    arcade = bpy.data.scenes["Cloister"]
+    bpy.context.window.scene = arcade
+    for x in (4, 6, 8):
+        for y in (-3, 3):
+            assert not arcade.ray_cast(
+                bpy.context.evaluated_depsgraph_get(), (x, y - 0.5, 1.5), (0, 1, 0), distance=1
+            )[0]
     for name, count, entry in (("Cottage", 10, 1), ("Guildhall", 28, 2)):
         scene = bpy.data.scenes[name]
         bpy.context.window.scene = scene

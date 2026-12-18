@@ -1,13 +1,150 @@
 {
   "version": 1,
-  "rig": "0c398d071559738c5e88f9c1c76418ae1888cbe2f0e4a827c11afc238d03d913",
+  "rig": "ae4b9c5ebdb4b91757d072b86bdbd02239caa7b2e897b5b9e9e152035b866ea1",
   "plans": {
+    "Cloister": {
+      "levels": [
+        {
+          "finish": "Stone",
+          "front": "APA",
+          "right": ".D.O.D.",
+          "back": "A.A",
+          "left": "A...A.A"
+        },
+        {
+          "finish": "Lime",
+          "front": "C.C",
+          "right": "..A.A..",
+          "back": "C.C",
+          "left": "C.X.C.C"
+        }
+      ],
+      "dormers": {
+        "right": [
+          1,
+          3,
+          5
+        ]
+      },
+      "wings": [
+        {
+          "side": "right",
+          "start": 0,
+          "finish": "Stone",
+          "front": "OO",
+          "right": "OOO",
+          "left": "A.A"
+        },
+        {
+          "side": "right",
+          "start": 5,
+          "finish": "Lime",
+          "front": "CS",
+          "right": "A.C",
+          "left": "OOO"
+        }
+      ],
+      "tiles": "Verdigris"
+    },
+    "Gatehouse": {
+      "roof": "spire",
+      "levels": [
+        {
+          "finish": "Stone",
+          "front": "PA",
+          "right": "D.",
+          "back": "PA",
+          "left": ".D"
+        },
+        {
+          "finish": "Lime",
+          "front": "CC",
+          "right": "..",
+          "back": "AA",
+          "left": ".."
+        }
+      ],
+      "wings": [
+        {
+          "side": "right",
+          "start": 0,
+          "finish": "Stone",
+          "front": "AA",
+          "right": "C.A",
+          "left": "A.A"
+        },
+        {
+          "side": "left",
+          "start": 0,
+          "finish": "Lime",
+          "front": "AC",
+          "right": "S.",
+          "left": "CA"
+        }
+      ],
+      "tiles": "Blue"
+    },
+    "Wayside": {
+      "levels": [
+        {
+          "finish": "Stone",
+          "front": "APA",
+          "right": "A.D..",
+          "back": "A.A",
+          "left": "A...A"
+        },
+        {
+          "finish": "Lime",
+          "front": "S.S",
+          "right": "C...C",
+          "back": "C.C",
+          "left": "A.X.A"
+        }
+      ],
+      "dormers": {
+        "right": [
+          1,
+          3
+        ],
+        "left": [
+          2
+        ]
+      },
+      "wings": [
+        {
+          "side": "right",
+          "start": 2,
+          "finish": "Lime",
+          "front": "AC",
+          "right": ".C",
+          "left": "A."
+        }
+      ]
+    },
     "Cottage": [
-      {"finish":"Lime", "front":"DA", "right":"C.S", "back":"A.", "left":".C."}
+      {
+        "finish": "Lime",
+        "front": "DA",
+        "right": "C.S",
+        "back": "A.",
+        "left": ".C."
+      }
     ],
     "Guildhall": [
-      {"finish":"Stone", "front":"APA", "right":"A.S.", "back":"A..", "left":"A..A"},
-      {"finish":"Lime", "front":"S.S", "right":"C.CC", "back":"C.C", "left":"C.C."}
+      {
+        "finish": "Stone",
+        "front": "APA",
+        "right": "A.S.",
+        "back": "A..",
+        "left": "A..A"
+      },
+      {
+        "finish": "Lime",
+        "front": "S.S",
+        "right": "C.CC",
+        "back": "C.C",
+        "left": "C.C."
+      }
     ]
   }
 }
