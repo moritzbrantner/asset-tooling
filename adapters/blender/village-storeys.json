@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "rig": "ae4b9c5ebdb4b91757d072b86bdbd02239caa7b2e897b5b9e9e152035b866ea1",
+  "plans": {
+    "Weavers": {
+      "footprint": [[-4,-5],[4,-5],[4,5],[-4,5]],
+      "entry": 0, "storeys": 2, "rooms": 2, "finish": "Lime", "pitch": 37
+    },
+    "Watch": {
+      "footprint": [[-6.5,-4],[6.5,-4],[6.5,4],[-6.5,4]],
+      "entry": 1, "storeys": 3, "rooms": 3, "height": 3.25, "stairs": "right",
+      "finish": "Stone", "tiles": "Blue", "pitch": 40
+    }
+  }
+}

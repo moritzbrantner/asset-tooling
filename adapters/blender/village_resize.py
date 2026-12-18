@@ -3,7 +3,7 @@
 bl_info = {
     "name": "Village Resize",
     "author": "Asset Tooling",
-    "version": (1, 3, 0),
+    "version": (1, 4, 0),
     "blender": (5, 3, 0),
     "location": "View3D > Sidebar > Village",
     "category": "Object",
@@ -113,7 +113,7 @@ def handles(plan, origin):
                     (
                         2 * e.x + dx * e.length,
                         2 * e.y + dy * e.length,
-                        plan.get("height", 3 * len(block.levels)),
+                        plan.get("height", 3 * len(block.levels)) * plan.get("storeys", 1),
                     )
                 )
                 yield i, k, point + axis * 0.45, axis
@@ -410,10 +410,15 @@ class Drag:
         self.scene["village_count"] = len(self.preview)
         selected = self.active.get("village_row") if self.active else None
         shell = self.active.get("village_asset") if self.active else None
+        floor = self.active.get("village_storey") if self.active else None
         remove(self.original)
         for obj in self.preview:
             obj.select_set(False)
-            if "footprint" in self.plan and obj.get("village_asset") == shell:
+            if (
+                "footprint" in self.plan
+                and obj.get("village_asset") == shell
+                and obj.get("village_storey") == floor
+            ):
                 self.scene.view_layers[0].objects.active = obj
                 obj.select_set(True)
             if "village_row" in obj:
@@ -572,7 +577,10 @@ class VILLAGE_OT_from_face(bpy.types.Operator):
             ("FREE", "Top-down · metres", "Generate a continuous shell"),
         ],
     )
-    height: bpy.props.FloatProperty(name="Eave height", default=3, min=2.7, max=4.5, unit="LENGTH")
+    storeys: bpy.props.IntProperty(name="Storeys", min=1, max=4, default=1)
+    rooms: bpy.props.IntProperty(name="Rooms per floor", min=1, max=4, default=1)
+    stairs: bpy.props.EnumProperty(name="Stair side", items=[("left", "Left", ""), ("right", "Right", "")])
+    height: bpy.props.FloatProperty(name="Floor height", default=3, min=2.7, max=4.5, unit="LENGTH")
     spacing: bpy.props.FloatProperty(name="Window spacing", default=2.4, min=1.8, max=5, unit="LENGTH")
     finish: bpy.props.EnumProperty(name="Walls", items=[(k, k, "") for k in village.FINISHES])
     tiles: bpy.props.EnumProperty(name="Tiles", items=[(k, k, "") for k in village.TILES])
@@ -591,6 +599,12 @@ class VILLAGE_OT_from_face(bpy.types.Operator):
     def draw(self, context):
         self.layout.prop(self, "mode")
         if self.mode == "FREE":
+            self.layout.prop(self, "storeys")
+            self.layout.prop(self, "rooms")
+            if self.storeys > 1 or self.rooms > 1:
+                self.layout.label(text="Rectangular plans only")
+            if self.storeys > 1:
+                self.layout.prop(self, "stairs")
             self.layout.prop(self, "height")
             self.layout.prop(self, "spacing")
         else:
@@ -607,7 +621,18 @@ class VILLAGE_OT_from_face(bpy.types.Operator):
                 context.object, self.finish, self.tiles, self.pitch, metric=self.mode == "FREE"
             )
             if self.mode == "FREE":
-                plan.update(height=self.height, spacing=self.spacing)
+                plan.update(
+                    height=self.height,
+                    spacing=self.spacing,
+                    storeys=self.storeys,
+                    rooms=self.rooms,
+                    stairs=self.stairs,
+                )
+                if self.storeys > 1 and len(plan["footprint"]) == 4:
+                    try:
+                        village.layout(plan)
+                    except ValueError:
+                        plan["entry"] = (plan["entry"] + 1) % 4
             blocks = village.layout(plan)
             village.outline.roof_shape(blocks[0].edges, self.pitch, village.outline.packaged_solver())
         except (ValueError, FileNotFoundError) as exc:
@@ -657,6 +682,31 @@ class VILLAGE_OT_offset(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class VILLAGE_OT_cutaway(bpy.types.Operator):
+    bl_idname = "village.cutaway"
+    bl_label = "Inspect floor"
+    bl_description = "Show the building up to this floor, or restore its roof"
+    bl_options = {"UNDO"}  # noqa: RUF012
+
+    floor: bpy.props.IntProperty(min=0)
+
+    @classmethod
+    def poll(cls, context):
+        return "footprint" in json.loads(context.scene.get("village_plan", "{}"))
+
+    def execute(self, context):
+        scene = context.scene
+        name = scene["village_name"]
+        count = json.loads(scene["village_plan"]).get("storeys", 1)
+        if self.floor > count:
+            return {"CANCELLED"}
+        groups = scene.collection.children
+        groups[name + " · Roof"].hide_viewport = bool(self.floor)
+        for i in range(2, count + 1):
+            groups[f"{name} · Floor {i}"].hide_viewport = bool(self.floor and i > self.floor)
+        return {"FINISHED"}
+
+
 class VILLAGE_PT_resize(bpy.types.Panel):
     bl_label = "Resize house"
     bl_space_type = "VIEW_3D"
@@ -677,6 +727,10 @@ class VILLAGE_PT_resize(bpy.types.Panel):
             if block.roof == "envelope":
                 self.layout.label(text=f"Top-down · {2 * block.w:.3f} × {2 * block.d:.3f} m")
                 self.layout.label(text="Free resize · Esc cancels")
+                row = self.layout.row(align=True)
+                row.operator("village.cutaway", text="Roof").floor = 0
+                for level in range(1, block.levels[0].get("storeys", 1) + 1):
+                    row.operator("village.cutaway", text=str(level)).floor = level
                 column = self.layout.column(align=True)
                 column.enabled = context.mode == "OBJECT"
                 column.label(text="Move a wall by distance")
@@ -690,7 +744,14 @@ class VILLAGE_PT_resize(bpy.types.Panel):
         self.layout.label(text="Release snaps to 2 m · Esc cancels")
 
 
-CLASSES = (VILLAGE_OT_offset, VILLAGE_OT_from_face, VILLAGE_OT_resize, VILLAGE_GGT_edges, VILLAGE_PT_resize)
+CLASSES = (
+    VILLAGE_OT_cutaway,
+    VILLAGE_OT_offset,
+    VILLAGE_OT_from_face,
+    VILLAGE_OT_resize,
+    VILLAGE_GGT_edges,
+    VILLAGE_PT_resize,
+)
 
 
 def register():

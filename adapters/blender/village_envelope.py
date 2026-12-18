@@ -8,13 +8,27 @@ import bpy
 import numpy as np
 
 if __package__:
+    from . import floorplan, village_interior
     from . import village_outline as outline
 else:
+    import floorplan
+    import village_interior
     import village_outline as outline
 
 
 def validate(plan):
-    if set(plan) - {"footprint", "entry", "height", "spacing", "finish", "tiles", "pitch"}:
+    if set(plan) - {
+        "storeys",
+        "rooms",
+        "stairs",
+        "footprint",
+        "entry",
+        "height",
+        "spacing",
+        "finish",
+        "tiles",
+        "pitch",
+    }:
         raise ValueError("Top-down plans use a footprint and facade settings")
     points = plan["footprint"]
     if (
@@ -53,6 +67,7 @@ def validate(plan):
                 raise ValueError("Leave 1.25 m between non-adjacent walls")
     if not 0 < outline.area(points) <= 1024 or sum(e.length for e in edges) > 128:
         raise ValueError("Use a counterclockwise loop up to 1024 square metres and 256 m perimeter")
+    floorplan.house(plan, edges)
     return tuple(edges)
 
 
@@ -147,7 +162,7 @@ class Surface:
         return obj
 
 
-def build(group, block, assets):
+def build(group, block, assets, level=0):
     spec = block.levels[0]
     height = spec.get("height", 3)
     finish = spec.get("finish", "Lime")
@@ -162,9 +177,11 @@ def build(group, block, assets):
         material("Floor_Brick", "MI_Brick"),
     ]
     shell, detail, deck = Surface(), Surface(), Surface()
+    layout = floorplan.house(spec, block.edges)
     points = spec["footprint"]
-    deck.face(3, *[(x, y, 0) for x, y in points])
-    deck.face(3, *[(x, y, -0.15) for x, y in reversed(points)])
+    if not level:
+        deck.face(3, *[(x, y, 0) for x, y in points])
+        deck.face(3, *[(x, y, -0.15) for x, y in reversed(points)])
     for i, e in enumerate(block.edges):
         length = 2 * e.length
         dx, dy = outline.DIRECTIONS[e.turn]
@@ -172,8 +189,22 @@ def build(group, block, assets):
         def point(u, z, inset=0, dx=dx, dy=dy, e=e):
             return 2 * e.x + dx * u - dy * inset, 2 * e.y + dy * u + dx * inset, z
 
-        deck.face(3, point(0, 0), point(length, 0), point(length, -0.15), point(0, -0.15))
-        cuts = list(openings(length, i == spec.get("entry", 0), spec.get("spacing", 2.4)))
+        if not level:
+            deck.face(3, point(0, 0), point(length, 0), point(length, -0.15), point(0, -0.15))
+        side = (i - spec.get("entry", 0)) % len(block.edges)
+        entrance = side == 0 and not level
+        spacing = spec.get("spacing", 2.4)
+        cuts = list(openings(length, entrance, spacing))
+        if layout and side in (1, 3):
+            cuts = []
+            stair_side = 3 if spec.get("stairs", "left") == "left" else 1
+            if not layout.flights or side != stair_side:
+                walls = (0, *layout.divisions, length)
+                for start, end in itertools.pairwise(walls):
+                    cuts.extend(
+                        (start + c, w, low, high)
+                        for c, w, low, high in openings(end - start, False, spacing)
+                    )
         xs = sorted([0, length] + [c + s * w / 2 for c, w, _, _ in cuts for s in (-1, 1)])
         zs = [0, 0.84, 2.17, 2.32, height]
 
@@ -227,7 +258,7 @@ def build(group, block, assets):
 
         trim(-0.08, length + 0.08, height - 0.25, height - 0.06, 0.105)
         trim(-0.09, 0.09, 0, height - 0.1, 0.1, 0.0)
-        if i == spec.get("entry", 0):
+        if entrance:
             trim(0, length / 2 - 0.73, 0, 0.32, 0.06, 0, 3)
             trim(length / 2 + 0.73, length, 0, 0.32, 0.06, 0, 3)
         else:
@@ -242,6 +273,15 @@ def build(group, block, assets):
                 trim(a, b, low, high, -0.12, -0.14, 2)
                 trim(c - 0.027, c + 0.027, low, high, 0.02, -0.125)
                 trim(a, b, high - 0.4 - 0.026, high - 0.4 + 0.026, 0.03, -0.12)
+    if layout:
+        inside = Surface()
+        village_interior.build(deck, inside, layout, spec, level)
+        if inside.faces:
+            inside.mesh(group, "Interior", materials)
     shell.mesh(group, "Shell", materials)
     deck.mesh(group, "Slab", materials)
     detail.mesh(group, "Joinery", materials)
+
+    for obj in group.objects:
+        obj.location.z = level * height
+        obj["village_storey"] = level
