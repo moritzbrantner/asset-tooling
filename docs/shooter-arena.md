@@ -246,7 +246,19 @@ To add a flank, keep the common courts and gallery in `combat`, connect both end
 
 ### Pickups and refills
 
-- In **Pickups**, the purple plate above the objective marks the rail capacitor. It boosts an equipped rail gun. Green plates on both outside flanks grant thrusters. The plate and floating cube preview Shooter's client graphics. Only `modulePads` enters the simulation, with the game's pickup keys and centre coordinates. A standalone weapon drop would need a new Shooter rule.
+- In **Pickups**, the purple plate above the objective marks the rail capacitor. It boosts an equipped rail gun. Green plates on both outside flanks grant thrusters. The floating models use the same Blender meshes as the game export. Only `modulePads` enters the simulation, with the game's pickup keys and centre coordinates. A standalone weapon drop would need a new Shooter rule.
 - Both halves have an ammo dispenser on the centre approach and energy and fuel stations on opposite flanks. Swapping ends turns the layout 180°. Each station has a kit placement with separate body and indicator meshes plus a `stations` entry with its resource key, base and service point. Approach the front from the crossing, 1.75 m from the base. The kit supplies physical proxies. Shooter controls stock, reach, activation and the carried module.
 - The same checker installs these records on a temporary Shooter arena, checks the carried module after the bridge and outside routes, and drives to each service point. It drains the matching store and holds refill for one ammunition interval, checking both the serving station and the gain. Reverse an ammo dispenser in the placement manifest or lower the capacitor to ground level to see the checker reject it.
-- Adding a resource requires a supported Shooter key and a matching placement or pad preview. Keep the service or pickup point on the connected path graph and test it with the real simulation. No map is installed by this workflow. The game client still draws its own station markers until a map adopts the kit scenery.
+- Adding a resource requires a supported Shooter key and a matching placement or pad preview. Keep the service or pickup point on the connected path graph and test it with the real simulation. The gallery only writes preview files. Shooter imports reviewed manifests and hides the generic station markers wherever the matching kit models are present.
+
+### Export the pickup models
+
+Run from Asset Tooling with a sibling Shooter checkout. Both named objects share the origin. Shooter chooses one by its pad key and places it above the plate.
+
+```sh
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 \
+  -P adapters/blender/arena_pickups.py -- ../shooter/crates/shooter-client/assets/pickups.glb
+BLENDER_TESTS=1 bun test ./test/blender/village
+```
+
+For another collectible, define the silhouette in `arena_pickups.mesh`, add its key to the export loop and the simulation, and check its clearance and active material in the gallery and client. Keep the Blender origin, metre scale and Y-up export. The client tints the illuminated surfaces to match the pad. The GLB contains no gameplay state.
