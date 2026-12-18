@@ -8,6 +8,195 @@ use shooter_sim::{
 fn xyz(v: &Value) -> [i32; 3] {
     serde_json::from_value(v.clone()).unwrap()
 }
+type Point = [i32; 3];
+
+fn visible(world: &shooter_sim::physics::World, from: Point, to: Point) -> bool {
+    let mut origin = from.map(|n| n as f32);
+    origin[1] += 165.;
+    let delta = std::array::from_fn(|i| (to[i] - from[i]) as f32);
+    world.cast_ray(origin, delta, |_| true).is_none()
+}
+
+fn check_combat(doc: &Value, world: &shooter_sim::physics::World) {
+    use std::collections::{BTreeMap, BTreeSet};
+    let teams: [[Point; 2]; 2] = serde_json::from_value(doc["spawns"].clone()).unwrap();
+    let objective = xyz(&doc["objective"]);
+    assert_eq!(objective, [0, 0, 0]);
+    let mut graph = BTreeMap::<Point, BTreeSet<Point>>::new();
+    for route in doc["routes"].as_array().unwrap() {
+        for edge in route.as_array().unwrap().windows(2) {
+            let (a, b) = (xyz(&edge[0]), xyz(&edge[1]));
+            graph.entry(a).or_default().insert(b);
+            graph.entry(b).or_default().insert(a);
+        }
+    }
+    let reachable = |start, avoid| {
+        let mut todo = vec![start];
+        let mut seen = BTreeSet::new();
+        while let Some(p) = todo.pop() {
+            if Some(p) != avoid && seen.insert(p) {
+                todo.extend(graph[&p].iter().copied());
+            }
+        }
+        seen
+    };
+    assert_eq!(
+        reachable(objective, None).len(),
+        graph.len(),
+        "disconnected route"
+    );
+    assert!(graph.keys().any(|p| p[1] == 300));
+    assert_eq!(teams.iter().flatten().collect::<BTreeSet<_>>().len(), 4);
+    for (i, team) in teams.iter().enumerate() {
+        for (j, &spawn) in team.iter().enumerate() {
+            assert!(
+                reachable(spawn, Some(team[1 - j])).contains(&objective),
+                "single exit"
+            );
+            for &target in teams[1 - i]
+                .iter()
+                .chain([&objective, &[0, 300, 800], &[0, 300, -800]])
+            {
+                assert!(
+                    !visible(world, spawn, target),
+                    "exposed spawn {spawn:?} to {target:?}"
+                );
+            }
+        }
+    }
+    let lines = doc["sightlines"].as_array().unwrap();
+    assert_eq!(lines.len(), 4);
+    for line in lines {
+        assert_eq!(
+            visible(world, xyz(&line[0]), xyz(&line[1])),
+            line[2].as_bool().unwrap(),
+            "sightline {line}"
+        );
+    }
+    let tiles: Vec<_> = doc["placements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["module"] == "arena.floor")
+        .map(|p| xyz(&p["at"]))
+        .collect();
+    let edge = doc["width"].as_i64().unwrap() as i32 * 50 + 600;
+    let expected: BTreeSet<_> = ((100 - edge)..edge)
+        .step_by(200)
+        .flat_map(|x| (-1900..2000).step_by(200).map(move |z| [x, 0, z]))
+        .collect();
+    assert_eq!(tiles.len(), expected.len(), "floor tile count");
+    assert!(
+        tiles.into_iter().collect::<BTreeSet<_>>() == expected,
+        "floor coverage"
+    );
+}
+
+// Exercise the actual default fighter, including acceleration, turning and settling.
+// Each run starts once and carries its velocity through all the waypoints.
+fn play_route(arena: &Arena, points: &[Point]) {
+    use shooter_sim::{
+        Session,
+        player::PLAYER_HALF_EXTENTS,
+        tour::{EAST, NORTH, SOUTH, WEST, run_legs, stand, walk},
+    };
+    let mut map = arena.clone();
+    let [x, y, z] = points[0];
+    map.spawn = Vec3i::new(x, y, z);
+    map.pads.clear();
+    map.posts.clear();
+    map.spawns.clear();
+    map.module_pads.clear();
+    map.waypoints.clear();
+    let mut session = Session::new(map).unwrap();
+    let mut sample = run_legs(&mut session, &[stand("settle", 15)])
+        .unwrap()
+        .pop()
+        .unwrap();
+    for pair in points.windows(2) {
+        let [x, y, z] = pair[1];
+        let (axis, yaw, sign) = if x > pair[0][0] {
+            (0, EAST, 1.)
+        } else if x < pair[0][0] {
+            (0, WEST, -1.)
+        } else if z > pair[0][2] {
+            (2, SOUTH, 1.)
+        } else {
+            (2, NORTH, -1.)
+        };
+        for _ in 0..400 {
+            if (pair[1][axis] as f32 - sample.center[axis]) * sign < 15. {
+                break;
+            }
+            sample = run_legs(&mut session, &[walk("move", yaw, 1)])
+                .unwrap()
+                .pop()
+                .unwrap();
+        }
+        sample = run_legs(&mut session, &[stand("settle", 16)])
+            .unwrap()
+            .pop()
+            .unwrap();
+        let [a, b, c] = sample.center;
+        assert!(
+            sample.grounded
+                && (b - (y + PLAYER_HALF_EXTENTS.y) as f32).abs() < 6.
+                && (a - x as f32).hypot(c - z as f32) < 55.,
+            "failed to reach {:?} at {:?}",
+            pair[1],
+            sample
+        );
+    }
+}
+
+fn play_combat(arena: &Arena, doc: &Value) {
+    let half = doc["width"].as_i64().unwrap() as i32 * 50;
+    let ramp = half - 100;
+    let mut flanks = 0;
+    for route in doc["routes"].as_array().unwrap() {
+        let path: Vec<_> = route.as_array().unwrap().iter().map(xyz).collect();
+        if path
+            .first()
+            .is_some_and(|p| p[0].abs() == half + 300 && p[2] == -800)
+            && path.last().is_some_and(|p| p[2] == 800)
+        {
+            play_route(arena, &path);
+            flanks += 1;
+        }
+    }
+    assert_eq!(
+        flanks,
+        match doc["layout"].as_str() {
+            Some("split") => 4,
+            Some("cargo") => 2,
+            _ => panic!("unknown layout"),
+        }
+    );
+    for s in [-1, 1] {
+        for exit in [-100, 100] {
+            play_route(
+                arena,
+                &[
+                    [exit, 0, 1800 * s],
+                    [exit * 5, 0, 1800 * s],
+                    [exit * 5, 0, 1200 * s],
+                    [0, 0, 1200 * s],
+                    [0, 0, 0],
+                ],
+            );
+        }
+        play_route(
+            arena,
+            &[
+                [-s * ramp, 0, s * 800],
+                [-s * ramp, 300, -s * 800],
+                [0, 300, -s * 800],
+                [0, 300, s * 800],
+            ],
+        );
+    }
+}
+
 fn main() {
     for path in std::env::args().skip(1) {
         let doc: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -34,7 +223,14 @@ fn main() {
         let world = arena.build_world(Vec3i::new(0, 0, 0)).unwrap();
         let mut samples = 0;
         let routes = doc["routes"].as_array().unwrap();
-        assert_eq!(routes.len(), 4);
+        match doc["schema"].as_u64() {
+            Some(1) => assert_eq!(routes.len(), 4),
+            Some(2) => {
+                check_combat(&doc, &world);
+                play_combat(&arena, &doc);
+            }
+            _ => panic!("unknown plan version"),
+        }
         for route in routes {
             let points: Vec<_> = route
                 .as_array()
