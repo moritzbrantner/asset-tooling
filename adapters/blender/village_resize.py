@@ -3,7 +3,7 @@
 bl_info = {
     "name": "Village Resize",
     "author": "Asset Tooling",
-    "version": (1, 2, 0),
+    "version": (1, 3, 0),
     "blender": (5, 3, 0),
     "location": "View3D > Sidebar > Village",
     "category": "Object",
@@ -109,7 +109,13 @@ def handles(plan, origin):
             for k, e in enumerate(block.edges):
                 dx, dy = village.outline.DIRECTIONS[e.turn]
                 axis = Vector((*e.normal, 0))
-                point = Vector((2 * e.x + dx * e.length, 2 * e.y + dy * e.length, 3 * len(block.levels)))
+                point = Vector(
+                    (
+                        2 * e.x + dx * e.length,
+                        2 * e.y + dy * e.length,
+                        plan.get("height", 3 * len(block.levels)),
+                    )
+                )
                 yield i, k, point + axis * 0.45, axis
             continue
         if block.roof == "spire":
@@ -125,7 +131,9 @@ def handles(plan, origin):
 
 def remove(pieces):
     meshes = {
-        obj.data for obj in pieces if obj.get("village_asset", "").startswith(("Roof_RoundTiles", "Hip"))
+        obj.data
+        for obj in pieces
+        if obj.get("village_asset", "").startswith(("Roof_RoundTiles", "Hip", "Envelope "))
     }
     bpy.data.batch_remove(ids=pieces)
     for mesh in meshes:
@@ -261,6 +269,16 @@ class Drag:
             preview.clear()
 
     def slide(self, bays):
+        if "footprint" in self.plan:
+            if abs(bays - self.delta) < 0.000001:
+                return ""
+            try:
+                plan = village.envelope.move(self.plan, self.edge, 2 * bays)
+                block = village.layout(plan)[0]
+                village.outline.roof_shape(block.edges, block.pitch, village.outline.packaged_solver())
+            except ValueError as exc:
+                return str(exc)
+            return self.rebuild(plan, {}, bays, "")
         target = round(bays)
         limit = self.move(target)
         residual = 2 * (bays - self.delta)
@@ -310,13 +328,16 @@ class Drag:
                 break
             delta += 1 if target > 0 else -1
         self.limit = limit
+        return self.rebuild(plan, choices, delta, limit)
+
+    def rebuild(self, plan, choices, delta, limit):
         if delta == self.delta:
             return limit
         if not delta:
             self.cancel()
             return limit
         origin = self.origin.copy()
-        if not self.index and "outline" not in plan:
+        if not self.index and "outline" not in plan and "footprint" not in plan:
             dx, dy = AXES[self.edge]
             origin = [origin[0] + dx * delta, origin[1] + dy * delta]
         pieces = []
@@ -388,9 +409,13 @@ class Drag:
             return
         self.scene["village_count"] = len(self.preview)
         selected = self.active.get("village_row") if self.active else None
+        shell = self.active.get("village_asset") if self.active else None
         remove(self.original)
         for obj in self.preview:
             obj.select_set(False)
+            if "footprint" in self.plan and obj.get("village_asset") == shell:
+                self.scene.view_layers[0].objects.active = obj
+                obj.select_set(True)
             if "village_row" in obj:
                 index, level, side, k = obj["village_row"].split(":")
                 name = self.scene["village_name"]
@@ -425,7 +450,7 @@ def controls(scene):
 class VILLAGE_OT_resize(bpy.types.Operator):
     bl_idname = "village.resize"
     bl_label = "Resize house"
-    bl_description = "Drag to add or remove 2 m bays. Escape cancels"
+    bl_description = "Drag to resize. Modular houses snap to whole bays. Escape cancels"
     bl_options = {"UNDO", "BLOCKING"}  # noqa: RUF012 - Blender registration flags
 
     handle: bpy.props.IntProperty()
@@ -467,8 +492,15 @@ class VILLAGE_OT_resize(bpy.types.Operator):
             block = village.layout(json.loads(context.scene["village_plan"]))[self.drag.index]
             preview = previews.get(context.scene)
             travel = self.drag.delta * 2 + (preview.offset if preview else 0)
+            free = block.roof == "envelope"
+            action = "Release to keep" if free else "Release to snap"
+            size = (
+                f"{2 * block.w:.3f} × {2 * block.d:.3f} m"
+                if free
+                else f"Snap: {2 * block.w} × {2 * block.d} m"
+            )
             context.area.header_text_set(
-                f"{travel:+.2f} m    |    Snap: {2 * block.w} × {2 * block.d} m    |    {limit or 'Release to snap    ·    Esc to cancel'}"
+                f"{travel:+.3f} m    |    {size}    |    {limit or action}    ·    Esc cancels"
             )
             context.area.tag_redraw()
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
@@ -530,9 +562,18 @@ def has_solver():
 class VILLAGE_OT_from_face(bpy.types.Operator):
     bl_idname = "village.from_face"
     bl_label = "Build from footprint"
-    bl_description = "Create a new scene from a horizontal mesh face snapped to the 2 m grid"
+    bl_description = "Create a new scene from a horizontal right-angled face"
     bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
 
+    mode: bpy.props.EnumProperty(
+        name="Construction",
+        items=[
+            ("MODULAR", "Modular · 2 m", "Assemble kit bays"),
+            ("FREE", "Top-down · metres", "Generate a continuous shell"),
+        ],
+    )
+    height: bpy.props.FloatProperty(name="Eave height", default=3, min=2.7, max=4.5, unit="LENGTH")
+    spacing: bpy.props.FloatProperty(name="Window spacing", default=2.4, min=1.8, max=5, unit="LENGTH")
     finish: bpy.props.EnumProperty(name="Walls", items=[(k, k, "") for k in village.FINISHES])
     tiles: bpy.props.EnumProperty(name="Tiles", items=[(k, k, "") for k in village.TILES])
     pitch: bpy.props.IntProperty(name="Pitch (degrees)", default=40, min=20, max=60)
@@ -547,12 +588,26 @@ class VILLAGE_OT_from_face(bpy.types.Operator):
             and context.object.type == "MESH"
         )
 
+    def draw(self, context):
+        self.layout.prop(self, "mode")
+        if self.mode == "FREE":
+            self.layout.prop(self, "height")
+            self.layout.prop(self, "spacing")
+        else:
+            self.layout.label(text="Snap the sketch to the 2 m grid")
+        for key in ("finish", "tiles", "pitch"):
+            self.layout.prop(self, key)
+
     def invoke(self, context, event):
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
         try:
-            plan = village.outline.from_face(context.object, self.finish, self.tiles, self.pitch)
+            plan = village.outline.from_face(
+                context.object, self.finish, self.tiles, self.pitch, metric=self.mode == "FREE"
+            )
+            if self.mode == "FREE":
+                plan.update(height=self.height, spacing=self.spacing)
             blocks = village.layout(plan)
             village.outline.roof_shape(blocks[0].edges, self.pitch, village.outline.packaged_solver())
         except (ValueError, FileNotFoundError) as exc:
@@ -562,6 +617,43 @@ class VILLAGE_OT_from_face(bpy.types.Operator):
         name = next(f"House{i}" for i in range(1, 10000) if f"House{i}" not in bpy.data.scenes)
         scene = village.assemble(name, blocks, assets, self.tiles, plan)
         village.stage(scene, blocks)
+        return {"FINISHED"}
+
+
+class VILLAGE_OT_offset(bpy.types.Operator):
+    bl_idname = "village.offset_wall"
+    bl_label = "Move wall"
+    bl_description = "Enter an exact distance. Positive moves out, negative moves in"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    edge: bpy.props.IntProperty(min=0, options={"HIDDEN"})
+    distance: bpy.props.FloatProperty(name="Outward offset", unit="LENGTH", precision=3)
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == "OBJECT" and "footprint" in json.loads(
+            context.scene.get("village_plan", "{}")
+        )
+
+    def invoke(self, context, event):
+        self.distance = 0
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        if self.edge >= len(controls(context.scene)) or abs(self.distance) < 0.00001:
+            return {"CANCELLED"}
+        drag = None
+        try:
+            drag = Drag(context.scene, 0, self.edge)
+            limit = drag.slide(self.distance / 2)
+            if limit:
+                raise ValueError(limit)
+        except (ValueError, KeyError, RuntimeError, TypeError, AttributeError) as exc:
+            if drag:
+                drag.cancel()
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        drag.finish()
         return {"FINISHED"}
 
 
@@ -582,12 +674,23 @@ class VILLAGE_PT_resize(bpy.types.Panel):
         self.layout.prop(scene, "village_handles", toggle=True)
         self.layout.prop(scene, "village_frame")
         for i, block in enumerate(village.layout(json.loads(scene["village_plan"]))):
+            if block.roof == "envelope":
+                self.layout.label(text=f"Top-down · {2 * block.w:.3f} × {2 * block.d:.3f} m")
+                self.layout.label(text="Free resize · Esc cancels")
+                column = self.layout.column(align=True)
+                column.enabled = context.mode == "OBJECT"
+                column.label(text="Move a wall by distance")
+                for k, edge in enumerate(block.edges):
+                    direction = ("-Y", "+X", "+Y", "-X")[edge.turn]
+                    label = f"{k + 1}   {direction}    {2 * edge.length:g} m long"
+                    column.operator("village.offset_wall", text=label).edge = k
+                return
             label = f"Wing {i}" if i else "Main"
             self.layout.label(text=f"{label}    {block.w * 2} × {block.d * 2} m")
         self.layout.label(text="Release snaps to 2 m · Esc cancels")
 
 
-CLASSES = (VILLAGE_OT_from_face, VILLAGE_OT_resize, VILLAGE_GGT_edges, VILLAGE_PT_resize)
+CLASSES = (VILLAGE_OT_offset, VILLAGE_OT_from_face, VILLAGE_OT_resize, VILLAGE_GGT_edges, VILLAGE_PT_resize)
 
 
 def register():

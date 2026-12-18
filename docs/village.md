@@ -102,3 +102,26 @@ Open this workspace with its adjacent launcher. Disable older installed Village 
 In JSON each point is in 2 m bays. Walk counterclockwise, without repeating the first point. Row "0" starts at the first corner and runs to the next one. Use the same opening codes as above. The stair coordinate is the lower landing. Reserve four cells running along +Y. The middle two become the opening upstairs.
 
 The footprint must be a single simple loop, with 4–64 corners within ±64 bays of the origin, at most 128 perimeter bays and 256 floor tiles per storey. Keep at least a bay between opposing walls. The equal-pitch roof uses 20–60 degrees with a 40 cm overhang. Its ridges follow the inward wavefront of the eaves. A failed solve or invalid next step stops the drag. Enclosed holes, diagonal walls and mixed roof heights are outside this mode. The roof shell and raised caps are separate closed components of one editable mesh.
+
+## Compare modular and top-down construction
+
+![Matching L-shaped plans above a lodge and courtyard](../review/village/modes.jpg)
+
+Build the [two-mode workspace](../adapters/blender/village-modes.json) with the same archive, wheel and Blender variables as above.
+
+```bash
+out=.artifacts/village-modes
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 -P adapters/blender/village.py -- "$archive" "$out" --spec adapters/blender/village-modes.json --skeleton "$wheel" --render
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup "$out/Village.blend" --python-exit-code 1 -P test/blender/village/verify.py
+```
+
+Open the file with its adjacent launcher. Disable older installed Village add-ons. The scene selector contains two versions of the same 12 × 10 m footprint.
+
+- **Orchard** uses the modular kit. Change wall bays individually. Release snaps to 2 m.
+- **OrchardFree** builds a continuous shell, slab, joinery and hipped roof from the perimeter. The kit supplies materials only for this house. Drag the right wall and release anywhere valid. For an exact move, open **N → Village → Move a wall by distance**, choose **2 · +X** and enter **0.75 m**. The resulting width is 12.75 m. Enter a negative offset to move inward. Try an inside wall in **Court**, or start from **Lodge** for a rectangular stone house.
+
+To build both from your own sketch, select a single horizontal, right-angled mesh face and choose **Build from footprint**. Choose **Top-down** for free dimensions, eave height and window spacing. The longest edge receives the entrance. Return to the original sketch and choose **Modular** to compare if the corners are on the 2 m grid. Each build creates its own scene.
+
+In a top-down plan, `footprint` is a counterclockwise list of XY pairs in **metres**, unlike modular `outline` coordinates in bays. `entry` is a zero-based edge index. `height` ranges from 2.7 to 4.5 m and `spacing` from 1.8 to 5 m. The [envelope generator](../adapters/blender/village_envelope.py) centres the entrance and redistributes fixed-width windows as the available frontage changes. Edit `openings` to change this placement policy. The wall returns, reveals, glazing and frames all follow those openings. A window can appear or disappear when the count changes.
+
+This mode currently builds one open storey with one entrance. Keep at least 2.2 m for its edge and 1.25 m for other edges and gaps. Stay within ±128 m, 64 corners, 256 m of perimeter and 1024 m². Invalid mouse positions retain the last valid shape. Complete resizing before hand-editing generated mesh data. A resize regenerates the four generated objects. Extra props are independent. The viewport test above exercises a fractional release, cancellation and Undo with this workspace too.

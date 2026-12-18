@@ -17,7 +17,8 @@ OUTPUT.mkdir(parents=True, exist_ok=True)
 def exercise():
     window = bpy.context.window
     outline = window.scene.name == "Orchard"
-    assert outline or window.scene.name == "Cloister"
+    free = window.scene.name == "OrchardFree"
+    assert free or outline or window.scene.name == "Cloister"
     original = json.loads(window.scene["village_plan"])
 
     def shot(name):
@@ -40,7 +41,8 @@ def exercise():
         yield 0.45
         send("LEFTMOUSE", "PRESS", 0)
         yield 0.2
-        for i in range(1, 31):
+        steps = 21 if free else 30
+        for i in range(1, steps + 1):
             send("MOUSEMOVE", "NOTHING", i / 30)
             yield 0.055
             if i in (9, 21):
@@ -52,7 +54,9 @@ def exercise():
         shot("wing" if cancel else "wider")
         plan = json.loads(window.scene["village_plan"])
         if cancel:
-            if outline:
+            if free:
+                assert abs(plan["footprint"][3][0] - 1.4) < 0.1
+            elif outline:
                 assert plan["outline"][3] == [1, 0], plan
             else:
                 assert len(plan["wings"][0]["right"]) == 4, plan
@@ -60,7 +64,9 @@ def exercise():
             yield 0.25
             send("ESC", "RELEASE", 1)
         else:
-            if outline:
+            if free:
+                assert abs(plan["footprint"][1][0] - 7.4) < 0.1
+            elif outline:
                 assert plan["outline"][1] == [4, -2], plan
             else:
                 assert len(plan["levels"][0]["front"]) == 4, plan
@@ -68,11 +74,13 @@ def exercise():
         yield 0.5
 
     shot("initial")
-    yield from gesture(3 if outline else 4, True)
+    yield from gesture(3 if outline or free else 4, True)
     assert json.loads(window.scene["village_plan"]) == original
     yield from gesture(1, False)
-    assert list(window.scene["village_origin"]) == ([0, 0] if outline else [1, 0])
+    assert list(window.scene["village_origin"]) == ([0, 0] if outline or free else [1, 0])
     assert window.scene not in village_resize.previews
+    if free:
+        assert abs(json.loads(window.scene["village_plan"])["footprint"][1][0] - 7.4) < 0.1
     shot("confirmed")
     for value in ("PRESS", "RELEASE"):
         window.event_simulate(type="Z", value=value, x=430, y=450, ctrl=True)
