@@ -313,25 +313,32 @@ def finish_tiles(group, finish):
             slot.material = material
 
 
-def assemble(name, blocks, assets, tiles):
+def assemble(name, blocks, assets, tiles, plan):
     scene = bpy.data.scenes.new(name)
     bpy.context.window.scene = scene
     roofs = collection(name + " · Roof", scene.collection)
     for i, block in enumerate(blocks):
         label = f"{name} wing {i}" if i else name
-        build_block(scene, label, block, assets, roofs)
+        build_block(scene, label, block, assets, roofs, index=i)
     for group in roofs.children:
         finish_tiles(group, tiles)
+    scene["village_plan"] = json.dumps(plan if isinstance(plan, dict) else {"levels": plan})
+    scene["village_origin"] = [0, 0]
+    scene["village_name"] = name
+    scene["village_count"] = len(scene.objects)
+    for i, obj in enumerate(scene.objects):
+        obj["village_piece"] = i
     return scene
 
 
-def build_block(scene, name, block, assets, roofs):
+def build_block(scene, name, block, assets, roofs, make_group=collection, index=0):
     w, d, levels = block.w, block.d, block.levels
     wing = block.roof == "wing"
 
     def place(key, x, y, z, turn=0):
         obj = assets[key].copy()
         obj.asset_clear()
+        obj["village_asset"] = key
         group.objects.link(obj)
         obj.location = (*block.point(x, y), z)
         obj.rotation_mode = "XYZ"
@@ -341,7 +348,7 @@ def build_block(scene, name, block, assets, roofs):
     for level, spec in enumerate(levels):
         z = level * 3
         if not level or block.roof != "spire":
-            group = collection(f"{name} · {level + 1} · Deck", scene.collection)
+            group = make_group(f"{name} · {level + 1} · Deck", scene.collection)
             for i in range(w):
                 for j in range(d):
                     if level and i == 0 and j in (1, 2):
@@ -353,10 +360,10 @@ def build_block(scene, name, block, assets, roofs):
                         z,
                     )
             if level:
-                group = collection(name + " · Stairs", scene.collection)
+                group = make_group(name + " · Stairs", scene.collection)
                 place("Stair_Interior_Simple", 1 - w, 2 - d, 0)
                 place("Stair_Interior_Rails", 1 - w, 2 - d, 0)
-        group = collection(f"{name} · {level + 1} · Envelope", scene.collection)
+        group = make_group(f"{name} · {level + 1} · Envelope", scene.collection)
         for turn, (side, x, y, dx, dy) in enumerate(
             (
                 ("front", -w, -d, 1, 0),
@@ -372,11 +379,12 @@ def build_block(scene, name, block, assets, roofs):
             for i, code in enumerate(spec[side]):
                 bay = place("Adjustable bay", x + (2 * i + 1) * dx, y + (2 * i + 1) * dy, z, turn)
                 bay.name = f"{name} {level + 1} {side} {i + 1}"
+                bay["village_row"] = f"{index}:{level}:{side}:{i}"
                 mod = bay.modifiers["Facade"]
                 mod.properties.inputs.Socket_2.value = (
                     "Open Arcade" if code == "O" else spec["finish"] + " " + KINDS[code]
                 )
-    group = collection(name + " · Cover", roofs)
+    group = make_group(name + " · Cover", roofs)
     top = 3 * len(levels)
     if block.roof == "spire":
         place("Roof_Tower_RoundTiles", 0, 0, top)
@@ -412,7 +420,7 @@ def frame(scene, blocks, overhead=False):
     bounds = [
         obj.matrix_world @ Vector(v)
         for obj in scene.objects
-        if obj.type == "MESH" and not obj.hide_select
+        if "village_asset" in obj
         for v in obj.evaluated_get(dg).bound_box
     ]
     direction = Vector((0.18, -0.34, 1) if overhead else (0.64, -1, 0.37))
@@ -522,7 +530,7 @@ def main():
     source.name = "Parts"
     assets = library(
         args.archive,
-        sorted({(b.w, b.d) for blocks in layouts.values() for b in blocks if b.roof != "spire"}),
+        [(w // 2, d // 2) for w, depths in ROOFS.items() for d in depths],
         rig,
     )
     for i, obj in enumerate(assets.values()):
@@ -534,17 +542,30 @@ def main():
         display.location = ((i % 5) * 10, (i // 5) * 16, 0)
     thumbnails(assets)
     args.output.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(args.output / "village_resize.zip", "w", zipfile.ZIP_DEFLATED) as addon:
+        addon.write(HERE / "village_resize.py", "village_resize/__init__.py")
+        addon.write(HERE / "village.py", "village_resize/village.py")
+    (args.output / "open_village.py").write_text((HERE / "village_session.py").read_text())
     scenes = []
     for name, blocks in layouts.items():
         plan = plans[name]
         tiles = plan.get("tiles", "Clay") if isinstance(plan, dict) else "Clay"
-        scene = assemble(name, blocks, assets, tiles)
+        scene = assemble(name, blocks, assets, tiles, plan)
         stage(scene, blocks)
         scenes.append(scene)
     bpy.context.window.scene = scenes[0]
+    # Open in a working view with clearance for the drag handles on all four sides.
+    camera = scenes[0].camera
+    bounds = [o.location for o in scenes[0].objects if "village_asset" in o]
+    target = Vector([(min(a) + max(a)) / 2 for a in zip(*bounds, strict=True)])
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
-            area.spaces.active.region_3d.view_perspective = "CAMERA"
+            view = area.spaces.active.region_3d
+            view.view_perspective = "ORTHO"
+            view.view_rotation = Vector((-0.5, 0.82, -0.82)).to_track_quat("-Z", "Y")
+            view.view_location = target
+            view.view_distance = max(18, (camera.location - target).length * 0.78)
+            area.spaces.active.overlay.show_overlays = False
             area.spaces.active.shading.color_type = "TEXTURE"
         if area.type == "PROPERTIES":
             area.spaces.active.context = "MODIFIER"
