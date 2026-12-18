@@ -18,6 +18,22 @@ def check_steps(doc):
     plans = json.loads(
         (Path(__file__).resolve().parents[3] / "adapters/blender/village-outlines.json").read_text()
     )["plans"]
+    free = {"footprint": [[0, 0], [6.3, 0], [6.3, 4], [0, 4]]}
+    moved = resize.village.envelope.move(free, 1, 0.75)
+    assert moved["footprint"][1] == [7.05, 0] and free["footprint"][1] == [6.3, 0]
+    assert len(list(resize.handles(free, [0, 0]))) == 4
+    for bad in [
+        dict(free, entry=4),
+        dict(free, height=1),
+        dict(free, spacing=0),
+        dict(free, footprint=[[0, 0], [6, 0], [6, 4], [2, 4], [2, -3], [0, -3]]),
+        dict(free, levels=[]),
+    ]:
+        try:
+            resize.village.layout(bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
     orchard = plans["Orchard"]
     assert [len(list(resize.handles(plan, [0, 0]))) for plan in plans.values()] == [6, 8, 8]
     moved, _ = resize.step(orchard, {}, 0, 3, True)
@@ -409,8 +425,94 @@ def check_outlines():
     print("Outline roofs, decks, all edge previews, limits and sketch passed")
 
 
+def check_modes():
+    import bmesh
+
+    sys.path.insert(0, str(Path(bpy.data.filepath).with_name("village_resize.zip")))
+    import village_resize as resize
+
+    resize.register()
+    check_slide(resize, bpy.data.scenes["Orchard"], 0, 1, "0:0:1:0", "0:0:5:0")
+
+    def parts(scene):
+        return {o["village_asset"]: o for o in scene.objects if "village_asset" in o}
+
+    def inspect(scene, area):
+        items = parts(scene)
+        assert set(items) == {"Envelope Shell", "Envelope Slab", "Envelope Joinery", "Hip"}
+        assert all("village_row" not in o for o in scene.objects)
+        for key, obj in items.items():
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            assert all(e.is_manifold and e.is_contiguous for e in bm.edges), (scene.name, key)
+            assert bm.calc_volume(signed=True) > 0
+            if key == "Envelope Slab":
+                assert abs(bm.calc_volume() - 0.15 * area) < 0.0001
+            bm.free()
+        return items["Envelope Shell"]
+
+    for name, area in (("Lodge", 10.7 * 6.2), ("Court", 96 - 4.4 * 4), ("OrchardFree", 84)):
+        scene = bpy.data.scenes[name]
+        bpy.context.window.scene = scene
+        inspect(scene, area)
+        for _, edge, _, _ in resize.controls(scene):
+            drag = resize.Drag(scene, 0, edge)
+            assert not drag.slide(0.125)
+            drag.cancel()
+    base = scene["village_plan"]
+    meshes = len(bpy.data.meshes)
+
+    def signature():
+        return {key: tuple(tuple(v.co) for v in o.data.vertices) for key, o in parts(scene).items()}
+
+    original = signature()
+    first = None
+    for _ in range(2):
+        drag = resize.Drag(scene, 0, 1)
+        assert not drag.slide(0.375)
+        shell = inspect(scene, 87)
+        assert max(v.co.x for v in shell.data.vertices) == 6.75
+        assert min(v.co.x for v in shell.data.vertices) == -6
+        # The doorway follows the centre of the longer facade and stays clear.
+        for offset in (-0.72, -0.6, 0, 0.6, 0.72):
+            hit = shell.ray_cast((0.375 + offset, -5, 1.5), (0, 1, 0), distance=2)[0]
+            assert hit == (abs(offset) > 0.66)
+        if first is None:
+            first = signature()
+        assert signature() == first and first != original
+        assert drag.slide(-3) and signature() == first
+        drag.cancel()
+        assert signature() == original and scene["village_plan"] == base
+        assert len(bpy.data.meshes) == meshes
+    drag = resize.Drag(scene, 0, 1)
+    drag.slide(0.375)
+    drag.finish()
+    assert json.loads(scene["village_plan"])["footprint"][1] == [6.75, -4]
+    assert signature() == first and len(bpy.data.meshes) == meshes
+    assert bpy.ops.village.offset_wall(edge=1, distance=-0.75) == {"FINISHED"}
+    assert signature() == original
+    assert bpy.ops.village.offset_wall(edge=1, distance=0.75) == {"FINISHED"}
+    assert signature() == first
+    # Draw a new off-grid face without touching the shipped examples on disk.
+    sketch = bpy.data.meshes.new("Sketch")
+    sketch.from_pydata([(0, 0, 0), (0, 4.2, 0), (7.7, 4.2, 0), (7.7, 0, 0)], [], [[0, 1, 2, 3]])
+    obj = bpy.data.objects.new("Sketch", sketch)
+    scene.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.context.view_layer.update()
+    assert bpy.ops.village.from_face(mode="FREE", height=3.25, spacing=2.2) == {"FINISHED"}
+    new = bpy.context.window.scene
+    assert new != scene
+    shell = inspect(new, 7.7 * 4.2)
+    assert max(v.co.z for v in shell.data.vertices) == 3.25
+    print("Both construction modes, metric drag, repeatability, geometry and free sketch passed")
+
+
 if "--" in sys.argv:
     check_rig(*sys.argv[sys.argv.index("--") + 1 :])
+elif "OrchardFree" in bpy.data.scenes:
+    check_modes()
 elif "Orchard" in bpy.data.scenes:
     check_outlines()
 else:

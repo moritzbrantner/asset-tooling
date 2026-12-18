@@ -16,9 +16,11 @@ from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 if __package__:
+    from . import village_envelope as envelope
     from . import village_outline as outline
 else:
     sys.path.insert(0, str(HERE))
+    import village_envelope as envelope
     import village_outline as outline
 ROOT = HERE.parents[1]
 PACK = "quaternius.medieval-village-megakit-standard"
@@ -72,6 +74,25 @@ def dimensions(levels, roof="gable"):
 
 def layout(plan):
     """Compile the host and attached runs into one set of oriented, non-overlapping rectangles."""
+    if isinstance(plan, dict) and "footprint" in plan:
+        if plan.get("finish", "Lime") not in FINISHES or plan.get("tiles", "Clay") not in TILES:
+            raise ValueError("Unknown material finish")
+        edges = envelope.validate(plan)
+        xs, ys = zip(*plan["footprint"], strict=True)
+        return [
+            Block(
+                [plan],
+                (max(xs) - min(xs)) / 2,
+                (max(ys) - min(ys)) / 2,
+                "envelope",
+                0,
+                0,
+                0,
+                {},
+                edges,
+                plan.get("pitch", 40),
+            )
+        ]
     if isinstance(plan, dict) and "outline" in plan:
         if plan.get("tiles", "Clay") not in TILES:
             raise ValueError("Unknown tile finish")
@@ -157,8 +178,8 @@ def layout(plan):
 
 class Block(NamedTuple):
     levels: list
-    w: int
-    d: int
+    w: float
+    d: float
     roof: str
     x: int
     y: int
@@ -361,6 +382,16 @@ def assemble(name, blocks, assets, tiles, plan):
 
 def build_block(scene, name, block, assets, roofs, make_group=collection, index=0):
     w, d, levels = block.w, block.d, block.levels
+    if block.roof == "envelope":
+        envelope.build(make_group(name + " · Envelope", scene.collection), block, assets)
+        outline.roof_mesh(
+            make_group(name + " · Cover", roofs),
+            block.edges,
+            block.pitch,
+            assets,
+            levels[0].get("height", 3),
+        )
+        return
     wing = block.roof == "wing"
 
     def place(key, x, y, z, turn=0):
@@ -504,7 +535,10 @@ def stage(scene, blocks):
     ].default_value = mat.diffuse_color
     ground.data.materials.append(mat)
     bpy.ops.object.select_all(action="DESELECT")
-    active = scene.objects[scene.name + (" 1 0 1" if blocks[0].edges else " 1 front 1")]
+    if blocks[0].roof == "envelope":
+        active = next(o for o in scene.objects if o.get("village_asset") == "Envelope Shell")
+    else:
+        active = scene.objects[scene.name + (" 1 0 1" if blocks[0].edges else " 1 front 1")]
     active.select_set(True)
     bpy.context.view_layer.objects.active = active
 
@@ -584,6 +618,7 @@ def main():
         addon.write(HERE / "village_outline.py", "village_resize/village_outline.py")
         if args.skeleton:
             addon.write(args.skeleton, "village_resize/" + outline.WHEEL)
+        addon.write(HERE / "village_envelope.py", "village_resize/village_envelope.py")
         addon.write(HERE / "village.py", "village_resize/village.py")
     (args.output / "open_village.py").write_text((HERE / "village_session.py").read_text())
     scenes = []

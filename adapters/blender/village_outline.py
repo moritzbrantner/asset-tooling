@@ -141,19 +141,27 @@ def validate(plan, kinds, finishes):
     return edges
 
 
-def from_face(obj, finish, tiles, pitch):
+def from_face(obj, finish, tiles, pitch, *, metric=False):
     """Read the selected face in world metres. Keep the source sketch untouched."""
     if obj.type != "MESH" or len(obj.data.polygons) != 1 or obj.modifiers:
         raise ValueError("Select one flat, unmodified mesh with a single face")
     coords = [obj.matrix_world @ obj.data.vertices[i].co for i in obj.data.polygons[0].vertices]
     points = []
     for p in coords:
+        if metric:
+            if abs(p.z - coords[0].z) > 0.001:
+                raise ValueError("Draw a horizontal face")
+            points.append([round(p.x, 5), round(p.y, 5)])
+            continue
         xy = [round(p.x / 2), round(p.y / 2)]
         if abs(p.z - coords[0].z) > 0.001 or any(abs(2 * v - p[k]) > 0.001 for k, v in enumerate(xy)):
             raise ValueError("Draw a horizontal face on the 2 m world grid")
         points.append(xy)
     if area(points) < 0:
         points.reverse()
+    if metric:
+        entry = max(range(len(points)), key=lambda i: math.dist(points[i], points[(i + 1) % len(points)]))
+        return {"footprint": points, "entry": entry, "finish": finish, "tiles": tiles, "pitch": pitch}
     edges = runs(points)
     door = max(range(len(edges)), key=lambda i: edges[i].length)
     level = {"finish": finish}
