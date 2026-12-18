@@ -203,3 +203,21 @@ Shooter has no approved style capture yet; a passing test is not visual approval
 `test/shooter-arena.test.ts` (no Blender) checks the module table against the recipe's boxes, that every proxy lies in its box on whole centimetres, that the solid modules' proxies fill their box, that the doorway's proxies keep its opening free and the door's leaves cover it, that broken proxies lie inside the intact ones, the yaw and `rises` turns, the compositions (above) and the greybox-yard pieces.
 
 `test/blender/kits/shooter-arena.test.ts` builds the kit (with `ASSET_TOOLING_BLENDER`) and checks that the tar and bundle verify with every module and variant, one material and four KTX2 textures within the release budget, tangents and `COLOR_0`, every level inside its box and the tiling modules filling it, no doorway vertex in the opening, the door's leaf nodes, triangle budgets, LODs that halve, the descriptor against its schema and composition items naming bundle entries.
+
+## Build and check an elevated gallery section
+
+![Gallery overview and robot eye height](../review/village/gallery.jpg)
+
+The [Blender workflow](../adapters/blender/arena_gallery.py) builds sections for route design. It calls the existing arena module builders and shares mesh data across copies. A [common floor planner](../adapters/blender/floorplan.py) reserves two opposing 12 m ramps with 4 m landings, a ground lane and a crossing 3 m above it. The kit supplies the decks, rails, supports, generators and cover.
+
+```bash
+out=.artifacts/arena-gallery
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 -P adapters/blender/arena_gallery.py -- "$out" --width 12 16 --render
+bash test/blender/village/check-gallery.sh ../shooter "$out/Gallery12.json" "$out/Gallery16.json"
+```
+
+Open **Galleries.blend** and switch scenes. Hide **Upper** to inspect ground cover. Choose even widths from 12 to 32 m. The renders include a plan and two 1.65 m eye-height views. The JSON is the source placement list for that build. Moving a mesh by hand will not update the list. Regenerate after changing the plan.
+
+Each placement uses a kit key, an integer XYZ position in centimetres (+Y up), and yaw in degrees. The [consumer check](../test/blender/village/gallery.rs) resolves the sibling Shooter simulation's module table, builds the physical world and checks each route both ways with `Arena::clear_walk`. It also casts downward every 10 cm to catch unsupported spans. Remove the centre walkway at [0, 260, 0] from a disposable copy to see a support failure. Cargo needs the same dependencies as the sibling checkout. The temporary checker leaves both checkouts unchanged.
+
+These studies use Blender's arena recipe and the checkout's collision proxies. They do not update a kit pin or register an arena. Shooter retains control over deployment, map layout, spawns and match balance. Route checks use the reference fighter dimensions. Check articulated robots and camera sightlines in play before adopting a layout.

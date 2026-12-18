@@ -124,4 +124,26 @@ To build both from your own sketch, select a single horizontal, right-angled mes
 
 In a top-down plan, `footprint` is a counterclockwise list of XY pairs in **metres**, unlike modular `outline` coordinates in bays. `entry` is a zero-based edge index. `height` ranges from 2.7 to 4.5 m and `spacing` from 1.8 to 5 m. The [envelope generator](../adapters/blender/village_envelope.py) centres the entrance and redistributes fixed-width windows as the available frontage changes. Edit `openings` to change this placement policy. The wall returns, reveals, glazing and frames all follow those openings. A window can appear or disappear when the count changes.
 
-This mode currently builds one open storey with one entrance. Keep at least 2.2 m for its edge and 1.25 m for other edges and gaps. Stay within ±128 m, 64 corners, 256 m of perimeter and 1024 m². Invalid mouse positions retain the last valid shape. Complete resizing before hand-editing generated mesh data. A resize regenerates the four generated objects. Extra props are independent. The viewport test above exercises a fractional release, cancellation and Undo with this workspace too.
+The default is one open storey with one entrance. Rectangles can also use the room planner below. Keep at least 2.2 m for its edge and 1.25 m for other edges and gaps. Stay within ±128 m, 64 corners, 256 m of perimeter and 1024 m². Invalid mouse positions retain the last valid shape. Complete resizing before hand-editing generated mesh data. A resize regenerates the house meshes. Extra props are independent. The viewport test above exercises a fractional release, cancellation and Undo with this workspace too.
+
+## Plan rooms, floors and stairs
+
+![Weavers and Watch with floor cutaways](../review/village/storeys.jpg)
+
+Use the archive, wheel and Blender variables from the outline workflow.
+
+```bash
+out=.artifacts/village-storeys
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 -P adapters/blender/village.py -- "$archive" "$out" --spec adapters/blender/village-storeys.json --skeleton "$wheel" --render
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup "$out/Village.blend" --python-exit-code 1 -P test/blender/village/verify.py
+```
+
+Open with the adjacent launcher. In **N → Village**, choose **1** to expose the ground floor. Move wall 2 in **Weavers** by 0.75 m. Choose **2** to inspect the opening and **Roof** to restore the complete house. These buttons hide higher collections in the viewport. The build's render option writes separate exterior and floor views.
+
+For a new plan select a rectangular face, choose **Build from footprint → Top-down**, then set storeys, rooms per floor, floor height and stair side. The sketch starts with the longest edge as the entrance and tries the adjacent edge if depth is insufficient. Use the [JSON examples](../adapters/blender/village-storeys.json) for an explicit entrance. Stand outside looking in to interpret left and right.
+
+- Set `storeys` and `rooms` from 1 to 4. Each floor has the same number of equal-depth rooms connected by centred doorways. Each room needs 2.8 m of depth. The exterior entrance stays on the ground floor. Windows follow room spans and the stair wall stays solid.
+- Stacked flights are 1.5 m wide, with 28 cm treads, a maximum 19 cm rise and 1.55 m of clear landing at each end. At 3 m floor height allow at least 8.02 m deep by 6.14 m wide. Increasing the height can require a longer flight. Invalid resizes preserve the last valid layout.
+- Extend [floorplan.py](../adapters/blender/floorplan.py) for circulation rules and [village_interior.py](../adapters/blender/village_interior.py) for stair and partition geometry. The [Shooter gallery](shooter-arena.md) uses the same landing solver with ramps. The house checks probe actual mesh clearance and tread elevations. They do not simulate a game character.
+
+These plans provide connected unfurnished rooms. Arbitrary orthogonal outlines still support one open storey. The modular kit workflow remains available.

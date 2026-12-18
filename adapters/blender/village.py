@@ -383,13 +383,16 @@ def assemble(name, blocks, assets, tiles, plan):
 def build_block(scene, name, block, assets, roofs, make_group=collection, index=0):
     w, d, levels = block.w, block.d, block.levels
     if block.roof == "envelope":
-        envelope.build(make_group(name + " · Envelope", scene.collection), block, assets)
+        count = levels[0].get("storeys", 1)
+        for level in range(count):
+            label = name + (" · Envelope" if not level else f" · Floor {level + 1}")
+            envelope.build(make_group(label, scene.collection), block, assets, level)
         outline.roof_mesh(
             make_group(name + " · Cover", roofs),
             block.edges,
             block.pitch,
             assets,
-            levels[0].get("height", 3),
+            count * levels[0].get("height", 3),
         )
         return
     wing = block.roof == "wing"
@@ -500,7 +503,7 @@ def frame(scene, blocks, overhead=False):
     camera.rotation_euler = rotation.to_euler()
 
 
-def stage(scene, blocks):
+def stage(scene, blocks, active=None):
     scene.world = bpy.data.worlds.new("Sky")
     scene.world.color = (0.65, 0.75, 0.9)
     scene.render.engine = "CYCLES"
@@ -535,9 +538,9 @@ def stage(scene, blocks):
     ].default_value = mat.diffuse_color
     ground.data.materials.append(mat)
     bpy.ops.object.select_all(action="DESELECT")
-    if blocks[0].roof == "envelope":
+    if active is None and blocks[0].roof == "envelope":
         active = next(o for o in scene.objects if o.get("village_asset") == "Envelope Shell")
-    else:
+    elif active is None:
         active = scene.objects[scene.name + (" 1 0 1" if blocks[0].edges else " 1 front 1")]
     active.select_set(True)
     bpy.context.view_layer.objects.active = active
@@ -618,6 +621,8 @@ def main():
         addon.write(HERE / "village_outline.py", "village_resize/village_outline.py")
         if args.skeleton:
             addon.write(args.skeleton, "village_resize/" + outline.WHEEL)
+        for module in ("floorplan", "village_interior"):
+            addon.write(HERE / (module + ".py"), "village_resize/" + module + ".py")
         addon.write(HERE / "village_envelope.py", "village_resize/village_envelope.py")
         addon.write(HERE / "village.py", "village_resize/village.py")
     (args.output / "open_village.py").write_text((HERE / "village_session.py").read_text())
@@ -656,6 +661,12 @@ def main():
             for group in scene.collection.children:
                 if len(layouts[scene.name]) > 1 and " · 2 · " in group.name:
                     group.hide_render = True
+            count = layouts[scene.name][0].levels[0].get("storeys", 1)
+            for floor in range(count, 1, -1):
+                frame(scene, layouts[scene.name], True)
+                scene.render.filepath = str(args.output.resolve() / f"{scene.name}-floor{floor}.png")
+                bpy.ops.render.render(write_still=True)
+                scene.collection.children[f"{scene.name} · Floor {floor}"].hide_render = True
             frame(scene, layouts[scene.name], True)
             scene.render.filepath = str(args.output.resolve() / (scene.name + "-open.png"))
             bpy.ops.render.render(write_still=True)

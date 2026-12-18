@@ -18,6 +18,33 @@ def check_steps(doc):
     plans = json.loads(
         (Path(__file__).resolve().parents[3] / "adapters/blender/village-outlines.json").read_text()
     )["plans"]
+    house = {"footprint": [[0, 0], [8, 0], [8, 10], [0, 10]], "storeys": 2, "rooms": 2}
+    for size in (2, 3, 4):
+        spec = dict(house, storeys=size)
+        block = resize.village.layout(spec)[0]
+        layout = resize.village.envelope.floorplan.house(spec, block.edges)
+        assert layout.divisions == (5,) and len(layout.flights) == 1
+        assert layout.flights[0].bounds == (2.76, 7.24)
+    for spec in (
+        dict(house, storeys=5),
+        dict(house, rooms=4),
+        dict(house, height=4.5),
+        dict(house, stairs="through"),
+    ):
+        try:
+            resize.village.layout(spec)
+        except ValueError:
+            continue
+        raise AssertionError(spec)
+    gallery = runpy.run_path(
+        str(Path(__file__).resolve().parents[3] / "adapters/blender/arena_gallery.py")
+    )["gallery"]
+    for width in (12, 16, 32):
+        model = gallery(width)
+        assert model == gallery(width)
+        ramps = [item for item in model["placements"] if item["module"] == "arena.ramp-tall"]
+        assert [p["yaw"] for p in ramps] == [0, 180]
+        assert [p["at"][0] for p in ramps] == [100 - width * 50, width * 50 - 100]
     free = {"footprint": [[0, 0], [6.3, 0], [6.3, 4], [0, 4]]}
     moved = resize.village.envelope.move(free, 1, 0.75)
     assert moved["footprint"][1] == [7.05, 0] and free["footprint"][1] == [6.3, 0]
@@ -509,8 +536,82 @@ def check_modes():
     print("Both construction modes, metric drag, repeatability, geometry and free sketch passed")
 
 
+def check_storeys():
+    import math
+
+    import bmesh
+
+    sys.path.insert(0, str(Path(bpy.data.filepath).with_name("village_resize.zip")))
+    import village_resize as resize
+
+    resize.register()
+    for name, count, rooms, h, depth in (("Weavers", 2, 2, 3, 10), ("Watch", 3, 3, 3.25, 13)):
+        scene = bpy.data.scenes[name]
+        bpy.context.window.scene = scene
+
+        def inspect(scene=scene, count=count, rooms=rooms, h=h, depth=depth, name=name):
+            bpy.context.view_layer.update()
+            dg = bpy.context.evaluated_depsgraph_get()
+
+            def world(u, v, z):
+                return (u - 4, v - depth / 2, z) if name == "Weavers" else (depth / 2 - v, u - 4, z)
+
+            for obj in scene.objects:
+                if "village_asset" not in obj:
+                    continue
+                bm = bmesh.new()
+                bm.from_mesh(obj.data)
+                assert all(e.is_manifold and e.is_contiguous for e in bm.edges), obj.name
+                bm.free()
+
+            def check_point(u, v, z):
+                p = world(u, v, z)
+                hit, pos, *_ = scene.ray_cast(dg, (p[0], p[1], p[2] + 0.12), (0, 0, -1), distance=0.2)
+                assert hit and abs(pos.z - z) < 0.005, (name, p, pos)
+                assert not scene.ray_cast(dg, (p[0], p[1], p[2] + 0.05), (0, 0, 1), distance=2.05)[0], p
+
+            for floor in range(count):
+                # Walk a 60 cm wide straight path through every divider.
+                for u in (3.7, 4, 4.3):
+                    a, b = world(u, 0.55, floor * h + 1), world(u, depth - 0.55, floor * h + 1)
+                    assert not scene.ray_cast(dg, a, Vector(b) - Vector(a), distance=depth - 1.1)[0]
+                for i in range(1, rooms):
+                    x, y, z = world(5.3, depth * i / rooms - 0.4, floor * h + 1)
+                    assert scene.ray_cast(
+                        dg, (x, y, z), (0, 1, 0) if name == "Weavers" else (-1, 0, 0), distance=0.8
+                    )[0]
+                if floor == count - 1:
+                    continue
+                n = math.ceil(h / 0.19)
+                for k in range(-1, n + 1):
+                    v = (depth - 0.28 * n) / 2 + (k + 0.5) * 0.28
+                    for u in (0.65, 0.97, 1.29):
+                        check_point(
+                            u if name == "Weavers" else 8 - u,
+                            v if name == "Weavers" else depth - v,
+                            floor * h + min(k + 1, n) * h / n,
+                        )
+
+        inspect()
+        before = len(bpy.data.meshes)
+        plan = scene["village_plan"]
+        drag = resize.Drag(scene, 0, 2 if name == "Weavers" else 3)
+        assert not drag.slide(0.375)
+        assert drag.slide(-4)
+        drag.cancel()
+        assert scene["village_plan"] == plan and len(bpy.data.meshes) == before
+        assert bpy.ops.village.cutaway(floor=1) == {"FINISHED"}
+        assert scene.collection.children[name + " · Floor 2"].hide_viewport
+        assert bpy.ops.village.cutaway(floor=0) == {"FINISHED"}
+        assert not scene.collection.children[name + " · Roof"].hide_viewport
+        inspect()
+    print("Both stair directions, every tread, landing, partition, headroom and cutaway passed")
+
+
 if "--" in sys.argv:
     check_rig(*sys.argv[sys.argv.index("--") + 1 :])
+elif "Weavers" in bpy.data.scenes:
+    check_storeys()
 elif "OrchardFree" in bpy.data.scenes:
     check_modes()
 elif "Orchard" in bpy.data.scenes:
