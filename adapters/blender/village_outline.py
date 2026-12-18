@@ -190,7 +190,7 @@ def roof_shape(edges, angle, solver):
     return tuple(verts), tuple(tuple(f) for f in faces)
 
 
-def roof_mesh(group, edges, angle, assets, height):
+def roof_geometry(edges, angle, materials):
     verts, faces = roof_shape(edges, angle, solver or packaged_solver())
     verts, faces = list(verts), list(faces)
     count = len(verts)
@@ -228,9 +228,8 @@ def roof_mesh(group, edges, angle, assets, height):
     mesh = bpy.data.meshes.new("Hipped roof")
     mesh.from_pydata(verts, [], faces)
     mesh.update()
-    source = assets["Roof_RoundTiles_4x4"].data.materials
-    for name in ("MI_RoundTiles", "MI_WoodTrim"):
-        mesh.materials.append(next(m for m in source if m.name.startswith(name)))
+    for material in materials:
+        mesh.materials.append(material)
     uv = mesh.uv_layers.new()
     for f in mesh.polygons:
         f.material_index = int(rim <= f.index < trim_start)
@@ -242,6 +241,15 @@ def roof_mesh(group, edges, angle, assets, height):
         for loop in f.loop_indices:
             p = mesh.vertices[mesh.loops[loop].vertex_index].co
             uv.data[loop].uv = (p.dot(tangent) / 1.9, p.dot(uphill) / 1.8)
+    return mesh
+
+
+def roof_mesh(group, edges, angle, assets, height):
+    source = assets["Roof_RoundTiles_4x4"].data.materials
+    materials = [
+        next(m for m in source if m.name.startswith(name)) for name in ("MI_RoundTiles", "MI_WoodTrim")
+    ]
+    mesh = roof_geometry(edges, angle, materials)
     obj = bpy.data.objects.new("Roof · straight skeleton", mesh)
     obj["village_asset"] = "Hip"
     obj.location.z = height + 0.12 - 0.4 * math.tan(math.radians(angle))

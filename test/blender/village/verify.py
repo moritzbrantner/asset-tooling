@@ -56,6 +56,48 @@ def check_steps(doc):
         raise AssertionError(invalid)
 
 
+def check_slide(resize, scene, index, edge, side, opposite):
+    bpy.context.window.scene = scene
+
+    def coordinate(key):
+        bpy.context.view_layer.update()
+        obj = next(o for o in scene.objects if o.get("village_row") == key)
+        mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        return sum((mesh.matrix_world @ v.co).dot(axis) for v in mesh.data.vertices) / len(
+            mesh.data.vertices
+        )
+
+    def counts():
+        return len(bpy.data.meshes), len(bpy.data.lattices), len(bpy.data.objects)
+
+    handle = next(i for i, h in enumerate(resize.controls(scene)) if h[:2] == (index, edge))
+    _, _, point, axis = resize.controls(scene)[handle]
+    start, fixed = coordinate(side), coordinate(opposite)
+    baseline = counts()
+    plan = scene["village_plan"]
+    drag = resize.Drag(scene, index, edge)
+    for metres in (0.2, 0.6, 0.95, 1.1, 1.8, 2, 0.4):
+        assert not drag.slide(metres / 2)
+        assert abs(coordinate(side) - start - metres) < 0.001, (
+            scene.name,
+            metres,
+            coordinate(side) - start,
+        )
+        assert abs(coordinate(opposite) - fixed) < 0.001, (scene.name, metres, fixed, coordinate(opposite))
+        assert (resize.controls(scene)[handle][2] - point - axis * metres).length < 0.001
+        if scene.name == "Orchard":
+            roof = next(o for o in scene.objects if o.get("village_asset") == "Hip")
+            assert abs(roof.data.vertices[1].co.x - 6.4 - metres) < 0.001
+    drag.cancel()
+    assert counts() == baseline and scene["village_plan"] == plan
+    assert abs(coordinate(side) - start) < 0.001 and scene not in resize.previews
+    drag = resize.Drag(scene, index, edge)
+    drag.slide(0.35)
+    drag.finish()
+    assert counts() == baseline and abs(coordinate(side) - start) < 0.001
+    assert scene not in resize.previews
+
+
 def check_resize():
     path = Path(bpy.data.filepath).with_name("village_resize.zip")
     sys.path.insert(0, str(path))
@@ -63,6 +105,8 @@ def check_resize():
 
     resize.register()
     try:
+        check_slide(resize, bpy.data.scenes["Wayside"], 1, 0, "1:0:front:0", "0:0:left:0")
+        check_slide(resize, bpy.data.scenes["Cottage"], 0, 1, "0:0:right:0", "0:0:left:0")
         scene = bpy.data.scenes["Cottage"]
         bpy.context.window.scene = scene
         old = scene.objects["Cottage 1 front 2"]
@@ -80,8 +124,10 @@ def check_resize():
         drag.cancel()
         assert old == scene.objects["Cottage 1 front 2"] and len(bpy.data.objects) == count
         drag = resize.Drag(scene, 0, 3)
-        drag.move(1)
+        assert not drag.slide(0.72)
         drag.finish()
+        assert scene not in resize.previews
+        assert all(m.type != "LATTICE" for o in scene.objects for m in o.modifiers)
         assert (
             scene.objects["Cottage 1 front 3"].modifiers["Facade"].properties.inputs.Socket_2.value
             == "Stone Casement"
@@ -299,6 +345,7 @@ def check_outlines():
     import village_resize as resize
 
     resize.register()
+    check_slide(resize, bpy.data.scenes["Orchard"], 0, 1, "0:0:1:0", "0:0:5:0")
     check_pitches(resize.village.outline)
     for name, count, empty in (
         ("Orchard", 21, (3, 3)),
@@ -340,6 +387,8 @@ def check_outlines():
     scene = bpy.data.scenes["Orchard"]
     bpy.context.window.scene = scene
     drag = resize.Drag(scene, 0, 3)
+    assert not drag.slide(-0.32)
+    assert drag.slide(2.2) and drag.delta == 2 and scene not in resize.previews
     assert drag.move(3) and drag.delta == 2
     drag.finish()
     assert json.loads(scene["village_plan"])["outline"][3] == [2, 0]

@@ -3,13 +3,14 @@
 bl_info = {
     "name": "Village Resize",
     "author": "Asset Tooling",
-    "version": (1, 1, 0),
+    "version": (1, 2, 0),
     "blender": (5, 3, 0),
     "location": "View3D > Sidebar > Village",
     "category": "Object",
 }
 
 import json
+import math
 from copy import deepcopy
 from functools import lru_cache
 from importlib.resources import files
@@ -132,6 +133,95 @@ def remove(pieces):
             bpy.data.meshes.remove(mesh)
 
 
+class WallPreview:
+    """Deform evaluated bays and their shared seams without editing library meshes."""
+
+    def __init__(self, scene, index, edge, pieces):
+        self.key = index, edge
+        plan = json.loads(scene["village_plan"])
+        block = village.layout(plan)[index]
+        _, _, point, axis = next(h for h in handles(plan, scene["village_origin"]) if h[:2] == self.key)
+        self.axis = axis
+        half = block.edges[edge].length if block.edges else (block.d if edge % 2 else block.w)
+        data = bpy.data.lattices.new("Wall preview")
+        self.cage = bpy.data.objects.new("Wall preview", data)
+        scene.collection.objects.link(self.cage)
+        self.cage.hide_select = True
+        self.cage.hide_render = True
+        self.cage.hide_set(True)
+        self.cage.location = point - axis * 0.45
+        self.cage.rotation_euler.z = math.atan2(axis.y, axis.x)
+        # One horizontal layer acts through all floors. Keep half a metre of
+        # rigid trim at the moving wall and taper back to the next grid line.
+        data.points_u = 9
+        data.points_v = min(63, 4 * half + 9) if block.edges else 2
+        data.points_w = 1
+        data.interpolation_type_u = data.interpolation_type_v = "KEY_LINEAR"
+        unit = data.points[1].co.x - data.points[0].co.x
+        self.cage.scale = (0.5 / unit, (2 * half + 4) / (2 * data.points[-1].co.y), 1)
+        self.weights = []
+        for p in data.points:
+            u, v, _ = p.co
+            across = (abs(u) if block.edges else -u) / unit
+            along = abs(v * self.cage.scale.y) - half if block.edges else 0
+            weight = max(0, min(1, (4 - across) / 3, (2 - along) / 1.5))
+            if weight:
+                self.weights.append((p, u, weight * unit))
+        self.roof = None
+        self.mods = []
+        self.offset = 0
+        prefix = scene["village_name"] + " wing "
+        for obj in pieces:
+            if index and not obj.users_collection[0].name.startswith(f"{prefix}{index} ·"):
+                continue
+            mod = obj.modifiers.new("Wall preview", "LATTICE")
+            mod.object = self.cage
+            self.mods.append((obj, mod))
+            if obj.get("village_asset") == "Hip":
+                self.roof = obj, mod, obj.data, block
+
+    def deform(self, metres):
+        self.offset = metres
+        for p, u, weight in self.weights:
+            p.co_deform.x = u + 2 * metres * weight
+        self.cage.data.update_tag()
+        if self.roof:
+            # Re-solve the moving eaves so ridges and valleys also travel
+            # continuously, even when the nearest whole-bay plan changes.
+            _, mod, base, block = self.roof
+            edges = list(block.edges)
+            for i in (self.key[1], (self.key[1] + 1) % len(edges)):
+                e = edges[i]
+                edges[i] = e._replace(x=e.x + self.axis.x * metres / 2, y=e.y + self.axis.y * metres / 2)
+            try:
+                mesh = village.outline.roof_geometry(tuple(edges), block.pitch, base.materials)
+            except ValueError:
+                # A singular intermediate intersection can still use the cage.
+                mesh = base
+            mod.show_viewport = mesh == base
+            self.swap_roof(mesh)
+
+    def swap_roof(self, mesh):
+        obj, _, base, _ = self.roof
+        previous = obj.data
+        obj.data = mesh
+        if previous != base and not previous.users:
+            bpy.data.meshes.remove(previous)
+
+    def clear(self):
+        if self.roof:
+            self.swap_roof(self.roof[2])
+        for obj, mod in self.mods:
+            obj.modifiers.remove(mod)
+        data = self.cage.data
+        bpy.data.objects.remove(self.cage, do_unlink=True)
+        bpy.data.lattices.remove(data)
+
+
+# Only a live modal gesture may offset a gizmo. Never persist interim coordinates.
+previews = {}
+
+
 class Drag:
     """Keep the original objects until release so Escape can restore them exactly."""
 
@@ -163,10 +253,47 @@ class Drag:
         self.active = scene.view_layers[0].objects.active
         self.requested = 0
         self.limit = ""
+        self.bounds = {}
+
+    def clear_preview(self):
+        preview = previews.pop(self.scene, None)
+        if preview:
+            preview.clear()
+
+    def slide(self, bays):
+        target = round(bays)
+        limit = self.move(target)
+        residual = 2 * (bays - self.delta)
+        if not limit and abs(residual) > 0.0001:
+            direction = residual > 0
+            key = self.delta, direction
+            if key not in self.bounds:
+                try:
+                    step(
+                        json.loads(self.scene["village_plan"]) if self.delta else self.plan,
+                        {},
+                        self.index,
+                        self.edge,
+                        direction,
+                    )
+                    self.bounds[key] = ""
+                except ValueError as exc:
+                    self.bounds[key] = str(exc)
+            limit = self.bounds[key]
+            if not limit:
+                if self.scene not in previews:
+                    previews[self.scene] = WallPreview(
+                        self.scene, self.index, self.edge, self.preview or self.original
+                    )
+                previews[self.scene].deform(residual)
+                return ""
+        self.clear_preview()
+        return limit
 
     def move(self, target):
         if target == self.requested:
             return self.limit
+        self.clear_preview()
         self.requested = target
         plan, choices = self.plan, self.choices
         delta = 0
@@ -243,6 +370,7 @@ class Drag:
         return limit
 
     def cancel(self):
+        self.clear_preview()
         if self.preview:
             remove(self.preview)
             self.preview = []
@@ -255,6 +383,7 @@ class Drag:
                 self.scene.view_layers[0].objects.active = self.active
 
     def finish(self):
+        self.clear_preview()
         if not self.preview:
             return
         self.scene["village_count"] = len(self.preview)
@@ -284,7 +413,13 @@ class Drag:
 
 
 def controls(scene):
-    return list(handles(json.loads(scene["village_plan"]), scene["village_origin"]))
+    result = list(handles(json.loads(scene["village_plan"]), scene["village_origin"]))
+    preview = previews.get(scene)
+    if preview:
+        for i, (index, edge, point, axis) in enumerate(result):
+            if (index, edge) == preview.key:
+                result[i] = (index, edge, point + axis * preview.offset, axis)
+    return result
 
 
 class VILLAGE_OT_resize(bpy.types.Operator):
@@ -324,14 +459,16 @@ class VILLAGE_OT_resize(bpy.types.Operator):
         if event.type == "MOUSEMOVE":
             pixels = Vector((event.mouse_x, event.mouse_y)) - self.start
             try:
-                limit = self.drag.move(round(pixels.dot(self.unit) / self.unit.length_squared))
+                limit = self.drag.slide(pixels.dot(self.unit) / self.unit.length_squared)
             except (KeyError, ValueError, TypeError, RuntimeError, AttributeError) as exc:
                 self.cancel(context)
                 self.report({"ERROR"}, str(exc))
                 return {"CANCELLED"}
             block = village.layout(json.loads(context.scene["village_plan"]))[self.drag.index]
+            preview = previews.get(context.scene)
+            travel = self.drag.delta * 2 + (preview.offset if preview else 0)
             context.area.header_text_set(
-                f"{2 * block.w} × {2 * block.d} m    |    {limit or 'Release to confirm    ·    Esc to cancel'}"
+                f"{travel:+.2f} m    |    Snap: {2 * block.w} × {2 * block.d} m    |    {limit or 'Release to snap    ·    Esc to cancel'}"
             )
             context.area.tag_redraw()
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
@@ -447,7 +584,7 @@ class VILLAGE_PT_resize(bpy.types.Panel):
         for i, block in enumerate(village.layout(json.loads(scene["village_plan"]))):
             label = f"Wing {i}" if i else "Main"
             self.layout.label(text=f"{label}    {block.w * 2} × {block.d * 2} m")
-        self.layout.label(text="Drag in 2 m steps · Esc cancels")
+        self.layout.label(text="Release snaps to 2 m · Esc cancels")
 
 
 CLASSES = (VILLAGE_OT_from_face, VILLAGE_OT_resize, VILLAGE_GGT_edges, VILLAGE_PT_resize)

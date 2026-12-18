@@ -40,9 +40,14 @@ def exercise():
         yield 0.45
         send("LEFTMOUSE", "PRESS", 0)
         yield 0.2
-        for i in range(1, 11):
-            send("MOUSEMOVE", "NOTHING", i / 10)
-            yield 0.095
+        for i in range(1, 31):
+            send("MOUSEMOVE", "NOTHING", i / 30)
+            yield 0.055
+            if i in (9, 21):
+                yield 0.2
+                current = village_resize.controls(window.scene)[handle][2]
+                assert abs((current - point).dot(axis) - 2 * i / 30) < 0.1
+                shot(("inner" if cancel else "outer") + str(i))
         yield 0.4
         shot("wing" if cancel else "wider")
         plan = json.loads(window.scene["village_plan"])
@@ -67,6 +72,7 @@ def exercise():
     assert json.loads(window.scene["village_plan"]) == original
     yield from gesture(1, False)
     assert list(window.scene["village_origin"]) == ([0, 0] if outline else [1, 0])
+    assert window.scene not in village_resize.previews
     shot("confirmed")
     for value in ("PRESS", "RELEASE"):
         window.event_simulate(type="Z", value=value, x=430, y=450, ctrl=True)
