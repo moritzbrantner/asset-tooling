@@ -86,6 +86,21 @@ with tempfile.TemporaryDirectory() as tmp:
         assert len(guides.objects) == len(model["routes"]) + 5
         pickups = scene.collection.children[name + " · Pickups"]
         assert len(pickups.objects) == 6
+        for pad in model["modulePads"]:
+            x, y, z = pad["at"]
+            shapes = [
+                o
+                for o in pickups.objects
+                if o.data.name == pad["key"]
+                and (
+                    o.location - arena.Vector((x / 100, -z / 100, y / 100 + 0.6))
+                ).length
+                < 0.001
+            ]
+            assert len(shapes) == 1
+            shape = shapes[0].data
+            assert len(shape.polygons) > 50 and len(shape.materials) == 4
+            assert {p.material_index for p in shape.polygons} == set(range(4))
         assert len([obj for obj in scene.objects if obj.get("part_index") == 1]) == 6
         actual = sorted(
             (

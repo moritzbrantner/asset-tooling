@@ -12,6 +12,7 @@ from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import arena_pickups
 import floorplan
 import shooter_arena as kit
 import village
@@ -252,30 +253,20 @@ def pickup_previews(scene, pads):
     group = village.collection(scene.name + " · Pickups", scene.collection)
     for pad in pads:
         key = pad["key"]
-        color = (
-            (0.65, 0.18, 1, 1) if key == "pickup.rail-capacitor" else (0.1, 1, 0.4, 1)
-        )
-        material = bpy.data.materials.get(key)
-        if not material:
-            material = bpy.data.materials.new(key)
-            material.diffuse_color = color
-            material.use_nodes = True
-            shader = material.node_tree.nodes.get("Principled BSDF")
-            shader.inputs["Base Color"].default_value = color
-            shader.inputs["Emission Color"].default_value = color
-            shader.inputs["Emission Strength"].default_value = 1.4
         x, y, z = pad["at"]
-        for height, size in ((0.01, (1.2, 1.2, 0.02)), (0.6, (0.35,) * 3)):
-            bpy.ops.mesh.primitive_cube_add(
-                size=1, location=(x / 100, -z / 100, y / 100 + height)
-            )
-            obj = bpy.context.object
-            obj.name = key
-            obj.scale = size
-            obj.data.materials.append(material)
-            for parent in list(obj.users_collection):
-                parent.objects.unlink(obj)
-            group.objects.link(obj)
+        bpy.ops.mesh.primitive_cube_add(
+            size=1, location=(x / 100, -z / 100, y / 100 + 0.01)
+        )
+        plate = bpy.context.object
+        plate.name = key + " plate"
+        plate.scale = (1.2, 1.2, 0.02)
+        plate.data.materials.append(arena_pickups.paint(key))
+        for parent in list(plate.users_collection):
+            parent.objects.unlink(plate)
+        group.objects.link(plate)
+        obj = bpy.data.objects.new(key, arena_pickups.mesh(key))
+        obj.location = (x / 100, -z / 100, y / 100 + 0.6)
+        group.objects.link(obj)
 
 
 def main():
