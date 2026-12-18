@@ -224,21 +224,29 @@ These studies use Blender's arena recipe and the checkout's collision proxies. T
 
 ## Compare combat layouts
 
-![Split and Cargo at the same width, with views down each flank](../review/village/combat.jpg)
+![Original compact Split and Cargo studies before the court expansion](../review/village/combat.jpg)
 
-Use the gallery recipe with `--arena split cargo`. Each plan adds 6 m per side to the gallery width and runs 40 m between end walls. Split sends players around both sides of a tall divider. Cargo occupies the inner route with a freight container, forcing the detour toward the perimeter. Both keep a lower path to the central objective, opposing ramps and a crossing 3 m overhead. Compare the same width before varying the span.
+Use the gallery recipe with `--arena split cargo`. The defaults are 40 × 64 m and 44 × 64 m. Each adds 6 m per side to the gallery width. Choose an even gallery width from 12 to 32 m and a depth of 56 to 80 m in steps of 4. Use a separate output directory per depth because the scene names use the layout and gallery width. Split sends players around both sides of a tall divider. Cargo occupies the inner route with a freight container, forcing the detour toward the perimeter. Both keep a lower path to the central objective, opposing ramps and a crossing 3 m overhead. Compare the same width before varying the span.
 
 ```bash
 out=.artifacts/combat
 heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 \
-  -P adapters/blender/arena_gallery.py -- "$out" --arena split cargo --width 12 16 --render
-bash test/blender/village/check-gallery.sh ../shooter "$out"/{Split,Cargo}{12,16}.json
+  -P adapters/blender/arena_gallery.py -- "$out" --arena split cargo --width 28 32 --depth 64 --render
+bash test/blender/village/check-gallery.sh ../shooter "$out"/{Split,Cargo}{28,32}.json
 ```
 
 Open **Combat.blend**. In the Outliner enable the monitor column under restriction toggles and turn on the scene's **Routes** collection. Cyan traces the ground, orange marks elevated routes and ramps, green marks the four proposed starts and pink marks the objective. Guides show through walls for plan inspection. Hide them again for sightline review. They stay out of camera renders and kit placements. The court and flank captures use the same eye height as the gallery. To sweep all widths, omit `--render`, use `--width {12..32..2}` in Bash and pass the resulting manifests to the same checker.
 
-Schema 2 keeps the gallery coordinate frame. The width field is the gallery span in metres. The two spawn arrays contain feet positions in centimetres. Route points at identical XYZ locations connect. Each sightline records two feet positions and whether the view between them should be open at 165 cm above each endpoint. Keep a junction at each route connection when extending a layout.
+Schema 3 keeps the gallery coordinate frame. Width and depth are in metres. The checker still accepts the original schema 2 studies at 40 m depth. The two spawn arrays contain feet positions in centimetres. Route points at identical XYZ locations connect. Each sightline records two feet positions and whether the view between them should be open at 165 cm above each endpoint. Keep a junction at each route connection when extending a layout.
 
-The checker verifies the tile grid independently of the simulation floor, checks connected routes, tests each start with its neighbour excluded and casts against the actual collision proxies. It checks views to opposing starts, the objective and both bridge ends, plus the intended open centre and blocked flank views. It drives the default robot from each start to the centre, up both ramps across the deck and around each flank in separate sessions. Remove the tall walls at Z ±1500 cm from a disposable copy to expose a spawn, or delete one floor placement to test the grid check.
+The checker verifies the tile grid independently of the simulation floor, checks connected routes, tests each start with its neighbour excluded and casts against the actual collision proxies. It checks views to opposing starts, the objective and both bridge ends, plus the intended open centre and blocked flank views. It drives the default robot from each start to the centre, up both ramps across the deck and around each flank in separate sessions. Remove the tall walls at Z ±2700 cm at default depth from a disposable copy to expose a spawn, or delete one floor placement to test the grid check.
 
 To add a flank, keep the common courts and gallery in `combat`, connect both ends at Z ±800 cm, add the layout to the CLI choices and declare the expected path count in the checker. Exercise the new path in the Blender test at equal width. The scripted drive expects axis-aligned legs. These are authoring candidates. Test weapon angles, destructible cover, heavy builds and actual matches in Shooter before choosing spawns or registering a map.
+
+
+### Pickups and refills
+
+- In **Pickups**, the purple plate above the objective marks the rail capacitor. It boosts an equipped rail gun. Green plates on both outside flanks grant thrusters. The plate and floating cube preview Shooter's client graphics. Only `modulePads` enters the simulation, with the game's pickup keys and centre coordinates. A standalone weapon drop would need a new Shooter rule.
+- Both halves have an ammo dispenser on the centre approach and energy and fuel stations on opposite flanks. Swapping ends turns the layout 180°. Each station has a kit placement with separate body and indicator meshes plus a `stations` entry with its resource key, base and service point. Approach the front from the crossing, 1.75 m from the base. The kit supplies physical proxies. Shooter controls stock, reach, activation and the carried module.
+- The same checker installs these records on a temporary Shooter arena, checks the carried module after the bridge and outside routes, and drives to each service point. It drains the matching store and holds refill for one ammunition interval, checking both the serving station and the gain. Reverse an ammo dispenser in the placement manifest or lower the capacitor to ground level to see the checker reject it.
+- Adding a resource requires a supported Shooter key and a matching placement or pad preview. Keep the service or pickup point on the connected path graph and test it with the real simulation. No map is installed by this workflow. The game client still draws its own station markers until a map adopts the kit scenery.

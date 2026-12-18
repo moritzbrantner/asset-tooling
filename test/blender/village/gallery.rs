@@ -9,6 +9,129 @@ fn xyz(v: &Value) -> [i32; 3] {
     serde_json::from_value(v.clone()).unwrap()
 }
 type Point = [i32; 3];
+fn point(v: &Value) -> Vec3i {
+    let [x, y, z] = xyz(v);
+    Vec3i::new(x, y, z)
+}
+
+fn depth_cm(doc: &Value) -> i32 {
+    if doc["schema"] == 2 {
+        return 4000;
+    }
+    let depth = doc["depth"].as_i64().unwrap();
+    assert!((56..=80).contains(&depth) && depth % 4 == 0);
+    depth as i32 * 100
+}
+
+fn equip(arena: &mut Arena, doc: &Value) {
+    use shooter_sim::{
+        pickups::{ArenaModule, ModulePad},
+        resupply::{Resource, Station},
+    };
+    arena.half_size = depth_cm(doc) / 2;
+    arena.module_pads = doc["modulePads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let module = ArenaModule::ALL
+                .into_iter()
+                .find(|m| p["key"] == m.key())
+                .unwrap();
+            ModulePad {
+                module,
+                center: point(&p["at"]),
+            }
+        })
+        .collect();
+    arena.stations = doc["stations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let resource = Resource::ALL
+                .into_iter()
+                .find(|r| p["key"] == r.key())
+                .unwrap();
+            let key = format!("arena.{}", resource.key().replace('.', "-"));
+            let center = point(&p["at"]);
+            assert!(
+                doc["placements"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|m| m["module"] == key
+                        && m["at"] == p["at"]
+                        && m["yaw"] == if center.z > 0 { 180 } else { 0 }),
+                "missing or reversed station"
+            );
+            Station { resource, center }
+        })
+        .collect();
+    assert_eq!(arena.module_pads.len(), 3);
+    assert_eq!(arena.stations.len(), 6);
+    for resource in Resource::ALL {
+        let twins: Vec<_> = arena
+            .stations
+            .iter()
+            .filter(|s| s.resource == resource)
+            .map(|s| s.center)
+            .collect();
+        assert_eq!(twins.len(), 2);
+        let [a, b] = [twins[0], twins[1]];
+        assert!(a.z != 0 && a.x == -b.x && a.z == -b.z && a.y == 0 && b.y == 0);
+    }
+    let flank = doc["width"].as_i64().unwrap() as i32 * 50 + 500;
+    for (x, y, module) in [
+        (0, 300, ArenaModule::RailCapacitor),
+        (-flank, 0, ArenaModule::Thrusters),
+        (flank, 0, ArenaModule::Thrusters),
+    ] {
+        assert!(
+            arena.module_pads.contains(&ModulePad {
+                module,
+                center: Vec3i::new(x, y, 0)
+            }),
+            "missing contested pickup"
+        );
+    }
+}
+
+fn check_refills(arena: &Arena, doc: &Value) {
+    use shooter_sim::{
+        Intent,
+        resupply::{AMMO_INTERVAL_TICKS, Resource},
+    };
+    for (i, station) in arena.stations.iter().enumerate() {
+        let service = xyz(&doc["stations"][i]["service"]);
+        let [x, _, z] = service;
+        let mut session = play_route(arena, &[[x, 0, 1200 * z.signum()], service]);
+        let robot = &mut session.fighters[0];
+        match station.resource {
+            Resource::Energy => robot.energy = 0,
+            Resource::Ammo => robot.ammo = Default::default(),
+            Resource::Fuel => robot.fuel = 0,
+        }
+        for _ in 0..AMMO_INTERVAL_TICKS {
+            session
+                .tick(Intent {
+                    resupply: true,
+                    ..Intent::IDLE
+                })
+                .unwrap();
+        }
+        let fighter = &session.fighters[0];
+        assert_eq!(fighter.resupply.unwrap().station as usize, i);
+        assert!(
+            match station.resource {
+                Resource::Energy => fighter.energy > 0,
+                Resource::Ammo => fighter.ammo.iter().any(|&count| count > 0),
+                Resource::Fuel => fighter.fuel > 0,
+            },
+            "no refill at {station:?}"
+        );
+    }
+}
 
 fn visible(world: &shooter_sim::physics::World, from: Point, to: Point) -> bool {
     let mut origin = from.map(|n| n as f32);
@@ -45,6 +168,14 @@ fn check_combat(doc: &Value, world: &shooter_sim::physics::World) {
         graph.len(),
         "disconnected route"
     );
+    if doc["schema"] == 3 {
+        for p in doc["modulePads"].as_array().unwrap() {
+            assert!(graph.contains_key(&xyz(&p["at"])));
+        }
+        for p in doc["stations"].as_array().unwrap() {
+            assert!(graph.contains_key(&xyz(&p["service"])));
+        }
+    }
     assert!(graph.keys().any(|p| p[1] == 300));
     assert_eq!(teams.iter().flatten().collect::<BTreeSet<_>>().len(), 4);
     for (i, team) in teams.iter().enumerate() {
@@ -81,9 +212,10 @@ fn check_combat(doc: &Value, world: &shooter_sim::physics::World) {
         .map(|p| xyz(&p["at"]))
         .collect();
     let edge = doc["width"].as_i64().unwrap() as i32 * 50 + 600;
+    let end = depth_cm(doc) / 2;
     let expected: BTreeSet<_> = ((100 - edge)..edge)
         .step_by(200)
-        .flat_map(|x| (-1900..2000).step_by(200).map(move |z| [x, 0, z]))
+        .flat_map(|x| (100 - end..end).step_by(200).map(move |z| [x, 0, z]))
         .collect();
     assert_eq!(tiles.len(), expected.len(), "floor tile count");
     assert!(
@@ -94,7 +226,7 @@ fn check_combat(doc: &Value, world: &shooter_sim::physics::World) {
 
 // Exercise the actual default fighter, including acceleration, turning and settling.
 // Each run starts once and carries its velocity through all the waypoints.
-fn play_route(arena: &Arena, points: &[Point]) {
+fn play_route(arena: &Arena, points: &[Point]) -> shooter_sim::Session {
     use shooter_sim::{
         Session,
         player::PLAYER_HALF_EXTENTS,
@@ -106,7 +238,7 @@ fn play_route(arena: &Arena, points: &[Point]) {
     map.pads.clear();
     map.posts.clear();
     map.spawns.clear();
-    map.module_pads.clear();
+
     map.waypoints.clear();
     let mut session = Session::new(map).unwrap();
     let mut sample = run_legs(&mut session, &[stand("settle", 15)])
@@ -147,6 +279,7 @@ fn play_route(arena: &Arena, points: &[Point]) {
             sample
         );
     }
+    session
 }
 
 fn play_combat(arena: &Arena, doc: &Value) {
@@ -160,7 +293,13 @@ fn play_combat(arena: &Arena, doc: &Value) {
             .is_some_and(|p| p[0].abs() == half + 300 && p[2] == -800)
             && path.last().is_some_and(|p| p[2] == 800)
         {
-            play_route(arena, &path);
+            let run = play_route(arena, &path);
+            if doc["schema"] == 3 && path.iter().any(|p| p[0].abs() == half + 500) {
+                assert_eq!(
+                    run.fighters[0].carried.unwrap().module,
+                    shooter_sim::pickups::ArenaModule::Thrusters
+                );
+            }
             flanks += 1;
         }
     }
@@ -172,20 +311,21 @@ fn play_combat(arena: &Arena, doc: &Value) {
             _ => panic!("unknown layout"),
         }
     );
+    let spawn = depth_cm(doc) / 2 - 200;
     for s in [-1, 1] {
         for exit in [-100, 100] {
             play_route(
                 arena,
                 &[
-                    [exit, 0, 1800 * s],
-                    [exit * 5, 0, 1800 * s],
+                    [exit, 0, spawn * s],
+                    [exit * 5, 0, spawn * s],
                     [exit * 5, 0, 1200 * s],
                     [0, 0, 1200 * s],
                     [0, 0, 0],
                 ],
             );
         }
-        play_route(
+        let run = play_route(
             arena,
             &[
                 [-s * ramp, 0, s * 800],
@@ -194,6 +334,12 @@ fn play_combat(arena: &Arena, doc: &Value) {
                 [0, 300, s * 800],
             ],
         );
+        if doc["schema"] == 3 {
+            assert_eq!(
+                run.fighters[0].carried.unwrap().module,
+                shooter_sim::pickups::ArenaModule::RailCapacitor
+            );
+        }
     }
 }
 
@@ -219,15 +365,20 @@ fn main() {
                 Placement::new(module, xyz(&p["at"]), turn)
             })
             .collect();
+        arena.module_pads.clear();
+        if doc["schema"] == 3 {
+            equip(&mut arena, &doc);
+        }
         arena.pieces = arena_kit::pieces(&arena.placements);
         let world = arena.build_world(Vec3i::new(0, 0, 0)).unwrap();
         let mut samples = 0;
         let routes = doc["routes"].as_array().unwrap();
         match doc["schema"].as_u64() {
             Some(1) => assert_eq!(routes.len(), 4),
-            Some(2) => {
+            Some(2 | 3) => {
                 check_combat(&doc, &world);
                 play_combat(&arena, &doc);
+                check_refills(&arena, &doc);
             }
             _ => panic!("unknown plan version"),
         }

@@ -16,6 +16,7 @@ test("Village rig has a connected input for every recipe and rejects invalid env
 });
 
 test("Combat layouts preserve routes, kit transforms and inspection guides in Blender", {
+  timeout: 65_000,
   skip: process.env.BLENDER_TESTS !== "1",
 }, () => {
   assert.ok(blender);
