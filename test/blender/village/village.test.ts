@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+
+const blender = process.env.ASSET_TOOLING_BLENDER;
+test("Village rig has a connected input for every recipe and rejects invalid envelopes", {
+  skip: process.env.BLENDER_TESTS !== "1",
+}, () => {
+  assert.ok(blender);
+  execFileSync(blender, [
+    "--background", "--factory-startup", "--python-exit-code", "1",
+    "--python", resolve(import.meta.dir, "verify.py"), "--",
+    "adapters/blender/village.py", "adapters/blender/village.json", "assets/authored/village-bay.blend",
+  ], { cwd: resolve(import.meta.dir, "../../.."), stdio: "inherit", timeout: 60000 });
+});

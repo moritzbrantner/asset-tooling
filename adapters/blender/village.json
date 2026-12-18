@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "rig": "0c398d071559738c5e88f9c1c76418ae1888cbe2f0e4a827c11afc238d03d913",
+  "plans": {
+    "Cottage": [
+      {"finish":"Lime", "front":"DA", "right":"C.S", "back":"A.", "left":".C."}
+    ],
+    "Guildhall": [
+      {"finish":"Stone", "front":"APA", "right":"A.S.", "back":"A..", "left":"A..A"},
+      {"finish":"Lime", "front":"S.S", "right":"C.CC", "back":"C.C", "left":"C.C."}
+    ]
+  }
+}
