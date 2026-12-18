@@ -1,0 +1,393 @@
+"""Interactive wall resizing for the Village Blender library."""
+
+bl_info = {
+    "name": "Village Resize",
+    "author": "Asset Tooling",
+    "version": (1, 0, 0),
+    "blender": (5, 3, 0),
+    "location": "View3D > Sidebar > Village",
+    "category": "Object",
+}
+
+import json
+from copy import deepcopy
+
+import bpy
+from bpy_extras.view3d_utils import location_3d_to_region_2d
+from mathutils import Vector
+
+from . import village
+
+AXES = ((0, -1), (1, 0), (0, 1), (-1, 0))
+KINDS = {v: k for k, v in village.KINDS.items()}
+
+
+def rows(plan, index):
+    return [plan["wings"][index - 1]] if index else plan["levels"]
+
+
+def read_plan(scene):
+    """Fold live GN edits into the next resize, including per-bay finish changes."""
+    plan = json.loads(scene["village_plan"])
+    choices = {}
+    for obj in scene.objects:
+        if "village_row" not in obj:
+            continue
+        index, level, side, i = obj["village_row"].split(":")
+        spec = rows(plan, int(index))[int(level)]
+        value = obj.modifiers["Facade"].properties.inputs.Socket_2.value
+        code = "O" if value == "Open Arcade" else KINDS[value.split()[1]]
+        row = spec[side]
+        spec[side] = row[: int(i)] + code + row[int(i) + 1 :]
+        choices.setdefault((int(index), int(level), side), [None] * len(row))[int(i)] = value
+    village.layout(plan)
+    return plan, choices
+
+
+def step(plan, choices, index, edge, grow):
+    """Insert or remove matching columns on the two perpendicular faces."""
+    plan, choices = deepcopy((plan, choices))
+    levels = rows(plan, index)
+    for offset in (1, -1):
+        side = village.SIDES[(edge + offset) % 4]
+        n = len(levels[0][side])
+        start = offset == 1
+        wings = [] if index else [w for w in plan.get("wings", []) if w["side"] == side]
+        protected = {i for w in wings for i in (w["start"], w["start"] + 1)}
+        if grow:
+            at = 0 if start else n
+        else:
+            order = range(n) if start else reversed(range(n))
+            at = next((i for i in order if i not in protected and levels[0][side][i] not in "DP"), None)
+            if at is None:
+                raise ValueError("No free bay beside this connection")
+        for level, spec in enumerate(levels):
+            row = list(spec[side])
+            live = choices.get((index, level, side))
+            if grow:
+                neighbour = row[0 if start else -1]
+                extra = {"O": "O", ".": "A", "D": "A", "P": "A"}.get(neighbour, ".")
+                row.insert(at, extra)
+                if live is not None:
+                    live.insert(at, None)
+            else:
+                row.pop(at)
+                if live is not None:
+                    live.pop(at)
+            spec[side] = "".join(row)
+        for wing in wings:
+            if wing["start"] >= at:
+                wing["start"] += 1 if grow else -1
+        if not index and side in plan.get("dormers", {}):
+            slots = plan["dormers"][side]
+            shift = (1 if grow else -1) if start else 0
+            plan["dormers"][side] = [i + shift for i in slots if 0 < i + shift < len(levels[0][side]) - 1]
+    village.layout(plan)
+    return plan, choices
+
+
+def handles(plan, origin):
+    for i, block in enumerate(village.layout(plan)):
+        if block.roof == "spire":
+            continue
+        for edge in range(1 if i else 4):
+            axis = Vector((*AXES[(block.turn + edge) % 4], 0))
+            extent = block.w if edge % 2 else block.d
+            point = Vector((origin[0] + block.x, origin[1] + block.y, 3 * len(block.levels))) + axis * (
+                extent + 0.45
+            )
+            yield i, edge, point, axis
+
+
+def remove(pieces):
+    meshes = {obj.data for obj in pieces if obj.get("village_asset", "").startswith("Roof_RoundTiles")}
+    bpy.data.batch_remove(ids=pieces)
+    for mesh in meshes:
+        if not mesh.users:
+            bpy.data.meshes.remove(mesh)
+
+
+class Drag:
+    """Keep the original objects until release so Escape can restore them exactly."""
+
+    def __init__(self, scene, index, edge):
+        self.scene = scene
+        self.index = index
+        self.edge = edge
+        self.saved_plan = scene["village_plan"]
+        self.plan, self.choices = read_plan(scene)
+        self.origin = list(scene["village_origin"])
+        self.original = [o for o in scene.objects if "village_piece" in o]
+        if (
+            len(self.original) != scene["village_count"]
+            or len({o["village_piece"] for o in self.original}) != len(self.original)
+            or any(
+                len(o.users_collection) != 1
+                or len(o.users_scene) != 1
+                or o.parent
+                or o.animation_data
+                or len(o.modifiers) > int("village_row" in o)
+                for o in self.original
+            )
+        ):
+            raise ValueError("Resize requires intact, unparented generated pieces")
+        self.groups = [o.users_collection[0] for o in self.original]
+        self.assets = {o.name: o for o in bpy.data.objects if o.asset_data}
+        self.preview = []
+        self.delta = 0
+        self.active = scene.view_layers[0].objects.active
+        self.requested = 0
+        self.limit = ""
+
+    def move(self, target):
+        if target == self.requested:
+            return self.limit
+        self.requested = target
+        plan, choices = self.plan, self.choices
+        delta = 0
+        limit = ""
+        for _ in range(abs(target)):
+            try:
+                plan, choices = step(plan, choices, self.index, self.edge, target > 0)
+            except ValueError as exc:
+                limit = str(exc)
+                break
+            delta += 1 if target > 0 else -1
+        self.limit = limit
+        if delta == self.delta:
+            return limit
+        if not delta:
+            self.cancel()
+            return limit
+        origin = self.origin.copy()
+        if not self.index:
+            dx, dy = AXES[self.edge]
+            origin = [origin[0] + dx * delta, origin[1] + dy * delta]
+        pieces = []
+        scene = self.scene
+        name = scene["village_name"]
+        roofs = scene.collection.children[name + " · Roof"]
+        blocks = village.layout(plan)
+        # Reuse the existing collections and avoid touching user-added objects.
+        groups = {}
+
+        def group(label, parent):
+            dest = parent.children[label]
+            temp = bpy.data.collections.new("Resize preview")
+            groups[temp] = dest
+            return temp
+
+        try:
+            for i, block in enumerate(blocks):
+                label = f"{name} wing {i}" if i else name
+                village.build_block(scene, label, block, self.assets, roofs, group, i)
+            for temp, dest in groups.items():
+                if dest.name in roofs.children:
+                    village.finish_tiles(temp, plan.get("tiles", "Clay"))
+                for obj in temp.objects:
+                    obj.location += Vector((*origin, 0))
+                    obj["village_piece"] = len(pieces)
+                    pieces.append(obj)
+                    if "village_row" in obj:
+                        index, level, side, k = obj["village_row"].split(":")
+                        value = choices[(int(index), int(level), side)][int(k)]
+                        if value:
+                            obj.modifiers["Facade"].properties.inputs.Socket_2.value = value
+        except Exception:
+            remove([obj for temp in groups for obj in temp.objects])
+            raise
+        else:
+            if self.preview:
+                remove(self.preview)
+            else:
+                for obj, dest in zip(self.original, self.groups, strict=True):
+                    dest.objects.unlink(obj)
+            for temp, dest in groups.items():
+                for obj in temp.objects:
+                    dest.objects.link(obj)
+        finally:
+            bpy.data.batch_remove(ids=list(groups))
+        self.preview = pieces
+        self.delta = delta
+        scene["village_plan"] = json.dumps(plan)
+        scene["village_origin"] = origin
+        return limit
+
+    def cancel(self):
+        if self.preview:
+            remove(self.preview)
+            self.preview = []
+            for obj, dest in zip(self.original, self.groups, strict=True):
+                dest.objects.link(obj)
+            self.scene["village_plan"] = self.saved_plan
+            self.scene["village_origin"] = self.origin
+            self.delta = 0
+            if self.active:
+                self.scene.view_layers[0].objects.active = self.active
+
+    def finish(self):
+        if not self.preview:
+            return
+        self.scene["village_count"] = len(self.preview)
+        selected = self.active.get("village_row") if self.active else None
+        remove(self.original)
+        for obj in self.preview:
+            obj.select_set(False)
+            if "village_row" in obj:
+                index, level, side, k = obj["village_row"].split(":")
+                name = self.scene["village_name"]
+                if int(index):
+                    name += f" wing {index}"
+                obj.name = f"{name} {int(level) + 1} {side} {int(k) + 1}"
+                if obj["village_row"] == selected:
+                    self.scene.view_layers[0].objects.active = obj
+                    obj.select_set(True)
+        camera = self.scene.camera
+        review = self.scene.collection.children.get(self.scene["village_name"] + " · Review")
+        if (
+            self.scene.village_frame
+            and camera
+            and review
+            and camera.name in review.objects
+            and not (camera.animation_data or camera.parent or camera.constraints)
+        ):
+            village.frame(self.scene, village.layout(json.loads(self.scene["village_plan"])))
+
+
+def controls(scene):
+    return list(handles(json.loads(scene["village_plan"]), scene["village_origin"]))
+
+
+class VILLAGE_OT_resize(bpy.types.Operator):
+    bl_idname = "village.resize"
+    bl_label = "Resize house"
+    bl_description = "Drag to add or remove 2 m bays. Escape cancels"
+    bl_options = {"UNDO", "BLOCKING"}  # noqa: RUF012 - Blender registration flags
+
+    handle: bpy.props.IntProperty()
+
+    def invoke(self, context, event):
+        index, edge, point, axis = controls(context.scene)[self.handle]
+
+        def project(p):
+            return location_3d_to_region_2d(context.region, context.region_data, p)
+
+        end, start = project(point + axis * 2), project(point)
+        if end is None or start is None:
+            return {"CANCELLED"}
+        self.unit = end - start
+        if self.unit.length < 8:
+            self.report({"WARNING"}, "Orbit the view to see this edge")
+            return {"CANCELLED"}
+        try:
+            self.drag = Drag(context.scene, index, edge)
+        except (ValueError, KeyError) as exc:
+            self.report({"WARNING"}, str(exc))
+            return {"CANCELLED"}
+        self.start = Vector((event.mouse_x, event.mouse_y))
+        context.window_manager.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if event.type in {"ESC", "RIGHTMOUSE", "WINDOW_DEACTIVATE"}:
+            self.cancel(context)
+            return {"CANCELLED"}
+        if event.type == "MOUSEMOVE":
+            pixels = Vector((event.mouse_x, event.mouse_y)) - self.start
+            try:
+                limit = self.drag.move(round(pixels.dot(self.unit) / self.unit.length_squared))
+            except (KeyError, ValueError, TypeError, RuntimeError, AttributeError) as exc:
+                self.cancel(context)
+                self.report({"ERROR"}, str(exc))
+                return {"CANCELLED"}
+            block = village.layout(json.loads(context.scene["village_plan"]))[self.drag.index]
+            context.area.header_text_set(
+                f"{2 * block.w} × {2 * block.d} m    |    {limit or 'Release to confirm    ·    Esc to cancel'}"
+            )
+            context.area.tag_redraw()
+        if event.type == "LEFTMOUSE" and event.value == "RELEASE":
+            context.area.header_text_set(None)
+            self.drag.finish()
+            return {"FINISHED"} if self.drag.delta else {"CANCELLED"}
+        return {"RUNNING_MODAL"}
+
+    def cancel(self, context):
+        self.drag.cancel()
+        context.area.header_text_set(None)
+        context.area.tag_redraw()
+
+
+class VILLAGE_GGT_edges(bpy.types.GizmoGroup):
+    bl_idname = "VILLAGE_GGT_edges"
+    bl_label = "Village walls"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "WINDOW"
+    bl_options = {"3D", "PERSISTENT", "SHOW_MODAL_ALL"}  # noqa: RUF012 - Blender registration flags
+
+    @classmethod
+    def poll(cls, context):
+        return (
+            context.mode == "OBJECT" and "village_plan" in context.scene and context.scene.village_handles
+        )
+
+    def setup(self, context):
+        self.arrows = []
+
+    def draw_prepare(self, context):
+        edges = controls(context.scene)
+        while len(self.arrows) < len(edges):
+            arrow = self.gizmos.new("GIZMO_GT_arrow_3d")
+            arrow.scale_basis = 0.85
+            arrow.line_width = 5
+            arrow.draw_style = "NORMAL"
+            arrow.alpha = 0.95
+            arrow.color_highlight = (1, 0.95, 0.5)
+            arrow.alpha_highlight = 1
+            arrow.use_draw_modal = True
+            arrow.target_set_operator("village.resize").handle = len(self.arrows)
+            self.arrows.append(arrow)
+        for i, arrow in enumerate(self.arrows):
+            arrow.hide = i >= len(edges)
+            if not arrow.hide:
+                index, _, point, axis = edges[i]
+                arrow.color = (1, 0.42, 0.04) if index else (0.06, 0.72, 1)
+                matrix = axis.to_track_quat("Z", "Y").to_matrix().to_4x4()
+                matrix.translation = point
+                arrow.matrix_basis = matrix
+
+
+class VILLAGE_PT_resize(bpy.types.Panel):
+    bl_label = "Resize house"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Village"
+
+    @classmethod
+    def poll(cls, context):
+        return "village_plan" in context.scene
+
+    def draw(self, context):
+        scene = context.scene
+        self.layout.prop(scene, "village_handles", toggle=True)
+        self.layout.prop(scene, "village_frame")
+        for i, block in enumerate(village.layout(json.loads(scene["village_plan"]))):
+            label = f"Wing {i}" if i else "Main"
+            self.layout.label(text=f"{label}    {block.w * 2} × {block.d * 2} m")
+        self.layout.label(text="Drag in 2 m steps · Esc cancels")
+
+
+CLASSES = (VILLAGE_OT_resize, VILLAGE_GGT_edges, VILLAGE_PT_resize)
+
+
+def register():
+    bpy.types.Scene.village_handles = bpy.props.BoolProperty(name="Show edge handles", default=True)
+    bpy.types.Scene.village_frame = bpy.props.BoolProperty(name="Fit review camera", default=True)
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
+
+
+def unregister():
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)
+    del bpy.types.Scene.village_handles
+    del bpy.types.Scene.village_frame

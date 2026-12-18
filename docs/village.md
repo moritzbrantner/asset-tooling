@@ -9,6 +9,21 @@ Open the generated **Village.blend** in Blender 5.3. Select a wall and change **
 - Edit a display mesh in Parts in **Edit Mode** to propagate changes to all users of that part in the file. Object transforms in Parts only reposition the display copy. For an independent variant duplicate the bay, apply its modifier and edit the result. Save custom work outside the generated directory. Regeneration replaces Village.blend.
 - The [editable Geometry Nodes source](../assets/authored/village-bay.blend) contains the node group without third-party geometry. The builder binds each named Object Info node to one compound module. To add an option, extend the menu and its Object Info link, update the rig SHA-256, add a matching recipe and plan character, and exercise the new opening in the saved-file check.
 
+## Resize a house in the viewport
+
+![Dragging the courtyard wall in Blender](../review/village/resize.jpg)
+
+Generate a fresh file with the commands below. Earlier files lack the wall layout and alternate roof sizes. The builder writes **Village.blend**, **village_resize.zip** and **open_village.py** into the same folder.
+
+- For one session, run `blender Village.blend --python open_village.py` from that folder. This leaves preferences alone.
+- For regular use, choose Preferences → Add-ons → menu → Install from Disk, select **village_resize.zip** and enable **Village Resize**. Open the generated file. No archive or checkout is needed to edit it.
+- In Object Mode keep viewport gizmos on. Drag a blue handle perpendicular to a wall, or an orange one at the end of a wing. Each step is 2 m. The dimensions appear in the viewport header. Release to keep the result, press Esc or right-click to cancel, or use Ctrl Z after release. **N → Village** lists dimensions and toggles the handles. The generated review camera reframes on release. Turn off **Fit review camera** before composing your own shot. Use Numpad 7 for a top view.
+- Try **Cottage** first. Pull the right wall out one step to make a 6 × 6 m shell. To widen it again, first deepen it to 8 m. Resize **Wayside** to move an attached wing with its wall. The **Gatehouse** spire has a fixed footprint, so its two wing ends are the available handles.
+
+The opposite edge stays fixed. The tool inserts or removes bays, refits floors, roof and gables, and shifts attachment indices when a row grows at the start. Only supported roof sizes are selectable. It keeps required doorways and protects wing connections. A dormer that reaches a gable on shortening is removed. Expanding generates fresh bays. Use undo to recover an exact earlier arrangement.
+
+Resize before individual mesh detailing. Each step replaces the generated pieces. Bay menu edits on surviving sockets carry over. Separate props stay in world space. Manual transforms and object-specific edits on generated parts are outside the plan. Keep them separate. The tool needs the generated collections and source assets in the same file. It does not infer a floor plan from loose modules. Save a working copy to retain the resized scene. Resizing does not write back to the input JSON.
+
 ## Rebuild
 
 From the repository root, hydrate the rig with Git LFS. Use the managed Blender from setup. Reuse an existing Standard archive or acquire the [catalogued Quaternius source](https://quaternius.com/packs/medievalvillagemegakit.html) once. The builder checks the archive against the catalog and runs offline. No existing house scenes are inputs.
@@ -24,6 +39,12 @@ heavy --gpu env BLENDER_TESTS=1 bun test ./test/blender/village
 ```
 
 On machines without the shared GPU lease, omit the heavy wrapper. The first check exercises the default saved scenes, textures, thumbnails, the fourteen masonry and plaster choices, arcade clearances, wing connections, ridge directions, tile finishes and stair elevations. The Bun suite needs only the rig and checks wiring and invalid layouts. Omit --render to skip street and open-roof captures.
+
+To exercise actual viewport input on Linux with Xvfb, run this from the same directory as the rebuild. The script drives Cloister through a wing preview, Escape, a wall drag, release and undo. It writes viewport screenshots under inspection and closes the isolated Blender process.
+
+```bash
+heavy --gpu timeout 60s xvfb-run -a -s '-screen 0 1280x900x24' env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 "$ASSET_TOOLING_BLENDER" --factory-startup --enable-event-simulate -p 0 0 1280 900 "$out/Village.blend" --python-exit-code 1 -P "$out/open_village.py" -P test/blender/village/drag.py -- "$out/inspection"
+```
 
 ## Author another plan
 
