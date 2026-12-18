@@ -15,6 +15,11 @@ import bpy
 from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
+if __package__:
+    from . import village_outline as outline
+else:
+    sys.path.insert(0, str(HERE))
+    import village_outline as outline
 ROOT = HERE.parents[1]
 PACK = "quaternius.medieval-village-megakit-standard"
 KINDS = {
@@ -67,6 +72,26 @@ def dimensions(levels, roof="gable"):
 
 def layout(plan):
     """Compile the host and attached runs into one set of oriented, non-overlapping rectangles."""
+    if isinstance(plan, dict) and "outline" in plan:
+        if plan.get("tiles", "Clay") not in TILES:
+            raise ValueError("Unknown tile finish")
+        edges = outline.validate(plan, KINDS, FINISHES)
+        xs, ys = zip(*plan["outline"], strict=True)
+        return [
+            Block(
+                plan["levels"],
+                max(xs) - min(xs),
+                max(ys) - min(ys),
+                "hip",
+                0,
+                0,
+                0,
+                {},
+                tuple(edges),
+                plan.get("pitch", 40),
+                tuple(plan.get("stair", ())),
+            )
+        ]
     if isinstance(plan, list):
         plan = {"levels": plan}
     if (
@@ -139,6 +164,9 @@ class Block(NamedTuple):
     y: int
     turn: int
     dormers: dict
+    edges: tuple = ()
+    pitch: float = 40
+    stair: tuple = ()
 
     def point(self, x, y):
         dx, dy = [(x, y), (-y, x), (-x, -y), (y, -x)][self.turn]
@@ -349,29 +377,30 @@ def build_block(scene, name, block, assets, roofs, make_group=collection, index=
         z = level * 3
         if not level or block.roof != "spire":
             group = make_group(f"{name} · {level + 1} · Deck", scene.collection)
-            for i in range(w):
-                for j in range(d):
-                    if level and i == 0 and j in (1, 2):
-                        continue
-                    place(
-                        "Floor_WoodDark" if level or spec["finish"] == "Lime" else "Floor_Brick",
-                        2 * i + 1 - w,
-                        2 * j + 1 - d,
-                        z,
-                    )
+            cells = (
+                outline.cells(block.edges) if block.edges else ((i, j) for i in range(w) for j in range(d))
+            )
+            ox, oy = (0, 0) if block.edges else (-w, -d)
+            sx, sy = block.stair or (0, 0)
+            for i, j in cells:
+                if level and i == sx and j - sy in (1, 2):
+                    continue
+                place(
+                    "Floor_WoodDark" if level or spec["finish"] == "Lime" else "Floor_Brick",
+                    2 * i + 1 + ox,
+                    2 * j + 1 + oy,
+                    z,
+                )
             if level:
                 group = make_group(name + " · Stairs", scene.collection)
-                place("Stair_Interior_Simple", 1 - w, 2 - d, 0)
-                place("Stair_Interior_Rails", 1 - w, 2 - d, 0)
+                for key in ("Stair_Interior_Simple", "Stair_Interior_Rails"):
+                    place(key, 2 * sx + 1 + ox, 2 * sy + 2 + oy, 0)
         group = make_group(f"{name} · {level + 1} · Envelope", scene.collection)
-        for turn, (side, x, y, dx, dy) in enumerate(
-            (
-                ("front", -w, -d, 1, 0),
-                ("right", w, -d, 0, 1),
-                ("back", w, d, -1, 0),
-                ("left", -w, d, 0, -1),
-            )
-        ):
+        walls = [(0, "front", -w, -d), (1, "right", w, -d), (2, "back", w, d), (3, "left", -w, d)]
+        if block.edges:
+            walls = [(e.turn, str(i), 2 * e.x, 2 * e.y) for i, e in enumerate(block.edges)]
+        for turn, side, x, y in walls:
+            dx, dy = outline.DIRECTIONS[turn]
             if wing and side == "back":
                 continue
             if not wing or turn < 2:
@@ -386,6 +415,9 @@ def build_block(scene, name, block, assets, roofs, make_group=collection, index=
                 )
     group = make_group(name + " · Cover", roofs)
     top = 3 * len(levels)
+    if block.edges:
+        outline.roof_mesh(group, block.edges, block.pitch, assets, top)
+        return
     if block.roof == "spire":
         place("Roof_Tower_RoundTiles", 0, 0, top)
         return
@@ -472,7 +504,7 @@ def stage(scene, blocks):
     ].default_value = mat.diffuse_color
     ground.data.materials.append(mat)
     bpy.ops.object.select_all(action="DESELECT")
-    active = scene.objects[scene.name + " 1 front 1"]
+    active = scene.objects[scene.name + (" 1 0 1" if blocks[0].edges else " 1 front 1")]
     active.select_set(True)
     bpy.context.view_layer.objects.active = active
 
@@ -513,6 +545,7 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--spec", type=Path, default=HERE / "village.json")
+    parser.add_argument("--skeleton", type=Path)
     parser.add_argument("--render", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
     spec = json.loads(args.spec.read_text())
@@ -521,6 +554,10 @@ def main():
         raise ValueError("Check spec version and hydrate the bay rig with Git LFS")
     plans = spec["plans"]
     layouts = {name: layout(levels) for name, levels in plans.items()}
+    if args.skeleton:
+        outline.solver = outline.load_solver(args.skeleton)
+    elif any(blocks[0].edges for blocks in layouts.values()):
+        raise ValueError("Provide --skeleton for outline plans")
     if not layouts or any(
         not name.isascii() or not name.isalnum() or len(name) > 24 or name == "Parts" for name in plans
     ):
@@ -544,6 +581,9 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(args.output / "village_resize.zip", "w", zipfile.ZIP_DEFLATED) as addon:
         addon.write(HERE / "village_resize.py", "village_resize/__init__.py")
+        addon.write(HERE / "village_outline.py", "village_resize/village_outline.py")
+        if args.skeleton:
+            addon.write(args.skeleton, "village_resize/" + outline.WHEEL)
         addon.write(HERE / "village.py", "village_resize/village.py")
     (args.output / "open_village.py").write_text((HERE / "village_session.py").read_text())
     scenes = []

@@ -17,10 +17,12 @@ Generate a fresh file with the commands below. Earlier files lack the wall layou
 
 - For one session, run `blender Village.blend --python open_village.py` from that folder. This leaves preferences alone.
 - For regular use, choose Preferences → Add-ons → menu → Install from Disk, select **village_resize.zip** and enable **Village Resize**. Open the generated file. No archive or checkout is needed to edit it.
-- In Object Mode keep viewport gizmos on. Drag a blue handle perpendicular to a wall, or an orange one at the end of a wing. Each step is 2 m. The dimensions appear in the viewport header. Release to keep the result, press Esc or right-click to cancel, or use Ctrl Z after release. **N → Village** lists dimensions and toggles the handles. The generated review camera reframes on release. Turn off **Fit review camera** before composing your own shot. Use Numpad 7 for a top view.
+- In Object Mode keep viewport gizmos on. Drag a blue handle perpendicular to a wall, or an orange one at the end of a wing. The wall follows the pointer continuously. The header shows live travel and the dimensions you will keep. Release to snap to the nearest valid 2 m bay, press Esc or right-click to cancel, or use Ctrl Z after release. **N → Village** lists dimensions and toggles the handles. The generated review camera reframes on release. Turn off **Fit review camera** before composing your own shot. Use Numpad 7 for a top view.
 - Try **Cottage** first. Pull the right wall out one step to make a 6 × 6 m shell. To widen it again, first deepen it to 8 m. Resize **Wayside** to move an attached wing with its wall. The **Gatehouse** spire has a fixed footprint, so its two wing ends are the available handles.
 
-The opposite edge stays fixed. The tool inserts or removes bays, refits floors, roof and gables, and shifts attachment indices when a row grows at the start. Only supported roof sizes are selectable. It keeps required doorways and protects wing connections. A dormer that reaches a gable on shortening is removed. Expanding generates fresh bays. Use undo to recover an exact earlier arrangement.
+The opposite edge stays fixed. Village Resize 1.2 uses a temporary Blender lattice for the distance between bay sizes. Outline roofs recalculate their ridges from the moving eaves. If an intermediate intersection cannot be solved, the roof follows the lattice. Window count and other module choices can change at the midpoint. The preview may stretch trim during a drag. Release removes the deformation and keeps only whole modules. For an existing workspace update its add-on and restart Blender. Keep the optional solver bundled for outline scenes.
+
+The tool inserts or removes bays, refits floors, roof and gables, and shifts attachment indices when a row grows at the start. Only supported roof sizes are selectable. It keeps required doorways and protects wing connections. A dormer that reaches a gable on shortening is removed. Expanding generates fresh bays. Use undo to recover an exact earlier arrangement.
 
 Resize before individual mesh detailing. Each step replaces the generated pieces. Bay menu edits on surviving sockets carry over. Separate props stay in world space. Manual transforms and object-specific edits on generated parts are outside the plan. Keep them separate. The tool needs the generated collections and source assets in the same file. It does not infer a floor plan from loose modules. Save a working copy to retain the resized scene. Resizing does not write back to the input JSON.
 
@@ -76,3 +78,27 @@ For **Cloister**, the inner sides of the wings use O bays to open onto the court
 Imported glTF objects can use quaternion rotation. The builder sets XYZ mode before applying quarter turns. After editing placement, check the actual ridge vertices and rear gable orientation with the saved-file test above.
 
 This is a Blender authoring library. Fine trim intersections require visual inspection. It does not publish runtime LODs, collision, interactive doors or furnishings. The captures show Blender, with no Worldgen placement or gameplay approval.
+
+## Draw a footprint and generate the roof
+
+![Orchard, Exchange and Crossing with roofs on and off](../review/village/footprints.jpg)
+
+Use the archive and Blender executable above. Give the outline workspace its own directory. Download the [straight skeleton solver](https://pypi.org/project/py_straight_skeleton/0.1.0/) once. The builder checks its SHA-256 and packages the wheel, including its BSD license, with the add-on. The add-on runs offline without modifying Blender's Python installation.
+
+```bash
+out=.artifacts/village-outlines
+wheel=.artifacts/village/skeleton.whl
+test -f "$wheel" || curl --create-dirs -fL --retry 2 -o "$wheel" https://files.pythonhosted.org/packages/db/02/eabf98188445e1864e1589b1c8fdc658de688fff92b7ddb77550ef4aa281/py_straight_skeleton-0.1.0-py3-none-any.whl
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 -P adapters/blender/village.py -- "$archive" "$out" --spec adapters/blender/village-outlines.json --skeleton "$wheel" --render
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup "$out/Village.blend" --python-exit-code 1 -P test/blender/village/verify.py
+```
+
+Open this workspace with its adjacent launcher. Disable older installed Village Resize versions first. Try the blue handle inside **Orchard**. One return shortens while the other grows. The roof valleys move with the recess. The viewport test above also runs against this output. **Exchange** has a courtyard open to the street and a stair. **Crossing** has an asymmetric T plan.
+
+1. In a building scene draw one horizontal mesh face with right angle turns. Snap its world X and Y coordinates to multiples of 2 m. Dissolve intermediate straight vertices. Apply modifiers first.
+2. Select the sketch in Object Mode. In **N → Village → Build from footprint**, choose the wall finish, tiles and roof pitch. The new scene uses the sketch's XY coordinates at ground level. The sketch stays in its original scene.
+3. Edit the new single-storey house with the handles and bay selectors. For two storeys use the [plan examples](../adapters/blender/village-outlines.json). Hide the roof collection to inspect the deck.
+
+In JSON each point is in 2 m bays. Walk counterclockwise, without repeating the first point. Row "0" starts at the first corner and runs to the next one. Use the same opening codes as above. The stair coordinate is the lower landing. Reserve four cells running along +Y. The middle two become the opening upstairs.
+
+The footprint must be a single simple loop, with 4–64 corners within ±64 bays of the origin, at most 128 perimeter bays and 256 floor tiles per storey. Keep at least a bay between opposing walls. The equal-pitch roof uses 20–60 degrees with a 40 cm overhang. Its ridges follow the inward wavefront of the eaves. A failed solve or invalid next step stops the drag. Enclosed holes, diagonal walls and mixed roof heights are outside this mode. The roof shell and raised caps are separate closed components of one editable mesh.

@@ -15,6 +15,24 @@ def check_steps(doc):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     from adapters.blender import village_resize as resize
 
+    plans = json.loads(
+        (Path(__file__).resolve().parents[3] / "adapters/blender/village-outlines.json").read_text()
+    )["plans"]
+    orchard = plans["Orchard"]
+    assert [len(list(resize.handles(plan, [0, 0]))) for plan in plans.values()] == [6, 8, 8]
+    moved, _ = resize.step(orchard, {}, 0, 3, True)
+    assert moved["levels"][0]["2"] == "A." and moved["levels"][0]["4"] == "A.A."
+    for bad in [
+        dict(orchard, pitch=90),
+        dict(orchard, outline=[[0, 0], [4, 0], [4, 4], [2, 4], [2, -1], [0, -1]]),
+        dict(plans["Exchange"], stair=[0, -2]),
+        dict(orchard, levels=[dict(orchard["levels"][0], **{"1": "A"})]),
+    ]:
+        try:
+            resize.village.layout(bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
     cottage = {"levels": doc["plans"]["Cottage"]}
     wide, _ = resize.step(cottage, {}, 0, 1, True)
     assert wide["levels"][0]["front"] == "DA."
@@ -38,6 +56,48 @@ def check_steps(doc):
         raise AssertionError(invalid)
 
 
+def check_slide(resize, scene, index, edge, side, opposite):
+    bpy.context.window.scene = scene
+
+    def coordinate(key):
+        bpy.context.view_layer.update()
+        obj = next(o for o in scene.objects if o.get("village_row") == key)
+        mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        return sum((mesh.matrix_world @ v.co).dot(axis) for v in mesh.data.vertices) / len(
+            mesh.data.vertices
+        )
+
+    def counts():
+        return len(bpy.data.meshes), len(bpy.data.lattices), len(bpy.data.objects)
+
+    handle = next(i for i, h in enumerate(resize.controls(scene)) if h[:2] == (index, edge))
+    _, _, point, axis = resize.controls(scene)[handle]
+    start, fixed = coordinate(side), coordinate(opposite)
+    baseline = counts()
+    plan = scene["village_plan"]
+    drag = resize.Drag(scene, index, edge)
+    for metres in (0.2, 0.6, 0.95, 1.1, 1.8, 2, 0.4):
+        assert not drag.slide(metres / 2)
+        assert abs(coordinate(side) - start - metres) < 0.001, (
+            scene.name,
+            metres,
+            coordinate(side) - start,
+        )
+        assert abs(coordinate(opposite) - fixed) < 0.001, (scene.name, metres, fixed, coordinate(opposite))
+        assert (resize.controls(scene)[handle][2] - point - axis * metres).length < 0.001
+        if scene.name == "Orchard":
+            roof = next(o for o in scene.objects if o.get("village_asset") == "Hip")
+            assert abs(roof.data.vertices[1].co.x - 6.4 - metres) < 0.001
+    drag.cancel()
+    assert counts() == baseline and scene["village_plan"] == plan
+    assert abs(coordinate(side) - start) < 0.001 and scene not in resize.previews
+    drag = resize.Drag(scene, index, edge)
+    drag.slide(0.35)
+    drag.finish()
+    assert counts() == baseline and abs(coordinate(side) - start) < 0.001
+    assert scene not in resize.previews
+
+
 def check_resize():
     path = Path(bpy.data.filepath).with_name("village_resize.zip")
     sys.path.insert(0, str(path))
@@ -45,6 +105,8 @@ def check_resize():
 
     resize.register()
     try:
+        check_slide(resize, bpy.data.scenes["Wayside"], 1, 0, "1:0:front:0", "0:0:left:0")
+        check_slide(resize, bpy.data.scenes["Cottage"], 0, 1, "0:0:right:0", "0:0:left:0")
         scene = bpy.data.scenes["Cottage"]
         bpy.context.window.scene = scene
         old = scene.objects["Cottage 1 front 2"]
@@ -62,8 +124,10 @@ def check_resize():
         drag.cancel()
         assert old == scene.objects["Cottage 1 front 2"] and len(bpy.data.objects) == count
         drag = resize.Drag(scene, 0, 3)
-        drag.move(1)
+        assert not drag.slide(0.72)
         drag.finish()
+        assert scene not in resize.previews
+        assert all(m.type != "LATTICE" for o in scene.objects for m in o.modifiers)
         assert (
             scene.objects["Cottage 1 front 3"].modifiers["Facade"].properties.inputs.Socket_2.value
             == "Stone Casement"
@@ -240,8 +304,115 @@ def check_built():
     assert all(a < b for a, b in itertools.pairwise(heights)), heights
 
 
+def check_pitches(outline):
+    """Check every facet against its source wall across equal and unequal spans."""
+    import math
+
+    solver = outline.packaged_solver()
+    slope = math.tan(math.radians(40))
+    for w, d, r, s in itertools.product(range(1, 6), repeat=4):
+        for points in [
+            [[0, 0], [w + r, 0], [w + r, d], [w, d], [w, d + s], [0, d + s]],
+            [
+                [0, 0],
+                [w, 0],
+                [w, d],
+                [w + r, d],
+                [w + r, 0],
+                [w + r + s, 0],
+                [w + r + s, d + 2],
+                [0, d + 2],
+            ],
+            [[0, 0], [w, 0], [w, d], [w + s, d], [w + s, d + 2], [-r, d + 2], [-r, d], [0, d]],
+        ]:
+            edges = tuple(outline.runs(points))
+            vertices, faces = outline.roof_shape(edges, 40, solver)
+            for edge, face in zip(edges, faces, strict=True):
+                nx, ny = edge.normal
+                for i in face:
+                    x, y, z = vertices[i]
+                    inset = 0.4 - (x - 2 * edge.x) * nx - (y - 2 * edge.y) * ny
+                    assert abs(z - inset * slope) < 0.0001, (points, edge, i)
+    print("Checked 1875 L, U and T roof pitches")
+
+
+def check_outlines():
+    import math
+
+    import bmesh
+
+    sys.path.insert(0, str(Path(bpy.data.filepath).with_name("village_resize.zip")))
+    import village_resize as resize
+
+    resize.register()
+    check_slide(resize, bpy.data.scenes["Orchard"], 0, 1, "0:0:1:0", "0:0:5:0")
+    check_pitches(resize.village.outline)
+    for name, count, empty in (
+        ("Orchard", 21, (3, 3)),
+        ("Exchange", 42, (0, -3)),
+        ("Crossing", 28, (5, -4)),
+    ):
+        scene = bpy.data.scenes[name]
+        bpy.context.window.scene = scene
+        plan = json.loads(scene["village_plan"])
+        (roof,) = [o for o in scene.objects if o.get("village_asset") == "Hip"]
+        mesh = bmesh.new()
+        mesh.from_mesh(roof.data)
+        assert all(e.is_manifold and e.is_contiguous for e in mesh.edges)
+        mesh.free()
+        n = len(plan["outline"])
+        assert all(
+            abs(f.normal.z - math.cos(math.radians(plan["pitch"]))) < 0.0001
+            for f in list(roof.data.polygons)[:n]
+        )
+        assert not roof.ray_cast((*empty, 30), (0, 0, -1))[0]
+        floors = [o for o in scene.objects if o.get("village_asset", "").startswith("Floor_")]
+        assert len(floors) == (count if name != "Exchange" else count * 2 - 2)
+        assert len({tuple(o.location) for o in floors}) == len(floors)
+        assert all(roof.ray_cast((*o.location.xy, 30), (0, 0, -1))[0] for o in floors)
+        if name == "Exchange":
+            assert {int(o.location.y) for o in floors if o.location.z == 3 and o.location.x == -7} == {
+                -5,
+                -3,
+                3,
+                5,
+            }
+        mesh_count = len(bpy.data.meshes)
+        for k in range(n):
+            drag = resize.Drag(scene, 0, k)
+            assert not drag.move(1), (name, k, drag.limit)
+            drag.cancel()
+            assert len(bpy.data.meshes) == mesh_count
+            assert json.loads(scene["village_plan"]) == plan
+    scene = bpy.data.scenes["Orchard"]
+    bpy.context.window.scene = scene
+    drag = resize.Drag(scene, 0, 3)
+    assert not drag.slide(-0.32)
+    assert drag.slide(2.2) and drag.delta == 2 and scene not in resize.previews
+    assert drag.move(3) and drag.delta == 2
+    drag.finish()
+    assert json.loads(scene["village_plan"])["outline"][3] == [2, 0]
+    sketch = bpy.data.meshes.new("Footprint")
+    pts = [(-4, 0, 0), (0, 0, 0), (0, -4, 0), (6, -4, 0), (6, 2, 0), (2, 2, 0), (2, 4, 0), (-4, 4, 0)]
+    sketch.from_pydata(pts, [], [list(reversed(range(len(pts))))])
+    obj = bpy.data.objects.new("Sketch", sketch)
+    scene.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.context.view_layer.update()
+    assert bpy.ops.village.from_face(pitch=33, finish="Stone", tiles="Blue") == {"FINISHED"}
+    new = bpy.context.window.scene
+    assert new != scene and obj.name in scene.objects
+    assert len(resize.controls(new)) == 8
+    assert len([o for o in new.objects if o.get("village_asset") == "Floor_Brick"]) == 14
+    assert json.loads(new["village_plan"])["pitch"] == 33
+    print("Outline roofs, decks, all edge previews, limits and sketch passed")
+
+
 if "--" in sys.argv:
     check_rig(*sys.argv[sys.argv.index("--") + 1 :])
+elif "Orchard" in bpy.data.scenes:
+    check_outlines()
 else:
     check_built()
     check_resize()
