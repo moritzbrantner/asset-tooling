@@ -4,7 +4,7 @@
 
 Open the generated **Village.blend** in Blender 5.3. Select a wall and change **Modifiers → Facade → Bay**. Try **Stone Portal** and **Lime Arch** on the same socket. Each choice swaps the opening, surround and infill together. The doorways are open. Use Material Preview or F12 to see the packed textures.
 
-- Choose **Cottage**, **Guildhall** or **Parts** in the scene selector. Leave camera view with Numpad 0 and frame all with Home in Parts. The Outliner separates each deck and envelope. Hide Roof to inspect the stairwell. Exclude Review when copying architecture.
+- Choose **Cloister**, **Gatehouse**, **Wayside**, **Cottage**, **Guildhall** or **Parts** in the scene selector. Leave camera view with Numpad 0 and frame all with Home in Parts. The Outliner separates each deck and envelope. Hide Roof to inspect the stairwell. Exclude Review when copying architecture.
 - For a new building, point Preferences → File Paths → Asset Libraries at the output directory. In the Asset Browser choose that library, use **Append (Reuse Data)** and drag **Adjustable bay** into your scene. Duplicate with Shift D. Use a 2 m grid, rotate in 90° steps and place the origin at the exterior midpoint at floor height. Local −Y faces out. Use one corner post at each turn. Floor origins sit at tile centres. Storeys rise 3 m.
 - Edit a display mesh in Parts in **Edit Mode** to propagate changes to all users of that part in the file. Object transforms in Parts only reposition the display copy. For an independent variant duplicate the bay, apply its modifier and edit the result. Save custom work outside the generated directory. Regeneration replaces Village.blend.
 - The [editable Geometry Nodes source](../assets/authored/village-bay.blend) contains the node group without third-party geometry. The builder binds each named Object Info node to one compound module. To add an option, extend the menu and its Object Info link, update the rig SHA-256, add a matching recipe and plan character, and exercise the new opening in the saved-file check.
@@ -23,7 +23,7 @@ heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup "$out/Village.blend" -
 heavy --gpu env BLENDER_TESTS=1 bun test ./test/blender/village
 ```
 
-On machines without the shared GPU lease, omit the heavy wrapper. The first check exercises the default saved scenes, textures, thumbnails, all fourteen menu choices, opening rays and stair elevations. The Bun suite needs only the rig and checks wiring and invalid layouts. Omit --render to skip street and open-roof captures.
+On machines without the shared GPU lease, omit the heavy wrapper. The first check exercises the default saved scenes, textures, thumbnails, the fourteen masonry and plaster choices, arcade clearances, wing connections, ridge directions, tile finishes and stair elevations. The Bun suite needs only the rig and checks wiring and invalid layouts. Omit --render to skip street and open-roof captures.
 
 ## Author another plan
 
@@ -35,7 +35,23 @@ Copy [village.json](../adapters/blender/village.json) and pass --spec followed b
 | C / X | Casement / closed shutters |
 | A / S | Arched window / open shutters |
 | D / P | Flat / arched entrance |
+| O | Open timber arcade, ground level only |
 
-Choose Lime or Stone per storey. Keep open shutters clear of neighbouring trim. Both ends must have the same span and both flanks the same length. Supported roofs span 4 m at lengths 4, 6 or 8 m, 6 m at lengths 6–14 m and 8 m at lengths 8–14 m in 2 m steps. Two storeys require at least 6 × 8 m. The stair runs along the left wall from 2 to 6 m behind the front. Keep its landing free. Only the ground floor accepts exterior entrances.
+Choose Lime or Stone per storey. Keep open shutters clear of neighbouring trim. Both ends must have the same span and both flanks the same length. Supported roofs span 4 m at lengths 4, 6 or 8 m, 6 m at lengths 6–14 m and 8 m at lengths 8–14 m in 2 m steps. Two walkable storeys require at least 6 × 8 m. The stair runs along the left wall from 2 to 6 m behind the front. Keep its landing free. Only the ground floor accepts exterior entrances.
 
-This is an authoring library for rectangular shells. Fine trim intersections require visual inspection. It does not publish runtime LODs, collision, interactive doors or furnishings. The captures show Blender, with no Worldgen placement or gameplay approval.
+## Build a connected plan
+
+![Wayside, Gatehouse and Cloister with ground plans](../review/village/wings.jpg)
+
+Start with **Wayside** in the plan file. The simple array form still describes a rectangular building. To attach features, put the array under `levels` and add the following fields alongside it.
+
+- **wings** takes a list. Each wing has a host `side`, zero-based `start`, `finish` and three exterior rows. Use two characters for `front`, then two to four for each flank. The wing's front faces away from the host. Read its rows as if standing outside that wing. A 4 m wide wing extends 4, 6 or 8 m. The outer wall belongs to the host at the joint. Give it one D or P beside a solid bay and two solid upper bays above them. Keep a separate exterior entrance. Leave a spare bay between wings, avoid the stair run and keep adjacent wings clear of shared corners.
+- **roof** defaults to `gable`. Use `spire` for a 4 × 4 m tower. The two wall tiers of **Gatehouse** enclose one double-height space. Its unequal wings share the same doorway rule. Each wing has a shallow gable trimmed at the host. There is no automatic valley cut for equal-height roof intersections.
+- **dormers** maps left and right flanks to zero-based bay indices. Leave one empty bay at each end and between dormers. These are exterior details. They do not cut through the roof to light the interior.
+- **tiles** selects Clay, Blue or Verdigris for the whole assembly. The latter two tint the tile texture through a material override, preserving the original tile asset and surface relief. Use Material Preview to see the finish.
+
+For **Cloister**, the inner sides of the wings use O bays to open onto the court. Hide Roof and the two second-level collections to inspect all ground connections. The open renders do that automatically for compound plans. The saved Blender file retains the intact buildings.
+
+Imported glTF objects can use quaternion rotation. The builder sets XYZ mode before applying quarter turns. After editing placement, check the actual ridge vertices and rear gable orientation with the saved-file test above.
+
+This is a Blender authoring library. Fine trim intersections require visual inspection. It does not publish runtime LODs, collision, interactive doors or furnishings. The captures show Blender, with no Worldgen placement or gameplay approval.
