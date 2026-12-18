@@ -258,6 +258,38 @@ def check_built():
     assert all(a < b for a, b in itertools.pairwise(heights)), heights
 
 
+def check_pitches(outline):
+    """Check every facet against its source wall across equal and unequal spans."""
+    import math
+
+    solver = outline.packaged_solver()
+    slope = math.tan(math.radians(40))
+    for w, d, r, s in itertools.product(range(1, 6), repeat=4):
+        for points in [
+            [[0, 0], [w + r, 0], [w + r, d], [w, d], [w, d + s], [0, d + s]],
+            [
+                [0, 0],
+                [w, 0],
+                [w, d],
+                [w + r, d],
+                [w + r, 0],
+                [w + r + s, 0],
+                [w + r + s, d + 2],
+                [0, d + 2],
+            ],
+            [[0, 0], [w, 0], [w, d], [w + s, d], [w + s, d + 2], [-r, d + 2], [-r, d], [0, d]],
+        ]:
+            edges = tuple(outline.runs(points))
+            vertices, faces = outline.roof_shape(edges, 40, solver)
+            for edge, face in zip(edges, faces, strict=True):
+                nx, ny = edge.normal
+                for i in face:
+                    x, y, z = vertices[i]
+                    inset = 0.4 - (x - 2 * edge.x) * nx - (y - 2 * edge.y) * ny
+                    assert abs(z - inset * slope) < 0.0001, (points, edge, i)
+    print("Checked 1875 L, U and T roof pitches")
+
+
 def check_outlines():
     import math
 
@@ -267,6 +299,7 @@ def check_outlines():
     import village_resize as resize
 
     resize.register()
+    check_pitches(resize.village.outline)
     for name, count, empty in (
         ("Orchard", 21, (3, 3)),
         ("Exchange", 42, (0, -3)),
