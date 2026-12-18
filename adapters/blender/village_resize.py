@@ -3,7 +3,7 @@
 bl_info = {
     "name": "Village Resize",
     "author": "Asset Tooling",
-    "version": (1, 0, 0),
+    "version": (1, 1, 0),
     "blender": (5, 3, 0),
     "location": "View3D > Sidebar > Village",
     "category": "Object",
@@ -11,6 +11,8 @@ bl_info = {
 
 import json
 from copy import deepcopy
+from functools import lru_cache
+from importlib.resources import files
 
 import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
@@ -48,8 +50,22 @@ def step(plan, choices, index, edge, grow):
     """Insert or remove matching columns on the two perpendicular faces."""
     plan, choices = deepcopy((plan, choices))
     levels = rows(plan, index)
+    points = plan.get("outline")
+    if points:
+        before = village.outline.runs(points)
+        for k in (edge, (edge + 1) % len(points)):
+            for axis, v in enumerate(before[edge].normal):
+                points[k][axis] += v if grow else -v
+        after = village.outline.runs(points)
+        if [e.turn for e in before] != [e.turn for e in after]:
+            raise ValueError("Keep at least one bay per wall")
     for offset in (1, -1):
-        side = village.SIDES[(edge + offset) % 4]
+        if points:
+            adjacent = (edge + offset) % len(points)
+            side = str(adjacent)
+            grow = after[adjacent].length > before[adjacent].length
+        else:
+            side = village.SIDES[(edge + offset) % 4]
         n = len(levels[0][side])
         start = offset == 1
         wings = [] if index else [w for w in plan.get("wings", []) if w["side"] == side]
@@ -88,6 +104,13 @@ def step(plan, choices, index, edge, grow):
 
 def handles(plan, origin):
     for i, block in enumerate(village.layout(plan)):
+        if block.edges:
+            for k, e in enumerate(block.edges):
+                dx, dy = village.outline.DIRECTIONS[e.turn]
+                axis = Vector((*e.normal, 0))
+                point = Vector((2 * e.x + dx * e.length, 2 * e.y + dy * e.length, 3 * len(block.levels)))
+                yield i, k, point + axis * 0.45, axis
+            continue
         if block.roof == "spire":
             continue
         for edge in range(1 if i else 4):
@@ -100,7 +123,9 @@ def handles(plan, origin):
 
 
 def remove(pieces):
-    meshes = {obj.data for obj in pieces if obj.get("village_asset", "").startswith("Roof_RoundTiles")}
+    meshes = {
+        obj.data for obj in pieces if obj.get("village_asset", "").startswith(("Roof_RoundTiles", "Hip"))
+    }
     bpy.data.batch_remove(ids=pieces)
     for mesh in meshes:
         if not mesh.users:
@@ -148,7 +173,11 @@ class Drag:
         limit = ""
         for _ in range(abs(target)):
             try:
-                plan, choices = step(plan, choices, self.index, self.edge, target > 0)
+                candidate, live = step(plan, choices, self.index, self.edge, target > 0)
+                if "outline" in candidate:
+                    block = village.layout(candidate)[0]
+                    village.outline.roof_shape(block.edges, block.pitch, village.outline.packaged_solver())
+                plan, choices = candidate, live
             except ValueError as exc:
                 limit = str(exc)
                 break
@@ -160,7 +189,7 @@ class Drag:
             self.cancel()
             return limit
         origin = self.origin.copy()
-        if not self.index:
+        if not self.index and "outline" not in plan:
             dx, dy = AXES[self.edge]
             origin = [origin[0] + dx * delta, origin[1] + dy * delta]
         pieces = []
@@ -356,6 +385,49 @@ class VILLAGE_GGT_edges(bpy.types.GizmoGroup):
                 arrow.matrix_basis = matrix
 
 
+@lru_cache(maxsize=1)
+def has_solver():
+    return files(__package__).joinpath(village.outline.WHEEL).is_file()
+
+
+class VILLAGE_OT_from_face(bpy.types.Operator):
+    bl_idname = "village.from_face"
+    bl_label = "Build from footprint"
+    bl_description = "Create a new scene from a horizontal mesh face snapped to the 2 m grid"
+    bl_options = {"REGISTER", "UNDO"}  # noqa: RUF012
+
+    finish: bpy.props.EnumProperty(name="Walls", items=[(k, k, "") for k in village.FINISHES])
+    tiles: bpy.props.EnumProperty(name="Tiles", items=[(k, k, "") for k in village.TILES])
+    pitch: bpy.props.IntProperty(name="Pitch (degrees)", default=40, min=20, max=60)
+
+    @classmethod
+    def poll(cls, context):
+        return (
+            "village_plan" in context.scene
+            and has_solver()
+            and context.mode == "OBJECT"
+            and context.object is not None
+            and context.object.type == "MESH"
+        )
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        try:
+            plan = village.outline.from_face(context.object, self.finish, self.tiles, self.pitch)
+            blocks = village.layout(plan)
+            village.outline.roof_shape(blocks[0].edges, self.pitch, village.outline.packaged_solver())
+        except (ValueError, FileNotFoundError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        assets = {o.name: o for o in bpy.data.objects if o.asset_data}
+        name = next(f"House{i}" for i in range(1, 10000) if f"House{i}" not in bpy.data.scenes)
+        scene = village.assemble(name, blocks, assets, self.tiles, plan)
+        village.stage(scene, blocks)
+        return {"FINISHED"}
+
+
 class VILLAGE_PT_resize(bpy.types.Panel):
     bl_label = "Resize house"
     bl_space_type = "VIEW_3D"
@@ -368,6 +440,8 @@ class VILLAGE_PT_resize(bpy.types.Panel):
 
     def draw(self, context):
         scene = context.scene
+        if has_solver():
+            self.layout.operator("village.from_face")
         self.layout.prop(scene, "village_handles", toggle=True)
         self.layout.prop(scene, "village_frame")
         for i, block in enumerate(village.layout(json.loads(scene["village_plan"]))):
@@ -376,7 +450,7 @@ class VILLAGE_PT_resize(bpy.types.Panel):
         self.layout.label(text="Drag in 2 m steps · Esc cancels")
 
 
-CLASSES = (VILLAGE_OT_resize, VILLAGE_GGT_edges, VILLAGE_PT_resize)
+CLASSES = (VILLAGE_OT_from_face, VILLAGE_OT_resize, VILLAGE_GGT_edges, VILLAGE_PT_resize)
 
 
 def register():

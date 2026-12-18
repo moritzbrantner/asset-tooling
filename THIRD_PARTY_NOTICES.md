@@ -60,3 +60,5 @@ The optional local sources downloaded by `bun scripts/fetch-world-sources.ts` ar
 ## Village Blender library
 
 [Quaternius Medieval Village MegaKit Standard](https://quaternius.com/packs/medievalvillagemegakit.html), CC0-1.0, supplies the separate glTF meshes and textures in the [Village workflow](docs/village.md) and its rendered review. The catalog entry `quaternius.medieval-village-megakit-standard` identifies the original archive. The first-party bay node group references the adapted parts at build time.
+
+[py_straight_skeleton 0.1.0](https://pypi.org/project/py_straight_skeleton/0.1.0/) (Copyright 2024 ICON, BSD-3-Clause) computes roof faces in the optional Village outline workflow. The generated Blender add-on contains the original wheel including the copyright, terms and disclaimer in py_straight_skeleton-0.1.0.dist-info/LICENSE. Keep the wheel intact when sharing the add-on.

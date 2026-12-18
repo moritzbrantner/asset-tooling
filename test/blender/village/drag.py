@@ -16,7 +16,8 @@ OUTPUT.mkdir(parents=True, exist_ok=True)
 
 def exercise():
     window = bpy.context.window
-    assert window.scene.name == "Cloister"
+    outline = window.scene.name == "Orchard"
+    assert outline or window.scene.name == "Cloister"
     original = json.loads(window.scene["village_plan"])
 
     def shot(name):
@@ -46,20 +47,26 @@ def exercise():
         shot("wing" if cancel else "wider")
         plan = json.loads(window.scene["village_plan"])
         if cancel:
-            assert len(plan["wings"][0]["right"]) == 4, plan
+            if outline:
+                assert plan["outline"][3] == [1, 0], plan
+            else:
+                assert len(plan["wings"][0]["right"]) == 4, plan
             send("ESC", "PRESS", 1)
             yield 0.25
             send("ESC", "RELEASE", 1)
         else:
-            assert len(plan["levels"][0]["front"]) == 4, plan
+            if outline:
+                assert plan["outline"][1] == [4, -2], plan
+            else:
+                assert len(plan["levels"][0]["front"]) == 4, plan
         send("LEFTMOUSE", "RELEASE", 1)
         yield 0.5
 
     shot("initial")
-    yield from gesture(4, True)
+    yield from gesture(3 if outline else 4, True)
     assert json.loads(window.scene["village_plan"]) == original
     yield from gesture(1, False)
-    assert list(window.scene["village_origin"]) == [1, 0]
+    assert list(window.scene["village_origin"]) == ([0, 0] if outline else [1, 0])
     shot("confirmed")
     for value in ("PRESS", "RELEASE"):
         window.event_simulate(type="Z", value=value, x=430, y=450, ctrl=True)
