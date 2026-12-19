@@ -261,9 +261,14 @@ def pieces_scene():
 
 
 def orchard_scene():
+    """The fruit trees side by side: a column per species and individual, the mature trees behind the young."""
     trees = sorted(k for k in ASSETS if ASSETS[k].get("kind") in ("apple", "pear", "plum"))
-    for index, key in enumerate(trees):
-        place(key, Matrix.Translation(Vector(((index % 6) * 8.0, -(index // 6) * 9.0, 0))))
+    kinds = ["apple", "pear", "plum"]
+    for key in trees:
+        asset = ASSETS[key]
+        column = kinds.index(asset["kind"]) * 2 + asset["individual"] - 1
+        row = 0 if asset["age"] == "mature" else 1
+        place(key, Matrix.Translation(Vector((column * 7.5, -row * 7.0, 0))))
     return trees
 
 
@@ -304,9 +309,9 @@ def main():
     if "orchard" in shots:
         trees = orchard_scene()
         if trees:
-            columns = min(6, len(trees))
-            centre = Vector(((columns - 1) * 4.0, -((len(trees) - 1) // 6) * 4.5, 2.6))
-            shoot(scene, camera, centre + Vector((0, -26, 6)), centre, "orchard")
+            ground(size=120.0, flat=True)
+            centre = Vector((5 * 7.5 / 2, -3.5, 2.8))
+            shoot(scene, camera, centre + Vector((0, -30, 6.5)), centre, "orchard")
 
 
 main()

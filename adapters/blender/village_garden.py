@@ -63,7 +63,7 @@ WATTLE_RODS = 6
 OAK_STRIPS = {"oak-a": 330, "oak-b": 1065, "oak-c": 1650}
 OAK_STRIP_WIDTH = 200
 OAK_GREY = np.array((0.42, 0.39, 0.35))     # weathered (silvered) oak, sRGB, the strips are regraded to it
-HAZEL = np.array((0.40, 0.33, 0.26))
+HAZEL = np.array((0.47, 0.42, 0.35))
 
 # ---------------------------------------------------------------- the stone atlas (px, top-left origin)
 STONE_EDGE = 2048
@@ -74,7 +74,7 @@ STONE_METRES = {"rubble": (2.4, 1.8), "stone": (1.0, 0.5), "lichen": (1.0, 0.5)}
 STONE_TONE = np.array((0.43, 0.42, 0.40))    # the walls' mean colour, sRGB: Greyhaven's grey rock, a little darker
 VOID = 0.22          # how dark the joints' voids are, as a share of the stone's colour
 RELIEF = {"source": 0.07, 0: 0.05, 1: 0.03, 2: 0.0}   # metres of face relief (peak to peak) by level
-FACE_STEP = {"source": 0.015, 0: 0.15, 1: 0.3, 2: 0.6}
+FACE_STEP = {"source": 0.015, 0: 0.15, 1: 0.3, 2: 3.0}  # the coarse level: one quad a face
 END_GRAIN = np.array((0.62, 0.55, 0.45))
 IRON = np.array((0.16, 0.145, 0.13))
 OAKS = ("oak-a", "oak-b", "oak-c")
@@ -484,7 +484,7 @@ def section(kind, w, d, key, source):
 # ---------------------------------------------------------------- a timber member swept along its axis
 
 def member(p, centres, sect, cell, key, *, hint=(0, 0, 1), scale=None, caps=("end", "end"), top=None, wobble=0.0,
-           grain=None):
+           grain=None, flat=False):
     """A member along the polyline ``centres`` (glTF points) with the cross-section ``sect`` (``section``'s points),
     ``scale(s)`` its taper along the axis (metres), its local "out" axis turned towards ``hint``. UVs run the cell's
     grain along the member, across it once there and back (mirrored, so the seam never steps), and every face that
@@ -494,13 +494,8 @@ def member(p, centres, sect, cell, key, *, hint=(0, 0, 1), scale=None, caps=("en
     little along the grain."""
     centres = [np.array(c, dtype=float) for c in centres]
     if p.level >= 2:
-        # The coarse level, for the far end of a piece's LOD chain: a straight three-sided prism over the section's
-        # extent, no caps (the ends are hidden in posts or the ground, or too small to see).
-        xs, ys = [x for x, _ in sect], [y for _, y in sect]
-        cx, cy, w, d = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys)
-        sect = [(cx - w / 2, cy - d / 2), (cx + w / 2, cy - d / 2), (cx, cy + d / 2)]
-        centres = [centres[0], centres[-1]]
-        caps = (None, None)
+        coarse_member(p, centres, sect, cell, key, hint, caps, top, flat)
+        return
     across, along = TIMBER_METRES[cell]
     v0 = between(0, 1, key, "v0")
     # Insert rings at every repeat of the cell along the member, and on a source every 3 cm.
@@ -606,6 +601,52 @@ def member(p, centres, sect, cell, key, *, hint=(0, 0, 1), scale=None, caps=("en
             p.face([ids[end][j], ids[end][jj], apex_id], uvs, [tints[j], tints[jj], ground_tint(apex[1], top_y, key)], False, face_out)
 
 
+CAP_RISE = {"slope": 0.06, "point": 0.11}
+
+
+def coarse_member(p, centres, sect, cell, key, hint, caps, top, flat=False):
+    """A member on the coarse level, the far end of a piece's LOD chain: straight from its first centre to its last,
+    run on to where its pointed or sloped top ended so it keeps its height, and no caps. A board (its section under a
+    third as deep as it is wide) is one plane drawn from both sides, four triangles; anything stouter a three-sided
+    prism over the section's extent, six."""
+    a, b = np.array(centres[0], dtype=float), np.array(centres[-1], dtype=float)
+    tangent = unit(b - a)
+    if caps[0] in CAP_RISE:
+        a = a - tangent * CAP_RISE[caps[0]]
+    if caps[1] in CAP_RISE:
+        b = b + tangent * CAP_RISE[caps[1]]
+    out = perpendicular(tangent, np.array(hint, dtype=float))
+    side = np.cross(out, tangent)
+    xs, ys = [x for x, _ in sect], [y for _, y in sect]
+    cx, cy, w, d = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys)
+    centre = side * cx + out * cy
+    top_y = top if top is not None else max(a[1], b[1])
+    length = float(np.linalg.norm(b - a))
+    along = TIMBER_METRES[cell][1]
+    def quad(points, normal, us):
+        ids = [p.vertex(q) for q in points]
+        uvs = [timber_uv(cell, us[0], 0.0), timber_uv(cell, us[1], 0.0), timber_uv(cell, us[1], length / along), timber_uv(cell, us[0], length / along)]
+        p.face(ids, uvs, [ground_tint(q[1], top_y, key) for q in points], True, normal)
+    # Each coarse member keeps the section's mean width over every direction (Cauchy: perimeter / pi), so at its
+    # switch, where members are a pixel wide, it covers about the pixels the full member covered.
+    if flat or d < w / 3 or w < d / 3:
+        # A board (or ``flat``): one plane across its wide side, from both sides, as wide as the section's perimeter / 2.
+        across = (w + d) / 2
+        wide = side * across if w >= d else out * across
+        normal = out if w >= d else side
+        plane = [a + centre - wide, a + centre + wide, b + centre + wide, b + centre - wide]
+        quad(plane, normal, (0.1, 0.9))
+        quad(plane, -normal, (0.1, 0.9))
+        return
+    grow = 2 * (w + d) / (w + 2 * math.hypot(w / 2, d))
+    w, d = w * grow, d * grow
+    corners = [side * (-w / 2) + out * (-d / 3), side * (w / 2) + out * (-d / 3), out * (2 * d / 3)]
+    for j in range(3):
+        c0, c1 = corners[j], corners[(j + 1) % 3]
+        mid = (c0 + c1) / 2
+        quad([a + centre + c0, a + centre + c1, b + centre + c1, b + centre + c0], mid, (0.1 + 0.27 * j, 0.37 + 0.27 * j))
+
+
 def end_uv(offset, tangent, hint, key):
     out = perpendicular(tangent, np.array(hint, dtype=float))
     side = np.cross(out, tangent)
@@ -640,7 +681,7 @@ def stake(p, x, spec, key, height=None):
     centres = [v3(x, -BURY, 0), v3(x + between(-0.01, 0.01, key, "lx"), height, between(-0.01, 0.01, key, "lz"))]
     if p.level == 0 or p.source:
         centres.insert(1, (centres[0] + centres[1]) / 2)
-    member(p, centres, section("round", w, w, key, p.source), "hazel", key, caps=("end", "end"), top=height, wobble=0.006)
+    member(p, centres, section("round", w, w, key, p.source), "hazel", key, caps=("end", "end"), top=height, wobble=0.006, flat=True)
 
 
 def rail(p, x0, x1, y, spec, key, kind="half", face=0.0):
@@ -720,14 +761,12 @@ def fence_wattle(p, length, spec, key, gate=False):
     bottom, top = 0.06, height
     # The sails: thicker at the ends, pushed into the ground, their tops trimmed.
     for i, x in enumerate(xs):
-        if p.level >= 2 and i not in (0, sails // 2, sails - 1):
-            continue  # the coarse level keeps the end sails and the middle one; the panel hides the rest
         r = spec["sail"] * (1.35 if i in (0, sails - 1) else 1.0)
         reach = top + between(0.02, 0.07, key, "st", i)
         centres = [v3(x, -0.18, 0), v3(x + between(-0.006, 0.006, key, "sx", i), reach, 0)]
         if p.level == 0 or p.source:
             centres.insert(1, (centres[0] + centres[1]) / 2)
-        member(p, centres, section("round", r * 2, r * 2, (key, "sail", i), p.source), "hazel", (key, "sail", i), caps=("end", "end"), top=reach)
+        member(p, centres, section("round", r * 2, r * 2, (key, "sail", i), p.source), "hazel", (key, "sail", i), caps=("end", "end"), top=reach, flat=True)
     bands = spec["bands"] if not gate else 5
     band_h = (top - bottom) / bands
     if p.source:
@@ -750,13 +789,14 @@ def fence_wattle(p, length, spec, key, gate=False):
         samples.append(xs[-1])
         # Split at every repeat of the wattle cell along the rods, so no face samples past its cell.
         repeat = TIMBER_METRES["wattle"][1]
-        samples = sorted(set(samples) | {repeat * k for k in range(1, int(xs[-1] / repeat) + 1) if xs[0] < repeat * k < xs[-1]})
+        if not coarse:
+            samples = sorted(set(samples) | {repeat * k for k in range(1, int(xs[-1] / repeat) + 1) if xs[0] < repeat * k < xs[-1]})
         def weave(x, b=b):
             if coarse:
                 return 0.0
             phase = (x - xs[0]) / (xs[1] - xs[0])
             return spec["weave"] * math.cos(math.pi * (phase + b))
-        half = spec["band"] / 2
+        half = spec["band"] / 2 + (spec["weave"] if coarse else 0.0)  # the coarse panel keeps the weave's depth
         cell = "wattle"
         rep_len = TIMBER_METRES[cell][1]
         for side in (1, -1):
@@ -814,7 +854,8 @@ def fence_picket(p, length, spec, key, gate=False):
     rail_w = spec["rail"]
     face = 0.5 * spec["post"][1]
     if not gate:
-        for i, y in enumerate(spec["rails"]):
+        # The coarse level keeps the pales (each one plane) and drops the rails they hide.
+        for i, y in enumerate(spec["rails"] if p.level < 2 else ()):
             rail(p, -half * 0.3, length + half * 0.3, y, {"rail": (rail_w, rail_w)}, (key, "rail", i), kind="arris", face=face - 0.25 * rail_w)
         x, i = half + 0.04, 0
         pitch = spec["pale"][0] + spec["gap"]
@@ -985,7 +1026,7 @@ def pier(p, x0, x1, key, height, half_top):
     rubble_box(p, x0, x1, key, top=height, half_top=half_top, lean=batter() * 0.6, ends=(batter() * 0.6, batter() * 0.6))
     over = 0.04
     mid = (x0 + x1) / 2 + between(-0.05, 0.05, key, "capsplit")
-    for k, (a, b) in enumerate(((x0 - over, mid), (mid, x1 + over))):
+    for k, (a, b) in enumerate([(x0 - over, x1 + over)] if p.level >= 2 else [(x0 - over, mid), (mid, x1 + over)]):
         slab_stone(p, a + 0.004, b - 0.004, 2 * half_top + 2 * over, height - 0.01, 0.11, (key, "cap", k), cross=False, cell="lichen" if k else "stone")
 
 
@@ -1012,7 +1053,7 @@ def wall_gate(p, length, key):
     bars = [base + 0.05 + (top - base - 0.07) * i / 4 for i in range(5)]
     for i, y in enumerate(bars):
         member(p, [v3(x0, y, z), v3(x1, y, z)], section("sawn", 0.075, 0.035, (key, "bar", i), p.source), oak((key, "bar", i)), (key, "bar", i),
-               hint=(0, 1, 0), caps=("end", "end"), top=y)
+               hint=(0, 1, 0), caps=("end", "end"), top=y, flat=True)
     member(p, [v3(x0 + 0.08, bars[0] + 0.02, z - 0.03), v3(x1 - 0.1, bars[-1] - 0.03, z - 0.03)], section("sawn", 0.07, 0.03, (key, "brace"), p.source),
            oak((key, "brace")), (key, "brace"), hint=(0, 0, 1), caps=("end", "end"), top=top)
     for i, y in enumerate((bars[0], bars[-1])):

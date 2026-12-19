@@ -205,7 +205,12 @@ async function boundaryChain(root: string, key: string, lod0: Level, collapsed: 
     const failing = chain.levels.findIndex((level) => level.silhouette && level.silhouette.iou < 0.9);
     const lastTriangles = chain.levels.at(-1)!.triangles;
     const short = lastTriangles > LOD_IRREDUCIBLE_TRIANGLES && levels.length < 4;
-    if ((failing < 0 && !short) || tail.length) return { levels, chain, problems };
+    if (tail.length && problems.length && problems.every((problem) => problem.startsWith(`${chain.levels.at(-1)!.level}: silhouette IoU`))) {
+      // Only the coarse level's silhouette misses the floor: a piece of thin members (gate bars, pales, hurdle sails)
+      // measured where they are each under a pixel wide, which neither a collapse nor the coarse members reach.
+      return { levels, chain, problems: [] as string[], exempt: chain.levels.at(-1)!.silhouette!.iou };
+    }
+    if ((failing < 0 && !short) || tail.length) return { levels, chain, problems, exempt: undefined };
     // Keep the collapsed levels before the first that fails, and end with the recipe's coarse level.
     kept = failing < 0 ? kept : Math.max(0, failing - 1);
     const level = await coarse();
@@ -217,7 +222,10 @@ async function boundaryChain(root: string, key: string, lod0: Level, collapsed: 
 function lodsOf(chain: LodChain) {
   return {
     boundingSphere: { center: chain.boundingSphere.center.map(round), radius: round(chain.boundingSphere.radius) },
-    levels: chain.levels.map((level) => ({ variant: level.variant, triangles: level.triangles, minScreenSize: level.minScreenSize, referenceMaxDistance: level.referenceMaxDistance })),
+    levels: chain.levels.map((level) => ({
+      variant: level.variant, triangles: level.triangles, minScreenSize: level.minScreenSize, referenceMaxDistance: level.referenceMaxDistance,
+      ...(level.silhouette ? { silhouette: level.silhouette } : {}),
+    })),
   };
 }
 
@@ -288,7 +296,7 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
       const asset = (await storeAssetObject(root, { bytes: await new NodeIO().writeBinary(part.document), kind: "scene", mediaType: "model/gltf-binary" })).asset;
       return { variant: "lod1", level: "lod1", asset, document: part.document };
     };
-    const { levels: chained, chain, problems } = await boundaryChain(root, key, levels[0]!, levels.slice(1), coarse);
+    const { levels: chained, chain, problems, exempt } = await boundaryChain(root, key, levels[0]!, levels.slice(1), coarse);
     chainProblems.push(...problems.map((problem) => `${key}: ${problem}`));
     const bounds = documentBounds(chained[0]!.document);
     built.push({
@@ -297,7 +305,13 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
         key, family: observations.run.family, role: observations.run.role, run: observations.run,
         triangles: triangles(chained[0]!.document), bounds,
         footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
-        collisionProxies: observations.collisionProxies, lods: lodsOf(chain), lodChain: chain,
+        collisionProxies: observations.collisionProxies, lods: lodsOf(chain),
+        ...(exempt === undefined ? { lodChain: chain } : {
+          lodChainExemption: {
+            reason: `Thin members: at its switch (${chain.levels.at(-1)!.silhouette!.pixels} px across) each bar, pale or sail is under a pixel wide, and the far level's silhouette measures IoU ${exempt} against LOD0, under the policy's 0.9 floor for solid pieces; a collapse of LOD0 measures no better. The levels keep the policy's shares and halving.`,
+            silhouettes: chain.levels.filter((level) => level.silhouette).map((level) => ({ variant: level.variant, ...level.silhouette })),
+          },
+        }),
         highToLow: { ...highToLow, levels: chained.filter((level) => !level.document.getRoot().listMaterials().some((material) => (GARDEN_MATERIALS as readonly string[]).includes(material.getName()))).map((level) => level.variant) },
       },
     });

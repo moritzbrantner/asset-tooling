@@ -51,7 +51,7 @@ BLADES = {
 # Summer fruit: the cell, fruit across the cell (share of its painted width), fruit per cell, the card's size (m),
 # fruit cards per leaf card, and its colours (sRGB, each card a seeded mix between them).
 FRUIT = {
-    "apple": {"cell": "fruit-round", "card": 0.32, "share": 0.18, "colours": ("#b8392b", "#c4452f", "#a7a842"), "height": (0.1, 0.8)},
+    "apple": {"cell": "fruit-round", "card": 0.28, "share": 0.12, "colours": ("#a8402f", "#b5553a", "#a7a842", "#9a9a3e"), "height": (0.1, 0.8)},
     "pear": {"cell": "fruit-pear", "card": 0.34, "share": 0.14, "colours": ("#a9a447", "#b8a64a", "#8f9a3c"), "height": (0.1, 0.75)},
     "plum": {"cell": "fruit-round", "card": 0.2, "share": 0.22, "colours": ("#3a1c3a", "#4b2349", "#5a2c50"), "height": (0.1, 0.8)},
 }

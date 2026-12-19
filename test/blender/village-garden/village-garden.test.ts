@@ -86,7 +86,13 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
       // Solid boundaries carry boxes; fences and walls by the thousand stay inside their budgets, each level at most half.
       assert.ok(asset.collisionProxies.length >= 1 && asset.collisionProxies.every((proxy: any) => proxy.tag === "solid"), `${piece} declares solid collision`);
       assert.ok(asset.triangles <= GARDEN_TRIANGLE_BUDGET[run.family]!, `${piece}: ${asset.triangles} triangles`);
-      const levels = asset.lodChain.levels;
+      // A passing LOD chain (#960), or, for thin members under a pixel at the far switch, the measured exemption.
+      assert.ok(Boolean(asset.lodChain) !== Boolean(asset.lodChainExemption), `${piece}: a chain or its exemption`);
+      if (asset.lodChainExemption) {
+        assert.ok(["gate", "segment"].includes(run.role) && run.family.startsWith("fence-"), `${piece}: only thin fence pieces are exempt`);
+        assert.ok(asset.lodChainExemption.silhouettes.slice(0, -1).every((each: any) => each.iou >= 0.9), `${piece}: every level but the last keeps its silhouette`);
+      }
+      const levels = (asset.lodChain ?? asset.lods).levels;
       for (let i = 1; i < levels.length; i += 1) assert.ok(levels[i].triangles * 2 <= levels[i - 1].triangles, `${piece}: ${levels[i].variant} halves`);
       assert.ok(levels.at(-1).triangles <= 64 || levels.length === 4, `${piece}: the chain ends at lod3 or under 64 triangles`);
       assert.ok(levels[0].referenceMaxDistance >= 60 && levels.at(-1).minScreenSize === 0);

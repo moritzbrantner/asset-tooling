@@ -34,22 +34,22 @@ Each key is `village-garden.kit.<family>.<role>` for the boundaries and `village
 
 | Piece | What it is | Triangles (LOD0 → last level) |
 | --- | --- | --- |
-| `fence-rail.segment` | a riven oak post with two split rails mortised through it, sagging a little and tapered at their ends | TRIS_RAIL_SEG |
-| `fence-rail.post` | the post alone, its top cut to shed rain | TRIS_RAIL_POST |
-| `fence-rail.gate` | a ledged and braced field gate (heel and head stiles, four bars, a brace rising from the heel's foot) on strap hinges | TRIS_RAIL_GATE |
-| `fence-wattle.segment` | a woven hazel hurdle: nine sails, the rods woven in and out in alternating bands, lashed to a stake | TRIS_WATTLE_SEG |
-| `fence-wattle.post` | a round hazel stake | TRIS_WATTLE_POST |
-| `fence-wattle.gate` | a small hurdle hung on a stake | TRIS_WATTLE_GATE |
-| `fence-picket.segment` | a paling: cleft oak pales of uneven width and height on two triangular arris rails, a post at the pivot | TRIS_PICKET_SEG |
-| `fence-picket.post` | the post alone | TRIS_PICKET_POST |
-| `fence-picket.gate` | a ledged and braced paled wicket on strap hinges | TRIS_PICKET_GATE |
-| `wall-dry.segment` | a free-standing dry-stone wall battered about 1 in 8 on both faces, under upright cope stones ("cock and hen") | TRIS_WALL_SEG |
-| `wall-dry.end` | a wall head: the last 0.45 m with a battered end face | TRIS_WALL_END |
-| `wall-dry.corner` | a squared pier under two cap stones, for a vertex the run turns at | TRIS_WALL_CORNER |
-| `wall-dry.gate` | a gateway: two piers taller than the wall under cap stones, and a five-bar oak gate | TRIS_WALL_GATE |
-| `apple`, `apple-young` | a mature standard apple (a short stem, four spreading scaffolds, a broad crown) and a young one | TRIS_APPLE |
-| `pear`, `pear-young` | a tall pear with a narrow, pyramidal crown and dark blocky bark, and a young one | TRIS_PEAR |
-| `plum`, `plum-young` | a small, rounded plum with dark lenticelled bark, and a young one | TRIS_PLUM |
+| `fence-rail.segment` | a riven oak post with two split rails mortised through it, sagging a little and tapered at their ends | 178 → 88 → 44 |
+| `fence-rail.post` | the post alone, its top cut to shed rain | 46 |
+| `fence-rail.gate` | a ledged and braced field gate (heel and head stiles, four bars, a brace rising from the heel's foot) on strap hinges | 226 → 112 → 48 (coarse) |
+| `fence-wattle.segment` | a woven hazel hurdle: nine sails, the rods woven in and out in alternating bands, lashed to a stake | 766 → 382 → 52 (coarse) |
+| `fence-wattle.post` | a round hazel stake | 46 |
+| `fence-wattle.gate` | a small hurdle hung on a stake | 524 → 262 → 40 (coarse) |
+| `fence-picket.segment` | a paling: cleft oak pales of uneven width and height on two triangular arris rails, a post at the pivot | 408 → 204 → 60 (coarse) |
+| `fence-picket.post` | the post alone | 46 |
+| `fence-picket.gate` | a ledged and braced paled wicket on strap hinges | 262 → 130 → 44 (coarse) |
+| `wall-dry.segment` | a free-standing dry-stone wall battered about 1 in 8 on both faces, under upright cope stones ("cock and hen") | 754 → 377 → 188 → 74 |
+| `wall-dry.end` | a wall head: the last 0.45 m with a battered end face | 234 → 116 → 58 |
+| `wall-dry.corner` | a squared pier under two cap stones, for a vertex the run turns at | 470 → 234 → 117 → 46 |
+| `wall-dry.gate` | a gateway: two piers taller than the wall under cap stones, and a five-bar oak gate | 800 → 400 → 197 → 90 (coarse) |
+| `apple`, `apple-young` | a mature standard apple (a short stem, four spreading scaffolds, a broad crown) and a young one | 4,974 → 2,358 → 306 → impostor; young 2,517 → 1,072 → 166 → impostor |
+| `pear`, `pear-young` | a tall pear with a narrow, pyramidal crown and dark blocky bark, and a young one | 4,960 → 1,826 → 315 → impostor; young 2,524 → 967 → 169 → impostor |
+| `plum`, `plum-young` | a small, rounded plum with dark lenticelled bark, and a young one | 4,662 → 1,550 → 286 → impostor; young 2,358 → 919 → 159 → impostor |
 
 ### Boundaries: high to low
 
@@ -64,7 +64,18 @@ The build then runs three steps:
 2. `bake@1` bakes the source onto level 0 in object space on `TEXCOORD_1` at about 1 cm per texel.
 3. `simplify@1` collapses lod1 to lod3 from the baked LOD0, keeping both UV sets, so every level reads the one bake.
 
-Each piece draws with `<atlas>.<piece>`, where the atlas is `village-garden-timber` and/or `village-garden-stone`: base colour times `COLOR_0` on `TEXCOORD_0`, and the bake's normal and occlusion on `TEXCOORD_1` (`extras.normalMapSpace: "object"`, no tangents). `COLOR_0` carries the weathering: a damp, greening foot, drier tops and each member's own shade. Each piece's `lodChain` ([kit LOD policy](levels-of-detail.md#kit-lod-policy)) has every level at most half the one before. Its silhouette is measured at each switch, and its distances (60, 180 and 400 m for a piece up to 1 m across) scale with the piece's size.
+The baked levels draw with `<atlas>.<piece>`, where the atlas is `village-garden-timber` and/or `village-garden-stone`: base colour times `COLOR_0` on `TEXCOORD_0`, and the bake's normal and occlusion on `TEXCOORD_1` (`extras.normalMapSpace: "object"`, no tangents). `COLOR_0` carries the weathering: a damp, greening foot, drier tops and each member's own shade.
+
+**Levels** ([kit LOD policy](levels-of-detail.md#kit-lod-policy)). Each level has at most half the triangles of the one before. Its silhouette is measured at each switch, and its distances (60, 180 and 400 m for a piece up to 1 m across) scale with the piece's size.
+
+- The collapsed levels come first while each keeps its silhouette.
+- Once a collapse would lose thin members, the recipe's own **coarse level** ends the chain on the plain atlas material, as greyhaven-masonry's far levels do:
+  - straight members with the section's mean width (Cauchy: perimeter / π);
+  - boards, pales and hurdle sails as double-sided planes;
+  - the copes as one ridge and a wall face as one quad.
+- `highToLow.levels` names the baked ones.
+- Pieces whose chain passes carry `lodChain`.
+- The five pieces of thin members (both gates on posts, the hurdle and its gate, the paling) carry `lodChainExemption` instead. At their far switch, 24 px across, each bar, pale or sail is under a pixel wide, and their last level measures IoU 0.75 to 0.86 against LOD0, under the policy's 0.9 floor for solid pieces; a collapse of LOD0 measures no better. Their levels keep the policy's shares and halving, and every level but the last passes.
 
 ### Fruit trees: MTree
 
@@ -96,6 +107,8 @@ Every vertex of every level carries `_WIND` (VEC4 normalized bytes): x the branc
 | `Village_Garden_Leaves` | the orchard's twig and fruit atlas, cut-out | generated (MTree's leaf shapes) |
 
 The descriptor's `sources` and `lineage.json` name every source with its licence.
+
+The whole kit costs 19 materials (the two atlases, a high-to-low material per boundary, bark, leaves and the impostors), 20.0 MB of texture memory and a 13.3 MB download, with at most 4,989 triangles and two draw calls an entry (`budget` in [`releases/village-garden.json`](../releases/village-garden.json)). A fence segment draws once; a wall gateway twice (stone and timber).
 
 ## Review
 
@@ -129,3 +142,4 @@ Hosted CI's Blender job fetches the MTree wheel only for the `greyhaven-trees` s
 - **Vegetable beds and crops** (#1187's second part): stretchable rectangles of tilled soil and crop clumps (cabbage, leek or onion, beans on poles, herbs) with `_WIND`, as walk-through scatter with `maxDistance` like the meadow kit.
 - **Yard props** (its third part): woodpile, chopping block, barrel, water trough, handcart and haystack, with collision proxies for the trough and the cart. `settlement-props` already builds a cart, barrel, woodpile, stone trough and haystack (docs/settlement-props.md); adapt those rather than author new ones.
 - **Wall segments that do not repeat**: every 2 m segment shows the same stretch of the scan. A consumer can mirror a segment about its centre line (front and back faces differ).
+- **The far level of thin fences** (owner question): the policy's 0.9 silhouette floor at 24 px cannot be met by any reduced level of a fence of sub-pixel members. Either the floor takes a thin-member class, or these pieces end in a picture-plane impostor (`mesh.impostor.octahedral@1`) instead of the coarse level.

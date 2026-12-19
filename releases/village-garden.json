@@ -5,9 +5,11 @@
   "ktx": true,
   "timeoutMinutes": 150,
   "budget": {
-    "note": "The village garden (#1187): the timber and stone atlases, each boundary's high-to-low material with its own bake, the fruit trees' bark, leaves and impostors.",
-    "materials": 40,
-    "textureMemoryMB": 40,
-    "downloadMB": 30
+    "note": "The village garden (#1187): the timber and stone atlases, each boundary's high-to-low material with its own bake, the fruit trees' bark, leaves and impostors. Measured 19 materials, 20.0 MB of texture memory, a 13.3 MB download and 4,989 triangles at most (2026-12-19).",
+    "materials": 20,
+    "textureMemoryMB": 21,
+    "downloadMB": 14.5,
+    "maxTriangles": 5600,
+    "maxDrawCalls": 2
   }
 }
