@@ -85,6 +85,10 @@ Mean normal of every greyhaven-terrain ground layer's shipped 512² normal map, 
 | `rock` (`rock_face_03`) | (0.0143, −0.0110, 0.9528) | 1.09° | (−0.0035, −0.0032, 0.9530) | 0.28° | 0.476 |
 | `mud` (`brown_mud_02`) | (−0.0076, −0.0047, 0.8973) | 0.57° | (−0.0022, −0.0023, 0.8958) | 0.20° | 0.312 |
 | `sand` (`sand_01`) | (−0.1213, −0.1222, 0.9371) | 10.41° | (−0.0036, 0.0014, 0.9510) | 0.23° | 0.738 |
+| `cobble` (`cobblestone_floor_05`, #1184) | (−0.0025, −0.0035, 0.9761)¹ | 0.25° | (−0.0021, −0.0024, 0.9786) | 0.19° | 0.503 |
+| `setts` (`cobblestone_floor_03`, #1184) | (0.0048, 0.0047, 0.9598)¹ | 0.40° | (−0.0020, −0.0019, 0.9671) | 0.16° | 0.562 |
+
+¹ Added after #951, so their "before" is the 2K scan's own mean normal, as the build logs it, not an earlier release.
 
 Grass and sand were the biased ones; sand was worse than the report's grass. The z component stays below 1 because the scans' normals vary strongly from texel to texel.
 

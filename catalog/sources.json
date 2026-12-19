@@ -6678,6 +6678,246 @@
       "title": "Sand 01 — 2K Displacement"
     },
     {
+      "id": "poly-haven.cobblestone-floor-05-diff-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/cobblestone_floor_05",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "Greyhaven terrain 'cobble' ground layer colour (RGB of the base-colour texture) (asset-tooling#1184)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1902487,
+        "path": "cobblestone_floor_05_diff_2k.jpg",
+        "revision": "2k-jpg-diff",
+        "sha256": "1cad4662445b6c3699c96c0e4e61efd1f287b441b44ca7047989ae57b281f4d1",
+        "upstreamId": "cobblestone_floor_05",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_05/cobblestone_floor_05_diff_2k.jpg"
+      },
+      "tags": [
+        "greyhaven-terrain",
+        "ground",
+        "texture"
+      ],
+      "title": "Cobblestone Floor 05 — 2K Color"
+    },
+    {
+      "id": "poly-haven.cobblestone-floor-05-nor-gl-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/cobblestone_floor_05",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "Greyhaven terrain 'cobble' ground layer OpenGL normal map (asset-tooling#1184)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 960013,
+        "path": "cobblestone_floor_05_nor_gl_2k.jpg",
+        "revision": "2k-jpg-nor-gl",
+        "sha256": "8f427ebe3a45e54c4c5ae7d470380c26cad9a5467c09d6bbec1a657209a0289d",
+        "upstreamId": "cobblestone_floor_05",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_05/cobblestone_floor_05_nor_gl_2k.jpg"
+      },
+      "tags": [
+        "greyhaven-terrain",
+        "ground",
+        "texture"
+      ],
+      "title": "Cobblestone Floor 05 — 2K Normal (GL)"
+    },
+    {
+      "id": "poly-haven.cobblestone-floor-05-arm-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/cobblestone_floor_05",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "Greyhaven terrain 'cobble' ground layer AO/roughness/metal map (metallicRoughness and occlusion texture) (asset-tooling#1184)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 631654,
+        "path": "cobblestone_floor_05_arm_2k.jpg",
+        "revision": "2k-jpg-arm",
+        "sha256": "af887f212191e6eb324ff3c5dbfb023091b9e4dc377356176b721e38921f93bf",
+        "upstreamId": "cobblestone_floor_05",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_05/cobblestone_floor_05_arm_2k.jpg"
+      },
+      "tags": [
+        "greyhaven-terrain",
+        "ground",
+        "texture"
+      ],
+      "title": "Cobblestone Floor 05 — 2K AO/Roughness/Metal"
+    },
+    {
+      "id": "poly-haven.cobblestone-floor-05-disp-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/cobblestone_floor_05",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "Greyhaven terrain 'cobble' ground layer height (alpha of the base-colour texture) (asset-tooling#1184)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 377568,
+        "path": "cobblestone_floor_05_disp_2k.jpg",
+        "revision": "2k-jpg-disp",
+        "sha256": "bd422bf7befe69659fbfa34813fff12ebaadc23cadfa7183fd90e2fe62f85745",
+        "upstreamId": "cobblestone_floor_05",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_05/cobblestone_floor_05_disp_2k.jpg"
+      },
+      "tags": [
+        "greyhaven-terrain",
+        "ground",
+        "texture"
+      ],
+      "title": "Cobblestone Floor 05 — 2K Displacement"
+    },
+    {
+      "id": "poly-haven.cobblestone-floor-03-diff-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/cobblestone_floor_03",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "Greyhaven terrain 'setts' ground layer colour (RGB of the base-colour texture) (asset-tooling#1184)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 2104557,
+        "path": "cobblestone_floor_03_diff_2k.jpg",
+        "revision": "2k-jpg-diff",
+        "sha256": "8cf0a52addc7914b78994ff41f6317955d5b4b09d7d45bd7fc71b72e3450bee6",
+        "upstreamId": "cobblestone_floor_03",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_03/cobblestone_floor_03_diff_2k.jpg"
+      },
+      "tags": [
+        "greyhaven-terrain",
+        "ground",
+        "texture"
+      ],
+      "title": "Cobblestone Floor 03 — 2K Color"
+    },
+    {
+      "id": "poly-haven.cobblestone-floor-03-nor-gl-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/cobblestone_floor_03",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "Greyhaven terrain 'setts' ground layer OpenGL normal map (asset-tooling#1184)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1630942,
+        "path": "cobblestone_floor_03_nor_gl_2k.jpg",
+        "revision": "2k-jpg-nor-gl",
+        "sha256": "11fecd2146fcdb64b69d1b8f27021369eb28c59c9294b47a5aea4bc2f3db7606",
+        "upstreamId": "cobblestone_floor_03",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_03/cobblestone_floor_03_nor_gl_2k.jpg"
+      },
+      "tags": [
+        "greyhaven-terrain",
+        "ground",
+        "texture"
+      ],
+      "title": "Cobblestone Floor 03 — 2K Normal (GL)"
+    },
+    {
+      "id": "poly-haven.cobblestone-floor-03-arm-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/cobblestone_floor_03",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "Greyhaven terrain 'setts' ground layer AO/roughness/metal map (metallicRoughness and occlusion texture) (asset-tooling#1184)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 540210,
+        "path": "cobblestone_floor_03_arm_2k.jpg",
+        "revision": "2k-jpg-arm",
+        "sha256": "93bc088d038e2ecd9e3975d69b7e8bf306ccacad1affe99afdce343167fae283",
+        "upstreamId": "cobblestone_floor_03",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_03/cobblestone_floor_03_arm_2k.jpg"
+      },
+      "tags": [
+        "greyhaven-terrain",
+        "ground",
+        "texture"
+      ],
+      "title": "Cobblestone Floor 03 — 2K AO/Roughness/Metal"
+    },
+    {
+      "id": "poly-haven.cobblestone-floor-03-disp-2k-jpg",
+      "kind": "texture",
+      "license": {
+        "evidenceUrl": "https://polyhaven.com/a/cobblestone_floor_03",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "image/jpeg",
+      "metadata": {
+        "author": "Rob Tuytel",
+        "purpose": "Greyhaven terrain 'setts' ground layer height (alpha of the base-colour texture) (asset-tooling#1184)",
+        "resolution": "2K"
+      },
+      "provider": "poly-haven",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 498580,
+        "path": "cobblestone_floor_03_disp_2k.jpg",
+        "revision": "2k-jpg-disp",
+        "sha256": "3a6ac8f943620ade9083512f54620b7300b98c843ec6ce8d371bb27327dc772c",
+        "upstreamId": "cobblestone_floor_03",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_03/cobblestone_floor_03_disp_2k.jpg"
+      },
+      "tags": [
+        "greyhaven-terrain",
+        "ground",
+        "texture"
+      ],
+      "title": "Cobblestone Floor 03 — 2K Displacement"
+    },
+    {
       "id": "zoo.giraffe-glb",
       "kind": "mesh",
       "license": {

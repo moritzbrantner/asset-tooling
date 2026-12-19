@@ -180,6 +180,12 @@ describe("compose-published-scene", () => {
     await fixtureFiles.run(legacy.bindings);
     const legacyGround = (await io.read(fixtureFiles.outputPath)).getRoot().listNodes().find(node => node.getName() === "ground")!;
     expect(legacyGround.getExtras().publishedMaterial).not.toHaveProperty("sampling");
+    // A structured layer (cobble, setts: #1184) is a plain repeat that never hex-blends.
+    const plain = { ...sampling, stochastic: "none", rotation: "none" };
+    const structured = await publishLayer("structured", plain);
+    await fixtureFiles.run(structured.bindings);
+    const structuredGround = (await io.read(fixtureFiles.outputPath)).getRoot().listNodes().find(node => node.getName() === "ground")!;
+    expect(structuredGround.getExtras().publishedMaterial).toMatchObject({ sampling: plain });
     const broken = await publishLayer("invalid", { ...sampling, macroMetres: 0 });
     await expect(fixtureFiles.run(broken.bindings)).rejects.toThrow("Invalid or unsupported terrain sampling fields");
   });

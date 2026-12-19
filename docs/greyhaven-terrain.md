@@ -1,6 +1,6 @@
 # Greyhaven terrain materials
 
-The `greyhaven-terrain` rolling release (`greyhaven.terrain.tar`) supplies the ground materials for [mmorpg#525](https://github.com/moenarch-games/mmorpg/issues/525): seven CC0 [Poly Haven](https://polyhaven.com) PBR scans, one per terrain layer. [`scripts/build-greyhaven-terrain.ts`](../scripts/build-greyhaven-terrain.ts) builds it from the hydrated catalog (the 2K JPG maps `diff`, `nor_gl`, `arm` and `disp`, catalogued as `poly-haven.<id>-<map>-2k-jpg` and tagged `greyhaven-terrain`); it needs FFmpeg and KTX-Software's `ktx` CLI (`ASSET_TOOLING_KTX`, or `ktx` on PATH) but no Blender or network. The game owns blending, tiling and placement.
+The `greyhaven-terrain` rolling release (`greyhaven.terrain.tar`) supplies the ground materials for [mmorpg#525](https://github.com/moenarch-games/mmorpg/issues/525) and the paved streets of worldgen's settlements ([#1184](https://github.com/moritzbrantner/asset-tooling/issues/1184), [worldgen#258](https://github.com/moritzbrantner/worldgen/issues/258)): nine CC0 [Poly Haven](https://polyhaven.com) PBR scans, one per terrain layer. [`scripts/build-greyhaven-terrain.ts`](../scripts/build-greyhaven-terrain.ts) builds it from the hydrated catalog (the 2K JPG maps `diff`, `nor_gl`, `arm` and `disp`, catalogued as `poly-haven.<id>-<map>-2k-jpg` and tagged `greyhaven-terrain`); it needs FFmpeg and KTX-Software's `ktx` CLI (`ASSET_TOOLING_KTX`, or `ktx` on PATH) but no Blender or network. The game owns blending, tiling and placement.
 
 | Stable key | Poly Haven scan | `tileMetres` |
 | --- | --- | --- |
@@ -11,8 +11,23 @@ The `greyhaven-terrain` rolling release (`greyhaven.terrain.tar`) supplies the g
 | `greyhaven.terrain.rock` | [`rock_face_03`](https://polyhaven.com/a/rock_face_03) | 2.7 |
 | `greyhaven.terrain.mud` | [`brown_mud_02`](https://polyhaven.com/a/brown_mud_02) | 1.3 |
 | `greyhaven.terrain.sand` | [`sand_01`](https://polyhaven.com/a/sand_01) | 1.5 |
+| `greyhaven.terrain.cobble` | [`cobblestone_floor_05`](https://polyhaven.com/a/cobblestone_floor_05) | 2 |
+| `greyhaven.terrain.setts` | [`cobblestone_floor_03`](https://polyhaven.com/a/cobblestone_floor_03) | 2.4 |
 
-`tileMetres` is the scan's real-world edge (Poly Haven `dimensions` in millimetres / 1000, rounded to 0.01): one texture repeat covers that many metres of ground.
+`tileMetres` is the scan's real-world edge (Poly Haven `dimensions` in millimetres / 1000, rounded to 0.01): one texture repeat covers that many metres of ground. Keys and their order are stable, since consumers read layers by name; a new layer is appended.
+
+## Paved layers
+
+`cobble` and `setts` (#1184) are for village and town streets; a track with grass between two ruts has no CC0 scan on Poly Haven or ambientCG, so worldgen uses `path` or `mud` for one. Both are `structured` ([material sampling](material-sampling.md#classes-and-their-defaults)): a plain repeat that never hex-blends across stones, with a `layout` counted on the scan.
+
+| Layer | Scan | Stones | `layout` |
+| --- | --- | --- | --- |
+| `cobble` | `cobblestone_floor_05`, 2 m | irregular rough stones of mixed size, loosely set in mud joints | `voronoi`, about 7 × 8 per repeat, 0.29 × 0.25 m |
+| `setts` | `cobblestone_floor_03`, 2.4 m | squared setts in straight courses, joints offset at random from course to course | `courses` along `rowAxis` `u`, 8 setts × 8 courses per repeat, 0.3 × 0.3 m |
+
+`rowAxis` `u` is the texture's horizontal axis, the quad's +X: a setts course runs along u. To lay setts along a street, map u onto the street's direction (and v across it), so the courses run down the street. A world-space planar mapping that ignores the street's direction lays them along world +X.
+
+From the game camera, a few deep-shadowed sunken stones in the `cobble` scan mark its 2 m repeat. A structured layer cannot hex-blend that away; the 9 m macro variation softens it, and the cell-layout sampler that `layout` is for would remove it. The scans were picked against the other CC0 cobble scans for an intact AO channel: `cobblestone_floor_001`, `cobblestone_floor_13` and `cobblestone_01` ship an `arm` whose AO is about 0, which turns the ground black, and `cobblestone_floor_09` repeats in bright bands.
 
 ## Entry contract
 
@@ -38,7 +53,7 @@ Until #681 the base colour was UASTC (about 1.3 MB a layer) and the normals 1024
 
 The `terrain-descriptor` attachment (on the `grass` entry, schema `greyhaven-terrain-descriptor-v1`) lists per layer: `key`, `variant`, `layer`, `polyHavenId`, `tileMetres`, `meanColor` (the mean RGB of the 1024² base-colour texture in linear light before Basis encoding, 4 decimals, so a client can divide by it and keep only the detail around its own palette) and `provenance` (catalog source ids and sha256 per map, `CC0-1.0`, authors, the Poly Haven evidence URL and the height percentiles used).
 
-Since #951 each layer also declares its `class` (all seven are `stochastic`) and `sampling` (hex tiling with free rotation at 1 repeat, weighted by the height in alpha, 9 m macro variation at ±18 %), which render-engine#263 reads, and records `selfSimilarityTau` and `normal`: the scan's mean normal, the slope removed at import and at pack, and the shipped map's mean normal and slope. [Material sampling](material-sampling.md) describes the fields and has every layer's mean normal before and after. The fields are additive: a reader of the earlier ones is unaffected.
+Since #951 each layer also declares its `class` (the seven natural layers are `stochastic`, the two paved ones `structured` with a `layout`) and `sampling` (hex tiling with free rotation at 1 repeat, weighted by the height in alpha, 9 m macro variation at ±18 %), which render-engine#263 reads, and records `selfSimilarityTau` and `normal`: the scan's mean normal, the slope removed at import and at pack, and the shipped map's mean normal and slope. [Material sampling](material-sampling.md) describes the fields and has every layer's mean normal before and after. The fields are additive: a reader of the earlier ones is unaffected.
 
 ## Edit a local candidate
 
