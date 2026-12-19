@@ -262,3 +262,46 @@ BLENDER_TESTS=1 bun test ./test/blender/village
 ```
 
 For another collectible, define the silhouette in `arena_pickups.mesh`, add its key to the export loop and the simulation, and check its clearance and active material in the gallery and client. Keep the Blender origin, metre scale and Y-up export. The client tints the illuminated surfaces to match the pad. The GLB contains no gameplay state.
+
+## Build the industrial module library
+
+Use the gallery for architectural studies before committing to a map. The modules reuse
+the arena kit's atlas, bevels, conveyor frame and crate. They leave the published kit
+and Shooter simulation untouched.
+
+```sh
+out="$PWD/.artifacts/industrial"
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 \
+  -P adapters/blender/arena_bays.py -- "$out" --export --render
+BLENDER_TESTS=1 bun test test/blender/village
+```
+
+Open `Industrial.blend`, play **Transfer hall** at 24 fps and scrub frames 1 and 73
+for the two landings. Inspect the wire boxes in **Clearances**. The car's deck and
+rails follow its motion. The other boxes stay fixed. In the Asset Browser choose
+Current File or add the output directory as a library. Drag a collection from the
+browser, then place another by matching its socket empties. Use one LOD per placement.
+The two Parts scenes show both sets separately. Omit `--render` to skip the stills.
+
+| Collection | Footprint in metres | Connection |
+| --- | --- | --- |
+| passage | 4 × 4 | Through route along Z, roof route 3 m above it |
+| canopy | 8 × 4 | Repeat along Z for a covered court with 6 m between supports |
+| freight | 4 × 4 | Match both passage routes. Allow a 25 cm recess under the car |
+| belt | 2 × 1.2 | Repeat along X at 2 m intervals. The tread top is 0.958 m high |
+| scanner | 2 × 2 | Replaces one belt section. Keep room for the posts on both sides |
+
+`Industrial-0.glb` and `Industrial-1.glb` contain the spaced inspection rows with
+one material per file. Use the named root inside each instance to discard the row
+offset. `Industrial.json` records that offset as `at` and gives local sockets, mounting
+bounds, triangle counts, moving parts and coarse collision boxes in glTF metres
+(+Y up). Resolve a box's `node` through the module's `nodes` table before applying
+motion. The cargo and review floor are staging only. The lift and tread clips show
+motion for inspection. Rider transport, collision response, timing and balance belong
+to the game.
+
+To extend the library, declare the mounting envelope in `SIZES` and register a builder
+in `BUILDERS` in [arena_bays.py](../adapters/blender/arena_bays.py). Set `m.node`
+before its shapes and proxies, use `detail=True` for removable trim, and register
+matching sockets in both levels. Add a connection example to Transfer hall and check
+the new opening and exported nodes in [the Blender test](../test/blender/village/bays.py).
