@@ -303,6 +303,54 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "poly-haven.cobblestone-floor-03-arm-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.cobblestone-floor-03-arm-2k-jpg/cobblestone_floor_03_arm_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.cobblestone-floor-03-diff-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.cobblestone-floor-03-diff-2k-jpg/cobblestone_floor_03_diff_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.cobblestone-floor-03-disp-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.cobblestone-floor-03-disp-2k-jpg/cobblestone_floor_03_disp_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.cobblestone-floor-03-nor-gl-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.cobblestone-floor-03-nor-gl-2k-jpg/cobblestone_floor_03_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.cobblestone-floor-05-arm-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.cobblestone-floor-05-arm-2k-jpg/cobblestone_floor_05_arm_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.cobblestone-floor-05-diff-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.cobblestone-floor-05-diff-2k-jpg/cobblestone_floor_05_diff_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.cobblestone-floor-05-disp-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.cobblestone-floor-05-disp-2k-jpg/cobblestone_floor_05_disp_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "poly-haven.cobblestone-floor-05-nor-gl-2k-jpg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/poly-haven.cobblestone-floor-05-nor-gl-2k-jpg/cobblestone_floor_05_nor_gl_2k.jpg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "poly-haven.fir-tree-01-twig-alpha-2k-jpg",
       "storage": "git-lfs",
       "path": "assets/canonical/poly-haven.fir-tree-01-twig-alpha-2k-jpg/fir_tree_01_twig_alpha_2k.jpg"

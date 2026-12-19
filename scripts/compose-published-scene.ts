@@ -17,7 +17,7 @@ import { createAssetRef } from "../src/operations.ts";
 type Placement = readonly [number, number, number, number, number, number, number];
 type Binding = { node: string; path: string } & ({ material: true; placements?: never } | { material?: never; placements?: Placement[] });
 type TileSampling = {
-  stochastic: "hex"; rotation: "free" | "flip" | "none"; weight: "height" | "luminance";
+  stochastic: "hex" | "none"; rotation: "free" | "flip" | "none"; weight: "height" | "luminance";
   latticeScaleRepeats: number; macroMetres: number; macroStrength: number;
 };
 type TileScale = { tileMetres: number; descriptorSha256: string; sampling?: TileSampling };
@@ -104,7 +104,7 @@ function checkedTileSampling(value: unknown): TileSampling | undefined {
   if (value === undefined) return undefined;
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid terrain sampling");
   const { stochastic, rotation, weight, latticeScaleRepeats, macroMetres, macroStrength } = value as Record<string, unknown>;
-  if (stochastic !== "hex" || (rotation !== "free" && rotation !== "flip" && rotation !== "none")
+  if ((stochastic !== "hex" && stochastic !== "none") || (rotation !== "free" && rotation !== "flip" && rotation !== "none")
       || (weight !== "height" && weight !== "luminance") || typeof latticeScaleRepeats !== "number"
       || !Number.isFinite(latticeScaleRepeats) || latticeScaleRepeats <= 0 || typeof macroMetres !== "number"
       || !Number.isFinite(macroMetres) || macroMetres <= 0 || typeof macroStrength !== "number"

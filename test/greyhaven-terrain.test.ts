@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
-import { TERRAIN_LAYERS, TERRAIN_MAPS, linearMeanColor, parseTerrainRecipe, terrainHeightAlpha, terrainSampling, terrainSourceId } from "../scripts/build-greyhaven-terrain.ts";
+import { TERRAIN_LAYERS, TERRAIN_MAPS, linearMeanColor, parseTerrainRecipe, terrainDeclaration, terrainHeightAlpha, terrainSampling, terrainSourceId } from "../scripts/build-greyhaven-terrain.ts";
 import { checkMaterialDeclaration } from "../src/material-sampling.ts";
 
 const root = path.resolve(import.meta.dir, "..");
@@ -38,11 +38,30 @@ describe("greyhaven terrain", () => {
     expect(alpha[199]).toBe(255);
   });
 
+  test("layer keys keep their order; new layers are appended (#1184)", () => {
+    expect(TERRAIN_LAYERS.map(({ layer }) => layer)).toEqual(["grass", "forest", "path", "gravel", "rock", "mud", "sand", "cobble", "setts"]);
+  });
+
   test("every layer declares a valid class and sampling, blended by its height alpha (#951)", () => {
     for (const entry of TERRAIN_LAYERS) {
-      expect(checkMaterialDeclaration({ class: entry.class, sampling: terrainSampling(entry) })).toEqual({ pass: true, problems: [] });
-      expect(terrainSampling(entry)).toMatchObject({ stochastic: "hex", rotation: "free", weight: "height", latticeScaleRepeats: 1 });
+      expect(checkMaterialDeclaration(terrainDeclaration(entry))).toEqual({ pass: true, problems: [] });
+      const sampling = terrainSampling(entry);
+      if (entry.class === "structured") expect(sampling).toMatchObject({ stochastic: "none", rotation: "none", weight: "height" });
+      else expect(sampling).toMatchObject({ stochastic: "hex", rotation: "free", weight: "height", latticeScaleRepeats: 1 });
     }
+  });
+
+  test("the paved layers are structured with a layout; setts state the axis their courses run along (#1184)", () => {
+    const declared = (layer: string) => terrainDeclaration(TERRAIN_LAYERS.find((entry) => entry.layer === layer)!);
+    expect(declared("cobble")).toMatchObject({ class: "structured", layout: { bond: "voronoi" } });
+    expect(declared("setts")).toMatchObject({ class: "structured", layout: { bond: "courses", rowAxis: "u", jointOffset: "random" } });
+    for (const layer of ["cobble", "setts"]) {
+      const entry = TERRAIN_LAYERS.find((candidate) => candidate.layer === layer)!;
+      const { elementsPerTile, elementMetres } = declared(layer).layout!;
+      // The counted elements fill one repeat at the scan's real size, within rounding.
+      for (const axis of [0, 1]) expect(Math.abs(elementsPerTile[axis]! * elementMetres[axis]! - entry.tileMetres)).toBeLessThan(0.1);
+    }
+    expect(checkMaterialDeclaration({ ...declared("setts"), layout: undefined }).problems).toContain("a structured material needs a layout");
   });
 
   test("terrain recipe accepts only named layers and finite normal scales", () => {

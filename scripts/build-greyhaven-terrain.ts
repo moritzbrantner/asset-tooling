@@ -1,4 +1,4 @@
-// Greyhaven terrain ground materials for mmorpg#525: seven CC0 Poly Haven PBR layers, each a 1 m tiling quad whose
+// Greyhaven terrain ground materials for mmorpg#525: nine CC0 Poly Haven PBR layers, each a 1 m tiling quad whose
 // material carries the colour (with height in alpha), normal and AO/roughness/metal maps. See docs/greyhaven-terrain.md.
 // All input bytes come from the hydrated, verified catalog; this build never downloads and needs no Blender. The textures
 // ship as KTX2 (Basis Universal), encoded by KTX-Software's `ktx` CLI (ASSET_TOOLING_KTX, or `ktx` on PATH).
@@ -23,7 +23,7 @@ import { kitTextureTarget, takeKitRecipePath, takeKitTextureMode } from "../src/
 import { TERRAIN_KTX2 } from "../src/ktx2-encodings.js";
 import {
   HEIGHT_ALPHA_PERCENTILES, MEAN_SLOPE_TOLERANCE, SELF_SIMILARITY, checkMaterialDeclaration, classSampling, debiasNormalMap, heightAlpha, normalMeanSlope, selfSimilarity,
-  type MaterialClass, type MaterialSampling,
+  type MaterialClass, type MaterialDeclaration, type MaterialLayout, type MaterialSampling,
 } from "../src/material-sampling.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
 
@@ -32,8 +32,18 @@ export const TERRAIN_DESCRIPTOR_SCHEMA = "greyhaven-terrain-descriptor-v1";
 export const TERRAIN_DESCRIPTOR_ATTACHMENT = "terrain-descriptor";
 export const TERRAIN_TAR_NAME = "greyhaven.terrain.tar";
 /**
+ * The element layout of the two paved layers (#1184), counted on the scans' colour and height maps. `cobble` is
+ * irregular cobbles: rough stones of mixed size and shape set loosely in mud joints, about 7 along u and 8 along v in
+ * one 2 m repeat. `setts` is squared setts laid in courses: 8 courses across v in one 2.4 m repeat, each running along
+ * u (the image's horizontal axis, the quad's +X) with about 8 setts and the joints offset at random from course to
+ * course. A street lays setts with u along its direction.
+ */
+const COBBLE_LAYOUT: MaterialLayout = { bond: "voronoi", elementsPerTile: [7, 8], elementMetres: [0.29, 0.25] };
+const SETTS_LAYOUT: MaterialLayout = { bond: "courses", rowAxis: "u", jointOffset: "random", elementsPerTile: [8, 8], elementMetres: [0.3, 0.3] };
+/**
  * The ground layers. tileMetres is the real-world edge Poly Haven gives for the scan (api.polyhaven.com/info/<id>
- * `dimensions`, millimetres / 1000, rounded to 0.01): one texture repeat covers that many metres of ground.
+ * `dimensions`, millimetres / 1000, rounded to 0.01): one texture repeat covers that many metres of ground. Keys and
+ * order are stable: consumers read layers by name, and new layers are appended.
  */
 export const TERRAIN_LAYERS = [
   { layer: "grass", polyHavenId: "forrest_ground_01", tileMetres: 2, class: "stochastic" },
@@ -43,13 +53,23 @@ export const TERRAIN_LAYERS = [
   { layer: "rock", polyHavenId: "rock_face_03", tileMetres: 2.7, class: "stochastic" },
   { layer: "mud", polyHavenId: "brown_mud_02", tileMetres: 1.3, class: "stochastic" },
   { layer: "sand", polyHavenId: "sand_01", tileMetres: 1.5, class: "stochastic" },
-] as const satisfies readonly { layer: string; polyHavenId: string; tileMetres: number; class: MaterialClass; sampling?: Partial<MaterialSampling> }[];
+  { layer: "cobble", polyHavenId: "cobblestone_floor_05", tileMetres: 2, class: "structured", layout: COBBLE_LAYOUT },
+  { layer: "setts", polyHavenId: "cobblestone_floor_03", tileMetres: 2.4, class: "structured", layout: SETTS_LAYOUT },
+] as const satisfies readonly {
+  layer: string; polyHavenId: string; tileMetres: number; class: MaterialClass; sampling?: Partial<MaterialSampling>; layout?: MaterialLayout;
+}[];
 /**
  * Every layer's sampling (#951, docs/material-sampling.md): its class's defaults, weighted by the height in alpha, with a
- * layer's own `sampling` on top. All seven scans are stochastic ground: hex tiling with free rotation.
+ * layer's own `sampling` on top. The natural ground is stochastic (hex tiling with free rotation); the paved layers are
+ * structured (a plain repeat that never blends across stones).
  */
 export const terrainSampling = (entry: (typeof TERRAIN_LAYERS)[number]): MaterialSampling =>
   ({ ...classSampling(entry.class, { heightAlpha: true }), ...(entry as { sampling?: Partial<MaterialSampling> }).sampling });
+/** A layer's full declaration: class, sampling and, for a structured layer, its element layout. */
+export const terrainDeclaration = (entry: (typeof TERRAIN_LAYERS)[number]): MaterialDeclaration => {
+  const layout = (entry as { layout?: MaterialLayout }).layout;
+  return { class: entry.class, sampling: terrainSampling(entry), ...(layout ? { layout } : {}) };
+};
 type TerrainLayer = (typeof TERRAIN_LAYERS)[number]["layer"];
 type TerrainRecipe = Partial<Record<TerrainLayer, { normalScale: number }>>;
 
@@ -224,8 +244,9 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
     if (!shippedNormal.pass) throw new Error(`${key}: shipped normal mean slope ${shippedNormal.magnitude} exceeds ${MEAN_SLOPE_TOLERANCE}`);
     const settings = recipe[entry.layer];
     if (settings) shipped.setNormalScale(settings.normalScale);
-    const sampling = terrainSampling(entry);
-    const declared = checkMaterialDeclaration({ class: entry.class, sampling });
+    const declaration = terrainDeclaration(entry);
+    const { sampling } = declaration;
+    const declared = checkMaterialDeclaration(declaration);
     if (!declared.pass) throw new Error(`${key}: ${declared.problems.join("; ")}`);
     const tau = selfSimilarity(shippedColour.pixels, shippedColour.width).tau;
     log(`${key}: mean normal ${debiased.before.meanNormal} → ${shippedNormal.meanNormal}, removed slope ${debiased.removedSlope} + ${packed.removedSlope}, τ ${tau}`);
@@ -241,7 +262,7 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
     resized.createExtension(KHRTextureBasisu).setRequired(true);
     const delivered = (await storeAssetObject(root, { bytes: await io.writeBinary(resized), kind: "scene", mediaType: "model/gltf-binary" })).asset;
     built.push({
-      entry, key, asset: delivered, meanColor, sampling, selfSimilarityTau: tau,
+      entry, key, asset: delivered, meanColor, sampling, layout: declaration.layout, selfSimilarityTau: tau,
       normal: {
         meanNormalScanned: debiased.before.meanNormal, removedSlope: { import: debiased.removedSlope, pack: packed.removedSlope },
         meanNormal: shippedNormal.meanNormal, meanSlope: shippedNormal.meanSlope,
@@ -265,12 +286,13 @@ export async function buildGreyhavenTerrain(outDir: string, log: (message: strin
       heightAlpha: "h = 2 × alpha − 1 (alpha 0..1); the sampling weight `height` blends by it",
       normalDebias: `every normal rotated so the mean normal points along +Z, then renormalised: on the 2K scan at import and again on the resized 512² map at pack (removedSlope, the mean normal's slope x / z, y / z before each); the shipped map's mean slope is within ${MEAN_SLOPE_TOLERANCE}`,
       selfSimilarityTau: { ...SELF_SIMILARITY, of: "the 1024² base colour before Basis encoding", doc: "docs/material-sampling.md#self-similarity" },
+      layout: "structured layers only: bond voronoi (irregular cobbles) or courses (rows of elements running along rowAxis, u = the image's horizontal axis and the quad's +X, with jointOffset per row); elementsPerTile counts elements along u and v in one repeat and elementMetres is their mean size in metres; lay a courses layer along a street by mapping its rowAxis onto the street's direction",
     },
     sampling: { doc: "docs/material-sampling.md", reader: "render-engine#263" },
     texturePolicy: TERRAIN_TEXTURE_POLICY,
-    layers: built.map(({ entry, key, meanColor, sampling, selfSimilarityTau, normal, provenance }) => ({
+    layers: built.map(({ entry, key, meanColor, sampling, layout, selfSimilarityTau, normal, provenance }) => ({
       key, variant: "default", layer: entry.layer, polyHavenId: entry.polyHavenId, tileMetres: entry.tileMetres, meanColor,
-      class: entry.class, sampling, selfSimilarityTau, normal, provenance, ...recipe[entry.layer],
+      class: entry.class, sampling, ...(layout ? { layout } : {}), selfSimilarityTau, normal, provenance, ...recipe[entry.layer],
     })),
   };
   const attachment = (await storeAssetObject(root, {
