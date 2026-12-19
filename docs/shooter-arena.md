@@ -305,3 +305,75 @@ in `BUILDERS` in [arena_bays.py](../adapters/blender/arena_bays.py). Set `m.node
 before its shapes and proxies, use `detail=True` for removable trim, and register
 matching sockets in both levels. Add a connection example to Transfer hall and check
 the new opening and exported nodes in [the Blender test](../test/blender/village/bays.py).
+
+## Assemble industrial halls
+
+Use the [hall generator](../adapters/blender/arena_hall.py) to build themed layouts from the
+same collections you can place manually. From the Asset Tooling checkout with the managed
+Blender executable exported as `ASSET_TOOLING_BLENDER`, run
+
+```sh
+out="$PWD/.artifacts/halls"
+heavy --gpu "$ASSET_TOOLING_BLENDER" -b --factory-startup --python-exit-code 1 \
+  -P adapters/blender/arena_hall.py -- "$out" --theme all --width 24 --depth 36 --seed 73 --render --export
+BLENDER_TESTS=1 bun test test/blender/village
+```
+
+Omit `--render` for fast authoring without stills. Omit `--export` to skip the assembled
+GLBs. Use a separate output directory for each comparison so an earlier export cannot
+be mistaken for a new build.
+
+### Explore and edit
+
+Open `Hall.blend`. Pick a scene and play the six-second camera sequence. Frames 1,
+37, 73 and 109 start at the production floor, bridge, service passage and crossing.
+For free movement, leave camera view with Numpad 0 and use View → Navigation → Walk
+Navigation. Use the viewport shading menu for Material Preview or Rendered. The
+inspection lights and Foundry haze are authored in Blender. In Clearances turn on
+overlays (use the viewport overlay toggle) to inspect box parents.
+
+- **Bottom up.** In Asset Browser → Current File, drag a collection from Library 0
+  or its matching lower-detail collection from Library 1. Use the in/out empties and
+  the ramp foot/top sockets. Bridge roots sit 40 cm below the walking surface.
+  Linked copies share geometry. Make a collection local before modifying one instance.
+- **Top down.** Choose a theme, width from 24 to 64 m and depth from 36 to 80 m,
+  in steps of four metres. At 36 m depth the generator shortens the approach ramps
+  to leave two metres at their feet. Wider halls get longer bridges and extra
+  sheltered work areas where space permits. Seed changes affect concrete, cargo
+  and equipment choices. Regeneration rebuilds the scene. Save manual edits separately.
+
+| Theme | Distinguishing geometry |
+| --- | --- |
+| foundry | Blast vessel, scanner, robotic production line and travelling hoist |
+| laboratory | Linked inspection chambers with side equipment |
+| terminal | Open roof, stacked containers and a crane |
+| reactor | Ringed cooling columns with service pipes |
+| dam | Turbine hall with paired runners and supply pipes |
+
+These are industrial interiors and yard studies. The dam scene represents the
+machine room. It contains no water simulation. The game owns movement, collision
+response and balance.
+
+### Reuse and verify
+
+The [planner](../adapters/blender/hall_plan.py) emits metre placements, with `turn`
+in quarter turns about glTF +Y. Extend [the part registry](../adapters/blender/hall_parts.py)
+for new envelopes, mesh builders, material choices, connectors and proxies. Use the
+existing arena primitives for details. Both detail levels use the same plan.
+`Hall.json` records local proxies and socket positions. For a ramp, interpolate between
+the two named sockets in its slope record. The shell mesh and its `shells` boxes share the same floor, recess, walls and roof cuts.
+The saved GLBs are static assemblies at frame one. Use the Blender library for
+lift, crane, tread and camera animation. A production consumer still needs to drive moving parts and attach their proxies.
+
+The [surface bake](../adapters/blender/hall_surface.py) follows the triangle lattice
+in render-engine's `hex_cell` with periodic indexing, quarter-turns and seeded offsets.
+The input relief covers 4 m. Three neighbouring samples blend into a 32 m repeat
+before deriving normals and roughness. The packed maps work with standard glTF
+sampling. Keep directional markings and trim on the arena atlas. See the
+[material policy](material-sampling.md). The bake has a finite repeat and does
+not reproduce the runtime shader pixel for pixel.
+
+[The integration test](../test/blender/village/halls.py) checks all allowed footprint
+pairs in the planner, reopens the default five Blender scenes and inspects all ten
+GLBs. It rejects a missing centre span and an unblended repeated height field.
+These checks cover placement and sampling. They do not prove gameplay accessibility.

@@ -36,3 +36,14 @@ test("Industrial bays export both levels, clear paths, lift stops and belt conne
     "--python", resolve(import.meta.dir, "bays.py"),
   ], { cwd: resolve(import.meta.dir, "../../.."), stdio: "inherit", timeout: 60000 });
 });
+
+test("Hall assemblies preserve two detail levels, upper routes and hex-blended surfaces", {
+  timeout: 125_000,
+  skip: process.env.BLENDER_TESTS !== "1",
+}, () => {
+  assert.ok(blender);
+  execFileSync(blender, [
+    "--background", "--factory-startup", "--python-exit-code", "1",
+    "--python", resolve(import.meta.dir, "halls.py"),
+  ], { cwd: resolve(import.meta.dir, "../../.."), stdio: "inherit", timeout: 120000 });
+});
