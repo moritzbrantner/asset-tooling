@@ -26,8 +26,8 @@ CYCLE = 144
 
 
 class Bay(kit.Module):
-    def __init__(self, key, level):
-        w, h, d = SIZES[key]
+    def __init__(self, key, level, size=None):
+        w, h, d = size or SIZES[key]
         super().__init__(
             key,
             "default",
@@ -266,6 +266,11 @@ def motion(obj, node):
 def model(key, level):
     m = Bay(key, level)
     BUILDERS[key](m)
+    return validate_bounds(m)
+
+
+def validate_bounds(m):
+    key = m.key
     for node, tris in m.tris.items():
         for tri in tris:
             for p, _ in tri:
@@ -276,8 +281,8 @@ def model(key, level):
     return m
 
 
-def create(key, level):
-    m = model(key, level)
+def create(key, level, factory=model):
+    m = factory(key, level)
     group = bpy.data.collections.new(f"{key}.lod{level}")
     group.asset_mark()
     root = common.empty(group.name, group, None)
@@ -297,6 +302,7 @@ def create(key, level):
         "sockets": m.sockets,
         "proxies": m.proxies,
         "motion": m.motion,
+        **({"slope": m.slope} if hasattr(m, "slope") else {}),
         "box": [list(m.lo), list(m.hi)],
         "triangles": sum(len(o.data.polygons) for o in parts),
     }
