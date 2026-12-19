@@ -25,3 +25,14 @@ test("Combat layouts preserve routes, kit transforms and inspection guides in Bl
     "--python", resolve(import.meta.dir, "combat.py"),
   ], { cwd: resolve(import.meta.dir, "../../.."), stdio: "inherit", timeout: 60000 });
 });
+
+test("Industrial bays export both levels, clear paths, lift stops and belt connections", {
+  timeout: 65_000,
+  skip: process.env.BLENDER_TESTS !== "1",
+}, () => {
+  assert.ok(blender);
+  execFileSync(blender, [
+    "--background", "--factory-startup", "--python-exit-code", "1",
+    "--python", resolve(import.meta.dir, "bays.py"),
+  ], { cwd: resolve(import.meta.dir, "../../.."), stdio: "inherit", timeout: 60000 });
+});

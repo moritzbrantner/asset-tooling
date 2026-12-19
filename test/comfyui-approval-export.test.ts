@@ -428,8 +428,16 @@ test("#223: asset.bundle@3 is the approved PNG operation; @1 and @2 bridge templ
 test("#223: a static @1 PNG export is byte-identical to main and still needs no approval", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "asset-tooling-bundle-v1-"));
   try {
-    const a = (await storeAssetObject(root, { bytes: encodeTestPng(32, 32, 7), kind: "image", mediaType: "image/png", metadata: { width: 32, height: 32 } })).asset;
-    const b = (await storeAssetObject(root, { bytes: encodeTestPng(16, 16, 9), kind: "image", mediaType: "image/png", metadata: { width: 16, height: 16 } })).asset;
+    // The manifest hashes the encoded bytes. Bun 1.5 changed deflate output for
+    // the same pixels, so retain the two original inputs from Bun 1.4.5.
+    const fixture = async (size: number) => {
+      const bytes = await readFile(path.join(REPO_ROOT, "test", "fixtures", "static-bundle-v1", `${size}.png`));
+      return (await storeAssetObject(root, {
+        bytes, kind: "image", mediaType: "image/png", metadata: { width: size, height: size },
+      })).asset;
+    };
+    const a = await fixture(32);
+    const b = await fixture(16);
     const out = path.join(root, "out");
     const result = await bundle.exportAssetBundle(root, out, {
       parameters: { profile: bundle.STATIC_ASSET_BUNDLE_PROFILE, assets: [{ key: "warden.ability.1", variant: "master" }, { key: "warden.ability.2", variant: "master" }] },
