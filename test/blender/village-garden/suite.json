@@ -1,0 +1,12 @@
+{
+  "note": "The village garden kit (#1187): its thirteen boundary pieces built high to low, each with a bake and a measured LOD chain, and, where the pinned MTree wheel is present, one fruit tree's two individuals and impostors.",
+  "timeout": 90,
+  "ktx": true,
+  "lfs": [
+    "assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/**",
+    "assets/canonical/poly-haven.broken-wall-diff-2k-jpg/**",
+    "assets/canonical/poly-haven.broken-wall-disp-2k-jpg/**",
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**",
+    "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"
+  ]
+}

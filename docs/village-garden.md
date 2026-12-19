@@ -1,0 +1,154 @@
+# Village garden
+
+The garden and yard contents of a medieval village plot, for worldgen's settlements ([#1187](https://github.com/moritzbrantner/asset-tooling/issues/1187), worldgen#258), built to the [kit standard](kit-standard.md) in one rolling release, `village-garden` (`village-garden.kit.tar`). worldgen places the pieces top-down by rules, along a plot's edges and in its beds and orchard rows, so they are parts fitted to a plot, not compositions. This first release has the **boundaries** (fences, walls and their gates) and the **fruit trees**; vegetable beds, crops and yard props follow ([what is left](#not-yet)).
+
+```sh
+bun scripts/fetch-world-sources.ts --mtree-only          # the pinned MTree wheel, for the fruit trees
+git lfs pull --include="assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/**,assets/canonical/poly-haven.broken-wall-di*/**,assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree*/**"
+ASSET_TOOLING_BLENDER=<blender> bun scripts/build-village-garden.ts [--textures full|half] --out <directory> [--only <key,...>]
+```
+
+[`scripts/build-village-garden.ts`](../scripts/build-village-garden.ts) builds the boundaries from [`adapters/blender/village_garden.py`](../adapters/blender/village_garden.py) and the fruit trees through [`scripts/village-orchard.ts`](../scripts/village-orchard.ts) from [`adapters/blender/village_orchard.py`](../adapters/blender/village_orchard.py), encodes every texture as KTX2 and packs the tar with `descriptor.json` (also the `village-garden-descriptor` attachment on the first piece), `lineage.json` and `export.ref.json`. `--only` builds a part of the kit (keys with or without the `village-garden.kit.` prefix). With `ASSET_TOOLING_GARDEN_REVIEW=<dir>` it also writes every level with PNG textures and the descriptor there for [the review](#review); with `ASSET_TOOLING_HIGH_TO_LOW_REVIEW=<dir>` each boundary's triptych. Use the [Blender wrapper](../scripts/blender-heavy.sh) on a shared GPU machine.
+
+## Fitting boundaries to a plot
+
+Metres, +Y up, right-handed. Every boundary piece runs along **+X from its pivot**, its origin, on the ground on the run's centre line; its show face (pales, nailed rails) faces +Z and its gate swings to −Z. The descriptor's `runs` states the rule and each piece's `run` the values a consumer fits by:
+
+| `run` field | Meaning |
+| --- | --- |
+| `family`, `role` | `fence-rail`, `fence-wattle`, `fence-picket` or `wall-dry`; `segment`, `post`, `gate`, `end` or `corner` |
+| `length` | pivot to pivot along +X: 2.4 m rail fence, 1.8 m hurdle, 2.0 m paling and wall; 0 for a post or a corner |
+| `pivot` | `start` (x = 0 is where the piece starts) or `centre` (a corner pier, centred on its vertex) |
+| `owns` | what stands on the pivot: a fence piece owns the post at x = 0 and none at x = length |
+| `stretch` | `axis: "x"`, `min` and `max`: how far the piece may be scaled along +X. Segments take 0.7 to 1.4 (2 : 1, so every edge at least 0.7 segments long fits); posts, ends, corners and gates take 1 |
+| `slope` | `mode: "shear"`: y' = y + grade · x, grade = rise over the placed length, up to `maxGrade` (0.45 fences, 0.3 walls); posts and pales stay plumb, rails and copes follow the ground. Every foot runs `bury` (0.3 m) below the ground. A steeper edge steps |
+| `joint` | the turn a vertex takes: posts any turn up to 90°; a wall turns on a `corner` pier (up to 100°), its segments stopping `setback` (0.32 m) short of the vertex |
+| `gate` | gates only: the clear `opening`, the `hinge` point and the `swing` side |
+| `height`, `base`, `top` | the fence's height; the wall's height under its copes and its battered width at the ground and the top |
+
+Fitting an edge of length E: n = max(1, ceil(E / (length · stretch.max))) segments, each stretched by s = E / (n · length); segment k starts at A + k · E / n, +X towards B. `fitRunEdge` in the build script is the reference; [`scripts/review-village-garden.py`](../scripts/review-village-garden.py) lays out its review plot by the same rule. A fence run ends with a `post` on its last vertex; a wall run ends with an `end` at each open end (placed over its own 0.45 m with +X pointing back into the wall) and takes a `corner` on every vertex it turns at. A gate replaces one segment's worth of an edge. Collision proxies are boxes in the piece's frame: scale them with the stretch and, on a shear, turn each about +Z by atan(grade).
+
+## Pieces
+
+Each key is `village-garden.kit.<family>.<role>` for the boundaries and `village-garden.kit.<tree>[-2]` for the trees.
+
+| Piece | What it is | Triangles (LOD0 → last level) |
+| --- | --- | --- |
+| `fence-rail.segment` | a riven oak post with two split rails mortised through it, sagging a little and tapered at their ends | 178 → 88 → 44 |
+| `fence-rail.post` | the post alone, its top cut to shed rain | 46 |
+| `fence-rail.gate` | a ledged and braced field gate (heel and head stiles, four bars, a brace rising from the heel's foot) on strap hinges | 226 → 112 → 48 (coarse) |
+| `fence-wattle.segment` | a woven hazel hurdle: nine sails, the rods woven in and out in alternating bands, lashed to a stake | 766 → 382 → 52 (coarse) |
+| `fence-wattle.post` | a round hazel stake | 46 |
+| `fence-wattle.gate` | a small hurdle hung on a stake | 524 → 262 → 40 (coarse) |
+| `fence-picket.segment` | a paling: cleft oak pales of uneven width and height on two triangular arris rails, a post at the pivot | 408 → 204 → 60 (coarse) |
+| `fence-picket.post` | the post alone | 46 |
+| `fence-picket.gate` | a ledged and braced paled wicket on strap hinges | 262 → 130 → 44 (coarse) |
+| `wall-dry.segment` | a free-standing dry-stone wall battered about 1 in 8 on both faces, under upright cope stones ("cock and hen") | 754 → 377 → 188 → 74 |
+| `wall-dry.end` | a wall head: the last 0.45 m with a battered end face | 234 → 116 → 58 |
+| `wall-dry.corner` | a squared pier under two cap stones, for a vertex the run turns at | 470 → 234 → 117 → 46 |
+| `wall-dry.gate` | a gateway: two piers taller than the wall under cap stones, and a five-bar oak gate | 800 → 400 → 197 → 90 (coarse) |
+| `apple`, `apple-young` | a mature standard apple (a short stem, four spreading scaffolds, a broad crown) and a young one | 4,974 → 2,358 → 306 → impostor; young 2,517 → 1,072 → 166 → impostor |
+| `pear`, `pear-young` | a tall pear with a narrow, pyramidal crown and dark blocky bark, and a young one | 4,960 → 1,826 → 315 → impostor; young 2,524 → 967 → 169 → impostor |
+| `plum`, `plum-young` | a small, rounded plum with dark lenticelled bark, and a young one | 4,662 → 1,550 → 286 → impostor; young 2,358 → 919 → 159 → impostor |
+
+### Boundaries: high to low
+
+Every boundary piece is built [high to low](high-to-low.md) through `src/high-to-low.ts`. The recipe builds each piece twice from the same seeded keys:
+
+- **level 0**: the game mesh. Members are swept along their axes with uneven riven sections, the hurdle's rods are woven bands, and the wall's faces are a grid displaced by the scan's relief;
+- **`source`**: the detailed source. It has worn arrises, wandering checks and splits along the grain, individual hurdle rods woven round the sails, and the wall's faces on a 1.5 cm grid.
+
+The build then runs three steps:
+
+1. `mesh.high-to-low.source@1` adds timber or stone detail to the source (amplitude 4 or 8 mm).
+2. `bake@1` bakes the source onto level 0 in object space on `TEXCOORD_1` at about 1 cm per texel (0.7 to 1.3 cm; 1.8 cm on the stake, at the 64 px map floor).
+3. `simplify@1` collapses lod1 to lod3 from the baked LOD0, keeping both UV sets, so every level reads the one bake.
+
+The baked levels draw with `<atlas>.<piece>`, where the atlas is `village-garden-timber` and/or `village-garden-stone`: base colour times `COLOR_0` on `TEXCOORD_0`, and the bake's normal and occlusion on `TEXCOORD_1` (`extras.normalMapSpace: "object"`, no tangents). `COLOR_0` carries the weathering: a damp, greening foot, drier tops and each member's own shade.
+
+**Levels** ([kit LOD policy](levels-of-detail.md#kit-lod-policy)). Each level has at most half the triangles of the one before. Its silhouette is measured at each switch, and its distances (60, 180 and 400 m for a piece up to 1 m across) scale with the piece's size.
+
+- The collapsed levels come first while each keeps its silhouette.
+- Once a collapse would lose thin members, the recipe's own **coarse level** ends the chain on the plain atlas material, as greyhaven-masonry's far levels do:
+  - straight members with the section's mean width (Cauchy: perimeter / π);
+  - boards, pales and hurdle sails as double-sided planes;
+  - the copes as one ridge and a wall face as one quad.
+- `highToLow.levels` names the baked ones.
+- Pieces whose chain passes carry `lodChain`.
+- The five pieces of thin members (the post-and-rail gate, the hurdle and its gate, the paling and its wicket) carry `lodChainExemption` instead. At their far switch, 24 px across, each bar, pale or sail is under a pixel wide, and their last level measures IoU 0.75 to 0.86 against LOD0, under the policy's 0.9 floor for solid pieces; a collapse of LOD0 measures no better. Their levels keep the policy's shares and halving, and every level but the last passes.
+
+### Fruit trees: MTree
+
+The fruit trees are grown with MTree (Modular Tree 5.6.0), the golden standard for tree kits, through `greyhaven_trees.py`'s grown form, which `village_orchard.py` declares as its input `trees`. That form supplies the pinned MTree skeleton and manifold bark, the folded leaf sprays, the crown's light, `_WIND`, the root flare and the levels, unchanged.
+
+The orchard recipe adds three things:
+
+- **The species' leaves.** MTree's leaf-shape generator makes each blade: the apple's ovate, serrate leaf, the pear's broad, finely crenate one and the plum's narrow, crenate one. They are painted into twig clusters at their true size.
+- **Summer fruit.** Cut-out fruit cards hang on the outside of the crown, mostly in its lower two thirds: red-flushed and green apples, pears tapering to their stalks, small dark plums. `COLOR_0` colours them, as it does the leaves.
+- **The kit's material names.** `Village_Garden_Bark` is the trees' bark atlas, on the Quaternius CC0 bark cell. `Village_Garden_Leaves` is the orchard's twig and fruit atlas, and `Village_Garden_Impostor` the impostor.
+
+The species are data: [`assets/recipes/village-orchard.json`](../assets/recipes/village-orchard.json) holds the greyhaven-trees manifest's grown form with the orchard's six pieces, two individuals each. Each tree's descriptor entry carries:
+
+- `kind` and `age`;
+- `growth` (MTree, its wheel and adapter hashes, the seed);
+- `crown` (render-engine#342);
+- `collisionMesh` (a convex prism round the trunk; the crown is walk-through);
+- `fruit`, `lods` and `impostor`.
+
+Every vertex of every level carries `_WIND` (VEC4 normalized bytes): x the branch weight, y the flutter on leaf and fruit cards, z the limb's phase. LOD0 ends at 60 m and lod1 at 180 m, and the octahedral impostor takes over from lod2 at 320 m.
+
+## Materials and provenance
+
+| Material | Textures | Sources (all CC0, catalogued) |
+| --- | --- | --- |
+| `village-garden-timber` | 1024 px atlas: three weathered oak boards, hazel bark, woven hazel rods, end grain, iron | Poly Haven `old_planks_02` (`poly-haven.old-planks-02-diff-2k-jpg`): each oak cell is one board, regraded to silvered oak; the other cells are painted |
+| `village-garden-stone` | 2048 px atlas: a rubble face with its joints darkened into the voids of dry stone; copes' and caps' stone with and without lichen | Poly Haven `broken_wall` (`poly-haven.broken-wall-diff-2k-jpg`, `-disp-2k-jpg`): its colour regraded to Greyhaven's grey rock, its height map the faces' relief |
+| `Village_Garden_Bark` | greyhaven-trees' bark atlas | Quaternius Stylized Nature MegaKit `Bark_NormalTree` and its normal map |
+| `Village_Garden_Leaves` | the orchard's twig and fruit atlas, cut-out | generated (MTree's leaf shapes) |
+
+The descriptor's `sources` and `lineage.json` name every source with its licence.
+
+The whole kit costs 19 materials (the two atlases, a high-to-low material per boundary, bark, leaves and the impostors), 20.0 MB of texture memory and a 13.3 MB download, with at most 4,989 triangles and two draw calls an entry (`budget` in [`releases/village-garden.json`](../releases/village-garden.json)). A fence segment draws once; a wall gateway twice (stone and timber).
+
+## Review
+
+[`scripts/review-village-garden.py`](../scripts/review-village-garden.py) renders the review images from the build's review directory.
+
+- **`plot`**, at the Greyhaven game camera. A cottage plot on sloping, uneven ground: a paling with its wicket in front, a dry-stone wall with a gateway up one side and along the back, hurdles on the other side, a post-and-rail fence beyond, and an orchard inside. Every run is fitted and sheared by the descriptor's rule.
+- **`close`** and **`close-wattle`**, at eye level.
+- **`pieces`**: every boundary piece on its own.
+- **`orchard`**: every fruit tree.
+
+```sh
+ASSET_TOOLING_GARDEN_REVIEW=<review> ASSET_TOOLING_BLENDER=<blender> bun scripts/build-village-garden.ts --out <directory>
+<blender> -b --factory-startup -P scripts/review-village-garden.py -- --glbs <review> --out <images>
+```
+
+The images of this release are in [`review/village-garden/`](../review/village-garden/):
+
+- `game.jpg`, `plot.jpg`, `close.jpg`, `close-wattle.jpg`, `pieces.jpg` and `orchard.jpg`;
+- `triptych-*.jpg`: the high-to-low triptych of the wall, the hurdle and the paling;
+- `reference.jpg`: renders beside Wikimedia Commons photographs (public domain or CC0): "Dry stone wall Malham 05", "Willow wattle barrier", "Tree with red apples in Barkedal 1" and "Purple plum tree".
+
+![The plot at the game camera](../review/village-garden/game.jpg)
+
+## Tests
+
+`bun test test/blender/village-garden/village-garden.test.ts` checks the run rule's fit and the orchard manifest without Blender. With `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender>` it also builds every boundary and, where the pinned MTree wheel is present, one fruit tree. It checks:
+
+- the bundle verifies, with KTX2 textures only;
+- each piece's `run` fields, and that it stands from its pivot along +X and reaches `bury` below the ground;
+- solid collision proxies on every boundary;
+- triangle budgets, halving LOD chains and object-space bakes on `TEXCOORD_1`;
+- the trees' `_WIND`, crowns, trunk collision and impostors;
+- the cost limit in [`releases/village-garden.json`](../releases/village-garden.json).
+
+Hosted CI's Blender job fetches the MTree wheel only for the `greyhaven-trees` suite, so there the fruit trees are skipped with a message; run the suite locally with the wheel. The release build fetches it for `village-garden` too (`.github/actions/build-release`).
+
+## Not yet
+
+- **Vegetable beds and crops** (#1187's second part): stretchable rectangles of tilled soil and crop clumps (cabbage, leek or onion, beans on poles, herbs) with `_WIND`, as walk-through scatter with `maxDistance` like the meadow kit.
+- **Yard props** (its third part): woodpile, chopping block, barrel, water trough, handcart and haystack, with collision proxies for the trough and the cart. `settlement-props` already builds a cart, barrel, woodpile, stone trough and haystack (docs/settlement-props.md); adapt those rather than author new ones.
+- **The hurdle's bake**: in its eye-level triptych the object-space bake picks out the rods but leaves near-black patches in the crevices between them (the colour difference against the source stays about 22). A source whose rods close the gaps, or occlusion taken from the bands alone, should clear them.
+- **Wall segments that do not repeat**: every 2 m segment shows the same stretch of the scan. A consumer can mirror a segment about its centre line (front and back faces differ).
+- **The far level of thin fences** (owner question): the policy's 0.9 silhouette floor at 24 px cannot be met by any reduced level of a fence of sub-pixel members. Either the floor takes a thin-member class, or these pieces end in a picture-plane impostor (`mesh.impostor.octahedral@1`) instead of the coarse level.
