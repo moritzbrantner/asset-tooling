@@ -12,6 +12,7 @@ import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { pinnedWorldSource } from "../../../src/world-sources.js";
+import { HIGH_TO_LOW_TEXEL } from "../../../src/high-to-low.js";
 import {
   GARDEN_BOUNDARIES, GARDEN_DESCRIPTOR_ATTACHMENT, GARDEN_MATERIALS, GARDEN_RELEASE, GARDEN_TRIANGLE_BUDGET, buildVillageGarden,
   createGardenSpec, fitRunEdge, gardenKey,
@@ -61,7 +62,9 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png")).length, 0, "every texture ships as KTX2");
-    const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, manifest.assets[0]!.key, "default", GARDEN_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
+    const carrier = manifest.assets.find((entry) => entry.attachments?.some((attachment) => attachment.name === GARDEN_DESCRIPTOR_ATTACHMENT));
+    assert.ok(carrier, "one entry carries the descriptor");
+    const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, carrier.key, carrier.variant, GARDEN_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     assert.ok(descriptor.runs.includes("ceil(E / (length * stretch.max))"), "the descriptor states the run rule");
     for (const source of Object.values(descriptor.sources) as { license: string }[]) assert.equal(source.license, "CC0-1.0");
 
@@ -81,7 +84,11 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
       // The piece stands where its run says: from its pivot along +X (fences own the post round x = 0).
       const { min, max } = asset.bounds;
       if (run.pivot === "centre") assert.ok(near(min[0], -max[0], 0.08), `${piece} is centred on its pivot: ${min[0]}..${max[0]}`);
-      else if (run.length > 0) assert.ok(min[0] > -0.15 && min[0] < 0.05 && near(max[0], run.length, 0.12), `${piece}: x ${min[0]}..${max[0]} for a ${run.length} m run`);
+      // A wall's battered pier or head reaches out at its foot, into the neighbour it closes.
+      else if (run.length > 0) {
+        const reach = run.family === "wall-dry" ? 0.2 : 0.12;
+        assert.ok(min[0] > -reach - 0.03 && min[0] < 0.05 && near(max[0], run.length, reach + 0.01), `${piece}: x ${min[0]}..${max[0]} for a ${run.length} m run`);
+      }
       assert.ok(min[1] <= -run.slope.bury + 0.02, `${piece} reaches ${run.slope.bury} m below the ground`);
       // Solid boundaries carry boxes; fences and walls by the thousand stay inside their budgets, each level at most half.
       assert.ok(asset.collisionProxies.length >= 1 && asset.collisionProxies.every((proxy: any) => proxy.tag === "solid"), `${piece} declares solid collision`);
@@ -95,10 +102,12 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
       const levels = (asset.lodChain ?? asset.lods).levels;
       for (let i = 1; i < levels.length; i += 1) assert.ok(levels[i].triangles * 2 <= levels[i - 1].triangles, `${piece}: ${levels[i].variant} halves`);
       assert.ok(levels.at(-1).triangles <= 64 || levels.length === 4, `${piece}: the chain ends at lod3 or under 64 triangles`);
-      assert.ok(levels[0].referenceMaxDistance >= 60 && levels.at(-1).minScreenSize === 0);
+      // Full detail to at least 60 m, unless a post is irreducibly small and its one level is drawn at every distance.
+      assert.ok((levels.length === 1 ? levels[0].triangles <= 64 : levels[0].referenceMaxDistance >= 60) && levels.at(-1).minScreenSize === 0, `${piece}: its switch distances`);
       // High to low: every level reads one object-space bake on TEXCOORD_1 under `<atlas>.<piece>`, the atlas on TEXCOORD_0.
       assert.ok(asset.highToLow.source.triangles > 20 * asset.triangles, `${piece}: source ${asset.highToLow.source.triangles}`);
-      assert.ok(asset.highToLow.maps.texelMetres <= 0.0125, `${piece}: ${asset.highToLow.maps.texelMetres} m per texel`);
+      // About the game camera's 1 cm a texel: a power-of-two map may land up to twice that (the 64 px floor on a stake).
+      assert.ok(asset.highToLow.maps.texelMetres <= 2 * HIGH_TO_LOW_TEXEL, `${piece}: ${asset.highToLow.maps.texelMetres} m per texel`);
       assert.deepEqual(asset.highToLow.levels, levels.map((level: any) => level.variant).slice(0, asset.highToLow.levels.length), `${piece}: the baked levels come first`);
       for (const level of levels) {
         const entry = manifest.assets.find((each) => each.key === asset.key && each.variant === level.variant)!;
@@ -131,7 +140,8 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
           const entry = manifest.assets.find((each) => each.key === key && each.variant === level.variant)!;
           const document = await io.read(path.join(built.bundleDir, entry.path));
           const materials = new Set(document.getRoot().listMaterials().map((material) => material.getName()));
-          assert.ok(materials.has("Village_Garden_Bark") && materials.has("Village_Garden_Leaves"), `${key} ${level.variant}: ${[...materials]}`);
+          // lod2 is greyhaven-trees' hull on the bark material; the levels before it draw bark and leaves.
+          assert.ok(materials.has("Village_Garden_Bark") && (level.variant === "lod2" || materials.has("Village_Garden_Leaves")), `${key} ${level.variant}: ${[...materials]}`);
           for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
             const wind = primitive.getAttribute("_WIND");
             assert.ok(wind && wind.getComponentType() === 5121 && wind.getNormalized(), `${key} ${level.variant}: _WIND as normalized bytes`);

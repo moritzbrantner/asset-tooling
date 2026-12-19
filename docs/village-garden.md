@@ -61,7 +61,7 @@ Every boundary piece is built [high to low](high-to-low.md) through `src/high-to
 The build then runs three steps:
 
 1. `mesh.high-to-low.source@1` adds timber or stone detail to the source (amplitude 4 or 8 mm).
-2. `bake@1` bakes the source onto level 0 in object space on `TEXCOORD_1` at about 1 cm per texel.
+2. `bake@1` bakes the source onto level 0 in object space on `TEXCOORD_1` at about 1 cm per texel (0.7 to 1.3 cm; 1.8 cm on the stake, at the 64 px map floor).
 3. `simplify@1` collapses lod1 to lod3 from the baked LOD0, keeping both UV sets, so every level reads the one bake.
 
 The baked levels draw with `<atlas>.<piece>`, where the atlas is `village-garden-timber` and/or `village-garden-stone`: base colour times `COLOR_0` on `TEXCOORD_0`, and the bake's normal and occlusion on `TEXCOORD_1` (`extras.normalMapSpace: "object"`, no tangents). `COLOR_0` carries the weathering: a damp, greening foot, drier tops and each member's own shade.
@@ -75,7 +75,7 @@ The baked levels draw with `<atlas>.<piece>`, where the atlas is `village-garden
   - the copes as one ridge and a wall face as one quad.
 - `highToLow.levels` names the baked ones.
 - Pieces whose chain passes carry `lodChain`.
-- The five pieces of thin members (both gates on posts, the hurdle and its gate, the paling) carry `lodChainExemption` instead. At their far switch, 24 px across, each bar, pale or sail is under a pixel wide, and their last level measures IoU 0.75 to 0.86 against LOD0, under the policy's 0.9 floor for solid pieces; a collapse of LOD0 measures no better. Their levels keep the policy's shares and halving, and every level but the last passes.
+- The five pieces of thin members (the post-and-rail gate, the hurdle and its gate, the paling and its wicket) carry `lodChainExemption` instead. At their far switch, 24 px across, each bar, pale or sail is under a pixel wide, and their last level measures IoU 0.75 to 0.86 against LOD0, under the policy's 0.9 floor for solid pieces; a collapse of LOD0 measures no better. Their levels keep the policy's shares and halving, and every level but the last passes.
 
 ### Fruit trees: MTree
 
@@ -124,6 +124,14 @@ ASSET_TOOLING_GARDEN_REVIEW=<review> ASSET_TOOLING_BLENDER=<blender> bun scripts
 <blender> -b --factory-startup -P scripts/review-village-garden.py -- --glbs <review> --out <images>
 ```
 
+The images of this release are in [`review/village-garden/`](../review/village-garden/):
+
+- `game.jpg`, `plot.jpg`, `close.jpg`, `close-wattle.jpg`, `pieces.jpg` and `orchard.jpg`;
+- `triptych-*.jpg`: the high-to-low triptych of the wall, the hurdle and the paling;
+- `reference.jpg`: renders beside Wikimedia Commons photographs (public domain or CC0): "Dry stone wall Malham 05", "Willow wattle barrier", "Tree with red apples in Barkedal 1" and "Purple plum tree".
+
+![The plot at the game camera](../review/village-garden/game.jpg)
+
 ## Tests
 
 `bun test test/blender/village-garden/village-garden.test.ts` checks the run rule's fit and the orchard manifest without Blender. With `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender>` it also builds every boundary and, where the pinned MTree wheel is present, one fruit tree. It checks:
@@ -141,5 +149,6 @@ Hosted CI's Blender job fetches the MTree wheel only for the `greyhaven-trees` s
 
 - **Vegetable beds and crops** (#1187's second part): stretchable rectangles of tilled soil and crop clumps (cabbage, leek or onion, beans on poles, herbs) with `_WIND`, as walk-through scatter with `maxDistance` like the meadow kit.
 - **Yard props** (its third part): woodpile, chopping block, barrel, water trough, handcart and haystack, with collision proxies for the trough and the cart. `settlement-props` already builds a cart, barrel, woodpile, stone trough and haystack (docs/settlement-props.md); adapt those rather than author new ones.
+- **The hurdle's bake**: in its eye-level triptych the object-space bake picks out the rods but leaves near-black patches in the crevices between them (the colour difference against the source stays about 22). A source whose rods close the gaps, or occlusion taken from the bands alone, should clear them.
 - **Wall segments that do not repeat**: every 2 m segment shows the same stretch of the scan. A consumer can mirror a segment about its centre line (front and back faces differ).
 - **The far level of thin fences** (owner question): the policy's 0.9 silhouette floor at 24 px cannot be met by any reduced level of a fence of sub-pixel members. Either the floor takes a thin-member class, or these pieces end in a picture-plane impostor (`mesh.impostor.octahedral@1`) instead of the coarse level.
