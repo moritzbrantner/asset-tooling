@@ -35,6 +35,66 @@ def check_bridge(layout):
         assert ramp["at"][2] + run / 2 <= layout["depth"] / 2 - 2
 
 
+def check_character(layout):
+    """Check physical arrangements independently of the theme label."""
+
+    def points(key):
+        return [tuple(p["at"]) for p in layout["parts"] if p["key"] == key]
+
+    theme = layout["theme"]
+    if theme == "foundry":
+        assert len(points("ladle")) == len(points("flue")) == 2
+        assert points("flue")[0][0] < points("furnace")[0][0] < points("flue")[1][0]
+    elif theme == "laboratory":
+        assert len(points("vault")) >= 7
+        assert all(x == 0 and abs(z - 4) > 1 for x, _, z in points("vault"))
+        assert len({x for x, _, _ in points("bench")}) >= 4
+    elif theme == "reactor":
+        assert points("core")
+        assert points("annulus") == [(x, 5.62, z) for x, _, z in points("core")]
+    elif theme == "terminal":
+        assert len(points("hoist")) == 2
+        for _, _, z in points("hoist"):
+            assert len([x for x, _, row in points("crane-leg") if row == z]) == 2
+        assert points("booth") and points("reefer")
+    else:
+        assert points("headgate") and points("clerestory")
+        for key in ["turbine", "penstock", "buttress"]:
+            assert len({x for x, _, _ in points(key)}) >= 2
+    # Reserve the upper crossing and the entire swept volume of the lift.
+    w = layout["width"] / 2
+    for p in layout["parts"]:
+        if p["key"] in (
+            "bridge",
+            "freight",
+            "junction",
+            "arcade",
+            "ramp-short",
+            "ramp-tall",
+        ):
+            continue
+        key = p["key"]
+        if key in hall.hall_parts.PARTS:
+            (width, height, depth), _ = hall.hall_parts.PARTS[key]
+        elif key in hall.bays.SIZES:
+            width, height, depth = hall.bays.SIZES[key]
+        else:
+            lo, hi = hall.bays.kit.BOXES["arena." + key]
+            width, height, depth = [b - a for a, b in zip(lo, hi)]
+        x, y, z = p["at"]
+        if p["turn"] % 2:
+            width, depth = depth, width
+        assert not (
+            abs(x + w - 4) < width / 2 + 2 and abs(z) < depth / 2 + 2 and y < 6.6
+        ), p
+        assert not (
+            abs(x) < w - 2 + width / 2
+            and abs(z - 4) < 1 + depth / 2
+            and y < 5.2
+            and y + height > 2.6
+        ), p
+
+
 def check_surface(tile):
     # The source repeats every four metres along either axis.
     for axis in (0, 1):
@@ -63,6 +123,7 @@ for width in range(24, 65, 4):
         for theme in THEMES:
             layout = plan(theme, width, depth, 73)
             check_bridge(layout)
+            check_character(layout)
             assert all(
                 abs(p["at"][0]) < width / 2 and abs(p["at"][2]) < depth / 2
                 for p in layout["parts"]
@@ -80,6 +141,14 @@ assert len({tuple(p["key"] for p in l["parts"]) for l in layouts}) == 5
 reject(
     check_bridge,
     {**layouts[0], "parts": [p for p in layouts[0]["parts"] if p["at"] != [0, 2.6, 4]]},
+)
+reject(check_character, {**layouts[0], "theme": "laboratory"})
+reject(
+    check_character,
+    {
+        **layouts[1],
+        "parts": [*layouts[1]["parts"], {"key": "vault", "at": [0, 0, 4], "turn": 0}],
+    },
 )
 with tempfile.TemporaryDirectory() as tmp:
     out = Path(tmp)
@@ -102,6 +171,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert abs(x + 8) >= w / 2 + 1.6 - 1e-5 or abs(z) >= d / 2 + 2 - 1e-5
         assert all(min(p["size"]) > 0 for p in solids)
     bpy.ops.wm.open_mainfile(filepath=str(out / "Hall.blend"))
+    finishes = {}
     for lod, modules in enumerate(data["levels"]):
         for m in modules.values():
             assert bpy.data.collections[m["root"]].asset_data
@@ -122,6 +192,25 @@ with tempfile.TemporaryDirectory() as tmp:
             assert len(gltf["materials"]) == 2 and all(
                 "normalTexture" in mat for mat in gltf["materials"]
             )
+            # Compare embedded map bytes. Renaming a material cannot satisfy this.
+            finish = {
+                "laboratory": "resin",
+                "reactor": "plate",
+                "terminal": "asphalt",
+            }.get(name, "concrete")
+            (material,) = [
+                m for m in gltf["materials"] if m["name"] == "Hall " + finish
+            ]
+            texture = material["pbrMetallicRoughness"]["metallicRoughnessTexture"][
+                "index"
+            ]
+            image = gltf["images"][gltf["textures"][texture]["source"]]
+            view = gltf["bufferViews"][image["bufferView"]]
+            start = (
+                28 + struct.unpack_from("<I", raw, 12)[0] + view.get("byteOffset", 0)
+            )
+            pixels = raw[start : start + view["byteLength"]]
+            assert finishes.setdefault(finish, pixels) == pixels
             nodes = {n["name"]: n for n in gltf["nodes"]}
             assert len(gltf["meshes"]) < len(layout["parts"])
             for i, p in enumerate(layout["parts"]):
@@ -134,6 +223,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert np.allclose(
                         np.abs(n["rotation"]), [0, 0.70710678, 0, 0.70710678]
                     )
+    assert len(set(finishes.values())) == 4
     assert sum(m["triangles"] for m in data["levels"][1].values()) < sum(
         m["triangles"] for m in data["levels"][0].values()
     )

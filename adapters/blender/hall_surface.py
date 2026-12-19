@@ -52,25 +52,47 @@ def fields(seed, n=128, repeats=8):
     return source, hex_field(source, repeats, seed + 1)
 
 
-def concrete(seed):
+# Base reflectance, mottle, roughness, relief, metalness and joint spacing in metres.
+FINISHES = {
+    "concrete": (0.39, 1, 0.59, 0.94, 0, 0),
+    "resin": (0.61, 0.20, 0.29, 0.12, 0, 2),
+    "asphalt": (0.24, 0.74, 0.81, 1.42, 0, 0),
+    "plate": (0.32, 0.43, 0.38, 0.42, 0.68, 4),
+}
+
+
+def surface(seed, finish):
     _source, h = fields(seed)
     n = len(h)
     macro = common.fbm(n, 4, 5, seed + 17)
     pits = np.clip((0.55 - h) * 7, 0, 1)
+    base, contrast, roughness, strength, metal, spacing = FINISHES[finish]
     value = np.clip(
-        0.39 + 0.38 * (h - 0.69) + 0.21 * (macro - 0.5) - 0.08 * pits, 0.12, 0.65
+        base + contrast * (0.38 * (h - 0.69) + 0.21 * (macro - 0.5) - 0.08 * pits),
+        0.08,
+        0.76,
     )
+    relief = strength * (h - 0.1 * pits)
+    if spacing:
+        # Keep construction joints straight. Only the weathering is hex blended.
+        pitch = round(n * spacing / PERIOD)
+        axis = np.arange(n) % pitch == 0
+        joints = axis[:, None] | axis[None, :]
+        value[joints] *= 0.76
+        relief[joints] -= 0.13
     albedo = value[..., None] * np.array([0.92, 0.98, 1.04])
-    rough = np.clip(0.37 + 0.44 * macro - 0.25 * pits, 0.24, 0.85)
-    orm = np.stack([1 - 0.23 * pits, rough, np.zeros_like(h)], -1)
-    normal = common.normal_map(h - 0.1 * pits, 0.94)
-    mat = bpy.data.materials.new("Weathered concrete")
+    rough = np.clip(
+        roughness + contrast * (0.44 * (macro - 0.5) - 0.25 * pits), 0.18, 0.95
+    )
+    orm = np.stack([1 - 0.23 * contrast * pits, rough, np.full_like(h, metal)], -1)
+    normal = common.normal_map(relief, 1)
+    mat = bpy.data.materials.new(f"Hall {finish}")
     mat.use_nodes = True
     tree = mat.node_tree
 
     def texture(name, pixels, color=False):
         node = tree.nodes.new("ShaderNodeTexImage")
-        node.image = common.make_image(name, pixels, color)
+        node.image = common.make_image(f"{finish}-{seed}-{name}", pixels, color)
         return node.outputs[0]
 
     bsdf = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
