@@ -40,6 +40,13 @@ def shell(scene, layout, material):
     deck(-w, pit - 1.6, -2, 2)
     deck(pit + 1.6, w, -2, 2)
     deck(pit - 1.6, pit + 1.6, -2, 2, -0.26)
+    top = {
+        "terminal": 1.35,
+        "reactor": 10.32,
+        "dam": 15.1,
+        "laboratory": 8.58,
+        "foundry": 11.2,
+    }[layout["theme"]]
     for s in (-1, 1):
         x = pit + s * 1.6
         quads.append(
@@ -59,7 +66,6 @@ def shell(scene, layout, material):
                 ],
             )
         )
-        top = 5 if layout["theme"] == "terminal" else 11.2
         quads.append(
             (
                 (2, 1),
@@ -84,7 +90,16 @@ def shell(scene, layout, material):
         )
     if layout["theme"] != "terminal":
         for x in range(-int(w), int(w), 4):
-            deck(x, x + 3.45, d, -d, 11.2)
+            deck(
+                x,
+                x
+                + {"reactor": 4, "dam": 3.92, "laboratory": 3.15, "foundry": 3.45}[
+                    layout["theme"]
+                ],
+                d,
+                -d,
+                top,
+            )
     hall_surface.skin(scene, material, quads)
     # Extrude outward from each rendered plane, keeping the visible face flush.
     proxies = []
@@ -128,15 +143,35 @@ def lighting(scene, layout):
     for obj in scene.objects:
         if obj.type == "LIGHT" and obj.data.type == "SUN":
             obj.data.energy *= 0.78
+    if theme == "terminal":
+        scene.world.use_nodes = True
+        tree = scene.world.node_tree
+        sky = tree.nodes.new("ShaderNodeTexSky")
+        sky.sky_type = "HOSEK_WILKIE"
+        tree.links.new(
+            sky.outputs[0],
+            next(n for n in tree.nodes if n.type == "BACKGROUND").inputs[0],
+        )
+    height = {"reactor": 8.9, "laboratory": 7.1, "dam": 12.6}.get(theme, 9.5)
     for z in range(-d + 5, d, 9):
         for x in range(-w + 6, w, 12):
-            lamp(scene, (x, 9.5, z), (x, 0, z), (0.46, 0.69, 1), 1500, 5)
+            lamp(
+                scene,
+                (x, height, z),
+                (x, 0, z),
+                (0.68, 0.86, 1),
+                {"reactor": 430, "laboratory": 2350, "dam": 2800}.get(theme, 1500),
+                5,
+            )
         for s in (-1, 1):
             lamp(scene, (s * (w - 2.45), 4.6, z), (s * w, 1, z), accent, 510, 2.2)
     for p in layout["parts"]:
-        if p["key"] in ("passage", "junction"):
+        if p["key"] in ("passage", "junction", "arcade", "airlock"):
             x, _, z = p["at"]
             lamp(scene, (x, 2.4, z), (x, 0, z), (0.46, 0.79, 1), 87, 1.8)
+        if p["key"] == "ladle":
+            x, _, z = p["at"]
+            lamp(scene, (x, 1.82, z), (x, 4, z), accent, 380, 1.8)
         if p["key"] == "core":
             x, _, z = p["at"]
             for side in (-1, 1):
@@ -238,10 +273,13 @@ def build(out, layouts, render=False, export=False):
     for layout in layouts:
         name = layout["theme"]
         seed = layout["seed"]
-        if seed not in materials:
-            materials[seed] = hall_surface.concrete(seed)
+        finish = {"laboratory": "resin", "reactor": "plate", "terminal": "asphalt"}.get(
+            name, "concrete"
+        )
+        if (seed, finish) not in materials:
+            materials[seed, finish] = hall_surface.surface(seed, finish)
         scene = bays.scene_for(name)
-        shells[name] = shell(scene, layout, materials[seed])
+        shells[name] = shell(scene, layout, materials[seed, finish])
         objects = []
         for item in layout["parts"]:
             obj = bays.instance(scene, library[item["key"], 0], item["at"])

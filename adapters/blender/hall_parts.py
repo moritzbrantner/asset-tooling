@@ -4,6 +4,7 @@ import math
 
 import arena_bays as bays
 import shooter_arena as kit
+from hall_architecture import ARCHITECTURE
 
 
 def span(m):
@@ -263,6 +264,7 @@ def incline(run):
 
 
 PARTS = {
+    **ARCHITECTURE,
     "ramp-short": ((2, 3, 10), incline(10)),
     "ramp-tall": ((2, 3, 12), incline(12)),
     "bridge": ((2, 1.46, 4), span),

@@ -338,17 +338,22 @@ overlays (use the viewport overlay toggle) to inspect box parents.
   Linked copies share geometry. Make a collection local before modifying one instance.
 - **Top down.** Choose a theme, width from 24 to 64 m and depth from 36 to 80 m,
   in steps of four metres. At 36 m depth the generator shortens the approach ramps
-  to leave two metres at their feet. Wider halls get longer bridges and extra
-  sheltered work areas where space permits. Seed changes affect concrete, cargo
-  and equipment choices. Regeneration rebuilds the scene. Save manual edits separately.
+  to leave two metres at their feet. Wider halls get longer bridges. Foundries add sheltered work areas, laboratories
+  add bench rows and turbine halls add supply equipment where space permits. The seed
+  controls surface weathering and selected cargo and equipment placements. Regeneration rebuilds the scene. Save manual edits separately.
 
 | Theme | Distinguishing geometry |
 | --- | --- |
-| foundry | Blast vessel, scanner, robotic production line and travelling hoist |
-| laboratory | Linked inspection chambers with side equipment |
-| terminal | Open roof, stacked containers and a crane |
-| reactor | Ringed cooling columns with service pipes |
-| dam | Turbine hall with paired runners and supply pipes |
+| foundry | Twin flues, pouring ladles, robotic production line and travelling hoist |
+| laboratory | Vaulted spine, observation windows and instrument benches on resin |
+| terminal | Open asphalt yard, two straddle cranes, reefer stacks and a dispatch cabin |
+| reactor | Annular containment, segmented shield banks and metal service floors |
+| dam | Tall buttresses, clerestory bays, floodgate, turbine rows and penstocks |
+
+The five layouts share the end ramps, lift and bridge sockets. Each builder in
+[hall_plan.py](../adapters/blender/hall_plan.py) controls the rest of the floor plan.
+Only the foundry has the continuous industrial side passages. Compare the same
+entry and gallery camera markers across scenes to review the different silhouettes.
 
 These are industrial interiors and yard studies. The dam scene represents the
 machine room. It contains no water simulation. The game owns movement, collision
@@ -358,7 +363,13 @@ response and balance.
 
 The [planner](../adapters/blender/hall_plan.py) emits metre placements, with `turn`
 in quarter turns about glTF +Y. Extend [the part registry](../adapters/blender/hall_parts.py)
-for new envelopes, mesh builders, material choices, connectors and proxies. Use the
+for new envelopes, mesh builders, material choices, connectors and proxies.
+The [architectural modules](../adapters/blender/hall_architecture.py) register through
+that same path. Choose a shell finish in the hall generator and set its grain,
+roughness, relief, metallic response and optional joint pitch in the surface bake.
+Keep the joints independent of the stochastic texture. Update the character checks
+with a geometric condition for each new layout, such as a ring centred on every core.
+The footprint sweep also reserves the swept lift box and the bridge headroom. Use the
 existing arena primitives for details. Both detail levels use the same plan.
 `Hall.json` records local proxies and socket positions. For a ramp, interpolate between
 the two named sockets in its slope record. The shell mesh and its `shells` boxes share the same floor, recess, walls and roof cuts.
