@@ -135,7 +135,7 @@ runs:
       shell: bash
       run: bun install --frozen-lockfile
     - name: Fetch pinned Modular Tree
-      if: inputs.release == 'greyhaven-trees'
+      if: inputs.release == 'greyhaven-trees' || inputs.release == 'village-garden'
       shell: bash
       run: bun scripts/fetch-world-sources.ts --mtree-only
     - name: Acquire the pinned Maps regional source and upstream tools

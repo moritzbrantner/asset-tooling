@@ -1,0 +1,13 @@
+{
+  "script": "scripts/build-village-garden.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "timeoutMinutes": 150,
+  "budget": {
+    "note": "The village garden (#1187): the timber and stone atlases, each boundary's high-to-low material with its own bake, the fruit trees' bark, leaves and impostors.",
+    "materials": 40,
+    "textureMemoryMB": 40,
+    "downloadMB": 30
+  }
+}
