@@ -32,6 +32,7 @@ import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import type { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { WarmBlender, installWarmBlender, withBlenderSteps, type BlenderStep, type WarmVerdicts } from "../src/blender-warm.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
+import { MTREE_SOURCE, readMtreeArchive } from "../src/mtree.js";
 import type { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
@@ -270,15 +271,18 @@ const GREYHAVEN_PINES: RecipeFamily = {
     const individual = individualOf(request, pineIndividuals(piece).length);
     const species = editedSpecies(manifest, piece, request);
     return wholeRuns(work, this.id, `${piece}-${individual}.${species.sha256.slice(0, 12)}`, pineVariants(piece).length, async () => {
-      const [script, trees, conifer, lod] = await Promise.all(["greyhaven_pines.py", "greyhaven_trees.py", "conifer_crown.py", "nature_lod.py"].map(readBlenderRecipeSource));
+      const [script, trees, conifer, lod, mtree] = await Promise.all(["greyhaven_pines.py", "greyhaven_trees.py", "conifer_crown.py", "nature_lod.py", "mtree_tree.py"].map(readBlenderRecipeSource));
+      // MTree (#1138): the pinned release archive, hash-checked, as the kit build reads it.
+      const mtreeArchive = await readMtreeArchive();
       const load = await catalogImporter(work);
       const [bark, barkNormal, needles, needleAlpha] = await Promise.all([PINES_SOURCES.bark, PINES_SOURCES.barkNormal, PINES_SOURCES.needles, PINES_SOURCES.needleAlpha].map(load));
       const files = {
         "greyhaven_pines.py": script!.bytes, "greyhaven_trees.py": trees!.bytes, "conifer_crown.py": conifer!.bytes, "nature_lod.py": lod!.bytes,
+        "mtree_tree.py": mtree!.bytes, "modular_tree.zip": mtreeArchive,
         "bark.png": bark!, "bark-normal.png": barkNormal!, "needles.jpg": needles!, "needle-alpha.jpg": needleAlpha!, "species.json": species.bytes,
       };
       const hashes = {
-        script: script!.sha256, trees: trees!.sha256, conifer: conifer!.sha256, lod: lod!.sha256, bark: sha256Bytes(bark!), barkNormal: sha256Bytes(barkNormal!),
+        script: script!.sha256, trees: trees!.sha256, conifer: conifer!.sha256, lod: lod!.sha256, mtree: mtree!.sha256, mtreeArchive: MTREE_SOURCE.sha256, bark: sha256Bytes(bark!), barkNormal: sha256Bytes(barkNormal!),
         needles: sha256Bytes(needles!), needleAlpha: sha256Bytes(needleAlpha!), species: species.sha256,
       };
       return { files, specs: pineVariants(piece).map((_variant, level) => createPineSpec({ piece, individual, level, hashes, blenderVersion: script!.blenderVersion })) };
