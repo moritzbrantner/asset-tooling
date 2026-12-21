@@ -1,0 +1,15 @@
+{
+  "script": "scripts/build-settlement-bridges.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "timeoutMinutes": 120,
+  "budget": {
+    "note": "The settlement bridges (#1181): the garden's timber and stone atlases under this kit's names, and each piece's high-to-low bake. Measured 7 materials, 18.0 MiB of texture memory, a 6.9 MiB download and 3,508 triangles at most (the stone arch bay), 2 draw calls (2026-12-21).",
+    "materials": 7,
+    "textureMemoryMB": 19.5,
+    "downloadMB": 7.5,
+    "maxTriangles": 3800,
+    "maxDrawCalls": 2
+  }
+}

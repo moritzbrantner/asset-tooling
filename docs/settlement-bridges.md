@@ -49,6 +49,18 @@ Each key is `settlement-bridges.kit.<family>.<role>`.
 | `timber-beam.bent` | a bent alone with its two railing posts: it closes the last bay |
 | `timber-beam.abutment` | a battered dry-stone pier on the bank carrying the deck's first 2 m, with taller railing end posts at the landward end |
 
+Triangles per level, LOD0 to the last (measured 2026-12-21). Stone pieces pass the LOD policy (`lodChain`). The trestle's bay and bent end on the recipe's coarse level and carry a `lodChainExemption` instead. Their last level measures IoU 0.70 at its switch, where each pile and rail is under a pixel wide, and every earlier level keeps IoU ≥ 0.93, as for village-garden's thin fences.
+
+| Piece | Triangles | Source | Bake |
+| --- | --- | --- | --- |
+| `stone-arch.arch` | 3,508 → 1,753 → 875 → 305 | 910,668 | 1024 px, 1.8 cm a texel (222 m²) |
+| `stone-arch.abutment` | 1,696 → 847 → 423 → 169 | 579,090 | 1024 px, 1.2 cm |
+| `timber-beam.bay` | 688 → 344 → 62 (coarse) | 658,634 | 1024 px, 1.4 cm |
+| `timber-beam.bent` | 184 → 92 → 42 (coarse) | 362,556 | 512 px, 1.4 cm |
+| `timber-beam.abutment` | 826 → 413 → 206 → 68 | 1,074,496 | 1024 px, 1.3 cm |
+
+**Cost** (`releases/settlement-bridges.json`): measured 7 materials, 18.0 MiB of texture memory, a 6.9 MiB download, at most 3,508 triangles and 2 draw calls per entry. The budget allows 7, 19.5, 7.5, 3,800 and 2.
+
 ### High to low
 
 Every piece is built [high to low](high-to-low.md). The recipe builds each piece twice from the same seeded keys:
@@ -73,8 +85,17 @@ The sizes are tables at the top of the recipe: `ARCH` (bay length and stretch, p
 
 A new family (a later era, a footbridge) adds builders to `BUILDERS` and keys to `BRIDGES_PIECES`. The span rule, the high-to-low steps and the descriptor stay as they are.
 
+## Review
+
+Images in [`review/settlement-bridges/`](../review/settlement-bridges/) show the built LOD0 GLBs before the KTX2 pass, laid out by the span rule over a 20 m and a 13 m crossing. Blender's importer cannot show the object-space maps, so these renders leave them out; the triptychs show them.
+
+- `game-stone.jpg`, `game-timber.jpg`: the Greyhaven game camera (12 m, 0.42 rad pitch, 50° vertical FOV);
+- `overview.jpg`, `elevation.jpg`: both crossings from afar and the stone bridge's elevation;
+- `triptych-stone-arch-arch.jpg`, `triptych-timber-beam-bay.jpg`: source, game mesh and game mesh with its maps. The arch measures IoU 0.993 and a colour difference of 6.6 against its source at the game camera; the bay measures 0.969 and 7.2.
+
+These are provisional (Decision 7.1.4): the owner reviews them in their own time, and they go once accepted (Decision 7.1.11).
+
 ## Not yet
 
-- Review renders at the Greyhaven game camera and the triptychs go in the PR; the owner reviews them in their own time (Decision 7.1.4).
 - Abutments end at their landward face and expect the bank to bury their wing walls; a bank lower than the deck by more than about 1 m shows the body's face.
 - No consumer uses the kit yet. worldgen would place the pieces by the span rule above and replace its fords at the deeper crossings.

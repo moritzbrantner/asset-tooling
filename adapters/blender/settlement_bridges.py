@@ -532,6 +532,8 @@ def bent(p, x, key):
     half = BEAM["capHalf"]
     timber(p, [v3(x, BEAM["sill"] - cap_d / 2, -half), v3(x, BEAM["sill"] - cap_d / 2, half)], sawn(cap_w, cap_d, (key, "cap"), p), (key, "cap"),
            (0, 1, 0), BEAM["sill"])
+    if p.level >= 2:
+        return   # the coarse level: piles and cap only
     outer = BEAM["piles"][-1]
     low, high = -WATER + 0.25, cap_bottom - 0.15
     face = x + BEAM["pile"] / 2 + 0.04
@@ -552,8 +554,10 @@ def railing_post(p, x, sign, key, height=None):
 def railing(p, x0, x1, key, posts):
     r = BEAM["rail"]
     w, d = r["post"]
+    coarse = p.level >= 2
     for sign in (1, -1):
-        for k, x in enumerate(posts):
+        # The coarse level keeps the pivot's posts and the top rail.
+        for k, x in enumerate(posts[:1] if coarse else posts):
             railing_post(p, x, sign, (key, "post", sign, k))
             if p.level < 2:
                 # A knee brace from the post down to the cap's end or the stringer below.
@@ -563,6 +567,8 @@ def railing(p, x0, x1, key, posts):
         rw, rd = r["section"]
         z = sign * (r["z"] + d / 2 + rd / 2)
         for i, y in enumerate(r["rails"]):
+            if coarse and i < len(r["rails"]) - 1:
+                continue
             kr = (key, "rail", sign, i)
             mids = 3 if p.level == 0 and not p.source else 1
             centres = [v3(x0 + (x1 - x0) * t / mids, y - 0.012 * math.sin(math.pi * t / mids) + between(-0.006, 0.006, kr, t) * (0 < t < mids), z)
@@ -570,9 +576,35 @@ def railing(p, x0, x1, key, posts):
             timber(p, centres, sawn(rw, rd, kr, p), kr, (0, 1, 0), y)
 
 
+def timber_box(p, x0, x1, y0, y1, half, key):
+    """A plain box of oak along x (top, bottom and both sides; its ends meet its neighbours): the coarse deck."""
+    p.mat = 0
+    cell = oak(key)
+    along = G["TIMBER_METRES"][cell][1]
+    ids = {}
+    def vid(x, y, z):
+        if (x, y, z) not in ids:
+            ids[(x, y, z)] = p.vertex(v3(x, y, z))
+        return ids[(x, y, z)]
+    for corners, normal in (
+        ([(x0, y1, -half), (x0, y1, half), (x1, y1, half), (x1, y1, -half)], (0, 1, 0)),
+        ([(x0, y0, -half), (x1, y0, -half), (x1, y0, half), (x0, y0, half)], (0, -1, 0)),
+        ([(x0, y0, half), (x1, y0, half), (x1, y1, half), (x0, y1, half)], (0, 0, 1)),
+        ([(x0, y0, -half), (x0, y1, -half), (x1, y1, -half), (x1, y0, -half)], (0, 0, -1)),
+    ):
+        # Across the grain: the box's width on the top and bottom, its depth on the sides.
+        across = (lambda c: (c[2] + half) / (2 * half)) if normal[1] else (lambda c: (c[1] - y0) / (y1 - y0))
+        uvs = [G["timber_uv"](cell, 0.1 + 0.8 * across(c), (c[0] - x0) / along) for c in corners]
+        p.face([vid(*c) for c in corners], uvs, [water_tint(c[1], 0.0, key) for c in corners], False, v3(*normal))
+
+
 def beam_deck(p, x0, x1, key):
-    """Stringers from x0 to x1 on the caps, planks across them, kerbs along the edges."""
+    """Stringers from x0 to x1 on the caps, planks across them, kerbs along the edges. The coarse level draws them as
+    one box."""
     sw, sd = BEAM["stringer"]
+    if p.level >= 2:
+        timber_box(p, x0, x1, BEAM["sill"], 0.0, BEAM["deckHalf"], (key, "deck"))
+        return
     y = BEAM["sill"] + sd / 2
     for i, z in enumerate(BEAM["stringers"]):
         k = (key, "stringer", i)
@@ -580,17 +612,13 @@ def beam_deck(p, x0, x1, key):
     pw, pd = BEAM["plank"]
     count = max(1, int(round((x1 - x0) / (pw + 0.012))))
     half = BEAM["deckHalf"]
-    if p.level >= 2:
-        # The coarse level: the deck as one board, both sides.
-        timber(p, [v3(x0, -pd / 2, 0.0), v3(x1, -pd / 2, 0.0)], G["section"]("board", 2 * half, pd, (key, "deck"), False), (key, "deck"), (0, 1, 0), 0.0)
-    else:
-        for i in range(count):
-            k = (key, "plank", i)
-            x = x0 + (x1 - x0) * (i + 0.5) / count
-            w = (x1 - x0) / count - 0.012
-            za, zb = -half - between(0, 0.08, k, "a"), half + between(0, 0.08, k, "b")
-            yy = -pd / 2 + between(-0.008, 0.004, k, "y")
-            timber(p, [v3(x, yy, za), v3(x, yy, zb)], G["section"]("board", w, pd, k, p.source), k, (0, 1, 0), 0.0)
+    for i in range(count):
+        k = (key, "plank", i)
+        x = x0 + (x1 - x0) * (i + 0.5) / count
+        w = (x1 - x0) / count - 0.012
+        za, zb = -half - between(0, 0.08, k, "a"), half + between(0, 0.08, k, "b")
+        yy = -pd / 2 + between(-0.008, 0.004, k, "y")
+        timber(p, [v3(x, yy, za), v3(x, yy, zb)], G["section"]("board", w, pd, k, p.source), k, (0, 1, 0), 0.0)
     kw, kd = BEAM["kerb"]
     for sign in (1, -1):
         k = (key, "kerb", sign)

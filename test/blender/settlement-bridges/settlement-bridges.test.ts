@@ -73,7 +73,8 @@ test("the kit builds a verified bundle: fitted bridge pieces high to low", {
       if (run.role === "abutment") assert.deepEqual(run.snaps[0].at, [0, 0, 0], `${piece}: the road meets it at its pivot`);
       // The piece stands where its run says: along +X from its pivot, the deck at y = 0, its foot below.
       const { min, max } = asset.bounds;
-      if (run.length > 0) assert.ok(min[0] > -0.15 && min[0] < 0.1 && near(max[0], run.length, 0.15), `${piece}: x ${min[0]}..${max[0]} for a ${run.length} m run`);
+      // A bent's cap reaches half its width behind a bay's pivot; a battered abutment's river face leans out at its foot.
+      if (run.length > 0) assert.ok(min[0] > -0.2 && min[0] < 0.1 && near(max[0], run.length, 0.3), `${piece}: x ${min[0]}..${max[0]} for a ${run.length} m run`);
       assert.ok(near(min[1], run.foot, 0.1), `${piece} reaches its foot ${run.foot}: ${min[1]}`);
       assert.ok(max[1] > 0.9 && max[1] < 1.6, `${piece}: parapets or railings above the deck, ${max[1]}`);
       // Collision: a walkable deck box with its top at the deck, and solid boxes only.
