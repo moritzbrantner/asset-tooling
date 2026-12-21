@@ -1,7 +1,7 @@
-import { constants, createReadStream } from "node:fs";
+import { constants } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
-import { copyFile, link, lstat, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import {
   readOperationResultCache, removeOperationResultCache, sharedCacheBlobPath, storeSharedCacheBlob, writeOperationResultCache,
 } from "./cache.js";
@@ -54,24 +54,32 @@ function assertRoot(root: unknown): string {
   return root;
 }
 
-function normalizeBytes(value: unknown, location: string): Buffer {
+function assertBytes(value: unknown): asserts value is Uint8Array {
   if (!Buffer.isBuffer(value) && !(value instanceof Uint8Array)) {
-    throw new Error(`${location} must be a Buffer or Uint8Array`);
+    throw new Error("asset bytes must be a Buffer or Uint8Array");
   }
-  return Buffer.from(value);
 }
 
 async function hashFile(filePath: string): Promise<{ sha256: string; byteLength: number }> {
-  const fileStat = await stat(filePath);
+  const fileStat = await lstat(filePath);
   if (!fileStat.isFile()) {
     throw new Error(`asset file '${filePath}' must be a regular file`);
   }
   const digest = createHash("sha256");
+  // Reuse one buffer even for multi-gigabyte model archives. Stop as soon
+  // as growth is detected, even if a producer is still appending data.
+  const buffer = Buffer.allocUnsafe(Math.min(fileStat.size + 1, 256 * 1024));
+  const file = await open(filePath, "r");
   let byteLength = 0;
-  for await (const chunk of createReadStream(filePath)) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    byteLength += bytes.byteLength;
-    digest.update(bytes);
+  try {
+    while (byteLength <= fileStat.size) {
+      const { bytesRead } = await file.read(buffer, 0, buffer.length, null);
+      if (bytesRead === 0) break;
+      byteLength += bytesRead;
+      digest.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await file.close();
   }
   if (byteLength !== fileStat.size) {
     throw new Error(
@@ -124,21 +132,8 @@ function assertAssetBytes(asset: AssetRef, bytes: Uint8Array): void {
   }
 }
 
-async function verifyStoredObject(
-  root: string,
-  asset: AssetRef,
-  portablePath: string,
-): Promise<void> {
-  const absolutePath = objectPath(root, portablePath);
-  let actual: { sha256: string; byteLength: number };
-  try {
-    actual = await hashFile(absolutePath);
-  } catch (error: unknown) {
-    if (hasErrorCode(error, "ENOENT")) {
-      throw new Error(`asset object '${asset.sha256}' is missing`);
-    }
-    throw error;
-  }
+async function verifyObjectFile(file: string, asset: AssetRef): Promise<void> {
+  const actual = await hashFile(file);
   if (actual.byteLength !== asset.byteLength) {
     throw new Error(
       `asset object '${asset.sha256}' byte length mismatch: expected ${asset.byteLength}, got ${actual.byteLength}`,
@@ -170,10 +165,10 @@ async function readStoredObject(
 }
 
 export function createAssetRefFromBytes(
-  bytesValue: Uint8Array,
+  bytes: Uint8Array,
   { kind, mediaType, metadata = {} }: AssetRefFromBytesOptions,
 ): AssetRef {
-  const bytes = normalizeBytes(bytesValue, "asset bytes");
+  assertBytes(bytes);
   return createAssetRef({
     schemaVersion: 1,
     kind,
@@ -193,27 +188,11 @@ export async function storeAssetObject(
   root: string,
   { bytes: bytesValue, kind, mediaType, metadata = {} }: StoreAssetObjectOptions,
 ): Promise<StoreAssetObjectResult> {
-  const bytes = normalizeBytes(bytesValue, "asset bytes");
+  assertBytes(bytesValue);
+  // Snapshot once before yielding. The caller can reuse its buffer immediately.
+  const bytes = Buffer.from(bytesValue);
   const asset = createAssetRefFromBytes(bytes, { kind, mediaType, metadata });
-  const portablePath = assetObjectPortablePath(asset);
-  await assertNoSymbolicLinks(root, portablePath);
-
-  const absolutePath = objectPath(root, portablePath);
-  await mkdir(path.dirname(absolutePath), { recursive: true });
-
-  try {
-    const existing = await readFile(absolutePath);
-    assertAssetBytes(asset, existing);
-    return { status: "unchanged", asset };
-  } catch (error: unknown) {
-    if (!hasErrorCode(error, "ENOENT")) throw error;
-  }
-
-  if (await publishObject(absolutePath, (temporary) => writeFile(temporary, bytes, { flag: "wx" }))) return { status: "changed", asset };
-
-  const existing = await readStoredObject(root, asset, portablePath);
-  assertAssetBytes(asset, existing);
-  return { status: "unchanged", asset };
+  return ensureObject(root, asset, (temporary) => writeFile(temporary, bytes, { flag: "wx" }));
 }
 
 export async function storeAssetObjectFile(
@@ -230,48 +209,58 @@ export async function storeAssetObjectFile(
     byteLength: identity.byteLength,
     metadata,
   });
+  return ensureObject(root, asset, async (temporary) => {
+    await copyFile(sourcePath, temporary, constants.COPYFILE_EXCL);
+    await verifyObjectFile(temporary, asset);
+  });
+}
+
+/**
+ * Stage complete, verified bytes beside the target before publishing a hard link.
+ * Only one concurrent writer wins (#427). Every other writer verifies the winner.
+ */
+async function ensureObject(
+  root: string,
+  asset: AssetRef,
+  stageVerified: (temporary: string) => Promise<void>,
+): Promise<StoreAssetObjectResult> {
   const portablePath = assetObjectPortablePath(asset);
   await assertNoSymbolicLinks(root, portablePath);
-  const absolutePath = objectPath(root, portablePath);
-  await mkdir(path.dirname(absolutePath), { recursive: true });
-
+  const target = objectPath(root, portablePath);
   try {
-    await stat(absolutePath);
-    await verifyStoredObject(root, asset, portablePath);
+    await verifyObjectFile(target, asset);
     return { status: "unchanged", asset };
   } catch (error: unknown) {
     if (!hasErrorCode(error, "ENOENT")) throw error;
   }
 
-  const changed = await publishObject(absolutePath, (temporary) => copyFile(sourcePath, temporary, constants.COPYFILE_EXCL));
-  await verifyStoredObject(root, asset, portablePath);
-  return { status: changed ? "changed" : "unchanged", asset };
-}
-
-/**
- * Write an object to a temporary file beside `target`, then hard-link it into place (#427). A reader never sees a
- * partly written object, and concurrent stores of the same object race only on the link: the loser (EEXIST, `false`)
- * finds the winner's complete bytes.
- */
-async function publishObject(target: string, write: (temporary: string) => Promise<void>): Promise<boolean> {
-  const temporary = path.join(path.dirname(target), `.${path.basename(target)}.${process.pid}.${randomUUID()}.partial`);
+  await mkdir(path.dirname(target), { recursive: true });
+  const temporary = path.join(path.dirname(target), `.${asset.sha256}.${process.pid}.${randomUUID()}.partial`);
   try {
-    await write(temporary);
-    await link(temporary, target);
-    return true;
-  } catch (error: unknown) {
-    if (hasErrorCode(error, "EEXIST")) return false;
-    throw error;
+    await stageVerified(temporary);
+    try {
+      await link(temporary, target);
+      return { status: "changed", asset };
+    } catch (error: unknown) {
+      if (!hasErrorCode(error, "EEXIST")) throw error;
+    }
   } finally {
     await rm(temporary, { force: true });
   }
+  await verifyAssetObject(root, asset);
+  return { status: "unchanged", asset };
 }
 
 export async function verifyAssetObject(root: string, value: unknown): Promise<AssetRef> {
   const asset = createAssetRef(value);
   const portablePath = assetObjectPortablePath(asset);
   await assertNoSymbolicLinks(root, portablePath);
-  await verifyStoredObject(root, asset, portablePath);
+  try {
+    await verifyObjectFile(objectPath(root, portablePath), asset);
+  } catch (error: unknown) {
+    if (hasErrorCode(error, "ENOENT")) throw new Error(`asset object '${asset.sha256}' is missing`);
+    throw error;
+  }
   return asset;
 }
 
@@ -365,35 +354,28 @@ export interface AssetOperationRun {
  * directory's blob: the blob must have the object's SHA-256 and byte length. It is hard-linked when possible.
  */
 async function restoreOutputObject(root: string, asset: AssetRef, directory: string): Promise<void> {
-  const portablePath = assetObjectPortablePath(asset);
-  await assertNoSymbolicLinks(root, portablePath);
-  const absolutePath = objectPath(root, portablePath);
-  try {
-    await stat(absolutePath);
-    return;
-  } catch (error: unknown) {
-    if (!hasErrorCode(error, "ENOENT")) throw error;
-  }
-  const blob = await sharedCacheBlobPath(directory, asset.sha256);
-  let actual: { sha256: string; byteLength: number };
-  try {
-    actual = await hashFile(blob);
-  } catch (error: unknown) {
-    if (hasErrorCode(error, "ENOENT")) throw new Error(`cache blob for output object '${asset.sha256}' is missing`);
-    throw error;
-  }
-  if (actual.sha256 !== asset.sha256 || actual.byteLength !== asset.byteLength) {
-    throw new Error(`cache blob for output object '${asset.sha256}' does not match it: got ${actual.sha256} (${actual.byteLength} bytes)`);
-  }
-  await mkdir(path.dirname(absolutePath), { recursive: true });
-  await publishObject(absolutePath, async (temporary) => {
+  await ensureObject(root, asset, async (temporary) => {
+    const blob = await sharedCacheBlobPath(directory, asset.sha256);
     try {
-      await link(blob, temporary);
+      await stageBlob(blob, temporary);
     } catch (error: unknown) {
-      if (!hasErrorCode(error, "EXDEV") && !hasErrorCode(error, "EPERM")) throw error;
-      await copyFile(blob, temporary, constants.COPYFILE_EXCL);
+      if (hasErrorCode(error, "ENOENT")) throw new Error(`cache blob for output object '${asset.sha256}' is missing`);
+      throw error;
+    }
+    const actual = await hashFile(temporary);
+    if (actual.sha256 !== asset.sha256 || actual.byteLength !== asset.byteLength) {
+      throw new Error(`cache blob for output object '${asset.sha256}' does not match it: got ${actual.sha256} (${actual.byteLength} bytes)`);
     }
   });
+}
+
+async function stageBlob(blob: string, temporary: string): Promise<void> {
+  try {
+    await link(blob, temporary);
+  } catch (error: unknown) {
+    if (!hasErrorCode(error, "EXDEV") && !hasErrorCode(error, "EPERM")) throw error;
+    await copyFile(blob, temporary, constants.COPYFILE_EXCL);
+  }
 }
 
 function portRefs(ports: AssetPortMap): AssetRef[] {
@@ -467,8 +449,8 @@ export async function runAssetOperation(
     try {
       result = normalizeAssetOperationResult(registration.descriptor, cached.result);
       for (const asset of portRefs(result.outputs)) {
-        if (cacheDirectory !== undefined) await restoreOutputObject(assetRoot, asset, cacheDirectory);
-        await verifyAssetObject(assetRoot, asset);
+        if (cacheDirectory === undefined) await verifyAssetObject(assetRoot, asset);
+        else await restoreOutputObject(assetRoot, asset, cacheDirectory);
       }
     } catch (error: unknown) {
       throw unusableCacheEntry(cacheKey, error);

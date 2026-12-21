@@ -108,6 +108,8 @@ The focused `asset-tooling/operations/store` subpath stores intermediate output 
 
 `createAssetRefFromBytes(...)` derives an `AssetRef` directly from bytes. `storeAssetObject(...)` writes those bytes to a SHA-256-addressed object path under `.asset-tooling/objects/v1`, and `resolveAssetObject(...)` resolves an `AssetRef` back to bytes only after verifying both byte length and SHA-256.
 
+For file imports, use `storeAssetObjectFile(root, { sourcePath, kind, mediaType })`. It hashes the source, then verifies the staged copy before publishing it. A changed source fails the import and leaves the original digest available for a retry. Shared cache restores also verify the staged bytes. Concurrent writers verify the winning object, and existing objects are verified as streams. Treat stored objects as immutable because the shared cache may link to the same file.
+
 The store follows four rules:
 
 1. `AssetRef` stays storage-neutral; machine-local object paths never enter workflow/build identity.

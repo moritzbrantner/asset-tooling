@@ -81,6 +81,11 @@ test("a tampered blob or entry in the shared directory is rejected, not reused o
     const fresh = await temporary("op-b");
     try {
       await assert.rejects(async () => runAssetOperation(fresh, registration, await invocation(fresh), { cacheDirectory: cache }), /unusable.*does not match/);
+      await assert.rejects(resolveAssetObject(fresh, output(miss.result)), /is missing/);
+      await writeFile(blob, "HI!");
+      const retry = await runAssetOperation(fresh, registration, await invocation(fresh), { cacheDirectory: cache });
+      assert.equal(retry.status, "hit");
+      assert.equal((await resolveAssetObject(fresh, output(retry.result))).toString("utf8"), "HI!");
     } finally {
       await rm(fresh, { recursive: true, force: true });
     }
