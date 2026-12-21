@@ -51,7 +51,7 @@ const SOURCE_FILES = { wood: "wood.jpg", stone: "stone.jpg", stoneHeight: "stone
  * so its edges split to 2.5 to 3 cm rather than the garden's 1 to 1.2 (the bake's texel is about 1 cm either way).
  */
 export const BRIDGES_DETAIL: Record<"timber" | "stone", HighToLowSourceParameters> = {
-  timber: { material: "timber", seed: 1181, amplitude: 0.005, edge: 0.025 },
+  timber: { material: "timber", seed: 1181, amplitude: 0.009, edge: 0.025 },  // weathered bridge timber: deep checks and grain
   stone: { material: "stone", seed: 1181, amplitude: 0.01, edge: 0.03 },
 };
 /** Full-detail triangle ceilings (the recipe enforces the same as `TRIANGLE_BUDGET`). */
