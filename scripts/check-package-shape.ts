@@ -125,6 +125,7 @@ const expectedSourceExports: Record<string, string> = {
   "./recipes/manifests": "./src/recipe-manifest.ts",
   "./recipes/authored-effect-sequences": "./src/authored-effect-sequences.ts",
   "./recipes/feedback-kits": "./src/feedback-kits.ts",
+  "./recipes/vegetation-motion": "./src/vegetation-motion.ts",
   "./recipes/production-props": "./src/production-prop-kit.ts",
 };
 
