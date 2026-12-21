@@ -1,0 +1,21 @@
+{
+  "schema": "guided-decal-recipe-v1",
+  "id": "meadow-path-cut",
+  "width": 128,
+  "height": 64,
+  "fill": [
+    { "operation": "image.procedural.texture.tileable-noise", "parameters": { "seed": "5", "width": 128, "height": 64, "gridX": 32, "gridY": 16, "mode": "grayscale" } },
+    { "operation": "image.scalar.color-ramp", "parameters": { "low": [58, 92, 40], "high": [112, 150, 70] } }
+  ],
+  "guides": {
+    "path": { "kind": "polyline", "space": "decal-pixels", "file": "guides/meadow-path.polyline.json", "sha256": "c88e303d3d4c79705e6f3a3c6ec4b7b29311db34c336c7748e8c5b5bedb4c2cb", "bytes": 149 }
+  },
+  "shape": {
+    "guide": "path",
+    "strokeWidth": 12,
+    "steps": [
+      { "operation": "image.convolve", "parameters": { "width": 1, "height": 1, "weights": [-1], "divisor": 1, "bias": 255, "alphaMode": "preserve" } },
+      { "operation": "image.blur", "parameters": { "radius": 2 } }
+    ]
+  }
+}

@@ -42,6 +42,7 @@ const expectedSourceExports: Record<string, string> = {
   "./recipes/wheat": "./src/wheat-recipes.ts",
   "./recipes/corn": "./src/corn-recipes.ts",
   "./recipes/transition-tiles": "./src/transition-tile-recipes.ts",
+  "./recipes/guided-decals": "./src/guided-decal-recipes.ts",
   "./recipes/material-appearances": "./src/material-appearances.ts",
   "./examples/selected-bundle": "./examples/selected-bundle/adoption.ts",
   ".": "./src/index.ts",

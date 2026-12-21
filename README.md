@@ -224,6 +224,8 @@ See [complete static GLB PBR finishing](docs/gltf-pbr-materials.md) for applying
 
 For ploughed soil rows and directional wood grain on a PBR review quad, see the [tilled-soil](examples/tilled-soil/build.ts) and [wood-surface](examples/wood-surfaces/build.ts) examples, with independent pixel inspection and optional native renders.
 
+[Guided decals](docs/guided-decals.md) (`./recipes/guided-decals`) shape a 2D decal's opacity with a saved, hash-pinned mask or polyline guide through existing image and vector operations. Run `bun examples/guided-decals/build.ts` for a mud stain, a chalk arrow and a grass overlay with a path cut out.
+
 [Saved instance exclusion masks](docs/instance-exclusion.md) remove cosmetic detail from an accepted candidate set while preserving retained IDs, order and XYZ positions.
 
 [Authored effect frame sequences](docs/authored-effect-sequences.md) compose explicit puff/ring poses and millisecond schedules into the existing atlas format, with preserved frame IDs/pivots, transparent one-shot endings and cancellation between stages.
