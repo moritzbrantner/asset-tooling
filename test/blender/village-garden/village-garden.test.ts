@@ -14,8 +14,8 @@ import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBu
 import { pinnedWorldSource } from "../../../src/world-sources.js";
 import { HIGH_TO_LOW_TEXEL } from "../../../src/high-to-low.js";
 import {
-  GARDEN_BOUNDARIES, GARDEN_DESCRIPTOR_ATTACHMENT, GARDEN_MATERIALS, GARDEN_RELEASE, GARDEN_TRIANGLE_BUDGET, buildVillageGarden,
-  createGardenSpec, fitRunEdge, gardenKey,
+  GARDEN_BOUNDARIES, GARDEN_DESCRIPTOR_ATTACHMENT, GARDEN_MATERIALS, GARDEN_RELEASE, GARDEN_TRIANGLE_BUDGET, GARDEN_YARD, buildVillageGarden,
+  createGardenSpec, fitRunEdge, gardenKey, gardenTriangleBudget,
 } from "../../../scripts/build-village-garden.ts";
 import { ORCHARD_PIECES, orchardKey, readOrchardManifest } from "../../../scripts/village-orchard.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
@@ -39,6 +39,14 @@ test("the garden spec runs the recipe for one piece and level, and the orchard i
   assert.deepEqual(spec.parameters, { blenderVersion: "5.3.1", arguments: { schemaVersion: 1, piece: "wall-dry.corner", level: "source" } });
   assert.equal(spec.assetId, "village-garden.kit.wall-dry.corner");
   assert.equal(GARDEN_RELEASE, "village-garden", "one rolling release, never numbered");
+  // A yard prop runs village_yard.py, which builds with the garden recipe as its declared `garden` input.
+  const yard = createGardenSpec({ piece: "yard.handcart", level: 0, scriptSha256: "a".repeat(64), commonSha256: "b".repeat(64), yardSha256: "f".repeat(64),
+    sourceSha256: { wood: "c".repeat(64), stone: "d".repeat(64), stoneHeight: "e".repeat(64) }, blenderVersion: "5.3.1" });
+  assert.deepEqual(yard.parameters, { blenderVersion: "5.3.1", arguments: { schemaVersion: 1, piece: "handcart", level: 0 } });
+  assert.equal(yard.assetId, "village-garden.kit.yard.handcart");
+  assert.throws(() => createGardenSpec({ piece: "yard.barrel", level: 0, scriptSha256: "a".repeat(64), commonSha256: "b".repeat(64),
+    sourceSha256: { wood: "c".repeat(64), stone: "d".repeat(64), stoneHeight: "e".repeat(64) }, blenderVersion: "5.3.1" }), /village_yard/);
+  for (const piece of GARDEN_YARD) assert.ok(gardenTriangleBudget(piece) <= 2000, `${piece}: within the small-prop guide`);
   const { manifest, file } = await readOrchardManifest();
   assert.deepEqual(Object.keys(manifest.pieces).sort(), [...ORCHARD_PIECES].sort());
   for (const piece of ORCHARD_PIECES) {
@@ -56,7 +64,7 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
   const outDir = await mkdtemp(path.join(os.tmpdir(), "village-garden-"));
   try {
     const trees = mtree ? (["plum-young"] as const) : [];
-    const only = [...GARDEN_BOUNDARIES.map(gardenKey), ...trees.map((piece) => orchardKey(piece))];
+    const only = [...GARDEN_BOUNDARIES.map(gardenKey), ...GARDEN_YARD.map(gardenKey), ...trees.map((piece) => orchardKey(piece))];
     const built = await buildVillageGarden({ outDir, only });
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
@@ -125,6 +133,31 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
           assert.equal(material.getBaseColorTextureInfo()!.getTexCoord(), 0);
           assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TEXCOORD_1") && !primitive.getAttribute("TANGENT"));
         }
+      }
+    }
+    for (const piece of GARDEN_YARD) {
+      const asset = byKey[gardenKey(piece)];
+      assert.ok(asset && asset.family === "yard" && `yard.${asset.role}` === piece, `${piece} is in the descriptor`);
+      // Placement by rule: an origin on the ground, a front, a rule; the woodpile also runs and stretches along a wall.
+      assert.ok(asset.placement.rule && asset.placement.front === "+Z", `${piece}: ${JSON.stringify(asset.placement)}`);
+      const { min, max } = asset.bounds;
+      assert.ok(min[1] < 0 && min[1] > -0.3 && max[1] > 0.3 && max[1] < 1.6, `${piece}: seated on the ground, ${min[1]}..${max[1]}`);
+      if (piece === "yard.woodpile") {
+        assert.ok(asset.run.stretch.max / asset.run.stretch.min >= 2 - 1e-9 && near(max[0], asset.run.length, 0.08) && min[0] > -0.08, `${piece}: ${JSON.stringify(asset.run)}`);
+      } else {
+        assert.ok(!asset.run && Math.abs(min[2] + max[2]) < 0.2, `${piece}: centred on its origin`);
+      }
+      assert.ok(asset.collisionProxies.length >= 1 && asset.collisionProxies.every((proxy: any) => proxy.tag === "solid"), `${piece} declares solid collision`);
+      assert.ok(asset.triangles <= gardenTriangleBudget(piece), `${piece}: ${asset.triangles} triangles`);
+      assert.ok(Boolean(asset.lodChain) !== Boolean(asset.lodChainExemption), `${piece}: a chain or its exemption`);
+      const levels = (asset.lodChain ?? asset.lods).levels;
+      for (let i = 1; i < levels.length; i += 1) assert.ok(levels[i].triangles * 2 <= levels[i - 1].triangles, `${piece}: ${levels[i].variant} halves`);
+      assert.ok(asset.highToLow.source.triangles > 5 * asset.triangles, `${piece}: source ${asset.highToLow.source.triangles}`);
+      const entry = manifest.assets.find((each) => each.key === asset.key && each.variant === "default")!;
+      const document = await io.read(path.join(built.bundleDir, entry.path));
+      for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+        assert.equal(primitive.getMaterial()!.getName(), `village-garden-timber.${piece}`);
+        assert.equal(primitive.getMaterial()!.getNormalTextureInfo()!.getTexCoord(), 1);
       }
     }
     // Walls meet: a corner pier covers both segments' open ends, a segment the end that closes it.
