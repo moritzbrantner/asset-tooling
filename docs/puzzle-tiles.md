@@ -17,7 +17,7 @@ It writes these files:
 - `<directory>/lineage.json` and `export.ref.json`.
 - `<directory>/review/board.png`: a sample Sokoban level and a sample Lights Out board at each size, in colour and in greyscale. It is not uploaded.
 
-A rebuild packs the same tar bytes.
+A rebuild packs the same tar bytes. [`review/puzzle-tiles/board.jpg`](../review/puzzle-tiles/board.jpg) is a copy of the review board: 32, 64 and 128 px from left to right, colour on top and greyscale below.
 
 ## Tiles
 
