@@ -103,7 +103,7 @@ jobs:
     if: needs.impact.outputs.releases != '' && needs.impact.outputs.releases != '[]'
     name: release-consumer (${{ matrix.release }})
     # Ubuntu 26.04 runner image lacks font packages required by Playwright install --with-deps.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
