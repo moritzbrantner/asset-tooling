@@ -77,9 +77,21 @@ A consumer pins `export.ref.json`, verifies the downloaded tar with `bun scripts
 
 The `consumer` fields name ui#60, my-farm#229, raid-defense#37 and puzzle-game-core#15. My Farm already uses the `farm.harvest-pop` and `ui.reward-pulse` subtle variants, built from this recipe at a pinned commit. The release gives the same pixels and samples a pinned, verified download, although its PNG bytes differ from the example's FFmpeg-encoded ones.
 
+## Preview
+
+The Pages site has a preview at `workbench/feedback-kits/`, linked from the gallery. `bun run pages:build` builds the release afresh into a temporary directory (`src/feedback-kits-page.ts`), so the page always shows the current recipe, and copies the descriptor and every atlas, still and cue beside the page. `bun run pages:dev` serves it locally.
+
+- Kit and intensity: any of the four kits, strong or subtle. Changing either clears the events.
+- Trigger accepts one event now; Restart clears and replays one from 0 ms; Stop silences and holds the current time; Play from here continues from it. The time slider shows any exact millisecond after the most recent event, silently.
+- Burst of 8 fires eight events at once, side by side, so the kit's `concurrency` is visible: the status line counts accepted, shown, dropped (`drop-new`) and replaced (`replace-oldest`) events.
+- Visual, Reduced motion and Sound are independent. Reduced motion shows the still for the visual's span and starts on when the browser asks for reduced motion. Sound starts off: no `AudioContext` exists until the visitor turns it on. With everything off, the status line still reports every accepted event.
+- No seed control: the kits use no randomness, and the recipe hash identifies the build.
+
+The page plays by the same rules a consumer follows ([Consumer use](#consumer-use)), written once in `src/feedback-kit-preview.ts`: frames step by `timeMs` from `visual.onsetMs`, the cue starts at `audio.onsetMs` (or at an exact offset when playback resumes mid-cue), and repeated events go through the declared `maxActive` and `overflow`. It stands in for the runtime owner only on this page; it is not a scheduler for consumers.
+
 ## Tests
 
-Run `bun test test/feedback-kits.test.ts test/feedback-kits-release.test.ts`, then `bun run check`.
+Run `bun test test/feedback-kits.test.ts test/feedback-kits-release.test.ts test/feedback-kits-page.test.ts`, then `bun run check`. The page test checks frame stepping, the reduced-motion still, cue onset and resume offsets, mute, both overflow policies and slot release on the preview rules, then builds the page and checks that every file the client fetches is there.
 
 - Independent PCM fixtures check exact tone offsets and two-tone mixing. Other tests cover pre-write rejection, idempotent cold replay, sibling-intensity isolation on edit and cancellation.
 - The release test builds the release and verifies the tar and the bundle. It checks the descriptor against its schema, and for every kit and intensity it checks that the cue is 48 kHz mono, matches its declared length, starts within 1 ms and doesn't clip. It also checks that the frames tile the duration and end blank, that the still is visible, and that an independent rebuild packs the same tar.
@@ -87,7 +99,6 @@ Run `bun test test/feedback-kits.test.ts test/feedback-kits-release.test.ts`, th
 
 ## Not covered here
 
-- The runtime preview with exact time, restart, seed and intensity controls in the Pages gallery.
 - Consumer journeys: ui's Pop/Pulse with sound (ui#60), Raid Defense impacts (raid-defense#37) and puzzle completion (puzzle-game-core#15). My Farm's harvest journey shipped in my-farm#229.
 - Owner listening and visual review of the impact and puzzle kits. The visuals are deliberately simple rings and puffs, and the cues are synthesized sine and triangle tones, not recordings.
 

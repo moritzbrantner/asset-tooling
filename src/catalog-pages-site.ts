@@ -634,6 +634,7 @@ export function renderCatalogGalleryHtml(model) {
     <a href="review/warden-icons/"><strong>Warden icon review</strong><span>See the selected images and alternatives at 512, 64, 48 and 32 px.</span></a>
     <a href="workbench/materials/"><strong>Material Studio</strong><span>Play with seeded cloth, leather, metal, wood, stone, ground, roof and paper generators, stack dirt, moss and wear layers through inspectable masks, and export a preset or recipe.</span></a>
     <a href="workbench/terrain/"><strong>Terrain workbench</strong><span>Adjust terrain patches, keep or reseed height, masks and detail layers, and rebuild only what changed.</span></a>
+    <a href="workbench/feedback-kits/"><strong>Feedback kits</strong><span>Play the reward, harvest, impact and puzzle kits at an exact time, with sound, intensity, reduced-motion and burst controls.</span></a>
     <a href="generate/"><strong>Image-to-3D studio</strong><span>Generate a local GLB and inspect it with orbit and zoom.</span></a>
   </section>
   <section class="controls" aria-label="Asset filters">

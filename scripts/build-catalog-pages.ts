@@ -13,6 +13,7 @@ import { renderYoungResidentsHtml, writeYoungResidentsData } from "../src/young-
 import { writeSurfaceTrialPage } from "../src/surface-trial-page.js";
 import { writeTerrainWorkbenchPage } from "../src/terrain-workbench-page.js";
 import { writeMaterialPlaygroundPage } from "../src/material-playground-page.js";
+import { writeFeedbackKitsPage } from "../src/feedback-kits-page.ts";
 import { attachGeneratedGalleryPreviews, extendCatalogGalleryModel } from "../src/generated-gallery-assets.js";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -162,6 +163,8 @@ if (!youngBuild.success) {
 
 // Terrain workbench (#127): one terrain patch recipe, rebuilt component by component like the CLI (#139).
 await writeTerrainWorkbenchPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "terrain") });
+// Feedback kits preview (#144): every kit of the feedback-kits release at an exact time, freshly built from its recipe.
+const feedbackKits = await writeFeedbackKitsPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "feedback-kits") });
 // Material playground (#860): procedural material presets, compared with the current textures when served locally.
 await writeMaterialPlaygroundPage({ repositoryRoot: root, outDir: path.join(outputRoot, "workbench", "materials") });
 
@@ -182,5 +185,6 @@ console.log(JSON.stringify({
   animationViewer: true,
   materialStudio: true,
   terrainWorkbench: true,
+  feedbackKits: feedbackKits.kits,
   output: "dist/pages",
 }));
