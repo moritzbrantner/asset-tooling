@@ -102,6 +102,7 @@ const expectedSourceExports: Record<string, string> = {
   "./operations/audio/model/kokoro": "./src/kokoro-audio-model.ts",
   "./operations/image/comfyui": "./src/comfyui-operation.ts",
   "./operations/image/generate": "./src/image-generate-operation.ts",
+  "./operations/image/edit": "./src/image-edit-operation.ts",
   "./audio": "./src/audio.ts",
   "./operations/workflow": "./src/workflow-operations.ts",
   "./catalog": "./src/catalog.ts",
