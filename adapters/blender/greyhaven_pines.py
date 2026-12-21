@@ -12,7 +12,9 @@ The recipe reuses its siblings rather than copying them. The declared inputs are
 * ``lod``: ``nature_lod.py``, for the far levels (cards, clump hulls and the fir envelope);
 * ``bark``: the catalogued CC0 Quaternius ``Bark_NormalTree`` image, made a greyscale furrowed cell, and ``barkNormal``,
   its normal map, the cell's relief (#1023);
-* ``needles`` and ``needleAlpha``: the catalogued CC0 Poly Haven ``fir_tree_01`` twig colour and alpha maps.
+* ``needles`` and ``needleAlpha``: the catalogued CC0 Poly Haven ``fir_tree_01`` twig colour and alpha maps;
+* ``mtree``: ``mtree_tree.py``, the kits' adapter to MTree (#1138), and ``mtreeArchive``, the pinned MTree release
+  (``src/mtree.ts``): the spruces and firs are grown with it.
 
 So the kit has two materials: the opaque bark atlas (furrowed lower bark, flaky orange upper Scots pine bark,
 silvery dead wood and a flat white cell for the far hulls) and the cut-out needle atlas (four fir sprig sprays, two
@@ -20,14 +22,15 @@ Scots pine tuft clusters and the sapling's two shoots). Both are greyscale and e
 has a tangent-space normal map in its own layout (#1023): bark relief, and every painted needle rolled about its axis
 and round.
 
-The spruces and firs (#1016) are whorls of branches up the trunk: each branch leaves the trunk, droops and turns up at
-its tip, and carries fir sprig cards along its length on both sides and, on a spruce, hanging below it (fishbone);
-the inner part of each branch is bare, so the whorls have gaps between them and the trunk shows through them. The
-Scots pines (#1016) are grown: a few irregular limbs high on a trunk that is not quite straight, grown out by space
+The spruces and firs are grown with MTree (#1138), the owner's golden standard for the tree kits: its trunk, branch
+and twig functions grow the tree, its manifold mesher makes the trunk and branches one connected, UV-mapped mesh in
+which every branch grows out of its parent, its leaf distribution scatters the fir sprig cards over the twigs, and the
+wind is read from its branch hierarchy. The trunk's foot is displaced under a spherical gradient, as the reference
+video does. The Scots pines (#1016) are grown: a few irregular limbs high on a trunk that is not quite straight, grown out by space
 colonization to shoots that carry needle-tuft clusters, gathered into pads with gaps between them. Their bark turns
 from grey furrowed at the foot to orange flaking above over a band, along a ragged line. No crown has an opaque core.
 Every card's normal bends towards the crown's overall shape, and its ``COLOR_0`` is the light reaching it through the
-crown (darker deep inside and under the whorls), from the species' shade to its sun colour. A crown of cards costs
+crown (darker deep inside and under the branches), from the species' shade to its sun colour. A crown of cards costs
 overdraw where a core used to hide what lay behind it, so the cards are few and full, the dark ones deep inside are
 dropped and the rest drawn from the crown's outside in.
 
@@ -39,7 +42,8 @@ random-walk skeleton (the sapling its clump crown); their levels are as before.
 ``level`` picks the level of detail, built from the same skeleton in the same frame: ``1`` keeps a seeded share of
 the cards (grown to keep the coverage) and only the thicker bark, with half the sides and rings; ``2`` replaces the
 cards with ``nature_lod.py``'s clump hull (pines) or tier envelope (spruces), and keeps only trunk and limbs, minus
-what the shell hides. The snag's levels only thin its bark.
+what the shell hides. A spruce's or fir's levels are MTree's same tree meshed with fewer sides (``MTREE_LODS``). The
+snag's levels only thin its bark.
 
 The arguments are ``piece``, ``level`` and optionally ``individual``. The origin is the trunk's foot on the ground.
 Blender coordinates are Z up; the GLB is exported +Y up. Everything is seeded (``random.Random`` and
@@ -52,7 +56,7 @@ import runpy
 import bmesh
 import bpy
 import numpy
-from mathutils import Color, Vector
+from mathutils import Color, Vector, noise
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -109,12 +113,15 @@ LOD1 = {"keep": 0.3, "grow": 0.92, "sides": 0.5, "rings": 0.5, "minRadius": 0.04
 LOD2 = {"sides": 0.4, "maxLevel": 1, "hull": {"inflate": 0.8, "fit": 0.85, "hullTriangles": 440, "neighbours": 8, "coreShare": 0.4, "gain": 0.85, "underside": 0.6},
         "envelope": {"bands": 16, "sectors": 12, "fit": 0.8, "neighbours": 8, "coreShare": 0.25, "gain": 0.8, "underside": 0.55}}
 BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12}}
-# A whorled crown's levels (#1016): ``lod1`` keeps ``keep`` of the cards, grown, the trunk with half its sides and
-# rings and no branch wood; ``lod2`` the trunk alone. Branch wood (``WHORL_WOOD``, ``sides`` sides, ``radius`` m plus a
-# share of the length at its foot, ``tip`` at its end) is drawn only on branches at least ``wood`` of the crown's reach
-# long (and ``least`` m).
-WHORL_LODS = {0: {"sides": 1.0, "rings": 1.0}, 1: {"keep": 0.36, "grow": 0.94, "sides": 0.5, "rings": 0.5}, 2: {"sides": 0.4, "rings": 0.5}}
-WHORL_WOOD = {"wood": 0.35, "least": 0.8, "sides": 3, "radius": (0.006, 0.011), "tip": 0.004}
+# A spruce's or fir's levels (#1138): MTree's same tree meshed with ``radial`` of the trunk's sides, drawing wood to
+# MTree's hierarchy ``depth`` (1: trunk and branches; the twigs only carry the cards) and no thinner than ``minRadius``
+# of the trunk's foot radius (a branch's outer part lies under its sprays), the old growth's stubs and roots with
+# ``extras`` of their sides. As game conifers are built (SpeedTree's fronds), real wood is the trunk and the thick inner
+# limbs only and the cards carry the rest: a tenth of the trunk's radius frees about 900 of a spruce's triangles for
+# cards (#1141). ``lod1`` keeps ``keep`` of the cards, grown; ``lod2`` the trunk alone under the tier envelope.
+MTREE_LODS = {0: {"radial": 1.0, "depth": 1, "minRadius": 0.1, "extras": 1.0},
+              1: {"radial": 0.5, "depth": 1, "minRadius": 0.16, "extras": 0.5, "keep": 0.36, "grow": 0.94},
+              2: {"radial": 0.4, "depth": 0, "minRadius": 0.0, "extras": 0.4}}
 # Crown shading (#1016): how far a card's normal bends towards the crown's outline normal (the rest is its own face),
 # and its tone from shade (0) to sun (1): ``floor`` in no light, plus ``range`` times the light reaching it (rays through
 # the crown), less ``depth`` of that deep inside the crown, plus ``top`` towards the crown's top.
@@ -125,18 +132,20 @@ BARK_SHADE = 0.35  # bark this much darker at the crown's heart
 # The species are data (#1042, docs/recipe-manifests.md): the manifest greyhaven-pines.json describes every piece and
 # the family's settings, and each run takes the one piece it builds, resolved, as the declared input ``species``, read
 # with greyhaven_trees.py's ``read_piece`` and ``Values`` (each value once, with its type). Five forms: a Scots pine's
-# grown crown (``grow``: greyhaven_trees.py's growth plus ``pads``, ``crowd`` and ``flat``, ``place_pads``), a spruce's
-# or fir's whorls (``crown``, ``whorls``), the sapling's clump crown (``clump``, greyhaven_trees.py's ``build_crown``),
-# the bare snag and the needle litter. The manifest's help says what each value does.
+# grown crown (``grow``: greyhaven_trees.py's growth plus ``pads``, ``crowd`` and ``flat``, ``place_pads``), a spruce or
+# fir grown with MTree (``crown`` and ``mtree``, #1138), the sapling's clump crown (``clump``, greyhaven_trees.py's
+# ``build_crown``), the bare snag and the needle litter. The manifest's help says what each value does.
 FAMILY = "greyhaven-pines"
 MANIFEST_VERSION = 1
-FORMS = ("grown", "whorled", "clump", "bare", "litter")
+FORMS = ("grown", "mtree", "clump", "bare", "litter")
 BARK_KINDS = ("furrowed", "flaky", "deadwood")
 NEEDLE_KINDS = ("tuft", "sprig", "short")
-WHORL_NUMBERS = ("base", "reach", "sag", "upturn", "comb", "droop", "roll", "cardScale", "leader", "cull", "wood")
-WHORL_COUNTS = ("whorls", "inter", "cards")
-WHORL_RANGES = ("interReach", "ragged", "bare", "card")
-WHORL_DEGREES = ("arms", "rise", "spray")
+# An MTree spruce's or fir's values (#1138): its crown (as the shading and levels read it) and MTree's own fields.
+MTREE_CROWN = ("base", "reach", "cull")
+MTREE_TRUNK = ("shape", "up", "randomness", "resolution", "endRadius")
+MTREE_BRANCH = ("density", "radius", "endRadius", "gravity", "stiffness", "up", "flatness", "randomness", "split", "resolution", "phyllotaxis", "start", "end")
+MTREE_FOOT = ("radius", "flare", "relief", "scale")
+MTREE_SHAPES = {"conical": "Conical", "cylindrical": "Cylindrical", "tapered-cylindrical": "TaperedCylindrical", "tend-flame": "TendFlame", "flame": "Flame"}
 CLUMP_NUMBERS = ("along", "leaderFrom", "clump", "card", "inset")
 CLUMP_COUNTS = ("hull", "fill", "cards", "core")
 
@@ -144,7 +153,7 @@ CLUMP_COUNTS = ("hull", "fill", "cards", "core")
 def pine_spec(trees, species):
     """The piece's spec as the recipe grows it, in greyhaven_trees.py's skeleton format (target height, trunk, leader,
     branch levels, seed) plus its bark (lower and upper, the share of the height where the upper takes over and, for a
-    grown or whorled crown, the band over which it does), its crown and any old-growth ``stubs`` and ``roots``; its
+    grown or MTree crown, the band over which it does), its crown and any old-growth ``stubs`` and ``roots``; its
     individuals' variation and their seed step (none for the litter, which has one)."""
     form = species["form"]
     values = trees["Values"](species["params"], f"{FAMILY} {species['piece']}")
@@ -156,21 +165,31 @@ def pine_spec(trees, species):
         settings.done()
         return spec, None, None
     spec = trees["trunk_spec"](values, species["seed"])
-    spec["levels"] = [] if form == "whorled" else [trees["branch_level"](values, "limbs")]
+    spec["levels"] = [] if form == "mtree" else [trees["branch_level"](values, "limbs")]
     lower = (values.choice("bark.lower.cell", BARK_KINDS), values.colour("bark.lower.tint"))
     upper = (values.choice("bark.upper.cell", BARK_KINDS), values.colour("bark.upper.tint"))
-    spec["bark"] = (lower, upper, values.number("bark.share")) + ((values.number("bark.band"),) if form in ("grown", "whorled") else ())
+    spec["bark"] = (lower, upper, values.number("bark.share")) + ((values.number("bark.band"),) if form in ("grown", "mtree") else ())
     if form == "grown":
         spec["grow"] = trees["grow_spec"](values, trees["GROW_NUMBERS"] + ("crowd", "flat"), trees["GROW_COUNTS"] + ("pads",), NEEDLE_KINDS)
         spec.update(sway=values.number("sway"), wind=values.number("wind"), lods=trees["grown_lods"](settings))
-    elif form == "whorled":
-        crown = {key: values.number(f"crown.{key}") for key in WHORL_NUMBERS}
-        crown.update({key: values.integer(f"crown.{key}") for key in WHORL_COUNTS})
-        crown.update({key: values.pair(f"crown.{key}") for key in WHORL_RANGES})
-        crown.update({key: values.pair(f"crown.{key}", int) for key in WHORL_DEGREES})
-        crown.update(profile=values.pair("crown.profile", nullable=True), shade=values.triple("crown.shade"), mid=values.triple("crown.mid"),
-                     sun=values.triple("crown.sun"), envelope={"bands": values.integer("crown.envelope.bands"), "sectors": values.integer("crown.envelope.sectors")})
+    elif form == "mtree":
+        crown = {key: values.number(f"crown.{key}") for key in MTREE_CROWN}
+        crown.update(cards=values.integer("crown.cards"), card=values.pair("crown.card"), profile=values.pair("crown.profile", nullable=True),
+                     shade=values.triple("crown.shade"), mid=values.triple("crown.mid"), sun=values.triple("crown.sun"),
+                     envelope={"bands": values.integer("crown.envelope.bands"), "sectors": values.integer("crown.envelope.sectors")})
+        limbs = {key: values.number(f"mtree.limbs.{key}") for key in MTREE_BRANCH if key != "start"}
+        limbs.update(angle=values.pair("mtree.limbs.angle"), reach=values.pair("mtree.limbs.reach"),
+                     shape=values.choice("mtree.limbs.shape", tuple(MTREE_SHAPES)),
+                     angleVariation=values.number("mtree.limbs.angleVariation"))
+        twigs = {key: values.number(f"mtree.twigs.{key}") for key in MTREE_BRANCH}
+        twigs.update(angle=values.pair("mtree.twigs.angle"), length=values.pair("mtree.twigs.length"))
         spec["crown"] = crown
+        spec["mtree"] = {"trunk": {key: values.number(f"mtree.trunk.{key}") for key in MTREE_TRUNK}, "limbs": limbs, "twigs": twigs,
+                         "smooth": values.integer("mtree.smooth"),
+                         "leaves": {"maxRadius": values.number("mtree.leaves.maxRadius"), "rotation": values.number("mtree.leaves.rotation"),
+                                    "mode": values.integer("mtree.leaves.mode")}}
+        spec["foot"] = {key: values.number(f"foot.{key}") for key in MTREE_FOOT}
+        spec["foot"].update(lobes=values.integer("foot.lobes"), cuts=values.integer("foot.cuts"))
     elif form == "clump":
         crown = {key: values.number(f"clump.{key}") for key in CLUMP_NUMBERS}
         crown.update({key: values.integer(f"clump.{key}") for key in CLUMP_COUNTS})
@@ -198,13 +217,13 @@ def validate(p, inputs):
         raise ValueError("greyhaven pines: piece is a name, level a whole number")
     if type(p.get("individual", 1)) is not int or p.get("individual", 1) < 1:
         raise ValueError("greyhaven pines: individual is 1 or more")
-    if set(inputs) != {"trees", "conifer", "lod", "bark", "barkNormal", "needles", "needleAlpha", "species"}:
-        raise ValueError("greyhaven pines take exactly the declared inputs trees, conifer, lod, bark, barkNormal, needles, needleAlpha and species")
+    if set(inputs) != {"trees", "conifer", "lod", "bark", "barkNormal", "needles", "needleAlpha", "species", "mtree", "mtreeArchive"}:
+        raise ValueError("greyhaven pines take exactly the declared inputs trees, conifer, lod, bark, barkNormal, needles, needleAlpha, species, mtree and mtreeArchive")
 
 
 def individual_spec(trees, spec, individual, variation, seed_step):
     """The piece's spec for one individual (greyhaven_trees.py's ``vary_spec``), and every individual but the first its
-    own crown width (``variation["crown"]``); a whorled crown also moves its whorl count by one. The litter has one."""
+    own crown width (``variation["crown"]``). The litter has one."""
     if "litter" in spec:
         return spec
     spec = trees["vary_spec"](spec, individual, variation, seed_step)
@@ -213,9 +232,8 @@ def individual_spec(trees, spec, individual, variation, seed_step):
         spec = dict(spec, grow=dict(spec["grow"]))
         if individual > 1:
             spec["grow"]["radius"] *= vary.uniform(*variation["crown"])
-    elif spec.get("crown") and "whorls" in spec["crown"] and individual > 1:
-        spec = dict(spec, crown=dict(spec["crown"], reach=spec["crown"]["reach"] * vary.uniform(*variation["crown"]),
-                                     whorls=spec["crown"]["whorls"] + vary.randint(-1, 1)))
+    elif spec.get("mtree") and individual > 1:
+        spec = dict(spec, crown=dict(spec["crown"], reach=spec["crown"]["reach"] * vary.uniform(*variation["crown"])))
     return spec
 
 
@@ -915,163 +933,8 @@ class FirCrown:
         return below * max(0.0, min(1.0, 1.0 - Vector((p.x - a.x, p.y - a.y)).length / max(0.2, self.radius(p.z))))
 
 
-class Limb:
-    """One whorl branch: out from the trunk ``rise`` above the horizontal, drooping by ``sag`` and turning up by
-    ``upturn`` towards its tip (shares of its ``reach``), bending a little sideways."""
-
-    def __init__(self, start, angle, reach, rise, sag, upturn, bend):
-        self.start, self.reach = start, reach
-        self.out = Vector((math.cos(angle), math.sin(angle), 0.0))
-        self.side = Vector((-self.out.y, self.out.x, 0.0))
-        self.rise, self.sag, self.upturn, self.bend = math.tan(math.radians(rise)), sag, upturn, bend
-        self.length = sum((self.point((k + 1) / 16) - self.point(k / 16)).length for k in range(16))
-
-    def point(self, t):
-        lift = self.rise * t - self.sag * t * t + self.upturn * max(0.0, t - 0.55) ** 2 / 0.45
-        return self.start + self.out * (self.reach * t) + self.side * (self.reach * self.bend * t * t) + Vector((0, 0, self.reach * lift))
-
-    def tangent(self, t):
-        return (self.point(min(1.0, t + 0.02)) - self.point(max(0.0, t - 0.02))).normalized()
-
-
-def whorls(spec, crown, trunk, rng):
-    """The branches of a spruce or fir (#1016), bottom up: whorls from the crown base to below the leader, closer
-    together towards the top, each of a few branches around the trunk at a golden-angle turn from the whorl below,
-    reaching the crown outline; and a few shorter branches between whorls."""
-    c = spec["crown"]
-    height = spec["height"]
-    top = crown.zt - (0.2 + 0.025 * height)
-    count = c["whorls"]
-    levels = []
-    for i in range(count):
-        x = i / (count - 1)
-        z = crown.zb + (top - crown.zb) * (1.0 - (1.0 - x) ** 1.25)
-        if 0 < i < count - 1:
-            z += (top - crown.zb) / count * rng.uniform(-0.22, 0.22)
-        levels.append((z, False))
-    for (z0, _a), (z1, _b) in zip(levels[:count], levels[1:count]):
-        for _ in range(rng.randint(0, c["inter"])):
-            levels.append((z0 + (z1 - z0) * rng.uniform(0.3, 0.7), True))
-    phase = rng.uniform(0, math.tau)
-    limbs = []
-    for z, between in levels:
-        h = crown.height(Vector((0, 0, z)))
-        axis, trunk_radius = trunk_at(trunk, z)
-        rise = c["rise"][1] + (c["rise"][0] - c["rise"][1]) * h
-        sag = c["sag"] * (0.35 + 0.65 * (1 - h))
-        upturn = c["upturn"] * (0.5 + 0.5 * (1 - h))
-        if between:
-            arms = [(rng.uniform(0, math.tau), rng.uniform(*c["interReach"]))]
-        else:
-            n = rng.randint(*c["arms"])
-            n = max(3, n - (2 if h > 0.85 else 1 if h > 0.7 else 0))
-            phase += 2.39996
-            ragged = rng.uniform(*c["ragged"])
-            arms = [(phase + math.tau * k / n + rng.uniform(-0.25, 0.25), ragged * rng.uniform(0.86, 1.08)) for k in range(n)]
-        for angle, share in arms:
-            reach = max(0.25, crown.radius(z) * share - trunk_radius)
-            limb = Limb(axis + Vector((math.cos(angle), math.sin(angle), 0)) * trunk_radius * 0.5, angle, reach,
-                        rise + rng.uniform(-6, 6), sag * rng.uniform(0.8, 1.2), upturn * rng.uniform(0.7, 1.3), rng.uniform(-0.08, 0.08))
-            limb.h, limb.between = h, between
-            limbs.append(limb)
-    limbs.sort(key=lambda limb: limb.start.z)
-    for order, limb in enumerate(limbs):
-        w0 = trunk["wind"][1] * max(0.0, (limb.start.z / height)) ** 1.2
-        limb.wind, limb.phase = (w0, 1.0), (order * 0.6180339) % 1.0
-    return limbs
-
-
-def limb_branch(limb, wood):
-    """A limb as a bark tube (``tube``'s branch): its inner part only, the needled tip being under its sprigs."""
-    ts = (0.0, 0.45, 0.85)
-    radius = wood["radius"][0] + wood["radius"][1] * limb.length
-    return {"points": [limb.point(t) for t in ts], "radii": [radius, radius * 0.7 + wood["tip"] * 0.3, wood["tip"]], "level": 1,
-            "sides": wood["sides"], "broken": False, "wind": limb.wind, "phase": limb.phase}
-
-
-def wind_branch(limb):
-    """A limb's points for the wind's lookups (``wind_field``)."""
-    return {"points": [limb.point(k / 6) for k in range(7)], "radii": [0.0] * 7, "level": 1, "wind": limb.wind, "phase": limb.phase}
-
-
-def sprig_card(boxes, base, along, face, roll, size, rng, weights):
-    """A fir sprig card: its stem at ``base``, growing along ``along``, its face towards ``face`` rolled by ``roll``."""
-    x = rng.random()
-    index = len(weights) - 1
-    for i, w in enumerate(weights):
-        x -= w
-        if x <= 0:
-            index = i
-            break
-    cell = f"sprig-{index + 1}"
-    face = (face - along * face.dot(along)).normalized()
-    across = face.cross(along).normalized()
-    across, face = (across * math.cos(roll) + face * math.sin(roll)).normalized(), (face * math.cos(roll) - across * math.sin(roll)).normalized()
-    half = size * aspect(boxes, cell) / 2
-    corners = [base - across * half, base + across * half, base + across * half + along * size, base - across * half + along * size]
-    return {"corners": corners, "cell": cell, "face": face}
-
-
-def whorl_cards(conifer, boxes, spec, crown, limbs, trunk, rng):
-    """Fir sprig cards along every limb's needled part (#1016), fishbone: a pair at each station, one to each side,
-    turned forwards and drooping a little, and on a spruce sprigs hanging below (``comb``); a spray at the tip; the
-    leader's sprigs round the trunk's top. Each card knows its limb (``cluster``) and the wind there."""
-    c = spec["crown"]
-    weights = conifer["SPRIG_WEIGHTS"]
-    up = Vector((0, 0, 1))
-    budget = c["cards"] * (1 - c["leader"])
-    reach = [limb.length for limb in limbs]
-    total = sum(reach)
-    cards = []
-    for index, limb in enumerate(limbs):
-        comb = c["comb"] * (0.4 + 0.6 * (1 - limb.h))
-        stations = max(1, round((budget * reach[index] / total - 3) / (2 + comb)))
-        bare = c["bare"][1] + (c["bare"][0] - c["bare"][1]) * limb.h
-        scale = min(c["card"][1], max(c["card"][0], limb.length * c["cardScale"]))
-        own = []
-        for s in range(stations):
-            t = bare + (1 - bare) * ((s + rng.uniform(0.25, 0.75)) / stations) ** 0.85
-            p, forward = limb.point(t), limb.tangent(t)
-            side = forward.cross(up)
-            side = side.normalized() if side.length > 1e-3 else limb.side
-            lift = side.cross(forward).normalized()
-            if lift.z < 0:
-                lift = -lift
-            size = scale * (1.0 - 0.25 * t)
-            for sign in (1, -1):
-                spray = math.radians(rng.uniform(*c["spray"])) * (1.0 - 0.35 * t)
-                droop = c["droop"] * (0.4 + 0.6 * (1 - limb.h))
-                along = (forward * math.cos(spray) + side * sign * math.sin(spray) - lift * rng.uniform(0.0, droop)).normalized()
-                card = sprig_card(boxes, p - along * size * 0.05, along, lift, rng.uniform(-c["roll"], c["roll"]), size * rng.uniform(0.85, 1.1), rng, weights)
-                own.append((card, t))
-            if rng.random() < comb:
-                along = (-up * rng.uniform(0.75, 1.0) + forward * rng.uniform(0.15, 0.45) + side * rng.uniform(-0.2, 0.2)).normalized()
-                card = sprig_card(boxes, p, along, side, rng.uniform(-0.45, 0.45), size * rng.uniform(0.9, 1.2), rng, weights)
-                own.append((card, t))
-        p, forward = limb.point(1.0), limb.tangent(1.0)
-        for turn in (0.0, -0.45, 0.45):
-            along = (forward + limb.side * turn + up * 0.25).normalized()
-            size = scale * 0.8 * rng.uniform(0.85, 1.1)
-            card = sprig_card(boxes, p - along * size * 0.4, along, up, rng.uniform(-0.4, 0.4), size, rng, weights)
-            own.append((card, 1.0))
-        for card, t in own:
-            card.update(cluster=index, wind=(limb.wind[0] + (1.0 - limb.wind[0]) * t ** 1.2, limb.phase))
-            cards.append(card)
-    leader = round(c["cards"] * c["leader"])
-    for i in range(leader):
-        z = crown.zt - 0.9 * spec["height"] / 15 * (i / max(1, leader - 1)) ** 0.7
-        a = math.tau * i * 0.381966 + rng.uniform(-0.2, 0.2)
-        out = Vector((math.cos(a), math.sin(a), 0))
-        along = (out * rng.uniform(0.25, 0.6) + up * rng.uniform(0.8, 1.1)).normalized()
-        size = rng.uniform(0.3, 0.5) * max(1.0, spec["height"] / 15) ** 0.5
-        card = sprig_card(boxes, crown.axis(z) - along * size * 0.2, along, out, rng.uniform(-0.4, 0.4), size, rng, weights)
-        card.update(cluster=-1, wind=(trunk["wind"][1], 0.0))
-        cards.append(card)
-    return above_ground(cards)
-
-
 def above_ground(cards, floor=0.03, least=0.35):
-    """A low whorl's sprigs stop at the ground: a card that would dip below ``floor`` m is shrunk about its stem until it
+    """A low branch's sprigs stop at the ground: a card that would dip below ``floor`` m is shrunk about its stem until it
     doesn't (texture and shape kept), and dropped if that leaves less than ``least`` of it."""
     kept = []
     for card in cards:
@@ -1088,9 +951,9 @@ def above_ground(cards, floor=0.03, least=0.35):
     return kept
 
 
-def whorl_normals(crown, cards):
+def crown_normals(crown, cards):
     """Each corner's normal: mostly the crown outline's there (``CONE_NORMAL``), so the crown shades as one cone, the
-    rest the card's own face turned outwards, so each whorl's top is lit and its hanging sprigs face out."""
+    rest the card's own face turned outwards, so each branch's top is lit and its hanging sprigs face out."""
     for card in cards:
         card["normals"] = []
         for corner in card["corners"]:
@@ -1100,7 +963,7 @@ def whorl_normals(crown, cards):
 
 
 def palette_of(trees, spec):
-    """A crown's shade, mid and sun colours (linear): a whorled crown's own, a grown crown's from its two."""
+    """A crown's shade, mid and sun colours (linear): an MTree crown's own, a grown crown's from its two."""
     if spec.get("grow"):
         shade, sun = trees["lin"](spec["grow"]["shade"]), trees["lin"](spec["grow"]["sun"])
         return shade, tuple((a + b) / 2 for a, b in zip(shade, sun)), sun
@@ -1193,47 +1056,147 @@ def spine(crown, colour, material, collection):
 # -------------------------------------------------------------------------------------------------------------- crowns
 
 
-def build_whorled(trees, conifer, needles, piece, spec, lod_level, collection, inputs, individual, observations):
-    """A spruce or fir (#1016): its trunk from greyhaven_trees.py's skeleton, whorls of limbs carrying sprig cards."""
-    lod = runpy.run_path(inputs["lod"])
+def mtree_tree_spec(trees, spec):
+    """MTree's node chain for a spruce or fir (#1138), from the piece's ``mtree`` values: the trunk runs the tree's
+    height plus the buried foot; its branches start at the crown's base (``crown.base``), MTree's length curve running
+    from ``mtree.limbs.reach[0]`` of ``crown.reach`` at the lowest to ``[1]`` at the highest, times MTree's crown
+    shape; the twigs grow on them and carry the sprig cards."""
+    p, c, height = spec["mtree"], spec["crown"], spec["height"]
+    total = height + trees["BURY"]
+    start = (c["base"] * height + trees["BURY"]) / total
+    limbs = dict(p["limbs"], length=tuple(c["reach"] * r for r in p["limbs"]["reach"]), start=start, crownBase=start, shape=MTREE_SHAPES[p["limbs"]["shape"]])
+    trunk = dict(p["trunk"], length=total, radius=spec["trunk"][1])
+    return {"trunk": trunk, "branches": [limbs, p["twigs"]]}
+
+
+def mtree_cards(mtree, loaded, full, spec, boxes, conifer, collection):
+    """The sprig cards (#1138): MTree's leaf distribution over the tree's thin wood, one fir sprig cell per card in
+    ``conifer_crown.py``'s ``SPRIG_WEIGHTS``, sized from ``crown.card``."""
     c = spec["crown"]
-    rng = random.Random(spec["seed"])
-    branches = trees["skeleton"](spec, rng)
-    top = max(p.z for b in branches for p in b["points"])
-    trees["scale_tree"](branches, [], (spec["height"] + trees["BURY"]) / (top + trees["BURY"]))
-    trunk = branches[0]
-    crown = FirCrown(trunk, spec["height"] * c["base"], spec["height"] - 0.1, c["reach"], c.get("profile"))
-    limbs = whorls(spec, crown, trunk, random.Random(spec["seed"] + 2))
-    needle_image, boxes, needle_normals = needles
-    cards = whorl_cards(conifer, boxes, spec, crown, limbs, trunk, random.Random(spec["seed"] + 6))
-    extras = old_growth(trees, spec, trunk, random.Random(spec["seed"] + 5))
+    weights = conifer["SPRIG_WEIGHTS"]
+    cells = [(f"sprig-{i + 1}", aspect(boxes, f"sprig-{i + 1}"), w / sum(weights)) for i, w in enumerate(weights)]
+    lo, hi = c["card"]
+    leaves = dict(spec["mtree"]["leaves"], count=c["cards"], scale=(lo + hi) / 2, scaleVariation=(hi - lo) / (hi + lo))
+    return mtree["leaf_cards"](loaded, full, cells, leaves, spec["seed"] + 6, collection)
+
+
+def card_wind(cards, field):
+    """Each card's wind at its stem (``field``, from MTree's hierarchy) and its first-order branch (``cluster``, for its
+    tint); the cards that would dip below the ground shrunk or dropped (``above_ground``)."""
+    tree, points = field
+    out = []
+    for card in cards:
+        c0, c1, _c2, c3 = card["corners"]
+        _co, index, _distance = tree.find((c0 + c1) / 2)
+        _p, weight, phase = points[index]
+        out.append(dict(card, face=(c1 - c0).cross(c3 - c0).normalized(), cluster=round(phase * 1e6), wind=(weight, phase)))
+    return above_ground(out)
+
+
+def mtree_bark(trees, mtree, data, spec, crown, lod_level, extras, rng):
+    """A level's bark from MTree's mesh (#1138), in place: the wood the level draws (``MTREE_LODS``), the trunk's foot
+    displaced (``foot``), every face's UVs moved into its bark cell by whole repeats of MTree's own UVs (one repeat
+    round each branch, as long as it is round) and its ``COLOR_0`` the tint, darker at the foot and deep in the crown
+    (``BARK_SHADE``); a trunk with a ``blend`` turns from its lower to its upper bark along a ragged line, as
+    ``blended_tube`` does. The old growth's stubs and roots (``extras``, greyhaven_trees.py's tubes) join it."""
+    lp = MTREE_LODS[lod_level]
+    caps = mtree["wood"](data, lp["depth"], lp["minRadius"] * spec["trunk"][1])
+    foot = dict(spec["foot"], radius=spec["foot"]["radius"] * spec["trunk"][1])
+    mtree["displace_foot"](data, Vector((0.0, 0.0, 0.0)), foot, spec["seed"])
     lower, upper, share, band = spec["bark"]
-    blend = (lower, upper, share * spec["height"], band) if band else None
-    wood = [limb_branch(limb, WHORL_WOOD) for limb in limbs if limb.length >= max(WHORL_WOOD["least"], c.get("wood", WHORL_WOOD["wood"]) * c["reach"])]
+    height, bury = spec["height"], trees["BURY"]
+    depth = mtree["attribute"](data, "hierarchy_depth")
+    uv = data.uv_layers[0]
+    col = data.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    line = share * height
+    for poly in data.polygons:
+        loops = list(poly.loop_indices)
+        us = [uv.data[li].uv[0] for li in loops]
+        vs = [uv.data[li].uv[1] for li in loops]
+        us = [u - math.floor(min(us)) for u in us]
+        vs = [v - math.floor(min(vs)) for v in vs]
+        # A face crossing a repeat (only at a branch's collar) is squeezed back into the cell, as ``tube`` does.
+        us = [max(0.0, u - max(0.0, max(us) - 1.0)) for u in us]
+        vs = [max(0.0, v - max(0.0, max(vs) - 1.0)) for v in vs]
+        centre = poly.center
+        trunk_face = all(depth[v] < 0.5 for v in poly.vertices)
+        cell, tint = lower
+        mix = 0.0
+        if band and trunk_face:
+            ragged = line + band * (0.6 * noise.noise(Vector((sum(us) / len(us) * 3.0, centre.z * 0.15, spec["seed"] % 101))) + rng.uniform(-0.2, 0.2))
+            if centre.z > ragged:
+                cell = upper[0]
+            mix = smoothstep((centre.z - line + band / 2) / band)
+        rgb = tuple(a + (b - a) * mix for a, b in zip(trees["lin"](lower[1]), trees["lin"](upper[1] if band else lower[1])))
+        for li, u, v in zip(loops, us, vs):
+            uv.data[li].uv = trees["bark_cell_uv"](BARK_SLOTS[cell], u, v)
+            p = data.vertices[data.loops[li].vertex_index].co
+            dark = (0.55 + 0.45 * max(0.0, min(1.0, (p.z + bury) / 1.6))) * (1.0 - BARK_SHADE * crown.depth(p))
+            col.data[li].color = (*(x * dark for x in rgb), 1.0)
+    if extras:
+        more = bark_mesh(trees, extras, rng, crown.depth)
+        bm = bmesh.new()
+        bm.from_mesh(data)
+        bm.from_mesh(more)
+        bm.to_mesh(data)
+        bm.free()
+        bpy.data.meshes.remove(more)
+    return caps
+
+
+def build_mtree(trees, conifer, needles, piece, spec, lod_level, collection, inputs, individual, observations):
+    """A spruce or fir grown with MTree (#1138): its trunk, branches and twigs one connected, UV-mapped mesh, MTree's
+    leaf distribution of fir sprig cards over the twigs, the wind from MTree's hierarchy. The crown is shaded and
+    levelled as before (#1016, #1023): its outline normals, rays through it, the darkest cards culled, ``lod1`` a
+    thinned share, ``lod2`` the tier envelope."""
+    lod = runpy.run_path(inputs["lod"])
+    mtree = runpy.run_path(inputs["mtree"])
+    loaded = mtree["load"](inputs["mtreeArchive"])
+    c, p = spec["crown"], spec["mtree"]
+    bury = trees["BURY"]
+    tree = mtree["grow"](loaded[0], mtree_tree_spec(trees, spec), spec["seed"])
+    # The cards and the wind always come from full detail's mesh (twigs included), so every level shares them.
+    full = mtree["mesh"](loaded, tree, spec["trunk"][4], p["smooth"], "mtree_full", bury)
+    needle_image, boxes, needle_normals = needles
+    raw = mtree_cards(mtree, loaded, full, spec, boxes, conifer, collection)
+    # Fitted to its height, as greyhaven_trees.py fits its skeletons: MTree's trunk wanders and the leader's sprigs stand
+    # above it, so the tree and its cards are scaled about the buried foot until their top is the tree's height.
+    top = max([v.co.z for v in full.vertices] + [corner.z for card in raw for corner in card["corners"]])
+    fit = (spec["height"] + bury) / (top + bury)
+    mtree["scale"](full, fit, bury)
+    foot = Vector((0.0, 0.0, -bury))
+    raw = [dict(card, corners=[foot + (corner - foot) * fit for corner in card["corners"]]) for card in raw]
+    trunk = mtree["trunk_axis"](full)
+    trunk.update(wind=(0.0, trees["TRUNK_WIND"]["leader"]), phase=0.0, sides=spec["trunk"][4])
+    crown = FirCrown(trunk, spec["height"] * c["base"], spec["height"] - 0.1, c["reach"], c.get("profile"))
+    points, weights, phases = mtree["wind"](full, spec["height"], trees["TRUNK_WIND"]["leader"])
+    field = trees["wind_field"]([{"points": points, "weights": weights, "phases": phases}])
+    cards = card_wind(raw, field)
+    limbs = mtree["limbs"](full)
+    extras = old_growth(trees, spec, trunk, random.Random(spec["seed"] + 5))
 
     def bark_for(level_):
-        p = WHORL_LODS[level_]
-        stem = dict(trunk, sides=max(3, round(trunk["sides"] * p["sides"])), rings=p["rings"], bark=lower, blend=blend)
-        parts = [stem]
-        if level_ == 0:
-            parts += [dict(b, bark=lower) for b in wood]
-        if level_ < 2:
-            parts += [dict(b, sides=max(3, round(b["sides"] * p["sides"])), rings=p["rings"]) for b in extras
-                      if level_ == 0 or b["radii"][0] >= LOD1["minRadius"]]
-        return bark_mesh(trees, parts, random.Random(spec["seed"] + 1), crown.depth)
+        radial = max(4, 2 * round(spec["trunk"][4] * MTREE_LODS[level_]["radial"] / 2))
+        data = mtree["mesh"](loaded, tree, radial, p["smooth"], "bark", bury)
+        mtree["scale"](data, fit, bury)
+        kept = [b for b in extras if level_ == 0 or (level_ == 1 and b["radii"][0] >= LOD1["minRadius"])]
+        caps = mtree_bark(trees, mtree, data, spec, crown, level_, [dict(b, sides=max(3, round(b["sides"] * MTREE_LODS[level_]["extras"]))) for b in kept],
+                          random.Random(spec["seed"] + 1))
+        return data, caps
 
     bark_image, bark_normals = bark_atlas(trees, inputs["bark"], inputs["barkNormal"])
     bark_mat = trees["bark_material"](bark_image, BARK_MATERIAL, bark_normals)
-    bark = bark_for(lod_level)
+    bark, caps = bark_for(lod_level)
     bark.materials.append(bark_mat)
     bark_obj = bpy.data.objects.new(piece, bark)
     collection.objects.link(bark_obj)
     objects = [bark_obj]
-    full_bark = bark if lod_level == 0 else bark_for(0)
-    whorl_normals(crown, cards)
+    full_bark = bark if lod_level == 0 else bark_for(0)[0]
+    crown_normals(crown, cards)
     light = trees["crown_occlusion"](cards, full_bark, random.Random(spec["seed"] + 4), reach=max(3.0, c["reach"]))
     trees["shade_bark"](bark, cards, full_bark, random.Random(spec["seed"] + 6))
-    observations.update(limbs=len(limbs), cardsBefore=len(cards))
+    observations.update(limbs=len(limbs), cardsBefore=len(cards), mtree={"version": mtree["VERSION"], "caps": caps, "fit": round(fit, 4),
+                        "woodTriangles": trees["triangles"](bark_obj)})
     cards, light = trees["cull_hidden"](cards, light, c["cull"])
     observations["culled"] = observations["cardsBefore"] - len(cards)
     card_colours(trees, cards, light, crown.depth, crown.height, palette_of(trees, spec), random.Random(spec["seed"] + 7))
@@ -1244,9 +1207,9 @@ def build_whorled(trees, conifer, needles, piece, spec, lod_level, collection, i
         observations["crown"] = trees["crown_ellipsoid"]([corner for card in cards for corner in card["corners"]])
     if full_bark is not bark:
         bpy.data.meshes.remove(full_bark)
-    wind = [trunk] + [wind_branch(limb) for limb in limbs] + extras
     if lod_level < 2:
-        kept = cards if lod_level == 0 else thin_cards(cards, WHORL_LODS[1]["keep"], WHORL_LODS[1]["grow"] / math.sqrt(WHORL_LODS[1]["keep"]), random.Random(spec["seed"] + 3))
+        keep, grow = MTREE_LODS[1]["keep"], MTREE_LODS[1]["grow"]
+        kept = cards if lod_level == 0 else thin_cards(cards, keep, grow / math.sqrt(keep), random.Random(spec["seed"] + 3))
         leaves = bpy.data.objects.new("crown_leaves", trees["card_mesh"](tree_cards(trees, kept, boxes), needle_mat))
         collection.objects.link(leaves)
         write_card_wind(leaves, kept)
@@ -1258,24 +1221,28 @@ def build_whorled(trees, conifer, needles, piece, spec, lod_level, collection, i
         cards_read = lod["read_cards"](leaves)
         grey = lod["card_grey"](leaves)
         heart = spine(crown, tuple(v * 0.6 for v in c["shade"]), bark_mat, collection)
-        p = dict(LOD2["envelope"], **c.get("envelope", {}))
-        shell = lod["envelope"](cards_read, heart, p, collection)
+        envelope = dict(LOD2["envelope"], **c.get("envelope", {}))
+        shell = lod["envelope"](cards_read, heart, envelope, collection)
         flat = trees["bark_cell_uv"]("flat", 0.5, 0.5)
         uv = shell.data.uv_layers.new(name="UVMap")
         for item in uv.data:
             item.uv = flat
-        lod["colour_hull"](shell, cards_read, heart, p, grey)
+        lod["colour_hull"](shell, cards_read, heart, envelope, grey)
         observations["hullTriangles"] = trees["triangles"](shell)
         lod["drop_hidden"](bark_obj, shell)
         for gone in (leaves, heart):
             bpy.data.objects.remove(gone)
-        trees["write_wind"](shell, trees["wind_field"](wind), "crown")
+        trees["write_wind"](shell, field, "crown")
         objects.append(shell)
-    trees["write_wind"](bark_obj, trees["wind_field"](wind), "bark")
+    trees["write_wind"](bark_obj, field, "bark")
+    mtree["strip_attributes"](bark)
     if lod_level == 0:
-        # The trunk's own tube up to 3 m: the whorls are walk-through, as the tiers were.
-        observations["collisionMesh"] = trees["collision_mesh"]([trunk])
+        # The trunk's own tube up to its first branch above a metre (at most 3 m): the crown is walk-through.
+        observations["collisionMesh"] = trees["collision_mesh"]([trunk] + limbs)
+    bpy.data.meshes.remove(full)
     return objects
+
+
 
 
 def sway(nodes, spec, rng):
@@ -1622,8 +1589,8 @@ def build(piece, lod_level, collection, inputs, individual=1):
                     "height": round(spec["height"], 3)}
     if spec.get("grow"):
         make = build_pine
-    elif spec.get("crown") and "whorls" in spec["crown"]:
-        make = build_whorled
+    elif spec.get("mtree"):
+        make = build_mtree
     else:
         make = build_legacy
     objects = make(trees, conifer, needles, piece, spec, lod_level, collection, inputs, individual, observations)
