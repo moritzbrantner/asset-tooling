@@ -129,7 +129,7 @@ Greyhaven use: **mmorpg** means mmorpg consumes it ([`consumers.json`](../consum
   - Characters: `humanoid-body-female`, `humanoid-body-male`, `humanoid-clothing`, `humanoid-ranger-female`, `humanoid-ranger-male`, `resident-clothing`, `young-residents`, `redbrand-kit`.
   - Hair: `hair-kit`, `textured-hair-kit`.
   - Creatures: `greyhaven-wildlife`, `greyhaven-farm-animals`, `greyhaven-ambient-animals`, `greyhaven-monsters`, `mounts`, `zoo-animals`, `shooter-combat-robot`, `shooter-robot-locomotion`.
-  - Effects and sounds: `combat-effects`, `spell-effects`, `strike-effects`, `reward-effects`, `zoo-effects`, `feedback-kits`, `combat-sounds`.
+  - Effects and sounds: `combat-effects`, `spell-effects`, `strike-effects`, `reward-effects`, `zoo-effects`, `raid-effects`, `feedback-kits`, `combat-sounds`.
   - Map tiles: `maps-shortbread`.
 - **Outside `releases/`:** the inn (`scripts/build-greyhaven-inn.ts`, no rolling release) and the manual `greyhaven-starter` release.
 
