@@ -9,7 +9,9 @@ import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { canonicalJson } from "./canonical.js";
 import { sha256Bytes } from "./hash.js";
+import { deriveKey, pcg4dInto } from "./hash-kernels.js";
 import { parseRgba8Image } from "./image-rgba8.js";
+import { DART_THROWING_MAX_PACKING, dartThrowing, dartThrowingKeepProbability, pointStreams, priorityDartThrowing } from "./point-process.js";
 
 export type Vec2 = [number, number];
 /** Schema 3: polyline points read from a declared saved guide instead of inline (#140). */
@@ -222,7 +224,7 @@ export function normalizeTerrainPatchRecipe(value: unknown): TerrainPatchRecipe 
       ...(schemaVersion >= 2 ? { seed: int(r.seed, `${label}.seed`, 0, 0xffffffff) } : {}) };
     if (ids.has(layer.id)) throw new Error(`duplicate detail layer '${layer.id}'`);
     ids.add(layer.id);
-    if (layer.density * layer.minSpacing ** 2 > 1) throw new Error(`${label}.density cannot be packed at minSpacing (density × minSpacing² must be ≤ 1)`);
+    if (layer.density * layer.minSpacing ** 2 > DART_THROWING_MAX_PACKING) throw new Error(`${label}.density cannot be packed at minSpacing (density × minSpacing² must be ≤ ${DART_THROWING_MAX_PACKING})`);
     if (layer.paint !== null && !Object.hasOwn(paint, layer.paint)) throw new Error(`${label}.paint names undeclared paint layer '${layer.paint}'`);
     return layer;
   });
@@ -244,7 +246,6 @@ export function terrainHash(...words: number[]): number {
   return h >>> 0;
 }
 const unit = (h: number) => h / 4294967296;
-function stringSalt(text: string): number { let h = 0; for (const c of text) h = terrainHash(h, c.codePointAt(0)!); return h; }
 const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 function smoothstep(t: number) { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); }
 
@@ -536,14 +537,21 @@ const round4 = (value: number) => { const r = Math.round(value * 1e4) / 1e4; ret
 /** The seed a detail layer draws from: its own seed group in schema 2, the recipe seed in schema 1. */
 export const terrainDetailSeed = (r: TerrainPatchRecipe, layer: TerrainDetailLayer) => layer.seed ?? r.seed;
 
+/** A detail layer's 64-bit point-process key: its seed group and id, never its position in the list. */
+export const terrainDetailKey = (r: TerrainPatchRecipe, layer: TerrainDetailLayer) =>
+  deriveKey(BigInt(terrainDetailSeed(r, layer)), "asset-tooling.terrain-detail", layer.id);
+/** Hash stream tag of a point's attributes (paint threshold, yaw, scale, variant); the crate's processes use tags 1–8. */
+const TAG_DETAIL_ATTRIBUTES = 16;
+
 /**
- * Cosmetic detail for one patch. Each layer splits the world into square cells of side max(minSpacing, 1/√density);
- * a cell is occupied with probability density·cell² and then holds one candidate anywhere inside it. Of two raw
- * candidates closer than minSpacing, the one with the lower hash priority is dropped, so the realised density falls
- * below `density` as density·minSpacing² approaches 1. Occupancy, position, priority, yaw, scale and variant derive
- * only from (layer seed, layer id, cell), and the spacing test reads raw candidates, so filters only remove detail and
- * an edit never moves or adds detail elsewhere. A patch owns the candidates in its half-open extent
- * [origin, origin + (samples − 1)·spacing).
+ * Cosmetic detail for one patch. Each layer is a bounded-rounds priority dart throwing (src/point-process.ts, the
+ * TypeScript copy of rust-kernels' point-process-kernels) at radius `minSpacing`, with 4 candidates per global cell of
+ * side minSpacing/√2 and 8 rounds. Every candidate is kept with the constant probability that realises about `density`
+ * instances per m² before filters (`dartThrowingKeepProbability`), up to density·minSpacing² = 0.58, just below the
+ * process's packing limit of about 0.59. Candidates, priorities, yaw, scale and variant derive only
+ * from (layer seed, layer id, cell, k), and spacing is resolved over the unfiltered candidates, so slope, height,
+ * exclusion and paint filters only remove detail and an edit never moves or adds detail elsewhere. A patch owns the
+ * points in its half-open extent [origin, origin + (samples − 1)·spacing).
  */
 export function scatterTerrainDetail(patch: TerrainPatch): TerrainDetailInstance[] {
   const out: TerrainDetailInstance[] = [];
@@ -555,39 +563,27 @@ export function scatterTerrainDetail(patch: TerrainPatch): TerrainDetailInstance
 }
 /** One layer's detail, reading surface heights from the patch's own height steps (it never re-evaluates noise inside the patch). */
 function scatterLayer(r: TerrainPatchRecipe, g: PatchGrid, heights: Uint16Array, layer: TerrainDetailLayer): TerrainDetailInstance[] {
-  const x0 = g.origin[0], z0 = g.origin[1], seed = terrainDetailSeed(r, layer);
+  const x0 = g.origin[0], z0 = g.origin[1];
   const x1 = terrainSampleWorld(r, g.firstSample[0] + g.width - 1, 0)[0], z1 = terrainSampleWorld(r, 0, g.firstSample[1] + g.depth - 1)[1];
   const heightAt = (gx: number, gz: number) => {
     const i = gx - g.firstSample[0], j = gz - g.firstSample[1];
     return i >= 0 && i < g.width && j >= 0 && j < g.depth ? terrainStepHeight(r, heights[j * g.width + i]!) : sampledHeight(r, gx, gz);
   };
+  const key = terrainDetailKey(r, layer), keep = dartThrowingKeepProbability(layer.density, layer.minSpacing);
+  const params = dartThrowing(layer.minSpacing), { points } = priorityDartThrowing(key, { min: [x0, z0], max: [x1, z1] }, params, () => keep);
+  const streams = pointStreams(key, TAG_DETAIL_ATTRIBUTES, params.candidatesPerCell), bits = new Uint32Array(4);
   const out: TerrainDetailInstance[] = [];
-  const salt = stringSalt(layer.id), cell = Math.max(layer.minSpacing, 1 / Math.sqrt(layer.density)), occupancy = layer.density * cell * cell;
-  const candidate = (cx: number, cz: number) => {
-    const h = (k: number) => terrainHash(seed, salt, cx, cz, k);
-    return unit(h(0)) < occupancy ? { x: (cx + unit(h(1))) * cell, z: (cz + unit(h(2))) * cell, priority: h(7) } : null;
-  };
-  for (let cz = Math.floor(z0 / cell); cz * cell < z1; cz += 1) for (let cx = Math.floor(x0 / cell); cx * cell < x1; cx += 1) {
-    const rnd = (k: number) => unit(terrainHash(seed, salt, cx, cz, k));
-    const own = candidate(cx, cz);
-    if (!own) continue;
-    const { x, z } = own;
-    if (x < x0 || x >= x1 || z < z0 || z >= z1) continue;
-    // Spacing: of two raw candidates closer than minSpacing (only neighbouring cells can be), the lower priority yields.
-    let yields = false;
-    for (let dz = -1; dz <= 1 && !yields; dz += 1) for (let dx = -1; dx <= 1 && !yields; dx += 1) {
-      const other = dx === 0 && dz === 0 ? null : candidate(cx + dx, cz + dz);
-      if (other && Math.hypot(other.x - x, other.z - z) < layer.minSpacing
-        && (other.priority > own.priority || (other.priority === own.priority && (dz > 0 || (dz === 0 && dx > 0))))) yields = true;
-    }
-    if (yields) continue;
+  for (const { id: { cell: [cx, cz], k }, position: [x, z] } of points) {
+    // cellHash2(key, cx, cz, TAG_DETAIL_ATTRIBUTES << 24 | k), with the stream key derived once per layer.
+    pcg4dInto(bits, cx >>> 0, cz >>> 0, streams[k]![0], streams[k]![1]);
+    const h = [unit(bits[0]!), unit(bits[1]!), unit(bits[2]!), unit(bits[3]!)];
     if (exclusionWeight(r, x, z) > layer.maxExclusion) continue;
-    if (layer.paint !== null && paintWeight(r.paint[layer.paint]!, x, z) < rnd(3)) continue;
+    if (layer.paint !== null && paintWeight(r.paint[layer.paint]!, x, z) < h[0]!) continue;
     const surface = surfaceAt(r, x, z, heightAt);
     if (surface.slopeDegrees < layer.slopeDegrees[0] || surface.slopeDegrees > layer.slopeDegrees[1]) continue;
     if (surface.height < layer.height[0] || surface.height > layer.height[1]) continue;
-    out.push({ id: `${layer.id}:${cx}:${cz}`, layer: layer.id, cell: [cx, cz], position: [round4(x), round4(surface.height), round4(z)],
-      yaw: round4(rnd(4) * 2 * Math.PI), scale: round4(layer.scale[0] + rnd(5) * (layer.scale[1] - layer.scale[0])), variant: Math.floor(rnd(6) * layer.variants) });
+    out.push({ id: `${layer.id}:${cx}:${cz}:${k}`, layer: layer.id, cell: [cx, cz], position: [round4(x), round4(surface.height), round4(z)],
+      yaw: round4(h[1]! * 2 * Math.PI), scale: round4(layer.scale[0] + h[2]! * (layer.scale[1] - layer.scale[0])), variant: Math.floor(h[3]! * layer.variants) });
     if (out.length > MAX_INSTANCES) throw new Error(`terrain patch detail exceeds ${MAX_INSTANCES} instances`);
   }
   return out;
@@ -655,7 +651,7 @@ function preset(id: string, noise: TerrainPatchRecipe["noise"], shaping: Terrain
 /** Schema of the per-patch build record that pins each component's dependency key and output bytes. */
 export const TERRAIN_PATCH_BUILD_SCHEMA = "terrain-patch-build-v1";
 /** Bump when a component's generation semantics change: every key changes with it, so nothing stale is reused. */
-const COMPONENT_SEMANTICS = "terrain-patch-components@1";
+const COMPONENT_SEMANTICS = "terrain-patch-components@2";
 
 export type TerrainPatchComponentRecord = {
   /** SHA-256 of the canonical inputs the component actually depends on, including upstream component keys. */

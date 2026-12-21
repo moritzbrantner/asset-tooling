@@ -121,7 +121,7 @@ test("invalid or extreme recipes fail closed", () => {
   bad({ height: { min: -1000, max: 1000, precision: 0.001 } }, /65535 steps/);
   bad({ height: { min: 50, max: 60, precision: 0.001 } }, /outside the declared range/);
   bad({ samples: [1, 17] }, /samples\[0\]/);
-  bad({ detail: [{ ...recipe().detail[0], density: 10 }] }, /packed/);
+  bad({ detail: [{ ...recipe().detail[0], density: 1 }] }, /packed/);
   bad({ detail: [{ ...recipe().detail[0], paint: "missing" }] }, /undeclared paint/);
   bad({ extra: 1 }, /unknown field/);
   assert.throws(() => generateTerrainPatch(recipe(), [0.5, 0]), /patch\[0\]/);
