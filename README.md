@@ -232,6 +232,8 @@ For ploughed soil rows and directional wood grain on a PBR review quad, see the 
 
 [Feedback kits](docs/feedback-kits.md) pair an authored effect sequence with a synthesized, clip-free WAV cue per strong/subtle intensity, a reduced-motion still and declared onsets/concurrency in one content-addressed manifest.
 
+[Vegetation motion](docs/vegetation-motion.md) turns explicit sway, bend, flutter, seed and phase controls into render-engine's foliage-wind preset and `_WIND` weights, with seeded per-plant phases and conservative motion bounds; render-engine evaluates the motion.
+
 The [selected-bundle adoption example](examples/selected-bundle/README.md) consumes the installed public package, verifies real recipe pixels and distribution provenance, and documents a clean consumer setup using the existing native generator.
 [Material appearance families](docs/material-appearances.md) derive dry/damp/wet-style states from one procedural material. Height and normal stay shared and verified, and only each state's color and roughness are rebuilt.
 
