@@ -1,7 +1,7 @@
 // Build the original puzzle tile set (part of #135, puzzle-game-core#15, docs/puzzle-tiles.md):
 //   bun scripts/build-puzzle-tiles.ts --out <directory>
 // Each tile in src/puzzle-tiles.ts is composed from procedural SVG shapes into one editable SVG (vector.compose@1),
-// derived to transparent PNGs at 32, 64 and 128 px (image.vector.rasterize@1, image.encode.png@1), and the PNGs are
+// derived to transparent PNGs at 32, 64 and 128 px (image.vector.rasterize@1, then the in-repo deterministic PNG encoder), and the PNGs are
 // exported as a static-glb-png-v1 package packed to <directory>/puzzle-tiles.tar (+ .sha256). Next to it: the editable
 // <key>.svg sources, puzzle-tiles.descriptor.json, lineage.json, export.ref.json and a review board under review/.
 import path from "node:path";
@@ -9,11 +9,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { STATIC_ASSET_BUNDLE_PROFILE, exportAssetBundle } from "../src/asset-bundle.js";
 import { ASSET_BUNDLE_REF_FILE, packAssetBundle } from "../src/asset-bundle-pack.js";
-import { resolveAssetObject } from "../src/asset-store.js";
+import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
 import { canonicalJson } from "../src/canonical.js";
 import { encodeRgbaPng } from "../src/effect-flipbook-raster.ts";
 import { sha256Bytes } from "../src/hash.js";
-import { executeImageEncodePngOperation } from "../src/image-codec-operations.js";
 import { parseRgba8Image } from "../src/image-rgba8.js";
 import { createAssetRef, type AssetRef } from "../src/operations.js";
 import {
@@ -54,10 +53,14 @@ async function buildTile(root: string, tile: PuzzleTile): Promise<BuiltTile> {
     const raster = createAssetRef((await executeVectorRasterizeOperation(root, {
       inputs: { source: svg }, parameters: { width: size, height: size, padding: 0 },
     })).outputs.output);
-    rasters.set(size, parseRgba8Image(await resolveAssetObject(root, raster)));
-    pngs.set(size, createAssetRef((await executeImageEncodePngOperation(root, {
-      inputs: { source: raster }, parameters: { compressionLevel: 9 },
-    })).outputs.output));
+    const image = parseRgba8Image(await resolveAssetObject(root, raster));
+    rasters.set(size, image);
+    // The in-repo deterministic encoder needs no ffmpeg, so the release builds on any runner with the same bytes.
+    const png = encodeRgbaPng(image.width, image.height, image.pixels);
+    pngs.set(size, (await storeAssetObject(root, {
+      bytes: png, kind: "image", mediaType: "image/png",
+      metadata: { width: image.width, height: image.height, sourceSha256: raster.sha256 },
+    })).asset);
   }
   return { tile, svg, svgBytes: Buffer.from(await resolveAssetObject(root, svg)), pngs, rasters };
 }
