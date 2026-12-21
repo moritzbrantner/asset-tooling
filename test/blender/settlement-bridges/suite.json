@@ -1,0 +1,10 @@
+{
+  "note": "The settlement bridges kit (#1181): its five stone-arch and timber-beam pieces built high to low, each with a bake and a measured LOD chain.",
+  "timeout": 90,
+  "ktx": true,
+  "lfs": [
+    "assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/**",
+    "assets/canonical/poly-haven.broken-wall-diff-2k-jpg/**",
+    "assets/canonical/poly-haven.broken-wall-disp-2k-jpg/**"
+  ]
+}
