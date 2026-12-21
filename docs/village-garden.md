@@ -1,6 +1,6 @@
 # Village garden
 
-The garden and yard contents of a medieval village plot, for worldgen's settlements ([#1187](https://github.com/moritzbrantner/asset-tooling/issues/1187), worldgen#258), built to the [kit standard](kit-standard.md) in one rolling release, `village-garden` (`village-garden.kit.tar`). worldgen places the pieces top-down by rules, along a plot's edges and in its beds and orchard rows, so they are parts fitted to a plot, not compositions. This first release has the **boundaries** (fences, walls and their gates) and the **fruit trees**; vegetable beds, crops and yard props follow ([what is left](#not-yet)).
+The garden and yard contents of a medieval village plot, for worldgen's settlements ([#1187](https://github.com/moritzbrantner/asset-tooling/issues/1187), worldgen#258), built to the [kit standard](kit-standard.md) in one rolling release, `village-garden` (`village-garden.kit.tar`). worldgen places the pieces top-down by rules, along a plot's edges and in its beds and orchard rows, so they are parts fitted to a plot, not compositions. It has the **boundaries** (fences, walls and their gates), the **fruit trees** and the **yard props** (woodpile, chopping block, barrel, water butt, trough and handcart); vegetable beds and crops follow ([what is left](#not-yet)).
 
 ```sh
 bun scripts/fetch-world-sources.ts --mtree-only          # the pinned MTree wheel, for the fruit trees
@@ -8,7 +8,7 @@ git lfs pull --include="assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/**
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-village-garden.ts [--textures full|half] --out <directory> [--only <key,...>]
 ```
 
-[`scripts/build-village-garden.ts`](../scripts/build-village-garden.ts) builds the boundaries from [`adapters/blender/village_garden.py`](../adapters/blender/village_garden.py) and the fruit trees through [`scripts/village-orchard.ts`](../scripts/village-orchard.ts) from [`adapters/blender/village_orchard.py`](../adapters/blender/village_orchard.py), encodes every texture as KTX2 and packs the tar with `descriptor.json` (also the `village-garden-descriptor` attachment on the first piece), `lineage.json` and `export.ref.json`. `--only` builds a part of the kit (keys with or without the `village-garden.kit.` prefix). With `ASSET_TOOLING_GARDEN_REVIEW=<dir>` it also writes every level with PNG textures and the descriptor there for [the review](#review); with `ASSET_TOOLING_HIGH_TO_LOW_REVIEW=<dir>` each boundary's triptych. Use the [Blender wrapper](../scripts/blender-heavy.sh) on a shared GPU machine.
+[`scripts/build-village-garden.ts`](../scripts/build-village-garden.ts) builds the boundaries from [`adapters/blender/village_garden.py`](../adapters/blender/village_garden.py), the yard props from [`adapters/blender/village_yard.py`](../adapters/blender/village_yard.py) (with the garden recipe as its `garden` input), and the fruit trees through [`scripts/village-orchard.ts`](../scripts/village-orchard.ts) from [`adapters/blender/village_orchard.py`](../adapters/blender/village_orchard.py), encodes every texture as KTX2 and packs the tar with `descriptor.json` (also the `village-garden-descriptor` attachment on the first piece), `lineage.json` and `export.ref.json`. `--only` builds a part of the kit (keys with or without the `village-garden.kit.` prefix). With `ASSET_TOOLING_GARDEN_REVIEW=<dir>` it also writes every level with PNG textures and the descriptor there for [the review](#review); with `ASSET_TOOLING_HIGH_TO_LOW_REVIEW=<dir>` each boundary's and yard prop's triptych. Use the [Blender wrapper](../scripts/blender-heavy.sh) on a shared GPU machine.
 
 ## Fitting boundaries to a plot
 
@@ -30,7 +30,7 @@ Fitting an edge of length E: n = max(1, ceil(E / (length · stretch.max))) segme
 
 ## Pieces
 
-Each key is `village-garden.kit.<family>.<role>` for the boundaries and `village-garden.kit.<tree>[-2]` for the trees.
+Each key is `village-garden.kit.<family>.<role>` for the boundaries, `village-garden.kit.yard.<prop>` for the yard props and `village-garden.kit.<tree>[-2]` for the trees.
 
 | Piece | What it is | Triangles (LOD0 → last level) |
 | --- | --- | --- |
@@ -97,6 +97,21 @@ The species are data: [`assets/recipes/village-orchard.json`](../assets/recipes/
 
 Every vertex of every level carries `_WIND` (VEC4 normalized bytes): x the branch weight, y the flutter on leaf and fruit cards, z the limb's phase. LOD0 ends at 60 m and lod1 at 180 m, and the octahedral impostor takes over from lod2 at 320 m.
 
+### Yard props
+
+The yard props are built the same way as the boundaries: a full-detail source baked into a game level and reduced high to low, all in the garden's timber atlas. Each one is placed whole by a rule. Its origin is on the ground under the piece's centre, and its front faces +Z. Its descriptor entry gives `placement` (`origin`, `rule`, `front` and `sink`, how far its feet go below the ground), and `collisionProxies` (tag `solid`) box its body, so the trough and the cart block movement as #1187 asks. The woodpile and the handcart end on the recipe's coarse level with a `lodChainExemption`, like the thin fences: a ragged block for the rick (IoU 0.86 at its switch) and a box on two solid wheels for the cart (0.74), where the gaps between logs and the spokes are under a pixel wide. The woodpile is placed differently: it also has a `run` (1.6 m from its pivot along +X, stretch 0.75 to 1.5), so worldgen can stretch it along a back wall by the boundaries' fitting rule.
+
+| Piece | What it is | Placement rule | Triangles (LOD0 → last level) |
+| --- | --- | --- | --- |
+| `yard.woodpile` | split logs stacked in a rick between two stakes, end grain out | against a house's back wall, stretched to the wall's free length | 974 → 486 → 62 (coarse) |
+| `yard.chopping-block` | a sawn round of oak, an axe struck into its top | in a yard near the woodpile | 100 → 50 |
+| `yard.barrel` | a coopered barrel, its staves bulged, under four iron hoops | by a house or in a yard | 292 → 146 → 73 → 28 |
+| `yard.water-butt` | a taller open butt under three hoops, water a little below its rim | under a house's eaves, by a corner | 354 → 177 → 88 → 34 |
+| `yard.trough` | a log hollowed into a trough on two sleepers, water in it | by a yard's or a pasture's gate, its long side along the fence | 66 → 31 |
+| `yard.handcart` | a two-wheeled handcart, the bed boarded with low sides | in a yard's corner, the shafts (+X) resting on the ground | 492 → 62 (coarse) |
+
+`settlement-props` already builds a cart, barrel, firewood stack and troughs for Greyhaven's market and village dressing. Those props are single meshes made with the outpost's builder and materials, with no LOD chain or high-to-low bake. Using them here would mean porting each one into the garden's recipe and atlas anyway, so the garden builds its own props with the same pipeline as its boundaries. For a **haystack**, place `settlement.props.haystack` from the `settlement-props` release. It already fits a farm yard, and the garden does not build its own.
+
 ## Materials and provenance
 
 | Material | Textures | Sources (all CC0, catalogued) |
@@ -108,7 +123,7 @@ Every vertex of every level carries `_WIND` (VEC4 normalized bytes): x the branc
 
 The descriptor's `sources` and `lineage.json` name every source with its licence.
 
-The whole kit costs 19 materials (the two atlases, a high-to-low material per boundary, bark, leaves and the impostors), 20.0 MB of texture memory and a 13.3 MB download, with at most 4,989 triangles and two draw calls an entry (`budget` in [`releases/village-garden.json`](../releases/village-garden.json)). A fence segment draws once; a wall gateway twice (stone and timber).
+Without the yard props the kit costs 19 materials (the two atlases, a high-to-low material per boundary, bark, leaves and the impostors), 20.0 MB of texture memory and a 13.3 MB download, with at most 4,989 triangles and two draw calls an entry. The six yard props add a high-to-low material each, at most 2.8 MB of texture memory and 1.3 MB of download (`budget` in [`releases/village-garden.json`](../releases/village-garden.json)). A fence segment draws once; a wall gateway twice (stone and timber).
 
 ## Review
 
@@ -128,17 +143,18 @@ The images of this release are in [`review/village-garden/`](../review/village-g
 
 - `game.jpg`, `plot.jpg`, `close.jpg`, `close-wattle.jpg`, `pieces.jpg` and `orchard.jpg`;
 - `triptych-*.jpg`: the high-to-low triptych of the wall, the hurdle and the paling;
+- `yard.jpg`: the six yard props in a row (LOD0, without the object-space maps Blender's importer cannot show), and `triptych-yard-handcart.jpg`, `triptych-yard-woodpile.jpg`, `triptych-yard-barrel.jpg`: their high-to-low triptychs. At the game camera the maps bring the colour difference against the source down from 18 to 7 (handcart), 19 to 8 (woodpile) and 9 to 4 (barrel), at silhouette IoU 0.95, 0.99 and 0.99;
 - `reference.jpg`: renders beside Wikimedia Commons photographs (public domain or CC0): "Dry stone wall Malham 05", "Willow wattle barrier", "Tree with red apples in Barkedal 1" and "Purple plum tree".
 
 ![The plot at the game camera](../review/village-garden/game.jpg)
 
 ## Tests
 
-`bun test test/blender/village-garden/village-garden.test.ts` checks the run rule's fit and the orchard manifest without Blender. With `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender>` it also builds every boundary and, where the pinned MTree wheel is present, one fruit tree. It checks:
+`bun test test/blender/village-garden/village-garden.test.ts` checks the run rule's fit and the orchard manifest without Blender. With `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender>` it also builds every boundary and yard prop and, where the pinned MTree wheel is present, one fruit tree. It checks:
 
 - the bundle verifies, with KTX2 textures only;
 - each piece's `run` fields, and that it stands from its pivot along +X and reaches `bury` below the ground;
-- solid collision proxies on every boundary;
+- solid collision proxies on every boundary and yard prop, and each prop's placement, seat on the ground and centring;
 - triangle budgets, halving LOD chains and object-space bakes on `TEXCOORD_1`;
 - the trees' `_WIND`, crowns, trunk collision and impostors;
 - the cost limit in [`releases/village-garden.json`](../releases/village-garden.json).
@@ -148,7 +164,7 @@ Hosted CI's Blender job fetches the MTree wheel only for the `greyhaven-trees` s
 ## Not yet
 
 - **Vegetable beds and crops** (#1187's second part): stretchable rectangles of tilled soil and crop clumps (cabbage, leek or onion, beans on poles, herbs) with `_WIND`, as walk-through scatter with `maxDistance` like the meadow kit.
-- **Yard props** (its third part): woodpile, chopping block, barrel, water trough, handcart and haystack, with collision proxies for the trough and the cart. `settlement-props` already builds a cart, barrel, woodpile, stone trough and haystack (docs/settlement-props.md); adapt those rather than author new ones.
+- **A garden haystack with LODs**: the haystack comes from `settlement-props` (5,303 triangles, one level). A garden kit version would add a LOD chain.
 - **The hurdle's bake**: in its eye-level triptych the object-space bake picks out the rods but leaves near-black patches in the crevices between them (the colour difference against the source stays about 22). A source whose rods close the gaps, or occlusion taken from the bands alone, should clear them.
 - **Wall segments that do not repeat**: every 2 m segment shows the same stretch of the scan. A consumer can mirror a segment about its centre line (front and back faces differ).
 - **The far level of thin fences** (owner question): the policy's 0.9 silhouette floor at 24 px cannot be met by any reduced level of a fence of sub-pixel members. Either the floor takes a thin-member class, or these pieces end in a picture-plane impostor (`mesh.impostor.octahedral@1`) instead of the coarse level.

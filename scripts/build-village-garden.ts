@@ -45,6 +45,13 @@ export const GARDEN_BOUNDARIES = [
   "wall-dry.segment", "wall-dry.end", "wall-dry.corner", "wall-dry.gate",
 ] as const;
 export type GardenBoundary = (typeof GARDEN_BOUNDARIES)[number];
+/**
+ * The yard props (adapters/blender/village_yard.py, `PIECES`), keyed `yard.<name>`: what worldgen's rules put in yards
+ * and gardens (a woodpile and chopping block by the back wall, a handcart in a corner, a trough by a gate, a water butt
+ * by the house, barrels). The recipe builds with village_garden.py's atlases and members.
+ */
+export const GARDEN_YARD = ["yard.woodpile", "yard.chopping-block", "yard.barrel", "yard.water-butt", "yard.trough", "yard.handcart"] as const;
+export type GardenYardPiece = (typeof GARDEN_YARD)[number];
 export const gardenKey = (piece: string) => `${GARDEN_KEY_PREFIX}.${piece}`;
 /** The catalogued CC0 sources the recipe reads, by its input name. */
 export const GARDEN_SOURCES = {
@@ -65,7 +72,13 @@ export const GARDEN_DETAIL: Record<"timber" | "stone", HighToLowSourceParameters
  * Full-detail triangle ceilings: fences and walls are placed by the thousand along a settlement's plots, so their
  * segments stay near the kit standard's modular guide (1,000) and a fence segment well under it.
  */
-export const GARDEN_TRIANGLE_BUDGET: Record<string, number> = { "fence-rail": 400, "fence-wattle": 1200, "fence-picket": 600, "wall-dry": 1000 };
+export const GARDEN_TRIANGLE_BUDGET: Record<string, number> = {
+  "fence-rail": 400, "fence-wattle": 1200, "fence-picket": 600, "wall-dry": 1000,
+  // Yard props, one or a few to a yard: the kit standard's small-prop guide (2,000) at most (`TRIANGLE_BUDGET` in village_yard.py).
+  "yard.woodpile": 1800, "yard.chopping-block": 400, "yard.barrel": 900, "yard.water-butt": 1000, "yard.trough": 500, "yard.handcart": 1600,
+};
+/** A piece's full-detail ceiling: a boundary's by its family, a yard prop's by its key. */
+export const gardenTriangleBudget = (piece: string) => GARDEN_TRIANGLE_BUDGET[piece.startsWith("yard.") ? piece : piece.split(".")[0]!]!;
 /** The kit LOD policy (#960): lod1..lod3 collapsed to about 50, 25 and 10 % of LOD0; where LOD0..lod2 end, scaled with the piece's size. */
 export const GARDEN_LOD_CHAIN = { ratios: [0.5, 0.25, 0.1], distances: [60, 180, 400] } as const;
 /** With this set to a directory, the build writes every level before the KTX2 pass there (PNG textures), for review. */
@@ -78,16 +91,25 @@ export const GARDEN_FITTED: FittedKit = {
 const VALIDATOR_WARNINGS = FITTED_VALIDATOR_WARNINGS;
 type Level = FittedLevel;
 
-export function createGardenSpec({ piece, level, scriptSha256, commonSha256, sourceSha256, blenderVersion }: {
-  piece: GardenBoundary; level: number | "source"; scriptSha256: string; commonSha256: string; sourceSha256: Record<keyof typeof GARDEN_SOURCES, string>; blenderVersion: string;
+/**
+ * One piece and level of the recipe. A yard prop (`yard.<name>`) runs village_yard.py with village_garden.py as its
+ * `garden` input (`yardSha256` is village_yard.py's SHA-256 and `scriptSha256` the garden's).
+ */
+export function createGardenSpec({ piece, level, scriptSha256, commonSha256, sourceSha256, blenderVersion, yardSha256 }: {
+  piece: GardenBoundary | GardenYardPiece; level: number | "source"; scriptSha256: string; commonSha256: string; sourceSha256: Record<keyof typeof GARDEN_SOURCES, string>;
+  blenderVersion: string; yardSha256?: string;
 }) {
+  const yard = piece.startsWith("yard.");
+  if (yard && !yardSha256) throw new Error(`${piece}: a yard prop's spec needs village_yard.py's SHA-256`);
   return blenderScriptSpec({
     assetId: gardenKey(piece),
     inputs: {
-      script: { path: "village_garden.py", sha256: scriptSha256 }, common: { path: "kit_common.py", sha256: commonSha256 },
+      ...(yard ? { script: { path: "village_yard.py", sha256: yardSha256! }, garden: { path: "village_garden.py", sha256: scriptSha256 } }
+        : { script: { path: "village_garden.py", sha256: scriptSha256 } }),
+      common: { path: "kit_common.py", sha256: commonSha256 },
       ...Object.fromEntries(Object.entries(SOURCE_FILES).map(([name, file]) => [name, { path: file, sha256: sourceSha256[name as keyof typeof GARDEN_SOURCES] }])),
     },
-    blenderVersion, arguments: { schemaVersion: 1, piece, level }, output: "piece.glb",
+    blenderVersion, arguments: { schemaVersion: 1, piece: yard ? piece.slice("yard.".length) : piece, level }, output: "piece.glb",
   });
 }
 
@@ -108,25 +130,27 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
   await mkdir(root, { recursive: true });
   const wanted = (key: string) => !only || only.includes(key);
   const recipe = await readBlenderRecipeSource("village_garden.py");
+  const yardRecipe = await readBlenderRecipeSource("village_yard.py");
   const common = await readBlenderRecipeSource("kit_common.py");
   const sources = await importCatalogSources(root, GARDEN_SOURCES);
   const sourceSha256 = Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, sha256Bytes(source.bytes)])) as Record<keyof typeof GARDEN_SOURCES, string>;
   const files = {
-    "village_garden.py": recipe.bytes, "kit_common.py": common.bytes,
+    "village_garden.py": recipe.bytes, "village_yard.py": yardRecipe.bytes, "kit_common.py": common.bytes,
     ...Object.fromEntries(Object.entries(SOURCE_FILES).map(([name, file]) => [file, sources[name as keyof typeof GARDEN_SOURCES].bytes])),
   };
-  const spec = (piece: GardenBoundary, level: number | "source") =>
-    createGardenSpec({ piece, level, scriptSha256: recipe.sha256, commonSha256: common.sha256, sourceSha256, blenderVersion: recipe.blenderVersion });
+  const spec = (piece: GardenBoundary | GardenYardPiece, level: number | "source") => createGardenSpec({
+    piece, level, scriptSha256: recipe.sha256, commonSha256: common.sha256, sourceSha256, blenderVersion: recipe.blenderVersion, yardSha256: yardRecipe.sha256,
+  });
   const reviewDirectory = process.env[HIGH_TO_LOW_REVIEW_ENV];
   const built: { key: string; levels: Level[]; entry: Json }[] = [];
   const chainProblems: string[] = [];
-  for (const piece of GARDEN_BOUNDARIES) {
+  for (const piece of [...GARDEN_BOUNDARIES, ...GARDEN_YARD]) {
     const key = gardenKey(piece);
     if (!wanted(key)) continue;
     log(`generate ${piece}`);
     const lod0 = await buildKitPart(root, { workspace: path.join(root, "pieces", `${piece}.default`), files, spec: spec(piece, 0), allowedValidatorWarnings: VALIDATOR_WARNINGS });
     const observations = lod0.observations as Json;
-    const budget = GARDEN_TRIANGLE_BUDGET[piece.split(".")[0]!]!;
+    const budget = gardenTriangleBudget(piece);
     if (triangles(lod0.document) > budget) throw new Error(`${key}: ${triangles(lod0.document)} triangles at full detail, over its budget of ${budget}`);
     const { glb: sourceGlb } = await runBlenderRecipe(root, { workspace: path.join(root, "pieces", `${piece}.source`), files, spec: spec(piece, "source") });
     const { levels, entry: highToLow, review } = await fittedHighToLow(GARDEN_FITTED, root, piece, lod0, sourceGlb, log);
@@ -154,13 +178,15 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
     built.push({
       key, levels: chained,
       entry: {
-        key, family: observations.run.family, role: observations.run.role, run: observations.run,
+        key, ...(observations.placement
+          ? { family: "yard", role: piece.slice("yard.".length), placement: observations.placement, ...(observations.run ? { run: observations.run } : {}) }
+          : { family: observations.run.family, role: observations.run.role, run: observations.run }),
         triangles: triangles(chained[0]!.document), bounds,
         footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
         collisionProxies: observations.collisionProxies, lods: lodsOf(chain),
         ...(exempt === undefined ? { lodChain: chain } : {
           lodChainExemption: {
-            reason: `Thin members: at its switch (${chain.levels.at(-1)!.silhouette!.pixels} px across) each bar, pale or sail is under a pixel wide, and the far level's silhouette measures IoU ${exempt} against LOD0, under the policy's 0.9 floor for solid pieces; a collapse of LOD0 measures no better. The levels keep the policy's shares and halving.`,
+            reason: `Thin members: at its switch (${chain.levels.at(-1)!.silhouette!.pixels} px across) each bar, pale, sail or spoke, or each gap between a rick's logs, is under a pixel wide, and the far level's silhouette measures IoU ${exempt} against LOD0, under the policy's 0.9 floor for solid pieces; a collapse of LOD0 measures no better. The levels keep the policy's shares and halving.`,
             silhouettes: chain.levels.filter((level) => level.silhouette).map((level) => ({ variant: level.variant, ...level.silhouette })),
           },
         }),
@@ -176,9 +202,9 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
   const assets = [...built.map((item) => item.entry), ...(orchard?.entries ?? [])];
   const descriptor = {
     schema: GARDEN_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", facing: "+Z",
-    origin: "Boundaries: the pivot, on the ground on the run's centre line, the run along +X (a corner's pivot is its centre). Fruit trees: the trunk's foot on the ground.",
+    origin: "Boundaries: the pivot, on the ground on the run's centre line, the run along +X (a corner's pivot is its centre). Fruit trees: the trunk's foot on the ground. Yard props: the ground under the piece's centre (the woodpile's pivot end, its run along +X), the front +Z; each entry's `placement` gives the rule worldgen places it by.",
     runs: GARDEN_RUN_RULE,
-    collision: "Boundaries carry `collisionProxies` boxes (tag `solid`) in the piece's frame: posts and panels, wall bodies and piers, a closed gate's leaf. Fruit trees carry `collisionMesh` round the trunk; crowns are walk-through.",
+    collision: "Boundaries and yard props carry `collisionProxies` boxes (tag `solid`) in the piece's frame: posts and panels, wall bodies and piers, a closed gate's leaf, each prop's body. Fruit trees carry `collisionMesh` round the trunk; crowns are walk-through.",
     lodSelection: {
       metric: KIT_LOD_POLICY.metric, referenceFovYDegrees: KIT_LOD_POLICY.referenceFovYDegrees,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height (radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",
@@ -220,7 +246,7 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
     documents: Object.fromEntries(built.map((item) => [item.key, item.levels[0]!.document])),
     lineage: {
       recipe: {
-        script: "adapters/blender/village_garden.py", sha256: recipe.sha256, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 },
+        script: "adapters/blender/village_garden.py", sha256: recipe.sha256, yard: { script: "adapters/blender/village_yard.py", sha256: yardRecipe.sha256 }, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 },
         blenderVersion: recipe.blenderVersion, highToLow: HIGH_TO_LOW_RECIPE, ...(orchard ? { orchard: orchard.lineage } : {}),
       },
       sources: Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, { id: source.id, license: source.license, asset: source.asset }])),
