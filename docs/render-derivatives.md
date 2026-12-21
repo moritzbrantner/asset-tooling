@@ -93,7 +93,26 @@ Samples are ordered by declared time, then ID, never by filename or caller order
 
 The tests use independently authored skinned and rigid quads: clip times move the evaluated geometry by the analytically expected pixels, only the declared clip is applied, a clipped pose fails without output, and a declared crop renders. `examples/posed-sprites/` renders the released expressive Zoo zebra (#589) walking in four directions at eight times (32 sprites and an atlas) and a cropped Quaternius mannequin portrait at `Idle_Loop` 1 s. All 33 replayed exactly on the pinned CPU runtime.
 
-Not covered: the shipped Ranger bundle (#110) uses `KHR_texture_basisu` and meshopt compression for the game; Blender's importer cannot decode KTX2 textures, so a Ranger portrait needs a PNG-textured self-contained GLB of the approved figure first. Morph-target (face) animation is not evaluated.
+Morph-target (face) animation is not evaluated.
+
+## Shipped kits: the Blender-readable copy
+
+Shipped kits compress for the game: meshopt geometry, quantized attributes and KTX2 (Basis) textures. Blender's importer reads none of these. `makeBlenderReadable(document, options)` in `src/blender-readable-gltf.ts` turns a kit document into a self-contained core-glTF copy that the renderer accepts. Read the document with `kitGltfIO()`, which decodes meshopt. The copy decodes the delivery formats and does not re-author anything:
+
+- Quantized attributes become float (`dequantize`).
+- Each KTX2 texture becomes a deterministic PNG of its full-resolution stored RGBA8 values. The values stay sRGB-encoded for colour textures and linear for data textures, so the glTF slot still decides their meaning. The transcoder is three's Basis transcoder (`src/ktx2-decode.ts`), running in process, so no `ktx` binary is needed.
+- `EXT_meshopt_compression`, `KHR_mesh_quantization` and `KHR_texture_basisu` are dropped. Orphaned accessors are pruned and the buffers merged; nodes, materials and textures stay as shipped.
+- `morphTargets: "drop-neutral"` (optional) removes morph targets only when every mesh and node weight is zero, because only then does the base shape render. A nonzero weight or a weights animation fails instead.
+- `clips: { document, names }` (optional) attaches the named clips from a separate clip library, bound by unique node name, as float keys (normalized integer rotations are decoded). Channels for nodes that the figure lacks are skipped and counted. A clip that is absent, duplicated or binds to nothing fails.
+
+The returned report (`transcodedTextures`, `droppedExtensions`, `droppedMorphTargets`, `attachedClips`) belongs in the copy's AssetRef metadata, beside the release file hashes it came from. The Ranger LOD review scripts use the same copy.
+
+`examples/ranger-portrait/` renders the shipped Ranger (#110) through it. The source is the rolling `humanoid-ranger-male` release's `default` figure, with the release's `Idle_Loop` and `Walk_Loop` from `humanoid.ranger.male.clips.base.glb`. Its 112 neutral face/body morph targets drop. The game tints the white texture that the eyebrows share with the hair (`humanoid-appearance.eyebrows.followsHairTint`). The example applies that appearance's own `tint.brown` factor, as a consumer would, and records it. The example produces:
+
+- **Portrait:** a front bust at `Idle_Loop` 1 s with the `portrait` preset. The frame has target `[0, 1.6, 0]`, a 0.62 m span, pivot `[0, 1.5, 0]` and `overflow: "crop"`.
+- **Walk sprites:** four directions × eight `Walk_Loop` times at 112 × 208. The frame has target `[0, 0.95, 0]`, a 1.4 m span and ground pivot `[0, 0, 0]`. The sprites are packed with the existing atlas operation. The stride makes the north and south views taller than the east and west views, so the frame is sized for the stride seen from those sides.
+
+All 33 renders replayed exactly on the pinned CPU runtime. The example is a producer comparison camera, not a game-camera approval.
 
 ## Actual example and limits
 
@@ -101,6 +120,6 @@ From a Git LFS-hydrated checkout, run `bun examples/render-derivatives/build.ts`
 
 `python scripts/render-derivative-review.py` uses Pillow to compose the actual PNGs over a checkerboard for offline review. It does not generate the source derivatives. Focused Blender tests use an independently authored translated quad and near/far geometry to check orthographic/perspective fit, odd-size pivots, selected-only rendering, PNG dimensions/alpha/color, metadata cleanup, cache reuse, unchanged source/output, exact replay on the test runtime and tamper rejection. The ordinary gate covers source policy, configuration and package shape without rendering; the existing pinned Blender lane exercises actual images.
 
-This is the first static derivative slice of #142. Shared static framing, declared direction sets and selected PNG/atlas packaging are demonstrated in `examples/directional-crops/`; posed sources in `examples/posed-sprites/`. Cancellation/lifecycle controls and actual Farm/product acceptance remain follow-ups. Consumer repositories are read-only in this loop, and the Avocado is a canonical technical fixture rather than a newly approved game-art direction.
+This is the first static derivative slice of #142. Shared static framing, declared direction sets and selected PNG/atlas packaging are demonstrated in `examples/directional-crops/`; posed sources in `examples/posed-sprites/`; the shipped Ranger in `examples/ranger-portrait/`. Cancellation/lifecycle controls and actual Farm/product acceptance remain follow-ups. Consumer repositories are read-only in this loop, and the Avocado is a canonical technical fixture rather than a newly approved game-art direction.
 
 Meshes whose original materials are provably invisible are excluded from pixel rendering while remaining in source bounds and camera framing. A zero BLEND alpha factor or MASK factor below its cutoff cannot produce a visible fragment, regardless of texture alpha. This prevents Cycles' finite transparent-ray limit from turning dense hidden foliage into black silhouettes. OPAQUE materials, MASK cutoff zero and mixed visible/invisible mesh primitives remain rendered; the renderer does not assume that arbitrary alpha textures are fully transparent.

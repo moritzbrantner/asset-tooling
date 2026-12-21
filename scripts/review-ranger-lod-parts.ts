@@ -12,12 +12,13 @@
 // (ASSET_TOOLING_BLENDER) only when the parts' level GLBs differ from the ones the existing evidence rendered.
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { type Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { copyToDocument, dequantize, prune, unpartition } from "@gltf-transform/functions";
+import { copyToDocument, prune, unpartition } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { canonicalJson, stablePrettyJson } from "../src/canonical.js";
+import { makeBlenderReadable } from "../src/blender-readable-gltf.js";
 import { configuredBlenderVersion } from "../src/blender-recipe-source.js";
 import { hashRepositoryFiles, verifyProductionCandidate } from "../src/production-candidate.js";
 import { BODY, CAMERA, CONFIG, GARMENTS, garmentPart, LEVEL_FILES } from "./build-ranger-lod-parts.js";
@@ -82,19 +83,7 @@ async function compose(io: NodeIO, parts: string, file: string, hidden: Set<stri
 
 /** A Blender-readable copy: float attributes, PNG textures, tinted garment zones and the review clips attached. */
 async function reviewCopy(io: NodeIO, document: Document, clipDir: string, out: string) {
-  await document.transform(dequantize());
-  const temporary = await mkdtemp(path.join(process.env.TMPDIR ?? "/tmp", "ranger-lod-ktx-"));
-  for (const [n, texture] of document.getRoot().listTextures().entries()) {
-    if (texture.getMimeType() !== "image/ktx2") continue;
-    const source = path.join(temporary, `${n}.ktx2`), target = path.join(temporary, `${n}.png`);
-    await writeFile(source, texture.getImage()!);
-    execFileSync("ktx", ["extract", "--transcode", "rgba8", source, target]);
-    texture.setImage(new Uint8Array(await readFile(target))).setMimeType("image/png");
-  }
-  await rm(temporary, { recursive: true, force: true });
-  for (const extension of document.getRoot().listExtensionsUsed()) {
-    if (["KHR_mesh_quantization", "KHR_texture_basisu"].includes(extension.extensionName)) extension.dispose();
-  }
+  await makeBlenderReadable(document);
   for (const material of document.getRoot().listMaterials()) {
     const tint = ZONE_TINTS[material.getName()];
     if (tint) material.setBaseColorFactor(tint).setMetallicFactor(material.getName() === "metal" ? 0.6 : 0).setRoughnessFactor(0.7);
