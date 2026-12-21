@@ -62,6 +62,7 @@
     "reward-effects": { "unsupported": "Effect flipbooks and sequences, not models: the studio's 3D review compares meshes, levels and clips" },
     "river-stones": { "facets": ["static-scenery"] },
     "sandstone-kit": { "facets": ["static-scenery"] },
+    "settlement-bridges": { "facets": ["static-scenery"] },
     "settlement-props": { "facets": ["static-scenery"] },
     "shooter-arena": { "facets": ["static-scenery"] },
     "shooter-combat-robot": { "facets": ["skinned"] },

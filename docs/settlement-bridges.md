@@ -43,23 +43,23 @@ Each key is `settlement-bridges.kit.<family>.<role>`.
 
 | Piece | What it is |
 | --- | --- |
-| `stone-arch.arch` | one bay of a segmental-arch bridge, pier centre to pier centre. Half a pier with half its pointed cutwaters stands at each end. A ring of voussoirs, alternately long and short with a taller keystone, stands proud on both faces over a rubble barrel. Rubble spandrels rise to parapets under flat copes, over a cobbled deck |
+| `stone-arch.arch` | one bay of a segmental-arch bridge, pier centre to pier centre. Half a pier with half its pointed cutwaters stands at each end. A ring of voussoirs, alternately long and short with a taller keystone, stands proud on both faces over a rubble barrel. Rubble spandrels rise to parapets, over a cobbled deck. The parapets' copes are weathered slabs of uneven length with chamfered, worn arrises and bevelled ends, open joints of uneven width, and each slab a little tilted and off line. About two in five carry lichen |
 | `stone-arch.abutment` | the bank's end: the body down to the foot, with the wing walls splaying out over the last 2.2 m to the landward end. The deck and parapets run on over it, and the parapets end in squared terminal blocks under cap stones |
-| `timber-beam.bay` | one trestle bay. It owns a bent at its pivot: four oak piles, the outer two raked, under a cap, with two crossed braces. Five stringers run to the next bent under a plank deck with kerbs, and a post-and-rail railing with knee braces runs along both sides |
+| `timber-beam.bay` | one trestle bay. It owns a bent at its pivot: four oak piles, the outer two raked, under a cap, with two crossed braces and an iron strap tying each pile's head to the cap (on alternate faces). Five stringers run to the next bent. Across them lie planks of uneven width with uneven gaps, each a little askew, with ragged ends. Two lines of butt-jointed running boards for the wheels run along the deck, between kerbs. A post-and-rail railing runs along both sides, with knee braces and a diagonal brace in each panel |
 | `timber-beam.bent` | a bent alone with its two railing posts: it closes the last bay |
 | `timber-beam.abutment` | a battered dry-stone pier on the bank carrying the deck's first 2 m, with taller railing end posts at the landward end |
 
-Triangles per level, LOD0 to the last (measured 2026-12-21). Stone pieces pass the LOD policy (`lodChain`). The trestle's bay and bent end on the recipe's coarse level and carry a `lodChainExemption` instead. Their last level measures IoU 0.70 at its switch, where each pile and rail is under a pixel wide, and every earlier level keeps IoU ≥ 0.93, as for village-garden's thin fences.
+Triangles per level, LOD0 to the last (measured 2026-12-21). Stone pieces pass the LOD policy (`lodChain`). The trestle's bay and bent end on the recipe's coarse level and carry a `lodChainExemption` instead. Their last level measures IoU 0.69 (bay) and 0.73 (bent) at its switch, where each pile and rail is under a pixel wide, and every earlier level keeps IoU ≥ 0.95, as for village-garden's thin fences.
 
 | Piece | Triangles | Source | Bake |
 | --- | --- | --- | --- |
-| `stone-arch.arch` | 3,508 → 1,753 → 875 → 305 | 910,668 | 1024 px, 1.8 cm a texel (222 m²) |
-| `stone-arch.abutment` | 1,696 → 847 → 423 → 169 | 579,090 | 1024 px, 1.2 cm |
-| `timber-beam.bay` | 688 → 344 → 62 (coarse) | 658,634 | 1024 px, 1.4 cm |
-| `timber-beam.bent` | 184 → 92 → 42 (coarse) | 362,556 | 512 px, 1.4 cm |
-| `timber-beam.abutment` | 826 → 413 → 206 → 68 | 1,074,496 | 1024 px, 1.3 cm |
+| `stone-arch.arch` | 3,688 → 1,843 → 920 → 323 | 996,808 | 1024 px, 1.8 cm a texel (222 m²) |
+| `stone-arch.abutment` | 1,778 → 889 → 443 → 178 | 614,644 | 1024 px, 1.2 cm |
+| `timber-beam.bay` | 892 → 446 → 62 (coarse) | 758,060 | 1024 px, 1.5 cm |
+| `timber-beam.bent` | 304 → 152 → 42 (coarse) | 117,272 | 512 px, 1.4 cm |
+| `timber-beam.abutment` | 878 → 439 → 218 → 65 | 1,129,302 | 1024 px, 1.4 cm |
 
-**Cost** (`releases/settlement-bridges.json`): measured 7 materials, 18.0 MiB of texture memory, a 6.9 MiB download, at most 3,508 triangles and 2 draw calls per entry. The budget allows 7, 19.5, 7.5, 3,800 and 2.
+**Cost** (`releases/settlement-bridges.json`): measured 7 materials, 18.0 MiB of texture memory, a 7.0 MiB download, at most 3,688 triangles and 2 draw calls per entry. The budget allows 7, 19.5, 7.5, 3,800 and 2.
 
 ### High to low
 
@@ -68,7 +68,7 @@ Every piece is built [high to low](high-to-low.md). The recipe builds each piece
 - **level 0**, the game mesh: rubble faces on a 0.6 m grid (finer round the arch's curve), voussoirs, cutwaters and copes as single blocks, and timber swept along its axes;
 - **`source`**, the detailed source: the rubble faces relieved on a 5 cm grid from the scan's height, so the stones stand out of their joints, and the garden's split, checked timber.
 
-The shared fitted-kit steps (`scripts/fitted-kit.ts`, also used by village-garden) detail the source further with `mesh.high-to-low.source@1`: stone chips and fractures, or timber grain and splits. A bridge is many times a garden wall's area, so its edges split to 3 and 2.5 cm rather than 1.2 and 1 cm. The steps then bake object-space normals and occlusion onto the game mesh's `TEXCOORD_1` with `bake@1`, and collapse lod1 to lod3 from the baked LOD0 with `simplify@1`. When a collapse loses a piece's silhouette at its switch, the recipe's coarse level (`level 2`) ends the chain on the plain atlas material. It has one quad per rubble face, the voussoir ring as one band, members as prisms or planes and the deck as one board.
+The shared fitted-kit steps (`scripts/fitted-kit.ts`, also used by village-garden) detail the source further with `mesh.high-to-low.source@1`: stone chips and fractures, or timber grain and splits. A bridge is many times a garden wall's area, so its edges split to 3 and 2.5 cm rather than 1.2 and 1 cm. Bridge timber is weathered: its relief is 9 mm deep (the garden's is 5 mm), so its checks, splits and plank gaps carry into the normal map. The steps then bake object-space normals and occlusion onto the game mesh's `TEXCOORD_1` with `bake@1`, and collapse lod1 to lod3 from the baked LOD0 with `simplify@1`. When a collapse loses a piece's silhouette at its switch, the recipe's coarse level (`level 2`) ends the chain on the plain atlas material. It has one quad per rubble face, the voussoir ring as one band, members as prisms or planes and the deck as one board.
 
 ## Materials and reuse
 
@@ -87,11 +87,11 @@ A new family (a later era, a footbridge) adds builders to `BUILDERS` and keys to
 
 ## Review
 
-Images in [`review/settlement-bridges/`](../review/settlement-bridges/) show the built LOD0 GLBs before the KTX2 pass, laid out by the span rule over a 20 m and a 13 m crossing. Blender's importer cannot show the object-space maps, so these renders leave them out; the triptychs show them.
+Images in [`review/settlement-bridges/`](../review/settlement-bridges/) show the built LOD0 GLBs before the KTX2 pass, laid out by the span rule over four rivers: stone at 13 m (2 arches × 0.81) and 31 m (3 × 1.29), timber at 8 m (2 bays × 0.8) and 20 m (3 × 1.33). Blender's importer cannot show the object-space maps, so these renders leave them out; the triptychs show them.
 
-- `game-stone.jpg`, `game-timber.jpg`: the Greyhaven game camera (12 m, 0.42 rad pitch, 50° vertical FOV);
-- `overview.jpg`, `elevation.jpg`: both crossings from afar and the stone bridge's elevation;
-- `triptych-stone-arch-arch.jpg`, `triptych-timber-beam-bay.jpg`: source, game mesh and game mesh with its maps. The arch measures IoU 0.993 and a colour difference of 6.6 against its source at the game camera; the bay measures 0.969 and 7.2.
+- `game-stone.jpg`, `game-timber.jpg`: the 31 m stone and the 20 m timber crossing at about the Greyhaven game camera (12 m, 0.42 rad pitch);
+- `overview.jpg`, `elevation.jpg`: all four crossings from afar and the 31 m stone bridge's elevation;
+- `triptych-stone-arch-arch.jpg`, `triptych-timber-beam-bay.jpg`: source, game mesh and game mesh with its maps. At the game camera the arch measures IoU 0.995 and a colour difference of 8.8 without its maps and 6.5 with them; the bay measures 0.971, and 16.1 without its maps and 7.0 with them (its plank gaps, checks and grain come from the source's 9 mm timber relief).
 
 These are provisional (Decision 7.1.4): the owner reviews them in their own time, and they go once accepted (Decision 7.1.11).
 

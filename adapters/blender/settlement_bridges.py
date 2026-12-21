@@ -70,10 +70,14 @@ BEAM = {
     "piles": (-1.9, -0.65, 0.65, 1.9), "pile": 0.3, "rake": 0.08,  # outer piles raked out 1 in 12
     "cap": (0.32, 0.3), "capHalf": 2.5,      # the bent's cap: width along x, depth; half its length across
     "stringers": (-1.75, -0.875, 0.0, 0.875, 1.75), "stringer": (0.2, 0.3),
-    "plank": (0.26, 0.08), "deckHalf": 2.2,  # planks across the deck
+    "plank": (0.26, 0.08), "deckHalf": 2.2,  # planks across the deck, of uneven width (``plankWidth``)
+    "plankWidth": (0.2, 0.34), "plankGap": (0.008, 0.026),
+    "runner": (0.3, 0.05), "runners": (-0.78, 0.78),  # wheel-track boards along the deck, their tops at the deck surface
+    "runnerLength": (2.2, 3.6),
+    "strap": (0.07, 0.014, 0.42),            # iron straps over each pile's head and the cap: width, thickness, reach down
     "kerb": (0.2, 0.14), "kerbZ": ROAD / 2 + 0.1,
     "rail": {"z": 2.33, "post": (0.16, 0.15), "height": 1.05, "rails": (0.55, 1.0), "section": (0.12, 0.07)},
-    "abutment": 2.0, "sill": -0.38,
+    "abutment": 2.0, "sill": -0.43,
 }
 # Rubble grid steps (metres) and the face relief from the scan's height, by level; the coarse level follows outlines only.
 STEP = {"source": 0.05, 0: 0.6, 1: 1.2, 2: None}
@@ -232,28 +236,79 @@ def rubble_sheet(p, key, s_stops, h_stops, place, lo=None, hi=None, u0=0.0, top=
             p.face([vid(a, b) for a, b in kept], uvs, tints, relief, normal)
 
 
+def stone_faces(p, pts, faces, key, cell="stone", top=0.95):
+    """Faces (index lists into ``pts``, any polygon) of one stone, each box-projected into a stone cell along its
+    dominant axis, the stone's own offset into the cell; its normal points away from the stone's centre."""
+    p.mat = 1
+    pts = [np.array(c, dtype=float) for c in pts]
+    centre = sum(pts) / len(pts)
+    ids = [p.vertex(q) for q in pts]
+    shift = (between(0, 0.5, key, "su"), between(0, 0.4, key, "sv"))
+    origin = pts[0]
+    for face in faces:
+        poly = [pts[i] for i in face]
+        mid = sum(poly) / len(poly)
+        normal = np.cross(poly[1] - poly[0], poly[-1] - poly[0])
+        if float(np.linalg.norm(normal)) < 1e-12:
+            normal = mid - centre
+        normal = normal if float(np.dot(normal, mid - centre)) >= 0 else -normal
+        axis = int(np.argmax(np.abs(normal)))
+        a, b = [k for k in range(3) if k != axis]
+        uvs = [G["stone_uv"](cell, float(np.clip(shift[0] + (q[a] - origin[a]) * 0.55 + 0.25, 0, 1)),
+                             float(np.clip(shift[1] + (q[b] - origin[b]) * 0.55 + 0.25, 0, 1))) for q in poly]
+        tints = [water_tint(float(q[1]), top, key) for q in poly]
+        p.face([ids[i] for i in face], uvs, tints, False, normal)
+
+
 def stone_block(p, corners8, key, cell="stone", skip=()):
     """A dressed block from its eight corners (bottom face a0..a3, top face b0..b3, both counter-clockwise seen from
     outside the bottom), each face box-projected into a stone cell. ``skip`` names faces left out (hidden ones)."""
-    p.mat = 1
-    pts = [np.array(c, dtype=float) for c in corners8]
-    centre = sum(pts) / 8
-    ids = [p.vertex(q) for q in pts]
-    shift = (between(0, 0.5, key, "su"), between(0, 0.4, key, "sv"))
-    tint = lerp3(WHITE, (0.9, 0.92, 0.88), rnd(key, "tone"))
     faces = {"bottom": (0, 3, 2, 1), "top": (4, 5, 6, 7), "f0": (0, 1, 5, 4), "f1": (1, 2, 6, 5), "f2": (2, 3, 7, 6), "f3": (3, 0, 4, 7)}
-    for name, face in faces.items():
-        if name in skip:
-            continue
-        quad = [pts[i] for i in face]
-        normal = np.cross(quad[1] - quad[0], quad[3] - quad[0])
-        normal = normal if float(np.dot(normal, sum(quad) / 4 - centre)) >= 0 else -normal
-        axis = int(np.argmax(np.abs(normal)))
-        a, b = [k for k in range(3) if k != axis]
-        uvs = [G["stone_uv"](cell, float(np.clip(shift[0] + (q[a] - pts[0][a]) * 0.55 + 0.25, 0, 1)),
-                             float(np.clip(shift[1] + (q[b] - pts[0][b]) * 0.55 + 0.25, 0, 1))) for q in quad]
-        tints = [water_tint(float(q[1]), 0.95, key) for q in quad]
-        p.face([ids[i] for i in face], uvs, tints, False, normal)
+    stone_faces(p, corners8, [face for name, face in faces.items() if name not in skip], key, cell)
+
+
+def cope_stone(p, a, b, sign, inner_at, outer_at, top, rise, key, level, cell):
+    """One cope along x from ``a`` to ``b`` on the parapet on side ``sign``: a weathered slab, its arrises chamfered
+    unevenly, its ends bevelled, the whole stone tilted a little and set a little off
+    line. ``inner_at(x)`` and ``outer_at(x)`` are its faces' distances from the centre line. Every level has the same
+    surface (the source only finer, for the high-to-low pass's relief), so the bake projects cleanly."""
+    source = level == "source"
+    # Set off line and turned a little: each end its own offset across the parapet.
+    offs = (between(-0.025, 0.025, key, "off0"), between(-0.025, 0.025, key, "off1"))
+    ch_in, ch_out = between(0.015, 0.045, key, "ci"), between(0.02, 0.055, key, "co")
+    # Each end's own rise: the stone tilts along x, settled unevenly.
+    ends = {0: rise * between(0.8, 1.12, key, "r0"), 1: rise * between(0.8, 1.12, key, "r1")}
+    bevel = between(0.015, 0.05, key, "bev")
+    across = 7 if source else 1      # points across the top between its chamfers
+    along = max(2, int((b - a) / 0.03)) if source else 1
+
+    rings = []
+    for i in range(along + 1):
+        u = i / along
+        x = a + (b - a) * u
+        r = ends[0] + (ends[1] - ends[0]) * u
+        # The ends' top is bevelled back: the top runs from a + bevel to b - bevel while the faces run from a to b.
+        x_top = a + bevel + (b - a - 2 * bevel) * u
+        off = offs[0] + (offs[1] - offs[0]) * u
+        din, dout = inner_at(x) - off, outer_at(x) - off
+        ring = [(x, top, din), (x, top + r - ch_in, din)]
+        for k in range(across + 1):
+            t = k / across
+            d = din + ch_in + (dout - ch_out - din - ch_in) * t
+            ring.append((x_top, top + r, d))
+        ring += [(x, top + r - ch_out, dout), (x, top, dout)]
+        rings.append([v3(x, y, sign * d) for x, y, d in ring])
+    n = len(rings[0])
+    pts = [q for ring in rings for q in ring]
+    faces = []
+    for i in range(along):
+        for j in range(n - 1):   # open underneath: the bottom lies on the parapet
+            q = [i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j]
+            faces.append(q if sign > 0 else q[::-1])
+    faces.append(list(range(n))[::-1] if sign > 0 else list(range(n)))
+    last = [along * n + j for j in range(n)]
+    faces.append(last if sign > 0 else last[::-1])
+    stone_faces(p, pts, faces, key, cell)
 
 
 def mark(p):
@@ -422,20 +477,25 @@ def parapets(p, x0, x1, key, outer, sides=(1, -1)):
             stops.append(x1)
         else:
             while stops[-1] < x1 - 1e-6:
-                stops.append(min(x1, stops[-1] + between(0.7, 1.1, key, "cope", sign, len(stops))))
+                stops.append(min(x1, stops[-1] + between(0.45, 1.15, key, "cope", sign, len(stops))))
             if x1 - stops[-2] < 0.35 and len(stops) > 2:
                 stops.pop(-2)
         for k, (a, b) in enumerate(zip(stops, stops[1:])):
             ka = (key, "cope", sign, k)
-            g = 0.0 if level == 2 else 0.006
-            lo_out, hi_out = outer(a) + 0.03, outer(b) + 0.03
-            rise = cope * between(0.9, 1.05, ka, "h")
-            corners = [v3(a + g, top, sign * (lo_out - thick - 0.06)), v3(b - g, top, sign * (hi_out - thick - 0.06)),
-                       v3(b - g, top, sign * hi_out), v3(a + g, top, sign * lo_out)]
-            if sign < 0:
-                corners = [corners[0], corners[3], corners[2], corners[1]]
-            up = [c + v3(0, rise, 0) for c in corners]
-            stone_block(p, corners + up, ka, cell="lichen" if rnd(ka, "l") < 0.3 else "stone", skip=("bottom",))
+            cell = "lichen" if rnd(ka, "l") < 0.4 else "stone"
+            rise = cope * between(0.88, 1.08, ka, "h")
+            if level == 2:
+                lo_out, hi_out = outer(a) + 0.03, outer(b) + 0.03
+                corners = [v3(a, top, sign * (lo_out - thick - 0.06)), v3(b, top, sign * (hi_out - thick - 0.06)),
+                           v3(b, top, sign * hi_out), v3(a, top, sign * lo_out)]
+                if sign < 0:
+                    corners = [corners[0], corners[3], corners[2], corners[1]]
+                stone_block(p, corners + [c + v3(0, rise, 0) for c in corners], ka, cell=cell, skip=("bottom",))
+                continue
+            # Open joints of uneven width between the copes.
+            ga = 0.0 if k == 0 else between(0.004, 0.012, ka, "ga")
+            gb = 0.0 if k == len(stops) - 2 else between(0.004, 0.012, ka, "gb")
+            cope_stone(p, a + ga, b - gb, sign, lambda x: outer(x) - thick - 0.06, lambda x: outer(x) + 0.03, top, rise, ka, level, cell)
 
 
 def arch_bay(p, length, key):
@@ -534,6 +594,15 @@ def bent(p, x, key):
            (0, 1, 0), BEAM["sill"])
     if p.level >= 2:
         return   # the coarse level: piles and cap only
+    # Iron straps nailed down the cap and each pile's head, tying them together: one to a pile, on alternate faces.
+    sw, st, reach = BEAM["strap"]
+    for i, z in enumerate(BEAM["piles"]):
+        for face in ((1,) if i % 2 == 0 else (-1,)):
+            ks = (key, "strap", i, face)
+            xf = x + face * (cap_w / 2 + st / 2)
+            zz = z + between(-0.03, 0.03, ks, "z")
+            G["member"](p, [v3(xf, cap_bottom - reach, zz), v3(xf, BEAM["sill"] + 0.004, zz)], G["section"]("sawn", sw, st, ks, p.source), "iron", ks,
+                        hint=(1, 0, 0), caps=(None, None), top=BEAM["sill"])
     outer = BEAM["piles"][-1]
     low, high = -WATER + 0.25, cap_bottom - 0.15
     face = x + BEAM["pile"] / 2 + 0.04
@@ -566,6 +635,17 @@ def railing(p, x0, x1, key, posts):
                        (key, "knee", sign, k), (0, 0, 1), 0.45)
         rw, rd = r["section"]
         z = sign * (r["z"] + d / 2 + rd / 2)
+        if not coarse:
+            # A diagonal brace in each panel between the rails, alternately rising and falling.
+            ends = list(posts) + [x1]
+            for k, (xa, xb) in enumerate(zip(ends, ends[1:])):
+                if xb - xa < 1.0:
+                    continue
+                kb = (key, "brace", sign, k)
+                lo_y, hi_y = r["rails"][0] - 0.02, r["rails"][-1] + 0.02
+                ya, yb = (lo_y, hi_y) if k % 2 == 0 else (hi_y, lo_y)
+                zb = z + sign * 0.002
+                timber(p, [v3(xa + w / 2, ya, zb), v3(xb - w / 2, yb, zb)], sawn(0.1, rd * 0.9, kb, p), kb, (0, 0, 1), hi_y, caps=(None, None))
         for i, y in enumerate(r["rails"]):
             if coarse and i < len(r["rails"]) - 1:
                 continue
@@ -610,19 +690,44 @@ def beam_deck(p, x0, x1, key):
         k = (key, "stringer", i)
         timber(p, [v3(x0, y, z), v3(x1, y, z)], sawn(sw, sd, k, p), k, (0, 1, 0), BEAM["sill"] + sd)
     pw, pd = BEAM["plank"]
-    count = max(1, int(round((x1 - x0) / (pw + 0.012))))
+    rw, rt = BEAM["runner"]
     half = BEAM["deckHalf"]
-    for i in range(count):
+    # Planks of uneven width with uneven gaps, scaled to fill the length exactly; each sits a little proud or low and
+    # a little askew, and its ends are ragged.
+    widths, gaps, i = [], [], 0
+    while sum(widths) + sum(gaps) < (x1 - x0) - 1e-6 or not widths:
+        widths.append(between(*BEAM["plankWidth"], key, "pw", i))
+        gaps.append(between(*BEAM["plankGap"], key, "pg", i))
+        i += 1
+    fit = (x1 - x0) / (sum(widths) + sum(gaps))
+    x = x0
+    for i, (w, gap) in enumerate(zip(widths, gaps)):
         k = (key, "plank", i)
-        x = x0 + (x1 - x0) * (i + 0.5) / count
-        w = (x1 - x0) / count - 0.012
+        w, gap = w * fit, gap * fit
+        xc = x + gap / 2 + w / 2
+        x += w + gap
         za, zb = -half - between(0, 0.08, k, "a"), half + between(0, 0.08, k, "b")
-        yy = -pd / 2 + between(-0.008, 0.004, k, "y")
-        timber(p, [v3(x, yy, za), v3(x, yy, zb)], G["section"]("board", w, pd, k, p.source), k, (0, 1, 0), 0.0)
+        skew = between(-0.012, 0.012, k, "skew")
+        ya, yb = (-rt - pd / 2 + between(-0.01, 0.004, k, end) for end in ("ya", "yb"))
+        timber(p, [v3(xc - skew, ya, za), v3(xc + skew, yb, zb)], G["section"]("board", w, pd, k, p.source), k, (0, 1, 0), -rt)
+    # Running boards for the wheels: two lines of boards along the deck, butt-jointed where they meet.
+    for j, zr in enumerate(BEAM["runners"]):
+        stops, n = [x0], 0
+        while stops[-1] < x1 - 1e-6:
+            stops.append(min(x1, stops[-1] + between(*BEAM["runnerLength"], key, "rl", j, n)))
+            n += 1
+        if len(stops) > 2 and x1 - stops[-2] < 0.8:
+            stops.pop(-2)
+        for n, (a, b) in enumerate(zip(stops, stops[1:])):
+            k = (key, "runner", j, n)
+            ga = 0.0 if n == 0 else 0.008
+            zz = zr + between(-0.03, 0.03, k, "z")
+            timber(p, [v3(a + ga, -rt / 2, zz), v3(b, -rt / 2 + between(-0.004, 0.0, k, "y"), zz)], G["section"]("board", rw, rt, k, p.source), k,
+                   (0, 1, 0), 0.0)
     kw, kd = BEAM["kerb"]
     for sign in (1, -1):
         k = (key, "kerb", sign)
-        timber(p, [v3(x0, kd / 2, sign * BEAM["kerbZ"]), v3(x1, kd / 2, sign * BEAM["kerbZ"])], sawn(kw, kd, k, p), k, (0, 1, 0), kd)
+        timber(p, [v3(x0, kd / 2 - rt, sign * BEAM["kerbZ"]), v3(x1, kd / 2 - rt, sign * BEAM["kerbZ"])], sawn(kw, kd, k, p), k, (0, 1, 0), kd - rt)
 
 
 def beam_bay(p, length, key):
