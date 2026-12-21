@@ -79,6 +79,7 @@
         "female": { "asset": "humanoid.body.female", "path": "review/reference-models/humanoid.body.female/lod0.glb" }
       }
     },
+    "village-garden": { "facets": ["static-scenery", "vegetation"] },
     "wolf-den": { "facets": ["static-scenery"] },
     "woodland-bushes": { "facets": ["static-scenery", "vegetation"] },
     "young-residents": { "facets": ["skinned"] },
