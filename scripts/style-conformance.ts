@@ -21,7 +21,7 @@ import {
   scoreLod, scoreNoise, scoreNormals, scorePalette, scoreTextures, scoreTriangles, STYLE_CONFORMANCE_SCHEMA, uvTexelWeights, weighted,
   type AlbedoMeasure, type Criterion, type Finding, type StyleThresholds, type TextureFact,
 } from "../src/style-conformance.ts";
-import { ktx2Rgba } from "./alpha-coverage.ts";
+import { ktx2Rgba } from "../src/ktx2-decode.js";
 import { auditBundle } from "./audit-lods.ts";
 import { encodePngImage } from "./build-procedural-material.ts";
 import { ktx2Size } from "./pack-downloads.ts";

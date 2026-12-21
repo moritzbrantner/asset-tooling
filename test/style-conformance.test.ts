@@ -11,7 +11,7 @@ import {
   assetClass, chromaShareAbove, classParams, combine, GREYHAVEN_STYLE, hexRgb, materialRole, measureAlbedo, measureColours, oklch,
   roleParams, scoreLod, scoreNoise, scoreNormals, scorePalette, scoreTextures, scoreTriangles, uvTexelWeights,
 } from "../src/style-conformance.ts";
-import { ktx2Rgba } from "../scripts/alpha-coverage.ts";
+import { ktx2Rgba } from "../src/ktx2-decode.js";
 import { scoreBundle } from "../scripts/style-conformance.ts";
 import { cards, halfAlpha } from "./fixtures/alpha-coverage/cards.ts";
 

@@ -9,12 +9,13 @@
 // on the browser's 50 degree camera near (3.5 m) and where each level starts, plus each level's silhouette IoU and
 // colour difference against lod0 at every distance (<out>/<id>.json). With `--before` (an earlier release) it also gets
 // <out>/<id>.before-after.jpg: the earlier release's LOD0 over this one's, near and at every switch (#1003's full-detail
-// budgets). Review evidence only; needs ASSET_TOOLING_BLENDER and `ktx`.
+// budgets). Review evidence only; needs ASSET_TOOLING_BLENDER.
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { type Document, type Mesh } from "@gltf-transform/core";
-import { copyToDocument, dequantize, prune, unpartition } from "@gltf-transform/functions";
+import { copyToDocument, prune, unpartition } from "@gltf-transform/functions";
+import { makeBlenderReadable } from "../src/blender-readable-gltf.ts";
 import { BROWSER_FOV_Y, HUMANOID_LOD_DISTANCES, HUMANOID_LOD_LEVELS, humanoidIo, humanoidLevelsVariant, LOD_REPORT_COMPOSITIONS, skinnedMeshNodes, toBrowserDistance } from "./humanoid-lods.ts";
 import { layering } from "./lod-layering.ts";
 import { sampleClip, skinnedPositions, worldMatrices } from "./skinned-lod.ts";
@@ -123,19 +124,9 @@ async function main() {
         for (const joint of sourceSkin.listJoints()) skin.addJoint(joints.get(joint.getName())!);
         for (const node of meshNodes) main.addChild(composed.createNode(`${mesh.id}/${node.getName()}`).setMesh(map.get(node.getMesh()!) as Mesh).setSkin(skin));
       }
-      await composed.transform(prune({ keepAttributes: true, keepIndices: true, keepLeaves: true }), unpartition(), dequantize());
-      // Blender reads PNG, not KTX2.
-      const temporary = await mkdtemp(path.join(process.env.TMPDIR ?? "/tmp", "humanoid-lods-ktx-"));
-      for (const [n, texture] of root.listTextures().entries()) {
-        if (texture.getMimeType() !== "image/ktx2") continue;
-        await writeFile(path.join(temporary, `${n}.ktx2`), texture.getImage()!);
-        execFileSync("ktx", ["extract", "--transcode", "rgba8", path.join(temporary, `${n}.ktx2`), path.join(temporary, `${n}.png`)]);
-        texture.setImage(new Uint8Array(await readFile(path.join(temporary, `${n}.png`)))).setMimeType("image/png");
-      }
-      await rm(temporary, { recursive: true, force: true });
-      for (const extension of root.listExtensionsUsed()) {
-        if (["KHR_mesh_quantization", "KHR_texture_basisu", "EXT_meshopt_compression"].includes(extension.extensionName)) extension.dispose();
-      }
+      await composed.transform(prune({ keepAttributes: true, keepIndices: true, keepLeaves: true }), unpartition());
+      // Blender reads PNG, not KTX2, and float, not quantized, attributes.
+      await makeBlenderReadable(composed);
       // The idle clip, by joint name.
       const buffer = root.listBuffers()[0]!;
       for (const clip of clips.getRoot().listAnimations().filter((animation) => POSES.some((pose) => pose.clip === animation.getName()))) {
