@@ -18,6 +18,7 @@ import {
   createGardenSpec, fitRunEdge, gardenKey, gardenTriangleBudget,
 } from "../../../scripts/build-village-garden.ts";
 import { ORCHARD_PIECES, orchardKey, readOrchardManifest } from "../../../scripts/village-orchard.ts";
+import { BED_PIECES, bedKey } from "../../../scripts/village-beds.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 const near = (a: number, b: number, tolerance = 1e-3) => Math.abs(a - b) <= tolerance;
@@ -64,7 +65,7 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
   const outDir = await mkdtemp(path.join(os.tmpdir(), "village-garden-"));
   try {
     const trees = mtree ? (["plum-young"] as const) : [];
-    const only = [...GARDEN_BOUNDARIES.map(gardenKey), ...GARDEN_YARD.map(gardenKey), ...trees.map((piece) => orchardKey(piece))];
+    const only = [...GARDEN_BOUNDARIES.map(gardenKey), ...GARDEN_YARD.map(gardenKey), ...BED_PIECES.map(bedKey), ...trees.map((piece) => orchardKey(piece))];
     const built = await buildVillageGarden({ outDir, only });
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
@@ -162,6 +163,34 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
         assert.equal(primitive.getMaterial()!.getNormalTextureInfo()!.getTexCoord(), 1);
       }
     }
+    // Kitchen gardens: beds stretch and name their soil; crops are walk-through scatter that sways.
+    for (const piece of BED_PIECES) {
+      const asset = byKey[bedKey(piece)];
+      assert.ok(asset && `${asset.family}.${asset.role}` === piece && asset.placement.rule, `${piece} is in the descriptor`);
+      const levels = asset.lods.levels;
+      assert.deepEqual(levels.map((level: any) => level.variant), ["default", "lod1"], `${piece}: two levels`);
+      assert.ok(levels[1].triangles * 2 <= levels[0].triangles, `${piece}: lod1 halves`);
+      assert.ok(Math.abs(asset.bounds.min[2] + asset.bounds.max[2]) < 0.2 && asset.bounds.min[1] < 0, `${piece}: centred, its foot below the ground`);
+      if (asset.family === "bed") {
+        assert.ok(asset.stretch.x.max / asset.stretch.x.min >= 2 && asset.soil.top > 0 && asset.soil.top < asset.bounds.max[1] + 1e-6, `${piece}: ${JSON.stringify(asset.stretch)}`);
+        assert.ok(piece === "bed.dug" ? asset.collision === "none" : asset.collisionProxies.length === 4 && asset.collisionProxies.every((proxy: any) => proxy.tag === "solid"), `${piece}: collision`);
+      } else {
+        assert.ok(asset.collision === "none" && asset.maxDistance === 60 && asset.row.length > 0, `${piece}: walk-through scatter`);
+        for (const level of levels) {
+          const entry = manifest.assets.find((each) => each.key === asset.key && each.variant === level.variant)!;
+          const document = await io.read(path.join(built.bundleDir, entry.path));
+          for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+            const wind = primitive.getAttribute("_WIND");
+            assert.ok(wind && wind.getType() === "VEC4" && wind.getComponentType() === 5121 && wind.getNormalized(), `${piece} ${level.variant}: _WIND as normalized bytes`);
+            const feet = [...Array(wind.getCount()).keys()].filter((i) => primitive.getAttribute("POSITION")!.getElement(i, [])[1]! < 0.01);
+            assert.ok(feet.every((i) => wind.getElement(i, [])[0]! < 0.2), `${piece} ${level.variant}: still at the foot`);
+          }
+          const crops = document.getRoot().listMaterials().find((material) => material.getName() === "village-garden-crops")!;
+          assert.ok(crops.getAlphaMode() === "MASK" && crops.getDoubleSided(), `${piece}: cut-out, double-sided cards`);
+        }
+      }
+    }
+
     // Walls meet: a corner pier covers both segments' open ends, a segment the end that closes it.
     const corner = byKey[gardenKey("wall-dry.corner")], segment = byKey[gardenKey("wall-dry.segment")];
     assert.ok(corner.run.setback < corner.bounds.max[0] && corner.bounds.max[2] >= segment.bounds.max[2] - 0.02, "the pier covers a segment's end");

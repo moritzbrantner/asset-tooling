@@ -24,6 +24,7 @@ import { KIT_LOD_POLICY } from "../src/kit-lod-policy.js";
 import { FITTED_VALIDATOR_WARNINGS, fittedChain, fittedHighToLow, importCatalogSources, lodsOf, type FittedKit, type FittedLevel } from "./fitted-kit.ts";
 import type { AssetRef } from "../src/operations.js";
 import { buildVillageOrchard, ORCHARD_DESCRIPTOR_FIELDS, ORCHARD_PIECES, orchardKey } from "./village-orchard.ts";
+import { BED_PIECES, bedKey, buildVillageBeds, packWind } from "./village-beds.ts";
 
 export { fitRunEdge, importCatalogSources } from "./fitted-kit.ts";
 
@@ -199,13 +200,19 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
   const orchard = ORCHARD_PIECES.some((piece) => wanted(orchardKey(piece)))
     ? await buildVillageOrchard(root, { log, only: ORCHARD_PIECES.filter((piece) => wanted(orchardKey(piece))) }) : undefined;
 
+  const beds = BED_PIECES.some((piece) => wanted(bedKey(piece)))
+    ? await buildVillageBeds(root, {
+      log, only: BED_PIECES.filter((piece) => wanted(bedKey(piece))), garden: recipe, common, wood: { bytes: sources.wood.bytes, sha256: sourceSha256.wood },
+    }) : undefined;
+
   log("measure the descriptor");
-  const assets = [...built.map((item) => item.entry), ...(orchard?.entries ?? [])];
+  const assets = [...built.map((item) => item.entry), ...(orchard?.entries ?? []), ...(beds?.entries ?? [])];
   const descriptor = {
     schema: GARDEN_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", facing: "+Z",
-    origin: "Boundaries: the pivot, on the ground on the run's centre line, the run along +X (a corner's pivot is its centre). Fruit trees: the trunk's foot on the ground. Yard props: the ground under the piece's centre (the woodpile's pivot end, its run along +X), the front +Z; each entry's `placement` gives the rule worldgen places it by.",
+    origin: "Boundaries: the pivot, on the ground on the run's centre line, the run along +X (a corner's pivot is its centre). Fruit trees: the trunk's foot on the ground. Yard props, beds and crops: the ground under the piece's centre (the woodpile's pivot end, its run along +X), the front +Z; each entry's `placement` gives the rule worldgen places it by. A bed stretches by its `stretch` and names its `soil` (the soil's height and inset from the edge); a crop row runs along +X (`row`) and stands on a bed's soil.",
     runs: GARDEN_RUN_RULE,
-    collision: "Boundaries and yard props carry `collisionProxies` boxes (tag `solid`) in the piece's frame: posts and panels, wall bodies and piers, a closed gate's leaf, each prop's body. Fruit trees carry `collisionMesh` round the trunk; crowns are walk-through.",
+    collision: "Boundaries and yard props carry `collisionProxies` boxes (tag `solid`) in the piece's frame: posts and panels, wall bodies and piers, a closed gate's leaf, each prop's body. Fruit trees carry `collisionMesh` round the trunk; crowns are walk-through. A raised bed's boards carry boxes; a dug bed and every crop are walk-through (`collision: \"none\"`).",
+    scatter: "Crops are walk-through card scatter (the kit standard's scatter exception): `default` to 40 m, `lod1` to 60 m, and no instance is drawn farther than its entry's `maxDistance`. Their vertices carry `_WIND` (VEC4, normalized UNSIGNED_BYTE): x the bend weight, 0 at the foot rising to the tips, y the leaf flutter (1 on leaves), z a phase per plant, w 0 (render-engine `WindWeights::Attribute`).",
     lodSelection: {
       metric: KIT_LOD_POLICY.metric, referenceFovYDegrees: KIT_LOD_POLICY.referenceFovYDegrees,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height (radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",
@@ -220,12 +227,13 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
     sources: Object.fromEntries([
       ...Object.entries(sources).map(([name, source]) => [name, { id: source.id, license: source.license, url: source.url }]),
       ...Object.entries(orchard?.sources ?? {}),
+      ...Object.entries(beds?.sources ?? {}),
     ]),
     assets,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: GARDEN_DESCRIPTOR_ATTACHMENT, mediaType: "application/json" })).asset;
 
-  const parts = [...built.flatMap((item) => item.levels.map((level) => ({ key: item.key, variant: level.variant, asset: level.asset }))), ...(orchard?.parts ?? [])];
+  const parts = [...built.flatMap((item) => item.levels.map((level) => ({ key: item.key, variant: level.variant, asset: level.asset }))), ...(orchard?.parts ?? []), ...(beds?.parts ?? [])];
   const reviewGlbs = process.env[GARDEN_REVIEW_ENV];
   if (reviewGlbs) {
     // Every level before the KTX2 pass (PNG textures), for Blender's review renders (scripts/review-village-garden.py).
@@ -236,7 +244,8 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
   }
   if (chainProblems.length) throw new Error(`the LOD chains miss the policy (docs/levels-of-detail.md#kit-lod-policy):\n${chainProblems.join("\n")}`);
   log("encode every texture as KTX2 (ktx create)");
-  const delivered = await ktx2Assets(root, GARDEN_RELEASE, parts.map((part) => part.asset), orchard?.prepare);
+  // The crops' wind is packed to its contract (normalized bytes); the orchard packs its own streams.
+  const delivered = await ktx2Assets(root, GARDEN_RELEASE, parts.map((part) => part.asset), (document) => { orchard?.prepare(document); packWind(document); });
   const selections = parts.map((part, index) => ({ key: part.key, variant: part.variant, ...(index === 0 ? { attachments: [{ name: GARDEN_DESCRIPTOR_ATTACHMENT }] } : {}) }));
   const packed = await exportKitBundle(root, {
     tarName: GARDEN_TAR_NAME, log,
@@ -248,7 +257,7 @@ export async function buildVillageGarden({ outDir, log = () => {}, only }: Garde
     lineage: {
       recipe: {
         script: "adapters/blender/village_garden.py", sha256: recipe.sha256, yard: { script: "adapters/blender/village_yard.py", sha256: yardRecipe.sha256 }, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 },
-        blenderVersion: recipe.blenderVersion, highToLow: HIGH_TO_LOW_RECIPE, ...(orchard ? { orchard: orchard.lineage } : {}),
+        blenderVersion: recipe.blenderVersion, highToLow: HIGH_TO_LOW_RECIPE, ...(orchard ? { orchard: orchard.lineage } : {}), ...(beds ? { beds: beds.lineage } : {}),
       },
       sources: Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, { id: source.id, license: source.license, asset: source.asset }])),
       release: GARDEN_RELEASE, descriptor: descriptorAsset,
