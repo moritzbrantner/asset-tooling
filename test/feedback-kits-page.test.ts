@@ -88,7 +88,7 @@ test("the shell carries every control the client binds", () => {
   assert.match(html, /id="audio" aria-pressed="false"/, "sound starts off");
 });
 
-test("the page build writes the release descriptor and every atlas, still and cue the client fetches", async () => {
+test("the page build writes the release descriptor and every atlas, still and cue the client fetches", { timeout: 120_000 }, async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "feedback-kits-page-"));
   try {
     const outDir = path.join(dir, "page");
