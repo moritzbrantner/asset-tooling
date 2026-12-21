@@ -19,6 +19,8 @@ const VALIDATION = [".github/workflows/validate.yml", "scripts/ci-impact.sh", "s
 const RUNTIME = ["package.json", "bun.lock", "bunfig.toml", "tsconfig.json", "mise.toml", "scripts/install-ffmpeg.ts"];
 /** Files every Blender run depends on besides its own recipe. */
 const BLENDER_RUNTIME = ["adapters/blender/release.json", "adapters/blender/script_runner.py", "scripts/install-blender.ts"];
+// A suite path ends in "/": `bun test` treats a bare path as a substring filter, so `test/blender/village` would also
+// run test/blender/village-garden without hydrating its LFS payloads (#1118).
 const BLENDER_DIR = "test/blender";
 /** `ktx`: the suite's builds encode KTX2 textures, so its job installs KTX-Software. */
 export type BlenderSuite = { suite: string; lfs: string; timeout?: number; ktx?: boolean };
@@ -109,7 +111,7 @@ function withReleaseScripts(changed: string[], root: string): string[] {
 function everything(root: string): CiPlan {
   return {
     os: ALL_OS,
-    blender: blenderSuites(root).map(({ suite, lfs, timeout, ktx }) => ({ suite, lfs, timeout: timeout ?? 15, ktx: !!ktx, tests: `${BLENDER_DIR}/${suite}` })),
+    blender: blenderSuites(root).map(({ suite, lfs, timeout, ktx }) => ({ suite, lfs, timeout: timeout ?? 15, ktx: !!ktx, tests: `${BLENDER_DIR}/${suite}/` })),
     "selected-bundle-consumer": true,
     // Every release would be every Blender build; the publish job checks what a merge changes.
     releases: [],
@@ -143,7 +145,7 @@ export function ciPlan(changed: string[] | "all", root = ROOT): CiPlan {
     const selected = whole ? tests : tests.filter((test) => matches(closures.get(test)!, code));
     if (selected.length === 0) return [];
     const all = selected.length === tests.length;
-    return [{ suite: suite.suite, lfs: suite.lfs, timeout: suite.timeout ?? 15, ktx: !!suite.ktx, tests: all ? `${BLENDER_DIR}/${suite.suite}` : selected.join(" ") }];
+    return [{ suite: suite.suite, lfs: suite.lfs, timeout: suite.timeout ?? 15, ktx: !!suite.ktx, tests: all ? `${BLENDER_DIR}/${suite.suite}/` : selected.join(" ") }];
   });
 
   const hydrated = files("test/hydrated", ".ts", root);

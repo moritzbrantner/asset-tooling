@@ -197,6 +197,14 @@ Environment and prop style follows the consuming game, as Decision 1.1.4 does fo
 
 A building kit's **geometry is a hand-editable `.blend`** (first-party, under `assets/authored/` in Git LFS, pinned by SHA-256 in the builds that read it), so its frame can be shaped directly in Blender (Decision 5.1.6). Its **textures and wear stay in the Python recipe**: generated, parametric and remixable, with wear changing **textures only** (grime, moss, greyed timber, plaster fallen to wattle and daub, missing shingles as dark patches) over the shared geometry, so every wear variant reuses the pristine meshes. The kit's export checks (grid, openings, budgets, compositions) keep guarding the hand-edited geometry. Third-party payloads stay in the catalog under `assets/canonical/`; first-party authored sources do not join it.
 
+#### Decision 3.1.4 — Raid Defense forests: Zoo-family trees in a four-stage kit
+
+**Approved by owner:** 2026-11-17, answering both owner questions on [#133](https://github.com/moritzbrantner/asset-tooling/issues/133) (Q1 A, Q2 A). **Extends Decision 3.1.2** to Raid Defense.
+
+Raid Defense's forests and trees use the **chunky, readable, overhead-grid style of the existing `zoo-scenery` tree family**, adapted to its 1 m cells. Reuse the Zoo round/pine/acacia trees, their materials and provenance instead of a separate Raid Defense style or scaled-down Greyhaven trees. This is a Raid Defense choice; My Farm stays cartoony and mmorpg/arpg humanlike-world.
+
+Deliver it as a dedicated, reusable **`raid-forest` appearance kit** with one coherent 1 m tile per stable stage: `stocked` (three or four Zoo-family trees), `thinned` (fewer trees, fresh stumps and wood chips), `depleted` (stumps only) and `regrowing` (stumps with saplings). The stages share ground origin, scale and compatible envelopes, with stable stage IDs, provenance and bounded renderer/LOD resources. They are **visual data only**: `moenarch-games/raid-defense` keeps each persistent forest tile, `stored_wood/wood_capacity`, depletion and regrowth, and maps that state to a stage. No asset-side stock, timer or RNG; switching appearance cannot change gameplay or simulation randomness. Record the Raid Defense game-camera capture in `docs/style-references` when the consumer composition exists; screenshots are acceptance evidence, not the style decision.
+
 ## 4. Production-quality 2D game icons
 
 ### 4.1. Generated, reviewed ability artwork

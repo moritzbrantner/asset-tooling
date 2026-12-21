@@ -1,0 +1,12 @@
+{
+  "script": "scripts/build-raid-forest.ts",
+  "blender": true,
+  "budget": {
+    "note": "Flat-colour Zoo-family materials, factor-only and untextured like zoo-scenery: trunk, two leaf, two pine and two stump-cut shades. At most six draw a tile.",
+    "materials": 7,
+    "textureMemoryMB": 0,
+    "downloadMB": 1,
+    "maxTriangles": 2000,
+    "maxDrawCalls": 6
+  }
+}

@@ -84,7 +84,7 @@ test("pushes, validation edits and runtime changes run every job", () => {
     const plan = ciPlan(changed === "all" ? "all" : [...changed]);
     expect(plan.os).toEqual(ALL_OS);
     expect(plan.blender.map(({ suite, tests }) => [suite, tests])).toEqual(
-      BLENDER_SUITES.map(({ suite }) => [suite, `test/blender/${suite}`]),
+      BLENDER_SUITES.map(({ suite }) => [suite, `test/blender/${suite}/`]),
     );
     expect(plan["canonical-storage"] && plan["selected-bundle-consumer"] && plan.stability).toBe(true);
   }
@@ -92,7 +92,7 @@ test("pushes, validation edits and runtime changes run every job", () => {
 
 test("a Blender recipe runs only the tests that load it, on Linux", () => {
   expect(blenderTests(["adapters/blender/corn.py"])).toEqual({ recipes: ["test/blender/recipes/corn-recipes.test.ts"] });
-  expect(blenderTests(["adapters/blender/outpost.py"])["outpost-kit"]).toEqual(["test/blender/outpost-kit"]);
+  expect(blenderTests(["adapters/blender/outpost.py"])["outpost-kit"]).toEqual(["test/blender/outpost-kit/"]);
   expect(blenderTests(["adapters/blender/outpost.py"]).fortress).toBeUndefined();
   const plan = ciPlan(["adapters/blender/corn.py"]);
   expect(plan.os).toEqual(["ubuntu-latest"]);
@@ -122,7 +122,7 @@ test("a Blender adapter no test reaches, or the Blender runtime, runs every suit
 });
 
 test("a suite's canonical payload runs that whole suite", () => {
-  expect(blenderTests(["assets/canonical/poly-haven.broken-wall-x/a.png"]).fortress).toEqual(["test/blender/fortress"]);
+  expect(blenderTests(["assets/canonical/poly-haven.broken-wall-x/a.png"]).fortress).toEqual(["test/blender/fortress/"]);
 });
 
 test("every Blender suite directory has its own suite.json", () => {
@@ -133,10 +133,10 @@ test("every Blender suite directory has its own suite.json", () => {
 
 test("one kit's own data runs only that kit's tests (#574)", () => {
   // A suite's suite.json runs that whole suite and no other.
-  expect(blenderTests(["test/blender/moss/suite.json"])).toEqual({ moss: ["test/blender/moss"] });
+  expect(blenderTests(["test/blender/moss/suite.json"])).toEqual({ moss: ["test/blender/moss/"] });
   // A release file (its runner needs and cost budget) runs the tests that build that release.
   expect(blenderTests(["releases/ivy.json"])).toEqual({ kits: ["test/blender/kits/ivy.test.ts"] });
-  expect(blenderTests(["releases/river-stones.json"])).toEqual({ "river-stones": ["test/blender/river-stones"] });
+  expect(blenderTests(["releases/river-stones.json"])).toEqual({ "river-stones": ["test/blender/river-stones/"] });
   const plan = ciPlan(["releases/ivy.json", "test/blender/moss/suite.json"]);
   expect(plan.os).toEqual(["ubuntu-latest"]);
   expect(plan["canonical-storage"] || plan["selected-bundle-consumer"] || plan.stability || plan.pages).toBe(false);

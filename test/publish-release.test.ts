@@ -118,7 +118,8 @@ describe("publish-release", () => {
 
   test("plans only the releases a change touches", () => {
     expect(plan(["adapters/blender/outpost.py"]).map((entry) => entry.release)).toEqual(["greyhaven-marshal-house", "outpost-kit", "sandstone-kit", "settlement-props"]);
-    expect(plan(["adapters/blender/zoo_scenery.py"])).toEqual([{ release: "zoo-scenery", blender: true, lfs: false, processor: "", ktx: false, timeout: 60 }]);
+    // raid-forest places the Zoo trees (#133), so a Zoo recipe change rebuilds both.
+    expect(plan(["adapters/blender/zoo_scenery.py"])).toEqual(["raid-forest", "zoo-scenery"].map((release) => ({ release, blender: true, lfs: false, processor: "", ktx: false, timeout: 60 })));
     // The Redbrand, hair and textured hair kits read the Ranger figure from src/ranger-figure.ts, not the Ranger build, so a Ranger clip
     // does not rebuild them (#517).
     // #846: the generic bodies are the same figure build's body product, so they author the same clips.
