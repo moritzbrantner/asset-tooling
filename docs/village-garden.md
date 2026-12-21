@@ -109,8 +109,11 @@ The yard props are built the same way as the boundaries: a full-detail source ba
 | `yard.water-butt` | a taller open butt under three hoops, water a little below its rim | under a house's eaves, by a corner | 354 → 177 → 88 → 34 |
 | `yard.trough` | a log hollowed into a trough on two sleepers, water in it | by a yard's or a pasture's gate, its long side along the fence | 66 → 31 |
 | `yard.handcart` | a two-wheeled handcart, the bed boarded with low sides | in a yard's corner, the shafts (+X) resting on the ground | 492 → 62 (coarse) |
+| `yard.haystack` | a settled beehive stack of combed hay round its stack pole, greyed on top and down its weather side | in a farm yard or a paddock's corner, clear of the house | 259 → 129 → 63 |
 
-`settlement-props` already builds a cart, barrel, firewood stack and troughs for Greyhaven's market and village dressing. Those props are single meshes made with the outpost's builder and materials, with no LOD chain or high-to-low bake. Using them here would mean porting each one into the garden's recipe and atlas anyway, so the garden builds its own props with the same pipeline as its boundaries. For a **haystack**, place `settlement.props.haystack` from the `settlement-props` release. It already fits a farm yard, and the garden does not build its own.
+`settlement-props` already builds a cart, barrel, firewood stack and troughs for Greyhaven's market and village dressing. Those props are single meshes made with the outpost's builder and materials, with no LOD chain or high-to-low bake. Using them here would mean porting each one into the garden's recipe and atlas anyway, so the garden builds its own props with the same pipeline as its boundaries. The garden's **haystack** replaces `settlement-props`' (5,303 triangles, one level) in a plot: 259 triangles with a halving chain.
+
+The haystack's thatch is the timber atlas's `straw` cell (256 × 128 px for 0.5 × 0.25 m of combed stems, painted by the recipe, no photograph), cut from the iron cell's lower half. The cell tiles seamlessly, so the stack lays it face to face with its stems continuous, and its broad light and dark streaks and grey weathering are vertex tint. The source's grid is the game level's times ten, so both lay the cell over the same tiles, and the bake carries the source's shallow grooves, tiers and clumps onto the game mesh. Its chain ends at lod2 (63 triangles, under the policy's 64), because the 10 % collapse loses the crown's silhouette.
 
 ## Materials and provenance
 
@@ -123,7 +126,7 @@ The yard props are built the same way as the boundaries: a full-detail source ba
 
 The descriptor's `sources` and `lineage.json` name every source with its licence.
 
-Without the yard props the kit costs 19 materials (the two atlases, a high-to-low material per boundary, bark, leaves and the impostors), 20.0 MB of texture memory and a 13.3 MB download, with at most 4,989 triangles and two draw calls an entry. The six yard props add a high-to-low material each, at most 2.8 MB of texture memory and 1.3 MB of download (`budget` in [`releases/village-garden.json`](../releases/village-garden.json)). A fence segment draws once; a wall gateway twice (stone and timber).
+Without the yard props the kit costs 19 materials (the two atlases, a high-to-low material per boundary, bark, leaves and the impostors), 20.0 MB of texture memory and a 13.3 MB download, with at most 4,989 triangles and two draw calls an entry. The six yard props add a high-to-low material each, at most 2.8 MB of texture memory and 1.3 MB of download, and the haystack one more, with 2.1 MB and 0.5 MB (`budget` in [`releases/village-garden.json`](../releases/village-garden.json)). A fence segment draws once; a wall gateway twice (stone and timber).
 
 ## Review
 
@@ -143,7 +146,7 @@ The images of this release are in [`review/village-garden/`](../review/village-g
 
 - `game.jpg`, `plot.jpg`, `close.jpg`, `close-wattle.jpg`, `pieces.jpg` and `orchard.jpg`;
 - `triptych-*.jpg`: the high-to-low triptych of the wall, the hurdle and the paling;
-- `yard.jpg`: the six yard props in a row (LOD0, without the object-space maps Blender's importer cannot show), and `triptych-yard-handcart.jpg`, `triptych-yard-woodpile.jpg`, `triptych-yard-barrel.jpg`: their high-to-low triptychs. At the game camera the maps bring the colour difference against the source down from 18 to 7 (handcart), 19 to 8 (woodpile) and 9 to 4 (barrel), at silhouette IoU 0.95, 0.99 and 0.99;
+- `yard.jpg`: the seven yard props in a row (LOD0, without the object-space maps Blender's importer cannot show), and `triptych-yard-handcart.jpg`, `triptych-yard-woodpile.jpg`, `triptych-yard-barrel.jpg`, `triptych-yard-haystack.jpg`: their high-to-low triptychs. At the game camera the maps bring the colour difference against the source down from 18 to 7 (handcart), 19 to 8 (woodpile), 9 to 4 (barrel) and 12 to 9 (haystack), at silhouette IoU 0.95, 0.99, 0.99 and 0.97;
 - `reference.jpg`: renders beside Wikimedia Commons photographs (public domain or CC0): "Dry stone wall Malham 05", "Willow wattle barrier", "Tree with red apples in Barkedal 1" and "Purple plum tree".
 
 ![The plot at the game camera](../review/village-garden/game.jpg)
@@ -164,7 +167,6 @@ Hosted CI's Blender job fetches the MTree wheel only for the `greyhaven-trees` s
 ## Not yet
 
 - **Vegetable beds and crops** (#1187's second part): stretchable rectangles of tilled soil and crop clumps (cabbage, leek or onion, beans on poles, herbs) with `_WIND`, as walk-through scatter with `maxDistance` like the meadow kit.
-- **A garden haystack with LODs**: the haystack comes from `settlement-props` (5,303 triangles, one level). A garden kit version would add a LOD chain.
 - **The hurdle's bake**: in its eye-level triptych the object-space bake picks out the rods but leaves near-black patches in the crevices between them (the colour difference against the source stays about 22). A source whose rods close the gaps, or occlusion taken from the bands alone, should clear them.
 - **Wall segments that do not repeat**: every 2 m segment shows the same stretch of the scan. A consumer can mirror a segment about its centre line (front and back faces differ).
 - **The far level of thin fences** (owner question): the policy's 0.9 silhouette floor at 24 px cannot be met by any reduced level of a fence of sub-pixel members. Either the floor takes a thin-member class, or these pieces end in a picture-plane impostor (`mesh.impostor.octahedral@1`) instead of the coarse level.

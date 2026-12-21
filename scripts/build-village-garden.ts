@@ -48,9 +48,9 @@ export type GardenBoundary = (typeof GARDEN_BOUNDARIES)[number];
 /**
  * The yard props (adapters/blender/village_yard.py, `PIECES`), keyed `yard.<name>`: what worldgen's rules put in yards
  * and gardens (a woodpile and chopping block by the back wall, a handcart in a corner, a trough by a gate, a water butt
- * by the house, barrels). The recipe builds with village_garden.py's atlases and members.
+ * by the house, barrels, a haystack in a farm yard). The recipe builds with village_garden.py's atlases and members.
  */
-export const GARDEN_YARD = ["yard.woodpile", "yard.chopping-block", "yard.barrel", "yard.water-butt", "yard.trough", "yard.handcart"] as const;
+export const GARDEN_YARD = ["yard.woodpile", "yard.chopping-block", "yard.barrel", "yard.water-butt", "yard.trough", "yard.handcart", "yard.haystack"] as const;
 export type GardenYardPiece = (typeof GARDEN_YARD)[number];
 export const gardenKey = (piece: string) => `${GARDEN_KEY_PREFIX}.${piece}`;
 /** The catalogued CC0 sources the recipe reads, by its input name. */
@@ -76,6 +76,7 @@ export const GARDEN_TRIANGLE_BUDGET: Record<string, number> = {
   "fence-rail": 400, "fence-wattle": 1200, "fence-picket": 600, "wall-dry": 1000,
   // Yard props, one or a few to a yard: the kit standard's small-prop guide (2,000) at most (`TRIANGLE_BUDGET` in village_yard.py).
   "yard.woodpile": 1800, "yard.chopping-block": 400, "yard.barrel": 900, "yard.water-butt": 1000, "yard.trough": 500, "yard.handcart": 1600,
+  "yard.haystack": 600,
 };
 /** A piece's full-detail ceiling: a boundary's by its family, a yard prop's by its key. */
 export const gardenTriangleBudget = (piece: string) => GARDEN_TRIANGLE_BUDGET[piece.startsWith("yard.") ? piece : piece.split(".")[0]!]!;
