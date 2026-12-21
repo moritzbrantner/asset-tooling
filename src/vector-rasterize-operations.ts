@@ -1,7 +1,8 @@
 // Derive transparent raster sizes from an editable SVG through one established rasterizer (resvg, WebAssembly build).
 // The SVG stays the editable source; every raster is a derived canonical RGBA8 image whose build identity names the
 // exact rasterizer package version and WebAssembly bytes. Unsupported SVG features are diagnosed and rejected rather
-// than silently flattened. See docs/vector-artwork.md.
+// than silently flattened. vector.compose@1 stacks same-canvas SVGs into one editable SVG, so a multi-part tile or icon
+// stays vector until it is rasterized. See docs/vector-artwork.md.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -19,6 +20,7 @@ import {
 import { captureToolIdentity } from "./tool.js";
 
 export type VectorRasterizeInvocation = { parameters?: unknown; inputs?: unknown };
+export type VectorComposeInvocation = { parameters?: unknown; inputs?: unknown };
 export type SvgRasterDiagnosis = { width: number; height: number; diagnostics: string[] };
 
 const VERSION = "1";
@@ -26,6 +28,7 @@ const MAX_DIMENSION = 4096;
 const MAX_PADDING = 1024;
 const MAX_SVG_BYTES = 1024 * 1024;
 const RASTERIZER_PACKAGE = "@resvg/resvg-wasm";
+const MAX_COMPOSE_LAYERS = 64;
 
 const OPERATION_REGISTRY = createAssetOperationRegistry([
   {
@@ -49,9 +52,25 @@ const OPERATION_REGISTRY = createAssetOperationRegistry([
       },
     },
   },
+  {
+    schemaVersion: 1,
+    id: "vector.compose",
+    version: VERSION,
+    label: "Compose SVG layers",
+    description:
+      "Stack editable SVG layers that share one canvas (same width, height and viewBox) into one canonical editable SVG, first layer at the bottom. Every layer must be in the rasterizable SVG subset.",
+    category: "image.vector",
+    inputs: [{
+      id: "layers", label: "SVG layers, bottom first", assetKinds: ["vector-image"], mediaTypes: ["image/svg+xml"],
+      cardinality: { min: 1, max: MAX_COMPOSE_LAYERS },
+    }],
+    outputs: [{ id: "output", label: "Composed SVG", assetKinds: ["vector-image"], mediaTypes: ["image/svg+xml"] }],
+    parameterSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
 ]);
 
 export const VECTOR_RASTERIZE_OPERATION = OPERATION_REGISTRY.get("image.vector.rasterize", VERSION)!;
+export const VECTOR_COMPOSE_OPERATION = OPERATION_REGISTRY.get("vector.compose", VERSION)!;
 export const VECTOR_RASTERIZE_OPERATIONS = OPERATION_REGISTRY.list();
 
 // The SVG subset whose rendering does not depend on fonts, external resources, scripts, CSS cascade or filters.
@@ -298,5 +317,82 @@ export async function executeVectorRasterizeOperation(root: string, invocation: 
       padding,
       algorithm: prepared.build.implementation.algorithm,
     },
+  });
+}
+
+/** The root `<svg>` viewBox and the markup inside the root, for an SVG `diagnoseSvgForRasterization` accepted. */
+function svgParts(text: string) {
+  const root = /<svg(\s[^>]*?)?(\/?)>/.exec(text);
+  if (!root) throw new Error("vector.compose: SVG has no root <svg>");
+  const viewBox = /\sviewBox="([^"]*)"/.exec(root[1] ?? "")?.[1];
+  if (root[2] === "/") return { viewBox, inner: "" };
+  return { viewBox, inner: text.slice(root.index + root[0].length, text.lastIndexOf("</svg>")).trim() };
+}
+
+async function prepareCompose(root: string, { parameters = {}, inputs = {} }: VectorComposeInvocation) {
+  const assetRoot = assertRoot(root);
+  if (typeof parameters !== "object" || parameters === null || Array.isArray(parameters)) {
+    throw new Error("vector.compose parameters must be an object");
+  }
+  for (const key of Object.keys(parameters)) throw new Error(`vector.compose parameters contain unknown field '${key}'`);
+  const build = createAssetOperationBuildIdentity({
+    operation: VECTOR_COMPOSE_OPERATION,
+    implementation: {
+      id: "builtin.vector.compose",
+      version: VERSION,
+      algorithm: "canonical-svg-layer-groups-v1",
+      randomness: "none",
+      tool: await captureToolIdentity(),
+    },
+    parameters: {},
+    inputs,
+  });
+  return { assetRoot, build, layers: (build.inputs.layers as unknown[]).map((layer) => createAssetRef(layer)) };
+}
+
+export async function createVectorComposeOperationBuildIdentity(root: string, invocation: VectorComposeInvocation = {}) {
+  return (await prepareCompose(root, invocation)).build;
+}
+
+/**
+ * Stack SVG layers (bottom first) into one SVG: each layer's content becomes one `<g>` under a root with the shared
+ * canvas. Layers must pass `diagnoseSvgForRasterization` and share width, height and viewBox.
+ */
+export async function executeVectorComposeOperation(root: string, invocation: VectorComposeInvocation = {}) {
+  const { assetRoot, build, layers } = await prepareCompose(root, invocation);
+  let canvas: { width: number; height: number; viewBox: string | undefined } | undefined;
+  const groups: string[] = [];
+  for (const [index, layer] of layers.entries()) {
+    const bytes = await resolveAssetObject(assetRoot, layer);
+    const diagnosis = diagnoseSvgForRasterization(bytes);
+    if (diagnosis.diagnostics.length > 0) {
+      throw new Error(`vector.compose: layer ${index} uses unsupported features: ${diagnosis.diagnostics.join("; ")}`);
+    }
+    const parts = svgParts(new TextDecoder().decode(bytes));
+    const current = { width: diagnosis.width, height: diagnosis.height, viewBox: parts.viewBox };
+    canvas ??= current;
+    if (current.width !== canvas.width || current.height !== canvas.height || current.viewBox !== canvas.viewBox) {
+      throw new Error(
+        `vector.compose: layer ${index} canvas ${current.width}x${current.height} viewBox '${current.viewBox ?? ""}' differs from layer 0's ${canvas.width}x${canvas.height} viewBox '${canvas.viewBox ?? ""}'`,
+      );
+    }
+    groups.push(`<g>${parts.inner}</g>`);
+  }
+  const { width, height, viewBox } = canvas!;
+  const bytes = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"${viewBox === undefined ? "" : ` viewBox="${viewBox}"`}>${groups.join("")}</svg>\n`,
+    "utf8",
+  );
+  const diagnosis = diagnoseSvgForRasterization(bytes);
+  if (diagnosis.diagnostics.length > 0) throw new Error(`vector.compose: composed SVG is not rasterizable: ${diagnosis.diagnostics.join("; ")}`);
+  const stored = await storeAssetObject(assetRoot, {
+    bytes,
+    kind: "vector-image",
+    mediaType: "image/svg+xml",
+    metadata: { width, height, vectorFormat: "svg", generator: `${VECTOR_COMPOSE_OPERATION.id}@${VECTOR_COMPOSE_OPERATION.version}` },
+  });
+  return normalizeAssetOperationResult(VECTOR_COMPOSE_OPERATION, {
+    outputs: { output: stored.asset },
+    observations: { width, height, layers: layers.length, algorithm: build.implementation.algorithm },
   });
 }

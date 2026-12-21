@@ -13,9 +13,12 @@ import {
   executeProceduralStarVectorOperation,
 } from "../src/procedural-shape-operations.js";
 import {
+  VECTOR_COMPOSE_OPERATION,
   VECTOR_RASTERIZE_OPERATION,
+  createVectorComposeOperationBuildIdentity,
   createVectorRasterizeOperationBuildIdentity,
   diagnoseSvgForRasterization,
+  executeVectorComposeOperation,
   executeVectorRasterizeOperation,
 } from "../src/vector-rasterize-operations.js";
 
@@ -149,4 +152,33 @@ test("a generated star rasterizes to the same bytes in a cold store", async () =
     return (await executeVectorRasterizeOperation(root, { inputs: { source: svg }, parameters: { width: 32, height: 32, padding: 2 } })).outputs.output.sha256;
   };
   assert.equal(await run(), await run());
+});
+
+test("vector.compose stacks same-canvas layers into one editable SVG and rejects mismatched or unsupported layers", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "asset-tooling-vector-compose-"));
+  const ring = createAssetRef((await executeProceduralRingVectorOperation(root, {
+    parameters: { width: 32, height: 32, centerX: 16, centerY: 16, radius: 12, strokeWidth: 4, stroke: "#2f6f9f" },
+  })).outputs.output);
+  const dot = await storeSvg(root, '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="3" fill="#2f6f9f"/></svg>\n');
+  const composed = await executeVectorComposeOperation(root, { inputs: { layers: [ring, dot] } });
+  assert.equal(composed.outputs.output.kind, "vector-image");
+  assert.equal(
+    Buffer.from(await resolveAssetObject(root, createAssetRef(composed.outputs.output))).toString("utf8"),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">'
+      + '<g><circle cx="16" cy="16" r="12" fill="none" stroke="#2f6f9f" stroke-width="4"/></g>'
+      + '<g><circle cx="16" cy="16" r="3" fill="#2f6f9f"/></g></svg>\n',
+  );
+  const again = await executeVectorComposeOperation(root, { inputs: { layers: [ring, dot] } });
+  assert.equal(again.outputs.output.sha256, composed.outputs.output.sha256);
+  const build = await createVectorComposeOperationBuildIdentity(root, { inputs: { layers: [ring, dot] } });
+  assert.deepEqual(build.operation, { id: VECTOR_COMPOSE_OPERATION.id, version: "1" });
+
+  const larger = await storeSvg(root, '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"/>');
+  await assert.rejects(() => executeVectorComposeOperation(root, { inputs: { layers: [ring, larger] } }), /layer 1 canvas 64x64/);
+  const shifted = await storeSvg(root, '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16"/>');
+  await assert.rejects(() => executeVectorComposeOperation(root, { inputs: { layers: [ring, shifted] } }), /viewBox '0 0 16 16'/);
+  const text = await storeSvg(root, '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><text>x</text></svg>');
+  await assert.rejects(() => executeVectorComposeOperation(root, { inputs: { layers: [ring, text] } }), /layer 1 uses unsupported features: .*<text>/);
+  await assert.rejects(() => executeVectorComposeOperation(root, { inputs: { layers: [] } }), /1\.\.64/);
+  await assert.rejects(() => executeVectorComposeOperation(root, { inputs: { layers: [ring] }, parameters: { gap: 1 } }), /unknown field 'gap'/);
 });
