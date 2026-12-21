@@ -1,0 +1,14 @@
+{
+  "schema": "guided-decal-recipe-v1",
+  "id": "mud-splash",
+  "width": 96,
+  "height": 64,
+  "fill": [
+    { "operation": "image.procedural.texture.tileable-noise", "parameters": { "seed": "41", "width": 96, "height": 64, "gridX": 12, "gridY": 8, "mode": "grayscale" } },
+    { "operation": "image.scalar.color-ramp", "parameters": { "low": [62, 44, 28], "high": [118, 88, 58] } }
+  ],
+  "guides": {
+    "splash": { "kind": "mask", "space": "decal-pixels", "file": "guides/mud-splash.rgba8.json", "sha256": "59d7e7c1ec9767566defafd2583b26b1f9968a86a2bee8dbec270257f1a86476", "bytes": 32872, "width": 96, "height": 64 }
+  },
+  "shape": { "guide": "splash", "steps": [] }
+}

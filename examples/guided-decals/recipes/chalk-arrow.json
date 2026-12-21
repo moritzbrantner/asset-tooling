@@ -1,0 +1,14 @@
+{
+  "schema": "guided-decal-recipe-v1",
+  "id": "chalk-arrow",
+  "width": 128,
+  "height": 64,
+  "fill": [
+    { "operation": "image.procedural.texture.tileable-noise", "parameters": { "seed": "17", "width": 128, "height": 64, "gridX": 32, "gridY": 16, "mode": "grayscale" } },
+    { "operation": "image.scalar.color-ramp", "parameters": { "low": [196, 190, 176], "high": [250, 248, 240] } }
+  ],
+  "guides": {
+    "stroke": { "kind": "polyline", "space": "decal-pixels", "file": "guides/chalk-arrow.polyline.json", "sha256": "aeddea11fb27f3985268a5be05ee6df5a41954c02371d0219319e455b70e95d2", "bytes": 144 }
+  },
+  "shape": { "guide": "stroke", "strokeWidth": 5, "steps": [{ "operation": "image.blur", "parameters": { "radius": 1 } }] }
+}
