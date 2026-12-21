@@ -1,0 +1,15 @@
+{
+  "script": "scripts/build-settlement-facades.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "timeoutMinutes": 120,
+  "budget": {
+    "note": "The settlement façades (#1179): the garden's timber and stone atlases and a lime plaster under this kit's names, and each piece's high-to-low bake. Measured 26 materials, 11.9 MiB of texture memory, a 3.2 MiB download and 284 triangles at most (the stone window), 3 draw calls (2026-12-22).",
+    "materials": 28,
+    "textureMemoryMB": 13,
+    "downloadMB": 3.6,
+    "maxTriangles": 320,
+    "maxDrawCalls": 3
+  }
+}

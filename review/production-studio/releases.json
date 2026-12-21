@@ -63,6 +63,7 @@
     "river-stones": { "facets": ["static-scenery"] },
     "sandstone-kit": { "facets": ["static-scenery"] },
     "settlement-bridges": { "facets": ["static-scenery"] },
+    "settlement-facades": { "facets": ["static-scenery"] },
     "settlement-props": { "facets": ["static-scenery"] },
     "shooter-arena": { "facets": ["static-scenery"] },
     "shooter-combat-robot": { "facets": ["skinned"] },
