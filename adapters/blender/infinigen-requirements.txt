@@ -36,7 +36,7 @@ rtree==1.4.1
 scipy==1.17.1
 shapely==2.2.0
 tqdm==4.70.2
-trimesh==5.2.5
+trimesh==5.2.6
 truststore==0.10.5
 typing-extensions==4.16.0
 tzdata==2026.6
