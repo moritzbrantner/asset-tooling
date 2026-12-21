@@ -141,7 +141,9 @@ test("the kit builds a verified bundle: fitted boundaries high to low, fruit tre
       // Placement by rule: an origin on the ground, a front, a rule; the woodpile also runs and stretches along a wall.
       assert.ok(asset.placement.rule && asset.placement.front === "+Z", `${piece}: ${JSON.stringify(asset.placement)}`);
       const { min, max } = asset.bounds;
-      assert.ok(min[1] < 0 && min[1] > -0.3 && max[1] > 0.3 && max[1] < 1.6, `${piece}: seated on the ground, ${min[1]}..${max[1]}`);
+      // Knee- to head-high props; the haystack stands taller, its stack pole about 2.7 m up.
+      const tallest = piece === "yard.haystack" ? 3.0 : 1.6;
+      assert.ok(min[1] < 0 && min[1] > -0.3 && max[1] > 0.3 && max[1] < tallest, `${piece}: seated on the ground, ${min[1]}..${max[1]}`);
       if (piece === "yard.woodpile") {
         assert.ok(asset.run.stretch.max / asset.run.stretch.min >= 2 - 1e-9 && near(max[0], asset.run.length, 0.08) && min[0] > -0.08, `${piece}: ${JSON.stringify(asset.run)}`);
       } else {

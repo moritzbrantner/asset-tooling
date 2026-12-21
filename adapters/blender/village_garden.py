@@ -51,13 +51,14 @@ TIMBER_EDGE = 1024
 TIMBER_GUTTER = 8
 TIMBER_CELLS = {
     "oak-a": (0, 0, 256, 1024), "oak-b": (256, 0, 256, 1024), "oak-c": (512, 0, 256, 1024),
-    "hazel": (768, 0, 256, 256), "wattle": (768, 256, 256, 256), "end": (768, 512, 256, 256), "iron": (768, 768, 256, 256),
+    "hazel": (768, 0, 256, 256), "wattle": (768, 256, 256, 256), "end": (768, 512, 256, 256), "iron": (768, 768, 256, 128),
+    "straw": (768, 896, 256, 128),
 }
 # Metres one cell covers: (across the grain, along it). The oak strips are single boards of the photograph, which
 # covers about 2 m (Poly Haven's real-world size); hazel tiles in both directions; a wattle cell is one band of four
 # rods across and 0.5 m of their length along.
 TIMBER_METRES = {"oak-a": (0.2, 2.0), "oak-b": (0.2, 2.0), "oak-c": (0.2, 2.0), "hazel": (0.12, 0.8), "wattle": (0.16, 0.9),
-                 "end": (0.2, 0.2), "iron": (0.3, 0.3)}
+                 "end": (0.2, 0.2), "iron": (0.3, 0.15), "straw": (0.5, 0.25)}
 WATTLE_RODS = 6
 # Board columns of the photograph (px of 2048) cut for the oak cells: the middle of three boards, clear of the joints.
 OAK_STRIPS = {"oak-a": 330, "oak-b": 1065, "oak-c": 1650}
@@ -77,6 +78,7 @@ RELIEF = {"source": 0.07, 0: 0.05, 1: 0.03, 2: 0.0}   # metres of face relief (p
 FACE_STEP = {"source": 0.015, 0: 0.15, 1: 0.3, 2: 3.0}  # the coarse level: one quad a face
 END_GRAIN = np.array((0.62, 0.55, 0.45))
 IRON = np.array((0.16, 0.145, 0.13))
+STRAW = np.array((0.58, 0.51, 0.37))   # a stack's weathered thatch, sRGB: duller and greyer than fresh straw
 OAKS = ("oak-a", "oak-b", "oak-c")
 
 # Vertex tints (sRGB multipliers): damp, greening feet; lighter, drier tops.
@@ -234,6 +236,29 @@ def iron_cell(w, h):
     return np.clip(mix(colour, np.array((0.36, 0.2, 0.11)), rust * 0.6), 0, 1)
 
 
+def straw_cell(w, h):
+    """Combed straw, stems running down v (a stack's thatch, shed downwards), each its own tone and slant, dark
+    between them; it tiles seamlessly in both directions, so faces can lay it edge to edge (u and v over 0..1)."""
+    rng = np.random.RandomState(7401)
+    tone = np.full((h, w), 0.38)
+    for _ in range(w * h // 90):
+        x, y = rng.rand() * w, rng.rand() * h
+        length = int(h * (0.25 + 0.7 * rng.rand()))
+        width = 1 + int(rng.rand() * 2.2)
+        slant = (rng.rand() - 0.5) * 0.35
+        bend = (rng.rand() - 0.5) * 6
+        stem = 0.62 + 0.5 * rng.rand()
+        t = np.arange(length)
+        centre = np.rint(x + slant * t + bend * np.sin(math.pi * t / length)).astype(int)
+        row = (int(y) + t) % h
+        for j in range(-width, width + 1):
+            cover = 1 - abs(j) / (width + 1)
+            col = (centre + j) % w
+            tone[row, col] = tone[row, col] * (1 - cover) + stem * cover * (0.9 + 0.1 * (j == 0))
+    # No broad blotches: a piece lays the cell edge to edge over many faces, so its broad variation is the tint's.
+    return np.clip(STRAW * tone[..., None], 0, 1)
+
+
 def paint_timber(wood_path):
     photo = load_pixels(wood_path)
     edge, gutter = TIMBER_EDGE, TIMBER_GUTTER
@@ -245,7 +270,7 @@ def paint_timber(wood_path):
             pixels = oak_cell(photo, name, iw, h)
             colour[y:y + h, x:x + w] = np.pad(pixels, ((0, 0), (gutter, gutter), (0, 0)), mode="edge")
             continue
-        pixels = {"hazel": hazel_cell, "wattle": wattle_cell, "end": end_cell, "iron": iron_cell}[name](iw, ih)
+        pixels = {"hazel": hazel_cell, "wattle": wattle_cell, "end": end_cell, "iron": iron_cell, "straw": straw_cell}[name](iw, ih)
         colour[y:y + h, x:x + w] = np.pad(pixels, ((gutter, gutter), (gutter, gutter), (0, 0)), mode="wrap")
     return colour
 

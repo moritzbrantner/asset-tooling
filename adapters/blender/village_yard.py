@@ -10,7 +10,9 @@ Pieces (``PIECES``), all oak from the garden's timber atlas:
 - ``barrel``: a coopered barrel, its staves bulged, under four iron hoops;
 - ``water-butt``: a taller open butt under three hoops, the water a little below its rim;
 - ``trough``: a log hollowed into a trough on two sleepers, water in it;
-- ``handcart``: a two-wheeled handcart, the bed boarded with low sides, the shafts resting on the ground.
+- ``handcart``: a two-wheeled handcart, the bed boarded with low sides, the shafts resting on the ground;
+- ``haystack``: a settled beehive stack of combed hay round its stack pole, greyed on top, damp at the foot (the
+  straw cell of the timber atlas).
 
 Frame: metres, glTF axes (+Y up), right-handed; the origin on the ground under the piece's centre (the woodpile's at
 its pivot end, the run along +X, its back against a wall at -Z); the front faces +Z. Feet run ``SINK`` below the
@@ -40,7 +42,14 @@ BARREL = {"radius": 0.27, "bulge": 0.045, "height": 0.82, "hoops": (0.08, 0.27, 
 BUTT = {"radius": 0.34, "bulge": 0.03, "height": 1.0, "hoops": (0.1, 0.5, 0.9), "staves": 16, "water": 0.88}
 TROUGH = {"length": 1.9, "width": 0.56, "height": 0.46, "wall": 0.07, "water": 0.36}
 CART = {"bed": (1.15, 0.78), "bedY": 0.62, "side": 0.22, "wheel": 0.42, "track": 0.98, "shafts": 1.05, "spokes": 8}
-TRIANGLE_BUDGET = {"woodpile": 1800, "chopping-block": 400, "barrel": 900, "water-butt": 1000, "trough": 500, "handcart": 1600}
+# The haystack's outline (radius as a share of ``radius`` at a share of ``height``), bottom to top: a settled beehive.
+HAYSTACK = {"radius": 1.05, "height": 2.25, "pole": 0.45,
+            "outline": ((0.0, 0.9), (0.07, 1.0), (0.3, 1.0), (0.5, 0.92), (0.68, 0.75), (0.82, 0.52), (0.93, 0.27), (1.0, 0.05))}
+# Faces round and up the stack by level; the source's grid is the game level's times ten, so both lay the straw cell
+# over the same tiles (one tile a game face).
+HAY_GRID = {"source": (140, 80), 0: (14, 8), 1: (10, 6), 2: (8, 3)}
+TRIANGLE_BUDGET = {"woodpile": 1800, "chopping-block": 400, "barrel": 900, "water-butt": 1000, "trough": 500, "handcart": 1600,
+                   "haystack": 600}
 # Segments round a lathe by level.
 ROUND = {"source": 32, 0: 14, 1: 10, 2: 6}
 
@@ -406,6 +415,81 @@ def handcart(p, key):
         wheel(p, ax, z, (key, "wheel", k), -1 if z < 0 else 1)
 
 
+# ---------------------------------------------------------------- the haystack
+
+def hay_radius(t):
+    """The outline's radius share at height share ``t`` (smoothstepped between the outline's points)."""
+    pts = HAYSTACK["outline"]
+    for (t0, r0), (t1, r1) in zip(pts, pts[1:]):
+        if t <= t1:
+            f = (t - t0) / (t1 - t0)
+            return r0 + (r1 - r0) * f * f * (3 - 2 * f)
+    return pts[-1][1]
+
+
+def hay_point(a, y, source, key):
+    """The stack's skin at angle ``a`` and height ``y``: the outline, settled a little to one side and lobed, and on the
+    source the thatch's combed grooves and tiers, which the bake carries onto the game levels."""
+    R, H = HAYSTACK["radius"], HAYSTACK["height"]
+    t = min(max(y, 0.0), H) / H
+    r = R * hay_radius(t) * (1 + 0.05 * math.cos(2 * a + 1.3) + 0.03 * math.sin(3 * a - 0.4) * t)
+    if source:
+        p0, p1, p2 = (math.tau * rnd(key, "phase", k) for k in range(3))
+        # Combed thatch is loose, not ribbed: shallow grooves that wander, tiers that come and go, broad clumps.
+        groove = 0.005 * math.sin(46 * a + 2.6 * math.sin(3 * y + p0)) + 0.004 * math.sin(97 * a + 5 * y + p1) + 0.003 * math.sin(173 * a - 7 * y)
+        tier = 0.008 * math.sin(math.tau * y / 0.42 + 1.4 * math.sin(4 * a + p2)) * (0.5 + 0.5 * math.sin(3 * a - 1.1 * y + p1))
+        clump = 0.022 * (math.sin(7 * a + 2.1 * y) * math.sin(5 * a - 3.3 * y + p0))
+        r += (groove + tier + clump) * min(1.0, r / 0.25)
+    lean = 0.06 * t * t
+    return v3(lean + r * math.cos(a), y, r * math.sin(a))
+
+
+def hay_tint(y, a, key):
+    """Ground damp at the foot, weathered grey over the top and down the weather side (-X), and broad streaks of
+    lighter and darker hay round the stack (the straw cell has none of its own)."""
+    H = HAYSTACK["height"]
+    base = tint(y, H, (key, "stack"))
+    p0, p1 = (math.tau * rnd(key, "streak", k) for k in range(2))
+    streak = 1 + 0.07 * math.sin(5 * a + 1.7 * y + p0) + 0.05 * math.sin(11 * a - 2.9 * y + p1)
+    grey = min(1.0, smoothstep(0.5 * H, 0.95 * H, y) + 0.35 * max(0.0, -math.cos(a)) * smoothstep(0.2 * H, 0.7 * H, y))
+    return tuple((c * streak) * (1 - 0.25 * grey) + 0.13 * grey for c in base)
+
+
+def smoothstep(lo, hi, x):
+    f = min(1.0, max(0.0, (x - lo) / (hi - lo)))
+    return f * f * (3 - 2 * f)
+
+
+def haystack(p, key):
+    level = level_of(p)
+    H = HAYSTACK["height"]
+    n, m = HAY_GRID[level]
+    tiles_n, tiles_m = HAY_GRID[0] if level in ("source", 0) else (n, m)
+    ys = [-SINK + (H - 0.02 + SINK) * j / m for j in range(m + 1)]
+    rings = [[p.vertex(hay_point(math.tau * i / n, y, p.source, key)) for i in range(n)] for y in ys]
+    p.mat = 0
+    for j in range(m):
+        for i in range(n):
+            ii = (i + 1) % n
+            # The tile this face lies in and where in it: u round, v up, mirrored by the tile's hash.
+            ti, tj = i * tiles_n // n, j * tiles_m // m
+            def uv(a, b, ti=ti, tj=tj):
+                # The straw cell tiles seamlessly, so neighbouring tiles meet with their stems continuous.
+                return G["timber_uv"]("straw", (a * tiles_n / n) - ti, (b * tiles_m / m) - tj)
+            corners = [(j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)]
+            mid = math.tau * (i + 0.5) / n
+            p.face([rings[a][b % n] for a, b in corners], [uv(b, a) for a, b in corners], [hay_tint(ys[a], math.tau * b / n, key) for a, b in corners], True,
+                   v3(math.cos(mid), 0.4, math.sin(mid)))
+    # The crown: the last ring closed round the pole.
+    top = ys[-1]
+    p.face(list(rings[-1]), [G["timber_uv"]("straw", 0.5 + 0.4 * math.cos(math.tau * i / n), 0.5 + 0.4 * math.sin(math.tau * i / n)) for i in range(n)],
+           [hay_tint(top, math.tau * i / n, key) for i in range(n)], False, v3(0, 1, 0))
+    if level != 2:
+        kk = (key, "pole")
+        timber(p, [v3(0.07, H - 0.3, 0.0), v3(0.1, H + HAYSTACK["pole"], 0.03)], G["section"]("round", 0.08, 0.08, kk, p.source), kk, (1, 0, 0),
+               H + HAYSTACK["pole"], caps=(None, "end"), cell="hazel")
+
+
 # ---------------------------------------------------------------- pieces: geometry and placement metadata
 
 def proxy(name, lo, hi):
@@ -419,6 +503,7 @@ PLACEMENT = {
     "water-butt": "under a house's eaves, by a corner, any heading",
     "trough": "by a yard's or a pasture's gate, its long side (+-Z) along the fence",
     "handcart": "in a yard's corner, the shafts (+X) resting on the ground",
+    "haystack": "in a farm yard or a paddock's corner, clear of the house, any heading",
 }
 
 
@@ -448,6 +533,10 @@ def piece(name):
             trough(p, key)
             L, W = TROUGH["length"], TROUGH["width"]
             info["collisionProxies"] = [proxy("trough", (-L / 2, 0.0, -W / 2), (L / 2, TROUGH["height"] + 0.09, W / 2))]
+        elif name == "haystack":
+            haystack(p, key)
+            r = HAYSTACK["radius"] * 0.9
+            info["collisionProxies"] = [proxy("haystack", (-r, 0.0, -r), (r, HAYSTACK["height"], r))]
         else:
             handcart(p, key)
             bl, bw = CART["bed"]
@@ -456,7 +545,7 @@ def piece(name):
     return build
 
 
-BUILDERS = {name: piece(name) for name in ("woodpile", "chopping-block", "barrel", "water-butt", "trough", "handcart")}
+BUILDERS = {name: piece(name) for name in ("woodpile", "chopping-block", "barrel", "water-butt", "trough", "handcart", "haystack")}
 PIECES = tuple(BUILDERS)
 
 
