@@ -555,6 +555,7 @@ test("#221: existing exported operations and bridge templates are unchanged exce
   // #297 adds asset.bundle@5 (audio-wav-v1 bundle profile for the combat sounds).
   // #144 adds asset.bundle@6 (png-wav-v1 bundle profile for the coordinated feedback kits).
   // #135 adds vector.procedural.star@1 and vector.procedural.ring@1 (procedural-shapes subpath) and image.vector.rasterize@1 (asset-tooling/operations/image/vector).
+  // #135 adds vector.compose@1 (asset-tooling/operations/image/vector) for multi-part puzzle tiles.
   // #872 replaces scene.material.pbr@1 with @2: optional sampler with mipmapped min filters, optional occlusion.
   // #955 retires the surface-texture recipes (image.procedural.height.surface@1) and replaces the seeded noise, Voronoi
   // and tileable-noise operations with @2 (hash-kernels v1), image.normal.from-height with @2 (+Y up, glTF) and
@@ -565,7 +566,7 @@ test("#221: existing exported operations and bridge templates are unchanged exce
     { added, removed, changed },
     {
       added: [
-        "animation.retarget@1", "asset.bundle@3", "asset.bundle@4", "asset.bundle@5", "asset.bundle@6", OPERATION_KEY, "image.generate@1", "image.normal.from-height@2", "image.procedural.height.tileable-noise@2", "image.procedural.noise@2", "image.procedural.texture.tileable-noise@2", "image.procedural.voronoi@2", "image.vector.rasterize@1", "material.pbr.bundle@2", "mesh.high-to-low.bake@1", "mesh.high-to-low.simplify@1", "mesh.high-to-low.source@1", "mesh.impostor.octahedral@1", "scene.compose.skinned.gltf@1", "scene.embed.animation.gltf@1", "scene.extract.animation.gltf@1", "scene.material.pbr@2", "scene.place.gltf@1", "scene.subset.skinned.gltf@1", "scene.textures.resize.gltf@1", "vector.procedural.ring@1", "vector.procedural.star@1",
+        "animation.retarget@1", "asset.bundle@3", "asset.bundle@4", "asset.bundle@5", "asset.bundle@6", OPERATION_KEY, "image.generate@1", "image.normal.from-height@2", "image.procedural.height.tileable-noise@2", "image.procedural.noise@2", "image.procedural.texture.tileable-noise@2", "image.procedural.voronoi@2", "image.vector.rasterize@1", "material.pbr.bundle@2", "mesh.high-to-low.bake@1", "mesh.high-to-low.simplify@1", "mesh.high-to-low.source@1", "mesh.impostor.octahedral@1", "scene.compose.skinned.gltf@1", "scene.embed.animation.gltf@1", "scene.extract.animation.gltf@1", "scene.material.pbr@2", "scene.place.gltf@1", "scene.subset.skinned.gltf@1", "scene.textures.resize.gltf@1", "vector.compose@1", "vector.procedural.ring@1", "vector.procedural.star@1",
       ],
       removed: [
         "image.normal.from-height@1", "image.procedural.height.surface@1", "image.procedural.height.tileable-noise@1", "image.procedural.noise@1",

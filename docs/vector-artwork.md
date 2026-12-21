@@ -17,6 +17,10 @@ Every operation also takes the canvas `width` and `height`. Colours are lowercas
 
 Transparent padding belongs to the raster derivation below, not to the SVG.
 
+## Layering: `vector.compose@1`
+
+`asset-tooling/operations/image/vector` also has `vector.compose@1`, for a tile or icon built from several shapes. It takes 1–64 `vector-image` `layers`, bottom first, and no parameters. All layers must be in the rasterizable subset below and share the same `width`, `height` and `viewBox`. The output is one canonical SVG with that canvas and one `<g>` per layer, so the result stays editable. A layer with a different canvas or an unsupported feature fails with its index. The [puzzle tiles](puzzle-tiles.md) are built this way.
+
 ## Raster derivation: `image.vector.rasterize@1`
 
 `asset-tooling/operations/image/vector` renders one SVG at an explicit `width` × `height` plus `padding` transparent pixels on every side, giving a `(width + 2·padding)` × `(height + 2·padding)` canonical straight-alpha sRGB RGBA8 image.

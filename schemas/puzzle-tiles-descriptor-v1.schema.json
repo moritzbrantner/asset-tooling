@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moritzbrantner.github.io/asset-tooling/schemas/puzzle-tiles-descriptor-v1.schema.json",
+  "title": "asset-tooling puzzle tiles descriptor v1",
+  "description": "The original puzzle tile set for puzzle-game-core's web boards (docs/puzzle-tiles.md). Each tile has one editable SVG on a square canvas, shipped as a release file pinned by sha256, and straight-alpha sRGB PNGs at fixed sizes, shipped in the static-glb-png-v1 package under its key with variant '<size>px'. A cell draws its base tile, then its overlay tile.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "consumer", "canvas", "colorSpace", "alpha", "layering", "tiles"],
+  "properties": {
+    "schema": { "const": "puzzle-tiles-descriptor-v1" },
+    "consumer": { "const": "puzzle-game-core apps/web tile boards" },
+    "canvas": { "type": "integer" },
+    "colorSpace": { "const": "srgb" },
+    "alpha": { "const": "straight" },
+    "layering": { "const": "draw the cell's base tile, then its overlay" },
+    "tiles": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/tile" } }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "tile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "game", "role", "layer", "cue", "svg", "png"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z0-9-]+\\.[a-z0-9-]+$" },
+        "game": { "enum": ["sokoban", "lights-out"] },
+        "role": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "layer": { "enum": ["base", "overlay"] },
+        "cue": { "type": "string" },
+        "svg": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file", "sha256", "byteLength", "width", "height"],
+          "properties": {
+            "file": { "type": "string", "pattern": "^[a-z0-9-]+\\.[a-z0-9-]+\\.svg$" },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "byteLength": { "type": "integer" },
+            "width": { "type": "integer" },
+            "height": { "type": "integer" }
+          }
+        },
+        "png": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["variant", "size", "sha256", "byteLength"],
+            "properties": {
+              "variant": { "type": "string", "pattern": "^[0-9]+px$" },
+              "size": { "type": "integer" },
+              "sha256": { "$ref": "#/$defs/sha256" },
+              "byteLength": { "type": "integer" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
