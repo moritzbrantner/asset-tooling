@@ -11,6 +11,7 @@ import { prune, tangents, unweld, weld } from "@gltf-transform/functions";
 import { generateTangents } from "mikktspace";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
+import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
 import { blenderScriptSpec, type BlenderSpecInput } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
@@ -18,7 +19,7 @@ import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
 import { MOSS_SITES_RULE, mossSitesEntry } from "./rock-moss-sites.ts";
-import { buildKitPart, documentBounds, importKitPart, exportKitBundle, ktx2Assets, round, runKitCli, scaledLodDistances, triangles, type KitPart } from "../src/kit-bundle.js";
+import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, scaledLodDistances, single, triangles, type KitPart } from "../src/kit-bundle.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
@@ -152,6 +153,13 @@ async function plainSurface(glb: Uint8Array, name: string): Promise<Uint8Array> 
   return io.writeBinary(document);
 }
 
+/** A step's GLB, stored and imported as `buildKitPart` does with a recipe's. */
+async function importStep(root: string, glb: Uint8Array): Promise<Omit<KitPart, "observations">> {
+  const { asset: source } = await storeAssetObject(root, { bytes: glb, kind: "mesh", mediaType: "model/gltf-binary" });
+  const asset = single(await executeGltfProductionImportOperation(root, { inputs: { source }, parameters: { policy: { allowedValidatorWarnings: VALIDATOR_WARNINGS } } }));
+  return { asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))) };
+}
+
 const fileOf = (repoPath: string) => path.posix.basename(repoPath);
 
 /** The recipe that reads the CC0 scans (#1139, docs/rock-scans.md), a declared input `scan` of the kits that use them. */
@@ -249,7 +257,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     log(`generate ${part}`);
     if (kit.steps?.parts.includes(part)) {
       const made = await kit.steps.build(part, { directory: path.join(root, "pieces", `${part}.steps`), cacheDirectory: path.join(root, "pieces", "steps-cache"), log });
-      for (const { variant, glb } of made.levels) pieces.push({ ...await importKitPart(root, await plainSurface(glb, part), VALIDATOR_WARNINGS), observations: made.observations, part, variant });
+      for (const { variant, glb } of made.levels) pieces.push({ ...await importStep(root, await plainSurface(glb, part)), observations: made.observations, part, variant });
       [stepMasks[part], stepLineage[part]] = [await new NodeIO().readBinary(made.masks), made.lineage];
       continue;
     }
