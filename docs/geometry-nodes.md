@@ -173,19 +173,49 @@ The step runs through `generateAsset` (`external.blender.script@1`), so it uses 
 
 - **Pinned Blender** (Decision 5.1.8). The spec declares the configured Blender's exact version. The probe fails closed when the executable differs, for example when a request pins another `blenderVersion`.
 - **Generation cache** ([cache.md](cache.md)). An unchanged request is a hit. The cached blob is verified against its SHA-256 before reuse, and a tampered blob fails closed with `generation cache blob hash mismatch`.
-- **Warm Blender.** When the process has installed one (`installWarmBlender`, [recipe-server.md](recipe-server.md)), the step runs warm with the cold run's cache key and receipt. The Blender tests check warm against cold byte for byte.
+- **Warm Blender.** Inside `withWarmGeometryNodes` ([below](#a-warm-blender)), or in a process that installed one (`installWarmBlender`, [recipe-server.md](recipe-server.md)), the step runs warm with the cold run's bytes, cache key and receipt.
 
 The receipt, `geometry-nodes-receipt-v1`, records the cache key, the identity, the Blender build (version, build hash, executable SHA-256), the underlying generation (spec SHA-256, output SHA-256 and the generation receipt's digest) and every output file with its summary. A replay on the same Blender writes the same bytes, receipt included.
+
+### A warm Blender
+
+A step starts Blender twice: to identify it, which a cache hit needs too, and to run. `withWarmGeometryNodes(body, options)` runs every step that `body` makes on one Blender instead:
+
+```ts
+const steps: BlenderStep[] = [];
+const rock = await withWarmGeometryNodes(async () => {
+  const sculpt = await runGeometryNodeGroup(sculptRequest, { outputDirectory, cacheDirectory });
+  return runGeometryNodeGroup(simplifyRequest(sculpt), { outputDirectory: low, cacheDirectory });
+}, { cacheDirectory, signal, steps });
+```
+
+- **Start and end.** The first step that needs Blender starts it. It is gone when the call returns or throws, and when the calling process exits; on Linux also when that process is killed in the middle of a run. A call inside or beside another shares its Blender.
+- **The cold run decides.** The first run of each group and version (its Python files' SHA-256) on a Blender also runs cold, side by side, and the bytes and observations are compared. An identical one is kept in `<cacheDirectory>/warm-blender` and runs warm from then on, in later calls too. One that differs or fails warm returns the cold output and runs cold for the rest of the call. It is never kept, so the next call checks it again. `check: "always"` compares every run, `check: "off"` none.
+- **Report.** `steps` receives each Blender run: `warm`, `cold` or `checked`, its seconds, and the reason for a cold one.
+- **Cancel.** `signal` kills a warm run in flight. During a comparison the cold run finishes first. After a crash the step fails, and the next one gets a new Blender.
+- **One at a time.** Steps that run side by side take turns on the one Blender. `workers` starts more.
+
+What it saves is Blender's start: 0.4 to 1 s, twice for a step that runs and once for a cached one. That decides a graph of light or cached steps, not one of heavy ones. Seconds on a shared 8-core machine, 2026-12-22, all runs, waits for a Blender slot taken out:
+
+| Graph | Cold | Warm |
+| --- | --- | --- |
+| A light step (Spiral), mean of eight, Blender 5.3.0 | 0.9, 1.0, 1.3 | 0.3, 0.3, 0.4 |
+| The same, 5.3.1, busier machine | 3.0, 4.0, 4.2 | 0.6, 0.7, 1.0 |
+| Bedded Rock (Detail 0.06) → Simplify Mesh → Bake Rock Surface (512) → Levels of Detail → Check Levels, with Collision Mesh, 5.3.0 | 49, 50, 60, 62, 112, 127 | 53, 56, 57, 63, 91, 98 |
+| The same, 5.3.1 | 102, 106, 188 | 53, 70, 91 |
+| Its six steps again, all cached, 5.3.0 | 4.6, 5.2, 5.4, 7.0, 7.2, 11.6 | 1.0, 1.1, 1.8, 1.9, 2.3, 2.7 |
+
+Other work on the machine moved the rock graph's totals by more than the starts it saves. Its time goes into the steps themselves: the Python loop that fills a baked map's margins, the bake, the collapse, building the node trees and the silhouette renders.
 
 ## CLI
 
 ```sh
 bun scripts/geometry-nodes.ts list [--cache-dir <dir>]
-bun scripts/geometry-nodes.ts run <request.json> --out <dir> [--cache-dir <dir>] [--replay]
+bun scripts/geometry-nodes.ts run <request.json>... --out <dir> [--cache-dir <dir>] [--replay] [--warm]
 bun scripts/geometry-nodes.ts library --blend <file.blend>
 ```
 
-`run` reads one request file. Its relative geometry paths resolve against the file's directory. It prints the run result as JSON on stdout. A rejected request prints its diagnostic on stderr and exits 1. `list` prints the listing. Set `ASSET_TOOLING_BLENDER` to the Blender to use.
+`run` reads one request file. Its relative geometry paths resolve against the file's directory. It prints the run result as JSON on stdout. A rejected request prints its diagnostic on stderr and exits 1. Several request files run in the order given, each into `<out>/<file name without extension>`, so a later one can read an earlier one's outputs; the results are then printed by those names. `--warm` runs them on [one Blender](#a-warm-blender) and prints on stderr how each step ran. `list` prints the listing. Set `ASSET_TOOLING_BLENDER` to the Blender to use.
 
 ## Geometry interchange
 
@@ -308,6 +338,8 @@ Point clouds and curves carry their attributes, but not their materials.
 - **Fail-closed checks.** A tampered cache blob, a sidecar of another GLB, a request pinned to another Blender, an unknown group, an out-of-range value and an unsupported socket are all rejected.
 - **CLI and warm Blender.** The CLI writes the API's bytes. A warm Blender writes the cold run's bytes.
 
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/limestone-rocks/warm-graph.test.ts` runs a graph of node groups, every mesh operation and the fetched world generators cold, and then twice on one warm Blender, the second time in reverse. Every file, cache key and receipt must be the cold run's. A Blender with a patched Python module must be caught, and killing the caller or its Blender in the middle of a bake must leave no process. [`test/warm-session.test.ts`](../test/warm-session.test.ts) covers sessions and kept verdicts without Blender.
+
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/mesh-operations.test.ts` chains Rock Field → Simplify Mesh → Bake Maps and measures the maps from their decoded pixels against the unbaked field: the normal map against its triangles, the colour against its materials. The same check fails a map in Blender's frame and one flat colour. It also covers the budget, the cache of each step, a byte-identical replay, maps passing through a further step and the refusals below.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/limestone-rocks/rock-surface.test.ts` runs the limestone kit's own recipe for `outcrop-1` and bakes the same sculpt with Bake Rock Surface onto the recipe's reduced mesh. It reads both at the same 6,000 points: the colour of a half-metre patch must differ by less than 0.02 and the shading normals' mean cosine exceed 0.95. A flat colour, the mesh without its map and a reach of 8 cm fail that measure. It also checks the stones and the refused masks.
@@ -322,7 +354,7 @@ Geometry Nodes make the geometry. Reducing it and baking its surface are operati
 | --- | --- | --- |
 | **Simplify Mesh** | Mesh [mesh]; Triangles (2000); Part Triangles (0) | **Mesh**: collapsed to the budget, within 3 %, keeping materials and attributes. Fails when separate parts cannot collapse that far. With Part Triangles, every loose part but the largest keeps that many. |
 | **Bake Maps** | Detailed [mesh]; Mesh [mesh]; Texture Size (1024, a power of two); Samples (4); Margin (4); Occlusion (true) | **Mesh**: the reduced mesh on fresh UVs with one material: an object-space normal map, base colour, and occlusion, roughness and metallic in one image. |
-| **Bake Rock Surface** | Detailed [mesh] with a `Mask` point colour; Mesh [mesh]; Texture Size (1024); Samples (4); Margin (4); Occlusion (false); Reach (0.5 m) | **Mesh**: as Bake Maps, with the rock kits' scanned surface. |
+| **Bake Rock Surface** | Detailed [mesh] with a `Mask` point colour; Mesh [mesh]; Texture Size (1024); Samples (4); Margin (4); Occlusion (false); Reach (0.5 m); Border (0); Tangent Space (false) | **Mesh**: as Bake Maps, with the rock kits' scanned surface. |
 | **Levels of Detail** | Mesh [mesh], baked or not; Level 1 (0.48), Level 2 (0.235), Level 3 (0.115), shares of its triangles; Part Triangles (4) | **Level 1**, **Level 2**, **Level 3**: decimated as the kits' levels are, but every loose part keeps Part Triangles, so small stones stay solid instead of flat shards. They keep the UVs, so all four share one set of maps. |
 | **Check Levels** | Mesh, Level 1, Level 2, Level 3 [mesh]; Triangles (2000); Mesh Ends (60 m), Level 1 Ends (180 m), Level 2 Ends (300 m) | **Levels**: the four side by side. Fails naming each level that breaks the [kit LOD policy](levels-of-detail.md#kit-lod-policy). |
 | **Collision Mesh** | Mesh [mesh], the sculpted rock; Lean X (0), Lean Y (0); Bury (0.4 m) | **Mesh**: a closed hull round the largest loose part, wound outward, without the stones and the soft foot. |
@@ -331,7 +363,7 @@ They run `simplify` of [`high_to_low.py`](../adapters/blender/high_to_low.py) an
 
 A GLB cannot hold the rock kits' material, which projects scans from three sides and blends them. **Bake Rock Surface** rebuilds it with `sculpt_material` of [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py) from the mesh's `Mask` (red gravel, green grass, blue moss, alpha cavities) and five catalogued CC0 scans, whose digests are part of the operation's. Fetch the scans with `git lfs pull`; a pointer file fails and names the path. A missing or blank `Mask` is refused.
 
-**Reach** is how far outside the reduced rock a ray starts. Bake Maps measures its own from the 95th percentile of the gap between the meshes. On limestone `outcrop-1` that is 8 cm, less than some layers stand proud, and the relief came out 15 % too weak. Raise Reach when layers or stones stand further out than half a metre.
+**Reach** is how far outside the reduced rock a ray starts. Bake Maps measures its own from the 95th percentile of the gap between the meshes. On limestone `outcrop-1` that is 8 cm, less than some layers stand proud, and the relief came out 15 % too weak. Raise Reach when layers or stones stand further out than half a metre. **Border** keeps a share of the maps empty along their edges, and **Tangent Space** writes an ordinary normal map: a kit that packs several pieces into one atlas needs both.
 
 Use **Part Triangles** for a rock with loose stones at its foot. One collapse over all parts takes the smallest stone of `outcrop-1` down to 2 triangles; at 16 each, all 20 stones survive the kit's budget of 2,000.
 
@@ -399,6 +431,14 @@ It is `bedded_arrays` of [`limestone_rocks.py`](../adapters/blender/limestone_ro
 | `ledge` | 5403 | 11.973 | 5.758 | 1.836 | 0 | 0.1 | 0.16 |
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/bedded-rock.test.ts` checks the three footprints for two seeds each, byte-equal repeats, the stones, the mask and both fixes, measured on the recipe's sculpt too.
+
+## Boulder
+
+[Boulder](../adapters/blender/geometry_nodes/boulders.py) makes one closed boulder from its **Seed**: shallow bowls that meet in broken ridges, with thin layers running round them. It always fits **Width**, **Depth** and **Height** and stands on the ground at its footprint's centre. **Detail** is the distance between points, at least a 500th of the longest side. **Bowls** at 0 leaves a rough ball, **Roughness** at 0 leaves smooth bowls.
+
+Its oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `boulder_rock_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with the pinned A.N.T. Landscape sources and without network. The older **Infinigen Boulder** source is not that generator: it reads the preset's parameters and calls A.N.T. Landscape itself. Infinigen's other five boulder presets (crystalline, abstract, flat stones, ridged, cauliflower) are different shapes that this group does not make. Materials are not included.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/boulder.test.ts` measures 12 boulders of the group and 36 of the oracle at the same three sizes: how the bulk lies in its box, the volume against the box and the convex hull, the roughness at four scales and the angles between nearby normals. Each limit is the distance that 99 % of random picks of 12 oracle boulders keep to its other 24. A sphere, a box and the group at Roughness 0 miss. Without the Infinigen environment this comparison is skipped, and only size, closed surface and repeatability are checked.
 
 ## Terrain
 
