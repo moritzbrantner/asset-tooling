@@ -104,15 +104,18 @@ async function withRig(run: (rig: Rig) => Promise<void>): Promise<void> {
 }
 
 async function assertRejectsWithoutOutput(rig: Rig, run: Promise<unknown>, pattern: RegExp): Promise<Error> {
-  const objectsBefore = await rig.objects();
-  const cacheBefore = await rig.cacheEntries();
+  // Attach the rejection handler before any await: on a slow filesystem the run can reject while the
+  // listings below are still pending, which Bun would otherwise report as an unhandled rejection.
   let caught: unknown;
-  await run.then(
+  const settled = run.then(
     () => assert.fail("expected the ComfyUI run to fail visibly"),
     (error: unknown) => {
       caught = error;
     },
   );
+  const objectsBefore = await rig.objects();
+  const cacheBefore = await rig.cacheEntries();
+  await settled;
   assert.ok(caught instanceof Error);
   assert.match(caught.message, pattern);
   assert.deepEqual(await rig.objects(), objectsBefore, "no output object is stored");
