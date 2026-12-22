@@ -11,6 +11,7 @@ import { prune, tangents, unweld, weld } from "@gltf-transform/functions";
 import { generateTangents } from "mikktspace";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
+import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
 import { blenderScriptSpec, type BlenderSpecInput } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
@@ -18,11 +19,11 @@ import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
 import { MOSS_SITES_RULE, mossSitesEntry } from "./rock-moss-sites.ts";
-import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, scaledLodDistances, triangles, type KitPart } from "../src/kit-bundle.js";
+import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, scaledLodDistances, single, triangles, type KitPart } from "../src/kit-bundle.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
-import { bakeLodLevels, LOD_BAKE_RECIPE, LOD_BAKE_REVIEW_ENV, LOD_BAKE_RULE, storeLodBaked, writeLodBakeReview, type LodBakeJob } from "../src/lod-bake.js";
+import { bakeLodLevels, decodePng, encodePng, LOD_BAKE_RECIPE, LOD_BAKE_REVIEW_ENV, LOD_BAKE_RULE, storeLodBaked, writeLodBakeReview, type LodBakeJob } from "../src/lod-bake.js";
 import { kitSurfaceDetail, writeVertexMasks, type KitSurfaceDetailSpec, type VertexMaskRule } from "../src/surface-detail.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -51,6 +52,12 @@ export type BakedRockKit<Part extends string> = {
    * piece its own ratios.
    */
   lodChain?: { ratios: readonly [number, number, number]; distances: readonly [number, number, number]; parts?: readonly Part[]; partRatios?: Partial<Record<Part, readonly [number, number, number]>> };
+  /**
+   * Pieces that a chain of steps builds instead of the recipe (asset-tooling#1239): `build` returns each level's GLB with
+   * its baked maps, LOD0 first, what the recipe would have observed, and LOD0's GLB with the sculpt's `Mask` colour. The
+   * recipe still packs the atlas.
+   */
+  steps?: { parts: readonly Part[]; build: (part: Part, options: { directory: string; cacheDirectory: string; log: (line: string) => void }) => Promise<StepsPiece> };
   /** The recipe makes the levels itself (arguments `{part: "lod", piece, level, ratio}`, inputs `source` and `gravestones`), not nature_lod.py. */
   ownLevels?: boolean;
   placement: string;
@@ -67,6 +74,12 @@ export type BakedRockKit<Part extends string> = {
    * kit material's masks and fields.
    */
   lodBake?: { material: string; levels: Readonly<Partial<Record<"lod1" | "lod2" | "lod3", number>>>; /** Bake from the recipe's own sculpt (part "bake"), not LOD0. */ source?: "sculpt" };
+};
+
+export type StepsPiece = {
+  levels: { variant: string; glb: Uint8Array }[]; observations: Record<string, unknown>; masks: Uint8Array;
+  /** Each step with its group and cache key, which names the library, its settings and its inputs. */
+  lineage: Record<string, { group: string; cacheKey: string }>;
 };
 
 /** Where a layered build differs from the baked one. Its recipe takes the kit's recipe as `rocks`, plus `recipeInputs`. */
@@ -109,6 +122,42 @@ export async function withLightingAttributes(document: Document) {
     }
     if (!primitive.getAttribute("COLOR_0")) primitive.setAttribute("COLOR_0", document.createAccessor().setType("VEC4").setArray(new Uint8Array(position.getCount() * 4).fill(255)).setNormalized(true).setBuffer(position.getBuffer()));
   }
+}
+
+/** A map at half its edge, each texel the mean of four. */
+async function halfPng(png: Uint8Array): Promise<Uint8Array> {
+  const { width, height, pixels } = await decodePng(png), edge = width / 2, half = new Uint8Array(edge * edge * 4);
+  if (width !== height || width % 2) throw new Error(`a step's roughness map is ${width} x ${height}, not an even square`);
+  for (let y = 0; y < edge; y += 1) for (let x = 0; x < edge; x += 1) for (let k = 0; k < 4; k += 1) {
+    const at = (dx: number, dy: number) => pixels[((y * 2 + dy) * width + x * 2 + dx) * 4 + k]!;
+    half[(y * edge + x) * 4 + k] = Math.round((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4);
+  }
+  return encodePng(edge, half);
+}
+
+/** A step's GLB as a recipe exports a piece: positions, normals and the UVs of its maps, with the roughness map at half
+ * the edge, as the atlas takes it. Its material is the recipes' own, double-sided and without metal: the pieces share one
+ * atlas, and Worldgen draws them all with the first piece's material. */
+async function plainSurface(glb: Uint8Array, name: string): Promise<Uint8Array> {
+  const io = new NodeIO(), document = await io.readBinary(glb);
+  for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    for (const semantic of primitive.listSemantics()) if (!["POSITION", "NORMAL", "TEXCOORD_0"].includes(semantic)) primitive.setAttribute(semantic, null);
+  }
+  for (const material of document.getRoot().listMaterials()) {
+    const rough = material.getMetallicRoughnessTexture()!;
+    rough.setImage(await halfPng(rough.getImage()!));
+    material.setMetallicFactor(0).setDoubleSided(true);
+  }
+  for (const item of [...document.getRoot().listNodes(), ...document.getRoot().listMeshes()]) item.setName(name);
+  await document.setLogger(new Logger(Logger.Verbosity.WARN)).transform(prune({ keepSolidTextures: true }));
+  return io.writeBinary(document);
+}
+
+/** A step's GLB, stored and imported as `buildKitPart` does with a recipe's. */
+async function importStep(root: string, glb: Uint8Array): Promise<Omit<KitPart, "observations">> {
+  const { asset: source } = await storeAssetObject(root, { bytes: glb, kind: "mesh", mediaType: "model/gltf-binary" });
+  const asset = single(await executeGltfProductionImportOperation(root, { inputs: { source }, parameters: { policy: { allowedValidatorWarnings: VALIDATOR_WARNINGS } } }));
+  return { asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))) };
 }
 
 const fileOf = (repoPath: string) => path.posix.basename(repoPath);
@@ -203,8 +252,15 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   }
 
   const pieces: (KitPart & { part: Part; variant: string })[] = [];
+  const stepMasks: Partial<Record<Part, Document>> = {}, stepLineage: Partial<Record<Part, StepsPiece["lineage"]>> = {};
   for (const part of kit.parts) {
     log(`generate ${part}`);
+    if (kit.steps?.parts.includes(part)) {
+      const made = await kit.steps.build(part, { directory: path.join(root, "pieces", `${part}.steps`), cacheDirectory: path.join(root, "pieces", "steps-cache"), log });
+      for (const { variant, glb } of made.levels) pieces.push({ ...await importStep(root, await plainSurface(glb, part)), observations: made.observations, part, variant });
+      [stepMasks[part], stepLineage[part]] = [await new NodeIO().readBinary(made.masks), made.lineage];
+      continue;
+    }
     const main = await buildKitPart(root, {
       workspace: path.join(root, "pieces", `${part}.default`), files, allowedValidatorWarnings: VALIDATOR_WARNINGS,
       spec: createBakedRockSpec(kit, { part, recipeSha256, inputSha256, blenderVersion: source.blenderVersion }),
@@ -237,7 +293,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
 
   const io = new NodeIO().registerExtensions([KHRTextureBasisu]);
   const atlased: AssetRef[] = [];
-  const layered = surface === "layered" ? await layerRockSurface(kit, { root, pieces, files, recipeFiles, recipeSha256, source, log }) : undefined;
+  const layered = surface === "layered" ? await layerRockSurface(kit, { root, pieces, stepMasks, files, recipeFiles, recipeSha256, source, log }) : undefined;
   if (layered) atlased.push(...layered.pieces);
   else {
     log("pack the baked maps into the atlas");
@@ -408,6 +464,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
       const catalogued = catalog.getSource(sourceId)!;
       return [name, { sourceId, license: catalogued.license.spdx, asset: inputAssets[name] }];
     })),
+    ...(kit.steps ? { steps: stepLineage } : {}),
     // Which scans and scan members each piece is built from (#1139).
     ...(pieces.some((piece) => piece.observations.scans) ? {
       scans: Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [piece.part, piece.observations.scans ?? []])),
@@ -424,7 +481,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
   return {
     ...packed, descriptor,
     documents: Object.fromEntries(pieces.filter((piece) => piece.variant === "default").map((piece) => [piece.part, piece.document])) as Record<Part, Document>,
-    lineage: { recipe: lineage.recipe, ...(baked ? { lodBake: baked.recipe } : {}), release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}), sources: lineage.sources, ...(lineage.scans ? { scans: lineage.scans } : {}) },
+    lineage: { recipe: lineage.recipe, ...(baked ? { lodBake: baked.recipe } : {}), release, descriptor: descriptorAsset, ...(layered ? { surface: layered.lineage } : {}), sources: lineage.sources, ...(lineage.steps ? { steps: lineage.steps } : {}), ...(lineage.scans ? { scans: lineage.scans } : {}) },
   };
 }
 
@@ -476,8 +533,8 @@ function nearestPoint(points: ArrayLike<number>, cell = 0.25) {
  * sculpt's masks, which move onto every level of the piece by nearest vertex. The levels drop their baked maps and UVs
  * and take one untextured material; the shared library of tileable materials is one more bundle entry.
  */
-async function layerRockSurface<Part extends string>(kit: BakedRockKit<Part>, { root, pieces, files, recipeFiles, recipeSha256, source, log }: {
-  root: string; pieces: (KitPart & { part: Part; variant: string })[]; files: Record<string, Uint8Array>; recipeFiles: Record<string, Uint8Array>;
+async function layerRockSurface<Part extends string>(kit: BakedRockKit<Part>, { root, pieces, stepMasks, files, recipeFiles, recipeSha256, source, log }: {
+  root: string; pieces: (KitPart & { part: Part; variant: string })[]; stepMasks: Partial<Record<Part, Document>>; files: Record<string, Uint8Array>; recipeFiles: Record<string, Uint8Array>;
   recipeSha256: Record<string, string>; source: { sha256: string; blenderVersion: string }; log: (line: string) => void;
 }) {
   const surface = kit.surface!;
@@ -497,7 +554,7 @@ async function layerRockSurface<Part extends string>(kit: BakedRockKit<Part>, { 
   let farthest = 0;
   for (const part of kit.parts) {
     log(`masks of ${part}`);
-    const masks = await buildKitPart(root, {
+    const masks = stepMasks[part] ? { document: stepMasks[part] } : await buildKitPart(root, {
       workspace: path.join(root, "pieces", `${part}.surface`), files: surfaceFiles, use: "source", allowedValidatorWarnings: VALIDATOR_WARNINGS,
       spec: blenderScriptSpec({
         assetId: `${bakedRockKey(kit, part)}.surface`, inputs: { script, ...recipeInputs, rocks: { path: fileOf(kit.recipe), sha256: source.sha256 } },
@@ -505,7 +562,7 @@ async function layerRockSurface<Part extends string>(kit: BakedRockKit<Part>, { 
       }),
     });
     const primitive = masks.document.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
-    const colour = primitive.getAttribute("COLOR_0")!;
+    const colour = (primitive.getAttribute("COLOR_0") ?? primitive.getAttribute("_Mask"))!;
     const nearest = nearestPoint(primitive.getAttribute("POSITION")!.getArray()!);
     for (const piece of pieces.filter((candidate) => candidate.part === part)) {
       const document = piece.document;
