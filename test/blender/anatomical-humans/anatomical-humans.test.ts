@@ -8,14 +8,14 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { NodeIO, type Animation, type Document, type Node } from "@gltf-transform/core";
-import { LIBRARIES, PROFILE, ROOT, readClips, readSources, run, takesOf } from "../../../scripts/anatomical-humans.ts";
+import { LIBRARIES, PROFILE, RECIPES, ROOT, readClips, readSources, run, takesOf } from "../../../scripts/anatomical-humans.ts";
 
 const blender = process.env.ASSET_TOOLING_BLENDER;
 const pointer = async (file: string) => (await readFile(file)).subarray(0, 40).toString().startsWith("version https://git-lfs");
 const skip = !blender ? "set ASSET_TOOLING_BLENDER" : (await Promise.all(LIBRARIES.map(pointer))).some(Boolean) ? "requires the hydrated clip libraries (git lfs pull)" : false;
 
 async function inBlender(body: string): Promise<any> {
-  const script = `import sys, json, math\nsys.path.insert(0, ${JSON.stringify(path.join(ROOT, "adapters/blender"))})\nimport bpy\nfrom mathutils import Matrix, Quaternion, Vector\nimport library_motion as lm\nFILES = ${JSON.stringify(LIBRARIES)}\n${body}`;
+  const script = `import sys, json, math\nsys.path.insert(0, ${JSON.stringify(path.dirname(RECIPES[0]!))})\nimport bpy\nfrom mathutils import Matrix, Quaternion, Vector\nimport library_motion as lm\nFILES = ${JSON.stringify(LIBRARIES)}\n${body}`;
   const output = await run(blender!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python-expr", script]);
   return JSON.parse(output.split("\n").find((line) => line.startsWith("RESULT "))!.slice(7));
 }
@@ -23,6 +23,7 @@ async function inBlender(body: string): Promise<any> {
 test("every take the clips play is pinned, and every clip they follow exists", async () => {
   const [clips, sources] = await Promise.all([readClips(), readSources()]);
   assert.deepEqual(takesOf(clips), Object.keys(sources.takes.files).sort());
+  for (const recipe of RECIPES) assert.ok(existsSync(recipe), recipe);
   for (const [name, clip] of Object.entries(clips)) if (clip.after) assert.ok(clips[clip.after], `${name} follows ${clip.after}`);
 });
 

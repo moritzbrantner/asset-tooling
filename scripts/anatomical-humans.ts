@@ -9,6 +9,10 @@ import { sha256Bytes } from "../src/hash.ts";
 
 export const ROOT = path.resolve(import.meta.dir, "..");
 export const AUTHORED = path.join(ROOT, "adapters/blender/anatomical-humans");
+/** The recipes, each by name: CI runs this suite for a change to these, not to every file beside them. */
+export const RECIPES = [
+  "anatomical_humans_build.py", "anatomical_human.py", "human_clips.py", "library_motion.py", "nedo_cloth.py", "skirt_motion.py", "resident_clothing.py",
+].map((name) => path.join(path.dirname(AUTHORED), name));
 /** Ignored, like the managed Blender. */
 export const TOOLS = path.join(ROOT, ".artifacts/toolchain/anatomical-humans");
 export const PROFILE = path.join(TOOLS, "profile");
@@ -72,7 +76,7 @@ export async function blenderStep(step: "person" | "stage" | "export" | "review"
   const file = path.join(work, `${step}-${crypto.randomUUID()}.json`);
   await writeFile(file, JSON.stringify({ step, request }));
   try {
-    await run(blender, ["-b", "--python-exit-code", "1", "--python", path.join(ROOT, "adapters/blender/anatomical_humans_build.py"), "--", file], { BLENDER_USER_RESOURCES: PROFILE });
+    await run(blender, ["-b", "--python-exit-code", "1", "--python", RECIPES[0]!, "--", file], { BLENDER_USER_RESOURCES: PROFILE });
   } finally {
     await rm(file, { force: true });
   }
