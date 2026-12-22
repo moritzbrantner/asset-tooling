@@ -400,6 +400,18 @@ It is `bedded_arrays` of [`limestone_rocks.py`](../adapters/blender/limestone_ro
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/bedded-rock.test.ts` checks the three footprints for two seeds each, byte-equal repeats, the stones, the mask and both fixes, measured on the recipe's sculpt too.
 
+## Terrain
+
+[Terrain](../adapters/blender/geometry_nodes/terrain.py) raises a patch of mountain relief from its seed: rough high ground, smooth hollows and a border that runs out level. It takes no geometry and always fits **Width**, **Depth** and **Height**. It gives one open, smooth-shaded sheet without a material, which Rock Field takes as its Terrain.
+
+It is heterogeneous fractal noise as Musgrave published it (Ebert et al., *Texturing and Modeling*): each octave multiplies the height so far, so detail grows with height. **Features** counts the broad hills across the shorter side, so a relief looks the same at any size. Raise it for a large patch with many hills. **Contrast**, **Roughness** and **Octaves** shape the noise. **Edge Falloff** at 0 leaves the border open. **Detail** is the distance between points, and a side has at most 1,025 of them.
+
+The defaults are the mountain preset of the pinned [A.N.T. Landscape](#world-mesh-sources), its oracle ([oracle parity](oracle-parity.md)). No code of the add-on is used: the method is the published one, and the contrast and the border's outline were measured on its output. The preset draws a strata count, but its strata type is none, so its relief has no terraces and neither has this one.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/terrain.test.ts` runs both over eight seeds at 30 m and eight more at 120 m, and compares heights, slopes and roughness at five distances. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2, since a half has half the seeds), and the seeds must vary as much as those halves do. A flat plane, a sine surface, the mesa and volcano presets, three octaves and doubled features all miss. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
+
+**Plateau** cuts the top off flat and gives a mesa-like relief, but no setting reaches the mesa or volcano preset. Mesa needs noise with cracks between cells, volcano a crater. The *Infinigen* landscape sources stay as they are.
+
 ## Application LODs
 
 For terrain with shared vertex attributes and multiple material groups,
