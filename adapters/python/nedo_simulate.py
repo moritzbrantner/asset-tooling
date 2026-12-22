@@ -15,7 +15,7 @@ import numpy as np
 
 # Wool cloth: heavy, hardly stretching, folding softly.
 MATERIAL = {"density": .38, "tri_ke": 40.0, "tri_ka": 40.0, "edge_ke": .0015, "friction": .35}
-# ``damping_rate`` stands in for the air, without which every step flings a skirt up.
+# ``damping_rate`` stands in for the air: a real skirt does not swing freely.
 PHYSICS = {"damping_rate": 5.0, "body_contact_radius": .006, "body_contact_stiffness": 2000.0}
 SOLVER = {"iterations": 15, "query_radius": .01, "filter_rings": 1}
 
@@ -39,8 +39,12 @@ def main():
     def tensor(value, device, dtype=torch.float32):
         return torch.as_tensor(np.ascontiguousarray(value), dtype=dtype, device=device)
 
+    def up(points):
+        """Blender's +Z up as NeDO's +Y up: its gravity pulls along -Y."""
+        return np.stack([points[..., 0], points[..., 2], -points[..., 1]], -1)
+
     def scene_of(path, device):
-        body, held = tensor(data["body"], device), tensor(data["pin_positions"], device)
+        body, held = tensor(up(data["body"]), device), tensor(up(data["pin_positions"]), device)
 
         def between(frames):
             def at(t):
@@ -48,7 +52,7 @@ def main():
                 i = min(int(x), len(frames) - 2)
                 return torch.lerp(frames[i], frames[i + 1], x - i)
             return at
-        rest = tensor(data["rest"], device)
+        rest = tensor(up(data["rest"]), device)
         scene = Scene.procedural(
             rest=rest, positions=rest.clone(), velocity=torch.zeros_like(rest), components=np.zeros(len(rest), dtype=np.int64),
             times=np.arange(len(body)) / fps, device=device, faces=tensor(data["triangles"], device, torch.long),
@@ -64,6 +68,7 @@ def main():
         (work / "plan.yaml").write_text("{}\n")
         infer.run_rollout(work / "plan.yaml", checkout / "checkpoints" / "2026-12-08.pt", work / "out")
         cloth = np.load(work / "out" / "rollout.npz")["positions"]
+        cloth = np.stack([cloth[..., 0], -cloth[..., 2], cloth[..., 1]], -1)
         rows = [json.loads(line) for line in (work / "out" / "metrics.jsonl").read_text().splitlines()]
         done = json.loads((work / "out" / "result.json").read_text())
         depth = max(r.get("body_max_depth_mm", 0) for r in rows if r["step"] >= first * stride)

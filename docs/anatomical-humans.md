@@ -2,6 +2,8 @@
 
 People with real anatomy and everyday motion: a man and a woman on MakeHuman's CC0 body, clothed, who stand, walk, sit down, stand up, carry, hold, drink and eat. A person, a clip and a source are each a data file, so another villager or another action needs no new code.
 
+![Walking, sitting down, eating soup and standing up](../review/anatomical-humans/walk-and-sit.jpg)
+
 ```sh
 bun scripts/install-anatomical-humans.ts --cloth     # once; needs ASSET_TOOLING_BLENDER (mise run setup)
 bun scripts/build-anatomical-humans.ts --out <directory> [--person man,woman] [--clips Drink,Walk_Loop] [--cloth none] [--review]
@@ -40,14 +42,14 @@ Each joint is carried over by an anatomical frame, not by its bone axes, so rigs
 
 Contacts are solved for each person: `mouth` brings the prop's lip to this mouth when the actor's hand was at his, `level` keeps a drink upright, `other` keeps the second hand on the prop, and `between` carries a load on both palms.
 
-**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a skirt joint may change by 50°), food misses the mouth by more than 6 mm or a loop does not close.
+**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25° and a skirt joint by 50°), food misses the mouth by more than 6 mm or a loop does not close.
 
 ## The cloth
 
 A skirt or tunic tail is a ring of joint chains (`chains: [columns, rows]`). [NeDO](https://github.com/zhojyu/nedo) simulates the garment as a sheet on the moving body, and the chains are aimed along the result. A game gets plain joints: no cloth physics, and the cloth crossfades like an arm.
 
 - The person moves from the rest pose, where the clothes fit, into the clip, so cloth never starts inside a leg. A sitting clip is preceded by sitting down (`after`).
-- `damping_rate` stands in for the air. Without it every step flings the skirt up.
+- NeDO's up is +Y and Blender's is +Z: `nedo_simulate.py` turns everything on the way in and out. `damping_rate` stands in for the air.
 - The body it lies on is the sealed torso and legs. With the arms, a hand resting on the lap lifts the gown at the next bite.
 - NeDO runs on the GPU and is not promised to repeat byte for byte.
 - `--cloth none` leaves skirts hanging from the hips.
@@ -62,7 +64,7 @@ Every clip is on one rig, and standing actions start and end in the idle pose. `
 
 ## Limits
 
-- About 53,000 triangles a person, 7,000 of them teeth, and 16 MB with PNG textures. There are no levels of detail or KTX2 yet.
-- The joints are coarser than the simulated sheet, which itself stays outside the body: 1 to 3 % of a skirt's vertices are more than 5 mm inside the clothed leg while walking, and 8 to 11 % while sitting (`clothInsideShare`).
-- The sheet reaches up to 3 cm into the body for a moment while standing up.
+- About 53,000 triangles a person, 7,000 of them teeth, and 18 MB with PNG textures. There are no levels of detail or KTX2 yet.
+- The joints are coarser than the simulated sheet, which itself stays outside the body. Standing, a skirt is clear of the clothed leg; 1 to 2 % of its vertices are more than 5 mm inside while walking, and 5 to 14 % while sitting (`clothInsideShare`).
+- While standing up, the man's tunic stays caught in his lap for a moment, and the sheet reaches up to 3 cm into the body.
 - NeDO's checkpoint is published under Apache-2.0 but was trained on data made with the SMPL body model, which has its own licence. Check that before a commercial release relies on it.

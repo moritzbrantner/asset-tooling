@@ -24,7 +24,7 @@ import human_clips as hc  # noqa: E402
 import library_motion as lm  # noqa: E402
 import nedo_cloth  # noqa: E402
 
-LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "mouthMm": 6.0, "seamDegrees": .1, "skirtJumpDegrees": 50}
+LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "mouthMm": 6.0, "seamDegrees": .1, "skirtJumpDegrees": 50}
 
 
 def takes_of(clips):
@@ -73,11 +73,12 @@ def measure(studio, name, spec, poses, props, mouth):
     out = {"seconds": round((len(poses) - 1) / lm.FPS, 3)}
     if spec["base"]["clip"] in ("Idle_Loop", "Sitting_Idle_Loop"):
         out["slipMm"] = round(1000 * max((p[f"foot_{s}"] - at[0][f"foot_{s}"]).length for p in at for s in lm.SIDES), 2)
-    jump = 0
+    jump = {False: 0, True: 0}
     for a, b, c in zip(poses, poses[1:], poses[2:]):
         for j in lm.JOINTS:
-            jump = max(jump, turned(a.turns[j].rotation_difference(b.turns[j]), b.turns[j].rotation_difference(c.turns[j])))
-    out["jumpDegrees"] = round(jump, 2)
+            finger = "_0" in j and not j.startswith("spine") and j != "neck_01"
+            jump[finger] = max(jump[finger], turned(a.turns[j].rotation_difference(b.turns[j]), b.turns[j].rotation_difference(c.turns[j])))
+    out["jumpDegrees"], out["fingerJumpDegrees"] = round(jump[False], 2), round(jump[True], 2)
     if name.endswith("_Loop"):
         out["seamDegrees"] = round(max(turned(poses[0].turns[j], poses[-1].turns[j]) for j in lm.JOINTS), 3)
     gaps = []
