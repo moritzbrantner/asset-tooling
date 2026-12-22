@@ -21,14 +21,15 @@ const between = (a: Vec, b: Vec, t: number): Vec => add(a, sub(b, a), t);
 export type TreeMesh = { points: Vec[]; faces: [number, number, number][] };
 /** A limb: its axis outside its parent, from base to tip, with the radius at each point. `reach` is its length from the parent's axis. */
 export type Limb = {
-  level: number; parent: Limb | undefined; axis: Vec[]; radii: number[]; sides: number[]; length: number; reach: number;
+  level: number; parent: Limb | undefined; axis: Vec[]; radii: number[]; length: number; reach: number;
   /** Where it leaves its parent: metres along the parent, the height, the parent's radius and direction there. */
   at: number; height: number; parentRadius: number; parentDirection: Vec;
   /** The axis with its hidden start inside the parent, where a tube of its own begins. */
   core: Core;
 };
 type Core = { axis: Vec[]; radii: number[]; middle: Vec; reach: number; thickest: number };
-export type Skeleton = { limbs: Limb[]; floating: number; parts: number; openEdges: number; exposed: { height: number; area: number }[] };
+/** `rings`: per part, the radius of each ring of vertices, counted in edges from the part's foot. A tube's rings are its own. */
+export type Skeleton = { limbs: Limb[]; rings: number[][]; floating: number; parts: number; openEdges: number; exposed: { height: number; area: number }[] };
 
 /** The GLB's triangles with vertices at one place welded; y is up. */
 export async function readTree(glb: string): Promise<TreeMesh> {
@@ -84,7 +85,7 @@ function walk(points: Vec[], near: Map<number, number>[], starts: [number, numbe
   return distance;
 }
 
-type Loop = { level: number; centre: Vec; area: Vec; weight: number; below: Loop | undefined; above: Loop[]; tip: Vec; far: number; radius: number; open: boolean; sides: number };
+type Loop = { level: number; centre: Vec; area: Vec; weight: number; below: Loop | undefined; above: Loop[]; tip: Vec; far: number; radius: number; open: boolean };
 
 /** The loops of one part, linked from its foot outwards. */
 function slice(mesh: TreeMesh, faces: TreeMesh["faces"], distance: Map<number, number>, step: number): Loop[] {
@@ -110,12 +111,12 @@ function slice(mesh: TreeMesh, faces: TreeMesh["faces"], distance: Map<number, n
   }
   const gaps = new Map<Loop, Vec>(); // a slice through an open end does not close
   for (const { at, level, from, to } of pieces) {
-    const id = joined.find(at), loop = loops.get(id) ?? { level, centre: [0, 0, 0], area: [0, 0, 0], weight: 0, below: undefined, above: [], tip: [0, 0, 0], far: 0, radius: 0, open: false, sides: 0 } satisfies Loop;
+    const id = joined.find(at), loop = loops.get(id) ?? { level, centre: [0, 0, 0], area: [0, 0, 0], weight: 0, below: undefined, above: [], tip: [0, 0, 0], far: 0, radius: 0, open: false } satisfies Loop;
     loops.set(id, loop);
     const length = size(sub(to, from));
     loop.centre = add(loop.centre, add(from, to), length / 2);
     loop.area = add(loop.area, cross(from, to), 0.5);
-    loop.weight += length; loop.sides += 1;
+    loop.weight += length;
     gaps.set(loop, add(gaps.get(loop) ?? [0, 0, 0], sub(to, from)));
   }
   for (const [loop, gap] of gaps) loop.open = size(gap) > loop.weight * 1e-3;
@@ -157,18 +158,21 @@ function slice(mesh: TreeMesh, faces: TreeMesh["faces"], distance: Map<number, n
   return all.reverse();
 }
 
-/** The flat many-sided faces of a part: the ends of a tube. The thinnest are flat only up to the rounding of their points. */
-function flats({ points }: TreeMesh, faces: TreeMesh["faces"], even = 0.9999): number[][] {
+/** The flat round faces of a part: the ends of a tube. A thin one is flat only up to the rounding of its points. */
+function flats({ points }: TreeMesh, faces: TreeMesh["faces"]): number[][] {
   const normal = faces.map(([a, b, c]) => unit(cross(sub(points[b]!, points[a]!), sub(points[c]!, points[a]!)))), edge = new Map<string, number>(), same = sets(faces.length);
   for (const [i, face] of faces.entries()) face.forEach((a, k) => {
     const b = face[(k + 1) % 3]!, key = `${Math.min(a, b)},${Math.max(a, b)}`, other = edge.get(key);
     if (other === undefined) edge.set(key, i);
-    else if (dot(normal[i]!, normal[other]!) > even) same.join(i, other);
+    else if (dot(normal[i]!, normal[other]!) > 0.995) same.join(i, other);
   });
   const found = new Map<number, Set<number>>();
   for (const [i, face] of faces.entries()) { const id = same.find(i); found.set(id, found.get(id) ?? new Set()); for (const v of face) found.get(id)!.add(v); }
-  const ends = [...found.values()].filter((flat) => flat.size > 5).map((flat) => [...flat]);
-  return ends.length < 2 && even > 0.95 ? flats({ points, faces }, faces, even === 0.9999 ? 0.995 : 0.95) : ends;
+  return [...found.values()].map((flat) => [...flat]).filter((flat) => {
+    // Straight sides are flat too, but long: their points are not all as far from the middle.
+    const middle = flat.reduce((sum, v) => add(sum, points[v]!, 1 / flat.length), [0, 0, 0] as Vec), out = flat.map((v) => size(sub(points[v]!, middle)));
+    return flat.length > 5 && Math.max(...out) < 1.15 * Math.min(...out);
+  });
 }
 
 /** The nearest place on a limb's axis: distance, metres along it, radius and direction there. */
@@ -226,10 +230,19 @@ export function skeleton(mesh: TreeMesh, step: number, least: number): Skeleton 
   const members = new Map<number, number[]>(), own = new Map<number, TreeMesh["faces"]>();
   for (let v = 0; v < points.length; v += 1) if (near[v]!.size) members.set(parts.find(v), [...(members.get(parts.find(v)) ?? []), v]);
   for (const face of faces) { const id = parts.find(face[0]); own.set(id, own.get(id) ?? []); own.get(id)!.push(face); }
-  const ground = Math.min(...points.map((p) => p[1])), limbs: Limb[] = [], solids: Limb[] = [], fresh: Limb[] = [], gone = new Set<Limb>();
+  const ground = Math.min(...points.map((p) => p[1])), limbs: Limb[] = [], solids: Limb[] = [], fresh: Limb[] = [], gone = new Set<Limb>(), rings: number[][] = [];
+  const ringsFrom = (foot: number[]) => {
+    const seen = new Set(foot), radii: number[] = [];
+    for (let ring = foot; ring.length; ring = [...new Set(ring.flatMap((v) => [...near[v]!.keys()]))].filter((v) => !seen.has(v) && seen.add(v))) {
+      const middle = ring.reduce((sum, v) => add(sum, points[v]!, 1 / ring.length), [0, 0, 0] as Vec);
+      radii.push(ring.reduce((sum, v) => sum + size(sub(points[v]!, middle)), 0) / ring.length);
+    }
+    return radii;
+  };
 
   /** Slices a part from `foot` on, which lies in `from`. */
   function place(id: number, foot: number[], base?: ReturnType<typeof inside>, middle?: Vec) {
+    rings.push(ringsFrom(foot));
     const loops = slice(mesh, own.get(id)!, walk(points, near, foot.map((v) => [v, 0])), step);
     const first = loops.filter((loop) => !loop.below).sort((a, b) => b.weight - a.weight)[0];
     if (!first) return;
@@ -240,7 +253,7 @@ export function skeleton(mesh: TreeMesh, step: number, least: number): Skeleton 
       return count && sum / count;
     };
     const follow = (start: Loop, from: { limb: Limb; at: number; radius: number; direction: Vec } | undefined, base?: Vec) => {
-      const limb: Limb = { level: from ? from.limb.level + 1 : 0, parent: from?.limb, axis: [], radii: [], sides: [], length: 0, reach: 0, at: from?.at ?? 0, height: 0, parentRadius: from?.radius ?? 0, parentDirection: from?.direction ?? [0, 1, 0], core: core([[0, 0, 0]], [0]) };
+      const limb: Limb = { level: from ? from.limb.level + 1 : 0, parent: from?.limb, axis: [], radii: [], length: 0, reach: 0, at: from?.at ?? 0, height: 0, parentRadius: from?.radius ?? 0, parentDirection: from?.direction ?? [0, 1, 0], core: core([[0, 0, 0]], [0]) };
       const sides: Loop[] = [];
       const buried: Pick<Loop, "centre" | "radius">[] = base ? [{ centre: base, radius: start.radius }] : [], path: Loop[] = [];
       let outside = !from, last = start;
@@ -261,10 +274,10 @@ export function skeleton(mesh: TreeMesh, step: number, least: number): Skeleton 
         if (buried.length) { limb.level -= 1; limb.core = core(buried.map(({ centre }) => centre), buried.map(({ radius }) => radius)); solids.push(limb); fresh.push(limb); }
         return;
       }
-      limb.axis = path.map(({ centre }) => centre); limb.radii = path.map(({ radius }) => radius); limb.sides = path.map(({ sides: count }) => count);
+      limb.axis = path.map(({ centre }) => centre); limb.radii = path.map(({ radius }) => radius);
       // The slices stop short of the tip by what is left of the walk.
       limb.axis.push(add(limb.axis.at(-1)!, unit(sub(limb.axis.at(-1)!, limb.axis.at(-2)!)), Math.max(0, last.far - path.at(-1)!.level * step)));
-      limb.radii.push(limb.radii.at(-1)!); limb.sides.push(limb.sides.at(-1)!);
+      limb.radii.push(limb.radii.at(-1)!);
       const raw = limb.axis;
       limb.axis = even(raw);
       limb.length = metres(limb.axis);
@@ -277,7 +290,7 @@ export function skeleton(mesh: TreeMesh, step: number, least: number): Skeleton 
       if (from && limb.length < least) { limb.level -= 1; solids.push(limb); fresh.push(limb); return; }
       if (on) {
         const cut = <T>(items: T[], axis: Vec[]) => items.slice(0, Math.max(2, axis.length - Math.ceil(least / step)));
-        [on.radii, on.sides, on.axis] = [[...cut(on.radii, on.axis), ...limb.radii], [...cut(on.sides, on.axis), ...limb.sides], [...cut(on.axis, on.axis), ...limb.axis]];
+        [on.radii, on.axis] = [[...cut(on.radii, on.axis), ...limb.radii], [...cut(on.axis, on.axis), ...limb.axis]];
         on.reach += metres(on.axis) - on.length;
         on.length = metres(on.axis);
         on.core = core([...cut(on.core.axis, on.core.axis), ...raw], [...cut(on.core.radii, on.core.axis), ...limb.radii]);
@@ -295,6 +308,7 @@ export function skeleton(mesh: TreeMesh, step: number, least: number): Skeleton 
     if (foot.length > 2) place(id, foot);
     else waiting.set(id, flats(mesh, own.get(id)!).map((flat) => ({ foot: flat, middle: flat.reduce((sum, v) => add(sum, points[v]!, 1 / flat.length), [0, 0, 0] as Vec), in: undefined })));
   }
+  if (!limbs.length) throw new Error("no part of the tree has its foot at the lowest point");
   // The other parts are tubes with two flat ends. Each is placed on the limb that the middle of an end is deepest in,
   // those nearest an axis first, so that a fork right at the trunk finds its branch.
   const rounded = step / 10; // slices cut the corners of an axis by this much, more than a twig's tip is thick
@@ -309,7 +323,7 @@ export function skeleton(mesh: TreeMesh, step: number, least: number): Skeleton 
     const [a, b, c] = face.map((v) => points[v]!) as [Vec, Vec, Vec], middle: Vec = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
     return middle[1] < ground + 1e-3 || inside(solids, middle).share < 0.8 ? [] : [{ height: middle[1] - ground, area: size(cross(sub(b, a), sub(c, a))) / 2 }];
   });
-  return { limbs, floating: waiting.size, parts: members.size, openEdges, exposed };
+  return { limbs, rings, floating: waiting.size, parts: members.size, openEdges, exposed };
 }
 
 const mean = (values: number[]) => (values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0);

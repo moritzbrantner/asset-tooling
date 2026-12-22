@@ -16,15 +16,17 @@ GEOMETRY_KINDS = {TREE: {"inputs": {}, "outputs": {"Mesh": "mesh", "Foliage": "p
 GOLDEN = math.radians(137.5)
 FORKS = 3  # a fork may fork again, this many times at most
 MOST_RINGS = 256  # along one limb, at most
+MOST_LIMBS, MOST_LEAVES = 20000, 200000  # of one level, before its forks, and on the tree
 TRUNK_RINGS = 1.8  # a trunk's rings lie this many of its radii apart, per metre of Detail
 TRUNK_BEND, TRUNK_PULL = .16, .6  # the trunk wanders less than a branch, and rights itself
 CHILD = .385  # a branch's radius at its base, as a share of its parent's
 FORK = .95  # the same of a fork, which has to start inside its parent too
 TIP = .07  # a branch's radius at its tip, as a share of its base; the trunk's is a little thicker
+THINNEST = .0002  # metres, no limb's radius is less
 TRUNK_TIP, TRUNK_TAPER = .06, .46  # below 1 a trunk narrows fast above its foot and then slowly
 TWIG_FORKS = .23  # twigs fork less often than branches
 FIRST = .18  # where along a branch the first twig sits
-UNEVEN, ASKEW = .026, 2.2  # how far a limb strays from its place, as a share of the distance, and from its angle, in degrees
+UNEVEN, ASKEW = .024, 2  # how far a limb strays from its place, as a share of the distance, and from its angle, in degrees
 
 # One slot of the seed function per use; each level and each generation of forks has its own 16.
 (WANDER_X, WANDER_Y, WANDER_Z, BREAK, FORK_IF, FORK_AT, FORK_TURN, FORK_ANGLE, TURN, FIRST_AT, LEAF_TURN, STRAY, SKEW) = range(13)
@@ -68,8 +70,14 @@ def build(c):
     levels = zone(b, value("Levels") + 1, {"Starts": root, "Wood": None, "Last": None, "Last Roots": None})
     level = levels.step
     trunk = b.gt(.5, level)
-    trunk_ring = detail * b.min(1, b.max(.05, value("Trunk Radius") * TRUNK_RINGS))
-    ring = b.mix(trunk, detail, trunk_ring)  # metres between rings
+
+    def between(level, trunk):
+        """Metres between a level's rings, so that they divide its limbs' length evenly."""
+        long = b.mix(trunk, value("Branch Length") * b.math("POWER", value("Twig Length"), level - 1), value("Height"))
+        near = detail * b.mix(trunk, 1, b.min(1, b.max(.05, value("Trunk Radius") * TRUNK_RINGS)))
+        return long / b.min(MOST_RINGS, b.max(1, b.floor(long / near + .5)))
+
+    ring = between(level, trunk)
     bend = value("Bend") * b.sqrt(ring) * b.mix(trunk, 1, TRUNK_BEND)
     pull = ring * b.mix(trunk, value("Upward Pull"), TRUNK_PULL)
 
@@ -80,7 +88,7 @@ def build(c):
     limb, length, thick = (b.attribute(name) for name in ("tree_limb", "tree_length", "tree_thick"))
     whole = b.min(MOST_RINGS, b.max(1, b.floor(length / ring + .5)))
     # A limb is broken where the first of its rings is, which has a geometric distribution.
-    sound = b.math("LOGARITHM", b.max(b.seeded(0, 1, slot(BREAK), limb), 1e-7), math.e) / b.math("LOGARITHM", 1 - b.min(.99, value("Breaks") * ring), math.e)
+    sound = b.math("LOGARITHM", b.max(b.seeded(0, 1, slot(BREAK), limb), 1e-7), math.e) / b.math("LOGARITHM", 1 - b.max(1e-6, b.min(.99, value("Breaks") * ring)), math.e)
     begun = b.store(begun, "tree_rings", whole)
     begun = b.store(begun, "tree_kept", b.mix(trunk, b.min(whole, b.max(1, b.floor(sound))), whole))
     rings, kept = b.attribute("tree_rings"), b.attribute("tree_kept")
@@ -98,7 +106,7 @@ def build(c):
     # The trunk narrows fast above its foot and then slowly, a branch evenly from its first ring outside its parent.
     share = at / rings
     even = lambda ring: 1 - (1 - TIP) * ring / rings
-    points = b.store(points, "radius", thick * b.mix(value("Taper"), 1, b.mix(trunk, even(b.max(at, 1)), 1 - (1 - TRUNK_TIP) * share ** TRUNK_TAPER)))
+    points = b.store(points, "radius", b.max(THINNEST, thick * b.mix(value("Taper"), 1, b.mix(trunk, even(b.max(at, 1)), 1 - (1 - TRUNK_TIP) * share ** TRUNK_TAPER))))
     radius = b.attribute("radius")
     curves = b.add("GeometryNodePointsToCurves")
     b.feed(curves.inputs["Points"], points)
@@ -134,25 +142,26 @@ def build(c):
     # The next level's starts. The twigs of a fork begin anywhere within their distance.
     slot = lambda use: (level * (FORKS + 1)) * 16 + use
     gap = 1 / b.max(1e-3, b.mix(trunk, value("Twig Density"), value("Density")))
-    first = b.mix(b.attribute("tree_fork"), rings * ring * b.mix(trunk, FIRST, value("Base")), b.seeded(0, 1, slot(FIRST_AT)) * gap)
+    first = b.mix(b.attribute("tree_fork"), b.max(trunk * thick * CHILD * 2, rings * ring * b.mix(trunk, FIRST, value("Base"))), b.seeded(0, 1, slot(FIRST_AT)) * gap)
     count = b.math("CEIL", (b.min(kept, rings - trunk) * ring - first) / gap) * b.gt(b.mix(trunk, value("Twig Density"), value("Density")), 1e-3)
-    children, number, found, far = spread(c, b, limbs, roots, first, gap, count, ring, lambda each: b.seeded(-UNEVEN, UNEVEN, slot(STRAY), each) * gap)
-    # A limb is measured from its parent's bark. Its first ring is drawn back from there onto the parent's axis.
+    children, number, found, far = spread(c, b, limbs, roots, first, gap, count, MOST_LIMBS, ring, lambda each: b.seeded(-UNEVEN, UNEVEN, slot(STRAY), each) * gap)
+    # A limb is measured from its parent's bark. Its first ring is drawn back from there onto the parent's axis, or as
+    # far as it stays above the trunk's foot.
     here = b.attribute("tree_way", vector=True)
     angle, turn = b.math("RADIANS", value("Angle") + b.seeded(-ASKEW, ASKEW, slot(SKEW))), b.seeded(0, math.tau, slot(TURN), found) + number * GOLDEN
     bark = b.attribute("radius")
     children = b.set_position(children, b.position() + turned(b, here, math.pi / 2, turn) * bark)
-    sunk = b.min(bark / b.max(.3, b.sin(angle)), far / b.max(.1, b.cos(angle)))
+    sunk = b.min(bark / b.max(.3, b.sin(angle)), b.max(0, far - trunk * bark * CHILD * b.sin(angle)) / b.max(.1, b.cos(angle)))
     next_length = value("Branch Length") * b.math("POWER", value("Twig Length"), level)
     children = starts(b, children, turned(b, here, angle, turn), next_length, b.attribute("radius") * CHILD, sunk)
     levels.out("Starts", children)
 
     # Leaves: along the last level, turned like the twigs, on the bark.
     last, roots = levels.result["Last"], levels.result["Last Roots"]
-    ring = b.mix(b.gt(.5, value("Levels")), detail, trunk_ring)
+    ring = between(value("Levels"), b.gt(.5, value("Levels")))
     gap = 1 / b.max(1e-3, value("Foliage Density"))
     count = b.math("CEIL", (kept * ring - gap * .5) / gap) * b.gt(value("Foliage Density"), 1e-3)
-    leaves, number, found, far = spread(c, b, last, roots, gap * .5, gap, count, ring)
+    leaves, number, found, far = spread(c, b, last, roots, gap * .5, gap, count, MOST_LEAVES, ring)
     outward = turned(b, here, math.radians(50), b.seeded(0, math.tau, 1000 + LEAF_TURN, found) + number * GOLDEN)
     leaves = b.store(leaves, "surface_normal", outward, "FLOAT_VECTOR")
     leaves = b.store(leaves, "direction", here, "FLOAT_VECTOR")
@@ -210,13 +219,15 @@ def turned(b, way, angle, turn):
     return way * b.cos(angle) + (side * b.cos(turn) + other * b.sin(turn)) * b.sin(angle)
 
 
-def spread(c, b, limbs, roots, first, gap, count, ring, stray=lambda each: 0):
+def spread(c, b, limbs, roots, first, gap, count, most, ring, stray=lambda each: 0):
     """Points along every limb, `gap` apart from `first` on: them, their number on the limb, the limb and the metres
     along it. They take the limb's direction, and the radius of the ring before them."""
     roots = b.store(b.store(roots, "tree_limb", b.index(), "INT"), "tree_first", first)
     row = b.add("GeometryNodeDuplicateElements", domain="POINT")
     b.feed(row.inputs["Geometry"], roots)
-    b.feed(row.inputs["Amount"], b.max(0, count))
+    size = b.add("GeometryNodeAttributeDomainSize", component="POINTCLOUD")
+    b.feed(size.inputs["Geometry"], roots)
+    b.feed(row.inputs["Amount"], b.max(0, b.min(count, b.floor(most / b.max(1, c.F(b, size.outputs["Point Count"]))))))
     points = b.store(row.outputs["Geometry"], "tree_number", c.F(b, row.outputs["Duplicate Index"]))
     number, limb = b.attribute("tree_number"), b.attribute("tree_limb")
     far = b.max(0, b.attribute("tree_first") + number * gap + stray(b.index()))

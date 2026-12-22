@@ -452,6 +452,23 @@ The defaults are the mountain preset of the pinned [A.N.T. Landscape](#world-mes
 
 **Plateau** cuts the top off flat and gives a mesa-like relief, but no setting reaches the mesa or volcano preset. Mesa needs noise with cracks between cells, volcano a crater. The *Infinigen* landscape sources stay as they are.
 
+## Tree
+
+[Tree](../adapters/blender/geometry_nodes/trees.py) grows the bare wood of a tree from its **Seed**: a trunk that narrows fast above its foot, branches at even distances, each turned by the golden angle from the one before, and twigs on the branches. It takes no geometry and stands at the origin.
+
+- **Levels** counts the branching: 0 is a bare trunk, 1 adds branches, 2 twigs. **Base**, **Density**, **Branch Length** and **Angle** place the branches, **Twig Density** and **Twig Length** every level after them. A level has at most 20,000 limbs.
+- Every limb is a row of rings whose direction wanders a little at each ring (**Bend**) and turns upwards (**Upward Pull**), so it bends along itself. **Forks** and **Breaks** say how often a branch splits or is broken off.
+- **Mesh** is one closed tube per limb. A limb starts on its parent's axis, inside the parent. The tubes overlap there and share no vertices, so join them with a boolean or a remesh where one surface is needed. No limb widens outwards. The point attributes `radius` (metres) and `level` (0 for the trunk) travel in the GLB.
+- **Foliage** is a point cloud along the last level's limbs, **Foliage Density** points per metre. `surface_normal` is where a leaf points, 50° off the limb, `direction` where the limb goes and `radius` the limb's. Connect it to **Instance on Points** with Align to Normal and a leaf whose +Z is its tip.
+
+There are no materials, UVs, leaves or levels of detail.
+
+The oracle ([oracle parity](oracle-parity.md)) is the pinned [Modular Tree](#world-mesh-sources) as the **MTree** source runs it, without leaves. The group's laws were measured on its output, and no code of it is used. MTree grows whole steps of a third of a metre, one short of the length asked for: its Spread of 3 m gives branches of 2.67 m, which is Tree's Branch Length. Its trunk is a 48th longer than its Height.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/tree.test.ts` grows 12 trees of each at 8 m and 12 more at 12 m, on other seeds than the group was shaped with. [`tree-skeleton.ts`](../test/blender/recipes/tree-skeleton.ts) recovers trunk, branches and twigs from the triangles alone, the same way for MTree's one merged surface and for separate tubes. It compares height, crown, limbs and lengths by level, radii along the limbs, angles, bending, spacing, bark area by height and triangles per metre. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2), and so for how much the seeds vary. Where every oracle tree is the same, the limit is what slicing them at another distance changes. A bare pole, right angles, no taper, half the branches and straight limbs miss. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
+
+GAPS_HERE
+
 ## Application LODs
 
 For terrain with shared vertex attributes and multiple material groups,
