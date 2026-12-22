@@ -108,6 +108,57 @@ def refuse_misses(observed, size, group):
     return {**observed, "missed": round(missed, 4)}
 
 
+def bordered(unwrap, border):
+    """``unwrap`` with its islands pulled in from the edges of the maps by ``border``."""
+    def unwrap_inside(obj, *arguments):
+        unwrap(obj, *arguments)
+        layer = obj.data.uv_layers.active.data
+        uv = np.empty(len(layer) * 2, dtype=np.float32)
+        layer.foreach_get("uv", uv)
+        layer.foreach_set("uv", border + uv * (1 - 2 * border))
+    return unwrap_inside
+
+
+def tangent_normals(low, image, margin):
+    """The baked object-space normals of ``image`` again as a tangent-space map: ``low`` wears them and bakes onto itself."""
+    material = bpy.data.materials.new("tangent")
+    tree = material.node_tree
+    source, target = tree.nodes.new("ShaderNodeTexImage"), tree.nodes.new("ShaderNodeTexImage")
+    source.image, source.interpolation = image, "Closest"
+    split, turned, normal = (tree.nodes.new(kind) for kind in ("ShaderNodeSeparateColor", "ShaderNodeCombineColor", "ShaderNodeNormalMap"))
+    tree.links.new(source.outputs["Color"], split.inputs["Color"])
+    # The map is in glTF's frame (+Y up): Blender's Y is -Z there, and its Z is Y.
+    flip = tree.nodes.new("ShaderNodeMath")
+    flip.operation = "SUBTRACT"
+    flip.inputs[0].default_value = 1
+    tree.links.new(split.outputs["Blue"], flip.inputs[1])
+    for channel, value in (("Red", split.outputs["Red"]), ("Green", flip.outputs[0]), ("Blue", split.outputs["Green"])):
+        tree.links.new(value, turned.inputs[channel])
+    normal.space = "OBJECT"
+    tree.links.new(turned.outputs["Color"], normal.inputs["Color"])
+    tree.links.new(normal.outputs["Normal"], next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Normal"])
+    made = bpy.data.images.new("tangent", *image.size, alpha=False, float_buffer=False)
+    made.colorspace_settings.is_data = True
+    made.generated_color = (0.5, 0.5, 1, 1)
+    target.image = made
+    tree.nodes.active = target
+    worn = low.data.materials[0]
+    low.data.materials[0] = material
+    bpy.ops.object.select_all(action="DESELECT")
+    low.select_set(True)
+    bpy.context.view_layer.objects.active = low
+    bpy.context.scene.cycles.samples = 1
+    bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT", normal_r="POS_X", normal_g="POS_Y", normal_b="POS_Z",
+                        use_selected_to_active=False, use_clear=False, margin=margin, margin_type="EXTEND")
+    low.data.materials[0] = worn
+    for node in worn.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image == image:
+            node.image = made
+        if node.type == "NORMAL_MAP":
+            node.space = "TANGENT"
+    return made
+
+
 def bake(group, name, inputs, values, meshes):
     """``bake_level`` onto a fresh unwrap. It measures its own ray distance from the 95th percentile of the gap between
     the two meshes; with ``Reach`` the operation sets it. A sculpt's layers stand further proud of its reduced mesh than
@@ -119,11 +170,16 @@ def bake(group, name, inputs, values, meshes):
     bake_level = inputs.load_source("lodBake")["bake_level"]
     if "Reach" in values:
         bake_level.__globals__["reach"] = lambda low, highs: (values["Reach"], 2 * values["Reach"])
+    if values.get("Border"):
+        bake_level.__globals__["unwrap"] = bordered(bake_level.__globals__["unwrap"], values["Border"])
     low, images, observed = bake_level(
         [low], [meshes["Detailed"]], size, values["Samples"], values["Margin"], values["Occlusion"])
     material = low.data.materials[0]
     material.name = name
-    material["normalMapSpace"] = "object"
+    if values.get("Tangent Space"):
+        images["normal"] = tangent_normals(low, images["normal"], 2 * values["Margin"])
+    else:
+        material["normalMapSpace"] = "object"
     pack(images, name)
     return low, refuse_misses(observed, size, group)
 
@@ -149,7 +205,11 @@ def bake_rock_surface(inputs, values, meshes):
     check_mask(detailed, group)
     detailed.data.materials.clear()
     detailed.data.materials.append(inputs.load_source("outcrop")["sculpt_material"]("rock_source", inputs))
-    return bake(group, "rock", inputs, values, meshes)
+    result = bake(group, "rock", inputs, values, meshes)
+    paint = meshes["Mesh"].data.color_attributes.get(MASK)
+    if paint:  # it is in the maps now; left on the game mesh, viewers would tint the rock with it
+        meshes["Mesh"].data.color_attributes.remove(paint)
+    return result
 
 
 LEVELS = ("Level 1", "Level 2", "Level 3")

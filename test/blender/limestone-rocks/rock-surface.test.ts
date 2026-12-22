@@ -164,7 +164,7 @@ function parts(list: Triangle[]) {
 test("the operation paints and shades outcrop-1 as the kit's recipe does", { skip, timeout: TIMEOUT }, async () => {
   const [detailed, mesh] = await Promise.all([sculpt(), recipe()]);
   const bake = (values: Record<string, GeometryNodeValue>) => run("Bake Rock Surface", { Detailed: detailed.rock, Mesh: mesh }, { "Texture Size": 1024, ...values });
-  const [result, short] = await Promise.all([bake({}), bake({ Reach: 0.081 })]);
+  const [result, short, tangent] = await Promise.all([bake({}), bake({ Reach: 0.081 }), bake({ "Tangent Space": true, Border: 0.02 })]);
   const shipped = await read(mesh);
   await withLightingAttributes(shipped);
   const reference = await surface(shipped), candidate = await surface(await read(asInput(result)));
@@ -174,6 +174,12 @@ test("the operation paints and shades outcrop-1 as the kit's recipe does", { ski
   assert.ok(same.patches > 400, `${same.patches} patches compared`);
   assert.ok(same.colour < 0.02, `the colour of a patch differs by ${same.colour}`);
   assert.ok(same.normal > 0.95, `the shading normals' mean cosine is ${same.normal}`);
+  // The same surface as a tangent-space map with a border, which is how the kit takes it.
+  const document = await read(asInput(tangent)), border = await (async () => { await withLightingAttributes(document); return surface(document); })();
+  assert.equal(border.objectSpace, false);
+  const kit = compare(reference, border);
+  assert.ok(kit.colour < 0.02 && kit.normal > 0.95, `in tangent space: colour ${kit.colour}, normals ${kit.normal}`);
+  assert.ok(border.triangles.every(({ corners }) => corners.every(({ uv }) => uv.every((v) => v > 0.0199 && v < 0.9801))), "the border is empty");
   // The same measure tells apart one flat colour, the reduced mesh without its map, and a bake whose rays start 8 cm out,
   // beneath the layers that stand prouder.
   const flat = compare(reference, { ...candidate, colour: () => [0.4, 0.38, 0.33] });

@@ -354,7 +354,7 @@ Geometry Nodes make the geometry. Reducing it and baking its surface are operati
 | --- | --- | --- |
 | **Simplify Mesh** | Mesh [mesh]; Triangles (2000); Part Triangles (0) | **Mesh**: collapsed to the budget, within 3 %, keeping materials and attributes. Fails when separate parts cannot collapse that far. With Part Triangles, every loose part but the largest keeps that many. |
 | **Bake Maps** | Detailed [mesh]; Mesh [mesh]; Texture Size (1024, a power of two); Samples (4); Margin (4); Occlusion (true) | **Mesh**: the reduced mesh on fresh UVs with one material: an object-space normal map, base colour, and occlusion, roughness and metallic in one image. |
-| **Bake Rock Surface** | Detailed [mesh] with a `Mask` point colour; Mesh [mesh]; Texture Size (1024); Samples (4); Margin (4); Occlusion (false); Reach (0.5 m) | **Mesh**: as Bake Maps, with the rock kits' scanned surface. |
+| **Bake Rock Surface** | Detailed [mesh] with a `Mask` point colour; Mesh [mesh]; Texture Size (1024); Samples (4); Margin (4); Occlusion (false); Reach (0.5 m); Border (0); Tangent Space (false) | **Mesh**: as Bake Maps, with the rock kits' scanned surface. |
 | **Levels of Detail** | Mesh [mesh], baked or not; Level 1 (0.48), Level 2 (0.235), Level 3 (0.115), shares of its triangles; Part Triangles (4) | **Level 1**, **Level 2**, **Level 3**: decimated as the kits' levels are, but every loose part keeps Part Triangles, so small stones stay solid instead of flat shards. They keep the UVs, so all four share one set of maps. |
 | **Check Levels** | Mesh, Level 1, Level 2, Level 3 [mesh]; Triangles (2000); Mesh Ends (60 m), Level 1 Ends (180 m), Level 2 Ends (300 m) | **Levels**: the four side by side. Fails naming each level that breaks the [kit LOD policy](levels-of-detail.md#kit-lod-policy). |
 | **Collision Mesh** | Mesh [mesh], the sculpted rock; Lean X (0), Lean Y (0); Bury (0.4 m) | **Mesh**: a closed hull round the largest loose part, wound outward, without the stones and the soft foot. |
@@ -363,7 +363,7 @@ They run `simplify` of [`high_to_low.py`](../adapters/blender/high_to_low.py) an
 
 A GLB cannot hold the rock kits' material, which projects scans from three sides and blends them. **Bake Rock Surface** rebuilds it with `sculpt_material` of [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py) from the mesh's `Mask` (red gravel, green grass, blue moss, alpha cavities) and five catalogued CC0 scans, whose digests are part of the operation's. Fetch the scans with `git lfs pull`; a pointer file fails and names the path. A missing or blank `Mask` is refused.
 
-**Reach** is how far outside the reduced rock a ray starts. Bake Maps measures its own from the 95th percentile of the gap between the meshes. On limestone `outcrop-1` that is 8 cm, less than some layers stand proud, and the relief came out 15 % too weak. Raise Reach when layers or stones stand further out than half a metre.
+**Reach** is how far outside the reduced rock a ray starts. Bake Maps measures its own from the 95th percentile of the gap between the meshes. On limestone `outcrop-1` that is 8 cm, less than some layers stand proud, and the relief came out 15 % too weak. Raise Reach when layers or stones stand further out than half a metre. **Border** keeps a share of the maps empty along their edges, and **Tangent Space** writes an ordinary normal map: a kit that packs several pieces into one atlas needs both.
 
 Use **Part Triangles** for a rock with loose stones at its foot. One collapse over all parts takes the smallest stone of `outcrop-1` down to 2 triangles; at 16 each, all 20 stones survive the kit's budget of 2,000.
 
@@ -431,6 +431,14 @@ It is `bedded_arrays` of [`limestone_rocks.py`](../adapters/blender/limestone_ro
 | `ledge` | 5403 | 11.973 | 5.758 | 1.836 | 0 | 0.1 | 0.16 |
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/bedded-rock.test.ts` checks the three footprints for two seeds each, byte-equal repeats, the stones, the mask and both fixes, measured on the recipe's sculpt too.
+
+## Boulder
+
+[Boulder](../adapters/blender/geometry_nodes/boulders.py) makes one closed boulder from its **Seed**: shallow bowls that meet in broken ridges, with thin layers running round them. It always fits **Width**, **Depth** and **Height** and stands on the ground at its footprint's centre. **Detail** is the distance between points, at least a 500th of the longest side. **Bowls** at 0 leaves a rough ball, **Roughness** at 0 leaves smooth bowls.
+
+Its oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `boulder_rock_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with the pinned A.N.T. Landscape sources and without network. The older **Infinigen Boulder** source is not that generator: it reads the preset's parameters and calls A.N.T. Landscape itself. Infinigen's other five boulder presets (crystalline, abstract, flat stones, ridged, cauliflower) are different shapes that this group does not make. Materials are not included.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/boulder.test.ts` measures 12 boulders of the group and 36 of the oracle at the same three sizes: how the bulk lies in its box, the volume against the box and the convex hull, the roughness at four scales and the angles between nearby normals. Each limit is the distance that 99 % of random picks of 12 oracle boulders keep to its other 24. A sphere, a box and the group at Roughness 0 miss. Without the Infinigen environment this comparison is skipped, and only size, closed surface and repeatability are checked.
 
 ## Terrain
 

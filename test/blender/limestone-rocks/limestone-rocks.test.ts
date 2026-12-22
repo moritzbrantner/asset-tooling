@@ -7,7 +7,7 @@ import { assertMossSites, assertTrunk } from "../../attach-site-checks.ts";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import type { Document } from "@gltf-transform/core";
+import { NodeIO, type Document } from "@gltf-transform/core";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { checkLodChain } from "../../../src/kit-lod-policy.js";
@@ -15,6 +15,7 @@ import {
   LIMESTONE_DESCRIPTOR_ATTACHMENT, LIMESTONE_KIT, LIMESTONE_LOD_CHAIN, LIMESTONE_LOD_DISTANCES, LIMESTONE_MATERIAL, LIMESTONE_PARTS, LIMESTONE_RELEASE, LIMESTONE_SCANS, buildLimestoneRocks,
   createLimestoneSpec, limestoneKey,
 } from "../../../scripts/build-limestone-rocks.ts";
+import { LIMESTONE_OUTCROPS } from "../../../src/limestone-outcrops.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { SURFACE_MASK_ATTRIBUTE, takeRockSurface } from "../../../scripts/baked-rock-kit.ts";
 
@@ -46,10 +47,18 @@ const SHIPPED_FOOTPRINTS: Record<string, [number, number, number]> = {
   "block-2": [3.126, 2.926, 1.453], "block-3": [2.572, 2.18, 0.963], "scree-1": [7.116, 4.612, 0.267], "scree-2": [4.271, 2.906, 0.195],
 };
 /**
- * The pieces still sculpted (#1139: scanned slabs stacked in courses read as heaps of plates), with the triangles per level
- * the kit shipped before the scans: their recipe is the one it was.
+ * The pieces still sculpted (#1139: scanned slabs stacked in courses read as heaps of plates), with the triangles per level.
+ * Until the graph steps made them (#1239) they had 2000/960/466/212, 1800/863/423/192 and 1798/863/420/191.
  */
-const SCULPTED: Record<string, number[]> = { "outcrop-1": [2000, 960, 466, 212], "outcrop-2": [1800, 863, 423, 192], ledge: [1798, 863, 420, 191] };
+const SCULPTED: Record<string, number[]> = { "outcrop-1": [1999, 958, 468, 229], "outcrop-2": [1799, 862, 422, 205], ledge: [1799, 862, 421, 205] };
+
+/** Every corner's position in triangle order: the shape, whatever happened to the maps and UVs. */
+function corners(document: Document): number[] {
+  return document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives()).flatMap((primitive) => {
+    const position = primitive.getAttribute("POSITION")!;
+    return Array.from(primitive.getIndices()!.getArray()!).flatMap((index) => position.getElement(index, []) as number[]);
+  });
+}
 
 test("the limestone spec runs the packaged recipe for exactly one piece, with its scans", () => {
   const inputSha256 = Object.fromEntries(Object.keys(LIMESTONE_KIT.sources).map((name, index) => [name, index.toString(16).padStart(64, "0")]));
@@ -99,8 +108,23 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     for (const part of LIMESTONE_PARTS) for (const mesh of built.documents[part].getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
       assert.ok(primitive.getAttribute("COLOR_0") && primitive.getAttribute("TANGENT"), `${part} has vertex colours and tangents`);
     }
+    // Every level of every piece wears the same material: Worldgen draws the whole kit with the first piece's.
+    const materials = new Set<string>();
+    for (const file of await readdir(path.join(built.bundleDir, "scenes"), { recursive: true })) {
+      if (file.endsWith(".gltf")) for (const material of JSON.parse(await readFile(path.join(built.bundleDir, "scenes", file), "utf8")).materials) materials.add(JSON.stringify(material));
+    }
+    assert.equal(materials.size, 1, [...materials].join("\n"));
     // The blocks and the scree are built from the scans (#1139) and name the scan members they took; every piece keeps the
     // footprint it shipped with, and every catalogued scan serves a piece.
+    // The sculpted pieces are what their steps made (#1239), which a Studio graph with the same settings gives byte for byte.
+    const steps = (built.lineage as { steps: Record<string, Record<string, { group: string; cacheKey: string }>> }).steps;
+    assert.deepEqual(Object.keys(steps).sort(), Object.keys(SCULPTED).sort());
+    const baked = Object.fromEntries(await Promise.all(Object.keys(SCULPTED).map(async (part) => [part, corners(await new NodeIO().read(path.join(outDir, "pieces", `${part}.steps`, "bake", "mesh.glb")))])));
+    for (const part of LIMESTONE_OUTCROPS) {
+      assert.deepEqual(Object.values(steps[part]!).map((step) => step.group), ["Bedded Rock", "Simplify Mesh", "Bake Rock Surface", "Levels of Detail", "Check Levels", "Collision Mesh"]);
+      assert.deepEqual(corners(built.documents[part]), baked[part], `${part} is its baked step`);
+    }
+    assert.notDeepEqual(corners(built.documents["outcrop-1"]), baked["outcrop-2"]);
     const lineage = built.lineage as { scans: Record<string, { scan: string; member: string }[]>; sources: Record<string, { license: string }> };
     for (const part of LIMESTONE_PARTS) assert.equal(lineage.scans[part]!.length > 0, !(part in SCULPTED), `${part} is ${part in SCULPTED ? "sculpted" : "built from scans"}`);
     assert.deepEqual([...new Set(Object.values(lineage.scans).flat().map((member) => member.scan))].sort(), Object.keys(LIMESTONE_SCANS).sort());
@@ -118,7 +142,7 @@ test("the recipe builds a verified kit on one atlas within its limits", {
       const [lod0, lod1, lod2] = entry.lods.levels;
       assert.ok(lod1.triangles * 2 <= lod0.triangles && lod2.triangles * 2 <= lod1.triangles, `${entry.role}: LODs ${lod0.triangles} ${lod1.triangles} ${lod2.triangles} at least halve`);
       assert.deepEqual(entry.lods.levels.map((level: any) => level.referenceMaxDistance), [...LIMESTONE_LOD_DISTANCES, null]);
-      if (SCULPTED[entry.role]) assert.deepEqual(entry.lodChain.levels.map((level: any) => level.triangles), SCULPTED[entry.role], `${entry.role} is the sculpt it was`);
+      if (SCULPTED[entry.role]) assert.deepEqual(entry.lodChain.levels.map((level: any) => level.triangles), SCULPTED[entry.role], `${entry.role} is the sculpt of its steps`);
       // The outcrops and the ledge within the art direction's rock budget (#1000), with the policy's measured chain (#960).
       if ((LIMESTONE_LOD_CHAIN.parts as readonly string[]).includes(entry.role)) {
         assert.ok(lod0.triangles <= 2000, `${entry.role}: ${lod0.triangles} LOD0 triangles`);
