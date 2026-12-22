@@ -312,6 +312,8 @@ Point clouds and curves carry their attributes, but not their materials.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/limestone-rocks/rock-surface.test.ts` runs the limestone kit's own recipe for `outcrop-1` and bakes the same sculpt with Bake Rock Surface onto the recipe's reduced mesh. It reads both at the same 6,000 points: the colour of a half-metre patch must differ by less than 0.02 and the shading normals' mean cosine exceed 0.95. A flat colour, the mesh without its map and a reach of 8 cm fail that measure. It also checks the stones and the refused masks.
 
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/rock-levels.test.ts` runs a Bedded Rock through its levels, their check and its hull. A level cut in half, a level that saves nothing and a mesh over its budget are refused by name.
+
 ## Mesh operations
 
 Geometry Nodes make the geometry. Reducing it and baking its surface are operations ([Decision 5.1.i1123](decisions/atlas.md)). `listGeometryOperations` lists them beside the groups, in the family `mesh_operations`, and `runGeometryNodeGroup` runs them with the same request, interchange, cache and receipts. A caller chains group → simplify → bake without telling them apart.
@@ -321,6 +323,9 @@ Geometry Nodes make the geometry. Reducing it and baking its surface are operati
 | **Simplify Mesh** | Mesh [mesh]; Triangles (2000); Part Triangles (0) | **Mesh**: collapsed to the budget, within 3 %, keeping materials and attributes. Fails when separate parts cannot collapse that far. With Part Triangles, every loose part but the largest keeps that many. |
 | **Bake Maps** | Detailed [mesh]; Mesh [mesh]; Texture Size (1024, a power of two); Samples (4); Margin (4); Occlusion (true) | **Mesh**: the reduced mesh on fresh UVs with one material: an object-space normal map, base colour, and occlusion, roughness and metallic in one image. |
 | **Bake Rock Surface** | Detailed [mesh] with a `Mask` point colour; Mesh [mesh]; Texture Size (1024); Samples (4); Margin (4); Occlusion (false); Reach (0.5 m) | **Mesh**: as Bake Maps, with the rock kits' scanned surface. |
+| **Levels of Detail** | Mesh [mesh], baked or not; Level 1 (0.48), Level 2 (0.235), Level 3 (0.115), shares of its triangles | **Level 1**, **Level 2**, **Level 3**: decimated as the kits' levels are. They keep the UVs, so all four share one set of maps. |
+| **Check Levels** | Mesh, Level 1, Level 2, Level 3 [mesh]; Triangles (2000); Mesh Ends (60 m), Level 1 Ends (180 m), Level 2 Ends (300 m) | **Levels**: the four side by side. Fails naming each level that breaks the [kit LOD policy](levels-of-detail.md#kit-lod-policy). |
+| **Collision Mesh** | Mesh [mesh], the sculpted rock; Lean X (0), Lean Y (0); Bury (0.4 m) | **Mesh**: a closed hull round the largest loose part, wound outward, without the stones and the soft foot. |
 
 They run `simplify` of [`high_to_low.py`](../adapters/blender/high_to_low.py) and `bake_level` of [`lod_bake.py`](../adapters/blender/lod_bake.py), the functions the [high-to-low module](high-to-low.md#the-module) runs for kits. An operation's digest covers its interface, the script and only the modules it loads, so an edit to the bake leaves cached simplifications valid.
 
@@ -329,6 +334,8 @@ A GLB cannot hold the rock kits' material, which projects scans from three sides
 **Reach** is how far outside the reduced rock a ray starts. Bake Maps measures its own from the 95th percentile of the gap between the meshes. On limestone `outcrop-1` that is 8 cm, less than some layers stand proud, and the relief came out 15 % too weak. Raise Reach when layers or stones stand further out than half a metre.
 
 Use **Part Triangles** for a rock with loose stones at its foot. One collapse over all parts takes the smallest stone of `outcrop-1` down to 2 triangles; at 16 each, all 20 stones survive the kit's budget of 2,000.
+
+**Check Levels** measures every level's outline against the mesh at the pixel size where it takes over, with [`lod_silhouette.py`](../adapters/blender/lod_silhouette.py). The verdict is `checkLodChain` of [`src/kit-lod-policy.ts`](../src/kit-lod-policy.ts), the same check the kits pass, and the policy is part of the operation's digest. **Collision Mesh** needs the whole sculpt: give it the rock before Simplify Mesh, with the rock's own Lean X and Lean Y.
 
 Bake last. An object-space map holds directions in the baked mesh's own frame, so a group that turns or instances the mesh would light it wrongly. A native group refuses such an input, and `studio-lods.ts` refuses to build levels from it. Every geometry input of an operation must be connected. Bake Maps fails when more than 10 % of the surface finds no detailed mesh behind it, which means the two inputs are not the same shape in the same place.
 

@@ -11,7 +11,7 @@
 // warm Blender when the process installed one (installWarmBlender). The request's own identity (library digest, group,
 // values, input geometry digests, Blender version, runner and interchange digests) is the cache key the receipt names.
 import { worldInputs, worldSources } from "./world-sources.js";
-import { meshOperations, meshOperationScans } from "./mesh-operations.js";
+import { CHECK_LEVELS, levelsCheck, meshOperations, meshOperationScans } from "./mesh-operations.js";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -23,7 +23,7 @@ import { canonicalJson, stablePrettyJson } from "./canonical.js";
 import { sha256Bytes } from "./hash.js";
 
 type GeneratedAsset = {
-  receipt: { environment: { components: Array<Record<string, unknown>> }; spec: { sha256: string }; output: { sha256: string } };
+  receipt: { observations?: unknown; environment: { components: Array<Record<string, unknown>> }; spec: { sha256: string }; output: { sha256: string } };
   receiptPath: string;
   cache: { status: "hit" | "miss"; key: string; outputSha256: string };
 };
@@ -911,6 +911,7 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
       : libraryJob(sources, [group.family]);
   const identityGeometry: GeometryNodesIdentity["geometry"] = {};
   const geometryArguments: Record<string, { glb: string; sidecar: string | null }> = {};
+  const glbs: Record<string, Uint8Array> = {};
   for (const [index, socket] of geometrySockets.entries()) {
     const given = parsed.geometry?.[socket];
     if (given === undefined || given === null) {
@@ -924,7 +925,7 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
       geometryInputContent(read.glb, read.parsed, `geometry '${socket}': ${given.glb}`));
     if (native) checkNoObjectSpaceNormals(group.name, socket, read.glb);
     identityGeometry[socket] = { glb: read.glbPrint, sidecar: read.sidecarPrint };
-    files[`geometry/${index}.glb`] = read.glb;
+    files[`geometry/${index}.glb`] = glbs[socket] = read.glb;
     inputs[`geometry.${index}.glb`] = { path: `geometry/${index}.glb`, sha256: read.glbPrint.sha256 };
     geometryArguments[socket] = { glb: `geometry.${index}.glb`, sidecar: null };
     if (read.sidecar && read.sidecarPrint) {
@@ -940,19 +941,21 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
     group: group.name, values, geometry: identityGeometry, blenderVersion,
   });
   const cacheKey = geometryNodesCacheKey(identity);
+  const check = operation?.name === CHECK_LEVELS ? await levelsCheck(values, glbs) : undefined;
 
   const replayCache = options.replay ? await mkdtemp(path.join(os.tmpdir(), "geometry-nodes-replay-")) : undefined;
   let run;
   try {
     run = await runRecipe({
       assetId: "geometry-nodes.run", blenderVersion, cache: replayCache ?? cacheDirectory(options), output: "bundle.json", files, inputs,
-      arguments: { schemaVersion: 1, mode: "run", cacheKey, families: [group.family], group: group.name, values, geometry: geometryArguments },
+      arguments: { schemaVersion: 1, mode: "run", cacheKey, families: [group.family], group: group.name, values, geometry: geometryArguments, ...(check ? { check: check.arguments } : {}) },
     });
   } catch (error) {
     throw blenderError(error, `running '${group.name}'`);
   } finally {
     if (replayCache) await rm(replayCache, { recursive: true, force: true });
   }
+  check?.verify((run.generated.receipt.observations as { script: { observations: Parameters<typeof check.verify>[0] } }).script.observations);
   const outputs = parseBundle(JSON.parse(new TextDecoder().decode(run.bytes)), group);
 
   const out = options.outputDirectory;
