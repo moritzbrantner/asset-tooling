@@ -36,7 +36,7 @@ The descriptor's `split` states the rule. Each piece carries these fields:
 | Field | Meaning |
 | --- | --- |
 | `facade.finish`, `facade.role` | `plaster`, `half-timber` or `stone`; `wall`, `window`, `door`, `corner` or `plinth` |
-| `facade.length` | the nominal length along +X: a 1 m wall, 1.6 m window and door bays, the corner's face (0.3 m plaster, 0.8 m half-timber, 0.42 m stone) |
+| `facade.length` | the nominal length along +X: a 1 m wall, 1.6 m window and door bays, the corner's face (0.6 m plaster, 0.8 m half-timber, 0.42 m stone) |
 | `facade.stretch` | `axis: "x"`, `min`, `max` and `mode`. Walls and the plinth `scale` 0.75–1.5. Windows (1.3–2.4 m) and doors (1.35–2.4 m) stretch by `piers` and keep `rigid` (an x range) at its size. Corners don't stretch (`null`) |
 | `facade.opening` | windows and doors: the opening's x and y ranges |
 | `facade.floor`, `facade.floorStretch` | the floor height the piece is built for, and the vertical scale range |
@@ -68,7 +68,7 @@ Triangles per level, LOD0 to the last (measured 2026-12-22). Every piece passes 
 | `plaster.wall` | 12 | 24,254 | 256 px, 1.1 cm a texel (2.7 m²) |
 | `plaster.window` | 184 → 92 → 46 | 34,906 | 256 px, 1.2 cm a texel (6.9 m²) |
 | `plaster.door` | 162 → 80 → 16 (coarse) | 254,314 | 256 px, 1.4 cm a texel (7.8 m²) |
-| `plaster.corner` | 12 | 14,480 | 128 px, 2.1 cm a texel (1.6 m²) |
+| `plaster.corner` | 12 | 28,960 | 256 px, 1.1 cm a texel (3.2 m²) |
 | `half-timber.wall` | 42 | 95,978 | 256 px, 1.2 cm a texel (6.4 m²) |
 | `half-timber.window` | 226 → 113 → 56 | 159,582 | 512 px, 0.8 cm a texel (13.0 m²) |
 | `half-timber.door` | 198 → 99 → 46 (coarse) | 347,974 | 512 px, 0.9 cm a texel (13.6 m²) |

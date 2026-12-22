@@ -22,9 +22,9 @@ const near = (a: number, b: number, tolerance = 1e-3) => Math.abs(a - b) <= tole
 const FLOOR = 2.7;
 
 test("the split rule fills worldgen's frontages with wall bays between corners", () => {
-  // worldgen's plots are 12 to 18 m wide; a building's sides run from about 4 m. Between two corners (0.3 to 0.8 m) wall
+  // worldgen's plots are 12 to 18 m wide; a building's sides run from about 4 m. Between two corners (0.42 to 0.8 m) wall
   // bays of 1 m stretching 0.75 to 1.5 fill any run of at least 0.75 m.
-  for (const corner of [0.3, 0.42, 0.8]) {
+  for (const corner of [0.42, 0.6, 0.8]) {
     for (let edge = 4; edge <= 24; edge += 0.05) {
       const fit = fitRunEdge({ length: 1, stretch: { min: 0.75, max: 1.5 } }, edge - 2 * corner)!;
       assert.ok(fit && fit.stretch >= 0.75 - 1e-9 && fit.stretch <= 1.5 + 1e-9, `${edge.toFixed(2)} m edge: ${JSON.stringify(fit)}`);
