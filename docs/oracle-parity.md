@@ -1,0 +1,13 @@
+# Oracle parity
+
+How a node of ours takes over from an external tool. The tool is the **oracle**: a pinned reference that is measured against, never a silent fallback.
+
+1. **Pin the tool.** Version and hash, its licence in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), fetched before the run. A missing tool is an error or a skipped test, not a pass.
+2. **Run the real tool.** Not a copy, a stored picture of its output, or our own adapter's idea of it.
+3. **Give both the same inputs,** over several seeds and sizes. Seeds don't match between tools, so compare what the shapes have in common (spread of heights, slopes, roughness, proportions, triangle use) and not point by point. Where the result is meant to be identical, compare bytes.
+4. **Set each limit from the oracle itself.** Measure how much its own output varies between seeds. Our node has to stay within that spread.
+5. **Prove the measurement.** A deliberately wrong shape, such as a flat plane or a sphere, must miss the limits.
+6. **List what is missing** as known gaps with an issue each. [`parityProblems`](../test/oracle-parity.ts) judges the numbers: a gap may only shrink, and has to be removed once it is met.
+7. **Switch last.** The tool's node stays until ours meets every limit without gaps, a side-by-side picture was looked at, and the graphs that use it were changed over. The tool then stays as the test's oracle.
+
+**Licences.** Don't copy or translate a tool's code into a node when its licence doesn't allow ours. A.N.T. Landscape is GPL: run it as the reference, and write the node from the published method and the measurements.
