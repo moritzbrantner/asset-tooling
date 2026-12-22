@@ -9,6 +9,7 @@ import { NodeIO } from "@gltf-transform/core";
 import type { GeometryNodesRunResult } from "../src/geometry-nodes.ts";
 import { LIMESTONE_OUTCROPS, OUTCROP_BURY, runLimestoneOutcrop, type LimestoneOutcrop } from "../src/limestone-outcrops.ts";
 import { GREYHAVEN_MOSS } from "../src/surface-detail.ts";
+import { GENERATION_CACHE_DIRECTORY_ENV } from "./generation-cache.ts";
 import { bakedRockKey, buildBakedRockKit, createBakedRockSpec, ROCK_MOSS_MASK, ROCK_SCAN_RECIPE, runBakedRockKitCli, scanSources, type BakedRockKit, type RockSurface } from "./baked-rock-kit.ts";
 
 /**
@@ -65,7 +66,9 @@ export const LIMESTONE_KIT: BakedRockKit<LimestonePart> = {
   surface: { recipe: "adapters/blender/limestone_rock_surface.py", release: "limestone-rocks-layered", tarName: "limestone-rocks-layered.kit.tar", material: "limestone-rock-layered" },
   steps: {
     parts: LIMESTONE_OUTCROPS,
-    build: async (part, { directory, cacheDirectory, log }) => {
+    build: async (part, { directory, cacheDirectory: own, log }) => {
+      // GitHub keeps only the shared cache between builds, not the build folder (#1261).
+      const cacheDirectory = process.env[GENERATION_CACHE_DIRECTORY_ENV] || own;
       const made = await runLimestoneOutcrop(part as LimestoneOutcrop, { directory, cacheDirectory, log, levels: LIMESTONE_LOD_CHAIN.ratios, distances: LIMESTONE_LOD_CHAIN.distances });
       const read = async (run: GeometryNodesRunResult, socket = "Mesh") => new Uint8Array(await readFile(run.outputs[socket]!.glb.path));
       return {
