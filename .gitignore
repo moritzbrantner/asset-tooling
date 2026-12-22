@@ -2,7 +2,7 @@
 .artifacts/
 build/
 dist/
-node_modules/
+node_modules
 .DS_Store
 weekend-3d.local.json
 weekend-3d.local.*.json
