@@ -55,6 +55,16 @@ def loose_parts(obj):
     return sorted(bpy.context.selected_objects, key=lambda part: (-triangle_count(part), part.name))
 
 
+def joined(body, parts):
+    bpy.ops.object.select_all(action="DESELECT")
+    for part in (body, *parts):
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    if parts:
+        bpy.ops.object.join()
+    return body
+
+
 def simplify_parts(module, obj, budget, each):
     """Collapse every loose part but the largest to ``each`` triangles, and the largest to what is left of ``budget``. One
     collapse over all of them takes small stones down to a few faces first, since their edges are the shortest."""
@@ -66,12 +76,7 @@ def simplify_parts(module, obj, budget, each):
     if left < 16:
         raise ValueError(f"Simplify Mesh: {len(parts)} loose parts at {each} triangles leave the largest {left} of the budget of {budget}")
     module["simplify"](body, left)
-    bpy.ops.object.select_all(action="DESELECT")
-    for part in (body, *parts):
-        part.select_set(True)
-    bpy.context.view_layer.objects.active = body
-    bpy.ops.object.join()
-    return body, {"triangles": triangle_count(body), "budget": budget, "source": source, "parts": len(parts) + 1}
+    return joined(body, parts), {"triangles": triangle_count(body), "budget": budget, "source": source, "parts": len(parts) + 1}
 
 
 def simplify(inputs, values, meshes):
@@ -151,6 +156,25 @@ LEVELS = ("Level 1", "Level 2", "Level 3")
 COLLISION_RISE, COLLISION_RISE_MAX, COLLISION_FOOT_MIN = 0.18, 0.5, 0.2  # limestone_rocks.py's foot of a low rock
 
 
+def reduced(module, obj, ratio, least):
+    """``obj`` at ``ratio`` of its triangles. One collapse over all parts takes small closed ones down to two triangles,
+    a flat shard that no longer counts in the outline; ``least`` keeps every one of them solid at the largest's expense."""
+    if not least:
+        module["weld"](obj)
+        module["decimate"](obj, ratio)
+        return obj
+    budget = int(triangle_count(obj) * ratio)
+    body, *parts = loose_parts(obj)
+    for part in parts:
+        count = triangle_count(part)
+        module["decimate"](part, min(1, (max(least, round(count * ratio)) + 0.5) / count))
+    left = budget - sum(triangle_count(part) for part in parts)
+    if left < 16:
+        raise ValueError(f"Levels of Detail: {len(parts)} loose parts at {least} triangles leave the largest {left} of {budget}; lower Part Triangles")
+    module["decimate"](body, min(1, left / triangle_count(body)))
+    return joined(body, parts)
+
+
 def levels_of_detail(inputs, values, meshes):
     module, lod0 = inputs.load_source("natureLod"), meshes["Mesh"]
     made = {}
@@ -158,9 +182,7 @@ def levels_of_detail(inputs, values, meshes):
         level = lod0.copy()
         level.data = lod0.data.copy()
         bpy.context.scene.collection.objects.link(level)
-        module["weld"](level)
-        module["decimate"](level, values[name])
-        made[name] = level
+        made[name] = reduced(module, level, values[name], values["Part Triangles"])
     return made, {"triangles": {name: triangle_count(obj) for name, obj in {"Mesh": lod0, **made}.items()}}
 
 

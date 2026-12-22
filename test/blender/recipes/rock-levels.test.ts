@@ -74,6 +74,17 @@ async function block(): Promise<GeometryInput> {
   return { glb };
 }
 
+test("Part Triangles keeps the far stones solid: without it the kit policy refuses the coarsest level", { skip, timeout: TIMEOUT }, async () => {
+  // The kit's own grid of 3 cm, on which this rock's outline loses its stones.
+  const fine = await run("Bedded Rock", { ...ROCK, Detail: 0.03 }), low = output(await run("Simplify Mesh", { Triangles: 2000, "Part Triangles": 16 }, { Mesh: output(fine) }));
+  const check = async (each: number) => {
+    const made = await run("Levels of Detail", { "Part Triangles": each }, { Mesh: low });
+    return run("Check Levels", {}, { Mesh: low, ...Object.fromEntries(LEVELS.map((name) => [name, output(made, name)])) });
+  };
+  await check(4);
+  await assert.rejects(check(0), /Check Levels: lod3: silhouette/);
+});
+
 test("a damaged level, a level that saves nothing and a heavy mesh are refused by name", { skip, timeout: TIMEOUT }, async () => {
   const good = await inputs();
   const half = await run("Boolean Cut", {}, { Mesh: good["Level 2"]!, Cutter: await block() });

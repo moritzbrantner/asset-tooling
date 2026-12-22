@@ -87,6 +87,7 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
     inputs: [
       mesh("Mesh", "The finished game mesh, baked or not."),
       ...LEVELS.map((name, index) => decimal(name, [0.48, 0.235, 0.115][index]!, 0.01, 1, `The share of the mesh's triangles level ${index + 1} keeps.`)),
+      integer("Part Triangles", 4, 0, 1000, "The fewest triangles each loose part but the largest keeps, which takes the rest. 4 keep a stone solid. 0 collapses all parts alike."),
     ],
     outputs: LEVELS.map((name, index) => mesh(name, `The mesh for ${["the middle distance", "far away", "the horizon"][index]}.`)),
     modules: ["natureLod"],
