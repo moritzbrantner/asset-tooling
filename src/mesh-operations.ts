@@ -77,6 +77,8 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       mesh("Mesh", "The reduced rock that takes the maps, in the same place."),
       ...bakeSettings(4, 4, false, " The Mask's alpha already darkens cavities."),
       decimal("Reach", 0.5, 0.01, 5, "Metres a ray starts outside the reduced rock, and the depth it may travel below it. More than any layer or stone stands proud."),
+      decimal("Border", 0, 0, 0.2, "The share of the maps kept empty along every edge, so a kit can place them side by side in an atlas."),
+      toggle("Tangent Space", false, "Write the normal map in tangent space, for renderers and kits that take no object-space map."),
     ],
     outputs: [mesh("Mesh", "The reduced rock with its baked maps.")],
     modules: ["lodBake", "outcrop"], scans: ROCK_SURFACE_SCANS,

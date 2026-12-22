@@ -129,6 +129,13 @@ export function triangles(document: Document) {
 /** A kit part: the asset that enters the bundle, its document and the recipe's observations. */
 export type KitPart = { asset: AssetRef; document: Document; observations: Json };
 
+/** A GLB made outside a recipe run, stored and imported as a kit part. */
+export async function importKitPart(root: string, glb: Uint8Array, allowedValidatorWarnings: string[] = []): Promise<Omit<KitPart, "observations">> {
+  const { asset: source } = await storeAssetObject(root, { bytes: glb, kind: "mesh", mediaType: "model/gltf-binary" });
+  const asset = single(await executeGltfProductionImportOperation(root, { inputs: { source }, parameters: { policy: { allowedValidatorWarnings } } }));
+  return { asset, document: await new NodeIO().readBinary(new Uint8Array(await resolveAssetObject(root, asset))) };
+}
+
 /**
  * Run one part's recipe and import its GLB through scene.import.gltf@2. `use: "imported"` (the default) bundles
  * the imported asset; `use: "source"` bundles the recipe's GLB as written, with the import only as validation.
