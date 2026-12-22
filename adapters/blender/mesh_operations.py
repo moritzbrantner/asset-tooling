@@ -4,8 +4,11 @@ One run reads its input meshes with geometry_nodes_interchange.py (the declared 
 operation in this Blender session and writes the result through the same interchange, as the bundle geometry_nodes.py
 writes. src/mesh-operations.ts lists the operations with their sockets and names the modules each one loads:
 
-* **Simplify Mesh**: ``simplify`` of high_to_low.py (``highToLow``);
-* **Bake Maps**: ``bake_level`` of lod_bake.py (``lodBake``), whose normal map is in object space and is marked so.
+* **Simplify Mesh**: ``simplify`` of high_to_low.py (``highToLow``), over the whole mesh or, with ``Part Triangles``,
+  part by part, so small loose parts survive a deep cut;
+* **Bake Maps**: ``bake_level`` of lod_bake.py (``lodBake``), whose normal map is in object space and is marked so;
+* **Bake Rock Surface**: the same bake from ``sculpt_material`` of cliff_outcrop.py (``outcrop``), which paints the
+  detailed mesh from its ``Mask`` colour and five scans (the declared inputs that material names).
 
 Arguments: ``{schemaVersion: 1, group, values, geometry, ...}`` as src/geometry-nodes.ts writes them for every step.
 """
@@ -13,9 +16,14 @@ import base64
 import json
 from pathlib import Path
 
+import bmesh
 import bpy
+import numpy as np
 
 BUNDLE_SCHEMA = "geometry-nodes-run-bundle-v1"
+PART_WELD = 1e-4  # metres: a sculpt's polar grid closes its crown in a ring of points this close together
+MASK = "Mask"
+MASK_RANGE = 0.02  # a Mask whose every channel varies less than this paints one flat surface
 MAX_MISSED = 0.1  # the share of a bake's texels whose ray may miss the detailed mesh before the bake is refused
 
 
@@ -24,10 +32,49 @@ def triangle_count(obj):
     return len(obj.data.loop_triangles)
 
 
+def loose_parts(obj):
+    """``obj`` split into its connected parts, largest first."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=PART_WELD)
+    bm.to_mesh(obj.data)
+    bm.free()
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.separate(type="LOOSE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return sorted(bpy.context.selected_objects, key=lambda part: (-triangle_count(part), part.name))
+
+
+def simplify_parts(module, obj, budget, each):
+    """Collapse every loose part but the largest to ``each`` triangles, and the largest to what is left of ``budget``. One
+    collapse over all of them takes small stones down to a few faces first, since their edges are the shortest."""
+    source = triangle_count(obj)
+    body, *parts = loose_parts(obj)
+    for part in parts:
+        module["simplify"](part, max(16, each))
+    left = budget - sum(triangle_count(part) for part in parts)
+    if left < 16:
+        raise ValueError(f"Simplify Mesh: {len(parts)} loose parts at {each} triangles leave the largest {left} of the budget of {budget}")
+    module["simplify"](body, left)
+    bpy.ops.object.select_all(action="DESELECT")
+    for part in (body, *parts):
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    return body, {"triangles": triangle_count(body), "budget": budget, "source": source, "parts": len(parts) + 1}
+
+
 def simplify(inputs, values, meshes):
     module = inputs.load_source("highToLow")
     obj, budget = meshes["Mesh"], values["Triangles"]
-    observed = module["simplify"](obj, budget)
+    if values["Part Triangles"]:
+        obj, observed = simplify_parts(module, obj, budget, values["Part Triangles"])
+    else:
+        observed = module["simplify"](obj, budget)
     if observed["triangles"] > budget * (1 + module["SIMPLIFY_TOLERANCE"]):
         raise ValueError(f"Simplify Mesh: the mesh stops at {observed['triangles']} triangles, above the budget of {budget}; its separate parts cannot collapse further")
     return obj, observed
@@ -50,21 +97,51 @@ def refuse_misses(observed, size, group):
     return {**observed, "missed": round(missed, 4)}
 
 
-def bake_maps(inputs, values, meshes):
+def bake(group, name, inputs, values, meshes):
+    """``bake_level`` onto a fresh unwrap. It measures its own ray distance from the 95th percentile of the gap between
+    the two meshes; with ``Reach`` the operation sets it. A sculpt's layers stand further proud of its reduced mesh than
+    that percentile, and a ray that starts beneath one shades the rock too smooth."""
     size, low = values["Texture Size"], meshes["Mesh"]
     if size & (size - 1):
-        raise ValueError(f"Bake Maps: Texture Size must be a power of two, not {size}")
+        raise ValueError(f"{group}: Texture Size must be a power of two, not {size}")
     low.data.materials.clear()
-    low, images, observed = inputs.load_source("lodBake")["bake_level"](
+    bake_level = inputs.load_source("lodBake")["bake_level"]
+    if "Reach" in values:
+        bake_level.__globals__["reach"] = lambda low, highs: (values["Reach"], 2 * values["Reach"])
+    low, images, observed = bake_level(
         [low], [meshes["Detailed"]], size, values["Samples"], values["Margin"], values["Occlusion"])
     material = low.data.materials[0]
-    material.name = "baked"
+    material.name = name
     material["normalMapSpace"] = "object"
-    pack(images, "baked")
-    return low, refuse_misses(observed, size, "Bake Maps")
+    pack(images, name)
+    return low, refuse_misses(observed, size, group)
 
 
-OPERATIONS = {"Simplify Mesh": simplify, "Bake Maps": bake_maps}
+def bake_maps(inputs, values, meshes):
+    return bake("Bake Maps", "baked", inputs, values, meshes)
+
+
+def check_mask(obj, group):
+    """The rock's paint is its Mask alone, so a missing or flat one would bake one plain surface without an error."""
+    mask = obj.data.color_attributes.get(MASK)
+    if mask is None or mask.domain != "POINT":
+        raise ValueError(f"{group}: Detailed has no point colour named '{MASK}'")
+    values = np.empty(len(mask.data) * 4, dtype=np.float32)
+    mask.data.foreach_get("color", values)
+    spread = np.ptp(values.reshape(-1, 4), axis=0)
+    if spread.max() < MASK_RANGE:
+        raise ValueError(f"{group}: '{MASK}' is blank (one value over the whole mesh), so nothing says where rock, gravel, grass and moss go")
+
+
+def bake_rock_surface(inputs, values, meshes):
+    group, detailed = "Bake Rock Surface", meshes["Detailed"]
+    check_mask(detailed, group)
+    detailed.data.materials.clear()
+    detailed.data.materials.append(inputs.load_source("outcrop")["sculpt_material"]("rock_source", inputs))
+    return bake(group, "rock", inputs, values, meshes)
+
+
+OPERATIONS = {"Simplify Mesh": simplify, "Bake Maps": bake_maps, "Bake Rock Surface": bake_rock_surface}
 
 
 def generate(output_path, arguments, inputs):

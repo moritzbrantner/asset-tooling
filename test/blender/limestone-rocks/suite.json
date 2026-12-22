@@ -1,6 +1,6 @@
 {
-  "note": "The limestone rocks (#536): 25 recipe runs, eight of them Cycles bakes, built from CC0 scans (#1139) over the terrain's scans.",
-  "timeout": 40,
+  "note": "The limestone rocks (#536): 25 recipe runs, eight of them Cycles bakes, built from CC0 scans (#1139) over the terrain's scans, and Bake Rock Surface checked against the recipe (#1237).",
+  "timeout": 55,
   "ktx": true,
   "lfs": [
     "assets/canonical/poly-haven.rock-face-03-diff-2k-jpg/**",
