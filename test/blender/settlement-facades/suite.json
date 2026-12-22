@@ -1,0 +1,11 @@
+{
+  "note": "The settlement façades kit (#1179): wall, window, door and corner pieces in plaster, half-timber and stone and a stone plinth, built high to low, each with a bake and a measured LOD chain.",
+  "timeout": 90,
+  "ktx": true,
+  "lfs": [
+    "assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/**",
+    "assets/canonical/poly-haven.broken-wall-diff-2k-jpg/**",
+    "assets/canonical/poly-haven.broken-wall-disp-2k-jpg/**",
+    "assets/canonical/quaternius.medieval-village-megakit-standard.t-plaster-basecolor-png/**"
+  ]
+}
