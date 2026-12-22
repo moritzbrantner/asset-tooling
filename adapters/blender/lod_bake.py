@@ -291,22 +291,26 @@ def bake(kind, image, low, highs, cage, ray, samples, selected):
 
 
 def fill(values, known):
-    """Give every unknown texel the mean of its known neighbours, ring by ring, until none is unknown."""
+    """Give every unknown texel the mean of its known neighbours, ring by ring, until none is unknown. The image wraps at
+    its borders. ``values`` changes in place. The order of ``steps`` is the order of the float32 sum, so it decides the
+    last bit of a map."""
+    steps = ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))
     known = known.copy()
+    height, width = known.shape
+    # Only the unknown texels beside the known area are worked on: first from the whole image, then from the last ring.
+    ring = np.nonzero(~known & np.logical_or.reduce([np.roll(known, step, (0, 1)) for step in steps]))
     for _ in range(FILL_ROUNDS):
-        if known.all():
+        if not ring[0].size:
             break
-        total = np.zeros_like(values)
-        count = np.zeros(known.shape, dtype=np.float32)
-        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-            shifted = np.roll(known, (dy, dx), (0, 1))
-            total += np.roll(values * known[..., None], (dy, dx), (0, 1)) * (shifted[..., None] > 0)
-            count += shifted
-        grow = ~known & (count > 0)
-        if not grow.any():
-            break
-        values[grow] = total[grow] / count[grow][:, None]
-        known |= grow
+        total = np.zeros((ring[0].size, values.shape[2]), dtype=values.dtype)
+        count = np.zeros(ring[0].size, dtype=np.float32)
+        around = [((ring[0] - dy) % height, (ring[1] - dx) % width) for dy, dx in steps]
+        for near in around:
+            total += values[near] * known[near][:, None]
+            count += known[near]
+        values[ring] = total / count[:, None]
+        known[ring] = True
+        ring = np.divmod(np.unique(np.concatenate([(y * width + x)[~known[y, x]] for y, x in around])), width)
     return values
 
 
