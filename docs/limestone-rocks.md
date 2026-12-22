@@ -40,6 +40,8 @@ Metres, +Y up, right-handed, origin on the ground at the centre of the footprint
 
 **Materials and textures:** one opaque material, `limestone-rock`, on a 2048 px KTX2 atlas (colour, normal and a half-size roughness). Each piece's cell keeps a gutter. The kit costs 1 material, 12 MB of texture memory and a 7 MB download.
 
+Every solid piece also declares `mossSites`, where the moss kit's `top-cap` lies on it ([moss](moss.md#where-the-hosts-take-moss-and-ivy-1135)).
+
 ## Edit
 
 Sizes, seeds, triangle counts and how far each rock tapers are in the tables at the top of the recipe; the scanned pieces' scans and members are in `SCANNED` and `BOUNDS`. A long thin rock needs its own coarser `cell`, or decimation collapses its body. `test/blender/limestone-rocks/limestone-rocks.test.ts` checks the bundle, footprints, scans, volumes, collision, LODs, moss mask and cost limit. Review images are in [`review/limestone-rocks/`](../review/limestone-rocks/), from the 12 m, 0.42 rad pitch, 50° Greyhaven camera.

@@ -5,6 +5,7 @@
 // a Blender, `ktx` is available and the rock scans are hydrated.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { assertMossSites, assertTrunk } from "../../attach-site-checks.ts";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -137,6 +138,7 @@ test("the crag recipe builds a verified KTX2 bundle with shared textures, climbi
     assert.deepEqual(Object.keys(d.surfaceDetail.materials).sort(), ["outcrop-rock", CRAG_OUTCROP_OBJECT.material].sort());
     assert.equal(d.surfaceDetail.materials["outcrop-rock"].moss.mask, "vertexColor.a");
     for (const entry of d.outcrops.entries) {
+      assertMossSites(entry);
       assert.deepEqual(entry.lodBake.levels.map((level: any) => [level.level, level.variant, level.material]), [
         ["lod0", "default.baked", CRAG_OUTCROP_OBJECT.material], ["lod1", "lod1.baked", CRAG_OUTCROP_OBJECT.material],
         ["lod2", "lod2.baked", CRAG_LOD_BAKE.material], ["lod3", "lod3.baked", CRAG_LOD_BAKE.material],

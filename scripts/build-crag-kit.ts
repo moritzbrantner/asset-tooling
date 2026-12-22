@@ -24,6 +24,7 @@ import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { executeGltfTextureResizeOperation } from "../src/gltf-texture-resize-operations.js";
 import { sha256Bytes } from "../src/hash.js";
+import { MOSS_SITES_RULE, mossSitesEntry } from "./rock-moss-sites.ts";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, triangles, type KitPart } from "../src/kit-bundle.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, lodChain as policyLodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
@@ -569,6 +570,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
     const own = outcropDetail.entries[cragOutcropKey(part)];
     outcropEntries.push({
       key: cragOutcropKey(part), role: part, kind: "outcrop", triangles: triangles(levels[0]!.document), bounds, fit, bury, collisionMesh, lods: selectionLods(levels.slice(0, 3), bounds), lodChain,
+      ...mossSitesEntry(levels[0]!.document, CRAG_RELEASE),
       ...lodBakeEntry(cragOutcropKey(part)), ...(own ? { surfaceDetail: { ...own, [CRAG_OUTCROP_OBJECT.material]: own["outcrop-rock"]! } } : {}),
     });
   }
@@ -636,6 +638,7 @@ export async function buildCragKit({ outDir, log = () => {} }: { outDir: string;
     lodPolicy: KIT_LOD_POLICY,
     lodBake: { recipe: LOD_BAKE_RECIPE, rule: LOD_BAKE_RULE, pages: baked.pages, note: "The baked crag modules take the macro texture by the same rule as crag-rock." },
     surfaceDetail: outcropDetail.fields,
+    mossSites: MOSS_SITES_RULE,
     assets,
     outcrops: {
       frame: "Freestanding rock with its origin on the ground at the footprint centre, +Y up. The foot runs `bury` metres below y = 0, so it meets uneven ground. Scale to the rock's own footprint and height; `fit` gives the unscaled radii, height and lean (x, z metres at the top).",

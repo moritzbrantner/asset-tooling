@@ -5,6 +5,7 @@
 // names a Blender; it needs the hydrated Quaternius bark and its normal map and the Poly Haven fir twig maps (suite.json).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { assertMossSites, assertTrunk } from "../../attach-site-checks.ts";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -94,6 +95,8 @@ test("the recipe builds a verified kit on two atlases within its limits", {
     }
     const tan = Math.tan(30 * Math.PI / 180);
     for (const asset of descriptor.assets.filter((entry: any) => (PINE_TREES as readonly string[]).includes(entry.kind))) {
+      // Ivy and moss fit (#1135): the Scots pines and the poles always declare their clean trunk.
+      assertTrunk(asset, /^(scots-pine|spruce-pole)/.test(asset.kind));
       // Rooted at the trunk foot: the flare runs below the ground, and the tree stands up from it.
       assert.ok(asset.bounds.min[1] < -0.2 && asset.bounds.min[1] > -0.5, `${asset.key} roots below the ground`);
       // The smallest, the saplings' individuals (#987), stand about 2 m.
