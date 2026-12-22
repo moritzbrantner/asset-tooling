@@ -51,7 +51,7 @@ and travels with the bundle.
 
 The optional local sources downloaded by `bun scripts/fetch-world-sources.ts` are listed with immutable URLs and SHA-256 hashes in [world-sources.json](adapters/blender/world-sources.json). These inputs are not bundled in the repository.
 
-- [French Houses](https://github.com/IRCSS/Blender-Geometry-Node-French-Houses) by Shahriar Shahrabi, [MIT](licenses/ircss-french-houses.txt). Preserve this notice when distributing the house assets.
+- [French Houses](https://github.com/IRCSS/Blender-Geometry-Node-French-Houses) by Shahriar Shahrabi, [MIT](licenses/ircss-french-houses.txt). Preserve this notice when distributing the house assets. The native Town House group follows its arrangement and proportions and is measured against it in `test/blender/recipes/town-house.test.ts`. None of its meshes or nodes are in that group.
 - [Modular Tree 5.6.0](https://pypi.org/project/modular-tree/5.6.0/) by MaximeHerpin and Brandyn Britton. The native Python wheel includes its MIT licence. The Blender add-on is not used.
 - [Infinigen2](https://github.com/princeton-vl/infinigen/tree/3a33ea7191a9cece395eb572ee6136643b3c2a80/src/infinigen2/objects), Princeton University, [BSD-3-Clause](https://github.com/princeton-vl/infinigen/blob/3a33ea7191a9cece395eb572ee6136643b3c2a80/LICENSE). The adapter reads the landscape and boulder preset parameters.
 - [A.N.T. Landscape](https://github.com/blender/blender-addons/tree/b42d68627734cb18af0e6f41537063984313a284/ant_landscape) by Jimmy Hazevoet and contributors, GPL-2.0-or-later. Runs inside Blender, with the original source headers. It is also the oracle the native Terrain group is measured against in `test/blender/recipes/terrain.test.ts`. None of its code is in that group.
