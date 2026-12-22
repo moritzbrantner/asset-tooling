@@ -274,8 +274,9 @@ export function resolveOutpostHouse(manifest: OutpostHouseManifest, request: Out
     .sort(([a], [b]) => (a < b ? -1 : 1)));
   const seeds = {} as Record<HouseSeedGroupId, number>;
   for (const group of manifest.seedGroups) {
-    const value = request.seeds?.[group.id as HouseSeedGroupId] ?? variant?.seeds?.[group.id] ?? group.default;
-    checkSeed(value, `${at}.seeds.${group.id}`);
+    const requested = request.seeds?.[group.id as HouseSeedGroupId];
+    const value = requested ?? variant?.seeds?.[group.id] ?? group.default;
+    checkSeed(value, `${requested == null ? at : "$.request"}.seeds.${group.id}`);
     seeds[group.id as HouseSeedGroupId] = value;
   }
   for (const key of Object.keys(request.seeds ?? {})) if (!(SEED_GROUPS as readonly string[]).includes(key)) throw new ManifestError(`$.request.seeds.${key}`, "is not a seed group");

@@ -237,6 +237,10 @@ test("structure and materials are separate: a material edit leaves the plan's re
   assert.equal(canonicalJson(planOutpostHouse(manifest, recoloured)), canonicalJson(planOutpostHouse(manifest, base)));
   assert.deepEqual(outpostHouseMaterials(manifest, recoloured), { roof: "shingle", wear: 0.5, palette: { plaster: "#f4eddf", timber: "#8a786b", planks: "#5b6b7a" } });
   assert.throws(() => resolveOutpostHouse(manifest, { variant: "long-house", seeds: { foliage: 1 } as never }), /\$\.request\.seeds\.foliage: is not a seed group/);
+  // A bad seed is named by the source that supplied it: the request's, even over a variant (#1108).
+  for (const layout of [-1, 0.5, 2147483648]) {
+    assert.throws(() => resolveOutpostHouse(manifest, { variant: "long-house", seeds: { layout } }), /: \$\.request\.seeds\.layout: must be an integer seed/);
+  }
 });
 
 test("each module's box proxies move into the house's frame with its item", () => {

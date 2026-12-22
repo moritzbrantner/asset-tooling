@@ -63,6 +63,10 @@ test("the manifest's shape follows its published schema", async () => {
   for (const spec of manifestValue.parameters) assert.ok(schema.$defs.parameter.properties.kind.enum.includes(spec.kind), spec.key);
 });
 
+test("a request's bad seed is named by the request's path, not its variant's (#1108)", () => {
+  assert.throws(() => resolve({ variant: "stone-wall", seeds: { stones: -1 } }), /: \$\.request\.seeds\.stones: must be an integer seed/);
+});
+
 test("an invalid manifest fails with the offending path before anything runs", () => {
   rejects((m) => { m.schema = "fence-wall-recipe-v2"; }, /\$\.schema: must be fence-wall-recipe-v1/);
   rejects((m) => { m.extra = 1; }, /\$\.extra: is not a known field/);
