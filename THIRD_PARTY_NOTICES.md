@@ -78,3 +78,18 @@ The tree kits grow their spruces and firs with [MTree](https://github.com/GoodPi
 
 The meshes MTree generates are the kits' output; the kits keep their own sources' licences (their CC0 bark and needle
 maps).
+
+## Anatomical humans
+
+The [anatomical humans](docs/anatomical-humans.md) are built with these pinned sources
+(`adapters/blender/anatomical-humans/sources.json`). None is copied into this repository:
+`scripts/install-anatomical-humans.ts` acquires them.
+
+- [MPFB](https://github.com/makehumancommunity/mpfb2) 2.0.18: the add-on is GPL-3.0-or-later; its base mesh, targets and
+  rigs are CC0-1.0. It runs in Blender at build time.
+- [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html):
+  CC0-1.0.
+- [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), in Bruce Hahne's BVH conversion: free for research
+  and commercial use without restrictions. The data used in this project was obtained from mocap.cs.cmu.edu. The database
+  was created with funding from NSF EIA-0196217.
+- [NeDO](https://github.com/zhojyu/nedo) (Neural Deformable Optimizer), Apache-2.0: simulates the skirts at build time.
