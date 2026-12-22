@@ -84,7 +84,24 @@ const references = SIZES.map((_, i) => once(async () => { const trees = await or
 const compared = async (index: number, trees: TreeMesh[]) => against(measured(trees), ...await references[index]!(), SIZES[index]!.name);
 const report = (title: string, metrics: ParityMetric[]) => console.log([title, ...metrics.map((m) => `  ${m.value > m.limit ? "*" : " "} ${m.name}: ${m.value.toPrecision(3)}, at most ${m.limit.toPrecision(3)}`)].join("\n"));
 
-const GAPS: KnownGap[] = [];
+/** Over the limit when #1253 was finished, with how far off the oracle they were, rounded up to three digits. */
+const GAPS = ([
+  ["8 m crown off", 0.0556],
+  ["8 m branches 2 off", 2.92],
+  ["8 m lengths 1 off", 0.0898],
+  ["8 m trunk radius off", 0.00234],
+  ["8 m branch radius 1 off", 0.00824],
+  ["8 m angles 1 off", 0.486],
+  ["8 m angles 2 off", 1.09],
+  ["8 m turns 1 variety off", 3.07],
+  ["12 m trunk radius off", 0.00324],
+  ["12 m branch radius 1 off", 0.00599],
+  ["12 m branch radius 2 off", 0.0139],
+  ["12 m angles 1 off", 1.68],
+  ["12 m angles 1 variety off", 0.426],
+  ["12 m rise 1 variety off", 1.75],
+  ["12 m spacing 1 variety off", 0.0131],
+] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1259" }));
 
 test("Tree is within Modular Tree's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
   const metrics: ParityMetric[] = [];

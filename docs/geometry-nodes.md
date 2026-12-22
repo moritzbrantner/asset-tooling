@@ -452,6 +452,32 @@ The defaults are the mountain preset of the pinned [A.N.T. Landscape](#world-mes
 
 **Plateau** cuts the top off flat and gives a mesa-like relief, but no setting reaches the mesa or volcano preset. Mesa needs noise with cracks between cells, volcano a crater. The *Infinigen* landscape sources stay as they are.
 
+## Town House
+
+[Town House](../adapters/blender/geometry_nodes/buildings.py) builds the outside of a timber-framed house: a stone ground floor with one door, upper floors that jetty out over it, and a gable roof that flares at the eaves. It takes no geometry. The house stands on the ground at the centre of its footprint, its front towards glTF +Z and its ridge along X. All sizes are metres.
+
+![French Houses above, Town House below](../review/town-house/oracle-top-group-bottom.jpg)
+
+Every side is split into equal bays of about **Window Spacing**, and each bay is a blank panel, a window or the door. **Windows** and **Gable Windows** are the shares of upper bays that get one, spread evenly. **Floors** counts the ground floor. Windows and timbers scale with **Floor Height**. The seed picks where windows, door and braces go, the lean and the roof's height within their settings.
+
+Each part has its material slot with a plain colour, and the slots arrive in the GLB. There are no UVs or textures. The house kits name their materials by substance, so a graph that swaps them in would map the slots like this:
+
+| Slot | Part | Kit material |
+| --- | --- | --- |
+| Ground Wall, Wall | walls of the ground floor and above | stone, plaster |
+| Trim | floor bands, posts, braces | timber |
+| Frame, Door | window and door frames with glazing bars, the door leaf | wood |
+| Glass | panes | glass |
+| Roof | the roof slab | shingle |
+
+Its oracle ([oracle parity](oracle-parity.md)) is the pinned [French House](#world-mesh-sources), whose arrangement and proportions it follows. None of its meshes or nodes are used. For a house like the oracle's, set Window Spacing 1.55, Jetty 0.17, Lean 0.08, Roof Height 2.26, Roof Variation 0.11, Overhang 0.55, Reveal 0.06, with Width 5.86, Depth 2.8, Ground Height 2.55 and Floor Height 1.7. The oracle's own Floors leaves out the ground floor.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/town-house.test.ts` runs both over eight seeds each with one, two, three and four floors above the ground floor. It compares openings per metre, their sizes and share of the facade, floor and roof heights, the roof's outline, relief and triangles per square metre, with limits set as for [Terrain](#terrain). Every house of ours gets the width, depth and floor heights measured on the oracle's house of the same seed. The heights therefore show that the settings are obeyed and that the roof is as tall, not that the seed varies floors as the oracle does. A plain box, a house without openings, shifted floors, a steep roof and missing timbers all miss. Without `bun scripts/fetch-world-sources.ts` those two tests are skipped, which is not a pass.
+
+**Known gap.** The facade's relief is up to a millimetre further from the oracle than its limit with three and four floors above the ground ([#1254](https://github.com/moritzbrantner/asset-tooling/issues/1254)).
+
+**Not included:** interiors, roof tiles, dormers, chimneys, flower boxes and plants, stones in the wall, brackets under the jetty and boarded gables. The footprint is a rectangle, while the oracle's is slightly askew. Openings sit in the middle of their bay.
+
 ## Tree
 
 [Tree](../adapters/blender/geometry_nodes/trees.py) grows the bare wood of a tree from its **Seed**: a trunk that narrows fast above its foot, branches at even distances, each turned by the golden angle from the one before, and twigs on the branches. It takes no geometry and stands at the origin.
@@ -461,13 +487,15 @@ The defaults are the mountain preset of the pinned [A.N.T. Landscape](#world-mes
 - **Mesh** is one closed tube per limb. A limb starts on its parent's axis, inside the parent. The tubes overlap there and share no vertices, so join them with a boolean or a remesh where one surface is needed. No limb widens outwards. The point attributes `radius` (metres) and `level` (0 for the trunk) travel in the GLB.
 - **Foliage** is a point cloud along the last level's limbs, **Foliage Density** points per metre. `surface_normal` is where a leaf points, 50° off the limb, `direction` where the limb goes and `radius` the limb's. Connect it to **Instance on Points** with Align to Normal and a leaf whose +Z is its tip.
 
+![Modular Tree above, Tree below](../review/tree/oracle-top-group-bottom.jpg)
+
 There are no materials, UVs, leaves or levels of detail.
 
 The oracle ([oracle parity](oracle-parity.md)) is the pinned [Modular Tree](#world-mesh-sources) as the **MTree** source runs it, without leaves. The group's laws were measured on its output, and no code of it is used. MTree grows whole steps of a third of a metre, one short of the length asked for: its Spread of 3 m gives branches of 2.67 m, which is Tree's Branch Length. Its trunk is a 48th longer than its Height.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/tree.test.ts` grows 12 trees of each at 8 m and 12 more at 12 m, on other seeds than the group was shaped with. [`tree-skeleton.ts`](../test/blender/recipes/tree-skeleton.ts) recovers trunk, branches and twigs from the triangles alone, the same way for MTree's one merged surface and for separate tubes. It compares height, crown, limbs and lengths by level, radii along the limbs, angles, bending, spacing, bark area by height and triangles per metre. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2), and so for how much the seeds vary. Where every oracle tree is the same, the limit is what slicing them at another distance changes. A bare pole, right angles, no taper, half the branches and straight limbs miss. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
 
-GAPS_HERE
+**Known gaps** ([#1259](https://github.com/moritzbrantner/asset-tooling/issues/1259)). 15 of the 68 numbers are over their limits: at both sizes the trunk's radius (2 to 3 mm off on average, and every oracle tree has the same), the branches' radius and their angle (0.5° and 1.7°), at 8 m also crown spread, twigs per tree, branch length and twig angle, at 12 m the twigs' radius, and four of the numbers for how much seeds vary. The oracle's surface narrows where a twig joins its branch, which this group's never does.
 
 ## Application LODs
 
