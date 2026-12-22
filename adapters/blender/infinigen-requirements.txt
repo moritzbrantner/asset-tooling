@@ -16,7 +16,7 @@ httpcore2==2.18.1
 httpx2==2.18.1
 huggingface-hub==2.7.0
 idna==3.22
-imageio==2.38.2
+imageio==2.39.0
 infinigen==1.27.0
 kiwisolver==1.5.1
 matplotlib==3.11.2
