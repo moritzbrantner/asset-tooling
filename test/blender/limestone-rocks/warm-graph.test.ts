@@ -21,12 +21,12 @@ const LEVELS = [1, 2, 3] as const;
 const GRAPH: Step[] = [
   { name: "rock", group: "Bedded Rock", values: { Seed: 5401, Width: 12.06, Depth: 7.792, Height: 4.462, "Lean X": 0.3, "Lean Y": -0.1, Taper: 0.2, Detail: 0.12 } },
   { name: "low", group: "Simplify Mesh", values: { Triangles: 2000, "Part Triangles": 16 }, geometry: { Mesh: ["rock"] } },
-  { name: "surface", group: "Bake Rock Surface", values: { "Texture Size": 128, Samples: 1 }, geometry: { Detailed: ["rock"], Mesh: ["low"] } },
+  { name: "surface", group: "Bake Rock Surface", values: { "Texture Size": 128, Samples: 1, Margin: 1 }, geometry: { Detailed: ["rock"], Mesh: ["low"] } },
   { name: "maps", group: "Bake Maps", values: { "Texture Size": 64, Samples: 1 }, geometry: { Detailed: ["rock"], Mesh: ["low"] } },
   { name: "levels", group: "Levels of Detail", geometry: { Mesh: ["surface"] } },
   { name: "hull", group: "Collision Mesh", values: { "Lean X": 0.3, "Lean Y": -0.1 }, geometry: { Mesh: ["rock"] } },
   { name: "check", group: "Check Levels", geometry: { Mesh: ["surface"], ...Object.fromEntries(LEVELS.map((n) => [`Level ${n}`, ["levels", `Level ${n}`] as [string, string]])) } },
-  { name: "atlas", group: "Pack Atlas", values: { "Atlas Size": 256, Margin: 0 }, geometry: { "Mesh 1": ["surface"], "Mesh 2": ["levels", "Level 1"] } },
+  { name: "atlas", group: "Pack Atlas", values: { "Atlas Size": 256, Margin: 1 }, geometry: { "Mesh 1": ["surface"], "Mesh 2": ["levels", "Level 1"] } },
   { name: "spiral", group: "Spiral", values: { Turns: 1.25, Resolution: 10 } },
   ...(existsSync(path.join(ROOT, ".asset-tooling/world-sources/ant.py")) ? [
     { name: "house", group: "French House" }, { name: "mountain", group: "Infinigen Mountain" }, { name: "boulder", group: "Infinigen Boulder" },

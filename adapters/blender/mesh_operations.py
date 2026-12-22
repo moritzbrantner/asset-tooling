@@ -336,7 +336,8 @@ def atlas_nodes(interchange, material, principled):
 
 def atlas_rects(edges, size):
     """The top-left pixel of each map edge in ``edges`` on an atlas of ``size``: the largest first, each at the first free
-    multiple of its own edge, row by row. Powers of two so placed leave no gap, and no mip level mixes two maps before one is down to a texel."""
+    multiple of its own edge, row by row. Powers of two so placed leave no gap, and no mip level
+    mixes two maps before one is down to a texel."""
     places = {}
     for name, edge in sorted(edges.items(), key=lambda item: -item[1]):
         places[name] = next(((x, y) for y in range(0, size - edge + 1, edge) for x in range(0, size - edge + 1, edge) if all(
@@ -383,6 +384,8 @@ def pack_atlas(inputs, values, meshes):
         meshes[socket].data.uv_layers[0].data.foreach_get("uv", uv)
         surface["uv"] = uv = uv.astype(np.float64).reshape(-1, 2)
         clear = float(min(uv.min(), 1 - uv.max())) * edge
+        if clear < -UV_SLACK:
+            raise ValueError(f"Pack Atlas: '{socket}' has UVs up to {-clear:.2f} pixels outside its maps; a tiled or overfull unwrap cannot go on an atlas")
         if not clear >= margin - UV_SLACK:
             raise ValueError(f"Pack Atlas: '{socket}' comes within {clear:.2f} pixels of its maps' edges, Margin asks for {margin}; bake it with a larger Border")
         edges[surface["maps"]] = edge

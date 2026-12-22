@@ -172,7 +172,7 @@ test("meshes that cannot share an atlas are refused by name", { skip, timeout: T
   await refused([await patch({ edge: 128 }), await patch({ edge: 128 }), good], /an atlas of 128 pixels has no room for 'Mesh 2' \(128 pixels\), 'Mesh 3' \(64 pixels\)/, { "Atlas Size": 128 });
   await refused([good, await patch({ edge: 512 })], /no room for 'Mesh 2' \(512 pixels\)/);
   await refused([good, await patch({ edge: 64, border: 0.01 })], /'Mesh 2' comes within 0\.64 pixels of its maps' edges, Margin asks for 2/);
-  await refused([await patch({ edge: 64, border: -0.5 })], /'Mesh 1' comes within -32\.00 pixels/, { Margin: 0 });
+  await refused([await patch({ edge: 64, border: -0.5 })], /'Mesh 1' has UVs up to 32\.00 pixels outside its maps/, { Margin: 0 });
   await refused([good, await patch({ edge: 64, space: "object" })], /'Mesh 2' has normal map space object, 'Mesh 1' has tangent/);
   await refused([good, await patch({ edge: 64, rough: 64 })], /'Mesh 2' has maps at .*; bake them alike/);
   await refused([good, await patch({ edge: 48 })], /'Mesh 2' has a colour map of 48 x 48/);
