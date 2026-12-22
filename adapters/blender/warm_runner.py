@@ -112,12 +112,23 @@ def serve(port: int, token: str) -> None:
         send(run(request))
 
 
+def end_with_parent() -> None:
+    """On Linux the kernel ends this process with the one that started it, also in the middle of a run and when that one
+    was killed. Elsewhere the closed connection ends it, once the run is done."""
+    if sys.platform == "linux":
+        import ctypes
+        import signal
+
+        ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
+
+
 def main() -> None:
     arguments = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     if len(arguments) != 2 or not arguments[0].isdigit():
         print("usage: warm_runner.py -- <port> <token>", file=sys.stderr)
         sys.stderr.flush()
         os._exit(2)
+    end_with_parent()
     serve(int(arguments[0]), arguments[1])
     # The server closed the connection: leave without Blender's exit banner.
     sys.stdout.flush()
