@@ -62,6 +62,10 @@ test("the manifest declares every parameter with its owner, the seed groups, var
   assert.deepEqual(schema.$defs.component.enum, ["tiles", "ends"]);
 });
 
+test("a request's bad seed is named by the request's path, not its variant's (#1108)", () => {
+  assert.throws(() => resolve({ variant: "farm-track", seeds: { ground: -1 } }), /: \$\.request\.seeds\.ground: must be an integer seed/);
+});
+
 test("an invalid manifest fails with the offending path before anything runs", () => {
   rejects((m) => { m.version = 0; }, /\$\.version: must be a positive integer/);
   rejects((m) => { m.variants["farm-track"].params.size = 200; }, /\$\.variants\.farm-track\.params\.size: 200 is above the maximum 128/);

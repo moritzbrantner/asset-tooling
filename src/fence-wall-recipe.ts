@@ -307,8 +307,9 @@ export function resolveFenceWall(manifest: FenceWallManifest, request: FenceWall
   const seeds: Partial<Record<FenceWallSeedGroupId, number>> = {};
   for (const group of manifest.seedGroups) {
     if (!readsStyle(group.styles, style)) continue;
-    const value = request.seeds?.[group.id as FenceWallSeedGroupId] ?? variant?.seeds?.[group.id] ?? group.default;
-    checkSeed(value, `${at}.seeds.${group.id}`);
+    const requested = request.seeds?.[group.id as FenceWallSeedGroupId];
+    const value = requested ?? variant?.seeds?.[group.id] ?? group.default;
+    checkSeed(value, `${requested == null ? at : "$.request"}.seeds.${group.id}`);
     seeds[group.id as FenceWallSeedGroupId] = value;
   }
   for (const [source, values] of [["$.request.seeds", request.seeds ?? {}], [`${at}.seeds`, variant?.seeds ?? {}]] as const) {

@@ -219,8 +219,9 @@ export function resolveFieldPath(manifest: FieldPathManifest, request: FieldPath
   const params = Object.fromEntries(manifest.parameters.map((spec): [string, unknown] => [spec.key, pick(spec.key, spec.default)]).sort(([a], [b]) => (a < b ? -1 : 1)));
   const seeds = {} as Record<FieldPathSeedGroupId, number>;
   for (const group of manifest.seedGroups) {
-    const value = request.seeds?.[group.id as FieldPathSeedGroupId] ?? variant?.seeds?.[group.id] ?? group.default;
-    checkSeed(value, `${at}.seeds.${group.id}`);
+    const requested = request.seeds?.[group.id as FieldPathSeedGroupId];
+    const value = requested ?? variant?.seeds?.[group.id] ?? group.default;
+    checkSeed(value, `${requested == null ? at : "$.request"}.seeds.${group.id}`);
     seeds[group.id as FieldPathSeedGroupId] = value;
   }
   for (const [source, values] of [["$.request.seeds", request.seeds ?? {}], [`${at}.seeds`, variant?.seeds ?? {}]] as const) {
