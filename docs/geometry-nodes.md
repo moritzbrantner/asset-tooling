@@ -310,16 +310,25 @@ Point clouds and curves carry their attributes, but not their materials.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/mesh-operations.test.ts` chains Rock Field → Simplify Mesh → Bake Maps and measures the maps from their decoded pixels against the unbaked field: the normal map against its triangles, the colour against its materials. The same check fails a map in Blender's frame and one flat colour. It also covers the budget, the cache of each step, a byte-identical replay, maps passing through a further step and the refusals below.
 
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/limestone-rocks/rock-surface.test.ts` runs the limestone kit's own recipe for `outcrop-1` and bakes the same sculpt with Bake Rock Surface onto the recipe's reduced mesh. It reads both at the same 6,000 points: the colour of a half-metre patch must differ by less than 0.02 and the shading normals' mean cosine exceed 0.95. A flat colour, the mesh without its map and a reach of 8 cm fail that measure. It also checks the stones and the refused masks.
+
 ## Mesh operations
 
 Geometry Nodes make the geometry. Reducing it and baking its surface are operations ([Decision 5.1.i1123](decisions/atlas.md)). `listGeometryOperations` lists them beside the groups, in the family `mesh_operations`, and `runGeometryNodeGroup` runs them with the same request, interchange, cache and receipts. A caller chains group → simplify → bake without telling them apart.
 
 | Operation | Inputs | Output |
 | --- | --- | --- |
-| **Simplify Mesh** | Mesh [mesh]; Triangles (2000) | **Mesh**: collapsed to the budget, within 3 %, keeping materials and attributes. Fails when separate parts cannot collapse that far. |
+| **Simplify Mesh** | Mesh [mesh]; Triangles (2000); Part Triangles (0) | **Mesh**: collapsed to the budget, within 3 %, keeping materials and attributes. Fails when separate parts cannot collapse that far. With Part Triangles, every loose part but the largest keeps that many. |
 | **Bake Maps** | Detailed [mesh]; Mesh [mesh]; Texture Size (1024, a power of two); Samples (4); Margin (4); Occlusion (true) | **Mesh**: the reduced mesh on fresh UVs with one material: an object-space normal map, base colour, and occlusion, roughness and metallic in one image. |
+| **Bake Rock Surface** | Detailed [mesh] with a `Mask` point colour; Mesh [mesh]; Texture Size (1024); Samples (4); Margin (4); Occlusion (false); Reach (0.5 m) | **Mesh**: as Bake Maps, with the rock kits' scanned surface. |
 
 They run `simplify` of [`high_to_low.py`](../adapters/blender/high_to_low.py) and `bake_level` of [`lod_bake.py`](../adapters/blender/lod_bake.py), the functions the [high-to-low module](high-to-low.md#the-module) runs for kits. An operation's digest covers its interface, the script and only the modules it loads, so an edit to the bake leaves cached simplifications valid.
+
+A GLB cannot hold the rock kits' material, which projects scans from three sides and blends them. **Bake Rock Surface** rebuilds it with `sculpt_material` of [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py) from the mesh's `Mask` (red gravel, green grass, blue moss, alpha cavities) and five catalogued CC0 scans, whose digests are part of the operation's. Fetch the scans with `git lfs pull`; a pointer file fails and names the path. A missing or blank `Mask` is refused.
+
+**Reach** is how far outside the reduced rock a ray starts. Bake Maps measures its own from the 95th percentile of the gap between the meshes. On limestone `outcrop-1` that is 8 cm, less than some layers stand proud, and the relief came out 15 % too weak. Raise Reach when layers or stones stand further out than half a metre.
+
+Use **Part Triangles** for a rock with loose stones at its foot. One collapse over all parts takes the smallest stone of `outcrop-1` down to 2 triangles; at 16 each, all 20 stones survive the kit's budget of 2,000.
 
 Bake last. An object-space map holds directions in the baked mesh's own frame, so a group that turns or instances the mesh would light it wrongly. A native group refuses such an input, and `studio-lods.ts` refuses to build levels from it. Every geometry input of an operation must be connected. Bake Maps fails when more than 10 % of the surface finds no detailed mesh behind it, which means the two inputs are not the same shape in the same place.
 

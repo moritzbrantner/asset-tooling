@@ -11,7 +11,7 @@
 // warm Blender when the process installed one (installWarmBlender). The request's own identity (library digest, group,
 // values, input geometry digests, Blender version, runner and interchange digests) is the cache key the receipt names.
 import { worldInputs, worldSources } from "./world-sources.js";
-import { meshOperations } from "./mesh-operations.js";
+import { meshOperations, meshOperationScans } from "./mesh-operations.js";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -715,7 +715,7 @@ async function worldJob(name: string, values: Record<string, GeometryNodeValue>,
 }
 
 /** The files and declared inputs of a mesh operation's Blender job (src/mesh-operations.ts). */
-function meshJob(sources: Awaited<ReturnType<typeof meshOperations>>, name: string, interchange: Source) {
+async function meshJob(sources: Awaited<ReturnType<typeof meshOperations>>, name: string, interchange: Source) {
   const operation = sources.operations.find(({ group }) => group.name === name)!;
   const { script } = sources;
   const files: Record<string, Uint8Array> = { [script.path]: script.bytes, "geometry_nodes_interchange.py": interchange.bytes };
@@ -723,7 +723,7 @@ function meshJob(sources: Awaited<ReturnType<typeof meshOperations>>, name: stri
     script: { path: script.path, sha256: script.sha256 },
     interchange: { path: "geometry_nodes_interchange.py", sha256: interchange.sha256 },
   };
-  for (const [module, source] of Object.entries(operation.modules)) {
+  for (const [module, source] of Object.entries({ ...operation.modules, ...await meshOperationScans(operation.scans) })) {
     files[source.path] = source.bytes;
     inputs[module] = { path: source.path, sha256: source.sha256 };
   }
@@ -906,7 +906,7 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   const sources = await geometryNodesSources();
   const groupDigest = native ? sources.digests.families[group.family] : group.digest;
   if (groupDigest !== group.digest) throw new Error(`the library changed while '${group.name}' was being prepared; run it again`);
-  const { files, inputs } = operation ? meshJob(operations!, group.name, sources.interchange)
+  const { files, inputs } = operation ? await meshJob(operations!, group.name, sources.interchange)
     : world ? await worldJob(group.name, values, external!, sources.interchange)
       : libraryJob(sources, [group.family]);
   const identityGeometry: GeometryNodesIdentity["geometry"] = {};
