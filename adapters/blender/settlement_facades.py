@@ -450,8 +450,9 @@ def corner(p, finish, key):
             beam(p, (post, y), (c, y), (key, "z", y), plane="zy")
         if level_of(p) != 2:
             # The corner's braces, one up from each face's sill to the post.
-            beam(p, (-c, BEAM), (-post, FLOOR * 0.55), (key, "brace-x"), w=BEAM * 0.75, d=0.14, z=0.025)
-            beam(p, (c, BEAM), (post, FLOOR * 0.55), (key, "brace-z"), w=BEAM * 0.75, d=0.14, z=0.025, plane="zy")
+            # Their feet stand in from the piece's end, so the slanted members stay inside its length.
+            beam(p, (-c + BEAM * 0.6, BEAM), (-post, FLOOR * 0.55), (key, "brace-x"), w=BEAM * 0.75, d=0.14, z=0.025)
+            beam(p, (c - BEAM * 0.6, BEAM), (post, FLOOR * 0.55), (key, "brace-z"), w=BEAM * 0.75, d=0.14, z=0.025, plane="zy")
 
 
 def plinth(p, length, key):
