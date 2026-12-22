@@ -310,6 +310,9 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
     throw new Error(key + " requires realized geometry before simplification");
   }
   const original = await io.readJSON(input);
+  if (original.getRoot().listMaterials().some(m => m.getNormalTexture() && m.getExtras().normalMapSpace === "object")) {
+    throw new Error(key + " is already baked in object space; build its levels from the detailed mesh, not from the baked one");
+  }
   const profile = profileFor(original, requested);
   const { coverage, switches } = profiles[profile];
   const canopy = profile === "blade-canopy";

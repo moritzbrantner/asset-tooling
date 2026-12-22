@@ -11,6 +11,7 @@
 // warm Blender when the process installed one (installWarmBlender). The request's own identity (library digest, group,
 // values, input geometry digests, Blender version, runner and interchange digests) is the cache key the receipt names.
 import { worldInputs, worldSources } from "./world-sources.js";
+import { meshOperations } from "./mesh-operations.js";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -436,6 +437,17 @@ export function checkGeometryInputKind(group: string, socket: Pick<GeometryNodeS
 }
 
 /**
+ * Reject a mesh with an object-space normal map as a group's input. The map holds directions in the baked mesh's own
+ * frame, so a group that turns, bends or instances the mesh would light it wrongly without an error: bake last.
+ */
+export function checkNoObjectSpaceNormals(group: string, socket: string, glb: Uint8Array) {
+  const { materials } = glbJson(glb, `geometry '${socket}'`);
+  const baked = (Array.isArray(materials) ? materials as Json[] : [])
+    .find((material) => material.normalTexture !== undefined && isObject(material.extras) && material.extras.normalMapSpace === "object");
+  if (baked) throw new Error(`${group}: geometry '${socket}' is baked (material '${String(baked.name)}' has an object-space normal map); bake after the groups, not before them`);
+}
+
+/**
  * Reject an output whose content is not its socket's declared kind (the producer's guarantee to the next step), before
  * anything is written. Empty output is accepted.
  */
@@ -702,17 +714,33 @@ async function worldJob(name: string, values: Record<string, GeometryNodeValue>,
   return { files, inputs };
 }
 
+/** The files and declared inputs of a mesh operation's Blender job (src/mesh-operations.ts). */
+function meshJob(sources: Awaited<ReturnType<typeof meshOperations>>, name: string, interchange: Source) {
+  const operation = sources.operations.find(({ group }) => group.name === name)!;
+  const { script } = sources;
+  const files: Record<string, Uint8Array> = { [script.path]: script.bytes, "geometry_nodes_interchange.py": interchange.bytes };
+  const inputs: { script: BlenderSpecInput } & Record<string, BlenderSpecInput> = {
+    script: { path: script.path, sha256: script.sha256 },
+    interchange: { path: "geometry_nodes_interchange.py", sha256: interchange.sha256 },
+  };
+  for (const [module, source] of Object.entries(operation.modules)) {
+    files[source.path] = source.bytes;
+    inputs[module] = { path: source.path, sha256: source.sha256 };
+  }
+  return { files, inputs };
+}
+
 function cacheDirectory(options: GeometryNodesOptions) {
   const directory = options.cacheDirectory ?? (process.env[GENERATION_CACHE_DIRECTORY_ENV] || path.join(ROOT, ".asset-tooling", "cache"));
   if (!path.isAbsolute(directory)) throw new Error("cacheDirectory must be an absolute path");
   return directory;
 }
 
-/** The Studio palette includes registered mesh sources alongside the editable node groups. */
+/** The Studio palette includes registered mesh sources and mesh operations alongside the editable node groups. */
 export async function listGeometryOperations(options: GeometryNodesOptions & { blenderVersion?: string } = {}) {
   const listing = await listGeometryNodeGroups(options);
-  const { groups } = await worldSources();
-  return { ...listing, groups: [...listing.groups, ...groups] };
+  const [world, operations] = await Promise.all([worldSources(), meshOperations()]);
+  return { ...listing, groups: [...listing.groups, ...world.groups, ...operations.groups] };
 }
 
 /** The message a failed Blender run gives: the runner's last diagnostic, without the traceback. */
@@ -868,26 +896,33 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
     ...(parsed.blenderVersion === undefined ? {} : { blenderVersion: parsed.blenderVersion }),
   });
   const native = listing.groups.find((candidate) => candidate.name === parsed.group);
-  const external = native ? undefined : await worldSources();
-  const group = native ?? external?.groups.find((candidate) => candidate.name === parsed.group);
-  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${[...listing.groups, ...external?.groups ?? []].filter((g) => g.role === "group").map((g) => `'${g.name}'`).join(", ")}`);
+  const [external, operations] = native ? [] : await Promise.all([worldSources(), meshOperations()]);
+  const world = external?.groups.find((candidate) => candidate.name === parsed.group);
+  const operation = operations?.groups.find((candidate) => candidate.name === parsed.group);
+  const group = native ?? world ?? operation;
+  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${[...listing.groups, ...external?.groups ?? [], ...operations?.groups ?? []].filter((g) => g.role === "group").map((g) => `'${g.name}'`).join(", ")}`);
   const { values, geometry: geometrySockets } = normalizeGeometryNodeValues(group, parsed);
 
   const sources = await geometryNodesSources();
-  const groupDigest = external ? group.digest : sources.digests.families[group.family];
+  const groupDigest = native ? sources.digests.families[group.family] : group.digest;
   if (groupDigest !== group.digest) throw new Error(`the library changed while '${group.name}' was being prepared; run it again`);
-  const { files, inputs } = external
-    ? await worldJob(group.name, values, external, sources.interchange)
-    : libraryJob(sources, [group.family]);
+  const { files, inputs } = operation ? meshJob(operations!, group.name, sources.interchange)
+    : world ? await worldJob(group.name, values, external!, sources.interchange)
+      : libraryJob(sources, [group.family]);
   const identityGeometry: GeometryNodesIdentity["geometry"] = {};
   const geometryArguments: Record<string, { glb: string; sidecar: string | null }> = {};
   for (const [index, socket] of geometrySockets.entries()) {
     const given = parsed.geometry?.[socket];
-    if (given === undefined || given === null) { identityGeometry[socket] = null; continue; }
+    if (given === undefined || given === null) {
+      if (operation) throw new Error(`${group.name}: geometry '${socket}' is not connected; the operation needs a mesh there`);
+      identityGeometry[socket] = null;
+      continue;
+    }
     const read = await readGeometry(socket, given, options.baseDirectory);
     // The input's content must be its socket's kind (asset-tooling#1106): rejected here, before Blender runs.
     checkGeometryInputKind(group.name, group.inputs.find((candidate) => candidate.name === socket)!,
       geometryInputContent(read.glb, read.parsed, `geometry '${socket}': ${given.glb}`));
+    if (native) checkNoObjectSpaceNormals(group.name, socket, read.glb);
     identityGeometry[socket] = { glb: read.glbPrint, sidecar: read.sidecarPrint };
     files[`geometry/${index}.glb`] = read.glb;
     inputs[`geometry.${index}.glb`] = { path: `geometry/${index}.glb`, sha256: read.glbPrint.sha256 };

@@ -3,7 +3,8 @@
 One geometry (a Geometry Nodes geometry set) travels as two files:
 
 - a GLB with its mesh and its instances: positions, corner normals, every UV map (TEXCOORD_n), materials (PBR
-  factors and a packed base colour image), named point, face and corner attributes as glTF custom attributes
+  factors, a packed base colour image and the baked maps `material_maps` finds: normal, occlusion, roughness and
+  metallic), named point, face and corner attributes as glTF custom attributes
   (`_<name>`, their Blender domain and type in the mesh's `extras.assetTooling`), and instances through
   EXT_mesh_gpu_instancing (TRANSLATION, ROTATION, SCALE and the instances' named attributes);
 - a JSON sidecar (schemas/geometry-nodes-sidecar-v2.schema.json) with its point cloud and curves, kept as point
@@ -75,6 +76,9 @@ WIDE_INTEGERS = {"INT", "INT32_2D"}
 MESH_REPRESENTED = {"position", "material_index", "sharp_edge", "custom_normal"}
 POSITIONAL = {"position", "handle_left", "handle_right"}
 INSTANCE_REPRESENTED = {"position", "instance_transform"}
+# glTF has no field for an object-space normal map, so its material says so in `extras` (docs/kit-standard.md#high-to-low);
+# in Blender the material carries the same key as a custom property.
+NORMAL_SPACE_KEY = "normalMapSpace"
 READ_EXTENSIONS = {"EXT_mesh_gpu_instancing", "KHR_mesh_quantization", "KHR_materials_emissive_strength"}
 
 
@@ -168,6 +172,53 @@ def float32_text(value: float) -> float:
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Baked maps on a material
+
+
+def feeding(socket, kind=None):
+    """The link into `socket` when it comes from a node of `kind` (any kind without one), or None."""
+    link = socket.links[0] if socket is not None and socket.is_linked else None
+    return link if link is not None and (kind is None or link.from_node.type == kind) else None
+
+
+def image_behind(socket, channel=None):
+    """The image texture node feeding `socket`: directly, or through `channel` of a Separate Color node."""
+    link = feeding(socket)
+    if link is not None and link.from_node.type == "SEPARATE_COLOR" and channel is not None:
+        if link.from_socket.name != channel:
+            return None
+        link = feeding(link.from_node.inputs["Color"])
+    node = link.from_node if link is not None else None
+    return node if node is not None and node.type == "TEX_IMAGE" and node.image is not None else None
+
+
+def occlusion_socket(material):
+    """The glTF exporter's occlusion slot: the Occlusion input of a `glTF Material Output` group node, or None."""
+    for node in material.node_tree.nodes:
+        if node.type == "GROUP" and node.node_tree and "Occlusion" in node.inputs:
+            return node.inputs["Occlusion"]
+    return None
+
+
+def material_maps(material, principled):
+    """The maps a bake wired into `material`, as image texture nodes by glTF slot: `normal` (a Normal Map node fed by an
+    image), `roughness` and `metallic` (an image, or the green and blue of one packed ORM image) and `occlusion`. A slot
+    fed by anything else, such as a procedural bump, is not a map and stays what it was before maps travelled: absent."""
+    maps = {
+        "roughness": image_behind(principled.inputs["Roughness"], "Green"),
+        "metallic": image_behind(principled.inputs["Metallic"], "Blue"),
+        "occlusion": image_behind(occlusion_socket(material), "Red"),
+    }
+    normal = feeding(principled.inputs["Normal"], "NORMAL_MAP")
+    if normal is not None:
+        node = normal.from_node
+        swizzle = feeding(node.inputs["Color"], "COMBINE_COLOR")
+        # read_maps turns an object-space map from glTF's frame into Blender's before the Normal Map node.
+        maps["normal"] = image_behind(swizzle.from_node.inputs["Red"], "Red") if swizzle else image_behind(node.inputs["Color"])
+    return {slot: node for slot, node in maps.items() if node is not None}
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # GLB writing
 
 
@@ -180,6 +231,7 @@ class GltfWriter:
         }
         self.binary = bytearray()
         self.materials = {}
+        self.textures = {}
         self.extensions = set()
 
     def _list(self, key):
@@ -231,7 +283,7 @@ class GltfWriter:
             return self.materials[key]
         base = list(material.diffuse_color)
         metallic, roughness, emission, strength, texture = material.metallic, material.roughness, [0.0, 0.0, 0.0], 0.0, None
-        principled = None
+        principled, maps = None, {}
         if material.use_nodes and material.node_tree:
             principled = next((n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if principled is not None:
@@ -248,6 +300,7 @@ class GltfWriter:
                     raise InterchangeError(f"{label}: material '{material.name}' takes its base colour from a {source.type} node; only an image texture can travel")
                 texture = self.image(source.image, label)
                 base = [1.0, 1.0, 1.0, base[3]]
+            maps = material_maps(material, principled)
         pbr = {
             "baseColorFactor": [float32_text(v) for v in base],
             "metallicFactor": float32_text(metallic),
@@ -256,6 +309,7 @@ class GltfWriter:
         if texture is not None:
             pbr["baseColorTexture"] = {"index": texture}
         entry = {"name": material.name, "pbrMetallicRoughness": pbr}
+        self.material_maps(entry, material, maps, label)
         if strength > 0 and any(v > 0 for v in emission):
             entry["emissiveFactor"] = [float32_text(min(1.0, v * strength)) for v in emission]
         if base[3] < 1.0:
@@ -264,6 +318,32 @@ class GltfWriter:
         materials.append(entry)
         self.materials[key] = len(materials) - 1
         return self.materials[key]
+
+    def map(self, node, label: str) -> int:
+        """The texture index of a baked map; the slots packed into one image share it."""
+        if node.image.name not in self.textures:
+            self.textures[node.image.name] = self.image(node.image, label)
+        return self.textures[node.image.name]
+
+    def material_maps(self, entry: dict, material, maps: dict, label: str):
+        """Write the baked `maps` (material_maps) into the glTF material `entry`."""
+        pbr = entry["pbrMetallicRoughness"]
+        roughness, metallic = maps.get("roughness"), maps.get("metallic")
+        if metallic is not None and (roughness is None or roughness.image != metallic.image):
+            raise InterchangeError(f"{label}: material '{material.name}' takes metallic from an image without its roughness; glTF packs both into one")
+        if roughness is not None:
+            if metallic is None and pbr["metallicFactor"] != 0:
+                raise InterchangeError(f"{label}: material '{material.name}' has a roughness map and a constant metallic of {pbr['metallicFactor']}, which glTF would multiply by the map's blue")
+            pbr["metallicRoughnessTexture"] = {"index": self.map(roughness, label)}
+            pbr["roughnessFactor"] = 1.0
+            pbr["metallicFactor"] = 0.0 if metallic is None else 1.0
+        if "occlusion" in maps:
+            entry["occlusionTexture"] = {"index": self.map(maps["occlusion"], label)}
+        if "normal" in maps:
+            entry["normalTexture"] = {"index": self.map(maps["normal"], label)}
+            space = material.get(NORMAL_SPACE_KEY)
+            if space is not None:
+                entry["extras"] = {NORMAL_SPACE_KEY: str(space)}
 
     def add_node(self, node: dict, root=True) -> int:
         nodes = self._list("nodes")
@@ -745,6 +825,55 @@ class GltfReader:
         return placements
 
 
+def read_maps(material, principled, entry: dict, texture):
+    """Wire a glTF material's baked maps as `material_maps` finds them again. A map read through a second UV set
+    (texCoord 1 and up), and a roughness map scaled by its factors, are left out, as every map was before they travelled."""
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    first_uv = lambda info: info is not None and info.get("texCoord", 0) == 0
+    separated = {}
+
+    def channel(info, name):
+        if info["index"] not in separated:
+            node = nodes.new("ShaderNodeSeparateColor")
+            links.new(texture(info, True).outputs["Color"], node.inputs["Color"])
+            separated[info["index"]] = node
+        return separated[info["index"]].outputs[name]
+
+    pbr = entry.get("pbrMetallicRoughness", {})
+    packed = pbr.get("metallicRoughnessTexture")
+    if first_uv(packed) and pbr.get("roughnessFactor", 1) == 1 and pbr.get("metallicFactor", 1) in (0, 1):
+        links.new(channel(packed, "Green"), principled.inputs["Roughness"])
+        if principled.inputs["Metallic"].default_value != 0:
+            links.new(channel(packed, "Blue"), principled.inputs["Metallic"])
+    if first_uv(entry.get("occlusionTexture")):
+        group = bpy.data.node_groups.get("glTF Material Output")
+        if group is None:
+            group = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+            group.interface.new_socket("Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+        node = nodes.new("ShaderNodeGroup")
+        node.node_tree = group
+        links.new(channel(entry["occlusionTexture"], "Red"), node.inputs["Occlusion"])
+    if first_uv(entry.get("normalTexture")):
+        normal = nodes.new("ShaderNodeNormalMap")
+        space = (entry.get("extras") or {}).get(NORMAL_SPACE_KEY)
+        if space == "object":
+            # The map holds glTF's (x, y, z); Blender's object frame is (x, -z, y).
+            material[NORMAL_SPACE_KEY] = space
+            normal.space = "OBJECT"
+            flip = nodes.new("ShaderNodeMath")
+            flip.operation = "SUBTRACT"
+            flip.inputs[0].default_value = 1.0
+            links.new(channel(entry["normalTexture"], "Blue"), flip.inputs[1])
+            combine = nodes.new("ShaderNodeCombineColor")
+            links.new(channel(entry["normalTexture"], "Red"), combine.inputs["Red"])
+            links.new(flip.outputs[0], combine.inputs["Green"])
+            links.new(channel(entry["normalTexture"], "Green"), combine.inputs["Blue"])
+            links.new(combine.outputs["Color"], normal.inputs["Color"])
+        else:
+            links.new(texture(entry["normalTexture"], True).outputs["Color"], normal.inputs["Color"])
+        links.new(normal.outputs["Normal"], principled.inputs["Normal"])
+
+
 def build_material(reader: GltfReader, index: int, images: dict, workdir: str):
     entry = reader.document["materials"][index]
     material = bpy.data.materials.new(entry.get("name") or f"material.{index}")
@@ -763,25 +892,31 @@ def build_material(reader: GltfReader, index: int, images: dict, workdir: str):
     if emissive and any(emissive):
         principled.inputs["Emission Color"].default_value = (*emissive, 1.0)
         principled.inputs["Emission Strength"].default_value = 1.0
-    texture = pbr.get("baseColorTexture")
-    if texture is not None:
-        source = reader.document["textures"][texture["index"]]["source"]
+
+    def texture(info, data: bool):
+        """An image texture node for a glTF texture reference; `data` for a map that is not a colour."""
+        source = reader.document["textures"][info["index"]]["source"]
         if source not in images:
             image_entry = reader.document["images"][source]
             if "bufferView" not in image_entry:
                 raise InterchangeError(f"{reader.label}: image {source} is not embedded, so its bytes are undeclared")
-            data, _ = reader.view_bytes(image_entry["bufferView"])
+            content, _ = reader.view_bytes(image_entry["bufferView"])
             suffix = ".png" if image_entry.get("mimeType") == "image/png" else ".jpg"
             path = os.path.join(workdir, f"image-{len(images)}{suffix}")
             with open(path, "wb") as handle:
-                handle.write(bytes(data))
+                handle.write(bytes(content))
             image = bpy.data.images.load(path)
             image.pack()
             image.name = image_entry.get("name") or f"image.{source}"
+            image.colorspace_settings.is_data = data
             images[source] = image
         node = material.node_tree.nodes.new("ShaderNodeTexImage")
         node.image = images[source]
-        material.node_tree.links.new(node.outputs["Color"], principled.inputs["Base Color"])
+        return node
+
+    if pbr.get("baseColorTexture") is not None:
+        material.node_tree.links.new(texture(pbr["baseColorTexture"], False).outputs["Color"], principled.inputs["Base Color"])
+    read_maps(material, principled, entry, texture)
     return material
 
 
