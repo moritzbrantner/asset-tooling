@@ -1,0 +1,9 @@
+{
+  "note": "The anatomical humans (docs/anatomical-humans.md): library motion moved onto another rig, skirt joints that follow a simulated sheet, and, where scripts/install-anatomical-humans.ts has run, a built person read back as a game would.",
+  "timeout": 15,
+  "ktx": false,
+  "lfs": [
+    "assets/canonical/quaternius.universal-animation-library-standard.animationlibrary-godot-standard-glb/**",
+    "assets/canonical/quaternius.universal-animation-library-2-standard.ual2-standard-glb/**"
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "Idle_Loop": { "base": { "clip": "Idle_Loop", "stance": 0.5 }, "seconds": 5 },
+  "Walk_Loop": { "base": { "clip": "Walk_Loop" }, "seconds": 4 },
+  "Hold_Mug_Loop": {
+    "base": { "clip": "Idle_Loop", "stance": 0.5 }, "seconds": 5,
+    "layers": [{ "clip": "Idle_Torch_Loop", "mirror": true, "chains": ["arm.r"], "hold": 0, "weight": 0.55 }],
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true } },
+    "props": [{ "prop": "tankard", "hand": "r", "level": 60 }]
+  },
+  "Walk_Mug_Loop": {
+    "base": { "clip": "Walk_Loop" }, "seconds": 4,
+    "layers": [{ "clip": "Idle_Torch_Loop", "mirror": true, "chains": ["arm.r"], "hold": 0, "weight": 0.55 }],
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true } },
+    "props": [{ "prop": "tankard", "hand": "r", "level": 60 }]
+  },
+  "Sit_Down": { "base": { "clip": "Sitting_Enter", "stance": [0.5, 1] }, "seat": true },
+  "Sit_Down_Mug": {
+    "base": { "clip": "Sitting_Enter", "stance": [0.5, 1] }, "seat": true,
+    "layers": [{ "clip": "Idle_Torch_Loop", "mirror": true, "chains": ["arm.r"], "hold": 0, "weight": 0.55 }],
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true } },
+    "props": [{ "prop": "tankard", "hand": "r", "level": 60 }]
+  },
+  "Stand_Up_Mug": {
+    "base": { "clip": "Sitting_Exit", "stance": [1, 0.5] }, "seat": true, "after": "Sit_Down",
+    "layers": [{ "clip": "Idle_Torch_Loop", "mirror": true, "chains": ["arm.r"], "hold": 0, "weight": 0.55 }],
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true } },
+    "props": [{ "prop": "tankard", "hand": "r", "level": 60 }]
+  },
+  "Sit_Idle_Loop": { "base": { "clip": "Sitting_Idle_Loop" }, "seconds": 5, "seat": true, "after": "Sit_Down" },
+  "Stand_Up": { "base": { "clip": "Sitting_Exit", "stance": [1, 0.5] }, "seat": true, "after": "Sit_Down" },
+  "Hold_Torch_Loop": {
+    "base": { "clip": "Idle_Loop", "stance": 0.5 }, "seconds": 5,
+    "layers": [{ "clip": "Idle_Torch_Loop", "mirror": true, "chains": ["arm.r"], "hold": 0 }],
+    "props": [{ "prop": "torch", "hand": "r", "level": 25 }]
+  },
+  "Walk_Torch_Loop": {
+    "base": { "clip": "Walk_Loop" }, "seconds": 4,
+    "layers": [{ "clip": "Idle_Torch_Loop", "mirror": true, "chains": ["arm.r"], "hold": 0, "weight": 0.92 }],
+    "props": [{ "prop": "torch", "hand": "r", "level": 25 }]
+  },
+  "Hold_Lantern_Loop": {
+    "base": { "clip": "Idle_Loop", "stance": 0.5 }, "seconds": 5,
+    "layers": [{ "clip": "Idle_Lantern_Loop", "chains": ["arm.r"], "hold": 0, "weight": 0.72 }],
+    "props": [{ "prop": "lantern", "hand": "r", "hang": true, "level": 40 }]
+  },
+  "Carry_Crate_Loop": {
+    "base": { "clip": "Walk_Loop" }, "seconds": 4,
+    "layers": [{ "clip": "Walk_Carry_Loop", "chains": ["arm.l", "arm.r"], "hold": 0 }],
+    "props": [{ "prop": "crate", "between": true, "width": 0.4 }]
+  },
+  "Drink": {
+    "base": { "clip": "Idle_Loop", "stance": 0.5 }, "seconds": 5,
+    "layers": [{ "clip": "79_38", "start": 0.4, "end": 4.4, "at": 0.4, "chains": ["spine", "head", "arm.r"] }],
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true } },
+    "props": [{ "prop": "tankard", "hand": "r", "level": 80, "tip": 55, "mouth": true }],
+    "mouthOpen": 0.25
+  },
+  "Eat_Bread": {
+    "base": { "clip": "Idle_Loop", "stance": 0.5 }, "seconds": 7.5,
+    "layers": [{ "clip": "79_15", "start": 0.3, "end": 7.2, "at": 0.2, "chains": ["spine", "head", "arm.l", "arm.r"] }],
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true, "weight": 0.7 }, "l": { "clip": "Idle_Torch_Loop", "weight": 0.55 } },
+    "props": [{ "prop": "loaf", "hand": "r", "mouth": true, "other": { "hold": 0.4, "from": 0.9, "to": 6.2, "point": [0, 0.012, -0.045] } }],
+    "mouthOpen": 0.75, "chew": 1
+  },
+  "Sit_Drink": {
+    "base": { "clip": "Sitting_Idle_Loop" }, "seconds": 5,
+    "layers": [{ "clip": "79_38", "start": 0.4, "end": 4.4, "at": 0.4, "chains": ["spine", "head", "arm.r"] }],
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true } },
+    "props": [{ "prop": "tankard", "hand": "r", "level": 80, "tip": 55, "mouth": true }],
+    "mouthOpen": 0.25, "seat": true, "after": "Sit_Down"
+  },
+  "Sit_Eat_Soup": {
+    "base": { "clip": "Sitting_Idle_Loop" }, "seconds": 6.67,
+    "layers": [{ "clip": "79_42", "start": 0.6, "end": 5.9, "at": 0.6, "chains": ["spine", "head", "arm.l", "arm.r"] }],
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true, "weight": 0.9 }, "l": { "clip": "Idle_Torch_Loop", "weight": 0.3 } },
+    "props": [{ "prop": "spoon", "hand": "r", "mouth": true }, { "prop": "bowl", "hand": "l", "level": 90, "shift": [0, 0, 0.032] }],
+    "mouthOpen": 0.6, "chew": 0.4, "seat": true, "after": "Sit_Down"
+  }
+}

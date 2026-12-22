@@ -1,0 +1,39 @@
+{
+  "mpfb": {
+    "version": "2.0.18",
+    "url": "https://extensions.blender.org/download/sha256:c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad/add-on-mpfb-v2.0.18.zip",
+    "sha256": "c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad",
+    "byteLength": 45956992,
+    "license": "GPL-3.0-or-later (add-on), CC0-1.0 (base mesh, targets, rigs)",
+    "evidence": "https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md"
+  },
+  "makehuman-system-assets": {
+    "url": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+    "sha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107",
+    "byteLength": 280737770,
+    "license": "CC0-1.0",
+    "evidence": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html"
+  },
+  "takes": {
+    "repository": "una-dinosauria/cmu-mocap",
+    "commit": "09a07f54f3bbb58797325f009282d0b2048a2871",
+    "license": "Free for research and commercial use, no restrictions (mocap.cs.cmu.edu)",
+    "evidence": "https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/READMEFIRST.txt",
+    "acknowledgement": "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.",
+    "files": {
+      "79_15": { "what": "eating a sandwich", "sha256": "70b5556be11ed352986bbcf64ff50c5d6a933ad96bc90f36e6ba2dac83045921", "byteLength": 657071 },
+      "79_38": { "what": "drinking water", "sha256": "ba49954cb42ff35be0589f7f1d459717e6aad1cb886ed0f1ca4db30d68a47a6d", "byteLength": 407636 },
+      "79_42": { "what": "eating soup", "sha256": "e615cef925180a2fac29cc4aac1388888cf5da334b7c39181d7d02afb98215a8", "byteLength": 594966 }
+    }
+  },
+  "nedo": {
+    "repository": "https://github.com/zhojyu/nedo.git",
+    "commit": "7fdfb8c074c44d8257089f992e37cb431ed58933",
+    "license": "Apache-2.0 (code and published checkpoint; the checkpoint was trained on SMPL-based data)",
+    "python": "3.13",
+    "packages": [
+      "torch==2.14.1+cu126", "numpy==2.5.3", "scipy==1.18.1", "PyYAML==6.0.3", "trimesh==5.1.1",
+      "https://github.com/NVIDIA/warp/releases/download/v1.18.0/warp_lang-1.18.0%2Bcu12-py3-none-manylinux_2_28_x86_64.whl"
+    ]
+  }
+}

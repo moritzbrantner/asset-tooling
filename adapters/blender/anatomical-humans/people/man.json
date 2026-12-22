@@ -1,0 +1,21 @@
+{
+  "id": "human.man",
+  "macro": { "gender": 1.0, "age": 0.55, "muscle": 0.66, "weight": 0.52, "proportions": 0.7, "height": 0.52, "cupsize": 0.5, "firmness": 0.5, "race": { "asian": 0.0, "caucasian": 1.0, "african": 0.0 } },
+  "targets": {},
+  "skin": "young_caucasian_male.mhmat",
+  "parts": [
+    { "type": "Eyes", "kind": "eyes", "file": "low-poly.mhclo" },
+    { "type": "Eyebrows", "kind": "eyebrows", "file": "eyebrow012.mhclo" },
+    { "type": "Eyelashes", "kind": "eyelashes", "file": "eyelashes01.mhclo" },
+    { "type": "Teeth", "kind": "teeth", "file": "teeth_base.mhclo" },
+    { "type": "Tongue", "kind": "tongue", "file": "tongue01.mhclo" },
+    { "type": "Hair", "kind": "hair", "file": "short02.mhclo" },
+    { "type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo" }
+  ],
+  "garments": [
+    { "name": "trousers", "cut": "trousers", "fabric": "wool", "colour": [0.075, 0.055, 0.04], "ease": 0.012, "cuff": 0.0 },
+    { "name": "tunic", "cut": "top", "fabric": "wool", "colour": [0.05, 0.095, 0.075], "ease": 0.016, "sleeve": 0.014, "cuff": 0.03, "neckline": 0.035, "scoop": 0.7 },
+    { "name": "tunic.skirt", "cut": "skirt", "fabric": "wool", "colour": [0.05, 0.095, 0.075], "ease": 0.021, "folds": 0.009, "flare": 0.02, "hem": 0.66, "chains": [10, 3] },
+    { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.09, 0.04, 0.018], "ease": 0.003, "width": 0.042 }
+  ]
+}
