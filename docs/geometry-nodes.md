@@ -400,6 +400,14 @@ It is `bedded_arrays` of [`limestone_rocks.py`](../adapters/blender/limestone_ro
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/bedded-rock.test.ts` checks the three footprints for two seeds each, byte-equal repeats, the stones, the mask and both fixes, measured on the recipe's sculpt too.
 
+## Boulder
+
+[Boulder](../adapters/blender/geometry_nodes/boulders.py) makes one closed boulder from its **Seed**: shallow bowls that meet in broken ridges, with thin layers running round them. It always fits **Width**, **Depth** and **Height** and stands on the ground at its footprint's centre. **Detail** is the distance between points, at least a 500th of the longest side. **Bowls** at 0 leaves a rough ball, **Roughness** at 0 leaves smooth bowls.
+
+Its oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `boulder_rock_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with the pinned A.N.T. Landscape sources and without network. The older **Infinigen Boulder** source is not that generator: it reads the preset's parameters and calls A.N.T. Landscape itself. Infinigen's other five boulder presets (crystalline, abstract, flat stones, ridged, cauliflower) are different shapes that this group does not make. Materials are not included.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/boulder.test.ts` measures 12 boulders of the group and 36 of the oracle at the same three sizes: how the bulk lies in its box, the volume against the box and the convex hull, the roughness at four scales and the angles between nearby normals. Each limit is the distance that 99 % of random picks of 12 oracle boulders keep to its other 24. A sphere, a box and the group at Roughness 0 miss. Without the Infinigen environment this comparison is skipped, and only size, closed surface and repeatability are checked.
+
 ## Application LODs
 
 For terrain with shared vertex attributes and multiple material groups,

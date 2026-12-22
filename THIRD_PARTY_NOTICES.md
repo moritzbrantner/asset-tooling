@@ -56,6 +56,7 @@ The optional local sources downloaded by `bun scripts/fetch-world-sources.ts` ar
 - [Infinigen2](https://github.com/princeton-vl/infinigen/tree/3a33ea7191a9cece395eb572ee6136643b3c2a80/src/infinigen2/objects), Princeton University, [BSD-3-Clause](https://github.com/princeton-vl/infinigen/blob/3a33ea7191a9cece395eb572ee6136643b3c2a80/LICENSE). The adapter reads the landscape and boulder preset parameters.
 - [A.N.T. Landscape](https://github.com/blender/blender-addons/tree/b42d68627734cb18af0e6f41537063984313a284/ant_landscape) by Jimmy Hazevoet and contributors, GPL-2.0-or-later. Runs inside Blender, with the original source headers.
 - The optional object runtime uses [Infinigen 1.27.0](https://pypi.org/project/infinigen/1.27.0/) and [ProcFunc 0.37.1](https://pypi.org/project/procfunc/0.37.1/) from Princeton University (BSD-3-Clause) with Blender's [bpy 4.2.0](https://pypi.org/project/bpy/4.2.0/). The packages and their licence files stay in the local Python environment.
+- The [Boulder group](adapters/blender/geometry_nodes/boulders.py) follows the published parameters of Infinigen2's `boulder_rock_rand` (Princeton University, BSD-3-Clause, linked above): the kind of noise, its spacing and the number of layers. It contains no Infinigen or A.N.T. Landscape code. Its test runs both as the reference.
 
 ## Village Blender library
 
