@@ -21,10 +21,10 @@ infinigen==1.27.0
 kiwisolver==1.5.1
 matplotlib==3.11.2
 numpy==1.26.4
-opencv-python==4.14.0.94
+opencv-python==4.11.0.86
 openexr==3.5.5
 packaging==26.4
-pandas==3.1.2
+pandas==3.0.6
 pillow==13.0.0
 procfunc==0.37.1
 pyparsing==3.3.4

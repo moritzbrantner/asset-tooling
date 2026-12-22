@@ -14,6 +14,24 @@
       "matchFileNames": ["adapters/blender/infinigen-requirements.txt"],
       "matchPackageNames": ["contourpy"],
       "allowedVersions": "<1.4"
+    },
+    {
+      "description": "infinigen 1.27 and procfunc 0.37 require numpy < 2 (#1246). Later pandas and OpenCV releases require numpy 2.",
+      "matchFileNames": ["adapters/blender/infinigen-requirements.txt"],
+      "matchPackageNames": ["numpy"],
+      "allowedVersions": "<2"
+    },
+    {
+      "description": "pandas 3.1 requires numpy 2, see above.",
+      "matchFileNames": ["adapters/blender/infinigen-requirements.txt"],
+      "matchPackageNames": ["pandas"],
+      "allowedVersions": "<3.1"
+    },
+    {
+      "description": "OpenCV 4.12 and later require numpy 2, see above.",
+      "matchFileNames": ["adapters/blender/infinigen-requirements.txt"],
+      "matchPackageNames": ["opencv-python"],
+      "allowedVersions": "<4.12"
     }
   ]
 }
