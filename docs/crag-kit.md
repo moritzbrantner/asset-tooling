@@ -107,6 +107,8 @@ The baked-map column is each rock's area of the shared atlas.
 
 Each outcrop also carries `collisionMesh`: a closed triangle mesh (at most 240 triangles, wound outward, metres in the outcrop's frame) of rings that follow the rock's real outline. The apron and rubble are left out, so a character walks onto them. mmorpg's content build scales it with a placement to generate that rock's collision, and commits the result for review, so a new art release can't silently change physics. Tune it with `SECTORS`, `COLLISION_FOOT` and `COLLISION_PERCENTILE`.
 
+Each outcrop also declares `mossSites`, where the moss kit's `top-cap` lies on it ([moss](moss.md#where-the-hosts-take-moss-and-ivy-1135)).
+
 The descriptor's `outcrops` lists each one's `key`, `role`, `triangles`, `bounds`, `bury`, `fit`, `collisionMesh` and `lods`. The origin is on the ground at the footprint centre, +Y up, and the foot runs `bury` (0.9 m) below y = 0 so it meets uneven ground. Scale an outcrop to its site's footprint and height; `fit` holds the unscaled radii, height and lean.
 
 To shape one, run the recipe in a live Blender: `sculpt(name, part, collection)` builds the high-resolution rock, `sculpt_material(name, inputs)` its material. Raise `CELL` for quick looks.

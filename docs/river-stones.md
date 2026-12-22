@@ -37,6 +37,7 @@ Metres, +Y up, right-handed, origin at the centre of the footprint. `y = 0` is t
 | `bar-2` | 1.8 × 1.1 × 0.1 | 850 / 287 / 44 | none |
 
 - **Solid stones** carry `collisionMesh`, the same stone on a coarse sphere (80 triangles, closed and wound outward). A stepping stone's top is cut nearly flat, so a character can stand on it.
+- **Moss.** The solid stones declare `mossSites`, where the moss kit's `top-cap` lies ([moss](moss.md#where-the-hosts-take-moss-and-ivy-1135)).
 - **Debris** (beds, banks and bars) is walk-on and declares `collision: "none"`. Each piece is loose stones with nothing between them, so it lies on any ground with no edge to hide.
 - **Levels** end at 60 m and 180 m at the descriptor's 60° reference field of view. The descriptor (the `river-stones-descriptor` attachment on the first piece) has `lodSelection` and per-piece `lods`, in the format of the [nature bundle](greyhaven-nature-bundle.md#levels-of-detail).
 

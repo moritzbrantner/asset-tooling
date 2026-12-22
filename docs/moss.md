@@ -42,6 +42,15 @@ Scale and turn each placement to fit.
 
 **Materials and textures:** one cut-out material, `moss`, on a 1024 px KTX2 atlas (colour with a cut-out alpha, and a normal map). The kit costs 1 material, 1 draw call per piece, 2.8 MB of texture memory and a 1.5 MB download.
 
+## Where the hosts take moss and ivy (#1135)
+
+The rock and tree kits declare where these pieces go, measured at build time on each piece's finest level, so a consumer such as worldgen reads them instead of measuring the meshes:
+
+- **Rocks** (`limestone-rocks`, `river-stones`, `crag-kit`'s outcrops): every solid piece (one with `collisionMesh`) carries `mossSites`, `{ "cap": "moss.kit.top-cap", "sites": [{ "centre", "normal", "turn", "scale" }] }`, up to three sites in the piece's frame. [`scripts/rock-moss-sites.ts`](../scripts/rock-moss-sites.ts) is a port of worldgen's `worldgen_scene::sites::rock_tops`: rays straight down over a grid on the piece, flattest first; at each candidate, the largest scale (2.2 down to 0.35) and turn (0, 90 and ±45°) at which the least-squares plane through the top under the cap, moved to 2 cm under the stone's highest point, lies no steeper than 0.85 and hangs nowhere more than 3 cm over the stone (3.5 cm on `river-stones`); sites at least 1.4 times the earlier site's scale apart, 0.2–6 m up. The cap's footprint is this kit's published `top-cap` bounds (`MOSS_TOP_CAP`: half 0.41 × 0.816 m, centred at z = 0.034); change it there if the cap's bounds change. Walk-on debris (scree, beds, banks, bars) declares none.
+- **Trees**: `greyhaven-trees`' grown broadleaves and `greyhaven-pines`' clean trunks carry `trunk`, `{ "foot", "middle", "centre" }` ([`scripts/tree-trunk-fit.ts`](../scripts/tree-trunk-fit.ts)): the bark's radius at 0.15 and 0.25 m and at 0.8, 1.2 and 1.6 m, and the axis' (x, z) there. A pine declares one only where its bark is one tapering trunk through every section (`cleanTrunkFit`): its saplings, young spruces and spruces, whose whorls reach below 1.6 m, declare none.
+
+`moss.kit.edge-drape`'s front edges are not declared yet.
+
 ## Edit
 
 The tables at the top of the recipe set each piece's size, mesh cell, height, seed and atlas position (`PIECES`), the colours (`HOLLOW`, `CROWN`), how much of the scan's cracks is painted out (`CRACK_FLOOR`) and the surface relief (`NORMAL_STRENGTH`, `GRAIN`). A piece's shape is its `field` entry, read by `outline`. `test/blender/moss/moss.test.ts` checks the bundle, atlas, cut-out, tangents, upward-facing surfaces, LODs, cost limit and that two builds are byte-identical. Review images are in [`review/moss/`](../review/moss/).

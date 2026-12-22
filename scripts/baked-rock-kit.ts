@@ -17,6 +17,7 @@ import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { sha256Bytes } from "../src/hash.js";
+import { MOSS_SITES_RULE, mossSitesEntry } from "./rock-moss-sites.ts";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, scaledLodDistances, triangles, type KitPart } from "../src/kit-bundle.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, LOD_IRREDUCIBLE_TRIANGLES, LOD_TIER_NAMES, lodChain, type LodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
@@ -368,6 +369,8 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       ...(collisionProxies ? { collisionProxies } : collisionMesh ? { collisionMesh } : { collision: "none" }),
       ...(interior ? { interior } : {}),
+      // Where the moss kit's top-cap lies (#1135): on the solid pieces, not on walk-on debris.
+      ...(collisionMesh || collisionProxies ? mossSitesEntry(levels[0]!.document, kit.release) : {}),
       lods: {
         boundingSphere: { center: [0, 1, 2].map((k) => round((bounds.min[k]! + bounds.max[k]!) / 2)), radius },
         levels: levels.map((level, index) => {
@@ -382,7 +385,7 @@ export async function buildBakedRockKit<Part extends string>(kit: BakedRockKit<P
     };
   });
   const descriptor = {
-    schema: kit.descriptorSchema, units: "metre", up: "+Y", handedness: "right", origin: "footprint-base-center", placement: kit.placement,
+    schema: kit.descriptorSchema, units: "metre", up: "+Y", handedness: "right", origin: "footprint-base-center", placement: kit.placement, mossSites: MOSS_SITES_RULE,
     lodSelection: {
       metric: "projected-bounding-sphere-height-fraction", referenceFovYDegrees: LOD_REFERENCE_FOV_Y,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height (radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",

@@ -3,6 +3,7 @@
 // The build skips unless ASSET_TOOLING_BLENDER names a Blender.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { assertMossSites, assertTrunk } from "../../attach-site-checks.ts";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -108,6 +109,8 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     assert.deepEqual(Object.keys(d.surfaceDetail.materials), [LIMESTONE_MATERIAL]);
     assert.equal(d.surfaceDetail.materials[LIMESTONE_MATERIAL].moss.mask, "vertexColor.a");
     for (const entry of d.assets) {
+      // Moss caps on the solid pieces, none on the scree (#1135).
+      if (entry.collisionMesh) assertMossSites(entry); else assert.equal(entry.mossSites, undefined, entry.key);
       const shipped = SHIPPED_FOOTPRINTS[entry.role]!;
       for (const [index, axis] of (["width", "depth", "height"] as const).entries()) {
         assert.ok(Math.abs(entry.footprint[axis] - shipped[index]!) <= 0.02 * shipped[index]!, `${entry.role}'s ${axis} ${entry.footprint[axis]} stays ${shipped[index]}`);

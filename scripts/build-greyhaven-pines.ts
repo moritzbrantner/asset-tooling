@@ -23,6 +23,7 @@ import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { generationCacheStatistics } from "../src/core.js";
 import { sha256Bytes, sha256Text } from "../src/hash.js";
 import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
+import { cleanTrunkFit } from "./tree-trunk-fit.ts";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, SCATTER_LOD_SELECTION, scatterLods, triangles, type KitPart } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
 import { RecipeManifestError, buildParameters, formIndividuals, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
@@ -235,6 +236,8 @@ export async function buildGreyhavenPines({ outDir, log = () => {}, manifest: gi
     return {
       key: pineKey(piece, individual), kind: piece, individual, triangles: triangles(document), bounds, footprint,
       collisionMesh: observations.collisionMesh,
+      // Where ivy and moss fit round the trunk (#1135), where the bark is one clean tapering trunk.
+      ...((trunk) => trunk ? { trunk } : {})(cleanTrunkFit(document)),
       ...(observations.crown ? { crown: observations.crown } : {}),
       impostor: impostors[pineKey(piece, individual)]!.descriptor,
       lods: {
@@ -253,6 +256,7 @@ export async function buildGreyhavenPines({ outDir, log = () => {}, manifest: gi
       + "The giants' buttress roots run up to 3 m out over the ground from the trunk, half sunk. "
       + `needle-litter's origin is the patch's centre on the ground; it lies flat ${PINE_LITTER_FLOAT * 100} cm above it (overlapping quads a millimetre apart), so it doesn't z-fight the terrain; `
       + "on a slope, tilt it with the ground or sink the origin a few centimetres.",
+    trunk: "Where the bark is one tapering trunk from the foot to 1.6 m, an individual declares `trunk`, in metres in its frame: `foot` the bark's radius about the trunk at 0.15 and 0.25 m, `middle` at 0.8, 1.2 and 1.6 m, and `centre` the trunk axis' (x, z) there, for ivy's column wrap and moss's foot ring. Saplings, young spruces and spruces whose whorls reach below 1.6 m declare none.",
     individuals: `Every tree ('kind') has ${PINE_INDIVIDUALS} individuals with their own silhouettes: 'individual' 1 keeps the tree's key, the others are '<key>-<n>'; needle-litter has one. Mix them, and turn and scale each placement.`,
     wind: "Every vertex carries the custom attribute _WIND (VEC4, normalized UNSIGNED_BYTE): x the branch weight (0 on the trunk, rising along each limb to 1 at its tip), y the leaf flutter (1 on needle cards, 0 else), z a phase in 0..1 (one per limb, shared by its needles), w 0; all zero on needle-litter and the impostor. COLOR_0 keeps the tint (render-engine WindWeights::Attribute).",
     collision: "Every tree carries `collisionMesh`, a closed, outward-wound tube around the trunk from below the ground to its first fork (at most 3 m). "
