@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { geometryNodeFamilies } from "../src/geometry-nodes.ts";
+import { limestoneOutcropSteps } from "../src/limestone-outcrops.ts";
 import { sourceClosure } from "../scripts/source-closure.ts";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
-  MANUAL_RELEASES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, missingOrDifferent, pinnedVersion, plan, planDependencyChanges, planEntry,
+  MANUAL_RELEASES, RELEASE_NODE_FAMILIES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, missingOrDifferent, pinnedVersion, plan, planDependencyChanges, planEntry,
   releaseFiles, releaseSources, retryableGhError, rollingRelease, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, uploadBatches, versionOf, type FetchFile,
 } from "../scripts/publish-release.ts";
 
@@ -114,6 +117,20 @@ describe("publish-release", () => {
     expect(releaseSources(rollingRelease("greyhaven-nature"))).toEqual(expect.arrayContaining(["assets/canonical", "catalog/storage.json"]));
     expect(touches(["assets/canonical"], "assets/canonical/a/b.glb")).toBe(true);
     expect(touches(["adapters/blender/outpost.py"], "adapters/blender/outpost.pyc")).toBe(false);
+  });
+
+  test("a kit made with Geometry Nodes rebuilds for the families it uses, not for every new node", async () => {
+    const library = "adapters/blender/geometry_nodes", names = (file: string) => plan([file]).map((entry) => entry.release);
+    expect(names(`${library}/core.py`)).toContain("limestone-rocks");
+    expect(names(`${library}/rocks.py`)).toEqual(["limestone-rocks"]);
+    for (const module of ["terrain", "boulders", "a_family_to_come"]) expect(names(`${library}/${module}.py`)).toEqual([]);
+    // The list is right: every library group among the kit's steps is of a family it names.
+    const steps = Object.values(limestoneOutcropSteps("outcrop-1", [0.5, 0.2, 0.1], [60, 180, 300])).map(({ group }) => group);
+    const families = (await geometryNodeFamilies()).filter((name) => {
+      const groups = readFileSync(path.join(import.meta.dir, "..", library, `${name}.py`), "utf8");
+      return steps.some((group) => groups.includes(`"${group}"`));
+    });
+    expect(families).toEqual([...RELEASE_NODE_FAMILIES["limestone-rocks"]!]);
   });
 
   test("plans only the releases a change touches", () => {

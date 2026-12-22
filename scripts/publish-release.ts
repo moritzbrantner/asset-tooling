@@ -73,6 +73,15 @@ export function rollingRelease(name: string): RollingRelease {
   throw new Error(`unknown rolling release '${name}'`);
 }
 
+/** The Geometry Nodes library: a core and one module per family. Joined, so a closure with this file doesn't include it. */
+const NODE_LIBRARY = path.posix.join("adapters", "blender", "geometry_nodes");
+
+/**
+ * The library's families a release's groups come from. A run loads the core and its group's family only, so the other
+ * families change nothing in the build. A release that reads the library without an entry here counts all of it.
+ */
+export const RELEASE_NODE_FAMILIES: Record<string, readonly string[]> = { "limestone-rocks": ["rocks"] };
+
 type DeclaredSourceRule = "shared-source" | "release-manifest" | "build-script" | "blender-pin" | "lfs-input" | "processor-pin";
 
 /**
@@ -95,7 +104,14 @@ export function releaseSources(release: RollingRelease, root = ROOT, trace?: Map
     declared.set("stability/processors.json", "processor-pin");
   }
   const references = trace && new Map<string, SourceReference>();
-  const transitive = sourceClosure([release.script], root, undefined, references && { references });
+  const closure = sourceClosure([release.script], root, undefined, references && { references });
+  const families = RELEASE_NODE_FAMILIES[release.name];
+  const modules = families && ["core", ...families].map((name) => `${NODE_LIBRARY}/${name}.py`);
+  const transitive = modules ? closure.flatMap((source) => source === NODE_LIBRARY ? modules : [source]) : closure;
+  if (modules && references?.has(NODE_LIBRARY)) {
+    for (const module of modules) references.set(module, references.get(NODE_LIBRARY)!);
+    references.delete(NODE_LIBRARY);
+  }
   if (trace && references) {
     for (const [source, reference] of references) {
       trace.set(source, reference);
