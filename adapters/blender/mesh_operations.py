@@ -8,7 +8,12 @@ writes. src/mesh-operations.ts lists the operations with their sockets and names
   part by part, so small loose parts survive a deep cut;
 * **Bake Maps**: ``bake_level`` of lod_bake.py (``lodBake``), whose normal map is in object space and is marked so;
 * **Bake Rock Surface**: the same bake from ``sculpt_material`` of cliff_outcrop.py (``outcrop``), which paints the
-  detailed mesh from its ``Mask`` colour and five scans (the declared inputs that material names).
+  detailed mesh from its ``Mask`` colour and five scans (the declared inputs that material names);
+* **Levels of Detail**: ``weld`` and ``decimate`` of nature_lod.py (``natureLod``), the kits' own coarser levels. They
+  keep the UVs, so every level shares one set of baked maps;
+* **Check Levels**: lod_silhouette.py (``silhouette``) at the pixel sizes src/mesh-operations.ts gives in ``check``,
+  which then holds the measured chain against the kit LOD policy. The levels leave side by side, to look at;
+* **Collision Mesh**: ``collision_mesh`` of cliff_outcrop.py around the largest loose part, as the limestone kit sets it.
 
 Arguments: ``{schemaVersion: 1, group, values, geometry, ...}`` as src/geometry-nodes.ts writes them for every step.
 """
@@ -19,6 +24,7 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Matrix
 
 BUNDLE_SCHEMA = "geometry-nodes-run-bundle-v1"
 PART_WELD = 1e-4  # metres: a sculpt's polar grid closes its crown in a ring of points this close together
@@ -49,6 +55,16 @@ def loose_parts(obj):
     return sorted(bpy.context.selected_objects, key=lambda part: (-triangle_count(part), part.name))
 
 
+def joined(body, parts):
+    bpy.ops.object.select_all(action="DESELECT")
+    for part in (body, *parts):
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    if parts:
+        bpy.ops.object.join()
+    return body
+
+
 def simplify_parts(module, obj, budget, each):
     """Collapse every loose part but the largest to ``each`` triangles, and the largest to what is left of ``budget``. One
     collapse over all of them takes small stones down to a few faces first, since their edges are the shortest."""
@@ -60,12 +76,7 @@ def simplify_parts(module, obj, budget, each):
     if left < 16:
         raise ValueError(f"Simplify Mesh: {len(parts)} loose parts at {each} triangles leave the largest {left} of the budget of {budget}")
     module["simplify"](body, left)
-    bpy.ops.object.select_all(action="DESELECT")
-    for part in (body, *parts):
-        part.select_set(True)
-    bpy.context.view_layer.objects.active = body
-    bpy.ops.object.join()
-    return body, {"triangles": triangle_count(body), "budget": budget, "source": source, "parts": len(parts) + 1}
+    return joined(body, parts), {"triangles": triangle_count(body), "budget": budget, "source": source, "parts": len(parts) + 1}
 
 
 def simplify(inputs, values, meshes):
@@ -141,13 +152,102 @@ def bake_rock_surface(inputs, values, meshes):
     return bake(group, "rock", inputs, values, meshes)
 
 
-OPERATIONS = {"Simplify Mesh": simplify, "Bake Maps": bake_maps, "Bake Rock Surface": bake_rock_surface}
+LEVELS = ("Level 1", "Level 2", "Level 3")
+COLLISION_RISE, COLLISION_RISE_MAX, COLLISION_FOOT_MIN = 0.18, 0.5, 0.2  # limestone_rocks.py's foot of a low rock
+
+
+def reduced(module, obj, ratio, least):
+    """``obj`` at ``ratio`` of its triangles. One collapse over all parts takes small closed ones down to two triangles,
+    a flat shard that no longer counts in the outline; ``least`` keeps every one of them solid at the largest's expense."""
+    if not least:
+        module["weld"](obj)
+        module["decimate"](obj, ratio)
+        return obj
+    budget = int(triangle_count(obj) * ratio)
+    body, *parts = loose_parts(obj)
+    for part in parts:
+        count = triangle_count(part)
+        module["decimate"](part, min(1, (max(least, round(count * ratio)) + 0.5) / count))
+    left = budget - sum(triangle_count(part) for part in parts)
+    if left < 16:
+        raise ValueError(f"Levels of Detail: {len(parts)} loose parts at {least} triangles leave the largest {left} of {budget}; lower Part Triangles")
+    module["decimate"](body, min(1, left / triangle_count(body)))
+    return joined(body, parts)
+
+
+def levels_of_detail(inputs, values, meshes):
+    module, lod0 = inputs.load_source("natureLod"), meshes["Mesh"]
+    made = {}
+    for name in LEVELS:
+        level = lod0.copy()
+        level.data = lod0.data.copy()
+        bpy.context.scene.collection.objects.link(level)
+        made[name] = reduced(module, level, values[name], values["Part Triangles"])
+    return made, {"triangles": {name: triangle_count(obj) for name, obj in {"Mesh": lod0, **made}.items()}}
+
+
+def measure_levels(inputs, arguments):
+    """Every level's silhouette against LOD0's, before the meshes are read: lod_silhouette.py clears the scene."""
+    paths = {"lod0": "Mesh", **{f"level{index + 1}": name for index, name in enumerate(LEVELS)}}
+    output = Path(bpy.app.tempdir) / "silhouette.json"
+    return inputs.load_source("silhouette")["generate"](
+        str(output), arguments["check"], {name: inputs[arguments["geometry"][socket]["glb"]] for name, socket in paths.items()})
+
+
+def check_levels(inputs, values, meshes):
+    row = [meshes[name] for name in ("Mesh", *LEVELS)]
+    width = max(corner[0] for corner in row[0].bound_box) - min(corner[0] for corner in row[0].bound_box)
+    for index, obj in enumerate(row):
+        obj.data.transform(Matrix.Translation((index * width * 1.15, 0, 0)))
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in row:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = row[0]
+    bpy.ops.object.join()
+    return {"Levels": row[0]}, {}
+
+
+def collision(inputs, values, meshes):
+    body, *stones = loose_parts(meshes["Mesh"])
+    points = np.empty(len(body.data.vertices) * 3)
+    body.data.vertices.foreach_get("co", points)
+    points = points.reshape(-1, 3)
+    height = float(points[:, 2].max())
+    if height <= 0:
+        raise ValueError("Collision Mesh: the rock lies below the ground")
+    make = inputs.load_source("outcrop")["collision_mesh"]
+    foot = max(COLLISION_FOOT_MIN, 1.5 * min(COLLISION_RISE_MAX, COLLISION_RISE * height))
+    make.__globals__.update(BURY=values["Bury"], COLLISION_FOOT=foot)
+    try:
+        hull = make(points, {"height": height, "lean": (values["Lean X"], values["Lean Y"])})
+    except IndexError:
+        raise ValueError("Collision Mesh: the rock has no surface on one side; connect the whole sculpt, before Simplify Mesh") from None
+    mesh = bpy.data.meshes.new("collision")
+    mesh.from_pydata([(x, -z, y) for x, y, z in hull["vertices"]], [], hull["triangles"])  # glTF to Blender axes
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    closed, volume = all(len(edge.link_faces) == 2 for edge in bm.edges), bm.calc_volume(signed=True)
+    bm.free()
+    if not closed or volume <= 0:
+        raise ValueError("Collision Mesh: the hull is not closed and wound outward")
+    obj = bpy.data.objects.new("collision", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj, {"triangles": triangle_count(obj), "volume": round(volume, 4), "stones": len(stones)}
+
+
+OPERATIONS = {
+    "Simplify Mesh": simplify, "Bake Maps": bake_maps, "Bake Rock Surface": bake_rock_surface, "Levels of Detail": levels_of_detail,
+    "Check Levels": check_levels, "Collision Mesh": collision,
+}
 
 
 def generate(output_path, arguments, inputs):
     group = arguments["group"]
     if arguments.get("schemaVersion") != 1 or group not in OPERATIONS:
         raise ValueError(f"mesh_operations.py has no operation named {group!r}")
+    for obj in list(bpy.data.objects):
+        bpy.data.objects.remove(obj)
+    measured = measure_levels(inputs, arguments) if "check" in arguments else {}
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj)
     interchange = inputs.load_source("interchange")
@@ -159,9 +259,11 @@ def generate(output_path, arguments, inputs):
             raise ValueError(f"{group}: '{socket}' is an empty mesh")
         meshes[socket] = loaded[0]
     result, observed = OPERATIONS[group](inputs, arguments["values"], meshes)
-    geometry = result.evaluated_get(bpy.context.evaluated_depsgraph_get()).evaluated_geometry()
-    glb, sidecar, summary = interchange["write_geometry"](geometry, "Mesh")
+    bundle, summaries = [], {}
     encode = lambda data: base64.b64encode(data).decode("ascii")
-    Path(output_path).write_text(json.dumps({"schema": BUNDLE_SCHEMA, "group": group, "outputs": [
-        {"socket": "Mesh", "glb": encode(glb), "sidecar": encode(sidecar)}]}))
-    return {"group": group, "outputs": {"Mesh": summary}, "observations": observed}
+    for socket, obj in (result if isinstance(result, dict) else {"Mesh": result}).items():
+        geometry = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).evaluated_geometry()
+        glb, sidecar, summaries[socket] = interchange["write_geometry"](geometry, socket)
+        bundle.append({"socket": socket, "glb": encode(glb), "sidecar": encode(sidecar)})
+    Path(output_path).write_text(json.dumps({"schema": BUNDLE_SCHEMA, "group": group, "outputs": bundle}))
+    return {"group": group, "outputs": summaries, "observations": {**observed, **measured}}

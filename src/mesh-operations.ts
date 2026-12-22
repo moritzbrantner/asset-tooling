@@ -8,12 +8,14 @@ import { readFile } from "node:fs/promises";
 import { canonicalJson } from "./canonical.js";
 import type { GeometryNodeGroup, GeometryNodeSocket } from "./geometry-nodes.js";
 import { sha256Bytes } from "./hash.js";
+import { checkLodChain, LOD_LEVEL_SHARES, LOD_SILHOUETTE, LOD_TIERS, lodChain, silhouettePixels, withSilhouettes } from "./kit-lod-policy.js";
 
 export const MESH_OPERATIONS_FAMILY = "mesh_operations";
 export const MESH_OPERATIONS_SCRIPT_PATH = "adapters/blender/mesh_operations.py";
 /** The Blender modules an operation loads, by the input name mesh_operations.py reads them under. */
 const MODULES = {
   highToLow: "adapters/blender/high_to_low.py", lodBake: "adapters/blender/lod_bake.py", outcrop: "adapters/blender/cliff_outcrop.py",
+  natureLod: "adapters/blender/nature_lod.py", silhouette: "adapters/blender/lod_silhouette.py",
 } as const;
 type Module = keyof typeof MODULES;
 /** Catalogued CC0 scans of cliff_outcrop.py's `sculpt_material`, by the input name it reads them under. */
@@ -30,6 +32,8 @@ const socket = (name: string, description: string, rest: Partial<GeometryNodeSoc
 const mesh = (name: string, description: string) => socket(name, description, { geometryKind: "mesh" });
 const integer = (name: string, value: number, min: number, max: number, description: string) =>
   socket(name, description, { type: "INT", default: value, min, max });
+const decimal = (name: string, value: number, min: number, max: number, description: string) =>
+  socket(name, description, { type: "FLOAT", default: value, min, max });
 const toggle = (name: string, value: boolean, description: string) => socket(name, description, { type: "BOOLEAN", default: value });
 
 const bakeSettings = (samples: number, margin: number, occlusion: boolean, occlusionNote = "") => [
@@ -39,7 +43,10 @@ const bakeSettings = (samples: number, margin: number, occlusion: boolean, occlu
   toggle("Occlusion", occlusion, `Bake the detailed mesh's ambient occlusion.${occlusionNote}`),
 ];
 
-const definitions: Array<{ name: string; description: string; inputs: GeometryNodeSocket[]; output: string; modules: Module[]; scans?: Record<string, string> }> = [
+export const CHECK_LEVELS = "Check Levels";
+const LEVELS = ["Level 1", "Level 2", "Level 3"] as const;
+
+const definitions: Array<{ name: string; description: string; inputs: GeometryNodeSocket[]; outputs: GeometryNodeSocket[]; modules: Module[]; scans?: Record<string, string> }> = [
   {
     name: "Simplify Mesh",
     description: "Collapse a mesh to a triangle budget, keeping its outline, materials and attributes. Fails when the budget cannot be met.",
@@ -48,7 +55,7 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       integer("Triangles", 2000, 16, 200000, "Triangles the result may have, met within 3 %."),
       integer("Part Triangles", 0, 0, 1000, "Triangles each loose part but the largest keeps, such as the stones round a rock's foot. 0 collapses all parts alike."),
     ],
-    output: "The reduced mesh, smooth-shaded.",
+    outputs: [mesh("Mesh", "The reduced mesh, smooth-shaded.")],
     modules: ["highToLow"],
   },
   {
@@ -59,7 +66,7 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       mesh("Mesh", "The reduced mesh that takes the maps, in the same place."),
       ...bakeSettings(4, 4, true),
     ],
-    output: "The reduced mesh with its baked maps.",
+    outputs: [mesh("Mesh", "The reduced mesh with its baked maps.")],
     modules: ["lodBake"],
   },
   {
@@ -69,12 +76,79 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       mesh("Detailed", "The sculpted rock in metres, with a point colour named Mask."),
       mesh("Mesh", "The reduced rock that takes the maps, in the same place."),
       ...bakeSettings(4, 4, false, " The Mask's alpha already darkens cavities."),
-      socket("Reach", "Metres a ray starts outside the reduced rock, and the depth it may travel below it. More than any layer or stone stands proud.", { type: "FLOAT", default: 0.5, min: 0.01, max: 5 }),
+      decimal("Reach", 0.5, 0.01, 5, "Metres a ray starts outside the reduced rock, and the depth it may travel below it. More than any layer or stone stands proud."),
     ],
-    output: "The reduced rock with its baked maps.",
+    outputs: [mesh("Mesh", "The reduced rock with its baked maps.")],
     modules: ["lodBake", "outcrop"], scans: ROCK_SURFACE_SCANS,
   },
+  {
+    name: "Levels of Detail",
+    description: "Make three coarser levels of a game mesh for greater distances. They keep its UVs, so all four share one set of baked maps.",
+    inputs: [
+      mesh("Mesh", "The finished game mesh, baked or not."),
+      ...LEVELS.map((name, index) => decimal(name, [0.48, 0.235, 0.115][index]!, 0.01, 1, `The share of the mesh's triangles level ${index + 1} keeps.`)),
+      integer("Part Triangles", 4, 0, 1000, "The fewest triangles each loose part but the largest keeps, which takes the rest. 4 keep a stone solid. 0 collapses all parts alike."),
+    ],
+    outputs: LEVELS.map((name, index) => mesh(name, `The mesh for ${["the middle distance", "far away", "the horizon"][index]}.`)),
+    modules: ["natureLod"],
+  },
+  {
+    name: CHECK_LEVELS,
+    description: "Hold a mesh and its three levels against the kit policy: triangle shares, and outlines measured where each level takes over. Fails naming the level that breaks it.",
+    inputs: [
+      mesh("Mesh", "The game mesh."),
+      ...LEVELS.map((name) => mesh(name, `${name} of the mesh, in the same place.`)),
+      integer("Triangles", 2000, 16, 200000, "The most triangles the game mesh may have."),
+      ...["Mesh", "Level 1", "Level 2"].map((name, index) => decimal(`${name} Ends`, [60, 180, 300][index]!, 1, 10000, `Metres at which ${index ? name : "the mesh"} gives way to the next level.`)),
+    ],
+    outputs: [mesh("Levels", "The mesh and its levels side by side.")],
+    modules: ["silhouette"],
+  },
+  {
+    name: "Collision Mesh",
+    description: "A closed low mesh round a rock for gameplay. Its loose stones and soft foot stay out, so a character walks onto them.",
+    inputs: [
+      mesh("Mesh", "The sculpted rock, before Simplify Mesh."),
+      decimal("Lean X", 0, -5, 5, "The Lean X the rock was made with."),
+      decimal("Lean Y", 0, -5, 5, "The Lean Y the rock was made with."),
+      decimal("Bury", 0.4, 0.05, 3, "Metres the hull reaches below the ground."),
+    ],
+    outputs: [mesh("Mesh", "The hull, wound outward.")],
+    modules: ["outcrop"],
+  },
 ];
+
+/** Triangles and world bounds of a GLB. */
+async function measure(glb: Uint8Array) {
+  const { getBounds, NodeIO } = await import("@gltf-transform/core");
+  const root = (await new NodeIO().readBinary(glb)).getRoot(), bounds = getBounds(root.listScenes()[0]!);
+  const triangles = root.listMeshes().flatMap((made) => made.listPrimitives()).reduce((sum, primitive) => sum + (primitive.getIndices() ?? primitive.getAttribute("POSITION")!).getCount() / 3, 0);
+  return { triangles, bounds };
+}
+
+/** Check Levels' share of the kit LOD policy (src/kit-lod-policy.ts), which stays in one place: the pixel size Blender
+ * measures each silhouette at, and the verdict on what it measured. */
+export async function levelsCheck(values: Record<string, unknown>, glbs: Record<string, Uint8Array>) {
+  const [lod0, ...rest] = await Promise.all(["Mesh", ...LEVELS].map((socket) => measure(glbs[socket]!)));
+  const distance = (name: string) => values[`${name} Ends`] as number;
+  const chain = lodChain({
+    bounds: lod0!.bounds, coverage: "solid",
+    levels: [
+      { level: "lod0", variant: "default", triangles: lod0!.triangles, distance: distance("Mesh") },
+      { level: "lod1", variant: "lod1", triangles: rest[0]!.triangles, distance: distance("Level 1") },
+      { level: "lod2", variant: "lod2", triangles: rest[1]!.triangles, distance: distance("Level 2") },
+      { level: "lod3", variant: "lod3", triangles: rest[2]!.triangles, distance: null },
+    ],
+  });
+  const problems = lod0!.triangles > (values.Triangles as number) ? [`the mesh has ${lod0!.triangles} triangles, more than ${values.Triangles}`] : [];
+  return {
+    arguments: { schemaVersion: 1, levels: LEVELS.map((_name, index) => ({ input: `level${index + 1}`, pixels: silhouettePixels(chain, index + 1) })), views: LOD_SILHOUETTE.views, samples: 16 },
+    verify(observed: { levels: Array<{ iou: number; pixels: number }> }) {
+      const failed = [...problems, ...checkLodChain(withSilhouettes(chain, observed.levels), { impostor: "forbidden" })];
+      if (failed.length) throw new Error(`${CHECK_LEVELS}: ${failed.join("; ")}`);
+    },
+  };
+}
 
 type File = { path: string; bytes: Uint8Array; sha256: string };
 async function file(relative: string): Promise<File> {
@@ -111,14 +185,15 @@ export async function meshOperationScans(scans: Readonly<Record<string, string>>
 export async function meshOperations() {
   const [digest, script, ...modules] = await Promise.all([cataloguedDigests(), file(MESH_OPERATIONS_SCRIPT_PATH), ...Object.values(MODULES).map(file)]);
   const sources = Object.fromEntries(Object.keys(MODULES).map((name, index) => [name, modules[index]!])) as Record<Module, File>;
-  const operations = definitions.map(({ name, description, inputs, output, modules: names, scans = {} }) => {
+  const operations = definitions.map(({ name, description, inputs, outputs, modules: names, scans = {} }) => {
     const used = Object.fromEntries(names.map((module) => [module, sources[module]]));
     const group: GeometryNodeGroup = {
-      name, description, inputs, outputs: [mesh("Mesh", output)], role: "group", family: MESH_OPERATIONS_FAMILY,
+      name, description, inputs, outputs, role: "group", family: MESH_OPERATIONS_FAMILY,
       supported: true, diagnostics: [],
       digest: sha256Bytes(canonicalJson({
-        name, inputs: inputs.map((input) => ({ ...input })), script: script.sha256,
+        name, inputs: inputs.map((input) => ({ ...input })), outputs: outputs.map((output) => ({ ...output })), script: script.sha256,
         modules: Object.fromEntries(Object.entries(used).map(([module, source]) => [module, source!.sha256])),
+        ...(name === CHECK_LEVELS ? { policy: { shares: LOD_LEVEL_SHARES, silhouette: LOD_SILHOUETTE, tiers: LOD_TIERS } } : {}),
         ...(Object.keys(scans).length ? { scans: Object.fromEntries(Object.entries(scans).map(([scan, id]) => [scan, digest(id)])) } : {}),
       })),
     };
