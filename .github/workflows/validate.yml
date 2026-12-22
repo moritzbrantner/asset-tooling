@@ -186,6 +186,10 @@ jobs:
       - name: Fetch pinned Modular Tree
         if: matrix.suite == 'greyhaven-trees'
         run: bun scripts/fetch-world-sources.ts --mtree-only
+      # The oracles of docs/oracle-parity.md. Without them their tests would skip.
+      - name: Fetch pinned world sources
+        if: matrix.suite == 'recipes'
+        run: bun scripts/fetch-world-sources.ts
       - name: Blender script backend round trips
         env:
           BLENDER_TESTS: "1"
