@@ -8,8 +8,9 @@
 // Both run adapters/blender/geometry_nodes.py through external.blender.script@1 and `generateAsset`, so they get the
 // existing pinned-Blender check (the declared `blenderVersion` must be the configured Blender's, Decision 5.1.8), the
 // generation cache (an unchanged request reuses a blob verified by its SHA-256; a tampered blob fails closed) and a
-// warm Blender when the process installed one (installWarmBlender). The request's own identity (library digest, group,
-// values, input geometry digests, Blender version, runner and interchange digests) is the cache key the receipt names.
+// warm Blender when the caller wraps its steps in `withWarmGeometryNodes` (or its process installed one). The request's
+// own identity (library digest, group, values, input geometry digests, Blender version, runner and interchange digests)
+// is the cache key the receipt names.
 import { worldInputs, worldSources } from "./world-sources.js";
 import { CHECK_LEVELS, levelsCheck, meshOperations, meshOperationScans } from "./mesh-operations.js";
 import os from "node:os";
@@ -18,6 +19,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { fileURLToPath } from "node:url";
 import { blenderScriptSpec, type BlenderSpecInput } from "./blender-script-spec.js";
 import { blenderExecutable } from "./blender-script-backend.js";
+import { withWarmBlender, type WarmSessionOptions } from "./blender-warm.js";
 import { configuredBlenderVersion } from "./blender-recipe-source.js";
 import { canonicalJson, stablePrettyJson } from "./canonical.js";
 import { sha256Bytes } from "./hash.js";
@@ -734,6 +736,17 @@ function cacheDirectory(options: GeometryNodesOptions) {
   const directory = options.cacheDirectory ?? (process.env[GENERATION_CACHE_DIRECTORY_ENV] || path.join(ROOT, ".asset-tooling", "cache"));
   if (!path.isAbsolute(directory)) throw new Error("cacheDirectory must be an absolute path");
   return directory;
+}
+
+/**
+ * Run a graph's steps (`listGeometryNodeGroups` and `runGeometryNodeGroup` calls in `body`) on one Blender instead of
+ * starting it twice per step, with the cold run's bytes, cache keys and receipts. Each step's first run on this Blender
+ * and cache directory also runs cold: one that differs runs cold, and `options.steps` says why. The Blender is gone when
+ * the call returns or throws.
+ */
+export function withWarmGeometryNodes<T>(body: () => Promise<T>, options: GeometryNodesOptions & Omit<WarmSessionOptions, "verdictDirectory"> = {}): Promise<T> {
+  const { cacheDirectory: _cache, ...session } = options;
+  return withWarmBlender(body, { ...session, verdictDirectory: path.join(cacheDirectory(options), "warm-blender") });
 }
 
 /** The Studio palette includes registered mesh sources and mesh operations alongside the editable node groups. */

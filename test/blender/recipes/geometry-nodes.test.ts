@@ -979,6 +979,17 @@ test("the CLI runs one request file and lists the library", { skip, timeout: TIM
   assert.equal(sha256Bytes(await readFile(path.join(directory, "out", "mesh.glb"))), api.outputs.Mesh!.glb.sha256);
   assert.equal(sha256Bytes(await readFile(path.join(directory, "out", "geometry-nodes.receipt.json"))), api.receipt.sha256);
 
+  // Two requests as one graph on one warm Blender: the second reads the first one's output from --out.
+  const [tube, scatter] = [path.join(directory, "tube.json"), path.join(directory, "scatter.json")];
+  await writeFile(tube, await readFile(requestFile));
+  await writeFile(scatter, JSON.stringify({ schemaVersion: 1, group: "Scatter on Surface", values: { Density: 20, Seed: 3 }, geometry: { Surface: { glb: "warm/tube/mesh.glb" } } }));
+  const warm = cli("run", tube, scatter, "--out", path.join(directory, "warm"), "--cache-dir", path.join(directory, "warm-cache"), "--warm");
+  assert.equal(warm.code, 0, warm.stderr);
+  const results = JSON.parse(warm.stdout) as Record<string, GeometryNodesRunResult>;
+  assert.deepEqual([Object.keys(results), results.tube!.receipt.sha256], [["tube", "scatter"], printed.receipt.sha256]);
+  assert.ok(Object.keys(results.scatter!.outputs).length > 0);
+  assert.match(warm.stderr, /geometry_nodes\.py#Curve to Mesh: checked, [\d.]+ s\n.*geometry_nodes\.py#Scatter on Surface: checked/);
+
   const listed = cli("list", "--cache-dir", await cacheDir());
   assert.equal(listed.code, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout).groups.filter((g: { family: string }) => g.family === "starter").map((g: { name: string }) => g.name),
