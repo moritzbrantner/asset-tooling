@@ -26,6 +26,7 @@ const GRAPH: Step[] = [
   { name: "levels", group: "Levels of Detail", geometry: { Mesh: ["surface"] } },
   { name: "hull", group: "Collision Mesh", values: { "Lean X": 0.3, "Lean Y": -0.1 }, geometry: { Mesh: ["rock"] } },
   { name: "check", group: "Check Levels", geometry: { Mesh: ["surface"], ...Object.fromEntries(LEVELS.map((n) => [`Level ${n}`, ["levels", `Level ${n}`] as [string, string]])) } },
+  { name: "atlas", group: "Pack Atlas", values: { "Atlas Size": 256, Margin: 0 }, geometry: { "Mesh 1": ["surface"], "Mesh 2": ["levels", "Level 1"] } },
   { name: "spiral", group: "Spiral", values: { Turns: 1.25, Resolution: 10 } },
   ...(existsSync(path.join(ROOT, ".asset-tooling/world-sources/ant.py")) ? [
     { name: "house", group: "French House" }, { name: "mountain", group: "Infinigen Mountain" }, { name: "boulder", group: "Infinigen Boulder" },
