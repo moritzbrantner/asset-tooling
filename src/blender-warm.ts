@@ -11,10 +11,13 @@
 //   environment components stay the backend's, so a warm run has the cold run's generation-cache key and receipt, and
 //   goes through generateAsset, the generation cache and the component builds unchanged. The backend module itself is
 //   not edited, so no kit's cache key moves.
-// - A run's output must be the cold run's, byte for byte. The first run of each recipe version (its script SHA-256 and,
-//   for a component recipe, its `component` argument) in a session also runs cold and compares the output and the
+// - A run's output must be the cold run's, byte for byte. The first run of each recipe version (`recipeUnit`: its Python
+//   files' SHA-256 and the component or group it runs) in a session also runs cold and compares the output and the
 //   observations: identical, that recipe runs warm from then on; different (or the warm run failed), it runs cold from
-//   then on and every run says why. `COLD_ONLY` names recipes that always run cold.
+//   then on and every run says why. `COLD_ONLY` names recipes that always run cold. With `verdictDirectory`, an
+//   identical result is kept for later sessions on the same Blender; a different one is checked again.
+// - `withWarmBlender` is the session a library caller wraps its steps in: Blender starts with the first one that needs
+//   it and is gone when the call returns, fails or its process exits (docs/geometry-nodes.md#a-warm-blender).
 // - Every Blender run inside `withBlenderSteps` is reported (warm, cold or checked, its seconds and any reason).
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -22,7 +25,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type Server, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { BLENDER_SCRIPT_BACKEND, blenderExecutable } from "./blender-script-backend.js";
 import { canonicalJson } from "./canonical.js";
@@ -69,6 +72,8 @@ class Worker {
   readonly child: ChildProcess;
   socket?: Socket;
   ready: Promise<void>;
+  /** Resolves once the process is gone (or never started). */
+  readonly exited: Promise<void>;
   busy = false;
   dead = false;
   runs = 0;
@@ -87,6 +92,7 @@ class Worker {
     const keep = (chunk: Buffer) => { this.tail = (this.tail + chunk.toString("utf8")).slice(-8192); };
     this.child.stdout!.on("data", keep);
     this.child.stderr!.on("data", keep);
+    this.exited = new Promise((resolve) => { this.child.once("exit", () => resolve()); this.child.once("error", () => resolve()); });
     this.child.on("error", (error) => this.#die(error));
     this.child.on("exit", (code, signal) => this.#die(new Error(`warm Blender exited (${signal ?? `exit code ${code}`})${this.tail.trim() ? `: ${this.tail.trim().slice(-2000)}` : ""}`)));
   }
@@ -163,8 +169,11 @@ export class WarmBlender {
   readonly recycleAfter: number;
   readonly startTimeout: number;
   #server?: Server;
+  #listening: Promise<void> | undefined;
   #port = 0;
   #workers = new Set<Worker>();
+  /** Every process not yet gone, the killed ones included: `close` waits for them. */
+  #running = new Set<Promise<void>>();
   #waiting: (() => void)[] = [];
   #nextId = 1;
   #closed = false;
@@ -180,12 +189,20 @@ export class WarmBlender {
     if (!Number.isInteger(this.size) || this.size < 1) throw new Error("a warm Blender needs at least one worker");
   }
 
-  /** Listen for the processes and start them; resolves once one is connected. */
-  async start(): Promise<this> {
+  /** When this process exits without closing the pool, its Blenders go with it. */
+  readonly #atExit = () => { for (const worker of this.#workers) worker.child.kill("SIGKILL"); };
+
+  async #listen() {
     const server = createServer((socket) => this.#handshake(socket));
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", () => resolve()); });
     this.#server = server;
     this.#port = (server.address() as { port: number }).port;
+    process.once("exit", this.#atExit);
+  }
+
+  /** Start the processes and resolve once one is connected. Optional: without it the first run starts them. */
+  async start(): Promise<this> {
+    await (this.#listening ??= this.#listen());
     const signature = await this.#signature();
     const first = Array.from({ length: this.size }, () => this.#spawn(signature));
     try {
@@ -215,6 +232,8 @@ export class WarmBlender {
     });
     this.counts.started += 1;
     this.#workers.add(worker);
+    this.#running.add(worker.exited);
+    void worker.exited.then(() => this.#running.delete(worker.exited));
     const timer = setTimeout(() => worker.dead || worker.socket || worker.kill(), this.startTimeout * 1000);
     worker.ready.finally(() => clearTimeout(timer)).catch(() => {});
     return worker;
@@ -270,6 +289,8 @@ export class WarmBlender {
     // Finish file I/O before marking a worker busy. There must be no I/O
     // gap between claiming the worker and attaching its cancellation handler.
     const runner = await readFile(SCRIPT_RUNNER);
+    if (this.#closed) throw new Error("the warm Blender is closed");
+    await (this.#listening ??= this.#listen());
     const worker = await this.#acquire(signal);
     const abort = () => { worker.kill(); this.counts.killed += 1; };
     signal?.addEventListener("abort", abort, { once: true });
@@ -292,12 +313,13 @@ export class WarmBlender {
 
   /**
    * The runner's probe (its own hash, Blender's version and executable hash, Python's version), as the cold backend's
-   * environment components. Computed once per runner and executable, since it describes them and not a run.
+   * environment components. Computed once per runner and executable, since it describes them and not a run. Callers share
+   * it, so one caller's abort ends only its own wait.
    */
   async probe(signal?: AbortSignal): Promise<CanonicalJsonObject[]> {
     const key = `${await this.#signature()}|${sha256Bytes(await readFile(SCRIPT_RUNNER))}`;
     if (this.#probe?.key !== key) {
-      const components = this.run(["probe"], os.tmpdir(), signal).then((result) => {
+      const components = this.run(["probe"], os.tmpdir()).then((result) => {
         if (result.status !== 0) throw new Error(`warm Blender probe failed with exit code ${result.status}: ${result.stderr.trim() || result.stdout.trim()}`);
         const parsed: unknown = JSON.parse(result.stdout);
         if (!Array.isArray(parsed) || parsed.some((component) => typeof component !== "object" || component === null || Array.isArray(component))) {
@@ -308,7 +330,14 @@ export class WarmBlender {
       components.catch(() => { if (this.#probe?.components === components) this.#probe = undefined; });
       this.#probe = { key, components };
     }
-    return this.#probe.components;
+    const { components } = this.#probe;
+    if (!signal) return components;
+    let abort!: () => void;
+    const aborted = new Promise<never>((_resolve, reject) => {
+      abort = () => reject(abortError("cancelled while the warm Blender started"));
+      if (signal.aborted) abort(); else signal.addEventListener("abort", abort, { once: true });
+    });
+    try { return await Promise.race([components, aborted]); } finally { signal.removeEventListener("abort", abort); }
   }
 
   /** Processes running and idle. */
@@ -317,10 +346,14 @@ export class WarmBlender {
     return { workers: workers.length, ready: workers.filter((w) => w.socket && !w.dead).length, busy: workers.filter((w) => w.busy).length, ...this.counts };
   }
 
+  /** Stop every process; resolves once they are gone. */
   async close() {
     this.#closed = true;
+    await this.#listening?.catch(() => {});
     for (const worker of this.#workers) worker.kill();
     this.#wake();
+    await Promise.all(this.#running);
+    process.off("exit", this.#atExit);
     await new Promise<void>((resolve) => (this.#server ? this.#server.close(() => resolve()) : resolve()));
   }
 }
@@ -365,17 +398,27 @@ function outputName(outputPath: string) {
   return /^\.[A-Za-z0-9]+$/.test(extension) ? `output${extension}` : "output.bin";
 }
 
-/** The recipe a run belongs to, for the warm check: its script version and, for a component recipe, the component. */
+/**
+ * The recipe a run belongs to, for the warm check: its script and the Python modules it declares, by SHA-256, and which
+ * of its jobs runs (a component recipe's `component`, a Geometry Nodes or mesh operation's `group`, else its `mode`).
+ */
 export function recipeUnit(document: AssetSpecDocument) {
-  const script = document.spec.inputs.script!;
-  const component = (document.spec.parameters.arguments as Record<string, unknown> | undefined)?.component;
-  const name = path.posix.basename(script.path);
-  return { name, key: `${script.sha256}${typeof component === "string" ? `#${component}` : ""}`, label: `${name}${typeof component === "string" ? `#${component}` : ""}` };
+  const { inputs, parameters } = document.spec;
+  const { component, group, mode } = (parameters.arguments ?? {}) as Record<string, unknown>;
+  const job = [component, group, mode].find((value) => typeof value === "string");
+  const name = path.posix.basename(inputs.script!.path), suffix = job === undefined ? "" : `#${job as string}`;
+  const modules = Object.entries(inputs).filter(([input, file]) => input !== "script" && file.path.endsWith(".py")).map(([input, file]) => [input, file.sha256]);
+  return { name, key: `${inputs.script!.sha256}${modules.length ? `+${sha256Bytes(canonicalJson(Object.fromEntries(modules)))}` : ""}${suffix}`, label: `${name}${suffix}` };
 }
 
 export interface WarmBackendOptions {
   /** first (default): check each recipe version's first run against a cold run; always: every run; off: trust warm. */
   check?: "first" | "always" | "off";
+  /**
+   * With `first`: keep every recipe version found identical in this directory (absolute), so later sessions on the same
+   * Blender run it warm without checking again. A version that differed is never kept: each session checks it anew.
+   */
+  verdictDirectory?: string;
 }
 
 /** Recipes' warm verdicts this session: by recipe unit key, warm (checked identical) or cold with the reason. */
@@ -388,6 +431,13 @@ export type WarmVerdicts = Map<string, { recipe: string; verdict: "warm" } | { r
 export function warmBlenderBackend(warm: WarmBlender, cold: ColdBackend, options: WarmBackendOptions = {}) {
   const check = options.check ?? "first";
   const verdicts: WarmVerdicts = new Map();
+
+  /** Where a recipe version's kept verdict lives: it holds for one Blender, one cold runner and one warm runner. */
+  async function verdictFile(unit: ReturnType<typeof recipeUnit>, signal?: AbortSignal) {
+    if (!options.verdictDirectory || check !== "first") return undefined;
+    const identity = { unit: unit.key, environment: await warm.probe(signal), warmRunner: sha256Bytes(await readFile(WARM_RUNNER)) };
+    return path.join(options.verdictDirectory, `${sha256Bytes(canonicalJson(identity))}.json`);
+  }
 
   async function runWarm(document: AssetSpecDocument, signal?: AbortSignal): Promise<Generated> {
     const directory = await mkdtemp(path.join(os.tmpdir(), "asset-tooling-adapter-"));
@@ -420,6 +470,8 @@ export function warmBlenderBackend(warm: WarmBlender, cold: ColdBackend, options
       asset: document.spec.assetId, recipe: unit.label, mode, seconds: Math.round((performance.now() - started) / 10) / 100, ...(reason ? { reason } : {}),
     });
     if (context?.signal?.aborted) throw abortError("cancelled before the Blender run started");
+    const kept = COLD_ONLY[unit.name] ? undefined : await verdictFile(unit, context?.signal);
+    if (kept && !verdicts.has(unit.key) && await stat(kept).then(() => true, () => false)) verdicts.set(unit.key, { recipe: unit.label, verdict: "warm" });
     const known = verdicts.get(unit.key);
     const coldReason = COLD_ONLY[unit.name] ?? (known?.verdict === "cold" ? known.reason : undefined);
     if (coldReason) {
@@ -442,6 +494,12 @@ export function warmBlenderBackend(warm: WarmBlender, cold: ColdBackend, options
     } else if (canonicalJson(warmRun.value.observations) !== canonicalJson(coldRun.value.observations)) reason = "the warm run's observations differ from the cold run's";
     if (context?.signal?.aborted) throw abortError("cancelled while the Blender run was checked");
     verdicts.set(unit.key, reason ? { recipe: unit.label, verdict: "cold", reason } : { recipe: unit.label, verdict: "warm" });
+    if (kept && !reason) {
+      await mkdir(path.dirname(kept), { recursive: true });
+      const partial = `${kept}.${randomBytes(6).toString("hex")}`;
+      await writeFile(partial, `${JSON.stringify({ recipe: unit.label, outputSha256: sha256Bytes(coldRun.value.bytes) })}\n`);
+      await rename(partial, kept);
+    }
     record(reason ? "cold" : "checked", reason);
     return coldRun.value;
   }
@@ -481,4 +539,42 @@ export function installWarmBlender(warm: WarmBlender, options: WarmBackendOption
   };
   installed = restore;
   return { restore, verdicts: backend.verdicts, check: backend.check };
+}
+
+export interface WarmSessionOptions extends WarmBackendOptions {
+  /** Blender processes, 1 by default: steps that run side by side then take turns. */
+  workers?: number;
+  /** Cancels the steps: a warm run in flight is killed, a cold one (a check) finishes first. */
+  signal?: AbortSignal;
+  /** Receives every Blender run the steps make: warm, cold or checked, its seconds and why it ran cold. */
+  steps?: BlenderStep[];
+}
+
+let session: { users: number; pool: WarmBlender; restore: () => void } | undefined;
+
+/**
+ * Run `body` with its external.blender.script@1 steps on one warm Blender, started by the first step that needs it and
+ * stopped when `body` settles. Calls inside or beside another share its Blender and its `check`; a process that
+ * installed its own warm Blender (the recipe server) keeps using that.
+ */
+export async function withWarmBlender<T>(body: () => Promise<T>, options: WarmSessionOptions = {}): Promise<T> {
+  const { workers = 1, signal, steps: into, ...backend } = options;
+  const run = () => (into || signal ? withBlenderSteps(into ?? [], signal, body) : body());
+  if (installed && !session) return run();
+  if (!session) {
+    const pool = new WarmBlender({ workers });
+    session = { users: 0, pool, restore: installWarmBlender(pool, backend).restore };
+  }
+  const own = session;
+  own.users += 1;
+  try {
+    return await run();
+  } finally {
+    own.users -= 1;
+    if (own.users === 0) {
+      session = undefined;
+      own.restore();
+      await own.pool.close();
+    }
+  }
 }
