@@ -377,6 +377,22 @@ shapes and steep surfaces for contact. The border inset is approximate and
 centre spacing permits overlapping footprints. The field limits realized
 stones to 500,000 source faces in total. Reduce source detail for denser fields.
 
+## Bedded Rock
+
+[Bedded Rock](../adapters/blender/geometry_nodes/rocks.py) sculpts a low limestone outcrop from its seed: strata that dip across the rock, fracture faces and upright joints shared by neighbouring strata, a flat top, weathering, an apron at the foot and loose stones. It takes no geometry. The rock always fits **Width**, **Depth** and **Height**, so placement stays right when **Seed** changes.
+
+Its `Mask` point colour paints gravel, grass, moss and cavities. Chain **Bedded Rock → Simplify Mesh → Bake Rock Surface**, with Part Triangles at 16 so the stones survive. Work at a **Detail** of 0.08 while choosing a rock and bake from 0.03, as the kit does. At 0.03 an outcrop has about 750,000 points.
+
+It is `bedded_arrays` of [`limestone_rocks.py`](../adapters/blender/limestone_rocks.py) written as fields, with two flaws fixed ([#1124](https://github.com/moritzbrantner/asset-tooling/issues/1124)): the top no longer pinches to a point in its centre, nor darkens there. The same seed gives another rock than the recipe, since the two draw different numbers. Settings of the kit's pieces:
+
+| | Seed | Width | Depth | Height | Lean X | Lean Y | Taper |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `outcrop-1` | 5401 | 12.06 | 7.792 | 4.462 | 0.3 | -0.1 | 0.2 |
+| `outcrop-2` | 5402 | 8.551 | 5.91 | 3.214 | -0.2 | 0.15 | 0.24 |
+| `ledge` | 5403 | 11.973 | 5.758 | 1.836 | 0 | 0.1 | 0.16 |
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/bedded-rock.test.ts` checks the three footprints for two seeds each, byte-equal repeats, the stones, the mask and both fixes, measured on the recipe's sculpt too.
+
 ## Application LODs
 
 For terrain with shared vertex attributes and multiple material groups,
