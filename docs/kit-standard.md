@@ -29,6 +29,7 @@ Never use paid sources or generators, or raw Mixamo (Decisions 6.1.4 and 6.1.7).
 | Natural rock | [`rock_scan.py`](../adapters/blender/rock_scan.py) and the rock kits ([rock scans](rock-scans.md), #1139) | CC0 photogrammetry scans, single or scattered, fitted to the piece's bounds and baked onto a decimated game mesh, then packed into an atlas |
 | Sculpted natural objects | [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), [`nature_rock.py`](../adapters/blender/nature_rock.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas: for a shape no scan has. These are the high-to-low templates; their bakes are still tangent space until #1029's slice 3 |
 | Trees and foliage | [`mtree_tree.py`](../adapters/blender/mtree_tree.py) ([MTree](mtree.md), the golden standard since #1138), `conifer_crown.py`, `nature_lod.py` | MTree grows the trunk and branches as one UV-mapped mesh and scatters the leaf cards; the kits shade, cull and level the crown |
+| Creatures that keep a CC0 mesh | [`wildlife_coat.py`](../adapters/blender/wildlife_coat.py) ([the rule](#creatures-and-characters)) | The source's own triangles, rig and clips under a painted, baked coat |
 | Small scripted props | `settlement_props.py` | Blender recipe using the `Builder` from `outpost.py` |
 
 4. Make a quick mockup first and look at it at the game camera, beside what the game already has. Change the look while it's cheap to change.
@@ -82,11 +83,47 @@ The owner asked on 2026-12-08 for every model to be built like the appearance-pr
 Not covered by this rule:
 
 - cut-out cards and ground cover;
-- skinned meshes, on which an object-space map turns with the instance, not the bones;
+- skinned meshes, on which an object-space map turns with the instance, not the bones: [creatures and characters](#creatures-and-characters) have their own rule;
 - material libraries;
 - other games' flat-colour styles.
 
 Layered stone ([above](#baked-or-layered-surfaces)) keeps its masks. Its bake is the "one small normal map per piece" that carries the sculpt's shape.
+
+### Creatures and characters
+
+The owner's rule of 2026-12-23 (#1324): **a skinned creature or character has a simple wireframe, is built on its skeleton, and carries its detail in textures.** A triangle is there for the silhouette or for bending. Anything smaller than about 5 cm (fur, scales, warts, spots, bristles, teeth, claws, wear) goes into the maps, never into extra geometry or extra materials. This is the skinned counterpart of [high to low](#high-to-low). It is a rule for authors and reviewers; no check fails a build over it.
+
+| Size | Triangles (LOD0) | Colour and normal map | Packed map | Joints |
+| --- | --- | --- | --- | --- |
+| small (rat, toad, bat) | 300 to 800 | 256 px | 256 px | about 24 to 30 for a quadruped |
+| deer-sized | 1,000 to 3,000 | 512 px | 256 px | about 24 to 30 |
+| large (bear) | up to about 4,000 | 512 px | 256 px | about 24 to 30 |
+
+The numbers are for animals seen from 12 m and come from [the research on #1324](https://github.com/moritzbrantner/asset-tooling/issues/1324), which found no comparable figure for clothed people. A character follows every other line of this section, and its kit states its own budget.
+
+1. **Skeleton first.** One deform skeleton per body plan, with a single root and no bone scale. The authoring rig is that skeleton plus stock Blender constraints (leg inverse kinematics with pole targets, joint limits, a tracked head, spline tails). Clips are baked from it to the deform bones and shared by every animal of the plan. A CC0 animal that is kept with its rig and clips keeps its joint count.
+2. **A simple mesh built along the bones.** One low-polygon surface whose edge loops follow the anatomy, with about three loops at each major joint and smooth weights on at most **four influences**. A tuft over 5 cm (mane, tail, ruff) is a solid low-polygon shape or a few alpha-masked cards.
+3. **A sculpt is only a bake source.** Metaballs, voxel remeshes and displaced copies never ship, not even decimated: their triangles ignore the joints.
+4. **One material and one unique atlas** per animal. Where the coat is symmetric the two halves may share texels. `unwrap` lays both out, so mirror the UVs yourself where the texels are needed.
+5. **The colour map does most of the work at a distance.** Build it in this order: the flat coat colour; occlusion multiplied on; a shadowless light from above; then the pattern (spine, belly, legs, face, markings) through masks. The animal must read with the normal map off.
+6. **A tangent-space normal map**, for form and for fur clumps 3 to 8 cm wide, not hairs. Bake it in Blender's MikkTSpace frame and ship **the tangents in the file**. Blender's exporter leaves them out by default: export with `export_tangents=True`, or add them with `withLightingAttributes` in `scripts/baked-rock-kit.ts`. Coarser levels are index-only over LOD0's vertices, so they keep its maps and its frame.
+7. **One packed map**: occlusion in red, roughness in green, metallic in blue (0 on an animal).
+8. **Every review image shows the wireframe with its triangle count**, beside the shaded model at the game camera.
+
+Shell fur, whole-body cards, strands, tiling detail normals and sheen add nothing at one pixel per centimetre.
+
+**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Two recipes use it:
+
+- [`monsters.py`](../adapters/blender/monsters.py) bakes sculpts of its own. Its game meshes are decimated sculpts from before this rule, so take the bake from it and not the mesh.
+- [`wildlife_coat.py`](../adapters/blender/wildlife_coat.py) keeps a CC0 animal's mesh, rig and clips and gives it a painted coat. It is the pattern for an animal whose mesh is already good. Add an animal to its `COATS`.
+
+**Review** with [`scripts/review-creature.py`](../scripts/review-creature.py), one row per GLB (before and after): the game camera's own pixels, zoomed in, zoomed in without the normal map, and the wireframe. A review script of a kit's own calls `wireframe_tile` from [`scripts/review_wireframe.py`](../scripts/review_wireframe.py) for that last tile.
+
+**Who draws it today** (read from their code on 2026-12-23):
+
+- render-engine draws tangent-space normal maps on skinned meshes (its `skinned_figure` scenario). Its object-space maps are for rigid meshes only.
+- mmorpg's three.js client draws a creature's glTF material as it comes. Its native client keeps only the base colour of creatures (mmorpg#1962 adds the other maps).
+- crusader puts its own normal maps on its figures and horses, over tangents it generates; it loads no creature from this repository.
 
 ### Geometry and LODs
 
@@ -138,7 +175,7 @@ Generated surfaces should follow how the real thing is made. Weird proportions a
 2. **Release:** add `releases/<release>.json` with its `script` and the `blender`, `lfs` and `ktx` flags it needs, plus its `budget`. Don't edit `scripts/publish-release.ts` or `scripts/report-kit-costs.ts`: they read every file there, and CI then plans only this kit's tests and release (#574).
 3. **Test:** under `test/blender/kits`, building the kit and checking the bundle, grid, openings, collision, LODs and cost limit. A slow kit, or one needing canonical LFS payloads, gets its own suite: a `test/blender/<suite>/` directory with a `suite.json` naming its `lfs` globs, `timeout` in minutes, `ktx` and, where its tests run a pinned outside tool, `worldSources` (`mtree`, `all` or `infinigen`). Don't edit `scripts/ci-plan.ts`; a change there reruns every suite.
 4. **Docs:** `docs/<kit>.md` covering what the kit contains, its frames, and how to edit it.
-5. **Review images:** a game-camera render, one close-up and an overview, as small JPEGs attached to the PR or retained temporarily in `review/<kit>/` when necessary. Do not retain disposable review files after acceptance (Decision 7.1.11). Use the 12 m, 0.42 rad pitch, 50° vertical FOV Greyhaven camera for mmorpg kits. A static kit built high to low also shows the triptych of a representative piece ([`scripts/review-triptych.py`](../scripts/review-triptych.py)). A passing test doesn't prove good-looking art.
+5. **Review images:** a game-camera render, one close-up and an overview, as small JPEGs attached to the PR or retained temporarily in `review/<kit>/` when necessary. Do not retain disposable review files after acceptance (Decision 7.1.11). Use the 12 m, 0.42 rad pitch, 50° vertical FOV Greyhaven camera for mmorpg kits. A static kit built high to low also shows the triptych of a representative piece ([`scripts/review-triptych.py`](../scripts/review-triptych.py)). A creature or character shows [its wireframe and triangle count](#creatures-and-characters). A passing test doesn't prove good-looking art.
 
 Run the kit's test and `bun run check` before opening the PR. CI publishes the rolling release when the PR merges.
 
@@ -148,6 +185,7 @@ Run the kit's test and `bun run check` before opening the PR. CI publishes the r
 - [ ] One opaque plus one cut-out material at most, or the issue says why not
 - [ ] All textures KTX2, with an atlas
 - [ ] Static pieces high to low: an object-space bake from a detailed source, with the triptych in the PR
+- [ ] Creatures and characters: a simple mesh in its triangle budget, one material, detail in tangent-space maps with tangents in the file, and the wireframe in the PR
 - [ ] LODs where they save at least half
 - [ ] Collision on every solid piece, or declared absent
 - [ ] A `budget` in its `releases/<release>.json`
