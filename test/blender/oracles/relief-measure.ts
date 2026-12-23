@@ -1,8 +1,8 @@
 // Relief sheets as height fields, how a set of them is judged against an oracle's own seeds (docs/oracle-parity.md), and
 // the tests every such comparison has (`reliefOracle`). Shared by the comparisons of the sheet groups in
-// adapters/blender/geometry_nodes/cliffs.py with their sources. A further sheet group calls `reliefOracle` with its
-// source and the measures that tell its landform, adds a curve to `measure` when none here does, and tests its own
-// settings.
+// adapters/blender/geometry_nodes/cliffs.py and landforms.py with their sources. A further sheet group calls
+// `reliefOracle` with its source and the measures that tell its landform, adds a curve to `measure` when none here does,
+// and tests its own settings.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -54,6 +54,10 @@ const bands = (values: number[], count: number) => Array.from({ length: count },
 const LAGS = [1 / 96, 1 / 48, 1 / 24, 1 / 12, 1 / 6];
 /** A height counts as level ground, or as the level top, within this share of the height. */
 const LEVEL = 0.005;
+/** A channel's cross-section is read at this many distances from its course, each a 24th of the width further out. */
+const SECTION = 11;
+/** How far a course moves sideways is read over these shares of the depth. */
+const SWAYS = [1 / 24, 1 / 12, 1 / 6, 1 / 3];
 
 /**
  * What a relief is measured by, a curve each. Heights are shares of `height`, places shares of the side.
@@ -64,6 +68,14 @@ const LEVEL = 0.005;
  * - `level`: the share of the ground at the lowest height, and at the highest.
  * - `face`: quantiles over the columns of where the ground first reaches half the height, from the front. A column
  *   that never does counts as 1.
+ *
+ * A channel that runs from the front to the back is told by its course, which is each row's lowest point:
+ * - `bed`: quantiles over the rows of the course's height, so a bed stays low all along.
+ * - `section`: the mean height at eleven distances to either side of the course, up to 5/12 of the width, so banks
+ *   stand above the bed on both sides.
+ * - `course`: quantiles over the rows of where the course lies, from -0.5 at the left to 0.5 at the right.
+ * - `sway`: the RMS of how far the course moves sideways over four distances along it, so a course is one line and
+ *   not scattered lows.
  */
 export function measure({ rows, step }: Field, height: number) {
   const deep = rows.length, wide = rows[0]!.length, slopes: number[] = [], flat = rows.flat();
@@ -77,6 +89,15 @@ export function measure({ rows, step }: Field, height: number) {
   });
   const low = Math.min(...flat), high = Math.max(...flat);
   const face = Array.from({ length: wide }, (_, x) => { const y = rows.findIndex((row) => row[x]! >= height / 2); return y < 0 ? 1 : y / (deep - 1); });
+  const lows = rows.map((row) => Math.min(...row)), course = rows.map((row, y) => row.indexOf(lows[y]!));
+  const section = Array.from({ length: SECTION }, (_, j) => {
+    const away = Math.round((j / 24) * (wide - 1));
+    return mean(rows.flatMap((row, y) => [...new Set([course[y]! - away, course[y]! + away])].filter((x) => x >= 0 && x < wide).map((x) => row[x]! / height)));
+  });
+  const sway = SWAYS.map((share) => {
+    const k = Math.max(1, Math.round(share * (deep - 1)));
+    return Math.sqrt(mean(course.slice(k).map((x, y) => ((x - course[y]!) / (wide - 1)) ** 2)));
+  });
   return {
     heights: quantiles(flat.map((h) => h / height), 20),
     slopes: quantiles(slopes, 20),
@@ -85,6 +106,10 @@ export function measure({ rows, step }: Field, height: number) {
     columns: bands(Array.from({ length: wide }, (_, x) => mean(rows.map((row) => row[x]!)) / height), 16),
     level: [flat.filter((h) => h < low + LEVEL * height).length / flat.length, flat.filter((h) => h > high - LEVEL * height).length / flat.length],
     face: quantiles(face, 10),
+    bed: quantiles(lows.map((low) => low / height), 10),
+    section,
+    course: quantiles(course.map((x) => x / (wide - 1) - 0.5), 10),
+    sway,
   };
 }
 export type Measured = ReturnType<typeof measure>;
@@ -217,14 +242,17 @@ export async function reliefOracle(group: string, oracle: string, measures: read
     }));
   }
 
-  /** A replay writes the same bytes, the sheet has the one stone material named after the group, and another seed moves the ground. */
-  function repeatable(least: number) {
+  /**
+   * A replay writes the same bytes, the sheet has a plain material for each of `parts` (one stone material named after
+   * the group unless given), and another seed moves the ground.
+   */
+  function repeatable(least: number, parts: [name: string, colour: number[]][] = [[group, [0.295, 0.275, 0.235, 1]]]) {
     test(`the same seed gives the same bytes, another seed another ${group.toLowerCase()}`, { skip, timeout: TIMEOUT }, async () => {
       const values = { Seed: 7, Detail: 0.5 }, [first, again, other] = await Promise.all([run(group, values), run(group, values, true), run(group, { ...values, Seed: 8 })]);
       assert.equal(again.glb.sha256, first.glb.sha256);
       assert.equal(again.sidecar.sha256, first.sidecar.sha256);
       const materials = (await new NodeIO().readBinary(new Uint8Array(await readFile(first.glb.path)))).getRoot().listMaterials();
-      assert.deepEqual(materials.map((made) => [made.getName(), made.getBaseColorFactor().map((v) => Math.round(v * 1000) / 1000)]), [[group, [0.295, 0.275, 0.235, 1]]], "one plain stone colour");
+      assert.deepEqual(materials.map((made) => [made.getName(), made.getBaseColorFactor().map((v) => Math.round(v * 1000) / 1000)]), parts, "one plain colour for each part");
       const [a, b] = await Promise.all([field(first.glb.path), field(other.glb.path)]);
       const moved = mean(a.rows.flatMap((row, y) => row.map((h, x) => Math.abs(h - b.rows[y]![x]!))));
       assert.ok(moved > least, `the ground moved ${moved} m on average`);
