@@ -200,17 +200,21 @@ const MIT: QuadrupedFamilyLicense = {
   spdx: "MIT", attribution: "Copyright (c) 2026 Test", evidenceUrl: "https://github.com/o/r/issues/1#issuecomment-1", text: "MIT License\n\nCopyright (c) 2026 Test\n",
 };
 
-async function packageFamily(root: string, documents: Record<string, Document>) {
+async function packageMembers(root: string, animals: { key: string; variant?: string; document: Document; provenance: Record<string, unknown> }[]) {
   const io = new NodeIO();
   const members = [];
-  for (const [key, document] of Object.entries(documents)) {
+  for (const { document, ...member } of animals) {
     const { asset } = await storeAssetObject(root, { bytes: await io.writeBinary(document), kind: "mesh", mediaType: "model/gltf-binary" });
-    members.push({ key, source: asset, provenance: { catalogSource: `test.${key}` } });
+    members.push({ ...member, source: asset });
   }
   return packageQuadrupedRigidFamily(root, {
     release: "family", tarName: "family.tar", descriptorFile: "family.descriptor.json", descriptorSchema: "family-descriptor-v1", descriptorAttachment: "family-descriptor",
     conventions: { facing: "+X", origin: "ground" }, members, license: MIT,
   });
+}
+
+function packageFamily(root: string, documents: Record<string, Document>) {
+  return packageMembers(root, Object.entries(documents).map(([key, document]) => ({ key, document, provenance: { catalogSource: `test.${key}` } })));
 }
 
 describe("quadruped-rigid packaging", () => {
@@ -224,7 +228,7 @@ describe("quadruped-rigid packaging", () => {
       expect(first!.descriptor.assets.every((asset) => asset.profile === "quadruped-rigid" && asset.license === "MIT")).toBe(true);
       expect(first!.descriptor.license).toEqual(MIT);
       expect(first!.lineage.license).toEqual({ spdx: "MIT", attribution: MIT.attribution, evidenceUrl: MIT.evidenceUrl });
-      expect(first!.lineage.animals["test.animal.zebra"]!.provenance).toEqual({ catalogSource: "test.test.animal.zebra" });
+      expect(first!.lineage.animals["test.animal.zebra"]!.default!.provenance).toEqual({ catalogSource: "test.test.animal.zebra" });
       expect(first!.manifest.assets.map((entry) => entry.observations.skins)).toEqual([0, 0]);
       expect(first!.manifest.assets.every((entry) => entry.observations.animations.includes("idle") && entry.observations.animations.includes("walk"))).toBe(true);
       expect(await readFile(path.join(dirs[0]!, "family.LICENSE.txt"), "utf8")).toBe(MIT.text);
@@ -232,6 +236,25 @@ describe("quadruped-rigid packaging", () => {
       expect(descriptorText).toContain("MIT License");
       expect(descriptorText).toContain("Copyright (c) 2026 Test");
     } finally { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); }
+  }, 60_000);
+
+  test("the lineage records every variant of a key, each with the bytes the bundle manifest names (#1312)", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "quadruped-"));
+    try {
+      const { lineage, manifest } = await packageMembers(root, [
+        { key: "test.animal.zebra", variant: "expressive", document: quadruped({ neck: true }).document, provenance: { ageStage: "adult" } },
+        { key: "test.animal.zebra", variant: "juvenile", document: quadruped().document, provenance: { ageStage: "juvenile" } },
+        { key: "test.animal.giraffe", document: quadruped({ neck: true }).document, provenance: {} },
+      ]);
+      expect(Object.fromEntries(Object.entries(lineage.animals).map(([key, variants]) => [key, Object.keys(variants)])))
+        .toEqual({ "test.animal.giraffe": ["default"], "test.animal.zebra": ["expressive", "juvenile"] });
+      const zebra = lineage.animals["test.animal.zebra"]!;
+      expect(zebra.expressive!.provenance).toEqual({ ageStage: "adult" });
+      expect(zebra.juvenile!.provenance).toEqual({ ageStage: "juvenile" });
+      expect(zebra.expressive!.imported.sha256).not.toBe(zebra.juvenile!.imported.sha256);
+      expect(manifest.assets).toHaveLength(3);
+      for (const entry of manifest.assets) expect(lineage.animals[entry.key]![entry.variant]!.imported.sha256).toBe(entry.source.sha256);
+    } finally { await rm(root, { recursive: true, force: true }); }
   }, 60_000);
 
   test("fails closed on a source that breaks the profile, before any bundle is written", async () => {
