@@ -18,7 +18,7 @@ type Request = {
   person: string;
   /** What every arm keeps out of: the clothed trunk, as rods. */
   trunk?: Rod[];
-  grips?: { name: string; side: "left" | "right"; prop: string; at: V3; fingers: V3; thumb: V3; bar?: number; slant?: number }[];
+  grips?: { name: string; side: "left" | "right"; prop: string; at: V3; fingers: V3; thumb: V3; bar?: number; slant?: number; pose?: { wrist: number[]; aims: Record<string, V3[]> } }[];
   approach?: { side: "left" | "right"; frames: { at: V3; axis: V3; across: V3 }[] };
   round?: { side: "left" | "right"; grip: { at: V3; turn: Turn }; ways: { at: V3; turn: Turn }[][] };
   arms?: { side: "left" | "right"; loop?: boolean; frames: { at: V3; turn: Turn }[]; avoid?: Rod[] }[];
@@ -97,6 +97,29 @@ function fist(model: any, wrist: any, angles: Float32Array, at: any, axis: any, 
   return { wrap, mean, thumb, gap, score: 3 * Math.min(wrap / full, 1) + 2 * Math.min(mean / full, 1) + 2.5 * Math.max(-0.5, Math.min(thumb / 80, 1)) - Math.max(gap - 0.045, 0) * 60 };
 }
 
+/** The hand model's own angles for fingers whose bones point along `aims`, from the knuckle on, in the resting hand's space. */
+function aimed(model: any, aims: Record<string, V3[]>): Float32Array {
+  const angles = new Float32Array(model.dofCount), along = new Vector3();
+  for (const finger of model.fingers) {
+    const want = aims[finger.name === "little" ? "pinky" : finger.name];
+    if (!want) throw new Error(`no aim for the ${finger.name}`);
+    finger.joints.forEach((j: number, k: number) => {
+      const joint = model.joints[j], next = k + 1 < finger.joints.length ? model.joints[finger.joints[k + 1]].position : finger.tip;
+      const goal = vec(want[Math.min(k + want.length - finger.joints.length, want.length - 1)]!).normalize();
+      const off = () => along.copy(next).sub(joint.position).normalize().transformDirection(poseMatrices(model, angles)[j]).angleTo(goal);
+      for (let step = 0.4; step > 0.002; step /= 2) for (let again = true; again;) {
+        again = false;
+        for (let d = 0; d < joint.dofs.length; d++) for (const way of [step, -step]) {
+          const i = joint.dofStart + d, was = angles[i]!, before = off();
+          angles[i] = Math.min(joint.dofs[d].max, Math.max(joint.dofs[d].min, was + way));
+          if (off() < before - 1e-6) again = true; else angles[i] = was;
+        }
+      }
+    });
+  }
+  return angles;
+}
+
 if (request.approach) {
   const { side, frames } = request.approach, { analysis } = hand(side), arm = armOf(side), { frame, fingers, joints, size } = analysis.model;
   // The hand's own fingers and thumb at rest, as aimedApproach reads them.
@@ -137,6 +160,19 @@ if (request.grips?.length) {
     const guard = new SkinGuard(buildRiggedHand(baked, analysis), object), inside = vec(ask.at), bar = vec(ask.thumb).normalize(), found: any[] = [];
     // Round a bar every side is as good, but the search does not land equally well from each; and a bar may lie straight across
     // the palm or aslant, from the forefinger's middle to the heel of the hand.
+    if (ask.pose) {
+      // A grip set by hand: only its last millimetres are looked for.
+      const wrist = new Matrix4().fromArray(ask.pose.wrist), angles = aimed(analysis.model, ask.pose.aims), clear = guard.clear(wrist, angles, { contact: 0.004, maxMove: 0.006 });
+      const contacts = guard.contacts(clear.wrist, clear.angles, 0.0025), after = guard.measure(clear.wrist, clear.angles);
+      const pose = characterPoseJson(char, analysis.model, { wrist: clear.wrist, angles: clear.angles } as any, ask.name, prop);
+      answer.grips[ask.name] = {
+        fingers: Object.fromEntries(pose.bones.map((bone: any) => [bone.name, bone.delta])), propInHand: pose.objectInHandBone,
+        touching: [...new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => analysis.model.fingers[c.finger].name))], segments: new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => c.finger * 8 + c.link)).size,
+        palm: contacts.some((c: any) => c.finger < 0), stable: true, skinMm: +(clear.after.worst * 1000).toFixed(2), spin: [0, 0, 0, 1], movedMm: +(clear.moved * 1000).toFixed(1),
+        gapsMm: Object.fromEntries(Object.entries(after.gap).map(([part, gap]) => [part, +((gap as number) * 1000).toFixed(1)])), turned: clear.changes,
+      };
+      continue;
+    }
     const slant = ask.slant ?? 9, ways = ask.bar ? [[0, slant - 9], [0, slant + 9], [1.6, slant], [1.6, slant + 18], [3.2, slant + 9], [4.8, slant - 9], [4.8, slant]] : [[0, 0]];
     for (const [round, aslant] of ways as [number, number][]) {
       const spin = new Quaternion().setFromAxisAngle(bar, round), fingers = vec(ask.fingers).normalize().applyQuaternion(spin);

@@ -21,6 +21,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
+import hand_poses
 import library_motion as lm
 
 UP = Matrix.Rotation(math.radians(-90), 4, "X")        # Blender's +Z up as glTF's +Y up
@@ -179,6 +180,29 @@ class Hands:
         p, q = found["propInHand"]["position"], found["propInHand"]["quaternion"]
         seat = Matrix.LocRotScale(Vector(p), Quaternion((q[3], q[0], q[1], q[2])), None) @ UP
         return seat, {bone: turn_in(q) for bone, q in found["fingers"].items()}, turn_in(found["spin"])
+
+    def posed(self, prop, side, grip=None):
+        """A grip set by hand (``hand_poses``), closed on the prop by this person's own hand: as ``grip``, for either side."""
+        grip = grip or hand_poses.grips()[prop]
+        turned, place = hand_poses.turns(self.rest, grip), hand_poses.prop_at(self.rest, grip)
+        wrist = UP @ place.inverted() @ UP.inverted()
+        pose = {"wrist": [round(x, 7) for column in wrist.transposed() for x in column],
+                "aims": {finger: [out(v) for v in along] for finger, along in hand_poses.aims(self.rest, turned).items()}}
+        name = f"{prop}.r"
+        ask = self.wish(prop, "r", grip.get("at", (0, 0, 0)), (0, 1, 0), (0, 0, 1))
+        ask["grips"][0]["pose"] = pose
+        found = self.ask(ask)["grips"][name]
+        self.report[f"{prop}.{side}"] = {k: found[k] for k in ("touching", "segments", "palm", "stable", "skinMm", "movedMm", "gapsMm")}
+        p, q = found["propInHand"]["position"], found["propInHand"]["quaternion"]
+        seat = Matrix.LocRotScale(Vector(p), Quaternion((q[3], q[0], q[1], q[2])), None) @ UP
+        closed = {bone: turn_in(q) for bone, q in found["fingers"].items()}
+        if side == "r":
+            return seat, closed
+        # A mirrored hand holds the mirrored prop, which is the prop itself seen from its other side.
+        joint = seat.inverted()
+        turn = joint.to_quaternion() @ self.rest.turn["hand_r"].inverted()
+        joint = Matrix.LocRotScale(mirrored(joint.to_translation()), mirrored(turn) @ self.rest.turn["hand_l"], None)
+        return joint.inverted(), {bone[:-1] + "l": mirrored(q) for bone, q in closed.items()}
 
     def ribs(self, pose):
         """What takes a point of ``pose`` back to the resting body: the solver's own body never moves."""

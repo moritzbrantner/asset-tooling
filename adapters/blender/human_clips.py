@@ -101,13 +101,13 @@ def iron():
 
 
 def tankard():
-    away = .08  # room for four fingers between the handle and the wall
+    away = .094  # room for a fist between the handle and the wall: a knuckle stands 45 mm off the bar it is closed round
     c = (0, away, -.066)
     return [lathe("cup", [(0, .004), (.043, 0), (.045, .01), (.04, .128), (.036, .128), (.036, .02), (0, .018)], wood(), centre=c),
             lathe("bands", [(.0448, .014), (.0462, .016), (.0455, .03), (.0438, .03)], iron(), centre=c),
             lathe("bands", [(.0415, .1), (.0428, .102), (.0422, .116), (.0405, .116)], iron(), centre=c),
             lathe("ale", [(0, .11), (.0365, .11)], paint("prop.ale", (.3, .12, .02), .2), centre=c),
-            tube("handle", [(0, away - .04, .05), (0, .014, .05), (0, 0, .04), (0, -.002, .02), (0, -.002, -.02), (0, 0, -.04), (0, .014, -.05), (0, away - .043, -.05)], .0065, wood())]
+            tube("handle", [(0, away - .04, .059), (0, .016, .059), (0, .004, .055), (0, -.001, .045), (0, -.002, .02), (0, -.002, -.02), (0, -.001, -.045), (0, .004, -.055), (0, .016, -.059), (0, away - .044, -.059)], .0065, wood())]
 
 
 def loaf():
