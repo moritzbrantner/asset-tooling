@@ -73,7 +73,7 @@ Work repeats, so `loop` finds the part of a take that repeats best, at least tha
 
 ### Hands and arms
 
-![Hands on the props: mug, torch, broom, rake, axe, knife and loaf, bread, bowl and lantern](../review/anatomical-humans/hands.jpg)
+![The villagers' grips, each in the smallest, a middle and the largest hand: axe, bowl, broom, crate, knife, lantern, loaf, rake, spoon, a loaf held down, mug and torch](../review/anatomical-humans/hands.jpg)
 
 Nobody in a recording holds anything, so the hands are fitted afterwards. [handhold](https://github.com/Ozbrett/handhold) (MIT, pinned in `sources.json`) does it, run without its page by [`hands.ts`](../scripts/hands.ts):
 

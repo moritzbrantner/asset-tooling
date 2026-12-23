@@ -83,6 +83,7 @@
       }
     },
     "village-garden": { "facets": ["static-scenery", "vegetation"] },
+    "villagers": { "unsupported": "The owner reviews them as they are made: their grips as the candidates in review/villager-grips, the people, looks and clips in the pull request" },
     "wolf-den": { "facets": ["static-scenery"] },
     "woodland-bushes": { "facets": ["static-scenery", "vegetation"] },
     "young-residents": { "facets": ["skinned"] },
