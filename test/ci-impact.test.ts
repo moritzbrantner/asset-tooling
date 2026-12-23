@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { BLENDER_SUITES, blenderSuites, ciPlan, WORLD_SOURCES } from "../scripts/ci-plan.ts";
+import { BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, ciPlan, inputFiles, trackedBlobs, withInputs, WORLD_SOURCES, type BlenderJob } from "../scripts/ci-plan.ts";
 
 // Each test shells out to scripts/ci-impact.sh, which walks the tree with git; the slower
 // macOS and Windows runners (and a busy Linux one) take 5-8 s, past bun's 5 s default.
@@ -270,3 +270,79 @@ for (const key of ["consumers", "processors"]) {
     }
   });
 }
+
+// The inputs digests that let validate.yml skip a Blender job whose exact inputs already passed (passed-before).
+let sources: ReturnType<typeof blenderSources> | undefined;
+let blobs: Map<string, string> | undefined;
+const SOURCES = () => (sources ??= blenderSources());
+const BLOBS = () => (blobs ??= trackedBlobs());
+/** The tracked files with the content of one of them changed. */
+const edited = (file: string) => {
+  expect(BLOBS().has(file), file).toBe(true);
+  return new Map(BLOBS()).set(file, `100644 ${"0".repeat(40)}`);
+};
+const inputsOf = (jobs: BlenderJob[], tracked = BLOBS()) =>
+  Object.fromEntries(withInputs(jobs, undefined, tracked, SOURCES()).map(({ suite, inputs }) => [suite, inputs!]));
+
+test("a Blender job's inputs digest follows the files its tests read, the job's setup and the tests it runs", () => {
+  const corn = blenderPlan(["adapters/blender/corn.py"], undefined, SOURCES());
+  expect(corn.map(({ tests }) => tests)).toEqual(["test/blender/recipes/corn-recipes.test.ts"]);
+  const { recipes } = inputsOf(corn);
+  expect(recipes).toMatch(/^[0-9a-f]{64}$/);
+  expect(inputsOf(corn).recipes).toBe(recipes!);
+
+  for (const file of [
+    "adapters/blender/corn.py", "test/blender/recipes/corn-recipes.test.ts", "test/blender/recipes/suite.json",
+    "package.json", "adapters/blender/release.json", ".github/workflows/validate.yml", "scripts/ci-plan.ts", "releases/ivy.json",
+  ]) {
+    expect(inputsOf(corn, edited(file)).recipes, file).not.toBe(recipes!);
+  }
+  for (const file of ["adapters/blender/outpost.py", "test/blender/fortress/suite.json", "test/blender/oracles/tree.test.ts", "src/browser/animation-viewer.ts"]) {
+    expect(inputsOf(corn, edited(file)).recipes, file).toBe(recipes!);
+  }
+
+  // The same suite with other tests is another job; every suite of a full run has a digest of its own.
+  const all = inputsOf(blenderPlan("all"));
+  expect(all.recipes).not.toBe(recipes!);
+  expect(new Set(Object.values(all)).size).toBe(BLENDER_SUITES.length);
+
+  // A canonical payload counts through its pointer, for the suite that hydrates it.
+  const payload = "assets/canonical/poly-haven.broken-wall-diff-2k-jpg/broken_wall_diff_2k.jpg";
+  const withPayload = inputsOf(blenderPlan("all"), edited(payload));
+  expect(withPayload.fortress).not.toBe(all.fortress!);
+  expect(withPayload.oracles).toBe(all.oracles!);
+});
+
+test("every file that picks a Blender job is part of that job's inputs, so a skipped job could not have been picked", () => {
+  const covered = new Map<string, Set<string>>();
+  let picked = 0;
+  for (const file of BLOBS().keys()) {
+    const jobs = blenderPlan([file], undefined, SOURCES());
+    if (jobs.length > 0) picked += 1;
+    for (const job of jobs) {
+      const key = `${job.suite}\n${job.tests}`;
+      if (!covered.has(key)) covered.set(key, new Set(inputFiles(job, undefined, BLOBS(), SOURCES())));
+      if (!covered.get(key)!.has(file)) throw new Error(`${file} picks ${job.tests} but is not in that job's inputs`);
+    }
+  }
+  expect(picked).toBeGreaterThan(100);
+}, 120_000);
+
+test("the planner hands every Blender job its inputs digest, and validate.yml skips and records on it", () => {
+  const plan = classify(["adapters/blender/corn.py"]);
+  const [job] = JSON.parse(plan.blender).include as BlenderJob[];
+  expect(job!.inputs).toBe(inputsOf(blenderPlan(["adapters/blender/corn.py"], undefined, SOURCES())).recipes!);
+
+  const workflow = readFileSync(".github/workflows/validate.yml", "utf8");
+  const blender = workflow.slice(workflow.indexOf("\n  blender-script:"), workflow.indexOf("\n  canonical-storage:"));
+  expect(blender).toContain("extra: ${{ matrix.inputs }}");
+  expect(workflow).toContain("  actions: read\n");
+  // Every step after the lookup is skipped on a hit, and a skipped job stores no new marker.
+  const steps = blender.split(/\n      - /).slice(1);
+  const lookup = steps.findIndex((step) => step.includes("id: passed"));
+  expect(lookup).toBe(1);
+  for (const step of steps.slice(lookup + 1)) {
+    expect(step, step.split("\n")[0]).toContain("if: steps.passed.outputs.hit != 'true'");
+  }
+  expect(steps.at(-1)).toContain("mode: record");
+});
