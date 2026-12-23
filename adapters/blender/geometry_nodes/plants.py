@@ -7,6 +7,11 @@ ranges for what a seed decides. Its numbers come from the library's seed functio
 plant of that seed. Left out are the veins Infinigen presses into a leaf, at most 0.4 % of its length deep.
 test/blender/oracles/plant.test.ts measures both.
 
+Flower is a flower head without a stem: petals round a flat centre that grains stand on, each petal a radian round from
+the one before and tilted a little further. It is a port of Infinigen's `flower_rand` in infinigen2/objects/flower.py:
+the same petal, curled along a curve, the same layout, centre and grains, and the same ranges for what a seed decides.
+test/blender/oracles/flower.test.ts measures both.
+
 The ported code is under this licence (licenses/infinigen-BSD-3-Clause.txt, THIRD_PARTY_NOTICES.md):
 
   BSD 3-Clause License. Copyright (c) 2023, Princeton University
@@ -34,13 +39,14 @@ import math
 import bpy
 
 FAMILY = "plants"
-PLANT = "Plant"
-GROUPS = (PLANT,)
-GEOMETRY_KINDS = {PLANT: {"inputs": {}, "outputs": {"Mesh": "mesh"}}}
+PLANT, FLOWER = "Plant", "Flower"
+GROUPS = (PLANT, FLOWER)
+GEOMETRY_KINDS = {name: {"inputs": {}, "outputs": {"Mesh": "mesh"}} for name in GROUPS}
 
 # Material slots by part, with a plain colour each.
 SLOTS = {"Plant Leaf": (.09, .27, .045), "Plant Stem": (.23, .42, .07)}
-UV = "UVMap"  # on the leaves: u across the outline's width, v from foot to tip
+FLOWER_SLOTS = {"Flower Petal": (.84, .15, .16), "Flower Centre": (.94, .64, .13)}
+UV = "UVMap"  # on leaves and petals: u across the width, v from foot to tip
 
 # --- What Infinigen draws for one basal plant, as (least, most). A setting's default is the middle of its range. ---
 STEM_HEIGHT, STEM_RADIUS = (.008, .04), (.0125, .019)  # metres; the radius is of a plant with leaves 0.33 m long
@@ -70,6 +76,7 @@ WELD = 1e-4  # the points of a leaf's first and last row, which the outline brin
 MOST_STALK = .9
 
 middle = lambda span: (span[0] + span[1]) / 2
+radians = lambda degrees: degrees * (math.pi / 180)
 
 
 class Leaf:
@@ -101,11 +108,70 @@ BROAD = Leaf(
 # One slot of the seed function per use.
 (S_STEM_HEIGHT, S_STEM_RADIUS, S_LEAF_LENGTH, S_LEAF_SIZE, S_UPPER, S_LOWER, S_STALK, S_KIND, S_WIDTH, S_FIRST, S_LEAN, S_WANDER,
  S_HANDLES, S_BEND, S_DROOP, S_TWIST, S_WAVE, S_PHASE, S_EACH, S_STRAY, S_SWAY) = range(0, 84, 4)
+S_LEAN_AGAIN = 84  # 8 slots: the stem's lean drawn again, should the first number be out of range
+
+# --- What Infinigen draws for one flower: (least, most), or a Gaussian's (mean, deviation). ---
+F_RADIUS, F_CENTRE = (.05, .2), (.05, .2)  # metres from the middle to the tip of a petal lying flat, and the centre's share of it
+F_PETALS, FEWEST, MOST = (20, 5), 10, 40  # how many petals' feet go round the centre, a Gaussian within the two limits
+CROWD = 1.2  # this many times as many petals are set as go round, so they overlap
+F_TOP, WIDEST, NARROWEST = (.7, .3), 2, 1.2  # a petal's width near its tip against the radius; at least this much of its foot's
+F_GRAIN = (.0005, .002)  # metres, a grain's radius
+F_OUTER, STEEPEST = (-20, 60), 100  # degrees above level of the first petal; the last is drawn between that and STEEPEST
+F_WRINKLE, F_CURL = (.003, .02), (30, 50)  # metres, and degrees a petal's tip is curled up by
+RUFFLE = .025  # metres: how far, at most twice over, a petal's points are pushed about
+PETAL_ROLL = .1  # radians a petal is rolled about its length, either way
+# A petal: how sharply its sides round off towards the tip, and the dent in the tip's line, as a power and a depth.
+BEVEL, POINT, POINT_DEPTH = 1.83, .56, -.1
+GRAIN_LONG, GRAIN_SHAPE = 10, [(0, .03), (.3159, .4469), (1, .0156)]  # a grain's length in radii, and a third of its radius along it
+GRAIN_SPREAD, GRAIN_TURN = (.34, 1.21), (0, -math.pi / 2, .0541)  # how far a grain's length varies, and the turn that stands it up
+GRAINS = 5000  # per square metre of the centre's surface
+LENS = .05  # the centre is a ball squashed to this share of its height
+# As Infinigen builds it, which Detail 1 gives: a petal of 5 faces along by 16 across, a centre of 8 rings of 8 faces,
+# grains of 6 sides in 6 parts.
+PETAL_ALONG, PETAL_ACROSS, CENTRE_RINGS, GRAIN_SIDES, CURVE_PARTS = 5, 16, 8, 6, 8
+(F_S_RADIUS, F_S_CENTRE, F_S_GRAIN, F_S_OUTER, F_S_INNER, F_S_WRINKLE, F_S_ROLL, F_S_GRAINS, F_S_PETALS, F_S_TOP, F_S_CURL) = (*range(0, 32, 4), 32, 40, 48)
 
 
 def build(c):
-    materials = {name: material(name, rgb) for name, rgb in SLOTS.items()}
-    return {PLANT: plant(c, materials)}
+    paints = lambda slots: {name: material(name, rgb) for name, rgb in slots.items()}
+    return {PLANT: plant(c, paints(SLOTS)), FLOWER: flower(c, paints(FLOWER_SLOTS))}
+
+
+class Draws:
+    """What a seed decides for a whole plant: numbers of Seeded Value at index 0, one slot each."""
+
+    def __init__(self, c, b, variety):
+        self.c, self.b, self.variety = c, b, variety
+
+    def once(self, span, slot):
+        return self.b.seeded(span[0], span[1], slot, 0)
+
+    def strays(self, drawn, centre):
+        """The factor on a setting that stands for `centre`, the middle of what Infinigen draws, when the seed drew `drawn`."""
+        return 1 + self.variety * (drawn / centre - 1)
+
+    def vary(self, span, slot):
+        return self.strays(self.once(span, slot), middle(span))
+
+    def gaussian(self, slot):
+        """A number of the standard normal distribution, from two slots."""
+        b = self.b
+        return b.sqrt(b.math("LOGARITHM", b.max(1e-7, self.once((0, 1), slot)), math.e) * -2) * b.cos(self.once((0, math.tau), slot + 1))
+
+    def within(self, mean, deviation, low, high, slots):
+        """A Gaussian number between `low` and `high`, as Infinigen's clip_gaussian draws it: drawn again while it is
+        outside. Here at most as often as there are `slots` (two of the seed function each), and then held at the limit."""
+        b = self.b
+        drawn = b.max(low, b.min(high, mean + deviation * self.gaussian(slots[-1])))
+        for slot in reversed(slots[:-1]):
+            earlier = mean + deviation * self.gaussian(slot)
+            # A switch and not a blend, which would round the number it lets through.
+            made = b.add("GeometryNodeSwitch", input_type="FLOAT")
+            b.feed(made.inputs["Switch"], (1 - b.gt(low, earlier)) * (1 - b.gt(earlier, high)))
+            b.feed(made.inputs["False"], drawn)
+            b.feed(made.inputs["True"], earlier)
+            drawn = self.c.F(b, made.outputs["Output"])
+        return drawn
 
 
 def plant(c, materials):
@@ -139,12 +205,9 @@ def plant(c, materials):
     b.seed = source["Seed"]
     value = lambda name: c.F(b, source[name])
     near = lambda a: b.floor(a + .5)
-    radians = lambda degrees: degrees * (math.pi / 180)
-    variety = value("Variety")
-    once = lambda span, slot: b.seeded(span[0], span[1], slot, 0)  # one number for the whole plant
     # A setting is the middle of what Infinigen draws; the seed moves a plant off it by as much as Infinigen's does.
-    strays = lambda drawn, centre: 1 + variety * (drawn / centre - 1)
-    vary = lambda span, slot: strays(once(span, slot), middle(span))
+    draws = Draws(c, b, value("Variety"))
+    once, strays, vary = draws.once, draws.strays, draws.vary
 
     count = value("Leaves")
     size = vary(LEAF_SIZE, S_LEAF_SIZE)
@@ -165,15 +228,12 @@ def plant(c, materials):
     sides = b.max(3, near(SIDES * detail))
 
     # The stem's middle line: straight up, pushed over by the square of the height reached, and strayed in between.
-    def gaussian(slot):
-        drawn = b.sqrt(b.math("LOGARITHM", b.max(1e-7, once((0, 1), slot)), math.e) * -2) * b.cos(once((0, math.tau), slot + 1))
-        return b.max(-MOST_LEAN, b.min(MOST_LEAN, drawn * value("Lean")))
-
+    leans = lambda first, again: draws.within(0, value("Lean"), -MOST_LEAN, MOST_LEAN, (first, again, again + 2))
     line = b.add("GeometryNodeMeshLine")
     b.feed(line.inputs["Count"], handles)
     b.feed(line.inputs["Offset"], b.xyz(0, 0, height / (handles - 1)))
     reached = b.split(b.position())[2] / height
-    lean = b.xyz(b.math("TANGENT", radians(gaussian(S_LEAN))), -b.math("TANGENT", radians(gaussian(S_LEAN + 2))), 0) * (height * .5)
+    lean = b.xyz(b.math("TANGENT", radians(leans(S_LEAN, S_LEAN_AGAIN))), -b.math("TANGENT", radians(leans(S_LEAN + 2, S_LEAN_AGAIN + 4))), 0) * (height * .5)
     stray = b.xyz(b.seeded(-1, 1, S_STRAY), b.seeded(-1, 1, S_STRAY + 1), 0) * (height * wander)
     bent = b.add("GeometryNodeSetPosition")
     b.feed(bent.inputs["Geometry"], line.outputs["Mesh"])
@@ -283,6 +343,161 @@ def plant(c, materials):
     b.feed(stood.inputs["Offset"], b.xyz(0, 0, -c.F(b, lowest.outputs["Min"])))
     b.feed(b.add("NodeGroupOutput").inputs["Mesh"], clean(b, shaded(c, b, stood.outputs["Geometry"]), "plant_*"))
     return tree
+
+
+def flower(c, materials):
+    tree = c.tree(FLOWER, "A flower head without a stem, as Infinigen's flower grows it: petals round a flat centre that grains stand on, each petal a radian round from the one before and tilted a little further.")
+    c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which flower: how far its proportions stray from the settings (see Variety), each petal's roll, and where its grains stand.", 42, 0, 1000000)
+    c.socket(tree, "Petals", "INPUT", "NodeSocketInt", "How many petals. They overlap: five in six would go round the centre side by side.", round(F_PETALS[0] * CROWD), 0, 256)
+    for name, description, default, low, high in [
+        ("Scale", "The size of the whole flower: 2 is twice as large in every direction.", 1, .01, 100),
+        ("Variety", "How far a seed's flower strays from the settings below: 1 as far as Infinigen's flowers differ, 0 not at all. Each petal's roll and the grains' places are the seed's in any case.", 1, 0, 1),
+        ("Radius", "Metres from the middle to the tip of a petal that lies flat and straight.", middle(F_RADIUS), .005, 5),
+        ("Centre", "The centre's radius, as a share of Radius. The petals start at its rim.", middle(F_CENTRE), .01, .9),
+        ("Petal Width", "How far a petal spreads towards its tip, as a share of Radius: a petal is a good third of that across where it is widest. It never counts for less than 1.2 of the petal's foot.", F_TOP[0], 0, WIDEST),
+        ("Outer Angle", "Degrees above level at which the first petal leaves the centre. Below 0 it hangs.", middle(F_OUTER), -90, 180),
+        ("Inner Angle", "The same of the last petal. The petals between go from one to the other, so a flower is open where the angles are small and a bud where they are large.", middle((middle(F_OUTER), STEEPEST)), -90, 180),
+        ("Curl", "Degrees a petal's tip is turned upwards against its foot. Below 0 it turns down.", F_CURL[0], -180, 180),
+        ("Wrinkle", "How deep the creases along a petal are, in metres from the lowest to the highest that could be.", middle(F_WRINKLE), 0, 1),
+        ("Ruffle", "Metres by which the petals are pushed out of place, each point by up to half of it.", RUFFLE, 0, 1),
+        ("Grains", "Grains that stand on the centre, per square metre of its surface. 0 leaves it bare.", GRAINS, 0, 1000000),
+        ("Grain Size", "Metres, a grain's radius. A grain is ten of them long.", middle(F_GRAIN), .0001, .1),
+        ("Detail", "How finely it is built: 1 as Infinigen builds it, with 5 faces along a petal and 16 across. Less takes fewer triangles, more takes more.", 1, .05, 4),
+    ]:
+        c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
+    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The flower head, its centre over the origin and its lowest point on the ground. The material slots are " + " and ".join(FLOWER_SLOTS) + " (the grains are Centre). The petals have the UV map " + UV + ", across a petal's width and from its foot to its tip.")
+    b = c.Builder(tree)
+    source = b.add("NodeGroupInput").outputs
+    b.seed = source["Seed"]
+    value = lambda name: c.F(b, source[name])
+    near = lambda a: b.floor(a + .5)
+    variety, detail = value("Variety"), value("Detail")
+    draws = Draws(c, b, variety)
+    once, strays, vary = draws.once, draws.strays, draws.vary
+
+    radius = value("Radius") * vary(F_RADIUS, F_S_RADIUS)
+    centre = radius * b.min(.9, value("Centre") * vary(F_CENTRE, F_S_CENTRE))
+    long = radius - centre  # a petal's length
+    # Infinigen draws how many petals' feet go round the centre and sets 1.2 times as many, in whole numbers.
+    round_ = draws.within(*F_PETALS, FEWEST, MOST, (F_S_PETALS, F_S_PETALS + 2, F_S_PETALS + 4))
+    count = near(value("Petals") * strays(b.floor(b.math("CEIL", round_) * CROWD + 1e-4), round(F_PETALS[0] * CROWD)))
+    foot = centre * math.tau / b.max(1, value("Petals") / CROWD * strays(round_, F_PETALS[0]))  # a petal's width at its foot
+    # Its width near the tip is Gaussian too, and at least 1.2 of its foot's.
+    least = foot * NARROWEST / radius
+    top = b.max(least, value("Petal Width") * strays(draws.within(*F_TOP, least, WIDEST, (F_S_TOP, F_S_TOP + 2, F_S_TOP + 4)), F_TOP[0])) * radius
+    # The first petal's angle is drawn, and the last one's between that and STEEPEST: a setting moves with its own number.
+    first = once(F_OUTER, F_S_OUTER)
+    last = first + once((0, 1), F_S_INNER) * (STEEPEST - first)
+    outer = radians(value("Outer Angle") + variety * (first - middle(F_OUTER)))
+    inner = radians(value("Inner Angle") + variety * (last - middle((middle(F_OUTER), STEEPEST))))
+    curl = radians(value("Curl") + variety * F_CURL[1] * draws.gaussian(F_S_CURL))
+    wrinkle, grain = value("Wrinkle") * vary(F_WRINKLE, F_S_WRINKLE), value("Grain Size") * vary(F_GRAIN, F_S_GRAIN)
+
+    # One petal, from its foot at the origin along +Y, and one for every place round the centre.
+    one = paint(b, petal(c, b, b.max(1, near(PETAL_ALONG * detail)), b.max(1, near(PETAL_ACROSS / 2 * detail)) * 2, foot, b.max(0, top - foot), long, curl, wrinkle), materials["Flower Petal"])
+    places = b.add("GeometryNodePoints")
+    b.feed(places.inputs["Count"], count)
+    number = b.index()
+    lying = b.add("FunctionNodeEulerToRotation")
+    b.feed(lying.inputs["Euler"], b.xyz(outer + (inner - outer) * number / b.max(1, count), b.seeded(-PETAL_ROLL, PETAL_ROLL, F_S_ROLL), number - math.pi / 2))
+    placed = b.add("GeometryNodeInstanceOnPoints")
+    b.feed(placed.inputs["Points"], b.set_position(places.outputs["Points"], b.xyz(b.cos(number) * centre, b.sin(number) * centre, 0)))
+    b.feed(placed.inputs["Instance"], one)
+    b.feed(placed.inputs["Rotation"], lying.outputs["Rotation"])
+    petals = b.add("GeometryNodeRealizeInstances")
+    b.feed(petals.inputs["Geometry"], placed.outputs["Instances"])
+    # Every point is pushed about by a noise over the place it is at. As in Infinigen the noise is one and the same for
+    # every flower, and so are a petal's creases: what a seed changes is the flower that lies in them.
+    pushed = b.add("GeometryNodeSetPosition")
+    b.feed(pushed.inputs["Geometry"], petals.outputs["Geometry"])
+    b.feed(pushed.inputs["Offset"], (c.V(b, noise(b, b.position(), "3D", 3.73, 5.41, -1).outputs["Color"]) - b.xyz(.5, .5, .5)) * value("Ruffle"))
+
+    # The centre, and the grains that stand on it wherever they fall, on its underside too.
+    disc = lens(c, b, b.max(3, near(CENTRE_RINGS * detail)), centre)
+    spots = b.add("GeometryNodeDistributePointsOnFaces", distribute_method="RANDOM")
+    b.feed(spots.inputs["Mesh"], disc)
+    b.feed(spots.inputs["Density"], value("Grains"))
+    b.feed(spots.inputs["Seed"], once((0, 1000000), F_S_GRAINS))
+    path = b.add("GeometryNodeCurveQuadraticBezier")
+    b.feed(path.inputs["Resolution"], b.max(1, near(GRAIN_SIDES * detail)))
+    path.inputs["Start"].default_value = (0, 0, 0)
+    b.feed(path.inputs["Middle"], b.xyz(grain * (GRAIN_LONG / 2), 0, 0))
+    b.feed(path.inputs["End"], b.xyz(grain * GRAIN_LONG, 0, 0))
+    along = b.index() / b.max(1, near(GRAIN_SIDES * detail))
+    standing = b.add("GeometryNodeInstanceOnPoints")
+    b.feed(standing.inputs["Points"], spots.outputs["Points"])
+    # A grain has its slot before it is set out: instances without one would bring an empty slot along.
+    b.feed(standing.inputs["Instance"], paint(b, tube(c, b, path.outputs["Curve"], b.max(3, near(GRAIN_SIDES * detail)), grain, curve(c, b, along, GRAIN_SHAPE) * 3), materials["Flower Centre"]))
+    standing.inputs["Rotation"].default_value = GRAIN_TURN
+    # A grain's length follows a noise over where it stands. Infinigen's flowers all read the same noise at the same place.
+    spread = c.F(b, noise(b, b.position(), "4D", 2.41, 2, 0, w=13.8).outputs["Fac"])
+    b.feed(standing.inputs["Scale"], b.xyz(GRAIN_SPREAD[0] + (GRAIN_SPREAD[1] - GRAIN_SPREAD[0]) * b.clamp01(spread), 1, 1))
+    grains = b.add("GeometryNodeRealizeInstances")
+    b.feed(grains.inputs["Geometry"], standing.outputs["Instances"])
+
+    # Scaled, and stood on the ground.
+    whole = b.add("GeometryNodeTransform")
+    b.feed(whole.inputs["Geometry"], join(b, pushed.outputs["Geometry"], paint(b, disc, materials["Flower Centre"]), grains.outputs["Geometry"]))
+    b.feed(whole.inputs["Scale"], b.xyz(value("Scale"), value("Scale"), value("Scale")))
+    lowest = b.add("GeometryNodeAttributeStatistic", data_type="FLOAT", domain="POINT")
+    b.feed(lowest.inputs["Geometry"], whole.outputs["Geometry"])
+    b.feed(lowest.inputs["Attribute"], b.split(b.position())[2])
+    stood = b.add("GeometryNodeSetPosition")
+    b.feed(stood.inputs["Geometry"], whole.outputs["Geometry"])
+    b.feed(stood.inputs["Offset"], b.xyz(0, 0, -c.F(b, lowest.outputs["Min"])))
+    faceted = b.add("GeometryNodeSetShadeSmooth", domain="FACE")  # as Infinigen's
+    b.feed(faceted.inputs["Geometry"], stood.outputs["Geometry"])
+    faceted.inputs["Shade Smooth"].default_value = False
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], clean(b, faceted.outputs["Geometry"], "plant_*"))
+    return tree
+
+
+def petal(c, b, along, across, foot, widening, long, curl, wrinkle):
+    """One petal of `along` by `across` faces: `foot` wide where it starts at the origin, wider by `widening` towards its
+    tip, `long` along a line that runs out along +Y and then turns up by `curl`."""
+    flat, side, far = sheet(c, b, along, across)
+    edge = b.abs(side)  # 0 on the middle line, 1 on either side
+    rounded = 1 - edge ** BEVEL
+    wide = far * rounded * widening + foot
+    # How far along the petal a point lies: the sides stay at the foot, which rounds the tip, and the middle is dented.
+    reach = far * ((1 - (edge * .5) ** POINT) * POINT_DEPTH + (1 - POINT_DEPTH)) * rounded
+    creased = (c.F(b, noise(b, b.xyz((far - .5) * .05, side * .5, 0), "2D", 7.9, 0, .2).outputs["Fac"]) - .5) * wrinkle
+    line = b.add("GeometryNodeCurveQuadraticBezier")
+    line.inputs["Resolution"].default_value = CURVE_PARTS
+    line.inputs["Start"].default_value = (0, 0, 0)
+    b.feed(line.inputs["Middle"], b.xyz(0, long * .5, 0))
+    b.feed(line.inputs["End"], b.xyz(0, long * .5 * (1 + b.cos(curl)), long * .5 * b.sin(curl)))
+    span = b.add("GeometryNodeAttributeStatistic", data_type="FLOAT", domain="POINT")
+    b.feed(span.inputs["Geometry"], flat)
+    b.feed(span.inputs["Attribute"], reach)
+    least, most = c.F(b, span.outputs["Min"]), c.F(b, span.outputs["Max"])
+    on = b.add("GeometryNodeSampleCurve", mode="FACTOR", data_type="FLOAT")
+    b.feed(on.inputs["Curves"], line.outputs["Curve"])
+    b.feed(on.inputs["Factor"], (reach - least) / b.max(1e-9, most - least))
+    tangent, normal = c.V(b, on.outputs["Tangent"]), c.V(b, on.outputs["Normal"])
+    mapped = b.store(flat, UV, b.xyz(side * .5 + .5, far, 0), "FLOAT2", "CORNER")
+    return b.set_position(mapped, c.V(b, on.outputs["Position"]) + b.vmath("CROSS_PRODUCT", tangent, normal) * creased + normal * (side * .5 * wide))
+
+
+def lens(c, b, rings, radius):
+    """The centre: a ball of `rings` rings of as many faces, squashed flat. A sheet is rolled up into it, see `sheet`."""
+    flat, side, far = sheet(c, b, rings, rings)
+    ring = b.sin(far * math.pi) * radius
+    rolled = b.set_position(flat, b.xyz(ring * b.cos(side * math.pi), ring * b.sin(side * math.pi), b.cos(far * math.pi) * radius * -LENS))
+    welded = b.add("GeometryNodeMergeByDistance")
+    b.feed(welded.inputs["Geometry"], rolled)
+    b.feed(welded.inputs["Distance"], radius * 1e-4)
+    return welded.outputs["Geometry"]
+
+
+def noise(b, vector, dimensions, scale, detail, distortion, w=None):
+    """Blender's noise texture as Infinigen sets it."""
+    made = b.add("ShaderNodeTexNoise", noise_dimensions=dimensions)
+    b.feed(made.inputs["Vector"], vector)
+    if w is not None:
+        made.inputs["W"].default_value = w
+    made.inputs["Scale"].default_value, made.inputs["Detail"].default_value, made.inputs["Distortion"].default_value = scale, detail, distortion
+    return made
 
 
 def blade(c, b, shape, rows, columns):
