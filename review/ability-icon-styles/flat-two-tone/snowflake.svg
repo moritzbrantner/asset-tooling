@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <rect x="0" y="0" width="64" height="64" rx="8" fill="#161d25"/>
+  <rect x="0" y="0" width="64" height="64" rx="8" fill="currentColor" fill-opacity="0.1"/>
+  <g transform="translate(2.8 2.8) scale(0.912)">
+    <path d="M32 32V5M24.5 8L32 15.5L39.5 8M26.5 18.5L32 24L37.5 18.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="rotate(60 32 32)">
+      <path d="M32 32V5M24.5 8L32 15.5L39.5 8M26.5 18.5L32 24L37.5 18.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="rotate(120 32 32)">
+      <path d="M32 32V5M24.5 8L32 15.5L39.5 8M26.5 18.5L32 24L37.5 18.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="rotate(180 32 32)">
+      <path d="M32 32V5M24.5 8L32 15.5L39.5 8M26.5 18.5L32 24L37.5 18.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="rotate(240 32 32)">
+      <path d="M32 32V5M24.5 8L32 15.5L39.5 8M26.5 18.5L32 24L37.5 18.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="rotate(300 32 32)">
+      <path d="M32 32V5M24.5 8L32 15.5L39.5 8M26.5 18.5L32 24L37.5 18.5" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M32 21L41.5 26.5V37.5L32 43L22.5 37.5V26.5Z" fill="currentColor"/>
+    <path d="M32 21L41.5 26.5V37.5L32 43Z" fill="#161d25" fill-opacity="0.32"/>
+  </g>
+</svg>

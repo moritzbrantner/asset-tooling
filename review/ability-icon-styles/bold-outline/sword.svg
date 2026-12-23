@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <g transform="translate(2.8 2.8) scale(0.912)">
+    <g transform="translate(-4.5 -4.5) scale(1.14) rotate(45 32 32)">
+      <rect x="28.5" y="45" width="7" height="14" rx="3.5" fill="currentColor" stroke="#f6efdd" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M32 -3L39 7V42H25V7Z" fill="currentColor" stroke="#f6efdd" stroke-width="4.5" stroke-linejoin="round"/>
+      <rect x="17" y="40" width="30" height="7" rx="3.5" fill="currentColor" stroke="#f6efdd" stroke-width="4.5" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

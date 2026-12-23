@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <g transform="translate(2.8 2.8) scale(0.912)">
+    <g transform="translate(1.5 -1.5) rotate(45 32 32)">
+      <path d="M32 14V60" fill="none" stroke="#f6efdd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M32 43L42 50V63L32 56L22 63V50Z" fill="currentColor" stroke="#f6efdd" stroke-width="4.5" stroke-linejoin="round"/>
+      <path d="M32 43V56" fill="none" stroke="#f6efdd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M32 -3L44 19L32 14L20 19Z" fill="currentColor" stroke="#f6efdd" stroke-width="4.5" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
