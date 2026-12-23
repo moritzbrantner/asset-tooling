@@ -9,6 +9,7 @@ import math
 import bpy
 import numpy as np
 from mathutils import Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 
 import library_motion as lm
 
@@ -45,6 +46,7 @@ def rig_skirt(rig, piece, name, columns, rows):
             bone.head, bone.tail, bone.parent = nodes[c][r], nodes[c][r + 1], up
             up = bone
     bpy.ops.object.mode_set(mode="OBJECT")
+    place(piece, points, middle, top, hem, columns, rows)
     piece.vertex_groups.clear()
     groups = {}
 
@@ -69,6 +71,55 @@ def spec(rig):
     s = rig["skirt"]
     columns, rows = int(s["columns"]), int(s["rows"])
     return s["name"], columns, rows, np.array(list(s["nodes"])).reshape(columns, rows + 1, 3)
+
+
+def place(piece, points, middle, top, hem, columns, rows):
+    """Notes on every vertex where it lies in the ring of chains: how far round, and how far down."""
+    for name, values in (("skirt_around", np.arctan2(points[:, 1] - middle, points[:, 0]) / math.tau * columns % columns),
+                         ("skirt_down", np.clip((top - points[:, 2]) / (top - hem) * rows, 0, rows))):
+        attribute = piece.data.attributes.get(name) or piece.data.attributes.new(name, "FLOAT", "POINT")
+        attribute.data.foreach_set("value", values.astype(np.float32))
+
+
+def clear(rig, skirt, body, nodes, margin=.004):
+    """The nodes moved so that the finished mesh, as the joints now carry it, leaves the ``body``. Joints are coarser than
+    the simulated sheet, so a knee can come through between two chains. Returns them and the deepest vertex found."""
+    _, columns, rows, _ = spec(rig)
+    count = len(skirt.data.vertices)
+    around, down = np.empty(count, np.float32), np.empty(count, np.float32)
+    skirt.data.attributes["skirt_around"].data.foreach_get("value", around)
+    skirt.data.attributes["skirt_down"].data.foreach_get("value", down)
+    c, r = np.floor(around).astype(int) % columns, np.minimum(np.floor(down).astype(int), rows - 1)
+    fc, fr = around % 1, down - r
+    corners = [(c, r, (1 - fc) * (1 - fr)), ((c + 1) % columns, r, fc * (1 - fr)), (c, r + 1, (1 - fc) * fr), ((c + 1) % columns, r + 1, fc * fr)]
+    moved, deepest = nodes.copy(), 0
+    hidden = body.hide_get()
+    body.hide_set(False)
+    push = np.zeros_like(nodes)
+    for i in range(len(nodes)):
+        bpy.context.scene.frame_set(i)
+        graph = bpy.context.evaluated_depsgraph_get()
+        tree = BVHTree.FromObject(body, graph)
+        mesh = skirt.evaluated_get(graph).to_mesh()
+        out = np.zeros((count, 3))
+        for v in mesh.vertices:
+            at, normal, _, distance = tree.find_nearest(v.co)
+            depth = (at - v.co).dot(normal)
+            if depth > -margin and distance < .1:
+                out[v.index] = normal * (depth + margin)
+                deepest = max(deepest, depth)
+        skirt.evaluated_get(graph).to_mesh_clear()
+        sums, weights = np.zeros((columns, rows + 1, 3)), np.zeros((columns, rows + 1))
+        size = np.linalg.norm(out, axis=1)
+        for cc, rr, w in corners:  # The deepest vertices round a node decide.
+            np.add.at(sums, (cc, rr), out * (w * size)[:, None])
+            np.add.at(weights, (cc, rr), w * size)
+        push[i] = sums / np.maximum(weights, 1e-9)[..., None]
+    body.hide_set(hidden)
+    push[:, :, 0] = 0
+    for _ in range(3):  # Spread over time, so nothing twitches.
+        push[1:-1] = np.maximum(np.abs(push[1:-1]), (np.abs(push[:-2]) + np.abs(push[2:])) / 2) * np.sign(push[:-2] + push[1:-1] + push[2:])
+    return moved + push, deepest
 
 
 SLEW = math.radians(24)   # a joint's fastest swing, a frame
