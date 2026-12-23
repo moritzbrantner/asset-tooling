@@ -1,0 +1,8 @@
+{
+  "note": "The shared skinned bake (#1324): the wildlife doe built as released, then her own mesh, rig and clips in the baked coat, and the wireframe review tile. Its other user, the monsters recipe, has its own suite.",
+  "timeout": 15,
+  "ktx": false,
+  "lfs": [
+    "assets/canonical/quaternius.ultimate-animated-animals-deer-glb/**"
+  ]
+}
