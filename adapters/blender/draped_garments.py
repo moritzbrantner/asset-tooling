@@ -143,11 +143,15 @@ def fall(piece, path, count=None):
 
 
 def hem(low, thickness):
+    """Turns the cloth's open edges in by its thickness. The fold is sharp, or the shading would puff the edge up."""
     mesh = bmesh.new()
     mesh.from_mesh(low.data)
     mesh.normal_update()
     inward = {v: v.normal.copy() for v in mesh.verts if v.is_boundary}
-    turned = bmesh.ops.extrude_edge_only(mesh, edges=[e for e in mesh.edges if e.is_boundary])
+    edges = [e for e in mesh.edges if e.is_boundary]
+    turned = bmesh.ops.extrude_edge_only(mesh, edges=edges)
+    for e in edges:
+        e.smooth = False
     for v in (x for x in turned["geom"] if isinstance(x, bmesh.types.BMVert)):
         source = min(inward, key=lambda u: (u.co - v.co).length_squared)
         v.co -= inward[source] * thickness
