@@ -4,10 +4,13 @@ A tree is built level by level: the trunk, the branches on it, the twigs on thos
 direction starts at an angle to its parent, wanders a little at every ring and is pulled upwards, and the rings follow
 those directions, so each limb bends along itself. Branches sit at even distances, each turned by the golden angle from
 the one before, and may fork. A limb is joined to its parent as one surface (see SMOOTH_PASSES below), or it is a closed
-tube that starts on its parent's axis, inside the parent.
+tube that starts on its parent's axis, inside the parent. The bark's UVs go once round a limb and along it by its
+length over its girth, with a patch of the parent's bark at a joint: Modular Tree's layout, ported with its mesher.
 The proportions are those measured on Modular Tree's output in test/blender/oracles/tree.test.ts.
 """
 import math
+
+import bpy
 
 FAMILY = "trees"
 TREE = "Tree"
@@ -48,6 +51,9 @@ THIN = .002  # metres of radius under which wood has no joints: its rings' point
 CHECKED = 8  # limbs before a limb on the same parent whose holes are checked against its own
 THINNEST = .0002  # metres, no limb's radius is less
 TRUNK_TIP, TRUNK_TAPER = .06, .46  # below 1 a trunk narrows fast above its foot and then slowly
+UV = "UVMap"
+BARK, BARK_COLOUR = "Bark", (.135, .071, .036)  # the wood's material slot and its plain colour, the MTree source's
+PATCH = .9  # the most of its hole's smaller side that a limb's ring on the bark takes up in the texture
 TWIG_FORKS = .23  # twigs fork less often than branches
 FIRST = .18  # where along a branch the first twig sits
 UNEVEN, ASKEW = .024, 2  # how far a limb strays from its place, as a share of the distance, and from its angle, in degrees
@@ -57,7 +63,7 @@ UNEVEN, ASKEW = .024, 2  # how far a limb strays from its place, as a share of t
 
 
 def build(c):
-    tree = c.tree(TREE, "The bare wood of a tree: trunk, branches and twigs that taper, bend and fork, with points for its leaves.")
+    tree = c.tree(TREE, "The bare wood of a tree: trunk, branches and twigs that taper, bend and fork, with UVs and a material slot for its bark and points for its leaves.")
     c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which tree: how its limbs bend, turn, fork and break.", 42, 0, 1000000)
     c.socket(tree, "Levels", "INPUT", "NodeSocketInt", "Branching levels: 0 is a bare trunk, 1 adds branches, 2 twigs on them, and so on.", 2, 0, 4)
     for name, description, default, low, high in [
@@ -80,8 +86,9 @@ def build(c):
     ]:
         c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
     c.socket(tree, "Sides", "INPUT", "NodeSocketInt", "Sides of the trunk. Branches have fewer.", 16, 4, 64)
-    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The wood, standing at the origin: one surface where limbs are joined, a closed tube for every other limb. Point attributes: radius in metres and level, 0 for the trunk.")
+    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The wood, standing at the origin: one surface where limbs are joined, a closed tube for every other limb. One material slot, Bark, and the UV map UVMap: U goes once round a limb, V along it, as long as the limb is thick round. Point attribute: level, 0 for the trunk.")
     c.socket(tree, "Foliage", "OUTPUT", "NodeSocketGeometry", "Points on the last level's limbs. surface_normal is where a leaf points, direction where the limb goes, radius the limb's.")
+    bark_material = material(BARK, BARK_COLOUR)
     b = c.Builder(tree)
     source = b.add("NodeGroupInput").outputs
     b.seed = source["Seed"]
@@ -105,6 +112,7 @@ def build(c):
     b.feed(given.inputs["Geometry"], levels.inside["Starts"])
     b.feed(given.inputs["Attribute"], b.attribute("tree_sides"))
     sides = b.max(3, b.mix(joined, b.floor(value("Sides") * b.mix(trunk, b.mix(b.gt(level, 1.5), .5625, .5), 1) + .5), c.F(b, given.outputs["Max"])))
+    girth = sides * b.sin(math.pi / sides)  # half the way round a ring of that many sides and a radius of 1: pi for a circle
 
     def between(level, trunk):
         """Metres between a level's rings, so that they divide its limbs' length evenly."""
@@ -140,16 +148,25 @@ def build(c):
     drawn = way * (b.attribute("tree_sunk") * b.gt(.5, at))
     points = b.set_position(points, b.position() + before(b, way * ring, limb) - drawn)
     # The trunk narrows fast above its foot and then slowly, a branch evenly from its first ring outside its parent.
-    share = at / rings
     even = lambda ring: 1 - (1 - TIP) * ring / rings
-    points = b.store(points, "radius", b.max(THINNEST, thick * b.mix(value("Taper"), 1, b.mix(trunk, even(b.max(at, 1)), 1 - (1 - TRUNK_TIP) * share ** TRUNK_TAPER))))
+    thick_at = lambda ring: b.max(THINNEST, thick * b.mix(value("Taper"), 1, b.mix(trunk, even(b.max(ring, 1)), 1 - (1 - TRUNK_TIP) * (ring / rings) ** TRUNK_TAPER)))
+    points = b.store(points, "radius", thick_at(at))
     radius = b.attribute("radius")
     # With joints a limb has one more ring, where it starts on its parent's bark: Modular Tree's first circle of a side
     # branch. A limb that stays a plain tube has it too, so that every ring after it is as far along as it says.
+    on_bark_too = joined * b.gt(b.attribute("tree_sunk"), 1e-6)
+    # The bark's V, as Modular Tree's mesher counts it: it goes on from the parent's where the limb starts, and grows
+    # by a ring's distance over the girth there, so a texture is as long on the bark as it is wide. Other than Modular
+    # Tree's, the girth is that of the middle between two rings, of a ring with corners and not of a circle, and has no
+    # millimetre added. The ring on the bark is as thick as the limb is at its start, which the first step counts
+    # from. A limb's hidden start inside its parent lies before its V.
+    from_ = b.mix(b.gt(.5, at) * on_bark_too, thick_at(at), b.max(THINNEST, thick))
+    grows = ring / (girth * (from_ + thick_at(at + 1)))
+    points = b.store(points, "tree_v", b.attribute("tree_v0") + before(b, grows, limb) - b.gt(.5, at) * b.attribute("tree_sunk") / (girth * 2 * thick_at(0)))
     onto = b.add("GeometryNodeDuplicateElements", domain="POINT")
     b.feed(onto.inputs["Geometry"], begun)
-    b.feed(onto.inputs["Selection"], joined * b.gt(b.attribute("tree_sunk"), 1e-6))
-    rim = b.store(b.store(onto.outputs["Geometry"], "tree_ring", .5), "radius", b.max(THINNEST, thick))
+    b.feed(onto.inputs["Selection"], on_bark_too)
+    rim = b.store(b.store(b.store(onto.outputs["Geometry"], "tree_ring", .5), "radius", b.max(THINNEST, thick)), "tree_v", b.attribute("tree_v0"))
     curves = b.add("GeometryNodePointsToCurves")
     b.feed(curves.inputs["Points"], join(b, points, rim))
     b.feed(curves.inputs["Curve Group ID"], limb)
@@ -165,6 +182,7 @@ def build(c):
     fresh = b.set_position(chosen.outputs["Selection"], b.position() + way * (on * ring))
     fresh = starts(b, fresh, turned(b, way, b.seeded(math.radians(5), math.radians(47), slot(FORK_ANGLE), each), b.seeded(0, math.tau, slot(FORK_TURN), each)),
                    b.floor(rings - at - on) * ring, (radius - thick * value("Taper") * (1 - TIP) / rings * on) * FORK)
+    fresh = b.store(fresh, "tree_v0", b.attribute("tree_v") + on * grows)
     forks.out("Starts", b.store(fresh, "tree_join", 0))  # a fork starts inside its own wood
     limbs, roots = forks.result["Limbs"], forks.result["Roots"]
 
@@ -243,7 +261,50 @@ def build(c):
     outwards_ = b.vmath("NORMALIZE", h_rims[0][1] * b.cos(h_begin + h_span * h_step / 2) + h_rims[0][2] * b.sin(h_begin + h_span * h_step / 2))
     facing = (place - h_span / 2) * (math.tau / sides) - math.pi / 2
     on_bark = b.attribute("tree_c", vector=True) + (cross(upwards, outwards_) * b.cos(facing) + upwards * b.sin(facing)) * b.attribute("tree_thick")
-    placed = b.set_position(tube.outputs["Mesh"], b.mix(stitched * b.gt(.25, at), b.mix(stitched * same(at * 2, 1), b.position(), on_bark), laid))
+
+    # The bark's UVs, laid out as Modular Tree's mesher lays them (add_circle, bridge_circles, add_child_base_uvs). U
+    # goes once round a limb, from the side its rings start at, where the seam is: a face that closes the ring has
+    # side 0 beside the last side, and takes 1 there. V is the limb's.
+    def of_face(field):
+        made = b.add("GeometryNodeFieldOnDomain", data_type="FLOAT", domain="FACE")
+        b.feed(made.inputs["Value"], field)
+        return c.F(b, made.outputs["Value"])
+
+    side, bark_v = b.attribute("tree_side"), b.attribute("tree_v")
+    u, v = (side + b.gt(of_face(side) - side, .75) * sides) / sides, bark_v
+    # An end of a tube is a disc as wide in the texture as the limb is thick, mirrored at the start, which looks back.
+    end, about = b.gt(.1, b.abs(at - of_face(at))), side * (math.tau / sides)
+    u, v = b.mix(end, u, .5 + b.cos(about) / (girth * 2)), b.mix(end, v, bark_v + b.sin(about) * b.mix(b.gt(.25, at), 1, -1) / (girth * 2))
+    # Between the rim of its hole and its ring on the bark a joined limb has a patch of its parent's bark: the rim
+    # keeps the parent's UVs, so no seam runs round the hole, and the ring on the bark is a circle inside the hole.
+    # The seam is that ring, where the limb's own bark starts. Modular Tree's circle is in the hole's middle and 0.6
+    # of its smaller side wide. This one is where the limb stands in its hole and as wide as the limb, as far as the
+    # hole has room.
+    h_v = [hole("v" + str(number_), False) for number_ in range(MOST_PARTS + 1)]
+
+    def v_of(up):
+        chosen = h_v[0]
+        for number_ in range(1, MOST_PARTS + 1):
+            chosen = b.mix(b.gt(up, number_ - .5), chosen, h_v[number_])
+        return chosen
+
+    rim_u = (h_begin + b.min(clamp(place, 0, h_span), clamp(h_span * 2 + h_tall - place, 0, h_span)) * h_step) / math.tau
+    rim_v = v_of(b.min(clamp(place - h_span, 0, h_tall), clamp((h_span + h_tall) * 2 - place, 0, h_tall)))
+    wide_, tall_ = h_span * h_step / math.tau, v_of(h_tall) - h_v[0]
+    reach = b.min(b.attribute("tree_thick") / b.max(1e-6, hole("round", False)), b.min(wide_, tall_) * (PATCH / 2))
+    stands_u = clamp(hole("u", False), h_begin / math.tau + reach / PATCH, h_begin / math.tau + wide_ - reach / PATCH)
+    stands_v = clamp(b.attribute("tree_v0"), h_v[0] + reach / PATCH, h_v[0] + tall_ - reach / PATCH)
+    # Each of its points lies towards its point of the rim, so that no face of the patch turns over.
+    towards = b.vmath("NORMALIZE", b.xyz(rim_u - stands_u, rim_v - stands_v, 0)) * reach
+    on_rim, patch = b.gt(.25, at), stitched * (1 - end) * b.gt(.4, of_face(at))
+    u = b.mix(patch, u, b.mix(on_rim, stands_u + b.split(towards)[0], rim_u))
+    v = b.mix(patch, v, b.mix(on_rim, stands_v + b.split(towards)[1], rim_v))
+    # Every tube gets the slot here: joined first and painted after, the wood would keep an empty slot beside it.
+    paint = b.add("GeometryNodeSetMaterial")
+    b.feed(paint.inputs["Geometry"], tube.outputs["Mesh"])
+    paint.inputs["Material"].default_value = bark_material
+    skinned = b.store(paint.outputs["Geometry"], UV, b.xyz(u, v, 0), "FLOAT2", "CORNER")
+    placed = b.set_position(skinned, b.mix(stitched * b.gt(.25, at), b.mix(stitched * same(at * 2, 1), b.position(), on_bark), laid))
 
     # The next level's starts. The twigs of a fork begin anywhere within their distance.
     slot = lambda use: (level * (FORKS + 1)) * 16 + use
@@ -274,7 +335,8 @@ def build(c):
         return c.V(b, got("FLOAT", b.attribute("radius"), "Position")), normal * width, cross(tangent, normal) * width
 
     rims = [ring_at((part + b.min(number_, parts)) * ring) for number_ in range(MOST_PARTS + 1)]
-    begin = nearest(b.atan2(dot(outwards, rims[0][2]), dot(outwards, rims[0][1])) / step - span / 2) * step
+    faces_ = b.atan2(dot(outwards, rims[0][2]), dot(outwards, rims[0][1]))  # the way round its parent that the limb looks
+    begin = nearest(faces_ / step - span / 2) * step
     # A limb is joined where all the hole's rings are there, the wood is thick enough to tell its points apart, and no
     # limb before it on the same parent has a hole that overlaps. None is joined at a limb's first ring, which is not a
     # plain ring, nor on the last level, which grows nothing. The others stay plain tubes.
@@ -295,6 +357,9 @@ def build(c):
         ("tree_join", join_, "FLOAT"), ("tree_sides", (span + parts) * 2, "FLOAT"), ("tree_h_n", span, "FLOAT"), ("tree_h_m", parts, "FLOAT"),
         ("tree_h_step", step, "FLOAT"), ("tree_h_a", begin, "FLOAT"),
         ("tree_h_ease", b.min(1, bark / ring), "FLOAT"), ("tree_h_far", ring, "FLOAT"),
+        ("tree_h_u", faces_ / math.tau, "FLOAT"), ("tree_h_round", girth * 2 * bark, "FLOAT"),
+        ("tree_v0", c.F(b, along(b, limbs, far, "FLOAT", b.attribute("tree_v"), "Value")), "FLOAT"),
+        *((f"tree_h_v{number_}", c.F(b, along(b, limbs, (part + b.min(number_, parts)) * ring, "FLOAT", b.attribute("tree_v"), "Value")), "FLOAT") for number_ in range(MOST_PARTS + 1)),
         *((f"tree_h_{name}{number_}", rim_[index], "FLOAT_VECTOR") for number_, rim_ in enumerate(rims) for index, name in enumerate("cxy")),
     ):
         children = b.store(children, name, field, kind)
@@ -328,7 +393,7 @@ def build(c):
     # Without joints the tubes leave as they are.
     made = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
     b.feed(made.inputs["Switch"], joined)
-    b.feed(made.inputs["False"], tube.outputs["Mesh"])
+    b.feed(made.inputs["False"], skinned)
     b.feed(made.inputs["True"], left_out.outputs["Geometry"])
     levels.out("Wood", join(b, levels.inside["Wood"], b.store(made.outputs["Output"], "level", level, "INT")))
     levels.out("Last", limbs)
@@ -401,9 +466,20 @@ def starts(b, points, way, length, thick, sunk=0):
     return points
 
 
+def material(name, rgb):
+    """A material of one plain colour, for a slot."""
+    made = bpy.data.materials.new(name)
+    made.diffuse_color = (*rgb, 1)
+    if made.node_tree:
+        shader = made.node_tree.nodes["Principled BSDF"]
+        shader.inputs["Base Color"].default_value = made.diffuse_color
+        shader.inputs["Roughness"].default_value = .8
+    return made
+
+
 def before(b, field, group):
-    """The sum of a vector over the rings before this one."""
-    made = b.add("GeometryNodeAccumulateField", data_type="FLOAT_VECTOR", domain="POINT")
+    """The sum of a number or a vector over the rings before this one."""
+    made = b.add("GeometryNodeAccumulateField", data_type="FLOAT_VECTOR" if type(field).__name__ == "V" else "FLOAT", domain="POINT")
     b.feed(made.inputs["Value"], field)
     b.feed(made.inputs["Group ID"], group)
     return type(field)(b, made.outputs["Trailing"])
