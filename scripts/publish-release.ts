@@ -83,7 +83,9 @@ const NODE_LIBRARY = path.posix.join("adapters", "blender", "geometry_nodes");
  * reads the library without an entry here counts all of it.
  */
 export const RELEASE_NODE_FAMILIES: Record<string, readonly string[]> = { "limestone-rocks": ["rocks"] };
-const INFINIGEN_FAMILY = "infinigen", INFINIGEN_MODULE = "src/infinigen-mesh.ts";
+const INFINIGEN_FAMILY = "infinigen";
+/** The Infinigen module and the two files it reads. Joined for the same reason as NODE_LIBRARY. */
+const INFINIGEN_SOURCES = ["src/infinigen-mesh.ts", ...["infinigen_mesh.py", "infinigen-requirements.txt"].map((file) => path.posix.join("adapters", "blender", file))];
 
 type DeclaredSourceRule = "shared-source" | "release-manifest" | "build-script" | "blender-pin" | "lfs-input" | "processor-pin";
 
@@ -108,8 +110,8 @@ export function releaseSources(release: RollingRelease, root = ROOT, trace?: Map
   }
   const references = trace && new Map<string, SourceReference>();
   const families = RELEASE_NODE_FAMILIES[release.name];
-  const unused = new Set(families && !families.includes(INFINIGEN_FAMILY) ? [INFINIGEN_MODULE] : []);
-  const closure = sourceClosure([release.script], root, undefined, references && { references }, unused);
+  const unused = families && !families.includes(INFINIGEN_FAMILY) ? INFINIGEN_SOURCES : [];
+  const closure = sourceClosure([release.script], root, undefined, references && { references }).filter((source) => !unused.includes(source));
   const modules = families && ["core", ...families.filter((name) => name !== INFINIGEN_FAMILY)].map((name) => `${NODE_LIBRARY}/${name}.py`);
   const transitive = modules ? closure.flatMap((source) => source === NODE_LIBRARY ? modules : [source]) : closure;
   if (modules && references?.has(NODE_LIBRARY)) {
