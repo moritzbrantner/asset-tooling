@@ -37,10 +37,27 @@ export const VILLAGERS_DESCRIPTOR_FILE = "villagers.descriptor.json";
  * The first level is half of it, which is the owner's budget for townsfolk (about 8,000, 2026-12-08), so a crowd
  * draws at or under that from lod1 on.
  */
-export const VILLAGER_TRIANGLES = 16_000;
+/** Of them the hands take 6,300 whole: at 16,000 for everything, a hand kept a fifth of its triangles and lost its knuckles and nails. */
+export const VILLAGER_TRIANGLES = 20_000;
+export const HANDS = /^(hand|(thumb|index|middle|ring|pinky)_(0\d|metacarpal))_[lr]$/;
 export const villagerKey = (person: string) => `villager.${person}`;
 export const lookKey = (garment: string, look: string) => `villager.look.${garment}.${look}`;
 export const propKey = (prop: string) => `villager.prop.${prop}`;
+
+/**
+ * What a figure's meshes are made of, for when they cannot be simplified: an edge where two faces share a place but not a
+ * vertex is a border, which stays, so each mesh says which of its attributes tells vertices at one place apart.
+ */
+function seams(document: Document): string {
+  return document.getRoot().listNodes().filter((node) => node.getMesh()).map((node) => node.getName() + " " + node.getMesh()!.listPrimitives().map((primitive) => {
+    const places = primitive.getAttribute("POSITION")!, count = places.getCount();
+    const row = (accessor: typeof places, v: number) => (accessor.getElement(v, []) as number[]).map((x) => Math.round(x * 1e5)).join();
+    const distinct = (accessors: (typeof places)[]) => new Set(Array.from({ length: count }, (_, v) => accessors.map((accessor) => row(accessor, v)).join("|"))).size;
+    const alone = distinct([places]);
+    const splits = primitive.listSemantics().filter((name) => name !== "POSITION").map((name) => [name, distinct([places, primitive.getAttribute(name)!]) - alone] as const).filter(([, more]) => more > 0);
+    return `${primitive.getIndices()!.getCount() / 3} triangles, ${count} vertices at ${alone} places (${splits.map(([name, more]) => `${name} +${more}`).join(", ")})`;
+  }).join("; ")).join("\n  ");
+}
 
 /** `source` fitted to the budget, with keys only where a joint changes course. */
 async function fitted(source: string): Promise<{ glb: Uint8Array; authored: number; drawn: number; errorM: number }> {
@@ -61,15 +78,17 @@ async function fitted(source: string): Promise<{ glb: Uint8Array; authored: numb
   // evenly, so the first fit says how much to ask for.
   const { all, drawn } = count(whole);
   let budget = VILLAGER_TRIANGLES * all / drawn;
+  const tried: string[] = [];
   for (let attempt = 0; attempt < 5; attempt++) {
-    const document = cloneDocument(whole), { authored, errorM } = await budgetPiece(document, Math.round(budget)), fit = count(document).drawn;
+    const document = cloneDocument(whole), { authored, errorM } = await budgetPiece(document, Math.round(budget), { keepJoints: HANDS }), fit = count(document).drawn;
     if (fit <= VILLAGER_TRIANGLES) {
       await document.transform(prune());
       return { glb: await io.writeBinary(document), authored, drawn: fit, errorM };
     }
+    tried.push(`${Math.round(budget)} gave ${fit} (error ${errorM.toFixed(4)} m)`);
     budget *= 0.995 * VILLAGER_TRIANGLES / fit;
   }
-  throw new Error(`${path.basename(source)} does not fit ${VILLAGER_TRIANGLES} triangles`);
+  throw new Error(`${path.basename(source)} does not fit ${VILLAGER_TRIANGLES} triangles: ${tried.join(", ")}\n  ${seams(whole)}`);
 }
 
 /**
