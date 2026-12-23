@@ -9,8 +9,11 @@ Voronoi and Noise nodes. Nothing here is taken from A.N.T. Landscape, the GPL ad
 """
 import math
 
+import bpy
+
 FAMILY = "boulders"
 BOULDER = "Boulder"
+STONE = (.295, .275, .235)  # the base colour of the A.N.T. landscape sources' boulder (world_sources.py)
 GROUPS = (BOULDER,)
 GEOMETRY_KINDS = {BOULDER: {"inputs": {}, "outputs": {"Mesh": "mesh"}}}
 
@@ -94,5 +97,15 @@ def build(c):
     clean.inputs["Name"].default_value = "boulder_*"
     smooth = b.add("GeometryNodeSetShadeSmooth", domain="FACE")
     b.feed(smooth.inputs["Geometry"], clean.outputs["Geometry"])
-    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], smooth.outputs["Geometry"])
+    # One plain material, so a viewer shows stone. Rock Field and the bakes put their own in its place.
+    stone = bpy.data.materials.new(BOULDER)
+    stone.diffuse_color = (*STONE, 1)
+    if stone.node_tree:
+        shader = stone.node_tree.nodes["Principled BSDF"]
+        shader.inputs["Base Color"].default_value = stone.diffuse_color
+        shader.inputs["Roughness"].default_value = .91
+    paint = b.add("GeometryNodeSetMaterial")
+    b.feed(paint.inputs["Geometry"], smooth.outputs["Geometry"])
+    paint.inputs["Material"].default_value = stone
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], paint.outputs["Geometry"])
     return {BOULDER: tree}

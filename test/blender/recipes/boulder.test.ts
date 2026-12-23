@@ -101,6 +101,8 @@ test("the same seed gives the same bytes, another seed another boulder", { skip,
   const [first, again, other] = await Promise.all([boulder(settings(0)), boulder(settings(0), true), boulder({ ...settings(0), Seed: 5 })]);
   assert.equal(again.glb.sha256, first.glb.sha256);
   assert.equal(again.sidecar.sha256, first.sidecar.sha256);
+  const materials = (await new NodeIO().readBinary(new Uint8Array(await readFile(first.glb.path)))).getRoot().listMaterials();
+  assert.deepEqual(materials.map((made) => [made.getName(), made.getBaseColorFactor().map((v) => Math.round(v * 1000) / 1000)]), [["Boulder", [0.295, 0.275, 0.235, 1]]], "one plain stone colour");
   const [a, b] = await Promise.all([mesh(first.glb.path), mesh(other.glb.path)]);
   assert.equal(a.points.length, b.points.length);
   const moved = a.points.reduce((sum, p, i) => sum + Math.hypot(...p.map((v, k) => v - b.points[i]![k]!)), 0) / a.points.length;
