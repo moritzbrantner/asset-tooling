@@ -45,8 +45,11 @@ const bakeSettings = (samples: number, margin: number, occlusion: boolean, occlu
 
 export const CHECK_LEVELS = "Check Levels";
 const LEVELS = ["Level 1", "Level 2", "Level 3"] as const;
+/** Pack Atlas's meshes. A group interface has no lists; the largest rock kits so far have eight to eleven pieces. */
+const ATLAS_MESHES = Array.from({ length: 12 }, (_, index) => `Mesh ${index + 1}`);
 
-const definitions: Array<{ name: string; description: string; inputs: GeometryNodeSocket[]; outputs: GeometryNodeSocket[]; modules: Module[]; scans?: Record<string, string> }> = [
+/** `optional` names the geometry inputs a run may leave unconnected; every other one is needed. */
+const definitions: Array<{ name: string; description: string; inputs: GeometryNodeSocket[]; outputs: GeometryNodeSocket[]; modules: Module[]; scans?: Record<string, string>; optional?: string[] }> = [
   {
     name: "Simplify Mesh",
     description: "Collapse a mesh to a triangle budget, keeping its outline, materials and attributes. Fails when the budget cannot be met.",
@@ -118,6 +121,17 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
     outputs: [mesh("Mesh", "The hull, wound outward.")],
     modules: ["outcrop"],
   },
+  {
+    name: "Pack Atlas",
+    description: "Put the baked maps of several meshes side by side on one atlas, so that all of them draw with one material. The meshes keep their shape; their UVs move onto their part of the atlas. Meshes with the same maps, such as levels of detail, share one part.",
+    inputs: [
+      ...ATLAS_MESHES.map((name, index) => mesh(name, index ? "Another baked mesh, or nothing." : "A baked mesh: base colour, normal and metallic-roughness map.")),
+      integer("Atlas Size", 2048, 16, 4096, "Width and height of the atlas in pixels, a power of two."),
+      integer("Margin", 2, 0, 64, "Pixels every mesh's UVs must stay clear of its maps' edges, so that neighbours don't bleed into it. The operation checks this; Bake Rock Surface's Border makes the room."),
+    ],
+    outputs: ATLAS_MESHES.map((name) => mesh(name, `${name} on the atlas, empty when nothing is connected.`)),
+    modules: [], optional: ATLAS_MESHES.slice(1),
+  },
 ];
 
 /** Triangles and world bounds of a GLB. */
@@ -187,7 +201,7 @@ export async function meshOperationScans(scans: Readonly<Record<string, string>>
 export async function meshOperations() {
   const [digest, script, ...modules] = await Promise.all([cataloguedDigests(), file(MESH_OPERATIONS_SCRIPT_PATH), ...Object.values(MODULES).map(file)]);
   const sources = Object.fromEntries(Object.keys(MODULES).map((name, index) => [name, modules[index]!])) as Record<Module, File>;
-  const operations = definitions.map(({ name, description, inputs, outputs, modules: names, scans = {} }) => {
+  const operations = definitions.map(({ name, description, inputs, outputs, modules: names, scans = {}, optional = [] }) => {
     const used = Object.fromEntries(names.map((module) => [module, sources[module]]));
     const group: GeometryNodeGroup = {
       name, description, inputs, outputs, role: "group", family: MESH_OPERATIONS_FAMILY,
@@ -199,7 +213,7 @@ export async function meshOperations() {
         ...(Object.keys(scans).length ? { scans: Object.fromEntries(Object.entries(scans).map(([scan, id]) => [scan, digest(id)])) } : {}),
       })),
     };
-    return { group, modules: used, scans };
+    return { group, modules: used, scans, optional };
   });
   return { script, operations, groups: operations.map(({ group }) => group) };
 }
