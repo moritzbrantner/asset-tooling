@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
 
 export const CELL = 0.02;
-const DECORATION = new Set(["House Stone", "House VertexColor"]), GLASS = new Set(["House WindowGlass", "Glass"]), ROOF = new Set(["House Roof", "Roof"]), WALL = new Set(["Wall", "Ground Wall"]), OURS = new Set(["Glass", "Frame", "Trim", "Door"]);
+const DECORATION = new Set(["House Stone", "House VertexColor", "Stone", "Planter", "Leaves", "Flowers"]), GLASS = new Set(["House WindowGlass", "Glass"]), ROOF = new Set(["House Roof", "Roof"]), WALL = new Set(["Wall", "Ground Wall"]), OURS = new Set(["Glass", "Frame", "Trim", "Door"]);
 const HUNG = 0.15; // whatever stands further before the wall than this, such as a flower box, is looked through
 const DEEP = 0.35; // whatever lies further behind the wall is not part of the side
 

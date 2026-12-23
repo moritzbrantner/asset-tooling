@@ -479,7 +479,19 @@ The defaults are the mountain preset of the pinned [A.N.T. Landscape](#world-mes
 
 ![French Houses above, Town House below](../review/town-house/oracle-top-group-bottom.jpg)
 
+![The bare shell above, with tiles, dormers, chimneys, flower boxes and stones below](../review/town-house/detail-before-above-after-below.jpg)
+
 Every side is split into equal bays of about **Window Spacing**, and each bay is a blank panel, a window or the door. **Windows** and **Gable Windows** are the shares of upper bays that get one, spread evenly. **Floors** counts the ground floor. Windows and timbers scale with **Floor Height**. The seed picks where windows, door and braces go, the lean and the roof's height within their settings. It also makes a house less regular, as the oracle's are: most windows are about as tall as each other, a few are shorter or taller; the door stands a fifth deeper or shallower in its wall from house to house; and no wall is true, its points standing a few millimetres in or out, the ground floor's stone more than the plaster above. That costs no triangles.
+
+Five kinds of detail sit on that shell, each with a setting that also takes it away:
+
+- **Tile Course** lays the roof in courses this far apart. Every tile's lower edge stands a little proud and strays up or down the slope, and ridge tiles lie on top. At 0 the roof is a plain slab.
+- **Dormers** is the number of places for a dormer on each side of the roof: a gabled box with a framed window. The seed fills four in five. A low or shallow roof gets none.
+- **Chimneys** is the number of stacks near the ridge, each with a cap.
+- **Flower Boxes** is the share of upper windows with a box under the sill, holding three clumps of leaves or flowers.
+- **Stones** is how many stones show through the ground floor's plaster to a square metre, on blank panels and under the windows.
+
+With all five at 0 the house is the bare shell. A house with three floors has about 9,000 triangles with them and 4,800 without.
 
 Each part has its material slot with a plain colour, and the slots arrive in the GLB. There are no UVs or textures. The house kits name their materials by substance, so a graph that swaps them in would map the slots like this:
 
@@ -489,15 +501,18 @@ Each part has its material slot with a plain colour, and the slots arrive in the
 | Trim | floor bands, posts, braces | timber |
 | Frame, Door | window and door frames with glazing bars, the door leaf | wood |
 | Glass | panes | glass |
-| Roof | the roof slab | shingle |
+| Roof, Dormer Roof | the roof slab with its tiles and ridge, the dormers' roofs | shingle |
+| Chimney, Stone | the stacks, the stones in the ground floor | stone |
+| Planter | flower boxes | wood |
+| Leaves, Flowers | what grows in them | foliage |
 
 Its oracle ([oracle parity](oracle-parity.md)) is the pinned [French House](#world-mesh-sources), whose arrangement and proportions it follows. None of its meshes or nodes are used. For a house like the oracle's, set Window Spacing 1.55, Jetty 0.17, Lean 0.08, Roof Height 2.26, Roof Variation 0.11, Overhang 0.55, Reveal 0.0735, with Width 5.86, Depth 2.8, Ground Height 2.55 and Floor Height 1.7. Its glass lies 20 mm before the wall, which that Reveal gives. Its timbers stand as far out on a low floor as on a high one, while this group's grow with Floor Height: at another floor height, set Relief to 1.7 divided by it. The oracle's own Floors leaves out the ground floor.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/town-house.test.ts` runs both over eight seeds each with one, two, three and four floors above the ground floor. It compares openings per metre, their sizes and share of the facade, floor and roof heights, the roof's outline, relief and triangles per square metre, with limits set as for [Terrain](#terrain). Every house of ours gets the width, depth and floor heights measured on the oracle's house of the same seed, and the Relief that follows from that floor height. The heights therefore show that the settings are obeyed and that the roof is as tall, not that the seed varies floors as the oracle does. A plain box, a house without openings, shifted floors, a steep roof and missing timbers all miss. Without `bun scripts/fetch-world-sources.ts` those two tests are skipped, which is not a pass.
 
-It meets every limit on the test's seeds, with no known gap. The relief is the facade's distance to its wall as 20 quantiles: the walls' few millimetres, the glass, and the timbers from braces to frames. On other seeds, houses with four floors above the ground differ less from one another than the oracle's ([#1283](https://github.com/moritzbrantner/asset-tooling/issues/1283)).
+It meets every limit on the test's seeds but one: the roofs of houses with two floors above the ground differ 2 % more from one another than the oracle's do, since the roof has tiles ([#1288](https://github.com/moritzbrantner/asset-tooling/issues/1288)). The relief is the facade's distance to its wall as 20 quantiles: the walls' few millimetres, the glass, and the timbers from braces to frames. On other seeds, houses with four floors above the ground differ less from one another than the oracle's ([#1283](https://github.com/moritzbrantner/asset-tooling/issues/1283)).
 
-**Not included:** interiors, roof tiles, dormers, chimneys, flower boxes and plants, stones in the wall, brackets under the jetty and boarded gables. The footprint is a rectangle, while the oracle's is slightly askew. Openings sit in the middle of their bay.
+**Not included:** interiors, brackets under the jetty and boarded gables. The dormers have gable roofs where the oracle's are arched, the plants are blocks, and tiles, stones and boxes are fewer and plainer than the oracle's. The footprint is a rectangle, while the oracle's is slightly askew. Openings sit in the middle of their bay.
 
 ## Tree
 
