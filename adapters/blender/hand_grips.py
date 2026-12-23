@@ -248,11 +248,13 @@ class Hands:
         wrists = [m.to_translation() for m in wants]
         self.place(poses, side, wrists, turns, closed, avoid)
         if anchor:
-            # Where the wrist had to give way, the prop turned with it: bring its ``anchor`` back to where it belongs.
-            for _ in range(3):
+            # Where the wrist had to give way, the prop turned with it: bring its ``anchor`` back to where it belongs. The hand
+            # keeps the turn it could reach, or each correction would start another search and move the prop again.
+            for _ in range(5):
                 for i, (pose, m, s) in enumerate(zip(poses, places, slide)):
                     now = Matrix.LocRotScale(pose.solve()[f"hand_{side}"], pose.turns[f"hand_{side}"], None) @ (Matrix.Translation(s) @ joint).inverted()
                     wrists[i] = wrists[i] + (m @ Vector(anchor) - now @ Vector(anchor))
+                    turns[i] = pose.turns[f"hand_{side}"] @ rest.turn[f"hand_{side}"].inverted()
                 self.place(poses, side, wrists, turns, closed, avoid)
         return (Matrix.Translation(slide[0]) @ joint).inverted()
 
