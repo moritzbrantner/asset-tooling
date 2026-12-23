@@ -584,6 +584,31 @@ The oracle ([oracle parity](oracle-parity.md)) is the pinned [Modular Tree](#wor
 
 Joined, which is what the test compares: the trunk's radius and the branches' angle at 12 m are nearer than as plain tubes (1.7 mm and 3 mm, 1°), and crown spread is within its limit. New are the twigs' radius at both sizes (3 cm and 2 cm off where a twig flares into its branch), triangles per metre at 12 m (6 fewer, since twigs get 6 sides from their holes where plain ones have 9), branches per tree and twig length at 12 m, and more of the numbers for how much seeds vary. Part of this list is the reading and not the tree: the skeleton does not place every plain tube that stands on a joint, so it finds fewer limbs on a joined tree than on the same tree as tubes.
 
+## Plant
+
+[Plant](../adapters/blender/geometry_nodes/plants.py) ([#1329](https://github.com/moritzbrantner/asset-tooling/issues/1329)) grows a rosette from its **Seed**: **Leaves** round a short stem, each a golden angle on from the one before, the lowest standing steepest. It takes no geometry. Its stem stands over the origin and its lowest point is on the ground, so leaves that hang lower than the stem's foot lift the stem off the ground, as they do in the source it replaces.
+
+It is a port of Infinigen's basal plant (BSD-3-Clause, [notice](../THIRD_PARTY_NOTICES.md#world-mesh-sources)): the same layout of leaves, the same two leaves (one widest near its foot that runs to a point, one broad oval), stalks, stem and bending, and the same ranges for what a seed decides. The numbers come from the library's seed function, so a seed here is not Infinigen's plant of that seed. The veins Infinigen presses into a leaf, at most 0.4 % of its length deep, are left out.
+
+- **Variety** says how far a seed's plant strays from the settings: at 1 as far as Infinigen's plants differ from one another, at 0 not at all. Every setting below is the middle of what Infinigen draws. The stem's lean and each leaf's own size, roll and bend are the seed's at any Variety.
+- **Leaf Length** (metres, stalk included; a plant's leaves are 0.55 to 1.45 of it), **Leaf Width**, **Broad Leaves** (the share of seeds that grow the oval leaf) and **Stalk** (the share of a leaf that is bare stalk) shape a leaf.
+- **Lower Angle** and **Upper Angle** are the degrees above level at which the lowest and the top leaf leave the stem. **Droop** hangs a leaf by that share of its length, **Leaf Bend** curls it up or down, **Twist** turns its tip and **Wave** swings its middle line sideways.
+- **Stem Height**, **Stem Radius**, **Lean**, **Stem Wander** and **First Leaf** (where on the stem the lowest leaf sits) shape the stem. **Scale** sizes the whole plant.
+- **Detail** says how finely it is built. At 1 it is built as Infinigen builds it: 190 triangles to a leaf, 212 to a stalk, 5,400 to 5,800 for twelve leaves. At 0.5 a leaf takes 54 and a stalk 56, about 1,500 for twelve leaves, and the shape still meets every limit below. At 0.25 twelve leaves take about 300 and the plant shows its edges from near.
+- **Mesh** has the material slots `Plant Leaf` and `Plant Stem` (the stalks are stem), each with a plain colour. The leaves have the UV map `UVMap`: a leaf fills the square, across its width and from foot to tip. Stem and stalks have no UVs.
+
+![Infinigen's basal plant above, Plant below: twelve, six and twenty-four leaves](../review/plant/oracle-top-group-below.jpg)
+
+![The same plants at Detail 1, 0.5 and 0.25](../review/plant/detail-1-half-quarter.jpg)
+
+The oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `plant_phyllo_basal_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with a number of leaves and a seed, which is what the **Infinigen Plant** source hands it. That source then stands the plant's bounding box over the origin, where Plant stands its stem.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/plant.test.ts` grows 48 of the oracle's plants and 24 of the group's with 12, 6 and 24 leaves, on other seeds than the group was looked at with. [`plant_measure.py`](../test/blender/oracles/plant_measure.py) takes both apart the same way, by material slot and by what is connected, into blades, stalks and the stem. It measures 34 numbers: how many leaves, stalks and stems; a leaf's length, width, outline, arch, angle to level at its foot and overall, and roll; how far a plant's leaves differ in length and angle; how evenly they stand round the plant and how near to a golden spiral they leave the stem; height, reach, leaf area, how much of the ground it covers and the area by height; the stalk's share and thickness; the stem's height, radius, lean and bow; and the triangles of the plant, a leaf, a stalk and the stem. Each limit is the distance that 99 % of random picks of 24 oracle plants keep to its other 24, with as many of each number of leaves ([`plant-parity.ts`](../test/blender/oracles/plant-parity.ts)). A bare stem, a ball, plants with twice the leaves and plants at Variety 0 miss. Every setting has a check of its own. Without the Infinigen environment only the listing, the slots, the UVs and the bytes are checked.
+
+**Plant meets every limit** on the test's seeds (2026-12-23), with no known gaps: at Detail 1 all 34, with the oracle's triangles (6,388 on average against 6,408), and at Detail 0.5 the 30 that are about shape, with 27 % of the triangles. The nearest to its limit is the ground covered, at 0.27 of the oracle's spread against a limit of 0.46. ProcGen Studio's graphs still use the Infinigen source: changing them over is a separate step.
+
+**Not included:** veins, textures, wind, levels of detail beyond Detail, and Infinigen's other plants (the ascending plant with a long stem, and maple and ginkgo leaves).
+
 ## Application LODs
 
 For terrain with shared vertex attributes and multiple material groups,
