@@ -14,6 +14,6 @@
   "garments": [
     { "garment": "trousers", "look": "brown" },
     { "garment": "shirt", "look": "undyed" },
-    { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.06, 0.03, 0.016], "ease": 0.007, "width": 0.04 }
+    { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.06, 0.03, 0.016], "ease": 0.013, "width": 0.04 }
   ]
 }

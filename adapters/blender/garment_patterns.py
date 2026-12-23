@@ -287,7 +287,9 @@ def fields(piece, kind, rig):
             upper, fore = elbow - shoulder, wrist - elbow
             reach = np.linalg.norm(upper), np.linalg.norm(fore)
             a, b = (points - shoulder) @ (upper / reach[0]), (points - elbow) @ (fore / reach[1])
-            along = np.where(b > 0, reach[0] + b, np.minimum(a, reach[0]))
+            # The elbow is a little bent: the upper arm's measure passes into the forearm's over a hand's breadth.
+            bend = np.clip((a - reach[0] + b) / .16 + .5, 0, 1)
+            along = a * (1 - bend) + (reach[0] + b) * bend
             # Beside the armhole a sleeve is measured from the plane its seam lies in, since the seam itself steps from
             # face to face; further down, along the arm. On the trunk the armhole is as far as its seam.
             armhole = points[seam].mean(0)

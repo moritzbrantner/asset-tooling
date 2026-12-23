@@ -434,7 +434,43 @@ class Studio:
             props.append((held["prop"], f"hand_{side}", seat))
             if held.get("other"):
                 self.follow(poses, side, seat, held["other"])
+        if spec.get("seat"):
+            self.clear_lap(poses)
         return poses, props, mouth
+
+    def clear_lap(self, poses, pad=.02):
+        """Lifts hands that rest on the lap out of it: this person's thighs may be thicker than the actor's. ``pad`` is half a
+        finger and the cloth."""
+        hip, knee, ankle = self.rig["leg_radii"]
+        for side in lm.SIDES:
+            joints = [j for j in lm.JOINTS if j.endswith(f"_{side}") and (j.startswith("hand") or j[:-2].endswith(("_01", "_02", "_03")))]
+            pushes = []
+            for pose in poses:
+                at, push = pose.solve(), Vector()
+                for _ in range(3):
+                    deepest, way = 0, Vector()
+                    for leg in lm.SIDES:
+                        for a, b, ra, rb in ((f"thigh_{leg}", f"calf_{leg}", hip, knee), (f"calf_{leg}", f"foot_{leg}", knee, ankle)):
+                            along = at[b] - at[a]
+                            for j in joints:
+                                t = min(max((at[j] + push - at[a]).dot(along) / along.length_squared, 0), 1)
+                                off = at[j] + push - at[a] - along * t
+                                depth = ra + (rb - ra) * t + pad - off.length
+                                if depth > deepest:
+                                    deepest, way = depth, off.normalized()
+                    push = push + way * deepest
+                pushes.append(push)
+            if not any(p.length for p in pushes):
+                continue
+            n, loop = len(pushes), poses[0].hips == poses[-1].hips
+            for _ in range(2):  # Eased in and out, so a hand never jerks off the lap.
+                if loop:
+                    wide = [sum((pushes[(i + k) % (n - 1)] for k in range(-4, 5)), Vector()) / 9 for i in range(n - 1)]
+                    pushes = wide + wide[:1]
+                else:
+                    pushes = [sum((pushes[min(max(i + k, 0), n - 1)] for k in range(-4, 5)), Vector()) / 9 for i in range(n)]
+            for pose, push in zip(poses, pushes):
+                pose.reach(f"upperarm_{side}", f"lowerarm_{side}", f"hand_{side}", pose.solve()[f"hand_{side}"] + push)
 
     def fist(self, pose, side):
         return grip_frame(pose, side).to_translation()

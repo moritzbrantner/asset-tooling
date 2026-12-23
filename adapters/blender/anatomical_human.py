@@ -372,6 +372,17 @@ def strip_body(body, rig, garments, shod, bare=()):
     collar = min((max((v.co.z for v in g.data.vertices if abs(v.co.x) < .04 and v.co.y < 0), default=9)
                   for g in garments if max(v.co.z for v in g.data.vertices) > rig.data.bones["upperarm_l"].head_local.z), default=9)
     neck = collar - .07
+    # Beside the front the neckline runs up to the shoulders, and skin well under it would come through with a raised arm.
+    top = next((g for g in garments if max(v.co.z for v in g.data.vertices) > rig.data.bones["upperarm_l"].head_local.z), None)
+    rim = [top.data.vertices[i].co for i in max((r for r in draped_garments.loops(top) if abs(np.mean([top.data.vertices[i].co.x for i in r])) < .05),
+                                                key=lambda r: np.mean([top.data.vertices[i].co.z for i in r]))] if top else []
+    centre = sum(rim, Vector()) / max(len(rim), 1)
+
+    def tucked(c):
+        if not rim or c.z < waist or c.z > centre.z + .05:
+            return False
+        near = min(rim, key=lambda v: (v - c).length_squared)
+        return (c - centre).length > (near - centre).length + .04
     hands = [rig.data.bones[f"hand_{s}"].head_local for s in "lr"]
     ankle, waist = rig.data.bones["foot_l"].head_local.z, rig.data.bones["spine_01"].head_local.z
     knee = rig.data.bones["calf_l"].head_local.z
@@ -385,11 +396,12 @@ def strip_body(body, rig, garments, shod, bare=()):
             helpers.add(f.index)
         elif shod and c.z < ankle + .05:
             drop.add(f.index)
-        elif c.z < neck and (covered.find(c)[2] < .07 or c.z < waist) and min((c - h).length for h in hands) > .06 and not hand_side(c, rig):
+        elif (c.z < neck or tucked(c)) and (covered.find(c)[2] < .07 or c.z < waist) and min((c - h).length for h in hands) > .06 and not hand_side(c, rig):
             drop.add(f.index)
             # The arms' skin runs on inside an armhole, down the trunk's side.
-            beside = abs(c.x) > .1 and min((c - s).length for s in shoulders) < .17
-            if c.z > waist and (beside or all(v in limbs for v in f.vertices)):
+            # Not towards the neck: a neckline lies close on the shoulders, and skin there would come through it.
+            outside = abs(c.x) > abs(shoulders[0].x) - .055
+            if c.z > waist and outside and (min((c - s).length for s in shoulders) < .17 or all(v in limbs for v in f.vertices)):
                 regions["arms"].add(f.index)
             elif c.z > collar - .22 and c.y < 0:
                 regions["chest"].add(f.index)

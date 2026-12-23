@@ -14,6 +14,6 @@
   "garments": [
     { "name": "trousers", "cut": "trousers", "fabric": "wool", "colour": [0.075, 0.055, 0.04], "ease": 0.012, "cuff": 0 },
     { "garment": "tunic", "look": "forester" },
-    { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.09, 0.04, 0.018], "ease": 0.007, "width": 0.042 }
+    { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.09, 0.04, 0.018], "ease": 0.013, "width": 0.042 }
   ]
 }
