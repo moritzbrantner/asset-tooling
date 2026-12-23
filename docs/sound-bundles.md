@@ -47,7 +47,7 @@ game-audio repeats the whole clip, so the loop frames are the clip's first frame
 
 ## Output
 
-`bun scripts/build-<release>.ts --out <directory>` needs FFmpeg and the hydrated members (`git lfs pull --include="assets/canonical/kenney.*,assets/canonical/opengameart.*"`). It writes `<release>.tar` and `.sha256`, `export.ref.json`, `lineage.json`, `<release>.descriptor.json`, `sound-manifest.json`, and `review/<clip id>.wav` for listening.
+`bun scripts/build-<release>.ts --out <directory>` needs FFmpeg and the hydrated members (`git lfs pull --include="assets/canonical/kenney.*,assets/canonical/opengameart.*,assets/canonical/freesound.*"`). It writes `<release>.tar` and `.sha256`, `export.ref.json`, `lineage.json`, `<release>.descriptor.json`, `sound-manifest.json`, and `review/<clip id>.wav` for listening.
 
 The tar is an [`audio-wav-v1`](asset-bundles.md#audio-wav-profile) package. Besides the clips it holds two JSON entries, both with the variant `default`:
 
