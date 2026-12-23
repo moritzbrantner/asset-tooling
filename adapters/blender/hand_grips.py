@@ -28,7 +28,7 @@ import library_motion as lm
 UP = Matrix.Rotation(math.radians(-90), 4, "X")        # Blender's +Z up as glTF's +Y up
 UP_TURN = UP.to_quaternion()
 SIDES = {"l": "left", "r": "right"}
-VERSION = {"grips": 10, "arms": 9}   # of scripts/hands.ts and its handhold: kept answers of another one are asked for again
+VERSION = {"grips": 11, "arms": 9}   # of scripts/hands.ts and its handhold: kept answers of another one are asked for again
 CHAIN = ("clavicle", "upperarm", "lowerarm", "hand")
 
 # Where a hand holds each prop, in the prop's own frame, at ``at``, and ``like`` what: a task people's hands were measured in
@@ -36,7 +36,7 @@ CHAIN = ("clavicle", "upperarm", "lowerarm", "hand")
 # with ``fingers`` only so that they point that way past it. A surface is met by the palm, which faces along ``palm``.
 # What is ``soft`` gives by so much under a finger.
 # ``slants`` are the ways a handle may lie across the palm, in degrees: 0 is square to the forearm.
-SQUARE, ASLANT = (0, 8, 16), (10, 18, 28)
+SQUARE, ASLANT = (0, 8, 16), (8, 14, 20, 28)
 HOLDS = {
     "tankard": {"at": (0, -.002, .005), "fingers": (0, 1, 0), "thumb": (0, 0, 1), "radius": .0065, "like": "jug handle"},
     "loaf": {"at": (0, 0, -.03), "thumb": (0, 0, 1), "radius": .036, "like": "cup", "soft": .0015},

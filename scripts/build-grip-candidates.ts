@@ -15,7 +15,7 @@ import { stablePrettyJson } from "../src/canonical.ts";
 import { sha256Bytes } from "../src/hash.ts";
 import { hashRepositoryFiles, writeProductionCandidate } from "../src/production-candidate.ts";
 import { AUTHORED, HANDHOLD, HANDS, PROFILE, blenderStep, run } from "./anatomical-humans.ts";
-import { buildWardrobe } from "./build-anatomical-humans.ts";
+import { buildWardrobe } from "./garment-looks.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 /** The smallest, the middle and the largest hand of the villagers. */

@@ -144,7 +144,13 @@ if (request.grips?.length) {
   for (const ask of request.grips) {
     const prop = await loadCharacter(ask.prop), object = new GraspObject(bakeToTriMesh(prop).mesh), guard = new SkinGuard(buildRiggedHand(baked, analysis), object);
     // The hand is given; only its last millimetres are looked for, and it may not be pushed out of its hold.
-    const clear = guard.clear(new Matrix4().fromArray(ask.wrist), aimed(analysis.model, ask.aims), { contact: 0.004, maxMove: ask.slide ?? 0.006 });
+    let clear = guard.clear(new Matrix4().fromArray(ask.wrist), aimed(analysis.model, ask.aims), { contact: 0.004, maxMove: ask.slide ?? 0.006 });
+    // What a first try leaves in, a second from there often frees.
+    for (let more = 0; more < 3 && clear.after.worst > 0.00105; more++) {
+      const next = guard.clear(clear.wrist, clear.angles, { contact: 0.004, maxMove: 0.002 });
+      if (next.after.worst >= clear.after.worst) break;
+      clear = { ...next, moved: clear.moved + next.moved };
+    }
     // It leaves a finger that starts well off the prop where it is; people close every one.
     const { gap } = guard.measure(clear.wrist, clear.angles), REACH = 0.03;
     for (const [i, finger] of analysis.model.fingers.entries()) {
