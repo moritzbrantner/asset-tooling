@@ -150,7 +150,7 @@ See `docs/catalog.md`.
 
 ## Unified asset operations
 
-Milestone A introduces a runtime-neutral operation contract so generation, processing, analysis, composition, and export capabilities can share one small typed workflow vocabulary without replacing their authoritative algorithms or existing receipt contracts.
+A runtime-neutral operation contract lets generation, processing, analysis, composition, and export capabilities share one small typed workflow vocabulary without replacing their authoritative algorithms or existing receipt contracts.
 
 The focused `asset-tooling/operations` package subpath provides runtime `AssetRef` values, versioned operation descriptors, a deterministic operation registry, typed input/result validation, and canonical build/cache identities. `asset-tooling/operations/store` provides verified content-addressed intermediate objects. The root package API remains deliberately small.
 

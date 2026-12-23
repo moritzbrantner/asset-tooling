@@ -1,6 +1,6 @@
 # Unified asset operations
 
-Milestone A introduces a runtime-neutral operation vocabulary for asset work without replacing the existing generation and processing contracts.
+Operations are a runtime-neutral vocabulary for asset work. They do not replace the existing generation and processing contracts.
 
 ## Ownership
 
