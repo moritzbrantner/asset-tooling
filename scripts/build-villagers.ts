@@ -10,7 +10,8 @@
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { dedup, prune, resample } from "@gltf-transform/functions";
+import type { Document } from "@gltf-transform/core";
+import { cloneDocument, dedup, prune, resample } from "@gltf-transform/functions";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, exportAssetBundle } from "../src/asset-bundle.ts";
 import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "../src/asset-bundle-pack.ts";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.ts";
@@ -44,25 +45,31 @@ export const propKey = (prop: string) => `villager.prop.${prop}`;
 /** `source` fitted to the budget, with keys only where a joint changes course. */
 async function fitted(source: string): Promise<{ glb: Uint8Array; authored: number; drawn: number; errorM: number }> {
   const io = humanoidIo();
-  const document = await io.read(source);
-  await document.transform(resample({ tolerance: 1e-4 }), dedup(), prune());
-  await weldLossless(document);
-  const count = () => {
-    const drawn = { all: 0, whole: 0 };
+  const whole = await io.read(source);
+  await whole.transform(resample({ tolerance: 1e-4 }), dedup(), prune());
+  await weldLossless(whole);
+  const count = (document: Document) => {
+    const triangles = { all: 0, drawn: 0 };
     for (const node of document.getRoot().listNodes()) {
-      const triangles = (node.getMesh()?.listPrimitives() ?? []).reduce((sum, primitive) => sum + primitive.getIndices()!.getCount() / 3, 0);
-      drawn.all += triangles;
-      if (!node.getName().startsWith("under.")) drawn.whole += triangles;
+      const own = (node.getMesh()?.listPrimitives() ?? []).reduce((sum, primitive) => sum + primitive.getIndices()!.getCount() / 3, 0);
+      triangles.all += own;
+      if (!node.getName().startsWith("under.")) triangles.drawn += own;
     }
-    return drawn;
+    return triangles;
   };
-  // The budget is for what is drawn: what only a cut look lays bare comes on top.
-  const before = count();
-  const { authored, errorM } = await budgetPiece(document, Math.round(VILLAGER_TRIANGLES * before.all / before.whole));
-  const { whole } = count();
-  if (whole > VILLAGER_TRIANGLES * 1.05) throw new Error(`${path.basename(source)}: ${whole} triangles, over ${VILLAGER_TRIANGLES}`);
-  await document.transform(prune());
-  return { glb: await io.writeBinary(document), authored, drawn: whole, errorM };
+  // The budget is for what is drawn: what only a cut look lays bare comes on top. The simplifier shares it out by detail, not
+  // evenly, so the first fit says how much to ask for.
+  const { all, drawn } = count(whole);
+  let budget = VILLAGER_TRIANGLES * all / drawn;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const document = cloneDocument(whole), { authored, errorM } = await budgetPiece(document, Math.round(budget)), fit = count(document).drawn;
+    if (fit <= VILLAGER_TRIANGLES) {
+      await document.transform(prune());
+      return { glb: await io.writeBinary(document), authored, drawn: fit, errorM };
+    }
+    budget *= 0.995 * VILLAGER_TRIANGLES / fit;
+  }
+  throw new Error(`${path.basename(source)} does not fit ${VILLAGER_TRIANGLES} triangles`);
 }
 
 /**
