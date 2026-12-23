@@ -36,7 +36,7 @@ bun scripts/publish-release.ts plan --changed <(git diff --name-only "$base" HEA
 
 `--explain` adds `reasons` to each selected release. A path match names the changed path and the release source that matched it. For transitive sources, `from` identifies the referring file. For dependency changes, `chain` starts with a changed package and ends with the package used by the build or a shared publish step, with `from` identifying its use. A fallback names the rule that required a conservative rebuild. The command only reads the checkout and emits JSON. With `--explain` omitted, it prints the matrix used by CI.
 
-Some consumers pin a rolling release, either by their own copy of its `export.ref.json` or by its tar sha256. A pinned consumer fails as soon as the release assets are replaced. [`consumers.json`](consumers.json) lists the consumers of each release: the repo, the pinned files, and how each file pins the release. A `tar-sha256` pin replaces the first sha256 after its `after` anchor. An `export-ref` or `file` pin is a copy of that release file. An optional `format` command runs in the consumer checkout after the rewrite. An entry with `"pinned": false` reads the live release and needs no re-pin. Update the list when a consumer adds or drops a pin.
+Some consumers pin a rolling release, either by their own copy of its `export.ref.json` or by its tar sha256. A pinned consumer fails as soon as the release assets are replaced. [`consumers.json`](consumers.json) lists the consumers of each release: the repo, the pinned files, and how each file pins the release. A `tar-sha256` pin replaces the first sha256 after its `after` anchor, and a `manifest-sha256` pin does the same with the bundle manifest's sha256, which `export.ref.json` names. An `export-ref` or `file` pin is a copy of that release file. An optional `format` command runs in the consumer checkout after the rewrite. An entry with `"pinned": false` reads the live release and needs no re-pin. Update the list when a consumer adds or drops a pin.
 
 When the publish job refuses a release because of a pinned consumer, it keeps the exact build as a workflow artifact named after the release. Download it with `gh run download <run id> -n <release> -D <dir>` and prepare the re-pins:
 
@@ -68,6 +68,33 @@ The consumer pins one version in its `<release>.pin.json`, with these three keys
 ```
 
 It reads any other release file it needs (`lineage.json`, descriptors) from the same versioned release and checks it against the tar, so it commits no copies. Its Renovate config extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. Renovate then finds the newer `<release>-v<N>`, reads the new sha256 from its `<release>.tar.sha256`, rewrites the URL and hash, and merges the PR when the consumer's CI is green.
+
+### Releases no active consumer fetches
+
+`bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: a new kit starts without a consumer, and deleting a release stays an owner action. moenarch-games/arpg is paused, so its entries stay in the register but do not count as active (`PAUSED_CONSUMERS` in the script).
+
+As of 2026-12-23, 14 of 70 rolling releases have no active consumer:
+
+- `combat-effects` (paused: moenarch-games/arpg)
+- `farm-structures`
+- `feedback-kits`
+- `gravestones`
+- `greyhaven-marsh-plants`
+- `puzzle-tiles`
+- `raid-effects`
+- `resident-clothing`
+- `reward-effects`
+- `settlement-bridges`
+- `settlement-facades`
+- `spike-traps`
+- `village-garden`
+- `young-residents`
+
+Before removing anything, check the uses the register leaves out. These are not games, so a publish does not wait for them:
+
+- render-engine's showcases pin releases by tar sha256 in its `scripts/fetch-kits.sh`, including `combat-effects`.
+- The settings playground pins `greyhaven-nature` and the old `humanoid-ranger-male-v9` in its `scene-kit.lock.json`.
+- my-farm builds `farm-structures` and `feedback-kits` from a checkout of this repository instead of fetching the releases.
 
 ## Stability
 
