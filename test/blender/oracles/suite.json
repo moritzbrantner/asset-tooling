@@ -1,5 +1,5 @@
 {
-  "note": "The geometry node groups against the outside tools they stand in for (docs/oracle-parity.md): Tree and Modular Tree, Town House and French Houses, Terrain and A.N.T. Landscape, Boulder and Infinigen. Each runs the pinned tool for real, so the job fetches them and installs the Infinigen environment. On the hosted runner on 2026-12-23 (#1289's run, still inside the recipes suite) the Tree took 26 minutes, the Town House 12.5, the Terrain 1.5, and the Boulder 1 without Infinigen. The Tree took 33 in #1287's run (#1310).",
+  "note": "The geometry node groups against the outside tools they stand in for (docs/oracle-parity.md): Tree and Modular Tree, Town House and French Houses, Terrain and A.N.T. Landscape, Boulder and Infinigen, Cliff and Mesa and the Infinigen cliff and mesa sources. Each runs the pinned tool for real, so the job fetches them and installs the Infinigen environment. On the hosted runner on 2026-12-23 the whole suite took 33 min 28 s (#1314): the Tree 20 minutes, the Town House 10, the Boulder 2, the Terrain 1. On a slower runner the same day the Tree took 26 and 33 minutes and the Town House 12.5 (#1289, #1287), which makes about 50 for the suite; the limit is set from that (#1315). The Cliff took 2 minutes in #1319's run; the Mesa runs as many steps.",
   "timeout": 75,
   "worldSources": "infinigen",
   "lfs": []

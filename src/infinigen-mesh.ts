@@ -15,7 +15,18 @@ export async function infinigenSources() {
   return { script, requirements };
 }
 
-export async function infinigenMesh(
+/** The files the Blender job of an Infinigen group reads: the generator, its pins and the mesh they made. */
+export async function infinigenInputs(
+  source: Awaited<ReturnType<typeof infinigenSources>>, name: string, values: Record<string, unknown>,
+): Promise<Record<string, Uint8Array>> {
+  return {
+    "infinigen_mesh.py": source.script,
+    "infinigen-requirements.txt": source.requirements,
+    "mesh.npz": await infinigenMesh(source, name, values),
+  };
+}
+
+async function infinigenMesh(
   source: Awaited<ReturnType<typeof infinigenSources>>, name: string, values: Record<string, unknown>,
 ) {
   if (typeof values.Seed !== "number") {
