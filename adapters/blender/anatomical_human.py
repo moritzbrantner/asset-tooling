@@ -35,6 +35,7 @@ import garment_looks
 import garment_patterns
 import skirt_motion
 from garment_patterns import group_vertices
+from library_motion import joint_names, smooth
 
 SEED = 1
 FABRICS = {"wool": ("cloth_tile", "wool"), "linen": ("cloth_tile", "linen"), "leather": ("leather_tile", "leather")}
@@ -200,6 +201,44 @@ def strap(rig, name, under, z, width, ease, count=48):
     return piece
 
 
+def hold(o, joint, share):
+    """Lets ``joint`` alone carry ``share(vertex)`` of each vertex; its other joints keep the rest."""
+    group = o.vertex_groups.get(joint) or o.vertex_groups.new(name=joint)
+    for v in o.data.vertices:
+        part = share(v)
+        if part <= 0:
+            continue
+        own = [(g.group, g.weight) for g in v.groups]
+        for index, weight in own:
+            o.vertex_groups[index].add([v.index], weight * (1 - part), "REPLACE")
+        group.add([v.index], part * sum(w for _, w in own if w > 0), "ADD")
+
+
+def gird(belt, tops, others, hips, z, width):
+    """Draws the ``tops`` in under the ``belt``: flat beneath it, and blousing over it no further than its own edge. All that
+    lies under it moves with the hips, as a skirt does, so nobody who bends down folds their tunic over it."""
+    hold(belt, hips, lambda v: 1)
+    for o in (*tops, *others):
+        hold(o, hips, lambda v: smooth((.13 - (v.co.z - z)) / .11) * smooth((v.co.z - z + .11) / .08) if abs(v.co.x) < .3 else 0)
+    points = np.array([v.co[:] for v in belt.data.vertices])
+    middle = np.array((0, (points[:, 1].min() + points[:, 1].max()) / 2))
+    count = 48
+    outer = np.zeros(count)
+    slot = np.round(np.arctan2(points[:, 1] - middle[1], points[:, 0]) / math.tau * count).astype(int) % count
+    np.maximum.at(outer, slot, np.hypot(points[:, 0], points[:, 1] - middle[1]))
+    for o in tops:
+        for v in o.data.vertices:
+            above = v.co.z - z - width / 2
+            if above > .05 or abs(v.co.x) > .3:
+                continue
+            x, y = v.co.x, v.co.y - middle[1]
+            here = np.interp(math.atan2(y, x) / math.tau * count, np.arange(count), outer, period=count)
+            most = here - .009 if above < .004 else here - .009 + (above - .004) * .55
+            far = math.hypot(x, y)
+            if far > most:
+                v.co.x, v.co.y = x * most / far, y * most / far + middle[1]
+
+
 def rule(rig, g):
     """Which helper surface the piece ``g`` is cut from, and which of its points stay."""
     bones = rig.data.bones
@@ -354,6 +393,32 @@ def remove_faces(o, drop, normals):
     o.data.normals_split_custom_set_from_vertices(normals[order].tolist())
 
 
+def tuck(body, rig, garments, depth=.014):
+    """Lets the skin beside the neckline dive a little under the cloth: with the arms forward, the fold between chest and
+    shoulder would come through it there."""
+    shoulder, waist = rig.data.bones["upperarm_l"].head_local, rig.data.bones["spine_01"].head_local.z
+    top = next((g for g in garments if max(v.co.z for v in g.data.vertices) > shoulder.z), None)
+    if not top:
+        return
+    points = np.array([v.co[:] for v in top.data.vertices])
+    rings = [points[r] for r in draped_garments.loops(top)]
+    rim = max((r for r in rings if abs(r[:, 0].mean()) < .05), key=lambda r: r[:, 2].mean())
+    centre = rim.mean(0)
+    skin = group_vertices(body, "body")
+    for v in body.data.vertices:
+        co = np.array(v.co)
+        beside = smooth((abs(co[0]) - .06) / .04)
+        if v.index not in skin or not beside or co[2] < waist or abs(co[0]) > shoulder.x:
+            continue
+        near = rim[((rim - co) ** 2).sum(1).argmin()]
+        under = np.linalg.norm(co - centre) - np.linalg.norm(near - centre)
+        move = v.normal * -(depth * beside * smooth(under / .025) * smooth((.12 - under) / .05))
+        if move.length:
+            for key in body.data.shape_keys.key_blocks if body.data.shape_keys else ():
+                key.data[v.index].co += move
+            v.co += move
+
+
 UNDER = {"arms": "under.arms", "chest": "under.chest", "legs": "under.legs"}   # what a look can lay bare
 
 
@@ -372,17 +437,6 @@ def strip_body(body, rig, garments, shod, bare=()):
     collar = min((max((v.co.z for v in g.data.vertices if abs(v.co.x) < .04 and v.co.y < 0), default=9)
                   for g in garments if max(v.co.z for v in g.data.vertices) > rig.data.bones["upperarm_l"].head_local.z), default=9)
     neck = collar - .07
-    # Beside the front the neckline runs up to the shoulders, and skin well under it would come through with a raised arm.
-    top = next((g for g in garments if max(v.co.z for v in g.data.vertices) > rig.data.bones["upperarm_l"].head_local.z), None)
-    rim = [top.data.vertices[i].co for i in max((r for r in draped_garments.loops(top) if abs(np.mean([top.data.vertices[i].co.x for i in r])) < .05),
-                                                key=lambda r: np.mean([top.data.vertices[i].co.z for i in r]))] if top else []
-    centre = sum(rim, Vector()) / max(len(rim), 1)
-
-    def tucked(c):
-        if not rim or c.z < waist or c.z > centre.z + .05:
-            return False
-        near = min(rim, key=lambda v: (v - c).length_squared)
-        return (c - centre).length > (near - centre).length + .04
     hands = [rig.data.bones[f"hand_{s}"].head_local for s in "lr"]
     ankle, waist = rig.data.bones["foot_l"].head_local.z, rig.data.bones["spine_01"].head_local.z
     knee = rig.data.bones["calf_l"].head_local.z
@@ -396,7 +450,7 @@ def strip_body(body, rig, garments, shod, bare=()):
             helpers.add(f.index)
         elif shod and c.z < ankle + .05:
             drop.add(f.index)
-        elif (c.z < neck or tucked(c)) and (covered.find(c)[2] < .07 or c.z < waist) and min((c - h).length for h in hands) > .06 and not hand_side(c, rig):
+        elif c.z < neck and (covered.find(c)[2] < .07 or c.z < waist) and min((c - h).length for h in hands) > .06 and not hand_side(c, rig):
             drop.add(f.index)
             # The arms' skin runs on inside an armhole, down the trunk's side.
             # Not towards the neck: a neckline lies close on the shoulders, and skin there would come through it.
@@ -578,6 +632,10 @@ def build(design, painters, wardrobe=None, drape=None, stage_only=False):
         garments.append(make_garment(body, rig, g, painters, under, wardrobe, drape))
     if stage_only:
         return rig, garments
+    for g, belt in zip(outfit, garments):
+        if g["cut"] == "belt":
+            worn_by = {cut: [x for x, made in zip(garments, outfit) if made["cut"] == cut] for cut in ("top", "trousers")}
+            gird(belt, worn_by["top"], worn_by["trousers"], joint_names(rig)["pelvis"], waist_of(rig, g), g.get("width", .045))
     hanging = [g for g in outfit if g.get("chains")]
     stage = []
     if hanging:
@@ -592,6 +650,7 @@ def build(design, painters, wardrobe=None, drape=None, stage_only=False):
     cuts = [look.get("cut", {}) for name in worn for look in looks[name].values()]
     bare = [region for region in UNDER if any(region in garment_looks.shows({"cut": c}) for c in cuts) and (region != "legs" or any("leg" in c for c in cuts))]
     beneath = [split(piece, UNDER["legs"], lambda c, top=g["top"]: c.z > top) for g, piece in zip(outfit, garments) if g["cut"] == "trousers" and "top" in g]
+    tuck(body, rig, garments)
     beneath += strip_body(body, rig, garments, any(p["type"] == "Shoes" for p in design["parts"]), bare)
     shown = {UNDER[region] for name, look in worn.items() for region in garment_looks.shows(looks[name][look])}
     for o in beneath:

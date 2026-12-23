@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { NEDO, NEDO_PYTHON, PROFILE, TAKES, TOOLS, acquire, readSources, run } from "./anatomical-humans.ts";
+import { HANDHOLD, NEDO, NEDO_PYTHON, PROFILE, TAKES, TOOLS, acquire, readSources, run } from "./anatomical-humans.ts";
 
 const sources = await readSources();
 const downloads = path.join(TOOLS, "downloads");
@@ -29,6 +29,14 @@ if (!existsSync(mark)) {
   await mkdir(data, { recursive: true });
   await run("unzip", ["-q", "-o", assets, "-d", data]);
   await writeFile(mark, `${sources.mpfb.sha256}\n${sources["makehuman-system-assets"].sha256}\n`);
+}
+
+if (!existsSync(path.join(HANDHOLD, "node_modules/three"))) {
+  await rm(HANDHOLD, { recursive: true, force: true });
+  await run("git", ["clone", "-q", sources.handhold.repository, HANDHOLD]);
+  await run("git", ["-C", HANDHOLD, "checkout", "-q", sources.handhold.commit]);
+  // Its lockfile pins three and three-mesh-bvh by hash; nothing of it is built or run on install.
+  await run("npm", ["ci", "--prefix", HANDHOLD, "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"]);
 }
 
 if (process.argv.includes("--cloth")) {

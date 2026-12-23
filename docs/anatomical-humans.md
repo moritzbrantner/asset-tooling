@@ -23,6 +23,7 @@ They are packed as the [`villagers` release](#the-release). Nothing here replace
 | Sewing patterns, looks | [`garment_patterns.py`](../adapters/blender/garment_patterns.py), [`garment_looks.py`](../adapters/blender/garment_looks.py) |
 | Retargeting and layering | [`library_motion.py`](../adapters/blender/library_motion.py) |
 | Props, contacts, blending | [`human_clips.py`](../adapters/blender/human_clips.py) |
+| Hands and arms | [`hand_grips.py`](../adapters/blender/hand_grips.py), [`hands.ts`](../scripts/hands.ts) |
 | Cloth | [`draped_garments.py`](../adapters/blender/draped_garments.py), [`nedo_cloth.py`](../adapters/blender/nedo_cloth.py), [`nedo_simulate.py`](../adapters/python/nedo_simulate.py), [`skirt_motion.py`](../adapters/blender/skirt_motion.py) |
 
 ## The body and the clothes
@@ -66,10 +67,24 @@ Work repeats, so `loop` finds the part of a take that repeats best, at least tha
 
 - `haft` puts both fists on one long tool. With `ground` it reaches from the `lead` hand past the other to the ground (a broom, a rake); otherwise it carries on the forearms' line (an axe).
 - `aim` points a knife where it cuts.
-- `cradle` lays a bundle along a forearm.
+- `carry` holds a mug, a torch or a lantern simply before the body: where the hand is, as shares of the arm forward, up and outward from the shoulder. The library's own carrying arms are a fighter's.
+- `cradle` lays a baby in the crook of the left arm, against the chest, one hand under it and the other on it, and rocks it.
 - `lay` and `struck` stand something in the world: a table under a hand, a log where the axe comes lowest. Their `joint` is `null` in `<id>.clips.json`, and the matrix is the prop's place beside the person.
 
-**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 28° and a skirt joint by 50°), food misses the mouth by more than 6 mm, a fist leaves its tool by more than 12 mm, a loop does not close or more than 5 % of a skirt lies inside the legs.
+### Hands and arms
+
+![Hands on the props: mug, torch, broom, rake, axe, knife and loaf, bread, bowl and baby](../review/anatomical-humans/hands.jpg)
+
+Nobody in a recording holds anything, so the hands are fitted afterwards. [handhold](https://github.com/Ozbrett/handhold) (MIT, pinned in `sources.json`) does it, run without its page by [`hands.ts`](../scripts/hands.ts):
+
+- **Grips:** it lays the prop's own mesh in this person's own palm, closes every finger until it touches, keeps the skin out of the prop and checks by friction that the hand could carry it. `HOLDS` in [`hand_grips.py`](../adapters/blender/hand_grips.py) says where each prop is held. A handle with a `radius` is a plain bar: one good grip of such a bar serves every tool.
+- **Which way round:** a bar can be taken from any side. The one is chosen that the arm reaches most easily over the whole clip.
+- **Arms:** its solver finds collarbone, elbow, forearm and wrist in every frame, within a human's range. It is asked about every place the elbow could have, and the way through the whole clip is taken that stays easy and moves least; frame by frame it would jump. Where a wrist has to give way, the prop turns with it, and food is brought back to the mouth.
+- An empty hand hangs a third closed, and a hand on the lap stays out of the thigh.
+
+Another prop needs a line in `HOLDS`.
+
+**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 32° and a skirt joint by 50°), food misses the mouth by more than 6 mm, fewer than four fingers are on a prop, skin lies more than 1.5 mm inside it, a hand stays more than 20 mm short of its place, a loop does not close or more than 5 % of a skirt lies inside the legs.
 
 ## The cloth
 
@@ -88,7 +103,7 @@ Every clip is on one rig, and standing actions start and end in the idle pose. `
 
 ## For a consumer
 
-`<id>.clips.json` gives per clip its length, whether it loops, the `props` with their joint and matrix (row by row, in glTF axes: `world = joint · matrix · prop`), when food touches the mouth (`contactSeconds`), and the seat a sitting clip expects.
+`<id>.clips.json` gives per clip its length, whether it loops, the `props` with their joint and matrix (row by row, in glTF axes: `world = joint · matrix · prop`), when food touches the mouth (`contactSeconds`) and with which point of the prop (`lip`), and the seat a sitting clip expects.
 
 ## The release
 

@@ -40,5 +40,11 @@
       "torch==2.14.1+cu126", "numpy==2.5.3", "scipy==1.18.1", "PyYAML==6.0.3", "trimesh==5.1.1",
       "https://github.com/NVIDIA/warp/releases/download/v1.18.0/warp_lang-1.18.0%2Bcu12-py3-none-manylinux_2_28_x86_64.whl"
     ]
+  },
+  "handhold": {
+    "repository": "https://github.com/Ozbrett/handhold.git",
+    "commit": "3401ae6aff52ded1c08570676bfbb836872234c2",
+    "license": "MIT",
+    "evidence": "https://github.com/Ozbrett/handhold/blob/3401ae6aff52ded1c08570676bfbb836872234c2/LICENSE"
   }
 }

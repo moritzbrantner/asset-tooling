@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 import { NodeIO } from "@gltf-transform/core";
 import { dedup, prune, resample } from "@gltf-transform/functions";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.ts";
-import { AUTHORED, LIBRARIES, NEDO, NEDO_PYTHON, ROOT, TAKES, blenderStep, readClips, run } from "./anatomical-humans.ts";
+import { AUTHORED, HANDHOLD, HANDS, LIBRARIES, NEDO, NEDO_PYTHON, ROOT, TAKES, blenderStep, readClips, run } from "./anatomical-humans.ts";
 import { buildWardrobe, encodeDressed } from "./garment-looks.ts";
 
 /** What the review's sequence plays: seconds, or 0 for a clip's own length. */
@@ -42,7 +42,8 @@ export async function buildPerson({ person, names, wardrobe, cloth: mode, keep, 
 }) {
   const blend = path.join(work, `${person}.blend`), cloth = path.join(work, `${person}.cloth`), drape = path.join(work, `${person}.drape`);
   const design = path.join(AUTHORED, "people", `${person}.json`), store = clothStore(person);
-  const common = { blend, design, clips: path.join(AUTHORED, "clips.json"), libraries: LIBRARIES, takes: TAKES, names, out, wardrobe, drape, cloth, store };
+  const common = { blend, design, clips: path.join(AUTHORED, "clips.json"), libraries: LIBRARIES, takes: TAKES, names, out, wardrobe, drape, cloth, store,
+    hands: [{ bun: process.execPath, script: HANDS, checkout: HANDHOLD }, path.join(work, `${person}.hands`)] };
   for (const directory of [cloth, drape, out]) {
     await rm(directory, { recursive: true, force: true });
     await mkdir(directory, { recursive: true });
@@ -63,11 +64,11 @@ export async function buildPerson({ person, names, wardrobe, cloth: mode, keep, 
   const dressed = mode === "none" ? undressed : common;
   await blenderStep("person", dressed, work);
   if (mode === "nedo") {
-    await blenderStep("stage", { ...common, names: [...new Set([...names, ...extra])] }, work);
+    await blenderStep("stage", { ...common, hands: undefined, names: [...new Set([...names, ...extra])] }, work);
     await simulate(cloth);
     if (keep) {
       await mkdir(path.dirname(store), { recursive: true });
-      await blenderStep("pack", common, work);
+      await blenderStep("pack", { ...common, hands: undefined }, work);
       await blenderStep("unpack", common, work);
     }
   }

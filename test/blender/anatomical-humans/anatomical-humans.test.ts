@@ -226,6 +226,7 @@ test("a built person drinks: read from the exported files, the tankard's rim is 
       const record = JSON.parse(await readFile(path.join(out, `${id}.clips.json`), "utf8"));
       const document = await new NodeIO().registerExtensions([KHRTextureBasisu]).read(path.join(out, `${id}.glb`));
       const drink = record.clips.Drink, held = drink.props[0];
+      assert.ok(drink.fingersOn["tankard.r"] >= 4 && drink.skinInPropMm < 1.5 && drink.reachMm < 20, `${id} does not hold the tankard: ${JSON.stringify(drink)}`);
       const seeThrough = document.getRoot().listMaterials().filter((material) => material.getAlphaMode() === "BLEND").map((material) => material.getName());
       const garment = id === "human.man" ? "tunic" : "gown", mesh = (name: string) => document.getRoot().listNodes().find((item) => item.getName() === name)?.getMesh();
       assert.equal(record.wears[garment], id === "human.man" ? "forester" : "madder");
@@ -242,7 +243,7 @@ test("a built person drinks: read from the exported files, the tankard's rim is 
       const at = (seconds: number) => {
         const world = posed(document, animation, seconds);
         const mouth = apply(world.get(node(record.mouth.joint))!, record.mouth.position);
-        const rim = apply(world.get(node(held.joint))!, rows(held.matrix, record.lips[held.prop]));
+        const rim = apply(world.get(node(held.joint))!, rows(held.matrix, drink.lip));
         return Math.hypot(...mouth.map((x, i) => x - rim[i]!));
       };
       assert.ok(at(drink.contactSeconds[0] + 0.3) < 0.006, `${id}: the rim is ${at(drink.contactSeconds[0] + 0.3)} m from the mouth`);
