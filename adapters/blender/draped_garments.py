@@ -41,10 +41,19 @@ def even_rim(piece, passes=16):
     mesh.free()
 
 
+def in_order(mesh):
+    """Numbers a bmesh's edges by their vertices. Blender finds a loaded mesh's edges on all processors at once, so their
+    order, and with it that of the vertices a split adds, is the machine's own; a stored cloth is kept vertex by vertex."""
+    mesh.verts.index_update()
+    mesh.edges.sort(key=lambda e: min(v.index for v in e.verts) * len(mesh.verts) + max(v.index for v in e.verts))
+    mesh.edges.index_update()
+
+
 def refine(piece):
     """Splits every edge once more; the first vertices stay the coarse sheet's own."""
     mesh = bmesh.new()
     mesh.from_mesh(piece.data)
+    in_order(mesh)
     bmesh.ops.subdivide_edges(mesh, edges=mesh.edges[:], cuts=1, use_grid_fill=True, smooth=.5)
     mesh.to_mesh(piece.data)
     mesh.free()
@@ -138,6 +147,12 @@ def fall(piece, path, count=None):
     points = points[:count] if count else points
     if len(points) != len(piece.data.vertices):
         raise RuntimeError(f"{path} was simulated for another cut of {piece.name}")
+    ends = np.empty(len(piece.data.edges) * 2, np.int32)
+    piece.data.edges.foreach_get("vertices", ends)
+    own = np.array([v.co[:] for v in piece.data.vertices])
+    long, was = (np.linalg.norm(p[ends[::2]] - p[ends[1::2]], axis=1).max() for p in (points, own))
+    if long > 3 * was:  # Cloth hardly stretches: these points belong to other vertices.
+        raise RuntimeError(f"{path} was kept for {piece.name} in another order: its longest edge would grow from {was:.3f} to {long:.3f} m")
     piece.data.vertices.foreach_set("co", points.astype(np.float32).ravel())
     piece.data.update()
 
