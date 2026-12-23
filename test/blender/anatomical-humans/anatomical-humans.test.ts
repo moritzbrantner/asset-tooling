@@ -4,12 +4,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { NodeIO, type Animation, type Document, type Node } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
-import { LIBRARIES, PROFILE, RECIPES, ROOT, readClips, readSources, run, takesOf } from "../../../scripts/anatomical-humans.ts";
+import { AUTHORED, LIBRARIES, PROFILE, RECIPES, ROOT, readClips, readSources, run, takesOf } from "../../../scripts/anatomical-humans.ts";
+import { clothStore } from "../../../scripts/build-anatomical-humans.ts";
 
 const blender = process.env.ASSET_TOOLING_BLENDER;
 const pointer = async (file: string) => (await readFile(file)).subarray(0, 40).toString().startsWith("version https://git-lfs");
@@ -26,6 +27,11 @@ test("every take the clips play is pinned, and every clip they follow exists", a
   assert.deepEqual(takesOf(clips), Object.keys(sources.takes.files).sort());
   for (const recipe of RECIPES) assert.ok(existsSync(recipe), recipe);
   for (const [name, clip] of Object.entries(clips)) if (clip.after) assert.ok(clips[clip.after], `${name} follows ${clip.after}`);
+});
+
+test("every villager's clothes are kept for the release", async () => {
+  const people = (await readdir(path.join(AUTHORED, "people"))).map((file) => path.basename(file, ".json"));
+  assert.deepEqual((await readdir(path.dirname(clothStore("man")))).sort(), people.map((person) => path.basename(clothStore(person))).sort());
 });
 
 test("motion moves onto a rig of other proportions with its feet planted", { skip, timeout: 300_000 }, async () => {

@@ -1,0 +1,13 @@
+{
+  "note": "The anatomical humans (docs/anatomical-humans.md#the-release): six skinned villagers with 22 clips each and index-only levels, and the things they hold and stand at. Built from the kept cloth simulations (assets/authored/villagers, Git LFS), so the runner needs no graphics card. The build downloads its pinned sources, about 330 MB.",
+  "script": "scripts/build-villagers.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "timeoutMinutes": 150,
+  "budget": {
+    "materials": 100,
+    "textureMemoryMB": 200,
+    "downloadMB": 60
+  }
+}

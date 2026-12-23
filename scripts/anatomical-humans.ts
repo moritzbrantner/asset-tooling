@@ -69,7 +69,7 @@ export async function run(command: string, args: string[], env: Record<string, s
 }
 
 /** One Blender step of adapters/blender/anatomical_humans_build.py, in the add-on's own profile. */
-export async function blenderStep(step: "person" | "stage" | "export" | "review", request: Record<string, unknown>, work: string): Promise<void> {
+export async function blenderStep(step: "person" | "stage" | "pack" | "unpack" | "export" | "review", request: Record<string, unknown>, work: string): Promise<void> {
   const blender = process.env.ASSET_TOOLING_BLENDER;
   if (!blender) throw new Error("set ASSET_TOOLING_BLENDER (mise run setup)");
   if (!existsSync(path.join(PROFILE, "installed"))) throw new Error("run `bun scripts/install-anatomical-humans.ts` first");
