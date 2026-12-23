@@ -17,7 +17,8 @@ import { readReleaseData } from "./release-data.ts";
 export type Pin =
   | { type: "export-ref"; path: string }
   | { type: "file"; from: string; path: string }
-  | { type: "tar-sha256"; path: string; after: string };
+  | { type: "tar-sha256"; path: string; after: string }
+  | { type: "manifest-sha256"; path: string; after: string };
 // `format` is a shell command run in the consumer checkout after the pins are rewritten, for consumers whose
 // formatter checks the pinned copies (release JSON is copied byte for byte otherwise).
 // `updates: "renovate"` marks a consumer that pins one immutable `<release>-v<N>` build by its tar URL and sha256 in
@@ -76,6 +77,14 @@ export async function readArtifacts(dir: string, downloads?: string): Promise<Ar
   return { dir, tar, sha256: sidecar[1]!, releaseFiles, ...(downloadDir ? { downloads: downloadDir } : {}) };
 }
 
+/** The digest a `tar-sha256` or `manifest-sha256` pin names: the tar's own, or its manifest's from export.ref.json. */
+export async function pinnedSha256(pin: Pin, artifacts: Artifacts): Promise<string> {
+  if (pin.type !== "manifest-sha256") return artifacts.sha256;
+  const { sha256 } = JSON.parse(await readFile(path.join(artifacts.dir, "export.ref.json"), "utf8"));
+  if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256)) throw new Error("export.ref.json has no manifest sha256");
+  return sha256;
+}
+
 /** Rewrite one consumer checkout's pins to the new artifacts; returns the files that changed. */
 export async function applyPins(checkout: string, pins: Pin[], artifacts: Artifacts): Promise<string[]> {
   const changed = new Set<string>();
@@ -83,14 +92,14 @@ export async function applyPins(checkout: string, pins: Pin[], artifacts: Artifa
     const target = path.join(checkout, pin.path);
     const before = await readFile(target, "utf8");
     let after: string;
-    if (pin.type === "tar-sha256") {
+    if (pin.type === "tar-sha256" || pin.type === "manifest-sha256") {
       const at = before.indexOf(pin.after);
       if (at < 0 || before.indexOf(pin.after, at + 1) >= 0) throw new Error(`${pin.path}: '${pin.after}' must occur exactly once`);
       const rest = before.slice(at + pin.after.length);
       const hash = /(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/.exec(rest);
       if (!hash) throw new Error(`${pin.path}: no sha256 after '${pin.after}'`);
       const start = at + pin.after.length + hash.index;
-      after = before.slice(0, start) + artifacts.sha256 + before.slice(start + 64);
+      after = before.slice(0, start) + (await pinnedSha256(pin, artifacts)) +before.slice(start + 64);
     } else {
       const from = pin.type === "export-ref" ? "export.ref.json" : pin.from;
       if (!artifacts.releaseFiles.includes(from)) throw new Error(`${pin.path}: the artifacts have no ${from}`);
@@ -154,6 +163,7 @@ async function main(args: string[]): Promise<number> {
   for (const consumer of renovate) console.log(`${consumer.repo}: Renovate moves ${consumer.pinFile} to the next ${release}-v<N> release`);
   const prs: { repo: string; number: number; url: string; clone: string }[] = [];
   for (const consumer of pinned) {
+    if (consumer.note) console.log(`${consumer.repo}: ${consumer.note}`);
     if (dryRun) { console.log(`${consumer.repo}: would re-pin ${consumer.pins!.map((p) => p.path).join(", ")}`); continue; }
     const { clone, branch, base } = checkoutRepin(consumer);
     await applyPins(clone, consumer.pins!, artifacts);

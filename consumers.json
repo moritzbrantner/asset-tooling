@@ -98,6 +98,162 @@
       "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
     },
     {
+      "repo": "moenarch-games/mmorpg",
+      "release": "humanoid-clothing",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "redbrand-kit",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "hair-kit",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "textured-hair-kit",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "monuments",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-farm-animals",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-wildlife",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-monsters",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "sandstone-kit",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "wolf-den",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "gatherables",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "discoveries",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "limestone-caves",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "limestone-rocks",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "river-stones",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-masonry",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "moss",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "ivy",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-old-growth",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-pines",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-deadwood",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-forest-floor",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "surface-detail",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "greyhaven-meadow",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "strike-effects",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "spell-effects",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+    },
+    {
       "repo": "moenarch-games/zoo",
       "release": "zoo-scenery",
       "updates": "renovate",
@@ -128,6 +284,176 @@
       "pinFile": "assets/sounds/zoo-sounds.pin.json"
     },
     {
+      "repo": "moenarch-games/shooter",
+      "release": "shooter-combat-robot",
+      "note": "scripts/fetch-robot-kit.sh checks the rolling tar and its manifest against the pin; bump the pin's assetTooling commit by hand",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/robot-kit.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/robot-kit.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/shooter",
+      "release": "shooter-weapons",
+      "note": "scripts/fetch-robot-kit.sh checks the rolling tar and its manifest against the pin; bump the pin's assetTooling commit by hand",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/weapon-kit.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/weapon-kit.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/shooter",
+      "release": "shooter-robot-locomotion",
+      "note": "scripts/fetch-robot-kit.sh checks the rolling tar and its manifest against the pin; bump the pin's assetTooling commit by hand",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/locomotion-kit.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/locomotion-kit.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/shooter",
+      "release": "shooter-arena",
+      "note": "scripts/fetch-robot-kit.sh checks the rolling tar and its manifest against the pin; bump the pin's assetTooling commit by hand and, once the release is replaced, rerun scripts/gen-arena-kit.py",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/arena-kit.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/arena-kit.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/raid-defense",
+      "release": "raid-forest",
+      "note": "visualization/scripts/stage-raid-forest.ts checks the rolling tar against the pin; update its assetToolingPullRequest by hand",
+      "pins": [
+        { "type": "tar-sha256", "path": "visualization/assets/raid-forest.pin.json", "after": "\"tarSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moritzbrantner/crusader",
+      "release": "greyhaven-trees",
+      "pinned": false,
+      "note": "scripts/fetch-kits.sh unpacks the live tar, checked against its .sha256 sidecar, once into crates/crusader-client/assets/kits, or copies a local worldgen checkout's kit"
+    },
+    {
+      "repo": "moritzbrantner/crusader",
+      "release": "woodland-bushes",
+      "pinned": false,
+      "note": "scripts/fetch-kits.sh unpacks the live tar, checked against its .sha256 sidecar, once into crates/crusader-client/assets/kits, or copies a local worldgen checkout's kit"
+    },
+    {
+      "repo": "moritzbrantner/crusader",
+      "release": "limestone-rocks",
+      "pinned": false,
+      "note": "scripts/fetch-kits.sh unpacks the live tar, checked against its .sha256 sidecar, once into crates/crusader-client/assets/kits, or copies a local worldgen checkout's kit"
+    },
+    {
+      "repo": "moritzbrantner/crusader",
+      "release": "sandstone-kit",
+      "pinned": false,
+      "note": "scripts/fetch-kits.sh unpacks the live tar, checked against its .sha256 sidecar, once into crates/crusader-client/assets/kits, or copies a local worldgen checkout's kit"
+    },
+    {
+      "repo": "moritzbrantner/crusader",
+      "release": "mounts",
+      "pinned": false,
+      "note": "scripts/fetch-kits.sh with WITH_MOUNTS=1 unpacks the live tar for art/figures, which rebuilds the horse from it; the game loads the committed result"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "greyhaven-trees",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "greyhaven-pines",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "greyhaven-nature",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "woodland-bushes",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "greyhaven-forest-floor",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "greyhaven-deadwood",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "ivy",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "moss",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "greyhaven-old-growth",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-forest-kits.sh and fetch-rock-kits.sh unpack the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "limestone-rocks",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-rock-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "river-stones",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-rock-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "crag-kit",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-rock-kits.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "greyhaven-meadow",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-meadow-kit.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "outpost-kit",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-outpost-kit.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "greyhaven-terrain",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-terrain-kit.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
+      "repo": "moritzbrantner/worldgen",
+      "release": "surface-detail",
+      "pinned": false,
+      "note": "apps/web-three/scripts/fetch-surface-detail.sh unpacks the live tar, checked against its .sha256 sidecar"
+    },
+    {
       "repo": "moenarch-games/arpg",
       "release": "combat-effects",
       "pins": [
@@ -150,10 +476,35 @@
       "note": "web/scripts/fetch-character-assets.ts dresses the body from the live release's tar and descriptor at setup and does not pin them"
     },
     {
+      "repo": "moenarch-games/arpg",
+      "release": "humanoid-equipment",
+      "pinned": false,
+      "note": "web/scripts/fetch-character-assets.ts acquires the selected entries into a local copy and does not pin the live release"
+    },
+    {
+      "repo": "moenarch-games/arpg",
+      "release": "combat-sounds",
+      "pins": [
+        { "type": "tar-sha256", "path": "web/src/sound-bundle.js", "after": "sha256: \"" }
+      ]
+    },
+    {
       "repo": "moritzbrantner/3d-lab",
       "release": "humanoid-body-male",
       "pinned": false,
       "note": "scripts/fetch-humanoid-acceptance.ts reads whatever the live release holds"
+    },
+    {
+      "repo": "moritzbrantner/3d-lab",
+      "release": "humanoid-equipment",
+      "pinned": false,
+      "note": "scripts/fetch-humanoid-acceptance.ts reads whatever the live release holds"
+    },
+    {
+      "repo": "moritzbrantner/maps",
+      "release": "maps-shortbread",
+      "pinned": false,
+      "note": "scripts/fetch-atlas-tiles.ts downloads the two digest-named .pmtiles archives demo/atlas-source.ts lists; a publish with new archives removes the old ones, so update that list by hand"
     }
   ]
 }

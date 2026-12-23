@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { findConsumers, loadConsumers, readArtifacts, type Artifacts, type Consumer, type Pin } from "./prepare-release.ts";
+import { findConsumers, loadConsumers, pinnedSha256, readArtifacts, type Artifacts, type Consumer, type Pin } from "./prepare-release.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "./report-kit-costs.ts";
 import { verifyMapsShortbreadRelease } from "./build-maps-shortbread-release.ts";
 import { readReleaseData, RELEASES_DIR } from "./release-data.ts";
@@ -456,11 +456,11 @@ function sameJson(a: string, b: string): boolean {
 
 /** Whether one pinned file already pins these artifacts. JSON copies compare by value, since a consumer may reformat them. */
 export async function pinMatches(content: string, pin: Pin, artifacts: Artifacts): Promise<boolean> {
-  if (pin.type === "tar-sha256") {
+  if (pin.type === "tar-sha256" || pin.type === "manifest-sha256") {
     const at = content.indexOf(pin.after);
     if (at < 0) return false;
     const hash = /(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/.exec(content.slice(at + pin.after.length));
-    return hash?.[0] === artifacts.sha256;
+    return hash?.[0] === (await pinnedSha256(pin, artifacts));
   }
   const from = pin.type === "export-ref" ? "export.ref.json" : pin.from;
   if (!artifacts.releaseFiles.includes(from)) throw new Error(`${pin.path}: the build has no ${from}`);
