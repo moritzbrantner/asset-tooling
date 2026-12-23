@@ -54,11 +54,17 @@ The cartoony family for My Farm starts from Quaternius' free, toy-like character
 
 For mmorpg and arpg, keep the Universal Base Characters body and head as the base for now and **author original outfits, armour and equipment in Blender** on that rig. A switch to MPFB/MakeHuman is decided by a side-by-side comparison: one MPFB character with an equivalent outfit and the same idle/walk clips, rendered next to the Ranger at the gameplay camera. Switch only if MPFB is clearly better for Decision 1.1.1's target and the transition is smooth.
 
-#### Decision 1.1.7 — Original gear: scripted Blender recipes, image-to-3D as an experiment
+#### Decision 1.1.7 — Original gear: scripted Blender recipes
 
-**Approved by owner:** 2026-10-17 (live steering session).
+**Approved by owner:** 2026-10-17 (live steering session). Its image-to-3D experiment is **superseded** by Decision 1.1.i1345.
 
-Original weapons, shields, armour and hard-surface props are authored as **scripted Blender recipes**: agent-written, versioned and rebuildable through the normal pipeline, following a written style spec per family. Image-to-3D from local FLUX/Z-Image concepts plus Blender cleanup is allowed **as an experiment** for ornate or organic pieces; it does not replace the scripted path and its outputs go through the same review as any other source.
+Original weapons, shields, armour and hard-surface props are authored as **scripted Blender recipes**: agent-written, versioned and rebuildable through the normal pipeline, following a written style spec per family.
+
+#### Decision 1.1.i1345 — No image-to-3D generation; models are authored in Blender
+
+**Approved by owner:** 2026-12-23, [#1290](https://github.com/moritzbrantner/asset-tooling/issues/1290): "I think I will drop image-to-3d, because letting Opus work in Blender works better." Execution: [#1345](https://github.com/moritzbrantner/asset-tooling/issues/1345). **Supersedes** the image-to-3D experiment of Decision 1.1.7.
+
+asset-tooling carries, documents and schedules no image-to-3D generation. Every model, including ornate and organic ones, is authored in Blender, adapting a fitting CC0 source first. Nothing in the catalogue came from the removed generators. World generation (`world.generate@1`) is a separate capability and stays.
 
 #### Question 1.1.8 — Our own stylized humanoids at a WoW-comparable level
 

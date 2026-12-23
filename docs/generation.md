@@ -15,14 +15,14 @@
 - replay verification and reproducibility classification;
 - portable generation receipts.
 
-The generator owns the generation algorithm. A procedural geometry/noise implementation remains authoritative for its own semantics. Stable Diffusion, TripoSR, or another model runtime remains authoritative for model inference. `asset-tooling` must not reimplement those algorithms merely to make provenance easier to record.
+The generator owns the generation algorithm. A procedural geometry/noise implementation remains authoritative for its own semantics. Stable Diffusion or another model runtime remains authoritative for model inference. `asset-tooling` must not reimplement those algorithms merely to make provenance easier to record.
 
 ## Generator kinds
 
 Generation receipt v2 classifies the selected backend as one of:
 
 - `procedural` — deterministic or seeded code-defined generation such as geometry, terrain, textures, SVGs, or audio synthesis;
-- `model` — local model inference such as Stable Diffusion or TripoSR;
+- `model` — local model inference such as Stable Diffusion or Kokoro;
 - `utility` — architecture/test helpers such as the built-in copy backend.
 
 The kind is descriptive evidence, not a reproducibility claim. A procedural backend can still be nondeterministic, and a model backend can sometimes reproduce exact bytes under a sufficiently constrained environment.
@@ -65,4 +65,4 @@ The intended lifecycle is:
 6. optionally feed the generated artifact into versioned processing operations;
 7. replay later to prove or disprove exact reproduction.
 
-Generation and processing stay separate so a Stable Diffusion image, a TripoSR mesh, or a procedural mesh can all pass through the same later normalization, simplification, LOD, compression, packaging, and catalog stages without losing provenance.
+Generation and processing stay separate so a Stable Diffusion image, a Blender mesh and a procedural mesh can all pass through the same later normalization, simplification, LOD, compression, packaging, and catalog stages without losing provenance.

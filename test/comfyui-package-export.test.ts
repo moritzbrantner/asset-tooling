@@ -564,6 +564,7 @@ test("#221: existing exported operations and bridge templates are unchanged exce
   // #1060 adds mesh.impostor.octahedral@1 (asset-tooling/operations/mesh/impostor).
   // #182 adds image.edit@1 (asset-tooling/operations/image/edit, provider-neutral masked edit).
   // #183 adds world.generate@1 (asset-tooling/operations/generation/world, provider-neutral world generation).
+  // #1345 removes the image-to-3D operations (owner decision, Decision 1.1.i1345).
   assert.deepEqual(
     { added, removed, changed },
     {
@@ -572,7 +573,8 @@ test("#221: existing exported operations and bridge templates are unchanged exce
       ],
       removed: [
         "image.normal.from-height@1", "image.procedural.height.surface@1", "image.procedural.height.tileable-noise@1", "image.procedural.noise@1",
-        "image.procedural.texture.tileable-noise@1", "image.procedural.voronoi@1", "material.pbr.bundle@1", "scene.material.pbr@1",
+        "image.procedural.texture.tileable-noise@1", "image.procedural.voronoi@1", "material.pbr.bundle@1",
+        "mesh.image-to-3d.generate@1", "mesh.stable-fast-3d.generate@1", "mesh.trellis2.generate@1", "mesh.triposr.generate@1", "scene.material.pbr@1",
       ],
       changed: [],
     },

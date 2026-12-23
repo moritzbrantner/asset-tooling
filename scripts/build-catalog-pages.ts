@@ -1,12 +1,11 @@
 import path from "node:path";
-import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
   createCatalogPagesModel,
   renderCatalogAssetHtml,
   renderCatalogGalleryHtml,
 } from "../src/catalog-pages-site.js";
-import { renderBrowser3DStudioHtml } from "../src/browser-pages-site.js";
 import { renderAnimationViewerHtml, renderRangerComparisonHtml } from "../src/animation-viewer-page.js";
 import { writeRangerComparisonData } from "../src/ranger-comparison.js";
 import { renderYoungResidentsHtml, writeYoungResidentsData } from "../src/young-residents-page.js";
@@ -61,50 +60,6 @@ for (const asset of galleryModel.assets) {
   const assetRoot = path.join(outputRoot, "assets", encodeURIComponent(asset.id));
   await mkdir(assetRoot, { recursive: true });
   await writeFile(path.join(assetRoot, "index.html"), renderCatalogAssetHtml(asset), "utf8");
-}
-
-const generateRoot = path.join(outputRoot, "generate");
-await mkdir(generateRoot, { recursive: true });
-await writeFile(
-  path.join(generateRoot, "index.html"),
-  renderBrowser3DStudioHtml(),
-  "utf8",
-);
-await Promise.all([
-  copyFile(
-    path.join(root, "licenses", "STABILITY_AI_COMMUNITY_LICENSE.md"),
-    path.join(generateRoot, "STABILITY_AI_COMMUNITY_LICENSE.md"),
-  ),
-  copyFile(
-    path.join(root, "licenses", "sf3d-webgpu-source-MIT.txt"),
-    path.join(generateRoot, "sf3d-webgpu-source-MIT.txt"),
-  ),
-  copyFile(
-    path.join(root, "THIRD_PARTY_NOTICES.md"),
-    path.join(generateRoot, "THIRD_PARTY_NOTICES.md"),
-  ),
-]);
-
-const browserBuild = await Bun.build({
-  entrypoints: [path.join(root, "src", "browser", "pages-3d.ts")],
-  outdir: generateRoot,
-  target: "browser",
-  format: "esm",
-  splitting: false,
-  minify: false,
-  sourcemap: "none",
-  naming: "app.js",
-  external: [
-    "onnxruntime-web",
-    "three",
-    "three/examples/jsm/exporters/GLTFExporter.js",
-  ],
-});
-if (!browserBuild.success) {
-  throw new Error(
-    "browser 3D studio bundle failed:\n" +
-      browserBuild.logs.map((entry) => entry.message).join("\n"),
-  );
 }
 
 // Rigged source animation viewer (#111): a self-contained bundle of the client,
@@ -182,7 +137,6 @@ console.log(JSON.stringify({
   youngResidents: young.status === "built" ? "built" : `unavailable: ${young.reason}`,
   assets: galleryModel.assets.length,
   detailPages: galleryModel.assets.length,
-  browser3DStudio: true,
   animationViewer: true,
   materialStudio: true,
   terrainWorkbench: true,

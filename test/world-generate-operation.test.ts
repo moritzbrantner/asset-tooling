@@ -18,7 +18,8 @@ async function workspace() {
   return mkdtemp(path.join(os.tmpdir(), "asset-tooling-world-generate-"));
 }
 
-async function triangleGlb() {
+/** `placed: false` keeps the mesh out of every scene. */
+async function triangleGlb({ placed = true } = {}) {
   const document = new Document();
   const buffer = document.createBuffer();
   const position = document
@@ -27,7 +28,7 @@ async function triangleGlb() {
     .setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]))
     .setBuffer(buffer);
   const mesh = document.createMesh("world").addPrimitive(document.createPrimitive().setAttribute("POSITION", position));
-  document.createScene("scene").addChild(document.createNode("world").setMesh(mesh));
+  document.createScene("scene").addChild(document.createNode("world").setMesh(placed ? mesh : null));
   return Buffer.from(await new NodeIO().writeBinary(document));
 }
 
@@ -213,6 +214,7 @@ test("invalid or incomplete provider bundles store nothing", async () => {
       [{ modelVersion: "v", representations: { splat: { mediaType: "application/x-spz", bytes: spz(0) } } }, /no splat points/],
       [{ modelVersion: "v", representations: { splat: { mediaType: "application/x-ply", bytes: PLY }, "visual-mesh": { mediaType: "model/gltf-binary", bytes: Buffer.from("glTF") } } }, /visual-mesh/],
       [{ modelVersion: "v", representations: { splat: { mediaType: "application/x-ply", bytes: PLY }, "collider-mesh": { mediaType: "model/gltf-binary", bytes: Buffer.from("x") } } }, /collider-mesh/],
+      [{ modelVersion: "v", representations: { splat: { mediaType: "application/x-ply", bytes: PLY }, "visual-mesh": { mediaType: "model/gltf-binary", bytes: await triangleGlb({ placed: false }) } } }, /visual-mesh contains no rendered geometry/],
       [{ modelVersion: "v", representations: { splat: { mediaType: "image/png", bytes: PLY } } }, /mediaType/],
       [{ modelVersion: "v", representations: { splat: { mediaType: "application/x-ply", bytes: PLY } }, frame: { cameras: [{ id: "c", sourceId: "nope", cameraToWorld: IDENTITY }] } }, /names no conditioning source/],
       [{ modelVersion: "v", representations: { splat: { mediaType: "application/x-ply", bytes: PLY } }, frame: { cameras: [{ id: "c", cameraToWorld: [1, 2] }] } }, /16 numbers/],

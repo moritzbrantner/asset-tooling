@@ -75,7 +75,7 @@ The runtime itself (skins, animation, decals, indirect light) belongs to render-
 
 ## Not getting worker time
 
-- **Image-to-3D adapters.** TRELLIS.2 does not fit the 8 GB card, and Stable Fast 3D waits for a Hugging Face token. The owner question on #1290 is open: supply the token, or drop the three adapters and the weekend queues. Until then [#122](https://github.com/moritzbrantner/asset-tooling/issues/122) (the comparison) and [#181](https://github.com/moritzbrantner/asset-tooling/issues/181) (a cloud provider, deferred by the owner on 2026-11-17) stay parked.
+- **Image-to-3D** is dropped, not parked (owner, 2026-12-23, [Decision 1.1.i1345](docs/decisions/atlas.md)): models are authored in Blender, adapting a CC0 source first. [#1345](https://github.com/moritzbrantner/asset-tooling/issues/1345) removed the generator adapters, the browser studio and the weekend batch.
 - **Generated worlds.** video-to-3d narrows to one exit, its [three-clip acceptance](https://github.com/moritzbrantner/video-to-3d/issues/77) on COLMAP plus learned depth. The Marble adapter ([#184](https://github.com/moritzbrantner/asset-tooling/issues/184)) and world-bundle normalization ([#185](https://github.com/moritzbrantner/asset-tooling/issues/185)) serve its later milestones and wait with them.
 - **Flat Stories exports** ([#137](https://github.com/moritzbrantner/asset-tooling/issues/137)). flat-stories is parked until the icon lane shows whether it needs a vector editor.
 - **arpg** is paused, so nothing here waits for its adoption.
@@ -124,7 +124,6 @@ Procedural and local model generation share one provenance architecture rather t
 - [x] Deterministic seeded procedural reference generator.
 - [x] Generic adapter result/evidence and replay contract.
 - [x] Local Stable Diffusion adapter with a hash-pinned Diffusers pipeline bundle and no hidden downloads.
-- [x] Local TripoSR image-to-3D adapter with explicit source input, hash-pinned dependencies, and no hidden downloads.
 - [x] Verified Hugging Face model acquisition that resolves requested refs to immutable commit SHAs, validates declared license metadata, hashes every model file, emits a deterministic offline-verifiable bundle/receipt, and remains outside generation.
 - [x] Generation-to-processing handoff with content-hash and generation-receipt lineage.
 

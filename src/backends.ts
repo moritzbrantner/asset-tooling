@@ -4,9 +4,6 @@ import { resolveSpecPath } from "./schema.js";
 import { BLENDER_SCRIPT_BACKEND } from "./blender-script-backend.js";
 import {
   STABLE_DIFFUSION_BACKEND,
-  STABLE_FAST_3D_BACKEND,
-  TRELLIS2_BACKEND,
-  TRIPOSR_BACKEND,
 } from "./model-backends.js";
 
 const MASK_64 = (1n << 64n) - 1n;
@@ -161,9 +158,6 @@ const BACKENDS = [
   PROCEDURAL_SVG_SCATTER_BACKEND,
   BLENDER_SCRIPT_BACKEND,
   STABLE_DIFFUSION_BACKEND,
-  STABLE_FAST_3D_BACKEND,
-  TRELLIS2_BACKEND,
-  TRIPOSR_BACKEND,
 ];
 
 export function getBackend(generator) {
