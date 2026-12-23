@@ -18,7 +18,8 @@ Shooter). Effects, terrain materials and the authored fort are out of scope: the
    the Young Boar (14 spawns), Ironback and three grazing beats. Already [#961](https://github.com/moritzbrantner/asset-tooling/issues/961).
 2. **`greyhaven.wild.bear`**: the same construction, 1,096 triangles for a 2 m animal; Brown Bear ×2 and Old Scarback.
    Already #961.
-3. **`greyhaven.wild.marsh-lurker`**: the same, 1,332 triangles; Marsh Lurker ×2.
+3. **`greyhaven.wild.marsh-lurker`**: the same, 1,332 triangles; Marsh Lurker ×2. Replaced in
+   [#968](https://github.com/moritzbrantner/asset-tooling/issues/968), with 6 and 8.
 4. **`equipment.arrow`** and the class two-handers **`equipment.axe.great`** (142 triangles),
    **`equipment.hammer.great`** (166), **`equipment.sword.great`** (178) and **`equipment.warhammer.maul`** (76): a few
    boxes and cylinders in flat colour, in a player's hands in every fight.
@@ -155,7 +156,7 @@ Each needs a new kit (a creature on the humanoid or a new rig, with its clips), 
 
 - **`greyhaven-wildlife`, recipe-built beasts** (boar, bear, lurker, spider, crayfish, badger, toad, bat, ram, lynx,
   adder; then rabbit, crow, songbird, duck, heron): **a new body per animal** in
-  `adapters/blender/greyhaven_wildlife.py`'s place, not a parameter rework. One merged, sculpted or CC0-adapted mesh with
+  `adapters/blender/wildlife.py`, not a parameter rework. One merged, sculpted or CC0-adapted mesh with
   smooth weights on the existing armature and joint names (mmorpg's hurt tracks, reactions and collision read them),
   painted or baked albedo, normal and roughness instead of colour factors over the shared 128 px tile, enough triangles
   for a 1–2 m animal seen at 1–3 m in a fight (the Quaternius stag is 3,667), a `kit-lod-chain-v1` LOD chain

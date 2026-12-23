@@ -4073,6 +4073,35 @@
       "title": "Easy Enemy — Rat (GLB)"
     },
     {
+      "id": "quaternius.easy-enemy-spider-glb",
+      "kind": "mesh",
+      "license": {
+        "evidenceUrl": "https://quaternius.com/packs/easyenemy.html",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "model/gltf-binary",
+      "metadata": {
+        "distributionMirror": "github.com/trebeljahr/quaternius-showcase (byte copy of the CC0 pack GLB; official download is a rate-limited Google Drive folder). Also CC0 on https://poly.pizza/m/yRYJiAJyiM",
+        "purpose": "The mesh Greyhaven's giant cave spider is adapted from (#968)"
+      },
+      "provider": "quaternius",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 449008,
+        "path": "public/glb/easy_enemies_pack/Spider.glb",
+        "revision": "478a184d29af65637ba335ea3127995066fe11b6",
+        "sha256": "d759e35f6cf5adc7eb7e3f70135cd2a808787fc36337a523015592ba840ccd6d",
+        "upstreamId": "easy-enemy/Spider",
+        "url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/478a184d29af65637ba335ea3127995066fe11b6/public/glb/easy_enemies_pack/Spider.glb"
+      },
+      "tags": [
+        "animal",
+        "gltf",
+        "greyhaven-wildlife"
+      ],
+      "title": "Easy Enemy — Spider (GLB)"
+    },
+    {
       "id": "freesound.434313-ogg",
       "kind": "audio",
       "license": {

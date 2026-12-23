@@ -3,29 +3,22 @@
 // with the shared skinned bake (adapters/blender/skinned_bake.py, #1324) as its declared Python input `bake`:
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-monsters.ts [--textures full|half] --out <directory>
 // Each monster is one external.blender.script@1 run, checked through scene.import.gltf@2. Its levels of detail follow the
-// kit LOD policy (#960, kit-lod-chain-v1): lod1-lod3 are index-only levels over LOD0's own vertices, simplified by
-// meshoptimizer with each vertex's skinned position in sampled clip poses as attributes (scripts/skinned-lod.ts, the
-// Ranger pilot's route for skinned pieces), so every level keeps the skin, the clips and the textures exactly. The
-// silhouettes are measured against LOD0 at each switch. The bundle (gltf-resources-v1, KTX2 textures) is packed to
+// kit LOD policy (#960, kit-lod-chain-v1): index-only levels over LOD0's own vertices (scripts/creature-lods.ts). The bundle (gltf-resources-v1, KTX2 textures) is packed to
 // <directory>/greyhaven.monsters.tar beside the greyhaven-monsters-descriptor-v1, lineage.json and export.ref.json.
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { type Document, NodeIO } from "@gltf-transform/core";
-import { MeshoptSimplifier } from "meshoptimizer";
 import { GLTF_RESOURCES_BUNDLE_ALLOWED_VALIDATOR_WARNINGS, GLTF_RESOURCES_BUNDLE_PROFILE, exportAssetBundle } from "../src/asset-bundle.js";
 import { ASSET_BUNDLE_REF_FILE, readAssetBundleTar } from "../src/asset-bundle-pack.js";
-import { resolveAssetObject, storeAssetObject } from "../src/asset-store.js";
+import { storeAssetObject } from "../src/asset-store.js";
 import { blenderScriptSpec, runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
 import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
-import { documentBounds, ktx2Assets, scaledLodDistances, single, takeKitTextureMode } from "../src/kit-bundle.js";
-import { checkLodChain, checkLodChainDocuments, documentTriangles, KIT_LOD_POLICY, lodChain, type LodLevelName } from "../src/kit-lod-policy.js";
-import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
+import { ktx2Assets, single, takeKitTextureMode } from "../src/kit-bundle.js";
+import { KIT_LOD_POLICY } from "../src/kit-lod-policy.js";
 import type { AssetRef } from "../src/operations.js";
-import { withLightingAttributes } from "./baked-rock-kit.js";
-import { readFloats, sampleClip, simplifierReady, simplifyIndexOnly, skinnedPositions, weldLossless, worldMatrices } from "./skinned-lod.js";
+import { creatureLods } from "./creature-lods.js";
 
 type Json = Record<string, any>;
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -59,16 +52,10 @@ export const MONSTER_CLIPS: Record<Monster, readonly string[]> = {
 };
 export const MONSTER_ONE_SHOT = ["Raise", "Alert", "Attack_A", "Attack_B", "Attack_C", "Hit", "hit_flinch_left", "hit_flinch_right", "hit_stagger",
   "hit_knockback", "Death"] as const;
-/** The index-only levels: about 50, 25 and 10 % of LOD0's triangles, each simplified from the level before. */
-export const MONSTER_LOD_LEVELS = [{ level: "lod1", share: 0.5 }, { level: "lod2", share: 0.25 }, { level: "lod3", share: 0.1 }] as const;
-/** Where LOD0, lod1 and lod2 end for a piece up to 1 m across (metres at the 60 degree reference FOV, high tier), scaled
- * by the monster's widest side (scaledLodDistances); lod3 is drawn beyond. */
-export const MONSTER_LOD_DISTANCES = [60, 120, 180] as const;
 /** The clip poses each vertex is weighed in when a level is simplified (deformation-aware): clip and time in seconds. */
 export const MONSTER_LOD_POSES = [
   { clip: "Walk", at: 0.25 }, { clip: "Attack_A", at: "contact" }, { clip: "hit_knockback", at: 0.45 }, { clip: "Death", at: "end" },
 ] as const;
-const LOD_WEIGHTS = { pose: 1, normal: 0.25, uv: 0.5 } as const;
 const POLICY = { allowedValidatorWarnings: [...GLTF_RESOURCES_BUNDLE_ALLOWED_VALIDATOR_WARNINGS] };
 
 /** The spec arguments of one monster's recipe run. */
@@ -76,69 +63,10 @@ export function monsterArguments(entry: (typeof MONSTERS)[number]) {
   return { schemaVersion: 1, monster: entry.monster, textureSize: entry.textureSize, bakeSamples: BAKE_SAMPLES, triangles: entry.triangles };
 }
 
-/**
- * The index-only levels of one monster's welded LOD0: each skinned primitive simplified toward each level's share of
- * LOD0, weighing every vertex's rest and posed positions, its normal and its UV, so collapses that would tear a bent
- * joint, a seam or a thrown limb cost error. Returns each level's indices per primitive and its triangle count.
- */
-function simplifyLevels(document: Document, observations: Json) {
-  const clips = new Map(document.getRoot().listAnimations().map((animation) => [animation.getName(), animation]));
-  const poses = MONSTER_LOD_POSES.map(({ clip, at }) => {
-    const animation = clips.get(clip);
-    if (!animation) throw new Error(`no clip '${clip}' to weigh the levels in`);
-    const seconds = at === "contact" ? observations.clips[clip].contactSeconds : at === "end"
-      ? Math.max(...animation.listSamplers().map((s) => s.getInput()!.getMax([])[0]!)) : at;
-    return worldMatrices(document, sampleClip(animation, seconds));
-  });
-  const rest = worldMatrices(document);
-  const prims = document.getRoot().listNodes().filter((node) => node.getMesh() && node.getSkin()).flatMap((node) =>
-    node.getMesh()!.listPrimitives().map((primitive) => {
-      const positions = skinnedPositions(node, primitive, rest);
-      const posed = poses.map((world) => skinnedPositions(node, primitive, world));
-      const normals = readFloats(primitive.getAttribute("NORMAL")!);
-      const uvs = readFloats(primitive.getAttribute("TEXCOORD_0")!);
-      const streams = [...posed.map((data) => ({ data, size: 3, weight: LOD_WEIGHTS.pose })), { data: normals, size: 3, weight: LOD_WEIGHTS.normal },
-        { data: uvs, size: 2, weight: LOD_WEIGHTS.uv }];
-      const stride = streams.reduce((sum, stream) => sum + stream.size, 0);
-      const count = positions.length / 3, attributes = new Float32Array(count * stride);
-      for (let v = 0; v < count; v += 1) {
-        let offset = v * stride;
-        for (const stream of streams) for (let k = 0; k < stream.size; k += 1) attributes[offset++] = stream.data[v * stream.size + k]!;
-      }
-      return { primitive, lod0: Uint32Array.from(primitive.getIndices()!.getArray()!), positions, attributes,
-        weights: streams.flatMap((stream) => new Array(stream.size).fill(stream.weight)) };
-    }));
-  const lod0 = prims.reduce((sum, prim) => sum + prim.lod0.length / 3, 0);
-  const levels: { level: LodLevelName; indices: Uint32Array[]; triangles: number; errorM: number }[] = [];
-  for (const [l, { level, share }] of MONSTER_LOD_LEVELS.entries()) {
-    const previous = l ? levels[l - 1]! : { indices: prims.map((prim) => prim.lod0), triangles: lod0 };
-    const results = prims.map((prim, i) => {
-      const target = Math.min((prim.lod0.length / 3) * share, previous.indices[i]!.length / 3 / 2);
-      const input = { positions: prim.positions, attributes: prim.attributes, weights: prim.weights, lock: null, lockBorder: false, prune: false };
-      const result = simplifyIndexOnly(previous.indices[i]!, input, target, 0.5);
-      if (result.triangles <= target * 1.05) return result;
-      // The UV seams of a many-island atlas stop the topology-preserving pass short of the far levels' share; let it
-      // collapse across them there (the texture smears a little at a seam, far away), still over LOD0's vertices.
-      // Small loose pieces (teeth, claws, finger bones) may go only when that is what it takes.
-      for (const flags of [["ErrorAbsolute", "Permissive"], ["ErrorAbsolute", "Permissive", "Prune"]] as const) {
-        const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(previous.indices[i]!, input.positions, 3, input.attributes,
-          input.weights.length, input.weights, null, Math.max(1, Math.floor(target)) * 3, 0.5, [...flags]);
-        if (indices.length / 3 <= target * 1.05 || flags.length === 3) return { indices, triangles: indices.length / 3, errorM: error, limitedBy: "ratio" as const };
-      }
-      throw new Error("unreachable");
-    });
-    const triangles = results.reduce((sum, result) => sum + result.triangles, 0);
-    levels.push({ level, indices: results.map((result) => result.indices), triangles, errorM: Math.max(...results.map((result) => result.errorM)) });
-  }
-  return { prims, levels };
-}
-
 export async function buildGreyhavenMonsters({ outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
-  await simplifierReady();
   const [recipe, bake] = await Promise.all([readBlenderRecipeSource("monsters.py"), readBlenderRecipeSource("skinned_bake.py")]);
-  const io = new NodeIO();
   const recipeRef = { script: "adapters/blender/monsters.py", sha256: recipe.sha256, bake: { script: "adapters/blender/skinned_bake.py", sha256: bake.sha256 },
     blenderVersion: recipe.blenderVersion };
   const built = [];
@@ -153,45 +81,14 @@ export async function buildGreyhavenMonsters({ outDir, log = () => {} }: { outDi
         // graze an edge differently between runs, leaving a handful of baked texels one level apart (docs/greyhaven-monsters.md#build)
         arguments: monsterArguments(entry), output: `${entry.monster}.glb`, reproducibility: "approximate" }),
     });
-    const generated = single(await executeGltfProductionImportOperation(root, { inputs: { source: glb }, parameters: { policy: POLICY } }));
-    // LOD0: the recipe's GLB with MikkTSpace tangents for its normal map and COLOR_0 (docs/kit-standard.md#known-traps),
-    // welded losslessly so the levels can collapse across glTF's split vertices.
-    const document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, generated)));
-    await withLightingAttributes(document);
-    await weldLossless(document);
-    const lod0Bytes = await io.writeBinary(document);
-    log(`${key}: index-only levels over LOD0 (${documentTriangles(document)} triangles)`);
-    const { prims, levels } = simplifyLevels(document, observations);
-    const variants: { level: LodLevelName; variant: string; bytes: Uint8Array; triangles: number; errorM?: number }[] = [
-      { level: "lod0", variant: "default", bytes: lod0Bytes, triangles: documentTriangles(document) }];
-    for (const level of levels) {
-      const copy = await io.readBinary(lod0Bytes);
-      const copyPrims = copy.getRoot().listNodes().filter((node) => node.getMesh() && node.getSkin()).flatMap((node) => node.getMesh()!.listPrimitives());
-      if (copyPrims.length !== prims.length) throw new Error(`${key}: level document lost a primitive`);
-      copyPrims.forEach((primitive, i) => primitive.getIndices()!.setArray(level.indices[i]!));
-      variants.push({ level: level.level, variant: level.level, bytes: await io.writeBinary(copy), triangles: level.triangles, errorM: level.errorM });
-    }
-    const assets: AssetRef[] = [];
-    const documents: Record<string, Document> = {};
-    for (const variant of variants) {
-      const stored = (await storeAssetObject(root, { bytes: variant.bytes, kind: "mesh", mediaType: "model/gltf-binary" })).asset;
-      const imported = single(await executeGltfProductionImportOperation(root, { inputs: { source: stored }, parameters: { policy: POLICY } }));
-      assets.push(imported);
-      documents[variant.variant] = await io.readBinary(new Uint8Array(await resolveAssetObject(root, imported)));
-    }
-    const bounds = documentBounds(documents.default!);
-    const distances = scaledLodDistances(MONSTER_LOD_DISTANCES, bounds);
-    const clipNames = document.getRoot().listAnimations().map((animation) => animation.getName()).sort();
-    const unmeasured = lodChain({
-      bounds, coverage: "solid",
-      levels: variants.map(({ level, variant, triangles }, index) => ({ level, variant, triangles, distance: distances[index] ?? null })),
-      rig: { joints: observations.joints, sockets: [], clips: clipNames },
+    const importGlb = async (source: AssetRef) => single(await executeGltfProductionImportOperation(root, { inputs: { source }, parameters: { policy: POLICY } }));
+    const generated = await importGlb(glb);
+    log(`${key}: index-only levels over LOD0`);
+    const { variants, assets, chain, silhouette } = await creatureLods(root, generated, {
+      key, joints: observations.joints, workspace: path.join(root, "silhouettes", entry.monster), importGlb,
+      poses: MONSTER_LOD_POSES.map(({ clip, at }) => ({ clip, at: at === "contact" ? observations.clips[clip].contactSeconds as number : at })),
     });
-    const measured = await measureLodSilhouettes(unmeasured, Object.fromEntries(variants.map(({ variant, bytes }) => [variant, bytes])),
-      { workspace: path.join(root, "silhouettes", entry.monster), assetId: key });
-    const problems = [...checkLodChain(measured.chain, { impostor: "forbidden" }), ...checkLodChainDocuments(measured.chain, documents)];
-    if (problems.length) throw new Error(`${key}: the LOD chain misses the policy (docs/levels-of-detail.md#kit-lod-policy):\n${problems.join("\n")}`);
-    built.push({ entry, key, glb, generated, observations, variants, assets, lodChain: measured.chain, silhouette: measured.observations, bounds });
+    built.push({ entry, key, glb, generated, observations, variants, assets, lodChain: chain, silhouette });
   }
 
   log("measure the monsters descriptor");

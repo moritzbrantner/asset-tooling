@@ -3,6 +3,7 @@
   "script": "scripts/build-greyhaven-wildlife.ts",
   "blender": true,
   "lfs": true,
+  "ktx": true,
   "budget": {
     "materials": 122,
     "textureMemoryMB": 1,

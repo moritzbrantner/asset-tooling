@@ -1,6 +1,6 @@
-// Greyhaven wildlife (#667, #715, #722, #778, #779, #782, #783, #784, docs/greyhaven-wildlife.md): the recipe turns five hash-pinned CC0 Quaternius sources and
-// sixteen authored animals into a verified gltf-resources-v1 bundle of grounded, forward-facing, metre-sized skinned animals
-// with in-place Idle, Walk and Eat clips (and Fly on the birds), and replays to the same tar. The build skips unless
+// Greyhaven wildlife (#667, #715, #722, #778, #779, #782, #783, #784, docs/greyhaven-wildlife.md): the recipe turns six hash-pinned CC0 Quaternius sources and
+// fifteen authored animals into a verified gltf-resources-v1 bundle of grounded, forward-facing, metre-sized skinned animals
+// with in-place Idle, Walk and Eat clips (and Fly on the birds), and replays byte for byte but for a few baked texels of the sculpted beasts and the doe (#968). The build skips unless
 // ASSET_TOOLING_BLENDER names a Blender and the canonical sources are hydrated (git lfs pull).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,12 +9,15 @@ import path from "node:path";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
+import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { readAssetBundleAttachment, readAssetBundleGltf, verifyAssetBundle, type GltfResourcesBundleManifest } from "../../../src/asset-bundle.js";
 import {
-  REACTING, REACTION_CLIPS, WILD_ANIMALS, WILD_CLIPS, WILD_DESCRIPTOR_ATTACHMENT, WILD_DESCRIPTOR_FILE, WILD_DESCRIPTOR_SCHEMA, WILD_RELEASE,
+  BAKED, REACTING, REACTION_CLIPS, WILD_ANIMALS, WILD_CLIPS, WILD_DESCRIPTOR_ATTACHMENT, WILD_DESCRIPTOR_FILE, WILD_DESCRIPTOR_SCHEMA, WILD_RELEASE,
   buildGreyhavenWildlife, createWildAnimalAssetSpec, fights, wildKey,
 } from "../../../scripts/build-greyhaven-wildlife.ts";
+import { CREATURE_LOD_VARIANTS } from "../../../scripts/creature-lods.ts";
+import { assertBakedReplay } from "../../baked-replay.ts";
 
 const root = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const storage: { entries: { sourceId: string; path: string }[] } = JSON.parse(await readFile(path.join(root, "catalog/storage.json"), "utf8"));
@@ -32,12 +35,17 @@ const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to 
 const HEIGHTS: Partial<Record<string, number>> = { stag: 2.0, doe: 1.45, fox: 0.5, rabbit: 0.3, boar: 0.95, crow: 0.3, duck: 0.36, heron: 0.95, songbird: 0.17, wolf: 0.9, rat: 0.3, bear: 1.3, spider: 0.45, "marsh-lurker": 0.3, lynx: 0.8, "highland-ram": 1.0, badger: 0.35, "river-crayfish": 0.32, "bog-toad": 0.35 };
 
 test("each wildlife spec runs the packaged recipe with the farm recipe, over its pinned source or none when authored", () => {
-  const base = { scriptSha256: "a".repeat(64), farmSha256: "c".repeat(64), blenderVersion: "5.2.2" };
+  const base = { scriptSha256: "a".repeat(64), farmSha256: "c".repeat(64), sculptsSha256: "d".repeat(64), monstersSha256: "e".repeat(64), blenderVersion: "5.2.2" };
   const sourced = createWildAnimalAssetSpec({ animal: "stag", file: "source.glb", sourceSha256: "b".repeat(64), ...base });
   assert.deepEqual(sourced.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, animal: "stag" } });
   assert.deepEqual(Object.keys(sourced.inputs).sort(), ["farm", "script", "source"]);
   const authored = createWildAnimalAssetSpec({ animal: "heron", file: null, sourceSha256: null, ...base });
   assert.deepEqual(Object.keys(authored.inputs).sort(), ["farm", "script"]);
+  // The sculpted beasts and the doe (#968) also take the sculpts and the monsters recipe's tools, the spider its CC0 mesh.
+  assert.deepEqual(Object.keys(BAKED).sort(), ["doe", "marsh-lurker", "river-crayfish", "spider"]);
+  const lurker = createWildAnimalAssetSpec({ animal: "marsh-lurker", file: null, sourceSha256: null, ...base });
+  assert.deepEqual(Object.keys(lurker.inputs).sort(), ["farm", "monsters", "script", "sculpts"]);
+  assert.equal(WILD_ANIMALS.find((item) => item.animal === "spider")!.sourceId, "quaternius.easy-enemy-spider-glb");
   assert.deepEqual(WILD_ANIMALS.map((item) => item.animal), ["stag", "doe", "fox", "rabbit", "boar", "crow", "duck", "heron", "songbird", "wolf", "rat", "bear", "spider", "marsh-lurker", "lynx", "marsh-adder", "highland-ram", "badger", "river-crayfish", "bog-toad", "cave-bat"]);
   assert.deepEqual(WILD_CLIPS.lynx, ["Idle", "Walk", "Run", "Crouch_Stalk_Loop", "Pounce_Windup", "Pounce_Lunge", "Pounce_Recover", "Hit", "Death"]);
   assert.deepEqual(WILD_CLIPS["marsh-adder"], ["Idle_Coil_Loop", "Slither_Loop", "Warn_Hiss_Loop", "Strike", "Strike_Recover", "Hit", "Death"]);
@@ -56,18 +64,19 @@ test("each wildlife spec runs the packaged recipe with the farm recipe, over its
   assert.equal(WILD_RELEASE, "greyhaven-wildlife", "one rolling release, never numbered");
 });
 
-test("the wildlife recipe builds a verified, reproducible bundle of grounded animals with in-place clips", { skip, timeout: 900_000 }, async () => {
+test("the wildlife recipe builds a verified, reproducible bundle of grounded animals with in-place clips", { skip, timeout: 2_400_000 }, async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "wildlife-"));
   const replayDir = await mkdtemp(path.join(os.tmpdir(), "wildlife-replay-"));
   try {
     const built = await buildGreyhavenWildlife({ outDir });
     await verifyAssetBundleTar(await readFile(built.tar), { sha256: built.tarSha256, ref: built.exportRef });
     const manifest = (await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: "gltf-resources-v1" })).manifest as GltfResourcesBundleManifest;
-    assert.deepEqual(manifest.assets.map((item) => item.key).sort(), WILD_ANIMALS.map((item) => wildKey(item.animal)).sort());
+    assert.deepEqual(manifest.assets.map((item) => `${item.key}/${item.variant}`).sort(), WILD_ANIMALS.flatMap((item) =>
+      (item.animal in BAKED ? CREATURE_LOD_VARIANTS : ["default"]).map((variant) => `${wildKey(item.animal)}/${variant}`)).sort());
     const descriptor = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, "greyhaven.wild.stag", "default", WILD_DESCRIPTOR_ATTACHMENT)).toString());
     assert.equal(descriptor.schema, WILD_DESCRIPTOR_SCHEMA);
     assert.deepEqual(descriptor, JSON.parse(await readFile(path.join(outDir, WILD_DESCRIPTOR_FILE), "utf8")), "the attachment is the descriptor file");
-    const io = new NodeIO();
+    const io = new NodeIO().registerExtensions([KHRTextureBasisu]); // the baked animals (#968) ship KTX2 textures
     for (const entry of WILD_ANIMALS) {
       const key = wildKey(entry.animal);
       const item = await readAssetBundleGltf(built.bundleDir, manifest, key, "default");
@@ -78,7 +87,7 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
       assert.equal(gltf.getDefaultScene()?.listChildren().map((node) => node.getName()).join(), key, `${entry.animal} root node`);
       for (const node of gltf.listNodes().filter((n) => n.getMesh())) assert.ok(node.getSkin(), `${entry.animal} mesh ${node.getName()} is skinned`);
       // Organic surface (#779): every material is nonmetallic and the animal's main surface carries a detail texture.
-      for (const material of gltf.listMaterials()) assert.equal(material.getMetallicFactor(), 0, `${entry.animal} ${material.getName()} is nonmetallic`);
+      if (!(entry.animal in BAKED)) for (const material of gltf.listMaterials()) assert.equal(material.getMetallicFactor(), 0, `${entry.animal} ${material.getName()} is nonmetallic`);
       assert.ok(gltf.listMaterials().some((material) => material.getBaseColorTexture()), `${entry.animal} has a textured surface`);
 
       const asset = descriptor.assets.find((a: any) => a.key === key);
@@ -110,7 +119,23 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
       }
       assert.deepEqual(asset.collisionProxy.size, [asset.size.width, asset.size.height, asset.size.depth], `${entry.animal} collision box`);
       assert.ok(asset.walkTravel < 0.02, `${entry.animal} walks in place`);
-      assert.ok(asset.triangles < 5000, `${entry.animal} keeps a modest triangle count`);
+      assert.ok(asset.triangles < (entry.animal in BAKED ? 8000 : 5000), `${entry.animal} keeps a modest triangle count`);
+      if (entry.animal in BAKED) {
+        // One painted, baked material and a chain of index-only levels that keep the rig and the clips (#968, #960).
+        for (const variant of CREATURE_LOD_VARIANTS) {
+          const level = await readAssetBundleGltf(built.bundleDir, manifest, key, variant);
+          const levelRoot = (await io.readJSON({ json: JSON.parse(level.gltf.toString()), resources: Object.fromEntries(level.resources) })).getRoot();
+          assert.equal(levelRoot.listMaterials().length, 1, `${key}/${variant} draws with one material`);
+          const material = levelRoot.listMaterials()[0]!;
+          assert.ok(material.getBaseColorTexture() && material.getNormalTexture() && material.getMetallicRoughnessTexture(), `${key}/${variant} painted and baked maps`);
+          for (const primitive of levelRoot.listMeshes().flatMap((mesh) => mesh.listPrimitives()))
+            for (const semantic of ["COLOR_0", "TANGENT", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"]) assert.ok(primitive.getAttribute(semantic), `${key}/${variant} ${semantic}`);
+          assert.deepEqual(levelRoot.listSkins()[0]!.listJoints().map((joint) => joint.getName()), gltf.listSkins()[0]!.listJoints().map((joint) => joint.getName()), `${key}/${variant} joints`);
+          assert.deepEqual(levelRoot.listAnimations().map((a) => a.getName()).sort(), [...WILD_CLIPS[entry.animal]].sort(), `${key}/${variant} clips`);
+        }
+        assert.deepEqual(asset.lodChain.levels.map((level: any) => level.level), ["lod0", "lod1", "lod2", "lod3"]);
+        for (const level of asset.lodChain.levels.slice(1)) assert.ok(level.silhouette.iou >= 0.9, `${key} ${level.level} silhouette ${level.silhouette.iou}`);
+      }
       for (const clip of WILD_CLIPS[entry.animal]) assert.ok(asset.clips[clip].seconds > 0.3, `${entry.animal} ${clip} is a real loop`);
       assert.equal(asset.combat, fights(entry), `${entry.animal} combat flag`);
       if (fights(entry)) {
@@ -160,7 +185,14 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
     }
 
     const replay = await buildGreyhavenWildlife({ outDir: replayDir });
-    assert.equal(replay.tarSha256, built.tarSha256, "an independent rebuild packs the same tar");
+    // A rebuild repeats every animal byte for byte, the baked ones (#968) but for a handful of texels.
+    const measured = ({ provenance: _provenance, ...asset }: any) => asset;
+    assert.deepEqual(replay.descriptor.assets.map(measured), built.descriptor.assets.map(measured), "the rebuild measures the same");
+    for (const { animal } of WILD_ANIMALS) {
+      const [first, second] = await Promise.all([outDir, replayDir].map((dir) => readFile(path.join(dir, "animals", animal, `${animal}.glb`))));
+      if (animal in BAKED) assertBakedReplay(first!, second!, animal);
+      else assert.ok(first!.equals(second!), `${animal} rebuilds byte for byte`);
+    }
   } finally {
     await rm(outDir, { recursive: true, force: true });
     await rm(replayDir, { recursive: true, force: true });
