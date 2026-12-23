@@ -149,7 +149,7 @@ def cut_of(design):
     """What of a design decides how its clothes fall: the body and the garments' cut, not their looks."""
     with open(design) as file:
         full = json.load(file)
-    pieces = [{key: value for key, value in g.items() if key not in ("look", "colour", "fabric")} for g in garment_patterns.outfit(full["garments"])
+    pieces = [{key: value for key, value in g.items() if key not in ("look", "colour", "fabric", "top")} for g in garment_patterns.outfit(full["garments"])
               if g["cut"] != "belt"]
     return json.dumps({"macro": full["macro"], "targets": full.get("targets"), "garments": pieces}, sort_keys=True)
 

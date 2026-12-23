@@ -81,7 +81,7 @@ def place(piece, points, middle, top, hem, columns, rows):
         attribute.data.foreach_set("value", values.astype(np.float32))
 
 
-def clear(rig, skirt, body, nodes, margin=.004):
+def clear(rig, skirt, body, nodes, margin=.01):
     """The nodes moved so that the finished mesh, as the joints now carry it, leaves the ``body``. Joints are coarser than
     the simulated sheet, so a knee can come through between two chains. Returns them and the deepest vertex found."""
     _, columns, rows, _ = spec(rig)

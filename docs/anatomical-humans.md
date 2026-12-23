@@ -84,7 +84,7 @@ Nobody in a recording holds anything, so the hands are fitted afterwards. [handh
 
 Another prop needs a line in `HOLDS`.
 
-**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 32° and a skirt joint by 50°), food misses the mouth by more than 6 mm, fewer than four fingers are on a prop, skin lies more than 1.5 mm inside it, a hand stays more than 20 mm short of its place, a loop does not close or more than 5 % of a skirt lies inside the legs.
+**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 32° and a skirt joint by 50°), food misses the mouth by more than 6 mm, fewer than four fingers are on a prop, skin lies more than 1.5 mm inside it, a hand stays more than 20 mm short of its place, a loop does not close or more than 3 % of a skirt lies inside the legs.
 
 ## The cloth
 
@@ -124,7 +124,7 @@ bun scripts/build-villagers.ts --out <directory> --cloth nedo    # simulates aga
 ## Limits
 
 - `build-anatomical-humans.ts` leaves a person at 36,000 to 45,000 triangles; only the release is fitted and has levels.
-- The joints are coarser than the simulated sheet. While someone sits, up to 5 % of a skirt's vertices are more than 5 mm inside the clothed leg (`clothInsideShare`; the build fails above that). A design avoids showing it by ending the hose or trousers under a long skirt (`top`); the rest is `under.legs`.
+- The joints are coarser than the simulated sheet. While someone sits, up to 3 % of a skirt's vertices are more than 5 mm inside the clothed leg (`clothInsideShare`; the build fails above that). A design avoids showing it by ending the hose or trousers under a long skirt (`top`); the rest is `under.legs`.
 - A look cannot make a garment longer or wider than its pattern, and a skirt cut short still swings as the long one does.
 - A draped garment is fitted over the plain body, so loose draped trousers can come through a tunic. Only the farmhand, who wears no tunic, has them.
 - With `--cloth none` the garments keep their roomy, unfallen cut.

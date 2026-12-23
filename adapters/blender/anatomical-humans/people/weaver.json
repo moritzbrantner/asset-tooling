@@ -12,7 +12,7 @@
     { "type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo", "texture": 1024, "tint": [0.3, 0.2, 0.13] }
   ],
   "garments": [
-    { "name": "hose", "cut": "trousers", "fabric": "wool", "colour": [0.13, 0.12, 0.11], "ease": 0.006, "cuff": 0, "top": 0.34 },
+    { "name": "hose", "cut": "trousers", "fabric": "wool", "colour": [0.13, 0.12, 0.11], "ease": 0.006, "cuff": 0, "top": 0.24 },
     { "garment": "gown", "look": "ochre" },
     { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.05, 0.028, 0.018], "ease": 0.007, "width": 0.03 }
   ]

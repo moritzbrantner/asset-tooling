@@ -22,7 +22,7 @@ import hand_grips
 import skirt_motion
 
 FPS = lm.FPS
-CLEARINGS = 3  # times the finished skirt is checked against the legs and moved out of them
+CLEARINGS = 6  # times the finished skirt is checked against the legs and moved out of them
 FISTS = ("middle", "ring")
 
 

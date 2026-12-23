@@ -168,8 +168,8 @@ class Hands:
         middle = place @ Vector(point)
         return Matrix.Translation(middle) @ turn.to_matrix().to_4x4() @ Matrix.Translation(-middle) @ place
 
-    def some(self, poses):
-        return range(0, len(poses), max(1, len(poses) // 8))
+    def some(self, poses, count=8):
+        return range(0, len(poses), max(1, len(poses) // count))
 
     def place(self, poses, side, wrists, turns, fingers=None, avoid=(), weights=None):
         """Brings the hand joint to ``wrists`` with the hand turned by ``turns`` from rest. ``avoid`` are rods, ``(a, b, radius)``,
@@ -218,7 +218,7 @@ class Hands:
                     ways += [Quaternion(Vector((0, 0, 1)), math.radians(yaw)) @ Quaternion(Vector((1, 0, 0)), math.radians(pitch))
                              for yaw in range(-75, 76, 25) for pitch in (-30, 0, 30)]
                 brought = [[self.about(places[i], anchor, way) if free else places[i] for i in range(len(poses))] for way in ways]
-                frames = [[self.seen(poses[i], some[i] @ Matrix.Translation(slide[i]) @ frame) for i in self.some(poses)] for some in brought]
+                frames = [[self.seen(poses[i], some[i] @ Matrix.Translation(slide[i]) @ frame) for i in self.some(poses, 20 if free else 8)] for some in brought]
                 # Handed over without the export's turn: the frames' own axes are only passed through.
                 way = self.ask({"round": {"side": SIDES[side], "grip": {"at": list(own.to_translation()), "turn": plain(rested @ UP_TURN.inverted())}, "ways": frames}})["turned"]
                 places = brought[way["brought"]]
