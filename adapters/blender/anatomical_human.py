@@ -115,6 +115,7 @@ def shape(piece, offset, thickness):
             v.co = co
     for _ in range(6):
         bmesh.ops.smooth_vert(mesh, verts=[v for v in mesh.verts if not v.is_boundary], factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    draped_garments.in_order(mesh)
     bmesh.ops.subdivide_edges(mesh, edges=mesh.edges[:], cuts=1, use_grid_fill=True, smooth=.6)
     mesh.normal_update()
     normals = {v: v.normal.copy() for v in mesh.verts}
