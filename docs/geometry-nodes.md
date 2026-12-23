@@ -563,22 +563,56 @@ It meets every limit on the test's seeds but one: the roofs of houses with two f
 
 - **Levels** counts the branching: 0 is a bare trunk, 1 adds branches, 2 twigs. **Base**, **Density**, **Branch Length** and **Angle** place the branches, **Twig Density** and **Twig Length** every level after them. A level has at most 20,000 limbs.
 - Every limb is a row of rings whose direction wanders a little at each ring (**Bend**) and turns upwards (**Upward Pull**), so it bends along itself. **Forks** and **Breaks** say how often a branch splits or is broken off.
-- **Mesh** is the wood, with the limbs joined into one surface. The point attributes `radius` (metres) and `level` (0 for the trunk) travel in the GLB.
+- **Mesh** is the wood, with the limbs joined into one surface. It has one material slot, **Bark**, with a plain brown, and the UV map `UVMap`. The point attribute `level` (0 for the trunk) travels in the GLB.
 - **Joints** says how far a limb grows out of the one it sits on. Above 0, Tree makes the joints the way Modular Tree does, whose mesher (MIT) is ported here: it leaves out the parent's faces under the limb, makes the limb's first ring of that hole's rim, and smooths the whole tree in four passes, each drawing a point towards the middle of its neighbours. 1 smooths in full, less smooths less. Every ring starts wider by what the smoothing takes, so a limb ends as thick as it is set. A hole is about **Detail** tall, which on a trunk with closer rings is two or three of them, and a limb has as many sides as its hole's rim has points: with 16 **Sides** on the trunk, branches get 8 to 12 and twigs 6 to 8. A whole tree has about as many triangles as with plain tubes.
-- Some limbs stay plain tubes that start inside their parent: forks, a limb at its parent's first ring, one whose hole would overlap an earlier limb's, and limbs on wood thinner than 2 mm. A level with more than eight limbs to the height of one hole gets no joints at all. At **Joints** 0 every limb is such a tube and shares no vertices with another, and the mesh is byte for byte what the group made before it had joints.
+- Some limbs stay plain tubes that start inside their parent: forks, a limb at its parent's first ring, one whose hole would overlap an earlier limb's, and limbs on wood thinner than 2 mm. A level with more than eight limbs to the height of one hole gets no joints at all. At **Joints** 0 every limb is such a tube and shares no vertices with another. Its points and faces are those the group made before it had joints. The file is not the same byte for byte, since the wood has UVs and a material now.
 - **Foliage** is a point cloud along the last level's limbs, **Foliage Density** points per metre. `surface_normal` is where a leaf points, 50° off the limb, `direction` where the limb goes and `radius` the limb's. Connect it to **Instance on Points** with Align to Normal and a leaf whose +Z is its tip.
 
 ![Modular Tree above, Tree below](../review/tree/oracle-top-group-bottom.jpg)
 
-There are no materials, UVs, leaves or levels of detail.
+There are no leaves or levels of detail.
 
 ![Plain tubes left, joined limbs in the middle, Modular Tree right](../review/tree/joints-plain-joined-oracle.jpg)
 
 ![The faces of a joint: the hole's rim on the trunk, the ring on the bark, and the branch](../review/tree/joint-wire.jpg)
 
+### Bark
+
+The bark's UVs are laid out the way Modular Tree's mesher lays its own (MIT, the same port as the joints):
+
+- **U** goes once round a limb, from 0 to 1. Where it starts again the vertices are doubled, along one line of each limb.
+- **V** runs along the limb and grows by the distance over the girth, so a texture that repeats is as long on the bark as it is wide, on a twig as on the trunk. A limb's V goes on from its parent's where it starts, so no two limbs show the same piece of a texture.
+- A joined limb has a patch of its parent's bark between the rim of its hole and its ring on the bark. The rim keeps the parent's UVs, so no seam runs round the hole. The seam is the ring on the bark, where the limb's own bark starts.
+- The flat end of a tube is a disc as wide in the texture as the limb is thick. Modular Tree leaves its tubes open there.
+
+Three things differ from Modular Tree's layout. The girth is that of a ring with corners, in the middle between two rings, and has no millimetre added: on plain tubes every face is then exactly as long in the texture as it is wide. The patch's circle is where the limb stands in its hole and as wide as the limb, not in the hole's middle at 0.6 of its smaller side, and each of its points lies towards its point of the rim, so that no face turns over. And the texture is not mirrored, which Modular Tree's is as the MTree source turns its faces outwards.
+
+![Modular Tree left, Tree right: a checker of eight squares round a limb](../review/tree/bark-checker-oracle-left-group-right.jpg)
+
+![Modular Tree left, Tree right, with furrows that run along the limbs](../review/tree/bark-furrows-oracle-left-group-right.jpg)
+
+The textures are in the renders only: the group's material is a plain colour.
+
+Measured on four seeds of each size, per triangle, by how many times as far a step in V reaches as the same step in U:
+
+| Bark stretched by more than | a tenth | a quarter | twice |
+| --- | --- | --- | --- |
+| Modular Tree, 8 m | 77 to 78 % | 30 to 35 % | 11 to 13 % |
+| Tree, joined, 8 m | 39 to 42 % | 26 to 27 % | 7 % |
+| Tree, plain tubes, 8 m | 14 to 18 % | 4 to 5 % | 0.2 to 0.4 % |
+| Modular Tree, 12 m | 77 to 78 % | 26 to 30 % | 11 to 13 % |
+| Tree, joined, 12 m | 34 to 39 % | 21 to 23 % | 4 % |
+| Tree, plain tubes, 12 m | 13 to 17 % | 6 to 7 % | 0.2 to 0.3 % |
+
+On plain tubes what is left is where a limb narrows fast: U goes once round it however thin it gets, so the two triangles of a face that narrows cannot both be square. Joined, the smoothing moves the points round every joint after the UVs are laid, as it does in Modular Tree, and stretches the collar of each limb and the faces beside its hole. No triangle of Tree's is turned over in the texture or without area in it. Modular Tree's patch has one triangle without area and about three turned over at every joint: 108 and 324 of 8,754 on the first 8 m tree.
+
 The oracle ([oracle parity](oracle-parity.md)) is the pinned [Modular Tree](#world-mesh-sources) as the **MTree** source runs it, without leaves. The group's laws were measured on its output. Its joints are a port of Modular Tree's own, with one change: the limb's ring on the bark is always round, where Modular Tree's is two heaps of points when the hole is long and narrow. MTree grows whole steps of a third of a metre, one short of the length asked for: its Spread of 3 m gives branches of 2.67 m, which is Tree's Branch Length. Its trunk is a 48th longer than its Height.
 
-`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/tree.test.ts` grows 12 trees of each at 8 m and 12 more at 12 m, on other seeds than the group was shaped with. [`tree-skeleton.ts`](../test/blender/oracles/tree-skeleton.ts) recovers trunk, branches and twigs from the triangles alone, the same way for MTree's one merged surface and for separate tubes. It compares height, crown, limbs and lengths by level, radii along the limbs, angles, bending, spacing, bark area by height and triangles per metre. Tree is compared with its limbs joined, which is what it makes when nothing is set. The joints have a test of their own: trunk and branches are one closed surface with no face folded to nothing, the smoothing takes out creases that stitching alone leaves, the trunk stays as thick as a plain one within 4 %, and the triangles within a tenth. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2), and so for how much the seeds vary. Where every oracle tree is the same, the limit is what slicing them at another distance changes. A bare pole, right angles, no taper, half the branches and straight limbs miss. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/tree.test.ts` grows 12 trees of each at 8 m and 12 more at 12 m, on other seeds than the group was shaped with. [`tree-skeleton.ts`](../test/blender/oracles/tree-skeleton.ts) recovers trunk, branches and twigs from the triangles alone, the same way for MTree's one merged surface and for separate tubes. It compares height, crown, limbs and lengths by level, radii along the limbs, angles, bending, spacing, bark area by height and triangles per metre. Tree is compared with its limbs joined, which is what it makes when nothing is set. The joints have a test of their own: trunk and branches are one closed surface with no face folded to nothing, the smoothing takes out creases that stitching alone leaves, the trunk stays as thick as a plain one within 4 %, and the triangles within a tenth. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2), and so for how much the seeds vary. Where every oracle tree is the same, the limit is what slicing them at another distance changes. A bare pole, right angles, no taper, half the branches and straight limbs miss.
+
+The bark has two tests. [`tree-bark.ts`](../test/blender/oracles/tree-bark.ts) reads points, triangles and UVs, the same way for both tools: Tree's from its GLB, Modular Tree's from [`tree_bark_oracle.py`](../test/blender/oracles/tree_bark_oracle.py). The MTree source leaves the UVs out of its mesh, and released kits are built from it, so it is not changed for a test: the helper grows the same trees through the source's own code and writes them with the UVs Modular Tree's mesher gave them. The test checks that they are the source's trees. One test, on six trees joined and as plain tubes: every vertex has a UV, no triangle is turned over or without area in the texture, the mesh has the one slot Bark, and the seams are where they should be. A seam is an edge whose two faces disagree about a corner's UV by more than a whole number of U. Plain tubes have one round each flat end and nowhere else, and one edge between every two rings where U starts again. A joined limb has lost the end inside its parent and has a seam round its foot instead. The other, on four seeds of each size against MTree's: every tree of ours has less of its bark stretched by more than a tenth, a quarter and twice than the oracle's best tree, as plain tubes at least 80 % of the bark is within a tenth of square and 92 % within a quarter, joined 55 % and 68 %, and Modular Tree has its seams round the feet of its limbs too. A texture twice as long, a mirrored one, one laid on a single point and one whose U does not close round the limb miss.
+
+Without `bun scripts/fetch-world-sources.ts` the three oracle tests are skipped, which is not a pass.
 
 **Known gaps** ([#1259](https://github.com/moritzbrantner/asset-tooling/issues/1259)). 24 of the 68 numbers are over their limits, listed below. The group was shaped as plain tubes, and compared that way (Joints 0, last run on 2026-12-23, no longer part of the test) 15 are over: at both sizes the trunk's radius (2 to 3 mm off on average, and every oracle tree has the same), the branches' radius and their angle (0.5° and 1.7°), at 8 m also crown spread, twigs per tree, branch length and twig angle, at 12 m the twigs' radius, and four of the numbers for how much seeds vary.
 

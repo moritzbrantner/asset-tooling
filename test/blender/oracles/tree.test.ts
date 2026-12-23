@@ -6,11 +6,14 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { NodeIO } from "@gltf-transform/core";
 import { listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, withWarmGeometryNodes, type GeometryNodesRequest, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
 import { worldInputs, worldSources } from "../../../src/world-sources.ts";
 import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
 import { measureTree, readTree, skeleton, type Skeleton, type TreeMesh } from "./tree-skeleton.ts";
+import { oracleBark, readBark, stretched, type Bark, type OracleBark } from "./tree-bark.ts";
 
 const skip = !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set";
 const oracleMissing = skip || await worldInputs("MTree", {}, (await worldSources()).runtime).then(() => false as const, (error: Error) => error.message);
@@ -244,6 +247,105 @@ test("joined limbs are one closed surface that the smoothing rounds, as thick as
   }
 }));
 
+const share = (values: number[]) => `${values.map((v) => (v * 100).toFixed(1)).join(", ")} %`;
+
+test("the bark has one material, UVs on every vertex that no face turns over, and seams only round a joined limb's foot and a tube's ends", { skip, timeout: TIMEOUT }, warm(async () => {
+  const cases: Values[] = [
+    { Seed: 101 }, { Seed: 4, Levels: 3, "Twig Density": 1, "Twig Length": 0.5 }, { Seed: 9, Sides: 8, Density: 6, "Twig Density": 5, Forks: 1 },
+    { Seed: 8, Bend: 1, Breaks: 0.5, Detail: 0.15 }, { Seed: 7, Levels: 0 }, { Seed: 12, Levels: 1, Forks: 0, Breaks: 0 },
+  ];
+  let counted = 0;
+  for (const values of cases) {
+    const made = async (Joints: number) => {
+      const { Mesh } = await run("Tree", { ...values, Joints }), sidecar = parseGeometrySidecar(JSON.parse(await readFile(Mesh!.sidecar.path, "utf8"))).mesh!;
+      return { sidecar, bark: await readBark(Mesh!.glb.path), limbs: skeleton(await readTree(Mesh!.glb.path), STEP, LEAST), glb: Mesh!.glb.path };
+    };
+    const name = JSON.stringify(values), [joined, plain] = [await made(1), await made(0)];
+    for (const [kind, { sidecar, bark }] of [["joined", joined], ["plain", plain]] as const) {
+      assert.deepEqual([sidecar.materials, sidecar.uvMaps], [["Bark"], ["UVMap"]], `${name}, ${kind}`);
+      assert.ok(bark.vertices > 100 && bark.texels.length > 100, `${name}, ${kind}: ${bark.vertices} vertices`);
+      assert.deepEqual({ withoutUv: bark.withoutUv, mirrored: bark.mirrored, flipped: bark.flipped, folded: bark.folded, loose: bark.seams.loose }, { withoutUv: 0, mirrored: false, flipped: 0, folded: 0, loose: 0 }, `${name}, ${kind}`);
+    }
+    // As plain tubes every limb is a part, with a seam round each of its two flat ends and none elsewhere. U jumps
+    // back by one along one line of each tube: at one edge between every two of its rings. That is counted where the
+    // skeleton has read every tube's rings, which it has not on the tree with 2,000 limbs.
+    const tubes = plain.limbs.parts;
+    assert.deepEqual([plain.bark.seams.feet, plain.bark.seams.ends], [0, 2 * tubes], `${name}: plain tubes' seams`);
+    if (plain.limbs.rings.length === tubes && plain.limbs.rings.every((rings) => rings.length > 1)) {
+      counted += 1;
+      assert.equal(plain.bark.wraps.edges, plain.limbs.rings.reduce((sum, rings) => sum + rings.length - 1, 0), `${name}: one line along each tube where U starts again`);
+    }
+    // A limb that is joined is no part of its own any more. It has lost the end inside its parent, and has a seam round
+    // its foot on the bark instead, which is where Modular Tree has one.
+    const feet = tubes - joined.limbs.parts;
+    assert.deepEqual([joined.bark.seams.feet, joined.bark.seams.ends], [feet, 2 * tubes - feet], `${name}: joined limbs' seams`);
+    if (values.Levels !== 0) assert.ok(feet > 5, `${name}: ${feet} joined limbs`);
+  }
+  assert.ok(counted >= 4, `the lines where U starts again were counted on ${counted} of ${cases.length} trees`);
+  // The colour is the MTree source's bark.
+  const materials = (await new NodeIO().readBinary(new Uint8Array(await readFile((await run("Tree", { Seed: 101 })).Mesh!.glb.path)))).getRoot().listMaterials();
+  assert.deepEqual(materials.map((made) => [made.getName(), made.getBaseColorFactor().map((v) => Math.round(v * 1000) / 1000)]), [["Bark", [0.135, 0.071, 0.036, 1]]]);
+}));
+
+/** How much of each tree's bark is stretched by more than a tenth, a quarter and twice. */
+const STRETCHES = [1.1, 1.25, 2];
+const stretches = (barks: Bark[]) => STRETCHES.map((times) => barks.map((bark) => stretched(bark, times).share));
+/**
+ * Modular Tree's trees of a size with the UVs its mesher gives their bark. The MTree source leaves the UVs out of its
+ * mesh, and it is a source of released kits, so it is not changed for a test: tree_bark_oracle.py grows the same trees
+ * through the source's own code and writes them.
+ */
+async function oracleBarks(size: Size, seeds: number[]) {
+  const file = path.join(await work(), `oracle-bark-${size.Height}.json`), root = path.resolve(import.meta.dirname, "../../..");
+  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "tree_bark_oracle.py"), "--", root, file, ...[size.Height, size.Spread, size.Density, ...seeds].map(String)], { maxBuffer: 1 << 26 });
+  return JSON.parse(await readFile(file, "utf8")) as OracleBark[];
+}
+
+test("a texture is as long on the bark as it is wide, more nearly than on Modular Tree's own", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+  // Four seeds of each size, with the settings of the comparison above.
+  const worst: number[][] = [];
+  for (const size of SIZES) {
+    const seeds = size.seeds.slice(0, 4), like = same(size);
+    const barks = async (values: Values) => { const made: Bark[] = []; for (const Seed of seeds) made.push(await readBark((await run("Tree", { ...values, Seed })).Mesh!.glb.path)); return made; };
+    const grown = await oracleBarks(size, seeds), theirs = grown.map(oracleBark), joined = await barks(like), plain = await barks({ ...like, Joints: 0 });
+    const [oracle, mine, tubes] = [theirs, joined, plain].map(stretches) as [number[][], number[][], number[][]];
+    worst.push(oracle.map((shares) => Math.max(...shares)));
+    console.log([`${size.name}: bark stretched by more than ${STRETCHES.join(", ")} times`, ...STRETCHES.flatMap((_, i) => [`  Modular Tree ${share(oracle[i]!)}`, `  Tree joined  ${share(mine[i]!)}`, `  Tree plain   ${share(tubes[i]!)}`])].join("\n"));
+    STRETCHES.forEach((times, i) => {
+      // The limit is the oracle's best tree: every tree of ours has less of its bark stretched than that.
+      const limit = Math.min(...oracle[i]!);
+      for (const [kind, shares] of [["joined", mine[i]!], ["plain", tubes[i]!]] as const) assert.ok(Math.max(...shares) < limit, `${size.name}, ${kind}: ${share(shares)} of the bark stretched by more than ${times}, Modular Tree ${share(oracle[i]!)}`);
+    });
+    // In numbers of its own: as plain tubes 80 % of the bark is within a tenth of square and 92 % within a quarter. What
+    // is left is where a limb narrows fast, since U goes once round it however thin it gets. Joined, the smoothing moves
+    // the points round every joint after the UVs are laid, as Modular Tree's does: 55 % and 68 %.
+    for (const [kind, shares, limits] of [["plain", tubes, [0.2, 0.08, 0.01]], ["joined", mine, [0.45, 0.32, 0.1]]] as const) shares.forEach((trees, i) => assert.ok(Math.max(...trees) < limits[i]!, `${size.name}, ${kind}: ${share(trees)} stretched by more than ${STRETCHES[i]}, at most ${limits[i]! * 100} %`));
+    // Modular Tree has a seam round the foot of each limb but the trunk, as the joined tree has in the test above, and
+    // none round an end, since its tubes are open there. Its joints can be counted without its skeleton: the patch
+    // of each has one triangle without area in the texture, where its mesher gives the circle's last point the UV of
+    // the first. The skeleton, read from one merged surface with limbs from 2 cm on, finds up to a tenth fewer limbs.
+    // Some of the seams are no closed rings, where a patch's faces are turned over.
+    for (const [index, bark] of theirs.entries()) {
+      const name = `${size.name}, seed ${seeds[index]}`, source = (await run("MTree", { Height: size.Height, Spread: size.Spread, Density: size.Density, Leaves: 0, Seed: seeds[index]! })).Mesh!, tree = await readTree(source.glb.path);
+      // The tree whose UVs were read is the tree the MTree source makes: as many points and faces, and as tall.
+      const tall = (heights: number[]) => Math.max(...heights) - Math.min(...heights), mesh = grown[index]!;
+      assert.deepEqual([mesh.points.length, mesh.faces.length], [source.summary.mesh!.points, source.summary.mesh!.faces], `${name}: the MTree source's tree`);
+      assert.ok(Math.abs(tall(mesh.points.map((p) => p[2])) - tall(tree.points.map((p) => p[1]))) < 1e-4, `${name}: as tall as the MTree source's tree`);
+      const limbs = skeleton(tree, STEP, 0.02).limbs.length - 1, rings = bark.seams.feet + bark.seams.loose;
+      assert.ok(bark.seams.ends === 0 && Math.abs(rings - bark.folded) <= 1 && rings > limbs * 0.95 && rings < limbs * 1.15, `${name}: Modular Tree has ${rings} seams for ${bark.folded} joints and ${limbs} limbs, and ${bark.seams.ends} round an end`);
+    }
+  }
+  // Wrong UVs are seen. A texture twice as long along the limb is stretched on more of the bark than Modular Tree's.
+  const size = SIZES[0]!, glb = (await run("Tree", { ...same(size), Seed: size.seeds[0]! })).Mesh!.glb.path, right = await readBark(glb);
+  const long = stretches([await readBark(glb, "Bark", ([u, v]) => [u, v * 2])]).map(([v]) => v!);
+  assert.ok(long[0]! > worst[0]![0]! && long[1]! > worst[0]![1]!, `twice as long: ${share(long)}, Modular Tree at worst ${share(worst[0]!)}`);
+  // Mirrored, it reads backwards. Laid on one point, it has no area. Stretched round the limbs by a third, U does not
+  // come back to a whole number: the line where it starts again is a seam all along every limb, and no ring.
+  assert.equal((await readBark(glb, "Bark", ([u, v]) => [1 - u, v])).mirrored, true);
+  assert.equal((await readBark(glb, "Bark", () => [0.5, 0.5])).folded, right.texels.length);
+  const open = await readBark(glb, "Bark", ([u, v]) => [u * 1.37, v]);
+  assert.ok(right.wraps.edges > 100 && open.wraps.edges === 0 && open.seams.loose > 20 && open.seams.metres > right.seams.metres + right.wraps.metres * 0.9, `${open.seams.loose} seams that are no rings, ${open.seams.metres} m of seam, ${right.seams.metres} m before and ${right.wraps.metres} m where U starts again`);
+}));
 
 test("the same seed gives the same bytes, another seed another tree", { skip, timeout: TIMEOUT }, warm(async () => {
   const first = await run("Tree", { Seed: 7 }), again = await run("Tree", { Seed: 7 }, true), other = await run("Tree", { Seed: 8 });
