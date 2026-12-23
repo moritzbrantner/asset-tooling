@@ -66,17 +66,66 @@ test("rasterization diagnoses every unsupported SVG feature instead of flattenin
   assert.deepEqual(diagnoseSvgForRasterization(generated), { width: 64, height: 64, diagnostics: [] });
   const { diagnostics } = diagnoseSvgForRasterization(Buffer.from(
     '<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10" class="x">'
-      + '<defs><linearGradient id="g"/></defs><text x="1">Hi</text><rect width="4" height="4" fill="url(#g)" style="opacity:1"/>'
+      + '<defs><pattern id="g"/></defs><text x="1">Hi</text><rect width="4" height="4" fill="url(#g)" style="opacity:1"/>'
       + '<image href="a.png"/><g filter="blur"/></svg>',
   ));
   for (const expected of [
-    /DOCTYPE/, /attribute 'class'/, /unitless positive integer width/, /<defs> is not supported/, /<linearGradient>/,
-    /<text> is not supported/, /text content 'Hi'/, /fill='url\(#g\)'/, /<rect> attribute 'style'/, /<image> is not supported/,
+    /DOCTYPE/, /attribute 'class'/, /unitless positive integer width/, /<pattern> is not supported/,
+    /<text> is not supported/, /text content 'Hi'/, /fill='url\(#g\)' names no gradient/, /<rect> attribute 'style'/, /<image> is not supported/,
     /<g> attribute 'filter'/,
   ]) {
     assert.ok(diagnostics.some((line) => expected.test(line)), `missing ${expected}: ${diagnostics.join(" | ")}`);
   }
   assert.match(diagnoseSvgForRasterization(Buffer.from("<svg")).diagnostics.join(), /root <svg>/);
+});
+
+test("linear and radial gradients in <defs> rasterize, on fills and strokes", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "asset-tooling-vector-raster-"));
+  const text = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16" viewBox="0 0 32 16"><defs>'
+    + '<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff0000"/><stop offset="100%" stop-color="#0000ff"/></linearGradient>'
+    + '<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="24" cy="8" r="8"><stop offset="0" stop-color="#fff"/><stop offset=".9" stop-color="#208040" stop-opacity="0.5"/></radialGradient>'
+    + '</defs><rect width="16" height="16" fill="url(#fade)"/><circle cx="24" cy="8" r="6" fill="none" stroke="url(#glow)" stroke-width="4"/></svg>';
+  const source = await storeSvg(root, text);
+  assert.deepEqual(diagnoseSvgForRasterization(Buffer.from(text)).diagnostics, []);
+  const { outputs } = await executeVectorRasterizeOperation(root, { inputs: { source }, parameters: { width: 32, height: 16, padding: 0 } });
+  const { width, pixels } = parseRgba8Image(await resolveAssetObject(root, createAssetRef(outputs.output)));
+  const at = (x: number, y: number) => Array.from(pixels.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
+  const [left, middle, right] = [at(0, 8), at(8, 8), at(15, 8)];
+  assert.ok(left[0]! > 240 && left[2]! < 15, `left ${left}`);
+  assert.ok(Math.abs(middle[0]! - middle[2]!) < 20, `middle ${middle}`);
+  assert.ok(right[2]! > 240 && right[0]! < 15, `right ${right}`);
+  assert.deepEqual(at(24, 8), [0, 0, 0, 0], "the ring's hole stays empty");
+  // The stroke fades outwards from white towards half-opaque green.
+  const inner = at(19, 8), outer = at(16, 8);
+  assert.ok(inner[3]! > outer[3]! && inner[0]! > outer[0]!, `ring ${inner} then ${outer}`);
+});
+
+test("malformed gradients are diagnosed, and layers may not share a gradient id", async () => {
+  const stops = '<stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/>';
+  const diagnose = (inner: string) =>
+    diagnoseSvgForRasterization(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">${inner}</svg>`)).diagnostics.join(" | ");
+  const cases: [string, RegExp][] = [
+    [`<linearGradient id="a">${stops}</linearGradient>`, /directly inside <defs>/],
+    [`<defs><linearGradient>${stops}</linearGradient></defs>`, /needs an id/],
+    ['<defs><linearGradient id="a"><stop offset="0" stop-color="#fff"/></linearGradient></defs>', /at least two <stop>/],
+    [`<defs><linearGradient id="b" href="#a">${stops}</linearGradient></defs>`, /attribute 'href'/],
+    [`<defs><radialGradient id="a" x1="0">${stops}</radialGradient></defs>`, /<radialGradient> attribute 'x1'/],
+    [`<defs><linearGradient id="a" spreadMethod="mirror">${stops}</linearGradient></defs>`, /spreadMethod='mirror'/],
+    ['<defs><linearGradient id="a"><stop offset="2" stop-color="#fff"/><stop offset="1" stop-color="red"/></linearGradient></defs>', /offset='2'.*stop-color='red'/],
+    ["<stop/>", /<stop> must be directly inside a gradient/],
+    ['<defs><rect width="1" height="1"/></defs>', /<rect> is not supported inside <defs>/],
+    ['<rect id="a" fill="url(#a)"/>', /names no gradient/],
+    ['<rect fill="red"/>', /fill='red' is not a hex color/],
+    [`<defs><linearGradient id="a">${stops}</linearGradient></defs><rect id="a"/>`, /id 'a' is used more than once/],
+  ];
+  for (const [inner, expected] of cases) assert.match(diagnose(inner), expected, inner);
+
+  const root = await mkdtemp(path.join(os.tmpdir(), "asset-tooling-vector-compose-"));
+  const layer = (id: string) => storeSvg(root, '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">'
+    + `<defs><linearGradient id="${id}">${stops}</linearGradient></defs><rect width="4" height="4" fill="url(#${id})"/></svg>`);
+  const [first, second] = [await layer("a"), await layer("b")];
+  await executeVectorComposeOperation(root, { inputs: { layers: [first, second] } });
+  await assert.rejects(() => executeVectorComposeOperation(root, { inputs: { layers: [first, first] } }), /gradient id 'a' is used more than once/);
 });
 
 test("rasterized SVG keeps transparent edges, straight alpha and transparent padding", async () => {

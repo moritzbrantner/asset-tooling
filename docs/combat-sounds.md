@@ -25,7 +25,7 @@ A rebuild packs the same tar bytes.
 
 ## Processing
 
-Every clip is mono, 44.1 kHz, 16-bit PCM WAV in the [canonical layout](audio.md#canonical-audio-v1). The recipe in [`src/combat-sounds.ts`](../src/combat-sounds.ts) runs these steps:
+Every clip is mono, 44.1 kHz, 16-bit PCM WAV in the [canonical layout](audio.md#canonical-audio-v1). [`src/combat-sounds.ts`](../src/combat-sounds.ts) is a [sound bundle](sound-bundles.md) recipe with the default rules, so the shared builder runs these steps:
 
 1. **Decode.** `audio.decode@1` uses FFmpeg (bit-exact flags) to produce 44.1 kHz mono. Stereo is downmixed and 48 kHz is resampled.
 2. **Layer.** Two-part clips are combined with `audio.mix@1`, using an explicit frame offset and a rational gain per layer: for example, a heavy punch plus a body fall 160 ms later.
@@ -103,10 +103,9 @@ Unprefixed impact files are from Kenney's Impact Sounds.
 
 ## Tests
 
-`bun test test/hydrated/combat-sounds.test.ts` covers three things:
+`bun test test/hydrated/combat-sounds.test.ts` covers two things:
 
 - The recipe matches the #297 cue list and its variant counts, and every source is CC0, pinned, tagged and stored in LFS.
-- The pure trim, fade and gain arithmetic.
 - With hydrated members and FFmpeg, a real build. That build checks a byte-identical rebuild and the tar and bundle verification. For every WAV it checks format, peak, onset and maximum length. It also checks the descriptor against its schema, and that the SoundManifest resolves every clip to a bundle file.
 
-The hosted `canonical-storage` job runs the build test with `ASSET_TOOLING_REQUIRE_HYDRATED_STORAGE=1`.
+The pure trim, fade and gain arithmetic is covered by `test/sound-bundle.test.ts`. The hosted `canonical-storage` job runs the build test with `ASSET_TOOLING_REQUIRE_HYDRATED_STORAGE=1`.

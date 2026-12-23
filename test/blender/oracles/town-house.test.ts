@@ -8,7 +8,7 @@ import path from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { runGeometryNodeGroup, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
 import { worldInputs, worldSources } from "../../../src/world-sources.ts";
-import { parityProblems, type ParityMetric } from "../../oracle-parity.ts";
+import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
 import { measureHouse, only, quantiles, readHouse, type House, type Measured } from "./town-house-measure.ts";
 
 const skip = !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set";
@@ -109,6 +109,9 @@ const pairs = SIZES.map((size) => once(() => Promise.all(size.seeds.map(async (S
   return { oracle, mine };
 }))));
 
+/** Over the limit since the roof has tiles, with how far, rounded up to three digits. */
+const GAPS: KnownGap[] = [{ name: "2 floors up roof most variety", value: 0.0125, issue: "#1288" }];
+
 test("Town House is within French Houses' own spread, over four sizes", { skip: oracleMissing, timeout: TIMEOUT }, async () => {
   const metrics: ParityMetric[] = [];
   for (const [index, size] of SIZES.entries()) {
@@ -116,7 +119,7 @@ test("Town House is within French Houses' own spread, over four sizes", { skip: 
     metrics.push(...against(houses.map(({ mine }) => measureHouse(mine)), houses.map(({ oracle }) => oracle), size));
   }
   report("Town House", metrics);
-  assert.deepEqual(parityProblems(metrics), []);
+  assert.deepEqual(parityProblems(metrics, GAPS), []);
 });
 
 /** The house with every height moved: `at` maps a height to another. */
@@ -188,14 +191,24 @@ test("every part has its material slot, and settings do what they name", { skip,
   const base = { Seed: 11, Width: 10, Depth: 5, Floors: 3, "Ground Height": 3.2, "Floor Height": 2.7, "Roof Variation": 0, Lean: 0, Jetty: 0.3 };
   const made = (values: Record<string, GeometryNodeValue> = {}) => townHouse({ ...base, ...values });
   const [plain, single, dense, bare, tall] = await Promise.all([made(), made({ Floors: 1 }), made({ "Window Spacing": 1.4 }), made({ Windows: 0, "Gable Windows": 0 }), made({ "Roof Height": 5 })]);
-  assert.deepEqual([...new Set(plain.slots)].sort(), ["Door", "Frame", "Glass", "Ground Wall", "Roof", "Trim", "Wall"]);
+  const SHELL = ["Door", "Frame", "Glass", "Ground Wall", "Roof", "Trim", "Wall"], slots = (house: House) => [...new Set(house.slots)].sort();
+  assert.deepEqual(slots(plain), [...SHELL, "Chimney", "Dormer Roof", "Flowers", "Leaves", "Planter", "Stone"].sort());
+  // Each of the five kinds of detail has a setting that takes it away, and more of it is more triangles of its slot.
+  const count = (house: House, slot: string) => house.slots.filter((made) => made === slot).length;
+  const shell = await made({ "Tile Course": 0, Dormers: 0, Chimneys: 0, Stones: 0, "Flower Boxes": 0 });
+  assert.deepEqual(slots(shell), SHELL);
+  for (const [values, slot] of [[{ "Tile Course": 0.2 }, "Roof"], [{ Dormers: 6 }, "Dormer Roof"], [{ Chimneys: 3 }, "Chimney"], [{ Stones: 3 }, "Stone"], [{ "Flower Boxes": 1 }, "Planter"]] as const) {
+    const more = await made(values);
+    assert.ok(count(more, slot) > count(plain, slot) && count(plain, slot) > count(shell, slot), `${slot}: ${count(more, slot)} triangles for ${JSON.stringify(values)}, ${count(plain, slot)} as given, ${count(shell, slot)} without`);
+  }
   const close = (value: number, wanted: number, what: string, within = 0.03) => assert.ok(Math.abs(value - wanted) < within, `${what}: ${value} m, not ${wanted} m`);
   const span = (house: House, slot: string, axis: number) => { const at = house.faces.flatMap((face, i) => (house.slots[i] === slot ? face.map((p) => house.points[p]![axis]!) : [])); return at.reduce((m, v) => Math.max(m, v), -Infinity) - at.reduce((m, v) => Math.min(m, v), Infinity); };
   close(span(plain, "Ground Wall", 0), 10, "Width");
   close(span(plain, "Ground Wall", 2), 5, "Depth");
   close(span(plain, "Ground Wall", 1), 3.2, "Ground Height");
   close(span(plain, "Wall", 0), 10.6, "Width with the jetty");
-  const top = (house: House) => house.points.reduce((m, p) => Math.max(m, p[1]!), 0), bottom = plain.points.reduce((m, p) => Math.min(m, p[1]!), Infinity);
+  // The chimneys stand higher: the roof's own top is its ridge.
+  const top = (house: House) => house.faces.flatMap((face, i) => (house.slots[i] === "Roof" ? face.map((p) => house.points[p]![1]!) : [])).reduce((m, v) => Math.max(m, v), 0), bottom = plain.points.reduce((m, p) => Math.min(m, p[1]!), Infinity);
   close(bottom, 0, "the ground");
   close(top(plain), 3.2 + 2 * 2.7 + 3.6, "Roof Height");
   close(top(tall), 3.2 + 2 * 2.7 + 5, "a taller roof");

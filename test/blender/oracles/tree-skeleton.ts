@@ -1,4 +1,4 @@
-// The skeleton of a tree mesh, recovered from its triangles alone, for test/blender/recipes/tree.test.ts. It reads one
+// The skeleton of a tree mesh, recovered from its triangles alone, for test/blender/oracles/tree.test.ts. It reads one
 // merged surface and a set of closed tubes the same way and knows nothing of how the mesh was made.
 //
 // Every connected part is sliced where the walking distance over its surface from its foot passes each multiple of

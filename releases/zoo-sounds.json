@@ -1,0 +1,4 @@
+{
+  "script": "scripts/build-zoo-sounds.ts",
+  "lfs": true
+}

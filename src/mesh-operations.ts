@@ -1,8 +1,8 @@
 // Mesh operations as steps beside the Geometry Nodes groups (Decision 5.1.i1123, docs/geometry-nodes.md#mesh-operations):
 // Geometry Nodes make the geometry, these operations reduce it and bake its surface, and both pass the same GLB and
 // sidecar. They are listed by listGeometryOperations and run by runGeometryNodeGroup, so a caller chains
-// group -> simplify -> bake without knowing which is which. adapters/blender/mesh_operations.py runs them on the
-// high-to-low module's own `simplify` and `bake_level` (docs/high-to-low.md#the-module). A surface a GLB cannot hold is
+// group -> simplify -> bake without knowing which is which. adapters/blender/mesh_operations.py runs each from its own module
+// in mesh_operations/, on the high-to-low module's `simplify` and `bake_level` (docs/high-to-low.md#the-module). A surface a GLB cannot hold is
 // rebuilt inside its operation from what the mesh does carry and catalogued scans, declared by digest.
 import { readFile } from "node:fs/promises";
 import { canonicalJson } from "./canonical.js";
@@ -12,10 +12,13 @@ import { checkLodChain, LOD_LEVEL_SHARES, LOD_SILHOUETTE, LOD_TIERS, lodChain, s
 
 export const MESH_OPERATIONS_FAMILY = "mesh_operations";
 export const MESH_OPERATIONS_SCRIPT_PATH = "adapters/blender/mesh_operations.py";
-/** The Blender modules an operation loads, by the input name mesh_operations.py reads them under. */
+/** The Blender modules an operation loads beside its own, by the input name it reads them under. The last four are parts
+ * that several operations share. */
 const MODULES = {
   highToLow: "adapters/blender/high_to_low.py", lodBake: "adapters/blender/lod_bake.py", outcrop: "adapters/blender/cliff_outcrop.py",
   natureLod: "adapters/blender/nature_lod.py", silhouette: "adapters/blender/lod_silhouette.py", stoneGrade: "adapters/blender/stone_grade.py",
+  looseParts: "adapters/blender/mesh_operations/shared/loose_parts.py", mapBake: "adapters/blender/mesh_operations/shared/map_bake.py",
+  packedImages: "adapters/blender/mesh_operations/shared/packed_images.py", atlasMeshes: "adapters/blender/mesh_operations/shared/atlas_meshes.py",
 } as const;
 type Module = keyof typeof MODULES;
 /** Catalogued CC0 scans of cliff_outcrop.py's `sculpt_material`, by the input name it reads them under. */
@@ -48,10 +51,16 @@ const LEVELS = ["Level 1", "Level 2", "Level 3"] as const;
 /** Pack Atlas's meshes. A group interface has no lists; the largest rock kits so far have eight to eleven pieces. */
 const ATLAS_MESHES = Array.from({ length: 12 }, (_, index) => `Mesh ${index + 1}`);
 
-/** `optional` names the geometry inputs a run may leave unconnected; every other one is needed. */
-const definitions: Array<{ name: string; description: string; inputs: GeometryNodeSocket[]; outputs: GeometryNodeSocket[]; modules: Module[]; scans?: Record<string, string>; optional?: string[] }> = [
+/** `operation` is the Python module with its code. `optional` names the geometry inputs a run may leave unconnected; every
+ * other one is needed. */
+export type MeshOperationDefinition = {
+  name: string; description: string; operation: string; inputs: GeometryNodeSocket[]; outputs: GeometryNodeSocket[];
+  modules: Module[]; scans?: Record<string, string>; optional?: string[];
+};
+export const MESH_OPERATIONS: readonly MeshOperationDefinition[] = [
   {
     name: "Simplify Mesh",
+    operation: "adapters/blender/mesh_operations/simplify_mesh.py",
     description: "Collapse a mesh to a triangle budget, keeping its outline, materials and attributes. Fails when the budget cannot be met.",
     inputs: [
       mesh("Mesh", "The detailed mesh to reduce."),
@@ -59,10 +68,11 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       integer("Part Triangles", 0, 0, 1000, "Triangles each loose part but the largest keeps, such as the stones round a rock's foot. 0 collapses all parts alike."),
     ],
     outputs: [mesh("Mesh", "The reduced mesh, smooth-shaded.")],
-    modules: ["highToLow"],
+    modules: ["highToLow", "looseParts"],
   },
   {
     name: "Bake Maps",
+    operation: "adapters/blender/mesh_operations/bake_maps.py",
     description: "Bake a detailed mesh onto its reduced one: an object-space normal map, base colour and occlusion, roughness and metallic on fresh UVs. The result has one material.",
     inputs: [
       mesh("Detailed", "The mesh whose surface is kept as maps."),
@@ -70,10 +80,11 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       ...bakeSettings(4, 4, true),
     ],
     outputs: [mesh("Mesh", "The reduced mesh with its baked maps.")],
-    modules: ["lodBake"],
+    modules: ["lodBake", "mapBake", "packedImages"],
   },
   {
     name: "Bake Rock Surface",
+    operation: "adapters/blender/mesh_operations/bake_rock_surface.py",
     description: "Paint a rock from its Mask colour and CC0 scans, and bake it onto the reduced mesh: rock, with gravel (red), grass (green) and moss (blue) blended in and cavities darkened (alpha). Maps as Bake Maps writes them.",
     inputs: [
       mesh("Detailed", "The sculpted rock in metres, with a point colour named Mask."),
@@ -84,10 +95,11 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       toggle("Tangent Space", false, "Write the normal map in tangent space, for renderers and kits that take no object-space map."),
     ],
     outputs: [mesh("Mesh", "The reduced rock with its baked maps.")],
-    modules: ["lodBake", "outcrop"], scans: ROCK_SURFACE_SCANS,
+    modules: ["lodBake", "outcrop", "mapBake", "packedImages"], scans: ROCK_SURFACE_SCANS,
   },
   {
     name: "Levels of Detail",
+    operation: "adapters/blender/mesh_operations/levels_of_detail.py",
     description: "Make three coarser levels of a game mesh for greater distances. They keep its UVs, so all four share one set of baked maps.",
     inputs: [
       mesh("Mesh", "The finished game mesh, baked or not."),
@@ -95,10 +107,11 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       integer("Part Triangles", 4, 0, 1000, "The fewest triangles each loose part but the largest keeps, which takes the rest. 4 keep a stone solid. 0 collapses all parts alike."),
     ],
     outputs: LEVELS.map((name, index) => mesh(name, `The mesh for ${["the middle distance", "far away", "the horizon"][index]}.`)),
-    modules: ["natureLod"],
+    modules: ["natureLod", "looseParts"],
   },
   {
     name: CHECK_LEVELS,
+    operation: "adapters/blender/mesh_operations/check_levels.py",
     description: "Hold a mesh and its three levels against the kit policy: triangle shares, and outlines measured where each level takes over. Fails naming the level that breaks it.",
     inputs: [
       mesh("Mesh", "The game mesh."),
@@ -111,6 +124,7 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
   },
   {
     name: "Collision Mesh",
+    operation: "adapters/blender/mesh_operations/collision_mesh.py",
     description: "A closed low mesh round a rock for gameplay. Its loose stones and soft foot stay out, so a character walks onto them.",
     inputs: [
       mesh("Mesh", "The sculpted rock, before Simplify Mesh."),
@@ -119,10 +133,11 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       decimal("Bury", 0.4, 0.05, 3, "Metres the hull reaches below the ground."),
     ],
     outputs: [mesh("Mesh", "The hull, wound outward.")],
-    modules: ["outcrop"],
+    modules: ["outcrop", "looseParts"],
   },
   {
     name: "Pack Atlas",
+    operation: "adapters/blender/mesh_operations/pack_atlas.py",
     description: "Put the baked maps of several meshes side by side on one atlas, so that all of them draw with one material. The meshes keep their shape; their UVs move onto their part of the atlas. Meshes with the same maps, such as levels of detail, share one part.",
     inputs: [
       ...ATLAS_MESHES.map((name, index) => mesh(name, index ? "Another baked mesh, or nothing." : "A baked mesh: base colour, normal and metallic-roughness map.")),
@@ -130,14 +145,15 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
       integer("Margin", 2, 0, 64, "Pixels every mesh's UVs must stay clear of its maps' edges, so that neighbours don't bleed into it. The operation checks this; Bake Rock Surface's Border makes the room."),
     ],
     outputs: ATLAS_MESHES.map((name) => mesh(name, `${name} on the atlas, empty when nothing is connected.`)),
-    modules: [], optional: ATLAS_MESHES.slice(1),
+    modules: ["atlasMeshes", "packedImages"], optional: ATLAS_MESHES.slice(1),
   },
   {
     name: "Grade Stone",
+    operation: "adapters/blender/mesh_operations/grade_stone.py",
     description: "Put Greyhaven's stone grade on the base colour maps of baked meshes, as the rock kits grade their atlas: colour speckle softened, colour drawn towards one warm grey, lightness kept. Meshes with the same map, such as those on one atlas, keep sharing it. Use it after Pack Atlas.",
     inputs: ATLAS_MESHES.map((name, index) => mesh(name, index ? "Another baked mesh, or nothing." : "A baked mesh with a base colour map.")),
     outputs: ATLAS_MESHES.map((name) => mesh(name, `${name} with its colour graded, empty when nothing is connected.`)),
-    modules: ["stoneGrade"], optional: ATLAS_MESHES.slice(1),
+    modules: ["stoneGrade", "atlasMeshes"], optional: ATLAS_MESHES.slice(1),
   },
 ];
 
@@ -174,10 +190,7 @@ export async function levelsCheck(values: Record<string, unknown>, glbs: Record<
 }
 
 type File = { path: string; bytes: Uint8Array; sha256: string };
-async function file(relative: string): Promise<File> {
-  const bytes = new Uint8Array(await readFile(new URL(`../${relative}`, import.meta.url)));
-  return { path: relative.slice(relative.lastIndexOf("/") + 1), bytes, sha256: sha256Bytes(bytes) };
-}
+const packaged = async (relative: string) => new Uint8Array(await readFile(new URL(`../${relative}`, import.meta.url)));
 const catalogFile = async (name: string) => JSON.parse(await readFile(new URL(`../catalog/${name}.json`, import.meta.url), "utf8"));
 /** The SHA-256 the catalog declares for a source. */
 async function cataloguedDigests(): Promise<(id: string) => string> {
@@ -202,25 +215,29 @@ export async function meshOperationScans(scans: Readonly<Record<string, string>>
   })));
 }
 
-/** The operations in the listing's shape, with the files that run each. An operation's digest covers its own interface,
- * the script, the modules it loads and its scans as catalogued, so editing the bake leaves cached simplifications valid
- * and listing needs no scan on disk. */
-export async function meshOperations() {
-  const [digest, script, ...modules] = await Promise.all([cataloguedDigests(), file(MESH_OPERATIONS_SCRIPT_PATH), ...Object.values(MODULES).map(file)]);
-  const sources = Object.fromEntries(Object.keys(MODULES).map((name, index) => [name, modules[index]!])) as Record<Module, File>;
-  const operations = definitions.map(({ name, description, inputs, outputs, modules: names, scans = {}, optional = [] }) => {
-    const used = Object.fromEntries(names.map((module) => [module, sources[module]]));
+/** The operations in the listing's shape, with the files that run each. An operation's digest covers its own interface and
+ * code, the runner, the modules it loads and its scans as catalogued, so adding or editing one operation leaves the cached
+ * results of the others valid (asset-tooling#1280), and listing needs no scan on disk. */
+export async function meshOperations(definitions = MESH_OPERATIONS, read: (relative: string) => Promise<Uint8Array> = packaged) {
+  const file = async (relative: string): Promise<File> => {
+    const bytes = await read(relative);
+    return { path: relative.slice("adapters/blender/".length), bytes, sha256: sha256Bytes(bytes) };
+  };
+  const [digest, script, ...loaded] = await Promise.all([cataloguedDigests(), file(MESH_OPERATIONS_SCRIPT_PATH), ...Object.values(MODULES).map(file)]);
+  const sources = Object.fromEntries(Object.keys(MODULES).map((name, index) => [name, loaded[index]!])) as Record<Module, File>;
+  const operations = await Promise.all(definitions.map(async ({ name, description, operation, inputs, outputs, modules: names, scans = {}, optional = [] }) => {
+    const modules: Record<string, File> = { operation: await file(operation), ...Object.fromEntries(names.map((module) => [module, sources[module]])) };
     const group: GeometryNodeGroup = {
       name, description, inputs, outputs, role: "group", family: MESH_OPERATIONS_FAMILY,
       supported: true, diagnostics: [],
       digest: sha256Bytes(canonicalJson({
         name, inputs: inputs.map((input) => ({ ...input })), outputs: outputs.map((output) => ({ ...output })), script: script.sha256,
-        modules: Object.fromEntries(Object.entries(used).map(([module, source]) => [module, source!.sha256])),
+        modules: Object.fromEntries(Object.entries(modules).map(([module, source]) => [module, source.sha256])),
         ...(name === CHECK_LEVELS ? { policy: { shares: LOD_LEVEL_SHARES, silhouette: LOD_SILHOUETTE, tiers: LOD_TIERS } } : {}),
         ...(Object.keys(scans).length ? { scans: Object.fromEntries(Object.entries(scans).map(([scan, id]) => [scan, digest(id)])) } : {}),
       })),
     };
-    return { group, modules: used, scans, optional };
-  });
+    return { group, modules, scans, optional };
+  }));
   return { script, operations, groups: operations.map(({ group }) => group) };
 }

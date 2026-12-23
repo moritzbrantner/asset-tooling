@@ -1,0 +1,15 @@
+{
+  "schema": "icon-set-v1",
+  "set": "fixture-icons",
+  "provenance": "Original plain shapes drawn for the icon-kit tests; not published.",
+  "canvas": 64,
+  "sizes": [32, 48, 64, 128],
+  "padding": 1,
+  "icons": [
+    { "id": "target", "source": "target.svg" },
+    { "id": "heart", "source": "heart.svg", "accent": "#d8433f" },
+    { "id": "shield", "source": "shield.svg" },
+    { "id": "bolt", "source": "bolt.svg", "accent": "#f2c230" },
+    { "id": "plus", "source": "plus.svg" }
+  ]
+}

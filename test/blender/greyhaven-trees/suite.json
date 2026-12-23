@@ -2,6 +2,7 @@
   "note": "The Greyhaven trees, with 21 pinned MTree individuals, three bare snags, bark and foliage atlases, three geometry levels, impostors and convex trunk proxies.",
   "timeout": 80,
   "ktx": true,
+  "worldSources": "mtree",
   "lfs": [
     "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-png/**",
     "assets/canonical/quaternius.stylized-nature-megakit-standard.bark-normaltree-normal-png/**"

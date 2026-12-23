@@ -3,6 +3,54 @@
   "entries": [
     {
       "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.footstep-concrete-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.footstep-concrete-000-ogg/footstep_concrete_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.footstep-concrete-001-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.footstep-concrete-001-ogg/footstep_concrete_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.footstep-concrete-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.footstep-concrete-002-ogg/footstep_concrete_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.footstep-concrete-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.footstep-concrete-003-ogg/footstep_concrete_003.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.footstep-grass-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.footstep-grass-000-ogg/footstep_grass_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.footstep-grass-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.footstep-grass-002-ogg/footstep_grass_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-bell-heavy-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-bell-heavy-000-ogg/impactBell_heavy_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-bell-heavy-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-bell-heavy-003-ogg/impactBell_heavy_003.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.impact-sounds.impact-metal-heavy-000-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.impact-sounds.impact-metal-heavy-000-ogg/impactMetal_heavy_000.ogg"
@@ -54,6 +102,18 @@
       "sourceId": "kenney.impact-sounds.impact-mining-001-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.impact-sounds.impact-mining-001-ogg/impactMining_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plank-medium-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plank-medium-000-ogg/impactPlank_medium_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plank-medium-004-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plank-medium-004-ogg/impactPlank_medium_004.ogg"
     },
     {
       "schemaVersion": 1,
@@ -147,9 +207,27 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-wood-light-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-wood-light-002-ogg/impactWood_light_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.impact-sounds.impact-wood-medium-000-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.impact-sounds.impact-wood-medium-000-ogg/impactWood_medium_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-wood-medium-001-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-wood-medium-001-ogg/impactWood_medium_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-wood-medium-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-wood-medium-003-ogg/impactWood_medium_003.ogg"
     },
     {
       "schemaVersion": 1,
@@ -171,6 +249,12 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "kenney.interface-sounds.drop-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.interface-sounds.drop-002-ogg/drop_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.interface-sounds.error-008-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.interface-sounds.error-008-ogg/error_008.ogg"
@@ -180,6 +264,24 @@
       "sourceId": "kenney.interface-sounds.glass-001-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.interface-sounds.glass-001-ogg/glass_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.interface-sounds.question-004-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.interface-sounds.question-004-ogg/question_004.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.music-jingles.jingles-pizzi04-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.music-jingles.jingles-pizzi04-ogg/jingles_PIZZI04.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.music-jingles.jingles-pizzi16-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.music-jingles.jingles-pizzi16-ogg/jingles_PIZZI16.ogg"
     },
     {
       "schemaVersion": 1,
@@ -195,9 +297,33 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "kenney.music-jingles.jingles-steel10-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.music-jingles.jingles-steel10-ogg/jingles_STEEL10.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.rpg-audio.creak1-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.rpg-audio.creak1-ogg/creak1.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.rpg-audio.handle-coins2-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.rpg-audio.handle-coins2-ogg/handleCoins2.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.rpg-audio.handle-small-leather-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.rpg-audio.handle-small-leather-ogg/handleSmallLeather.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.rpg-audio.metal-click-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.rpg-audio.metal-click-ogg/metalClick.ogg"
     },
     {
       "schemaVersion": 1,
@@ -216,6 +342,18 @@
       "sourceId": "opengameart.battle-sound-effects.swish-2-wav",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.battle-sound-effects.swish-2-wav/swish_2.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.bird-chirping-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.bird-chirping-wav/birdchirping071414.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.quail-sound-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.quail-sound-ogg/quail_0.ogg"
     },
     {
       "schemaVersion": 1,
