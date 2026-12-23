@@ -1,11 +1,12 @@
 # Sound bundles
 
-A sound bundle is a set of short CC0 clips packed as one rolling release for a game that plays them through [game-audio](https://github.com/moritzbrantner/game-audio). A bundle is a recipe, which is data; one shared builder does the work.
+A sound bundle is a set of CC0 clips, one-shots or loops, packed as one rolling release for a game that plays them through [game-audio](https://github.com/moritzbrantner/game-audio). A bundle is a recipe, which is data; one shared builder does the work.
 
 | Release | Recipe | Consumer |
 | --- | --- | --- |
 | [`combat-sounds`](combat-sounds.md) | [`src/combat-sounds.ts`](../src/combat-sounds.ts) | mmorpg; made for arpg |
 | [`zoo-sounds`](zoo-sounds.md) | [`src/zoo-sounds.ts`](../src/zoo-sounds.ts) | Zoo ([zoo#121](https://github.com/moenarch-games/zoo/issues/121)) |
+| [`zoo-ambience`](zoo-ambience.md) | [`src/zoo-ambience.ts`](../src/zoo-ambience.ts) | made for Zoo: looping beds and music |
 | [`shooter-sounds`](shooter-sounds.md) | [`src/shooter-sounds.ts`](../src/shooter-sounds.ts) | made for Shooter |
 
 The bundle owns the clips, their licences and a suggested mix. The game owns playback, which event plays which cue, voice limits at runtime and spatialisation.
@@ -17,13 +18,13 @@ The bundle owns the clips, their licences and a suggested mix. The game owns pla
 - `release`, `recipeSource` and `descriptorSchema`. The tar, the descriptor and the bundle keys are named after the release.
 - `rules`: the sample rate, the peak target, the onset and tail thresholds, and the fade lengths. `SOUND_RULES` holds the defaults; a bundle overrides what it needs.
 - `origins`: the archives and single files the clips come from. The build fails if the list doesn't match what the clips use.
-- `cues[]`: the cue kind, what it stands for, its game-audio fields (`bus`, `priority`, `maxVoices`, `cooldownMs`, `gainDb`, `pitchJitter`, `spatial`, optional `variants`), its duration range, optional `fades` that override the rules for that cue, and its clips.
+- `cues[]`: the cue kind, what it stands for, its game-audio fields (`bus`, `priority`, `maxVoices`, `cooldownMs`, `gainDb`, `pitchJitter`, `spatial`, optional `variants`), its duration range, optional `fades` that override the rules for that cue, an optional `loop`, and its clips.
 - Optional `attenuation`: the distance fade for spatial cues, written to the SoundManifest.
 - Each clip has one or more `layers`: a catalog source, an optional `regionMs` span of it, an `offsetMs` and a rational `gain`.
 
 ## Processing
 
-[`src/sound-bundle-build.ts`](../src/sound-bundle-build.ts) runs the same steps for every clip:
+[`src/sound-bundle-build.ts`](../src/sound-bundle-build.ts) runs the same steps for every one-shot:
 
 1. **Decode.** `audio.decode@1` uses FFmpeg (bit-exact flags) to produce mono PCM at the rules' rate.
 2. **Layer.** `audio.trim@1` takes a layer's region, if it has one. `audio.mix@1` combines the layers.
@@ -33,13 +34,24 @@ The bundle owns the clips, their licences and a suggested mix. The game owns pla
 
 Every clip peaks at the same level, so the mix is `gainDb` alone. The operations are the deterministic PCM-16 ones from [audio.md](audio.md), and a rebuild packs the same tar bytes.
 
+### Looping cues
+
+A cue with `loop: { fadeMs }` repeats until the game stops it, then fades out over `fadeMs`. Each of its clips names a `loop`: the `regionMs` of its mixed layers to repeat, and a `crossfadeMs`. Steps 3 and 4 are then replaced:
+
+1. **Cut.** The start and end move to the nearest rising zero crossings. A silent first frame counts as one.
+2. **Crossfade.** The audio after the end is faded out over the clip's start, so the last frame runs on into the first as the source does. The layers must be `crossfadeMs` longer than the region.
+
+On the `ambience` bus the two fades overlap, which keeps the level steady between unrelated stretches of a recording. On the `music` bus they are plain, so cut music a whole number of bars apart and keep the crossfade to a few milliseconds.
+
+game-audio repeats the whole clip, so the loop frames are the clip's first frame and its end. They are in the descriptor, and the SoundManifest cue gets `"loop": true` and `fade_ms`. This needs game-audio `b16dc0e` ([game-audio#23](https://github.com/moritzbrantner/game-audio/issues/23)) or later.
+
 ## Output
 
 `bun scripts/build-<release>.ts --out <directory>` needs FFmpeg and the hydrated members (`git lfs pull --include="assets/canonical/kenney.*,assets/canonical/opengameart.*"`). It writes `<release>.tar` and `.sha256`, `export.ref.json`, `lineage.json`, `<release>.descriptor.json`, `sound-manifest.json`, and `review/<clip id>.wav` for listening.
 
 The tar is an [`audio-wav-v1`](asset-bundles.md#audio-wav-profile) package. Besides the clips it holds two JSON entries, both with the variant `default`:
 
-- **`<release>.descriptor`** has every clip's file, hash, duration, loudness, processing and per-layer provenance: catalog source, author, licence, evidence URL, archive pin and member path. New bundles use [`sound-bundle-descriptor-v1`](../schemas/sound-bundle-descriptor-v1.schema.json). `combat-sounds` keeps its older [`combat-sounds-descriptor-v1`](../schemas/combat-sounds-descriptor-v1.schema.json), so its published bytes don't change.
+- **`<release>.descriptor`** has every clip's file, hash, duration, loudness, processing and per-layer provenance: catalog source, author, licence, evidence URL, archive pin and member path. New bundles use [`sound-bundle-descriptor-v2`](../schemas/sound-bundle-descriptor-v2.schema.json), which adds looping cues, their buses and 22.05 kHz; `zoo-sounds` and `shooter-sounds` use [version 1](../schemas/sound-bundle-descriptor-v1.schema.json). `combat-sounds` keeps its older [`combat-sounds-descriptor-v1`](../schemas/combat-sounds-descriptor-v1.schema.json), so its published bytes don't change.
 - **`<release>.sound-manifest`** is JSON that game-audio's `SoundManifest::from_json` accepts as is. Each clip URL is its path in the extracted bundle.
 
 ## Adding a bundle
@@ -49,5 +61,3 @@ The tar is an [`audio-wav-v1`](asset-bundles.md#audio-wav-profile) package. Besi
 3. Add `test/hydrated/<release>.test.ts` using [`test/sound-bundle-checks.ts`](../test/sound-bundle-checks.ts), and `docs/<release>.md` listing every clip with its source.
 4. Mark the release as audio in `review/production-studio/releases.json` and `src/style-conformance-greyhaven.json`.
 5. Listen to the `review/` WAVs. Nothing in the tests says a clip sounds right.
-
-Looping ambience beds and music are not covered: they are [#1292](https://github.com/moritzbrantner/asset-tooling/issues/1292), which waits for ambience and music buses in game-audio ([game-audio#23](https://github.com/moritzbrantner/game-audio/issues/23)).

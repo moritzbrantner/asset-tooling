@@ -5,8 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
 import { COMBAT_SOUNDS } from "../src/combat-sounds.ts";
-import { buildSoundBundle } from "../src/sound-bundle-build.ts";
-import { fadeFrames, msToFrames, normaliseGain, SOUND_RULES as rules, trimWindow } from "../src/sound-bundle.ts";
+import { decodePcmWav } from "../src/audio.js";
+import { executeAudioSynthesizeOperation } from "../src/audio-operations.js";
+import { resolveAssetObject } from "../src/asset-store.js";
+import type { AssetRef } from "../src/operations.js";
+import { bakeLoop, buildSoundBundle } from "../src/sound-bundle-build.ts";
+import { fadeFrames, loopWindow, msToFrames, normaliseGain, SOUND_RULES as rules, trimWindow, zeroCrossing } from "../src/sound-bundle.ts";
 
 const frames = (ms: number) => msToFrames(ms, rules.sampleRate);
 
@@ -37,6 +41,43 @@ test("a bundle's own rules change its fades and peak", () => {
   const soft = { ...rules, fadeInMs: 2, cutFadeOutMs: 80, peakTarget: 16_384 };
   assert.deepEqual(fadeFrames(44_100, true, soft), { fadeInFrames: 88, fadeOutFrames: 3528 });
   assert.equal(normaliseGain(8192, soft).numerator, 20_000);
+});
+
+test("a loop runs on from its last frame into its first as the source does, and holds its level", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "sound-loop-"));
+  try {
+    const source = (await executeAudioSynthesizeOperation(root, {
+      parameters: { waveform: "noise", sampleRate: rules.sampleRate, channels: 1, frameCount: frames(6000), amplitude: 8000, seed: "7" }, inputs: {},
+    })).outputs.output as AssetRef;
+    const samples = async (ref: AssetRef) => decodePcmWav(await resolveAssetObject(root, ref)).samples;
+    const noise = await samples(source);
+    const window = loopWindow(noise, { regionMs: [500, 4500], crossfadeMs: 1000 }, "ambience", rules);
+    const { startFrame, endFrame, crossfade } = window;
+    for (const frame of [startFrame, endFrame]) assert.ok(noise[frame - 1]! < 0 && noise[frame]! >= 0, "cut at a rising zero crossing");
+    const { pcm, processing } = await bakeLoop(root, source, window);
+    assert.deepEqual(processing, { trim: { startFrame, endFrame }, crossfade });
+    const loop = await samples(pcm);
+    assert.equal(loop.length, endFrame - startFrame);
+    assert.equal(loop[loop.length - 1], noise[endFrame - 1]);
+    // The first quarter of the crossfade keeps the audio after the end at full level, under the start fading in.
+    assert.equal(loop[0], noise[endFrame]);
+    assert.deepEqual(loop.slice(crossfade.frames), noise.slice(startFrame + crossfade.frames, endFrame));
+    const rms = (part: Int16Array) => Math.sqrt(part.reduce((sum, sample) => sum + sample * sample, 0) / part.length);
+    for (let from = 0; from < crossfade.frames; from += frames(100)) {
+      assert.ok(Math.abs(20 * Math.log10(rms(loop.slice(from, from + frames(100))) / rms(noise))) < 0.75, `level ${from} frames into the crossfade`);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("music crossfades linearly, a silent start counts as a zero crossing, and a loop needs audio after its end", () => {
+  const samples = Int16Array.from({ length: frames(1000) }, (_, index) => Math.round(8000 * Math.sin((2 * Math.PI * index) / 100)));
+  assert.equal(zeroCrossing(samples, 40), 0);
+  assert.equal(zeroCrossing(samples, 160), 200);
+  assert.deepEqual(loopWindow(samples, { regionMs: [0, 900], crossfadeMs: 10 }, "music", rules), { startFrame: 0, endFrame: 39_700, crossfade: { frames: 441, fadeFrames: 441 } });
+  assert.throws(() => loopWindow(samples, { regionMs: [0, 990], crossfadeMs: 100 }, "ambience", rules), /after its end/);
+  assert.throws(() => loopWindow(samples, { regionMs: [0, 100], crossfadeMs: 90 }, "ambience", rules), /twice as long/);
 });
 
 test("a recipe whose origins don't match its clips' sources fails before anything is decoded", async () => {

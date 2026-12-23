@@ -1,9 +1,9 @@
 // Build and pack a sound bundle from its recipe (src/sound-bundle.ts, docs/sound-bundles.md). Needs FFmpeg
 // (audio.decode@1) and the hydrated Git LFS members under assets/canonical/. Every clip is decoded to mono, layered
-// (audio.mix@1), trimmed (audio.trim@1), faded (audio.fade@1) and normalised (audio.gain@1). The clips, the
-// descriptor and a game-audio SoundManifest are exported as an audio-wav-v1 bundle (asset.bundle@5) and packed to
-// <directory>/<release>.tar (+ .sha256), next to export.ref.json, lineage.json and plainly named review copies under
-// <directory>/review/.
+// (audio.mix@1), trimmed (audio.trim@1), faded (audio.fade@1) or crossfaded into a seamless loop, and normalised
+// (audio.gain@1). The clips, the descriptor and a game-audio SoundManifest are exported as an audio-wav-v1 bundle
+// (asset.bundle@5) and packed to <directory>/<release>.tar (+ .sha256), next to export.ref.json, lineage.json and
+// plainly named review copies under <directory>/review/.
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -19,8 +19,8 @@ import { importAssetCatalogStorageSource } from "./catalog-storage.js";
 import { sha256Bytes } from "./hash.js";
 import type { AssetOperationResult, AssetRef } from "./operations.js";
 import {
-  cueTag, fadeFrames, loudness, msToFrames, normaliseGain, peakOf, recipeSources, trimWindow,
-  type SoundBundleRecipe, type SoundClip, type SoundCue, type SoundLayer,
+  cueTag, fadeFrames, loopWindow, loudness, msToFrames, normaliseGain, peakOf, recipeSources, trimWindow,
+  type SoundBundleRecipe, type SoundClip, type SoundCue, type SoundLayer, type SoundLoopWindow,
 } from "./sound-bundle.ts";
 
 type Json = Record<string, any>;
@@ -36,6 +36,18 @@ const output = (result: AssetOperationResult): AssetRef => {
   return ref;
 };
 const samplesOf = async (root: string, ref: AssetRef) => decodePcmWav(await resolveAssetObject(root, ref)).samples;
+const trim = async (root: string, source: AssetRef, startFrame: number, endFrame: number) =>
+  output(await executeAudioTrimOperation(root, { parameters: { startFrame, endFrame }, inputs: { source } }));
+const fade = async (root: string, source: AssetRef, fadeInFrames: number, fadeOutFrames: number) =>
+  output(await executeAudioFadeOperation(root, { parameters: { fadeInFrames, fadeOutFrames }, inputs: { source } }));
+
+/** A seamless loop: the window's span, with the audio that follows it faded out over its start (loopWindow). */
+export async function bakeLoop(root: string, source: AssetRef, { startFrame, endFrame, crossfade }: SoundLoopWindow) {
+  const body = await fade(root, await trim(root, source, startFrame, endFrame), crossfade.fadeFrames, 0);
+  const lead = await fade(root, await trim(root, source, endFrame, endFrame + crossfade.frames), 0, crossfade.fadeFrames);
+  const pcm = output(await executeAudioMixOperation(root, { parameters: { tracks: [{ startFrame: 0 }, { startFrame: 0 }] }, inputs: { sources: [body, lead] } }));
+  return { pcm, cut: false, processing: { trim: { startFrame, endFrame }, crossfade } as Json };
+}
 
 export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log = () => {} }: { outDir: string; log?: (line: string) => void }) {
   const { release, rules } = recipe;
@@ -75,30 +87,38 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
   async function layerPcm(layer: SoundLayer) {
     const pcm = decoded.get(layer.source.id)!;
     if (!layer.regionMs) return pcm;
-    return output(await executeAudioTrimOperation(root, { parameters: { startFrame: frames(layer.regionMs[0]), endFrame: frames(layer.regionMs[1]) }, inputs: { source: pcm } }));
+    return trim(root, pcm, frames(layer.regionMs[0]), frames(layer.regionMs[1]));
+  }
+
+  /** A one-shot: trimmed to its sound and faded at its edges. */
+  async function shapeOneShot(mixed: AssetRef, cue: SoundCue) {
+    const window = trimWindow(await samplesOf(root, mixed), cue.durationMs[1], rules);
+    const fades = fadeFrames(window.endFrame - window.startFrame, window.cut, { ...rules, ...cue.fades });
+    const pcm = await fade(root, await trim(root, mixed, window.startFrame, window.endFrame), fades.fadeInFrames, fades.fadeOutFrames);
+    return { pcm, cut: window.cut, processing: { trim: { startFrame: window.startFrame, endFrame: window.endFrame }, fade: fades } as Json };
   }
 
   async function buildClip(cue: SoundCue, clip: SoundClip) {
+    if (Boolean(cue.loop) !== Boolean(clip.loop)) throw new Error(`${clip.id}: exactly the clips of a looping cue have a loop`);
     const layers: (SoundLayer & { pcm: AssetRef })[] = [];
     for (const layer of clip.layers) layers.push({ ...layer, pcm: await layerPcm(layer) });
     const mixed = layers.length === 1 && !layers[0]!.offsetMs && !layers[0]!.gain ? layers[0]!.pcm : output(await executeAudioMixOperation(root, {
       parameters: { tracks: layers.map((layer) => ({ startFrame: frames(layer.offsetMs ?? 0), gainNumerator: layer.gain?.[0] ?? 1, gainDenominator: layer.gain?.[1] ?? 1 })) },
       inputs: { sources: layers.map((layer) => layer.pcm) },
     }));
-    const window = trimWindow(await samplesOf(root, mixed), cue.durationMs[1], rules);
-    const trimmed = output(await executeAudioTrimOperation(root, { parameters: { startFrame: window.startFrame, endFrame: window.endFrame }, inputs: { source: mixed } }));
-    const fades = fadeFrames(window.endFrame - window.startFrame, window.cut, { ...rules, ...cue.fades });
-    const faded = output(await executeAudioFadeOperation(root, { parameters: fades, inputs: { source: trimmed } }));
-    const gain = normaliseGain(peakOf(await samplesOf(root, faded)), rules);
-    const final = output(await executeAudioGainOperation(root, { parameters: gain, inputs: { source: faded } }));
+    const shaped = clip.loop ? await bakeLoop(root, mixed, loopWindow(await samplesOf(root, mixed), clip.loop, cue.bus, rules)) : await shapeOneShot(mixed, cue);
+    const gain = normaliseGain(peakOf(await samplesOf(root, shaped.pcm)), rules);
+    const final = output(await executeAudioGainOperation(root, { parameters: gain, inputs: { source: shaped.pcm } }));
     const bytes = await resolveAssetObject(root, final), samples = decodePcmWav(bytes).samples;
     await writeFile(path.join(root, "review", `${clip.id}.wav`), bytes);
     return {
       asset: final,
       entry: {
         id: clip.id, key: `sfx.${clip.id}`, path: `assets/${final.sha256}.wav`, sha256: final.sha256, byteLength: final.byteLength,
-        frameCount: samples.length, durationMs: ms(samples.length), ...loudness(samples), cut: window.cut,
-        processing: { trim: { startFrame: window.startFrame, endFrame: window.endFrame }, fade: fades, gain },
+        frameCount: samples.length, durationMs: ms(samples.length), ...loudness(samples), cut: shaped.cut,
+        // game-audio repeats the whole clip, so the loop points are its first frame and its end.
+        ...(clip.loop ? { loop: { startFrame: 0, endFrame: samples.length } } : {}),
+        processing: { ...shaped.processing, gain },
         layers: clip.layers.map((layer) => ({
           ...provenance(layer.source.id), ...(layer.regionMs ? { regionMs: layer.regionMs } : {}), offsetMs: layer.offsetMs ?? 0, gain: layer.gain ?? [1, 1],
         })),
@@ -119,7 +139,7 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
     cues.push({
       kind: cue.kind, tag: cueTag(cue.kind), event: cue.event, sound: cue.sound, bus: cue.bus, spatial: cue.spatial, priority: cue.priority,
       maxVoices: cue.maxVoices, cooldownMs: cue.cooldownMs, gainDb: cue.gainDb ?? 0, pitchJitter: cue.pitchJitter,
-      ...(cue.variants ? { variants: cue.variants } : {}), durationTargetMs: cue.durationMs, clips,
+      ...(cue.variants ? { variants: cue.variants } : {}), ...(cue.loop ? { loop: cue.loop } : {}), durationTargetMs: cue.durationMs, clips,
     });
   }
 
@@ -143,6 +163,7 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
     cues: cues.map((cue) => ({
       kind: cue.kind, clips: cue.clips.map((clip: Json) => clip.id), ...(cue.variants ? { variants: cue.variants } : {}), bus: cue.bus, priority: cue.priority,
       max_voices: cue.maxVoices, cooldown_ms: cue.cooldownMs, gain_db: cue.gainDb, pitch_jitter: cue.pitchJitter, spatial: cue.spatial,
+      ...(cue.loop ? { loop: true, fade_ms: cue.loop.fadeMs } : {}),
     })),
   };
   const descriptorBytes = Buffer.from(`${canonicalJson(descriptor)}\n`), soundManifestBytes = Buffer.from(`${canonicalJson(soundManifest)}\n`);
@@ -169,7 +190,7 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
   await writeFile(exportRefPath, refEntry.bytes);
   const lineage = {
     recipe: { source: recipe.recipeSource, sha256: sha256Bytes(await readFile(path.join(REPOSITORY_ROOT, recipe.recipeSource))) },
-    provenance: "CC0 catalog members (Kenney, OpenGameArt) decoded with FFmpeg, then layered, trimmed, faded and normalised with the builtin PCM-16 operations",
+    provenance: "CC0 catalog sources decoded with FFmpeg, then layered, trimmed, faded or looped, and normalised with the builtin PCM-16 operations",
     release, tar: { sha256: packed.sha256 as string, byteLength: packed.byteLength as number },
     descriptor: descriptorAsset, soundManifest: soundManifestAsset,
     clips: Object.fromEntries(clipAssets.map(({ key, asset }) => [key, asset])),

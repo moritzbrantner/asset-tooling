@@ -86,4 +86,4 @@ The quail recording is AntumDeluge's cleaned extract of a [Freesound recording](
 
 - **Picked without listening.** The clips were chosen and checked by spectrogram, pitch, loudness and length, not by ear. To swap one, edit `src/zoo-sounds.ts` and listen to the `review/` WAVs.
 - **No species voices.** Zoo plays one `animal.activity` cue for every species, so the clips are park birds that fit any habitat. Species calls would need a cue kind per species in Zoo.
-- **No ambience beds.** Loopable park, crowd and birdsong beds are [#1292](https://github.com/moritzbrantner/asset-tooling/issues/1292).
+- **No ambience beds.** Loopable crowd, birdsong and water beds and the music are in [`zoo-ambience`](zoo-ambience.md).
