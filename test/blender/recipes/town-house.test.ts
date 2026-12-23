@@ -8,7 +8,7 @@ import path from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { runGeometryNodeGroup, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
 import { worldInputs, worldSources } from "../../../src/world-sources.ts";
-import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
+import { parityProblems, type ParityMetric } from "../../oracle-parity.ts";
 import { measureHouse, only, quantiles, readHouse, type House, type Measured } from "./town-house-measure.ts";
 
 const skip = !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set";
@@ -26,14 +26,10 @@ const SIZES = [
 ];
 type Size = (typeof SIZES)[number];
 /** The oracle's look as settings of the group (docs/geometry-nodes.md#town-house). Its size comes from each oracle house. */
-const FRENCH = { "Window Spacing": 1.55, Jetty: 0.17, Lean: 0.08, "Roof Height": 2.26, "Roof Variation": 0.11, Overhang: 0.55, Reveal: 0.06 };
-/** The relief is up to a millimetre further off than it may be. */
-const GAPS: KnownGap[] = [
-  { name: "4 floors up relief off", value: 0.0022, issue: "#1254" },
-  { name: "4 floors up relief least variety", value: 0.0006, issue: "#1254" },
-  { name: "3 floors up relief off", value: 0.002, issue: "#1254" },
-  { name: "3 floors up relief most variety", value: 0.0014, issue: "#1254" },
-];
+const FRENCH = { "Window Spacing": 1.55, Jetty: 0.17, Lean: 0.08, "Roof Height": 2.26, "Roof Variation": 0.11, Overhang: 0.55, Reveal: 0.0735 };
+/** The floor height at which Relief 1 gives the oracle's timbers. They stand as far out on a low floor as on a high one,
+ * ours by a share of the floor height, so every house of ours gets the Relief that takes the difference out. */
+const FRENCH_FLOOR = 1.7;
 
 const once = <T>(make: () => Promise<T>) => { let made: Promise<T> | undefined; return () => (made ??= make()); };
 const work = once(() => mkdtemp(path.join(os.tmpdir(), "town-house-test-")));
@@ -108,7 +104,7 @@ const pairs = SIZES.map((size) => once(() => Promise.all(size.seeds.map(async (S
   const ground = (side: number) => lengths[side]![0]!;
   const mine = await townHouse({
     ...FRENCH, Seed, Width: (ground(0) + ground(2)) / 2, Depth: (ground(1) + ground(3)) / 2, Floors: size.up + 1,
-    "Ground Height": floors[0]!, "Floor Height": (floors.at(-1)! - floors[0]!) / size.up,
+    "Ground Height": floors[0]!, "Floor Height": (floors.at(-1)! - floors[0]!) / size.up, Relief: (FRENCH_FLOOR * size.up) / (floors.at(-1)! - floors[0]!),
   });
   return { oracle, mine };
 }))));
@@ -120,7 +116,7 @@ test("Town House is within French Houses' own spread, over four sizes", { skip: 
     metrics.push(...against(houses.map(({ mine }) => measureHouse(mine)), houses.map(({ oracle }) => oracle), size));
   }
   report("Town House", metrics);
-  assert.deepEqual(parityProblems(metrics, GAPS), []);
+  assert.deepEqual(parityProblems(metrics), []);
 });
 
 /** The house with every height moved: `at` maps a height to another. */
