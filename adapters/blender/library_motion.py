@@ -321,6 +321,69 @@ def steady(poses, passes=2):
     return poses
 
 
+def mix(a, b, w):
+    """Between two poses, joint by joint from the hips."""
+    made = {}
+    for j in JOINTS:
+        up = PARENT[j]
+        if up:
+            made[j] = made[up] @ (a.turns[up].inverted() @ a.turns[j]).slerp(b.turns[up].inverted() @ b.turns[j], w)
+        else:
+            made[j] = a.turns[j].slerp(b.turns[j], w)
+    return Pose(a.rest, made, a.hips.lerp(b.hips, w))
+
+
+def unlike(a, b):
+    """How differently two poses stand, in radians over the joints that show it."""
+    total = 0
+    for j in CHAINS["spine"] + CHAINS["head"] + tuple(f"{k}_{s}" for s in SIDES for k in ARM) + tuple(f"{k}_{s}" for s in SIDES for k in LEG[:2]):
+        angle = a.turns[j].rotation_difference(b.turns[j]).angle
+        total += min(angle, math.tau - angle)
+    return total
+
+
+def cyclic(poses, seconds, fade=9):
+    """The part of a repeated action that repeats best, at least ``seconds`` long, closed into a loop: its last frames
+    run into the ones that led up to its first."""
+    shortest = round(seconds * FPS)
+    best = None
+    for a in range(fade, len(poses) - shortest):
+        for b in range(a + shortest, len(poses)):
+            step = 1 if b + 1 < len(poses) else 0
+            cost = unlike(poses[a], poses[b]) + 2 * unlike(poses[a + step], poses[b + step])
+            if best is None or cost < best[0]:
+                best = cost, a, b
+    if best is None:
+        raise RuntimeError(f"a take of {len(poses) / FPS:.1f} s has no loop of {seconds} s")
+    _, a, b = best
+    out = [Pose(p.rest, dict(p.turns), p.hips.copy()) for p in poses[a:b + 1]]
+    for k in range(fade + 1):
+        out[len(out) - 1 - fade + k] = mix(out[len(out) - 1 - fade + k], poses[a - fade + k], smooth(k / fade))
+    return out
+
+
+def plant(poses):
+    """Holds both feet where they stand on average: a loop's blend would let them creep. The hips come down as far as the
+    longest stretch needs, so no leg is asked for more than its length."""
+    drop, spots = 0, {}
+    for s in SIDES:
+        places = [p.solve()[f"foot_{s}"] for p in poses]
+        spots[s] = sum(places, Vector()) / len(places)
+        for p in poses:
+            hip = p.at[f"thigh_{s}"]
+            leg = ((p.at[f"calf_{s}"] - hip).length + (p.at[f"foot_{s}"] - p.at[f"calf_{s}"]).length) * .997
+            level = (hip - spots[s]).xy.length
+            if level < leg:
+                drop = max(drop, hip.z - spots[s].z - math.sqrt(leg * leg - level * level))
+    for p in poses:
+        p.hips = p.hips - Vector((0, 0, drop))
+        for s in SIDES:
+            for j in (f"foot_{s}", f"ball_{s}"):
+                p.turns[j] = poses[0].turns[j].copy()
+            p.reach(f"thigh_{s}", f"calf_{s}", f"foot_{s}", spots[s])
+    return poses
+
+
 def layer(base, over, chains, start=0.0, hold=None, weight=1.0, ease=8):
     """``over``'s joints of ``chains`` on ``base``, relative to the joint each chain hangs from. ``hold`` freezes one
     phase of ``over``; otherwise it plays once from frame ``start`` and eases in and out over ``ease`` frames.

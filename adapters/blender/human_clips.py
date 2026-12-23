@@ -174,9 +174,115 @@ def stool():
     return parts
 
 
+def straw():
+    return paint("prop.straw", (.42, .28, .1), .9)
+
+
+def linen():
+    return paint("prop.linen", (.55, .48, .37), .95)
+
+
+# Long tools lie along +Z from the leading fist to the head; +Y is the side that faces the ground.
+
+def broom():
+    twigs, rng = [], np.random.RandomState(3)
+    for k in range(26):
+        a, r = math.tau * rng.rand(), .024 * rng.rand() ** .5
+        x, y = r * math.cos(a), r * math.sin(a)
+        end = 1.25 - .05 * rng.rand()
+        twigs.append(tube("twig", [(x * .6, y * .6, .86), (x * 1.5, y * 1.2, 1.02), (x * 4.2, y * 1.9, end)], .0042, straw(), 5))
+    ties = [tube("tie", [(.02 * math.cos(t), .02 * math.sin(t), z) for t in np.linspace(0, math.tau, 13)], .0045, paint("prop.cord", (.16, .1, .05), .9), 6) for z in (.89, .94)]
+    return [tube("shaft", [(0, 0, -.28), (0, 0, .4), (0, 0, .95)], .0125, wood()), *twigs, *ties]
+
+
+def rake():
+    head = 1.36
+    parts = [tube("shaft", [(0, 0, -.28), (0, 0, .5), (0, 0, head)], .013, wood()), box("bar", (-.24, -.014, head - .016), (.24, .014, head + .016), wood())]
+    parts += [tube("tine", [(-.21 + .06 * k, .0, head), (-.21 + .06 * k, .085, head + .006)], .0055, wood(), 6) for k in range(8)]
+    parts += [tube("brace", [(0, 0, head - .28), (s * .13, 0, head)], .007, wood(), 6) for s in (-1, 1)]
+    return parts
+
+
+def axe():
+    z = .5
+    section = [(-.028, .017), (.03, .016), (.075, .011), (.115, .0015)]
+    flare = [.034, .036, .046, .07]
+    verts, faces = [], []
+    for (y, half), tall in zip(section, flare):
+        verts += [(-half, y, z - tall), (half, y, z - tall), (half, y, z + tall * .8), (-half, y, z + tall * .8)]
+    for k in range(3):
+        faces += [(k * 4 + i, k * 4 + (i + 1) % 4, k * 4 + 4 + (i + 1) % 4, k * 4 + 4 + i) for i in range(4)]
+    faces += [(3, 2, 1, 0), (12, 13, 14, 15)]
+    return [tube("haft", [(0, .0, -.27), (0, -.006, 0), (0, .0, .3), (0, 0, z + .045)], .0145, wood()), solid("head", verts, faces, iron(), False)]
+
+
+def block():
+    """A chopping block with a log stood on it; its origin is the ground."""
+    bark, end = paint("prop.bark", (.1, .062, .036), .95), paint("prop.endgrain", (.4, .26, .13), .85)
+    return [lathe("block", [(.25, 0), (.235, .05), (.23, .36), (.225, .38)], bark, 20), lathe("top", [(0, .38), (.225, .38)], end, 20),
+            lathe("log", [(.085, .38), (.08, .5), (.082, .69)], bark, 14), lathe("log.top", [(0, .69), (.082, .69)], end, 14)]
+
+
+def knife():
+    return [tube("handle", [(0, 0, -.055), (0, 0, .045)], .0115, wood()), box("guard", (-.006, -.014, .044), (.006, .016, .052), iron()),
+            solid("blade", [(-.0012, -.012, .05), (.0012, -.012, .05), (0, .018, .05), (-.0012, -.012, .2), (.0012, -.012, .2), (0, .014, .2), (0, -.004, .245)],
+                  [(0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0), (3, 6, 4), (4, 6, 5), (5, 6, 3), (0, 1, 2)], paint("prop.steel", (.5, .5, .52), .3, .95), False)]
+
+
+def table():
+    """A kitchen table with a board and a loaf being cut on it. Its origin is the middle of the loaf's top; it stands on
+    legs long enough for any person and is let into the floor by the difference."""
+    top, parts = -.115, []
+    parts.append(box("board", (-.62, -.36, top - .035), (.5, .3, top), wood()))
+    parts += [box("leg", (x - .035, y - .035, top - 1.1), (x + .035, y + .035, top - .035), wood()) for x in (-.55, .43) for y in (-.29, .23)]
+    parts.append(box("cutting", (-.24, -.13, top), (.2, .13, top + .018), paint("prop.board", (.34, .2, .09), .8)))
+    big = loaf()
+    for o in big:
+        o.data.transform(Matrix.Translation((.02, 0, top + .062)) @ Matrix.Rotation(math.radians(90), 4, "Y") @ Matrix.Diagonal((1.25, 1.45, 1.45, 1)) @ Matrix.Translation((0, 0, .014)))
+    parts += big
+    for k in range(3):
+        o = lathe("slice", [(0, 0), (.05, 0), (.052, .006), (.05, .012), (0, .012)], paint("prop.crumb", (.78, .6, .36), .95), 16)
+        o.data.transform(Matrix.Translation((-.17 - .012 * k, .015 * k - .03, top + .019 + .012 * k)) @ Matrix.Rotation(math.radians(8 * k), 4, "Y"))
+        parts.append(o)
+    return parts
+
+
+def swaddle():
+    """A sleeping baby wrapped in linen, along +Z from the crook of the elbow, its face to +Y."""
+    rings, n, verts, faces = [(-.125, .05), (-.115, .066), (-.06, .08), (.02, .084), (.11, .074), (.19, .055), (.24, .028), (.25, .004)], 20, [], []
+    for k, (z, r) in enumerate(rings):
+        for i in range(n):
+            a = math.tau * i / n
+            wrap = 1 + .035 * math.sin(3 * a + z * 26)
+            verts.append((r * 1.05 * wrap * math.cos(a), r * .9 * wrap * math.sin(a), z))
+    for k in range(len(rings) - 1):
+        faces += [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for i in range(n)]
+    skin, lash, lips = paint("prop.baby", (.62, .36, .27), .6), paint("prop.lash", (.12, .06, .04), .8), paint("prop.lips", (.5, .2, .17), .6)
+    middle = Vector((0, .018, -.175))
+    head = lathe("head", [(0, -.066), (.03, -.06), (.052, -.036), (.06, -.004), (.056, .028), (.04, .052), (.02, .063), (0, .066)], skin, 20)
+    head.data.transform(Matrix.Translation(middle))
+    # A linen cap over the crown and the back of the head.
+    cap = lathe("cap", [(0, -.073), (.034, -.066), (.057, -.041), (.0655, -.008), (.064, .018)], linen(), 20)
+    cap.data.transform(Matrix.Translation(middle + Vector((0, -.004, -.001))) @ Matrix.Rotation(math.radians(38), 4, "X"))
+
+    def on(x, z, out=0):  # A point on the face, which looks along +Y.
+        return middle + Vector((x, math.sqrt(max(.0605 ** 2 - x * x - (z * .92) ** 2, 0)) + out, z))
+    bits = [tube("lid", [on(s * .012, .002), on(s * .021, .0055), on(s * .03, .002)], .0014, lash, 5) for s in (-1, 1)]
+    bits += [tube("mouth", [on(-.008, .034), on(0, .0325, .001), on(.008, .034)], .002, lips, 6)]
+    nose = lathe("nose", [(0, -.007), (.006, -.003), (.007, .002), (0, .007)], skin, 10)
+    nose.data.transform(Matrix.Translation(on(0, .017, .001)))
+    cheeks = []
+    for s in (-1, 1):
+        cheek = lathe("cheek", [(0, -.013), (.01, -.008), (.0135, 0), (.01, .008), (0, .013)], skin, 12)
+        cheek.data.transform(Matrix.Translation(on(s * .027, .022, -.008)))
+        cheeks.append(cheek)
+    return [solid("wrap", verts, faces, linen()), head, cap, nose, *bits, *cheeks]
+
+
 # ``lip``: the point brought to the mouth, in the prop's grip frame. ``lipward`` is the direction it is entered from.
 PROPS = {"tankard": (tankard, (0, .024, .052)), "loaf": (loaf, (0, 0, .054)), "bowl": (bowl, None), "spoon": (spoon, (0, .012, .128)),
-         "torch": (torch, None), "lantern": (lantern, None), "crate": (crate, None)}
+         "torch": (torch, None), "lantern": (lantern, None), "crate": (crate, None), "broom": (broom, None), "rake": (rake, None), "axe": (axe, None),
+         "block": (block, None), "knife": (knife, None), "table": (table, None), "swaddle": (swaddle, None)}
 
 
 def join(name, parts):
@@ -255,13 +361,14 @@ class Studio:
 
     def source(self, spec):
         stance = spec.get("stance", 1.0)
-        key = (spec["clip"], spec.get("start"), spec.get("end"), spec.get("mirror", False), tuple(stance) if isinstance(stance, list) else stance)
+        key = (spec["clip"], spec.get("start"), spec.get("end"), spec.get("mirror", False), tuple(stance) if isinstance(stance, list) else stance, spec.get("loop"))
         if key not in self.cache:
             rest, frames = self.library.sample(*key[:3])
             if key[3]:
                 frames = lm.mirror(rest, frames)
             poses = lm.transfer(self.rest, rest, frames, key[4])
-            self.cache[key] = lm.steady(poses) if rest.names is lm.CMU else poses
+            poses = lm.steady(poses) if rest.names is lm.CMU else poses
+            self.cache[key] = lm.plant(lm.cyclic(poses, key[5])) if key[5] else poses
         return self.cache[key]
 
     def base(self, spec, seconds):
@@ -288,6 +395,13 @@ class Studio:
             if held.get("between"):
                 props.append(self.carry(poses, held))
                 continue
+            if held.get("struck"):
+                props.append(self.struck(poses, {**held, **held["struck"]}, props[-1]))
+                continue
+            special = next((k for k in ("haft", "lay", "cradle") if held.get(k)), None)
+            if special:
+                props.append(getattr(self, special)(poses, {**held, **(held[special] if isinstance(held[special], dict) else {})}))
+                continue
             side, lip = held["hand"], PROPS[held["prop"]][1]
             # A prop sits in the hand the same way for the whole clip, so a game attaches it to the hand joint once.
             middle = poses[len(poses) // 2]
@@ -300,6 +414,9 @@ class Studio:
                 seat = seat @ Matrix.Translation(held["shift"])
             near = nearness(poses, side) if held.get("mouth") else [0] * len(poses)
             for i, pose in enumerate(poses):
+                if held.get("aim"):  # A knife points where it cuts.
+                    way = (hand_matrix(pose, side) @ seat).to_quaternion() @ Vector((0, 0, 1))
+                    turn_hand(pose, side, limited(way.rotation_difference(Vector(held["aim"]).normalized()), 80))
                 if held.get("level"):
                     up = (hand_matrix(pose, side) @ seat).to_quaternion() @ Vector((0, 0, 1))
                     want = Vector((0, 0, 1))
@@ -318,6 +435,109 @@ class Studio:
             if held.get("other"):
                 self.follow(poses, side, seat, held["other"])
         return poses, props, mouth
+
+    def fist(self, pose, side):
+        return grip_frame(pose, side).to_translation()
+
+    def grasp(self, pose, side, centre, along, degrees=120):
+        """Closes ``side``'s fist round a shaft: its centre at ``centre``, the index finger's side towards ``along``."""
+        for _ in range(2):
+            axis = grip_frame(pose, side).to_quaternion() @ Vector((0, 0, 1))
+            turn_hand(pose, side, limited(axis.rotation_difference(along), degrees))
+            wrist = pose.solve()[f"hand_{side}"]
+            pose.reach(f"upperarm_{side}", f"lowerarm_{side}", f"hand_{side}", wrist + centre - self.fist(pose, side))
+
+    def within(self, pose, side, start, along, wanted):
+        """How far along a shaft from ``start`` the hand can take hold: ``wanted``, or as near to it as the arm reaches."""
+        at = pose.solve()
+        shoulder, elbow, wrist = at[f"upperarm_{side}"], at[f"lowerarm_{side}"], at[f"hand_{side}"]
+        arm = ((elbow - shoulder).length + (wrist - elbow).length) * .985 + (self.fist(pose, side) - wrist).length * .45
+        foot = (shoulder - start).dot(along)
+        off = (start + along * foot - shoulder).length
+        if off >= arm:
+            return foot
+        half = math.sqrt(arm * arm - off * off)
+        return min(max(wanted, foot - half), foot + half)
+
+    def haft(self, poses, held):
+        """A long tool in both fists. The actor held nothing, so his fists are only near a shaft: the line comes from the
+        action, and both fists are put on it.
+
+        - ``ground``: the tool reaches ``length`` from the ``lead`` hand, past the other, to the ground (a broom, a rake).
+        - otherwise it carries on the forearms' line, raised by ``lift`` degrees, with the other hand ``apart`` behind.
+
+        ``lead`` is the hand the tool hangs from; its place in that hand is the same all clip long."""
+        lead = held["lead"]
+        other = "l" if lead == "r" else "r"
+        firsts, lines, gaps = [], [], []
+        for pose in poses:
+            a, b = self.fist(pose, lead), self.fist(pose, other)
+            if held.get("ground"):
+                line = Vector(((b - a).x, (b - a).y, 0))
+            else:
+                at = pose.solve()
+                line = sum(((at[f"hand_{s}"] - at[f"lowerarm_{s}"]).normalized() for s in lm.SIDES), Vector()).normalized()
+                line = Quaternion(line.cross(Vector((0, 0, 1))).normalized(), math.radians(held.get("lift", 0))) @ line
+            firsts.append(a)
+            lines.append(line)
+            gaps.append((b - a).length)
+        loop = poses[0].hips == poses[-1].hips
+        for _ in range(3):  # Two fists close together point anywhere; the tool's own weight does not.
+            n = len(lines) - 1 if loop else len(lines)
+            wide = [sum((lines[(i + k) % n if loop else min(max(i + k, 0), n - 1)] for k in range(-3, 4)), Vector()) / 7 for i in range(n)]
+            lines = wide + wide[:1] if loop else wide
+        apart = held.get("apart") or sorted(gaps)[len(gaps) // 2]
+        seat = None
+        middle = poses[int(held.get("edgeAt", .5) * (len(poses) - 1))]
+        # Each fist holds the shaft the way up that suits it over the whole clip; deciding by the frame would flip it.
+        up = {}
+        for side in lm.SIDES:
+            up[side] = 1 if sum((grip_frame(p, side).to_quaternion() @ Vector((0, 0, 1))).dot(line.normalized()) for p, line in zip(poses, lines)) >= 0 else -1
+        for pose, a, line in zip(poses, firsts, lines):
+            if held.get("ground"):
+                level = line.normalized()
+                drop = min(max(a.z - .02, 0), held["length"] * .98)
+                line = level * math.sqrt(held["length"] ** 2 - drop ** 2) - Vector((0, 0, drop))
+            along = line.normalized()
+            if not held.get("ground"):  # Both fists give way alike.
+                a = (a + self.fist(pose, other)) / 2 + along * apart / 2
+            self.grasp(pose, lead, a, along * up[lead])
+            hold = self.fist(pose, lead)
+            self.grasp(pose, other, hold + along * self.within(pose, other, hold, along, apart if held.get("ground") else -apart), along * up[other])
+            if pose is middle:
+                edge = Vector((0, 0, -1))
+                edge = (edge - along * edge.dot(along)).normalized()
+                frame = Matrix((edge.cross(along), edge, along)).transposed().to_4x4()
+                seat = hand_matrix(pose, lead).inverted() @ Matrix.Translation(self.fist(pose, lead)) @ frame
+        return (held["prop"], f"hand_{lead}", seat)
+
+    def struck(self, poses, held, tool):
+        """What a tool hits, standing where its edge comes lowest: ``edge`` is that point on the tool, ``top`` the
+        target's own height. It is let into the floor by the difference between people."""
+        _, joint, seat = tool
+        points = [hand_matrix(p, joint[-1]) @ seat @ Vector(held["edge"]) for p in poses]
+        low = min(points, key=lambda v: v.z)
+        return (held["prop"], None, Matrix.Translation((low.x, low.y, low.z + held.get("bite", .03) - held["top"])))
+
+    def lay(self, poses, held):
+        """Something that stands still, such as a table: ``from`` the middle of a hand's place over the clip, by ``shift``."""
+        places = [self.fist(p, held["from"]) for p in poses]
+        return (held["prop"], None, Matrix.Translation(sum(places, Vector()) / len(places) + Vector(held["shift"])))
+
+    def cradle(self, poses, held):
+        """A bundle along the ``hand``'s forearm, its head in the crook of that elbow; it rocks with the arm."""
+        side = held["hand"]
+        pose = poses[len(poses) // 2]
+        at = pose.solve()
+        elbow, wrist = at[f"lowerarm_{side}"], at[f"hand_{side}"]
+        along = (wrist - elbow).normalized()
+        up = Vector((0, 0, 1))
+        up = (up - along * up.dot(along)).normalized()
+        inward = Vector((at["spine_03"].x, at["spine_03"].y, 0)) - Vector((elbow.x, elbow.y, 0))
+        frame = Matrix((up.cross(along), up, along)).transposed().to_4x4()
+        place = elbow.lerp(wrist, .55) + up * held.get("over", .09) + inward.normalized() * held.get("inward", .02)
+        arm = Matrix.LocRotScale(elbow, pose.turns[f"lowerarm_{side}"], None)
+        return (held["prop"], f"lowerarm_{side}", arm.inverted() @ Matrix.Translation(place) @ frame)
 
     def follow(self, poses, side, seat, spec):
         """The other hand keeps its middle-of-clip hold on the prop in ``side``."""
@@ -446,8 +666,11 @@ def sequence(rig, name, steps, actions, fade=.35):
 
 
 def attach(rig, prop, joint, seat):
-    """Parents a new ``prop`` to ``joint`` at ``seat`` (the prop's matrix in the joint's own frame)."""
+    """Parents a new ``prop`` to ``joint`` at ``seat`` (the prop's matrix in the joint's own frame), or stands it at ``seat``."""
     o = join(prop, PROPS[prop][0]())
+    if not joint:  # It stands in the world.
+        o.matrix_world = seat
+        return o
     bone = rig.data.bones[lm.joint_names(rig)[joint]]
     o.parent, o.parent_type, o.parent_bone = rig, "BONE", bone.name
     # Blender hangs a bone's child from its tail.

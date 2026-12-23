@@ -25,7 +25,7 @@ import human_clips as hc  # noqa: E402
 import library_motion as lm  # noqa: E402
 import nedo_cloth  # noqa: E402
 
-LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "mouthMm": 6.0, "seamDegrees": .1, "skirtJumpDegrees": 50, "clothInsideShare": .05}
+LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "strikeDegrees": 28.0, "mouthMm": 6.0, "fistMm": 12.0, "seamDegrees": .1, "skirtJumpDegrees": 50, "clothInsideShare": .05}
 
 
 def takes_of(clips):
@@ -93,14 +93,14 @@ def measure(studio, name, spec, poses, props, mouth):
     """What a viewer would notice: a planted foot that slides, a joint that jerks, food that misses, a loop that jumps."""
     at = [p.solve() for p in poses]
     out = {"seconds": round((len(poses) - 1) / lm.FPS, 3)}
-    if spec["base"]["clip"] in ("Idle_Loop", "Sitting_Idle_Loop"):
+    if spec["base"]["clip"] not in ("Walk_Loop", "Sitting_Enter", "Sitting_Exit"):
         out["slipMm"] = round(1000 * max((p[f"foot_{s}"] - at[0][f"foot_{s}"]).length for p in at for s in lm.SIDES), 2)
     jump = {False: 0, True: 0}
     for a, b, c in zip(poses, poses[1:], poses[2:]):
         for j in lm.JOINTS:
             finger = "_0" in j and not j.startswith("spine") and j != "neck_01"
             jump[finger] = max(jump[finger], turned(a.turns[j].rotation_difference(b.turns[j]), b.turns[j].rotation_difference(c.turns[j])))
-    out["jumpDegrees"], out["fingerJumpDegrees"] = round(jump[False], 2), round(jump[True], 2)
+    out["strikeDegrees" if spec.get("strike") else "jumpDegrees"], out["fingerJumpDegrees"] = round(jump[False], 2), round(jump[True], 2)
     if name.endswith("_Loop"):
         out["seamDegrees"] = round(max(turned(poses[0].turns[j], poses[-1].turns[j]) for j in lm.JOINTS), 3)
     gaps = []
@@ -111,6 +111,16 @@ def measure(studio, name, spec, poses, props, mouth):
                 if near > .98:
                     head = pose.turns["head"] @ studio.rest.turn["head"].inverted()
                     gaps.append(((hc.hand_matrix(pose, joint[-1]) @ seat @ Vector(lip)) - pose.solve()["head"] - head @ studio.mouth).length)
+    for held, (_, joint, seat) in zip(spec.get("props", []), props):
+        if held.get("haft"):  # Both fists stay on a long tool.
+            off = 0
+            for pose in poses:
+                tool = hc.hand_matrix(pose, joint[-1]) @ seat
+                along = tool.to_quaternion() @ Vector((0, 0, 1))
+                for s in lm.SIDES:
+                    to = studio.fist(pose, s) - tool.to_translation()
+                    off = max(off, (to - along * to.dot(along)).length)
+            out["fistMm"] = round(1000 * off, 1)
     if any(p.get("mouth") for p in spec.get("props", [])):
         out["mouthMm"] = round(1000 * max(gaps), 2) if gaps else None
         out["contactSeconds"] = [round(i / lm.FPS, 3) for i in range(1, len(mouth)) if mouth[i] > .98 >= mouth[i - 1]]
@@ -165,7 +175,7 @@ def export(request):
         actions[name] = [(rig, action)] + [(m.data.shape_keys, m.data.shape_keys.animation_data.action) for m in meshes if m.data.shape_keys]
         record[name], bad = measure(studio, name, spec, poses, props, mouth)
         failures += bad
-        record[name].update(loop=name.endswith("_Loop"), props=[{"prop": p, "joint": j, "matrix": matrix(seat)} for p, j, seat in props])
+        record[name].update(loop=name.endswith("_Loop"), props=[{"prop": p, "joint": j, "matrix": matrix(seat if j else FROM_GLTF.inverted() @ seat)} for p, j, seat in props])
         seat = studio.seat(poses, spec)
         if seat:
             record[name]["seat"] = {"x": round(seat[0], 4), "y": round(seat[1], 4), "top": round(seat[2], 4), "radius": seat[3]}

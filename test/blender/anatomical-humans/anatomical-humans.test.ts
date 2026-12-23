@@ -69,6 +69,41 @@ print("RESULT " + json.dumps({
   assert.ok(found.baked < 0.0005, `the keys are ${found.baked} m off the solved pose`);
 });
 
+test("work loops with both feet still and both fists on the tool", { skip, timeout: 300_000 }, async () => {
+  const found = await inBlender(`
+import human_clips as hc
+library = lm.Library(FILES[:1])
+rig = library.clips["Consume"][0].rig
+rig["mouth"] = [0, -.1, 1.6]; rig["leg_radii"] = [.08, .06, .04]
+part = {"base": {"clip": "TreeChopping_Loop", "loop": .4}, "seconds": 2, "grip": {}}
+clips = {"broom": {**part, "props": [{"prop": "broom", "haft": {"lead": "r", "ground": True, "length": 1.75}}]},
+         "axe": {**part, "props": [{"prop": "axe", "haft": {"lead": "r", "lift": 20, "apart": .16}}, {"prop": "block", "struck": {"edge": [0, .115, .5], "top": .69}}]}}
+studio, out = hc.Studio(rig, library, clips), {}
+for name, spec in clips.items():
+    poses, props, _ = studio.build(spec)
+    _, joint, seat = props[0]
+    off, feet, heads = 0, 0, []
+    for p in poses:
+        tool = hc.hand_matrix(p, joint[-1]) @ seat
+        along = (tool.to_quaternion() @ Vector((0, 0, 1))).normalized()
+        for s in "lr":
+            to = studio.fist(p, s) - tool.to_translation()
+            off = max(off, (to - along * to.dot(along)).length)
+        heads.append((tool @ Vector((0, 0, 1.75 if name == "broom" else .5))).z)
+        feet = max(feet, *((p.at[f"foot_{s}"] - poses[0].solve()[f"foot_{s}"]).length for s in "lr"))
+    last = max((poses[0].turns[j].rotation_difference(poses[-1].turns[j]).angle % math.tau) for j in lm.JOINTS)
+    out[name] = {"off": off, "feet": feet, "low": min(heads), "high": max(heads), "seam": min(last, math.tau - last)}
+    out[name]["world"] = props[-1][1] is None
+print("RESULT " + json.dumps(out))`);
+  for (const name of ["broom", "axe"]) {
+    assert.ok(found[name].off < 0.012, `${name}: a fist is ${found[name].off} m off the shaft`);
+    assert.ok(found[name].feet < 0.001, `${name}: a foot moves ${found[name].feet} m`);
+    assert.ok(found[name].seam < 1e-3, `${name}: the loop does not close`);
+  }
+  assert.ok(Math.abs(found.broom.low - 0.02) < 0.03 && found.broom.high < 0.08, `the broom leaves the ground: ${found.broom.low} to ${found.broom.high}`);
+  assert.ok(found.axe.world && !found.broom.world, "a struck block stands in the world, a broom in the hand");
+});
+
 test("skirt joints follow the sheet they are given", { skip, timeout: 300_000 }, async () => {
   const found = await inBlender(`
 import numpy as np, skirt_motion, human_clips as hc
