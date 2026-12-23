@@ -3,7 +3,7 @@
 // as its declared Python input `outpost`:
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-settlement-props.ts --out <directory>
 // Each prop is one external.blender.script@1 run, imported through scene.import.gltf@2. The
-// settlement-props-descriptor-v1 attachment combines the recipe's observations (proxies, nodes, composition)
+// settlement-props-descriptor-v3 attachment combines the recipe's observations (proxies, nodes, composition)
 // with bounds measured on the imported GLBs. <directory> becomes the object-store root; the bundle is exported
 // to <directory>/bundle and packed to <directory>/settlement.props.tar.
 import path from "node:path";
@@ -13,12 +13,13 @@ import { isDeepStrictEqual } from "node:util";
 import type { Document } from "@gltf-transform/core";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { assetObjectPortablePath, storeAssetObject } from "../src/asset-store.js";
-import { blenderScriptSpec } from "../src/blender-script-spec.js";
+import { blenderScriptSpec, type BlenderSpecInput } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
 import { sha256Bytes } from "../src/hash.js";
 import { packSettlementRelease } from "../src/settlement-release-packing.js";
 import { buildKitPart, byKey, exportKitBundle, ktx2Assets, kitEntry, runKitCli, takeKitRecipePath } from "../src/kit-bundle.js";
+import { FENCE_VALIDATOR_WARNINGS, fenceLevels, fenceSources, SETTLEMENT_LOD_SELECTION } from "./settlement-fence.ts";
 import { furnitureFields, isFurnitureProp, resolveFurnitureSettings, type FurnitureSettings } from "./settlement-furniture-settings.js";
 
 export const SETTLEMENT_PROPS = [
@@ -68,8 +69,8 @@ export const SETTLEMENT_FAMILY: Record<SettlementProp, SettlementFamily> = {
 };
 export const SETTLEMENT_KEY_PREFIX = "settlement.props";
 export const SETTLEMENT_VARIANT = "default";
-/** The rolling release's descriptor keeps the published v1 contract: none of its entries carries a v2-only field. */
-export const SETTLEMENT_DESCRIPTOR_SCHEMA = "settlement-props-descriptor-v1";
+/** The rolling release's descriptor: v3 adds the fence's `lods` and the `lodSelection` that reads them (#970). */
+export const SETTLEMENT_DESCRIPTOR_SCHEMA = "settlement-props-descriptor-v3";
 /** A selected-prop build's descriptor.json is one `$defs/asset` entry of v2, which adds the furniture table's `top`. */
 export const SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA = "settlement-props-descriptor-v2";
 export const SETTLEMENT_DESCRIPTOR_ATTACHMENT = "settlement-descriptor";
@@ -130,11 +131,13 @@ export function settlementPropCatalog() {
 type SettlementSettings = { cropSeed?: number; furniture?: FurnitureSettings };
 
 export function createSettlementAssetSpec({
-  prop, scriptSha256, outpostSha256, commonSha256, blenderVersion, ...settings
-}: SettlementSettings & { prop: SettlementProp; scriptSha256: string; outpostSha256: string; commonSha256: string; blenderVersion: string }) {
+  prop, scriptSha256, outpostSha256, commonSha256, blenderVersion, inputs = {}, ...settings
+}: SettlementSettings & { prop: SettlementProp; scriptSha256: string; outpostSha256: string; commonSha256: string; blenderVersion: string;
+  /** What this prop declares besides the shared sources: the fence's (`fenceSources`). */
+  inputs?: Record<string, BlenderSpecInput> }) {
   return blenderScriptSpec({
     assetId: settlementKey(prop),
-    inputs: { script: { path: "settlement_props.py", sha256: scriptSha256 }, outpost: { path: "outpost.py", sha256: outpostSha256 }, common: { path: "kit_common.py", sha256: commonSha256 } },
+    inputs: { script: { path: "settlement_props.py", sha256: scriptSha256 }, outpost: { path: "outpost.py", sha256: outpostSha256 }, common: { path: "kit_common.py", sha256: commonSha256 }, ...inputs },
     blenderVersion, arguments: { schemaVersion: 1, prop, ...settings }, output: "settlement.glb",
   });
 }
@@ -147,16 +150,22 @@ async function buildSettlementParts(root: string, parts: readonly SettlementProp
   const source = await readBlenderRecipeSource("settlement_props.py");
   const outpost = await readBlenderRecipeSource("outpost.py");
   const common = await readBlenderRecipeSource("kit_common.py");
+  const fence = parts.includes("fence") ? await fenceSources(root) : undefined;
   const built: Built[] = [];
-  const recipe = { script: "adapters/blender/settlement_props.py", sha256: source.sha256, outpost: { script: "adapters/blender/outpost.py", sha256: outpost.sha256 }, common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 }, blenderVersion: source.blenderVersion };
+  const recipe = {
+    script: "adapters/blender/settlement_props.py", sha256: source.sha256, outpost: { script: "adapters/blender/outpost.py", sha256: outpost.sha256 },
+    common: { script: "adapters/blender/kit_common.py", sha256: common.sha256 }, ...(fence ? { fence: fence.recipe } : {}), blenderVersion: source.blenderVersion,
+  };
   const selection = { schema: "settlement-prop-recipe-v1", prop: parts[0], ...settings, source: recipe };
   if (replay !== undefined && !isDeepStrictEqual(replay, selection)) throw new Error("Settlement prop replay differs from these sources or parameters");
   for (const prop of parts) {
     log(`generate ${prop} (external.blender.script@1 settlement recipe, scene.import.gltf@2)`);
+    const own = prop === "fence" ? fence : undefined;
     built.push({ prop, ...await buildKitPart(root, {
       workspace: path.join(root, "settlement", prop),
-      files: { "settlement_props.py": source.bytes, "outpost.py": outpost.bytes, "kit_common.py": common.bytes },
-      spec: createSettlementAssetSpec({ prop, scriptSha256: source.sha256, outpostSha256: outpost.sha256, commonSha256: common.sha256, blenderVersion: source.blenderVersion, ...settings }),
+      files: { "settlement_props.py": source.bytes, "outpost.py": outpost.bytes, "kit_common.py": common.bytes, ...own?.files },
+      spec: createSettlementAssetSpec({ prop, scriptSha256: source.sha256, outpostSha256: outpost.sha256, commonSha256: common.sha256, blenderVersion: source.blenderVersion, inputs: own?.inputs, ...settings }),
+      allowedValidatorWarnings: own ? FENCE_VALIDATOR_WARNINGS : [],
     }) });
   }
   return { built, recipe, selection };
@@ -223,23 +232,31 @@ export async function buildSettlementProps({ outDir, log = () => {} }: { outDir:
   const { built, recipe } = await buildSettlementParts(root, SETTLEMENT_PROPS, log);
   const of = (prop: SettlementProp) => built.find((b) => b.prop === prop)!;
 
+  const fence = await fenceLevels(root, settlementKey("fence"), of("fence"), log);
+  if (fence.problems.length) throw new Error(`the fence's LOD chain misses the policy (docs/levels-of-detail.md#kit-lod-policy):\n${fence.problems.join("\n")}`);
+
   log("measure the settlement-props descriptor");
-  const assets = built.map(part => settlementDescriptor(part)).sort(byKey);
+  const assets = built.map(part => ({ ...settlementDescriptor(part), ...(part.prop === "fence" ? { lods: fence.lods } : {}) })).sort(byKey);
   const descriptor = {
     schema: SETTLEMENT_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "footprint-base-center",
-    assets, compositions: of("stall").observations.compositions,
+    lodSelection: SETTLEMENT_LOD_SELECTION, assets, compositions: of("stall").observations.compositions,
   };
   const descriptorAsset = (await storeAssetObject(root, { bytes: Buffer.from(`${canonicalJson(descriptor)}\n`), kind: "settlement-descriptor", mediaType: "application/json" })).asset;
 
-  const selections = built.map((b) => ({
-    key: settlementKey(b.prop), variant: SETTLEMENT_VARIANT,
-    ...(b.prop === "stall" ? { attachments: [{ name: SETTLEMENT_DESCRIPTOR_ATTACHMENT }] } : {}),
-  }));
+  const levels = fence.levels.slice(1);
+  const selections = [
+    ...built.map((b) => ({
+      key: settlementKey(b.prop), variant: SETTLEMENT_VARIANT,
+      ...(b.prop === "stall" ? { attachments: [{ name: SETTLEMENT_DESCRIPTOR_ATTACHMENT }] } : {}),
+    })),
+    ...levels.map(({ variant }) => ({ key: settlementKey("fence"), variant })),
+  ];
+  const parts = [...built, ...levels.map(({ asset, document }) => ({ asset, document, observations: {} }))];
   const packed = await exportKitBundle(root, {
     tarName: SETTLEMENT_TAR_NAME, log,
     invocation: {
       parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: selections },
-      inputs: { assets: await ktx2Assets(root, "settlement-props", await packSettlementRelease(root, built)), attachments: [descriptorAsset] },
+      inputs: { assets: await ktx2Assets(root, "settlement-props", await packSettlementRelease(root, parts)), attachments: [descriptorAsset] },
     },
   });
   return {
