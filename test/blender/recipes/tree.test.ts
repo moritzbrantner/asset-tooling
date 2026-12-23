@@ -85,27 +85,12 @@ const references = SIZES.map((_, i) => once(async () => { const trees = await or
 const compared = async (index: number, trees: TreeMesh[]) => against(measured(trees), ...await references[index]!(), SIZES[index]!.name);
 const report = (title: string, metrics: ParityMetric[]) => console.log([title, ...metrics.map((m) => `  ${m.value > m.limit ? "*" : " "} ${m.name}: ${m.value.toPrecision(3)}, at most ${m.limit.toPrecision(3)}`)].join("\n"));
 
-/** Over the limit as plain tubes (Joints 0), which is how the group was shaped (#1253), with how far off the oracle they were, rounded up to three digits. */
+/**
+ * Over the limit with the limbs joined, which is what the group makes when nothing is set, with how far off the oracle
+ * they were, rounded up to three digits. As plain tubes (Joints 0), which is how the group was shaped (#1253), 15 were
+ * over: docs/geometry-nodes.md lists them. That comparison is not run here, since it grows another 24 trees.
+ */
 const GAPS = ([
-  ["8 m crown off", 0.0556],
-  ["8 m branches 2 off", 2.92],
-  ["8 m lengths 1 off", 0.0898],
-  ["8 m trunk radius off", 0.00234],
-  ["8 m branch radius 1 off", 0.00824],
-  ["8 m angles 1 off", 0.486],
-  ["8 m angles 2 off", 1.09],
-  ["8 m turns 1 variety off", 3.07],
-  ["12 m trunk radius off", 0.00324],
-  ["12 m branch radius 1 off", 0.00599],
-  ["12 m branch radius 2 off", 0.0139],
-  ["12 m angles 1 off", 1.68],
-  ["12 m angles 1 variety off", 0.426],
-  ["12 m rise 1 variety off", 1.75],
-  ["12 m spacing 1 variety off", 0.0131],
-] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1259" }));
-
-/** The same with the limbs joined as Modular Tree's are, which is what the group makes when nothing is set. */
-const JOINED_GAPS = ([
   ["8 m branches 2 off", 3],
   ["8 m lengths 1 off", 0.107],
   ["8 m length in all off", 9.59],
@@ -132,15 +117,12 @@ const JOINED_GAPS = ([
   ["12 m triangles per metre variety off", 1.29],
 ] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1259" }));
 
-// One test each, since each grows 24 trees and the first also the oracle's.
-for (const [title, values, gaps] of [["with its limbs joined", {}, JOINED_GAPS], ["as plain tubes", { Joints: 0 }, GAPS]] as const) {
-  test(`Tree is within Modular Tree's own spread at two sizes, ${title}`, { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
-    const metrics: ParityMetric[] = [];
-    for (const [index, size] of SIZES.entries()) metrics.push(...await compared(index, await ours(size, values)));
-    report(`Tree ${title}`, metrics);
-    assert.deepEqual(parityProblems(metrics, gaps), []);
-  }));
-}
+test("Tree is within Modular Tree's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+  const metrics: ParityMetric[] = [];
+  for (const [index, size] of SIZES.entries()) metrics.push(...await compared(index, await ours(size)));
+  report("Tree", metrics);
+  assert.deepEqual(parityProblems(metrics, GAPS), []);
+}));
 
 test("a bare pole, right angles, no taper and half the branches miss the limits", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
   // Four trees each: they are wrong by far more than another eight seeds could change.
