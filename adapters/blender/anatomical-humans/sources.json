@@ -21,6 +21,11 @@
     "evidence": "https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/READMEFIRST.txt",
     "acknowledgement": "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.",
     "files": {
+      "79_89": { "what": "holding a baby", "sha256": "cd1fc2e57b6b3b3753f1b6b6133df0c400c012a347fd263da392798ff8657de6", "byteLength": 677372 },
+      "79_87": { "what": "raking", "sha256": "1ec46317f032d9442c5a3ee6bbc9bdec5ff0f0d28cc922a2b0631ef67a0e80d5", "byteLength": 601546 },
+      "79_55": { "what": "sweeping", "sha256": "816bd81c9fd02fa07ce73970c530aefaa6a861ac7ea17096ec43a24e310c0705", "byteLength": 487523 },
+      "79_09": { "what": "slicing bread", "sha256": "9775aa75f4bfcd3e1f1316e0e58df43ed9764e8e18ac4d8c126dcfbadade97ae", "byteLength": 628588 },
+      "79_01": { "what": "chopping wood", "sha256": "397e7883dccc8037eec1183b93b91cc0527ab28060b840c0d4996632b237721f", "byteLength": 447615 },
       "79_15": { "what": "eating a sandwich", "sha256": "70b5556be11ed352986bbcf64ff50c5d6a933ad96bc90f36e6ba2dac83045921", "byteLength": 657071 },
       "79_38": { "what": "drinking water", "sha256": "ba49954cb42ff35be0589f7f1d459717e6aad1cb886ed0f1ca4db30d68a47a6d", "byteLength": 407636 },
       "79_42": { "what": "eating soup", "sha256": "e615cef925180a2fac29cc4aac1388888cf5da334b7c39181d7d02afb98215a8", "byteLength": 594966 }

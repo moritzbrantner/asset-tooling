@@ -21,26 +21,14 @@ STILL = 12    # frames the cloth comes to rest there
 CYCLES = 2    # times a loop runs before it is taken
 
 
-def mix(a, b, w):
-    """Between two poses, joint by joint from the hips."""
-    made = {}
-    for j in lm.JOINTS:
-        up = lm.PARENT[j]
-        if up:
-            made[j] = made[up] @ (a.turns[up].inverted() @ a.turns[j]).slerp(b.turns[up].inverted() @ b.turns[j], w)
-        else:
-            made[j] = a.turns[j].slerp(b.turns[j], w)
-    return lm.Pose(a.rest, made, a.hips.lerp(b.hips, w))
-
-
 def timeline(poses, loop, lead=()):
     """The poses to simulate and the slice of them that is the clip."""
     rest = poses[0].rest
     start = (lead or poses)[0]
     standing = lm.Pose(rest, dict(rest.turn), rest.at["pelvis"].copy())
-    line = [mix(standing, start, lm.smooth(i / SETTLE)) for i in range(SETTLE)] + [start] * STILL + list(lead)
+    line = [lm.mix(standing, start, lm.smooth(i / SETTLE)) for i in range(SETTLE)] + [start] * STILL + list(lead)
     if lead:
-        line += [mix(lead[-1], poses[0], lm.smooth(i / 8)) for i in range(1, 8)] + [poses[0]] * STILL
+        line += [lm.mix(lead[-1], poses[0], lm.smooth(i / 8)) for i in range(1, 8)] + [poses[0]] * STILL
     for _ in range(CYCLES - 1 if loop else 0):
         line += poses[:-1]
     return line + list(poses), slice(len(line), len(line) + len(poses))

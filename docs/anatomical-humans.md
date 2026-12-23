@@ -1,6 +1,6 @@
 # Anatomical humans
 
-People with real anatomy and everyday motion: six villagers on MakeHuman's CC0 body, clothed, who stand, walk, sit down, stand up, carry, hold, drink and eat. A person, a clip and a source are each a data file, so another villager or another action needs no new code.
+People with real anatomy and everyday motion: six villagers on MakeHuman's CC0 body, clothed, who stand, walk, sit down, stand up, carry, hold, drink, eat, sweep, rake, chop wood, slice bread and rock a baby. A person, a clip and a source are each a data file, so another villager or another action needs no new code.
 
 ![The six villagers in three.js: drinking, walking, eating soup, carrying apples, eating bread and holding a lantern](../review/anatomical-humans/three.jpg)
 
@@ -37,16 +37,25 @@ The face has three morph targets: `mouth.open`, `blink` and `smile`. Each row of
 
 ## The motion
 
+![Chopping wood, raking, sweeping, slicing bread and holding a baby](../review/anatomical-humans/jobs.jpg)
+
 No pose is typed in (Decision 6.1.8). A clip has a `base` that carries the legs, `layers` that replace joint chains with another recording's, a finger `grip`, and `props`:
 
 - **Libraries:** the CC0 Universal Animation Library 1 and 2 (standing, walking, sitting, grips).
-- **Takes:** the [CMU motion capture database](http://mocap.cs.cmu.edu), subject 79, an actor's everyday activities. It also has slicing bread, sweeping, raking, chopping wood, holding a baby and about 90 more.
+- **Takes:** the [CMU motion capture database](http://mocap.cs.cmu.edu), subject 79, an actor's everyday activities. Eight of its 96 are used. It also has digging, sewing, making dough, planting, fishing, washing and many more.
 
 Each joint is carried over by an anatomical frame, not by its bone axes, so rigs with other rest poses agree. Legs are solved to the recording's own ankle path. `stance` below 1 brings the library's fighting stance in to a villager's.
 
 Contacts are solved for each person: `mouth` brings the prop's lip to this mouth when the actor's hand was at his, `level` keeps a drink upright, `other` keeps the second hand on the prop, and `between` carries a load on both palms.
 
-**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25° and a skirt joint by 50°), food misses the mouth by more than 6 mm, a loop does not close or more than 5 % of a skirt lies inside the legs.
+Work repeats, so `loop` finds the part of a take that repeats best, at least that many seconds long, closes it and holds both feet still. The actor mimed his tools, so his fists are only near where a shaft would be:
+
+- `haft` puts both fists on one long tool. With `ground` it reaches from the `lead` hand past the other to the ground (a broom, a rake); otherwise it carries on the forearms' line (an axe).
+- `aim` points a knife where it cuts.
+- `cradle` lays a bundle along a forearm.
+- `lay` and `struck` stand something in the world: a table under a hand, a log where the axe comes lowest. Their `joint` is `null` in `<id>.clips.json`, and the matrix is the prop's place beside the person.
+
+**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 28° and a skirt joint by 50°), food misses the mouth by more than 6 mm, a fist leaves its tool by more than 12 mm, a loop does not close or more than 5 % of a skirt lies inside the legs.
 
 ## The cloth
 

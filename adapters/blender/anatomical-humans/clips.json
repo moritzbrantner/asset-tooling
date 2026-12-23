@@ -75,5 +75,31 @@
     "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true, "weight": 0.9 }, "l": { "clip": "Idle_Torch_Loop", "weight": 0.3 } },
     "props": [{ "prop": "spoon", "hand": "r", "mouth": true }, { "prop": "bowl", "hand": "l", "level": 90, "shift": [0, 0, 0.032] }],
     "mouthOpen": 0.6, "chew": 0.4, "seat": true, "after": "Sit_Down"
+  },
+  "Sweep_Loop": {
+    "base": { "clip": "79_55", "start": 2.8, "end": 4.7, "loop": 0.9, "stance": 0.75 }, "seconds": 5,
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true }, "l": { "clip": "Idle_Torch_Loop" } },
+    "props": [{ "prop": "broom", "haft": { "lead": "r", "ground": true, "length": 1.25 } }]
+  },
+  "Rake_Loop": {
+    "base": { "clip": "79_87", "start": 1.2, "end": 3.4, "loop": 0.9, "stance": 0.75 }, "seconds": 5,
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true }, "l": { "clip": "Idle_Torch_Loop" } },
+    "props": [{ "prop": "rake", "haft": { "lead": "r", "ground": true, "length": 1.4 } }]
+  },
+  "Chop_Wood_Loop": {
+    "strike": true,
+    "base": { "clip": "79_01", "start": 0.4, "end": 4.2, "loop": 1.6, "stance": 0.8 }, "seconds": 5,
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true }, "l": { "clip": "Idle_Torch_Loop" } },
+    "props": [{ "prop": "axe", "haft": { "lead": "r", "lift": 25, "apart": 0.15 } }, { "prop": "block", "struck": { "edge": [0, 0.115, 0.5], "top": 0.69 } }]
+  },
+  "Slice_Bread_Loop": {
+    "base": { "clip": "79_09", "start": 1.2, "end": 5.4, "loop": 1.5, "stance": 0.55 }, "seconds": 5,
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true }, "l": { "clip": "Idle_Torch_Loop", "weight": 0.45 } },
+    "props": [{ "prop": "knife", "hand": "r", "aim": [0.1, -1, -0.12] }, { "prop": "table", "lay": { "from": "l", "shift": [-0.1, 0.01, 0.005] } }]
+  },
+  "Hold_Baby_Loop": {
+    "base": { "clip": "79_89", "start": 0.9, "end": 2.2, "loop": 0.7, "stance": 0.55 }, "seconds": 5,
+    "grip": { "r": { "clip": "Idle_Torch_Loop", "mirror": true, "weight": 0.25 }, "l": { "clip": "Idle_Torch_Loop", "weight": 0.35 } },
+    "props": [{ "prop": "swaddle", "hand": "l", "cradle": true }]
   }
 }
