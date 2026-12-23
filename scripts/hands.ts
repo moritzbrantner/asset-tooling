@@ -13,12 +13,15 @@ import path from "node:path";
 
 type V3 = [number, number, number];
 type Turn = [number, number, number, number];
+type Rod = { a: V3; b: V3; radius: number };
 type Request = {
   person: string;
+  /** What every arm keeps out of: the clothed trunk, as rods. */
+  trunk?: Rod[];
   grips?: { name: string; side: "left" | "right"; prop: string; at: V3; fingers: V3; thumb: V3; tries?: number }[];
   approach?: { side: "left" | "right"; frames: { at: V3; axis: V3; across: V3 }[] };
   round?: { side: "left" | "right"; grip: { at: V3; turn: Turn }; ways: { at: V3; turn: Turn }[][] };
-  arms?: { side: "left" | "right"; loop?: boolean; frames: { at: V3; turn: Turn }[]; avoid?: { a: V3; b: V3; radius: number }[] }[];
+  arms?: { side: "left" | "right"; loop?: boolean; frames: { at: V3; turn: Turn }[]; avoid?: Rod[] }[];
 };
 
 const [checkout, requestFile, answerFile] = process.argv.slice(2);
@@ -36,9 +39,11 @@ for (const found of locateHands(full.mesh, { character: true }).hands) {
   if (own.char && own.pivots) hands[found.handedness] = { ...own, baked };
 }
 /** The arm above a hand; the palm's own way at rest tells how far the forearm can still turn. */
+const rods = (given: Rod[] = []) => given.map(({ a, b, radius }) => ({ a: vec(a), b: vec(b), radius }));
 const armOf = (side: string) => {
   const { char, analysis } = hand(side), arm = buildArmRig(char, analysis.model.frame);
   if (!arm) throw new Error(`no ${side} arm`);
+  arm.avoid = rods(request.trunk);
   return arm;
 };
 const hand = (side: string) => hands[side] ?? (() => { throw new Error(`${request.person}: no usable ${side} hand`); })();
@@ -167,7 +172,7 @@ function elbows(arm: any, frames: { at: V3; turn: Turn }[], loop: boolean): any[
       own.push(place);
       twist[k] = report.twist;
       bend[k] = report.flex;
-      cost[k] = effort({ ...report, elbow: 0 }) + 0.35 * clear * (place.angleTo(down) / DEG);
+      cost[k] = effort({ ...report, elbow: 0 }) + 0.6 * clear * (place.angleTo(down) / DEG);
     }
     sides.push(own);
     costs.push(cost);
@@ -229,7 +234,7 @@ function soften(frames: { turns: Turn[] }[], loop: boolean): void {
 
 for (const ask of request.arms ?? []) {
   const arm = armOf(ask.side);
-  if (ask.avoid) arm.avoid = ask.avoid.map(({ a, b, radius }) => ({ a: vec(a), b: vec(b), radius }));
+  if (ask.avoid) arm.avoid.push(...rods(ask.avoid));
   const rest = [arm.clavicle, arm.upper, arm.fore, arm.hand].map((bone) => bone && bone.getWorldQuaternion(new Quaternion()).invert());
   const { swivel } = arm.limits, natural = arm.pole.clone(), side = elbows(arm, ask.frames, ask.loop ?? false);
   const solved = ask.frames.map(({ at, turn }, i) => {

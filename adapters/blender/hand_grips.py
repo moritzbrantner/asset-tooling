@@ -26,7 +26,7 @@ import library_motion as lm
 UP = Matrix.Rotation(math.radians(-90), 4, "X")        # Blender's +Z up as glTF's +Y up
 UP_TURN = UP.to_quaternion()
 SIDES = {"l": "left", "r": "right"}
-VERSION = {"grips": 2, "arms": 6}   # of scripts/hands.ts and its handhold: kept answers of another one are asked for again
+VERSION = {"grips": 2, "arms": 7}   # of scripts/hands.ts and its handhold: kept answers of another one are asked for again
 CHAIN = ("clavicle", "upperarm", "lowerarm", "hand")
 
 # Where a hand holds each prop, in the prop's own frame, at ``at``. A handle runs along ``thumb`` and may be taken from any side;
@@ -104,8 +104,23 @@ class Hands:
             bpy.data.objects.remove(o)
         return self.files[prop]
 
+    def trunk(self):
+        """The clothed trunk as three rods side by side, for the arms to stay out of."""
+        if not hasattr(self, "rods"):
+            at = self.rest.at
+            low, high, wide = at["spine_01"].z, at["spine_03"].z + .06, abs(at["upperarm_l"].x) * .85
+            points = np.array([v.co[:] for o in self.rig.children if o.type == "MESH" and not o.name.startswith(("sim", "under", "belt", "apron")) for v in o.data.vertices
+                               if low < v.co.z < high and abs(v.co.x) < wide])
+            front, back = np.percentile(points[:, 1], 4), np.percentile(points[:, 1], 96)
+            half, side = (back - front) / 2, np.percentile(np.abs(points[:, 0]), 90)
+            out_ = max(side - half, 0)
+            self.rods = [((x, (front + back) / 2, at["pelvis"].z), (x, (front + back) / 2, high), half - .01) for x in (-out_, 0, out_)]
+        return [{"a": out(a), "b": out(b), "radius": round(r, 5)} for a, b, r in self.rods]
+
     def ask(self, request):
         person = self.person()
+        if "grips" not in request:
+            request = {**request, "trunk": self.trunk()}
         prop = b"".join(open(g["prop"], "rb").read() for g in request.get("grips", []))
         key = hashlib.sha256(json.dumps([VERSION["grips" if "grips" in request else "arms"], self.key, {**request, "grips": [{**g, "prop": 0} for g in request.get("grips", [])]}]).encode() + prop).hexdigest()
         answer = os.path.join(self.cache, key[:24] + ".json")

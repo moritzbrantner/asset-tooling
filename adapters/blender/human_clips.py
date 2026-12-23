@@ -515,9 +515,8 @@ class Studio:
         away = 1 if (turn @ Vector((1, 0, 0))).y < 0 else -1
         below, over = Vector((away * .2, -1, 0)).normalized(), Vector((away * .9, .75, 0)).normalized()
         baby = (middle - lying * .13, middle + lying * .2, radius - .012)
-        body = [(rest.at["spine_01"], rest.at["neck_01"], .1)]
-        seat = self.hands.hold(poses, prop, "l", places, hold={"at": below * .07 + Vector((0, 0, .1)), "fingers": (0, 0, 1), "palm": tuple(-below)}, avoid=[baby, *body])
-        self.hands.hold(poses, prop, "r", places, hold={"at": over * .075 + Vector((0, 0, .02)), "palm": tuple(-over)}, avoid=body)
+        seat = self.hands.hold(poses, prop, "l", places, hold={"at": below * .07 + Vector((0, 0, .1)), "fingers": (0, 0, 1), "palm": tuple(-below)}, avoid=[baby])
+        self.hands.hold(poses, prop, "r", places, hold={"at": over * .075 + Vector((0, 0, .02)), "palm": tuple(-over)})
         return "hand_l", seat
 
     @staticmethod

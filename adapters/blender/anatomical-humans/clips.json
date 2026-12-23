@@ -41,7 +41,7 @@
   "Hold_Lantern_Loop": {
     "base": { "clip": "Idle_Loop", "stance": 0.5 }, "seconds": 5,
     "layers": [{ "clip": "Idle_Lantern_Loop", "chains": ["arm.r"], "hold": 0, "weight": 0.72 }],
-    "props": [{ "prop": "lantern", "hand": "r", "hang": true, "carry": [0.34, -0.72, 0.2], "inward": 5 }]
+    "props": [{ "prop": "lantern", "hand": "r", "hang": true, "carry": [0.2, -0.88, 0.22], "inward": 5 }]
   },
   "Carry_Crate_Loop": {
     "base": { "clip": "Walk_Loop" }, "seconds": 4,
