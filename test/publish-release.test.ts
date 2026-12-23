@@ -131,7 +131,8 @@ describe("publish-release", () => {
       return steps.some((group) => groups.includes(`"${group}"`));
     });
     expect(families).toEqual([...RELEASE_NODE_FAMILIES["limestone-rocks"]!]);
-  });
+    // Five plans over every release's import graph; macos-latest needs just over the 5 s default.
+  }, 30_000);
 
   test("plans only the releases a change touches", () => {
     expect(plan(["adapters/blender/outpost.py"]).map((entry) => entry.release)).toEqual(["greyhaven-marshal-house", "outpost-kit", "sandstone-kit", "settlement-props"]);
