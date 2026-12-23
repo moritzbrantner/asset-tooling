@@ -333,7 +333,8 @@ test("the planner hands every Blender job its inputs digest, and validate.yml sk
   const [job] = JSON.parse(plan.blender).include as BlenderJob[];
   expect(job!.inputs).toBe(inputsOf(blenderPlan(["adapters/blender/corn.py"], undefined, SOURCES())).recipes!);
 
-  const workflow = readFileSync(".github/workflows/validate.yml", "utf8");
+  // A Windows checkout has CRLF line ends.
+  const workflow = readFileSync(".github/workflows/validate.yml", "utf8").replaceAll("\r\n", "\n");
   const blender = workflow.slice(workflow.indexOf("\n  blender-script:"), workflow.indexOf("\n  canonical-storage:"));
   expect(blender).toContain("extra: ${{ matrix.inputs }}");
   expect(workflow).toContain("  actions: read\n");
