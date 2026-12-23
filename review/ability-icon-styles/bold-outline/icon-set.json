@@ -1,0 +1,18 @@
+{
+  "schema": "icon-set-v1",
+  "set": "ability-icons-bold-outline",
+  "provenance": "Original vector artwork drawn for this repository (#1294). No third-party artwork was used or traced.",
+  "canvas": 64,
+  "sizes": [32, 48, 64, 128],
+  "padding": 0,
+  "icons": [
+    { "id": "sword", "source": "sword.svg", "accent": "#e0a15c" },
+    { "id": "shield", "source": "shield.svg", "accent": "#9fb4c8" },
+    { "id": "heart", "source": "heart.svg", "accent": "#7fd08a" },
+    { "id": "cleave", "source": "cleave.svg", "accent": "#d9a066" },
+    { "id": "arrow", "source": "arrow.svg", "accent": "#c9b36a" },
+    { "id": "flame", "source": "flame.svg", "accent": "#ff8a3d" },
+    { "id": "snowflake", "source": "snowflake.svg", "accent": "#8fd8ff" },
+    { "id": "bolt", "source": "bolt.svg", "accent": "#f2c14e" }
+  ]
+}

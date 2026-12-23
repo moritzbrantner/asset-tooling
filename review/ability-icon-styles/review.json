@@ -1,0 +1,98 @@
+{
+  "title": "Ability icon style candidates, shown 1:1 (#1294)",
+  "colors": {
+    "bar": "#0b1016",
+    "slot": "#1c252e",
+    "slotBorder": "#7d8b96"
+  },
+  "sizes": [
+    32,
+    48,
+    64
+  ],
+  "icons": [
+    {
+      "id": "sword",
+      "label": "Heroic Strike"
+    },
+    {
+      "id": "shield",
+      "label": "Shield Bash"
+    },
+    {
+      "id": "heart",
+      "label": "Rallying Cry"
+    },
+    {
+      "id": "cleave",
+      "label": "Cleave"
+    },
+    {
+      "id": "arrow",
+      "label": "Aimed Shot"
+    },
+    {
+      "id": "flame",
+      "label": "Firebolt"
+    },
+    {
+      "id": "snowflake",
+      "label": "Frost Nova"
+    },
+    {
+      "id": "bolt",
+      "label": "Rapid Fire"
+    }
+  ],
+  "candidates": [
+    {
+      "directory": "flat-two-tone",
+      "title": "A: flat two-tone on a dark tile"
+    },
+    {
+      "directory": "engraved-metal",
+      "title": "B: engraved metal in a bevelled frame"
+    },
+    {
+      "directory": "bold-outline",
+      "title": "C: bold outline with one accent fill"
+    }
+  ],
+  "reference": {
+    "title": "Reference: the approved Warden raster icons (in the game today)",
+    "icons": [
+      {
+        "label": "Heroic Strike",
+        "images": {
+          "32": "../warden-icons/approved/assets/5a3bace8b2c8ff3f9057a6115f69fb548c793c605e58856c8fb3fe20fdc08542.png",
+          "48": "../warden-icons/approved/assets/0887d4ca4efbbd2ce987ee0e2aa18d74d4d0210a81e5ba674115129133fd72f1.png",
+          "64": "../warden-icons/approved/assets/c9891ad6559963cb2d02b8c7fa44b9fff999a99d1b0cef8c7fb8ec26440bb4a2.png"
+        }
+      },
+      {
+        "label": "Shield Bash",
+        "images": {
+          "32": "../warden-icons/approved/assets/b06fda0f931934d046e1390ff8d7b10924c872b5550a2305f148d10c4540b99f.png",
+          "48": "../warden-icons/approved/assets/03c259a236820710ed7f7e665c6640d3937c3a8c0a821e968bf84062543d6b5d.png",
+          "64": "../warden-icons/approved/assets/2f8912262461b95fc87b1e0b54dbfbdd81f4add5af04a4d4c11e0348d031d23b.png"
+        }
+      },
+      {
+        "label": "Rallying Cry",
+        "images": {
+          "32": "../warden-icons/approved/assets/be655d950d3bd060b3bf61d4d1be04972e1e27619813328603d484be345e3bd7.png",
+          "48": "../warden-icons/approved/assets/ce9ea81c0a4df6bc213962c4bf01e20c854ad84896a1e641e431e76116379b98.png",
+          "64": "../warden-icons/approved/assets/4a7ea9a95b0c1db457a96b04cdb0080174aeb9ee4635eaf17f4e3eaede402eba.png"
+        }
+      },
+      {
+        "label": "Cleave",
+        "images": {
+          "32": "../warden-icons/approved/assets/a89382412378fb0d5763302993de75f06660a389480c31f2d5556e84e588a66f.png",
+          "48": "../warden-icons/approved/assets/159bc4b5c5d92c26fc81a723115c97cce07a3d136546349b3d8441bf847eb0d4.png",
+          "64": "../warden-icons/approved/assets/8d9649ec8b877b4079638bc2b0031e6c1fb83b059fab7526b079ae4f9b2881c3.png"
+        }
+      }
+    ]
+  }
+}
