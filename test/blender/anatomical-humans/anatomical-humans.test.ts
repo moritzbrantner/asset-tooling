@@ -11,6 +11,7 @@ import { NodeIO, type Animation, type Document, type Node } from "@gltf-transfor
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { AUTHORED, LIBRARIES, PROFILE, RECIPES, ROOT, readClips, readSources, run, takesOf } from "../../../scripts/anatomical-humans.ts";
 import { clothStore } from "../../../scripts/build-anatomical-humans.ts";
+import { lookShows, readDesign, readGarments } from "../../../scripts/garment-looks.ts";
 
 const blender = process.env.ASSET_TOOLING_BLENDER;
 const pointer = async (file: string) => (await readFile(file)).subarray(0, 40).toString().startsWith("version https://git-lfs");
@@ -32,6 +33,50 @@ test("every take the clips play is pinned, and every clip they follow exists", a
 test("every villager's clothes are kept for the release", async () => {
   const people = (await readdir(path.join(AUTHORED, "people"))).map((file) => path.basename(file, ".json"));
   assert.deepEqual((await readdir(path.dirname(clothStore("man")))).sort(), people.map((person) => path.basename(clothStore(person))).sort());
+});
+
+test("everyone wears a garment and a look that exist, and a look's colours are light a cloth can reflect", async () => {
+  const garments = await readGarments();
+  for (const file of await readdir(path.join(AUTHORED, "people"))) {
+    for (const worn of (await readDesign(path.basename(file, ".json"))).garments) if ("garment" in worn) assert.ok(garments[worn.garment]?.looks[worn.look], `${file}: ${worn.garment}.${worn.look}`);
+  }
+  const colours = (value: unknown): number[][] => Array.isArray(value) && value.every((x) => typeof x === "number") ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(colours) : [];
+  for (const [garment, { looks }] of Object.entries(garments)) {
+    for (const [name, look] of Object.entries(looks)) for (const colour of colours(look)) assert.ok(colour.length === 3 && colour.every((x) => x > 0 && x < 0.7), `${garment}.${name}: ${colour}`);
+  }
+  assert.deepEqual(lookShows(garments.gown!.looks.madder!), []);
+  assert.deepEqual(lookShows({ cut: { sleeve: 0, vee: 0.1, slit: {} } }), ["under.arms", "under.chest", "under.legs"]);
+});
+
+test("a look cuts and dyes a pattern where it says, at true size", { skip, timeout: 300_000 }, async () => {
+  const found = await inBlender(`
+import numpy as np, human_clips as hc, garment_patterns as gp, garment_looks as gl, runpy, os
+library = lm.Library(FILES[:1])
+rig = library.clips["Consume"][0].rig
+for j, n in lm.joint_names(rig).items(): rig.data.bones[n].name = j
+# A skirt 0.8 m long and 1.2 m round, hanging straight.
+cloth = hc.lathe("skirt", [(1.2 / math.tau, 1.0 - .1 * i) for i in range(9)], hc.wood(), 40)
+uv, size, boxes = gp.lay_flat(cloth, "skirt", rig)
+cloth.data.uv_layers[0].data.foreach_set("uv", uv.astype(np.float32).ravel())
+chart = gl.chart(cloth, {"size": size, "boxes": boxes}, "skirt", rig, 256)
+painters = runpy.run_path(os.path.join(sys.path[0], "resident_clothing.py"), run_name="painters")
+plain = {"fabric": "wool", "ground": [.2, .05, .05]}
+whole = gl.paint(chart, plain, painters)
+cut = gl.paint(chart, {**plain, "cut": {"hem": .2, "slit": {"high": .6, "wide": .2}}, "halves": [.05, .05, .2]}, painters)
+points = np.array([v.co[:] for v in cloth.data.vertices])[[l.vertex_index for l in cloth.data.loops]]
+def at(image, x, y, z):
+    i = np.linalg.norm(points - np.array((x, y, z)), axis=1).argmin()
+    u, v = uv[i] * 256
+    return image[int(np.clip(v, 1, 254)), int(np.clip(u, 1, 254))].tolist()
+r = 1.2 / math.tau
+print("RESULT " + json.dumps({"size": size, "sheet": [(boxes[0][2] - boxes[0][0]) * size, (boxes[0][3] - boxes[0][1]) * size], "uv": [uv.min(), uv.max()],
+  "whole": whole[..., 3].min(), "slit": at(cut, 0, -r, .3), "high": at(cut, 0, -r, .9), "hem": at(cut, r, 0, .3), "left": at(cut, r, 0, .7), "right": at(cut, -r, 0, .7)}))`);
+  assert.ok(Math.abs(found.sheet[0] - 1.2) < 0.03 && Math.abs(found.sheet[1] - 0.8) < 0.02, `the cloth lies ${found.sheet} m large`);
+  assert.ok(found.uv[0] >= 0 && found.uv[1] <= 1);
+  assert.equal(found.whole, 1, "an uncut look has holes");
+  assert.ok(found.slit[3] < 0.5 && found.hem[3] < 0.5, "the slit or the hem was not cut");
+  assert.ok(found.high[3] === 1 && found.left[3] === 1, "cloth is missing above the cuts");
+  assert.ok(found.left[2] > found.left[0] && found.right[0] > found.right[2], "the halves are swapped");
 });
 
 test("motion moves onto a rig of other proportions with its feet planted", { skip, timeout: 300_000 }, async () => {
@@ -182,6 +227,15 @@ test("a built person drinks: read from the exported files, the tankard's rim is 
       const document = await new NodeIO().registerExtensions([KHRTextureBasisu]).read(path.join(out, `${id}.glb`));
       const drink = record.clips.Drink, held = drink.props[0];
       const seeThrough = document.getRoot().listMaterials().filter((material) => material.getAlphaMode() === "BLEND").map((material) => material.getName());
+      const garment = id === "human.man" ? "tunic" : "gown", mesh = (name: string) => document.getRoot().listNodes().find((item) => item.getName() === name)?.getMesh();
+      assert.equal(record.wears[garment], id === "human.man" ? "forester" : "madder");
+      for (const region of ["under.arms", "under.chest", ...(id === "human.man" ? [] : ["under.legs"])]) assert.ok(mesh(region), `${id} has no ${region}`);
+      for (const piece of [garment, `${garment}.skirt`]) {
+        const [primitive] = mesh(piece)!.listPrimitives();
+        assert.ok(primitive!.getAttribute("COLOR_0"), `${id}: ${piece} has no shade`);
+        assert.equal(primitive!.getMaterial()!.getName(), piece);
+        assert.ok(primitive!.getMaterial()!.getDoubleSided());
+      }
       assert.equal(seeThrough.length, 2, `only brows and lashes are blended, not ${seeThrough.join(", ")}`);
       const animation = document.getRoot().listAnimations().find((item) => item.getName() === "Drink")!;
       const node = (name: string) => document.getRoot().listNodes().find((item) => item.getName() === name)!;

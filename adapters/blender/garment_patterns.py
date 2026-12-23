@@ -3,10 +3,15 @@
 MakeHuman's helper surfaces have the same faces on every person, so a garment is a list of those faces, chosen once on a
 reference body. It is seamed and laid flat once, as a tailor would: front, back and sleeves of a top, a skirt opened at the
 back, each panel upright and at true size. Every body's garment then has the same vertices, faces and UVs. What differs is
-where the cloth fell: its shape, its folds' normal map and the shade between them. A look is only a texture, and
-one look fits all bodies.
+where the cloth fell: its shape, its folds' normal map and the shade between them. A look (``garment_looks``) is only a
+texture, and one look fits all bodies.
+
+A garment is data (``anatomical-humans/garments/<garment>.json``): its ``reference`` person, its ``pieces`` (each with a
+``cut``, ease and drape) and its ``looks``. A person wears ``{"garment": "gown", "look": "madder"}``.
 """
+import json
 import math
+import os
 
 import bmesh
 import bpy
@@ -14,46 +19,101 @@ import numpy as np
 from mathutils import Vector
 
 GAP = .012   # between panels, as a share of the sheet
+GARMENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "anatomical-humans", "garments")
+
+
+def garment(name):
+    with open(os.path.join(GARMENTS, name + ".json")) as file:
+        return json.load(file)
+
+
+def outfit(garments):
+    """A design's ``garments`` with every named garment replaced by its pieces; each piece knows its ``garment`` and ``look``."""
+    out = []
+    for g in garments:
+        out += [{**piece, "garment": g["garment"], "look": g["look"]} for piece in garment(g["garment"])["pieces"]] if "garment" in g else [g]
+    return out
+
+
+def group_vertices(body, name):
+    index = body.vertex_groups[name].index
+    return {v.index for v in body.data.vertices if any(g.group == index and g.weight > 0 for g in v.groups)}
+
+
+def choose(body, source, keep):
+    """The faces of ``body``'s ``source`` surface whose centre passes ``keep(co)``."""
+    chosen = group_vertices(body, source)
+    return [f.index for f in body.data.polygons if all(v in chosen for v in f.vertices) and keep(f.center)]
 
 
 def panels(mesh, kind, rig):
     """Marks the seams of ``mesh`` (a bmesh of one garment on the reference body); returns each face's panel."""
     bones = rig.data.bones
-    panel = {}
-    if kind == "skirt":
-        middle = sum((v.co.y for v in mesh.verts), 0) / len(mesh.verts)
-        turn = {f: math.atan2(f.calc_center_median().x, -(f.calc_center_median().y - middle)) for f in mesh.faces}  # cut at the back
-        for f in mesh.faces:
-            panel[f] = 0
-        for e in mesh.edges:
-            e.seam = len(e.link_faces) == 2 and abs(turn[e.link_faces[0]] - turn[e.link_faces[1]]) > math.pi
-        return panel
-    turn = {}
+    middle = sum(v.co.y for v in mesh.verts) / len(mesh.verts)
+    part, turn = {}, {}
     for f in mesh.faces:
         c = f.calc_center_median()
-        side = "l" if c.x > 0 else "r"
-        shoulder, elbow, wrist = (bones[f"{j}_{side}"].head_local for j in ("upperarm", "lowerarm", "hand"))
-        axis = (wrist - shoulder).normalized()
-        along = (c - shoulder).dot(axis)
-        if along > .045 and abs(c.x) > abs(shoulder.x) * .98:
-            panel[f] = 2 if side == "l" else 3
-            near = elbow if (c - elbow).dot(axis) > 0 else shoulder
-            bone = ((wrist - elbow) if near is elbow else (elbow - shoulder)).normalized()
-            out = (c - near) - bone * (c - near).dot(bone)
-            up = (Vector((0, 0, 1)) - bone * bone.z).normalized()
-            turn[f] = math.atan2(out.dot(bone.cross(up)), out.dot(up))  # cut along the underside
+        side, outer = ("l", 1) if c.x > 0 else ("r", -1)
+        panel = 0
+        if kind == "skirt":
+            turn[f] = math.atan2(c.x, middle - c.y)   # cut open at the back
+        elif kind == "trousers":
+            hip, foot = (bones[f"{j}_{side}"].head_local for j in ("thigh", "foot"))
+            turn[f] = around(c, hip, foot, Vector((outer, 0, 0)))   # along the inseam
+            panel = 0 if side == "l" else 1
         else:
-            panel[f] = 0 if c.y < shoulder.y + .012 else 1
-            turn[f] = 0
+            shoulder, elbow, wrist = (bones[f"{j}_{side}"].head_local for j in ("upperarm", "lowerarm", "hand"))
+            axis = (wrist - shoulder).normalized()
+            if (c - shoulder).dot(axis) > .045 and abs(c.x) > abs(shoulder.x) * .98:
+                panel = 2 if side == "l" else 3
+                start, end = (elbow, wrist) if (c - elbow).dot(axis) > 0 else (shoulder, elbow)
+                turn[f] = around(c, start, end, Vector((0, 0, 1)))   # along the underside
+            else:
+                panel = 0 if c.y < shoulder.y + .012 else 1
+                turn[f] = 0
+        part[f] = panel, turn[f] > 0
+    tidy(mesh, part)
     for e in mesh.edges:
         if len(e.link_faces) == 2:
             a, b = e.link_faces
-            e.seam = panel[a] != panel[b] or abs(turn[a] - turn[b]) > math.pi
-    return panel
+            behind = max(abs(turn[a]), abs(turn[b])) > math.pi / 2
+            e.seam = part[a][0] != part[b][0] or (part[a][1] != part[b][1] and behind)
+    return {f: p[0] for f, p in part.items()}
+
+
+def around(point, start, end, up):
+    """The angle of ``point`` about the limb from ``start`` to ``end``, 0 at ``up`` and half a turn opposite it."""
+    bone = (end - start).normalized()
+    out = (point - start) - bone * (point - start).dot(bone)
+    up = (up - bone * bone.dot(up)).normalized()
+    return math.atan2(out.dot(bone.cross(up)), out.dot(up))
+
+
+def tidy(mesh, part, least=24):
+    """Gives every scrap of fewer than ``least`` faces to the part it shares most of its edge with, so seams run clean."""
+    seen = set()
+    for start in list(mesh.faces):
+        if start in seen:
+            continue
+        scrap, stack, beside = {start}, [start], {}
+        while stack:
+            for e in stack.pop().edges:
+                for f in e.link_faces:
+                    if f in scrap:
+                        continue
+                    if part[f] == part[start]:
+                        scrap.add(f)
+                        stack.append(f)
+                    else:
+                        beside[part[f]] = beside.get(part[f], 0) + 1
+        seen |= scrap
+        if len(scrap) < least and beside:
+            into = max(beside, key=beside.get)
+            part.update({f: into for f in scrap})
 
 
 def lay_flat(piece, kind, rig):
-    """Seams and unwraps the reference garment; returns the UVs per loop, and metres per UV unit."""
+    """Seams and unwraps the reference garment; returns the UVs per loop, metres per UV unit and each panel's box on it."""
     data = piece.data
     while data.uv_layers:
         data.uv_layers.remove(data.uv_layers[0])
@@ -118,18 +178,17 @@ def lay_flat(piece, kind, rig):
         size *= 1.01
     for p, loops, flat in sheets:
         out[loops] = (flat + places[p]) / size
-    return out, size
+    boxes = [[*places[p], *(places[p] + flat.max(0))] for p, _, flat in sheets]
+    return out, size, np.array(boxes) / size
 
 
-def draw(body, rig, source, keep):
+def draw(body, rig, kind, source, keep):
     """The pattern of the faces of ``source`` that pass ``keep`` on the reference body."""
-    import anatomical_human as ah
-    chosen = ah.group_vertices(body, source)
-    faces = [f.index for f in body.data.polygons if all(v in chosen for v in f.vertices) and keep(f.center)]
+    faces = choose(body, source, keep)
     piece = take(body, rig, "pattern", faces)
-    uv, size = lay_flat(piece, "skirt" if source.endswith("skirt") else "top", rig)
+    uv, size, boxes = lay_flat(piece, kind, rig)
     bpy.data.objects.remove(piece)
-    return {"source": source, "faces": faces, "uv": uv, "size": size}
+    return {"faces": np.array(faces), "uv": uv, "size": size, "boxes": boxes}
 
 
 def take(body, rig, name, faces, uv=None):
@@ -142,7 +201,9 @@ def take(body, rig, name, faces, uv=None):
     for modifier in list(piece.modifiers):
         if modifier.type != "ARMATURE":
             piece.modifiers.remove(modifier)
-    wanted = set(faces)
+    wanted = {int(f) for f in faces}
+    if not wanted:
+        raise RuntimeError(f"the {name} cut is empty")
     mesh = bmesh.new()
     mesh.from_mesh(piece.data)
     bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if f.index not in wanted], context="FACES")
@@ -198,10 +259,17 @@ def spread(image, mask, steps=10):
 
 def fields(piece, kind, rig):
     """Where every vertex lies in its garment, in metres: from the ``neck``, from the ``hem`` (the lowest edge) and, on a
-    sleeve, up from the ``cuff`` and down from the ``shoulder``. A look cuts and trims by these."""
+    sleeve or trouser leg, up from the ``cuff`` and down from the ``shoulder``. A look cuts and trims by these."""
     import draped_garments
     points = np.array([v.co[:] for v in piece.data.vertices])
     rings = draped_garments.loops(piece)
+    if kind == "trousers":
+        cuff = np.full(len(points), 9.0)
+        for ring in rings:
+            if abs(points[ring, 0].mean()) > .05:
+                leg = points[:, 0] * points[ring, 0].mean() > 0
+                cuff[leg] = points[leg, 2] - points[ring, 2].mean()
+        return {"neck": np.full(len(points), 9.0), "hem": np.full(len(points), 9.0), "cuff": cuff, "shoulder": np.full(len(points), -9.0)}
     middle = sorted((r for r in rings if abs(points[r, 0].mean()) < .05), key=lambda r: points[r, 2].mean())
 
     def far(ring):
@@ -220,10 +288,16 @@ def fields(piece, kind, rig):
             reach = np.linalg.norm(upper), np.linalg.norm(fore)
             a, b = (points - shoulder) @ (upper / reach[0]), (points - elbow) @ (fore / reach[1])
             along = np.where(b > 0, reach[0] + b, np.minimum(a, reach[0]))
-            # Beside the armhole a sleeve is measured straight from its seam, which slants; further down, along the arm.
+            # Beside the armhole a sleeve is measured from the plane its seam lies in, since the seam itself steps from
+            # face to face; further down, along the arm. On the trunk the armhole is as far as its seam.
+            armhole = points[seam].mean(0)
+            normal = np.linalg.svd(points[seam] - armhole)[2][2]
+            plane = (points - armhole) @ (normal * np.sign(normal @ upper))
             down = np.clip((off - .03) / .05, 0, 1)
-            sleeve = off * (1 - down) + np.maximum(along - along[seam].mean(), off * .6) * down
-            out["shoulder"] = np.where(on, sleeve, np.maximum(out["shoulder"], -off))
+            sleeve = plane * (1 - down) + np.maximum(along - along[seam].mean(), off * .6) * down
+            near = np.clip((off - .02) / .03, 0, 1)
+            trunk = np.where(near < 1, np.minimum(plane, .02) * (1 - near) - off * near, -off)
+            out["shoulder"] = np.where(on, sleeve, np.maximum(out["shoulder"], trunk))
             end = next(r for r in rings if on[r].all())
             out["cuff"][on] = (along[end].mean() - along)[on]
         mesh.free()

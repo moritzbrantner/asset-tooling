@@ -1,6 +1,6 @@
 # Anatomical humans
 
-People with real anatomy and everyday motion: six villagers on MakeHuman's CC0 body, clothed, who stand, walk, sit down, stand up, carry, hold, drink, eat, sweep, rake, chop wood, slice bread and rock a baby. A person, a clip and a source are each a data file, so another villager or another action needs no new code.
+People with real anatomy and everyday motion: six villagers on MakeHuman's CC0 body, clothed, who stand, walk, sit down, stand up, carry, hold, drink, eat, sweep, rake, chop wood, slice bread and rock a baby. A person, a garment, a clip and a source are each a data file, so another villager, another dress or another action needs no new code.
 
 ![The six villagers in three.js: drinking, walking, eating soup, carrying apples, eating bread and holding a lantern](../review/anatomical-humans/three.jpg)
 
@@ -16,9 +16,11 @@ They are packed as the [`villagers` release](#the-release). Nothing here replace
 | | |
 | --- | --- |
 | People | [`adapters/blender/anatomical-humans/people/`](../adapters/blender/anatomical-humans/people/) |
+| Garments and their looks | [`adapters/blender/anatomical-humans/garments/`](../adapters/blender/anatomical-humans/garments/) |
 | Clips | [`clips.json`](../adapters/blender/anatomical-humans/clips.json) |
 | Pinned sources | [`sources.json`](../adapters/blender/anatomical-humans/sources.json) |
 | Body and clothes | [`anatomical_human.py`](../adapters/blender/anatomical_human.py) |
+| Sewing patterns, looks | [`garment_patterns.py`](../adapters/blender/garment_patterns.py), [`garment_looks.py`](../adapters/blender/garment_looks.py) |
 | Retargeting and layering | [`library_motion.py`](../adapters/blender/library_motion.py) |
 | Props, contacts, blending | [`human_clips.py`](../adapters/blender/human_clips.py) |
 | Cloth | [`draped_garments.py`](../adapters/blender/draped_garments.py), [`nedo_cloth.py`](../adapters/blender/nedo_cloth.py), [`nedo_simulate.py`](../adapters/python/nedo_simulate.py), [`skirt_motion.py`](../adapters/blender/skirt_motion.py) |
@@ -27,9 +29,21 @@ They are packed as the [`villagers` release](#the-release). Nothing here replace
 
 [MPFB](https://github.com/makehumancommunity/mpfb2), MakeHuman's Blender add-on, builds the body from a design's shape values. Its `game_engine` rig has the clip libraries' joint names. Skin, eyes, hair and shoes are MakeHuman's CC0 system assets.
 
-Garments are cut from the base mesh's own hidden `helper-tights` and `helper-skirt` surfaces. These follow every body shape and carry its weights, so a garment fits any design. A garment has a `cut` (`top`, `skirt`, `trousers` or `belt`), a fabric, a colour and its ease in metres. The skin under it is removed, so it cannot poke through.
+Garments are cut from the base mesh's own hidden `helper-tights` and `helper-skirt` surfaces. These follow every body shape and carry its weights, so a garment fits any design. A piece has a `cut` (`top`, `skirt`, `trousers` or `belt`) and its ease in metres. The skin under it is removed, so it cannot poke through. Belts, hose and plain trousers are cut in place with a fabric and a colour. Everything else is a shared garment.
 
-**`drape` gives a garment the folds of real cloth** ([`draped_garments.py`](../adapters/blender/draped_garments.py)). It is cut roomy, and NeDO lets it fall once on the resting body. `seams` says which edges are drawn in and how close to the skin: the `neck` onto the shoulders, the `waist` under the belt, each `cuff` onto a wrist or ankle. The fallen sheet, about 18,000 vertices, is then the detailed source for a mesh of `triangles`: its folds, weave, colour and the shade between folds are baked onto that mesh's own 2048 px texture. A skirt keeps its fallen shape in the motion simulation. `over` is the room for what is worn under it.
+### One garment, many looks
+
+![Looks of the five garments on the villagers](../review/anatomical-humans/looks.jpg)
+
+A person wears `{ "garment": "gown", "look": "madder" }`. There are five garments (gown, tunic, robe, shirt, trousers) with 43 looks.
+
+- **The pattern:** MakeHuman's surfaces have the same faces on every body. A garment is therefore cut once, on its `reference` person, seamed and laid flat as a tailor would: front, back and sleeves, a skirt opened at the back, each trouser leg along its inseam, all upright and at true size. On every other body it has the same vertices and UVs.
+- **The fall:** `drape` gives it the folds of real cloth ([`draped_garments.py`](../adapters/blender/draped_garments.py)). It is cut roomy, and NeDO lets it fall once on each resting body. `seams` says which edges are drawn in and how close to the skin: the `neck` onto the shoulders, the `waist` under the belt, each `cuff` onto a wrist or ankle. The fine sheet's folds become a normal map, and the shade between them a vertex colour. Both belong to the body. `over` is the room for what is worn under it.
+- **The look:** a 1024 px picture per piece that every body shares: ground colour, second colour by `halves` or `sleeves`, `stripes`, `checks`, `diamonds`, `dip`, `patches` and a `trim`.
+- **The cut:** a look can also take cloth away by its alpha, so one mesh is a long gown, a short-sleeved work dress or a jester's tunic: `sleeve`, `hem`, `dags` (points or scallops), `slit`, `neck`, `vee` and `leg`, all in metres. The alpha is the distance to the edge and the material tests it at 0.5, so the edge stays clean at this size and compresses well. The trim follows whatever edge is left.
+- **What a cut lays bare** lies in nodes of its own, `under.arms`, `under.chest` and `under.legs`. Draw them only with a look that shows them, or they may come through whole cloth in motion.
+
+Another look is one line in the garment's file and needs no simulation. Another cut of the pattern, or another ease, needs every wearer's cloth simulated again.
 
 A part can be given a `tint` (grey hair), a limit of `triangles` (the teeth) and a `texture` edge in pixels. Skin, shoes and cloth are opaque, hair is cut out, and only brows and lashes are blended.
 
@@ -59,7 +73,7 @@ Work repeats, so `loop` finds the part of a take that repeats best, at least tha
 
 ## The cloth
 
-A skirt or tunic tail is a ring of joint chains (`chains: [columns, rows]`). [NeDO](https://github.com/zhojyu/nedo) simulates the garment as a sheet on the moving body, and the chains are aimed along the result. A game gets plain joints: no cloth physics, and the cloth crossfades like an arm.
+A skirt keeps its fallen shape in the motion simulation. A skirt or tunic tail is a ring of joint chains (`chains: [columns, rows]`). [NeDO](https://github.com/zhojyu/nedo) simulates the garment as a sheet on the moving body, and the chains are aimed along the result. A game gets plain joints: no cloth physics, and the cloth crossfades like an arm.
 
 - After the joints are aimed, the finished mesh is checked against the clothed legs in every frame, and the chains are moved out of them (`clear`). A knee would otherwise come through between two chains.
 - The person moves from the rest pose, where the clothes fit, into the clip, so cloth never starts inside a leg. A sitting clip is preceded by sitting down (`after`).
@@ -85,16 +99,18 @@ bun scripts/build-villagers.ts --out <directory>                 # from the kept
 bun scripts/build-villagers.ts --out <directory> --cloth nedo    # simulates again and keeps the result
 ```
 
-- **Entries:** `villager.<person>` with the variants `default` and `default.lods`, and `villager.prop.<prop>`.
+- **Entries:** `villager.<person>` with the variants `default` and `default.lods`, `villager.look.<garment>.<look>` and `villager.prop.<prop>`.
+- **Looks:** each look's entry holds only its pictures, on a small quad per piece whose material has the piece's name. To dress a villager in it, give the villager's material of that name the look's base colour texture and alpha mode, keep the villager's own normal map and vertex colour, and draw the `under.*` nodes the descriptor lists for the look (`looks.entries[].shows`). The innkeeper in `gown.feast` is the same mesh, clips and levels as in `gown.kirtle`. A picture is 25 to 70 kB.
 - **Levels:** full detail is fitted to 16,000 triangles, at which a portrait looks the same as the authored 36,000 to 45,000. At 10,000 the eyelids close over the eyes. The levels follow the [characters' rule](levels-of-detail.md#characters): about 8,000, 4,000, 2,000, 480 and 240 triangles from 5, 10, 20, 40 and 80 m on the browser's camera. They read full detail's own vertices and clips, so they add only their indices. They leave out the face's animation.
 - **Townsfolk:** the owner's budget for them is about 8,000 triangles. A crowd draws at or under that from the first level on. A game that wants it everywhere can start at `lod1`, except where the player talks to someone.
-- **Clothes:** the simulations' results are kept in `assets/authored/villagers/` (Git LFS), about 2 MB a person: each fallen garment, and each clip's skirt nodes with the hips' path they belong to. A build refuses them when the design's body or garments, or a clip's movement, has changed since.
+- **Clothes:** the simulations' results are kept in `assets/authored/villagers/` (Git LFS), about 2 MB a person: each fallen garment, and each clip's skirt nodes with the hips' path they belong to. A build refuses them when the body, the garments' cut or a clip's movement has changed since. Looks do not matter to them.
 - On a machine whose graphics card is shared, set `ASSET_TOOLING_GPU_LOCK` (here `heavy --gpu`). The simulations of one person then take the card once, for a few minutes, and the bakes use the processor.
 
 ## Limits
 
 - `build-anatomical-humans.ts` leaves a person at 36,000 to 45,000 triangles; only the release is fitted and has levels.
-- The joints are coarser than the simulated sheet. While someone sits, up to 5 % of a skirt's vertices are more than 5 mm inside the clothed leg (`clothInsideShare`; the build fails above that). A design avoids showing it by ending the hose or trousers under a long skirt (`top`).
+- The joints are coarser than the simulated sheet. While someone sits, up to 5 % of a skirt's vertices are more than 5 mm inside the clothed leg (`clothInsideShare`; the build fails above that). A design avoids showing it by ending the hose or trousers under a long skirt (`top`); the rest is `under.legs`.
+- A look cannot make a garment longer or wider than its pattern, and a skirt cut short still swings as the long one does.
 - A draped garment is fitted over the plain body, so loose draped trousers can come through a tunic. Only the farmhand, who wears no tunic, has them.
 - With `--cloth none` the garments keep their roomy, unfallen cut.
 - NeDO's checkpoint is published under Apache-2.0 but was trained on data made with the SMPL body model, which has its own licence. Check that before a commercial release relies on it.

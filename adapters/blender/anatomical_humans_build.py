@@ -2,6 +2,8 @@
 
   blender -b --python anatomical_humans_build.py -- <request.json>
 
+- ``wardrobe``: draws the sewing patterns of the ``wanted`` garments and paints their looks into ``wardrobe`` (needs the
+  MPFB add-on enabled).
 - ``person``: builds a design into ``<out>/<person>.blend`` (needs the MPFB add-on enabled). With ``stageOnly`` it only
   writes the garments to drape into ``drape``.
 - ``stage``: writes a NeDO stage per clip into ``cloth``.
@@ -64,13 +66,19 @@ def use_gpu():
             return
 
 
+def wardrobe(request):
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o)
+    anatomical_human.make_wardrobe(request["wardrobe"], request["wanted"], anatomical_human.load_painters(HERE))
+
+
 def person(request):
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     with open(request["design"]) as file:
         design = json.load(file)
     use_gpu()
-    anatomical_human.build(design, anatomical_human.load_painters(HERE), request.get("drape"), request.get("stageOnly", False))
+    anatomical_human.build(design, anatomical_human.load_painters(HERE), request["wardrobe"], request.get("drape"), request.get("stageOnly", False))
     if request.get("stageOnly"):
         return
     bpy.ops.wm.save_as_mainfile(filepath=request["blend"])
@@ -220,7 +228,8 @@ def export(request):
     with open(os.path.join(request["out"], rig.name + ".clips.json"), "w") as file:
         head = studio.rest.matrix["head"].inverted() @ Vector(rig["mouth"])
         json.dump({"id": rig.name, "fps": lm.FPS, "mouth": {"joint": studio.rest.names["head"], "position": [round(x, 5) for x in head]},
-                   "lips": {p: point(hc.PROPS[p][1]) for p in seen if hc.PROPS[p][1]},"triangles": sum(triangles.values()), "meshes": triangles, "joints": len(rig.data.bones), "clips": record}, file, indent=2)
+                   "lips": {p: point(hc.PROPS[p][1]) for p in seen if hc.PROPS[p][1]},"triangles": sum(triangles.values()), "meshes": triangles, "joints": len(rig.data.bones),
+                   "wears": rig["worn"].to_dict(), "clips": record}, file, indent=2)
         file.write("\n")
     for prop in seen:
         o = hc.join(prop, hc.PROPS[prop][0]())
@@ -307,4 +316,4 @@ def review(request):
 if __name__ == "__main__":
     with open(sys.argv[sys.argv.index("--") + 1]) as given:
         asked = json.load(given)
-    {"person": person, "stage": stage, "pack": pack, "unpack": unpack, "export": export, "review": review}[asked["step"]](asked["request"])
+    {"wardrobe": wardrobe, "person": person, "stage": stage, "pack": pack, "unpack": unpack, "export": export, "review": review}[asked["step"]](asked["request"])

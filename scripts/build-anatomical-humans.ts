@@ -13,8 +13,8 @@ import { parseArgs } from "node:util";
 import { NodeIO } from "@gltf-transform/core";
 import { dedup, prune, resample } from "@gltf-transform/functions";
 import { resolveAssetObject, storeAssetObject } from "../src/asset-store.ts";
-import { ktx2Assets } from "../src/kit-bundle.ts";
 import { AUTHORED, LIBRARIES, NEDO, NEDO_PYTHON, ROOT, TAKES, blenderStep, readClips, run } from "./anatomical-humans.ts";
+import { buildWardrobe, encodeDressed } from "./garment-looks.ts";
 
 /** What the review's sequence plays: seconds, or 0 for a clip's own length. */
 const SEQUENCE: [string, number][] = [
@@ -29,20 +29,20 @@ async function compress(work: string, source: string, file: string): Promise<voi
   const document = await new NodeIO().read(source);
   await document.transform(resample({ tolerance: 1e-4 }), dedup(), prune());
   const { asset } = await storeAssetObject(work, { bytes: await new NodeIO().writeBinary(document), kind: "model", mediaType: "model/gltf-binary" });
-  const [small] = await ktx2Assets(work, "anatomical-humans", [asset]);
+  const [small] = await encodeDressed(work, "anatomical-humans", [asset]);
   await writeFile(file, await resolveAssetObject(work, small!));
 }
 
 /** The kept simulations (Git LFS): a build from them needs no graphics card, and gives the same clothes every time. */
 export const clothStore = (person: string) => path.join(ROOT, "assets/authored/villagers", `${person}.cloth.npz`);
 
-/** Builds one person into `out`: the exported GLBs with PNG textures, the clip record and the props. */
-export async function buildPerson({ person, names, cloth: mode, keep, work, out, simulate: extra = [], log = console.log }: {
-  person: string; names: string[]; cloth: "nedo" | "stored" | "none"; keep?: boolean; work: string; out: string; simulate?: string[]; log?: (line: string) => void;
+/** Builds one person into `out`: the exported GLBs with PNG textures, the clip record and the props. `wardrobe` is `buildWardrobe`'s. */
+export async function buildPerson({ person, names, wardrobe, cloth: mode, keep, work, out, simulate: extra = [], log = console.log }: {
+  person: string; names: string[]; wardrobe: string; cloth: "nedo" | "stored" | "none"; keep?: boolean; work: string; out: string; simulate?: string[]; log?: (line: string) => void;
 }) {
   const blend = path.join(work, `${person}.blend`), cloth = path.join(work, `${person}.cloth`), drape = path.join(work, `${person}.drape`);
   const design = path.join(AUTHORED, "people", `${person}.json`), store = clothStore(person);
-  const common = { blend, design, clips: path.join(AUTHORED, "clips.json"), libraries: LIBRARIES, takes: TAKES, names, out, drape, cloth, store };
+  const common = { blend, design, clips: path.join(AUTHORED, "clips.json"), libraries: LIBRARIES, takes: TAKES, names, out, wardrobe, drape, cloth, store };
   for (const directory of [cloth, drape, out]) {
     await rm(directory, { recursive: true, force: true });
     await mkdir(directory, { recursive: true });
@@ -95,9 +95,10 @@ async function main() {
   for (const person of people) if (!known.includes(person)) throw new Error(`no person ${person}; there are ${known.join(", ")}`);
   if (mode === "nedo" && !existsSync(NEDO_PYTHON)) throw new Error("NeDO is not installed: bun scripts/install-anatomical-humans.ts --cloth, or build with --cloth none");
 
+  const wardrobe = await buildWardrobe(work, people);
   for (const person of people) {
     const exported = path.join(work, `${person}.export`);
-    const dressed = await buildPerson({ person, names, cloth: mode, keep: values.keep, work, out: exported, ...(values.review ? { simulate: SEQUENCE.map(([name]) => name) } : {}) });
+    const dressed = await buildPerson({ person, names, wardrobe, cloth: mode, keep: values.keep, work, out: exported, ...(values.review ? { simulate: SEQUENCE.map(([name]) => name) } : {}) });
     for (const file of await readdir(exported)) {
       const source = path.join(exported, file), target = path.join(out, file);
       if (values.textures === "ktx2" && file.startsWith("human.") && file.endsWith(".glb")) await compress(work, source, target);

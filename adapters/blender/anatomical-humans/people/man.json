@@ -13,8 +13,7 @@
   ],
   "garments": [
     { "name": "trousers", "cut": "trousers", "fabric": "wool", "colour": [0.075, 0.055, 0.04], "ease": 0.012, "cuff": 0 },
-    { "name": "tunic", "cut": "top", "fabric": "wool", "colour": [0.05, 0.095, 0.075], "ease": 0.034, "sleeve": 0.026, "cuff": 0.03, "neckline": 0.035, "scoop": 0.7, "drape": { "triangles": 6000, "seams": { "neck": 0.007, "waist": 0.016, "cuff": 0.014 } } },
-    { "name": "tunic.skirt", "cut": "skirt", "fabric": "wool", "colour": [0.05, 0.095, 0.075], "ease": 0.034, "folds": 0.012, "flare": 0.035, "hem": 0.66, "over": 0.016, "drape": { "triangles": 4000, "seams": { "waist": 0.02 } }, "chains": [10, 3] },
+    { "garment": "tunic", "look": "forester" },
     { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.09, 0.04, 0.018], "ease": 0.007, "width": 0.042 }
   ]
 }

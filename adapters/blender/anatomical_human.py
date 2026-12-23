@@ -10,12 +10,15 @@ A person is data (``adapters/blender/anatomical-humans/*.json``):
 - ``macro``: MakeHuman's gender, age, muscle, weight, height, proportions and race mix; ``targets``: extra shape targets.
 - ``skin``, ``parts``: the skin and the eyes, brows, lashes, teeth, tongue, hair and shoes; a part may be ``tint``ed (sRGB)
   and held to a number of ``triangles`` and a ``texture`` edge in pixels.
-- ``garments``: cut from the helpers, each with ``cut`` (one of ``CUTS``), fabric, colour and ease in metres. ``drape`` lets
-  it fall as real cloth first (``draped_garments``).
+- ``garments``: what they wear. ``{"garment", "look"}`` is a garment every body shares (``garment_patterns``): cut by one
+  sewing pattern, fallen as real cloth (``draped_garments``) and dyed, trimmed and cut open by its look (``garment_looks``).
+  Anything plainer is cut from the helpers in place, with a ``cut`` (one of ``CUTS``), fabric, colour and ease in metres.
 
-Body faces under a garment are removed, so nothing pokes through in motion.
+Body faces under a garment are removed, so nothing pokes through in motion. What some look of a worn garment lays bare is
+kept as objects of its own (``UNDER``), to be shown with that look only.
 """
 import importlib
+import json
 import math
 import os
 import runpy
@@ -28,11 +31,15 @@ from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 import draped_garments
+import garment_looks
+import garment_patterns
 import skirt_motion
+from garment_patterns import group_vertices
 
 SEED = 1
 FABRICS = {"wool": ("cloth_tile", "wool"), "linen": ("cloth_tile", "linen"), "leather": ("leather_tile", "leather")}
 CUTS = ("top", "skirt", "trousers", "belt")
+PEOPLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "anatomical-humans", "people")
 
 
 def mpfb(module, name):
@@ -90,36 +97,6 @@ def fabric_material(name, fabric, colour, painters, tile_cache={}):
 
 
 # --- cutting --------------------------------------------------------------------------------------------------------
-
-def group_vertices(body, name):
-    index = body.vertex_groups[name].index
-    return {v.index for v in body.data.vertices if any(g.group == index and g.weight > 0 for g in v.groups)}
-
-
-def cut(body, rig, name, source, keep):
-    """A copy of ``body``'s ``source`` helper faces whose centre passes ``keep(co)``; weights come along."""
-    chosen = group_vertices(body, source)
-    piece = body.copy()
-    piece.data = body.data.copy()
-    piece.name = piece.data.name = name
-    bpy.context.scene.collection.objects.link(piece)
-    piece.shape_key_clear()
-    for modifier in list(piece.modifiers):
-        if modifier.type != "ARMATURE":
-            piece.modifiers.remove(modifier)
-    mesh = bmesh.new()
-    mesh.from_mesh(piece.data)
-    drop = [f for f in mesh.faces if not all(v.index in chosen for v in f.verts) or not keep(f.calc_center_median())]
-    bmesh.ops.delete(mesh, geom=drop, context="FACES")
-    bmesh.ops.delete(mesh, geom=[v for v in mesh.verts if not v.link_faces], context="VERTS")
-    mesh.normal_update()
-    if not mesh.faces:
-        raise RuntimeError(f"the {name} cut is empty")
-    mesh.to_mesh(piece.data)
-    mesh.free()
-    piece.parent = rig
-    return piece
-
 
 def shape(piece, offset, thickness):
     """Subdivides once, moves every vertex by ``offset(co, normal)`` and gives the cloth ``thickness`` at its hems."""
@@ -223,72 +200,166 @@ def strap(rig, name, under, z, width, ease, count=48):
     return piece
 
 
-def make_garment(body, rig, g, painters, under, drape=None):
-    """``g`` as a mesh; ``under`` are the garments already made, which a belt lies on. ``drape`` names the directory of
-    the draping pass (``draped_garments``): a garment with ``drape`` is staged there, or finished from what fell there."""
+def rule(rig, g):
+    """Which helper surface the piece ``g`` is cut from, and which of its points stay."""
     bones = rig.data.bones
-    waist = bones["spine_01"].head_local.z + g.get("waist", .03)
-    ankle = bones["foot_l"].head_local.z
-    kind, name = g["cut"], g["name"]
-    if kind not in CUTS:
-        raise ValueError(f"a garment's cut is one of {CUTS}, not {kind!r}")
-    ease, folds = g["ease"], g.get("folds", 0)
-    fallen = g.get("drape") if drape else None
-    rim = 0 if fallen else g.get("thickness", .004)
-    hands = [bones[f"hand_{s}"].head_local for s in "lr"]
+    waist = waist_of(rig, g)
+    kind = g["cut"]
     if kind == "top":
         cuff = g.get("cuff", .02)
+        hands = [bones[f"hand_{s}"].head_local for s in "lr"]
         # The neckline is a plane through the neck joint, tipped so the front sits lower than the nape.
         nape = bones["neck_01"].head_local.z - g.get("neckline", .05)
         slope = g.get("scoop", .5)
-        piece = cut(body, rig, name, "helper-tights", lambda c: min((c - h).length for h in hands) > cuff
-                    and (abs(c.x) > .3 or c.z > waist - .012) and (abs(c.x) > .13 or c.z < nape + slope * (c.y + .02)))
+        return "helper-tights", lambda c: (min((c - h).length for h in hands) > cuff and (abs(c.x) > .3 or c.z > waist - .012)
+                                           and (abs(c.x) > .13 or c.z < nape + slope * (c.y + .02)))
+    if kind == "skirt":
+        return "helper-skirt", lambda c: g["hem"] < c.z < waist + .015
+    ankle = bones["foot_l"].head_local.z
+    return "helper-tights", lambda c: ankle + g.get("cuff", .02) < c.z < waist and abs(c.x) < .32
+
+
+def waist_of(rig, g):
+    return rig.data.bones["spine_01"].head_local.z + g.get("waist", .03)
+
+
+def tailor(body, rig, g, pattern=None, thickness=0):
+    """The piece ``g`` on ``body``, roomy by its ease: cut anew by its ``rule``, or by a ``pattern`` drawn before."""
+    kind, ease = g["cut"], g["ease"]
+    faces = garment_patterns.choose(body, *rule(rig, g)) if pattern is None else pattern["faces"]
+    piece = garment_patterns.take(body, rig, g["name"], faces, None if pattern is None else pattern["uv"])
+    if kind == "top":
         at = limb_ease(rig, ease, g.get("sleeve", ease))
-        shape(piece, lambda c, n: n * at(c), rim)
+        shape(piece, lambda c, n: n * at(c), thickness)
     elif kind == "skirt":
-        hem = g["hem"]
-        piece = cut(body, rig, name, "helper-skirt", lambda c: hem < c.z < waist + .015)
+        waist, folds = waist_of(rig, g), g.get("folds", 0)
+        hem = min(v.co.z for v in piece.data.vertices)
 
         def hang(c, n):
             depth = min(max((waist - c.z) / max(waist - hem, .01), 0), 1)
             angle = math.atan2(c.y, c.x)
-            wave = math.sin(angle * 11 + 1.3 * math.sin(angle * 3)) * folds * (depth if not fallen else .4 + .6 * depth)
+            wave = math.sin(angle * 11 + 1.3 * math.sin(angle * 3)) * folds * (.4 + .6 * depth)
             return Vector((n.x, n.y, 0)).normalized() * (ease + wave + g.get("flare", 0) * depth)
-        shape(piece, hang, rim)
-    elif kind == "trousers":
-        piece = cut(body, rig, name, "helper-tights", lambda c: ankle + g.get("cuff", .02) < c.z < g.get("top", waist) and abs(c.x) < .32)
-        shape(piece, lambda c, n: n * ease, rim)
+        shape(piece, hang, thickness)
     else:
-        piece = strap(rig, name, under, waist, g.get("width", .045), ease)
+        shape(piece, lambda c, n: n * ease, thickness)
+    return piece
+
+
+def finished(piece, material):
     piece.data.materials.clear()
-    piece.data.materials.append(fabric_material(name, g["fabric"], g["colour"], painters))
+    piece.data.materials.append(material)
     for polygon in piece.data.polygons:
         polygon.material_index = 0
         polygon.use_smooth = True
-    if fallen:
-        draped_garments.even_rim(piece)
+    return piece
+
+
+def make_garment(body, rig, g, painters, under, wardrobe=None, drape=None):
+    """``g`` as a mesh. ``under`` are the garments already made, which a belt lies on. A piece of a named garment is cut by
+    the pattern in ``wardrobe`` and wears its look; ``drape`` names the directory of the draping pass
+    (``draped_garments``), where it is staged, or finished from what fell there."""
+    kind, name = g["cut"], g["name"]
+    if kind not in CUTS:
+        raise ValueError(f"a garment's cut is one of {CUTS}, not {kind!r}")
+    if "garment" not in g:
+        piece = (strap(rig, name, under, waist_of(rig, g), g.get("width", .045), g["ease"]) if kind == "belt"
+                 else tailor(body, rig, g, thickness=g.get("thickness", .004)))
+        project_uvs(piece, .12)
+        return finished(piece, fabric_material(name, g["fabric"], g["colour"], painters))
+    piece = tailor(body, rig, g, np.load(os.path.join(wardrobe, f"{g['garment']}.{kind}.npz")))
+    draped_garments.even_rim(piece)
+    folds = None
+    if drape and g.get("drape"):
         sheet = piece.copy()
         sheet.data = piece.data.copy()
         draped_garments.refine(piece)
         staged, result = draped_garments.staged(drape, name)
         if not os.path.exists(result):
-            draped_garments.stage(staged, piece, body, rig, group_vertices(body, "body"), g.get("over", 0), fallen["seams"])
+            draped_garments.stage(staged, piece, body, rig, group_vertices(body, "body"), g.get("over", 0), g["drape"]["seams"])
             bpy.data.objects.remove(sheet)
             return piece
-        project_uvs(piece, .12)
-        piece["sheet"] = len(sheet.data.vertices)
-        light = draped_garments.finish(piece, result, fallen["triangles"])
-        if g.get("chains"):  # The sheet the motion simulation moves is the fallen one, at the coarse size.
+        piece, folds = draped_garments.finish(piece, sheet, result)
+        if g.get("chains"):  # The sheet the motion simulation moves is the fallen one.
             bpy.context.scene.collection.objects.link(sheet)
             sheet.name = sheet.data.name = "sim.cloth"
             draped_garments.fall(sheet, result, len(sheet.data.vertices))
-        return light
-    project_uvs(piece, .12)
-    return piece
+    else:
+        draped_garments.shade(piece)
+    draped_garments.hem(piece, g.get("thickness", .004))
+    picture = bpy.data.images.load(os.path.join(wardrobe, f"{g['garment']}.{g['look']}.{kind}.png"))
+    picture.pack()
+    return finished(piece, garment_looks.material(name, picture, folds))
 
 
-def strip_body(body, rig, garments, shod):
-    """Removes the helpers and the skin the clothes cover, keeping a margin at the neck and the cuffs."""
+def make_wardrobe(directory, wanted, painters):
+    """Draws the pattern of every piece of the ``wanted`` garments on their reference bodies and paints their looks:
+    ``<garment>.<cut>.npz`` and ``<garment>.<look>.<cut>.png``. ``wanted`` maps a garment to its looks' names."""
+    bodies = {}
+    for name, looks in wanted.items():
+        data = garment_patterns.garment(name)
+        person = data["reference"]
+        if person not in bodies:
+            with open(os.path.join(PEOPLE, person + ".json")) as file:
+                bodies[person] = naked(json.load(file))
+        body, rig = bodies[person]
+        for g in data["pieces"]:
+            kind = g["cut"]
+            pattern = garment_patterns.draw(body, rig, kind, *rule(rig, g))
+            np.savez(os.path.join(directory, f"{name}.{kind}.npz"), **pattern)
+            piece = tailor(body, rig, g, pattern)
+            draped_garments.even_rim(piece)
+            chart = garment_looks.chart(piece, pattern, kind, rig)
+            for look in looks:
+                pixels = garment_looks.paint(chart, data["looks"][look], painters)
+                image = bpy.data.images.new(look, garment_looks.SIZE, garment_looks.SIZE, alpha=True)
+                image.pixels.foreach_set(pixels.astype(np.float32).ravel())
+                image.filepath_raw = os.path.join(directory, f"{name}.{look}.{kind}.png")
+                image.file_format = "PNG"
+                image.save()
+                bpy.data.images.remove(image)
+            bpy.data.objects.remove(piece)
+
+
+def split(piece, name, keep):
+    """Parts ``piece``'s faces that pass ``keep(co)`` off as an object of their own; the shading runs on over the cut."""
+    normals = np.array([v.normal[:] for v in piece.data.vertices])
+    faces = {f.index for f in piece.data.polygons if keep(f.center)}
+    if not faces:
+        raise RuntimeError(f"{name} would be empty")
+    part = piece.copy()
+    part.data = piece.data.copy()
+    part.name = part.data.name = name
+    bpy.context.scene.collection.objects.link(part)
+    for o, drop in ((piece, faces), (part, {f.index for f in piece.data.polygons} - faces)):
+        remove_faces(o, drop, normals)
+    return part
+
+
+def remove_faces(o, drop, normals):
+    """Deletes faces and gives what is left the vertex ``normals`` of the whole, so a cut never shows in its shading."""
+    mesh = bmesh.new()
+    mesh.from_mesh(o.data)
+    kept = mesh.verts.layers.int.new("whole")
+    for v in mesh.verts:
+        v[kept] = v.index
+    bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if f.index in drop], context="FACES")
+    bmesh.ops.delete(mesh, geom=[v for v in mesh.verts if not v.link_faces], context="VERTS")
+    order = [v[kept] for v in mesh.verts]
+    mesh.verts.layers.int.remove(kept)
+    mesh.to_mesh(o.data)
+    mesh.free()
+    for polygon in o.data.polygons:
+        polygon.use_smooth = True
+    o.data.normals_split_custom_set_from_vertices(normals[order].tolist())
+
+
+UNDER = {"arms": "under.arms", "chest": "under.chest", "legs": "under.legs"}   # what a look can lay bare
+
+
+def strip_body(body, rig, garments, shod, bare=()):
+    """Removes the helpers and the skin the clothes cover, keeping a margin at the neck and the cuffs. The skin of the
+    ``bare`` regions comes back as objects of its own, for the looks that show it."""
     skin = group_vertices(body, "body")
     covered = KDTree(sum(len(g.data.vertices) for g in garments) or 1)
     count = 0
@@ -298,25 +369,45 @@ def strip_body(body, rig, garments, shod):
             count += 1
     covered.balance()
     # Keep the skin well below the front of the neckline, so its cut edge never shows.
-    neck = min((max((v.co.z for v in g.data.vertices if abs(v.co.x) < .04 and v.co.y < 0), default=9)
-                for g in garments if max(v.co.z for v in g.data.vertices) > rig.data.bones["upperarm_l"].head_local.z), default=9) - .07
+    collar = min((max((v.co.z for v in g.data.vertices if abs(v.co.x) < .04 and v.co.y < 0), default=9)
+                  for g in garments if max(v.co.z for v in g.data.vertices) > rig.data.bones["upperarm_l"].head_local.z), default=9)
+    neck = collar - .07
     hands = [rig.data.bones[f"hand_{s}"].head_local for s in "lr"]
     ankle, waist = rig.data.bones["foot_l"].head_local.z, rig.data.bones["spine_01"].head_local.z
-    mesh = bmesh.new()
-    mesh.from_mesh(body.data)
-    drop = []
-    for f in mesh.faces:
-        c = f.calc_center_median()
-        if not all(v.index in skin for v in f.verts):
-            drop.append(f)
+    knee = rig.data.bones["calf_l"].head_local.z
+    shoulders = [rig.data.bones[f"upperarm_{s}"].head_local for s in "lr"]
+    arm = {g.index for g in body.vertex_groups if g.name[:-2] in ("upperarm", "lowerarm", "clavicle")}
+    limbs = {v.index for v in body.data.vertices if sum(g.weight for g in v.groups if g.group in arm) > .04}
+    regions, helpers, drop = {name: set() for name in UNDER}, set(), set()
+    for f in body.data.polygons:
+        c = f.center
+        if not all(v in skin for v in f.vertices):
+            helpers.add(f.index)
         elif shod and c.z < ankle + .05:
-            drop.append(f)
+            drop.add(f.index)
         elif c.z < neck and (covered.find(c)[2] < .07 or c.z < waist) and min((c - h).length for h in hands) > .06 and not hand_side(c, rig):
-            drop.append(f)
-    bmesh.ops.delete(mesh, geom=drop, context="FACES")
-    bmesh.ops.delete(mesh, geom=[v for v in mesh.verts if not v.link_faces], context="VERTS")
-    mesh.to_mesh(body.data)
-    mesh.free()
+            drop.add(f.index)
+            # The arms' skin runs on inside an armhole, down the trunk's side.
+            beside = abs(c.x) > .1 and min((c - s).length for s in shoulders) < .17
+            if c.z > waist and (beside or all(v in limbs for v in f.vertices)):
+                regions["arms"].add(f.index)
+            elif c.z > collar - .22 and c.y < 0:
+                regions["chest"].add(f.index)
+            elif c.z < knee + .1 and abs(c.x) < .32:
+                regions["legs"].add(f.index)
+    normals = np.array([v.normal[:] for v in body.data.vertices])
+    everything = {f.index for f in body.data.polygons}
+    parts = []
+    for region in bare:
+        part = body.copy()
+        part.data = body.data.copy()
+        part.shape_key_clear()
+        part.name = part.data.name = UNDER[region]
+        bpy.context.scene.collection.objects.link(part)
+        remove_faces(part, everything - regions[region], normals)
+        parts.append(part)
+    remove_faces(body, helpers | drop, normals)
+    return parts
 
 
 def hand_side(co, rig):
@@ -343,8 +434,13 @@ def lighten(o, triangles):
     bpy.ops.object.modifier_apply(modifier=collapse.name)
 
 
-def dye(o, colour):
-    """Recolours a part's texture, hair for instance, to ``colour`` (sRGB): its own light and shade stay."""
+SOCK = (.834, .735, 1, 1)     # where MakeHuman's first shoes have their ribbed sock on the texture
+WOOL = (.44, .4, .34)
+
+
+def dye(o, colour, area=(0, 0, 1, 1)):
+    """Recolours a part's texture, hair for instance, to ``colour`` (sRGB): its own light and shade stay. ``area`` limits it
+    to a box of the texture."""
     for material in o.data.materials:
         for node in material.node_tree.nodes:
             if node.type != "TEX_IMAGE" or not node.image or node.image.colorspace_settings.name == "Non-Color":
@@ -353,10 +449,12 @@ def dye(o, colour):
             image = bpy.data.images.new(f"{o.name}.dyed", *source.size, alpha=True)
             pixels = np.empty(len(source.pixels), np.float32)
             source.pixels.foreach_get(pixels)
-            pixels = pixels.reshape(-1, 4)
-            light = pixels[:, :3] @ np.array([.3, .59, .11], np.float32)
-            light /= max(light[pixels[:, 3] > .5].mean(), 1e-3)
-            pixels[:, :3] = np.clip(light[:, None] * np.array(colour, np.float32), 0, 1)
+            width, height = source.size
+            u0, v0, u1, v1 = (round(x * n) for x, n in zip(area, (width, height, width, height)))
+            box = pixels.reshape(height, width, 4)[v0:v1, u0:u1]
+            light = box[..., :3] @ np.array([.3, .59, .11], np.float32)
+            light /= max(light[box[..., 3] > .5].mean(), 1e-3)
+            box[..., :3] = np.clip(light[..., None] * np.array(colour, np.float32), 0, 1)
             image.pixels.foreach_set(pixels.ravel())
             image.file_format = "PNG"
             image.pack()
@@ -404,16 +502,41 @@ def settle_alpha(o):
                 tree.links.new(cut.outputs[0], socket)
 
 
-def build(design, painters, drape=None, stage_only=False):
-    """Builds ``design`` in the current scene and returns ``(rig, meshes)``. With ``stage_only`` it stops once the garments
-    to drape are staged in ``drape``."""
+def bare_body(design):
+    """The design's body on its rig, its shape still in MakeHuman's targets."""
+    target = mpfb("services.targetservice", "TargetService")
+    data = mpfb("services.locationservice", "LocationService").get_mpfb_data("targets")
+    human = mpfb("services.humanservice", "HumanService")
+    body = human.create_human(macro_detail_dict=design["macro"])
+    for name, weight in design.get("targets", {}).items():
+        target.load_target(body, os.path.join(data, name + ".target.gz"), weight=weight)
+    return body, human.add_builtin_rig(body, "game_engine")
+
+
+def settle_shape(body):
+    """The body's shape as plain vertices, with nothing but its rig left to move it."""
+    mpfb("services.targetservice", "TargetService").bake_targets(body)
+    for modifier in list(body.modifiers):
+        if modifier.type != "ARMATURE":
+            body.modifiers.remove(modifier)
+
+
+def naked(design):
+    """A body to cut patterns on: the shape and the rig, without skin, face or hair."""
+    body, rig = bare_body(design)
+    settle_shape(body)
+    return body, rig
+
+
+def build(design, painters, wardrobe=None, drape=None, stage_only=False):
+    """Builds ``design`` in the current scene and returns ``(rig, meshes)``. ``wardrobe`` holds the patterns and looks of
+    ``make_wardrobe``. With ``stage_only`` it stops once the garments to drape are staged in ``drape``."""
     human = mpfb("services.humanservice", "HumanService")
     target = mpfb("services.targetservice", "TargetService")
     location = mpfb("services.locationservice", "LocationService")
-    body = human.create_human(macro_detail_dict=design["macro"])
-    for name, weight in design.get("targets", {}).items():
-        target.load_target(body, os.path.join(location.get_mpfb_data("targets"), name + ".target.gz"), weight=weight)
-    rig = human.add_builtin_rig(body, "game_engine")
+    worn = {g["garment"]: g["look"] for g in design["garments"] if "garment" in g}
+    outfit = garment_patterns.outfit(design["garments"])
+    body, rig = bare_body(design)
     human.set_character_skin(asset("skins", design["skin"]), body, skin_type="GAMEENGINE")
     parts = []
     for part in design["parts"]:
@@ -428,49 +551,59 @@ def build(design, painters, drape=None, stage_only=False):
                 shrink(o, part["texture"])
             if part.get("tint"):
                 dye(o, part["tint"])
+            if part["file"] == "shoes01.mhclo":
+                dye(o, WOOL, SOCK)
         parts += added
-    target.bake_targets(body)
-    for modifier in list(body.modifiers):
-        if modifier.type != "ARMATURE":
-            body.modifiers.remove(modifier)
+    settle_shape(body)
     lips = group_vertices(body, "lips")
     rig["mouth"] = list(sum((body.data.vertices[i].co for i in lips), Vector()) / len(lips))
     add_morphs(body, [p for p in parts if not p.name.startswith(("hair", "shoes", "eyes"))], target, location)
-    rig["leg_radii"] = leg_radii(body, rig, max((g["ease"] for g in design["garments"] if g["cut"] == "trousers"), default=0))
+    rig["leg_radii"] = leg_radii(body, rig, max((g["ease"] for g in outfit if g["cut"] == "trousers"), default=0))
     garments = []
-    for g in design["garments"]:
+    for g in outfit:
         # A belt lies under a bloused top, on what the legs wear.
-        under = [x for x, made in zip(garments, design["garments"]) if not (drape and made.get("drape") and made["cut"] == "top")]
-        garments.append(make_garment(body, rig, g, painters, under, drape))
+        under = [x for x, made in zip(garments, outfit) if not (drape and made.get("drape") and made["cut"] == "top")]
+        garments.append(make_garment(body, rig, g, painters, under, wardrobe, drape))
     if stage_only:
         return rig, garments
-    hanging = [g for g in design["garments"] if g.get("chains")]
+    hanging = [g for g in outfit if g.get("chains")]
     stage = []
     if hanging:
         # For simulation: the sheet itself, and the whole body it lies on, with the trousers' ease on the legs.
-        sheet = bpy.data.objects.get("sim.cloth") or make_garment(body, rig, {**hanging[0], "name": "sim.cloth", "thickness": 0}, painters, [])
-        ease = max((g["ease"] for g in design["garments"] if g["cut"] == "trousers"), default=0)
+        sheet = bpy.data.objects.get("sim.cloth")
+        if not sheet:
+            sheet = tailor(body, rig, {**hanging[0], "name": "sim.cloth"}, np.load(os.path.join(wardrobe, f"{hanging[0]['garment']}.skirt.npz")))
+        ease = max((g["ease"] for g in outfit if g["cut"] == "trousers"), default=0)
         stage = [sheet, collider(body, rig, ease)]
-    strip_body(body, rig, garments, any(p["type"] == "Shoes" for p in design["parts"]))
+    # What any look of these garments lays bare: skin, or the rest of a hose that ends under a long skirt.
+    looks = {name: garment_patterns.garment(name)["looks"] for name in worn}
+    cuts = [look.get("cut", {}) for name in worn for look in looks[name].values()]
+    bare = [region for region in UNDER if any(region in garment_looks.shows({"cut": c}) for c in cuts) and (region != "legs" or any("leg" in c for c in cuts))]
+    beneath = [split(piece, UNDER["legs"], lambda c, top=g["top"]: c.z > top) for g, piece in zip(outfit, garments) if g["cut"] == "trousers" and "top" in g]
+    beneath += strip_body(body, rig, garments, any(p["type"] == "Shoes" for p in design["parts"]), bare)
+    shown = {UNDER[region] for name, look in worn.items() for region in garment_looks.shows(looks[name][look])}
+    for o in beneath:
+        o.hide_render = o.name not in shown
+    rig["worn"] = worn
     body.name = "body"
     rig.name = design["id"]
     for o in [body, *parts]:
         settle_alpha(o)
-    for o in [body, *parts]:
+    for o in [body, *parts, *beneath]:
         for polygon in o.data.polygons:
             polygon.use_smooth = True
         for modifier in list(o.modifiers):
             if modifier.type != "ARMATURE":
                 o.modifiers.remove(modifier)
-    for o in [body, *parts, *garments, *stage]:
+    for o in [body, *parts, *garments, *beneath, *stage]:
         clean_weights(o, rig)
     for o in stage:
         o.hide_render = True
         o.hide_set(True)
-    for g, piece in zip(design["garments"], garments):
+    for g, piece in zip(outfit, garments):
         if g.get("chains"):
             skirt_motion.rig_skirt(rig, piece, "skirt", *g["chains"])
-    return rig, [body, *parts, *garments]
+    return rig, [body, *parts, *garments, *beneath]
 
 
 def collider(body, rig, ease):

@@ -2,7 +2,8 @@
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-villagers.ts --out <directory> [--person man,elder] [--clips Drink,Walk_Loop] [--cloth nedo]
 // Each villager is one skinned GLB with every clip, fitted to VILLAGER_TRIANGLES, and a levels entry (`default.lods`)
 // whose index-only levels read the same vertices, clips and KTX2 textures (scripts/humanoid-lods.ts, the generic bodies'
-// route). The things they hold and stand at are entries of their own. The bundle (gltf-resources-v1) is packed to
+// route). The things they hold and stand at are entries of their own, and so is every look of their garments, which
+// any villager who wears that garment can put on. The bundle (gltf-resources-v1) is packed to
 // <directory>/villagers.tar beside its descriptor, lineage.json and export.ref.json.
 // The clothes come from the kept simulations (Git LFS), so no graphics card is needed: `--cloth nedo` simulates them
 // again and keeps the result. The build acquires its pinned sources first (scripts/install-anatomical-humans.ts).
@@ -16,10 +17,10 @@ import { resolveAssetObject, storeAssetObject } from "../src/asset-store.ts";
 import { canonicalJson } from "../src/canonical.ts";
 import { indexOnlyLevelsGlb, packGlb, unpackGlb } from "../src/gltf-index-levels.ts";
 import { sha256Bytes } from "../src/hash.ts";
-import { ktx2Assets } from "../src/kit-bundle.ts";
 import type { AssetRef } from "../src/operations.ts";
 import { AUTHORED, ROOT, readClips, readSources, run } from "./anatomical-humans.ts";
 import { buildPerson, clothStore } from "./build-anatomical-humans.ts";
+import { buildWardrobe, encodeDressed, lookScene, lookShows, readGarments } from "./garment-looks.ts";
 import { HUMANOID_LOD_POLICY, budgetPiece, humanoidIo, humanoidLevelsVariant, humanoidPieceLevels, measureHumanoidPiece, pieceLodFields, restBounds } from "./humanoid-lods.ts";
 import { simplifierReady, weldLossless } from "./skinned-lod.ts";
 
@@ -37,18 +38,31 @@ export const VILLAGERS_DESCRIPTOR_FILE = "villagers.descriptor.json";
  */
 export const VILLAGER_TRIANGLES = 16_000;
 export const villagerKey = (person: string) => `villager.${person}`;
+export const lookKey = (garment: string, look: string) => `villager.look.${garment}.${look}`;
 export const propKey = (prop: string) => `villager.prop.${prop}`;
 
 /** `source` fitted to the budget, with keys only where a joint changes course. */
-async function fitted(source: string): Promise<{ glb: Uint8Array; authored: number; errorM: number }> {
+async function fitted(source: string): Promise<{ glb: Uint8Array; authored: number; drawn: number; errorM: number }> {
   const io = humanoidIo();
   const document = await io.read(source);
   await document.transform(resample({ tolerance: 1e-4 }), dedup(), prune());
   await weldLossless(document);
-  const { authored, triangles, errorM } = await budgetPiece(document, VILLAGER_TRIANGLES);
-  if (triangles > VILLAGER_TRIANGLES) throw new Error(`${path.basename(source)}: ${triangles} triangles, over ${VILLAGER_TRIANGLES}`);
+  const count = () => {
+    const drawn = { all: 0, whole: 0 };
+    for (const node of document.getRoot().listNodes()) {
+      const triangles = (node.getMesh()?.listPrimitives() ?? []).reduce((sum, primitive) => sum + primitive.getIndices()!.getCount() / 3, 0);
+      drawn.all += triangles;
+      if (!node.getName().startsWith("under.")) drawn.whole += triangles;
+    }
+    return drawn;
+  };
+  // The budget is for what is drawn: what only a cut look lays bare comes on top.
+  const before = count();
+  const { authored, errorM } = await budgetPiece(document, Math.round(VILLAGER_TRIANGLES * before.all / before.whole));
+  const { whole } = count();
+  if (whole > VILLAGER_TRIANGLES * 1.05) throw new Error(`${path.basename(source)}: ${whole} triangles, over ${VILLAGER_TRIANGLES}`);
   await document.transform(prune());
-  return { glb: await io.writeBinary(document), authored, errorM };
+  return { glb: await io.writeBinary(document), authored, drawn: whole, errorM };
 }
 
 /**
@@ -88,16 +102,18 @@ export async function buildVillagers({ outDir, people, clips: only, cloth = "sto
   const store = async (bytes: Uint8Array) => (await storeAssetObject(root, { bytes, kind: "scene", mediaType: "model/gltf-binary" })).asset;
 
   const selections: Json[] = [], assets: AssetRef[] = [], villagers: Json[] = [], props = new Map<string, Uint8Array>(), lineage: Json = {};
+  log("draw the sewing patterns and paint every look");
+  const garments = await readGarments(), wardrobe = await buildWardrobe(work, cast, true);
   for (const person of cast) {
     const key = villagerKey(person), exported = path.join(work, `${person}.export`);
     log(`${key}: dress, move and check`);
-    await buildPerson({ person, names, cloth, keep: cloth === "nedo", work, out: exported, log });
+    await buildPerson({ person, names, wardrobe, cloth, keep: cloth === "nedo", work, out: exported, log });
     const record = JSON.parse(await readFile(path.join(exported, `human.${person}.clips.json`), "utf8")) as Json;
     for (const file of await readdir(exported)) if (file.startsWith("prop.")) props.set(file.slice(5, -4), await coreProp(path.join(exported, file)));
 
     log(`${key}: fit to ${VILLAGER_TRIANGLES} triangles, KTX2, levels`);
-    const { glb, authored, errorM } = await fitted(path.join(exported, `human.${person}.glb`));
-    const [encoded] = await ktx2Assets(root, VILLAGERS_RELEASE, [await store(glb)]);
+    const { glb, authored, drawn, errorM } = await fitted(path.join(exported, `human.${person}.glb`));
+    const [encoded] = await encodeDressed(root, VILLAGERS_RELEASE, [await store(glb)]);
     const lod0 = new Uint8Array(await resolveAssetObject(root, encoded!));
     const document = await io.readBinary(lod0);
     const bounds = restBounds(document);
@@ -110,8 +126,8 @@ export async function buildVillagers({ outDir, people, clips: only, cloth = "sto
 
     const design = await readFile(path.join(AUTHORED, "people", `${person}.json`));
     villagers.push({
-      key, variant: "default", person, triangles: piece.lod0, authoredTriangles: authored, budgetErrorM: +errorM.toFixed(5), joints: record.joints,
-      restHeight: +(bounds.max[1]! - bounds.min[1]!).toFixed(4), mouth: record.mouth, clips: record.clips, ...pieceLodFields(piece),
+      key, variant: "default", person, triangles: piece.lod0, drawnTriangles: drawn, authoredTriangles: authored, budgetErrorM: +errorM.toFixed(5), joints: record.joints,
+      restHeight: +(bounds.max[1]! - bounds.min[1]!).toFixed(4), mouth: record.mouth, wears: record.wears, clips: record.clips, ...pieceLodFields(piece),
     });
     lineage[key] = { design: sha256Bytes(design), cloth: sha256Bytes(await readFile(clothStore(person))), exported: sha256Bytes(glb) };
     await rm(path.join(work, `${person}.cloth`), { recursive: true, force: true });
@@ -120,6 +136,17 @@ export async function buildVillagers({ outDir, people, clips: only, cloth = "sto
     assets.push(await store(bytes));
     selections.push({ key: propKey(prop), variant: "default" });
   }
+
+  log("encode the looks");
+  const looks: Json[] = [], pictures: AssetRef[] = [];
+  for (const [garment, data] of Object.entries(garments)) {
+    for (const [look, given] of Object.entries(data.looks)) {
+      looks.push({ key: lookKey(garment, look), garment, look, materials: data.pieces.map((piece) => piece.name), cut: Boolean(given.cut), shows: lookShows(given) });
+      pictures.push(await store(await lookScene(wardrobe, garment, look, data)));
+      selections.push({ key: lookKey(garment, look), variant: "default" });
+    }
+  }
+  assets.push(...await encodeDressed(root, VILLAGERS_RELEASE, pictures));
 
   const descriptor = {
     schema: VILLAGERS_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "footprint-ground-center",
@@ -131,6 +158,12 @@ export async function buildVillagers({ outDir, people, clips: only, cloth = "sto
       props: "props[].matrix is row by row: world = joint * matrix * prop. A null joint stands in the world, beside the villager's origin. The key is villager.prop.<prop>",
       seat: "a sitting clip expects a seat of this radius with its top at this height, at x and y (forward is -y)",
       contact: "contactSeconds: when food or drink reaches the mouth", strike: "Chop_Wood_Loop's axe lands on the block's log",
+    },
+    looks: {
+      entries: looks,
+      use: "A garment has one texture layout on every villager. To dress one in another look of a garment it wears, give the material of each name in materials the base colour texture, "
+        + "alpha mode and cutoff of the same-named material in the look's entry, and keep the villager's own normal map and vertex colour (the folds and the shade between them).",
+      shows: "a look's cuts are alpha-tested. Draw the villager's under.<region> nodes that the looks it wears list here, and hide the others: skin and hose lie there that whole cloth covers.",
     },
     morphs: ["mouth.open", "blink", "smile"],
     lodPolicy: HUMANOID_LOD_POLICY, props: [...props.keys()].sort().map(propKey), villagers,

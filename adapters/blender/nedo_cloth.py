@@ -15,6 +15,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
+import garment_patterns
 import library_motion as lm
 import skirt_motion
 
@@ -145,10 +146,11 @@ def nodes(path, rig, poses):
 
 
 def cut_of(design):
-    """What of a design decides how its clothes fall."""
+    """What of a design decides how its clothes fall: the body and the garments' cut, not their looks."""
     with open(design) as file:
         full = json.load(file)
-    return json.dumps({key: full.get(key) for key in ("macro", "targets", "garments")}, sort_keys=True)
+    pieces = [{key: value for key, value in g.items() if key not in ("look", "colour", "fabric")} for g in garment_patterns.outfit(full["garments"])]
+    return json.dumps({"macro": full["macro"], "targets": full.get("targets"), "garments": pieces}, sort_keys=True)
 
 
 def pack(path, design, rig, studio, names, drape, cloth):
