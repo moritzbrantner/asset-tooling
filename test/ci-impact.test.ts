@@ -3,7 +3,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, ciPlan, inputFiles, trackedBlobs, withInputs, WORLD_SOURCES, type BlenderJob } from "../scripts/ci-plan.ts";
+import {
+  BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, inputFiles, osPlan, readCatalog, trackedBlobs,
+  withInputs, WORLD_SOURCES, type BlenderJob, type CatalogTexts,
+} from "../scripts/ci-plan.ts";
 
 // Each test shells out to scripts/ci-impact.sh, which walks the tree with git; the slower
 // macOS and Windows runners (and a busy Linux one) take 5-8 s, past bun's 5 s default.
@@ -357,4 +360,161 @@ test("the planner hands every Blender job its inputs digest, and validate.yml sk
     expect(step, step.split("\n")[0]).toContain("if: steps.passed.outputs.hit != 'true'");
   }
   expect(steps.at(-1)).toContain("mode: record");
+});
+
+test("the macOS and Windows check jobs key on the files that pick those platforms, the Linux one on every file", () => {
+  const [linux, mac, windows] = checkJobs(ALL_OS, undefined, BLOBS());
+  expect(new Set([linux!.inputs, mac!.inputs, windows!.inputs]).size).toBe(3);
+  const changed = (file: string) => {
+    const [a, b, c] = checkJobs(ALL_OS, undefined, edited(file));
+    return [a!.inputs !== linux!.inputs, b!.inputs !== mac!.inputs, c!.inputs !== windows!.inputs];
+  };
+  // The package's own code and tests, the runtime and validation itself run everywhere.
+  for (const file of ["src/entry.ts", "test/ci-impact.test.ts", "package.json", ".github/workflows/validate.yml"]) {
+    expect(osPlan([file]), file).toEqual(ALL_OS);
+    expect(changed(file), file).toEqual([true, true, true]);
+  }
+  // A kit, a document, the gallery, the catalog and a release run on Linux only, so a merge of one of those in
+  // between leaves the other two platforms' passes standing.
+  for (const file of ["adapters/blender/corn.py", "docs/geometry-nodes.md", "src/browser/animation-viewer.ts", "catalog/storage.json", "releases/ivy.json", "test/blender/moss/suite.json"]) {
+    expect(osPlan([file]), file).toEqual(["ubuntu-latest"]);
+    expect(changed(file), file).toEqual([true, false, false]);
+  }
+  expect(ciPlan(["src/entry.ts"]).os).toEqual(ALL_OS);
+  expect(ciPlan(["adapters/blender/corn.py"]).os).toEqual(["ubuntu-latest"]);
+
+  // The planner's output carries the digests, and the workflow keys the check jobs on them.
+  const plan = classify(["adapters/blender/corn.py"]);
+  expect(JSON.parse(plan.check).include).toEqual([linux!]);
+  const workflow = readFileSync(".github/workflows/validate.yml", "utf8").replaceAll("\r\n", "\n");
+  const validate = workflow.slice(workflow.indexOf("\n  validate:"), workflow.indexOf("\n  selected-bundle-consumer:"));
+  expect(validate).toContain("matrix: ${{ fromJSON(needs.impact.outputs.check) }}");
+  expect(validate).toContain("extra: ${{ matrix.inputs }}");
+});
+
+const STORAGE = "catalog/storage.json";
+const SOURCES_FILE = "catalog/sources.json";
+/** The catalog as it is, and as it was before the source `id` was added. */
+const beforeAdding = (id: string) => {
+  const now = readCatalog();
+  const storage = JSON.parse(now[STORAGE]!);
+  const sourcesFile = JSON.parse(now[SOURCES_FILE]!);
+  expect(sourcesFile.sources.some((source: { id: string }) => source.id === id), id).toBe(true);
+  return {
+    now,
+    before: {
+      [STORAGE]: JSON.stringify({ ...storage, entries: storage.entries.filter((entry: { sourceId: string }) => entry.sourceId !== id) }),
+      [SOURCES_FILE]: JSON.stringify({ ...sourcesFile, sources: sourcesFile.sources.filter((source: { id: string }) => source.id !== id) }),
+    },
+  };
+};
+const scopedPlan = (before: CatalogTexts, now: CatalogTexts) => {
+  const scoped = new Map<string, string[]>();
+  for (const file of [STORAGE, SOURCES_FILE]) {
+    const paths = catalogChange(file, before, now);
+    if (paths) scoped.set(file, paths);
+  }
+  return { scoped, jobs: blenderPlan([STORAGE, SOURCES_FILE], undefined, SOURCES(), scoped) };
+};
+
+test("a catalog change picks the suites that use the changed entries, not every suite that reads the catalog (#1340)", () => {
+  // Without the old manifests the change counts as a whole, as before.
+  expect(blenderPlan([STORAGE, SOURCES_FILE], undefined, SOURCES()).length).toBeGreaterThan(30);
+
+  // A new sound, which no Blender suite hydrates: no suite.
+  const sound = beforeAdding("kenney.impact-sounds.footstep-concrete-000-ogg");
+  const added = scopedPlan(sound.before, sound.now);
+  expect(added.scoped.get(STORAGE)).toEqual(["assets/canonical/kenney.impact-sounds.footstep-concrete-000-ogg/footstep_concrete_000.ogg"]);
+  expect(added.scoped.get(SOURCES_FILE)).toEqual(added.scoped.get(STORAGE)!);
+  expect(added.jobs).toEqual([]);
+
+  // The moss kit's scan: the moss suite, whole, and only the suites that use that scan.
+  const scan = beforeAdding("poly-haven.mossy-rock-diff-2k-jpg");
+  const picked = scopedPlan(scan.before, scan.now).jobs;
+  expect(picked.find(({ suite }) => suite === "moss")?.tests).toBe("test/blender/moss/");
+  expect(picked.length).toBeLessThan(20);
+  expect(picked.map(({ suite }) => suite)).not.toContain("fortress");
+
+  // What cannot be told entry by entry counts as a whole: a change outside the entries, a source that stores no
+  // payload, a manifest that does not parse, and any other file.
+  const now = readCatalog();
+  const reversioned = { ...now, [STORAGE]: JSON.stringify({ ...JSON.parse(now[STORAGE]!), schemaVersion: 99 }) };
+  expect(catalogChange(STORAGE, reversioned, now)).toBeUndefined();
+  const pack = JSON.parse(now[SOURCES_FILE]!);
+  const withoutPack = { ...now, [SOURCES_FILE]: JSON.stringify({ ...pack, sources: pack.sources.filter((source: { id: string }) => source.id !== "kenney.boardgame-pack-v1") }) };
+  expect(catalogChange(SOURCES_FILE, withoutPack, now)).toBeUndefined();
+  expect(catalogChange(STORAGE, { ...now, [STORAGE]: "{" }, now)).toBeUndefined();
+  expect(catalogChange(STORAGE, {}, now)).toBeUndefined();
+  expect(catalogChange("catalog/providers.json", now, now)).toBeUndefined();
+  // The same text on both sides is no change at all.
+  expect(catalogChange(STORAGE, now, now)).toEqual([]);
+});
+
+test("a job's inputs digest follows the catalog entries it can use, so whatever a catalog change picks cannot skip", () => {
+  const all = blenderPlan("all");
+  const digests = (catalog: CatalogTexts) =>
+    Object.fromEntries(withInputs(all, undefined, BLOBS(), SOURCES(), catalog).map(({ suite, inputs }) => [suite, inputs!]));
+  const now = readCatalog();
+  const current = digests(now);
+  const moved = (before: CatalogTexts) => {
+    const earlier = digests(before);
+    return Object.keys(current).filter((suite) => earlier[suite] !== current[suite]);
+  };
+
+  // The new sound changes no Blender job's digest; the moss scan changes the moss job's and leaves the fortress alone.
+  expect(moved(beforeAdding("kenney.impact-sounds.footstep-concrete-000-ogg").before)).toEqual([]);
+  const scan = moved(beforeAdding("poly-haven.mossy-rock-diff-2k-jpg").before);
+  expect(scan).toContain("moss");
+  expect(scan).not.toContain("fortress");
+
+  // Every tenth stored source in turn: each suite the plan picks for it has a changed digest.
+  const ids = (JSON.parse(now[STORAGE]!).entries as { sourceId: string }[]).map(({ sourceId }) => sourceId).filter((_, index) => index % 10 === 0);
+  let picked = 0;
+  for (const id of ids) {
+    const { before } = beforeAdding(id);
+    const changed = new Set(moved(before));
+    for (const { suite } of scopedPlan(before, now).jobs) {
+      picked += 1;
+      if (!changed.has(suite)) throw new Error(`adding ${id} picks the ${suite} suite but leaves its digest alone`);
+    }
+  }
+  expect(picked).toBeGreaterThan(5);
+
+  // A change the plan cannot scope reaches every job that reads the manifest.
+  const reversioned = moved({ ...now, [STORAGE]: JSON.stringify({ ...JSON.parse(now[STORAGE]!), schemaVersion: 99 }) });
+  expect(reversioned.length).toBeGreaterThan(30);
+  const withoutPack = JSON.parse(now[SOURCES_FILE]!);
+  withoutPack.sources = withoutPack.sources.filter((source: { id: string }) => source.id !== "kenney.boardgame-pack-v1");
+  expect(moved({ ...now, [SOURCES_FILE]: JSON.stringify(withoutPack) }).length).toBeGreaterThan(30);
+}, 120_000);
+
+test("a push that adds one catalog entry plans from the entry, and from the whole manifest when the old one is unreadable", () => {
+  const { now, before } = beforeAdding("kenney.impact-sounds.footstep-concrete-000-ogg");
+  const pushed = (old: CatalogTexts) => {
+    const repo = mkdtempSync(join(tmpdir(), "asset-ci-catalog-"));
+    try {
+      const git = (...args: string[]) => {
+        const result = spawnSync("git", ["-c", "user.name=ci", "-c", "user.email=ci@example.invalid", "-c", "core.autocrlf=false", ...args], { cwd: repo, encoding: "utf8" });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout.trim();
+      };
+      const write = (texts: CatalogTexts) => {
+        for (const file of [STORAGE, SOURCES_FILE]) writeFileSync(join(repo, file), texts[file]!);
+      };
+      git("init", "-q");
+      mkdirSync(join(repo, "catalog"));
+      write(old);
+      git("add", ".");
+      git("commit", "-qm", "before");
+      const parent = git("rev-parse", "HEAD");
+      write(now);
+      git("commit", "-qam", "after");
+      const plan = classify([], { GITHUB_EVENT_NAME: "push", BEFORE: parent, GITHUB_SHA: git("rev-parse", "HEAD") }, repo);
+      return (JSON.parse(plan.blender).include as BlenderJob[]).length;
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  };
+  expect(pushed(before)).toBe(0);
+  expect(pushed({ [STORAGE]: "not a manifest", [SOURCES_FILE]: before[SOURCES_FILE] })).toBeGreaterThan(30);
 });
