@@ -326,10 +326,10 @@ test("a texture is as long on the bark as it is wide, more nearly than on Modula
     // the first. The skeleton, read from one merged surface with limbs from 2 cm on, finds up to a tenth fewer limbs.
     // Some of the seams are no closed rings, where a patch's faces are turned over.
     for (const [index, bark] of theirs.entries()) {
-      const name = `${size.name}, seed ${seeds[index]}`, tree = await readTree((await run("MTree", { Height: size.Height, Spread: size.Spread, Density: size.Density, Leaves: 0, Seed: seeds[index]! })).Mesh!.glb.path);
-      // The tree whose UVs were read is the tree the MTree source makes: as many points and triangles, and as tall.
+      const name = `${size.name}, seed ${seeds[index]}`, source = (await run("MTree", { Height: size.Height, Spread: size.Spread, Density: size.Density, Leaves: 0, Seed: seeds[index]! })).Mesh!, tree = await readTree(source.glb.path);
+      // The tree whose UVs were read is the tree the MTree source makes: as many points and faces, and as tall.
       const tall = (heights: number[]) => Math.max(...heights) - Math.min(...heights), mesh = grown[index]!;
-      assert.deepEqual([mesh.points.length, mesh.faces.length * 2], [tree.points.length, tree.faces.length], `${name}: the MTree source's tree`);
+      assert.deepEqual([mesh.points.length, mesh.faces.length], [source.summary.mesh!.points, source.summary.mesh!.faces], `${name}: the MTree source's tree`);
       assert.ok(Math.abs(tall(mesh.points.map((p) => p[2])) - tall(tree.points.map((p) => p[1]))) < 1e-4, `${name}: as tall as the MTree source's tree`);
       const limbs = skeleton(tree, STEP, 0.02).limbs.length - 1, rings = bark.seams.feet + bark.seams.loose;
       assert.ok(bark.seams.ends === 0 && Math.abs(rings - bark.folded) <= 1 && rings > limbs * 0.95 && rings < limbs * 1.15, `${name}: Modular Tree has ${rings} seams for ${bark.folded} joints and ${limbs} limbs, and ${bark.seams.ends} round an end`);
