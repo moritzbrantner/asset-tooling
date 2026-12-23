@@ -52,7 +52,7 @@ and travels with the bundle.
 The optional local sources downloaded by `bun scripts/fetch-world-sources.ts` are listed with immutable URLs and SHA-256 hashes in [world-sources.json](adapters/blender/world-sources.json). These inputs are not bundled in the repository.
 
 - [French Houses](https://github.com/IRCSS/Blender-Geometry-Node-French-Houses) by Shahriar Shahrabi, [MIT](licenses/ircss-french-houses.txt). Preserve this notice when distributing the house assets. The native Town House group follows its arrangement and proportions and is measured against it in `test/blender/recipes/town-house.test.ts`. None of its meshes or nodes are in that group.
-- [Modular Tree 5.6.0](https://pypi.org/project/modular-tree/5.6.0/) by MaximeHerpin and Brandyn Britton. The native Python wheel includes its MIT licence. The Blender add-on is not used.
+- [Modular Tree 5.6.0](https://pypi.org/project/modular-tree/5.6.0/) by MaximeHerpin and Brandyn Britton. The native Python wheel includes its MIT licence. The Blender add-on is not used. It is also the oracle the native Tree group is measured against in `test/blender/recipes/tree.test.ts`. None of its code is in that group.
 - [Infinigen2](https://github.com/princeton-vl/infinigen/tree/3a33ea7191a9cece395eb572ee6136643b3c2a80/src/infinigen2/objects), Princeton University, [BSD-3-Clause](https://github.com/princeton-vl/infinigen/blob/3a33ea7191a9cece395eb572ee6136643b3c2a80/LICENSE). The adapter reads the landscape and boulder preset parameters.
 - [A.N.T. Landscape](https://github.com/blender/blender-addons/tree/b42d68627734cb18af0e6f41537063984313a284/ant_landscape) by Jimmy Hazevoet and contributors, GPL-2.0-or-later. Runs inside Blender, with the original source headers. It is also the oracle the native Terrain group is measured against in `test/blender/recipes/terrain.test.ts`. None of its code is in that group.
 - The optional object runtime uses [Infinigen 1.27.0](https://pypi.org/project/infinigen/1.27.0/) and [ProcFunc 0.37.1](https://pypi.org/project/procfunc/0.37.1/) from Princeton University (BSD-3-Clause) with Blender's [bpy 4.2.0](https://pypi.org/project/bpy/4.2.0/). The packages and their licence files stay in the local Python environment.
@@ -78,3 +78,18 @@ The tree kits grow their spruces and firs with [MTree](https://github.com/GoodPi
 
 The meshes MTree generates are the kits' output; the kits keep their own sources' licences (their CC0 bark and needle
 maps).
+
+## Anatomical humans
+
+The [anatomical humans](docs/anatomical-humans.md) are built with these pinned sources
+(`adapters/blender/anatomical-humans/sources.json`). None is copied into this repository:
+`scripts/install-anatomical-humans.ts` acquires them.
+
+- [MPFB](https://github.com/makehumancommunity/mpfb2) 2.0.18: the add-on is GPL-3.0-or-later; its base mesh, targets and
+  rigs are CC0-1.0. It runs in Blender at build time.
+- [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html):
+  CC0-1.0.
+- [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), in Bruce Hahne's BVH conversion: free for research
+  and commercial use without restrictions. The data used in this project was obtained from mocap.cs.cmu.edu. The database
+  was created with funding from NSF EIA-0196217.
+- [NeDO](https://github.com/zhojyu/nedo) (Neural Deformable Optimizer), Apache-2.0: simulates the skirts at build time.

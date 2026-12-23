@@ -33,7 +33,7 @@ python-fcl==0.7.0.11
 pyyaml==6.0.5
 requests==2.34.2
 rtree==1.4.1
-scipy==1.17.1
+scipy==1.18.1
 shapely==2.2.0
 tqdm==4.70.2
 trimesh==5.2.6

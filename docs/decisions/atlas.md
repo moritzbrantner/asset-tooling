@@ -420,6 +420,12 @@ Mixamo is free (no payment), so it is allowed as an **animation clip source** ev
 
 Raw Mixamo files stay out of the shared catalog, Git LFS and releases because of their license. The long-term direction is **our own models with our own animations**: Mixamo clips serve as motion reference and inspiration for original clips authored in Blender, not as the content foundation. Mixamo-retargeted clips that already ship in consumer bundles, and gap clips the owner explicitly downloads (for example for #112), may ship as interim content under Decision 6.1.6 until original clips replace them. New animation work (#112, #117, #277 and related) should prefer original authoring wherever practical.
 
+#### Decision 6.1.8 — Recorded motion is the starting point for character animation
+
+**Approved by owner:** 2026-12-22 (live session: "Yes we can relax it"). **Refines** Decision 6.1.7.
+
+Character clips start from **recorded or library motion** instead of poses typed in by hand: the CC0 Universal Animation Library, the CMU motion capture database (free for commercial use), Mixamo, or a reference video the owner supplies. Retargeting, contacts, timing and props are adapted to our rigs. The licence limits stay: Mixamo clips ship only retargeted inside a finished game (Decision 6.1.6), and a source is used in a shared release only when its terms allow that.
+
 ## 7. Delivery and runtime
 
 ### 7.1. Use off-the-shelf runtimes; keep bundles light

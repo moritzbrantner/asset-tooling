@@ -1,4 +1,5 @@
 {
+  "timeout": 30,
   "lfs": [
     "assets/canonical/quaternius.universal-base-characters-standard.*/**",
     "assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**",
