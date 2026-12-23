@@ -18,7 +18,7 @@ type Request = {
   person: string;
   /** What every arm keeps out of: the clothed trunk, as rods. */
   trunk?: Rod[];
-  grips?: { name: string; side: "left" | "right"; prop: string; at: V3; fingers: V3; thumb: V3; bar?: number }[];
+  grips?: { name: string; side: "left" | "right"; prop: string; at: V3; fingers: V3; thumb: V3; bar?: number; slant?: number }[];
   approach?: { side: "left" | "right"; frames: { at: V3; axis: V3; across: V3 }[] };
   round?: { side: "left" | "right"; grip: { at: V3; turn: Turn }; ways: { at: V3; turn: Turn }[][] };
   arms?: { side: "left" | "right"; loop?: boolean; frames: { at: V3; turn: Turn }[]; avoid?: Rod[] }[];
@@ -137,11 +137,11 @@ if (request.grips?.length) {
     const guard = new SkinGuard(buildRiggedHand(baked, analysis), object), inside = vec(ask.at), bar = vec(ask.thumb).normalize(), found: any[] = [];
     // Round a bar every side is as good, but the search does not land equally well from each; and a bar may lie straight across
     // the palm or aslant, from the forefinger's middle to the heel of the hand.
-    const ways = ask.bar ? [[0, 0], [0, 18], [1.6, 0], [1.6, 30], [3.2, 18], [4.8, 0], [4.8, 30]] : [[0, 0]];
-    for (const [round, slant] of ways as [number, number][]) {
+    const slant = ask.slant ?? 9, ways = ask.bar ? [[0, slant - 9], [0, slant + 9], [1.6, slant], [1.6, slant + 18], [3.2, slant + 9], [4.8, slant - 9], [4.8, slant]] : [[0, 0]];
+    for (const [round, aslant] of ways as [number, number][]) {
       const spin = new Quaternion().setFromAxisAngle(bar, round), fingers = vec(ask.fingers).normalize().applyQuaternion(spin);
       const facing = aimedApproach(analysis.model, { fingers, thumb: bar }).normal;
-      const aim = { fingers: fingers.clone().applyAxisAngle(facing, slant * DEG), thumb: bar.clone().applyAxisAngle(facing, slant * DEG) };
+      const aim = { fingers: fingers.clone().applyAxisAngle(facing, aslant * DEG), thumb: bar.clone().applyAxisAngle(facing, aslant * DEG) };
       // The palm goes on the surface, not into the middle of the handle: look for it from the palm's side.
       const hit = object.bvh.raycastFirst(new Ray(inside.clone(), facing.clone()), 2 /* both sides */), point = hit ? hit.point.clone() : inside;
       for (const grasp of await solveGrasp(analysis.model, object, { gripPoint: point, gripNormal: facing, aim, com: point, mode: "any", friction: 0.6, maxResults: ask.bar ? 12 : 5 })) {
