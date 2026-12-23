@@ -12,10 +12,12 @@ import { STATIC_ASSET_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
+import { FENCE_WALL_PIECES } from "../src/fence-wall-recipe.js";
 import { buildKitPart, documentBounds, exportKitBundle, runKitCli, triangles, type KitPart } from "../src/kit-bundle.js";
 
 export type ZooSceneryKind = "tree" | "bush" | "grass" | "rock" | "fence" | "gate" | "bench" | "sign" | "pond";
 export type ZooSceneryPiece = { kind: ZooSceneryKind; variant: string };
+export const ZOO_FENCE_STYLES = ["wood", "steel", "boundary"] as const;
 /** Logical keys `<kind>.mesh`; the first variant of each kind is its default. */
 export const ZOO_SCENERY_PIECES: readonly ZooSceneryPiece[] = [
   { kind: "tree", variant: "round" }, { kind: "tree", variant: "pine" }, { kind: "tree", variant: "acacia" }, { kind: "bush", variant: "round" },
@@ -26,6 +28,8 @@ export const ZOO_SCENERY_PIECES: readonly ZooSceneryPiece[] = [
   { kind: "fence", variant: "post-wood" }, { kind: "fence", variant: "post-steel" }, { kind: "fence", variant: "post-boundary" },
   { kind: "gate", variant: "service" }, { kind: "bench", variant: "park" }, { kind: "sign", variant: "education" },
   { kind: "sign", variant: "post" }, { kind: "pond", variant: "edge" }, { kind: "pond", variant: "corner" }, { kind: "pond", variant: "reeds" },
+  // Junction pieces (#1301): they stand on tile corners and meet through the fence-wall kit's ports (FENCE_WALL_PORTS).
+  ...ZOO_FENCE_STYLES.flatMap((style) => FENCE_WALL_PIECES.map((junction) => ({ kind: "fence" as const, variant: `${junction}-${style}` }))),
 ];
 export const ZOO_DESCRIPTOR_SCHEMA = "zoo-scenery-descriptor-v2";
 export const ZOO_DESCRIPTOR_FILE = "zoo-scenery.descriptor.json";

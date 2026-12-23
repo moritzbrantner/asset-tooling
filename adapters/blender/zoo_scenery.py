@@ -25,6 +25,9 @@ Park pieces (#625, consumer zoo#190) replace Zoo's code-built fences, gates, ben
 - ``fence`` / ``wood``, ``steel``, ``boundary``: one 1 m tile-edge segment along X with half a post at each
   end, so neighbouring segments share one post; ``post-wood``, ``post-steel``, ``post-boundary`` are the
   matching full posts for open ends and corners;
+- ``fence`` / ``<junction>-<style>`` (#1301, consumer zoo#258): ``end``, ``straight``, ``corner``, ``tee`` and
+  ``cross`` for each of the three styles, standing on a tile corner with an arm reaching half way along each
+  fenced tile edge, so any two pieces meet in one shared edge loop;
 - ``gate`` / ``service``: two posts under a lintel and a closed, braced plank leaf, in place of a segment;
 - ``bench`` / ``park``: slatted wooden seat and back on dark metal side frames, facing +Z;
 - ``sign`` / ``education`` and ``post``: a plain cream board on two posts and a small yellow signpost;
@@ -47,6 +50,12 @@ PIECES = (("tree", "round"), ("tree", "pine"), ("tree", "acacia"), ("bush", "rou
           ("fence", "post-wood"), ("fence", "post-steel"), ("fence", "post-boundary"),
           ("gate", "service"), ("bench", "park"), ("sign", "education"), ("sign", "post"),
           ("pond", "edge"), ("pond", "corner"), ("pond", "reeds"))
+# Junction pieces (#1301): the ports of each piece, as in the fence-wall kit (src/fence-wall-recipe.ts, glTF compass:
+# east +X, north -Z). The other quarter turns are the consumer's.
+JUNCTION_PORTS = {"end": ("east",), "straight": ("east", "west"), "corner": ("east", "north"),
+                  "tee": ("east", "north", "west"), "cross": ("east", "north", "west", "south")}
+FENCE_STYLES = ("wood", "steel", "boundary")
+PIECES += tuple(("fence", f"{junction}-{style}") for style in FENCE_STYLES for junction in JUNCTION_PORTS)
 SHARP_ANGLE = math.radians(48)
 
 # name: (sRGB base colour, roughness)
@@ -180,6 +189,21 @@ class Builder:
     def box(self, mat, x, y, z, roll=None):
         """An axis-aligned box over the ranges ``x``, ``y`` and ``z`` (Blender axes)."""
         self.block(mat, [(z[0], x[0], x[1], y[0], y[1]), (z[1], x[0], x[1], y[0], y[1])], roll)
+
+    def arm_box(self, mat, heading, along, half, z, skip=()):
+        """A box on an arm leaving the origin towards the unit vector ``heading`` (Blender x, y): ``along`` is its
+        range on the arm, ``half`` its half width across it and ``z`` its height range. ``skip`` leaves out the
+        faces nothing can see: ``start``, ``end``, ``bottom`` or ``top``."""
+        dx, dy = heading
+        ends = [[self.bm.verts.new((a * dx - w * dy, a * dy + w * dx, h)) for w, h in ((-half, z[0]), (half, z[0]), (half, z[1]), (-half, z[1]))] for a in along]
+        faces = {"start": tuple(reversed(ends[0])), "end": tuple(ends[1])}
+        for i, side in enumerate(("bottom", "left", "top", "right")):
+            j = (i + 1) % 4
+            faces[side] = (ends[0][i], ends[0][j], ends[1][j], ends[1][i])
+        index = self.slot(mat)
+        for side, verts in faces.items():
+            if side not in skip:
+                self.bm.faces.new(verts).material_index = index
 
     def finish(self, collection, parent):
         mesh = bpy.data.meshes.new(self.name)
@@ -378,6 +402,60 @@ def full_post(kind):
     return build_post
 
 
+# Junction pieces (#1301) stand on a tile corner. Each arm runs from the post to its port, the middle of a tile edge
+# (0.5 m out), with the rails, wall, bars and balusters where the segments above have them. A port is open and has no
+# face on its plane; every arm of a style has the same section, symmetric about the arm, so two facing ports share
+# one edge loop at any quarter turn.
+HEADINGS = {"east": (1, 0), "north": (0, 1), "west": (-1, 0), "south": (0, -1)}  # Blender x, y
+OPEN = ("start", "end")
+UPRIGHT = ("bottom", "top")
+
+
+def arm_wood(b, heading, start):
+    for z in (0.2, 0.42):
+        b.arm_box("wood", heading, (start, 0.5), 0.0225, (z - 0.03, z + 0.03), OPEN)
+
+
+def arm_steel(b, heading, start):
+    rails = (0.08, 0.51, 0.94)
+    for z in rails:
+        b.arm_box("steel", heading, (start, 0.5), 0.016, (z - 0.018, z + 0.018), OPEN)
+    # The segment's bars, 0.095 m apart from the edge's middle outwards: the port cuts the middle bar in half.
+    b.arm_box("steel", heading, (0.492, 0.5), 0.008, (rails[0], rails[-1]), UPRIGHT + ("end",))
+    for i in range(1, 5):
+        at = 0.5 - 0.095 * i
+        b.arm_box("steel", heading, (at - 0.008, at + 0.008), 0.008, (rails[0], rails[-1]), UPRIGHT)
+
+
+def arm_boundary(b, heading, start):
+    b.arm_box("rock", heading, (start, 0.5), 0.075, (0, 0.2), OPEN + UPRIGHT)
+    b.arm_box("rock-light", heading, (start, 0.5), 0.085, (0.2, 0.235), OPEN)
+    for z in (0.34, 0.55):
+        b.arm_box("hedge", heading, (start, 0.5), 0.02, (z - 0.022, z + 0.022), OPEN)
+    for at in (0.412, 0.236):  # the segment's four balusters, two on each arm
+        b.arm_box("hedge", heading, (at - 0.016, at + 0.016), 0.016, (0.235, 0.55), UPRIGHT)
+
+
+ARMS = {"wood": arm_wood, "steel": arm_steel, "boundary": arm_boundary}
+
+
+def junction(style, name):
+    def build_junction(b):
+        width, depth, height, cap, scale, mat, cap_mat = POSTS[style]
+        # An end or straight keeps the segments' post; where runs turn or meet it is square, the same from every arm.
+        half_y = depth / 2
+        half_x = width / 2 if name in ("end", "straight") else half_y
+        lip = 0.006
+        b.box(mat, (-half_x, half_x), (-half_y, half_y), (0, height))
+        b.block(cap_mat, [(z, -x, x, -y, y) for z, x, y in (
+            (height - 0.004, half_x + lip, half_y + lip), (height + cap * 0.35, half_x + lip, half_y + lip),
+            (height + cap, half_x * scale, half_y * scale))])
+        for port in JUNCTION_PORTS[name]:
+            ARMS[style](b, HEADINGS[port], half_x - 0.01)
+        return {"style": style, "junction": name, "ports": list(JUNCTION_PORTS[name]), "cell": 1, "stands": "tile-corner"}
+    return build_junction
+
+
 def build_gate_service(b):
     # Two wooden posts under a lintel, and a closed, braced plank leaf with steel hinges; it takes one segment's place.
     for x in (-0.44, 0.44):
@@ -473,7 +551,8 @@ BUILDERS = {("tree", "round"): build_tree_round, ("tree", "pine"): build_tree_pi
             ("fence", "post-wood"): full_post("wood"), ("fence", "post-steel"): full_post("steel"),
             ("fence", "post-boundary"): full_post("boundary"), ("gate", "service"): build_gate_service,
             ("bench", "park"): build_bench_park, ("sign", "education"): build_sign_education, ("sign", "post"): build_sign_post,
-            ("pond", "edge"): build_pond_edge, ("pond", "corner"): build_pond_corner, ("pond", "reeds"): build_pond_reeds}
+            ("pond", "edge"): build_pond_edge, ("pond", "corner"): build_pond_corner, ("pond", "reeds"): build_pond_reeds,
+            **{("fence", f"{name}-{style}"): junction(style, name) for style in FENCE_STYLES for name in JUNCTION_PORTS}}
 
 
 def build(kind, variant, collection, location=(0, 0, 0)):
