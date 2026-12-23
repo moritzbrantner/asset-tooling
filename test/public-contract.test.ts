@@ -45,6 +45,7 @@ const PUBLISHED_SCHEMA_BLOBS = {
   "sound-bundle-descriptor-v1.schema.json": "6bd99b1ec47a7bcce7912dccea0f57d8d19b76f0",
   "zoo-scenery-descriptor-v1.schema.json": "01e41bd30a0945f59e30daf698d644751b6e0bc3",
   "zoo-scenery-descriptor-v2.schema.json": "25948e75f8bf8d54cf403c842d6130309669aeff",
+  "zoo-scenery-descriptor-v3.schema.json": "2d9602ae8e97235a7e728dacffa203d7ccbdb283",
 };
 
 function repositoryTextBytes(bytes) {
