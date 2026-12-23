@@ -1,0 +1,50 @@
+{
+  "hands": {
+    "farmhand.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": 0.3,
+        "little": -0.2,
+        "middle": -0.7,
+        "palm": 0.6,
+        "ring": -1,
+        "thumb": 5.2
+      },
+      "skinInPropMm": 0.98,
+      "thumb": false
+    },
+    "man.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -0.1,
+        "little": -1,
+        "middle": -1,
+        "palm": 0.7,
+        "ring": -1,
+        "thumb": 2.3
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "weaver.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -0.5,
+        "little": -0.8,
+        "middle": 0.1,
+        "palm": -0.9,
+        "ring": -1,
+        "thumb": 0.1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    }
+  },
+  "like": "holding a jug's handle (a whole fist round the spoon)",
+  "people": [
+    "weaver",
+    "man",
+    "farmhand"
+  ],
+  "prop": "spoon"
+}
