@@ -1,12 +1,12 @@
 {
-  "note": "#784: measured 122 materials (the cave bat adds 7), 10 shared detail textures (the bat's membrane adds one; 0.83 MB of GPU texture memory) and a 9.72 MB download (9.83 MB tar). #945: the six beasts' hit reactions add sampled animation only, no material or texture: a 10.44 MB download (11.06 MB tar), so the download allowance is raised to 11 MB; the material and texture limits still fit.",
+  "note": "#784: measured 122 materials (the cave bat adds 7), 10 shared detail textures (the bat's membrane adds one; 0.83 MB of GPU texture memory) and a 9.72 MB download (9.83 MB tar). #945: the six beasts' hit reactions add sampled animation only, no material or texture: a 10.44 MB download (11.06 MB tar), so the download allowance is raised to 11 MB; the material and texture limits still fit. #968: the marsh lurker, spider, river crayfish and doe each draw with one material and one baked KTX2 atlas (512 px colour and normal, 256 px metallic-roughness) in place of 24 plain ones, and ship lod1-lod3 entries that carry their clips again: measured 102 materials, 21 textures (3.7 MB of GPU texture memory) and a 24.0 MB download (25.3 MB tar).",
   "script": "scripts/build-greyhaven-wildlife.ts",
   "blender": true,
   "lfs": true,
   "ktx": true,
   "budget": {
-    "materials": 122,
-    "textureMemoryMB": 1,
-    "downloadMB": 11
+    "materials": 102,
+    "textureMemoryMB": 4,
+    "downloadMB": 25
   }
 }
