@@ -4,7 +4,7 @@ Terrain is a sheet raised by heterogeneous fractal noise, the published method f
 and smooth in low ground (Musgrave, "Procedural Fractal Terrains", in Ebert et al., Texturing and Modeling): every
 octave multiplies the height so far by 1 + weight * (1 + noise), so detail grows where the ground is already high.
 An edge falloff brings the border down to level ground. The sheet always fits the width, depth and height it is given.
-Its defaults are the A.N.T. Landscape mountain, measured in test/blender/recipes/terrain.test.ts.
+Its defaults are the A.N.T. Landscape mountain, measured in test/blender/oracles/terrain.test.ts.
 """
 
 import bpy

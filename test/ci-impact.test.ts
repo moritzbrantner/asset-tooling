@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { BLENDER_SUITES, ciPlan } from "../scripts/ci-plan.ts";
+import { BLENDER_SUITES, blenderSuites, ciPlan, WORLD_SOURCES } from "../scripts/ci-plan.ts";
 
 // Each test shells out to scripts/ci-impact.sh, which walks the tree with git; the slower
 // macOS and Windows runners (and a busy Linux one) take 5-8 s, past bun's 5 s default.
@@ -129,6 +129,36 @@ test("every Blender suite directory has its own suite.json", () => {
   const dirs = readdirSync("test/blender", { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   expect(BLENDER_SUITES.map(({ suite }) => suite)).toEqual(dirs);
   expect(BLENDER_SUITES.find(({ suite }) => suite === "fortress")).toMatchObject({ timeout: 60, ktx: true });
+});
+
+test("a suite's job fetches the outside tools its suite.json names, and no other suite's does (#1310)", () => {
+  const needs = Object.fromEntries(ciPlan("all").blender.map(({ suite, worldSources }) => [suite, worldSources]));
+  // The comparisons of docs/oracle-parity.md run Infinigen; the tree kit grows with Modular Tree alone.
+  expect(needs.oracles).toBe("infinigen");
+  expect(needs["greyhaven-trees"]).toBe("mtree");
+  // Empty, so the workflow's `if: matrix.worldSources` is false.
+  expect(needs.recipes).toBe("");
+  expect(Object.values(needs).every((need) => ["", ...WORLD_SOURCES].includes(need))).toBe(true);
+  // A selected test carries its suite's need as the whole suite does.
+  expect(ciPlan(["test/blender/oracles/terrain.test.ts"]).blender).toEqual([
+    expect.objectContaining({ suite: "oracles", worldSources: "infinigen", tests: "test/blender/oracles/terrain.test.ts" }),
+  ]);
+});
+
+test("a suite.json with an unknown key or an unknown outside tool is refused", () => {
+  const root = mkdtempSync(join(tmpdir(), "asset-ci-suite-"));
+  try {
+    mkdirSync(join(root, "test/blender/one"), { recursive: true });
+    const write = (data: object) => writeFileSync(join(root, "test/blender/one/suite.json"), JSON.stringify(data));
+    write({ lfs: [], worldSources: "all" });
+    expect(blenderSuites(root)).toEqual([{ suite: "one", lfs: "", worldSources: "all" }]);
+    write({ lfs: [], worldSources: "blender" });
+    expect(() => blenderSuites(root)).toThrow("worldSources must be one of mtree, all, infinigen");
+    write({ lfs: [], worldSource: "all" });
+    expect(() => blenderSuites(root)).toThrow("unknown keys worldSource");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("one kit's own data runs only that kit's tests (#574)", () => {

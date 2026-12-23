@@ -53,8 +53,9 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
         run: bash scripts/ci-impact.sh
-      # No job installs the Infinigen environment (2.3 GB). This only resolves its pins, so an update that its
-      # Python cannot install fails here and is not merged.
+      # Only a suite whose suite.json has `worldSources: infinigen` installs the Infinigen environment (2.3 GB), and it
+      # runs only when its own sources change. This resolves the pins on every run, so an update that its Python
+      # cannot install fails here and is not merged.
       - name: Check the Infinigen pins against their Python
         run: |
           pipx install uv
@@ -150,7 +151,8 @@ jobs:
     name: blender-script (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
-    # Each suite's test/blender/<suite>/suite.json names its LFS payloads, timeout and KTX need (scripts/ci-plan.ts).
+    # Each suite's test/blender/<suite>/suite.json names its LFS payloads, timeout, KTX need and outside tools
+    # (scripts/ci-plan.ts).
     # A pull request or push runs the tests whose sources it changed; the schedule and a dispatch run every suite.
     strategy:
       fail-fast: false
@@ -189,13 +191,22 @@ jobs:
           ktx --version
       - name: Hydrate the suite's canonical sources
         run: git lfs pull --include="${{ matrix.lfs }}"
-      - name: Fetch pinned Modular Tree
-        if: matrix.suite == 'greyhaven-trees'
-        run: bun scripts/fetch-world-sources.ts --mtree-only
-      # The oracles of docs/oracle-parity.md. Without them their tests would skip.
+      # The outside tools of docs/oracle-parity.md, as the suite's suite.json asks with `worldSources`: Modular Tree's
+      # wheel alone, every pinned file, or those and the Infinigen environment. Without them their tests would skip.
       - name: Fetch pinned world sources
-        if: matrix.suite == 'recipes'
-        run: bun scripts/fetch-world-sources.ts
+        if: matrix.worldSources
+        env:
+          WORLD_SOURCES: ${{ matrix.worldSources }}
+        run: |
+          set -euo pipefail
+          case "$WORLD_SOURCES" in
+            mtree) bun scripts/fetch-world-sources.ts --mtree-only ;;
+            all) bun scripts/fetch-world-sources.ts ;;
+            infinigen)
+              pipx install uv
+              bun scripts/fetch-world-sources.ts --infinigen ;;
+            *) echo "unknown worldSources: $WORLD_SOURCES" >&2; exit 1 ;;
+          esac
       - name: Blender script backend round trips
         env:
           BLENDER_TESTS: "1"
