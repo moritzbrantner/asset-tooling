@@ -1,0 +1,75 @@
+{
+  "title": "Zoo HUD icon style candidates (#1296)",
+  "colors": {
+    "bar": "#2f7462",
+    "slot": "#2c6d5c",
+    "slotBorder": "#17493e"
+  },
+  "sizes": [
+    32,
+    48
+  ],
+  "variants": [
+    {
+      "label": "selected",
+      "slot": "#f2d274"
+    },
+    {
+      "label": "no colour",
+      "grayscale": true
+    }
+  ],
+  "icons": [
+    {
+      "id": "inspect",
+      "label": "Inspect"
+    },
+    {
+      "id": "path",
+      "label": "Path"
+    },
+    {
+      "id": "habitat",
+      "label": "Draw habitat"
+    },
+    {
+      "id": "zones",
+      "label": "Zones"
+    },
+    {
+      "id": "demolish",
+      "label": "Demolish"
+    },
+    {
+      "id": "food-stand",
+      "label": "Food stand"
+    },
+    {
+      "id": "money",
+      "label": "Money"
+    },
+    {
+      "id": "guests",
+      "label": "Guests"
+    }
+  ],
+  "candidates": [
+    {
+      "directory": "painted-toy",
+      "title": "A: painted toy, bright with a dark outline"
+    },
+    {
+      "directory": "trail-sign",
+      "title": "B: trail sign, cream on a wooden board"
+    }
+  ],
+  "mocks": [
+    {
+      "name": "phone",
+      "template": "phone.html",
+      "width": 390,
+      "deviceScaleFactor": 2,
+      "today": "Today"
+    }
+  ]
+}

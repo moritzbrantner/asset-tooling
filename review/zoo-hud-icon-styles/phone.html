@@ -1,0 +1,45 @@
+<!-- Zoo's top bar stats and build toolbar at 390 px, with the rules of apps/web/src/styles.css and mobile.css that apply at that width.
+     scripts/icon-style-review.ts puts a candidate's icon into each [data-icon]; "Today" keeps the symbols written here. -->
+<style>
+  * { box-sizing: border-box; }
+  .phone { width: 390px; color: #f7f2df; background: #6fae5c; font-family: "DejaVu Sans", sans-serif; }
+  .bevel { border: 1px solid #10322d; box-shadow: inset 1px 1px 0 rgb(255 255 255 / 18%), inset -2px -2px 0 rgb(0 0 0 / 28%), 0 3px 12px rgb(0 0 0 / 22%); }
+  .topbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 5px 6px; background: linear-gradient(#2f7462, #245b50); }
+  .stat { min-height: 40px; display: flex; align-items: center; gap: 5px; padding: 4px 7px; border-radius: 4px; background: rgb(7 39 34 / 42%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%); }
+  .stat img { width: 32px; height: 32px; margin: 0 -2px 0 -4px; }
+  .stat div { min-width: 0; }
+  .stat small { display: block; color: #b9d8cd; font-size: 8px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+  .stat strong { display: block; margin-top: 2px; font-size: 12px; white-space: nowrap; }
+  .park { height: 90px; }
+  .dock { padding: 6px; background: #153d37; }
+  .toolbar { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 4px; padding: 4px; border-radius: 5px; background: #2f7462; }
+  .tool { height: 48px; display: grid; place-items: center; align-content: center; gap: 1px; overflow: hidden; border: 1px solid #17493e; border-radius: 4px; color: #eaf4ef; background: linear-gradient(#367f6b, #245e50); box-shadow: inset 1px 1px 0 rgb(255 255 255 / 16%); }
+  .tool.active { color: #1f352d; background: #f2d274; }
+  .tool.undrawn { opacity: 0.4; }
+  .tool span { font-size: 17px; font-weight: 900; line-height: 1; }
+  .tool img { display: block; width: 32px; height: 32px; }
+  .tool small { max-width: 100%; overflow: hidden; font-size: 9px; font-weight: 900; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+<div class="phone">
+  <div class="topbar bevel">
+    <div class="stat"><span data-icon="money"></span><div><small>Cash</small><strong>$46.8k</strong></div></div>
+    <div class="stat"><span data-icon="guests"></span><div><small>Guests</small><strong>124</strong></div></div>
+    <div class="stat"><div><small>Rating</small><strong>647/999</strong></div></div>
+    <div class="stat"><div><small>Day</small><strong>1 · 10:46</strong></div></div>
+  </div>
+  <div class="park"></div>
+  <div class="dock">
+    <div class="toolbar bevel">
+      <div class="tool"><span data-icon="inspect">↖</span><small>Inspect</small></div>
+      <div class="tool"><span data-icon="path">▦</span><small>Path</small></div>
+      <div class="tool"><span data-icon="habitat">⌗</span><small>Draw habitat</small></div>
+      <div class="tool"><span data-icon="zones">▢</span><small>Zones</small></div>
+      <div class="tool undrawn"><span>✿</span><small>Decorate</small></div>
+      <div class="tool active"><span data-icon="food-stand">▰</span><small>Food · $180</small></div>
+      <div class="tool undrawn"><span>▥</span><small>Drink · $140</small></div>
+      <div class="tool"><span data-icon="demolish">⌫</span><small>Demolish</small></div>
+      <div class="tool undrawn"><span>↶</span><small>Undo</small></div>
+      <div class="tool undrawn"><span>↷</span><small>Redo</small></div>
+    </div>
+  </div>
+</div>
