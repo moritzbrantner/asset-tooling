@@ -87,7 +87,7 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
     }));
     const window = trimWindow(await samplesOf(root, mixed), cue.durationMs[1], rules);
     const trimmed = output(await executeAudioTrimOperation(root, { parameters: { startFrame: window.startFrame, endFrame: window.endFrame }, inputs: { source: mixed } }));
-    const fades = fadeFrames(window.endFrame - window.startFrame, window.cut, rules);
+    const fades = fadeFrames(window.endFrame - window.startFrame, window.cut, { ...rules, ...cue.fades });
     const faded = output(await executeAudioFadeOperation(root, { parameters: fades, inputs: { source: trimmed } }));
     const gain = normaliseGain(peakOf(await samplesOf(root, faded)), rules);
     const final = output(await executeAudioGainOperation(root, { parameters: gain, inputs: { source: faded } }));
@@ -138,6 +138,7 @@ export async function buildSoundBundle(recipe: SoundBundleRecipe, { outDir, log 
   };
   // Directly loadable by game-audio's SoundManifest::from_json; clip URLs are relative to the extracted bundle.
   const soundManifest = {
+    ...(recipe.attenuation ? { attenuation: { min_distance: recipe.attenuation.minDistance, max_distance: recipe.attenuation.maxDistance } } : {}),
     clips: cues.flatMap((cue) => cue.clips.map((clip: Json) => ({ id: clip.id, source: { url: clip.path } }))),
     cues: cues.map((cue) => ({
       kind: cue.kind, clips: cue.clips.map((clip: Json) => clip.id), ...(cue.variants ? { variants: cue.variants } : {}), bus: cue.bus, priority: cue.priority,

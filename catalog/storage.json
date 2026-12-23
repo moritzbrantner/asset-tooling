@@ -63,15 +63,45 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-metal-heavy-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-metal-heavy-002-ogg/impactMetal_heavy_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.impact-sounds.impact-metal-heavy-003-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.impact-sounds.impact-metal-heavy-003-ogg/impactMetal_heavy_003.ogg"
     },
     {
       "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-metal-heavy-004-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-metal-heavy-004-ogg/impactMetal_heavy_004.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-metal-light-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-metal-light-000-ogg/impactMetal_light_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.impact-sounds.impact-metal-light-001-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.impact-sounds.impact-metal-light-001-ogg/impactMetal_light_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-metal-light-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-metal-light-002-ogg/impactMetal_light_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-metal-light-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-metal-light-003-ogg/impactMetal_light_003.ogg"
     },
     {
       "schemaVersion": 1,
@@ -114,6 +144,48 @@
       "sourceId": "kenney.impact-sounds.impact-plank-medium-004-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.impact-sounds.impact-plank-medium-004-ogg/impactPlank_medium_004.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plate-heavy-001-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plate-heavy-001-ogg/impactPlate_heavy_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plate-heavy-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plate-heavy-003-ogg/impactPlate_heavy_003.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plate-light-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plate-light-000-ogg/impactPlate_light_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plate-light-001-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plate-light-001-ogg/impactPlate_light_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plate-light-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plate-light-002-ogg/impactPlate_light_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plate-light-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plate-light-003-ogg/impactPlate_light_003.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.impact-sounds.impact-plate-medium-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.impact-sounds.impact-plate-medium-000-ogg/impactPlate_medium_000.ogg"
     },
     {
       "schemaVersion": 1,
@@ -255,6 +327,12 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "kenney.interface-sounds.drop-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.interface-sounds.drop-003-ogg/drop_003.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.interface-sounds.error-008-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.interface-sounds.error-008-ogg/error_008.ogg"
@@ -264,6 +342,30 @@
       "sourceId": "kenney.interface-sounds.glass-001-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.interface-sounds.glass-001-ogg/glass_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.interface-sounds.glass-005-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.interface-sounds.glass-005-ogg/glass_005.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.interface-sounds.maximize-008-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.interface-sounds.maximize-008-ogg/maximize_008.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.interface-sounds.maximize-009-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.interface-sounds.maximize-009-ogg/maximize_009.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.interface-sounds.minimize-009-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.interface-sounds.minimize-009-ogg/minimize_009.ogg"
     },
     {
       "schemaVersion": 1,
@@ -321,9 +423,147 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "kenney.rpg-audio.knife-slice-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.rpg-audio.knife-slice-ogg/knifeSlice.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.rpg-audio.knife-slice2-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.rpg-audio.knife-slice2-ogg/knifeSlice2.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.rpg-audio.metal-click-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.rpg-audio.metal-click-ogg/metalClick.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.rpg-audio.metal-latch-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.rpg-audio.metal-latch-ogg/metalLatch.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.explosion-crunch-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.explosion-crunch-000-ogg/explosionCrunch_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.explosion-crunch-001-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.explosion-crunch-001-ogg/explosionCrunch_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.explosion-crunch-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.explosion-crunch-002-ogg/explosionCrunch_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.explosion-crunch-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.explosion-crunch-003-ogg/explosionCrunch_003.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.force-field-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.force-field-000-ogg/forceField_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.force-field-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.force-field-002-ogg/forceField_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.force-field-004-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.force-field-004-ogg/forceField_004.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.impact-metal-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.impact-metal-000-ogg/impactMetal_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.impact-metal-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.impact-metal-003-ogg/impactMetal_003.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.laser-large-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.laser-large-000-ogg/laserLarge_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.laser-large-003-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.laser-large-003-ogg/laserLarge_003.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.laser-large-004-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.laser-large-004-ogg/laserLarge_004.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.laser-retro-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.laser-retro-002-ogg/laserRetro_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.laser-small-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.laser-small-000-ogg/laserSmall_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.laser-small-001-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.laser-small-001-ogg/laserSmall_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.laser-small-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.laser-small-002-ogg/laserSmall_002.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.low-frequency-explosion-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.low-frequency-explosion-000-ogg/lowFrequency_explosion_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.low-frequency-explosion-001-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.low-frequency-explosion-001-ogg/lowFrequency_explosion_001.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.thruster-fire-000-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.thruster-fire-000-ogg/thrusterFire_000.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "kenney.sci-fi-sounds.thruster-fire-002-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/kenney.sci-fi-sounds.thruster-fire-002-ogg/thrusterFire_002.ogg"
     },
     {
       "schemaVersion": 1,
@@ -348,6 +588,12 @@
       "sourceId": "opengameart.bird-chirping-wav",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.bird-chirping-wav/birdchirping071414.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.catching-fire-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.catching-fire-ogg/flame_0.ogg"
     },
     {
       "schemaVersion": 1,
@@ -384,6 +630,12 @@
       "sourceId": "opengameart.rpg-sound-pack.swing3-wav",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.rpg-sound-pack.swing3-wav/swing3.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.shotgun-cock-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.shotgun-cock-wav/shotguncock_0.wav"
     },
     {
       "schemaVersion": 1,
