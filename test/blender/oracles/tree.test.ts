@@ -339,12 +339,12 @@ test("a texture is as long on the bark as it is wide, more nearly than on Modula
   const size = SIZES[0]!, glb = (await run("Tree", { ...same(size), Seed: size.seeds[0]! })).Mesh!.glb.path, right = await readBark(glb);
   const long = stretches([await readBark(glb, "Bark", ([u, v]) => [u, v * 2])]).map(([v]) => v!);
   assert.ok(long[0]! > worst[0]![0]! && long[1]! > worst[0]![1]!, `twice as long: ${share(long)}, Modular Tree at worst ${share(worst[0]!)}`);
-  // Mirrored, it reads backwards. Laid on one point, it has no area. Moved sideways on one half of the tree, it has
-  // seams across every limb that reaches over.
+  // Mirrored, it reads backwards. Laid on one point, it has no area. Stretched round the limbs by a third, U does not
+  // come back to a whole number: the line where it starts again is a seam all along every limb, and no ring.
   assert.equal((await readBark(glb, "Bark", ([u, v]) => [1 - u, v])).mirrored, true);
   assert.equal((await readBark(glb, "Bark", () => [0.5, 0.5])).folded, right.texels.length);
-  const moved = await readBark(glb, "Bark", ([u, v], [x]) => [x > 0.5 ? u + 0.37 : u, v]);
-  assert.ok(moved.seams.feet + moved.seams.loose > right.seams.feet + 5, `${moved.seams.feet} rings and ${moved.seams.loose} other seams, ${right.seams.feet} before`);
+  const open = await readBark(glb, "Bark", ([u, v]) => [u * 1.37, v]);
+  assert.ok(right.wraps.edges > 100 && open.wraps.edges === 0 && open.seams.loose > 20 && open.seams.metres > right.seams.metres + right.wraps.metres * 0.9, `${open.seams.loose} seams that are no rings, ${open.seams.metres} m of seam, ${right.seams.metres} m before and ${right.wraps.metres} m where U starts again`);
 }));
 
 test("the same seed gives the same bytes, another seed another tree", { skip, timeout: TIMEOUT }, warm(async () => {
