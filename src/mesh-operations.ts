@@ -15,7 +15,7 @@ export const MESH_OPERATIONS_SCRIPT_PATH = "adapters/blender/mesh_operations.py"
 /** The Blender modules an operation loads, by the input name mesh_operations.py reads them under. */
 const MODULES = {
   highToLow: "adapters/blender/high_to_low.py", lodBake: "adapters/blender/lod_bake.py", outcrop: "adapters/blender/cliff_outcrop.py",
-  natureLod: "adapters/blender/nature_lod.py", silhouette: "adapters/blender/lod_silhouette.py",
+  natureLod: "adapters/blender/nature_lod.py", silhouette: "adapters/blender/lod_silhouette.py", stoneGrade: "adapters/blender/stone_grade.py",
 } as const;
 type Module = keyof typeof MODULES;
 /** Catalogued CC0 scans of cliff_outcrop.py's `sculpt_material`, by the input name it reads them under. */
@@ -131,6 +131,13 @@ const definitions: Array<{ name: string; description: string; inputs: GeometryNo
     ],
     outputs: ATLAS_MESHES.map((name) => mesh(name, `${name} on the atlas, empty when nothing is connected.`)),
     modules: [], optional: ATLAS_MESHES.slice(1),
+  },
+  {
+    name: "Grade Stone",
+    description: "Put Greyhaven's stone grade on the base colour maps of baked meshes, as the rock kits grade their atlas: colour speckle softened, colour drawn towards one warm grey, lightness kept. Meshes with the same map, such as those on one atlas, keep sharing it. Use it after Pack Atlas.",
+    inputs: ATLAS_MESHES.map((name, index) => mesh(name, index ? "Another baked mesh, or nothing." : "A baked mesh with a base colour map.")),
+    outputs: ATLAS_MESHES.map((name) => mesh(name, `${name} with its colour graded, empty when nothing is connected.`)),
+    modules: ["stoneGrade"], optional: ATLAS_MESHES.slice(1),
   },
 ];
 

@@ -1,6 +1,6 @@
 // Ranger source-versus-processed comparison (#111, docs/animation-viewer.md#ranger-comparison) in real
 // Chromium against the built Pages site. The page's data needs the hydrated humanoid payloads and the
-// pinned release tar at build time (ASSET_TOOLING_RANGER_BUNDLE_TAR); without them these tests skip.
+// pinned release tar at build time (ASSET_TOOLING_BODY_BUNDLE_TAR); without them these tests skip.
 import { expect, test, type Page } from "@playwright/test";
 import { canvasFrame, ensureEvidenceDir } from "./viewer-harness.ts";
 import path from "node:path";
@@ -29,7 +29,7 @@ async function pixels(page: Page, panel: (typeof PANELS)[number]): Promise<Buffe
 test.describe("Ranger comparison", () => {
   test.setTimeout(240_000);
   test.beforeEach(async ({ page }) => {
-    test.skip(!(await hasData(page)), "the Pages build has no Ranger comparison data (hydrate LFS and set ASSET_TOOLING_RANGER_BUNDLE_TAR)");
+    test.skip(!(await hasData(page)), "the Pages build has no Ranger comparison data (hydrate LFS and set ASSET_TOOLING_BODY_BUNDLE_TAR)");
   });
 
   test("shows the four identified views and every bundle clip", async ({ page }) => {
@@ -118,50 +118,52 @@ test.describe("Ranger comparison", () => {
     for (const panel of PANELS) expect(now[panel]!.equals(base[panel]!), panel).toBe(true);
   });
 
-  test("editing journey: outfit, skin, hood, hair and tint, faction colour and LOD recompose the processed character", async ({ page }) => {
+  test("editing journey: outfit, skin, headwear, hair and tint, and cloth colour recompose the processed character", async ({ page }) => {
     const evidence = ensureEvidenceDir();
     const errors = await open(page, "?clip=Idle_Loop&t=0.5&view=front");
     const caption = page.locator("#caption-processed");
-    await expect(caption).toContainText("humanoid.ranger.male/default");
-    const archer = await pixels(page, "processed");
+    await expect(caption).toContainText("humanoid.body.male/default");
+    const ranger = await pixels(page, "processed");
     const motion = await pixels(page, "motion");
 
-    await page.getByLabel("Outfit", { exact: true }).selectOption("outfit.knight");
-    await expect(caption).toContainText("humanoid.ranger.male/outfit.knight ·");
-    await expect(page).toHaveURL(/outfit=outfit\.knight/);
-    const knight = await pixels(page, "processed");
-    expect(knight.equals(archer)).toBe(false);
+    await page.getByLabel("Outfit", { exact: true }).selectOption("peasant");
+    await expect(caption).toContainText("humanoid.body.male/default · peasant");
+    await expect(page).toHaveURL(/outfit=peasant/);
+    const peasant = await pixels(page, "processed");
+    expect(peasant.equals(ranger)).toBe(false);
     expect((await pixels(page, "motion")).equals(motion), "other views are unchanged").toBe(true);
-    // The variant has no hood, so the hood control is off and disabled.
-    await expect(page.getByLabel("Hood", { exact: true })).toBeDisabled();
+    // The Peasant outfit has no headwear, so that control is off and disabled.
+    await expect(page.getByLabel("Headwear", { exact: true })).toBeDisabled();
 
-    await page.getByLabel("Faction colour", { exact: true }).fill("#1040c0");
-    await expect(page).toHaveURL(/faction=1040c0/);
+    await page.getByLabel("Cloth colour", { exact: true }).selectOption("woad");
+    await expect(page).toHaveURL(/cloth=woad/);
+    await expect(caption).toContainText("woad cloth");
     const blue = await pixels(page, "processed");
-    expect(blue.equals(knight)).toBe(false);
+    expect(blue.equals(peasant)).toBe(false);
 
     await page.getByLabel("Skin", { exact: true }).selectOption("skin.light");
-    await expect(caption).toContainText("outfit.knight.skin.light");
+    await expect(caption).toContainText("humanoid.body.male/skin.light");
     // #516: the characters ship no levels of detail, so there is no level control.
     await expect(page.locator("#lod")).toHaveCount(0);
 
-    // A clip still drives the recomposed character (the clips ship once, in the default variant).
+    // A clip still drives the recomposed character (the clips ship once, in entries of their own).
     await page.locator("#time").fill("1.2");
     await page.locator("#time").press("Enter");
     expect((await pixels(page, "processed")).equals(await (async () => { await page.locator("#time").fill("0.5"); await page.locator("#time").press("Enter"); return pixels(page, "processed"); })())).toBe(false);
-    await page.screenshot({ path: path.join(evidence, "ranger-edit-knight.png"), fullPage: true });
+    await page.screenshot({ path: path.join(evidence, "ranger-edit-peasant.png"), fullPage: true });
 
-    // Back to the archer: hair needs the hood off, so choosing it with the hood on is refused and nothing changes.
-    await page.getByLabel("Outfit", { exact: true }).selectOption("outfit.archer");
+    // Back to the Ranger: his hood forces the hair off, so choosing hair with the hood on is refused and nothing changes.
+    await page.getByLabel("Outfit", { exact: true }).selectOption("ranger");
+    await page.getByLabel("Cloth colour", { exact: true }).selectOption("");
     await page.getByLabel("Skin", { exact: true }).selectOption("skin.dark");
-    await expect(page.getByLabel("Hood", { exact: true })).toBeChecked();
+    await expect(page.getByLabel("Headwear", { exact: true })).toBeChecked();
     const hooded = await pixels(page, "processed");
     await page.getByLabel("Hair", { exact: true }).selectOption("hair.long");
-    await expect(page.locator("#compose-error")).toContainText("hair.long requires outfit.hood off");
+    await expect(page.locator("#compose-error")).toContainText("hair.long does not fit under ranger.hood");
     await expect(page.getByLabel("Hair", { exact: true })).toHaveValue("");
     expect((await pixels(page, "processed")).equals(hooded)).toBe(true);
 
-    await page.getByLabel("Hood", { exact: true }).uncheck();
+    await page.getByLabel("Headwear", { exact: true }).uncheck();
     await expect(page.locator("#compose-error")).toBeHidden();
     await page.getByLabel("Hair", { exact: true }).selectOption("hair.long");
     await expect(caption).toContainText("hair.long (tint.black)");
@@ -169,10 +171,10 @@ test.describe("Ranger comparison", () => {
     await page.getByLabel("Hair colour", { exact: true }).selectOption("tint.blond");
     await expect(caption).toContainText("hair.long (tint.blond)");
     expect((await pixels(page, "processed")).equals(black)).toBe(false);
-    await page.screenshot({ path: path.join(evidence, "ranger-edit-archer-hair.png"), fullPage: true });
+    await page.screenshot({ path: path.join(evidence, "ranger-edit-ranger-hair.png"), fullPage: true });
 
     // The look is in the URL and survives a reload.
-    await expect(page).toHaveURL(/hood=0&hair=hair\.long&color=tint\.blond/);
+    await expect(page).toHaveURL(/headwear=0&hair=hair\.long&color=tint\.blond/);
     const look = await pixels(page, "processed");
     await page.reload();
     await expect(page.locator("#workspace")).toBeVisible({ timeout: 120_000 });
@@ -182,11 +184,25 @@ test.describe("Ranger comparison", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the outfit is worn over the body, and taking it off shows the bare body", async ({ page }) => {
+    await open(page, "?clip=Walk_Loop&t=0.3&view=front");
+    const caption = page.locator("#caption-processed");
+    await expect(caption).toContainText("humanoid.body.male/default · ranger");
+    const dressed = await pixels(page, "processed");
+    const triangles = async () => Number(/(\d+) triangles/.exec((await caption.textContent())!)![1]);
+    const worn = await triangles();
+    await page.getByLabel("Outfit", { exact: true }).selectOption("");
+    await expect(caption).toContainText("no clothes");
+    expect((await pixels(page, "processed")).equals(dressed)).toBe(false);
+    expect(await triangles()).toBeLessThan(worn);
+    await expect(page.getByLabel("Cloth colour", { exact: true })).toBeDisabled();
+  });
+
   test("face, eyes, nose and mouth change the processed face independently", async ({ page }) => {
     const evidence = ensureEvidenceDir();
     const errors = await open(page, "?clip=Walk_Loop&t=0.3&view=front");
     const caption = page.locator("#caption-processed");
-    await expect(caption).toContainText("humanoid.ranger.male/default");
+    await expect(caption).toContainText("humanoid.body.male/default");
     let previous = await pixels(page, "processed");
     for (const [label, option] of [["Face shape", "face.broad"], ["Eyes", "eyes.large"], ["Nose", "nose.long"], ["Mouth", "mouth.full"]] as const) {
       await page.getByLabel(label, { exact: true }).selectOption(option);
@@ -201,17 +217,17 @@ test.describe("Ranger comparison", () => {
   });
 
   test("export downloads one GLB of the composed character and reloads it with its clips", async ({ page }) => {
-    await open(page, "?clip=Walk_Loop&t=0.3&view=front&outfit=outfit.soldier");
+    await open(page, "?clip=Walk_Loop&t=0.3&view=front&outfit=commoner.farmer");
     const caption = page.locator("#caption-processed");
-    await expect(caption).toContainText("outfit.soldier");
+    await expect(caption).toContainText("commoner.farmer");
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export GLB" }).click();
     const file = await download;
-    expect(file.suggestedFilename()).toBe("humanoid.ranger.male.outfit.soldier.glb");
+    expect(file.suggestedFilename()).toBe("humanoid.body.male.commoner.farmer.glb");
     const bytes = await (await import("node:fs/promises")).readFile(await file.path());
     expect(bytes.subarray(0, 4).toString("latin1")).toBe("glTF");
     await expect(caption).toContainText("exported GLB, reloaded");
-    await expect(caption).toContainText("humanoid.ranger.male.outfit.soldier.glb");
+    await expect(caption).toContainText("humanoid.body.male.commoner.farmer.glb");
     const clips = await page.locator("#clip option").count();
     await expect(caption).toContainText(`${clips} clips`);
     const at03 = await pixels(page, "processed");
@@ -220,13 +236,13 @@ test.describe("Ranger comparison", () => {
     expect((await pixels(page, "processed")).equals(at03), "the reloaded export plays the clip").toBe(false);
     // Any edit recomposes from the bundle again.
     await page.getByRole("button", { name: "Reset" }).click();
-    await expect(caption).toContainText("humanoid.ranger.male/default");
+    await expect(caption).toContainText("humanoid.body.male/default");
   });
 
   test("a URL look that cannot be composed falls back to the default with the reason shown", async ({ page }) => {
-    await open(page, "?outfit=outfit.archer&hood=1&hair=hair.buzzed");
-    await expect(page.locator("#compose-error")).toContainText("hair.buzzed requires outfit.hood off");
-    await expect(page.locator("#caption-processed")).toContainText("humanoid.ranger.male/default");
+    await open(page, "?outfit=ranger&headwear=1&hair=hair.buzzed");
+    await expect(page.locator("#compose-error")).toContainText("hair.buzzed does not fit under ranger.hood");
+    await expect(page.locator("#caption-processed")).toContainText("humanoid.body.male/default");
   });
 
   test("normal and narrow layouts have no horizontal scrolling; screenshots saved as evidence", async ({ page }) => {

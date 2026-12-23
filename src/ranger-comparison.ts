@@ -1,6 +1,7 @@
 // Data for the Ranger source-versus-processed comparison page (#111, owner answers Q1 = A and
 // Q2 = A, 2026-10-17), written to dist/pages/compare/ranger/ by scripts/build-catalog-pages.ts.
-// It copies canonical source and clip-library bytes and a selected working Ranger bundle tar,
+// It copies canonical source and clip-library bytes, a selected working body bundle tar and the garment library
+// that dresses it (#1285: the generic body wears the garments cut from the same Ranger outfit),
 // plus the primitive-built archer OBJ. Original third-party sources retain catalog pins;
 // experimental processed outputs can be replaced without changing a stored release hash.
 // Contract: docs/animation-viewer.md#ranger-comparison.
@@ -14,9 +15,9 @@ type Json = Record<string, any>;
 export type PinnedFile = { path: string; sha256: string; byteLength: number };
 export type PinnedGltf = { document: PinnedFile; resources: Record<string, PinnedFile> };
 
-/** Logical selection in a working Ranger output. No release or content pin is required for preview. */
+/** Logical selection in a working body output. No release or content pin is required for preview. */
 export const RANGER_COMPARISON_BUNDLE = {
-  key: "humanoid.ranger.male",
+  key: "humanoid.body.male",
   variant: "default",
 } as const;
 
@@ -39,16 +40,31 @@ export type RangerComparisonData = {
   bundle: { label: string; key: string; variant: string; manifest: string };
   /** #517: the hair kit the male figure wears (`hairKit` in its appearance), when its tar was given. */
   hairKit?: { label: string; manifest: string };
+  /** The garment library and the example outfits made of it, when its tar was given; the Ranger outfit is first. */
+  clothing?: { label: string; manifest: string; outfits: Json[] };
   archer: { file: PinnedFile; unitScale: number };
 };
+
+/**
+ * Clips the compared entry declares in `humanoid-clips` that neither it nor its clip family entries animate. The page
+ * would show the character at rest for them, as it did for every clip once the clips became entries of their own.
+ */
+export function missingAnimations(manifest: Json, read: (file: string) => Json): string[] {
+  const { key, variant } = RANGER_COMPARISON_BUNDLE;
+  const entry = manifest.assets.find((asset: Json) => asset.key === key && asset.variant === variant);
+  const clips = entry.attachments.find((item: Json) => item.name === "humanoid-clips");
+  const animated = new Set([entry, ...manifest.assets.filter((asset: Json) => asset.key === `${key}.clips`)]
+    .flatMap((asset: Json) => (read(asset.path).animations ?? []).map((animation: Json) => animation.name)));
+  return read(clips.path).clips.map((clip: Json) => clip.name).filter((name: string) => !animated.has(name));
+}
 
 /**
  * Writes the comparison data into `outDir`. Returns `{status: "unavailable", reason}` without writing
  * anything when the canonical payloads are LFS pointers or no bundle tar is given, unless `require` is
  * set, in which case it throws. Any pin mismatch always throws.
  */
-export async function writeRangerComparisonData({ repositoryRoot, outDir, bundleTar, bundleLabel = "current working bundle", hairKitTar, hairKitLabel = "current hair kit", require = false }: {
-  repositoryRoot: string; outDir: string; bundleTar?: string; bundleLabel?: string; hairKitTar?: string; hairKitLabel?: string; require?: boolean;
+export async function writeRangerComparisonData({ repositoryRoot, outDir, bundleTar, bundleLabel = "current working bundle", hairKitTar, hairKitLabel = "current hair kit", clothingTar, clothingLabel = "current garment library", require = false }: {
+  repositoryRoot: string; outDir: string; bundleTar?: string; bundleLabel?: string; hairKitTar?: string; hairKitLabel?: string; clothingTar?: string; clothingLabel?: string; require?: boolean;
 }): Promise<{ status: "built"; data: RangerComparisonData } | { status: "unavailable"; reason: string }> {
   const sources: Json[] = JSON.parse(await readFile(path.join(repositoryRoot, "catalog/sources.json"), "utf8")).sources;
   const storage: Json[] = JSON.parse(await readFile(path.join(repositoryRoot, "catalog/storage.json"), "utf8")).entries;
@@ -112,7 +128,7 @@ export async function writeRangerComparisonData({ repositoryRoot, outDir, bundle
     libraries.push({ catalogId, label: library.label, file: add(member.bytes, member.name) });
   }
   if (!body || !outfit) return unavailable("the canonical humanoid payloads are Git LFS pointers; run 'git lfs pull'");
-  if (!bundleTar) return unavailable("no working Ranger bundle tar given (ASSET_TOOLING_RANGER_BUNDLE_TAR)");
+  if (!bundleTar) return unavailable("no working body bundle tar given (ASSET_TOOLING_BODY_BUNDLE_TAR)");
 
   const entries = readAssetBundleTar(await readFile(bundleTar));
   const manifestBytes = entries.find((entry) => entry.path === "manifest.json")?.bytes;
@@ -120,11 +136,16 @@ export async function writeRangerComparisonData({ repositoryRoot, outDir, bundle
   const manifest: Json = JSON.parse(manifestBytes.toString("utf8"));
   if (!Array.isArray(manifest.assets) || !manifest.assets.some((entry: Json) =>
     entry.key === RANGER_COMPARISON_BUNDLE.key && entry.variant === RANGER_COMPARISON_BUNDLE.variant)) {
-    throw new Error("Ranger comparison bundle has no humanoid.ranger.male/default entry");
+    throw new Error("Ranger comparison bundle has no humanoid.body.male/default entry");
   }
   for (const entry of entries) files.set(`bundle/${entry.path}`, entry.bytes);
+  const missing = missingAnimations(manifest, (file) => JSON.parse(Buffer.from(files.get(`bundle/${file}`) ?? "null").toString("utf8")));
+  if (missing.length) throw new Error(`Ranger comparison bundle declares clips without an animation: ${missing.slice(0, 5).join(", ")}`);
   // #517: the male figure's hair and beards are the hair kit's pieces; the page offers them when the kit is given.
   if (hairKitTar) for (const entry of readAssetBundleTar(await readFile(hairKitTar))) files.set(`hairkit/${entry.path}`, entry.bytes);
+
+  if (clothingTar) for (const entry of readAssetBundleTar(await readFile(clothingTar))) files.set(`clothing/${entry.path}`, entry.bytes);
+  const { items: outfits } = JSON.parse(await readFile(path.join(repositoryRoot, "review/humanoid-clothing/examples.json"), "utf8")) as { items: Json[] };
 
   const archer = add(Buffer.from(generateMedievalCharacterObj("archer").bytes), "archer.obj");
   const data: RangerComparisonData = {
@@ -137,6 +158,7 @@ export async function writeRangerComparisonData({ repositoryRoot, outDir, bundle
     },
     archer: { file: archer, unitScale: 0.001 },
     ...(hairKitTar ? { hairKit: { label: hairKitLabel, manifest: "hairkit/manifest.json" } } : {}),
+    ...(clothingTar ? { clothing: { label: clothingLabel, manifest: "clothing/manifest.json", outfits } } : {}),
   };
   await rm(outDir, { recursive: true, force: true });
   for (const [file, bytes] of files) {

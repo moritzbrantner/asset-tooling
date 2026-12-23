@@ -163,7 +163,7 @@ function agreement(low: Triangle[], source: Triangle[], normal: (u: number, v: n
 test("the listing offers the mesh operations beside the groups, with mesh sockets", { skip, timeout: TIMEOUT }, async () => {
   const listing = await listGeometryOperations({ cacheDirectory: path.join(await work(), "cache") });
   const operations = listing.groups.filter((group) => group.family === "mesh_operations");
-  assert.deepEqual(operations.map((group) => group.name), ["Simplify Mesh", "Bake Maps", "Bake Rock Surface", "Levels of Detail", "Check Levels", "Collision Mesh", "Pack Atlas"]);
+  assert.deepEqual(operations.map((group) => group.name), ["Simplify Mesh", "Bake Maps", "Bake Rock Surface", "Levels of Detail", "Check Levels", "Collision Mesh", "Pack Atlas", "Grade Stone"]);
   for (const group of operations) {
     assert.equal(group.supported && group.role === "group", true);
     for (const socket of [...group.inputs, ...group.outputs]) assert.equal(socket.geometryKind, socket.type === "GEOMETRY" ? "mesh" : null);

@@ -129,13 +129,14 @@ if (!viewerBuild.success) {
   );
 }
 // Ranger source-versus-processed comparison (#111). Its data needs the hydrated humanoid payloads and the
-// pinned release tar (ASSET_TOOLING_RANGER_BUNDLE_TAR); without them the page reports that it has no data,
+// pinned release tar (ASSET_TOOLING_BODY_BUNDLE_TAR); without them the page reports that it has no data,
 // unless ASSET_TOOLING_REQUIRE_RANGER_COMPARISON=1 (the Pages workflow) makes that a build failure.
 const comparisonRoot = path.join(outputRoot, "compare", "ranger");
 const comparison = await writeRangerComparisonData({
-  repositoryRoot: root, outDir: comparisonRoot, bundleTar: process.env.ASSET_TOOLING_RANGER_BUNDLE_TAR || undefined,
-  bundleLabel: process.env.ASSET_TOOLING_RANGER_BUNDLE_LABEL || undefined,
+  repositoryRoot: root, outDir: comparisonRoot, bundleTar: process.env.ASSET_TOOLING_BODY_BUNDLE_TAR || undefined,
+  bundleLabel: process.env.ASSET_TOOLING_BODY_BUNDLE_LABEL || undefined,
   hairKitTar: process.env.ASSET_TOOLING_HAIR_KIT_TAR || undefined, hairKitLabel: process.env.ASSET_TOOLING_HAIR_KIT_LABEL || undefined,
+  clothingTar: process.env.ASSET_TOOLING_CLOTHING_TAR || undefined, clothingLabel: process.env.ASSET_TOOLING_CLOTHING_LABEL || undefined,
   require: process.env.ASSET_TOOLING_REQUIRE_RANGER_COMPARISON === "1",
 });
 await mkdir(comparisonRoot, { recursive: true });

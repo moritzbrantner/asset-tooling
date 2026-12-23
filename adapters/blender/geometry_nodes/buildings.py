@@ -23,11 +23,14 @@ SLOTS = {
 
 # Sizes as shares of the floor height.
 WINDOW, WIDE, TALL = .30, .67, .455  # the glass of a window and of a wide one, and how tall both are
+# Windows are not all as tall: this share of them is shorter by that share of TALL, this share taller by that, and the
+# rest differ by up to half of EVEN either way.
+SHORT, LONG, EVEN = (.15, .12), (.2, .19), .13
 SILL = .385  # an upper window's glass above its floor line
 FRAME, BAR, POST, BRACE, BAND = .076, .034, .058, .042, .1  # how wide the members are seen from the front
-FRAME_OUT, BAND_OUT, POST_OUT, BRACE_OUT, BAR_OUT = .055, .046, .036, .023, .012  # how far they stand out, times Relief
-CHAMFER = .8  # how much narrower a member's face is than its foot
-RECESS = .131  # the door behind the wall
+FRAME_OUT, BAND_OUT, POST_OUT, BRACE_OUT, BAR_OUT = .055, .037, .031, .026, .012  # how far they stand out, times Relief
+CHAMFER = .6  # how much narrower a member's face is than its foot
+RECESS, RECESS_VARIES = .131, .2  # the door behind the wall, and the share by which one house sets it deeper or shallower than another
 LEAST_BAY = .4
 # Shares of the ground floor's height, of the roof's height, and others.
 GROUND_HEAD, DOOR_WIDE, DOOR_HEAD, DOOR_FOOT = .18, .41, .86, .03
@@ -35,8 +38,12 @@ KNEE, ROOF_THICK = .185, .05
 GROUND_WINDOWS = .7  # how often a ground bay has a window, against an upper one
 COLUMNS, SLICES = 5, 8  # of half a gable and of half the roof
 
+# Metres a wall's points stand in or out at most: the cube of a number between -1 and 1 for plaster, which is mostly
+# true with a few dents, and its square for the ground floor's stone. A house has UNEVEN_VARIES more or less of both.
+UNEVEN_PLASTER, UNEVEN_STONE, UNEVEN_VARIES = .0077, .0115, .5
+
 # One slot of the seed function per use.
-OPEN, BROAD, TURN, DOOR_BAY, LEAN, RISE, SWEEP, TASTE = range(8)
+OPEN, BROAD, TURN, DOOR_BAY, LEAN, RISE, SWEEP, TASTE, UNEVEN, ROUGH, DOORWAY, STATURE = range(12)
 
 
 def build(c):
@@ -186,7 +193,10 @@ def build(c):
     pane = b.max(.05, b.min(room, either(door, ground * DOOR_WIDE, either(broad, size(WIDE), size(WINDOW)))))
     highest = ground - size(FRAME + BAND * .6)
     ground_head = b.min(highest, ground * (1 - GROUND_HEAD))
-    sill = either(door, ground * DOOR_FOOT, either(above, size(SILL), b.max(size(FRAME) * 1.5, ground_head - size(TALL))))
+    # A window is as tall as the next one, or one of the few that are shorter or taller. Its head stays where it is.
+    kind = b.seeded(0, 1, STATURE, own)
+    tall = size(TALL) * (1 + either(b.gt(SHORT[0], kind), -SHORT[1], either(b.gt(kind, 1 - LONG[0]), LONG[1], (kind - .5) * EVEN)))
+    sill = either(door, ground * DOOR_FOOT, either(above, size(SILL + TALL) - tall, b.max(size(FRAME) * 1.5, ground_head - tall)))
     head = either(door, b.min(highest, ground * DOOR_HEAD), either(above, size(SILL + TALL), ground_head))
     for name, field_value in {
         "house_upper": above, "house_left": left, "house_wide": wide, "house_low": bottom, "house_high": height, "house_open": b.max(window, door),
@@ -207,15 +217,28 @@ def build(c):
     rim_v = height * j / 3
     hole_u = left + wide / 2 + pane * (i - 1.5)
     hole_v = either(b.gt(j, 1.5), head, sill)
-    depth = either(door, -size(RECESS), glass_out)
+    depth = either(door, -size(RECESS) * b.seeded(1 - RECESS_VARIES, 1 + RECESS_VARIES, DOORWAY, 0), glass_out)
     middle = lambda: b.gt(.75, b.abs(b.split(b.position())[0] - 1.5)) * b.gt(.75, b.abs(b.split(b.position())[1] - 1.5))
+
+    # No wall is true: every point of a panel stands a few millimetres in or out, plaster less than the ground floor's
+    # stone, and one house more than another. A point's number is its column and row on its side, so neighbouring panels
+    # and the jetty's underside agree where they meet. The corners and the eaves stay true, where sides and gables join.
+    rough = b.seeded(1 - UNEVEN_VARIES, 1 + UNEVEN_VARIES, ROUGH, 0)
+
+    def uneven(row, plaster):
+        column = bay * 3 + i
+        n = b.seeded(-1, 1, UNEVEN, (side * 256 + column) * 64 + row)
+        true = b.max(same(column, 0), b.max(same(column, bays * 3), same(row, floors * 3)))
+        return rough * (1 - true) * either(plaster, UNEVEN_PLASTER * n * n * n, UNEVEN_STONE * n * b.abs(n))
+
+    out = uneven(floor * 3 + j, above)
     opened = stamp(only(panels, is_open), grid(4, 4, middle))
-    opened = lay(opened, either(inner, hole_u, rim_u), bottom + either(inner, hole_v, rim_v), -back * depth)
+    opened = lay(opened, either(inner, hole_u, rim_u), bottom + either(inner, hole_v, rim_v), either(inner, -back * depth, out))
     blank = stamp(only(panels, 1 - is_open), grid(4, 4))
-    blank = lay(blank, rim_u, bottom + rim_v, 0)
+    blank = lay(blank, rim_u, bottom + rim_v, out)
     # The underside of the jetty joins the ground floor's wall to the one above.
     under = stamp(only(panels, (1 - above) * raised), grid(4, 2))
-    under = lay(b.store(under, "house_upper", j), rim_u, ground, 0)
+    under = lay(b.store(under, "house_upper", j), rim_u, ground, uneven(3, j))
 
     # The gables: 2 * COLUMNS + 1 columns under the roof, with a window in the middle.
     top = value("Roof Height") * (1 + value("Roof Variation") * b.seeded(-1, 1, RISE, 0))
