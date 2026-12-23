@@ -473,7 +473,7 @@ The defaults are the mountain preset of the pinned [A.N.T. Landscape](#world-mes
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/terrain.test.ts` runs both over eight seeds at 30 m and eight more at 120 m, and compares heights, slopes and roughness at five distances. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2, since a half has half the seeds), and the seeds must vary as much as those halves do. A flat plane, a sine surface, the mesa and volcano presets, three octaves and doubled features all miss. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
 
-**Plateau** cuts the top off flat and gives a mesa-like relief, but no setting reaches the mesa or volcano preset. Mesa needs noise with cracks between cells, volcano a crater. The *Infinigen* landscape sources stay as they are.
+**Plateau** cuts the top off flat and gives a mesa-like relief, but no setting reaches the mesa or volcano preset. Mesa needs noise with cracks between cells, which [Mesa](#mesa) has, volcano a crater. The *Infinigen* landscape sources stay as they are.
 
 ## Cliff
 
@@ -490,6 +490,31 @@ Its oracle ([oracle parity](oracle-parity.md)) is the **Infinigen Cliff** [sourc
 Eight seeds a side, as Terrain's test has ([#1318](https://github.com/moritzbrantner/asset-tooling/issues/1318)), are too few for six measures: drawn 400 times from one and the same generator, eight against eight missed a limit about every other time, and 16 against 32 an average in 4 of 100 and a variety in 4 of 100 per size. A copy whose seeds differ half or twice as much is caught in 98 and 96 of 100. Over 6,000 seeds the group and the oracle's formula have the same heights, level ground, face and slopes, on average and from seed to seed.
 
 Not compared: a sheet whose depth is not its width (the source is square), and settings other than the defaults.
+
+## Mesa
+
+[Mesa](../adapters/blender/geometry_nodes/cliffs.py) raises a mesa from its seed: a flat-topped block of rock, split by cracks and stepped at its sides, on level ground. It is in the same family as Cliff and gives the same kind of sheet: open, fitted to **Width**, **Depth** and **Height**, one plain stone colour, flat facets unless **Smooth** is on.
+
+![The Infinigen Mesa source above, the Mesa group below, four seeds each at 30 m](../review/mesa/oracle-top-group-below.jpg)
+
+Two noises are multiplied. The cracks are the distance to the second nearest of scattered centres minus the distance to the nearest, which is 0 on the borders between cells. Turbulence moves the place it is read at, so the borders bend: **Distortion** is how far, and 0 leaves them straight. The blocks are heterogeneous terrain as Musgrave published it, over the distance to the nearest centre, in **Octaves** that are each half as large. **Features** counts the blocks across the width. The seed varies it from three quarters to one and a half times as many, and draws that as the source does, so a seed has blocks of the same size in both. **Ground** is how high the rock stands where a crack runs, **Rise** how far the blocks rise above that: more raises more of the mesa to its flat top. **Edge Falloff** brings the border down to level ground, as Terrain's does. **Terraces** counts the notches the sides step down in, and 0 cuts none.
+
+Its oracle ([oracle parity](oracle-parity.md)) is the **Infinigen Mesa** [source](#world-mesh-sources): the parameters of Infinigen2's `landscape_mesa_rand` ([BSD-3-Clause](../licenses/infinigen-BSD-3-Clause.txt)), run by the pinned A.N.T. Landscape. The defaults are those parameters. None of the add-on's code is used. What its operator does with them was measured on its output with its seed at 0, where its noise starts at a known place and a formula can be checked point by point:
+
+| Step | Measured |
+| --- | --- |
+| The noise | A factor times Blender's own `mathutils.noise.hetero_terrain` at twice the place, exactly, for every number of octaves and every basis. |
+| The factor | Half of F2 − F1: the same average (0.0987 against 0.0981) and steepness (0.543 against 0.540) over 40 stretches of noise. Where the add-on places it was not found, and does not matter to a seeded group. |
+| The distortion | The factor is read at the place moved along all three axes by the distortion times a quarter of 1 + six octaves of the older Perlin turbulence. That explains the field at three distortions to within 0.001. |
+| Height and offset, border, terraces, cut | In that order: half the noise plus 0.2; times 1 − smoothstep(√(\|x\|³ + \|y\|³)); less π / (20 × strata) × \|sin(2π × strata × height)\|; cut at 0 and 0.25. Each exact to within 0.00004. |
+
+The preset's `vl_basis_type`, `hard_noise`, `amplitude` and `gain` change nothing in this kind of noise. The older Perlin noise spreads 7.5 % wider than the Noise Texture node's, which the group makes up for. The Voronoi node has the older library's distances (means 0.5204 against 0.5196 over 400,000 places).
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/mesa.test.ts` judges it as Cliff's test does, with the same seeds and the same [judgement](../test/blender/oracles/relief-measure.ts), on heights, slopes, roughness, the outline from front to back and from left to right, and the share of level ground and top. **The group meets all 24 limits, and no gap is listed** (2026-12-23). A flat plane, a dome, a table without cracks, Terrain with and without a plateau, Cliff, the mountain and cliff presets, no terraces, half the rise, half the ground, one octave and three times the features all miss, and one mesa for every seed misses every variety.
+
+The first run missed one limit: the slopes at 30 m were 0.0934 apart, against 0.0923. The group then drew its block size from its own slot of the seed, and its 32 test seeds had drawn smaller blocks than seeds do on average (a size of 0.68 against 0.75). Since it draws the size as the source does, the slopes are 0.0084 apart. Over 1,200 seeds the group and the measured formula agree in mean height, level ground and flat top to within 0.002 of the height or the sheet. The group's slopes are 1 % steeper and its roughness between neighbouring points 2 % higher.
+
+Not compared: a sheet whose depth is not its width, and settings other than the defaults. The finest octaves are smaller than the distance between points at the sizes tested, in the source as in the group: what they add there is grain, not shape.
 
 ## Town House
 
