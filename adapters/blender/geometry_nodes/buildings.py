@@ -8,6 +8,8 @@ The arrangement (stone ground floor, jettied timber frame above, flared roof) an
 of French Houses by Shahriar Shahrabi (MIT, licenses/ircss-french-houses.txt). Its meshes and nodes are not used.
 test/blender/recipes/town-house.test.ts measures the group against it.
 """
+import math
+
 import bpy
 
 FAMILY = "buildings"
@@ -17,8 +19,9 @@ GEOMETRY_KINDS = {HOUSE: {"inputs": {}, "outputs": {"Mesh": "mesh"}}}
 
 # Material slots by part, with a plain colour each.
 SLOTS = {
-    "Ground Wall": (.36, .31, .25), "Wall": (.82, .71, .53), "Trim": (.11, .055, .028), "Frame": (.17, .08, .04),
-    "Glass": (.045, .11, .14), "Door": (.15, .065, .03), "Roof": (.42, .12, .055),
+    "Ground Wall": (.6, .54, .44), "Wall": (.82, .71, .53), "Trim": (.11, .055, .028), "Frame": (.17, .08, .04),
+    "Glass": (.045, .11, .14), "Door": (.15, .065, .03), "Roof": (.42, .12, .055), "Dormer Roof": (.42, .12, .055),
+    "Chimney": (.33, .29, .25), "Stone": (.38, .36, .33), "Planter": (.2, .12, .06), "Leaves": (.2, .3, .1), "Flowers": (.5, .16, .14),
 }
 
 # Sizes as shares of the floor height.
@@ -37,13 +40,24 @@ GROUND_HEAD, DOOR_WIDE, DOOR_HEAD, DOOR_FOOT = .18, .41, .86, .03
 KNEE, ROOF_THICK = .185, .05
 GROUND_WINDOWS = .7  # how often a ground bay has a window, against an upper one
 COLUMNS, SLICES = 5, 8  # of half a gable and of half the roof
+# Roof tiles: how thick one is in metres, how wide against a course, how far its lower edge strays as a share of a
+# course, and the most courses on one side and tiles along the ridge. The ridge tiles: metres wide and high.
+TILE_THICK, TILE_WIDE, TILE_RAGGED, MOST_COURSES, MOST_TILES, RIDGE = .032, .8, .16, 40, 80, (.3, .09)
+# A dormer: at most this wide and tall as shares of the floor height, where its front stands between ridge and wall, the
+# share of the roof above it that its wall may take, its roof as a share of its width, and how many of
+# the places the seed fills. A chimney: its side and its height over the ridge, the same way, and its cap in metres.
+DORMER, DORMER_AT, DORMER_ROOM, DORMER_RISE, DORMER_SHARE, CHIMNEY, CHIMNEY_CAP = (.42, .4), .78, .62, .42, .8, (.27, .3), .07
+# A stone of the ground floor: its radius as shares of the floor height, metres it stands out, its corners and the most
+# on one panel. A flower box: its height and depth as shares of the floor height.
+STONE, STONE_OUT, STONE_SIDES, MOST_STONES, PLANTER = (.1, .24), .035, 7, 8, (.075, .09)
 
 # Metres a wall's points stand in or out at most: the cube of a number between -1 and 1 for plaster, which is mostly
 # true with a few dents, and its square for the ground floor's stone. A house has UNEVEN_VARIES more or less of both.
 UNEVEN_PLASTER, UNEVEN_STONE, UNEVEN_VARIES = .0077, .0115, .5
 
 # One slot of the seed function per use.
-OPEN, BROAD, TURN, DOOR_BAY, LEAN, RISE, SWEEP, TASTE, UNEVEN, ROUGH, DOORWAY, STATURE = range(12)
+(OPEN, BROAD, TURN, DOOR_BAY, LEAN, RISE, SWEEP, TASTE, UNEVEN, ROUGH, DOORWAY, STATURE, RAGGED, WARP, DORMER_X, DORMER_IF,
+ CHIMNEY_X, CHIMNEY_SIDE, CHIMNEY_OUT, STONE_U, STONE_V, STONE_SIZE, STONE_THICK, STONE_EDGE, PLANTED, GROWN, BLOOM, BLOOM_AT) = range(28)
 
 
 def build(c):
@@ -66,9 +80,14 @@ def build(c):
         ("Roof Variation", "How far the seed may change the roof's height, as a share of it. Its flare changes by three times that.", .1, 0, .3),
         ("Roof Flare", "How far the roof flattens towards its eaves, as a share of its height.", .08, 0, .25),
         ("Overhang", "Metres the eaves reach out before the wall. The gable ends reach three quarters of that.", .6, 0, 2),
+        ("Tile Course", "Metres of roof one course of tiles covers. 0 leaves a plain slab.", .33, 0, 2),
+        ("Stones", "Stones showing through the ground floor's plaster, to a square metre of blank wall.", 1.2, 0, 4),
+        ("Flower Boxes", "The share of the upper windows with a flower box under them.", .45, 0, 1),
     ]:
         c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
     c.socket(tree, "Floors", "INPUT", "NodeSocketInt", "Floors under the roof, with the ground floor.", 3, 1, 10)
+    c.socket(tree, "Dormers", "INPUT", "NodeSocketInt", "Places for a dormer on each side of the roof. The seed fills four in five.", 3, 0, 8)
+    c.socket(tree, "Chimneys", "INPUT", "NodeSocketInt", "Chimney stacks near the ridge.", 1, 0, 4)
     c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The house on the ground at the footprint's centre, its front towards -Y (glTF +Z), with a material slot per part: " + ", ".join(SLOTS) + ".")
     b = c.Builder(tree)
     source = b.add("NodeGroupInput").outputs
@@ -354,6 +373,44 @@ def build(c):
     a, w = t[0] + .5, t[1] * (1 - t[2] * CHAMFER) * width / span
     beams = lay(beams, u0 + (u1 - u0) * a - (v1 - v0) * w, v0 + (v1 - v0) * a + (u1 - u0) * w, near + (far - near) * t[2])
 
+    # What hangs on a wall or stands on the roof is built from boxes, each a unit cube whose corners its own point places.
+    cube = b.add("GeometryNodeMeshCube").outputs["Mesh"]
+    tx, ty, tz = t
+
+    # Stones show where the ground floor's plaster has come away, each with its own outline: over a blank panel, and
+    # under a window's sill. A doorway has none.
+    free = either(is_open, sill - size(FRAME) * 1.5, height - band)
+    disc = b.add("GeometryNodeMeshCylinder", fill_type="NGON")
+    disc.inputs["Vertices"].default_value, disc.inputs["Depth"].default_value = STONE_SIDES, 1
+    drop = b.add("GeometryNodeDeleteGeometry", domain="FACE")
+    b.feed(drop.inputs["Geometry"], disc.outputs["Mesh"])
+    b.feed(drop.inputs["Selection"], disc.outputs["Bottom"])
+    stones = copies(only(panels, (1 - upper) * (1 - door)), b.min(MOST_STONES, whole(value("Stones") * wide * free)))
+    stone = own * 8 + k
+    corner = b.modulo(whole(b.math("ARCTAN2", ty, tx) / (math.tau / STONE_SIDES)), STONE_SIDES)
+    radius = b.max(.04, b.min(size(b.seeded(*STONE, STONE_SIZE, stone)), free / 2 - .02))
+    spread = radius * b.seeded(.6, 1.1, STONE_EDGE, stone * 8 + corner) * (1 - b.gt(tz, 0) * .2)
+    stones = lay(
+        stamp(stones, drop.outputs["Geometry"]),
+        left + radius * 1.3 + b.seeded(0, 1, STONE_U, stone) * b.max(0, wide - radius * 2.6) + tx * spread * 1.3,
+        bottom + radius + b.seeded(0, 1, STONE_V, stone) * b.max(0, free - radius * 2) + ty * spread * .85,
+        # From behind the wall's dents to before it.
+        (tz + .5) * (STONE_OUT * b.seeded(.5, 1, STONE_THICK, stone) + .02) - .02)
+
+    # Flower boxes hang under some upper windows: the box, and three clumps of leaves or flowers in it.
+    planted = stamp(copies(only(panels, upper * is_open * b.gt(value("Flower Boxes"), b.seeded(0, 1, PLANTED, own))), 4), cube)
+    clump, plant = b.gt(k, .5), own * 4 + k
+    length, box_tall, box_deep = pane + size(FRAME) * 2, size(PLANTER[0]), size(PLANTER[1])
+    narrow = 1 - clump * b.gt(tz, 0) * .45  # a clump is narrower at its top
+    planted = lay(
+        planted,
+        left + wide / 2 + length * (clump * ((k - 2) * .31 + b.seeded(-.04, .04, BLOOM_AT, plant)) + tx * narrow * either(clump, b.seeded(.3, .42, BLOOM_AT, plant + 4096), 1)),
+        bottom + sill - size(FRAME) - box_tall + clump * (box_tall - .01) + (tz + .5) * either(clump, box_tall * b.seeded(.9, 2.3, GROWN, plant), box_tall),
+        # A box seen from the front is turned, not mirrored, so its faces keep looking outwards.
+        box_deep * (.5 - ty * narrow * (1 - clump * .12)))
+    planted = paint(paint(paint(planted, "Planter"), "Leaves", clump), "Flowers", clump * b.gt(b.seeded(0, 1, BLOOM, plant), .55))
+    hung = join([paint(stones, "Stone"), planted])
+
     # Fold the sides round the footprint: a quarter turn each, (x, -y), (y, x), (-x, y), (-y, -x).
     u, v, d = b.split(b.attribute("house_at", vector=True))
     off = b.gt(upper, .5) * (jetty + lean * (b.min(v, eave) - ground))
@@ -364,17 +421,95 @@ def build(c):
     weld = b.add("GeometryNodeMergeByDistance")
     b.feed(weld.inputs["Geometry"], b.set_position(walls, folded))
     weld.inputs["Distance"].default_value = 1e-4
-    beams = b.set_position(beams, folded)
+    beams, hung = b.set_position(beams, folded), b.set_position(hung, folded)
 
-    # The roof: a slab bent over the ridge.
+    # The roof: a slab bent over the ridge, with the tiles on it.
+    overhang = value("Overhang")
+    reach, long = half_top + overhang, 2 * (half_x + half_top - half_y + overhang * .75)
+    course = value("Tile Course")
+    tiled = b.gt(course, 1e-4)
+    # A course rises from somewhat under the plain roof to as much over it at its highest tile: seen from the gable, the
+    # roof's outline is on average where the plain roof's is.
+    lift = tiled * TILE_THICK
     slab_mesh = b.add("GeometryNodeMeshCube")
     slab_mesh.inputs["Vertices Y"].default_value = 2 * SLICES + 1
     x, y, z = b.split(b.position())
-    overhang = value("Overhang")
-    y = y * 2 * (half_top + overhang)
-    tiles = b.set_position(slab_mesh.outputs["Mesh"], b.xyz(
-        x * 2 * (half_x + half_top - half_y + overhang * .75), y, eave + roof(y) - slab * (.5 - z)))
-    whole_house = join([weld.outputs["Geometry"], beams, paint(tiles, "Roof")])
+    y = y * 2 * reach
+    roofing = [paint(b.set_position(slab_mesh.outputs["Mesh"], b.xyz(x * long, y, eave + roof(y) - lift * .575 - .004 - slab * (.5 - z))), "Roof")]
+
+    def when(test, geometry):
+        made = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
+        b.feed(made.inputs["Switch"], test)
+        b.feed(made.inputs["True"], geometry)
+        return made.outputs["Output"]
+
+    # Tiles: a sheet folded into courses and cut into tiles. Each tile starts under the course above and ends a tile's
+    # thickness proud of the one below, and its lower edge sits a little higher or lower and further up or down the slope
+    # than its neighbour's, as laid tiles do. The rows come in pairs, the lower edge of one course and the start of the
+    # next, and the columns in pairs, the right edge of one tile and the left edge of the next.
+    courses = b.max(2, b.min(MOST_COURSES, whole(reach / b.max(course, .05))))
+    columns = b.max(2, b.min(MOST_TILES, whole(long / b.max(course * TILE_WIDE, .05))))
+    sheet = b.add("GeometryNodeMeshGrid")
+    for key, number in (("Vertices X", columns * 2), ("Size X", columns * 2 - 1), ("Vertices Y", courses * 4 + 1), ("Size Y", courses * 4)):
+        b.feed(sheet.inputs[key], number)
+    x, y, _ = b.split(b.position())
+    row, column = b.abs(whole(y)), whole(x + columns - .5)
+    line, lower = b.floor((row + 1) / 2), b.modulo(row, 2)
+    tile = (b.floor(column / 2) * 128 + line) * 2 + b.gt(y, 0)
+    # The ridge and the eaves stay straight: the roof's outline is then the plain roof's.
+    out = b.math("SIGN", y) * (line + b.gt(line, .5) * b.gt(courses - .5, line) * b.seeded(-TILE_RAGGED, TILE_RAGGED, RAGGED, tile)) / courses * reach
+    proud = lower * lift * b.seeded(.7, 1.15, WARP, tile)
+    tiles = b.set_position(sheet.outputs["Mesh"], b.xyz((b.floor((column + 1) / 2) / columns - .5) * long, out, eave + roof(out) - lift * .575 + proud))
+    ridge = b.add("GeometryNodeMeshCube")
+    x, y, z = b.split(b.position())
+    # The ridge tiles end where the plain roof's ridge is, a little above the courses beside them.
+    ridge = b.set_position(ridge.outputs["Mesh"], b.xyz(x * long, y * RIDGE[0], eave + top + (z - .5) * RIDGE[1]))
+    roofing.append(when(tiled, paint(join([tiles, ridge]), "Roof")))
+
+    pick = lambda *values: values[0] if len(values) == 1 else either(same(k, len(values) - 1), values[-1], pick(*values[:-1]))
+
+    # Dormers: a little gabled house with a window, on the front and on the back of the roof. The seed leaves some out.
+    most = value("Dormers")
+    index = b.index()
+    behind = b.gt(index, most - .5)
+    place = index - behind * most
+    front_at = half_top * DORMER_AT
+    room = roof(0) - roof(front_at)  # the roof still above a dormer's foot
+    slope = room / b.max(front_at, .01)
+    tall = b.min(size(DORMER[1]), room * DORMER_ROOM)
+    broad_d = b.min(size(DORMER[0]), tall * 1.1)
+    dormers = points(most * 2, {
+        "house_x": ((place + .5) / b.max(most, 1) - .5 + b.seeded(-.12, .12, DORMER_X) / b.max(most, 1)) * half_x * 1.7,
+        "house_y": behind * 2 - 1,
+    })
+    # A low or shallow roof has no room for them.
+    fits = b.gt(tall, size(DORMER[1]) * .5) * b.gt(slope, .35) * b.gt(DORMER_SHARE, b.seeded(0, 1, DORMER_IF))
+    dormers = stamp(copies(only(dormers, fits), 4), cube)
+    dx, dy = field("house_x"), field("house_y")
+    deep = b.min(front_at, tall / b.max(slope, .35) * 1.15)
+    foot = eave + roof(front_at) - lift * .575
+    # The walls, the roof with its ridge running into the main roof, the window's frame and its glass.
+    across = pick(broad_d, broad_d * 1.45 * b.gt(0, tz), broad_d * .84, broad_d * .6)
+    start = front_at + pick(0, .12, .03, .05)
+    back = pick(deep, deep + .12 + broad_d * DORMER_RISE / b.max(slope, .35), .03, .03)
+    low = foot + pick(0, tall - .01, tall * .1, tall * .2)
+    high = pick(tall, broad_d * DORMER_RISE, tall * .8, tall * .6)
+    # A back dormer is a front one turned half round, not mirrored, so its faces keep looking outwards.
+    dormers = b.set_position(dormers, b.xyz(dx - dy * tx * across, dy * (start - (ty + .5) * back), low + (tz + .5) * high))
+    dormers = paint(paint(paint(paint(dormers, "Wall"), "Dormer Roof", same(k, 1)), "Frame", same(k, 2)), "Glass", same(k, 3))
+    roofing.append(dormers)
+
+    # Chimneys: a stack through the roof near the ridge, with a cap.
+    stacks = points(value("Chimneys"), {
+        "house_x": b.seeded(-.75, .75, CHIMNEY_X) * half_x, "house_y": b.gt(b.seeded(0, 1, CHIMNEY_SIDE), .5) * 2 - 1,
+        "house_low": b.seeded(.12, .34, CHIMNEY_OUT) * half_top,
+    })
+    stacks = stamp(copies(stacks, 2), cube)
+    wide, away = size(CHIMNEY[0]) * (1 + k * .28), field("house_low")
+    under, over = eave + roof(away) - wide, eave + top + size(CHIMNEY[1])
+    stacks = b.set_position(stacks, b.xyz(dx + tx * wide, dy * away + ty * wide, either(k, over + (tz + .5) * CHIMNEY_CAP, under + (tz + .5) * (over - under))))
+    roofing.append(paint(stacks, "Chimney"))
+    whole_house = join([weld.outputs["Geometry"], beams, hung, *roofing])
     clean = b.add("GeometryNodeRemoveAttribute")
     b.feed(clean.inputs["Geometry"], whole_house)
     clean.inputs["Pattern Mode"].default_value = "Wildcard"
