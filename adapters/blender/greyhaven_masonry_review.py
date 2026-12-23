@@ -12,7 +12,7 @@ near bank, the settlement props' footbridge on two abutments, a riffle, a cascad
 both banks and the Outpost house on a foundation by the water, and renders it from the reference's angle, from the
 Greyhaven game camera (12 m away, pitched 0.42 rad, 50 degree field of view) and from above. The house and the
 footbridge come from their own recipes (outpost.py over ``assets/authored/outpost-kit.blend``, a Git LFS payload, and
-settlement_props.py). Cycles renders on the GPU when one is available.
+settlement_props.py, whose fences need the planks photograph, another LFS payload). Cycles renders on the GPU when one is available.
 """
 import math
 import os
@@ -168,6 +168,8 @@ def brook(out):
     outpost["use_geometry"](f"{ROOT}/assets/authored/outpost-kit.blend")
     settlement = runpy.run_path(f"{BLENDER}/settlement_props.py")
     settlement["use_kit"](outpost)
+    settlement["use_fence"](runpy.run_path(f"{BLENDER}/settlement_fence.py"), runpy.run_path(f"{BLENDER}/village_garden.py"), COMMON,
+                            f"{ROOT}/assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/old_planks_02_diff_2k.jpg")
     col = scene.collection
     grass, gravel = material("grass", GRASS, 1.0), material("gravel", GRAVEL, 1.0)
     water = material("water", (0.55, 0.68, 0.62), 0.12, transmission=0.9, ior=1.33)

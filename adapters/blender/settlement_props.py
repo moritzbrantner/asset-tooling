@@ -29,13 +29,15 @@ as mmorpg#421 asks:
 
 Frame: metres, glTF right-handed +Y up, origin on the ground at the centre of the prop's footprint, its
 front towards +Z. ``fence`` follows the kit's wall convention: a 2 m module (x -1..1) with half a post
-at each end, so neighbouring segments share one post.
+at each end, so neighbouring segments share one post. It is the one prop built high to low (#970): ``settlement_fence.py``
+models it over the village garden's timber members, so its run also declares ``FENCE_INPUTS``, and the exported mesh
+carries its own baked maps instead of the kit's textures.
 
 The kit recipe (``outpost.py``) is a declared Python input named ``outpost``, and its shared helpers (``kit_common.py``) one named ``common``. No randomness: variation
 comes from a SHA-256 of fixed keys (the kit's ``rnd``).
 
 ``build(prop, collection, location, yaw)`` and ``build_composition(name, collection, location)`` also
-work in a live Blender session after ``use_kit(namespace)``; ``generate`` is the script-backend entry point.
+work in a live Blender session after ``use_kit(namespace)`` (and ``use_fence`` for the fence, unbaked there); ``generate`` is the script-backend entry point.
 """
 import math
 import json
@@ -466,24 +468,25 @@ def build_bench(part, col, root):
 
 # ---------------------------------------------------------------- dressing
 
-FENCE_MODULE = 2.0
+# The fence's own inputs: settlement_fence.py, village_garden.py, the planks photograph and the high-to-low recipes.
+FENCE_INPUTS = {"fence", "garden", "wood", "highToLow", "lodBake"}
+FENCE = {}  # settlement_fence.py's namespace, the garden recipe's it builds with and the planks photograph (use_fence)
+
+
+def use_fence(fence, garden, common, wood):
+    """Bind what the ``fence`` prop is built from; every other prop builds without it."""
+    garden["use_inputs"](common)
+    FENCE.update(recipe=fence, garden=garden, wood=wood)
 
 
 def build_fence(part, col, root):
-    """A 2 m post-and-rail fence segment along X with half a post at each end."""
-    b = K["Builder"](f"settlement.{part}.mesh")
-    hw, p, top = FENCE_MODULE / 2, 0.07, 1.1
-    for x0, x1 in ((-hw, -hw + p), (hw - p, hw)):
-        b.box((x0, 0, -0.07), (x1, top, 0.07), "timber", f"fence/post{x0}", grain=(0, 1, 0))
-        b.box((x0, top, -0.08), (x1, top + 0.04, 0.08), "timber", f"fence/cap{x0}")
-    for y, h in ((0.42, 0.1), (0.86, 0.1)):
-        b.block((-hw + p, y, -0.03), (hw - p, y + h, 0.04), "wood", 0.01, f"fence/rail{y}", grain=(1, 0, 0))
-    b.box((-0.04, 0, -0.04), (0.04, 0.98, 0.04), "timber", "fence/stake", grain=(0, 1, 0))
-    b.beam((-hw + p, 0.52), (-0.04, 0.86), 0.06, -0.025, 0.035, "wood", "fence/brace-left")
-    b.beam((0.04, 0.86), (hw - p, 0.52), 0.06, -0.025, 0.035, "wood", "fence/brace-right")
-    b.finish(col, root)
-    return {"module": {"width": FENCE_MODULE, "height": top + 0.04},
-            "collisionProxies": [proxy("fence", (-hw, 0, -0.08), (hw, top + 0.04, 0.08))]}
+    """A 2 m bay of cleft oak post-and-rail along X with half a post at each end (settlement_fence.py)."""
+    if not FENCE:
+        raise ValueError("the settlement fence needs its recipe, the garden's and the planks photograph (use_fence)")
+    recipe = FENCE["recipe"]
+    recipe["mesh"](FENCE["garden"], f"settlement.{part}.mesh", col, FENCE["wood"]).parent = root
+    half, top = recipe["HALF"], recipe["TOP"]
+    return {"module": {"width": 2 * half, "height": top}, "collisionProxies": [proxy("fence", (-half, 0, -0.08), (half, top, 0.08))]}
 
 
 def build_planter(part, col, root):
@@ -3942,8 +3945,9 @@ def validate(arguments, inputs):
         raise ValueError(f"settlement prop must be one of {', '.join(PROPS)}")
     if "furniture" in arguments:
         validate_furniture(arguments["prop"], arguments["furniture"])
-    if set(inputs) != {"outpost", "common"}:
-        raise ValueError("settlement-props recipe takes exactly the inputs 'outpost' (outpost.py) and 'common' (kit_common.py)")
+    expected = {"outpost", "common"} | (FENCE_INPUTS if arguments["prop"] == "fence" else set())
+    if set(inputs) != expected:
+        raise ValueError(f"settlement-props {arguments['prop']} takes exactly the inputs {', '.join(sorted(expected))}")
 
 
 def strip_unneeded_crop_tangents(path):
@@ -3987,9 +3991,12 @@ def strip_unneeded_crop_tangents(path):
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
     outpost = inputs.load_source("outpost")
-    outpost["use_common"](inputs.load_source("common"))
+    common = inputs.load_source("common")
+    outpost["use_common"](common)
     use_kit(outpost)
     prop = arguments["prop"]
+    if prop == "fence":
+        use_fence(inputs.load_source("fence"), inputs.load_source("garden"), common, inputs["wood"])
     global CROP_SEED
     CROP_SEED = arguments.get("cropSeed", 1402)
     bpy.ops.object.select_all(action="SELECT")
@@ -3998,6 +4005,9 @@ def generate(output_path, arguments, inputs):
     scene.render.fps, scene.render.fps_base = CLIP_FPS, 1.0
     furniture = arguments.get("furniture")
     root, info = build(prop, bpy.context.scene.collection, furniture=furniture)
+    if prop == "fence":
+        info["highToLow"] = FENCE["recipe"]["bake"](FENCE["garden"], root.children[0], FENCE["wood"],
+                                                    inputs.load_source("highToLow"), inputs.load_source("lodBake"))
     objects = [root] + list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
@@ -4014,9 +4024,10 @@ def generate(output_path, arguments, inputs):
     bpy.ops.export_scene.gltf(
         filepath=output_path, export_format="GLB", use_selection=True,
         export_apply=evaluate_modifiers,
-        export_yup=True, export_texcoords=True, export_normals=True, export_tangents=True,
+        export_yup=True, export_texcoords=True, export_normals=True, export_tangents=prop != "fence",  # object-space maps take none
         export_vertex_color="NONE", export_animations=bool(info.get("clips")), export_animation_mode="ACTIONS",
-        export_skins=False, export_morph=False,         export_cameras=False, export_lights=False, export_extras=False)
+        export_skins=False, export_morph=False, export_cameras=False, export_lights=False,
+        export_extras=prop == "fence")  # its material's normalMapSpace
     if prop == "vegetable-bed":
         strip_unneeded_crop_tangents(output_path)
     result = {"recipe": "settlement-props-v1", "prop": prop, "family": FAMILY[prop], "unit": "meter",
