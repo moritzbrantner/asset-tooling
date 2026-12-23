@@ -3,7 +3,8 @@
 A tree is built level by level: the trunk, the branches on it, the twigs on those. Every limb is a row of rings. Its
 direction starts at an angle to its parent, wanders a little at every ring and is pulled upwards, and the rings follow
 those directions, so each limb bends along itself. Branches sit at even distances, each turned by the golden angle from
-the one before, and may fork. Every limb is a closed tube that starts on its parent's axis, inside the parent.
+the one before, and may fork. A limb is joined to its parent as one surface (see SMOOTH_PASSES below), or it is a closed
+tube that starts on its parent's axis, inside the parent.
 The proportions are those measured on Modular Tree's output in test/blender/recipes/tree.test.ts.
 """
 import math
@@ -22,10 +23,29 @@ TRUNK_BEND, TRUNK_PULL = .16, .6  # the trunk wanders less than a branch, and ri
 CHILD = .385  # a branch's radius at its base, as a share of its parent's
 FORK = .95  # the same of a fork, which has to start inside its parent too
 TIP = .07  # a branch's radius at its tip, as a share of its base; the trunk's is a little thicker
-# A collar: how much wider than the limb it is at the bark, the share of the limb's radius over which that falls to a
-# third, its rings, and the most of the parent's radius the limb's first ring may take.
-COLLAR, COLLAR_REACH, COLLAR_RINGS, COLLAR_LEAN = 1.1, 1, 4, .8
-COLLAR_THICK, COLLAR_THIN = .03, .012  # metres of radius from which a limb has a full collar, and a short one
+# A joined limb grows out of its parent the way Modular Tree's ManifoldMesher makes it: the parent's faces under the limb
+# are left out, the limb's first ring is the rim of that hole, and passes of smoothing then draw every point towards the
+# middle of its neighbours. That method is ported from m_tree/source/meshers/manifold_mesher of Modular Tree 5.6.0, which
+# is under this licence (licenses/modular-tree-MIT.txt, THIRD_PARTY_NOTICES.md):
+#
+#   MIT License. Copyright (c) 2021 MaximeHerpin
+#
+#   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+#   documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+#   rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+#   permit persons to whom the Software is furnished to do so, subject to the following conditions:
+#
+#   The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+#   Software.
+#
+#   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+#   WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+#   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+#   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+SMOOTH_PASSES, MOST_PARTS = 4, 3  # and the most rings' distances a hole is tall
+WELD = 1e-4  # metres within which a limb's first ring and the rim of its hole are one point
+THIN = .002  # metres of radius under which wood has no joints: its rings' points are too close to tell apart
+CHECKED = 8  # limbs before a limb on the same parent whose holes are checked against its own
 THINNEST = .0002  # metres, no limb's radius is less
 TRUNK_TIP, TRUNK_TAPER = .06, .46  # below 1 a trunk narrows fast above its foot and then slowly
 TWIG_FORKS = .23  # twigs fork less often than branches
@@ -56,11 +76,11 @@ def build(c):
         ("Breaks", "How often a limb is broken off, per metre.", .01, 0, 1),
         ("Detail", "Metres between the rings of a branch. A trunk has more the thinner it is.", 1 / 3, .02, 2),
         ("Foliage Density", "Points for leaves per metre of the last level's limbs.", 12, 0, 200),
-        ("Collar", "How far a branch swells where it leaves its parent, and how far it blends into the bark there. 0 leaves plain tubes.", 1, 0, 2),
+        ("Joints", "How far a limb grows out of the one it sits on. Above 0 the limbs are one surface, stitched and smoothed as Modular Tree does, in full at 1. 0 leaves one plain tube per limb.", 1, 0, 1),
     ]:
         c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
     c.socket(tree, "Sides", "INPUT", "NodeSocketInt", "Sides of the trunk. Branches have fewer.", 16, 4, 64)
-    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The wood, one closed tube per limb, standing at the origin. Point attributes: radius in metres and level, 0 for the trunk.")
+    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The wood, standing at the origin: one surface where limbs are joined, a closed tube for every other limb. Point attributes: radius in metres and level, 0 for the trunk.")
     c.socket(tree, "Foliage", "OUTPUT", "NodeSocketGeometry", "Points on the last level's limbs. surface_normal is where a leaf points, direction where the limb goes, radius the limb's.")
     b = c.Builder(tree)
     source = b.add("NodeGroupInput").outputs
@@ -71,10 +91,20 @@ def build(c):
     # The trunk's start: a point with the limb's direction, length and radius, as every limb starts.
     root = b.add("GeometryNodePoints")
     root.inputs["Count"].default_value = 1
-    root = starts(b, root.outputs[0], b.xyz(0, 0, 1), value("Height"), value("Trunk Radius"))
+    root = b.store(starts(b, root.outputs[0], b.xyz(0, 0, 1), value("Height"), value("Trunk Radius")), "tree_sides", value("Sides"))
     levels = zone(b, value("Levels") + 1, {"Starts": root, "Wood": None, "Last": None, "Last Roots": None})
     level = levels.step
     trunk = b.gt(.5, level)
+    joints = value("Joints")
+    joined = b.gt(joints, 1e-4)
+    same = lambda a, k: 1 - b.gt(b.abs(a - k), .5)  # for whole numbers
+    nearest = lambda a: b.floor(a + .5)
+    dot, cross = (lambda a, other: b.vmath("DOT_PRODUCT", a, other)), (lambda a, other: b.vmath("CROSS_PRODUCT", a, other))
+    # Joined limbs have as many sides as the rim of the hole they grow out of, which their parents worked out.
+    given = b.add("GeometryNodeAttributeStatistic", data_type="FLOAT", domain="POINT")
+    b.feed(given.inputs["Geometry"], levels.inside["Starts"])
+    b.feed(given.inputs["Attribute"], b.attribute("tree_sides"))
+    sides = b.max(3, b.mix(joined, b.floor(value("Sides") * b.mix(trunk, b.mix(b.gt(level, 1.5), .5625, .5), 1) + .5), c.F(b, given.outputs["Max"])))
 
     def between(level, trunk):
         """Metres between a level's rings, so that they divide its limbs' length evenly."""
@@ -85,6 +115,7 @@ def build(c):
     ring = between(level, trunk)
     bend = value("Bend") * b.sqrt(ring) * b.mix(trunk, 1, TRUNK_BEND)
     pull = ring * b.mix(trunk, value("Upward Pull"), TRUNK_PULL)
+    parts = b.max(1, b.min(MOST_PARTS, nearest(detail / ring)))  # of a hole in this level's limbs
 
     # A level's limbs, then their forks, then the forks' forks.
     forks = zone(b, 1 + (1 - trunk) * FORKS, {"Starts": levels.inside["Starts"], "Limbs": None, "Roots": None})
@@ -96,12 +127,6 @@ def build(c):
     sound = b.math("LOGARITHM", b.max(b.seeded(0, 1, slot(BREAK), limb), 1e-7), math.e) / b.math("LOGARITHM", 1 - b.max(1e-6, b.min(.99, value("Breaks") * ring)), math.e)
     begun = b.store(begun, "tree_rings", whole)
     begun = b.store(begun, "tree_kept", b.mix(trunk, b.min(whole, b.max(1, b.floor(sound))), whole))
-    # Which limbs get a collar, and of how many rings: a thick limb a full one, a thin one a short one, and a twig none,
-    # since nobody sees it and it would cost most. A fork and the trunk start inside their own wood, and a limb at the
-    # trunk's very foot has no room for one above the ground.
-    swell = value("Collar")
-    clear = b.gt(b.split(b.position())[2], thick * (1 + COLLAR * swell) * 2.5)
-    begun = b.store(begun, "tree_collar", b.gt(swell, 1e-4) * b.gt(b.attribute("tree_sunk"), 1e-5) * clear * b.mix(b.gt(thick, COLLAR_THICK), b.gt(thick, COLLAR_THIN) * 2, COLLAR_RINGS))
     rings, kept = b.attribute("tree_rings"), b.attribute("tree_kept")
     row = b.add("GeometryNodeDuplicateElements", domain="POINT")
     b.feed(row.inputs["Geometry"], begun)
@@ -119,25 +144,12 @@ def build(c):
     even = lambda ring: 1 - (1 - TIP) * ring / rings
     points = b.store(points, "radius", b.max(THINNEST, thick * b.mix(value("Taper"), 1, b.mix(trunk, even(b.max(at, 1)), 1 - (1 - TRUNK_TIP) * share ** TRUNK_TAPER))))
     radius = b.attribute("radius")
-    # A branch leaves its parent through a collar, as wood swells where a limb grows out: a few rings close to the
-    # bark, each wider than the limb the nearer it is. The first of them is laid onto the parent's bark further down,
-    # so the limb grows out of that surface and does not stick through it. The limb's own radius stays what it was,
-    # so twigs and leaves near the collar are as thick as before.
-    reach, count = thick * COLLAR_REACH, b.attribute("tree_collar")
-    # The first ring, on the parent's axis, is as wide as the collar at the bark: no limb widens outwards.
-    points = b.store(b.store(points, "tree_flare", 1 + b.gt(count, .5) * b.gt(.5, at) * swell * COLLAR), "tree_seam", 0)
-    collar = b.add("GeometryNodeDuplicateElements", domain="POINT")
-    b.feed(collar.inputs["Geometry"], begun)
-    b.feed(collar.inputs["Selection"], b.gt(count, .5))
-    b.feed(collar.inputs["Amount"], count)
-    nth = c.F(b, collar.outputs["Duplicate Index"])
-    rim = b.store(collar.outputs["Geometry"], "tree_ring", (nth + 1) / (count + 1))
-    # Close together at the bark, further apart outwards, and all before the limb's first ring.
-    out = b.min(nth * (.35 + .1 * nth) * reach, ring * .8 * (nth + 1) / b.max(count, 1))
-    fade = b.math("EXPONENT", out / reach * -1)
-    rim = b.store(b.store(rim, "tree_flare", 1 + swell * COLLAR * fade), "tree_seam", fade)
-    rim = b.store(rim, "radius", b.max(THINNEST, thick * b.mix(value("Taper"), 1, even(1))))
-    rim = b.set_position(rim, b.position() + way * out)
+    # With joints a limb has one more ring, where it starts on its parent's bark: Modular Tree's first circle of a side
+    # branch. A limb that stays a plain tube has it too, so that every ring after it is as far along as it says.
+    onto = b.add("GeometryNodeDuplicateElements", domain="POINT")
+    b.feed(onto.inputs["Geometry"], begun)
+    b.feed(onto.inputs["Selection"], joined * b.gt(b.attribute("tree_sunk"), 1e-6))
+    rim = b.store(b.store(onto.outputs["Geometry"], "tree_ring", .5), "radius", b.max(THINNEST, thick))
     curves = b.add("GeometryNodePointsToCurves")
     b.feed(curves.inputs["Points"], join(b, points, rim))
     b.feed(curves.inputs["Curve Group ID"], limb)
@@ -153,45 +165,85 @@ def build(c):
     fresh = b.set_position(chosen.outputs["Selection"], b.position() + way * (on * ring))
     fresh = starts(b, fresh, turned(b, way, b.seeded(math.radians(5), math.radians(47), slot(FORK_ANGLE), each), b.seeded(0, math.tau, slot(FORK_TURN), each)),
                    b.floor(rings - at - on) * ring, (radius - thick * value("Taper") * (1 - TIP) / rings * on) * FORK)
-    forks.out("Starts", fresh)
+    forks.out("Starts", b.store(fresh, "tree_join", 0))  # a fork starts inside its own wood
     limbs, roots = forks.result["Limbs"], forks.result["Roots"]
 
-    # The tubes. Their profile's radius is the limb's.
+    # What the joints need of every ring: how far the smoothing draws it in, how wide it is before that, and the frame
+    # its tube is laid out in.
+    stitched = b.attribute("tree_join")
+    # Modular Tree's smooth amount: a ring's radius against the distance to the next ring.
+    eases = b.min(1, radius / ring)
+    # A limb's first ring keeps its place when it stands free, and moves with its parent's when it is the rim of a hole.
+    ease = b.mix(b.gt(.25, at), eases, stitched * b.attribute("tree_h_ease"))
+    ease = b.mix(stitched * same(at * 2, 1), ease, b.min(1, radius / b.max(1e-4, b.attribute("tree_h_far"))))
+    # One pass draws a ring of n sides in by half of (1 - cos(tau / n)) of that, so a ring that moves starts that much wider
+    # and ends as thick as it is meant to be.
+    wide = radius * b.math("POWER", 1 - eases * joints * b.gt(at, .25) * (1 - b.cos(math.tau / sides)) / 2, -SMOOTH_PASSES)
+    tangent = c.V(b, b.add("GeometryNodeInputTangent").outputs[0])
+    spline, head = b.add("GeometryNodeCurveOfPoint"), b.add("GeometryNodePointsOfCurve")
+    b.feed(head.inputs["Curve Index"], spline.outputs["Curve Index"])
+
+    def at_start(field):
+        made = b.add("GeometryNodeFieldAtIndex", data_type="FLOAT_VECTOR", domain="POINT")
+        b.feed(made.inputs["Index"], head.outputs["Point Index"])
+        b.feed(made.inputs["Value"], field)
+        return c.V(b, made.outputs["Value"])
+
+    for name, field, kind in (
+        ("tree_wide", wide, "FLOAT"), ("tree_ease", ease, "FLOAT"), ("tree_curve", c.F(b, spline.outputs["Curve Index"]), "FLOAT"),
+        ("tree_c", b.position(), "FLOAT_VECTOR"), ("tree_n", b.normal(), "FLOAT_VECTOR"), ("tree_t", tangent, "FLOAT_VECTOR"),
+        ("tree_n0", at_start(b.normal()), "FLOAT_VECTOR"), ("tree_t0", at_start(tangent), "FLOAT_VECTOR"),
+    ):
+        limbs = b.store(limbs, name, field, kind)
+
+    # The tubes. Their profile's radius is the limb's. Side k of a ring lies at k of `sides` of a turn from the ring's
+    # normal towards tangent x normal, as Curve to Mesh lays it.
     profile = b.add("GeometryNodeCurvePrimitiveCircle", mode="RADIUS")
-    b.feed(profile.inputs["Resolution"], b.max(3, b.floor(value("Sides") * b.mix(trunk, b.mix(b.gt(level, 1.5), .5625, .5), 1) + .5)))
+    b.feed(profile.inputs["Resolution"], sides)
     profile.inputs["Radius"].default_value = 1
     tube = b.add("GeometryNodeCurveToMesh")
     b.feed(tube.inputs["Curve"], limbs)
-    b.feed(tube.inputs["Profile Curve"], profile.outputs[0])
-    b.feed(tube.inputs["Scale"], radius * b.attribute("tree_flare"))
+    b.feed(tube.inputs["Profile Curve"], b.store(profile.outputs[0], "tree_side", b.index()))
+    b.feed(tube.inputs["Scale"], b.attribute("tree_wide"))
     tube.inputs["Fill Caps"].default_value = True
-    # The collar's first ring lies on the bark of the wood grown so far, and takes its normals there. The rings after
-    # it turn from those normals to their own, so light runs over the joint as over one surface.
-    older, seam = levels.inside["Wood"], b.attribute("tree_seam")
-    bark_at = b.add("GeometryNodeProximity", target_element="FACES")
-    b.feed(bark_at.inputs["Geometry"], older)
-    # The rings after the first lean towards the bark as well, the less the further out: that fills the crotch above
-    # the limb and flattens the swelling below it.
-    laid = b.set_position(tube.outputs["Mesh"], b.mix(b.max(b.gt(seam, .99), seam * seam * COLLAR_LEAN), b.position(), c.V(b, bark_at.outputs["Position"])))
-    smooth_normal = b.add("GeometryNodeFieldOnDomain", data_type="FLOAT_VECTOR", domain="POINT")
-    b.feed(smooth_normal.inputs["Value"], b.normal())
-    bark_normal = b.add("GeometryNodeSampleNearestSurface", data_type="FLOAT_VECTOR")
-    b.feed(bark_normal.inputs["Mesh"], older)
-    b.feed(bark_normal.inputs["Value"], smooth_normal.outputs["Value"])
-    blended = b.add("GeometryNodeSetMeshNormal", mode="FREE", domain="POINT")
-    # A collar at the trunk's foot stays above the ground.
-    x, y, z = b.split(b.position())
-    laid = b.set_position(laid, b.xyz(x, y, b.mix(b.gt(b.attribute("tree_flare"), 1.0001), z, b.max(z, .002))))
-    b.feed(blended.inputs["Mesh"], laid)
-    b.feed(blended.inputs["Custom Normal"], b.vmath("NORMALIZE", b.mix(seam, b.normal(), c.V(b, bark_normal.outputs["Value"]))))
-    # Without collars the tubes leave as they are, with no normals of their own.
-    collared = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
-    b.feed(collared.inputs["Switch"], b.gt(swell, 1e-4))
-    b.feed(collared.inputs["False"], tube.outputs["Mesh"])
-    b.feed(collared.inputs["True"], blended.outputs["Mesh"])
-    levels.out("Wood", join(b, levels.inside["Wood"], b.store(collared.outputs["Output"], "level", level, "INT")))
-    levels.out("Last", limbs)
-    levels.out("Last Roots", roots)
+
+    # A joined limb's first ring is the rim of its hole: the points of two of its parent's rings, along the lower one and
+    # back along the upper. Its ring on the bark has the rim's shape at the limb's own radius.
+    hole = lambda name, vector=True: b.attribute("tree_h_" + name, vector)
+    h_span, h_tall, h_step, h_begin = hole("n", False), hole("m", False), hole("step", False), hole("a", False)
+    h_rims = [tuple(hole(name + str(number_)) for name in "cxy") for number_ in range(MOST_PARTS + 1)]
+    clamp = lambda a, low, high: b.max(low, b.min(high, a))
+
+    def ring_of(up):
+        chosen = h_rims[0]
+        for number_ in range(1, MOST_PARTS + 1):
+            chosen = tuple(b.mix(b.gt(up, number_ - .5), one, other) for one, other in zip(chosen, h_rims[number_]))
+        return chosen
+
+    def rim_at(place):
+        """The rim's point number `place`: along the lowest ring, up the far side, back along the highest, and down."""
+        middle_, along_, across_ = ring_of(b.min(clamp(place - h_span, 0, h_tall), clamp((h_span + h_tall) * 2 - place, 0, h_tall)))
+        angle = h_begin + b.min(clamp(place, 0, h_span), clamp(h_span * 2 + h_tall - place, 0, h_span)) * h_step
+        return middle_ + along_ * b.cos(angle) + across_ * b.sin(angle)
+
+    # The middle of the rim's lowest and highest points.
+    drawn_in = b.sin((h_span + 1) * h_step / 2) / ((h_span + 1) * b.max(1e-6, b.sin(h_step / 2)))
+    middle = lambda rim_: rim_[0] + (rim_[1] * b.cos(h_begin + h_span * h_step / 2) + rim_[2] * b.sin(h_begin + h_span * h_step / 2)) * drawn_in
+    centre = (middle(h_rims[0]) + middle(ring_of(h_tall))) * .5
+    # The side of the tube that looks at the rim's first point is laid on it, and the others follow round.
+    across, forward = b.attribute("tree_n0", vector=True), b.attribute("tree_t0", vector=True)
+    lead = rim_at(0) - centre
+    turn_ = nearest(b.atan2(dot(lead, cross(forward, across)), dot(lead, across)) / (math.tau / sides))
+    place = b.modulo(b.attribute("tree_side") - turn_, sides)
+    laid = rim_at(place)
+    # The ring on the bark lies flat on it, each point towards its point of the rim. Modular Tree draws the rim's points
+    # in to the limb's radius, which gives a round ring for a hole as wide as tall and two heaps of points for the long
+    # hole in a thin limb. This is a round ring for both: the first points of the rim are below, and the others follow.
+    upwards = b.vmath("NORMALIZE", cross(h_rims[0][1], h_rims[0][2]))
+    outwards_ = b.vmath("NORMALIZE", h_rims[0][1] * b.cos(h_begin + h_span * h_step / 2) + h_rims[0][2] * b.sin(h_begin + h_span * h_step / 2))
+    facing = (place - h_span / 2) * (math.tau / sides) - math.pi / 2
+    on_bark = b.attribute("tree_c", vector=True) + (cross(upwards, outwards_) * b.cos(facing) + upwards * b.sin(facing)) * b.attribute("tree_thick")
+    placed = b.set_position(tube.outputs["Mesh"], b.mix(stitched * b.gt(.25, at), b.mix(stitched * same(at * 2, 1), b.position(), on_bark), laid))
 
     # The next level's starts. The twigs of a fork begin anywhere within their distance.
     slot = lambda use: (level * (FORKS + 1)) * 16 + use
@@ -204,7 +256,84 @@ def build(c):
     here = b.attribute("tree_way", vector=True)
     angle, turn = b.math("RADIANS", value("Angle") + b.seeded(-ASKEW, ASKEW, slot(SKEW))), b.seeded(0, math.tau, slot(TURN), found) + number * GOLDEN
     bark = b.attribute("radius")
-    children = b.set_position(children, b.position() + turned(b, here, math.pi / 2, turn) * bark)
+    outwards = turned(b, here, math.pi / 2, turn)
+    children = b.set_position(children, b.position() + outwards * bark)
+
+    # The hole a joined limb grows out of, as Modular Tree cuts it: between rings of its parent round where it starts,
+    # as many faces wide as cover the limb. Modular Tree's rings are a branch's distance apart on the trunk too, so
+    # where ours are closer the hole is that many of them tall. The limb has as many sides as the rim has points.
+    part = nearest(far / ring - parts / 2)
+    step = math.tau / sides
+    span = b.max(1, b.min(b.floor(sides / 2) - 1, nearest(2 * math.asin(CHILD) / step) + 1))
+
+    def ring_at(metres):
+        """A ring of the parent: its middle, and its two axes as long as it is wide."""
+        got = lambda kind, field, output="Value": along(b, limbs, metres, kind, field, output)
+        normal, tangent = (b.vmath("NORMALIZE", c.V(b, got("FLOAT_VECTOR", b.attribute("tree_" + name, vector=True)))) for name in "nt")
+        width = c.F(b, got("FLOAT", b.attribute("tree_wide")))
+        return c.V(b, got("FLOAT", b.attribute("radius"), "Position")), normal * width, cross(tangent, normal) * width
+
+    rims = [ring_at((part + b.min(number_, parts)) * ring) for number_ in range(MOST_PARTS + 1)]
+    begin = nearest(b.atan2(dot(outwards, rims[0][2]), dot(outwards, rims[0][1])) / step - span / 2) * step
+    # A limb is joined where all the hole's rings are there, the wood is thick enough to tell its points apart, and no
+    # limb before it on the same parent has a hole that overlaps. None is joined at a limb's first ring, which is not a
+    # plain ring, nor on the last level, which grows nothing. The others stay plain tubes.
+    def before_it(field, back):
+        made = b.add("GeometryNodeFieldAtIndex", data_type="FLOAT", domain="POINT")
+        b.feed(made.inputs["Index"], b.max(0, b.index() - back))
+        b.feed(made.inputs["Value"], field)
+        return c.F(b, made.outputs["Value"])
+
+    column, crowded = begin / step, 0
+    for back in range(1, CHECKED + 1):
+        round_ = b.abs(b.modulo(before_it(column, back) - column + sides / 2, sides) - sides / 2)
+        overlaps = b.gt(b.index(), back - .5) * same(before_it(found, back), found) * b.gt(parts - .5, b.abs(before_it(part, back) - part)) * b.gt(span - .5, round_)
+        crowded = b.max(crowded, overlaps)
+    join_ = (joined * b.gt(value("Levels") - .5, level) * b.gt(part, .5) * b.gt(b.attribute("tree_kept") - parts + .5, part) * (1 - crowded)
+             * b.gt(bark, THIN) * b.gt(gap * CHECKED, parts * ring))
+    for name, field, kind in (
+        ("tree_join", join_, "FLOAT"), ("tree_sides", (span + parts) * 2, "FLOAT"), ("tree_h_n", span, "FLOAT"), ("tree_h_m", parts, "FLOAT"),
+        ("tree_h_step", step, "FLOAT"), ("tree_h_a", begin, "FLOAT"),
+        ("tree_h_ease", b.min(1, bark / ring), "FLOAT"), ("tree_h_far", ring, "FLOAT"),
+        *((f"tree_h_{name}{number_}", rim_[index], "FLOAT_VECTOR") for number_, rim_ in enumerate(rims) for index, name in enumerate("cxy")),
+    ):
+        children = b.store(children, name, field, kind)
+
+    # Leave out the faces of this level's tubes under the joined limbs, and the caps of its own joined limbs. Every
+    # face of a hole gets a point at its middle, and a face of the tubes with such a point at its own middle is one.
+    taken = b.add("GeometryNodeSeparateGeometry", domain="POINT")
+    b.feed(taken.inputs["Geometry"], children)
+    b.feed(taken.inputs["Selection"], b.gt(b.attribute("tree_join"), .5))
+    marks = b.add("GeometryNodeDuplicateElements", domain="POINT")
+    b.feed(marks.inputs["Geometry"], taken.outputs["Selection"])
+    b.feed(marks.inputs["Amount"], h_span * h_tall)
+    which = c.F(b, marks.outputs["Duplicate Index"])
+    up = b.floor((which + .5) / b.max(1, h_span))
+    over = which - up * h_span
+
+    def corner(up_, over_):
+        middle_, along_, across_ = ring_of(up_)
+        return middle_ + along_ * b.cos(h_begin + over_ * h_step) + across_ * b.sin(h_begin + over_ * h_step)
+
+    marked = b.set_position(marks.outputs["Geometry"], (corner(up, over) + corner(up, over + 1) + corner(up + 1, over) + corner(up + 1, over + 1)) * .25)
+    middles = b.add("GeometryNodeProximity", target_element="POINTS")
+    b.feed(middles.inputs["Geometry"], marked)
+    in_hole = c.F(b, middles.outputs["Is Valid"]) * b.gt(WELD, c.F(b, middles.outputs["Distance"]))
+    cut = b.store(placed, "tree_cut", b.max(in_hole, b.gt(stitched, .5) * b.gt(.01, at)), "FLOAT", "FACE")
+    # The points round what is left out become one with the points laid on them.
+    cut = b.store(cut, "tree_weld", b.gt(b.attribute("tree_cut"), 1e-4))
+    left_out = b.add("GeometryNodeDeleteGeometry", domain="FACE")
+    b.feed(left_out.inputs["Geometry"], cut)
+    b.feed(left_out.inputs["Selection"], b.gt(b.attribute("tree_cut"), .5))
+    # Without joints the tubes leave as they are.
+    made = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
+    b.feed(made.inputs["Switch"], joined)
+    b.feed(made.inputs["False"], tube.outputs["Mesh"])
+    b.feed(made.inputs["True"], left_out.outputs["Geometry"])
+    levels.out("Wood", join(b, levels.inside["Wood"], b.store(made.outputs["Output"], "level", level, "INT")))
+    levels.out("Last", limbs)
+    levels.out("Last Roots", roots)
+
     sunk = b.min(bark / b.max(.3, b.sin(angle)), b.max(0, far - trunk * bark * CHILD * b.sin(angle)) / b.max(.1, b.cos(angle)))
     next_length = value("Branch Length") * b.math("POWER", value("Twig Length"), level)
     children = starts(b, children, turned(b, here, angle, turn), next_length, b.attribute("radius") * CHILD, sunk)
@@ -223,8 +352,23 @@ def build(c):
     flat = b.vmath("NORMALIZE", outward - here * b.vmath("DOT_PRODUCT", outward, here))
     leaves = b.set_position(leaves, b.position() + flat * b.attribute("radius"))
 
+    # Joined: a limb's first ring and the rim of its hole become the same points, and Modular Tree's passes of smoothing
+    # draw every point towards the middle of its neighbours, by its ease. The mean over a point's edges of both their
+    # ends is the point plus that middle.
+    weld = b.add("GeometryNodeMergeByDistance")
+    b.feed(weld.inputs["Geometry"], levels.result["Wood"])
+    b.feed(weld.inputs["Selection"], b.gt(b.attribute("tree_weld"), .5))
+    weld.inputs["Distance"].default_value = WELD
+    passes = zone(b, joined * SMOOTH_PASSES, {"Wood": weld.outputs["Geometry"]})
+    ends, both = b.add("GeometryNodeInputMeshEdgeVertices"), b.add("GeometryNodeFieldOnDomain", data_type="FLOAT_VECTOR", domain="EDGE")
+    b.feed(both.inputs["Value"], c.V(b, ends.outputs["Position 1"]) + c.V(b, ends.outputs["Position 2"]))
+    passes.out("Wood", b.set_position(passes.inside["Wood"], b.mix(b.attribute("tree_ease") * joints, b.position(), c.V(b, both.outputs["Value"]) - b.position())))
+    wood = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
+    b.feed(wood.inputs["Switch"], joined)
+    b.feed(wood.inputs["False"], levels.result["Wood"])
+    b.feed(wood.inputs["True"], passes.result["Wood"])
     smooth = b.add("GeometryNodeSetShadeSmooth", domain="FACE")
-    b.feed(smooth.inputs["Geometry"], clean(b, levels.result["Wood"]))
+    b.feed(smooth.inputs["Geometry"], clean(b, wood.outputs["Output"]))
     out = b.add("NodeGroupOutput")
     b.feed(out.inputs["Mesh"], smooth.outputs["Geometry"])
     b.feed(out.inputs["Foliage"], clean(b, leaves))
@@ -286,19 +430,23 @@ def spread(c, b, limbs, roots, first, gap, count, most, ring, stray=lambda each:
     number, limb = b.attribute("tree_number"), b.attribute("tree_limb")
     far = b.max(0, b.attribute("tree_first") + number * gap + stray(b.index()))
 
-    def sample(metres, kind, field, output):
-        made = b.add("GeometryNodeSampleCurve", data_type=kind, mode="LENGTH")
-        b.feed(made.inputs["Curves"], limbs)
-        b.feed(made.inputs["Value"], field)
-        b.feed(made.inputs["Length"], metres + b.attribute("tree_sunk"))
-        b.feed(made.inputs["Curve Index"], limb)
-        return made.outputs[output]
+    sample = lambda metres, kind, field, output: along(b, limbs, metres, kind, field, output)
     points = b.store(points, "tree_far", far)
     far = b.attribute("tree_far")
     ringed = b.floor(far / ring + 1e-3) * ring
     points = b.store(points, "radius", c.F(b, sample(ringed, "FLOAT", b.attribute("radius"), "Value")))
     points = b.store(points, "tree_way", b.vmath("NORMALIZE", c.V(b, sample(ringed + ring * .5, "FLOAT", b.attribute("radius"), "Tangent"))), "FLOAT_VECTOR")
     return b.set_position(points, c.V(b, sample(far, "FLOAT", b.attribute("radius"), "Position"))), number, limb, far
+
+
+def along(b, limbs, metres, kind, field, output):
+    """What a limb has `metres` from where it leaves its parent, for points that carry the limb's number and its start."""
+    made = b.add("GeometryNodeSampleCurve", data_type=kind, mode="LENGTH")
+    b.feed(made.inputs["Curves"], limbs)
+    b.feed(made.inputs["Value"], field)
+    b.feed(made.inputs["Length"], metres + b.attribute("tree_sunk"))
+    b.feed(made.inputs["Curve Index"], b.attribute("tree_limb"))
+    return made.outputs[output]
 
 
 def join(b, one, other):

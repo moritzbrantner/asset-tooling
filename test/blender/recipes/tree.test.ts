@@ -41,9 +41,6 @@ const grown = (metres: number) => (Math.floor(metres * 3) - 1) / 3;
 const same = ({ Height, Spread, Density }: Size): Values => ({
   Height: (Height * 49) / 48, "Trunk Radius": Height * 0.031, Density, "Branch Length": grown(Spread),
   "Twig Length": grown(Spread * 0.34) / grown(Spread), "Twig Density": Density * Math.min(1.7, (0.3 * Height) / Spread),
-  // MTree's limbs are one merged surface, which the skeleton reads as plain limbs. Our collars are rings of our own
-  // and have their own test below.
-  Collar: 0,
 });
 async function each(size: Size, group: string, values: Values) {
   const trees: TreeMesh[] = [];
@@ -88,7 +85,7 @@ const references = SIZES.map((_, i) => once(async () => { const trees = await or
 const compared = async (index: number, trees: TreeMesh[]) => against(measured(trees), ...await references[index]!(), SIZES[index]!.name);
 const report = (title: string, metrics: ParityMetric[]) => console.log([title, ...metrics.map((m) => `  ${m.value > m.limit ? "*" : " "} ${m.name}: ${m.value.toPrecision(3)}, at most ${m.limit.toPrecision(3)}`)].join("\n"));
 
-/** Over the limit when #1253 was finished, with how far off the oracle they were, rounded up to three digits. */
+/** Over the limit as plain tubes (Joints 0), which is how the group was shaped (#1253), with how far off the oracle they were, rounded up to three digits. */
 const GAPS = ([
   ["8 m crown off", 0.0556],
   ["8 m branches 2 off", 2.92],
@@ -107,12 +104,43 @@ const GAPS = ([
   ["12 m spacing 1 variety off", 0.0131],
 ] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1259" }));
 
-test("Tree is within Modular Tree's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
-  const metrics: ParityMetric[] = [];
-  for (const [index, size] of SIZES.entries()) metrics.push(...await compared(index, await ours(size)));
-  report("Tree", metrics);
-  assert.deepEqual(parityProblems(metrics, GAPS), []);
-}));
+/** The same with the limbs joined as Modular Tree's are, which is what the group makes when nothing is set. */
+const JOINED_GAPS = ([
+  ["8 m branches 2 off", 3],
+  ["8 m lengths 1 off", 0.107],
+  ["8 m length in all off", 9.59],
+  ["8 m trunk radius off", 0.00169],
+  ["8 m trunk radius variety off", 0.000421],
+  ["8 m branch radius 1 off", 0.00844],
+  ["8 m branch radius 2 off", 0.0308],
+  ["8 m angles 1 off", 0.787],
+  ["8 m angles 1 variety off", 0.44],
+  ["8 m angles 2 off", 1.07],
+  ["8 m triangles per metre variety off", 0.641],
+  ["12 m branches 1 off", 0.25],
+  ["12 m branches 1 variety off", 0.305],
+  ["12 m lengths 2 off", 0.0646],
+  ["12 m trunk radius off", 0.00296],
+  ["12 m trunk radius variety off", 0.000749],
+  ["12 m branch radius 2 off", 0.0212],
+  ["12 m angles 1 off", 0.983],
+  ["12 m angles 1 variety off", 1.09],
+  ["12 m rise 1 variety off", 2.32],
+  ["12 m spacing 1 off", 0.0177],
+  ["12 m spacing 1 variety off", 0.0173],
+  ["12 m triangles per metre off", 6.21],
+  ["12 m triangles per metre variety off", 1.29],
+] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1259" }));
+
+// One test each, since each grows 24 trees and the first also the oracle's.
+for (const [title, values, gaps] of [["with its limbs joined", {}, JOINED_GAPS], ["as plain tubes", { Joints: 0 }, GAPS]] as const) {
+  test(`Tree is within Modular Tree's own spread at two sizes, ${title}`, { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+    const metrics: ParityMetric[] = [];
+    for (const [index, size] of SIZES.entries()) metrics.push(...await compared(index, await ours(size, values)));
+    report(`Tree ${title}`, metrics);
+    assert.deepEqual(parityProblems(metrics, gaps), []);
+  }));
+}
 
 test("a bare pole, right angles, no taper and half the branches miss the limits", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
   // Four trees each: they are wrong by far more than another eight seeds could change.
@@ -145,90 +173,95 @@ test("every limb is closed, starts inside its parent and never thickens outwards
     { Seed: 6, Height: 3, "Trunk Radius": 0.2, Base: 0, "Branch Length": 1, Density: 4 }, { Seed: 7, Levels: 0 }, { Seed: 8, Bend: 1, Breaks: 0.5, Detail: 0.15 },
   ];
   for (const values of cases) {
-    const name = JSON.stringify(values), tree = await wood("Tree", values), made = skeleton(tree, STEP, LEAST);
+    // As plain tubes every limb is a part of its own, with its own rings.
+    const name = JSON.stringify(values), tree = await wood("Tree", { ...values, Joints: 0 }), made = skeleton(tree, STEP, LEAST);
     assert.equal(made.openEdges, 0, `${name}: closed`);
     assert.equal(made.floating, 0, `${name}: of ${made.parts} limbs some start outside`);
     assert.ok(Math.abs(Math.min(...tree.points.map((p) => p[1]))) < 1e-3, `${name}: stands on the ground`);
     assert.ok(made.rings.length === made.parts && made.rings.every((radii) => radii.length > 1), `${name}: every limb has rings`);
     assert.equal(widening(made), undefined, name);
     if (values.Levels !== 0) assert.ok(made.parts > 10, name);
+    // Joined, which is what the group makes when nothing is set, it is closed and on the ground as well. Whether
+    // every part starts inside another is not asked: the skeleton does not place every plain tube that stands on a joint.
+    const joined = await wood("Tree", values), whole = skeleton(joined, STEP, LEAST);
+    assert.equal(whole.openEdges, 0, `${name}: joined, closed`);
+    assert.ok(Math.abs(Math.min(...joined.points.map((p) => p[1]))) < 1e-3, `${name}: joined, stands on the ground`);
+    assert.ok(whole.parts <= made.parts, `${name}: ${whole.parts} parts joined, ${made.parts} as tubes`);
   }
   // The checks see a branch that is moved off its parent, a hole, and limbs that widen by a tenth per metre of height.
-  const tree = await wood("Tree", { Seed: 9, Levels: 1, Forks: 0 }), plain = skeleton(tree, STEP, LEAST), out = Math.max(...tree.points.map((p) => p[0]));
+  const tree = await wood("Tree", { Seed: 9, Levels: 1, Forks: 0, Joints: 0 }), plain = skeleton(tree, STEP, LEAST), out = Math.max(...tree.points.map((p) => p[0]));
   const last = tree.points.findIndex((p) => p[0] === out), part = new Set([last]);
   for (let grew = true; grew;) { grew = false; for (const face of tree.faces) if (face.some((v) => part.has(v)) && face.some((v) => !part.has(v))) { for (const v of face) part.add(v); grew = true; } }
   const moved = skeleton({ ...tree, points: tree.points.map((p, i) => (part.has(i) ? [p[0] + 0.5, p[1], p[2]] : p)) }, STEP, LEAST);
   assert.deepEqual([plain.floating, moved.floating], [0, 1]);
   assert.ok(skeleton({ ...tree, faces: tree.faces.slice(1) }, STEP, LEAST).openEdges > 0);
-  const pole = await wood("Tree", { Seed: 9, Levels: 0, Taper: 0, Bend: 0 }), wider = (by: number) => widening(skeleton({ ...pole, points: pole.points.map(([x, y, z]) => [x * (1 + by * y), y, z * (1 + by * y)]) }, STEP, LEAST));
+  const pole = await wood("Tree", { Seed: 9, Levels: 0, Taper: 0, Bend: 0, Joints: 0 }), wider = (by: number) => widening(skeleton({ ...pole, points: pole.points.map(([x, y, z]) => [x * (1 + by * y), y, z * (1 + by * y)]) }, STEP, LEAST));
   assert.equal(wider(0), undefined);
   assert.match(wider(0.1)!, /widens/);
 }));
 
 type Vec3 = [number, number, number];
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec3): Vec3 => { const length = Math.hypot(...a) || 1; return [a[0] / length, a[1] / length, a[2] / length]; };
-/** The nearest point of a triangle (Ericson, Real-Time Collision Detection, 5.1.5). */
-function nearestOn([a, b, c]: [Vec3, Vec3, Vec3], p: Vec3): Vec3 {
-  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
-  if (d1 <= 0 && d2 <= 0) return a;
-  const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
-  if (d3 >= 0 && d4 <= d3) return b;
-  const along = (from: Vec3, way: Vec3, t: number): Vec3 => [from[0] + way[0] * t, from[1] + way[1] * t, from[2] + way[2] * t];
-  if (d1 * d4 - d3 * d2 <= 0 && d1 >= 0 && d3 <= 0) return along(a, ab, d1 / (d1 - d3));
-  const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
-  if (d6 >= 0 && d5 <= d6) return c;
-  if (d5 * d2 - d1 * d6 <= 0 && d2 >= 0 && d6 <= 0) return along(a, ac, d2 / (d2 - d6));
-  const va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return along(b, sub(c, b), (d4 - d3) / (d4 - d3 + (d5 - d6)));
-  return along(along(a, ab, vb / (va + vb + vc)), ac, vc / (va + vb + vc));
-}
-/** A tree's vertices as its GLB holds them, with the normals the faces alone would give, and its trunk's triangles. */
-async function wooden(values: Values) {
+/** A tree's triangles' areas, how many of its edges longer than a centimetre bend by more than 60 degrees, and its trunk's radius every 0.75 m of height. */
+async function surface(values: Values) {
   const primitive = (await new NodeIO().readBinary(new Uint8Array(await readFile((await run("Tree", values)).Mesh!.glb.path)))).getRoot().listMeshes()[0]!.listPrimitives()[0]!;
-  const [position, normal, level] = ["POSITION", "NORMAL", "_level"].map((name) => primitive.getAttribute(name)!), index = Array.from(primitive.getIndices()!.getArray()!);
-  const points = Array.from({ length: position!.getCount() }, (_, i) => ({ at: position!.getElement(i, []) as Vec3, normal: normal!.getElement(i, []) as Vec3, level: level!.getScalar(i), flat: [0, 0, 0] as Vec3 }));
-  const trunk: [Vec3, Vec3, Vec3][] = [];
+  const [position, level] = ["POSITION", "_level"].map((name) => primitive.getAttribute(name)!), index = Array.from(primitive.getIndices()!.getArray()!);
+  const at = (i: number) => position!.getElement(i, []) as Vec3, key = (i: number) => at(i).map((v) => Math.round(v * 1e5)).join();
+  const areas: number[] = [], normals: Vec3[] = [], seen = new Map<string, number>(), bends: number[] = [];
   for (let i = 0; i < index.length; i += 3) {
-    const corners = [points[index[i]!]!, points[index[i + 1]!]!, points[index[i + 2]!]!], area = cross(sub(corners[1]!.at, corners[0]!.at), sub(corners[2]!.at, corners[0]!.at));
-    for (const corner of corners) corner.flat = [corner.flat[0] + area[0], corner.flat[1] + area[1], corner.flat[2] + area[2]];
-    if (corners.every((corner) => corner.level === 0)) trunk.push(corners.map((corner) => corner.at) as [Vec3, Vec3, Vec3]);
+    const corners = [index[i]!, index[i + 1]!, index[i + 2]!], normal = cross(sub(at(corners[1]!), at(corners[0]!)), sub(at(corners[2]!), at(corners[0]!))), size = Math.hypot(...normal);
+    areas.push(size / 2);
+    normals.push(normal.map((v) => v / (size || 1)) as Vec3);
+    corners.forEach((a, k) => {
+      const b = corners[(k + 1) % 3]!, edge = [key(a), key(b)].sort().join("|"), other = seen.get(edge);
+      if (other === undefined) { seen.set(edge, i / 3); return; }
+      if (Math.hypot(...sub(at(a), at(b))) < 0.01) return;
+      const [one, two] = [normals[i / 3]!, normals[other]!];
+      bends.push((Math.acos(Math.max(-1, Math.min(1, one[0] * two[0] + one[1] * two[1] + one[2] * two[2]))) * 180) / Math.PI);
+    });
   }
-  /** How far a point is from the trunk's bark, and the bark's direction there. */
-  const bark = (p: Vec3) => {
-    let best = { distance: Infinity, normal: [0, 1, 0] as Vec3 };
-    for (const triangle of trunk) { const distance = Math.hypot(...sub(p, nearestOn(triangle, p))); if (distance < best.distance) best = { distance, normal: unit(cross(sub(triangle[1], triangle[0]), sub(triangle[2], triangle[0]))) }; }
-    return best;
-  };
-  return { points, triangles: index.length / 3, bark };
+  const slices = new Map<number, Vec3[]>();
+  for (let i = 0; i < position!.getCount(); i += 1) if (level!.getScalar(i) === 0) { const slice = Math.floor(at(i)[1] / 0.75); slices.set(slice, [...(slices.get(slice) ?? []), at(i)]); }
+  const trunk = [...slices.keys()].sort((a, b) => a - b).map((slice) => {
+    const points = slices.get(slice)!, [x, z] = [0, 2].map((axis) => mean(points.map((p) => p[axis]!)));
+    return mean(points.map((p) => Math.hypot(p[0] - x!, p[2] - z!)));
+  });
+  return { areas, sharp: bends.filter((bend) => bend > 60).length, trunk };
 }
-const degrees = (a: Vec3, b: Vec3) => (Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(b))))) * 180) / Math.PI;
 
-test("a collar lays a branch on its parent's bark and takes its light, for a tenth more triangles", { skip, timeout: TIMEOUT }, warm(async () => {
-  // Branches alone, so that every parent is the trunk.
-  const settings = { Seed: 12, Levels: 1, Forks: 0, Breaks: 0 }, [plain, collared] = [await wooden({ ...settings, Collar: 0 }), await wooden(settings)];
-  const branches = skeleton(await wood("Tree", { ...settings, Collar: 0 }), STEP, LEAST).parts - 1;
+test("joined limbs are one closed surface that the smoothing rounds, as thick as plain tubes and for as many triangles", { skip, timeout: TIMEOUT }, warm(async () => {
+  // Branches alone, so that every parent is the trunk. At a thousandth of the smoothing the limbs are stitched and little else.
+  const settings = { Seed: 12, Levels: 1, Forks: 0, Breaks: 0 }, kinds = { plain: { Joints: 0 }, stitched: { Joints: 0.001 }, joined: {} };
+  const made = Object.fromEntries(await Promise.all(Object.entries(kinds).map(async ([name, values]) => {
+    const tree = await wood("Tree", { ...settings, ...values });
+    return [name, { ...await surface({ ...settings, ...values }), limbs: skeleton(tree, STEP, LEAST) }] as const;
+  }))) as Record<keyof typeof kinds, Awaited<ReturnType<typeof surface>> & { limbs: Skeleton }>;
+  const branches = made.plain.limbs.parts - 1;
   assert.ok(branches > 8, `${branches} branches`);
-  const onBark = (tree: typeof plain) => tree.points.filter((point) => point.level === 1).map((point) => ({ ...point, ...tree.bark(point.at) })).filter(({ distance }) => distance < 5e-4);
-  const seam = onBark(collared);
-  // Without a collar a branch is a tube through the bark: none of its points lies on it. With one, a ring does.
-  assert.equal(onBark(plain).length, 0);
-  assert.ok(seam.length >= branches * 6, `${seam.length} points of ${branches} branches lie on the bark`);
-  // There the light falls as on the trunk. The faces alone would turn it by tens of degrees, which is the seam one sees.
-  const turned = (given: (point: (typeof seam)[number]) => Vec3) => mean(seam.map((point) => degrees(given(point), point.normal)));
-  assert.ok(turned((point) => collared.points.find((other) => other.at === point.at)!.normal) < 12, `the seam's normals are ${turned((point) => collared.points.find((other) => other.at === point.at)!.normal)} degrees off the bark's`);
-  assert.ok(turned((point) => point.flat) > 25, `the faces' own are ${turned((point) => point.flat)} degrees off`);
-  // The trunk is untouched, and so are the branches beyond their collars.
-  const places = (tree: typeof plain, level: number) => new Set(tree.points.filter((point) => point.level === level).map((point) => point.at.map((v) => v.toFixed(5)).join()));
-  assert.deepEqual(places(collared, 0), places(plain, 0));
-  const kept = [...places(plain, 1)].filter((place) => places(collared, 1).has(place)).length / places(plain, 1).size;
-  assert.ok(kept > 0.85, `${kept} of the plain branches' points are where they were`);
-  assert.ok(collared.triangles > plain.triangles && collared.triangles < plain.triangles * 1.3, `${collared.triangles} triangles against ${plain.triangles}`);
-  // On a whole tree, twigs included, it is about a tenth, since thin limbs get none.
-  const [whole, bare] = [await wooden({ Seed: 12 }), await wooden({ Seed: 12, Collar: 0 })];
-  assert.ok(whole.triangles > bare.triangles * 1.03 && whole.triangles < bare.triangles * 1.2, `${whole.triangles} triangles against ${bare.triangles}`);
+  // Plain tubes are a part each. Stitched, the trunk and all its branches are one, with no edge open and no face
+  // folded to nothing, which is what a first ring laid beside its hole would leave.
+  for (const kind of ["stitched", "joined"] as const) {
+    assert.deepEqual([made[kind].limbs.parts, made[kind].limbs.openEdges, made[kind].limbs.floating], [1, 0, 0], kind);
+    assert.equal(made[kind].areas.filter((area) => area < 1e-9).length, made.plain.areas.filter((area) => area < 1e-9).length, `${kind}: faces without area`);
+  }
+  // Stitching alone leaves creases round every hole. The passes take a good part of them out.
+  const creases = (kind: keyof typeof kinds) => made[kind].sharp - made.plain.sharp;
+  assert.ok(creases("stitched") > branches * 2, `stitching adds ${creases("stitched")} sharp edges for ${branches} branches`);
+  assert.ok(creases("joined") < creases("stitched") * 0.75, `joined has ${creases("joined")} sharp edges more than plain tubes, stitched ${creases("stitched")}`);
+  // Smoothing draws every ring in, and the rings start wider by as much: the trunk ends as thick as a plain one.
+  made.plain.trunk.forEach((radius, slice) => assert.ok(Math.abs(made.joined.trunk[slice]! / radius - 1) < 0.04, `the trunk is ${made.joined.trunk[slice]} thick at ${slice * 0.75} m, plain ${radius}`));
+  const [triangles, plain] = [made.joined.areas.length, made.plain.areas.length];
+  assert.ok(triangles > plain * 0.9 && triangles < plain * 1.1, `${triangles} triangles against ${plain}`);
+  // A whole tree, twigs and forks and a third level included, is closed too, and has far fewer parts than limbs. The
+  // last level, which is never a parent, and the thinnest wood stay tubes.
+  for (const values of [{ Seed: 12 }, { Seed: 4, Levels: 3, "Twig Density": 1, "Twig Length": 0.5 }, { Seed: 9, Sides: 8, Density: 6, "Twig Density": 5 }] as Values[]) {
+    const [whole, tubes] = [skeleton(await wood("Tree", values), STEP, LEAST), skeleton(await wood("Tree", { ...values, Joints: 0 }), STEP, LEAST)];
+    assert.equal(whole.openEdges, 0, JSON.stringify(values));
+    assert.ok(whole.parts < tubes.parts * 0.75, `${JSON.stringify(values)}: ${whole.parts} parts against ${tubes.parts} tubes`);
+  }
 }));
+
 
 test("the same seed gives the same bytes, another seed another tree", { skip, timeout: TIMEOUT }, warm(async () => {
   const first = await run("Tree", { Seed: 7 }), again = await run("Tree", { Seed: 7 }, true), other = await run("Tree", { Seed: 8 });
@@ -238,7 +271,8 @@ test("the same seed gives the same bytes, another seed another tree", { skip, ti
 }));
 
 test("every setting does what it names", { skip, timeout: TIMEOUT }, warm(async () => {
-  const base = { Seed: 11, Forks: 0, Breaks: 0 };
+  // Counted on plain tubes, which the skeleton reads limb by limb.
+  const base = { Seed: 11, Forks: 0, Breaks: 0, Joints: 0 };
   const made = async (values: Values = {}) => { const tree = await wood("Tree", { ...base, ...values }), limbs = skeleton(tree, STEP, LEAST); return { ...measureTree(tree, limbs), limbs: limbs.limbs, faces: tree.faces.length }; };
   const plain = await made(), first = (tree: Awaited<ReturnType<typeof made>>, name: string) => mean((tree as unknown as Measured)[name]!);
   // Every 0.5 m of trunk from 2.32 m up to the last ring at 7.85 m, and every 0.625 m of branch from 0.48 m up to its end at 2.7 m.
@@ -262,7 +296,8 @@ test("the points for leaves survive the interchange and take instances", { skip,
   const { Mesh, Foliage } = await run("Tree", { Seed: 12 }), cloud = parseGeometrySidecar(JSON.parse(await readFile(Foliage!.sidecar.path, "utf8"))).pointCloud!;
   const attribute = (name: string) => cloud.attributes.find((made) => made.name === name)!.data as number[], [out, along, radius] = ["surface_normal", "direction", "radius"].map(attribute) as [number[], number[], number[]];
   assert.ok(cloud.count > 300 && cloud.count === Foliage!.summary.pointCloud!.count, `${cloud.count} points`);
-  const limbs = skeleton(await readTree(Mesh!.glb.path), STEP, LEAST).limbs.filter(({ level }) => level > 1);
+  // The twigs are read from plain tubes, limb by limb. Joined or not, they are in the same places within a millimetre.
+  const limbs = skeleton(await readTree((await run("Tree", { Seed: 12, Joints: 0 })).Mesh!.glb.path), STEP, LEAST).limbs.filter(({ level }) => level > 1);
   for (let i = 0; i < cloud.count; i += 1) {
     const [n, d] = [out, along].map((v) => v.slice(3 * i, 3 * i + 3)) as [number[], number[]];
     assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-4 && Math.abs(Math.hypot(...d) - 1) < 1e-4 && radius[i]! > 0);
