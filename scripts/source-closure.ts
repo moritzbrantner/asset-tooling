@@ -39,9 +39,10 @@ export type SourceClosureTrace = {
 /**
  * The entries, their transitive local imports (relative, through the package's own name, or through a relative
  * `new URL`), and every repo path literal they name (Blender recipes, catalog manifests, descriptors). Blender
- * recipes are followed in turn, so the helpers they load at runtime count too.
+ * recipes are followed in turn, so the helpers they load at runtime count too. The modules in `unused`, which the
+ * entries can import but never do, are left out with whatever only they reach.
  */
-export function sourceClosure(entries: string[], root: string, external?: Set<string>, trace?: SourceClosureTrace): string[] {
+export function sourceClosure(entries: string[], root: string, external?: Set<string>, trace?: SourceClosureTrace, unused?: ReadonlySet<string>): string[] {
   const transpiler = new Bun.Transpiler({ loader: "ts" });
   const self = selfExports(root);
   const sources = new Set<string>();
@@ -131,6 +132,7 @@ export function sourceClosure(entries: string[], root: string, external?: Set<st
         if (exported) target = path.posix.normalize(exported);
       }
       const resolved = target && resolveLocal(root, target);
+      if (resolved && unused?.has(resolved)) continue;
       if (resolved) {
         pending.push(resolved);
         recordReference(resolved, file, imports.has(specifier) ? "local-import" : "relative-url");

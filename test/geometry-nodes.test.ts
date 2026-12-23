@@ -443,3 +443,15 @@ test("world sources declare typed mesh outputs and reject unsafe or irrelevant c
     assert.throws(() => normalizeGeometryNodeValues(group, { ...request, values: { File: "local.blend" } }));
   }
 });
+
+test("a run loads the Infinigen sources only for an Infinigen object generator (#1275)", async () => {
+  const { worldSourceNames, worldSources } = await import("../src/world-sources.ts");
+  const all = await worldSources();
+  assert.deepEqual(all.groups.map(({ name }) => name), [...worldSourceNames]);
+  assert.deepEqual((await worldSources("Infinigen Table")).groups, all.groups);
+  for (const name of ["MTree", "Infinigen Boulder", "Simplify Mesh"]) {
+    const { groups, runtime } = await worldSources(name);
+    assert.equal(runtime, undefined);
+    assert.deepEqual(groups, all.groups.slice(6), "the other groups are the same, digests included");
+  }
+});

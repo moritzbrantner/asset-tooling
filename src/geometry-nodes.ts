@@ -11,7 +11,7 @@
 // warm Blender when the caller wraps its steps in `withWarmGeometryNodes` (or its process installed one). The request's
 // own identity (library digest, group, values, input geometry digests, Blender version, runner and interchange digests)
 // is the cache key the receipt names.
-import { worldInputs, worldSources } from "./world-sources.js";
+import { worldInputs, worldSourceNames, worldSources } from "./world-sources.js";
 import { CHECK_LEVELS, levelsCheck, meshOperations, meshOperationScans } from "./mesh-operations.js";
 import os from "node:os";
 import path from "node:path";
@@ -909,12 +909,14 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
     ...(parsed.blenderVersion === undefined ? {} : { blenderVersion: parsed.blenderVersion }),
   });
   const native = listing.groups.find((candidate) => candidate.name === parsed.group);
-  const [external, operations] = native ? [] : await Promise.all([worldSources(), meshOperations()]);
+  const [external, operations] = native ? [] : await Promise.all([worldSources(parsed.group), meshOperations()]);
   const world = external?.groups.find((candidate) => candidate.name === parsed.group);
   const operation = operations?.groups.find((candidate) => candidate.name === parsed.group);
   const optional = operations?.operations.find((candidate) => candidate.group === operation)?.optional ?? [];
   const group = native ?? world ?? operation;
-  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${[...listing.groups, ...external?.groups ?? [], ...operations?.groups ?? []].filter((g) => g.role === "group").map((g) => `'${g.name}'`).join(", ")}`);
+  if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${[
+    ...listing.groups.filter((g) => g.role === "group").map((g) => g.name), ...worldSourceNames, ...operations?.groups.map((g) => g.name) ?? [],
+  ].map((name) => `'${name}'`).join(", ")}`);
   const { values, geometry: geometrySockets } = normalizeGeometryNodeValues(group, parsed);
 
   const sources = await geometryNodesSources();

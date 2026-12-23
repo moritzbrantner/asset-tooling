@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { geometryNodeFamilies } from "../src/geometry-nodes.ts";
 import { limestoneOutcropSteps } from "../src/limestone-outcrops.ts";
+import { worldSources } from "../src/world-sources.ts";
 import { sourceClosure } from "../scripts/source-closure.ts";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
@@ -130,8 +131,21 @@ describe("publish-release", () => {
       const groups = readFileSync(path.join(import.meta.dir, "..", library, `${name}.py`), "utf8");
       return steps.some((group) => groups.includes(`"${group}"`));
     });
+    // An Infinigen object generator among the steps would load its sources and need the family "infinigen".
+    for (const step of steps) if ((await worldSources(step)).runtime) families.push("infinigen");
     expect(families).toEqual([...RELEASE_NODE_FAMILIES["limestone-rocks"]!]);
-  });
+  }, 30_000);
+
+  test("the Infinigen pins rebuild no kit, since none runs an Infinigen generator (#1275)", () => {
+    const names = (file: string) => plan([file]).map((entry) => entry.release);
+    for (const file of ["adapters/blender/infinigen-requirements.txt", "adapters/blender/infinigen_mesh.py", "src/infinigen-mesh.ts"]) expect(names(file)).toEqual([]);
+    // What the kits do use still rebuilds them: the world source recipe and the Modular Tree pin.
+    for (const file of ["adapters/blender/world_sources.py", "adapters/blender/world-sources.json", "src/pinned-world-source.ts"]) {
+      expect(names(file)).toEqual(["greyhaven-trees", "limestone-rocks", "village-garden"]);
+    }
+    // Whoever runs any group by name still counts them.
+    expect(sourceClosure(["scripts/geometry-nodes.ts"], path.resolve(import.meta.dir, ".."))).toContain("adapters/blender/infinigen-requirements.txt");
+  }, 30_000);
 
   test("plans only the releases a change touches", () => {
     expect(plan(["adapters/blender/outpost.py"]).map((entry) => entry.release)).toEqual(["greyhaven-marshal-house", "outpost-kit", "sandstone-kit", "settlement-props"]);

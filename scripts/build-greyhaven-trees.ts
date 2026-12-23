@@ -26,7 +26,7 @@ import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { generationCacheStatistics } from "../src/core.js";
 import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
-import { pinnedWorldSource } from "../src/world-sources.js";
+import { pinnedWorldSource } from "../src/pinned-world-source.js";
 import { treeTrunkFit } from "./tree-trunk-fit.ts";
 import { sha256Bytes, sha256Text } from "../src/hash.js";
 import {

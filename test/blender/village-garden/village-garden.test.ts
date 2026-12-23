@@ -11,7 +11,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { pinnedWorldSource } from "../../../src/world-sources.js";
+import { pinnedWorldSource } from "../../../src/pinned-world-source.js";
 import { HIGH_TO_LOW_TEXEL } from "../../../src/high-to-low.js";
 import {
   GARDEN_BOUNDARIES, GARDEN_DESCRIPTOR_ATTACHMENT, GARDEN_MATERIALS, GARDEN_RELEASE, GARDEN_TRIANGLE_BUDGET, GARDEN_YARD, buildVillageGarden,
