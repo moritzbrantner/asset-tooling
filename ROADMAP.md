@@ -2,17 +2,106 @@
 
 `asset-tooling` is a reproducible asset build system. It owns asset-operation contracts, provenance, validation, hashing, caching, and adapters around authoritative generators/processors. It does not own workflow authoring/execution infrastructure or reimplement domain algorithms merely to centralize them.
 
-The long-term pipeline is:
+The pipeline is:
 
 ```text
 inputs -> generation -> transformation -> analysis -> composition -> optimization -> export
 ```
 
-Larger pipelines should be expressed through the shared workflow stack rather than through a second asset-specific DAG implementation.
+Larger pipelines are expressed through the shared workflow stack rather than through a second asset-specific DAG implementation. For generative media, ComfyUI is the external reference behind asset operations, not a runtime to copy ([Decision 5.1.1](docs/decisions/atlas.md), [architecture boundary](docs/comfyui-first.md)).
 
-## ComfyUI-first generation and selective internal convergence
+This page follows the owner-approved landscape plan, [#1290](https://github.com/moritzbrantner/asset-tooling/issues/1290) (2026-12-23), as far as it applies to this repository. The plan also covers procgen-studio, worldgen, render-engine, game-audio and the games; #1290 lists their items. The linked issues hold scope and progress. A ticked box was done when this page was last edited, on 2026-12-23.
 
-[Decision Atlas 5.1.1](docs/decisions/atlas.md) makes ComfyUI the initial external golden reference for supported generative-media workflows. `asset-tooling` remains the project-facing operation/provenance/approval/export wrapper; it may later add *explicitly selectable*, consumer-proven internal implementations one capability at a time. Do not copy ComfyUI's execution graph, queue or model loading. Keep existing non-ComfyUI asset processors working. See [the architecture boundary](docs/comfyui-first.md), [first real provider acceptance #212](https://github.com/moritzbrantner/asset-tooling/issues/212), and [Warden icon acceptance #211](https://github.com/moritzbrantner/asset-tooling/issues/211).
+## Rules for the plan
+
+- Zoo is the breadth target: a second art style, animal animation, fences and buildings, icons and sound. mmorpg is the depth target. No new game repositories until both look finished.
+- Adapt CC0 sources before authoring, and start from recorded motion before hand-keyed poses.
+- One generator per job. A replacement deletes what it replaces once parity is shown.
+- Free and CC0 sources only, no raw Mixamo files, one rolling release name per asset. Check every consumer before republishing a rolling release.
+
+## Phase 1: consolidate
+
+- **L1.1 One humanoid base.** The MPFB anatomical body with recorded motion becomes the single base (taken on the recommendation; the owner may override).
+  - [ ] [#1297](https://github.com/moritzbrantner/asset-tooling/issues/1297): bring the six villagers inside a game budget for materials and textures.
+  - [ ] [#259](https://github.com/moritzbrantner/asset-tooling/issues/259): compare a villager with the generic body at the gameplay camera. The generic bodies are retired only after the owner has seen it.
+- **L1.2 Cache invalidation.**
+  - [x] [#1280](https://github.com/moritzbrantner/asset-tooling/issues/1280): a new mesh operation leaves the other operations' cache alone.
+  - [x] [#1275](https://github.com/moritzbrantner/asset-tooling/issues/1275): an Infinigen pin update rebuilds no kit that never runs Infinigen.
+- **L1.3 One tree path and one rock path.**
+  - [ ] [#1304](https://github.com/moritzbrantner/asset-tooling/issues/1304): keep MTree and the Tree node, delete TreeGen and the older tree recipes.
+  - [ ] [#1305](https://github.com/moritzbrantner/asset-tooling/issues/1305): build greyhaven-nature's rocks with the Geometry Nodes rock steps, delete `nature_rock.py`.
+- **L1.4 This roadmap.**
+  - [x] [#1306](https://github.com/moritzbrantner/asset-tooling/issues/1306): rewrite this page and re-scope the 2026-09-30 epics.
+- **L1.6 Consumer register.**
+  - [ ] [#1303](https://github.com/moritzbrantner/asset-tooling/issues/1303): add shooter, crusader and worldgen to `consumers.json`, and list the rolling releases no active game uses.
+
+## Phase 2: close the content gaps
+
+- **L2.1 Replace provisional creatures and held items**, worst and most seen first. The campaign is [#966](https://github.com/moritzbrantner/asset-tooling/issues/966); the inventory is [`docs/provisional-models.md`](docs/provisional-models.md).
+  - [ ] [#1324](https://github.com/moritzbrantner/asset-tooling/issues/1324): the modelling rule the creature issues follow (skeleton first, simple mesh, detail in textures).
+  - [ ] [#961](https://github.com/moritzbrantner/asset-tooling/issues/961): bear and boar, again, after the owner rejected the first redesign.
+  - [ ] [#968](https://github.com/moritzbrantner/asset-tooling/issues/968): marsh lurker, spider and river crayfish.
+  - [ ] [#1298](https://github.com/moritzbrantner/asset-tooling/issues/1298): badger, lynx and highland ram.
+  - [ ] [#1299](https://github.com/moritzbrantner/asset-tooling/issues/1299): bog toad, cave bat and marsh adder.
+  - [ ] [#970](https://github.com/moritzbrantner/asset-tooling/issues/970): the settlement fence, then the starter inn's shell and furniture.
+  - [ ] [#1300](https://github.com/moritzbrantner/asset-tooling/issues/1300): the residents' eleven hand tools.
+- **L2.2 Audio lane.** CC0 sound bundles under the kit standard, with licence records.
+  - [x] [#1229](https://github.com/moritzbrantner/asset-tooling/issues/1229): `zoo-sounds` and the shared [sound-bundle builder](docs/sound-bundles.md).
+  - [ ] [#1291](https://github.com/moritzbrantner/asset-tooling/issues/1291): `shooter-sounds`.
+  - [ ] [#1292](https://github.com/moritzbrantner/asset-tooling/issues/1292): `zoo-ambience`, looping ambience beds and music.
+- **L2.3 Icon and HUD lane.** The icon style is an owner choice, so candidates come before a full set.
+  - [x] [#1293](https://github.com/moritzbrantner/asset-tooling/issues/1293): the SVG [icon-kit builder](docs/icon-kits.md).
+  - [ ] [#1294](https://github.com/moritzbrantner/asset-tooling/issues/1294): three ability-icon styles for the owner to choose from.
+  - [ ] [#1295](https://github.com/moritzbrantner/asset-tooling/issues/1295): `ability-icons`, the full mmorpg set in the chosen style.
+  - [ ] [#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296): `zoo-hud`, one HUD skin and its tool icons, candidates first.
+- **Pieces for L2.4**, where Zoo adopts the kits.
+  - [x] [#1301](https://github.com/moritzbrantner/asset-tooling/issues/1301): fence corner, tee and cross pieces.
+  - [ ] [#1302](https://github.com/moritzbrantner/asset-tooling/issues/1302): visitor plaza pieces.
+
+## Phase 3: shared character runtime
+
+The runtime itself (skins, animation, decals, indirect light) belongs to render-engine.
+
+- **L3.2 Skinned levels of detail and crowd figures.**
+  - [ ] [#1307](https://github.com/moritzbrantner/asset-tooling/issues/1307): levels for the villagers that keep the skin and the face morph targets, with a crowd level.
+  - The wider epics are [#960](https://github.com/moritzbrantner/asset-tooling/issues/960) (levels for every kit) and [#1029](https://github.com/moritzbrantner/asset-tooling/issues/1029) (detailed sources, budget meshes, baked normal maps).
+
+## Phase 4: procgen as the front door
+
+- **L4.1 One definition per kit.**
+  - [ ] [#1308](https://github.com/moritzbrantner/asset-tooling/issues/1308): `limestone-rocks` builds from the saved Studio graph, and a graph run publishes as its rolling release.
+- **L4.3 Material graph.**
+  - [ ] [#1309](https://github.com/moritzbrantner/asset-tooling/issues/1309): material sockets and a first shader-node family baked through the Bake Maps step.
+
+## Not getting worker time
+
+- **Image-to-3D adapters.** TRELLIS.2 does not fit the 8 GB card, and Stable Fast 3D waits for a Hugging Face token. The owner question on #1290 is open: supply the token, or drop the three adapters and the weekend queues. Until then [#122](https://github.com/moritzbrantner/asset-tooling/issues/122) (the comparison) and [#181](https://github.com/moritzbrantner/asset-tooling/issues/181) (a cloud provider, deferred by the owner on 2026-11-17) stay parked.
+- **Generated worlds.** video-to-3d narrows to one exit, its [three-clip acceptance](https://github.com/moritzbrantner/video-to-3d/issues/77) on COLMAP plus learned depth. The Marble adapter ([#184](https://github.com/moritzbrantner/asset-tooling/issues/184)) and world-bundle normalization ([#185](https://github.com/moritzbrantner/asset-tooling/issues/185)) serve its later milestones and wait with them.
+- **Flat Stories exports** ([#137](https://github.com/moritzbrantner/asset-tooling/issues/137)). flat-stories is parked until the icon lane shows whether it needs a vector editor.
+- **arpg** is paused, so nothing here waits for its adoption.
+
+## Epics from 2026-09-30 that stay open
+
+The humanoid, environment and procedural epics of late September are mostly delivered. #1290 replaces their two roadmaps, [#107](https://github.com/moritzbrantner/asset-tooling/issues/107) and [#130](https://github.com/moritzbrantner/asset-tooling/issues/130). These children keep the scope listed here; the parked ones are above.
+
+| Epic | What is left |
+| --- | --- |
+| [#105](https://github.com/moritzbrantner/asset-tooling/issues/105) humanoid bundle | A collision-proxy asset for the humanoid, on the L1.1 base |
+| [#120](https://github.com/moritzbrantner/asset-tooling/issues/120) finishing recipe | The owner's look at the before/after of the barrel and the door |
+| [#126](https://github.com/moritzbrantner/asset-tooling/issues/126) reuse and crowd costs | The medieval and arpg measurements, then the cross-consumer summary |
+| [#129](https://github.com/moritzbrantner/asset-tooling/issues/129) production readiness | One independent content addition carried into a game, and the evidence page |
+| [#131](https://github.com/moritzbrantner/asset-tooling/issues/131) surface materials | Shallow and deep water for Zoo, and the game-camera acceptance |
+| [#133](https://github.com/moritzbrantner/asset-tooling/issues/133) vegetation | Raid Defense's game-camera capture of the `raid-forest` stages |
+| [#136](https://github.com/moritzbrantner/asset-tooling/issues/136) effect artwork | Adoption in ui and Raid Defense, and one source-versus-baked comparison |
+| [#140](https://github.com/moritzbrantner/asset-tooling/issues/140) guides | A trunk that follows a guide, guide editing for materials and decals, game-camera acceptance |
+| [#141](https://github.com/moritzbrantner/asset-tooling/issues/141) state families | A seasonal tree family on the current tree path, and acceptance in My Farm |
+| [#142](https://github.com/moritzbrantner/asset-tooling/issues/142) derived icons and sprites | One derived image used in a product, a directional prop or tree, cancellation, face variants in portraits |
+| [#144](https://github.com/moritzbrantner/asset-tooling/issues/144) feedback kits | Sound in ui and Raid Defense or a puzzle game, and the owner's listening review |
+| [#145](https://github.com/moritzbrantner/asset-tooling/issues/145) ambient motion | A vegetation patch in a game, a per-plant phase in render-engine, a water or smoke example, Flat Stories loops |
+
+## Other open epics
+
+These are not #1290 items: procedural nature ([#1013](https://github.com/moritzbrantner/asset-tooling/issues/1013), with its workbench [#1014](https://github.com/moritzbrantner/asset-tooling/issues/1014)), the authoring foundations of parameter manifests, registered transformations and a warm recipe server ([#1041](https://github.com/moritzbrantner/asset-tooling/issues/1041)), and the durable asset store with an offsite mirror ([#613](https://github.com/moritzbrantner/asset-tooling/issues/613)).
 
 ## Completed foundation
 
@@ -41,6 +130,13 @@ Procedural and local model generation share one provenance architecture rather t
 
 Exact reproducibility is established by replayed output bytes, never inferred from a seed, backend kind, or model family.
 
+### Operations and workflows
+
+- [x] One runtime-neutral [operation contract](docs/operations.md) for generation, processing, analysis, composition and export, with content-addressed intermediate results.
+- [x] workflow-editor node templates and a workflow-runner executor derived from the same operation registrations.
+- [x] The deterministic image toolkit: geometry, colour, filters, masks, channels, dithering, analysis and codecs.
+- [x] One ComfyUI generation through the provider boundary ([#212](https://github.com/moritzbrantner/asset-tooling/issues/212)) and the approved Warden icon set ([#211](https://github.com/moritzbrantner/asset-tooling/issues/211)).
+
 ### Stabilization and consumer proof
 
 - [x] Published schemas are immutable; new semantics require new schema versions.
@@ -50,167 +146,7 @@ Exact reproducibility is established by replayed output bytes, never inferred fr
 - [x] Zoo and Medieval consumers exercise the public CLI/spec contract.
 - [x] `stability:check` and the accepted-consumer manifest make release readiness mechanical.
 
-## Capability roadmap
-
-### Milestone A — Unified asset operation system — COMPLETE
-
-Make every generation, processing, analysis, composition, and export capability describable through one small runtime-neutral operation contract while preserving existing published generation/processing contracts.
-
-First slices:
-
-- [x] Runtime `AssetRef` v1 value with content identity, media/type identity, byte length, and deterministic metadata.
-- [x] Runtime `AssetOperationDescriptor` v1 with typed input/output ports and parameter description.
-- [x] Operation registry with deterministic lookup/list behavior and duplicate rejection.
-- [x] Uniform operation input/result validation.
-- [x] Canonical operation build/cache key derived from operation identity, implementation identity, parameters, and validated input asset references.
-- [x] Content-addressed intermediate artifact resolution for operation outputs, with idempotent writes and fail-closed content verification.
-- [x] Wrap the existing generation backends behind operation adapters without changing their authoritative spec/receipt semantics.
-  - [x] Prove the boundary with `builtin.procedural.svg-scatter@1`: explicit seed in operation build identity, authoritative backend reuse, content-addressed output, and byte/observation parity with the legacy generation path.
-  - [x] Wrap `model.stable-diffusion.diffusers@1` as `image.stable-diffusion.generate@1` with the exact pipeline bundle as a content-addressed input and execution-environment identity in the build key.
-  - [x] Wrap `model.triposr@1` as `mesh.triposr.generate@1` with prepared image and complete TripoSR/source/DINO bundle inputs, preserving raw OBJ/GLB generation semantics.
-  - [x] Add `model.stable-fast-3d@1` / `mesh.stable-fast-3d.generate@1` as the preferred local textured image-to-3D path with prepared RGBA input, separately pinned source/model/DINO bundles, forced offline execution, and raw GLB output; retain TripoSR as the lower-resource fallback.
-  - [x] Expose TRELLIS.2, Stable Fast 3D, and TripoSR through the provider-neutral `mesh.image-to-3d.generate@1` operation with ordered, identified views, provider/model/revision provenance, honest reproducibility labels, GLB validation, and the verified generation cache.
-- [x] Wrap existing processing operations behind the same operation boundary without moving their algorithms into this repository.
-  - [x] Prove `mesh.simplify@1` against the exact accepted `three-d-lod` revision from `moritzbrantner/3d-lab`, using a verified object-store input, the shared process-adapter protocol, receipt-compatible observations, and a content-addressed mesh output.
-  - [x] Wrap `mesh.lod_chain@1` against the pinned source-based `three-d-lod-chain` processor with deterministic exact-decimal per-level budget materialization, exact source/bundle validation, and content-addressed index evidence.
-  - [x] Wrap `animation.resample@1` and `animation.reduce@1` against the exact merged `three-d-animation` processor revision, preserving local-space interpolation/reduction authority in `3d-lab` while validating content-addressed inputs, output structure, endpoint evidence, and requested error caps here.
-- [x] Prove the generic operation contract with at least one current generator and one current external processor before publishing immutable operation schemas.
-- [x] Exercise the descriptor/executor bridge through exact accepted `workflow-editor` and `workflow-runner` revisions before freezing the new operation schemas.
-  - [x] Derive editor node templates and structural `AssetRef` port types from the operation descriptor rather than maintaining a second node catalog.
-  - [x] Dispatch compiled nodes through one generic `asset.operation` runner executor keyed by the same operation identity.
-  - [x] Keep observations and execution evidence outside editable workflow documents and graph outputs.
-  - [x] Preserve asset value cardinality as array-valued workflow ports rather than confusing it with workflow connection cardinality.
-
-Acceptance boundary: existing root imports, CLI behavior, published schemas, generation receipts, processing receipts, and exact-replay rules remain compatible. `stability/processors.json` pins accepted external processor evidence separately from consumer evidence, and `stability/workflow-stack.json` pins the workflow contract consumers used to prove the bridge.
-
-### Milestone B — Workflow integration — COMPLETE
-
-Use the shared workflow system instead of implementing an asset-specific DAG.
-
-- [x] Derive workflow-editor node templates from asset operation descriptors.
-- [x] Derive a workflow-runner executor from the same operation registrations.
-- [x] Compile asset operation nodes through the execution-neutral workflow contract.
-- [x] Keep workflow execution state and operation evidence outside editable asset/workflow documents.
-- [x] Add a small deterministic multi-node reference workflow covering generate -> transform -> compose -> export: two procedural audio sources feed a gain transform and typed `json.array`, then `audio.mix`, with a typed terminal export of the final content-addressed Audio `AssetRef`; repeated execution must produce the same final SHA-256.
-
-### Milestone C — Classic deterministic image toolkit — COMPLETE
-
-Build the high-value deterministic processing vocabulary before aggressively widening model-backed features.
-
-- [x] Resize/resample, crop/pad, rotate/flip, and explicit sRGB ↔ linear-sRGB conversion over canonical straight-alpha RGBA8 image domains.
-- [x] Exposure, contrast, levels, grayscale, threshold, alpha-correct blur, sharpen, and bounded generic integer convolution.
-- [x] Sobel edge detection, luma/alpha morphology, alpha-mask application, palette mapping, uniform quantization, and ordered Bayer dithering.
-- [x] Channel extraction/combination plus non-mutating image metadata and exact 256-bin channel/luma histogram analysis.
-- [x] Deterministic standard image codec/quality fixtures and reusable perturbation recipes where exact implementation identity is part of evidence.
-
-Each operation remains independently callable, cacheable, inspectable, and composable. Output-producing operations emit content-addressed image assets; analysis operations emit deterministic observations without inventing synthetic assets.
-
-### Milestone D — Procedural generation — IN PROGRESS
-
-Expand deterministic/seeded generation through authoritative procedural implementations.
-
-- [x] Seeded coordinate-hashed 2D white noise plus exact integer horizontal, vertical, and diagonal RGBA8 gradients.
-- [x] Exact two-color checker/stripe patterns plus seeded jittered-cell Voronoi cell-color and nearest-feature-distance fields.
-- [x] Integer circle/rounded-rectangle signed-distance fields plus canonical SVG circle/rounded-rectangle vector shapes.
-- [x] Seeded periodic value-noise textures and grayscale height maps plus deterministic wrapped/clamped normal-map derivation.
-- [x] Deterministic centered OBJ box/plane primitives and RGBA8 heightfield-to-mesh generation with explicit integer/half-unit geometry.
-- [x] Additional 3D primitives, terrain shaping, extrusion, revolution, parametric surfaces, and seeded scatter/distribution.
-- [x] Initial deterministic audio synthesis for silence, square, saw, and explicitly seeded noise.
-- [ ] Broader procedural audio primitives such as additional oscillators and envelopes where exact sample semantics are useful.
-
-Seeds remain explicit operation inputs for seeded generators; replayed output bytes remain the reproducibility proof.
-
-### Milestone E — Asset composition
-
-Keep asset composition in `asset-tooling` and process composition in workflow-editor.
-
-- [ ] Image layers, masks, blend modes, and transforms beyond the current narrow image operations.
-- [x] Channel/material packing foundation through deterministic ORM packing and content-addressed PBR material bundles.
-- [ ] Sprite/atlas assembly.
-- [ ] Mesh and scene assembly where the operation produces a new asset.
-- [ ] Reusable multi-step recipes as composed/nested workflows rather than giant special-case asset operations.
-
-### Milestone F — AI asset operations
-
-Treat model-backed capabilities as another operation family rather than a separate architecture.
-
-- Text-to-image, image-to-image, inpainting, outpainting, texture generation.
-- Segmentation, background removal, detection, depth/normal estimation, captioning, embeddings, and classification.
-- Super-resolution, denoising, deblurring, and other enhancement operations.
-- [x] Image-to-3D through explicit local TRELLIS.2, Stable Fast 3D, and TripoSR adapters with every output-affecting source/model/encoder dependency declared and hash-pinned before execution.
-- [x] Reusable unattended local batch recipe for concept image → deterministic RGBA preparation → Stable Fast 3D, driven by a Markdown queue with stage checkpoints, model-byte locking, and restart-safe sequential execution.
-- [ ] Extend the local 3D batch recipe through canonical scene normalization and LOD processing once those production operations are integrated on current main.
-- [ ] Text-to-3D only when an authoritative local implementation with acceptable licensing and reproducibility evidence is available.
-
-Model acquisition remains separate from execution; output-affecting model/config bytes must remain declared and hash-pinned.
-
-### Milestone G — Texture and material pipeline — IN PROGRESS
-
-- [ ] Texture-set generation and validation as a first-class aggregate contract.
-- [x] Deterministic normal-map derivation from explicit height sources.
-- [ ] Roughness/metalness/AO derivation where source semantics justify deterministic derivation rather than fabrication.
-- [x] ORM channel packing with explicit linear channel semantics.
-- [x] Content-addressed PBR material-bundle assembly with exact texture lineage and explicit normal-Y convention.
-- [ ] Resolution/format variants and platform-oriented compression adapters such as KTX2 when the authoritative compressor boundary is clear.
-- [x] Provenance from the current material bundle back to every referenced source asset.
-
-### Milestone H — 3D production asset profile — IN PROGRESS
-
-Grow the current traceable 3D processing contracts into a production profile without moving renderer/runtime semantics into asset-tooling.
-
-- [x] Coordinate system, scale, transforms, material naming, animation naming, and collision-proxy conventions as a complete profile.
-- [x] Mesh simplification and source-based LOD chains through pinned authoritative processors.
-- [x] Animation resampling/reduction with explicit endpoint/error evidence through pinned authoritative processors.
-- [x] Deterministic local-space procedural translation, yaw, and uniform-scale source clips using the shared animation transport contract.
-- [x] Explicit skinned-mesh production-profile evidence through the pinned `three-d-animation` authority.
-- [x] Deterministic joint-local primitive collision fitting from bind-pose positions and skin weights through the pinned `three-d-rigged-assets` authority, with content-addressed outputs and fitting observations.
-- [x] Production humanoid rig evidence for semantic bone hierarchy, Root/Hips separation, rest pose, and standard attachment sockets through the pinned `three-d-animation` authority.
-- [x] Mesh/scene normalization and deterministic GLB 2.0 export normalization through pinned `three-d-scene` / `three-d-export` processor boundaries.
-
-### Milestone I — Asset analysis and validation — IN PROGRESS
-
-Add operations that measure assets without mutating them.
-
-- [x] Image dimensions, channels, color-space/alpha diagnostics, and exact channel/luma histograms.
-- [x] OBJ mesh topology, bounds, triangle counts, material/object/group records, UV/normal coverage, and unused/repeated-index diagnostics.
-- [x] Explicit OBJ policy validation for vertex/triangle budgets, triangle-only policy, required normals, unused vertices, and unsupported records, with structured violations suitable for workflow branching and CI.
-- [ ] Equivalent structured analysis for normalized glTF/GLB and other production mesh/scene formats.
-- [ ] Audio/video metadata and integrity analysis beyond the current canonical audio validation.
-
-### Milestone J — Audio and video operations — IN PROGRESS
-
-The generic operation/workflow boundary is already reused by a substantial canonical audio stack; remaining work is primarily broader generation and video coverage.
-
-- [x] Canonical PCM16 WAV contract and deterministic normalization.
-- [x] Deterministic audio trim, resample, mono/stereo mapping, gain, fade, and offline ordered multi-track mixing.
-- [x] Deterministic procedural audio synthesis for the initial silence/square/saw/seeded-noise vocabulary.
-- [x] Provider-neutral model-backed audio generation operation with explicit model identity and exact-vs-approximate reproducibility classification.
-- [ ] Pin and prove representative real model-backed audio adapters rather than widening the generic contract further.
-- [ ] Video frame/clip transforms and metadata analysis through the same operation/provenance rules.
-- [ ] Continue to keep playback/runtime behavior outside the asset build contract unless output is explicitly baked.
-
-### Milestone K — Asset workbench and catalog — IN PROGRESS
-
-Build domain-shaped discovery/editing surfaces around the same operation/catalog contracts rather than a bespoke second graph engine.
-
-- [x] Deterministic GitHub Pages catalog projection with search/filtering and candidate/pinned/canonical provenance state.
-- [x] Pages provenance details for provider, license/required attribution, exact revision/path/hash/byte length, durable storage path, purpose, and tags.
-- [x] Hash-pinned ordinary image/audio browser previews that remain explicitly non-authoritative evidence.
-- [ ] Rich preview/variant comparison for additional media such as canonical GLB/material assets without making the UI the source of truth.
-- [ ] Workflow-editor palette grouped by generation, procedural, image, filters, AI, composition, texture, mesh, animation, audio/video, analysis, and export.
-- [ ] Node parameter controls, typed ports, previews, and validation diagnostics.
-- [ ] External execution overlay showing node state, provenance, implementation/model identity, content hash, and reproducibility evidence.
-
-### Milestone L — Scaled execution and reusable workflow library
-
-Only after representative local asset workflows work correctly:
-
-- Deterministic parallel stages for independent operations.
-- CPU/GPU resource budgets and executor lifecycle/isolation.
-- Idempotent checkpoint/resume of safe nodes.
-- Batch generation of variants through cached intermediate assets.
-- Reusable workflow library for common texture, material, mesh, sprite, and model-assisted recipes.
-- Distributed execution remains an engine/worker concern rather than an asset-tooling core concern.
+The capability milestones A–L that used to stand here are retired. Lines left unticked there are not pending work; a consumer that needs one opens an issue.
 
 ## Continuous consumer, processor, and workflow-contract proof
 
