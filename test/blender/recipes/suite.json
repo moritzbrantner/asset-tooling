@@ -1,5 +1,5 @@
 {
-  "note": "The geometry node groups, mesh operations and recipes that belong to no kit. The comparisons against outside tools are in test/blender/oracles (#1310). On the hosted runner on 2026-12-23 the files that stayed here took 22 minutes of #1289's 63-minute run.",
+  "note": "The geometry node groups, mesh operations and recipes that belong to no kit. The comparisons against outside tools are in test/blender/oracles (#1310). On the hosted runner on 2026-12-23 the whole suite took 18 min 42 s (#1314); on a slower runner the same day its files took 22 minutes of #1289's 63-minute run, and the limit is set from that.",
   "timeout": 35,
   "lfs": [
     "assets/canonical/quaternius.universal-base-characters-standard.*/**",
