@@ -83,7 +83,8 @@ def place(piece, points, middle, top, hem, columns, rows):
 
 def clear(rig, skirt, body, nodes, margin=.01):
     """The nodes moved so that the finished mesh, as the joints now carry it, leaves the ``body``. Joints are coarser than
-    the simulated sheet, so a knee can come through between two chains. Returns them and the deepest vertex found."""
+    the simulated sheet, so a knee can come through between two chains. Returns them and the share of vertices that
+    lay more than 5 mm inside before."""
     _, columns, rows, _ = spec(rig)
     count = len(skirt.data.vertices)
     around, down = np.empty(count, np.float32), np.empty(count, np.float32)
@@ -92,7 +93,7 @@ def clear(rig, skirt, body, nodes, margin=.01):
     c, r = np.floor(around).astype(int) % columns, np.minimum(np.floor(down).astype(int), rows - 1)
     fc, fr = around % 1, down - r
     corners = [(c, r, (1 - fc) * (1 - fr)), ((c + 1) % columns, r, fc * (1 - fr)), (c, r + 1, (1 - fc) * fr), ((c + 1) % columns, r + 1, fc * fr)]
-    moved, deepest = nodes.copy(), 0
+    moved, inside = nodes.copy(), 0
     hidden = body.hide_get()
     body.hide_set(False)
     push = np.zeros_like(nodes)
@@ -107,7 +108,7 @@ def clear(rig, skirt, body, nodes, margin=.01):
             depth = (at - v.co).dot(normal)
             if depth > -margin and distance < .1:
                 out[v.index] = normal * (depth + margin)
-                deepest = max(deepest, depth)
+                inside += depth > .005
         skirt.evaluated_get(graph).to_mesh_clear()
         sums, weights = np.zeros((columns, rows + 1, 3)), np.zeros((columns, rows + 1))
         size = np.linalg.norm(out, axis=1)
@@ -119,7 +120,7 @@ def clear(rig, skirt, body, nodes, margin=.01):
     push[:, :, 0] = 0
     for _ in range(3):  # Spread over time, so nothing twitches.
         push[1:-1] = np.maximum(np.abs(push[1:-1]), (np.abs(push[:-2]) + np.abs(push[2:])) / 2) * np.sign(push[:-2] + push[1:-1] + push[2:])
-    return moved + push, deepest
+    return moved + push, inside / (count * len(nodes))
 
 
 SLEW = math.radians(17)   # a joint's fastest swing, a frame: with TWIST it bounds how sharply one can turn, whatever the cloth did

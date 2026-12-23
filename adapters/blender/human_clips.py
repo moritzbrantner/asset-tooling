@@ -764,12 +764,16 @@ class Studio:
             if closed:
                 nodes = nedo_cloth.close_seam(nodes)
             skirt = next(o for o in bpy.data.objects if o.type == "MESH" and "skirt_down" in o.data.attributes and not o.name.startswith("sim."))
-            for _ in range(CLEARINGS):
+            best = None
+            for _ in range(CLEARINGS + 1):
                 skirt_motion.bake(self.rig, poses, nodes)
-                nodes, _ = skirt_motion.clear(self.rig, skirt, bpy.data.objects["sim.body"], nodes)
+                moved, inside = skirt_motion.clear(self.rig, skirt, bpy.data.objects["sim.body"], nodes)
+                if best is None or inside < best[0]:  # A push out of one leg can end in the other: not every one helps.
+                    best = inside, nodes
+                nodes = moved
                 if closed:
                     nodes[-1] = nodes[0]
-            self.skirt_jump = skirt_motion.bake(self.rig, poses, nodes)
+            self.skirt_jump = skirt_motion.bake(self.rig, poses, best[1])
         self.mouth_curve = mouth
         faces = [m for m in meshes if m.data.shape_keys]
         chew = spec.get("chew", 0)
