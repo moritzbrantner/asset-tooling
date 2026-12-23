@@ -8,6 +8,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { NodeIO, type Animation, type Document, type Node } from "@gltf-transform/core";
+import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { LIBRARIES, PROFILE, RECIPES, ROOT, readClips, readSources, run, takesOf } from "../../../scripts/anatomical-humans.ts";
 
 const blender = process.env.ASSET_TOOLING_BLENDER;
@@ -137,8 +138,10 @@ test("a built person drinks: read from the exported files, the tankard's rim is 
     await run("bun", [path.join(ROOT, "scripts/build-anatomical-humans.ts"), "--out", out, "--person", "man,woman", "--clips", "Drink", "--cloth", "none"]);
     for (const id of ["human.man", "human.woman"]) {
       const record = JSON.parse(await readFile(path.join(out, `${id}.clips.json`), "utf8"));
-      const document = await new NodeIO().read(path.join(out, `${id}.glb`));
+      const document = await new NodeIO().registerExtensions([KHRTextureBasisu]).read(path.join(out, `${id}.glb`));
       const drink = record.clips.Drink, held = drink.props[0];
+      const seeThrough = document.getRoot().listMaterials().filter((material) => material.getAlphaMode() === "BLEND").map((material) => material.getName());
+      assert.equal(seeThrough.length, 2, `only brows and lashes are blended, not ${seeThrough.join(", ")}`);
       const animation = document.getRoot().listAnimations().find((item) => item.getName() === "Drink")!;
       const node = (name: string) => document.getRoot().listNodes().find((item) => item.getName() === name)!;
       const at = (seconds: number) => {

@@ -9,7 +9,7 @@ A person is data (``adapters/blender/anatomical-humans/*.json``):
 
 - ``macro``: MakeHuman's gender, age, muscle, weight, height, proportions and race mix; ``targets``: extra shape targets.
 - ``skin``, ``parts``: the skin and the eyes, brows, lashes, teeth, tongue, hair and shoes; a part may be ``tint``ed (sRGB)
-  and held to a number of ``triangles``.
+  and held to a number of ``triangles`` and a ``texture`` edge in pixels.
 - ``garments``: cut from the helpers, each with ``cut`` (one of ``CUTS``), fabric, colour and ease in metres. ``drape`` lets
   it fall as real cloth first (``draped_garments``).
 
@@ -363,6 +363,47 @@ def dye(o, colour):
             node.image = image
 
 
+def shrink(o, edge):
+    """Halves a part's textures until they fit ``edge`` pixels: nobody needs a tongue at 2048."""
+    for material in o.data.materials:
+        for node in material.node_tree.nodes:
+            if node.type == "TEX_IMAGE" and node.image and max(node.image.size) > edge:
+                image = node.image.copy()
+                width, height = image.size
+                while max(width, height) > edge:
+                    width, height = width // 2, height // 2
+                image.scale(width, height)
+                image.file_format = "PNG"
+                image.pack()
+                node.image = image
+
+
+CUTOUT = ("hair",)            # cut out at half cover: a game draws it like anything solid
+SOFT = ("eyebrows", "eyelashes")  # blended: too fine to cut
+
+
+def settle_alpha(o):
+    """MakeHuman's materials all read alpha, which makes a game sort skin and shoes as glass. Only hair needs it."""
+    kind = o.name.split(".")[0]
+    if kind in SOFT:
+        return
+    for material in o.data.materials:
+        tree = material.node_tree
+        for shader in (n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"):
+            socket = shader.inputs["Alpha"]
+            if not socket.is_linked:
+                continue
+            source = socket.links[0].from_socket
+            tree.links.remove(socket.links[0])
+            socket.default_value = 1
+            if kind in CUTOUT:
+                cut = tree.nodes.new("ShaderNodeMath")
+                cut.operation = "GREATER_THAN"
+                cut.inputs[1].default_value = .5
+                tree.links.new(source, cut.inputs[0])
+                tree.links.new(cut.outputs[0], socket)
+
+
 def build(design, painters, drape=None, stage_only=False):
     """Builds ``design`` in the current scene and returns ``(rig, meshes)``. With ``stage_only`` it stops once the garments
     to drape are staged in ``drape``."""
@@ -383,6 +424,8 @@ def build(design, painters, drape=None, stage_only=False):
             o.name = part["type"].lower()
             if part.get("triangles"):
                 lighten(o, part["triangles"])
+            if part.get("texture"):
+                shrink(o, part["texture"])
             if part.get("tint"):
                 dye(o, part["tint"])
         parts += added
@@ -411,6 +454,8 @@ def build(design, painters, drape=None, stage_only=False):
     strip_body(body, rig, garments, any(p["type"] == "Shoes" for p in design["parts"]))
     body.name = "body"
     rig.name = design["id"]
+    for o in [body, *parts]:
+        settle_alpha(o)
     for o in [body, *parts]:
         for polygon in o.data.polygons:
             polygon.use_smooth = True
