@@ -24,8 +24,7 @@
  * v2 adapter shape: `{ id, version, reproducibility, generate, environmentComponents? }`.
  *   - `environmentComponents` is optional. When present it must be a function returning (or
  *     resolving to) an array of canonical JSON values. The v2 build identity then carries
- *     `implementation.environment` equal to `await captureEnvironment(components)` (the same
- *     field name and capture as TripoSR, src/triposr-operation.ts).
+ *     `implementation.environment` equal to `await captureEnvironment(components)`.
  *   - Any other extra adapter key is still rejected (`unknown field '<key>'`).
  *   - The v1 factories keep their closed adapter shape: an adapter that declares
  *     `environmentComponents` is rejected by v1 rather than having its runtime silently

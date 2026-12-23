@@ -52,4 +52,4 @@ const server = Bun.serve({
   },
 });
 
-console.log("asset-tooling studio: http://" + server.hostname + ":" + server.port + "/generate/");
+console.log("asset-tooling pages: http://" + server.hostname + ":" + server.port + "/");

@@ -4,7 +4,6 @@ import { resolveAssetObject, storeAssetObject, verifyAssetObject } from "./asset
 import { canonicalJson } from "./canonical.js";
 import { validateGltf } from "./gltf-processing.js";
 import { sha256Bytes, sha256Text } from "./hash.js";
-import { glbMaterialLevel } from "./image-to-3d-operation.js";
 import {
   createAssetOperationBuildIdentity,
   createAssetOperationRegistry,
@@ -438,6 +437,21 @@ function spzPointCount(bytes, location) {
   return count;
 }
 
+/** Whether a scene of an already validated GLB reaches a node whose mesh has positions. */
+function rendersGeometry(glb: Buffer) {
+  // A GLB starts with a 12-byte header, then the length and type of its JSON chunk.
+  const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8"));
+  const scenes = json.scenes ?? [];
+  const pending = (json.scene === undefined ? scenes : [scenes[json.scene]]).flatMap((scene) => scene.nodes ?? []);
+  while (pending.length > 0) {
+    const node = json.nodes[pending.pop()];
+    const primitives = node.mesh === undefined ? [] : json.meshes[node.mesh].primitives;
+    if (primitives.some((primitive) => primitive.attributes.POSITION !== undefined)) return true;
+    pending.push(...(node.children ?? []));
+  }
+  return false;
+}
+
 async function validateRepresentation(id, entry, location) {
   const at = `${location}.${id}`;
   const value = assertObject(entry, at);
@@ -447,7 +461,7 @@ async function validateRepresentation(id, entry, location) {
   const bytes = Buffer.from(value.bytes);
   if (mediaType === GLB_MEDIA_TYPE) {
     const warnings = await validateGltf(new Uint8Array(bytes), "glb", {}, at);
-    if (glbMaterialLevel(bytes, at) === "none") throw new Error(`${at} contains no rendered geometry`);
+    if (!rendersGeometry(bytes)) throw new Error(`${at} contains no rendered geometry`);
     return { mediaType, bytes, summary: { validationWarnings: warnings.length } };
   }
   const points = mediaType === PLY_MEDIA_TYPE ? plyVertexCount(bytes, at) : spzPointCount(bytes, at);

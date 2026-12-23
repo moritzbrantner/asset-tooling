@@ -12,7 +12,7 @@ The `input` object intentionally has exactly the same shape as the `artifact` us
 
 This preserves the ownership boundary:
 
-- Stable Diffusion, TripoSR, or procedural generators own generation algorithms;
+- Stable Diffusion or procedural generators own generation algorithms;
 - mesh/animation/image processors own processing algorithms;
 - `asset-tooling` owns the content-addressed evidence connecting the stages.
 

@@ -61,7 +61,6 @@ test("gallery offers direct visual review of generated outputs", () => {
   assert.match(html, /aria-label="Review generated assets"/);
   assert.match(html, /href="compare\/ranger\/"/);
   assert.match(html, /href="review\/warden-icons\/"/);
-  assert.match(html, /href="generate\/"/);
   assert.match(html, /512, 64, 48 and 32 px/);
 });
 

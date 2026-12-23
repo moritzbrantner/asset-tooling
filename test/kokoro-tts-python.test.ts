@@ -42,7 +42,7 @@
  * interactive-videos Decision 3.24, the acquisition command, the approximate reproducibility, and
  * the local acceptance environment variables.
  *
- * The static source checks are deliberately coarse, in the style of test/triposr.test.ts: they
+ * The static source checks are deliberately coarse: they
  * catch a missing pin or a download path, not every bug.
  */
 import assert from "node:assert/strict";
