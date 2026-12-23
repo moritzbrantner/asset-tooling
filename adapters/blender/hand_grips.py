@@ -258,6 +258,10 @@ class Hands:
                 thumb = fingers.cross(palm) * way["palm"]
             seat, closed, _ = self.grip(prop, side, at, fingers, thumb)
             joint = seat.inverted()
+        if spots is not None:
+            loop = (poses[0].hips - poses[-1].hips).length < 1e-6
+            for _ in range(2):  # Smoothed, and once more for what the smoothing took back.
+                slide = [s + thumb * d for s, d in zip(slide, even(self.within(poses, side, places, slide, thumb, joint), loop, 1, 2))]
         wants = [m @ Matrix.Translation(s) @ joint for m, s in zip(places, slide)]
         turns = [m.to_quaternion() @ rest.turn[f"hand_{side}"].inverted() for m in wants]
         wrists = [m.to_translation() for m in wants]
@@ -272,6 +276,21 @@ class Hands:
                     turns[i] = pose.turns[f"hand_{side}"] @ rest.turn[f"hand_{side}"].inverted()
                 self.place(poses, side, wrists, turns, closed, avoid)
         return (Matrix.Translation(slide[0]) @ joint).inverted()
+
+    def within(self, poses, side, places, slide, along, joint):
+        """How far a hand has to slide along a handle in each pose for the arm to reach it."""
+        out = []
+        for pose, m, s in zip(poses, places, slide):
+            at = pose.solve()
+            shoulder, elbow, wrist = (at[f"{j}_{side}"] for j in ("upperarm", "lowerarm", "hand"))
+            arm = .985 * ((elbow - shoulder).length + (wrist - elbow).length)
+            off = (m @ Matrix.Translation(s) @ joint).to_translation() - shoulder
+            way = (m.to_quaternion() @ along).normalized()
+            foot = -off.dot(way)
+            miss = (off + way * foot).length
+            half = math.sqrt(max(arm * arm - miss * miss, 0))
+            out.append(min(max(0, foot - half), foot + half))
+        return out
 
     def check(self):
         """What a viewer would notice of the last clip's hands: a grip with loose fingers or skin inside the prop, a wrist short of
