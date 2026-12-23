@@ -3,13 +3,13 @@
   "macro": { "gender": 0, "age": 0.52, "muscle": 0.5, "weight": 0.5, "proportions": 0.7, "height": 0.5, "cupsize": 0.45, "firmness": 0.6, "race": { "asian": 0, "caucasian": 1, "african": 0 } },
   "skin": "young_caucasian_female.mhmat",
   "parts": [
-    { "type": "Eyes", "kind": "eyes", "file": "low-poly.mhclo" },
+    { "type": "Eyes", "kind": "eyes", "file": "low-poly.mhclo", "texture": 512 },
     { "type": "Eyebrows", "kind": "eyebrows", "file": "eyebrow004.mhclo" },
     { "type": "Eyelashes", "kind": "eyelashes", "file": "eyelashes02.mhclo" },
-    { "type": "Teeth", "kind": "teeth", "file": "teeth_base.mhclo", "triangles": 1400 },
-    { "type": "Tongue", "kind": "tongue", "file": "tongue01.mhclo", "triangles": 200 },
-    { "type": "Hair", "kind": "hair", "file": "braid01.mhclo" },
-    { "type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo" }
+    { "type": "Teeth", "kind": "teeth", "file": "teeth_base.mhclo", "triangles": 1400, "texture": 256 },
+    { "type": "Tongue", "kind": "tongue", "file": "tongue01.mhclo", "triangles": 200, "texture": 256 },
+    { "type": "Hair", "kind": "hair", "file": "braid01.mhclo", "texture": 1024 },
+    { "type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo", "texture": 1024 }
   ],
   "garments": [
     { "name": "hose", "cut": "trousers", "fabric": "wool", "colour": [0.12, 0.1, 0.08], "ease": 0.006, "cuff": 0, "top": 0.34 },

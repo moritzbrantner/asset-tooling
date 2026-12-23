@@ -122,7 +122,7 @@ def clear(rig, skirt, body, nodes, margin=.004):
     return moved + push, deepest
 
 
-SLEW = math.radians(24)   # a joint's fastest swing, a frame
+SLEW = math.radians(17)   # a joint's fastest swing, a frame: with TWIST it bounds how sharply one can turn, whatever the cloth did
 TWIST = math.radians(7)   # and spin about its own length
 
 
@@ -170,7 +170,7 @@ def bake(rig, poses, nodes):
     base = poses[0].rest
     hips = rig.data.bones[base.names["pelvis"]]
     world = rig.matrix_world.to_quaternion()
-    if len(nodes) > 4:  # A node averages a few cloth vertices, which shiver a little.
+    for _ in range(2 if len(nodes) > 4 else 0):  # A node averages a few cloth vertices, which shiver a little.
         nodes = np.concatenate([nodes[:1], (nodes[:-2] + 2 * nodes[1:-1] + nodes[2:]) / 4, nodes[-1:]])
     closed = np.abs(nodes[0] - nodes[-1]).max() < 1e-4
     worst, seam = 0, 0

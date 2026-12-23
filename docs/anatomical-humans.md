@@ -2,14 +2,14 @@
 
 People with real anatomy and everyday motion: six villagers on MakeHuman's CC0 body, clothed, who stand, walk, sit down, stand up, carry, hold, drink and eat. A person, a clip and a source are each a data file, so another villager or another action needs no new code.
 
-![The six villagers drinking, walking, eating and carrying](../review/anatomical-humans/villagers.jpg)
+![The six villagers in three.js: drinking, walking, eating soup, carrying apples, eating bread and holding a lantern](../review/anatomical-humans/three.jpg)
 
 ```sh
 bun scripts/install-anatomical-humans.ts --cloth     # once; needs ASSET_TOOLING_BLENDER (mise run setup)
 bun scripts/build-anatomical-humans.ts --out <directory> [--person man,elder] [--clips Drink,Walk_Loop] [--cloth none] [--review]
 ```
 
-The output is one GLB per person with every clip, `<id>.clips.json`, one GLB per prop and, with `--review`, an MP4 per clip and one of a blended sequence.
+The output is one GLB per person with every clip and KTX2 textures (`--textures png` leaves them as they are), `<id>.clips.json`, one GLB per prop and, with `--review`, an MP4 per clip and one of a blended sequence.
 
 These are candidates, not a release. Nothing here replaces the [generic bodies](humanoid-bodies.md) or the Ranger: that comparison is [#259](https://github.com/moritzbrantner/asset-tooling/issues/259) (Decision 1.1.6), and the owner decides it.
 
@@ -31,7 +31,7 @@ Garments are cut from the base mesh's own hidden `helper-tights` and `helper-ski
 
 **`drape` gives a garment the folds of real cloth** ([`draped_garments.py`](../adapters/blender/draped_garments.py)). It is cut roomy, and NeDO lets it fall once on the resting body. `seams` says which edges are drawn in and how close to the skin: the `neck` onto the shoulders, the `waist` under the belt, each `cuff` onto a wrist or ankle. The fallen sheet, about 18,000 vertices, is then the detailed source for a mesh of `triangles`: its folds, weave, colour and the shade between folds are baked onto that mesh's own 2048 px texture. A skirt keeps its fallen shape in the motion simulation. `over` is the room for what is worn under it.
 
-A part can be given a `tint` (grey hair) and a limit of `triangles` (the teeth).
+A part can be given a `tint` (grey hair), a limit of `triangles` (the teeth) and a `texture` edge in pixels. Skin, shoes and cloth are opaque, hair is cut out, and only brows and lashes are blended.
 
 The face has three morph targets: `mouth.open`, `blink` and `smile`. Each row of teeth and the tongue move as solid pieces.
 
@@ -56,7 +56,7 @@ A skirt or tunic tail is a ring of joint chains (`chains: [columns, rows]`). [Ne
 - The person moves from the rest pose, where the clothes fit, into the clip, so cloth never starts inside a leg. A sitting clip is preceded by sitting down (`after`).
 - NeDO's up is +Y and Blender's is +Z: `nedo_simulate.py` turns everything on the way in and out. `damping_rate` stands in for the air.
 - The body it lies on is the sealed torso and legs. With the arms, a hand resting on the lap lifts the gown at the next bite.
-- NeDO runs on the GPU and is not promised to repeat byte for byte.
+- NeDO runs on the GPU and is not promised to repeat byte for byte. How sharply a skirt joint can turn is therefore capped, not only checked. On the shared development machine, run a build under its GPU lock (`heavy --gpu bun scripts/build-anatomical-humans.ts …`).
 - `--cloth none` leaves skirts hanging from the hips.
 
 ## Blending
@@ -69,7 +69,7 @@ Every clip is on one rig, and standing actions start and end in the idle pose. `
 
 ## Limits
 
-- 36,000 to 45,000 triangles a person, and 32 to 39 MB: every draped garment has its own 2048 px PNG textures. There are no levels of detail or KTX2 yet.
+- 36,000 to 45,000 triangles a person and 7 to 10 MB with every clip. There are no levels of detail yet.
 - The joints are coarser than the simulated sheet. While someone sits, up to 5 % of a skirt's vertices are more than 5 mm inside the clothed leg (`clothInsideShare`; the build fails above that). A design avoids showing it by ending the hose or trousers under a long skirt (`top`).
 - A draped garment is fitted over the plain body, so loose draped trousers can come through a tunic. Only the farmhand, who wears no tunic, has them.
 - With `--cloth none` the garments keep their roomy, unfallen cut.

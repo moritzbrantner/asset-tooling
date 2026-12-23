@@ -64,7 +64,7 @@ export async function run(command: string, args: string[], env: Record<string, s
     child.stdout.on("data", (data) => { output += data; });
     child.stderr.on("data", (data) => { output += data; });
     child.on("error", reject);
-    child.on("close", (code) => code === 0 ? resolve(output) : reject(new Error(`${path.basename(command)} ${args.at(-1)} failed (${code}):\n${output.slice(-4000)}`)));
+    child.on("close", (code) => code === 0 ? resolve(output) : reject(new Error(`${path.basename(command)} ${args.at(-1)} failed (${code}):\n${output.split("\n").filter((line) => /^\w*Error: |^error: /.test(line)).join("\n")}\n${output.slice(-4000)}`)));
   });
 }
 
