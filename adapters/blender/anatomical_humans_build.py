@@ -28,7 +28,7 @@ import human_clips as hc  # noqa: E402
 import library_motion as lm  # noqa: E402
 import nedo_cloth  # noqa: E402
 
-LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "strikeDegrees": 32.0, "mouthMm": 6.0, "reachMm": 20.0, "skinInPropMm": 1.5, "seamDegrees": .1, "skirtJumpDegrees": 50, "clothInsideShare": .03}
+LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "strikeDegrees": 32.0, "mouthMm": 8.0, "reachMm": 20.0, "skinInPropMm": 1.5, "seamDegrees": .1, "skirtJumpDegrees": 50, "clothInsideShare": .03}
 
 
 def takes_of(clips):

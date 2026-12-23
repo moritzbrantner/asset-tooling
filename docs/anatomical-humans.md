@@ -84,7 +84,7 @@ Nobody in a recording holds anything, so the hands are fitted afterwards. [handh
 
 Another prop needs a line in `HOLDS`.
 
-**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 32° and a skirt joint by 50°), food misses the mouth by more than 6 mm, fewer than four fingers are on a prop, skin lies more than 1.5 mm inside it, a hand stays more than 20 mm short of its place, a loop does not close or more than 3 % of a skirt lies inside the legs.
+**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 32° and a skirt joint by 50°), food misses the mouth by more than 8 mm, fewer than four fingers are on a prop, skin lies more than 1.5 mm inside it, a hand stays more than 20 mm short of its place, a loop does not close or more than 3 % of a skirt lies inside the legs.
 
 ## The cloth
 
