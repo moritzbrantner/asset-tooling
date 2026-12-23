@@ -1,12 +1,12 @@
 # Anatomical humans
 
-People with real anatomy and everyday motion: a man and a woman on MakeHuman's CC0 body, clothed, who stand, walk, sit down, stand up, carry, hold, drink and eat. A person, a clip and a source are each a data file, so another villager or another action needs no new code.
+People with real anatomy and everyday motion: six villagers on MakeHuman's CC0 body, clothed, who stand, walk, sit down, stand up, carry, hold, drink and eat. A person, a clip and a source are each a data file, so another villager or another action needs no new code.
 
-![Walking, sitting down, eating soup and standing up](../review/anatomical-humans/walk-and-sit.jpg)
+![The six villagers drinking, walking, eating and carrying](../review/anatomical-humans/villagers.jpg)
 
 ```sh
 bun scripts/install-anatomical-humans.ts --cloth     # once; needs ASSET_TOOLING_BLENDER (mise run setup)
-bun scripts/build-anatomical-humans.ts --out <directory> [--person man,woman] [--clips Drink,Walk_Loop] [--cloth none] [--review]
+bun scripts/build-anatomical-humans.ts --out <directory> [--person man,elder] [--clips Drink,Walk_Loop] [--cloth none] [--review]
 ```
 
 The output is one GLB per person with every clip, `<id>.clips.json`, one GLB per prop and, with `--review`, an MP4 per clip and one of a blended sequence.
@@ -21,13 +21,17 @@ These are candidates, not a release. Nothing here replaces the [generic bodies](
 | Body and clothes | [`anatomical_human.py`](../adapters/blender/anatomical_human.py) |
 | Retargeting and layering | [`library_motion.py`](../adapters/blender/library_motion.py) |
 | Props, contacts, blending | [`human_clips.py`](../adapters/blender/human_clips.py) |
-| Cloth | [`nedo_cloth.py`](../adapters/blender/nedo_cloth.py), [`nedo_simulate.py`](../adapters/python/nedo_simulate.py), [`skirt_motion.py`](../adapters/blender/skirt_motion.py) |
+| Cloth | [`draped_garments.py`](../adapters/blender/draped_garments.py), [`nedo_cloth.py`](../adapters/blender/nedo_cloth.py), [`nedo_simulate.py`](../adapters/python/nedo_simulate.py), [`skirt_motion.py`](../adapters/blender/skirt_motion.py) |
 
 ## The body and the clothes
 
 [MPFB](https://github.com/makehumancommunity/mpfb2), MakeHuman's Blender add-on, builds the body from a design's shape values. Its `game_engine` rig has the clip libraries' joint names. Skin, eyes, hair and shoes are MakeHuman's CC0 system assets.
 
 Garments are cut from the base mesh's own hidden `helper-tights` and `helper-skirt` surfaces. These follow every body shape and carry its weights, so a garment fits any design. A garment has a `cut` (`top`, `skirt`, `trousers` or `belt`), a fabric, a colour and its ease in metres. The skin under it is removed, so it cannot poke through.
+
+**`drape` gives a garment the folds of real cloth** ([`draped_garments.py`](../adapters/blender/draped_garments.py)). It is cut roomy, and NeDO lets it fall once on the resting body. `seams` says which edges are drawn in and how close to the skin: the `neck` onto the shoulders, the `waist` under the belt, each `cuff` onto a wrist or ankle. The fallen sheet, about 18,000 vertices, is then the detailed source for a mesh of `triangles`: its folds, weave, colour and the shade between folds are baked onto that mesh's own 2048 px texture. A skirt keeps its fallen shape in the motion simulation. `over` is the room for what is worn under it.
+
+A part can be given a `tint` (grey hair) and a limit of `triangles` (the teeth).
 
 The face has three morph targets: `mouth.open`, `blink` and `smile`. Each row of teeth and the tongue move as solid pieces.
 
@@ -42,12 +46,13 @@ Each joint is carried over by an anatomical frame, not by its bone axes, so rigs
 
 Contacts are solved for each person: `mouth` brings the prop's lip to this mouth when the actor's hand was at his, `level` keeps a drink upright, `other` keeps the second hand on the prop, and `between` carries a load on both palms.
 
-**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25° and a skirt joint by 50°), food misses the mouth by more than 6 mm or a loop does not close.
+**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25° and a skirt joint by 50°), food misses the mouth by more than 6 mm, a loop does not close or more than 5 % of a skirt lies inside the legs.
 
 ## The cloth
 
 A skirt or tunic tail is a ring of joint chains (`chains: [columns, rows]`). [NeDO](https://github.com/zhojyu/nedo) simulates the garment as a sheet on the moving body, and the chains are aimed along the result. A game gets plain joints: no cloth physics, and the cloth crossfades like an arm.
 
+- After the joints are aimed, the finished mesh is checked against the clothed legs in every frame, and the chains are moved out of them (`clear`). A knee would otherwise come through between two chains.
 - The person moves from the rest pose, where the clothes fit, into the clip, so cloth never starts inside a leg. A sitting clip is preceded by sitting down (`after`).
 - NeDO's up is +Y and Blender's is +Z: `nedo_simulate.py` turns everything on the way in and out. `damping_rate` stands in for the air.
 - The body it lies on is the sealed torso and legs. With the arms, a hand resting on the lap lifts the gown at the next bite.
@@ -64,7 +69,8 @@ Every clip is on one rig, and standing actions start and end in the idle pose. `
 
 ## Limits
 
-- About 53,000 triangles a person, 7,000 of them teeth, and 18 MB with PNG textures. There are no levels of detail or KTX2 yet.
-- The joints are coarser than the simulated sheet, which itself stays outside the body. Standing, a skirt is clear of the clothed leg; 1 to 2 % of its vertices are more than 5 mm inside while walking, and 5 to 14 % while sitting (`clothInsideShare`).
-- While standing up, the man's tunic stays caught in his lap for a moment, and the sheet reaches up to 3 cm into the body.
+- 36,000 to 45,000 triangles a person, and 32 to 39 MB: every draped garment has its own 2048 px PNG textures. There are no levels of detail or KTX2 yet.
+- The joints are coarser than the simulated sheet. While someone sits, up to 5 % of a skirt's vertices are more than 5 mm inside the clothed leg (`clothInsideShare`; the build fails above that). A design avoids showing it by ending the hose or trousers under a long skirt (`top`).
+- A draped garment is fitted over the plain body, so loose draped trousers can come through a tunic. Only the farmhand, who wears no tunic, has them.
+- With `--cloth none` the garments keep their roomy, unfallen cut.
 - NeDO's checkpoint is published under Apache-2.0 but was trained on data made with the SMPL body model, which has its own licence. Check that before a commercial release relies on it.

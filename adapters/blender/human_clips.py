@@ -20,6 +20,7 @@ import nedo_cloth
 import skirt_motion
 
 FPS = lm.FPS
+CLEARINGS = 3  # times the finished skirt is checked against the legs and moved out of them
 FISTS = ("middle", "ring")
 
 
@@ -375,13 +376,20 @@ class Studio:
         self.skirt_jump = 0
         if self.cloth and skirt_motion.spec(self.rig):
             nodes = nedo_cloth.nodes(os.path.join(self.cloth, name + ".cloth.npz"), self.rig, poses)
-            if (poses[0].hips - poses[-1].hips).length < .002:
+            closed = (poses[0].hips - poses[-1].hips).length < .002
+            if closed:
                 nodes = nedo_cloth.close_seam(nodes)
+            skirt = next(o for o in bpy.data.objects if o.type == "MESH" and "skirt_down" in o.data.attributes and not o.name.startswith("sim."))
+            for _ in range(CLEARINGS):
+                skirt_motion.bake(self.rig, poses, nodes)
+                nodes, _ = skirt_motion.clear(self.rig, skirt, bpy.data.objects["sim.body"], nodes)
+                if closed:
+                    nodes[-1] = nodes[0]
             self.skirt_jump = skirt_motion.bake(self.rig, poses, nodes)
         self.mouth_curve = mouth
         faces = [m for m in meshes if m.data.shape_keys]
         chew = spec.get("chew", 0)
-        curve = {"mouth.open": [], "blink": []}
+        curve = {"mouth.open": [], "blink": [], "smile": [spec.get("smile", .3)] * len(poses)}
         since = 9.0
         for i in range(len(poses)):
             ahead = mouth[min(i + 4, len(mouth) - 1)]

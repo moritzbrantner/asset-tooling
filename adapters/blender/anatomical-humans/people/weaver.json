@@ -1,0 +1,20 @@
+{
+  "id": "human.weaver",
+  "macro": { "gender": 0, "age": 0.48, "muscle": 0.45, "weight": 0.42, "proportions": 0.7, "height": 0.46, "cupsize": 0.35, "firmness": 0.6, "race": { "asian": 1, "caucasian": 0, "african": 0 } },
+  "skin": "young_asian_female.mhmat",
+  "parts": [
+    { "type": "Eyes", "kind": "eyes", "file": "low-poly.mhclo" },
+    { "type": "Eyebrows", "kind": "eyebrows", "file": "eyebrow010.mhclo" },
+    { "type": "Eyelashes", "kind": "eyelashes", "file": "eyelashes03.mhclo" },
+    { "type": "Teeth", "kind": "teeth", "file": "teeth_base.mhclo", "triangles": 1400 },
+    { "type": "Tongue", "kind": "tongue", "file": "tongue01.mhclo", "triangles": 200 },
+    { "type": "Hair", "kind": "hair", "file": "ponytail01.mhclo", "tint": [0.13, 0.1, 0.09] },
+    { "type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo", "tint": [0.3, 0.2, 0.13] }
+  ],
+  "garments": [
+    { "name": "hose", "cut": "trousers", "fabric": "wool", "colour": [0.13, 0.12, 0.11], "ease": 0.006, "cuff": 0, "top": 0.34 },
+    { "name": "gown", "cut": "top", "fabric": "wool", "colour": [0.3, 0.17, 0.035], "ease": 0.02, "sleeve": 0.018, "cuff": 0.03, "neckline": 0.035, "scoop": 0.7, "drape": { "triangles": 6000, "seams": { "neck": 0.006, "waist": 0.012, "cuff": 0.01 } } },
+    { "name": "gown.skirt", "cut": "skirt", "fabric": "wool", "colour": [0.3, 0.17, 0.035], "ease": 0.034, "folds": 0.02, "flare": 0.1, "hem": 0.16, "over": 0.006, "drape": { "triangles": 6000, "seams": { "waist": 0.016 } }, "chains": [12, 4] },
+    { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.05, 0.028, 0.018], "ease": 0.007, "width": 0.03 }
+  ]
+}

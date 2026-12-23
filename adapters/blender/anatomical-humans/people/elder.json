@@ -1,0 +1,20 @@
+{
+  "id": "human.elder",
+  "macro": { "gender": 1, "age": 0.88, "muscle": 0.4, "weight": 0.45, "proportions": 0.7, "height": 0.45, "cupsize": 0.5, "firmness": 0.5, "race": { "asian": 0, "caucasian": 1, "african": 0 } },
+  "skin": "old_caucasian_male.mhmat",
+  "parts": [
+    { "type": "Eyes", "kind": "eyes", "file": "low-poly.mhclo" },
+    { "type": "Eyebrows", "kind": "eyebrows", "file": "eyebrow009.mhclo", "tint": [0.62, 0.6, 0.57] },
+    { "type": "Eyelashes", "kind": "eyelashes", "file": "eyelashes01.mhclo" },
+    { "type": "Teeth", "kind": "teeth", "file": "teeth_base.mhclo", "triangles": 1400 },
+    { "type": "Tongue", "kind": "tongue", "file": "tongue01.mhclo", "triangles": 200 },
+    { "type": "Hair", "kind": "hair", "file": "short04.mhclo", "tint": [0.66, 0.65, 0.62] },
+    { "type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo", "tint": [0.24, 0.17, 0.12] }
+  ],
+  "garments": [
+    { "name": "trousers", "cut": "trousers", "fabric": "wool", "colour": [0.13, 0.12, 0.11], "ease": 0.012, "cuff": 0, "top": 0.44 },
+    { "name": "robe", "cut": "top", "fabric": "wool", "colour": [0.045, 0.075, 0.15], "ease": 0.034, "sleeve": 0.026, "cuff": 0.03, "neckline": 0.02, "scoop": 0.7, "drape": { "triangles": 6000, "seams": { "neck": 0.007, "waist": 0.016, "cuff": 0.014 } } },
+    { "name": "robe.skirt", "cut": "skirt", "fabric": "wool", "colour": [0.045, 0.075, 0.15], "ease": 0.034, "folds": 0.02, "flare": 0.06, "hem": 0.3, "over": 0.012, "drape": { "triangles": 6000, "seams": { "waist": 0.016 } }, "chains": [12, 4] },
+    { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.05, 0.028, 0.018], "ease": 0.007, "width": 0.035 }
+  ]
+}

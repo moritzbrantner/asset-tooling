@@ -8,8 +8,10 @@ shape and already carry the rig's weights, so a garment fits any design without 
 A person is data (``adapters/blender/anatomical-humans/*.json``):
 
 - ``macro``: MakeHuman's gender, age, muscle, weight, height, proportions and race mix; ``targets``: extra shape targets.
-- ``skin``, ``parts``: the skin and the eyes, brows, lashes, teeth, tongue, hair and shoes.
-- ``garments``: cut from the helpers, each with ``cut`` (one of ``CUTS``), fabric, colour and ease in metres.
+- ``skin``, ``parts``: the skin and the eyes, brows, lashes, teeth, tongue, hair and shoes; a part may be ``tint``ed (sRGB)
+  and held to a number of ``triangles``.
+- ``garments``: cut from the helpers, each with ``cut`` (one of ``CUTS``), fabric, colour and ease in metres. ``drape`` lets
+  it fall as real cloth first (``draped_garments``).
 
 Body faces under a garment are removed, so nothing pokes through in motion.
 """
@@ -25,6 +27,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.kdtree import KDTree
 
+import draped_garments
 import skirt_motion
 
 SEED = 1
@@ -176,7 +179,7 @@ def limb_ease(rig, amount, sleeve):
 def strap(rig, name, under, z, width, ease, count=48):
     """A level belt round the garments ``under`` it, with a buckle-less overlap at the front; weights from the cloth it
     lies on."""
-    points = [(v.co.copy(), o, v.index) for o in under for v in o.data.vertices if abs(v.co.z - z) < width and abs(v.co.x) < .3]
+    points = [(v.co.copy(), o, v.index) for o in under for v in o.data.vertices if abs(v.co.z - z) < width * .55 and abs(v.co.x) < .3]
     if not points:
         raise RuntimeError("a belt needs a garment at the waist")
     middle = Vector((0, sum(p[0].y for p in points) / len(points), z))
@@ -220,8 +223,9 @@ def strap(rig, name, under, z, width, ease, count=48):
     return piece
 
 
-def make_garment(body, rig, g, painters, under):
-    """``g`` as a mesh; ``under`` are the garments already made, which a belt lies on."""
+def make_garment(body, rig, g, painters, under, drape=None):
+    """``g`` as a mesh; ``under`` are the garments already made, which a belt lies on. ``drape`` names the directory of
+    the draping pass (``draped_garments``): a garment with ``drape`` is staged there, or finished from what fell there."""
     bones = rig.data.bones
     waist = bones["spine_01"].head_local.z + g.get("waist", .03)
     ankle = bones["foot_l"].head_local.z
@@ -229,6 +233,8 @@ def make_garment(body, rig, g, painters, under):
     if kind not in CUTS:
         raise ValueError(f"a garment's cut is one of {CUTS}, not {kind!r}")
     ease, folds = g["ease"], g.get("folds", 0)
+    fallen = g.get("drape") if drape else None
+    rim = 0 if fallen else g.get("thickness", .004)
     hands = [bones[f"hand_{s}"].head_local for s in "lr"]
     if kind == "top":
         cuff = g.get("cuff", .02)
@@ -238,20 +244,20 @@ def make_garment(body, rig, g, painters, under):
         piece = cut(body, rig, name, "helper-tights", lambda c: min((c - h).length for h in hands) > cuff
                     and (abs(c.x) > .3 or c.z > waist - .012) and (abs(c.x) > .13 or c.z < nape + slope * (c.y + .02)))
         at = limb_ease(rig, ease, g.get("sleeve", ease))
-        shape(piece, lambda c, n: n * at(c), .004)
+        shape(piece, lambda c, n: n * at(c), rim)
     elif kind == "skirt":
         hem = g["hem"]
         piece = cut(body, rig, name, "helper-skirt", lambda c: hem < c.z < waist + .015)
 
-        def drape(c, n):
+        def hang(c, n):
             depth = min(max((waist - c.z) / max(waist - hem, .01), 0), 1)
             angle = math.atan2(c.y, c.x)
-            wave = math.sin(angle * 11 + 1.3 * math.sin(angle * 3)) * folds * depth
+            wave = math.sin(angle * 11 + 1.3 * math.sin(angle * 3)) * folds * (depth if not fallen else .4 + .6 * depth)
             return Vector((n.x, n.y, 0)).normalized() * (ease + wave + g.get("flare", 0) * depth)
-        shape(piece, drape, g.get("thickness", .004))
+        shape(piece, hang, rim)
     elif kind == "trousers":
         piece = cut(body, rig, name, "helper-tights", lambda c: ankle + g.get("cuff", .02) < c.z < g.get("top", waist) and abs(c.x) < .32)
-        shape(piece, lambda c, n: n * ease, .004)
+        shape(piece, lambda c, n: n * ease, rim)
     else:
         piece = strap(rig, name, under, waist, g.get("width", .045), ease)
     piece.data.materials.clear()
@@ -259,6 +265,24 @@ def make_garment(body, rig, g, painters, under):
     for polygon in piece.data.polygons:
         polygon.material_index = 0
         polygon.use_smooth = True
+    if fallen:
+        draped_garments.even_rim(piece)
+        sheet = piece.copy()
+        sheet.data = piece.data.copy()
+        draped_garments.refine(piece)
+        staged, result = draped_garments.staged(drape, name)
+        if not os.path.exists(result):
+            draped_garments.stage(staged, piece, body, rig, group_vertices(body, "body"), g.get("over", 0), fallen["seams"])
+            bpy.data.objects.remove(sheet)
+            return piece
+        project_uvs(piece, .12)
+        piece["sheet"] = len(sheet.data.vertices)
+        light = draped_garments.finish(piece, result, fallen["triangles"])
+        if g.get("chains"):  # The sheet the motion simulation moves is the fallen one, at the coarse size.
+            bpy.context.scene.collection.objects.link(sheet)
+            sheet.name = sheet.data.name = "sim.cloth"
+            draped_garments.fall(sheet, result, len(sheet.data.vertices))
+        return light
     project_uvs(piece, .12)
     return piece
 
@@ -304,8 +328,44 @@ def hand_side(co, rig):
 
 # --- the person -----------------------------------------------------------------------------------------------------
 
-def build(design, painters):
-    """Builds ``design`` in the current scene and returns ``(rig, meshes)``."""
+def lighten(o, triangles):
+    """Collapses a part MakeHuman models finer than a game needs, such as the teeth."""
+    now = sum(len(p.vertices) - 2 for p in o.data.polygons)
+    if now <= triangles:
+        return
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    collapse = o.modifiers.new("lighten", "DECIMATE")
+    collapse.ratio = triangles / now
+    while o.modifiers[0] != collapse:
+        bpy.ops.object.modifier_move_up(modifier=collapse.name)
+    bpy.ops.object.modifier_apply(modifier=collapse.name)
+
+
+def dye(o, colour):
+    """Recolours a part's texture, hair for instance, to ``colour`` (sRGB): its own light and shade stay."""
+    for material in o.data.materials:
+        for node in material.node_tree.nodes:
+            if node.type != "TEX_IMAGE" or not node.image or node.image.colorspace_settings.name == "Non-Color":
+                continue
+            source = node.image
+            image = bpy.data.images.new(f"{o.name}.dyed", *source.size, alpha=True)
+            pixels = np.empty(len(source.pixels), np.float32)
+            source.pixels.foreach_get(pixels)
+            pixels = pixels.reshape(-1, 4)
+            light = pixels[:, :3] @ np.array([.3, .59, .11], np.float32)
+            light /= max(light[pixels[:, 3] > .5].mean(), 1e-3)
+            pixels[:, :3] = np.clip(light[:, None] * np.array(colour, np.float32), 0, 1)
+            image.pixels.foreach_set(pixels.ravel())
+            image.file_format = "PNG"
+            image.pack()
+            node.image = image
+
+
+def build(design, painters, drape=None, stage_only=False):
+    """Builds ``design`` in the current scene and returns ``(rig, meshes)``. With ``stage_only`` it stops once the garments
+    to drape are staged in ``drape``."""
     human = mpfb("services.humanservice", "HumanService")
     target = mpfb("services.targetservice", "TargetService")
     location = mpfb("services.locationservice", "LocationService")
@@ -321,6 +381,10 @@ def build(design, painters):
         added = [o for o in bpy.data.objects if o not in before]
         for o in added:
             o.name = part["type"].lower()
+            if part.get("triangles"):
+                lighten(o, part["triangles"])
+            if part.get("tint"):
+                dye(o, part["tint"])
         parts += added
     target.bake_targets(body)
     for modifier in list(body.modifiers):
@@ -332,12 +396,16 @@ def build(design, painters):
     rig["leg_radii"] = leg_radii(body, rig, max((g["ease"] for g in design["garments"] if g["cut"] == "trousers"), default=0))
     garments = []
     for g in design["garments"]:
-        garments.append(make_garment(body, rig, g, painters, garments))
+        # A belt lies under a bloused top, on what the legs wear.
+        under = [x for x, made in zip(garments, design["garments"]) if not (drape and made.get("drape") and made["cut"] == "top")]
+        garments.append(make_garment(body, rig, g, painters, under, drape))
+    if stage_only:
+        return rig, garments
     hanging = [g for g in design["garments"] if g.get("chains")]
     stage = []
     if hanging:
         # For simulation: the sheet itself, and the whole body it lies on, with the trousers' ease on the legs.
-        sheet = make_garment(body, rig, {**hanging[0], "name": "sim.cloth", "thickness": 0}, painters, [])
+        sheet = bpy.data.objects.get("sim.cloth") or make_garment(body, rig, {**hanging[0], "name": "sim.cloth", "thickness": 0}, painters, [])
         ease = max((g["ease"] for g in design["garments"] if g["cut"] == "trousers"), default=0)
         stage = [sheet, collider(body, rig, ease)]
     strip_body(body, rig, garments, any(p["type"] == "Shoes" for p in design["parts"]))

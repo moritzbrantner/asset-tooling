@@ -41,17 +41,27 @@ for (const person of people) {
   const blend = path.join(work, `${person}.blend`);
   const cloth = path.join(work, `${person}.cloth`);
   const common = { blend, clips: path.join(AUTHORED, "clips.json"), libraries: LIBRARIES, takes: TAKES, names, out };
-  await blenderStep("person", { blend, design: path.join(AUTHORED, "people", `${person}.json`) }, work);
+  const design = path.join(AUTHORED, "people", `${person}.json`);
+  const drape = path.join(work, `${person}.drape`);
+  const simulate = async (directory: string, name: string) => {
+    const said = await run(NEDO_PYTHON, [path.join(ROOT, "adapters/python/nedo_simulate.py"), NEDO, path.join(directory, `${name}.npz`), path.join(directory, `${name}.cloth.npz`)]);
+    console.log(person, said.split("\n").find((line) => line.startsWith("SIMULATED")) ?? "");
+    await rm(path.join(directory, `${name}.npz`));
+  };
+  if (values.cloth === "nedo") {
+    // The garments fall once on the resting body; their folds are baked into the finished meshes.
+    await rm(drape, { recursive: true, force: true });
+    await mkdir(drape, { recursive: true });
+    await blenderStep("person", { blend, design, drape, stageOnly: true }, work);
+    for (const file of (await readdir(drape)).sort()) await simulate(drape, path.basename(file, ".npz"));
+  }
+  await blenderStep("person", { blend, design, ...(values.cloth === "nedo" ? { drape } : {}) }, work);
   if (values.cloth === "nedo") {
     await rm(cloth, { recursive: true, force: true });
     await mkdir(cloth, { recursive: true });
     const simulated = values.review ? [...new Set([...names, ...SEQUENCE.map(([name]) => name)])] : names;
     await blenderStep("stage", { ...common, names: simulated, cloth }, work);
-    for (const name of simulated) {
-      const said = await run(NEDO_PYTHON, [path.join(ROOT, "adapters/python/nedo_simulate.py"), NEDO, path.join(cloth, `${name}.npz`), path.join(cloth, `${name}.cloth.npz`)]);
-      console.log(person, said.split("\n").find((line) => line.startsWith("SIMULATED")) ?? "");
-      await rm(path.join(cloth, `${name}.npz`));
-    }
+    for (const file of (await readdir(cloth)).sort()) await simulate(cloth, path.basename(file, ".npz"));
   }
   const simulated = values.cloth === "nedo" ? { cloth } : {};
   await blenderStep("export", { ...common, ...simulated }, work);

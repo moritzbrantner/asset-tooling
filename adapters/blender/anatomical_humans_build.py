@@ -2,7 +2,8 @@
 
   blender -b --python anatomical_humans_build.py -- <request.json>
 
-- ``person``: builds a design into ``<out>/<person>.blend`` (needs the MPFB add-on enabled).
+- ``person``: builds a design into ``<out>/<person>.blend`` (needs the MPFB add-on enabled). With ``stageOnly`` it only
+  writes the garments to drape into ``drape``.
 - ``stage``: writes a NeDO stage per clip into ``cloth``.
 - ``export``: bakes every clip and writes ``<out>/<id>.glb``, ``<out>/<id>.clips.json`` (props, seats, contacts, the
   measured checks) and one GLB per prop.
@@ -24,7 +25,7 @@ import human_clips as hc  # noqa: E402
 import library_motion as lm  # noqa: E402
 import nedo_cloth  # noqa: E402
 
-LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "mouthMm": 6.0, "seamDegrees": .1, "skirtJumpDegrees": 50}
+LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "mouthMm": 6.0, "seamDegrees": .1, "skirtJumpDegrees": 50, "clothInsideShare": .05}
 
 
 def takes_of(clips):
@@ -44,17 +45,38 @@ def open_studio(request):
     return hc.Studio(rig, library, clips, request.get("cloth")), rig, meshes, clips
 
 
+def use_gpu():
+    """Bakes on the graphics card where Cycles finds one."""
+    settings = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("OPTIX", "CUDA"):
+        try:
+            settings.compute_device_type = kind
+        except TypeError:
+            continue
+        settings.get_devices()
+        if any(d.type == kind for d in settings.devices):
+            for d in settings.devices:
+                d.use = d.type == kind
+            bpy.context.scene.cycles.device = "GPU"
+            return
+
+
 def person(request):
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     with open(request["design"]) as file:
         design = json.load(file)
-    anatomical_human.build(design, anatomical_human.load_painters(HERE))
+    use_gpu()
+    anatomical_human.build(design, anatomical_human.load_painters(HERE), request.get("drape"), request.get("stageOnly", False))
+    if request.get("stageOnly"):
+        return
     bpy.ops.wm.save_as_mainfile(filepath=request["blend"])
 
 
 def stage(request):
     studio, rig, _, clips = open_studio(request)
+    if "sim.cloth" not in bpy.data.objects:
+        return  # Nobody in a shirt and trousers needs it.
     for name in request["names"]:
         spec = clips[name]
         poses = studio.build(spec)[0]
@@ -149,6 +171,8 @@ def export(request):
             record[name]["seat"] = {"x": round(seat[0], 4), "y": round(seat[1], 4), "top": round(seat[2], 4), "radius": seat[3]}
         if studio.cloth:
             record[name].update(cloth_into_body(rig, meshes, len(poses)), skirtJumpDegrees=round(studio.skirt_jump, 1))
+            if record[name].get("clothInsideShare", 0) > LIMITS["clothInsideShare"]:
+                failures.append(f"{name}: {record[name]['clothInsideShare']:.0%} of the skirt lies inside the legs")
             if studio.skirt_jump > LIMITS["skirtJumpDegrees"]:
                 failures.append(f"{name}: a skirt joint turns by {studio.skirt_jump:.0f} degrees more from one frame to the next")
         seen.update({p: None for p, _, _ in props})
