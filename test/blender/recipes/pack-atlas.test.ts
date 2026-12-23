@@ -1,16 +1,18 @@
-// Pack Atlas (asset-tooling#1263, docs/geometry-nodes.md#mesh-operations) on a real Blender: patches whose maps are
-// noise, so that no texel can be taken for another, packed together and read back from the GLBs alone. Against the
-// limestone kit's own atlas step it is measured in test/blender/limestone-rocks.
-// Runs with BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER.
+// Pack Atlas (asset-tooling#1263) and Grade Stone (#1264, docs/geometry-nodes.md#mesh-operations) on a real Blender:
+// patches whose maps are noise, so that no texel can be taken for another, packed together and read back from the GLBs
+// alone, and patches of speckled stone graded. Against the limestone kit's own atlas step both are measured in
+// test/blender/limestone-rocks. Runs with BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { runGeometryNodeGroup, type GeometryInput, type GeometryNodeValue, type GeometryNodesRunResult } from "../../../src/geometry-nodes.ts";
-import { encodePng } from "../../../src/lod-bake.js";
-import { KINDS, layoutProblems, movedBy, readBaked, rounded, uvError, wrongTexels, type Baked, type Rect } from "../../atlas-measure.ts";
+import { decodePng, encodePng } from "../../../src/lod-bake.js";
+import { KINDS, layoutProblems, movedBy, pixelDifference, readBaked, rounded, STONE_CHROMA, STONE_HUE, stoneColour, uvError, wrongTexels, type Baked, type Rect } from "../../atlas-measure.ts";
 
 const skip = !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set";
 const TIMEOUT = 600_000, SIZE = 256, MARGIN = 2, BORDER = 3;
@@ -35,10 +37,10 @@ function noise(edge: number, seed: number) {
   const pixels = new Uint8Array(edge * edge * 4).map(() => (state = (state * 48271) % 2147483647) >> 8 & 255);
   return encodePng(edge, pixels);
 }
-type Patch = { edge: number; border?: number; rough?: number; without?: "colour" | "normal" | "rough" | "material"; space?: "object"; second?: "same maps" | "other maps"; plain?: boolean };
+type Patch = { edge: number; border?: number; rough?: number; without?: "colour" | "normal" | "rough" | "material"; space?: "object"; second?: "same maps" | "other maps"; plain?: boolean; colour?: Uint8Array };
 let patches = 0;
 /** A bumpy sheet of 10 x 10 cells over one island of UVs, `border` of its maps' width, or three pixels, from their edges. */
-async function patch({ edge, border = BORDER / edge, rough = edge / 2, without, space, second, plain }: Patch): Promise<GeometryInput> {
+async function patch({ edge, border = BORDER / edge, rough = edge / 2, without, space, second, plain, colour }: Patch): Promise<GeometryInput> {
   const seed = (patches += 1), document = new Document(), buffer = document.createBuffer(), cells = 10;
   const grid = Array.from({ length: (cells + 1) ** 2 }, (_, index) => [index % (cells + 1), Math.floor(index / (cells + 1))] as const);
   const accessor = (type: "VEC2" | "VEC3", values: number[]) => document.createAccessor().setType(type).setArray(new Float32Array(values)).setBuffer(buffer);
@@ -48,7 +50,7 @@ async function patch({ edge, border = BORDER / edge, rough = edge / 2, without, 
     const made = document.createMaterial(`patch-${seed}-${maps}`).setMetallicFactor(0);
     if (plain) return made.setBaseColorFactor([0.4, 0.3, 0.2, 1]).setRoughnessFactor(0.8);
     const texture = (kind: string, size: number, k: number) => document.createTexture(kind).setMimeType("image/png").setImage(noise(size, maps * 3 + k));
-    if (without !== "colour") made.setBaseColorTexture(texture("colour", edge, 0));
+    if (without !== "colour") made.setBaseColorTexture(colour ? document.createTexture("colour").setMimeType("image/png").setImage(colour) : texture("colour", edge, 0));
     if (without !== "normal") made.setNormalTexture(texture("normal", edge, 1));
     if (without !== "rough") made.setMetallicRoughnessTexture(texture("rough", rough, 2));
     return space ? made.setExtras({ normalMapSpace: space }) : made;
@@ -178,4 +180,68 @@ test("meshes that cannot share an atlas are refused by name", { skip, timeout: T
   await refused([good, await patch({ edge: 48 })], /'Mesh 2' has a colour map of 48 x 48/);
   await refused([good], /Atlas Size must be a power of two, not 300/, { "Atlas Size": 300 });
   await assert.rejects(run("Pack Atlas", { "Mesh 2": good }), /geometry 'Mesh 1' is not connected/);
+});
+
+// --- Grade Stone ---------------------------------------------------------------------------------------------------
+
+/** Speckled stone: a grey that brightens across the image, every texel pushed towards a colour of its own. */
+function stone(edge: number, seed: number) {
+  let state = seed * 104729 + 7;
+  const random = () => ((state = (state * 48271) % 2147483647) / 2147483647), pixels = new Uint8Array(edge * edge * 4).fill(255);
+  for (let i = 0; i < edge * edge; i += 1) for (let k = 0; k < 3; k += 1) pixels[i * 4 + k] = Math.round(90 + (80 * (i % edge)) / edge + (random() - 0.5) * 70);
+  return encodePng(edge, pixels);
+}
+const graded = (meshes: GeometryInput[], replay = false) => run("Grade Stone", Object.fromEntries(meshes.map((mesh, index) => [`Mesh ${index + 1}`, mesh])), {}, replay);
+/** The rock kits' own grade of one image, as their atlas step runs it. */
+async function kitGrade(png: Uint8Array) {
+  const [plain, result] = ["plain", "graded"].map((name) => path.join(workDirectory, `${name}-${(runs += 1)}.png`));
+  await writeFile(plain!, png);
+  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "stone-grade.py"), "--",
+    path.resolve(import.meta.dirname, "../../../adapters/blender/stone_grade.py"), plain!, result!], { maxBuffer: 1 << 26 });
+  return decodePng(new Uint8Array(await readFile(result!)));
+}
+let workDirectory = "";
+
+test("Grade Stone keeps lightness, takes the colour under the stone limit and leaves the other maps alone", { skip, timeout: TIMEOUT }, async () => {
+  const piece = await patch({ edge: 64, colour: stone(64, 1) }), result = await graded([piece]);
+  const before = await read(piece), after = await read(output(result, "Mesh 1"));
+  const was = stoneColour(before.maps.colour), is = stoneColour(after.maps.colour);
+  // The control: the same measures on the ungraded map miss every limit the graded one meets.
+  assert.ok(was.chroma > 2 * STONE_CHROMA && is.chroma <= STONE_CHROMA, `chroma ${was.chroma} before, ${is.chroma} after`);
+  assert.ok(is.speckle < was.speckle * 0.3, `speckle ${was.speckle} before, ${is.speckle} after`);
+  assert.ok(Math.abs(is.hue - STONE_HUE) < 15 && Math.abs(was.hue - STONE_HUE) > 15, `hue ${was.hue} before, ${is.hue} after`);
+  const moved = is.lightness.reduce((most, value, i) => Math.max(most, Math.abs(value - was.lightness[i]!)), 0);
+  assert.ok(moved < 0.01, `lightness moved by ${moved} at most`);
+  assert.ok(Math.max(...was.lightness) - Math.min(...was.lightness) > 0.2, "there is lightness to keep");
+  for (const kind of ["normal", "rough"] as const) assert.equal(Buffer.compare(after.images[kind], before.images[kind]), 0, `the ${kind} map is untouched`);
+  assert.deepEqual(after.position, before.position, "the mesh is untouched");
+  // A UV goes through glTF's flipped V and back, which costs float32 its last bit.
+  assert.ok(after.uv.length === before.uv.length && after.uv.every((value, i) => Math.abs(value - before.uv[i]!) < 1e-6), "the UVs are untouched");
+  assert.equal(after.document.getRoot().listMaterials().length, 1);
+  assert.equal(result.outputs["Mesh 2"]!.summary.mesh, null);
+  const again = await graded([piece], true);
+  assert.equal(again.outputs["Mesh 1"]!.glb.sha256, result.outputs["Mesh 1"]!.glb.sha256, "a replay writes the same bytes");
+});
+
+test("meshes on one atlas keep one graded image: the rock kits' grade of the whole atlas", { skip, timeout: TIMEOUT }, async () => {
+  workDirectory = await work();
+  const pieces = [await patch({ edge: 64, colour: stone(64, 2) }), await patch({ edge: 64, colour: stone(64, 3) })];
+  const atlas = await pack(pieces), meshes = [output(atlas, "Mesh 1"), output(atlas, "Mesh 2")], result = await graded(meshes);
+  const [plain, first, second] = [await read(meshes[0]!), await read(output(result, "Mesh 1")), await read(output(result, "Mesh 2"))];
+  for (const kind of KINDS) assert.equal(Buffer.compare(first.images[kind], second.images[kind]), 0, `one ${kind} image for both`);
+  assert.deepEqual(pixelDifference(first.maps.colour, await kitGrade(plain.images.colour)), { largest: 0, share: 0 });
+  assert.ok(pixelDifference(first.maps.colour, plain.maps.colour).share > 0.5, "the comparison sees the grade");
+  assert.deepEqual({ ...wrongTexels({ ...plain, maps: first.maps }, first), read: 0 }, { colour: 0, normal: 0, rough: 0, read: 0 }, "the UVs still read the atlas");
+  // Why it comes after Pack Atlas: the grade softens colour over a share of the whole image, so pieces graded one by
+  // one and packed afterwards give another atlas.
+  const early = await pack(await Promise.all(pieces.map(async (piece) => output(await graded([piece]), "Mesh 1"))));
+  assert.ok(pixelDifference((await read(output(early, "Mesh 1"))).maps.colour, first.maps.colour).share > 0.05, "graded before packing differs");
+});
+
+test("a mesh without a colour map to grade is refused by name", { skip, timeout: TIMEOUT }, async () => {
+  const good = await patch({ edge: 64 });
+  await assert.rejects(graded([good, await patch({ edge: 64, plain: true })]), /Grade Stone: 'Mesh 2' has no base colour map on material 'patch-.*bake it first/);
+  await assert.rejects(graded([good, await patch({ edge: 64, without: "colour" })]), /Grade Stone: 'Mesh 2' has no base colour map/);
+  await assert.rejects(graded([await patch({ edge: 64, without: "material" })]), /Grade Stone: 'Mesh 1' has no material/);
+  await assert.rejects(run("Grade Stone", { "Mesh 2": good }), /geometry 'Mesh 1' is not connected/);
 });

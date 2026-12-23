@@ -361,6 +361,7 @@ Geometry Nodes make the geometry. Reducing it and baking its surface are operati
 | **Check Levels** | Mesh, Level 1, Level 2, Level 3 [mesh]; Triangles (2000); Mesh Ends (60 m), Level 1 Ends (180 m), Level 2 Ends (300 m) | **Levels**: the four side by side. Fails naming each level that breaks the [kit LOD policy](levels-of-detail.md#kit-lod-policy). |
 | **Collision Mesh** | Mesh [mesh], the sculpted rock; Lean X (0), Lean Y (0); Bury (0.4 m) | **Mesh**: a closed hull round the largest loose part, wound outward, without the stones and the soft foot. |
 | **Pack Atlas** | Mesh 1 [mesh], baked; Mesh 2 to Mesh 12 [mesh], optional; Atlas Size (2048, a power of two); Margin (2) | **Mesh 1** to **Mesh 12**: the same meshes on one shared material and atlas, their UVs moved. Empty where no mesh is connected. |
+| **Grade Stone** | Mesh 1 [mesh], with a base colour map; Mesh 2 to Mesh 12 [mesh], optional | **Mesh 1** to **Mesh 12**: the same meshes with their colour maps graded. Meshes with the same map keep sharing it. Empty where no mesh is connected. |
 
 They run `simplify` of [`high_to_low.py`](../adapters/blender/high_to_low.py) and `bake_level` of [`lod_bake.py`](../adapters/blender/lod_bake.py), the functions the [high-to-low module](high-to-low.md#the-module) runs for kits. An operation's digest covers its interface, the script and only the modules it loads, so an edit to the bake leaves cached simplifications valid.
 
@@ -381,7 +382,15 @@ Use **Part Triangles** for a rock with loose stones at its foot. One collapse ov
 
 The sockets are fixed because a group interface has no lists. Twelve hold the largest rock kit so far, the eleven river stones.
 
-Bake last, and pack after that. An object-space map holds directions in the baked mesh's own frame, so a group that turns or instances the mesh would light it wrongly. A native group refuses such an input, and `studio-lods.ts` refuses to build levels from it. Every geometry input of an operation must be connected, except Pack Atlas's Mesh 2 to Mesh 12. Bake Maps fails when more than 10 % of the surface finds no detailed mesh behind it, which means the two inputs are not the same shape in the same place.
+**Grade Stone** puts [Greyhaven's stone grade](../adapters/blender/stone_grade.py) on every base colour map, as the rock kits' atlas step does: lightness stays, colour speckle is softened, and colour is drawn towards one warm grey and kept under the [style check's](style-conformance.md) chroma limit for stone. Normal and roughness maps, UVs and shape are untouched.
+
+- **After Pack Atlas.** The grade softens colour over a share of the whole image. Pieces graded one by one and packed afterwards give another atlas than the kits'.
+- **One image stays one.** Maps with the same bytes are graded once, so the meshes of an atlas still share it.
+- **Refused by name:** a mesh without a material, or with a material whose base colour is not a map.
+
+Pack Atlas, then Grade Stone, on the pieces of the limestone kit give the kit's own atlas: the same rectangles and UVs, and every pixel of all three maps. [`limestone-rocks.test.ts`](../test/blender/limestone-rocks/limestone-rocks.test.ts) builds the kit and measures that.
+
+Bake last, pack after that, and grade the packed atlas. An object-space map holds directions in the baked mesh's own frame, so a group that turns or instances the mesh would light it wrongly. A native group refuses such an input, and `studio-lods.ts` refuses to build levels from it. Every geometry input of an operation must be connected, except Mesh 2 to Mesh 12 of Pack Atlas and Grade Stone. Bake Maps fails when more than 10 % of the surface finds no detailed mesh behind it, which means the two inputs are not the same shape in the same place.
 
 ## World mesh sources
 

@@ -1,14 +1,11 @@
-// Pack Atlas against the limestone kit's own atlas step (docs/oracle-parity.md), on the pieces of a finished build: the
-// step's images are the build's `pieces/atlas/atlas.glb`, its UVs those of the bundle the kit ships.
+// Pack Atlas and Grade Stone against the limestone kit's own atlas step (docs/oracle-parity.md), on the pieces of a
+// finished build: the step's images are the build's `pieces/atlas/atlas.glb`, its UVs those of the bundle the kit ships.
 import path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
 import { KHRTextureBasisu } from "@gltf-transform/extensions";
 import { LIMESTONE_LOD_CHAIN, LIMESTONE_PARTS, limestoneKey } from "../../../scripts/build-limestone-rocks.ts";
 import { runGeometryNodeGroup, type GeometryInput } from "../../../src/geometry-nodes.ts";
-import { decodePng } from "../../../src/lod-bake.js";
 import { corners, KINDS, movedBy, pixelDifference, readBaked, rounded, type Baked, type Kind, type Rect } from "../../atlas-measure.ts";
 
 type Part = (typeof LIMESTONE_PARTS)[number];
@@ -39,8 +36,10 @@ async function shippedUvs(build: string, part: Part, level: Level) {
 export type AtlasParity = {
   size: number; pieces: Record<string, { own: Baked; packed: Baked; rect: Rect; kitRect: Rect; uvError: number; triangles: [number, number] }>;
   images: Record<Kind, { sameBytes: boolean; largest: number; share: number }>;
-  /** The colour atlas after the kit's stone grade, which the kit's step applies and the operation leaves out. */
-  graded: { largest: number; share: number };
+  /** The packed meshes after Grade Stone, which is the kit's stone grade: its colour atlas against the kit's, whether
+   * all meshes still hold one set of images, whether normal and roughness are Pack Atlas's bytes, whether the positions
+   * are, and the most a UV moved, in pixels. */
+  graded: { largest: number; share: number; shared: boolean; otherMaps: boolean; shape: boolean; uvMoved: number };
 };
 
 /** Packs the pieces of `build` at one level and measures the result against the build's own atlas. */
@@ -74,9 +73,20 @@ export async function atlasParity(build: string, work: string, level: Level = "d
   }
   const packed = pieces[LIMESTONE_PARTS[0]]!.packed;
   const images = Object.fromEntries(KINDS.map((kind) => [kind, { sameBytes: Buffer.compare(packed.images[kind], kit.images[kind]) === 0, ...pixelDifference(packed.maps[kind], kit.maps[kind]) }])) as AtlasParity["images"];
-  const [plain, result] = [path.join(work, "colour.png"), path.join(work, "colour-graded.png")];
-  await writeFile(plain, packed.images.colour);
-  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "stone-grade.py"), "--",
-    path.resolve(import.meta.dirname, "../../../adapters/blender/stone_grade.py"), plain, result], { maxBuffer: 1 << 26 });
-  return { size: SIZE, pieces, images, graded: pixelDifference(decodePng(await bytes(result)), kit.maps.colour) };
+  // Grade Stone on the packed meshes (#1264) is the rest of the kit's atlas step: its colour has to be the kit's, and
+  // everything else has to stay what Pack Atlas made.
+  const socket = (index: number) => `Mesh ${index + 1}`;
+  const finished = await runGeometryNodeGroup({
+    schemaVersion: 1, group: "Grade Stone", values: {},
+    geometry: Object.fromEntries(LIMESTONE_PARTS.map((_part, index) => [socket(index), { glb: made.outputs[socket(index)]!.glb.path, sidecar: made.outputs[socket(index)]!.sidecar.path }])),
+  }, { outputDirectory: path.join(work, `graded.${level}`), cacheDirectory: path.join(work, "cache") });
+  const graded = await Promise.all(LIMESTONE_PARTS.map(async (_part, index) => readBaked(await bytes(finished.outputs[socket(index)]!.glb.path))));
+  const before = LIMESTONE_PARTS.map((part) => pieces[part]!.packed);
+  return { size: SIZE, pieces, images, graded: {
+    ...pixelDifference(graded[0]!.maps.colour, kit.maps.colour),
+    shared: graded.every((piece) => KINDS.every((kind) => Buffer.compare(piece.images[kind], graded[0]!.images[kind]) === 0)),
+    otherMaps: graded.every((piece, index) => (["normal", "rough"] as const).every((kind) => Buffer.compare(piece.images[kind], before[index]!.images[kind]) === 0)),
+    shape: graded.every((piece, index) => piece.position.length === before[index]!.position.length && piece.position.every((value, i) => value === before[index]!.position[i])),
+    uvMoved: Math.max(...graded.map((piece, index) => piece.uv.reduce((worst, value, i) => Math.max(worst, Math.abs(value - before[index]!.uv[i]!) * SIZE), piece.uv.length === before[index]!.uv.length ? 0 : Infinity))),
+  } };
 }
