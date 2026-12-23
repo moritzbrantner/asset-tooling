@@ -2,7 +2,8 @@
 //   bun scripts/hands.ts <handhold checkout> <request.json> <answer.json>
 // adapters/blender/hand_grips.py asks. All places and turns are in the person's exported space (metres, +Y up), a turn is
 // [x, y, z, w] and measured from the rest pose.
-//   grips: the prop's mesh, where the palm goes and which way fingers and thumb point -> finger turns and the prop in the hand
+//   grips: the prop's mesh, the right hand's place and which way each finger bone points -> closed on the prop: finger turns and the
+//     prop in the hand
 //   approach: per frame a place and the way the palm faces a surface -> which way round it the arm reaches it most easily
 //   round: per frame a bar's own frame, +Z along it, and a grip in that frame -> the same for a grip already found. With several
 //     ways to bring the bar, also which of them is easiest
@@ -18,7 +19,7 @@ type Request = {
   person: string;
   /** What every arm keeps out of: the clothed trunk, as rods. */
   trunk?: Rod[];
-  grips?: { name: string; side: "left" | "right"; prop: string; at: V3; fingers: V3; thumb: V3; bar?: number; slant?: number; pose?: { wrist: number[]; aims: Record<string, V3[]> } }[];
+  grips?: { name: string; prop: string; wrist: number[]; aims: Record<string, V3[]>; slide?: number }[];
   approach?: { side: "left" | "right"; frames: { at: V3; axis: V3; across: V3 }[] };
   round?: { side: "left" | "right"; grip: { at: V3; turn: Turn }; ways: { at: V3; turn: Turn }[][] };
   arms?: { side: "left" | "right"; loop?: boolean; frames: { at: V3; turn: Turn }[]; avoid?: Rod[] }[];
@@ -36,7 +37,12 @@ const person = await loadCharacter(request.person), full = bakeToTriMesh(person)
 for (const found of locateHands(full.mesh, { character: true }).hands) {
   const baked = subsetBaked(full, found.keep), options = { flipPalm: found.flip };
   const own = onOwnSkeleton(person, full, found.keep, baked, analyzeHandMesh(baked.mesh, options), options);
-  if (own.char && own.pivots) hands[found.handedness] = { ...own, baked };
+  if (!own.char || !own.pivots) continue;
+  // handhold takes the bone most of the hand's skin hangs on; with bones in the palm that is no longer the hand's own.
+  const wrist = own.char.bones.find((bone: any) => bone.name.toLowerCase() === `hand_${found.handedness[0]}`);
+  if (!wrist) throw new Error(`${request.person} has no ${found.handedness} hand joint; its hand hangs on ${own.char.handBone.name}`);
+  own.char.handBone = wrist;
+  hands[found.handedness] = { ...own, baked };
 }
 /** The arm above a hand; the palm's own way at rest tells how far the forearm can still turn. */
 const rods = (given: Rod[] = []) => given.map(({ a, b, radius }) => ({ a: vec(a), b: vec(b), radius }));
@@ -74,27 +80,6 @@ if (request.round) {
   }
   solveArm(arm, null);
   answer.turned = best;
-}
-
-/**
- * How much of a fist a hand makes round a bar of ``radius`` along ``axis``: how far each finger goes round it from the palm (handhold's
- * own check of a grip asks for 150 degrees), how far the thumb comes round from the other side, and the palm's distance.
- */
-function fist(model: any, wrist: any, angles: Float32Array, at: any, axis: any, radius: number) {
-  const joints = poseMatrices(model, angles), to = (p: any, j: number) => p.clone().applyMatrix4(joints[j]).applyMatrix4(wrist).sub(at);
-  const flat = (p: any) => p.addScaledVector(axis, -p.dot(axis)), palm = flat(model.frame.origin.clone().applyMatrix4(wrist).sub(at));
-  const round = (finger: any) => {
-    const chain = [palm.clone(), ...finger.joints.map((j: number) => flat(to(model.joints[j].position, j))), flat(to(finger.tip, finger.joints.at(-1)))];
-    let angle = 0;
-    for (let k = 1; k < chain.length; k++) angle += Math.atan2(new Vector3().crossVectors(chain[k - 1], chain[k]).dot(axis), chain[k - 1].dot(chain[k])) / DEG;
-    return angle;
-  };
-  const long = model.fingers.filter((f: any) => !f.isThumb).map(round), way = Math.sign(long.reduce((a: number, b: number) => a + b, 0)) || 1;
-  const wraps = long.map((a: number) => a * way), wrap = Math.min(...wraps), mean = wraps.reduce((a: number, b: number) => a + b, 0) / wraps.length;
-  const thumb = -round(model.fingers.find((f: any) => f.isThumb)) * way, gap = palm.length() - radius;
-  // A thick bar cannot be gone round as far. Where the palm touches it is the drawn skin's to say.
-  const full = Math.max(110, 190 - 2600 * Math.max(radius - 0.012, 0));
-  return { wrap, mean, thumb, gap, score: 3 * Math.min(wrap / full, 1) + 2 * Math.min(mean / full, 1) + 2.5 * Math.max(-0.5, Math.min(thumb / 80, 1)) - Math.max(gap - 0.045, 0) * 60 };
 }
 
 /** The hand model's own angles for fingers whose bones point along `aims`, from the knuckle on, in the resting hand's space. */
@@ -153,62 +138,25 @@ if (request.approach) {
 }
 
 if (request.grips?.length) {
-  const [{ buildRiggedHand }, { SkinGuard }, { GraspObject }, { solveGrasp, aimedApproach }, { characterPoseJson }] =
-    await Promise.all(["app/handRig.ts", "app/skinGuard.ts", "core/grasp/object.ts", "core/grasp/solver.ts", "app/exporter.ts"].map(from));
+  const [{ buildRiggedHand }, { SkinGuard }, { GraspObject }, { characterPoseJson }] =
+    await Promise.all(["app/handRig.ts", "app/skinGuard.ts", "core/grasp/object.ts", "app/exporter.ts"].map(from));
+  const { analysis, char, baked } = hand("right"), names = (contacts: any[]) => [...new Set(contacts.map((c) => analysis.model.fingers[c.finger].name))];
   for (const ask of request.grips) {
-    const { analysis, char, baked } = hand(ask.side), prop = await loadCharacter(ask.prop), object = new GraspObject(bakeToTriMesh(prop).mesh);
-    const guard = new SkinGuard(buildRiggedHand(baked, analysis), object), inside = vec(ask.at), bar = vec(ask.thumb).normalize(), found: any[] = [];
-    // Round a bar every side is as good, but the search does not land equally well from each; and a bar may lie straight across
-    // the palm or aslant, from the forefinger's middle to the heel of the hand.
-    if (ask.pose) {
-      // A grip set by hand: only its last millimetres are looked for.
-      const wrist = new Matrix4().fromArray(ask.pose.wrist), angles = aimed(analysis.model, ask.pose.aims), clear = guard.clear(wrist, angles, { contact: 0.004, maxMove: 0.006 });
-      const contacts = guard.contacts(clear.wrist, clear.angles, 0.0025), after = guard.measure(clear.wrist, clear.angles);
-      const pose = characterPoseJson(char, analysis.model, { wrist: clear.wrist, angles: clear.angles } as any, ask.name, prop);
-      answer.grips[ask.name] = {
-        fingers: Object.fromEntries(pose.bones.map((bone: any) => [bone.name, bone.delta])), propInHand: pose.objectInHandBone,
-        touching: [...new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => analysis.model.fingers[c.finger].name))], segments: new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => c.finger * 8 + c.link)).size,
-        palm: contacts.some((c: any) => c.finger < 0), stable: true, skinMm: +(clear.after.worst * 1000).toFixed(2), spin: [0, 0, 0, 1], movedMm: +(clear.moved * 1000).toFixed(1),
-        gapsMm: Object.fromEntries(Object.entries(after.gap).map(([part, gap]) => [part, +((gap as number) * 1000).toFixed(1)])), turned: clear.changes,
-      };
-      continue;
+    const prop = await loadCharacter(ask.prop), object = new GraspObject(bakeToTriMesh(prop).mesh), guard = new SkinGuard(buildRiggedHand(baked, analysis), object);
+    // The hand is given; only its last millimetres are looked for, and it may not be pushed out of its hold.
+    const clear = guard.clear(new Matrix4().fromArray(ask.wrist), aimed(analysis.model, ask.aims), { contact: 0.004, maxMove: ask.slide ?? 0.006 });
+    // It leaves a finger that starts well off the prop where it is; people close every one.
+    const { gap } = guard.measure(clear.wrist, clear.angles), REACH = 0.03;
+    for (const [i, finger] of analysis.model.fingers.entries()) {
+      const off = (gap as Record<string, number>)[finger.name === "pinky" ? "little" : finger.name]!;
+      if (off > 0.0015 && off < REACH) (guard as any).closeFinger(i, clear.wrist, clear.angles, 0.001, 0.001, []);
     }
-    const slant = ask.slant ?? 9, ways = ask.bar ? [[0, slant - 9], [0, slant + 9], [1.6, slant], [1.6, slant + 18], [3.2, slant + 9], [4.8, slant - 9], [4.8, slant]] : [[0, 0]];
-    for (const [round, aslant] of ways as [number, number][]) {
-      const spin = new Quaternion().setFromAxisAngle(bar, round), fingers = vec(ask.fingers).normalize().applyQuaternion(spin);
-      const facing = aimedApproach(analysis.model, { fingers, thumb: bar }).normal;
-      const aim = { fingers: fingers.clone().applyAxisAngle(facing, aslant * DEG), thumb: bar.clone().applyAxisAngle(facing, aslant * DEG) };
-      // The palm goes on the surface, not into the middle of the handle: look for it from the palm's side.
-      const hit = object.bvh.raycastFirst(new Ray(inside.clone(), facing.clone()), 2 /* both sides */), point = hit ? hit.point.clone() : inside;
-      for (const grasp of await solveGrasp(analysis.model, object, { gripPoint: point, gripNormal: facing, aim, com: point, mode: "any", friction: 0.6, maxResults: ask.bar ? 12 : 5 })) {
-        found.push({ grasp, spin, score: ask.bar ? fist(analysis.model, grasp.wrist, grasp.angles, inside, bar, ask.bar).score + (grasp.stable ? 1 : 0) : grasp.score });
-      }
-    }
-    // Keeping the drawn skin out of the prop takes the time, and it can spoil a grip: the most promising are carried through one
-    // by one, until one is a whole fist.
-    const good = ask.bar ? 13.2 : Infinity, tried: any[] = [];
-    let best: any;
-    for (const { grasp, spin } of found.sort((x, y) => y.score - x.score)) {
-      if (tried.length >= (ask.bar ? 20 : 5) || best?.score >= good) break;
-      const near = grasp.wrist.elements as number[];
-      if (tried.some((was) => near.every((value, i) => Math.abs(value - was[i]) < 0.01))) continue;
-      tried.push([...near]);
-      const clear = guard.clear(grasp.wrist, grasp.angles, {}), contacts = guard.contacts(clear.wrist, clear.angles);
-      const fingers = new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => analysis.model.fingers[c.finger].name));
-      const segments = new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => c.finger * 8 + c.link)).size, palm = contacts.some((c: any) => c.finger < 0);
-      const held = ask.bar ? fist(analysis.model, clear.wrist, clear.angles, inside, bar, ask.bar) : undefined;
-      // Fingers on it with their whole length, not their tips; close to where it was asked to be; no skin inside it.
-      const score = (held ? held.score : 0) + fingers.size * 0.6 + segments / 5 + (palm ? 1 : 0) - (ask.bar ? 0 : clear.moved / 0.012) - (clear.clear ? 0 : 5) + (grasp.stable ? 1 : 0);
-      if (process.env.HANDS_DEBUG) console.error(ask.name, score.toFixed(2), JSON.stringify(held), "fingers", fingers.size, "segments", segments, "palm", palm, "moved", (clear.moved * 1000).toFixed(1), "stable", grasp.stable);
-      if (!best || score > best.score) best = { spin, score, segments, held, grasp, clear, fingers: [...fingers], palm };
-    }
-    if (!best) throw new Error(`no grip of ${ask.name} for the ${ask.side} hand`);
-    best.grasp.wrist.copy(best.clear.wrist);
-    best.grasp.angles = best.clear.angles;
-    const pose = characterPoseJson(char, analysis.model, best.grasp, ask.name, prop);
+    const contacts = guard.contacts(clear.wrist, clear.angles, 0.0025), fingers = contacts.filter((c: any) => c.finger >= 0), after = guard.measure(clear.wrist, clear.angles);
+    const pose = characterPoseJson(char, analysis.model, { wrist: clear.wrist, angles: clear.angles } as any, ask.name, prop);
     answer.grips[ask.name] = {
-      fingers: Object.fromEntries(pose.bones.map((bone: any) => [bone.name, bone.delta])), propInHand: pose.objectInHandBone,
-      touching: best.fingers, segments: best.segments, ...(best.held ? { wrapDegrees: Math.round(best.held.wrap), thumbDegrees: Math.round(best.held.thumb), palmMm: +(best.held.gap * 1000).toFixed(1) } : {}), palm: best.palm, stable: best.grasp.stable, skinMm: +(best.clear.after.worst * 1000).toFixed(2), spin: best.spin.toArray(), movedMm: +(best.clear.moved * 1000).toFixed(1),
+      fingers: Object.fromEntries(pose.bones.map((bone: any) => [bone.name, bone.delta])), propInHand: pose.objectInHandBone, touching: names(fingers),
+      segments: new Set(fingers.map((c: any) => c.finger * 8 + c.link)).size, palm: contacts.length > fingers.length, skinMm: +(after.worst * 1000).toFixed(2), movedMm: +(clear.moved * 1000).toFixed(1),
+      gapsMm: Object.fromEntries(Object.entries(after.gap).map(([part, gap]) => [part, +((gap as number) * 1000).toFixed(1)])),
     };
   }
 }

@@ -48,6 +48,20 @@ test("everyone wears a garment and a look that exist, and a look's colours are l
   assert.deepEqual(lookShows({ cut: { sleeve: 0, vee: 0.1, slit: {} } }), ["under.arms", "under.chest", "under.legs"]);
 });
 
+test("every hold is like a hand people were measured to have", { skip, timeout: 120_000 }, async () => {
+  const found = await inBlender(`
+import hand_grips as hg, human_clips as hc, measured_grips as mg
+hands = mg.hands()
+print("RESULT " + json.dumps({"holds": {p: [h.get("like"), "radius" in h] for p, h in hg.HOLDS.items()}, "props": [p in hc.PROPS for p in hg.HOLDS], "whole": [p in hg.HOLDS for p in hg.WHOLE],
+    "hands": {k: [v["people"], [b for f in ("index", "middle", "ring", "pinky") for b in v[f]]] for k, v in hands.items()}}))
+`);
+  assert.ok(found.props.every(Boolean) && found.whole.every(Boolean));
+  for (const [prop, [like, handle]] of Object.entries(found.holds) as [string, [string | null, boolean]][]) assert.ok(!handle || like !== null && like in found.hands, `${prop} is held like ${like}`);
+  for (const [task, [people, bends]] of Object.entries(found.hands) as [string, [number, number[]]][]) {
+    assert.ok(people > 20 && bends.length === 8 && bends.every((bend) => bend > -10 && bend < 110), `${task}: ${bends}`);
+  }
+});
+
 test("a look cuts and dyes a pattern where it says, at true size", { skip, timeout: 300_000 }, async () => {
   const found = await inBlender(`
 import numpy as np, human_clips as hc, garment_patterns as gp, garment_looks as gl, runpy, os

@@ -3,8 +3,8 @@
 A recording says where a hand went, not how it holds something: the actor held nothing, and his hand was another size.
 So a clip's props are placed by the recording first (``human_clips``), and then each hand is fitted to its prop:
 
-1. ``Hands.grip`` asks handhold for a grip of the prop's own mesh by this person's own hand: the fingers closed on it, no
-   skin inside it, and friction enough to carry it. One grip serves a whole clip, so a fist never fidgets.
+1. ``Hands.grip`` takes the hand people were measured to have for such a thing (``measured_grips``) and has handhold close it on
+   the prop's own mesh by this person's own skin, with none of it inside. One grip serves every clip, so a fist never fidgets.
 2. ``Hands.place`` asks its arm solver for collarbone, elbow, forearm and wrist in every frame, inside a human's range.
 
 ``scripts/hands.ts`` runs handhold, without a window. Its space is the exported one, +Y up; a turn is measured from rest.
@@ -22,31 +22,34 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 import hand_poses
+import measured_grips
 import library_motion as lm
 
 UP = Matrix.Rotation(math.radians(-90), 4, "X")        # Blender's +Z up as glTF's +Y up
 UP_TURN = UP.to_quaternion()
 SIDES = {"l": "left", "r": "right"}
-VERSION = {"grips": 5, "arms": 7}   # of scripts/hands.ts and its handhold: kept answers of another one are asked for again
+VERSION = {"grips": 10, "arms": 9}   # of scripts/hands.ts and its handhold: kept answers of another one are asked for again
 CHAIN = ("clavicle", "upperarm", "lowerarm", "hand")
 
-# Where a hand holds each prop, in the prop's own frame, at ``at``. A handle runs along ``thumb`` and may be taken from any side;
-# a surface is met by the palm, which faces along ``palm``. ``fingers`` fixes which way they point past it. A handle with a
-# ``radius`` is a plain round bar: its grip is found once for each thickness.
-# ``slant`` lays it aslant through the palm, in degrees: 0 is square to the forearm, a blade goes on almost along it.
+# Where a hand holds each prop, in the prop's own frame, at ``at``, and ``like`` what: a task people's hands were measured in
+# (``measured_grips``). That is all a new prop needs. A handle of ``radius`` runs along ``thumb``; it may be taken from any side, or
+# with ``fingers`` only so that they point that way past it. A surface is met by the palm, which faces along ``palm``.
+# What is ``soft`` gives by so much under a finger.
+# ``slants`` are the ways a handle may lie across the palm, in degrees: 0 is square to the forearm.
+SQUARE, ASLANT = (0, 8, 16), (10, 18, 28)
 HOLDS = {
-    "tankard": {"at": (0, -.002, 0), "fingers": (1, 0, 0), "thumb": (0, 0, 1)},
-    "loaf": {"at": (0, 0, -.03), "thumb": (0, 0, 1), "radius": .036},
-    "spoon": {"at": (0, 0, -.01), "thumb": (0, 0, 1), "radius": .0045},
+    "tankard": {"at": (0, -.002, .005), "fingers": (0, 1, 0), "thumb": (0, 0, 1), "radius": .0065, "like": "jug handle"},
+    "loaf": {"at": (0, 0, -.03), "thumb": (0, 0, 1), "radius": .036, "like": "cup", "soft": .0015},
+    "spoon": {"at": (0, 0, -.01), "thumb": (0, 0, 1), "radius": .0045, "like": "jug handle"},
     "bowl": {"at": (0, .012, 0), "palm": (0, 0, 1)},
-    "torch": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .015},
-    "lantern": {"at": (0, 0, 0), "fingers": (0, 0, -1), "thumb": (0, 1, 0), "radius": .0085},
-    "broom": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0125},
-    "rake": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .013},
-    "axe": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0145},
-    "knife": {"at": (0, 0, -.005), "thumb": (0, 0, 1), "radius": .0115, "slant": 42},
+    "torch": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .015, "like": "iron"},
+    "lantern": {"at": (0, 0, 0), "fingers": (0, 0, -1), "thumb": (0, 1, 0), "radius": .0085, "like": "jug handle"},
+    "broom": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .013, "like": "iron"},
+    "rake": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .013, "like": "iron"},
+    "axe": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0145, "like": "iron", "slants": ASLANT},
+    "knife": {"at": (0, 0, -.005), "thumb": (0, 0, 1), "radius": .0115, "like": "knife", "slants": (24, 34)},
 }
-BESIDE = ("tankard",)   # what stands beside the palm; for the left hand its fingers point the other way
+WHOLE = ("tankard",)   # its handle is more than a bar: the grip is closed on the prop itself
 
 
 def out(v):
@@ -102,14 +105,18 @@ class Hands:
                 self.key = hashlib.sha256(file.read()).hexdigest()
         return self.files["person"]
 
-    def prop(self, prop):
-        if prop not in self.files:
+    def prop(self, prop, mirror=False):
+        name = f"{prop}.mirrored" if mirror else prop
+        if name not in self.files:
             import human_clips
             bar = isinstance(prop, float)
             o = human_clips.join("bar" if bar else prop, [human_clips.tube("bar", [(0, 0, -.2), (0, 0, .2)], prop, human_clips.wood(), 16)] if bar else human_clips.PROPS[prop][0]())
-            self.files[prop] = self.export(f"prop.{prop}", [o])
+            if mirror:
+                o.data.transform(Matrix.Diagonal((-1, 1, 1, 1)))
+                o.data.flip_normals()
+            self.files[name] = self.export(f"prop.{name}", [o])
             bpy.data.objects.remove(o)
-        return self.files[prop]
+        return self.files[name]
 
     def trunk(self):
         """The clothed trunk as three rods side by side, for the arms to stay out of."""
@@ -143,66 +150,60 @@ class Hands:
         with open(answer) as file:
             return json.load(file)
 
-    def bar(self, radius, side, slant=None):
-        """The best grip of a round bar along +Z, the fingers pointing along +Y past it: the hand joint's matrix, and the
-        fingers' turns."""
-        seat, closed, spin = self.grip(float(round(radius * 2000) / 2000), "r", (0, 0, 0), (0, 1, 0), (0, 0, 1), radius, slant)
-        joint = spin.inverted().to_matrix().to_4x4() @ seat.inverted()
-        if side == "r":
-            return joint, closed
-        # The left hand is the right one's mirror image, so its grip is too.
-        turn = joint.to_quaternion() @ self.rest.turn["hand_r"].inverted()
-        self.report[f"{radius}.l"] = self.report[f"{float(round(radius * 2000) / 2000)}.r"]
-        return (Matrix.LocRotScale(mirrored(joint.to_translation()), mirrored(turn) @ self.rest.turn["hand_l"], None),
-                {name[:-1] + "l": mirrored(q) for name, q in closed.items()})
-
-    def prepare(self):
-        """Works out the grips every villager needs side by side: they take most of a build's time."""
-        bars = {(float(round(h["radius"] * 2000) / 2000), h.get("slant", 0)) for h in HOLDS.values() if "radius" in h}
-        asks = [self.wish(bar, "r", (0, 0, 0), (0, 1, 0), (0, 0, 1), bar, slant) for bar, slant in sorted(bars)]
-        mug = HOLDS["tankard"]
-        asks.append(self.wish("tankard", "r", mug["at"], mug["fingers"], mug["thumb"]))
+    def poses_of(self, hold):
+        """The grips ``hold`` may mean on this person's hand: worked out once, then kept."""
+        slants = hold.get("slants", SQUARE)
         self.person()
-        with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
-            list(pool.map(self.ask, asks))
+        kept = os.path.join(self.cache, "pose." + hashlib.sha256(json.dumps([measured_grips.VERSION, measured_grips.hands(), self.key, hold.get("like"), hold.get("radius"), slants]).encode()).hexdigest()[:24] + ".json")
+        if not os.path.exists(kept):
+            body = next(o for o in self.rig.children if o.name == "body")
+            grip = measured_grips.round_handle(self.rest, body, hold["like"], hold["radius"], slants) if "radius" in hold else [measured_grips.flat_on(self.rest, body, hold.get("like", "cloth"))]
+            with open(kept, "w") as file:
+                json.dump(grip, file)
+        with open(kept) as file:
+            return json.load(file)
 
-    def wish(self, prop, side, at, fingers, thumb, bar=None, slant=None):
-        return {"grips": [{"name": f"{prop}.{side}", "side": SIDES[side], "prop": self.prop(prop), "at": out(at), "fingers": out(fingers), "thumb": out(thumb), **({"bar": bar} if bar else {}), **({"slant": slant} if slant else {})}]}
+    def wish(self, prop, side, hold):
+        """What handhold is asked: the hand of ``hold`` round ``prop``, for its skin to be closed on it. A left hand is asked for as the
+        right one that its mirror image is, on the mirrored prop."""
+        flip = (lambda v: (-v[0], v[1], v[2])) if side == "l" else tuple
+        whole = "radius" not in hold or prop in WHOLE
+        asks = []
+        for k, grip in enumerate(self.poses_of(hold)):
+            if "surface" in grip:
+                grip.update(at=flip(hold["at"]), palm=flip(hold["palm"]), faces=flip(hold["fingers"]))
+            elif whole:
+                grip.update(at=flip(hold["at"]), up=flip(hold["thumb"]), faces=flip(hold["fingers"]))
+            turned, place = hand_poses.turns(self.rest, grip), hand_poses.prop_at(self.rest, grip)
+            wrist = UP @ place.inverted() @ UP.inverted()
+            asks.append({"name": f"{prop}.{side}.{k}", "prop": self.prop(prop if whole else hold["radius"], whole and side == "l"),
+                         "wrist": [round(x, 7) for column in wrist.transposed() for x in column],
+                         "aims": {finger: [out(v) for v in along] for finger, along in hand_poses.aims(self.rest, turned).items()},
+                         **({"slide": .015} if "surface" in grip else {})})  # A palm on a surface is held by nothing but that.
+        return {"grips": asks}
 
-    def grip(self, prop, side, at, fingers, thumb, bar=None, slant=None):
-        """The grip of ``prop`` nearest to that way of holding it: the prop's matrix in the hand joint, and the fingers' turns."""
-        thumb = Vector(thumb).normalized()
-        fingers = Vector(fingers)
-        fingers = (fingers - thumb * fingers.dot(thumb)).normalized()
-        name = f"{prop}.{side}"
-        found = self.ask(self.wish(prop, side, at, fingers, thumb, bar, slant))["grips"][name]
-        self.report[name] = {k: found[k] for k in ("touching", "segments", "palm", "stable", "skinMm", "movedMm", "wrapDegrees", "thumbDegrees", "palmMm") if k in found}
+    def grip(self, prop, side, hold):
+        """How ``side`` holds ``prop``: the hand joint's matrix in the prop's frame (in a bare handle's: along +Z, the fingers past it along
+        +Y), and the fingers' turns."""
+        # The best is the one with no skin in the prop beyond a hair's give, and nothing of the hand off it.
+        found = min(self.ask(self.wish(prop, side, hold))["grips"].values(),
+                    key=lambda g: 5 * max(0, g["skinMm"] - 1.05) + sum(min(max(gap, 0), 10) for gap in g["gapsMm"].values()))
+        self.report[f"{prop}.{side}"] = {k: found[k] for k in ("touching", "segments", "palm", "skinMm", "movedMm", "gapsMm")}
+        self.report[f"{prop}.{side}"]["skinMm"] = max(0, found["skinMm"] - 1000 * hold.get("soft", 0))
         p, q = found["propInHand"]["position"], found["propInHand"]["quaternion"]
-        seat = Matrix.LocRotScale(Vector(p), Quaternion((q[3], q[0], q[1], q[2])), None) @ UP
-        return seat, {bone: turn_in(q) for bone, q in found["fingers"].items()}, turn_in(found["spin"])
-
-    def posed(self, prop, side, grip=None):
-        """A grip set by hand (``hand_poses``), closed on the prop by this person's own hand: as ``grip``, for either side."""
-        grip = grip or hand_poses.grips()[prop]
-        turned, place = hand_poses.turns(self.rest, grip), hand_poses.prop_at(self.rest, grip)
-        wrist = UP @ place.inverted() @ UP.inverted()
-        pose = {"wrist": [round(x, 7) for column in wrist.transposed() for x in column],
-                "aims": {finger: [out(v) for v in along] for finger, along in hand_poses.aims(self.rest, turned).items()}}
-        name = f"{prop}.r"
-        ask = self.wish(prop, "r", grip.get("at", (0, 0, 0)), (0, 1, 0), (0, 0, 1))
-        ask["grips"][0]["pose"] = pose
-        found = self.ask(ask)["grips"][name]
-        self.report[f"{prop}.{side}"] = {k: found[k] for k in ("touching", "segments", "palm", "stable", "skinMm", "movedMm", "gapsMm")}
-        p, q = found["propInHand"]["position"], found["propInHand"]["quaternion"]
-        seat = Matrix.LocRotScale(Vector(p), Quaternion((q[3], q[0], q[1], q[2])), None) @ UP
+        joint = (Matrix.LocRotScale(Vector(p), Quaternion((q[3], q[0], q[1], q[2])), None) @ UP).inverted()
         closed = {bone: turn_in(q) for bone, q in found["fingers"].items()}
         if side == "r":
-            return seat, closed
-        # A mirrored hand holds the mirrored prop, which is the prop itself seen from its other side.
-        joint = seat.inverted()
+            return joint, closed
         turn = joint.to_quaternion() @ self.rest.turn["hand_r"].inverted()
-        joint = Matrix.LocRotScale(mirrored(joint.to_translation()), mirrored(turn) @ self.rest.turn["hand_l"], None)
-        return joint.inverted(), {bone[:-1] + "l": mirrored(q) for bone, q in closed.items()}
+        return (Matrix.LocRotScale(mirrored(joint.to_translation()), mirrored(turn) @ self.rest.turn["hand_l"], None),
+                {bone[:-1] + "l": mirrored(q) for bone, q in closed.items()})
+
+    def prepare(self):
+        """Works out the grips every villager needs, handhold's part side by side."""
+        asks = [self.wish(prop, "r", hold) for prop, hold in HOLDS.items() if "radius" in hold]
+        with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
+            list(pool.map(self.ask, asks))
 
     def ribs(self, pose):
         """What takes a point of ``pose`` back to the resting body: the solver's own body never moves."""
@@ -248,17 +249,20 @@ class Hands:
                 pose.turns[j] = q if w >= 1 else pose.turns[j].slerp(q, w)
             pose.solve()
 
-    def hold(self, poses, prop, side, places, spots=None, hold=None, anchor=None, avoid=(), free=False):
+    def hold(self, poses, prop, side, places, spots=None, hold=None, anchor=None, avoid=(), free=False, when=None):
         """Fits ``side`` to ``prop``, which stands at ``places``, its world matrix per pose. ``spots`` slides the hold along the
         handle per pose. With ``free`` the prop may come to its ``anchor`` from another side, if that is easier for the arm.
-        Returns the prop's matrix in the hand joint."""
+        ``when`` says per pose how much the
+        anchor matters. Returns the prop's matrix in the hand joint."""
         hold = hold or HOLDS[prop]
         rest = self.rest
         thumb = Vector(hold.get("thumb", (0, 0, 0)))
         at = Vector(hold["at"])
         slide = [thumb * s for s in (spots if spots is not None else [0] * len(poses))]
-        if "radius" in hold:
-            own, closed = self.bar(hold["radius"], side, hold.get("slant"))
+        if prop in WHOLE:
+            joint, closed = self.grip(prop, side, hold)
+        elif "radius" in hold:
+            own, closed = self.grip(prop, side, hold)
             frame = Matrix.LocRotScale(at, thumb.to_track_quat("Z", "Y"), None)
             if "fingers" in hold:
                 fingers = Vector(hold["fingers"])
@@ -268,7 +272,7 @@ class Hands:
                 ways = [Quaternion()]
                 if free:  # Turned about the vertical, and its far end lifted or lowered.
                     ways += [Quaternion(Vector((0, 0, 1)), math.radians(yaw)) @ Quaternion(Vector((1, 0, 0)), math.radians(pitch))
-                             for yaw in range(-75, 76, 25) for pitch in (-30, 0, 30)]
+                             for yaw in range(-75, 76, 25) for pitch in (-60, -30, 0, 30, 60)]
                 brought = [[self.about(places[i], anchor, way) if free else places[i] for i in range(len(poses))] for way in ways]
                 frames = [[self.seen(poses[i], some[i] @ Matrix.Translation(slide[i]) @ frame) for i in self.some(poses, 20 if free else 8)] for some in brought]
                 # Handed over without the export's turn: the frames' own axes are only passed through.
@@ -278,9 +282,8 @@ class Hands:
             joint = frame @ own
         else:
             if "fingers" in hold:
-                fingers = Vector(hold["fingers"]) * (-1 if prop in BESIDE and side == "l" else 1)
-                if "palm" in hold:
-                    thumb = fingers.cross(Vector(hold["palm"])) * (1 if side == "r" else -1)
+                fingers = Vector(hold["fingers"])
+                palm = Vector(hold["palm"]) if "palm" in hold else thumb.cross(fingers) * (1 if side == "r" else -1)
             else:
                 palm = Vector(hold["palm"])
                 across = palm.orthogonal().normalized()
@@ -292,9 +295,7 @@ class Hands:
                     frames.append({"at": out(back @ (m @ at - ribs) + rest.at["spine_03"]), "axis": out(turn @ palm), "across": out(turn @ across)})
                 way = self.ask({"approach": {"side": SIDES[side], "frames": frames}})["turned"]
                 fingers = Quaternion(palm, math.radians(way["angle"])) @ across
-                thumb = fingers.cross(palm) * way["palm"]
-            seat, closed, _ = self.grip(prop, side, at, fingers, thumb)
-            joint = seat.inverted()
+            joint, closed = self.grip(prop, side, {**hold, "palm": tuple(palm), "fingers": tuple(fingers)})
         if spots is not None:
             loop = (poses[0].hips - poses[-1].hips).length < 1e-6
             for _ in range(2):  # Smoothed, and once more for what the smoothing took back.
@@ -306,12 +307,24 @@ class Hands:
         if anchor:
             # Where the wrist had to give way, the prop turned with it: bring its ``anchor`` back to where it belongs. The hand
             # keeps the turn it could reach, or each correction would start another search and move the prop again.
-            for _ in range(5):
-                for i, (pose, m, s) in enumerate(zip(poses, places, slide)):
+            # A place the arm cannot reach would be chased further each time, so the best round is kept.
+            best = None
+            when = when or [1] * len(poses)
+            for _ in range(9):
+                off = []
+                for pose, m, s in zip(poses, places, slide):
                     now = Matrix.LocRotScale(pose.solve()[f"hand_{side}"], pose.turns[f"hand_{side}"], None) @ (Matrix.Translation(s) @ joint).inverted()
-                    wrists[i] = wrists[i] + (m @ Vector(anchor) - now @ Vector(anchor))
+                    off.append(m @ Vector(anchor) - now @ Vector(anchor))
+                worst = max(o.length * w for o, w in zip(off, when))
+                if best is None or worst < best[0]:
+                    best = worst, [w.copy() for w in wrists], [t.copy() for t in turns]
+                for i, (pose, o) in enumerate(zip(poses, off)):
+                    wrists[i] = wrists[i] + o
                     turns[i] = pose.turns[f"hand_{side}"] @ rest.turn[f"hand_{side}"].inverted()
                 self.place(poses, side, wrists, turns, closed, avoid)
+            self.place(poses, side, best[1], best[2], closed, avoid)
+            # The prop goes along with this hand: what shows is how near its anchor came, not where the wrist was asked to be.
+            self.report["arms"][side]["short"] = 0
         return (Matrix.Translation(slide[0]) @ joint).inverted()
 
     def within(self, poses, side, places, slide, along, joint):
@@ -342,7 +355,8 @@ class Hands:
 
     def rest_hand(self, poses, side):
         """A hand with nothing to do: a third of the way closed, as a hand hangs, its wrist kept within a human's range."""
-        _, closed = self.bar(HOLDS["axe"]["radius"], side, HOLDS["axe"].get("slant"))
+        _, closed = self.grip("axe", side, HOLDS["axe"])
+        self.report.pop(f"axe.{side}", None)
         wrists, turns = [], []
         for pose in poses:
             wrists.append(pose.solve()[f"hand_{side}"].copy())

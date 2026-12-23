@@ -11,7 +11,7 @@ export const ROOT = path.resolve(import.meta.dir, "..");
 export const AUTHORED = path.join(ROOT, "adapters/blender/anatomical-humans");
 /** The recipes, each by name: CI runs this suite for a change to these, not to every file beside them. */
 export const RECIPES = [
-  "anatomical_humans_build.py", "anatomical_human.py", "human_clips.py", "hand_grips.py", "hand_poses.py", "limb_joints.py", "library_motion.py", "nedo_cloth.py", "skirt_motion.py", "draped_garments.py", "garment_patterns.py", "garment_looks.py", "head_cloths.py", "resident_clothing.py",
+  "anatomical_humans_build.py", "anatomical_human.py", "human_clips.py", "hand_grips.py", "hand_poses.py", "measured_grips.py", "grip_review.py", "limb_joints.py", "library_motion.py", "nedo_cloth.py", "skirt_motion.py", "draped_garments.py", "garment_patterns.py", "garment_looks.py", "head_cloths.py", "resident_clothing.py",
 ].map((name) => path.join(path.dirname(AUTHORED), name));
 /** Ignored, like the managed Blender. */
 export const TOOLS = path.join(ROOT, ".artifacts/toolchain/anatomical-humans");

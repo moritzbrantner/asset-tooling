@@ -1,8 +1,8 @@
-"""Grips set by hand after photographs, as data (``anatomical-humans/grips.json``), put on any person's own hand.
+"""A grip as numbers, and what it makes of any person's own hand. ``measured_grips`` finds them; nobody sets them by hand.
 
-How people hold a thing is not to be found in its shape: a mug's handle goes through the fist, a hammer lies aslant in the palm
-with the thumb along it. So the pose is given, and only the last millimetres are worked out, on each person's own skin and
-the prop's own mesh (handhold's skin guard, by ``hand_grips``). All of it is for the right hand; the left one's is its mirror image.
+How people hold a thing is not to be found in its shape: a mug's handle goes through the fist, a hammer lies aslant in the palm.
+So the pose is given, and only the last millimetres are worked out, on each person's own skin and the prop's own mesh
+(handhold's skin guard, by ``hand_grips``). All of it is for the right hand; the left one's is its mirror image.
 
 - ``flex``: how far each finger's three joints bend towards the palm, in degrees; ``spread`` fans a finger towards the little one's side.
 - ``thumb``: for each joint ``[down, along, out]``: towards the little finger's side, along the fingers, and out from the palm.
@@ -10,21 +10,15 @@ the prop's own mesh (handhold's skin guard, by ``hand_grips``). All of it is for
   towards the little finger, ``along`` the fingers, ``out`` of the palm. ``slant`` turns it in the palm's plane, ``lift`` out of it.
 - ``at``: the prop's point on that line; ``up`` its direction along it, towards the thumb; ``faces`` its side that looks the way the fingers
   point, turned about the line by ``round``.
+- ``surface``, instead of ``bar``: the palm lies on the prop at ``at``, facing along ``palm``, the fingers pointing along ``faces``; ``out`` is
+  how far it stands off the knuckle, ``tilt`` how far it leans towards the fingertips.
 """
-import json
 import math
-import os
 
 from mathutils import Matrix, Quaternion, Vector
 
 HAND = .1   # from the wrist to the middle finger's knuckle in the hand the grips were set on
-FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "anatomical-humans", "grips.json")
 FINGERS = ("index", "middle", "ring", "pinky")
-
-
-def grips(path=FILE):
-    with open(path) as file:
-        return json.load(file)
 
 
 def palm(rest):
@@ -74,6 +68,15 @@ def aims(rest, turned):
 def prop_at(rest, grip):
     """The prop's place in the world while the hand rests."""
     x, y, z = palm(rest)
+    if "surface" in grip:
+        spot, scale = grip["surface"], (rest.at["middle_01_r"] - rest.at["hand_r"]).length / HAND / 1000
+        into, ahead = Vector(grip["palm"]).normalized(), Vector(grip["faces"])
+        ahead = (ahead - into * ahead.dot(into)).normalized()
+        lean = math.radians(spot["tilt"])
+        y, z = y * math.cos(lean) + z * math.sin(lean), z * math.cos(lean) - y * math.sin(lean)
+        turn = Matrix((y.cross(z), y, z)).transposed() @ Matrix((ahead.cross(into), ahead, into))
+        centre = rest.at["middle_01_r"] + (y * spot["along"] + z * spot["out"]) * scale
+        return Matrix.LocRotScale(centre, turn.to_quaternion(), None) @ Matrix.Translation(-Vector(grip["at"]))
     bar, scale = grip["bar"], (rest.at["middle_01_r"] - rest.at["hand_r"]).length / HAND / 1000
     centre = rest.at["middle_01_r"] + (x * bar["across"] + y * bar["along"] + z * bar["out"]) * scale
     line = -x   # towards the thumb

@@ -421,8 +421,6 @@ class Studio:
                 fist = grip_frame(middle, side)
                 along = (fist.to_quaternion() @ Vector((0, 0, 1))).xy.to_3d().normalized()
                 seat = hand_matrix(middle, side).inverted() @ Matrix.Translation(fist.to_translation()) @ basis_upright(along)
-            if held["prop"] in hand_grips.BESIDE:  # Not before the knuckles but beside the palm.
-                seat = seat @ Matrix.Rotation(math.radians(90 if side == "r" else -90), 4, "Z")
             if held.get("shift"):
                 seat = seat @ Matrix.Translation(held["shift"])
             near = nearness(poses, side) if held.get("mouth") else [0] * len(poses)
@@ -477,7 +475,8 @@ class Studio:
                     half = held["width"] / 2 - .06
                     hold, second = ({"at": (half * s, .02, 0), "fingers": (-.25 * s, -1, 0), "thumb": (s, -.25, 0)} for s in ((-1, 1) if side == "r" else (1, -1)))
                 spots = hand_grips.even([(m.inverted() @ self.fist(p, other)).z for m, p in zip(places, poses)], loop) if held.get("haft") else None
-                seat = self.hands.hold(poses, prop, side, places, hold=hold, anchor=self.lip if held.get("mouth") else None, free=bool(held.get("mouth")) and prop != "tankard")
+                seat = self.hands.hold(poses, prop, side, places, hold=hold, anchor=self.lip if held.get("mouth") else None, free=bool(held.get("mouth")) and prop != "tankard",
+                                       when=nearness(poses, side) if held.get("mouth") else None)
                 busy.add(side)
                 if spots is not None or second:
                     # Where the leading hand really brought it: its wrist may have had to give way.
@@ -548,7 +547,7 @@ class Studio:
         # The fingers point ahead and a little inwards, as a forearm does.
         inward = math.radians(held.get("inward", 25)) * -sign
         ahead = Vector((math.sin(inward), -math.cos(inward), 0))
-        own = Vector(hand_grips.HOLDS[held["prop"]].get("fingers", (0, 1, 0))) * (-1 if held["prop"] in hand_grips.BESIDE and side == "l" else 1)
+        own = Vector(hand_grips.HOLDS[held["prop"]].get("fingers", (0, 1, 0)))
         own = own if own.z == 0 else Vector((0, 1, 0))
         turn = own.rotation_difference(ahead)
         out = []

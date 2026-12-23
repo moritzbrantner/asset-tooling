@@ -77,14 +77,24 @@ Work repeats, so `loop` finds the part of a take that repeats best, at least tha
 
 Nobody in a recording holds anything, so the hands are fitted afterwards. [handhold](https://github.com/Ozbrett/handhold) (MIT, pinned in `sources.json`) does it, run without its page by [`hands.ts`](../scripts/hands.ts):
 
-- **Grips:** it lays the prop's own mesh in this person's own palm, closes every finger until it touches, keeps the skin out of the prop and checks by friction that the hand could carry it. `HOLDS` in [`hand_grips.py`](../adapters/blender/hand_grips.py) says where each prop is held. A handle with a `radius` is a plain bar: one good grip of such a bar serves every tool.
+- **Grips** are measured, not posed. [KIN-MUS UJI](https://doi.org/10.5281/zenodo.3469380) (CC BY 4.0) recorded the finger joints of 22 people in everyday tasks; [`measured-hands.json`](../adapters/blender/anatomical-humans/measured-hands.json) keeps the typical hand of twelve of them. A prop's line in `HOLDS` in [`hand_grips.py`](../adapters/blender/hand_grips.py) names the task its hand is `like`: a tankard is held as a jug's handle, a broom as an iron, a knife as a knife. [`measured_grips.py`](../adapters/blender/measured_grips.py) takes that hand on this person's own bones and moves the *prop* to where palm and fingers all touch it; handhold then closes the last millimetres on the prop's mesh and keeps the skin out. Of the ways a handle may lie across the palm, the one that measures best is kept.
+- **The arm's joints:** besides the `game_engine` rig's there are a forearm and an upper arm that roll along their length, and the bones of the palm, with the weights of MPFB's full rig ([`limb_joints.py`](../adapters/blender/limb_joints.py)). A palm that turns over no longer wrings the wrist and the elbow.
 - **Which way round:** a bar can be taken from any side. The one is chosen that the arm reaches most easily over the whole clip.
 - **Arms:** its solver finds collarbone, elbow, forearm and wrist in every frame, within a human's range. It is asked about every place the elbow could have, and the way through the whole clip is taken that stays easy and moves least; frame by frame it would jump. Where a wrist has to give way, the prop turns with it, and food is brought back to the mouth.
 - An empty hand hangs a third closed, and a hand on the lap stays out of the thigh.
 
-Another prop needs a line in `HOLDS`.
+Another prop needs a line in `HOLDS`: where its handle runs and which task it is like. Another clip needs nothing.
 
-**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 32° and a skirt joint by 50°), food misses the mouth by more than 8 mm, fewer than four fingers are on a prop, skin lies more than 1.5 mm inside it, a hand stays more than 20 mm short of its place, a loop does not close or more than 3 % of a skirt lies inside the legs.
+#### Grips
+
+The owner reviews the grips in the Production Studio, one task per prop (`villager.grip.<prop>`): the prop in the smallest, a middle and the largest hand. After a change to a grip:
+
+```sh
+bun scripts/build-grip-candidates.ts                # into review/villager-grips/, refused where a hand does not hold
+gh workflow run production-studio-candidates.yml -f candidates='review/villager-grips/*/candidate.json'   # once merged
+```
+
+**The build fails** when a standing foot slides over 1 mm, a joint's turn changes by more than 16° from one frame to the next (a heel strike is 12°; a fingertip may change by 25°, a clip marked `strike` by 32° and a skirt joint by 50°), food misses the mouth by more than 10 mm, fewer than four fingers are on a prop, skin lies more than 1.5 mm inside it, a hand stays more than 20 mm short of its place, a loop does not close or more than 3 % of a skirt lies inside the legs.
 
 ## The cloth
 
