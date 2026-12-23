@@ -6,12 +6,14 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { NodeIO } from "@gltf-transform/core";
 import { listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, withWarmGeometryNodes, type GeometryNodesRequest, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
 import { worldInputs, worldSources } from "../../../src/world-sources.ts";
 import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
 import { measureTree, readTree, skeleton, type Skeleton, type TreeMesh } from "./tree-skeleton.ts";
-import { readBark, stretched, type Bark } from "./tree-bark.ts";
+import { oracleBark, readBark, stretched, type Bark, type OracleBark } from "./tree-bark.ts";
 
 const skip = !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set";
 const oracleMissing = skip || await worldInputs("MTree", {}, (await worldSources()).runtime).then(() => false as const, (error: Error) => error.message);
@@ -288,14 +290,26 @@ test("the bark has one material, UVs on every vertex that no face turns over, an
 /** How much of each tree's bark is stretched by more than a tenth, a quarter and twice. */
 const STRETCHES = [1.1, 1.25, 2];
 const stretches = (barks: Bark[]) => STRETCHES.map((times) => barks.map((bark) => stretched(bark, times).share));
+/**
+ * Modular Tree's trees of a size with the UVs its mesher gives their bark. The MTree source leaves the UVs out of its
+ * mesh, and it is a source of released kits, so it is not changed for a test: tree_bark_oracle.py grows the same trees
+ * through the source's own code and writes them.
+ */
+async function oracleBarks(size: Size, seeds: number[]) {
+  const file = path.join(await work(), `oracle-bark-${size.Height}.json`), root = path.resolve(import.meta.dirname, "../../..");
+  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "tree_bark_oracle.py"), "--", root, file, ...[size.Height, size.Spread, size.Density, ...seeds].map(String)], { maxBuffer: 1 << 26 });
+  return JSON.parse(await readFile(file, "utf8")) as OracleBark[];
+}
 
 test("a texture is as long on the bark as it is wide, more nearly than on Modular Tree's own", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
   // Four seeds of each size, with the settings of the comparison above.
+  const worst: number[][] = [];
   for (const size of SIZES) {
     const seeds = size.seeds.slice(0, 4), like = same(size);
-    const barks = async (group: string, values: Values) => { const made: Bark[] = []; for (const Seed of seeds) made.push(await readBark((await run(group, { ...values, Seed })).Mesh!.glb.path)); return made; };
-    const theirs = await barks("MTree", { Height: size.Height, Spread: size.Spread, Density: size.Density, Leaves: 0 }), joined = await barks("Tree", like), plain = await barks("Tree", { ...like, Joints: 0 });
+    const barks = async (values: Values) => { const made: Bark[] = []; for (const Seed of seeds) made.push(await readBark((await run("Tree", { ...values, Seed })).Mesh!.glb.path)); return made; };
+    const grown = await oracleBarks(size, seeds), theirs = grown.map(oracleBark), joined = await barks(like), plain = await barks({ ...like, Joints: 0 });
     const [oracle, mine, tubes] = [theirs, joined, plain].map(stretches) as [number[][], number[][], number[][]];
+    worst.push(oracle.map((shares) => Math.max(...shares)));
     console.log([`${size.name}: bark stretched by more than ${STRETCHES.join(", ")} times`, ...STRETCHES.flatMap((_, i) => [`  Modular Tree ${share(oracle[i]!)}`, `  Tree joined  ${share(mine[i]!)}`, `  Tree plain   ${share(tubes[i]!)}`])].join("\n"));
     STRETCHES.forEach((times, i) => {
       // The limit is the oracle's best tree: every tree of ours has less of its bark stretched than that.
@@ -312,15 +326,19 @@ test("a texture is as long on the bark as it is wide, more nearly than on Modula
     // the first. The skeleton, read from one merged surface with limbs from 2 cm on, finds up to a tenth fewer limbs.
     // Some of the seams are no closed rings, where a patch's faces are turned over.
     for (const [index, bark] of theirs.entries()) {
-      const tree = await readTree((await run("MTree", { Height: size.Height, Spread: size.Spread, Density: size.Density, Leaves: 0, Seed: seeds[index]! })).Mesh!.glb.path), limbs = skeleton(tree, STEP, 0.02).limbs.length - 1, rings = bark.seams.feet + bark.seams.loose;
-      assert.ok(bark.seams.ends === 0 && Math.abs(rings - bark.folded) <= 1 && rings > limbs * 0.95 && rings < limbs * 1.15, `${size.name}, seed ${seeds[index]}: Modular Tree has ${rings} seams for ${bark.folded} joints and ${limbs} limbs, and ${bark.seams.ends} round an end`);
+      const name = `${size.name}, seed ${seeds[index]}`, tree = await readTree((await run("MTree", { Height: size.Height, Spread: size.Spread, Density: size.Density, Leaves: 0, Seed: seeds[index]! })).Mesh!.glb.path);
+      // The tree whose UVs were read is the tree the MTree source makes: as many points and triangles, and as tall.
+      const tall = (heights: number[]) => Math.max(...heights) - Math.min(...heights), mesh = grown[index]!;
+      assert.deepEqual([mesh.points.length, mesh.faces.length * 2], [tree.points.length, tree.faces.length], `${name}: the MTree source's tree`);
+      assert.ok(Math.abs(tall(mesh.points.map((p) => p[2])) - tall(tree.points.map((p) => p[1]))) < 1e-4, `${name}: as tall as the MTree source's tree`);
+      const limbs = skeleton(tree, STEP, 0.02).limbs.length - 1, rings = bark.seams.feet + bark.seams.loose;
+      assert.ok(bark.seams.ends === 0 && Math.abs(rings - bark.folded) <= 1 && rings > limbs * 0.95 && rings < limbs * 1.15, `${name}: Modular Tree has ${rings} seams for ${bark.folded} joints and ${limbs} limbs, and ${bark.seams.ends} round an end`);
     }
   }
   // Wrong UVs are seen. A texture twice as long along the limb is stretched on more of the bark than Modular Tree's.
   const size = SIZES[0]!, glb = (await run("Tree", { ...same(size), Seed: size.seeds[0]! })).Mesh!.glb.path, right = await readBark(glb);
-  const worst = stretches(await Promise.all(size.seeds.slice(0, 4).map(async (Seed) => readBark((await run("MTree", { Height: size.Height, Spread: size.Spread, Density: size.Density, Leaves: 0, Seed })).Mesh!.glb.path)))).map((shares) => Math.max(...shares));
   const long = stretches([await readBark(glb, "Bark", ([u, v]) => [u, v * 2])]).map(([v]) => v!);
-  assert.ok(long[0]! > worst[0]! && long[1]! > worst[1]!, `twice as long: ${share(long)}, Modular Tree at worst ${share(worst)}`);
+  assert.ok(long[0]! > worst[0]![0]! && long[1]! > worst[0]![1]!, `twice as long: ${share(long)}, Modular Tree at worst ${share(worst[0]!)}`);
   // Mirrored, it reads backwards. Laid on one point, it has no area. Moved sideways on one half of the tree, it has
   // seams across every limb that reaches over.
   assert.equal((await readBark(glb, "Bark", ([u, v]) => [1 - u, v])).mirrored, true);

@@ -48,6 +48,28 @@ export async function readBark(glb: string, material = "Bark", warp: (uv: Uv, po
     }
     for (let i = 0; i < index.length; i += 3) triangles.push([first + index[i]!, first + index[i + 1]!, first + index[i + 2]!]);
   }
+  return barkOf({ points, uvs, place, triangles, withoutUv });
+}
+
+/** A tree as test/blender/oracles/tree_bark_oracle.py writes it: points, faces of four of them, and each face corner's UV. */
+export type OracleBark = { points: Vec[]; faces: number[][]; uvs: Uv[][] };
+
+/**
+ * The bark of a tree Modular Tree meshed, with the UVs it gave it. A face of four is two triangles from its first
+ * corner, as the MTree source's faces are in its GLB.
+ */
+export function oracleBark({ points, faces, uvs: corners }: OracleBark): Bark {
+  const uvs: Uv[] = [], place: number[] = [], triangles: [number, number, number][] = [];
+  for (const [index, face] of faces.entries()) {
+    const first = uvs.length;
+    face.forEach((point, corner) => { uvs.push(corners[index]![corner]!); place.push(point); });
+    for (let corner = 1; corner < face.length - 1; corner += 1) triangles.push([first, first + corner, first + corner + 1]);
+  }
+  return barkOf({ points, uvs, place, triangles, withoutUv: uvs.filter(([u, v]) => !Number.isFinite(u) || !Number.isFinite(v)).length });
+}
+
+/** `uvs` and `place` are per corner: its UV and which of `points` it is at. `triangles` name three corners each. */
+function barkOf({ points, uvs, place, triangles, withoutUv }: { points: Vec[]; uvs: Uv[]; place: number[]; triangles: [number, number, number][]; withoutUv: number }): Bark {
   const texels: Bark["texels"] = [], edges = new Map<string, { a: number; b: number }[]>();
   let forwards = 0, backwards = 0, folded = 0;
   for (const corners of triangles) {

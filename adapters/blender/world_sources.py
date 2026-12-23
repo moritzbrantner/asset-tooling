@@ -144,10 +144,6 @@ def tree(inputs, values, seed, draw):
             points.extend((center + .14 * outline @ np.asarray(turn @ tilt).T).tolist())
             faces.append(list(range(start, len(points))))
     mesh.from_pydata(points, [], faces)
-    # The bark keeps the UVs Modular Tree's mesher gave it. The leaves have none.
-    uv = np.zeros((len(mesh.loops), 2), dtype=np.float32)
-    uv[:len(wood["uv"])] = wood["uv"]
-    mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", uv.ravel())
     mesh.materials.append(material("Bark", (.135, .071, .036)))
     mesh.materials.append(material("Leaves", (.145, .32, .044)))
     for face in mesh.polygons:
