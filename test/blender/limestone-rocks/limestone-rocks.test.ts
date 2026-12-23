@@ -18,6 +18,9 @@ import {
 import { LIMESTONE_OUTCROPS } from "../../../src/limestone-outcrops.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { SURFACE_MASK_ATTRIBUTE, takeRockSurface } from "../../../scripts/baked-rock-kit.ts";
+import { KINDS, layoutProblems, wrongTexels } from "../../atlas-measure.ts";
+import { parityProblems } from "../../oracle-parity.ts";
+import { atlasParity } from "./atlas-parity.ts";
 
 /** A piece's bundle variants: the chained pieces go down to lod3. */
 const limestoneVariants = (part: string) => ["default", "lod1", "lod2", ...((LIMESTONE_LOD_CHAIN.parts as readonly string[]).includes(part) ? ["lod3"] : [])];
@@ -174,6 +177,29 @@ test("the recipe builds a verified kit on one atlas within its limits", {
       }
       assert.ok(faces.length <= 240, `${entry.role}: ${faces.length} collision triangles`);
       assert.ok(signed > enclosed * 0.5 && signed < enclosed * 1.3, `${entry.role}: collision encloses ${signed.toFixed(1)} m³ of the rock's ${enclosed.toFixed(1)} m³`);
+    }
+
+    // Pack Atlas in a graph gives the kit's own atlas (#1263): the same rectangles, UVs and normal and roughness images.
+    // The kit also puts its stone grade on the packed colour; with that applied, the colours are the same too.
+    for (const level of ["default", "lod3"] as const) {
+      const parity = await atlasParity(outDir, path.join(outDir, "pack-atlas"), level), pieces = Object.entries(parity.pieces);
+      assert.deepEqual(parityProblems([
+        ...pieces.flatMap(([part, { own, packed, uvError, triangles }]) => [
+          { name: `${part}: pixels between its UVs and the shipped ones`, value: uvError, limit: 1e-3, bound: "max" as const },
+          { name: `${part}: triangles gained or lost`, value: Math.abs(triangles[0] - triangles[1]), limit: 0, bound: "max" as const },
+          ...KINDS.map((kind) => ({ name: `${part}: ${kind} texels that are not its own`, value: wrongTexels(own, packed)[kind], limit: 0, bound: "max" as const })),
+        ]),
+        { name: "normal atlas: largest difference", value: parity.images.normal.largest, limit: 0, bound: "max" },
+        { name: "roughness atlas: largest difference", value: parity.images.rough.largest, limit: 0, bound: "max" },
+        { name: "graded colour atlas: largest difference", value: parity.graded.largest, limit: 0, bound: "max" },
+        { name: "ungraded colour atlas: share that differs, so the comparison sees a difference", value: parity.images.colour.share, limit: 0.5, bound: "min" },
+      ]), [], level);
+      for (const [part, { own, packed, rect, kitRect }] of pieces) {
+        assert.deepEqual(rect, kitRect, part);
+        assert.deepEqual(packed.position, own.position, `${part} keeps its shape`);
+        if (part in SCULPTED) assert.deepEqual(packed.normal, own.normal, `${part}, a step's mesh, keeps its normals`);
+      }
+      assert.deepEqual(layoutProblems(Object.fromEntries(pieces.map(([part, { rect, packed }]) => [part, { rect, uv: packed.uv }])), parity.size, 10), []);
     }
 
     // The --surface layered trial (#567): the same pieces, no per-piece maps, masks per vertex and one shared library.

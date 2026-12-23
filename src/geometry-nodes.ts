@@ -912,6 +912,7 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   const [external, operations] = native ? [] : await Promise.all([worldSources(), meshOperations()]);
   const world = external?.groups.find((candidate) => candidate.name === parsed.group);
   const operation = operations?.groups.find((candidate) => candidate.name === parsed.group);
+  const optional = operations?.operations.find((candidate) => candidate.group === operation)?.optional ?? [];
   const group = native ?? world ?? operation;
   if (!group) throw new Error(`the library has no group named '${parsed.group}'; it has ${[...listing.groups, ...external?.groups ?? [], ...operations?.groups ?? []].filter((g) => g.role === "group").map((g) => `'${g.name}'`).join(", ")}`);
   const { values, geometry: geometrySockets } = normalizeGeometryNodeValues(group, parsed);
@@ -928,7 +929,7 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   for (const [index, socket] of geometrySockets.entries()) {
     const given = parsed.geometry?.[socket];
     if (given === undefined || given === null) {
-      if (operation) throw new Error(`${group.name}: geometry '${socket}' is not connected; the operation needs a mesh there`);
+      if (operation && !optional.includes(socket)) throw new Error(`${group.name}: geometry '${socket}' is not connected; the operation needs a mesh there`);
       identityGeometry[socket] = null;
       continue;
     }

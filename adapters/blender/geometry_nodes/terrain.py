@@ -7,8 +7,11 @@ An edge falloff brings the border down to level ground. The sheet always fits th
 Its defaults are the A.N.T. Landscape mountain, measured in test/blender/recipes/terrain.test.ts.
 """
 
+import bpy
+
 FAMILY = "terrain"
 TERRAIN = "Terrain"
+STONE = (.295, .275, .235)  # the base colour of the A.N.T. landscape sources' relief (world_sources.py)
 GROUPS = (TERRAIN,)
 GEOMETRY_KINDS = {TERRAIN: {"inputs": {}, "outputs": {"Mesh": "mesh"}}}
 
@@ -80,5 +83,15 @@ def build(c):
     clean.inputs["Name"].default_value = "terrain_relief"
     smooth = b.add("GeometryNodeSetShadeSmooth", domain="FACE")
     b.feed(smooth.inputs["Geometry"], clean.outputs["Geometry"])
-    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], smooth.outputs["Geometry"])
+    # One plain material, so a viewer shows stone. Rock Field and the bakes put their own in its place.
+    stone = bpy.data.materials.new(TERRAIN)
+    stone.diffuse_color = (*STONE, 1)
+    if stone.node_tree:
+        shader = stone.node_tree.nodes["Principled BSDF"]
+        shader.inputs["Base Color"].default_value = stone.diffuse_color
+        shader.inputs["Roughness"].default_value = .91
+    paint = b.add("GeometryNodeSetMaterial")
+    b.feed(paint.inputs["Geometry"], smooth.outputs["Geometry"])
+    paint.inputs["Material"].default_value = stone
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], paint.outputs["Geometry"])
     return {TERRAIN: tree}

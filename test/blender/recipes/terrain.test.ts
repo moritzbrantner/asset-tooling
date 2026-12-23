@@ -147,6 +147,8 @@ test("the same seed gives the same bytes, another seed another relief", { skip, 
   const values = { Seed: 7, Detail: 0.5 }, [first, again, other] = await Promise.all([run("Terrain", values), run("Terrain", values, true), run("Terrain", { ...values, Seed: 8 })]);
   assert.equal(again.glb.sha256, first.glb.sha256);
   assert.equal(again.sidecar.sha256, first.sidecar.sha256);
+  const materials = (await new NodeIO().readBinary(new Uint8Array(await readFile(first.glb.path)))).getRoot().listMaterials();
+  assert.deepEqual(materials.map((made) => [made.getName(), made.getBaseColorFactor().map((v) => Math.round(v * 1000) / 1000)]), [["Terrain", [0.295, 0.275, 0.235, 1]]], "one plain stone colour");
   const [a, b] = await Promise.all([field(first.glb.path), field(other.glb.path)]);
   const moved = mean(a.rows.flatMap((row, y) => row.map((h, x) => Math.abs(h - b.rows[y]![x]!))));
   assert.ok(moved > 0.4, `the ground moved ${moved} m on average`);

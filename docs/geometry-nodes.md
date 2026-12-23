@@ -346,6 +346,8 @@ Point clouds and curves carry their attributes, but not their materials.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/rock-levels.test.ts` runs a Bedded Rock through its levels, their check and its hull. A level cut in half, a level that saves nothing and a mesh over its budget are refused by name.
 
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/pack-atlas.test.ts` packs ten patches with noise for maps and reads every triangle of the results back from the GLBs: each texel must be the patch's own. Swapped rectangles, a rectangle one pixel off and a missing margin fail that measure. The [oracle](oracle-parity.md) is the limestone kit's own atlas step: `test/blender/limestone-rocks/limestone-rocks.test.ts` packs the pieces of its build at full detail and at the coarsest level. Rectangles, normal and roughness images are identical, and UVs agree within a thousandth of a pixel. The kit also applies its stone grade to the packed colour, which the operation leaves out ([#1264](https://github.com/moritzbrantner/asset-tooling/issues/1264)); with the grade applied, the colours are identical.
+
 ## Mesh operations
 
 Geometry Nodes make the geometry. Reducing it and baking its surface are operations ([Decision 5.1.i1123](decisions/atlas.md)). `listGeometryOperations` lists them beside the groups, in the family `mesh_operations`, and `runGeometryNodeGroup` runs them with the same request, interchange, cache and receipts. A caller chains group → simplify → bake without telling them apart.
@@ -358,6 +360,7 @@ Geometry Nodes make the geometry. Reducing it and baking its surface are operati
 | **Levels of Detail** | Mesh [mesh], baked or not; Level 1 (0.48), Level 2 (0.235), Level 3 (0.115), shares of its triangles; Part Triangles (4) | **Level 1**, **Level 2**, **Level 3**: decimated as the kits' levels are, but every loose part keeps Part Triangles, so small stones stay solid instead of flat shards. They keep the UVs, so all four share one set of maps. |
 | **Check Levels** | Mesh, Level 1, Level 2, Level 3 [mesh]; Triangles (2000); Mesh Ends (60 m), Level 1 Ends (180 m), Level 2 Ends (300 m) | **Levels**: the four side by side. Fails naming each level that breaks the [kit LOD policy](levels-of-detail.md#kit-lod-policy). |
 | **Collision Mesh** | Mesh [mesh], the sculpted rock; Lean X (0), Lean Y (0); Bury (0.4 m) | **Mesh**: a closed hull round the largest loose part, wound outward, without the stones and the soft foot. |
+| **Pack Atlas** | Mesh 1 [mesh], baked; Mesh 2 to Mesh 12 [mesh], optional; Atlas Size (2048, a power of two); Margin (2) | **Mesh 1** to **Mesh 12**: the same meshes on one shared material and atlas, their UVs moved. Empty where no mesh is connected. |
 
 They run `simplify` of [`high_to_low.py`](../adapters/blender/high_to_low.py) and `bake_level` of [`lod_bake.py`](../adapters/blender/lod_bake.py), the functions the [high-to-low module](high-to-low.md#the-module) runs for kits. An operation's digest covers its interface, the script and only the modules it loads, so an edit to the bake leaves cached simplifications valid.
 
@@ -369,7 +372,16 @@ Use **Part Triangles** for a rock with loose stones at its foot. One collapse ov
 
 **Check Levels** measures every level's outline against the mesh at the pixel size where it takes over, with [`lod_silhouette.py`](../adapters/blender/lod_silhouette.py). The verdict is `checkLodChain` of [`src/kit-lod-policy.ts`](../src/kit-lod-policy.ts), the same check the kits pass, and the policy is part of the operation's digest. **Collision Mesh** needs the whole sculpt: give it the rock before Simplify Mesh, with the rock's own Lean X and Lean Y.
 
-Bake last. An object-space map holds directions in the baked mesh's own frame, so a group that turns or instances the mesh would light it wrongly. A native group refuses such an input, and `studio-lods.ts` refuses to build levels from it. Every geometry input of an operation must be connected. Bake Maps fails when more than 10 % of the surface finds no detailed mesh behind it, which means the two inputs are not the same shape in the same place.
+**Pack Atlas** copies the maps of up to twelve baked meshes, texel for texel, onto one set of images, so a set of assets draws with one material. Nothing is scaled.
+
+- **Layout.** The largest maps come first, then in socket order, each at the first free multiple of its own edge, row by row. Powers of two placed so leave no gaps, and a mip level mixes no two maps until a map is down to one texel. The atlas edge is that of the largest map kind; a half-size roughness map gives a half-size roughness atlas.
+- **Margin** is checked, not added: every mesh's UVs must stay that many pixels of its largest map away from the edges. Give Bake Rock Surface a Border to make the room.
+- **Levels of detail** carry their mesh's maps, and meshes with the same maps share a rectangle. Connect them beside their mesh, or run Pack Atlas once per level with the level in its mesh's socket: the layout depends on the maps alone, so each run writes the same atlas. A mesh without that level goes in again as it is, to hold its place.
+- **Refused by name:** a missing map, two materials with different maps, maps that are not power-of-two squares, a mesh whose maps don't fit, and meshes one material can't serve: object- beside tangent-space normals, an occlusion map on only some, or maps of other proportions.
+
+The sockets are fixed because a group interface has no lists. Twelve hold the largest rock kit so far, the eleven river stones.
+
+Bake last, and pack after that. An object-space map holds directions in the baked mesh's own frame, so a group that turns or instances the mesh would light it wrongly. A native group refuses such an input, and `studio-lods.ts` refuses to build levels from it. Every geometry input of an operation must be connected, except Pack Atlas's Mesh 2 to Mesh 12. Bake Maps fails when more than 10 % of the surface finds no detailed mesh behind it, which means the two inputs are not the same shape in the same place.
 
 ## World mesh sources
 
@@ -436,13 +448,13 @@ It is `bedded_arrays` of [`limestone_rocks.py`](../adapters/blender/limestone_ro
 
 [Boulder](../adapters/blender/geometry_nodes/boulders.py) makes one closed boulder from its **Seed**: shallow bowls that meet in broken ridges, with thin layers running round them. It always fits **Width**, **Depth** and **Height** and stands on the ground at its footprint's centre. **Detail** is the distance between points, at least a 500th of the longest side. **Bowls** at 0 leaves a rough ball, **Roughness** at 0 leaves smooth bowls.
 
-Its oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `boulder_rock_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with the pinned A.N.T. Landscape sources and without network. The older **Infinigen Boulder** source is not that generator: it reads the preset's parameters and calls A.N.T. Landscape itself. Infinigen's other five boulder presets (crystalline, abstract, flat stones, ridged, cauliflower) are different shapes that this group does not make. Materials are not included.
+Its oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `boulder_rock_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with the pinned A.N.T. Landscape sources and without network. The older **Infinigen Boulder** source is not that generator: it reads the preset's parameters and calls A.N.T. Landscape itself. Infinigen's other five boulder presets (crystalline, abstract, flat stones, ridged, cauliflower) are different shapes that this group does not make. The boulder has one plain stone colour, the same as Terrain; Infinigen's materials are not included.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/boulder.test.ts` measures 12 boulders of the group and 36 of the oracle at the same three sizes: how the bulk lies in its box, the volume against the box and the convex hull, the roughness at four scales and the angles between nearby normals. Each limit is the distance that 99 % of random picks of 12 oracle boulders keep to its other 24. A sphere, a box and the group at Roughness 0 miss. Without the Infinigen environment this comparison is skipped, and only size, closed surface and repeatability are checked.
 
 ## Terrain
 
-[Terrain](../adapters/blender/geometry_nodes/terrain.py) raises a patch of mountain relief from its seed: rough high ground, smooth hollows and a border that runs out level. It takes no geometry and always fits **Width**, **Depth** and **Height**. It gives one open, smooth-shaded sheet without a material, which Rock Field takes as its Terrain.
+[Terrain](../adapters/blender/geometry_nodes/terrain.py) raises a patch of mountain relief from its seed: rough high ground, smooth hollows and a border that runs out level. It takes no geometry and always fits **Width**, **Depth** and **Height**. It gives one open, smooth-shaded sheet in one plain stone colour, which Rock Field takes as its Terrain.
 
 It is heterogeneous fractal noise as Musgrave published it (Ebert et al., *Texturing and Modeling*): each octave multiplies the height so far, so detail grows with height. **Features** counts the broad hills across the shorter side, so a relief looks the same at any size. Raise it for a large patch with many hills. **Contrast**, **Roughness** and **Octaves** shape the noise. **Edge Falloff** at 0 leaves the border open. **Detail** is the distance between points, and a side has at most 1,025 of them.
 
