@@ -226,6 +226,8 @@ def gird(belt, tops, others, hips, z, width):
     outer = np.zeros(count)
     slot = np.round(np.arctan2(points[:, 1] - middle[1], points[:, 0]) / math.tau * count).astype(int) % count
     np.maximum.at(outer, slot, np.hypot(points[:, 0], points[:, 1] - middle[1]))
+    filled = np.flatnonzero(outer)
+    outer = np.interp(np.arange(count), filled, outer[filled], period=count)
     for o in tops:
         for v in o.data.vertices:
             above = v.co.z - z - width / 2
@@ -393,16 +395,17 @@ def remove_faces(o, drop, normals):
     o.data.normals_split_custom_set_from_vertices(normals[order].tolist())
 
 
-def tuck(body, rig, garments, depth=.014):
+def tuck(body, rig, top, depth=.014):
     """Lets the skin beside the neckline dive a little under the cloth: with the arms forward, the fold between chest and
-    shoulder would come through it there."""
+    shoulder would come through it there. ``top`` is the garment with that neckline."""
     shoulder, waist = rig.data.bones["upperarm_l"].head_local, rig.data.bones["spine_01"].head_local.z
-    top = next((g for g in garments if max(v.co.z for v in g.data.vertices) > shoulder.z), None)
-    if not top:
-        return
     points = np.array([v.co[:] for v in top.data.vertices])
     rings = [points[r] for r in draped_garments.loops(top)]
-    rim = max((r for r in rings if abs(r[:, 0].mean()) < .05), key=lambda r: r[:, 2].mean())
+    necks = [r for r in rings if r[:, 0].min() < 0 < r[:, 0].max()]
+    if not necks:
+        raise RuntimeError(f"{top.name} has no neckline: {len(points)} vertices from {points.min(0).round(3)} to {points.max(0).round(3)}, "
+                           f"open edges at {[r.mean(0).round(3).tolist() for r in rings]}")
+    rim = max(necks, key=lambda r: r[:, 2].mean())
     centre = rim.mean(0)
     skin = group_vertices(body, "body")
     for v in body.data.vertices:
@@ -650,7 +653,9 @@ def build(design, painters, wardrobe=None, drape=None, stage_only=False):
     cuts = [look.get("cut", {}) for name in worn for look in looks[name].values()]
     bare = [region for region in UNDER if any(region in garment_looks.shows({"cut": c}) for c in cuts) and (region != "legs" or any("leg" in c for c in cuts))]
     beneath = [split(piece, UNDER["legs"], lambda c, top=g["top"]: c.z > top) for g, piece in zip(outfit, garments) if g["cut"] == "trousers" and "top" in g]
-    tuck(body, rig, garments)
+    for g, piece in zip(outfit, garments):
+        if g["cut"] == "top":
+            tuck(body, rig, piece)
     beneath += strip_body(body, rig, garments, any(p["type"] == "Shoes" for p in design["parts"]), bare)
     shown = {UNDER[region] for name, look in worn.items() for region in garment_looks.shows(looks[name][look])}
     for o in beneath:
