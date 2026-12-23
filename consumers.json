@@ -15,6 +15,18 @@
     },
     {
       "repo": "moenarch-games/mmorpg",
+      "release": "humanoid-body-male",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #866)"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
+      "release": "humanoid-body-female",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #866)"
+    },
+    {
+      "repo": "moenarch-games/mmorpg",
       "release": "humanoid-equipment",
       "pinned": false,
       "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #866)"
@@ -115,15 +127,21 @@
     },
     {
       "repo": "moenarch-games/arpg",
-      "release": "humanoid-ranger-male",
+      "release": "humanoid-body-male",
       "pinned": false,
       "note": "web/scripts/fetch-character-assets.ts acquires the selected entries into a local copy and does not pin the live release"
     },
     {
-      "repo": "moritzbrantner/3d-lab",
-      "release": "humanoid-ranger-male",
+      "repo": "moenarch-games/arpg",
+      "release": "humanoid-clothing",
       "pinned": false,
-      "note": "scripts/fetch-ranger-acceptance.ts reads whatever the live release holds"
+      "note": "web/scripts/fetch-character-assets.ts dresses the body from the live release's tar and descriptor at setup and does not pin them"
+    },
+    {
+      "repo": "moritzbrantner/3d-lab",
+      "release": "humanoid-body-male",
+      "pinned": false,
+      "note": "scripts/fetch-humanoid-acceptance.ts reads whatever the live release holds"
     }
   ]
 }

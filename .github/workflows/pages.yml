@@ -78,19 +78,23 @@ jobs:
       - name: Install pinned Blender
         run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
 
-      # Build the public review against the rolling Ranger release; no hand-maintained tar hash or version.
-      - name: Download current Ranger output for comparison
+      # Build the public review against the rolling body release; no hand-maintained tar hash or version.
+      - name: Download current body and clothing output for the comparison
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # One rolling release per experimental bundle (Decision 7.1.5); its assets are replaced in place.
-          TAG=humanoid-ranger-male
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern humanoid.ranger.male.tar --dir "$RUNNER_TEMP/ranger"
-          echo "ASSET_TOOLING_RANGER_BUNDLE_TAR=$RUNNER_TEMP/ranger/humanoid.ranger.male.tar" >> "$GITHUB_ENV"
-          SHA=$(sha256sum "$RUNNER_TEMP/ranger/humanoid.ranger.male.tar" | cut -c1-12)
-          echo "ASSET_TOOLING_RANGER_BUNDLE_LABEL=$TAG (tar $SHA)" >> "$GITHUB_ENV"
+          TAG=humanoid-body-male
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern humanoid.body.male.tar --dir "$RUNNER_TEMP/body"
+          echo "ASSET_TOOLING_BODY_BUNDLE_TAR=$RUNNER_TEMP/body/humanoid.body.male.tar" >> "$GITHUB_ENV"
+          SHA=$(sha256sum "$RUNNER_TEMP/body/humanoid.body.male.tar" | cut -c1-12)
+          echo "ASSET_TOOLING_BODY_BUNDLE_LABEL=$TAG (tar $SHA)" >> "$GITHUB_ENV"
           echo "ASSET_TOOLING_REQUIRE_RANGER_COMPARISON=1" >> "$GITHUB_ENV"
+          # #1285: the body wears the garment library, whose Ranger pieces are cut from the compared source outfit.
+          gh release download humanoid-clothing --repo "$GITHUB_REPOSITORY" --pattern humanoid-clothing.kit.tar --dir "$RUNNER_TEMP/clothing"
+          echo "ASSET_TOOLING_CLOTHING_TAR=$RUNNER_TEMP/clothing/humanoid-clothing.kit.tar" >> "$GITHUB_ENV"
+          echo "ASSET_TOOLING_CLOTHING_LABEL=humanoid-clothing (tar $(sha256sum "$RUNNER_TEMP/clothing/humanoid-clothing.kit.tar" | cut -c1-12))" >> "$GITHUB_ENV"
           # #517: the male figure wears the hair kit's hairstyles; the comparison offers them from its rolling release.
           gh release download hair-kit --repo "$GITHUB_REPOSITORY" --pattern hair.kit.tar --dir "$RUNNER_TEMP/hair"
           echo "ASSET_TOOLING_HAIR_KIT_TAR=$RUNNER_TEMP/hair/hair.kit.tar" >> "$GITHUB_ENV"

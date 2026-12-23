@@ -117,7 +117,7 @@ export function renderAnimationViewerHtml(): string {
 const COMPARISON_PANELS = [
   ["source", "Original Ranger source in rest pose"],
   ["motion", "Source motion: the clip library's mannequin"],
-  ["processed", "Processed Ranger bundle"],
+  ["processed", "Processed body in the garment library"],
   ["archer", "Primitive-built archer"],
 ] as const;
 
@@ -136,7 +136,7 @@ export function renderRangerComparisonHtml(): string {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ranger comparison · asset-tooling</title>
-  <meta name="description" content="The original Ranger source, the clip library's source motion, the processed Ranger bundle and the primitive-built archer, side by side.">
+  <meta name="description" content="The original Ranger source, the clip library's source motion, the processed body in the Ranger's garments and the primitive-built archer, side by side.">
   <style>
     :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -176,7 +176,6 @@ export function renderRangerComparisonHtml(): string {
     fieldset.compose { margin: 0; padding: 12px; border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas); border-radius: 12px; }
     fieldset.compose > label { font-weight: 650; font-size: .9rem; }
     fieldset.compose > label.check { margin-top: 2px; }
-    input[type="color"] { width: 100%; height: 38px; padding: 2px; border: 1px solid color-mix(in srgb, CanvasText 24%, Canvas); border-radius: 10px; background: Canvas; }
     .compose-error { margin: 0; padding: 8px 10px; border-radius: 10px; font-size: .88rem; border: 1px solid color-mix(in srgb, #d22 55%, Canvas); background: color-mix(in srgb, #d22 9%, Canvas); overflow-wrap: anywhere; }
     [hidden] { display: none !important; }
     @media (max-width: 480px) { main { padding-inline: 16px; } }
@@ -187,7 +186,7 @@ export function renderRangerComparisonHtml(): string {
   <a href="../../">← Back to gallery</a>
   <header>
     <p class="eyebrow">Source-versus-processed comparison</p>
-    <h1>Ranger: source, motion, bundle and primitive archer</h1>
+    <h1>Ranger: source, motion, dressed body and primitive archer</h1>
   </header>
   <p id="status" role="status" aria-live="polite">Loading…</p>
   <div id="failure" class="failure" hidden></div>
@@ -219,14 +218,14 @@ ${panels}
         <select id="outfit"></select>
         <label for="skin">Skin</label>
         <select id="skin"></select>
-        <label class="check"><input type="checkbox" id="hood"> Hood</label>
+        <label class="check"><input type="checkbox" id="headwear"> Headwear</label>
         <label for="hair">Hair</label>
         <select id="hair"></select>
         <label for="hair-color">Hair colour</label>
         <select id="hair-color"></select>
         <div id="face-controls" class="face-controls"></div>
-        <label for="faction">Faction colour</label>
-        <input id="faction" type="color" value="#808080">
+        <label for="cloth">Cloth colour</label>
+        <select id="cloth"></select>
         <p id="compose-error" class="compose-error" role="alert" hidden></p>
         <div class="row">
           <button type="button" id="export">Export GLB</button>
