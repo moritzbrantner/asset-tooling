@@ -42,6 +42,7 @@ const PUBLISHED_SCHEMA_BLOBS = {
   "socket-grid-kit-descriptor-v1.schema.json": "db8e33297db2d7ed72aadf3624190d83501970da",
   "socket-grid-kit-descriptor-v2.schema.json": "d4b8a0fa57c87d7428ea1ef2fd56d36f046225c4",
   "socket-grid-kit-descriptor-v3.schema.json": "45f9114e007bb9039c087255e35a5e6c957bf524",
+  "sound-bundle-descriptor-v1.schema.json": "6bd99b1ec47a7bcce7912dccea0f57d8d19b76f0",
   "zoo-scenery-descriptor-v1.schema.json": "01e41bd30a0945f59e30daf698d644751b6e0bc3",
   "zoo-scenery-descriptor-v2.schema.json": "25948e75f8bf8d54cf403c842d6130309669aeff",
 };

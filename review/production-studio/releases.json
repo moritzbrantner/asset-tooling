@@ -87,6 +87,7 @@
     "young-residents": { "facets": ["skinned"] },
     "zoo-animals": { "facets": ["articulated"] },
     "zoo-effects": { "unsupported": "Effect meshes and sequences, not stand-alone models" },
-    "zoo-scenery": { "facets": ["static-scenery"] }
+    "zoo-scenery": { "facets": ["static-scenery"] },
+    "zoo-sounds": { "unsupported": "Audio: the studio's 3D review has no audio review" }
   }
 }

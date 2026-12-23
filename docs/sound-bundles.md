@@ -1,0 +1,51 @@
+# Sound bundles
+
+A sound bundle is a set of short CC0 clips packed as one rolling release for a game that plays them through [game-audio](https://github.com/moritzbrantner/game-audio). A bundle is a recipe, which is data; one shared builder does the work.
+
+| Release | Recipe | Consumer |
+| --- | --- | --- |
+| [`combat-sounds`](combat-sounds.md) | [`src/combat-sounds.ts`](../src/combat-sounds.ts) | mmorpg; made for arpg |
+| [`zoo-sounds`](zoo-sounds.md) | [`src/zoo-sounds.ts`](../src/zoo-sounds.ts) | Zoo ([zoo#121](https://github.com/moenarch-games/zoo/issues/121)) |
+
+The bundle owns the clips, their licences and a suggested mix. The game owns playback, which event plays which cue, voice limits at runtime and spatialisation.
+
+## The recipe
+
+[`src/sound-bundle.ts`](../src/sound-bundle.ts) defines `SoundBundleRecipe`:
+
+- `release`, `recipeSource` and `descriptorSchema`. The tar, the descriptor and the bundle keys are named after the release.
+- `rules`: the sample rate, the peak target, the onset and tail thresholds, and the fade lengths. `SOUND_RULES` holds the defaults; a bundle overrides what it needs.
+- `origins`: the archives and single files the clips come from. The build fails if the list doesn't match what the clips use.
+- `cues[]`: the cue kind, what it stands for, its game-audio fields (`bus`, `priority`, `maxVoices`, `cooldownMs`, `gainDb`, `pitchJitter`, `spatial`, optional `variants`), its duration range and its clips.
+- Each clip has one or more `layers`: a catalog source, an optional `regionMs` span of it, an `offsetMs` and a rational `gain`.
+
+## Processing
+
+[`src/sound-bundle-build.ts`](../src/sound-bundle-build.ts) runs the same steps for every clip:
+
+1. **Decode.** `audio.decode@1` uses FFmpeg (bit-exact flags) to produce mono PCM at the rules' rate.
+2. **Layer.** `audio.trim@1` takes a layer's region, if it has one. `audio.mix@1` combines the layers.
+3. **Trim.** The clip starts just before the onset, so the transient is under 5 ms in, and ends just after the tail. It is cut at its cue's maximum duration.
+4. **Fade.** A short fade-in, and a fade-out that is longer when the clip was cut.
+5. **Normalise.** `audio.gain@1` brings the peak to the rules' target, about −3 dBFS.
+
+Every clip peaks at the same level, so the mix is `gainDb` alone. The operations are the deterministic PCM-16 ones from [audio.md](audio.md), and a rebuild packs the same tar bytes.
+
+## Output
+
+`bun scripts/build-<release>.ts --out <directory>` needs FFmpeg and the hydrated members (`git lfs pull --include="assets/canonical/kenney.*,assets/canonical/opengameart.*"`). It writes `<release>.tar` and `.sha256`, `export.ref.json`, `lineage.json`, `<release>.descriptor.json`, `sound-manifest.json`, and `review/<clip id>.wav` for listening.
+
+The tar is an [`audio-wav-v1`](asset-bundles.md#audio-wav-profile) package. Besides the clips it holds two JSON entries, both with the variant `default`:
+
+- **`<release>.descriptor`** has every clip's file, hash, duration, loudness, processing and per-layer provenance: catalog source, author, licence, evidence URL, archive pin and member path. New bundles use [`sound-bundle-descriptor-v1`](../schemas/sound-bundle-descriptor-v1.schema.json). `combat-sounds` keeps its older [`combat-sounds-descriptor-v1`](../schemas/combat-sounds-descriptor-v1.schema.json), so its published bytes don't change.
+- **`<release>.sound-manifest`** is JSON that game-audio's `SoundManifest::from_json` accepts as is. Each clip URL is its path in the extracted bundle.
+
+## Adding a bundle
+
+1. Register and [promote](catalog.md#promoting-from-a-local-file) the sources. They must be CC0 and free without an account; try Kenney first. Tag each one with the bundle's name and the `sfx.*` tag of every cue that uses it.
+2. Write `src/<release>.ts` with the recipe, `scripts/build-<release>.ts` that passes it to `soundBundleCli`, and `releases/<release>.json` with `"lfs": true`.
+3. Add `test/hydrated/<release>.test.ts` using [`test/sound-bundle-checks.ts`](../test/sound-bundle-checks.ts), and `docs/<release>.md` listing every clip with its source.
+4. Mark the release as audio in `review/production-studio/releases.json` and `src/style-conformance-greyhaven.json`.
+5. Listen to the `review/` WAVs. Nothing in the tests says a clip sounds right.
+
+Looping ambience beds and music are not covered: they are [#1292](https://github.com/moritzbrantner/asset-tooling/issues/1292), which waits for ambience and music buses in game-audio ([game-audio#23](https://github.com/moritzbrantner/game-audio/issues/23)).
