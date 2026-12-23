@@ -116,6 +116,12 @@
       "pinFile": "assets/animals/zoo-animals.pin.json"
     },
     {
+      "repo": "moenarch-games/zoo",
+      "release": "procedural-materials",
+      "updates": "renovate",
+      "pinFile": "assets/materials/procedural-materials.pin.json"
+    },
+    {
       "repo": "moenarch-games/arpg",
       "release": "combat-effects",
       "pins": [
