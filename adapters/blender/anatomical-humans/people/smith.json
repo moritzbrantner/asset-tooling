@@ -1,0 +1,23 @@
+{
+  "id": "human.smith",
+  "macro": {"gender": 1, "age": 0.58, "muscle": 0.88, "weight": 0.68, "proportions": 0.55, "height": 0.6, "cupsize": 0.5, "firmness": 0.5, "race": {"asian": 0, "caucasian": 1, "african": 0}},
+  "skin": "young_caucasian_male2.mhmat",
+  "parts": [
+    {"type": "Eyes", "kind": "eyes", "file": "low-poly.mhclo", "texture": 512},
+    {"type": "Eyebrows", "kind": "eyebrows", "file": "eyebrow008.mhclo", "tint": [0.2, 0.13, 0.08]},
+    {"type": "Eyelashes", "kind": "eyelashes", "file": "eyelashes01.mhclo"},
+    {"type": "Teeth", "kind": "teeth", "file": "teeth_base.mhclo", "triangles": 1400, "texture": 256},
+    {"type": "Tongue", "kind": "tongue", "file": "tongue01.mhclo", "triangles": 200, "texture": 256},
+    {"type": "Hair", "kind": "hair", "file": "short04.mhclo", "texture": 1024, "tint": [0.24, 0.15, 0.09]},
+    {"type": "Clothes", "name": "beard", "kind": "clothes", "file": "rehmanpolanski_beard_viking.mhclo", "texture": 1024, "tint": [0.3, 0.17, 0.09]},
+    {"type": "Clothes", "name": "beard", "kind": "clothes", "file": "rehmanpolanski_moustache_viking.mhclo", "texture": 1024, "tint": [0.3, 0.17, 0.09]},
+    {"type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo", "texture": 1024}
+  ],
+  "garments": [
+    {"name": "trousers", "cut": "trousers", "fabric": "wool", "colour": [0.075, 0.055, 0.04], "ease": 0.012, "cuff": 0},
+    {"garment": "tunic", "look": "smith"},
+    {"name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.06, 0.03, 0.016], "ease": 0.013, "width": 0.045}
+  ],
+  "apron": {"fabric": "leather", "colour": [0.1, 0.045, 0.02], "half": 0.17, "hem": 0.0, "bib": 0.2, "bibHalf": 0.13},
+  "headwear": [{"name": "cap", "shape": "cap", "fabric": "wool", "colour": [0.07, 0.03, 0.02]}]
+}

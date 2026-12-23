@@ -1,0 +1,21 @@
+{
+  "id": "human.maid",
+  "macro": {"gender": 0, "age": 0.42, "muscle": 0.45, "weight": 0.4, "proportions": 0.75, "height": 0.46, "cupsize": 0.4, "firmness": 0.7, "race": {"asian": 0, "caucasian": 1, "african": 0}},
+  "skin": "young_caucasian_female2.mhmat",
+  "parts": [
+    {"type": "Eyes", "kind": "eyes", "file": "low-poly.mhclo", "texture": 512},
+    {"type": "Eyebrows", "kind": "eyebrows", "file": "eyebrow004.mhclo", "tint": [0.42, 0.24, 0.11]},
+    {"type": "Eyelashes", "kind": "eyelashes", "file": "eyelashes02.mhclo"},
+    {"type": "Teeth", "kind": "teeth", "file": "teeth_base.mhclo", "triangles": 1400, "texture": 256},
+    {"type": "Tongue", "kind": "tongue", "file": "tongue01.mhclo", "triangles": 200, "texture": 256},
+    {"type": "Hair", "kind": "hair", "file": "braid01.mhclo", "texture": 1024, "tint": [0.42, 0.22, 0.1], "contrast": 0.6},
+    {"type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo", "texture": 1024}
+  ],
+  "garments": [
+    {"name": "hose", "cut": "trousers", "fabric": "wool", "colour": [0.4, 0.34, 0.25], "ease": 0.006, "cuff": 0, "top": 0.24},
+    {"garment": "gown", "look": "summer"},
+    {"name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.09, 0.04, 0.018], "ease": 0.007, "width": 0.028}
+  ],
+  "apron": {"fabric": "linen", "colour": [0.42, 0.36, 0.26], "half": 0.16, "hem": 0.12, "bib": 0.14, "bibHalf": 0.09},
+  "headwear": [{"name": "scarf", "shape": "scarf", "fabric": "linen", "colour": [0.32, 0.06, 0.035]}]
+}

@@ -5,7 +5,7 @@
 //
 // MPFB goes into a Blender profile of its own, so neither your Blender nor any other recipe sees it.
 import { existsSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { HANDHOLD, NEDO, NEDO_PYTHON, PROFILE, TAKES, TOOLS, acquire, readSources, run } from "./anatomical-humans.ts";
 
@@ -13,13 +13,15 @@ const sources = await readSources();
 const downloads = path.join(TOOLS, "downloads");
 const addon = await acquire(sources.mpfb, path.join(downloads, `mpfb-${sources.mpfb.version}.zip`));
 const assets = await acquire(sources["makehuman-system-assets"], path.join(downloads, "makehuman-system-assets.zip"));
+const beards = await acquire(sources["makehuman-beards"], path.join(downloads, "makehuman-beards.zip"));
 for (const [take, pin] of Object.entries(sources.takes.files)) {
   const url = `https://raw.githubusercontent.com/${sources.takes.repository}/${sources.takes.commit}/data/${take.split("_")[0]!.padStart(3, "0")}/${take}.bvh`;
   await acquire({ url, ...pin }, path.join(TAKES, `${take}.bvh`));
 }
 
 const mark = path.join(PROFILE, "installed");
-if (!existsSync(mark)) {
+const wanted = `${[sources.mpfb, sources["makehuman-system-assets"], sources["makehuman-beards"]].map((pin) => pin.sha256).join("\n")}\n`;
+if (await readFile(mark, "utf8").catch(() => "") !== wanted) {
   const blender = process.env.ASSET_TOOLING_BLENDER;
   if (!blender) throw new Error("set ASSET_TOOLING_BLENDER (mise run setup)");
   await rm(PROFILE, { recursive: true, force: true });
@@ -27,8 +29,8 @@ if (!existsSync(mark)) {
   await run(blender, ["-b", "--command", "extension", "install-file", "-r", "user_default", "--enable", addon], { BLENDER_USER_RESOURCES: PROFILE });
   const data = path.join(PROFILE, "extensions/.user/user_default/mpfb/data");
   await mkdir(data, { recursive: true });
-  await run("unzip", ["-q", "-o", assets, "-d", data]);
-  await writeFile(mark, `${sources.mpfb.sha256}\n${sources["makehuman-system-assets"].sha256}\n`);
+  for (const pack of [assets, beards]) await run("unzip", ["-q", "-o", pack, "-d", data]);
+  await writeFile(mark, wanted);
 }
 
 if (!existsSync(path.join(HANDHOLD, "node_modules/three"))) {

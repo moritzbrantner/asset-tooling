@@ -8,11 +8,13 @@ shape and already carry the rig's weights, so a garment fits any design without 
 A person is data (``adapters/blender/anatomical-humans/*.json``):
 
 - ``macro``: MakeHuman's gender, age, muscle, weight, height, proportions and race mix; ``targets``: extra shape targets.
-- ``skin``, ``parts``: the skin and the eyes, brows, lashes, teeth, tongue, hair and shoes; a part may be ``tint``ed (sRGB)
+- ``skin``, ``parts``: the skin and the eyes, brows, lashes, teeth, tongue, hair, beard and shoes; a part may be ``tint``ed (sRGB)
   and held to a number of ``triangles`` and a ``texture`` edge in pixels.
 - ``garments``: what they wear. ``{"garment", "look"}`` is a garment every body shares (``garment_patterns``): cut by one
   sewing pattern, fallen as real cloth (``draped_garments``) and dyed, trimmed and cut open by its look (``garment_looks``).
   Anything plainer is cut from the helpers in place, with a ``cut`` (one of ``CUTS``), fabric, colour and ease in metres.
+
+- ``apron``: made from the front of the dress or tunic; ``headwear``: caps, scarves, hoods and hats (``head_cloths``).
 
 Body faces under a garment are removed, so nothing pokes through in motion. What some look of a worn garment lays bare is
 kept as objects of its own (``UNDER``), to be shown with that look only.
@@ -33,6 +35,7 @@ from mathutils.kdtree import KDTree
 import draped_garments
 import garment_looks
 import garment_patterns
+import head_cloths
 import skirt_motion
 from garment_patterns import group_vertices
 from library_motion import joint_names, smooth
@@ -360,6 +363,54 @@ def make_wardrobe(directory, wanted, painters):
             bpy.data.objects.remove(piece)
 
 
+def apron(rig, given, garments, painters):
+    """An apron over the dress or tunic ``garments``: their own front, a little further out. It has their joints, so it hangs,
+    swings and folds with them. ``half`` is half its width, ``hem`` how far above the skirt's it ends, ``bib`` how far it
+    reaches up the chest."""
+    waist = rig.data.bones["spine_01"].head_local.z + .03
+    parts = []
+    for o in garments:
+        zs = [v.co.z for v in o.data.vertices]
+        low, high = (min(zs) + given["hem"], waist + .02) if min(zs) < waist - .2 else (waist - .03, waist + given.get("bib", 0))
+        wide = given["half"] if min(zs) < waist - .2 else given.get("bibHalf", .11)
+        middle = sum(v.co.y for v in o.data.vertices) / len(zs)
+        chosen = {f.index for f in o.data.polygons if low < f.center.z < high and abs(f.center.x) < wide and f.center.y < middle and f.normal.y < .3}
+        if not chosen:
+            continue
+        part = o.copy()
+        part.data = o.data.copy()
+        bpy.context.scene.collection.objects.link(part)
+        normals = np.array([v.normal[:] for v in part.data.vertices])
+        out = given.get("off", .007)
+        for v in part.data.vertices:
+            v.co += Vector(normals[v.index]) * out
+        mesh = bmesh.new()
+        mesh.from_mesh(part.data)
+        bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if f.index not in chosen], context="FACES")
+        mesh.to_mesh(part.data)
+        mesh.free()
+        draped_garments.even_rim(part, 8)
+        draped_garments.hem(part, .003)
+        project_uvs(part, .12)
+        while part.data.color_attributes:
+            part.data.color_attributes.remove(part.data.color_attributes[0])
+        for name in ("skirt_around", "skirt_down"):  # Those tell the skirt itself from what lies on it.
+            if name in part.data.attributes:
+                part.data.attributes.remove(part.data.attributes[name])
+        parts.append(part)
+    material = fabric_material("apron", given["fabric"], given["colour"], painters)
+    for part in parts:
+        finished(part, material)
+    bpy.ops.object.select_all(action="DESELECT")
+    for part in parts:
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    parts[0].name = parts[0].data.name = "apron"
+    return parts[0]
+
+
 def split(piece, name, keep):
     """Parts ``piece``'s faces that pass ``keep(co)`` off as an object of their own; the shading runs on over the cut."""
     normals = np.array([v.normal[:] for v in piece.data.vertices])
@@ -504,9 +555,9 @@ SOCK = (.834, .735, 1, 1)     # where MakeHuman's first shoes have their ribbed 
 WOOL = (.44, .4, .34)
 
 
-def dye(o, colour, area=(0, 0, 1, 1)):
+def dye(o, colour, area=(0, 0, 1, 1), contrast=1):
     """Recolours a part's texture, hair for instance, to ``colour`` (sRGB): its own light and shade stay. ``area`` limits it
-    to a box of the texture."""
+    to a box of the texture; ``contrast`` below 1 evens out painted streaks."""
     for material in o.data.materials:
         for node in material.node_tree.nodes:
             if node.type != "TEX_IMAGE" or not node.image or node.image.colorspace_settings.name == "Non-Color":
@@ -519,7 +570,9 @@ def dye(o, colour, area=(0, 0, 1, 1)):
             u0, v0, u1, v1 = (round(x * n) for x, n in zip(area, (width, height, width, height)))
             box = pixels.reshape(height, width, 4)[v0:v1, u0:u1]
             light = box[..., :3] @ np.array([.3, .59, .11], np.float32)
+            light = np.maximum(light, 1e-3) ** contrast
             light /= max(light[box[..., 3] > .5].mean(), 1e-3)
+            light = np.where(light > 1, 1 + .7 * np.tanh((light - 1) / .7), light)  # A painted gleam is no light of its own.
             box[..., :3] = np.clip(light[..., None] * np.array(colour, np.float32), 0, 1)
             image.pixels.foreach_set(pixels.ravel())
             image.file_format = "PNG"
@@ -542,7 +595,7 @@ def shrink(o, edge):
                 node.image = image
 
 
-CUTOUT = ("hair",)            # cut out at half cover: a game draws it like anything solid
+CUTOUT = ("hair", "beard")   # cut out at half cover: a game draws it like anything solid
 SOFT = ("eyebrows", "eyelashes")  # blended: too fine to cut
 
 
@@ -610,13 +663,13 @@ def build(design, painters, wardrobe=None, drape=None, stage_only=False):
         human.add_mhclo_asset(asset(part["kind"], part["file"]), body, asset_type=part["type"], subdiv_levels=0, material_type="GAMEENGINE")
         added = [o for o in bpy.data.objects if o not in before]
         for o in added:
-            o.name = part["type"].lower()
+            o.name = part.get("name", part["type"].lower())
             if part.get("triangles"):
                 lighten(o, part["triangles"])
             if part.get("texture"):
                 shrink(o, part["texture"])
             if part.get("tint"):
-                dye(o, part["tint"])
+                dye(o, part["tint"], contrast=part.get("contrast", 1))
             if part["file"] == "shoes01.mhclo":
                 dye(o, WOOL, SOCK)
         parts += added
@@ -674,7 +727,11 @@ def build(design, painters, wardrobe=None, drape=None, stage_only=False):
     for g, piece in zip(outfit, garments):
         if g.get("chains"):
             skirt_motion.rig_skirt(rig, piece, "skirt", *g["chains"])
-    return rig, [body, *parts, *garments, *beneath]
+    over = []
+    if design.get("apron"):
+        over.append(apron(rig, design["apron"], [x for x, made in zip(garments, outfit) if made["cut"] in ("top", "skirt")], painters))
+    over += [head_cloths.make(rig, h, painters) for h in design.get("headwear", [])]
+    return rig, [body, *parts, *garments, *over, *beneath]
 
 
 def collider(body, rig, ease):

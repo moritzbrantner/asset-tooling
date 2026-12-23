@@ -1,0 +1,20 @@
+{
+  "id": "human.grandmother",
+  "macro": {"gender": 0, "age": 1.0, "muscle": 0.4, "weight": 0.56, "proportions": 0.4, "height": 0.38, "cupsize": 0.5, "firmness": 0.2, "race": {"asian": 0, "caucasian": 1, "african": 0}},
+  "skin": "old_caucasian_female.mhmat",
+  "parts": [
+    {"type": "Eyes", "kind": "eyes", "file": "low-poly.mhclo", "texture": 512},
+    {"type": "Eyebrows", "kind": "eyebrows", "file": "eyebrow004.mhclo", "tint": [0.6, 0.57, 0.53]},
+    {"type": "Eyelashes", "kind": "eyelashes", "file": "eyelashes02.mhclo"},
+    {"type": "Teeth", "kind": "teeth", "file": "teeth_base.mhclo", "triangles": 1400, "texture": 256},
+    {"type": "Tongue", "kind": "tongue", "file": "tongue01.mhclo", "triangles": 200, "texture": 256},
+    {"type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo", "texture": 1024, "tint": [0.2, 0.13, 0.09]}
+  ],
+  "garments": [
+    {"name": "hose", "cut": "trousers", "fabric": "wool", "colour": [0.12, 0.1, 0.08], "ease": 0.006, "cuff": 0, "top": 0.24},
+    {"garment": "gown", "look": "woad"},
+    {"name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.05, 0.028, 0.018], "ease": 0.007, "width": 0.028}
+  ],
+  "apron": {"fabric": "linen", "colour": [0.5, 0.45, 0.36], "half": 0.19, "hem": 0.2},
+  "headwear": [{"name": "coif", "shape": "coif", "fabric": "linen", "colour": [0.55, 0.5, 0.4]}]
+}

@@ -14,6 +14,13 @@
     "license": "CC0-1.0",
     "evidence": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html"
   },
+  "makehuman-beards": {
+    "url": "https://files.makehumancommunity.org/asset_packs/bodyparts05/bodyparts05_cc0.zip",
+    "sha256": "262bba42246f85b2a91f493dd920296b258a3b4544eb495c91c4d08e57c528fd",
+    "byteLength": 6616507,
+    "license": "CC0-1.0",
+    "evidence": "https://static.makehumancommunity.org/assets/assetpacks/bodyparts05.html"
+  },
   "takes": {
     "repository": "una-dinosauria/cmu-mocap",
     "commit": "09a07f54f3bbb58797325f009282d0b2048a2871",
