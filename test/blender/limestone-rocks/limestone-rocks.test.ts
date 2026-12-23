@@ -180,7 +180,8 @@ test("the recipe builds a verified kit on one atlas within its limits", {
     }
 
     // Pack Atlas in a graph gives the kit's own atlas (#1263): the same rectangles, UVs and normal and roughness images.
-    // The kit also puts its stone grade on the packed colour; with that applied, the colours are the same too.
+    // The kit also puts its stone grade on the packed colour. Grade Stone after Pack Atlas (#1264) does the same: its
+    // colour atlas is the kit's pixel for pixel, and it changes nothing else.
     for (const level of ["default", "lod3"] as const) {
       const parity = await atlasParity(outDir, path.join(outDir, "pack-atlas"), level), pieces = Object.entries(parity.pieces);
       assert.deepEqual(parityProblems([
@@ -192,8 +193,10 @@ test("the recipe builds a verified kit on one atlas within its limits", {
         { name: "normal atlas: largest difference", value: parity.images.normal.largest, limit: 0, bound: "max" },
         { name: "roughness atlas: largest difference", value: parity.images.rough.largest, limit: 0, bound: "max" },
         { name: "graded colour atlas: largest difference", value: parity.graded.largest, limit: 0, bound: "max" },
+        { name: "graded meshes: pixels a UV moved", value: parity.graded.uvMoved, limit: 1e-3, bound: "max" },
         { name: "ungraded colour atlas: share that differs, so the comparison sees a difference", value: parity.images.colour.share, limit: 0.5, bound: "min" },
       ]), [], level);
+      assert.deepEqual([parity.graded.shared, parity.graded.otherMaps, parity.graded.shape], [true, true, true], `${level}: graded, the meshes share one atlas, with Pack Atlas's normal and roughness and their own shape`);
       for (const [part, { own, packed, rect, kitRect }] of pieces) {
         assert.deepEqual(rect, kitRect, part);
         assert.deepEqual(packed.position, own.position, `${part} keeps its shape`);

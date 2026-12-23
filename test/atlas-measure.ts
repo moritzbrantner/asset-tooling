@@ -1,5 +1,5 @@
-// What Pack Atlas made, read from GLBs alone (docs/geometry-nodes.md#mesh-operations): where each mesh's UVs went, and
-// whether every texel they reach is the mesh's own. Nothing here comes from the operation's observations.
+// What Pack Atlas and Grade Stone made, read from GLBs alone (docs/geometry-nodes.md#mesh-operations): where each mesh's
+// UVs went, whether every texel they reach is the mesh's own, and what colour a graded map has. Nothing here comes from
 import { NodeIO, type Document, type Texture } from "@gltf-transform/core";
 import { decodePng } from "../src/lod-bake.js";
 
@@ -100,3 +100,26 @@ export function pixelDifference(a: Pixels, b: Pixels) {
   }
   return { largest, share: count / (a.width * a.height) };
 }
+
+// --- Stone colour (Grade Stone) -------------------------------------------------------------------------------------
+
+/** OKLab of every texel by Ottosson's published matrices, written out here and not taken from the grade (adapters/blender/stone_grade.py). */
+function oklab({ pixels }: Pixels) {
+  const linear = (value: number) => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }, lab: number[][] = [];
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [r, g, b] = [linear(pixels[i]!), linear(pixels[i + 1]!), linear(pixels[i + 2]!)];
+    const [l, m, s] = [0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b].map(Math.cbrt);
+    lab.push([0.2104542553 * l! + 0.793617785 * m! - 0.0040720468 * s!, 1.9779984951 * l! - 2.428592205 * m! + 0.4505937099 * s!, 0.0259040371 * l! + 0.7827717662 * m! - 0.808675766 * s!]);
+  }
+  return lab;
+}
+/** What the art direction asks of stone, measured: the most chroma of any texel, how far a texel's colour is from its
+ * right neighbour's (speckle), and the hue of the mean colour in degrees. */
+export function stoneColour(map: Pixels) {
+  const lab = oklab(map), mean = (k: number) => lab.reduce((sum, texel) => sum + texel[k]!, 0) / lab.length;
+  let speckle = 0, pairs = 0;
+  for (let i = 0; i + 1 < lab.length; i += 1) if ((i + 1) % map.width) { speckle += Math.hypot(lab[i]![1]! - lab[i + 1]![1]!, lab[i]![2]! - lab[i + 1]![2]!); pairs += 1; }
+  return { lightness: lab.map((texel) => texel[0]!), chroma: lab.reduce((most, [, a, b]) => Math.max(most, Math.hypot(a!, b!)), 0), speckle: speckle / pairs, hue: (Math.atan2(mean(2), mean(1)) * 180) / Math.PI };
+}
+/** The style check's limit for stone (docs/style-conformance.md), and the hue the grade draws stone towards. */
+export const STONE_CHROMA = 0.035, STONE_HUE = 85;
