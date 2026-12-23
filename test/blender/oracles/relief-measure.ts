@@ -60,6 +60,8 @@ const SECTION = 11;
 const SWAYS = [1 / 24, 1 / 12, 1 / 6, 1 / 3];
 /** Ground counts as level, and as nearly so, under these rises over run. */
 const FLATS = [0.01, 0.03, 0.1, 0.2];
+/** A cone is read in this many rings around the middle. */
+const RINGS = 12;
 
 /**
  * What a relief is measured by, a curve each. Heights are shares of `height`, places shares of the side.
@@ -84,6 +86,9 @@ const FLATS = [0.01, 0.03, 0.1, 0.2];
  * - `edges`: quantiles of the heights along the left and the right edge, so both sides stand at a rim's level.
  * - `floor`: quantiles over the rows of the share of a row that lies under half the height of its lower edge, so
  *   ground lies well below the rims all along.
+ *
+ * A cone or a crater is told by its rings:
+ * - `rings`: the mean height of twelve rings of equal width around the middle, out to the nearer edge.
  */
 export function measure({ rows, step }: Field, height: number) {
   const deep = rows.length, wide = rows[0]!.length, slopes: number[] = [], flat = rows.flat();
@@ -102,6 +107,12 @@ export function measure({ rows, step }: Field, height: number) {
     const away = Math.round((j / 24) * (wide - 1));
     return mean(rows.flatMap((row, y) => [...new Set([course[y]! - away, course[y]! + away])].filter((x) => x >= 0 && x < wide).map((x) => row[x]! / height)));
   });
+  const reach = (Math.min(wide, deep) - 1) / 2, ringed = Array.from({ length: RINGS }, () => [0, 0] as [number, number]);
+  for (let y = 0; y < deep; y += 1) for (let x = 0; x < wide; x += 1) {
+    const ring = ringed[Math.floor((Math.hypot(x - (wide - 1) / 2, y - (deep - 1) / 2) / reach) * RINGS)];
+    if (ring) { ring[0] += rows[y]![x]! / height; ring[1] += 1; }
+  }
+  const rings = ringed.map(([sum, points]) => sum / Math.max(points, 1));
   const sway = SWAYS.map((share) => {
     const k = Math.max(1, Math.round(share * (deep - 1)));
     return Math.sqrt(mean(course.slice(k).map((x, y) => ((x - course[y]!) / (wide - 1)) ** 2)));
@@ -121,6 +132,7 @@ export function measure({ rows, step }: Field, height: number) {
     sway,
     edges: quantiles(rows.flatMap((row) => [row[0]! / height, row.at(-1)! / height]), 10),
     floor: quantiles(rows.map((row) => row.filter((h) => h < Math.min(row[0]!, row.at(-1)!) / 2).length / wide), 10),
+    rings,
   };
 }
 export type Measured = ReturnType<typeof measure>;
