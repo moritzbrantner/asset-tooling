@@ -79,9 +79,14 @@ const NODE_LIBRARY = path.posix.join("adapters", "blender", "geometry_nodes");
 
 /**
  * The library's families a release's groups come from. A run loads the core and its group's family only, so the other
- * families change nothing in the build. A release that reads the library without an entry here counts all of it.
+ * families change nothing in the build. The Infinigen object generators (src/world-sources.ts) count as the family
+ * "infinigen": a run loads their module and pinned environment only for one of their groups (#1275). A release that
+ * reads the library without an entry here counts all of it.
  */
 export const RELEASE_NODE_FAMILIES: Record<string, readonly string[]> = { "limestone-rocks": ["rocks"] };
+const INFINIGEN_FAMILY = "infinigen";
+/** The Infinigen module and the two files it reads. Joined for the same reason as NODE_LIBRARY. */
+const INFINIGEN_SOURCES = ["src/infinigen-mesh.ts", ...["infinigen_mesh.py", "infinigen-requirements.txt"].map((file) => path.posix.join("adapters", "blender", file))];
 
 type DeclaredSourceRule = "shared-source" | "release-manifest" | "build-script" | "build-argument" | "blender-pin" | "lfs-input" | "processor-pin";
 
@@ -109,9 +114,10 @@ export function releaseSources(release: RollingRelease, root = ROOT, trace?: Map
     declared.set("stability/processors.json", "processor-pin");
   }
   const references = trace && new Map<string, SourceReference>();
-  const closure = sourceClosure([release.script], root, undefined, references && { references });
   const families = RELEASE_NODE_FAMILIES[release.name];
-  const modules = families && ["core", ...families].map((name) => `${NODE_LIBRARY}/${name}.py`);
+  const unused = families && !families.includes(INFINIGEN_FAMILY) ? INFINIGEN_SOURCES : [];
+  const closure = sourceClosure([release.script], root, undefined, references && { references }).filter((source) => !unused.includes(source));
+  const modules = families && ["core", ...families.filter((name) => name !== INFINIGEN_FAMILY)].map((name) => `${NODE_LIBRARY}/${name}.py`);
   const transitive = modules ? closure.flatMap((source) => source === NODE_LIBRARY ? modules : [source]) : closure;
   if (modules && references?.has(NODE_LIBRARY)) {
     for (const module of modules) references.set(module, references.get(NODE_LIBRARY)!);

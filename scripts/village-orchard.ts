@@ -16,7 +16,7 @@ import { KIT_LOD_POLICY } from "../src/kit-lod-policy.js";
 import type { AssetRef } from "../src/operations.js";
 import { buildParameters, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
 import { packVegetationStreams } from "../src/vegetation-streams.js";
-import { pinnedWorldSource } from "../src/world-sources.js";
+import { pinnedWorldSource } from "../src/pinned-world-source.js";
 import { TREE_FORMS, importTreeBarkSources, readTreesManifest } from "./build-greyhaven-trees.ts";
 import { resolveAssetObject } from "../src/asset-store.js";
 import { treeTrunkFit } from "./tree-trunk-fit.ts";
