@@ -1,7 +1,7 @@
 // The shared sound bundle recipe (docs/sound-bundles.md): a bundle is data. It names every cue, its clip variants
 // and, per clip, the catalog source(s) it is made from, plus the trim, fade and peak rules they all follow. The
-// builder (src/sound-bundle-build.ts) turns a recipe into a packed release; src/combat-sounds.ts and
-// src/zoo-sounds.ts are recipes. The frame arithmetic for trimming and gain lives here, as pure integer functions, so
+// builder (src/sound-bundle-build.ts) turns a recipe into a packed release; src/combat-sounds.ts,
+// src/shooter-sounds.ts and src/zoo-sounds.ts are recipes. The frame arithmetic for trimming and gain lives here, as pure integer functions, so
 // tests can check it without FFmpeg or hydrated sources.
 
 /** How every clip of a bundle is trimmed, faded and normalised. Clips are mono, 16-bit PCM WAV. */
@@ -51,6 +51,8 @@ export type SoundCue = {
   variants?: "round_robin" | "random";
   /** Target duration range; clips are cut (with a fade) at the maximum. */
   durationMs: readonly [number, number];
+  /** Fades that differ from the bundle's rules: a long decay, or edges that cross over when the cue is retriggered. */
+  fades?: Partial<Pick<SoundRules, "fadeInMs" | "fadeOutMs" | "cutFadeOutMs">>;
   clips: readonly SoundClip[];
 };
 export type SoundBundleRecipe = {
@@ -60,6 +62,8 @@ export type SoundBundleRecipe = {
   recipeSource: string;
   descriptorSchema: string;
   rules: SoundRules;
+  /** The manifest's distance fade for spatial cues, in the consumer's metres; game-audio's default when absent. */
+  attenuation?: { minDistance: number; maxDistance: number };
   /** The archives and single files the clips come from, in the descriptor's order. */
   origins: readonly string[];
   cues: readonly SoundCue[];
@@ -74,6 +78,7 @@ export function archiveMember(archive: string, path: string): SoundSource {
 export const kenneyImpact = (name: string) => archiveMember("kenney.impact-sounds", `Audio/${name}.ogg`);
 export const kenneyInterface = (name: string) => archiveMember("kenney.interface-sounds", `Audio/${name}.ogg`);
 export const kenneyRpg = (name: string) => archiveMember("kenney.rpg-audio", `Audio/${name}.ogg`);
+export const kenneySciFi = (name: string) => archiveMember("kenney.sci-fi-sounds", `Audio/${name}.ogg`);
 export const kenneyJingle = (folder: string, name: string) => archiveMember("kenney.music-jingles", `Audio/${folder}/${name}.ogg`);
 
 /** A clip that is one whole source. */

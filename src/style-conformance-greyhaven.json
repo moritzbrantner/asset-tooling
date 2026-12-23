@@ -10,6 +10,7 @@
       "combat-effects": "arpg's sprites",
       "zoo-effects": "the zoo's sprites",
       "zoo-sounds": "audio only",
+      "shooter-sounds": "audio only",
       "raid-effects": "raid-defense's sprites"
     },
     "skip": "[./](collision|clips|wear-masks|impostor-[a-z0-9-]+)$",

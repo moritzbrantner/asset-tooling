@@ -68,6 +68,7 @@
     "shooter-arena": { "facets": ["static-scenery"] },
     "shooter-combat-robot": { "facets": ["skinned"] },
     "shooter-robot-locomotion": { "facets": ["skinned"] },
+    "shooter-sounds": { "unsupported": "Audio: the studio's 3D review has no audio review" },
     "shooter-weapons": { "facets": ["modular-equipment", "movable-rigid"] },
     "shrine-kit": { "facets": ["static-scenery"] },
     "spell-effects": { "unsupported": "Effect meshes and sequences driven by the game's effect presenter, not stand-alone models" },

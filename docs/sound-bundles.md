@@ -6,6 +6,7 @@ A sound bundle is a set of short CC0 clips packed as one rolling release for a g
 | --- | --- | --- |
 | [`combat-sounds`](combat-sounds.md) | [`src/combat-sounds.ts`](../src/combat-sounds.ts) | mmorpg; made for arpg |
 | [`zoo-sounds`](zoo-sounds.md) | [`src/zoo-sounds.ts`](../src/zoo-sounds.ts) | Zoo ([zoo#121](https://github.com/moenarch-games/zoo/issues/121)) |
+| [`shooter-sounds`](shooter-sounds.md) | [`src/shooter-sounds.ts`](../src/shooter-sounds.ts) | made for Shooter |
 
 The bundle owns the clips, their licences and a suggested mix. The game owns playback, which event plays which cue, voice limits at runtime and spatialisation.
 
@@ -16,7 +17,8 @@ The bundle owns the clips, their licences and a suggested mix. The game owns pla
 - `release`, `recipeSource` and `descriptorSchema`. The tar, the descriptor and the bundle keys are named after the release.
 - `rules`: the sample rate, the peak target, the onset and tail thresholds, and the fade lengths. `SOUND_RULES` holds the defaults; a bundle overrides what it needs.
 - `origins`: the archives and single files the clips come from. The build fails if the list doesn't match what the clips use.
-- `cues[]`: the cue kind, what it stands for, its game-audio fields (`bus`, `priority`, `maxVoices`, `cooldownMs`, `gainDb`, `pitchJitter`, `spatial`, optional `variants`), its duration range and its clips.
+- `cues[]`: the cue kind, what it stands for, its game-audio fields (`bus`, `priority`, `maxVoices`, `cooldownMs`, `gainDb`, `pitchJitter`, `spatial`, optional `variants`), its duration range, optional `fades` that override the rules for that cue, and its clips.
+- Optional `attenuation`: the distance fade for spatial cues, written to the SoundManifest.
 - Each clip has one or more `layers`: a catalog source, an optional `regionMs` span of it, an `offsetMs` and a rational `gain`.
 
 ## Processing
