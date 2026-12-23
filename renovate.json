@@ -16,6 +16,12 @@
       "allowedVersions": "<1.4"
     },
     {
+      "description": "SciPy 1.18 requires Python 3.12 as well.",
+      "matchFileNames": ["adapters/blender/infinigen-requirements.txt"],
+      "matchPackageNames": ["scipy"],
+      "allowedVersions": "<1.18"
+    },
+    {
       "description": "infinigen 1.27 and procfunc 0.37 require numpy < 2 (#1246). Later pandas and OpenCV releases require numpy 2.",
       "matchFileNames": ["adapters/blender/infinigen-requirements.txt"],
       "matchPackageNames": ["numpy"],

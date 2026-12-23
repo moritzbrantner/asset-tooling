@@ -53,6 +53,12 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
         run: bash scripts/ci-impact.sh
+      # No job installs the Infinigen environment (2.3 GB). This only resolves its pins, so an update that its
+      # Python cannot install fails here and is not merged.
+      - name: Check the Infinigen pins against their Python
+        run: |
+          pipx install uv
+          bun scripts/fetch-world-sources.ts --check-infinigen-pins
 
   validate:
     needs: impact

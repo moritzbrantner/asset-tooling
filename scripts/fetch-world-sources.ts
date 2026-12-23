@@ -3,6 +3,17 @@ import { fileURLToPath } from "node:url";
 import pins from "../adapters/blender/world-sources.json";
 import { sha256Bytes } from "../src/hash.js";
 
+const requirements = new URL("../adapters/blender/infinigen-requirements.txt", import.meta.url);
+// Infinigen 1.27 and bpy 4.2.0 run on this Python. Every pin has to install on it.
+const INFINIGEN_PYTHON = "3.11";
+
+// Hosted CI does not install the environment (2.3 GB), so a pin that needs a newer Python would only fail on a
+// developer's machine. Resolving the pins takes their metadata alone and fetches nothing else.
+if (process.argv.includes("--check-infinigen-pins")) {
+  await Bun.$`uv pip compile ${fileURLToPath(requirements)} --python-version ${INFINIGEN_PYTHON} --python-platform x86_64-manylinux_2_28 --no-deps --quiet --output-file /dev/null`;
+  process.exit(0);
+}
+
 const directory = new URL("../.asset-tooling/world-sources/", import.meta.url);
 await mkdir(directory, { recursive: true });
 for (const [name, pin] of Object.entries(pins)) {
@@ -29,9 +40,8 @@ if (process.argv.includes("--infinigen")) {
   const env = new URL(".asset-tooling/infinigen-env/", root);
   const python = fileURLToPath(new URL("bin/python", env));
   if (!(await Bun.file(python).exists())) {
-    await Bun.$`uv venv --python 3.11 ${fileURLToPath(env)}`;
+    await Bun.$`uv venv --python ${INFINIGEN_PYTHON} ${fileURLToPath(env)}`;
   }
-  const requirements = new URL("adapters/blender/infinigen-requirements.txt", root);
   // bpy 4.2.0's Linux cp311 wheel has a stale cp39 tag inside WHEEL, so uv
   // would reinstall it on every sync. Compare the exact installed versions first.
   const installed = await Bun.$`uv pip freeze --python ${python}`.text();
