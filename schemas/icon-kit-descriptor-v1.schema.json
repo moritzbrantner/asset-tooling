@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://moritzbrantner.github.io/asset-tooling/schemas/icon-kit-descriptor-v1.schema.json",
+  "title": "asset-tooling icon kit descriptor v1",
+  "description": "An icon set built by scripts/build-icon-kit.ts (docs/icon-kits.md). Every file is a release file beside the tar, pinned by sha256. Each icon has one self-contained SVG and one square straight-alpha sRGB PNG per size; each size also has one atlas, which the sprite-atlas-png-v1 package holds under key '<set>' and variant '<size>px'.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "set", "provenance", "canvas", "sizes", "padding", "colorSpace", "alpha", "atlases", "icons"],
+  "properties": {
+    "schema": { "const": "icon-kit-descriptor-v1" },
+    "set": { "$ref": "#/$defs/token" },
+    "provenance": { "type": "string" },
+    "canvas": { "type": "integer" },
+    "sizes": { "type": "array", "minItems": 1, "items": { "type": "integer" } },
+    "padding": { "type": "integer" },
+    "colorSpace": { "const": "srgb" },
+    "alpha": { "const": "straight" },
+    "atlases": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/atlas" } },
+    "icons": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/icon" } }
+  },
+  "$defs": {
+    "token": { "type": "string", "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$" },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "sha256", "byteLength"],
+      "properties": {
+        "file": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "byteLength": { "type": "integer" }
+      }
+    },
+    "atlas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size", "key", "variant", "width", "height", "manifest", "png"],
+      "properties": {
+        "size": { "type": "integer" },
+        "key": { "$ref": "#/$defs/token" },
+        "variant": { "type": "string", "pattern": "^[1-9][0-9]*px$" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "manifest": { "$ref": "#/$defs/file" },
+        "png": { "$ref": "#/$defs/file" }
+      }
+    },
+    "icon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "svg", "png"],
+      "properties": {
+        "id": { "$ref": "#/$defs/token" },
+        "accent": { "type": "string", "pattern": "^#[0-9a-f]{6}$" },
+        "svg": { "$ref": "#/$defs/file" },
+        "png": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["size", "file", "sha256", "byteLength"],
+            "properties": {
+              "size": { "type": "integer" },
+              "file": { "type": "string" },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "byteLength": { "type": "integer" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

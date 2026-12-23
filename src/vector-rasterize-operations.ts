@@ -84,7 +84,21 @@ const PRESENTATION_ATTRIBUTES = new Set([
   "stroke-miterlimit", "opacity",
 ]);
 const ROOT_ATTRIBUTES = new Set(["xmlns", "width", "height", "viewBox"]);
-const PAINT = /^(none|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6})$/;
+// Gradients live in <defs>, are painted with url(#id) and hold their own stops: no href templates, no CSS.
+const GRADIENT_ATTRIBUTES = ["id", "gradientUnits", "gradientTransform", "spreadMethod"];
+const GRADIENTS = new Map([
+  ["linearGradient", new Set([...GRADIENT_ATTRIBUTES, "x1", "y1", "x2", "y2"])],
+  ["radialGradient", new Set([...GRADIENT_ATTRIBUTES, "cx", "cy", "r", "fx", "fy"])],
+]);
+const GRADIENT_KEYWORDS = new Map([
+  ["gradientUnits", new Set(["userSpaceOnUse", "objectBoundingBox"])],
+  ["spreadMethod", new Set(["pad", "reflect", "repeat"])],
+]);
+const STOP_ATTRIBUTES = new Set(["offset", "stop-color", "stop-opacity"]);
+const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+const PAINT_SERVER = /^url\(#([A-Za-z_][-\w.]*)\)$/;
+const UNIT_FRACTION = /^(?:0|1|0?\.[0-9]+)$/;
+const PERCENTAGE = /^(?:100|[0-9]{1,2}(?:\.[0-9]+)?)%$/;
 const PIXEL_LENGTH = /^[1-9][0-9]*$/;
 
 function integer(value: unknown, location: string, minimum: number, maximum: number) {
@@ -109,6 +123,9 @@ export function diagnoseSvgForRasterization(bytes: Uint8Array): SvgRasterDiagnos
   }
   let width = 0, height = 0, cursor = 0, depth = 0, sawRoot = false;
   const stack: string[] = [];
+  const idCounts = new Map<string, number>();
+  const gradients: { name: string; id: string | undefined; stops: number }[] = [];
+  const paintReferences: { location: string; id: string }[] = [];
   const tag = /<([^>]*)>/g;
   for (let match = tag.exec(text); match; match = tag.exec(text)) {
     const between = text.slice(cursor, match.index);
@@ -151,6 +168,9 @@ export function diagnoseSvgForRasterization(bytes: Uint8Array): SvgRasterDiagnos
       end = attribute.lastIndex;
     }
     if (content.slice(end).trim().length > 0) diagnostics.push(`<${name}> has malformed attributes '${content.slice(end).trim().slice(0, 24)}'`);
+    const id = attributes.get("id"), parent = stack.at(-1);
+    const insideDefinition = parent !== undefined && (parent === "defs" || parent === "stop" || GRADIENTS.has(parent));
+    if (id !== undefined) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
     if (depth === 0) {
       if (sawRoot || name !== "svg") diagnostics.push(`the document must have exactly one root <svg>; found <${name}>`);
       sawRoot = true;
@@ -167,12 +187,34 @@ export function diagnoseSvgForRasterization(bytes: Uint8Array): SvgRasterDiagnos
         if (width > MAX_DIMENSION || height > MAX_DIMENSION) diagnostics.push(`root <svg> size ${width}x${height} exceeds ${MAX_DIMENSION}`);
       }
       if (attributes.get("xmlns") === undefined) diagnostics.push("root <svg> needs xmlns=\"http://www.w3.org/2000/svg\"");
+    } else if (name === "defs") {
+      if (insideDefinition) diagnostics.push(`<defs> is not supported inside <${parent}>`);
+      for (const key of attributes.keys()) diagnostics.push(`<defs> attribute '${key}' is not supported`);
+    } else if (GRADIENTS.has(name)) {
+      if (parent !== "defs") diagnostics.push(`<${name}> must be directly inside <defs>`);
+      if (!id) diagnostics.push(`<${name}> needs an id`);
+      gradients.push({ name, id, stops: 0 });
+      for (const [key, value] of attributes) {
+        if (!GRADIENTS.get(name)!.has(key)) diagnostics.push(`<${name}> attribute '${key}' is not supported`);
+        const keywords = GRADIENT_KEYWORDS.get(key);
+        if (keywords && !keywords.has(value)) diagnostics.push(`<${name}> ${key}='${value}' is not one of ${[...keywords].join(", ")}`);
+      }
+    } else if (name === "stop") {
+      if (parent === undefined || !GRADIENTS.has(parent)) diagnostics.push("<stop> must be directly inside a gradient");
+      else gradients.at(-1)!.stops += 1;
+      const offset = attributes.get("offset") ?? "", color = attributes.get("stop-color") ?? "";
+      if (!UNIT_FRACTION.test(offset) && !PERCENTAGE.test(offset)) diagnostics.push(`<stop> offset='${offset}' is not a number in 0..1 or a percentage`);
+      if (!HEX_COLOR.test(color)) diagnostics.push(`<stop> stop-color='${color}' is not a hex color`);
+      for (const key of attributes.keys()) if (!STOP_ATTRIBUTES.has(key)) diagnostics.push(`<stop> attribute '${key}' is not supported`);
     } else if (!ELEMENTS.has(name) || name === "svg") {
       diagnostics.push(`element <${name}> is not supported`);
     } else {
+      if (insideDefinition) diagnostics.push(`<${name}> is not supported inside <${parent}>`);
       for (const [key, value] of attributes) {
         if (PAINT_ATTRIBUTES.has(key)) {
-          if (!PAINT.test(value)) diagnostics.push(`<${name}> ${key}='${value}' is not a plain color or none`);
+          const reference = PAINT_SERVER.exec(value);
+          if (reference) paintReferences.push({ location: `<${name}> ${key}='${value}'`, id: reference[1]! });
+          else if (value !== "none" && !HEX_COLOR.test(value)) diagnostics.push(`<${name}> ${key}='${value}' is not a hex color, a gradient or none`);
         } else if (!GEOMETRY_ATTRIBUTES.has(key) && !PRESENTATION_ATTRIBUTES.has(key)) {
           diagnostics.push(`<${name}> attribute '${key}' is not supported`);
         }
@@ -186,6 +228,13 @@ export function diagnoseSvgForRasterization(bytes: Uint8Array): SvgRasterDiagnos
   if (text.slice(cursor).trim().length > 0) diagnostics.push("trailing content after the last tag is not supported");
   if (!sawRoot) diagnostics.push("no root <svg> element");
   if (stack.length > 0) diagnostics.push(`unclosed element <${stack.at(-1)}>`);
+  for (const gradient of gradients) {
+    if (gradient.stops < 2) diagnostics.push(`<${gradient.name}> '${gradient.id ?? ""}' needs at least two <stop> elements`);
+    // Composed layers share one id space, so a repeated gradient id would silently repaint a layer.
+    if (gradient.id && idCounts.get(gradient.id)! > 1) diagnostics.push(`gradient id '${gradient.id}' is used more than once`);
+  }
+  const gradientIds = new Set(gradients.map((gradient) => gradient.id));
+  for (const { location, id } of paintReferences) if (!gradientIds.has(id)) diagnostics.push(`${location} names no gradient in this SVG`);
   return { width, height, diagnostics };
 }
 

@@ -13,6 +13,7 @@
 // by Renovate also gets each new build as an immutable `<release>-v<N>` release, keeping a few (Atlas Decision 7.1.8).
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { findConsumers, loadConsumers, readArtifacts, type Artifacts, type Consumer, type Pin } from "./prepare-release.ts";
@@ -82,18 +83,22 @@ const NODE_LIBRARY = path.posix.join("adapters", "blender", "geometry_nodes");
  */
 export const RELEASE_NODE_FAMILIES: Record<string, readonly string[]> = { "limestone-rocks": ["rocks"] };
 
-type DeclaredSourceRule = "shared-source" | "release-manifest" | "build-script" | "blender-pin" | "lfs-input" | "processor-pin";
+type DeclaredSourceRule = "shared-source" | "release-manifest" | "build-script" | "build-argument" | "blender-pin" | "lfs-input" | "processor-pin";
 
 /**
  * The repository paths a release's build reads: the build script's transitive local imports, every repo path
- * literal they name (Blender recipes, catalog manifests, descriptors), its own releases/<name>.json, Blender's pin
- * when it needs Blender, the canonical payloads when it needs LFS, and the shared packing/publishing files.
+ * literal they name (Blender recipes, catalog manifests, descriptors), its own releases/<name>.json and the repository
+ * paths its `args` pass to the script (an icon set's directory, docs/icon-kits.md), Blender's pin when it needs Blender,
+ * the canonical payloads when it needs LFS, and the shared packing/publishing files.
  * Over-matching only costs a rebuild that `publish` then skips as unchanged.
  */
 export function releaseSources(release: RollingRelease, root = ROOT, trace?: Map<string, SourceReference | { rule: DeclaredSourceRule }>): string[] {
   const declared = new Map<string, DeclaredSourceRule>(SHARED_SOURCES.map(source => [source, "shared-source"]));
   declared.set(`${RELEASES_DIR}/${release.name}.json`, "release-manifest");
   declared.set(release.script, "build-script");
+  for (const argument of release.args ?? []) {
+    if (argument.includes("/") && existsSync(path.join(root, argument))) declared.set(argument, "build-argument");
+  }
   if (release.blender) {
     declared.set("adapters/blender/release.json", "blender-pin");
   }
