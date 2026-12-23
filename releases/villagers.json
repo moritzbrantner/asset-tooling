@@ -4,7 +4,7 @@
   "blender": true,
   "lfs": true,
   "ktx": true,
-  "timeoutMinutes": 150,
+  "timeoutMinutes": 240,
   "budget": {
     "materials": 220,
     "textureMemoryMB": 330,
