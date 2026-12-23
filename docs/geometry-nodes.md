@@ -475,6 +475,22 @@ The defaults are the mountain preset of the pinned [A.N.T. Landscape](#world-mes
 
 **Plateau** cuts the top off flat and gives a mesa-like relief, but no setting reaches the mesa or volcano preset. Mesa needs noise with cracks between cells, volcano a crater. The *Infinigen* landscape sources stay as they are.
 
+## Cliff
+
+[Cliff](../adapters/blender/geometry_nodes/cliffs.py) raises a cliff from its seed: level ground in front, a cracked rock face, and a level top behind. It takes no geometry and always fits **Width** (along the face), **Depth** (from front to back) and **Height**. It gives one open sheet in one plain stone colour, the same as Terrain's. Its facets are flat, as Infinigen makes them. **Smooth** shades it smooth.
+
+![The Infinigen Cliff source above, the Cliff group below, four seeds each at 30 m](../review/cliff/oracle-top-group-below.jpg)
+
+The face is half a sine wave from the front to the back. Cracked noise pushes it back and forth into blocks and gullies: the distance to the second nearest of scattered centres minus the distance to the nearest (Worley), summed over **Octaves** that are each twice as fine and half as strong. **Distortion** is how far it pushes, and 0 leaves a smooth slope. **Features** counts the broadest blocks across the width, so twice the width with twice the features carries on the same cliff. **Foot** and **Plateau** are the shares of the wave's height that are cut flat into the ground in front and the top behind. **Detail** is the distance between points, and a side has at most 1,025 of them. The sheet is a height field: it has no overhangs, and a face steeper than its points are apart is stretched.
+
+Its oracle ([oracle parity](oracle-parity.md)) is the **Infinigen Cliff** [source](#world-mesh-sources): the parameters of Infinigen2's `landscape_cliff_rand`, run by the pinned A.N.T. Landscape. The defaults are those parameters. Infinigen is BSD-3-Clause ([notice](../licenses/infinigen-BSD-3-Clause.txt)). A.N.T. Landscape is GPL and none of its code is used: what its operator does with the parameters was measured on its output. Read back from 700 of its cliffs, its noise has the average, spread, steepness and extremes of Blender's own `mathutils.noise.turbulence` on that basis, which the Voronoi node matches.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/cliff.test.ts` runs the oracle over 16 seeds and the group over 32, at 30 m and at 120 m, and compares six measures: heights, slopes, roughness at five distances, the rise from front to back, the share of level ground and top, and where the face stands. For each measure the averages may differ by at most what two halves of the oracle's seeds differ, and the seeds must differ from one another as much as the oracle's do, within what those halves show. Both limits are scaled to the number of seeds ([`relief-measure.ts`](../test/blender/oracles/relief-measure.ts)). **The group meets all 24 limits, and no gap is listed** (2026-12-23). A flat plane, a dome, the smooth slope without cracks, the cliff turned round, Terrain, the mountain and mesa presets, no distortion, one octave and four times the features all miss, and one cliff for every seed misses every variety. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
+
+Eight seeds a side, as Terrain's test has ([#1318](https://github.com/moritzbrantner/asset-tooling/issues/1318)), are too few for six measures: drawn 400 times from one and the same generator, eight against eight missed a limit about every other time, and 16 against 32 an average in 4 of 100 and a variety in 4 of 100 per size. A copy whose seeds differ half or twice as much is caught in 98 and 96 of 100. Over 6,000 seeds the group and the oracle's formula have the same heights, level ground, face and slopes, on average and from seed to seed.
+
+Not compared: a sheet whose depth is not its width (the source is square), and settings other than the defaults.
+
 ## Town House
 
 [Town House](../adapters/blender/geometry_nodes/buildings.py) builds the outside of a timber-framed house: a stone ground floor with one door, upper floors that jetty out over it, and a gable roof that flares at the eaves. It takes no geometry. The house stands on the ground at the centre of its footprint, its front towards glTF +Z and its ridge along X. All sizes are metres.
