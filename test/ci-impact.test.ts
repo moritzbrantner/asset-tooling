@@ -293,13 +293,24 @@ test("a Blender job's inputs digest follows the files its tests read, the job's 
 
   for (const file of [
     "adapters/blender/corn.py", "test/blender/recipes/corn-recipes.test.ts", "test/blender/recipes/suite.json",
-    "package.json", "adapters/blender/release.json", ".github/workflows/validate.yml", "scripts/ci-plan.ts", "releases/ivy.json",
+    "package.json", "adapters/blender/release.json", ".github/workflows/validate.yml", "scripts/ci-plan.ts",
   ]) {
     expect(inputsOf(corn, edited(file)).recipes, file).not.toBe(recipes!);
   }
-  for (const file of ["adapters/blender/outpost.py", "test/blender/fortress/suite.json", "test/blender/oracles/tree.test.ts", "src/browser/animation-viewer.ts"]) {
+  // Another kit's release file and another workflow are not this job's: main gets a new one of those several times
+  // a day, and each would otherwise make every job run again after the next merge.
+  for (const file of [
+    "adapters/blender/outpost.py", "test/blender/fortress/suite.json", "test/blender/oracles/tree.test.ts", "src/browser/animation-viewer.ts",
+    "releases/ivy.json", ".github/workflows/pages.yml",
+  ]) {
     expect(inputsOf(corn, edited(file)).recipes, file).toBe(recipes!);
   }
+
+  // A release's data file counts for the job that builds that release, as in the plan, and for no other.
+  const ivy = blenderPlan(["releases/ivy.json"], undefined, SOURCES());
+  expect(ivy.map(({ tests }) => tests)).toEqual(["test/blender/kits/ivy.test.ts"]);
+  expect(inputsOf(ivy, edited("releases/ivy.json")).kits).not.toBe(inputsOf(ivy).kits!);
+  expect(inputsOf(ivy, edited("releases/shooter-sounds.json")).kits).toBe(inputsOf(ivy).kits!);
 
   // The same suite with other tests is another job; every suite of a full run has a digest of its own.
   const all = inputsOf(blenderPlan("all"));

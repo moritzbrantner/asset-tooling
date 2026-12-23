@@ -120,11 +120,11 @@ function lfsMatches(lfs: string, changed: string[]): boolean {
 }
 
 /**
- * What every Blender job runs besides its tests' closures: the workflow and its local actions, the scripts its steps
- * call, and every release's data file (a release file counts as a change to its build script). This is more than one
- * job reads, on purpose: a file too many runs a picked job once more, a file too few would keep it skipped.
+ * The scripts a Blender job's setup steps call besides its tests' closures. The workflow itself is in VALIDATION. Keep
+ * this short: main moves several times an hour, and a file here that another merge touches makes every Blender job
+ * run again after the next merge (a whole directory of release files did exactly that on the first trial).
  */
-const BLENDER_JOB = [".github", "releases", "scripts/fetch-world-sources.ts", "scripts/install-mtree.ts", "src/mtree.ts"];
+const BLENDER_JOB = ["scripts/fetch-world-sources.ts", "scripts/install-mtree.ts", "src/mtree.ts"];
 
 /** Every tracked file with git's mode and blob id: its content, and for an LFS payload its pointer, without reading it. */
 export function trackedBlobs(root = ROOT): Map<string, string> {
@@ -162,7 +162,8 @@ export function blenderSources(root = ROOT): BlenderSources {
 /**
  * The tracked files a job's digest covers, in git's order: every file that could pick the job. Those are the files
  * blenderPlan looks at (the validation, runtime and Blender runtime files, the closures of the job's tests, its
- * suite.json and canonical payloads, the Blender adapters no closure reaches) and BLENDER_JOB.
+ * suite.json and canonical payloads, the Blender adapters no closure reaches) and BLENDER_JOB. A release's data
+ * file is in when its build script is, as in the plan.
  */
 export function inputFiles(job: BlenderJob, root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root)): string[] {
   const tests = job.tests.endsWith("/") ? sources.suites.find(({ suite }) => suite.suite === job.suite)?.tests : job.tests.split(" ");
@@ -174,9 +175,10 @@ export function inputFiles(job: BlenderJob, root = ROOT, blobs = trackedBlobs(ro
     for (const source of closure) named.add(source);
   }
   const payloads = job.lfs ? job.lfs.split(",").map((pattern) => new Bun.Glob(pattern)) : [];
-  return [...blobs.keys()].filter((file) =>
+  const picks = (file: string) =>
     covers(named, file) || payloads.some((glob) => glob.match(file)) ||
-    (file.startsWith("adapters/blender/") && !covers(sources.reached, file)));
+    (file.startsWith("adapters/blender/") && !covers(sources.reached, file));
+  return [...blobs.keys()].filter((file) => withReleaseScripts([file], root).some(picks));
 }
 
 /**
