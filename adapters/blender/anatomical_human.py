@@ -38,6 +38,7 @@ import garment_patterns
 import head_cloths
 import skirt_motion
 from garment_patterns import group_vertices
+import limb_joints
 from library_motion import joint_names, smooth
 
 SEED = 1
@@ -492,7 +493,7 @@ def strip_body(body, rig, garments, shod, bare=()):
     ankle, waist = rig.data.bones["foot_l"].head_local.z, rig.data.bones["spine_01"].head_local.z
     knee = rig.data.bones["calf_l"].head_local.z
     shoulders = [rig.data.bones[f"upperarm_{s}"].head_local for s in "lr"]
-    arm = {g.index for g in body.vertex_groups if g.name[:-2] in ("upperarm", "lowerarm", "clavicle")}
+    arm = {g.index for g in body.vertex_groups if g.name[:-2] in ("upperarm", "upperarm_twist_01", "lowerarm", "lowerarm_twist_01", "clavicle")}
     limbs = {v.index for v in body.data.vertices if sum(g.weight for g in v.groups if g.group in arm) > .04}
     regions, helpers, drop = {name: set() for name in UNDER}, set(), set()
     for f in body.data.polygons:
@@ -629,7 +630,9 @@ def bare_body(design):
     body = human.create_human(macro_detail_dict=design["macro"])
     for name, weight in design.get("targets", {}).items():
         target.load_target(body, os.path.join(data, name + ".target.gz"), weight=weight)
-    return body, human.add_builtin_rig(body, "game_engine")
+    rig = human.add_builtin_rig(body, "game_engine")
+    limb_joints.add(body, rig, os.path.join(mpfb("services.locationservice", "LocationService").get_mpfb_data("rigs"), "standard"))
+    return body, rig
 
 
 def settle_shape(body):
@@ -746,7 +749,7 @@ def collider(body, rig, ease):
     mesh = bmesh.new()
     mesh.from_mesh(piece.data)
     # Without the arms: a hand resting on a lap would catch the cloth and lift it with the next bite.
-    arm = {g.index for g in body.vertex_groups if g.name[:-2] in ("upperarm", "lowerarm", "hand") or "_0" in g.name and g.name[-2:] in ("_l", "_r")
+    arm = {g.index for g in body.vertex_groups if g.name[:-2] in ("upperarm", "lowerarm", "hand") or g.name in limb_joints.names() or "_0" in g.name and g.name[-2:] in ("_l", "_r")
            and not g.name.startswith("spine")}
     limbs = {v.index for v in body.data.vertices if sum(g.weight for g in v.groups if g.group in arm) > .5}
     chest = rig.data.bones["upperarm_l"].head_local.z - .12

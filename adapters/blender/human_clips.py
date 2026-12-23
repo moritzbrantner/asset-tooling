@@ -17,6 +17,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils import Matrix, Quaternion, Vector
 
 import library_motion as lm
+import limb_joints
 import nedo_cloth
 import hand_grips
 import skirt_motion
@@ -756,6 +757,7 @@ class Studio:
     def bake(self, name, spec, meshes):
         poses, props, mouth = self.build(spec)
         action = lm.bake(self.rig, name, poses)
+        limb_joints.key(self.rig, len(poses))
         self.skirt_jump = 0
         if self.cloth and skirt_motion.spec(self.rig):
             nodes = nedo_cloth.nodes(os.path.join(self.cloth, name + ".cloth.npz"), self.rig, poses)
