@@ -26,23 +26,23 @@ import library_motion as lm
 UP = Matrix.Rotation(math.radians(-90), 4, "X")        # Blender's +Z up as glTF's +Y up
 UP_TURN = UP.to_quaternion()
 SIDES = {"l": "left", "r": "right"}
-VERSION = {"grips": 2, "arms": 7}   # of scripts/hands.ts and its handhold: kept answers of another one are asked for again
+VERSION = {"grips": 4, "arms": 7}   # of scripts/hands.ts and its handhold: kept answers of another one are asked for again
 CHAIN = ("clavicle", "upperarm", "lowerarm", "hand")
 
 # Where a hand holds each prop, in the prop's own frame, at ``at``. A handle runs along ``thumb`` and may be taken from any side;
 # a surface is met by the palm, which faces along ``palm``. ``fingers`` fixes which way they point past it. A handle with a
-# ``radius`` is a plain round bar: one good grip of such a bar serves every tool that has it.
+# ``radius`` is a plain round bar: its grip is found once for each thickness.
 HOLDS = {
     "tankard": {"at": (0, -.002, 0), "fingers": (1, 0, 0), "thumb": (0, 0, 1)},
     "loaf": {"at": (0, 0, -.03), "thumb": (0, 0, 1), "radius": .036},
     "spoon": {"at": (0, 0, -.01), "thumb": (0, 0, 1), "radius": .0045},
     "bowl": {"at": (0, .012, 0), "palm": (0, 0, 1)},
-    "torch": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0135},
+    "torch": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .015},
     "lantern": {"at": (0, 0, 0), "fingers": (0, 0, -1), "thumb": (0, 1, 0), "radius": .0085},
-    "broom": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0135},
-    "rake": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0135},
-    "axe": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0135},
-    "knife": {"at": (0, 0, -.005), "thumb": (0, 0, 1), "radius": .0135},
+    "broom": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0125},
+    "rake": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .013},
+    "axe": {"at": (0, 0, 0), "thumb": (0, 0, 1), "radius": .0145},
+    "knife": {"at": (0, 0, -.005), "thumb": (0, 0, 1), "radius": .0115},
 }
 BESIDE = ("tankard",)   # what stands beside the palm; for the left hand its fingers point the other way
 
@@ -63,6 +63,11 @@ def plain(q):
 
 def turn_in(q):
     return UP_TURN.inverted() @ Quaternion((q[3], q[0], q[1], q[2])) @ UP_TURN
+
+
+def mirrored(v):
+    """A place or a turn as a mirror across the body's middle shows it."""
+    return Quaternion((v.w, v.x, -v.y, -v.z)) if isinstance(v, Quaternion) else Vector((-v[0], v[1], v[2]))
 
 
 class Hands:
@@ -139,30 +144,37 @@ class Hands:
     def bar(self, radius, side):
         """The best grip of a round bar along +Z, the fingers pointing along +Y past it: the hand joint's matrix, and the
         fingers' turns."""
-        seat, closed, spin = self.grip(float(round(radius * 2000) / 2000), side, (0, 0, 0), (0, 1, 0), (0, 0, 1), 5)
-        return spin.inverted().to_matrix().to_4x4() @ seat.inverted(), closed
+        seat, closed, spin = self.grip(float(round(radius * 2000) / 2000), "r", (0, 0, 0), (0, 1, 0), (0, 0, 1), radius)
+        joint = spin.inverted().to_matrix().to_4x4() @ seat.inverted()
+        if side == "r":
+            return joint, closed
+        # The left hand is the right one's mirror image, so its grip is too.
+        turn = joint.to_quaternion() @ self.rest.turn["hand_r"].inverted()
+        self.report[f"{radius}.l"] = self.report[f"{float(round(radius * 2000) / 2000)}.r"]
+        return (Matrix.LocRotScale(mirrored(joint.to_translation()), mirrored(turn) @ self.rest.turn["hand_l"], None),
+                {name[:-1] + "l": mirrored(q) for name, q in closed.items()})
 
     def prepare(self):
         """Works out the grips every villager needs side by side: they take most of a build's time."""
-        bars = {(float(round(h["radius"] * 2000) / 2000), "r") for h in HOLDS.values() if "radius" in h} | {(.0135, "l")}
-        asks = [self.wish(bar, side, (0, 0, 0), (0, 1, 0), (0, 0, 1), 5) for bar, side in sorted(bars)]
+        bars = {(float(round(h["radius"] * 2000) / 2000), "r") for h in HOLDS.values() if "radius" in h}
+        asks = [self.wish(bar, side, (0, 0, 0), (0, 1, 0), (0, 0, 1), bar) for bar, side in sorted(bars)]
         mug = HOLDS["tankard"]
         asks.append(self.wish("tankard", "r", mug["at"], mug["fingers"], mug["thumb"]))
         self.person()
         with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
             list(pool.map(self.ask, asks))
 
-    def wish(self, prop, side, at, fingers, thumb, tries=1):
-        return {"grips": [{"name": f"{prop}.{side}", "side": SIDES[side], "prop": self.prop(prop), "at": out(at), "fingers": out(fingers), "thumb": out(thumb), "tries": tries}]}
+    def wish(self, prop, side, at, fingers, thumb, bar=None):
+        return {"grips": [{"name": f"{prop}.{side}", "side": SIDES[side], "prop": self.prop(prop), "at": out(at), "fingers": out(fingers), "thumb": out(thumb), **({"bar": bar} if bar else {})}]}
 
-    def grip(self, prop, side, at, fingers, thumb, tries=1):
+    def grip(self, prop, side, at, fingers, thumb, bar=None):
         """The grip of ``prop`` nearest to that way of holding it: the prop's matrix in the hand joint, and the fingers' turns."""
         thumb = Vector(thumb).normalized()
         fingers = Vector(fingers)
         fingers = (fingers - thumb * fingers.dot(thumb)).normalized()
         name = f"{prop}.{side}"
-        found = self.ask(self.wish(prop, side, at, fingers, thumb, tries))["grips"][name]
-        self.report[name] = {k: found[k] for k in ("touching", "segments", "palm", "stable", "skinMm", "movedMm")}
+        found = self.ask(self.wish(prop, side, at, fingers, thumb, bar))["grips"][name]
+        self.report[name] = {k: found[k] for k in ("touching", "segments", "palm", "stable", "skinMm", "movedMm", "wrapDegrees", "thumbDegrees", "palmMm") if k in found}
         p, q = found["propInHand"]["position"], found["propInHand"]["quaternion"]
         seat = Matrix.LocRotScale(Vector(p), Quaternion((q[3], q[0], q[1], q[2])), None) @ UP
         return seat, {bone: turn_in(q) for bone, q in found["fingers"].items()}, turn_in(found["spin"])
@@ -305,7 +317,7 @@ class Hands:
 
     def rest_hand(self, poses, side):
         """A hand with nothing to do: a third of the way closed, as a hand hangs, its wrist kept within a human's range."""
-        _, closed = self.bar(.0135, side)
+        _, closed = self.bar(HOLDS["axe"]["radius"], side)
         wrists, turns = [], []
         for pose in poses:
             wrists.append(pose.solve()[f"hand_{side}"].copy())
