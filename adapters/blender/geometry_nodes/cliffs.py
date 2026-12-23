@@ -1,4 +1,5 @@
-"""Cliffs as groups (docs/geometry-nodes.md), measured against the Infinigen cliff source in test/blender/oracles/cliff.test.ts.
+"""Cliffs and mesas as groups (docs/geometry-nodes.md), measured against the Infinigen cliff and mesa sources in
+test/blender/oracles/cliff.test.ts and mesa.test.ts.
 
 Cliff is a sheet raised by one half of a sine wave that runs from the front to the back: a trough at the front, a
 crest at the back. Cracked noise is added to the wave's phase, so the slope between them is pushed back and forth into
@@ -17,16 +18,31 @@ add-on: what its operator does with these parameters was measured on its output.
 noise has the average, spread, steepness and extremes of `mathutils.noise.turbulence` on that basis, and over 6,000 seeds
 this group and the formula above on that noise have the same heights, level ground, face and slopes, on average and from
 seed to seed.
+
+Mesa is a sheet raised by two noises multiplied. The cracks are half of Worley's F2 - F1, read at a place that six
+octaves of Perlin turbulence have moved, further the more distortion, so the borders between the cells bend. The blocks
+are Musgrave's heterogeneous terrain (Ebert et al., Texturing and Modeling) over Worley's F1 at twice the cracks' scale.
+Their product is raised above the cracks' ground, brought down to level ground at the border, notched into terraces and
+cut flat at the top.
+
+Its numbers are the parameters of Infinigen2's `landscape_mesa_rand`, under the same licence. What A.N.T. Landscape makes
+of them was measured in the same way, with the add-on's seed at 0, where its noise starts at a known place: the field is
+a factor times `mathutils.noise.hetero_terrain` at twice the place, exactly; the factor has the average and steepness of
+half of F2 - F1 over 40 stretches of noise; it is read at the place moved along (1, 1, 1) by the distortion times a
+quarter of 1 + `mathutils.noise.turbulence_vector`'s first number (six octaves of the older Perlin noise), which explains
+the field at three distortions to within 0.001; then height and offset, the border, the terraces and the cut follow in
+that order, each exact to within 0.00004. The preset's `vl_basis_type`, `hard_noise`, `amplitude` and `gain` change
+nothing in this kind of noise.
 """
 import math
 
 import bpy
 
 FAMILY = "cliffs"
-CLIFF = "Cliff"
+CLIFF, MESA = "Cliff", "Mesa"
 STONE = (.295, .275, .235)  # the base colour of the A.N.T. landscape sources' relief (world_sources.py)
-GROUPS = (CLIFF,)
-GEOMETRY_KINDS = {CLIFF: {"inputs": {}, "outputs": {"Mesh": "mesh"}}}
+GROUPS = (CLIFF, MESA)
+GEOMETRY_KINDS = {name: {"inputs": {}, "outputs": {"Mesh": "mesh"}} for name in GROUPS}
 
 MOST = 1025  # points along one side, at most
 
@@ -40,7 +56,27 @@ CLIFF_PLATEAU = (1.25 + .15) / 1.8  # (maximum - height_offset) / height: the wa
 
 # One slot of the seed function per use.
 NOISE_X, NOISE_Y, NOISE_Z, DRAW_A, DRAW_B = range(5)
+CRACKS, BEND, BLOCKS = (5, 6, 7), (8, 9, 10), (11, 12, 13)  # the mesa's three noises, each moved along three axes
+# The Infinigen sources (world_sources.py) draw a preset's n-th argument as the seed function's number of slot 0 and
+# index n. A group that draws the same number has, for the same seed, the same value as its source.
+SOURCE = 0
+MESA_SIZE_ARGUMENT = 3  # noise_size is landscape_mesa_rand's fourth argument
 
+# Infinigen2's landscape_mesa_rand. Heights are shares of the height the mesa is cut at (maximum, 0.25).
+MESA_SIZE = (.5, 1.)  # noise_size is drawn between these: 2 / noise_size blocks lie across the width
+MESA_MIDDLE = .75  # the middle of that, which Features is given at
+MESA_DISTORTION = 1.15  # distortion, the mean of the normal distribution it is drawn from
+MESA_DISTORTION_SPREAD = .01 / 1.15  # that distribution's standard deviation, as a share of the mean
+MESA_OCTAVES = 8  # noise_depth, which the preset leaves at the add-on's 8
+MESA_GROUND = .2 / .25  # height_offset / maximum
+MESA_RISE = .5 / .25  # height, which the preset leaves at the add-on's 0.5, / maximum
+MESA_TERRACES = 2 * 2.25 * .25  # 2 * strata * maximum: strata type "Sharp Sub" cuts a notch every 1 / (2 * strata)
+MESA_FALLOFF = 3  # falloff_x and falloff_y, with edge_falloff "X Y"
+# What A.N.T. Landscape makes of them, measured on its output (docs/geometry-nodes.md#mesa).
+BEND_REACH = .25  # the cracks are read this far along (1, 1, 1) per unit of distortion, times 1 + turbulence
+BEND_OCTAVES = 6  # that turbulence's octaves
+OLDER_PERLIN = 1.075  # it is Blender's older Perlin noise, which spreads this much wider than the Noise Texture node's
+NOTCH = math.pi / 10  # a terrace's notch is this deep, divided by the number of terraces
 
 def sheet(c, b, source):
     """A flat sheet of Width by Depth with points Detail apart, centred on the origin: (mesh, x, y)."""
@@ -137,5 +173,72 @@ def build_cliff(c):
     return tree
 
 
+def build_mesa(c):
+    tree = c.tree(MESA, "A mesa: a flat-topped block of rock, split by cracks and stepped at its sides, on level ground.")
+    c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which mesa: every block and crack.", 42, 0, 1000000)
+    for name, description, default, low, high in [
+        ("Width", "Metres along X.", 30, .5, 2000),
+        ("Depth", "Metres along Y.", 30, .5, 2000),
+        ("Height", "Metres from the ground to the flat top.", 8, .1, 1000),
+        ("Detail", "Metres between the sheet's points. At most 1025 points lie along a side.", .25, .02, 50),
+        ("Features", "How many blocks lie across the width. The seed varies it from three quarters to one and a half times as many.", 2 / MESA_MIDDLE, .25, 32),
+        ("Distortion", "How far the cracks between the blocks are bent. The seed varies it by a hundredth. 0 leaves them straight.", MESA_DISTORTION, 0, 4),
+        ("Ground", "How high the rock stands where a crack runs, before the terraces are cut, as a share of the height. Less cuts the cracks deeper.", MESA_GROUND, 0, 1),
+        ("Rise", "How far the blocks rise above that, in heights. More raises more of the mesa to its flat top.", MESA_RISE, 0, 8),
+        ("Terraces", "How many terraces the sides step down in, from the top to the ground. 0 cuts none.", MESA_TERRACES, 0, 16),
+        ("Edge Falloff", "How the border runs out to level ground: 2 leaves a round foot, higher values fill the corners, 0 leaves the edges open.", MESA_FALLOFF, 0, 64),
+    ]:
+        c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
+    c.socket(tree, "Octaves", "INPUT", "NodeSocketInt", "Layers of blocks, each half as large as the one before.", MESA_OCTAVES, 1, 12)
+    c.socket(tree, "Smooth", "INPUT", "NodeSocketBool", "Shade the sheet smooth. Off leaves every facet flat, as Infinigen makes it.", False)
+    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The mesa as an open sheet, centred on its footprint with the ground at 0.")
+    b = c.Builder(tree)
+    source = b.add("NodeGroupInput").outputs
+    b.seed = source["Seed"]
+    value = lambda name: c.F(b, source[name])
+    width, depth, falloff, terraces = value("Width"), value("Depth"), value("Edge Falloff"), value("Terraces")
+    one = lambda low, high, slot: b.seeded(low, high, slot, index=0)  # a number of the whole mesa
+    shift = lambda slots: b.xyz(*(one(-100, 100, slot) for slot in slots))
+    mesh, x, y = sheet(c, b, source)
+    # The size is drawn as the source draws it, so a seed has blocks of the same size in both.
+    place = b.position() * (value("Features") * MESA_MIDDLE / b.seeded(*MESA_SIZE, SOURCE, index=MESA_SIZE_ARGUMENT) / width)
+
+    def voronoi(feature, vector, scale=1):
+        made = b.add("ShaderNodeTexVoronoi", voronoi_dimensions="3D", feature=feature, distance="EUCLIDEAN", normalize=False)
+        b.feed(made.inputs["Vector"], vector)
+        b.feed(made.inputs["Scale"], scale)
+        made.inputs["Detail"].default_value = 0
+        return c.F(b, made.outputs["Distance"])
+
+    # The cracks: half of Worley's F2 - F1, 0 on the borders between cells, read at a place that turbulence has moved
+    # the same way along all three axes. That bends the borders.
+    turbulence = b.add("ShaderNodeTexNoise", noise_dimensions="3D", noise_type="FBM", normalize=False)
+    b.feed(turbulence.inputs["Vector"], place + shift(BEND))
+    for name, setting in (("Scale", 1), ("Detail", BEND_OCTAVES - 1), ("Roughness", .5), ("Lacunarity", 2)):
+        turbulence.inputs[name].default_value = setting
+    distortion = value("Distortion") * (1 + normal(b, DRAW_A, DRAW_B) * MESA_DISTORTION_SPREAD)
+    bend = (c.F(b, turbulence.outputs[0]) * OLDER_PERLIN + 1) * (distortion * BEND_REACH)
+    moved = place + shift(CRACKS) + b.xyz(bend, bend, bend)
+    cracks = (voronoi("F2", moved) - voronoi("F1", moved)) * .5
+
+    # The blocks: Musgrave's heterogeneous terrain over Worley's F1 at twice the cracks' scale, with offset 1, so every
+    # octave is twice the distance to the nearest centre. The first is the height itself, every later one multiplies
+    # what is there by 1 + its own, half as strong each time.
+    start, end, inside, k = b.repeat(source["Octaves"], [("Blocks", 1)])
+    nearest = voronoi("F1", place + shift(BLOCKS), b.math("POWER", 2, k + 1))
+    b.feed(end.inputs["Blocks"], inside["Blocks"] * (b.gt(k, .5) + nearest * b.math("POWER", 2, 1 - k)))
+    raised = value("Ground") + cracks * c.F(b, end.outputs["Blocks"]) * value("Rise")
+
+    # The border: a superellipse inscribed in the footprint, inside which the ground rises smoothly to the middle.
+    out = lambda at, metres: b.math("POWER", b.min(1, b.abs(at) * 2 / metres), falloff)
+    foot = 1 - b.smoothstep(0, 1, b.sqrt(out(x, width) + out(y, depth)))
+    raised = raised * b.mix(b.gt(falloff, 0), 1, foot)
+    # The terraces: a notch at every step, deepest in its middle. Then the top is cut flat.
+    notch = b.abs(b.sin(raised * terraces * math.pi)) * (NOTCH / b.max(terraces, 1e-6))
+    relief = b.clamp01(raised - notch * b.gt(terraces, 0))
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], raise_sheet(c, b, mesh, x, y, relief, value("Height"), source["Smooth"], MESA))
+    return tree
+
+
 def build(c):
-    return {CLIFF: build_cliff(c)}
+    return {CLIFF: build_cliff(c), MESA: build_mesa(c)}

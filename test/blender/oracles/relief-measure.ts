@@ -1,10 +1,17 @@
-// Relief sheets as height fields, and how a set of them is judged against an oracle's own seeds (docs/oracle-parity.md).
-// Shared by the comparisons of the sheet groups in adapters/blender/geometry_nodes/cliffs.py with their sources: a test
-// picks the measures that tell its landform, and adds its own curve to `MEASURES` when none here does.
+// Relief sheets as height fields, how a set of them is judged against an oracle's own seeds (docs/oracle-parity.md), and
+// the tests every such comparison has (`reliefOracle`). Shared by the comparisons of the sheet groups in
+// adapters/blender/geometry_nodes/cliffs.py with their sources. A further sheet group calls `reliefOracle` with its
+// source and the measures that tell its landform, adds a curve to `measure` when none here does, and tests its own
+// settings.
+import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
-import type { ParityMetric } from "../../oracle-parity.ts";
+import { listGeometryNodeGroups, runGeometryNodeGroup, withWarmGeometryNodes, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
+import { worldInputs, worldSources } from "../../../src/world-sources.ts";
+import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
 
 /**
  * A height field in Blender's frame: `rows[j][i]` is the height in metres at the j-th point along Y, from the front
@@ -129,3 +136,106 @@ export function against(mine: Measured[], oracle: Measured[], size: string, meas
 
 export const report = (title: string, metrics: ParityMetric[]) =>
   console.log([title, ...metrics.map((m) => `  ${m.name}: ${m.value.toFixed(4)}, ${m.bound === "max" ? "at most" : "at least"} ${m.limit.toFixed(4)}`)].join("\n"));
+
+const count = (first: number, length: number) => Array.from({ length }, (_, i) => first + i);
+/**
+ * Two sizes, each with its own seeds: the oracle runs over the 16 `seeds`, the group over the 32 `own` (see `against`
+ * for why not eight). Fixed before the first run with them.
+ */
+export const SIZES = [
+  { name: "30 m", Width: 30, Height: 8, points: 97, seeds: count(11, 16), own: count(11, 32) },
+  { name: "120 m", Width: 120, Height: 45, points: 129, seeds: count(201, 16), own: count(201, 32) },
+];
+export type Size = (typeof SIZES)[number];
+/** A wrong shape is far off: eight seeds show it. */
+const CONTROL_SEEDS = 8;
+const TIMEOUT = 1_200_000;
+/** A shape that has to miss: its name, its seeds measured, and the measures whose averages it has to miss. */
+export type Control = [name: string, measured: Measured[], missed: readonly Measure[]];
+
+/**
+ * The comparison of the sheet group `group` with its source `oracle` on `measures`: what runs both, and the tests every
+ * such group has. A test file calls `compare`, `controls` and `repeatable` and adds its own test of the group's settings.
+ */
+export async function reliefOracle(group: string, oracle: string, measures: readonly Measure[]) {
+  const skip = !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set";
+  const oracleMissing = skip || await worldInputs(oracle, {}, (await worldSources()).runtime).then(() => false as const, (error: Error) => error.message);
+  const once = <T>(make: () => Promise<T>) => { let made: Promise<T> | undefined; return () => (made ??= make()); };
+  const work = once(() => mkdtemp(path.join(os.tmpdir(), `${group.toLowerCase()}-test-`)));
+  let runs = 0;
+  async function run(name: string, values: Record<string, GeometryNodeValue>, replay = false) {
+    const result = await runGeometryNodeGroup({ schemaVersion: 1, group: name, values, geometry: {} }, {
+      outputDirectory: path.join(await work(), `run-${(runs += 1)}`), baseDirectory: await work(), cacheDirectory: path.join(await work(), "cache"), replay,
+    });
+    return result.outputs.Mesh!;
+  }
+  /** Runs a test's steps on warm Blenders: a run here is light, and most of a cold one is Blender starting twice. */
+  const warm = (body: () => Promise<void>) => async () => withWarmGeometryNodes(body, { cacheDirectory: path.join(await work(), "cache"), workers: 4 });
+  const fields = (name: string, size: Size, values: Record<string, GeometryNodeValue>, seeds = size.seeds) =>
+    Promise.all(seeds.map(async (Seed) => field((await run(name, { Seed, Width: size.Width, Height: size.Height, ...values })).glb.path)));
+  const measured = (made: Field[], size: Size) => made.map((one) => measure(one, size.Height));
+  /** A source of the same family: it takes a number of points, not a distance between them. */
+  const tool = async (preset: string, size: Size, seeds = size.seeds) => measured(await fields(preset, size, { Resolution: size.points }, seeds), size);
+  /** The settings that make a group's sheet the source's: square, with as many points. */
+  const sheet = (size: Size) => ({ Depth: size.Width, Detail: size.Width / (size.points - 1) });
+  const node = (size: Size, values: Record<string, GeometryNodeValue> = {}, seeds = size.seeds) => fields(group, size, { ...sheet(size), ...values }, seeds);
+  const oracles = SIZES.map((size) => once(() => tool(oracle, size)));
+  const mine = SIZES.map((size) => once(() => node(size, {}, size.own)));
+
+  /** The group is listed in `family`, and every number is within its limit or among `gaps`. */
+  function compare(family: string, gaps: readonly KnownGap[]) {
+    test(`${group} is listed and is within the ${oracle} source's own spread at two sizes`, { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+      const listed = (await listGeometryNodeGroups({ cacheDirectory: path.join(await work(), "cache") })).groups.find(({ name }) => name === group);
+      assert.deepEqual([listed?.family, listed?.supported, listed?.diagnostics], [family, true, []]);
+      const metrics: ParityMetric[] = [];
+      for (const [index, size] of SIZES.entries()) {
+        const theirs = await oracles[index]!();
+        metrics.push(...against(measured(await mine[index]!(), size), theirs, size.name, measures));
+      }
+      report(group, metrics);
+      assert.deepEqual(parityProblems(metrics, gaps), []);
+    }));
+  }
+
+  /**
+   * Every shape `wrong` gives misses the averages it names at the first size, and the group with one seed's sheet for
+   * every seed misses every variety. `wrong` gets the size, its first seeds, `each` (a shape drawn from a formula of x
+   * and y from 0 to 1 and the seed) and the group's own sheets.
+   */
+  function controls(title: string, wrong: (size: Size, some: number[], each: (height: (x: number, y: number, seed: number) => number) => Measured[], own: Field[]) => Promise<Control[]>) {
+    test(title, { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+      const size = SIZES[0]!, theirs = await oracles[0]!(), own = await mine[0]!(), some = size.seeds.slice(0, CONTROL_SEEDS);
+      const each = (height: (x: number, y: number, seed: number) => number) => measured(some.map((seed) => drawn(size.points, size.Width, (x, y) => height(x, y, seed))), size);
+      for (const [name, control, missed] of await wrong(size, some, each, own)) {
+        const metrics = against(control, theirs, size.name, measures);
+        report(name, metrics);
+        const problems = parityProblems(metrics);
+        for (const one of missed) assert.ok(problems.some((problem) => problem.startsWith(`${size.name} ${one} off`)), `${name} misses the ${one}: ${problems.join("; ")}`);
+      }
+      const same = parityProblems(against(measured(some.map(() => own[0]!), size), theirs, size.name, measures));
+      for (const one of measures) assert.ok(same.some((problem) => problem.startsWith(`${size.name} ${one} variety`)), `one sheet for every seed misses the variety of the ${one}: ${same.join("; ")}`);
+    }));
+  }
+
+  /** A replay writes the same bytes, the sheet has the one stone material named after the group, and another seed moves the ground. */
+  function repeatable(least: number) {
+    test(`the same seed gives the same bytes, another seed another ${group.toLowerCase()}`, { skip, timeout: TIMEOUT }, async () => {
+      const values = { Seed: 7, Detail: 0.5 }, [first, again, other] = await Promise.all([run(group, values), run(group, values, true), run(group, { ...values, Seed: 8 })]);
+      assert.equal(again.glb.sha256, first.glb.sha256);
+      assert.equal(again.sidecar.sha256, first.sidecar.sha256);
+      const materials = (await new NodeIO().readBinary(new Uint8Array(await readFile(first.glb.path)))).getRoot().listMaterials();
+      assert.deepEqual(materials.map((made) => [made.getName(), made.getBaseColorFactor().map((v) => Math.round(v * 1000) / 1000)]), [[group, [0.295, 0.275, 0.235, 1]]], "one plain stone colour");
+      const [a, b] = await Promise.all([field(first.glb.path), field(other.glb.path)]);
+      const moved = mean(a.rows.flatMap((row, y) => row.map((h, x) => Math.abs(h - b.rows[y]![x]!))));
+      assert.ok(moved > least, `the ground moved ${moved} m on average`);
+    });
+  }
+
+  /** How many corners the sheet's file holds: flat facets each keep their own, and shaded smooth a point is written once. */
+  async function corners(values: Record<string, GeometryNodeValue>) {
+    const document = await new NodeIO().readBinary(new Uint8Array(await readFile((await run(group, values)).glb.path)));
+    return document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives()).reduce((sum, primitive) => sum + primitive.getAttribute("POSITION")!.getCount(), 0);
+  }
+
+  return { skip, timeout: TIMEOUT, run, fields, measured, tool, sheet, node, compare, controls, repeatable, corners };
+}
