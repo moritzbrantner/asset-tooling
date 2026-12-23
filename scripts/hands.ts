@@ -18,7 +18,7 @@ type Request = {
   person: string;
   /** What every arm keeps out of: the clothed trunk, as rods. */
   trunk?: Rod[];
-  grips?: { name: string; side: "left" | "right"; prop: string; at: V3; fingers: V3; thumb: V3; tries?: number }[];
+  grips?: { name: string; side: "left" | "right"; prop: string; at: V3; fingers: V3; thumb: V3; bar?: number }[];
   approach?: { side: "left" | "right"; frames: { at: V3; axis: V3; across: V3 }[] };
   round?: { side: "left" | "right"; grip: { at: V3; turn: Turn }; ways: { at: V3; turn: Turn }[][] };
   arms?: { side: "left" | "right"; loop?: boolean; frames: { at: V3; turn: Turn }[]; avoid?: Rod[] }[];
@@ -28,8 +28,8 @@ const [checkout, requestFile, answerFile] = process.argv.slice(2);
 if (!checkout || !requestFile || !answerFile) throw new Error("usage: bun scripts/hands.ts <handhold checkout> <request.json> <answer.json>");
 const from = (file: string) => import(path.resolve(checkout, "src", file));
 const { Matrix4, Quaternion, Ray, Vector3 } = await import(path.resolve(checkout, "node_modules/three/build/three.module.js"));
-const [{ loadCharacter }, { bakeToTriMesh, subsetBaked }, { locateHands }, { analyzeHandMesh }, { onOwnSkeleton }, { buildArmRig, solveArm }] =
-  await Promise.all(["check/load.ts", "app/loaders.ts", "core/hand/locate.ts", "core/hand/analyze.ts", "app/ownSkeleton.ts", "app/armIk.ts"].map(from));
+const [{ loadCharacter }, { bakeToTriMesh, subsetBaked }, { locateHands }, { analyzeHandMesh }, { onOwnSkeleton }, { buildArmRig, solveArm }, { poseMatrices }] =
+  await Promise.all(["check/load.ts", "app/loaders.ts", "core/hand/locate.ts", "core/hand/analyze.ts", "app/ownSkeleton.ts", "app/armIk.ts", "core/hand/model.ts"].map(from));
 
 const request = JSON.parse(await readFile(requestFile, "utf8")) as Request;
 const person = await loadCharacter(request.person), full = bakeToTriMesh(person), hands: Record<string, any> = {};
@@ -47,6 +47,7 @@ const armOf = (side: string) => {
   return arm;
 };
 const hand = (side: string) => hands[side] ?? (() => { throw new Error(`${request.person}: no usable ${side} hand`); })();
+const DEG = Math.PI / 180;
 const vec = (v: V3) => new Vector3(...v);
 const answer: { grips: Record<string, unknown>; turned?: { angle: number; way: number; cost: number; palm?: number; brought?: number }; arms: unknown[] } = { grips: {}, arms: [] };
 
@@ -73,6 +74,27 @@ if (request.round) {
   }
   solveArm(arm, null);
   answer.turned = best;
+}
+
+/**
+ * How much of a fist a hand makes round a bar of ``radius`` along ``axis``: how far each finger goes round it from the palm (handhold's
+ * own check of a grip asks for 150 degrees), how far the thumb comes round from the other side, and the palm's distance.
+ */
+function fist(model: any, wrist: any, angles: Float32Array, at: any, axis: any, radius: number) {
+  const joints = poseMatrices(model, angles), to = (p: any, j: number) => p.clone().applyMatrix4(joints[j]).applyMatrix4(wrist).sub(at);
+  const flat = (p: any) => p.addScaledVector(axis, -p.dot(axis)), palm = flat(model.frame.origin.clone().applyMatrix4(wrist).sub(at));
+  const round = (finger: any) => {
+    const chain = [palm.clone(), ...finger.joints.map((j: number) => flat(to(model.joints[j].position, j))), flat(to(finger.tip, finger.joints.at(-1)))];
+    let angle = 0;
+    for (let k = 1; k < chain.length; k++) angle += Math.atan2(new Vector3().crossVectors(chain[k - 1], chain[k]).dot(axis), chain[k - 1].dot(chain[k])) / DEG;
+    return angle;
+  };
+  const long = model.fingers.filter((f: any) => !f.isThumb).map(round), way = Math.sign(long.reduce((a: number, b: number) => a + b, 0)) || 1;
+  const wraps = long.map((a: number) => a * way), wrap = Math.min(...wraps), mean = wraps.reduce((a: number, b: number) => a + b, 0) / wraps.length;
+  const thumb = -round(model.fingers.find((f: any) => f.isThumb)) * way, gap = palm.length() - radius;
+  // A thick bar cannot be gone round as far. Where the palm touches it is the drawn skin's to say.
+  const full = Math.max(110, 190 - 2600 * Math.max(radius - 0.012, 0));
+  return { wrap, mean, thumb, gap, score: 3 * Math.min(wrap / full, 1) + 2 * Math.min(mean / full, 1) + 2.5 * Math.max(-0.5, Math.min(thumb / 80, 1)) - Math.max(gap - 0.045, 0) * 60 };
 }
 
 if (request.approach) {
@@ -112,26 +134,37 @@ if (request.grips?.length) {
     await Promise.all(["app/handRig.ts", "app/skinGuard.ts", "core/grasp/object.ts", "core/grasp/solver.ts", "app/exporter.ts"].map(from));
   for (const ask of request.grips) {
     const { analysis, char, baked } = hand(ask.side), prop = await loadCharacter(ask.prop), object = new GraspObject(bakeToTriMesh(prop).mesh);
+    const guard = new SkinGuard(buildRiggedHand(baked, analysis), object), inside = vec(ask.at), bar = vec(ask.thumb).normalize(), found: any[] = [];
+    // Round a bar every side is as good, but the search does not land equally well from each; and a bar may lie straight across
+    // the palm or aslant, from the forefinger's middle to the heel of the hand.
+    const ways = ask.bar ? [[0, 0], [0, 18], [1.6, 0], [1.6, 30], [3.2, 18], [4.8, 0], [4.8, 30]] : [[0, 0]];
+    for (const [round, slant] of ways as [number, number][]) {
+      const spin = new Quaternion().setFromAxisAngle(bar, round), fingers = vec(ask.fingers).normalize().applyQuaternion(spin);
+      const facing = aimedApproach(analysis.model, { fingers, thumb: bar }).normal;
+      const aim = { fingers: fingers.clone().applyAxisAngle(facing, slant * DEG), thumb: bar.clone().applyAxisAngle(facing, slant * DEG) };
+      // The palm goes on the surface, not into the middle of the handle: look for it from the palm's side.
+      const hit = object.bvh.raycastFirst(new Ray(inside.clone(), facing.clone()), 2 /* both sides */), point = hit ? hit.point.clone() : inside;
+      for (const grasp of await solveGrasp(analysis.model, object, { gripPoint: point, gripNormal: facing, aim, com: point, mode: "any", friction: 0.6, maxResults: ask.bar ? 12 : 5 })) {
+        found.push({ grasp, spin, score: ask.bar ? fist(analysis.model, grasp.wrist, grasp.angles, inside, bar, ask.bar).score + (grasp.stable ? 1 : 0) : grasp.score });
+      }
+    }
+    // Keeping the drawn skin out of the prop takes the time, and it can spoil a grip: the most promising are carried through one
+    // by one, until one is a whole fist.
+    const good = ask.bar ? 13.2 : Infinity, tried: any[] = [];
     let best: any;
-    const good = 10.1;   // every finger and the thumb round it, held, and hardly moved: no need to look further
-    // Round a bar every side is as good, but the search does not land equally well from each.
-    for (let k = 0; k < (ask.tries ?? 1) && !(best?.score > good); k++) {
-    const spin = new Quaternion().setFromAxisAngle(vec(ask.thumb).normalize(), k * 0.7), aim = { fingers: vec(ask.fingers).normalize().applyQuaternion(spin), thumb: vec(ask.thumb).normalize() };
-    // The palm goes on the surface, not into the middle of the handle: look for it from the palm's side.
-    const { normal } = aimedApproach(analysis.model, aim), inside = vec(ask.at);
-    const hit = object.bvh.raycastFirst(new Ray(inside.clone(), normal.clone()), 2 /* both sides */);
-    const point = hit ? hit.point.clone() : inside;
-    const list = await solveGrasp(analysis.model, object, { gripPoint: point, gripNormal: normal, aim, com: point, mode: "any", friction: 0.6 });
-    const guard = new SkinGuard(buildRiggedHand(baked, analysis), object);
-    for (const grasp of list) {
-      if (best?.score > good) break;
+    for (const { grasp, spin } of found.sort((x, y) => y.score - x.score)) {
+      if (tried.length >= (ask.bar ? 20 : 5) || best?.score >= good) break;
+      const near = grasp.wrist.elements as number[];
+      if (tried.some((was) => near.every((value, i) => Math.abs(value - was[i]) < 0.01))) continue;
+      tried.push([...near]);
       const clear = guard.clear(grasp.wrist, grasp.angles, {}), contacts = guard.contacts(clear.wrist, clear.angles);
       const fingers = new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => analysis.model.fingers[c.finger].name));
-      // Fingers round it with their whole length, not their tips; close to where it was asked to be; no skin inside it.
-      const segments = new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => c.finger * 8 + c.link)).size;
-      const score = fingers.size + (5 * segments) / 15 + (fingers.has("thumb") ? 1 : 0) + (contacts.some((c: any) => c.finger < 0) ? 1 : 0) - clear.moved / 0.012 - (clear.clear ? 0 : 5) + (grasp.stable ? 1 : 0);
-      if (!best || score > best.score) best = { spin, score, segments, grasp, clear, fingers: [...fingers], palm: contacts.some((c: any) => c.finger < 0) };
-    }
+      const segments = new Set(contacts.filter((c: any) => c.finger >= 0).map((c: any) => c.finger * 8 + c.link)).size, palm = contacts.some((c: any) => c.finger < 0);
+      const held = ask.bar ? fist(analysis.model, clear.wrist, clear.angles, inside, bar, ask.bar) : undefined;
+      // Fingers on it with their whole length, not their tips; close to where it was asked to be; no skin inside it.
+      const score = (held ? held.score : 0) + fingers.size * 0.6 + segments / 5 + (palm ? 1 : 0) - (ask.bar ? 0 : clear.moved / 0.012) - (clear.clear ? 0 : 5) + (grasp.stable ? 1 : 0);
+      if (process.env.HANDS_DEBUG) console.error(ask.name, score.toFixed(2), JSON.stringify(held), "fingers", fingers.size, "segments", segments, "palm", palm, "moved", (clear.moved * 1000).toFixed(1), "stable", grasp.stable);
+      if (!best || score > best.score) best = { spin, score, segments, held, grasp, clear, fingers: [...fingers], palm };
     }
     if (!best) throw new Error(`no grip of ${ask.name} for the ${ask.side} hand`);
     best.grasp.wrist.copy(best.clear.wrist);
@@ -139,12 +172,12 @@ if (request.grips?.length) {
     const pose = characterPoseJson(char, analysis.model, best.grasp, ask.name, prop);
     answer.grips[ask.name] = {
       fingers: Object.fromEntries(pose.bones.map((bone: any) => [bone.name, bone.delta])), propInHand: pose.objectInHandBone,
-      touching: best.fingers, segments: best.segments, palm: best.palm, stable: best.grasp.stable, skinMm: +(best.clear.after.worst * 1000).toFixed(2), spin: best.spin.toArray(), movedMm: +(best.clear.moved * 1000).toFixed(1),
+      touching: best.fingers, segments: best.segments, ...(best.held ? { wrapDegrees: Math.round(best.held.wrap), thumbDegrees: Math.round(best.held.thumb), palmMm: +(best.held.gap * 1000).toFixed(1) } : {}), palm: best.palm, stable: best.grasp.stable, skinMm: +(best.clear.after.worst * 1000).toFixed(2), spin: best.spin.toArray(), movedMm: +(best.clear.moved * 1000).toFixed(1),
     };
   }
 }
 
-const DEG = Math.PI / 180, STEP = 10;
+const STEP = 10;
 
 /**
  * The elbow's side for every frame of a movement. handhold's solver finds the easiest elbow for one frame; from frame to
