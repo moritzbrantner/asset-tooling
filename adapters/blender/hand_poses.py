@@ -5,7 +5,7 @@ with the thumb along it. So the pose is given, and only the last millimetres are
 the prop's own mesh (handhold's skin guard, by ``hand_grips``). All of it is for the right hand; the left one's is its mirror image.
 
 - ``flex``: how far each finger's three joints bend towards the palm, in degrees; ``spread`` fans a finger towards the little one's side.
-- ``thumb``: for each joint ``[bend, across, roll]``: down towards the fingers, forwards along them, and about its own length.
+- ``thumb``: for each joint ``[down, along, out]``: towards the little finger's side, along the fingers, and out from the palm.
 - ``bar``: where the held line runs, in millimetres from the middle finger's knuckle in a hand of ``HAND`` metres: ``across``
   towards the little finger, ``along`` the fingers, ``out`` of the palm. ``slant`` turns it in the palm's plane, ``lift`` out of it.
 - ``at``: the prop's point on that line; ``up`` its direction along it, towards the thumb; ``faces`` its side that looks the way the fingers
@@ -49,10 +49,11 @@ def turns(rest, grip):
             turn = Quaternion(turn @ hinge, math.radians(bend)) @ turn
             out[f"{finger}_0{n}_r"] = turn
     turn = Quaternion()
-    for n, (bend, across, roll) in enumerate(grip["thumb"], 1):
+    for n, (down, ahead, away) in enumerate(grip["thumb"], 1):
         along = (at[f"thumb_0{min(n + 1, 3)}_r"] - at[f"thumb_0{min(n, 2)}_r"]).normalized()
-        turn = (turn @ Quaternion(along, math.radians(roll)) @ Quaternion(along.cross(x).normalized(), math.radians(bend))
-                @ Quaternion(along.cross(y).normalized(), math.radians(across)))
+        for way, angle in ((z, away), (x, down), (y, ahead)):
+            now = turn @ along
+            turn = Quaternion(now.cross(way).normalized(), math.radians(angle)) @ turn
         out[f"thumb_0{n}_r"] = turn
     return out
 
