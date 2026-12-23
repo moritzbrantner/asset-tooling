@@ -320,6 +320,15 @@
       ]
     },
     {
+      "repo": "moenarch-games/shooter",
+      "release": "shooter-sounds",
+      "note": "scripts/fetch-robot-kit.sh checks the rolling tar and its manifest against the pin; bump the pin's assetTooling commit by hand",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/sound-kit.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/sound-kit.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
       "repo": "moenarch-games/raid-defense",
       "release": "raid-forest",
       "note": "visualization/scripts/stage-raid-forest.ts checks the rolling tar against the pin; update its assetToolingPullRequest by hand",
