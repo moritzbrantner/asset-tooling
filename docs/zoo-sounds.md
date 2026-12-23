@@ -2,7 +2,7 @@
 
 This is the CC0 sound set of [#1229](https://github.com/moritzbrantner/asset-tooling/issues/1229) for Zoo's soundscape ([zoo#121](https://github.com/moenarch-games/zoo/issues/121)). It replaces the generated tones in Zoo's cue catalog. It is built as a [sound bundle](sound-bundles.md), which describes the recipe, the processing and the output.
 
-- **Release:** one rolling release, `zoo-sounds`. CI publishes it when a change to its recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). Zoo adopts it by pinning the tar.
+- **Release:** one rolling release, `zoo-sounds`. CI publishes it when a change to its recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). Zoo follows it with Renovate (`consumers.json`).
 - **Build:** `bun scripts/build-zoo-sounds.ts --out <directory>`. The tar is about 1 MB.
 - **Character:** quiet and gentle. Soft clicks and chimes for the player's actions, wood and earth thuds for construction, park birds for animals, footsteps for guests, and a bell rather than an alarm for alerts.
 - **Rules:** the shared defaults with softer edges: a 2 ms fade-in, a 10 ms fade-out, and 80 ms where a clip is cut.

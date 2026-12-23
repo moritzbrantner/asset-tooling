@@ -122,6 +122,12 @@
       "pinFile": "assets/materials/procedural-materials.pin.json"
     },
     {
+      "repo": "moenarch-games/zoo",
+      "release": "zoo-sounds",
+      "updates": "renovate",
+      "pinFile": "assets/sounds/zoo-sounds.pin.json"
+    },
+    {
       "repo": "moenarch-games/arpg",
       "release": "combat-effects",
       "pins": [
