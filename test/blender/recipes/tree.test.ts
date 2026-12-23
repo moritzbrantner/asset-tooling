@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile } from "node:fs/promises";
+import { NodeIO } from "@gltf-transform/core";
 import { listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, withWarmGeometryNodes, type GeometryNodesRequest, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
 import { worldInputs, worldSources } from "../../../src/world-sources.ts";
 import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
@@ -40,6 +41,9 @@ const grown = (metres: number) => (Math.floor(metres * 3) - 1) / 3;
 const same = ({ Height, Spread, Density }: Size): Values => ({
   Height: (Height * 49) / 48, "Trunk Radius": Height * 0.031, Density, "Branch Length": grown(Spread),
   "Twig Length": grown(Spread * 0.34) / grown(Spread), "Twig Density": Density * Math.min(1.7, (0.3 * Height) / Spread),
+  // MTree's limbs are one merged surface, which the skeleton reads as plain limbs. Our collars are rings of our own
+  // and have their own test below.
+  Collar: 0,
 });
 async function each(size: Size, group: string, values: Values) {
   const trees: TreeMesh[] = [];
@@ -159,6 +163,71 @@ test("every limb is closed, starts inside its parent and never thickens outwards
   const pole = await wood("Tree", { Seed: 9, Levels: 0, Taper: 0, Bend: 0 }), wider = (by: number) => widening(skeleton({ ...pole, points: pole.points.map(([x, y, z]) => [x * (1 + by * y), y, z * (1 + by * y)]) }, STEP, LEAST));
   assert.equal(wider(0), undefined);
   assert.match(wider(0.1)!, /widens/);
+}));
+
+type Vec3 = [number, number, number];
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: Vec3): Vec3 => { const length = Math.hypot(...a) || 1; return [a[0] / length, a[1] / length, a[2] / length]; };
+/** The nearest point of a triangle (Ericson, Real-Time Collision Detection, 5.1.5). */
+function nearestOn([a, b, c]: [Vec3, Vec3, Vec3], p: Vec3): Vec3 {
+  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return a;
+  const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return b;
+  const along = (from: Vec3, way: Vec3, t: number): Vec3 => [from[0] + way[0] * t, from[1] + way[1] * t, from[2] + way[2] * t];
+  if (d1 * d4 - d3 * d2 <= 0 && d1 >= 0 && d3 <= 0) return along(a, ab, d1 / (d1 - d3));
+  const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return c;
+  if (d5 * d2 - d1 * d6 <= 0 && d2 >= 0 && d6 <= 0) return along(a, ac, d2 / (d2 - d6));
+  const va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return along(b, sub(c, b), (d4 - d3) / (d4 - d3 + (d5 - d6)));
+  return along(along(a, ab, vb / (va + vb + vc)), ac, vc / (va + vb + vc));
+}
+/** A tree's vertices as its GLB holds them, with the normals the faces alone would give, and its trunk's triangles. */
+async function wooden(values: Values) {
+  const primitive = (await new NodeIO().readBinary(new Uint8Array(await readFile((await run("Tree", values)).Mesh!.glb.path)))).getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+  const [position, normal, level] = ["POSITION", "NORMAL", "_level"].map((name) => primitive.getAttribute(name)!), index = Array.from(primitive.getIndices()!.getArray()!);
+  const points = Array.from({ length: position!.getCount() }, (_, i) => ({ at: position!.getElement(i, []) as Vec3, normal: normal!.getElement(i, []) as Vec3, level: level!.getScalar(i), flat: [0, 0, 0] as Vec3 }));
+  const trunk: [Vec3, Vec3, Vec3][] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const corners = [points[index[i]!]!, points[index[i + 1]!]!, points[index[i + 2]!]!], area = cross(sub(corners[1]!.at, corners[0]!.at), sub(corners[2]!.at, corners[0]!.at));
+    for (const corner of corners) corner.flat = [corner.flat[0] + area[0], corner.flat[1] + area[1], corner.flat[2] + area[2]];
+    if (corners.every((corner) => corner.level === 0)) trunk.push(corners.map((corner) => corner.at) as [Vec3, Vec3, Vec3]);
+  }
+  /** How far a point is from the trunk's bark, and the bark's direction there. */
+  const bark = (p: Vec3) => {
+    let best = { distance: Infinity, normal: [0, 1, 0] as Vec3 };
+    for (const triangle of trunk) { const distance = Math.hypot(...sub(p, nearestOn(triangle, p))); if (distance < best.distance) best = { distance, normal: unit(cross(sub(triangle[1], triangle[0]), sub(triangle[2], triangle[0]))) }; }
+    return best;
+  };
+  return { points, triangles: index.length / 3, bark };
+}
+const degrees = (a: Vec3, b: Vec3) => (Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(b))))) * 180) / Math.PI;
+
+test("a collar lays a branch on its parent's bark and takes its light, for a tenth more triangles", { skip, timeout: TIMEOUT }, warm(async () => {
+  // Branches alone, so that every parent is the trunk.
+  const settings = { Seed: 12, Levels: 1, Forks: 0, Breaks: 0 }, [plain, collared] = [await wooden({ ...settings, Collar: 0 }), await wooden(settings)];
+  const branches = skeleton(await wood("Tree", { ...settings, Collar: 0 }), STEP, LEAST).parts - 1;
+  assert.ok(branches > 8, `${branches} branches`);
+  const onBark = (tree: typeof plain) => tree.points.filter((point) => point.level === 1).map((point) => ({ ...point, ...tree.bark(point.at) })).filter(({ distance }) => distance < 5e-4);
+  const seam = onBark(collared);
+  // Without a collar a branch is a tube through the bark: none of its points lies on it. With one, a ring does.
+  assert.equal(onBark(plain).length, 0);
+  assert.ok(seam.length >= branches * 6, `${seam.length} points of ${branches} branches lie on the bark`);
+  // There the light falls as on the trunk. The faces alone would turn it by tens of degrees, which is the seam one sees.
+  const turned = (given: (point: (typeof seam)[number]) => Vec3) => mean(seam.map((point) => degrees(given(point), point.normal)));
+  assert.ok(turned((point) => collared.points.find((other) => other.at === point.at)!.normal) < 12, `the seam's normals are ${turned((point) => collared.points.find((other) => other.at === point.at)!.normal)} degrees off the bark's`);
+  assert.ok(turned((point) => point.flat) > 25, `the faces' own are ${turned((point) => point.flat)} degrees off`);
+  // The trunk is untouched, and so are the branches beyond their collars.
+  const places = (tree: typeof plain, level: number) => new Set(tree.points.filter((point) => point.level === level).map((point) => point.at.map((v) => v.toFixed(5)).join()));
+  assert.deepEqual(places(collared, 0), places(plain, 0));
+  const kept = [...places(plain, 1)].filter((place) => places(collared, 1).has(place)).length / places(plain, 1).size;
+  assert.ok(kept > 0.85, `${kept} of the plain branches' points are where they were`);
+  assert.ok(collared.triangles > plain.triangles && collared.triangles < plain.triangles * 1.3, `${collared.triangles} triangles against ${plain.triangles}`);
+  // On a whole tree, twigs included, it is about a tenth, since thin limbs get none.
+  const [whole, bare] = [await wooden({ Seed: 12 }), await wooden({ Seed: 12, Collar: 0 })];
+  assert.ok(whole.triangles > bare.triangles * 1.03 && whole.triangles < bare.triangles * 1.2, `${whole.triangles} triangles against ${bare.triangles}`);
 }));
 
 test("the same seed gives the same bytes, another seed another tree", { skip, timeout: TIMEOUT }, warm(async () => {

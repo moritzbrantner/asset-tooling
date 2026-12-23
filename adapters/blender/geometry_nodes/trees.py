@@ -22,6 +22,10 @@ TRUNK_BEND, TRUNK_PULL = .16, .6  # the trunk wanders less than a branch, and ri
 CHILD = .385  # a branch's radius at its base, as a share of its parent's
 FORK = .95  # the same of a fork, which has to start inside its parent too
 TIP = .07  # a branch's radius at its tip, as a share of its base; the trunk's is a little thicker
+# A collar: how much wider than the limb it is at the bark, the share of the limb's radius over which that falls to a
+# third, its rings, and the most of the parent's radius the limb's first ring may take.
+COLLAR, COLLAR_REACH, COLLAR_RINGS, COLLAR_LEAN = 1.1, 1, 4, .8
+COLLAR_THICK, COLLAR_THIN = .03, .012  # metres of radius from which a limb has a full collar, and a short one
 THINNEST = .0002  # metres, no limb's radius is less
 TRUNK_TIP, TRUNK_TAPER = .06, .46  # below 1 a trunk narrows fast above its foot and then slowly
 TWIG_FORKS = .23  # twigs fork less often than branches
@@ -52,6 +56,7 @@ def build(c):
         ("Breaks", "How often a limb is broken off, per metre.", .01, 0, 1),
         ("Detail", "Metres between the rings of a branch. A trunk has more the thinner it is.", 1 / 3, .02, 2),
         ("Foliage Density", "Points for leaves per metre of the last level's limbs.", 12, 0, 200),
+        ("Collar", "How far a branch swells where it leaves its parent, and how far it blends into the bark there. 0 leaves plain tubes.", 1, 0, 2),
     ]:
         c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
     c.socket(tree, "Sides", "INPUT", "NodeSocketInt", "Sides of the trunk. Branches have fewer.", 16, 4, 64)
@@ -91,6 +96,12 @@ def build(c):
     sound = b.math("LOGARITHM", b.max(b.seeded(0, 1, slot(BREAK), limb), 1e-7), math.e) / b.math("LOGARITHM", 1 - b.max(1e-6, b.min(.99, value("Breaks") * ring)), math.e)
     begun = b.store(begun, "tree_rings", whole)
     begun = b.store(begun, "tree_kept", b.mix(trunk, b.min(whole, b.max(1, b.floor(sound))), whole))
+    # Which limbs get a collar, and of how many rings: a thick limb a full one, a thin one a short one, and a twig none,
+    # since nobody sees it and it would cost most. A fork and the trunk start inside their own wood, and a limb at the
+    # trunk's very foot has no room for one above the ground.
+    swell = value("Collar")
+    clear = b.gt(b.split(b.position())[2], thick * (1 + COLLAR * swell) * 2.5)
+    begun = b.store(begun, "tree_collar", b.gt(swell, 1e-4) * b.gt(b.attribute("tree_sunk"), 1e-5) * clear * b.mix(b.gt(thick, COLLAR_THICK), b.gt(thick, COLLAR_THIN) * 2, COLLAR_RINGS))
     rings, kept = b.attribute("tree_rings"), b.attribute("tree_kept")
     row = b.add("GeometryNodeDuplicateElements", domain="POINT")
     b.feed(row.inputs["Geometry"], begun)
@@ -108,8 +119,27 @@ def build(c):
     even = lambda ring: 1 - (1 - TIP) * ring / rings
     points = b.store(points, "radius", b.max(THINNEST, thick * b.mix(value("Taper"), 1, b.mix(trunk, even(b.max(at, 1)), 1 - (1 - TRUNK_TIP) * share ** TRUNK_TAPER))))
     radius = b.attribute("radius")
+    # A branch leaves its parent through a collar, as wood swells where a limb grows out: a few rings close to the
+    # bark, each wider than the limb the nearer it is. The first of them is laid onto the parent's bark further down,
+    # so the limb grows out of that surface and does not stick through it. The limb's own radius stays what it was,
+    # so twigs and leaves near the collar are as thick as before.
+    reach, count = thick * COLLAR_REACH, b.attribute("tree_collar")
+    # The first ring, on the parent's axis, is as wide as the collar at the bark: no limb widens outwards.
+    points = b.store(b.store(points, "tree_flare", 1 + b.gt(count, .5) * b.gt(.5, at) * swell * COLLAR), "tree_seam", 0)
+    collar = b.add("GeometryNodeDuplicateElements", domain="POINT")
+    b.feed(collar.inputs["Geometry"], begun)
+    b.feed(collar.inputs["Selection"], b.gt(count, .5))
+    b.feed(collar.inputs["Amount"], count)
+    nth = c.F(b, collar.outputs["Duplicate Index"])
+    rim = b.store(collar.outputs["Geometry"], "tree_ring", (nth + 1) / (count + 1))
+    # Close together at the bark, further apart outwards, and all before the limb's first ring.
+    out = b.min(nth * (.35 + .1 * nth) * reach, ring * .8 * (nth + 1) / b.max(count, 1))
+    fade = b.math("EXPONENT", out / reach * -1)
+    rim = b.store(b.store(rim, "tree_flare", 1 + swell * COLLAR * fade), "tree_seam", fade)
+    rim = b.store(rim, "radius", b.max(THINNEST, thick * b.mix(value("Taper"), 1, even(1))))
+    rim = b.set_position(rim, b.position() + way * out)
     curves = b.add("GeometryNodePointsToCurves")
-    b.feed(curves.inputs["Points"], points)
+    b.feed(curves.inputs["Points"], join(b, points, rim))
     b.feed(curves.inputs["Curve Group ID"], limb)
     b.feed(curves.inputs["Weight"], at)
     forks.out("Limbs", join(b, forks.inside["Limbs"], curves.outputs[0]))
@@ -133,9 +163,33 @@ def build(c):
     tube = b.add("GeometryNodeCurveToMesh")
     b.feed(tube.inputs["Curve"], limbs)
     b.feed(tube.inputs["Profile Curve"], profile.outputs[0])
-    b.feed(tube.inputs["Scale"], radius)
+    b.feed(tube.inputs["Scale"], radius * b.attribute("tree_flare"))
     tube.inputs["Fill Caps"].default_value = True
-    levels.out("Wood", join(b, levels.inside["Wood"], b.store(tube.outputs["Mesh"], "level", level, "INT")))
+    # The collar's first ring lies on the bark of the wood grown so far, and takes its normals there. The rings after
+    # it turn from those normals to their own, so light runs over the joint as over one surface.
+    older, seam = levels.inside["Wood"], b.attribute("tree_seam")
+    bark_at = b.add("GeometryNodeProximity", target_element="FACES")
+    b.feed(bark_at.inputs["Geometry"], older)
+    # The rings after the first lean towards the bark as well, the less the further out: that fills the crotch above
+    # the limb and flattens the swelling below it.
+    laid = b.set_position(tube.outputs["Mesh"], b.mix(b.max(b.gt(seam, .99), seam * seam * COLLAR_LEAN), b.position(), c.V(b, bark_at.outputs["Position"])))
+    smooth_normal = b.add("GeometryNodeFieldOnDomain", data_type="FLOAT_VECTOR", domain="POINT")
+    b.feed(smooth_normal.inputs["Value"], b.normal())
+    bark_normal = b.add("GeometryNodeSampleNearestSurface", data_type="FLOAT_VECTOR")
+    b.feed(bark_normal.inputs["Mesh"], older)
+    b.feed(bark_normal.inputs["Value"], smooth_normal.outputs["Value"])
+    blended = b.add("GeometryNodeSetMeshNormal", mode="FREE", domain="POINT")
+    # A collar at the trunk's foot stays above the ground.
+    x, y, z = b.split(b.position())
+    laid = b.set_position(laid, b.xyz(x, y, b.mix(b.gt(b.attribute("tree_flare"), 1.0001), z, b.max(z, .002))))
+    b.feed(blended.inputs["Mesh"], laid)
+    b.feed(blended.inputs["Custom Normal"], b.vmath("NORMALIZE", b.mix(seam, b.normal(), c.V(b, bark_normal.outputs["Value"]))))
+    # Without collars the tubes leave as they are, with no normals of their own.
+    collared = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
+    b.feed(collared.inputs["Switch"], b.gt(swell, 1e-4))
+    b.feed(collared.inputs["False"], tube.outputs["Mesh"])
+    b.feed(collared.inputs["True"], blended.outputs["Mesh"])
+    levels.out("Wood", join(b, levels.inside["Wood"], b.store(collared.outputs["Output"], "level", level, "INT")))
     levels.out("Last", limbs)
     levels.out("Last Roots", roots)
 
