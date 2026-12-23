@@ -4,14 +4,14 @@
 // Four synchronized panels share one clip, time and camera:
 //   1. the original Ranger source (UBC body + Male_Ranger outfit) in rest pose: the source ships no clips;
 //   2. the source motion: the clip library's own mannequin playing the selected clip;
-//   3. the processed humanoid-ranger-male bundle playing the same clip, composed from the bundle's appearance
-//      (outfit, skin, hood, hair, tint, faction colour, level of detail) and exportable as one GLB (#127);
+//   3. the processed humanoid-body-male bundle playing the same clip, dressed in the garment library (#1285) and
+//      composed from the bundle's appearance (outfit, skin, headwear, hair, tint, cloth colour), exportable as one GLB (#127);
 //   4. the primitive-built archer (a static debug fallback).
 // Presentation only, in plain three.js (Atlas Decision 7.1.1, #281): GLTFLoader loads every character and
 // AnimationMixer plays the clips. Files are not rehashed in the browser (Decision 7.1.2); the build copies the
 // pinned sources, and a working processed bundle only needs its declared resources.
 // Contract: docs/animation-viewer.md#ranger-comparison.
-import { AxesHelper, Group, LoadingManager, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, Scene, SkeletonHelper, Vector3, WebGLRenderer, type Material, type Object3D } from "three";
+import { type AnimationClip, AxesHelper, Group, LoadingManager, Mesh, MeshStandardMaterial, PerspectiveCamera, Quaternion, Scene, SkeletonHelper, Vector3, WebGLRenderer, type Material, type Object3D } from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import * as WebGLTextureUtils from "three/examples/jsm/utils/WebGLTextureUtils.js";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -19,7 +19,7 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { characterAsset, viewerScene, type CharacterAsset, type CharacterInstance } from "./three-character.ts";
 import {
-  composeHumanoid, defaultSelection, hairColors, type HumanoidAppearance, type HumanoidSelection, type HumanoidSockets,
+  composeHumanoid, defaultSelection, hairColors, type GarmentLibrary, type HumanoidAppearance, type HumanoidOutfit, type HumanoidSelection, type HumanoidSockets, type Wardrobe,
 } from "./humanoid-composer.ts";
 import type { PinnedFile, PinnedGltf, RangerComparisonData } from "../ranger-comparison.ts";
 
@@ -58,11 +58,11 @@ const dom = {
   compose: element<HTMLFieldSetElement>("compose"),
   outfitSelect: element<HTMLSelectElement>("outfit"),
   skin: element<HTMLSelectElement>("skin"),
-  hood: element<HTMLInputElement>("hood"),
+  headwear: element<HTMLInputElement>("headwear"),
   hair: element<HTMLSelectElement>("hair"),
   hairColor: element<HTMLSelectElement>("hair-color"),
   faceControls: element<HTMLDivElement>("face-controls"),
-  faction: element<HTMLInputElement>("faction"),
+  cloth: element<HTMLSelectElement>("cloth"),
   composeError: element<HTMLParagraphElement>("compose-error"),
   exportGlb: element<HTMLButtonElement>("export"),
   resetLook: element<HTMLButtonElement>("reset-look"),
@@ -108,10 +108,13 @@ type Loaded = {
   body: CharacterInstance;
   outfit: CharacterInstance;
   libraries: Map<string, { asset: CharacterAsset; instance: CharacterInstance; rest: CharacterInstance; label: string }>;
-  /** The `default` entry: its clips play on every composed variant through the shared joint names. */
   processedAsset: CharacterAsset;
+  /** Every clip family's clips; they play on every composed variant through the shared joint names. */
+  animations: AnimationClip[];
   processed: Processed;
   appearance: HumanoidAppearance;
+  /** The garment library and its example outfits, when the page has them. */
+  wardrobe?: Wardrobe;
   sockets: HumanoidSockets;
   loadEntry: (key: string, variant: string) => Promise<GLTF>;
   archer: Group;
@@ -237,14 +240,14 @@ function syncUrl(): void {
   params.set("view", state.view);
   const loaded = state.loaded;
   if (loaded && state.selection) {
-    const initial = defaultSelection(loaded.appearance);
+    const initial = defaultSelection(loaded.appearance, loaded.wardrobe);
     const look = state.selection;
-    if (look.outfit !== initial.outfit) params.set("outfit", look.outfit);
+    if (look.outfit !== initial.outfit) params.set("outfit", look.outfit ?? "none");
     if (look.skin !== initial.skin) params.set("skin", look.skin);
-    if (look.hood !== initial.hood) params.set("hood", look.hood ? "1" : "0");
+    if (look.headwear !== initial.headwear) params.set("headwear", look.headwear ? "1" : "0");
     if (look.hair) params.set("hair", look.hair);
     if (look.hairColor !== initial.hairColor) params.set("color", look.hairColor);
-    if (look.faction !== initial.faction) params.set("faction", look.faction.slice(1));
+    if (look.cloth) params.set("cloth", look.cloth);
     for (const [feature, option] of Object.entries(look.face)) if (option !== initial.face[feature]) params.set(feature, option);
   }
   history.replaceState(history.state, "", `${location.pathname}?${params.toString()}${location.hash}`);
@@ -426,14 +429,13 @@ function replaceProcessed(loaded: Loaded, next: Processed): void {
 }
 
 function showLook(look: HumanoidSelection): void {
-  dom.outfitSelect.value = look.outfit;
+  dom.outfitSelect.value = look.outfit ?? "";
   dom.skin.value = look.skin;
-  dom.hood.checked = look.hood;
+  dom.headwear.checked = look.headwear;
   dom.hair.value = look.hair ?? "";
   dom.hairColor.value = look.hairColor;
-  dom.faction.value = look.faction;
-  const outfit = state.loaded?.appearance.outfits.find((candidate) => candidate.id === look.outfit);
-  dom.faction.disabled = !outfit?.faction;
+  dom.cloth.value = look.cloth ?? "";
+  dom.cloth.disabled = look.outfit === null;
   dom.hairColor.disabled = !look.hair;
   for (const select of faceSelects()) select.value = look.face[select.dataset.feature!] ?? select.value;
 }
@@ -442,8 +444,8 @@ const faceSelects = () => [...dom.faceControls.querySelectorAll<HTMLSelectElemen
 
 function lookFromControls(): HumanoidSelection {
   return {
-    outfit: dom.outfitSelect.value, skin: dom.skin.value, hood: dom.hood.disabled ? (state.selection?.hood ?? false) : dom.hood.checked, hair: dom.hair.value || null,
-    hairColor: dom.hairColor.value, faction: dom.faction.value,
+    outfit: dom.outfitSelect.value || null, skin: dom.skin.value, headwear: dom.headwear.disabled ? (state.selection?.headwear ?? true) : dom.headwear.checked, hair: dom.hair.value || null,
+    hairColor: dom.hairColor.value, cloth: dom.cloth.value || null,
     face: Object.fromEntries(faceSelects().map((select) => [select.dataset.feature!, select.value])),
   };
 }
@@ -459,7 +461,7 @@ async function applyLook(look: HumanoidSelection): Promise<boolean> {
   dom.composeError.hidden = true;
   dom.compose.setAttribute("aria-busy", "true");
   const compose = () => composeHumanoid({
-    appearance: loaded.appearance, sockets: loaded.sockets, selection: look, clips: loaded.processedAsset.gltf.animations, load: loaded.loadEntry,
+    appearance: loaded.appearance, sockets: loaded.sockets, wardrobe: loaded.wardrobe, selection: look, clips: loaded.animations, load: loaded.loadEntry,
   });
   const composed: Awaited<ReturnType<typeof compose>>[] = [];
   try {
@@ -482,13 +484,12 @@ async function applyLook(look: HumanoidSelection): Promise<boolean> {
   const [instance, rest] = composed as [typeof composed[number], typeof composed[number]];
   state.selection = look;
   showLook(look);
-  dom.hood.disabled = !instance.hasHood;
-  if (!instance.hasHood) dom.hood.checked = false;
-  const outfit = loaded.appearance.outfits.find((candidate) => candidate.id === look.outfit)!;
-  const parts = [outfit.label, look.skin, instance.hasHood ? (look.hood ? "hood" : "no hood") : "", look.hair ? `${look.hair} (${look.hairColor})` : "",
+  dom.headwear.disabled = !instance.hasHeadwear;
+  if (!instance.hasHeadwear) dom.headwear.checked = false;
+  const parts = [look.outfit ?? "no clothes", look.cloth ? `${look.cloth} cloth` : "", look.skin, instance.hasHeadwear ? (look.headwear ? "headwear" : "no headwear") : "", look.hair ? `${look.hair} (${look.hairColor})` : "",
     ...Object.values(look.face).filter((option) => !option.endsWith(".base"))];
   replaceProcessed(loaded, {
-    instance, rest, label: loaded.data.bundle.label,
+    instance, rest, label: [loaded.data.bundle.label, loaded.data.clothing?.label].filter(Boolean).join(" + "),
     detail: `${loaded.appearance.character}/${instance.variant} · ${parts.filter(Boolean).join(", ")} · ${Math.round(instance.triangles)} triangles`,
   });
   syncUrl();
@@ -520,9 +521,9 @@ async function exportLook(): Promise<void> {
   for (const axes of helpers) axes.removeFromParent();
   try {
     // KTX2 textures are decoded back to PNG for the exported GLB (#517).
-    const bytes = (await new GLTFExporter().setTextureUtils(WebGLTextureUtils).parseAsync(root, { binary: true, animations: loaded.processedAsset.gltf.animations, onlyVisible: true })) as ArrayBuffer;
+    const bytes = (await new GLTFExporter().setTextureUtils(WebGLTextureUtils).parseAsync(root, { binary: true, animations: loaded.animations, onlyVisible: true })) as ArrayBuffer;
     helpers.forEach((axes, index) => parents[index]!.add(axes));
-    const name = `${loaded.appearance.character}.${look.outfit}.glb`;
+    const name = `${loaded.appearance.character}.${look.outfit ?? "bare"}.glb`;
     download(bytes, name);
     const asset = characterAsset(await new GLTFLoader().parseAsync(bytes, ""));
     if (generation !== state.composeGeneration || state.loaded !== loaded) { asset.dispose(); return; }
@@ -539,24 +540,23 @@ async function exportLook(): Promise<void> {
   }
 }
 
-for (const control of [dom.outfitSelect, dom.skin, dom.hood, dom.hair, dom.hairColor, dom.faction]) {
+for (const control of [dom.outfitSelect, dom.skin, dom.headwear, dom.hair, dom.hairColor, dom.cloth]) {
   control.addEventListener("change", () => void applyLook(lookFromControls()));
 }
 dom.exportGlb.addEventListener("click", () => void exportLook());
-dom.resetLook.addEventListener("click", () => { if (state.loaded) void applyLook(defaultSelection(state.loaded.appearance)); });
+dom.resetLook.addEventListener("click", () => { if (state.loaded) void applyLook(defaultSelection(state.loaded.appearance, state.loaded.wardrobe)); });
 
-function lookFromUrl(appearance: HumanoidAppearance, params: URLSearchParams): HumanoidSelection {
-  const look = defaultSelection(appearance);
+function lookFromUrl(appearance: HumanoidAppearance, params: URLSearchParams, wardrobe?: Wardrobe): HumanoidSelection {
+  const look = defaultSelection(appearance, wardrobe);
   const outfit = params.get("outfit");
-  if (outfit) look.outfit = outfit;
+  if (outfit) look.outfit = outfit === "none" ? null : outfit;
   const skin = params.get("skin");
   if (skin) look.skin = skin;
-  if (params.has("hood")) look.hood = params.get("hood") === "1";
+  if (params.has("headwear")) look.headwear = params.get("headwear") === "1";
   look.hair = params.get("hair") || null;
   const color = params.get("color");
   if (color) look.hairColor = color;
-  const faction = params.get("faction");
-  if (faction && /^[0-9a-f]{6}$/i.test(faction)) look.faction = `#${faction.toLowerCase()}`;
+  look.cloth = params.get("cloth") || null;
   for (const feature of Object.keys(look.face)) {
     const option = params.get(feature);
     if (option) look.face[feature] = option;
@@ -564,10 +564,11 @@ function lookFromUrl(appearance: HumanoidAppearance, params: URLSearchParams): H
   return look;
 }
 
-function fillLookControls(appearance: HumanoidAppearance): void {
+function fillLookControls(appearance: HumanoidAppearance, wardrobe?: Wardrobe): void {
   const options = (select: HTMLSelectElement, items: { value: string; label: string }[]) =>
     select.replaceChildren(...items.map((item) => { const option = document.createElement("option"); option.value = item.value; option.textContent = item.label; return option; }));
-  options(dom.outfitSelect, appearance.outfits.map((outfit) => ({ value: outfit.id, label: outfit.label })));
+  options(dom.outfitSelect, [...(wardrobe?.outfits ?? []).map((outfit) => ({ value: outfit.id, label: outfit.id })), { value: "", label: "No clothes" }]);
+  options(dom.cloth, [{ value: "", label: "As the outfit" }, ...(wardrobe?.library.palette ?? []).map((colour) => ({ value: colour.id, label: colour.label }))]);
   options(dom.skin, appearance.skins.map((skin) => ({ value: skin.id, label: skin.label })));
   options(dom.hair, [{ value: "", label: "None" }, ...appearance.hair.map((hair) => ({ value: hair.id, label: hair.id.replace(/^hair\./, "") }))]);
   options(dom.hairColor, hairColors(appearance).map((color) => ({ value: color.id, label: color.label })));
@@ -622,7 +623,7 @@ async function start(): Promise<void> {
     const manifestBytes = await fetchBytes(data.bundle.manifest, signal);
     const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
     const entry = manifest.assets.find((asset: { key: string; variant: string }) => asset.key === data.bundle.key && asset.variant === data.bundle.variant);
-    if (!entry) throw new Error("processed Ranger entry is missing from the bundle manifest");
+    if (!entry) throw new Error("the processed body entry is missing from the bundle manifest");
     type ManifestEntry = { key: string; variant: string; path: string; resources: { path: string }[]; attachments: { name: string; path: string }[] };
     const declared = new Set<string>((manifest.assets as ManifestEntry[]).flatMap((asset) =>
       [asset.path, ...asset.resources.map((resource) => resource.path), ...asset.attachments.map((item) => item.path)]));
@@ -633,7 +634,7 @@ async function start(): Promise<void> {
     };
     const attachment = async (name: string) => {
       const declaredAttachment = entry.attachments.find((item: { name: string }) => item.name === name);
-      if (!declaredAttachment) throw new Error(`processed Ranger entry has no ${name} attachment`);
+      if (!declaredAttachment) throw new Error(`the processed body entry has no ${name} attachment`);
       return JSON.parse(new TextDecoder().decode(await readResource(declaredAttachment.path)));
     };
     // The bundle ships KTX2 textures (#517); the processed panel's renderer is made now so the transcoder can pick a
@@ -650,6 +651,9 @@ async function start(): Promise<void> {
     // #517: the male figure wears the hair kit's hairstyles; its entries load from hairkit/ when the page has the kit.
     const kitManifest = data.hairKit ? JSON.parse(new TextDecoder().decode(await fetchBytes(data.hairKit.manifest, signal))) : undefined;
     const kitAssets = (kitManifest?.assets ?? []) as ManifestEntry[];
+    // #1285: the garment library dresses the body; its entries load from clothing/ when the page has the kit.
+    const clothingManifest = data.clothing ? JSON.parse(new TextDecoder().decode(await fetchBytes(data.clothing.manifest, signal))) : undefined;
+    const clothingAssets = (clothingManifest?.assets ?? []) as ManifestEntry[];
     const entries = new Map<string, Promise<GLTF>>();
     const loadEntry = (key: string, variant: string): Promise<GLTF> => {
       const id = `${key}/${variant}`;
@@ -657,17 +661,23 @@ async function start(): Promise<void> {
       if (!pending) {
         const found = (manifest.assets as ManifestEntry[]).find((asset) => asset.key === key && asset.variant === variant);
         const kit = kitAssets.find((asset) => asset.key === key && asset.variant === variant);
+        const garment = clothingAssets.find((asset) => asset.key === key && asset.variant === variant);
         pending = found
           ? new GLTFLoader(manager).setKTX2Loader(ktx2).loadAsync(new URL(`bundle/${found.path}`, location.href).href)
           : kit
             ? new GLTFLoader().setKTX2Loader(ktx2).loadAsync(new URL(`hairkit/${kit.path}`, location.href).href)
-            : Promise.reject(new Error(`the bundle has no ${id} entry`));
+            : garment
+              ? new GLTFLoader().setKTX2Loader(ktx2).loadAsync(new URL(`clothing/${garment.path}`, location.href).href)
+              : Promise.reject(new Error(`the bundle has no ${id} entry`));
         pending.catch(() => entries.delete(id));
         entries.set(id, pending);
       }
       return pending;
     };
     const processedAsset = characterAsset(await loadEntry(entry.key, entry.variant));
+    // The clips are entries of their own, one per family (#517); GLTFLoader binds their tracks by joint name.
+    const families = (manifest.assets as ManifestEntry[]).filter((asset) => asset.key === `${data.bundle.key}.clips`);
+    const animations = [...processedAsset.gltf.animations, ...(await Promise.all(families.map((family) => loadEntry(family.key, family.variant)))).flatMap((family) => family.animations)];
     const motion = (await attachment("humanoid-clips")) as { clips: MotionEntry[] };
     const sockets = (await attachment("humanoid-sockets")) as HumanoidSockets;
     const appearance = (await attachment("humanoid-appearance")) as HumanoidAppearance & { hairKit?: unknown };
@@ -678,6 +688,11 @@ async function start(): Promise<void> {
       appearance.hair = (kit.hair as { id: string; entry: string; socket: string; variants: string[]; tintMaterials: string[]; requires?: Record<string, boolean> }[])
         .map(({ id, entry, socket, variants, tintMaterials, requires }) => ({ id, entry, socket, tintMaterials, requires, textures: variants.map((variant) => ({ id: variant, variant })) }));
     }
+
+    const descriptorPath = clothingAssets.flatMap((asset) => asset.attachments ?? []).find((item) => item.name === "humanoid-clothing-descriptor")?.path;
+    const wardrobe: Wardrobe | undefined = data.clothing && descriptorPath
+      ? { library: JSON.parse(new TextDecoder().decode(await fetchBytes(`clothing/${descriptorPath}`, signal))) as GarmentLibrary, outfits: data.clothing.outfits as HumanoidOutfit[] }
+      : undefined;
 
     dom.status.textContent = "Loading the original source and clip libraries…";
     const bodyAsset = await loadSourceGltf(data.ranger.body, signal);
@@ -696,7 +711,7 @@ async function start(): Promise<void> {
     };
     const loaded: Loaded = {
       data, clips, sourceAssets, body: bodyAsset.createInstance(), outfit: outfitAsset.createInstance(), libraries,
-      processedAsset, processed, appearance, sockets, loadEntry, archer, socketAxes: [], skeletons: new Map(),
+      processedAsset, animations, processed, appearance, wardrobe, sockets, loadEntry, archer, socketAxes: [], skeletons: new Map(),
     };
     state.loaded = loaded;
     dom.clip.replaceChildren(...clips.map((clip) => {
@@ -712,11 +727,11 @@ async function start(): Promise<void> {
       [id, { renderer: id === "processed" ? processedRenderer : new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true }), ...viewerScene() }])) as NonNullable<typeof state.renderers>;
     selectView(isView(view) ? view : "front");
     selectClip(requested >= 0 ? requested : 0);
-    fillLookControls(appearance);
+    fillLookControls(appearance, wardrobe);
     dom.status.textContent = "Composing the processed character…";
-    if (!(await applyLook(lookFromUrl(appearance, params)))) {
+    if (!(await applyLook(lookFromUrl(appearance, params, wardrobe)))) {
       const reason = dom.composeError.textContent;
-      if (!(await applyLook(defaultSelection(appearance)))) throw new Error(dom.composeError.textContent ?? "the default character could not be composed");
+      if (!(await applyLook(defaultSelection(appearance, wardrobe)))) throw new Error(dom.composeError.textContent ?? "the default character could not be composed");
       dom.composeError.textContent = `The look in the URL was not applied: ${reason}`;
       dom.composeError.hidden = false;
     }

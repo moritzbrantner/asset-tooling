@@ -51,8 +51,8 @@ describe("prepare-release", () => {
     }
   });
 
-  test("the committed consumer list reads the Ranger unpinned everywhere", async () => {
-    const found = findConsumers(await loadConsumers(), "humanoid-ranger-male");
+  test("the committed consumer list reads the generic male body unpinned everywhere", async () => {
+    const found = findConsumers(await loadConsumers(), "humanoid-body-male");
     expect(found.pinned).toEqual([]);
     expect(found.unpinned.map((c) => c.repo)).toEqual(expect.arrayContaining(["moenarch-games/mmorpg", "moenarch-games/arpg"]));
   });
