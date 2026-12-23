@@ -14,6 +14,7 @@ import { worldInputs, worldSources } from "../../../src/world-sources.ts";
 import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
 import { measureTree, readTree, skeleton, type Skeleton, type TreeMesh } from "./tree-skeleton.ts";
 import { oracleBark, readBark, stretched, type Bark, type OracleBark } from "./tree-bark.ts";
+import { measureLeaves, readLeaves, type Leaf } from "./tree-leaves.ts";
 
 const skip = !process.env.ASSET_TOOLING_BLENDER && "ASSET_TOOLING_BLENDER is not set";
 const oracleMissing = skip || await worldInputs("MTree", {}, (await worldSources()).runtime).then(() => false as const, (error: Error) => error.message);
@@ -347,9 +348,142 @@ test("a texture is as long on the bark as it is wide, more nearly than on Modula
   assert.ok(right.wraps.edges > 100 && open.wraps.edges === 0 && open.seams.loose > 20 && open.seams.metres > right.seams.metres + right.wraps.metres * 0.9, `${open.seams.loose} seams that are no rings, ${open.seams.metres} m of seam, ${right.seams.metres} m before and ${right.wraps.metres} m where U starts again`);
 }));
 
+// --- Leaves -------------------------------------------------------------------------------------------------------
+
+/** The MTree source puts this many leaves on each ring of a thin limb when nothing is set, and Tree as many on each point. */
+const LEAVES = 4;
+/** The height the slices of leaf area reach to: the trunk's, and a quarter more for what grows above its tip. */
+const top = (size: Size) => size.Height * 1.25;
+const leavesOf = async (group: string, values: Values, output: "Mesh" | "Leaves", nudge = 0) => readLeaves((await run(group, values))[output]!.glb.path, undefined, nudge);
+/** Metres: about one step of a coordinate as a GLB stores it, 2^-20 m from 8 m up. */
+const STORED = 1e-6;
+/** Tree's leaves over a size's seeds, as measures. With nothing set they come from the runs the wood was compared on. */
+async function leafy(size: Size, values: Values = {}) {
+  const made: Measured[] = [];
+  for (const Seed of size.seeds) made.push(measureLeaves(await leavesOf("Tree", { ...same(size), ...values, Seed }, "Leaves"), top(size)));
+  return made;
+}
+/**
+ * The oracle's leaves, measured, and measured again in slices a twentieth taller with every coordinate moved by what a
+ * GLB rounds it to: what the measuring alone changes. Every leaf of the oracle is the same, so that is the limit for
+ * a leaf's size.
+ */
+const leafReferences = SIZES.map((size) => once(async () => {
+  const trees: Leaf[][] = [], again: Leaf[][] = [];
+  for (const Seed of size.seeds) for (const [into, nudge] of [[trees, 0], [again, STORED]] as const) into.push(await leavesOf("MTree", { Height: size.Height, Spread: size.Spread, Density: size.Density, Leaves: LEAVES, Seed }, "Mesh", nudge));
+  return [trees.map((leaves) => measureLeaves(leaves, top(size))), again.map((leaves) => measureLeaves(leaves, top(size) * 1.05))] as const;
+}));
+const leavesCompared = async (index: number, mine: Measured[]) => against(mine, ...await leafReferences[index]!(), SIZES[index]!.name);
+
+/**
+ * Over the limit, with how far off the oracle they were, rounded up to three digits. All three are the 8 m tree's count:
+ * a limb has as many leaves as the oracle's, and the tree has less thin limb, on its forks (#1259).
+ */
+const LEAF_GAPS = ([
+  ["8 m leaves off", 319],
+  ["8 m leaf area in all off", 9.93],
+  ["8 m leaf area by height off", 0.993],
+] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1338" }));
+
+test("Tree's leaves are within the MTree source's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+  const metrics: ParityMetric[] = [];
+  for (const [index, size] of SIZES.entries()) metrics.push(...await leavesCompared(index, await leafy(size)));
+  report("Tree's leaves", metrics);
+  assert.deepEqual(parityProblems(metrics, LEAF_GAPS), []);
+}));
+
+test("no leaves, leaves that all face up and twice as many miss the limits", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+  const size = { ...SIZES[0]!, seeds: SIZES[0]!.seeds.slice(0, 4) };
+  const controls: [string, Values, string[]][] = [
+    ["no leaves", { "Leaves per Point": 0 }, ["leaves", "leaf area in all", "leaf area by height", "leaf tilt"]],
+    ["leaves that all face up", { "Leaf Tilt": 0 }, ["leaf tilt", "leaves facing"]],
+    ["twice as many", { "Leaves per Point": LEAVES * 2 }, ["leaves", "leaf area in all", "leaf area by height"]],
+  ];
+  for (const [name, values, missed] of controls) {
+    const metrics = await leavesCompared(0, await leafy(size, values));
+    report(name, metrics);
+    const off = (measure: string) => metrics.find((metric) => metric.name === `${size.name} ${measure} off`)!;
+    for (const measure of missed) assert.ok(off(measure).value > 2 * off(measure).limit, `${name} misses ${measure}: ${off(measure).value} against ${off(measure).limit}`);
+  }
+}));
+
+test("a leaf is a flat card with UVs that starts on its point, and its settings do what they name", { skip, timeout: TIMEOUT }, warm(async () => {
+  const base = { Seed: 11, Forks: 0, Breaks: 0 };
+  const made = async (values: Values = {}) => {
+    const { Foliage, Leaves } = await run("Tree", { ...base, ...values }), cloud = parseGeometrySidecar(JSON.parse(await readFile(Foliage!.sidecar.path, "utf8"))).pointCloud!;
+    return { cloud, leaves: await readLeaves(Leaves!.glb.path), sidecar: parseGeometrySidecar(JSON.parse(await readFile(Leaves!.sidecar.path, "utf8"))).mesh! };
+  };
+  const tilt = ({ normal }: Leaf) => (Math.acos(Math.min(1, normal[1])) * 180) / Math.PI, close = (a: number, b: number, within: number) => Math.abs(a - b) <= within;
+  /** A card's corners by their UV: where its stalk and its tip are, and the way it points, seen from above. */
+  const card = (leaf: Leaf, points: [number, number, number][]) => {
+    const at = (u: number, v: number) => points[leaf.uvs!.findIndex(([x, y]) => close(x, u, 1e-5) && close(y, v, 1e-5))]!, between = (a: number[], b: number[]) => a.map((value, i) => (value + b[i]!) / 2);
+    const [stalk, tip] = [between(at(0, 0), at(1, 0)), between(at(0, 1), at(1, 1))], way = [tip[0]! - stalk[0]!, tip[2]! - stalk[2]!];
+    return { stalk, long: Math.hypot(...tip.map((value, i) => value - stalk[i]!)), wide: Math.hypot(...at(1, 0).map((value, i) => value - at(0, 0)[i]!)), heading: Math.atan2(way[1]!, way[0]!) };
+  };
+  const turned = (a: number, b: number) => Math.abs(((((a - b) * 180) / Math.PI + 540) % 360) - 180);
+  const plain = await made(), points = plain.cloud.count;
+  assert.ok(points > 200, `${points} points for leaves`);
+  // Four cards on every point, of the one slot Leaf, each two triangles with the corners of the texture at its own.
+  assert.deepEqual([plain.sidecar.materials, plain.sidecar.uvMaps, plain.leaves.length], [["Leaf"], ["UVMap"], LEAVES * points]);
+  for (const leaf of plain.leaves) {
+    assert.ok(leaf.triangles === 2 && leaf.bent < 1e-5 && leaf.uvs?.length === 4, `a card: ${leaf.triangles} triangles, ${leaf.bent} from flat`);
+    assert.deepEqual(leaf.uvs!.map(([u, v]) => `${Math.round(u)}${Math.round(v)}`).sort(), ["00", "01", "10", "11"]);
+    // As long as the MTree source's leaf, 31.4 cm, and as wide as gives it that leaf's area, 311 cm².
+    assert.ok(close(leaf.area, 0.031119, 2e-6) && close(leaf.length, 0.314289, 1e-5), `a leaf of ${leaf.area} m², ${leaf.length} m long`);
+  }
+  // A leaf's tip is raised or lowered by up to 69 degrees, evenly, and its face never looks down.
+  const tilts = plain.leaves.map(tilt);
+  assert.ok(Math.max(...tilts) <= 69.01 && close(mean(tilts), 34.5, 3) && tilts.filter((degrees) => degrees > 60).length > plain.leaves.length * 0.08, `tilts of ${mean(tilts)} on average, ${Math.max(...tilts)} at most`);
+  // They point any way round: a quarter of them into each quarter, within a third of that.
+  const quarters = [0, 0, 0, 0];
+  for (const leaf of plain.leaves) quarters[Math.floor(((Math.atan2(leaf.normal[2], leaf.normal[0]) + Math.PI) / (2 * Math.PI)) * 4) % 4]! += 1;
+  for (const count of quarters) assert.ok(close(count / plain.leaves.length, 0.25, 0.08), `leaves by quarter: ${quarters}`);
+
+  // Foliage Radius: the points are on the last level's limbs and where another limb is thinner than that. At 0 that
+  // is the twigs alone, at a metre every limb all along, the trunk too. Foliage Density: twice the points per metre.
+  const counts: number[] = [];
+  for (const radius of [0, 0.006, 1]) counts.push((await made({ "Foliage Radius": radius, "Leaves per Point": 1 })).cloud.count);
+  assert.ok(counts[0]! > 100 && counts[0]! < counts[1]! && counts[1]! < points && points < counts[2]! * 0.8, `points for leaves by Foliage Radius 0, 6 mm, 12 mm and 1 m: ${counts[0]}, ${counts[1]}, ${points}, ${counts[2]}`);
+  const thick = plain.cloud.attributes.find(({ name }) => name === "radius")!.data as number[], twigs = (await made({ "Foliage Radius": 0, "Leaves per Point": 1 })).cloud.attributes.find(({ name }) => name === "radius")!.data as number[];
+  assert.ok(thick.filter((radius) => radius >= 0.012).length <= twigs.filter((radius) => radius >= 0.012).length, "no point on a limb thicker than 12 mm but on the last level");
+  const dense = (await made({ "Foliage Density": 10, "Leaves per Point": 1 })).cloud.count;
+  assert.ok(close(dense / points, 2, 0.3), `${dense} points at twice the density, ${points} before`);
+
+  // Leaves per Point, Leaf Size, Leaf Width and Leaf Tilt.
+  assert.equal((await made({ "Leaves per Point": 0 })).leaves.length, 0);
+  const other = await made({ "Leaves per Point": 1, "Leaf Size": 0.5, "Leaf Width": 0.6, "Leaf Tilt": 30 }), sizes = other.leaves.map((leaf) => card(leaf, leaf.points));
+  assert.equal(other.leaves.length, points);
+  for (const [index, { long, wide }] of sizes.entries()) assert.ok(close(long, 0.5, 1e-4) && close(wide, 0.3, 1e-4) && close(other.leaves[index]!.area, 0.15, 1e-4), `a leaf ${long} m long and ${wide} m wide`);
+  assert.ok(Math.max(...other.leaves.map(tilt)) <= 30.01 && close(mean(other.leaves.map(tilt)), 15, 2.5), `tilted by ${mean(other.leaves.map(tilt))} on average`);
+
+  // Leaf Tilt 0 lays every leaf flat. Leaf Turn 0 points the first leaf of a point the way the point's surface_normal
+  // looks, seen from above, and each further one the golden angle on. A leaf starts on its point.
+  const flat = await made({ "Leaves per Point": 2, "Leaf Tilt": 0, "Leaf Turn": 0 }), normals = flat.cloud.attributes.find(({ name }) => name === "surface_normal")!.data as number[];
+  assert.ok(Math.max(...flat.leaves.map(tilt)) < 0.05, `flat leaves are tilted by up to ${Math.max(...flat.leaves.map(tilt))} degrees`);
+  const key = (point: number[]) => point.map((value) => Math.round(value * 1e4)).join(), byPoint = new Map<string, number[]>();
+  for (const leaf of flat.leaves) { const { stalk, heading } = card(leaf, leaf.points); byPoint.set(key(stalk), [...(byPoint.get(key(stalk)) ?? []), heading]); }
+  let paired = 0;
+  for (let i = 0; i < flat.cloud.count; i += 1) {
+    const headings = byPoint.get(key(flat.cloud.positions.slice(3 * i, 3 * i + 3)));
+    assert.equal(headings?.length, 2, `two leaves start on point ${i}`);
+    // The attribute keeps Blender's axes, (x, y, z) for glTF's (x, z, -y). A point that looks straight up or down points no way.
+    const [x, y] = [normals[3 * i]!, normals[3 * i + 1]!];
+    if (Math.hypot(x, y) < 0.05) continue;
+    const away = Math.atan2(-y, x), [near, far] = headings!.map((heading) => turned(heading, away)).sort((a, b) => a - b) as [number, number];
+    assert.ok(near < 0.2 && close(far, 137.5, 0.2), `point ${i}: its leaves are turned ${near} and ${far} degrees from where it looks`);
+    paired += 1;
+  }
+  assert.ok(paired > flat.cloud.count * 0.9, `${paired} of ${flat.cloud.count} points look some way`);
+  // With Leaf Turn as it is when nothing is set, 180, the first leaves point any way from there: a quarter turn off on average.
+  const free = await made({ "Leaves per Point": 1, "Leaf Tilt": 0 }), freeNormals = free.cloud.attributes.find(({ name }) => name === "surface_normal")!.data as number[], offs: number[] = [];
+  const where = new Map(free.leaves.map((leaf) => { const { stalk, heading } = card(leaf, leaf.points); return [key(stalk), heading] as const; }));
+  for (let i = 0; i < free.cloud.count; i += 1) { const heading = where.get(key(free.cloud.positions.slice(3 * i, 3 * i + 3))); if (heading !== undefined && Math.hypot(freeNormals[3 * i]!, freeNormals[3 * i + 1]!) > 0.05) offs.push(turned(heading, Math.atan2(-freeNormals[3 * i + 1]!, freeNormals[3 * i]!))); }
+  assert.ok(offs.length > free.cloud.count * 0.9 && close(mean(offs), 90, 15) && Math.max(...offs) > 160, `turned ${mean(offs)} degrees on average`);
+}));
+
 test("the same seed gives the same bytes, another seed another tree", { skip, timeout: TIMEOUT }, warm(async () => {
   const first = await run("Tree", { Seed: 7 }), again = await run("Tree", { Seed: 7 }, true), other = await run("Tree", { Seed: 8 });
-  for (const output of ["Mesh", "Foliage"]) for (const file of ["glb", "sidecar"] as const) assert.equal(again[output]![file].sha256, first[output]![file].sha256, `${output} ${file}`);
+  for (const output of ["Mesh", "Foliage", "Leaves"]) for (const file of ["glb", "sidecar"] as const) assert.equal(again[output]![file].sha256, first[output]![file].sha256, `${output} ${file}`);
   const [a, b] = [await readTree(first.Mesh!.glb.path), await readTree(other.Mesh!.glb.path)].map((tree) => measureTree(tree, skeleton(tree, STEP, LEAST)));
   assert.ok(apart(a!["rise 1"]!, b!["rise 1"]!) > 0.5 && apart(a!.crown!, b!.crown!) > 0.005, "other limbs");
 }));
@@ -376,12 +510,13 @@ test("every setting does what it names", { skip, timeout: TIMEOUT }, warm(async 
 
 test("the points for leaves survive the interchange and take instances", { skip, timeout: TIMEOUT }, warm(async () => {
   const listed = (await listGeometryNodeGroups({ cacheDirectory: path.join(await work(), "cache") })).groups.find(({ name }) => name === "Tree");
-  assert.deepEqual([listed?.family, listed?.supported, listed?.diagnostics, listed?.outputs.map(({ name, geometryKind }) => [name, geometryKind])], ["trees", true, [], [["Mesh", "mesh"], ["Foliage", "points"]]]);
+  assert.deepEqual([listed?.family, listed?.supported, listed?.diagnostics, listed?.outputs.map(({ name, geometryKind }) => [name, geometryKind])], ["trees", true, [], [["Mesh", "mesh"], ["Foliage", "points"], ["Leaves", "mesh"]]]);
   const { Mesh, Foliage } = await run("Tree", { Seed: 12 }), cloud = parseGeometrySidecar(JSON.parse(await readFile(Foliage!.sidecar.path, "utf8"))).pointCloud!;
   const attribute = (name: string) => cloud.attributes.find((made) => made.name === name)!.data as number[], [out, along, radius] = ["surface_normal", "direction", "radius"].map(attribute) as [number[], number[], number[]];
-  assert.ok(cloud.count > 300 && cloud.count === Foliage!.summary.pointCloud!.count, `${cloud.count} points`);
-  // The twigs are read from plain tubes, limb by limb. Joined or not, they are in the same places within a millimetre.
-  const limbs = skeleton(await readTree((await run("Tree", { Seed: 12, Joints: 0 })).Mesh!.glb.path), STEP, LEAST).limbs.filter(({ level }) => level > 1);
+  assert.ok(cloud.count > 200 && cloud.count === Foliage!.summary.pointCloud!.count, `${cloud.count} points`);
+  // The limbs are read from plain tubes, limb by limb. Joined or not, they are in the same places within a millimetre.
+  // The points are on the twigs and on the thin ends of the branches.
+  const limbs = skeleton(await readTree((await run("Tree", { Seed: 12, Joints: 0 })).Mesh!.glb.path), STEP, LEAST).limbs.filter(({ level }) => level > 0);
   for (let i = 0; i < cloud.count; i += 1) {
     const [n, d] = [out, along].map((v) => v.slice(3 * i, 3 * i + 3)) as [number[], number[]];
     assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-4 && Math.abs(Math.hypot(...d) - 1) < 1e-4 && radius[i]! > 0);
