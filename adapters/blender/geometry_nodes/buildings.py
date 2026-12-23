@@ -6,7 +6,7 @@ wall. One mapping then folds the four sides round the footprint, with the jetty 
 
 The arrangement (stone ground floor, jettied timber frame above, flared roof) and the proportions follow GenerateHouse
 of French Houses by Shahriar Shahrabi (MIT, licenses/ircss-french-houses.txt). Its meshes and nodes are not used.
-test/blender/recipes/town-house.test.ts measures the group against it.
+test/blender/oracles/town-house.test.ts measures the group against it.
 """
 import math
 

@@ -22,16 +22,25 @@ const BLENDER_RUNTIME = ["adapters/blender/release.json", "adapters/blender/scri
 // A suite path ends in "/": `bun test` treats a bare path as a substring filter, so `test/blender/village` would also
 // run test/blender/village-garden without hydrating its LFS payloads (#1118).
 const BLENDER_DIR = "test/blender";
-/** `ktx`: the suite's builds encode KTX2 textures, so its job installs KTX-Software. */
-export type BlenderSuite = { suite: string; lfs: string; timeout?: number; ktx?: boolean };
+/**
+ * What a suite's tests run of the outside tools scripts/fetch-world-sources.ts pins (docs/oracle-parity.md): Modular
+ * Tree's wheel alone, every pinned file, or those and the Infinigen environment (2.3 GB). Without them the tests skip.
+ */
+export const WORLD_SOURCES = ["mtree", "all", "infinigen"] as const;
+export type WorldSources = (typeof WORLD_SOURCES)[number];
+/**
+ * `ktx`: the suite's builds encode KTX2 textures, so its job installs KTX-Software. `worldSources`: its job fetches
+ * these outside tools.
+ */
+export type BlenderSuite = { suite: string; lfs: string; timeout?: number; ktx?: boolean; worldSources?: WorldSources };
 
 /** Each suite's own data file: `test/blender/<suite>/suite.json`, so adding a suite edits no shared file (#574). */
 const SUITE_FILE = "suite.json";
-const SUITE_KEYS = new Set(["note", "lfs", "timeout", "ktx"]);
+const SUITE_KEYS = new Set(["note", "lfs", "timeout", "ktx", "worldSources"]);
 
 /**
  * The Blender test suites, one CI job each: every directory under test/blender, with the canonical payloads its
- * suite.json hydrates (`lfs`), its job timeout in minutes and whether it needs KTX-Software.
+ * suite.json hydrates (`lfs`), its job timeout in minutes, whether it needs KTX-Software and which outside tools.
  */
 export function blenderSuites(root = ROOT): BlenderSuite[] {
   return readdirSync(path.join(root, BLENDER_DIR), { withFileTypes: true })
@@ -40,11 +49,17 @@ export function blenderSuites(root = ROOT): BlenderSuite[] {
     .sort()
     .map((suite) => {
       const file = `${BLENDER_DIR}/${suite}/${SUITE_FILE}`;
-      const data = JSON.parse(readFileSync(path.join(root, file), "utf8")) as { lfs?: unknown; timeout?: number; ktx?: boolean };
+      const data = JSON.parse(readFileSync(path.join(root, file), "utf8")) as { lfs?: unknown; timeout?: number; ktx?: boolean; worldSources?: WorldSources };
       const unknown = Object.keys(data).filter((key) => !SUITE_KEYS.has(key));
       if (unknown.length) throw new Error(`${file}: unknown keys ${unknown.join(", ")}`);
       if (!Array.isArray(data.lfs) || !data.lfs.every((glob) => typeof glob === "string" && glob)) throw new Error(`${file}: lfs must list path globs`);
-      return { suite, lfs: data.lfs.join(","), ...(data.timeout === undefined ? {} : { timeout: data.timeout }), ...(data.ktx === undefined ? {} : { ktx: data.ktx }) };
+      if (data.worldSources !== undefined && !WORLD_SOURCES.includes(data.worldSources)) throw new Error(`${file}: worldSources must be one of ${WORLD_SOURCES.join(", ")}`);
+      return {
+        suite, lfs: data.lfs.join(","),
+        ...(data.timeout === undefined ? {} : { timeout: data.timeout }),
+        ...(data.ktx === undefined ? {} : { ktx: data.ktx }),
+        ...(data.worldSources === undefined ? {} : { worldSources: data.worldSources }),
+      };
     });
 }
 
@@ -57,7 +72,11 @@ const PAGES_ONLY = /^(src\/browser\/|test\/browser\/|src\/(animation-viewer-elig
 const PAGES = /^(catalog\/|src\/|licenses\/|THIRD_PARTY_NOTICES\.md$|scripts\/|review\/|adapters\/blender\/|examples\/reconcile-file\.ts$|package\.json$|\.github\/workflows\/(pages|validate)\.yml$)/;
 const DOCUMENTATION = /^docs\/|(^|\/)[^/]+\.md$/;
 
-export type BlenderJob = { suite: string; lfs: string; timeout: number; ktx: boolean; tests: string };
+/** `worldSources` is empty for a suite that needs none, so the workflow's step condition reads it as false. */
+export type BlenderJob = { suite: string; lfs: string; timeout: number; ktx: boolean; worldSources: WorldSources | ""; tests: string };
+
+const job = ({ suite, lfs, timeout, ktx, worldSources }: BlenderSuite, tests: string): BlenderJob =>
+  ({ suite, lfs, timeout: timeout ?? 15, ktx: !!ktx, worldSources: worldSources ?? "", tests });
 
 export type CiPlan = {
   os: string[];
@@ -111,7 +130,7 @@ function withReleaseScripts(changed: string[], root: string): string[] {
 function everything(root: string): CiPlan {
   return {
     os: ALL_OS,
-    blender: blenderSuites(root).map(({ suite, lfs, timeout, ktx }) => ({ suite, lfs, timeout: timeout ?? 15, ktx: !!ktx, tests: `${BLENDER_DIR}/${suite}/` })),
+    blender: blenderSuites(root).map((suite) => job(suite, `${BLENDER_DIR}/${suite.suite}/`)),
     "selected-bundle-consumer": true,
     // Every release would be every Blender build; the publish job checks what a merge changes.
     releases: [],
@@ -145,7 +164,7 @@ export function ciPlan(changed: string[] | "all", root = ROOT): CiPlan {
     const selected = whole ? tests : tests.filter((test) => matches(closures.get(test)!, code));
     if (selected.length === 0) return [];
     const all = selected.length === tests.length;
-    return [{ suite: suite.suite, lfs: suite.lfs, timeout: suite.timeout ?? 15, ktx: !!suite.ktx, tests: all ? `${BLENDER_DIR}/${suite.suite}/` : selected.join(" ") }];
+    return [job(suite, all ? `${BLENDER_DIR}/${suite.suite}/` : selected.join(" "))];
   });
 
   const hydrated = files("test/hydrated", ".ts", root);

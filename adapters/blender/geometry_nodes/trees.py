@@ -5,7 +5,7 @@ direction starts at an angle to its parent, wanders a little at every ring and i
 those directions, so each limb bends along itself. Branches sit at even distances, each turned by the golden angle from
 the one before, and may fork. A limb is joined to its parent as one surface (see SMOOTH_PASSES below), or it is a closed
 tube that starts on its parent's axis, inside the parent.
-The proportions are those measured on Modular Tree's output in test/blender/recipes/tree.test.ts.
+The proportions are those measured on Modular Tree's output in test/blender/oracles/tree.test.ts.
 """
 import math
 

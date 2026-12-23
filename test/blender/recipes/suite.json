@@ -1,6 +1,6 @@
 {
-  "note": "The geometry node groups, mesh operations and recipes that belong to no kit, with the comparisons against their oracles (docs/oracle-parity.md). On 2026-12-23 the whole suite took 27 minutes on main, and 49 once the Tree's joints had their tests.",
-  "timeout": 70,
+  "note": "The geometry node groups, mesh operations and recipes that belong to no kit. The comparisons against outside tools are in test/blender/oracles (#1310). On the hosted runner on 2026-12-23 the files that stayed here took 22 minutes of #1289's 63-minute run.",
+  "timeout": 35,
   "lfs": [
     "assets/canonical/quaternius.universal-base-characters-standard.*/**",
     "assets/canonical/quaternius.modular-character-outfits-fantasy-standard.*/**",
