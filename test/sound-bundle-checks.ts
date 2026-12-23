@@ -114,7 +114,9 @@ export async function assertBundleBuild(recipe: SoundBundleRecipe) {
     }
 
     const soundManifest = JSON.parse((await readAssetBundleAsset(result.bundleDir, manifest, soundManifestKey(release), SOUND_BUNDLE_VARIANT)).toString("utf8"));
-    assert.deepEqual(Object.keys(soundManifest).sort(), ["clips", "cues"]);
+    const { attenuation } = recipe;
+    assert.deepEqual(Object.keys(soundManifest).sort(), [...(attenuation ? ["attenuation"] : []), "clips", "cues"]);
+    assert.deepEqual(soundManifest.attenuation, attenuation && { min_distance: attenuation.minDistance, max_distance: attenuation.maxDistance });
     const clipIds = new Set(soundManifest.clips.map((clip: any) => clip.id));
     const files = new Set(manifest.assets.map((entry) => entry.path));
     for (const clip of soundManifest.clips) assert.ok(files.has(clip.source.url), `${clip.id} URL is a bundle file`);

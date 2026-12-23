@@ -127,8 +127,6 @@ jobs:
           test -s dist/pages/previews/wheat.mature.glb
           test -s dist/pages/previews/material.ground.soil.fine.png
           test -s dist/pages/previews/feedback.farm.harvest-pop.strong.wav
-          test -s dist/pages/generate/index.html
-          test -s dist/pages/generate/app.js
           test -s dist/pages/compare/ranger/data.json
           test -s dist/pages/compare/ranger/app.js
           test -s dist/pages/review/warden-icons/index.html

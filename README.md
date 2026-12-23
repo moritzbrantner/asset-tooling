@@ -10,7 +10,7 @@ Browse the [asset gallery](https://moritzbrantner.github.io/asset-tooling/), [ki
 
 ## Review current assets
 
-Start with the [asset gallery](https://moritzbrantner.github.io/asset-tooling/). It links directly to the [Ranger animation comparison](https://moritzbrantner.github.io/asset-tooling/compare/ranger/), the [Warden icon review](https://moritzbrantner.github.io/asset-tooling/review/warden-icons/), and the [browser 3D studio](https://moritzbrantner.github.io/asset-tooling/generate/). Compare at the intended camera, animation frame and action-bar size before requesting a new generator or foundation capability.
+Start with the [asset gallery](https://moritzbrantner.github.io/asset-tooling/). It links directly to the [Ranger animation comparison](https://moritzbrantner.github.io/asset-tooling/compare/ranger/) and the [Warden icon review](https://moritzbrantner.github.io/asset-tooling/review/warden-icons/). Compare at the intended camera, animation frame and action-bar size before requesting a new generator or foundation capability.
 
 During experimentation, generated outputs are replaceable **current** work, not a series of required release versions. Each experimental bundle has one rolling release named after it (for example `humanoid-ranger-male`) whose assets are replaced in place (Decision 7.1.5). The public Ranger comparison shows that release at Pages build time and identifies it in the caption by its tar hash; a local build can supply any working Ranger tar. It does not automatically inspect uncommitted local candidates. Once a consumer accepts an artifact, that consumer deliberately updates its input. Source licenses and the checks needed to load compatible assets remain separate from disposable-output history. See [Decision 7.1.4](docs/decisions/atlas.md).
 
@@ -36,7 +36,7 @@ bun scripts/publish-release.ts plan --changed <(git diff --name-only "$base" HEA
 
 `--explain` adds `reasons` to each selected release. A path match names the changed path and the release source that matched it. For transitive sources, `from` identifies the referring file. For dependency changes, `chain` starts with a changed package and ends with the package used by the build or a shared publish step, with `from` identifying its use. A fallback names the rule that required a conservative rebuild. The command only reads the checkout and emits JSON. With `--explain` omitted, it prints the matrix used by CI.
 
-Some consumers pin a rolling release, either by their own copy of its `export.ref.json` or by its tar sha256. A pinned consumer fails as soon as the release assets are replaced. [`consumers.json`](consumers.json) lists the consumers of each release: the repo, the pinned files, and how each file pins the release. A `tar-sha256` pin replaces the first sha256 after its `after` anchor. An `export-ref` or `file` pin is a copy of that release file. An optional `format` command runs in the consumer checkout after the rewrite. An entry with `"pinned": false` reads the live release and needs no re-pin. Update the list when a consumer adds or drops a pin.
+Some consumers pin a rolling release, either by their own copy of its `export.ref.json` or by its tar sha256. A pinned consumer fails as soon as the release assets are replaced. [`consumers.json`](consumers.json) lists the consumers of each release: the repo, the pinned files, and how each file pins the release. A `tar-sha256` pin replaces the first sha256 after its `after` anchor, and a `manifest-sha256` pin does the same with the bundle manifest's sha256, which `export.ref.json` names. An `export-ref` or `file` pin is a copy of that release file. An optional `format` command runs in the consumer checkout after the rewrite. An entry with `"pinned": false` reads the live release and needs no re-pin. Update the list when a consumer adds or drops a pin.
 
 When the publish job refuses a release because of a pinned consumer, it keeps the exact build as a workflow artifact named after the release. Download it with `gh run download <run id> -n <release> -D <dir>` and prepare the re-pins:
 
@@ -69,6 +69,33 @@ The consumer pins one version in its `<release>.pin.json`, with these three keys
 
 It reads any other release file it needs (`lineage.json`, descriptors) from the same versioned release and checks it against the tar, so it commits no copies. Its Renovate config extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. Renovate then finds the newer `<release>-v<N>`, reads the new sha256 from its `<release>.tar.sha256`, rewrites the URL and hash, and merges the PR when the consumer's CI is green.
 
+### Releases no active consumer fetches
+
+`bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: a new kit starts without a consumer, and deleting a release stays an owner action. moenarch-games/arpg is paused, so its entries stay in the register but do not count as active (`PAUSED_CONSUMERS` in the script).
+
+As of 2026-12-23, 14 of 70 rolling releases have no active consumer:
+
+- `combat-effects` (paused: moenarch-games/arpg)
+- `farm-structures`
+- `feedback-kits`
+- `gravestones`
+- `greyhaven-marsh-plants`
+- `puzzle-tiles`
+- `raid-effects`
+- `resident-clothing`
+- `reward-effects`
+- `settlement-bridges`
+- `settlement-facades`
+- `spike-traps`
+- `village-garden`
+- `young-residents`
+
+Before removing anything, check the uses the register leaves out. These are not games, so a publish does not wait for them:
+
+- render-engine's showcases pin releases by tar sha256 in its `scripts/fetch-kits.sh`, including `combat-effects`.
+- The settings playground pins `greyhaven-nature` and the old `humanoid-ranger-male-v9` in its `scene-kit.lock.json`.
+- my-farm builds `farm-structures` and `feedback-kits` from a checkout of this repository instead of fetching the releases.
+
 ## Stability
 
 The reusable core has completed its first stabilization milestone. Published schema versions are immutable compatibility contracts, CLI exit semantics and the deliberately small root programmatic API are protected by deterministic tests, generation cache reuse is fail-closed and content-addressed, and the package shape is validated without publishing it.
@@ -89,14 +116,14 @@ The generation architecture supports the same provenance model across:
 - consumer-owned Blender scripts declare the exact version of the configured Blender (`external.blender.script`, see `docs/blender-script.md`);
 - groups from the reviewed Geometry Nodes library run as pinned, replayable producer steps: list the groups' interfaces with each geometry socket's kind (mesh, curve, points, instances, any), run one group on input values and geometry of the right kind, and receive each output as a GLB (meshes, instances) and a JSON sidecar (point clouds, curves with their evaluated polylines) with a receipt (`asset-tooling/operations/geometry-nodes`, `bun scripts/geometry-nodes.ts`, see `docs/geometry-nodes.md`);
 - one reusable finishing recipe that inspects an editable source (a catalog glTF or an authored `.blend`), applies only declared Blender repairs, records them with the source lineage and promotes the finished GLB only when every step passes (`asset-tooling/recipes/finishing`, see `docs/finishing-recipe.md`);
-- local model-backed generators such as Stable Diffusion, TRELLIS.2, Stable Fast 3D, and TripoSR;
+- local model-backed generators such as Stable Diffusion (images) and Kokoro (speech);
 - utility backends used to prove contracts.
 
-`builtin.procedural.svg-scatter` is the deterministic procedural reference backend. `model.stable-diffusion.diffusers` consumes a hash-pinned local Diffusers pipeline bundle. `model.trellis2` consumes a prepared RGBA image plus separately pinned TRELLIS.2 source, 4B model, legacy sparse decoder, and DINOv3 encoder bundles and emits a PBR GLB. `model.stable-fast-3d` remains the lighter textured image-to-3D path with separately pinned source/model/DINOv2 bundles, while `model.triposr` is the lower-resource geometry fallback. `mesh.image-to-3d.generate@1` is the provider-neutral operation over all three. `image.edit@1` is the provider-neutral masked image edit (object removal, clean plates) with a deterministic local fill provider. `world.generate@1` is the provider-neutral world-generation operation (image, multi-image or video conditioning to optional splat, visual mesh and collider mesh outputs).
+`builtin.procedural.svg-scatter` is the deterministic procedural reference backend. `model.stable-diffusion.diffusers` consumes a hash-pinned local Diffusers pipeline bundle. `image.edit@1` is the provider-neutral masked image edit (object removal, clean plates) with a deterministic local fill provider. `world.generate@1` is the provider-neutral world-generation operation (image, multi-image or video conditioning to optional splat, visual mesh and collider mesh outputs).
 
-Model generation is offline and fail-closed: model acquisition is separate from generation, and undeclared cache/network dependencies are not accepted as reproducibility evidence. A seed is an input, not proof of deterministic output. For local game-asset reconstruction, TRELLIS.2 is the high-fidelity PBR path when its Linux/CUDA runtime fits; Stable Fast 3D is the lighter textured path and TripoSR remains the lower-resource fallback.
+Model generation is offline and fail-closed: model acquisition is separate from generation, and undeclared cache/network dependencies are not accepted as reproducibility evidence. A seed is an input, not proof of deterministic output.
 
-For unattended local batches, choose either the Stable Fast 3D example or the TRELLIS.2 example, point it at the desired Markdown queue, run `bun run weekend:3d:doctor`, then start `bun run weekend:3d`. The same sequential runner checkpoints each expensive stage, pins only the selected reconstruction backend, and resumes verified work after interruption; see `docs/local-3d-weekend-batch.md`.
+There is no image-to-3D generation: models are authored in Blender, adapting a CC0 source first ([Decision 1.1.i1345](docs/decisions/atlas.md)).
 
 For acquisition, `scripts/acquire-huggingface-model.py` resolves a requested Hugging Face revision to an immutable commit, downloads that exact complete snapshot, records license and per-file evidence, and emits a deterministic hash-pinned ZIP plus an independently verifiable receipt. The manually dispatched `Hugging Face model acquisition evidence` workflow provides the same boundary in hosted CI without promoting model bytes automatically.
 
@@ -104,9 +131,9 @@ The [GitHub Pages asset gallery](https://moritzbrantner.github.io/asset-tooling/
 
 For a local preview build, use Bun, a configured Blender, such as the managed release from `bun scripts/install-blender.ts <directory>`, the latest stable FFmpeg/FFprobe via and `export PATH="$(bun scripts/install-ffmpeg.ts):$PATH"`. Set `ASSET_TOOLING_BLENDER`, then run `bun run pages:previews && bun run pages:build`. Ordinary `bun run check` does not require these optional native tools and can build the catalog-only fallback. Tests that spawn Blender run only with `BLENDER_TESTS=1` (as well as `ASSET_TOOLING_BLENDER`); iterate with `bun test <file>`. See [local tool setup](docs/local-tool-setup.md) for the idempotent FFmpeg installer and its approved-byte constraints.
 
-For zero-Python browser use, the same static 3D studio runs locally and on GitHub Pages. Run `bun run studio` from a checkout or open `/generate/` on the deployed Pages site. **Prepare model** is an explicit acquisition step: it downloads the immutable, hash-pinned Stable Fast 3D WebGPU artifacts, re-verifies cached bytes, and then enables local WebGPU generation. Source images and generated GLBs stay in the browser. TRELLIS.2 remains local CUDA-only and is intentionally not exposed by Pages. See `docs/browser-3d-studio.md`.
+`bun run pages:dev` builds the Pages site and serves it on `http://127.0.0.1:4173/`.
 
-See `docs/generation.md`, `docs/model-acquisition.md`, `docs/stable-diffusion.md`, `docs/trellis2.md`, `docs/stable-fast-3d.md`, `docs/triposr.md`, `docs/image-to-3d.md`, `docs/image-edit.md`, `docs/world-generation.md`, and `docs/cache.md`.
+See `docs/generation.md`, `docs/model-acquisition.md`, `docs/stable-diffusion.md`, `docs/kokoro.md`, `docs/image-edit.md`, `docs/world-generation.md`, and `docs/cache.md`.
 
 ## Processing
 
@@ -150,7 +177,7 @@ See `docs/catalog.md`.
 
 ## Unified asset operations
 
-Milestone A introduces a runtime-neutral operation contract so generation, processing, analysis, composition, and export capabilities can share one small typed workflow vocabulary without replacing their authoritative algorithms or existing receipt contracts.
+A runtime-neutral operation contract lets generation, processing, analysis, composition, and export capabilities share one small typed workflow vocabulary without replacing their authoritative algorithms or existing receipt contracts.
 
 The focused `asset-tooling/operations` package subpath provides runtime `AssetRef` values, versioned operation descriptors, a deterministic operation registry, typed input/result validation, and canonical build/cache identities. `asset-tooling/operations/store` provides verified content-addressed intermediate objects. The root package API remains deliberately small.
 

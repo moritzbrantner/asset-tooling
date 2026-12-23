@@ -1,6 +1,6 @@
 # Unified asset operations
 
-Milestone A introduces a runtime-neutral operation vocabulary for asset work without replacing the existing generation and processing contracts.
+Operations are a runtime-neutral vocabulary for asset work. They do not replace the existing generation and processing contracts.
 
 ## Ownership
 
@@ -145,7 +145,7 @@ const run = await runAssetOperation(
 - Corrupt entries and missing or tampered output objects reject (fail closed); they never yield a hit. The full read contract is in [`docs/cache.md`](cache.md#operation-result-entries).
 - The recorded result is returned unchanged, so an `approximate` executor such as `audio.model.generate@1` or `@2` keeps its recorded reproducibility label on reuse.
 
-A hit means "this result was accepted before for the same declared request and its bytes are still intact". It is not evidence that replay would reproduce the bytes. `mesh.image-to-3d.generate@1` still uses its own generation-cache entry.
+A hit means "this result was accepted before for the same declared request and its bytes are still intact". It is not evidence that replay would reproduce the bytes.
 
 ## Generation adapter proof
 

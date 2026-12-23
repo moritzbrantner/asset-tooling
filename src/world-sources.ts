@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { infinigenMesh, infinigenSources } from "./infinigen-mesh.js";
 import pins from "../adapters/blender/world-sources.json";
+import { pinnedWorldSource } from "./pinned-world-source.js";
 import type { GeometryNodeGroup, GeometryNodeSocket } from "./geometry-nodes.js";
 import { sha256Bytes } from "./hash.js";
 import { canonicalJson } from "./canonical.js";
@@ -93,11 +93,21 @@ function dependencies(name: string): Pin[] {
   );
 }
 
-export async function worldSources() {
+// Loaded only for a group that runs Infinigen: scripts/publish-release.ts counts on this module for that (#1275).
+const infinigen = () => import("./infinigen-mesh.js");
+
+/** Every world source's name, without reading its files. */
+export const worldSourceNames: readonly string[] = definitions.map(({ name }) => name);
+
+/**
+ * The world sources as groups, with the files they run. `requested` is the one group a run asks for: the Infinigen
+ * object generators and their pinned environment are then read only if it is one of them.
+ */
+export async function worldSources(requested?: string) {
   const script = await readFile(new URL("../adapters/blender/world_sources.py", import.meta.url));
   const seeded = await readFile(new URL("../adapters/blender/seeded.py", import.meta.url));
-  const runtime = await infinigenSources();
-  const groups = definitions.map(({ name, description, inputs }): GeometryNodeGroup => ({
+  const runtime = requested === undefined || usesInfinigen(requested) ? await (await infinigen()).infinigenSources() : undefined;
+  const groups = definitions.filter(({ name }) => runtime || !usesInfinigen(name)).map(({ name, description, inputs }): GeometryNodeGroup => ({
     name,
     description,
     inputs: [seed, ...inputs],
@@ -126,7 +136,7 @@ export async function worldSources() {
         seed,
         sha256Bytes(script),
         sha256Bytes(seeded),
-        ...(usesInfinigen(name) ? [sha256Bytes(runtime.script), sha256Bytes(runtime.requirements)] : []),
+        ...(runtime && usesInfinigen(name) ? [sha256Bytes(runtime.script), sha256Bytes(runtime.requirements)] : []),
         dependencies(name).map((key) => pins[key]),
       ]),
     ),
@@ -134,27 +144,15 @@ export async function worldSources() {
   return { groups, script, seeded, runtime };
 }
 
-export async function worldInputs(name: string, values: Record<string, unknown>, runtime: Awaited<ReturnType<typeof infinigenSources>>) {
+export async function worldInputs(name: string, values: Record<string, unknown>, runtime: Awaited<ReturnType<typeof worldSources>>["runtime"]) {
   const files: Record<string, Uint8Array> = {};
   if (usesInfinigen(name)) {
-    files["infinigen_mesh.py"] = runtime.script;
-    files["infinigen-requirements.txt"] = runtime.requirements;
-    files["mesh.npz"] = await infinigenMesh(runtime, name, values);
+    if (!runtime) throw new Error(`${name} needs the Infinigen sources`);
+    const { infinigenInputs } = await infinigen();
+    Object.assign(files, await infinigenInputs(runtime, name, values));
   }
   for (const key of dependencies(name)) {
     files[key] = await pinnedWorldSource(key);
   }
   return files;
-}
-
-export async function pinnedWorldSource(key: keyof typeof pins) {
-  const bytes = await readFile(
-    new URL("../.asset-tooling/world-sources/" + key, import.meta.url),
-  ).catch(() => undefined);
-  if (!bytes || sha256Bytes(bytes) !== pins[key].sha256) {
-    throw new Error(
-      `Missing or changed ${key}. Run bun scripts/fetch-world-sources.ts in asset-tooling`,
-    );
-  }
-  return bytes;
 }

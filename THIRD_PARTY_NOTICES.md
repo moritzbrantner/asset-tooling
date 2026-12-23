@@ -1,43 +1,5 @@
 # Third-party notices
 
-## Browser Stable Fast 3D source adaptation
-
-The browser-local Stable Fast 3D inference structure in `src/browser/sf3d-webgpu.ts`
-is adapted from `Pixel11211/sf3d-webgpu` at commit
-`751e6642761466dbf15ed1e4c53ef6ed4db12b40`.
-
-That source is MIT licensed. A copy of its license is included as
-`licenses/sf3d-webgpu-source-MIT.txt`.
-
-Asset-tooling changes include:
-
-- immutable model-revision pinning instead of a moving `main` model URL;
-- SHA-256 verification of fresh model downloads and browser-cache hits;
-- fail-closed WebGPU-only execution instead of an implicit WASM fallback;
-- reuse of asset-tooling's border-connected white-background matte;
-- integration into the asset-tooling GitHub Pages/local studio surface.
-
-## Stable Fast 3D browser model artifacts
-
-The browser runtime acquires the files declared by
-`src/browser/sf3d-model-manifest.ts` from
-`needle-tools/SF3D-webgpu` at immutable revision
-`56d2f58d27395b0be9c633671b439b4aac482549`.
-
-Those files are derivative Stable Fast 3D model materials and are governed by
-the Stability AI Community License. A copy is included as
-`licenses/STABILITY_AI_COMMUNITY_LICENSE.md`.
-
-Required attribution:
-
-> This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved
-
-The derivative ONNX artifacts were produced by needle-tools by exporting model
-components to ONNX, converting the backbone to FP16, and serializing the
-runtime grid and color-head data for browser-compatible inference.
-
-**Powered by Stability AI.**
-
 ## Zoo animal models
 
 The zebra and giraffe in the `zoo-animals` bundle are the existing low-poly models
@@ -52,11 +14,15 @@ and travels with the bundle.
 The optional local sources downloaded by `bun scripts/fetch-world-sources.ts` are listed with immutable URLs and SHA-256 hashes in [world-sources.json](adapters/blender/world-sources.json). These inputs are not bundled in the repository.
 
 - [French Houses](https://github.com/IRCSS/Blender-Geometry-Node-French-Houses) by Shahriar Shahrabi, [MIT](licenses/ircss-french-houses.txt). Preserve this notice when distributing the house assets. The native Town House group follows its arrangement and proportions and is measured against it in `test/blender/oracles/town-house.test.ts`. None of its meshes or nodes are in that group.
-- [Modular Tree 5.6.0](https://pypi.org/project/modular-tree/5.6.0/) by MaximeHerpin and Brandyn Britton. The native Python wheel includes its MIT licence. The Blender add-on is not used. It is also the oracle the native Tree group is measured against in `test/blender/oracles/tree.test.ts`. The group's joined limbs are a port of the method of its ManifoldMesher ([MIT](licenses/modular-tree-MIT.txt), Copyright (c) 2021 MaximeHerpin, `m_tree/source/meshers/manifold_mesher` at 5.6.0) to Geometry Nodes: the hole left in the parent, the limb's first ring made of the hole's rim, and the weighted passes of smoothing. No file of it is copied, and the rest of the group is written from measurements of its output.
+- [Modular Tree 5.6.0](https://pypi.org/project/modular-tree/5.6.0/) by MaximeHerpin and Brandyn Britton. The native Python wheel includes its MIT licence. The Blender add-on is not used. It is also the oracle the native Tree group is measured against in `test/blender/oracles/tree.test.ts`. The group's joined limbs are a port of the method of its ManifoldMesher ([MIT](licenses/modular-tree-MIT.txt), Copyright (c) 2021 MaximeHerpin, `m_tree/source/meshers/manifold_mesher` at 5.6.0) to Geometry Nodes: the hole left in the parent, the limb's first ring made of the hole's rim, the weighted passes of smoothing, and the layout of the bark's UVs (once round a limb, along it by length over girth, a patch of the parent's bark at a joint). No file of it is copied, and the rest of the group is written from measurements of its output.
 - [Infinigen2](https://github.com/princeton-vl/infinigen/tree/3a33ea7191a9cece395eb572ee6136643b3c2a80/src/infinigen2/objects), Princeton University, [BSD-3-Clause](https://github.com/princeton-vl/infinigen/blob/3a33ea7191a9cece395eb572ee6136643b3c2a80/LICENSE). The adapter reads the landscape and boulder preset parameters.
 - [A.N.T. Landscape](https://github.com/blender/blender-addons/tree/b42d68627734cb18af0e6f41537063984313a284/ant_landscape) by Jimmy Hazevoet and contributors, GPL-2.0-or-later. Runs inside Blender, with the original source headers. It is also the oracle the native Terrain group is measured against in `test/blender/oracles/terrain.test.ts`. None of its code is in that group.
 - The optional object runtime uses [Infinigen 1.27.0](https://pypi.org/project/infinigen/1.27.0/) and [ProcFunc 0.37.1](https://pypi.org/project/procfunc/0.37.1/) from Princeton University (BSD-3-Clause) with Blender's [bpy 4.2.0](https://pypi.org/project/bpy/4.2.0/). The packages and their licence files stay in the local Python environment.
 - The [Boulder group](adapters/blender/geometry_nodes/boulders.py) follows the published parameters of Infinigen2's `boulder_rock_rand` (Princeton University, BSD-3-Clause, linked above): the kind of noise, its spacing and the number of layers. It contains no Infinigen or A.N.T. Landscape code. Its test runs both as the reference.
+- The [Cliff group](adapters/blender/geometry_nodes/cliffs.py) is built on the parameters of Infinigen2's `landscape_cliff_rand` ([BSD-3-Clause](licenses/infinigen-BSD-3-Clause.txt), Copyright (c) 2023, Princeton University, `src/infinigen2/objects/ant_landscape.py` at the revision linked above): the kind of noise and its basis, the wave's place, the distortion and how far a seed varies it, the octaves, where the wave is cut, and flat facets. No file of it is copied. It contains no A.N.T. Landscape code: what that add-on's operator does with the parameters was measured on its output. `test/blender/oracles/cliff.test.ts` runs both as the reference.
+- The Mesa group in the same module is built on the parameters of Infinigen2's `landscape_mesa_rand` in the same way and under the same notice: the kind of noise and its basis, the size of the noise and the distortion with what a seed varies of them, the height offset, the edge falloff, the cut and the strata. It contains no A.N.T. Landscape code either. `test/blender/oracles/mesa.test.ts` runs both as the reference.
+- The [River group](adapters/blender/geometry_nodes/landforms.py) is built on the parameters of Infinigen2's `landscape_river_rand` in the same way and under the same notice: a marble of a triangle wave along X, the height, smooth strata and how many of them a seed draws. It contains no A.N.T. Landscape code either: what that add-on's operator does with the parameters was measured on its output. `test/blender/oracles/river.test.ts` runs both as the reference.
+- The [Plant group](adapters/blender/geometry_nodes/plants.py) is a port of Infinigen 1.27.0's basal plant ([BSD-3-Clause](licenses/infinigen-BSD-3-Clause.txt), Copyright (c) 2023, Princeton University): `plant_phyllo_basal_rand` in `infinigen2/objects/phyllo_plant.py` with the leaves of `leaf.py` and `leaf_broadleaf.py`, by Alejandro Newell, Yiming Zuo and Alexander Raistrick. The layout of the leaves, their outlines, stalks, the stem, the bending and the ranges a seed draws from are theirs, rewritten as a Geometry Nodes group on the library's seed function. The module carries the licence text. `test/blender/oracles/plant.test.ts` runs Infinigen's own generator as the reference.
 
 ## Village Blender library
 

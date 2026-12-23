@@ -1,6 +1,6 @@
 # Procedural-materials kit
 
-Thirteen opaque PBR materials from the seeded [procedural material generators](procedural-materials.md) ([#860](https://github.com/moritzbrantner/asset-tooling/issues/860)), in one rolling release, `procedural-materials` (`procedural-materials.tar`), for [render-engine#210](https://github.com/moritzbrantner/render-engine/issues/210)'s material showcase and benchmark ([#866](https://github.com/moritzbrantner/asset-tooling/issues/866)). No game places it, and it is not in `consumers.json`. Existing releases are unchanged.
+Thirteen opaque PBR materials from the seeded [procedural material generators](procedural-materials.md) ([#860](https://github.com/moritzbrantner/asset-tooling/issues/860)), in one rolling release, `procedural-materials` (`procedural-materials.tar`), for [render-engine#210](https://github.com/moritzbrantner/render-engine/issues/210)'s material showcase and benchmark ([#866](https://github.com/moritzbrantner/asset-tooling/issues/866)). Zoo wears the `1024` grass, sand and dirt on its habitat ground ([zoo#205](https://github.com/moenarch-games/zoo/issues/205)) and follows the release with Renovate (`consumers.json`). Existing releases are unchanged.
 
 ## Build
 

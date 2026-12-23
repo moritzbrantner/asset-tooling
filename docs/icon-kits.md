@@ -79,4 +79,20 @@ A rebuild gives the same bytes, except `lineage.json` when the manifest file its
 4. Add the set to [`review/production-studio/releases.json`](../review/production-studio/releases.json) as `unsupported`, since the studio reviews 3D models, and to `scope.excluded` in [`src/style-conformance-greyhaven.json`](../src/style-conformance-greyhaven.json).
 5. Describe the set in `docs/<set>.md`: its style, its id table and the review sheet.
 
+## Comparing styles
+
+Before a full set is drawn, a few icons in each candidate style go to the owner. Each candidate is an ordinary icon set under `review/<review>/<candidate>/`, and `review/<review>/review.json` names the candidates, the captions, the game's bar and slot colours and some reference images.
+
+```sh
+bun scripts/icon-style-review.ts --review review/ability-icon-styles --work .artifacts/ability-icon-styles
+```
+
+It writes one sheet per candidate and `overview.jpg` with all of them, every icon 1:1 in a slot of the game's colours. It needs Playwright's Chromium, and any reference images from Git LFS. Candidates have no `releases/` file, so they are never published.
+
+Two optional fields show more. `variants` adds lines in another slot colour, such as a selected button, or without colour. `mocks` names HTML fragments of the game's HUD: each candidate's SVG goes into the elements marked `data-icon="<id>"`, and the copies appear side by side in `<mock>.jpg`.
+
+[`review/ability-icon-styles`](../review/ability-icon-styles/README.md) holds the candidates for the mmorpg ability bar ([#1294](https://github.com/moritzbrantner/asset-tooling/issues/1294)), and [`review/zoo-hud-icon-styles`](../review/zoo-hud-icon-styles/README.md) those for Zoo's HUD ([#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296)), which use both fields.
+
+## Tests
+
 `bun test test/icon-kit.test.ts` covers the builder. A set needs no test of its own to build, because a source that doesn't pass the checks fails the build.

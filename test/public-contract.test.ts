@@ -36,6 +36,7 @@ const PUBLISHED_SCHEMA_BLOBS = {
   "processing-receipt-v2.schema.json": "417820551f5033140addac3684a4ed105ede6195",
   "settlement-props-descriptor-v1.schema.json": "92ce800c43d49ea4ce6fddfdcc8ee13e5964b08c",
   "settlement-props-descriptor-v2.schema.json": "57a934c91922e67ff38f3a41fb83fb9640672406",
+  "settlement-props-descriptor-v3.schema.json": "cf0e88324e598bd6919e574fed693f4a9728b485",
   "shrine-kit-descriptor-v1.schema.json": "45b2c3f319d8e6b7b8b85b9c74ccdb1415dbf727",
   "shrine-kit-descriptor-v2.schema.json": "4359b9a8ca2ebbb6aec3bf2b89fa941a0ad7fb3d",
   "shrine-kit-descriptor-v3.schema.json": "6fadfdc9030f33b98fc17466793e9e01e2dc384e",
@@ -45,6 +46,7 @@ const PUBLISHED_SCHEMA_BLOBS = {
   "sound-bundle-descriptor-v1.schema.json": "6bd99b1ec47a7bcce7912dccea0f57d8d19b76f0",
   "zoo-scenery-descriptor-v1.schema.json": "01e41bd30a0945f59e30daf698d644751b6e0bc3",
   "zoo-scenery-descriptor-v2.schema.json": "25948e75f8bf8d54cf403c842d6130309669aeff",
+  "zoo-scenery-descriptor-v3.schema.json": "2d9602ae8e97235a7e728dacffa203d7ccbdb283",
 };
 
 function repositoryTextBytes(bytes) {

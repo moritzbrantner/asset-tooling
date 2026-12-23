@@ -1,6 +1,8 @@
 // Toy-style, flat-colour Zoo scenery (#357, docs/zoo-scenery.md): the scripted Blender recipe builds a verified
 // static-glb-png-v1 package of untextured pieces that stand on the ground at their footprint centre, fit one
-// 1 m tile, stay light for instancing and replay to the same tar. The build skips unless
+// 1 m tile, stay light for instancing and replay to the same tar; the fence junction pieces (#1301) meet in one edge
+// loop at every joint and quarter turn, and the visitor plaza's frontage modules (#1302) share one end section. The
+// build skips unless
 // ASSET_TOOLING_BLENDER names a Blender (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,11 +11,13 @@ import path from "node:path";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { readAssetBundleAsset, verifyAssetBundle } from "../../../src/asset-bundle.js";
+import { FENCE_WALL_PIECES, FENCE_WALL_PORTS, type FenceWallPiece } from "../../../src/fence-wall-recipe.js";
+import { checkFencePorts, corners, type Corner } from "../../fence-ports.ts";
 import {
-  ZOO_DESCRIPTOR_SCHEMA, ZOO_FOOTPRINT, ZOO_RELEASE, ZOO_SCENERY_PIECES, buildZooScenery, createZooSceneryAssetSpec, zooMeshKey,
+  ZOO_DESCRIPTOR_SCHEMA, ZOO_FENCE_STYLES, ZOO_FOOTPRINT, ZOO_RELEASE, ZOO_SCENERY_PIECES, buildZooScenery, createZooSceneryAssetSpec, zooMeshKey,
 } from "../../../scripts/build-zoo-scenery.ts";
 
-const schemaUrl = new URL("../../../schemas/zoo-scenery-descriptor-v2.schema.json", import.meta.url);
+const schemaUrl = new URL("../../../schemas/zoo-scenery-descriptor-v3.schema.json", import.meta.url);
 
 /** The subset of JSON Schema the descriptor schema uses: const, enum, type, pattern, required, additionalProperties, items, $ref. */
 function conforms(schema: any, value: any, root: any, at = "$"): string[] {
@@ -43,11 +47,11 @@ test("the zoo-scenery spec runs the packaged recipe with exactly one piece", () 
   const spec = createZooSceneryAssetSpec({ piece: { kind: "tree", variant: "pine" }, scriptSha256: "a".repeat(64), blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, kind: "tree", variant: "pine" } });
   assert.equal(spec.assetId, "zoo.tree.pine");
-  assert.deepEqual([...new Set(ZOO_SCENERY_PIECES.map((p) => zooMeshKey(p.kind)))].sort(), ["bench.mesh", "bush.mesh", "fence.mesh", "gate.mesh", "grass.mesh", "pond.mesh", "rock.mesh", "sign.mesh", "tree.mesh"]);
+  assert.deepEqual([...new Set(ZOO_SCENERY_PIECES.map((p) => zooMeshKey(p.kind)))].sort(), ["arch.mesh", "bench.mesh", "bin.mesh", "bush.mesh", "fence.mesh", "frontage.mesh", "gate.mesh", "grass.mesh", "planter.mesh", "pond.mesh", "rock.mesh", "sign.mesh", "tree.mesh"]);
   assert.equal(ZOO_RELEASE, "zoo-scenery", "one rolling release, never numbered");
 });
 
-test("the zoo-scenery-descriptor-v2 schema names the descriptor and its keys", async () => {
+test("the zoo-scenery-descriptor-v3 schema names the descriptor and its keys", async () => {
   const schema = JSON.parse(await readFile(schemaUrl, "utf8"));
   assert.equal(schema.properties.schema.const, ZOO_DESCRIPTOR_SCHEMA);
   const key = new RegExp(schema.$defs.asset.properties.key.pattern);
@@ -85,7 +89,8 @@ test("the zoo recipe builds a verified, reproducible package of grounded, untext
     for (const asset of d.assets) {
       const id = `${asset.role}/${asset.variant}`;
       assert.equal(asset.bounds.min[1], 0, `${id} stands on y = 0`);
-      for (const k of [0, 2]) assert.ok(Math.abs(asset.bounds.min[k] + asset.bounds.max[k]) < 0.15, `${id} is centred on the footprint`);
+      // An end, corner or tee stands on its tile corner, and the frontage corner on its tile, with arms on some sides only.
+      if (!asset.piece.junction && id !== "frontage/corner") for (const k of [0, 2]) assert.ok(Math.abs(asset.bounds.min[k] + asset.bounds.max[k]) < 0.15, `${id} is centred on the footprint`);
       // Only the acacia's flat crown may overhang its tile, by a little.
       const overhang = id === "tree/acacia" ? 1.2 : 1;
       assert.ok(asset.visual.width <= ZOO_FOOTPRINT.width * overhang + 1e-5 && asset.visual.depth <= ZOO_FOOTPRINT.depth * overhang, `${id} fits one tile`);
@@ -109,6 +114,15 @@ test("the zoo recipe builds a verified, reproducible package of grounded, untext
       "pond/edge": { w: [0.9, 1], d: [0.18, 0.3], h: [0.05, 0.12], tris: 200 },
       "pond/corner": { w: [0.15, 0.3], d: [0.15, 0.3], h: [0.05, 0.12], tris: 120 },
       "pond/reeds": { w: [0.2, 0.35], d: [0.2, 0.35], h: [0.3, 0.42], tris: 80 },
+      // #1302 visitor plaza: placed a few times each, so the round pieces may cost a little more.
+      "arch/entrance": { w: [1, 1], d: [0.25, 0.4], h: [1.6, 2], tris: 400 },
+      "planter/small": { w: [0.35, 0.5], d: [0.35, 0.5], h: [0.7, 1], tris: 400 },
+      "planter/large": { w: [0.85, 1], d: [0.3, 0.45], h: [0.35, 0.5], tris: 650 },
+      "bin/park": { w: [0.25, 0.4], d: [0.25, 0.4], h: [0.45, 0.6], tris: 400 },
+      "frontage/wall": { w: [1, 1], d: [0.35, 0.5], h: [0.95, 1.15], tris: 150 },
+      "frontage/corner": { w: [0.7, 0.8], d: [0.7, 0.8], h: [1.2, 1.5], tris: 300 },
+      "frontage/ticket": { w: [1, 1], d: [0.6, 1], h: [1.2, 1.5], tris: 300 },
+      "frontage/kiosk": { w: [1, 1], d: [0.6, 1], h: [1.05, 1.5], tris: 500 },
     };
     const within = (value: number, [lo, hi]: [number, number]) => value >= lo - 1e-5 && value <= hi + 1e-5;
     for (const [id, limits] of Object.entries(park)) {
@@ -129,6 +143,52 @@ test("the zoo recipe builds a verified, reproducible package of grounded, untext
       const segment = d.assets.find((a: any) => a.role === "fence" && a.variant === kind);
       const post = d.assets.find((a: any) => a.role === "fence" && a.variant === `post-${kind}`);
       assert.equal(post.visual.height, segment.visual.height, `fence ${kind}: the post matches the segment's half posts`);
+    }
+    // #1301: the junction pieces on tile corners. The sections are written out from docs/zoo-scenery.md, not read
+    // from the recipe: (across, up) of every point on a port plane.
+    const box = (half: number, low: number, high: number): [number, number][] => [[-half, low], [half, low], [-half, high], [half, high]];
+    const sections: Record<(typeof ZOO_FENCE_STYLES)[number], [number, number][]> = {
+      wood: [...box(0.0225, 0.17, 0.23), ...box(0.0225, 0.39, 0.45)],
+      steel: [...box(0.016, 0.062, 0.098), ...box(0.016, 0.492, 0.528), ...box(0.016, 0.922, 0.958), ...box(0.008, 0.08, 0.94)],
+      boundary: [...box(0.075, 0, 0.2), ...box(0.085, 0.2, 0.235), ...box(0.02, 0.318, 0.362), ...box(0.02, 0.528, 0.572)],
+    };
+    let joints = 0;
+    for (const style of ZOO_FENCE_STYLES) {
+      const find = (role: string, variant: string) => d.assets.find((a: any) => a.role === role && a.variant === variant);
+      const segment = find("fence", style), leaf = 0.39; // half the service gate's leaf, from the edge's middle
+      const pieces = {} as Record<FenceWallPiece, Corner[][]>;
+      for (const junction of FENCE_WALL_PIECES) {
+        const asset = find("fence", `${junction}-${style}`), id = `fence/${junction}-${style}`;
+        pieces[junction] = corners(built.documents[`fence-${junction}-${style}`]!);
+        assert.deepEqual(asset.piece.ports, [...FENCE_WALL_PORTS[junction]], `${id} declares the kit's ports`);
+        assert.equal(asset.visual.height, segment.visual.height, `${id} is as tall as the segment`);
+        assert.ok(asset.triangles <= segment.triangles * (junction === "cross" ? 1.4 : junction === "tee" ? 1.1 : 1), `${id} has ${asset.triangles} triangles, the segment ${segment.triangles}`);
+        // The gate takes one tile edge: the bare side of a post at either end of that edge stays clear of its leaf.
+        for (const [axis, side, port] of [[0, 1, "east"], [0, -1, "west"], [2, -1, "north"], [2, 1, "south"]] as const) {
+          if (!asset.piece.ports.includes(port)) assert.ok((side > 0 ? asset.bounds.max[axis] : -asset.bounds.min[axis]) <= 1 / 2 - leaf + 1e-6, `${id} leaves the ${port} gate edge open`);
+        }
+      }
+      joints += checkFencePorts({ label: `zoo ${style}`, pieces, cell: 1, section: sections[style] });
+    }
+    assert.equal(joints, 3 * 576, "every joint of every style");
+    // #1302: every frontage module ends in the same section, symmetric about the tile's centre line, on each side it
+    // declares a port, so any two join at any quarter turn. Written out from docs/zoo-scenery.md: (across, up).
+    const r4 = (v: number) => Math.round(v * 1e4) / 1e4 || 0;
+    const unique = (points: number[][]) => [...new Set(points.map(([across, up]) => `${r4(across!)},${r4(up!)}`))].sort();
+    const frontageSection = unique([...box(0.15, 0, 0.12), ...box(0.13, 0.12, 0.82), ...box(0.16, 0.82, 0.88), ...box(0.21, 0.88, 0.91), [0, 1.04]]);
+    const sides = { east: [0, 0.5], west: [0, -0.5], north: [2, -0.5], south: [2, 0.5] } as const;
+    for (const asset of d.assets.filter((a: any) => a.role === "frontage")) {
+      const points = corners(built.documents[`frontage-${asset.variant}`]!).flat().map(({ p }) => p);
+      for (const [side, [axis, at]] of Object.entries(sides)) {
+        const end = unique(points.filter((p) => Math.abs(p[axis]! - at) < 1e-5).map((p) => [p[2 - axis]!, p[1]!]));
+        assert.deepEqual(end, asset.piece.ports.includes(side) ? frontageSection : [], `frontage/${asset.variant} ${side} end`);
+      }
+    }
+    // Guests walk through the arch along Z: nothing of it stands in the opening it declares.
+    const opening = d.assets.find((a: any) => a.role === "arch").piece.opening;
+    assert.ok(opening.width >= 0.5 && opening.height >= 1, "the arch is wide and tall enough for a guest");
+    for (const { p } of corners(built.documents["arch-entrance"]!).flat()) {
+      assert.ok(Math.abs(p[0]!) >= opening.width / 2 - 1e-5 || p[1]! >= opening.height, "the arch's opening is clear");
     }
     // The flat slab lies below a grass tuft on purpose; the standing rocks keep the ordering.
     const standing = (a: any) => !(a.role === "rock" && a.variant === "flat");

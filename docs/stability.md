@@ -33,7 +33,7 @@ The root package export intentionally contains only the high-level reusable oper
 - `verifyAsset`
 - `prepareProcessingHandoff`
 
-Internal backend, adapter, cache, hashing, receipt-construction, and environment helpers are not public API merely because their source files exist. Versioned JSON schemas are separately exported for consumers that validate persisted contracts. Additive operation APIs remain on focused `./operations/*` subpaths while Milestone A proves their shape.
+Internal backend, adapter, cache, hashing, receipt-construction, and environment helpers are not public API merely because their source files exist. Versioned JSON schemas are separately exported for consumers that validate persisted contracts. Additive operation APIs remain on focused `./operations/*` subpaths.
 
 ## Package readiness
 
@@ -47,7 +47,7 @@ Generation may reuse local content-addressed build artifacts, but cache state is
 
 `verify` deliberately bypasses the generation cache and replays the authoritative backend. Corrupted cache state therefore fails cached generation without contaminating verification of an otherwise valid accepted artifact. See `cache.md`.
 
-Milestone A also provides a content-addressed intermediate object store. It resolves an `AssetRef` only after checking byte length and SHA-256 and remains reusable storage rather than provenance. Generation and processing receipts continue to explain how accepted artifacts were produced.
+The operation layer also provides a content-addressed intermediate object store. It resolves an `AssetRef` only after checking byte length and SHA-256 and remains reusable storage rather than provenance. Generation and processing receipts continue to explain how accepted artifacts were produced.
 
 ## Accepted consumer evidence
 

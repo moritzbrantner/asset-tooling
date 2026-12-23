@@ -4,9 +4,14 @@
 // everything. Per-kit data stays out of shared code (#574): each Blender suite's test/blender/<suite>/suite.json and
 // each rolling release's releases/<name>.json, so adding a kit selects only that kit's tests:
 //   bun scripts/ci-plan.ts [--branch] --all
-//   bun scripts/ci-plan.ts [--branch] --changed <file with one path per line>
+//   bun scripts/ci-plan.ts [--branch] [--catalog-before <root>] --changed <file with one path per line>
 // It prints GitHub step outputs; --branch marks a run outside a pull request.
+//
+// Each Blender job also gets `inputs`, a digest of the content it reads (withInputs). validate.yml hands it to the
+// passed-before action, which skips a job whose exact inputs already passed: the run after a merge, or a second
+// push that left those files alone. The change set picks the jobs; the digest only lets a picked job skip.
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { sourceClosure, touches } from "./source-closure.ts";
 import { plan as releasePlan, SHARED_SOURCES, type PlanEntry } from "./publish-release.ts";
@@ -68,18 +73,24 @@ export const BLENDER_SUITES: BlenderSuite[] = blenderSuites();
 /** Paths that run on every platform: the package's own code and tests, not the Linux-only build tooling. */
 const CROSS_PLATFORM = /^(src\/(?!browser\/)|test\/(?!blender\/|browser\/|hydrated\/)|examples\/copy\/)/;
 /** The Pages gallery's own sources, which the Pages build validates instead. */
-const PAGES_ONLY = /^(src\/browser\/|test\/browser\/|src\/(animation-viewer-eligibility|animation-viewer-page|browser-pages-site|catalog-pages-site|catalog-pages|catalog-preview-hints|generated-gallery-assets|ranger-comparison|young-residents-page)\.ts$|test\/(animation-viewer-eligibility|catalog-pages-site|catalog-pages|generated-gallery-assets|ranger-comparison|young-residents-page)\.test\.ts$|scripts\/(build-catalog-pages|build-generated-previews|serve-pages)\.ts$|\.github\/workflows\/pages\.yml$)/;
+const PAGES_ONLY = /^(src\/browser\/|test\/browser\/|src\/(animation-viewer-eligibility|animation-viewer-page|catalog-pages-site|catalog-pages|catalog-preview-hints|generated-gallery-assets|ranger-comparison|young-residents-page)\.ts$|test\/(animation-viewer-eligibility|catalog-pages-site|catalog-pages|generated-gallery-assets|ranger-comparison|young-residents-page)\.test\.ts$|scripts\/(build-catalog-pages|build-generated-previews|serve-pages)\.ts$|\.github\/workflows\/pages\.yml$)/;
 const PAGES = /^(catalog\/|src\/|licenses\/|THIRD_PARTY_NOTICES\.md$|scripts\/|review\/|adapters\/blender\/|examples\/reconcile-file\.ts$|package\.json$|\.github\/workflows\/(pages|validate)\.yml$)/;
 const DOCUMENTATION = /^docs\/|(^|\/)[^/]+\.md$/;
 
 /** `worldSources` is empty for a suite that needs none, so the workflow's step condition reads it as false. */
-export type BlenderJob = { suite: string; lfs: string; timeout: number; ktx: boolean; worldSources: WorldSources | ""; tests: string };
+export type BlenderJob = {
+  suite: string; lfs: string; timeout: number; ktx: boolean; worldSources: WorldSources | ""; tests: string;
+  /** A digest of the content the job reads (withInputs); the same digest means the same files, tests and setup. */
+  inputs?: string;
+};
 
 const job = ({ suite, lfs, timeout, ktx, worldSources }: BlenderSuite, tests: string): BlenderJob =>
   ({ suite, lfs, timeout: timeout ?? 15, ktx: !!ktx, worldSources: worldSources ?? "", tests });
 
 export type CiPlan = {
   os: string[];
+  /** The check job of each platform in `os` with its inputs digest (checkJobs); the command line fills it in. */
+  checks?: CheckJob[];
   blender: BlenderJob[];
   "selected-bundle-consumer": boolean;
   /**
@@ -111,6 +122,222 @@ function lfsMatches(lfs: string, changed: string[]): boolean {
 }
 
 /**
+ * The scripts a Blender job's setup steps call besides its tests' closures. The workflow itself is in VALIDATION. Keep
+ * this short: main moves several times an hour, and a file here that another merge touches makes every Blender job
+ * run again after the next merge (a whole directory of release files did exactly that on the first trial).
+ */
+const BLENDER_JOB = ["scripts/fetch-world-sources.ts", "scripts/install-mtree.ts", "src/mtree.ts"];
+
+/** Every tracked file with git's mode and blob id: its content, and for an LFS payload its pointer, without reading it. */
+export function trackedBlobs(root = ROOT): Map<string, string> {
+  const listed = spawnSync("git", ["ls-files", "-s", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
+  if (listed.status !== 0) throw new Error(`git ls-files failed in ${root}: ${listed.stderr || listed.error?.message}`);
+  const blobs = new Map<string, string>();
+  for (const entry of listed.stdout.split("\0")) {
+    const tab = entry.indexOf("\t");
+    if (tab < 0) continue;
+    const [mode, blob] = entry.slice(0, tab).split(" ");
+    blobs.set(entry.slice(tab + 1), `${mode} ${blob}`);
+  }
+  if (blobs.size === 0) throw new Error(`git lists no tracked files in ${root}`);
+  return blobs;
+}
+
+/** `touches` against a set: true when `file` is one of `sources` or lies under one of them. */
+function covers(sources: Set<string>, file: string): boolean {
+  for (let end = file.length; end > 0; end = file.lastIndexOf("/", end - 1)) {
+    if (sources.has(file.slice(0, end))) return true;
+  }
+  return false;
+}
+
+/** Each suite's tests, the source closure of every test, and all of those closures' paths together. */
+export type BlenderSources = { suites: { suite: BlenderSuite; tests: string[] }[]; closures: Map<string, string[]>; reached: Set<string> };
+
+/**
+ * The directory every canonical payload lives in. src/catalog-storage.ts names it as the storage root, which put the
+ * whole directory into the closure of every test that imports a payload: one new asset picked half of all tests
+ * (#1340). A Blender test can only read a payload its job hydrated, so payloads count through the suite's `lfs`
+ * globs and through the payload paths a source names one by one, not through the root.
+ */
+const STORAGE_ROOT = "assets/canonical";
+
+/** Read once per run: the plan picks tests from these closures and the inputs digests hash what they name. */
+export function blenderSources(root = ROOT): BlenderSources {
+  const suites = blenderSuites(root).map((suite) => ({ suite, tests: files(`${BLENDER_DIR}/${suite.suite}`, ".test.ts", root) }));
+  const closures = new Map(suites.flatMap(({ tests }) => tests).map((test) => [test, sourceClosure([test], root).filter((source) => source !== STORAGE_ROOT)]));
+  return { suites, closures, reached: new Set([...closures.values()].flat()) };
+}
+
+/**
+ * The two catalog manifests list every canonical source and where its payload is stored. A build script reads a whole
+ * manifest and uses a few entries, so one new sound file used to count as a change to 38 of the 47 suites (#1340).
+ * For the Blender jobs an entry counts through its payload path instead: a changed entry is a change under
+ * `assets/canonical/<source>/`, which picks the suites whose `lfs` globs or closures name that path. Whether every
+ * entry is well formed is `bun run check`'s business, and that runs on every change.
+ */
+const CATALOG_STORAGE = "catalog/storage.json";
+const CATALOG_SOURCES = "catalog/sources.json";
+const CATALOG = [CATALOG_STORAGE, CATALOG_SOURCES];
+/** The text of each manifest, by path. */
+export type CatalogTexts = Record<string, string | undefined>;
+
+export function readCatalog(root = ROOT): CatalogTexts {
+  return Object.fromEntries(CATALOG.map((file) => {
+    try {
+      return [file, readFileSync(path.join(root, file), "utf8")];
+    } catch {
+      return [file, undefined];
+    }
+  }));
+}
+
+/** A manifest as its entries by id (each as JSON text) and the text of everything else; undefined when it has another shape. */
+type Manifest = { rest: string; entries: Map<string, string> };
+function manifest(file: string, text: string | undefined): Manifest | undefined {
+  if (text === undefined) return undefined;
+  const [list, id] = file === CATALOG_STORAGE ? ["entries", "sourceId"] : ["sources", "id"];
+  try {
+    const data = JSON.parse(text) as Record<string, unknown>;
+    const rows = data[list!];
+    if (!Array.isArray(rows)) return undefined;
+    const entries = new Map<string, string>();
+    for (const row of rows as Record<string, unknown>[]) {
+      const key = row?.[id!];
+      if (typeof key !== "string" || entries.has(key)) return undefined;
+      entries.set(key, JSON.stringify(row));
+    }
+    return { rest: JSON.stringify({ ...data, [list!]: null }), entries };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where a source's payload is stored, from a storage manifest's entry. */
+function storedPath(storage: Manifest | undefined, id: string): string | undefined {
+  const entry = storage?.entries.get(id);
+  const stored = entry === undefined ? undefined : (JSON.parse(entry) as { path?: unknown }).path;
+  return typeof stored === "string" ? stored : undefined;
+}
+
+/**
+ * The payload paths that stand for a change to a catalog manifest: those of every entry that differs between `before`
+ * and `after`. Undefined when the change cannot be scoped to entries: the file is not a manifest, a manifest does not
+ * parse, something outside the entries differs, or a changed source stores no payload. The manifest then counts as a
+ * whole, as it did before.
+ */
+export function catalogChange(file: string, before: CatalogTexts, after: CatalogTexts): string[] | undefined {
+  if (!CATALOG.includes(file)) return undefined;
+  const [old, now] = [manifest(file, before[file]), manifest(file, after[file])];
+  if (!old || !now || old.rest !== now.rest) return undefined;
+  // A manifest that did not change is not in `before`: its entries are the same on both sides.
+  const storages = [manifest(CATALOG_STORAGE, before[CATALOG_STORAGE] ?? after[CATALOG_STORAGE]), manifest(CATALOG_STORAGE, after[CATALOG_STORAGE])];
+  const paths = new Set<string>();
+  for (const id of new Set([...old.entries.keys(), ...now.entries.keys()])) {
+    if (old.entries.get(id) === now.entries.get(id)) continue;
+    const stored = storages.map((storage) => storedPath(storage, id)).filter((each): each is string => each !== undefined);
+    if (stored.length === 0) return undefined;
+    for (const each of stored) paths.add(each);
+  }
+  return [...paths].sort();
+}
+
+/** The tests a job runs and the predicate for "a change to this path picks the job", shared by its inputs and its digest. */
+function jobSources(job: BlenderJob, root: string, sources: BlenderSources): (file: string) => boolean {
+  const tests = job.tests.endsWith("/") ? sources.suites.find(({ suite }) => suite.suite === job.suite)?.tests : job.tests.split(" ");
+  if (!tests?.length) throw new Error(`no tests for the Blender suite ${job.suite}`);
+  const named = new Set([...VALIDATION, ...RUNTIME, ...BLENDER_RUNTIME, ...BLENDER_JOB, `${BLENDER_DIR}/${job.suite}/${SUITE_FILE}`]);
+  for (const test of tests) {
+    const closure = sources.closures.get(test);
+    if (!closure) throw new Error(`${test} is not a test of a Blender suite`);
+    for (const source of closure) named.add(source);
+  }
+  const payloads = job.lfs ? job.lfs.split(",").map((pattern) => new Bun.Glob(pattern)) : [];
+  return (file) =>
+    covers(named, file) || payloads.some((glob) => glob.match(file)) ||
+    (file.startsWith("adapters/blender/") && !covers(sources.reached, file));
+}
+
+/**
+ * The tracked files a job's digest covers, in git's order: every file that could pick the job. Those are the files
+ * blenderPlan looks at (the validation, runtime and Blender runtime files, the closures of the job's tests, its
+ * suite.json and canonical payloads, the Blender adapters no closure reaches) and BLENDER_JOB. A release's data
+ * file is in when its build script is, as in the plan.
+ */
+export function inputFiles(job: BlenderJob, root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root)): string[] {
+  const picks = jobSources(job, root, sources);
+  return [...blobs.keys()].filter((file) => withReleaseScripts([file], root).some(picks));
+}
+
+/**
+ * What a catalog manifest contributes to a job's digest. For a job that reads the manifest (`reads`): everything
+ * outside its entries, the entries whose payload path picks the job, and the sources that store no payload, as in
+ * catalogChange. For any other job only the entries whose payload path picks it, because a change to one of those
+ * picks the job through its `lfs` globs. Undefined for a manifest that does not parse; it then counts by its blob
+ * where the job reads it.
+ */
+function catalogParts(catalog: CatalogTexts): (file: string, reads: boolean, picks: (file: string) => boolean) => string | undefined {
+  const manifests = new Map(CATALOG.map((file) => [file, manifest(file, catalog[file])]));
+  const storage = manifests.get(CATALOG_STORAGE);
+  const stored = new Map([...(storage?.entries.keys() ?? [])].map((id) => [id, storedPath(storage, id)]));
+  return (file, reads, picks) => {
+    const own = manifests.get(file);
+    if (!own || !storage) return undefined;
+    const kept = [...own.entries].filter(([id]) => {
+      const payload = stored.get(id);
+      return payload === undefined ? reads : picks(payload);
+    });
+    return JSON.stringify([reads ? own.rest : "", kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]);
+  };
+}
+
+/**
+ * Each job with `inputs`: a digest over the job's own settings and the content of each of its inputFiles, by blob,
+ * or for a catalog manifest by the entries the job can use. Tools the job downloads without a pin in the repository
+ * (FFmpeg, Bun) are not in it; the action's retention limit and the nightly run, which never skips, cover those.
+ */
+export function withInputs(jobs: BlenderJob[], root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root), catalog = readCatalog(root)): BlenderJob[] {
+  const part = catalogParts(catalog);
+  return jobs.map((job) => {
+    const picks = jobSources(job, root, sources);
+    const hasher = new Bun.CryptoHasher("sha256");
+    hasher.update(JSON.stringify([job.suite, job.tests, job.lfs, job.ktx, job.worldSources]));
+    const read = inputFiles(job, root, blobs, sources);
+    for (const file of read) hasher.update(`\0${file}\0${part(file, true, picks) ?? blobs.get(file)}`);
+    // An entry whose payload picks the job counts even when none of the job's tests names the manifest.
+    for (const file of CATALOG) {
+      if (!read.includes(file)) hasher.update(`\0${file}\0${part(file, false, picks) ?? ""}`);
+    }
+    return { ...job, inputs: hasher.digest("hex") };
+  });
+}
+
+/** The platforms whose `bun run check` job `changed` needs: all three for the package's own code and tests or the runtime, else Linux. */
+export function osPlan(changed: string[] | "all", root = ROOT): string[] {
+  if (unknown(changed)) return ALL_OS;
+  const code = withReleaseScripts(changed, root).filter((file) => !DOCUMENTATION.test(file));
+  const contract = code.filter((file) => !PAGES_ONLY.test(file));
+  return contract.some((file) => CROSS_PLATFORM.test(file)) || matches(RUNTIME, code) ? ALL_OS : ["ubuntu-latest"];
+}
+
+export type CheckJob = { os: string; inputs: string };
+
+/**
+ * Each platform's check job with a digest of what could pick it. Linux runs on every change, so its digest is every
+ * tracked file. macOS and Windows run only for the files osPlan names, so their digest is those files: a merge that
+ * touched only kits, docs or the gallery in between leaves it alone.
+ */
+export function checkJobs(platforms: string[], root = ROOT, blobs = trackedBlobs(root)): CheckJob[] {
+  const everywhere = [...blobs.keys()].filter((file) => osPlan([file], root).length > 1);
+  return platforms.map((os) => {
+    const hasher = new Bun.CryptoHasher("sha256");
+    hasher.update(os);
+    for (const file of os === "ubuntu-latest" ? blobs.keys() : everywhere) hasher.update(`\0${file}\0${blobs.get(file)}`);
+    return { os, inputs: hasher.digest("hex") };
+  });
+}
+
+/**
  * A release's data file (releases/<name>.json, scripts/release-data.ts) is configuration of its build script, so it
  * counts as a change to that script: the tests that build the release run, no others. A file the tree no longer
  * holds, or cannot be read, counts as a change to the loader instead, which every test reading release data reaches.
@@ -127,10 +354,35 @@ function withReleaseScripts(changed: string[], root: string): string[] {
   return [...new Set([...changed, ...scripts])];
 }
 
+/** A change set that cannot be listed, or one that edits validation itself, runs every job. */
+const unknown = (changed: string[] | "all"): changed is "all" => changed === "all" || changed.length === 0 || matches(VALIDATION, changed);
+
+/**
+ * The Blender jobs `changed` picks. A Blender test runs when its own closure changed (a directory it names covers the
+ * files in it). A Blender adapter no test's closure reaches is loaded some other way, so it runs every suite rather
+ * than none. A suite's own suite.json or canonical payloads run that whole suite. `catalog` maps a changed catalog
+ * manifest to the payload paths of its changed entries.
+ */
+export function blenderPlan(changed: string[] | "all", root = ROOT, sources?: BlenderSources, catalog?: Map<string, string[]>): BlenderJob[] {
+  if (unknown(changed)) return blenderSuites(root).map((suite) => job(suite, `${BLENDER_DIR}/${suite.suite}/`));
+  // A catalog manifest whose change is known entry by entry counts as those entries' payload paths (catalogChange).
+  const code = [...new Set(withReleaseScripts(changed, root).filter((file) => !DOCUMENTATION.test(file)).flatMap((file) => catalog?.get(file) ?? [file]))];
+  const { suites, closures, reached } = sources ?? blenderSources(root);
+  const allBlender = matches(RUNTIME, code) || matches(BLENDER_RUNTIME, code) ||
+    code.some((file) => file.startsWith("adapters/blender/") && !covers(reached, file));
+  return suites.flatMap(({ suite, tests }) => {
+    const whole = allBlender || lfsMatches(suite.lfs, code) || code.includes(`${BLENDER_DIR}/${suite.suite}/${SUITE_FILE}`);
+    const selected = whole ? tests : tests.filter((test) => matches(closures.get(test)!, code));
+    if (selected.length === 0) return [];
+    const all = selected.length === tests.length;
+    return [job(suite, all ? `${BLENDER_DIR}/${suite.suite}/` : selected.join(" "))];
+  });
+}
+
 function everything(root: string): CiPlan {
   return {
     os: ALL_OS,
-    blender: blenderSuites(root).map((suite) => job(suite, `${BLENDER_DIR}/${suite.suite}/`)),
+    blender: blenderPlan("all", root),
     "selected-bundle-consumer": true,
     // Every release would be every Blender build; the publish job checks what a merge changes.
     releases: [],
@@ -142,35 +394,20 @@ function everything(root: string): CiPlan {
 }
 
 /** The jobs `changed` can affect, or every job when the change set is unknown. */
-export function ciPlan(changed: string[] | "all", root = ROOT): CiPlan {
-  if (changed === "all" || changed.length === 0 || matches(VALIDATION, changed)) return everything(root);
+export function ciPlan(changed: string[] | "all", root = ROOT, sources?: BlenderSources, catalog?: Map<string, string[]>): CiPlan {
+  if (unknown(changed)) return everything(root);
   // The Pages build reads no release data, so Pages follows the listed paths only.
   const listed = changed;
+  const blender = blenderPlan(listed, root, sources, catalog);
   changed = withReleaseScripts(changed, root);
   const code = changed.filter((file) => !DOCUMENTATION.test(file));
   const contract = code.filter((file) => !PAGES_ONLY.test(file));
   const runtime = matches(RUNTIME, code);
 
-  // A Blender test runs when its own closure changed (a directory it names covers the files in it). A Blender adapter
-  // no test's closure reaches is loaded some other way, so it runs every suite rather than none. A suite's own
-  // suite.json or canonical payloads run that whole suite.
-  const suites = blenderSuites(root).map((suite) => ({ suite, tests: files(`${BLENDER_DIR}/${suite.suite}`, ".test.ts", root) }));
-  const closures = new Map(suites.flatMap(({ tests }) => tests).map((test) => [test, sourceClosure([test], root)]));
-  const reached = new Set([...closures.values()].flat());
-  const allBlender = runtime || matches(BLENDER_RUNTIME, code) ||
-    code.some((file) => file.startsWith("adapters/blender/") && !touches([...reached], file));
-  const blender = suites.flatMap(({ suite, tests }) => {
-    const whole = allBlender || lfsMatches(suite.lfs, code) || code.includes(`${BLENDER_DIR}/${suite.suite}/${SUITE_FILE}`);
-    const selected = whole ? tests : tests.filter((test) => matches(closures.get(test)!, code));
-    if (selected.length === 0) return [];
-    const all = selected.length === tests.length;
-    return [job(suite, all ? `${BLENDER_DIR}/${suite.suite}/` : selected.join(" "))];
-  });
-
   const hydrated = files("test/hydrated", ".ts", root);
   const python = files("scripts", ".py", root);
   return {
-    os: contract.some((file) => CROSS_PLATFORM.test(file)) || runtime ? ALL_OS : ["ubuntu-latest"],
+    os: osPlan(listed, root),
     blender,
     "selected-bundle-consumer": runtime || matches(sourceClosure(["scripts/verify-bundle-consumer.ts"], root), code),
     releases: releasePlan(listed.filter((file) => !DOCUMENTATION.test(file) && !SHARED_SOURCES.includes(file)), root),
@@ -204,6 +441,7 @@ export function stepOutputs(planned: CiPlan, { branch = false } = {}): string {
   const skipped = Object.entries(jobs).filter(([, run]) => !run).map(([job]) => job);
   return [
     `os=${JSON.stringify(plan.os)}`,
+    `check=${JSON.stringify({ include: plan.checks ?? plan.os.map((os) => ({ os, inputs: "" })) })}`,
     `blender=${JSON.stringify({ include: plan.blender })}`,
     `blender-enabled=${jobs["blender-script"]}`,
     `selected-bundle-consumer=${plan["selected-bundle-consumer"]}`,
@@ -220,10 +458,29 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const branch = args[0] === "--branch";
   if (branch) args.shift();
+  // The manifests as they were before the change, as far as the caller could get them (scripts/ci-impact.sh).
+  let before: CatalogTexts = {};
+  if (args[0] === "--catalog-before" && args[1]) {
+    before = readCatalog(path.resolve(args[1]));
+    args.splice(0, 2);
+  }
   let changed: string[] | "all";
   if (args.length === 1 && args[0] === "--all") changed = "all";
   else if (args.length === 2 && args[0] === "--changed") {
     changed = (await Bun.file(args[1]!).text()).split("\n").map((line) => line.trim()).filter(Boolean);
-  } else throw new Error("usage: bun scripts/ci-plan.ts [--branch] --all | --changed <file>");
-  process.stdout.write(stepOutputs(ciPlan(changed), { branch }));
+  } else throw new Error("usage: bun scripts/ci-plan.ts [--branch] [--catalog-before <root holding the old catalog/>] --all | --changed <file>");
+  const sources = blenderSources();
+  const blobs = trackedBlobs();
+  const after = readCatalog();
+  const catalog = new Map<string, string[]>();
+  for (const file of changed === "all" ? [] : changed) {
+    const scoped = catalogChange(file, before, after);
+    if (scoped) catalog.set(file, scoped);
+  }
+  const planned = ciPlan(changed, ROOT, sources, catalog);
+  process.stdout.write(stepOutputs({
+    ...planned,
+    blender: withInputs(planned.blender, ROOT, blobs, sources, after),
+    checks: checkJobs(planned.os, ROOT, blobs),
+  }, { branch }));
 }

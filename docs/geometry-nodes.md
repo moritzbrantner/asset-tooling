@@ -473,7 +473,73 @@ The defaults are the mountain preset of the pinned [A.N.T. Landscape](#world-mes
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/terrain.test.ts` runs both over eight seeds at 30 m and eight more at 120 m, and compares heights, slopes and roughness at five distances. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2, since a half has half the seeds), and the seeds must vary as much as those halves do. A flat plane, a sine surface, the mesa and volcano presets, three octaves and doubled features all miss. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
 
-**Plateau** cuts the top off flat and gives a mesa-like relief, but no setting reaches the mesa or volcano preset. Mesa needs noise with cracks between cells, volcano a crater. The *Infinigen* landscape sources stay as they are.
+**Plateau** cuts the top off flat and gives a mesa-like relief, but no setting reaches the mesa or volcano preset. Mesa needs noise with cracks between cells, which [Mesa](#mesa) has, volcano a crater. The *Infinigen* landscape sources stay as they are.
+
+## Cliff
+
+[Cliff](../adapters/blender/geometry_nodes/cliffs.py) raises a cliff from its seed: level ground in front, a cracked rock face, and a level top behind. It takes no geometry and always fits **Width** (along the face), **Depth** (from front to back) and **Height**. It gives one open sheet in one plain stone colour, the same as Terrain's. Its facets are flat, as Infinigen makes them. **Smooth** shades it smooth.
+
+![The Infinigen Cliff source above, the Cliff group below, four seeds each at 30 m](../review/cliff/oracle-top-group-below.jpg)
+
+The face is half a sine wave from the front to the back. Cracked noise pushes it back and forth into blocks and gullies: the distance to the second nearest of scattered centres minus the distance to the nearest (Worley), summed over **Octaves** that are each twice as fine and half as strong. **Distortion** is how far it pushes, and 0 leaves a smooth slope. **Features** counts the broadest blocks across the width, so twice the width with twice the features carries on the same cliff. **Foot** and **Plateau** are the shares of the wave's height that are cut flat into the ground in front and the top behind. **Detail** is the distance between points, and a side has at most 1,025 of them. The sheet is a height field: it has no overhangs, and a face steeper than its points are apart is stretched.
+
+Its oracle ([oracle parity](oracle-parity.md)) is the **Infinigen Cliff** [source](#world-mesh-sources): the parameters of Infinigen2's `landscape_cliff_rand`, run by the pinned A.N.T. Landscape. The defaults are those parameters. Infinigen is BSD-3-Clause ([notice](../licenses/infinigen-BSD-3-Clause.txt)). A.N.T. Landscape is GPL and none of its code is used: what its operator does with the parameters was measured on its output. Read back from 700 of its cliffs, its noise has the average, spread, steepness and extremes of Blender's own `mathutils.noise.turbulence` on that basis, which the Voronoi node matches.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/cliff.test.ts` runs the oracle over 16 seeds and the group over 32, at 30 m and at 120 m, and compares six measures: heights, slopes, roughness at five distances, the rise from front to back, the share of level ground and top, and where the face stands. For each measure the averages may differ by at most what two halves of the oracle's seeds differ, and the seeds must differ from one another as much as the oracle's do, within what those halves show. Both limits are scaled to the number of seeds ([`relief-measure.ts`](../test/blender/oracles/relief-measure.ts)). **The group meets all 24 limits, and no gap is listed** (2026-12-23). A flat plane, a dome, the smooth slope without cracks, the cliff turned round, Terrain, the mountain and mesa presets, no distortion, one octave and four times the features all miss, and one cliff for every seed misses every variety. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
+
+Eight seeds a side, as Terrain's test has ([#1318](https://github.com/moritzbrantner/asset-tooling/issues/1318)), are too few for six measures: drawn 400 times from one and the same generator, eight against eight missed a limit about every other time, and 16 against 32 an average in 4 of 100 and a variety in 4 of 100 per size. A copy whose seeds differ half or twice as much is caught in 98 and 96 of 100. Over 6,000 seeds the group and the oracle's formula have the same heights, level ground, face and slopes, on average and from seed to seed.
+
+Not compared: a sheet whose depth is not its width (the source is square), and settings other than the defaults.
+
+## Mesa
+
+[Mesa](../adapters/blender/geometry_nodes/cliffs.py) raises a mesa from its seed: a flat-topped block of rock, split by cracks and stepped at its sides, on level ground. It is in the same family as Cliff and gives the same kind of sheet: open, fitted to **Width**, **Depth** and **Height**, one plain stone colour, flat facets unless **Smooth** is on.
+
+![The Infinigen Mesa source above, the Mesa group below, four seeds each at 30 m](../review/mesa/oracle-top-group-below.jpg)
+
+Two noises are multiplied. The cracks are the distance to the second nearest of scattered centres minus the distance to the nearest, which is 0 on the borders between cells. Turbulence moves the place it is read at, so the borders bend: **Distortion** is how far, and 0 leaves them straight. The blocks are heterogeneous terrain as Musgrave published it, over the distance to the nearest centre, in **Octaves** that are each half as large. **Features** counts the blocks across the width. The seed varies it from three quarters to one and a half times as many, and draws that as the source does, so a seed has blocks of the same size in both. **Ground** is how high the rock stands where a crack runs, **Rise** how far the blocks rise above that: more raises more of the mesa to its flat top. **Edge Falloff** brings the border down to level ground, as Terrain's does. **Terraces** counts the notches the sides step down in, and 0 cuts none.
+
+Its oracle ([oracle parity](oracle-parity.md)) is the **Infinigen Mesa** [source](#world-mesh-sources): the parameters of Infinigen2's `landscape_mesa_rand` ([BSD-3-Clause](../licenses/infinigen-BSD-3-Clause.txt)), run by the pinned A.N.T. Landscape. The defaults are those parameters. None of the add-on's code is used. What its operator does with them was measured on its output with its seed at 0, where its noise starts at a known place and a formula can be checked point by point:
+
+| Step | Measured |
+| --- | --- |
+| The noise | A factor times Blender's own `mathutils.noise.hetero_terrain` at twice the place, exactly, for every number of octaves and every basis. |
+| The factor | Half of F2 − F1: the same average (0.0987 against 0.0981) and steepness (0.543 against 0.540) over 40 stretches of noise. Where the add-on places it was not found, and does not matter to a seeded group. |
+| The distortion | The factor is read at the place moved along all three axes by the distortion times a quarter of 1 + six octaves of the older Perlin turbulence. That explains the field at three distortions to within 0.001. |
+| Height and offset, border, terraces, cut | In that order: half the noise plus 0.2; times 1 − smoothstep(√(\|x\|³ + \|y\|³)); less π / (20 × strata) × \|sin(2π × strata × height)\|; cut at 0 and 0.25. Each exact to within 0.00004. |
+
+The preset's `vl_basis_type`, `hard_noise`, `amplitude` and `gain` change nothing in this kind of noise. The older Perlin noise spreads 7.5 % wider than the Noise Texture node's, which the group makes up for. The Voronoi node has the older library's distances (means 0.5204 against 0.5196 over 400,000 places).
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/mesa.test.ts` judges it as Cliff's test does, with the same seeds and the same [judgement](../test/blender/oracles/relief-measure.ts), on heights, slopes, roughness, the outline from front to back and from left to right, and the share of level ground and top. **The group meets all 24 limits, and no gap is listed** (2026-12-23). A flat plane, a dome, a table without cracks, Terrain with and without a plateau, Cliff, the mountain and cliff presets, no terraces, half the rise, half the ground, one octave and three times the features all miss, and one mesa for every seed misses every variety.
+
+The first run missed one limit: the slopes at 30 m were 0.0934 apart, against 0.0923. The group then drew its block size from its own slot of the seed, and its 32 test seeds had drawn smaller blocks than seeds do on average (a size of 0.68 against 0.75). Since it draws the size as the source does, the slopes are 0.0084 apart. Over 1,200 seeds the group and the measured formula agree in mean height, level ground and flat top to within 0.002 of the height or the sheet. The group's slopes are 1 % steeper and its roughness between neighbouring points 2 % higher.
+
+Not compared: a sheet whose depth is not its width, and settings other than the defaults. The finest octaves are smaller than the distance between points at the sizes tested, in the source as in the group: what they add there is grain, not shape.
+
+## River
+
+[River](../adapters/blender/geometry_nodes/landforms.py) raises a river valley from its seed: a course that swings along the sheet, terraced slopes on either side and a crest along each edge. It is the first group of the `landforms` family. It takes no geometry and always fits **Width** (across the valley), **Depth** (the way the river runs) and **Height** (from the course to the crests). It gives one open sheet with two material slots, *River Bank* and *River Bed*. The bed is the ground under **Bed Level**, a share of the height, in a darker gravel, and 0 leaves the banks' stone everywhere. Its facets are flat, as Infinigen makes them. **Smooth** shades it smooth.
+
+![The Infinigen River source above, the River group below, four seeds each at 30 m](../review/river/oracle-top-group-below.jpg)
+
+The valley is a triangle wave across the sheet: 1 on a crest, 0 on the course half way to the next crest. Turbulence is added to the wave's phase, so the course and the valley with it swing from side to side (Perlin's marble). **Meander** is how far, and 0 leaves a straight valley. Every layer of the turbulence moves the wave, so Meander roughens the slopes as well: past 2 they break up into hollows unless **Octaves** or **Bends** is lowered. **Bends** counts the broadest swings along a stretch as long as one valley is wide. **Terraces** counts the steps of a slope from the course to a crest, with nearly level treads, and 0 leaves even slopes. The seed varies it from four fifths to six fifths as many and draws that as the source does, so a seed has as many terraces in both. **Channels** puts that many valleys side by side, with a crest at the left edge: twice the width with twice the channels carries on the same valley. **Bed Width** levels the ground along the course. The source has no level bed, so it is 0 by default. **Detail** is the distance between points, and a side has at most 1,025 of them.
+
+![A bed of 5 m; two channels on 60 m with a bed of 3 m; Meander 3 with Bends 1, two octaves and a bed of 3 m on 30 by 60 m; four terraces at Meander 0.5](../review/river/settings.jpg)
+
+Its oracle ([oracle parity](oracle-parity.md)) is the **Infinigen River** [source](#world-mesh-sources): the parameters of Infinigen2's `landscape_river_rand` ([BSD-3-Clause](../licenses/infinigen-BSD-3-Clause.txt)), run by the pinned A.N.T. Landscape. The defaults are those parameters. Like the cliff and the mesa, the river is only a set of parameters handed to that add-on. None of the add-on's code is used. What its operator does with them was measured on its output, on its sheet of 2 by 2:
+
+| Step | Measured |
+| --- | --- |
+| The wave | With the distortion at its least and no strata the height is \|x\|, from 0 on the middle line to the height at either edge, to within 0.001 of the height. Twice the noise size makes the wave twice as broad. |
+| The swing | With the saw bias the height is the phase itself. The distortion moves it in exact proportion (0.25, 0.5 and 1 give 1, 2.000 and 4.000 times as much), by the distortion times a noise, in radians. Over 80 seeds that noise has the spread (0.436 against 0.423), steepness (1.81 against 1.80), roughness at three distances (0.110, 0.425, 0.778 against 0.110, 0.422, 0.768) and extremes (±1.24 against ±1.20) of Blender's own `mathutils.noise.turbulence` on its original noise at the sheet's own coordinates, at eight octaves, and likewise at one. Where the add-on places it was not found, and does not matter to a seeded group. |
+| The terraces | Smooth strata turn a height h of the wave, from 0 to 1, into h + π / 20 × sin(2π × strata × h) / strata, exact to 0.00009 at 1, 1.5 and 3 strata. They count against the height setting: with an offset, (height × h + offset) / height takes h's place, exact to 0.00000002. A tread's middle keeps 1.3 % of the slope. |
+| The cut | The stepped wave runs from 0 to at most 0.226. The preset's minimum of 0 and maximum of 0.5 are never reached, and its `fx_frequency` and `fx_height` change nothing without an effect. |
+
+Blender's original noise is not the Noise Texture node's. It has the statistics of the node's at 1.35 times the height and 0.94 times the fineness: over 250 places its spread, steepness, roughness at five distances and extremes are then within 3 % at eight octaves and within 6 % at one. The group uses the node's noise set so. Run inside one Blender over 600 seeds a side, the group and the add-on then differ in the averages of all eight measures by a tenth to a third of what two halves of 16 of the add-on's seeds typically differ by.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/river.test.ts` judges it as Cliff's test does, with the same seeds and the same [judgement](../test/blender/oracles/relief-measure.ts): the oracle over 16 seeds and the group over 32, at 30 m and at 120 m. It compares eight measures: heights, slopes, roughness at five distances, the outline from left to right, and four that tell a channel by its course, which is each row's lowest point. Those are the course's height all along (a bed), the mean cross-section to either side of it (banks above the bed on both sides), where the course lies, and how far it moves sideways over four distances. **The group meets all 32 limits, and no gap is listed** (2026-12-23). The closest is the outline at 30 m, 0.027 apart against 0.033. A flat plane, a dome, a straight valley without swings and terraces, the river turned upside down and turned a quarter round, Terrain, Cliff, the mountain and canyon presets, no meander, twice the meander, no terraces, two channels, a bed six metres wide, four times the bends and one octave all miss, and one river for every seed misses every variety. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
+
+Not compared: a sheet whose depth is not its width (the source is square), and settings other than the defaults. **Channels**, **Bed Width** and **Bed Level** have no counterpart in the source and are tested on their own. The source's river is a valley, not a river with water: it has no water surface, no fall along its course and no flow, and neither has this group.
 
 ## Town House
 
@@ -518,30 +584,132 @@ It meets every limit on the test's seeds but one: the roofs of houses with two f
 
 ## Tree
 
-[Tree](../adapters/blender/geometry_nodes/trees.py) grows the bare wood of a tree from its **Seed**: a trunk that narrows fast above its foot, branches at even distances, each turned by the golden angle from the one before, and twigs on the branches. It takes no geometry and stands at the origin.
+[Tree](../adapters/blender/geometry_nodes/trees.py) grows a tree from its **Seed**, as wood and as leaves. The wood: a trunk that narrows fast above its foot, branches at even distances, each turned by the golden angle from the one before, and twigs on the branches. It takes no geometry and stands at the origin.
 
 - **Levels** counts the branching: 0 is a bare trunk, 1 adds branches, 2 twigs. **Base**, **Density**, **Branch Length** and **Angle** place the branches, **Twig Density** and **Twig Length** every level after them. A level has at most 20,000 limbs.
 - Every limb is a row of rings whose direction wanders a little at each ring (**Bend**) and turns upwards (**Upward Pull**), so it bends along itself. **Forks** and **Breaks** say how often a branch splits or is broken off.
-- **Mesh** is the wood, with the limbs joined into one surface. The point attributes `radius` (metres) and `level` (0 for the trunk) travel in the GLB.
+- **Mesh** is the wood, with the limbs joined into one surface. It has one material slot, **Bark**, with a plain brown, and the UV map `UVMap`. The point attribute `level` (0 for the trunk) travels in the GLB.
 - **Joints** says how far a limb grows out of the one it sits on. Above 0, Tree makes the joints the way Modular Tree does, whose mesher (MIT) is ported here: it leaves out the parent's faces under the limb, makes the limb's first ring of that hole's rim, and smooths the whole tree in four passes, each drawing a point towards the middle of its neighbours. 1 smooths in full, less smooths less. Every ring starts wider by what the smoothing takes, so a limb ends as thick as it is set. A hole is about **Detail** tall, which on a trunk with closer rings is two or three of them, and a limb has as many sides as its hole's rim has points: with 16 **Sides** on the trunk, branches get 8 to 12 and twigs 6 to 8. A whole tree has about as many triangles as with plain tubes.
-- Some limbs stay plain tubes that start inside their parent: forks, a limb at its parent's first ring, one whose hole would overlap an earlier limb's, and limbs on wood thinner than 2 mm. A level with more than eight limbs to the height of one hole gets no joints at all. At **Joints** 0 every limb is such a tube and shares no vertices with another, and the mesh is byte for byte what the group made before it had joints.
-- **Foliage** is a point cloud along the last level's limbs, **Foliage Density** points per metre. `surface_normal` is where a leaf points, 50° off the limb, `direction` where the limb goes and `radius` the limb's. Connect it to **Instance on Points** with Align to Normal and a leaf whose +Z is its tip.
+- Some limbs stay plain tubes that start inside their parent: forks, a limb at its parent's first ring, one whose hole would overlap an earlier limb's, and limbs on wood thinner than 2 mm. A level with more than eight limbs to the height of one hole gets no joints at all. At **Joints** 0 every limb is such a tube and shares no vertices with another. Its points and faces are those the group made before it had joints. The file is not the same byte for byte, since the wood has UVs and a material now.
+- **Foliage** is a point cloud on the bark of the last level's limbs and of every limb thinner than **Foliage Radius**, **Foliage Density** points per metre. `surface_normal` is where a leaf points, 50° off the limb, `direction` where the limb goes and `radius` the limb's. Connect it to **Instance on Points** with Align to Normal and a leaf of your own whose +Z is its tip.
+- **Leaves** is a mesh of leaf cards on those points, with the one slot **Leaf** and the UV map `UVMap`. See [Leaves](#leaves).
 
 ![Modular Tree above, Tree below](../review/tree/oracle-top-group-bottom.jpg)
 
-There are no materials, UVs, leaves or levels of detail.
+There are no levels of detail.
 
 ![Plain tubes left, joined limbs in the middle, Modular Tree right](../review/tree/joints-plain-joined-oracle.jpg)
 
 ![The faces of a joint: the hole's rim on the trunk, the ring on the bark, and the branch](../review/tree/joint-wire.jpg)
 
+### Bark
+
+The bark's UVs are laid out the way Modular Tree's mesher lays its own (MIT, the same port as the joints):
+
+- **U** goes once round a limb, from 0 to 1. Where it starts again the vertices are doubled, along one line of each limb.
+- **V** runs along the limb and grows by the distance over the girth, so a texture that repeats is as long on the bark as it is wide, on a twig as on the trunk. A limb's V goes on from its parent's where it starts, so no two limbs show the same piece of a texture.
+- A joined limb has a patch of its parent's bark between the rim of its hole and its ring on the bark. The rim keeps the parent's UVs, so no seam runs round the hole. The seam is the ring on the bark, where the limb's own bark starts.
+- The flat end of a tube is a disc as wide in the texture as the limb is thick. Modular Tree leaves its tubes open there.
+
+Three things differ from Modular Tree's layout. The girth is that of a ring with corners, in the middle between two rings, and has no millimetre added: on plain tubes every face is then exactly as long in the texture as it is wide. The patch's circle is where the limb stands in its hole and as wide as the limb, not in the hole's middle at 0.6 of its smaller side, and each of its points lies towards its point of the rim, so that no face turns over. And the texture is not mirrored, which Modular Tree's is as the MTree source turns its faces outwards.
+
+![Modular Tree left, Tree right: a checker of eight squares round a limb](../review/tree/bark-checker-oracle-left-group-right.jpg)
+
+![Modular Tree left, Tree right, with furrows that run along the limbs](../review/tree/bark-furrows-oracle-left-group-right.jpg)
+
+The textures are in the renders only: the group's material is a plain colour.
+
+Measured on four seeds of each size, per triangle, by how many times as far a step in V reaches as the same step in U:
+
+| Bark stretched by more than | a tenth | a quarter | twice |
+| --- | --- | --- | --- |
+| Modular Tree, 8 m | 77 to 78 % | 30 to 35 % | 11 to 13 % |
+| Tree, joined, 8 m | 39 to 42 % | 26 to 27 % | 7 % |
+| Tree, plain tubes, 8 m | 14 to 18 % | 4 to 5 % | 0.2 to 0.4 % |
+| Modular Tree, 12 m | 77 to 78 % | 26 to 30 % | 11 to 13 % |
+| Tree, joined, 12 m | 34 to 39 % | 21 to 23 % | 4 % |
+| Tree, plain tubes, 12 m | 13 to 17 % | 6 to 7 % | 0.2 to 0.3 % |
+
+On plain tubes what is left is where a limb narrows fast: U goes once round it however thin it gets, so the two triangles of a face that narrows cannot both be square. Joined, the smoothing moves the points round every joint after the UVs are laid, as it does in Modular Tree, and stretches the collar of each limb and the faces beside its hole. No triangle of Tree's is turned over in the texture or without area in it. Modular Tree's patch has one triangle without area and about three turned over at every joint: 108 and 324 of 8,754 on the first 8 m tree.
+
+### Leaves
+
+**Leaves** is a second mesh: leaf cards on the points of **Foliage**. A card is one flat face of two triangles with its stalk on its point. Its UVs take the whole texture: U goes across the leaf, V from its stalk to its tip. Its slot **Leaf** has a plain green.
+
+- **Leaves per Point** (4) is how many cards each point has. 0 makes none.
+- **Leaf Size** (0.314 m) is a leaf's length and **Leaf Width** (0.315) its width as a share of that.
+- **Leaf Tilt** (68.75°) is how far a leaf's tip may be raised or lowered from level. Every leaf's width stays level, so its face never looks down. 0 lays every leaf flat, facing up.
+- **Leaf Turn** (180°) is how far a leaf may be turned from pointing away from its twig, seen from above. 180 points it any way. At 0 the first card of a point points where the point's `surface_normal` looks and each further one the golden angle on.
+
+The leaves are a mesh of their own and not a second slot of **Mesh**, for three reasons. In a graph the two go different ways: the wood to a bake, to collision and to the levels of detail, the leaves to a material that is cut out and seen from both sides. Everything that reads **Mesh** as wood, the comparison with Modular Tree among it, would have to tell the slots apart. And a change to the leaves leaves the wood's bytes and every cached step after it as they were. The GLB interchange handles both the same: one GLB for each output, with a primitive for each slot. Where one file is wanted, join the two meshes; they keep their slots.
+
+The oracle is the **MTree** source with its Leaves, four when nothing is set. It puts that many on each ring of a limb thinner than 12 mm, each an outline of eight corners 31.4 cm long and 14 cm wide, tilted by up to 1.2 radians and turned any way. Those leaves are the source's own and not Modular Tree's: its leaf code is not used there. The settings above are that source's numbers when nothing is set. A card is as long as its leaf and as wide as gives the card that outline's area, 311 cm², so that a leaf drawn to fill the card covers as much.
+
+![The MTree source's leaves left, Tree's leaf cards right](../review/tree/leaves-oracle-left-group-right.jpg)
+
+![The same two trees from nearer](../review/tree/leaves-close-oracle-left-group-right.jpg)
+
+The textures are in the render only. The source's leaves have no UVs. Seed 101, which is shown, is by far the leafiest of the oracle's first four 8 m trees: 1,776 leaves, where the other three have 1,360 to 1,468. Tree has 964 on it.
+
+**Where the leaves are.** That source puts its leaves on the rings of Modular Tree's basic mesher that are thinner than 12 mm, whatever the limb's level: one ring at every step of a third of a metre and one at each end of a limb, 4.8 to 5.4 rings to the metre of thin limb on its trees. So **Foliage** has its points on the last level's limbs all along and on every other limb where it is thinner than **Foliage Radius** (12 mm), **Foliage Density** (5) to the metre. A twig of 0.67 m has 3 points, as the oracle's has 3 rings. Foliage Radius 0 leaves the points on the last level alone.
+
+Over 12 seeds of each size, by the same rules as the wood (the limit is the oracle's own spread between its seeds):
+
+| How far off the oracle's average | 8 m | at most | 12 m | at most |
+| --- | --- | --- | --- | --- |
+| Leaves per tree | **319** | 174 | 19 | 468 |
+| Leaf area in all (m²) | **9.93** | 5.41 | 0.58 | 14.6 |
+| Leaf area by height (m² a slice) | **0.993** | 0.665 | 1.01 | 1.87 |
+| Leaves by how far they face from up (share in each 15°) | 0.0028 | 0.0055 | 0.0021 | 0.0051 |
+| Tilt (degrees) | 0.25 | 0.53 | 0.19 | 0.41 |
+| Facing one way round (0 is evenly) | 0.0031 | 0.017 | 0.0015 | 0.011 |
+
+A leaf's area and length are the oracle's within what a GLB's coordinates are stored to, a micrometre a corner. How much the seeds vary is within the limits for all eight measures at both sizes.
+
+**Known gap** ([#1338](https://github.com/moritzbrantner/asset-tooling/issues/1338)). Over the twelve seeds the 8 m tree has 319 leaves fewer than the oracle's on average, and with them less leaf area. A limb has as many leaves as the oracle's. The tree has less thin limb: read by the same skeleton, the oracle's first four 8 m trees have 63 to 82 m of limb thinner than 12 mm and Tree's of seed 101 has 53 m, and the difference is on the limbs that grow from forks (9 to 25 m against 3.5 m). That is the wood's own gap, listed under #1259. Raising Foliage Density would hide it.
+
+A tree without leaves, leaves that all face up and twice as many miss the limits. A test of the settings checks that a card is flat, has the texture's corners at its own and starts on its point, and that each setting does what it names.
+
+### Compared with Modular Tree
+
 The oracle ([oracle parity](oracle-parity.md)) is the pinned [Modular Tree](#world-mesh-sources) as the **MTree** source runs it, without leaves. The group's laws were measured on its output. Its joints are a port of Modular Tree's own, with one change: the limb's ring on the bark is always round, where Modular Tree's is two heaps of points when the hole is long and narrow. MTree grows whole steps of a third of a metre, one short of the length asked for: its Spread of 3 m gives branches of 2.67 m, which is Tree's Branch Length. Its trunk is a 48th longer than its Height.
 
-`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/tree.test.ts` grows 12 trees of each at 8 m and 12 more at 12 m, on other seeds than the group was shaped with. [`tree-skeleton.ts`](../test/blender/oracles/tree-skeleton.ts) recovers trunk, branches and twigs from the triangles alone, the same way for MTree's one merged surface and for separate tubes. It compares height, crown, limbs and lengths by level, radii along the limbs, angles, bending, spacing, bark area by height and triangles per metre. Tree is compared with its limbs joined, which is what it makes when nothing is set. The joints have a test of their own: trunk and branches are one closed surface with no face folded to nothing, the smoothing takes out creases that stitching alone leaves, the trunk stays as thick as a plain one within 4 %, and the triangles within a tenth. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2), and so for how much the seeds vary. Where every oracle tree is the same, the limit is what slicing them at another distance changes. A bare pole, right angles, no taper, half the branches and straight limbs miss. Without `bun scripts/fetch-world-sources.ts` the two oracle tests are skipped, which is not a pass.
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/tree.test.ts` grows 12 trees of each at 8 m and 12 more at 12 m, on other seeds than the group was shaped with. [`tree-skeleton.ts`](../test/blender/oracles/tree-skeleton.ts) recovers trunk, branches and twigs from the triangles alone, the same way for MTree's one merged surface and for separate tubes. It compares height, crown, limbs and lengths by level, radii along the limbs, angles, bending, spacing, bark area by height and triangles per metre. Tree is compared with its limbs joined, which is what it makes when nothing is set. The joints have a test of their own: trunk and branches are one closed surface with no face folded to nothing, the smoothing takes out creases that stitching alone leaves, the trunk stays as thick as a plain one within 4 %, and the triangles within a tenth. The averages may differ by at most what two halves of the oracle's own seeds differ (divided by √2), and so for how much the seeds vary. Where every oracle tree is the same, the limit is what slicing them at another distance changes. A bare pole, right angles, no taper, half the branches and straight limbs miss.
+
+The bark has two tests. [`tree-bark.ts`](../test/blender/oracles/tree-bark.ts) reads points, triangles and UVs, the same way for both tools: Tree's from its GLB, Modular Tree's from [`tree_bark_oracle.py`](../test/blender/oracles/tree_bark_oracle.py). The MTree source leaves the UVs out of its mesh, and released kits are built from it, so it is not changed for a test: the helper grows the same trees through the source's own code and writes them with the UVs Modular Tree's mesher gave them. The test checks that they are the source's trees. One test, on six trees joined and as plain tubes: every vertex has a UV, no triangle is turned over or without area in the texture, the mesh has the one slot Bark, and the seams are where they should be. A seam is an edge whose two faces disagree about a corner's UV by more than a whole number of U. Plain tubes have one round each flat end and nowhere else, and one edge between every two rings where U starts again. A joined limb has lost the end inside its parent and has a seam round its foot instead. The other, on four seeds of each size against MTree's: every tree of ours has less of its bark stretched by more than a tenth, a quarter and twice than the oracle's best tree, as plain tubes at least 80 % of the bark is within a tenth of square and 92 % within a quarter, joined 55 % and 68 %, and Modular Tree has its seams round the feet of its limbs too. A texture twice as long, a mirrored one, one laid on a single point and one whose U does not close round the limb miss.
+
+The leaves have three tests, read by [`tree-leaves.ts`](../test/blender/oracles/tree-leaves.ts) from the GLBs of both tools: the comparison, the wrong leaves that must miss, and the settings. They are described under [Leaves](#leaves).
+
+Without `bun scripts/fetch-world-sources.ts` the five oracle tests are skipped, which is not a pass.
 
 **Known gaps** ([#1259](https://github.com/moritzbrantner/asset-tooling/issues/1259)). 24 of the 68 numbers are over their limits, listed below. The group was shaped as plain tubes, and compared that way (Joints 0, last run on 2026-12-23, no longer part of the test) 15 are over: at both sizes the trunk's radius (2 to 3 mm off on average, and every oracle tree has the same), the branches' radius and their angle (0.5° and 1.7°), at 8 m also crown spread, twigs per tree, branch length and twig angle, at 12 m the twigs' radius, and four of the numbers for how much seeds vary.
 
 Joined, which is what the test compares: the trunk's radius and the branches' angle at 12 m are nearer than as plain tubes (1.7 mm and 3 mm, 1°), and crown spread is within its limit. New are the twigs' radius at both sizes (3 cm and 2 cm off where a twig flares into its branch), triangles per metre at 12 m (6 fewer, since twigs get 6 sides from their holes where plain ones have 9), branches per tree and twig length at 12 m, and more of the numbers for how much seeds vary. Part of this list is the reading and not the tree: the skeleton does not place every plain tube that stands on a joint, so it finds fewer limbs on a joined tree than on the same tree as tubes.
+
+## Plant
+
+[Plant](../adapters/blender/geometry_nodes/plants.py) ([#1329](https://github.com/moritzbrantner/asset-tooling/issues/1329)) grows a rosette from its **Seed**: **Leaves** round a short stem, each a golden angle on from the one before, the lowest standing steepest. It takes no geometry. Its stem stands over the origin and its lowest point is on the ground, so leaves that hang lower than the stem's foot lift the stem off the ground, as they do in the source it replaces.
+
+It is a port of Infinigen's basal plant (BSD-3-Clause, [notice](../THIRD_PARTY_NOTICES.md#world-mesh-sources)): the same layout of leaves, the same two leaves (one widest near its foot that runs to a point, one broad oval), stalks, stem and bending, and the same ranges for what a seed decides. The numbers come from the library's seed function, so a seed here is not Infinigen's plant of that seed. The veins Infinigen presses into a leaf, at most 0.4 % of its length deep, are left out.
+
+- **Variety** says how far a seed's plant strays from the settings: at 1 as far as Infinigen's plants differ from one another, at 0 not at all. Every setting below is the middle of what Infinigen draws. The stem's lean and each leaf's own size, roll and bend are the seed's at any Variety.
+- **Leaf Length** (metres, stalk included; a plant's leaves are 0.55 to 1.45 of it), **Leaf Width**, **Broad Leaves** (the share of seeds that grow the oval leaf) and **Stalk** (the share of a leaf that is bare stalk) shape a leaf.
+- **Lower Angle** and **Upper Angle** are the degrees above level at which the lowest and the top leaf leave the stem. **Droop** hangs a leaf by that share of its length, **Leaf Bend** curls it up or down, **Twist** turns its tip and **Wave** swings its middle line sideways.
+- **Stem Height**, **Stem Radius**, **Lean**, **Stem Wander** and **First Leaf** (where on the stem the lowest leaf sits) shape the stem. **Scale** sizes the whole plant.
+- **Detail** says how finely it is built. At 1 it is built as Infinigen builds it: 190 triangles to a leaf, 212 to a stalk, 5,400 to 5,800 for twelve leaves. At 0.5 a leaf takes 54 and a stalk 56, about 1,500 for twelve leaves, and the shape still meets every limit below. At 0.25 twelve leaves take about 300 and the plant shows its edges from near.
+- **Mesh** has the material slots `Plant Leaf` and `Plant Stem` (the stalks are stem), each with a plain colour. The leaves have the UV map `UVMap`: a leaf fills the square, across its width and from foot to tip. Stem and stalks have no UVs.
+
+![Infinigen's basal plant above, Plant below: twelve, six and twenty-four leaves](../review/plant/oracle-top-group-below.jpg)
+
+![The same plants at Detail 1, 0.5 and 0.25](../review/plant/detail-1-half-quarter.jpg)
+
+The oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `plant_phyllo_basal_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with a number of leaves and a seed, which is what the **Infinigen Plant** source hands it. That source then stands the plant's bounding box over the origin, where Plant stands its stem.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/plant.test.ts` grows 48 of the oracle's plants and 24 of the group's with 12, 6 and 24 leaves, on other seeds than the group was looked at with. [`plant_measure.py`](../test/blender/oracles/plant_measure.py) takes both apart the same way, by material slot and by what is connected, into blades, stalks and the stem. It measures 34 numbers: how many leaves, stalks and stems; a leaf's length, width, outline, arch, angle to level at its foot and overall, and roll; how far a plant's leaves differ in length and angle; how evenly they stand round the plant and how near to a golden spiral they leave the stem; height, reach, leaf area, how much of the ground it covers and the area by height; the stalk's share and thickness; the stem's height, radius, lean and bow; and the triangles of the plant, a leaf, a stalk and the stem. Each limit is the distance that 99 % of random picks of 24 oracle plants keep to its other 24, with as many of each number of leaves ([`plant-parity.ts`](../test/blender/oracles/plant-parity.ts)). A bare stem, a ball, plants with twice the leaves and plants at Variety 0 miss. Every setting has a check of its own. Without the Infinigen environment only the listing, the slots, the UVs and the bytes are checked.
+
+**Plant meets every limit** on the test's seeds (2026-12-23), with no known gaps: at Detail 1 all 34, with the oracle's triangles (6,388 on average against 6,408), and at Detail 0.5 the 30 that are about shape, with 27 % of the triangles. The nearest to its limit is the ground covered, at 0.27 of the oracle's spread against a limit of 0.46. ProcGen Studio's graphs still use the Infinigen source: changing them over is a separate step.
+
+**Not included:** veins, textures, wind, levels of detail beyond Detail, and Infinigen's other plants (the ascending plant with a long stem, and maple and ginkgo leaves).
 
 ## Application LODs
 

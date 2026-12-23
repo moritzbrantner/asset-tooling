@@ -4310,7 +4310,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.swing"
+        "sfx.combat.swing",
+        "sfx.weapon.energy-blade",
+        "shooter-sounds"
       ],
       "title": "RPG Sound Pack — swing"
     },
@@ -4339,7 +4341,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.swing"
+        "sfx.combat.swing",
+        "sfx.weapon.energy-blade",
+        "shooter-sounds"
       ],
       "title": "RPG Sound Pack — swing2"
     },
@@ -4368,7 +4372,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.swing"
+        "sfx.combat.swing",
+        "sfx.weapon.energy-blade",
+        "shooter-sounds"
       ],
       "title": "RPG Sound Pack — swing3"
     },
@@ -4542,7 +4548,10 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.hit.defeated"
+        "sfx.combat.hit.defeated",
+        "sfx.weapon.rocket-launcher",
+        "sfx.weapon.shotgun",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactPunch_heavy_000"
     },
@@ -4571,7 +4580,10 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.hit.defeated"
+        "sfx.combat.hit.defeated",
+        "sfx.weapon.rocket-launcher",
+        "sfx.weapon.shotgun",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactPunch_heavy_001"
     },
@@ -4600,7 +4612,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.counter-used"
+        "sfx.combat.counter-used",
+        "sfx.weapon.shotgun",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactPunch_heavy_002"
     },
@@ -4629,7 +4643,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.hit.defeated"
+        "sfx.combat.hit.defeated",
+        "sfx.player.land",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactSoft_heavy_000"
     },
@@ -4658,7 +4674,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.defeat"
+        "sfx.combat.defeat",
+        "sfx.player.land",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactSoft_heavy_001"
     },
@@ -4809,7 +4827,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.blocked"
+        "sfx.combat.blocked",
+        "sfx.player.hurt",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactMetal_medium_000"
     },
@@ -4838,7 +4858,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.blocked"
+        "sfx.combat.blocked",
+        "sfx.player.hurt",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactMetal_medium_001"
     },
@@ -4925,7 +4947,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.guard-broken"
+        "sfx.combat.guard-broken",
+        "sfx.weapon.rail-gun",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactMetal_heavy_001"
     },
@@ -4954,7 +4978,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.guard-broken"
+        "sfx.combat.guard-broken",
+        "sfx.weapon.rail-gun",
+        "shooter-sounds"
       ],
       "title": "Impact Sounds — impactMetal_heavy_003"
     },
@@ -8570,6 +8596,8 @@
       "tags": [
         "audio",
         "sfx.guest.arrival",
+        "sfx.player.step",
+        "shooter-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — footstep_concrete_000"
@@ -8599,6 +8627,8 @@
       "tags": [
         "audio",
         "sfx.guest.arrival",
+        "sfx.player.step",
+        "shooter-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — footstep_concrete_002"
@@ -8628,6 +8658,8 @@
       "tags": [
         "audio",
         "sfx.guest.arrival",
+        "sfx.player.step",
+        "shooter-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — footstep_concrete_001"
@@ -8657,6 +8689,8 @@
       "tags": [
         "audio",
         "sfx.guest.arrival",
+        "sfx.player.step",
+        "shooter-sounds",
         "zoo-sounds"
       ],
       "title": "Impact Sounds — footstep_concrete_003"
@@ -8863,6 +8897,1267 @@
         "zoo-sounds"
       ],
       "title": "Impact Sounds — impactBell_heavy_000"
+    },
+    {
+      "id": "kenney.sci-fi-sounds",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "distributionMirror": "OpenGameArt upload by Kenney; the archive's License.txt states CC0",
+        "purpose": "CC0 sound effects pack; shooter sound members for asset-tooling #1291"
+      },
+      "provider": "kenney",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 5875104,
+        "path": "sci-fi_sounds.zip",
+        "revision": "1.0",
+        "sha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04",
+        "upstreamId": "sci-fi-sounds",
+        "url": "https://opengameart.org/sites/default/files/sci-fi_sounds.zip"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sci-fi",
+        "sfx"
+      ],
+      "title": "Sci-Fi Sounds"
+    },
+    {
+      "id": "opengameart.shotgun-cock-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/gun-reload-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "SpringySpringo",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 83628,
+        "path": "shotguncock_0.wav",
+        "revision": "2020-06-30",
+        "sha256": "33e007321ba83301c861aef573f2c40b70bc62f8f24c0164877e6dd123e24371",
+        "upstreamId": "gun-reload-sounds",
+        "url": "https://opengameart.org/sites/default/files/shotguncock_0.wav"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx",
+        "sfx.shotgun.slide",
+        "shooter-sounds"
+      ],
+      "title": "Gun reload sounds (shotguncock)"
+    },
+    {
+      "id": "opengameart.catching-fire-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/catching-fire",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "themightyglider",
+        "originalRecordingUrl": "https://freesound.org/people/qubodup/sounds/159725/",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 8259,
+        "path": "flame_0.ogg",
+        "revision": "2017-11-14",
+        "sha256": "c1eaafba3746374c68c30dc8b7ec895dac0e1e66064522f03340dc9b2da4a2cd",
+        "upstreamId": "catching-fire",
+        "url": "https://opengameart.org/sites/default/files/flame_0.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "sfx",
+        "sfx.flame.ignite",
+        "shooter-sounds"
+      ],
+      "title": "Catching fire"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/laserSmall_001.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.laser-small-001-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 7448,
+        "sha256": "ab87913aba9790a0c5fa173d086267ba521ad522fcad2252271db49988313cf5"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.energy-rifle",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — laserSmall_001"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/laserSmall_002.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.laser-small-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 8973,
+        "sha256": "e70139466c3e801358c9041ee17db7ff82c0e9a9cdf44647ad0ea6b9f8458f63"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.energy-rifle",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — laserSmall_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/laserSmall_000.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.laser-small-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 7286,
+        "sha256": "72b589eadd41781257ac859e4f4d030222e623390e4a1a83f6d05329a6e026f1"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.energy-rifle",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — laserSmall_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/laserLarge_003.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.laser-large-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 26104,
+        "sha256": "3c7b3c9d856ee31fa1b92d29322f6ee472446627381595baeaba2af35c07135f"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.rail-gun",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — laserLarge_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/laserLarge_004.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.laser-large-004-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 26283,
+        "sha256": "86c749483b40e1bba9bfea6a04e884d479e5481e52efb6f113341141de516b3b"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.rail-gun",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — laserLarge_004"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/laserLarge_000.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.laser-large-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 25566,
+        "sha256": "a56d95794cd732d6c2d66ce488c14cf557fe526c282897c9a77675c2bd9b77e6"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.rail-gun",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — laserLarge_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/thrusterFire_002.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.thruster-fire-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 205657,
+        "sha256": "5f7731c30196d73777d62eec7cb36a28bf63852e70244057b7625b888e71a3a8"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.rocket-launcher",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — thrusterFire_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.rpg-audio",
+        "path": "Audio/metalLatch.ogg"
+      },
+      "id": "kenney.rpg-audio.metal-latch-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/rpg-audio",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10208,
+        "sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+      },
+      "tags": [
+        "audio",
+        "sfx.arm.catch",
+        "sfx.flame.ignite",
+        "sfx.weapon.grapple",
+        "shooter-sounds"
+      ],
+      "title": "RPG Audio — metalLatch"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.rpg-audio",
+        "path": "Audio/knifeSlice.ogg"
+      },
+      "id": "kenney.rpg-audio.knife-slice-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/rpg-audio",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 15532,
+        "sha256": "4cd96dc630bed9840c15f1dd2306da2cc56a4da26a5d3f1a03c5a7265ac5e54f"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.grapple",
+        "shooter-sounds"
+      ],
+      "title": "RPG Audio — knifeSlice"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.rpg-audio",
+        "path": "Audio/knifeSlice2.ogg"
+      },
+      "id": "kenney.rpg-audio.knife-slice2-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/rpg-audio",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 15099,
+        "sha256": "6c2064d0ef988d1ec3d56868e823ea8823a5cac00f2742560052633529407def"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.grapple",
+        "shooter-sounds"
+      ],
+      "title": "RPG Audio — knifeSlice2"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/forceField_002.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.force-field-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 27647,
+        "sha256": "051b0eafc479695af4ca3607d41fd4be41bae7c21f4f9508d004722b09f1bd63"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.energy-blade",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — forceField_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/forceField_000.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.force-field-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 25672,
+        "sha256": "c2916f2a062c8ddd1aca2826d134fe90847037db31342726ffb0f9097afe339c"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.energy-blade",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — forceField_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/forceField_004.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.force-field-004-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 26885,
+        "sha256": "05609bb296cbc287ae95ac8924c89809d69c89d7bb357cc6a117ec1b1ef65e09"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.energy-blade",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — forceField_004"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/explosionCrunch_000.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.explosion-crunch-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 28274,
+        "sha256": "4b597d658d0ae101f0a030fbeea5fc3a4292ab85f017470a8254a8e7959cbd69"
+      },
+      "tags": [
+        "audio",
+        "sfx.rocket.explode",
+        "sfx.weapon.shotgun",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — explosionCrunch_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/explosionCrunch_002.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.explosion-crunch-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 47907,
+        "sha256": "be2b8ddc62e4a24c91e2e77793de98549ce216faf2f323a917e7d6f34321ff97"
+      },
+      "tags": [
+        "audio",
+        "sfx.rocket.explode",
+        "sfx.weapon.shotgun",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — explosionCrunch_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/explosionCrunch_001.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.explosion-crunch-001-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 47916,
+        "sha256": "fdd04d6f0032d4d57c134ad37f3587d2d00e58c9572715275bd8cf4f43593576"
+      },
+      "tags": [
+        "audio",
+        "sfx.rocket.explode",
+        "sfx.weapon.shotgun",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — explosionCrunch_001"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/explosionCrunch_003.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.explosion-crunch-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 54824,
+        "sha256": "8c7197bb3a1c504690319c3abe0e62a5423ee246dd70caab57963d0b7aa8144f"
+      },
+      "tags": [
+        "audio",
+        "sfx.rocket.explode",
+        "sfx.weapon.shotgun",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — explosionCrunch_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/laserRetro_002.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.laser-retro-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13130,
+        "sha256": "df6112dc4eba5444bc28a1c8b80f6ce942bb2696beb466ac8e736b2ebf3e15b9"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.laser",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — laserRetro_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/thrusterFire_000.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.thruster-fire-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 201216,
+        "sha256": "0fdc474d93f209debf1fc4ea77765a669dcb7676db31b4d8a0a509685bccf374"
+      },
+      "tags": [
+        "audio",
+        "sfx.weapon.flamethrower",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — thrusterFire_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactMetal_light_000.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-metal-light-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 7651,
+        "sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d"
+      },
+      "tags": [
+        "audio",
+        "sfx.blade.strike",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactMetal_light_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactMetal_light_002.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-metal-light-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6804,
+        "sha256": "25a96f90a9a1f88a531e824e126f0519504625e5635e65a72e4f31611428db29"
+      },
+      "tags": [
+        "audio",
+        "sfx.blade.strike",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactMetal_light_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactMetal_light_003.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-metal-light-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 9023,
+        "sha256": "92d5db6bfc672d9dc1b4f390b2900504f013187fa36335472554fafefa9050b1"
+      },
+      "tags": [
+        "audio",
+        "sfx.blade.strike",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactMetal_light_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactMetal_heavy_002.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-metal-heavy-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 5634,
+        "sha256": "b914c8f1eb7c0f34bb165d7c77f4be0351f6be0660c13c53e65424e262e2c093"
+      },
+      "tags": [
+        "audio",
+        "sfx.arm.dock",
+        "sfx.grapple.latch",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactMetal_heavy_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactMetal_heavy_004.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-metal-heavy-004-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 5788,
+        "sha256": "6d65b463c0555dd5be16b8db6d2cbe23a94e07a4637779b8ad17d0db3e500a87"
+      },
+      "tags": [
+        "audio",
+        "sfx.grapple.latch",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactMetal_heavy_004"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/lowFrequency_explosion_001.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.low-frequency-explosion-001-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 9408,
+        "sha256": "cdda50600a4928f2f1b8371224d53c171ac799c1cf2c30b11999508985250b3b"
+      },
+      "tags": [
+        "audio",
+        "sfx.rocket.explode",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — lowFrequency_explosion_001"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/lowFrequency_explosion_000.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.low-frequency-explosion-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 14317,
+        "sha256": "3cb48d86dab63140cfb9aaeea4d4a6846abaca5831d157d8adbec0490da26343"
+      },
+      "tags": [
+        "audio",
+        "sfx.rocket.explode",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — lowFrequency_explosion_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.interface-sounds",
+        "path": "Audio/glass_005.ogg"
+      },
+      "id": "kenney.interface-sounds.glass-005-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/interface-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6206,
+        "sha256": "1f6c88008d0d9fe449197512811785e1d4638daf408a96a4a02756530e019172"
+      },
+      "tags": [
+        "audio",
+        "sfx.target.hit",
+        "shooter-sounds"
+      ],
+      "title": "Interface Sounds — glass_005"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlate_heavy_001.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plate-heavy-001-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 8713,
+        "sha256": "142fd6c77f13d25f318265901163f70f8dfe12f87829169a570025be43de7011"
+      },
+      "tags": [
+        "audio",
+        "sfx.player.hurt",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactPlate_heavy_001"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlate_heavy_003.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plate-heavy-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 8490,
+        "sha256": "59775f8979a396c8a793b0a1db206d5bdc651eae808d858e9acaee8ebda5bc6d"
+      },
+      "tags": [
+        "audio",
+        "sfx.player.hurt",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactPlate_heavy_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlate_light_000.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plate-light-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10474,
+        "sha256": "6e797cf8a5bfc52d7ed5eb47c227974c1cf2a674954fec5b539cea7d62c7282c"
+      },
+      "tags": [
+        "audio",
+        "sfx.player.step",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactPlate_light_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlate_light_001.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plate-light-001-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 11730,
+        "sha256": "947915c2eb6ac57ee08fd3a48b297fd108d69abc72076e79882c21cad0eef56e"
+      },
+      "tags": [
+        "audio",
+        "sfx.player.step",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactPlate_light_001"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlate_light_002.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plate-light-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 9932,
+        "sha256": "8ac5869ea434cf0d364872774efe70b2d666a4f02ba35ddfc1e051d336721be8"
+      },
+      "tags": [
+        "audio",
+        "sfx.player.step",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactPlate_light_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlate_light_003.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plate-light-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10626,
+        "sha256": "dbfb7c1d002576696df3e9a43d6639ee3f342068398b5e7b55bc2389d20508a9"
+      },
+      "tags": [
+        "audio",
+        "sfx.player.step",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactPlate_light_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/impactMetal_000.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.impact-metal-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 15491,
+        "sha256": "956c6612a256aa1a67a2327fffe2454f6b1d82e4c1c2be28fd66916335d5b1d6"
+      },
+      "tags": [
+        "audio",
+        "sfx.player.land",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — impactMetal_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.sci-fi-sounds",
+        "path": "Audio/impactMetal_003.ogg"
+      },
+      "id": "kenney.sci-fi-sounds.impact-metal-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/sci-fi-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 17303,
+        "sha256": "ef29c3943ee701616f65e3d596c13eb3ff6b11ca5b3ac01e7bc923366a5c6f76"
+      },
+      "tags": [
+        "audio",
+        "sfx.player.land",
+        "shooter-sounds"
+      ],
+      "title": "Sci-Fi Sounds — impactMetal_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlate_medium_000.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plate-medium-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10921,
+        "sha256": "b670d30452983369771081319c268475edaaafe782bf4e8d70bd7eef09d8823c"
+      },
+      "tags": [
+        "audio",
+        "sfx.arm.dock",
+        "shooter-sounds"
+      ],
+      "title": "Impact Sounds — impactPlate_medium_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.interface-sounds",
+        "path": "Audio/maximize_009.ogg"
+      },
+      "id": "kenney.interface-sounds.maximize-009-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/interface-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 7650,
+        "sha256": "b4d56386258b3cc1c8f6e5a22465f8cd65de3d4309e022664050f43151e466cd"
+      },
+      "tags": [
+        "audio",
+        "sfx.destruct.armed",
+        "shooter-sounds"
+      ],
+      "title": "Interface Sounds — maximize_009"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.interface-sounds",
+        "path": "Audio/minimize_009.ogg"
+      },
+      "id": "kenney.interface-sounds.minimize-009-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/interface-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 7665,
+        "sha256": "885c20fc8b5b52226288794842a403821cd16e9800ec1d76be7a2f1655542eb8"
+      },
+      "tags": [
+        "audio",
+        "sfx.destruct.cancelled",
+        "shooter-sounds"
+      ],
+      "title": "Interface Sounds — minimize_009"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.interface-sounds",
+        "path": "Audio/drop_003.ogg"
+      },
+      "id": "kenney.interface-sounds.drop-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/interface-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6288,
+        "sha256": "43d086d50f90493a98cd2e09aa6dbf150d164f1578e1ec768d21cb185571ad87"
+      },
+      "tags": [
+        "audio",
+        "sfx.bag.store",
+        "shooter-sounds"
+      ],
+      "title": "Interface Sounds — drop_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.interface-sounds",
+        "path": "Audio/maximize_008.ogg"
+      },
+      "id": "kenney.interface-sounds.maximize-008-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/interface-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Shooter sound member (asset-tooling #1291, docs/shooter-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 9085,
+        "sha256": "57c074e600e193a303ce781c04c0ccc191c6030f9f106594fd94a65e55435c17"
+      },
+      "tags": [
+        "audio",
+        "sfx.station.refill",
+        "shooter-sounds"
+      ],
+      "title": "Interface Sounds — maximize_008"
     }
   ]
 }

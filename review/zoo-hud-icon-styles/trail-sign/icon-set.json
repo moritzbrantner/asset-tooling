@@ -1,0 +1,18 @@
+{
+  "schema": "icon-set-v1",
+  "set": "zoo-hud-trail-sign",
+  "provenance": "Original vector artwork drawn for this repository (#1296). No third-party artwork was used or traced.",
+  "canvas": 64,
+  "sizes": [32, 48, 64, 128],
+  "padding": 0,
+  "icons": [
+    { "id": "inspect", "source": "inspect.svg" },
+    { "id": "path", "source": "path.svg" },
+    { "id": "habitat", "source": "habitat.svg" },
+    { "id": "zones", "source": "zones.svg" },
+    { "id": "demolish", "source": "demolish.svg" },
+    { "id": "food-stand", "source": "food-stand.svg" },
+    { "id": "money", "source": "money.svg" },
+    { "id": "guests", "source": "guests.svg" }
+  ]
+}

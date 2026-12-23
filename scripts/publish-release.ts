@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { findConsumers, loadConsumers, readArtifacts, type Artifacts, type Consumer, type Pin } from "./prepare-release.ts";
+import { findConsumers, loadConsumers, pinnedSha256, readArtifacts, type Artifacts, type Consumer, type Pin } from "./prepare-release.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "./report-kit-costs.ts";
 import { verifyMapsShortbreadRelease } from "./build-maps-shortbread-release.ts";
 import { readReleaseData, RELEASES_DIR } from "./release-data.ts";
@@ -79,9 +79,14 @@ const NODE_LIBRARY = path.posix.join("adapters", "blender", "geometry_nodes");
 
 /**
  * The library's families a release's groups come from. A run loads the core and its group's family only, so the other
- * families change nothing in the build. A release that reads the library without an entry here counts all of it.
+ * families change nothing in the build. The Infinigen object generators (src/world-sources.ts) count as the family
+ * "infinigen": a run loads their module and pinned environment only for one of their groups (#1275). A release that
+ * reads the library without an entry here counts all of it.
  */
 export const RELEASE_NODE_FAMILIES: Record<string, readonly string[]> = { "limestone-rocks": ["rocks"] };
+const INFINIGEN_FAMILY = "infinigen";
+/** The Infinigen module and the two files it reads. Joined for the same reason as NODE_LIBRARY. */
+const INFINIGEN_SOURCES = ["src/infinigen-mesh.ts", ...["infinigen_mesh.py", "infinigen-requirements.txt"].map((file) => path.posix.join("adapters", "blender", file))];
 
 type DeclaredSourceRule = "shared-source" | "release-manifest" | "build-script" | "build-argument" | "blender-pin" | "lfs-input" | "processor-pin";
 
@@ -109,9 +114,10 @@ export function releaseSources(release: RollingRelease, root = ROOT, trace?: Map
     declared.set("stability/processors.json", "processor-pin");
   }
   const references = trace && new Map<string, SourceReference>();
-  const closure = sourceClosure([release.script], root, undefined, references && { references });
   const families = RELEASE_NODE_FAMILIES[release.name];
-  const modules = families && ["core", ...families].map((name) => `${NODE_LIBRARY}/${name}.py`);
+  const unused = families && !families.includes(INFINIGEN_FAMILY) ? INFINIGEN_SOURCES : [];
+  const closure = sourceClosure([release.script], root, undefined, references && { references }).filter((source) => !unused.includes(source));
+  const modules = families && ["core", ...families.filter((name) => name !== INFINIGEN_FAMILY)].map((name) => `${NODE_LIBRARY}/${name}.py`);
   const transitive = modules ? closure.flatMap((source) => source === NODE_LIBRARY ? modules : [source]) : closure;
   if (modules && references?.has(NODE_LIBRARY)) {
     for (const module of modules) references.set(module, references.get(NODE_LIBRARY)!);
@@ -450,11 +456,11 @@ function sameJson(a: string, b: string): boolean {
 
 /** Whether one pinned file already pins these artifacts. JSON copies compare by value, since a consumer may reformat them. */
 export async function pinMatches(content: string, pin: Pin, artifacts: Artifacts): Promise<boolean> {
-  if (pin.type === "tar-sha256") {
+  if (pin.type === "tar-sha256" || pin.type === "manifest-sha256") {
     const at = content.indexOf(pin.after);
     if (at < 0) return false;
     const hash = /(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/.exec(content.slice(at + pin.after.length));
-    return hash?.[0] === artifacts.sha256;
+    return hash?.[0] === (await pinnedSha256(pin, artifacts));
   }
   const from = pin.type === "export-ref" ? "export.ref.json" : pin.from;
   if (!artifacts.releaseFiles.includes(from)) throw new Error(`${pin.path}: the build has no ${from}`);

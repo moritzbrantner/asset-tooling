@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { applyPins, findConsumers, loadConsumers, publishCommands, readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
+import { pinMatches } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
 
@@ -75,6 +76,23 @@ describe("prepare-release", () => {
     expect(await readFile(path.join(checkout, "assets/kit.pin.json"), "utf8")).toBe(`{\n  "release": "kit",\n  "tarSha256": "${NEW}"\n}\n`);
     expect(await readFile(path.join(checkout, "assets/export.ref.json"), "utf8")).toBe('{"sha256":"new"}\n');
     expect(await applyPins(checkout, [...pins], artifacts)).toEqual([]);
+  });
+
+  test("rewrites the manifest sha256 beside the tar's, as the shooter pins both", async () => {
+    const { artifacts: dir, checkout } = await fixture();
+    const manifest = "d".repeat(64), pinFile = path.join(checkout, "assets/kit.pin.json");
+    await writeFile(path.join(dir, "export.ref.json"), JSON.stringify({ sha256: manifest }));
+    const stale = `{ "sha256": "${OLD}", "manifestSha256": "${OLD}" }\n`;
+    await writeFile(pinFile, stale);
+    const artifacts = await readArtifacts(dir);
+    const pins = (await loadConsumers()).find((c) => c.repo === "moenarch-games/shooter")!.pins!.map((pin) => ({ ...pin, path: "assets/kit.pin.json" }));
+    await applyPins(checkout, pins, artifacts);
+    const pinned = await readFile(pinFile, "utf8");
+    expect(pinned).toBe(`{ "sha256": "${NEW}", "manifestSha256": "${manifest}" }\n`);
+    for (const pin of pins) {
+      expect(await pinMatches(pinned, pin, artifacts)).toBe(true);
+      expect(await pinMatches(stale, pin, artifacts)).toBe(false);
+    }
   });
 
   test("refuses an ambiguous anchor or a release file the build lacks", async () => {

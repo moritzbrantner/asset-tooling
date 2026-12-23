@@ -25,11 +25,22 @@ Park pieces (#625, consumer zoo#190) replace Zoo's code-built fences, gates, ben
 - ``fence`` / ``wood``, ``steel``, ``boundary``: one 1 m tile-edge segment along X with half a post at each
   end, so neighbouring segments share one post; ``post-wood``, ``post-steel``, ``post-boundary`` are the
   matching full posts for open ends and corners;
+- ``fence`` / ``<junction>-<style>`` (#1301, consumer zoo#258): ``end``, ``straight``, ``corner``, ``tee`` and
+  ``cross`` for each of the three styles, standing on a tile corner with an arm reaching half way along each
+  fenced tile edge, so any two pieces meet in one shared edge loop;
 - ``gate`` / ``service``: two posts under a lintel and a closed, braced plank leaf, in place of a segment;
 - ``bench`` / ``park``: slatted wooden seat and back on dark metal side frames, facing +Z;
 - ``sign`` / ``education`` and ``post``: a plain cream board on two posts and a small yellow signpost;
 - ``pond`` / ``edge``, ``corner``, ``reeds``: rim stones along one water-tile edge, an outer-corner stone
   pair and a reed clump with two cattails.
+
+Visitor plaza (#1302, consumer zoo#252), Zoo's second scenery theme, one tile per piece:
+
+- ``arch`` / ``entrance``: a round arch on two pillars with a blank board on top, walked through along Z;
+- ``planter`` / ``small`` and ``large``: a tub with a clipped topiary and a flower trough along X;
+- ``bin`` / ``park``: a round litter bin with a domed lid;
+- ``frontage`` / ``wall``, ``corner``, ``ticket``, ``kiosk``: a roofed wall on the tile's centre line, its corner
+  pier (arms east and north), a ticket booth front and a snack kiosk front, joining at x = +-0.5.
 
 The natural shapes are lathes of a rounded profile (the rocks with a fixed analytic lumpiness), the park
 pieces flat-shaded blocks, all built directly into one BMesh, so the face order is fixed and there is no randomness. ``build(kind, variant, collection,
@@ -47,6 +58,14 @@ PIECES = (("tree", "round"), ("tree", "pine"), ("tree", "acacia"), ("bush", "rou
           ("fence", "post-wood"), ("fence", "post-steel"), ("fence", "post-boundary"),
           ("gate", "service"), ("bench", "park"), ("sign", "education"), ("sign", "post"),
           ("pond", "edge"), ("pond", "corner"), ("pond", "reeds"))
+# Junction pieces (#1301): the ports of each piece, as in the fence-wall kit (src/fence-wall-recipe.ts, glTF compass:
+# east +X, north -Z). The other quarter turns are the consumer's.
+JUNCTION_PORTS = {"end": ("east",), "straight": ("east", "west"), "corner": ("east", "north"),
+                  "tee": ("east", "north", "west"), "cross": ("east", "north", "west", "south")}
+FENCE_STYLES = ("wood", "steel", "boundary")
+PIECES += tuple(("fence", f"{junction}-{style}") for style in FENCE_STYLES for junction in JUNCTION_PORTS)
+PIECES += (("arch", "entrance"), ("planter", "small"), ("planter", "large"), ("bin", "park"),
+           ("frontage", "wall"), ("frontage", "corner"), ("frontage", "ticket"), ("frontage", "kiosk"))
 SHARP_ANGLE = math.radians(48)
 
 # name: (sRGB base colour, roughness)
@@ -73,6 +92,15 @@ MATERIALS = {
     "sign-yellow": ((0.95, 0.82, 0.45), 0.7),
     "reed": ((0.42, 0.58, 0.3), 0.7),
     "cattail": ((0.45, 0.3, 0.18), 0.8),
+    # visitor plaza (#1302), after the code-built entrance gate in Zoo's park-scene.ts
+    "plaza-wall": ((0.89, 0.83, 0.67), 0.85),
+    "plaza-trim": ((0.96, 0.92, 0.81), 0.8),
+    "plaza-roof": ((0.74, 0.34, 0.25), 0.75),
+    "plaza-green": ((0.19, 0.45, 0.37), 0.6),
+    "plaza-gold": ((0.9, 0.76, 0.4), 0.55),
+    "glass": ((0.56, 0.8, 0.85), 0.35),
+    "soil": ((0.33, 0.23, 0.16), 0.9),
+    "flower-pink": ((0.93, 0.45, 0.55), 0.6),
 }
 
 
@@ -180,6 +208,42 @@ class Builder:
     def box(self, mat, x, y, z, roll=None):
         """An axis-aligned box over the ranges ``x``, ``y`` and ``z`` (Blender axes)."""
         self.block(mat, [(z[0], x[0], x[1], y[0], y[1]), (z[1], x[0], x[1], y[0], y[1])], roll)
+
+    def arm_box(self, mat, heading, along, half, z, skip=()):
+        """A box on an arm leaving the origin towards the unit vector ``heading`` (Blender x, y): ``along`` is its
+        range on the arm, ``half`` its half width across it and ``z`` its height range. ``skip`` leaves out the
+        faces nothing can see: ``start``, ``end``, ``bottom`` or ``top``."""
+        dx, dy = heading
+        ends = [[self.bm.verts.new((a * dx - w * dy, a * dy + w * dx, h)) for w, h in ((-half, z[0]), (half, z[0]), (half, z[1]), (-half, z[1]))] for a in along]
+        faces = {"start": tuple(reversed(ends[0])), "end": tuple(ends[1])}
+        for i, side in enumerate(("bottom", "left", "top", "right")):
+            j = (i + 1) % 4
+            faces[side] = (ends[0][i], ends[0][j], ends[1][j], ends[1][i])
+        index = self.slot(mat)
+        for side, verts in faces.items():
+            if side not in skip:
+                self.bm.faces.new(verts).material_index = index
+
+    def prism(self, mat, outline, along, axis="x"):
+        """A closed outline extruded over the range ``along``: [(y, z), ...] along X, or [(x, z), ...] along Y for
+        ``axis`` "y". Flat, except that an outline's own shallow curve is shaded smooth (an arch's soffit)."""
+        piece = bmesh.new()
+        loops = [[piece.verts.new((a, u, z) if axis == "x" else (u, a, z)) for u, z in outline] for a in along]
+        piece.faces.new(loops[0])
+        piece.faces.new(list(reversed(loops[1])))
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            piece.faces.new((loops[0][j], loops[0][i], loops[1][i], loops[1][j]))
+        bmesh.ops.recalc_face_normals(piece, faces=piece.faces)
+        index = self.slot(mat)
+        for face in piece.faces:
+            face.material_index = index
+            face.smooth = True
+        mesh = bpy.data.meshes.new("zoo-piece")
+        piece.to_mesh(mesh)
+        piece.free()
+        self.bm.from_mesh(mesh)
+        bpy.data.meshes.remove(mesh)
 
     def finish(self, collection, parent):
         mesh = bpy.data.meshes.new(self.name)
@@ -378,6 +442,60 @@ def full_post(kind):
     return build_post
 
 
+# Junction pieces (#1301) stand on a tile corner. Each arm runs from the post to its port, the middle of a tile edge
+# (0.5 m out), with the rails, wall, bars and balusters where the segments above have them. A port is open and has no
+# face on its plane; every arm of a style has the same section, symmetric about the arm, so two facing ports share
+# one edge loop at any quarter turn.
+HEADINGS = {"east": (1, 0), "north": (0, 1), "west": (-1, 0), "south": (0, -1)}  # Blender x, y
+OPEN = ("start", "end")
+UPRIGHT = ("bottom", "top")
+
+
+def arm_wood(b, heading, start):
+    for z in (0.2, 0.42):
+        b.arm_box("wood", heading, (start, 0.5), 0.0225, (z - 0.03, z + 0.03), OPEN)
+
+
+def arm_steel(b, heading, start):
+    rails = (0.08, 0.51, 0.94)
+    for z in rails:
+        b.arm_box("steel", heading, (start, 0.5), 0.016, (z - 0.018, z + 0.018), OPEN)
+    # The segment's bars, 0.095 m apart from the edge's middle outwards: the port cuts the middle bar in half.
+    b.arm_box("steel", heading, (0.492, 0.5), 0.008, (rails[0], rails[-1]), UPRIGHT + ("end",))
+    for i in range(1, 5):
+        at = 0.5 - 0.095 * i
+        b.arm_box("steel", heading, (at - 0.008, at + 0.008), 0.008, (rails[0], rails[-1]), UPRIGHT)
+
+
+def arm_boundary(b, heading, start):
+    b.arm_box("rock", heading, (start, 0.5), 0.075, (0, 0.2), OPEN + UPRIGHT)
+    b.arm_box("rock-light", heading, (start, 0.5), 0.085, (0.2, 0.235), OPEN)
+    for z in (0.34, 0.55):
+        b.arm_box("hedge", heading, (start, 0.5), 0.02, (z - 0.022, z + 0.022), OPEN)
+    for at in (0.412, 0.236):  # the segment's four balusters, two on each arm
+        b.arm_box("hedge", heading, (at - 0.016, at + 0.016), 0.016, (0.235, 0.55), UPRIGHT)
+
+
+ARMS = {"wood": arm_wood, "steel": arm_steel, "boundary": arm_boundary}
+
+
+def junction(style, name):
+    def build_junction(b):
+        width, depth, height, cap, scale, mat, cap_mat = POSTS[style]
+        # An end or straight keeps the segments' post; where runs turn or meet it is square, the same from every arm.
+        half_y = depth / 2
+        half_x = width / 2 if name in ("end", "straight") else half_y
+        lip = 0.006
+        b.box(mat, (-half_x, half_x), (-half_y, half_y), (0, height))
+        b.block(cap_mat, [(z, -x, x, -y, y) for z, x, y in (
+            (height - 0.004, half_x + lip, half_y + lip), (height + cap * 0.35, half_x + lip, half_y + lip),
+            (height + cap, half_x * scale, half_y * scale))])
+        for port in JUNCTION_PORTS[name]:
+            ARMS[style](b, HEADINGS[port], half_x - 0.01)
+        return {"style": style, "junction": name, "ports": list(JUNCTION_PORTS[name]), "cell": 1, "stands": "tile-corner"}
+    return build_junction
+
+
 def build_gate_service(b):
     # Two wooden posts under a lintel, and a closed, braced plank leaf with steel hinges; it takes one segment's place.
     for x in (-0.44, 0.44):
@@ -465,6 +583,145 @@ def build_pond_reeds(b):
     return {"blades": len(blades), "cattails": 2}
 
 
+# ---------------------------------------------------------------- visitor plaza (#1302)
+# Cream walls, terracotta roofs, dark green and gold, after Zoo's own entrance gate. Every piece stands on one tile.
+# The frontage modules stand on the tile's centre line and end in the same closed section at x = +-0.5, so they join
+# each other, and the arch's pillars, at any quarter turn and still look finished on their own.
+
+def wall_run(b, along, axis="x"):
+    """The frontage's section over the range ``along``: plinth, wall, cornice and a low terracotta roof."""
+    def slab(mat, half, z0, z1):
+        b.prism(mat, [(-half, z0), (half, z0), (half, z1), (-half, z1)], along, axis)
+    slab("rock-light", 0.15, 0, 0.12)
+    slab("plaza-wall", 0.13, 0.12, 0.82)
+    slab("plaza-trim", 0.16, 0.82, 0.88)
+    b.prism("plaza-roof", [(-0.21, 0.88), (0.21, 0.88), (0.21, 0.91), (0, 1.04), (-0.21, 0.91)], along, axis)
+
+
+def build_arch_entrance(b):
+    # Two pillars at the tile's edges under a round arch, with a blank gold-framed board on both faces.
+    spring, inner, outer, steps = 1.1, 0.31, 0.48, 12
+    for side in (-1, 1):
+        def span(near, far):
+            return tuple(sorted((side * near, side * far)))
+        b.box("rock-light", span(0.29, 0.5), (-0.16, 0.16), (0, 0.12))
+        b.box("plaza-wall", span(0.31, 0.5), (-0.14, 0.14), (0.12, spring - 0.06))
+        b.box("plaza-trim", span(0.29, 0.5), (-0.17, 0.17), (spring - 0.06, spring))
+    band = arc(0, spring, outer, 0, 180, steps) + arc(0, spring, inner, 180, 0, steps)
+    b.prism("plaza-green", band, (-0.12, 0.12), "y")
+    # The board stands on the crown, narrower than the arch, so the curve stays visible from the high park camera.
+    b.box("plaza-gold", (-0.31, 0.31), (-0.03, 0.03), (1.52, 1.78))
+    b.box("board", (-0.28, 0.28), (-0.04, 0.04), (1.55, 1.75))
+    for side in (-1, 1):
+        b.lathe("plaza-gold", ball(0.05, 4), (side * 0.31, 0, 1.81), segments=8)
+    return {"opening": {"width": 2 * 0.29, "height": spring}, "boards": 2, "passage": "z"}
+
+
+def build_planter_small(b):
+    # A terracotta tub with a clipped two-ball topiary.
+    b.lathe("plaza-roof", [(0, 0), (0.14, 0), (0.185, 0.22), (0.205, 0.22), (0.205, 0.27), (0.17, 0.27), (0.17, 0.245)], segments=12)
+    b.lathe("soil", [(0.172, 0.245), (0, 0.25)], segments=12)
+    b.lathe("trunk", [(0.022, 0.24), (0.022, 0.4)], segments=6)
+    b.lathe("bush", ball(0.17), (0, 0, 0.5), segments=12)
+    b.lathe("bush-light", ball(0.115), (0, 0, 0.77), segments=10)
+    return {"size": "small", "topiary": 2}
+
+
+def build_planter_large(b):
+    # A stone trough along X with three clipped mounds and flowers between them.
+    b.box("plaza-wall", (-0.43, 0.43), (-0.15, 0.15), (0, 0.2))
+    for x, y in (((-0.46, 0.46), (-0.18, -0.13)), ((-0.46, 0.46), (0.13, 0.18)), ((-0.46, -0.41), (-0.13, 0.13)), ((0.41, 0.46), (-0.13, 0.13))):
+        b.box("plaza-trim", x, y, (0.2, 0.25))
+    b.box("soil", (-0.41, 0.41), (-0.13, 0.13), (0.19, 0.225))
+    for x, mat in ((-0.27, "bush"), (0, "bush-light"), (0.27, "bush")):
+        b.lathe(mat, dome(0.125, 0.2), (x, 0.01, 0.22), segments=10)
+    for i, (x, y) in enumerate(((-0.135, -0.075), (0.135, -0.075), (-0.135, 0.085), (0.135, 0.085), (-0.36, -0.08), (0.36, -0.08), (0.0, -0.105))):
+        b.lathe("leaf", [(0.02, 0.0), (0.02, 0.08)], (x, y, 0.22), segments=4)
+        b.lathe("flower-pink" if i % 2 == 0 else "plaza-gold", ball(0.045, 3), (x, y, 0.32), segments=6)
+    return {"size": "large", "mounds": 3, "flowers": 7}
+
+
+def build_bin_park(b):
+    # A round litter bin with a gold band and a domed lid on four short posts, open all round for the litter.
+    b.lathe("iron", [(0, 0), (0.13, 0), (0.13, 0.03)], segments=12)
+    b.lathe("plaza-green", [(0.12, 0.03), (0.15, 0.34), (0.13, 0.34), (0.12, 0.28)], segments=12)
+    b.lathe("iron", [(0.122, 0.28), (0, 0.28)], segments=12)
+    b.lathe("plaza-gold", [(0.143, 0.24), (0.152, 0.24), (0.156, 0.285), (0.146, 0.285)], segments=12)
+    for i in range(4):
+        a = math.radians(45 + 90 * i)
+        x, y = 0.12 * math.cos(a), 0.12 * math.sin(a)
+        b.box("iron", (x - 0.012, x + 0.012), (y - 0.012, y + 0.012), (0.3, 0.43))
+    b.lathe("plaza-green", dome(0.165, 0.09, 3), (0, 0, 0.42), segments=12)
+    b.lathe("plaza-gold", ball(0.025, 3), (0, 0, 0.52), segments=6)
+    return {"lid": "domed"}
+
+
+def build_frontage_wall(b):
+    # The plain module: two shallow pilasters on each face, half a tile apart along a run.
+    wall_run(b, (-0.5, 0.5))
+    for x in (-0.25, 0.25):
+        b.box("plaza-trim", (x - 0.035, x + 0.035), (-0.145, 0.145), (0.1, 0.83))
+    return {"ports": ["east", "west"], "stands": "tile-centre"}
+
+
+def build_frontage_corner(b):
+    # A square pier under a pyramid roof, with an arm to the east and one to the north (Blender +y).
+    wall_run(b, (0.18, 0.5), "x")
+    wall_run(b, (0.18, 0.5), "y")
+    b.box("rock-light", (-0.22, 0.22), (-0.22, 0.22), (0, 0.12))
+    b.box("plaza-wall", (-0.2, 0.2), (-0.2, 0.2), (0.12, 1.0))
+    b.box("plaza-trim", (-0.23, 0.23), (-0.23, 0.23), (1.0, 1.06))
+    b.block("plaza-roof", [(1.06, -0.28, 0.28, -0.28, 0.28), (1.09, -0.28, 0.28, -0.28, 0.28), (1.32, -0.02, 0.02, -0.02, 0.02)])
+    b.lathe("plaza-gold", ball(0.045, 4), (0, 0, 1.34), segments=8)
+    return {"ports": ["east", "north"], "stands": "tile-centre"}
+
+
+def booth(b, front, back, top):
+    """A booth body in the middle of the module, deeper than the wall run that carries it to the tile's edges, with a
+    staff door on the back."""
+    wall_run(b, (-0.5, 0.5))
+    b.box("rock-light", (-0.42, 0.42), (front - 0.02, back + 0.02), (0, 0.12))
+    b.box("plaza-wall", (-0.4, 0.4), (front, back), (0.12, top))
+    b.box("plaza-trim", (-0.15, 0.15), (back, back + 0.015), (0.1, 0.77))
+    b.box("plaza-green", (-0.12, 0.12), (back, back + 0.025), (0.12, 0.74))
+    b.lathe("plaza-gold", ball(0.018, 3), (0.08, back + 0.03, 0.42), segments=6)
+
+
+def build_frontage_ticket(b):
+    # A ticket booth under a gable: a barred window over a counter, and a blank gold board above it.
+    front, back = -0.32, 0.3
+    booth(b, front, back, 1.0)
+    b.prism("plaza-wall", [(-0.4, 1.0), (0.4, 1.0), (0, 1.26)], (front, back), "y")
+    for side in (-1, 1):  # two roof slabs meeting at the ridge
+        b.prism("plaza-roof", [(0, 1.27), (side * 0.47, 0.965), (side * 0.47, 1.01), (0, 1.32)], (front - 0.06, back + 0.04), "y")
+    b.box("plaza-trim", (-0.27, 0.27), (front - 0.02, front), (0.42, 0.84))
+    b.box("glass", (-0.23, 0.23), (front - 0.026, front), (0.46, 0.8))
+    b.box("plaza-trim", (-0.012, 0.012), (front - 0.034, front), (0.46, 0.8))
+    b.box("plaza-green", (-0.31, 0.31), (front - 0.1, front), (0.39, 0.43))
+    b.box("plaza-gold", (-0.2, 0.2), (front - 0.03, front), (0.9, 1.05))
+    return {"front": "ticket", "ports": ["east", "west"], "stands": "tile-centre"}
+
+
+def build_frontage_kiosk(b):
+    # A snack kiosk: an open hatch with a counter and goods under a striped awning, and a green flat roof.
+    front, back = -0.26, 0.32
+    booth(b, front, back, 1.06)
+    b.box("plaza-green", (-0.44, 0.44), (front - 0.04, back + 0.04), (1.06, 1.14))
+    b.box("plaza-trim", (-0.41, 0.41), (front - 0.01, back + 0.01), (1.14, 1.17))
+    b.box("iron", (-0.33, 0.33), (front - 0.008, front), (0.44, 0.86))
+    b.box("plaza-trim", (-0.37, 0.37), (front - 0.13, front), (0.4, 0.44))
+    b.box("plaza-green", (-0.33, 0.33), (front - 0.02, front), (0.16, 0.38))
+    for x, mat in ((-0.24, "berry"), (-0.12, "plaza-gold"), (0.16, "flower-pink")):  # jars on the counter
+        b.lathe(mat, [(0, 0), (0.04, 0), (0.04, 0.09), (0.025, 0.11), (0, 0.11)], (x, front - 0.07, 0.44), segments=8)
+    stripes, half = 7, 0.42
+    for i in range(stripes):
+        x0 = -half + 2 * half * i / stripes
+        b.prism("plaza-roof" if i % 2 == 0 else "plaza-trim",
+                [(front, 1.0), (front - 0.22, 0.86), (front - 0.22, 0.79), (front - 0.2, 0.79), (front - 0.2, 0.845), (front, 0.97)],
+                (x0, x0 + 2 * half / stripes))
+    return {"front": "kiosk", "ports": ["east", "west"], "stands": "tile-centre"}
+
+
 BUILDERS = {("tree", "round"): build_tree_round, ("tree", "pine"): build_tree_pine, ("tree", "acacia"): build_tree_acacia,
             ("bush", "round"): build_bush_round, ("grass", "tuft"): build_grass_tuft,
             ("rock", "round"): build_rock_round, ("rock", "boulder"): build_rock_boulder,
@@ -473,7 +730,12 @@ BUILDERS = {("tree", "round"): build_tree_round, ("tree", "pine"): build_tree_pi
             ("fence", "post-wood"): full_post("wood"), ("fence", "post-steel"): full_post("steel"),
             ("fence", "post-boundary"): full_post("boundary"), ("gate", "service"): build_gate_service,
             ("bench", "park"): build_bench_park, ("sign", "education"): build_sign_education, ("sign", "post"): build_sign_post,
-            ("pond", "edge"): build_pond_edge, ("pond", "corner"): build_pond_corner, ("pond", "reeds"): build_pond_reeds}
+            ("pond", "edge"): build_pond_edge, ("pond", "corner"): build_pond_corner, ("pond", "reeds"): build_pond_reeds,
+            **{("fence", f"{name}-{style}"): junction(style, name) for style in FENCE_STYLES for name in JUNCTION_PORTS},
+            ("arch", "entrance"): build_arch_entrance, ("planter", "small"): build_planter_small,
+            ("planter", "large"): build_planter_large, ("bin", "park"): build_bin_park,
+            ("frontage", "wall"): build_frontage_wall, ("frontage", "corner"): build_frontage_corner,
+            ("frontage", "ticket"): build_frontage_ticket, ("frontage", "kiosk"): build_frontage_kiosk}
 
 
 def build(kind, variant, collection, location=(0, 0, 0)):

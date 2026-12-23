@@ -3,7 +3,7 @@
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-zoo-scenery.ts --out <directory>
 // Each piece is one external.blender.script@1 run, checked through scene.import.gltf@2. The GLBs are exported
 // as the self-contained static-glb-png-v1 package (the farm-structures format), packed to
-// <directory>/zoo-scenery.tar (+ .sha256), next to the measured zoo-scenery-descriptor-v2
+// <directory>/zoo-scenery.tar (+ .sha256), next to the measured zoo-scenery-descriptor-v3
 // (<directory>/zoo-scenery.descriptor.json), lineage.json and export.ref.json.
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -12,10 +12,12 @@ import { STATIC_ASSET_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
+import { FENCE_WALL_PIECES } from "../src/fence-wall-recipe.js";
 import { buildKitPart, documentBounds, exportKitBundle, runKitCli, triangles, type KitPart } from "../src/kit-bundle.js";
 
-export type ZooSceneryKind = "tree" | "bush" | "grass" | "rock" | "fence" | "gate" | "bench" | "sign" | "pond";
+export type ZooSceneryKind = "tree" | "bush" | "grass" | "rock" | "fence" | "gate" | "bench" | "sign" | "pond" | "arch" | "planter" | "bin" | "frontage";
 export type ZooSceneryPiece = { kind: ZooSceneryKind; variant: string };
+export const ZOO_FENCE_STYLES = ["wood", "steel", "boundary"] as const;
 /** Logical keys `<kind>.mesh`; the first variant of each kind is its default. */
 export const ZOO_SCENERY_PIECES: readonly ZooSceneryPiece[] = [
   { kind: "tree", variant: "round" }, { kind: "tree", variant: "pine" }, { kind: "tree", variant: "acacia" }, { kind: "bush", variant: "round" },
@@ -26,8 +28,13 @@ export const ZOO_SCENERY_PIECES: readonly ZooSceneryPiece[] = [
   { kind: "fence", variant: "post-wood" }, { kind: "fence", variant: "post-steel" }, { kind: "fence", variant: "post-boundary" },
   { kind: "gate", variant: "service" }, { kind: "bench", variant: "park" }, { kind: "sign", variant: "education" },
   { kind: "sign", variant: "post" }, { kind: "pond", variant: "edge" }, { kind: "pond", variant: "corner" }, { kind: "pond", variant: "reeds" },
+  // Junction pieces (#1301): they stand on tile corners and meet through the fence-wall kit's ports (FENCE_WALL_PORTS).
+  ...ZOO_FENCE_STYLES.flatMap((style) => FENCE_WALL_PIECES.map((junction) => ({ kind: "fence" as const, variant: `${junction}-${style}` }))),
+  // Visitor plaza (#1302): one tile each; the frontage modules stand on the tile's centre line and join at x = -0.5 and 0.5.
+  { kind: "arch", variant: "entrance" }, { kind: "planter", variant: "small" }, { kind: "planter", variant: "large" }, { kind: "bin", variant: "park" },
+  { kind: "frontage", variant: "wall" }, { kind: "frontage", variant: "corner" }, { kind: "frontage", variant: "ticket" }, { kind: "frontage", variant: "kiosk" },
 ];
-export const ZOO_DESCRIPTOR_SCHEMA = "zoo-scenery-descriptor-v2";
+export const ZOO_DESCRIPTOR_SCHEMA = "zoo-scenery-descriptor-v3";
 export const ZOO_DESCRIPTOR_FILE = "zoo-scenery.descriptor.json";
 /** One rolling release (Atlas Decision 7.1.5), never numbered. */
 export const ZOO_RELEASE = "zoo-scenery";

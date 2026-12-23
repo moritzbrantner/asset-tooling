@@ -10,6 +10,8 @@ on:
   workflow_dispatch:
 
 permissions:
+  # passed-before lists the repository's artifacts to find an earlier pass on the same inputs.
+  actions: read
   contents: read
   pull-requests: read
 
@@ -26,6 +28,7 @@ jobs:
     # schedule and a manual dispatch run everything.
     outputs:
       os: ${{ steps.detect.outputs.os }}
+      check: ${{ steps.detect.outputs.check }}
       blender: ${{ steps.detect.outputs.blender }}
       blender-enabled: ${{ steps.detect.outputs.blender-enabled }}
       selected-bundle-consumer: ${{ steps.detect.outputs.selected-bundle-consumer }}
@@ -52,6 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/ci-impact.sh
       # Only a suite whose suite.json has `worldSources: infinigen` installs the Infinigen environment (2.3 GB), and it
       # runs only when its own sources change. This resolves the pins on every run, so an update that its Python
@@ -68,18 +72,35 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.impact.outputs.os) }}
+      matrix: ${{ fromJSON(needs.impact.outputs.check) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # matrix.inputs is a digest of what could pick this job (scripts/ci-plan.ts, checkJobs): on Linux every tracked
+      # file, on macOS and Windows the package's own code, tests and runtime. The nightly run and a dispatch never skip.
+      - name: Look for an earlier pass on the same inputs
+        id: passed
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
+        with:
+          check: check-${{ matrix.os }}
+          extra: ${{ matrix.inputs }}
+          enabled: ${{ matrix.inputs != '' && (github.event_name == 'pull_request' || github.event_name == 'push') }}
       - name: Set up Bun
+        if: steps.passed.outputs.hit != 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
       - name: Install dependencies
+        if: steps.passed.outputs.hit != 'true'
         run: bun install --frozen-lockfile
       - name: Test and validate example contract
+        if: steps.passed.outputs.hit != 'true'
         run: bun run check
+      - name: Remember this pass
+        if: steps.passed.outputs.hit != 'true'
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
+        with:
+          mode: record
+          key: ${{ steps.passed.outputs.key }}
 
   selected-bundle-consumer:
     needs: impact
@@ -159,18 +180,32 @@ jobs:
       matrix: ${{ fromJSON(needs.impact.outputs.blender) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # matrix.inputs is a digest of every file that could pick this job (scripts/ci-plan.ts, withInputs). When the
+      # same digest already passed, the steps below are skipped and the job reports success in seconds. The nightly
+      # run and a dispatch never skip.
+      - name: Look for an earlier pass on the same inputs
+        id: passed
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
+        with:
+          check: blender-script-${{ matrix.suite }}
+          extra: ${{ matrix.inputs }}
+          enabled: ${{ matrix.inputs != '' && (github.event_name == 'pull_request' || github.event_name == 'push') }}
       - name: Set up Bun
+        if: steps.passed.outputs.hit != 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
       - name: Cache the Blender archive
+        if: steps.passed.outputs.hit != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/asset-tooling-blender-*.archive
           key: blender-${{ hashFiles('adapters/blender/release.json') }}
       - name: Install pinned Blender
+        if: steps.passed.outputs.hit != 'true'
         run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
       - name: Install latest stable FFmpeg
+        if: steps.passed.outputs.hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -179,9 +214,10 @@ jobs:
           echo "$CODEC_BIN" >> "$GITHUB_PATH"
       # #1138: the tree kits grow with MTree; scripts/install-mtree.ts checks the archive against src/mtree.ts's pin.
       - name: Acquire pinned MTree
+        if: steps.passed.outputs.hit != 'true'
         run: echo "ASSET_TOOLING_MTREE_ARCHIVE=$(bun scripts/install-mtree.ts "$RUNNER_TEMP/mtree/modular_tree.zip")" >> "$GITHUB_ENV"
       - name: Install KTX-Software
-        if: matrix.ktx
+        if: steps.passed.outputs.hit != 'true' && matrix.ktx
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -190,11 +226,12 @@ jobs:
           sudo apt-get install -y "$RUNNER_TEMP"/ktx/*.deb
           ktx --version
       - name: Hydrate the suite's canonical sources
+        if: steps.passed.outputs.hit != 'true'
         run: git lfs pull --include="${{ matrix.lfs }}"
       # The outside tools of docs/oracle-parity.md, as the suite's suite.json asks with `worldSources`: Modular Tree's
       # wheel alone, every pinned file, or those and the Infinigen environment. Without them their tests would skip.
       - name: Fetch pinned world sources
-        if: matrix.worldSources
+        if: steps.passed.outputs.hit != 'true' && matrix.worldSources
         env:
           WORLD_SOURCES: ${{ matrix.worldSources }}
         run: |
@@ -208,11 +245,18 @@ jobs:
             *) echo "unknown worldSources: $WORLD_SOURCES" >&2; exit 1 ;;
           esac
       - name: Blender script backend round trips
+        if: steps.passed.outputs.hit != 'true'
         env:
           BLENDER_TESTS: "1"
         run: |
           bun install --frozen-lockfile
           bun test ${{ matrix.tests }}
+      - name: Remember this pass
+        if: steps.passed.outputs.hit != 'true'
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
+        with:
+          mode: record
+          key: ${{ steps.passed.outputs.key }}
 
   canonical-storage:
     needs: impact
