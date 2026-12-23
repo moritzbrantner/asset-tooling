@@ -4716,7 +4716,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.hurt"
+        "sfx.build.placed",
+        "sfx.combat.hurt",
+        "zoo-sounds"
       ],
       "title": "Impact Sounds — impactSoft_medium_000"
     },
@@ -4745,7 +4747,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.hurt"
+        "sfx.build.placed",
+        "sfx.combat.hurt",
+        "zoo-sounds"
       ],
       "title": "Impact Sounds — impactSoft_medium_001"
     },
@@ -4774,7 +4778,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.hurt"
+        "sfx.build.placed",
+        "sfx.combat.hurt",
+        "zoo-sounds"
       ],
       "title": "Impact Sounds — impactSoft_medium_002"
     },
@@ -5064,7 +5070,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.arrow-landed"
+        "sfx.build.placed",
+        "sfx.combat.arrow-landed",
+        "zoo-sounds"
       ],
       "title": "Impact Sounds — impactWood_medium_000"
     },
@@ -5093,7 +5101,9 @@
       "tags": [
         "audio",
         "combat-sounds",
-        "sfx.combat.arrow-landed"
+        "sfx.combat.arrow-landed",
+        "sfx.staff.work",
+        "zoo-sounds"
       ],
       "title": "Impact Sounds — impactWood_light_000"
     },
@@ -8175,6 +8185,684 @@
         "scan"
       ],
       "title": "Namaqualand Stones 01 — 1K Color"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.interface-sounds",
+        "path": "Audio/drop_002.ogg"
+      },
+      "id": "kenney.interface-sounds.drop-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/interface-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6411,
+        "sha256": "4ac4d1cef7e936965cbf795852ca2020300b9e2ba7daa59f2bf4f1f7bf416218"
+      },
+      "tags": [
+        "audio",
+        "sfx.ui.confirm",
+        "zoo-sounds"
+      ],
+      "title": "Interface Sounds — drop_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.interface-sounds",
+        "path": "Audio/question_004.ogg"
+      },
+      "id": "kenney.interface-sounds.question-004-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/interface-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 9821,
+        "sha256": "585ecb58b529dc49b5c5ce5ba93427bf73b7052bae55e49c43ba8f169c93ac99"
+      },
+      "tags": [
+        "audio",
+        "sfx.ui.denied",
+        "zoo-sounds"
+      ],
+      "title": "Interface Sounds — question_004"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactWood_medium_001.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-wood-medium-001-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6555,
+        "sha256": "15271dbe8e2872dbb0ff1aeb7b12b2d2b92b7c1951c88532b9ab9158c36dfc73"
+      },
+      "tags": [
+        "audio",
+        "sfx.build.placed",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — impactWood_medium_001"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactWood_medium_003.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-wood-medium-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6598,
+        "sha256": "635c37cfcd854b187d643d450ff0397798dcc29ae94da32192b814fae6bd854c"
+      },
+      "tags": [
+        "audio",
+        "sfx.build.placed",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — impactWood_medium_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlank_medium_000.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plank-medium-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 12016,
+        "sha256": "8403cd7a043f0391574c88c55dd205743725b5363d2407f6de145f201690b68f"
+      },
+      "tags": [
+        "audio",
+        "sfx.build.removed",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — impactPlank_medium_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/footstep_grass_000.ogg"
+      },
+      "id": "kenney.impact-sounds.footstep-grass-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 8290,
+        "sha256": "9d49497777405d78d7cf7f2888e28277f3a23192300cfd1d79d54876b20f479f"
+      },
+      "tags": [
+        "audio",
+        "sfx.build.removed",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — footstep_grass_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactPlank_medium_004.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-plank-medium-004-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 12084,
+        "sha256": "6a51318c1c63821ea757622b57fafbf44c16c28129f6d39406a784260d87c447"
+      },
+      "tags": [
+        "audio",
+        "sfx.build.removed",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — impactPlank_medium_004"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/footstep_grass_002.ogg"
+      },
+      "id": "kenney.impact-sounds.footstep-grass-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 8278,
+        "sha256": "73a520139f5be716a403bfe9c80e0e94d1e61d8e9de04a354b336392164b53dc"
+      },
+      "tags": [
+        "audio",
+        "sfx.build.removed",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — footstep_grass_002"
+    },
+    {
+      "id": "opengameart.bird-chirping-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/bird-chirping-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "syncopika",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 528004,
+        "path": "birdchirping071414.wav",
+        "revision": "2014-07-15",
+        "sha256": "bc6e28bd823b653b2abf3384d4147718603af6bcd98e26166345df71a61eeb08",
+        "upstreamId": "bird-chirping-sounds",
+        "url": "https://opengameart.org/sites/default/files/birdchirping071414.wav"
+      },
+      "tags": [
+        "animal",
+        "audio",
+        "bird",
+        "game",
+        "sfx",
+        "sfx.animal.activity",
+        "sfx.animal.new",
+        "zoo-sounds"
+      ],
+      "title": "Bird chirping sounds"
+    },
+    {
+      "id": "opengameart.quail-sound-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/quail-sound",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "AntumDeluge",
+        "originalRecordingUrl": "https://freesound.org/s/329371/",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 12595,
+        "path": "quail_0.ogg",
+        "revision": "2021-12-02",
+        "sha256": "fcfdc2de7a929878d340efda876052fcef45d5c1d2b2373781311e3325c17b60",
+        "upstreamId": "quail-sound",
+        "url": "https://opengameart.org/sites/default/files/quail_0.ogg"
+      },
+      "tags": [
+        "animal",
+        "audio",
+        "bird",
+        "game",
+        "sfx",
+        "sfx.animal.activity",
+        "sfx.animal.new",
+        "zoo-sounds"
+      ],
+      "title": "Quail Sound (bobwhite quail)"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.music-jingles",
+        "path": "Audio/Pizzicato jingles/jingles_PIZZI16.ogg"
+      },
+      "id": "kenney.music-jingles.jingles-pizzi16-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10201,
+        "sha256": "1b1211b6360aae37ea685fee057bcabd034a749c1dfac6a9d643086d96e9b9aa"
+      },
+      "tags": [
+        "audio",
+        "sfx.animal.new",
+        "zoo-sounds"
+      ],
+      "title": "Music Jingles — jingles_PIZZI16"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.music-jingles",
+        "path": "Audio/Pizzicato jingles/jingles_PIZZI04.ogg"
+      },
+      "id": "kenney.music-jingles.jingles-pizzi04-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 11052,
+        "sha256": "f98fa4af012d443da636a2d90f2926adc2384ec833851918f88426be9a25acf9"
+      },
+      "tags": [
+        "audio",
+        "sfx.animal.new",
+        "zoo-sounds"
+      ],
+      "title": "Music Jingles — jingles_PIZZI04"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/footstep_concrete_000.ogg"
+      },
+      "id": "kenney.impact-sounds.footstep-concrete-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 5808,
+        "sha256": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe"
+      },
+      "tags": [
+        "audio",
+        "sfx.guest.arrival",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — footstep_concrete_000"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/footstep_concrete_002.ogg"
+      },
+      "id": "kenney.impact-sounds.footstep-concrete-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6255,
+        "sha256": "b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13"
+      },
+      "tags": [
+        "audio",
+        "sfx.guest.arrival",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — footstep_concrete_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/footstep_concrete_001.ogg"
+      },
+      "id": "kenney.impact-sounds.footstep-concrete-001-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6308,
+        "sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d"
+      },
+      "tags": [
+        "audio",
+        "sfx.guest.arrival",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — footstep_concrete_001"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/footstep_concrete_003.ogg"
+      },
+      "id": "kenney.impact-sounds.footstep-concrete-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 5805,
+        "sha256": "8b513c2f0316324060b9174b8f28df6c2147418c506e6a53b77f18e149a5547b"
+      },
+      "tags": [
+        "audio",
+        "sfx.guest.arrival",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — footstep_concrete_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.rpg-audio",
+        "path": "Audio/handleSmallLeather.ogg"
+      },
+      "id": "kenney.rpg-audio.handle-small-leather-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/rpg-audio",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 10492,
+        "sha256": "ae3cbf695aa0a8b98b5a80a835be5a3ccbd5446a24db2235cd4c3cd6fc92ed96"
+      },
+      "tags": [
+        "audio",
+        "sfx.staff.work",
+        "zoo-sounds"
+      ],
+      "title": "RPG Audio — handleSmallLeather"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.rpg-audio",
+        "path": "Audio/metalClick.ogg"
+      },
+      "id": "kenney.rpg-audio.metal-click-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/rpg-audio",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13615,
+        "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+      },
+      "tags": [
+        "audio",
+        "sfx.staff.work",
+        "zoo-sounds"
+      ],
+      "title": "RPG Audio — metalClick"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactWood_light_002.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-wood-light-002-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 6366,
+        "sha256": "b183cf7a5bd783817e0e4b82af34ac6658fa1927049089dadc8b15c2ecc771dc"
+      },
+      "tags": [
+        "audio",
+        "sfx.staff.work",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — impactWood_light_002"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.rpg-audio",
+        "path": "Audio/handleCoins2.ogg"
+      },
+      "id": "kenney.rpg-audio.handle-coins2-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/rpg-audio",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13094,
+        "sha256": "4b857968d64f9ac9336a10ffac6694d7547e1f01566ad6857b30bc8db3ee6c32"
+      },
+      "tags": [
+        "audio",
+        "sfx.park.income",
+        "zoo-sounds"
+      ],
+      "title": "RPG Audio — handleCoins2"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.music-jingles",
+        "path": "Audio/Steel jingles/jingles_STEEL10.ogg"
+      },
+      "id": "kenney.music-jingles.jingles-steel10-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/music-jingles",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 16151,
+        "sha256": "88a6645658b15dc327a2377ca7354e364625f081cd6ff9fda0b46dc54f664b71"
+      },
+      "tags": [
+        "audio",
+        "sfx.park.milestone",
+        "zoo-sounds"
+      ],
+      "title": "Music Jingles — jingles_STEEL10"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactBell_heavy_003.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-bell-heavy-003-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 9429,
+        "sha256": "5572ccdeb3b62373b86fa955355b3a222c36e815f0636ba16165189a21cf2514"
+      },
+      "tags": [
+        "audio",
+        "sfx.alert.warning",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — impactBell_heavy_003"
+    },
+    {
+      "archiveMember": {
+        "archive": "kenney.impact-sounds",
+        "path": "Audio/impactBell_heavy_000.ogg"
+      },
+      "id": "kenney.impact-sounds.impact-bell-heavy-000-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Kenney (www.kenney.nl)",
+        "purpose": "Zoo sound member for zoo #121 (asset-tooling #1229, docs/zoo-sounds.md)"
+      },
+      "provider": "kenney",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 13915,
+        "sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+      },
+      "tags": [
+        "audio",
+        "sfx.alert.critical",
+        "zoo-sounds"
+      ],
+      "title": "Impact Sounds — impactBell_heavy_000"
     }
   ]
 }
