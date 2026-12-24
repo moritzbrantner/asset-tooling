@@ -1,0 +1,77 @@
+<!-- mmorpg's action bar at 1920 x 1080, with the rules of web/src/class-hud.css, one bar per class and every slot ready.
+     scripts/icon-style-review.ts puts the icon into each [data-icon]. -->
+<style>
+  * { box-sizing: border-box; }
+  .hud { padding: 14px; font-size: 21.5px; background: linear-gradient(#7f8f6c, #55623f); }
+  .hud > small { display: block; margin: 10px 0 3px; color: #fff; font-size: 12px; }
+  .action-bar { display: flex; width: max-content; gap: .35em; padding: .35em; border: 1px solid rgb(255 255 255 / 14%); border-radius: .75em; background: rgb(9 14 20 / 82%); box-shadow: 0 .5em 1.6em rgb(0 0 0 / 35%); }
+  .action-slot { position: relative; width: 3.1em; height: 3.1em; overflow: hidden; border: 2px solid #7d8b96; border-radius: .5em; background: #1c252e; }
+  .slot-icon { position: absolute; inset: 0; display: grid; place-items: center; filter: brightness(1.18) saturate(1.1); }
+  .slot-icon i { position: absolute; inset: 0; }
+  .slot-icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .slot-key { position: absolute; top: 2px; left: 2px; padding: .05em .28em; border-radius: .25em; background: rgb(0 0 0 / 70%); font-size: .8em; font-weight: 700; line-height: 1.1; color: #fff; }
+</style>
+<div class="hud">
+  <small>Ranger</small>
+  <div class="action-bar">
+    <div class="action-slot"><span class="slot-icon"><i data-icon="5"></i></span><span class="slot-key">1</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="6"></i></span><span class="slot-key">2</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="7"></i></span><span class="slot-key">3</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="8"></i></span><span class="slot-key">4</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="19"></i></span><span class="slot-key">5</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="20"></i></span><span class="slot-key">6</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="52"></i></span><span class="slot-key">7</span></div>
+  </div>
+  <small>Arcanist</small>
+  <div class="action-bar">
+    <div class="action-slot"><span class="slot-icon"><i data-icon="9"></i></span><span class="slot-key">1</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="10"></i></span><span class="slot-key">2</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="11"></i></span><span class="slot-key">3</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="12"></i></span><span class="slot-key">4</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="16"></i></span><span class="slot-key">5</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="21"></i></span><span class="slot-key">6</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="22"></i></span><span class="slot-key">7</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="23"></i></span><span class="slot-key">8</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="49"></i></span><span class="slot-key">9</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="50"></i></span><span class="slot-key">0</span></div>
+  </div>
+  <small>Necromancer</small>
+  <div class="action-bar">
+    <div class="action-slot"><span class="slot-icon"><i data-icon="26"></i></span><span class="slot-key">1</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="27"></i></span><span class="slot-key">2</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="28"></i></span><span class="slot-key">3</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="29"></i></span><span class="slot-key">4</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="45"></i></span><span class="slot-key">5</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="54"></i></span><span class="slot-key">6</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="55"></i></span><span class="slot-key">7</span></div>
+  </div>
+  <small>Rogue</small>
+  <div class="action-bar">
+    <div class="action-slot"><span class="slot-icon"><i data-icon="30"></i></span><span class="slot-key">1</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="31"></i></span><span class="slot-key">2</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="32"></i></span><span class="slot-key">3</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="33"></i></span><span class="slot-key">4</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="42"></i></span><span class="slot-key">5</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="43"></i></span><span class="slot-key">6</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="44"></i></span><span class="slot-key">7</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="61"></i></span><span class="slot-key">8</span></div>
+  </div>
+  <small>Cleric</small>
+  <div class="action-bar">
+    <div class="action-slot"><span class="slot-icon"><i data-icon="34"></i></span><span class="slot-key">1</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="35"></i></span><span class="slot-key">2</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="36"></i></span><span class="slot-key">3</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="37"></i></span><span class="slot-key">4</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="56"></i></span><span class="slot-key">5</span></div>
+  </div>
+  <small>Druid</small>
+  <div class="action-bar">
+    <div class="action-slot"><span class="slot-icon"><i data-icon="38"></i></span><span class="slot-key">1</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="39"></i></span><span class="slot-key">2</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="40"></i></span><span class="slot-key">3</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="41"></i></span><span class="slot-key">4</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="46"></i></span><span class="slot-key">5</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="58"></i></span><span class="slot-key">6</span></div>
+    <div class="action-slot"><span class="slot-icon"><i data-icon="59"></i></span><span class="slot-key">7</span></div>
+  </div>
+</div>

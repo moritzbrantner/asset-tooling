@@ -1,0 +1,462 @@
+{
+  "title": "mmorpg ability icons, shown 1:1 (#1295)",
+  "colors": {
+    "bar": "#0b1016",
+    "slot": "#1c252e",
+    "slotBorder": "#7d8b96"
+  },
+  "sizes": [
+    32,
+    64
+  ],
+  "icons": [
+    {
+      "id": "5",
+      "label": "5 Aimed Shot",
+      "group": "Ranger"
+    },
+    {
+      "id": "6",
+      "label": "6 Serpent Sting",
+      "group": "Ranger"
+    },
+    {
+      "id": "7",
+      "label": "7 Concussive Shot",
+      "group": "Ranger"
+    },
+    {
+      "id": "8",
+      "label": "8 Rapid Fire",
+      "group": "Ranger"
+    },
+    {
+      "id": "19",
+      "label": "19 Piercing Shot",
+      "group": "Ranger"
+    },
+    {
+      "id": "20",
+      "label": "20 Ricochet Shot",
+      "group": "Ranger"
+    },
+    {
+      "id": "52",
+      "label": "52 Grappling Hook",
+      "group": "Ranger"
+    },
+    {
+      "id": "9",
+      "label": "9 Firebolt",
+      "group": "Arcanist"
+    },
+    {
+      "id": "10",
+      "label": "10 Frost Nova",
+      "group": "Arcanist"
+    },
+    {
+      "id": "11",
+      "label": "11 Arcane Barrier",
+      "group": "Arcanist"
+    },
+    {
+      "id": "12",
+      "label": "12 Blizzard",
+      "group": "Arcanist"
+    },
+    {
+      "id": "16",
+      "label": "16 Fire Blast",
+      "group": "Arcanist"
+    },
+    {
+      "id": "21",
+      "label": "21 Frost Breath",
+      "group": "Arcanist"
+    },
+    {
+      "id": "22",
+      "label": "22 Lightning Beam",
+      "group": "Arcanist"
+    },
+    {
+      "id": "23",
+      "label": "23 Chain Lightning",
+      "group": "Arcanist"
+    },
+    {
+      "id": "49",
+      "label": "49 Ice Wall",
+      "group": "Arcanist"
+    },
+    {
+      "id": "50",
+      "label": "50 Earth Pillar",
+      "group": "Arcanist"
+    },
+    {
+      "id": "53",
+      "label": "53 Blink",
+      "group": "Arcanist"
+    },
+    {
+      "id": "26",
+      "label": "26 Shadow Bolt",
+      "group": "Necromancer"
+    },
+    {
+      "id": "27",
+      "label": "27 Corruption",
+      "group": "Necromancer"
+    },
+    {
+      "id": "28",
+      "label": "28 Drain Life",
+      "group": "Necromancer"
+    },
+    {
+      "id": "29",
+      "label": "29 Bone Shield",
+      "group": "Necromancer"
+    },
+    {
+      "id": "45",
+      "label": "45 Raise Skeleton",
+      "group": "Necromancer"
+    },
+    {
+      "id": "54",
+      "label": "54 Raise Dead",
+      "group": "Necromancer"
+    },
+    {
+      "id": "55",
+      "label": "55 Corpse Burst",
+      "group": "Necromancer"
+    },
+    {
+      "id": "30",
+      "label": "30 Sinister Strike",
+      "group": "Rogue"
+    },
+    {
+      "id": "31",
+      "label": "31 Poisoned Blade",
+      "group": "Rogue"
+    },
+    {
+      "id": "32",
+      "label": "32 Gouge",
+      "group": "Rogue"
+    },
+    {
+      "id": "33",
+      "label": "33 Adrenaline Rush",
+      "group": "Rogue"
+    },
+    {
+      "id": "42",
+      "label": "42 Throwing Knife",
+      "group": "Rogue"
+    },
+    {
+      "id": "43",
+      "label": "43 Venom Flask",
+      "group": "Rogue"
+    },
+    {
+      "id": "44",
+      "label": "44 Blasting Bomb",
+      "group": "Rogue"
+    },
+    {
+      "id": "61",
+      "label": "61 Smoke Bomb",
+      "group": "Rogue"
+    },
+    {
+      "id": "34",
+      "label": "34 Smite",
+      "group": "Cleric"
+    },
+    {
+      "id": "35",
+      "label": "35 Renew",
+      "group": "Cleric"
+    },
+    {
+      "id": "36",
+      "label": "36 Holy Beam",
+      "group": "Cleric"
+    },
+    {
+      "id": "37",
+      "label": "37 Divine Shield",
+      "group": "Cleric"
+    },
+    {
+      "id": "56",
+      "label": "56 Divine Reckoning",
+      "group": "Cleric"
+    },
+    {
+      "id": "38",
+      "label": "38 Wrath",
+      "group": "Druid"
+    },
+    {
+      "id": "39",
+      "label": "39 Entangling Roots",
+      "group": "Druid"
+    },
+    {
+      "id": "40",
+      "label": "40 Rejuvenation",
+      "group": "Druid"
+    },
+    {
+      "id": "41",
+      "label": "41 Barkskin",
+      "group": "Druid"
+    },
+    {
+      "id": "46",
+      "label": "46 Call Companion",
+      "group": "Druid"
+    },
+    {
+      "id": "58",
+      "label": "58 Wolf Form",
+      "group": "Druid"
+    },
+    {
+      "id": "59",
+      "label": "59 Savage Bite",
+      "group": "Druid"
+    },
+    {
+      "id": "13",
+      "label": "13 Muck Bolt",
+      "group": "Creatures"
+    },
+    {
+      "id": "14",
+      "label": "14 Crude Bandage",
+      "group": "Creatures"
+    },
+    {
+      "id": "15",
+      "label": "15 Crossbow Bolt",
+      "group": "Creatures"
+    },
+    {
+      "id": "18",
+      "label": "18 Stomp",
+      "group": "Creatures"
+    },
+    {
+      "id": "24",
+      "label": "24 Redbrand Whirl",
+      "group": "Creatures"
+    },
+    {
+      "id": "25",
+      "label": "25 Overhead Smash",
+      "group": "Creatures"
+    },
+    {
+      "id": "47",
+      "label": "47 Reaver's Sweep",
+      "group": "Creatures"
+    },
+    {
+      "id": "48",
+      "label": "48 Last Command",
+      "group": "Creatures"
+    },
+    {
+      "id": "57",
+      "label": "57 Signal Horn",
+      "group": "Creatures"
+    },
+    {
+      "id": "60",
+      "label": "60 Bog Spit",
+      "group": "Creatures"
+    },
+    {
+      "id": "62",
+      "label": "62 Chilled",
+      "group": "Statuses"
+    },
+    {
+      "id": "63",
+      "label": "63 Exposed",
+      "group": "Statuses"
+    },
+    {
+      "id": "64",
+      "label": "64 Judged",
+      "group": "Statuses"
+    },
+    {
+      "id": "65",
+      "label": "65 Bleed",
+      "group": "Statuses"
+    },
+    {
+      "id": "66",
+      "label": "66 Quick Shot",
+      "group": "Fight moves: bow and shots"
+    },
+    {
+      "id": "67",
+      "label": "67 Split Shot",
+      "group": "Fight moves: bow and shots"
+    },
+    {
+      "id": "68",
+      "label": "68 Sliding Shot",
+      "group": "Fight moves: bow and shots"
+    },
+    {
+      "id": "69",
+      "label": "69 Staggering Shot",
+      "group": "Fight moves: bow and shots"
+    },
+    {
+      "id": "79",
+      "label": "79 Pinning Shot",
+      "group": "Fight moves: bow and shots"
+    },
+    {
+      "id": "80",
+      "label": "80 Impaling Shot",
+      "group": "Fight moves: bow and shots"
+    },
+    {
+      "id": "81",
+      "label": "81 Storm Shot",
+      "group": "Fight moves: bow and shots"
+    },
+    {
+      "id": "70",
+      "label": "70 Arc Bolt",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "71",
+      "label": "71 Arc Burst",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "72",
+      "label": "72 Repelling Bolt",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "73",
+      "label": "73 Flame Wave",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "74",
+      "label": "74 Meteor",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "75",
+      "label": "75 Fire Orb",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "82",
+      "label": "82 Firepot",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "83",
+      "label": "83 Inferno",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "84",
+      "label": "84 Flamestrike",
+      "group": "Fight moves: staff and fire"
+    },
+    {
+      "id": "76",
+      "label": "76 Whirlwind",
+      "group": "Fight moves: sword and shield"
+    },
+    {
+      "id": "77",
+      "label": "77 Shield Slam",
+      "group": "Fight moves: sword and shield"
+    },
+    {
+      "id": "78",
+      "label": "78 Earthsplitter",
+      "group": "Fight moves: sword and shield"
+    },
+    {
+      "id": "17",
+      "label": "17 Charge",
+      "group": "Warden, beside the four paintings below"
+    },
+    {
+      "id": "51",
+      "label": "51 Heroic Leap",
+      "group": "Warden, beside the four paintings below"
+    }
+  ],
+  "candidates": [
+    {
+      "directory": "sheet",
+      "set": "../../assets/icon-sets/ability-icons",
+      "title": "Style B"
+    }
+  ],
+  "reference": {
+    "title": "Kept: the four approved Warden paintings (abilities 1 to 4, not in this set)",
+    "icons": [
+      {
+        "label": "Heroic Strike",
+        "images": {
+          "32": "../warden-icons/approved/assets/5a3bace8b2c8ff3f9057a6115f69fb548c793c605e58856c8fb3fe20fdc08542.png",
+          "64": "../warden-icons/approved/assets/c9891ad6559963cb2d02b8c7fa44b9fff999a99d1b0cef8c7fb8ec26440bb4a2.png"
+        }
+      },
+      {
+        "label": "Shield Bash",
+        "images": {
+          "32": "../warden-icons/approved/assets/b06fda0f931934d046e1390ff8d7b10924c872b5550a2305f148d10c4540b99f.png",
+          "64": "../warden-icons/approved/assets/2f8912262461b95fc87b1e0b54dbfbdd81f4add5af04a4d4c11e0348d031d23b.png"
+        }
+      },
+      {
+        "label": "Rallying Cry",
+        "images": {
+          "32": "../warden-icons/approved/assets/be655d950d3bd060b3bf61d4d1be04972e1e27619813328603d484be345e3bd7.png",
+          "64": "../warden-icons/approved/assets/4a7ea9a95b0c1db457a96b04cdb0080174aeb9ee4635eaf17f4e3eaede402eba.png"
+        }
+      },
+      {
+        "label": "Cleave",
+        "images": {
+          "32": "../warden-icons/approved/assets/a89382412378fb0d5763302993de75f06660a389480c31f2d5556e84e588a66f.png",
+          "64": "../warden-icons/approved/assets/8d9649ec8b877b4079638bc2b0031e6c1fb83b059fab7526b079ae4f9b2881c3.png"
+        }
+      }
+    ]
+  },
+  "mocks": [
+    {
+      "name": "action-bar",
+      "template": "action-bar.html",
+      "width": 770,
+      "deviceScaleFactor": 1
+    }
+  ]
+}

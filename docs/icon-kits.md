@@ -89,6 +89,8 @@ bun scripts/icon-style-review.ts --review review/ability-icon-styles --work .art
 
 It writes one sheet per candidate and `overview.jpg` with all of them, every icon 1:1 in a slot of the game's colours. It needs Playwright's Chromium, and any reference images from Git LFS. Candidates have no `releases/` file, so they are never published.
 
+A finished set uses the same script with one candidate, whose `set` is the path of its directory under `assets/icon-sets`, and `group` on each icon for one row per group: see [`review/ability-icons/review.json`](../review/ability-icons/review.json), the full mmorpg set ([ability icons](ability-icons.md)). With one candidate there is no `overview.jpg`.
+
 Two optional fields show more. `variants` adds lines in another slot colour, such as a selected button, or without colour. `mocks` names HTML fragments of the game's HUD: each candidate's SVG goes into the elements marked `data-icon="<id>"`, and the copies appear side by side in `<mock>.jpg`.
 
 [`review/ability-icon-styles`](../review/ability-icon-styles/README.md) holds the candidates for the mmorpg ability bar ([#1294](https://github.com/moritzbrantner/asset-tooling/issues/1294)), and [`review/zoo-hud-icon-styles`](../review/zoo-hud-icon-styles/README.md) those for Zoo's HUD ([#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296)), which use both fields.
