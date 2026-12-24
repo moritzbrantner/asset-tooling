@@ -1946,7 +1946,7 @@
         "limbs.radius": 0.5,
         "limbs.bend": 0.2,
         "limbs.lift": 0.16,
-        "limbs.sides": 4,
+        "limbs.sides": 3,
         "limbs.segs": 2,
         "bark.lower.cell": "flaky",
         "bark.lower.tint": "#8a5a3e",
