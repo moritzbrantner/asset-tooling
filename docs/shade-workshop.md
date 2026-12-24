@@ -57,4 +57,4 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 
 ## Using it
 
-Shade pins the tar's SHA-256 and the manifest's, and writes its table of things (boxes, hulls, lamps) from the descriptor `shade-workshop-descriptor`, so what is simulated and what is drawn have one source.
+Shade follows the release with Renovate ([README](../README.md#following-a-release-with-renovate)): its pin names one immutable `shade-workshop-v<N>`. It writes its table of things (boxes, hulls, lamps) from the descriptor `shade-workshop-descriptor`, and its CI compares the two, so what is simulated and what is drawn have one source.
