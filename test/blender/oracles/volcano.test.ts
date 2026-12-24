@@ -45,7 +45,9 @@ volcano.controls("a flat plane, a dome, a smooth cone with a crater, a volcano t
   ["cracks twice as deep", measured(await node(size, { Cracks: 1 }, some), size), ["slopes", "roughness"]],
   ["smooth cracks", measured(await node(size, { "Crack Distortion": 0 }, some), size), ["flats"]],
   ["no foot", measured(await node(size, { "Edge Falloff": 0 }, some), size), MEASURES],
-  ["one octave", measured(await node(size, { Octaves: 1 }, some), size), ["heights", "slopes", "flats", "columns", "rows"]],
+  // It missed the slopes too while every seed had the same cracks (0.069 against 0.052). With cracks of its own on
+  // every seed the eight seeds' slopes are 0.051 apart, just inside, and the other four stay at about twice their limits.
+  ["one octave", measured(await node(size, { Octaves: 1 }, some), size), ["heights", "flats", "columns", "rows"]],
   // A crater half as wide is no far-off shape: the cone and its bends are the same, half as large. Its averages stay
   // at or inside their limits (asset-tooling#1377). On the group's own seeds, by the limits the group itself keeps, its
   // seeds are too alike from front to back and from left to right, where bends half as large even out: 1.28 and 1.42

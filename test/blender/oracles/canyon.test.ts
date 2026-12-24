@@ -20,8 +20,6 @@ import { field, mean, measure, reliefOracle, type Field, type Measure } from "./
  * of every row lies well below them, and how rough its lowest quarter is, which is where the floor's steps lie.
  */
 const MEASURES: readonly Measure[] = ["heights", "slopes", "flats", "roughness", "columns", "rows", "edges", "floor", "lowland"];
-/** What the other reliefs miss: every measure but the low ground's roughness, which was not looked at for them. */
-const SHAPE = MEASURES.filter((one) => one !== "lowland");
 /** Numbers over their limit, each with the issue that closes it (docs/oracle-parity.md). */
 const GAPS: KnownGap[] = [];
 /** The group was first looked at on seeds 1 to 4, and set on seeds 1000 to 1199. */
@@ -37,8 +35,8 @@ canyon.controls("a flat plane, a dome, a smooth trough, a canyon turned over or 
   ["a smooth trough", each((x, _, seed) => size.Height * (0.3 + (0.2 + 0.01 * (seed % 8)) * Math.cos(2 * Math.PI * x))), ["slopes", "roughness", "columns", "edges"]],
   ["a canyon turned upside down", measured(own.map((made) => ({ ...made, rows: made.rows.map((row) => row.map((h) => size.Height - h)) })), size), ["heights", "columns", "rows", "edges", "floor"]],
   ["a canyon turned a quarter round", measured(own.map((made) => ({ ...made, rows: made.rows[0]!.map((_, x) => made.rows.map((row) => row[x]!)) })), size), ["rows", "edges", "floor"]],
-  ["Terrain", measured(await fields("Terrain", size, sheet(size), some), size), SHAPE],
-  ["Mesa", measured(await fields("Mesa", size, sheet(size), some), size), SHAPE],
+  ["Terrain", measured(await fields("Terrain", size, sheet(size), some), size), MEASURES],
+  ["Mesa", measured(await fields("Mesa", size, sheet(size), some), size), MEASURES],
   ["the mountain preset", await tool("Infinigen Mountain", size, some), ["slopes", "flats", "roughness", "columns", "rows", "edges", "floor"]],
   ["the river preset", await tool("Infinigen River", size, some), ["heights", "roughness", "columns", "rows", "edges"]],
   ["no distortion", measured(await node(size, { Distortion: 0 }, some), size), ["heights", "roughness", "columns", "rows", "floor"]],
