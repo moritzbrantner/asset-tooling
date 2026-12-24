@@ -4,7 +4,7 @@ groups' with this one script, in the oracle's environment:
   <infinigen-env>/bin/python -I furniture_measure.py <jobs.json>
 
 A job is {name, kind, mesh, parts} or {name, kind, control, size, parts}: an .npz of furniture_oracle.py, a .glb of a
-run, or the plain shape "box" of `size`, all of it the first part. `kind` says what it is measured as ("table" or "chair"), and
+run, or the plain shape "box" of `size`, all of it the first part. `kind` says what it is measured as ("table", "chair" or "bench"), and
 `parts` which material slots are which part, by index for an .npz and by material name for a .glb. A job may leave
 parts out with `without` (["base"] for a table with nothing under its top), and may name a second mesh as `same` (with
 `sameParts`): the report then says how far the two are from being one mesh. Prints one JSON object per name:
@@ -52,6 +52,9 @@ and what reaches over it its back, of which the highest piece is the rail and th
   legs, stretchers, stretcherHeight, standX, standY, girthLow, girthHigh, reachLow, reachHigh  as a table's, of the
                     legs under the seat's lowest point
   triangles, open
+
+A bench is measured as a chair, with one number more:
+  loops             how many closed rings the pieces on the floor have (a frame with a rail along the floor is one)
 """
 import json
 import struct
@@ -308,7 +311,16 @@ def same(job, points, faces, part, maps):
     }
 
 
-MEASURES = {"table": table, "chair": chair}
+def bench(points, faces, part):
+    """A bench is measured as a chair, which it is but for its width and for what it stands on: `legs` are 4 legs, 2
+    frames or the 4 to 10 legs of a grid. `loops` tells a frame with a rail along the floor, as for a table."""
+    floor = points[:, 2].min()
+    standing = [piece for piece in pieces(points, faces) if piece[0][:, 2].min() < floor + NEAR]
+    loops = sum(1 - (len(piece_points) - len(edges(piece_faces)[0]) + len(piece_faces)) // 2 for piece_points, piece_faces in standing)
+    return {**chair(points, faces, part), "loops": float(loops)}
+
+
+MEASURES = {"table": table, "chair": chair, "bench": bench}
 
 
 def measure(job):
