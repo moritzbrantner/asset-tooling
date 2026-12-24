@@ -730,7 +730,7 @@ It meets every limit on the test's seeds but one: the roofs of houses with two f
 - **Mesh** is the wood, with the limbs joined into one surface. It has one material slot, **Bark**, with a plain brown, and the UV map `UVMap`. The point attribute `level` (0 for the trunk) travels in the GLB.
 - **Joints** says how far a limb grows out of the one it sits on. Above 0, Tree makes the joints the way Modular Tree does, whose mesher (MIT) is ported here: it leaves out the parent's faces under the limb, makes the limb's first ring of that hole's rim, and smooths the whole tree in four passes, each drawing a point towards the middle of its neighbours. 1 smooths in full, less smooths less. Every ring starts wider by what the smoothing takes, so a limb ends as thick as it is set. A hole is about **Detail** tall, which on a trunk with closer rings is two or three of them, and a limb has as many sides as its hole's rim has points: with 16 **Sides** on the trunk, branches get 8 to 12 and twigs 6 to 8. A whole tree has about as many triangles as with plain tubes.
 - Some limbs stay plain tubes that start inside their parent: forks, a limb at its parent's first ring, one whose hole would overlap an earlier limb's, and limbs on wood thinner than 2 mm. A level with more than eight limbs to the height of one hole gets no joints at all. At **Joints** 0 every limb is such a tube and shares no vertices with another.
-- **Foliage** is a point cloud on the bark of the last level's limbs and of every limb thinner than **Foliage Radius**, **Foliage Density** points per metre. `surface_normal` is where a leaf points, 50° off the limb, `direction` where the limb goes and `radius` the limb's. Connect it to **Instance on Points** with Align to Normal and a leaf of your own whose +Z is its tip.
+- **Foliage** is a point cloud on the bark of the last level's limbs and of every limb thinner than **Foliage Radius**, **Foliage Density** points per metre, from each limb's foot on. `surface_normal` is where a leaf points, 50° off the limb, `direction` where the limb goes and `radius` the limb's. `away` is which way the parent's bark looks at a limb's foot, and zero at every other point. Connect it to **Instance on Points** with Align to Normal and a leaf of your own whose +Z is its tip.
 - **Leaves** is a mesh of leaf cards on those points, with the one slot **Leaf** and the UV map `UVMap`. See [Leaves](#leaves).
 
 ![Modular Tree above, Tree below](../review/tree/oracle-top-group-bottom.jpg)
@@ -808,6 +808,7 @@ On plain tubes what is left is where a limb narrows fast: U goes once round it h
 - **Leaf Size** (0.314 m) is a leaf's length and **Leaf Width** (0.315) its width as a share of that.
 - **Leaf Tilt** (68.75°) is how far a leaf's tip may be raised or lowered from level. Every leaf's width stays level, so its face never looks down. 0 lays every leaf flat, facing up.
 - **Leaf Turn** (180°) is how far a leaf may be turned from pointing away from its twig, seen from above. 180 points it any way. At 0 the first card of a point points where the point's `surface_normal` looks and each further one the golden angle on.
+- At a limb's foot no card points into the limb it grows on. A card that would is mirrored in the parent's bark, seen from above, and its tip is raised where that bark looks up and lowered where it looks down. Its tilt and its size stay as drawn.
 
 The leaves are a mesh of their own and not a second slot of **Mesh**, for three reasons. In a graph the two go different ways: the wood to a bake, to collision and to the levels of detail, the leaves to a material that is cut out and seen from both sides. Everything that reads **Mesh** as wood, the comparison with Modular Tree among it, would have to tell the slots apart. And a change to the leaves leaves the wood's bytes and every cached step after it as they were. The GLB interchange handles both the same: one GLB for each output, with a primitive for each slot. Where one file is wanted, join the two meshes; they keep their slots.
 
@@ -819,26 +820,30 @@ The oracle is the **MTree** source with its Leaves, four when nothing is set. It
 
 The textures are in the render only. The source's leaves have no UVs. Seed 101, which is shown, is by far the leafiest of the oracle's first four 8 m trees: 1,776 leaves, where the other three have 1,360 to 1,468. Tree had 964 on it when the picture was made and has 1,088 since its forks are Modular Tree's.
 
-**Where the leaves are.** That source puts its leaves on the rings of Modular Tree's basic mesher that are thinner than 12 mm, whatever the limb's level: one ring at every step of a third of a metre and one at each end of a limb, 4.8 to 5.4 rings to the metre of thin limb on its trees. So **Foliage** has its points on the last level's limbs all along and on every other limb where it is thinner than **Foliage Radius** (12 mm), **Foliage Density** (5) to the metre, the first half a distance along the limb. A twig of 0.67 m has 3 points, where the oracle's has 4 rings: see the known gap below. Foliage Radius 0 leaves the points on the last level alone.
+**Where the leaves are.** That source puts its leaves on the rings of Modular Tree's basic mesher that are thinner than 12 mm, whatever the limb's level: one ring at every step of a third of a metre and one at each end of a limb, 4.8 to 5.4 rings to the metre of thin limb on its trees. So **Foliage** has its points on the last level's limbs all along and on every other limb where it is thinner than **Foliage Radius** (12 mm), **Foliage Density** (5) to the metre. Foliage Radius 0 leaves the points on the last level alone.
+
+**Where a limb's first leaves are.** A limb's first ring in Modular Tree's basic mesher is where the limb starts, and that is on its parent's axis, in the middle of the parent's wood. The MTree source puts leaves there as on any ring. So the oracle's twig of 0.69 m has four rings with leaves, at its start, after one and two thirds of a metre and at its end, and the first four leaves are placed in the middle of the branch and pass through its bark.
+
+Tree's row of points starts at the limb's foot too, but from the bark on: the first point is where the limb comes out of its parent, on the side of the limb that looks away from the parent, and the next ones follow every 20 cm. A twig of 0.67 m has four points, at its foot and 20, 40 and 60 cm along it. No card of the first point points into the parent: see **Leaf Turn** above. A fork starts inside the limb it splits from, wherever that limb's bark is, so its row starts half a distance along it, 10 cm, as every row did until [#1338](https://github.com/moritzbrantner/asset-tooling/issues/1338). A card is a flat face 10 cm wide, so beside its stalk its corners can still cut a thin limb's bark, at a foot as anywhere along a twig. A leaf drawn on the card is narrow there.
 
 Over 12 seeds of each size, by the same rules as the wood (the limit is the oracle's own spread between its seeds):
 
 | How far off the oracle's average | 8 m | at most | 12 m | at most |
 | --- | --- | --- | --- | --- |
-| Leaves per tree | **263** | 174 | 129 | 468 |
-| Leaf area in all (m²) | **8.17** | 5.41 | 4.00 | 14.6 |
-| Leaf area by height (m² a slice) | **0.817** | 0.665 | 0.712 | 1.87 |
-| Leaves by how far they face from up (share in each 15°) | 0.0028 | 0.0055 | 0.0019 | 0.0051 |
-| Tilt (degrees) | 0.23 | 0.53 | 0.23 | 0.41 |
-| Facing one way round (0 is evenly) | 0.0007 | 0.017 | 0.0002 | 0.011 |
+| Leaves per tree | 18 | 174 | 166 | 468 |
+| Leaf area in all (m²) | 0.57 | 5.41 | 5.16 | 14.6 |
+| Leaf area by height (m² a slice) | 0.399 | 0.665 | 0.811 | 1.87 |
+| Leaves by how far they face from up (share in each 15°) | 0.0025 | 0.0055 | 0.0021 | 0.0051 |
+| Tilt (degrees) | 0.27 | 0.53 | 0.22 | 0.41 |
+| Facing one way round (0 is evenly) | 0.0039 | 0.017 | 0.0003 | 0.011 |
 
-A leaf's area and length are the oracle's within what a GLB's coordinates are stored to, a micrometre a corner. How much the seeds vary is within the limits for all eight measures at both sizes.
+A leaf's area and length are the oracle's within what a GLB's coordinates are stored to, a micrometre a corner. How much the seeds vary is within the limits for all eight measures at both sizes. Nothing is over its limit.
 
-**Known gap** ([#1338](https://github.com/moritzbrantner/asset-tooling/issues/1338)). Over the twelve seeds the 8 m tree has 263 leaves fewer than the oracle's on average, 1,160 against 1,422, and with them less leaf area. It was 319 fewer before the [forks](#forks) were Modular Tree's own. The wood is no longer what is missing: counted on both tools' own limbs, the 8 m tree has 65.5 m of limb thinner than 12 mm and the oracle's has 66.2 m, where it had 61.8 m.
+The 8 m tree has 1,441 leaves on average over the twelve seeds and the oracle's 1,422. It had 1,103 ([#1338](https://github.com/moritzbrantner/asset-tooling/issues/1338)). Of the 319 that were missing, 56 came with the [forks](#forks), which gave the tree as much limb thinner than 12 mm as the oracle's has (65.5 m against 66.2 m, where it had 61.8 m). The rest were the first leaves of every twig: 16 leaves on the oracle's twig against 12, on 61 twigs. The 12 m tree has 2,666 and the oracle's 2,501. Its twigs are a metre long and have five points either way.
 
-What is left is on the twigs. The oracle's twig is 0.69 m long and has four rings with leaves: at its start, after one and two thirds of a metre, and at its end 2 cm on. That is 16 leaves. Tree's twig of 0.67 m has three points, 10, 30 and 50 cm along it, and 12 leaves. On 61 twigs that is 244 leaves. A limb of a metre or more has as many points as the oracle's has rings, which is why the 12 m tree is within its limits. The first point of a limb at its foot, where the oracle's first ring is, would give a twig its fourth. That is a change to where the leaves are, and is not made here.
+One test is on the feet alone, on plain tubes, where every limb's rings can be read. Every first point of a limb is outside its parent's wood, on the bark that `away` says. From stalk to tip no leaf of it runs through the parent, but for the few millimetres a limb thickens under a leaf that lies along it. A point moved 3 mm under the bark and a leaf turned round in its stalk are seen. One thing is counted and allowed: a twig that starts where a fork leaves the same limb has its foot in the fork's wood, which is so for 1 of the 59 feet of the first 8 m tree.
 
-A tree without leaves, leaves that all face up and twice as many miss the limits. A test of the settings checks that a card is flat, has the texture's corners at its own and starts on its point, and that each setting does what it names.
+A tree without leaves, leaves that all face up and twice as many miss the limits. A test of the settings checks that a card is flat, has the texture's corners at its own and starts on its point, that a twig of 0.675 m has four points, and that each setting does what it names.
 
 ### Compared with Modular Tree
 
@@ -852,7 +857,7 @@ One test does not read the surface. It counts the limbs both tools grow: Tree's 
 
 The bark has two tests. [`tree-bark.ts`](../test/blender/oracles/tree-bark.ts) reads points, triangles and UVs, the same way for both tools: Tree's from its GLB, Modular Tree's from [`tree_bark_oracle.py`](../test/blender/oracles/tree_bark_oracle.py). The MTree source leaves the UVs out of its mesh, and released kits are built from it, so it is not changed for a test: the helper grows the same trees through the source's own code and writes them with the UVs Modular Tree's mesher gave them. The test checks that they are the source's trees. One test, on six trees joined and as plain tubes: every vertex has a UV, no triangle is turned over or without area in the texture, the mesh has the one slot Bark, and the seams are where they should be. A seam is an edge whose two faces disagree about a corner's UV by more than a whole number of U. Plain tubes have one round each flat end and nowhere else, and one edge between every two rings where U starts again. A joined limb has lost the end inside its parent and has a seam round its foot instead. The other, on four seeds of each size against MTree's: every tree of ours has less of its bark stretched by more than a tenth, a quarter and twice than the oracle's best tree, as plain tubes at least 79 % of the bark is within a tenth of square and 92 % within a quarter, joined 55 % and 68 %, and Modular Tree has its seams round the feet of its limbs too. A texture twice as long, a mirrored one, one laid on a single point and one whose U does not close round the limb miss.
 
-The leaves have three tests, read by [`tree-leaves.ts`](../test/blender/oracles/tree-leaves.ts) from the GLBs of both tools: the comparison, the wrong leaves that must miss, and the settings. They are described under [Leaves](#leaves).
+The leaves have four tests, read by [`tree-leaves.ts`](../test/blender/oracles/tree-leaves.ts) from the GLBs of both tools: the comparison, the wrong leaves that must miss, the settings, and the first leaves of a limb against its parent's wood. They are described under [Leaves](#leaves).
 
 Without `bun scripts/fetch-world-sources.ts` the five oracle tests are skipped, which is not a pass.
 
