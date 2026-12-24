@@ -48,7 +48,7 @@ This page follows the owner-approved landscape plan, [#1290](https://github.com/
 - **L2.2 Audio lane.** CC0 sound bundles under the kit standard, with licence records.
   - [x] [#1229](https://github.com/moritzbrantner/asset-tooling/issues/1229): `zoo-sounds` and the shared [sound-bundle builder](docs/sound-bundles.md).
   - [ ] [#1291](https://github.com/moritzbrantner/asset-tooling/issues/1291): `shooter-sounds`.
-  - [ ] [#1292](https://github.com/moritzbrantner/asset-tooling/issues/1292): `zoo-ambience`, looping ambience beds and music.
+  - [x] [#1292](https://github.com/moritzbrantner/asset-tooling/issues/1292): `zoo-ambience`, looping ambience beds and music.
 - **L2.3 Icon and HUD lane.** The icon style is an owner choice, so candidates come before a full set.
   - [x] [#1293](https://github.com/moritzbrantner/asset-tooling/issues/1293): the SVG [icon-kit builder](docs/icon-kits.md).
   - [ ] [#1294](https://github.com/moritzbrantner/asset-tooling/issues/1294): three ability-icon styles for the owner to choose from.

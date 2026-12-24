@@ -3,6 +3,24 @@
   "entries": [
     {
       "schemaVersion": 1,
+      "sourceId": "freesound.434313-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.434313-ogg/434313_138-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.563545-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.563545-ogg/563545_10443988-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "freesound.573241-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/freesound.573241-ogg/573241_2061858-hq.ogg"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "kenney.impact-sounds.footstep-concrete-000-ogg",
       "storage": "git-lfs",
       "path": "assets/canonical/kenney.impact-sounds.footstep-concrete-000-ogg/footstep_concrete_000.ogg"
@@ -573,6 +591,24 @@
     },
     {
       "schemaVersion": 1,
+      "sourceId": "opengameart.a-small-fire-will-do-wav",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.a-small-fire-will-do-wav/a_small_fire_will_do.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.ambient-bird-sounds-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.ambient-bird-sounds-ogg/birds-isaiah658.ogg"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.australwaves-ambience.08-autumn-forest-morasko-mp3",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.australwaves-ambience.08-autumn-forest-morasko-mp3/08_Autumn_Forest_Morasko.mp3"
+    },
+    {
+      "schemaVersion": 1,
       "sourceId": "opengameart.battle-sound-effects.bow-wav",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.battle-sound-effects.bow-wav/Bow.wav"
@@ -630,6 +666,12 @@
       "sourceId": "opengameart.rpg-sound-pack.swing3-wav",
       "storage": "git-lfs",
       "path": "assets/canonical/opengameart.rpg-sound-pack.swing3-wav/swing3.wav"
+    },
+    {
+      "schemaVersion": 1,
+      "sourceId": "opengameart.short-kalimba-loop-ogg",
+      "storage": "git-lfs",
+      "path": "assets/canonical/opengameart.short-kalimba-loop-ogg/Kalimba.ogg"
     },
     {
       "schemaVersion": 1,

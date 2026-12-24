@@ -1,8 +1,8 @@
 // The shared sound bundle recipe (docs/sound-bundles.md): a bundle is data. It names every cue, its clip variants
 // and, per clip, the catalog source(s) it is made from, plus the trim, fade and peak rules they all follow. The
 // builder (src/sound-bundle-build.ts) turns a recipe into a packed release; src/combat-sounds.ts,
-// src/shooter-sounds.ts and src/zoo-sounds.ts are recipes. The frame arithmetic for trimming and gain lives here, as pure integer functions, so
-// tests can check it without FFmpeg or hydrated sources.
+// src/shooter-sounds.ts, src/zoo-sounds.ts and src/zoo-ambience.ts are recipes. The frame arithmetic for trimming,
+// looping and gain lives here, as pure integer functions, so tests can check it without FFmpeg or hydrated sources.
 
 /** How every clip of a bundle is trimmed, faded and normalised. Clips are mono, 16-bit PCM WAV. */
 export type SoundRules = {
@@ -37,8 +37,14 @@ export type SoundSource = { id: string; archive?: string; path: string };
  * placed at `offsetMs` and scaled by gain[0] / gain[1] before mixing.
  */
 export type SoundLayer = { source: SoundSource; regionMs?: readonly [number, number]; offsetMs?: number; gain?: readonly [number, number] };
-export type SoundClip = { id: string; layers: readonly SoundLayer[] };
-export type SoundBus = "effects" | "ui";
+/**
+ * What a clip of a looping cue repeats: about the span [start, end) of its mixed layers, moved to the nearest zero
+ * crossings. The `crossfadeMs` after the end are blended over the start, so the layers must be that much longer.
+ */
+export type SoundLoop = { regionMs: readonly [number, number]; crossfadeMs: number };
+/** `loop` is set exactly on the clips of a looping cue. */
+export type SoundClip = { id: string; layers: readonly SoundLayer[]; loop?: SoundLoop };
+export type SoundBus = "effects" | "ui" | "ambience" | "music";
 export type SoundCue = {
   /** Cue kind as game-audio's `CueSpec.kind`; the consumer maps its events onto these. */
   kind: string;
@@ -53,6 +59,8 @@ export type SoundCue = {
   durationMs: readonly [number, number];
   /** Fades that differ from the bundle's rules: a long decay, or edges that cross over when the cue is retriggered. */
   fades?: Partial<Pick<SoundRules, "fadeInMs" | "fadeOutMs" | "cutFadeOutMs">>;
+  /** The cue repeats until the game stops it, then fades out over `fadeMs`. Its clips aren't trimmed or faded. */
+  loop?: { fadeMs: number };
   clips: readonly SoundClip[];
 };
 export type SoundBundleRecipe = {
@@ -124,6 +132,37 @@ export function trimWindow(samples: Int16Array, maxMs: number, rules: SoundRules
 export function fadeFrames(frames: number, cut: boolean, rules: SoundRules) {
   const fadeOutFrames = Math.min(Math.floor(frames / 2), msToFrames(cut ? rules.cutFadeOutMs : rules.fadeOutMs, rules.sampleRate));
   return { fadeInFrames: Math.min(msToFrames(rules.fadeInMs, rules.sampleRate), frames - fadeOutFrames), fadeOutFrames };
+}
+
+/**
+ * The frame nearest to `frame` where the signal rises through zero, so nothing is cut in the middle of a swing. A
+ * silent first frame counts, so music that starts on the beat keeps its timing.
+ */
+export function zeroCrossing(samples: Int16Array, frame: number): number {
+  const rises = (at: number) => at === 0 ? samples[0] === 0 : at > 0 && at < samples.length && samples[at - 1]! < 0 && samples[at]! >= 0;
+  for (let distance = 0; distance < samples.length; distance += 1) {
+    if (rises(frame - distance)) return frame - distance;
+    if (rises(frame + distance)) return frame + distance;
+  }
+  throw new Error("clip never crosses zero");
+}
+
+export type SoundLoopWindow = { startFrame: number; endFrame: number; crossfade: { frames: number; fadeFrames: number } };
+
+/**
+ * The frames of a seamless loop. The clip is [startFrame, endFrame) with its first `crossfade.frames` blended from
+ * the audio that follows endFrame, so playback runs on from the last frame into the first as the source does.
+ * Two stretches of a recording are unrelated, and plain linear fades would dip by 3 dB halfway. For those the fades
+ * take 3/4 of the crossfade each and overlap in its middle half, which holds the level within 0.6 dB. Music is cut a
+ * whole number of bars apart, where both stretches can match and overlapping fades would swell, so its fades are plain.
+ */
+export function loopWindow(samples: Int16Array, loop: SoundLoop, bus: SoundBus, rules: SoundRules): SoundLoopWindow {
+  const startFrame = zeroCrossing(samples, msToFrames(loop.regionMs[0], rules.sampleRate));
+  const endFrame = zeroCrossing(samples, msToFrames(loop.regionMs[1], rules.sampleRate));
+  const frames = msToFrames(loop.crossfadeMs, rules.sampleRate);
+  if (frames < 1 || endFrame - startFrame < 2 * frames) throw new Error("a loop must be at least twice as long as its crossfade");
+  if (endFrame + frames > samples.length) throw new Error("a loop needs its crossfade's length of audio after its end");
+  return { startFrame, endFrame, crossfade: { frames, fadeFrames: bus === "music" ? frames : Math.round((frames * 3) / 4) } };
 }
 
 /** The rational audio.gain@1 parameters that bring `peak` to the rules' peak target. */
