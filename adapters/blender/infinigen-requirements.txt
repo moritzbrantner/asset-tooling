@@ -13,7 +13,7 @@ fsspec==2026.9.0
 h11==0.16.0
 hf-xet==1.8.2
 httpcore2==2.18.1
-httpx2==2.18.1
+httpx2==2.18.2
 huggingface-hub==2.7.0
 idna==3.22
 imageio==2.39.0
