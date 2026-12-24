@@ -136,12 +136,12 @@ test("a preview's structure, bark and palette edits, accepted, are what the kit 
   }
 });
 
-test("a spruce height drag can be cancelled and the next preview reuses only matching builds", { skip, timeout: 1_500_000 }, async () => {
-  const scratch = await mkdtemp(path.join(os.tmpdir(), "recipe-server-spruce-"));
+test("a Scots pine height drag can be cancelled and the next preview reuses only matching builds", { skip, timeout: 1_500_000 }, async () => {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), "recipe-server-pine-"));
   const server = await serve(scratch, "off");
   try {
     // A pine builds whole, one recipe run per level.
-    const request = { recipe: "greyhaven-pines", piece: "spruce", individual: 2, build: ["lod1", "lod2"], channel: "drag" };
+    const request = { recipe: "greyhaven-pines", piece: "scots-pine", individual: 2, build: ["lod1", "lod2"], channel: "drag" };
     const initial = await server.run(request);
     assert.equal(initial.status, "done", JSON.stringify(initial.error));
     assert.deepEqual(Object.keys(initial.outputs), ["lod1", "lod2"]);
