@@ -169,7 +169,7 @@ jobs:
   blender-script:
     needs: impact
     if: needs.impact.outputs.blender-enabled == 'true'
-    name: blender-script (${{ matrix.suite }})
+    name: blender-script (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     # Each suite's test/blender/<suite>/suite.json names its LFS payloads, timeout, KTX need and outside tools
@@ -187,7 +187,7 @@ jobs:
         id: passed
         uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
         with:
-          check: blender-script-${{ matrix.suite }}
+          check: blender-script-${{ matrix.name }}
           extra: ${{ matrix.inputs }}
           enabled: ${{ matrix.inputs != '' && (github.event_name == 'pull_request' || github.event_name == 'push') }}
       - name: Set up Bun
