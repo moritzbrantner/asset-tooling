@@ -180,7 +180,7 @@ BACK_LEAN, ARM_FLARE, ARM_SWEEP = (.17, .44), (.6, .9), (.7, .9)  # radians the 
 ARM_LEAN, ARM_CREASE = .25, (0, .4)  # radians times the cube of a number in [0, 1); an angular arm's crease, halved for a boxy sofa
 # Metres over which the edges turn, with what a plush sofa adds times a number in the span: a seat cushion's, a back
 # cushion's, and the boards' and arms'. Then the crowns: a span, and what a plush sofa adds.
-SEAT_ROUND, BACK_ROUND, BODY_ROUND = (.03, .17, (.7, 1)), (.04, .16, (.7, 1)), (.015, .05, (.8, 1.2))
+SEAT_CUSHION_ROUND, BACK_CUSHION_ROUND, BODY_ROUND = (.03, .17, (.7, 1)), (.04, .16, (.7, 1)), (.015, .05, (.8, 1.2))
 SEAT_CROWN, BACK_CROWN, PLUSH_CROWN = (.005, .02), (.008, .025), .025
 PIPED, PIPING, PIPING_WIDER, PIPING_SIDES = .4, (.0025, .0055), 1.2, 6  # how many sofas have a cord along their cushions' seams; its radius in metres, drawn that much wider, with so many sides
 # How Infinigen builds it: a cushion of 7 by 7 by 4 points, an angular arm of 4 by 4 by 10, a round arm's roll of 32
@@ -550,7 +550,7 @@ def sofa(c, materials):
         c, b, depth, width, top, board, cushion, count, ranged("Cushion Fit", CUSHION_FIT, O_FIT), back, rail, back_cushion,
         ranged("Back Lean", tuple(math.degrees(angle) for angle in BACK_LEAN), O_LEAN) * math.radians(-1), arm, arm_top, depth * ranged("Arm Length", ARM_LENGTH, O_LENGTH), kind,
         ranged("Arm Flare", ARM_FLARE, O_FLARE), ranged("Arm Sweep", ARM_SWEEP, O_SWEEP), sized("Arm Crease", once(ARM_CREASE, O_CREASE) * (1 - boxy * .5), centre["Arm Crease"]), lean,
-        sized("Seat Rounding", with_plush(SEAT_ROUND, O_SEAT_ROUND), centre["Seat Rounding"]), sized("Back Rounding", with_plush(BACK_ROUND, O_BACK_ROUND), centre["Back Rounding"]),
+        sized("Seat Rounding", with_plush(SEAT_CUSHION_ROUND, O_SEAT_ROUND), centre["Seat Rounding"]), sized("Back Rounding", with_plush(BACK_CUSHION_ROUND, O_BACK_ROUND), centre["Back Rounding"]),
         sized("Body Rounding", (BODY_ROUND[0] + BODY_ROUND[1] * plush) * once(BODY_ROUND[2], O_BODY_ROUND), centre["Body Rounding"]),
         sized("Seat Crown", once(SEAT_CROWN, O_SEAT_CROWN) + plush * PLUSH_CROWN, centre["Seat Crown"]), sized("Back Crown", once(BACK_CROWN, O_BACK_CROWN) + plush * PLUSH_CROWN, centre["Back Crown"]),
         ranged("Piping Thickness", PIPING, O_PIPING) * piped,
