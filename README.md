@@ -91,6 +91,7 @@ As of 2026-12-24, 19 of 76 rolling releases have no active consumer:
 - `spike-traps`
 - `village-garden`
 - `villagers`
+- `wasteland-kit`
 - `young-residents`
 - `zoo-ambience`
 - `zoo-hud`
