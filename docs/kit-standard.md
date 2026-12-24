@@ -112,12 +112,15 @@ The numbers are for animals seen from 12 m and come from [the research on #1324]
 
 Shell fur, whole-body cards, strands, tiling detail normals and sheen add nothing at one pixel per centimetre.
 
-**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Two recipes use it:
+**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Three recipes use it:
 
 - [`monsters.py`](../adapters/blender/monsters.py) bakes sculpts of its own. Its game meshes are decimated sculpts from before this rule, so take the bake from it and not the mesh.
 - [`wildlife_coat.py`](../adapters/blender/wildlife_coat.py) keeps a CC0 animal's mesh, rig and clips and gives it a painted coat. It is the pattern for an animal whose mesh is already good. Add an animal to its `COATS`.
+- [`wildlife_beasts.py`](../adapters/blender/wildlife_beasts.py) builds a boar and a bear from nothing on the shared quadruped, their halves sharing the atlas. It is the pattern for a new four-legged animal.
 
-**Review** with [`scripts/review-creature.py`](../scripts/review-creature.py), one row per GLB (before and after): the game camera's own pixels, zoomed in, zoomed in without the normal map, and the wireframe. A review script of a kit's own calls `wireframe_tile` from [`scripts/review_wireframe.py`](../scripts/review_wireframe.py) for that last tile.
+**Use the shared quadruped.** [`adapters/blender/quadruped.py`](../adapters/blender/quadruped.py), declared as the input `rig`, holds rules 1 and 2 for four legs: the 26-joint skeleton, the constraint layer, the bake to clips with its foot-slide, joint-jump and ground checks, and the mesh builder. A new animal gives it joint positions, body sections and a coat; [how the boar and bear do it](greyhaven-wildlife.md#bear-and-boar-on-the-shared-quadruped-961).
+
+**Review** with [`scripts/review-creature.py`](../scripts/review-creature.py), one row per GLB (before and after): the game camera's own pixels, zoomed in, zoomed in without the normal map, and the wireframe. A review script of a kit's own calls `wireframe_tile` from [`scripts/review_wireframe.py`](../scripts/review_wireframe.py) for that last tile. `--strips 10` shows every clip as a strip.
 
 **Who draws it today** (read from their code on 2026-12-23):
 
