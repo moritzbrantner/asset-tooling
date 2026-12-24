@@ -880,7 +880,48 @@ The oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `chair_dining_
 - Rounded, a chair has the oracle's triangles, but its furthest point is up to 5.8 mm from the oracle's and its furthest UV up to 42 mm ([#1372](https://github.com/moritzbrantner/asset-tooling/issues/1372)).
 - No chair stands on wheels, where 25 % of the oracle's do ([#1373](https://github.com/moritzbrantner/asset-tooling/issues/1373)).
 
-**Not included:** the wheeled base, Infinigen's other chairs (office chairs, the bench), its wood and fabric shaders, and levels of detail other than Rounded and Subdivision.
+**Not included:** the wheeled base, Infinigen's office chairs (its bench is [Bench](#bench)), its wood and fabric shaders, and levels of detail other than Rounded and Subdivision.
+
+## Bench
+
+[Bench](../adapters/blender/geometry_nodes/furniture.py) ([#1358](https://github.com/moritzbrantner/asset-tooling/issues/1358)) builds a bench with a back from its **Seed**: a chair's seat and back, several seats wide, on four legs, on two frames or on a grid of square legs. It takes no geometry. The middle of the seat is over the origin, the bench faces +X, and its lowest point is on the floor. All sizes are metres.
+
+It is a port of Infinigen's bench (BSD-3-Clause, [notice](../THIRD_PARTY_NOTICES.md#world-mesh-sources)), node for node like [Table](#table) and [Chair](#chair). Infinigen builds a bench from a chair's parts, and so does the module: the seat and the back are one group that Chair and Bench both use, the four legs and the two frames are Table's, and only the grid of legs is new. Given the numbers Infinigen draws for a bench, Bench builds that bench point for point as long as the edges are left as built. What a seed decides is drawn from the same ranges and as often, on the library's seed function, so a seed here is not Infinigen's bench of that seed.
+
+- **Scale** sizes the whole bench. **Variety** says how far a seed's bench strays from the settings below: at 1 as far as Infinigen's benches differ from one another, at 0 not at all. Every setting is the middle of what Infinigen draws.
+- The seat and the back have [Chair's settings](#chair), from **Depth** to **Panel Rounding**, and do what they do there. By default a bench is 0.44 m deep, 1.7 m wide and 0.46 m high at the seat; a seed's is 0.9 to 2.5 m wide.
+- **Base** says what the seat stands on: 1 four legs, 2 two frames, 3 a grid of legs. At 0 the seed picks, four legs for 9 benches in 20, frames for 3 and the grid for 8. **Base Spread** is the share of the seat's depth and of its width that the base takes. Nothing of a bench's base splays.
+- Four legs stand upright at the base's corners: **Leg Thickness** (metres from corner to corner at a leg's top), **Stretchers** and **Stretcher Height** as the table's.
+- Two frames stand one under the front and one under the rear, each a bar as long as the bench that is bent down at both ends. **Frame Thickness** is metres across the bar, and **Floor Rail** (1 without, 2 with; the seed closes 2 in 3) closes each frame along the floor.
+- The grid's legs are square and upright. **Grid Leg Thickness** is the share of the base's shorter side that a leg has across, on top of 0.02 m. **Grid Margin** is how far in from the base's sides the legs stand, as a share of its depth and width. **Grid Spacing** is metres between legs at most: each way as many legs as fit, from 2 to 5, and at most 0.55 of the base's longer side apart. Only the legs on the grid's rim are built, so a bench has one row along its front and one along its rear, of 2 to 5 legs each.
+- **Rounded** rounds the edges as for Chair. **Subdivision** is how often the surface is subdivided: 0 is the mesh Infinigen builds and also what it renders, because it does not subdivide a bench. More rounds it as a chair is rounded.
+- **Mesh** has the material slots `Bench Seat`, `Bench Back` (the rail or the panel), `Bench Slats` and `Bench Legs` (whatever stands under the seat), each with a plain colour. The UV map `UVMap` is in metres.
+
+The source stands a bench's bounding box over the origin; Bench stands the seat there, so the lean of the back does not move it.
+
+![Infinigen's benches in the first and third row; under each, Bench given what Infinigen drew for it](../review/bench/oracle-top-rebuilt-below.jpg)
+
+![Infinigen's benches of eight seeds in grey above; below, Bench's of eight seeds of its own, coloured by slot](../review/bench/oracle-top-seeds-below.jpg)
+
+Infinigen ends every base half the seat's thickness below the seat's corners, and so does Bench. Where a seed draws a thin seat with a deep dip in its front edge, the legs of a grid or the bars of two frames come up through the seat's upper face in the middle. Two of the oracle's 48 benches in the test do, by 14 mm and 4 mm, and about 1 of Bench's in 25, such as Seed 6 below. Whether Bench should depart from Infinigen there is open ([#1384](https://github.com/moritzbrantner/asset-tooling/issues/1384)).
+
+![Bench at Seed 6: two legs of the grid show on the seat, as they would on Infinigen's bench of the same numbers](../review/bench/legs-through-seat.jpg)
+
+The oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `chair_bench_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with a seed, which is all the **Infinigen Bench** source hands it.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/bench.test.ts` has Chair's three comparisons, on seeds the group was not looked at with, and shares their code ([`furniture-parity.ts`](../test/blender/oracles/furniture-parity.ts)): the settings that rebuild a seat, what a seed draws for one, and the cases that show the seat's and the back's settings do what they name are the same for both groups.
+
+- **The same bench, as built.** With the numbers the generator handed its builders as settings, Variety 0 and Rounded off, each of 48 benches has to be the oracle's with its bevels left out: as many triangles, and no point or UV further than a hundredth of a millimetre from it. Every kind of bench Infinigen builds is among the 48: each base, each kind of stretcher, frames with and without a rail, a panel, round and square slats.
+- **The same bench, rounded.** With Rounded on, 24 of them against the oracle as it is. This is Chair's rounding and has Chair's gap.
+- **The same seeds.** Left to its Seed, the group builds 24 benches, measured on the 30 numbers of a chair and on how many closed rings the pieces on the floor have, which tells a frame with a rail. Each limit is the distance that 99 % of random picks of 24 of the oracle's 48 benches keep to its other 24. A box, a bench without legs, one twice the size, Infinigen's dining chairs and benches at Variety 0 miss. The group's choices are also counted over 100,000 seeds against the weights in Infinigen's code.
+
+**Bench does not meet every limit** (2026-12-24), so ProcGen Studio's graph `garden` must keep the Infinigen source for now. As built, the 48 benches are the oracle's within 0.0004 mm, UVs included. Left to its Seed it is inside all 31 limits; the nearest is how far the back stops short of its corners, at 0.52 of the oracle's spread against a limit of 0.72. Over 100,000 seeds its choices come within 1 % of Infinigen's weights. The known gap is Chair's:
+
+- Rounded, a bench has the oracle's triangles, but its furthest point is up to 2.4 mm from the oracle's and its furthest UV up to 39 mm ([#1372](https://github.com/moritzbrantner/asset-tooling/issues/1372)).
+
+A defect that Bench has from Infinigen is not a difference to the oracle and so not a gap, but it is one to know before the graph changes over: the legs that show on about 1 seat in 25 ([#1384](https://github.com/moritzbrantner/asset-tooling/issues/1384), above).
+
+**Not included:** Infinigen's wood and fabric shaders, and levels of detail other than Rounded and Subdivision. Infinigen's bench has no wheeled base, so Chair's other gap does not apply.
 
 ## Application LODs
 
