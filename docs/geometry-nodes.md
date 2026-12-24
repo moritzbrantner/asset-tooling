@@ -798,6 +798,44 @@ Twenty-four tables say little about how often a seed picks a base, so the test a
 
 **Not included:** Infinigen's other tables (round tops, coffee, side and cocktail tables, and the coffee table with storage), its wood and stone shaders, and levels of detail other than Subdivision.
 
+## Chair
+
+[Chair](../adapters/blender/geometry_nodes/furniture.py) ([#1358](https://github.com/moritzbrantner/asset-tooling/issues/1358)) builds a dining chair from its **Seed**: a seat whose front and rear edges bow out, a back of slats under a rail or of one panel that leans and follows the seat's rear edge, and four legs with or without stretchers. It takes no geometry. The middle of the seat is over the origin, the chair faces +X, and its lowest point is on the floor. All sizes are metres.
+
+It is a port of Infinigen's dining chair (BSD-3-Clause, [notice](../THIRD_PARTY_NOTICES.md#world-mesh-sources)), node for node like [Table](#table), whose legs and stretchers it shares. Given the numbers Infinigen draws for a chair on legs, Chair builds that chair point for point as long as the edges are left as built. What a seed decides is drawn from the same ranges and as often, on the library's seed function, so a seed here is not Infinigen's chair of that seed.
+
+- **Scale** sizes the whole chair. **Variety** says how far a seed's chair strays from the settings below: at 1 as far as Infinigen's chairs differ from one another, at 0 not at all. Every setting is the middle of what Infinigen draws.
+- **Depth**, **Width**, **Seat Height** and **Seat Thickness** size the seat. **Front Bow** and **Rear Bow** bow its front and rear edges out, as shares of the depth, and **Front Dip** lowers the middle of the front edge.
+- **Back** says what the back is: 1 slats under a rail, 2 one panel. At 0 the seed picks, slats for 3 chairs in 5. **Back Height** is metres over the seat, **Back Lean** how far behind its foot the top stands, as a share of the height, and **Back Curve** bows the middle of its line backward (above 0) or forward.
+- **Slat Width**, **Slat Depth** (against the width), **Slat Gap** and **Slat Shape** (1 round with 24 sides, 2 square; the seed picks round for 2 backs in 3) shape the slats: as many are set as fit across the width. **Rail Height** is the rail's; **Rail Corner** and **Rail Edge** place its loops. **Panel Thickness** and **Panel Rise** (how far the middle of its top rises) shape a panel.
+- **Leg Thickness** (metres from corner to corner at a leg's top), **Leg Inset**, **Splay**, **Stretchers** and **Stretcher Height** are the legs', as the table's are.
+- **Rounded** rounds the edges as Infinigen does: the seat's by **Seat Rounding** (a share of its thickness), a panel's by **Panel Rounding** (a share of its), and the edges of slats and rail by a millimetre. Rounded chairs take about 1,200 triangles with a panel and 2,100 to 5,600 with slats, 2,700 on average. With Rounded off every edge is as built and a chair takes 1,600 on average: the millimetre off the edges of slats and rail is most of what rounding adds, and cannot be seen.
+- **Subdivision** is how often the surface is subdivided. 0 is the mesh the source hands over; 4 is what Infinigen renders.
+- **Mesh** has the material slots `Chair Seat`, `Chair Back` (the rail or the panel), `Chair Slats` and `Chair Legs`, each with a plain colour. Infinigen gives a chair two or three materials and deals them out by seed; the group always has a slot per part. The UV map `UVMap` is in metres.
+
+The source stands a chair's bounding box over the origin; Chair stands the seat there, so the lean of the back does not move it.
+
+![Infinigen's chairs on legs above; below, Chair given what Infinigen drew for each](../review/chair/oracle-top-rebuilt-below.jpg)
+
+![Infinigen's chairs of eight seeds above, coloured as the source colours their slots; Chair's of eight seeds of its own below](../review/chair/oracle-top-seeds-below.jpg)
+
+![A chair with a panel and one with slats: as built, rounded by Chair, and as Infinigen rounds it](../review/chair/built-rounded-oracle.jpg)
+
+The oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `chair_dining_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with a seed, which is all the **Infinigen Chair** source hands it. Infinigen stands one dining chair in four on an office chair's wheeled base. Chair builds legs only, so the comparisons are with the oracle's chairs on legs: the first 48 of 72 seeds.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/chair.test.ts` has three comparisons, on seeds the group was not looked at with. [`furniture_measure.py`](../test/blender/oracles/furniture_measure.py) takes a chair apart by what is connected, because Infinigen's material slots do not say which part is which.
+
+- **The same chair, as built.** With the numbers the generator handed its builders as settings, Variety 0 and Rounded off, each of 24 chairs has to be the oracle's with its bevels left out: as many triangles, and no point or UV further than a hundredth of a millimetre from it.
+- **The same chair, rounded.** With Rounded on, all 48 against the oracle as it is. Infinigen rounds with Blender's Bevel modifier, which a node group cannot use; Chair uses Blender's Bevel node, which rounds like the modifier with Loop Slide off, and works out the modifier's Loop Slide itself. What is left is the modifier's evening-out of widths along a run of edges, which moves points near the seat's and a panel's corners.
+- **The same seeds.** Left to its Seed, the group builds 24 chairs, measured on 30 numbers: the chair's height; the seat's height, depth, width, thickness, bows and corners; the back's height, lean, bow, width, depth and corners, how many pieces it has, and a slat's width, depth and triangles and the rail's height; the legs, the stretchers and their height, where the legs stand, and their outline cut at two heights; triangles and open edges. Each limit is the distance that 99 % of random picks of 24 of the oracle's 48 chairs keep to its other 24. A box, a chair without legs, one twice the size, Infinigen's tables and chairs at Variety 0 miss. As for the table, the group's choices are also counted over 100,000 seeds.
+
+**Chair does not meet every limit** (2026-12-24), so ProcGen Studio's graph `garden` must keep the Infinigen source for now. As built, the 24 chairs are the oracle's within 0.0002 mm, UVs included. Left to its Seed it is inside all 30 limits; the nearest is how far the seat stops short of its corners, at 0.74 of the oracle's spread against a limit of 0.76. That is the seeds' draw and not the build: between a rebuilt chair and the oracle's the same measure differs by less than 0.001. The known gaps:
+
+- Rounded, a chair has the oracle's triangles, but its furthest point is up to 5.8 mm from the oracle's and its furthest UV up to 42 mm ([#1372](https://github.com/moritzbrantner/asset-tooling/issues/1372)).
+- No chair stands on wheels, where 25 % of the oracle's do ([#1373](https://github.com/moritzbrantner/asset-tooling/issues/1373)).
+
+**Not included:** the wheeled base, Infinigen's other chairs (office chairs, the bench), its wood and fabric shaders, and levels of detail other than Rounded and Subdivision.
+
 ## Application LODs
 
 For terrain with shared vertex attributes and multiple material groups,

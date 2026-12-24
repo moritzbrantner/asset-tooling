@@ -21,7 +21,10 @@ jobs, output = json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2])
 
 import bpy
 import numpy as np
+import procfunc
 from infinigen2.objects import chair, furniture_bases, sofa, table
+
+BEVEL = procfunc.ops.modifier.bevel
 
 if bpy.app.online_access:
     raise RuntimeError("the oracle runs offline")
@@ -55,6 +58,7 @@ def noted(module, name):
 
 for module, name in [
     (table, "table_top_rectangular"), (furniture_bases, "base_straight"), (furniture_bases, "base_pedestal"), (furniture_bases, "base_square"),
+    (chair, "chair_dining_seat_slat_back"), (chair, "chair_dining_seat_solid_back"), (chair, "chair_base_wheeled"),
 ]:
     noted(module, name)
 
@@ -65,6 +69,8 @@ for job in jobs:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     drawn.clear()
     values = {key: tuple(value) if isinstance(value, list) else value for key, value in job.get("values", {}).items()}
+    # A job with `unrounded` leaves out the bevels Infinigen rounds a chair's seat and back with, to tell them from the rest.
+    procfunc.ops.modifier.bevel = (lambda *args, **kwargs: None) if job.get("unrounded") else BEVEL
     result = SOURCES[job["source"]](np.random.default_rng(job["seed"]), **values)
     for modifier in result.mesh.item().modifiers:
         modifier.show_viewport = modifier.show_viewport or (job.get("subdivided", False) and modifier.type == "SUBSURF")

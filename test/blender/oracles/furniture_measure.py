@@ -4,7 +4,7 @@ groups' with this one script, in the oracle's environment:
   <infinigen-env>/bin/python -I furniture_measure.py <jobs.json>
 
 A job is {name, kind, mesh, parts} or {name, kind, control, size, parts}: an .npz of furniture_oracle.py, a .glb of a
-run, or the plain shape "box" of `size`, all of it the first part. `kind` says what it is measured as ("table"), and
+run, or the plain shape "box" of `size`, all of it the first part. `kind` says what it is measured as ("table" or "chair"), and
 `parts` which material slots are which part, by index for an .npz and by material name for a .glb. A job may leave
 parts out with `without` (["base"] for a table with nothing under its top), and may name a second mesh as `same` (with
 `sameParts`): the report then says how far the two are from being one mesh. Prints one JSON object per name:
@@ -35,6 +35,23 @@ the floor at the piece's lowest point. A table has a `top` and a `base`:
   baseArea          square metres of the base's surface
   triangles, topTriangles, baseTriangles
   open              edges with a triangle on one side only: 0 for closed pieces
+
+A chair is taken apart by what is connected and not by its slots, which Infinigen deals out by seed: what stands on the
+floor is its legs, the piece with the most level surface its seat, what is under the seat's upper face its stretchers
+and what reaches over it its back, of which the highest piece is the rail and the others are slats:
+  height            of the whole chair
+  seatHeight, seatDepth, seatWidth, seatThickness  of the seat: its upper face over the floor, and its own size
+  frontBow, rearBow how far its front and rear edges reach beyond its corners
+  seatCorner, backCorner  how far seat and back stop short of the corners of the box round them, seen from above and
+                    from the front: what rounding takes off
+  backHeight, backWidth, backDepth  of the back: over the seat, across, and from front to rear at its foot
+  backLean, backBow how far behind its foot its top is, and its middle behind the line between the two, over its height
+  backPieces        the pieces of the back: 1 for a panel
+  slatWidth, slatDepth, slatTriangles, railHeight  of a slat and of the rail, 0 for a panel
+  railLoopX, railLoopY  metres from the rail's sides to its next points: its loops, while its edges are as built
+  legs, stretchers, stretcherHeight, standX, standY, girthLow, girthHigh, reachLow, reachHigh  as a table's, of the
+                    legs under the seat's lowest point
+  triangles, open
 """
 import json
 import struct
@@ -207,6 +224,77 @@ def table(points, faces, part):
     }
 
 
+def chair(points, faces, part):
+    """A chair is taken apart by what is connected, not by its slots: Infinigen gives a chair's parts the same
+    material as often as not."""
+    floor = points[:, 2].min()
+    every = pieces(points, faces)
+    legs = [piece for piece in every if piece[0][:, 2].min() < floor + NEAR]
+    rest = [piece for piece in every if piece[0][:, 2].min() >= floor + NEAR]
+
+    def level(piece):
+        """How much of a piece's surface lies level: a seat's upper and lower faces."""
+        a, b, c = (piece[0][piece[1][:, corner]] for corner in range(3))
+        return float(np.abs(np.cross(b - a, c - a)[:, 2]).sum() / 2)
+
+    if not rest:  # nothing but what stands on the floor: no chair, but it is measured as one
+        rest, legs = legs, []
+    seat = max(rest, key=level)
+    top, low = seat[0][:, 2].max(), seat[0][:, 2].min()
+    stretchers = [piece for piece in rest if piece is not seat and piece[0][:, 2].max() < top]
+    back = [piece for piece in rest if piece is not seat and piece[0][:, 2].max() >= top]
+    lowest, highest = seat[0][:, :2].min(axis=0), seat[0][:, :2].max(axis=0)
+    middle, half = (lowest + highest) / 2, (highest - lowest) / 2
+    # The seat's corners are at its sides; its front and rear edges bow out beyond them.
+    side = seat[0][np.abs(seat[0][:, 1] - middle[1]) > half[1] * .97]
+    behind = np.concatenate([piece[0] for piece in back]) if back else np.zeros((0, 3))
+    tall = float(behind[:, 2].max() - top) if back else 0.0
+
+    def across(points_, least, most):
+        """The middle along X of a back's points between two shares of its height over the seat."""
+        band = points_[(points_[:, 2] >= top + tall * least) & (points_[:, 2] <= top + tall * most)]
+        return float(band[:, 0].mean()) if len(band) else 0.0
+
+    rail = max(back, key=lambda piece: piece[0][:, 2].max()) if back else None
+    slats = [piece for piece in back if piece is not rail]
+
+    def corner(flat):
+        """How far a part stops short of the corners of the box round it, seen along one axis: 0 for a box."""
+        off = np.abs(flat - (flat.min(axis=0) + flat.max(axis=0)) / 2) / np.maximum(np.ptp(flat, axis=0) / 2, 1e-12)
+        return float(2 - off.sum(axis=1).max())
+
+    def loop(along):
+        """Metres from a box's side to its next points along one axis."""
+        inside = along[along < along.max() - 1e-6]
+        return float(along.max() - inside.max()) if len(inside) else 0.0
+
+
+    under = np.concatenate([piece[0] for piece in legs + stretchers]) if legs or stretchers else np.zeros((0, 3))
+    base_points = np.concatenate([piece[0] for piece in legs]) - [*middle, 0] if legs else np.zeros((0, 3))
+    base_faces = np.concatenate([piece[1] + offset for piece, offset in zip(legs, np.cumsum([0] + [len(piece[0]) for piece in legs[:-1]]))]) if legs else np.zeros((0, 3), dtype=np.int64)
+    (girth_low, reach_low), (girth_high, reach_high) = (cut(base_points, base_faces, floor + (low - floor) * share) for share in CUTS)
+    feet = under[under[:, 2] < floor + NEAR]
+    sides, count = edges(welded(points, faces)[1])
+    return {
+        "height": float(points[:, 2].max() - floor), "seatHeight": float(top - floor), "seatDepth": float(half[0] * 2), "seatWidth": float(half[1] * 2), "seatThickness": float(top - low),
+        "frontBow": float(highest[0] - side[:, 0].max()), "rearBow": float(side[:, 0].min() - lowest[0]),
+        "backHeight": tall, "backLean": (across(behind, -1, .15) - across(behind, .85, 2)) / tall if back else 0.0,
+        "backWidth": float(np.ptp(behind[:, 1])) if back else 0.0, "backPieces": float(len(back)),
+        "slatWidth": float(np.mean([np.ptp(piece[0][:, 1]) for piece in slats])) if slats else 0.0,
+        "railHeight": float(np.ptp(rail[0][:, 2])) if slats else 0.0,
+        "legs": float(len(legs)), "stretchers": float(len(stretchers)),
+        "standX": float(np.abs(feet[:, 0] - middle[0]).max() / half[0]) if len(feet) else 0.0, "standY": float(np.abs(feet[:, 1] - middle[1]).max() / half[1]) if len(feet) else 0.0,
+        "girthLow": girth_low, "girthHigh": girth_high, "reachLow": reach_low, "reachHigh": reach_high,
+        "stretcherHeight": float(np.mean([piece[0][:, 2].mean() - floor for piece in stretchers]) / (low - floor)) if stretchers else 0.0,
+        "seatCorner": corner(seat[0][:, :2]), "backCorner": corner(behind[:, 1:]) if back else 0.0,
+        "backBow": (across(behind, .4, .6) - (across(behind, -1, .15) + across(behind, .85, 2)) / 2) / tall if back else 0.0,
+        "backDepth": float(np.ptp(behind[behind[:, 2] <= top + tall * .15][:, 0])) if back else 0.0,
+        "slatDepth": float(np.mean([np.ptp(piece[0][:, 0]) for piece in slats])) if slats else 0.0, "slatTriangles": float(np.mean([len(piece[1]) for piece in slats])) if slats else 0.0,
+        "railLoopX": loop(rail[0][:, 0]) if slats else 0.0, "railLoopY": loop(rail[0][:, 1]) if slats else 0.0,
+        "triangles": float(len(faces)), "open": float((count == 1).sum()),
+    }
+
+
 def same(job, points, faces, part, maps):
     """How far a job's mesh and its second one are from being the same, both stood on the floor."""
     other, other_faces, other_part, other_maps = load(job, "same", "sameParts")
@@ -220,7 +308,7 @@ def same(job, points, faces, part, maps):
     }
 
 
-MEASURES = {"table": table}
+MEASURES = {"table": table, "chair": chair}
 
 
 def measure(job):
