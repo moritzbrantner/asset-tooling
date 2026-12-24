@@ -49,7 +49,7 @@ in [min, max)              = min + seeded · (max − min)                      
 
 `lookup3` is Bob Jenkins' hash as Blender's `noise::hash` computes it. The core's **Seeded Value** block computes it with two Hash Value nodes. Its `Slot` names what a number is for, so two uses of one seed differ. Its `Index` defaults to each element's index, and a family links a field to it, such as a stratum's number, to share one value among elements. [`src/seeded.ts`](../src/seeded.ts) and [`adapters/blender/seeded.py`](../adapters/blender/seeded.py) compute the same numbers, and the Blender test compares all three bit for bit. No library tree uses Blender's Random Value node. Built-in nodes that take a seed (Distribute Points on Faces) are given one, but their internal sampling stays Blender's. Noise textures stay Blender's and are offset by seeded values.
 
-Library rules, checked by the Blender tests: every group and socket has a description, socket names are unique on each side, inputs are geometry or supported single values, outputs are geometry, and every geometry socket declares its [geometry kind](#geometry-kinds). No library tree uses Random Value, and no group reads files, objects, collections, images, the scene frame or the network. `LIBRARY_VERSION` changes when the same group and inputs would build different geometry. The digests change with every edit anyway.
+Library rules, checked by the Blender tests: every group and socket has a description, socket names are unique on each side, inputs are geometry, [materials](#materials) or supported single values, outputs are geometry or one material, and every geometry socket declares its [geometry kind](#geometry-kinds). No library tree uses Random Value, and no group reads files, objects, collections, images, the scene frame or the network. `LIBRARY_VERSION` changes when the same group and inputs would build different geometry. The digests change with every edit anyway.
 
 ### Starter groups
 
@@ -65,6 +65,34 @@ Geometry sockets show their kind in brackets.
 | **Instance on Points** | Points [points]; Instance [mesh]; Scale (float, 1, 0–1000); Align to Normal (boolean, false) | **Instances** [instances]: Instance on every point, in point order, uniformly scaled; with Align to Normal its +Z follows each point's `surface_normal` (points without one stay upright). **Mesh** [mesh]: the same instances realized into one mesh. |
 
 Curves flow from group to group (Spiral or Points to Curve → Curve to Mesh), and points do too (Scatter on Surface → Instance on Points or Points to Curve), without committed fixtures.
+
+### Materials
+
+A group can take a material, and three groups make one ([#1309](https://github.com/moritzbrantner/asset-tooling/issues/1309)). The makers are Blender shader-node groups in [`materials.py`](../adapters/blender/geometry_nodes/materials.py); **Set Material** is in [`shading.py`](../adapters/blender/geometry_nodes/shading.py).
+
+| Group | Inputs (type, default, limits) | Outputs |
+| --- | --- | --- |
+| **Stone Material** | Color (0.30, 0.28, 0.25); Roughness (0.9); Size (0.8 m, one weathered patch); Cracks (0.5, 0–1); Relief (0.03 m); Seed | **Material** [material]: weathered rock with patches, a coarse grain and cracks. |
+| **Wood Material** | Color (0.22, 0.125, 0.065); Roughness (0.75); Size (0.03 m, between two rings); Grain Axis (2: 0 is X, 1 is Y, 2 is Z, up); Contrast (0.55, 0–1); Relief (0.004 m); Seed | **Material** [material]: solid timber, with rings on cut ends and grain on the sides. |
+| **Plaster Material** | Color (0.62, 0.55, 0.44); Roughness (0.92); Size (0.9 m, one swell of the trowel); Stains (0.4, 0–1); Cracks (0.35, 0–1); Relief (0.012 m); Seed | **Material** [material]: lime plaster with swells, sand, stains and hairline cracks. |
+| **Set Material** | Mesh [mesh]; Material [material], needed | **Mesh** [mesh]: the mesh with that material in place of its own. |
+
+![A boulder, a beam, a board and a wall: wireframes with their triangle counts above, the same meshes with baked maps below](../review/shader-materials/wireframe-above-baked-below.jpg)
+
+- **The graph** is Stone Material and a mesh → Set Material → Simplify Mesh → Bake Maps. [`examples/material-bake`](../examples/material-bake) holds it as five requests:
+
+  ```sh
+  cd examples/material-bake
+  bun ../../scripts/geometry-nodes.ts run boulder.json stone.json dressed.json reduced.json baked.json --out out --warm
+  ```
+
+- **How a material travels.** glTF cannot hold shader nodes. The material goes from step to step as a plain colour and roughness, with a record in `extras.assetTooling.shaderGroup`: the group, its family, its digest and its values. Until the bake a viewer shows the plain colour. Bake Maps rebuilds the nodes from the record and bakes them like any other material.
+- **Connecting it.** A material output is a GLB without a mesh, and a sidecar. Pass them under `geometry` in the request, by the material input's name. An input without one fails: `Set Material: material 'Material' is not bound; connect the output of a material group, such as Stone Material, to it`.
+- **An edited library.** A record with another digest than the group has now is refused in every step, so a bake never paints with other nodes than the material was made with. Run the material group and the steps after it again.
+- **The pattern** is solid. It follows the mesh's own coordinates in metres, needs no UVs, and shows more of itself on a bigger mesh. Seeds go up to 16777215, because a shader's numbers are float32, and move the pattern through a White Noise node: the library's Seeded Value cannot run in a shader.
+- **Only Bake Maps** rebuilds the nodes. Bake Rock Surface paints from scans and ignores materials, and `studio-lods.ts` and the kits' own recipes see the plain colour.
+
+To add a material, build a `ShaderNodeTree` in a family module, with Color and Roughness among its inputs and exactly the outputs Color, Roughness, Metallic and Normal. The runner lists it with one Material output, or names what is wrong. Another group takes a material by declaring a `NodeSocketMaterial` input; its kind needs no entry in `GEOMETRY_KINDS`.
 
 ## API
 
@@ -101,11 +129,11 @@ const result = await runGeometryNodeGroup({
 }
 ```
 
-`geometryKind` ([#1106](https://github.com/moritzbrantner/asset-tooling/issues/1106)) is the [geometry kind](#geometry-kinds) of a `GEOMETRY` socket, on inputs and outputs, and `null` on a value socket. It is an additive field of `geometry-nodes-library-v1`: every other field is unchanged, so a reader that ignores it keeps working, and a listing without it (from a checkout before #1106) has untyped geometry sockets.
+`geometryKind` ([#1106](https://github.com/moritzbrantner/asset-tooling/issues/1106)) is the [geometry kind](#geometry-kinds) of a `GEOMETRY` socket, on inputs and outputs, `material` on a `MATERIAL` socket, and `null` on a value socket. It is an additive field of `geometry-nodes-library-v1`: every other field is unchanged, so a reader that ignores it keeps working, and a listing without it (from a checkout before #1106) has untyped geometry sockets.
 
 `family`, `role` and `digest` ([#1122](https://github.com/moritzbrantner/asset-tooling/issues/1122)) are additive too. `family` names the module that builds the entry (`core` for a building block). `role` is `group` for a step or `block` for a [building block](#families-and-building-blocks), which is listed with its sockets, `supported: false` and a diagnostic saying it runs only inside other groups. `digest` is the entry's identity. `library.path` is now the library directory, and `library.sha256` covers every module.
 
-Blender reads each interface from the groups the library builds. Defaults and limits are float32 values written as their shortest decimal. Socket types are `GEOMETRY`, `FLOAT`, `INT`, `BOOLEAN`, `VECTOR` (a list of numbers), `RGBA` (four numbers) and `STRING`. A socket of any other type (material, object, rotation, menu…), an input whose default is an implicit field (position, normal…) or a non-geometry output makes the group `supported: false`. Its `diagnostics` name each such socket, for example `Paint: input socket 'Finish' has unsupported type MATERIAL`, and the group refuses to run. Unsupported sockets are never dropped silently.
+Blender reads each interface from the groups the library builds. Defaults and limits are float32 values written as their shortest decimal. Socket types are `GEOMETRY`, `MATERIAL`, `FLOAT`, `INT`, `BOOLEAN`, `VECTOR` (a list of numbers), `RGBA` (four numbers) and `STRING`. A socket of any other type (object, rotation, menu…), an input whose default is an implicit field (position, normal…) or a value output makes the group `supported: false`. Its `diagnostics` name each such socket, for example `Paint: input socket 'Target' has unsupported type OBJECT`, and the group refuses to run. Unsupported sockets are never dropped silently.
 
 The listing is cached in the process by library digest, runner digest and Blender version. It is also kept in the generation cache.
 
@@ -119,13 +147,14 @@ A Blender geometry socket carries any component, so the kind each geometry socke
 | `curve` | Curves: the sidecar's `curves`. |
 | `points` | A point cloud: the sidecar's `pointCloud`. |
 | `instances` | Instances: the GLB's `EXT_mesh_gpu_instancing` nodes. Outputs only: an input's instances are realized into its mesh, so an input that wants them declares `mesh`. |
-| `any` | Every component, mixed content included. |
+| `any` | Every component, mixed content included, but no material. |
+| `material` | One [material](#materials) and no geometry. It follows from the socket's type, so the table does not name it. |
 
 **Inputs.** `runGeometryNodeGroup` reads each input's content before Blender runs: the GLB's default scene as the interchange reads it (every mesh node, instances realized) and the sidecar's point cloud and curves. A typed input accepts geometry whose only component is its kind. Empty geometry is accepted, as an omitted input is. A mesh made of realized instances counts as `mesh`. Anything else is rejected, naming the group, the socket, the kind and what arrived, for example `Curve to Mesh: geometry 'Curve' expects curve geometry, but received a mesh (12 triangles)`. Mixed content (curves and a mesh, say) is rejected by every typed input and accepted only by `any`. Blender does not start, and nothing is written.
 
 **Outputs.** A declared output kind is the producer's guarantee to the next step. After Blender runs, every output is checked against its kind before any file is written, and an output holding another component fails the run.
 
-**Port typing.** `geometryKindAccepts(input, output)` says whether an output may feed an input from the listing alone: equal kinds, an `any` input, an `instances` output into a `mesh` input (the input realizes them), and an `any` output (checked when the step runs). Every other pair is a wrong connection.
+**Port typing.** `geometryKindAccepts(input, output)` says whether an output may feed an input from the listing alone: equal kinds, an `any` input, an `instances` output into a `mesh` input (the input realizes them), and an `any` output (checked when the step runs). A `material` feeds a `material` and nothing else. Every other pair is a wrong connection.
 
 ### A run
 
@@ -138,7 +167,7 @@ Request ([`geometry-nodes-request-v1`](../schemas/geometry-nodes-request-v1.sche
 | `schemaVersion` | `1` |
 | `group` | A group name from the listing. |
 | `values` | Values by input socket name. An omitted input takes its default. Values are checked against the socket's type and limits before Blender starts. |
-| `geometry` | `{ glb, sidecar? }` by geometry input name: file paths, absolute or relative to `options.baseDirectory`. An omitted or `null` input is empty geometry. The sidecar may be v1 or v2. The content must be the socket's [kind](#geometry-kinds). |
+| `geometry` | `{ glb, sidecar? }` by geometry input name: file paths, absolute or relative to `options.baseDirectory`. An omitted or `null` input is empty geometry; a [material](#materials) input needs its files. The sidecar may be v1 or v2. The content must be the socket's [kind](#geometry-kinds). |
 | `blenderVersion` | Optional: the run fails closed unless the configured Blender is this release. |
 
 Options: `outputDirectory` (absolute, required); `baseDirectory`; `cacheDirectory` (default `ASSET_TOOLING_GENERATION_CACHE_DIR`, else the repository's `.asset-tooling/cache`); `replay: true` to run Blender with a throwaway cache, which is the cache-independent check.
@@ -226,7 +255,7 @@ A geometry travels as two files. Both are written byte-deterministically, and bo
 - **Mesh.** One node named after the socket, with one primitive per material slot. All primitives share a vertex set, split only where a corner's normal, UVs or corner/face attribute values differ. Each mesh carries:
   - `NORMAL`: Blender's corner normals.
   - `TEXCOORD_n`: one per UV map, in the mesh's order (V flipped as glTF requires).
-  - Materials: name, base colour, metallic, roughness, emission and alpha, plus a packed PNG or JPEG base colour image.
+  - Materials: name, base colour, metallic, roughness, emission and alpha, plus a packed PNG or JPEG base colour image. A shader-node material carries its record in `extras.assetTooling.shaderGroup` ([materials](#materials)).
   - Baked maps: a normal map, and occlusion, roughness and metallic images as glTF packs them, each on the first UV map. An object-space normal map is marked `extras.normalMapSpace: "object"`, as in the [kit standard](kit-standard.md#high-to-low). A procedural bump or roughness is not a map and does not travel. Neither does a map on a second UV set, or a roughness map scaled by its factors.
   - Named point, face and corner attributes as custom attributes `_<name>`. 32-bit integers (`INT`, `INT32_2D`) are written as two `UNSIGNED_SHORT` components each, the low and then the high 16 bits of their bit pattern, because glTF forbids `UNSIGNED_INT` in custom vertex attributes ([#1106](https://github.com/moritzbrantner/asset-tooling/issues/1106); a GLB written before as `UNSIGNED_INT` still reads). Every other type is float32. The mesh's `extras.assetTooling.attributes` lists each attribute's name, glTF semantic, Blender domain and type. `extras.assetTooling.uvMaps` lists the UV map names. `sharp_face` travels as an attribute, so flat shading survives exactly.
 - **Instances.** One `EXT_mesh_gpu_instancing` node per instanced mesh, with `TRANSLATION`, `ROTATION` and `SCALE`, and the instances' named attributes as `_<name>` instance attributes.
@@ -319,7 +348,8 @@ Point clouds and curves carry their attributes, but not their materials.
 - the cache key: every component moves it, and a group's digest moves with the core and its own family but not with another family;
 - the seed function's TypeScript port against Hash Value outputs read from Blender, and against the Python port (`test/seeded.test.ts`);
 - the sidecar's parser, canonical serialization and v1 and v2 schemas, with twenty-eight kinds of broken sidecars;
-- geometry kinds: an input's content read from synthetic GLBs (nested and instanced nodes) and sidecars, every declared kind against every content (empty, mesh, realized instances, points, curves, mixed), every output kind against every component, and the port-typing rule for all 25 pairs.
+- geometry kinds: an input's content read from synthetic GLBs (nested and instanced nodes) and sidecars, every declared kind against every content (empty, mesh, realized instances, points, curves, mixed), every output kind against every component, and the port-typing rule for all 36 pairs;
+- materials: an unbound material input, a material where geometry belongs and the reverse, and records of an unknown or edited group.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/geometry-nodes.test.ts` runs the producer on a real Blender and measures the geometry independently:
 
@@ -341,6 +371,8 @@ Point clouds and curves carry their attributes, but not their materials.
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/limestone-rocks/warm-graph.test.ts` runs a graph of node groups, every mesh operation and the fetched world generators cold, and then twice on one warm Blender, the second time in reverse. Every file, cache key and receipt must be the cold run's. A Blender with a patched Python module must be caught, and killing the caller or its Blender in the middle of a bake must leave no process. [`test/warm-session.test.ts`](../test/warm-session.test.ts) covers sessions and kept verdicts without Blender.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/mesh-operations.test.ts` chains Rock Field → Simplify Mesh → Bake Maps and measures the maps from their decoded pixels against the unbaked field: the normal map against its triangles, the colour against its materials. The same check fails a map in Blender's frame and one flat colour. It also covers the budget, the cache of each step, a byte-identical replay, maps passing through a further step and the refusals below.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/shader-materials.test.ts` runs the example graph and bakes every material onto a boulder. The maps' pixels must follow Color, Roughness and Relief, each changed in turn, and a bake of the same mesh without the material's record must fail the measure. It also covers seeds, a byte-identical replay and the refusals.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/limestone-rocks/rock-surface.test.ts` runs the limestone kit's own recipe for `outcrop-1` and bakes the same sculpt with Bake Rock Surface onto the recipe's reduced mesh. It reads both at the same 6,000 points: the colour of a half-metre patch must differ by less than 0.02 and the shading normals' mean cosine exceed 0.95. A flat colour, the mesh without its map and a reach of 8 cm fail that measure. It also checks the stones and the refused masks.
 

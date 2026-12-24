@@ -60,11 +60,12 @@ export const GEOMETRY_SIDECAR_SCHEMAS = ["geometry-nodes-sidecar-v1", GEOMETRY_S
 /**
  * The geometry kind a geometry socket takes or gives (asset-tooling#1106): one component (`mesh`, `curve`, `points`
  * for a point cloud, `instances`) or `any`. Inputs never declare `instances`: an input's instances arrive realized.
+ * `material` is the kind of a MATERIAL socket and of no geometry socket (asset-tooling#1309): `any` does not take it.
  */
-export const GEOMETRY_KINDS = ["mesh", "curve", "points", "instances", "any"] as const;
-/** The socket types a step can supply: geometry and single values. Anything else is rejected, naming the socket. */
+export const GEOMETRY_KINDS = ["mesh", "curve", "points", "instances", "any", "material"] as const;
+/** The socket types a step can supply: geometry, a material and single values. Anything else is rejected, naming the socket. */
 export const GEOMETRY_NODE_VALUE_TYPES = ["FLOAT", "INT", "BOOLEAN", "VECTOR", "RGBA", "STRING"] as const;
-export const GEOMETRY_NODE_SOCKET_TYPES = ["GEOMETRY", ...GEOMETRY_NODE_VALUE_TYPES] as const;
+export const GEOMETRY_NODE_SOCKET_TYPES = ["GEOMETRY", "MATERIAL", ...GEOMETRY_NODE_VALUE_TYPES] as const;
 /** Blender attribute types the interchange carries, with their component counts. */
 export const GEOMETRY_ATTRIBUTE_TYPES = {
   FLOAT: 1, INT: 1, INT8: 1, BOOLEAN: 1, FLOAT2: 2, INT16_2D: 2, INT32_2D: 2, FLOAT_VECTOR: 3, FLOAT_COLOR: 4,
@@ -87,7 +88,7 @@ export interface GeometryNodeSocket {
   name: string;
   identifier: string;
   type: string;
-  /** The reviewed geometry kind of a GEOMETRY socket; null for a value socket (and for an unsupported one). */
+  /** The reviewed geometry kind of a GEOMETRY socket, `material` for a MATERIAL one; null for a value socket (and for an unsupported one). */
   geometryKind: GeometryKind | null;
   description: string;
   default: GeometryNodeValue | null;
@@ -130,7 +131,8 @@ export interface GeometryNodesRequest {
   group: string;
   /** Values by input socket name; an omitted input takes its default. */
   values?: Record<string, GeometryNodeValue>;
-  /** Geometry by input socket name; an omitted or null geometry input is empty geometry. */
+  /** Geometry and materials by input socket name, as an earlier step wrote them. An omitted or null geometry input is
+   * empty geometry; a material input must be given. */
   geometry?: Record<string, GeometryInput | null>;
   /** The Blender release this run must use; fails closed when the configured Blender differs. */
   blenderVersion?: string;
@@ -293,7 +295,8 @@ function checkValue(group: string, socket: GeometryNodeSocket, value: unknown): 
 /**
  * Check a request against its group's interface: the group must be supported (an unsupported socket is rejected with
  * the diagnostic naming it), every value names a value input of the right type within its limits, every geometry names
- * a geometry input. Returns every value input's value (defaults filled, in interface order) and the geometry inputs.
+ * a geometry or material input, and every material input is given. Returns every value input's value (defaults filled, in
+ * interface order) and the geometry and material inputs.
  */
 export function normalizeGeometryNodeValues(group: GeometryNodeGroup, request: GeometryNodesRequest) {
   if (!group.supported) {
@@ -303,25 +306,29 @@ export function normalizeGeometryNodeValues(group: GeometryNodeGroup, request: G
     if (!socket.supported || !(GEOMETRY_NODE_SOCKET_TYPES as readonly string[]).includes(socket.type)) {
       throw new Error(`the group '${group.name}' cannot run: socket '${socket.name}' has unsupported type ${socket.type}`);
     }
-    if (socket.type === "GEOMETRY" && !(GEOMETRY_KINDS as readonly unknown[]).includes(socket.geometryKind)) {
+    if (socket.type === "GEOMETRY" && (socket.geometryKind === "material" || !(GEOMETRY_KINDS as readonly unknown[]).includes(socket.geometryKind))) {
       throw new Error(`the group '${group.name}' cannot run: geometry socket '${socket.name}' declares no geometry kind`);
     }
   }
+  const connected = (socket: GeometryNodeSocket) => socket.type === "GEOMETRY" || socket.type === "MATERIAL";
   const inputs = new Map(group.inputs.map((socket) => [socket.name, socket]));
   for (const name of Object.keys(request.values ?? {})) {
     const socket = inputs.get(name);
     if (!socket) throw new Error(`${group.name}: has no input socket named '${name}'`);
-    if (socket.type === "GEOMETRY") throw new Error(`${group.name}: input '${name}' is geometry; pass it under geometry, not values`);
+    if (connected(socket)) throw new Error(`${group.name}: input '${name}' is ${socket.type === "MATERIAL" ? "a material" : "geometry"}; pass it under geometry, not values`);
   }
   for (const name of Object.keys(request.geometry ?? {})) {
     const socket = inputs.get(name);
     if (!socket) throw new Error(`${group.name}: has no input socket named '${name}'`);
-    if (socket.type !== "GEOMETRY") throw new Error(`${group.name}: input '${name}' is ${socket.type}, not geometry`);
+    if (!connected(socket)) throw new Error(`${group.name}: input '${name}' is ${socket.type}, not geometry`);
   }
   const values: Record<string, GeometryNodeValue> = {};
   const geometry: string[] = [];
   for (const socket of group.inputs) {
-    if (socket.type === "GEOMETRY") { geometry.push(socket.name); continue; }
+    if (socket.type === "MATERIAL" && !request.geometry?.[socket.name]) {
+      throw new Error(`${group.name}: material '${socket.name}' is not bound; connect the output of a material group, such as Stone Material, to it`);
+    }
+    if (connected(socket)) { geometry.push(socket.name); continue; }
     const given = request.values?.[socket.name];
     values[socket.name] = checkValue(group.name, socket, given === undefined ? socket.default : given);
   }
@@ -347,9 +354,11 @@ export function geometryNodesCacheKey(identity: GeometryNodesIdentity): string {
 
 /**
  * What an input geometry holds, as a group input receives it: its mesh (the GLB's triangles, instances realized), its
- * point cloud and its curves (from the sidecar). Null where the component is absent or empty.
+ * point cloud and its curves (from the sidecar), or the one material of a material output. Null where the component is
+ * absent or empty.
  */
 export interface GeometryInputContent {
+  material: { group: string } | null;
   mesh: { triangles: number; instances: number } | null;
   points: { count: number } | null;
   curve: { count: number; points: number } | null;
@@ -370,6 +379,27 @@ function glbJson(glb: Uint8Array, at: string): Json {
     offset += 8 + length;
   }
   throw new Error(`${at} has no JSON chunk`);
+}
+
+/** What a GLB says of a material made by a shader-node group (asset-tooling#1309): glTF cannot hold the nodes, so the
+ * material carries the group and its values, and a bake rebuilds them. `digest` is the group's when it was made. */
+export interface GeometryMaterialRecord { group: string; family: string; digest: string; values: Record<string, GeometryNodeValue> }
+
+/** The shader-node materials of a GLB. */
+export function geometryMaterials(glb: Uint8Array, at = "geometry"): GeometryMaterialRecord[] {
+  const { materials } = glbJson(glb, at);
+  return (Array.isArray(materials) ? materials : []).flatMap((material) => {
+    const extras = isObject(material) && isObject(material.extras) ? material.extras.assetTooling : undefined;
+    if (!isObject(extras) || extras.shaderGroup === undefined) return [];
+    const where = `${at} material '${String((material as Json).name)}'`, record = object(extras.shaderGroup, where);
+    keys(record, ["group", "family", "digest", "values"], [], where);
+    const values = object(record.values, `${where}.values`);
+    if (!Object.values(values).every(isValue)) throw new Error(`${where}.values must hold numbers, booleans, strings or lists of numbers`);
+    return [{
+      group: string(record.group, `${where}.group`), family: string(record.family, `${where}.family`),
+      digest: string(record.digest, `${where}.digest`), values: values as Record<string, GeometryNodeValue>,
+    }];
+  });
 }
 
 /**
@@ -405,7 +435,10 @@ export function geometryInputContent(glb: Uint8Array, sidecar: GeometrySidecar |
   };
   const scene = scenes[typeof document.scene === "number" ? document.scene : 0];
   for (const root of Array.isArray(scene?.nodes) ? scene.nodes : []) visit(root);
+  // A material output holds its material and no mesh; a mesh's own materials are part of the mesh.
+  const [material] = meshes.length === 0 ? geometryMaterials(glb, at) : [];
   return {
+    material: material ? { group: material.group } : null,
     mesh: triangles > 0 ? { triangles, instances } : null,
     points: sidecar?.pointCloud && sidecar.pointCloud.count > 0 ? { count: sidecar.pointCloud.count } : null,
     curve: sidecar?.curves && sidecar.curves.count > 0 ? { count: sidecar.curves.count, points: sidecar.curves.pointCount } : null,
@@ -417,6 +450,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /** What an input holds, in words: `a mesh (12 triangles)`, `curves (2 curves, 9 points)`, `empty geometry`. */
 export function describeGeometryInputContent(content: GeometryInputContent): string {
   const parts = [
+    content.material && `a material (${content.material.group})`,
     content.mesh && `a mesh (${plural(content.mesh.triangles, "triangle")}${content.mesh.instances ? `, from ${plural(content.mesh.instances, "instance")} realized` : ""})`,
     content.points && `a point cloud (${plural(content.points.count, "point")})`,
     content.curve && `curves (${plural(content.curve.count, "curve")}, ${plural(content.curve.points, "point")})`,
@@ -427,14 +461,17 @@ export function describeGeometryInputContent(content: GeometryInputContent): str
 /**
  * Reject an input whose content is not its socket's kind. A typed socket takes geometry whose only component is its
  * kind; empty geometry (like an omitted input) is accepted, and so is a mesh made of realized instances for `mesh`.
- * `any` takes everything, mixed content included.
+ * `any` takes every geometry, mixed content included, but no material. A `material` input takes a material alone.
  */
 export function checkGeometryInputKind(group: string, socket: Pick<GeometryNodeSocket, "name" | "geometryKind">, content: GeometryInputContent) {
   const kind = socket.geometryKind;
   if (!(GEOMETRY_KINDS as readonly unknown[]).includes(kind)) throw new Error(`${group}: geometry '${socket.name}' declares no geometry kind`);
-  if (kind === "any") return;
-  const foreign = (["mesh", "points", "curve"] as const).filter((component) => content[component] !== null && component !== kind);
-  if (foreign.length === 0) return;
+  if (kind === "material") {
+    if (content.material) return;
+    throw new Error(`${group}: input '${socket.name}' expects a material, but received ${describeGeometryInputContent(content)}`);
+  }
+  const foreign = (["material", "mesh", "points", "curve"] as const).filter((component) => content[component] !== null && component !== kind);
+  if (foreign.length === 0 || (kind === "any" && !content.material)) return;
   throw new Error(`${group}: geometry '${socket.name}' expects ${kind} geometry, but received ${describeGeometryInputContent(content)}`);
 }
 
@@ -464,10 +501,25 @@ export function checkGeometryOutputKind(group: string, socket: Pick<GeometryNode
 /**
  * Whether an output of kind `output` may feed an input of kind `input`, judged from the listing alone (port typing):
  * equal kinds, an `any` input, instances into a mesh input (an input realizes them), and an `any` output (its content
- * is checked when the step runs).
+ * is checked when the step runs). A `material` feeds a `material` and nothing else, `any` included.
  */
 export function geometryKindAccepts(input: GeometryKind, output: GeometryKind): boolean {
+  if (input === "material" || output === "material") return input === output;
   return input === "any" || output === "any" || input === output || (input === "mesh" && output === "instances");
+}
+
+/**
+ * Refuse shader-node materials this library would not bake as they were made: from a group it does not have, from another
+ * version of the group, or with values the group does not take.
+ */
+export function checkGeometryMaterials(socket: string, materials: GeometryMaterialRecord[], groups: GeometryNodeGroup[]) {
+  for (const { group: name, family, digest, values } of materials) {
+    const at = `geometry '${socket}': the material ${name}`;
+    const group = groups.find((candidate) => candidate.name === name && candidate.outputs.some((output) => output.type === "MATERIAL"));
+    if (!group || group.family !== family) throw new Error(`${at} is not a material group of this library`);
+    if (group.digest !== digest) throw new Error(`${at} was made by another version of the library; run its group and the steps after it again`);
+    normalizeGeometryNodeValues(group, { schemaVersion: 1, group: name, values });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -717,7 +769,7 @@ async function worldJob(name: string, values: Record<string, GeometryNodeValue>,
 }
 
 /** The files and declared inputs of a mesh operation's Blender job (src/mesh-operations.ts). */
-async function meshJob(sources: Awaited<ReturnType<typeof meshOperations>>, name: string, interchange: Source) {
+async function meshJob(sources: Awaited<ReturnType<typeof meshOperations>>, name: string, { interchange, core, families }: Awaited<ReturnType<typeof geometryNodesSources>>, shaderFamilies: string[]) {
   const operation = sources.operations.find(({ group }) => group.name === name)!;
   const { script } = sources;
   const files: Record<string, Uint8Array> = { [script.path]: script.bytes, "geometry_nodes_interchange.py": interchange.bytes };
@@ -728,6 +780,15 @@ async function meshJob(sources: Awaited<ReturnType<typeof meshOperations>>, name
   for (const [module, source] of Object.entries({ ...operation.modules, ...await meshOperationScans(operation.scans) })) {
     files[source.path] = source.bytes;
     inputs[module] = { path: source.path, sha256: source.sha256 };
+  }
+  // The groups behind the input's shader-node materials, for the operation that rebuilds them.
+  if (operation.modules.shaderMaterials && shaderFamilies.length) {
+    const library = { core, ...Object.fromEntries(shaderFamilies.map((family) => [`family.${family}`, families[family]!])) };
+    for (const [input, source] of Object.entries(library)) {
+      const file = `geometry_nodes/${path.basename(source.path)}`;
+      files[file] = source.bytes;
+      inputs[input] = { path: file, sha256: source.sha256 };
+    }
   }
   return { files, inputs };
 }
@@ -922,10 +983,8 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   const sources = await geometryNodesSources();
   const groupDigest = native ? sources.digests.families[group.family] : group.digest;
   if (groupDigest !== group.digest) throw new Error(`the library changed while '${group.name}' was being prepared; run it again`);
-  const { files, inputs } = operation ? await meshJob(operations!, group.name, sources.interchange)
-    : world ? await worldJob(group.name, values, external!, sources.interchange)
-      : libraryJob(sources, [group.family]);
-  const identityGeometry: GeometryNodesIdentity["geometry"] = {};
+  const identityGeometry: GeometryNodesIdentity["geometry"] = {}, shaderFamilies = new Set<string>();
+  const files: Record<string, Uint8Array> = {}, inputs: Record<string, BlenderSpecInput> = {};
   const geometryArguments: Record<string, { glb: string; sidecar: string | null }> = {};
   const glbs: Record<string, Uint8Array> = {};
   for (const [index, socket] of geometrySockets.entries()) {
@@ -940,6 +999,9 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
     checkGeometryInputKind(group.name, group.inputs.find((candidate) => candidate.name === socket)!,
       geometryInputContent(read.glb, read.parsed, `geometry '${socket}': ${given.glb}`));
     if (native) checkNoObjectSpaceNormals(group.name, socket, read.glb);
+    const materials = geometryMaterials(read.glb, `geometry '${socket}'`);
+    checkGeometryMaterials(socket, materials, listing.groups);
+    for (const { family } of materials) shaderFamilies.add(family);
     identityGeometry[socket] = { glb: read.glbPrint, sidecar: read.sidecarPrint };
     files[`geometry/${index}.glb`] = glbs[socket] = read.glb;
     inputs[`geometry.${index}.glb`] = { path: `geometry/${index}.glb`, sha256: read.glbPrint.sha256 };
@@ -950,10 +1012,15 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
       geometryArguments[socket].sidecar = `geometry.${index}.sidecar`;
     }
   }
+  const job = operation ? await meshJob(operations!, group.name, sources, [...shaderFamilies].sort())
+    : world ? await worldJob(group.name, values, external!, sources.interchange)
+      : libraryJob(sources, [group.family]);
+  Object.assign(job.files, files);
+  Object.assign(job.inputs, inputs);
   const blenderVersion = listing.blenderVersion;
   const identity = geometryNodesIdentity({
     library: { id: listing.library.id, version: listing.library.version, family: group.family, sha256: groupDigest },
-    runner: { sha256: inputs.script.sha256 }, interchange: { sha256: sources.interchange.sha256 },
+    runner: { sha256: job.inputs.script.sha256 }, interchange: { sha256: sources.interchange.sha256 },
     group: group.name, values, geometry: identityGeometry, blenderVersion,
   });
   const cacheKey = geometryNodesCacheKey(identity);
@@ -963,8 +1030,8 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
   let run;
   try {
     run = await runRecipe({
-      assetId: "geometry-nodes.run", blenderVersion, cache: replayCache ?? cacheDirectory(options), output: "bundle.json", files, inputs,
-      arguments: { schemaVersion: 1, mode: "run", cacheKey, families: [group.family], group: group.name, values, geometry: geometryArguments, ...(check ? { check: check.arguments } : {}) },
+      assetId: "geometry-nodes.run", blenderVersion, cache: replayCache ?? cacheDirectory(options), output: "bundle.json", ...job,
+      arguments: { schemaVersion: 1, mode: "run", cacheKey, families: [group.family], group: group.name, digest: groupDigest, values, geometry: geometryArguments, ...(check ? { check: check.arguments } : {}) },
     });
   } catch (error) {
     throw blenderError(error, `running '${group.name}'`);
@@ -986,7 +1053,9 @@ export async function runGeometryNodeGroup(request: GeometryNodesRequest, option
     const sidecar = parseGeometrySidecar(JSON.parse(new TextDecoder().decode(output.sidecar)), `output '${output.socket}' sidecar`);
     if (sidecar.schema !== GEOMETRY_SIDECAR_SCHEMA) throw new Error(`output '${output.socket}': its sidecar is not ${GEOMETRY_SIDECAR_SCHEMA}`);
     if (sidecar.glb.sha256 !== sha256Bytes(output.glb) || sidecar.socket !== output.socket) throw new Error(`output '${output.socket}': its sidecar does not pin its GLB`);
-    checkGeometryOutputKind(group.name, group.outputs.find((socket) => socket.name === output.socket)!, sidecar);
+    const declared = group.outputs.find((socket) => socket.name === output.socket)!;
+    checkGeometryOutputKind(group.name, declared, sidecar);
+    if (declared.type === "MATERIAL") checkGeometryInputKind(group.name, declared, geometryInputContent(output.glb, sidecar, `output '${output.socket}'`));
     return { output, base, sidecar };
   });
   for (const { output, base, sidecar } of checked) {
