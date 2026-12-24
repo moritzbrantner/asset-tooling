@@ -25,7 +25,7 @@ export type Values = Record<string, GeometryNodeValue>;
 /** What furniture_measure.py says of one piece. */
 export type Measured = {
   triangles: number; size: number[]; bottom: number; middle: number[]; mapped: Record<string, boolean>; unassigned: number; metrics: Record<string, number>;
-  same?: { points: number; mapped: number | null; triangles: Record<string, [number, number]> };
+  same?: { points: number; mapped: number | null; triangles: Record<string, [number, number]>; maps?: number | null; lone?: number | null };
 };
 /** What furniture_oracle.py says of one piece: its slots' materials, and the numbers its generator handed each part's builder. */
 export type Drawn = { materials: (string | null)[]; drawn: Record<string, Record<string, number | boolean | number[]>> };
@@ -36,7 +36,12 @@ export type Drawn = { materials: (string | null)[]; drawn: Record<string, Record
 export type OracleJob = { name: string; source: "table" | "chair" | "bench" | "sofa"; seed: number; values?: Record<string, unknown>; subdivided?: boolean | number; unrounded?: boolean; draws?: boolean };
 /** Which material slots are which part: by index for the oracle's .npz, by material name for a run's .glb. */
 export type Parts = Record<string, (string | number)[]>;
-export type MeasureJob = { name: string; kind: "table" | "chair" | "bench" | "sofa"; parts: Parts; without?: string[]; same?: string; sameParts?: Parts; sameShift?: number[] } & ({ mesh: string } | { control: "box"; size: number[] });
+/**
+ * `sameWithin`: also judge the UVs by themselves, each corner's against those of the other mesh's corners within that
+ * many metres of its place (`same.maps`, and `same.lone` for the corners with none there). `sameMapShift`: metres to
+ * slide the first mesh's UVs by before the two are compared, for a control.
+ */
+export type MeasureJob = { name: string; kind: "table" | "chair" | "bench" | "sofa"; parts: Parts; without?: string[]; same?: string; sameParts?: Parts; sameShift?: number[]; sameWithin?: number; sameMapShift?: number[] } & ({ mesh: string } | { control: "box"; size: number[] });
 
 // Named as URLs so that a change to either script runs the tests that use it (scripts/source-closure.ts).
 const ORACLE = new URL("./furniture_oracle.py", import.meta.url), MEASURE = new URL("./furniture_measure.py", import.meta.url);
@@ -149,22 +154,83 @@ export const near = (actual: number, expected: number, within: number, what: str
 export const more = (actual: number, than: number, what: string) => assert.ok(actual > than, `${what}: ${actual} is not more than ${than}`);
 
 /**
- * Metres a rounded piece's points, and its corners with their UVs, may be from the oracle's. This is the owner's
- * tolerance of 2026-12-24 (asset-tooling#1372) and not a limit taken from the oracle's spread. Infinigen rounds a
- * seat and a back with Blender's Bevel modifier. A node group has only the Bevel node, which puts the points near a
- * rounded corner elsewhere: up to 5.8 mm on a chair, measured. A piece with its edges left sharp still has to miss it
+ * Metres a rounded piece's points may be from the oracle's. This is the owner's tolerance of 2026-12-24
+ * (asset-tooling#1372) and not a limit taken from the oracle's spread. Infinigen rounds a seat and a back with
+ * Blender's Bevel modifier. A node group has only the Bevel node, which puts the points near a rounded corner
+ * elsewhere: up to 5.8 mm on a chair, measured. A piece with its edges left sharp still has to miss it
  * (`roundingControls`).
  */
 export const ROUNDED_TOLERANCE = 0.006;
 
 /**
- * What must not pass for a rounded piece with that tolerance, given the settings that rebuild it: the same piece
- * with its edges left sharp, and with twice the rounding (half the thickness at most, which the setting allows).
+ * Metres of surface a rounded piece's UVs may be from the oracle's, each corner's against the oracle's corners within
+ * ROUNDED_TOLERANCE of its place. This too is the owner's tolerance of 2026-12-24 (asset-tooling#1388) and not a
+ * limit taken from the oracle's spread. The Bevel node and the Bevel modifier map the faces they make differently, so
+ * a texture on a rounded strip sits up to 42 mm off Infinigen's on a chair and 39 mm on a bench, measured; the points
+ * themselves keep ROUNDED_TOLERANCE. The owner accepted "up to 4 cm" on those two numbers: this is them with a
+ * margin of 3 mm and nothing more. A piece with its texture slid along still has to miss it (`roundingControls`).
  */
-export const roundingControls = (values: Values): Record<"sharp" | "twice", Values> => {
+export const ROUNDED_UV_TOLERANCE = 0.045;
+
+/** Metres a control's texture is slid along U: a third more than the tolerance for a rounded piece's UVs. */
+export const TEXTURE_SLIDE = 0.06;
+
+/**
+ * What must not pass for a rounded piece with those tolerances, given the settings that rebuild it: the same piece
+ * with its edges left sharp, with twice the rounding (half the thickness at most, which the setting allows), and
+ * as it should be but for its texture, which `rebuiltJob` slides along.
+ */
+export const roundingControls = (values: Values): Record<"sharp" | "twice" | "slid", Values> => {
   const doubled = (name: string) => (name in values ? { [name]: Math.min(0.5, 2 * (values[name] as number)) } : {});
-  return { sharp: { ...values, Rounded: false }, twice: { ...values, ...doubled("Seat Rounding"), ...doubled("Panel Rounding") } };
+  return { sharp: { ...values, Rounded: false }, twice: { ...values, ...doubled("Seat Rounding"), ...doubled("Panel Rounding") }, slid: values };
 };
+
+/**
+ * What the measuring job of a piece rebuilt from what Infinigen drew adds, by the piece's label (`<label>-<name>`):
+ * `plain` is compared as one mesh; every other label is a rounded piece or a control for one, whose UVs are judged
+ * by themselves as well, and `slid` has its texture out of place.
+ */
+export const rebuiltJob = (name: string): Partial<MeasureJob> => ({
+  ...(name.startsWith("plain-") ? {} : { sameWithin: ROUNDED_TOLERANCE }), ...(name.startsWith("slid-") ? { sameMapShift: [TEXTURE_SLIDE, 0] } : {}),
+});
+
+/** The furthest that the pieces of one label are from the meshes they were measured against: what `same` says of each, at its worst. */
+export type Apart = { points: number; mapped: number; maps: number };
+export function furthestApart(made: Record<string, Measured>): Record<string, Apart> {
+  const furthest: Record<string, Apart> = {};
+  for (const [name, { same }] of Object.entries(made)) {
+    const so = (furthest[name.split("-")[0]!] ??= { points: 0, mapped: 0, maps: 0 });
+    [so.points, so.mapped, so.maps] = [Math.max(so.points, same!.points), Math.max(so.mapped, same!.mapped ?? Infinity), Math.max(so.maps, same!.maps ?? 0)];
+  }
+  return furthest;
+}
+
+/**
+ * The numbers that pieces rebuilt from what Infinigen drew are judged by: as built (`plain`) they are the oracle's
+ * within `same` metres, UVs included; `rounded` their points keep ROUNDED_TOLERANCE and their UVs
+ * ROUNDED_UV_TOLERANCE, each judged by itself.
+ */
+export const rebuiltMetrics = ({ plain, rounded }: Record<string, Apart>, same: number): ParityMetric[] => [
+  { name: "as built: the furthest point from the oracle's (m)", value: plain!.points, limit: same, bound: "max" },
+  { name: "as built: the furthest corner and UV from the oracle's (m)", value: plain!.mapped, limit: same, bound: "max" },
+  { name: "rounded: the furthest point from the oracle's (m)", value: rounded!.points, limit: ROUNDED_TOLERANCE, bound: "max" },
+  { name: "rounded: the furthest UV from the oracle's at its place (m)", value: rounded!.maps, limit: ROUNDED_UV_TOLERANCE, bound: "max" },
+];
+
+/**
+ * The controls of `roundingControls` have to miss: sharp edges and twice the rounding by their points, which is what
+ * is wrong with them, and a slid texture by its UVs alone, with every point where it should be. Returns a line that
+ * says how far each is off by either measure (a control's UVs are those of its corners that have one of the oracle's
+ * within the tolerance of their place at all).
+ */
+export function controlsMiss({ sharp, twice, slid }: Record<string, Apart>, pieces: string): string {
+  more(sharp!.points, ROUNDED_TOLERANCE, `${pieces} with sharp edges must miss the tolerance for a rounded piece's points`);
+  more(twice!.points, ROUNDED_TOLERANCE, `${pieces} with twice the rounding must miss the tolerance for a rounded piece's points`);
+  assert.ok(slid!.points <= ROUNDED_TOLERANCE, `${pieces} with a slid texture have their points in place: ${slid!.points}`);
+  more(slid!.maps, ROUNDED_UV_TOLERANCE, `${pieces} with a slid texture must miss the tolerance for a rounded piece's UVs`);
+  const off = (label: string, { points, maps }: Apart) => `${label}: a point ${(points * 1000).toFixed(1)} mm, a UV ${(maps * 1000).toFixed(1)} mm`;
+  return `${pieces} rebuilt wrongly, against ${ROUNDED_TOLERANCE * 1000} mm for points and ${ROUNDED_UV_TOLERANCE * 1000} mm for UVs. ${off("sharp edges", sharp!)}; ${off("twice the rounding", twice!)}; ${off(`the texture slid ${TEXTURE_SLIDE * 1000} mm`, slid!)}`;
+}
 
 /**
  * The cases that show the settings of the chair's seat and back do what they name, for a group whose seat is `depth`

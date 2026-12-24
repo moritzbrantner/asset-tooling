@@ -14,8 +14,11 @@ parts out with `without` (["base"] for a table with nothing under its top), and 
   mapped            for each part whether every triangle of it has UVs; unassigned, the triangles of no part
   same              against the second mesh, both stood on the floor: `points`, the furthest a point of either is from
                     the nearest of the other; `mapped`, the same with each corner's UV beside its place (metres, and
-                    UVs here are metres too); `triangles` of both, part by part
-  metrics           the numbers below
+                    UVs here are metres too); `triangles` of both, part by part. With `sameWithin`, metres, the UVs
+                    are judged by themselves as well: `maps`, the furthest a corner's UV is from the nearest UV among
+                    the other mesh's corners within that distance of its place, and `lone`, the corners of either
+                    that have none there (none, where `points` is within that distance)
+  metrics          the numbers below
 
 Points in the same place are one, so a piece is what is connected. Lengths are metres, in Blender's axes with Z up and
 the floor at the piece's lowest point. A table has a `top` and a `base`:
@@ -77,7 +80,8 @@ the seat; off the floor are its seat cushions, its back cushions, the cords alon
   triangles, open
 
 A job may also give `sameShift`, metres to move the second mesh by before the two are compared: Infinigen's sofa has
-its rear face on X = 0, the group's stands over the origin.
+its rear face on X = 0, the group's stands over the origin. And `sameMapShift`, metres to slide the first mesh's UVs by
+before that: a control with its texture out of place.
 """
 import json
 import struct
@@ -321,18 +325,38 @@ def chair(points, faces, part):
     }
 
 
+def maps_apart(mine, theirs, within):
+    """Two meshes' corners, each a place and a UV. The furthest a corner's UV is from the nearest UV among the other
+    mesh's corners within `within` metres of its place (None where no corner has one there), and how many corners of
+    either have none there. A place on a seam has a UV for each side, so the nearest of them is the one to judge by."""
+    mine, theirs = (np.unique(corners.astype(np.float32), axis=0).astype(float) for corners in (mine, theirs))
+    pairs = cKDTree(mine[:, :3]).sparse_distance_matrix(cKDTree(theirs[:, :3]), within, output_type="ndarray")
+    off = np.linalg.norm(mine[pairs["i"], 3:] - theirs[pairs["j"], 3:], axis=1)
+    nearest = [np.full(len(mine), np.inf), np.full(len(theirs), np.inf)]
+    np.minimum.at(nearest[0], pairs["i"], off)
+    np.minimum.at(nearest[1], pairs["j"], off)
+    nearest = np.concatenate(nearest)
+    found = np.isfinite(nearest)
+    return float(nearest[found].max()) if found.any() else None, int((~found).sum())
+
+
 def same(job, points, faces, part, maps):
     """How far a job's mesh and its second one are from being the same, both stood on the floor."""
     other, other_faces, other_part, other_maps = load(job, "same", "sameParts")
     other = other + np.array(job.get("sameShift", [0, 0, 0]), dtype=float)
     corners = lambda points, faces, maps: np.column_stack([(points - [0, 0, points[:, 2].min()])[faces].reshape(-1, 3), maps.reshape(-1, 2)])
     mine, theirs = corners(points, faces, maps), corners(other, other_faces, other_maps)
+    mine[:, 3:] += np.array(job.get("sameMapShift", [0, 0]), dtype=float)
     furthest = lambda a, b: float(max(cKDTree(a).query(b)[0].max(), cKDTree(b).query(a)[0].max()))
     names = sorted(set(part) | set(other_part), key=str)
-    return {
-        "points": furthest(mine[:, :3], theirs[:, :3]), "mapped": furthest(mine, theirs) if not np.isnan(mine).any() and not np.isnan(theirs).any() else None,
+    mapped = not np.isnan(mine).any() and not np.isnan(theirs).any()
+    report = {
+        "points": furthest(mine[:, :3], theirs[:, :3]), "mapped": furthest(mine, theirs) if mapped else None,
         "triangles": {str(name): [int((part == name).sum()), int((other_part == name).sum())] for name in names},
     }
+    if "sameWithin" in job:
+        report["maps"], report["lone"] = maps_apart(mine, theirs, job["sameWithin"]) if mapped else (None, None)
+    return report
 
 
 def bench(points, faces, part):

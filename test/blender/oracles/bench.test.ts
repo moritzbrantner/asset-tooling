@@ -2,8 +2,9 @@
 // "Infinigen Bench" hands the generator a seed and nothing else, so both sides get a seed. furniture_measure.py measures
 // both the same way, taking a bench apart by what is connected. Three comparisons, as for Chair, whose seat and back a
 // bench has: given what Infinigen drew for a bench, the group has to build that bench point for point with the bevels
-// left out on both sides; with them, it has to come within the owner's tolerance for rounded edges (ROUNDED_TOLERANCE,
-// asset-tooling#1372); and left to its own Seed its benches have to be as Infinigen's are, every limit taken from the oracle's own seeds
+// left out on both sides; with them, it has to come within the owner's two tolerances for rounded edges, one for its
+// points (ROUNDED_TOLERANCE, asset-tooling#1372) and one for its UVs (ROUNDED_UV_TOLERANCE, asset-tooling#1388); and
+// left to its own Seed its benches have to be as Infinigen's are, every limit taken from the oracle's own seeds
 // (furniture-parity.ts).
 // Runs with BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER; measuring needs `bun scripts/fetch-world-sources.ts --infinigen`.
 import test from "node:test";
@@ -12,10 +13,10 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
 import { listGeometryNodeGroups } from "../../../src/geometry-nodes.ts";
-import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
+import { parityProblems, type KnownGap } from "../../oracle-parity.ts";
 import { mean } from "./plant-parity.ts";
 import {
-  bell, judgeFurniture, measureFurniture, more, near, once, oracleMissing, ROUNDED_TOLERANCE, roundingControls, runner, runOracle, seatAsDrawn, seatDrawnBy, seatSettingCases,
+  bell, controlsMiss, furthestApart, judgeFurniture, measureFurniture, more, near, once, oracleMissing, rebuiltJob, rebuiltMetrics, roundingControls, runner, runOracle, seatAsDrawn, seatDrawnBy, seatSettingCases,
   type Drawn, type Handed, type MeasureJob, type Measured, type Values,
 } from "./furniture-parity.ts";
 
@@ -28,7 +29,7 @@ const PARTS = { bench: SLOTS }, ORACLE_PARTS = { bench: [0, 1, 2, 3, 4, 5] };
 const ORACLE_SEED = 5000, ORACLES = 48, SEED = 7000, SEEDS = 24;
 /** How many of the oracle's benches are also rebuilt rounded. All 48 are rebuilt with their edges as built, where every point of a base has to be the oracle's. */
 const ROUNDED = 24;
-/** How many of them are rebuilt wrongly as well, to show that the tolerance for rounded edges still tells: with sharp edges, and with twice the rounding. */
+/** How many of them are rebuilt wrongly as well, to show that the tolerances for rounded edges still tell: with sharp edges, with twice the rounding, and with the texture slid along. */
 const CONTROLS = 8;
 /** How many seeds the group's draws are counted over, without building a bench (`drawnBy`). */
 const COUNTED = 100_000;
@@ -37,9 +38,7 @@ const SAME = 1e-5;
 /** What the measures of a bench's seeds leave out: the two loops of the rail, which a rounded rail's own points hide. */
 const UNJUDGED = ["railLoopX", "railLoopY"];
 /** Numbers over their limit, each with the issue that closes it (docs/oracle-parity.md). */
-const GAPS: KnownGap[] = [
-  { name: "rounded: the furthest corner and UV from the oracle's (m)", value: 0.04, issue: "#1388" },
-];
+const GAPS: KnownGap[] = [];
 /** The default bench: its seat, what its base takes of it, its legs (to half the seat's thickness) and the lowest of its seat's underside (its thickness, and three quarters of its dip, down). */
 const DEPTH = 0.44, WIDTH = 1.7, HEIGHT = 0.46, SPREAD = 0.94, LEGS = HEIGHT - 0.03, UNDERSIDE = HEIGHT - 0.06 - 0.75 * 0.05 * DEPTH;
 
@@ -158,46 +157,37 @@ test("every setting does what it names", { skip: skip || oracleMissing, timeout:
   assert.equal(m("ring").legs, 12, "four legs each way leave out the four in the middle");
 }));
 
-test("given what Infinigen drew for a bench, the group builds that bench: point for point without the bevels, and with them within the tolerance for rounded edges, which sharp edges and twice the rounding miss", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t: test.TestContext) => {
+test("given what Infinigen drew for a bench, the group builds that bench: point for point without the bevels, and with them within the tolerances for rounded edges, which sharp edges, twice the rounding and a slid texture miss", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t: test.TestContext) => {
   const { jobs, drawn, mesh } = await oracle();
   const sets: Record<string, Values> = {}, against: Record<string, string> = {};
   for (const [i, { name }] of jobs.entries()) {
     const values = { Seed: 1, ...asDrawn(drawn[name]!) };
     [sets[`plain-${name}`], against[`plain-${name}`]] = [{ ...values, Rounded: false }, mesh(`plain-${name}`)];
     if (i < ROUNDED) [sets[`rounded-${name}`], against[`rounded-${name}`]] = [values, mesh(name)];
-    // What the tolerance must still tell from Infinigen's rounded bench.
+    // What the tolerances must still tell from Infinigen's rounded bench.
     if (i < CONTROLS) for (const [label, wrong] of Object.entries(roundingControls(values))) [sets[`${label}-${name}`], against[`${label}-${name}`]] = [wrong, mesh(name)];
   }
-  const made = await built(sets, (name) => ({ same: against[name]!, sameParts: ORACLE_PARTS }));
+  const made = await built(sets, (name) => ({ same: against[name]!, sameParts: ORACLE_PARTS, ...rebuiltJob(name) }));
 
   const kinds = new Set<string>();
-  const furthest = { plain: 0, plainMapped: 0, rounded: 0, roundedMapped: 0, sharp: 0, twice: 0 };
   for (const [name, { same }] of Object.entries(made)) {
-    const label = name.split("-")[0] as "plain" | "rounded" | "sharp" | "twice", piece = drawn[name.slice(label.length + 1)]!, numbers = piece.drawn, plain = label === "plain";
-    if (label === "sharp" || label === "twice") { furthest[label] = Math.max(furthest[label], same!.points); continue; }
-    if (plain) {
+    const label = name.split("-")[0]!, piece = drawn[name.slice(label.length + 1)]!, numbers = piece.drawn;
+    if (label !== "plain" && label !== "rounded") continue;
+    if (label === "plain") {
       kinds.add(numbers.chair_dining_seat_slat_back ? `slats of ${numbers.chair_dining_seat_slat_back.slat_profile_resolution} sides` : "panel").add(baseOf(piece));
       if (numbers.base_straight) kinds.add(`stretchers ${numbers.base_straight.stretcher_increment}`);
       if (numbers.base_square) kinds.add(numbers.base_square.has_bottom_connector ? "frames with a rail" : "frames without a rail");
     }
     for (const [mine, theirs] of Object.values(same!.triangles)) assert.equal(mine, theirs, `${name}: triangles`);
     assert.ok(same!.mapped !== null, `${name} has UVs`);
-    if (plain) [furthest.plain, furthest.plainMapped] = [Math.max(furthest.plain, same!.points), Math.max(furthest.plainMapped, same!.mapped!)];
-    else [furthest.rounded, furthest.roundedMapped] = [Math.max(furthest.rounded, same!.points), Math.max(furthest.roundedMapped, same!.mapped!)];
   }
   // Every kind of bench that Infinigen builds is among those rebuilt as built.
   assert.deepEqual([...kinds].sort(), ["frames", "frames with a rail", "frames without a rail", "grid", "legs", "panel", "slats of 24 sides", "slats of 4 sides", "stretchers 0", "stretchers 1", "stretchers 2"]);
-  t.diagnostic(`${jobs.length} benches rebuilt as built and ${ROUNDED} rounded. Without the bevels a point is at most ${furthest.plain.toExponential(1)} m off and a UV ${furthest.plainMapped.toExponential(1)}; with them ${furthest.rounded.toExponential(2)} m and ${furthest.roundedMapped.toExponential(2)}`);
-  t.diagnostic(`of ${CONTROLS} benches rebuilt wrongly, the furthest point is ${furthest.sharp.toExponential(2)} m off with sharp edges and ${furthest.twice.toExponential(2)} m with twice the rounding; the tolerance is ${ROUNDED_TOLERANCE} m`);
-  const metrics: ParityMetric[] = [
-    { name: "as built: the furthest point from the oracle's (m)", value: furthest.plain, limit: SAME, bound: "max" },
-    { name: "as built: the furthest corner and UV from the oracle's (m)", value: furthest.plainMapped, limit: SAME, bound: "max" },
-    { name: "rounded: the furthest point from the oracle's (m)", value: furthest.rounded, limit: ROUNDED_TOLERANCE, bound: "max" },
-    { name: "rounded: the furthest corner and UV from the oracle's (m)", value: furthest.roundedMapped, limit: ROUNDED_TOLERANCE, bound: "max" },
-  ];
+  const furthest = furthestApart(made), { plain, rounded } = furthest;
+  t.diagnostic(`${jobs.length} benches rebuilt as built and ${ROUNDED} rounded. Without the bevels a point is at most ${plain!.points.toExponential(1)} m off and a UV ${plain!.mapped.toExponential(1)}; with them a point ${rounded!.points.toExponential(2)} m and a UV ${rounded!.maps.toExponential(2)} m`);
+  const metrics = rebuiltMetrics(furthest, SAME);
   assert.deepEqual(parityProblems(metrics, GAPS.filter(({ name }) => metrics.some((metric) => metric.name === name))), []);
-  more(furthest.sharp, ROUNDED_TOLERANCE, "benches with sharp edges must miss the tolerance for rounded ones");
-  more(furthest.twice, ROUNDED_TOLERANCE, "benches with twice the rounding must miss the tolerance for rounded ones");
+  t.diagnostic(`${CONTROLS} ${controlsMiss(furthest, "benches")}`);
 }));
 
 test("left to its Seed, benches are as Infinigen's; a box, a bench without legs, one twice the size, a chair and benches all alike are not", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t: test.TestContext) => {
