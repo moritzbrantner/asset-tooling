@@ -9,6 +9,7 @@ import { NodeIO } from "@gltf-transform/core";
 
 export const CELL = 0.02;
 const DECORATION = new Set(["House Stone", "House VertexColor", "Stone", "Planter", "Leaves", "Flowers"]), GLASS = new Set(["House WindowGlass", "Glass"]), ROOF = new Set(["House Roof", "Roof"]), WALL = new Set(["Wall", "Ground Wall"]), OURS = new Set(["Glass", "Frame", "Trim", "Door"]);
+const TIMBER = new Set(["House Beam", "Trim", "Frame", "Door"]);
 const HUNG = 0.15; // whatever stands further before the wall than this, such as a flower box, is looked through
 const DEEP = 0.35; // whatever lies further behind the wall is not part of the side
 
@@ -90,9 +91,13 @@ function wallOf(view: View, slots: string[], aside: Set<string>): Side {
   return { ...view, slope, plane, off };
 }
 
-/** A side without what hangs before it. */
+/**
+ * A side without what hangs before it. Where its wall stands is first read from the wall's own surfaces alone: a row
+ * that mostly shows a flower box, which the oracle makes of its timbers' material, would else take the box for the wall
+ * and let the boxes into the relief (0.3 to 2.5 % of a four-floor oracle house's cells, 22 to 34 cm out, asset-tooling#1283).
+ */
 function sideOf(house: House, side: number, aside: Set<string>): Side {
-  const { slope, plane } = wallOf(look(house, side), house.slots, aside), front = plane.map((_, j) => Math.max(...plane.slice(Math.max(0, j - 12), j + 13).filter(Number.isFinite)));
+  const { slope, plane } = wallOf(look(house, side), house.slots, new Set([...aside, ...TIMBER])), front = plane.map((_, j) => Math.max(...plane.slice(Math.max(0, j - 12), j + 13).filter(Number.isFinite)));
   return wallOf(look(house, side, (i, j) => (front[j]! > -Infinity ? front[j]! + slope * i * CELL + HUNG : Infinity)), house.slots, aside);
 }
 

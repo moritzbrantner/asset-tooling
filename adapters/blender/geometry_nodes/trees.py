@@ -110,7 +110,7 @@ def build(c):
     c.socket(tree, "Sides", "INPUT", "NodeSocketInt", "Sides of the trunk. Branches have fewer.", 16, 4, 64)
     c.socket(tree, "Leaves per Point", "INPUT", "NodeSocketInt", "Leaf cards on each point of Foliage, each turned on from the one before. 0 makes none.", 4, 0, 16)
     c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The wood, standing at the origin: one surface where limbs are joined, a closed tube for every other limb. One material slot, Bark, and the UV map UVMap: U goes once round a limb, V along it, as long as the limb is thick round. Point attribute: level, 0 for the trunk.")
-    c.socket(tree, "Foliage", "OUTPUT", "NodeSocketGeometry", "Points on the bark of the last level's limbs and of every limb thinner than Foliage Radius. surface_normal is where a leaf points, direction where the limb goes, radius the limb's.")
+    c.socket(tree, "Foliage", "OUTPUT", "NodeSocketGeometry", "Points on the bark of the last level's limbs and of every limb thinner than Foliage Radius, from each limb's foot on. surface_normal is where a leaf points, direction where the limb goes, radius the limb's. away is which way the parent's bark looks at a limb's foot, and zero at every other point.")
     c.socket(tree, "Leaves", "OUTPUT", "NodeSocketGeometry", "Leaf cards on the points of Foliage: flat, of two triangles each, with their stalks on the points. One material slot, Leaf, and the UV map UVMap: U goes across a leaf, V from its stalk to its tip.")
     bark_material, leaf_material = material(BARK, BARK_COLOUR), material(LEAF, LEAF_COLOUR)
     b = c.Builder(tree)
@@ -448,19 +448,34 @@ def build(c):
 
     sunk = b.min(bark / b.max(.3, b.sin(angle)), b.max(0, far - trunk * bark * CHILD * b.sin(angle)) / b.max(.1, b.cos(angle)))
     next_length = value("Branch Length") * b.math("POWER", value("Twig Length"), level)
-    children = starts(b, children, turned(b, here, angle, turn), next_length, b.attribute("radius") * CHILD, sunk)
+    children = starts(b, children, turned(b, here, angle, turn), next_length, b.attribute("radius") * CHILD, sunk, out=outwards)
     levels.out("Starts", children)
 
     # Points for leaves: all along the last level's limbs and where a limb of another level is thin enough, which is
     # where the MTree source has its leaves. Turned like the twigs, on the bark.
+    #
+    # A limb's row of points starts at its foot. The MTree source has leaves on every ring of Modular Tree's basic
+    # mesher, and a limb's first ring there is where the limb starts: on its parent's axis, inside the parent's wood
+    # (BasicMesher::get_splines_rec). So the oracle's twig of 0.69 m has four rings with leaves, and its first leaves
+    # start in the middle of the branch. Here the first point is where the limb comes out of its parent's bark, on the
+    # side of the limb that looks away from the parent, and `away` says which way that is. A fork starts inside the
+    # limb it splits from, wherever that limb's bark is, and the trunk on the ground: their rows start half a distance
+    # along, as every row did before (#1338).
     leaf_gap = 1 / b.max(1e-3, value("Foliage Density"))
-    leaf_count = b.math("CEIL", (kept * ring - leaf_gap * .5) / leaf_gap) * b.gt(value("Foliage Density"), 1e-3)
-    spots, nth, of_limb, _ = spread(c, b, limbs, roots, leaf_gap * .5, leaf_gap, leaf_count, MOST_LEAVES, ring)
+    leaf_first = (1 - b.gt(b.attribute("tree_sunk"), 1e-6)) * (leaf_gap * .5)
+    # Less a thousandth, so that a limb a whole number of distances long has no point at its very tip.
+    leaf_count = b.math("CEIL", (kept * ring - leaf_first) / leaf_gap - 1e-3) * b.gt(value("Foliage Density"), 1e-3)
+    spots, nth, of_limb, _ = spread(c, b, limbs, roots, leaf_first, leaf_gap, leaf_count, MOST_LEAVES, ring)
     leafy = b.add("GeometryNodeSeparateGeometry", domain="POINT")
     b.feed(leafy.inputs["Geometry"], spots)
     b.feed(leafy.inputs["Selection"], b.max(b.gt(level, value("Levels") - .5), b.gt(value("Foliage Radius"), b.attribute("radius"))))
-    outward = turned(b, here, math.radians(50), b.seeded(0, math.tau, 1000 + LEAF_TURN, of_limb) + nth * GOLDEN)
+    bark_looks = b.attribute("tree_out", vector=True)
+    clear = bark_looks - here * dot(bark_looks, here)  # away from the parent and across the limb
+    at_foot = b.gt(.5, nth) * b.gt(b.attribute("tree_sunk"), 1e-6) * b.gt(b.vmath("LENGTH", clear), 1e-3)
+    outward = b.mix(at_foot, turned(b, here, math.radians(50), b.seeded(0, math.tau, 1000 + LEAF_TURN, of_limb) + nth * GOLDEN),
+                    here * math.cos(math.radians(50)) + b.vmath("NORMALIZE", clear) * math.sin(math.radians(50)))
     spots = b.store(leafy.outputs["Selection"], "surface_normal", outward, "FLOAT_VECTOR")
+    spots = b.store(spots, "away", bark_looks * at_foot, "FLOAT_VECTOR")
     spots = b.store(spots, "direction", here, "FLOAT_VECTOR")
     outward = b.attribute("surface_normal", vector=True)
     flat = b.vmath("NORMALIZE", outward - here * b.vmath("DOT_PRODUCT", outward, here))
@@ -477,9 +492,19 @@ def build(c):
     looks = b.split(b.attribute("surface_normal", vector=True))
     about = b.atan2(looks[1], looks[0]) + c.F(b, many.outputs["Duplicate Index"]) * GOLDEN + b.seeded(-1, 1, 1000 + LEAF_ROUND) * b.math("RADIANS", value("Leaf Turn"))
     raised = b.seeded(-1, 1, 1000 + LEAF_TILT) * b.math("RADIANS", value("Leaf Tilt"))
+    # At a limb's foot a card that would point into the parent's wood is turned to point away from it: seen from above
+    # it is mirrored in the bark, and its tip is raised where the bark looks up and lowered where it looks down. Its
+    # tilt and its width stay as they were drawn. From stalk to tip it then never comes nearer the parent's axis.
+    away = b.split(b.attribute("away", vector=True))
+    level_part = b.sqrt(away[0] * away[0] + away[1] * away[1])
+    from_bark = [part / b.max(level_part, 1e-6) for part in away[:2]]
+    heading = [b.cos(about), b.sin(about)]
+    into = b.min(0, heading[0] * from_bark[0] + heading[1] * from_bark[1]) * 2 * b.gt(level_part, 1e-3)
+    heading = [part - into * normal for part, normal in zip(heading, from_bark)]
+    raised = b.mix(b.gt(b.abs(away[2]), 1e-3), raised, b.abs(raised) * b.math("SIGN", away[2]))
     lies = b.add("FunctionNodeAxesToRotation", primary_axis="Y", secondary_axis="X")
-    b.feed(lies.inputs["Primary Axis"], b.xyz(b.cos(about) * b.cos(raised), b.sin(about) * b.cos(raised), b.sin(raised)))  # from stalk to tip
-    b.feed(lies.inputs["Secondary Axis"], b.xyz(b.sin(about), -b.cos(about), 0))  # across, so that its face looks up
+    b.feed(lies.inputs["Primary Axis"], b.xyz(heading[0] * b.cos(raised), heading[1] * b.cos(raised), b.sin(raised)))  # from stalk to tip
+    b.feed(lies.inputs["Secondary Axis"], b.xyz(heading[1], -heading[0], 0))  # across, so that its face looks up
     # The card: one square face with the whole texture on it, its stalk's edge at the origin and its tip along +Y.
     card = b.add("GeometryNodeMeshGrid")
     for name, amount in (("Size X", 1), ("Size Y", 1), ("Vertices X", 2), ("Vertices Y", 2)):
@@ -497,7 +522,7 @@ def build(c):
     b.feed(cards.inputs["Geometry"], on.outputs["Instances"])
     # A card keeps nothing of its point but its place.
     cards = cards.outputs["Geometry"]
-    for name in ("surface_normal", "direction", "radius"):
+    for name in ("surface_normal", "away", "direction", "radius"):
         bare = b.add("GeometryNodeRemoveAttribute")
         b.feed(bare.inputs["Geometry"], cards)
         bare.inputs["Name"].default_value = name
@@ -547,10 +572,12 @@ class zone:
         self.b.feed(self.end.inputs[name], geometry)
 
 
-def starts(b, points, way, length, thick, sunk=0, grown=0, span=0, foot=0):
+def starts(b, points, way, length, thick, sunk=0, grown=0, span=0, foot=0, out=None):
     """Points that limbs start at. A fork also says how many rings of how many its limb has grown, and how thick its
-    own first ring is."""
-    for name, field, kind in (("tree_length", length, "FLOAT"), ("tree_thick", thick, "FLOAT"), ("tree_sunk", sunk, "FLOAT"), ("tree_way", way, "FLOAT_VECTOR"),
+    own first ring is. A limb on its parent's bark says which way the bark looks there, `out`: it is stored first,
+    while the point still has its parent's direction, which it is worked out from."""
+    for name, field, kind in (("tree_out", b.xyz(0, 0, 0) if out is None else out, "FLOAT_VECTOR"),
+                              ("tree_length", length, "FLOAT"), ("tree_thick", thick, "FLOAT"), ("tree_sunk", sunk, "FLOAT"), ("tree_way", way, "FLOAT_VECTOR"),
                               ("tree_grown", grown, "FLOAT"), ("tree_span", span, "FLOAT"), ("tree_foot", foot, "FLOAT")):
         points = b.store(points, name, field, kind)
     return points
