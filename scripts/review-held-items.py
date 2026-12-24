@@ -8,6 +8,10 @@
 the items to show: `[{key, glb, socket, clip, family}]`. The tiles and `tiles.json` written to <tiles dir> are composed
 into sheets by `scripts/review-held-items-sheets.py`.
 
+An item that replaces a shipped one (#1300) adds `before`, the replaced GLB. It is shown beside it instead: alone, as a
+wireframe with its triangle count, and on the man, in the hand and at the game camera. `focus` ([low, high] metres up the
+item) frames the near views on its business end and `hang` stands a carried item with +X down, as it hangs from the fist.
+
 Each item is placed by the socket contract (`jointWorld x socket x inverse(grip)`, docs/humanoid-sockets.md) on the
 body posed by its clip. The bodies render untextured (Blender cannot read KTX2), in one skin tone.
 """
@@ -22,6 +26,9 @@ import time
 import bpy
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Quaternion, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from review_wireframe import wireframe_tile
 
 BUILD, BODIES, TILES, ITEMS = sys.argv[sys.argv.index("--") + 1:][:4]
 C4 = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
@@ -420,6 +427,29 @@ def looks_row(entry):
         bpy.data.objects.remove(o)
 
 
+def replacement(entry):
+    """The shipped item and the one that replaces it, each alone, and their wireframes, from one camera."""
+    cam = None
+    for state, glb in (("before", entry["before"]), ("after", entry["glb"])):
+        objects, roots = load_item({**entry, "glb": glb})
+        up = Matrix.Translation((0, 0, 1.0)) @ C4
+        place(roots, up @ Matrix.Rotation(math.radians(-90), 4, "Z") if entry.get("hang") else up)
+        if cam is None:
+            lo, hi = world_bounds(objects)
+            if "focus" in entry:
+                lo.z, hi.z = (1.0 + z for z in entry["focus"])
+            centre, size = (lo + hi) / 2, max(hi - lo)
+            cam = camera("pair", centre + Vector((0.6, -1.0, 0.45)).normalized() * (size * 2.1 + 0.05), centre, fov=30)
+        shaded = os.path.join(TILES, f"pair-{state}-{entry['key']}.png")
+        render(shaded, (480, 480))
+        wire = os.path.join(TILES, f"wire-{state}-{entry['key']}.png")
+        wireframe_tile([o for o in objects if o.type == "MESH"], wire)
+        tiles.append({"kind": "pair", "state": state, "key": entry["key"], "path": shaded, "wire": wire})
+        for o in objects:
+            bpy.data.objects.remove(o)
+    bpy.data.objects.remove(cam)
+
+
 def in_hand(entry, body, sex):
     """The item in its socket on the body posed by its clip: a near view, and the Greyhaven game camera at native
     pixels."""
@@ -452,9 +482,20 @@ reset()
 setup_scene()
 add_light_and_ground()
 groups = {}
+male = Body("male")
+replacements = [entry for entry in items if "before" in entry]
+items = [entry for entry in items if "before" not in entry]
+for o in male.objects:
+    o.hide_render = True
+for entry in replacements:
+    replacement(entry)
+for o in male.objects:
+    o.hide_render = False
+for entry in replacements:
+    in_hand({**entry, "glb": entry["before"], "key": f"before.{entry['key']}"}, male, "male")
+    in_hand(entry, male, "male")
 for entry in items:
     groups.setdefault(entry["family"], []).append(entry)
-male = Body("male")
 for group, entries in groups.items():
     lineup(group, entries, male)
 for o in male.objects:
@@ -467,8 +508,9 @@ for o in male.objects:
 for entry in items:
     in_hand(entry, male, "male")
 male.remove()
-female = Body("female")
-for entry in items:
-    in_hand(entry, female, "female")
+if items:
+    female = Body("female")
+    for entry in items:
+        in_hand(entry, female, "female")
 json.dump(tiles, open(os.path.join(TILES, "tiles.json"), "w"), indent=1)
 print(f"wrote {len(tiles)} tiles")

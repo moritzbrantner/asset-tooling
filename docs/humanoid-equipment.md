@@ -16,6 +16,7 @@ The entries keep the keys they had in the [Ranger bundles](humanoid-ranger.md#co
 - **Held items ([#661](https://github.com/moritzbrantner/asset-tooling/issues/661)):** weapon variety and the hand tools residents carry, below, and the Tinker's flask, pot bomb and spring trap with their states ([#775](#the-tinkers-devices-775)).
 - **More silhouettes ([#857](#more-silhouettes-and-material-looks-857)):** 31 more weapon, focus, shield and work-tool shapes, each with strike frames and a `humanoid-item-looks` attachment of material looks.
 - **Textured ([#969](#textured-weapons-arrow-and-tome-969)):** the class two-handers `equipment.sword.great`, `equipment.axe.great`, `equipment.hammer.great` and `equipment.warhammer.maul`, `equipment.spear.leaf`, `equipment.arrow` and `equipment.book.tome` are rebuilt with painted textures and a LOD chain, in place of their factor-only builds.
+- **Baked hand tools ([#1300](#the-residents-hand-tools-1300)):** the eleven tools residents carry, `equipment.tool.basket`, `broom`, `bucket`, `fishing-rod`, `hammer`, `hoe`, `lantern`, `pitchfork`, `tankard`, `walking-stick` and `wood-axe`, as simple meshes with maps baked from detailed sources and a LOD chain.
 
 ### Held items
 
@@ -51,20 +52,20 @@ The [review renders](../review/humanoid-equipment/) show the items on the Ranger
 | `equipment.shield.round` | `hand_l.shield` | 0.61 | 286 | 0.6 m round plank shield, red face, iron rim and boss. |
 | `equipment.shield.buckler` | `hand_l.shield` | 0.35 | 174 | Domed steel buckler with a brass rim. |
 | `equipment.shield.kite` | `hand_l.shield` | 0.94 | 128 | Blue kite shield with a red cross. |
-| `equipment.tool.lantern` | `hand_r.carry` | 0.33 | 150 | Hanging lantern; glass panes, glowing `ember` candle. |
+| `equipment.tool.lantern` | `hand_r.carry` | 0.33 | 132 | Horn lantern: iron tray, hipped roof and barred frames over glowing horn panes. Textured with levels by #1300 (below). |
 | `equipment.tool.torch` | `hand_r.weapon` | 0.74 | 98 | Wrapped head with a glowing `ember` flame. |
-| `equipment.tool.pitchfork` | `hand_r.staff` | 2.04 | 88 | Three tines up; `grip.offhand` at y 0.5. |
-| `equipment.tool.hoe` | `hand_r.staff` | 1.54 | 68 | Blade at the top toward +Z; `grip.offhand` at y 0.5. |
+| `equipment.tool.pitchfork` | `hand_r.staff` | 2.04 | 164 | Three tines up from a curved shoulder, riveted ferrule; `grip.offhand` at y 0.5. Textured with levels by #1300 (below). |
+| `equipment.tool.hoe` | `hand_r.staff` | 1.54 | 116 | Forged blade at the top toward +Z on a swan neck; `grip.offhand` at y 0.5. Textured with levels by #1300 (below). |
 | `equipment.tool.shovel` | `hand_r.staff` | 1.32 | 112 | Blade at the foot, D-handle on top; `grip.offhand` at y 0.47. |
-| `equipment.tool.fishing-rod` | `hand_r.staff` | 2.62 | 106 | Cork butt, tapered rod, line and red float; butt 0.32 m below the grip. |
-| `equipment.tool.wood-axe` | `hand_r.weapon` | 0.78 | 64 | Heavy splitting head; `grip.offhand` at y −0.12. |
-| `equipment.tool.hammer` | `hand_r.weapon` | 0.39 | 52 | Round face toward +X. |
-| `equipment.tool.bucket` | `hand_r.carry` | 0.43 | 134 | Hooped wooden bucket on an iron bail. |
-| `equipment.tool.basket` | `hand_r.carry` | 0.37 | 198 | Wicker basket under an arched handle, with two apples. |
-| `equipment.tool.tankard` | `hand_r.carry` | 0.14 | 134 | Brass-hooped wooden tankard. |
+| `equipment.tool.fishing-rod` | `hand_r.staff` | 2.62 | 154 | Cork butt with a brass winder, tapered rod with red whippings, line and float; butt 0.32 m below the grip. Textured with levels by #1300 (below). |
+| `equipment.tool.wood-axe` | `hand_r.weapon` | 0.78 | 132 | Wedge-shaped forged head, ground bit; `grip.offhand` at y −0.12. Textured with levels by #1300 (below). |
+| `equipment.tool.hammer` | `hand_r.weapon` | 0.39 | 120 | Cross-peen, face toward +X. Textured with levels by #1300 (below). |
+| `equipment.tool.bucket` | `hand_r.carry` | 0.43 | 248 | Coopered staves, two iron hoops, an iron bail with a wooden grip; open and empty. Textured with levels by #1300 (below). |
+| `equipment.tool.basket` | `hand_r.carry` | 0.37 | 372 | Woven willow under a twisted hoop handle, four apples on a cloth. Textured with levels by #1300 (below). |
+| `equipment.tool.tankard` | `hand_r.carry` | 0.14 | 136 | Coopered staves, two brass bands, bent-wood handle; empty. Textured with levels by #1300 (below). |
 | `equipment.book.ledger` | `hand_l.shield` | 0.22 | 60 | 0.16 × 0.22 m leather book with a brass clasp. |
-| `equipment.tool.broom` | `hand_r.staff` | 1.45 | 100 | Bound bristles at the foot; `grip.offhand` at y 0.45. |
-| `equipment.tool.walking-stick` | `hand_r.staff` | 1.09 | 52 | Knobbed stick with an iron ferrule. |
+| `equipment.tool.broom` | `hand_r.staff` | 1.45 | 114 | Besom of twigs bound with twine at the foot; `grip.offhand` at y 0.45. Textured with levels by #1300 (below). |
+| `equipment.tool.walking-stick` | `hand_r.staff` | 1.09 | 92 | Blackthorn with trimmed knots, a burr handle and an iron ferrule. Textured with levels by #1300 (below). |
 | `equipment.tool.pickaxe` | `hand_r.weapon` | 0.80 | 100 | Two-sided iron pick head, points curving toward the hand; `grip.offhand` at y −0.12. |
 | `equipment.tool.sickle` | `hand_r.weapon` | 0.27 | 110 | Crescent blade over the top toward +X, edge inside; wooden handle. |
 | `equipment.tool.skinning-knife` | `hand_r.weapon` | 0.25 | 112 | Short blade curving toward +X, antler (`bone`) handle. |
@@ -177,7 +178,7 @@ Length is the item's longest extent. The numbers are from the build of 2026-11-1
 
 Every item is a recipe preset whose origin is its grip frame. Its `humanoid-item` attachment (`humanoid-item-v2`) names its role and its `grip` frame. The throwables' attachments also list their levels and switch points. A consumer parents an item under the socket its role names, using the figure's sockets descriptor ([humanoid-sockets.md](humanoid-sockets.md)). The male figure's `humanoid-appearance.headwear` list still names the headwear entries and the parts each hides.
 
-The items ship flat-colour materials without textures, except #969's seven textured items below, each with one atlas of its own. Held items load one at a time on a socket rather than being batched as scenery, so the one-atlas rule of the [kit standard](kit-standard.md) does not apply across the kit. The kit's 35 materials are its budget instead (`releases/humanoid-equipment.json`).
+The items ship flat-colour materials without textures, except #969's seven items and #1300's eleven hand tools below, each with one atlas of its own. Held items load one at a time on a socket rather than being batched as scenery, so the one-atlas rule of the [kit standard](kit-standard.md) does not apply across the kit. The kit's 36 materials are its budget instead (`releases/humanoid-equipment.json`).
 
 ### Textured weapons, arrow and tome (#969)
 
@@ -199,6 +200,33 @@ The items ship flat-colour materials without textures, except #969's seven textu
 | `equipment.arrow` | 0.77 | 328 / 128 / 48 |
 
 [`review/humanoid-equipment-969/`](../review/humanoid-equipment-969/) compares each item with the build it replaces and shows its levels, rendered headless from the built GLBs.
+
+### The residents' hand tools (#1300)
+
+[#1300](https://github.com/moritzbrantner/asset-tooling/issues/1300) replaces the eleven flat-colour tools residents carry through their chores: basket, broom, bucket, fishing rod, hammer, hoe, lantern, pitchfork, tankard, walking stick and wood axe. [`adapters/blender/hand_tools.py`](../adapters/blender/hand_tools.py) builds them and `HAND_TOOLS` in `scripts/humanoid-equipment.ts` puts each in its old build's place. They follow the owner's rule of 2026-12-23 ([#1324](https://github.com/moritzbrantner/asset-tooling/issues/1324)): a simple game mesh, with everything smaller than about 5 cm in baked maps.
+
+- **Compatibility.** Each keeps its key, node name, roles and frames, and its length within 6 mm, which the kit test checks. The material names change: a tool is one material, `hand.tool`, and one draw, where the old ones had two to five palette materials.
+- **Two meshes from one description.** `Tool.solid` runs cross-sections along a path and draws both the game mesh (a few sections with a few corners) and the source (every section, about a millimetre between its points, with rounded edges and the relief of its paint). `Tool.strand` and `Tool.stud` add what only the source has: woven canes, twigs, twine, hoops, lantern bars and rivets. To add a tool, write its function and its line in `ITEMS`, then add it to `HAND_TOOLS`.
+- **Maps.** The shared bake ([`skinned_bake.py`](../adapters/blender/skinned_bake.py)) writes a base colour, a tangent-space normal map and a packed occlusion, roughness and metal map, and for the lantern a glow map. The basket and the bucket have 512 px colour and normal maps, the rest 256 px; every packed map is 256 px. The normal maps are in tangent space and the tangents are in the file, not in the object space of [high to low](kit-standard.md#high-to-low): the kit's other textured items are in tangent space, and a glTF loader that ignores `extras.normalMapSpace` would shade an object-space map wrongly.
+- **Lantern.** The panes are opaque horn, lit by the glow map, in place of blended glass over an `ember` candle. That keeps the lantern to one opaque draw.
+- **Levels.** A coarser level leaves out sections and corners of level 0, so its remaining vertices keep their place in the atlas, and it embeds level 0's image bytes: the levels add no texture. A chain ends at its first level of at most 64 triangles. The switches are #969's.
+- **Reproducibility.** Geometry, UVs, paint and levels repeat exactly. The bake is declared `approximate`, because a few texels whose rays graze an edge may differ between runs (`skinned_bake.py`).
+
+| Key | Source triangles | Triangles (lod0 / lod1 / lod2) |
+| --- | --- | --- |
+| `equipment.tool.basket` | 397,000 | 372 / 176 / 60 |
+| `equipment.tool.broom` | 150,000 | 114 / 56 |
+| `equipment.tool.bucket` | 419,000 | 248 / 124 / 58 |
+| `equipment.tool.fishing-rod` | 138,000 | 154 / 74 / 36 |
+| `equipment.tool.hammer` | 49,000 | 120 / 56 |
+| `equipment.tool.hoe` | 228,000 | 116 / 56 |
+| `equipment.tool.lantern` | 228,000 | 132 / 62 |
+| `equipment.tool.pitchfork` | 171,000 | 164 / 80 / 40 |
+| `equipment.tool.tankard` | 114,000 | 136 / 62 |
+| `equipment.tool.walking-stick` | 129,000 | 92 / 43 |
+| `equipment.tool.wood-axe` | 182,000 | 132 / 62 |
+
+[`before-after-hand-tools.jpg`](../review/humanoid-equipment-1300/before-after-hand-tools.jpg) shows each tool beside the one it replaces: alone, as a wireframe with its triangle count, in the man's hand and at the Greyhaven game camera (`review-held-items.py` with a `before` GLB per item). [`source-and-levels.jpg`](../review/humanoid-equipment-1300/source-and-levels.jpg) shows the source, the game mesh without and with its maps, and the levels.
 
 ## Release files
 

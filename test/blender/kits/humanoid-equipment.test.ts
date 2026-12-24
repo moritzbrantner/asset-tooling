@@ -11,8 +11,8 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, readAssetBundleGltf, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { validateHumanoidItemDescriptor } from "../../../src/humanoid-sockets.js";
 import { EQUIPMENT_RELEASE, buildHumanoidEquipment } from "../../../scripts/build-humanoid-equipment.ts";
-import { EQUIPMENT_LOOKS, EQUIPMENT_MORE_ARCHERY, EQUIPMENT_MORE_ITEMS, ITEM_LOD_CHAIN_ATTACHMENT, ITEM_LOOKS_ATTACHMENT, ITEM_LOOKS_SCHEMA, RANGER_ARCHERY,
-  RANGER_HEADWEAR, RANGER_HELD_ITEMS, RANGER_ITEM_ATTACHMENT, RANGER_THROWABLES, RANGER_TINKER_ITEMS, RANGER_WEAPONS, SOCKET_ROLES, TEXTURED_EQUIPMENT,
+import { EQUIPMENT_LOOKS, EQUIPMENT_MORE_ARCHERY, EQUIPMENT_MORE_ITEMS, HAND_TOOLS, ITEM_LOD_CHAIN_ATTACHMENT, ITEM_LOOKS_ATTACHMENT, ITEM_LOOKS_SCHEMA, RANGER_ARCHERY,
+  RANGER_HEADWEAR, RANGER_HELD_ITEMS, RANGER_ITEM_ATTACHMENT, RANGER_THROWABLES, RANGER_TINKER_ITEMS, RANGER_WEAPONS, SOCKET_ROLES, TEXTURED_ITEMS,
   itemLooksDescriptor, rangerItemDescriptor } from "../../../scripts/humanoid-equipment.ts";
 import { WEAPON_ROLES } from "../../../src/weapon-recipes.js";
 import { ARCHERY_ROLES } from "../../../src/archery-recipes.js";
@@ -22,9 +22,9 @@ import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/repo
 const MORE = [...EQUIPMENT_MORE_ITEMS, ...EQUIPMENT_MORE_ARCHERY];
 const ITEMS = [...RANGER_WEAPONS, ...RANGER_ARCHERY, ...RANGER_HEADWEAR, ...RANGER_THROWABLES, ...RANGER_HELD_ITEMS, ...RANGER_TINKER_ITEMS, ...MORE]
   .map(({ key }) => key);
-const TEXTURED = Object.keys(TEXTURED_EQUIPMENT);
+const TEXTURED = Object.keys(TEXTURED_ITEMS);
 /**
- * #969: the extent (metres, min and max) along the item's long axis that each textured item keeps from the factor-only
+ * #969, #1300: the extent (metres, min and max) along the item's long axis that each textured item keeps from the factor-only
  * piece it replaced, so hand placement, sheath poses and measured strike capsules (src/combat-clip-checks.ts) still fit.
  */
 const TEXTURED_EXTENTS: Record<string, { axis: number; min: number; max: number }> = {
@@ -32,7 +32,15 @@ const TEXTURED_EXTENTS: Record<string, { axis: number; min: number; max: number 
   "equipment.hammer.great": { axis: 1, min: -0.36, max: 1.2 }, "equipment.warhammer.maul": { axis: 1, min: -0.3, max: 0.748 },
   "equipment.spear.leaf": { axis: 1, min: -0.83, max: 1.46 }, "equipment.book.tome": { axis: 1, min: -0.115, max: 0.115 },
   "equipment.arrow": { axis: 2, min: -0.008, max: 0.76 },
+  "equipment.tool.basket": { axis: 0, min: 0.013, max: 0.34 }, "equipment.tool.broom": { axis: 1, min: -0.8, max: 0.65 },
+  "equipment.tool.bucket": { axis: 0, min: -0.05, max: 0.38 }, "equipment.tool.fishing-rod": { axis: 1, min: -0.32, max: 2.3 },
+  "equipment.tool.hammer": { axis: 1, min: -0.1, max: 0.286 }, "equipment.tool.hoe": { axis: 1, min: -0.8, max: 0.74 },
+  "equipment.tool.lantern": { axis: 0, min: -0.008, max: 0.32 }, "equipment.tool.pitchfork": { axis: 1, min: -0.8, max: 1.24 },
+  "equipment.tool.tankard": { axis: 1, min: -0.07, max: 0.07 }, "equipment.tool.walking-stick": { axis: 1, min: -0.88, max: 0.206 },
+  "equipment.tool.wood-axe": { axis: 1, min: -0.16, max: 0.62 },
 };
+/** Base colour, normal and packed roughness and metal maps; the lantern (#1300) adds its glow. */
+const imageCount = (key: string) => key === "equipment.tool.lantern" ? 4 : 3;
 
 test("the equipment is one rolling release with a budget and the Ranger's item keys", () => {
   assert.equal(EQUIPMENT_RELEASE, "humanoid-equipment");
@@ -75,13 +83,13 @@ test("the recipe builds a verified equipment kit within its limits", {
       const item = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", RANGER_ITEM_ATTACHMENT)).toString("utf8"));
       validateHumanoidItemDescriptor(item);
       assert.equal(item.item, key);
-      // Every item's origin is its grip frame; only #969's textured items ship textures.
+      // Every item's origin is its grip frame; only #969's and #1300's textured items ship textures.
       const gltf = JSON.parse((await readAssetBundleGltf(built.bundleDir, manifest, key, "default")).gltf.toString("utf8"));
-      if (TEXTURED.includes(key)) assert.equal(gltf.images?.length, 3, `${key} has its base colour, metallic-roughness and normal maps`);
+      if (TEXTURED.includes(key)) assert.equal(gltf.images?.length, imageCount(key), `${key} has its maps`);
       else assert.equal(gltf.images, undefined, `${key} has no textures`);
       if (throwables.includes(key)) assert.deepEqual(item.lods.levels.map((level: any) => level.variant), ["default", "lod1", "lod2"]);
     }
-    // #969: each textured item keeps its extent, ships its levels as variants with the same atlas, and carries a kit LOD
+    // #969, #1300: each textured item keeps its extent, ships its levels as variants with the same atlas, and carries a kit LOD
     // chain that meets the policy.
     for (const key of TEXTURED) {
       const item = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, key, "default", RANGER_ITEM_ATTACHMENT)).toString("utf8"));
@@ -91,15 +99,22 @@ test("the recipe builds a verified equipment kit within its limits", {
       assert.deepEqual(checkLodChain(assets[0].lodChain, { impostor: "forbidden" }), [], key);
       assert.deepEqual(assets[0].lodChain.levels.map((level: any) => [level.variant, level.triangles]),
         item.lods.levels.map((level: any) => [level.variant, level.triangles]), key);
-      assert.ok(item.lods.levels.length >= 3, key);
+      // The chain is the policy's; a hand tool may be irreducible (at most 64 triangles) after one level.
+      assert.ok(item.lods.levels.length >= (HAND_TOOLS[key] ? 2 : 3), key);
       const images = new Set<string>();
       for (const variant of texturedLevels[key]!) {
         const json = JSON.parse((await readAssetBundleGltf(built.bundleDir, manifest, key, variant)).gltf.toString("utf8"));
         for (const image of json.images) images.add(image.uri);
       }
-      assert.equal(images.size, 3, `${key}: every level samples the same three images`);
+      assert.equal(images.size, imageCount(key), `${key}: every level samples the same images`);
       const json = JSON.parse((await readAssetBundleGltf(built.bundleDir, manifest, key, "default")).gltf.toString("utf8"));
       const positions = json.meshes.flatMap((mesh: any) => mesh.primitives.map((primitive: any) => json.accessors[primitive.attributes.POSITION]));
+      if (HAND_TOOLS[key]) {
+        // #1300: one draw, a simple mesh, and the tangents its baked normal map was made in.
+        assert.equal(json.materials.length, 1, key);
+        assert.ok(item.lods.levels[0].triangles <= 400, `${key} has ${item.lods.levels[0].triangles} triangles`);
+        for (const mesh of json.meshes) for (const primitive of mesh.primitives) assert.ok(primitive.attributes.TANGENT !== undefined, key);
+      }
       const { axis, min, max } = TEXTURED_EXTENTS[key]!;
       const lo = Math.min(...positions.map((accessor: any) => accessor.min[axis])), hi = Math.max(...positions.map((accessor: any) => accessor.max[axis]));
       assert.ok(Math.abs(lo - min) <= 0.006 && Math.abs(hi - max) <= 0.006, `${key} spans ${lo}..${hi} along axis ${axis}, not ${min}..${max}`);
