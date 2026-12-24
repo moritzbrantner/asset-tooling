@@ -16,7 +16,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { runGeometryNodeGroup, withWarmGeometryNodes, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
 import { seededUnit } from "../../../src/seeded.ts";
 import type { ParityMetric } from "../../oracle-parity.ts";
-import { judgeAgainst, type Measured as Judged } from "./plant-parity.ts";
+import { apart, deviation, judgeAgainst, type Measured as Judged } from "./plant-parity.ts";
 
 const PYTHON = path.resolve(import.meta.dirname, "../../../.asset-tooling/infinigen-env/bin/python");
 export const oracleMissing = !existsSync(PYTHON) && "the oracle is not installed: bun scripts/fetch-world-sources.ts --infinigen";
@@ -29,11 +29,14 @@ export type Measured = {
 };
 /** What furniture_oracle.py says of one piece: its slots' materials, and the numbers its generator handed each part's builder. */
 export type Drawn = { materials: (string | null)[]; drawn: Record<string, Record<string, number | boolean | number[]>> };
-/** `subdivided`: the mesh Infinigen renders, not the one it hands over. `unrounded`: a chair without the bevels on its seat and back. */
-export type OracleJob = { name: string; source: "table" | "chair" | "bench" | "sofa"; seed: number; values?: Record<string, unknown>; subdivided?: boolean; unrounded?: boolean };
+/**
+ * `subdivided`: the mesh Infinigen renders, not the one it hands over; as a number, after that many steps of its subdivision.
+ * `unrounded`: a chair or a bench without the bevels on its seat and back. `draws`: only what the generator draws, nothing built.
+ */
+export type OracleJob = { name: string; source: "table" | "chair" | "bench" | "sofa"; seed: number; values?: Record<string, unknown>; subdivided?: boolean | number; unrounded?: boolean; draws?: boolean };
 /** Which material slots are which part: by index for the oracle's .npz, by material name for a run's .glb. */
 export type Parts = Record<string, (string | number)[]>;
-export type MeasureJob = { name: string; kind: "table" | "chair" | "bench"; parts: Parts; without?: string[]; same?: string; sameParts?: Parts } & ({ mesh: string } | { control: "box"; size: number[] });
+export type MeasureJob = { name: string; kind: "table" | "chair" | "bench" | "sofa"; parts: Parts; without?: string[]; same?: string; sameParts?: Parts; sameShift?: number[] } & ({ mesh: string } | { control: "box"; size: number[] });
 
 // Named as URLs so that a change to either script runs the tests that use it (scripts/source-closure.ts).
 const ORACLE = new URL("./furniture_oracle.py", import.meta.url), MEASURE = new URL("./furniture_measure.py", import.meta.url);
@@ -59,6 +62,25 @@ export const judgeFurniture = (oracle: Measured[], cases: number, count: number,
   const judge = judgeAgainst(oracle as unknown as Judged[], cases, count, names);
   return (mine) => judge(mine as unknown as Judged[]);
 };
+
+/**
+ * Judges what a group draws over many seeds against what the oracle's generator draws for as many, each side as
+ * {number: value} per seed (`draws` of an OracleJob, and the group's own reckoning). Two dozen built pieces sample a
+ * range; this tests it. Every number is one metric: how far the two samples are apart as distributions, in the
+ * oracle's own standard deviations. Its limit is the furthest that any of `rounds` random halves of the oracle's draws
+ * is from its other half, so over two dozen numbers a miss by chance stays rare.
+ */
+export function judgeDraws(oracle: Record<string, number>[], mine: Record<string, number>[], rounds = 400): ParityMetric[] {
+  const halves = Array.from({ length: rounds }, (_, round) => {
+    const order = oracle.map((_, i) => [seededUnit(1358, round, i), i] as const).sort((a, b) => a[0] - b[0]);
+    return new Set(order.slice(0, oracle.length >> 1).map(([, i]) => i));
+  });
+  return Object.keys(oracle[0]!).map((name) => {
+    const all = oracle.map((one) => one[name]!), unit = deviation(all) || 1;
+    const limit = Math.max(...halves.map((picked) => apart(all.filter((_, i) => picked.has(i)), all.filter((_, i) => !picked.has(i))))) / unit;
+    return { name, value: apart(mine.map((one) => one[name]!), all) / unit, limit, bound: "max" };
+  });
+}
 
 /** A test file's runs of one group: every run in one temporary directory with its own cache, and `warm` to share a Blender. */
 export function runner(group: string) {
