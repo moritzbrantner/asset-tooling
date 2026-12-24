@@ -11,7 +11,7 @@ export const ROOT = path.resolve(import.meta.dir, "..");
 export const AUTHORED = path.join(ROOT, "adapters/blender/anatomical-humans");
 /** The recipes, each by name: CI runs this suite for a change to these, not to every file beside them. */
 export const RECIPES = [
-  "anatomical_humans_build.py", "anatomical_human.py", "human_clips.py", "library_motion.py", "nedo_cloth.py", "skirt_motion.py", "draped_garments.py", "resident_clothing.py",
+  "anatomical_humans_build.py", "anatomical_human.py", "human_clips.py", "hand_grips.py", "hand_poses.py", "measured_grips.py", "grip_review.py", "limb_joints.py", "library_motion.py", "nedo_cloth.py", "skirt_motion.py", "draped_garments.py", "garment_patterns.py", "garment_looks.py", "head_cloths.py", "resident_clothing.py",
 ].map((name) => path.join(path.dirname(AUTHORED), name));
 /** Ignored, like the managed Blender. */
 export const TOOLS = path.join(ROOT, ".artifacts/toolchain/anatomical-humans");
@@ -19,6 +19,9 @@ export const PROFILE = path.join(TOOLS, "profile");
 export const TAKES = path.join(TOOLS, "takes");
 export const NEDO = path.join(TOOLS, "nedo");
 export const NEDO_PYTHON = path.join(TOOLS, "nedo-env/bin/python");
+/** handhold, which closes the hands and solves the arms (scripts/hands.ts). */
+export const HANDHOLD = path.join(TOOLS, "handhold");
+export const HANDS = path.join(ROOT, "scripts/hands.ts");
 /** The CC0 clip libraries, from the repository's own canonical payloads. */
 export const LIBRARIES = [
   "assets/canonical/quaternius.universal-animation-library-2-standard.ual2-standard-glb/UAL2_Standard.glb",
@@ -27,9 +30,10 @@ export const LIBRARIES = [
 
 type Pin = { url: string; sha256: string; byteLength: number };
 export type Sources = {
-  mpfb: Pin & { version: string }; "makehuman-system-assets": Pin;
+  mpfb: Pin & { version: string }; "makehuman-system-assets": Pin; "makehuman-beards": Pin;
   takes: { repository: string; commit: string; files: Record<string, { what: string; sha256: string; byteLength: number }> };
   nedo: { repository: string; commit: string; python: string; packages: string[] };
+  handhold: { repository: string; commit: string };
 };
 export type ClipPart = { clip: string };
 export type Clip = { base: ClipPart; layers?: ClipPart[]; after?: string; seat?: boolean; props?: { prop: string }[] };
@@ -69,7 +73,7 @@ export async function run(command: string, args: string[], env: Record<string, s
 }
 
 /** One Blender step of adapters/blender/anatomical_humans_build.py, in the add-on's own profile. */
-export async function blenderStep(step: "person" | "stage" | "export" | "review", request: Record<string, unknown>, work: string): Promise<void> {
+export async function blenderStep(step: "wardrobe" | "person" | "stage" | "pack" | "unpack" | "export" | "review", request: Record<string, unknown>, work: string): Promise<void> {
   const blender = process.env.ASSET_TOOLING_BLENDER;
   if (!blender) throw new Error("set ASSET_TOOLING_BLENDER (mise run setup)");
   if (!existsSync(path.join(PROFILE, "installed"))) throw new Error("run `bun scripts/install-anatomical-humans.ts` first");

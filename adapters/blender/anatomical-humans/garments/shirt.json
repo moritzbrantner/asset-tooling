@@ -1,0 +1,16 @@
+{
+  "reference": "man",
+  "pieces": [
+    {"name": "shirt", "cut": "top", "ease": 0.04, "sleeve": 0.034, "cuff": 0.03, "neckline": 0.035, "scoop": 0.7, "drape": {"seams": {"neck": 0.007, "waist": 0.016, "cuff": 0.014}}}
+  ],
+  "looks": {
+    "undyed": {"fabric": "linen", "ground": [0.42, 0.35, 0.25]},
+    "rolled": {"fabric": "linen", "ground": [0.4, 0.33, 0.23], "cut": {"sleeve": 0.24, "vee": 0.09}, "trim": {"colour": [0.46, 0.4, 0.3], "width": 0.03}},
+    "sleeveless": {"fabric": "linen", "ground": [0.34, 0.26, 0.17], "cut": {"sleeve": 0, "neck": 0.02}, "trim": {"colour": [0.17, 0.11, 0.06], "width": 0.012}},
+    "striped": {"fabric": "linen", "ground": [0.44, 0.38, 0.28], "stripes": {"every": 0.045, "width": 0.012, "colour": [0.17, 0.04, 0.03]}},
+    "madder": {"fabric": "linen", "ground": [0.22, 0.05, 0.035], "cut": {"vee": 0.07}, "trim": {"colour": [0.42, 0.33, 0.2], "width": 0.012}},
+    "checked": {"fabric": "wool", "ground": [0.13, 0.13, 0.1], "checks": {"every": 0.075, "width": 0.028, "colour": [0.05, 0.06, 0.05], "line": [0.35, 0.09, 0.05]}},
+    "patched": {"fabric": "linen", "ground": [0.3, 0.27, 0.21], "patches": {"on": ["elbow_l", "elbow_r"], "size": 0.09, "colour": [0.14, 0.09, 0.05], "stitch": [0.45, 0.38, 0.26]}},
+    "bluesleeved": {"fabric": "linen", "ground": [0.4, 0.34, 0.25], "sleeves": [0.05, 0.09, 0.16]}
+  }
+}

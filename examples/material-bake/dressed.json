@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "group": "Set Material",
+  "geometry": {
+    "Mesh": { "glb": "out/boulder/mesh.glb", "sidecar": "out/boulder/mesh.geometry.json" },
+    "Material": { "glb": "out/stone/material.glb", "sidecar": "out/stone/material.geometry.json" }
+  }
+}

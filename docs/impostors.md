@@ -45,7 +45,7 @@ then normalised. A frame's right is `normalize(cross(+Y, view))` and its up `cro
 
 `runOctahedralImpostor(root, { parameters, mesh })` normalises the parameters and runs `runAssetOperation`, so an unchanged bake is a cache hit, keyed by its parameters, its input GLB, `lod_impostor.py` and the Blender release. `impostorWorkflowEntries()` gives workflow-editor's palette its node template and executor ([#1041](https://github.com/moritzbrantner/asset-tooling/issues/1041) slice 2), so it chains after any mesh step, such as `mesh.high-to-low.simplify@1`. `buildKitImpostor` is what the kits call: the bake, the import through `scene.import.gltf@2`, a zero `_WIND` for kits whose every vertex carries one, and the [gate](#the-gate) when `ASSET_TOOLING_IMPOSTOR_REVIEW=<dir>` is set.
 
-**Regrowing.** The bake reads only the finished LOD0: one mesh node with any materials. When grown trees ([#1039](greyhaven-trees.md#grown-not-assembled)) replace a kit's meshes, the same step bakes them, with no change here; the oak and beech in `greyhaven-trees` are already grown season by season and bake like the others.
+**Regrowing.** The bake reads only the finished LOD0: one mesh node with any materials. When a kit's meshes are regrown, as `greyhaven-trees`' were with [MTree](mtree.md), the same step bakes them, with no change here.
 
 ## The kits
 

@@ -1,0 +1,14 @@
+{
+  "reference": "man",
+  "pieces": [
+    {"name": "trousers", "cut": "trousers", "ease": 0.03, "cuff": 0, "drape": {"seams": {"waist": 0.012, "cuff": 0.014}}}
+  ],
+  "looks": {
+    "brown": {"fabric": "wool", "ground": [0.11, 0.075, 0.045]},
+    "patched": {"fabric": "wool", "ground": [0.13, 0.105, 0.07], "patches": {"on": ["knee_l", "knee_r"], "size": 0.13, "colour": [0.06, 0.065, 0.07], "stitch": [0.4, 0.33, 0.22]}},
+    "cropped": {"fabric": "linen", "ground": [0.32, 0.26, 0.18], "cut": {"leg": 0.22}, "trim": {"colour": [0.17, 0.12, 0.07], "width": 0.014}},
+    "striped": {"fabric": "wool", "ground": [0.2, 0.17, 0.12], "stripes": {"every": 0.05, "width": 0.018, "colour": [0.07, 0.05, 0.035]}},
+    "halved": {"fabric": "wool", "ground": [0.15, 0.03, 0.025], "halves": [0.36, 0.24, 0.06]},
+    "slate": {"fabric": "wool", "ground": [0.055, 0.06, 0.065]}
+  }
+}

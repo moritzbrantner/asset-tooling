@@ -47,6 +47,7 @@ test("editing a module moves the operations that load it, and editing the runner
     "mesh_operations/shared/loose_parts.py": ["Simplify Mesh", "Levels of Detail", "Collision Mesh"],
     "mesh_operations/shared/map_bake.py": ["Bake Maps", "Bake Rock Surface"],
     "mesh_operations/shared/packed_images.py": ["Bake Maps", "Bake Rock Surface", "Pack Atlas"],
+    "mesh_operations/shared/shader_materials.py": ["Bake Maps"],
     "mesh_operations/shared/atlas_meshes.py": ["Pack Atlas", "Grade Stone"],
   };
   for (const [module, names] of Object.entries(expected)) {

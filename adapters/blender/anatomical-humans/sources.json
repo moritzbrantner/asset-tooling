@@ -14,6 +14,13 @@
     "license": "CC0-1.0",
     "evidence": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html"
   },
+  "makehuman-beards": {
+    "url": "https://files.makehumancommunity.org/asset_packs/bodyparts05/bodyparts05_cc0.zip",
+    "sha256": "262bba42246f85b2a91f493dd920296b258a3b4544eb495c91c4d08e57c528fd",
+    "byteLength": 6616507,
+    "license": "CC0-1.0",
+    "evidence": "https://static.makehumancommunity.org/assets/assetpacks/bodyparts05.html"
+  },
   "takes": {
     "repository": "una-dinosauria/cmu-mocap",
     "commit": "09a07f54f3bbb58797325f009282d0b2048a2871",
@@ -40,5 +47,11 @@
       "torch==2.14.1+cu126", "numpy==2.5.3", "scipy==1.18.1", "PyYAML==6.0.3", "trimesh==5.1.1",
       "https://github.com/NVIDIA/warp/releases/download/v1.18.0/warp_lang-1.18.0%2Bcu12-py3-none-manylinux_2_28_x86_64.whl"
     ]
+  },
+  "handhold": {
+    "repository": "https://github.com/Ozbrett/handhold.git",
+    "commit": "3401ae6aff52ded1c08570676bfbb836872234c2",
+    "license": "MIT",
+    "evidence": "https://github.com/Ozbrett/handhold/blob/3401ae6aff52ded1c08570676bfbb836872234c2/LICENSE"
   }
 }

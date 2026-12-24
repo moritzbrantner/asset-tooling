@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "group": "Simplify Mesh",
+  "values": { "Triangles": 1200 },
+  "geometry": { "Mesh": { "glb": "out/dressed/mesh.glb", "sidecar": "out/dressed/mesh.geometry.json" } }
+}

@@ -12,6 +12,10 @@ run, every input geometry file. Two modes:
   given values in a modifier per output socket, and write every output's GLB and sidecar into one bundle
   (geometry-nodes-run-bundle-v1), which src/geometry-nodes.ts unpacks.
 
+A family may also build shader-node groups (asset-tooling#1309). Such a group runs as a step too: it takes values and
+writes a material, which a material socket of another group takes. The nodes themselves are rebuilt where they are baked
+(mesh_operations/shared/shader_materials.py).
+
 A group whose interface uses an unsupported socket is listed with a diagnostic naming the socket and is never run.
 """
 
@@ -33,11 +37,19 @@ SOCKET_TYPES = {
     "NodeSocketVector": "VECTOR",
     "NodeSocketColor": "RGBA",
     "NodeSocketString": "STRING",
+    "NodeSocketMaterial": "MATERIAL",
 }
 VALUE_TYPES = {"FLOAT", "INT", "BOOLEAN", "VECTOR", "RGBA", "STRING"}
 STRUCTURES = {"AUTO", "SINGLE", "FIELD", "DYNAMIC"}
 # The geometry kinds a geometry socket declares (the library's GEOMETRY_KINDS, asset-tooling#1106).
 GEOMETRY_KINDS = ("mesh", "curve", "points", "instances", "any")
+# A material socket's kind follows from its type, so no table declares it (asset-tooling#1309).
+MATERIAL_KIND = "material"
+SHADER_TREE = "ShaderNodeTree"
+# What a shader-node group outputs: the surface a bake reads. The step gives them on as one material.
+SURFACE_OUTPUTS = {"Color": "RGBA", "Roughness": "FLOAT", "Metallic": "FLOAT", "Normal": "VECTOR"}
+# The inputs a shader-node group must have: its plain look, which travels where its nodes cannot.
+PLAIN_INPUTS = {"Color": "RGBA", "Roughness": "FLOAT"}
 
 
 def socket_type(item) -> str:
@@ -99,6 +111,8 @@ def describe_socket(item, direction: str, group: str, geometry_kind=None):
         problems.append(f"{direction} socket '{item.name}' has type {kind} but declares the geometry kind {geometry_kind!r}")
     if kind == "GEOMETRY":
         pass
+    elif kind == "MATERIAL" and direction == "input":
+        entry["geometryKind"] = MATERIAL_KIND
     elif direction == "output":
         problems.append(f"output socket '{item.name}' has type {kind}; a group step outputs geometry only")
     elif kind not in VALUE_TYPES:
@@ -150,6 +164,44 @@ def describe_group(tree, kinds=None):
     }
 
 
+def describe_shader_group(tree):
+    """A shader-node group as a step: its value inputs, and one material output for the surface its nodes give."""
+    inputs, surface, diagnostics = [], {}, []
+    for item in tree.interface.items_tree:
+        if item.item_type != "SOCKET":
+            continue
+        if item.in_out == "OUTPUT":
+            surface[item.name] = socket_type(item)
+            continue
+        entry, problems = describe_socket(item, "input", tree.name)
+        if entry["type"] in ("GEOMETRY", "MATERIAL"):
+            problems = [f"{tree.name}: input socket '{item.name}' has type {entry['type']}; a shader-node group takes values only"]
+            entry["supported"], entry["geometryKind"] = False, None
+        inputs.append(entry)
+        diagnostics.extend(problems)
+    names = [entry["name"] for entry in inputs]
+    for name in sorted({name for name in names if names.count(name) > 1}):
+        diagnostics.append(f"{tree.name}: two input sockets are named '{name}'")
+    if surface != SURFACE_OUTPUTS:
+        diagnostics.append(f"{tree.name}: a shader-node group outputs {', '.join(f'{name} ({kind})' for name, kind in SURFACE_OUTPUTS.items())}, not {surface}")
+    if any((name, kind) not in [(entry["name"], entry["type"]) for entry in inputs] for name, kind in PLAIN_INPUTS.items()):
+        diagnostics.append(f"{tree.name}: a shader-node group takes {' and '.join(f'{name} ({kind})' for name, kind in PLAIN_INPUTS.items())}, its look where its nodes do not travel")
+    output = {
+        "name": "Material", "identifier": "Material", "type": "MATERIAL", "geometryKind": MATERIAL_KIND,
+        "description": "The material, for a material input. Bake Maps turns it into maps.",
+        "default": None, "min": None, "max": None, "subtype": None, "supported": True,
+    }
+    return {
+        "name": tree.name, "description": tree.description, "inputs": inputs, "outputs": [output],
+        "supported": not diagnostics, "diagnostics": diagnostics,
+    }
+
+
+def describe_step(library, tree):
+    """A family group's interface: a shader-node group's or a Geometry Nodes group's."""
+    return describe_shader_group(tree) if tree.bl_idname == SHADER_TREE else describe_group(tree, geometry_kinds(library, tree.name))
+
+
 def geometry_kinds(library, group):
     """The group's reviewed geometry kinds from the library (empty without one: every geometry socket then fails)."""
     table = (library or {}).get("GEOMETRY_KINDS") or {}
@@ -186,7 +238,7 @@ def listing(library, trees, roles=None, families=None):
     groups = []
     for tree in trees.values():
         role = roles.get(tree.name, "group")
-        entry = describe_block(tree) if role == "block" else describe_group(tree, geometry_kinds(library, tree.name))
+        entry = describe_block(tree) if role == "block" else describe_step(library, tree)
         groups.append({**entry, "family": families.get(tree.name), "role": role})
     return {
         "schema": LISTING_SCHEMA,
@@ -259,14 +311,28 @@ def check_value(socket, value, group):
     raise ValueError(f"{where} has unsupported type {kind}")
 
 
-def run(arguments, inputs, library, interchange, trees, roles=None):
+def encoded(output, glb, sidecar):
+    """One output in the run's bundle."""
+    return {"socket": output, "glb": base64.b64encode(glb).decode("ascii"), "sidecar": base64.b64encode(sidecar).decode("ascii")}
+
+
+def run_shader_group(arguments, described, interchange, family):
+    """A shader-node group's material: its plain look and the record a bake rebuilds its nodes from."""
+    group, output = described["name"], described["outputs"][0]["name"]
+    values = {socket["name"]: check_value(socket, arguments["values"].get(socket["name"], socket["default"]), group) for socket in described["inputs"]}
+    record = {"group": group, "family": family, "digest": arguments["digest"], "values": values}
+    glb, sidecar, summary = interchange["write_material"](record, values["Color"], values["Roughness"], output)
+    return [encoded(output, glb, sidecar)], {output: summary}
+
+
+def run(arguments, inputs, library, interchange, trees, roles=None, families=None):
     group = arguments["group"]
     tree = trees.get(group)
     if tree is None:
         raise ValueError(f"the library has no group named {group!r}")
     if (roles or {}).get(group) == "block":
         raise ValueError(f"{group}: a building block used inside other groups; it does not run as a step")
-    described = describe_group(tree, geometry_kinds(library, group))
+    described = describe_step(library, tree)
     if described["diagnostics"]:
         raise ValueError("; ".join(described["diagnostics"]))
     values = arguments["values"]
@@ -276,18 +342,26 @@ def run(arguments, inputs, library, interchange, trees, roles=None):
         if name not in sockets:
             raise ValueError(f"{group}: has no input socket named {name!r}")
     for name in values:
-        if sockets[name]["type"] == "GEOMETRY":
-            raise ValueError(f"{group}: input '{name}' is geometry; pass it as geometry, not as a value")
+        if sockets[name]["type"] in ("GEOMETRY", "MATERIAL"):
+            raise ValueError(f"{group}: input '{name}' is {sockets[name]['type'].lower()}; pass it as geometry, not as a value")
     for name in geometry:
-        if sockets[name]["type"] != "GEOMETRY":
+        if sockets[name]["type"] not in ("GEOMETRY", "MATERIAL"):
             raise ValueError(f"{group}: input '{name}' is {sockets[name]['type']}, not geometry")
+    if tree.bl_idname == SHADER_TREE:
+        return run_shader_group(arguments, described, interchange, (families or {}).get(group))
 
+    materials = {}
+    for name, socket in sockets.items():
+        if socket["type"] == "MATERIAL":
+            if not geometry.get(name):
+                raise ValueError(f"{group}: material '{name}' is not bound; give it the output of a material group")
+            materials[name] = interchange["read_material"](inputs[geometry[name]["glb"]], name)
     scene = bpy.context.scene
     collection = bpy.data.collections.new("geometry-nodes.inputs")
     scene.collection.children.link(collection)
     loaded = {}
     for name, files in sorted(geometry.items()):
-        if files is None:
+        if files is None or name in materials:
             continue
         sidecar = inputs[files["sidecar"]] if files.get("sidecar") else None
         loaded[name] = interchange["read_geometry"](inputs[files["glb"]], sidecar, name, collection)
@@ -313,6 +387,8 @@ def run(arguments, inputs, library, interchange, trees, roles=None):
                     info.inputs["Object"].default_value = obj
                     wrapper.links.new(info.outputs["Geometry"], join.inputs["Geometry"])
                 wrapper.links.new(join.outputs["Geometry"], target)
+            elif socket["type"] == "MATERIAL":
+                target.default_value = materials[socket["name"]]
             else:
                 value = values[socket["name"]] if socket["name"] in values else socket["default"]
                 target.default_value = check_value(socket, value, group)
@@ -332,11 +408,7 @@ def run(arguments, inputs, library, interchange, trees, roles=None):
     bundle, summaries = [], {}
     for output, geometry_set in evaluated:
         glb, sidecar, summary = interchange["write_geometry"](geometry_set, output["name"])
-        bundle.append({
-            "socket": output["name"],
-            "glb": base64.b64encode(glb).decode("ascii"),
-            "sidecar": base64.b64encode(sidecar).decode("ascii"),
-        })
+        bundle.append(encoded(output["name"], glb, sidecar))
         summaries[output["name"]] = summary
     return bundle, summaries
 
@@ -356,7 +428,7 @@ def generate(output_path, arguments, inputs):
             handle.write(json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8") + b"\n")
         return {"mode": "interface", "groups": [group["name"] for group in document["groups"]]}
     if mode == "run":
-        bundle, summaries = run(arguments, inputs, library, interchange, trees, roles)
+        bundle, summaries = run(arguments, inputs, library, interchange, trees, roles, family_of)
         document = {"schema": BUNDLE_SCHEMA, "group": arguments["group"], "outputs": bundle}
         with open(output_path, "wb") as handle:
             handle.write(json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8") + b"\n")

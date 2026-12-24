@@ -43,8 +43,6 @@ test("a tree component request names seed groups and edits the manifest's parame
   assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", set: { broken: true } }), /is not a parameter of the grown form/);
   assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", seeds: { bark: 1 } as never }), /seeds may set only structure, foliage, palette/);
   assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "dead-oak" as never }), /bare piece, which does not build as components/);
-  // The oak and beech grow season by season (#1039) and build no components yet.
-  assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "oak" }), /simulated piece, which does not build as components/);
   assert.throws(() => normalizeTreeComponentRequest(manifest, { piece: "alder", individual: 4 }), /individual/);
 });
 

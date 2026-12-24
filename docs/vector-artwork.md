@@ -33,7 +33,7 @@ Transparent padding belongs to the raster derivation below, not to the SVG.
 
 ## Icon sets
 
-[Icon kits](icon-kits.md) build a whole directory of hand-drawn SVG icons into PNGs, atlases and a rolling release.
+[Icon kits](icon-kits.md) build a whole directory of hand-drawn SVG icons into PNGs, atlases and a rolling release. [Frame kits](frame-kits.md) do the same for 9-slice frames.
 
 ## Example
 

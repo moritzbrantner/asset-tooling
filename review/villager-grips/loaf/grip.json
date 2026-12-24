@@ -1,0 +1,50 @@
+{
+  "hands": {
+    "farmhand.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": 0.7,
+        "little": -1,
+        "middle": -0.5,
+        "palm": -0.1,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 0,
+      "thumb": true
+    },
+    "man.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -0.3,
+        "middle": -1,
+        "palm": 2.7,
+        "ring": -1,
+        "thumb": -0.1
+      },
+      "skinInPropMm": 0,
+      "thumb": true
+    },
+    "weaver.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 2,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 0,
+      "thumb": true
+    }
+  },
+  "like": "holding a cup",
+  "people": [
+    "weaver",
+    "man",
+    "farmhand"
+  ],
+  "prop": "loaf"
+}

@@ -4,7 +4,7 @@ One geometry (a Geometry Nodes geometry set) travels as two files:
 
 - a GLB with its mesh and its instances: positions, corner normals, every UV map (TEXCOORD_n), materials (PBR
   factors, a packed base colour image and the baked maps `material_maps` finds: normal, occlusion, roughness and
-  metallic), named point, face and corner attributes as glTF custom attributes
+  metallic; a shader group's material by the record `SHADER_GROUP_KEY` describes), named point,face and corner attributes as glTF custom attributes
   (`_<name>`, their Blender domain and type in the mesh's `extras.assetTooling`), and instances through
   EXT_mesh_gpu_instancing (TRANSLATION, ROTATION, SCALE and the instances' named attributes);
 - a JSON sidecar (schemas/geometry-nodes-sidecar-v2.schema.json) with its point cloud and curves, kept as point
@@ -79,6 +79,11 @@ INSTANCE_REPRESENTED = {"position", "instance_transform"}
 # glTF has no field for an object-space normal map, so its material says so in `extras` (docs/kit-standard.md#high-to-low);
 # in Blender the material carries the same key as a custom property.
 NORMAL_SPACE_KEY = "normalMapSpace"
+# A material made by a shader-node group of the library (asset-tooling#1309). glTF cannot hold the nodes, so the material
+# travels as its plain colour and roughness, and `extras.assetTooling.shaderGroup` records the group, its family, its
+# digest and its values. In Blender the material carries that record as JSON under the same key; the bake rebuilds the
+# nodes from it (mesh_operations/shared/shader_materials.py).
+SHADER_GROUP_KEY = "shaderGroup"
 READ_EXTENSIONS = {"EXT_mesh_gpu_instancing", "KHR_mesh_quantization", "KHR_materials_emissive_strength"}
 
 
@@ -310,6 +315,8 @@ class GltfWriter:
             pbr["baseColorTexture"] = {"index": texture}
         entry = {"name": material.name, "pbrMetallicRoughness": pbr}
         self.material_maps(entry, material, maps, label)
+        if SHADER_GROUP_KEY in material:
+            entry.setdefault("extras", {})[EXTRAS_KEY] = {SHADER_GROUP_KEY: json.loads(material[SHADER_GROUP_KEY])}
         if strength > 0 and any(v > 0 for v in emission):
             entry["emissiveFactor"] = [float32_text(min(1.0, v * strength)) for v in emission]
         if base[3] < 1.0:
@@ -704,6 +711,24 @@ def write_geometry(geometry, socket: str):
     return glb, sidecar_bytes, summary
 
 
+def write_material(record: dict, color, roughness: float, socket: str):
+    """The GLB, sidecar and summary of a material output: a GLB without a scene node whose one material is the plain
+    `color` and `roughness` with the shader group's `record`. It holds no geometry, so no geometry input takes it."""
+    material = bpy.data.materials.new(record["group"])
+    material.diffuse_color, material.metallic, material.roughness = color, 0.0, roughness
+    principled = next(n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    principled.inputs["Base Color"].default_value = color
+    principled.inputs["Metallic"].default_value = 0.0
+    principled.inputs["Roughness"].default_value = roughness
+    material[SHADER_GROUP_KEY] = canonical_json(record).decode("utf8")
+    writer = GltfWriter(socket)
+    writer.material(material, f"output '{socket}'")
+    glb = writer.glb()
+    sidecar = {"schema": SIDECAR_SCHEMA, "socket": socket, "frame": "gltf", "glb": {"sha256": sha256(glb), "byteLength": len(glb)},
+               "mesh": None, "instances": None, "pointCloud": None, "curves": None}
+    return glb, canonical_json(sidecar) + b"\n", {"mesh": None, "instances": None, "pointCloud": None, "curves": None}
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Reading
 
@@ -917,7 +942,19 @@ def build_material(reader: GltfReader, index: int, images: dict, workdir: str):
     if pbr.get("baseColorTexture") is not None:
         material.node_tree.links.new(texture(pbr["baseColorTexture"], False).outputs["Color"], principled.inputs["Base Color"])
     read_maps(material, principled, entry, texture)
+    record = ((entry.get("extras") or {}).get(EXTRAS_KEY) or {}).get(SHADER_GROUP_KEY)
+    if record is not None:
+        material[SHADER_GROUP_KEY] = canonical_json(record).decode("utf8")
     return material
+
+
+def read_material(glb_path: str, socket: str):
+    """The Blender material of a material output (`write_material`): its plain look and the shader group's record."""
+    with open(glb_path, "rb") as handle:
+        reader = GltfReader(handle.read(), f"input '{socket}'")
+    if len(reader.document.get("materials", [])) != 1:
+        raise InterchangeError(f"{reader.label}: a material input holds one material")
+    return build_material(reader, 0, {}, "")
 
 
 def read_glb_mesh(data: bytes, name: str, label: str, workdir: str):

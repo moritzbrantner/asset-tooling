@@ -16,7 +16,7 @@ import { executeGltfPlaceOperation } from "../src/gltf-place-operations.js";
 import { sha256Bytes } from "../src/hash.js";
 import { IMPOSTOR_LEVEL_RULE, buildKitImpostor } from "../src/impostor.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKitCli, single, takeKitRecipePath, triangles } from "../src/kit-bundle.js";
-import { NATURE_LOD_METRIC, NATURE_LOD_RECIPES, NATURE_LOD_REFERENCE_FOV_Y, NATURE_LOD_VARIANTS } from "./build-greyhaven-nature.ts";
+import { NATURE_LOD_METRIC, NATURE_LOD_RECIPES, NATURE_LOD_REFERENCE_FOV_Y, NATURE_LOD_VARIANTS } from "../src/greyhaven-nature-lods.ts";
 
 export const WOODLAND_BUSH_KINDS = ["hazel", "holly", "bramble", "hawthorn", "juniper", "elder"] as const;
 export const WOODLAND_BUSH_VARIANTS = [1, 2] as const;

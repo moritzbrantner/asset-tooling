@@ -2,9 +2,12 @@
 
   blender -b --python anatomical_humans_build.py -- <request.json>
 
+- ``wardrobe``: draws the sewing patterns of the ``wanted`` garments and paints their looks into ``wardrobe`` (needs the
+  MPFB add-on enabled).
 - ``person``: builds a design into ``<out>/<person>.blend`` (needs the MPFB add-on enabled). With ``stageOnly`` it only
   writes the garments to drape into ``drape``.
 - ``stage``: writes a NeDO stage per clip into ``cloth``.
+- ``pack``, ``unpack``: keep the simulations' results in one small file, and lay it out again.
 - ``export``: bakes every clip and writes ``<out>/<id>.glb``, ``<out>/<id>.clips.json`` (props, seats, contacts, the
   measured checks) and one GLB per prop.
 - ``review``: bakes clips and renders frames of them, or of a blended sequence, into ``frames``.
@@ -25,7 +28,7 @@ import human_clips as hc  # noqa: E402
 import library_motion as lm  # noqa: E402
 import nedo_cloth  # noqa: E402
 
-LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "strikeDegrees": 28.0, "mouthMm": 6.0, "fistMm": 12.0, "seamDegrees": .1, "skirtJumpDegrees": 50, "clothInsideShare": .05}
+LIMITS = {"slipMm": 1.0, "jumpDegrees": 16.0, "fingerJumpDegrees": 25.0, "strikeDegrees": 32.0, "mouthMm": 10.0, "reachMm": 20.0, "skinInPropMm": 1.5, "seamDegrees": .1, "skirtJumpDegrees": 50, "clothInsideShare": .03}
 
 
 def takes_of(clips):
@@ -42,11 +45,13 @@ def open_studio(request):
     with open(request["clips"]) as file:
         clips = json.load(file)
     library = lm.Library([*request["libraries"], *(os.path.join(request["takes"], t + ".bvh") for t in takes_of(clips))])
-    return hc.Studio(rig, library, clips, request.get("cloth")), rig, meshes, clips
+    return hc.Studio(rig, library, clips, request.get("cloth"), request.get("hands")), rig, meshes, clips
 
 
 def use_gpu():
-    """Bakes on the graphics card where Cycles finds one."""
+    """Bakes on the graphics card where Cycles finds one, but not on a machine whose card is shared under a lock."""
+    if os.environ.get("ASSET_TOOLING_GPU_LOCK"):
+        return
     settings = bpy.context.preferences.addons["cycles"].preferences
     for kind in ("OPTIX", "CUDA"):
         try:
@@ -61,13 +66,19 @@ def use_gpu():
             return
 
 
+def wardrobe(request):
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o)
+    anatomical_human.make_wardrobe(request["wardrobe"], request["wanted"], anatomical_human.load_painters(HERE))
+
+
 def person(request):
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     with open(request["design"]) as file:
         design = json.load(file)
     use_gpu()
-    anatomical_human.build(design, anatomical_human.load_painters(HERE), request.get("drape"), request.get("stageOnly", False))
+    anatomical_human.build(design, anatomical_human.load_painters(HERE), request["wardrobe"], request.get("drape"), request.get("stageOnly", False))
     if request.get("stageOnly"):
         return
     bpy.ops.wm.save_as_mainfile(filepath=request["blend"])
@@ -82,6 +93,15 @@ def stage(request):
         poses = studio.build(spec)[0]
         lead = studio.build(clips[spec["after"]])[0] if spec.get("after") else ()
         nedo_cloth.stage(os.path.join(request["cloth"], name + ".npz"), rig, poses, name.endswith("_Loop"), studio.seat(poses, spec), lead)
+
+
+def pack(request):
+    studio, rig, _, _ = open_studio(request)
+    nedo_cloth.pack(request["store"], request["design"], rig, studio, request["names"], request["drape"], request["cloth"])
+
+
+def unpack(request):
+    nedo_cloth.unpack(request["store"], request["design"], request["drape"], request["cloth"])
 
 
 def turned(a, b):
@@ -100,31 +120,28 @@ def measure(studio, name, spec, poses, props, mouth):
         for j in lm.JOINTS:
             finger = "_0" in j and not j.startswith("spine") and j != "neck_01"
             jump[finger] = max(jump[finger], turned(a.turns[j].rotation_difference(b.turns[j]), b.turns[j].rotation_difference(c.turns[j])))
-    out["strikeDegrees" if spec.get("strike") else "jumpDegrees"], out["fingerJumpDegrees"] = round(jump[False], 2), round(jump[True], 2)
+    if spec.get("strike"):  # The whole arm stops at once when it hits.
+        out["strikeDegrees"] = round(max(jump.values()), 2)
+    else:
+        out["jumpDegrees"], out["fingerJumpDegrees"] = round(jump[False], 2), round(jump[True], 2)
     if name.endswith("_Loop"):
         out["seamDegrees"] = round(max(turned(poses[0].turns[j], poses[-1].turns[j]) for j in lm.JOINTS), 3)
     gaps = []
     for prop, joint, seat in props:
-        lip = hc.PROPS[prop][1]
+        lip = hc.PROPS[prop][1] and studio.lip
         if lip and max(mouth) > .98:
             for pose, near in zip(poses, mouth):
                 if near > .98:
                     head = pose.turns["head"] @ studio.rest.turn["head"].inverted()
                     gaps.append(((hc.hand_matrix(pose, joint[-1]) @ seat @ Vector(lip)) - pose.solve()["head"] - head @ studio.mouth).length)
-    for held, (_, joint, seat) in zip(spec.get("props", []), props):
-        if held.get("haft"):  # Both fists stay on a long tool.
-            off = 0
-            for pose in poses:
-                tool = hc.hand_matrix(pose, joint[-1]) @ seat
-                along = tool.to_quaternion() @ Vector((0, 0, 1))
-                for s in lm.SIDES:
-                    to = studio.fist(pose, s) - tool.to_translation()
-                    off = max(off, (to - along * to.dot(along)).length)
-            out["fistMm"] = round(1000 * off, 1)
+    if studio.hands:
+        out.update(studio.hands.check())
     if any(p.get("mouth") for p in spec.get("props", [])):
+        out["lip"] = point(studio.lip)
         out["mouthMm"] = round(1000 * max(gaps), 2) if gaps else None
         out["contactSeconds"] = [round(i / lm.FPS, 3) for i in range(1, len(mouth)) if mouth[i] > .98 >= mouth[i - 1]]
     failures = [f"{name}: {key} {out[key]} over {limit}" for key, limit in LIMITS.items() if key in out and (out[key] is None or out[key] > limit)]
+    failures += [f"{name}: only {fingers} fingers hold {grip}" for grip, fingers in out.get("fingersOn", {}).items() if fingers < 4]
     return out, failures
 
 
@@ -208,7 +225,8 @@ def export(request):
     with open(os.path.join(request["out"], rig.name + ".clips.json"), "w") as file:
         head = studio.rest.matrix["head"].inverted() @ Vector(rig["mouth"])
         json.dump({"id": rig.name, "fps": lm.FPS, "mouth": {"joint": studio.rest.names["head"], "position": [round(x, 5) for x in head]},
-                   "lips": {p: point(hc.PROPS[p][1]) for p in seen if hc.PROPS[p][1]},"triangles": sum(triangles.values()), "meshes": triangles, "joints": len(rig.data.bones), "clips": record}, file, indent=2)
+                   "triangles": sum(triangles.values()), "meshes": triangles, "joints": len(rig.data.bones),
+                   "wears": rig["worn"].to_dict(), "clips": record}, file, indent=2)
         file.write("\n")
     for prop in seen:
         o = hc.join(prop, hc.PROPS[prop][0]())
@@ -295,4 +313,4 @@ def review(request):
 if __name__ == "__main__":
     with open(sys.argv[sys.argv.index("--") + 1]) as given:
         asked = json.load(given)
-    {"person": person, "stage": stage, "export": export, "review": review}[asked["step"]](asked["request"])
+    {"wardrobe": wardrobe, "person": person, "stage": stage, "pack": pack, "unpack": unpack, "export": export, "review": review}[asked["step"]](asked["request"])

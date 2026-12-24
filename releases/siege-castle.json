@@ -1,0 +1,10 @@
+{
+  "script": "scripts/build-siege-castle.ts",
+  "blender": true,
+  "ktx": true,
+  "budget": {
+    "materials": 3,
+    "textureMemoryMB": 37,
+    "downloadMB": 11
+  }
+}

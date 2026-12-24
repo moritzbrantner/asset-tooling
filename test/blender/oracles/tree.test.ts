@@ -12,7 +12,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, withWarmGeometryNodes, type GeometryNodesRequest, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
 import { worldInputs, worldSources } from "../../../src/world-sources.ts";
 import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
-import { measureTree, readTree, skeleton, type Skeleton, type TreeMesh } from "./tree-skeleton.ts";
+import { measureLimbs, measureTree, readTree, skeleton, tubes, type Rings, type Skeleton, type TreeMesh } from "./tree-skeleton.ts";
 import { oracleBark, readBark, stretched, type Bark, type OracleBark } from "./tree-bark.ts";
 import { measureLeaves, readLeaves, type Leaf } from "./tree-leaves.ts";
 
@@ -93,32 +93,44 @@ const report = (title: string, metrics: ParityMetric[]) => console.log([title, .
  * Over the limit with the limbs joined, which is what the group makes when nothing is set, with how far off the oracle
  * they were, rounded up to three digits. As plain tubes (Joints 0), which is how the group was shaped (#1253), 15 were
  * over: docs/geometry-nodes.md lists them. That comparison is not run here, since it grows another 24 trees.
+ *
+ * Until the forks were Modular Tree's own (#1338) there were 24. A fork on a limb's first stretch started inside the
+ * trunk then, and the skeleton lost limbs on about three trees of each size. Eleven entries are gone, seven of them
+ * since such a fork starts from the bark on. The lost limbs had also flattered three numbers, which are higher or new since: read
+ * whole, the 12 m tree has 7.2 triangles a metre fewer than the oracle's and not 6.2, the 8 m tree 1.1, and the 8 m
+ * trees' turns from branch to branch vary as little as they did as plain tubes (#1259 lists that one). Two more grew
+ * a little: the branch radius at 8 m, where a broken limb's blunt end is no longer followed out along a twig, and
+ * the radius of the second level at 8 m, where the forks count and are thicker at their foot than they were.
  */
 const GAPS = ([
-  ["8 m branches 2 off", 3],
-  ["8 m lengths 1 off", 0.107],
-  ["8 m length in all off", 9.59],
+  ["8 m branches 2 off", 2.34],
+  ["8 m lengths 1 off", 0.104],
   ["8 m trunk radius off", 0.00169],
-  ["8 m trunk radius variety off", 0.000421],
-  ["8 m branch radius 1 off", 0.00844],
-  ["8 m branch radius 2 off", 0.0308],
-  ["8 m angles 1 off", 0.787],
-  ["8 m angles 1 variety off", 0.44],
-  ["8 m angles 2 off", 1.07],
-  ["8 m triangles per metre variety off", 0.641],
-  ["12 m branches 1 off", 0.25],
-  ["12 m branches 1 variety off", 0.305],
-  ["12 m lengths 2 off", 0.0646],
+  // Was 0.000421: the same trunk, read by slices that lie a hair elsewhere. Its seventh digit moved.
+  ["8 m trunk radius variety off", 0.000422],
+  // Larger than the 0.00844 it had before the forks were ported (#1396). A broken branch ends bluntly, and its last
+  // stretch has no twig any more, as Modular Tree's has none, so the skeleton no longer follows a twig out from that
+  // end and reads the blunt end as the branch's tip. These twelve seeds have nine broken branches, the oracle's two.
+  ["8 m branch radius 1 off", 0.00871],
+  // Larger than the 0.0308 it had before the forks were ported (#1396). The second level counts the forks of
+  // branches, which start 0.9 times as thick as the ring they leave, as Modular Tree's do, and started thinner before.
+  ["8 m branch radius 2 off", 0.0311],
+  ["8 m angles 1 off", 0.698],
+  ["8 m angles 1 variety off", 0.339],
+  // New with #1396, and the 3.06 that #1259 lists for plain tubes. Before, the skeleton read a thirteenth branch on
+  // one of the twelve trees and lost limbs on others, which most likely made the turns seem to vary more than they do.
+  ["8 m turns 1 variety off", 3.06],
+  // New with #1396. Before, the skeleton lost limbs on three of the twelve trees, where a fork started inside the
+  // trunk, and those read 79 to 80 triangles a metre for the 75 to 77 of the other nine: the same triangles over
+  // fewer metres. Read whole, the tree has one triangle a metre fewer than the oracle's.
+  ["8 m triangles per metre off", 1.1],
   ["12 m trunk radius off", 0.00296],
-  ["12 m trunk radius variety off", 0.000749],
-  ["12 m branch radius 2 off", 0.0212],
-  ["12 m angles 1 off", 0.983],
-  ["12 m angles 1 variety off", 1.09],
-  ["12 m rise 1 variety off", 2.32],
-  ["12 m spacing 1 off", 0.0177],
-  ["12 m spacing 1 variety off", 0.0173],
-  ["12 m triangles per metre off", 6.21],
-  ["12 m triangles per metre variety off", 1.29],
+  ["12 m trunk radius variety off", 0.000748],
+  ["12 m branch radius 2 off", 0.0188],
+  ["12 m rise 1 variety off", 2.16],
+  // Larger than the 6.21 it had before the forks were ported (#1396), for the reason given at 8 m: three trees
+  // read 61 to 64 triangles a metre for the 56 to 58 of the others, and read whole they have what the others have.
+  ["12 m triangles per metre off", 7.2],
 ] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1259" }));
 
 test("Tree is within Modular Tree's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
@@ -145,6 +157,38 @@ test("a bare pole, right angles, no taper and half the branches miss the limits"
     // Twice the limit, so that no measure with a small known gap passes as a control.
     for (const measure of missed) assert.ok(off(measure).value > 2 * off(measure).limit, `${name} misses ${measure}: ${off(measure).value} against ${off(measure).limit}`);
   }
+}));
+
+/** Metres of radius below which the MTree source puts leaves on a limb, and Tree when nothing is set. */
+const THIN = 0.012;
+/**
+ * Modular Tree's limbs as it grew them, before its mesher joins and smooths them: tree_limbs_oracle.py grows the
+ * source's trees through the source's own code and writes each limb's rings.
+ */
+async function oracleLimbs(size: Size) {
+  const file = path.join(await work(), `oracle-limbs-${size.Height}.json`), root = path.resolve(import.meta.dirname, "../../..");
+  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "tree_limbs_oracle.py"), "--", root, file, ...[size.Height, size.Spread, size.Density, ...size.seeds].map(String)], { maxBuffer: 1 << 26 });
+  return JSON.parse(await readFile(file, "utf8")) as Rings[][];
+}
+
+test("Tree grows as many limbs as Modular Tree, as many metres of them and as much thin limb", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+  // Not read from the surface: both tools' own rings, limb by limb. Tree's are those of its plain tubes, where every
+  // limb is a part. The rings are as they were set, so measuring again changes nothing and every limit is the
+  // oracle's own spread. This is the wood the leaves sit on: a limb thinner than 12 mm has them (#1338).
+  const metrics: ParityMetric[] = [], references: Measured[][] = [];
+  for (const size of SIZES) {
+    const theirs = (await oracleLimbs(size)).map((limbs) => measureLimbs(limbs, THIN, LEAST));
+    references.push(theirs);
+    metrics.push(...against((await ours(size, { Joints: 0 })).map((tree) => measureLimbs(tubes(tree), THIN, LEAST)), theirs, theirs, size.name));
+  }
+  report("Tree's limbs", metrics);
+  assert.deepEqual(parityProblems(metrics), []);
+  // A tree that never forks has too few limbs and too few metres of them, on four trees as the controls above.
+  const size = { ...SIZES[0]!, seeds: SIZES[0]!.seeds.slice(0, 4) };
+  const wrong = against((await ours(size, { Forks: 0, Joints: 0 })).map((tree) => measureLimbs(tubes(tree), THIN, LEAST)), references[0]!, references[0]!, size.name);
+  report("no forks", wrong);
+  const off = (measure: string) => wrong.find((metric) => metric.name === `${size.name} ${measure} off`)!;
+  for (const measure of ["limbs", "metres of limb"]) assert.ok(off(measure).value > 2 * off(measure).limit, `no forks misses ${measure}: ${off(measure).value} against ${off(measure).limit}`);
 }));
 
 /** The first limb with a ring wider than the one before it, by more than a hundredth of a millimetre of rounding. */
@@ -317,10 +361,12 @@ test("a texture is as long on the bark as it is wide, more nearly than on Modula
       const limit = Math.min(...oracle[i]!);
       for (const [kind, shares] of [["joined", mine[i]!], ["plain", tubes[i]!]] as const) assert.ok(Math.max(...shares) < limit, `${size.name}, ${kind}: ${share(shares)} of the bark stretched by more than ${times}, Modular Tree ${share(oracle[i]!)}`);
     });
-    // In numbers of its own: as plain tubes 80 % of the bark is within a tenth of square and 92 % within a quarter. What
+    // In numbers of its own: as plain tubes 79 % of the bark is within a tenth of square and 92 % within a quarter. What
     // is left is where a limb narrows fast, since U goes once round it however thin it gets. Joined, the smoothing moves
-    // the points round every joint after the UVs are laid, as Modular Tree's does: 55 % and 68 %.
-    for (const [kind, shares, limits] of [["plain", tubes, [0.2, 0.08, 0.01]], ["joined", mine, [0.45, 0.32, 0.1]]] as const) shares.forEach((trees, i) => assert.ok(Math.max(...trees) < limits[i]!, `${size.name}, ${kind}: ${share(trees)} stretched by more than ${STRETCHES[i]}, at most ${limits[i]! * 100} %`));
+    // the points round every joint after the UVs are laid, as Modular Tree's does: 55 % and 68 %. The 79 % was 80 %
+    // until a fork narrowed as Modular Tree's does, by two rings' worth over its first ring's distance (#1338): the
+    // four 8 m trees have 15.3 to 20.1 % of their bark stretched by more than a tenth, and had 14 to 18 %.
+    for (const [kind, shares, limits] of [["plain", tubes, [0.21, 0.08, 0.01]], ["joined", mine, [0.45, 0.32, 0.1]]] as const) shares.forEach((trees, i) => assert.ok(Math.max(...trees) < limits[i]!, `${size.name}, ${kind}: ${share(trees)} stretched by more than ${STRETCHES[i]}, at most ${limits[i]! * 100} %`));
     // Modular Tree has a seam round the foot of each limb but the trunk, as the joined tree has in the test above, and
     // none round an end, since its tubes are open there. Its joints can be counted without its skeleton: the patch
     // of each has one triangle without area in the texture, where its mesher gives the circle's last point the UV of
@@ -375,21 +421,14 @@ const leafReferences = SIZES.map((size) => once(async () => {
 }));
 const leavesCompared = async (index: number, mine: Measured[]) => against(mine, ...await leafReferences[index]!(), SIZES[index]!.name);
 
-/**
- * Over the limit, with how far off the oracle they were, rounded up to three digits. All three are the 8 m tree's count:
- * a limb has as many leaves as the oracle's, and the tree has less thin limb, on its forks (#1259).
- */
-const LEAF_GAPS = ([
-  ["8 m leaves off", 319],
-  ["8 m leaf area in all off", 9.93],
-  ["8 m leaf area by height off", 0.993],
-] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1338" }));
+// No measure of the leaves is over its limit. The 8 m tree was 319 leaves short of the oracle's (#1338): 56 of them were
+// on forks it did not have, and the rest were the oracle's first leaves of every twig, at the twig's foot.
 
 test("Tree's leaves are within the MTree source's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
   const metrics: ParityMetric[] = [];
   for (const [index, size] of SIZES.entries()) metrics.push(...await leavesCompared(index, await leafy(size)));
   report("Tree's leaves", metrics);
-  assert.deepEqual(parityProblems(metrics, LEAF_GAPS), []);
+  assert.deepEqual(parityProblems(metrics), []);
 }));
 
 test("no leaves, leaves that all face up and twice as many miss the limits", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
@@ -406,6 +445,17 @@ test("no leaves, leaves that all face up and twice as many miss the limits", { s
     for (const measure of missed) assert.ok(off(measure).value > 2 * off(measure).limit, `${name} misses ${measure}: ${off(measure).value} against ${off(measure).limit}`);
   }
 }));
+
+/** A place as a key, to a tenth of a millimetre. */
+const key = (point: number[]) => point.map((value) => Math.round(value * 1e4)).join();
+/**
+ * What was kept under the key of a place a rounding step or less from `point`. A leaf's stalk is worked out from its
+ * corners as a GLB stores them, which is its point's place but for the last digit, and that digit can decide a key.
+ */
+function kept<T>(byPlace: Map<string, readonly T[]>, point: number[]): T[] {
+  const cells = point.map((value) => [...new Set([Math.floor(value * 1e4), Math.ceil(value * 1e4)])]);
+  return cells[0]!.flatMap((x) => cells[1]!.flatMap((y) => cells[2]!.flatMap((z) => byPlace.get([x, y, z].join()) ?? [])));
+}
 
 test("a leaf is a flat card with UVs that starts on its point, and its settings do what they name", { skip, timeout: TIMEOUT }, warm(async () => {
   const base = { Seed: 11, Forks: 0, Breaks: 0 };
@@ -444,6 +494,9 @@ test("a leaf is a flat card with UVs that starts on its point, and its settings 
   const counts: number[] = [];
   for (const radius of [0, 0.006, 1]) counts.push((await made({ "Foliage Radius": radius, "Leaves per Point": 1 })).cloud.count);
   assert.ok(counts[0]! > 100 && counts[0]! < counts[1]! && counts[1]! < points && points < counts[2]! * 0.8, `points for leaves by Foliage Radius 0, 6 mm, 12 mm and 1 m: ${counts[0]}, ${counts[1]}, ${points}, ${counts[2]}`);
+  // A twig of 0.675 m has four points, as Modular Tree's has four rings with leaves: at its foot and 20, 40 and 60 cm
+  // along it. This tree has 12 branches with 4 twigs each.
+  assert.equal(counts[0], 48 * 4, "four points on each of 48 twigs");
   const thick = plain.cloud.attributes.find(({ name }) => name === "radius")!.data as number[], twigs = (await made({ "Foliage Radius": 0, "Leaves per Point": 1 })).cloud.attributes.find(({ name }) => name === "radius")!.data as number[];
   assert.ok(thick.filter((radius) => radius >= 0.012).length <= twigs.filter((radius) => radius >= 0.012).length, "no point on a limb thicker than 12 mm but on the last level");
   const dense = (await made({ "Foliage Density": 10, "Leaves per Point": 1 })).cloud.count;
@@ -458,27 +511,97 @@ test("a leaf is a flat card with UVs that starts on its point, and its settings 
 
   // Leaf Tilt 0 lays every leaf flat. Leaf Turn 0 points the first leaf of a point the way the point's surface_normal
   // looks, seen from above, and each further one the golden angle on. A leaf starts on its point.
+  // At a limb's foot it is otherwise: there `away` says which way the parent's bark looks, and no leaf points into it.
   const flat = await made({ "Leaves per Point": 2, "Leaf Tilt": 0, "Leaf Turn": 0 }), normals = flat.cloud.attributes.find(({ name }) => name === "surface_normal")!.data as number[];
+  const attribute = (cloud: typeof flat.cloud, name: string) => cloud.attributes.find((made) => made.name === name)!.data as number[], atFoot = (aways: number[], i: number) => Math.hypot(aways[3 * i]!, aways[3 * i + 1]!, aways[3 * i + 2]!) > 0.5;
+  const aways = attribute(flat.cloud, "away");
+  let feet = 0;
   assert.ok(Math.max(...flat.leaves.map(tilt)) < 0.05, `flat leaves are tilted by up to ${Math.max(...flat.leaves.map(tilt))} degrees`);
-  const key = (point: number[]) => point.map((value) => Math.round(value * 1e4)).join(), byPoint = new Map<string, number[]>();
+  const byPoint = new Map<string, number[]>();
   for (const leaf of flat.leaves) { const { stalk, heading } = card(leaf, leaf.points); byPoint.set(key(stalk), [...(byPoint.get(key(stalk)) ?? []), heading]); }
   let paired = 0;
   for (let i = 0; i < flat.cloud.count; i += 1) {
-    const headings = byPoint.get(key(flat.cloud.positions.slice(3 * i, 3 * i + 3)));
-    assert.equal(headings?.length, 2, `two leaves start on point ${i}`);
+    const headings = kept(byPoint, flat.cloud.positions.slice(3 * i, 3 * i + 3));
+    assert.equal(headings.length, 2, `two leaves start on point ${i}`);
     // The attribute keeps Blender's axes, (x, y, z) for glTF's (x, z, -y). A point that looks straight up or down points no way.
     const [x, y] = [normals[3 * i]!, normals[3 * i + 1]!];
+    if (atFoot(aways, i)) {
+      feet += 1;
+      for (const heading of headings) assert.ok(Math.cos(heading) * aways[3 * i]! - Math.sin(heading) * aways[3 * i + 1]! > -1e-3, `point ${i}, at a limb's foot: a leaf points into the parent`);
+      continue;
+    }
     if (Math.hypot(x, y) < 0.05) continue;
-    const away = Math.atan2(-y, x), [near, far] = headings!.map((heading) => turned(heading, away)).sort((a, b) => a - b) as [number, number];
+    const away = Math.atan2(-y, x), [near, far] = headings.map((heading) => turned(heading, away)).sort((a, b) => a - b) as [number, number];
     assert.ok(near < 0.2 && close(far, 137.5, 0.2), `point ${i}: its leaves are turned ${near} and ${far} degrees from where it looks`);
     paired += 1;
   }
-  assert.ok(paired > flat.cloud.count * 0.9, `${paired} of ${flat.cloud.count} points look some way`);
+  assert.ok(paired > (flat.cloud.count - feet) * 0.9 && feet >= 48, `${paired} of ${flat.cloud.count} points look some way, ${feet} are at a limb's foot`);
   // With Leaf Turn as it is when nothing is set, 180, the first leaves point any way from there: a quarter turn off on average.
-  const free = await made({ "Leaves per Point": 1, "Leaf Tilt": 0 }), freeNormals = free.cloud.attributes.find(({ name }) => name === "surface_normal")!.data as number[], offs: number[] = [];
-  const where = new Map(free.leaves.map((leaf) => { const { stalk, heading } = card(leaf, leaf.points); return [key(stalk), heading] as const; }));
-  for (let i = 0; i < free.cloud.count; i += 1) { const heading = where.get(key(free.cloud.positions.slice(3 * i, 3 * i + 3))); if (heading !== undefined && Math.hypot(freeNormals[3 * i]!, freeNormals[3 * i + 1]!) > 0.05) offs.push(turned(heading, Math.atan2(-freeNormals[3 * i + 1]!, freeNormals[3 * i]!))); }
-  assert.ok(offs.length > free.cloud.count * 0.9 && close(mean(offs), 90, 15) && Math.max(...offs) > 160, `turned ${mean(offs)} degrees on average`);
+  const free = await made({ "Leaves per Point": 1, "Leaf Tilt": 0 }), freeNormals = free.cloud.attributes.find(({ name }) => name === "surface_normal")!.data as number[], freeAways = attribute(free.cloud, "away"), offs: number[] = [];
+  const where = new Map(free.leaves.map((leaf) => { const { stalk, heading } = card(leaf, leaf.points); return [key(stalk), [heading]] as const; }));
+  for (let i = 0; i < free.cloud.count; i += 1) { const heading = kept(where, free.cloud.positions.slice(3 * i, 3 * i + 3))[0]; if (heading !== undefined && !atFoot(freeAways, i) && Math.hypot(freeNormals[3 * i]!, freeNormals[3 * i + 1]!) > 0.05) offs.push(turned(heading, Math.atan2(-freeNormals[3 * i + 1]!, freeNormals[3 * i]!))); }
+  assert.ok(offs.length > free.cloud.count * 0.65 && close(mean(offs), 90, 15) && Math.max(...offs) > 160, `turned ${mean(offs)} degrees on average`);
+}));
+
+/**
+ * Where a point is against a limb: `depth` is how far outside its wood, in metres, below 0 inside; `out` is the way the
+ * limb's bark looks there, from its axis to the point. The limb narrows evenly between two rings.
+ */
+function against_limb({ points, radii }: Rings, [x, y, z]: number[]) {
+  let depth = Infinity, out = [0, 0, 0];
+  for (let i = 0; i + 1 < points.length; i += 1) {
+    const a = points[i]!, b = points[i + 1]!, way = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], to = [x! - a[0], y! - a[1], z! - a[2]];
+    const t = Math.max(0, Math.min(1, (way[0]! * to[0]! + way[1]! * to[1]! + way[2]! * to[2]!) / (way[0]! ** 2 + way[1]! ** 2 + way[2]! ** 2 || 1)));
+    const off = [to[0]! - t * way[0]!, to[1]! - t * way[1]!, to[2]! - t * way[2]!], far = Math.hypot(...off), here = far - (radii[i]! + (radii[i + 1]! - radii[i]!) * t);
+    if (here < depth) [depth, out] = [here, off.map((value) => value / (far || 1))];
+  }
+  return { depth, out };
+}
+
+test("a limb's first leaves start on its parent's bark and point away from it", { skip, timeout: TIMEOUT }, warm(async () => {
+  // On plain tubes, where every limb's rings can be read: its axis and how thick it is. A leaf's corners are found by
+  // their UVs: the stalk is the middle of the edge V is 0 on, the tip that of the edge V is 1 on.
+  const middle = (leaf: Leaf, v: number) => { const ends = leaf.points.filter((_, i) => Math.abs(leaf.uvs![i]![1] - v) < 1e-5); return ends[0]!.map((value, k) => (value + ends[1]![k]!) / 2); };
+  const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  for (const values of [{ Seed: 11 }, { ...same(SIZES[0]!), Seed: 101 }] as Values[]) {
+    const name = JSON.stringify(values), { Mesh, Foliage, Leaves } = await run("Tree", { ...values, Joints: 0 });
+    const limbs = tubes(await readTree(Mesh!.glb.path)), cloud = parseGeometrySidecar(JSON.parse(await readFile(Foliage!.sidecar.path, "utf8"))).pointCloud!, leaves = await readLeaves(Leaves!.glb.path);
+    const aways = cloud.attributes.find((made) => made.name === "away")!.data as number[];
+    const byStalk = new Map<string, Leaf[]>();
+    for (const leaf of leaves) { const at = key(middle(leaf, 0)); byStalk.set(at, [...(byStalk.get(at) ?? []), leaf]); }
+    let feet = 0, cards = 0, turnedIn = 0, buried = 0, crowded = 0;
+    for (let i = 0; i < cloud.count; i += 1) {
+      // The attribute keeps Blender's axes, (x, y, z) for glTF's (x, z, -y).
+      const away = [aways[3 * i]!, aways[3 * i + 2]!, -aways[3 * i + 1]!], point = cloud.positions.slice(3 * i, 3 * i + 3);
+      if (Math.hypot(...away) < 0.5) continue;
+      feet += 1;
+      assert.ok(Math.abs(Math.hypot(...away) - 1) < 1e-4, `${name}, point ${i}: away is of length 1`);
+      // Of the limbs it touches from outside, its parent is the one whose bark looks the way `away` says. The point is
+      // not in the parent's wood. It is on its own limb's bark there, which is at most that limb's radius outside the
+      // parent's: 12 mm for a limb that has leaves, and what the parent narrows by from one ring to the next.
+      const near = limbs.map((limb) => ({ limb, ...against_limb(limb, point) }));
+      const parent = near.filter(({ depth }) => depth > -0.002 && depth < 0.02).sort((a, b) => dot(b.out, away) - dot(a.out, away))[0];
+      assert.ok(parent && dot(parent.out, away) > 0.9 && parent.depth < 0.016, `${name}, point ${i}: on the bark that away looks from, ${parent?.depth} m off it`);
+      // Another limb's wood it may be in: a twig that starts where a fork leaves the same limb has its foot in the fork.
+      if (near.some(({ depth }) => depth <= -0.002)) crowded += 1;
+      // A point 3 mm under that bark would be seen as buried, where the parent is thick enough to have one.
+      if (against_limb(parent.limb, point.map((value, k) => value - away[k]! * (parent.depth + 0.003))).depth < -0.002) buried += 1;
+      const own = kept(byStalk, point);
+      assert.equal(own.length, LEAVES, `${name}, point ${i}: four leaves start on it`);
+      for (const leaf of own) {
+        const [stalk, tip] = [middle(leaf, 0), middle(leaf, 1)], along = (share: number) => stalk.map((value, k) => value + (tip[k]! - value) * share);
+        cards += 1;
+        assert.ok(dot(tip.map((value, k) => value - stalk[k]!), away) > -1e-3, `${name}, point ${i}: a leaf points into its parent`);
+        // From stalk to tip a leaf's middle line stays out of the parent's wood, but for the few millimetres a limb
+        // thickens towards its base under a leaf that lies along it. Turned round in its stalk, it would run through.
+        for (let share = 0.05; share < 1.01; share += 0.05) assert.ok(against_limb(parent.limb, along(share)).depth > -0.004, `${name}, point ${i}: a leaf runs ${-against_limb(parent.limb, along(share)).depth} m deep through its parent`);
+        if ([0.01, 0.02, 0.04, 0.08].some((share) => against_limb(parent.limb, along(-share)).depth < -0.004)) turnedIn += 1;
+      }
+    }
+    console.log(`${name}: ${feet} points at a limb's foot of ${cloud.count}, ${cards} leaves on them, ${crowded} in another limb's wood; the check sees ${buried} points moved under the bark and ${turnedIn} leaves turned round`);
+    assert.ok(feet > 40 && cards === feet * LEAVES && crowded <= feet * 0.04, `${name}: ${feet} points at a limb's foot with ${cards} leaves, ${crowded} of them in another limb's wood`);
+    assert.ok(buried > feet * 0.5 && turnedIn > cards * 0.2, `${name}: the check sees ${buried} of ${feet} points moved under the bark and ${turnedIn} of ${cards} leaves turned round`);
+  }
 }));
 
 test("the same seed gives the same bytes, another seed another tree", { skip, timeout: TIMEOUT }, warm(async () => {
@@ -522,10 +645,11 @@ test("the points for leaves survive the interchange and take instances", { skip,
     assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-4 && Math.abs(Math.hypot(...d) - 1) < 1e-4 && radius[i]! > 0);
     assert.ok(Math.abs(n[0]! * d[0]! + n[1]! * d[1]! + n[2]! * d[2]! - Math.cos((50 * Math.PI) / 180)) < 1e-3, "50 degrees off the limb");
   }
-  // They sit on the bark: as far from a twig's axis as the twig is thick.
+  // They sit on the bark: as far from a twig's axis as the twig is thick. The axis is taken with its start inside the
+  // parent, since a twig's first point is at its foot, where it comes out of the parent's bark.
   const onBark = Array.from({ length: cloud.count }, (_, i) => {
     const point = cloud.positions.slice(3 * i, 3 * i + 3);
-    return limbs.some(({ axis }) => axis.some((a, j) => {
+    return limbs.some(({ core: { axis } }) => axis.some((a, j) => {
       const b = axis[j + 1];
       if (!b) return false;
       const way = b.map((v, k) => v - a[k]!), to = point.map((v, k) => v - a[k]!), t = Math.max(0, Math.min(1, (way[0]! * to[0]! + way[1]! * to[1]! + way[2]! * to[2]!) / Math.hypot(...way) ** 2));

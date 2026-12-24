@@ -1,0 +1,47 @@
+<!-- Every frame of the zoo-hud skin at three sizes, as a page draws it with border-image.
+     scripts/icon-style-review.ts borders each [data-frame] and sets the colour tokens. -->
+<style>
+  * { box-sizing: border-box; }
+  .frames { width: 900px; padding: 16px; color: var(--foreground); background: #6fae5c; font: 700 13px/1.35 "DejaVu Sans", sans-serif; }
+  .row { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+  .row.end { align-items: flex-end; }
+  [data-frame] small { display: block; font-weight: 400; }
+  [data-frame="bar"] { color: var(--sidebar-foreground); }
+  [data-frame^="button"] { display: grid; place-items: center; }
+  [data-frame="button"], [data-frame="button-pressed"] { color: var(--primary-foreground); }
+  [data-frame="button-selected"] { color: var(--accent-foreground); }
+  [data-frame^="tab"] { display: grid; place-items: center; color: var(--secondary-foreground); }
+</style>
+<div class="frames">
+  <div class="row">
+    <div data-frame="panel" style="width:72px;height:72px">72</div>
+    <div data-frame="panel" style="width:286px;height:220px">panel<small>286 × 220, the side panel's width</small></div>
+    <div data-frame="panel" style="width:460px;height:340px">panel<small>460 × 340</small></div>
+  </div>
+  <div class="row">
+    <div data-frame="bar" style="width:56px;height:56px">bar</div>
+    <div data-frame="bar" style="width:240px;height:56px">240 × 56</div>
+    <div data-frame="bar" style="width:520px;height:92px">520 × 92, the desktop dock</div>
+  </div>
+  <div class="row">
+    <div data-frame="button" style="width:36px;height:36px">2×</div>
+    <div data-frame="button" style="width:68px;height:52px">button</div>
+    <div data-frame="button" style="width:160px;height:68px">button</div>
+    <div data-frame="button-selected" style="width:36px;height:36px">2×</div>
+    <div data-frame="button-selected" style="width:68px;height:52px">sel.</div>
+    <div data-frame="button-selected" style="width:160px;height:68px">button-selected</div>
+  </div>
+  <div class="row">
+    <div data-frame="button-pressed" style="width:36px;height:36px">2×</div>
+    <div data-frame="button-pressed" style="width:68px;height:52px">pr.</div>
+    <div data-frame="button-pressed" style="width:160px;height:68px">button-pressed</div>
+  </div>
+  <div class="row end" style="gap:4px">
+    <div data-frame="tab" style="width:44px;height:36px">tab</div>
+    <div data-frame="tab" style="width:90px;height:40px">tab</div>
+    <div data-frame="tab" style="width:180px;height:56px">tab</div>
+    <div data-frame="tab-selected" style="width:44px;height:36px">sel</div>
+    <div data-frame="tab-selected" style="width:130px;height:40px">tab-selected</div>
+    <div data-frame="tab-selected" style="width:180px;height:56px">tab-selected</div>
+  </div>
+</div>

@@ -15,7 +15,7 @@ export const oracleMissing = !existsSync(PYTHON) && "the oracle is not installed
 
 /** What plant_measure.py says of one plant. */
 export type Measured = {
-  blades: number; stalks: number; stems: number; bottom: number; foot: number[]; size: number[];
+  blades: number; stalks: number; stems: number; bottom: number; foot: number[]; stemBottom: number; size: number[];
   mapped: Record<"blade" | "stalk", boolean | null>; unassigned: number; each: { z: number[]; angle: number[] }; metrics: Record<string, number>;
 };
 export type OracleJob = { name: string; source: "plant" | "flower"; seed: number; values?: Record<string, number> };
@@ -39,13 +39,13 @@ export const runOracle = (directory: string, jobs: OracleJob[]) =>
 export const measurePlants = (directory: string, jobs: MeasureJob[]) => python(directory, MEASURE, jobs) as Promise<Record<string, Measured>>;
 
 /** How far two samples' distributions are apart: the mean distance between their quantiles (Wasserstein). */
-function apart(a: number[], b: number[]) {
+export function apart(a: number[], b: number[]) {
   const [low, high] = [a, b].map((values) => [...values].sort((p, q) => p - q)) as [number[], number[]], steps = 720;
   let sum = 0;
   for (let i = 0; i < steps; i += 1) sum += Math.abs(low[Math.floor(((i + 0.5) / steps) * low.length)]! - high[Math.floor(((i + 0.5) / steps) * high.length)]!);
   return sum / steps;
 }
-const deviation = (values: number[]) => { const mean = values.reduce((a, b) => a + b, 0) / values.length; return Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length); };
+export const deviation = (values: number[]) => { const mean = values.reduce((a, b) => a + b, 0) / values.length; return Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length); };
 export const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
 /**

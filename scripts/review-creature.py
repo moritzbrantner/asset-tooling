@@ -1,10 +1,11 @@
 """Review sheet of a skinned creature or character (#1324, docs/kit-standard.md#creatures-and-characters) at mmorpg's game
 camera (12 m away, 0.42 rad down, 50 degrees):
 
-    <blender> -b --factory-startup -P scripts/review-creature.py -- --out <sheet.png> [--clip Idle] [--frame 0] [--yaw 60] <glb> [<glb> ...]
+    <blender> -b --factory-startup -P scripts/review-creature.py -- --out <sheet.png> [--clip Idle] [--frame 0] [--yaw 60] [--strips 10] <glb> [<glb> ...]
 
 One row per GLB, for example before and after. The columns: the camera's own 1080p pixels; the same view zoomed in; zoomed in
 without the normal map (mmorpg's native client draws creatures so, mmorpg#1962); and the wireframe with the triangle count.
+``--strips N`` shows every clip of each GLB instead, one row of N frames per clip, under the clip's name and the frame numbers.
 ``--yaw`` 0 looks at the side, 90 at the face. Blender reads no KTX2: give a recipe's own GLB, not a packed bundle's."""
 import argparse
 import math
@@ -17,19 +18,20 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from review_wireframe import wireframe_tile  # noqa: E402
+from review_wireframe import label, wireframe_tile  # noqa: E402
 
 DISTANCE, PITCH, FOV, LINES = 12.0, 0.42, math.radians(50), 1080
-TILE = (420, 440)
-FILL = 0.8  # of the zoomed tile
 
 parser = argparse.ArgumentParser(prog="review-creature.py")
 parser.add_argument("--out", required=True)
 parser.add_argument("--clip", default="Idle")
 parser.add_argument("--frame", type=int, default=0)
 parser.add_argument("--yaw", type=float, default=60)
+parser.add_argument("--strips", type=int, default=0)
 parser.add_argument("files", nargs="+")
 options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
+TILE = (230, 180) if options.strips else (420, 440)
+FILL = 0.55 if options.strips else 0.8  # of the zoomed tile
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -72,8 +74,13 @@ def shaded():
     return pixels()
 
 
+def play(rig, action):
+    rig.animation_data.action = action
+    rig.animation_data.action_slot = rig.animation_data.action_suitable_slots[0]
+
+
 def load(path):
-    """The skinned meshes of a GLB, posed in the clip; hidden."""
+    """The skinned meshes of a GLB, posed in the clip and hidden, its rig and its clips by name."""
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=path)
     added = [o for o in bpy.data.objects if o not in before]
@@ -83,11 +90,10 @@ def load(path):
     for track in rig.animation_data.nla_tracks:
         track.mute = True
         clips[track.name] = track.strips[0].action
-    rig.animation_data.action = clips[options.clip]
-    rig.animation_data.action_slot = rig.animation_data.action_suitable_slots[0]
+    play(rig, clips[options.clip])
     for obj in added:
         obj.hide_render = True
-    return meshes
+    return meshes, rig, clips
 
 
 def corners(meshes):
@@ -111,7 +117,8 @@ def without_normal_maps(meshes):
     return lambda: [tree.links.new(source, socket) for tree, source, socket in cut]
 
 
-creatures = [load(path) for path in options.files]
+loaded = [load(path) for path in options.files]
+creatures = [meshes for meshes, _, _ in loaded]
 scene.frame_set(options.frame)
 yaw = math.radians(options.yaw)
 away = Vector((math.cos(yaw) * math.cos(PITCH), -math.sin(yaw) * math.cos(PITCH), math.sin(PITCH)))
@@ -128,7 +135,25 @@ angle = lambda span: 2 * math.atan(span / 2 / DISTANCE)
 own = 2 * DISTANCE * math.tan(FOV / 2) * TILE[1] / LINES  # what this many of the game's lines show
 
 rows = []
-for path, meshes in zip(options.files, creatures):
+if options.strips:
+    camera.data.angle_y = angle(zoomed)
+    for meshes, rig, clips in loaded:
+        for obj in meshes:
+            obj.hide_render = False
+        for name in sorted(clips, key=str.lower):
+            play(rig, clips[name])
+            first, last = clips[name].frame_range
+            row = []
+            for i in range(options.strips):
+                frame = round(first + (last - first) * i / (options.strips - 1))
+                scene.frame_set(frame)
+                text = label(scene, f"{name} {frame}" if i == 0 else str(frame), 0.09)
+                row.append(shaded())
+                bpy.data.objects.remove(text)
+            rows.append(np.concatenate(row, axis=1))
+        for obj in meshes:
+            obj.hide_render = True
+for path, meshes in zip(options.files, creatures if not options.strips else ()):
     for obj in meshes:
         obj.hide_render = False
     camera.data.angle_y = angle(own)

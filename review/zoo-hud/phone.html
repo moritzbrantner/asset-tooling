@@ -1,0 +1,61 @@
+<!-- Zoo's top bar, a management panel and the full build toolbar at 390 px, with sizes from apps/web/src/styles.css and mobile.css
+     and the zoo-hud skin in place of Zoo's own borders. scripts/icon-style-review.ts fills [data-icon] and borders [data-frame]. -->
+<style>
+  * { box-sizing: border-box; }
+  .phone { width: 390px; height: 844px; display: flex; flex-direction: column; color: var(--sidebar-foreground); font: 12px/1.3 "DejaVu Sans", sans-serif;
+    background: repeating-linear-gradient(0deg, rgb(0 0 0 / 10%) 0 1px, transparent 1px 32px), repeating-linear-gradient(90deg, rgb(0 0 0 / 10%) 0 1px, transparent 1px 32px), #6fae5c; }
+  .topbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .stat { min-height: 36px; display: flex; align-items: center; gap: 4px; }
+  .stat img { width: 28px; height: 28px; display: block; }
+  .stat small { display: block; font-size: 8px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+  .stat strong { display: block; font-size: 11px; white-space: nowrap; }
+  .park { flex: 1; padding: 10px 14px; }
+  .panel { color: var(--card-foreground); }
+  .tabs { display: flex; gap: 2px; margin: 0 -2px; border-bottom: 2px solid #3a2a1e; }
+  .tabs > div { min-height: 44px; margin-bottom: -2px; padding: 0 2px; display: grid; place-items: center; font-weight: 800; color: var(--secondary-foreground); }
+  .alert { display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-bottom: 1px solid var(--border); }
+  .alert:last-child { border: 0; }
+  .alert img { width: 32px; height: 32px; display: block; }
+  .alert p { flex: 1; margin: 0; font-size: 11px; }
+  .action { padding: 5px 4px; color: var(--primary-foreground); font-size: 10px; font-weight: 800; white-space: nowrap; }
+  .toolbar { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 3px; }
+  .tool { height: 56px; display: grid; place-items: center; align-content: center; overflow: hidden; color: var(--primary-foreground); }
+  .tool[data-frame="button-selected"] { color: var(--accent-foreground); }
+  .tool img { width: 32px; height: 32px; display: block; margin-top: -2px; }
+  .tool small { max-width: 100%; overflow: hidden; font-size: 9px; font-weight: 800; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+<div class="phone">
+  <div class="topbar" data-frame="bar">
+    <div class="stat"><span data-icon="stat.cash"></span><div><small>Cash</small><strong>$46.8k</strong></div></div>
+    <div class="stat"><span data-icon="stat.guests"></span><div><small>Guests</small><strong>124</strong></div></div>
+    <div class="stat"><span data-icon="stat.rating"></span><div><small>Rating</small><strong>647</strong></div></div>
+    <div class="stat"><span data-icon="stat.day"></span><div><small>Day 1</small><strong>10:46</strong></div></div>
+  </div>
+  <div class="park">
+    <div class="panel" data-frame="panel">
+      <div class="tabs"><div data-frame="tab-selected">Alerts</div><div data-frame="tab">Today</div><div data-frame="tab">Habitats</div><div data-frame="tab">Staff</div></div>
+      <div class="alert"><span data-icon="alert.critical"></span><p><strong>Out of feed</strong><br>The capybaras have not eaten today.</p><div class="action" data-frame="button">Buy feed</div></div>
+      <div class="alert"><span data-icon="alert.warning"></span><p><strong>Litter on the path</strong><br>No janitor covers the entrance.</p><div class="action" data-frame="button-pressed">Hire</div></div>
+      <div class="alert"><span data-icon="alert.notice"></span><p><strong>Room for more</strong><br>The penguin pool has space for two.</p><div class="action" data-frame="button">Adopt</div></div>
+    </div>
+  </div>
+  <div class="toolbar" data-frame="bar">
+    <div class="tool" data-frame="button"><span data-icon="tool.select"></span><small>Inspect</small></div>
+    <div class="tool" data-frame="button"><span data-icon="tool.path"></span><small>Path</small></div>
+    <div class="tool" data-frame="button"><span data-icon="tool.habitat"></span><small>Habitat</small></div>
+    <div class="tool" data-frame="button"><span data-icon="tool.zone"></span><small>Zones</small></div>
+    <div class="tool" data-frame="button"><span data-icon="tool.decorate"></span><small>Decorate</small></div>
+    <div class="tool" data-frame="button-selected"><span data-icon="facility.food"></span><small>Food</small></div>
+    <div class="tool" data-frame="button"><span data-icon="facility.drink"></span><small>Drink</small></div>
+    <div class="tool" data-frame="button"><span data-icon="facility.toilet"></span><small>Toilets</small></div>
+    <div class="tool" data-frame="button"><span data-icon="facility.bench"></span><small>Bench</small></div>
+    <div class="tool" data-frame="button"><span data-icon="facility.bin"></span><small>Bin</small></div>
+    <div class="tool" data-frame="button"><span data-icon="facility.water_pump"></span><small>Pump</small></div>
+    <div class="tool" data-frame="button"><span data-icon="facility.climate_plant"></span><small>Climate</small></div>
+    <div class="tool" data-frame="button"><span data-icon="facility.sign"></span><small>Sign</small></div>
+    <div class="tool" data-frame="button"><span data-icon="tool.land"></span><small>Land</small></div>
+    <div class="tool" data-frame="button"><span data-icon="tool.bulldoze"></span><small>Demolish</small></div>
+    <div class="tool" data-frame="button"><span data-icon="tool.undo"></span><small>Undo</small></div>
+    <div class="tool" data-frame="button"><span data-icon="tool.redo"></span><small>Redo</small></div>
+  </div>
+</div>

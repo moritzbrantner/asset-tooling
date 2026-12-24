@@ -22,6 +22,13 @@ import { runBlenderRecipe } from "../src/blender-recipe-run.js";
 import { ktx2Assets, takeKitTextureMode } from "../src/kit-bundle.js";
 import { checkLodChain, KIT_LOD_POLICY, lodChain } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
+import {
+  NATURE_CHAIN_DISTANCES, NATURE_IMPOSTORS, NATURE_LOD3_RECIPES, NATURE_LOD_CHAIN, NATURE_LOD_DISTANCES, NATURE_LOD_METRIC, NATURE_LOD_RECIPES,
+  NATURE_LOD_REFERENCE_FOV_Y, NATURE_LOD_VARIANTS, NATURE_LODS, NATURE_ROCK_LEVELS, NATURE_TREE_CARDS_RECIPES, NATURE_TREE_CARDS_VARIANT,
+} from "../src/greyhaven-nature-lods.ts";
+import { convexHullProxy, natureRockSteps, type ConvexHullProxy, type NatureRock } from "../src/nature-rocks.ts";
+import { runRockSteps } from "../src/rock-steps.ts";
+import { GENERATION_CACHE_DIRECTORY_ENV } from "./generation-cache.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const ARCHIVE = "quaternius.stylized-nature-megakit-standard";
@@ -41,18 +48,14 @@ export const CONIFER_CROWN = { schemaVersion: 1, seed: 454, cards: 2900 } as con
 /** Extra catalog sources a crown recipe reads, by recipe input name. */
 const CONIFER_NEEDLES = { needles: "poly-haven.fir-tree-01-twig-diff-2k-jpg", needleAlpha: "poly-haven.fir-tree-01-twig-alpha-2k-jpg" } as const;
 /**
- * The rocks are authored by adapters/blender/nature_rock.py (#451): a fractured, bedded and weathered sculpt whose CC0
- * Poly Haven rock and moss material is baked onto a game mesh of about ROCK_TRIANGLES triangles.
+ * The rocks come from the Geometry Nodes rock steps (#1305, src/nature-rocks.ts): a Bedded Rock whose painted CC0 Poly
+ * Haven surface is baked onto a game mesh of ROCK_TRIANGLES triangles.
  */
 export const ROCK_TRIANGLES = 2000;
-const ROCK_TEXTURES = {
-  rockColour: "poly-haven.rock-boulder-dry-diff-2k-jpg", rockHeight: "poly-haven.rock-boulder-dry-disp-2k-jpg",
-  rockRoughness: "poly-haven.rock-boulder-dry-rough-2k-jpg", mossColour: "poly-haven.mossy-rock-diff-2k-jpg",
-} as const;
 /** Each rock's descriptor entry carries its convex-hull collision proxy under this field (consumed by mmorpg#577). */
 export const NATURE_COLLISION_PROXY = "collisionProxy";
-function rock(shape: "stratified" | "boulder" | "slab", seed: number, size: [number, number, number]) {
-  return { schemaVersion: 1, shape, seed, size, triangles: ROCK_TRIANGLES };
+function rock(shape: "stratified" | "boulder" | "slab", seed: number, size: [number, number, number], settings: NatureRock["settings"]): NatureRock {
+  return { shape, seed, size, triangles: ROCK_TRIANGLES, settings };
 }
 /**
  * The bushes are authored by adapters/blender/nature_bush.py (#462): leaf-card clumps over a dark core, with the
@@ -67,80 +70,21 @@ function bush(shape: "round" | "spreading" | "upright", seed: number, size: [num
 export const NATURE_MEMBERS = [
   { key: "greyhaven.nature.tree.broadleaf", family: "tree", shape: "broadleaf", source: "CommonTree_1", crown: BROADLEAF_CROWN },
   { key: "greyhaven.nature.tree.conifer", family: "tree", shape: "conifer", source: "Pine_1", crown: CONIFER_CROWN, crownInputs: CONIFER_NEEDLES },
-  { key: "greyhaven.nature.rock.1", family: "rock", shape: "stratified", rock: rock("stratified", 4511, [3.2, 3.0, 2.2]) },
-  { key: "greyhaven.nature.rock.2", family: "rock", shape: "boulder", rock: rock("boulder", 4512, [3.0, 2.5, 1.9]) },
-  { key: "greyhaven.nature.rock.3", family: "rock", shape: "slab", rock: rock("slab", 4513, [3.4, 3.4, 2.3]) },
+  { key: "greyhaven.nature.rock.1", family: "rock", shape: "stratified", rock: rock("stratified", 4513, [3.2, 3.0, 2.2], { Taper: 0.2 }) },
+  { key: "greyhaven.nature.rock.2", family: "rock", shape: "boulder", rock: rock("boulder", 4519, [3.0, 2.5, 1.9], { Taper: 0.6, "Top Slope": 0.2 }) },
+  { key: "greyhaven.nature.rock.3", family: "rock", shape: "slab", rock: rock("slab", 4518, [3.4, 3.4, 2.3], { Taper: 0.5, "Top Slope": 0.35, "Lean X": 0.6 }) },
   { key: "greyhaven.nature.bush.1", family: "bush", shape: "round", bush: bush("round", 4621, [1.4, 1.3, 1.0], 230) },
   { key: "greyhaven.nature.bush.2", family: "bush", shape: "spreading", bush: bush("spreading", 4622, [1.7, 1.4, 0.85], 260) },
   { key: "greyhaven.nature.bush.3", family: "bush", shape: "upright", bush: bush("upright", 4623, [1.1, 1.0, 1.3], 210) },
 ] as const;
-export type ConvexHullProxy = { shape: "convex-hull"; vertices: [number, number, number][]; triangles: [number, number, number][] };
 export const NATURE_TEXTURE_POLICY = {
   maxEdgeBySlot: { baseColor: 1024, normal: 1024, metallicRoughness: 512, occlusion: 512, emissive: 1024 },
   default: 1024,
 } as const;
 const POLICY = { allowedValidatorWarnings: ["MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"] };
-/**
- * Levels of detail (#449). LOD0 is the member itself (variant `default`); `lod1` and `lod2` are built from the placed
- * LOD0 by adapters/blender/nature_lod.py and keep its frame, so a consumer swaps them in place.
- */
-export const NATURE_LOD_VARIANTS = ["lod1", "lod2"] as const;
-/**
- * Where LOD0 and lod1 end per family, in metres at the reference FOV (#534). Each level's minScreenSize follows from the
- * member's own bounding sphere: fixed ratios would turn small members into hulls right by the camera.
- */
-export const NATURE_LOD_DISTANCES = { tree: [90, 300], rock: [60, 180], bush: [60, 180] } as const;
-/** Each descriptor entry carries its level-of-detail chain under this field. */
-export const NATURE_LODS = "lods";
-/** ... and its kit-lod-chain-v1 chain, every level with its tiers and silhouette, under this one (#960). */
-export const NATURE_LOD_CHAIN = "lodChain";
-export const NATURE_LOD_METRIC = "projected-bounding-sphere-height-fraction";
-/** The vertical field of view (degrees) the descriptor's convenience switch distances are computed for. */
-export const NATURE_LOD_REFERENCE_FOV_Y = 60;
-const TREE_LOD1 = { method: "thin", seed: 449, keep: 0.32 } as const;
-const TREE_LOD2 = { neighbours: 8, coreShare: 0.4 } as const;
-/** nature_lod.py arguments for lod1 and lod2, by tree shape or by family for the rocks. */
-export const NATURE_LOD_RECIPES = {
-  broadleaf: [{ ...TREE_LOD1, grow: 0.9, barkRatio: 0.3 },
-    { ...TREE_LOD2, method: "hull", inflate: 1, fit: 0.9, hullTriangles: 800, gain: 0.85, underside: 0.6, barkRatio: 0.08 }],
-  conifer: [{ ...TREE_LOD1, grow: 0.85, barkRatio: 0.4 },
-    { ...TREE_LOD2, method: "envelope", bands: 28, sectors: 12, fit: 0.5, gain: 0.62, underside: 0.5, barkRatio: 0.15 }],
-  rock: [{ method: "decimate", ratio: 0.35 }, { method: "decimate", ratio: 0.1 }],
-  // Bushes have no bark, so no barkRatio.
-  bush: [{ method: "thin", seed: 449, keep: 0.3, grow: 0.7 },
-    { method: "hull", inflate: 2.2, fit: 0.95, hullTriangles: 120, neighbours: 8, coreShare: 0.3, gain: 1.1, underside: 0.75 }],
-} as const;
-/**
- * The kit-lod-chain-v1 chain (#960, src/kit-lod-policy.ts): the descriptor's `lods` keep LOD0, lod1 and lod2 for
- * existing consumers; each entry's `lodChain` adds `lod3` for every member and an `impostor` for the trees and bushes.
- */
-export const NATURE_CHAIN_VARIANTS = ["lod3", "impostor"] as const;
-/** nature_lod.py arguments for lod3: coarser versions of each family's lod2. */
-export const NATURE_LOD3_RECIPES = {
-  broadleaf: { ...NATURE_LOD_RECIPES.broadleaf[1], hullTriangles: 260, barkRatio: 0.04 },
-  conifer: { ...NATURE_LOD_RECIPES.conifer[1], bands: 16, sectors: 8, barkRatio: 0.06 },
-  rock: { method: "decimate", ratio: 0.04 },
-  bush: { ...NATURE_LOD_RECIPES.bush[1], hullTriangles: 48 },
-} as const;
-/**
- * The trees' leaf-card level between lod1 and the far shells (#999): nature_lod.py's `cards`, about 1,000 triangles of
- * fewer, larger cards (a subset of lod1's, by the same seed) over a reduced core. It is the chain's `lod2` for the
- * trees; the card-free shell stays variant `lod2` in the descriptor's `lods` for consumers that read those.
- */
-export const NATURE_TREE_CARDS_VARIANT = "cards";
-export const NATURE_TREE_CARDS_RECIPES = {
-  broadleaf: { ...TREE_LOD1, method: "cards", keep: 0.25, grow: 0.9, coreTriangles: 200, barkRatio: 0.08 },
-  conifer: { ...TREE_LOD1, method: "cards", keep: 0.11, grow: 0.8, coreTriangles: 250, barkRatio: 0.15 },
-} as const;
-/** adapters/blender/lod_impostor.py arguments: four crossed planes, a 2 x 2 atlas of `cell` px views. */
-export const NATURE_IMPOSTORS = {
-  tree: { planes: 4, cell: 256, samples: 16, dilate: 8, crown: 0.6, material: "Impostor" },
-  bush: { planes: 4, cell: 128, samples: 16, dilate: 8, crown: 0.4, material: "Impostor" },
-} as const;
-/** Where each chain level ends, in metres at the reference FOV on the high tier; the last level has none. */
-export const NATURE_CHAIN_DISTANCES = { tree: [90, 300, 450, 650], rock: [60, 180, 360], bush: [60, 180, 240, 320] } as const;
+type Family = (typeof NATURE_MEMBERS)[number]["family"];
 /** Rock levels halve LOD0's baked maps per level (512 px, 256 px, then 128 px); tree and bush levels share LOD0's images. */
-function lodTexturePolicy(family: "tree" | "rock" | "bush", level: number) {
+function lodTexturePolicy(family: Family, level: number) {
   if (family !== "rock") return NATURE_TEXTURE_POLICY;
   const scale = 2 ** (level + 1);
   return {
@@ -210,18 +154,32 @@ export async function buildGreyhavenNature(outDir: string, log: (message: string
     const asset = single(await executeGltfProductionImportOperation(root, { inputs: { source: glb }, parameters: { policy: POLICY } }));
     return { asset, observations: observations as Record<string, unknown>, ...(Object.keys(extra).length ? { inputs: extra } : {}) };
   };
+  /** A rock's steps: LOD0 and its levels, still in the steps' frame, its collision hull's points, and each step's cache key. */
+  const buildRock = async (key: string, rock: NatureRock) => {
+    const [first, second, third] = NATURE_CHAIN_DISTANCES.rock;
+    const made = await runRockSteps(key, natureRockSteps(rock, NATURE_ROCK_LEVELS, [first, second, third]), {
+      // GitHub keeps only the shared cache between builds, not the build folder (#1261).
+      directory: path.join(root, `rock-${rock.shape}`), cacheDirectory: process.env[GENERATION_CACHE_DIRECTORY_ENV] || path.join(root, "steps-cache"), log,
+    });
+    const load = async (file: string) => {
+      const source = (await storeAssetObject(root, { bytes: await readFile(file), kind: "scene", mediaType: "model/gltf-binary" })).asset;
+      return single(await executeGltfProductionImportOperation(root, { inputs: { source }, parameters: { policy: POLICY } }));
+    };
+    const [asset, ...levels] = await Promise.all([made.bake.outputs.Mesh!, ...["Level 1", "Level 2", "Level 3"].map((name) => made.levels.outputs[name]!)].map((output) => load(output.glb.path)));
+    const hull = (await io.read(made.collision.outputs.Mesh!.glb.path)).getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives())
+      .flatMap((primitive) => { const position = primitive.getAttribute("POSITION")!; return Array.from({ length: position.getCount() }, (_, index) => position.getElement(index, [])); });
+    return { asset: asset!, levels, hull, steps: Object.fromEntries(Object.entries(made).map(([step, { group, cacheKey }]) => [step, { group, cacheKey }])) };
+  };
   const built = [];
   for (const entry of NATURE_MEMBERS) {
     log(`build, place and resize ${entry.key}`);
     let shaped: AssetRef;
     let provenance: Record<string, unknown>;
-    let collisionProxy: ConvexHullProxy | undefined;
+    let rockMade: Awaited<ReturnType<typeof buildRock>> | undefined;
     if ("rock" in entry) {
-      const authored = await runRecipe(entry.key, "nature_rock.py", `rock-${entry.shape}`, `${entry.shape}.glb`, entry.rock, ROCK_TEXTURES);
-      shaped = authored.asset;
-      const { collisionProxy: hull, ...observations } = authored.observations as { collisionProxy: ConvexHullProxy };
-      collisionProxy = hull;
-      provenance = { recipe: "adapters/blender/nature_rock.py", license: "CC0-1.0", authored: { ...authored, observations } };
+      rockMade = await buildRock(entry.key, entry.rock);
+      shaped = rockMade.asset;
+      provenance = { recipe: "src/nature-rocks.ts", license: "CC0-1.0", authored: { asset: shaped, rock: entry.rock, steps: rockMade.steps } };
     } else if ("bush" in entry) {
       const authored = await runRecipe(entry.key, "nature_bush.py", `bush-${entry.shape}`, `${entry.shape}.glb`, entry.bush, BUSH_LEAVES);
       shaped = authored.asset;
@@ -247,23 +205,29 @@ export async function buildGreyhavenNature(outDir: string, log: (message: string
       inputs: { source: placed }, parameters: { ...NATURE_TEXTURE_POLICY, policy: POLICY },
     }));
     const bounds = await boundsOf(asset);
-    if (collisionProxy) {
-      // The recipe grounds and centres the rock already; follow any residual placement shift exactly.
+    let collisionProxy: ConvexHullProxy | undefined;
+    // A rock's levels and hull follow LOD0's placement; the other levels are made from the placed LOD0 (#449).
+    let shift: [number, number, number] = [0, 0, 0];
+    if (rockMade) {
       const before = await boundsOf(shaped);
-      const shift = [0, 1, 2].map((axis) => bounds.min[axis]! - before.min[axis]!);
-      collisionProxy.vertices = collisionProxy.vertices.map((v) => v.map((value, axis) => Number((value + shift[axis]!).toFixed(4))) as [number, number, number]);
+      shift = [0, 1, 2].map((axis) => bounds.min[axis]! - before.min[axis]!) as typeof shift;
+      collisionProxy = convexHullProxy(rockMade.hull.map((point) => point.map((value, axis) => value + shift[axis]!)), bounds);
     }
-    // #449: lod1 and lod2 from the placed, resized LOD0, in its frame.
-    const recipes = NATURE_LOD_RECIPES[entry.family === "tree" ? entry.shape as "broadleaf" | "conifer" : entry.family];
-    const lods = [];
-    for (const [index, variant] of NATURE_LOD_VARIANTS.entries()) {
-      const level = await runRecipe(entry.key, "nature_lod.py", `${entry.shape}-${variant}`, `${variant}.glb`, { schemaVersion: 1, ...recipes[index] }, {}, asset);
+    const recipes = entry.family === "rock" ? undefined
+      : { near: NATURE_LOD_RECIPES[entry.family === "tree" ? entry.shape : "bush"], lod3: NATURE_LOD3_RECIPES[entry.family === "tree" ? entry.shape : "bush"] };
+    /** The member's lod1, lod2 or lod3 (index 0 to 2), its textures resized for its distance. */
+    const buildLevel = async (variant: string, index: number) => {
+      const level = rockMade
+        ? { asset: single(await executeGltfPlaceOperation(root, { inputs: { source: rockMade.levels[index]! }, parameters: { parentName: entry.key, translation: shift, policy: POLICY } })) }
+        : await runRecipe(entry.key, "nature_lod.py", `${entry.shape}-${variant}`, `${variant}.glb`, { schemaVersion: 1, ...[...recipes!.near, recipes!.lod3][index] }, {}, asset);
       const resized = single(await executeGltfTextureResizeOperation(root, {
         inputs: { source: level.asset }, parameters: { ...lodTexturePolicy(entry.family, index), policy: POLICY },
       }));
-      lods.push({ variant, asset: resized, triangles: await trianglesOf(resized), provenance: { recipe: "adapters/blender/nature_lod.py", lod: level } });
-    }
-    // #960: lod3 from the same recipe, and an impostor for the vegetation, both from the placed, resized LOD0.
+      return { variant, asset: resized, triangles: await trianglesOf(resized), provenance: { recipe: rockMade ? "src/nature-rocks.ts" : "adapters/blender/nature_lod.py", lod: level } };
+    };
+    const lods: Awaited<ReturnType<typeof buildLevel>>[] = [];
+    for (const [index, variant] of NATURE_LOD_VARIANTS.entries()) lods.push(await buildLevel(variant, index));
+    // #960: lod3 as the levels before it, and an impostor for the vegetation from the placed, resized LOD0.
     const extra = [];
     // #999: the trees' leaf-card level takes the chain's lod2 place from the card-free shell.
     const chainLods = lods.map((lod, index) => ({ level: (["lod1", "lod2"] as const)[index]!, ...lod }));
@@ -278,12 +242,7 @@ export async function buildGreyhavenNature(outDir: string, log: (message: string
       extra.push(level);
       chainLods[1] = level;
     }
-    const lod3 = await runRecipe(entry.key, "nature_lod.py", `${entry.shape}-lod3`, "lod3.glb",
-      { schemaVersion: 1, ...NATURE_LOD3_RECIPES[entry.family === "tree" ? entry.shape as "broadleaf" | "conifer" : entry.family] }, {}, asset);
-    const lod3Resized = single(await executeGltfTextureResizeOperation(root, {
-      inputs: { source: lod3.asset }, parameters: { ...lodTexturePolicy(entry.family, 2), policy: POLICY },
-    }));
-    extra.push({ level: "lod3" as const, variant: "lod3", asset: lod3Resized, triangles: await trianglesOf(lod3Resized), provenance: { recipe: "adapters/blender/nature_lod.py", lod: lod3 } });
+    extra.push({ level: "lod3" as const, ...await buildLevel("lod3", 2) });
     if (entry.family !== "rock") {
       const impostor = await runRecipe(entry.key, "lod_impostor.py", `${entry.shape}-impostor`, "impostor.glb",
         { schemaVersion: 1, ...NATURE_IMPOSTORS[entry.family] }, {}, asset);

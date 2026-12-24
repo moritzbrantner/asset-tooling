@@ -1,7 +1,7 @@
 """MTree (Modular Tree, https://github.com/GoodPie/modular_tree), the tree kits' golden standard (#1138).
 
-The owner chose MTree on 2026-12-13 as the baseline the Greyhaven tree kits are grown with; asset-tooling's own
-TreeGen catches up to it later. This module is the kits' adapter to it, so every recipe drives it the same way:
+The owner chose MTree on 2026-12-13 as the baseline the Greyhaven tree kits are grown with
+(docs/trees.md). This module is the conifers' adapter to it, so every recipe drives it the same way:
 
 * ``load(archive)`` reads the pinned MTree release archive (``src/mtree.ts``'s ``MTREE_SOURCE``, the official Linux
   add-on zip). Its MIT C++ core, ``m_tree`` (PyPI ``modular-tree``), is the wheel inside it for this Blender's Python;

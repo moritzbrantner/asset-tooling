@@ -1,0 +1,10 @@
+{
+  "script": "scripts/build-shade-workshop.ts",
+  "blender": true,
+  "ktx": true,
+  "budget": {
+    "materials": 1,
+    "textureMemoryMB": 14,
+    "downloadMB": 5
+  }
+}

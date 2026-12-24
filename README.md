@@ -21,6 +21,7 @@ Rolling releases publish themselves from CI (#397). Merging a change starts the 
 - **Which releases.** Each release has its own [`releases/<release>.json`](releases/), which [`scripts/publish-release.ts`](scripts/publish-release.ts) reads into `ROLLING_RELEASES`: its build script, what its job needs (Blender, LFS, a pinned 3d-lab processor, KTX-Software and a longer timeout for the two Ranger figures, #399). A release's sources are its own `releases/<release>.json`, its build script and that script's local imports, the repository files they name (for example `adapters/blender/outpost.py` or `catalog/storage.json`), the repository paths in its `args` (for example an [icon set](docs/icon-kits.md)'s directory), the Blender runtime and LFS payloads when the build needs them, and `scripts/pack-asset-bundle.ts`. For dependency changes the planner compares both package/lock snapshots, follows changed transitive package families and matches their imports against release sources, including shared acceptance dependencies; unknown impact conservatively rebuilds all affected releases. The workflow installs the managed Blender release in `adapters/blender/release.json`, verifies the archive SHA-256 and caches it by manifest hash, keeps each Blender release's generation cache between runs so unchanged Blender steps are reused ([docs/cache.md](docs/cache.md#shared-cache-directory)), and hydrates `assets/canonical/` for the builds that read catalog payloads.
 - **What it uploads.** Every top-level file of the build output: the tar, its `.sha256`, `export.ref.json`, `lineage.json`, descriptors and the flipbook PNGs. `export.ref.json` goes last, so a consumer keyed on it never sees a new ref beside the old tar. Beside an unchanged tar it uploads only the files whose bytes changed, and keeps the live `lineage.json` when the new one differs only in values: that would only record that another source revision built the same bytes (#874). A `lineage.json` with other fields or entries is uploaded (#1312).
 - **Gallery refresh.** The workflow dispatches `pages.yml` once after the publication matrix finishes, including partial failures. Push-triggered Pages validation runs independently.
+- **AMD runners.** A Blender build has other bytes on Intel than on AMD, so a Blender release is built for publishing on AMD runners only; a job on another processor hands the release to a new run ([what a publish compares](docs/blender-script.md#the-same-bytes-on-every-runner), #1282).
 - **Checks first.** It verifies the tar against its `export.ref.json`. When the live release already holds the same tar, it uploads only the files whose bytes differ from the live ones (by GitHub's asset digest), such as re-encoded download textures or clips; with none, it uploads nothing. A consumer that pins the release (below) must already pin the new build, on its default branch or on its open `agent/repin-<release>` branch. Otherwise the job fails and publishes nothing, so a known consumer is never handed content it cannot load.
 - **The game's loaders.** Before any upload, [`scripts/check-game-loaders.ts`](scripts/check-game-loaders.ts) loads every entry whose files differ from the live release (#691): through three's `GLTFLoader` with the meshopt decoder and a `KTX2Loader` in real Chromium, as moenarch-games/mmorpg's web client configures them, and through mmorpg's native path ([`consumers/mmorpg-native`](consumers/mmorpg-native), the game's meshopt/quantization decoder, `basisu` transcoder and `gltf` crate at its versions). An entry the game could not decode fails the job and nothing is published. A pull request that changes a release's own sources (not only the shared lockfile or packer) runs the same build and check as `release-consumer` in Validate. Run it locally with `bun scripts/check-game-loaders.ts <out> [--live <release>]` (needs Cargo and `bunx playwright install chromium`).
 - **Production Studio review.** After the publish, the workflow's `review` job submits every new or changed entry of the published release to the owner's hosted Production Studio as a new task or a revision of the asset's task, with the release's processing-profile facets; unchanged bytes are a no-op, unsupported releases are listed in the job summary, and nothing is approved automatically ([docs/production-studio-submission.md](docs/production-studio-submission.md), #906). A manual dispatch takes `-f review_entries='*'` to submit every entry of the release.
@@ -73,8 +74,9 @@ It reads any other release file it needs (`lineage.json`, descriptors) from the 
 
 `bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: a new kit starts without a consumer, and deleting a release stays an owner action. moenarch-games/arpg is paused, so its entries stay in the register but do not count as active (`PAUSED_CONSUMERS` in the script).
 
-As of 2026-12-23, 14 of 70 rolling releases have no active consumer:
+As of 2026-12-24, 18 of 79 rolling releases have no active consumer:
 
+- `ability-icons`
 - `combat-effects` (paused: moenarch-games/arpg)
 - `farm-structures`
 - `feedback-kits`
@@ -86,9 +88,12 @@ As of 2026-12-23, 14 of 70 rolling releases have no active consumer:
 - `reward-effects`
 - `settlement-bridges`
 - `settlement-facades`
+- `siege-castle`
 - `spike-traps`
 - `village-garden`
+- `villagers`
 - `young-residents`
+- `zoo-hud`
 
 Before removing anything, check the uses the register leaves out. These are not games, so a publish does not wait for them:
 
@@ -114,7 +119,7 @@ The generation architecture supports the same provenance model across:
 
 - deterministic/seeded procedural generators;
 - consumer-owned Blender scripts declare the exact version of the configured Blender (`external.blender.script`, see `docs/blender-script.md`);
-- groups from the reviewed Geometry Nodes library run as pinned, replayable producer steps: list the groups' interfaces with each geometry socket's kind (mesh, curve, points, instances, any), run one group on input values and geometry of the right kind, and receive each output as a GLB (meshes, instances) and a JSON sidecar (point clouds, curves with their evaluated polylines) with a receipt (`asset-tooling/operations/geometry-nodes`, `bun scripts/geometry-nodes.ts`, see `docs/geometry-nodes.md`);
+- groups from the reviewed Geometry Nodes library run as pinned, replayable producer steps: list the groups' interfaces with each geometry socket's kind (mesh, curve, points, instances, any, or a material), run one group on input values and geometry of the right kind, and receive each output as a GLB (meshes, instances) and a JSON sidecar (point clouds, curves with their evaluated polylines) with a receipt (`asset-tooling/operations/geometry-nodes`, `bun scripts/geometry-nodes.ts`, see `docs/geometry-nodes.md`);
 - one reusable finishing recipe that inspects an editable source (a catalog glTF or an authored `.blend`), applies only declared Blender repairs, records them with the source lineage and promotes the finished GLB only when every step passes (`asset-tooling/recipes/finishing`, see `docs/finishing-recipe.md`);
 - local model-backed generators such as Stable Diffusion (images) and Kokoro (speech);
 - utility backends used to prove contracts.
@@ -223,7 +228,7 @@ Seeded [procedural materials](docs/procedural-materials.md) (woven cloth, leathe
 
 See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image packing, trim/pivot metadata and the actual PNG puzzle-art fixture.
 
-[Editable vector artwork](docs/vector-artwork.md) authors tiles, rings, stars/bursts and tokens as SVG and derives transparent rasters at explicit sizes through the pinned resvg rasterizer. Run `bun examples/vector-artwork/build.ts`. [Icon kits](docs/icon-kits.md) build a directory of SVG icons into per-icon PNGs, atlases and one rolling release per set.
+[Editable vector artwork](docs/vector-artwork.md) authors tiles, rings, stars/bursts and tokens as SVG and derives transparent rasters at explicit sizes through the pinned resvg rasterizer. Run `bun examples/vector-artwork/build.ts`. [Icon kits](docs/icon-kits.md) build a directory of SVG icons into per-icon PNGs, atlases and one rolling release per set. [Frame kits](docs/frame-kits.md) add 9-slice HUD frames and colour tokens to one.
 
 [Static GLB material finishing](docs/gltf-materials.md) applies generated PNG colors to existing named slots without regenerating geometry.
 
@@ -233,7 +238,7 @@ See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image pa
 
 [Terrain patches](docs/terrain-patches.md) sample heights, slope/exclusion/paint masks, meshes and cosmetic detail from one world-space recipe, so adjacent patches share their edges and rebuild in any order. Run `bun examples/terrain-patches/build.ts` for a 2×2 grid. [Material transitions](docs/terrain-patches.md#material-transitions) weight grass, dirt and rock from Material Studio presets by slope and by authored road and settlement masks (`bun examples/terrain-patches/build-materials.ts`); the [terrain workbench](docs/terrain-workbench.md) edits both and previews them from the game camera.
 
-[TreeGen](docs/treegen.md) (#1104) grows whole trees in Blender Geometry Nodes. It provides an oak, beech, birch, Scots pine and spruce, each with real leaf or needle geometry and procedural bark. Change a tree's Seed to grow a new individual. Its groups are composable steps with a documented interface manifest, ready for Procgen Studio's Geometry project.
+[Trees](docs/trees.md) have one path per use: the tree kits grow with [MTree](docs/mtree.md), and Studio graphs use the [Tree](docs/geometry-nodes.md#tree) node.
 
 [Partial regeneration](docs/partial-regeneration.md) (`./recipes/components`) builds an asset as components through the existing operation identities and object store, so an edit reruns only what depends on it: a palette edit keeps a material's relief, and a new crown or palette keeps a Greyhaven tree's accepted trunk and branches. Run `bun examples/partial-regeneration/build.ts` for the reuse evidence.
 

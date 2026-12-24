@@ -6,13 +6,16 @@ pinned waist for every frame. The person first moves from the rest pose, where t
 cloth is never started inside a leg. ``nodes`` turns the simulated sheet into the joint chain nodes of
 ``skirt_motion.bake``: a game still gets plain joints.
 """
+import json
 import math
+import os
 
 import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
+import garment_patterns
 import library_motion as lm
 import skirt_motion
 
@@ -114,6 +117,12 @@ def stage(path, rig, poses, loop, seat=None, lead=()):
 def nodes(path, rig, poses):
     """The simulated sheet as ``skirt_motion`` nodes, one row per pose of the clip."""
     data = np.load(path)
+    if "nodes" in data.files:
+        path_of_hips = np.array([p.hips for p in poses])
+        if data["hips"].shape != path_of_hips.shape or np.abs(data["hips"] - path_of_hips).max() > .005:
+            raise RuntimeError(f"{path} was simulated for another movement: simulate it again")
+        # A few millimetres, as another grip or a corrected foot make, change nothing in how it hangs: it goes along with the hips.
+        return data["nodes"].astype(float) + (path_of_hips - data["hips"])[:, None, None]
     cloth, sheet = data["positions"], data["rest"]
     _, columns, rows, rest = skirt_motion.spec(rig)
     out = np.zeros((len(cloth), columns, rows + 1, 3))
@@ -135,6 +144,42 @@ def nodes(path, rig, poses):
         down = out[:, :, r + 1] - out[:, :, r]
         out[:, :, r + 1] = out[:, :, r] + down / (np.linalg.norm(down, axis=-1, keepdims=True) + 1e-9) * lengths[None, :, r, None]
     return out
+
+
+def cut_of(design):
+    """What of a design decides how its clothes fall: the body and the garments' cut, not their looks."""
+    with open(design) as file:
+        full = json.load(file)
+    pieces = [{key: value for key, value in g.items() if key not in ("look", "colour", "fabric", "top")} for g in garment_patterns.outfit(full["garments"])
+              if g["cut"] != "belt"]
+    return json.dumps({"macro": full["macro"], "targets": full.get("targets"), "garments": pieces}, sort_keys=True)
+
+
+def pack(path, design, rig, studio, names, drape, cloth):
+    """Keeps what a build needs of the simulations in one small file: each fallen garment, and each clip's skirt nodes
+    with the hips' path they belong to. A build from it needs no graphics card."""
+    kept = {"design": np.array(cut_of(design))}
+    for file in sorted(os.listdir(drape)) if os.path.isdir(drape) else []:
+        if file.endswith(".cloth.npz"):
+            kept["garment/" + file[:-10]] = np.load(os.path.join(drape, file))["positions"].astype(np.float32)
+    for name in names if skirt_motion.spec(rig) else []:
+        poses = studio.build(studio.clips[name])[0]
+        kept[f"clip/{name}/nodes"] = nodes(os.path.join(cloth, name + ".cloth.npz"), rig, poses).astype(np.float32)
+        kept[f"clip/{name}/hips"] = np.array([p.hips for p in poses], np.float32)
+    np.savez_compressed(path, **kept)
+
+
+def unpack(path, design, drape, cloth):
+    """Lays a kept file out as the two directories a build reads."""
+    kept = np.load(path)
+    if str(kept["design"]) != cut_of(design):
+        raise RuntimeError(f"{path} was simulated for another design: simulate it again")
+    for key in (k for k in kept.files if "/" in k):
+        kind, name, *part = key.split("/")
+        if kind == "garment":
+            np.savez(os.path.join(drape, name + ".cloth.npz"), positions=kept[key])
+        elif part == ["nodes"]:
+            np.savez(os.path.join(cloth, name + ".cloth.npz"), nodes=kept[key], hips=kept[f"clip/{name}/hips"])
 
 
 def close_seam(frames, tail=12):

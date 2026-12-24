@@ -1,0 +1,89 @@
+{
+  "hands": {
+    "farmhand.l": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": -0.4,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "farmhand.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": -0.7,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "man.l": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 3.2,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "man.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 3.1,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "weaver.l": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 0.5,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "weaver.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 0.5,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    }
+  },
+  "like": "wiping a table (a flat hand)",
+  "people": [
+    "weaver",
+    "man",
+    "farmhand"
+  ],
+  "prop": "crate"
+}

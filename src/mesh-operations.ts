@@ -12,12 +12,13 @@ import { checkLodChain, LOD_LEVEL_SHARES, LOD_SILHOUETTE, LOD_TIERS, lodChain, s
 
 export const MESH_OPERATIONS_FAMILY = "mesh_operations";
 export const MESH_OPERATIONS_SCRIPT_PATH = "adapters/blender/mesh_operations.py";
-/** The Blender modules an operation loads beside its own, by the input name it reads them under. The last four are parts
+/** The Blender modules an operation loads beside its own, by the input name it reads them under. Those in shared/ are parts
  * that several operations share. */
 const MODULES = {
   highToLow: "adapters/blender/high_to_low.py", lodBake: "adapters/blender/lod_bake.py", outcrop: "adapters/blender/cliff_outcrop.py",
   natureLod: "adapters/blender/nature_lod.py", silhouette: "adapters/blender/lod_silhouette.py", stoneGrade: "adapters/blender/stone_grade.py",
   looseParts: "adapters/blender/mesh_operations/shared/loose_parts.py", mapBake: "adapters/blender/mesh_operations/shared/map_bake.py",
+  shaderMaterials: "adapters/blender/mesh_operations/shared/shader_materials.py",
   packedImages: "adapters/blender/mesh_operations/shared/packed_images.py", atlasMeshes: "adapters/blender/mesh_operations/shared/atlas_meshes.py",
 } as const;
 type Module = keyof typeof MODULES;
@@ -80,7 +81,7 @@ export const MESH_OPERATIONS: readonly MeshOperationDefinition[] = [
       ...bakeSettings(4, 4, true),
     ],
     outputs: [mesh("Mesh", "The reduced mesh with its baked maps.")],
-    modules: ["lodBake", "mapBake", "packedImages"],
+    modules: ["lodBake", "mapBake", "packedImages", "shaderMaterials"],
   },
   {
     name: "Bake Rock Surface",

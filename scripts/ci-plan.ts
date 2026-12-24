@@ -35,13 +35,14 @@ export const WORLD_SOURCES = ["mtree", "all", "infinigen"] as const;
 export type WorldSources = (typeof WORLD_SOURCES)[number];
 /**
  * `ktx`: the suite's builds encode KTX2 textures, so its job installs KTX-Software. `worldSources`: its job fetches
- * these outside tools.
+ * these outside tools. `split`: one job per test file and not one for the suite, for a suite whose files are slow
+ * and independent, so the slowest file sets the time and not their sum (#1315).
  */
-export type BlenderSuite = { suite: string; lfs: string; timeout?: number; ktx?: boolean; worldSources?: WorldSources };
+export type BlenderSuite = { suite: string; lfs: string; timeout?: number; ktx?: boolean; worldSources?: WorldSources; split?: boolean };
 
 /** Each suite's own data file: `test/blender/<suite>/suite.json`, so adding a suite edits no shared file (#574). */
 const SUITE_FILE = "suite.json";
-const SUITE_KEYS = new Set(["note", "lfs", "timeout", "ktx", "worldSources"]);
+const SUITE_KEYS = new Set(["note", "lfs", "timeout", "ktx", "worldSources", "split"]);
 
 /**
  * The Blender test suites, one CI job each: every directory under test/blender, with the canonical payloads its
@@ -54,16 +55,18 @@ export function blenderSuites(root = ROOT): BlenderSuite[] {
     .sort()
     .map((suite) => {
       const file = `${BLENDER_DIR}/${suite}/${SUITE_FILE}`;
-      const data = JSON.parse(readFileSync(path.join(root, file), "utf8")) as { lfs?: unknown; timeout?: number; ktx?: boolean; worldSources?: WorldSources };
+      const data = JSON.parse(readFileSync(path.join(root, file), "utf8")) as { lfs?: unknown; timeout?: number; ktx?: boolean; worldSources?: WorldSources; split?: unknown };
       const unknown = Object.keys(data).filter((key) => !SUITE_KEYS.has(key));
       if (unknown.length) throw new Error(`${file}: unknown keys ${unknown.join(", ")}`);
       if (!Array.isArray(data.lfs) || !data.lfs.every((glob) => typeof glob === "string" && glob)) throw new Error(`${file}: lfs must list path globs`);
       if (data.worldSources !== undefined && !WORLD_SOURCES.includes(data.worldSources)) throw new Error(`${file}: worldSources must be one of ${WORLD_SOURCES.join(", ")}`);
+      if (data.split !== undefined && typeof data.split !== "boolean") throw new Error(`${file}: split must be true or false`);
       return {
         suite, lfs: data.lfs.join(","),
         ...(data.timeout === undefined ? {} : { timeout: data.timeout }),
         ...(data.ktx === undefined ? {} : { ktx: data.ktx }),
         ...(data.worldSources === undefined ? {} : { worldSources: data.worldSources }),
+        ...(data.split ? { split: true } : {}),
       };
     });
 }
@@ -79,13 +82,23 @@ const DOCUMENTATION = /^docs\/|(^|\/)[^/]+\.md$/;
 
 /** `worldSources` is empty for a suite that needs none, so the workflow's step condition reads it as false. */
 export type BlenderJob = {
+  /** The job's name: the suite, or for a split suite the suite and the test file, as in `oracles/tree`. */
+  name: string;
   suite: string; lfs: string; timeout: number; ktx: boolean; worldSources: WorldSources | ""; tests: string;
   /** A digest of the content the job reads (withInputs); the same digest means the same files, tests and setup. */
   inputs?: string;
 };
 
-const job = ({ suite, lfs, timeout, ktx, worldSources }: BlenderSuite, tests: string): BlenderJob =>
-  ({ suite, lfs, timeout: timeout ?? 15, ktx: !!ktx, worldSources: worldSources ?? "", tests });
+const job = ({ suite, lfs, timeout, ktx, worldSources }: BlenderSuite, tests: string, name = suite): BlenderJob =>
+  ({ name, suite, lfs, timeout: timeout ?? 15, ktx: !!ktx, worldSources: worldSources ?? "", tests });
+
+/** A suite's job for the `selected` tests of its `tests`, or with `split` one job per selected test file. */
+function jobsOf(suite: BlenderSuite, tests: string[], selected: string[]): BlenderJob[] {
+  if (selected.length === 0) return [];
+  const directory = `${BLENDER_DIR}/${suite.suite}/`;
+  if (suite.split) return selected.map((test) => job(suite, test, suite.suite + "/" + test.slice(directory.length).replace(/\.test\.ts$/, "")));
+  return [job(suite, selected.length === tests.length ? directory : selected.join(" "))];
+}
 
 export type CiPlan = {
   os: string[];
@@ -364,7 +377,12 @@ const unknown = (changed: string[] | "all"): changed is "all" => changed === "al
  * manifest to the payload paths of its changed entries.
  */
 export function blenderPlan(changed: string[] | "all", root = ROOT, sources?: BlenderSources, catalog?: Map<string, string[]>): BlenderJob[] {
-  if (unknown(changed)) return blenderSuites(root).map((suite) => job(suite, `${BLENDER_DIR}/${suite.suite}/`));
+  if (unknown(changed)) {
+    return blenderSuites(root).flatMap((suite) => {
+      const tests = files(`${BLENDER_DIR}/${suite.suite}`, ".test.ts", root);
+      return jobsOf(suite, tests, tests);
+    });
+  }
   // A catalog manifest whose change is known entry by entry counts as those entries' payload paths (catalogChange).
   const code = [...new Set(withReleaseScripts(changed, root).filter((file) => !DOCUMENTATION.test(file)).flatMap((file) => catalog?.get(file) ?? [file]))];
   const { suites, closures, reached } = sources ?? blenderSources(root);
@@ -373,9 +391,7 @@ export function blenderPlan(changed: string[] | "all", root = ROOT, sources?: Bl
   return suites.flatMap(({ suite, tests }) => {
     const whole = allBlender || lfsMatches(suite.lfs, code) || code.includes(`${BLENDER_DIR}/${suite.suite}/${SUITE_FILE}`);
     const selected = whole ? tests : tests.filter((test) => matches(closures.get(test)!, code));
-    if (selected.length === 0) return [];
-    const all = selected.length === tests.length;
-    return [job(suite, all ? `${BLENDER_DIR}/${suite.suite}/` : selected.join(" "))];
+    return jobsOf(suite, tests, selected);
   });
 }
 

@@ -28,7 +28,7 @@ import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, runKi
 import type { AssetRef } from "../src/operations.js";
 import { RecipeManifestError, buildParameters, formIndividuals, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
 import { MTREE_SOURCE, readMtreeArchive } from "../src/mtree.js";
-import { NATURE_LOD_DISTANCES, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
+import { NATURE_LOD_DISTANCES, NATURE_LOD_REFERENCE_FOV_Y } from "../src/greyhaven-nature-lods.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const PINE_TREES = [

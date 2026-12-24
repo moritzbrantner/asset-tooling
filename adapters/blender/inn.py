@@ -1,7 +1,8 @@
 """Greyhaven Outpost inn, an original scripted building for the existing pinned Blender script backend.
 
-One run builds one part of the inn (#272, docs/greyhaven-inn.md). The style rules are
-docs/style-humanlike.md: factor-only PBR materials, no textures or UVs, bevelled timber.
+One run builds one part of the inn (#272, docs/greyhaven-inn.md). This file owns the layout every part shares, the
+colliders, and the ceiling, roof and door, which are still factor-only materials without textures. The shell and the
+furniture are simple meshes with baked maps (#970), built and baked by ``inn_rooms.py`` from the same layout.
 
 Frame, shared by every part: metres, glTF right-handed +Y up, origin at the footprint's base
 centre, front (the door wall) facing +Z. The footprint is 14 x 10 m and the ridge is at most
@@ -15,9 +16,12 @@ Parts:
 - ``door``: the door leaf with its hinge axis on the origin (+Y), closed along +X, and an empty
   node ``hinge`` at the origin;
 - ``furniture``: the bar counter, back shelf, tables, chairs, stools, barrels and hearth, one named
-  node per item;
+  node per item; items of one model share its mesh;
 - ``collision``: one axis-aligned box per collider, named ``collider.<tag>.<name>`` with the tags
   ``wall``, ``floor``, ``door`` (in the door's own frame) and ``furniture``.
+
+The shell and furniture runs declare ``ROOM_INPUTS``: ``rooms`` (inn_rooms.py), ``garden`` (village_garden.py, the oak
+and its helpers), ``common`` (kit_common.py), ``lodBake`` (lod_bake.py) and ``wood`` (the CC0 planks photograph).
 
 Geometry is authored in glTF axes and converted to Blender's Z-up once (``to_blender``). No
 randomness is used.
@@ -29,25 +33,22 @@ import bmesh
 import bpy
 
 PARTS = ("shell", "ceiling", "roof", "door", "furniture", "collision")
+BAKED = ("shell", "furniture")
+ROOM_INPUTS = {"rooms", "garden", "common", "lodBake", "wood"}
 MATERIALS = {
     # name: (linear base colour, metallic, roughness)
     "plaster": ((.62, .57, .48), 0.0, .9),
-    "stone": ((.24, .23, .22), 0.0, .88),
     "timber": ((.13, .08, .045), 0.0, .78),
-    "floorboard": ((.25, .16, .09), 0.0, .74),
     "wood": ((.34, .22, .12), 0.0, .76),
     "shingle": ((.16, .12, .1), 0.0, .82),
     "iron": ((.29, .28, .27), 1.0, .48),
-    "glass": ((.05, .07, .08), 0.0, .2),
-    "soot": ((.02, .02, .02), 0.0, .95),
     "collider": ((.8, .1, .6), 0.0, 1.0),
 }
-SHARP_ANGLE = math.radians(35)
 
 # Layout (metres). Outer wall faces at x = +/-HX and z = +/-HZ.
 HX, HZ, T = 6.8, 4.8, .3
 IX, IZ = HX - T, HZ - T
-WALL_H, STONE_H = 3.2, .5
+WALL_H = 3.2
 CEILING_Y, CEILING_T = 3.0, .08
 FLOOR_T = .02
 RIDGE_Y, EAVE_OUT = 6.0, .2
@@ -55,6 +56,8 @@ DOOR = {"x0": -.6, "x1": .6, "height": 2.2}
 WINDOW = {"width": 1.0, "sill": 1.0, "head": 2.1}
 WINDOWS = {"front": [-3.8, 3.8], "back": [-3.8, .6], "left": [1.6], "right": [1.0]}
 LEAF = {"width": 1.18, "height": 2.17, "thickness": .06, "gap": .01}
+# The hinge sits just inside the room's face of the doorway, so the open leaf lies along the inner wall.
+HINGE = (DOOR["x0"], 0.0, IZ + .03)
 
 
 def to_blender(point):
@@ -116,136 +119,18 @@ class Builder:
         self.face(list(reversed(a)), material)
         self.face(b, material)
 
-    def cylinder(self, centre, radius, y0, y1, material, segments=12, bulge=0.0):
-        """A vertical lathe; ``bulge`` widens the middle (barrels)."""
-        rows = [0, .2, .5, .8, 1] if bulge else [0, 1]
-        rings = []
-        for t in rows:
-            r = radius * (1 + bulge * math.sin(math.pi * t))
-            y = y0 + (y1 - y0) * t
-            rings.append([self.vert((centre[0] + r * math.cos(2 * math.pi * i / segments), y, centre[1] + r * math.sin(2 * math.pi * i / segments))) for i in range(segments)])
-        for a, b in zip(rings, rings[1:]):
-            for i in range(segments):
-                j = (i + 1) % segments
-                self.face([a[i], b[i], b[j], a[j]], material)
-        self.face(list(reversed(rings[0])), material)
-        self.face(rings[-1], material)
-
-    def prism(self, outline, z0, z1, material):
-        """An outline in the XY plane extruded along Z (gables)."""
-        a = [self.vert((x, y, z0)) for x, y in outline]
-        b = [self.vert((x, y, z1)) for x, y in outline]
-        n = len(outline)
-        for i in range(n):
-            j = (i + 1) % n
-            self.face([a[i], a[j], b[j], b[i]], material)
+    def cylinder(self, centre, radius, y0, y1, material, segments=12):
+        """A vertical cylinder."""
+        a, b = [[self.vert((centre[0] + radius * math.cos(2 * math.pi * i / segments), y, centre[1] + radius * math.sin(2 * math.pi * i / segments))) for i in range(segments)]
+                for y in (y0, y1)]
+        for i in range(segments):
+            j = (i + 1) % segments
+            self.face([a[i], b[i], b[j], a[j]], material)
         self.face(list(reversed(a)), material)
         self.face(b, material)
 
 
-# ----------------------------------------------------------------------- walls
-
-def wall_spans(lo, hi, openings):
-    """Columns along the wall: ``(start, end, opening or None)``."""
-    edges = sorted(openings, key=lambda item: item[0])
-    spans, cursor = [], lo
-    for start, end, bottom, top in edges:
-        spans.append((cursor, start, None))
-        spans.append((start, end, (bottom, top)))
-        cursor = end
-    spans.append((cursor, hi, None))
-    return [span for span in spans if span[1] - span[0] > 1e-6]
-
-
-def wall_openings(side):
-    half = WINDOW["width"] / 2
-    openings = [(c - half, c + half, WINDOW["sill"], WINDOW["head"]) for c in WINDOWS[side]]
-    if side == "front":
-        openings.append((DOOR["x0"], DOOR["x1"], 0.0, DOOR["height"]))
-    return openings
-
-
-def wall_frame(side):
-    """``(along axis, along range, fixed axis, fixed range)`` of each wall; side walls run between the long walls."""
-    return {
-        "front": (0, (-HX, HX), 2, (IZ, HZ)), "back": (0, (-HX, HX), 2, (-HZ, -IZ)),
-        "left": (2, (-IZ, IZ), 0, (-HX, -IX)), "right": (2, (-IZ, IZ), 0, (IX, HX)),
-    }[side]
-
-
-def place(axis, a, b, fixed_axis, fixed, y0, y1):
-    lo, hi = [0.0, y0, 0.0], [0.0, y1, 0.0]
-    lo[axis], hi[axis] = a, b
-    lo[fixed_axis], hi[fixed_axis] = fixed
-    return tuple(lo), tuple(hi)
-
-
-def walls(b):
-    for side in ("front", "back", "left", "right"):
-        axis, (lo, hi), fixed_axis, fixed = wall_frame(side)
-        for start, end, opening in wall_spans(lo, hi, wall_openings(side)):
-            bands = [(0, WALL_H)] if opening is None else [(0, opening[0]), (opening[1], WALL_H)]
-            for y0, y1 in bands:
-                # Stone plinth below STONE_H, plaster above.
-                if y0 < STONE_H:
-                    b.box(*place(axis, start, end, fixed_axis, fixed, y0, min(y1, STONE_H)), "stone")
-                if y1 > STONE_H:
-                    b.box(*place(axis, start, end, fixed_axis, fixed, max(y0, STONE_H), y1), "plaster")
-        # Timber: a top plate and a sill rail proud of the outer face, plus the opening frames.
-        outer = fixed[1] if fixed[1] > 0 else fixed[0]
-        proud = (outer - .02, outer + .03) if outer > 0 else (outer - .03, outer + .02)
-        for y0, y1 in [(WALL_H - .2, WALL_H), (STONE_H, STONE_H + .12)]:
-            for start, end, opening in wall_spans(lo, hi, wall_openings(side)):
-                if opening is not None and opening[0] < y1 and opening[1] > y0:
-                    continue
-                b.beam(*place(axis, start, end, fixed_axis, proud, y0, y1), "timber")
-        for start, end, bottom, top in wall_openings(side):
-            depth = (fixed[0] - .01, fixed[1] + .01)
-            post = .1
-            b.beam(*place(axis, start - post, start, fixed_axis, depth, bottom, top), "timber")
-            b.beam(*place(axis, end, end + post, fixed_axis, depth, bottom, top), "timber")
-            b.beam(*place(axis, start - post, end + post, fixed_axis, depth, top, top + .14), "timber")
-            if bottom > 0:
-                b.beam(*place(axis, start - post, end + post, fixed_axis, depth, bottom - .08, bottom), "timber")
-                mid = (fixed[0] + fixed[1]) / 2
-                pane = (mid - .01, mid + .01)
-                b.box(*place(axis, start, end, fixed_axis, pane, bottom, top), "glass")
-                centre = (start + end) / 2
-                bar = (mid - .03, mid + .03)
-                b.beam(*place(axis, centre - .025, centre + .025, fixed_axis, bar, bottom, top), "timber")
-                b.beam(*place(axis, start, end, fixed_axis, bar, (bottom + top) / 2 - .025, (bottom + top) / 2 + .025), "timber")
-    # Corner posts and a mid-wall post on each long wall.
-    def span(edge, sign, inward, outward):
-        a, c = edge - sign * inward, edge + sign * outward
-        return min(a, c), max(a, c)
-
-    for x, z in [(-HX, -HZ), (HX, -HZ), (-HX, HZ), (HX, HZ)]:
-        (x0, x1), (z0, z1) = span(x, 1 if x > 0 else -1, .34, .02), span(z, 1 if z > 0 else -1, .34, .02)
-        b.beam((x0, 0, z0), (x1, WALL_H, z1), "timber")
-    for z, side in ((HZ, "front"), (-HZ, "back")):
-        z0, z1 = span(z, 1 if z > 0 else -1, .02, .03)
-        for x in (-1.9, 1.9):
-            if not any(start - .2 < x < end + .2 for start, end, _, _ in wall_openings(side)):
-                b.beam((x - .09, STONE_H, z0), (x + .09, WALL_H, z1), "timber")
-
-
-def shell(objects):
-    b = Builder("inn.walls")
-    walls(b)
-    objects.append(b)
-    floor = Builder("inn.floor")
-    floor.box((-IX, 0, -IZ), (IX, FLOOR_T, IZ), "floorboard")
-    # Board seams: thin dark strips along X every 0.25 m.
-    z = -IZ + .25
-    while z < IZ - .1:
-        floor.box((-IX, FLOOR_T, z - .004), (IX, FLOOR_T + .002, z + .004), "timber")
-        z += .25
-    floor.box((DOOR["x0"], 0, IZ), (DOOR["x1"], FLOOR_T, HZ + .12), "stone")
-    objects.append(floor)
-    # The hinge sits just inside the room's face of the doorway, so the open leaf lies along the inner wall.
-    hinge = (DOOR["x0"], 0.0, IZ + .03)
-    return [("door.hinge", hinge)]
-
+# -------------------------------------------------------- the factor-only parts
 
 def ceiling(objects):
     b = Builder("inn.ceiling")
@@ -315,7 +200,7 @@ def door(objects):
     return [("hinge", (0.0, 0.0, 0.0))]
 
 
-# ------------------------------------------------------------------- furniture
+# ----------------------------------------------------------- furniture layout
 
 TABLES = [(-4.3, -2.2), (-4.3, 1.4), (-1.6, -1.2)]
 TABLE = (1.4, .8, .76)
@@ -360,62 +245,11 @@ def furniture_items():
     return items
 
 
-def furniture(objects):
-    for name, lo, hi in furniture_items():
-        b = Builder(name)
-        kind = name.split(".")[0]
-        if kind == "bar-counter":
-            b.box((lo[0] + .06, 0, lo[2] + .06), (hi[0] - .06, BAR_H, hi[2] - .06), "wood")
-            b.beam((lo[0], BAR_H, lo[2]), (hi[0], BAR_H + .04, hi[2]), "timber", chamfer=.01)
-            b.beam((lo[0] + .04, 0, lo[2] + .04), (hi[0] - .04, .1, hi[2] - .04), "timber")
-        elif kind == "back-shelf":
-            b.box((lo[0], 0, lo[2]), (hi[0], .9, hi[2]), "wood")
-            for y in (1.4, 1.85, hi[1] - .04):
-                b.beam((lo[0], y, lo[2]), (hi[0], y + .04, hi[2]), "timber", chamfer=.008)
-            for x in (lo[0], hi[0] - .05):
-                b.beam((x, .9, lo[2]), (x + .05, hi[1], hi[2]), "timber", chamfer=.008)
-            for i in range(8):
-                x = lo[0] + .3 + i * .45
-                b.cylinder((x, lo[2] + .16), .045, 1.44, 1.64, "glass", segments=8)
-        elif kind == "table":
-            b.beam((lo[0], hi[1] - .05, lo[2]), (hi[0], hi[1], hi[2]), "wood", chamfer=.012)
-            for x in (lo[0] + .08, hi[0] - .16):
-                for z in (lo[2] + .08, hi[2] - .16):
-                    b.beam((x, 0, z), (x + .08, hi[1] - .05, z + .08), "timber", chamfer=.01)
-            b.beam((lo[0] + .1, .12, (lo[2] + hi[2]) / 2 - .03), (hi[0] - .1, .18, (lo[2] + hi[2]) / 2 + .03), "timber", chamfer=.008)
-        elif kind == "chair":
-            facing = next(f for n, _, _, f in chair_positions() if n == name)
-            w, d, seat, back = CHAIR
-            b.beam((lo[0], seat - .04, lo[2]), (hi[0], seat, hi[2]), "wood", chamfer=.008)
-            for x in (lo[0] + .03, hi[0] - .08):
-                for z in (lo[2] + .03, hi[2] - .08):
-                    b.beam((x, 0, z), (x + .05, seat - .04, z + .05), "timber", chamfer=.008)
-            # Backrest on the side away from the table.
-            z0 = lo[2] if facing > 0 else hi[2] - .05
-            for x in (lo[0] + .03, hi[0] - .08):
-                b.beam((x, seat, z0), (x + .05, back, z0 + .05), "timber", chamfer=.008)
-            for y in (seat + .22, back - .1):
-                b.beam((lo[0] + .03, y, z0), (hi[0] - .03, y + .08, z0 + .04), "wood", chamfer=.006)
-        elif kind == "stool":
-            x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
-            b.cylinder((x, z), .19, .68, .72, "wood", segments=12)
-            for dx, dz in [(-.1, -.1), (.1, -.1), (-.1, .1), (.1, .1)]:
-                b.beam((x + dx - .025, 0, z + dz - .025), (x + dx + .025, .68, z + dz + .025), "timber", chamfer=.008)
-        elif kind == "barrel":
-            r, h = BARREL
-            x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
-            b.cylinder((x, z), r, 0, h, "wood", segments=16, bulge=.08)
-            for y in (.12, h / 2, h - .12):
-                b.cylinder((x, z), r * (1 + .08 * math.sin(math.pi * y / h)) + .006, y - .025, y + .025, "iron", segments=16)
-        elif kind == "hearth":
-            b.box((lo[0], 0, lo[2]), (hi[0], hi[1], lo[2] + .45), "stone")
-            b.box((lo[0], 0, hi[2] - .45), (hi[0], hi[1], hi[2]), "stone")
-            b.box((lo[0], 0, lo[2] + .45), (hi[0] - .25, hi[1], hi[2] - .45), "soot")
-            b.box((lo[0], .9, lo[2] + .45), (hi[0], hi[1], hi[2] - .45), "stone")
-            b.beam((lo[0], hi[1], lo[2] - .1), (hi[0] + .1, hi[1] + .1, hi[2] + .1), "timber")
-            b.box((lo[0], hi[1] + .1, lo[2] + .2), (lo[0] + .45, CEILING_Y, hi[2] - .2), "stone")
-        objects.append(b)
-    return []
+def layout():
+    """What inn_rooms.py builds the shell and the furniture from."""
+    names = ("HX", "HZ", "T", "IX", "IZ", "WALL_H", "CEILING_Y", "FLOOR_T", "DOOR", "WINDOW", "WINDOWS")
+    return {**{name: globals()[name] for name in names}, "SEAT": CHAIR[2], "ITEMS": furniture_items(),
+            "FACING": {name: facing for name, _, _, facing in chair_positions()}}
 
 
 # ------------------------------------------------------------------- colliders
@@ -440,7 +274,7 @@ def collision(objects):
     return []
 
 
-BUILDERS = {"shell": shell, "ceiling": ceiling, "roof": roof, "door": door, "furniture": furniture, "collision": collision}
+BUILDERS = {"ceiling": ceiling, "roof": roof, "door": door, "collision": collision}
 
 
 def material(name):
@@ -461,15 +295,49 @@ def validate(p, inputs):
         raise ValueError("inn schemaVersion must be 1")
     if p["part"] not in PARTS:
         raise ValueError("inn part must be one of " + ", ".join(PARTS))
-    if inputs:
-        raise ValueError("inn recipe does not accept extra resources")
+    expected = ROOM_INPUTS if p["part"] in BAKED else set()
+    if set(inputs) != expected:
+        raise ValueError(f"the inn's {p['part']} takes exactly the inputs {sorted(expected)}")
 
 
-def generate(output_path, arguments, inputs):
-    validate(arguments, inputs)
-    part = arguments["part"]
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.delete(use_global=False)
+def add_empties(empties):
+    for name, point in empties:
+        empty = bpy.data.objects.new(name, None)
+        empty.location = to_blender(point)
+        bpy.context.scene.collection.objects.link(empty)
+        empty.select_set(True)
+
+
+def export(output_path, baked):
+    bpy.ops.export_scene.gltf(
+        filepath=output_path, export_format="GLB", use_selection=True,
+        export_yup=True, export_texcoords=baked, export_normals=True, export_tangents=False,
+        export_animations=False, export_skins=False, export_morph=False,
+        export_cameras=False, export_lights=False, export_extras=baked)
+
+
+def generate_baked(output_path, part, inputs):
+    """The shell or the furniture: a simple mesh with one material of baked maps (inn_rooms.py)."""
+    rooms, common = inputs.load_source("rooms"), inputs.load_source("common")
+    rooms["use"](layout(), inputs.load_source("garden"), common)
+    objects, baked = rooms["build"](part, bpy.context.scene.collection, inputs["wood"], inputs.load_source("lodBake"))
+    bpy.ops.object.select_all(action="DESELECT")
+    empties = [("door.hinge", HINGE)] if part == "shell" else []
+    add_empties(empties)
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.update()
+    export(output_path, True)
+    corners = [obj.matrix_world @ v.co for obj in objects for v in obj.data.vertices]
+    points = [(p.x, p.z, -p.y) for p in corners]
+    return {"triangleCount": sum(len(face.vertices) - 2 for obj in objects for face in obj.data.polygons),
+            "uniqueTriangleCount": sum(len(face.vertices) - 2 for data in {obj.data for obj in objects} for face in data.polygons),
+            "nodes": sorted([obj.name for obj in objects] + [name for name, _ in empties]),
+            "bounds": {"min": [round(min(p[i] for p in points), 6) for i in range(3)], "max": [round(max(p[i] for p in points), 6) for i in range(3)]},
+            "materials": sorted({slot.name for obj in objects for slot in obj.data.materials}), **baked}
+
+
+def generate_plain(output_path, part):
     materials = {}
     builders = []
     empties = BUILDERS[part](builders)
@@ -499,19 +367,18 @@ def generate(output_path, arguments, inputs):
         geometry += b"".join(float(c).hex().encode("ascii") + b"\n" for v in mesh.vertices for c in v.co)
         geometry += b"".join((",".join(str(i) for i in f.vertices) + ":" + str(f.material_index) + "\n").encode("ascii") for f in mesh.polygons)
         nodes.append(builder.name)
-    for name, point in empties:
-        empty = bpy.data.objects.new(name, None)
-        empty.location = to_blender(point)
-        bpy.context.scene.collection.objects.link(empty)
-        empty.select_set(True)
-        nodes.append(name)
-    bpy.ops.export_scene.gltf(
-        filepath=output_path, export_format="GLB", use_selection=True,
-        export_yup=True, export_texcoords=False, export_normals=True, export_tangents=False,
-        export_animations=False, export_skins=False, export_morph=False,
-        export_cameras=False, export_lights=False, export_extras=False)
-    return {"recipe": "greyhaven-inn-v1", "parameters": arguments, "part": part, "unit": "meter",
-            "axes": "right-handed-y-up", "origin": "footprint-base-center", "facing": "+Z",
-            "triangleCount": triangles, "nodes": sorted(nodes),
+    add_empties(empties)
+    export(output_path, False)
+    return {"triangleCount": triangles, "nodes": sorted(nodes + [name for name, _ in empties]),
             "bounds": {"min": [round(c, 6) for c in lows], "max": [round(c, 6) for c in highs]},
             "materials": sorted(materials), "geometrySha256": hashlib.sha256(geometry).hexdigest()}
+
+
+def generate(output_path, arguments, inputs):
+    validate(arguments, inputs)
+    part = arguments["part"]
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    built = generate_baked(output_path, part, inputs) if part in BAKED else generate_plain(output_path, part)
+    return {"recipe": "greyhaven-inn-v1", "parameters": arguments, "part": part, "unit": "meter",
+            "axes": "right-handed-y-up", "origin": "footprint-base-center", "facing": "+Z", **built}

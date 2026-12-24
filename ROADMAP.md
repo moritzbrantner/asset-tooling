@@ -28,8 +28,8 @@ This page follows the owner-approved landscape plan, [#1290](https://github.com/
   - [x] [#1280](https://github.com/moritzbrantner/asset-tooling/issues/1280): a new mesh operation leaves the other operations' cache alone.
   - [x] [#1275](https://github.com/moritzbrantner/asset-tooling/issues/1275): an Infinigen pin update rebuilds no kit that never runs Infinigen.
 - **L1.3 One tree path and one rock path.**
-  - [ ] [#1304](https://github.com/moritzbrantner/asset-tooling/issues/1304): keep MTree and the Tree node, delete TreeGen and the older tree recipes.
-  - [ ] [#1305](https://github.com/moritzbrantner/asset-tooling/issues/1305): build greyhaven-nature's rocks with the Geometry Nodes rock steps, delete `nature_rock.py`.
+  - [x] [#1304](https://github.com/moritzbrantner/asset-tooling/issues/1304): keep MTree and the Tree node, delete TreeGen and the older tree recipes.
+  - [x] [#1305](https://github.com/moritzbrantner/asset-tooling/issues/1305): build greyhaven-nature's rocks with the Geometry Nodes rock steps, delete `nature_rock.py`.
 - **L1.4 This roadmap.**
   - [x] [#1306](https://github.com/moritzbrantner/asset-tooling/issues/1306): rewrite this page and re-scope the 2026-09-30 epics.
 - **L1.6 Consumer register.**
@@ -53,7 +53,7 @@ This page follows the owner-approved landscape plan, [#1290](https://github.com/
   - [x] [#1293](https://github.com/moritzbrantner/asset-tooling/issues/1293): the SVG [icon-kit builder](docs/icon-kits.md).
   - [ ] [#1294](https://github.com/moritzbrantner/asset-tooling/issues/1294): three ability-icon styles for the owner to choose from.
   - [ ] [#1295](https://github.com/moritzbrantner/asset-tooling/issues/1295): `ability-icons`, the full mmorpg set in the chosen style.
-  - [ ] [#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296): `zoo-hud`, one HUD skin and its tool icons, candidates first.
+  - [x] [#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296): `zoo-hud`, one HUD skin and its tool icons ([docs](docs/zoo-hud.md)).
 - **Pieces for L2.4**, where Zoo adopts the kits.
   - [x] [#1301](https://github.com/moritzbrantner/asset-tooling/issues/1301): fence corner, tee and cross pieces.
   - [ ] [#1302](https://github.com/moritzbrantner/asset-tooling/issues/1302): visitor plaza pieces.
