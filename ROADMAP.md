@@ -53,7 +53,7 @@ This page follows the owner-approved landscape plan, [#1290](https://github.com/
   - [x] [#1293](https://github.com/moritzbrantner/asset-tooling/issues/1293): the SVG [icon-kit builder](docs/icon-kits.md).
   - [ ] [#1294](https://github.com/moritzbrantner/asset-tooling/issues/1294): three ability-icon styles for the owner to choose from.
   - [ ] [#1295](https://github.com/moritzbrantner/asset-tooling/issues/1295): `ability-icons`, the full mmorpg set in the chosen style.
-  - [ ] [#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296): `zoo-hud`, one HUD skin and its tool icons, candidates first.
+  - [x] [#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296): `zoo-hud`, one HUD skin and its tool icons ([docs](docs/zoo-hud.md)).
 - **Pieces for L2.4**, where Zoo adopts the kits.
   - [x] [#1301](https://github.com/moritzbrantner/asset-tooling/issues/1301): fence corner, tee and cross pieces.
   - [ ] [#1302](https://github.com/moritzbrantner/asset-tooling/issues/1302): visitor plaza pieces.

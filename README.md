@@ -73,7 +73,7 @@ It reads any other release file it needs (`lineage.json`, descriptors) from the 
 
 `bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: a new kit starts without a consumer, and deleting a release stays an owner action. moenarch-games/arpg is paused, so its entries stay in the register but do not count as active (`PAUSED_CONSUMERS` in the script).
 
-As of 2026-12-24, 18 of 75 rolling releases have no active consumer:
+As of 2026-12-24, 19 of 76 rolling releases have no active consumer:
 
 - `ability-icons`
 - `combat-effects` (paused: moenarch-games/arpg)
@@ -93,6 +93,7 @@ As of 2026-12-24, 18 of 75 rolling releases have no active consumer:
 - `villagers`
 - `young-residents`
 - `zoo-ambience`
+- `zoo-hud`
 
 Before removing anything, check the uses the register leaves out. These are not games, so a publish does not wait for them:
 
@@ -227,7 +228,7 @@ Seeded [procedural materials](docs/procedural-materials.md) (woven cloth, leathe
 
 See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image packing, trim/pivot metadata and the actual PNG puzzle-art fixture.
 
-[Editable vector artwork](docs/vector-artwork.md) authors tiles, rings, stars/bursts and tokens as SVG and derives transparent rasters at explicit sizes through the pinned resvg rasterizer. Run `bun examples/vector-artwork/build.ts`. [Icon kits](docs/icon-kits.md) build a directory of SVG icons into per-icon PNGs, atlases and one rolling release per set.
+[Editable vector artwork](docs/vector-artwork.md) authors tiles, rings, stars/bursts and tokens as SVG and derives transparent rasters at explicit sizes through the pinned resvg rasterizer. Run `bun examples/vector-artwork/build.ts`. [Icon kits](docs/icon-kits.md) build a directory of SVG icons into per-icon PNGs, atlases and one rolling release per set. [Frame kits](docs/frame-kits.md) add 9-slice HUD frames and colour tokens to one.
 
 [Static GLB material finishing](docs/gltf-materials.md) applies generated PNG colors to existing named slots without regenerating geometry.
 
