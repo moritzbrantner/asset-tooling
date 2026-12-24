@@ -58,11 +58,14 @@ const LEVEL = 0.005;
 const SECTION = 11;
 /** How far a course moves sideways is read over these shares of the depth. */
 const SWAYS = [1 / 24, 1 / 12, 1 / 6, 1 / 3];
+/** Ground counts as level, and as nearly so, under these rises over run. */
+const FLATS = [0.01, 0.03, 0.1, 0.2];
 
 /**
  * What a relief is measured by, a curve each. Heights are shares of `height`, places shares of the side.
  * - `heights`: quantiles of the height.
  * - `slopes`: quantiles of rise over run.
+ * - `flats`: the share of the ground that rises less than 0.01, 0.03, 0.1 and 0.2 over run: treads and level floors.
  * - `roughness`: log2 of the RMS second difference of the heights at five distances, along both sides.
  * - `rows`, `columns`: the mean height of 16 bands from front to back, and from left to right.
  * - `level`: the share of the ground at the lowest height, and at the highest.
@@ -76,6 +79,11 @@ const SWAYS = [1 / 24, 1 / 12, 1 / 6, 1 / 3];
  * - `course`: quantiles over the rows of where the course lies, from -0.5 at the left to 0.5 at the right.
  * - `sway`: the RMS of how far the course moves sideways over four distances along it, so a course is one line and
  *   not scattered lows.
+ *
+ * A canyon that runs from the front to the back is told by its two sides:
+ * - `edges`: quantiles of the heights along the left and the right edge, so both sides stand at a rim's level.
+ * - `floor`: quantiles over the rows of the share of a row that lies under half the height of its lower edge, so
+ *   ground lies well below the rims all along.
  */
 export function measure({ rows, step }: Field, height: number) {
   const deep = rows.length, wide = rows[0]!.length, slopes: number[] = [], flat = rows.flat();
@@ -101,6 +109,7 @@ export function measure({ rows, step }: Field, height: number) {
   return {
     heights: quantiles(flat.map((h) => h / height), 20),
     slopes: quantiles(slopes, 20),
+    flats: FLATS.map((most) => slopes.filter((slope) => slope < most).length / slopes.length),
     roughness,
     rows: bands(rows.map((row) => mean(row) / height), 16),
     columns: bands(Array.from({ length: wide }, (_, x) => mean(rows.map((row) => row[x]!)) / height), 16),
@@ -110,6 +119,8 @@ export function measure({ rows, step }: Field, height: number) {
     section,
     course: quantiles(course.map((x) => x / (wide - 1) - 0.5), 10),
     sway,
+    edges: quantiles(rows.flatMap((row) => [row[0]! / height, row.at(-1)! / height]), 10),
+    floor: quantiles(rows.map((row) => row.filter((h) => h < Math.min(row[0]!, row.at(-1)!) / 2).length / wide), 10),
   };
 }
 export type Measured = ReturnType<typeof measure>;
