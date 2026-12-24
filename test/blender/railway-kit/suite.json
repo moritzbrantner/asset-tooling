@@ -1,0 +1,6 @@
+{
+  "note": "The railway kit: one atlas run and 114 small Blender runs, three at a time, then the KTX2 atlas.",
+  "lfs": [],
+  "timeout": 45,
+  "ktx": true
+}
