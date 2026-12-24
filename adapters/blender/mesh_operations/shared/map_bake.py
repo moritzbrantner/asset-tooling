@@ -12,7 +12,16 @@ def refuse_misses(observed, size, group):
     return {**observed, "missed": round(missed, 4)}
 
 
-def bake(group, name, inputs, values, meshes, adjust=None, tangent=None):
+def read_occlusion(material, socket):
+    """Feed the glTF occlusion ``socket`` from the red of the packed map whose green is the roughness. ``bake_level``
+    leaves that to its caller, and the interchange writes ``occlusionTexture`` only from a wired socket."""
+    tree = material.node_tree
+    principled = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+    packed = principled.inputs["Roughness"].links[0].from_node
+    tree.links.new(packed.outputs["Red"], socket)
+
+
+def bake(group,name, inputs, values, meshes, adjust=None, tangent=None):
     """``bake_level`` onto a fresh unwrap. It measures its own ray distance from the 95th percentile of the gap between
     the two meshes. An operation may ``adjust`` the globals of its module first, and ``tangent`` turns the baked
     object-space normal map into a tangent-space one; without it the material says that the map is in object space."""
@@ -27,6 +36,8 @@ def bake(group, name, inputs, values, meshes, adjust=None, tangent=None):
         [low], [meshes["Detailed"]], size, values["Samples"], values["Margin"], values["Occlusion"])
     material = low.data.materials[0]
     material.name = name
+    if values["Occlusion"]:
+        read_occlusion(material, bake_level.__globals__["occlusion_socket"](material))
     if tangent:
         images["normal"] = tangent(low, images["normal"])
     else:
