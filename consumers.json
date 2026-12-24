@@ -284,6 +284,12 @@
       "pinFile": "assets/sounds/zoo-sounds.pin.json"
     },
     {
+      "repo": "moenarch-games/zoo",
+      "release": "zoo-ambience",
+      "updates": "renovate",
+      "pinFile": "assets/sounds/zoo-ambience.pin.json"
+    },
+    {
       "repo": "moenarch-games/shooter",
       "release": "shooter-combat-robot",
       "note": "scripts/fetch-robot-kit.sh checks the rolling tar and its manifest against the pin; bump the pin's assetTooling commit by hand",
