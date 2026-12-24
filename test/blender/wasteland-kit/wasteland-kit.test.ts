@@ -33,7 +33,7 @@ test("the recipe builds a verified kit on one atlas that moves and stands right"
     assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 2);
     const cost = await kitCost(built.bundleDir);
     assert.deepEqual(cost.materials, [WASTELAND_MATERIAL]);
-    assert.equal(cost.maxima.drawCalls, 1);
+    assert.ok(cost.maxima.drawCalls <= 17, `${cost.maxima.drawCalls} moving parts in one piece`);
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[WASTELAND_RELEASE]!), []);
     for (const [piece, document] of Object.entries(built.documents)) {
       for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {

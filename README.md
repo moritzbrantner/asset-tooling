@@ -73,7 +73,7 @@ It reads any other release file it needs (`lineage.json`, descriptors) from the 
 
 `bun scripts/report-unconsumed-releases.ts` compares `consumers.json` with `ROLLING_RELEASES` and lists the releases no active consumer fetches. It only reports: a new kit starts without a consumer, and deleting a release stays an owner action. moenarch-games/arpg is paused, so its entries stay in the register but do not count as active (`PAUSED_CONSUMERS` in the script).
 
-As of 2026-12-24, 19 of 76 rolling releases have no active consumer:
+As of 2026-12-24, 19 of 77 rolling releases have no active consumer:
 
 - `ability-icons`
 - `combat-effects` (paused: moenarch-games/arpg)
