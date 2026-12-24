@@ -1,0 +1,50 @@
+{
+  "hands": {
+    "farmhand.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -0.9,
+        "middle": -1,
+        "palm": -0.7,
+        "ring": -0.6,
+        "thumb": 0.6
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "man.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -0.9,
+        "palm": -0.6,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "weaver.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 2.8,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    }
+  },
+  "like": "lifting an iron, the haft aslant",
+  "people": [
+    "weaver",
+    "man",
+    "farmhand"
+  ],
+  "prop": "axe"
+}

@@ -1,0 +1,21 @@
+{
+  "reference": "woman",
+  "pieces": [
+    {"name": "gown", "cut": "top", "ease": 0.02, "sleeve": 0.018, "cuff": 0.03, "neckline": 0.035, "scoop": 0.7, "drape": {"seams": {"neck": 0.006, "waist": 0.012, "cuff": 0.01}}},
+    {"name": "gown.skirt", "cut": "skirt", "ease": 0.034, "folds": 0.02, "flare": 0.1, "hem": 0.16, "over": 0.006, "drape": {"seams": {"waist": 0.016}}, "chains": [12, 4]}
+  ],
+  "looks": {
+    "madder": {"fabric": "wool", "ground": [0.17, 0.035, 0.03]},
+    "work": {"fabric": "linen", "ground": [0.36, 0.27, 0.17], "cut": {"sleeve": 0.22, "hem": 0.12}, "trim": {"colour": [0.22, 0.14, 0.075], "width": 0.014}},
+    "woad": {"fabric": "wool", "ground": [0.04, 0.07, 0.15], "trim": {"colour": [0.5, 0.43, 0.3], "width": 0.034, "stitch": [0.2, 0.03, 0.025]}},
+    "summer": {"fabric": "linen", "ground": [0.44, 0.36, 0.25], "cut": {"sleeve": 0.09, "hem": 0.3, "neck": 0.012}, "stripes": {"every": 0.05, "width": 0.012, "colour": [0.06, 0.11, 0.17]}, "trim": {"colour": [0.06, 0.11, 0.17], "width": 0.02}},
+    "checked": {"fabric": "wool", "ground": [0.07, 0.11, 0.05], "checks": {"every": 0.09, "width": 0.034, "colour": [0.03, 0.05, 0.03], "line": [0.45, 0.3, 0.08]}},
+    "feast": {"fabric": "wool", "ground": [0.2, 0.09, 0.012], "trim": {"colour": [0.09, 0.012, 0.03], "width": 0.05, "stitch": [0.55, 0.36, 0.09]}, "cut": {"vee": 0.1}},
+    "jester": {"fabric": "wool", "ground": [0.03, 0.09, 0.06], "diamonds": {"every": 0.11, "size": 0.9, "colour": [0.38, 0.22, 0.04]}, "cut": {"sleeve": 0.34, "hem": 0.2, "dags": {"every": 0.1, "deep": 0.11, "shape": "points"}}, "trim": {"colour": [0.17, 0.02, 0.025], "width": 0.014}},
+    "dipped": {"fabric": "linen", "ground": [0.4, 0.3, 0.2], "dip": {"colour": [0.07, 0.03, 0.12], "high": 0.6}, "cut": {"sleeve": 0.0, "neck": 0.02}, "trim": {"colour": [0.07, 0.03, 0.12], "width": 0.016}},
+    "rider": {"fabric": "wool", "ground": [0.09, 0.05, 0.028], "cut": {"slit": {"high": 0.62, "wide": 0.3}, "vee": 0.07}, "trim": {"colour": [0.3, 0.2, 0.09], "width": 0.018}},
+    "scalloped": {"fabric": "wool", "ground": [0.12, 0.05, 0.12], "cut": {"sleeve": 0.36, "hem": 0.08, "dags": {"every": 0.13, "deep": 0.05, "shape": "scallops"}}, "trim": {"colour": [0.5, 0.42, 0.42], "width": 0.024, "stitch": [0.1, 0.02, 0.08]}},
+    "kirtle": {"fabric": "wool", "ground": [0.06, 0.09, 0.05], "top": {"fabric": "linen", "ground": [0.42, 0.35, 0.25]}},
+    "ochre": {"fabric": "wool", "ground": [0.3, 0.17, 0.035], "sleeves": [0.42, 0.35, 0.25], "trim": {"colour": [0.16, 0.06, 0.02], "width": 0.016}}
+  }
+}

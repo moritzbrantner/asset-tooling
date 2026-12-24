@@ -1,0 +1,18 @@
+{
+  "reference": "man",
+  "pieces": [
+    {"name": "tunic", "cut": "top", "ease": 0.034, "sleeve": 0.026, "cuff": 0.03, "neckline": 0.035, "scoop": 0.7, "drape": {"seams": {"neck": 0.007, "waist": 0.016, "cuff": 0.014}}},
+    {"name": "tunic.skirt", "cut": "skirt", "ease": 0.034, "folds": 0.012, "flare": 0.035, "hem": 0.66, "over": 0.016, "drape": {"seams": {"waist": 0.02}}, "chains": [10, 3]}
+  ],
+  "looks": {
+    "forester": {"fabric": "wool", "ground": [0.05, 0.095, 0.075], "trim": {"colour": [0.02, 0.035, 0.028], "width": 0.016}},
+    "russet": {"fabric": "wool", "ground": [0.15, 0.065, 0.03]},
+    "smith": {"fabric": "linen", "ground": [0.2, 0.17, 0.13], "cut": {"sleeve": 0.02, "neck": 0.015}, "trim": {"colour": [0.06, 0.045, 0.03], "width": 0.014}},
+    "reaper": {"fabric": "linen", "ground": [0.42, 0.34, 0.22], "cut": {"sleeve": 0.2, "vee": 0.09}, "trim": {"colour": [0.24, 0.15, 0.07], "width": 0.012}},
+    "herald": {"fabric": "wool", "ground": [0.16, 0.025, 0.025], "halves": [0.42, 0.27, 0.06], "cut": {"hem": 0.02, "dags": {"every": 0.11, "deep": 0.09, "shape": "points"}}},
+    "guildsman": {"fabric": "wool", "ground": [0.04, 0.06, 0.13], "trim": {"colour": [0.36, 0.24, 0.08], "width": 0.04, "stitch": [0.1, 0.015, 0.02]}, "cut": {"vee": 0.08}},
+    "drover": {"fabric": "wool", "ground": [0.12, 0.09, 0.055], "checks": {"every": 0.08, "width": 0.03, "colour": [0.05, 0.035, 0.02], "line": [0.3, 0.1, 0.04]}},
+    "minstrel": {"fabric": "wool", "ground": [0.07, 0.03, 0.1], "sleeves": [0.4, 0.27, 0.07], "cut": {"dags": {"every": 0.12, "deep": 0.05, "shape": "scallops"}}, "trim": {"colour": [0.4, 0.27, 0.07], "width": 0.016}},
+    "oarsman": {"fabric": "linen", "ground": [0.42, 0.36, 0.27], "stripes": {"every": 0.07, "width": 0.026, "colour": [0.05, 0.1, 0.16], "along": "round"}, "cut": {"sleeve": 0.3, "hem": 0.05}}
+  }
+}

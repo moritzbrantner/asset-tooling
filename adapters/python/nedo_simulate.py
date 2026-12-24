@@ -1,8 +1,10 @@
-"""Runs one staged clip through the NeDO cloth solver.
+"""Runs a directory of staged clips through the NeDO cloth solver, in one go: the solver takes longer to start than most
+clips take to simulate, and a shared graphics card is asked for once.
 
-  python nedo_simulate.py <nedo checkout> <stage.npz> <result.npz>
+  python nedo_simulate.py <nedo checkout> <directory>
 
-``stage.npz`` comes from ``adapters/blender/nedo_cloth.py``. The result holds the sheet's positions for the clip's own
+Every ``<name>.npz`` comes from ``adapters/blender/nedo_cloth.py`` and gives way to ``<name>.cloth.npz``, the sheet's positions for
+the clip's own
 frames. Runs in NeDO's environment (PyTorch, Warp, an NVIDIA GPU), not in Blender.
 """
 import json
@@ -20,9 +22,7 @@ PHYSICS = {"damping_rate": 5.0, "body_contact_radius": .006, "body_contact_stiff
 SOLVER = {"iterations": 15, "query_radius": .01, "filter_rings": 1}
 
 
-def main():
-    checkout, stage, result = (Path(a).resolve() for a in sys.argv[1:4])
-    sys.path.insert(0, str(checkout))
+def simulate(checkout, stage, result):
     import torch
 
     import infer
@@ -74,9 +74,16 @@ def main():
         depth = max(r.get("body_max_depth_mm", 0) for r in rows if r["step"] >= first * stride)
         np.savez(result, positions=cloth[first:first + count], rest=data["rest"], triangles=data["triangles"])
         print("SIMULATED", stage.stem, "frames", len(data["body"]), "vertices", len(data["rest"]), "seconds", done["seconds"],
-              "deepest into body mm", round(depth, 2), "stretch p99", round(max(r["edge_p99"] for r in rows), 3))
+              "deepest into body mm", round(depth, 2), "stretch p99", round(max(r["edge_p99"] for r in rows), 3), flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
+
+def main():
+    checkout, directory = (Path(a).resolve() for a in sys.argv[1:3])
+    sys.path.insert(0, str(checkout))
+    for stage in sorted(p for p in directory.glob("*.npz") if not p.name.endswith(".cloth.npz")):
+        simulate(checkout, stage, stage.with_name(stage.stem + ".cloth.npz"))
+        stage.unlink()
 
 main()

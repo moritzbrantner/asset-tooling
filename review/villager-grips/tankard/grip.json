@@ -1,0 +1,50 @@
+{
+  "hands": {
+    "farmhand.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -0.3,
+        "middle": -0.2,
+        "palm": -0.5,
+        "ring": -1,
+        "thumb": 2
+      },
+      "skinInPropMm": 1,
+      "thumb": false
+    },
+    "man.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -0.9,
+        "little": -1,
+        "middle": -1,
+        "palm": -1,
+        "ring": -1,
+        "thumb": 1.4
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "weaver.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -0.9,
+        "little": -1,
+        "middle": -0.8,
+        "palm": 2.4,
+        "ring": -0.8,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    }
+  },
+  "like": "pouring from a jug by its handle",
+  "people": [
+    "weaver",
+    "man",
+    "farmhand"
+  ],
+  "prop": "tankard"
+}

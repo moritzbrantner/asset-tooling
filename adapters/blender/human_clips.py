@@ -13,14 +13,17 @@ import os
 
 import bpy
 import numpy as np
+from mathutils.bvhtree import BVHTree
 from mathutils import Matrix, Quaternion, Vector
 
 import library_motion as lm
+import limb_joints
 import nedo_cloth
+import hand_grips
 import skirt_motion
 
 FPS = lm.FPS
-CLEARINGS = 3  # times the finished skirt is checked against the legs and moved out of them
+CLEARINGS = 6  # times the finished skirt is checked against the legs and moved out of them
 FISTS = ("middle", "ring")
 
 
@@ -59,9 +62,12 @@ def box(name, low, high, material):
 def tube(name, points, radius, material, segments=8):
     points = [Vector(p) for p in points]
     verts, faces = [], []
+    before, frame = None, None
     for i, p in enumerate(points):
         along = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]).normalized()
-        frame = along.to_track_quat("Z", "Y")
+        # Carried on from ring to ring: a frame of its own at each bend would twist the tube flat.
+        frame = before.rotation_difference(along) @ frame if frame else along.to_track_quat("Z", "Y")
+        before = along
         verts += [p + frame @ Vector((radius * math.cos(math.tau * k / segments), radius * math.sin(math.tau * k / segments), 0)) for k in range(segments)]
     for i in range(len(points) - 1):
         for k in range(segments):
@@ -95,13 +101,13 @@ def iron():
 
 
 def tankard():
-    away = .062
-    c = (0, away, -.055)
-    return [lathe("cup", [(0, .004), (.043, 0), (.045, .01), (.04, .11), (.036, .11), (.036, .02), (0, .018)], wood(), centre=c),
+    away = .094  # room for a fist between the handle and the wall: a knuckle stands 45 mm off the bar it is closed round
+    c = (0, away, -.066)
+    return [lathe("cup", [(0, .004), (.043, 0), (.045, .01), (.04, .128), (.036, .128), (.036, .02), (0, .018)], wood(), centre=c),
             lathe("bands", [(.0448, .014), (.0462, .016), (.0455, .03), (.0438, .03)], iron(), centre=c),
-            lathe("bands", [(.0415, .088), (.043, .09), (.0422, .102), (.0405, .102)], iron(), centre=c),
-            lathe("ale", [(0, .094), (.0365, .094)], paint("prop.ale", (.3, .12, .02), .2), centre=c),
-            tube("handle", [(0, away - .04, .042), (0, .008, .04), (0, -.002, .02), (0, -.002, -.02), (0, .008, -.036), (0, away - .042, -.04)], .0075, wood())]
+            lathe("bands", [(.0415, .1), (.0428, .102), (.0422, .116), (.0405, .116)], iron(), centre=c),
+            lathe("ale", [(0, .11), (.0365, .11)], paint("prop.ale", (.3, .12, .02), .2), centre=c),
+            tube("handle", [(0, away - .04, .059), (0, .016, .059), (0, .004, .055), (0, -.001, .045), (0, -.002, .02), (0, -.002, -.02), (0, -.001, -.045), (0, .004, -.055), (0, .016, -.059), (0, away - .044, -.059)], .0065, wood())]
 
 
 def loaf():
@@ -139,14 +145,16 @@ def torch():
 
 
 def lantern():
-    parts = [tube("ring", [(.0, .035 * math.cos(a), -.035 + .035 * math.sin(a)) for a in np.linspace(math.pi / 2, math.pi / 2 + math.tau, 17)], .004, iron())]
-    z = -.075
-    parts.append(lathe("cap", [(0, z), (.012, z), (.03, z - .02), (.055, z - .035), (.055, z - .042), (0, z - .042)], iron(), 12))
-    parts.append(lathe("base", [(0, z - .19), (.055, z - .19), (.055, z - .175), (.045, z - .17), (0, z - .17)], iron(), 12))
+    """Carried by a wooden grip on a wire bail; the grip lies along Y."""
+    parts = [tube("grip", [(0, -.052, 0), (0, .052, 0)], .0085, wood()),
+             tube("bail", [(0, -.062, -.095), (0, -.068, -.04), (0, -.064, -.008), (0, -.052, 0), (0, .052, 0), (0, .064, -.008), (0, .068, -.04), (0, .062, -.095)], .0028, iron())]
+    z = -.085
+    parts.append(lathe("cap", [(0, z), (.012, z), (.03, z - .02), (.063, z - .035), (.063, z - .042), (0, z - .042)], iron(), 12))
+    parts.append(lathe("base", [(0, z - .19), (.063, z - .19), (.063, z - .175), (.05, z - .17), (0, z - .17)], iron(), 12))
     parts.append(lathe("light", [(0, z - .165), (.022, z - .16), (.03, z - .12), (.02, z - .07), (0, z - .055)], paint("prop.light", (1, .5, .16), 1, 0, 7), 12))
     for k in range(6):
         a = math.tau * k / 6
-        parts.append(tube("bar", [(.048 * math.cos(a), .048 * math.sin(a), z - .175), (.048 * math.cos(a), .048 * math.sin(a), z - .04)], .0032, iron(), 6))
+        parts.append(tube("bar", [(.055 * math.cos(a), .055 * math.sin(a), z - .175), (.055 * math.cos(a), .055 * math.sin(a), z - .04)], .0032, iron(), 6))
     return parts
 
 
@@ -279,11 +287,10 @@ def swaddle():
     return [solid("wrap", verts, faces, linen()), head, cap, nose, *bits, *cheeks]
 
 
-# ``lip``: the point brought to the mouth, in the prop's grip frame. ``lipward`` is the direction it is entered from.
-PROPS = {"tankard": (tankard, (0, .024, .052)), "loaf": (loaf, (0, 0, .054)), "bowl": (bowl, None), "spoon": (spoon, (0, .012, .128)),
+# The point brought to the mouth, in the prop's grip frame. A round vessel's is anywhere on its ``rim``: centre and radius.
+PROPS = {"tankard": (tankard, {"rim": (0, .08, .062), "radius": .038}), "loaf": (loaf, (0, 0, .054)), "bowl": (bowl, None), "spoon": (spoon, (0, .012, .128)),
          "torch": (torch, None), "lantern": (lantern, None), "crate": (crate, None), "broom": (broom, None), "rake": (rake, None), "axe": (axe, None),
          "block": (block, None), "knife": (knife, None), "table": (table, None), "swaddle": (swaddle, None)}
-
 
 def join(name, parts):
     bpy.ops.object.select_all(action="DESELECT")
@@ -353,11 +360,14 @@ def nearness(poses, side, band=.13):
 class Studio:
     """Builds the clips of ``clips.json`` for one person."""
 
-    def __init__(self, rig, library, clips, cloth=None):
+    def __init__(self, rig, library, clips, cloth=None, hands=None):
         """``cloth`` is a directory of NeDO results (``nedo_cloth``); without it skirts just hang from the hips."""
         self.clips, self.cloth, self.skirt_jump = clips, cloth, 0
         self.rig, self.library, self.rest, self.cache = rig, library, lm.Rest(rig), {}
         self.mouth = Vector(rig["mouth"]) - self.rest.at["head"]
+        self.hands = hand_grips.Hands(rig, self.rest, *hands) if hands else None
+        if hands:
+            self.hands.prepare()
 
     def source(self, spec):
         stance = spec.get("stance", 1.0)
@@ -384,6 +394,7 @@ class Studio:
 
     def build(self, spec):
         """The clip's poses, its props' places in the hand and its mouth curve."""
+        self.lip = None
         poses = self.base(spec["base"], spec.get("seconds"))
         for part in spec.get("layers", []):
             poses = lm.layer(poses, self.source(part), part["chains"], part.get("at", 0) * FPS, part.get("hold"),
@@ -413,6 +424,10 @@ class Studio:
             if held.get("shift"):
                 seat = seat @ Matrix.Translation(held["shift"])
             near = nearness(poses, side) if held.get("mouth") else [0] * len(poses)
+            if isinstance(lip, dict):
+                lip = self.nearest_lip(poses, side, seat, lip, near)
+            if held.get("mouth"):
+                self.lip = lip
             for i, pose in enumerate(poses):
                 if held.get("aim"):  # A knife points where it cuts.
                     way = (hand_matrix(pose, side) @ seat).to_quaternion() @ Vector((0, 0, 1))
@@ -434,7 +449,155 @@ class Studio:
             props.append((held["prop"], f"hand_{side}", seat))
             if held.get("other"):
                 self.follow(poses, side, seat, held["other"])
+        props = self.take_hold(poses, spec, props)
+        if spec.get("seat"):
+            self.clear_lap(poses)
         return poses, props, mouth
+
+    def take_hold(self, poses, spec, props):
+        """Fits both hands to what they hold (``hand_grips``). The props stay where the recording put them; what changes is
+        their matrix in the hand."""
+        if not self.hands:
+            return props
+        out, loop, busy = [], (poses[0].hips - poses[-1].hips).length < 1e-6, set()
+        for held, (prop, joint, seat) in zip(spec.get("props", []), props):
+            steady = held.get("lay", {}).get("steady")
+            if steady:  # A hand that lies on what it cuts.
+                side = held["lay"]["from"]
+                busy.add(side)
+                self.hands.hold(poses, prop, side, [seat] * len(poses), hold={"at": steady, "palm": (0, 0, -1)})
+            elif joint and joint.startswith("hand_"):
+                side = joint[-1]
+                other = "l" if side == "r" else "r"
+                places = self.carried(poses, side, held) if held.get("carry") else [hand_matrix(p, side) @ seat for p in poses]
+                hold, second = hand_grips.HOLDS.get(prop), None
+                if held.get("between"):  # On both palms, the fingers ahead under it.
+                    half = held["width"] / 2 - .06
+                    hold, second = ({"at": (half * s, .02, 0), "fingers": (-.25 * s, -1, 0), "thumb": (s, -.25, 0)} for s in ((-1, 1) if side == "r" else (1, -1)))
+                spots = hand_grips.even([(m.inverted() @ self.fist(p, other)).z for m, p in zip(places, poses)], loop) if held.get("haft") else None
+                seat = self.hands.hold(poses, prop, side, places, hold=hold, anchor=self.lip if held.get("mouth") else None, free=bool(held.get("mouth")) and prop != "tankard",
+                                       when=nearness(poses, side) if held.get("mouth") else None)
+                busy.add(side)
+                if spots is not None or second:
+                    # Where the leading hand really brought it: its wrist may have had to give way.
+                    places = [hand_matrix(p, side) @ seat for p in poses]
+                    self.hands.hold(poses, prop, other, places, spots, second or hold)
+                    busy.add(other)
+            elif held.get("cradle"):
+                joint, seat = self.cradled(poses, prop)
+                busy.update(lm.SIDES)
+            out.append((prop, joint, seat))
+        for side in lm.SIDES:
+            if side not in busy:
+                self.hands.rest_hand(poses, side)
+        return out
+
+    def cradled(self, poses, prop):
+        """A baby along the left forearm, its head in the crook of that arm, against the chest. One hand carries it from below,
+        the other lies on it; it is rocked twice a clip. The arms are all solved: the actor had nothing to hold."""
+        rest, chest = self.rest, self.front()
+        shoulder = rest.at["upperarm_l"]
+        lying = Vector((-.8, -.5, -.15)).normalized()             # from the crook to the feet
+        up = Vector((0, -.3, 1))
+        face = (up - lying * up.dot(lying)).normalized()
+        turn = Matrix((face.cross(lying), face, lying)).transposed().to_quaternion()
+        radius = .085
+        middle = Vector((.02, 0, shoulder.z - .13))
+        middle.y = chest(middle.x, middle.z) - radius - .012
+        places = []
+        for i, pose in enumerate(poses):
+            at = pose.solve()
+            ribs = pose.turns["spine_03"] @ rest.turn["spine_03"].inverted()
+            sway = math.sin(math.tau * 2 * i / (len(poses) - 1))
+            rock = Quaternion(Vector((0, -1, 0)), math.radians(3.5 * sway))
+            places.append(Matrix.LocRotScale(at["spine_03"] + ribs @ (middle + Vector((.008 * sway, 0, .004 * sway)) - rest.at["spine_03"]), self.level(ribs) @ rock @ turn, None))
+        # In its own frame: the face looks along +Y, the feet lie along +Z, and +X is the side away from the chest or towards it.
+        away = 1 if (turn @ Vector((1, 0, 0))).y < 0 else -1
+        below, over = Vector((away * .2, -1, 0)).normalized(), Vector((away * .9, .75, 0)).normalized()
+        baby = (middle - lying * .13, middle + lying * .2, radius - .012)
+        seat = self.hands.hold(poses, prop, "l", places, hold={"at": below * .07 + Vector((0, 0, .1)), "fingers": (0, 0, 1), "palm": tuple(-below)}, avoid=[baby])
+        self.hands.hold(poses, prop, "r", places, hold={"at": over * .075 + Vector((0, 0, .02)), "palm": tuple(-over)})
+        return "hand_l", seat
+
+    @staticmethod
+    def level(turn):
+        """What of a turn is about the vertical: a drink and a baby stay level when their bearer bends."""
+        side = turn @ Vector((1, 0, 0))
+        return Quaternion((0, 0, 1), math.atan2(side.y, side.x))
+
+    def front(self):
+        """How far the clothed chest reaches forward at a place, at rest."""
+        meshes = [o for o in self.rig.children if o.type == "MESH" and not o.name.startswith(("under", "sim"))]
+        trees = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons]) for o in meshes]
+
+        def at(x, z):
+            hits = [t.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0] for t in trees]
+            return min(h.y for h in hits if h)
+        return at
+
+    def carried(self, poses, side, held):
+        """A prop simply held: upright before the body, the hand ``carry`` = (forward, up, outward) from the shoulder, as shares of
+        the arm. It goes along with the ribs but dips less than they do; the recording's own arm,
+        a fighter's, is left aside."""
+        rest, sign = self.rest, 1 if side == "l" else -1
+        shoulder, elbow, wrist = (rest.at[f"{j}_{side}"] for j in ("upperarm", "lowerarm", "hand"))
+        arm = (elbow - shoulder).length + (wrist - elbow).length
+        forward, up, outward = held["carry"]
+        place = shoulder + Vector((sign * outward, -forward, up)) * arm
+        # The fingers point ahead and a little inwards, as a forearm does.
+        inward = math.radians(held.get("inward", 25)) * -sign
+        ahead = Vector((math.sin(inward), -math.cos(inward), 0))
+        own = Vector(hand_grips.HOLDS[held["prop"]].get("fingers", (0, 1, 0)))
+        own = own if own.z == 0 else Vector((0, 1, 0))
+        turn = own.rotation_difference(ahead)
+        out = []
+        for pose in poses:
+            at = pose.solve()
+            chest = pose.turns["spine_03"] @ rest.turn["spine_03"].inverted()
+            out.append(Matrix.LocRotScale(at["spine_03"] + self.level(chest).slerp(chest, .5) @ (place - rest.at["spine_03"]), self.level(chest) @ turn, None))
+        return out
+
+    def clear_lap(self, poses, pad=.02):
+        """Lifts hands that rest on the lap out of it: this person's thighs may be thicker than the actor's. ``pad`` is half a
+        finger and the cloth."""
+        hip, knee, ankle = self.rig["leg_radii"]
+        for side in lm.SIDES:
+            joints = [j for j in lm.JOINTS if j.endswith(f"_{side}") and (j.startswith("hand") or j[:-2].endswith(("_01", "_02", "_03")))]
+            pushes = []
+            for pose in poses:
+                at, push = pose.solve(), Vector()
+                for _ in range(3):
+                    deepest, way = 0, Vector()
+                    for leg in lm.SIDES:
+                        for a, b, ra, rb in ((f"thigh_{leg}", f"calf_{leg}", hip, knee), (f"calf_{leg}", f"foot_{leg}", knee, ankle)):
+                            along = at[b] - at[a]
+                            for j in joints:
+                                t = min(max((at[j] + push - at[a]).dot(along) / along.length_squared, 0), 1)
+                                off = at[j] + push - at[a] - along * t
+                                depth = ra + (rb - ra) * t + pad - off.length
+                                if depth > deepest:
+                                    deepest, way = depth, off.normalized()
+                    push = push + way * deepest
+                pushes.append(push)
+            if not any(p.length for p in pushes):
+                continue
+            n, loop = len(pushes), poses[0].hips == poses[-1].hips
+            for _ in range(2):  # Eased in and out, so a hand never jerks off the lap.
+                if loop:
+                    wide = [sum((pushes[(i + k) % (n - 1)] for k in range(-4, 5)), Vector()) / 9 for i in range(n - 1)]
+                    pushes = wide + wide[:1]
+                else:
+                    pushes = [sum((pushes[min(max(i + k, 0), n - 1)] for k in range(-4, 5)), Vector()) / 9 for i in range(n)]
+            for pose, push in zip(poses, pushes):
+                pose.reach(f"upperarm_{side}", f"lowerarm_{side}", f"hand_{side}", pose.solve()[f"hand_{side}"] + push)
+
+    def nearest_lip(self, poses, side, seat, vessel, near):
+        """The place on a vessel's rim that lies towards the mouth when it gets there."""
+        centre, reached = Vector(vessel["rim"]), max(range(len(poses)), key=lambda i: near[i])
+        pose = poses[reached]
+        head = pose.turns["head"] @ self.rest.turn["head"].inverted()
+        mouth = (hand_matrix(pose, side) @ seat).inverted() @ (pose.solve()["head"] + head @ self.mouth)
+        return centre + ((mouth - centre).xy.to_3d()).normalized() * vessel["radius"]
 
     def fist(self, pose, side):
         return grip_frame(pose, side).to_translation()
@@ -593,6 +756,7 @@ class Studio:
     def bake(self, name, spec, meshes):
         poses, props, mouth = self.build(spec)
         action = lm.bake(self.rig, name, poses)
+        limb_joints.key(self.rig, len(poses))
         self.skirt_jump = 0
         if self.cloth and skirt_motion.spec(self.rig):
             nodes = nedo_cloth.nodes(os.path.join(self.cloth, name + ".cloth.npz"), self.rig, poses)
@@ -600,12 +764,16 @@ class Studio:
             if closed:
                 nodes = nedo_cloth.close_seam(nodes)
             skirt = next(o for o in bpy.data.objects if o.type == "MESH" and "skirt_down" in o.data.attributes and not o.name.startswith("sim."))
-            for _ in range(CLEARINGS):
+            best = None
+            for _ in range(CLEARINGS + 1):
                 skirt_motion.bake(self.rig, poses, nodes)
-                nodes, _ = skirt_motion.clear(self.rig, skirt, bpy.data.objects["sim.body"], nodes)
+                moved, inside = skirt_motion.clear(self.rig, skirt, bpy.data.objects["sim.body"], nodes)
+                if best is None or inside < best[0]:  # A push out of one leg can end in the other: not every one helps.
+                    best = inside, nodes
+                nodes = moved
                 if closed:
                     nodes[-1] = nodes[0]
-            self.skirt_jump = skirt_motion.bake(self.rig, poses, nodes)
+            self.skirt_jump = skirt_motion.bake(self.rig, poses, best[1])
         self.mouth_curve = mouth
         faces = [m for m in meshes if m.data.shape_keys]
         chew = spec.get("chew", 0)

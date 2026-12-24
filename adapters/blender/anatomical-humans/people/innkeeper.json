@@ -12,9 +12,8 @@
     { "type": "Shoes", "kind": "clothes", "file": "shoes01.mhclo", "texture": 1024, "tint": [0.3, 0.2, 0.13] }
   ],
   "garments": [
-    { "name": "hose", "cut": "trousers", "fabric": "wool", "colour": [0.42, 0.35, 0.25], "ease": 0.006, "cuff": 0, "top": 0.34 },
-    { "name": "gown", "cut": "top", "fabric": "linen", "colour": [0.42, 0.35, 0.25], "ease": 0.02, "sleeve": 0.018, "cuff": 0.03, "neckline": 0.035, "scoop": 0.7, "drape": { "triangles": 6000, "seams": { "neck": 0.006, "waist": 0.012, "cuff": 0.01 } } },
-    { "name": "gown.skirt", "cut": "skirt", "fabric": "wool", "colour": [0.06, 0.09, 0.05], "ease": 0.034, "folds": 0.02, "flare": 0.1, "hem": 0.16, "over": 0.006, "drape": { "triangles": 6000, "seams": { "waist": 0.016 } }, "chains": [12, 4] },
+    { "name": "hose", "cut": "trousers", "fabric": "wool", "colour": [0.42, 0.35, 0.25], "ease": 0.006, "cuff": 0, "top": 0.24 },
+    { "garment": "gown", "look": "kirtle" },
     { "name": "belt", "cut": "belt", "fabric": "leather", "colour": [0.09, 0.04, 0.018], "ease": 0.007, "width": 0.04 }
   ]
 }

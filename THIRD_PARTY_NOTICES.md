@@ -60,4 +60,6 @@ The [anatomical humans](docs/anatomical-humans.md) are built with these pinned s
 - [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), in Bruce Hahne's BVH conversion: free for research
   and commercial use without restrictions. The data used in this project was obtained from mocap.cs.cmu.edu. The database
   was created with funding from NSF EIA-0196217.
+- [handhold](https://github.com/Ozbrett/handhold), MIT: closes the villagers' hands on what they hold and solves their arms at build time. Only the resulting joint turns are kept.
+- [KIN-MUS UJI](https://doi.org/10.5281/zenodo.3469380), "A calibrated database of kinematics and EMG of the forearm and hand during activities of daily living" by N. Jarque-Bou, M. Vergara, J. L. Sancho-Bru, V. Gracia-Ibáñez and A. Roda-Sales, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): the villagers' grips follow its recordings of 22 people's hands. `adapters/blender/anatomical-humans/measured-hands.json` keeps, for twelve of its tasks, the median over the people of each one's median finger angles while handling the object; nothing else of it is included.
 - [NeDO](https://github.com/zhojyu/nedo) (Neural Deformable Optimizer), Apache-2.0: simulates the skirts at build time.

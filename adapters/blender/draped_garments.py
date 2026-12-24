@@ -1,15 +1,14 @@
 """Garments with the folds of real cloth: cut roomy, draped once on the resting body by NeDO, and baked onto a light mesh.
 
-A garment whose design has ``drape`` is made in two passes of ``anatomical_human.build``. In the first, ``stage`` writes the
+A piece whose data has ``drape`` is made in two passes of ``anatomical_human.build``. In the first, ``stage`` writes the
 fine sheet, the sealed body and the seams that are drawn in (a neckline onto the shoulders, a waist under its belt).
 ``adapters/python/nedo_simulate.py`` lets it fall. In the second, ``finish`` takes the fallen sheet as the detailed
-source: a mesh at the garment's triangle budget is collapsed from it, and the folds, the weave, the colour and the
-shade between folds are baked onto that mesh's own texture (the kit standard's high to low, in tangent space, since
-the mesh is skinned).
+source: the coarse sheet, whose vertices and UVs are the sewing pattern's (``garment_patterns``), takes its shape, and the
+folds and the shade between them are baked onto it (the kit standard's high to low, in tangent space, since the mesh is
+skinned). The colour is not baked: it is the look's, which every body shares.
 
 A skirt keeps its fallen shape for the motion simulation too, so its folds are part of the cloth.
 """
-import math
 import os
 
 import bmesh
@@ -22,8 +21,8 @@ import nedo_cloth
 
 FRAMES = 75      # the fall, at 30 frames a second
 DRAWN = 25       # the frames over which a seam is drawn in
-TEXTURE = 2048
-MARGIN = 6
+TEXTURE = 1024
+MARGIN = 4
 
 
 def even_rim(piece, passes=16):
@@ -42,10 +41,19 @@ def even_rim(piece, passes=16):
     mesh.free()
 
 
+def in_order(mesh):
+    """Numbers a bmesh's edges by their vertices. Blender finds a loaded mesh's edges on all processors at once, so their
+    order, and with it that of the vertices a split adds, is the machine's own; a stored cloth is kept vertex by vertex."""
+    mesh.verts.index_update()
+    mesh.edges.sort(key=lambda e: min(v.index for v in e.verts) * len(mesh.verts) + max(v.index for v in e.verts))
+    mesh.edges.index_update()
+
+
 def refine(piece):
     """Splits every edge once more; the first vertices stay the coarse sheet's own."""
     mesh = bmesh.new()
     mesh.from_mesh(piece.data)
+    in_order(mesh)
     bmesh.ops.subdivide_edges(mesh, edges=mesh.edges[:], cuts=1, use_grid_fill=True, smooth=.5)
     mesh.to_mesh(piece.data)
     mesh.free()
@@ -139,42 +147,26 @@ def fall(piece, path, count=None):
     points = points[:count] if count else points
     if len(points) != len(piece.data.vertices):
         raise RuntimeError(f"{path} was simulated for another cut of {piece.name}")
+    ends = np.empty(len(piece.data.edges) * 2, np.int32)
+    piece.data.edges.foreach_get("vertices", ends)
+    own = np.array([v.co[:] for v in piece.data.vertices])
+    long, was = (np.linalg.norm(p[ends[::2]] - p[ends[1::2]], axis=1).max() for p in (points, own))
+    if long > 3 * was:  # Cloth hardly stretches: these points belong to other vertices.
+        raise RuntimeError(f"{path} was kept for {piece.name} in another order: its longest edge would grow from {was:.3f} to {long:.3f} m")
     piece.data.vertices.foreach_set("co", points.astype(np.float32).ravel())
     piece.data.update()
 
 
-def light(piece, triangles, thickness):
-    """The game mesh: the fallen sheet collapsed to ``triangles``, uniquely unwrapped, its hems turned in."""
-    low = piece.copy()
-    low.data = piece.data.copy()
-    low.name = low.data.name = piece.name + ".light"
-    bpy.context.scene.collection.objects.link(low)
-    bpy.ops.object.select_all(action="DESELECT")
-    low.select_set(True)
-    bpy.context.view_layer.objects.active = low
-    collapse = low.modifiers.new("collapse", "DECIMATE")
-    collapse.ratio = min(triangles / (2 * len(low.data.polygons)), 1)
-    while low.modifiers[0] != collapse:
-        bpy.ops.object.modifier_move_up(modifier=collapse.name)
-    bpy.ops.object.modifier_apply(modifier=collapse.name)
-    while low.data.uv_layers:
-        low.data.uv_layers.remove(low.data.uv_layers[0])
-    low.data.uv_layers.new(name="UVMap")
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=MARGIN / TEXTURE, area_weight=.3)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    for p in low.data.polygons:
-        p.use_smooth = True
-    return low
-
-
 def hem(low, thickness):
+    """Turns the cloth's open edges in by its thickness. The fold is sharp, or the shading would puff the edge up."""
     mesh = bmesh.new()
     mesh.from_mesh(low.data)
     mesh.normal_update()
-    inward = {v: v.normal.copy() for v in mesh.verts}
-    turned = bmesh.ops.extrude_edge_only(mesh, edges=[e for e in mesh.edges if e.is_boundary])
+    inward = {v: v.normal.copy() for v in mesh.verts if v.is_boundary}
+    edges = [e for e in mesh.edges if e.is_boundary]
+    turned = bmesh.ops.extrude_edge_only(mesh, edges=edges)
+    for e in edges:
+        e.smooth = False
     for v in (x for x in turned["geom"] if isinstance(x, bmesh.types.BMVert)):
         source = min(inward, key=lambda u: (u.co - v.co).length_squared)
         v.co -= inward[source] * thickness
@@ -182,84 +174,83 @@ def hem(low, thickness):
     mesh.free()
 
 
-def bake(high, low, size=TEXTURE):
-    """Bakes ``high``'s folds, weave, colour and occlusion onto ``low``'s unwrap and gives it the material."""
+def shade(piece, values=None):
+    """Notes how dark each vertex lies between folds, as the colour a game multiplies the look by."""
+    layer = piece.data.color_attributes.new("shade", "FLOAT_COLOR", "POINT")
+    values = np.ones(len(piece.data.vertices)) if values is None else values
+    layer.data.foreach_set("color", np.column_stack([values, values, values, np.ones_like(values)]).astype(np.float32).ravel())
+
+
+def folds(high, low, size=TEXTURE):
+    """Bakes ``high``'s folds onto ``low``'s pattern as a normal map, and the shade between them onto its vertices."""
     scene = bpy.context.scene
     engine = scene.render.engine
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 16
-    material = bpy.data.materials.new(low.name.removesuffix(".light"))
+    material = bpy.data.materials.new("folds")
     low.data.materials.clear()
     low.data.materials.append(material)
     for p in low.data.polygons:
         p.material_index = 0
-    tree = material.node_tree
-    node = tree.nodes.new("ShaderNodeTexImage")
-    tree.nodes.active = node
+    node = material.node_tree.nodes.new("ShaderNodeTexImage")
+    material.node_tree.nodes.active = node
     bpy.ops.object.select_all(action="DESELECT")
-    high.hide_render = False
-    high.hide_set(False)
-    high.select_set(True)
-    low.select_set(True)
-    bpy.context.view_layer.objects.active = low
     hidden = [o for o in bpy.data.objects if o not in (high, low) and not o.hide_render]
     for o in hidden:
         o.hide_render = True
-    images = {}
-    for kind, how in (("colour", {"type": "DIFFUSE", "pass_filter": {"COLOR"}}), ("shade", {"type": "AO"}), ("normal", {"type": "NORMAL", "normal_space": "TANGENT"})):
-        image = bpy.data.images.new(f"{material.name}.{kind}", size, size, alpha=False)
-        if kind != "colour":
-            image.colorspace_settings.name = "Non-Color"
+    for o in (high, low):
+        o.hide_render = False
+        o.hide_set(False)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = low
+    images, pixels = {}, {}
+    for kind, how in (("shade", {"type": "AO"}), ("normal", {"type": "NORMAL", "normal_space": "TANGENT"})):
+        image = bpy.data.images.new(f"{low.name}.{kind}", size, size, alpha=False)
+        image.colorspace_settings.name = "Non-Color"
         node.image = images[kind] = image
-        low.hide_render = False
         bpy.ops.object.bake(**how, use_selected_to_active=True, cage_extrusion=.02, max_ray_distance=.06, margin=MARGIN, use_clear=True)
+        pixels[kind] = np.empty(size * size * 4, np.float32)
+        image.pixels.foreach_get(pixels[kind])
+        pixels[kind] = pixels[kind].reshape(size, size, 4)
     for o in hidden:
         o.hide_render = False
     scene.render.engine = engine
-    pixels = {k: np.empty(size * size * 4, np.float32) for k in ("colour", "shade", "normal")}
-    for k, values in pixels.items():
-        images[k].pixels.foreach_get(values)
-    # Where cloth folds under itself a ray can miss it: those texels take the plain cloth,
-    missed = pixels["colour"].reshape(-1, 4)[:, :3].sum(1) < 1e-3
-    if missed.all():
-        raise RuntimeError(f"nothing was baked onto {material.name}")
-    pixels["colour"].reshape(-1, 4)[missed, :3] = pixels["colour"].reshape(-1, 4)[~missed, :3].mean(0)
-    pixels["shade"].reshape(-1, 4)[missed, :3] = .7
-    normal = pixels["normal"].reshape(-1, 4)
-    normal[missed | (normal[:, 2] < .6), :3] = (.5, .5, 1)  # and those where it met a fold from behind lie flat
-    images["normal"].pixels.foreach_set(pixels["normal"])
-    # The shade between folds goes into the colour, softly: the games' lights have no occlusion of their own.
-    shade = np.clip(pixels["shade"].reshape(-1, 4)[:, :1], 0, 1)
-    colour = pixels["colour"].reshape(-1, 4)
-    colour[:, :3] *= .45 + .55 * shade
-    images["colour"].pixels.foreach_set(colour.ravel())
-    bpy.data.images.remove(images.pop("shade"))
-    shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
-    source = next(n for n in high.data.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    shader.inputs["Roughness"].default_value = source.inputs["Roughness"].default_value
-    for kind, image in images.items():
-        image.file_format = "PNG"
-        image.pack()
-        node = node if kind == "colour" else tree.nodes.new("ShaderNodeTexImage")
-        node.image = image
-        if kind == "normal":
-            bump = tree.nodes.new("ShaderNodeNormalMap")
-            tree.links.new(node.outputs["Color"], bump.inputs["Color"])
-            tree.links.new(bump.outputs["Normal"], shader.inputs["Normal"])
-        else:
-            tree.links.new(node.outputs["Color"], shader.inputs["Base Color"])
+    # The vertices' shade: the mean over the corners that meet there. A ray can miss where cloth folds under itself.
+    uv = np.array([d.uv[:] for d in low.data.uv_layers[0].data])
+    at = np.clip((uv * size).astype(int), 0, size - 1)
+    seen = pixels["shade"][at[:, 1], at[:, 0], 0]
+    if seen.max() < .02:
+        raise RuntimeError(f"nothing was baked onto {low.name}")
+    seen = np.where(seen < .02, np.median(seen), seen)
+    corners = np.array([l.vertex_index for l in low.data.loops])
+    total, count = np.zeros(len(low.data.vertices)), np.zeros(len(low.data.vertices))
+    np.add.at(total, corners, seen)
+    np.add.at(count, corners, 1)
+    values = total / count
+    shade(low, np.clip(values / np.percentile(values, 90), .25, 1))
+    normal = pixels["normal"]
+    normal[normal[..., 2] < .6, :3] = (.5, .5, 1)  # Where it met a fold from behind, or nothing, it lies flat.
+    images["normal"].pixels.foreach_set(normal.ravel())
+    images["normal"].file_format = "PNG"
+    images["normal"].pack()
+    bpy.data.images.remove(images["shade"])
+    bpy.data.materials.remove(material)
+    return images["normal"]
 
 
-def finish(piece, path, triangles, thickness=.004):
-    """The finished garment for the dressed and coloured fine sheet ``piece``; the sheet itself is removed."""
+def finish(piece, sheet, path):
+    """The finished garment: the coarse ``sheet`` as it fell, with the folds of the fine one, ``piece``, which is removed.
+    Its vertices and UVs are the pattern's. Returns it and its folds' normal map."""
     fall(piece, path)
-    low = light(piece, triangles, thickness)
-    bake(piece, low)
-    hem(low, thickness)
+    low = sheet.copy()
+    low.data = sheet.data.copy()
+    bpy.context.scene.collection.objects.link(low)
+    fall(low, path, len(low.data.vertices))
     name = piece.name
+    normal = folds(piece, low)
     bpy.data.objects.remove(piece)
     low.name = low.data.name = name
-    return low
+    return low, normal
 
 
 def staged(directory, name):

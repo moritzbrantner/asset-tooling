@@ -1,0 +1,23 @@
+{
+  "source": {
+    "title": "A calibrated database of kinematics and EMG of the forearm and hand during activities of daily living (KIN-MUS UJI)",
+    "authors": "Jarque-Bou, N. J., Vergara, M., Sancho-Bru, J. L., Gracia-Ibáñez, V. and Roda-Sales, A.",
+    "doi": "10.5281/zenodo.3469380", "file": "KIN_MUS_UJI.mat", "md5": "4fc49241d6a887f6f1e9dbbcfc6aef12", "licence": "CC-BY-4.0",
+    "changes": "for each task, the median over the people of each one's median angles in the middle half of handling the object"
+  },
+  "note": "Degrees from a hand laid flat on a table. A finger: its bend at the knuckle and at the middle joint; fan: how far index and middle, middle and ring, ring and little finger spread; thumb: abduction and flexion at its root, bend at its knuckle and at its last joint.",
+  "hands": {
+    "iron": {"task": 5, "people": 22, "index": [49.6, 72.5], "middle": [73.9, 62.0], "ring": [58.1, 65.9], "pinky": [60.5, 52.0], "fan": [2.9, 6.5, -3.7], "thumb": [19.9, -12.0, 0.8, 29.1]},
+    "screwdriver": {"task": 6, "people": 22, "index": [27.1, 58.8], "middle": [41.4, 58.0], "ring": [46.5, 67.7], "pinky": [57.8, 61.8], "fan": [0.9, 7.8, -2.7], "thumb": [13.8, -5.3, 1.3, 4.9]},
+    "door handle": {"task": 9, "people": 22, "index": [45.7, 78.8], "middle": [58.2, 74.0], "ring": [51.7, 84.9], "pinky": [58.8, 73.6], "fan": [-0.5, 2.6, -5.6], "thumb": [14.6, -16.0, -8.0, 13.9]},
+    "knife": {"task": 14, "people": 22, "index": [35.4, 4.6], "middle": [47.4, 64.2], "ring": [54.2, 79.6], "pinky": [64.4, 72.4], "fan": [10.7, 10.2, -4.9], "thumb": [10.9, 1.5, 4.3, 6.5]},
+    "spoon": {"task": 15, "people": 22, "index": [39.1, 51.6], "middle": [59.9, 51.3], "ring": [52.2, 66.1], "pinky": [57.2, 69.8], "fan": [1.0, 3.4, -4.0], "thumb": [14.4, 4.5, -4.6, 9.1]},
+    "pen": {"task": 16, "people": 22, "index": [37.9, 67.7], "middle": [56.2, 51.1], "ring": [44.9, 67.1], "pinky": [60.6, 57.1], "fan": [2.7, 8.1, -7.5], "thumb": [16.2, 6.2, -11.5, 40.0]},
+    "phone": {"task": 20, "people": 22, "index": [-3.1, 16.9], "middle": [13.2, 71.3], "ring": [32.6, 78.4], "pinky": [43.8, 65.6], "fan": [22.0, 9.4, -2.9], "thumb": [10.0, -2.6, -4.9, 15.8]},
+    "carton": {"task": 21, "people": 22, "index": [0.4, 37.3], "middle": [18.6, 46.1], "ring": [10.4, 48.5], "pinky": [12.2, 34.7], "fan": [20.1, 11.5, 7.2], "thumb": [21.7, 6.3, -9.8, 10.8]},
+    "jug handle": {"task": 22, "people": 22, "index": [59.8, 80.8], "middle": [70.4, 77.5], "ring": [60.1, 88.3], "pinky": [67.9, 70.2], "fan": [0.9, 7.0, -4.6], "thumb": [13.9, -9.0, -19.2, 12.0]},
+    "cup": {"task": 23, "people": 22, "index": [37.4, 40.8], "middle": [47.6, 50.8], "ring": [35.2, 54.9], "pinky": [43.3, 33.9], "fan": [0.4, 6.6, 0.1], "thumb": [13.8, 13.8, 11.5, -30.3]},
+    "spray": {"task": 25, "people": 21, "index": [28.5, 61.2], "middle": [46.7, 45.0], "ring": [53.3, 52.7], "pinky": [52.0, 43.0], "fan": [0.5, 0.3, -1.8], "thumb": [13.6, -14.0, -1.1, 16.8]},
+    "cloth": {"task": 26, "people": 22, "index": [0.8, 12.6], "middle": [-0.7, 9.5], "ring": [-4.8, 8.7], "pinky": [-1.6, 5.0], "fan": [7.1, 10.2, 3.1], "thumb": [3.0, 1.1, 1.7, 4.1]}
+  }
+}
