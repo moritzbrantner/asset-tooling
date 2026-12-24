@@ -16,7 +16,10 @@ import { sha256Bytes } from "../src/hash.js";
 import { buildKitPart, documentBounds, exportKitBundle, ktx2Assets, round, round3, runKitCli, scaledLodDistances, triangles, type KitPart, type Vec3 } from "../src/kit-bundle.js";
 import type { AssetRef } from "../src/operations.js";
 
-const TRADES = ["hand", "soldier", "farmer", "driver", "mechanic", "medic"] as const;
+const TRADES = ["hand", "soldier", "farmer", "driver", "mechanic", "medic", "scout"] as const;
+const SEXES = ["woman", "man"] as const;
+/** Children by age: how tall the simulation takes them to be. */
+const CHILDREN = { child: 1.12, youth: 1.48 } as const;
 const GOODS = ["water", "food", "fuel", "scrap"] as const;
 /** Full sizes over the ground (x, y, z), as dustline-sim's `building.rs`: what the simulation collides with. */
 export const WASTELAND_BUILDINGS = {
@@ -33,7 +36,8 @@ type Piece = {
 
 /** Every piece, its triangle ceilings and its collision. */
 export const WASTELAND_PIECES: Record<string, Piece> = {};
-for (const trade of TRADES) for (const build of ["a", "b"]) WASTELAND_PIECES[`person.${trade}.${build}`] = { ceiling: [1500, 420, 210], solid: [0.68, 1.8, 0.68] };
+for (const trade of TRADES) for (const sex of SEXES) WASTELAND_PIECES[`person.${trade}.${sex}`] = { ceiling: [1500, 480, 240], solid: [0.68, 1.8, 0.68] };
+for (const [age, height] of Object.entries(CHILDREN)) for (const sex of ["girl", "boy"]) WASTELAND_PIECES[`person.${age}.${sex}`] = { ceiling: [1100, 420, 210], solid: [0.68, height, 0.68] };
 WASTELAND_PIECES["vehicle.truck"] = { ceiling: [3600, 1300, 420], solid: [2.7, 2.8, 2.7] };
 WASTELAND_PIECES["vehicle.buggy"] = { ceiling: [4000, 1400, 420], solid: [2.7, 2.8, 2.7] };
 for (const vehicle of ["truck", "buggy"]) WASTELAND_PIECES[`wreck.${vehicle}`] = { ceiling: [900, 400, 160], solid: null };
@@ -65,11 +69,15 @@ export const WASTELAND_DESCRIPTOR_SCHEMA = "wasteland-kit-descriptor-v1";
 export const WASTELAND_DESCRIPTOR_ATTACHMENT = "wasteland-kit-descriptor";
 /** Where full detail and lod1 end for a piece up to 1 m across, in metres at the reference FOV; larger pieces keep them longer. */
 export const WASTELAND_LOD_DISTANCES = [60, 180] as const;
-/** The clips every survivor has. */
+/** The clips every grown survivor has; a scout also looks out over the land. */
 export const WASTELAND_CLIPS = ["idle", "walk", "run", "carry", "strike", "tend", "aim", "shoot", "ready", "patrol", "sit", "sleep", "wounded", "die"] as const;
+/** What a child does. It neither fights nor is hurt. */
+export const WASTELAND_CHILD_CLIPS = ["idle", "walk", "run", "carry", "tend", "sit", "sleep"] as const;
+export const wastelandClips = (piece: string): readonly string[] =>
+  /^person\.(child|youth)\./.test(piece) ? WASTELAND_CHILD_CLIPS : piece.startsWith("person.scout.") ? [...WASTELAND_CLIPS, "look"] : WASTELAND_CLIPS;
 const LOD_REFERENCE_FOV_Y = 60;
 /** Observations a piece may declare that the descriptor passes on. */
-const EXTRAS = ["height", "stride", "clips", "wheels", "seats", "bed", "exhaust", "gun", "doors", "work", "smoke", "sparks", "stand", "muzzle", "reach"] as const;
+const EXTRAS = ["height", "stride", "clips", "expecting", "wheels", "seats", "bed", "exhaust", "gun", "doors", "work", "smoke", "sparks", "stand", "muzzle", "reach"] as const;
 
 export const wastelandKey = (piece: string) => `wasteland.${piece}`;
 
@@ -173,7 +181,7 @@ export async function buildWastelandKit({ outDir, log = () => {}, pieces = WASTE
     facing: "+X is ahead: where a survivor looks, a vehicle drives and a gun points",
     origin: "On the ground in the middle; foundations reach 0.8 m below it. A load has the origin of the truck it lies on, a pack its own middle, a rock the middle of the 2 m cube it is scaled from.",
     layers: "A node may have the children '<node>.tribe' and '<node>.glow'. Multiply the base colour of a tribe layer, which is near white, by the tribe's colour. A glow layer is a lamp: draw it unlit or emissive while it burns. parts lists every drawn node with its origin in the piece.",
-    movement: "A survivor's limbs are nodes that turn about their joints; the clips are glTF animations of those nodes in the default variant and fit lod1 and lod2, whose nodes are the same. stride is the metres one loop of a gait covers. Wheels turn about Z, a gun about Y.",
+    movement: "A survivor's limbs are nodes that turn about their joints; the clips are glTF animations of those nodes in the default variant and fit lod1 and lod2, whose nodes are the same. stride is the metres one loop of a gait covers. Leave out the nodes that expecting names, with their layers, unless the woman expects a child. Wheels turn about Z, a gun about Y.",
     placement: "load.* is drawn over an empty truck. frame.* and ruin.* take the place of the building of that name. Doors, seats, work and stand places are in the piece's frame.",
     lodSelection: {
       metric: "projected-bounding-sphere-height-fraction", referenceFovYDegrees: LOD_REFERENCE_FOV_Y,

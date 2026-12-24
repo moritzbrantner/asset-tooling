@@ -92,6 +92,9 @@ PAINTS = {
     "slate-cloth": (0x3C434B, 0.95, 0.0),
     "scorched": (0x2C2724, 0.97, 0.0),
     "dirt": (0x8A6B4B, 0.98, 0.0),
+    "hair-red": (0x8E3E1B, 0.85, 0.0),
+    "hair-fair": (0xD2A24A, 0.85, 0.0),
+    "madder-cloth": (0x8E4638, 0.95, 0.0),
     # Tinted or glowing.
     "flag-plain": (0xF2F0EC, 0.8, 0.0),
     "lamp-warm": (0xFFC46B, 0.5, 0.0),
