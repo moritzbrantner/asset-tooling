@@ -48,7 +48,12 @@ const classify = (rows: string[], event: Record<string, string> = {}, cwd?: stri
 
 const ALL_OS = ["ubuntu-latest", "macos-latest", "windows-latest"];
 const SCOPED = ["selected-bundle-consumer", "release-consumer", "blender-script", "canonical-storage", "processing-contract", "stability-validation", "pages-validation"];
-const blenderTests = (changed: string[]) => Object.fromEntries(ciPlan(changed).blender.map(({ suite, tests }) => [suite, tests.split(" ")]));
+// A split suite has one job per test file; their tests are listed together under the suite.
+const blenderTests = (changed: string[]) => {
+  const suites: Record<string, string[]> = {};
+  for (const { suite, tests } of ciPlan(changed).blender) (suites[suite] ??= []).push(...tests.split(" "));
+  return suites;
+};
 
 test("documentation-only changes run only the Linux check", () => {
   const plan = classify(["docs/architecture.md\t"]);
@@ -86,9 +91,13 @@ test("pushes, validation edits and runtime changes run every job", () => {
   for (const changed of ["all", [".github/workflows/validate.yml"], ["scripts/ci-plan.ts"], ["bun.lock"]] as const) {
     const plan = ciPlan(changed === "all" ? "all" : [...changed]);
     expect(plan.os).toEqual(ALL_OS);
-    expect(plan.blender.map(({ suite, tests }) => [suite, tests])).toEqual(
-      BLENDER_SUITES.map(({ suite }) => [suite, `test/blender/${suite}/`]),
-    );
+    // Every suite whole: one job for it, or for a split suite one job for each of its test files.
+    expect([...new Set(plan.blender.map(({ suite }) => suite))]).toEqual(BLENDER_SUITES.map(({ suite }) => suite));
+    for (const { suite, split } of BLENDER_SUITES) {
+      const tests = plan.blender.filter((job) => job.suite === suite).map((job) => job.tests);
+      const files = readdirSync(`test/blender/${suite}`, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".test.ts")).sort();
+      expect(tests, suite).toEqual(split ? files.map((name) => `test/blender/${suite}/${name.replaceAll("\\", "/")}`) : [`test/blender/${suite}/`]);
+    }
     expect(plan["canonical-storage"] && plan["selected-bundle-consumer"] && plan.stability).toBe(true);
   }
 });
@@ -144,7 +153,7 @@ test("a suite's job fetches the outside tools its suite.json names, and no other
   expect(Object.values(needs).every((need) => ["", ...WORLD_SOURCES].includes(need))).toBe(true);
   // A selected test carries its suite's need as the whole suite does.
   expect(ciPlan(["test/blender/oracles/terrain.test.ts"]).blender).toEqual([
-    expect.objectContaining({ suite: "oracles", worldSources: "infinigen", tests: "test/blender/oracles/terrain.test.ts" }),
+    expect.objectContaining({ name: "oracles/terrain", suite: "oracles", worldSources: "infinigen", tests: "test/blender/oracles/terrain.test.ts" }),
   ]);
 });
 
@@ -159,9 +168,35 @@ test("a suite.json with an unknown key or an unknown outside tool is refused", (
     expect(() => blenderSuites(root)).toThrow("worldSources must be one of mtree, all, infinigen");
     write({ lfs: [], worldSource: "all" });
     expect(() => blenderSuites(root)).toThrow("unknown keys worldSource");
+    write({ lfs: [], split: true });
+    expect(blenderSuites(root)).toEqual([{ suite: "one", lfs: "", split: true }]);
+    write({ lfs: [], split: "yes" });
+    expect(() => blenderSuites(root)).toThrow("split must be true or false");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("a split suite runs one job per test file, each named after its file (#1315)", () => {
+  const all = ciPlan("all").blender;
+  const oracles = all.filter(({ suite }) => suite === "oracles");
+  const files = readdirSync("test/blender/oracles").filter((name) => name.endsWith(".test.ts")).sort();
+  expect(oracles.map(({ name }) => name)).toEqual(files.map((name) => `oracles/${name.replace(".test.ts", "")}`));
+  expect(oracles.map(({ tests }) => tests)).toEqual(files.map((name) => `test/blender/oracles/${name}`));
+  // Every job of the suite keeps the suite's setup, and job names are unique across the run.
+  for (const each of oracles) expect(each).toMatchObject({ worldSources: "infinigen", lfs: "" });
+  expect(new Set(all.map(({ name }) => name)).size).toBe(all.length);
+  // Another suite is one job named after the suite.
+  expect(all.find(({ suite }) => suite === "moss")).toMatchObject({ name: "moss", tests: "test/blender/moss/" });
+
+  // A change picks only the files that read it: the Town House's measuring code is not the Tree's.
+  expect(blenderPlan(["test/blender/oracles/town-house-measure.ts"], undefined, SOURCES()).map(({ name }) => name)).toEqual(["oracles/town-house"]);
+  // The suite's own settings file runs every file of it.
+  expect(blenderPlan(["test/blender/oracles/suite.json"], undefined, SOURCES()).map(({ name }) => name)).toEqual(oracles.map(({ name }) => name));
+
+  const workflow = readFileSync(".github/workflows/validate.yml", "utf8").replaceAll("\r\n", "\n");
+  expect(workflow).toContain("name: blender-script (${{ matrix.name }})");
+  expect(workflow).toContain("check: blender-script-${{ matrix.name }}");
 });
 
 test("one kit's own data runs only that kit's tests (#574)", () => {
@@ -224,7 +259,7 @@ test("an unknown push parent, the schedule and a dispatch run everything but the
   for (const event of [{ GITHUB_EVENT_NAME: "push", BEFORE: "0".repeat(40), GITHUB_SHA: "f".repeat(40) }, { GITHUB_EVENT_NAME: "schedule" }, { GITHUB_EVENT_NAME: "workflow_dispatch" }]) {
     const plan = classify([], event);
     expect(plan.os).toEqual(ALL_OS);
-    expect(JSON.parse(plan.blender).include.map(({ suite }: { suite: string }) => suite)).toEqual(BLENDER_SUITES.map(({ suite }) => suite));
+    expect([...new Set(JSON.parse(plan.blender).include.map(({ suite }: { suite: string }) => suite))]).toEqual(BLENDER_SUITES.map(({ suite }) => suite));
     expect(plan.skipped).toEqual(["release-consumer", "stability-validation", "pages-validation"]);
   }
 });
@@ -285,7 +320,7 @@ const edited = (file: string) => {
   return new Map(BLOBS()).set(file, `100644 ${"0".repeat(40)}`);
 };
 const inputsOf = (jobs: BlenderJob[], tracked = BLOBS()) =>
-  Object.fromEntries(withInputs(jobs, undefined, tracked, SOURCES()).map(({ suite, inputs }) => [suite, inputs!]));
+  Object.fromEntries(withInputs(jobs, undefined, tracked, SOURCES()).map(({ name, inputs }) => [name, inputs!]));
 
 test("a Blender job's inputs digest follows the files its tests read, the job's setup and the tests it runs", () => {
   const corn = blenderPlan(["adapters/blender/corn.py"], undefined, SOURCES());
@@ -318,13 +353,13 @@ test("a Blender job's inputs digest follows the files its tests read, the job's 
   // The same suite with other tests is another job; every suite of a full run has a digest of its own.
   const all = inputsOf(blenderPlan("all"));
   expect(all.recipes).not.toBe(recipes!);
-  expect(new Set(Object.values(all)).size).toBe(BLENDER_SUITES.length);
+  expect(new Set(Object.values(all)).size).toBe(blenderPlan("all").length);
 
   // A canonical payload counts through its pointer, for the suite that hydrates it.
   const payload = "assets/canonical/poly-haven.broken-wall-diff-2k-jpg/broken_wall_diff_2k.jpg";
   const withPayload = inputsOf(blenderPlan("all"), edited(payload));
   expect(withPayload.fortress).not.toBe(all.fortress!);
-  expect(withPayload.oracles).toBe(all.oracles!);
+  expect(withPayload.moss).toBe(all.moss!);
 });
 
 test("every file that picks a Blender job is part of that job's inputs, so a skipped job could not have been picked", () => {
@@ -453,12 +488,12 @@ test("a catalog change picks the suites that use the changed entries, not every 
 test("a job's inputs digest follows the catalog entries it can use, so whatever a catalog change picks cannot skip", () => {
   const all = blenderPlan("all");
   const digests = (catalog: CatalogTexts) =>
-    Object.fromEntries(withInputs(all, undefined, BLOBS(), SOURCES(), catalog).map(({ suite, inputs }) => [suite, inputs!]));
+    Object.fromEntries(withInputs(all, undefined, BLOBS(), SOURCES(), catalog).map(({ name, inputs }) => [name, inputs!]));
   const now = readCatalog();
   const current = digests(now);
   const moved = (before: CatalogTexts) => {
     const earlier = digests(before);
-    return Object.keys(current).filter((suite) => earlier[suite] !== current[suite]);
+    return Object.keys(current).filter((name) => earlier[name] !== current[name]);
   };
 
   // The new sound changes no Blender job's digest; the moss scan changes the moss job's and leaves the fortress alone.
@@ -473,9 +508,9 @@ test("a job's inputs digest follows the catalog entries it can use, so whatever 
   for (const id of ids) {
     const { before } = beforeAdding(id);
     const changed = new Set(moved(before));
-    for (const { suite } of scopedPlan(before, now).jobs) {
+    for (const { name } of scopedPlan(before, now).jobs) {
       picked += 1;
-      if (!changed.has(suite)) throw new Error(`adding ${id} picks the ${suite} suite but leaves its digest alone`);
+      if (!changed.has(name)) throw new Error(`adding ${id} picks the ${name} job but leaves its digest alone`);
     }
   }
   expect(picked).toBeGreaterThan(5);
