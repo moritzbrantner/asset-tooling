@@ -197,6 +197,20 @@ function smallPartLocks(indices: Uint32Array, positions: Float32Array, maxTriang
   return lock;
 }
 
+/** Locks for every vertex that joints matching `joints` move more than any others do. */
+function jointLocks(document: Document, prim: Prim, joints: RegExp): Uint8Array {
+  const mesh = document.getRoot().listMeshes()[prim.mesh]!, primitive = mesh.listPrimitives()[prim.primitive]!;
+  const skin = document.getRoot().listNodes().find((node) => node.getMesh() === mesh)?.getSkin();
+  const lock = new Uint8Array(prim.positions.length / 3), of = primitive.getAttribute("JOINTS_0"), by = primitive.getAttribute("WEIGHTS_0");
+  if (!skin || !of || !by) return lock;
+  const kept = skin.listJoints().map((joint) => joints.test(joint.getName()));
+  for (let v = 0; v < lock.length; v += 1) {
+    const weights = by.getElement(v, []) as number[];
+    if ((of.getElement(v, []) as number[]).reduce((sum, joint, k) => sum + (kept[joint] ? weights[k]! : 0), 0) > 0.5) lock[v] = 1;
+  }
+  return lock;
+}
+
 export type PieceBudget = { budget: number; authored: number; triangles: number; errorM: number };
 
 /** The full-detail budget simplifies no further than this error (metres, with the simplifier's attribute weights). */
@@ -207,17 +221,21 @@ export const HUMANOID_BUDGET_MAX_ERROR = 0.01;
  * LOD0 itself simplified by the levels' deformation-aware simplifier (rest and bent poses, the two strongest morph
  * targets, normals and UVs) to the smallest error that brings the whole piece within its budget, so the densest,
  * flattest parts give up most; open borders stay locked, so region cuts, hems and the seams between zones stay closed,
- * and small loose parts (`keepPartTriangles`, HUMANOID_BUDGET_KEEP_PART_TRIANGLES: buckles, rivets, eyelets) whole. Then each primitive's
+ * what joints named by `keepJoints` move (hands, whose knuckles are finer than any error worth allowing), and small loose parts (`keepPartTriangles`, HUMANOID_BUDGET_KEEP_PART_TRIANGLES: buckles, rivets, eyelets) whole. Then each primitive's
  * vertex streams are compacted to the vertices it draws: kept vertices keep their skin weights, normals, UVs and morph
  * offsets, so the rig, sockets, clips and morphs work as before. A piece within its budget is left as it is; a piece
  * the error ceiling (HUMANOID_BUDGET_MAX_ERROR) stops above its budget ends there, and its recipe has to give up more.
  */
-export async function budgetPiece(document: Document, budget: number, { keepPartTriangles = HUMANOID_BUDGET_KEEP_PART_TRIANGLES } = {}): Promise<PieceBudget> {
+export async function budgetPiece(document: Document, budget: number, { keepPartTriangles = HUMANOID_BUDGET_KEEP_PART_TRIANGLES, keepJoints }: { keepPartTriangles?: number; keepJoints?: RegExp } = {}): Promise<PieceBudget> {
   await simplifierReady();
   const prims = primitives(document);
   const authored = prims.reduce((sum, prim) => sum + prim.lod0.length / 3, 0);
   if (authored <= budget) return { budget, authored, triangles: authored, errorM: 0 };
-  const locks = prims.map((prim) => smallPartLocks(prim.lod0, prim.positions, keepPartTriangles));
+  const locks = prims.map((prim) => {
+    const lock = smallPartLocks(prim.lod0, prim.positions, keepPartTriangles);
+    if (keepJoints) jointLocks(document, prim, keepJoints).forEach((kept, v) => { if (kept) lock[v] = 1; });
+    return lock;
+  });
   const at = (error: number) => {
     const results = prims.map((prim, i) => simplify(prim, prim.lod0, 1, ["LockBorder"], prim.weights, locks[i]!, error));
     return { results, triangles: results.reduce((sum, result) => sum + result.indices.length / 3, 0) };

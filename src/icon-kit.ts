@@ -24,8 +24,8 @@ const ATLAS_PADDING = 2, ATLAS_EXTRUSION = 1;
 const MAX_ATLAS_EDGE = 4096;
 const MAX_ICONS = 512;
 const MAX_ICON_SIZE = 1024;
-const TOKEN = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
-const SOURCE = /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.svg$/;
+export const TOKEN = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
+export const SOURCE = /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.svg$/;
 const ACCENT = /^#[0-9a-f]{6}$/;
 const CURRENT_COLOR = /(\s(?:fill|stroke|stop-color)\s*=\s*)"currentColor"/g;
 
@@ -52,24 +52,28 @@ export type IconSet = {
 };
 
 type Raster = { width: number; height: number; pixels: Uint8Array };
-type Derived = { size: number; raster: AssetRef; image: Raster; png: Buffer };
+type Rasterized = { raster: AssetRef; image: Raster; png: Buffer };
+type Derived = Rasterized & { size: number };
 type BuiltIcon = { icon: IconSetIcon; svg: Buffer; derived: Derived[] };
 
-function object(value: unknown, location: string, required: string[], optional: string[] = []): Record<string, unknown> {
+export function object(value: unknown, location: string, required: string[], optional: string[] = []): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`${location} must be an object`);
   const record = value as Record<string, unknown>;
   for (const key of Object.keys(record)) if (!required.includes(key) && !optional.includes(key)) throw new Error(`${location} contains unknown field '${key}'`);
   for (const key of required) if (!Object.hasOwn(record, key)) throw new Error(`${location} is missing '${key}'`);
   return record;
 }
-function integer(value: unknown, location: string, minimum: number, maximum: number): number {
+export function integer(value: unknown, location: string, minimum: number, maximum: number): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) throw new Error(`${location} must be an integer in ${minimum}..${maximum}`);
   return value;
 }
-function text(value: unknown, location: string, pattern: RegExp, expected: string): string {
+export function text(value: unknown, location: string, pattern: RegExp, expected: string): string {
   if (typeof value !== "string" || value.length > 128 || !pattern.test(value)) throw new Error(`${location} must be ${expected}`);
   return value;
 }
+
+/** How a descriptor pins a release file. */
+export const filePin = (bytes: Uint8Array, file: string) => ({ file, sha256: sha256Bytes(bytes), byteLength: bytes.byteLength });
 
 /** Validate an icon-set.json document. */
 export function parseIconSet(value: unknown): IconSet {
@@ -100,16 +104,22 @@ export function parseIconSet(value: unknown): IconSet {
   };
 }
 
-/** One icon's SVG with its accent applied, or every reason it cannot be built. */
-async function readIcon(directory: string, icon: IconSetIcon, canvas: number): Promise<{ svg: Buffer } | { problems: string[] }> {
-  let source: string;
+/** An SVG source as text, or why it cannot be read. */
+export async function readSvgText(file: string): Promise<{ text: string } | { problems: string[] }> {
   try {
-    source = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path.join(directory, icon.source)));
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(await readFile(file)) };
   } catch (error) {
     if (error instanceof TypeError) return { problems: ["is not valid UTF-8"] };
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return { problems: ["does not exist"] };
     throw error;
   }
+}
+
+/** One icon's SVG with its accent applied, or every reason it cannot be built. */
+async function readIcon(directory: string, icon: IconSetIcon, canvas: number): Promise<{ svg: Buffer } | { problems: string[] }> {
+  const read = await readSvgText(path.join(directory, icon.source));
+  if ("problems" in read) return read;
+  const source = read.text;
   const problems: string[] = [];
   const usesAccent = source.search(CURRENT_COLOR) >= 0;
   if (usesAccent && !icon.accent) problems.push("uses currentColor, but the icon has no accent");
@@ -134,19 +144,23 @@ async function readIcons(directory: string, set: IconSet): Promise<{ icon: IconS
   return icons;
 }
 
-async function rasterize(root: string, set: IconSet, svg: Buffer): Promise<Derived[]> {
-  const { asset: source } = await storeAssetObject(root, { bytes: svg, kind: "vector-image", mediaType: "image/svg+xml", metadata: { width: set.canvas, height: set.canvas, vectorFormat: "svg" } });
-  const derived: Derived[] = [];
-  for (const size of set.sizes) {
-    const content = size - 2 * set.padding;
-    const raster = createAssetRef((await executeVectorRasterizeOperation(root, {
-      inputs: { source }, parameters: { width: content, height: content, padding: set.padding },
-    })).outputs.output);
+/** An SVG of `canvas` at several pixel sizes. */
+export async function rasterizeSvg(root: string, svg: Buffer, canvas: { width: number; height: number }, targets: { width: number; height: number; padding: number }[]): Promise<Rasterized[]> {
+  const { asset: source } = await storeAssetObject(root, { bytes: svg, kind: "vector-image", mediaType: "image/svg+xml", metadata: { ...canvas, vectorFormat: "svg" } });
+  const derived: Rasterized[] = [];
+  for (const parameters of targets) {
+    const raster = createAssetRef((await executeVectorRasterizeOperation(root, { inputs: { source }, parameters })).outputs.output);
     const image = parseRgba8Image(await resolveAssetObject(root, raster));
     // The in-repo encoder needs no FFmpeg, so a set builds on any runner with the same bytes.
-    derived.push({ size, raster, image, png: encodeRgbaPng(image.width, image.height, image.pixels) });
+    derived.push({ raster, image, png: encodeRgbaPng(image.width, image.height, image.pixels) });
   }
   return derived;
+}
+
+async function rasterize(root: string, set: IconSet, svg: Buffer): Promise<Derived[]> {
+  const targets = set.sizes.map((size) => ({ width: size - 2 * set.padding, height: size - 2 * set.padding, padding: set.padding }));
+  const rasters = await rasterizeSvg(root, svg, { width: set.canvas, height: set.canvas }, targets);
+  return rasters.map((raster, index) => ({ size: set.sizes[index]!, ...raster }));
 }
 
 /** Every icon at one size in a near-square grid of equal, untrimmed cells. */
@@ -212,7 +226,6 @@ export async function buildIconKit({ setDir, outDir, log = () => {} }: { setDir:
 
   log(`rasterize ${sources.length} icons at ${set.sizes.join("/")} px`);
   const icons: BuiltIcon[] = [];
-  const files = (bytes: Uint8Array, file: string) => ({ file, sha256: sha256Bytes(bytes), byteLength: bytes.byteLength });
   const listed = [];
   for (const { icon, svg } of sources) {
     const derived = await rasterize(root, set, svg);
@@ -222,9 +235,9 @@ export async function buildIconKit({ setDir, outDir, log = () => {} }: { setDir:
     for (const { size, png: bytes } of derived) {
       const file = `${icon.id}-${iconVariant(size)}.png`;
       await writeFile(path.join(root, file), bytes);
-      png.push({ size, ...files(bytes, file) });
+      png.push({ size, ...filePin(bytes, file) });
     }
-    listed.push({ id: icon.id, ...(icon.accent ? { accent: icon.accent } : {}), svg: files(svg, `${icon.id}.svg`), png });
+    listed.push({ id: icon.id, ...(icon.accent ? { accent: icon.accent } : {}), svg: filePin(svg, `${icon.id}.svg`), png });
   }
 
   log("pack one atlas per size");
@@ -235,7 +248,7 @@ export async function buildIconKit({ setDir, outDir, log = () => {} }: { setDir:
     const name = `${set.set}.atlas-${iconVariant(atlas.size)}`, manifest = await resolveAssetObject(root, atlas.manifest);
     await writeFile(path.join(root, `${name}.png`), atlas.png.bytes);
     await writeFile(path.join(root, `${name}.json`), manifest);
-    atlases.push({ ...atlas, image: files(atlas.png.bytes, `${name}.png`), entries: files(manifest, `${name}.json`) });
+    atlases.push({ ...atlas, image: filePin(atlas.png.bytes, `${name}.png`), entries: filePin(manifest, `${name}.json`) });
   }
 
   log(`export and pack ${set.set}.tar (${SPRITE_ATLAS_BUNDLE_PROFILE})`);

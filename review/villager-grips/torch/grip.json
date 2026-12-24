@@ -1,0 +1,50 @@
+{
+  "hands": {
+    "farmhand.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -0.4,
+        "little": -1,
+        "middle": -1,
+        "palm": -1,
+        "ring": -1,
+        "thumb": 0.5
+      },
+      "skinInPropMm": 0.99,
+      "thumb": true
+    },
+    "man.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": 1.1,
+        "palm": -0.6,
+        "ring": -0.3,
+        "thumb": -0.6
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "weaver.r": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 2.3,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    }
+  },
+  "like": "lifting an iron",
+  "people": [
+    "weaver",
+    "man",
+    "farmhand"
+  ],
+  "prop": "torch"
+}

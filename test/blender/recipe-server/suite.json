@@ -1,5 +1,5 @@
 {
-  "note": "Exercises the recipe server's warm Blender (#1067) through component and whole runs, warm/cold byte comparisons, cancellation and manifest edits. Simulated oak and beech share baked wood across their levels, with the oak preview compared to the cold kit build (#1073). Reads the catalogued Quaternius bark and its normal map, the Poly Haven fir twig atlas and the authored Outpost .blend.",
+  "note": "Exercises the recipe server's warm Blender (#1067) through component and whole runs, warm/cold byte comparisons, cancellation and manifest edits. Reads the catalogued Quaternius bark and its normal map, the Poly Haven fir twig atlas and the authored Outpost .blend.",
   "timeout": 30,
   "ktx": true,
   "lfs": [

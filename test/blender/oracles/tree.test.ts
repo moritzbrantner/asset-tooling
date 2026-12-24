@@ -12,7 +12,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { listGeometryNodeGroups, parseGeometrySidecar, runGeometryNodeGroup, withWarmGeometryNodes, type GeometryNodesRequest, type GeometryNodeValue } from "../../../src/geometry-nodes.ts";
 import { worldInputs, worldSources } from "../../../src/world-sources.ts";
 import { parityProblems, type KnownGap, type ParityMetric } from "../../oracle-parity.ts";
-import { measureTree, readTree, skeleton, type Skeleton, type TreeMesh } from "./tree-skeleton.ts";
+import { measureLimbs, measureTree, readTree, skeleton, tubes, type Rings, type Skeleton, type TreeMesh } from "./tree-skeleton.ts";
 import { oracleBark, readBark, stretched, type Bark, type OracleBark } from "./tree-bark.ts";
 import { measureLeaves, readLeaves, type Leaf } from "./tree-leaves.ts";
 
@@ -93,32 +93,31 @@ const report = (title: string, metrics: ParityMetric[]) => console.log([title, .
  * Over the limit with the limbs joined, which is what the group makes when nothing is set, with how far off the oracle
  * they were, rounded up to three digits. As plain tubes (Joints 0), which is how the group was shaped (#1253), 15 were
  * over: docs/geometry-nodes.md lists them. That comparison is not run here, since it grows another 24 trees.
+ *
+ * Until the forks were Modular Tree's own (#1338) there were 24. A fork on a limb's first stretch started inside the
+ * trunk then, and the skeleton lost limbs on about three trees of each size. Eleven entries are gone, seven of them
+ * since such a fork starts from the bark on. The lost limbs had also flattered three numbers, which are higher or new since: read
+ * whole, the 12 m tree has 7.2 triangles a metre fewer than the oracle's and not 6.2, the 8 m tree 1.1, and the 8 m
+ * trees' turns from branch to branch vary as little as they did as plain tubes (#1259 lists that one). Two more grew
+ * a little: the branch radius at 8 m, where a broken limb's blunt end is no longer followed out along a twig, and
+ * the radius of the second level at 8 m, where the forks count and are thicker at their foot than they were.
  */
 const GAPS = ([
-  ["8 m branches 2 off", 3],
-  ["8 m lengths 1 off", 0.107],
-  ["8 m length in all off", 9.59],
+  ["8 m branches 2 off", 2.34],
+  ["8 m lengths 1 off", 0.104],
   ["8 m trunk radius off", 0.00169],
-  ["8 m trunk radius variety off", 0.000421],
-  ["8 m branch radius 1 off", 0.00844],
-  ["8 m branch radius 2 off", 0.0308],
-  ["8 m angles 1 off", 0.787],
-  ["8 m angles 1 variety off", 0.44],
-  ["8 m angles 2 off", 1.07],
-  ["8 m triangles per metre variety off", 0.641],
-  ["12 m branches 1 off", 0.25],
-  ["12 m branches 1 variety off", 0.305],
-  ["12 m lengths 2 off", 0.0646],
+  ["8 m trunk radius variety off", 0.000422],
+  ["8 m branch radius 1 off", 0.00871],
+  ["8 m branch radius 2 off", 0.0311],
+  ["8 m angles 1 off", 0.698],
+  ["8 m angles 1 variety off", 0.339],
+  ["8 m turns 1 variety off", 3.06],
+  ["8 m triangles per metre off", 1.1],
   ["12 m trunk radius off", 0.00296],
-  ["12 m trunk radius variety off", 0.000749],
-  ["12 m branch radius 2 off", 0.0212],
-  ["12 m angles 1 off", 0.983],
-  ["12 m angles 1 variety off", 1.09],
-  ["12 m rise 1 variety off", 2.32],
-  ["12 m spacing 1 off", 0.0177],
-  ["12 m spacing 1 variety off", 0.0173],
-  ["12 m triangles per metre off", 6.21],
-  ["12 m triangles per metre variety off", 1.29],
+  ["12 m trunk radius variety off", 0.000748],
+  ["12 m branch radius 2 off", 0.0188],
+  ["12 m rise 1 variety off", 2.16],
+  ["12 m triangles per metre off", 7.2],
 ] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1259" }));
 
 test("Tree is within Modular Tree's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
@@ -145,6 +144,38 @@ test("a bare pole, right angles, no taper and half the branches miss the limits"
     // Twice the limit, so that no measure with a small known gap passes as a control.
     for (const measure of missed) assert.ok(off(measure).value > 2 * off(measure).limit, `${name} misses ${measure}: ${off(measure).value} against ${off(measure).limit}`);
   }
+}));
+
+/** Metres of radius below which the MTree source puts leaves on a limb, and Tree when nothing is set. */
+const THIN = 0.012;
+/**
+ * Modular Tree's limbs as it grew them, before its mesher joins and smooths them: tree_limbs_oracle.py grows the
+ * source's trees through the source's own code and writes each limb's rings.
+ */
+async function oracleLimbs(size: Size) {
+  const file = path.join(await work(), `oracle-limbs-${size.Height}.json`), root = path.resolve(import.meta.dirname, "../../..");
+  await promisify(execFile)(process.env.ASSET_TOOLING_BLENDER!, ["-b", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "tree_limbs_oracle.py"), "--", root, file, ...[size.Height, size.Spread, size.Density, ...size.seeds].map(String)], { maxBuffer: 1 << 26 });
+  return JSON.parse(await readFile(file, "utf8")) as Rings[][];
+}
+
+test("Tree grows as many limbs as Modular Tree, as many metres of them and as much thin limb", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
+  // Not read from the surface: both tools' own rings, limb by limb. Tree's are those of its plain tubes, where every
+  // limb is a part. The rings are as they were set, so measuring again changes nothing and every limit is the
+  // oracle's own spread. This is the wood the leaves sit on: a limb thinner than 12 mm has them (#1338).
+  const metrics: ParityMetric[] = [], references: Measured[][] = [];
+  for (const size of SIZES) {
+    const theirs = (await oracleLimbs(size)).map((limbs) => measureLimbs(limbs, THIN, LEAST));
+    references.push(theirs);
+    metrics.push(...against((await ours(size, { Joints: 0 })).map((tree) => measureLimbs(tubes(tree), THIN, LEAST)), theirs, theirs, size.name));
+  }
+  report("Tree's limbs", metrics);
+  assert.deepEqual(parityProblems(metrics), []);
+  // A tree that never forks has too few limbs and too few metres of them, on four trees as the controls above.
+  const size = { ...SIZES[0]!, seeds: SIZES[0]!.seeds.slice(0, 4) };
+  const wrong = against((await ours(size, { Forks: 0, Joints: 0 })).map((tree) => measureLimbs(tubes(tree), THIN, LEAST)), references[0]!, references[0]!, size.name);
+  report("no forks", wrong);
+  const off = (measure: string) => wrong.find((metric) => metric.name === `${size.name} ${measure} off`)!;
+  for (const measure of ["limbs", "metres of limb"]) assert.ok(off(measure).value > 2 * off(measure).limit, `no forks misses ${measure}: ${off(measure).value} against ${off(measure).limit}`);
 }));
 
 /** The first limb with a ring wider than the one before it, by more than a hundredth of a millimetre of rounding. */
@@ -317,10 +348,12 @@ test("a texture is as long on the bark as it is wide, more nearly than on Modula
       const limit = Math.min(...oracle[i]!);
       for (const [kind, shares] of [["joined", mine[i]!], ["plain", tubes[i]!]] as const) assert.ok(Math.max(...shares) < limit, `${size.name}, ${kind}: ${share(shares)} of the bark stretched by more than ${times}, Modular Tree ${share(oracle[i]!)}`);
     });
-    // In numbers of its own: as plain tubes 80 % of the bark is within a tenth of square and 92 % within a quarter. What
+    // In numbers of its own: as plain tubes 79 % of the bark is within a tenth of square and 92 % within a quarter. What
     // is left is where a limb narrows fast, since U goes once round it however thin it gets. Joined, the smoothing moves
-    // the points round every joint after the UVs are laid, as Modular Tree's does: 55 % and 68 %.
-    for (const [kind, shares, limits] of [["plain", tubes, [0.2, 0.08, 0.01]], ["joined", mine, [0.45, 0.32, 0.1]]] as const) shares.forEach((trees, i) => assert.ok(Math.max(...trees) < limits[i]!, `${size.name}, ${kind}: ${share(trees)} stretched by more than ${STRETCHES[i]}, at most ${limits[i]! * 100} %`));
+    // the points round every joint after the UVs are laid, as Modular Tree's does: 55 % and 68 %. The 79 % was 80 %
+    // until a fork narrowed as Modular Tree's does, by two rings' worth over its first ring's distance (#1338): the
+    // four 8 m trees have 15.3 to 20.1 % of their bark stretched by more than a tenth, and had 14 to 18 %.
+    for (const [kind, shares, limits] of [["plain", tubes, [0.21, 0.08, 0.01]], ["joined", mine, [0.45, 0.32, 0.1]]] as const) shares.forEach((trees, i) => assert.ok(Math.max(...trees) < limits[i]!, `${size.name}, ${kind}: ${share(trees)} stretched by more than ${STRETCHES[i]}, at most ${limits[i]! * 100} %`));
     // Modular Tree has a seam round the foot of each limb but the trunk, as the joined tree has in the test above, and
     // none round an end, since its tubes are open there. Its joints can be counted without its skeleton: the patch
     // of each has one triangle without area in the texture, where its mesher gives the circle's last point the UV of
@@ -376,13 +409,15 @@ const leafReferences = SIZES.map((size) => once(async () => {
 const leavesCompared = async (index: number, mine: Measured[]) => against(mine, ...await leafReferences[index]!(), SIZES[index]!.name);
 
 /**
- * Over the limit, with how far off the oracle they were, rounded up to three digits. All three are the 8 m tree's count:
- * a limb has as many leaves as the oracle's, and the tree has less thin limb, on its forks (#1259).
+ * Over the limit, with how far off the oracle they were, rounded up to three digits. All three are the 8 m tree's count.
+ * The tree has as much thin limb as the oracle's since its forks are Modular Tree's (the test of the limbs above), which
+ * took 56 of 319 leaves off this. What is left is on the twigs: the oracle's twig has four rings with leaves, one of them
+ * at its very start, and Tree's has three points, the first 10 cm along it (#1338).
  */
 const LEAF_GAPS = ([
-  ["8 m leaves off", 319],
-  ["8 m leaf area in all off", 9.93],
-  ["8 m leaf area by height off", 0.993],
+  ["8 m leaves off", 263],
+  ["8 m leaf area in all off", 8.18],
+  ["8 m leaf area by height off", 0.818],
 ] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1338" }));
 
 test("Tree's leaves are within the MTree source's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {

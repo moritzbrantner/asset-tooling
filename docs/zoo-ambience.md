@@ -2,7 +2,7 @@
 
 Looping ambience beds and background music for Zoo ([#1292](https://github.com/moritzbrantner/asset-tooling/issues/1292), [zoo#121](https://github.com/moenarch-games/zoo/issues/121)), from CC0 recordings. They play under the one-shots of [`zoo-sounds`](zoo-sounds.md). It is built as a [sound bundle](sound-bundles.md) of looping cues.
 
-- **Release:** one rolling release, `zoo-ambience`. CI publishes it when a change to its recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)).
+- **Release:** one rolling release, `zoo-ambience`. CI publishes it when a change to its recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). Zoo follows it with Renovate (`consumers.json`).
 - **Build:** `bun scripts/build-zoo-ambience.ts --out <directory>`.
 - **Playback:** game-audio `b16dc0e` or later, the first with looping cues and the ambience and music buses. Start a cue with `trigger`, and end it with `stop_key`: it fades out over 1.5 s (beds) or 2 s (music).
 

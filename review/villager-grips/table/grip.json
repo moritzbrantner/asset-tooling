@@ -1,0 +1,50 @@
+{
+  "hands": {
+    "farmhand.l": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 2.2,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "man.l": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 2.2,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    },
+    "weaver.l": {
+      "fingers": 4,
+      "gapsMm": {
+        "index": -1,
+        "little": -1,
+        "middle": -1,
+        "palm": 2.1,
+        "ring": -1,
+        "thumb": -1
+      },
+      "skinInPropMm": 1,
+      "thumb": true
+    }
+  },
+  "like": "wiping a table (a flat hand)",
+  "people": [
+    "weaver",
+    "man",
+    "farmhand"
+  ],
+  "prop": "table"
+}

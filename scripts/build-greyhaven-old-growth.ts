@@ -25,7 +25,7 @@ import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, lodChain, type L
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
 import type { AssetRef } from "../src/operations.js";
 import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
-import { NATURE_CHAIN_DISTANCES, NATURE_IMPOSTORS } from "./build-greyhaven-nature.ts";
+import { NATURE_CHAIN_DISTANCES, NATURE_IMPOSTORS } from "../src/greyhaven-nature-lods.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const OLD_GROWTH_TREES = ["ancient-oak", "ancient-beech", "ancient-yew"] as const;

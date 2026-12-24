@@ -25,6 +25,11 @@ on:
         required: false
         default: ""
         type: string
+      handovers:
+        description: How often this build was handed to a new run to get an AMD runner (the publish job sets it)
+        required: false
+        default: "0"
+        type: string
 
 permissions:
   contents: read
@@ -77,6 +82,8 @@ jobs:
     permissions:
       contents: write
       issues: write
+      actions: write  # hands a Blender release to a new run
+      pull-requests: read  # the pull request that merged the commit, for the studio link of that run
     # One publish per release at a time; a newer push supersedes a queued one.
     concurrency:
       group: publish-release-${{ matrix.release }}
@@ -88,11 +95,44 @@ jobs:
     env:
       OUT: release-out
     steps:
+      # #1282, docs/blender-script.md#the-same-bytes-on-every-runner: Blender's mesh raycasts round differently on Intel
+      # and AMD, and a job cannot choose its runner's processor. So a published Blender build always comes from an AMD
+      # runner: on another one the job builds nothing and starts this workflow again for its release.
+      - id: runner
+        name: Hand a Blender release to an AMD runner
+        if: matrix.blender
+        env:
+          RELEASE: ${{ matrix.release }}
+          HANDOVERS: ${{ inputs.handovers || '0' }}
+          REVIEW_ENTRIES: ${{ inputs.review_entries }}
+          REVIEW_GITHUB_REF: ${{ inputs.review_github_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          processor=$(lscpu | sed -n 's/^Model name: *//p')
+          if grep -q AuthenticAMD /proc/cpuinfo; then
+            echo "$RELEASE builds on $processor"
+            exit 0
+          fi
+          if (( HANDOVERS >= 10 )); then
+            echo "::error::$RELEASE got no AMD runner in $HANDOVERS handovers (this one: $processor); nothing was published"
+            exit 1
+          fi
+          if [[ -z "$REVIEW_GITHUB_REF" && "$GITHUB_EVENT_NAME" == push ]]; then
+            number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].number // empty' || true)
+            if [[ -n "$number" ]]; then REVIEW_GITHUB_REF="$GITHUB_REPOSITORY#$number"; fi
+          fi
+          gh workflow run publish-releases.yml --repo "$GITHUB_REPOSITORY" --ref main -f release="$RELEASE" \
+            -f handovers="$((HANDOVERS + 1))" -f review_entries="$REVIEW_ENTRIES" -f review_github_ref="$REVIEW_GITHUB_REF"
+          echo "handed=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::$RELEASE was not built on $processor; a new run of this workflow builds it, and the live release stays until then"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.runner.outputs.handed != 'true'
         with:
           lfs: false
           persist-credentials: false
       - uses: ./.github/actions/build-release
+        if: steps.runner.outputs.handed != 'true'
         with:
           release: ${{ matrix.release }}
           blender: ${{ matrix.blender }}
@@ -104,6 +144,7 @@ jobs:
       # #691: nothing is published that the game could not decode. The changed entries load through three's
       # GLTFLoader with the meshopt and KTX2 decoders and through mmorpg's native glTF path.
       - name: Load the changed entries through the game's loaders
+        if: steps.runner.outputs.handed != 'true'
         env:
           RELEASE: ${{ matrix.release }}
           GH_TOKEN: ${{ github.token }}
@@ -114,7 +155,7 @@ jobs:
       # #906: the entries the live release holds before this publish replaces it, so the review job submits only what
       # changed. A release with no live tar keeps `{}` and every entry is new.
       - name: Keep the live entries for the Production Studio
-        if: vars.PRODUCTION_STUDIO_URL != ''
+        if: steps.runner.outputs.handed != 'true' && vars.PRODUCTION_STUDIO_URL != ''
         env:
           RELEASE: ${{ matrix.release }}
           GH_TOKEN: ${{ github.token }}
@@ -123,7 +164,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/studio-previous"
           bun scripts/production-studio-submit.ts previous "$RELEASE" "$RUNNER_TEMP/studio-previous/previous.json"
       - name: Upload the live entries for the Production Studio
-        if: vars.PRODUCTION_STUDIO_URL != ''
+        if: steps.runner.outputs.handed != 'true' && vars.PRODUCTION_STUDIO_URL != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: studio-previous-${{ matrix.release }}
@@ -131,6 +172,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Check consumers and publish
+        if: steps.runner.outputs.handed != 'true'
         env:
           RELEASE: ${{ matrix.release }}
           GH_TOKEN: ${{ github.token }}
@@ -152,7 +194,7 @@ jobs:
           retention-days: 7
       # #732: a failed publish opens (or comments on) one issue per release, closed again when the release publishes.
       - name: Report the publish on its release issue
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.runner.outputs.handed != 'true' }}
         env:
           RELEASE: ${{ matrix.release }}
           STATUS: ${{ job.status }}
@@ -251,7 +293,7 @@ jobs:
           if [[ ! -f "$previous" ]]; then
             # Without the pre-publish entries every entry would look new; say so instead of flooding the inbox.
             echo "### Production Studio: $RELEASE" >> "$GITHUB_STEP_SUMMARY"
-            echo "Not submitted: the publish job kept no pre-publish entries (it failed before publishing)." >> "$GITHUB_STEP_SUMMARY"
+            echo "Not submitted: the publish job kept no pre-publish entries (it failed before publishing, or handed the build to a new run)." >> "$GITHUB_STEP_SUMMARY"
             echo "::warning::$RELEASE: no pre-publish entries were kept; nothing was submitted to the Production Studio"
             exit 0
           fi

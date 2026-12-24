@@ -15,13 +15,14 @@ export const oracleMissing = !existsSync(PYTHON) && "the oracle is not installed
 
 /** What plant_measure.py says of one plant. */
 export type Measured = {
-  blades: number; stalks: number; stems: number; bottom: number; foot: number[]; size: number[];
+  blades: number; stalks: number; stems: number; bottom: number; foot: number[]; stemBottom: number; size: number[];
   mapped: Record<"blade" | "stalk", boolean | null>; unassigned: number; each: { z: number[]; angle: number[] }; metrics: Record<string, number>;
 };
 export type OracleJob = { name: string; source: "plant" | "flower"; seed: number; values?: Record<string, number> };
 /** Which material slots are which part: by index for the oracle's .npz, by material name for a run's .glb. */
 export type Parts = Record<string, (string | number)[]>;
-export type MeasureJob = { name: string; parts: Parts } & ({ mesh: string } | { control: "ball" });
+/** `loose`: the stalks carry no blades (a flower's grains). `step`: degrees from one blade to the next round the stem, if not the golden angle. */
+export type MeasureJob = { name: string; parts: Parts; loose?: boolean; step?: number } & ({ mesh: string } | { control: "ball" });
 
 // Named as URLs so that a change to either script runs the tests that use it (scripts/source-closure.ts).
 const ORACLE = new URL("./plant_oracle.py", import.meta.url), MEASURE = new URL("./plant_measure.py", import.meta.url);
@@ -38,13 +39,13 @@ export const runOracle = (directory: string, jobs: OracleJob[]) =>
 export const measurePlants = (directory: string, jobs: MeasureJob[]) => python(directory, MEASURE, jobs) as Promise<Record<string, Measured>>;
 
 /** How far two samples' distributions are apart: the mean distance between their quantiles (Wasserstein). */
-function apart(a: number[], b: number[]) {
+export function apart(a: number[], b: number[]) {
   const [low, high] = [a, b].map((values) => [...values].sort((p, q) => p - q)) as [number[], number[]], steps = 720;
   let sum = 0;
   for (let i = 0; i < steps; i += 1) sum += Math.abs(low[Math.floor(((i + 0.5) / steps) * low.length)]! - high[Math.floor(((i + 0.5) / steps) * high.length)]!);
   return sum / steps;
 }
-const deviation = (values: number[]) => { const mean = values.reduce((a, b) => a + b, 0) / values.length; return Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length); };
+export const deviation = (values: number[]) => { const mean = values.reduce((a, b) => a + b, 0) / values.length; return Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length); };
 export const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
 /**
@@ -52,21 +53,24 @@ export const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / va
  * measure is one metric: how far a set's values are from the oracle's as distributions, in the oracle's own standard
  * deviations between seeds (in the measure's unit where all the oracle's plants have the same value). Its limit is the
  * distance that 99 of 100 random picks of `count` of the oracle's plants, as many of each case, keep to its other ones.
+ * `names` are the measures to judge by, all of them if not given: a flower head has no stem to lean.
  */
-export function judgeAgainst(oracle: Measured[], cases: number, count: number, rounds = 2000) {
+export function judgeAgainst(oracle: Measured[], cases: number, count: number, names = Object.keys(oracle[0]!.metrics), rounds = 2000) {
   if (count % cases || oracle.length % cases || count >= oracle.length) throw new Error(`${count} of ${oracle.length} plants do not split into ${cases} cases`);
-  const names = Object.keys(oracle[0]!.metrics);
+  for (const name of names) if (!(name in oracle[0]!.metrics)) throw new Error(`${name} is not measured`);
+  // The same picks for every measure, so a measure's limit does not move when another one is added.
+  const picks = Array.from({ length: rounds }, (_, round) => {
+    const picked = new Set<number>();
+    for (let at = 0; at < cases; at += 1) {
+      const own = oracle.map((_, i) => i).filter((i) => i % cases === at).map((i) => [seededUnit(1329, round, i), i] as const).sort((a, b) => a[0] - b[0]);
+      for (const [, i] of own.slice(0, count / cases)) picked.add(i);
+    }
+    return picked;
+  });
   const scales = new Map<string, { all: number[]; unit: number; limit: number }>();
-  for (const [metric, name] of names.entries()) {
+  for (const name of names) {
     const all = oracle.map(({ metrics }) => metrics[name]!), unit = deviation(all) || 1;
-    const distances = Array.from({ length: rounds }, (_, round) => {
-      const picked = new Set<number>();
-      for (let at = 0; at < cases; at += 1) {
-        const own = all.map((_, i) => i).filter((i) => i % cases === at).map((i) => [seededUnit(1329 + metric, round, i), i] as const).sort((a, b) => a[0] - b[0]);
-        for (const [, i] of own.slice(0, count / cases)) picked.add(i);
-      }
-      return apart(all.filter((_, i) => picked.has(i)), all.filter((_, i) => !picked.has(i)));
-    }).sort((a, b) => a - b);
+    const distances = picks.map((picked) => apart(all.filter((_, i) => picked.has(i)), all.filter((_, i) => !picked.has(i)))).sort((a, b) => a - b);
     scales.set(name, { all, unit, limit: distances[Math.floor(rounds * 0.99)]! / unit });
   }
   return (mine: Measured[]): ParityMetric[] => names.map((name) => {

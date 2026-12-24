@@ -16,7 +16,7 @@ import { TREE_LEVELS, buildGreyhavenTreeComponents, compareTreePrimitives, treeC
 
 const ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const args = process.argv.slice(2), option = (name: string, fallback: string) => (args.includes(name) ? args[args.indexOf(name) + 1]! : fallback);
-// A grown crown (the oak and beech grow season by season since #1039 and build no components yet).
+// Any crowned piece; the bare dead oak builds no components.
 const piece = option("--piece", "alder") as TreeComponentRequest["piece"];
 const out = path.resolve(option("--out", path.join(ROOT, ".artifacts/tree-partial-regeneration")));
 await mkdir(out, { recursive: true });

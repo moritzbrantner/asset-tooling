@@ -29,15 +29,16 @@ jobs:
     outputs:
       os: ${{ steps.detect.outputs.os }}
       check: ${{ steps.detect.outputs.check }}
-      blender: ${{ steps.detect.outputs.blender }}
-      blender-enabled: ${{ steps.detect.outputs.blender-enabled }}
+      # The plan's Blender jobs without those whose inputs already passed (the `passed` step below).
+      blender: ${{ steps.passed.outputs.matrix || steps.detect.outputs.blender }}
+      blender-enabled: ${{ steps.detect.outputs.blender-enabled == 'true' && steps.passed.outputs.remaining != '0' }}
       selected-bundle-consumer: ${{ steps.detect.outputs.selected-bundle-consumer }}
       releases: ${{ steps.detect.outputs.releases }}
       canonical-storage: ${{ steps.detect.outputs.canonical-storage }}
       processing-contract: ${{ steps.detect.outputs.processing-contract }}
       pages: ${{ steps.detect.outputs.pages }}
       stability: ${{ steps.detect.outputs.stability }}
-      allow-skipped: ${{ steps.detect.outputs.allow-skipped }}
+      allow-skipped: ${{ steps.left.outputs.allow-skipped || steps.detect.outputs.allow-skipped }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,6 +58,28 @@ jobs:
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/ci-impact.sh
+      # A Blender job whose digest already passed is taken out of the matrix here, so it never waits for a runner
+      # (owner decision, 2026-12-24; jobs that only had to report a skip waited 5 to 32 minutes for one). The key is
+      # the one the job's own `passed` step computes, which works because this job and blender-script run on the
+      # same runner label. The step's summary lists what was left out, with the runs that passed. The nightly run,
+      # a dispatch and "Re-run all jobs" leave nothing out.
+      - name: Leave out the Blender jobs that already passed
+        id: passed
+        if: steps.detect.outputs.blender-enabled == 'true'
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
+        with:
+          mode: filter
+          matrix: ${{ steps.detect.outputs.blender }}
+          check: blender-script-
+          enabled: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+      # With no Blender job left, blender-script does not start, and merge-ready has to accept that.
+      - name: Let merge-ready accept that no Blender job is left
+        id: left
+        if: steps.passed.outputs.remaining == '0'
+        shell: bash
+        env:
+          ALLOW: ${{ steps.detect.outputs.allow-skipped }}
+        run: echo "allow-skipped=$(jq -c '. + ["blender-script"] | unique' <<<"$ALLOW")" >> "$GITHUB_OUTPUT"
       # Only a suite whose suite.json has `worldSources: infinigen` installs the Infinigen environment (2.3 GB), and it
       # runs only when its own sources change. This resolves the pins on every run, so an update that its Python
       # cannot install fails here and is not merged.
@@ -79,7 +102,7 @@ jobs:
       # file, on macOS and Windows the package's own code, tests and runtime. The nightly run and a dispatch never skip.
       - name: Look for an earlier pass on the same inputs
         id: passed
-        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
         with:
           check: check-${{ matrix.os }}
           extra: ${{ matrix.inputs }}
@@ -97,7 +120,7 @@ jobs:
         run: bun run check
       - name: Remember this pass
         if: steps.passed.outputs.hit != 'true'
-        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
         with:
           mode: record
           key: ${{ steps.passed.outputs.key }}
@@ -169,7 +192,7 @@ jobs:
   blender-script:
     needs: impact
     if: needs.impact.outputs.blender-enabled == 'true'
-    name: blender-script (${{ matrix.suite }})
+    name: blender-script (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     # Each suite's test/blender/<suite>/suite.json names its LFS payloads, timeout, KTX need and outside tools
@@ -185,9 +208,9 @@ jobs:
       # run and a dispatch never skip.
       - name: Look for an earlier pass on the same inputs
         id: passed
-        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
         with:
-          check: blender-script-${{ matrix.suite }}
+          check: blender-script-${{ matrix.name }}
           extra: ${{ matrix.inputs }}
           enabled: ${{ matrix.inputs != '' && (github.event_name == 'pull_request' || github.event_name == 'push') }}
       - name: Set up Bun
@@ -253,7 +276,7 @@ jobs:
           bun test ${{ matrix.tests }}
       - name: Remember this pass
         if: steps.passed.outputs.hit != 'true'
-        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@e4c912bf266c2226b5a92deeae19530907d7ddea
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
         with:
           mode: record
           key: ${{ steps.passed.outputs.key }}

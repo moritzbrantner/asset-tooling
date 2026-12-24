@@ -1,6 +1,6 @@
 # Zoo HUD icon style candidates
 
-Two styles for Zoo's build toolbar and top bar, each drawing the same eight icons, for the owner to choose from ([#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296)). This is review material and is never published. The chosen style becomes the full `zoo-hud` set, and its HUD frames follow the same look.
+Two styles for Zoo's build toolbar and top bar, each drawing the same eight icons, for the owner to choose from ([#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296)). The owner picked A on 2026-12-24, and it became the [`zoo-hud`](../../docs/zoo-hud.md) release. This is review material and is never published.
 
 | Candidate | Sheet | Look | Strength | Weakness |
 | --- | --- | --- | --- | --- |

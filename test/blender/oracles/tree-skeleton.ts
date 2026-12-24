@@ -243,6 +243,9 @@ export function skeleton(mesh: TreeMesh, step: number, least: number): Skeleton 
   /** Slices a part from `foot` on, which lies in `from`. */
   function place(id: number, foot: number[], base?: ReturnType<typeof inside>, middle?: Vec) {
     rings.push(ringsFrom(foot));
+    // A limb that never left its parent, such as a fork that runs along inside its limb, has no axis to stand on: what
+    // starts in it stands on that parent.
+    while (base && middle && !base.limb.axis.length && base.limb.parent) { const to = nearest(base.limb.parent, middle); base = { ...to, limb: base.limb.parent, share: to.distance / to.radius }; }
     const loops = slice(mesh, own.get(id)!, walk(points, near, foot.map((v) => [v, 0])), step);
     const first = loops.filter((loop) => !loop.below).sort((a, b) => b.weight - a.weight)[0];
     if (!first) return;
@@ -365,4 +368,49 @@ export function measureTree(mesh: TreeMesh, made: Skeleton): Record<string, numb
     "area by height": bins,
     "triangles per metre": [mesh.faces.length / made.limbs.reduce((sum, { reach }) => sum + reach, 0)],
   };
+}
+
+/** A limb as it was grown: the middle and the radius of each of its rings, from its start to its tip. */
+export type Rings = { points: Vec[]; radii: number[] };
+
+/**
+ * The limbs of a tree of plain tubes, one for each part of the mesh: its rings of vertices, counted in edges from a
+ * flat end. A tube's first ring lies inside its parent, on that limb's axis, so a limb is longer here by that hidden
+ * start than from the bark on.
+ */
+export function tubes(mesh: TreeMesh): Rings[] {
+  const { points, faces } = mesh, near = points.map(() => new Set<number>()), parts = sets(points.length), own = new Map<number, TreeMesh["faces"]>();
+  for (const face of faces) face.forEach((a, k) => { const b = face[(k + 1) % 3]!; near[a]!.add(b); near[b]!.add(a); parts.join(a, b); });
+  for (const face of faces) { const id = parts.find(face[0]); own.set(id, own.get(id) ?? []); own.get(id)!.push(face); }
+  return [...own.values()].flatMap((part) => {
+    const foot = flats(mesh, part)[0];
+    if (!foot) return [];
+    const seen = new Set(foot), limb: Rings = { points: [], radii: [] };
+    for (let ring = foot; ring.length; ring = [...new Set(ring.flatMap((v) => [...near[v]!]))].filter((v) => !seen.has(v) && seen.add(v))) {
+      const middle = ring.reduce((sum, v) => add(sum, points[v]!, 1 / ring.length), [0, 0, 0] as Vec);
+      limb.points.push(middle);
+      limb.radii.push(ring.reduce((sum, v) => sum + size(sub(points[v]!, middle)), 0) / ring.length);
+    }
+    return [limb];
+  });
+}
+
+/**
+ * What a tree's wood comes to, limb by limb: how many limbs of `least` metres or more it has, how many metres of limb,
+ * and how many of those are thinner than `thin`. Between two rings a limb narrows evenly.
+ */
+export function measureLimbs(limbs: Rings[], thin: number, least: number): Record<string, number[]> {
+  let count = 0, metres = 0, fine = 0;
+  for (const { points, radii } of limbs) {
+    let long = 0;
+    for (let i = 0; i + 1 < points.length; i += 1) {
+      const step = size(sub(points[i + 1]!, points[i]!)), [a, b] = [radii[i]!, radii[i + 1]!];
+      long += step;
+      // The share of the step on which the radius is below `thin`.
+      fine += step * (a < thin && b < thin ? 1 : a >= thin && b >= thin ? 0 : (thin - Math.min(a, b)) / Math.abs(a - b));
+    }
+    metres += long;
+    if (long >= least) count += 1;
+  }
+  return { limbs: [count], "metres of limb": [metres], "metres of thin limb": [fine] };
 }

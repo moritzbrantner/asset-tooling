@@ -189,6 +189,18 @@ test("the operation paints and shades outcrop-1 as the kit's recipe does", { ski
   assert.ok(shallow.normal < 0.93, `with a short reach the mean cosine is ${shallow.normal}`);
 });
 
+test("the material has an occlusionTexture when Occlusion is on, and none by default", { skip, timeout: TIMEOUT }, async () => {
+  const [detailed, mesh] = await Promise.all([sculpt(), recipe()]);
+  const bake = async (values: Record<string, GeometryNodeValue>) => {
+    const result = await run("Bake Rock Surface", { Detailed: detailed.rock, Mesh: mesh }, { "Texture Size": 64, Samples: 1, Margin: 1, "Tangent Space": true, ...values });
+    return (await read(asInput(result))).getRoot().listMaterials()[0]!;
+  };
+  const [on, off] = await Promise.all([bake({ Occlusion: true }), bake({})]);
+  assert.ok(on.getOcclusionTexture(), "the material has an occlusionTexture");
+  assert.equal(on.getOcclusionTexture(), on.getMetallicRoughnessTexture(), "occlusion is packed with roughness and metallic");
+  assert.equal(off.getOcclusionTexture(), null);
+});
+
 test("Part Triangles keeps the stones at the foot through the kit's budget", { skip, timeout: TIMEOUT }, async () => {
   const { rock } = await sculpt(), source = parts(triangles(await read(rock)));
   assert.ok(source.length > 10, `the sculpt has loose stones: ${source.length} parts`);

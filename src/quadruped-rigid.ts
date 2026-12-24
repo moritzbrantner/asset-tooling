@@ -380,11 +380,16 @@ export async function packageQuadrupedRigidFamily(root: string, options: Quadrup
     if (canonicalJson(assertRigidAnimal(document, member.profile ?? QUADRUPED_RIGID, `${member.key} bundle`)) !== canonicalJson(observations)) throw new Error(`${member.key}: the bundle changed the measured rig, clips or bounds`);
   }
   await writeFile(path.join(root, `${options.tarName.replace(/\.tar$/, "")}.LICENSE.txt`), license.text);
+  // By key, then variant: several members can share a key (#1312).
+  const animals: Record<string, Record<string, Pick<QuadrupedFamilyMember, "source" | "provenance"> & { imported: AssetRef; observations: QuadrupedRigidObservations }>> = {};
+  for (const { member, imported, observations } of built) {
+    (animals[member.key] ??= {})[variant(member)] = { source: member.source, imported, provenance: member.provenance, observations };
+  }
   return {
     ...packed, descriptor, manifest,
     lineage: {
       release: options.release, profile: QUADRUPED_RIGID_PROFILE, license: { spdx: license.spdx, attribution: license.attribution, evidenceUrl: license.evidenceUrl },
-      animals: Object.fromEntries(built.map(({ member, imported, observations }) => [member.key, { source: member.source, imported, provenance: member.provenance, observations }])),
+      animals,
     },
   };
 }

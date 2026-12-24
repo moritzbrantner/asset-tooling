@@ -6,6 +6,8 @@ An icon set is a directory of hand-editable SVGs and one manifest, `icon-set.jso
 bun scripts/build-icon-kit.ts --set <set directory> --out <directory>
 ```
 
+`--frames <directory>` also builds the 9-slice frames and colour tokens of a HUD skin into the same release ([frame kits](frame-kits.md)).
+
 The code is [`src/icon-kit.ts`](../src/icon-kit.ts). It knows no icon set by name: a new set is a new directory. The unpublished fixture in [`test/fixtures/icon-kit`](../test/fixtures/icon-kit) is a complete example, and [`review/icon-kit/sheet.jpg`](../review/icon-kit/sheet.jpg) is its review sheet.
 
 ## The manifest
@@ -89,7 +91,9 @@ bun scripts/icon-style-review.ts --review review/ability-icon-styles --work .art
 
 It writes one sheet per candidate and `overview.jpg` with all of them, every icon 1:1 in a slot of the game's colours. It needs Playwright's Chromium, and any reference images from Git LFS. Candidates have no `releases/` file, so they are never published.
 
-Two optional fields show more. `variants` adds lines in another slot colour, such as a selected button, or without colour. `mocks` names HTML fragments of the game's HUD: each candidate's SVG goes into the elements marked `data-icon="<id>"`, and the copies appear side by side in `<mock>.jpg`.
+A finished set uses the same script with one candidate, whose `set` is the path of its directory under `assets/icon-sets`, and `group` on each icon for one row per group: see [`review/ability-icons/review.json`](../review/ability-icons/review.json), the full mmorpg set ([ability icons](ability-icons.md)). With one candidate there is no `overview.jpg`.
+
+Two optional fields show more. `variants` adds lines in another slot colour, such as a selected button, or without colour. `mocks` names HTML fragments of the game's HUD: each candidate's SVG goes into the elements marked `data-icon="<id>"`, and the copies appear side by side in `<mock>.jpg`. When a candidate names a frame set in `frames`, those frames border the elements marked `data-frame="<id>"` and its colour tokens are CSS variables in the mock: see [`review/zoo-hud`](../review/zoo-hud/review.json).
 
 [`review/ability-icon-styles`](../review/ability-icon-styles/README.md) holds the candidates for the mmorpg ability bar ([#1294](https://github.com/moritzbrantner/asset-tooling/issues/1294)), and [`review/zoo-hud-icon-styles`](../review/zoo-hud-icon-styles/README.md) those for Zoo's HUD ([#1296](https://github.com/moritzbrantner/asset-tooling/issues/1296)), which use both fields.
 

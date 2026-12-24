@@ -66,6 +66,17 @@ for _s, _side in zip(SIDES, ("Left", "Right")):
 CMU_UNIT = .0254 / .45  # its unit in metres
 CMU_RATE = 120
 
+# NVIDIA's SOMA skeleton, as Kimodo writes its generated movements to BVH: in centimetres, each finger from its palm bone.
+SOMA = {"pelvis": "Hips", "spine_01": "Spine1", "spine_02": "Spine2", "spine_03": "Chest", "neck_01": "Neck1", "head": "Head"}
+for _s, _side in zip(SIDES, ("Left", "Right")):
+    for _a, _b in (("clavicle", "Shoulder"), ("upperarm", "Arm"), ("lowerarm", "ForeArm"), ("hand", "Hand"),
+                   ("thigh", "Leg"), ("calf", "Shin"), ("foot", "Foot"), ("ball", "ToeBase")):
+        SOMA[f"{_a}_{_s}"] = _side + _b
+    for _f in FINGERS:
+        for _k in (1, 2, 3):
+            SOMA[f"{_f}_0{_k}_{_s}"] = f"{_side}Hand{_f.capitalize()}{_k if _f == 'thumb' else _k + 1}"
+SOMA_UNIT = .01
+
 
 def joint_names(rig):
     names = {b.name for b in rig.data.bones}
@@ -73,6 +84,8 @@ def joint_names(rig):
         table = RIGIFY
     elif CMU["spine_01"] in names:
         table = CMU
+    elif SOMA["neck_01"] in names:
+        table = SOMA
     else:
         table = {j: j if j in names else j.capitalize() for j in JOINTS}
     missing = [n for n in table.values() if n not in names]
@@ -165,14 +178,18 @@ class Library:
                 self.clips.setdefault(action.name.split("_Armature")[0], (rest, action, bpy.context.scene.render.fps / bpy.context.scene.render.fps_base))
 
     def add_take(self, file):
-        """A CMU take; its first frame is the T-pose the BVH release adds, which a clip leaves out."""
+        """A CMU take, whose first frame is the T-pose the BVH release adds and a clip leaves out, or a generated one."""
         actions = set(bpy.data.actions)
-        bpy.ops.import_anim.bvh(filepath=file, global_scale=CMU_UNIT, axis_forward="-Z", axis_up="Y", rotate_mode="NATIVE")
+        with open(file) as text:
+            head = text.read()
+        soma = f"JOINT {SOMA['neck_01']}\n" in head.replace("\r", "").replace(" \n", "\n")
+        rate = round(1 / float(head.split("Frame Time:")[1].split()[0])) if soma else CMU_RATE
+        bpy.ops.import_anim.bvh(filepath=file, global_scale=SOMA_UNIT if soma else CMU_UNIT, axis_forward="-Z", axis_up="Y", rotate_mode="NATIVE")
         rig = bpy.context.object
         rig.hide_render = True
         action = next(a for a in bpy.data.actions if a not in actions)
         rig.animation_data.action = None
-        self.clips[file.replace("\\", "/").rsplit("/", 1)[-1][:-4]] = (Rest(rig), action, CMU_RATE)
+        self.clips[file.replace("\\", "/").rsplit("/", 1)[-1][:-4]] = (Rest(rig), action, rate)
 
     def sample(self, name, start=None, end=None):
         """``name`` at ``FPS``: a list of ``(turns, positions)`` per frame, with its rest; ``start`` and ``end`` in
@@ -256,7 +273,7 @@ def transfer(target, source, frames, stance=1.0):
     carry = {j: source.turn[j].inverted() @ source.frame[j] @ target.frame[j].inverted() @ target.turn[j] for j in source.names}
     poses = []
     ankle = sum(source.at[f"foot_{s}"].z for s in SIDES) / 2
-    if source.names is CMU:  # A take's rest hangs from the hips at the origin; its floor is where the feet stand.
+    if source.names in (CMU, SOMA):  # A take's rest hangs from the hips at the origin; its floor is where the feet stand.
         ankle = sum(sorted(at[f"foot_{s}"].z for _, at in frames for s in SIDES)[:max(1, len(frames) // 5)]) / max(1, len(frames) // 5)
     for i, (turns, at) in enumerate(frames):
         near = stance if isinstance(stance, (int, float)) else stance[0] + (stance[1] - stance[0]) * smooth(i / (len(frames) - 1))

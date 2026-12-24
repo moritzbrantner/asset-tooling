@@ -1,0 +1,231 @@
+{
+  "artifacts": [
+    {
+      "byteLength": 877,
+      "mediaType": "application/json",
+      "path": "grip.json",
+      "role": "evidence",
+      "sha256": "ad7a3a7250855bda87a90bd47bfe3115d3687d8e663f50ccdaad9f0e5e4d943b"
+    },
+    {
+      "byteLength": 471748,
+      "mediaType": "model/gltf-binary",
+      "path": "lod0.glb",
+      "role": "lod",
+      "sha256": "5def1f68d3d8540395c73d5794a3398a8b52490684aed81572706b17832452f8"
+    }
+  ],
+  "baseline": null,
+  "candidateSha256": "263af44c7691fa97e89c186b5f100e4b01f1fe5b7a6ebe67efb29a8781c214fe",
+  "collision": {
+    "authority": "game",
+    "declaration": "none",
+    "reason": "A review model of a grip: the wearer's body owns collision, and no game loads it"
+  },
+  "evidence": {
+    "socket-alignment": {
+      "path": "grip.json",
+      "summary": "The hand people have when pouring from a jug by its handle: every hand's fingers on the prop and the skin inside it, in millimetres"
+    }
+  },
+  "frames": {
+    "coordinateSystem": "right-handed-y-up",
+    "origins": [
+      "socket-grip"
+    ],
+    "unit": "meter"
+  },
+  "kind": "asset-tooling.production-candidate",
+  "lods": [
+    {
+      "bounds": {
+        "max": [
+          0.475,
+          0.169,
+          0.071
+        ],
+        "min": [
+          -0.063,
+          -0.275,
+          -0.071
+        ]
+      },
+      "level": 0,
+      "materials": [
+        "Human.body",
+        "Human.body.001",
+        "Human.body.002",
+        "prop.iron",
+        "prop.light",
+        "prop.wood"
+      ],
+      "path": "lod0.glb",
+      "switchDistanceM": null,
+      "triangles": 11860,
+      "vertices": 6819
+    }
+  ],
+  "logicalAssetId": "villager.grip.lantern",
+  "producer": {
+    "processors": [
+      {
+        "id": "handhold",
+        "version": "3401ae6"
+      }
+    ],
+    "receipts": [],
+    "repository": "moritzbrantner/asset-tooling",
+    "revision": "88813b05c96477378b17ef6905d3d131ba3a7fc3"
+  },
+  "profile": {
+    "config": {
+      "shows": "lantern in the hands of weaver, man, farmhand, frozen as the clips hold it"
+    },
+    "configSha256": "1c433ad1a1a56d5d6cf7877015e5aa8fbb558c2b25668f14203293a64a82a1c1",
+    "constraints": {
+      "animation": [
+        "none"
+      ],
+      "checks": [
+        "lod-order",
+        "lod-reduction",
+        "material-names-stable",
+        "sockets-present"
+      ],
+      "collision": {
+        "authority": "game",
+        "requirement": "none",
+        "shapes": [
+          "box",
+          "capsule",
+          "convex-hull",
+          "sphere",
+          "triangle-mesh"
+        ],
+        "spaces": [
+          "socket-local"
+        ]
+      },
+      "evidence": [
+        "socket-alignment"
+      ],
+      "facets": [
+        "attached-rigid",
+        "modular-equipment"
+      ],
+      "lod": {
+        "minReductionPerLevel": 0.5,
+        "ratios": [
+          0.5,
+          0.2
+        ],
+        "strategy": "edge-collapse",
+        "unsupported": []
+      },
+      "materials": {
+        "maxCutout": null,
+        "maxOpaque": null,
+        "sameNameAcrossLevels": true
+      },
+      "origins": [
+        "socket-grip"
+      ],
+      "profile": "asset-tooling-processing-profile-v1",
+      "sockets": "required"
+    },
+    "facets": [
+      "attached-rigid",
+      "modular-equipment"
+    ],
+    "sha256": "7be6cff941573cca442c72230476be63d0e2f8c3782a4b72493b568a6474324d"
+  },
+  "recipes": [
+    {
+      "path": "adapters/blender/anatomical-humans/measured-hands.json",
+      "sha256": "0f294702f98ec0729b7d13bc9a3abb02c0220cfb76ea75514d5203b945171e4a"
+    },
+    {
+      "path": "adapters/blender/grip_review.py",
+      "sha256": "0f96b03b81282408d585b85d6e05bff9f5314bae9508306fb4aff12f8235623f"
+    },
+    {
+      "path": "adapters/blender/hand_grips.py",
+      "sha256": "f27ea2d6c2b3a860fc3b3488703a7840a1296bfe1664d0d6c5ad9794376eb09d"
+    },
+    {
+      "path": "adapters/blender/hand_poses.py",
+      "sha256": "7bc3ab296dd15c8aa8f24dc8ac61ddc0179daf09ec9df4559df28bbc6e4cd63d"
+    },
+    {
+      "path": "adapters/blender/human_clips.py",
+      "sha256": "c0b917b32ebad6b222286e1cb997676d9badc765a33e83773e9e77ddd1ea1e45"
+    },
+    {
+      "path": "adapters/blender/measured_grips.py",
+      "sha256": "ce743f0d03de3a4426551acadbf6e8839f38a01404d9bbdbd38df5bbe3418fd4"
+    },
+    {
+      "path": "scripts/build-grip-candidates.ts",
+      "sha256": "0365e5f3857a9e988f6b975a2d18aa5e3d64c5ffee527e139482ca181addd1d8"
+    },
+    {
+      "path": "scripts/hands.ts",
+      "sha256": "18d368d06a91811e61f7bb70c5ce6a01ee7eb913d8cbed891edcb502a975b195"
+    }
+  ],
+  "review": {
+    "instructions": [
+      "Would you hold it like this? From left to right the hands of the weaver, the man, the farmhand: the smallest, a middle one and the largest.",
+      "Turn it: look at the thumb, at the fingertips and along the handle. Every clip uses this grip, so a change here changes them all."
+    ],
+    "poses": [],
+    "views": [
+      {
+        "distanceM": 1,
+        "lod": 0
+      },
+      {
+        "distanceM": 3,
+        "lod": 0
+      }
+    ]
+  },
+  "rig": {
+    "animations": [],
+    "joints": 0,
+    "skins": 0,
+    "sockets": [
+      "grip"
+    ]
+  },
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "mediaType": "application/json",
+      "role": "measured-hands",
+      "sha256": "0f294702f98ec0729b7d13bc9a3abb02c0220cfb76ea75514d5203b945171e4a"
+    }
+  ],
+  "technicalChecks": [
+    {
+      "id": "lod-order",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "lod-reduction",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "material-names-stable",
+      "reason": null,
+      "status": "pass"
+    },
+    {
+      "id": "sockets-present",
+      "reason": null,
+      "status": "pass"
+    }
+  ]
+}

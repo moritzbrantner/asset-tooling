@@ -6,11 +6,15 @@ the groups' with this one script, in the oracle's environment:
 A job is {name, mesh, parts} or {name, control, parts}: an .npz of plant_oracle.py, a .glb of a run, or the plain shape
 "ball". `parts` says which material slots are which part, by index for an .npz and by material name for a .glb:
 {"blade": [...], "stalk": [...]}. Prints one JSON object per name: how many blades, stalks and stems it has, its lowest
-point (`bottom`), the stem's `foot`, its `size` along each axis, whether every triangle of a part has UVs (`mapped`), of
-`each` blade the height of its foot and its angle, and the `metrics` below.
+point (`bottom`), the stem's `foot` and the stem's own lowest point (`stemBottom`), its `size` along each axis, whether
+every triangle of a part has UVs (`mapped`), of `each` blade the height of its foot and its angle, and the `metrics`
+below.
 
 A plant is taken apart by what is connected: every connected piece of the blade slots is one blade (a leaf without its
 stalk, or a petal), and of the stalk slots the piece with the most triangles is the stem and the others are stalks.
+A flower head is read the same way: its petals are the blades, its centre is the stem and the grains on it the stalks.
+Two things differ, and a job says so: `"loose": true` where the stalks carry no blades, so a blade leaves the stem at
+its own foot, and `"step"`, the degrees from one blade to the next round the stem (137.5, the golden angle, if not given).
 Lengths are metres and angles degrees, in Blender's axes with Z up. Of every blade:
   foot, tip      its two ends along its longest direction, the foot being the one nearer the stem
   length, width  from foot to tip, and the most it is across that
@@ -21,15 +25,16 @@ A plant has the mean of each over its blades, and:
   leaves, stalks, stems  how many blades, stalks and stems it has
   lengthVariety, angleVariety  how far its blades differ: the deviation of their lengths over the mean, and of their angles
   gapVariety     the deviation of the angles between neighbouring blades seen from above, over their mean
-  spiral         how far the places where the leaves leave the stem are from a spiral of golden angles (137.5 degrees
-                 from each leaf to the next), in degrees round the stem on average: 0 for leaves laid out that way
+  spiral         how far the places where the blades leave the stem are from a spiral of the job's step from each to
+                 the next, in degrees round the stem on average: 0 for blades laid out that way
   height, below  from its lowest to its highest point, and the share of that under the stem's foot
   reach          the furthest a blade gets from the stem's foot, seen from above
   area, cover    of all blades, in square metres and over the disc of that reach
   low, midLow, midHigh, high  the shares of that area in the four quarters of the blades' height
-  stalkShare, stalkThick     a stalk's length over stalk and blade together, and its thickness
+  stalkLength, stalkShare, stalkThick  a stalk's length, that over stalk and blade together, and its thickness
   firstLeaf      where on the stem the lowest leaf leaves it, as a share of the stem's length
   stemHeight, stemRadius, stemLean  of the stem: its height, its radius at the foot and how far its top leans from upright
+  stemSpan       half of what the stem takes up across, seen from above: a flat centre's radius
   stemBow        how far the stem's points are from the straight line through its foot and top, over that radius: more
                  for a stem that bends
   triangles, bladeTriangles, stalkTriangles, stemTriangles  of the whole plant, of one blade, of one stalk and of the stem
@@ -176,9 +181,10 @@ def stem(points):
     return foot, top, radius, float(lean), bow
 
 
-def spiral(roots, trunk, foot, top):
+def spiral(roots, trunk, foot, top, step):
     """How far, in degrees on average, the places round the stem where the leaves leave it are from the nearest spiral
-    of as many golden angles, whichever leaf is its first. The stem's middle line is a parabola through its points."""
+    of as many steps of `step` degrees, whichever leaf is its first. The stem's middle line is a parabola through its
+    points."""
     if len(roots) < 3:
         return 0.0
     up = (top - foot) / np.linalg.norm(top - foot) if np.linalg.norm(top - foot) > 1e-9 else np.array([0.0, 0.0, 1.0])
@@ -189,7 +195,7 @@ def spiral(roots, trunk, foot, top):
     round_ = np.sort(np.degrees(np.arctan2((roots - middle) @ np.cross(up, side), (roots - middle) @ side)) % 360)
     best = 360.0
     for way in (1, -1):  # turning left or right
-        wanted = np.sort((way * np.arange(len(roots)) * GOLDEN) % 360)
+        wanted = np.sort((way * np.arange(len(roots)) * step) % 360)
         for shift in range(len(roots)):  # the same places, counted from any of them
             off = (round_ - np.roll(wanted, shift) + 180) % 360 - 180
             off = (off - off[0] + 180) % 360 - 180
@@ -221,8 +227,9 @@ def measure(job):
     gaps = np.diff(np.sort(turns), append=np.sort(turns)[:1] + 360) if len(turns) > 1 else np.array([360.0])
     metrics["gapVariety"] = float(np.std(gaps) / gaps.mean())
     # Where each leaf leaves the stem: its stalk's end there, or its blade's foot without stalks.
-    roots = np.array([nearer(piece[0], (foot + top) / 2) for piece in stalks] if stalks else [leaf["foot"] for leaf in leaves]).reshape(-1, 3)
-    metrics["spiral"] = spiral(roots, trunk[0][0] if trunk else points, foot, top)
+    carried = stalks and not job.get("loose")
+    roots = np.array([nearer(piece[0], (foot + top) / 2) for piece in stalks] if carried else [leaf["foot"] for leaf in leaves]).reshape(-1, 3)
+    metrics["spiral"] = spiral(roots, trunk[0][0] if trunk else points, foot, top, job.get("step", GOLDEN))
     tall = float(np.linalg.norm(top - foot))
     metrics["firstLeaf"] = float(((roots - foot) @ (top - foot)).min() / tall ** 2) if len(roots) and tall > 1e-9 else 0.0
     metrics["height"] = high - low
@@ -242,13 +249,14 @@ def measure(job):
              for piece in stalks]
     stalk = float(np.mean(long)) if long else 0.0
     metrics.update({
-        "stalkShare": stalk / max(stalk + metrics["length"], 1e-12), "stalkThick": float(np.mean(thick)) if thick else 0.0,
+        "stalkLength": stalk, "stalkShare": stalk / max(stalk + metrics["length"], 1e-12), "stalkThick": float(np.mean(thick)) if thick else 0.0,
         "stemHeight": float(np.ptp(trunk[0][0][:, 2])) if trunk else 0.0, "stemRadius": radius, "stemLean": lean, "stemBow": bow,
+        "stemSpan": float(np.ptp(trunk[0][0][:, :2], axis=0).max() / 2) if trunk else 0.0,
         "triangles": float(len(faces)), "bladeTriangles": mean("triangles"),
         "stalkTriangles": float(np.mean([len(piece[1]) for piece in stalks])) if stalks else 0.0, "stemTriangles": float(len(trunk[0][1])) if trunk else 0.0,
     })
     return {
-        "blades": len(blades), "stalks": len(stalks), "stems": len(trunk), "bottom": low, "foot": foot.tolist(),
+        "blades": len(blades), "stalks": len(stalks), "stems": len(trunk), "bottom": low, "foot": foot.tolist(), "stemBottom": float(trunk[0][0][:, 2].min()) if trunk else low,
         "size": np.ptp(points, axis=0).tolist(), "mapped": {name: bool(mapped[part == name].all()) if (part == name).any() else None for name in ("blade", "stalk")},
         "unassigned": int((part == None).sum()),  # noqa: E711, an array of objects
         "each": {"z": [float(leaf["foot"][2]) for leaf in leaves], "angle": [leaf["angle"] for leaf in leaves]},

@@ -1,6 +1,7 @@
 {
   "note": "#906: the processing-profile facets (docs/production-candidates.md) each rolling release's entries are submitted to the Production Studio with (and, #911, the nodes pieces that hang from a figure socket attach by; #1622, per variant the model pieces are worn on, which the studio draws as a translucent ghost), or why a release is not reviewable there yet. scripts/production-studio-submit.ts reads it; a release missing here is listed in the run summary, never skipped silently. Editing this file rebuilds no release.",
   "releases": {
+    "ability-icons": { "unsupported": "Flat icons: the studio's 3D review compares meshes, levels and clips" },
     "climbing-kit": { "facets": ["static-scenery"] },
     "combat-effects": { "unsupported": "Effect flipbooks and sequences, not models: the studio's 3D review compares meshes, levels and clips" },
     "combat-sounds": { "unsupported": "Audio: the studio's 3D review has no audio review" },
@@ -15,6 +16,7 @@
     "greyhaven-deadwood": { "facets": ["static-scenery"] },
     "greyhaven-farm-animals": { "facets": ["skinned"] },
     "greyhaven-forest-floor": { "facets": ["static-scenery", "vegetation"] },
+    "greyhaven-inn": { "facets": ["static-scenery"] },
     "greyhaven-marsh-plants": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-masonry": { "facets": ["static-scenery"] },
     "greyhaven-marshal-house": { "facets": ["static-scenery"] },
@@ -83,12 +85,14 @@
       }
     },
     "village-garden": { "facets": ["static-scenery", "vegetation"] },
+    "villagers": { "unsupported": "The owner reviews them as they are made: their grips as the candidates in review/villager-grips, the people, looks and clips in the pull request" },
     "wolf-den": { "facets": ["static-scenery"] },
     "woodland-bushes": { "facets": ["static-scenery", "vegetation"] },
     "young-residents": { "facets": ["skinned"] },
     "zoo-ambience": { "unsupported": "Audio: the studio's 3D review has no audio review" },
     "zoo-animals": { "facets": ["articulated"] },
     "zoo-effects": { "unsupported": "Effect meshes and sequences, not stand-alone models" },
+    "zoo-hud": { "unsupported": "Flat icons and HUD frames: the studio's 3D review compares meshes, levels and clips" },
     "zoo-scenery": { "facets": ["static-scenery"] },
     "zoo-sounds": { "unsupported": "Audio: the studio's 3D review has no audio review" }
   }

@@ -1,0 +1,11 @@
+{
+  "script": "scripts/build-wasteland-kit.ts",
+  "blender": true,
+  "ktx": true,
+  "timeoutMinutes": 60,
+  "budget": {
+    "materials": 1,
+    "textureMemoryMB": 12,
+    "downloadMB": 12
+  }
+}
