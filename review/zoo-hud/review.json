@@ -1,0 +1,306 @@
+{
+  "title": "Zoo HUD icons, shown 1:1 (#1296)",
+  "colors": {
+    "bar": "#2f7462",
+    "slot": "#2f7a66",
+    "slotBorder": "#17493e"
+  },
+  "sizes": [
+    32,
+    48
+  ],
+  "variants": [
+    {
+      "label": "selected",
+      "slot": "#f2d274"
+    },
+    {
+      "label": "no colour",
+      "grayscale": true
+    }
+  ],
+  "icons": [
+    {
+      "id": "tool.select",
+      "label": "Inspect",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.path",
+      "label": "Path",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.habitat",
+      "label": "Draw habitat",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.gate",
+      "label": "Service gate",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.reshape",
+      "label": "Reshape fence",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.zone",
+      "label": "Zones",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.land",
+      "label": "Land",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.decorate",
+      "label": "Decorate",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.terrain",
+      "label": "Terrain",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.height",
+      "label": "Height",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.plan",
+      "label": "Plan",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.bulldoze",
+      "label": "Demolish",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.undo",
+      "label": "Undo",
+      "group": "Build tools"
+    },
+    {
+      "id": "tool.redo",
+      "label": "Redo",
+      "group": "Build tools"
+    },
+    {
+      "id": "facility.food",
+      "label": "Food stand",
+      "group": "Facilities"
+    },
+    {
+      "id": "facility.drink",
+      "label": "Drink stand",
+      "group": "Facilities"
+    },
+    {
+      "id": "facility.toilet",
+      "label": "Toilets",
+      "group": "Facilities"
+    },
+    {
+      "id": "facility.bench",
+      "label": "Bench",
+      "group": "Facilities"
+    },
+    {
+      "id": "facility.bin",
+      "label": "Litter bin",
+      "group": "Facilities"
+    },
+    {
+      "id": "facility.water_pump",
+      "label": "Water pump",
+      "group": "Facilities"
+    },
+    {
+      "id": "facility.climate_plant",
+      "label": "Climate plant",
+      "group": "Facilities"
+    },
+    {
+      "id": "facility.sign",
+      "label": "Education sign",
+      "group": "Facilities"
+    },
+    {
+      "id": "object.basic_shelter",
+      "label": "Basic shelter",
+      "group": "Habitat objects and surfaces"
+    },
+    {
+      "id": "object.large_shelter",
+      "label": "Large shelter",
+      "group": "Habitat objects and surfaces"
+    },
+    {
+      "id": "object.log_pile",
+      "label": "Log pile",
+      "group": "Habitat objects and surfaces"
+    },
+    {
+      "id": "object.play_boulder",
+      "label": "Play boulder",
+      "group": "Habitat objects and surfaces"
+    },
+    {
+      "id": "surface.grass",
+      "label": "Grass",
+      "group": "Habitat objects and surfaces"
+    },
+    {
+      "id": "surface.sand",
+      "label": "Sand",
+      "group": "Habitat objects and surfaces"
+    },
+    {
+      "id": "surface.shallow_water",
+      "label": "Shallow water",
+      "group": "Habitat objects and surfaces"
+    },
+    {
+      "id": "surface.deep_water",
+      "label": "Deep water",
+      "group": "Habitat objects and surfaces"
+    },
+    {
+      "id": "decoration.tree_round",
+      "label": "Round tree",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.tree_pine",
+      "label": "Pine tree",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.tree_acacia",
+      "label": "Acacia tree",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.bush_round",
+      "label": "Berry bush",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.grass_tuft",
+      "label": "Grass tuft",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.rock_round",
+      "label": "Rock",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.rock_boulder",
+      "label": "Boulder",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.entrance_arch",
+      "label": "Entrance arch",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.plaza_wall",
+      "label": "Plaza wall",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.plaza_corner",
+      "label": "Plaza corner",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.ticket_front",
+      "label": "Ticket front",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.kiosk_front",
+      "label": "Kiosk front",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.topiary_tub",
+      "label": "Topiary tub",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.flower_trough",
+      "label": "Flower trough",
+      "group": "Decorations"
+    },
+    {
+      "id": "decoration.signpost",
+      "label": "Signpost",
+      "group": "Decorations"
+    },
+    {
+      "id": "stat.cash",
+      "label": "Cash",
+      "group": "Top bar and alerts"
+    },
+    {
+      "id": "stat.guests",
+      "label": "Guests",
+      "group": "Top bar and alerts"
+    },
+    {
+      "id": "stat.rating",
+      "label": "Rating",
+      "group": "Top bar and alerts"
+    },
+    {
+      "id": "stat.day",
+      "label": "Day",
+      "group": "Top bar and alerts"
+    },
+    {
+      "id": "alert.critical",
+      "label": "Critical",
+      "group": "Top bar and alerts"
+    },
+    {
+      "id": "alert.warning",
+      "label": "Warning",
+      "group": "Top bar and alerts"
+    },
+    {
+      "id": "alert.notice",
+      "label": "Notice",
+      "group": "Top bar and alerts"
+    }
+  ],
+  "candidates": [
+    {
+      "directory": "sheet",
+      "set": "../../assets/icon-sets/zoo-hud",
+      "frames": "../../assets/frame-sets/zoo-hud",
+      "title": "Zoo HUD"
+    }
+  ],
+  "mocks": [
+    {
+      "name": "frames",
+      "template": "frames.html",
+      "width": 900,
+      "deviceScaleFactor": 1
+    },
+    {
+      "name": "phone",
+      "template": "phone.html",
+      "width": 390,
+      "deviceScaleFactor": 2
+    }
+  ]
+}

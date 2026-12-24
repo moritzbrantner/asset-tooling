@@ -91,6 +91,7 @@
     "zoo-ambience": { "unsupported": "Audio: the studio's 3D review has no audio review" },
     "zoo-animals": { "facets": ["articulated"] },
     "zoo-effects": { "unsupported": "Effect meshes and sequences, not stand-alone models" },
+    "zoo-hud": { "unsupported": "Flat icons and HUD frames: the studio's 3D review compares meshes, levels and clips" },
     "zoo-scenery": { "facets": ["static-scenery"] },
     "zoo-sounds": { "unsupported": "Audio: the studio's 3D review has no audio review" }
   }
