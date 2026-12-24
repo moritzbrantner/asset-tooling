@@ -1049,7 +1049,7 @@
       "label": "Dead oak",
       "description": "A bare dead oak: a snag of broken limbs, no crown.",
       "form": "bare",
-      "seed": 5702,
+      "seed": 5728,
       "params": {
         "height": 8.0,
         "leader": false,
@@ -1066,7 +1066,7 @@
         "limbs.radius": 0.62,
         "limbs.bend": 0.34,
         "limbs.lift": 0.06,
-        "limbs.sides": 9,
+        "limbs.sides": 8,
         "limbs.segs": 5,
         "branches.count": 2,
         "branches.span": [0.3, 0.8],
