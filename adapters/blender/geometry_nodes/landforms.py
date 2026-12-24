@@ -41,8 +41,9 @@ pi / (10 * strata) * |sin(pi * strata * h)| off a height h, exactly, and the cut
 The floor's layers are made of the Noise Texture node's fractal noise, times a steepness and cut at 0 and 1. Set as
 FLOOR_STEEPNESS, FLOOR_SCALE, FLOOR_DETAIL and FLOOR_ROUGHNESS say, the whole floor has the effect's mean (0.150
 against 0.154), spread, steepness (1.87 against 1.86), roughness at five distances (within 7 %) and shares of ground
-at each of eight heights (within 0.012), over 16 places. The source's floor is one pattern for every seed, and so is
-this one, but not the same one: which of its steps lie where is the group's own.
+at each of eight heights (within 0.012), over 16 places. Which of its steps lie where is the group's own. The source's
+floor is one pattern for every seed. The group's is another for every seed, by the owner's decision of 2026-12-24: each
+layer is read at a place of the noise that the seed picks (FLOOR_SWING).
 
 Volcano is a cone with a crater in its middle and a round foot, its crust split by cracks. The cone is the same marble
 with rings around the middle for its wave, bent by the river's turbulence, and the round foot is the border's falloff.
@@ -62,7 +63,10 @@ A layer of cracks is the absolute value of the Noise Texture node's noise, times
 0 and 1, read at a place that fractal noise moves the same way along all three axes. Set as CRACK_STEEPNESS,
 CRACK_WIDTH, CRACK_SCALE and CRACK_WARP say, the three layers together have the effect's mean (0.435 against 0.436),
 spread, steepness (3.46 against 3.49) and roughness at five distances (within 2.5 %) over 10 places. Which lines lie
-where is the group's own, as with the canyon's floor.
+where is the group's own, as with the canyon's floor, and as there every seed has its own, by the same decision: the
+noise is read at a place the seed picks (CRACK_SWING), the same for every layer, so the layers' lines still run
+together. In a game the lava that lies in the cracks is coloured, and the same arcs in the same places showed on every
+volcano.
 """
 import math
 
@@ -82,6 +86,8 @@ MOST = 1025  # points along one side, at most
 # One slot of the seed function per use.
 SWING = (1, 2, 3)  # the turbulence, moved along three axes
 DRAW_A, DRAW_B = 4, 5  # a number from the normal distribution
+FLOOR_SWING = (6, 7, 8)  # a canyon's floor, each layer moved through its noise along three axes
+CRACK_SWING = (9, 10, 11)  # a volcano's cracks, moved through their noise along three axes
 # The Infinigen sources (world_sources.py) draw a preset's n-th argument as the seed function's number of slot 0 and
 # index n. A group that draws the same number has, for the same seed, the same value as its source.
 SOURCE = 0
@@ -123,7 +129,7 @@ FLOOR_HEIGHTS = (.125, .125, .0625, .125 / 3)  # amplitude / 4, then that divide
 FLOOR_STEEPNESS = 8  # the node's noise times this, cut at 0 and 1, lies at 0 and at 1 as often as a layer does
 FLOOR_SCALE = 2  # and is as broad as the first layer at this many times the fineness,
 FLOOR_DETAIL, FLOOR_ROUGHNESS = 3, .6  # and as speckled with this many finer octaves, each this many times as strong as the one before
-FLOOR_PLACE = ((3.1, 2.3, 7.7), (21.4, 5.9, 3.2), (9.8, 31.6, 1.4), (40.3, 17.2, 5.5))  # where each layer is read: the same for every seed, as the source's is
+FLOOR_PLACE = ((3.1, 2.3, 7.7), (21.4, 5.9, 3.2), (9.8, 31.6, 1.4), (40.3, 17.2, 5.5))  # where each layer is read, before the seed moves it
 
 # Infinigen2's landscape_volcano_rand, on the same sheet. Heights are shares of its height setting (0.6).
 VOLCANO_DISTORTION = 1.5  # distortion: radians of phase per unit of turbulence, the mean of the normal distribution it is drawn from
@@ -145,7 +151,7 @@ CRACK_STEEPNESS, CRACK_WIDTH = 10, .4  # the node's noise's absolute value times
 CRACK_SCALE = 2  # and is as broad as the first layer at this many times the fineness
 CRACK_WARP, CRACK_WARP_SCALE, CRACK_WARP_DETAIL = 1, .5, 5  # per unit of fx_turb the place is moved this far along all three axes by fractal noise this fine, of this many finer octaves
 CRACK_CENTRE = (.5, -.5, 0)  # -fx_loc / 2: the further layers are the first one, finer about this place, in units of fx_size from the middle
-CRACK_PLACE = (13.7, 4.4, 2.9)  # where the noise is read: the same for every seed, as the source's is
+CRACK_PLACE = (13.7, 4.4, 2.9)  # where the noise is read, before the seed moves it
 
 
 def sheet(c, b, source):
@@ -186,14 +192,20 @@ def hard_turbulence(c, b, vector, octaves):
     return c.F(b, end.outputs["Sum"])
 
 
+def swung(b, slots, index=0):
+    """A seed's own place in a pattern that would otherwise lie in the same place for every seed: how far to move
+    through its noise along the three axes. `index` gives each of several patterns its own."""
+    return b.xyz(*(b.seeded(-100, 100, slot, index=index) for slot in slots))
+
+
 def stepped_floor(c, b, vector):
     """A floor of level steps: layers of a fractal noise cut at 0 and at the layer's height, so each is level ground at
-    one of two heights with speckled edges between. From 0 to the sum of FLOOR_HEIGHTS. It lies in the same place for
-    every seed, as the source's does."""
+    one of two heights with speckled edges between. From 0 to the sum of FLOOR_HEIGHTS. Every seed has its own: the
+    seed moves each layer through its noise. The source's lies in the same place for every seed."""
     floor = None
     for layer, (height, place) in enumerate(zip(FLOOR_HEIGHTS, FLOOR_PLACE)):
         made = b.add("ShaderNodeTexNoise", noise_dimensions="3D", noise_type="FBM", normalize=False)
-        b.feed(made.inputs["Vector"], vector + b.xyz(*place))
+        b.feed(made.inputs["Vector"], vector + b.xyz(*place) + swung(b, FLOOR_SWING, layer))
         made.inputs["Scale"].default_value = FLOOR_SCALE * FLOOR_FREQUENCY ** layer
         made.inputs["Detail"].default_value = FLOOR_DETAIL
         made.inputs["Roughness"].default_value = FLOOR_ROUGHNESS
@@ -208,10 +220,12 @@ def cracked(c, b, vector, frequency, ragged):
     stands at its height but for lines along which the noise passes 0. Every further layer is the same noise `frequency`
     times as fine about CRACK_CENTRE, so the layers' lines run together near it. `ragged` moves the place by fractal
     noise. Returns the crust, from 0 to the sum of CRACK_HEIGHTS, and the first layer alone from 0 on a crack's floor to
-    1 on the crust. Both lie in the same place for every seed, as the source's does."""
+    1 on the crust. Every seed has its own lines: the seed moves all layers alike through the noise, which keeps them
+    running together near CRACK_CENTRE. The source's lines lie in the same place for every seed."""
     crust = broadest = None
+    place = b.xyz(*CRACK_PLACE) + swung(b, CRACK_SWING)
     for layer, height in enumerate(CRACK_HEIGHTS):
-        at = (vector - b.xyz(*CRACK_CENTRE)) * (b.math("POWER", frequency, layer) * CRACK_SCALE) + b.xyz(*CRACK_PLACE)
+        at = (vector - b.xyz(*CRACK_CENTRE)) * (b.math("POWER", frequency, layer) * CRACK_SCALE) + place
         warp = b.add("ShaderNodeTexNoise", noise_dimensions="3D", noise_type="FBM", normalize=False)
         b.feed(warp.inputs["Vector"], at)
         warp.inputs["Scale"].default_value = CRACK_WARP_SCALE
@@ -319,7 +333,7 @@ def build_river(c):
 
 def build_canyon(c):
     tree = c.tree(CANYON, "A canyon: a level rim along the left and the right edge, and between them broken ground of terraced ridges over a stepped floor.")
-    c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which canyon: how the ridges are broken up, and how many terraces.", 42, 0, 1000000)
+    c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which canyon: how the ridges are broken up, where the floor's steps lie, and how many terraces.", 42, 0, 1000000)
     for name, description, default, low, high in [
         ("Width", "Metres along X, from rim to rim.", 30, .5, 2000),
         ("Depth", "Metres along Y, the way the canyon runs.", 30, .5, 2000),
@@ -376,7 +390,7 @@ def build_canyon(c):
 
 def build_volcano(c):
     tree = c.tree(VOLCANO, "A volcano: a cone with a crater in its middle and a round foot, its crust split by cracks.")
-    c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which volcano: how the cone and its crater are bent, and how fine the cracks' finer layers are.", 42, 0, 1000000)
+    c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which volcano: how the cone and its crater are bent, where the cracks and the lava in them lie, and how fine the cracks' finer layers are.", 42, 0, 1000000)
     for name, description, default, low, high in [
         ("Width", "Metres along X.", 30, .5, 2000),
         ("Depth", "Metres along Y.", 30, .5, 2000),

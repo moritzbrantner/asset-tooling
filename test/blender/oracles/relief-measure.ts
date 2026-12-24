@@ -41,6 +41,20 @@ export async function field(glb: string): Promise<Field> {
   return { rows, step: width / (columns - 1), up, width, depth };
 }
 
+/** The triangles of the part with the material `name` in a sheet's file, each as the place of its middle seen from above. */
+export async function partFaces(glb: string, name: string) {
+  const document = await new NodeIO().readBinary(new Uint8Array(await readFile(glb))), made = new Set<string>();
+  for (const primitive of document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives())) {
+    if (primitive.getMaterial()?.getName() !== name) continue;
+    const position = primitive.getAttribute("POSITION")!, index = primitive.getIndices()!.getArray()!;
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((corner) => position.getElement(index[i + corner]!, []) as number[]) as [number[], number[], number[]];
+      made.add(`${((a[0]! + b[0]! + c[0]!) / 3).toFixed(3)},${((a[2]! + b[2]! + c[2]!) / 3).toFixed(3)}`);
+    }
+  }
+  return made;
+}
+
 /** A field of `points` by `points` from a formula: `height(x, y)` in metres for x and y from 0 to 1. */
 export function drawn(points: number, width: number, height: (x: number, y: number) => number): Field {
   const rows = Array.from({ length: points }, (_, y) => Array.from({ length: points }, (_, x) => height(x / (points - 1), y / (points - 1))));
@@ -52,6 +66,8 @@ const quantiles = (values: number[], count: number) => { const s = [...values].s
 /** The mean of each of `count` equal bands of `values`. */
 const bands = (values: number[], count: number) => Array.from({ length: count }, (_, i) => mean(values.slice(Math.floor((i * values.length) / count), Math.max(Math.floor(((i + 1) * values.length) / count), Math.floor((i * values.length) / count) + 1))));
 const LAGS = [1 / 96, 1 / 48, 1 / 24, 1 / 12, 1 / 6];
+/** The low ground's roughness is read at this many of them, the finest: a floor's steps are small. */
+const LOW_LAGS = 3;
 /** A height counts as level ground, or as the level top, within this share of the height. */
 const LEVEL = 0.005;
 /** A channel's cross-section is read at this many distances from its course, each a 24th of the width further out. */
@@ -87,19 +103,28 @@ const RINGS = 12;
  * - `floor`: quantiles over the rows of the share of a row that lies under half the height of its lower edge, so
  *   ground lies well below the rims all along.
  *
+ * A floor of steps is told by the low ground:
+ * - `lowland`: the roughness of the lowest quarter of the ground, at the three finest of the roughness' distances and
+ *   over the points that lie in that quarter with both their neighbours. Stepped ground is rougher there than the
+ *   smooth bottom of a wave, which lies as low (asset-tooling#1376).
+ *
  * A cone or a crater is told by its rings:
  * - `rings`: the mean height of twelve rings of equal width around the middle, out to the nearer edge.
  */
 export function measure({ rows, step }: Field, height: number) {
   const deep = rows.length, wide = rows[0]!.length, slopes: number[] = [], flat = rows.flat();
   for (let y = 0; y + 1 < deep; y += 1) for (let x = 0; x + 1 < wide; x += 1) slopes.push(Math.hypot(rows[y]![x + 1]! - rows[y]![x]!, rows[y + 1]![x]! - rows[y]![x]!) / step);
-  const roughness = LAGS.map((share) => {
+  /** log2 of the RMS second difference of the heights at a distance, along both sides, over the points with both neighbours at most `most` high. */
+  const rough = (share: number, most = Infinity) => {
     let sum = 0, count = 0;
     const kx = Math.max(1, Math.round(share * (wide - 1))), ky = Math.max(1, Math.round(share * (deep - 1)));
-    for (let y = 0; y < deep; y += 1) for (let x = kx; x + kx < wide; x += 1) { sum += (rows[y]![x - kx]! - 2 * rows[y]![x]! + rows[y]![x + kx]!) ** 2; count += 1; }
-    for (let x = 0; x < wide; x += 1) for (let y = ky; y + ky < deep; y += 1) { sum += (rows[y - ky]![x]! - 2 * rows[y]![x]! + rows[y + ky]![x]!) ** 2; count += 1; }
-    return Math.log2(Math.max(1e-6, Math.sqrt(sum / count) / height));
-  });
+    const add = (a: number, b: number, c: number) => { if (Math.max(a, b, c) <= most) { sum += (a - 2 * b + c) ** 2; count += 1; } };
+    for (let y = 0; y < deep; y += 1) for (let x = kx; x + kx < wide; x += 1) add(rows[y]![x - kx]!, rows[y]![x]!, rows[y]![x + kx]!);
+    for (let x = 0; x < wide; x += 1) for (let y = ky; y + ky < deep; y += 1) add(rows[y - ky]![x]!, rows[y]![x]!, rows[y + ky]![x]!);
+    return Math.log2(Math.max(1e-6, Math.sqrt(sum / Math.max(count, 1)) / height));
+  };
+  const roughness = LAGS.map((share) => rough(share));
+  const quarter = [...flat].sort((a, b) => a - b)[Math.floor(flat.length / 4)]!;
   const low = Math.min(...flat), high = Math.max(...flat);
   const face = Array.from({ length: wide }, (_, x) => { const y = rows.findIndex((row) => row[x]! >= height / 2); return y < 0 ? 1 : y / (deep - 1); });
   const lows = rows.map((row) => Math.min(...row)), course = rows.map((row, y) => row.indexOf(lows[y]!));
@@ -122,6 +147,7 @@ export function measure({ rows, step }: Field, height: number) {
     slopes: quantiles(slopes, 20),
     flats: FLATS.map((most) => slopes.filter((slope) => slope < most).length / slopes.length),
     roughness,
+    lowland: LAGS.slice(0, LOW_LAGS).map((share) => rough(share, quarter)),
     rows: bands(rows.map((row) => mean(row) / height), 16),
     columns: bands(Array.from({ length: wide }, (_, x) => mean(rows.map((row) => row[x]!)) / height), 16),
     level: [flat.filter((h) => h < low + LEVEL * height).length / flat.length, flat.filter((h) => h > high - LEVEL * height).length / flat.length],
@@ -195,11 +221,17 @@ export const SIZES = [
   { name: "120 m", Width: 120, Height: 45, points: 129, seeds: count(201, 16), own: count(201, 32) },
 ];
 export type Size = (typeof SIZES)[number];
-/** A wrong shape is far off: eight seeds show it. */
+/**
+ * A wrong shape is far off: eight seeds show it. One that is near, such as a crater half as wide, is built on the
+ * group's own seeds (`size.own`) and so judged by the limits the group itself has to keep (asset-tooling#1377).
+ */
 const CONTROL_SEEDS = 8;
 const TIMEOUT = 1_200_000;
-/** A shape that has to miss: its name, its seeds measured, and the measures whose averages it has to miss. */
-export type Control = [name: string, measured: Measured[], missed: readonly Measure[]];
+/**
+ * A shape that has to miss: its name, its seeds measured, the measures whose averages it has to miss and, if given,
+ * those whose variety it has to miss: seeds that differ from one another much less or much more than the oracle's.
+ */
+export type Control = [name: string, measured: Measured[], missed: readonly Measure[], varied?: readonly Measure[]];
 
 /**
  * The comparison of the sheet group `group` with its source `oracle` on `measures`: what runs both, and the tests every
@@ -246,19 +278,20 @@ export async function reliefOracle(group: string, oracle: string, measures: read
   }
 
   /**
-   * Every shape `wrong` gives misses the averages it names at the first size, and the group with one seed's sheet for
-   * every seed misses every variety. `wrong` gets the size, its first seeds, `each` (a shape drawn from a formula of x
+   * Every shape `wrong` gives misses the averages, and the varieties, it names at the first size, and the group with
+   * one seed's sheet for every seed misses every variety. `wrong` gets the size, its first seeds, `each` (a shape drawn from a formula of x
    * and y from 0 to 1 and the seed) and the group's own sheets.
    */
   function controls(title: string, wrong: (size: Size, some: number[], each: (height: (x: number, y: number, seed: number) => number) => Measured[], own: Field[]) => Promise<Control[]>) {
     test(title, { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {
       const size = SIZES[0]!, theirs = await oracles[0]!(), own = await mine[0]!(), some = size.seeds.slice(0, CONTROL_SEEDS);
       const each = (height: (x: number, y: number, seed: number) => number) => measured(some.map((seed) => drawn(size.points, size.Width, (x, y) => height(x, y, seed))), size);
-      for (const [name, control, missed] of await wrong(size, some, each, own)) {
+      for (const [name, control, missed, varied = []] of await wrong(size, some, each, own)) {
         const metrics = against(control, theirs, size.name, measures);
         report(name, metrics);
         const problems = parityProblems(metrics);
         for (const one of missed) assert.ok(problems.some((problem) => problem.startsWith(`${size.name} ${one} off`)), `${name} misses the ${one}: ${problems.join("; ")}`);
+        for (const one of varied) assert.ok(problems.some((problem) => problem.startsWith(`${size.name} ${one} variety`)), `${name} misses the variety of the ${one}: ${problems.join("; ")}`);
       }
       const same = parityProblems(against(measured(some.map(() => own[0]!), size), theirs, size.name, measures));
       for (const one of measures) assert.ok(same.some((problem) => problem.startsWith(`${size.name} ${one} variety`)), `one sheet for every seed misses the variety of the ${one}: ${same.join("; ")}`);
@@ -288,5 +321,39 @@ export async function reliefOracle(group: string, oracle: string, measures: read
     return document.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives()).reduce((sum, primitive) => sum + primitive.getAttribute("POSITION")!.getCount(), 0);
   }
 
-  return { skip, timeout: TIMEOUT, run, fields, measured, tool, sheet, node, compare, controls, repeatable, corners };
+  /**
+   * Every seed has its own layout of a pattern that would otherwise lie in the same place on every sheet, such as a
+   * canyon's floor or a volcano's cracks. `still` are settings that leave the seed nothing else to change, and
+   * `without` those that also take the pattern away. Over the three `seeds`:
+   * - the same seed writes the same bytes;
+   * - without the pattern all three sheets are the same, so the pattern is what the seed changes;
+   * - with it any two sheets are at least `least` metres apart on average;
+   * - the pattern's `part` (a material's name) has about as many triangles on each: the fewest are at least `alike` of
+   *   the most, so every seed has the same kind of pattern;
+   * - if `shared` is given, any two sheets have at most that share of the part's triangles in common.
+   */
+  function ownLayout(pattern: string, { part, still, without, least, alike, shared, seeds = [1, 2, 3] }: {
+    part: string; still: Record<string, GeometryNodeValue>; without: Record<string, GeometryNodeValue>; least: number; alike: number; shared?: number; seeds?: number[];
+  }) {
+    test(`every seed has its own ${pattern}, and the same seed the same`, { skip, timeout: TIMEOUT }, async () => {
+      const [again, ...made] = await Promise.all([run(group, { ...still, Seed: seeds[0]! }, true), ...seeds.flatMap((Seed) => [run(group, { ...still, Seed }), run(group, { ...still, ...without, Seed })])]);
+      const withIt = made.filter((_, i) => i % 2 === 0), bare = made.filter((_, i) => i % 2 === 1);
+      assert.equal(again.glb.sha256, withIt[0]!.glb.sha256, "the same seed writes the same bytes");
+      const apart = (a: Field, b: Field) => a.rows.flatMap((row, y) => row.map((h, x) => Math.abs(h - b.rows[y]![x]!)));
+      const [sheets, plain, faces] = await Promise.all([Promise.all(withIt.map((one) => field(one.glb.path))), Promise.all(bare.map((one) => field(one.glb.path))), Promise.all(withIt.map((one) => partFaces(one.glb.path, part)))]);
+      const counts = faces.map((one) => one.size);
+      assert.ok(Math.min(...counts) > 0 && Math.min(...counts) >= alike * Math.max(...counts), `the ${part} part has ${counts} triangles on seeds ${seeds}`);
+      for (let i = 0; i < seeds.length; i += 1) for (let j = i + 1; j < seeds.length; j += 1) {
+        const pair = `seeds ${seeds[i]} and ${seeds[j]}`, same = Math.max(...apart(plain[i]!, plain[j]!)), moved = mean(apart(sheets[i]!, sheets[j]!));
+        assert.ok(same < 1e-5, `without the ${pattern}, ${pair} are ${same} m apart at most`);
+        assert.ok(moved > least, `with the ${pattern}, ${pair} are ${moved} m apart on average`);
+        if (shared !== undefined) {
+          const both = [...faces[i]!].filter((one) => faces[j]!.has(one)).length, share = both / (faces[i]!.size + faces[j]!.size - both);
+          assert.ok(share <= shared, `${pair} have ${share} of the ${part} part's triangles in common`);
+        }
+      }
+    });
+  }
+
+  return { skip, timeout: TIMEOUT, run, fields, measured, tool, sheet, node, compare, controls, repeatable, corners, ownLayout };
 }
