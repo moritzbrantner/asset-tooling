@@ -2,6 +2,9 @@
 // A.N.T. Landscape add-on, by docs/oracle-parity.md. Both run as producer steps over the same sizes and seeds and are
 // measured on their height fields by relief-measure.ts, which also holds the tests every sheet group has. Runs with
 // BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER; the oracle also needs `bun scripts/fetch-world-sources.ts`.
+// One difference to the oracle is decided (the owner, 2026-12-24): the source's floor is one pattern for every seed,
+// and the group's another for each. The comparison runs on the group as it is, and the last test checks that seeds
+// differ in their floor's steps and, without turbulence and terraces, in nothing else.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -13,10 +16,12 @@ import { field, mean, measure, reliefOracle, type Field, type Measure } from "./
 
 /**
  * What tells a canyon: its heights and slopes, how much of it is level (treads and floor), its roughness, its outline
- * from left to right (a rim, ridges, the floor, a rim) and from front to back, the level of its two edges, and how
- * much of every row lies well below them.
+ * from left to right (a rim, ridges, the floor, a rim) and from front to back, the level of its two edges, how much
+ * of every row lies well below them, and how rough its lowest quarter is, which is where the floor's steps lie.
  */
-const MEASURES: readonly Measure[] = ["heights", "slopes", "flats", "roughness", "columns", "rows", "edges", "floor"];
+const MEASURES: readonly Measure[] = ["heights", "slopes", "flats", "roughness", "columns", "rows", "edges", "floor", "lowland"];
+/** What the other reliefs miss: every measure but the low ground's roughness, which was not looked at for them. */
+const SHAPE = MEASURES.filter((one) => one !== "lowland");
 /** Numbers over their limit, each with the issue that closes it (docs/oracle-parity.md). */
 const GAPS: KnownGap[] = [];
 /** The group was first looked at on seeds 1 to 4, and set on seeds 1000 to 1199. */
@@ -32,11 +37,14 @@ canyon.controls("a flat plane, a dome, a smooth trough, a canyon turned over or 
   ["a smooth trough", each((x, _, seed) => size.Height * (0.3 + (0.2 + 0.01 * (seed % 8)) * Math.cos(2 * Math.PI * x))), ["slopes", "roughness", "columns", "edges"]],
   ["a canyon turned upside down", measured(own.map((made) => ({ ...made, rows: made.rows.map((row) => row.map((h) => size.Height - h)) })), size), ["heights", "columns", "rows", "edges", "floor"]],
   ["a canyon turned a quarter round", measured(own.map((made) => ({ ...made, rows: made.rows[0]!.map((_, x) => made.rows.map((row) => row[x]!)) })), size), ["rows", "edges", "floor"]],
-  ["Terrain", measured(await fields("Terrain", size, sheet(size), some), size), MEASURES],
-  ["Mesa", measured(await fields("Mesa", size, sheet(size), some), size), MEASURES],
+  ["Terrain", measured(await fields("Terrain", size, sheet(size), some), size), SHAPE],
+  ["Mesa", measured(await fields("Mesa", size, sheet(size), some), size), SHAPE],
   ["the mountain preset", await tool("Infinigen Mountain", size, some), ["slopes", "flats", "roughness", "columns", "rows", "edges", "floor"]],
   ["the river preset", await tool("Infinigen River", size, some), ["heights", "roughness", "columns", "rows", "edges"]],
   ["no distortion", measured(await node(size, { Distortion: 0 }, some), size), ["heights", "roughness", "columns", "rows", "floor"]],
+  // Without a floor the low ground is the smooth bottom of the wave, which lies as low and nearly as level
+  // (asset-tooling#1376): only its roughness tells it.
+  ["no floor", measured(await node(size, { Floor: 0, "Floor Relief": 0 }, some), size), ["lowland"]],
   ["a level floor", measured(await node(size, { "Floor Relief": 0 }, some), size), ["flats"]],
   ["no rims", measured(await node(size, { "Edge Falloff": 0 }, some), size), ["heights", "flats", "rows", "edges"]],
   ["rims twice as high", measured(await node(size, { Rim: 0.5 }, some), size), ["heights", "columns", "rows", "edges", "floor"]],
@@ -106,4 +114,13 @@ test("every setting does what it names", { skip, timeout }, async () => {
   assert.ok(both["Canyon Floor"]![1]! < 4.5 && both["Canyon Wall"]![1]! > 8.99 && both["Canyon Floor"]![2]! > 500, `the floor has ${both["Canyon Floor"]![2]} triangles and reaches ${both["Canyon Floor"]![1]} m`);
   const [flat, shaded] = await Promise.all([canyon.corners({ ...base, Floor: 0, "Floor Relief": 0 }), canyon.corners({ ...base, Floor: 0, "Floor Relief": 0, Smooth: true })]);
   assert.ok(shaded === 49 * 81 && flat > 2 * shaded, `${flat} corners with flat facets, ${shaded} shaded smooth`);
+});
+
+// The decided difference (the owner, 2026-12-24). Without turbulence and terraces the ridges are the same on every
+// seed, so what the seeds differ in is their floor: without a floor they are the same sheet. With one its steps lie
+// elsewhere on each: the ground is 0.02 to 0.03 m apart on average and up to 0.6 m (the floor is a twentieth of this
+// sheet, 330 to 466 triangles, and its steps are shallow), with 25 to 45 % of the floor's triangles in common when this
+// was set. Before, two seeds gave the same sheet here.
+canyon.ownLayout("floor", {
+  part: "Canyon Floor", still: { Width: 40, Depth: 24, Height: 9, Detail: 0.5, Distortion: 0, Terraces: 0 }, without: { Floor: 0, "Floor Relief": 0 }, least: 0.008, alike: 0.5, shared: 0.7,
 });
