@@ -348,10 +348,12 @@ test("a texture is as long on the bark as it is wide, more nearly than on Modula
       const limit = Math.min(...oracle[i]!);
       for (const [kind, shares] of [["joined", mine[i]!], ["plain", tubes[i]!]] as const) assert.ok(Math.max(...shares) < limit, `${size.name}, ${kind}: ${share(shares)} of the bark stretched by more than ${times}, Modular Tree ${share(oracle[i]!)}`);
     });
-    // In numbers of its own: as plain tubes 80 % of the bark is within a tenth of square and 92 % within a quarter. What
+    // In numbers of its own: as plain tubes 79 % of the bark is within a tenth of square and 92 % within a quarter. What
     // is left is where a limb narrows fast, since U goes once round it however thin it gets. Joined, the smoothing moves
-    // the points round every joint after the UVs are laid, as Modular Tree's does: 55 % and 68 %.
-    for (const [kind, shares, limits] of [["plain", tubes, [0.2, 0.08, 0.01]], ["joined", mine, [0.45, 0.32, 0.1]]] as const) shares.forEach((trees, i) => assert.ok(Math.max(...trees) < limits[i]!, `${size.name}, ${kind}: ${share(trees)} stretched by more than ${STRETCHES[i]}, at most ${limits[i]! * 100} %`));
+    // the points round every joint after the UVs are laid, as Modular Tree's does: 55 % and 68 %. The 79 % was 80 %
+    // until a fork narrowed as Modular Tree's does, by two rings' worth over its first ring's distance (#1338): the
+    // four 8 m trees have 15.3 to 20.1 % of their bark stretched by more than a tenth, and had 14 to 18 %.
+    for (const [kind, shares, limits] of [["plain", tubes, [0.21, 0.08, 0.01]], ["joined", mine, [0.45, 0.32, 0.1]]] as const) shares.forEach((trees, i) => assert.ok(Math.max(...trees) < limits[i]!, `${size.name}, ${kind}: ${share(trees)} stretched by more than ${STRETCHES[i]}, at most ${limits[i]! * 100} %`));
     // Modular Tree has a seam round the foot of each limb but the trunk, as the joined tree has in the test above, and
     // none round an end, since its tubes are open there. Its joints can be counted without its skeleton: the patch
     // of each has one triangle without area in the texture, where its mesher gives the circle's last point the UV of
