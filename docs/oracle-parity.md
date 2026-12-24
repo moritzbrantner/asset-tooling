@@ -10,6 +10,8 @@ How a node of ours takes over from an external tool. The tool is the **oracle**:
 6. **List what is missing** as known gaps with an issue each. [`parityProblems`](../test/oracle-parity.ts) judges the numbers: a gap may only shrink, and has to be removed once it is met.
 7. **Switch last.** The tool's node stays until ours meets every limit without gaps, a side-by-side picture was looked at, and the graphs that use it were changed over. The tool then stays as the test's oracle.
 
+**A decided difference.** Where the owner decides that a difference to the oracle stays, it is no gap. The comparison then says what it leaves out of the oracle's sample, or takes its limit from a named constant that carries the date and the reason and says that it is not the oracle's spread. A control still has to miss that limit. The node's section in the docs lists the difference, as [Chair's](geometry-nodes.md#chair) does.
+
 **Where the tests go.** A comparison against an outside tool goes under [`test/blender/oracles`](../test/blender/oracles), a suite of its own (#1310). Its [`suite.json`](../test/blender/oracles/suite.json) has `"worldSources": "infinigen"`, so its hosted job runs `bun scripts/fetch-world-sources.ts --infinigen` first: every pinned file and the Infinigen environment. A suite that needs less says `"mtree"` (Modular Tree's wheel alone) or `"all"` (every pinned file, no environment). A tool that is not there skips its test, so read the job's log for `(skip)` before calling a comparison passed.
 
 **Licences.** Don't copy or translate a tool's code into a node when its licence doesn't allow ours. A.N.T. Landscape is GPL: run it as the reference, and write the node from the published method and the measurements.
