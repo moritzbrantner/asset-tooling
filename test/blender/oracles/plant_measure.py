@@ -6,8 +6,9 @@ the groups' with this one script, in the oracle's environment:
 A job is {name, mesh, parts} or {name, control, parts}: an .npz of plant_oracle.py, a .glb of a run, or the plain shape
 "ball". `parts` says which material slots are which part, by index for an .npz and by material name for a .glb:
 {"blade": [...], "stalk": [...]}. Prints one JSON object per name: how many blades, stalks and stems it has, its lowest
-point (`bottom`), the stem's `foot`, its `size` along each axis, whether every triangle of a part has UVs (`mapped`), of
-`each` blade the height of its foot and its angle, and the `metrics` below.
+point (`bottom`), the stem's `foot` and the stem's own lowest point (`stemBottom`), its `size` along each axis, whether
+every triangle of a part has UVs (`mapped`), of `each` blade the height of its foot and its angle, and the `metrics`
+below.
 
 A plant is taken apart by what is connected: every connected piece of the blade slots is one blade (a leaf without its
 stalk, or a petal), and of the stalk slots the piece with the most triangles is the stem and the others are stalks.
@@ -255,7 +256,7 @@ def measure(job):
         "stalkTriangles": float(np.mean([len(piece[1]) for piece in stalks])) if stalks else 0.0, "stemTriangles": float(len(trunk[0][1])) if trunk else 0.0,
     })
     return {
-        "blades": len(blades), "stalks": len(stalks), "stems": len(trunk), "bottom": low, "foot": foot.tolist(),
+        "blades": len(blades), "stalks": len(stalks), "stems": len(trunk), "bottom": low, "foot": foot.tolist(), "stemBottom": float(trunk[0][0][:, 2].min()) if trunk else low,
         "size": np.ptp(points, axis=0).tolist(), "mapped": {name: bool(mapped[part == name].all()) if (part == name).any() else None for name in ("blade", "stalk")},
         "unassigned": int((part == None).sum()),  # noqa: E711, an array of objects
         "each": {"z": [float(leaf["foot"][2]) for leaf in leaves], "angle": [leaf["angle"] for leaf in leaves]},
