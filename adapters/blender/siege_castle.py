@@ -26,7 +26,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-RECIPE = "siege-castle-v1"
+RECIPE = "siege-castle-v2"
 UNIT = 0.6  # the castles' grid: a block is 2 x 1 x 1 units
 MARGIN = 4  # texels between UV islands
 SAMPLES = 4
@@ -64,6 +64,9 @@ def parts():
         table[f"voussoir-{n}"] = ("stone", [((0, 0, 0), block)], 1.0)
     table["arch"] = ("stone", [((-1.65, 0.6, 0), (0.9, 1.2, 0.6)), ((1.65, 0.6, 0), (0.9, 1.2, 0.6)), ((0, 0.9, 0), (2.4, 0.6, 0.6))], 1.0)
     table["door"] = ("timber", [((0, 0, 0), (1.6, 3.3, 0.14))], 1.0)
+    table["bar"] = ("timber", [((0, 0, 0), (2.9, 0.22, 0.18))], 1.0)
+    # An iron-shod grid; two thirds of it is air.
+    table["portcullis"] = ("timber", [((0, 0, 0), (2.94, 2.36, 0.16))], 0.45)
     for n in RINGS:
         side = round((UNIT / math.tan(math.pi / n) + 0.15) * math.sqrt(2), 1)
         table[f"deck-r{n}"] = ("timber", [((0, 0, 0), (side, 0.18, side))], 1.0)
@@ -77,6 +80,10 @@ def parts():
         base = (2 * blocks + 1) * UNIT
         table[f"roof-s{blocks}"] = ("roof", tiers(round(base + 0.3, 2), round(base * 0.75, 1)), 0.16)
     table["roof-bay"] = ("roof", tiers(6.0, 3.0, 1.79), 0.22)
+    # The ram stands on its wheels, its head towards +Z; the beam hangs in it and is centred like the trebuchet's arm.
+    table["ram-frame"] = ("engine", [((side * 1.2, 0.35, 0), (0.3, 0.7, 5.4)) for side in (-1, 1)] + [((x * 1.2, 1.65, z * 2.25), (0.26, 1.9, 0.26)) for x in (-1, 1) for z in (-1, 1)]
+                          + [((0, 2.75, 0), (3.0, 0.3, 5.6)), ((0, 3.1, 0), (1.9, 0.4, 5.6)), ((0, 3.5, 0), (0.8, 0.4, 5.6))], 0.3)
+    table["ram-beam"] = ("engine", [((0, 0, 0), (0.46, 0.46, 6.6))], 0.8)
     table["standard"] = ("timber", [((0, 0.2, 0), (1.1, 0.4, 1.1)), ((0, 2.7, 0), (0.14, 4.6, 0.14))], 1.0)
     return table
 
@@ -84,54 +91,77 @@ def parts():
 PARTS = parts()
 # Kilograms per cubic metre: a part's mass is density x fill x the volume of its boxes.
 DENSITY = {"limestone": 2200, "sandstone": 2000, "brick": 1800, "granite": 2600, "timber": 750, "tile": 900, "slate": 1000}
+# The ram's beam hangs ``drop`` below its cross beams at ``hangs`` along the frame, its middle ``ahead`` of the frame's.
+RAM = {"hangHeight": 2.85, "drop": 1.5, "hangs": (-1.0, 2.4), "ahead": 0.7, "wheel": 0.42, "wheels": ((-1.44, -1.9), (1.44, -1.9), (-1.44, 1.9), (1.44, 1.9))}
 TREBUCHET = {"axle": 6.0, "longArm": 7.6, "shortArm": 2.0, "chestHalf": 0.65}
 
 # How often a part comes in each material, so a wall does not repeat one block.
-VARIANTS = {"stretcher": 4, "header": 2, "half": 2, "merlon": 2, "fragment": 3, "boulder": 2, "door": 2}
-STONE_PARTS = [name for name, spec in PARTS.items() if spec[0] == "stone"]
+# The blocks of the plain bond are windows of the wall's masonry (siege_masonry.py), numbered by their place in it.
+WINDOWS = {"stretcher": 16, "header": 16, **{f"voussoir-{n}": 8 for n in RINGS}}
+VARIANTS = {"half": 2, "merlon": 2, "fragment": 3, "boulder": 2, "door": 2, **WINDOWS}
+STONE_PARTS = [name for name, spec in PARTS.items() if spec[0] == "stone" and name not in WINDOWS]
+# The same bodies dressed for their place: the battered foot of a wall, the corbelled course under its battlements, the
+# squared stones of a corner. ``left`` and ``right`` say which end shows, seen from outside. dressed name -> part
+DRESSED = {f"stretcher-{dress}": "stretcher" for dress in ("plinth", "plinth-left", "plinth-right", "quoin-left", "quoin-right", "string", "string-left", "string-right")}
+DRESSED.update({"header-quoin": "header", "header-string": "header", "half-string": "half"})
+DRESSED.update({f"voussoir-{n}-{dress}": f"voussoir-{n}" for n in RINGS for dress in ("plinth", "string")})
+STONE_PARTS += list(DRESSED)
+# What a ram does to a gate.
+DAMAGED = {"door-split": "door", "door-broken": "door", "portcullis-broken": "portcullis"}
+BASE = {**DRESSED, **DAMAGED}
 ROOF_PARTS = [name for name, spec in PARTS.items() if spec[0] == "roof"]
 DECKS = [name for name in PARTS if name.startswith("deck-")]
 GROUPS = {
     "limestone": STONE_PARTS + ["fragment"], "sandstone": STONE_PARTS + ["fragment"], "brick": STONE_PARTS + ["fragment"],
     "granite": STONE_PARTS + ["fragment", "boulder"],
     "tile": ROOF_PARTS + ["fragment"], "slate": ROOF_PARTS + ["fragment"],
-    "timber": ["door"] + DECKS + ["fragment"],
-    "engine": ["trebuchet.frame", "trebuchet.arm", "trebuchet.chest", "trebuchet.pouch", "standard.pole", "standard.cloth"],
+    "timber": ["door", "door-split", "door-broken", "bar", "portcullis", "portcullis-broken"] + DECKS + ["fragment"],
+    "engine": ["trebuchet.frame", "trebuchet.arm", "trebuchet.chest", "trebuchet.pouch", "standard.pole", "standard.cloth", "ram.frame", "ram.beam", "ram.wheel"],
 }
-ATLASES = {"stone": ("limestone", "sandstone", "brick", "granite"), "carpentry": ("tile", "slate", "timber", "engine")}
-MATERIALS = {"stone": "siege-castle-stone", "carpentry": "siege-castle-carpentry"}
+GROUPS.update({f"{stone}-wall": list(WINDOWS) for stone in STONES})
+# A stone has two quarters: its wall's sheet, and the pieces baked from solids. A castle is built of one stone.
+ATLASES = {"stone": ("limestone-wall", "limestone", "sandstone-wall", "sandstone"), "stone-dark": ("brick-wall", "brick", "granite-wall", "granite"),
+           "carpentry": ("tile", "slate", "timber", "engine")}
+MATERIALS = {"stone": "siege-castle-stone", "stone-dark": "siege-castle-stone-dark", "carpentry": "siege-castle-carpentry"}
 # The detailed source's longest edge (metres), about the bake's texel.
-EDGE = {"stone": 0.022, "carpentry": 0.034}
+EDGE = {"stone": 0.024, "stone-dark": 0.024, "carpentry": 0.034}
+SEEDS = {"limestone": 100, "sandstone": 200, "granite": 300, "brick": 400}
 
 # ---------------------------------------------------------------- colours (sRGB) and wear
 
 STONE = {
     # base and its light and dark variation, how far a block's own tone strays, relief (metres), roughness
-    "limestone": dict(base=(0.735, 0.685, 0.575), dark=(0.52, 0.475, 0.385), light=(0.83, 0.79, 0.69), stray=0.08, amplitude=0.012, rough=0.86),
-    "sandstone": dict(base=(0.715, 0.545, 0.36), dark=(0.53, 0.365, 0.225), light=(0.82, 0.68, 0.49), stray=0.10, amplitude=0.013, rough=0.9),
-    "granite": dict(base=(0.52, 0.52, 0.515), dark=(0.31, 0.31, 0.325), light=(0.72, 0.71, 0.69), stray=0.09, amplitude=0.010, rough=0.74),
+    "limestone": dict(base=(0.715, 0.675, 0.59), dark=(0.54, 0.50, 0.425), light=(0.80, 0.765, 0.68), stray=0.05, amplitude=0.010, rough=0.86),
+    "sandstone": dict(base=(0.68, 0.575, 0.45), dark=(0.50, 0.40, 0.30), light=(0.76, 0.67, 0.55), stray=0.05, amplitude=0.011, rough=0.9),
+    "granite": dict(base=(0.52, 0.52, 0.51), dark=(0.34, 0.34, 0.35), light=(0.66, 0.655, 0.635), stray=0.05, amplitude=0.009, rough=0.76),
+    # What a brick castle's corners, copings and arches are cut from.
+    "dressing": dict(base=(0.70, 0.655, 0.57), dark=(0.50, 0.46, 0.39), light=(0.78, 0.74, 0.655), stray=0.05, amplitude=0.009, rough=0.86),
 }
-BRICK = dict(tones=((0.56, 0.27, 0.185), (0.49, 0.215, 0.155), (0.62, 0.33, 0.215), (0.43, 0.205, 0.17)), mortar=(0.66, 0.60, 0.51), rough=0.88,
+BRICK = dict(tones=((0.545, 0.30, 0.225), (0.505, 0.265, 0.20), (0.585, 0.34, 0.255), (0.40, 0.235, 0.205)), mortar=(0.625, 0.575, 0.50), rough=0.88,
              length=0.30, course=0.10, joint=0.016)
 LICHEN, GRIME = (0.60, 0.61, 0.44), (0.24, 0.215, 0.18)
 WOOD = {"oak": ((0.275, 0.205, 0.14), (0.555, 0.435, 0.31)), "grey": ((0.32, 0.275, 0.22), (0.59, 0.525, 0.435)), "dark": ((0.195, 0.145, 0.10), (0.42, 0.32, 0.225))}
 IRON = ((0.13, 0.125, 0.13), (0.33, 0.20, 0.13))
 ROOFING = {
-    "tile": dict(tones=((0.565, 0.305, 0.21), (0.52, 0.265, 0.185), (0.60, 0.345, 0.24), (0.47, 0.245, 0.185)), course=0.21, wide=0.20, round=0.42, rough=0.82, lip=0.034),
-    "slate": dict(tones=((0.265, 0.29, 0.335), (0.22, 0.24, 0.285), (0.33, 0.35, 0.385), (0.30, 0.285, 0.31)), course=0.19, wide=0.24, round=0.0, rough=0.62, lip=0.024),
+    "tile": dict(tones=((0.565, 0.36, 0.27), (0.515, 0.305, 0.225), (0.62, 0.415, 0.31), (0.455, 0.295, 0.245), (0.59, 0.37, 0.26)), course=0.30, wide=0.27, round=0.40, rough=0.84, lip=0.055),
+    "slate": dict(tones=((0.375, 0.40, 0.435), (0.315, 0.34, 0.38), (0.445, 0.465, 0.49), (0.405, 0.39, 0.405), (0.35, 0.385, 0.40)), course=0.27, wide=0.30, round=0.0, rough=0.66, lip=0.042),
 }
 MOSS = (0.335, 0.37, 0.18)
 HEMP, LEATHER = ((0.33, 0.255, 0.155), (0.62, 0.51, 0.335)), ((0.215, 0.13, 0.08), (0.42, 0.275, 0.17))
 GULES, GOLD = (0.56, 0.035, 0.045), (0.86, 0.62, 0.13)
 
-C, H, L = {}, {}, {}
+C, H, L, M = {}, {}, {}, {}
 
 
-def use_modules(common, high_to_low, lod_bake):
-    """Bind kit_common.py, high_to_low.py and lod_bake.py."""
+def use_modules(common, high_to_low, lod_bake, masonry=None):
+    """Bind kit_common.py, high_to_low.py, lod_bake.py and siege_masonry.py. shade_workshop.py bakes its own pieces with
+    this file and has no masonry."""
     C.update(common)
     H.update(high_to_low)
     L.update(lod_bake)
+    if masonry:
+        M.update(masonry)
+        M["use"](high_to_low)
     # The groups are laid out over tens of metres and their beams cross, so a cage measured from them would be far too wide.
     lod_bake["bake_level"].__globals__["reach"] = lambda low, highs: (CAGE, REACH)
 
@@ -160,8 +190,9 @@ class Solid:
     """A convex or lathed body in its own frame, placed in its piece by ``frame`` (glTF axes). ``surface(p, n, convex)``
     gives relief, sRGB colour, roughness and metal at the source's vertices, in the solid's frame."""
 
-    def __init__(self, bm, frame, surface, low=True, high=True, edge=None):
-        self.bm, self.frame, self.surface, self.low, self.high, self.edge = bm, frame, surface, low, high, edge
+    def __init__(self, bm, frame, surface, low=True, high=True, edge=None, core=()):
+        """``core`` names the directions whose faces only show when the wall is broken: they wear the sheet's rubble."""
+        self.bm, self.frame, self.surface, self.low, self.high, self.edge, self.core = bm, frame, surface, low, high, edge, core
 
 
 def hull(points):
@@ -247,9 +278,10 @@ def frame_along(a, b, up):
 
 # ---------------------------------------------------------------- surfaces: relief, colour, roughness, metal
 
-def stone_surface(material, key, face=None):
+def stone_surface(material, key, face=None, broken=False, squared=None):
     """Dressed stone, worn: high_to_low's stone relief, and colour that follows it. ``face`` (width, height) dresses the
-    outer and inner faces (+Z and -Z) as masons leave them: rough in the middle inside a chiselled margin."""
+    outer and inner faces (+Z and -Z) as masons leave them: rough in the middle inside a chiselled margin. ``squared``
+    (lowest, highest corner) dresses a corner's stone on every side: a flat margin round a pecked middle."""
     look = STONE[material]
     seed = int(C["rnd"](material, key, "seed") * 1e6)
     tone = 1 + between(-1, 1, key, "tone") * look["stray"]
@@ -283,11 +315,25 @@ def stone_surface(material, key, face=None):
             colour = mix(colour, look["dark"], 0.30 * boss * np.clip(-rows, 0, 1))
             groove = smooth(0.030, 0.050, inside) * (1 - smooth(0.060, 0.090, inside)) * (np.abs(n[:, 2]) > 0.7)
             colour = mix(colour, GRIME, 0.30 * groove)
+        if squared:
+            sides = np.argsort(-np.abs(n), axis=1)[:, 1:]
+            rim = np.minimum(p - np.array(squared[0]), np.array(squared[1]) - p)
+            inside = np.take_along_axis(rim, sides, 1).min(1)
+            middle = smooth(0.028, 0.060, inside + 0.010 * H["fbm"](p, 9.0, 2, seed + 21))
+            pecks = H["fbm"](p, 15.0, 3, seed + 22)
+            d = d + middle * (0.009 + 0.011 * pecks + 0.006 * broad)
+            colour = mix(colour, look["dark"], 0.40 * middle * np.clip(-pecks * 1.6, 0, 1))
+            colour = mix(colour, look["light"], 0.25 * middle * np.clip(pecks * 1.4, 0, 1))
         # Hollows hold dirt, knocked edges show fresh stone, and lichen grows on what looks up.
         colour = mix(colour, GRIME, 0.6 * smooth(0.25, 1.0, -d / look["amplitude"] - 0.5) * (convex < 0.002))
         colour = mix(colour, look["light"], 0.35 * smooth(0.002, 0.008, convex))
         patch = smooth(0.16, 0.42, H["fbm"](p, 5.0, 3, seed + 15) + 0.16 * np.clip(n[:, 1], 0, 1))
-        colour = mix(colour, LICHEN, 0.42 * patch)
+        colour = mix(colour, LICHEN, (0.0 if broken else 0.28) * patch)
+        if broken:  # fresh from the wall's inside, lime still on it
+            colour = mix(colour, look["light"], 0.35)
+            lime = smooth(0.02, 0.20, H["fbm"](p, 4.5, 3, seed + 19))
+            colour = mix(colour, np.array((0.70, 0.665, 0.59)) * (0.9 + 0.14 * fine)[:, None], 0.75 * lime)
+            d = d + 0.010 * lime
         colour = colour * tone * np.array((1 + warm, 1.0, 1 - warm))
         return d, colour, np.full(len(p), look["rough"]) + 0.06 * fine, np.zeros(len(p))
     return surface
@@ -474,8 +520,137 @@ def cloth_surface(p, n, convex):
 HERE = Matrix.Identity(4)
 
 
-def dress(material, key, face=None):
-    return brick_surface(key) if material == "brick" else stone_surface(material, f"{material}-{key}", face)
+def dress(material, key, face=None, broken=False):
+    return brick_surface(key) if material == "brick" else stone_surface(material, f"{material}-{key}", face, broken)
+
+
+def cut_stone(material):
+    """A brick castle's dressed stones are of stone."""
+    return "dressing" if material == "brick" else material
+
+
+HIDDEN = ("+y", "-y", "-z")
+
+
+def dressed_box(material, lo, hi, key, core=(), edge=(0.004, 0.012), squared=False, chips=0):
+    centre, size = [(a + b) / 2 for a, b in zip(lo, hi)], [b - a for a, b in zip(lo, hi)]
+    stone = cut_stone(material)
+    bm = wear(hull(box_points(size, centre)), f"{material}-{key}", edge, tilt=0.04, chips=chips)
+    return Solid(bm, HERE, stone_surface(stone, f"{stone}-{key}", squared=(lo, hi) if squared else None), core=core)
+
+
+def ends(left, right):
+    """Which of a stretcher's ends stay hidden."""
+    return tuple(face for face, shown in (("-x", left), ("+x", right)) if not shown)
+
+
+def quoin(material, key, left, right):
+    """A corner's stone: squared, a little proud of the wall, one piece."""
+    lo, hi = [-UNIT, -UNIT / 2, -UNIT / 2], [UNIT, UNIT / 2, UNIT / 2 + 0.018]
+    lo[0] -= 0.018 * left
+    hi[0] += 0.018 * right
+    return [dressed_box(material, lo, hi, key, HIDDEN + ends(left, right), (0.003, 0.011), squared=True)]
+
+
+def plinth(material, key, left, right):
+    """The wall's foot: two stones that spread to a battered base."""
+    stone, solids = cut_stone(material), []
+    split = between(-0.18, 0.18, material, key, "split")
+    for k, (a, b) in enumerate(((-UNIT, split), (split, UNIT))):
+        points = []
+        for y, out in ((-UNIT / 2, 0.17), (-0.03, 0.15), (UNIT / 2 - 0.02, 0.035), (UNIT / 2, 0.0)):
+            x0, x1 = a - out * (left and k == 0), b + out * (right and k == 1)
+            points += [Vector((x, y, z)) for x in (x0, x1) for z in (-UNIT / 2, UNIT / 2 + out)]
+        core = HIDDEN + (("-x",) if k or not left else ()) + (("+x",) if not k or not right else ())
+        solids.append(Solid(wear(hull(points), f"{material}-{key}-{k}", (0.003, 0.010), tilt=0.04), HERE, stone_surface(stone, f"{stone}-{key}-{k}"), core=core))
+    return solids
+
+
+def string(material, key, wide, deep, left=False, right=False, back=False):
+    """The course under the battlements: a moulded band on corbels, and the walk's paving on top."""
+    half, z = wide / 2, deep / 2
+    faces = ("-y",) + (() if back else ("-z",)) + ends(left, right)
+    solids = [dressed_box(material, (-half, -UNIT / 2, -z), (half, 0.10, z), f"{key}-body", faces + ("+y",), (0.002, 0.006))]
+    out = 0.11
+    lo, hi = [-half - out * left, 0.08, -z - out * back], [half + out * right, UNIT / 2, z + out]
+    solids.append(dressed_box(material, lo, hi, f"{key}-band", (() if back else ("-z",)) + ends(left, right), (0.012, 0.024)))
+    count = round(wide / 0.4)
+    def corbel(x, z0, turn, k):
+        profile = [(0.0, -0.16), (0.045, -0.15), (0.095, 0.0), (0.095, 0.085), (0.0, 0.085)]
+        points = [Vector((x + s * 0.075, y, z0 + turn * d)) if turn else None for d, y in profile for s in (-1, 1)]
+        return Solid(hull(points), HERE, stone_surface(cut_stone(material), f"{material}-{key}-corbel-{k}"))
+    for k in range(count):
+        x = -half + (k + 0.5) * wide / count
+        solids.append(corbel(x, z, 1, k))
+        if back:
+            solids.append(corbel(x, -z, -1, f"b{k}"))
+    for shown, side in ((left, -1), (right, 1)):
+        if shown:
+            points = [Vector((side * (half + d), y, s * 0.075)) for d, y in ((0.0, -0.16), (0.045, -0.15), (0.095, 0.0), (0.095, 0.085), (0.0, 0.085)) for s in (-1, 1)]
+            solids.append(Solid(hull(points), HERE, stone_surface(cut_stone(material), f"{material}-{key}-corbel-{side}")))
+    return solids
+
+
+def swept(ring, profile, reach=1.0, segments=4, middle=0.0):
+    """``profile`` (metres out from the drum's face, height) carried round ``reach`` of a voussoir."""
+    inner, radius = UNIT / math.tan(math.pi / ring), M["arc_radius"](ring)
+    bm = bmesh.new()
+    rings = []
+    for k in range(segments + 1):
+        angle = (middle + (k / segments * 2 - 1) * reach) * math.pi / ring
+        line = []
+        for out, y in profile:
+            r = radius + out if out is not None else None
+            if r is None:  # the flat back, at the block's inner face
+                share = (middle + (k / segments * 2 - 1) * reach)
+                line.append(bm.verts.new((share * UNIT, y, -UNIT / 2)))
+            else:
+                line.append(bm.verts.new((r * math.sin(angle), y, r * math.cos(angle) - inner - UNIT / 2)))
+        rings.append(line)
+    count = len(profile)
+    for a, b in zip(rings, rings[1:]):
+        for i in range(count):
+            j = (i + 1) % count
+            bm.faces.new((a[i], b[i], b[j], a[j]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def round_dressed(material, key, ring, what):
+    """A round tower's foot or the course under its battlements."""
+    stone, solids = cut_stone(material), []
+    surface = lambda k: stone_surface(stone, f"{stone}-{key}-{k}")
+    h = UNIT / 2
+    if what == "plinth":
+        for k, middle in enumerate((-0.5, 0.5)):
+            bm = swept(ring, [(0.17, -h), (0.15, -0.03), (0.035, h - 0.02), (0.0, h), (None, h), (None, -h)], 0.496, 2, middle)
+            solids.append(Solid(bm, HERE, surface(k), core=HIDDEN + ("+x", "-x")))
+        return solids
+    solids.append(Solid(swept(ring, [(0.0, -h), (0.0, 0.10), (None, 0.10), (None, -h)]), HERE, surface("body"), core=HIDDEN + ("+x", "-x")))
+    solids.append(Solid(swept(ring, [(0.09, 0.08), (0.11, 0.10), (0.11, h - 0.015), (0.095, h), (None, h), (None, 0.08)]), HERE, surface("band"), core=("-z", "+x", "-x")))
+    count = 4 if ring == 8 else 4
+    for k in range(count):
+        middle = -1 + (k + 0.5) * 2 / count
+        solids.append(Solid(swept(ring, [(0.0, -0.16), (0.045, -0.15), (0.095, 0.0), (0.095, 0.085), (0.0, 0.085)], 0.095, 1, middle), HERE, surface(f"corbel-{k}")))
+    return solids
+
+
+def dressed_piece(material, part, key):
+    name = DRESSED[part]
+    what = part[len(name) + 1:]
+    left, right = what.endswith("left"), what.endswith("right")
+    if name.startswith("voussoir"):
+        return round_dressed(material, key, int(name.split("-")[1]), what)
+    if what == "quoin" and name == "header":  # a gate's jamb shows all round
+        return [dressed_box(material, (-UNIT / 2, -UNIT / 2, -UNIT), (UNIT / 2, UNIT / 2, UNIT + 0.018), key, ("+y", "-y"), (0.003, 0.011), squared=True)]
+    if what.startswith("quoin"):
+        return quoin(material, key, left, right)
+    if what.startswith("plinth"):
+        return plinth(material, key, left, right)
+    (wide, _, deep) = PARTS[name][1][0][1]
+    return string(material, key, wide, deep, left, right, back=name == "header")
 
 
 def block(material, size, key, chips, edge=(0.006, 0.026), centre=(0, 0, 0)):
@@ -484,11 +659,13 @@ def block(material, size, key, chips, edge=(0.006, 0.026), centre=(0, 0, 0)):
 
 def stone_piece(material, part, variant):
     key = f"{part}-{variant}"
+    if part in DRESSED:
+        return dressed_piece(material, part, key)
     if part == "fragment":
         # About a cube of half extent 0.25, broken all round; exported four times as large, for half extents of 1.
         bm = hull(box_points((0.5, 0.5, 0.5)))
         wear(bm, f"{material}-{key}", (0.02, 0.075), tilt=0.5, chips=5, chip=(0.05, 0.15))
-        return [Solid(bm, HERE, dress(material, key))]
+        return [Solid(bm, HERE, dress(material, key, broken=True))]
     if part == "boulder":
         bm = bmesh.new()
         bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.35)
@@ -496,25 +673,19 @@ def stone_piece(material, part, variant):
             p = np.array([tuple(v.co)])
             v.co *= 1 + 0.085 * float(H["fbm"](p, 4.0, 2, 500 + variant)[0]) + 0.02 * float(H["fbm"](p, 11.0, 2, 520 + variant)[0])
         return [Solid(bm, HERE, dress(material, key))]
-    if part.startswith("voussoir"):
-        n = int(part.split("-")[1])
-        spread = math.tan(math.pi / n)
-        outer = UNIT * (1 + spread)
-        points = [Vector((x * wide, y * UNIT / 2, z)) for z, wide in ((-UNIT / 2, UNIT), (UNIT / 2, outer)) for x in (-1, 1) for y in (-1, 1)]
-        return [Solid(wear(hull(points), f"{material}-{key}", (0.006, 0.026), chips=1), HERE, dress(material, key, (outer * 2, UNIT)))]
     if part == "loop":
         # Two jambs, the slit narrow outside and splayed inside, with a round oillet halfway up.
         solids = []
         for side in (-1, 1):
             points = [Vector((side * x, y * UNIT / 2, z * UNIT / 2)) for z, near in ((1, 0.055), (0.55, 0.055), (-1, 0.26)) for x in (near, UNIT) for y in (-1, 1)]
-            solids.append(Solid(wear(hull(points), f"{material}-{key}-{side}", (0.006, 0.022), chips=1), HERE, dress(material, f"{key}-{side}")))
+            solids.append(Solid(wear(hull(points), f"{material}-{key}-{side}", (0.003, 0.011)), HERE, dress(cut_stone(material), f"{key}-{side}"), core=("+y", "-y", "+x" if side > 0 else "-x")))
         return solids
     if part == "merlon":
         w, h, t = PARTS[part][1][0][1]
         body = block(material, (w - 0.05, h - 0.17, t - 0.05), f"{key}-body", 1, centre=(0, -0.085, 0))
         cap = [Vector((x * w / 2, y, z * t / 2)) for y in (h / 2 - 0.17, h / 2 - 0.075) for x in (-1, 1) for z in (-1, 1)]
         cap += [Vector((x * (w / 2 - 0.03), h / 2, z * 0.05)) for x in (-1, 1) for z in (-1, 1)]
-        return [body, Solid(wear(hull(cap), f"{material}-{key}-cap", (0.006, 0.02), chips=1), HERE, dress(material, f"{key}-cap"))]
+        return [body, Solid(wear(hull(cap), f"{material}-{key}-cap", (0.006, 0.02), chips=1), HERE, dress(cut_stone(material), f"{key}-cap"))]
     if part == "arch":
         return arch(material, key)
     return [block(material, PARTS[part][1][0][1], key, variant % 3)]
@@ -522,6 +693,7 @@ def stone_piece(material, part, variant):
 
 def arch(material, key):
     """A segmental arch of wedge stones in its spandrels: 4.2 m wide, 1.2 high, open 2.4 m below."""
+    material = cut_stone(material)
     half, high, deep, span, rise = 2.1, 1.2, UNIT / 2, 1.2, 0.6
     radius = (span ** 2 + rise ** 2) / (2 * rise)
     centre = rise - radius
@@ -562,7 +734,16 @@ def timber_piece(part, variant):
     if part == "fragment":
         bm = wear(hull(box_points((0.5, 0.5, 0.5))), f"timber-{key}", (0.01, 0.03), tilt=0.3, chips=3, chip=(0.05, 0.16))
         return [Solid(bm, HERE, timber_surface("oak", key, planks=(2, 0.25)))]
-    (w, h, t) = PARTS[part][1][0][1]
+    (w, h, t) = PARTS[BASE.get(part, part)][1][0][1]
+    if part in ("door-split", "door-broken"):
+        return battered_door(part == "door-broken", key)
+    if part == "bar":
+        solids = [Solid(wear(hull(box_points((w, h, t))), key, (0.012, 0.03), tilt=0.02), HERE, timber_surface("oak", key))]
+        for x in (-0.95, 0.0, 0.95):
+            solids.append(Solid(hull(box_points((0.09, h + 0.02, t + 0.02), (x, 0, 0))), HERE, iron_surface(f"{key}-{x}")))
+        return solids
+    if part.startswith("portcullis"):
+        return portcullis(w, h, t, part.endswith("broken"), key)
     if part == "door":
         # Boards up and down, three iron straps with studs, a ring; the worn face towards +Z.
         upright = Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
@@ -585,6 +766,68 @@ def timber_piece(part, variant):
     return solids
 
 
+def plank(x, foot, head, key, wide=0.26, thick=0.10, torn=(False, False), lean=0.0, out=0.0):
+    """A door's board from ``foot`` to ``head``; a torn end is a splintered wedge."""
+    points = []
+    for end, y in enumerate((foot, head)):
+        sign = 1 if end else -1
+        for side in (-1, 1):
+            for z in (-1, 1):
+                jag = between(0.02, 0.30, key, end, side) * (1 if z > 0 else 0.55) if torn[end] else 0.0
+                points.append(Vector((y - sign * jag, -(x + side * wide / 2), z * thick / 2)))
+    upright = Matrix.Translation((0, 0, out)) @ Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))) @ Matrix.Rotation(lean, 4, "Z")
+    return Solid(wear(hull(points), key, (0.004, 0.012), tilt=0.05), upright, timber_surface("oak", key))
+
+
+def battered_door(broken, key):
+    """A leaf the ram has been at: split boards bent inwards, or a hole with the boards hanging round it. The blows come from
+    +Z, about a foot below the middle."""
+    solids, boards = [], 6
+    for k in range(boards):
+        x = -0.8 + (k + 0.5) * 1.6 / boards
+        lean, near = between(-0.018, 0.018, key, k, "lean"), 1 - abs(k - 2.5) / 3
+        if broken and 1 <= k <= 4:
+            low, high = -0.75 + between(-0.45, 0.15, key, k, "low"), 0.35 + between(-0.15, 0.55, key, k, "high")
+            solids.append(plank(x, -1.63, low, f"{key}-{k}-a", torn=(False, True), lean=2.5 * lean, out=-0.02 * near))
+            solids.append(plank(x, high, 1.63, f"{key}-{k}-b", torn=(True, False), lean=2.5 * lean, out=-0.03 * near))
+        elif not broken and k in (2, 3):
+            at = -0.3 + between(-0.2, 0.2, key, k, "at")
+            solids.append(plank(x, -1.63, at + 0.10, f"{key}-{k}-a", torn=(False, True), lean=lean, out=-0.035))
+            solids.append(plank(x, at - 0.10, 1.63, f"{key}-{k}-b", torn=(True, False), lean=-lean, out=-0.015))
+        else:
+            solids.append(plank(x, -1.63, 1.63, f"{key}-{k}", lean=lean, out=-0.01 * near))
+    for k, y in enumerate((-1.25, 0.0, 1.25)):
+        for z in (0.05, -0.05):
+            if broken and k == 1:
+                for side in (-1, 1):  # the middle strap has parted
+                    frame = Matrix.Translation((side * 0.56, y - 0.05, z - 0.02)) @ Matrix.Rotation(side * 0.35, 4, "Z")
+                    solids.append(Solid(hull(box_points((0.46, 0.12, 0.03))), frame, iron_surface(f"{key}-{k}-{side}-{z}")))
+            else:
+                solids.append(Solid(hull(box_points((1.56, 0.13, 0.03))), Matrix.Translation((0, y, z)) @ Matrix.Rotation(0.02 * (k - 1), 4, "Z"), iron_surface(f"{key}-{k}-{z}")))
+    return solids
+
+
+def portcullis(w, h, t, broken, key):
+    """Oak bars crossed and pinned with iron, shod with spikes; broken, its middle is stove in."""
+    solids = []
+    count = 7
+    for k in range(count):
+        x = -w / 2 + 0.09 + k * (w - 0.18) / (count - 1)
+        gone = broken and 2 <= k <= 4
+        spans = [(-h / 2 + 0.16, h / 2)] if not gone else [(-h / 2 + 0.16, -0.42 + between(-0.25, 0.15, key, k, "a")), (0.42 + between(-0.1, 0.3, key, k, "b"), h / 2)]
+        for j, (lo, hi) in enumerate(spans):
+            solids.append(plank(x, lo, hi, f"{key}-{k}-{j}", 0.13, 0.085, (gone and j == 1, gone and j == 0), lean=between(-0.05, 0.05, key, k, j) if gone else 0.0, out=0.035))
+        solids.append(Solid(bar_mesh((x, -h / 2 + 0.18, 0.035), (x, -h / 2, 0.035), 0.062, 0.008, 4)[0], bar_mesh((x, -h / 2 + 0.18, 0.035), (x, -h / 2, 0.035), 0.062, 0.008, 4)[1], iron_surface(f"{key}-tip-{k}")))
+    rows = 5
+    for k in range(rows):
+        y = -h / 2 + 0.34 + k * (h - 0.44) / (rows - 1)
+        spans = [(-w / 2, w / 2)] if not (broken and k in (1, 2)) else [(-w / 2, -0.62 + between(-0.2, 0.2, key, k, "l")), (0.62 + between(-0.2, 0.2, key, k, "r"), w / 2)]
+        for j, (lo, hi) in enumerate(spans):
+            bm = wear(hull(box_points((hi - lo, 0.12, 0.075), ((lo + hi) / 2, y, -0.04))), f"{key}-r{k}{j}", (0.004, 0.012), tilt=0.03)
+            solids.append(Solid(bm, HERE, timber_surface("oak", f"{key}-r{k}{j}")))
+    return solids
+
+
 def roof_piece(cover, part, variant):
     key = f"{part}-{variant}"
     if part == "fragment":
@@ -594,8 +837,22 @@ def roof_piece(cover, part, variant):
     top = boxes[-1][0][1] + boxes[-1][1][1] / 2
     if part == "roof-bay":
         long = boxes[0][1][2]
-        points = [Vector((x, y, z * long / 2)) for x, y in ((-3.12, -0.10), (3.12, -0.10), (3.12, 0.0), (-3.12, 0.0), (0, top)) for z in (-1, 1)]
-        return [Solid(hull(points), HERE, roof_surface(cover, key, 0))]
+        # The ridge sags between its trusses, and the slopes with it.
+        bm, stations = bmesh.new(), 5
+        rings = []
+        for k in range(stations):
+            at = k / (stations - 1) * 2 - 1
+            sag = 1 - at * at
+            line = [(-3.12, -0.10), (3.12, -0.10), (3.12, 0.0), (1.56, top / 2 - 0.10 * sag), (0, top - 0.09 * sag), (-1.56, top / 2 - 0.07 * sag), (-3.12, 0.0)]
+            rings.append([bm.verts.new((x, y, at * long / 2)) for x, y in line])
+        for one, two in zip(rings, rings[1:]):
+            for i in range(len(one)):
+                j = (i + 1) % len(one)
+                bm.faces.new((one[i], two[i], two[j], one[j]))
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1][::-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        return [Solid(bm, HERE, roof_surface(cover, key, 0))]
     if part.startswith("roof-r"):
         sides = int(part[6:])
         apothem = ring_radius(sides) + 0.22
@@ -605,7 +862,7 @@ def roof_piece(cover, part, variant):
     bm = bmesh.new()
     rings = []
     # The eaves sweep out: the foot is flatter than the spire.
-    for y, share in ((-0.06, 0.985), (0.0, 1.0), (0.20 * top, 0.735), (0.94 * top, 0.052)):
+    for y, share in ((-0.07, 0.985), (0.0, 1.0), (0.09 * top, 0.85), (0.24 * top, 0.675), (0.58 * top, 0.355), (0.94 * top, 0.052)):
         r = apothem * share / math.cos(math.pi / sides)
         rings.append([bm.verts.new((r * math.sin(2 * math.pi * (i + 0.5) / sides), y, r * math.cos(2 * math.pi * (i + 0.5) / sides))) for i in range(sides)])
     for lower, upper in zip(rings, rings[1:]):
@@ -770,7 +1027,126 @@ def standard_cloth():
     return [Solid(bm, Matrix.Translation((0.07, 4.9, 0)), cloth_surface)]
 
 
-ENGINE = {"trebuchet.frame": trebuchet_frame, "trebuchet.arm": trebuchet_arm, "trebuchet.chest": trebuchet_chest, "trebuchet.pouch": trebuchet_pouch,
+def hide_surface(key):
+    """Raw hides, soaked against fire, stitched over the roof's boards: some brown, some pale, hair side out."""
+    seed = int(C["rnd"]("hide", key) * 1e6)
+    tones = np.array(((0.36, 0.245, 0.16), (0.27, 0.18, 0.12), (0.50, 0.385, 0.27), (0.42, 0.29, 0.19), (0.30, 0.235, 0.185), (0.56, 0.47, 0.36)))
+
+    def surface(p, n, convex):
+        warp = p + 0.10 * np.stack([H["fbm"](p, 2.2, 3, seed + k) for k in range(3)], -1)
+        f1, f2, ids = H["cells"](warp, 0.95, seed + 5)
+        seam = 1 - smooth(0.012, 0.045, f2 - f1)
+        hair, blotch = H["fbm"](p * np.array((22.0, 5.0, 5.0)), 1.0, 3, seed + 6), H["fbm"](p, 2.6, 3, seed + 7)
+        colour = tones[(ids * len(tones)).astype(int) % len(tones)] * (1 + 0.20 * hair + 0.12 * blotch)[:, None]
+        colour = mix(colour, (0.72, 0.64, 0.52), 0.5 * smooth(0.22, 0.4, H["fbm"](p, 3.4, 2, seed + 8)) * (ids > 0.55))
+        colour = mix(colour, (0.10, 0.07, 0.05), 0.75 * seam)
+        d = 0.030 * H["fbm"](p, 2.0, 3, seed + 9) + 0.006 * hair - 0.022 * seam
+        return d, colour, 0.72 + 0.12 * hair, np.zeros(len(p))
+    return surface
+
+
+def ram_frame():
+    """The ram's house on its axles: sills, posts, braces, cross beams the beam hangs from, and a steep roof under hides. Its
+    head goes towards +Z."""
+    solids, count = [], 0
+    def add(a, b, width, depth, wood="oak", up=None):
+        nonlocal count
+        count += 1
+        solids.append(beam(a, b, width, depth, f"ram-{count}", up=up, wood=wood))
+    eaves, ridge = 2.62, 3.72
+    for x in (-1.2, 1.2):
+        side = math.copysign(1, x)
+        add((x, 0.52, -2.7), (x, 0.52, 2.7), 0.26, 0.30)
+        for z in (-2.25, 0.35, 2.25):
+            add((x, 0.6, z), (x, eaves, z), 0.24, 0.24)
+        add((x, eaves + 0.04, -2.8), (x, eaves + 0.04, 2.8), 0.22, 0.22, "dark")
+        for a, b in ((-2.15, 0.25), (2.15, 0.45)):
+            add((x + side * 0.10, 0.70, a), (x + side * 0.10, 2.45, b), 0.13, 0.17, "dark")
+        # Planks to the height of a man's shoulder; the crew looks out over them.
+        for k in range(3):
+            solids.append(beam((x + side * 0.15, 0.80 + k * 0.29, -2.5), (x + side * 0.15, 0.80 + k * 0.29, 2.5), 0.06, 0.27, f"ram-side-{side}-{k}", up=(0, 1, 0), wood="grey"))
+    for z in RAM["hangs"]:
+        add((-1.35, RAM["hangHeight"], z), (1.35, RAM["hangHeight"], z), 0.24, 0.26, "dark")
+        for x in (-0.30, 0.30):
+            solids.append(bar((x - 0.07, RAM["hangHeight"], z), (x + 0.07, RAM["hangHeight"], z), 0.185, 0.185, 10, rope_surface(f"hang-{x}")))
+    for z in (-1.9, 1.9):
+        solids.append(bar((-1.62, RAM["wheel"], z), (1.62, RAM["wheel"], z), 0.085, 0.085, 8, timber_surface("dark", f"axle-{z}")))
+        add((-1.2, 0.52, z * 1.36), (1.2, 0.52, z * 1.36), 0.2, 0.22, "dark")
+    for z in (-2.7, -0.9, 0.9, 2.7):
+        for side in (-1, 1):
+            add((side * 1.42, eaves + 0.05, z), (0, ridge - 0.06, z), 0.11, 0.13, "grey", up=(0, 1, 0))
+    # The roof: boards inside, hides outside, hanging a little between the rafters and over the eaves.
+    for side in (-1, 1):
+        bm, along, down = bmesh.new(), 9, 4
+        skins = []
+        for lift in (0.075, 0.0):
+            grid = []
+            for i in range(along):
+                z = -2.95 + 5.9 * i / (along - 1)
+                line = []
+                for j in range(down + 1):
+                    t = j / down
+                    sag = 0.045 * math.sin(math.pi * t) * abs(math.sin(math.pi * (z + 2.7) / 1.8)) + 0.03 * between(-1, 1, "hide", side, i, j)
+                    x, y = 1.62 * t, ridge + 0.05 - (ridge - eaves + 0.14) * t - 0.10 * t ** 6
+                    line.append(bm.verts.new((side * (x + lift * 0.55), y + lift * 0.8 - sag * (0 < j), z)))
+                grid.append(line)
+            skins.append(grid)
+        top, under = skins
+        for i in range(along - 1):
+            for j in range(down):
+                bm.faces.new((top[i][j], top[i + 1][j], top[i + 1][j + 1], top[i][j + 1]))
+                bm.faces.new((under[i][j + 1], under[i + 1][j + 1], under[i + 1][j], under[i][j]))
+        for i in range(along - 1):
+            for j in (0, down):
+                bm.faces.new((top[i][j], under[i][j], under[i + 1][j], top[i + 1][j]))
+        for i in (0, along - 1):
+            for j in range(down):
+                bm.faces.new((top[i][j], top[i][j + 1], under[i][j + 1], under[i][j]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        solids.append(Solid(bm, HERE, hide_surface(f"roof-{side}")))
+    solids.append(bar((0, ridge + 0.09, -2.98), (0, ridge + 0.09, 2.98), 0.085, 0.085, 8, timber_surface("dark", "ridge")))
+    return solids
+
+
+def ram_beam():
+    """A tree trunk shod with iron, its middle at the origin, its head towards +Z."""
+    solids = [bar((0, 0, -3.3), (0, 0, 2.55), 0.205, 0.235, 12, timber_surface("oak", "trunk", amplitude=0.012))]
+    for k, z in enumerate((-3.05, -0.2, 1.1, 2.35)):
+        r = 0.205 + (z + 3.3) / 5.85 * 0.03
+        solids.append(bar((0, 0, z - 0.06), (0, 0, z + 0.06), r + 0.022, r + 0.022, 12, iron_surface(f"ram-band-{k}")))
+    # Where it hangs, and the crew's handles.
+    for z in (hang - RAM["ahead"] for hang in RAM["hangs"]):
+        solids.append(bar((0, 0, z - 0.15), (0, 0, z + 0.15), 0.262, 0.262, 12, rope_surface(f"ram-sling-{z}")))
+    for k, z in enumerate((-2.75, -2.25, -1.25, -0.75, 0.35, 0.8)):
+        solids.append(bar((-0.62, 0, z), (0.62, 0, z), 0.032, 0.032, 6, timber_surface("grey", f"handle-{k}")))
+    # The head: a socket, a brow and a blunt snout, with curled horns.
+    solids.append(bar((0, 0, 2.45), (0, 0, 2.95), 0.262, 0.275, 12, iron_surface("socket")))
+    solids.append(bar((0, 0.01, 2.90), (0, -0.02, 3.12), 0.275, 0.225, 12, iron_surface("brow")))
+    solids.append(bar((0, -0.02, 3.08), (0, -0.05, 3.30), 0.225, 0.150, 12, iron_surface("snout")))
+    for side in (-1, 1):
+        last = None
+        for k in range(8):
+            angle = 0.5 + k * 0.62
+            r = 0.17 - 0.012 * k
+            at = Vector((side * (0.235 + 0.012 * k), 0.10 + r * math.sin(angle), 2.86 - r * math.cos(angle)))
+            if last is not None:
+                solids.append(bar(last, at, 0.062 - 0.006 * k, 0.056 - 0.006 * k, 6, iron_surface(f"horn-{side}-{k}")))
+            last = at
+    return solids
+
+
+def ram_wheel():
+    """A plank wheel with an iron tyre, about the X axis."""
+    r = RAM["wheel"]
+    solids = [bar((-0.065, 0, 0), (0.065, 0, 0), r - 0.02, r - 0.02, 16, timber_surface("grey", "wheel", planks=(1, 0.21))),
+              bar((-0.05, 0, 0), (0.05, 0, 0), r, r, 16, iron_surface("tyre")),
+              bar((-0.13, 0, 0), (0.13, 0, 0), 0.12, 0.10, 10, timber_surface("dark", "hub"))]
+    for z in (-0.17, 0.17):
+        solids.append(Solid(hull(box_points((0.17, 0.60, 0.075), (0, 0, z))), HERE, timber_surface("dark", f"cleat-{z}")))
+    return solids
+
+
+ENGINE = {"ram.frame": ram_frame, "ram.beam": ram_beam, "ram.wheel": ram_wheel, "trebuchet.frame": trebuchet_frame, "trebuchet.arm": trebuchet_arm, "trebuchet.chest": trebuchet_chest, "trebuchet.pouch": trebuchet_pouch,
           "standard.pole": standard_pole, "standard.cloth": standard_cloth}
 # Pieces built smaller than they are used, so they take their share of the atlas: name -> what they are scaled by after the bake.
 AFTER = {"fragment": 4.0, "boulder": 1 / 0.35, "trebuchet.pouch": 1 / 0.34}
@@ -778,7 +1154,8 @@ AFTER = {"fragment": 4.0, "boulder": 1 / 0.35, "trebuchet.pouch": 1 / 0.34}
 
 def piece_names(group):
     """[(name, part, variant)] of a group: ``limestone.stretcher.0``, ``tile.roof-r8.0``, ``trebuchet.arm.0``."""
-    return [(f"{part}.{v}" if group == "engine" else f"{group}.{part}.{v}", part, v) for part in GROUPS[group] for v in range(VARIANTS.get(part, 1))]
+    stone = group.removesuffix("-wall")
+    return [(f"{part}.{v}" if group == "engine" else f"{stone}.{part}.{v}", part, v) for part in GROUPS[group] for v in range(VARIANTS.get(part, 1))]
 
 
 def solids_of(group, part, variant):
@@ -788,6 +1165,8 @@ def solids_of(group, part, variant):
         return timber_piece(part, variant)
     if group in COVERS:
         return roof_piece(group, part, variant)
+    if group.endswith("-wall"):
+        raise ValueError("the wall's sheet is computed, not baked from a source")
     return stone_piece(group, part, variant)
 
 
@@ -826,9 +1205,15 @@ def source_material():
 
 def source_of(solid, name, collection, edge):
     """The solid's detailed source: its hull split to ``edge``, displaced and coloured by its surface, in its own frame."""
-    obj = as_object(solid.bm.copy(), name, collection)
+    obj = as_object(solid.bm, name, collection)
     H["split_to"](obj, edge)
     mesh = obj.data
+    if solid.core:  # no ray ever looks at them; only now, because open borders are not split
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        strip_core(bm, solid.core, "FACES")
+        bm.to_mesh(mesh)
+        bm.free()
     count = len(mesh.vertices)
     p, n = np.empty(count * 3), np.empty(count * 3)
     mesh.vertices.foreach_get("co", p)
@@ -846,8 +1231,9 @@ def source_of(solid, name, collection, edge):
     return obj
 
 
-def build_piece(name, group, part, variant, index, place, collection, atlas, want_low=True):
-    """The game mesh and the source of one piece, standing at ``place`` (glTF axes)."""
+def build_piece(name, group, part, variant, index, place, collection, atlas, want_low=True, hidden=None):
+    """The game mesh and the source of one piece, standing at ``place`` (glTF axes). Faces that only show in a breach go
+    to ``hidden``."""
     lows, highs = [], []
     for k, solid in enumerate(solids_of(group, part, variant)):
         world = AXES @ Matrix.Translation(place) @ solid.frame
@@ -856,6 +1242,8 @@ def build_piece(name, group, part, variant, index, place, collection, atlas, wan
             obj.matrix_world = world
             highs.append(obj)
         if solid.low and want_low:
+            if solid.core:
+                hidden += strip_core(solid.bm, solid.core)
             low = as_object(solid.bm, f"low.{name}.{k}", collection)
             attribute = low.data.attributes.new("piece", "INT", "FACE")
             attribute.data.foreach_set("value", np.full(len(low.data.polygons), index, dtype=np.int32))
@@ -866,14 +1254,55 @@ def build_piece(name, group, part, variant, index, place, collection, atlas, wan
     return lows, highs
 
 
+def strip_core(bm, core, context="FACES_ONLY"):
+    """Take the faces that only show in a breach off a game mesh; returns them as [(corners, sheet uvs)]."""
+    bm.normal_update()
+    taken, faces = [], []
+    for face in bm.faces:
+        for name in core:
+            if face.normal.dot(Vector(M["FACES"][name][2])) > 0.93:
+                corners = [tuple(v.co) for v in face.verts]
+                faces.append((corners, [M["core_uv"](p, name) for p in corners]))
+                taken.append(face)
+                break
+    bmesh.ops.delete(bm, geom=taken, context=context)
+    return faces
+
+
+def add_faces(bm, faces, quarter):
+    """Faces in the piece's frame with coordinates in another quarter of the atlas, ``quarter`` away."""
+    layer = bm.loops.layers.uv.active or bm.loops.layers.uv.new("UVMap")
+    for corners, uvs in faces:
+        face = bm.faces.new([bm.verts.new(AXES @ Vector(corner)) for corner in corners])
+        for loop, (u, v) in zip(face.loops, uvs):
+            loop[layer].uv = (u + quarter[0], v + quarter[1])
+
+
+def sheet_group(group, size):
+    """A stone's wall: its sheet, and the blocks that are windows of it."""
+    stone = group.removesuffix("-wall")
+    maps = M["sheet"](stone, SEEDS[stone], size)
+    meshes = []
+    for name, part, variant in piece_names(group):
+        faces = M["curved"](int(part.split("-")[1]), variant, C["rnd"]) if part.startswith("voussoir") else M["straight"](part, variant, C["rnd"])
+        bm = bmesh.new()
+        add_faces(bm, faces, (0, 0))
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        data = bpy.data.meshes.new(name)
+        bm.to_mesh(data)
+        bm.free()
+        meshes.append((name, group, part, variant, data))
+    return meshes, maps, {"group": group, "size": size, "computed": True, "triangles": sum(len(m[-1].polygons) for m in meshes)}
+
+
 def layout(pieces, group):
     """Where each piece stands while its group is baked: in rows, clear of each other."""
     places, x, z, deep = [], 0.0, 0.0, 0.0
     for name, part, _ in pieces:
-        if part in PARTS:
-            size = [max(abs(c[k]) + s[k] / 2 for c, s in PARTS[part][1]) * 2 + 0.8 for k in range(3)]
+        if BASE.get(part, part) in PARTS:
+            size = [max(abs(c[k]) + s[k] / 2 for c, s in PARTS[BASE.get(part, part)][1]) * 2 + 0.8 for k in range(3)]
         else:
-            size = {"trebuchet.frame": (7.5, 7, 13.5), "trebuchet.arm": (1, 1, 11), "trebuchet.chest": (2, 2, 2), "standard.cloth": (5.2, 2, 1), "standard.pole": (1.5, 5, 1.5)}.get(part, (1, 1, 1))
+            size = {"trebuchet.frame": (7.5, 7, 13.5), "trebuchet.arm": (1, 1, 11), "ram.frame": (4.4, 4, 6.8), "ram.beam": (1.8, 1, 7.4), "trebuchet.chest": (2, 2, 2), "standard.cloth": (5.2, 2, 1), "standard.pole": (1.5, 5, 1.5)}.get(part, (1, 1, 1))
         if x + size[0] > 24 and x > 0:
             x, z, deep = 0.0, z + deep + GAP, 0.0
         places.append(Vector((x + size[0] / 2, 0, z + size[2] / 2)))
@@ -891,13 +1320,15 @@ def remove(objects):
             bpy.data.meshes.remove(mesh)
 
 
-def bake_group(group, atlas, size, collection):
-    """Bake one group onto a ``size`` texel square. Returns its pieces' meshes and the three maps' pixels, bottom-up."""
+def bake_group(group, atlas, size, collection, sheet=(0, 0)):
+    """Bake one group onto a ``size`` texel square; ``sheet`` is how far away the quarter with its core is. Returns its
+    pieces' meshes and the three maps' pixels, bottom-up."""
     pieces = piece_names(group)
     places = layout(pieces, group)
-    lows, highs, source = [], [], 0
+    lows, highs, source, cores = [], [], 0, []
     for index, ((name, part, variant), place) in enumerate(zip(pieces, places)):
-        low, high = build_piece(name, group, part, variant, index, place, collection, atlas)
+        cores.append([])
+        low, high = build_piece(name, group, part, variant, index, place, collection, atlas, hidden=cores[-1])
         lows += low
         highs += high
         source += sum(len(obj.data.polygons) for obj in high)
@@ -920,6 +1351,9 @@ def bake_group(group, atlas, size, collection):
         bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(of != index)[0]], context="FACES")
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         bm.transform(Matrix.Scale(AFTER.get(part, 1.0), 4) @ Matrix.Translation(-(AXES @ place)))
+        if cores[index]:
+            add_faces(bm, cores[index], sheet)
+            bmesh.ops.triangulate(bm, faces=bm.faces[:])
         data = bpy.data.meshes.new(name)
         bm.to_mesh(data)
         bm.free()
@@ -958,9 +1392,12 @@ def build_atlas(atlas, edge, collection):
     maps = {kind: np.zeros((edge, edge, 3), dtype=np.float32) for kind in ("colour", "normal", "orm")}
     objects, infos, bakes = [], [], []
     for quarter, group in enumerate(ATLASES[atlas]):
-        meshes, group_maps, observations = bake_group(group, atlas, half, collection)
-        bakes.append(observations)
         column, row = quarter % 2, quarter // 2
+        if group.endswith("-wall"):
+            meshes, group_maps, observations = sheet_group(group, half)
+        else:  # a stone's sheet is the quarter before its own
+            meshes, group_maps, observations = bake_group(group, atlas, half, collection, (-1, 0))
+        bakes.append(observations)
         for kind, pixels in group_maps.items():
             maps[kind][row * half:(row + 1) * half, column * half:(column + 1) * half] = pixels
         for name, group, part, variant, data in meshes:
@@ -977,16 +1414,33 @@ def build_atlas(atlas, edge, collection):
             objects.append(obj)
             infos.append(info(name, group, part, variant, data))
     material = atlas_material(MATERIALS[atlas], maps["colour"], maps["normal"], maps["orm"])
-    for obj in objects:
-        obj.data.materials.append(material)
+    if len(objects) <= 100:
+        for obj in objects:
+            obj.data.materials.append(material)
+        return objects, infos, bakes
+    # The validator reports at most a hundred issues, and warns of every mesh whose normal map comes without tangents. So
+    # a file of more pieces has the material on one, a stand-in with the colour alone on the others, and the build puts
+    # the material on them all.
+    stand_in = bpy.data.materials.new(f"{MATERIALS[atlas]}-stand-in")
+    stand_in.use_nodes = True
+    tree = stand_in.node_tree
+    image = tree.nodes.new("ShaderNodeTexImage")
+    image.image = bpy.data.images[f"{MATERIALS[atlas]}-colour"]
+    tree.links.new(image.outputs["Color"], next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
+    for index, obj in enumerate(objects):
+        obj.data.materials.append(stand_in if index else material)
     return objects, infos, bakes
 
 
 def info(name, group, part, variant, data):
     """What the descriptor says of a piece."""
-    entry = {"name": name, "part": part, "variant": variant, "triangles": len(data.polygons)}
+    entry = {"name": name, "part": BASE.get(part, part), "variant": variant, "triangles": len(data.polygons)}
+    group = group.removesuffix("-wall")
     if group != "engine":
         entry["material"] = group
+    if part in BASE:
+        entry["dress"] = part[len(BASE[part]) + 1:]
+        part = BASE[part]
     if part in PARTS or part == "standard.pole":
         kind, boxes, fill = PARTS["standard" if part == "standard.pole" else part]
         entry["class"] = kind
@@ -1002,6 +1456,10 @@ def info(name, group, part, variant, data):
     elif part == "boulder":
         entry["class"] = "projectile"
         entry["collisionSphere"] = {"center": [0, 0, 0], "radius": 1}
+    elif part in ("ram.frame", "ram.beam"):
+        kind, boxes, fill = PARTS[part.replace(".", "-")]
+        entry["class"], entry["fill"] = kind, fill
+        entry["collisionProxies"] = [C["proxy"](f"{part}-{k}", "moving", [c - s / 2 for c, s in zip(*box)], [c + s / 2 for c, s in zip(*box)]) for k, box in enumerate(boxes)]
     elif part == "trebuchet.chest":
         r = TREBUCHET["chestHalf"]
         entry["class"] = "engine"
@@ -1014,7 +1472,7 @@ def info(name, group, part, variant, data):
         entry["class"] = "engine"
         entry["collisionProxies"] = [C["proxy"]("frame", "solid", (-1.95, 0, -4.2), (1.95, TREBUCHET["axle"] + 0.2, 6.6))]
     else:
-        entry["class"] = "engine" if part.startswith("trebuchet") else "cloth"
+        entry["class"] = "engine" if part.startswith(("trebuchet", "ram")) else "cloth"
         entry["collision"] = "none"
     return entry
 
@@ -1029,15 +1487,16 @@ def validate(arguments, inputs):
     if arguments["edge"] not in (256, 512, 1024, 2048):
         raise ValueError("siege-castle edge must be 256, 512, 1024 or 2048")
     names = [name for group in ATLASES[arguments["atlas"]] for name, _, _ in piece_names(group)]
+    names = [name for name in names if name.split(".")[1] not in WINDOWS]
     if arguments["source"] is not None and arguments["source"] not in names:
         raise ValueError("siege-castle source must be null or a piece of the atlas")
-    if set(inputs) != {"common", "highlow", "lodbake"}:
-        raise ValueError("siege-castle takes exactly the inputs 'common' (kit_common.py), 'highlow' (high_to_low.py) and 'lodbake' (lod_bake.py)")
+    if set(inputs) != {"common", "highlow", "lodbake", "masonry"}:
+        raise ValueError("siege-castle takes exactly the inputs 'common' (kit_common.py), 'highlow' (high_to_low.py), 'lodbake' (lod_bake.py) and 'masonry' (siege_masonry.py)")
 
 
 def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
-    use_modules(inputs.load_source("common"), inputs.load_source("highlow"), inputs.load_source("lodbake"))
+    use_modules(inputs.load_source("common"), inputs.load_source("highlow"), inputs.load_source("lodbake"), inputs.load_source("masonry"))
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     collection, atlas = bpy.context.scene.collection, arguments["atlas"]
