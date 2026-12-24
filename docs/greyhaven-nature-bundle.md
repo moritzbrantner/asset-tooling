@@ -6,9 +6,9 @@ The dedicated `greyhaven-nature` rolling release supplies the tree, rock and bus
 | --- | --- | --- |
 | `greyhaven.nature.tree.broadleaf` | `glTF/CommonTree_1.gltf` (trunk; crown rebuilt) | 7,217 |
 | `greyhaven.nature.tree.conifer` | `glTF/Pine_1.gltf` (trunk; crown rebuilt) | 7,115 |
-| `greyhaven.nature.rock.1` | `nature_rock.py`, `stratified` (3.2 × 3.0 m, 2.2 m tall) | 2,000 |
-| `greyhaven.nature.rock.2` | `nature_rock.py`, `boulder` (3.0 × 2.5 m, 1.9 m tall) | 2,000 |
-| `greyhaven.nature.rock.3` | `nature_rock.py`, `slab` (3.4 × 3.4 m, 2.3 m tall) | 2,000 |
+| `greyhaven.nature.rock.1` | [rock steps](#rocks), `stratified` (3.2 × 3.0 m, 2.2 m tall) | 2,000 |
+| `greyhaven.nature.rock.2` | [rock steps](#rocks), `boulder` (3.0 × 2.5 m, 1.9 m tall) | 2,000 |
+| `greyhaven.nature.rock.3` | [rock steps](#rocks), `slab` (3.4 × 3.4 m, 2.3 m tall) | 2,000 |
 | `greyhaven.nature.bush.1` | `nature_bush.py`, `round` (1.4 × 1.3 m, 1.0 m tall) | 606 |
 | `greyhaven.nature.bush.2` | `nature_bush.py`, `spreading` (1.7 × 1.4 m, 0.85 m tall) | 670 |
 | `greyhaven.nature.bush.3` | `nature_bush.py`, `upright` (1.1 × 1.0 m, 1.3 m tall) | 564 |
@@ -46,13 +46,22 @@ The seed (454) and card count (2,900) are `CONIFER_CROWN` in the build script. T
 
 ## Rocks
 
-The rocks are authored at the same detail standard ([#451](https://github.com/moritzbrantner/asset-tooling/issues/451), mmorpg#49.Q3), replacing the Quaternius `Rock_Medium_1..3` blobs. [`adapters/blender/nature_rock.py`](../adapters/blender/nature_rock.py) (`nature-rock-v1`) builds each rock from its shape, seed and size (`NATURE_MEMBERS` in the build script):
+The rocks are authored at the same detail standard ([#451](https://github.com/moritzbrantner/asset-tooling/issues/451), mmorpg#49.Q3), replacing the Quaternius `Rock_Medium_1..3` blobs. Since [#1305](https://github.com/moritzbrantner/asset-tooling/issues/1305) they are made as the limestone kit's outcrops are, by the steps of a Studio graph ([mesh operations](geometry-nodes.md#mesh-operations)): **Bedded Rock → Simplify Mesh → Bake Rock Surface → Levels of Detail → Check Levels**, and **Collision Mesh** from the sculpt. [`src/nature-rocks.ts`](../src/nature-rocks.ts) has the settings all three share, `NATURE_MEMBERS` in the build script those of each rock:
 
-- **Shape.** Fracture planes cut a convex block from an ellipsoid, with a flat base (and, for `stratified`, a nearly level top). Planar chips are knocked off its edges and corners. The block is voxel-remeshed (2.2 cm) into a sculpt and displaced: bedding layers along a tilted axis, each one inset or proud of its neighbours with a crack at every joint (`stratified` near-level, `boulder` 35°, `slab` 58°), ridged weathering and a broad wobble. The lowest layer meets the ground without a plinth. The sculpt is fitted to the requested size;
-- **Material.** The sculpt carries a box-projected CC0 Poly Haven [`rock_boulder_dry`](https://polyhaven.com/a/rock_boulder_dry) material (colour, height as bump, roughness), graded to a cool grey. Moss and lichen from [`mossy_rock`](https://polyhaven.com/a/mossy_rock), tinted towards the trees' greens, cover the up-facing faces in noise patches (`moss` per shape). The base turns earthy and the cavities darken (ambient occlusion);
-- **Game mesh.** A decimated copy of about `ROCK_TRIANGLES` (2,000) triangles is UV-unwrapped, and Cycles bakes the sculpt's colour, tangent-space normal and roughness onto it at 1024 px. Each rock is one mesh with one material (base colour, normal and metallic-roughness maps).
+| Rock | Seed | Width × Depth × Height | Taper | Top Slope | Lean X |
+| --- | --- | --- | --- | --- | --- |
+| `stratified`: level beds under a flat, grassy top | 4513 | 3.2 × 3.0 × 2.2 m | 0.2 | 0.14 | 0 |
+| `boulder`: rounded, narrowing to a small top | 4519 | 3.0 × 2.5 × 1.9 m | 0.6 | 0.2 | 0 |
+| `slab`: a leaning wedge | 4518 | 3.4 × 3.4 × 2.3 m | 0.5 | 0.35 | 0.6 |
 
-The textures are catalogued as `poly-haven.rock-boulder-dry-{diff,disp,rough}-2k-jpg` and `poly-haven.mossy-rock-diff-2k-jpg`. The per-shape controls (cuts, bedding tilt, layer thickness and inset, crack and chip depth, weathering, moss, rounding, cap) and the colour grade are constants at the top of the recipe.
+- **Shape.** No apron and no loose stones, on a 2 cm grid. The declared height includes the 0.1 m of foot (**Bury**), since the kit puts a rock's lowest point on the ground.
+- **Material.** The limestone rocks' own: `rock_face_03` stone, moss, and the terrain's gravel and grass at the foot and on level tops, from the sculpt's `Mask`.
+- **Game mesh.** `ROCK_TRIANGLES` (2,000) triangles, one mesh with one material: base colour, tangent-space normal and roughness, baked at 1024 px.
+- **Not reached.** The slab before #1305 had beds tilted by 58°. Bedded Rock's strata dip only a little, so the slab keeps the wedge outline but not the steep beds.
+
+![The rocks before #1305, after it, and the new game meshes' wireframes, at the Greyhaven game camera](../review/greyhaven-nature/rock-1305.jpg)
+
+The build needs the scans `poly-haven.rock-face-03-{diff,disp}-2k-jpg`, `poly-haven.forrest-ground-01-diff-2k-jpg`, `poly-haven.rocks-ground-02-diff-2k-jpg` and `poly-haven.mossy-rock-diff-2k-jpg`. Its output folder keeps each step's files under `rock-<shape>/<step>/`.
 
 ### Collision proxy
 
@@ -64,7 +73,7 @@ Each rock's descriptor entry carries `collisionProxy` (the build script exports 
 
 - `vertices` are metres in the rock's own glTF frame (+Y up, footprint-base-centre origin, the same frame as the mesh), rounded to 0.1 mm;
 - `triangles` index `vertices` and are wound counter-clockwise seen from outside (outward normals);
-- the hull is the convex hull of the game mesh's support points in 48 evenly spread directions: at most 48 vertices and 92 triangles (the current rocks: 29–43 vertices, 54–82 triangles). It sits on or just inside the mesh's own convex hull, so it never pokes out of the rock.
+- the hull is the convex hull of the Collision Mesh step's support points in 48 evenly spread directions, held inside the game mesh's bounds: at most 48 vertices and 92 triangles (the current rocks: 25–31 vertices, 46–58 triangles). The step leaves out the outermost points of the face, so a corner of the rock may stand a little proud of the hull.
 
 Scale and place it with the same transform as the rock. The proxy is presentation metadata: the consumer still owns physics and may use, replace or ignore it.
 
@@ -83,7 +92,7 @@ The bundle has no grass tufts or other ground cover: Greyhaven's 6,700 grass tuf
 
 ## Levels of detail
 
-The owner chose detail everywhere with low-poly versions for the distance (mmorpg#49.Q3, [#449](https://github.com/moritzbrantner/asset-tooling/issues/449)). Every member ships three levels as variants of its bundle entry. [`adapters/blender/nature_lod.py`](../adapters/blender/nature_lod.py) (`nature-lod-v1`) builds `lod1` and `lod2` from the placed, resized LOD0. They keep its frame, node name and materials, so a consumer swaps the variant in place with the same transform.
+The owner chose detail everywhere with low-poly versions for the distance (mmorpg#49.Q3, [#449](https://github.com/moritzbrantner/asset-tooling/issues/449)). Every member ships three levels as variants of its bundle entry. [`adapters/blender/nature_lod.py`](../adapters/blender/nature_lod.py) (`nature-lod-v1`) builds the trees' and bushes' `lod1` and `lod2` from the placed, resized LOD0; the rocks' are the [Levels of Detail](geometry-nodes.md#mesh-operations) step's. They keep its frame, node name and materials, so a consumer swaps the variant in place with the same transform.
 
 | Member | `default` (LOD0) | `lod1` | `lod2` |
 | --- | --- | --- | --- |
@@ -98,9 +107,9 @@ The owner chose detail everywhere with low-poly versions for the distance (mmorp
 - **Far-tree colour.** Each far shell vertex takes the mean colour of its eight nearest cards (`COLOR_0` times the card image's mean grey). That colour is mixed 40 % with the nearest core colour, because LOD0's core shows between the cards. Downward faces are darkened, so the shadow bands under the clumps and tiers stay. A gain is tuned so that the rendered mean colour matches LOD0. The shell uses the `Leaves_Core` material: opaque, vertex-coloured, with no texture.
 - **Far-tree bark.** Bark wholly inside the shell is removed and the rest is decimated.
 - **Bushes.** `lod1` thins like the trees (30 % of the cards, grown by `0.7 / sqrt(keep)`); the core stays whole, so `lod1` keeps 44–48 % of LOD0's triangles, within the [kit standard](kit-standard.md#geometry-and-lods)'s half ([#822](https://github.com/moritzbrantner/asset-tooling/issues/822)). The smaller `grow` keeps the outline at the 60 m switch within about 7 % of LOD0's area. `lod2` is the broadleaf's `hull`, pushed out further (`inflate` 2.2, since a bush's cards sit close to its core) and decimated to 120 triangles, with the same far colour. A bush has no bark, so its level arguments leave `barkRatio` out.
-- **Rocks** (`decimate`). The weld and edge-collapse keep the baked UVs, so the levels reuse LOD0's bakes, resized to 512 px and then 256 px (roughness 256 px and 128 px). The tree levels share LOD0's images byte for byte.
+- **Rocks** (`NATURE_ROCK_LEVELS`, the Levels of Detail step). The edge-collapse keeps the baked UVs, so the levels reuse LOD0's bakes, resized to 512 px and then 256 px (roughness 256 px and 128 px). The tree levels share LOD0's images byte for byte.
 
-The arguments are `NATURE_LOD_RECIPES` in the build script. The levels add about 3.9 MB to the tar (13.2 MB to 17.1 MB, decimal). Most of that is the rocks' 512 px `lod1` maps; the trees' levels add only their geometry.
+The arguments are `NATURE_LOD_RECIPES` in [`src/greyhaven-nature-lods.ts`](../src/greyhaven-nature-lods.ts). The levels add about 3.9 MB to the tar (13.2 MB to 17.1 MB, decimal). Most of that is the rocks' 512 px `lod1` maps; the trees' levels add only their geometry.
 
 ### LOD metadata
 
@@ -135,9 +144,9 @@ The descriptor has one top-level `lodSelection` block, and each asset entry carr
 | each rock | 2,000 | 700 (35 %) | 200 (10 %) | 80 (4 %) | — | 60, 180, 360 |
 | each bush | 564–670 | 268–292 (44–48 %) | 120 (18–21 %) | 48 (7–9 %) | 16 | 60, 180, 240, 320 |
 
-- **`lod3`** is `nature_lod.py` again with coarser arguments (`NATURE_LOD3_RECIPES`): the broadleaf's hull at 260 triangles, the conifer's envelope at 16 bands of 8 sectors, the bush hull at 48 triangles, and the rocks decimated to 4 % with 128 px maps.
+- **`lod3`** is `nature_lod.py` again with coarser arguments (`NATURE_LOD3_RECIPES`): the broadleaf's hull at 260 triangles, the conifer's envelope at 16 bands of 8 sectors, and the bush hull at 48 triangles. The rocks' is the Levels of Detail step's third level, 4 % with 128 px maps.
 - **`impostor`** is [`lod_impostor.py`](../adapters/blender/lod_impostor.py) (`NATURE_IMPOSTORS`): four crossed, two-sided planes (16 triangles) showing LOD0 from four directions in a 2×2 atlas, 512 px for the trees and 256 px for the bushes, with one cut-out `Impostor` material. The atlas is albedo (texture times `COLOR_0`), so the game lights it like everything else. Rocks have none: they are solid and their `lod3` is already 80 triangles.
-- **Silhouettes** against LOD0 at each switch (largest tier pixel size, at least 24 px): trees 0.85–0.91 (conifer `lod2`/`lod3` 0.75), bushes 0.69–0.90, rocks 0.93–0.995. Every chain passes `checkLodChain`, and the build fails if one doesn't.
+- **Silhouettes** against LOD0 at each switch (largest tier pixel size, at least 24 px): trees 0.85–0.91 (conifer `lod2`/`lod3` 0.75), bushes 0.69–0.90, rocks 0.92–0.99. Every chain passes `checkLodChain`, and the build fails if one doesn't.
 - **Cost.** The kit has 9 materials (the `Impostor` material is new), about 18.2 MiB of GPU textures and a 9.4 MiB download; the tar grew from 9.4 MB to 10.1 MB (decimal).
 
 ### Leaf-card level
@@ -173,9 +182,9 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-nature.ts --out .art
 bun scripts/pack-asset-bundle.ts --verify .artifacts/greyhaven-nature/greyhaven.nature.tar --ref .artifacts/greyhaven-nature/export.ref.json
 ```
 
-This builds offline through catalog storage import → production glTF import (the existing `gltf-color-clamp-v1` repair) → for each tree, its `external.blender.script@1` crown recipe (the conifer's also reads the two fir texture sources) and a second production import; for each rock, `nature_rock.py` with the four rock and moss texture sources and a production import; for each bush, `nature_bush.py` with the leaf-cluster source and a production import → footprint placement → texture resize → for each level, `nature_lod.py` on the result, a production import and a texture resize → `gltf-resources-v1` bundle export → tar packing. Source acquisition remains a separate explicit operation. Every source is reverified against its catalog hash before import.
+This builds offline through catalog storage import → production glTF import (the existing `gltf-color-clamp-v1` repair) → for each tree, its `external.blender.script@1` crown recipe (the conifer's also reads the two fir texture sources) and a second production import; for each rock, its six [steps](#rocks) and a production import; for each bush, `nature_bush.py` with the leaf-cluster source and a production import → footprint placement → texture resize → for each level, `nature_lod.py` on the result and a production import (for a rock, its own levels, placed as LOD0 was), then a texture resize → `gltf-resources-v1` bundle export → tar packing. Source acquisition remains a separate explicit operation. Every source is reverified against its catalog hash before import.
 
-Colour, emissive and normal images have maximum edge 1024; ORM/occlusion images 512. Existing smaller images are not upscaled. Shared images are deduplicated, then every texture ships as KTX2 (see [Textures on the GPU](#textures-on-the-gpu)). The tar is about 9.4 MB (decimal); it was 17.7 MB with PNG textures. Each rock adds its own 1024 px colour and normal maps and a 512 px roughness map (#451), plus the same maps at a half and a quarter of that size for its levels. This is a measurement, not a size gate.
+Colour, emissive and normal images have maximum edge 1024; ORM/occlusion images 512. Existing smaller images are not upscaled. Shared images are deduplicated, then every texture ships as KTX2 (see [Textures on the GPU](#textures-on-the-gpu)). The tar is about 9.7 MB (decimal); it was 17.7 MB with PNG textures. Each rock adds its own 1024 px colour and normal maps and a 512 px roughness map (#451), plus the same maps at a half and a quarter of that size for its levels. This is a measurement, not a size gate.
 
 ### Textures on the GPU
 

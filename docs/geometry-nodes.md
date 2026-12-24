@@ -453,7 +453,26 @@ It is `bedded_arrays` of [`limestone_rocks.py`](../adapters/blender/limestone_ro
 | `outcrop-2` | 5402 | 8.551 | 5.91 | 3.214 | -0.2 | 0.15 | 0.24 |
 | `ledge` | 5403 | 11.973 | 5.758 | 1.836 | 0 | 0.1 | 0.16 |
 
+It also makes small free-standing rocks. The [greyhaven-nature rocks](greyhaven-nature-bundle.md#rocks) set **Apron** and **Stones** to 0, **Bury** to 0.1 and **Detail** to 0.02 ([`src/nature-rocks.ts`](../src/nature-rocks.ts)). Raise **Taper** for a rounded boulder, and **Top Slope** with **Lean X** for a wedge. Above a **Top Slope** of about 0.35 the low side of the top falls out of Collision Mesh's reach and the hull is refused. The strata dip only a little, so steeply tilted beds are out of reach.
+
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/bedded-rock.test.ts` checks the three footprints for two seeds each, byte-equal repeats, the stones, the mask and both fixes, measured on the recipe's sculpt too.
+
+### Which kit makes its rocks how
+
+The rock generators on `main`, as of 2026-12-24 ([#1305](https://github.com/moritzbrantner/asset-tooling/issues/1305)). A new rock goes through the graph steps, or starts from a scan where one fits.
+
+| Generator | What it makes | Used by |
+| --- | --- | --- |
+| **Bedded Rock** ([`rocks.py`](../adapters/blender/geometry_nodes/rocks.py)) and the rock steps ([`src/rock-steps.ts`](../src/rock-steps.ts)) | A bedded sculpt, simplified, baked, with levels and a hull | `limestone-rocks` (outcrops and ledge), `greyhaven-nature` (all three rocks) |
+| [`rock_scan.py`](../adapters/blender/rock_scan.py) | CC0 scans fitted or scattered. A source, not a generator: it stays ([rock scans](rock-scans.md)) | `limestone-rocks` (blocks, scree), `river-stones` (beds, banks, bars) |
+| `bedded_arrays` in [`limestone_rocks.py`](../adapters/blender/limestone_rocks.py) | The numpy sculpt Bedded Rock was written from | The `limestone-rocks-layered` trial surface, and the tests that hold the graph steps against it. The wolf den does not call it |
+| `sculpt` in [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py) | Tall bedded outcrops with rubble | `crag-kit` outcrops |
+| `single_stone` in [`river_stones.py`](../adapters/blender/river_stones.py) | Water-worn lumps on an icosphere | `river-stones` (boulders, stepping stones) |
+| Blocks in [`wolf_den.py`](../adapters/blender/wolf_den.py) | Jambs, lintel and mound of the den | `wolf-den` |
+| `stone` in [`greyhaven_masonry.py`](../adapters/blender/greyhaven_masonry.py) | Loose boulders beside the masonry | `greyhaven-masonry` |
+| **Boulder**, **Rock Field** ([`boulders.py`](../adapters/blender/geometry_nodes/boulders.py), [`geology.py`](../adapters/blender/geometry_nodes/geology.py)) | One boulder; stones spread over a terrain | Studio graphs only. Neither has the `Mask` that Bake Rock Surface paints from |
+
+Shared code, not generators: `cliff_outcrop.py`'s `sculpt_material` (behind Bake Rock Surface and the crag outcrops), its `collision_mesh` (behind Collision Mesh), its bake and atlas (most rock recipes), and two small clean-up steps of `limestone_rocks.py` (`drop_splinters` and `inset_uvs`: river stones, wolf den, gravestones, monuments). Limestone caves carve a volume and are not built from rocks.
 
 ## Boulder
 

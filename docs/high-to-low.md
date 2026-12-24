@@ -18,7 +18,7 @@ render-engine reads object-space normal maps (`NormalMapSpace::Object`, [render-
 
 Object space needs no tangents and no tangent basis shared between the bake and the renderer. That matters because the kits that bake today bake in tangent space and then lose the frame:
 
-- `nature_rock.py` and the crag outcrops ship without tangents, so the renderer rebuilds a frame from the UVs, not the MikkTSpace frame Blender baked against.
+- the nature rocks and the crag outcrops ship without tangents, so the renderer rebuilds a frame from the UVs, not the MikkTSpace frame Blender baked against.
 - Every rock-family level reuses LOD0's map on a decimated mesh whose tangents are regenerated, so the map is read in a frame it was not baked in.
 
 render-engine's own test shows what a bake buys: a flat plane with a 256 px map baked from 5 cm bumped ground cuts the mean difference to full detail from 11.4 to 0.78.
@@ -69,7 +69,7 @@ Greyhaven use: **mmorpg** means mmorpg consumes it ([`consumers.json`](../consum
 | Kit | Greyhaven use | Full-detail source | Triangles | Levels | Normal maps | Tangents | Budget | Tar |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `crag-kit` | mmorpg: cliffs and crags | **Modules** (faces, corners, caps): none. The 0.1 m height-field grid is the game mesh (`crag.py`). **Outcrops:** `cliff_outcrop.py`'s 3 cm sculpt | 2 / 2,400 / 3,200 (43,722) | 0.16 / 0.07 / 0.03 | 18/19. Modules: the tiling `rock_face_03` scan (1024 px), one repeat per 3 m. Outcrops: baked onto unique UVs in an atlas (1024 px) | 13/19 (outcrops none) | 3 / 56 / 24 | 6.6 MB |
-| `greyhaven-nature` | mmorpg: rocks, trees, bushes | **Rocks:** `nature_rock.py`'s voxel sculpt (104,708 triangles for `rock.1`). **Trees:** Quaternius low-poly trunks. **Crowns:** cards | 564 / 2,000 / 7,217 (22,172) | rocks 0.35 / 0.10 / 0.04 | 5/8. Rocks baked (1024 px). Bark: the tiling Quaternius `Bark_NormalTree` | 0/8 | 9 / 19 / 10 | 9.2 MB |
+| `greyhaven-nature` | mmorpg: rocks, trees, bushes | **Rocks:** a voxel sculpt (104,708 triangles for `rock.1`), since #1305 a Bedded Rock. **Trees:** Quaternius low-poly trunks. **Crowns:** cards | 564 / 2,000 / 7,217 (22,172) | rocks 0.35 / 0.10 / 0.04 | 5/8. Rocks baked (1024 px). Bark: the tiling Quaternius `Bark_NormalTree` | 0/8 | 9 / 19 / 10 | 9.2 MB |
 | `limestone-rocks` | built | `limestone_rocks.py`'s bedded sculpt | 900 / 1,799 / 2,199 (13,096) | 0.35 / 0.09 | 8/8, baked (1024 px) | 8/8 | 1 / 13 / 7 | 3.8 MB |
 | `river-stones` | built | dense lumps through `cliff_outcrop.py` | 380 / 850 / 1,500 (9,200) | 0.35 / 0.10 | 11/11, baked (1024 px) | 11/11 | 1 / 4 / 3 | 2.3 MB |
 | `wolf-den` | built: Wolfrun Den | `wolf_den.py`'s sculpted blocks | 370 / 500 / 7,039 (7,909) | 0.35 / 0.10 | 3/3, baked (1024 px) | 3/3 | 1 / 9 / 3 | 2.1 MB |
@@ -200,20 +200,16 @@ The order follows what players see most in Greyhaven: first the ground, then rui
 ```sh
 # A kit piece: its source mesh and its game mesh's GLB before the KTX2 pass (Blender reads no KTX2)
 <blender> -b --factory-startup -P scripts/review-triptych.py -- files --source <mesh> --game <glb> --out <dir> [--normal-space object]
-# A Greyhaven nature rock, rebuilt by nature_rock.py with the kit's arguments; its sculpt is the source
-<blender> -b --factory-startup -P scripts/review-triptych.py -- nature-rock --out <dir> [--shape stratified|boulder|slab]
+# A Greyhaven nature rock, from the steps a kit build leaves in its output folder
+<blender> -b --factory-startup -P scripts/review-triptych.py -- files --source <build>/rock-slab/sculpt/mesh.glb --game <build>/rock-slab/bake/mesh.glb --out <dir>
 python3 scripts/review-triptych-sheet.py <dir>
 ```
 
-`--normal-space object` reads the game mesh's map as render-engine does. The script decodes glTF's frame into Blender's: glTF's (x, y, z) is Blender's (x, −z, y). In `nature-rock` mode it re-bakes the sculpt's normal in object space, encoded in glTF's frame, which is what slice 3 will ship. `--normal-space tangent` keeps the recipe's own bake. Run the nature rock from a checkout with its four Poly Haven textures hydrated:
-
-```sh
-git lfs pull --include="assets/canonical/poly-haven.rock-boulder-dry-*,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/*"
-```
+`--normal-space object` reads the game mesh's map as render-engine does. The script decodes glTF's frame into Blender's: glTF's (x, y, z) is Blender's (x, −z, y).
 
 ### The stratified rock
 
-`greyhaven.nature.rock.1` (stratified, seed 4511, 3.2 × 3.0 × 2.2 m) has a 104,708-triangle sculpt and a 2,000-triangle game mesh with a 1024 px bake. The rebuild with its maps took about 2.5 minutes on the CPU.
+This section measured the rock the kit shipped until [#1305](https://github.com/moritzbrantner/asset-tooling/issues/1305), whose generator is gone; the sheets stay as the evidence for the rule. `greyhaven.nature.rock.1` (stratified, seed 4511, 3.2 × 3.0 × 2.2 m) had a 104,708-triangle sculpt and a 2,000-triangle game mesh with a 1024 px bake. The rebuild with its maps took about 2.5 minutes on the CPU.
 
 ![The stratified rock in grey: source, game mesh, game mesh with its object-space normal map](../review/high-to-low/greyhaven.nature.rock-stratified.grey.jpg)
 

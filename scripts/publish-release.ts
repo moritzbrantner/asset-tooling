@@ -83,7 +83,7 @@ const NODE_LIBRARY = path.posix.join("adapters", "blender", "geometry_nodes");
  * "infinigen": a run loads their module and pinned environment only for one of their groups (#1275). A release that
  * reads the library without an entry here counts all of it.
  */
-export const RELEASE_NODE_FAMILIES: Record<string, readonly string[]> = { "limestone-rocks": ["rocks"] };
+export const RELEASE_NODE_FAMILIES: Record<string, readonly string[]> = { "greyhaven-nature": ["rocks"], "limestone-rocks": ["rocks"] };
 const INFINIGEN_FAMILY = "infinigen";
 /** The Infinigen module and the two files it reads. Joined for the same reason as NODE_LIBRARY. */
 const INFINIGEN_SOURCES = ["src/infinigen-mesh.ts", ...["infinigen_mesh.py", "infinigen-requirements.txt"].map((file) => path.posix.join("adapters", "blender", file))];

@@ -2,17 +2,12 @@
 its maps and its game mesh with its maps, rendered side by side at the Greyhaven game camera and at eye level.
 
     <blender> -b --factory-startup -P scripts/review-triptych.py -- files --source <mesh> --game <glb> --out <dir> [options]
-    <blender> -b --factory-startup -P scripts/review-triptych.py -- nature-rock --out <dir> [--shape stratified] [options]
     <blender> -b --factory-startup -P scripts/review-triptych.py -- crag-outcrop --rock <name> --game <glb> --out <dir> [options]
     python3 scripts/review-triptych-sheet.py <dir>
 
 ``files`` reads the source from a .glb, .gltf, .obj, .ply, .stl or .blend (``--source-object <name>`` picks one object
 from a .blend) and the game mesh from a .glb or .gltf with PNG or JPEG maps: a recipe's output before the KTX2 pass,
-because Blender reads no KTX2. ``nature-rock`` rebuilds a Greyhaven nature rock with adapters/blender/nature_rock.py at
-the kit's own seed, size and triangle budget (scripts/build-greyhaven-nature.ts): its sculpt is the source, its
-decimated and Cycles-baked game mesh the candidate. It needs the four Poly Haven textures the kit declares:
-
-    git lfs pull --include="assets/canonical/poly-haven.rock-boulder-dry-*,assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/*"
+because Blender reads no KTX2.
 
 ``crag-outcrop`` rebuilds a crag kit outcrop's sculpt and its procedural material with adapters/blender/cliff_outcrop.py
 (the crag's five scans, scripts/build-crag-kit.ts's ``CRAG_OUTCROP_SOURCES``) as the source, and reads the game mesh
@@ -22,9 +17,7 @@ Options:
 
 * ``--normal-space tangent|object``: how the game mesh's normal map is encoded. ``object`` reads it as render-engine's
   ``NormalMapSpace::Object`` (moritzbrantner/render-engine#330): the mesh's local normal in glTF's +Y-up frame,
-  RGB = n * 0.5 + 0.5. ``files`` defaults to tangent (glTF's own convention). ``nature-rock`` defaults to object: it
-  re-bakes the sculpt's normal in object space onto the same game mesh, as the kit standard's rule asks; ``tangent``
-  keeps the recipe's own MikkTSpace bake.
+  RGB = n * 0.5 + 0.5. ``files`` defaults to tangent (glTF's own convention), ``crag-outcrop`` to object.
 * ``--look material|grey|both`` (default both): ``material`` shows the source with its material, the game mesh with its
   maps except the normal map, then with all of them; ``grey`` shows one grey for all three, the source with its own
   shading normal (the bumps and normal maps its material feeds the BSDF, which a bake reads) and the third with only
@@ -64,15 +57,6 @@ GREY = (0.42, 0.42, 0.42)
 SAMPLES = 32
 MARGIN = 8  # pixels around the piece's projected bounds in the game frame
 
-# Greyhaven nature rocks as scripts/build-greyhaven-nature.ts declares them (NATURE_MEMBERS, ROCK_TRIANGLES, ROCK_TEXTURES).
-NATURE_ROCKS = {"stratified": (4511, [3.2, 3.0, 2.2]), "boulder": (4512, [3.0, 2.5, 1.9]), "slab": (4513, [3.4, 3.4, 2.3])}
-ROCK_TRIANGLES = 2000
-ROCK_TEXTURES = {
-    "rockColour": "assets/canonical/poly-haven.rock-boulder-dry-diff-2k-jpg/rock_boulder_dry_diff_2k.jpg",
-    "rockHeight": "assets/canonical/poly-haven.rock-boulder-dry-disp-2k-jpg/rock_boulder_dry_disp_2k.jpg",
-    "rockRoughness": "assets/canonical/poly-haven.rock-boulder-dry-rough-2k-jpg/rock_boulder_dry_rough_2k.jpg",
-    "mossColour": "assets/canonical/poly-haven.mossy-rock-diff-2k-jpg/mossy_rock_diff_2k.jpg",
-}
 # The crag outcrops' scans (scripts/build-crag-kit.ts CRAG_OUTCROP_SOURCES).
 OUTCROP_TEXTURES = {
     "rockColour": "assets/canonical/poly-haven.rock-face-03-diff-2k-jpg/rock_face_03_diff_2k.jpg",
@@ -86,29 +70,25 @@ OUTCROP_TEXTURES = {
 def usage(message=""):
     raise SystemExit(f"{message}\nusage: -- files --source <mesh> --game <glb> --out <dir> [--source-object <name>] "
                      "[--normal-space tangent|object] [--look material|grey|both] [--name <label>]\n"
-                     "       -- nature-rock --out <dir> [--shape stratified|boulder|slab] [--normal-space object|tangent] "
-                     "[--look material|grey|both] [--name <label>]\n"
                      "       -- crag-outcrop --rock <name> --game <glb> --out <dir> [--normal-space object|tangent] "
                      "[--look material|grey|both] [--name <label>]")
 
 
 def arguments():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if not argv or argv[0] not in ("files", "nature-rock", "crag-outcrop"):
+    if not argv or argv[0] not in ("files", "crag-outcrop"):
         usage()
     mode, rest = argv[0], argv[1:]
     if len(rest) % 2:
         usage("options take one value each")
     opts = dict(zip(rest[::2], rest[1::2]))
     allowed = {"--out", "--normal-space", "--look", "--name"} | {
-        "files": {"--source", "--game", "--source-object"}, "nature-rock": {"--shape"}, "crag-outcrop": {"--rock", "--game"}}[mode]
-    required = {"files": {"--source", "--game"}, "nature-rock": set(), "crag-outcrop": {"--rock", "--game"}}[mode]
+        "files": {"--source", "--game", "--source-object"}, "crag-outcrop": {"--rock", "--game"}}[mode]
+    required = {"files": {"--source", "--game"}, "crag-outcrop": {"--rock", "--game"}}[mode]
     if set(opts) - allowed or "--out" not in opts or not required <= set(opts):
         usage()
     if opts.get("--normal-space", "object") not in ("tangent", "object") or opts.get("--look", "both") not in ("material", "grey", "both"):
         usage("invalid --normal-space or --look")
-    if opts.get("--shape", "stratified") not in NATURE_ROCKS:
-        usage("invalid --shape")
     return mode, opts
 
 
@@ -218,47 +198,6 @@ def read_object_space(mat):
             tree.links.new(flip.outputs["Value"], join.inputs["Green"])
             tree.links.new(split.outputs["Green"], join.inputs["Blue"])
             tree.links.new(join.outputs["Color"], normal_map.inputs["Color"])
-
-
-def bake_object_normal(source, game, edge):
-    """Cycles bakes ``source``'s normal onto ``game``'s UVs in object space, encoded in glTF's frame: the image's
-    (R, G, B) = (x, z, -y) of Blender's object-space normal * 0.5 + 0.5. Reuses the scene's bake settings."""
-    image = bpy.data.images.new(f"{game.name}_object_normal", edge, edge, alpha=False, float_buffer=False)
-    image.colorspace_settings.is_data = True
-    mat = game.data.materials[0]
-    tree = mat.node_tree
-    target = tree.nodes.new("ShaderNodeTexImage")
-    target.image = image
-    tree.nodes.active = target
-    bpy.ops.object.select_all(action="DESELECT")
-    source.select_set(True)
-    game.select_set(True)
-    bpy.context.view_layer.objects.active = game
-    bpy.ops.object.bake(type="NORMAL", normal_space="OBJECT", normal_r="POS_X", normal_g="POS_Z", normal_b="NEG_Y")
-    tree.nodes.remove(target)
-    for normal_map in [n for n in tree.nodes if n.type == "NORMAL_MAP"]:
-        texture = normal_map.inputs["Color"].links[0].from_node
-        texture.image = image
-    return image
-
-
-def nature_rock(shape):
-    """The kit's rock: (sculpt, game mesh) as nature_rock.py's generate() builds them, before it drops the sculpt."""
-    recipe = runpy.run_path(os.path.join(ROOT, "adapters", "blender", "nature_rock.py"))
-    seed, size = NATURE_ROCKS[shape]
-    args = {"schemaVersion": 1, "shape": shape, "seed": seed, "size": size, "triangles": ROCK_TRIANGLES}
-    inputs = {key: os.path.join(ROOT, path) for key, path in ROCK_TEXTURES.items()}
-    missing = [path for path in inputs.values() if not os.path.exists(path)]
-    if missing:
-        raise SystemExit(f"missing Git LFS payloads {missing}; see the docstring's git lfs pull")
-    recipe["validate"](args, inputs)
-    collection = bpy.context.scene.collection
-    name = f"rock_{shape}"
-    sculpted = recipe["sculpt"](f"{name}_sculpt", args, collection)
-    sculpted.data.materials.append(recipe["sculpt_material"](f"{name}_sculpt", inputs, recipe["SHAPE"][shape], seed))
-    low = recipe["game_mesh"](sculpted, ROCK_TRIANGLES, collection)
-    recipe["bake"](sculpted, low, name)
-    return sculpted, low, recipe["BAKE_EDGE"]
 
 
 def crag_outcrop(rock):
@@ -389,7 +328,7 @@ def main():
         if space == "object":
             for mat in {m for obj in game for m in obj.data.materials if m}:
                 read_object_space(mat)
-    elif mode == "crag-outcrop":
+    else:
         space = opts.get("--normal-space", "object")
         source = [crag_outcrop(opts["--rock"])]
         game = import_mesh(os.path.abspath(opts["--game"]))
@@ -398,17 +337,6 @@ def main():
         if space == "object":
             for mat in {m for obj in game for m in obj.data.materials if m}:
                 read_object_space(mat)
-    else:
-        space = opts.get("--normal-space", "object")
-        shape = opts.get("--shape", "stratified")
-        sculpted, low, edge = nature_rock(shape)
-        if space == "object":
-            bake_object_normal(sculpted, low, edge)
-            read_object_space(low.data.materials[0])
-        source, game = [sculpted], [low]
-        name = opts.get("--name") or f"greyhaven.nature.rock-{shape}"
-        provenance = {"recipe": "adapters/blender/nature_rock.py", "shape": shape, "seed": NATURE_ROCKS[shape][0],
-                      "size": NATURE_ROCKS[shape][1], "triangles": ROCK_TRIANGLES, "bakeEdge": edge}
     camera = setup(scene)
     looks = ["material", "grey"] if opts.get("--look", "both") == "both" else [opts["--look"]]
     grey = grey_material()

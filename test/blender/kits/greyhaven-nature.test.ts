@@ -12,16 +12,19 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { sha256Bytes } from "../../../src/hash.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, type LodChain } from "../../../src/kit-lod-policy.js";
 import {
-  buildGreyhavenNature, NATURE_COLLISION_PROXY, NATURE_DESCRIPTOR_ATTACHMENT, NATURE_DESCRIPTOR_SCHEMA, NATURE_LOD_DISTANCES, NATURE_LOD_VARIANTS,
-  BUSH_TRIANGLES, NATURE_CHAIN_DISTANCES, NATURE_LOD_CHAIN, NATURE_LODS, NATURE_MEMBERS, NATURE_TREE_CARDS_VARIANT, ROCK_TRIANGLES,
+  buildGreyhavenNature, NATURE_COLLISION_PROXY, NATURE_DESCRIPTOR_ATTACHMENT, NATURE_DESCRIPTOR_SCHEMA, BUSH_TRIANGLES, NATURE_MEMBERS, ROCK_TRIANGLES,
 } from "../../../scripts/build-greyhaven-nature.ts";
+import {
+  NATURE_CHAIN_DISTANCES, NATURE_LOD_CHAIN, NATURE_LOD_DISTANCES, NATURE_LOD_VARIANTS, NATURE_LODS, NATURE_TREE_CARDS_VARIANT,
+} from "../../../src/greyhaven-nature-lods.ts";
+import { natureRockSteps } from "../../../src/nature-rocks.ts";
 
 /** The chain's variants per family (#960): every member reaches lod3; trees and bushes end in an impostor; the trees' lod2 is their leaf-card level (#999). */
 const chainVariants = (family: string) => ["default", "lod1", family === "tree" ? NATURE_TREE_CARDS_VARIANT : "lod2", "lod3", ...(family === "rock" ? [] : ["impostor"])];
 /** Every shipped variant: the chain's, and the trees' card-free lod2 shell, which the descriptor's `lods` keep. */
 const shippedVariants = (family: string) => [...new Set([...chainVariants(family), ...NATURE_LOD_VARIANTS])];
 
-type Provenance = { license: string; source?: { sha256: string }; crown?: { observations: { recipe: string }; inputs?: Record<string, unknown> }; authored?: { observations: { recipe: string } } };
+type Provenance = { license: string; source?: { sha256: string }; crown?: { observations: { recipe: string }; inputs?: Record<string, unknown> }; authored?: { observations?: { recipe: string }; steps?: Record<string, { group: string }> } };
 
 const root = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const storage: { entries: { sourceId: string; path: string }[] } = JSON.parse(await readFile(path.join(root, "catalog/storage.json"), "utf8"));
@@ -148,7 +151,14 @@ test("nature bundle supplies independently shaped, grounded families with game-r
         assert.ok(triangles <= ROCK_TRIANGLES * 1.05, `${entry.key}: ${triangles} triangles within the rock budget`);
         const vertices = primitives[0]!.getAttribute("POSITION")!.getArray()!;
         rockShapes.add(sha256Bytes(Buffer.from(vertices.buffer, vertices.byteOffset, vertices.byteLength)));
-        assert.equal(provenance.authored?.observations.recipe, "nature-rock-v1");
+        // #1305: the steps a Studio graph runs, at the size the member declares.
+        assert.ok("rock" in entry);
+        assert.deepEqual(Object.entries(provenance.authored!.steps!).map(([step, { group }]) => [step, group]).sort(),
+          Object.entries(natureRockSteps(entry.rock, [0.35, 0.1, 0.04], [60, 180, 360])).map(([step, { group }]) => [step, group]).sort());
+        const [width, depth, height] = entry.rock.size;
+        for (const [axis, size] of [width, height, depth].entries()) {
+          assert.ok(Math.abs(bounds.max[axis]! - bounds.min[axis]! - size) < 0.05, `${entry.key}: axis ${axis} is ${bounds.max[axis]! - bounds.min[axis]!} m, declared ${size}`);
+        }
         const proxy: { shape: string; vertices: number[][]; triangles: number[][] } = metadata[NATURE_COLLISION_PROXY];
         assert.equal(proxy.shape, "convex-hull");
         assert.ok(proxy.vertices.length >= 8 && proxy.triangles.length <= 92, `${entry.key}: a low-face hull`);
@@ -166,7 +176,7 @@ test("nature bundle supplies independently shaped, grounded families with game-r
         const cards = primitives.find((primitive) => primitive.getMaterial()?.getName() === "Leaves_Bush")!;
         assert.equal(cards.getMaterial()!.getAlphaMode(), "MASK");
         assert.ok(lod0Triangles <= BUSH_TRIANGLES, `${entry.key}: ${lod0Triangles} triangles within the bush budget`);
-        assert.equal(provenance.authored?.observations.recipe, "nature-bush-v1");
+        assert.equal(provenance.authored?.observations?.recipe, "nature-bush-v1");
       } else {
         assert.match(provenance.source?.sha256 ?? "", /^[0-9a-f]{64}$/);
       }
