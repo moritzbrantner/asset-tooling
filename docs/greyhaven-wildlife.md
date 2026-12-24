@@ -15,7 +15,7 @@ The `greyhaven-wildlife` rolling release supplies a stag, a doe, a fox, a rabbit
 | `greyhaven.wild.songbird` | Original, authored by the recipe (robin) | – | 0.11 × 0.17 × 0.24 | 600 | 8 | 2.00 / 0.42 / 1.33 / 0.33 |
 | `greyhaven.wild.wolf` | Quaternius *Ultimate Animated Animals*, `Wolf.glb` (CC0-1.0) | `quaternius.ultimate-animated-animals-wolf-glb` | 0.36 × 0.90 × 1.78 | 1,962 | 51 | 3.33 / 1.04 / 2.50 / – |
 | `greyhaven.wild.rat` | Quaternius *Easy Enemy*, `Rat.glb` (CC0-1.0) | `quaternius.easy-enemy-rat-glb` | 0.20 × 0.30 × 0.90 | 4,004 | 31 | 2.38 / 1.33 / 2.00 / – |
-| `greyhaven.wild.bear` | Original, on the [shared quadruped](#bear-and-boar-on-the-shared-quadruped-961) (brown bear) | – | 0.71 × 1.30 × 1.95 | 1,796 | 26 | 4.00 / 1.33 / 3.00 / – |
+| `greyhaven.wild.bear` | Original, on the [shared quadruped](#bear-and-boar-on-the-shared-quadruped-961) (brown bear) | – | 0.74 × 1.30 × 2.03 | 1,748 | 26 | 4.00 / 1.33 / 3.00 / – |
 | `greyhaven.wild.spider` | Original, authored by the recipe (giant cave spider) | – | 0.90 × 0.45 × 1.39 | 1,164 | 20 | 2.00 / 0.50 / 2.00 / – |
 | `greyhaven.wild.marsh-lurker` | Original, authored by the recipe (newt-like marsh predator) | – | 0.75 × 0.30 × 1.52 | 1,332 | 14 | 3.00 / 1.00 / 2.00 / – |
 | `greyhaven.wild.lynx` | Original, authored by the recipe (Eurasian lynx) | – | 0.29 × 0.80 × 0.87 | 2,482 | 20 | 4.00 / 1.00 / – / – |
@@ -245,8 +245,8 @@ Where a planted foot is out of reach the bake lowers the body until it is not, a
 
 | | Boar | Bear |
 | --- | --- | --- |
-| Triangles (`default`, `lod1`, `lod2`, `lod3`) | 1,512, 756, 375, 151 | 1,796, 898, 448, 176 |
-| `Walk`, `Run` `travelSpeed` (m/s) | 0.46, 2.24 | 0.62, 2.90 |
+| Triangles (`default`, `lod1`, `lod2`, `lod3`) | 1,512, 756, 375, 151 | 1,748, 874, 436, 172 |
+| `Walk`, `Run` `travelSpeed` (m/s) | 0.46, 2.24 | 0.64, 3.02 |
 
 Clip names, lengths and contact times did not change; the clips themselves are new. To change one, edit its function in the recipe (one `Pose` per frame). Another quadruped is another entry in `BEASTS`: its joint positions, body sections and coat, with the shared clips scaled by its `size`.
 

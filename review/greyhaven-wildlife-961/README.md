@@ -1,6 +1,6 @@
 # The boar and the bear on the shared quadruped (#961)
 
-For the owner's review in the Production Studio; nothing here approves either animal. See [the docs](../../docs/greyhaven-wildlife.md#bear-and-boar-on-the-shared-quadruped-961).
+The owner approved the boar on 2026-12-24 and asked for the bear without its standing back hair; the bear here is that revision, not yet reviewed. See [the docs](../../docs/greyhaven-wildlife.md#bear-and-boar-on-the-shared-quadruped-961).
 
 - `boar.jpg`, `bear.jpg`: the shipped animal (top) and the new one (bottom) in `Idle` at mmorpg's game camera (12 m, 0.42 rad, 50°). From left to right: the camera's own 1080p pixels, zoomed in, zoomed in without the normal map, and the wireframe with its triangle count.
 - `boar-clips.jpg`, `bear-clips.jpg`: every clip of the new animal, ten frames each, with the frame numbers.
