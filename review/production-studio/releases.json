@@ -86,6 +86,7 @@
     "wolf-den": { "facets": ["static-scenery"] },
     "woodland-bushes": { "facets": ["static-scenery", "vegetation"] },
     "young-residents": { "facets": ["skinned"] },
+    "zoo-ambience": { "unsupported": "Audio: the studio's 3D review has no audio review" },
     "zoo-animals": { "facets": ["articulated"] },
     "zoo-effects": { "unsupported": "Effect meshes and sequences, not stand-alone models" },
     "zoo-scenery": { "facets": ["static-scenery"] },

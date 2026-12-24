@@ -9,6 +9,7 @@
       "maps-shortbread": "map tiles, no meshes",
       "combat-effects": "arpg's sprites",
       "zoo-effects": "the zoo's sprites",
+      "zoo-ambience": "audio only",
       "zoo-sounds": "audio only",
       "shooter-sounds": "audio only",
       "raid-effects": "raid-defense's sprites"
