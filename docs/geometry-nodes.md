@@ -736,6 +736,41 @@ The oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `flower_rand`,
 
 **Not included:** a stem, leaves, textures, wind, and Infinigen's petal and centre materials.
 
+## Table
+
+[Table](../adapters/blender/geometry_nodes/furniture.py) ([#1358](https://github.com/moritzbrantner/asset-tooling/issues/1358)) builds a dining table from its **Seed**, **Length**, **Depth** and **Height**: a slab on four legs with or without stretchers, on a turned pedestal, or on two frames. It takes no geometry. The table's middle is over the origin and its lowest point on the floor. All sizes are metres. It is the first group of the `furniture` family.
+
+It is a port of Infinigen's dining table (BSD-3-Clause, [notice](../THIRD_PARTY_NOTICES.md#world-mesh-sources)). Infinigen builds its furniture as Geometry Nodes, so the port is node for node: the top's box with its loops, the tapered legs and their stretchers, the pedestal's outline turned round its axis, the two frames, and the UVs. Given the numbers Infinigen draws for a table, Table builds that table point for point. What a seed decides is drawn from the same ranges and as often, but on the library's seed function, so a seed here is not Infinigen's table of that seed.
+
+- **Base** says what the top stands on: 1 four legs, 2 a pedestal, 3 two frames. At 0 the seed picks, four legs for 10 tables in 18, a pedestal for 5 and frames for 3. **Stretchers** (1 none, 2 a rail from each leg to the next, 3 two that cross) and **Floor Rail** (1 without, 2 with a rail that closes each frame along the floor) leave their choice to the seed at 0 in the same way.
+- **Variety** says how far a seed's table strays from the settings below: at 1 as far as Infinigen's tables differ from one another, at 0 not at all. Every setting is the middle of what Infinigen draws.
+- **Top Thickness** is metres, at most half the height. **Corner Length**, **Corner Depth** and **Edge Rounding** place the top's loops, as shares of its length, depth and thickness. They show once the table is subdivided: the corners turn over that much of the top, seen from above, and the edges over that much of its thickness.
+- **Leg Thickness**: a leg is 0.02 m plus this share of the table's shorter side across, from corner to corner at its top, and half as wide at its foot. A frame's bar takes three quarters of the share. **Leg Inset** moves four legs in from the top's edge, **Splay** sets their feet further out than their tops (1 is upright), and **Stretcher Height** says where on a leg its stretcher starts.
+- **Pedestal Top** and **Pedestal Foot** are its radii under the top and on the floor, as shares of the table's length. **Pedestal Column** is how far down it stays a column before it widens, **Pedestal Hollow** bends the widening from a bell (0) to a sweep with a flat foot (1), and **Pedestal Neck** swells or waists the column.
+- **Subdivision** is how often the surface is subdivided. 0 is the mesh the source hands over, of flat faces: 524 triangles on a pedestal, 604 to 716 on four legs, 1,060 or 1,708 on frames. 3 is what Infinigen renders, with round corners: 34,000 to 110,000 triangles.
+- **Mesh** has the material slots `Table Top` and `Table Base` (whatever stands under the top), each with a plain colour. The UV map `UVMap` is in metres, one unit to a metre of surface: flat on each side of the top, and along and round every leg, rail and frame.
+
+Two things are as Infinigen has them and may surprise. A splayed leg is turned and stretched whole, so its ends are tilted: a corner of its foot reaches a few millimetres below the others (1.3 mm on average over the test's tables, 13 mm under the thickest legs of a table 3 m long), the table stands on that corner, and its top is that much above **Height**. And the pedestal's mesh is drawn 2.6 % wider than its radii say, which is what subdividing takes off again.
+
+![Infinigen's tables above; below, Table given what Infinigen drew for each](../review/table/oracle-top-rebuilt-below.jpg)
+
+![Infinigen's tables of eight seeds above, Table's of eight seeds of its own below](../review/table/oracle-top-seeds-below.jpg)
+
+![Four legs, frames and a pedestal as Infinigen renders them above; below, Table at Subdivision 0, 1 and 3](../review/table/rendered-top-subdivision-0-1-3-below.jpg)
+
+The oracle ([oracle parity](oracle-parity.md)) is Infinigen's own `table_dining_rand`, run unchanged in the [pinned environment](#infinigen-object-generators) with a length, a depth, a height and a seed, which is what the **Infinigen Table** source hands it. The source takes the mesh as Blender's viewport has it, where Infinigen leaves its subdivision for the render, so what it hands over is the mesh before subdividing.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/oracles/table.test.ts` builds 54 of the oracle's tables on seeds the group was not looked at with: 16 each of the source's default size (1.6 by 0.9 by 0.75 m), its smallest (1 by 0.65 by 0.6 m) and its largest (3 by 1.3 by 1 m), and six low ones (0.35 m), under which Infinigen splays legs less. [`furniture_measure.py`](../test/blender/oracles/furniture_measure.py) reads both sides the same way. There are two comparisons:
+
+- **The same table.** [`furniture_oracle.py`](../test/blender/oracles/furniture_oracle.py) notes the numbers the generator hands its builders. With those as settings and Variety 0, the group has to build each of the 54 tables: as many triangles in each part, and no point further than a hundredth of a millimetre from the oracle's, with each corner's UV beside it. Three of them, one on each base, are compared again at Subdivision 3 with the mesh Infinigen renders. All three bases, all three kinds of stretchers and frames with and without a rail are among the 54.
+- **The same seeds.** Left to its Seed, the group builds 24 tables, eight of each size. Of every table 26 numbers are measured: the top's height, size, thickness, loops and roundness; how many pieces of the base reach the floor, how many are stretchers and how many are closed rings; how far out the base stands on the floor and under the top; its outline cut level at a quarter and at nine tenths of its height, and how far out that is; the stretchers' height; the base's surface; the triangles of the table, the top and the base; and open edges. Each limit is the distance that 99 % of random picks of 24 of the oracle's 48 tables keep to its other 24, with as many of each size ([`furniture-parity.ts`](../test/blender/oracles/furniture-parity.ts)). A box of the table's size, a top without a base, a table twice as high, Infinigen's dining chairs and tables at Variety 0 miss.
+
+Twenty-four tables say little about how often a seed picks a base, so the test also counts the group's draws over 100,000 seeds without building them. It first checks that the 24 built tables have exactly the numbers the seed function gives, and then that the bases, the stretchers, the floor rail, the top's thickness and its loops come as often and as large as Infinigen's code draws them, within 2 %. Every setting has a check of its own. Without the Infinigen environment only the listing, the slots, the UVs and the bytes are checked.
+
+**Table meets every limit** on the test's seeds (2026-12-24), with no known gaps. All 54 rebuilt tables and the three rendered ones are the oracle's within 0.0006 mm, UVs included. Left to its Seed it is inside all 26 limits; the nearest is the number of closed rings (frames with a floor rail), at 0.48 of the oracle's spread against a limit of 0.68. ProcGen Studio's graph `garden` still uses the Infinigen source: changing it over is a separate step.
+
+**Not included:** Infinigen's other tables (round tops, coffee, side and cocktail tables, and the coffee table with storage), its wood and stone shaders, and levels of detail other than Subdivision.
+
 ## Application LODs
 
 For terrain with shared vertex attributes and multiple material groups,
