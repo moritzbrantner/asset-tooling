@@ -3,8 +3,8 @@
   "blender": true,
   "ktx": true,
   "budget": {
-    "materials": 2,
-    "textureMemoryMB": 26,
-    "downloadMB": 7
+    "materials": 3,
+    "textureMemoryMB": 37,
+    "downloadMB": 11
   }
 }

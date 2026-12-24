@@ -1,10 +1,10 @@
 """Review images of the Siege castle kit (docs/siege-castle.md#review), from the recipe's own GLBs (before the KTX2 pass):
 
-    <blender> -b --factory-startup -P adapters/blender/siege_castle_review.py -- <stone.glb> <carpentry.glb> <out dir> [view ...]
+    <blender> -b --factory-startup -P adapters/blender/siege_castle_review.py -- <stone.glb> <stone-dark.glb> <carpentry.glb> <out dir> [view ...]
 
 Views: ``pieces-<group>`` (every piece of a group in rows), ``castle-<stone>`` (a wall, a round tower and a gate stacked as
-the game stacks them, from Siege's camera about 45 m away), ``close-<stone>`` (the same from about 12 m) and
-``trebuchet``. Reads the normal maps in object space, as render-engine does. Nothing here is part of a release.
+the game stacks them, from Siege's camera about 45 m away), ``close-<stone>`` (the same from about 12 m),
+``trebuchet``, ``ram`` (the ram before a closed gate) and ``gate`` (the doors and the portcullis whole, battered, broken). Reads the normal maps in object space, as render-engine does. Nothing here is part of a release.
 """
 import math
 import os
@@ -102,6 +102,16 @@ class Stage:
         bpy.ops.render.render(write_still=True)
 
 
+def dressed(course, courses):
+    return "-plinth" if course == 0 else "-string" if course == courses - 1 else ""
+
+
+def stretcher(stage, stone, at, course, courses, along, yaw=0.0):
+    """The block of the plain bond that shows its place's window of the wall's masonry, or its course's dress."""
+    dress = dressed(course, courses)
+    stage.put(f"{stone}.stretcher{dress}.0" if dress else f"{stone}.stretcher.{course % 4 * 4 + int(along // 2) % 4}", at, yaw)
+
+
 def wall(stage, stone, x0, units, courses, z=0.0):
     for course in range(courses):
         y = (course + 0.5) * UNIT
@@ -114,7 +124,11 @@ def wall(stage, stone, x0, units, courses, z=0.0):
                 stage.put(f"{stone}.half", (x0 + (x + 0.5) * UNIT, y, z))
                 x += 1
             else:
-                stage.put(f"{stone}.{'loop' if course == 5 and x % 8 == 5 else 'stretcher'}", (x0 + (x + 1) * UNIT, y, z), 0 if course != 5 else 0)
+                at = (x0 + (x + 1) * UNIT, y, z)
+                if course == 5 and x % 8 == 5:
+                    stage.put(f"{stone}.loop", at)
+                else:
+                    stretcher(stage, stone, at, course, courses, x)
                 x += 2
     for k in range(units // 3):
         stage.put(f"{stone}.merlon", (x0 + (3 * k + 1.5) * UNIT, courses * UNIT + 0.45, z + 0.1))
@@ -126,7 +140,9 @@ def tower(stage, stone, cover, sides, courses, centre):
     for course in range(courses):
         for k in range(sides):
             angle = (k + 0.5 * (course % 2)) * step
-            stage.put(f"{stone}.voussoir-{sides}", (centre[0] + middle * math.sin(angle), (course + 0.5) * UNIT, centre[2] + middle * math.cos(angle)), angle)
+            dress = dressed(course, courses)
+            window = f"{dress}.0" if dress else f".{course % 4 * 2 + k % 2}"
+            stage.put(f"{stone}.voussoir-{sides}{window}", (centre[0] + middle * math.sin(angle), (course + 0.5) * UNIT, centre[2] + middle * math.cos(angle)), angle)
     stage.put(f"{cover}.roof-r{sides}", (centre[0], courses * UNIT, centre[2]))
 
 
@@ -142,7 +158,7 @@ def gate(stage, stone, x, z=0.0):
         hand = 1 if course % 2 else -1
         for dz, yaw in ((0.3, 0), (-0.3, math.pi)):
             for k in range(3):
-                stage.put(f"{stone}.stretcher", (x + hand * (2 * k - 2.5) * UNIT, (course + 0.5) * UNIT, z + dz), yaw)
+                stretcher(stage, stone, (x + hand * (2 * k - 2.5) * UNIT, (course + 0.5) * UNIT, z + dz), course, 8, 2 * k, yaw)
             stage.put(f"{stone}.half", (x + hand * 3 * UNIT, (course + 0.5) * UNIT, z + dz), yaw)
     for side in (-1, 1):
         stage.put(f"{stone}.merlon", (x + side * 2 * UNIT, 8 * UNIT + 0.45, z + 0.4))
@@ -172,7 +188,7 @@ def pieces(stage, group):
         lo, hi = [min(c[k] for c in box) for k in range(3)], [max(c[k] for c in box) for k in range(3)]
         shrink = 0.3 if name.split(".")[1] in ("fragment", "boulder", "pouch") else 1.0
         w, d = (hi[0] - lo[0]) * shrink, (hi[1] - lo[1]) * shrink
-        if x + w > (24 if group in ("tile", "slate", "timber") else 11) and x:
+        if x + w > (24 if group in ("tile", "slate", "timber") else 15) and x:
             x, z, deep = 0.0, z - deep - 0.7, 0.0
         stage.put(name, (x + w / 2, -lo[2] * shrink, z - d / 2))
         if shrink != 1:
@@ -182,15 +198,16 @@ def pieces(stage, group):
 
 
 def main():
-    stone, carpentry, out, *views = sys.argv[sys.argv.index("--") + 1:]
-    stage = Stage([path for path in (stone, carpentry) if path != "-"])
+    *glbs, out = sys.argv[sys.argv.index("--") + 1:][:4]
+    views = sys.argv[sys.argv.index("--") + 1:][4:]
+    stage = Stage([path for path in glbs if path != "-"])
     covers = {"limestone": "tile", "sandstone": "slate", "brick": "tile", "granite": "slate"}
-    for view in views or [f"pieces-{g}" for g in (*covers, "tile", "slate", "timber")] + [f"castle-{s}" for s in covers] + ["close-limestone", "trebuchet"]:
+    for view in views or [f"pieces-{g}" for g in (*covers, "tile", "slate", "timber")] + [f"castle-{s}" for s in covers] + ["close-limestone", "close-brick", "trebuchet", "ram", "gate"]:
         kind, _, what = view.partition("-")
         path = f"{out}/{view}.jpg"
         if kind == "pieces":
             wide, deep = pieces(stage, what)
-            away = max(wide * 0.75, deep * 1.3)
+            away = max(wide * 0.64, deep * 0.8)
             stage.look((wide / 2 + away * 0.25, away * 0.85, away * 0.80), (wide / 2, 0.2, -deep / 2), path)
         elif kind in ("castle", "close"):
             castle(stage, what, covers[what])
@@ -198,6 +215,23 @@ def main():
                 stage.look((7, 12, 25), (-1.6, 3.6, 0), path)
             else:
                 stage.look((6.5, 5.0, 11.5), (0.5, 2.3, 0), path)
+        elif kind == "ram":
+            castle(stage, "limestone", "tile")
+            stage.put("ram.frame", (0, 0, 5.2), math.pi)
+            stage.put("ram.beam", (0, 1.35, 4.5), math.pi)
+            for side in (-1, 1):
+                for along in (-1.9, 1.9):
+                    stage.put("ram.wheel", (side * 1.44, 0.42, 5.2 + along))
+            stage.look((9.5, 4.6, 11.5), (0, 1.9, 3.2), path)
+        elif kind == "gate":
+            stage.clear()
+            for k, doors in enumerate((("door.0", "door.1"), ("door-split.0", "door-split.0"), ("door-broken.0", "door-broken.0"))):
+                for side, door in zip((-1, 1), doors):
+                    stage.put(f"timber.{door}", (4.2 * (k - 1) + side * 0.81, 1.66, 0), 0 if side < 0 else math.pi)
+            for k, name in enumerate(("portcullis", "portcullis-broken")):
+                stage.put(f"timber.{name}.0", (7.7 + 3.4 * k, 1.2, 0))
+            stage.put("timber.bar.0", (0, 0.12, 1.6))
+            stage.look((2.2, 3.0, 14.5), (2.9, 1.3, 0), path)
         elif kind == "trebuchet":
             stage.clear()
             stage.put("trebuchet.frame", (0, 0, 0))
