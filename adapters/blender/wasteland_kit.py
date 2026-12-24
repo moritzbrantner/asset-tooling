@@ -403,7 +403,7 @@ class Part:
         return root, made
 
     def mesh(self, name, chosen, shade, pivot, material):
-        points, polygons, normals, uvs, colours, index = [], [], [], [], [], {}
+        points, polygons, normals, uvs, colours, index, seen = [], [], [], [], [], {}, set()
         for i in chosen:
             face, around, places, _, layer = self.faces[i]
             corners = []
@@ -416,6 +416,11 @@ class Part:
                 corners.append(index[key])
             if len(set(corners)) < 3 or len(set(corners)) < len(corners):
                 continue
+            if frozenset(corners) in seen:
+                # The back of a thin sheet needs corners of its own: on shared ones Blender turns it to the front.
+                corners = list(range(len(points), len(points) + len(corners)))
+                points += [points[index[tuple(round(value, 5) for value in C["to_blender"](p - pivot))]] for p in face]
+            seen.add(frozenset(corners))
             polygons.append(tuple(corners))
             normals += [C["to_blender"](n) for n in around]
             uvs += places
@@ -1574,7 +1579,7 @@ def infirmary(p, w, h, d):
         a, b = math.pi * k / n, math.pi * (k + 1) / n
         out = lambda angle: v(0, math.sin(angle), math.cos(angle))
         p.poly([arc(x1, a), arc(w / 2 - 0.15, a), arc(w / 2 - 0.15, b), arc(x1, b)], "film", [out(a), out(a), out(b), out(b)])
-    p.poly([arc(w / 2 - 0.15, math.pi - math.pi * k / n) for k in range(n + 1)][::-1], "film")
+    p.poly([arc(w / 2 - 0.15, math.pi - math.pi * k / n) for k in range(n + 1)], "film")
     if p.level < 2:
         for x in (x1 + 0.05, (x1 + w / 2) / 2, w / 2 - 0.12):
             for k in range(n):

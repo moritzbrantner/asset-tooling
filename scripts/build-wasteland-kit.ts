@@ -53,7 +53,7 @@ for (const which of [1, 2, 3]) {
 }
 WASTELAND_PIECES["scenery.hulk"] = { ceiling: [1200, 500, 160], solid: [6.8, 2.6, 3] };
 for (const which of [1, 2]) WASTELAND_PIECES[`scenery.scrub-${which}`] = { ceiling: [400, 200, 80], solid: null };
-WASTELAND_PIECES["scenery.road"] = { ceiling: [240, 80, 60], solid: null };
+WASTELAND_PIECES["scenery.road"] = { ceiling: [320, 80, 60], solid: null };
 
 export const WASTELAND_PIECE_NAMES = Object.keys(WASTELAND_PIECES);
 export const WASTELAND_VARIANTS = ["default", "lod1", "lod2"] as const;
