@@ -13,6 +13,12 @@ inputs:
 runs:
   using: composite
   steps:
+    # A Blender build's bytes depend on the processor's maker (docs/blender-script.md#the-same-bytes-on-every-runner), so a
+    # check that finds changed entries here and none on another runner is explained by this line.
+    - name: Name the runner's processor
+      if: inputs.blender == 'true'
+      shell: bash
+      run: lscpu | grep "Model name"
     # The Ranger's object store holds every intermediate GLB (well over 10 GB); drop preinstalled SDKs it never uses.
     - name: Free disk space
       if: inputs.processor != ''
@@ -152,7 +158,11 @@ runs:
     - name: Install pinned Blender
       if: inputs.blender == 'true'
       shell: bash
-      run: echo "ASSET_TOOLING_BLENDER=$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")" >> "$GITHUB_ENV"
+      run: |
+        set -euo pipefail
+        blender="$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")"
+        # #1282: with the settings Blender would otherwise take from the machine.
+        echo "ASSET_TOOLING_BLENDER=$(bun scripts/repeatable-blender.ts "$blender" "$RUNNER_TEMP/repeatable-blender")" >> "$GITHUB_ENV"
     # #1138: the tree kits grow with MTree; scripts/install-mtree.ts checks the archive against src/mtree.ts's pin.
     - name: Acquire pinned MTree
       if: inputs.blender == 'true'
@@ -160,7 +170,7 @@ runs:
       run: echo "ASSET_TOOLING_MTREE_ARCHIVE=$(bun scripts/install-mtree.ts "$RUNNER_TEMP/mtree/modular_tree.zip")" >> "$GITHUB_ENV"
     # #516, docs/cache.md#shared-cache-directory: every Blender release keeps its generation cache (the Blender
     # step outputs) between runs, so a merge that leaves the Blender backend, the recipes and their inputs alone
-    # reuses every Blender step. The key prefix names the release, the Blender pin and the backend's scoped
+    # reuses every Blender step. The key prefix names the release, the Blender pin with its launcher and the backend's scoped
     # cache-source fingerprint; the newest cache with that prefix is restored, and entries whose recipe or input
     # changed simply miss.
     - id: generation-cache-key
@@ -168,7 +178,7 @@ runs:
       if: inputs.blender == 'true'
       env:
         RELEASE: ${{ inputs.release }}
-        BLENDER_PIN: ${{ hashFiles('adapters/blender/release.json') }}
+        BLENDER_PIN: ${{ hashFiles('adapters/blender/release.json', 'scripts/repeatable-blender.ts') }}
       shell: bash
       run: |
         set -euo pipefail

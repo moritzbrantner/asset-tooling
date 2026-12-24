@@ -1,6 +1,6 @@
 // The limestone kit's graph steps in the shared generation cache (#1261), which is all that GitHub keeps between two
 // builds: a second build in a new folder, after the cleanup CI does, runs no step again and gives the same bytes, and a
-// changed setting still runs. Blender still starts once per step to say which build it is. Runs with ASSET_TOOLING_BLENDER.
+// changed setting still runs, one saved in the kit's graph too (#1308). Blender still starts once per step to say which build it is. Runs with ASSET_TOOLING_BLENDER.
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -11,7 +11,7 @@ import { LIMESTONE_KIT, LIMESTONE_LOD_CHAIN } from "../../../scripts/build-limes
 import { GENERATION_CACHE_DIRECTORY_ENV } from "../../../scripts/generation-cache.ts";
 import { pruneGenerationCache } from "../../../src/cache.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
-import { runLimestoneOutcrop } from "../../../src/limestone-outcrops.ts";
+import { limestoneGraph, runLimestoneOutcrop } from "../../../src/limestone-outcrops.ts";
 
 const blender = process.env.ASSET_TOOLING_BLENDER;
 
@@ -53,9 +53,17 @@ test("a second build takes the limestone graph steps from the shared cache", { s
 
     // Another lod3 share: the levels and their check run again, the sculpt and its bake don't.
     const [one, two] = LIMESTONE_LOD_CHAIN.ratios;
-    const changed = await counted(() => runLimestoneOutcrop("ledge", { directory: path.join(work, "changed", "steps"), cacheDirectory: shared, levels: [one, two, 0.09], distances: LIMESTONE_LOD_CHAIN.distances }));
+    const changed = await counted(async () => runLimestoneOutcrop("ledge", { graph: await limestoneGraph(), directory: path.join(work, "changed", "steps"), cacheDirectory: shared, levels: [one, two, 0.09], distances: LIMESTONE_LOD_CHAIN.distances }));
     assert.equal(changed.runs, 2, "a changed setting runs its own steps again");
     assert.notEqual((await files("changed"))["levels/level-3.glb"], made["levels/level-3.glb"]);
+
+    // Another seed saved in the graph is another ledge, from the sculpt on.
+    const graph = await limestoneGraph();
+    graph.nodes.find((node) => node.id === "ledge")!.data!.seed = 6111;
+    const reseeded = await counted(() => runLimestoneOutcrop("ledge", { graph, directory: path.join(work, "reseeded", "steps"), cacheDirectory: shared, levels: LIMESTONE_LOD_CHAIN.ratios, distances: LIMESTONE_LOD_CHAIN.distances }));
+    assert.equal(reseeded.runs, 6, "another seed runs every step again");
+    const other = await files("reseeded");
+    for (const file of ["sculpt/mesh.glb", "bake/mesh.glb", "levels/level-3.glb", "collision/mesh.glb"]) assert.notEqual(other[file], made[file], file);
     console.log(`limestone steps: ${first.runs} Blender runs, then ${second.runs}; ${changed.runs} after a changed level`);
   } finally {
     for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;

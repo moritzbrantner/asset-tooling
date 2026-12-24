@@ -236,6 +236,21 @@ What it saves is Blender's start: 0.4 to 1 s, twice for a step that runs and onc
 
 Other work on the machine moved the rock graph's totals by more than the starts it saves. Its time goes into the steps themselves: the Python loop that fills a baked map's margins, the bake, the collapse, building the node trees and the silhouette renders.
 
+### A saved graph
+
+A kit can take its pieces from a graph saved in ProcGen Studio ([`src/geometry-graph.ts`](../src/geometry-graph.ts), [#1308](https://github.com/moritzbrantner/asset-tooling/issues/1308)), so the file is their definition. The [limestone rocks](limestone-rocks.md#edit) are the first.
+
+```ts
+const graph = parseGeometryGraph(await readFile(file, "utf8"));
+const steps = geometryGraphSteps(graph, ["ledge-baked"]); // the node and everything it reads, in order
+const made = await runGeometryGraph(steps, { directory, cacheDirectory }); // made["ledge-baked"].outputs.Mesh
+```
+
+- Each node runs through `runGeometryNodeGroup` with its saved settings, so a step has the cache key and the bytes it has in Studio on the same Blender.
+- Only library groups run. A starter or value node, a setting whose socket is gone, two connections on one input and a circle are refused by name.
+- The library digest saved with a node is Studio's, for telling an old graph; the build uses the library in this repository.
+- Put the file beside the kit's recipe in `adapters/blender/` and name it by that path in the code. The release plan and CI then follow it.
+
 ## CLI
 
 ```sh
