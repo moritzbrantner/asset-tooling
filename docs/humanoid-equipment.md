@@ -214,7 +214,7 @@ The items ship flat-colour materials without textures, except #969's seven items
 
 | Key | Source triangles | Triangles (lod0 / lod1 / lod2) |
 | --- | --- | --- |
-| `equipment.tool.basket` | 397,000 | 372 / 176 / 60 |
+| `equipment.tool.basket` | 391,000 | 372 / 176 / 60 |
 | `equipment.tool.broom` | 150,000 | 114 / 56 |
 | `equipment.tool.bucket` | 419,000 | 248 / 124 / 58 |
 | `equipment.tool.fishing-rod` | 138,000 | 154 / 74 / 36 |
