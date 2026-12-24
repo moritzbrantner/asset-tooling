@@ -1,4 +1,4 @@
-// What the comparisons of furniture share (Table, asset-tooling#1358, docs/oracle-parity.md): running Infinigen's own
+// What the comparisons of furniture share (Table and Chair, asset-tooling#1358, docs/oracle-parity.md): running Infinigen's own
 // generators (furniture_oracle.py) and the one script that measures both sides (furniture_measure.py) in the oracle's
 // environment, running a group, and judging a set of measured pieces against the oracle's. A further piece of furniture
 // adds its source to furniture_oracle.py and its measures to furniture_measure.py, and tests its own settings.
@@ -24,10 +24,11 @@ export type Measured = {
 };
 /** What furniture_oracle.py says of one piece: its slots' materials, and the numbers its generator handed each part's builder. */
 export type Drawn = { materials: (string | null)[]; drawn: Record<string, Record<string, number | boolean | number[]>> };
-export type OracleJob = { name: string; source: "table" | "chair" | "bench" | "sofa"; seed: number; values?: Record<string, unknown>; subdivided?: boolean };
+/** `subdivided`: the mesh Infinigen renders, not the one it hands over. `unrounded`: a chair without the bevels on its seat and back. */
+export type OracleJob = { name: string; source: "table" | "chair" | "bench" | "sofa"; seed: number; values?: Record<string, unknown>; subdivided?: boolean; unrounded?: boolean };
 /** Which material slots are which part: by index for the oracle's .npz, by material name for a run's .glb. */
 export type Parts = Record<string, (string | number)[]>;
-export type MeasureJob = { name: string; kind: "table"; parts: Parts; without?: string[]; same?: string; sameParts?: Parts } & ({ mesh: string } | { control: "box"; size: number[] });
+export type MeasureJob = { name: string; kind: "table" | "chair"; parts: Parts; without?: string[]; same?: string; sameParts?: Parts } & ({ mesh: string } | { control: "box"; size: number[] });
 
 // Named as URLs so that a change to either script runs the tests that use it (scripts/source-closure.ts).
 const ORACLE = new URL("./furniture_oracle.py", import.meta.url), MEASURE = new URL("./furniture_measure.py", import.meta.url);
@@ -45,11 +46,12 @@ export const measureFurniture = (directory: string, jobs: MeasureJob[]) => pytho
 /**
  * Judges sets of pieces against the `oracle`'s, whose piece i is of case i % `cases` (a size, say), as plant-parity.ts
  * judges plants: every measure is one metric, how far a set's values are from the oracle's as distributions, and its
- * limit the distance that 99 of 100 random picks of `count` of the oracle's pieces keep to its other ones.
+ * limit the distance that 99 of 100 random picks of `count` of the oracle's pieces keep to its other ones. `names` are
+ * the measures to judge by, all of them if not given.
  */
-export const judgeFurniture = (oracle: Measured[], cases: number, count: number): ((mine: Measured[]) => ParityMetric[]) => {
+export const judgeFurniture = (oracle: Measured[], cases: number, count: number, names?: string[]): ((mine: Measured[]) => ParityMetric[]) => {
   // The judge reads a piece's `metrics` and nothing else of it.
-  const judge = judgeAgainst(oracle as unknown as Judged[], cases, count);
+  const judge = judgeAgainst(oracle as unknown as Judged[], cases, count, names);
   return (mine) => judge(mine as unknown as Judged[]);
 };
 
