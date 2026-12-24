@@ -563,7 +563,9 @@ test("an input of the wrong geometry kind is rejected before Blender runs, namin
   const blobs = await blobCount(cache);
   for (const [group, socket, kind, wrong] of cases) {
     const out = path.join(await work(), `kind-${slugOf(group)}-${slugOf(socket)}-${wrong}`);
-    await assert.rejects(run({ group, geometry: { [socket]: given[wrong].input } }, { cache, out }),
+    // A material input must be bound before any content is read (test/blender/recipes/shader-materials.test.ts).
+    const bound = group === "Set Material" ? { Material: block } : {};
+    await assert.rejects(run({ group, geometry: { [socket]: given[wrong].input, ...bound } }, { cache, out }),
       new RegExp(`^Error: ${group}: geometry '${socket}' expects ${kind} geometry, but received ${given[wrong].received}$`), `${group}.${socket} ← ${wrong}`);
     await assert.rejects(stat(out), /ENOENT/, `${group}.${socket} ← ${wrong}: nothing is written`);
   }
