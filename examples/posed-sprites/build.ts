@@ -44,7 +44,7 @@ await mkdir(directory,{recursive:true});
 // The Zoo animals face +X, so "east" (camera on +X) is head-on and "south" (camera on +Z) its left flank.
 const zooStore=path.join(root,".artifacts/zoo-animals");
 const lineage=JSON.parse(await readFile(path.join(zooStore,"lineage.json"),"utf8").catch(()=>{throw new Error("run bun scripts/build-zoo-animals.ts --out .artifacts/zoo-animals first");}));
-const released=createAssetRef(lineage.animals["zoo.animal.zebra"].imported);
+const released=createAssetRef(lineage.animals["zoo.animal.zebra"].expressive.imported);
 const zebra=(await storeAssetObject(root,{bytes:await resolveAssetObject(zooStore,released),kind:released.kind,mediaType:released.mediaType,metadata:released.metadata})).asset;
 assert.deepEqual(zebra,released);
 const directions=[{id:"east",viewDirection:[1,.35,0]},{id:"north",viewDirection:[0,.35,-1]},{id:"south",viewDirection:[0,.35,1]},{id:"west",viewDirection:[-1,.35,0]}];

@@ -4073,6 +4073,102 @@
       "title": "Easy Enemy — Rat (GLB)"
     },
     {
+      "id": "freesound.434313-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/drewhalasz/sounds/434313/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "drewhalasz",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Zoo ambience and music source for zoo #121 (asset-tooling #1292, docs/zoo-ambience.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 3251961,
+        "path": "434313_138-hq.ogg",
+        "revision": "2018-07-06",
+        "sha256": "6ec827d49cdf54fc8db4160dc84abf34d59704418c2b61664b844a9d22a17f26",
+        "upstreamId": "434313",
+        "url": "https://cdn.freesound.org/previews/434/434313_138-hq.ogg"
+      },
+      "tags": [
+        "ambience",
+        "audio",
+        "game",
+        "sfx.ambience.visitors",
+        "zoo-ambience"
+      ],
+      "title": "Zoo exterior with many children, Albuquerque BioPark"
+    },
+    {
+      "id": "freesound.563545-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/ValentinPetiteau/sounds/563545/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "ValentinPetiteau",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Zoo ambience and music source for zoo #121 (asset-tooling #1292, docs/zoo-ambience.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1640437,
+        "path": "563545_10443988-hq.ogg",
+        "revision": "2021-03-15",
+        "sha256": "819c5020133670891fa73db776e2e13497229a7f032e6336db566cb9390e4abe",
+        "upstreamId": "563545",
+        "url": "https://cdn.freesound.org/previews/563/563545_10443988-hq.ogg"
+      },
+      "tags": [
+        "ambience",
+        "audio",
+        "game",
+        "sfx.ambience.pond",
+        "zoo-ambience"
+      ],
+      "title": "Zoo pond with a small waterfall and flamingos"
+    },
+    {
+      "id": "freesound.573241-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://freesound.org/people/Garuda1982/sounds/573241/",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "Garuda1982",
+        "licenseNote": "The site's public high-quality preview, which needs no account. It has the recording's own CC0 licence.",
+        "purpose": "Zoo ambience and music source for zoo #121 (asset-tooling #1292, docs/zoo-ambience.md)"
+      },
+      "provider": "freesound",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1688066,
+        "path": "573241_2061858-hq.ogg",
+        "revision": "2021-05-30",
+        "sha256": "76ba8c123201f407268035485205ae47538e50b72764c71106d038e9bb0ed3cb",
+        "upstreamId": "573241",
+        "url": "https://cdn.freesound.org/previews/573/573241_2061858-hq.ogg"
+      },
+      "tags": [
+        "ambience",
+        "audio",
+        "game",
+        "sfx.ambience.visitors",
+        "zoo-ambience"
+      ],
+      "title": "Zoo with lots of people"
+    },
+    {
       "id": "kenney.impact-sounds",
       "kind": "audio-pack",
       "license": {
@@ -4221,6 +4317,129 @@
         "sfx"
       ],
       "title": "RPG Sound Pack"
+    },
+    {
+      "id": "opengameart.a-small-fire-will-do-wav",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/a-small-fire-will-do-calming-loop",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/wav",
+      "metadata": {
+        "author": "Cal McEachern (Trex0n)",
+        "purpose": "Zoo ambience and music source for zoo #121 (asset-tooling #1292, docs/zoo-ambience.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 16934546,
+        "path": "a_small_fire_will_do.wav",
+        "revision": "2021-06-24",
+        "sha256": "1cb42057e724224d6047f651b95598f5c094caaaba47f6430dd5d540c09c4414",
+        "upstreamId": "a-small-fire-will-do-calming-loop",
+        "url": "https://opengameart.org/sites/default/files/a_small_fire_will_do.wav"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "music",
+        "sfx.music.guitar",
+        "zoo-ambience"
+      ],
+      "title": "A Small Fire Will Do (Calming Loop)"
+    },
+    {
+      "id": "opengameart.ambient-bird-sounds-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/ambient-bird-sounds",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "isaiah658",
+        "purpose": "Zoo ambience and music source for zoo #121 (asset-tooling #1292, docs/zoo-ambience.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 544669,
+        "path": "birds-isaiah658.ogg",
+        "revision": "2017-04-14",
+        "sha256": "359e4e3f9da9d75aac64cede511c7e3ef8b461f9d9f8c230f8f80e44c4b3e35f",
+        "upstreamId": "ambient-bird-sounds",
+        "url": "https://opengameart.org/sites/default/files/birds-isaiah658.ogg"
+      },
+      "tags": [
+        "ambience",
+        "audio",
+        "bird",
+        "game",
+        "sfx.ambience.birdsong",
+        "zoo-ambience"
+      ],
+      "title": "Ambient Bird Sounds"
+    },
+    {
+      "id": "opengameart.australwaves-ambience",
+      "kind": "audio-pack",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "application/zip",
+      "metadata": {
+        "author": "yorgen",
+        "purpose": "Zoo ambience and music source for zoo #121 (asset-tooling #1292, docs/zoo-ambience.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 81551750,
+        "path": "australwaves_cc0_ambience_pack.zip",
+        "revision": "2026-12-20",
+        "sha256": "0c68fff106689aa62317f1428361564ebc54b32284d07465e76947d5c8a9985d",
+        "upstreamId": "cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min",
+        "url": "https://opengameart.org/sites/default/files/australwaves_cc0_ambience_pack.zip"
+      },
+      "tags": [
+        "ambience",
+        "audio",
+        "game",
+        "zoo-ambience"
+      ],
+      "title": "CC0 Nature, Rain & Water Ambiences (AustralWaves)"
+    },
+    {
+      "archiveMember": {
+        "archive": "opengameart.australwaves-ambience",
+        "path": "AustralWaves_CC0_Ambience_Pack/08_Autumn_Forest_Morasko.mp3"
+      },
+      "id": "opengameart.australwaves-ambience.08-autumn-forest-morasko-mp3",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/mpeg",
+      "metadata": {
+        "author": "yorgen",
+        "purpose": "Zoo ambience and music source for zoo #121 (asset-tooling #1292, docs/zoo-ambience.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 2,
+      "source": {
+        "byteLength": 7445986,
+        "sha256": "ad2bda7b30205300f0f1e84258841f0bcff991ebf4de9af7b9adc91bd40f0831"
+      },
+      "tags": [
+        "ambience",
+        "audio",
+        "sfx.ambience.birdsong",
+        "zoo-ambience"
+      ],
+      "title": "AustralWaves — Autumn Forest, Morasko"
     },
     {
       "id": "opengameart.battle-sound-effects",
@@ -8991,6 +9210,37 @@
         "shooter-sounds"
       ],
       "title": "Catching fire"
+    },
+    {
+      "id": "opengameart.short-kalimba-loop-ogg",
+      "kind": "audio",
+      "license": {
+        "evidenceUrl": "https://opengameart.org/content/short-kalimba-loop",
+        "spdx": "CC0-1.0"
+      },
+      "mediaType": "audio/ogg",
+      "metadata": {
+        "author": "extenz",
+        "purpose": "Zoo ambience and music source for zoo #121 (asset-tooling #1292, docs/zoo-ambience.md)"
+      },
+      "provider": "opengameart",
+      "schemaVersion": 1,
+      "source": {
+        "byteLength": 1141669,
+        "path": "Kalimba.ogg",
+        "revision": "2017-07-26",
+        "sha256": "aecf078cbbdbb5d0a069c6ca7242557aedae26c3f4e2cf9e48ff089d1c442a92",
+        "upstreamId": "short-kalimba-loop",
+        "url": "https://opengameart.org/sites/default/files/Kalimba.ogg"
+      },
+      "tags": [
+        "audio",
+        "game",
+        "music",
+        "sfx.music.kalimba",
+        "zoo-ambience"
+      ],
+      "title": "Short kalimba loop"
     },
     {
       "archiveMember": {

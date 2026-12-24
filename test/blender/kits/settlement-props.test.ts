@@ -22,8 +22,9 @@ import {
 
 type Box = { min: number[]; max: number[] };
 const overlaps = (a: Box, b: Box, epsilon = 1e-6) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - epsilon && b.min[k]! < a.max[k]! - epsilon);
-const schemaUrl = new URL("../../../schemas/settlement-props-descriptor-v1.schema.json", import.meta.url);
-const v1Schema = JSON.parse(await readFile(schemaUrl, "utf8"));
+const schemaUrl = new URL("../../../schemas/settlement-props-descriptor-v3.schema.json", import.meta.url);
+const v3Schema = JSON.parse(await readFile(schemaUrl, "utf8"));
+const v1Schema = JSON.parse(await readFile(new URL("../../../schemas/settlement-props-descriptor-v1.schema.json", import.meta.url), "utf8"));
 const v2Schema = JSON.parse(await readFile(new URL("../../../schemas/settlement-props-descriptor-v2.schema.json", import.meta.url), "utf8"));
 
 function selectedCli(...args: string[]) {
@@ -76,7 +77,7 @@ test("the settlement spec runs the packaged recipe with the outpost kit recipe a
   assert.equal(SETTLEMENT_RELEASE, "settlement-props", "one rolling release, never numbered");
 });
 
-test("the settlement-props-descriptor-v1 schema names the descriptor and its keys", async () => {
+test("the settlement-props-descriptor-v3 schema names the descriptor and its keys", async () => {
   const schema = JSON.parse(await readFile(schemaUrl, "utf8"));
   assert.equal(schema.properties.schema.const, SETTLEMENT_DESCRIPTOR_SCHEMA);
   const key = new RegExp(schema.$defs.asset.properties.key.pattern);
@@ -85,8 +86,7 @@ test("the settlement-props-descriptor-v1 schema names the descriptor and its key
 });
 
 test("settlement-props-descriptor-v2 adds only the furniture table's top to the unchanged v1 contract", () => {
-  assert.equal(SETTLEMENT_DESCRIPTOR_SCHEMA, "settlement-props-descriptor-v1", "the rolling release keeps the published v1 descriptor");
-  assert.equal(v1Schema.properties.schema.const, SETTLEMENT_DESCRIPTOR_SCHEMA);
+  assert.equal(v1Schema.properties.schema.const, "settlement-props-descriptor-v1");
   assert.equal(v1Schema.$defs.asset.properties.top, undefined, "v1 stays as published");
   assert.equal(v2Schema.properties.schema.const, SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA);
   assert.equal(v2Schema.$id, v1Schema.$id.replace("-v1.", "-v2."));
@@ -102,8 +102,15 @@ test("settlement-props-descriptor-v2 adds only the furniture table's top to the 
   });
   assert.ok(!v2AsV1.$defs.asset.required.includes("top"), "top is optional");
   delete v2AsV1.$defs.asset.properties.top;
-  v2AsV1.properties.schema.const = SETTLEMENT_DESCRIPTOR_SCHEMA;
+  v2AsV1.properties.schema.const = v1Schema.properties.schema.const;
   assert.deepEqual(v2AsV1, withoutProse(v1Schema));
+  // v3 is v2 with the optional levels of detail (#970).
+  const v3AsV2 = withoutProse(v3Schema);
+  assert.ok(!v3AsV2.required.includes("lodSelection") && !v3AsV2.$defs.asset.required.includes("lods"));
+  delete v3AsV2.properties.lodSelection;
+  delete v3AsV2.$defs.asset.properties.lods;
+  v3AsV2.properties.schema.const = v2Schema.properties.schema.const;
+  assert.deepEqual(v3AsV2, withoutProse(v2Schema));
 
   const proxy = { name: "table", tag: "solid", center: [0, 0.38, 0], size: [1.4, 0.76, 0.8] };
   const entry = {
@@ -127,7 +134,7 @@ test("settlement-props-descriptor-v2 adds only the furniture table's top to the 
   assert.deepEqual(conforms(v2Schema, document(SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA, [{ ...entry, top }]), v2Schema), []);
   assert.deepEqual(conforms(v1Schema, document(SETTLEMENT_SELECTED_DESCRIPTOR_SCHEMA, [entry]), v1Schema),
     ["$.schema is not settlement-props-descriptor-v1"]);
-  assert.deepEqual(conforms(v2Schema, document(SETTLEMENT_DESCRIPTOR_SCHEMA, [entry]), v2Schema),
+  assert.deepEqual(conforms(v2Schema, document("settlement-props-descriptor-v1", [entry]), v2Schema),
     ["$.schema is not settlement-props-descriptor-v2"]);
 });
 
@@ -339,7 +346,8 @@ test("the settlement recipe builds verified props within budget that share the k
     assert.deepEqual(kitBudgetViolations(await kitCost(built.bundleDir), KIT_BUDGETS[SETTLEMENT_RELEASE]!), []);
     const { manifest } = await verifyAssetBundle(built.bundleDir, built.exportRef, { profile: GLTF_RESOURCES_BUNDLE_PROFILE });
     const entries = manifest.assets.map((entry) => `${entry.key}#${entry.variant}`).sort();
-    assert.deepEqual(entries, SETTLEMENT_PROPS.map((prop) => `${settlementKey(prop)}#default`).sort());
+    const fenceLevels = ["lod1"].map((variant) => `${settlementKey("fence")}#${variant}`);
+    assert.deepEqual(entries, [...SETTLEMENT_PROPS.map((prop) => `${settlementKey(prop)}#default`), ...fenceLevels].sort());
     const d = JSON.parse((await readAssetBundleAttachment(built.bundleDir, manifest, "settlement.props.stall", "default", SETTLEMENT_DESCRIPTOR_ATTACHMENT)).toString("utf8"));
     const schema = JSON.parse(await readFile(schemaUrl, "utf8"));
     assert.deepEqual(conforms(schema, d, schema), []);
@@ -350,9 +358,21 @@ test("the settlement recipe builds verified props within budget that share the k
     assert.deepEqual([...new Set(textures.map((name) => path.extname(name)))], [".ktx2"]);
     const resourcesOf = (entry: typeof manifest.assets[number]) =>
       entry.resources.filter(file => file.mediaType === "image/ktx2").map(file => file.path);
-    const farmKeys = new Set([settlementKey("vegetable-bed"), settlementKey("haystack")]);
-    const shared = new Set(manifest.assets.filter(entry => !farmKeys.has(entry.key)).flatMap(resourcesOf));
+    const ownTextures = new Set([settlementKey("vegetable-bed"), settlementKey("haystack"), settlementKey("fence")]);
+    const shared = new Set(manifest.assets.filter(entry => !ownTextures.has(entry.key)).flatMap(resourcesOf));
     assert.equal(shared.size, 9, "ordinary props still share the nine Outpost textures");
+    // The fence (#970) draws one material with its own baked maps, the same three at every level.
+    const fences = manifest.assets.filter(entry => entry.key === settlementKey("fence"));
+    const fenceMaps = new Set(fences.flatMap(resourcesOf));
+    assert.equal(fenceMaps.size, 3, "every fence level reads the one bake");
+    assert.ok([...fenceMaps].every(file => !shared.has(file)));
+    for (const entry of fences) {
+      const { materials, meshes } = JSON.parse(await readFile(path.join(built.bundleDir, entry.path), "utf8"));
+      assert.deepEqual(materials.map((material: any) => [material.name, material.extras?.normalMapSpace]), [["settlement-fence", "object"]], entry.variant);
+      assert.ok(materials[0].occlusionTexture && materials[0].normalTexture && !materials[0].doubleSided, entry.variant);
+      // mmorpg's native client reads only TEXCOORD_0, so colour and bake share it.
+      assert.deepEqual(meshes.flatMap((mesh: any) => mesh.primitives.map((primitive: any) => Object.keys(primitive.attributes).sort())), [["NORMAL", "POSITION", "TEXCOORD_0"]], entry.variant);
+    }
     const hay = manifest.assets.find(entry => entry.key === settlementKey("haystack"))!;
     assert.ok(resourcesOf(hay).some(file => !shared.has(file)), "the haystack carries its own directional fibre texture");
     assert.equal(textures.length, new Set(manifest.assets.flatMap(resourcesOf)).size);
@@ -362,8 +382,8 @@ test("the settlement recipe builds verified props within budget that share the k
       assert.ok(a.triangles <= SETTLEMENT_TRIANGLE_BUDGET[prop], `${prop}: ${a.triangles} triangles`);
       assert.equal(a.family, SETTLEMENT_FAMILY[prop]);
       // The footbridge's ends rest on the ground; its trestles reach 1.6 m down into a stream bed (#651). The jetty's
-      // piles reach 1.2 m below the water line into the bed (#675).
-      const below = prop === "footbridge" ? 1.6 : prop === "jetty" ? 1.2 : 0;
+      // piles reach 1.2 m below the water line into the bed (#675). The fence's posts stand 0.3 m in the ground (#970).
+      const below = prop === "footbridge" ? 1.6 : prop === "jetty" ? 1.2 : prop === "fence" ? 0.3 : 0;
       assert.ok(Math.abs(a.bounds.min[1] + below) < 1e-3, `${prop} stands on the ground`);
     }
     // The scarecrow, the weather vane (#695), the village machinery (#699), the spit, the potter's wheel and the shop signs (#703)
@@ -389,6 +409,12 @@ test("the settlement recipe builds verified props within budget that share the k
     assert.deepEqual(asset.footbridge.collisionProxies.map((p: any) => p.name), ["deck", "ramp-back", "ramp-front", "rail-left", "rail-right"]);
     // The fence fills its 2 m module exactly, so segments chain; crates stack.
     assert.deepEqual([asset.fence.bounds.min[0], asset.fence.bounds.max[0]], [-1, 1]);
+    // Its collision box and module are the ones mmorpg's zone already collides with, and the model stays inside them.
+    assert.deepEqual(asset.fence.module, { width: 2, height: 1.14 });
+    assert.deepEqual(asset.fence.collisionProxies, [{ name: "fence", tag: "solid", center: [0, 0.57, 0], size: [2, 1.14, 0.16] }]);
+    assert.ok(asset.fence.bounds.min[2] >= -0.08 && asset.fence.bounds.max[2] <= 0.08 && asset.fence.bounds.max[1] <= 1.14 + 1e-6);
+    assert.deepEqual(asset.fence.lods.levels.map((level: any) => level.variant), ["default", "lod1"]);
+    assert.deepEqual(d.assets.filter((a: any) => a.lods).map((a: any) => a.role), ["fence"]);
     assert.ok(Math.abs(asset.crate.stackTop - asset.crate.bounds.max[1]) < 1e-6);
     assert.ok(asset["lantern-post"].light.position[1] > 2 && asset.signpost.sign.board.min[1] > 1.6, "lantern and sign hang above head height");
 

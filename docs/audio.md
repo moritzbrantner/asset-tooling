@@ -91,7 +91,7 @@ This keeps responsibilities separate:
 
 The shared catalog already registers `kenney.ui-audio-v1` as a CC0 candidate. Network acquisition, byte pinning, and Git LFS promotion remain separate reviewed catalog mutations. Deterministic audio unit/operation tests do not silently download that pack or treat an unpinned candidate as trusted fixture evidence.
 
-The [combat sounds](combat-sounds.md) (#297) are the first content-pinned, LFS-promoted audio fixture set: 41 CC0 Kenney and OpenGameArt members, each tagged with the `sfx.*` purpose of the cues it feeds, processed into 35 canonical mono clips. The [zoo sounds](zoo-sounds.md) (#1229) and [shooter sounds](shooter-sounds.md) (#1291) follow the same path; [sound bundles](sound-bundles.md) describes the shared recipe and builder.
+The [combat sounds](combat-sounds.md) (#297) are the first content-pinned, LFS-promoted audio fixture set: 41 CC0 Kenney and OpenGameArt members, each tagged with the `sfx.*` purpose of the cues it feeds, processed into 35 canonical mono clips. The [zoo sounds](zoo-sounds.md) (#1229), [shooter sounds](shooter-sounds.md) (#1291) and looping [zoo ambience](zoo-ambience.md) (#1292) follow the same path; [sound bundles](sound-bundles.md) describes the shared recipe and builder.
 
 ## Model-backed audio
 

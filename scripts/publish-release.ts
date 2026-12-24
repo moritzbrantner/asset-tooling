@@ -607,20 +607,35 @@ export function staleReleaseFiles(live: string[], built: string[]): string[] {
 }
 
 /**
- * Provenance files no consumer loads. Beside an unchanged tar, a new copy only records that a different source revision
- * built the same bytes (a whole recipe file's hash changed by an edit to builders this release never calls, #874), so
- * the live copy, whose sources also built these bytes, stays. A release without one still gets it.
+ * Provenance files. Beside an unchanged tar, a copy that differs only in values records that a different source
+ * revision built the same bytes (a whole recipe file's hash changed by an edit to builders this release never calls,
+ * #874), so the live copy, whose sources also built these bytes, stays. A copy with other fields or entries records
+ * something the live one lacks (the zoo-animals variants, #1312) and is published, as is one the release does not have.
  */
 export const PROVENANCE_FILES: ReadonlySet<string> = new Set(["lineage.json"]);
+
+/** Whether two JSON values have the same fields and array lengths throughout, whatever their leaf values. */
+export function sameJsonStructure(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => sameJsonStructure(item, b[index]));
+  }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
+    return (a === null || typeof a !== "object") && (b === null || typeof b !== "object");
+  }
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) => Object.hasOwn(right, key) && sameJsonStructure(left[key], right[key]));
+}
 
 /**
  * The built files whose bytes the live release lacks, by GitHub's per-asset sha256 digest. The tar can stay identical
  * while files derived from it change, such as the KTX2 download textures or the compacted clips (#683), so an unchanged
- * tar alone does not mean nothing changed. A PROVENANCE_FILES entry counts only when the live release has none.
+ * tar alone does not mean nothing changed. A PROVENANCE_FILES entry counts only when the live release has none or it
+ * is in `restructured`, the ones whose fields or entries differ from the live copy's.
  */
-export function changedReleaseFiles(live: Map<string, string | undefined>, built: Map<string, string>): string[] {
+export function changedReleaseFiles(live: Map<string, string | undefined>, built: Map<string, string>, restructured: ReadonlySet<string> = new Set()): string[] {
   return [...built]
-    .filter(([name, sha256]) => PROVENANCE_FILES.has(name) ? !live.has(name) : live.get(name) !== `sha256:${sha256}`)
+    .filter(([name, sha256]) => PROVENANCE_FILES.has(name) ? !live.has(name) || restructured.has(name) : live.get(name) !== `sha256:${sha256}`)
     .map(([name]) => name).sort();
 }
 
@@ -628,12 +643,22 @@ async function sha256File(file: string): Promise<string> {
   return new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex");
 }
 
+/** The `changedReleaseFiles` of the build in `dir` against the published release `tag`. */
+async function changedAgainst(tag: string, dir: string, files: string[]): Promise<string[]> {
+  const live = liveAssets(tag);
+  const built = new Map(await Promise.all(files.map(async (file) => [file, await sha256File(path.join(dir, file))] as [string, string])));
+  const restructured = new Set<string>();
+  for (const file of files) {
+    if (!PROVENANCE_FILES.has(file) || !live.has(file) || live.get(file) === `sha256:${built.get(file)}`) continue;
+    const published = run("gh", ["release", "download", tag, "--repo", TOOLING_REPO, "--pattern", file, "--output", "-"]).stdout;
+    if (!sameJsonStructure(JSON.parse(published), JSON.parse(await readFile(path.join(dir, file), "utf8")))) restructured.add(file);
+  }
+  return changedReleaseFiles(live, built, restructured);
+}
+
 /** Uploads the built files the live release holds different bytes for, when its tar already matches. */
 async function publishChangedFiles(name: string, dir: string, files: string[], tarSha256: string, dryRun: boolean): Promise<boolean> {
-  const assets = JSON.parse(run("gh", ["release", "view", name, "--repo", TOOLING_REPO, "--json", "assets"]).stdout).assets as { name: string; digest?: string }[];
-  const live = new Map(assets.map((asset) => [asset.name, asset.digest]));
-  const built = new Map(await Promise.all(files.map(async (file) => [file, await sha256File(path.join(dir, file))] as [string, string])));
-  const changed = changedReleaseFiles(live, built);
+  const changed = await changedAgainst(name, dir, files);
   if (!changed.length) return false;
   if (dryRun) {
     console.log(`${name}: would replace ${changed.length} changed file(s) beside the unchanged tar: ${changed.join(", ")}`);
@@ -656,15 +681,16 @@ function pruneRelease(name: string, built: string[], dryRun: boolean): void {
 
 /**
  * Gives the build its own immutable `<release>-v<N>` release for the consumers Renovate keeps on one version, unless
- * the newest version already holds this tar, then deletes the versions retention no longer keeps. A consumer's
- * pinned version is never deleted; when a pin file cannot be read, nothing is.
+ * the newest version already holds it (`changedReleaseFiles`: a consumer reads the files beside the tar from its version
+ * too, #1312), then deletes the versions retention no longer keeps. A consumer's pinned version is never deleted; when
+ * a pin file cannot be read, nothing is.
  */
 async function publishVersion(name: string, dir: string, files: string[], artifacts: Artifacts, renovate: Consumer[], dryRun: boolean): Promise<void> {
   if (!renovate.length) return;
   const tags = run("gh", ["release", "list", "--repo", TOOLING_REPO, "--limit", "1000", "--json", "tagName", "--jq", ".[].tagName"]).stdout.split("\n").filter(Boolean);
   const latest = Math.max(0, ...tags.map((tag) => versionOf(name, tag) ?? 0));
-  if (latest && liveTarSha256(`${name}-v${latest}`, artifacts.tar) === artifacts.sha256) {
-    console.log(`${name}: ${name}-v${latest} already holds tar ${artifacts.sha256}`);
+  if (latest && !(await changedAgainst(`${name}-v${latest}`, dir, files)).length) {
+    console.log(`${name}: ${name}-v${latest} already holds this build of tar ${artifacts.sha256}`);
   } else {
     const tag = `${name}-v${latest + 1}`;
     if (dryRun) {

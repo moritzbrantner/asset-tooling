@@ -54,7 +54,7 @@ export function assertRecipeCatalog(recipe: SoundBundleRecipe) {
     const record = records.get(source.id);
     assert.ok(record, `${source.id} is registered`);
     assert.equal(record.license.spdx, "CC0-1.0");
-    assert.ok(["kenney", "opengameart"].includes(record.provider));
+    assert.ok(["kenney", "opengameart", "freesound"].includes(record.provider));
     assert.match(record.source.sha256, /^[0-9a-f]{64}$/, `${source.id} is pinned`);
     assert.ok(stored.has(source.id), `${source.id} has a canonical storage entry`);
     if (source.archive) {
@@ -79,6 +79,16 @@ export async function buildSkipReason(recipe: SoundBundleRecipe): Promise<string
   if (process.env.ASSET_TOOLING_REQUIRE_HYDRATED_STORAGE === "1") assert.deepEqual(pointers, []);
   if (pointers.length) return `requires hydrated ${recipe.release} members (git lfs pull)`;
   return spawnSync("ffmpeg", ["-version"]).status === 0 ? false : "requires FFmpeg";
+}
+
+/** A click is a step out of line with the sound around it: from the last frame to the first, none is larger than 99.9% of the clip's own. */
+function assertSeamless(samples: Int16Array, id: string) {
+  const at = (index: number) => samples[(index + samples.length) % samples.length]!;
+  const step = (index: number) => Math.abs(at(index) - at(index - 1)), bend = (index: number) => Math.abs(at(index + 1) - 2 * at(index) + at(index - 1));
+  for (const measure of [step, bend]) {
+    const inside = Array.from({ length: samples.length - 3 }, (_, index) => measure(index + 2)).sort((a, b) => a - b);
+    assert.ok(Math.max(measure(-1), measure(0)) <= inside[Math.floor(inside.length * 0.999)]!, `${id} loops without a click`);
+  }
 }
 
 /** Two builds pack the same bytes, and the bundle, its clips, its descriptor and its SoundManifest agree. */
@@ -107,9 +117,14 @@ export async function assertBundleBuild(recipe: SoundBundleRecipe) {
       assert.equal(audio.samples.length, clip.frameCount);
       assert.ok(Math.abs(peakOf(audio.samples) - rules.peakTarget) <= 2, `${clip.id} peaks at ${rules.peakTargetDbfs} dBFS`);
       assert.ok(clip.durationMs <= cue.durationTargetMs[1], `${clip.id} fits its cue maximum`);
-      let onset = 0;
-      while (Math.abs(audio.samples[onset]!) < rules.peakTarget / rules.onsetDivisor) onset += 1;
-      assert.ok(onset < frames(5), `${clip.id} starts within 5 ms of its transient`);
+      if (cue.loop) {
+        assert.deepEqual(clip.loop, { startFrame: 0, endFrame: clip.frameCount });
+        assertSeamless(audio.samples, clip.id);
+      } else {
+        let onset = 0;
+        while (Math.abs(audio.samples[onset]!) < rules.peakTarget / rules.onsetDivisor) onset += 1;
+        assert.ok(onset < frames(5), `${clip.id} starts within 5 ms of its transient`);
+      }
       assert.equal(clip.path, manifest.assets.find((entry) => entry.key === clip.key)!.path);
     }
 
@@ -121,7 +136,8 @@ export async function assertBundleBuild(recipe: SoundBundleRecipe) {
     const files = new Set(manifest.assets.map((entry) => entry.path));
     for (const clip of soundManifest.clips) assert.ok(files.has(clip.source.url), `${clip.id} URL is a bundle file`);
     assert.deepEqual(soundManifest.cues.map((cue: any) => cue.variants), recipe.cues.map((cue) => cue.variants));
-    for (const { variants: _variants, ...cue } of soundManifest.cues) {
+    assert.deepEqual(soundManifest.cues.map((cue: any) => [cue.loop, cue.fade_ms]), recipe.cues.map((cue) => cue.loop ? [true, cue.loop.fadeMs] : [undefined, undefined]));
+    for (const { variants: _variants, loop: _loop, fade_ms: _fadeMs, ...cue } of soundManifest.cues) {
       assert.deepEqual(Object.keys(cue).sort(), ["bus", "clips", "cooldown_ms", "gain_db", "kind", "max_voices", "pitch_jitter", "priority", "spatial"]);
       assert.ok(cue.clips.length > 0 && cue.clips.every((id: string) => clipIds.has(id)));
     }

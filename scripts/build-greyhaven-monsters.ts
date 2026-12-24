@@ -1,5 +1,6 @@
 // Greyhaven's monsters (#971, docs/greyhaven-monsters.md): the Mirefin Lurker, the Hill Ogre and the summoned skeleton
-// that mmorpg drew as procedural stand-ins, each sculpted, painted, baked, rigged and animated by adapters/blender/monsters.py:
+// that mmorpg drew as procedural stand-ins, each sculpted, painted, baked, rigged and animated by adapters/blender/monsters.py
+// with the shared skinned bake (adapters/blender/skinned_bake.py, #1324) as its declared Python input `bake`:
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-monsters.ts [--textures full|half] --out <directory>
 // Each monster is one external.blender.script@1 run, checked through scene.import.gltf@2. Its levels of detail follow the
 // kit LOD policy (#960, kit-lod-chain-v1): lod1-lod3 are index-only levels over LOD0's own vertices, simplified by
@@ -136,16 +137,18 @@ export async function buildGreyhavenMonsters({ outDir, log = () => {} }: { outDi
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   await simplifierReady();
-  const recipe = await readBlenderRecipeSource("monsters.py");
+  const [recipe, bake] = await Promise.all([readBlenderRecipeSource("monsters.py"), readBlenderRecipeSource("skinned_bake.py")]);
   const io = new NodeIO();
-  const recipeRef = { script: "adapters/blender/monsters.py", sha256: recipe.sha256, blenderVersion: recipe.blenderVersion };
+  const recipeRef = { script: "adapters/blender/monsters.py", sha256: recipe.sha256, bake: { script: "adapters/blender/skinned_bake.py", sha256: bake.sha256 },
+    blenderVersion: recipe.blenderVersion };
   const built = [];
   for (const entry of MONSTERS) {
     const key = monsterKey(entry.monster);
     log(`${key}: external.blender.script@1 monsters.py (sculpt, paint, bake, rig and clips)`);
     const { glb, observations } = await runBlenderRecipe(root, {
-      workspace: path.join(root, "monsters", entry.monster), files: { "monsters.py": recipe.bytes },
-      spec: blenderScriptSpec({ assetId: key, inputs: { script: { path: "monsters.py", sha256: recipe.sha256 } }, blenderVersion: recipe.blenderVersion,
+      workspace: path.join(root, "monsters", entry.monster), files: { "monsters.py": recipe.bytes, "skinned_bake.py": bake.bytes },
+      spec: blenderScriptSpec({ assetId: key, inputs: { script: { path: "monsters.py", sha256: recipe.sha256 }, bake: { path: "skinned_bake.py", sha256: bake.sha256 } },
+        blenderVersion: recipe.blenderVersion,
         // approximate: geometry, rig, clips and atlas layout rebuild byte-identically, but Cycles resolves a few rays that
         // graze an edge differently between runs, leaving a handful of baked texels one level apart (docs/greyhaven-monsters.md#build)
         arguments: monsterArguments(entry), output: `${entry.monster}.glb`, reproducibility: "approximate" }),

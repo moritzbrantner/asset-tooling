@@ -1,6 +1,7 @@
 {
   "script": "scripts/build-settlement-props.ts",
   "blender": true,
+  "lfs": true,
   "ktx": true,
   "budget": {
     "materials": 20,

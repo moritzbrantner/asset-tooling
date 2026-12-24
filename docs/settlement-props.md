@@ -3,7 +3,7 @@
 This is the build recipe for the reusable settlement props of one Greyhaven Outpost public space ([#369](https://github.com/moritzbrantner/asset-tooling/issues/369), consumer [mmorpg#421](https://github.com/moritzbrantner/mmorpg/issues/421)). mmorpg#421 asks for at least one prop from each of three families: work and market props, street furniture and architectural dressing. The footbridge ([#651](https://github.com/moritzbrantner/asset-tooling/issues/651)) joins the street family for the region's stream crossings.
 The cottage furniture (bed, table, chair, chest and hearth) joins the dressing family to furnish the cottage interiors of [mmorpg#843](https://github.com/moenarch-games/mmorpg/issues/843). Its `sleep`, `top` and `fire` observations stay in the recipe result. The hearth GLB also has two empty children under `settlement.hearth`. `fire` sits above the embers at `[0, 0.4, −0.3]` and `flue` sits over the rear throat at `[0, 2.6, −0.425]`, in local glTF metres.
 
-- **Approach:** an original scripted Blender recipe, [`adapters/blender/settlement_props.py`](../adapters/blender/settlement_props.py), as Atlas Decisions 1.1.7 and 3.1.2 direct for mmorpg's humanlike-world environments. Quaternius props were the inspiration only. The set uses no imported meshes and no third-party assets.
+- **Approach:** an original scripted Blender recipe, [`adapters/blender/settlement_props.py`](../adapters/blender/settlement_props.py), as Atlas Decisions 1.1.7 and 3.1.2 direct for mmorpg's humanlike-world environments. Quaternius props were the inspiration only. The set uses no imported meshes. Its one third-party source is the CC0 photograph [the fence](#the-fence)'s oak is cut from.
 - **Style:** it matches the [Outpost building kit](outpost-kit.md) and the [Greyhaven inn](greyhaven-inn.md): dark braced timber, plain plank wood, iron straps and hoops, coursed stone footings and shingle. The recipe builds its props with the kit's own `Builder`, materials and numpy textures, so the textures are byte-identical to the kit's.
 - **Release:** one rolling release, `settlement-props` (Atlas Decision 7.1.5), never a numbered one.
 - **Procedural wood pilot:** an opt-in, local `procedural-wood` variant of `crate`, `crate-stack` and `apple-crate` with generated wood instead of the kit's, plus its costs and review images: [procedural materials](procedural-materials.md#pilot-settlement-crates) ([#868](https://github.com/moritzbrantner/asset-tooling/issues/868)). The release does not ship it.
@@ -11,6 +11,7 @@ The cottage furniture (bed, table, chair, chest and hearth) joins the dressing f
 ## Build
 
 ```sh
+git lfs pull --include="assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/**"   # the fence's oak
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-settlement-props.ts --out <directory>
 ```
 
@@ -21,9 +22,9 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-settlement-props.ts --out <dir
 3. The descriptor is written from the recipe's observations and the measured bounds.
 4. The result is exported as a `gltf-resources-v1` bundle (`asset.bundle@4`) and packed to `<directory>/settlement.props.tar`. The script also writes `lineage.json`, `descriptor.json` and `export.ref.json`.
 
-The build takes about a minute. It needs no network, no LFS payloads and no GPU. Snap Blender can only read and write under `$HOME`, so set `TMPDIR` to a directory there.
+The build takes about a minute. It needs no network and no GPU. Only the fence needs an LFS payload, its planks photograph. Snap Blender can only read and write under `$HOME`, so set `TMPDIR` to a directory there.
 
-In a live Blender session, run `outpost.py` and `settlement_props.py` into two namespaces, bind the shared helpers with `outpost_namespace["use_common"](runpy.run_path("adapters/blender/kit_common.py"))`, then call `use_kit(outpost_namespace)`. After that, `build(prop, collection, location, yaw)` and `build_composition("square", collection, location)` work, for example through the Blender MCP.
+In a live Blender session, run `outpost.py` and `settlement_props.py` into two namespaces, bind the shared helpers with `outpost_namespace["use_common"](runpy.run_path("adapters/blender/kit_common.py"))`, then call `use_kit(outpost_namespace)`. After that, `build(prop, collection, location, yaw)` and `build_composition("square", collection, location)` work, for example through the Blender MCP. The fence, and so the square, first needs `use_fence(fence, garden, common, wood)`: the namespaces of `settlement_fence.py` and `village_garden.py`, the shared helpers and the photograph's path. It stands unbaked there, on the garden's atlas.
 
 ### Regenerate one farm asset
 
@@ -52,7 +53,7 @@ The crop seed changes individual plants in the 1.8 × 1 m timber frame. The defa
 | `settlement.props.signpost` | street | 304 | 1.37 × 0.44 × 2.96 | `post` | A post on a stone footing with a braced arm towards +X and a hanging painted board facing ±Z. Its empty node `sign` is at the board's centre. |
 | `settlement.props.lantern-post` | street | 262 | 0.40 × 0.87 × 3.06 | `post` | A 3 m post on a stone footing with an iron bracket towards +Z and a horn-paned lantern. Its empty node `light` is at the flame, about 2.5 m up. |
 | `settlement.props.bench` | street | 260 | 1.60 × 0.42 × 0.46 | `bench` | A two-plank bench on trestle legs with a wedged stretcher. The seat is at 0.46 m. |
-| `settlement.props.fence` | dressing | 172 | 2.00 × 0.16 × 1.14 | `fence` | A 2 m post-and-rail segment along X. Like the kit's walls, it has half a post at each end, so neighbouring segments share one post. |
+| `settlement.props.fence` | dressing | 236 | 2.00 × 0.15 × 1.44 | `fence` | A 2 m bay of cleft oak post-and-rail along X, standing 1.14 m above the ground and 0.3 m in it ([the fence](#the-fence)). Like the kit's walls, it has half a post at each end, so neighbouring segments share one post. |
 | `settlement.props.planter` | dressing | 420 | 1.20 × 0.50 × 0.83 | `planter` | A timber planter box with soil and three leafy shrubs. |
 | `settlement.props.firewood` | dressing | 968 | 1.90 × 0.82 × 1.20 | `woodpile` | Five rows of split billets on sleepers between end stakes, end grain to the front, under a short shingle cover. |
 | `settlement.props.footbridge` | street | 2,136 | 2.30 × 9.07 × 3.17 | `deck`, `ramp-back`, `ramp-front`, `rail-left`, `rail-right` | A 9 m plank footbridge along Z (#651): a level 6.6 m deck 0.55 m up on two stringers and two braced trestles, 1.2 m sloped ends down to the ground and post-and-rail sides. Its ends rest on the ground; the trestle posts reach 1.6 m below it, into a stream bed. |
@@ -155,6 +156,20 @@ The numbers are from the build of 2026-10-24, the farmstead dressing, the villag
 
 The plank faces of the crates are laid to whole boards ([#868](https://github.com/moritzbrantner/asset-tooling/issues/868)). These are the body of `build_crate`, used by `crate`, `crate-stack`, `stall`, `cart` and `stall-awning`, and the floor and side slats of `apple-crate`. `board_faces` starts each face's V (across the grain) at the face's own edge and stretches it to the nearest whole number of 12.5 cm boards (`BOARD`), so a board texture's boards start and end on the crate's edges. U keeps the Builder's grain direction, metres-per-tile scale and per-part offset. Frame, posts, rims and braces keep the Builder's UVs. The change alters only those six props' UVs: their triangles, bounds and descriptor stay the same, and every other prop's bytes are unchanged.
 
+## The fence
+
+mmorpg stands about a thousand of these bays, more than any other modelled piece, so the box-built one was replaced first ([#970](https://github.com/moritzbrantner/asset-tooling/issues/970)). It is the one prop built [high to low](kit-standard.md#high-to-low).
+
+![The box-built fence and the cleft oak one at the Greyhaven game camera](../review/settlement-props/fence-game-camera.jpg)
+
+- **Construction:** three split oak rails mortised into riven posts, with a driven prick post nailed behind their middle. The posts' tops are cut both ways to shed rain.
+- **Source:** [`adapters/blender/settlement_fence.py`](../adapters/blender/settlement_fence.py) adapts the [village garden](village-garden.md)'s post-and-rail fence: its swept timber members, damp and drying tints and oak atlas, cut from Poly Haven's CC0 `old_planks_02` photograph (`poly-haven.old-planks-02-diff-2k-jpg`). A darker, browner tone (`TONE`) sets it beside the Outpost's timber.
+- **Module:** x −1..1 with half a post at each end, as before. The two halves are one post cut in two, and that post is the same turned half a turn, so bays join whether a neighbour is turned by 180° or not. The module, the `fence` collision box and the footprint are those of the box-built fence. Only the feet are new: they run 0.3 m into the ground, which keeps a bay rooted where a run steps down a slope.
+- **Maps:** one material, `settlement-fence`, with a base colour, an ORM (occlusion in R) and an object-space normal map (`extras.normalMapSpace: "object"`). Colour and ORM are 256 px, about 8 mm a texel, a pixel of the game camera; the normal map is halved to 128 px, which keeps the release inside its download budget. All three are baked in the prop's own Blender run onto unique UVs in `TEXCOORD_0`, because mmorpg's native client reads no second UV set. The mesh carries no tangents and no `COLOR_0`.
+- **Levels:** `default` (236 triangles) and `lod1` (63), collapsed from the baked mesh, so both read the one bake. The descriptor's `lods` switches at 120 m at 60°, where the bay is under 20 px tall at 1080p. No third level: `lod1` is already below the policy's 64-triangle floor, and a chain through 50 % and 25 % missed the silhouette floor (0.85, needs 0.9). A consumer that reads only `default` draws full detail everywhere, as it did before.
+
+To edit it, change the tables at the top of the recipe, or load it in a live Blender ([Build](#build)).
+
 ## Frame
 
 - **Units and axes:** metres, +Y up, right-handed.
@@ -215,22 +230,24 @@ A clip's last key equals its first, so a consumer plays it on repeat (three.js: 
 
 Every texture ships as KTX2 (Basis Universal, `KHR_texture_basisu`, required, no PNG or JPEG fallback), with a full mip chain and encoded once per image by the shared kit pass (`ktx2Asset`, [`src/kit-bundle.ts`](../src/kit-bundle.ts), with KTX-Software's `ktx` CLI): base colour ETC1S sRGB, ORM and other data ETC1S linear, normals UASTC. A GPU transcodes Basis to a block format of at most 1 byte per texel, a quarter of RGBA8. Consumers need a Basis transcoder (in three.js, `KTX2Loader` registered with the `GLTFLoader`); a client without one cannot read the bundle. The 9 textures are about 0.8 MB; the tar went from 2.1 MB (9 PNGs) to 1.4 MB.
 
-## Descriptor `settlement-props-descriptor-v1`
+## Descriptor `settlement-props-descriptor-v3`
 
-The descriptor is canonical JSON and the `settlement-descriptor` attachment of `settlement.props.stall`. Its schema is [`schemas/settlement-props-descriptor-v1.schema.json`](../schemas/settlement-props-descriptor-v1.schema.json).
+The descriptor is canonical JSON and the `settlement-descriptor` attachment of `settlement.props.stall`. Its schema is [`schemas/settlement-props-descriptor-v3.schema.json`](../schemas/settlement-props-descriptor-v3.schema.json).
 
 | Field | Meaning |
 | --- | --- |
-| `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"settlement-props-descriptor-v1"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"footprint-base-center"` |
+| `schema`, `units`, `up`, `facing`, `handedness`, `origin` | `"settlement-props-descriptor-v3"`, `"metre"`, `"+Y"`, `"+Z"`, `"right"`, `"footprint-base-center"` |
 | `assets[]` | Sorted by `key`. Each has `key`, `role`, `family` (`market`, `street` or `dressing`), `parentName`, `triangles`, `footprint`, measured `bounds` and `collisionProxies`. |
 | `assets[].stackTop` | `crate`, `barrel`: the height another one stacks on. |
 | `assets[].seat` | `bench`: `{ height, length, depth }`. |
 | `assets[].module` | `fence`: `{ width: 2, height }`. |
+| `assets[].lods` | `fence`: `{ boundingSphere, levels[] }`, each level a `variant` of the key with its `triangles`, `minScreenSize`, `referenceMaxDistance` and measured `silhouette`. An asset without `lods` is its `default` entry at every distance. |
+| `lodSelection` | The metric and rule that read `lods`, as in the [nature and crag kits](levels-of-detail.md). |
 | `assets[].light` | `lantern-post`: `{ node: "light", position }`. |
 | `assets[].sign` | `signpost`: `{ node: "sign", board: { min, max } }`. |
 | `compositions.square` | `{ footprint, walkway, items[] }`, where an item is `{ key, variant, translation, yawDegrees }` and the yaw is about +Y. |
 
-v1 is published and immutable. [`schemas/settlement-props-descriptor-v2.schema.json`](../schemas/settlement-props-descriptor-v2.schema.json) adds one optional asset field, `top`: `{ height, width, depth }`, the wooden tabletop of a table built with furniture settings. The rolling release emits no `top`, so its descriptor stays `settlement-props-descriptor-v1`. A selected-prop build's `descriptor.json` is one v2 `$defs/asset` entry. The command reports it as `descriptorSchema: "settlement-props-descriptor-v2"`. A selected build without furniture settings carries no `top`, so it also conforms to the v1 entry.
+v1 is published and immutable. [`schemas/settlement-props-descriptor-v2.schema.json`](../schemas/settlement-props-descriptor-v2.schema.json) adds one optional asset field, `top`: `{ height, width, depth }`, the wooden tabletop of a table built with furniture settings. v3 adds the optional `lods` and `lodSelection` ([#970](https://github.com/moritzbrantner/asset-tooling/issues/970)), and the rolling release emits it. A selected-prop build's `descriptor.json` is one v2 `$defs/asset` entry. The command reports it as `descriptorSchema: "settlement-props-descriptor-v2"`. A selected build without furniture settings carries no `top`, so it also conforms to the v1 entry.
 
 `collisionProxies` are axis-aligned `solid` boxes `{ name, tag, center, size }` in the prop's frame. They are presentation metadata. The props carry no gameplay: a consumer keeps its own colliders and interactions, and it may use, replace or ignore these proxies (mmorpg#421).
 
@@ -281,13 +298,14 @@ The focused Blender test reopens the `.blend`, edits the modifier and measures t
 
 `test/blender/kits/settlement-props.test.ts` runs in the hosted `blender-script` job. It checks:
 
-- the tar and the bundle verify, with one `default` entry per prop;
+- the tar and the bundle verify, with one `default` entry per prop and the fence's `lod1`;
 - the descriptor conforms to the schema;
-- there are exactly 9 resources, all KTX2: the kit's wood, stone and shingle;
+- every texture is KTX2, and every prop but the fence, the vegetable bed and the haystack shares the kit's nine (wood, stone and shingle);
+- the fence's levels share its three baked maps on one object-space material;
 - every prop stays within its triangle budget (`SETTLEMENT_TRIANGLE_BUDGET`), has its family and stands on the ground;
 - the scarecrow, the weather vane, the village machinery, the spit roast, the potter's wheel and the shop signs carry exactly their named clips at their lengths, in the GLB and the bundle manifest, with no skin, and no other prop animates;
 - the forge's and the spit roast's `ember` material is emissive;
-- the fence fills its 2 m module, the crate's `stackTop` is its top, and the lantern and the sign hang above head height;
+- the fence fills its 2 m module and stays inside its unchanged collision box, the crate's `stackTop` is its top, and the lantern and the sign hang above head height;
 - in the square, every item is a bundle entry, all three families are placed, and every proxy stays inside the footprint and out of the walkway.
 
 Without `ASSET_TOOLING_BLENDER` it skips.
