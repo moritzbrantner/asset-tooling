@@ -125,16 +125,18 @@ function single(result: AssetOperationResult): AssetRef {
   return output;
 }
 
-export function createWildAnimalAssetSpec({ animal, file, sourceSha256, scriptSha256, farmSha256, sculptsSha256, monstersSha256, bakeSha256, blenderVersion }: {
-  animal: WildAnimal; file: string | null; sourceSha256: string | null; scriptSha256: string; farmSha256: string; sculptsSha256: string; monstersSha256: string; bakeSha256: string;
+export function createWildAnimalAssetSpec({ animal, file, sourceSha256, scriptSha256, farmSha256, baking, blenderVersion }: {
+  animal: WildAnimal; file: string | null; sourceSha256: string | null; scriptSha256: string; farmSha256: string;
+  /** The hashes of the BAKED animals' extra recipes. The doe also runs without them, in her source's flat colours (scripts/build-wildlife-coat.ts). */
+  baking?: Record<"sculpts" | "monsters" | "bake", string>;
   blenderVersion: string;
 }) {
-  const baked = animal in BAKED;
+  const baked = baking && animal in BAKED;
   return parseAssetSpec({
     schemaVersion: 1, assetId: wildKey(animal), generator: { id: "external.blender.script", version: "1" }, randomness: { mode: "none" },
     inputs: {
       script: { path: "wildlife.py", sha256: scriptSha256 }, farm: { path: "farm_animals.py", sha256: farmSha256 },
-      ...(baked ? { sculpts: { path: "wildlife_sculpts.py", sha256: sculptsSha256 }, monsters: { path: "monsters.py", sha256: monstersSha256 }, bake: { path: "skinned_bake.py", sha256: bakeSha256 } } : {}),
+      ...(baked ? { sculpts: { path: "wildlife_sculpts.py", sha256: baking.sculpts }, monsters: { path: "monsters.py", sha256: baking.monsters }, bake: { path: "skinned_bake.py", sha256: baking.bake } } : {}),
       ...(file && sourceSha256 ? { source: { path: file, sha256: sourceSha256 } } : {}),
     }, models: {},
     // Cycles resolves a few rays that graze an edge differently between runs, so a baked texel may come out one level apart
@@ -175,7 +177,7 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
     }
     const specPath = path.join(workspace, "asset.json");
     const spec = createWildAnimalAssetSpec({ animal: entry.animal, file: entry.file, sourceSha256: source?.sha256 ?? null, scriptSha256: recipe.sha256, farmSha256: farm.sha256,
-      sculptsSha256: sculpts.sha256, monstersSha256: monsters.sha256, bakeSha256: bake.sha256, blenderVersion: recipe.blenderVersion });
+      baking: { sculpts: sculpts.sha256, monsters: monsters.sha256, bake: bake.sha256 }, blenderVersion: recipe.blenderVersion });
     await writeFile(specPath, `${canonicalJson(spec)}\n`);
     const generated = await generateAsset(specPath);
     const observations = (generated.receipt.observations as Json).script as Json;

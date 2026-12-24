@@ -126,6 +126,9 @@ def use_farm(farm):
     globals().update({name: farm[name] for name in SHARED})
 
 
+paint_doe = None  # until ``use_sculpts``
+
+
 def use_sculpts(sculpts, monsters, bake):
     """Bind the baked bodies (wildlife_sculpts.py's module dict) and hand them the shared skinned bake and the monsters
     recipe's sculpting tools."""
@@ -138,8 +141,10 @@ def validate(p, inputs):
     if type(p) is not dict or set(p) != {"schemaVersion", "animal"} or p["schemaVersion"] != 1 or p["animal"] not in ANIMALS:
         raise ValueError(f"wildlife takes schemaVersion 1 and an animal of {sorted(ANIMALS)}")
     animal = p["animal"]
-    expected = {"farm"} | ({"source"} if animal in SOURCED else set()) | ({"sculpts", "monsters", "bake"} if animal in BAKED else set())
-    if set(inputs) != expected:
+    baking = {"sculpts", "monsters", "bake"}
+    expected = {"farm"} | ({"source"} if animal in SOURCED else set()) | (baking if animal in BAKED else set())
+    # the doe also runs without her coat, in her source's flat colours, for scripts/build-wildlife-coat.ts
+    if set(inputs) != expected and not (animal == "doe" and set(inputs) == expected - baking):
         raise ValueError(f"wildlife animal {p['animal']} takes exactly the inputs {sorted(expected)}")
 
 
@@ -3651,7 +3656,7 @@ def prepare(animal, source_path):
         armature, meshes, actions = load_source(animal, source_path)
     if animal in ORGANIC:
         organic_surface(animal, meshes)
-    if animal == "doe":
+    if animal == "doe" and paint_doe:
         paint_doe(*meshes, shipped_metre(animal, meshes))
     for name, action in actions.items():
         action.name = name
@@ -3718,7 +3723,7 @@ def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
     use_farm(inputs.load_source("farm"))
     animal = arguments["animal"]
-    if animal in BAKED:
+    if "sculpts" in inputs:
         use_sculpts(inputs.load_source("sculpts"), inputs.load_source("monsters"), inputs.load_source("bake"))
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)

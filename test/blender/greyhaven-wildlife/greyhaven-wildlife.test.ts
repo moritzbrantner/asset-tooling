@@ -35,7 +35,7 @@ const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to 
 const HEIGHTS: Partial<Record<string, number>> = { stag: 2.0, doe: 1.45, fox: 0.5, rabbit: 0.3, boar: 0.95, crow: 0.3, duck: 0.36, heron: 0.95, songbird: 0.17, wolf: 0.9, rat: 0.3, bear: 1.3, spider: 0.45, "marsh-lurker": 0.3, lynx: 0.8, "highland-ram": 1.0, badger: 0.35, "river-crayfish": 0.32, "bog-toad": 0.35 };
 
 test("each wildlife spec runs the packaged recipe with the farm recipe, over its pinned source or none when authored", () => {
-  const base = { scriptSha256: "a".repeat(64), farmSha256: "c".repeat(64), sculptsSha256: "d".repeat(64), monstersSha256: "e".repeat(64), bakeSha256: "f".repeat(64), blenderVersion: "5.2.2" };
+  const base = { scriptSha256: "a".repeat(64), farmSha256: "c".repeat(64), baking: { sculpts: "d".repeat(64), monsters: "e".repeat(64), bake: "f".repeat(64) }, blenderVersion: "5.2.2" };
   const sourced = createWildAnimalAssetSpec({ animal: "stag", file: "source.glb", sourceSha256: "b".repeat(64), ...base });
   assert.deepEqual(sourced.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, animal: "stag" } });
   assert.deepEqual(Object.keys(sourced.inputs).sort(), ["farm", "script", "source"]);

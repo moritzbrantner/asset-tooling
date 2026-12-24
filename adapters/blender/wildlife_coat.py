@@ -1,12 +1,12 @@
 """A painted coat for a Greyhaven animal that keeps its mesh, rig and clips (#1324, docs/kit-standard.md#creatures-and-characters).
 
-The declared input ``source`` is the animal as ``wildlife.py`` ships it: flat materials and a tiled detail texture. This
+The declared input ``source`` is the animal as ``wildlife.py`` builds it uncoated: flat materials and a tiled detail texture. This
 recipe welds its split vertices, paints a dense copy (``COATS``: the coat, the baked light, the markings by mask) and bakes
 that onto the same triangles with the shared skinned bake (``skinned_bake.py``, the declared Python input ``bake``): one
 material, one unique atlas, a base-colour map, a tangent-space normal map and a packed occlusion, roughness and metallic
 map, with MikkTSpace tangents in the file. Another animal is another entry in ``COATS``.
 
-The proof on the doe is a review build only (scripts/build-wildlife-coat.ts): the greyhaven-wildlife release does not use it.
+The proof on the doe is a review build only (scripts/build-wildlife-coat.ts): the release has the coat of ``wildlife_sculpts.py``.
 """
 import bmesh
 import bpy

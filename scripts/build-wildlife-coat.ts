@@ -31,7 +31,7 @@ export async function buildWildlifeCoat({ outDir, log = () => {} }: { outDir: st
   for (const { animal, textureSize } of COATED) {
     const entry = WILD_ANIMALS.find((item) => item.animal === animal)!;
     const { asset: source } = await importAssetCatalogStorageSource({ catalog, storage, sourceId: entry.sourceId!, storageRoot: ROOT, objectStoreRoot: root });
-    log(`${wildKey(animal)}: wildlife.py (as released)`);
+    log(`${wildKey(animal)}: wildlife.py (uncoated)`);
     const before = await runBlenderRecipe(root, {
       workspace: path.join(root, animal, "before"),
       files: { "wildlife.py": wildlife.bytes, "farm_animals.py": farm.bytes, [entry.file!]: await resolveAssetObject(root, source) },
