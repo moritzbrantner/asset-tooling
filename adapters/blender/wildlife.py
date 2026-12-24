@@ -20,10 +20,11 @@ The brown bear, giant cave spider and marsh lurker (#722) are hostile only, with
 rigs; the bear is original and built like the boar. The spider's eight legs and the lurker's four are placed each frame
 by a two-bone solve (``spider_feet``, ``lurker_feet``) so their feet stay planted while the body rears, lunges or leaps.
 
-The spider, marsh lurker and river crayfish wear sculpted bodies and the doe a painted coat (#968), made by the declared
-Python input ``sculpts`` (``wildlife_sculpts.py``) with the monsters recipe's tools (``monsters``): one baked material
-each. The spider's starts from its ``source``, the CC0 Quaternius *Easy Enemy* spider's mesh. Where they are thrown over
-or die (``FALLS``) each frame is measured and the body lifted out of the ground or let down onto it.
+The spider, marsh lurker and river crayfish wear simple meshes with their detail in baked maps and the doe a painted coat
+(#968, docs/kit-standard.md#creatures-and-characters), made by the declared Python input ``sculpts``
+(``wildlife_sculpts.py``) with the shared skinned bake (``bake``) and the monsters recipe's sculpting tools
+(``monsters``): one material each. The spider's shape is its ``source``'s, the CC0 Quaternius *Easy Enemy* spider. Where
+they are thrown over or die (``FALLS``) each frame is measured and the body lifted out of the ground or let down onto it.
 
 The forest lynx and marsh adder (#778) are hostile and original too (the only catalogued CC0 cat is a house cat with
 an idle and a walk, and there is no snake). Each has its own clip set: the lynx stalks and pounces in three chained clips
@@ -50,8 +51,8 @@ its head to glTF +Z and puts the centre of its footprint on the ground at the or
 no randomness.
 
 ``prepare(animal, source_path)`` also runs in a live Blender session after ``use_farm(module dict of farm_animals.py)``
-and, for the ``BAKED`` animals, ``use_sculpts(module dicts of wildlife_sculpts.py and monsters.py)`` (``source_path`` is
-``None`` for the authored animals but the spider).
+and, for the ``BAKED`` animals, ``use_sculpts(module dicts of wildlife_sculpts.py, monsters.py and skinned_bake.py)``
+(``source_path`` is ``None`` for the authored animals but the spider).
 """
 import bisect
 import math
@@ -125,9 +126,11 @@ def use_farm(farm):
     globals().update({name: farm[name] for name in SHARED})
 
 
-def use_sculpts(sculpts, monsters):
-    """Bind the sculpted bodies (wildlife_sculpts.py's module dict) and hand them the monsters recipe's tools."""
-    sculpts["use_tools"](monsters)
+def use_sculpts(sculpts, monsters, bake):
+    """Bind the baked bodies (wildlife_sculpts.py's module dict) and hand them the shared skinned bake and the monsters
+    recipe's sculpting tools."""
+    monsters["use_tools"](bake)
+    sculpts["use_tools"]({**monsters, **bake})
     globals().update({name: sculpts[name] for name in ("sculpt", "paint_doe")})
 
 
@@ -135,7 +138,7 @@ def validate(p, inputs):
     if type(p) is not dict or set(p) != {"schemaVersion", "animal"} or p["schemaVersion"] != 1 or p["animal"] not in ANIMALS:
         raise ValueError(f"wildlife takes schemaVersion 1 and an animal of {sorted(ANIMALS)}")
     animal = p["animal"]
-    expected = {"farm"} | ({"source"} if animal in SOURCED else set()) | ({"sculpts", "monsters"} if animal in BAKED else set())
+    expected = {"farm"} | ({"source"} if animal in SOURCED else set()) | ({"sculpts", "monsters", "bake"} if animal in BAKED else set())
     if set(inputs) != expected:
         raise ValueError(f"wildlife animal {p['animal']} takes exactly the inputs {sorted(expected)}")
 
@@ -3716,7 +3719,7 @@ def generate(output_path, arguments, inputs):
     use_farm(inputs.load_source("farm"))
     animal = arguments["animal"]
     if animal in BAKED:
-        use_sculpts(inputs.load_source("sculpts"), inputs.load_source("monsters"))
+        use_sculpts(inputs.load_source("sculpts"), inputs.load_source("monsters"), inputs.load_source("bake"))
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for action in list(bpy.data.actions):

@@ -1,11 +1,10 @@
-"""Review renders of the marsh lurker, spider, river crayfish and doe (#968) in EEVEE, under the lights and camera angle of
-review/provisional-models-966/render.py (mmorpg's game camera: 12 m away, 0.42 rad down, 50 degrees):
+"""The levels of detail and every clip of the marsh lurker, spider, river crayfish and doe (#968), in EEVEE at the angle of
+mmorpg's game camera (0.42 rad down, 50 degrees):
 
-blender -b --factory-startup -P render.py -- <old bundle dir> <build dir> <out dir>
+blender -b --factory-startup -P render.py -- <build dir> <out dir>
 
-<old bundle dir> is the shipped greyhaven.wildlife.tar unpacked, <build dir> the --out of build-greyhaven-wildlife.ts.
-Writes game-camera.png (each animal before and after: the camera's own 1080p pixels, then zoomed in), close.png (after, from
-the front and behind), levels.png (LOD0 to lod3) and one strip per animal and clip group."""
+<build dir> is the --out of build-greyhaven-wildlife.ts. Writes levels.png (LOD0 to lod3, shaded and as wireframes with their
+triangle counts) and one strip per animal (clips-<animal>.png). The before and after sheets are scripts/review-creature.py's."""
 import math
 import os
 import sys
@@ -14,7 +13,10 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-old, new, out = sys.argv[sys.argv.index("--") + 1:][:3]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+from review_wireframe import wireframe_tile  # noqa: E402
+
+build, out = sys.argv[sys.argv.index("--") + 1:][:2]
 os.makedirs(out, exist_ok=True)
 ANIMALS = ("marsh-lurker", "spider", "river-crayfish", "doe")
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -41,40 +43,31 @@ camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
 scene.collection.objects.link(camera)
 scene.camera = camera
 camera.data.sensor_fit = "VERTICAL"
+TILE = os.path.join(out, "tile.png")
 
 
 class Model:
-    """One imported GLB or glTF: hidden until ``pose`` puts it in a clip's frame."""
+    """One imported GLB: hidden until ``pose`` puts it in a clip's frame."""
 
     def __init__(self, path):
-        before, actions = set(bpy.data.objects), set(bpy.data.actions)
+        before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=path)
-        self.objects = [o for o in bpy.data.objects if o not in before]
-        self.rig = next(o for o in self.objects if o.type == "ARMATURE")
-        self.meshes = [o for o in self.objects if o.type == "MESH" and o.find_armature() == self.rig]
-        for o in self.objects:  # the importer's bone shape is a mesh too
-            if o.type == "MESH" and o not in self.meshes:
-                o.hide_render = True
+        objects = [o for o in bpy.data.objects if o not in before]
+        self.rig = next(o for o in objects if o.type == "ARMATURE")
+        self.meshes = [o for o in objects if o.type == "MESH" and o.find_armature() == self.rig]
+        for o in objects:  # the importer's bone shape is a mesh too
+            o.hide_render = True
         self.clips = {}
         for track in self.rig.animation_data.nla_tracks:
             track.mute = True
             self.clips[track.name.split(".")[0]] = track.strips[0].action
-        self.show(False)
-
-    def show(self, on):
-        for o in self.meshes:
-            o.hide_render = not on
 
     def pose(self, clip, frame):
         self.rig.animation_data.action = self.clips[clip]
-        if self.rig.animation_data.action_suitable_slots:
-            self.rig.animation_data.action_slot = self.rig.animation_data.action_suitable_slots[0]
+        self.rig.animation_data.action_slot = self.rig.animation_data.action_suitable_slots[0]
         scene.frame_set(frame)
 
-    def triangles(self):
-        return sum(len(p.vertices) - 2 for o in self.meshes for p in o.data.polygons)
-
-    def shot(self, size, span, yaw=60, pitch=0.42, target=(0, 0, 0.2), distance=12):
+    def shot(self, size, span, target, wire=False, yaw=60, pitch=0.42, distance=12):
         """The view ``span`` metres high; ``yaw`` 0 looks at its side, 90 at its face."""
         a = math.radians(yaw)
         d = Vector((math.cos(a) * math.cos(pitch), -math.sin(a) * math.cos(pitch), math.sin(pitch)))
@@ -82,11 +75,16 @@ class Model:
         camera.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
         camera.data.angle_y = 2 * math.atan(span / 2 / distance)
         scene.render.resolution_x, scene.render.resolution_y = size
-        self.show(True)
-        scene.render.filepath = os.path.join(out, "tile.png")
-        bpy.ops.render.render(write_still=True)
-        self.show(False)
-        image = bpy.data.images.load(scene.render.filepath, check_existing=False)
+        for o in self.meshes:
+            o.hide_render = False
+        if wire:
+            wireframe_tile(self.meshes, TILE)
+        else:
+            scene.render.filepath = TILE
+            bpy.ops.render.render(write_still=True)
+        for o in self.meshes:
+            o.hide_render = True
+        image = bpy.data.images.load(TILE, check_existing=False)
         pixels = np.empty(size[0] * size[1] * 4, dtype=np.float32)
         image.pixels.foreach_get(pixels)
         bpy.data.images.remove(image)
@@ -102,48 +100,29 @@ def sheet(name, rows):
     image.save()
 
 
-before = {a: Model(os.path.join(old, f"scenes/greyhaven.wild.{a}/default.gltf")) for a in ANIMALS}
-after = {a: Model(os.path.join(new, f"animals/{a}/{a}.glb")) for a in ANIMALS}
-SPAN = {"marsh-lurker": 1.0, "spider": 1.0, "river-crayfish": 1.0, "doe": 2.1}
-AIM = {"doe": (0, 0, 0.75)}
-aim = lambda a: AIM.get(a, (0, 0, 0.15))
-SCREEN = 2 * 12 * math.tan(math.radians(25))  # metres the game camera shows top to bottom at 12 m
-rows = []
-for a in ANIMALS:
-    row = []
-    for model in (before[a], after[a]):
-        model.pose("Idle", 0)
-        row += [model.shot((300, 300), SCREEN * 300 / 1080, target=aim(a)), model.shot((420, 300), SPAN[a], target=aim(a))]
-    rows.append(row)
-sheet("game-camera", rows)
+VIEW = {"doe": (2.1, (0, 0, 0.75))}
+view = lambda animal: VIEW.get(animal, (1.0, (0, 0, 0.15)))
+full = {animal: Model(os.path.join(build, f"animals/{animal}/{animal}.glb")) for animal in ANIMALS}
 
 rows = []
-for a in ANIMALS:
-    after[a].pose("Idle", 0)
-    rows.append([after[a].shot((480, 360), SPAN[a] * 0.95, yaw=yaw, pitch=pitch, target=aim(a), distance=4) for yaw, pitch in ((55, 0.35), (5, 0.12), (-125, 0.5))])
-sheet("close", rows)
-
-rows = []
-for a in ANIMALS:
-    models = [after[a]] + [Model(os.path.join(new, f"silhouettes/{a}/level{level}.glb")) for level in (1, 2, 3)]
-    row = []
+for animal in ANIMALS:
+    models = [full[animal]] + [Model(os.path.join(build, f"silhouettes/{animal}/level{level}.glb")) for level in (1, 2, 3)]
     for model in models:
         model.pose("Walk", 6)
-        row.append(model.shot((360, 270), SPAN[a], target=aim(a)))
-        print("LEVEL", a, model.triangles())
-    rows.append(row)
+    for wire in (False, True):
+        rows.append([model.shot((360, 270), *view(animal), wire=wire) for model in models])
 sheet("levels", rows)
 
 FRAMES = 7
-for a in ANIMALS:
-    clips = after[a].clips
+for animal in ANIMALS:
+    model, (span, target) = full[animal], view(animal)
     rows = []
-    for clip in sorted(clips, key=lambda n: (n.startswith("hit_"), n)):
-        last = int(round(clips[clip].frame_range[1]))
-        tiles = []
+    for clip in sorted(model.clips, key=lambda name: (name.startswith("hit_"), name)):
+        last = int(round(model.clips[clip].frame_range[1]))
+        row = []
         for k in range(FRAMES):
-            after[a].pose(clip, round(last * k / (FRAMES - 1)))
-            tiles.append(after[a].shot((260, 180), SPAN[a] * 1.05, target=aim(a)))
-        rows.append(tiles)
-    print("STRIP", a, sorted(clips, key=lambda n: (n.startswith("hit_"), n)))
-    sheet(f"clips-{a}", rows)
+            model.pose(clip, round(last * k / (FRAMES - 1)))
+            row.append(model.shot((260, 180), span * 1.05, target))
+        rows.append(row)
+    sheet(f"clips-{animal}", rows)
+os.remove(TILE)

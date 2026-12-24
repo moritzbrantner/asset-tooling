@@ -5,7 +5,7 @@
 // (adapters/blender/farm_animals.py) as its declared Python input `farm`: the stag, doe, fox, wolf and rat over their hash-pinned
 // CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the rabbit, boar, four birds, bear, marsh lurker, lynx, adder,
 // highland ram, badger, river crayfish, bog toad and cave bat authored by the recipe itself, and the spider adapted from its CC0 Quaternius mesh. The
-// spider, marsh lurker, crayfish and doe (#968) also take wildlife_sculpts.py and monsters.py, bake their surface into one atlas and ship KTX2 textures
+// spider, marsh lurker, crayfish and doe (#968) also take wildlife_sculpts.py, monsters.py and skinned_bake.py, bake their surface into one atlas and ship KTX2 textures
 // and a level-of-detail chain (scripts/creature-lods.ts). Each GLB is checked through scene.import.gltf@2 and exported as a gltf-resources-v1
 // bundle packed to <directory>/greyhaven.wildlife.tar, next to the measured greyhaven-wildlife-descriptor-v1,
 // lineage.json and export.ref.json.
@@ -125,8 +125,8 @@ function single(result: AssetOperationResult): AssetRef {
   return output;
 }
 
-export function createWildAnimalAssetSpec({ animal, file, sourceSha256, scriptSha256, farmSha256, sculptsSha256, monstersSha256, blenderVersion }: {
-  animal: WildAnimal; file: string | null; sourceSha256: string | null; scriptSha256: string; farmSha256: string; sculptsSha256: string; monstersSha256: string;
+export function createWildAnimalAssetSpec({ animal, file, sourceSha256, scriptSha256, farmSha256, sculptsSha256, monstersSha256, bakeSha256, blenderVersion }: {
+  animal: WildAnimal; file: string | null; sourceSha256: string | null; scriptSha256: string; farmSha256: string; sculptsSha256: string; monstersSha256: string; bakeSha256: string;
   blenderVersion: string;
 }) {
   const baked = animal in BAKED;
@@ -134,7 +134,7 @@ export function createWildAnimalAssetSpec({ animal, file, sourceSha256, scriptSh
     schemaVersion: 1, assetId: wildKey(animal), generator: { id: "external.blender.script", version: "1" }, randomness: { mode: "none" },
     inputs: {
       script: { path: "wildlife.py", sha256: scriptSha256 }, farm: { path: "farm_animals.py", sha256: farmSha256 },
-      ...(baked ? { sculpts: { path: "wildlife_sculpts.py", sha256: sculptsSha256 }, monsters: { path: "monsters.py", sha256: monstersSha256 } } : {}),
+      ...(baked ? { sculpts: { path: "wildlife_sculpts.py", sha256: sculptsSha256 }, monsters: { path: "monsters.py", sha256: monstersSha256 }, bake: { path: "skinned_bake.py", sha256: bakeSha256 } } : {}),
       ...(file && sourceSha256 ? { source: { path: file, sha256: sourceSha256 } } : {}),
     }, models: {},
     // Cycles resolves a few rays that graze an edge differently between runs, so a baked texel may come out one level apart
@@ -153,6 +153,7 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
   const farm = await readBlenderRecipeSource("farm_animals.py");
   const sculpts = await readBlenderRecipeSource("wildlife_sculpts.py");
   const monsters = await readBlenderRecipeSource("monsters.py");
+  const bake = await readBlenderRecipeSource("skinned_bake.py");
   const io = new NodeIO();
   const built = [];
   for (const entry of WILD_ANIMALS) {
@@ -165,6 +166,7 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
     if (poses) {
       await writeFile(path.join(workspace, "wildlife_sculpts.py"), sculpts.bytes);
       await writeFile(path.join(workspace, "monsters.py"), monsters.bytes);
+      await writeFile(path.join(workspace, "skinned_bake.py"), bake.bytes);
     }
     let source: AssetRef | null = null;
     if (entry.sourceId) {
@@ -173,7 +175,7 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
     }
     const specPath = path.join(workspace, "asset.json");
     const spec = createWildAnimalAssetSpec({ animal: entry.animal, file: entry.file, sourceSha256: source?.sha256 ?? null, scriptSha256: recipe.sha256, farmSha256: farm.sha256,
-      sculptsSha256: sculpts.sha256, monstersSha256: monsters.sha256, blenderVersion: recipe.blenderVersion });
+      sculptsSha256: sculpts.sha256, monstersSha256: monsters.sha256, bakeSha256: bake.sha256, blenderVersion: recipe.blenderVersion });
     await writeFile(specPath, `${canonicalJson(spec)}\n`);
     const generated = await generateAsset(specPath);
     const observations = (generated.receipt.observations as Json).script as Json;
@@ -195,6 +197,7 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
   const recipeRef = { script: "adapters/blender/wildlife.py", sha256: recipe.sha256, farm: farmRef };
   const bakedRef = {
     ...recipeRef, sculpts: { script: "adapters/blender/wildlife_sculpts.py", sha256: sculpts.sha256 }, monsters: { script: "adapters/blender/monsters.py", sha256: monsters.sha256 },
+    bake: { script: "adapters/blender/skinned_bake.py", sha256: bake.sha256 },
   };
   const recipeOf = (animal: WildAnimal) => animal in BAKED ? bakedRef : recipeRef;
   const descriptor = {

@@ -35,16 +35,16 @@ const skip = !process.env.ASSET_TOOLING_BLENDER ? "set ASSET_TOOLING_BLENDER to 
 const HEIGHTS: Partial<Record<string, number>> = { stag: 2.0, doe: 1.45, fox: 0.5, rabbit: 0.3, boar: 0.95, crow: 0.3, duck: 0.36, heron: 0.95, songbird: 0.17, wolf: 0.9, rat: 0.3, bear: 1.3, spider: 0.45, "marsh-lurker": 0.3, lynx: 0.8, "highland-ram": 1.0, badger: 0.35, "river-crayfish": 0.32, "bog-toad": 0.35 };
 
 test("each wildlife spec runs the packaged recipe with the farm recipe, over its pinned source or none when authored", () => {
-  const base = { scriptSha256: "a".repeat(64), farmSha256: "c".repeat(64), sculptsSha256: "d".repeat(64), monstersSha256: "e".repeat(64), blenderVersion: "5.2.2" };
+  const base = { scriptSha256: "a".repeat(64), farmSha256: "c".repeat(64), sculptsSha256: "d".repeat(64), monstersSha256: "e".repeat(64), bakeSha256: "f".repeat(64), blenderVersion: "5.2.2" };
   const sourced = createWildAnimalAssetSpec({ animal: "stag", file: "source.glb", sourceSha256: "b".repeat(64), ...base });
   assert.deepEqual(sourced.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, animal: "stag" } });
   assert.deepEqual(Object.keys(sourced.inputs).sort(), ["farm", "script", "source"]);
   const authored = createWildAnimalAssetSpec({ animal: "heron", file: null, sourceSha256: null, ...base });
   assert.deepEqual(Object.keys(authored.inputs).sort(), ["farm", "script"]);
-  // The sculpted beasts and the doe (#968) also take the sculpts and the monsters recipe's tools, the spider its CC0 mesh.
+  // The sculpted beasts and the doe (#968) also take the sculpts, the shared bake and the monsters recipe's tools, the spider its CC0 mesh.
   assert.deepEqual(Object.keys(BAKED).sort(), ["doe", "marsh-lurker", "river-crayfish", "spider"]);
   const lurker = createWildAnimalAssetSpec({ animal: "marsh-lurker", file: null, sourceSha256: null, ...base });
-  assert.deepEqual(Object.keys(lurker.inputs).sort(), ["farm", "monsters", "script", "sculpts"]);
+  assert.deepEqual(Object.keys(lurker.inputs).sort(), ["bake", "farm", "monsters", "script", "sculpts"]);
   assert.equal(WILD_ANIMALS.find((item) => item.animal === "spider")!.sourceId, "quaternius.easy-enemy-spider-glb");
   assert.deepEqual(WILD_ANIMALS.map((item) => item.animal), ["stag", "doe", "fox", "rabbit", "boar", "crow", "duck", "heron", "songbird", "wolf", "rat", "bear", "spider", "marsh-lurker", "lynx", "marsh-adder", "highland-ram", "badger", "river-crayfish", "bog-toad", "cave-bat"]);
   assert.deepEqual(WILD_CLIPS.lynx, ["Idle", "Walk", "Run", "Crouch_Stalk_Loop", "Pounce_Windup", "Pounce_Lunge", "Pounce_Recover", "Hit", "Death"]);
@@ -119,7 +119,7 @@ test("the wildlife recipe builds a verified, reproducible bundle of grounded ani
       }
       assert.deepEqual(asset.collisionProxy.size, [asset.size.width, asset.size.height, asset.size.depth], `${entry.animal} collision box`);
       assert.ok(asset.walkTravel < 0.02, `${entry.animal} walks in place`);
-      assert.ok(asset.triangles < (entry.animal in BAKED ? 8000 : 5000), `${entry.animal} keeps a modest triangle count`);
+      assert.ok(asset.triangles < (entry.animal in BAKED ? 3000 : 5000), `${entry.animal} keeps to its triangle budget`);
       if (entry.animal in BAKED) {
         // One painted, baked material and a chain of index-only levels that keep the rig and the clips (#968, #960).
         for (const variant of CREATURE_LOD_VARIANTS) {

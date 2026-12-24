@@ -112,10 +112,11 @@ The numbers are for animals seen from 12 m and come from [the research on #1324]
 
 Shell fur, whole-body cards, strands, tiling detail normals and sheen add nothing at one pixel per centimetre.
 
-**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Two recipes use it:
+**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Three recipes use it:
 
 - [`monsters.py`](../adapters/blender/monsters.py) bakes sculpts of its own. Its game meshes are decimated sculpts from before this rule, so take the bake from it and not the mesh.
 - [`wildlife_coat.py`](../adapters/blender/wildlife_coat.py) keeps a CC0 animal's mesh, rig and clips and gives it a painted coat. It is the pattern for an animal whose mesh is already good. Add an animal to its `COATS`.
+- [`wildlife_sculpts.py`](../adapters/blender/wildlife_sculpts.py) fits a mesh of rings along the bones to a sculpt or a CC0 model (`Skin`, `fitted`) and bakes that source onto it. It is the pattern for a body with no ready mesh, such as a salamander or a spider.
 
 **Review** with [`scripts/review-creature.py`](../scripts/review-creature.py), one row per GLB (before and after): the game camera's own pixels, zoomed in, zoomed in without the normal map, and the wireframe. A review script of a kit's own calls `wireframe_tile` from [`scripts/review_wireframe.py`](../scripts/review_wireframe.py) for that last tile.
 
