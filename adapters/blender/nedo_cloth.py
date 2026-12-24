@@ -119,9 +119,10 @@ def nodes(path, rig, poses):
     data = np.load(path)
     if "nodes" in data.files:
         path_of_hips = np.array([p.hips for p in poses])
-        if data["hips"].shape != path_of_hips.shape or np.abs(data["hips"] - path_of_hips).max() > .002:
+        if data["hips"].shape != path_of_hips.shape or np.abs(data["hips"] - path_of_hips).max() > .005:
             raise RuntimeError(f"{path} was simulated for another movement: simulate it again")
-        return data["nodes"].astype(float)
+        # A few millimetres, as another grip or a corrected foot make, change nothing in how it hangs: it goes along with the hips.
+        return data["nodes"].astype(float) + (path_of_hips - data["hips"])[:, None, None]
     cloth, sheet = data["positions"], data["rest"]
     _, columns, rows, rest = skirt_motion.spec(rig)
     out = np.zeros((len(cloth), columns, rows + 1, 3))
