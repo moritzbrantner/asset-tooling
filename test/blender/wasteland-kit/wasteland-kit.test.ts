@@ -8,7 +8,7 @@ import path from "node:path";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { WASTELAND_DESCRIPTOR_ATTACHMENT, WASTELAND_MATERIAL, WASTELAND_CLIPS, WASTELAND_BUILDINGS, WASTELAND_PIECE_NAMES, WASTELAND_PIECES, WASTELAND_RELEASE, buildWastelandKit, createWastelandSpec, wastelandKey } from "../../../scripts/build-wasteland-kit.ts";
+import { WASTELAND_DESCRIPTOR_ATTACHMENT, WASTELAND_MATERIAL, WASTELAND_BUILDINGS, WASTELAND_PIECE_NAMES, WASTELAND_PIECES, WASTELAND_RELEASE, buildWastelandKit, createWastelandSpec, wastelandClips, wastelandKey } from "../../../scripts/build-wasteland-kit.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
 test("a wasteland spec runs the packaged recipe for exactly one piece and level", () => {
@@ -33,7 +33,7 @@ test("the recipe builds a verified kit on one atlas that moves and stands right"
     assert.equal(resources.filter((name) => name.endsWith(".ktx2")).length, 2);
     const cost = await kitCost(built.bundleDir);
     assert.deepEqual(cost.materials, [WASTELAND_MATERIAL]);
-    assert.ok(cost.maxima.drawCalls <= 17, `${cost.maxima.drawCalls} moving parts in one piece`);
+    assert.ok(cost.maxima.drawCalls <= 18, `${cost.maxima.drawCalls} moving parts in one piece`);
     assert.deepEqual(kitBudgetViolations(cost, KIT_BUDGETS[WASTELAND_RELEASE]!), []);
     for (const [piece, document] of Object.entries(built.documents)) {
       for (const mesh of document.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) {
@@ -59,7 +59,9 @@ test("the recipe builds a verified kit on one atlas that moves and stands right"
       const names = (variant: string) => built.documents[`${piece}/${variant}`]?.getRoot().listNodes().filter((node) => node.getMesh()).map((node) => node.getName()).sort();
       if (piece.startsWith("person.")) {
         const animations = built.documents[`${piece}/default`]!.getRoot().listAnimations();
-        assert.deepEqual(animations.map((animation) => animation.getName()).sort(), [...WASTELAND_CLIPS].sort(), `${piece}'s clips`);
+        assert.deepEqual(animations.map((animation) => animation.getName()).sort(), [...wastelandClips(piece)].sort(), `${piece}'s clips`);
+        // Only a grown woman can be shown expecting a child, by a part a game leaves out otherwise.
+        assert.deepEqual(asset.expecting, piece.endsWith(".woman") ? ["belly"] : undefined, `${piece} expecting`);
         // A clip that leaves a joint out would keep the pose of the clip before.
         const joints = (animation: (typeof animations)[number]) => [...new Set(animation.listChannels().filter((channel) => channel.getTargetPath() === "rotation").map((channel) => channel.getTargetNode()!.getName()))].sort();
         for (const animation of animations) assert.deepEqual(joints(animation), joints(animations[0]!), `${piece} ${animation.getName()} moves every joint`);

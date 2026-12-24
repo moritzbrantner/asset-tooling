@@ -56,6 +56,7 @@ class Part:
         self.nodes = {"body": (None, Vector((0, 0, 0)))}  # name: parent, pivot
         self.node, self.layer = "body", ""
         self.frame = None  # a matrix every point goes through
+        self.arm, self.size = 0.0, 1.0  # a survivor's: how far aside the arms are, and how large they are of 1.8 m
 
     def at(self, *values):
         """The value for this level."""
@@ -90,6 +91,15 @@ class Part:
 
     def still(self):
         self.frame = None
+        return self
+
+    def resize(self, node, scale):
+        """Makes everything, or a node about its pivot, that much larger."""
+        pivot = self.nodes[node][1] if node else Vector((0, 0, 0))
+        self.faces = [([pivot + (p - pivot) * scale for p in face[0]] if node in (None, face[3]) else face[0], *face[1:]) for face in self.faces]
+        if node is None:
+            self.nodes = {name: (parent, at * scale) for name, (parent, at) in self.nodes.items()}
+            self.size *= scale
         return self
 
     # -- atlas --------------------------------------------------------------------------------------------------------
@@ -458,9 +468,10 @@ def cut(corners, axis, at, side):
 
 HIP, KNEE, ANKLE, WAIST, NECK = 0.94, 0.50, 0.09, 0.98, 1.50
 SHOULDER, ELBOW, WRIST = 1.42, 1.13, 0.87
-LEG, ARM = 0.105, 0.235  # sideways
+LEG = 0.105  # sideways
 
-TRADES = ("hand", "soldier", "farmer", "driver", "mechanic", "medic")
+TRADES = ("hand", "soldier", "farmer", "driver", "mechanic", "medic", "scout")
+SEXES = ("woman", "man")
 # coat, legs, sleeves
 CLOTHES = {
     "hand": ("cloth", "brown-cloth", "grey-cloth"),
@@ -469,20 +480,60 @@ CLOTHES = {
     "driver": ("leather", "slate-cloth", "leather"),
     "mechanic": ("ochre-cloth", "ochre-cloth", "grey-cloth"),
     "medic": ("pale-cloth", "grey-cloth", "pale-cloth"),
+    "scout": ("sand", "olive", "brown-cloth"),
+    "girl": ("madder-cloth", "skin-1", "pale-cloth"),
+    "boy": ("ochre-cloth", "brown-cloth", "pale-cloth"),
 }
+# What tells a woman from a man from above, whatever they do: she has long hair and something wide from the waist down,
+# he has broad shoulders, a beard and two legs. Shoulders, waist, hips, half the distance of the arms, height.
+SHAPES = {
+    "woman": (0.87, 0.86, 1.08, 0.208, 0.945), "man": (1.13, 1.06, 0.97, 0.262, 1.02),
+    "girl": (0.86, 0.95, 1.0, 0.205, 1.0), "boy": (0.95, 1.0, 0.95, 0.225, 1.0),
+}
+# skin, hair
+LOOKS = {
+    ("woman", "hand"): ("skin-1", "hair-red"), ("man", "hand"): ("skin-2", "hair-1"),
+    ("woman", "soldier"): ("skin-2", "hair-fair"), ("man", "soldier"): ("skin-1", "hair-1"),
+    ("woman", "farmer"): ("skin-1", "hair-fair"), ("man", "farmer"): ("skin-1", "hair-2"),
+    ("woman", "driver"): ("skin-1", "hair-fair"), ("man", "driver"): ("skin-2", "hair-1"),
+    ("woman", "mechanic"): ("skin-2", "hair-red"), ("man", "mechanic"): ("skin-1", "hair-1"),
+    ("woman", "medic"): ("skin-2", "hair-1"), ("man", "medic"): ("skin-1", "hair-2"),
+    ("woman", "scout"): ("skin-1", "hair-red"), ("man", "scout"): ("skin-2", "hair-1"),
+    ("girl", "child"): ("skin-1", "hair-fair"), ("boy", "child"): ("skin-2", "hair-1"),
+    ("girl", "youth"): ("skin-2", "hair-red"), ("boy", "youth"): ("skin-1", "hair-1"),
+}
+# How far down a skirt or a coat reaches, and how wide it is there (ahead, sideways).
+SKIRTS = {
+    ("woman", "hand"): (0.40, 0.25, 0.30), ("woman", "farmer"): (0.34, 0.26, 0.31), ("woman", "medic"): (0.36, 0.25, 0.30),
+    ("woman", "driver"): (0.42, 0.25, 0.31), ("woman", "mechanic"): (0.58, 0.22, 0.29), ("woman", "soldier"): (0.62, 0.21, 0.285),
+    ("woman", "scout"): (0.52, 0.22, 0.28), ("man", "driver"): (0.80, 0.17, 0.215), ("man", "medic"): (0.80, 0.17, 0.21),
+    ("girl", "child"): (0.44, 0.27, 0.31), ("girl", "youth"): (0.40, 0.24, 0.28),
+}
+SKIRT_CLOTH = {"hand": "madder-cloth", "mechanic": "leather", "soldier": "armour", "child": "madder-cloth", "youth": "madder-cloth"}
+# Children: how tall they are, and how large their heads and how short their legs are for that.
+AGES = {"child": (0.62, 1.42), "youth": (0.82, 1.18)}
 
 
-def person(p, trade, build):
+def person(p, trade, sex):
     """Somebody standing with hanging arms; limbs are nodes that turn at their joints."""
-    second = build == "b"
-    skin, hair = ("skin-2", "hair-1") if second else ("skin-1", "hair-2" if trade in ("farmer", "medic") else "hair-1")
-    coat, trousers, sleeve = CLOTHES[trade]
-    stout = 0.93 if second else 1.04
+    young = trade in AGES
+    skin, hair = LOOKS[(sex, trade)]
+    coat, trousers, sleeve = CLOTHES[sex if young else trade]
+    wide, waist, hip, p.arm, tall = SHAPES[sex]
     few, limb = p.at(10, 6, 4), p.at(8, 4, 3)
     turn = math.pi / 4 if few == 4 else 0.0
+    bare = skin if young else trousers
     p.nodes = {"hips": (None, v(0, HIP, 0))}
     p.on("hips", None, (0, HIP, 0))
-    p.loft([(0.86, 0, 0, 0.115, 0.165), (0.95, 0, 0, 0.135 * stout, 0.185), (1.03, 0, 0, 0.12 * stout, 0.165)], few, trousers, first=p.level < 1, phase=turn)
+    p.loft([(0.86, 0, 0, 0.115, 0.165 * hip), (0.95, 0, 0, 0.135 * waist, 0.185 * hip), (1.03, 0, 0, 0.12 * waist, 0.165 * waist)], few, trousers, first=p.level < 1, phase=turn)
+    if (sex, trade) in SKIRTS:
+        low, ahead, aside = SKIRTS[(sex, trade)]
+        cloth = SKIRT_CLOTH.get(trade, coat)
+        rings = [(low, -0.015, 0, ahead, aside), ((low + 1.0) / 2, -0.005, 0, (ahead + 0.14) / 2, (aside + 0.17) / 2 * 1.04), (1.04, 0, 0, 0.128 * waist, 0.178 * waist)]
+        p.loft(rings if p.level < 2 else rings[::2], few, cloth, phase=turn)
+        if p.level < 1:
+            # Its inside, for who walks away from the camera lifts it.
+            p.loft([(low + 0.001, -0.015, 0, ahead * 0.55, aside * 0.55), (low, -0.015, 0, ahead, aside)], few, "black", phase=turn)
     for name, side in (("l", -1), ("r", 1)):
         z = side * LEG
         p.on(f"thigh.{name}", "hips", (0, HIP, z))
@@ -492,37 +543,46 @@ def person(p, trade, build):
             p.box((0.03, KNEE - 0.04, z - 0.06), (0.1, KNEE + 0.1, z + 0.06), "armour")
         p.on(f"shin.{name}", f"thigh.{name}", (0, KNEE, z))
         if p.level < 2:
-            p.loft([(0.26, -0.01, z, 0.062, 0.062, "boot"), (0.40, -0.01, z, 0.07, 0.068, "boot"), (KNEE + 0.03, 0.0, z, 0.063, 0.063, trousers)][::p.at(1, 2)], limb, trousers)
+            p.loft([(0.26, -0.01, z, 0.062, 0.062, bare if young else "boot"), (0.40, -0.01, z, 0.07, 0.068, bare if young else "boot"), (KNEE + 0.03, 0.0, z, 0.063, 0.063, bare)][::p.at(1, 2)], limb, bare)
             p.loft([(0.0, 0.045, z, 0.135, 0.062), (0.07, 0.045, z, 0.13, 0.06), (0.13, 0.0, z, 0.075, 0.06), (0.27, -0.01, z, 0.068, 0.066)][::p.at(1, 3)], limb, "boot", first=p.level < 1)
         else:
             p.box((-0.07, 0, z - 0.06), (0.15, 0.1, z + 0.06), "boot")
-            p.loft([(0.05, 0, z, 0.07, 0.07), (KNEE, 0, z, 0.075, 0.075)], limb, "boot")
+            p.loft([(0.05, 0, z, 0.07, 0.07), (KNEE, 0, z, 0.075, 0.075)], limb, bare if young else "boot")
 
     # The trunk.
     p.on("chest", "hips", (0, WAIST, 0))
     if p.level < 2:
-        p.loft([(0.97, 0, 0, 0.115 * stout, 0.165), (1.12, 0.005, 0, 0.13 * stout, 0.18), (1.28, 0.01, 0, 0.145 * stout, 0.205),
-                (1.41, 0, 0, 0.125 * stout, 0.20), (1.49, -0.005, 0, 0.07, 0.10)][::p.at(1, 2)], few, coat, phase=turn)
+        p.loft([(0.97, 0, 0, 0.115 * waist, 0.165 * waist), (1.12, 0.005, 0, 0.13 * waist, 0.18 * waist), (1.28, 0.012, 0, 0.145, 0.205 * wide),
+                (1.41, 0, 0, 0.125, 0.20 * wide), (1.49, -0.005, 0, 0.07, 0.10)][::p.at(1, 2)], few, coat, phase=turn)
     if p.level < 1:
         p.loft([(1.46, 0, 0, 0.055, 0.055, skin), (1.56, 0.01, 0, 0.052, 0.052, skin)], limb, skin)
     if p.level > 1:
-        p.loft([(0.97, 0, 0, 0.14, 0.19), (1.42, 0, 0, 0.16, 0.25), (1.52, 0, 0, 0.06, 0.08)], few, coat, phase=turn)
+        p.loft([(0.97, 0, 0, 0.14, 0.19 * waist), (1.42, 0, 0, 0.16, 0.25 * wide), (1.52, 0, 0, 0.06, 0.08)], few, coat, phase=turn)
     # The colour of the tribe lies on the shoulders, where it is seen from above.
     if trade != "soldier":
         p.tribe()
-        rim = 0.29 if trade == "driver" else 0.275
-        p.loft([(1.335, 0, 0, 0.20, rim), (1.43, 0, 0, 0.155, 0.235), (1.50, 0, 0, 0.10, 0.125)] if p.level < 2 else [(1.34, 0, 0, 0.24, 0.33), (1.51, 0, 0, 0.1, 0.13)], few, "flag", phase=turn, last=p.level > 0)
+        rim = (0.29 if trade == "driver" else 0.275) * wide
+        p.loft([(1.335, 0, 0, 0.20, rim), (1.43, 0, 0, 0.155, 0.235 * wide), (1.50, 0, 0, 0.10, 0.125)] if p.level < 2 else [(1.34, 0, 0, 0.24, 0.33 * wide), (1.51, 0, 0, 0.1, 0.13)], few, "flag", phase=turn, last=p.level > 0)
         p.plain()
+    if sex == "woman":
+        # Only while she expects a child: a game leaves this node out otherwise.
+        p.on("belly", "chest", (0.08, 1.08, 0))
+        cloth = {"soldier": "slate-cloth"}.get(trade, coat)
+        rings = [(0.90, 0.06, 0, 0.09, 0.10), (1.00, 0.10, 0, 0.165, 0.165), (1.10, 0.10, 0, 0.18, 0.175), (1.22, 0.07, 0, 0.12, 0.13), (1.28, 0.05, 0, 0.05, 0.07)]
+        p.loft(rings if p.level < 1 else rings[::2], few, cloth, phase=turn)
+        p.on("chest")
 
     # Arms.
     for name, side in (("l", -1), ("r", 1)):
-        z = side * ARM
+        z = side * p.arm
+        thick = 0.88 if sex != "man" else 1.12
         p.on(f"arm.{name}", "chest", (0, SHOULDER, z))
-        p.loft([(ELBOW - 0.02, 0, z, 0.047, 0.047), (1.30, 0, z, 0.06, 0.058), (SHOULDER + 0.03, 0, z * 0.95, 0.058, 0.055)] if p.level < 2
+        p.loft([(ELBOW - 0.02, 0, z, 0.047 * thick, 0.047 * thick), (1.30, 0, z, 0.06 * thick, 0.058 * thick), (SHOULDER + 0.03, 0, z * 0.95, 0.058 * thick, 0.055 * thick)] if p.level < 2
                else [(ELBOW - 0.02, 0, z, 0.06, 0.06), (SHOULDER + 0.03, 0, z, 0.07, 0.07)], limb, sleeve, last=p.level < 1)
         if trade == "soldier":
             p.tribe()
-            p.loft([(1.30, 0, z * 1.12, 0.10, 0.075), (1.41, 0, z * 1.12, 0.095, 0.075), (1.485, 0, z * 1.0, 0.05, 0.05)] if p.level < 2
+            big = 1.18 if sex == "man" else 0.92
+            p.loft([(1.30, 0, z * 1.12, 0.10 * big, 0.075 * big), (1.41, 0, z * 1.12, 0.095 * big, 0.075 * big), (1.485, 0, z * 1.0, 0.05, 0.05)] if p.level < 2
                    else [(1.29, 0, z * 1.1, 0.11, 0.09), (1.48, 0, z, 0.06, 0.05)], limb, "flag", last=True)
             p.plain()
         p.on(f"hand.{name}", f"arm.{name}", (0, ELBOW, z))
@@ -538,12 +598,48 @@ def person(p, trade, build):
     if p.level < 2:
         p.loft([(1.535, 0.015, 0, 0.06, 0.055), (1.575, 0.02, 0, 0.09, 0.075), (1.65, 0.01, 0, 0.102, 0.085), (1.73, 0.0, 0, 0.10, 0.084), (1.785, -0.005, 0, 0.06, 0.055)][::p.at(1, 2)], few, skin, first=p.level < 1, last=True)
         if p.level < 1:
-            p.picture([(0.112, 1.56, 0.062), (0.112, 1.56, -0.062), (0.112, 1.70, -0.062), (0.112, 1.70, 0.062)], "face") if not second else None
+            p.picture([(0.112, 1.56, 0.062), (0.112, 1.56, -0.062), (0.112, 1.70, -0.062), (0.112, 1.70, 0.062)], "face") if skin == "skin-1" else None
             p.box((0.09, 1.60, -0.014), (0.135, 1.655, 0.014), skin)
     else:
-        p.loft([(1.53, 0.01, 0, 0.08, 0.07), (1.79, 0, 0, 0.10, 0.085)], few, skin, last=True)
-    GEAR[trade](p, second, few, limb, hair)
-    return {"height": 1.8, "stride": STRIDE, "clips": {name: {"seconds": round(clip[0], 4), "loops": clip[1]} for name, clip in CLIPS.items()}}
+        # Everybody has hair or a hat over the crown.
+        p.loft([(1.53, 0.01, 0, 0.08, 0.07), (1.79, 0, 0, 0.10, 0.085)], few, skin)
+    if sex == "man":
+        beard(p, few, hair, long=trade in ("hand", "farmer", "scout"))
+    if sex in ("woman", "girl"):
+        tresses(p, trade, hair)
+    p.on("head")
+    GEAR[trade](p, sex, few, limb, hair)
+    if young:
+        tall, large = AGES[trade]
+        p.resize("head", large)
+    p.resize(None, tall)
+    clips = clips_of(trade)
+    strides = {name: round(metres * tall, 4) for name, metres in STRIDE.items() if name in clips}
+    info = {"height": round(1.8 * tall, 3), "stride": strides, "clips": {name: {"seconds": round(clip[0], 4), "loops": clip[1]} for name, clip in clips.items()}}
+    return {**info, "expecting": ["belly"]} if sex == "woman" else info
+
+
+def beard(p, few, hair, long=False):
+    low = 1.44 if long else 1.52
+    p.loft([(low, 0.085, 0, 0.03, 0.03), (1.56, 0.055, 0, 0.085, 0.082), (1.625, 0.03, 0, 0.092, 0.091)][::p.at(1, 1, 2)], few, hair, first=p.level < 2)
+
+
+def tresses(p, trade, hair):
+    """Long hair where it is seen from above and behind: a tail, two braids, or a knot over a pack."""
+    sides = p.at(6, 4, 3)
+    p.on("head")
+    if trade in ("hand", "mechanic", "medic"):
+        # Under a medic's cap it sits in the neck.
+        p.lump((-0.105, 1.66 if trade == "medic" else 1.79, 0), (0.105, 0.10, 0.115), p.at(7, 5, 4), p.at(4, 3, 2), hair, "knot", rough=0.05, sink=-1, flat=p.level > 0)
+        for side in (-1, 1) if p.level < 2 else ():
+            p.lathe((-0.02, 1.60, side * 0.10), (-0.05, 1.36, side * 0.14), [(0, 0.035), (0.12, 0.032), (0.24, 0.01)][::p.at(1, 2)], sides, hair)
+    elif trade in ("farmer", "child", "youth"):
+        for side in (-1, 1):
+            p.lathe((-0.05, 1.68, side * 0.09), (0.03 if trade == "farmer" else -0.10, 1.22, side * 0.20), [(0, 0.03), (0.10, 0.045), (0.36, 0.04), (0.48, 0.012)][::p.at(1, 3)], sides, hair)
+    else:
+        # A tail that stands off, over whatever is worn on the back.
+        p.lathe((-0.07, 1.74, 0), (-0.27, 1.55, 0), [(0, 0.035), (0.12, 0.062), (0.276, 0.058)][::p.at(1, 2)], sides, hair, first=True)
+        p.lathe((-0.265, 1.56, 0), (-0.32, 1.08, 0), [(0, 0.06), (0.28, 0.055), (0.48, 0.012)][::p.at(1, 2)], sides, hair)
 
 
 def crop(p, few, hair, long=False):
@@ -555,9 +651,9 @@ def pack(p, x0, x1, y0, y1, half, cell):
     p.box((x0, y0, -half), (x1, y1, half), cell, bottom=p.level < 2)
 
 
-def gear_hand(p, second, few, limb, hair):
+def gear_hand(p, sex, few, limb, hair):
     if p.level < 2:
-        crop(p, few, hair, long=second)
+        crop(p, few, hair, long=sex == "woman")
     else:
         p.loft([(1.68, -0.02, 0, 0.11, 0.1), (1.83, -0.01, 0, 0.06, 0.06)], few, hair, last=True)
     # A carrying frame with a bedroll, and a bag at the hip.
@@ -574,7 +670,7 @@ def gear_hand(p, second, few, limb, hair):
         p.box((-0.30, 1.05, -0.2), (-0.15, 1.5 if p.level < 2 else 1.4, 0.2), "olive")
 
 
-def gear_soldier(p, second, few, limb, hair):
+def gear_soldier(p, sex, few, limb, hair):
     # A helmet of beaten plate with a lit visor.
     if p.level < 2:
         p.loft([(1.625, -0.02, 0, 0.128, 0.118), (1.70, -0.01, 0, 0.128, 0.115), (1.79, -0.01, 0, 0.105, 0.095), (1.845, -0.015, 0, 0.045, 0.04)], few, "dark-steel", last=True)
@@ -600,8 +696,8 @@ def gear_soldier(p, second, few, limb, hair):
 
 def rifle(p):
     """Held in the right hand; the muzzle points down along the forearm, so that raised arms aim it."""
-    p.on("rifle", "hand.r", (0.03, 0.80, ARM))
-    z, y = ARM, 0.80
+    p.on("rifle", "hand.r", (0.03, 0.80, p.arm))
+    z, y = p.arm, 0.80
     if p.level < 2:
         p.box((-0.02, y - 0.16, z - 0.022), (0.075, y + 0.14, z + 0.022), "iron", bottom=True)
         p.box((-0.015, y + 0.12, z - 0.02), (0.055, y + 0.36, z + 0.02), "wood" if p.level else "rusty")
@@ -613,7 +709,7 @@ def rifle(p):
         p.box((-0.02, y - 0.55, z - 0.025), (0.06, y + 0.3, z + 0.025), "iron")
 
 
-def gear_farmer(p, second, few, limb, hair):
+def gear_farmer(p, sex, few, limb, hair):
     # A wide hat, woven from stripped cable.
     if p.level < 1:
         crop(p, few, hair, long=True)
@@ -626,20 +722,22 @@ def gear_farmer(p, second, few, limb, hair):
     p.on("chest")
     if p.level < 1:
         # An apron and a seed bag.
-        p.poly([(0.150, 0.74, 0.15), (0.150, 0.74, -0.15), (0.160, 1.26, -0.10), (0.160, 1.26, 0.10)], "tarp")
+        waist, low, out = (0.152, 0.56, 0.240) if sex == "woman" else (0.150, 0.74, 0.150)
+        p.poly([(waist, 1.02, 0.13), (waist, 1.02, -0.13), (0.160, 1.26, -0.10), (0.160, 1.26, 0.10)], "tarp")
+        p.poly([(out, low, 0.15), (out, low, -0.15), (waist, 1.02, -0.13), (waist, 1.02, 0.13)], "tarp")
         p.box((-0.10, 0.92, -0.27), (0.08, 1.06, -0.17), "pale-cloth", bottom=True)
         p.beam((0.12, 1.34, 0.12), (0.06, 1.04, -0.18), 0.04, 0.012, "leather", up=(1, 0, 0))
     hoe(p)
 
 
 def hoe(p):
-    p.on("tool", "hand.r", (0.03, 0.80, ARM))
-    z, y = ARM, 0.80
+    p.on("tool", "hand.r", (0.03, 0.80, p.arm))
+    z, y = p.arm, 0.80
     p.tube((0.03, y - 0.70, z), (0.03, y + 0.60, z), 0.016, p.at(5, 3, 3), "wood")
     p.box((0.03, y - 0.74, z - 0.075), (0.17, y - 0.70, z + 0.075), "steel", bottom=True)
 
 
-def gear_driver(p, second, few, limb, hair):
+def gear_driver(p, sex, few, limb, hair):
     # A leather cap, goggles pushed up, a long coat and a scarf in the wind.
     p.loft([(1.60, -0.03, 0, 0.10, 0.10), (1.70, -0.012, 0, 0.115, 0.102), (1.78, -0.008, 0, 0.09, 0.08), (1.82, -0.01, 0, 0.03, 0.03)] if p.level < 2
            else [(1.62, 0, 0, 0.12, 0.11), (1.82, 0, 0, 0.06, 0.06)], few, "leather", last=True)
@@ -649,15 +747,13 @@ def gear_driver(p, second, few, limb, hair):
         for z in (-0.042, 0.042):
             p.box((0.12, 1.72, z - 0.03), (0.132, 1.757, z + 0.03), "lamp-warm")
         p.plain()
-    p.on("hips")
-    p.loft([(0.55, -0.01, 0, 0.21, 0.26), (0.80, 0, 0, 0.17, 0.215), (1.03, 0, 0, 0.13, 0.18)] if p.level < 2 else [(0.55, 0, 0, 0.21, 0.26), (1.03, 0, 0, 0.13, 0.18)], few, "leather")
     p.on("chest")
     p.tribe()
     p.sheet(lambda s, t: (-0.12 - 0.20 * t - 0.03 * math.sin(4 * t), 1.47 - 0.50 * t, 0.12 - 0.22 * s), 1, p.at(4, 2, 1), "flag", thick=0.02)
     p.plain()
 
 
-def gear_mechanic(p, second, few, limb, hair):
+def gear_mechanic(p, sex, few, limb, hair):
     # A welding mask pushed up over the brow, a belt of tools and a pack with an arm and a lamp.
     if p.level < 2:
         p.loft([(1.655, -0.02, 0, 0.108, 0.10), (1.76, -0.01, 0, 0.10, 0.092), (1.81, -0.01, 0, 0.05, 0.045)], few, "grey-cloth", last=True)
@@ -683,35 +779,85 @@ def gear_mechanic(p, second, few, limb, hair):
         p.box((-0.08, 1.93, 0.13), (0.02, 2.0, 0.21), "iron", bottom=True)
         p.glow().box((0.0, 1.92, 0.14), (0.03, 1.985, 0.20), "lamp-warm")
         p.plain()
-    p.on("tool", "hand.r", (0.03, 0.80, ARM))
-    p.box((0.005, 0.44, ARM - 0.016), (0.055, 0.84, ARM + 0.016), "steel", bottom=True)
+    p.on("tool", "hand.r", (0.03, 0.80, p.arm))
+    p.box((0.005, 0.44, p.arm - 0.016), (0.055, 0.84, p.arm + 0.016), "steel", bottom=True)
     if p.level < 2:
-        p.box((-0.03, 0.38, ARM - 0.02), (0.09, 0.47, ARM + 0.02), "steel", bottom=True)
+        p.box((-0.03, 0.38, p.arm - 0.02), (0.09, 0.47, p.arm + 0.02), "steel", bottom=True)
 
 
-def gear_medic(p, second, few, limb, hair):
+def gear_medic(p, sex, few, limb, hair):
     if p.level < 1:
-        crop(p, few, hair, long=second)
+        crop(p, few, hair, long=sex == "woman")
     # A flat cap and a white pack, both with the sign.
     p.loft([(1.735, 0, 0, 0.118, 0.105), (1.80, 0, 0, 0.13, 0.12), (1.835, 0, 0, 0.12, 0.11)] if p.level < 2 else [(1.70, 0, 0, 0.12, 0.11), (1.83, 0, 0, 0.13, 0.12)], few, "pale-cloth", last=p.level > 0)
     if p.level < 1:
         p.round_picture((0, 1.836, 0), 0.118, few, "cross", (0, 1, 0))
-    p.on("hips")
-    p.loft([(0.60, 0, 0, 0.18, 0.225), (1.03, 0, 0, 0.13, 0.178)], few, "pale-cloth")
     p.on("chest")
     p.box((-0.34, 1.02, -0.18), (-0.14, 1.46, 0.18), "pale-cloth", bottom=p.level < 2)
     if p.level < 1:
         p.picture([(-0.345, 1.05, -0.17), (-0.345, 1.05, 0.17), (-0.345, 1.43, 0.17), (-0.345, 1.43, -0.17)], "cross")
         p.picture([(-0.33, 1.465, 0.17), (-0.15, 1.465, 0.17), (-0.15, 1.465, -0.17), (-0.33, 1.465, -0.17)], "cross")
         p.box((-0.08, 0.84, 0.21), (0.08, 0.98, 0.29), "medic-green", bottom=True)
-        p.tribe().beam((0.14, 1.36, -0.14), (0.13, 0.99, 0.17), 0.07, 0.014, "flag-plain", up=(1, 0, 0))
+        front = 0.175 if sex == "man" else 0.14
+        p.tribe().beam((front, 1.36, -0.14), (front - 0.01, 0.99, 0.17), 0.07, 0.014, "flag-plain", up=(1, 0, 0))
         p.plain()
     elif p.level < 2:
         p.box((-0.35, 1.12, -0.05), (-0.34, 1.38, 0.05), "medic-green")
         p.box((-0.35, 1.20, -0.13), (-0.34, 1.30, 0.13), "medic-green")
 
 
-GEAR = {"hand": gear_hand, "soldier": gear_soldier, "farmer": gear_farmer, "driver": gear_driver, "mechanic": gear_mechanic, "medic": gear_medic}
+def gear_scout(p, sex, few, limb, hair):
+    """A ragged cloak the colour of the land, a hood, a staff taller than whoever leans on it, and field glasses."""
+    if sex == "man":
+        # Up, round and slack at the back.
+        p.loft([(1.50, -0.05, 0, 0.13, 0.14), (1.64, -0.04, 0, 0.135, 0.125), (1.77, -0.045, 0, 0.13, 0.112), (1.825, -0.07, 0, 0.085, 0.075)][::p.at(1, 1, 3)], few, "sand", last=True)
+        p.box((0.072, 1.60, -0.06), (0.105, 1.71, 0.06), LOOKS[(sex, "scout")][0], bottom=True)
+    else:
+        if p.level < 2:
+            crop(p, few, hair, long=True)
+            p.loft([(1.48, -0.07, 0, 0.17, 0.17), (1.55, -0.10, 0, 0.12, 0.14)], few, "sand", last=p.level > 0)
+        else:
+            p.loft([(1.68, -0.02, 0, 0.11, 0.1), (1.83, -0.01, 0, 0.06, 0.06)], few, hair, last=True)
+    p.on("chest")
+    # The cloak hangs from the shoulders, in rags at its hem.
+    n = p.at(6, 3, 2)
+    hem = lambda s: 0.66 + 0.09 * (round(s * n) % 2)
+    p.sheet(lambda s, t: (-0.15 - 0.16 * t + 0.05 * abs(2 * s - 1), 1.45 + (hem(s) - 1.45) * t, (1 - 2 * s) * (0.20 + 0.12 * t)), n, p.at(3, 2, 1), "sand", thick=0.015)
+    p.tribe()
+    p.sheet(lambda s, t: (-0.172 - 0.15 * t, 1.44 - 0.52 * t, 0.07 - 0.14 * s), 1, p.at(2, 1), "flag", thick=0.012)
+    p.plain()
+    p.on("tool", "hand.r", (0.03, 0.80, p.arm))
+    p.tube((0.03, 0.02, p.arm), (0.03, 2.0, p.arm), 0.017, p.at(5, 3, 3), "wood")
+    if p.level < 2:
+        p.tribe().poly([(0.03, 1.72, p.arm), (-0.17, 1.66, p.arm + 0.02), (-0.15, 1.86, p.arm + 0.03), (0.03, 1.94, p.arm)], "flag-plain")
+        p.poly([(0.03, 1.72, p.arm), (-0.17, 1.66, p.arm + 0.02), (-0.15, 1.86, p.arm + 0.03), (0.03, 1.94, p.arm)][::-1], "flag-plain")
+        p.plain()
+        p.on("glasses", "hand.l", (0.03, 0.80, -p.arm))
+        for z in (-0.036, 0.036):
+            p.tube((0.02, 0.83, z - p.arm), (0.02, 0.64, z - p.arm), 0.031, p.at(6, 4), "black", caps=True)
+            if p.level < 1:
+                p.glow().tube((0.02, 0.641, z - p.arm), (0.02, 0.635, z - p.arm), 0.024, 6, "lamp-cold", caps=True)
+                p.plain()
+
+
+def gear_child(p, sex, few, limb, hair):
+    if sex == "girl":
+        crop(p, few, hair, long=True) if p.level < 2 else p.loft([(1.68, -0.02, 0, 0.11, 0.1), (1.83, -0.01, 0, 0.06, 0.06)], few, hair, last=True)
+    else:
+        # As it grows.
+        p.loft([(1.66, -0.03, 0, 0.10, 0.105), (1.75, -0.012, 0, 0.12, 0.112), (1.83, 0.005, 0, 0.08, 0.075)][::p.at(1, 1, 2)], few, hair, last=True)
+
+
+def gear_youth(p, sex, few, limb, hair):
+    gear_child(p, sex, few, limb, hair)
+    if p.level < 2:
+        # Old enough to fetch and carry.
+        p.on("chest")
+        p.box((-0.07, 0.86, 0.17), (0.09, 1.02, 0.25), "leather", bottom=True)
+        p.beam((0.13, 1.38, -0.12), (0.10, 1.00, 0.17), 0.045, 0.012, "leather", up=(1, 0, 0))
+
+
+GEAR = {"child": gear_child, "youth": gear_youth, "scout": gear_scout, "hand": gear_hand, "soldier": gear_soldier, "farmer": gear_farmer, "driver": gear_driver, "mechanic": gear_mechanic, "medic": gear_medic}
 
 # -- movements --------------------------------------------------------------------------------------------------------
 
@@ -762,6 +908,11 @@ PORT = still(arm_r=(18, 0, 6), hand_r=(74, -30, 0), arm_l=(40, 0, 10), hand_l=(6
 LOADED = still(chest=(-22, 0, 0), head=(14, 0, 0), arm_l=(46, 0, 8), hand_l=(92, 0, 0), arm_r=(46, 0, -8), hand_r=(92, 0, 0))
 
 
+# A scout who looks into the distance: the glasses at the eyes, the staff in the other hand.
+LOOKOUT = still(chest=(-4, 0, 0), head=(6, 0, 0), arm_l=(74, 34, 0), hand_l=(84, 26, 0), arm_r=(24, 0, 12), hand_r=(-10, 0, 0), thigh_l=(12, 0, -3), shin_l=(-8, 0, 0), thigh_r=(-8, 0, 4), shin_r=(-2, 0, 0))
+LOOKOUTS = {**LOOKOUT, "chest": (-4, 22, 0)}
+
+
 def carrying(frames, over):
     return [(at, {**pose, **{name: value for name, value in over.items()}}) for at, pose in frames]
 
@@ -786,6 +937,17 @@ CLIPS = {
 }
 
 
+# What a scout does more, and all a child does: none is made that shows one being hurt.
+SCOUTING = {"look": (6.0, True, [(0, LOOKOUT), (0.4, LOOKOUTS), (0.6, LOOKOUTS), (1, LOOKOUT)])}
+CHILDLIKE = ("idle", "walk", "run", "carry", "tend", "sit", "sleep")
+
+
+def clips_of(trade):
+    if trade in AGES:
+        return {name: CLIPS[name] for name in CHILDLIKE}
+    return {**CLIPS, **SCOUTING} if trade == "scout" else CLIPS
+
+
 def turned(angles):
     """The glTF turn of (about Z, about Y, about X), as Blender's quaternion."""
     about_z, about_y, about_x = (math.radians(value) for value in angles)
@@ -794,14 +956,14 @@ def turned(angles):
     return Quaternion((turn.w, *axis))
 
 
-def animate(part, made):
+def animate(part, made, clips):
     """A track of every clip on every limb; the exporter joins tracks of one name into one animation."""
     scene = bpy.context.scene
     scene.render.fps = FPS
     rest = {name: obj.location.copy() for name, obj in made.items()}
-    for clip, (seconds, _, frames) in CLIPS.items():
+    for clip, (seconds, _, frames) in clips.items():
         for name, obj in made.items():
-            if name in ("rifle", "tool"):
+            if name in ("rifle", "tool", "glasses", "belly"):
                 continue
             data = obj.animation_data_create()
             data.action = bpy.data.actions.new(f"{clip}.{name}")
@@ -814,7 +976,7 @@ def animate(part, made):
                 before = obj.rotation_quaternion.copy()
                 obj.keyframe_insert("rotation_quaternion", frame=frame)
                 if name == "hips":
-                    obj.location = rest[name] + Vector(C["to_blender"](Vector(pose.get("root", (0, 0, 0)))))
+                    obj.location = rest[name] + Vector(C["to_blender"](Vector(pose.get("root", (0, 0, 0))) * part.size))
                     obj.keyframe_insert("location", frame=frame)
             action, slot = data.action, data.action_slot
             data.action = None
@@ -1950,8 +2112,11 @@ def road(p, which):
 
 PIECES = {}
 for _trade in TRADES:
-    for _build in ("a", "b"):
-        PIECES[f"person.{_trade}.{_build}"] = lambda p, t=_trade, b=_build: person(p, t, b)
+    for _sex in SEXES:
+        PIECES[f"person.{_trade}.{_sex}"] = lambda p, t=_trade, b=_sex: person(p, t, b)
+for _age in AGES:
+    for _sex in ("girl", "boy"):
+        PIECES[f"person.{_age}.{_sex}"] = lambda p, t=_age, b=_sex: person(p, t, b)
 PIECES.update({"vehicle.truck": truck, "vehicle.buggy": buggy, "wreck.truck": lambda p: wreck(p, "truck"), "wreck.buggy": lambda p: wreck(p, "buggy")})
 for _good in LOADS:
     PIECES[f"load.{_good}"] = lambda p, g=_good: load(p, g)
@@ -2007,7 +2172,7 @@ def build(piece, collection, level, images, clips=True):
         ground = -0.6
     root, made = part.objects(f"wasteland.{piece}", material(images), collection, reach, ground)
     if clips and piece.startswith("person") and level == 0:
-        animate(part, made)
+        animate(part, made, clips_of(piece.split(".")[1]))
     return root, made, info
 
 
