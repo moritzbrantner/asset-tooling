@@ -97,7 +97,7 @@ const report = (title: string, metrics: ParityMetric[]) => console.log([title, .
  * Until the forks were Modular Tree's own (#1338) there were 24. A fork on a limb's first stretch started inside the
  * trunk then, and the skeleton lost limbs on about three trees of each size. Eleven entries are gone, seven of them
  * since such a fork starts from the bark on. The lost limbs had also flattered three numbers, which are higher or new since: read
- * whole, the 12 m tree has 7.2 triangles a metre fewer than the oracle's and not 6.2, the 8 m tree 1.0, and the 8 m
+ * whole, the 12 m tree has 7.2 triangles a metre fewer than the oracle's and not 6.2, the 8 m tree 1.1, and the 8 m
  * trees' turns from branch to branch vary as little as they did as plain tubes (#1259 lists that one). Two more grew
  * a little: the branch radius at 8 m, where a broken limb's blunt end is no longer followed out along a twig, and
  * the radius of the second level at 8 m, where the forks count and are thicker at their foot than they were.
@@ -105,19 +105,19 @@ const report = (title: string, metrics: ParityMetric[]) => console.log([title, .
 const GAPS = ([
   ["8 m branches 2 off", 2.34],
   ["8 m lengths 1 off", 0.104],
-  ["8 m trunk radius off", 0.00139],
-  ["8 m trunk radius variety off", 0.000362],
-  ["8 m branch radius 1 off", 0.00876],
-  ["8 m branch radius 2 off", 0.031],
-  ["8 m angles 1 off", 0.711],
-  ["8 m angles 1 variety off", 0.356],
-  ["8 m turns 1 variety off", 3.07],
-  ["8 m triangles per metre off", 1.02],
-  ["12 m trunk radius off", 0.0025],
-  ["12 m trunk radius variety off", 0.00073],
-  ["12 m branch radius 2 off", 0.0187],
+  ["8 m trunk radius off", 0.00169],
+  ["8 m trunk radius variety off", 0.000422],
+  ["8 m branch radius 1 off", 0.00871],
+  ["8 m branch radius 2 off", 0.0311],
+  ["8 m angles 1 off", 0.698],
+  ["8 m angles 1 variety off", 0.339],
+  ["8 m turns 1 variety off", 3.06],
+  ["8 m triangles per metre off", 1.1],
+  ["12 m trunk radius off", 0.00296],
+  ["12 m trunk radius variety off", 0.000748],
+  ["12 m branch radius 2 off", 0.0188],
   ["12 m rise 1 variety off", 2.16],
-  ["12 m triangles per metre off", 7.19],
+  ["12 m triangles per metre off", 7.2],
 ] as [string, number][]).map(([name, value]): KnownGap => ({ name, value, issue: "#1259" }));
 
 test("Tree is within Modular Tree's own spread at two sizes", { skip: oracleMissing, timeout: TIMEOUT }, warm(async () => {

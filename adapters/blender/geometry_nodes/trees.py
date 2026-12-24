@@ -178,9 +178,9 @@ def build(c):
     points = b.set_position(points, b.position() + before(b, way * ring, limb) - drawn)
     # The trunk narrows fast above its foot and then slowly, a branch evenly from its first ring outside its parent. A
     # fork starts as thick as it is given and goes on from there by the law of the limb it split from.
-    even = lambda ring: 1 - (1 - TIP) * (grown + ring) / tapers
+    even = lambda ring: 1 - (1 - TIP) * (grown + b.mix(forked, b.max(ring, 1), ring)) / tapers
     law = lambda ring: thick * b.mix(value("Taper"), 1, b.mix(trunk, even(ring), 1 - (1 - TRUNK_TIP) * (ring / rings) ** TRUNK_TAPER))
-    thick_at = lambda ring: b.max(THINNEST, b.mix(forked * b.gt(.5, ring), law(b.mix(forked, b.max(ring, 1), ring)), b.attribute("tree_foot")))
+    thick_at = lambda ring: b.max(THINNEST, b.mix(forked * b.gt(.5, ring), law(ring), b.attribute("tree_foot")))
     points = b.store(points, "radius", thick_at(at))
     radius = b.attribute("radius")
     # With joints a limb has one more ring, where it starts on its parent's bark: Modular Tree's first circle of a side
