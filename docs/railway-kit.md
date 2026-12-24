@@ -67,3 +67,7 @@ images = [bpy.data.images.load(page) for page in ("<colour page>", "<packed page
 images[1].colorspace_settings.name = "Non-Color"
 kit["build"]("engine", bpy.context.scene.collection, 0, images)
 ```
+
+**Cost:** one opaque material, one draw call per piece, 5.7 MB of texture memory (a 2048 px colour page, a 512 px roughness and metal page) and a 4.3 MB download, most of it geometry.
+
+Review images are in [`review/railway-kit/`](../review/railway-kit/).
