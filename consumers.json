@@ -329,6 +329,14 @@
       ]
     },
     {
+      "repo": "moenarch-games/railhead",
+      "release": "railway-kit",
+      "note": "scripts/fetch-kit.sh checks the rolling tar against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/railway-kit.pin.json", "after": "\"sha256\": \"" }
+      ]
+    },
+    {
       "repo": "moenarch-games/raid-defense",
       "release": "raid-forest",
       "note": "visualization/scripts/stage-raid-forest.ts checks the rolling tar against the pin; update its assetToolingPullRequest by hand",
