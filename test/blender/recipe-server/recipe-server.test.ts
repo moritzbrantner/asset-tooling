@@ -11,7 +11,6 @@ import path from "node:path";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { waitForBusyWorker } from "../../warm-blender-helpers.ts";
-import { resolveAssetObject } from "../../../src/asset-store.ts";
 import { runBlenderRecipe } from "../../../src/blender-recipe-run.ts";
 import { readBlenderRecipeSource } from "../../../src/blender-recipe-source.ts";
 import { blenderScriptSpec } from "../../../src/blender-script-spec.ts";
@@ -19,7 +18,7 @@ import { WarmBlender, installWarmBlender, withBlenderSteps, type BlenderStep } f
 import { canonicalJson } from "../../../src/canonical.ts";
 import { generateAsset } from "../../../src/core.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
-import { createTreeSpec, importTreeBarkSources, treeSpecies, validateTreesManifest } from "../../../scripts/build-greyhaven-trees.ts";
+import { createTreeSpec, declaredFiles, readTreeRecipeInputs, treeSpecies, validateTreesManifest } from "../../../scripts/build-greyhaven-trees.ts";
 import { buildGreyhavenTreeComponents } from "../../../scripts/greyhaven-tree-components.ts";
 import { RECIPE_FAMILIES, recipeServer } from "../../../scripts/recipe-server.ts";
 
@@ -118,17 +117,9 @@ test("a preview's structure, bark and palette edits, accepted, are what the kit 
     const saved = validateTreesManifest(JSON.parse(await readFile(path.join(server.root, "assets/recipes/greyhaven-trees.json"), "utf8")));
     const species = treeSpecies(saved, ["sapling"]).sapling;
     const work = path.join(scratch, "kit");
-    const script = await readBlenderRecipeSource("greyhaven_trees.py"), lod = await readBlenderRecipeSource("nature_lod.py");
-    const barks = await importTreeBarkSources(work);
-    const [bark, barkNormal] = [new Uint8Array(await resolveAssetObject(work, barks.bark)), new Uint8Array(await resolveAssetObject(work, barks.barkNormal))];
-    const { glb } = await runBlenderRecipe(work, {
-      workspace: path.join(work, "sapling.default"),
-      files: { "greyhaven_trees.py": script.bytes, "nature_lod.py": lod.bytes, "bark.png": bark, "bark-normal.png": barkNormal, "species.json": species.bytes },
-      spec: createTreeSpec({
-        piece: "sapling", level: 0, scriptSha256: script.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(bark), barkNormalSha256: sha256Bytes(barkNormal),
-        speciesSha256: species.sha256, blenderVersion: script.blenderVersion,
-      }),
-    });
+    const { files, hashes, blenderVersion } = await readTreeRecipeInputs(work);
+    const spec = createTreeSpec({ piece: "sapling", level: 0, ...hashes, speciesSha256: species.sha256, blenderVersion });
+    const { glb } = await runBlenderRecipe(work, { workspace: path.join(work, "sapling.default"), files: declaredFiles({ ...files, "species.json": species.bytes }, spec), spec });
     assert.equal(preview.outputs["assembly.lod0"].sha256, glb.sha256);
   } finally {
     await server.close();

@@ -9,12 +9,10 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import test from "node:test";
-import { resolveAssetObject } from "../../../src/asset-store.ts";
-import { readBlenderRecipeSource } from "../../../src/blender-recipe-source.ts";
 import { canonicalJson } from "../../../src/canonical.ts";
 import { runBlenderRecipe } from "../../../src/blender-recipe-run.ts";
 import { sha256Bytes } from "../../../src/hash.ts";
-import { buildGreyhavenTrees, createTreeSpec, importTreeBarkSources, readTreesManifest, treeSpecies } from "../../../scripts/build-greyhaven-trees.ts";
+import { buildGreyhavenTrees, createTreeSpec, declaredFiles, readTreeRecipeInputs, readTreesManifest, treeSpecies } from "../../../scripts/build-greyhaven-trees.ts";
 import { buildGreyhavenPines } from "../../../scripts/build-greyhaven-pines.ts";
 
 const skip = process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to the pinned Blender and BLENDER_TESTS=1";
@@ -24,7 +22,7 @@ const runsOf = (runs: string[], piece: string) => runs.filter((run) => run.repla
 test("an unchanged manifest reuses every run and rebuilds the same tar; a species edit reruns only that species", { skip, timeout: 1_100_000 }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "recipe-manifests-trees-"));
   try {
-    const subset = { backend: "authored" as const, pieces: ["sapling", "dead-oak"] as const, individuals: [1] };
+    const subset = { pieces: ["sapling", "dead-oak"] as const, individuals: [1] };
     // Three levels and the octahedral impostor (#1060) per tree.
     const cold = await buildGreyhavenTrees({ outDir: root, ...subset });
     assert.deepEqual([cold.runs.executed.length, cold.runs.reused.length], [8, 0]);
@@ -34,7 +32,7 @@ test("an unchanged manifest reuses every run and rebuilds the same tar; a specie
     assert.deepEqual(again.lineage.recipe.species, cold.lineage.recipe.species);
 
     const edited = await manifest("trees");
-    edited.pieces.sapling.params["grow.cards"] = 110;
+    edited.pieces.sapling.params["grow.cards"] = 70;
     const recut = await buildGreyhavenTrees({ outDir: root, ...subset, manifest: edited });
     assert.deepEqual(recut.runs.executed, ["greyhaven-trees.kit.sapling#default", "greyhaven-trees.kit.sapling#lod1", "greyhaven-trees.kit.sapling#lod2", "greyhaven-trees.kit.sapling#impostor"]);
     assert.deepEqual(recut.runs.reused, ["greyhaven-trees.kit.dead-oak#default", "greyhaven-trees.kit.dead-oak#lod1", "greyhaven-trees.kit.dead-oak#lod2", "greyhaven-trees.kit.dead-oak#impostor"]);
@@ -78,22 +76,15 @@ test("the pines: an edit to the litter reruns its two runs and reuses the snag's
 test("the recipe refuses a piece input it does not read, of another version or for another piece", { skip, timeout: 300_000 }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "recipe-manifests-refuse-"));
   try {
-    const script = await readBlenderRecipeSource("greyhaven_trees.py"), lod = await readBlenderRecipeSource("nature_lod.py");
-    const barks = await importTreeBarkSources(root);
-    const [bark, barkNormal] = [new Uint8Array(await resolveAssetObject(root, barks.bark)), new Uint8Array(await resolveAssetObject(root, barks.barkNormal))];
+    const { files, hashes, blenderVersion } = await readTreeRecipeInputs(root);
     const snag = JSON.parse(new TextDecoder().decode(treeSpecies(await readTreesManifest(), ["dead-oak"])["dead-oak"].bytes));
     const attempt = async (name: string, species: unknown) => {
       const bytes = new TextEncoder().encode(`${JSON.stringify(species)}\n`);
-      return runBlenderRecipe(root, {
-        workspace: path.join(root, name), files: { "greyhaven_trees.py": script.bytes, "nature_lod.py": lod.bytes, "bark.png": bark, "bark-normal.png": barkNormal, "species.json": bytes },
-        spec: createTreeSpec({
-          piece: "dead-oak", level: 1, scriptSha256: script.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(bark), barkNormalSha256: sha256Bytes(barkNormal),
-          speciesSha256: sha256Bytes(bytes), blenderVersion: script.blenderVersion,
-        }),
-      });
+      const spec = createTreeSpec({ piece: "dead-oak", level: 1, ...hashes, speciesSha256: sha256Bytes(bytes), blenderVersion });
+      return runBlenderRecipe(root, { workspace: path.join(root, name), files: declaredFiles({ ...files, "species.json": bytes }, spec), spec });
     };
     await assert.rejects(attempt("unread", { ...snag, params: { ...snag.params, "grow.cards": 100 } }), /grow\.cards is not read by the recipe/);
-    await assert.rejects(attempt("version", { ...snag, version: 2 }), /manifest version 2; this recipe builds version 1/);
+    await assert.rejects(attempt("version", { ...snag, version: 1 }), /manifest version 1; this recipe builds version 2/);
     await assert.rejects(attempt("piece", { ...snag, piece: "oak" }), /the species input is 'oak', the run builds 'dead-oak'/);
     await assert.rejects(attempt("type", { ...snag, params: { ...snag.params, "limbs.count": 4.5 } }), /'limbs\.count' is 4\.5, not an integer/);
     const { glb } = await attempt("valid", snag);

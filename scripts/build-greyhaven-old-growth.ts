@@ -23,6 +23,7 @@ import {
 } from "../src/kit-bundle.js";
 import { checkLodChain, checkLodChainDocuments, KIT_LOD_POLICY, lodChain, type LodChain, type LodLevelName } from "../src/kit-lod-policy.js";
 import { measureLodSilhouettes } from "../src/kit-lod-silhouette.js";
+import { MTREE_SOURCE, readMtreeArchive } from "../src/mtree.js";
 import type { AssetRef } from "../src/operations.js";
 import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
 import { NATURE_CHAIN_DISTANCES, NATURE_IMPOSTORS } from "../src/greyhaven-nature-lods.ts";
@@ -58,7 +59,7 @@ export const OLD_GROWTH_SOURCES = {
 /** The sibling recipes the kit reuses, as declared inputs (name, file). */
 export const OLD_GROWTH_RECIPES = {
   trees: "greyhaven_trees.py", pines: "greyhaven_pines.py", deadwood: "greyhaven_deadwood.py", moss: "moss.py",
-  bushes: "woodland_bushes.py", lod: "nature_lod.py",
+  bushes: "woodland_bushes.py", lod: "nature_lod.py", mtree: "mtree_tree.py",
 } as const;
 /** Hero objects: full detail stays under the kit standard's guide. */
 export const OLD_GROWTH_TREE_TRIANGLES = 9000;
@@ -142,6 +143,9 @@ export async function buildGreyhavenOldGrowth({ outDir, log = () => {} }: { outD
     files[sibling.file] = sibling.bytes;
     inputs[name] = { path: sibling.file, sha256: sibling.sha256 };
   }
+  // The trees grow with MTree (docs/trees.md): the pinned release archive, hash-checked.
+  files["modular_tree.zip"] = await readMtreeArchive();
+  inputs.mtreeArchive = { path: "modular_tree.zip", sha256: MTREE_SOURCE.sha256 };
   const catalogued: Record<string, AssetRef> = {};
   for (const [name, [sourceId, file]] of Object.entries(OLD_GROWTH_SOURCES)) {
     const asset = (await importAssetCatalogStorageSource({ catalog, storage, sourceId, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
@@ -253,7 +257,7 @@ export async function buildGreyhavenOldGrowth({ outDir, log = () => {} }: { outD
       recipe: {
         script: "adapters/blender/greyhaven_old_growth.py", sha256: source.sha256, blenderVersion: source.blenderVersion,
         siblings: Object.fromEntries(Object.entries(siblings).map(([name, sibling]) => [name, { script: `adapters/blender/${sibling.file}`, sha256: sibling.sha256 }])),
-        impostor: { script: "adapters/blender/lod_impostor.py", sha256: impostorRecipe.sha256 },
+        impostor: { script: "adapters/blender/lod_impostor.py", sha256: impostorRecipe.sha256 }, mtree: MTREE_SOURCE,
       },
       sources: Object.fromEntries(Object.entries(OLD_GROWTH_SOURCES).map(([name, [id]]) => [name, { id, license: "CC0-1.0", asset: catalogued[name] }])),
       release: OLD_GROWTH_RELEASE, descriptor: descriptorAsset,

@@ -91,7 +91,7 @@ export const pineKey = (piece: PinePiece, individual = 1) => `${PINES_KEY_PREFIX
 /** The species (#1042): every piece's parameters and the family's settings, repository-relative. */
 export const PINES_MANIFEST = "assets/recipes/greyhaven-pines.json";
 /** The manifest version the recipe builds (its MANIFEST_VERSION). */
-export const PINES_MANIFEST_VERSION = 1;
+export const PINES_MANIFEST_VERSION = 2;
 export const PINE_FORMS = ["grown", "mtree", "clump", "bare", "litter"] as const;
 
 /** A pines manifest, validated against the kit: its recipe, version, forms, pieces, individuals and levels. */

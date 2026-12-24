@@ -7,13 +7,20 @@ There is one tree path per use ([#1304](https://github.com/moritzbrantner/asset-
 
 Do not add a third generator. If one of these lacks something, extend it.
 
-## Older skeletons still in use
+## How a kit describes a tree to MTree
 
-These grow parts of published kits, so they stay until those pieces move to MTree. Use them for nothing new.
-
-| Skeleton | Where | Who uses it |
+| Described by | Adapter | Used by |
 | --- | --- | --- |
-| Space colonization (`scaffold`, `attractors`, `colonize`) | [`greyhaven_trees.py`](../adapters/blender/greyhaven_trees.py) | The Scots pines of [`greyhaven-pines`](greyhaven-pines.md), and the [component builds](greyhaven-trees.md#partial-regeneration) that the [recipe server](recipe-server.md) previews broadleaves with |
-| Seeded random walk (`skeleton`, `grow`) | [`greyhaven_trees.py`](../adapters/blender/greyhaven_trees.py) | The dead oak of [`greyhaven-trees`](greyhaven-trees.md), the snag and the sapling of `greyhaven-pines`, [`greyhaven-old-growth`](greyhaven-old-growth.md) and the branches of [`greyhaven-deadwood`](greyhaven-deadwood.md) |
+| Crown base, reach and card count; the wood is reduced to a triangle budget | `mtree_wood` in [`world_sources.py`](../adapters/blender/world_sources.py) | The broadleaves of [`greyhaven-trees`](greyhaven-trees.md), their [component builds](greyhaven-trees.md#partial-regeneration) and the [recipe server](recipe-server.md)'s previews |
+| MTree's own fields (`mtree.*`) | `grow` in [`mtree_tree.py`](../adapters/blender/mtree_tree.py) | The spruces and firs of [`greyhaven-pines`](greyhaven-pines.md) |
+| Branch levels: how many branches, where, how long, at what angle | `level_chain` in `mtree_tree.py`, `skeleton` in [`greyhaven_trees.py`](../adapters/blender/greyhaven_trees.py) | The Scots pines, snag and sapling of `greyhaven-pines`, the dead oak of `greyhaven-trees`, and [`greyhaven-old-growth`](greyhaven-old-growth.md) |
+
+For a new tree, take the branch levels unless its bark must be one joined surface.
+
+Before [#1381](https://github.com/moritzbrantner/asset-tooling/issues/1381) the last row used two older generators, space colonization and a seeded random walk. Both are deleted.
+
+## Wood that is not a tree
+
+These draw loose pieces of wood as bent tubes and grow no tree, so MTree has no part in them: the logs, stumps and branch piles of [`greyhaven-deadwood`](greyhaven-deadwood.md), the surface roots and fallen branches of `greyhaven-old-growth`, and the dead stubs and buttress roots of the giant pines (`bent_limb` in `greyhaven_trees.py`).
 
 Two other recipes put new crowns on the Quaternius trunks of the [`greyhaven-nature` bundle](greyhaven-nature-bundle.md) (`broadleaf_crown.py`, `conifer_crown.py`), and the toy trees of `zoo-scenery` and [`raid-forest`](raid-forest.md) are lathed shapes in another style. Neither grows a skeleton.

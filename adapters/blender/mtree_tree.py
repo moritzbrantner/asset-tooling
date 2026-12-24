@@ -12,6 +12,8 @@ The owner chose MTree on 2026-12-13 as the baseline the Greyhaven tree kits are 
   with MTree's ``ManifoldMesher``: one connected, UV-mapped mesh of quads in which every branch grows out of its parent,
   with MTree's attributes per vertex (``radius``, ``direction``, ``stem_id``, ``hierarchy_depth``, ``branch_extent``,
   ``pivot_position``, ``phyllotaxis_angle``);
+* ``level_chain`` gives ``grow`` the chain for a tree described by its trunk and branch levels (counts, spans, angles,
+  lengths), as greyhaven_trees.py's snags, the Scots pines and the old growth are;
 * ``leaf_cards`` scatters cards with MTree's leaf distribution (points on the thin wood, aligned to the branch there);
 * ``wood`` keeps the wood a level draws (``hierarchy_depth`` and ``radius``) and caps what it cut and MTree left open;
 * ``displace_foot`` is the reference video's trunk-foot displacement (Cinematic Cookie, *Creating Photorealistic Trees
@@ -22,10 +24,11 @@ The owner chose MTree on 2026-12-13 as the baseline the Greyhaven tree kits are 
 
 Everything is seeded: MTree's functions take their seeds from the spec and the leaf distribution its seed input.
 """
-import atexit
+import hashlib
+import importlib.util
+import io
 import math
 import os
-import shutil
 import sys
 import tempfile
 import zipfile
@@ -39,11 +42,34 @@ from mathutils.kdtree import KDTree
 VERSION = "5.6.0"
 # The add-on's leaf distribution group reads these: no camera, so its distance LOD and culling never apply.
 FAR = 1.0e6
+UPRIGHT = 0.22  # how hard each trunk segment of ``level_chain`` turns back to vertical, so trunks wander but do not lean over
+# A ``broken`` tree (``level_chain``): the share of their length its branches grow, and how often a limb snaps along it.
+SNAP_REACH, SNAP_CHANCE = 0.8, 0.35
 GOLDEN_RATIO_CONJUGATE = 0.61803398875  # MTree's Pivot Painter stem-id hash (pivot_painter/core.py)
 FLOAT_ATTRIBUTES = ("radius", "stem_id", "hierarchy_depth", "branch_extent", "phyllotaxis_angle")
 VECTOR_ATTRIBUTES = ("direction", "pivot_position")
 CROWN_SHAPES = ("Conical", "Spherical", "Hemispherical", "Cylindrical", "TaperedCylindrical", "Flame", "InverseConical", "TendFlame")
 _LOADED = {}
+
+
+def core(library):
+    """MTree's core from its native ``library``'s bytes. A process can load it only once, so a warm Blender's next run (#1067)
+    takes the one already there, also when world_sources.py loaded it, if it is the same library."""
+    digest = hashlib.sha256(library).hexdigest()
+    loaded = sys.modules.get("m_tree")
+    if loaded is None:
+        with tempfile.TemporaryDirectory(prefix="mtree-") as directory:
+            path = os.path.join(directory, "m_tree.so")
+            with open(path, "wb") as out:
+                out.write(library)
+            spec = importlib.util.spec_from_file_location("m_tree", path)
+            loaded = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(loaded)
+        loaded.library_sha256 = digest
+        sys.modules["m_tree"] = loaded
+    if getattr(loaded, "library_sha256", None) != digest:
+        raise RuntimeError("mtree: another m_tree is already imported")
+    return loaded
 
 
 def load(archive):
@@ -59,22 +85,10 @@ def load(archive):
         wheels = [n for n in z.namelist() if n.startswith("wheels/") and f"-{VERSION}-{tag}-{tag}-" in n]
         if len(wheels) != 1:
             raise RuntimeError(f"mtree: no MTree {VERSION} wheel for Python {tag} in the archive (Blender's Python is {sys.version.split()[0]})")
-        site = tempfile.mkdtemp(prefix="mtree-")
-        # The wheel's files are only needed until the core is imported (its library stays mapped); gone when Blender exits.
-        atexit.register(shutil.rmtree, site, ignore_errors=True)
-        wheel = os.path.join(site, "core.whl")
-        with open(wheel, "wb") as out:
-            out.write(z.read(wheels[0]))
+        with zipfile.ZipFile(io.BytesIO(z.read(wheels[0]))) as wheel:
+            library = wheel.read(next(n for n in wheel.namelist() if n.startswith("m_tree/m_tree.") and n.endswith(".so")))
         sources = {name: z.read(f"python_classes/{name}.py").decode() for name in ("mesh_utils", "resources/node_groups")}
-    with zipfile.ZipFile(wheel) as w:
-        w.extractall(site)
-    if "m_tree" in sys.modules:
-        raise RuntimeError("mtree: another m_tree is already imported")
-    sys.path.insert(0, site)
-    try:
-        import m_tree
-    finally:
-        sys.path.remove(site)
+    m_tree = core(library)
     modules = []
     for name, source in sources.items():
         namespace = {"__name__": f"mtree_addon_{name.replace('/', '_')}"}
@@ -149,6 +163,73 @@ def grow(m, spec, seed):
     tree.set_trunk_function(trunk)
     tree.execute_functions()
     return tree
+
+
+def lerp_angle(degrees):
+    """MTree's ``start_angle`` for a branch that leaves its parent at ``degrees``: MTree blends the parent's direction and
+    the sideways one by angle / 90, which is not that angle between 0 and 90."""
+    a = math.radians(min(degrees, 130))
+    return 90.0 * math.sin(a) / (math.sin(a) + math.cos(a))
+
+
+def last_origin(first, spacing, segment, segments, count):
+    """Where MTree stops for exactly ``count`` branches on a parent of equal segments, the first ``first`` metres up it and
+    the rest ``spacing`` apart: its own running length at the last of them, which loses what is left of a segment after
+    the last branch on it, so it lags behind the true length. The parent's last segment bears none."""
+    running, ahead, grown = 0.0, first, 0
+    for _ in range(segments - 1):
+        if ahead > segment:
+            ahead -= segment
+            running += segment
+            continue
+        left = segment - ahead
+        running += ahead
+        here = int(left / spacing) + 1
+        for k in range(here):
+            running += spacing if k else 0.0
+            grown += 1
+            if grown == count:
+                return running
+        ahead = spacing - (left - (here - 1) * spacing)
+    return running
+
+
+def level_chain(spec, bury, detail=1):
+    """MTree's node chain (``grow``) for a tree given by its trunk (length, radius, lean, bend, sides, rings) and branch
+    ``levels`` (``count`` branches over ``span`` of the parent, their ``angle`` and ``length`` as a share of the parent's
+    from the first to the last, ``radius`` as a share of the parent's, ``bend``, ``lift`` and ``segs``): the trunk is
+    ``bury`` metres longer, for its buried foot, and the lowest branches leave widest and reach furthest. ``bend`` and
+    ``lift`` are a segment's, so ``detail`` times finer steps wander as far. A ``broken`` tree's branches are
+    shorter and end blunt, and a limb may snap (MTree's break chance). MTree grows its trunk one step longer than asked and a branch one shorter."""
+    length, radius, _lean, bend, _sides, rings = spec["trunk"]
+    finer = math.sqrt(detail)
+    total, steps = length + bury, rings * detail
+    step = total / steps
+    density = (steps - 1) / (total - step)
+    trunk = {"length": total - step, "radius": radius, "endRadius": radius * (0.12 if spec["leader"] else 0.55), "shape": 0.8,
+             "up": UPRIGHT / detail * density, "randomness": bend / finer * density, "resolution": density * 1.0001}
+    branches, parent = [], total
+    for depth, lv in enumerate(spec["levels"]):
+        least, most = lv["span"]
+        most = min(most, 1.0 - 1.0 / steps)
+        spacing = (most - least) * parent / lv["count"]
+        first = least * parent + spacing / 2
+        share = [1.0 - spec.get("taper", 0.35) * s if spec["leader"] and depth == 0 else 1.0 for s in (least, most)]
+        snapped = SNAP_REACH if spec.get("broken") else 1.0
+        reach = [parent * s * t * snapped for s, t in zip(reversed(lv["length"]), share)]
+        mean = sum(reach) / 2
+        steps_here = max(1, round(lv["segs"] * snapped)) * detail
+        step_here = mean / steps_here
+        branches.append({
+            "start": first / parent, "end": (last_origin(first, spacing, step, steps, lv["count"]) + spacing / 4) / parent, "density": 1.0 / spacing - 0.001,
+            "length": tuple(r + step_here for r in reach), "angle": tuple(lerp_angle(a) for a in reversed(lv["angle"])),
+            "radius": lv["radius"], "endRadius": 0.2 if snapped == 1.0 else 0.45,
+            "breakChance": SNAP_CHANCE / mean if snapped < 1.0 and depth == 0 else 0.0,
+            "randomness": lv["bend"] / finer / step_here, "up": lv["lift"] / max(1e-6, lv["bend"]) / finer, "flatness": 0.0,
+            "resolution": 1.0 / step_here, "gravity": 0.0,
+        })
+        parent, step, steps = mean, step_here, steps_here
+    return {"trunk": trunk, "branches": branches}
 
 
 def mesh(loaded, tree, radial, smooth, name="mtree", drop=0.0):

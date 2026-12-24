@@ -2,6 +2,7 @@
 import ast
 import base64
 import colorsys
+import hashlib
 import importlib.util
 import json
 import math
@@ -71,9 +72,18 @@ def mtree_wood(wheel_path, values, seed):
         if sys.version_info[:2] != (3, 13) or sys.platform != "linux" or platform.machine() != "x86_64":
             raise ValueError("MTree requires Blender with CPython 3.13 on Linux x86-64")
         binary = wheel.extract("m_tree/m_tree.cpython-313-x86_64-linux-gnu.so", directory)
-        spec = importlib.util.spec_from_file_location("m_tree", binary)
-        mt = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mt)
+        digest = hashlib.sha256(Path(binary).read_bytes()).hexdigest()
+        # A process can load MTree's core only once: a warm Blender's next run takes the one already there, also when
+        # mtree_tree.py loaded it.
+        mt = sys.modules.get("m_tree")
+        if mt is None:
+            spec = importlib.util.spec_from_file_location("m_tree", binary)
+            mt = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mt)
+            mt.library_sha256 = digest
+            sys.modules["m_tree"] = mt
+        if getattr(mt, "library_sha256", None) != digest:
+            raise ValueError("another m_tree is already loaded")
         trunk = mt.TrunkFunction()
         trunk.length = values["Height"]
         trunk.start_radius = values.get("Radius", trunk.length * .031)
