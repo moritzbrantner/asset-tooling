@@ -756,7 +756,7 @@ A fork stays a plain tube that starts on its limb's axis. A fork on a limb's fir
 
 Not ported: Modular Tree bends every limb under its weight after each step, where Tree has **Bend** and **Upward Pull**. Its split at a limb's last ring is a fork a fraction of a millimetre long, with no wood to see, which Tree does not make. The MTree source puts eight leaves on each of those.
 
-![Modular Tree above, Tree before its forks were ported in the middle, Tree below: seeds 101 to 103 at 8 m](../review/tree/forks-oracle-before-after.jpg)
+![Modular Tree above, Tree before its forks were ported in the middle, Tree with them below, its leaves still starting 10 cm along a limb: seeds 101 to 103 at 8 m](../review/tree/forks-oracle-before-after.jpg)
 
 Counted on the limbs both tools grow and not on the surface, for the 8 m tree, on average over the twelve seeds of the comparison. Each cell is limbs, metres of them, and metres thinner than 12 mm. Tree's limbs are counted from the bark of their parent on, as Modular Tree's mesher lays a limb:
 
@@ -818,13 +818,15 @@ The oracle is the **MTree** source with its Leaves, four when nothing is set. It
 
 ![The same two trees from nearer](../review/tree/leaves-close-oracle-left-group-right.jpg)
 
-The textures are in the render only. The source's leaves have no UVs. Seed 101, which is shown, is by far the leafiest of the oracle's first four 8 m trees: 1,776 leaves, where the other three have 1,360 to 1,468. Tree had 964 on it when the picture was made and has 1,088 since its forks are Modular Tree's.
+The leaf's outline on the cards is in the render only: the group's material is a plain green, and a card is a rectangle. The source's leaves have no UVs. Seed 101, which is shown, is by far the leafiest of the oracle's first four 8 m trees: 1,776 leaves, where the other three have 1,360 to 1,468. Tree has 1,348 on it.
 
 **Where the leaves are.** That source puts its leaves on the rings of Modular Tree's basic mesher that are thinner than 12 mm, whatever the limb's level: one ring at every step of a third of a metre and one at each end of a limb, 4.8 to 5.4 rings to the metre of thin limb on its trees. So **Foliage** has its points on the last level's limbs all along and on every other limb where it is thinner than **Foliage Radius** (12 mm), **Foliage Density** (5) to the metre. Foliage Radius 0 leaves the points on the last level alone.
 
 **Where a limb's first leaves are.** A limb's first ring in Modular Tree's basic mesher is where the limb starts, and that is on its parent's axis, in the middle of the parent's wood. The MTree source puts leaves there as on any ring. So the oracle's twig of 0.69 m has four rings with leaves, at its start, after one and two thirds of a metre and at its end, and the first four leaves are placed in the middle of the branch and pass through its bark.
 
 Tree's row of points starts at the limb's foot too, but from the bark on: the first point is where the limb comes out of its parent, on the side of the limb that looks away from the parent, and the next ones follow every 20 cm. A twig of 0.67 m has four points, at its foot and 20, 40 and 60 cm along it. No card of the first point points into the parent: see **Leaf Turn** above. A fork starts inside the limb it splits from, wherever that limb's bark is, so its row starts half a distance along it, 10 cm, as every row did until [#1338](https://github.com/moritzbrantner/asset-tooling/issues/1338). A card is a flat face 10 cm wide, so beside its stalk its corners can still cut a thin limb's bark, at a foot as anywhere along a twig. A leaf drawn on the card is narrow there.
+
+![Modular Tree above, Tree with its leaves starting 10 cm along a limb in the middle, Tree with them starting at the foot below: seeds 101 to 103 at 8 m, as plain cards](../review/tree/leaf-foot-oracle-main-change.jpg)
 
 Over 12 seeds of each size, by the same rules as the wood (the limit is the oracle's own spread between its seeds):
 
