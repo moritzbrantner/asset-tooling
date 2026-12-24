@@ -127,6 +127,24 @@ export const near = (actual: number, expected: number, within: number, what: str
 export const more = (actual: number, than: number, what: string) => assert.ok(actual > than, `${what}: ${actual} is not more than ${than}`);
 
 /**
+ * Metres a rounded piece's points, and its corners with their UVs, may be from the oracle's. This is the owner's
+ * tolerance of 2026-12-24 (asset-tooling#1372) and not a limit taken from the oracle's spread. Infinigen rounds a
+ * seat and a back with Blender's Bevel modifier. A node group has only the Bevel node, which puts the points near a
+ * rounded corner elsewhere: up to 5.8 mm on a chair, measured. A piece with its edges left sharp still has to miss it
+ * (`roundingControls`).
+ */
+export const ROUNDED_TOLERANCE = 0.006;
+
+/**
+ * What must not pass for a rounded piece with that tolerance, given the settings that rebuild it: the same piece
+ * with its edges left sharp, and with twice the rounding (half the thickness at most, which the setting allows).
+ */
+export const roundingControls = (values: Values): Record<"sharp" | "twice", Values> => {
+  const doubled = (name: string) => (name in values ? { [name]: Math.min(0.5, 2 * (values[name] as number)) } : {});
+  return { sharp: { ...values, Rounded: false }, twice: { ...values, ...doubled("Seat Rounding"), ...doubled("Panel Rounding") } };
+};
+
+/**
  * The cases that show the settings of the chair's seat and back do what they name, for a group whose seat is `depth`
  * by `width` at `height` by default: `sets` are settings to build one piece each, on top of the test's own piece (slats
  * of 24 sides, nothing left to the seed, Variety 0, Seed 7, its edges as built), and `check` judges their measures.
