@@ -47,7 +47,8 @@ A failed request answers `{ error, path, reason }`, where `path` is the JSON pat
 - `seeds` reseeds named seed groups. Seed groups need a component build, so a piece that builds whole refuses them.
 - `build` names a build:
   - `structure`: what a slider shows while it drags. For the trees it is the grown skeleton (`structure.json`). For the house it is its plan. For the fences it is their five untextured pieces.
-  - `lod0`: full detail, built on release. A grown tree builds its skeleton, barks, foliage and LOD0 assembly.  - `all`: everything (the default).
+  - `lod0`: full detail, built on release. A grown tree builds its skeleton, barks, foliage and LOD0 assembly.
+  - `all`: everything (the default).
   - A list of stage ids builds those stages and every stage they read.
   - `structure` needs components. The pines and the bare dead oak build whole levels.
 - `pin` keeps components from an earlier run of this server by their recorded evidence ([preservation](partial-regeneration.md)). A manifest component stands for its stages (`bark` is `bark.lod0`…`bark.lod2`). `preserve` takes the evidence itself, for instance from an earlier session's `record`. A pin the request contradicts fails the run and says why.
