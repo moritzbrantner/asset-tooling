@@ -92,6 +92,8 @@ PAINTS = {
     "water": (0x4C6A70, 0.15, 0.0),
     "glow": (0xE8772E, 0.8, 0.0),
     "slag": (0x6B625C, 0.95, 0.0),
+    "danger-light": (0xE8432C, 0.4, 0.0),
+    "clear-light": (0x4FC46E, 0.4, 0.0),
 }
 
 C = {}
