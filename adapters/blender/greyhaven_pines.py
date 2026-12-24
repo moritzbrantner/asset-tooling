@@ -107,9 +107,10 @@ NEEDLE_RELIEF = {"roll": 0.6, "round": 1.2, "pillow": 1, "depth": 3.0, "detail":
 FLOAT = 0.01  # needle litter above the ground (m); each quad a millimetre above the one before
 LITTER_LOD1 = {"keep": 0.4, "grow": 0.95}
 # The sapling's clump crown: lod1 keeps ``keep`` of its cards and its bark with half the sides and rings; lod2 its
-# hull (``LOD2["hull"]``, also the Scots pines' lod2) or, for a spruce, the tier envelope (``LOD2["envelope"]``).
+# hull (``LOD2["hull"]``, also the Scots pines' lod2) or, for a spruce, the tier envelope (``LOD2["envelope"]``) and
+# its trunk alone (its limbs are under a pixel wide there, and ``lod1`` draws none).
 LOD1 = {"keep": 0.3, "grow": 0.92, "sides": 0.5, "rings": 0.5, "minRadius": 0.045}
-LOD2 = {"sides": 0.4, "maxLevel": 1, "hull": {"inflate": 0.8, "fit": 0.85, "hullTriangles": 440, "neighbours": 8, "coreShare": 0.4, "gain": 0.85, "underside": 0.6},
+LOD2 = {"sides": 0.4, "maxLevel": 0, "hull": {"inflate": 0.8, "fit": 0.85, "hullTriangles": 440, "neighbours": 8, "coreShare": 0.4, "gain": 0.85, "underside": 0.6},
         "envelope": {"bands": 16, "sectors": 12, "fit": 0.8, "neighbours": 8, "coreShare": 0.25, "gain": 0.8, "underside": 0.55}}
 PINE_DETAIL = 3  # a Scots pine grows in steps this many times finer than its segments, so its branches fork where MTree puts them
 BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12}}
