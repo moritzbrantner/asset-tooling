@@ -51,6 +51,14 @@ export const RAILWAY_PIECES = {
   "bridge.arch-wide": { ceiling: [600, 250, 90], origin: "bed" },
   "bridge.pier-wide": { ceiling: [60, 30, 20], origin: "foot" },
   "bridge.abutment-wide": { ceiling: [260, 80, 40], origin: "bed" },
+  "tunnel.portal-stone": { ceiling: [900, 260, 120], origin: "bed" },
+  "tunnel.portal-brick": { ceiling: [900, 260, 120], origin: "bed" },
+  "tunnel.portal-wide-stone": { ceiling: [1500, 420, 160], origin: "bed" },
+  "tunnel.portal-wide-brick": { ceiling: [1500, 420, 160], origin: "bed" },
+  "tunnel.lining": { ceiling: [220, 60, 30], origin: "bed" },
+  "tunnel.wall-stone": { ceiling: [160, 40, 20], origin: "top" },
+  "tunnel.wall-brick": { ceiling: [160, 40, 20], origin: "top" },
+  "tunnel.shaft": { ceiling: [900, 200, 80], origin: "ground" },
   "site.forest": { ceiling: [8000, 2000, 600], origin: "ground" },
   "site.sawmill": { ceiling: [8000, 2000, 600], origin: "ground" },
   "site.iron-mine": { ceiling: [8000, 2000, 600], origin: "ground" },
@@ -67,7 +75,7 @@ export const RAILWAY_PIECES = {
   "tree.conifer-2": { ceiling: [120, 40, 20], origin: "ground" },
   "tree.broadleaf-1": { ceiling: [320, 110, 20], origin: "ground" },
   "tree.broadleaf-2": { ceiling: [320, 110, 20], origin: "ground" },
-} as const satisfies Record<string, { ceiling: readonly [number, number, number]; origin: "rails" | "bed" | "ground" | "foot" | "pivot" }>;
+} as const satisfies Record<string, { ceiling: readonly [number, number, number]; origin: "rails" | "bed" | "ground" | "foot" | "pivot" | "top" }>;
 export type RailwayPiece = keyof typeof RAILWAY_PIECES;
 export const RAILWAY_PIECE_NAMES = Object.keys(RAILWAY_PIECES) as RailwayPiece[];
 export const RAILWAY_VARIANTS = ["default", "lod1", "lod2"] as const;
@@ -84,11 +92,12 @@ export const RAILWAY_MEASURES = {
   gauge: 2.5, railTop: 0.9, couplingHeight: 1.15, track: 10, spacing: 10,
   platform: { unit: 15, top: 1.32, edge: 2.85, trackMiddle: 6.2 },
   bridge: { arch: 16, girder: 30, truss: 10, over: 15, pier: 4, archSeat: 8, girderSeat: 2.6 },
+  tunnel: { top: 10, half: 7, depth: 3, wall: 5, wallHigh: 10 },
   lengths: { engine: 13, tender: 9, wagon: 14 },
 };
 const LOD_REFERENCE_FOV_Y = 60;
 /** Observations a piece may declare that the descriptor passes on. */
-const EXTRAS = ["axles", "wheelRadii", "chimney", "doors", "door", "seats", "load", "loading", "unit", "axis", "seat", "bed", "length", "platform", "awning", "arm"] as const;
+const EXTRAS = ["axles", "wheelRadii", "chimney", "doors", "door", "seats", "load", "loading", "unit", "axis", "seat", "bed", "length", "platform", "awning", "arm", "bores", "smoke"] as const;
 
 export const railwayKey = (piece: RailwayPiece) => `railway.${piece}`;
 
@@ -180,9 +189,9 @@ export async function buildRailwayKit({ outDir, log = () => {}, pieces = RAILWAY
   const descriptor = {
     schema: RAILWAY_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", material: RAILWAY_MATERIAL,
     facing: "+X is a vehicle's front, the way along the track and an industry's front; +Z is the front of a station and a town's house",
-    origin: "rails: on the rails' top, mid length. bed: on the track's bed, the rails railTop above it. ground: on the ground, foundations reach 1 m below. foot: the foot of a course. pivot: where a signal's arm turns, its post's arm.",
+    origin: "rails: on the rails' top, mid length. bed: on the track's bed, the rails railTop above it. ground: on the ground, foundations reach 1 m below. foot: the foot of a course. pivot: where a signal's arm turns, its post's arm. top: the top of a cutting's wall at its face.",
     measures: RAILWAY_MEASURES,
-    placement: "Couple vehicles buffer to buffer by measures.lengths. Bend track.straight along a line, one per ten metres. A platform's middle lies trackMiddle beside its track, which runs on its +Z side; platform-end meets a unit at x = 0. Arches and girders span one support to the next, truss bays repeat, piers repeat upwards from the ground to seat metres below the bed, an abutment looks away from the bridge. The wide arch, pier and abutment carry two tracks spacing apart, their middle between them. A signal stands beside the track on the left of the trains it is for, which run towards +X; its arm-danger or arm-clear stands at the post's arm. A diamond lies where two lines cross on the level. A footbridge stands in the middle between two tracks.",
+    placement: "Couple vehicles buffer to buffer by measures.lengths. Bend track.straight along a line, one per ten metres. A platform's middle lies trackMiddle beside its track, which runs on its +Z side; platform-end meets a unit at x = 0. Arches and girders span one support to the next, truss bays repeat, piers repeat upwards from the ground to seat metres below the bed, an abutment looks away from the bridge. The wide arch, pier and abutment carry two tracks spacing apart, their middle between them. A signal stands beside the track on the left of the trains it is for, which run towards +X; its arm-danger or arm-clear stands at the post's arm. A diamond lies where two lines cross on the level. A footbridge stands in the middle between two tracks. A tunnel's portal looks out of the hill along +X, its face at x = 0; the ground behind it rises from its top. A lining stands in each of its bores. A cutting's wall has its back to +Z, its face 4.7 m from the track's middle. A shaft's tower stands on the land over a long bore.",
     lodSelection: {
       metric: "projected-bounding-sphere-height-fraction", referenceFovYDegrees: LOD_REFERENCE_FOV_Y,
       rule: "Use the first level whose minScreenSize is at most the asset's projected bounding-sphere diameter divided by the viewport height (radius / (distance * tan(fovY / 2)), scaled by the instance scale). referenceMaxDistance is the distance in metres at which that level ends for an unscaled instance at referenceFovYDegrees.",

@@ -86,6 +86,19 @@ test("the recipe builds a verified kit on one atlas whose parts join", {
     // Lowered, the arm reaches down; level, it reaches away from the track. Neither reaches over the track beside it.
     assert.ok(byKey["railway.signal.arm-clear"].bounds.min[1] < byKey["railway.signal.arm-danger"].bounds.min[1] - 1.5, "a clear arm is lowered");
     for (const arm of ["arm-danger", "arm-clear"]) assert.ok(byKey[`railway.signal.${arm}`].bounds.max[2] < 1.5, `${arm} stays clear of trains`);
+    // An engine fits through a tunnel's bore, and two bores lie under one wall as far apart as two tracks.
+    const { tunnel } = RAILWAY_MEASURES;
+    for (const stone of ["stone", "brick"]) {
+      const [portal, wide, wall] = [`railway.tunnel.portal-${stone}`, `railway.tunnel.portal-wide-${stone}`, `railway.tunnel.wall-${stone}`];
+      near(size(wide!, 2) - size(portal!, 2), RAILWAY_MEASURES.spacing, 1e-2, `the ${stone} portal of two bores`);
+      assert.deepEqual(byKey[wide!].bores, [-RAILWAY_MEASURES.spacing / 2, RAILWAY_MEASURES.spacing / 2]);
+      assert.ok(byKey[portal!].bounds.max[1] > tunnel.top, `the ${stone} portal's parapet holds the ground back`);
+      near(size(wall!, 0), tunnel.wall, 1e-2, `a unit of ${stone} wall`);
+      near(byKey[wall!].bounds.min[1], -tunnel.wallHigh, 1e-2, `the foot of the ${stone} wall`);
+    }
+    const lining = byKey["railway.tunnel.lining"].bounds;
+    assert.ok(engine < lining.max[1] && size("railway.engine", 2) < lining.max[2] - lining.min[2], "an engine fits through the bore");
+    assert.ok(byKey["railway.tunnel.shaft"].smoke[1] >= byKey["railway.tunnel.shaft"].bounds.max[1] - 0.2, "a shaft smokes at its top");
     // Between a double track's platforms the footbridge reaches both.
     assert.ok(size("railway.station.footbridge", 2) >= RAILWAY_MEASURES.spacing + 2 * platform.trackMiddle, "the footbridge reaches both platforms");
   } finally {
