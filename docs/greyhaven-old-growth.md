@@ -30,9 +30,9 @@ Metres, +Y up, right-handed. Each key is `greyhaven-old-growth.kit.<piece>`. Tre
 
 | Piece | What it is | Width × depth × height (m) | Triangles (full detail) | Collision |
 | --- | --- | --- | --- | --- |
-| `ancient-oak` | short, massive furrowed trunk on a flared, buttressed foot with burls; six heavy limbs into a broad, lumpy crown | 23.2 × 22.7 × 16.0 | 8,641 | trunk tube, 112 |
-| `ancient-beech` | a smooth grey column with algae patches, flanged foot, high dome | 18.8 × 24.8 × 25.1 | 8,216 | trunk tube, 80 |
-| `ancient-yew` | a fat, fluted red-brown and grey trunk splitting low into upright stems under a dense, dark crown | 11.5 × 13.6 × 12.5 | 8,568 | trunk tube, 96 |
+| `ancient-oak` | short, massive furrowed trunk on a flared, buttressed foot with burls; six heavy limbs into a broad, lumpy crown | 22.1 × 24.2 × 16.1 | 8,923 | trunk prism, 20 |
+| `ancient-beech` | a smooth grey column with algae patches, flanged foot, high dome | 24.4 × 26.6 × 24.6 | 8,444 | trunk prism, 20 |
+| `ancient-yew` | a fat, fluted red-brown and grey trunk splitting low into upright stems under a dense, dark crown | 16.1 × 14.1 × 12.3 | 8,902 | trunk prism, 20 |
 | `boulder-mossy` | a lumpy boulder, a third sunk, moss over its top | 1.4 × 1.1 × 0.62 | 1,043 | convex hull, 92 |
 | `stones-mossy` | five lumpy, half-sunk mossy stones up to 0.5 m | 1.5 × 1.0 × 0.21 | 2,478 | none |
 | `roots-trunk-ring` | seven surface roots round a 0.5 m circle, four forking | 5.0 × 5.0 × 0.35 | 3,092 | none |
@@ -74,14 +74,14 @@ The trees and both stone pieces declare a `lodChain` ([kit LOD policy](levels-of
 
 | Piece | Levels (triangles) | Silhouette at each switch (IoU) |
 | --- | --- | --- |
-| `ancient-oak` | 8,641 / 3,597 / 1,203 / 306 / impostor 16 | 0.90, 0.81, 0.72, 0.79 |
-| `ancient-beech` | 8,216 / 3,360 / 1,024 / 330 / impostor 16 | 0.91, 0.89, 0.85, 0.82 |
-| `ancient-yew` | 8,568 / 3,571 / 914 / 280 / impostor 16 | 0.90, 0.90, 0.87, 0.86 |
+| `ancient-oak` | 8,923 / 4,261 / 1,132 / 306 / impostor 16 | 0.90, 0.85, 0.79, 0.82 |
+| `ancient-beech` | 8,444 / 4,072 / 994 / 330 / impostor 16 | 0.90, 0.88, 0.85, 0.82 |
+| `ancient-yew` | 8,902 / 4,395 / 905 / 282 / impostor 16 | 0.91, 0.89, 0.90, 0.81 |
 | `boulder-mossy` | 1,043 / 468 / 229 / 104 | 0.99, 0.99, 0.99 |
 | `stones-mossy` | 2,478 / 1,038 / 494 / 217 | 1, 0.98, 0.96 |
 | scatter | `default` / `lod1`: roots 3,092 / 724, 2,426 / 500, 1,680 / 480; branches 1,464 / 276; pebbles 756 / 126; ferns 160 / 32, 80 / 20, 132 / 44 | — |
 
-The tree floors are the policy's cut-out 0.65; the oak's far hulls are its weakest (0.72 at `lod3`), because its broad, lobed crown is the least like a hull. The studio's alpha-coverage evidence (#979) measured the first scatter `lod1`s at 0.55 (hart's-tongue), 0.58 (pebbles) and 0.73 (polypody) of LOD0's coverage; keeping the longer fronds and larger pebbles, widened, brings every scatter `lod1` to 0.95–1.09.
+The tree floors are the policy's cut-out 0.65; the oak's far hulls are its weakest (0.79 at `lod3`), because its broad, lobed crown is the least like a hull. The studio's alpha-coverage evidence (#979) measured the first scatter `lod1`s at 0.55 (hart's-tongue), 0.58 (pebbles) and 0.73 (polypody) of LOD0's coverage; keeping the longer fronds and larger pebbles, widened, brings every scatter `lod1` to 0.95–1.09.
 
 ## Collision
 
@@ -101,7 +101,7 @@ The kit costs 3 materials, 5.0 MiB of texture memory and a 4.6 MiB download, at 
 
 The tables at the top of the recipe set everything: bark and leaf colours (`BARK`, `LEAVES`, `YEW`, `POLYPODY`, `TONGUE`), each tree's skeleton, crown, lobes, buttresses and burls (`TREES`), the levels (`TREE_LODS`, `TUBE_LODS`), roots (`ROOTS`), stones (`STONES`), pebbles (`PEBBLES`), branches (`BRANCHES`) and ferns (`FERNS`, `SCATTER_LOD1`). The recipe builds into any collection with `build(piece, level, collection, inputs)`. [`test/blender/greyhaven-old-growth/greyhaven-old-growth.test.ts`](../test/blender/greyhaven-old-growth/greyhaven-old-growth.test.ts) checks the wind packing, and with Blender the bundle, materials, cost limit, every chain against the policy, scatter distances, closed outward-wound collision and the foliage's `COLOR_1`; its suite hydrates only the three scans. [`crown-underside.py`](../test/blender/greyhaven-old-growth/crown-underside.py), run by the same file, casts rays through each tree's first two levels with the foliage atlas's own cut-out (#1114): from head height 3 and 5 m from the trunk, looking up 35–50°, the core must fill under 5 % of the crown, and from beside the tree at least 75 % of the crown's outline must stay covered. [`outward-bark.py`](../test/blender/greyhaven-old-growth/outward-bark.py), run by the same file, builds every bark tube piece of this kit and every [deadwood](greyhaven-deadwood.md) piece at every level and fails if more than 2 % of a shell's triangles point into it (#1112): `tube()`'s frames are left-handed (`side x top = -d`), so its faces wind for that, with the moss still on top.
 
-Review images are in [`review/greyhaven-old-growth/`](../review/greyhaven-old-growth/), rendered headless with Cycles from the recipe's own output on a plain stand-in ground, with a 1.8 m stand-in figure, the foliage drawn with back-face normals kept as #278 does: `game.jpg` from the 12 m, 0.42 rad pitch, 50° Greyhaven camera over a floor composed only of this kit (the forest-floor and deadwood kits would layer onto it; their KTX2 bundles don't load in Blender); `close.jpg` at eye level at the oak's foot; `pieces-game.jpg` each piece alone at the Greyhaven camera; `lods.jpg` the three trees' five levels and the stones' four. [`scripts/review-greyhaven-old-growth.py`](../scripts/review-greyhaven-old-growth.py) renders, with EEVEE from a build's GLBs and an earlier build's beside them, `crown-under.jpg` (under each ancient tree at head height, 4 m from the trunk, looking up 35° and 50°; before left, after right) and `crown-side.jpg` (each tree from beside it at head height; before left, after right) for #1114.
+Review images are in [`review/greyhaven-old-growth/`](../review/greyhaven-old-growth/), rendered headless with Cycles from the recipe's own output on a plain stand-in ground, with a 1.8 m stand-in figure, the foliage drawn with back-face normals kept as #278 does: `game.jpg` from the 12 m, 0.42 rad pitch, 50° Greyhaven camera over a floor composed only of this kit (the forest-floor and deadwood kits would layer onto it; their KTX2 bundles don't load in Blender); `close.jpg` at eye level at the oak's foot; `pieces-game.jpg` each piece alone at the Greyhaven camera; `lods.jpg` the three trees' five levels and the stones' four. [`scripts/review-greyhaven-old-growth.py`](../scripts/review-greyhaven-old-growth.py) renders, with EEVEE from a build's GLBs and an earlier build's beside them, `crown-under.jpg` (under each ancient tree at head height, 4 m from the trunk, looking up 35° and 50°; before left, after right) and `crown-side.jpg` (each tree from beside it at head height; before left, after right) for #1114. `mtree-branch-levels.jpg` ([#1381](https://github.com/moritzbrantner/asset-tooling/issues/1381)) sets the kit's trees grown from branch levels beside the earlier ones (left), each at the game camera, from the side and as a wireframe with its triangle count ([`scripts/review-tree-growth.py`](../scripts/review-tree-growth.py)); the other images show the earlier ones.
 
 ## What a consumer needs
 
