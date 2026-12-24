@@ -329,6 +329,15 @@
       ]
     },
     {
+      "repo": "moenarch-games/dustline",
+      "release": "wasteland-kit",
+      "note": "scripts/fetch-kit.sh checks the rolling tar and its manifest against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/wasteland-kit.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/wasteland-kit.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
       "repo": "moenarch-games/railhead",
       "release": "railway-kit",
       "note": "scripts/fetch-kit.sh checks the rolling tar against the pin",
