@@ -894,7 +894,7 @@ def items():
 def models():
     """The builder of each furniture model, from the size of its collider."""
     size = {name: tuple(b - a for a, b in zip(lo, hi)) for name, lo, hi in L["ITEMS"]}
-    w, d, h = size["table.1"]
+    w, h, d = size["table.1"]
     c = size["chair.1.1"]
     s = size["stool.1"]
     b = size["barrel.1"]

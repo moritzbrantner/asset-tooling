@@ -37,7 +37,7 @@ The source is baked onto the game mesh's unique UVs with `lod_bake.py`: a base c
 | Part | Colour | Normal and packed maps | Texel | Source triangles |
 | --- | --- | --- | --- | ---: |
 | `shell` | 2048 px | 1024 px | about 1.2 cm, a pixel of the game camera at 12 m | 123,642 |
-| `furniture` | 1024 px | 512 px | about 1 cm; chairs and stools are 1.7 times denser | 24,448 |
+| `furniture` | 1024 px | 512 px | about 1 cm; chairs and stools are 1.7 times denser | 24,464 |
 
 The colour also takes 45 % of the occlusion (`CAVITY`), because a client may read that map alone.
 
