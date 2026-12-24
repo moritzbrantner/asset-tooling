@@ -11,7 +11,7 @@ import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
   MANUAL_RELEASES, RELEASE_NODE_FAMILIES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, missingOrDifferent, pinnedVersion, plan, planDependencyChanges, planEntry,
-  releaseFiles, releaseSources, retryableGhError, rollingRelease, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, uploadBatches, versionOf, type FetchFile,
+  releaseFiles, releaseSources, retryableGhError, rollingRelease, sameJsonStructure, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, uploadBatches, versionOf, type FetchFile,
 } from "../scripts/publish-release.ts";
 
 const OLD = "a".repeat(64), NEW = "b".repeat(64);
@@ -300,6 +300,19 @@ describe("publish-release", () => {
     expect(changedReleaseFiles(live, built)).toEqual([]);
     expect(changedReleaseFiles(new Map([...live].filter(([name]) => name !== "lineage.json")), built)).toEqual(["lineage.json"]);
     expect(changedReleaseFiles(new Map([...live, ["descriptor.json", "sha256:00"]]), built)).toEqual(["descriptor.json"]);
+  });
+
+  test("a lineage.json with other entries publishes beside an unchanged tar (#1312)", () => {
+    const built = new Map([["zoo-animals.tar", "aa"], ["lineage.json", "new"]]);
+    const live = new Map<string, string | undefined>([["zoo-animals.tar", "sha256:aa"], ["lineage.json", "sha256:old"]]);
+    expect(changedReleaseFiles(live, built, new Set(["lineage.json"]))).toEqual(["lineage.json"]);
+
+    const member = (sha256: string) => ({ imported: { sha256 }, provenance: { issue: null as string | null }, clips: ["idle"] });
+    const byKey = { animals: { zebra: member("a") } }, byVariant = { animals: { zebra: { expressive: member("a"), juvenile: member("b") } } };
+    expect(sameJsonStructure(byKey, byVariant)).toBe(false);
+    expect(sameJsonStructure({ animals: { zebra: { expressive: member("a") } } }, byVariant)).toBe(false);
+    expect(sameJsonStructure(byKey, { animals: { zebra: { ...member("a"), clips: ["idle", "walk"] } } })).toBe(false);
+    expect(sameJsonStructure(byKey, { animals: { zebra: { ...member("b"), provenance: { issue: "#1" } } } })).toBe(true);
   });
 
   test("a pinned consumer blocks unless its default or re-pin branch pins the new build", async () => {
