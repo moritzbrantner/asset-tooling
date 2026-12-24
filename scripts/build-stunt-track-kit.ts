@@ -51,6 +51,8 @@ const VALIDATOR_WARNINGS = ["MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"];
 type Json = Record<string, any>;
 type Vec3 = [number, number, number];
 export const stuntTrackKey = (piece: string) => `stunt.${piece}`;
+/** Whether a piece holds only what shines; the lighthouse, `tower.light`, does not. */
+export const shines = (piece: string) => /-light$|^car\.light$|-lamp$/.test(piece);
 export const ceilingOf = (piece: string) => STUNT_TRACK_CEILINGS[piece.replace(/^(car\.[a-z]+).*/, "$1")] ?? STUNT_TRACK_CEILINGS[piece.split(".")[0]!]!;
 
 type Inputs = { script: BlenderSpecInput } & Record<string, BlenderSpecInput>;
@@ -208,11 +210,11 @@ export async function buildStuntTrackKit({ outDir, log = () => {}, families }: {
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       ...observations,
       ...(own ? { parts: Object.fromEntries(document.getRoot().listNodes().map((node) => [node.getName(), node.getMesh()!.listPrimitives().reduce((sum, primitive) => sum + primitive.getIndices()!.getCount() / 3, 0)])) } : {}),
-      ...(/light$|lamp$/.test(piece) ? { light: true } : {}),
+      ...(shines(piece) ? { light: true } : {}),
       // What a car can touch: the blocks on a road (its surface is in `track.pieces`), or a box about a thing beside it.
       collisionProxies: own
         ? own.blocks.map((block, index) => ({ name: `${piece}-${index}`, tag: "solid", center: block.centre, size: block.size }))
-        : /light$|lamp$|^land|^wind.rotor|^car/.test(piece) ? [] : [box],
+        : shines(piece) || /^land|^wind.rotor|^car/.test(piece) ? [] : [box],
       lods: {
         boundingSphere: { center: box.center, radius },
         levels: levels.map((level, index) => {

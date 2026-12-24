@@ -11,7 +11,7 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   STUNT_TRACK_CAR, STUNT_TRACK_DESCRIPTOR_ATTACHMENT, STUNT_TRACK_MATERIAL, STUNT_TRACK_RELEASE, STUNT_TRACK_SKINS, buildStuntTrackKit, collisionMesh, createStuntTrackSpec, roadSurface,
-  stuntTrackKey, type TrackPiece,
+  shines, stuntTrackKey, type TrackPiece,
 } from "../../../scripts/build-stunt-track-kit.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 
@@ -28,6 +28,10 @@ test("a spec runs the packaged recipe for exactly one family", () => {
   const spec = createStuntTrackSpec({ family: "bend-1-l", inputs: { script: input("stunt_track_kit") }, blenderVersion: "5.2.2" });
   assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, family: "bend-1-l" } });
   assert.equal(spec.assetId, "stunt.bend-1-l");
+});
+
+test("only what shines counts as light", () => {
+  assert.deepEqual(["car.light", "gate.check-light", "tower.light-lamp", "tower.light", "gate.check", "car.wheel"].map(shines), [true, true, true, false, false, false]);
 });
 
 test("a piece's collision mesh lies between its edges and looks up", () => {
