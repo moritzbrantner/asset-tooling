@@ -199,6 +199,19 @@ test("Bake Maps carries the field's shape and paint into one material's maps", {
   assert.ok(wrong.colour > 0.06, `one flat colour is told apart: ${wrong.colour}`);
 });
 
+test("with Occlusion on, the material reads the packed map as its occlusion, and a further step keeps it", { skip, timeout: TIMEOUT }, async () => {
+  const { low } = await pipeline();
+  const baked = await run("Bake Maps", { Detailed: asInput(await field()), Mesh: asInput(low) }, { "Texture Size": 128, Samples: 1, Occlusion: true });
+  for (const result of [baked, await run("Simplify Mesh", { Mesh: asInput(baked) }, { Triangles: 1200 })]) {
+    const [material] = (await read(result)).getRoot().listMaterials();
+    assert.ok(material!.getOcclusionTexture(), "the material has an occlusionTexture");
+    assert.equal(material!.getOcclusionTexture(), material!.getMetallicRoughnessTexture(), "occlusion is packed with roughness and metallic");
+    assert.deepEqual([material!.getOcclusionTextureInfo()!.getTexCoord(), material!.getOcclusionStrength()], [0, 1]);
+    const { pixels } = await decodePng(material!.getOcclusionTexture()!.getImage()!), red = Array.from({ length: pixels.length / 4 }, (_, i) => pixels[i * 4]! / 255);
+    assert.ok(red.some((v) => v > 0.9) && red.filter((v) => v < 0.7).length > red.length * 0.01, "its red is the rocks' occlusion, not one value");
+  }
+});
+
 test("a new budget reruns the simplification and the bake, not the group; a replay writes the same bytes", { skip, timeout: TIMEOUT }, async () => {
   const { baked } = await pipeline();
   const again = await run("Rock Field", { Terrain: await terrain(), Rock: await stone() }, FIELD);
