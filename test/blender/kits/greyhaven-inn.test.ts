@@ -1,15 +1,21 @@
 // Greyhaven Outpost inn (#272, docs/greyhaven-inn.md): the scripted Blender recipe builds a verified
 // gltf-resources-v1 bundle whose descriptor fits mmorpg's inn collider 101, keeps the doorway open, and
-// gives the door a hinge whose open sweep stays inside the room and clear of the furniture.
+// gives the door a hinge whose open sweep stays inside the room and clear of the furniture. Its shell and furniture
+// (#970) are simple meshes with baked maps, whose oak photograph needs the kits' Git LFS payloads.
 // The build skips unless ASSET_TOOLING_BLENDER names a Blender (the hosted blender-script job).
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import type { Mesh, Node } from "@gltf-transform/core";
+import { documentBounds } from "../../../src/kit-bundle.js";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import { INN_DESCRIPTOR_ATTACHMENT, INN_DESCRIPTOR_SCHEMA, INN_PARTS, INN_PLACEMENT_FOOTPRINT, buildGreyhavenInn, createInnAssetSpec } from "../../../scripts/build-greyhaven-inn.ts";
+
+const meshTriangles = (mesh: Mesh) => mesh.listPrimitives().reduce((sum, primitive) => sum + primitive.getIndices()!.getCount() / 3, 0);
+const triangleCount = (nodes: Node[]) => nodes.reduce((sum, node) => sum + meshTriangles(node.getMesh()!), 0);
 
 type Box = { min: number[]; max: number[] };
 const overlaps = (a: Box, b: Box, epsilon = 1e-6) => [0, 1, 2].every((k) => a.min[k]! < b.max[k]! - epsilon && b.min[k]! < a.max[k]! - epsilon);
@@ -40,6 +46,23 @@ test("the inn recipe builds a verified bundle that fits collider 101 with an ope
     assert.deepEqual([...new Set(colliders.map((c) => c.tag))].sort(), ["door", "floor", "furniture", "wall"]);
     for (const c of colliders) assert.equal(c.node, `collider.${c.tag}.${c.name}`);
     assert.deepEqual(colliders.filter((c) => c.tag === "furniture").map((c) => c.name).sort(), [...d.furniture].sort(), "every furniture node has its collider");
+    // The shell and the furniture are simple meshes with one material of baked maps each (#970), inside their old budgets.
+    for (const [part, drawn, nodes] of [["shell", 1_100, ["inn.floor", "inn.walls"]], ["furniture", 3_400, d.furniture]] as const) {
+      const root = built.documents[part].getRoot();
+      const placed = root.listNodes().filter((node) => node.getMesh());
+      assert.deepEqual(placed.map((node) => node.getName()).sort(), [...nodes].sort());
+      assert.ok(triangleCount(placed) <= drawn, `${part} draws ${triangleCount(placed)} triangles, at most ${drawn}`);
+      assert.deepEqual(root.listMaterials().map((material) => material.getName()), [`greyhaven-inn-${part}`]);
+      const material = root.listMaterials()[0]!;
+      assert.equal(material.getExtras().normalMapSpace, "object");
+      assert.ok(material.getBaseColorTexture() && material.getNormalTexture());
+      assert.equal(material.getOcclusionTexture(), material.getMetallicRoughnessTexture(), "occlusion, roughness and metallic share one map");
+      assert.ok(built.observations[part].source.triangles > 10 * root.listMeshes().reduce((sum, mesh) => sum + meshTriangles(mesh), 0), "the maps come from a detailed source");
+    }
+    // Every item stays in its collider, but for the hearth's mantel and breast, which stand out over it as they always have.
+    for (const box of colliders.filter((c) => c.tag === "furniture" && c.name !== "hearth")) {
+      assert.ok(inside(documentBounds(built.documents.furniture, box.name), box, 0.003), `${box.name} fits its collider`);
+    }
     // The doorway (between the jambs, below the lintel, through the wall) is free of every wall collider.
     const doorway: Box = { min: [-0.6, 0, 4.5], max: [0.6, 2.2, 4.8] };
     for (const wall of colliders.filter((c) => c.tag === "wall")) assert.ok(!overlaps(wall, doorway), `${wall.name} stays out of the doorway`);

@@ -2,7 +2,12 @@
 
 This is the build recipe for the first enterable, furnished building of [#272](https://github.com/moritzbrantner/asset-tooling/issues/272), the inn of mmorpg's Greyhaven Outpost (collider 101, consumer [mmorpg#158](https://github.com/moritzbrantner/mmorpg/issues/158)). The issue records the owner decisions: a complete furnished inn, a hinged server-synced `dynamic-door` (mmorpg#158 Q3 = B), and free sources or scripted Blender recipes only (Decisions 1.1.7, 3.1.2 and 6.1.4).
 
-The inn is an original **scripted Blender recipe**, [`adapters/blender/inn.py`](../adapters/blender/inn.py). It follows the [humanlike style spec](style-humanlike.md): factor-only PBR materials (plaster, stone, timber, floorboard, wood, shingle, iron, glass and soot), no textures or UVs, and chamfered timber. It uses no third-party asset.
+The inn is an original **scripted Blender recipe**, [`adapters/blender/inn.py`](../adapters/blender/inn.py), which owns the layout and the colliders. Its parts are at two standards:
+
+- **Shell and furniture** ([#970](https://github.com/moritzbrantner/asset-tooling/issues/970)) are [simple meshes with baked maps](#the-shell-and-furniture), from [`inn_rooms.py`](../adapters/blender/inn_rooms.py).
+- **Ceiling, roof and door** still have factor-only materials (plaster, timber, wood, shingle and iron) without textures or UVs. They are the inn's remaining flat parts.
+
+The one third-party source is Poly Haven's CC0 `old_planks_02` photograph (`poly-haven.old-planks-02-diff-2k-jpg` in the catalogue), which all the shell's and furniture's oak is cut from.
 
 ## Build
 
@@ -10,7 +15,7 @@ The inn is an original **scripted Blender recipe**, [`adapters/blender/inn.py`](
 ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-inn.ts --out <directory>
 ```
 
-[`scripts/build-greyhaven-inn.ts`](../scripts/build-greyhaven-inn.ts) runs the recipe once per part through `external.blender.script@1`, then imports each GLB through `scene.import.gltf@2`. It measures the descriptor on the imported GLBs, exports a `gltf-resources-v1` bundle (`asset.bundle@4`) and packs `<directory>/greyhaven.inn.tar`. It needs no network, no LFS payloads and no GPU. Blender installed as a snap can only read and write under `$HOME`, so set `TMPDIR` to a directory there. The script writes `lineage.json` with the recipe hash and every part's AssetRef.
+[`scripts/build-greyhaven-inn.ts`](../scripts/build-greyhaven-inn.ts) runs the recipe once per part through `external.blender.script@1`, then imports each GLB through `scene.import.gltf@2`. It measures the descriptor on the imported GLBs, exports a `gltf-resources-v1` bundle (`asset.bundle@4`) and packs `<directory>/greyhaven.inn.tar`. It needs no network and no GPU, but the planks photograph from Git LFS (`git lfs pull --include "assets/canonical/poly-haven.old-planks-02-diff-2k-jpg/**"`). The two bakes take about four minutes on 16 cores. Blender installed as a snap can only read and write under `$HOME`, so set `TMPDIR` to a directory there. The script writes `lineage.json` with the recipe hash and every part's AssetRef.
 
 ## Conventions
 
@@ -18,17 +23,43 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-inn.ts --out <direct
 - **Origin:** the footprint's base centre. Every part shares this frame, so the parts are placed together with one transform.
 - **Footprint:** the roof's eaves span exactly 14 × 10 m, and the ridge is at 6 m. That is mmorpg's inn collider 101 (x 8–22 m, z −5–5 m, 6 m high). The walls stand 0.2 m inside it, at x ±6.8 m and z ±4.8 m, with 0.3 m thickness and 3.2 m height. The room is 13 × 9 m, the ceiling is at 3.0 m and the floor's top is at 0.02 m.
 
+## The shell and furniture
+
+Both parts follow the owner's rule of 2026-12-23 (#1324): a triangle is there for the outline, and everything under about 5 cm is in the maps. Each has one material of its own, `greyhaven-inn-shell` and `greyhaven-inn-furniture`.
+
+`inn_rooms.py` describes each part once and builds it twice:
+
+- **The game mesh** is a quad per plaster panel and per side of a timber, and a few boxes per item.
+- **The source** is the same part as a mason and a joiner would make it: laid plinth stones, single floorboards in staggered lengths with their nails, a boarded dado, leaded panes, shutters with ledges and straps, coopered staves and hoops, coursed masonry round the hearth. It carries grain and stone relief as bumps.
+
+The source is baked onto the game mesh's unique UVs with `lod_bake.py`: a base colour, an **object-space** normal map (`extras.normalMapSpace: "object"`, no tangents) and one packed map with occlusion, roughness and metallic.
+
+| Part | Colour | Normal and packed maps | Texel | Source triangles |
+| --- | --- | --- | --- | ---: |
+| `shell` | 2048 px | 1024 px | about 1.2 cm, a pixel of the game camera at 12 m | 123,642 |
+| `furniture` | 1024 px | 512 px | about 1 cm; chairs and stools are 1.7 times denser | 24,448 |
+
+The colour also takes 45 % of the occlusion (`CAVITY`), because a client may read that map alone.
+
+To change the look, edit the tones at the top of `inn_rooms.py`. For the layout, edit `inn.py`: walls, windows, items and colliders come from its tables. In a live Blender, `use(inn.layout(), garden, common)` and `build(part, collection, wood, detail=True)` show the source without a bake.
+
+**Construction outside:** a stone plinth weathered back under an oak sill beam, posts, a head rail over the windows, corner braces and a top plate, with plaster panels 4.8 cm behind the timber face. The windows keep their openings and gain shutters, which stand 6.2 cm out from the wall's collider. **Inside:** a boarded dado, plaster smoked towards the ceiling, posts under the ceiling beams, and floorboards worn pale from the door to the bar.
+
+**Furniture:** twelve chairs, three tables, three stools and four barrels each share one mesh, so an item is a node placed on its model. Only the hearth's mantel and chimney breast stand outside their collider, as they did before.
+
+![The shipped inn and the new shell and furniture at the game camera, with their wireframes](../review/greyhaven-inn/shell-furniture-game-camera.jpg)
+
 ## Bundle
 
 Every entry has variant `default`. Each is one `scenes/<key>/default.gltf` with its `.bin`.
 
 | Key | Contents | Triangles |
 | --- | --- | --- |
-| `greyhaven.inn.shell` | Stone-plinth and plaster walls with timber framing, the doorway (1.2 × 2.2 m, centred on the front wall), six glazed windows, the plank floor and the stone threshold. It also has an empty node `door.hinge`. The descriptor is its `inn-descriptor` attachment. | 3,304 |
+| `greyhaven.inn.shell` | Stone-plinth and plaster walls with timber framing, the doorway (1.2 × 2.2 m, centred on the front wall), six glazed windows, the plank floor and the stone threshold. It also has an empty node `door.hinge`. The descriptor is its `inn-descriptor` attachment. | 1,026 |
 | `greyhaven.inn.ceiling` | The ceiling and its beams. | 236 |
 | `greyhaven.inn.roof` | The gabled shingle roof with the plaster gables and the ridge beam. | 572 |
 | `greyhaven.inn.door` | The plank door leaf with battens, iron straps and ring handles. The hinge axis is the origin's +Y, the closed leaf runs along +X, and there is an empty node `hinge`. | 408 |
-| `greyhaven.inn.furniture` | One named node per item: an L-shaped bar counter (`bar-counter.1`, `.2`), the `back-shelf` with bottles, three tables (`table.1`–`.3`), twelve chairs (`chair.<table>.<n>`), three bar stools, four barrels and the `hearth`. | 5,940 |
+| `greyhaven.inn.furniture` | One named node per item: an L-shaped bar counter (`bar-counter.1`, `.2`), the `back-shelf` with bottles, jugs and tankards, three trestle tables (`table.1`–`.3`), twelve chairs (`chair.<table>.<n>`), three bar stools, four barrels and the `hearth`. | 3,320 drawn, 1,282 stored |
 | `greyhaven.inn.collision` | One axis-aligned box per collider, named `collider.<tag>.<name>`. | 408 |
 
 `roof` and `ceiling` are separate entries, so a consumer can hide both for interior views (`hideForInterior`).
@@ -59,9 +90,9 @@ These boxes are inputs for mmorpg's authoritative physics colliders. The game st
 
 ## Release
 
-A consumer pins the release tag, the tar sha256 and its own copy of `export.ref.json` ([asset-bundles.md](asset-bundles.md#release-distribution-and-consumer-pinning)). It reads each part with `readAssetBundleGltf(dir, manifest, "greyhaven.inn.<part>", "default")` and the descriptor with `readAssetBundleAttachment(dir, manifest, "greyhaven.inn.shell", "default", "inn-descriptor")`.
+`greyhaven-inn` is one rolling release ([`releases/greyhaven-inn.json`](../releases/greyhaven-inn.json)), which CI publishes when a change to it merges. It replaces the immutable `greyhaven-inn-v1`, whose keys, descriptor schema, footprint and collision boxes it keeps; that release stays as it is. mmorpg moves over by naming `greyhaven-inn` in its `scripts/bundles.json` and dropping `immutable`.
 
-Two cold builds on 2026-10-17 from separate object stores (Blender 5.2.2 snap) produced the same tar: sha256 `4f0b2956327e445fc4ac84ded831b9395988d02ea8a87904f53039f71ef0d27e`, 588,800 bytes, with manifest sha256 `a5046743a144b208706aecd83c612125ff7473a6d31dbccc2e84e6c570819e7e` (6,710 bytes). This is a record of those runs, not a byte-exact replay contract.
+The bundle ships KTX2 textures (`KHR_texture_basisu`), so a consumer needs a transcoder. It reads each part with `readAssetBundleGltf(dir, manifest, "greyhaven.inn.<part>", "default")` and the descriptor with `readAssetBundleAttachment(dir, manifest, "greyhaven.inn.shell", "default", "inn-descriptor")`.
 
 ## Tests
 
@@ -69,6 +100,7 @@ Two cold builds on 2026-10-17 from separate object stores (Blender 5.2.2 snap) p
 
 - the bundle and the tar verify, and there are six entries;
 - the footprint is exactly 14 × 10 × 6 m;
+- the shell and the furniture keep their triangle budgets, their node names, one material each and its maps, and every item but the hearth stays in its collider;
 - the colliders are named by tag, and every furniture item has one;
 - no wall collider reaches into the doorway, the closed leaf fits the doorway and the open leaf stays inside the room;
 - every furniture box is inside the room, clear of the door's swing and of a 1.2 m path from the door to the bar, and no two items overlap (apart from the two joined counter pieces).

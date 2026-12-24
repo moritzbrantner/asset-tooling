@@ -1,0 +1,11 @@
+{
+  "script": "scripts/build-greyhaven-inn.ts",
+  "blender": true,
+  "lfs": true,
+  "ktx": true,
+  "budget": {
+    "materials": 8,
+    "textureMemoryMB": 11,
+    "downloadMB": 3
+  }
+}
