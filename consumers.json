@@ -254,6 +254,12 @@
       "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
     },
     {
+      "repo": "moenarch-games/mmorpg",
+      "release": "ability-icons",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #1968)"
+    },
+    {
       "repo": "moenarch-games/zoo",
       "release": "zoo-scenery",
       "updates": "renovate",
