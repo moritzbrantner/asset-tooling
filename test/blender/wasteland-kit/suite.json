@@ -1,0 +1,6 @@
+{
+  "note": "The wasteland kit: one atlas run and some 200 small Blender runs, three at a time, then the KTX2 atlas.",
+  "lfs": [],
+  "timeout": 60,
+  "ktx": true
+}
