@@ -936,7 +936,7 @@ def truck(p):
     for z in (-0.86, 0.86):
         p.box((-2.80, 0.98, z - 0.13), (-2.75, 1.06, z + 0.13), "lamp-red")
     p.plain()
-    return {"wheelRadius": 0.56, "wheels": [name for name in p.nodes if name.startswith("wheel")],
+    return {"wheels": [name for name in p.nodes if name.startswith("wheel")],
             "seats": [[1.12, 1.12, -0.42], [1.12, 1.12, 0.42]], "bed": {"min": [-2.70, 1.08, -1.02], "max": [0.34, 1.55, 1.02]}, "exhaust": [0.48, 2.78, -0.82]}
 
 
@@ -1008,7 +1008,7 @@ def buggy(p):
     if p.level < 2:
         p.box((x - 0.18, y + 0.12, 0.12), (x + 0.12, y + 0.36, 0.30), "olive", bottom=True)
     p.on("body")
-    return {"wheelRadius": 0.56, "wheels": [name for name in p.nodes if name.startswith("wheel")], "seats": [[-0.02, 0.84, -0.26], [-0.02, 0.84, 0.26]],
+    return {"wheels": [name for name in p.nodes if name.startswith("wheel")], "seats": [[-0.02, 0.84, -0.26], [-0.02, 0.84, 0.26]],
             "gun": {"pivot": [x, y, 0], "muzzle": [x + 1.4, y + 0.33, 0]}}
 
 

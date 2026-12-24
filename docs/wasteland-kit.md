@@ -43,7 +43,7 @@ The `wasteland-kit-descriptor` attachment is on `wasteland.person.hand.a`. Every
 | Field | On | Value |
 | --- | --- | --- |
 | `height`, `stride`, `clips` | people | 1.8; the metres one loop of a gait covers; seconds and whether it loops, per clip |
-| `wheels`, `wheelRadius` | vehicles | the nodes that turn about Z (their places are in `parts`), 0.56 |
+| `wheels` | vehicles | the nodes that turn about Z; their places are in `parts`, as high as their radius |
 | `seats`, `bed`, `exhaust`, `gun` | vehicles | where people sit, the box a load fills, where smoke leaves, the gun's pivot and muzzle |
 | `doors`, `work`, `stand`, `muzzle` | buildings | where people go in, work, keep watch, and fire from |
 | `smoke`, `sparks` | buildings | where an effect starts |

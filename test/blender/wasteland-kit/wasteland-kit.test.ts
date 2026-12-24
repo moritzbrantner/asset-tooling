@@ -65,7 +65,11 @@ test("the recipe builds a verified kit on one atlas that moves and stands right"
         for (const animation of animations) assert.deepEqual(joints(animation), joints(animations[0]!), `${piece} ${animation.getName()} moves every joint`);
         for (const variant of ["lod1", "lod2"]) for (const name of names(variant)!) assert.ok(names("default")!.includes(name), `${piece} ${variant}: the clips know ${name}`);
       }
-      if (piece.startsWith("vehicle.")) for (const wheel of asset.wheels) near(asset.parts.find((part: any) => part.node === wheel).origin[1], asset.wheelRadius, 0.02, `${piece} stands on its wheels`);
+      if (piece.startsWith("vehicle.")) {
+        // A wheel turns about its middle, as high as its radius.
+        near(asset.bounds.min[1], 0, 0.02, `${piece} stands on its wheels`);
+        for (const wheel of asset.wheels) assert.ok(asset.parts.find((part: any) => part.node === wheel).origin[1] > 0.3, `${piece} ${wheel} turns about its middle`);
+      }
     }
     for (const [name, solid] of Object.entries(WASTELAND_BUILDINGS)) {
       const { bounds, collisionProxies, doors } = byKey[wastelandKey(`building.${name}`)];

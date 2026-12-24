@@ -69,7 +69,7 @@ export const WASTELAND_LOD_DISTANCES = [60, 180] as const;
 export const WASTELAND_CLIPS = ["idle", "walk", "run", "carry", "strike", "tend", "aim", "shoot", "ready", "patrol", "sit", "sleep", "wounded", "die"] as const;
 const LOD_REFERENCE_FOV_Y = 60;
 /** Observations a piece may declare that the descriptor passes on. */
-const EXTRAS = ["height", "stride", "clips", "wheelRadius", "wheels", "seats", "bed", "exhaust", "gun", "doors", "work", "smoke", "sparks", "stand", "muzzle", "reach"] as const;
+const EXTRAS = ["height", "stride", "clips", "wheels", "seats", "bed", "exhaust", "gun", "doors", "work", "smoke", "sparks", "stand", "muzzle", "reach"] as const;
 
 export const wastelandKey = (piece: string) => `wasteland.${piece}`;
 
