@@ -190,9 +190,9 @@ test("a split suite runs one job per test file, each named after its file (#1315
   expect(all.find(({ suite }) => suite === "moss")).toMatchObject({ name: "moss", tests: "test/blender/moss/" });
 
   // A change picks only the files that read it: the Town House's measuring code is not the Tree's.
-  expect(ciPlan(["test/blender/oracles/town-house-measure.ts"]).blender.map(({ name }) => name)).toEqual(["oracles/town-house"]);
+  expect(blenderPlan(["test/blender/oracles/town-house-measure.ts"], undefined, SOURCES()).map(({ name }) => name)).toEqual(["oracles/town-house"]);
   // The suite's own settings file runs every file of it.
-  expect(ciPlan(["test/blender/oracles/suite.json"]).blender.map(({ name }) => name)).toEqual(oracles.map(({ name }) => name));
+  expect(blenderPlan(["test/blender/oracles/suite.json"], undefined, SOURCES()).map(({ name }) => name)).toEqual(oracles.map(({ name }) => name));
 
   const workflow = readFileSync(".github/workflows/validate.yml", "utf8").replaceAll("\r\n", "\n");
   expect(workflow).toContain("name: blender-script (${{ matrix.name }})");
