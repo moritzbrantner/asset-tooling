@@ -21,7 +21,7 @@ def read_occlusion(material, socket):
     tree.links.new(packed.outputs["Red"], socket)
 
 
-def bake(group,name, inputs, values, meshes, adjust=None, tangent=None):
+def bake(group, name,inputs, values, meshes, adjust=None, tangent=None):
     """``bake_level`` onto a fresh unwrap. It measures its own ray distance from the 95th percentile of the gap between
     the two meshes. An operation may ``adjust`` the globals of its module first, and ``tangent`` turns the baked
     object-space normal map into a tangent-space one; without it the material says that the map is in object space."""
