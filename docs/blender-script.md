@@ -47,6 +47,22 @@ The runner reads the declared script once, verifies that byte snapshot against t
 
 The backend declares exact capability, and `verify` replays the script and compares output bytes. With one Blender binary, Blender's glTF exporter produces byte-identical output across processes for scripts that avoid nondeterministic data. One known exception: bevel-derived UV coordinates can differ in their final float bits between runs, so untextured assets should export with `export_texcoords=False`.
 
+### The same bytes on every runner
+
+One recipe with one Blender gives other bytes on another machine for three reasons (measured on hosted runners on 2026-12-24, [#1282](https://github.com/moritzbrantner/asset-tooling/issues/1282)):
+
+| Difference | Where it comes from | What removes it |
+| --- | --- | --- |
+| Processors with and without AVX-512 | numpy has other code for AVX-512, which rounds differently: single texels of packed atlases | the launcher |
+| The number of processor threads | Blender's Decimate gives other triangles | the launcher |
+| Intel and AMD | Blender's mesh raycast (selected-to-active bakes, raycast nodes) uses Embree, which divides through the processor's approximate reciprocal. The makers' tables differ, so hits differ in their last bits, and a ray at an edge can hit another face | nothing in a released Blender; the publish job builds on AMD only |
+
+`bun scripts/repeatable-blender.ts <blender> <launcher>` writes the launcher: it starts that Blender with four threads, as a hosted runner has, and with numpy and OpenBLAS held to AVX2. The `build-release` action runs every release build through it. To compare a local build with a published one, point `ASSET_TOOLING_BLENDER` at a launcher on an AMD machine.
+
+**What a publish compares.** The `Publish rolling releases` workflow compares the built tar's sha256 with the live one, and both come from AMD runners through the launcher. So a different tar is a change of content, or the first publish after a change to the launcher or Blender. A job cannot ask for a processor, so a Blender release whose publish job lands on another one builds nothing, says so in a notice and starts the workflow again for that release; after ten handovers without an AMD runner it fails. `release-consumer` on a pull request builds on whatever runner it gets and names the processor in its log: on Intel it reports changed entries for a kit whose AMD build is unchanged.
+
+With empty caches and the launcher, `limestone-rocks`, `greyhaven-trees` and `greyhaven-pines` each gave one tar on EPYC 7763, 9V74 and 9V45 (Zen 3 to 5) and one other tar on the Intel runners. Other kits were not compared.
+
 ## Installing Blender
 
 Generation never downloads Blender. `adapters/blender/release.json` names the managed release that CI and `mise run setup:blender` install (version, official archive URL, and SHA-256; 5.3.0), and
