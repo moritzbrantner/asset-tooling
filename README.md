@@ -88,6 +88,7 @@ As of 2026-12-24, 18 of 78 rolling releases have no active consumer:
 - `reward-effects`
 - `settlement-bridges`
 - `settlement-facades`
+- `shade-workshop`
 - `siege-castle`
 - `spike-traps`
 - `village-garden`
