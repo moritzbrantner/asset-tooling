@@ -131,7 +131,7 @@ Greyhaven use: **mmorpg** means mmorpg consumes it ([`consumers.json`](../consum
   - Creatures: `greyhaven-wildlife`, `greyhaven-farm-animals`, `greyhaven-ambient-animals`, `greyhaven-monsters`, `mounts`, `zoo-animals`, `shooter-combat-robot`, `shooter-robot-locomotion`.
   - Effects and sounds: `combat-effects`, `spell-effects`, `strike-effects`, `reward-effects`, `zoo-effects`, `raid-effects`, `feedback-kits`, `combat-sounds`, `zoo-sounds`, `zoo-ambience`, `shooter-sounds`.
   - Map tiles: `maps-shortbread`.
-- **Outside `releases/`:** the inn (`scripts/build-greyhaven-inn.ts`, no rolling release) and the manual `greyhaven-starter` release.
+- **Outside `releases/`:** the inn (`scripts/build-greyhaven-inn.ts`, no rolling release until #970, which bakes its [shell and furniture](greyhaven-inn.md#the-shell-and-furniture)) and the manual `greyhaven-starter` release.
 
 ## What a bake would buy
 
