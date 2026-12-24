@@ -26,6 +26,7 @@ export type Values = Record<string, GeometryNodeValue>;
 export type Measured = {
   triangles: number; size: number[]; bottom: number; middle: number[]; mapped: Record<string, boolean>; unassigned: number; metrics: Record<string, number>;
   same?: { points: number; mapped: number | null; triangles: Record<string, [number, number]>; maps?: number | null; lone?: number | null };
+  through?: number | null;
 };
 /** What furniture_oracle.py says of one piece: its slots' materials, and the numbers its generator handed each part's builder. */
 export type Drawn = { materials: (string | null)[]; drawn: Record<string, Record<string, number | boolean | number[]>> };
@@ -39,9 +40,10 @@ export type Parts = Record<string, (string | number)[]>;
 /**
  * `sameWithin`: also judge the UVs by themselves, each corner's against those of the other mesh's corners within that
  * many metres of its place (`same.maps`, and `same.lone` for the corners with none there). `sameMapShift`: metres to
- * slide the first mesh's UVs by before the two are compared, for a control.
+ * slide the first mesh's UVs by before the two are compared, for a control. `through`: also say how far what a piece
+ * with a seat stands on rises above the seat's upper face (`Measured.through`).
  */
-export type MeasureJob = { name: string; kind: "table" | "chair" | "bench" | "sofa"; parts: Parts; without?: string[]; same?: string; sameParts?: Parts; sameShift?: number[]; sameWithin?: number; sameMapShift?: number[] } & ({ mesh: string } | { control: "box"; size: number[] });
+export type MeasureJob = { name: string; kind: "table" | "chair" | "bench" | "sofa"; parts: Parts; without?: string[]; same?: string; sameParts?: Parts; sameShift?: number[]; sameWithin?: number; sameMapShift?: number[]; through?: boolean } & ({ mesh: string } | { control: "box"; size: number[] });
 
 // Named as URLs so that a change to either script runs the tests that use it (scripts/source-closure.ts).
 const ORACLE = new URL("./furniture_oracle.py", import.meta.url), MEASURE = new URL("./furniture_measure.py", import.meta.url);
@@ -120,13 +122,23 @@ export function bell(unit: number, average: number, deviation: number, least: nu
 /** The numbers one of Infinigen's builders was handed, with the piece's sizes. */
 export type Handed = Record<string, number> & { dimensions: number[] };
 /**
+ * The setting of Chair and of Bench that ends what the seat stands on below the seat's upper face wherever it dips
+ * (furniture.py's `under_seat`). On is how the groups ship, by the owner's decision of 2026-12-24
+ * (asset-tooling#1384). Off is how Infinigen builds them: every leg and frame ends half the seat's thickness below
+ * the seat's corners, and comes up through a thin seat that dips far. So a piece rebuilt from Infinigen's numbers has
+ * it off (`seatAsDrawn`), and `underSeat` checks it on.
+ */
+export const FITTED = "Legs Under Seat";
+/**
  * The settings that make a group with the chair's seat and back (Chair, Bench) build the seat Infinigen drew, from the
- * numbers its generator handed `chair_dining_seat_slat_back` or `chair_dining_seat_solid_back`. What the piece stands on is the piece's own.
+ * numbers its generator handed `chair_dining_seat_slat_back` or `chair_dining_seat_solid_back`, with its legs ended
+ * where Infinigen ends them. What the piece stands on is the piece's own.
  */
 export function seatAsDrawn({ drawn }: Drawn): Values {
   const slats = drawn.chair_dining_seat_slat_back, seat = (slats ?? drawn.chair_dining_seat_solid_back)! as Handed;
   const [depth, width, height] = seat.dimensions as [number, number, number], over = seat.back_height! - seat.back_sink!;
   const made: Values = {
+    [FITTED]: false,
     Variety: 0, Depth: depth, Width: width, "Seat Height": height, "Seat Thickness": seat.thickness!, "Front Bow": seat.front_bow! / depth, "Rear Bow": seat.back_bow! / depth, "Front Dip": seat.front_dip! / depth,
     "Seat Rounding": seat.seat_round! / seat.thickness!, "Back Height": over, "Back Lean": seat.slant!, "Back Curve": -seat.back_bend! / (0.15 * over),
   };
@@ -152,6 +164,39 @@ export function seatDrawnBy(seed: number, depths: [number, number]) {
 
 export const near = (actual: number, expected: number, within: number, what: string) => assert.ok(Math.abs(actual - expected) <= within, `${what}: ${actual}, expected ${expected} within ${within}`);
 export const more = (actual: number, than: number, what: string) => assert.ok(actual > than, `${what}: ${actual} is not more than ${than}`);
+
+/** A seat as thin as a seed's gets that dips as far as a seed's does: on it, what a seat stands on shows with FITTED off. */
+export const THIN_AND_DIPPED: Values = { "Seat Thickness": 0.02, "Front Dip": 0.15 };
+/** What stays the same of a piece when FITTED shortens what it stands on. */
+const UNMOVED = ["triangles", "open", "legs", "stretchers", "height", "seatHeight", "seatDepth", "seatWidth", "seatThickness", "backHeight", "standX", "standY"];
+
+/**
+ * Whether what a group's pieces stand on stays below their seats' upper faces (asset-tooling#1384). `built` builds
+ * pieces and measures them with `through`: here those of Seed 0 to `seeds` - 1 as the group ships, and those of
+ * `shown` with FITTED off as well. On, no piece may have anything above its seat's upper face. Each of `shown` has
+ * to have it with the setting off, or the measure would tell nothing, and is the same piece otherwise: as many
+ * triangles, closed, its seat and its feet where they were. Returns a line that says how near it came.
+ */
+export async function underSeat(built: (sets: Record<string, Values>, extra: (name: string) => Partial<MeasureJob>) => Promise<Record<string, Measured>>, seeds: number, shown: number[], pieces: string) {
+  const made = await built({
+    ...Object.fromEntries(Array.from({ length: seeds }, (_, seed) => [`on-${seed}`, { Seed: seed }])),
+    ...Object.fromEntries(shown.map((seed) => [`off-${seed}`, { Seed: seed, [FITTED]: false }])),
+  }, () => ({ through: true }));
+  const above = (name: string) => {
+    const { through } = made[name]!;
+    assert.equal(typeof through, "number", `${name} stands on something under a seat`);
+    return through as number;
+  };
+  const on = Array.from({ length: seeds }, (_, seed) => above(`on-${seed}`)), highest = Math.max(...on);
+  assert.ok(highest < 0, `with ${FITTED} on, Seed ${on.indexOf(highest)} of ${seeds} ${pieces} has what it stands on ${highest} m above its seat's upper face`);
+  for (const seed of shown) {
+    more(above(`off-${seed}`), 0.001, `Seed ${seed} with ${FITTED} off: what it stands on shows on its seat`);
+    for (const name of UNMOVED) near(made[`on-${seed}`]!.metrics[name]!, made[`off-${seed}`]!.metrics[name]!, 1e-6, `Seed ${seed}: ${name} is the same with ${FITTED} on`);
+  }
+  const mm = (metres: number) => (metres * 1000).toFixed(1);
+  return `${seeds} ${pieces} with ${FITTED} on: the nearest that anything a seat stands on comes to its upper face is ${mm(-highest)} mm below it, at Seed ${on.indexOf(highest)}. `
+    + `Off, Seeds ${shown.join(", ")} have it ${shown.map((seed) => mm(above(`off-${seed}`))).join(", ")} mm above; on, ${shown.map((seed) => mm(-on[seed]!)).join(", ")} mm below`;
+}
 
 /**
  * Metres a rounded piece's points may be from the oracle's. This is the owner's tolerance of 2026-12-24
