@@ -1,6 +1,6 @@
-// The skinned bake's proof (#1324, docs/kit-standard.md#creatures-and-characters): a Greyhaven animal as wildlife.py builds
-// it today, and the same mesh, rig and clips in a painted coat baked by adapters/blender/wildlife_coat.py. A review build
-// only: the greyhaven-wildlife release does not take the coat before the owner approves it (#968).
+// The skinned bake's proof (#1324, docs/kit-standard.md#creatures-and-characters): a Greyhaven animal as wildlife.py
+// builds it uncoated, and the same mesh, rig and clips in a painted coat baked by adapters/blender/wildlife_coat.py. A review build
+// only: the greyhaven-wildlife release has the coat of adapters/blender/wildlife_sculpts.py, which the owner approved (#968).
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-wildlife-coat.ts --out <directory>
 // It writes <directory>/<animal>/before/<animal>.glb and <directory>/<animal>/after/<animal>.glb; scripts/review-creature.py
 // renders the two side by side. The source payload needs git lfs pull --include="assets/canonical/quaternius.ultimate-animated-animals-deer-glb/**".
