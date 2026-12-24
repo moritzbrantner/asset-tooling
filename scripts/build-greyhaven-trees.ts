@@ -31,7 +31,7 @@ import type { AssetRef } from "../src/operations.js";
 
 type Json = Record<string, any>;
 import { RecipeManifestError, buildParameters, recipePieceInput, resolveRecipePiece, validateRecipeManifest, type RecipeManifest } from "../src/recipe-manifest.js";
-import { NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } from "./build-greyhaven-nature.ts";
+import { NATURE_LOD_METRIC, NATURE_LOD_REFERENCE_FOV_Y } from "../src/greyhaven-nature-lods.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 export const TREE_PIECES = ["oak", "oak-young", "beech", "beech-young", "birch", "alder", "dead-oak", "sapling"] as const;

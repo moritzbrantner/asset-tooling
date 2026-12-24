@@ -97,7 +97,7 @@ These stay sculpted, as they shipped before #1139:
 - the river boulders and stepping stones (`single_stone`): #1147;
 - the crag kit's box modules (faces, corners, caps), which tile over a box and no freestanding scan fits.
 
-`scree_mesh` and `cluster` stay in the recipes for a gap, and `nature_rock.py` is unchanged.
+`scree_mesh` and `cluster` stay in the recipes for a gap. The greyhaven-nature rocks are sculpted by the [rock steps](geometry-nodes.md#bedded-rock).
 
 ## Edit
 

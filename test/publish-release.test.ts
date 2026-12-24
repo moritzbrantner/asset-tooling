@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { geometryNodeFamilies } from "../src/geometry-nodes.ts";
 import { limestoneOutcropSteps } from "../src/limestone-outcrops.ts";
+import { natureRockSteps } from "../src/nature-rocks.ts";
 import { worldSources } from "../src/world-sources.ts";
 import { sourceClosure } from "../scripts/source-closure.ts";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
@@ -123,17 +124,24 @@ describe("publish-release", () => {
   test("a kit made with Geometry Nodes rebuilds for the families it uses, not for every new node", async () => {
     const library = "adapters/blender/geometry_nodes", names = (file: string) => plan([file]).map((entry) => entry.release);
     expect(names(`${library}/core.py`)).toContain("limestone-rocks");
-    expect(names(`${library}/rocks.py`)).toEqual(["limestone-rocks"]);
+    expect(names(`${library}/rocks.py`)).toEqual(["greyhaven-nature", "limestone-rocks"]);
     for (const module of ["terrain", "boulders", "a_family_to_come"]) expect(names(`${library}/${module}.py`)).toEqual([]);
-    // The list is right: every library group among the kit's steps is of a family it names.
-    const steps = Object.values(limestoneOutcropSteps("outcrop-1", [0.5, 0.2, 0.1], [60, 180, 300])).map(({ group }) => group);
-    const families = (await geometryNodeFamilies()).filter((name) => {
-      const groups = readFileSync(path.join(import.meta.dir, "..", library, `${name}.py`), "utf8");
-      return steps.some((group) => groups.includes(`"${group}"`));
-    });
-    // An Infinigen object generator among the steps would load its sources and need the family "infinigen".
-    for (const step of steps) if ((await worldSources(step)).runtime) families.push("infinigen");
-    expect(families).toEqual([...RELEASE_NODE_FAMILIES["limestone-rocks"]!]);
+    // The lists are right: every library group among a kit's steps is of a family it names.
+    const kits = {
+      "limestone-rocks": limestoneOutcropSteps("outcrop-1", [0.5, 0.2, 0.1], [60, 180, 300]),
+      "greyhaven-nature": natureRockSteps({ shape: "boulder", seed: 1, size: [3, 3, 2], triangles: 2000, settings: {} }, [0.35, 0.1, 0.04], [60, 180, 360]),
+    };
+    expect(Object.keys(RELEASE_NODE_FAMILIES).sort()).toEqual(Object.keys(kits).sort());
+    for (const [release, made] of Object.entries(kits)) {
+      const steps = Object.values(made).map(({ group }) => group);
+      const families = (await geometryNodeFamilies()).filter((name) => {
+        const groups = readFileSync(path.join(import.meta.dir, "..", library, `${name}.py`), "utf8");
+        return steps.some((group) => groups.includes(`"${group}"`));
+      });
+      // An Infinigen object generator among the steps would load its sources and need the family "infinigen".
+      for (const step of steps) if ((await worldSources(step)).runtime) families.push("infinigen");
+      expect(families).toEqual([...RELEASE_NODE_FAMILIES[release]!]);
+    }
   }, 30_000);
 
   test("the Infinigen pins rebuild no kit, since none runs an Infinigen generator (#1275)", () => {
@@ -141,7 +149,7 @@ describe("publish-release", () => {
     for (const file of ["adapters/blender/infinigen-requirements.txt", "adapters/blender/infinigen_mesh.py", "src/infinigen-mesh.ts"]) expect(names(file)).toEqual([]);
     // What the kits do use still rebuilds them: the world source recipe and the Modular Tree pin.
     for (const file of ["adapters/blender/world_sources.py", "adapters/blender/world-sources.json", "src/pinned-world-source.ts"]) {
-      expect(names(file)).toEqual(["greyhaven-trees", "limestone-rocks", "village-garden"]);
+      expect(names(file)).toEqual(["greyhaven-nature", "greyhaven-trees", "limestone-rocks", "village-garden"]);
     }
     // Whoever runs any group by name still counts them.
     expect(sourceClosure(["scripts/geometry-nodes.ts"], path.resolve(import.meta.dir, ".."))).toContain("adapters/blender/infinigen-requirements.txt");

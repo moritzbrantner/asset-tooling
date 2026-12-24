@@ -120,7 +120,7 @@ function profileFor(document: Document, requested?: Profile): Profile {
 // Collapsing both together can leave a bare tetrahedron at close range.
 async function bushLevel(work: string, key: string, bytes: Buffer, level: "lod1" | "lod2" | "lod3") {
   const { WOODLAND_BUSH_LODS } = await import(new URL("./build-woodland-bushes.ts", import.meta.url).href);
-  const { NATURE_LOD3_RECIPES } = await import(new URL("./build-greyhaven-nature.ts", import.meta.url).href);
+  const { NATURE_LOD3_RECIPES } = await import(new URL("../src/greyhaven-nature-lods.ts", import.meta.url).href);
   const { runBlenderRecipe } = await import(new URL("../src/blender-recipe-run.js", import.meta.url).href);
   const recipe = await readBlenderRecipeSource("nature_lod.py");
   const parameters = level === "lod3" ? NATURE_LOD3_RECIPES.bush : WOODLAND_BUSH_LODS[level === "lod1" ? 0 : 1];
