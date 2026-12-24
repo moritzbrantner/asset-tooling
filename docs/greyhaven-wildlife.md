@@ -239,7 +239,7 @@ Where a planted foot is out of reach the bake lowers the body until it is not, a
 
 **The build fails** when, in any clip, a planted foot slides over 1 mm (measured: 0.07 mm at most), a joint's turn changes by over 30° from one frame to the next (60° in a strike, a gallop, a hit or a fall), a loop does not close or the animal sinks over 25 mm into the ground. In `Walk` and `Run` a planted foot runs backward at `travelSpeed`, so the feet stand still when the consumer moves the root at that speed.
 
-**The mesh** is lofted along the bones: 16 vertices round the trunk, each leg grown from a patch of its flank with three loops at each major joint, smooth weights on at most four influences, mirrored. What is over 5 cm is geometry: ears, tusks, the boar's crest and tassel, the bear's hump locks, cheek ruff and front claws. A `shag` offset roughens the bear's outline without a triangle more.
+**The mesh** is lofted along the bones: 16 vertices round the trunk, each leg grown from a patch of its flank with three loops at each major joint, smooth weights on at most four influences, mirrored. What is over 5 cm is geometry: ears, tusks, the boar's crest and tassel, the bear's cheek ruff and front claws; its back is the plain coat, with no locks standing up from it (owner, 2026-12-24). A `shag` offset roughens the bear's outline without a triangle more.
 
 **One material, one atlas each**: 512 px colour and tangent-space normal, 256 px occlusion, roughness and metallic. Both halves share their texels. The colour alone carries the coat, the baked occlusion and light from above and the pattern, so the animal reads without its normal map.
 

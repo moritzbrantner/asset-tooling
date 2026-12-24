@@ -145,11 +145,11 @@ def bear_shape(armature):
         y, x = 0.2 + (i - 2) * 0.036, 0.467 - 0.006 * (i - 2) ** 2
         ring = lambda at, z, r: [(at, y - r, z), (at + 0.002, y, z + r), (at, y + r, z), (at - 0.004, y, z - r)]
         extra.piece([ring(x, 0.034, 0.012), ring(x + 0.04, 0.026, 0.009), [(x + 0.074, y, 0.004)]], "claw", {"PawFL": 1.0}, close=(False, False))
-    # solid locks where the long coat breaks the outline: the hump, behind the cheeks, the elbows and the breeches
-    for s, k, length, droop in ((11, 0, 0.2, 0), (10, 0, 0.22, 0), (9, 0, 0.22, 0), (8, 0, 0.21, 0), (13, 4, 0.2, 0.25), (13, 5, 0.21, 0.45), (13, 6, 0.21, 0.7), (12, 7, 0.22, 0.8)):
+    # solid locks behind the cheeks and down the throat, where the long coat breaks the outline; none on the back (owner, 2026-12-24)
+    for s, k, length, droop in ((13, 4, 0.2, 0.25), (13, 5, 0.21, 0.45), (13, 6, 0.21, 0.7), (12, 7, 0.22, 0.8)):
         at = body.co[body.grid[s][k]]
         out = (at - body.centres[s]).normalized()
-        extra.tuft(at - out * (0.045 if k else 0.05), X * -1 + out * (0.26 if k else 0.1) - Z * droop, length, 0.2, 0.075 if k else 0.17, "mane", dict(body.weights[body.grid[s][k]]))
+        extra.tuft(at - out * 0.045, X * -1 + out * 0.26 - Z * droop, length, 0.2, 0.075, "mane", dict(body.weights[body.grid[s][k]]))
     extra.piece([[(-0.8, 0, 0.97), (-0.83, 0.05, 0.92), (-0.835, 0, 0.87)], [(-0.885, 0, 0.94), (-0.9, 0.045, 0.89), (-0.88, 0, 0.84)], [(-0.925, 0, 0.8)]],
                 "tail", lambda p: {"Tail": 1.0} if p.x > -0.87 else {"Tail2": 1.0}, close=(False, False), middle=True)
     return body, extra
