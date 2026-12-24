@@ -238,7 +238,7 @@ See [deterministic sprite atlases](docs/sprite-atlases.md) for selected-image pa
 
 [Terrain patches](docs/terrain-patches.md) sample heights, slope/exclusion/paint masks, meshes and cosmetic detail from one world-space recipe, so adjacent patches share their edges and rebuild in any order. Run `bun examples/terrain-patches/build.ts` for a 2×2 grid. [Material transitions](docs/terrain-patches.md#material-transitions) weight grass, dirt and rock from Material Studio presets by slope and by authored road and settlement masks (`bun examples/terrain-patches/build-materials.ts`); the [terrain workbench](docs/terrain-workbench.md) edits both and previews them from the game camera.
 
-[TreeGen](docs/treegen.md) (#1104) grows whole trees in Blender Geometry Nodes. It provides an oak, beech, birch, Scots pine and spruce, each with real leaf or needle geometry and procedural bark. Change a tree's Seed to grow a new individual. Its groups are composable steps with a documented interface manifest, ready for Procgen Studio's Geometry project.
+[Trees](docs/trees.md) have one path per use: the tree kits grow with [MTree](docs/mtree.md), and Studio graphs use the [Tree](docs/geometry-nodes.md#tree) node.
 
 [Partial regeneration](docs/partial-regeneration.md) (`./recipes/components`) builds an asset as components through the existing operation identities and object store, so an edit reruns only what depends on it: a palette edit keeps a material's relief, and a new crown or palette keeps a Greyhaven tree's accepted trunk and branches. Run `bun examples/partial-regeneration/build.ts` for the reuse evidence.
 
