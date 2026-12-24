@@ -43,19 +43,40 @@ FLOOR_STEEPNESS, FLOOR_SCALE, FLOOR_DETAIL and FLOOR_ROUGHNESS say, the whole fl
 against 0.154), spread, steepness (1.87 against 1.86), roughness at five distances (within 7 %) and shares of ground
 at each of eight heights (within 0.012), over 16 places. The source's floor is one pattern for every seed, and so is
 this one, but not the same one: which of its steps lie where is the group's own.
+
+Volcano is a cone with a crater in its middle and a round foot, its crust split by cracks. The cone is the same marble
+with rings around the middle for its wave, bent by the river's turbulence, and the round foot is the border's falloff.
+
+Its numbers are the parameters of Infinigen2's `landscape_volcano_rand`, under the same licence, measured in the same
+way. The marble's shape "Ring" is the phase 2 cos(t) / (1 + 2 t) with t = pi ^ 2 times the squared distance from the
+middle in noise sizes (exact to 0.0015 of a turn), plus the distortion times the turbulence. The bias "Tri" with the
+sharpness "Soft inv." makes of it a wave that is 1 at whole turns and 0 half way (exact to 0.003): a third of a turn
+in the middle, which is the crater's floor, and 0 at the rim. The effect "Cracks" is added to it, exactly: `fx_offset`
+plus `fx_height` times three layers that each stand at their height on three fifths of the ground and at 0 along
+lines on an eighth. A further layer is the first one, `fx_frequency` times as fine about the place -fx_loc / 2 times
+fx_size from the middle (exact to 0.0004), so near that place the layers' lines run together. The effect does not move
+with the seed. Edge falloff "X Y" brings the ground down by 1 - smoothstep(sqrt(|x| ^ falloff + |y| ^ falloff)), exact
+to 0.00000002. The preset's `frequency`, `gain`, `vl_basis_type` and `strata` change nothing.
+
+A layer of cracks is the absolute value of the Noise Texture node's noise, times a steepness, less a width and cut at
+0 and 1, read at a place that fractal noise moves the same way along all three axes. Set as CRACK_STEEPNESS,
+CRACK_WIDTH, CRACK_SCALE and CRACK_WARP say, the three layers together have the effect's mean (0.435 against 0.436),
+spread, steepness (3.46 against 3.49) and roughness at five distances (within 2.5 %) over 10 places. Which lines lie
+where is the group's own, as with the canyon's floor.
 """
 import math
 
 import bpy
 
 FAMILY = "landforms"
-RIVER, CANYON = "River", "Canyon"
-GROUPS = (RIVER, CANYON)
+RIVER, CANYON, VOLCANO = "River", "Canyon", "Volcano"
+GROUPS = (RIVER, CANYON, VOLCANO)
 GEOMETRY_KINDS = {name: {"inputs": {}, "outputs": {"Mesh": "mesh"}} for name in GROUPS}
 
 STONE = (.295, .275, .235)  # the base colour of the A.N.T. landscape sources' relief (world_sources.py), as Terrain's
 GRAVEL = (.19, .185, .17)  # a river's bed: the same stone, darker and greyer, as wet gravel is
 SAND = (.42, .36, .27)  # a canyon's floor: the same stone, lighter and yellower, as dry sand is
+LAVA = (.62, .16, .04)  # a volcano's lava, where its cracks are deepest
 MOST = 1025  # points along one side, at most
 
 # One slot of the seed function per use.
@@ -103,6 +124,28 @@ FLOOR_STEEPNESS = 8  # the node's noise times this, cut at 0 and 1, lies at 0 an
 FLOOR_SCALE = 2  # and is as broad as the first layer at this many times the fineness,
 FLOOR_DETAIL, FLOOR_ROUGHNESS = 3, .6  # and as speckled with this many finer octaves, each this many times as strong as the one before
 FLOOR_PLACE = ((3.1, 2.3, 7.7), (21.4, 5.9, 3.2), (9.8, 31.6, 1.4), (40.3, 17.2, 5.5))  # where each layer is read: the same for every seed, as the source's is
+
+# Infinigen2's landscape_volcano_rand, on the same sheet. Heights are shares of its height setting (0.6).
+VOLCANO_DISTORTION = 1.5  # distortion: radians of phase per unit of turbulence, the mean of the normal distribution it is drawn from
+VOLCANO_DISTORTION_SPREAD = .01 / 1.5  # that distribution's standard deviation, as a share of the mean
+VOLCANO_OCTAVES = 8  # noise_depth, which the preset leaves at the add-on's 8
+VOLCANO_FALLOFF = 2  # falloff_x and falloff_y, with edge_falloff "X Y": a round foot
+VOLCANO_CRUST = .06  # fx_offset: how far the cracks' floors stand above the cone
+VOLCANO_CRACKS = .5  # fx_height: how far the crust between the cracks stands above their floors, times the layers' heights
+CRACK_AMPLITUDE = .38  # fx_amplitude
+CRACK_SIZE = 1.15  # fx_size: sheet units per unit of the cracks' first layer
+CRACK_FREQUENCY = (1.4, 1.6)  # fx_frequency is drawn between these: each further layer is this many times as fine
+CRACK_FREQUENCY_ARGUMENT = 17  # fx_frequency is landscape_volcano_rand's eighteenth argument
+CRACK_DISTORTION = .5  # fx_turb: how ragged the cracks' lines are
+# What A.N.T. Landscape makes of them, measured on its output (docs/geometry-nodes.md#volcano).
+RING_TURNS = math.pi ** 2  # the marble's shape "Ring" is 2 cos(t) / (1 + 2 t) with t this times the squared distance from the middle
+# The effect "Cracks" at depth 2: three layers of the absolute value of a noise, cut near 0 and at the layer's height.
+CRACK_HEIGHTS = tuple(CRACK_AMPLITUDE * share for share in (5 / 8, 5 / 8, 5 / 16))  # 5/8 of the amplitude, the third layer half of that
+CRACK_STEEPNESS, CRACK_WIDTH = 10, .4  # the node's noise's absolute value times the one less the other, cut at 0 and 1, lies at 0 and at 1 as often as a layer does
+CRACK_SCALE = 2  # and is as broad as the first layer at this many times the fineness
+CRACK_WARP, CRACK_WARP_SCALE, CRACK_WARP_DETAIL = 1, .5, 5  # per unit of fx_turb the place is moved this far along all three axes by fractal noise this fine, of this many finer octaves
+CRACK_CENTRE = (.5, -.5, 0)  # -fx_loc / 2: the further layers are the first one, finer about this place, in units of fx_size from the middle
+CRACK_PLACE = (13.7, 4.4, 2.9)  # where the noise is read: the same for every seed, as the source's is
 
 
 def sheet(c, b, source):
@@ -158,6 +201,32 @@ def stepped_floor(c, b, vector):
         step = b.clamp01(c.F(b, made.outputs[0]) * FLOOR_STEEPNESS) * height
         floor = step if floor is None else floor + step
     return floor
+
+
+def cracked(c, b, vector, frequency, ragged):
+    """A crust split by cracks: layers of the absolute value of a noise, cut near 0 and at the layer's height, so each
+    stands at its height but for lines along which the noise passes 0. Every further layer is the same noise `frequency`
+    times as fine about CRACK_CENTRE, so the layers' lines run together near it. `ragged` moves the place by fractal
+    noise. Returns the crust, from 0 to the sum of CRACK_HEIGHTS, and the first layer alone from 0 on a crack's floor to
+    1 on the crust. Both lie in the same place for every seed, as the source's does."""
+    crust = broadest = None
+    for layer, height in enumerate(CRACK_HEIGHTS):
+        at = (vector - b.xyz(*CRACK_CENTRE)) * (b.math("POWER", frequency, layer) * CRACK_SCALE) + b.xyz(*CRACK_PLACE)
+        warp = b.add("ShaderNodeTexNoise", noise_dimensions="3D", noise_type="FBM", normalize=False)
+        b.feed(warp.inputs["Vector"], at)
+        warp.inputs["Scale"].default_value = CRACK_WARP_SCALE
+        warp.inputs["Detail"].default_value = CRACK_WARP_DETAIL
+        warp.inputs["Roughness"].default_value = .5
+        warp.inputs["Lacunarity"].default_value = 2
+        made = b.add("ShaderNodeTexNoise", noise_dimensions="3D", noise_type="FBM", normalize=False)
+        # The place is moved the same way along all three axes, which draws the lines out into streaks.
+        moved = c.F(b, warp.outputs[0]) * (ragged * CRACK_WARP)
+        b.feed(made.inputs["Vector"], at + b.xyz(moved, moved, moved))
+        made.inputs["Scale"].default_value = 1
+        made.inputs["Detail"].default_value = 0
+        step = b.clamp01(b.abs(c.F(b, made.outputs[0])) * CRACK_STEEPNESS - CRACK_WIDTH) * height
+        crust, broadest = (step, step * (1 / height)) if crust is None else (crust + step, broadest)
+    return crust, broadest
 
 
 def normal(b, slot_a, slot_b):
@@ -305,5 +374,59 @@ def build_canyon(c):
     return tree
 
 
+def build_volcano(c):
+    tree = c.tree(VOLCANO, "A volcano: a cone with a crater in its middle and a round foot, its crust split by cracks.")
+    c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which volcano: how the cone and its crater are bent, and how fine the cracks' finer layers are.", 42, 0, 1000000)
+    for name, description, default, low, high in [
+        ("Width", "Metres along X.", 30, .5, 2000),
+        ("Depth", "Metres along Y.", 30, .5, 2000),
+        ("Height", "Metres from the foot to the highest point of the rim.", 8, .1, 1000),
+        ("Detail", "Metres between the sheet's points. At most 1025 points lie along a side.", .25, .02, 50),
+        ("Crater", "How wide the crater is: 1 is two fifths of the shorter side from rim to rim, as Infinigen's is. Shallow rings lie around it, more of them the smaller it is.", 1, .2, 4),
+        ("Distortion", "How far turbulence bends the cone and its crater out of round. The seed varies it by a hundred and fiftieth. 0 leaves a round crater.", VOLCANO_DISTORTION, 0, 6),
+        ("Crust", "How far the cracks' floors stand above the cone, as a share of the cone's height.", VOLCANO_CRUST, 0, 1),
+        ("Cracks", "How deep the cracks are cut into the crust: 1 cuts three fifths of the cone's height. 0 leaves no cracks.", VOLCANO_CRACKS, 0, 2),
+        ("Crack Distortion", "How ragged the cracks' lines are. 0 leaves smooth lines.", CRACK_DISTORTION, 0, 4),
+        ("Lava", "How far up the sides of the broadest cracks the lava's material reaches, as a share of their depth: just above 0 it lies on their floors alone. 0 leaves rock everywhere.", .1, 0, 1),
+        ("Edge Falloff", "How the foot runs out to level ground: 2 leaves a round foot, higher values fill the corners, 0 leaves the edges open.", VOLCANO_FALLOFF, 0, 64),
+    ]:
+        c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
+    c.socket(tree, "Octaves", "INPUT", "NodeSocketInt", "Layers of turbulence, each twice as fine and half as strong as the one before.", VOLCANO_OCTAVES, 1, 12)
+    c.socket(tree, "Smooth", "INPUT", "NodeSocketBool", "Shade the sheet smooth. Off leaves every facet flat, as Infinigen makes it.", False)
+    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The volcano as an open sheet, centred on its footprint with the foot at 0. Slots: Volcano Rock, then Volcano Lava.")
+    b = c.Builder(tree)
+    source = b.add("NodeGroupInput").outputs
+    b.seed = source["Seed"]
+    value = lambda name: c.F(b, source[name])
+    falloff = value("Edge Falloff")
+    mesh, x, y = sheet(c, b, source)
+
+    # The add-on's sheet is 2 by 2: the pattern is laid out in half the shorter side, so a longer sheet keeps a round
+    # cone, and the foot follows the sheet's own two sides.
+    unit = b.min(value("Width"), value("Depth")) / 2
+    across, along = x / unit, y / unit
+    # The cone: rings around the middle (the marble's shape "Ring"), bent by turbulence, as the phase of a triangle
+    # wave that is 1 at whole turns. The phase is a third of a turn in the middle, which is the crater's floor, and
+    # passes 0 at the rim.
+    turns = (across * across + along * along) * (RING_TURNS / (value("Crater") * value("Crater")))
+    ring = b.cos(turns) * 2 / (turns * 2 + 1)
+    distortion = value("Distortion") * (1 + normal(b, DRAW_A, DRAW_B) * VOLCANO_DISTORTION_SPREAD)
+    phase = (ring + turbulence(c, b, b.xyz(across, along, 0) * (1 / value("Crater")), value("Octaves")) * distortion) / math.tau
+    cone = 1 - b.math("PINGPONG", phase * 2, 1)
+    # The crust is added to the cone. The finer layers' fineness is drawn as the source draws it.
+    frequency = b.seeded(*CRACK_FREQUENCY, SOURCE, index=CRACK_FREQUENCY_ARGUMENT)
+    crust, broadest = cracked(c, b, b.xyz(across, along, 0) * (1 / CRACK_SIZE), frequency, value("Crack Distortion"))
+    ground = cone + value("Crust") + crust * value("Cracks")
+    # The foot: a superellipse inscribed in the footprint, inside which the ground rises smoothly to the middle.
+    out = lambda at, metres: b.math("POWER", b.min(1, b.abs(at) * 2 / metres), falloff)
+    foot = 1 - b.smoothstep(0, 1, b.sqrt(out(x, value("Width")) + out(y, value("Depth"))))
+    foot = b.mix(b.gt(falloff, 0), 1, foot)
+    # Lava lies on the floors of the broadest cracks, on the cone and not on the level ground around its foot.
+    lava = b.gt(b.math("LESS_THAN", broadest, value("Lava")) * b.gt(foot, .05) * b.gt(value("Cracks"), 0), .5)
+    parts = [("Volcano Rock", STONE, None), ("Volcano Lava", LAVA, lambda share: lava)]
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], raise_sheet(c, b, mesh, x, y, ground * foot, source, parts))
+    return tree
+
+
 def build(c):
-    return {RIVER: build_river(c), CANYON: build_canyon(c)}
+    return {RIVER: build_river(c), CANYON: build_canyon(c), VOLCANO: build_volcano(c)}
