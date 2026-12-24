@@ -584,7 +584,7 @@ It meets every limit on the test's seeds but one: the roofs of houses with two f
 
 ## Tree
 
-[Tree](../adapters/blender/geometry_nodes/trees.py) grows a tree from its **Seed**, as wood and as leaves. The wood: a trunk that narrows fast above its foot, branches at even distances, each turned by the golden angle from the one before, and twigs on the branches. It takes no geometry and stands at the origin.
+[Tree](../adapters/blender/geometry_nodes/trees.py) grows a tree from its **Seed**, as wood and as leaves. The wood: a trunk that narrows fast above its foot, branches at even distances, each turned by the golden angle from the one before, and twigs on the branches. It takes no geometry and stands at the origin. It is the tree for Studio graphs; the tree kits grow with MTree ([Trees](trees.md)).
 
 - **Levels** counts the branching: 0 is a bare trunk, 1 adds branches, 2 twigs. **Base**, **Density**, **Branch Length** and **Angle** place the branches, **Twig Density** and **Twig Length** every level after them. A level has at most 20,000 limbs.
 - Every limb is a row of rings whose direction wanders a little at each ring (**Bend**) and turns upwards (**Upward Pull**), so it bends along itself. **Forks** and **Breaks** say how often a branch splits or is broken off.

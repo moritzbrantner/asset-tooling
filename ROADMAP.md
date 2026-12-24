@@ -28,7 +28,7 @@ This page follows the owner-approved landscape plan, [#1290](https://github.com/
   - [x] [#1280](https://github.com/moritzbrantner/asset-tooling/issues/1280): a new mesh operation leaves the other operations' cache alone.
   - [x] [#1275](https://github.com/moritzbrantner/asset-tooling/issues/1275): an Infinigen pin update rebuilds no kit that never runs Infinigen.
 - **L1.3 One tree path and one rock path.**
-  - [ ] [#1304](https://github.com/moritzbrantner/asset-tooling/issues/1304): keep MTree and the Tree node, delete TreeGen and the older tree recipes.
+  - [x] [#1304](https://github.com/moritzbrantner/asset-tooling/issues/1304): keep MTree and the Tree node, delete TreeGen and the older tree recipes.
   - [ ] [#1305](https://github.com/moritzbrantner/asset-tooling/issues/1305): build greyhaven-nature's rocks with the Geometry Nodes rock steps, delete `nature_rock.py`.
 - **L1.4 This roadmap.**
   - [x] [#1306](https://github.com/moritzbrantner/asset-tooling/issues/1306): rewrite this page and re-scope the 2026-09-30 epics.
