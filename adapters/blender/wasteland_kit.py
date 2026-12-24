@@ -1926,13 +1926,20 @@ def scrub(p, which):
 
 
 def road(p, which):
-    """A broken length of old road, half under the sand: flat, to be driven over."""
+    """A broken length of old road, half under the sand: flat, to be driven over. Three slabs that
+    still meet, 6.7 m long, with a crumbled edge and what is left of the line in the middle."""
     for i in range(3):
-        x = -2.2 + 2.2 * i
-        lift = between(-0.02, 0.08, "road", which, i)
-        p.slab((x, lift - 0.12, between(-0.25, 0.25, "road", which, i, 1)), (2.05, 0.3, 4.2 if i % 2 else 3.6), "asphalt", between(-5, 5, "road", which, i, 2), between(-2, 2, "road", which, i, 3), between(-2.5, 2.5, "road", which, i, 4))
-        if p.level < 2:
-            p.slab((x, lift + 0.032, 0), (1.1, 0.012, 0.16), "bone", between(-5, 5, "road", which, i, 2))
+        x = -2.23 + 2.23 * i
+        lift = between(-0.01, 0.05, "road", which, i)
+        turn = between(-1.6, 1.6, "road", which, i, 2)
+        p.slab((x, lift - 0.12, between(-0.12, 0.12, "road", which, i, 1)), (2.27, 0.3, (3.9, 4.2, 3.7)[i]), "asphalt", turn, between(-0.8, 0.8, "road", which, i, 3), between(-0.8, 0.8, "road", which, i, 4))
+        for side in (-1, 1) if p.level == 0 else ():
+            for part in range(2):
+                wide = between(0.35, 0.95, "road", which, i, side, part)
+                off = 1.95 + between(-0.1, 0.35, "road", which, i, side, part, 1)
+                p.slab((x - 0.55 + 1.1 * part, lift - 0.15, side * off), (between(0.7, 1.15, "road", which, i, side, part, 2), 0.3, wide), "asphalt", between(-16, 16, "road", which, i, side, part, 3), 0, side * between(1, 5, "road", which, i, side, part, 4))
+        if p.level < 2 and i != 2:
+            p.slab((x + (0.35 if i else -0.2), lift + 0.034, 0), (1.5 if i else 0.9, 0.012, 0.15), "bone", turn)
     return {}
 
 
