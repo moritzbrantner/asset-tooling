@@ -15,7 +15,7 @@ export const oracleMissing = !existsSync(PYTHON) && "the oracle is not installed
 
 /** What plant_measure.py says of one plant. */
 export type Measured = {
-  blades: number; stalks: number; stems: number; bottom: number; foot: number[]; size: number[];
+  blades: number; stalks: number; stems: number; bottom: number; foot: number[]; stemBottom: number; size: number[];
   mapped: Record<"blade" | "stalk", boolean | null>; unassigned: number; each: { z: number[]; angle: number[] }; metrics: Record<string, number>;
 };
 export type OracleJob = { name: string; source: "plant" | "flower"; seed: number; values?: Record<string, number> };

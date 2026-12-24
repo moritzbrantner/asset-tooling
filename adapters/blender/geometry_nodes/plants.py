@@ -5,7 +5,9 @@ It is a port of Infinigen's basal plant, `plant_phyllo_basal_rand` in infinigen2
 of leaf.py and leaf_broadleaf.py (Infinigen 1.27.0): the same layout, leaf outlines, stalk, stem and bending, and the same
 ranges for what a seed decides. Its numbers come from the library's seed function, so a seed here is not Infinigen's
 plant of that seed. Left out are the veins Infinigen presses into a leaf, at most 0.4 % of its length deep.
-test/blender/oracles/plant.test.ts measures both.
+test/blender/oracles/plant.test.ts measures both. One thing is not Infinigen's, by the owner's decision of 2026-12-24
+(asset-tooling#1344): Foot on Ground, on by default, stands the plant on its stem's foot and lets no leaf hang under
+the ground. Off stands it on its lowest point, as Infinigen does, and is what the comparison runs with.
 
 Flower is a flower head without a stem: petals round a flat centre that grains stand on, each petal a radian round from
 the one before and tilted a little further. It is a port of Infinigen's `flower_rand` in infinigen2/objects/flower.py:
@@ -199,7 +201,8 @@ def plant(c, materials):
         ("Detail", "How finely it is built: 1 as Infinigen builds it, with 20 rows of 5 faces to a leaf and 12 sides to a stalk and to the stem. 0.5 keeps the shape for about a quarter of the triangles. 0.25 takes about a twentieth and shows its edges from near.", 1, .05, 4),
     ]:
         c.socket(tree, name, "INPUT", "NodeSocketFloat", description, default, low, high)
-    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The plant, its stem over the origin and its lowest point on the ground: leaves that hang lower than the stem's foot lift the stem off the ground. The material slots are " + " and ".join(SLOTS) + " (the stalks are Stem). The leaves have the UV map " + UV + ", across a leaf's width and from its foot to its tip.")
+    c.socket(tree, "Foot on Ground", "INPUT", "NodeSocketBool", "Keeps the foot of the stem on the ground. A leaf that would hang below it hangs only as far as the ground, where its tip comes to rest. Off stands the plant on its lowest point, as Infinigen does: leaves that hang lower than the stem's foot then lift the stem off the ground, often by several centimetres.", True)
+    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The plant, its stem over the origin and the stem's foot on the ground, with nothing below the ground (see Foot on Ground). The material slots are " + " and ".join(SLOTS) + " (the stalks are Stem). The leaves have the UV map " + UV + ", across a leaf's width and from its foot to its tip.")
     b = c.Builder(tree)
     source = b.add("NodeGroupInput").outputs
     b.seed = source["Seed"]
@@ -281,6 +284,7 @@ def plant(c, materials):
     feet = b.store(feet, "plant_turn", turned.outputs["Rotation"], "QUATERNION")
     feet = b.store(feet, "plant_size", value("Leaf Length") * longer * (EACH_LEAF[0] + (EACH_LEAF[1] - EACH_LEAF[0]) * each))
     feet = b.store(feet, "plant_sway", b.xyz(*(b.seeded(-1, 1, S_SWAY + use) for use in range(3))), "FLOAT_VECTOR")
+    feet = b.store(feet, "plant_leaf", number)  # which leaf a point is of
     long = b.attribute("plant_size")
 
     # One leaf, a length of 1 from its foot at the origin along +Y, and every foot gets one.
@@ -327,21 +331,35 @@ def plant(c, materials):
     moved = (c.V(b, twisted.outputs["Vector"]) + b.xyz(sway[2] * wave * b.sin(far * math.tau), 0, sway[0] * bend * far) * far - local) * b.xyz(long * width, long, long)
     turn_ = b.add("GeometryNodeInputNamedAttribute", data_type="QUATERNION")
     turn_.inputs["Name"].default_value = "plant_turn"
+    shaped = rotate(c, b, moved, turn_.outputs["Attribute"])
+    hang = droop * long * far ** 2
+    # Foot on Ground (asset-tooling#1344, the owner's decision of 2026-12-24, and not Infinigen's): the ground is at the
+    # stem's foot, and a leaf hangs only as far as the ground, so the lowest of its points comes to rest on it. Each leaf
+    # keeps the largest share of its own hang at which every point that is above the ground before the leaf hangs stays
+    # above it.
+    ground = lowest(c, b, stem)
+    above = b.split(b.position())[2] + b.split(shaped)[2] - ground  # of a point of the leaf before it hangs
+    under = b.gt(0, above)  # hanging less cannot lift such a point: `stood` lays it on the ground
+    room = b.add("GeometryNodeFieldMinAndMax", data_type="FLOAT", domain="POINT")
+    b.feed(room.inputs["Value"], under + (1 - under) * above / b.max(hang, 1e-9))
+    b.feed(room.inputs["Group ID"], b.attribute("plant_leaf"))
+    held = b.add("GeometryNodeSwitch", input_type="FLOAT")
+    b.feed(held.inputs["Switch"], source["Foot on Ground"])
+    held.inputs["False"].default_value = 1
+    b.feed(held.inputs["True"], b.clamp01(c.F(b, room.outputs["Min"])))
     hung = b.add("GeometryNodeSetPosition")
     b.feed(hung.inputs["Geometry"], leaves.outputs["Geometry"])
-    b.feed(hung.inputs["Offset"], rotate(c, b, moved, turn_.outputs["Attribute"]) + b.xyz(0, 0, -droop * long * far ** 2))
+    b.feed(hung.inputs["Offset"], shaped + b.xyz(0, 0, -(hang * c.F(b, held.outputs["Output"]))))
 
-    # Scaled, and stood on the ground.
+    # Scaled, and stood on the ground: on the stem's foot, or on its lowest point as Infinigen stands it.
     whole = b.add("GeometryNodeTransform")
     b.feed(whole.inputs["Geometry"], join(b, hung.outputs["Geometry"], stem))
     b.feed(whole.inputs["Scale"], b.xyz(value("Scale"), value("Scale"), value("Scale")))
-    lowest = b.add("GeometryNodeAttributeStatistic", data_type="FLOAT", domain="POINT")
-    b.feed(lowest.inputs["Geometry"], whole.outputs["Geometry"])
-    b.feed(lowest.inputs["Attribute"], b.split(b.position())[2])
-    stood = b.add("GeometryNodeSetPosition")
-    b.feed(stood.inputs["Geometry"], whole.outputs["Geometry"])
-    b.feed(stood.inputs["Offset"], b.xyz(0, 0, -c.F(b, lowest.outputs["Min"])))
-    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], clean(b, shaded(c, b, stood.outputs["Geometry"]), "plant_*"))
+    stands = b.add("GeometryNodeSwitch", input_type="GEOMETRY")
+    b.feed(stands.inputs["Switch"], source["Foot on Ground"])
+    b.feed(stands.inputs["False"], stood(c, b, whole.outputs["Geometry"]))
+    b.feed(stands.inputs["True"], stood(c, b, whole.outputs["Geometry"], ground=ground * value("Scale")))
+    b.feed(b.add("NodeGroupOutput").inputs["Mesh"], clean(b, shaded(c, b, stands.outputs["Output"]), "plant_*"))
     return tree
 
 
@@ -439,17 +457,33 @@ def flower(c, materials):
     whole = b.add("GeometryNodeTransform")
     b.feed(whole.inputs["Geometry"], join(b, pushed.outputs["Geometry"], paint(b, disc, materials["Flower Centre"]), grains.outputs["Geometry"]))
     b.feed(whole.inputs["Scale"], b.xyz(value("Scale"), value("Scale"), value("Scale")))
-    lowest = b.add("GeometryNodeAttributeStatistic", data_type="FLOAT", domain="POINT")
-    b.feed(lowest.inputs["Geometry"], whole.outputs["Geometry"])
-    b.feed(lowest.inputs["Attribute"], b.split(b.position())[2])
-    stood = b.add("GeometryNodeSetPosition")
-    b.feed(stood.inputs["Geometry"], whole.outputs["Geometry"])
-    b.feed(stood.inputs["Offset"], b.xyz(0, 0, -c.F(b, lowest.outputs["Min"])))
     faceted = b.add("GeometryNodeSetShadeSmooth", domain="FACE")  # as Infinigen's
-    b.feed(faceted.inputs["Geometry"], stood.outputs["Geometry"])
+    b.feed(faceted.inputs["Geometry"], stood(c, b, whole.outputs["Geometry"]))
     faceted.inputs["Shade Smooth"].default_value = False
     b.feed(b.add("NodeGroupOutput").inputs["Mesh"], clean(b, faceted.outputs["Geometry"], "plant_*"))
     return tree
+
+
+def lowest(c, b, geometry):
+    """The height of a geometry's lowest point."""
+    made = b.add("GeometryNodeAttributeStatistic", data_type="FLOAT", domain="POINT")
+    b.feed(made.inputs["Geometry"], geometry)
+    b.feed(made.inputs["Attribute"], b.split(b.position())[2])
+    return c.F(b, made.outputs["Min"])
+
+
+def stood(c, b, geometry, ground=None):
+    """`geometry` stood on the ground, for every group of this family. As Infinigen stands a plant, its lowest point
+    comes to the height 0. With `ground`, the height of what is to stand there instead (the foot of a stem), that comes
+    to 0, and a point that would then be under the ground is laid on it."""
+    made = b.add("GeometryNodeSetPosition")
+    b.feed(made.inputs["Geometry"], geometry)
+    if ground is None:
+        b.feed(made.inputs["Offset"], b.xyz(0, 0, -lowest(c, b, geometry)))
+    else:
+        x, y, z = b.split(b.position())
+        b.feed(made.inputs["Position"], b.xyz(x, y, b.max(z - ground, 0)))
+    return made.outputs["Geometry"]
 
 
 def petal(c, b, along, across, foot, widening, long, curl, wrinkle):
