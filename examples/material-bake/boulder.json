@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "group": "Boulder",
+  "values": { "Seed": 22, "Width": 2.6, "Depth": 1.95, "Height": 1.75, "Detail": 0.05 }
+}

@@ -14,3 +14,6 @@ __pycache__/
 
 # The game-loader consumer build (scripts/check-game-loaders.ts)
 /consumers/mmorpg-native/target/
+
+# What the shader-node material example writes (docs/geometry-nodes.md#materials)
+/examples/material-bake/out/

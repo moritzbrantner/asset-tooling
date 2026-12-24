@@ -554,7 +554,7 @@ test("an input of the wrong geometry kind is rejected before Blender runs, namin
     ["Boolean Cut", "Mesh", "mesh", "curve"], ["Boolean Cut", "Cutter", "mesh", "points"],
     ["Street Sweep", "Curve", "curve", "mesh"],
     ["Rock Field", "Terrain", "mesh", "curve"], ["Rock Field", "Rock", "mesh", "points"],
-    ["Points to Curve", "Points", "points", "mesh"],
+    ["Points to Curve", "Points", "points", "mesh"], ["Set Material", "Mesh", "mesh", "curve"],
     ["Instance on Points", "Points", "points", "curve"], ["Instance on Points", "Instance", "mesh", "points"],
   ];
   const listing = await listGeometryNodeGroups({ cacheDirectory: cache });
@@ -852,14 +852,14 @@ test("a group with an unsupported socket is listed with diagnostics naming each 
   assert.equal(result.described.supported, false);
   const diagnostics = result.described.diagnostics.join("\n");
   for (const expected of [
-    "input socket 'Finish' has unsupported type MATERIAL", "input socket 'Turn' has unsupported type ROTATION",
+    "input socket 'Target' has unsupported type OBJECT", "input socket 'Turn' has unsupported type ROTATION",
     "input socket 'Offset' defaults to the implicit field POSITION", "output socket 'Area' has type FLOAT",
   ]) {
     assert.match(diagnostics, new RegExp(expected.replace(/[()]/g, "\\$&")));
     assert.match(result.error, new RegExp(expected.replace(/[()]/g, "\\$&")), "the run refuses with the same diagnostic");
   }
   const sockets = Object.fromEntries([...result.described.inputs, ...result.described.outputs].map((s: { name: string; supported: boolean }) => [s.name, s.supported]));
-  assert.deepEqual(sockets, { Mesh: true, Finish: false, Turn: false, Offset: false, Strength: true, Area: false });
+  assert.deepEqual(sockets, { Mesh: true, Target: false, Turn: false, Offset: false, Strength: true, Area: false });
 
   // A geometry kind table that disagrees with the interface makes the group unsupported, naming each socket.
   assert.equal(result.kinds.supported, false);

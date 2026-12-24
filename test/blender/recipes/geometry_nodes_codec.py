@@ -9,7 +9,7 @@ Modes, each writing result.json into the work directory:
   and the attribute values before and after, keyed by position so the comparison is independent of element order.
 - `sidecar`: the point cloud and curves of <sidecar> (pinning <glb>, which has no mesh) are read into Blender and written
   back; reports the written sidecar (v2, with every curve's evaluated polyline).
-- `unsupported`: a group with a material input, a rotation input, an implicit-field input and a float output is
+- `unsupported`: a group with an object input, a rotation input, an implicit-field input and a float output is
   described and run by geometry_nodes.py; reports the diagnostics and the run's error. A second group is described
   against a geometry kind table that disagrees with it in every way the runner checks.
 """
@@ -167,7 +167,7 @@ def unsupported_mode():
     runner = runpy.run_path(os.path.join(adapters, "geometry_nodes.py"))
     tree = bpy.data.node_groups.new("Paint", "GeometryNodeTree")
     tree.interface.new_socket("Mesh", in_out="INPUT", socket_type="NodeSocketGeometry")
-    tree.interface.new_socket("Finish", in_out="INPUT", socket_type="NodeSocketMaterial")
+    tree.interface.new_socket("Target", in_out="INPUT", socket_type="NodeSocketObject")
     tree.interface.new_socket("Turn", in_out="INPUT", socket_type="NodeSocketRotation")
     offset = tree.interface.new_socket("Offset", in_out="INPUT", socket_type="NodeSocketVector")
     offset.default_input = "POSITION"
