@@ -23,6 +23,14 @@ infinigen2/objects/storage.py with `box` and `metric_box_uv` of util/mesh.py. It
 (asset-tooling#1372). Infinigen neither creases nor subdivides a bench. test/blender/oracles/bench.test.ts measures
 both.
 
+Sofa is ported the same way from `sofa_rand` in infinigen2/objects/sofa.py (by Alexander Raistrick, Stamatis
+Alexandropoulos and Yiming Zuo) with the box cushion and its piping of cushion.py and `instances_on_line` of
+util/instance.py: a board under the seat, a board behind it and an arm at either end, square, round or bent by two
+Float Curves, with a row of seat cushions and a row of back cushions. Infinigen maps a sofa with Blender's Cube
+Projection, an operator; `cube_uv` works the same UVs out in nodes. It rounds nothing with a modifier, so a sofa is
+Infinigen's point for point as it is handed over, and after subdivision. test/blender/oracles/sofa.test.ts measures
+both.
+
 Infinigen's numbers are kept as it writes them, rounded ones included (3.1416 for pi, 1.414 for the root of two): they
 are what makes the points the same. The larger parts are groups of their own, used as nodes (`part`): that is only so
 that the trees build fast, and changes nothing that is built.
@@ -55,8 +63,8 @@ import math
 import bpy
 
 FAMILY = "furniture"
-TABLE, CHAIR, BENCH = "Table", "Chair", "Bench"
-GROUPS = (TABLE, CHAIR, BENCH)
+TABLE, CHAIR, BENCH, SOFA = "Table", "Chair", "Bench", "Sofa"
+GROUPS = (TABLE, CHAIR, BENCH, SOFA)
 GEOMETRY_KINDS = {name: {"inputs": {}, "outputs": {"Mesh": "mesh"}} for name in GROUPS}
 
 # Material slots by part, with a plain colour each. A piece with a seat and a back has the four of SEATED.
@@ -64,6 +72,7 @@ SEATED = {"Seat": (.44, .23, .09), "Back": (.21, .092, .035), "Slats": (.44, .23
 SLOTS = {
     "Table Top": (.21, .092, .035), "Table Base": (.44, .23, .09),
     **{f"{piece} {part}": rgb for piece in (CHAIR, BENCH) for part, rgb in SEATED.items()},
+    "Sofa Body": (.33, .27, .22), "Sofa Seat": (.47, .4, .32), "Sofa Back": (.42, .35, .28), "Sofa Piping": (.16, .13, .11),
 }
 UV = "UVMap"  # in metres: one unit of UV is a metre of surface
 
@@ -150,6 +159,49 @@ GRID_LEAST, GRID_SHARE, GRID_MARGIN = .02, (0, .15), (.04, .08)
 # many legs as fit, from GRID_LEGS[0] to GRID_LEGS[1]. Only the legs within GRID_RIM metres of the grid's rim are built.
 GRID_SPACING, MOST_SPACING, GRID_LEGS, GRID_RIM = (.5, .3, .25, 1.4), .55, (2, 5), 1e-4
 
+# --- What Infinigen draws for one sofa (sofa_rand). Spans are (least, most); the width is a bell curve. ---
+SOFA_DEPTH, SOFA_WIDTH, SOFA_HEIGHT = (.82, 1.08), (1.75, .75, .9, 3), (.76, .98)  # metres
+ARMS = (.4, .2, .4)  # how often the arms are square, round, angular
+# One number in [0, 1) to the power BOXY says how boxy a sofa is; the square of what that leaves of 1, how plush.
+# A boxy sofa has thicker arms and a thicker back, a plush one rounder cushions with more crown.
+BOXY, BOXY_MIDDLE, PLUSH_MIDDLE = 1.5, .4, .45
+SOFA_SEAT, CUSHION, LEAST_BOARD, LEAST_BACK = (.41, .5), (.1, .2), .04, .3  # metres: the seat's top over the floor, a seat cushion's thickness, the least of the board under it and of the back over it
+# An arm is ARM_THICK[0] metres plus ARM_THICK[1] for a boxy sofa, times a number in ARM_THICK[2]; the back's board
+# likewise. The arms leave ARM_ROOM metres of seat between them and take ARM_SHARE of the width each at most; the
+# back and its cushions leave SEAT_ROOM metres of depth.
+ARM_THICK, BACK_THICK, ARM_ROOM, ARM_SHARE, SEAT_ROOM = (.09, .17, (.85, 1.15)), (.13, .1, (.9, 1.1)), .55, .15, .5
+BACK_CUSHION = (.12, .2)  # metres: a back cushion's thickness
+# A low arm's top is ARM_OVER metres over the seat. The back's board ends BACK_RISE of the way from there to the top
+# of the back cushions, and the arm's top is a share of the way from the low arm to the board: twice a number in
+# [0, 1) less a half, kept in [0, 1], so a quarter of the arms are low and a quarter level with the board.
+ARM_OVER, BACK_RISE = (.06, .28), (.3, 1)
+ARM_LENGTH, CUSHION_WIDTH, CUSHION_FIT = (.97, 1.05), (.55, .8), (.96, 1)  # of the depth; metres a cushion is wide, about; the share of its place it takes
+BACK_LEAN, ARM_FLARE, ARM_SWEEP = (.17, .44), (.6, .9), (.7, .9)  # radians the back cushions lean; how far an angular arm's two curves are applied
+ARM_LEAN, ARM_CREASE = .25, (0, .4)  # radians times the cube of a number in [0, 1); an angular arm's crease, halved for a boxy sofa
+# Metres over which the edges turn, with what a plush sofa adds times a number in the span: a seat cushion's, a back
+# cushion's, and the boards' and arms'. Then the crowns: a span, and what a plush sofa adds.
+SEAT_CUSHION_ROUND, BACK_CUSHION_ROUND, BODY_ROUND = (.03, .17, (.7, 1)), (.04, .16, (.7, 1)), (.015, .05, (.8, 1.2))
+SEAT_CROWN, BACK_CROWN, PLUSH_CROWN = (.005, .02), (.008, .025), .025
+PIPED, PIPING, PIPING_WIDER, PIPING_SIDES = .4, (.0025, .0055), 1.2, 6  # how many sofas have a cord along their cushions' seams; its radius in metres, drawn that much wider, with so many sides
+# How Infinigen builds it: a cushion of 7 by 7 by 4 points, an angular arm of 4 by 4 by 10, a round arm's roll of 32
+# sides in 4 parts a shade longer than the arm, boards that reach BOARD_TUCK into their neighbours so that they are
+# not welded to them, back cushions that stand BACK_FOOT of their height below the seat and BACK_FORWARD metres in
+# front of the back's board, and seat cushions SEAT_WIDER times their place across before Cushion Fit. A box's loops
+# are LOOP_MOST of its size in at most; a point within ON_SIDE metres of a side is on it; points WELD apart are one.
+CUSHION_POINTS, ARM_POINTS, ROLL_SIDES, ROLL_PARTS, ROLL_LONGER = (7, 7, 4), (4, 4, 10), 32, 4, 1.0001
+BOARD_TUCK, BACK_FOOT, BACK_FORWARD, SEAT_WIDER, LOOP_MOST, ON_SIDE, WELD = .001, .1, .1, 1.03, .4, 1e-5, 1e-5
+MOST_CROWN = .49  # of a cushion's thickness: more than any crown Infinigen draws (0.45 at most)
+# An angular arm's two curves, as points of Blender's Float Curve: over its height how far it flares out, and along
+# its length how far its top is drawn down, each read where MAP says (from, to: least, most).
+FLARE_CURVE, FLARE_MAP = ((.0092, .7688), (.1011, .5937), (.1494, .4062), (.3954, .0781), (1, .2187)), ((-.1, None), (-.1, .2))
+SWEEP_CURVE, SWEEP_MAP = ((.1341, .2094), (.7386, 1), (.9682, .0781), (1, 0)), ((-1, .6), (2.1, -1.1))
+# The middle of what Infinigen draws for the settings that depend on more than one number, in metres: the seat's top,
+# the arms' thickness and top, the back board's thickness and top, the whole height, the three roundings, two crowns.
+SOFA_MIDDLES = {
+    "Seat Height": .455, "Height": .87, "Arm Thickness": .158, "Back Thickness": .17, "Arm Height": .7, "Back Height": .78,
+    "Seat Rounding": .095, "Back Rounding": .1, "Body Rounding": .0375, "Seat Crown": .024, "Back Crown": .028, "Arm Crease": .16, "Arm Lean": 3.6,
+}
+
 middle = lambda span: (span[0] + span[1]) / 2
 
 # One slot of the seed function per use: the table's, then the chair's, which the bench goes on from.
@@ -158,6 +210,9 @@ middle = lambda span: (span[0] + span[1]) / 2
 (C_DEPTH, C_WIDTH, C_HEIGHT, C_THICKNESS, C_FRONT, C_REAR, C_DIP, C_ROUND, C_BACK, C_BACK_HEIGHT, C_LEAN, C_CURVE, C_SLAT, C_SLAT_DEPTH,
  C_GAP, C_SIDES, C_RAIL, C_RAIL_CORNER, C_RAIL_EDGE, C_PANEL, C_RISE, C_PANEL_ROUND, C_BASE, C_LEG, C_INSET, C_SPLAY, C_STRETCHERS, C_RAISED) = range(28)
 B_BASE, B_SPREAD, B_FRAME, B_RAIL, B_GRID_LEG, B_MARGIN, B_SPACING = range(28, 35)
+# The sofa's own.
+(O_DEPTH, O_WIDTH, O_HEIGHT, O_ARMS, O_BOXY, O_SEAT, O_CUSHION, O_ARM, O_BACK_CUSHION, O_BACK, O_OVER, O_RISE, O_ARM_RISE, O_LENGTH, O_CUSHION_WIDTH,
+ O_FIT, O_LEAN, O_FLARE, O_SWEEP, O_CREASE, O_SEAT_ROUND, O_BACK_ROUND, O_BODY_ROUND, O_SEAT_CROWN, O_BACK_CROWN, O_PIPED, O_PIPING, O_ARM_LEAN) = range(40, 68)
 
 
 def part(*kinds, returns=("geometry",)):
@@ -215,7 +270,7 @@ def part_tree(c, title, function, names, kinds, returns, given):
 
 def build(c):
     materials = {name: material(name, rgb) for name, rgb in SLOTS.items()}
-    return {TABLE: table(c, materials), CHAIR: chair(c, materials), BENCH: bench(c, materials)}
+    return {TABLE: table(c, materials), CHAIR: chair(c, materials), BENCH: bench(c, materials), SOFA: sofa(c, materials)}
 
 
 def seat_settings(piece, plural, left, sizes):
@@ -408,6 +463,103 @@ def bench(c, materials):
     # Infinigen creases nothing of a bench as a whole, because it does not subdivide it. For Subdivision the sharp
     # edges are creased as a chair's are.
     finished(c, b, s, creased(c, b, join(b, seat, back, paint(b, stand, materials["Bench Legs"]))))
+    return tree
+
+
+def sofa(c, materials):
+    tree = c.tree(SOFA, "A sofa as Infinigen builds it: a body that stands on the floor, of a board under the seat, a board behind it and an arm at either end, with a row of seat cushions and a row of back cushions leaning against the back.")
+    c.socket(tree, "Seed", "INPUT", "NodeSocketInt", "Which sofa: its arms and whether its cushions are piped, where their settings leave that to the seed, and how far its proportions stray from the settings (see Variety).", 42, 0, 1000000)
+    whole, number, centre = "NodeSocketInt", "NodeSocketFloat", SOFA_MIDDLES
+    for name, kind, description, default, low, high in [
+        ("Scale", number, "The size of the whole sofa: 2 is twice as large in every direction.", 1, .1, 4),
+        ("Variety", number, "How far a seed's sofa strays from the settings below: 1 as far as Infinigen's sofas differ, 0 not at all. What Arms and Piping leave to the seed is the seed's in any case.", 1, 0, 1),
+        ("Depth", number, "Metres from the back's rear face to the seat's front, along X. The front is at +X.", middle(SOFA_DEPTH), .8, 2),
+        ("Width", number, "Metres along Y, the arms included.", SOFA_WIDTH[0], .9, 5),
+        ("Height", number, "Metres from the floor to the height the back cushions reach before they lean. At least 0.3 m over the seat.", centre["Height"], .5, 2),
+        ("Seat Height", number, "Metres from the floor to the top of the seat cushions, the middle of their crown.", centre["Seat Height"], .2, 1),
+        ("Seat Thickness", number, "Metres of a seat cushion. The board under the cushions takes the rest of the seat's height, 0.04 m at least.", middle(CUSHION), .08, .4),
+        ("Cushions", whole, "How many seat cushions there are, each with a back cushion. 0 leaves it to Cushion Width.", 0, 0, 8),
+        ("Cushion Width", number, "Metres a cushion is wide, about: with Cushions at 0 there are as many as come nearest to it between the arms.", middle(CUSHION_WIDTH), .3, 2),
+        ("Cushion Fit", number, "The share of its place a cushion takes: less leaves gaps between the cushions.", middle(CUSHION_FIT), .8, 1),
+        ("Seat Rounding", number, "Metres from a seat cushion's sides to its next loops: how far its edges turn, with Subdivision 1 or more. At most 0.4 of the cushion each way.", centre["Seat Rounding"], 0, .3),
+        ("Seat Crown", number, "Metres the middle of a seat cushion's upper and lower faces stand over their rims. The cushion is as thick as Seat Thickness in the middle and twice this less at its rim. At most 0.49 of the cushion's thickness.", centre["Seat Crown"], 0, .1),
+        ("Back Cushion Thickness", number, "Metres of a back cushion.", middle(BACK_CUSHION), .08, .25),
+        ("Back Lean", number, "Degrees the back cushions lean back.", math.degrees(middle(BACK_LEAN)), 0, 45),
+        ("Back Rounding", number, "Metres from a back cushion's sides to its next loops, as Seat Rounding.", centre["Back Rounding"], 0, .3),
+        ("Back Crown", number, "Metres the middle of a back cushion's faces bulge. At most 0.49 of the cushion's thickness.", centre["Back Crown"], 0, .1),
+        ("Piping", whole, "A cord along the cushions' seams: 1 none, 2 piped. 0 leaves it to the seed, which pipes 2 sofas in 5.", 0, 0, 2),
+        ("Piping Thickness", number, "Metres of the cord's radius. It is built a fifth wider, as Infinigen builds it.", middle(PIPING), .001, .02),
+        ("Back Thickness", number, "Metres of the board behind the back cushions. It leaves half a metre of depth for the seat.", centre["Back Thickness"], .03, .5),
+        ("Back Height", number, "Metres from the floor to the top of that board.", centre["Back Height"], .3, 2),
+        ("Arms", whole, "The arms: 1 square, 2 round on top, 3 angular, which are wider at the foot and fall to the front. 0 leaves it to the seed, which picks square for 2 sofas in 5, round for 1 and angular for 2.", 0, 0, 3),
+        ("Arm Thickness", number, "Metres across an arm. The arms leave 0.55 m of seat between them and take 0.15 of the width each at most.", centre["Arm Thickness"], .03, .5),
+        ("Arm Height", number, "Metres from the floor to the top of a round or an angular arm at the back. A square arm is half its thickness lower.", centre["Arm Height"], .2, 2),
+        ("Arm Length", number, "An arm's length as a share of the sofa's depth.", middle(ARM_LENGTH), .5, 1.5),
+        ("Arm Lean", number, "Degrees the arms lean outward: their tops stay, their feet stand further in, and the seat is that much narrower.", centre["Arm Lean"], 0, 20),
+        ("Arm Flare", number, "How far an angular arm is widened inward, as Infinigen's curve across it says: at 1 by nine tenths of its thickness at the foot and by three tenths at the top, at 0 hardly. Infinigen draws 0.6 to 0.9.", middle(ARM_FLARE), 0, 1),
+        ("Arm Sweep", number, "How level an angular arm's top stays: over its first 0.6 m it falls by 1.1 of the arm's height times what this leaves of 1, so 1 is level and 0.8 ends at 0.78 of the height. Its rear edge is a twelfth higher. Infinigen draws 0.7 to 0.9.", middle(ARM_SWEEP), .5, 1),
+        ("Arm Crease", number, "How sharp an angular arm's edges stay when subdivided: 0 round, 1 sharp.", centre["Arm Crease"], 0, 1),
+        ("Body Rounding", number, "Metres from the sides of the boards and of square and round arms to their next loops: how far their edges turn, with Subdivision 1 or more.", centre["Body Rounding"], 0, .2),
+        ("Subdivision", whole, "How often the surface is subdivided. 0 is the mesh Infinigen hands over, of flat faces: 1,000 to 9,700 triangles, 2,900 on average. Each step rounds it and takes four times the triangles; 5 is what Infinigen renders.", 0, 0, 5),
+    ]:
+        c.socket(tree, name, "INPUT", kind, description, default, low, high)
+    c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The sofa, the middle of its depth and of its width over the origin, facing +X, on the floor. The material slots are Sofa Body (the boards and the arms), Sofa Seat and Sofa Back (the cushions) and Sofa Piping (the cord, where there is one). The UV map " + UV + " is in metres: every face flat along the axis it faces most.")
+    b = c.Builder(tree)
+    s = Settings(c, b)
+    once, sized, ranged = s.once, s.sized, s.ranged
+
+    # What Infinigen draws, in its order of reckoning: every number here is the seed's alone.
+    boxy = once((0, 1), O_BOXY) ** BOXY
+    plush = (1 - boxy) ** 2
+    with_boxy = lambda spec, slot: (spec[0] + spec[1] * boxy) * once(spec[2], slot)
+    with_plush = lambda spec, slot: spec[0] + (spec[1] * plush) * once(spec[2], slot)
+    drawn_depth, drawn_width, drawn_cushion = once(SOFA_DEPTH, O_DEPTH), s.bell(SOFA_WIDTH, O_WIDTH), once(CUSHION, O_CUSHION)
+    drawn_seat = once(SOFA_SEAT, O_SEAT)
+    drawn_seat_top = b.max(drawn_seat - drawn_cushion, LEAST_BOARD) + drawn_cushion
+    drawn_top = drawn_seat_top + b.max(once(SOFA_HEIGHT, O_HEIGHT) - drawn_seat, LEAST_BACK)
+    drawn_back_cushion = once(BACK_CUSHION, O_BACK_CUSHION)
+    drawn_low = drawn_seat_top + once(ARM_OVER, O_OVER)
+    drawn_rail = drawn_low + (drawn_top - drawn_low) * once(BACK_RISE, O_RISE)
+    drawn_arm_top = drawn_low + (drawn_rail - drawn_low) * b.min(b.max(once((0, 1), O_ARM_RISE) * 2 - .5, 0), 1)
+
+    # What the settings make of it. Infinigen's limits hold for the sofa that is built, whatever the settings.
+    depth, width = sized("Depth", drawn_depth, middle(SOFA_DEPTH)), sized("Width", drawn_width, SOFA_WIDTH[0])
+    cushion = ranged("Seat Thickness", CUSHION, O_CUSHION)
+    board = b.max(sized("Seat Height", drawn_seat_top, centre["Seat Height"]) - cushion, LEAST_BOARD)
+    seat_top = board + cushion
+    top = b.max(sized("Height", drawn_top, centre["Height"]), seat_top + LEAST_BACK)
+    fits = lambda wanted, *limits: wanted if not limits else b.min(fits(wanted, *limits[:-1]), limits[-1])
+    arm = fits(
+        sized("Arm Thickness", fits(with_boxy(ARM_THICK, O_ARM), (drawn_width - ARM_ROOM) * .5, drawn_width * ARM_SHARE), centre["Arm Thickness"]),
+        (width - ARM_ROOM) * .5, width * ARM_SHARE,
+    )
+    back_cushion = ranged("Back Cushion Thickness", BACK_CUSHION, O_BACK_CUSHION)
+    back = fits(
+        sized("Back Thickness", fits(with_boxy(BACK_THICK, O_BACK), drawn_depth - drawn_back_cushion - SEAT_ROOM), centre["Back Thickness"]),
+        depth - back_cushion - SEAT_ROOM,
+    )
+    arm_top, rail = sized("Arm Height", drawn_arm_top, centre["Arm Height"]), sized("Back Height", drawn_rail, centre["Back Height"])
+    pick = once((0, sum(ARMS)), O_ARMS)
+    kind = s.chosen("Arms", 1 + b.gt(pick, ARMS[0]) + b.gt(pick, ARMS[0] + ARMS[1]))
+    lean = sized("Arm Lean", once((0, 1), O_ARM_LEAN) ** 3 * math.degrees(ARM_LEAN), centre["Arm Lean"]) * math.radians(1)
+    # As many cushions as come nearest to Cushion Width between the arms, whose feet a lean brings in.
+    inset = arm + b.math("TANGENT", lean) * (arm_top - arm * (b.math("LESS_THAN", kind, 1.5) * .5) - seat_top)
+    count = s.chosen("Cushions", b.max(1, b.math("ROUND", (width - inset - inset) / ranged("Cushion Width", CUSHION_WIDTH, O_CUSHION_WIDTH))))
+    piped = b.gt(s.chosen("Piping", 1 + b.gt(PIPED, once((0, 1), O_PIPED))), 1.5)
+    body, seats, backs, cord = sofa_frame(
+        c, b, depth, width, top, board, cushion, count, ranged("Cushion Fit", CUSHION_FIT, O_FIT), back, rail, back_cushion,
+        ranged("Back Lean", tuple(math.degrees(angle) for angle in BACK_LEAN), O_LEAN) * math.radians(-1), arm, arm_top, depth * ranged("Arm Length", ARM_LENGTH, O_LENGTH), kind,
+        ranged("Arm Flare", ARM_FLARE, O_FLARE), ranged("Arm Sweep", ARM_SWEEP, O_SWEEP), sized("Arm Crease", once(ARM_CREASE, O_CREASE) * (1 - boxy * .5), centre["Arm Crease"]), lean,
+        sized("Seat Rounding", with_plush(SEAT_CUSHION_ROUND, O_SEAT_ROUND), centre["Seat Rounding"]), sized("Back Rounding", with_plush(BACK_CUSHION_ROUND, O_BACK_ROUND), centre["Back Rounding"]),
+        sized("Body Rounding", (BODY_ROUND[0] + BODY_ROUND[1] * plush) * once(BODY_ROUND[2], O_BODY_ROUND), centre["Body Rounding"]),
+        sized("Seat Crown", once(SEAT_CROWN, O_SEAT_CROWN) + plush * PLUSH_CROWN, centre["Seat Crown"]), sized("Back Crown", once(BACK_CROWN, O_BACK_CROWN) + plush * PLUSH_CROWN, centre["Back Crown"]),
+        ranged("Piping Thickness", PIPING, O_PIPING) * piped,
+    )
+    whole = join(b, paint(b, body, materials["Sofa Body"]), paint(b, seats, materials["Sofa Seat"]), paint(b, backs, materials["Sofa Back"]), paint(b, cord, materials["Sofa Piping"]))
+    whole = add(b, "GeometryNodeMergeByDistance", {"Geometry": whole, "Distance": WELD}).outputs["Geometry"]
+    # Infinigen's sofa has its rear face on X = 0. The groups stand over the origin.
+    whole = add(b, "GeometryNodeTransform", {"Geometry": whole, "Translation": b.xyz(depth * -.5, 0, 0)}).outputs["Geometry"]
+    finished(c, b, s, cube_uv(c, b, whole))
     return tree
 
 
@@ -705,6 +857,141 @@ def board_uv(c, b, geometry):
     faces_x, faces_y, faces_z = pair(b.gt(size_z, size_y), z, y), pair(b.gt(size_z, size_x), z, x), pair(b.gt(size_y, size_x), y, x)
     u, v = (either(c, b, b.gt(nz, .5), either(c, b, b.gt(ny, .5), on_x, on_y), on_z) for on_x, on_y, on_z in zip(faces_x, faces_y, faces_z))
     return b.store(geometry, UV, b.xyz(u, v, 0), "FLOAT2", "CORNER")
+
+
+@part(*["number"] * 25, returns=("geometry",) * 4)
+def sofa_frame(
+    c, b, depth, width, top, board, cushion_thick, count, fit, back, rail, back_cushion, angle, arm, arm_top, arm_length, kind, flare, sweep_, crease, lean,
+    seat_round, back_round, body_round, seat_crown, back_crown, piping,
+):
+    """Infinigen's _sofa_geometry, its rear face on X = 0 and the middle of its width on Y = 0: the board under the
+    seat, the board behind it and the two arms; `count` seat cushions in a row between the arms; as many back
+    cushions leaning by `angle`; and the cord along the cushions' seams where `piping` is its radius. `top` is the
+    height the back cushions reach, `board` the height of the board under the seat."""
+    slope, seat_top = b.math("TANGENT", lean), board + cushion_thick
+    # A square arm's top is half its thickness lower. The arms lean out about their tops, so their feet are further in.
+    arm_high = arm_top - arm * (b.math("LESS_THAN", kind, 1.5) * .5)
+    inset = arm + slope * (arm_high - seat_top)
+    seat_depth, inner = depth - back, width - inset - inset
+    each = inner / count
+
+    def row(pieces, at_x, at_z):
+        """`count` of each piece side by side across the seat, as Infinigen's instances_on_line sets them."""
+        half = (inner * .5 - inner * -.5) * (.5 / count)
+        places = add(b, "GeometryNodeMeshLine", {"Count": count, "Start Location": b.xyz(at_x, inner * -.5 + half, at_z), "Offset": b.xyz(at_x, inner * .5 - half, at_z)}, mode="END_POINTS", count_mode="TOTAL").outputs["Mesh"]
+        set_ = [add(b, "GeometryNodeInstanceOnPoints", {"Points": places, "Instance": piece}).outputs["Instances"] for piece in pieces]
+        return [add(b, "GeometryNodeRealizeInstances", {"Geometry": placed}).outputs["Geometry"] for placed in set_]
+
+    def moved(pieces, **feeds):
+        return [add(b, "GeometryNodeTransform", {"Geometry": piece, **feeds}).outputs["Geometry"] for piece in pieces]
+
+    # A back cushion is built lying down, its height along X, and stood up leaning; BACK_FOOT of it is below the seat.
+    backs = cushion(c, b, (top - cushion_thick - board, each, back_cushion), back_round, back_crown, piping, (BACK_FOOT, .5, 1))
+    backs = moved(backs, Translation=b.xyz(back + BACK_FORWARD - back_cushion, 0, 0), Rotation=b.xyz(0, angle + -HALF_PI, 0), Scale=b.xyz(fit, fit, 1))
+    backs, back_cord = row(backs, back_cushion, board + cushion_thick)
+    seats = cushion(c, b, (seat_depth, each * SEAT_WIDER, cushion_thick), seat_round, seat_crown, piping, (0, .5, 0))
+    seats, seat_cord = row(moved(seats, Translation=b.xyz(back, 0, 0), Scale=b.xyz(fit, fit, 1)), 0, board)
+
+    def plank(size, at_x):
+        """A board on the floor from `at_x` forward, its loops as far in as Body Rounding says."""
+        made = box(c, b, size, tuple(b.min(body_round, extent * LOOP_MOST) for extent in size))
+        return add(b, "GeometryNodeTransform", {"Geometry": made, "Translation": b.xyz(size[0] * .5 + at_x, 0, size[2] * .5)}).outputs["Geometry"]
+
+    under = plank((seat_depth + BOARD_TUCK, inner, board), back - BOARD_TUCK)
+    behind = plank((back, width - arm - arm + BOARD_TUCK + BOARD_TUCK, rail), 0)
+    right = sofa_arm(c, b, width * .5, arm_length, arm, arm_top, kind, flare, sweep_, crease, body_round)
+    _, _, z = b.split(b.position())
+    right = add(b, "GeometryNodeSetPosition", {"Geometry": right, "Offset": b.xyz(0, b.min(z - arm_high, 0) * slope, 0)}).outputs["Geometry"]
+    left = add(b, "GeometryNodeFlipFaces", {"Mesh": add(b, "GeometryNodeTransform", {"Geometry": right, "Scale": (1, -1, 1)}).outputs["Geometry"]}).outputs["Mesh"]
+    return join(b, under, behind, right, left), seats, backs, join(b, seat_cord, back_cord)
+
+
+@part("numbers", "number", "number", "number", "numbers", returns=("geometry", "geometry"))
+def cushion(c, b, size, radius, crown, piping, anchor):
+    """Infinigen's cushion_box_geometry: a box of CUSHION_POINTS points with loops `radius` in from its sides, whose
+    upper and lower faces bulge by `crown` in the middle. The rims of those two faces are its seams: with `piping`
+    they stay sharp when subdivided and carry a cord of that radius, which is returned beside the cushion. The point
+    `anchor` of the box (0 to 1 along each side) is at the origin."""
+    crown = b.min(crown, size[2] * MOST_CROWN)  # a limit of our own, so that a setting cannot turn a cushion inside out
+    boxing = size[2] - crown * 2.0
+    body_size = (size[0], size[1], boxing)
+    body = box(c, b, body_size, tuple(b.min(radius, extent * LOOP_MOST) for extent in body_size), CUSHION_POINTS)
+    ends = b.add("GeometryNodeInputMeshEdgeVertices").outputs
+    first, second = (b.split(b.vmath("ABSOLUTE", c.V(b, ends[f"Position {end}"]))) for end in (1, 2))
+    on = [b.gt(first[axis], extent * .5 - ON_SIDE) * b.gt(second[axis], extent * .5 - ON_SIDE) for axis, extent in enumerate(body_size)]
+    seam, piped = on[2] * b.max(on[0], on[1]), b.gt(piping, ON_SIDE)
+    body = b.store(body, "furniture_crease", seam * piped, "FLOAT", "EDGE")
+    x, y, z = b.split(b.position())
+    lift = b.cos(x / size[0] * math.pi) * b.cos(y / size[1] * math.pi) * crown * b.gt(b.abs(z), boxing * .5 - ON_SIDE)
+    body = add(b, "GeometryNodeSetPosition", {"Geometry": body, "Offset": b.xyz(0, 0, b.math("SIGN", z) * lift)}).outputs["Geometry"]
+    # The cord is swept along the seams. It is no part of the cushion's surface, so it has no crease to pass on.
+    rims = clean(b, add(b, "GeometryNodeMeshToCurve", {"Mesh": body, "Selection": seam}).outputs["Curve"], "furniture_crease")
+    ring = add(b, "GeometryNodeCurvePrimitiveCircle", {"Resolution": PIPING_SIDES, "Radius": piping * PIPING_WIDER}, mode="RADIUS").outputs["Curve"]
+    cord = add(b, "GeometryNodeSwitch", {"Switch": piped, "True": add(b, "GeometryNodeCurveToMesh", {"Curve": rims, "Profile Curve": ring}).outputs["Mesh"]}, input_type="GEOMETRY").outputs["Output"]
+    move = b.xyz(*(extent * .5 - extent * share for extent, share in zip(size, anchor)))
+    return tuple(add(b, "GeometryNodeTransform", {"Geometry": made, "Translation": move}).outputs["Geometry"] for made in (body, cord))
+
+
+@part(*["number"] * 9)
+def sofa_arm(c, b, half, length, thick, high, kind, flare, sweep_, crease, body_round):
+    """Infinigen's _sofa_arm, the arm at +Y with its outer face `half` from the middle: a block with loops (kind 1), the
+    same block with a roll along its top (2), or a block of ARM_POINTS points that Infinigen's two curves bend (3):
+    one widens it inward, most at its foot, the other lets its top fall towards the front. Each is a Float Curve
+    whose factor says how much of the curve is taken and how much of the number it was asked for, and whose result
+    Blender keeps between 0 and 1. Blocks 1 and 2 end half the arm's thickness under `high`, where the roll's middle
+    is."""
+    low, long = high - thick * .5, length * ROLL_LONGER
+
+    def block(size, made):
+        """A box standing on the floor from X = 0 forward, its outer face at `half`."""
+        return add(b, "GeometryNodeTransform", {"Geometry": made, "Translation": b.xyz(size[0] * .5, half - size[1] * .5, size[2] * .5)}).outputs["Geometry"]
+
+    plain = (length, thick, low)
+    square = block(plain, box(c, b, plain, tuple(b.min(body_round, extent * LOOP_MOST) for extent in plain)))
+    roll = add(b, "GeometryNodeMeshCylinder", {"Vertices": ROLL_SIDES, "Side Segments": ROLL_PARTS, "Radius": thick * .5, "Depth": long}, fill_type="TRIANGLE_FAN").outputs["Mesh"]
+    roll = add(b, "GeometryNodeTransform", {"Geometry": roll, "Translation": b.xyz(long / 2, half - thick * .5, low), "Rotation": (0, HALF_PI, 0)}).outputs["Geometry"]
+
+    whole = (length, thick, high)
+    slab = add(b, "GeometryNodeMeshCube", {"Size": b.xyz(*whole), **{f"Vertices {axis}": points for axis, points in zip("XYZ", ARM_POINTS)}}).outputs["Mesh"]
+    slab = b.store(block(whole, slab), "furniture_crease", crease, "FLOAT", "EDGE")
+    x, y, z = b.split(b.position())
+    across = curved(c, b, flare, ranged_to(c, b, z, (FLARE_MAP[0][0], high), FLARE_MAP[1]), FLARE_CURVE)
+    along = curved(c, b, sweep_, ranged_to(c, b, x, *SWEEP_MAP), SWEEP_CURVE)
+    angular = add(b, "GeometryNodeSetPosition", {"Geometry": slab, "Offset": b.xyz(0, across * (y - half), along * z)}).outputs["Geometry"]
+    return switch(b, b.gt(kind, 2.5), switch(b, b.gt(kind, 1.5), square, join(b, roll, square)), angular)
+
+
+def ranged_to(c, b, value, source, target):
+    """Blender's Map Range, kept inside the target."""
+    made = add(b, "ShaderNodeMapRange", {"Value": value, "From Min": source[0], "From Max": source[1], "To Min": target[0], "To Max": target[1]}, clamp=True)
+    return c.F(b, made.outputs["Result"])
+
+
+def curved(c, b, factor, value, points):
+    """Blender's Float Curve through `points`, set up as Infinigen sets it up: automatic handles, and a straight line on
+    from either end."""
+    made = add(b, "ShaderNodeFloatCurve", {"Factor": factor, "Value": value})
+    made.mapping.use_clip, made.mapping.extend = True, "EXTRAPOLATED"
+    curve = made.mapping.curves[0]
+    while len(curve.points) < len(points):
+        curve.points.new(0, 0)
+    for place, point in zip(curve.points, points):
+        place.location, place.handle_type = point, "AUTO"
+    made.mapping.update()
+    return c.F(b, made.outputs["Value"])
+
+
+def cube_uv(c, b, geometry):
+    """Blender's Cube Projection, with which Infinigen maps a sofa: every face flat along the axis it faces most, in
+    metres, the middle of the piece's bounds at (0.5, 0.5). Where a face looks as far along two axes, Z comes before
+    Y and Y before X."""
+    ends = add(b, "GeometryNodeBoundBox", {"Geometry": geometry}).outputs
+    (nx, ny, nz), (x, y, z) = b.split(facing(c, b)), b.split(b.position() - (c.V(b, ends["Min"]) + c.V(b, ends["Max"])) * .5)
+    up = (1 - b.gt(nx, nz)) * (1 - b.gt(ny, nz))
+    sideways = (1 - b.gt(nx, ny)) * (1 - b.gt(nz, ny))
+    u = either(c, b, up, either(c, b, sideways, y, x), x)
+    v = either(c, b, up, z, y)
+    return b.store(geometry, UV, b.xyz(u + .5, v + .5, 0), "FLOAT2", "CORNER")
 
 
 def frame(c, b, wide, thick, rail):

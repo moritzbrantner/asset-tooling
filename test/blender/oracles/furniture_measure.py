@@ -4,7 +4,7 @@ groups' with this one script, in the oracle's environment:
   <infinigen-env>/bin/python -I furniture_measure.py <jobs.json>
 
 A job is {name, kind, mesh, parts} or {name, kind, control, size, parts}: an .npz of furniture_oracle.py, a .glb of a
-run, or the plain shape "box" of `size`, all of it the first part. `kind` says what it is measured as ("table", "chair" or "bench"), and
+run, or the plain shape "box" of `size`, all of it the first part. `kind` says what it is measured as ("table", "chair", "bench" or "sofa"), and
 `parts` which material slots are which part, by index for an .npz and by material name for a .glb. A job may leave
 parts out with `without` (["base"] for a table with nothing under its top), and may name a second mesh as `same` (with
 `sameParts`): the report then says how far the two are from being one mesh. Prints one JSON object per name:
@@ -55,6 +55,29 @@ and what reaches over it its back, of which the highest piece is the rail and th
 
 A bench is measured as a chair, with one number more:
   loops             how many closed rings the pieces on the floor have (a frame with a rail along the floor is one)
+
+A sofa is taken apart into its closed parts: what is connected, with parts that only touch taken apart again where
+Infinigen's weld joined them. On the floor stand its two arms, the board behind the back cushions and the board under
+the seat; off the floor are its seat cushions, its back cushions, the cords along their seams and a round arm's roll:
+  depth, width, height  of the whole sofa
+  seatHeight        the seat cushions' highest point over the floor
+  cushions, backCushions  how many of each
+  cushionDepth, cushionWidth, cushionThickness  of a seat cushion; seatSpan, how much of the sofa's width they take
+  seatLoop, backLoop, boardLoop  metres from a side to the next points, of a seat cushion, a back cushion and the
+                    board under the seat: the loops that say how round they get when subdivided
+  seatCrown, backCrown  how far the middle of a seat cushion's upper face, and of a back cushion's faces, is over the rim
+  backCushionHeight, backCushionThickness, backLean  of a back cushion: how high it reaches, how thick it is across
+                    its longer direction, and how far that direction is from upright, in radians
+  backHeight, backThickness  of the board behind the back cushions; boardHeight, of the one under the seat
+  arms, armHeight, armThickness, armLength  the arms
+  armFront          an arm's height over its front tenth against its rear tenth: under 1 where it falls to the front
+  armFoot           an arm's width on the floor against at its top
+  armTriangles      of an arm: 108 square, 428 round, 252 angular
+  cords, cordThickness  the cords, and how thick the one that lies most level is from its lowest point to its highest
+  triangles, open
+
+A job may also give `sameShift`, metres to move the second mesh by before the two are compared: Infinigen's sofa has
+its rear face on X = 0, the group's stands over the origin.
 """
 import json
 import struct
@@ -301,6 +324,7 @@ def chair(points, faces, part):
 def same(job, points, faces, part, maps):
     """How far a job's mesh and its second one are from being the same, both stood on the floor."""
     other, other_faces, other_part, other_maps = load(job, "same", "sameParts")
+    other = other + np.array(job.get("sameShift", [0, 0, 0]), dtype=float)
     corners = lambda points, faces, maps: np.column_stack([(points - [0, 0, points[:, 2].min()])[faces].reshape(-1, 3), maps.reshape(-1, 2)])
     mine, theirs = corners(points, faces, maps), corners(other, other_faces, other_maps)
     furthest = lambda a, b: float(max(cKDTree(a).query(b)[0].max(), cKDTree(b).query(a)[0].max()))
@@ -320,7 +344,130 @@ def bench(points, faces, part):
     return {**chair(points, faces, part), "loops": float(loops)}
 
 
-MEASURES = {"table": table, "chair": chair, "bench": bench}
+def parts(points, faces, least=12):
+    """The closed parts some triangles were built of, each as (points, triangles). Infinigen welds a sofa's points
+    that are in the same place, which joins parts that happen to touch: a round arm's roll to its block always, an
+    arm's foot to a board's loop on a sofa in some thousands. A point with more than one fan of triangles round it is
+    such a joint, and is taken apart into one point per fan. What is left of a face two parts shared, less than
+    `least` triangles, is no part."""
+    points, faces = welded(points, faces)
+    sides = np.sort(np.stack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]], axis=1), axis=2).reshape(-1, 2)
+    first = np.stack([faces[:, 0], faces[:, 1], faces[:, 2]], axis=1).reshape(-1)  # the point a triangle's side starts at
+    corner = np.arange(faces.size)  # a side's number is its first corner's; its second corner is the triangle's next
+    after = corner - corner % 3 + (corner % 3 + 1) % 3
+    order = np.lexsort(sides.T[::-1])
+    key = sides[order]
+    alike = (key[1:] == key[:-1]).all(axis=1)
+    runs = np.concatenate([[0], np.cumsum(~alike)])
+    twice = np.bincount(runs)[runs] == 2  # a side between exactly two triangles joins their fans at both its ends
+    one, other = order[twice][0::2], order[twice][1::2]
+    # Two triangles on one side run along it in opposite directions, or the same where one is turned over.
+    same = first[one] == first[other]
+    links = np.concatenate([
+        np.stack([one, np.where(same, other, after[other])], axis=1),
+        np.stack([after[one], np.where(same, after[other], other)], axis=1),
+    ])
+    _, fan = connected_components(coo_matrix((np.ones(len(links)), links.T), shape=(faces.size, faces.size)), directed=False)
+    apart = fan.reshape(-1, 3)
+    place = np.zeros((fan.max() + 1, 3))
+    place[fan] = points[faces.reshape(-1)]
+    pairs = np.concatenate([apart[:, [0, 1]], apart[:, [1, 2]]])
+    _, label = connected_components(coo_matrix((np.ones(len(pairs)), pairs.T), shape=(len(place), len(place))), directed=False)
+    made = []
+    for piece in np.unique(label[apart[:, 0]]):
+        own = apart[label[apart[:, 0]] == piece]
+        if len(own) >= least:
+            used, renumbered = np.unique(own, return_inverse=True)
+            made.append((place[used], renumbered.reshape(-1, 3)))
+    return made
+
+
+def sofa(points, faces, part):
+    """A sofa is taken apart into its closed parts (`parts`), as Infinigen gives all of it one material. Of the parts
+    on the floor the two furthest out to either side are the arms, the one of the others that ends nearest the rear is
+    the board behind the back cushions, and the last is the board under the seat. Of the parts off the floor those
+    with a hole through them are the cords along the seams and those over an arm are its roll; the others are
+    cushions, the lower half of them seat cushions."""
+    floor = points[:, 2].min()
+    every = parts(points, faces)
+    low, high = points[np.unique(faces)].min(axis=0), points[np.unique(faces)].max(axis=0)
+    size = high - low
+    bounds = lambda piece: (piece[0].min(axis=0), piece[0].max(axis=0))
+    extent = lambda piece, axis: float(np.ptp(piece[0][:, axis]))
+    holes = lambda piece: 1 - (len(piece[0]) - len(edges(piece[1])[0]) + len(piece[1])) // 2
+    middle = lambda piece: sum(bounds(piece)) / 2
+    standing = sorted((piece for piece in every if piece[0][:, 2].min() < floor + NEAR), key=lambda piece: abs(middle(piece)[1] - (low[1] + high[1]) / 2))
+    arms, boards = (standing[-2:], standing[:-2]) if len(standing) >= 4 else ([], standing)
+    boards = sorted(boards, key=lambda piece: piece[0][:, 0].max())
+    behind, under = (boards[0] if len(boards) > 1 else None), (boards[-1] if boards else None)
+    lifted = [piece for piece in every if piece[0][:, 2].min() >= floor + NEAR]
+    cords = [piece for piece in lifted if holes(piece) > 0]
+    over = lambda piece, arm: bounds(arm)[0][1] <= middle(piece)[1] <= bounds(arm)[1][1]
+    rolls = [piece for piece in lifted if holes(piece) <= 0 and any(over(piece, arm) for arm in arms)]
+    def together(some):
+        """Several parts as one."""
+        starts = np.cumsum([0] + [len(piece[0]) for piece in some[:-1]])
+        return np.concatenate([piece[0] for piece in some]), np.concatenate([piece[1] + start for piece, start in zip(some, starts)])
+
+    # An arm is measured with its roll.
+    arms = [together([arm] + [roll for roll in rolls if over(roll, arm)]) for arm in arms]
+    cushions = sorted((piece for piece in lifted if holes(piece) <= 0 and not any(piece is roll for roll in rolls)), key=lambda piece: middle(piece)[2])
+    seats, backs = cushions[:(len(cushions) + 1) // 2], cushions[(len(cushions) + 1) // 2:]
+    mean = lambda values: float(np.mean(values)) if len(values) else 0.0
+
+    def loop(piece, axis):
+        """Metres from a piece's side to its next points along one axis: its loop."""
+        along = piece[0][:, axis]
+        inside = along[along < along.max() - 1e-6]
+        return float(along.max() - inside.max()) if len(inside) else 0.0
+
+    def crown(piece):
+        """How far the middle of a seat cushion's upper face is over its rim."""
+        own = piece[0]
+        rim = own[own[:, 1] > own[:, 1].max() - 1e-6]
+        return float(own[:, 2].max() - rim[:, 2].max())
+
+    def lean(piece):
+        """A back cushion's longer direction seen from the side, in radians from upright; its thickness across that;
+        and how far the middle of its faces stands over their rims, which is half of what its side is thinner by."""
+        own = piece[0]
+        flat = own[:, [0, 2]] - own[:, [0, 2]].mean(axis=0)
+        _, _, axes = np.linalg.svd(flat, full_matrices=False)
+        across = flat @ axes[1]
+        return float(np.arctan2(abs(axes[0][0]), abs(axes[0][1]))), float(np.ptp(across)), float((np.ptp(across) - np.ptp(across[own[:, 1] > own[:, 1].max() - 1e-6])) / 2)
+
+    def front(piece):
+        """How high an arm is over its front tenth against over its rear tenth: less than 1 where it falls to the front."""
+        own = piece[0]
+        along = (own[:, 0] - own[:, 0].min()) / max(np.ptp(own[:, 0]), 1e-12)
+        return float(own[along > .9][:, 2].max() / max(own[along < .1][:, 2].max(), 1e-12))
+
+    def foot(piece):
+        """How wide an arm is on the floor against at its top: more than 1 where it is wider below."""
+        own = piece[0]
+        return float(np.ptp(own[own[:, 2] < floor + NEAR][:, 1]) / max(np.ptp(own[own[:, 2] > own[:, 2].max() - NEAR][:, 1]), 1e-12))
+
+    leans = [lean(piece) for piece in backs]
+    sides, count = edges(welded(points, faces)[1])
+    return {
+        "depth": float(size[0]), "width": float(size[1]), "height": float(size[2]),
+        "seatHeight": float(max(piece[0][:, 2].max() for piece in seats) - floor) if seats else 0.0,
+        "cushions": float(len(seats)), "backCushions": float(len(backs)),
+        "cushionDepth": mean([extent(piece, 0) for piece in seats]), "cushionWidth": mean([extent(piece, 1) for piece in seats]), "cushionThickness": mean([extent(piece, 2) for piece in seats]),
+        "seatSpan": float((max(bounds(piece)[1][1] for piece in seats) - min(bounds(piece)[0][1] for piece in seats)) / size[1]) if seats else 0.0,
+        "seatLoop": mean([loop(piece, 1) for piece in seats]), "seatCrown": mean([crown(piece) for piece in seats]),
+        "backCushionHeight": mean([extent(piece, 2) for piece in backs]), "backCushionThickness": mean([thick for _, thick, _ in leans]), "backLean": mean([angle for angle, _, _ in leans]),
+        "backLoop": mean([loop(piece, 1) for piece in backs]), "backCrown": mean([bulge for _, _, bulge in leans]),
+        "backHeight": float(behind[0][:, 2].max() - floor) if behind else 0.0, "backThickness": extent(behind, 0) if behind else 0.0,
+        "boardHeight": float(under[0][:, 2].max() - floor) if under else 0.0, "boardLoop": loop(under, 1) if under else 0.0,
+        "arms": float(len(arms)), "armHeight": mean([piece[0][:, 2].max() - floor for piece in arms]), "armThickness": mean([extent(piece, 1) for piece in arms]), "armLength": mean([extent(piece, 0) for piece in arms]),
+        "armFront": mean([front(piece) for piece in arms]), "armFoot": mean([foot(piece) for piece in arms]), "armTriangles": mean([len(piece[1]) for piece in arms]),
+        "cords": float(len(cords)), "cordThickness": float(min(min(extent(piece, axis) for axis in range(3)) for piece in cords)) if cords else 0.0,
+        "triangles": float(len(faces)), "open": float((count == 1).sum()),
+    }
+
+
+MEASURES = {"table": table, "chair": chair, "bench": bench, "sofa": sofa}
 
 
 def measure(job):

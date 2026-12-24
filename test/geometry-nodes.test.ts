@@ -5,7 +5,7 @@
 // outputs and the port-typing rule. The Blender runs are test/blender/recipes/geometry-nodes.test.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing } from "@gltf-transform/extensions";
 import {
@@ -513,5 +513,30 @@ test("a run loads the Infinigen sources only for an Infinigen object generator (
     const { groups, runtime } = await worldSources(name);
     assert.equal(runtime, undefined);
     assert.deepEqual(groups, all.groups.slice(6), "the other groups are the same, digests included");
+  }
+});
+
+/**
+ * The names a Python module binds at its top level, each as often as it binds it: by `def`, by `class`, or as a target
+ * of an assignment, which may be several names and run over lines inside brackets. Text inside docstrings is no code.
+ */
+function topLevelNames(source: string): string[] {
+  const code = source.replace(/("""|''')[\s\S]*?\1/g, "");
+  const defined = [...code.matchAll(/^(?:def|class)\s+(\w+)/gm)].map((found) => found[1]!);
+  // A target starts in the first column, where an indented line is inside a function.
+  const assigned = [...code.matchAll(/^((?:\(\s*)?[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\s*,?\s*\)?)[ \t]*=(?!=)/gm)].flatMap((found) => found[1]!.match(/[A-Za-z_]\w*/g)!);
+  return [...defined, ...assigned];
+}
+
+test("no module of the library binds a name twice at its top level", async () => {
+  // Python lets a later constant take an earlier one's name, and everything that read the first one then reads the
+  // second: the sofa's SEAT_ROUND once became the chair's, and only a comparison against the oracle showed it (#1398).
+  assert.deepEqual(topLevelNames("A, B = 1, 2\n(C,\n D) = 3, 4\ndef made(): pass\nB = 5\n\"\"\"\nA = 0\n\"\"\"\nif A == B: pass\n"), ["made", "A", "B", "C", "D", "B"], "the reading of names");
+  const directory = new URL("../adapters/blender/geometry_nodes/", import.meta.url);
+  const modules = (await readdir(directory)).filter((name) => name.endsWith(".py")).sort();
+  assert.ok(modules.includes("core.py") && modules.includes("furniture.py"), `the library's modules are read: ${modules}`);
+  for (const name of modules) {
+    const names = topLevelNames(await readFile(new URL(name, directory), "utf8"));
+    assert.deepEqual([...new Set(names.filter((one, index) => names.indexOf(one) !== index))], [], `${name} binds a name twice`);
   }
 });
