@@ -897,12 +897,12 @@ The bricks in these pictures are drawn by the review's own shader on the group's
 | **Frontage** | 4.88 (16 ft) | Street taken by one house, from party wall to party wall. |
 | **Depth** | 7.92 (26 ft) | From the front wall to the back wall. The ridge is over its middle. |
 | **Floors** | 2 | Two or three storeys under the roof. |
-| **Storey Height** | 3.05 | From the ground floor to the floor above. Upper storeys are 0.93 of it. Windows and doors keep their place in it. |
+| **Storey Height** | 3.05 | From the ground floor to the floor above. Upper storeys are 0.93 of it. |
 | **Steps** | 2 | Steps up to the front door; the ground floor is that many risers of 165 mm above the pavement. |
-| **Bay Window** | 1 | 0 none, 1 on the ground floor, 2 through two storeys. |
+| **Bay Window** | 1 | 0 none, 1 on the ground floor, 2 through two storeys. One of the [window settings](#windows). |
 | **Door On Right** | off | Which side the first house's door is on, seen from the street. |
 | **Ornament** | 1 | 0: plain stone lintels and sills. 1: lintels that stand out, with keystones, and a string course at the first floor. 2: also a corbelled course with dentils under the eaves and a cornice on the bay. 3: also a hood on brackets over the door. |
-| **Glazing Bars** | on | A bar down the middle of every sash (two panes over two), or one pane over one. A sash narrower than 0.7 m has none. |
+| **Window Width**, **Window Height**, **Sill Height**, **Panes Across**, **Panes Up**, **Arched Heads** | | See [Windows](#windows). |
 | **Roof Pitch** | 30° | Degrees the roof rises from the eaves. |
 | **Slate Course** | 0.203 (8 in) | Slope shown by one course of slates. 0 leaves a plain slab. |
 | **Chimney Height** | 0.9 | The stacks over the ridge, without their pots. 0 leaves them out. |
@@ -910,13 +910,31 @@ The bricks in these pictures are drawn by the review's own shader on the group's
 | **Left End**, **Right End** | off | Whether the row ends there with a gable wall in brick and a verge. Off leaves a flat party wall, in its own slot, for the next piece. |
 | **Variety** | 0 | How far pairs of houses differ. See below. |
 
+### Windows
+
+Seven settings shape the windows. Each does one thing, and each is cut down where the house has no room for it, so no value builds a window through a floor or a party wall.
+
+![The default house; Window Width 0.95 and Window Height 2.1; Arched Heads with Panes Across 3 and Panes Up 2](../review/victorian-terrace/windows.jpg)
+
+| Setting | Default | Limits | |
+| --- | --- | --- | --- |
+| **Window Width** | 1.22 (4 ft) | 0.6 to 1.8 | The opening of a room's sash window, in the brick. The window over the door is two thirds of it, and a bay's front is one window and its two piers wide. Cut down to the room's wall less 0.7 m. |
+| **Window Height** | 1.83 (6 ft) | 1 to 2.4 | From sill to head on the ground floor. Upper windows are 0.88 of it. Cut down to leave 0.33 m of wall, a lintel's worth, under the floor above. |
+| **Sill Height** | 0.76 (2 ft 6 in) | 0.3 to 1.2 | From a floor up to the sills of its windows. |
+| **Panes Across** | 2 | 1 to 4 | Panes side by side in each sash, with a glazing bar between two. 1 is one pane over one, 2 the Victorian two over two. A sash under 0.7 m wide, such as a bay's sides, keeps one. |
+| **Panes Up** | 1 | 1 to 3 | Rows of panes in each sash. Panes Across 3 with Panes Up 2 is the older six over six. |
+| **Arched Heads** | off | | An arch of brick over the windows and doors of the flat walls, in the slot Arch Brick, where a stone lintel was. The arch rises an eighth of the opening's width and fills the opening's upper corners back to the frame; the frame behind it stays square. A bay keeps its band of stone. |
+| **Bay Window** | 1 | 0 to 2 | No bay, a bay on the ground floor, or one through two storeys. |
+
+A door's head stays level with the ground-floor windows' heads, but never lower than its leaf and a fanlight need. With Ornament 1 and more a keystone sits in a lintel and in an arch alike.
+
 ### A row
 
-**Houses** builds the whole row as one mesh, and that is how a street should be made: the walls, the roof, the eaves and the ridge then run through, with no wall between two houses built twice. Neighbours are mirror images, as terraces were built: doors stand in pairs, and the rooms beside them back on to each other, so their fireplaces share a stack on the party wall. Each house builds its own half of that stack, with a pot for each of its fireplaces (one in the front room and one in the back room on every floor). A lone house therefore has a stack one flue wide, flush with its party wall. A downpipe stands on every second party line, between two doors: the house with its door on the left has it.
+**Houses** builds the whole row as one mesh, and that is how a street should be made: the walls, the roof, the eaves and the ridge then run through, with no wall between two houses built twice. Neighbours are mirror images, as terraces were built: doors stand in pairs, and the rooms beside them back on to each other, so their fireplaces share a stack on the party wall. Each house builds its own half of that stack, with a pot for each of its fireplaces (one in the front room and one in the back room on every floor). A lone house therefore has a stack one flue wide, flush with its party wall. A stack stands on the roof astride the ridge, its underside following both slopes, so no part of it lies in the plane of the wall below. A downpipe stands on every second party line, between two doors: the house with its door on the left has it.
 
 Rows also meet when they are placed: two groups set a whole number of frontages apart, the second with **Door On Right** switched as the count requires, touch on one plane, and their half stacks make one. The test places two single houses and finds every part of the group's own row of two in the same place.
 
-A real street keeps its eaves, floor heights and spacing, and varies what its builders varied, usually a pair or a short run at a time. With **Variety** the seed gives some pairs a smaller bay or none, plainer or richer ornament, or the other glazing. Floors, eaves, ridge, stacks and spacing stay. Front doors take one of four colours from the seed at any Variety.
+A real street keeps its eaves, floor heights and spacing, and varies what its builders varied, usually a pair or a short run at a time. With **Variety** the seed gives some pairs a smaller bay or none, plainer or richer ornament, or single panes where the street has glazing bars (two over two where it has none). Floors, eaves, ridge, stacks and spacing stay. Front doors take one of four colours from the seed at any Variety.
 
 ### Parts, slots and UVs
 
@@ -926,6 +944,7 @@ A wall is made of panels, a blank one or one with an opening, as Town House's ar
 | --- | --- |
 | Brick | walls, bay, chimney stacks, the corbelled course, the front area's walls and piers |
 | Party Wall | an end wall that is not a gable end: the face the next piece meets |
+| Arch Brick | the arches over openings, with Arched Heads |
 | Dressings | stone: sills, lintels, keystones, string course, the bay's bands and cornice, hood, steps, copings |
 | Slate | the roof, its ridge tiles and the bay's roof |
 | Paintwork | sash boxes and sashes, door frames, the back door |
@@ -937,7 +956,7 @@ A wall is made of panels, a blank one or one with an opening, as Town House's ar
 
 The mesh lists all slots whether a part uses them or not, after the one empty slot every library mesh has; the GLB has a primitive for each slot with faces. The UV map `UVMap` is in metres on every face: U runs level along the face and V up it, up the slope on a roof. A brick texture drawn four courses to a foot therefore has level courses all round, and reveals, sills, lintels and stacks are whole bricks and courses. U starts again on every wall, so bricks do not turn a corner in bond.
 
-The mesh is closed: no face is missing where a neighbour is, at the back or underneath, and every part is a closed solid. One house with the defaults has 3,284 triangles (Town House: 12,800), a rich one with three floors and a two-storey bay about 4,500, and the row of six in the pictures 19,456. No triangle is without area.
+The mesh is closed: no face is missing where a neighbour is, at the back or underneath, and every part is a closed solid. One house with the defaults has 3,292 triangles (Town House: 12,800), a rich one with three floors and a two-storey bay about 4,500, and the row of six in the pictures 19,564. An arch adds 68 to an opening. No triangle is without area.
 
 ### Sizes and their sources
 
@@ -956,7 +975,7 @@ The group is therefore built from published measurements. Each is a named consta
 | Frontage and depth | 16 by 26 ft | Forest of Dean District Council, *Residential design guide for alterations and extensions*: the Victorian terraced form "normally has a quite narrow frontage - about 5 metres (16 feet) but is relatively deep about 8 metres (26 feet)". London's common house was a rod wide, 16 ft 6 in (S. E. Rasmussen, *London: The Unique City*, as quoted by The Great Wen, "A common little London house"). |
 | Front area | 6 ft | Wikipedia, "Byelaw terraced house": a small front garden 6 ft deep. |
 | Brick, with its joint | 9 × 4½ × 3 in | Wikipedia, "Brick": the imperial brick. |
-| Sash window, width | 4 ft on a 16 ft house | Wikipedia, "Sash window": standard units about 4 ft wide in late Victorian houses. |
+| Sash window, width | 4 ft, the default of Window Width | Wikipedia, "Sash window": standard units about 4 ft wide in late Victorian houses. |
 | Sash members | stiles 50, top rail 60, bottom rail 90, meeting rails 35, sash 49 thick, bars 20, box 155 deep (mm) | London Borough of Camden, a sash window specification among its planning records. |
 | Horns | 70 mm | London Borough of Haringey, window specification: "short Victorian horn". |
 | Box behind the brick | half a brick, 4½ in | London's Building Acts of 1709 (frames four inches back) and 1774 (boxes behind the masonry), followed across England: Hull City Council, *The conservation and renewal of timber windows*. |
@@ -965,21 +984,21 @@ The group is therefore built from published measurements. Each is a named consta
 | Roof pitch | 30°, at least 20° | The same guide: "the roof pitch is about 30 degrees". Natural slate is laid from 20° (BS 5534, as slate quarries quote it). |
 | Flues | a brick square, half a brick between | R. Taylor, "Chimneys and Flues", *The Building Conservation Directory*, 1999: "the usual dimension for a brick flue came to be just 9 x 9 in", the wall between flues "usually 4½ in". One flue for every fireplace. |
 
-By eye, with no source found: storey heights (the sources give rooms from 2.4 to 3.6 m high), the heights of sills and windows, the door (2 ft 9 in by 6 ft 8 in) and its four panels, how far the bay stands out (0.6 m), every stone dressing, the eaves, pots, steps and the front area's wall. Only facts and sizes were taken from these sources, no drawings or text.
+By eye, with no source found: storey heights (the sources give rooms from 2.4 to 3.6 m high), the default heights of sills and windows (2 ft 6 in and 6 ft), how far an arch rises (an eighth of its span), the door (2 ft 9 in by 6 ft 8 in) and its four panels, how far the bay stands out (0.6 m), every stone dressing, the eaves, pots, steps and the front area's wall. Only facts and sizes were taken from these sources, no drawings or text.
 
 ### Tests
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/victorian-terrace.test.ts` builds the group and reads its GLBs:
 
 - **Listed, and from its seed.** The settings above, the slots, and a default house of the size, floors, bay, door side, pots and ornament its settings name.
-- **Every setting changes what it names and leaves the rest.** Fourteen settings are changed in nine houses: settings share a house where no two of them may change the same slot, or where each has a measure of its own. In every house the slots that may change all do, every other slot keeps each of its triangles, and a measure of what each setting names is at the value set. Door On Right gives the mirror image, corner for corner in every slot, but for the downpipe.
+- **Every setting changes what it names and leaves the rest.** Twenty settings are changed in nine houses: settings share a house where no two of them may change the same slot, or where each has a measure of its own. In every house the slots that may change all do, every other slot keeps each of its triangles, and a measure of what each setting names is at the value set. Door On Right gives the mirror image, corner for corner in every slot, but for the downpipe.
 - **Same seed, same bytes.** A street of six built twice, once past the cache, has one SHA-256, and another seed another. Without Variety the seed changes the door slots and nothing else.
-- **Closed.** Of 600 lines through a row, none leaves it more often than it enters it, in six rows: one house, a street of six, three floors up four steps, rich ornament, a gable end, and a plain slab without stacks. With one triangle of an end wall taken out, or the wall turned inside out, some do. No triangle is without area.
+- **Closed.** Of 600 lines through a row, none leaves it more often than it enters it, in seven rows: one house, a street of six, three floors up four steps, rich ornament, a gable end, a plain slab without stacks, and arched heads. With one triangle of an end wall taken out, or the wall turned inside out, some do. No triangle is without area.
 - **UVs in metres.** Every edge of every triangle is as long in the UV map as on the house, and on a wall V is the height.
 - **A row.** Two houses placed side by side meet on one plane with one outline, both halves of their stack on the party line, and the group's row of two has every part of theirs in the same place. A street of six with Variety keeps one eaves line and one ridge, its stacks on every second party wall and its doors in pairs.
 - **Sizes.** The default house and the varied street are within the ranges the sources give: frontage, depth, storey, pitch, window width and height to width, glass behind the wall's face, slate course, flue spacing and pots to a floor. A house 7.5 m wide and 5.5 m deep under a 55° roof with 0.45 m courses misses each.
 
-**Not included:** interiors, a back addition, a basement or area steps, railings, a porch or an arched doorway, a gable over the bay (a two-storey bay ends in its own hipped roof, which runs into the eaves, [#1438](https://github.com/moritzbrantner/asset-tooling/issues/1438)), brick and slate materials ([#1439](https://github.com/moritzbrantner/asset-tooling/issues/1439)), stucco, parapets between the houses, curtains, and any bond other than what the consumer's texture draws. The corbelled course, the string course and the gutters stop at each pair with another ornament. Every house of a row has the same floors and frontage. Smaller defects are listed in [#1440](https://github.com/moritzbrantner/asset-tooling/issues/1440).
+**Not included:** interiors, a back addition, a basement or area steps, railings, a porch, a frame shaped to its arch (behind an arch the sash and the fanlight stay square), a gable over the bay (a two-storey bay ends in its own hipped roof, which runs into the eaves, [#1438](https://github.com/moritzbrantner/asset-tooling/issues/1438)), brick and slate materials ([#1439](https://github.com/moritzbrantner/asset-tooling/issues/1439)), stucco, parapets between the houses, curtains, and any bond other than what the consumer's texture draws. The corbelled course, the string course and the gutters stop at each pair with another ornament. Every house of a row has the same floors and frontage. Smaller defects are listed in [#1440](https://github.com/moritzbrantner/asset-tooling/issues/1440).
 
 ## Tree
 

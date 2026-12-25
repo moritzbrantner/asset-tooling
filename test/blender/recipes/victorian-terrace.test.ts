@@ -18,10 +18,10 @@ type Vec = [number, number, number];
 type Terrace = { triangles: { points: [Vec, Vec, Vec]; uvs: [number[], number[], number[]] | null; slot: string }[]; slots: string[] };
 
 const INCH = 0.0254;
-const SLOTS = ["Brick", "Party Wall", "Dressings", "Slate", "Paintwork", "Sash Glass", "Interior", "Chimney Pots", "Ironwork", "Door Green", "Door Red", "Door Blue", "Door Black"];
+const SLOTS = ["Brick", "Party Wall", "Arch Brick", "Dressings", "Slate", "Paintwork", "Sash Glass", "Interior", "Chimney Pots", "Ironwork", "Door Green", "Door Red", "Door Blue", "Door Black"];
 const DOORS = SLOTS.filter((slot) => slot.startsWith("Door "));
-const SETTINGS = ["Seed", "Houses", "Frontage", "Depth", "Floors", "Storey Height", "Steps", "Bay Window", "Door On Right", "Ornament", "Glazing Bars", "Roof Pitch", "Slate Course",
-  "Chimney Height", "Front Area", "Left End", "Right End", "Variety"];
+const SETTINGS = ["Seed", "Houses", "Frontage", "Depth", "Floors", "Storey Height", "Steps", "Bay Window", "Window Width", "Window Height", "Sill Height", "Panes Across", "Panes Up",
+  "Arched Heads", "Door On Right", "Ornament", "Roof Pitch", "Slate Course", "Chimney Height", "Front Area", "Left End", "Right End", "Variety"];
 /** The group's own defaults that the measures below start from: 16 by 26 feet, and a step of 6 1/2 inches. */
 const FRONTAGE = 16 * 12 * INCH, DEPTH = 26 * 12 * INCH, RISER = 6.5 * INCH;
 
@@ -64,7 +64,8 @@ const bytes = async (values: Values = {}) => (await builtOnce(values)).sha256;
 /** A street of six with Variety, and the same street without. */
 const STREET = { Houses: 6, Seed: 7, Variety: 0.7 }, PLAIN = { Houses: 6, Seed: 7 };
 /** Rows that change several settings at once, whose parts do not overlap (see the settings test). */
-const TALLER = { Frontage: 4.4, Depth: 7, Floors: 3, "Storey Height": 3.4, Steps: 4 }, BARE = { Ornament: 0, "Chimney Height": 0, "Slate Course": 0 };
+const TALLER = { Frontage: 4.4, Depth: 7, Floors: 3, "Storey Height": 3.4, Steps: 4, "Window Width": 1, "Window Height": 1.5, "Sill Height": 0.9 };
+const BARE = { Ornament: 0, "Chimney Height": 0, "Slate Course": 0, "Panes Across": 3, "Panes Up": 2 }, STEEP = { "Roof Pitch": 45, "Arched Heads": true };
 
 const of = (row: Terrace, ...slots: string[]) => row.triangles.filter((triangle) => slots.includes(triangle.slot));
 const points = (triangles: Terrace["triangles"]) => triangles.flatMap((triangle) => triangle.points);
@@ -115,7 +116,7 @@ function measure(row: Terrace) {
   const before = (slot: string, out: number) => points(of(row, slot)).some((p) => near(p[1], front - out, 5e-4));
   return {
     length: right - left, depth: back - front, eave, ridge, pitch: (Math.atan(rise) * 180) / Math.PI, ground,
-    storey: rearFeet.length > 2 ? rearFeet[2]! - rearFeet[0]! : NaN, floors: rearFeet.length / 2, bayFloors: feet(bay).length / 2,
+    storey: rearFeet.length > 2 ? rearFeet[2]! - rearFeet[0]! : NaN, sill: rearFeet[0]! - ground - 0.135, floors: rearFeet.length / 2, bayFloors: feet(bay).length / 2,
     doorSide: Math.sign(frontDoors.reduce((sum, triangle) => sum + middle(triangle)[0], 0)),
     window: widest ? { wide: widest.wide[1] - widest.wide[0], tall: widest.tall[1] - widest.tall[0] } : null,
     glassBack: Math.min(...points(glass.filter((triangle) => triangle.points.every((p) => near(p[1], triangle.points[0][1], 1e-6) && p[1] > front && p[1] < 0))).map((p) => p[1])) - front,
@@ -212,6 +213,7 @@ test("Victorian Terrace is listed in its family and builds a house from its seed
   assert.ok(near(m.length, FRONTAGE) && near(m.depth, DEPTH), `it is ${m.length} by ${m.depth} m`);
   assert.deepEqual([m.floors, m.bayFloors, m.doorSide, m.pots, m.ornament], [2, 1, -1, 4, 1], "two floors, a bay on the ground floor, the door on the left, four pots and Ornament 1");
   assert.ok(near(m.ground, 2 * RISER) && near(m.pitch, 30, 1e-3), "two steps up and a roof of 30 degrees");
+  assert.ok(near(m.window!.wide, 48 * INCH) && near(m.window!.tall, 72 * INCH * 0.883) && near(m.sill, 30 * INCH), `windows four feet wide over sills two and a half feet up: ${JSON.stringify(m.window)}, ${m.sill}`);
   const [low] = span(points(house.triangles).map((p) => p[2]));
   assert.ok(near(low, 0), "it stands on the pavement");
 }));
@@ -225,16 +227,21 @@ test("Victorian Terrace: every setting changes what it names and leaves the rest
    * 16 seconds of Blender, so 14 settings take nine rows and not twenty.
    */
   const cases: [Values, string[], (now: Measure, row: Terrace) => boolean][] = [
-    // The house's sizes move every part. Each has its own measure, and what none of them names stays: pitch, bay, door side, ornament, flues.
-    [TALLER, SLOTS.filter((slot) => !["Door Red", "Door Green", "Door Blue"].includes(slot)), (now) => near(now.length, 4.4) && near(now.depth, 7) && now.floors === 3 && near(now.storey, 3.4) && near(now.ground, 4 * RISER)
+    // The house's and its windows' sizes move every part. Each has its own measure, and what none of them names stays: pitch, bay, door side, ornament, flues.
+    [TALLER, SLOTS.filter((slot) => !["Arch Brick", "Door Red", "Door Green", "Door Blue"].includes(slot)), (now) => near(now.length, 4.4) && near(now.depth, 7) && now.floors === 3 && near(now.storey, 3.4) && near(now.ground, 4 * RISER)
+      && near(now.window!.wide, 1) && near(now.window!.tall, 1.5 * 0.883) && near(now.sill, 0.9)
       && now.pots === 6 && near(now.pitch, was.pitch, 1e-3) && now.bayFloors === was.bayFloors && now.doorSide === was.doorSide && now.ornament === was.ornament && near(now.flue, was.flue)],
-    // Front area: brick and stone. Glazing bars: paintwork, two bars of twelve triangles in each of six windows. Slate course: slate.
-    [{ "Front Area": 0, "Glazing Bars": false, "Slate Course": 0.4 }, ["Brick", "Dressings", "Paintwork", "Slate"], (now, row) => now.area < 0.7 && count(row, "Paintwork") === count(house, "Paintwork") - 144
+    // Front area: brick and stone. One pane across: paintwork, a bar of twelve triangles less in each sash of six windows. Slate course: slate.
+    [{ "Front Area": 0, "Panes Across": 1, "Slate Course": 0.4 }, ["Brick", "Dressings", "Paintwork", "Slate"], (now, row) => now.area < 0.7 && count(row, "Paintwork") === count(house, "Paintwork") - 144
       && near(now.course, 0.4, 0.03) && near(now.ridge, was.ridge) && now.ornament === was.ornament && now.pots === was.pots],
-    // Ornament 0: stone. No chimney: brick and pots. A plain slab: slate.
-    [BARE, ["Dressings", "Brick", "Chimney Pots", "Slate"], (now) => now.ornament === 0 && now.pots === 0 && now.top < was.top - 0.8 && !(now.course < 1) && near(now.area, was.area)],
+    // Ornament 0: stone. No chimney: brick and pots, and the ridge tiles run on where the stack stood. A plain slab: slate.
+    // Three panes across and two up: paintwork, two bars more in each sash of the six wide windows and one in each of the bay's two narrow ones.
+    [BARE, ["Dressings", "Brick", "Chimney Pots", "Slate", "Paintwork"], (now, row) => now.ornament === 0 && now.pots === 0 && now.top < was.top - 0.8 && !(now.course < 1) && near(now.area, was.area)
+      && count(row, "Paintwork") === count(house, "Paintwork") + (6 * 2 * 2 + 2 * 2 * 1) * 12],
     [{ Ornament: 3 }, ["Brick", "Dressings"], (now) => now.ornament === 3],
-    [{ "Roof Pitch": 45 }, ["Brick", "Party Wall", "Slate", "Chimney Pots", "Ironwork"], (now) => near(now.pitch, 45, 1e-3) && near(now.eave, was.eave) && now.ridge > was.ridge + 0.5],
+    // The pitch: both end walls, the roof, the stack and the gutters. Arched heads: an arch of 68 triangles for each of seven lintels of twelve, and nothing of the wall.
+    [STEEP, ["Brick", "Party Wall", "Slate", "Chimney Pots", "Ironwork", "Dressings", "Arch Brick"], (now, row) => near(now.pitch, 45, 1e-3) && near(now.eave, was.eave) && now.ridge > was.ridge + 0.5
+      && count(row, "Arch Brick") === 7 * 68 && count(row, "Dressings") === count(house, "Dressings") - 7 * 12 && now.ornament === was.ornament],
     [{ "Left End": true }, ["Brick", "Party Wall", "Slate"], (_, row) => Math.min(...points(of(row, "Party Wall")).map((p) => p[0])) > 0],
     [{ "Right End": true }, ["Brick", "Party Wall", "Slate"], (_, row) => Math.max(...points(of(row, "Party Wall")).map((p) => p[0])) < 0],
     [{ "Bay Window": 0 }, ["Brick", "Dressings", "Slate", "Paintwork", "Sash Glass", "Interior"], (now) => now.bayFloors === 0 && now.floors === 2],
@@ -273,8 +280,8 @@ test("Victorian Terrace: the same seed gives the same bytes, and another seed an
 }));
 
 test("Victorian Terrace is closed all round, with UVs in metres", { skip, timeout: TIMEOUT }, warm(async () => {
-  // One house; a street far from the middle; three floors up four steps; rich ornament; a gable end; a plain slab without stacks.
-  for (const values of [{}, STREET, TALLER, { Ornament: 3 }, { "Left End": true }, BARE]) assert.deepEqual(faults(await terrace(values)), [], JSON.stringify(values));
+  // One house; a street far from the middle; three floors up four steps; rich ornament; a gable end; a plain slab without stacks; arched heads.
+  for (const values of [{}, STREET, TALLER, { Ornament: 3 }, { "Left End": true }, BARE, STEEP]) assert.deepEqual(faults(await terrace(values)), [], JSON.stringify(values));
   // Without one triangle of an end wall, or with the wall turned inside out, lines do find the house open.
   const house = await terrace(), wall = of(house, "Party Wall"), rest = house.triangles.filter((triangle) => triangle.slot !== "Party Wall");
   assert.ok(leaks([...rest, ...wall.slice(1)]) > 0, "a missing face shows");
@@ -315,7 +322,7 @@ test("Victorian Terrace: houses meet on their party walls and a row keeps its li
 test("Victorian Terrace has the sizes its sources give, and a wrong house has not", { skip, timeout: TIMEOUT }, warm(async () => {
   assert.deepEqual(outside(measure(await terrace())), []);
   assert.deepEqual(outside(measure(await terrace(STREET)), 6), []);
-  // A house too wide and too shallow, under a roof too steep, in courses twice as long, misses each of those.
-  const wrong = outside(measure(await terrace({ Frontage: 7.5, Depth: 5.5, "Roof Pitch": 55, "Slate Course": 0.45 })));
+  // A house too wide and too shallow, under a roof too steep, in courses twice as long, with windows six feet wide, misses each of those.
+  const wrong = outside(measure(await terrace({ Frontage: 7.5, Depth: 5.5, "Roof Pitch": 55, "Slate Course": 0.45, "Window Width": 1.8 })));
   for (const name of ["frontage", "depth", "roof pitch", "slate course", "window width"]) assert.ok(wrong.some((problem) => problem.startsWith(name)), `the wrong house misses ${name}: ${wrong.join("; ")}`);
 }));

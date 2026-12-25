@@ -191,20 +191,23 @@ BRICK, HALF_BRICK, COURSE = 9 * INCH, 4.5 * INCH, 3 * INCH
 
 # Material slots by part, with a plain colour each. The four doors follow one another, in DOORS' order.
 TERRACE_SLOTS = {
-    "Brick": (.33, .13, .085), "Party Wall": (.3, .19, .15), "Dressings": (.68, .64, .55), "Slate": (.085, .095, .12),
+    "Brick": (.33, .13, .085), "Party Wall": (.3, .19, .15), "Arch Brick": (.42, .13, .07), "Dressings": (.68, .64, .55), "Slate": (.085, .095, .12),
     "Paintwork": (.78, .76, .7), "Sash Glass": (.03, .045, .055), "Interior": (.022, .02, .018), "Chimney Pots": (.5, .24, .13),
     "Ironwork": (.018, .018, .02), "Door Green": (.02, .09, .045), "Door Red": (.24, .02, .02), "Door Blue": (.02, .045, .15),
     "Door Black": (.012, .012, .012),
 }
 DOORS = ("Door Green", "Door Red", "Door Blue", "Door Black")
 
-# The front. The hall with the door takes this share of the frontage and the room beside it the rest; the room's
-# window is this share of the frontage wide, 4 feet on a 16-foot house (Wikipedia, "Sash window": standard units about
-# 4 feet wide), and the window over the door this wide (by eye).
-HALL, MAIN, SMALL = .3, .25, .8
-# Storeys: an upper storey as a share of the ground storey (by eye: the ground floor's rooms are the taller), a sill
-# over its floor and a window's height on the ground floor and above, as shares of the ground storey (by eye).
-UPPER, SILL, TALL, TALL_UP = .93, .246, .6, .53
+# The front. The hall with the door takes this share of the frontage and the room beside it the rest. The room's
+# window is Window Width wide, by default 4 feet (Wikipedia, "Sash window": standard units about 4 feet wide), and the
+# window over the door this share of it (by eye).
+HALL, SMALL = .3, .66
+# Storeys (by eye): an upper storey as a share of the ground storey, whose rooms are the taller; an upper window's
+# height as a share of a ground-floor one's; and the wall kept over a window's head, under the floor above.
+UPPER, UPPER_WINDOW, OVER_HEAD = .93, .883, .33
+# An arch of brick over an opening (by eye): its rise as a share of the opening's width, how deep its ring of bricks
+# is, how far it runs past the opening on each side, how far it stands before the wall, and the pieces it is built of.
+ARCH_RISE, ARCH_DEEP, ARCH_PAST, ARCH_OUT, ARCH_PIECES = .125, BRICK, HALF_BRICK, .012, 8
 RISER, TREAD = 6.5 * INCH, 11 * INCH  # a front step (by eye)
 # A door: its leaf (by eye: 2 feet 9 by 6 feet 8), how deep it stands in the wall (a whole brick), its frame's
 # members seen from the front and their depth, and the bar under the fanlight.
@@ -231,9 +234,9 @@ SILL_OUT, SILL_PAST, LINTEL, LINTEL_PAST, LINTEL_OUT, KEY = .045, .05, 3 * COURS
 STRING_OUT, CORBEL, HOOD = .03, .055, (.2, .32, .09, .28)
 
 # The canted bay. Its sides stand at 45 degrees to the wall, 135 inside (Wikipedia, "Bay window": 90, 135 and 150 are
-# the usual angles). By eye: how far it stands out, its width as a share of the frontage, the brick left beside each
+# the usual angles). By eye: how far it stands out, the brick left beside each
 # sash, the stone band over its windows and how far that stands out, its cornice (height, out), its roof's eaves and rise.
-CANT, BAY_OUT, BAY, BAY_PIER, BAND_OUT, CORNICE, BAY_EAVES, BAY_RISE = math.radians(45), .6, .56, .14, .02, (.09, .07), .06, .8
+CANT, BAY_OUT, BAY_PIER, BAND_OUT, CORNICE, BAY_EAVES, BAY_RISE = math.radians(45), .6, .14, .02, (.09, .07), .06, .8
 
 # A house's default size, 16 by 26 feet under a roof of 30 degrees, is the Victorian terrace of Forest of Dean District
 # Council's "Residential design guide for alterations and extensions": about 5 metres (16 feet) wide, about 8 metres
@@ -245,9 +248,8 @@ EAVES, ROOF_THICK, SLATE_THICK, MOST_COURSES, RIDGE_TILE, VERGE = .15, .08, .012
 GUTTER, PIPE, PIPE_IN = .11, .075, .03  # the gutter's width, the downpipe's, and the pipe from the party line (by eye)
 # Chimneys: a flue is one brick square with half a brick between flues (R. Taylor, "Chimneys and Flues", The Building
 # Conservation Directory, 1999), so a house's half of a stack is a flue and its two walls wide. The cap's two courses
-# stand out a quarter brick (by eye). At a gable end the stack stands STACK_IN inside the wall, so its side and the gable
-# are not one face twice. A pot: height, width at its foot and at its top, sides (by eye).
-STACK_HALF, CAP_OUT, STACK_IN, POT = 2 * BRICK - HALF_BRICK, HALF_BRICK / 2, .01, (.42, .27, .2, 8)
+# stand out a quarter brick (by eye). A pot: height, width at its foot and at its top, sides (by eye).
+STACK_HALF, CAP_OUT, POT = 2 * BRICK - HALF_BRICK, HALF_BRICK / 2, (.42, .27, .2, 8)
 
 # The front area (by eye; the bye-law streets' gardens were about 6 feet deep, Wikipedia, "Byelaw terraced house"):
 # its wall's thickness and height, the coping, the gate, a pier's side and height, and the least depth that is fenced.
@@ -270,19 +272,24 @@ def terrace(c):
         ("Frontage", number, "Metres of street one house takes, from party wall to party wall.", 16 * 12 * INCH, 3.6, 8),
         ("Depth", number, "Metres along Y from the front wall to the back wall. The ridge is over its middle.", 26 * 12 * INCH, 5, 12),
         ("Floors", whole_number, "Storeys under the roof, with the ground floor.", 2, 2, 3),
-        ("Storey Height", number, "Metres from the ground floor to the floor above. Upper storeys are a little lower. Windows and doors keep their place in it.", 3.05, 2.6, 3.8),
+        ("Storey Height", number, "Metres from the ground floor to the floor above. Upper storeys are a little lower.", 3.05, 2.6, 3.8),
         ("Steps", whole_number, "Steps up to the front door. The ground floor is that many risers above the pavement.", 2, 0, 4),
         ("Bay Window", whole_number, "The canted bay beside the door: 0 none, 1 on the ground floor, 2 through two storeys.", 1, 0, 2),
+        ("Window Width", number, "Metres across the opening of a room's sash window. The window over the door is two thirds of it, and a bay is as wide as takes one in its front. A narrow house cuts it down to fit.", 48 * INCH, .6, 1.8),
+        ("Window Height", number, "Metres from the sill to the head of a ground-floor window. Upper windows are a little lower. A low storey cuts it down to fit under the floor above.", 72 * INCH, 1, 2.4),
+        ("Sill Height", number, "Metres from a floor up to the sills of its windows.", 30 * INCH, .3, 1.2),
+        ("Panes Across", whole_number, "Panes side by side in each sash, with a glazing bar between two: 1 one pane, 2 the Victorian two over two, 3 or 4 the older small panes. A sash under 0.7 m wide keeps one.", 2, 1, 4),
+        ("Panes Up", whole_number, "Rows of panes in each sash, with a glazing bar between two rows.", 1, 1, 3),
+        ("Arched Heads", yes_no, "Whether the windows and doors of the flat walls have an arch of brick over them, and not a stone lintel. A bay keeps its band of stone.", False, None, None),
         ("Door On Right", yes_no, "Whether the first house's door is on the right, seen from the street. The next house is its mirror image.", False, None, None),
         ("Ornament", whole_number, "How rich the front is. 0: plain stone lintels and sills. 1: lintels that stand out, with keystones, and a string course. 2: also a corbelled course with dentils under the eaves and a cornice on the bay. 3: also a hood on brackets over the door.", 1, 0, 3),
-        ("Glazing Bars", yes_no, "Whether every sash has a bar down its middle, two panes over two. Off leaves one pane over one.", True, None, None),
         ("Roof Pitch", number, "Degrees the roof rises from the eaves.", 30, 20, 55),
         ("Slate Course", number, "Metres of slope one course of slates shows. 0 leaves a plain slab.", 8 * INCH, 0, .6),
         ("Chimney Height", number, "Metres the stacks stand over the ridge, without their pots. 0 leaves them out.", .9, 0, 2.5),
         ("Front Area", number, "Metres between the front wall and the pavement, with a low wall, a gate and the neighbours' wall. Under 0.9 the house stands on the pavement.", 1.8, 0, 6),
         ("Left End", yes_no, "Whether the row ends on its left, seen from the street, with a gable wall in brick. Off leaves a flat party wall for the next piece.", False, None, None),
         ("Right End", yes_no, "Whether the row ends on its right with a gable wall in brick. Off leaves a flat party wall for the next piece.", False, None, None),
-        ("Variety", number, "How far pairs of houses differ, as streets built a pair at a time do: 0 not at all; towards 1 more pairs get a smaller bay or none, plainer or richer ornament, and the other glazing. Floors, eaves and spacing stay the same.", 0, 0, 1),
+        ("Variety", number, "How far pairs of houses differ, as streets built a pair at a time do: 0 not at all; towards 1 more pairs get a smaller bay or none, plainer or richer ornament, and single panes where the street has bars (or two over two where it has none). Floors, eaves and spacing stay the same.", 0, 0, 1),
     ]:
         c.socket(tree, name, "INPUT", kind, description, default, low, high)
     c.socket(tree, "Mesh", "OUTPUT", "NodeSocketGeometry", "The row on the pavement, centred on its main walls' footprint, its front towards -Y (glTF +Z), with the UV map UVMap in metres and a material slot per part: " + ", ".join(TERRACE_SLOTS) + ".")
@@ -315,22 +322,31 @@ def terrace(c):
     middle = (h - (houses - 1) / 2) * frontage
     ornament = clamp(whole(value("Ornament") + variety * b.seeded(-1.6, 1.6, T_ORNATE, pair)), 0, 3)
     bay_floors = b.max(0, b.min(value("Bay Window"), floors) - b.gt(variety * .5, b.seeded(0, 1, T_BAY, pair)))
-    barred = b.abs(value("Glazing Bars") - b.gt(variety * .35, b.seeded(0, 1, T_BARS, pair)))
+    # A pair glazed the other way has single panes, or two over two in a street of single panes.
+    other = b.gt(variety * .35, b.seeded(0, 1, T_BARS, pair))
+    single = same(value("Panes Across") * value("Panes Up"), 1)
+    panes_across, panes_up = either(other, either(single, 2, 1), value("Panes Across")), either(other, 1, value("Panes Up"))
     colour = b.floor(b.seeded(0, len(DOORS), T_DOOR, h))
+    arched = value("Arched Heads")
 
     hall_wide = frontage * HALL
     room_wide = frontage - hall_wide
     hall_at, room_at = hall_wide / 2 - party, hall_wide / 2  # from the house's middle, the door's side negative
-    sill_up, tall, tall_up = storey * SILL, storey * TALL, storey * TALL_UP
-    door_wide = b.min(DOOR[0], hall_wide - .4)
-    door_tall = b.min(DOOR[1], sill_up + tall - .3)
-    main_wide, small_wide = b.min(frontage * MAIN, room_wide - .7), b.min(SMALL, hall_wide - .45)
+    # Windows have the sizes asked for, as far as the house has room: a head stays under the floor above, an opening inside its wall.
+    sill_up = value("Sill Height")
+    tall, tall_up = b.min(value("Window Height"), storey - sill_up - OVER_HEAD), b.min(value("Window Height") * UPPER_WINDOW, upper - sill_up - OVER_HEAD)
+    main_wide = b.min(value("Window Width"), room_wide - .7)
+    small_wide = b.min(main_wide * SMALL, hall_wide - .45)
     run, cant_long = BAY_OUT / math.tan(CANT), BAY_OUT / math.sin(CANT)  # a slanted side along the wall, and its own length
-    bay_wide = b.min(frontage * BAY, room_wide - .5)
+    bay_wide = b.min(main_wide + 2 * (BAY_PIER + run), room_wide - .5)  # a window's width and its two piers in the bay's front
     bay_front = bay_wide - 2 * run
     bay_x = middle + hand * room_at
     sills = [level + sill_up for level in levels[:3]]
     heads = [sills[0] + tall, sills[1] + tall_up, sills[2] + tall_up]
+    # A door's head is level with the windows' beside it, but never lower than its leaf and a fanlight need.
+    door_wide = b.min(DOOR[0], hall_wide - .4)
+    door_head = b.min(b.max(heads[0], levels[0] + DOOR[1] + .4), levels[1] - OVER_HEAD)
+    door_tall = b.min(DOOR[1], door_head - levels[0] - .3)
     bay_top = either(over(bay_floors, 2), heads[1], heads[0]) + LINTEL + CORNICE[0]
 
     # The panels of wall: per house and floor a hall and a room panel at the front and at the back, and three on a bay.
@@ -343,7 +359,7 @@ def terrace(c):
             turn = hand * cx  # the back wall is seen from behind, where left and right change places
             door = f == 0
             panels.append((middle, oy, cx, 0, turn * hall_at, hall_wide, low, top - low, door_wide if door else small_wide,
-                           levels[0] if door else sills[f], heads[f], DOORWAY if door else SASH, face, turn, 0, there))
+                           levels[0] if door else sills[f], door_head if door else heads[f], DOORWAY if door else SASH, face, turn, 0, there))
             panels.append((middle, oy, cx, 0, turn * room_at, room_wide, low, top - low, main_wide, sills[f], heads[f],
                            1 - covered if face == FRONT else SASH, face, turn, 0, there))
     for f in range(2):
@@ -382,7 +398,11 @@ def terrace(c):
     lo1 = up0 - PARTING
     lo0 = lo1 - SASH_THICK
     top, foot, meet = head - BOX_SHOW, sill + TIMBER_SILL, (sill + head) / 2
-    bars = barred * b.gt(pane, BAR_LEAST)
+    # Glazing bars: between panes side by side, as many as the sash has room for, and between rows of panes.
+    across = either(b.gt(pane, BAR_LEAST), panes_across, 1)
+    glazed = 2 * (w2 - STILE)  # the width of the glass
+    upright = lambda low, high, far, near: [((n / across - .5) * glazed - BAR / 2, (n / across - .5) * glazed + BAR / 2, low, high, far + .012, near - .006, paint, over(across, n + 1)) for n in (1, 2, 3)]
+    level = lambda low, high, far, near: [(STILE - w2, w2 - STILE, low + (high - low) * n / panes_up - BAR / 2, low + (high - low) * n / panes_up + BAR / 2, far + .012, near - .006, paint, over(panes_up, n + 1)) for n in (1, 2)]
     on_bay, rear = same(face, ON_BAY), same(face, BACK)
     own = 1 - on_bay  # an opening in a flat wall has its own sill and lintel; a bay's run round it
     rich = over(ornament, 1)
@@ -393,14 +413,14 @@ def terrace(c):
         (-w2, w2, sill, foot, box[0], box[1] + TIMBER_SILL_OUT, paint),
         (-w2, STILE - w2, meet - MEET / 2 - HORN, top, up0, up1, paint), (w2 - STILE, w2, meet - MEET / 2 - HORN, top, up0, up1, paint),
         (STILE - w2, w2 - STILE, top - TOP_RAIL, top, up0, up1, paint), (STILE - w2, w2 - STILE, meet - MEET / 2, meet + MEET / 2, up0, up1, paint),
-        (-BAR / 2, BAR / 2, meet + MEET / 2, top - TOP_RAIL, up0 + .012, up1 - .006, paint, bars),
+        *upright(meet + MEET / 2, top - TOP_RAIL, up0, up1), *level(meet + MEET / 2, top - TOP_RAIL, up0, up1),
         (STILE - w2, w2 - STILE, meet + MEET / 2, top - TOP_RAIL, up1 - GLASS_BACK - .006, up1 - GLASS_BACK, glass),
         (-w2, STILE - w2, foot, meet + MEET / 2, lo0, lo1, paint), (w2 - STILE, w2, foot, meet + MEET / 2, lo0, lo1, paint),
         (STILE - w2, w2 - STILE, foot, foot + BOTTOM_RAIL, lo0, lo1, paint), (STILE - w2, w2 - STILE, meet - MEET / 2, meet + MEET / 2, lo0, lo1, paint),
-        (-BAR / 2, BAR / 2, foot + BOTTOM_RAIL, meet - MEET / 2, lo0 + .012, lo1 - .006, paint, bars),
+        *upright(foot + BOTTOM_RAIL, meet - MEET / 2, lo0, lo1), *level(foot + BOTTOM_RAIL, meet - MEET / 2, lo0, lo1),
         (STILE - w2, w2 - STILE, foot + BOTTOM_RAIL, meet - MEET / 2, lo1 - GLASS_BACK - .006, lo1 - GLASS_BACK, glass),
         (-half - SILL_PAST, half + SILL_PAST, sill - COURSE, sill, -REVEAL, SILL_OUT, stone, own),
-        (-half - LINTEL_PAST, half + LINTEL_PAST, head, head + LINTEL, -.02, proud, stone, own),
+        (-half - LINTEL_PAST, half + LINTEL_PAST, head, head + LINTEL, -.02, proud, stone, own * (1 - arched)),
         (-KEY[0] / 2, KEY[0] / 2, head - .02, head + LINTEL + .025, -.02, proud + KEY[1], stone, own * (1 - rear) * rich),
         (-reach, reach, sill - COURSE, sill, -REVEAL, SILL_OUT, stone, on_bay),
         (-reach, reach, head, head + LINTEL, -.02, BAND_OUT, stone, on_bay),
@@ -431,7 +451,7 @@ def terrace(c):
         (-MUNTIN / 2, MUNTIN / 2, lock + LOCK_RAIL / 2, leaf_top - DOOR_STILE, leaf1, raised, painted),
         (knob - .03, knob + .03, lock - .03, lock + .03, raised, raised + .05, iron),
         (-.11, .11, lock - .03, lock + .03, raised, raised + .008, iron, at_front),
-        (-half - LINTEL_PAST, half + LINTEL_PAST, head, head + LINTEL, -.02, proud, stone),
+        (-half - LINTEL_PAST, half + LINTEL_PAST, head, head + LINTEL, -.02, proud, stone, 1 - arched),
         (-KEY[0] / 2, KEY[0] / 2, head - .02, head + LINTEL + .025, -.02, proud + KEY[1], stone, at_front * rich),
         (-half - HOOD[0], half + HOOD[0], head + LINTEL, head + LINTEL + HOOD[2], 0, HOOD[1], stone, hooded),
         (-half - HOOD[0] + .03, -half - HOOD[0] + .14, head + LINTEL - HOOD[3], head + LINTEL, 0, HOOD[1] * .75, stone, hooded),
@@ -447,9 +467,10 @@ def terrace(c):
     stack_long = floors * 2 * (BRICK + HALF_BRICK) + HALF_BRICK  # a flue for every fireplace, front and back on each floor
     stack_y = (-(depth / 2 + stack_long / 2), -(depth / 2 - stack_long / 2))  # astride the ridge, measured back from the front wall
     stack_top = ridge + ROOF_THICK + chimney
-    # The stack is on the side away from the door. Where that is a gable end of the row, it stands a little inside.
-    inside = STACK_IN * (same(h, 0) * b.gt(0, hand) * value("Left End") + same(h, houses - 1) * b.gt(hand, 0) * value("Right End"))
-    stack_x = (party - inside - STACK_HALF, party - inside)
+    # The ridge tiles run from party wall to party wall, but stop at the house's stack, which is on the side away from
+    # the door, and reach over the verge where the row ends in a gable. Measured from the house's middle along X.
+    left_end, right_end = value("Left End"), value("Right End")
+    ridge_x = (-party + stack * b.gt(0, hand) * STACK_HALF - same(h, 0) * left_end * VERGE, party - stack * b.gt(hand, 0) * STACK_HALF + same(h, houses - 1) * right_end * VERGE)
     fenced = b.gt(area, AREA_LEAST)
     gate = b.max(hall_at, GATE / 2 + PIER - party)
     stub = fenced * b.gt(gate - GATE / 2 - PIER + party, .005)  # a narrow house has no wall between its gate and its neighbour
@@ -459,8 +480,8 @@ def terrace(c):
     solids = [sashes, doors, p.boxes(fittings, [
         (-party, party, levels[1] - COURSE, levels[1] + COURSE, 0, STRING_OUT, stone, over(ornament, 1)),
         (-party, party, eave - COURSE, eave, 0, CORBEL, brick, over(ornament, 2)),
-        (side(stack_x[0]), side(stack_x[1]), ridge - stack_long / 2 * rise - .2, stack_top - 2 * COURSE, *stack_y, brick, stack),
-        (side(stack_x[0] - CAP_OUT), side(stack_x[1]), stack_top - 2 * COURSE, stack_top, stack_y[0] - CAP_OUT, stack_y[1] + CAP_OUT, brick, stack),
+        (side(party - STACK_HALF - CAP_OUT), side(party), stack_top - 2 * COURSE, stack_top, stack_y[0] - CAP_OUT, stack_y[1] + CAP_OUT, brick, stack),
+        (*ridge_x, ridge + ROOF_THICK - .03, ridge + ROOF_THICK + RIDGE_TILE[1], -(depth + RIDGE_TILE[0]) / 2, -(depth - RIDGE_TILE[0]) / 2, slot["Slate"]),
         (side(PIPE_IN - party), side(PIPE_IN + PIPE - party), 0, gutter, .02, .02 + PIPE, iron, b.gt(hand, 0)),
         (-party, party, gutter - .07, gutter + .03, EAVES - .03, EAVES + GUTTER, iron),
         (-party, party, gutter - .07, gutter + .03, -(depth + EAVES + GUTTER), -(depth + EAVES - .03), iron),
@@ -497,7 +518,7 @@ def terrace(c):
 
     # The body behind the panels: both party or gable walls, the ground and the slopes under the slates, as one piece
     # for the row. With the front and back panels it is closed all round.
-    long, left_end, right_end = houses * frontage, value("Left End"), value("Right End")
+    long = houses * frontage
     nx, ny, nz = b.split(b.normal())
     x, y, z = b.split(b.position())
     body = b.set_position(b.store(without(cube(3), b.gt(b.abs(ny), .5)), "house_x", nx, domain="FACE"),
@@ -520,10 +541,24 @@ def terrace(c):
     step = b.gt(b.modulo(b.floor(b.abs(y) * courses * 4), 2), .5)
     bare = without(cube(courses * 4 + 1), step * b.gt(b.gt(b.abs(nx), .5) + b.gt(-.5, nz) + b.gt(nz, .5) * (1 - slated), .5))
     slab = b.set_position(bare, b.xyz(ends(x), out, eave + (depth / 2 - b.abs(out)) * rise + b.gt(z, 0) * (ROOF_THICK + slated * lower * SLATE_THICK)))
-    ridge_tiles = b.set_position(cube(), b.xyz(ends(x), y * RIDGE_TILE[0], ridge + ROOF_THICK - .03 + (z + .5) * (RIDGE_TILE[1] + .03)))
+
+    tx, ty, tz = b.split(b.attribute("house_t", vector=True))
+    # A house's half of its stack stands on the roof, astride the ridge, and its underside follows both slopes: no part
+    # of it is in the plane of the end wall below, where a second face in the same place would show as a dark patch.
+    stacks = b.set_position(p.stamp(p.only(street, stack), cube(3)), b.xyz(
+        middle + hand * (party - STACK_HALF / 2) + tx * STACK_HALF, ty * stack_long,
+        either(b.gt(tz, 0), stack_top - 2 * COURSE, ridge + ROOF_THICK - b.abs(ty) * stack_long * rise)))
+
+    # An arch of brick over an opening: a ring bent over its head, from before the wall back to the frame, so the
+    # opening's upper corners are filled and its head is the arch's curve. The frame behind it stays square.
+    radius = pane * (.25 + ARCH_RISE ** 2) / (2 * ARCH_RISE)  # of the curve that rises ARCH_RISE of the width over the opening
+    turn_to = (math.asin(ARCH_RISE / (.25 + ARCH_RISE ** 2)) + ARCH_PAST / radius) * 2 * ty  # the angle from straight up
+    ring = radius + (tz + .5) * ARCH_DEEP
+    arches = p.stamp(p.only(panels, b.gt(kind, .5) * (1 - same(face, ON_BAY)) * arched), cube(ARCH_PIECES + 1))
+    arches = p.fold(p.lay(arches, u0 + ring * b.sin(turn_to), head - radius + ring * b.cos(turn_to),
+                          either(b.gt(tx, 0), ARCH_OUT, either(same(kind, DOORWAY), -DOOR_REVEAL, -REVEAL))))
 
     # A bay behind its three panels: the wall side, the ground and the top as one piece, and its roof, hipped back to the wall.
-    tx, ty, tz = b.split(b.attribute("house_t", vector=True))
     forward, bays = b.gt(0, ty), p.only(street, over(bay_floors, 1))
     bay = p.stamp(bays, without(cube(), b.gt(b.abs(nx), .5) + b.gt(-.5, ny)))
     bay = b.set_position(bay, b.xyz(bay_x + tx * either(forward, bay_front, bay_wide), front - forward * BAY_OUT, (tz + .5) * bay_top))
@@ -543,8 +578,8 @@ def terrace(c):
     pots = b.set_position(pots, b.attribute("house_t", vector=True) + b.xyz(
         middle + hand * (party - STACK_HALF / 2), (k - floors + .5) * (BRICK + HALF_BRICK), stack_top))
 
-    whole_row = p.join([weld.outputs["Geometry"], solids, body, p.paint(p.join([slab, ridge_tiles, hipped.outputs["Geometry"]]), "Slate"),
-                        p.paint(bay, "Brick"), p.paint(pots, "Chimney Pots")])
+    whole_row = p.join([weld.outputs["Geometry"], solids, body, p.paint(p.join([slab, hipped.outputs["Geometry"]]), "Slate"),
+                        p.paint(p.join([bay, stacks]), "Brick"), p.paint(arches, "Arch Brick"), p.paint(pots, "Chimney Pots")])
     # Should a setting ever flatten a part, its faces without area do not go out. The smallest face meant is over 100 mm2.
     whole_row = without(whole_row, b.gt(1e-5, c.F(b, b.add("GeometryNodeInputMeshFaceArea").outputs["Area"])))
     clean = b.add("GeometryNodeRemoveAttribute")
