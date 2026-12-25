@@ -1,10 +1,13 @@
 {
-  "note": "Greyhaven wildlife (#667): nine recipe runs, three over catalogued Quaternius sources, built twice for the same tar.",
-  "timeout": 20,
-  "ktx": false,
+  "note": "Greyhaven wildlife (#667): 21 recipe runs, six over catalogued Quaternius sources, built twice. The boar and the bear (#961) and the sculpted beasts and the doe (#968) bake their atlases with Cycles, single-threaded, and ship KTX2 textures and LOD chains. The wolf's and rat's sources were missing here, so the build test skipped in CI until #961.",
+  "timeout": 55,
+  "ktx": true,
   "lfs": [
     "assets/canonical/quaternius.ultimate-animated-animals-stag-glb/**",
     "assets/canonical/quaternius.ultimate-animated-animals-deer-glb/**",
-    "assets/canonical/quaternius.ultimate-animated-animals-fox-glb/**"
+    "assets/canonical/quaternius.ultimate-animated-animals-fox-glb/**",
+    "assets/canonical/quaternius.ultimate-animated-animals-wolf-glb/**",
+    "assets/canonical/quaternius.easy-enemy-rat-glb/**",
+    "assets/canonical/quaternius.easy-enemy-spider-glb/**"
   ]
 }

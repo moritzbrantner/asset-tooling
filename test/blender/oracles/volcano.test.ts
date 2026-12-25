@@ -2,6 +2,9 @@
 // A.N.T. Landscape add-on, by docs/oracle-parity.md. Both run as producer steps over the same sizes and seeds and are
 // measured on their height fields by relief-measure.ts, which also holds the tests every sheet group has. Runs with
 // BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER; the oracle also needs `bun scripts/fetch-world-sources.ts`.
+// One difference to the oracle is decided (the owner, 2026-12-24): the source's cracks lie in the same place for every
+// seed, and the group's in another for each. The comparison runs on the group as it is, and the last test checks
+// that seeds differ in their lava lines and in nothing else that the seed does not already bend.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -42,7 +45,14 @@ volcano.controls("a flat plane, a dome, a smooth cone with a crater, a volcano t
   ["cracks twice as deep", measured(await node(size, { Cracks: 1 }, some), size), ["slopes", "roughness"]],
   ["smooth cracks", measured(await node(size, { "Crack Distortion": 0 }, some), size), ["flats"]],
   ["no foot", measured(await node(size, { "Edge Falloff": 0 }, some), size), MEASURES],
-  ["one octave", measured(await node(size, { Octaves: 1 }, some), size), ["heights", "slopes", "flats", "columns", "rows"]],
+  // It missed the slopes too while every seed had the same cracks (0.069 against 0.052). With cracks of its own on
+  // every seed the eight seeds' slopes are 0.051 apart, just inside, and the other four stay at about twice their limits.
+  ["one octave", measured(await node(size, { Octaves: 1 }, some), size), ["heights", "flats", "columns", "rows"]],
+  // A crater half as wide is no far-off shape: the cone and its bends are the same, half as large. Its averages stay
+  // at or inside their limits (asset-tooling#1377). On the group's own seeds, by the limits the group itself keeps, its
+  // seeds are too alike from front to back and from left to right, where bends half as large even out: 1.28 and 1.42
+  // times the limit when this was set.
+  ["a crater half as wide", measured(await node(size, { Crater: 0.5 }, size.own), size), [], ["rows", "columns"]],
 ]);
 
 volcano.repeatable(0.1, [["Volcano Rock", [0.295, 0.275, 0.235, 1]], ["Volcano Lava", [0.62, 0.16, 0.04, 1]]]);
@@ -98,4 +108,12 @@ test("every setting does what it names", { skip, timeout }, async () => {
   assert.ok(some["Volcano Lava"]! > 200 && more["Volcano Lava"]! > 1.3 * some["Volcano Lava"]! && some["Volcano Lava"]! < some["Volcano Rock"]! / 4, `${some["Volcano Lava"]} triangles of lava at 0.1, ${more["Volcano Lava"]} at 0.7, ${some["Volcano Rock"]} of rock`);
   const [flat, shaded] = await Promise.all([volcano.corners({ ...base, Lava: 0 }), volcano.corners({ ...base, Lava: 0, Smooth: true })]);
   assert.ok(shaded === 49 * 81 && flat > 2 * shaded, `${flat} corners with flat facets, ${shaded} shaded smooth`);
+});
+
+// The decided difference (the owner, 2026-12-24). Without turbulence the cone is the same on every seed, so what the
+// seeds differ in is their cracks: without cracks they are the same sheet. With them the lava lies along other lines
+// on each (7 to 12 % of its triangles in common when this was set, 600 to 874 of them) and the ground is 0.14 to
+// 0.15 m apart on average. Before, the lava's triangles were the same on every seed.
+volcano.ownLayout("lava lines", {
+  part: "Volcano Lava", still: { Width: 40, Depth: 24, Height: 9, Detail: 0.5, Distortion: 0 }, without: { Cracks: 0 }, least: 0.05, alike: 0.5, shared: 0.3,
 });

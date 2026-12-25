@@ -254,6 +254,12 @@
       "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
     },
     {
+      "repo": "moenarch-games/mmorpg",
+      "release": "ability-icons",
+      "pinned": false,
+      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #1968)"
+    },
+    {
       "repo": "moenarch-games/zoo",
       "release": "zoo-scenery",
       "updates": "renovate",
@@ -282,6 +288,12 @@
       "release": "zoo-sounds",
       "updates": "renovate",
       "pinFile": "assets/sounds/zoo-sounds.pin.json"
+    },
+    {
+      "repo": "moenarch-games/zoo",
+      "release": "zoo-ambience",
+      "updates": "renovate",
+      "pinFile": "assets/sounds/zoo-ambience.pin.json"
     },
     {
       "repo": "moenarch-games/shooter",
@@ -329,12 +341,42 @@
       ]
     },
     {
+      "repo": "moenarch-games/dustline",
+      "release": "wasteland-kit",
+      "note": "scripts/fetch-kit.sh checks the rolling tar and its manifest against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/wasteland-kit.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/wasteland-kit.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/siege",
+      "release": "siege-castle",
+      "note": "scripts/fetch-castle-kit.sh checks the rolling tar against the pin; run scripts/gen-parts.py after moving it",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/siege-castle.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/siege-castle.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
+      "repo": "moenarch-games/race-master",
+      "release": "stunt-track-kit",
+      "updates": "renovate",
+      "pinFile": "assets/stunt-track-kit.pin.json"
+    },
+    {
       "repo": "moenarch-games/railhead",
       "release": "railway-kit",
       "note": "scripts/fetch-kit.sh checks the rolling tar against the pin",
       "pins": [
         { "type": "tar-sha256", "path": "assets/railway-kit.pin.json", "after": "\"sha256\": \"" }
       ]
+    },
+    {
+      "repo": "moenarch-games/shade",
+      "release": "shade-workshop",
+      "updates": "renovate",
+      "pinFile": "assets/shade-workshop.pin.json"
     },
     {
       "repo": "moenarch-games/raid-defense",

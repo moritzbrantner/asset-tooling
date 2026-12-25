@@ -397,6 +397,30 @@ test("the planner hands every Blender job its inputs digest, and validate.yml sk
   expect(steps.at(-1)).toContain("mode: record");
 });
 
+test("the planning job leaves out the Blender jobs that already passed, under the key each job uses itself", () => {
+  const workflow = readFileSync(".github/workflows/validate.yml", "utf8").replaceAll("\r\n", "\n");
+  const impact = workflow.slice(workflow.indexOf("\n  impact:"), workflow.indexOf("\n  validate:"));
+  const blender = workflow.slice(workflow.indexOf("\n  blender-script:"), workflow.indexOf("\n  canonical-storage:"));
+  const steps = impact.split(/\n      - /).slice(1);
+  const filter = steps.find((step) => step.includes("mode: filter"))!;
+  expect(filter).toContain("matrix: ${{ steps.detect.outputs.blender }}");
+  // The filter's `check` and the entry's name spell the job's own check, and both read the entry's `inputs`.
+  expect(filter).toContain("check: blender-script-\n");
+  expect(blender).toContain("check: blender-script-${{ matrix.name }}");
+  // The key carries the runner, so the planning job and the Blender job have to run on the same label.
+  const runsOn = (job: string) => /\n    runs-on: (.+)\n/.exec(job)![1];
+  expect(runsOn(impact)).toBe(runsOn(blender));
+  // A scheduled or requested full run leaves nothing out.
+  expect(filter).toContain("enabled: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}");
+  // An unfiltered plan is the fallback; an emptied matrix starts no job, and merge-ready accepts that.
+  expect(impact).toContain("blender: ${{ steps.passed.outputs.matrix || steps.detect.outputs.blender }}");
+  expect(impact).toContain("blender-enabled: ${{ steps.detect.outputs.blender-enabled == 'true' && steps.passed.outputs.remaining != '0' }}");
+  expect(impact).toContain("allow-skipped: ${{ steps.left.outputs.allow-skipped || steps.detect.outputs.allow-skipped }}");
+  expect(steps.find((step) => step.includes("id: left"))).toContain("if: steps.passed.outputs.remaining == '0'");
+  // One version of the action plans, looks and records.
+  expect(new Set(workflow.match(/passed-before@[0-9a-f]{40}/g)).size).toBe(1);
+});
+
 test("the macOS and Windows check jobs key on the files that pick those platforms, the Linux one on every file", () => {
   const [linux, mac, windows] = checkJobs(ALL_OS, undefined, BLOBS());
   expect(new Set([linux!.inputs, mac!.inputs, windows!.inputs]).size).toBe(3);

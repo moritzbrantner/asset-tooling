@@ -29,8 +29,16 @@ ENGINE, TENDER, WAGON = 13.0, 9.0, 14.0  # over the buffers
 COUPLING = 1.15  # the couplings' height over the rails
 TRACK = 10.0  # one unit of track
 PLATFORM = 15.0  # one unit of platform
+SPACING = 10.0  # between the middles of two tracks
+WIDE = SPACING / 2  # what a part under two tracks is wider by, to either side
 PLATFORM_TOP = 1.32  # over the track's bed
 ARCH, GIRDER, TRUSS, PIER = 16.0, 30.0, 10.0, 4.0
+OVER = 15.0  # one span over another track
+# A tunnel's mouth: its wall's height over the bed, half its width at one bore and its depth; the bore's half width, where
+# its arch springs and how far that rises, high enough for an engine's chimney; a unit of the walls before it and their height.
+MOUTH_TOP, MOUTH_HALF, MOUTH_DEEP = 10.0, 7.0, 3.0
+BORE, SPRING, RISE = 3.0, 5.6, 3.2
+CUTTING, CUTTING_HIGH = 5.0, 10.0
 LOOSE = ("coal", "ore", "conifer", "leaf")
 
 C, A = {}, {}
@@ -505,7 +513,7 @@ def engine(p):
             strip = [(x0, y0, inner), (x0, y0, outer), (x1, y1, outer), (x1, y1, inner)]
             p.poly(strip if side < 0 else strip[::-1], "livery")
         face = [(x, y0, outer) for x, y0 in arc]
-        p.poly(face[::-1] if side > 0 else face, "livery")
+        p.poly(face if side > 0 else face[::-1], "livery")
         if p.level < 1:
             for (x0, y0), (x1, y1) in zip(arc, arc[1:]):
                 p.beam((x0, y0, outer), (x1, y1, outer), 0.1, 0.1, "brass", caps=False)
@@ -834,6 +842,97 @@ def lever(p):
     return {}
 
 
+def diamond(p):
+    """The boarded floor where two lines cross on the level at any angle; both lines' rails run through it."""
+    sides, radius, top = p.at(12, 8, 6), 5.6, 0.84
+    ring = [(radius * math.cos(2 * math.pi * (i + 0.5) / sides), radius * math.sin(2 * math.pi * (i + 0.5) / sides)) for i in range(sides)]
+    p.poly([(x, top, -z) for x, z in ring], "planks" if p.level < 1 else "sleeper")
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        p.poly([(a[0], -0.3, -a[1]), (b[0], -0.3, -b[1]), (b[0], top, -b[1]), (a[0], top, -a[1])], "dark-oak")
+    return {}
+
+
+# -- signals. The track runs towards +x and lies on the signal's +z side; a driver comes from -x ----------------------
+
+
+ARM_REACH = 3.9
+
+
+def signal_post(p, high, wide):
+    """A tapered timber post on a stone foot, with its ladder, lamp bracket and finial."""
+    p.box((-0.75, -1.0, -0.75), (0.75, 0.35, 0.75), "stone", top="coping")
+    p.lathe((0, 0.3, 0), (0, 30, 0), [(0, wide, "black"), (1.6, wide * 0.96, "white"), (high, wide * 0.7, "white")], 4, "white", phase=math.pi / 4)
+    p.lathe((0, high + 0.3, 0), (0, 30, 0), [(0, wide * 1.05), (0.25, wide * 1.05), (1.3, 0.0)], p.at(6, 4, 4), "red", first=p.level < 1)
+    if p.level < 1:
+        for z in (-0.3, 0.3):
+            p.beam((1.35, 0.2, z), (0.45, high - 0.6, z), 0.09, 0.09, "iron", caps=False)
+        steps = int(high / 0.75)
+        for i in range(1, steps):
+            share = i / steps
+            p.beam((1.35 - 0.9 * share, 0.2 + (high - 0.8) * share, -0.3), (1.35 - 0.9 * share, 0.2 + (high - 0.8) * share, 0.3), 0.07, 0.07, "iron", caps=False)
+
+
+def block_signal(p):
+    """The post of a block signal; its arm hangs at ``arm``."""
+    high = 9.2
+    signal_post(p, high, 0.42)
+    return {"arm": [-0.45, high - 0.75, 0.0]}
+
+
+def junction_signal(p):
+    """The post of a junction signal: taller, with a landing and a white diamond under the arm."""
+    high = 12.0
+    signal_post(p, high, 0.5)
+    y, r = high - 4.0, 1.35
+    p.poly([(-0.5, y, -r), (-0.5, y - r, 0), (-0.5, y, r), (-0.5, y + r, 0)], "white")
+    p.poly([(-0.42, y + r, 0), (-0.42, y, r), (-0.42, y - r, 0), (-0.42, y, -r)], "black")
+    if p.level < 2:
+        k = 0.62
+        p.poly([(-0.53, y, -r * k), (-0.53, y - r * k, 0), (-0.53, y, r * k), (-0.53, y + r * k, 0)], "black")
+        p.box((-0.2, y - 2.0, -1.1), (1.7, y - 1.85, 1.1), "tarred", bottom=True)
+    if p.level < 1:
+        for z in (-1.05, 1.05):
+            p.beam((1.65, y - 1.85, z), (1.65, y - 0.7, z), 0.08, 0.08, "iron", up=(1, 0, 0))
+            p.beam((0.0, y - 0.75, z), (1.65, y - 0.75, z), 0.08, 0.08, "iron")
+        p.beam((1.65, y - 0.75, -1.05), (1.65, y - 0.75, 1.05), 0.08, 0.08, "iron")
+    return {"arm": [-0.5, high - 0.75, 0.0]}
+
+
+def signal_arm(clear):
+    """A semaphore's arm from its pivot at the origin, level for danger and lowered for clear, and its lamp."""
+    def build(p):
+        turn = math.radians(-52 if clear else 0)
+
+        def at(x, along, up):
+            # The arm reaches away from the track, to the left of a driver.
+            return (x, up * math.cos(turn) + along * math.sin(turn), -(along * math.cos(turn) - up * math.sin(turn)))
+
+        def board(a, b, low, high, front, back, x0=-0.1, x1=0.1):
+            corners = [(a, low[0]), (b, high[0]), (b, high[1]), (a, low[1])]
+            face = [at(x0, along, up) for along, up in corners]
+            rear = [at(x1, along, up) for along, up in corners]
+            p.poly(face[::-1], front)
+            p.poly(rear, back)
+            for i in range(4):
+                j = (i + 1) % 4
+                p.poly([face[i], face[j], rear[j], rear[i]], front)
+
+        tip, root = 0.62, 0.44
+        w = lambda along: root + (tip - root) * along / ARM_REACH
+        cuts = [(-0.5, 2.6, "red", "white"), (2.6, 3.2, "white", "black"), (3.2, ARM_REACH, "red", "white")] if p.level < 2 else [(-0.5, ARM_REACH, "red", "white")]
+        for a, b, front, back in cuts:
+            board(a, b, (-w(a), w(a)), (-w(b), w(b)), front, back)
+        # The lamp stands still, towards the track.
+        light = "clear-light" if clear else "danger-light"
+        p.box((-0.3, -0.5, 0.55), (0.35, 0.45, 1.35), "black", bottom=True)
+        p.lathe((-0.3, 0, 0.95), (-9, 0, 0.95), [(0, 0.42), (0.22, 0.36)], p.at(8, 6, 4), light, last=light)
+        if p.level < 1:
+            p.beam((0, 0, 0), (0, 0, 0.6), 0.2, 0.2, "iron")
+            p.lathe((0, 0.45, 0.95), (0, 9, 0.95), [(0, 0.3), (0.35, 0.12)], 6, "black", last=True)
+        return {"axis": "+X"}
+    return build
+
+
 # -- stations ---------------------------------------------------------------------------------------------------------
 
 
@@ -884,6 +983,80 @@ def platform_end(p):
         p.box((0.05, top, 0.9), (0.2, top + 2.0, 1.05), "dark-oak")
         p.box((0.2, top + 1.2, 0.3), (0.28, top + 1.9, 1.7), "white", bottom=True)
     return {"length": x1}
+
+
+def shelter(p):
+    """A waiting shelter for the platform across the tracks, on a platform's middle and open to the track."""
+    y, x0, x1, z0, z1 = PLATFORM_TOP, -5.0, 5.0, -2.45, 0.35
+    p.box((x0, y, z0), (x1, y + 3.0, z0 + 0.2), "planks" if p.level < 1 else "oak")
+    for x in (x0, x1 - 0.2):
+        p.box((x, y, z0), (x + 0.2, y + 3.0, z1 - 0.6), "planks" if p.level < 1 else "oak")
+    # A roof that rises to the track, and a valance along it.
+    p.poly([(x0 - 0.5, y + 3.0, z0 - 0.4), (x0 - 0.5, y + 4.1, z1 + 0.9), (x1 + 0.5, y + 4.1, z1 + 0.9), (x1 + 0.5, y + 3.0, z0 - 0.4)], "slate")
+    p.poly([(x1 + 0.5, y + 2.8, z0 - 0.4), (x1 + 0.5, y + 3.9, z1 + 0.9), (x0 - 0.5, y + 3.9, z1 + 0.9), (x0 - 0.5, y + 2.8, z0 - 0.4)], "dark-oak")
+    for x, turned in ((x0 - 0.5, False), (x1 + 0.5, True)):
+        side = [(x, y + 2.8, z0 - 0.4), (x, y + 3.9, z1 + 0.9), (x, y + 4.1, z1 + 0.9), (x, y + 3.0, z0 - 0.4)]
+        p.poly(side[::-1] if turned else side, "cream")
+    p.box((x0 - 0.5, y + 3.5, z1 + 0.85), (x1 + 0.5, y + 4.15, z1 + 0.97), "cream", bottom=True)
+    p.box((x0 - 0.5, y + 2.8, z0 - 0.45), (x1 + 0.5, y + 3.0, z0 - 0.35), "cream")
+    if p.level < 2:
+        for x in (x0 + 0.1, 0.0, x1 - 0.1):
+            p.beam((x, y, z1 + 0.5), (x, y + 3.75, z1 + 0.5), 0.2, 0.2, "livery-dark", up=(1, 0, 0), caps=False)
+    if p.level < 1:
+        p.box((x0 + 0.6, y + 0.5, z0 + 0.25), (x1 - 0.6, y + 0.62, z0 + 0.95), "oak", bottom=True)
+        for x in (-3.6, 0.0, 3.6):
+            p.box((x - 0.08, y, z0 + 0.3), (x + 0.08, y + 0.5, z0 + 0.85), "iron")
+        p.box((-1.6, y + 1.7, z0 + 0.2), (1.6, y + 2.4, z0 + 0.27), "white")
+        crate(p, 3.4, y, -0.7, 0.8, 0.3)
+    return {}
+
+
+def footbridge(p):
+    """A footbridge from platform to platform over two tracks, whose middle is the origin."""
+    reach, deck, top = SPACING / 2 + 6.2, 10.0, PLATFORM_TOP
+    x = 1.1
+    p.box((-x, deck - 0.3, -reach - 1.1), (x, deck, reach + 1.1), "tarred", bottom=True)
+    for side in (-1, 1):
+        at = side * x
+        for y in (deck - 0.35, deck + 1.55):
+            p.beam((at, y, -reach - 1.1), (at, y, reach + 1.1), 0.18, 0.24, "bridge-green")
+        count = p.at(14, 7, 1)
+        long = 2 * reach + 2.2
+        for i in range(count):
+            a, b = -reach - 1.1 + long * i / count, -reach - 1.1 + long * (i + 1) / count
+            if p.level > 1:
+                quad = [(at, deck - 0.2, a), (at, deck - 0.2, b), (at, deck + 1.5, b), (at, deck + 1.5, a)]
+                p.poly(quad, "bridge-green")
+                p.poly(quad[::-1], "bridge-green")
+                continue
+            low, high = (deck - 0.25, deck + 1.45) if i % 2 else (deck + 1.45, deck - 0.25)
+            p.beam((at, low, a), (at, high, b), 0.1, 0.16, "bridge-green", up=(1, 0, 0), caps=False)
+    for side in (-1, 1):
+        z = side * reach
+        for px in (-x, x):
+            for pz in (z - 1.0, z + 1.0):
+                p.beam((px, top - 0.4, pz), (px, deck - 0.3, pz), 0.26, 0.26, "bridge-green", up=(1, 0, 0), caps=False)
+        # The stairs run along the platform.
+        foot, head = x + 10.2, x
+        for pz in (z - 0.95, z + 0.95):
+            p.beam((foot, top + 0.1, pz), (head, deck - 0.1, pz), 0.14, 0.5, "bridge-green")
+            if p.level < 1:
+                p.beam((foot, top + 1.2, pz), (head, deck + 1.2, pz), 0.09, 0.12, "bridge-green")
+                for i in range(6):
+                    share = i / 6
+                    sx, sy = foot + (head - foot) * share, top + (deck - top) * share
+                    p.beam((sx, sy, pz), (sx, sy + 1.15, pz), 0.08, 0.08, "bridge-green", up=(1, 0, 0), caps=False)
+        if p.level < 1:
+            steps = 16
+            for i in range(steps):
+                share = (i + 0.5) / steps
+                sx, sy = foot + (head - foot) * share, top + (deck - top) * share
+                p.box((sx - 0.3, sy - 0.1, z - 0.9), (sx + 0.3, sy, z + 0.9), "oak", bottom=True)
+        else:
+            quad = [(foot, top, z + 0.9), (foot, top, z - 0.9), (head, deck, z - 0.9), (head, deck, z + 0.9)]
+            p.poly(quad, "oak")
+            p.poly(quad[::-1], "oak")
+    return {}
 
 
 def barrel(p, x, y, z, radius=0.42, high=1.0, cell="oak"):
@@ -984,9 +1157,9 @@ def water_tower(p):
 # -- bridges ----------------------------------------------------------------------------------------------------------
 
 
-def arch(p):
-    """One arch of a viaduct between the middles of two piers, its bed at y = 0."""
-    half, low, z = ARCH / 2, -8.0, 3.7
+def arch(p, z=3.7):
+    """One arch of a viaduct between the middles of two piers, its bed at y = 0 and ``z`` to either side."""
+    half, low = ARCH / 2, -8.0
     opening, rise, steps = half - 1.4, 5.9, p.at(12, 5, 3)
     ring = [(-opening * math.cos(math.pi * i / steps), low + rise * math.sin(math.pi * i / steps)) for i in range(steps + 1)]
     deep = 0.85
@@ -1048,6 +1221,29 @@ def girder(p):
     return {"unit": GIRDER, "seat": 2.6, "bed": 0.0}
 
 
+def over(p):
+    """A span over another track: shallow plate girders beside the deck, so that trains pass below."""
+    half = OVER / 2
+    p.box((-half, -0.75, -3.4), (half, -0.02, 3.4), "tarred", bottom=True)
+    for side in (-1, 1):
+        z0, z1 = sorted((side * 3.4, side * 3.65))
+        p.box((-half, -1.0, z0), (half, 1.75, z1), "bridge-red", bottom=True)
+        for y in (-1.15, 1.75):
+            p.box((-half, y, side * 3.52 - 0.4), (half, y + 0.18, side * 3.52 + 0.4), "bridge-red", bottom=p.level < 2)
+        if p.level < 2:
+            count = p.at(6, 3)
+            for i in range(count + 1):
+                x = -half + 0.12 + (OVER - 0.24) * i / count
+                for way in (side, -side) if p.level < 1 else (side,):
+                    a, b = sorted((side * 3.52 + way * 0.12, side * 3.52 + way * 0.4))
+                    p.box((x - 0.09, -1.0 if way == side else 0.0, a), (x + 0.09, 1.75, b), "bridge-red")
+    if p.level < 1:
+        for i in range(4):
+            x = -half + OVER * (i + 0.5) / 4
+            p.box((x - 0.18, -1.1, -3.4), (x + 0.18, -0.75, 3.4), "bridge-red", bottom=True)
+    return {"unit": OVER, "seat": 2.6, "bed": 0.0}
+
+
 def truss(p):
     """One bay of a wrought-iron lattice truss the trains run through."""
     half, z, low, high = TRUSS / 2, 4.1, -0.9, 9.4
@@ -1085,9 +1281,9 @@ def truss(p):
     return {"unit": TRUSS, "seat": 2.6, "bed": 0.0}
 
 
-def pier(p):
+def pier(p, z=3.7):
     """One course of a pier, which repeats upwards; its long side lies across the track."""
-    x, z = 1.4, 3.7
+    x = 1.4
     p.poly([(-x, 0, z), (x, 0, z), (x, PIER, z), (-x, PIER, z)], "stone") if p.level > 1 else None
     if p.level > 1:
         p.poly([(x, 0, -z), (-x, 0, -z), (-x, PIER, -z), (x, PIER, -z)], "stone")
@@ -1107,9 +1303,8 @@ def pier(p):
     return {"unit": PIER, "axis": "+Y"}
 
 
-def abutment(p):
+def abutment(p, z=4.2):
     """The wall at a bank: the bridge ends at x = 0 and the bank lies towards +x."""
-    z = 4.2
     p.box((0.0, -10.5, -z), (3.2, -0.02, z), "stone", top="gravel")
     for side in (-1, 1):
         a, b = sorted((side * z, side * (z - 0.8)))
@@ -1128,6 +1323,158 @@ def abutment(p):
             p.poly([(2.65, 2.25, b + 0.5), (2.65, 2.25, a - 0.5), (1.15, 2.75, (a + b) / 2)], "coping")
             p.poly([(-0.35, 2.25, a - 0.5), (-0.35, 2.25, b + 0.5), (1.15, 2.75, (a + b) / 2)], "coping")
     return {"length": 9.5}
+
+
+# -- tunnels: the way out of the hill is +x, a mouth's face stands at x = 0 -----------------------------------------------
+
+
+def bore_ring(half, spring, rise, steps, low=-0.4):
+    """The outline of a bore seen from its mouth, from its foot at -z over the crown to its foot at +z."""
+    turn = [(spring + rise * math.sin(math.pi * i / steps), -half * math.cos(math.pi * i / steps)) for i in range(steps + 1)]
+    return [(low, -half), *turn, (low, half)]
+
+
+def portal(cell, trim, bores):
+    """A tunnel's mouth: a headwall between raking buttresses, ringed arches, a string course and a parapet."""
+
+    def make(p):
+        out = MOUTH_HALF + max(bores)
+        deep, top, crest = -MOUTH_DEEP, MOUTH_TOP, MOUTH_TOP + 1.1
+        steps = p.at(14, 8, 4)
+        edge = -out
+        for middle in bores:
+            ring = bore_ring(BORE, SPRING, RISE, steps)
+            # The face: beside the arch, and over it strip by strip.
+            p.poly([(0, -0.4, middle - BORE), (0, -0.4, edge), (0, top, edge), (0, top, middle - BORE)], cell)
+            edge = middle + BORE
+            for (y0, z0), (y1, z1) in zip(ring[1:-1], ring[2:-1]):
+                p.poly([(0, y1, middle + z1), (0, y0, middle + z0), (0, top, middle + z0), (0, top, middle + z1)], cell)
+            # The bore through the wall, sooty at its crown.
+            for index, ((y0, z0), (y1, z1)) in enumerate(zip(ring, ring[1:])):
+                a, b = middle + z0, middle + z1
+                inward = [v(0, SPRING - y0, -z0) if y0 >= SPRING else v(0, 0, -z0), v(0, SPRING - y1, -z1) if y1 >= SPRING else v(0, 0, -z1)]
+                normals = [inward[0], inward[1], inward[1], inward[0]] if p.level < 1 else None
+                p.poly([(0, y0, a), (0, y1, b), (deep, y1, b), (deep, y0, a)], "stone" if cell == "rubble" else "brick", normals)
+            if p.level < 2:
+                # Voussoirs stand proud of the face, every other one longer, and the keystone longest.
+                blocks = 13 if p.level < 1 else 7
+                proud = 0.28
+                for i in range(blocks):
+                    t0, t1 = math.pi * i / blocks, math.pi * (i + 1) / blocks
+                    deepness = 0.8 if i == blocks // 2 else 0.68 if i % 2 else 0.52
+                    corner = lambda t, more: (SPRING + (RISE + more) * math.sin(t), middle - (BORE + more) * math.cos(t))
+                    (y0, z0), (y1, z1), (y2, z2), (y3, z3) = corner(t0, 0), corner(t1, 0), corner(t1, deepness), corner(t0, deepness)
+                    x = proud + (0.14 if i == blocks // 2 else 0)
+                    p.poly([(x, y1, z1), (x, y0, z0), (x, y3, z3), (x, y2, z2)], trim)
+                    p.poly([(0, y3, z3), (0, y2, z2), (x, y2, z2), (x, y3, z3)], trim)
+                    if p.level < 1:
+                        p.poly([(x, y0, z0), (x, y1, z1), (0, y1, z1), (0, y0, z0)], trim)
+                        p.poly([(x, y3, z3), (x, y0, z0), (0, y0, z0), (0, y3, z3)], trim)
+                        p.poly([(x, y1, z1), (x, y2, z2), (0, y2, z2), (0, y1, z1)], trim)
+                # Quoins up the jambs.
+                for side in (-1, 1):
+                    for row in range(5 if p.level < 1 else 1):
+                        high = (SPRING - 0.05) / (5 if p.level < 1 else 1)
+                        wide = 0.52 if row % 2 else 0.82
+                        a, b = sorted((middle + side * BORE, middle + side * (BORE + wide)))
+                        p.box((0, row * high, a), (proud, (row + 1) * high - (0.05 if p.level < 1 else 0), b), trim)
+        p.poly([(0, -0.4, out), (0, -0.4, edge), (0, top, edge), (0, top, out)], cell)
+        # The wall's back and ends show above the ground.
+        p.poly([(0, -1, -out), (deep, -1, -out), (deep, top, -out), (0, top, -out)], cell)
+        p.poly([(deep, -1, out), (0, -1, out), (0, top, out), (deep, top, out)], cell)
+        p.poly([(deep, top - 2, -out), (deep, top - 2, out), (deep, top, out), (deep, top, -out)], cell)
+        p.box((deep, top - 0.05, -out), (-0.9, top, out), trim)
+        # The parapet on its string course.
+        p.box((-0.9, top - 0.3, -out), (0.12, crest, out), cell)
+        if p.level < 2:
+            p.box((0, top - 0.45, -out - 0.1), (0.42, top - 0.05, out + 0.1), trim, bottom=True)
+        p.box((-1.05, crest, -out - 0.15), (0.32, crest + 0.32, out + 0.15), trim, bottom=p.level < 1)
+        # Raking buttresses at the ends, and between two bores.
+        between_bores = [0.0] if len(bores) > 1 else []
+        for middle in [-out + 0.75, *between_bores, out - 0.75]:
+            wide = 0.75
+            a, b = middle - wide, middle + wide
+            foot, head = 1.25, 0.5
+            p.poly([(foot, -0.6, b), (foot, -0.6, a), (head, crest, a), (head, crest, b)], cell)
+            p.poly([(0, -0.6, b), (foot, -0.6, b), (head, crest, b), (0, crest, b)], cell)
+            p.poly([(foot, -0.6, a), (0, -0.6, a), (0, crest, a), (head, crest, a)], cell)
+            p.box((-1.2, crest, a - 0.15), (head + 0.2, crest + 0.5, b + 0.15), trim, bottom=p.level < 1)
+            if p.level < 1:
+                p.box((-0.9, crest + 0.5, a + 0.1), (head - 0.1, crest + 0.85, b - 0.1), trim)
+        if p.level < 1:
+            # A date stone in the parapet over each keystone, and weep holes with their stains.
+            for middle in bores:
+                p.box((0.12, top + 0.1, middle - 1.0), (0.26, crest - 0.08, middle + 1.0), trim)
+                p.box((0.26, top + 0.25, middle - 0.78), (0.3, crest - 0.23, middle + 0.78), "white")
+            for at in (-out + 2.3, out - 2.3):
+                p.box((0, 2.4, at - 0.14), (0.05, 2.7, at + 0.14), "soot")
+        return {"bores": [round(middle, 3) for middle in bores]}
+
+    return make
+
+
+def lining(p):
+    """The bore behind a mouth: brick rings that darken inwards to nothing. It is seen from outside only."""
+    rings = p.at([(-2.9, "brick"), (-6.0, "brick"), (-10.0, "soot"), (-15.0, "soot")], [(-2.9, "brick"), (-8.0, "soot"), (-15.0, "soot")], [(-2.9, "soot"), (-15.0, "soot")])
+    outline = bore_ring(BORE + 0.02, SPRING, RISE + 0.02, p.at(10, 6, 4))
+    for (near, _), (far, cell) in zip(rings, rings[1:]):
+        for (y0, z0), (y1, z1) in zip(outline, outline[1:]):
+            p.poly([(near, y0, z0), (near, y1, z1), (far, y1, z1), (far, y0, z0)], cell)
+    end = rings[-1][0]
+    p.poly([(end, y, z) for y, z in outline], "soot")
+    # The bed goes on inside, in the dark.
+    p.poly([(0, 0.02, -BORE), (end, 0.02, -BORE), (end, 0.02, BORE), (0, 0.02, BORE)], "soot")
+    return {}
+
+
+def cutting_wall(cell, trim):
+    """Five metres of retaining wall: its top is y = 0 at the origin, its back is to +z, and it leans on the bank."""
+
+    def make(p):
+        half, low = CUTTING / 2, -CUTTING_HIGH
+        # It batters: farther out at the foot.
+        lean = 0.45
+        p.poly([(half, low, -lean), (-half, low, -lean), (-half, -0.3, 0), (half, -0.3, 0)], cell)
+        for x, turn in ((-half, False), (half, True)):
+            side = [(x, low, 1.7), (x, low, -lean), (x, -0.3, 0), (x, -0.1, 1.0), (x, -0.1, 1.7)]
+            p.poly(side if turn else side[::-1], cell)
+        p.box((-half, -0.35, -0.18), (half, 0.06, 1.0), trim, bottom=p.level < 1)
+        p.poly([(-half, -0.1, 1.0), (-half, -0.1, 1.7), (half, -0.1, 1.7), (half, -0.1, 1.0)], "gravel")
+        # Its back, as far as the ground behind it may sink.
+        p.poly([(-half, -2.5, 1.7), (half, -2.5, 1.7), (half, -0.1, 1.7), (-half, -0.1, 1.7)], cell)
+        if p.level < 2:
+            # A pilaster in the middle of the unit.
+            p.poly([(0.5, low, -lean - 0.35), (-0.5, low, -lean - 0.35), (-0.5, -0.35, -0.3), (0.5, -0.35, -0.3)], cell)
+            for x, turn in ((-0.5, False), (0.5, True)):
+                side = [(x, low, -lean), (x, low, -lean - 0.35), (x, -0.35, -0.3), (x, -0.35, 0)]
+                p.poly(side if turn else side[::-1], cell)
+        if p.level < 1:
+            p.box((-0.65, -0.35, -0.42), (0.65, 0.18, 0.4), trim, bottom=True)
+            for x in (-1.5, 1.5):
+                p.box((x - 0.12, -3.2, -0.2), (x + 0.12, -2.95, -0.08), "soot")
+        return {"unit": CUTTING}
+
+    return make
+
+
+def tunnel_shaft(p):
+    """The tower over a tunnel's shaft: a round brick chimney on a stone foot, open and sooty, with a railing round it."""
+    sides = p.at(16, 10, 6)
+    p.lathe((0, 0, 0), (0, 1, 0), [(-2.0, 2.5), (0.5, 2.5), (0.7, 2.2)], sides, "stone")
+    p.lathe((0, 0, 0), (0, 1, 0), [(0.7, 2.2), (0.75, 2.1), (3.9, 1.95)], sides, "brick")
+    p.lathe((0, 0, 0), (0, 1, 0), [(3.9, 1.95), (4.05, 2.25), (4.55, 2.25), (4.7, 2.1), (4.7, 1.45)], sides, "coping")
+    if p.level < 2:
+        # Its inside is black.
+        for i in range(sides):
+            a, b = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
+            at = lambda t, y: (1.45 * math.cos(t), y, 1.45 * math.sin(t))
+            p.poly([at(a, 2.6), at(b, 2.6), at(b, 4.7), at(a, 4.7)], "soot")
+        p.poly([(1.45 * math.cos(2 * math.pi * i / sides), 2.6, 1.45 * math.sin(2 * math.pi * i / sides)) for i in range(sides, 0, -1)], "soot")
+    else:
+        p.poly([(1.45 * math.cos(2 * math.pi * i / sides), 4.7, 1.45 * math.sin(2 * math.pi * i / sides)) for i in range(sides, 0, -1)], "soot")
+    ring = [(4.2 * math.cos(2 * math.pi * i / 8), 4.2 * math.sin(2 * math.pi * i / 8)) for i in range(9)]
+    fence(p, ring)
+    return {"smoke": [0.0, 4.9, 0.0]}
 
 
 # -- industries, their front towards +x, inside a yard 36 m around the middle ------------------------------------------
@@ -1700,9 +2047,14 @@ def broadleaf(high, blobs, key):
 BUILDERS = {
     "engine": engine, "tender": tender, "wagon.coach": coach, "wagon.timber": timber, "wagon.ore": ore, "wagon.coal": coal_wagon, "wagon.van": van,
     "load.logs": logs_load, "load.ore": heap_load("ore", "ore-load"), "load.coal": heap_load("coal", "coal-load"),
-    "track.straight": track, "track.buffer-stop": buffer_stop, "track.lever": lever,
-    "station.platform": platform, "station.platform-end": platform_end, "station.house": station_house, "station.water-tower": water_tower,
+    "track.straight": track, "track.buffer-stop": buffer_stop, "track.lever": lever, "track.diamond": diamond,
+    "signal.block": block_signal, "signal.junction": junction_signal, "signal.arm-danger": signal_arm(False), "signal.arm-clear": signal_arm(True),
+    "station.platform": platform, "station.platform-end": platform_end, "station.house": station_house, "station.water-tower": water_tower, "station.shelter": shelter, "station.footbridge": footbridge,
     "bridge.arch": arch, "bridge.girder": girder, "bridge.truss": truss, "bridge.pier": pier, "bridge.abutment": abutment,
+    "bridge.over": over, "bridge.arch-wide": lambda p: arch(p, 3.7 + WIDE), "bridge.pier-wide": lambda p: pier(p, 3.7 + WIDE), "bridge.abutment-wide": lambda p: abutment(p, 4.2 + WIDE),
+    "tunnel.portal-stone": portal("rubble", "coping", (0.0,)), "tunnel.portal-brick": portal("brick", "coping", (0.0,)),
+    "tunnel.portal-wide-stone": portal("rubble", "coping", (-WIDE, WIDE)), "tunnel.portal-wide-brick": portal("brick", "coping", (-WIDE, WIDE)),
+    "tunnel.lining": lining, "tunnel.wall-stone": cutting_wall("rubble", "coping"), "tunnel.wall-brick": cutting_wall("brick", "coping"), "tunnel.shaft": tunnel_shaft,
     "site.forest": forest, "site.sawmill": sawmill, "site.iron-mine": mine, "site.ironworks": works, "site.colliery": colliery,
     "town.house-1": house_1, "town.house-2": house_2, "town.house-3": house_3, "town.house-4": house_4, "town.house-5": house_5, "town.house-6": house_6,
     "town.church": church,
@@ -1718,8 +2070,8 @@ def kind(piece):
 
 
 # How far occlusion looks, and the ground under a piece; what hangs in the air has none.
-REACH = {"engine": 2.5, "tender": 2.5, "wagon": 2.5, "load": 1.5, "track": 1.5, "station": 6.0, "bridge": 5.0, "site": 9.0, "town": 7.0, "tree": 5.0}
-GROUND = {"engine": -0.45, "tender": -0.45, "wagon": -0.45, "load": 3.2, "track": 0.0, "bridge": None}
+REACH = {"engine": 2.5, "tender": 2.5, "wagon": 2.5, "load": 1.5, "track": 1.5, "signal": 2.0, "station": 6.0, "bridge": 5.0, "tunnel": 6.0, "site": 9.0, "town": 7.0, "tree": 5.0}
+GROUND = {"engine": -0.45, "tender": -0.45, "wagon": -0.45, "load": 3.2, "track": 0.0, "bridge": None, "signal": 0.0, "signal.arm-danger": None, "signal.arm-clear": None, "tunnel.wall-stone": None, "tunnel.wall-brick": None}
 
 
 def material(images):
@@ -1755,7 +2107,7 @@ def build(piece, collection, level, images, location=(0, 0, 0), yaw=0.0):
     """One piece as one mesh object at ``location`` (glTF axes)."""
     part = Part(level)
     info = BUILDERS[piece](part)
-    obj = part.mesh(f"railway.{piece}", material(images), collection, REACH[kind(piece)], GROUND.get(kind(piece), 0.0))
+    obj = part.mesh(f"railway.{piece}", material(images), collection, REACH[kind(piece)], GROUND.get(piece, GROUND.get(kind(piece), 0.0)))
     obj.location = C["to_blender"](location)
     obj.rotation_euler = (0, 0, math.radians(yaw))
     return obj, info

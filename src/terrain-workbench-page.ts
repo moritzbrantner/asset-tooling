@@ -3,6 +3,7 @@
 // component build so only affected components rebuild. Contract: docs/terrain-workbench.md.
 import path from "node:path";
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { pageHeadTags } from "./pages-head.js";
 
 /** The road and settlement example's saved guides (#140, #881), served beside the page under `example/guides/`. */
 export const TERRAIN_WORKBENCH_EXAMPLE_GUIDES = ["trail.polyline.json", "clearing.rgba8.json", "meadow.rgba8.json"];
@@ -47,6 +48,7 @@ export function renderTerrainWorkbenchHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Terrain workbench · asset-tooling</title>
   <meta name="description" content="Adjust one terrain patch recipe with exact inputs, keep or reseed its components, rebuild only what changed and export the recipe.">
+  ${pageHeadTags({ title: "Terrain workbench · asset-tooling", description: "Adjust one terrain patch recipe with exact inputs, keep or reseed its components, rebuild only what changed and export the recipe.", path: "workbench/terrain/" })}
   <style>
     :root { color-scheme: dark; --bench: #1b1e1b; --panel: #252923; --line: #40463b; --ink: #ebe8d9; --muted: #a6a893; --accent: #d9a441; --bad: #ef8a6f; --good: #9cc77a; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -107,6 +109,7 @@ export function renderTerrainWorkbenchHtml(): string {
     label.button { font-size: .88rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 7px; cursor: pointer; }
     canvas[data-view="game"] { image-rendering: auto; }
     #guide-status { margin: 0; }
+    @media (pointer: coarse) { button, select, input:not([type="checkbox"]) { min-height: 40px; } }
     @media (max-width: 960px) {
       body { grid-template-columns: 1fr; }
       aside { border-left: 0; border-top: 1px solid var(--line); max-height: none; position: static; }
@@ -116,7 +119,7 @@ export function renderTerrainWorkbenchHtml(): string {
 </head>
 <body>
 <main id="stage">
-  <nav><a href="../../">Asset gallery</a><a href="../materials/">Material Studio</a><strong>Terrain workbench</strong></nav>
+  <nav><a href="../../">← Back to gallery</a><a href="../materials/">Material Studio</a><strong>Terrain workbench</strong></nav>
   <div class="toolbar" role="toolbar" aria-label="Preview">
     <span id="view-buttons" class="row"></span>
     <button type="button" id="overlay" title="Key D">Detail</button>

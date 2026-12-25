@@ -16,6 +16,7 @@
     "greyhaven-deadwood": { "facets": ["static-scenery"] },
     "greyhaven-farm-animals": { "facets": ["skinned"] },
     "greyhaven-forest-floor": { "facets": ["static-scenery", "vegetation"] },
+    "greyhaven-inn": { "facets": ["static-scenery"] },
     "greyhaven-marsh-plants": { "facets": ["static-scenery", "vegetation"] },
     "greyhaven-masonry": { "facets": ["static-scenery"] },
     "greyhaven-marshal-house": { "facets": ["static-scenery"] },

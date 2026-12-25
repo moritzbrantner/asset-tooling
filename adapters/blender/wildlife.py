@@ -1,25 +1,30 @@
-"""Greyhaven wildlife: a stag, a doe, a fox, a rabbit, a wild boar, a crow, a duck, a heron and a songbird for
-Greyhaven's woods, meadows and river, and the hostile Timber Wolf, Young Boar, Grain Rat, brown bear, giant cave spider
-and marsh lurker with combat clips, and a forest lynx and a marsh adder with their own clip sets.
+"""Greyhaven wildlife: a stag, a doe, a fox, a rabbit, a crow, a duck, a heron and a songbird for Greyhaven's woods,
+meadows and river, and the hostile Timber Wolf, Grain Rat, giant cave spider and marsh lurker with combat clips, and a
+forest lynx and a marsh adder with their own clip sets. The boar and the bear are built by ``wildlife_beasts.py`` (#961).
 
 The stag, doe, fox and wolf come from CC0 Quaternius *Ultimate Animated Animals* (``Stag.glb``, ``Deer.glb``,
 ``Fox.glb``, ``Wolf.glb``) and the rat from CC0 Quaternius *Easy Enemy* (``Rat.glb``), each the declared ``source``
 input; the recipe keeps their skinned mesh, armature and the clips in ``SOURCE_CLIPS`` (``Eating`` ships as ``Eat``).
 The stag's antlers are parented to its head bone in the source, so they are bound to that bone as a second skinned
-mesh. No CC0 Quaternius rabbit, boar or bird exists, so those six are original: low-poly rigid parts on a small
+mesh. No CC0 Quaternius rabbit or bird exists, so those five are original: low-poly rigid parts on a small
 armature, every vertex weighted fully to one bone, with scripted ``Idle``, ``Walk`` and ``Eat`` loops, and a ``Fly``
 wingbeat loop on the four birds.
 
-The wolf, boar and rat also fight (#715): a looping in-place ``Run`` and the one-shot ``Attack_A``, ``Attack_B``,
-``Hit``, ``Death`` and ``Alert``. The boar's are scripted on its rig like its loops. The wolf's and rat's reuse their
+The wolf and rat also fight (#715): a looping in-place ``Run`` and the one-shot ``Attack_A``, ``Attack_B``,
+``Hit``, ``Death`` and ``Alert``. They reuse their
 authored source clips where one fits (``Gallop``, ``Death``, ``Rat_Run``, ``Rat_Death``) and otherwise are ``LAYERED``:
 a source clip, re-timed by a piecewise-linear warp, with a scripted additive pose baked on every frame (a bite's shake,
 a leap, a swipe, a snarl). ``CONTACT_FRAMES`` names the frame each attack lands.
 
-The brown bear, giant cave spider and marsh lurker (#722) are hostile only and original too, since no catalogued CC0
-source has them; they are built like the boar, with the full combat set scripted on their rigs. The spider's eight
-legs are placed each frame by a two-bone solve (``spider_feet``) so its feet stay planted while the body rears, lunges
-or leaps.
+The giant cave spider and marsh lurker (#722) are hostile only, with the full combat set scripted on their rigs. The
+spider's eight legs and the lurker's four are placed each frame by a two-bone solve (``spider_feet``, ``lurker_feet``) so
+their feet stay planted while the body rears, lunges or leaps.
+
+The spider, marsh lurker and river crayfish wear simple meshes with their detail in baked maps and the doe a painted coat
+(#968, docs/kit-standard.md#creatures-and-characters), made by the declared Python input ``sculpts``
+(``wildlife_sculpts.py``) with the shared skinned bake (``bake``) and the monsters recipe's sculpting tools
+(``monsters``): one material each. The spider's shape is its ``source``'s, the CC0 Quaternius *Easy Enemy* spider. Where
+they are thrown over or die (``FALLS``) each frame is measured and the body lifted out of the ground or let down onto it.
 
 The forest lynx and marsh adder (#778) are hostile and original too (the only catalogued CC0 cat is a house cat with
 an idle and a walk, and there is no snake). Each has its own clip set: the lynx stalks and pounces in three chained clips
@@ -46,7 +51,8 @@ its head to glTF +Z and puts the centre of its footprint on the ground at the or
 no randomness.
 
 ``prepare(animal, source_path)`` also runs in a live Blender session after ``use_farm(module dict of farm_animals.py)``
-(``source_path`` is ``None`` for the authored animals).
+and, for the ``BAKED`` animals, ``use_sculpts(module dicts of wildlife_sculpts.py, monsters.py and skinned_bake.py)``
+(``source_path`` is ``None`` for the authored animals but the spider).
 """
 import bisect
 import math
@@ -71,12 +77,10 @@ ANIMALS = {
     "wolf": {"format": "glb", "turn": 0.0, "height": 0.9},
     "rat": {"format": "glb", "turn": 0.0, "height": 0.3},
     "rabbit": {"format": "authored", "turn": -90.0, "height": 0.3},
-    "boar": {"format": "authored", "turn": -90.0, "height": 0.95},
     "crow": {"format": "authored", "turn": -90.0, "height": 0.3},
     "duck": {"format": "authored", "turn": -90.0, "height": 0.36},
     "heron": {"format": "authored", "turn": -90.0, "height": 0.95},
     "songbird": {"format": "authored", "turn": -90.0, "height": 0.17},
-    "bear": {"format": "authored", "turn": -90.0, "height": 1.3},
     "spider": {"format": "authored", "turn": -90.0, "height": 0.45},
     "marsh-lurker": {"format": "authored", "turn": -90.0, "height": 0.3},
     "lynx": {"format": "authored", "turn": -90.0, "height": 0.8},
@@ -90,13 +94,13 @@ ANIMALS = {
     "cave-bat": {"format": "authored", "turn": -90.0, "height": None, "rest": "Idle", "move": "Fly", "origin": "body"},
 }
 BIRDS = ("crow", "duck", "heron", "songbird")
-HOSTILE = ("wolf", "boar", "rat", "bear", "spider", "marsh-lurker", "lynx", "marsh-adder", "river-crayfish", "bog-toad", "cave-bat")
+HOSTILE = ("wolf", "rat", "spider", "marsh-lurker", "lynx", "marsh-adder", "river-crayfish", "bog-toad", "cave-bat")
 # The hit reactions mmorpg's zone plays (#945, mmorpg #1627): a flinch from a blow on the beast's left or right, a stagger
 # from a critical blow and a knockback that throws it down and lets it scramble back up. The names are mmorpg's; the glTF
 # export orders clips by name ignoring case, so these sit between Hit and Idle, and consumers look clips up by name.
 REACTIONS = ("hit_flinch_left", "hit_flinch_right", "hit_stagger", "hit_knockback")
-# Frames (24 fps) of each beast's flinch, stagger and knockback: the bear is heavy and slow, the rat and spider quick.
-REACTION_FRAMES = {"wolf": (14, 22, 30), "rat": (12, 20, 26), "boar": (14, 22, 30), "bear": (16, 26, 34), "spider": (12, 20, 28),
+# Frames (24 fps) of each beast's flinch, stagger and knockback: the rat and spider are quick.
+REACTION_FRAMES = {"wolf": (14, 22, 30), "rat": (12, 20, 26), "spider": (12, 20, 28),
                    "marsh-lurker": (14, 22, 30)}
 # One-shot clips; every other clip loops.
 ONE_SHOT = ("Attack_A", "Attack_B", "Hit", "Death", "Alert", "Pounce_Windup", "Pounce_Lunge", "Pounce_Recover", "Strike", "Strike_Recover",
@@ -109,16 +113,36 @@ def reaction_frames(animal):
     return {"hit_flinch_left": flinch, "hit_flinch_right": flinch, "hit_stagger": stagger, "hit_knockback": knockback}
 
 
+# The animals whose surface wildlife_sculpts.py models or paints and bakes (#968); the spider's starts from a CC0 mesh.
+SCULPTED = ("marsh-lurker", "spider", "river-crayfish")
+BAKED = (*SCULPTED, "doe")
+SOURCED = ("spider", *(name for name, spec in ANIMALS.items() if spec["format"] != "authored"))
+
+
 def use_farm(farm):
     """Bind the farm-animals recipe's shared helpers (its module dict) into this module."""
     globals().update({name: farm[name] for name in SHARED})
 
 
+paint_doe = None  # until ``use_sculpts``
+
+
+def use_sculpts(sculpts, monsters, bake):
+    """Bind the baked bodies (wildlife_sculpts.py's module dict) and hand them the shared skinned bake and the monsters
+    recipe's sculpting tools."""
+    monsters["use_tools"](bake)
+    sculpts["use_tools"]({**monsters, **bake})
+    globals().update({name: sculpts[name] for name in ("sculpt", "paint_doe")})
+
+
 def validate(p, inputs):
     if type(p) is not dict or set(p) != {"schemaVersion", "animal"} or p["schemaVersion"] != 1 or p["animal"] not in ANIMALS:
         raise ValueError(f"wildlife takes schemaVersion 1 and an animal of {sorted(ANIMALS)}")
-    expected = {"farm"} | (set() if ANIMALS[p["animal"]]["format"] == "authored" else {"source"})
-    if set(inputs) != expected:
+    animal = p["animal"]
+    baking = {"sculpts", "monsters", "bake"}
+    expected = {"farm"} | ({"source"} if animal in SOURCED else set()) | (baking if animal in BAKED else set())
+    # the doe also runs without her coat, in her source's flat colours, for scripts/build-wildlife-coat.ts
+    if set(inputs) != expected and not (animal == "doe" and set(inputs) == expected - baking):
         raise ValueError(f"wildlife animal {p['animal']} takes exactly the inputs {sorted(expected)}")
 
 
@@ -212,8 +236,6 @@ CONTACT_FRAMES = {
     "rat": {"Attack_A": 10, "Attack_B": 12},
     "stag": {"Attack_A": 15, "Attack_B": 13},
     "highland-ram": {"Attack_A": 11, "Attack_B": 13},
-    "boar": {"Attack_A": 9, "Attack_B": 15},
-    "bear": {"Attack_A": 11, "Attack_B": 20},
     "spider": {"Attack_A": 9, "Attack_B": 14},
     "marsh-lurker": {"Attack_A": 8, "Attack_B": 14},
     "lynx": {"Pounce_Lunge": 8},
@@ -704,79 +726,8 @@ def build_rabbit(collection):
     return r.finish(collection)
 
 
-BOAR_PALETTE = {"coat": (0.3, 0.22, 0.16), "dark": (0.14, 0.1, 0.08), "snout": (0.42, 0.31, 0.28), "tusk": (0.9, 0.86, 0.76), "eye": (0.04, 0.03, 0.03)}
-BOAR_LEGS = (("FL", 0.3, 1), ("FR", 0.3, -1), ("HL", -0.32, 1), ("HR", -0.32, -1))
-
-
-def build_boar(collection):
-    hip, knee = 0.42, 0.2
-    bones = [("Body", (-0.45, 0, 0.55), (0.35, 0, 0.6), None), ("Head", (0.42, 0, 0.62), (0.82, 0, 0.36), "Body"),
-             ("Tail", (-0.5, 0, 0.6), (-0.56, 0, 0.45), "Body")]
-    for leg, x, s in BOAR_LEGS:
-        bones += [(f"Leg{leg}", (x, s * 0.12, hip), (x, s * 0.12, knee), "Body"), (f"Shin{leg}", (x, s * 0.12, knee), (x, s * 0.12, 0.0), f"Leg{leg}")]
-    r = Rig("Boar", BOAR_PALETTE, bones)
-    r.ellipsoid("Body", "coat", (-0.08, 0, 0.53), (0.46, 0.21, 0.27), segments=12, rings=7)
-    r.ellipsoid("Body", "coat", (0.2, 0, 0.6), (0.27, 0.2, 0.29), segments=10, rings=6)
-    r.ellipsoid("Body", "dark", (0.12, 0, 0.8), (0.32, 0.07, 0.06), rotation=(0, -0.2, 0), segments=8, rings=4)  # bristle ridge
-    r.tube("Head", "coat", (0.36, 0, 0.62), (0.76, 0, 0.42), 0.17, 0.075, 8)
-    r.tube("Head", "snout", (0.75, 0, 0.425), (0.81, 0, 0.4), 0.075, 0.07, 8)
-    for s in (1, -1):
-        r.tube("Head", "tusk", (0.7, s * 0.06, 0.4), (0.76, s * 0.09, 0.47), 0.014, 0.004, 5)
-        r.ellipsoid("Head", "dark", (0.42, s * 0.1, 0.78), (0.04, 0.025, 0.07), rotation=(s * 0.4, -0.2, 0), segments=6, rings=3)
-        r.ellipsoid("Head", "eye", (0.6, s * 0.09, 0.58), (0.016, 0.012, 0.014), segments=5, rings=3)
-    r.tube("Tail", "dark", (-0.52, 0, 0.6), (-0.56, 0, 0.44), 0.02, 0.008, 5)
-    for leg, x, s in BOAR_LEGS:
-        y = s * 0.12
-        r.tube(f"Leg{leg}", "coat", (x, y, hip + 0.1), (x, y, knee - 0.01), 0.09, 0.05, 7)
-        # #736: a rounded shoulder or haunch on the leg closes its flat top inside the body, so a leg swung against the
-        # body (the gore's rear) never shows the tube's end.
-        r.ellipsoid(f"Leg{leg}", "coat", (x, y * 0.92, hip + 0.05), (0.115, 0.09, 0.14), segments=8, rings=5)
-        r.tube(f"Shin{leg}", "dark", (x, y, knee + 0.01), (x, y, 0.04), 0.045, 0.035, 6)
-        r.tube(f"Shin{leg}", "eye", (x, y, 0.05), (x, y, 0.0), 0.036, 0.042, 6)
-    return r.finish(collection)
-
-
 # ---------------------------------------------------------------- authored hostile creatures (#722)
 
-BEAR_PALETTE = {"fur": (0.34, 0.23, 0.15), "dark": (0.2, 0.13, 0.09), "muzzle": (0.5, 0.38, 0.27), "nose": (0.05, 0.04, 0.04),
-                "claw": (0.86, 0.82, 0.72), "mouth": (0.45, 0.13, 0.13), "eye": (0.03, 0.02, 0.02)}
-BEAR_LEGS = (("FL", 0.36, 1), ("FR", 0.36, -1), ("HL", -0.48, 1), ("HR", -0.48, -1))
-
-
-def build_bear(collection):
-    hip, knee = 0.78, 0.42
-    bones = [("Body", (-0.62, 0, 0.85), (0.42, 0, 0.95), None), ("Head", (0.5, 0, 0.95), (1.0, 0, 0.82), "Body"),
-             ("Jaw", (0.8, 0, 0.78), (1.04, 0, 0.72), "Head"), ("Tail", (-0.78, 0, 0.86), (-0.86, 0, 0.78), "Body")]
-    for leg, x, s in BEAR_LEGS:
-        bones += [(f"Leg{leg}", (x, s * 0.2, hip), (x, s * 0.2, knee), "Body"), (f"Shin{leg}", (x, s * 0.2, knee), (x, s * 0.2, 0.0), f"Leg{leg}")]
-    r = Rig("Bear", BEAR_PALETTE, bones)
-    r.ellipsoid("Body", "fur", (-0.12, 0, 0.8), (0.62, 0.35, 0.36), segments=12, rings=7)
-    r.ellipsoid("Body", "fur", (0.28, 0, 0.9), (0.36, 0.33, 0.38), segments=10, rings=6)  # shoulder hump
-    r.ellipsoid("Body", "fur", (-0.5, 0, 0.82), (0.3, 0.32, 0.34), segments=10, rings=6)
-    r.ellipsoid("Head", "fur", (0.72, 0, 0.92), (0.22, 0.2, 0.19), segments=10, rings=6)
-    r.tube("Head", "muzzle", (0.84, 0, 0.86), (1.06, 0, 0.82), 0.11, 0.075, 8)
-    r.ellipsoid("Head", "nose", (1.07, 0, 0.83), (0.035, 0.045, 0.03), segments=6, rings=3)
-    r.ellipsoid("Head", "mouth", (0.93, 0, 0.775), (0.11, 0.06, 0.03), segments=6, rings=3)
-    r.tube("Jaw", "muzzle", (0.8, 0, 0.77), (1.03, 0, 0.745), 0.075, 0.05, 7)
-    r.ellipsoid("Tail", "dark", (-0.8, 0, 0.84), (0.06, 0.05, 0.06), segments=6, rings=3)
-    for s in (1, -1):
-        r.ellipsoid("Head", "dark", (0.66, s * 0.14, 1.08), (0.045, 0.03, 0.05), segments=6, rings=3)
-        r.ellipsoid("Head", "eye", (0.87, s * 0.1, 0.95), (0.018, 0.014, 0.018), segments=5, rings=3)
-        r.tube("Head", "claw", (1.02, s * 0.04, 0.81), (1.02, s * 0.04, 0.765), 0.012, 0.003, 4)  # upper canines
-        r.tube("Jaw", "claw", (1.0, s * 0.035, 0.755), (1.0, s * 0.035, 0.795), 0.011, 0.003, 4)
-    for leg, x, s in BEAR_LEGS:
-        y = s * 0.2
-        r.tube(f"Leg{leg}", "fur", (x, y, hip + 0.12), (x, y, knee - 0.02), 0.17, 0.13, 8)
-        r.tube(f"Shin{leg}", "dark", (x, y, knee + 0.02), (x, y, 0.05), 0.12, 0.105, 7)
-        r.ellipsoid(f"Shin{leg}", "dark", (x + 0.05, y, 0.045), (0.12, 0.09, 0.045), segments=7, rings=3)
-        if leg[0] == "F":
-            for o in (-0.05, 0.0, 0.05):
-                r.tube(f"Shin{leg}", "claw", (x + 0.14, y + o, 0.04), (x + 0.2, y + o, 0.004), 0.012, 0.003, 4)
-    return r.finish(collection)
-
-
-SPIDER_PALETTE = {"body": (0.17, 0.13, 0.1), "dark": (0.07, 0.06, 0.05), "band": (0.42, 0.33, 0.22), "mark": (0.62, 0.5, 0.32),
-                  "eye": (0.7, 0.1, 0.07), "fang": (0.1, 0.08, 0.07)}
 # Per leg pair, front to back: degrees from forward, attachment x, horizontal reach to the foot, knee height. The first and
 # last pairs are the longest and reach fore and aft, so the spider stays longer than it is wide.
 SPIDER_LEGS = ((25, 0.13, 0.7, 0.42), (55, 0.07, 0.42, 0.36), (115, 0.01, 0.42, 0.36), (152, -0.05, 0.66, 0.4))
@@ -798,71 +749,41 @@ def spider_rest():
 SPIDER_REST = spider_rest()
 
 
-def build_spider(collection):
+def sculpted(name, bones, collection, animal, *arguments):
+    """The rig ``bones`` wearing ``animal``'s baked sculpt (#968), built round the joints in ``arguments``."""
+    armature, obj = Rig(name, {}, bones).finish(collection)
+    return armature, sculpt(animal, obj, *arguments)
+
+
+def build_spider(collection, source_path):
     bones = [("Body", tuple(SPIDER_HEAD), (0.18, 0, 0.22), None), ("Abdomen", (-0.08, 0, 0.24), (-0.46, 0, 0.3), "Body"),
              ("FangL", (0.17, 0.035, 0.17), (0.19, 0.035, 0.07), "Body"), ("FangR", (0.17, -0.035, 0.17), (0.19, -0.035, 0.07), "Body")]
     for leg, (_, attach, knee, foot) in SPIDER_REST.items():
         bones += [(f"Leg{leg}", tuple(attach), tuple(knee), "Body"), (f"Shin{leg}", tuple(knee), tuple(foot), f"Leg{leg}")]
-    r = Rig("Spider", SPIDER_PALETTE, bones)
-    r.ellipsoid("Body", "body", (0.05, 0, 0.2), (0.14, 0.11, 0.075), segments=10, rings=6)  # cephalothorax
-    r.ellipsoid("Abdomen", "body", (-0.27, 0, 0.27), (0.2, 0.16, 0.15), rotation=(0, 0.15, 0), segments=12, rings=7)
-    r.ellipsoid("Abdomen", "mark", (-0.22, 0, 0.41), (0.13, 0.035, 0.02), rotation=(0, 0.15, 0), segments=6, rings=3)
-    for x, z in ((-0.15, 0.4), (-0.25, 0.415), (-0.35, 0.39)):
-        for s in (1, -1):
-            r.ellipsoid("Abdomen", "mark", (x, s * 0.07, z - 0.015), (0.035, 0.022, 0.018), rotation=(0, 0.15, s * 0.5), segments=5, rings=3)
-    for s in (1, -1):
-        r.ellipsoid("Body", "eye", (0.17, s * 0.032, 0.245), (0.02, 0.018, 0.018), segments=6, rings=3)
-        r.ellipsoid("Body", "eye", (0.14, s * 0.06, 0.262), (0.012, 0.011, 0.011), segments=5, rings=3)
-        r.ellipsoid("Body", "dark", (0.17, s * 0.035, 0.17), (0.035, 0.028, 0.04), segments=6, rings=3)  # chelicera
-        r.tube("Body", "band", (0.16, s * 0.065, 0.17), (0.24, s * 0.085, 0.09), 0.014, 0.01, 5)  # pedipalp
-        fang = "FangL" if s > 0 else "FangR"
-        r.tube(fang, "fang", (0.175, s * 0.035, 0.15), (0.195, s * 0.03, 0.07), 0.022, 0.004, 5)
-    for leg, (_, attach, knee, foot) in SPIDER_REST.items():
-        r.tube(f"Leg{leg}", "body", tuple(attach), tuple(knee), 0.032, 0.025, 5)
-        r.ellipsoid(f"Shin{leg}", "band", tuple(knee), (0.032, 0.032, 0.032), segments=6, rings=3)
-        r.tube(f"Shin{leg}", "dark", tuple(knee), tuple(foot), 0.025, 0.009, 5)
-        r.tube(f"Shin{leg}", "band", tuple(knee.lerp(foot, 0.45)), tuple(knee.lerp(foot, 0.55)), 0.024, 0.021, 5)
-    return r.finish(collection)
+    return sculpted("Spider", bones, collection, "spider", SPIDER_REST, source_path)
 
 
-LURKER_PALETTE = {"back": (0.25, 0.3, 0.17), "dark": (0.12, 0.15, 0.09), "belly": (0.78, 0.45, 0.16), "eye": (0.86, 0.74, 0.2),
-                  "pupil": (0.02, 0.02, 0.02), "mouth": (0.62, 0.27, 0.26), "tooth": (0.9, 0.88, 0.8)}
 # Per sprawled leg: shoulder or hip x, elbow or knee x, foot x, side.
 LURKER_LEGS = (("FL", 0.18, 0.2, 0.24, 1), ("FR", 0.18, 0.2, 0.24, -1), ("HL", -0.17, -0.2, -0.24, 1), ("HR", -0.17, -0.2, -0.24, -1))
+LURKER_PIVOT = Vector((-0.22, 0, 0.2))  # the Body bone's head
+
+
+def lurker_rest():
+    """Leg name -> (outward direction, attachment, elbow or knee, foot) at rest, as ``solve_feet`` takes them."""
+    return {leg: (Vector((0, s, 0)), Vector((x0, s * 0.12, 0.17)), Vector((x1, s * 0.3, 0.15)), Vector((x2, s * 0.32, 0)))
+            for leg, x0, x1, x2, s in LURKER_LEGS}
+
+
+LURKER_REST = lurker_rest()
 
 
 def build_lurker(collection):
     bones = [("Body", (-0.22, 0, 0.2), (0.22, 0, 0.2), None), ("Head", (0.28, 0, 0.21), (0.62, 0, 0.19), "Body"),
              ("Jaw", (0.34, 0, 0.16), (0.6, 0, 0.13), "Head"), ("Tail1", (-0.24, 0, 0.2), (-0.46, 0, 0.18), "Body"),
              ("Tail2", (-0.46, 0, 0.18), (-0.66, 0, 0.15), "Tail1"), ("Tail3", (-0.66, 0, 0.15), (-0.86, 0, 0.12), "Tail2")]
-    for leg, x0, x1, x2, s in LURKER_LEGS:
-        bones += [(f"Leg{leg}", (x0, s * 0.12, 0.17), (x1, s * 0.3, 0.15), "Body"), (f"Shin{leg}", (x1, s * 0.3, 0.15), (x2, s * 0.32, 0.0), f"Leg{leg}")]
-    r = Rig("MarshLurker", LURKER_PALETTE, bones)
-    r.ellipsoid("Body", "back", (0, 0, 0.185), (0.3, 0.15, 0.085), segments=12, rings=7)
-    r.ellipsoid("Body", "belly", (0, 0, 0.14), (0.27, 0.13, 0.055), segments=10, rings=5)
-    r.ellipsoid("Body", "back", (0.2, 0, 0.18), (0.13, 0.13, 0.075), segments=8, rings=5)
-    r.ellipsoid("Body", "dark", (-0.05, 0, 0.265), (0.3, 0.02, 0.03), segments=8, rings=3)  # dorsal crest
-    for x, y in ((0.1, 0.07), (-0.08, -0.08), (-0.15, 0.06), (0.02, -0.05)):
-        r.ellipsoid("Body", "dark", (x, y, 0.255), (0.035, 0.025, 0.012), segments=5, rings=3)
-    r.ellipsoid("Head", "back", (0.45, 0, 0.21), (0.18, 0.13, 0.055), segments=10, rings=5)
-    r.ellipsoid("Head", "mouth", (0.47, 0, 0.17), (0.14, 0.1, 0.02), segments=8, rings=3)
-    r.ellipsoid("Jaw", "back", (0.47, 0, 0.145), (0.15, 0.115, 0.032), segments=10, rings=4)
-    r.ellipsoid("Jaw", "belly", (0.42, 0, 0.128), (0.11, 0.09, 0.018), segments=8, rings=3)  # pale throat
-    for s in (1, -1):
-        r.ellipsoid("Head", "eye", (0.4, s * 0.085, 0.255), (0.035, 0.03, 0.035), segments=6, rings=4)
-        r.ellipsoid("Head", "pupil", (0.43, s * 0.095, 0.27), (0.012, 0.01, 0.016), segments=5, rings=3)
-        for x in (0.52, 0.58):
-            r.tube("Head", "tooth", (x, s * 0.07 * (1.6 - x * 1.4), 0.175), (x, s * 0.07 * (1.6 - x * 1.4), 0.15), 0.008, 0.002, 4)
-            r.tube("Jaw", "tooth", (x - 0.02, s * 0.065 * (1.6 - x * 1.4), 0.15), (x - 0.02, s * 0.065 * (1.6 - x * 1.4), 0.172), 0.007, 0.002, 4)
-    for bone, centre, radii in (("Tail1", (-0.35, 0, 0.19), (0.14, 0.075, 0.075)), ("Tail2", (-0.56, 0, 0.165), (0.12, 0.05, 0.065)),
-                                ("Tail3", (-0.77, 0, 0.135), (0.12, 0.028, 0.05))):
-        r.ellipsoid(bone, "back", centre, radii, segments=8, rings=5)
-        r.ellipsoid(bone, "dark", (centre[0], 0, centre[2] + radii[2] * 0.85), (radii[0] * 0.9, 0.012, radii[2] * 0.45), segments=6, rings=3)  # fin
-    for leg, x0, x1, x2, s in LURKER_LEGS:
-        r.tube(f"Leg{leg}", "back", (x0, s * 0.1, 0.17), (x1, s * 0.3, 0.15), 0.04, 0.03, 6)
-        r.tube(f"Shin{leg}", "back", (x1, s * 0.3, 0.15), (x2, s * 0.32, 0.012), 0.03, 0.024, 6)
-        r.ellipsoid(f"Shin{leg}", "dark", (x2 + 0.03, s * 0.33, 0.012), (0.055, 0.045, 0.012), segments=6, rings=3)
-    return r.finish(collection)
+    for leg, (_, attach, knee, foot) in LURKER_REST.items():
+        bones += [(f"Leg{leg}", tuple(attach), tuple(knee), "Body"), (f"Shin{leg}", tuple(knee), tuple(foot), f"Leg{leg}")]
+    return sculpted("MarshLurker", bones, collection, "marsh-lurker", LURKER_REST)
 
 
 # ---------------------------------------------------------------- authored birds
@@ -975,9 +896,6 @@ def quad_gait(pose, u, legs, swing_deg, knee_deg, prefix=("Leg", "Shin")):
     return pose
 
 
-BOAR_PIVOT, BOAR_HIP, BOAR_THIGH, BOAR_SHIN = (-0.45, 0.55), 0.42, 0.22, 0.2  # the Body bone's head (x, z); the leg bones
-
-
 def body_hips(loc, pitch, pivot, hip, legs):
     """Where each hip (x, z) is once the Body moves by ``loc`` (x, z) and pitches ``pitch`` degrees about its head."""
     a = math.radians(pitch)
@@ -1004,191 +922,6 @@ def two_bone_legs(pose, hips, pitch, feet, thigh_length, shin_length):
         kx, kz = hx - thigh_length * math.sin(t), hz - thigh_length * math.cos(t)
         pose[f"Leg{leg}"] = [(Y, thigh - pitch)]
         pose[f"Shin{leg}"] = [(Y, towards(fx - kx, fz - kz) - thigh)]
-    return pose
-
-
-def boar_hips(loc, pitch):
-    return body_hips(loc, pitch, BOAR_PIVOT, BOAR_HIP, BOAR_LEGS)
-
-
-def boar_legs(pose, hips, pitch, feet):
-    return two_bone_legs(pose, hips, pitch, feet, BOAR_THIGH, BOAR_SHIN)
-
-
-def boar_pose(clip, u):
-    if clip in REACTIONS:
-        return quad_reaction("boar", clip, u)
-    if clip == "Idle":
-        return {"Body": [("loc", (0, 0, 0.004 * wave(u, 2)))], "Head": [(Z, 10 * wave(u, 1, 0.1)), (Y, 4 * wave(u, 2))],
-                "Tail": [(X, 30 * wave(u, 4))]}
-    if clip == "Walk":
-        pose = {"Body": [("loc", (0, 0, 0.012 * abs(wave(u, 1)))), (X, 1.5 * wave(u, 1))], "Head": [(Y, 3 * wave(u, 2, 0.25))],
-                "Tail": [(X, 20 * wave(u, 2))]}
-        return quad_gait(pose, u, ("HL", "FL", "HR", "FR"), 22, 30)
-    if clip == "Eat":
-        # Rooting, snout ploughing the ground in short shoves.
-        shove = max(0.0, wave(u, 3)) ** 2
-        return {"Body": [(Y, 6), ("loc", (0, 0, -0.02))], "Head": [(Y, 28 + 8 * shove), (Z, 6 * wave(u, 1.5))],
-                "LegFL": [(Y, -8)], "LegFR": [(Y, -8)], "Tail": [(X, 25 * wave(u, 6))]}
-    return boar_combat(clip, u)
-
-
-def boar_combat(clip, u):
-    if clip == "Run":
-        # A bounding gallop: the hind pair then the fore pair, the back rocking over them.
-        pose = {"Body": [("loc", (0, 0, 0.04 * max(0.0, wave(u, 1, 0.1)))), (Y, 5 * wave(u, 1))], "Head": [(Y, -5 * wave(u, 1, 0.25))],
-                "Tail": [(Y, -40), (X, 15 * wave(u, 2))]}
-        for leg, phase in (("HL", 0.0), ("HR", 0.08), ("FL", 0.5), ("FR", 0.58)):
-            pose[f"Leg{leg}"] = [(Y, -38 * wave(u, 1, phase))]
-            pose[f"Shin{leg}"] = [(Y, 45 * max(0.0, wave(u, 1, phase + 0.25)))]
-        return pose
-    if clip == "Attack_A":
-        # Tusk gore (#736): the head drops and the weight sinks back onto the haunches, then the boar drives off its
-        # planted hind feet and rears, forelegs tucked under the chest, as the head rips upward (lands at 9/20); the
-        # forefeet come down a stride ahead and step back under the shoulders. The legs are solved to their feet.
-        k = lambda *keys: curve(u, (0, 0), *keys, (1, 0))
-        loc = (k((0.3, -0.05), (0.45, 0.06), (0.6, 0.05)), k((0.3, -0.03), (0.45, -0.04), (0.6, -0.03)))
-        pitch = k((0.3, 4), (0.45, -12), (0.6, -6))
-        pose = {"Body": [("loc", (loc[0], 0, loc[1])), (Y, pitch)],
-                "Head": [(Y, k((0.3, 32), (0.45, -38), (0.6, -30))), (X, k((0.45, 12), (0.6, 8)))],
-                "Tail": [(Y, k((0.2, -50), (0.7, -50)))]}
-        hips = boar_hips(loc, pitch)
-        rear = curve(u, (0.28, 0), (0.4, 1), (0.6, 1), (0.72, 0))
-        step = curve(u, (0.3, 0), (0.62, 0.1), (0.78, 0.1), (0.94, 0))
-        lift = 0.05 * curve(u, (0.78, 0), (0.86, 1), (0.94, 0))
-        feet = {}
-        for leg, x, _ in BOAR_LEGS:
-            if leg[0] == "H":
-                feet[leg] = (x, 0.0)
-            else:
-                # Tucked: the forefoot drawn up and back under the rising shoulder, the knee forward.
-                hx, hz = hips[leg]
-                planted = (x + step, lift)
-                feet[leg] = (planted[0] + (hx - 0.04 - planted[0]) * rear, planted[1] + (hz - 0.27 - planted[1]) * rear)
-        return boar_legs(pose, hips, pitch, feet)
-    if clip == "Attack_B":
-        # Charge and toss: head down, a stamp of the forefoot, a short charge, then a full toss of the head (15/24).
-        k = lambda *keys: curve(u, (0, 0), *keys, (1, 0))
-        stamp = curve(u, (0.05, 0), (0.12, 1), (0.18, 0), (0.24, 1), (0.3, 0))
-        stride = wave(u, 4) * curve(u, (0.3, 0), (0.35, 1), (0.55, 1), (0.62, 0))
-        pose = {"Body": [("loc", (k((0.3, -0.06), (0.55, 0.16), (0.65, 0.2), (0.8, 0.12)), 0, k((0.55, 0.01), (0.65, 0.05), (0.75, 0.02)))),
-                         (Y, k((0.55, 0), (0.65, -14), (0.8, -6)))],
-                "Head": [(Y, k((0.25, 38), (0.55, 40), (0.65, -48), (0.8, -30))), (X, k((0.65, -14), (0.8, -6)))],
-                "Tail": [(Y, k((0.2, -55), (0.85, -55)))]}
-        for leg, sign in (("FL", 1), ("FR", -1), ("HL", -1), ("HR", 1)):
-            pose[f"Leg{leg}"] = [(Y, -30 * stride * sign + (-35 * stamp if leg == "FR" else 0))]
-        pose["ShinFR"] = [(Y, 50 * stamp)]
-        return pose
-    if clip == "Hit":
-        jolt = curve(u, (0, 0), (0.25, 1), (1, 0))
-        return {"Body": [("loc", (-0.05 * jolt, 0, 0.015 * jolt)), (X, 7 * jolt)], "Head": [(Y, -18 * jolt), (Z, 12 * jolt)], "Tail": [(Y, -30 * jolt)]}
-    if clip == "Death":
-        # Stagger, the forelegs buckle, a heavy roll onto the right side; ends lying still with the legs out.
-        fall = curve(u, (0.25, 0), (0.6, 1))
-        settle = curve(u, (0.6, 0), (0.68, 1), (0.76, 0))
-        buckle = curve(u, (0.1, 0), (0.35, 1), (0.6, 0.3))
-        # The body rolls about its spine, 0.55 m up: sink it by the lower of its hooves and its flank, so neither dips.
-        roll = math.radians(90 * fall)
-        lowest = min(0.55 - 0.12 * math.sin(roll) - 0.55 * math.cos(roll), 0.55 - math.hypot(0.21 * math.sin(roll), 0.27 * math.cos(roll)))
-        pose = {"Body": [("loc", (0, 0, -lowest + 0.02 * settle)), (X, 90 * fall - 4 * settle)],
-                "Head": [(Y, curve(u, (0, 0), (0.15, -25), (0.5, 10), (0.8, 25))), (Z, curve(u, (0.1, 0), (0.25, 15), (0.5, 0)))],
-                "Tail": [(Y, curve(u, (0, 0), (0.6, -10), (1, 0)))]}
-        for leg in ("FL", "FR"):
-            pose[f"Leg{leg}"] = [(Y, 35 * buckle)]
-            pose[f"Shin{leg}"] = [(Y, -40 * buckle + 20 * fall)]
-        for leg in ("HL", "HR"):
-            pose[f"Leg{leg}"] = [(Y, -15 * fall)]
-            pose[f"Shin{leg}"] = [(Y, 15 * fall)]
-        return pose
-    # Alert: head up with a huff and a shake of the tusks, a stamp of the forefoot, bristles up.
-    up = curve(u, (0, 0), (0.2, 1), (0.8, 1), (1, 0))
-    shake = math.sin(2 * math.pi * 3 * u) * curve(u, (0.2, 0), (0.3, 1), (0.55, 1), (0.65, 0))
-    stamp = curve(u, (0.55, 0), (0.65, 1), (0.75, 0))
-    return {"Body": [("loc", (0, 0, 0.012 * up)), (Y, -3 * up)], "Head": [(Y, -18 * up), (Z, 16 * shake)],
-            "LegFR": [(Y, -30 * stamp)], "ShinFR": [(Y, 45 * stamp)], "Tail": [(Y, -60 * up)]}
-
-
-def bear_pose(clip, u):
-    if clip in REACTIONS:
-        return quad_reaction("bear", clip, u)
-    t = u * CLIP_FRAMES["bear"][clip]
-    if clip == "Idle":
-        sniff = curve(u, (0.5, 0), (0.58, 1), (0.75, 1), (0.83, 0))
-        return {"Body": [("loc", (0, 0, 0.006 * wave(u, 2)))], "Head": [(Z, 12 * wave(u, 1, 0.1) * (1 - sniff)), (Y, -14 * sniff + 3 * wave(u, 2))],
-                "Jaw": [(Y, 3 * sniff * max(0.0, wave(u, 16)))]}
-    if clip == "Walk":
-        pose = {"Body": [("loc", (0, 0, 0.015 * abs(wave(u, 1)))), (X, 3 * wave(u, 1))], "Head": [(Z, 5 * wave(u, 1)), (Y, 4 * wave(u, 2, 0.25))]}
-        return quad_gait(pose, u, ("HL", "FL", "HR", "FR"), 20, 30)
-    if clip == "Eat":
-        # Forages: snout down, one forepaw raking the ground, the jaw working.
-        rake = max(0.0, wave(u, 2))
-        return {"Body": [(Y, 2), ("loc", (0, 0, -0.01))], "Head": [(Y, 36 + 5 * wave(u, 4)), (Z, 8 * wave(u, 1))],
-                "Jaw": [(Y, 8 * max(0.0, wave(u, 4)))], "LegFL": [(Y, -8)], "LegFR": [(Y, -8 - 28 * rake)], "ShinFR": [(Y, 35 * rake)]}
-    if clip == "Run":
-        # A heavy bounding gallop, the hump rolling over the forelegs.
-        pose = {"Body": [("loc", (0, 0, 0.06 * max(0.0, wave(u, 1, 0.1)))), (Y, 7 * wave(u, 1))], "Head": [(Y, -6 * wave(u, 1, 0.25))]}
-        for leg, phase in (("HL", 0.0), ("HR", 0.08), ("FL", 0.5), ("FR", 0.58)):
-            pose[f"Leg{leg}"] = [(Y, -40 * wave(u, 1, phase))]
-            pose[f"Shin{leg}"] = [(Y, 50 * max(0.0, wave(u, 1, phase + 0.25)))]
-        return pose
-    if clip == "Attack_A":
-        # Paw swipe: the weight rocks back and right while the right forepaw rises and cocks out, then the paw rakes across
-        # and down as the body twists in (lands at 11/22), the jaw open in a roar.
-        k = lambda *keys: curve(t, (0, 0), *keys, (22, 0))
-        return {"Body": [("loc", (k((7, -0.06), (11, 0.12), (14, 0.1)), 0, k((7, 0.03), (11, -0.02)))), (Z, k((7, -10), (11, 12), (14, 9))), (Y, k((7, -9), (11, 0)))],
-                "Head": [(Z, k((7, -12), (11, 16), (14, 12))), (Y, k((7, -6), (11, 10), (14, 6)))], "Jaw": [(Y, k((5, 10), (9, 30), (13, 28), (16, 0)))],
-                "LegFR": [(Y, k((7, -100), (11, -55), (13, -30), (16, -5))), (X, k((7, -40), (11, 18), (13, 25), (16, 0)))],
-                "ShinFR": [(Y, k((7, 55), (10, -15), (13, 10), (16, 0)))],
-                "LegFL": [(Y, k((7, 8), (11, -10))), (X, k((11, 6)))], "LegHL": [(Y, k((7, 10), (11, -12)))], "LegHR": [(Y, k((7, 10), (11, -12)))]}
-    if clip == "Attack_B":
-        # Rear-up double slam: a dip, the bear rears onto its hind legs and roars with its forepaws up, then slams both down
-        # together as it lunges (lands at 20/34). The hind legs stay upright under the rearing body.
-        k = lambda *keys: curve(t, (0, 0), *keys, (34, 0))
-        pitch = k((3, 0), (11, -50), (15, -54), (19, 2), (20, 2), (24, 1))
-        x = k((15, 0), (20, 0.26), (24, 0.24))
-        sink = 0.14 * math.sin(math.radians(max(0.0, -pitch)))
-        pose = {"Body": [("loc", (x, 0, k((3, -0.04), (8, 0)) - sink - 0.02 * curve(t, (18, 0), (20, 1), (24, 0)))), (Y, pitch)],
-                "Head": [(Y, k((11, 32), (15, 36), (18, 8), (20, 6), (24, 0)))], "Jaw": [(Y, k((8, 0), (11, 34), (15, 34), (18, 8), (20, 24), (24, 0)))],
-                "Tail": [(Y, k((11, -30)))]}
-        for leg in ("FL", "FR"):
-            pose[f"Leg{leg}"] = [(Y, k((3, 0), (11, -40), (15, -48), (18, -30), (20, -6), (24, 0)))]
-            pose[f"Shin{leg}"] = [(Y, k((4, 0), (11, 70), (15, 80), (18, 20), (20, -6), (23, 0)))]
-        for leg in ("HL", "HR"):
-            pose[f"Leg{leg}"] = [(Y, -pitch + math.degrees(math.asin(x / 0.78)) + k((11, -12)))]
-            pose[f"Shin{leg}"] = [(Y, k((11, 14)))]
-        return pose
-    if clip == "Hit":
-        jolt = curve(t, (0, 0), (2, 1), (8, 0))
-        return {"Body": [("loc", (-0.06 * jolt, 0, 0.02 * jolt)), (X, 5 * jolt), (Y, -4 * jolt)], "Head": [(Y, -20 * jolt), (Z, 14 * jolt)],
-                "Jaw": [(Y, 18 * jolt)]}
-    if clip == "Death":
-        # Rears in pain, staggers, the forelegs buckle and the bear crashes onto its right side; ends lying still.
-        fall = curve(t, (12, 0), (24, 1))
-        settle = curve(t, (24, 0), (27, 1), (30, 0))
-        rear = curve(t, (0, 0), (5, 1), (10, 0))
-        buckle = curve(t, (8, 0), (14, 1), (24, 0.3))
-        roll = math.radians(88 * fall)
-        lowest = min(0.85 - 0.2 * math.sin(roll) - 0.82 * math.cos(roll), 0.85 - math.hypot(0.35 * math.sin(roll), 0.38 * math.cos(roll)))
-        pose = {"Body": [("loc", (0, 0, -lowest + 0.09 * math.sin(2 * roll) + 0.02 * settle)), (Y, -18 * rear + 3 * buckle * (1 - fall)), (X, 88 * fall - 3 * settle)],
-                "Head": [(Y, curve(t, (0, 0), (5, -30), (12, 12), (24, 25), (36, 20))), (Z, curve(t, (6, 0), (12, 18), (20, 0)))],
-                "Jaw": [(Y, curve(t, (0, 0), (5, 32), (12, 10), (24, 6)))]}
-        for leg in ("FL", "FR"):
-            pose[f"Leg{leg}"] = [(Y, -30 * rear + 40 * buckle)]
-            pose[f"Shin{leg}"] = [(Y, 40 * rear - 50 * buckle + 25 * fall)]
-        for leg in ("HL", "HR"):
-            pose[f"Leg{leg}"] = [(Y, 18 * rear - 15 * fall)]
-            pose[f"Shin{leg}"] = [(Y, 15 * fall)]
-        return pose
-    # Alert: head up to sniff, then a low head and a bluff: two jaw-popping huffs with both forepaws slapping the ground.
-    sniff = curve(t, (0, 0), (3, 1), (7, 1), (9, 0))
-    low = curve(t, (7, 0), (10, 1), (20, 1), (24, 0))
-    slap = curve(t, (9, 0), (11, 1), (12.5, 0), (14, 0), (16, 1), (17.5, 0))
-    pop = curve(t, (11, 0), (12, 1), (13.5, 0), (16, 0), (17, 1), (18.5, 0))
-    pose = {"Body": [("loc", (0.05 * slap, 0, 0.04 * slap)), (Y, -6 * slap)], "Head": [(Y, -22 * sniff + 18 * low), (Z, 10 * wave(t / 24, 2) * low)],
-            "Jaw": [(Y, 4 * sniff * max(0.0, wave(t / 24, 20)) + 26 * pop)]}
-    for leg in ("FL", "FR"):
-        pose[f"Leg{leg}"] = [(Y, -35 * slap)]
-        pose[f"Shin{leg}"] = [(Y, 40 * slap)]
     return pose
 
 
@@ -1225,12 +958,22 @@ def solve_feet(pose, feet, rest, pivot, names=("Leg", "Shin"), flat=None, lean=0
     return pose
 
 
-def spider_gait(u, stride, lift, cycles=1):
+def even_step(phase, stride, lift, duty=0.55):
+    """A foot's (forward, up) offset at ``phase`` of its cycle: down for ``duty`` of it, carried back at one even speed from
+    ``stride`` ahead to ``stride`` behind so it never slides on ground moving past, then swung forward in the air."""
+    p = phase % 1.0
+    if p < duty:
+        return stride * (1 - 2 * p / duty), 0.0
+    q = (p - duty) / (1 - duty)
+    return stride * (2 * smoothstep(0.0, 1.0, q) - 1), lift * math.sin(math.pi * q)
+
+
+def spider_gait(u, stride, lift):
     """Alternating tetrapod: L1, R2, L3 and R4 step together, then the other four."""
     feet = {}
     for leg in SPIDER_REST:
-        theta = 2 * math.pi * (cycles * u + (0.0 if (leg[0] == "L") == (int(leg[1]) % 2 == 1) else 0.5))
-        feet[leg] = (-stride * math.cos(theta), 0, lift * max(0.0, math.sin(theta)))
+        x, z = even_step(u + (0.5 if (leg[0] == "L") == (int(leg[1]) % 2 == 1) else 0.0), stride, lift)
+        feet[leg] = (x, 0, z)
     return feet
 
 
@@ -1273,8 +1016,8 @@ def spider_pose(clip, u):
         # fangs (lands at 14/24), then a skitter back to the start.
         k = lambda *keys: curve(t, (0, 0), *keys, (24, 0))
         x = k((7, -0.04), (12, 0.3), (14, 0.32), (17, 0.3))
-        z = k((5, -0.08), (8, -0.08), (11, 0.24), (14, -0.03), (16, 0))
-        pose = {"Body": [("loc", (x, 0, z)), (Y, k((8, 6), (10, -14), (13, 10), (16, 0)))], "Abdomen": [(Y, k((8, -6), (11, 18), (14, -6), (17, 0)))],
+        z = k((5, -0.05), (8, -0.05), (11, 0.24), (14, -0.012), (16, 0))
+        pose = {"Body": [("loc", (x, 0, z)), (Y, k((8, 1), (10, -14), (13, 6), (16, 0)))], "Abdomen": [(Y, k((8, -6), (11, 18), (14, -6), (17, 0)))],
                 **fangs(k((9, 30), (13, 30), (14, -4), (17, 0)), k((9, -20), (13, -10), (14, 36), (18, 0)))}
         follow, air = curve(t, (8, 0), (10, 1)), max(0.0, z) * 0.85
         feet = {}
@@ -1295,7 +1038,7 @@ def spider_pose(clip, u):
         settle = curve(t, (20, 0), (23, 1), (26, 0))
         twitch = math.sin(2 * math.pi * t / 3) * curve(t, (0, 0), (2, 1), (8, 0))
         roll = math.radians(180 * flip)
-        pose = {"Body": [("loc", (0, 0, 0.1 * curl * (1 - flip) + 0.14 * math.sin(roll) - 0.05 * flip + 0.015 * settle)), (Y, 8 * twitch), (X, 180 * flip)],
+        pose = {"Body": [("loc", (0, 0, 0.1 * curl * (1 - flip) + 0.06 * math.sin(roll) - 0.05 * flip + 0.015 * settle)), (Y, 8 * twitch), (X, 180 * flip)],
                 "Abdomen": [(Y, -12 * curl)], **fangs(10 * twitch + 15 * curl, 20 * curl)}
         for leg, (d, *_rest) in SPIDER_REST.items():
             lift = Vector(d).cross(Vector((0, 0, 1))).to_tuple()  # positive about this axis raises the leg
@@ -1313,15 +1056,25 @@ def spider_pose(clip, u):
     return spider_feet(pose, feet)
 
 
-def lurker_legs(pose, u, sweep, lift, cycles=1):
-    """Sprawling diagonal gait: the upper leg sweeps about the vertical and lifts outward, the shin flexes with it."""
-    for leg, phase in (("FL", 0.0), ("HR", 0.0), ("FR", 0.5), ("HL", 0.5)):
-        s = 1 if leg[1] == "L" else -1
-        theta = 2 * math.pi * (cycles * u + phase)
-        up = max(0.0, math.sin(theta))
-        pose[f"Leg{leg}"] = [(Z, s * sweep * math.cos(theta)), (X, s * lift * up)]
-        pose[f"Shin{leg}"] = [(X, s * lift * 0.6 * up)]
-    return pose
+def lurker_feet(pose, feet=None):
+    """Plant the lurker's sprawled feet at their rest spots plus ``feet[leg]`` through the posed body (#968)."""
+    return solve_feet(pose, feet or {}, LURKER_REST, LURKER_PIVOT)
+
+
+def lurker_gait(u, stride, lift):
+    """A sprawling diagonal gait, each foot furthest back when the body bends towards its side. A foot has no ankle, so it
+    rises a little as its shin leans and the webbing rolls over the ground rather than into it."""
+    return {leg: (x, 0, z + 0.17 * abs(x)) for leg, phase in (("FL", 0.25), ("HR", 0.25), ("FR", 0.75), ("HL", 0.75))
+            for x, z in [even_step(u + phase, stride, lift)]}
+
+
+def lurker_turned(yaw, lifts):
+    """Feet that follow the body as it swings ``yaw[leg]`` degrees round its hips, ``lifts[leg]`` metres off the ground."""
+    feet = {}
+    for leg, (_, _, _, foot) in LURKER_REST.items():
+        arm = Vector((foot.x - LURKER_PIVOT.x, foot.y, 0))
+        feet[leg] = Quaternion(Z, math.radians(yaw[leg])) @ arm - arm + Vector((0, 0, lifts[leg]))
+    return feet
 
 
 def lurker_spine(pose, u, bend, cycles=1):
@@ -1340,151 +1093,73 @@ def lurker_pose(clip, u):
     if clip == "Idle":
         look = curve(u, (0.3, 0), (0.4, 1), (0.6, 1), (0.7, 0))
         pose = {"Body": [("loc", (0, 0, 0.004 * wave(u, 2)))], "Head": [(Z, 14 * look), (Y, -3 * look)], "Jaw": [(Y, 3 * max(0.0, wave(u, 6)))]}
-        return lurker_spine(pose, u, 3)
+        return lurker_feet(lurker_spine(pose, u, 3))
     if clip in ("Walk", "Run"):
         run = clip == "Run"
-        pose = {"Body": [("loc", (0, 0, 0.006 * abs(wave(u, 2))))], "Head": [(Y, -4 if run else 0)]}
-        return lurker_legs(lurker_spine(pose, u, 12 if run else 8), u, 32 if run else 24, 26 if run else 18)
+        pose = {"Body": [("loc", (0, 0, 0.006 * abs(wave(u, 2)))), (X, 3 * wave(u, 1, 0.25))], "Head": [(Y, -4 if run else 0)]}
+        return lurker_feet(lurker_spine(pose, u, 12 if run else 8), lurker_gait(u, 0.07 if run else 0.06, 0.05 if run else 0.035))
     if clip == "Eat":
         # Snapping up small prey from the mud: the head dips, the jaw gulps.
         gulp = max(0.0, wave(u, 3)) ** 2
-        pose = {"Body": [(Y, 2)], "Head": [(Y, 6 + 6 * gulp), (Z, 6 * wave(u, 1))], "Jaw": [(Y, 22 * gulp)]}
-        return lurker_spine(pose, u, 2)
+        pose = {"Body": [(Y, 1)], "Head": [(Y, 2 + 5 * gulp), (Z, 6 * wave(u, 1))], "Jaw": [(Y, 17 * gulp)]}
+        return lurker_feet(lurker_spine(pose, u, 2))
     if clip == "Attack_A":
-        # Snapping bite: the head draws back and up with the jaw gaping, then the lurker lunges and the jaw slams shut
-        # (lands at 8/18) with a shake of the head.
+        # Snapping bite: it sinks back on its hind legs, head drawn up and jaw gaping, then the hind legs drive the whole
+        # body forward off a leap of the forefeet and the jaw slams shut (lands at 8/18), and it worries what it caught.
         k = lambda *keys: curve(t, (0, 0), *keys, (18, 0))
         shake = math.sin(2 * math.pi * (t - 8) / 3) * curve(t, (8, 0), (9, 1), (11, 1), (12.5, 0))
-        reach = k((5, -1), (8, 1), (11, 0.8))
-        return {"Body": [("loc", (k((5, -0.06), (8, 0.16), (11, 0.13)), 0, k((5, 0.02), (8, 0.0)))), (Y, k((5, -10), (8, 1), (11, 0)))],
-                "Head": [(Y, k((5, -24), (8, 4), (11, 2))), (X, 16 * shake)], "Jaw": [(Y, k((3, 30), (6, 46), (7.2, 40), (8, 0)))],
-                "Tail1": [(Z, k((5, 14), (8, -8))), (Y, k((5, 10)))], "Tail2": [(Z, k((5, 12), (9, -10)))],
-                "LegFL": [(Z, -22 * reach)], "LegFR": [(Z, 22 * reach)], "LegHL": [(Z, 10 * reach)], "LegHR": [(Z, -10 * reach)]}
+        pose = {"Body": [("loc", (k((5, -0.07), (8, 0.17), (11, 0.14)), 0, k((5, -0.012), (6.5, 0.03), (8, -0.01)))), (Y, k((5, -8), (8, 2), (11, 1))), (Z, 5 * shake)],
+                "Head": [(Y, k((5, -24), (8, 5), (11, 3))), (Z, 14 * shake), (X, 16 * shake)], "Jaw": [(Y, k((3, 30), (6, 46), (7.2, 40), (8, 0)))],
+                "Tail1": [(Z, k((5, 14), (8, -8)) - 10 * shake), (Y, k((5, 10), (8, 3)))], "Tail2": [(Z, k((5, 12), (9, -10)) - 14 * shake)]}
+        fore = curve(t, (5, 0), (8, 0.15), (12.5, 0.15), (16, 0))
+        leap = 0.05 * curve(t, (5, 0), (6.5, 1), (8, 0))
+        back = [0.03 * curve(t, (12 + s, 0), (13.5 + s, 1), (15 + s, 0)) for s in (0, 1.5)]
+        hind = [(curve(t, (7, 0), (9.5, 0.08), (12 + s, 0.08), (15 + s, 0)), 0.025 * curve(t, (7 + s, 0), (8 + s, 1), (9 + s, 0)) + back[i]) for i, s in enumerate((0, 0.5))]
+        return lurker_feet(pose, {"FL": (fore, 0, leap + back[0]), "FR": (fore, 0, leap + back[1]), "HL": (hind[0][0], 0, hind[0][1]), "HR": (hind[1][0], 0, hind[1][1])})
     if clip == "Attack_B":
-        # Tail lash: coils, tail cocked right, then whips the body round so the tail cracks across to the front-left
-        # (lands at 14/26), and unwinds.
+        # Tail lash: coils with the tail cocked right, then stamps round so the whole body throws the tail, lifted clear of
+        # its own hind leg, across to the front-left (lands at 14/26), and unwinds on its feet.
         k = lambda *keys: curve(t, (0, 0), *keys, (26, 0))
-        pose = {"Body": [(Z, k((8, 22), (11, -12), (14, -52), (17, -44))), ("loc", (0, 0, k((8, 0.02), (14, 0.01))))],
-                "Head": [(Z, k((8, -16), (14, 40), (17, 34))), (Y, k((14, -8)))], "Jaw": [(Y, k((10, 0), (13, 24), (17, 0)))]}
+        turn = lambda lag: curve(t - lag, (0, 0), (7, 16), (10, -8), (13, -38), (17, -34), (24, 0))
+        pose = {"Body": [(X, k((8, -5), (13, 7), (17, 4))), (Z, k((8, 18), (11, -12), (14, -40), (17, -35))), ("loc", (0, 0, k((8, -0.01), (12, 0.03), (14, 0.01))))],
+                "Head": [(Z, k((8, -16), (14, 36), (17, 30))), (Y, k((14, -8)))], "Jaw": [(Y, k((10, 0), (13, 24), (17, 0)))]}
         for i, bone in enumerate(("Tail1", "Tail2", "Tail3")):
-            pose[bone] = [(Z, k((8, 22), (11 + i * 0.7, 10), (12.5 + i * 0.7, -48 - 8 * i), (17 + i, -32), (21, -8))), (Y, k((8, 8 + 4 * i), (14, 4)))]
-        pose["LegFL"] = [(Z, k((8, 12), (14, -16))), (X, k((14, -6)))]
-        pose["LegFR"] = [(Z, k((8, -10), (14, 18)))]
-        return pose
+            pose[bone] = [(Y, k((8, 10 + 4 * i), (12, (36, 4, -4)[i]), (15, (32, 4, -4)[i]), (19, 12))),
+                          (Z, k((8, 22), (11 + i * 0.7, 10), (12.5 + i * 0.7, -52 - 9 * i), (17 + i, -34), (21, -8)))]
+        yaw, lifts = {}, {}
+        for leg, lag in (("FL", 0.0), ("HR", 0.5), ("FR", 1.0), ("HL", 1.0)):
+            yaw[leg] = turn(lag)
+            lifts[leg] = 0.03 * curve(t - lag, (2, 0), (4, 1), (6, 0)) + 0.045 * curve(t - lag, (8, 0), (10.5, 1), (13, 0)) + 0.03 * curve(t - lag, (18, 0), (21, 1), (24, 0))
+        return lurker_feet(pose, lurker_turned(yaw, lifts))
     if clip == "Hit":
         jolt = curve(t, (0, 0), (2, 1), (8, 0))
-        return {"Body": [("loc", (-0.05 * jolt, 0, 0.025 * jolt)), (X, -6 * jolt)], "Head": [(Y, -16 * jolt), (Z, -14 * jolt)], "Jaw": [(Y, 14 * jolt)],
-                "Tail1": [(Z, 20 * jolt)], "Tail2": [(Z, 18 * jolt)]}
+        return lurker_feet({"Body": [("loc", (-0.05 * jolt, 0, 0.025 * jolt)), (X, -6 * jolt)], "Head": [(Y, -16 * jolt), (Z, -14 * jolt)],
+                            "Jaw": [(Y, 14 * jolt)], "Tail1": [(Z, 20 * jolt)], "Tail2": [(Z, 18 * jolt)]})
     if clip == "Death":
         # Thrashes, then rolls belly-up and goes limp, jaw slack and tail curled.
         thrash = math.sin(2 * math.pi * t / 4) * curve(t, (0, 0), (2, 1), (8, 1), (11, 0))
         flip = curve(t, (8, 0), (20, 1))
         settle = curve(t, (20, 0), (23, 1), (26, 0))
         roll = math.radians(175 * flip)
-        pose = {"Body": [("loc", (0, 0, 0.26 * math.sin(roll) - 0.095 * flip + 0.012 * settle)), (Z, 14 * thrash), (X, -175 * flip)],
+        pose = {"Body": [("loc", (0, 0, 0.12 * math.sin(roll) - 0.095 * flip + 0.012 * settle)), (Z, 14 * thrash), (X, -175 * flip)],
                 "Head": [(Z, -18 * thrash), (Y, -10 * flip)], "Jaw": [(Y, curve(t, (0, 0), (4, 30), (10, 18), (20, 22)))]}
         for i, bone in enumerate(("Tail1", "Tail2", "Tail3"), 1):
             pose[bone] = [(Z, -20 * thrash * i * 0.6 + 14 * flip * i)]
         for leg in ("FL", "FR", "HL", "HR"):
             s = 1 if leg[1] == "L" else -1
-            pose[f"Leg{leg}"] = [(X, s * (22 * flip - 15 * settle * 0.3)), (Z, s * 10 * thrash)]
+            # the legs fold back along the flanks as it rolls over them
+            pose[f"Leg{leg}"] = [(X, s * (22 * flip - 15 * settle * 0.3)), (Z, s * (10 * thrash + 60 * math.sin(roll)))]
             pose[f"Shin{leg}"] = [(X, -s * 30 * flip)]
         return pose
     # Alert: rises on its forelegs, head up, jaw gaping in a trembling hiss, tail raised and lashing.
     up = curve(t, (0, 0), (5, 1), (16, 1), (20, 0))
     tremble = math.sin(2 * math.pi * t / 2) * up
     pose = {"Body": [(Y, -12 * up), ("loc", (0, 0, 0.03 * up))], "Head": [(Y, -14 * up)], "Jaw": [(Y, 34 * up + 3 * tremble)],
-            "Tail1": [(Y, 14 * up)], "Tail2": [(Y, 10 * up), (Z, 22 * wave(t / 20, 2) * up)], "Tail3": [(Z, 26 * wave(t / 20, 2, 0.15) * up)],
-            "LegFL": [(X, -10 * up)], "LegFR": [(X, 10 * up)]}
-    return pose
+            "Tail1": [(Y, 14 * up)], "Tail2": [(Y, 10 * up), (Z, 22 * wave(t / 20, 2) * up)], "Tail3": [(Z, 26 * wave(t / 20, 2, 0.15) * up)]}
+    return lurker_feet(pose)
 
 
 # ---------------------------------------------------------------- authored hit reactions (#945)
-
-# The boar's and bear's side view for their reactions: the Body bone's head (x, z), the hip height, the thigh and shin
-# lengths, how much bigger the animal is than the boar, and what a roll onto the right side brings nearest the ground (the
-# spine's height, the lower hooves' offset from it, the leg's reach, the flank's half width and half height), as their
-# deaths measure it.
-QUAD_REACTION = {
-    "boar": {"legs": BOAR_LEGS, "pivot": BOAR_PIVOT, "hip": BOAR_HIP, "bones": (BOAR_THIGH, BOAR_SHIN), "size": 1.0,
-             "spine": 0.55, "hoof": 0.12, "reach": 0.55, "flank": (0.21, 0.27)},
-    "bear": {"legs": BEAR_LEGS, "pivot": (-0.62, 0.85), "hip": 0.78, "bones": (0.36, 0.42), "size": 1.5,
-             "spine": 0.85, "hoof": 0.2, "reach": 0.82, "flank": (0.35, 0.38)},
-}
-
-
-def quad_reaction(animal, clip, u):
-    """The boar's and bear's flinches, stagger and knockback, the feet planted by the two-bone solve wherever they stand."""
-    q = QUAD_REACTION[animal]
-    c, m = reaction_time(animal, clip, u, unit=True), q["size"]
-    jaw = animal == "bear"
-    hips_of = lambda loc, pitch: body_hips(loc, pitch, q["pivot"], q["hip"], q["legs"])
-    legs_to = lambda pose, hips, pitch, feet: two_bone_legs(pose, hips, pitch, feet, *q["bones"])
-    if clip in ("hit_flinch_left", "hit_flinch_right"):
-        # Knocked sideways: the body is shoved off its feet toward the far side and rolls away from the blow, the head whips
-        # away and tosses, the foreleg on the struck side buckles and comes up, the tail clamps down.
-        s = flinch_side(clip)
-        jolt, whip = flinch_curves(c)
-        pose = {"Body": [("loc", (-0.04 * m * jolt, s * 0.11 * m * jolt, -0.025 * m * jolt)), (Z, s * 11 * jolt), (X, -s * 16 * jolt)],
-                "Head": [(Z, s * 34 * whip), (Y, -20 * whip), (X, -s * 14 * whip)], "Tail": [(Y, -45 * jolt), (X, -s * 35 * whip)]}
-        if jaw:
-            pose["Jaw"] = [(Y, 30 * max(0.0, whip))]
-        for leg, _, side in q["legs"]:
-            pose[f"Leg{leg}"] = [(X, s * 12 * jolt)]
-            if side == -s and leg[0] == "F":  # the struck side's foreleg
-                pose[f"Leg{leg}"].append((Y, -26 * max(0.0, jolt)))
-                pose[f"Shin{leg}"] = [(Y, 50 * max(0.0, jolt))]
-        return pose
-    if clip == "hit_stagger":
-        # A critical blow to the head: it rears off its forefeet and is driven back a step, slams down onto them, sways with
-        # its head shaking, and steps forward again to where it stood.
-        impact = curve(c, (0, 0), (2, 1), (6, 0.85), (12, 0.25), (17, 0))
-        rear = curve(c, (0, 0), (2, 1), (5, 0.75), (8, 0))
-        slam = curve(c, (7, 0), (8.5, 1), (12, 0))
-        sway = math.sin(2 * math.pi * (c - 3) / 8) * curve(c, (2, 0), (5, 1), (14, 0.5), (19, 0))
-        daze = math.sin(2 * math.pi * (c - 5) / 6) * curve(c, (5, 0), (8, 1), (15, 1), (20, 0))
-        back = m * curve(c, (0, 0), (3, -0.1), (12, -0.1), (18, 0))
-        loc = (back, m * (0.03 * rear - 0.035 * slam))
-        pitch = -14 * rear + 6 * slam
-        pose = {"Body": [("loc", (loc[0], m * 0.03 * sway, loc[1])), (Y, pitch), (X, -9 * sway)],
-                "Head": [(Y, -34 * impact + 12 * slam), (Z, 16 * daze), (X, 8 * daze)], "Tail": [(Y, -50 * impact)]}
-        if jaw:
-            pose["Jaw"] = [(Y, 30 * impact)]
-        hips = hips_of(loc, pitch)
-        feet = {}
-        for leg, x, _ in q["legs"]:
-            moves = {"FL": ((1, 7, -0.1, 0.16), (13, 17, 0, 0.05)), "FR": ((1.5, 7.5, -0.1, 0.14), (14, 18, 0, 0.05)),
-                     "HL": ((2, 6, -0.1, 0.06), (12, 16, 0, 0.05)), "HR": ((3, 7, -0.1, 0.05), (13.5, 17.5, 0, 0.05))}[leg]
-            at, lift = stepping(c, moves)
-            feet[leg] = (x + m * at, m * lift)
-        return legs_to(pose, hips, pitch, feet)
-    # Knockback: the blow lifts the forequarters and throws the beast onto its right side; it lands with a bounce, legs
-    # flung out and paddling, the head down; then it rolls back, forelegs first, scrambles up with the front rising first,
-    # and shakes itself off.
-    hit = curve(c, (0, 0), (2, 1), (5, 0))
-    down = curve(c, (2, 0), (7, 1), (14, 1), (21, 0))
-    land = curve(c, (7, 0), (8, 1), (11, 0))
-    push = curve(c, (13, 0), (16, 1), (19, 1), (22, 0))
-    paddle = curve(c, (8, 0), (10, 1), (13, 1), (15, 0))
-    gather = curve(c, (13, 0), (16, 1), (21, 0))
-    shake = math.sin(2 * math.pi * (c - 21) / 3) * curve(c, (21, 0), (22, 1), (26, 1), (29, 0))
-    roll = math.radians(84 * down)
-    fx, fz = q["flank"]
-    lowest = min(q["spine"] - q["hoof"] * math.sin(roll) - q["reach"] * math.cos(roll), q["spine"] - math.hypot(fx * math.sin(roll), fz * math.cos(roll)))
-    pitch = -12 * hit - 10 * push
-    pose = {"Body": [("loc", (-0.08 * m * hit * (1 - down), m * 0.02 * shake, -lowest + m * (0.07 * hit - 0.02 * land))), (Y, pitch),
-                     (X, 84 * down + 6 * land + 5 * shake)],
-            "Head": [(Y, curve(c, (0, 0), (2, -38), (6, -10), (9, 18), (13, 12), (17, -22), (21, -8), (24, 0))), (Z, 22 * shake)],
-            "Tail": [(Y, -45 * hit + 30 * down), (X, 25 * shake)]}
-    if jaw:
-        pose["Jaw"] = [(Y, curve(c, (0, 0), (2, 30), (6, 10), (9, 24), (14, 8), (17, 20), (22, 0)))]
-    for i, (leg, _, _) in enumerate(q["legs"]):
-        fore = leg[0] == "F"
-        kick = 20 * math.sin(2 * math.pi * (c / 4 + i * 0.25)) * paddle
-        pose[f"Leg{leg}"] = [(Y, (-30 if fore else 25) * down + kick + (-14 * push if fore else 0) + 10 * gather)]
-        pose[f"Shin{leg}"] = [(Y, (20 if fore else -15) * down + 45 * gather + 0.6 * abs(kick))]
-    return pose
-
 
 def spider_reaction(clip, u):
     """The spider's flinches and stagger with its feet planted by the solve; its knockback flips it over with its legs flailing."""
@@ -1552,10 +1227,8 @@ def lurker_reaction(clip, u):
                 "Head": [(Z, s * 40 * whip), (Y, -18 * whip)], "Jaw": [(Y, 40 * max(0.0, whip))]}
         for i, bone in enumerate(("Tail1", "Tail2", "Tail3")):
             pose[bone] = [(Z, s * (18 + 8 * i) * curve(c, (0, 0), (2 + i, 1), (5 + i, 0.3), (10 + i * 0.5, -0.15), (14, 0)))]
-        for leg in ("FL", "FR", "HL", "HR"):
-            side = 1 if leg[1] == "L" else -1
-            pose[f"Leg{leg}"] = [(X, side * 24 * max(0.0, jolt) if side == -s else -side * 8 * jolt)]
-        return pose
+        struck, lift = "L" if s < 0 else "R", max(0.0, jolt)
+        return lurker_feet(pose, {leg: (0, s * 0.07 * lift, (0.07 if leg[0] == "F" else 0.05) * lift) for leg in LURKER_REST if leg[1] == struck})
     if clip == "hit_stagger":
         # Reared up off its forelegs with the jaw gaping, thrown back, it slaps down, thrashes its head as if dazed and the
         # tail lashes, then settles flat.
@@ -1567,11 +1240,13 @@ def lurker_reaction(clip, u):
                          (Z, 8 * lash)],
                 "Head": [(Y, -26 * impact + 8 * slam), (Z, 22 * daze)], "Jaw": [(Y, 44 * impact + 10 * max(0.0, daze))],
                 "Tail1": [(Y, 18 * impact), (Z, -14 * lash)], "Tail2": [(Z, -22 * lash)], "Tail3": [(Z, -30 * lash)]}
-        for leg in ("FL", "FR"):
-            side = 1 if leg[1] == "L" else -1
-            pose[f"Leg{leg}"] = [(X, side * 30 * impact), (Y, -20 * impact)]
-            pose[f"Shin{leg}"] = [(X, side * 20 * impact)]
-        return pose
+        # The forefeet are thrown up and slap down a step back; the hind feet shuffle back under it; all step forward again.
+        feet = {}
+        for leg, moves in (("FL", ((0, 7, -0.09, 0.17), (13, 16.5, 0, 0.03))), ("FR", ((0, 7.5, -0.09, 0.15), (14.5, 18, 0, 0.03))),
+                           ("HL", ((1.5, 5, -0.09, 0.03), (12, 15, 0, 0.03))), ("HR", ((3, 6.5, -0.09, 0.03), (13.5, 17, 0, 0.03)))):
+            at, lift = stepping(c, moves)
+            feet[leg] = (at, 0, lift)
+        return lurker_feet(pose, feet)
     # Knockback: flipped belly-up, it thrashes on its back, jaw gaping and tail lashing, rolls back over with a twist and
     # shakes itself off.
     hit = curve(c, (0, 0), (2, 1), (5, 0))
@@ -1579,7 +1254,7 @@ def lurker_reaction(clip, u):
     thrash = math.sin(2 * math.pi * c / 4) * curve(c, (6, 0), (8, 1), (14, 1), (17, 0))
     shake = math.sin(2 * math.pi * (c - 21) / 3) * curve(c, (21, 0), (22, 1), (26, 1), (29, 0))
     roll = math.radians(172 * flip)
-    pose = {"Body": [("loc", (-0.06 * hit, 0, 0.26 * math.sin(roll) - 0.095 * flip + 0.05 * hit)), (Y, -16 * hit), (Z, 14 * thrash + 10 * shake),
+    pose = {"Body": [("loc", (-0.06 * hit, 0, 0.12 * math.sin(roll) - 0.095 * flip + 0.05 * hit)), (Y, -16 * hit), (Z, 14 * thrash + 10 * shake),
                      (X, -172 * flip)],
             "Head": [(Y, -20 * hit - 10 * flip), (Z, -18 * thrash - 16 * shake)], "Jaw": [(Y, curve(c, (0, 0), (2, 40), (6, 20), (9, 36), (15, 30), (19, 0)))]}
     for i, bone in enumerate(("Tail1", "Tail2", "Tail3"), 1):
@@ -1587,7 +1262,7 @@ def lurker_reaction(clip, u):
     for leg in ("FL", "FR", "HL", "HR"):
         side = 1 if leg[1] == "L" else -1
         kick = math.sin(2 * math.pi * (c / 3 + (0.5 if leg in ("FR", "HL") else 0)))
-        pose[f"Leg{leg}"] = [(X, side * (24 * flip + 20 * kick * thrash)), (Z, side * 12 * thrash)]
+        pose[f"Leg{leg}"] = [(X, side * (24 * flip + 20 * kick * thrash)), (Z, side * (12 * thrash + 60 * math.sin(roll)))]
         pose[f"Shin{leg}"] = [(X, -side * 30 * flip)]
     return pose
 
@@ -2361,7 +2036,7 @@ def ram_pose(clip, u):
 # ---------------------------------------------------------------- badger, river crayfish and bog toad (#783)
 
 # A territorial European badger: low and broad, a grizzled grey coat over black legs and belly, and a white head with a
-# black stripe from each ear over the eye to the nose. Its legs are placed by the boar's two-bone solve to their feet.
+# black stripe from each ear over the eye to the nose. Its legs are placed by a two-bone solve to their feet.
 BADGER_PALETTE = {"fur": (0.34, 0.32, 0.3), "dark": (0.05, 0.045, 0.04), "white": (0.84, 0.82, 0.77), "nose": (0.04, 0.035, 0.035),
                   "claw": (0.7, 0.64, 0.53), "mouth": (0.45, 0.15, 0.14)}
 BADGER_LEGS = (("FL", 0.16, 1), ("FR", 0.16, -1), ("HL", -0.2, 1), ("HR", -0.2, -1))
@@ -2539,8 +2214,6 @@ def badger_clip(clip, u):
 # A giant river crayfish: a broad, dull olive-brown carapace, a five-part segmented tail ending in the fan, long whip
 # antennae, two differentiated claws (the right a heavy crusher, the left a slimmer cutter) whose outer finger opens, and
 # four pairs of walking legs placed each frame by the spider's two-bone solve, so planted feet stay planted.
-CRAYFISH_PALETTE = {"shell": (0.3, 0.25, 0.17), "dark": (0.12, 0.1, 0.075), "claw": (0.4, 0.22, 0.13), "tip": (0.72, 0.58, 0.4),
-                    "belly": (0.58, 0.48, 0.34), "eye": (0.03, 0.03, 0.03)}
 # Per walking-leg pair, front to back: degrees from forward, attachment x, horizontal reach to the foot, knee height.
 CRAYFISH_LEGS = ((60, 0.1, 0.19, 0.16), (80, 0.05, 0.2, 0.17), (100, 0.0, 0.19, 0.17), (120, -0.05, 0.17, 0.15))
 CRAYFISH_PIVOT = Vector((-0.1, 0, 0.15))  # the Body bone's head
@@ -2582,53 +2255,8 @@ def build_crayfish(collection):
                   (f"Finger{side}", (fingers, s * (CRAYFISH_HAND_Y + 0.6 * palm[1]), 0.15), (tip, s * (CRAYFISH_HAND_Y + 0.01), 0.15), f"Hand{side}")]
     for leg, (_, attach, knee, foot) in CRAYFISH_REST.items():
         bones += [(f"Leg{leg}", tuple(attach), tuple(knee), "Body"), (f"Shin{leg}", tuple(knee), tuple(foot), f"Leg{leg}")]
-    r = Rig("Crayfish", CRAYFISH_PALETTE, bones)
-    r.ellipsoid("Body", "shell", (0.06, 0, 0.16), (0.17, 0.105, 0.085), segments=12, rings=7)  # carapace
-    r.ellipsoid("Body", "shell", (0.19, 0, 0.165), (0.075, 0.07, 0.06), segments=10, rings=6)
-    r.ellipsoid("Body", "dark", (0.1, 0, 0.2), (0.014, 0.1, 0.065), segments=10, rings=4)  # the cervical groove
-    r.ellipsoid("Body", "dark", (0.03, 0, 0.243), (0.13, 0.012, 0.008), segments=6, rings=3)  # the median ridge
-    r.tube("Body", "shell", (0.24, 0, 0.19), (0.32, 0, 0.18), 0.026, 0.004, 6)  # rostrum
-    r.ellipsoid("Body", "belly", (0.05, 0, 0.1), (0.15, 0.085, 0.04), segments=8, rings=4)
-    for x in (0.215, 0.235):
-        r.ellipsoid("Body", "dark", (x, 0, 0.11), (0.02, 0.04, 0.025), segments=6, rings=3)  # mouthparts
-    for s in (1, -1):
-        r.tube("Body", "dark", (0.22, s * 0.04, 0.2), (0.255, s * 0.062, 0.215), 0.011, 0.009, 5)  # eye stalk
-        r.ellipsoid("Body", "eye", (0.26, s * 0.066, 0.218), (0.017, 0.016, 0.016), segments=6, rings=3)
-        r.tube("Body", "claw", (0.24, s * 0.02, 0.18), (0.33, s * 0.05, 0.2), 0.006, 0.003, 4)  # antennule
-        for k, x in enumerate((0.12, 0.0, -0.06)):
-            r.ellipsoid("Body", "shell", (x, s * 0.09, 0.115 + 0.01 * k), (0.06, 0.03, 0.04), rotation=(s * 0.4, 0, 0), segments=6, rings=3)  # gill flanks
-    for bone, centre, radii in (("Tail1", (-0.175, 0, 0.148), (0.065, 0.095, 0.066)), ("Tail2", (-0.28, 0, 0.13), (0.06, 0.085, 0.058)),
-                                ("Tail3", (-0.375, 0, 0.11), (0.055, 0.07, 0.05))):
-        r.ellipsoid(bone, "shell", centre, radii, segments=10, rings=5)
-        r.ellipsoid(bone, "dark", (centre[0] - radii[0] * 0.8, 0, centre[2]), (0.012, radii[1] * 0.97, radii[2] * 0.97), segments=10, rings=4)  # joint
-        for s in (1, -1):
-            r.ellipsoid(bone, "shell", (centre[0], s * radii[1] * 0.8, centre[2] - radii[2] * 0.55), (radii[0] * 0.8, 0.03, 0.03), rotation=(s * 0.5, 0, 0),
-                        segments=6, rings=3)  # the side plate
-    r.ellipsoid("Fan", "shell", (-0.47, 0, 0.088), (0.065, 0.038, 0.012), segments=8, rings=3)  # telson
-    for s in (1, -1):
-        r.ellipsoid("Fan", "shell", (-0.465, s * 0.05, 0.09), (0.06, 0.028, 0.01), rotation=(0, 0, s * 0.45), segments=8, rings=3)
-        r.ellipsoid("Fan", "dark", (-0.51, s * 0.07, 0.09), (0.022, 0.02, 0.008), rotation=(0, 0, s * 0.45), segments=6, rings=3)
-    for side, (s, size) in CRAYFISH_CLAWS.items():
-        palm, fingers, tip = crayfish_hand(size)
-        y = CRAYFISH_HAND_Y
-        r.tube(f"Antenna{side}", "claw", (0.22, s * 0.035, 0.19), (0.4, s * 0.12, 0.23), 0.01, 0.006, 5)
-        r.tube(f"Antenna{side}", "claw", (0.4, s * 0.12, 0.23), (0.62, s * 0.2, 0.2), 0.006, 0.002, 4)
-        r.tube(f"Arm{side}", "claw", (0.17, s * 0.07, 0.13), (0.31, s * y, 0.15), 0.026 * size, 0.032 * size, 6)
-        r.ellipsoid(f"Arm{side}", "claw", (0.31, s * y, 0.15), (0.04 * size, 0.034 * size, 0.03 * size), segments=7, rings=4)  # carpus
-        centre = 0.31 + 0.95 * palm[0]
-        r.ellipsoid(f"Hand{side}", "claw", (centre, s * y, 0.15), palm, segments=10, rings=5)  # palm
-        for dx, dy in ((-0.3, 0.45), (0.1, 0.35), (-0.15, -0.45), (0.3, -0.3)):
-            r.ellipsoid(f"Hand{side}", "dark", (centre + dx * palm[0], s * (y + dy * palm[1]), 0.15 + 0.85 * palm[2]), (0.012, 0.01, 0.008), segments=5, rings=3)  # tubercles
-        inner, outer = s * (y - 0.4 * palm[1]), s * (y + 0.6 * palm[1])
-        r.tube(f"Hand{side}", "claw", (fingers, inner, 0.15), (tip - 0.03, s * (y - 0.002), 0.15), 0.5 * palm[1], 0.008, 6)  # fixed finger
-        r.tube(f"Hand{side}", "tip", (tip - 0.03, s * (y - 0.002), 0.15), (tip, s * (y + 0.004), 0.15), 0.008, 0.003, 5)
-        r.tube(f"Finger{side}", "claw", (fingers, outer, 0.15), (tip - 0.03, s * (y + 0.014), 0.15), 0.42 * palm[1], 0.007, 6)  # the dactyl
-        r.tube(f"Finger{side}", "tip", (tip - 0.03, s * (y + 0.014), 0.15), (tip, s * (y + 0.008), 0.15), 0.007, 0.003, 5)
-    for leg, (_, attach, knee, foot) in CRAYFISH_REST.items():
-        r.tube(f"Leg{leg}", "claw", tuple(attach), tuple(knee), 0.016, 0.013, 5)
-        r.ellipsoid(f"Shin{leg}", "claw", tuple(knee), (0.016, 0.016, 0.016), segments=5, rings=3)
-        r.tube(f"Shin{leg}", "claw", tuple(knee), tuple(foot), 0.013, 0.004, 5)
-    return r.finish(collection)
+    hands = {side: (s, size, Vector((0.31, s * CRAYFISH_HAND_Y, 0.15)), *crayfish_hand(size)) for side, (s, size) in CRAYFISH_CLAWS.items()}
+    return sculpted("Crayfish", bones, collection, "river-crayfish", CRAYFISH_REST, hands)
 
 
 def crayfish_feet(pose, feet):
@@ -2646,13 +2274,12 @@ def crayfish_claws(left, right):
     return pose
 
 
-def crayfish_gait(u, stride, lift, out, cycles=1):
+def crayfish_gait(u, stride, lift, out):
     """Alternating legs, each foot swung forward and out to the side as it lifts."""
     feet = {}
     for leg, (d, *_rest) in CRAYFISH_REST.items():
-        theta = 2 * math.pi * (cycles * u + (0.0 if (leg[0] == "L") == (int(leg[1]) % 2 == 1) else 0.5))
-        up = max(0.0, math.sin(theta))
-        feet[leg] = (-stride * math.cos(theta) + out * up * d.x, out * up * d.y, lift * up)
+        x, z = even_step(u + (0.5 if (leg[0] == "L") == (int(leg[1]) % 2 == 1) else 0.0), stride, lift)
+        feet[leg] = (x + out * z / lift * d.x, out * z / lift * d.y, z)
     return feet
 
 
@@ -2671,10 +2298,10 @@ def crayfish_pose(clip, u):
                 **(crayfish_claws((18, -12, 25, 2), (16, -12, 25, 2)) if run else crayfish_claws((12, 2, 8, 6), (10, 2, 10, 4)))}
         return crayfish_feet(pose, crayfish_gait(u, 0.07 if run else 0.045, 0.06 if run else 0.045, 0.03))
     if clip == "Eat":
-        # Picks at the riverbed, each claw in turn tearing a morsel and lifting it in to the mouthparts.
+        # Picks at the riverbed, each claw in turn tearing a morsel and folding it in under the rostrum to the mouthparts.
         pick_l, pick_r = max(0.0, wave(u, 2)) ** 1.5, max(0.0, wave(u, 2, 0.5)) ** 1.5
         pose = {"Body": [(Y, 4), ("loc", (0, 0, -0.01))], "AntennaL": [(Z, 10 * wave(u, 1))], "AntennaR": [(Z, -10 * wave(u, 1, 0.3))],
-                **crayfish_claws((-4 + 24 * pick_l, -18 * pick_l, 10 + 50 * pick_l, 14 * (1 - pick_l)), (-4 + 22 * pick_r, -16 * pick_r, 10 + 45 * pick_r, 10 * (1 - pick_r)))}
+                **crayfish_claws((-4 - pick_l, -14 * pick_l, 10 + 50 * pick_l, 14 * (1 - pick_l)), (-4 - pick_r, -10 * pick_r, 10 + 45 * pick_r, 10 * (1 - pick_r)))}
         return crayfish_feet(pose, {})
     if clip == "Alert":
         # The warning: both claws lift high and wide with the fingers gaping, the body rears up on its legs, the tail
@@ -2734,10 +2361,11 @@ def crayfish_pose(clip, u):
     flip = curve(t, (8, 0), (20, 1))
     settle = curve(t, (20, 0), (23, 1), (26, 0))
     roll = math.radians(180 * flip)
-    pose = {"Body": [("loc", (0, 0, 0.37 * math.sin(roll) - 0.04 * flip + 0.012 * settle)), (Y, 6 * flail), (X, 180 * flip)],
-            "Tail1": [(Y, -12 * curl)], "Tail2": [(Y, -16 * curl)], "Tail3": [(Y, -14 * curl)], "Fan": [(Y, -10 * curl)],
+    splay = curl * (1 - 1.3 * math.sin(roll))  # the claws stay in while it rolls over them
+    pose = {"Body": [("loc", (0, 0, 0.14 * math.sin(roll) - 0.04 * flip + 0.012 * settle)), (Y, 6 * flail), (X, 180 * flip)],
+            "Tail1": [(Y, 6 * curl)], "Tail2": [(Y, 4 * curl)], "Tail3": [(Y, -4 * curl)], "Fan": [(Y, -12 * curl)],
             "AntennaL": [(Z, 20 * curl), (Y, 10 * flail)], "AntennaR": [(Z, -20 * curl), (Y, -10 * flail)],
-            **crayfish_claws((20 * flail + 10 * (1 - flip), 30 * curl + 10 * flail, -20 * curl, 30 * curl), (-20 * flail + 10 * (1 - flip), 34 * curl - 10 * flail, -20 * curl, 34 * curl))}
+            **crayfish_claws((20 * flail + 10 * (1 - flip), 30 * splay + 10 * flail, -20 * splay, 30 * curl), (-20 * flail + 10 * (1 - flip), 34 * splay - 10 * flail, -20 * splay, 34 * curl))}
     for leg, (d, *_rest) in CRAYFISH_REST.items():
         lift = d.cross(Vector((0, 0, 1))).to_tuple()  # positive about this axis raises the leg
         pose[f"Leg{leg}"] = [(lift, 15 * abs(flail) + 20 * curl - 30 * flip)]
@@ -3374,10 +3002,8 @@ def bird_pose(animal, clip, u):
 
 CLIP_FRAMES = {
     "rabbit": {"Idle": 72, "Walk": 14, "Eat": 48},
-    "boar": {"Idle": 96, "Walk": 28, "Eat": 72, "Run": 16, "Attack_A": 20, "Attack_B": 24, "Hit": 8, "Death": 32, "Alert": 20, **reaction_frames("boar")},
     "crow": {"Idle": 72, "Walk": 16, "Eat": 48, "Fly": 16}, "songbird": {"Idle": 48, "Walk": 10, "Eat": 32, "Fly": 8},
     "duck": {"Idle": 72, "Walk": 18, "Eat": 56, "Fly": 10}, "heron": {"Idle": 96, "Walk": 36, "Eat": 64, "Fly": 28},
-    "bear": {"Idle": 96, "Walk": 32, "Eat": 72, "Run": 18, "Attack_A": 22, "Attack_B": 34, "Hit": 8, "Death": 36, "Alert": 24, **reaction_frames("bear")},
     "spider": {"Idle": 48, "Walk": 12, "Eat": 48, "Run": 10, "Attack_A": 18, "Attack_B": 24, "Hit": 8, "Death": 28, "Alert": 20, **reaction_frames("spider")},
     "marsh-lurker": {"Idle": 72, "Walk": 24, "Eat": 48, "Run": 14, "Attack_A": 18, "Attack_B": 26, "Hit": 8, "Death": 30, "Alert": 20, **reaction_frames("marsh-lurker")},
     "lynx": {"Idle": 96, "Walk": 24, "Run": 10, "Crouch_Stalk_Loop": 36, "Pounce_Windup": 12, "Pounce_Lunge": 12, "Pounce_Recover": 20,
@@ -3392,27 +3018,60 @@ CLIP_FRAMES = {
 }
 
 
-def build_authored(animal, collection):
+# Clips in which a sculpted beast leaves its feet, and the frames (from, fully, until, over) it lies on the ground (#968):
+# its body is lifted out of the ground wherever it would sink in and let down onto it while it lies there.
+FALLS = {
+    "spider": {"Death": (12, 20, 28, 28), "hit_knockback": (6, 10, 14, 17)},
+    "marsh-lurker": {"Death": (12, 20, 30, 30), "hit_knockback": (6, 9, 14, 17)},
+    "river-crayfish": {"Death": (12, 20, 30, 30)},
+}
+
+
+def lowest_point(mesh):
+    """The height of ``mesh``'s lowest posed vertex over its rig's origin."""
+    bpy.context.view_layer.update()
+    evaluated = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    data = evaluated.to_mesh()
+    lowest = min(v.co.z for v in data.vertices)
+    evaluated.to_mesh_clear()
+    return lowest
+
+
+def fall_height(lowest, fall, t):
+    """How far to raise a body ``lowest`` metres over the ground so that it clears it, or lies on it where ``fall`` says it
+    is down."""
+    start, down, until, end = fall
+    lying = curve(t, (start, 0), (down, 1)) if until == end else curve(t, (start, 0), (down, 1), (until, 1), (end, 0))
+    return max(0.0, -lowest) + lying * min(0.0, -lowest)
+
+
+def build_authored(animal, collection, source_path=None):
     if animal in BIRDS:
         armature, mesh = build_bird(animal, collection)
         pose_of = lambda clip, u: bird_pose(animal, clip, u)
     else:
-        armature, mesh = {"rabbit": build_rabbit, "boar": build_boar, "bear": build_bear, "spider": build_spider, "marsh-lurker": build_lurker,
+        armature, mesh = {"rabbit": build_rabbit, "spider": build_spider, "marsh-lurker": build_lurker,
                           "lynx": build_lynx, "marsh-adder": build_adder, "highland-ram": build_ram, "badger": build_badger,
-                          "river-crayfish": build_crayfish, "bog-toad": build_toad, "cave-bat": build_bat}[animal](collection)
-        pose_of = {"rabbit": rabbit_pose, "boar": boar_pose, "bear": bear_pose, "spider": spider_pose, "marsh-lurker": lurker_pose,
+                          "river-crayfish": build_crayfish, "bog-toad": build_toad, "cave-bat": build_bat}[animal](collection, *([source_path] if animal in SOURCED else []))
+        pose_of = {"rabbit": rabbit_pose, "spider": spider_pose, "marsh-lurker": lurker_pose,
                    "lynx": lynx_pose, "marsh-adder": adder_pose, "highland-ram": ram_pose, "badger": badger_pose,
                    "river-crayfish": crayfish_pose, "bog-toad": toad_pose, "cave-bat": bat_pose}[animal]
     actions = {}
     for clip, count in CLIP_FRAMES[animal].items():
         action = bpy.data.actions.new(clip)
         slot_for(armature, action)
-        # The lynx, adder, crayfish and toad key every frame: their planted feet and path-following body are solved per frame;
-        # the bat its fast wingbeats.
-        every = count <= 16 or clip in ONE_SHOT or animal in ("lynx", "marsh-adder", "river-crayfish", "bog-toad", "cave-bat")
+        # The lynx, adder, toad and sculpted beasts key every frame: their planted feet and path-following body are solved per
+        # frame; the bat its fast wingbeats.
+        every = count <= 16 or clip in ONE_SHOT or animal in ("lynx", "marsh-adder", "bog-toad", "cave-bat", *SCULPTED)
+        fall = FALLS.get(animal, {}).get(clip)
         for frame in range(0, count + 1, 1 if every else 2):
             pose = pose_of(clip, frame / count)
             key_pose(armature, frame, pose)
+            if animal in FALLS and clip == "Idle" and frame == 0:
+                ground = lowest_point(mesh)  # where ``prepare`` puts the ground: under the first idle frame
+            if fall:
+                pose["Body"].append(("loc", (0, 0, fall_height(lowest_point(mesh) - ground, fall, frame))))
+                key_pose(armature, frame, pose)
             # The toad's throat pouch swells by scale (#783); key_pose skips the "Scale" entry, which names no bone.
             for bone, size in pose.get("Scale", {}).items():
                 armature.pose.bones[bone].scale = (size,) * 3
@@ -3430,9 +3089,9 @@ def build_authored(animal, collection):
 # Material -> (detail, metres per texture repeat, roughness); detail None keeps a plain colour. Every animal lists every
 # material and every material ships nonmetallic: the Quaternius GLBs author metallic 0.4 and roughness 0.415, which a PBR
 # renderer draws as dull metal. Each detailed material multiplies its colour by a small tileable greyscale detail texture
-# (glTF baseColorTexture times baseColorFactor), so coats read as hair or wool, the lurker as warty hide, the spider as
-# bristled chitin, the adder as scales and the birds as feathers at the game camera rather than smooth plastic or metal.
-# The textures are shared by kind, so the bundle carries each once.
+# (glTF baseColorTexture times baseColorFactor), so coats read as hair or wool, the toad as warty hide, the adder as
+# scales and the birds as feathers at the game camera rather than smooth plastic or metal. The BAKED animals (#968) are not
+# here: they carry their own atlas. The textures are shared by kind, so the bundle carries each once.
 EYE = (None, 0, 0.3)
 COAT = lambda tile=0.3, roughness=0.9: ("hair", tile, roughness)
 FEATHERS = lambda palette, animal: {f"{animal.capitalize()}-{key}": (("feather", 0.05 if animal == "songbird" else 0.1, 0.9) if key not in ("beak", "leg", "eye")
@@ -3440,31 +3099,19 @@ FEATHERS = lambda palette, animal: {f"{animal.capitalize()}-{key}": (("feather",
                                     for key in palette}
 ORGANIC = {
     "stag": {"Material.002": COAT(), "Material.003": COAT(), "Material.010": COAT(), "Material.001": ("antler", 0.2, 0.7), "Material.011": EYE},
-    "doe": {"Main": COAT(), "Main_Light": COAT(), "Main_Dark": COAT(), "Hooves": (None, 0, 0.7), "Eye_Lighter": EYE, "Eye_Black": EYE, "Eye_White": EYE},
     "fox": {"Main": COAT(0.16), "Main_Light": COAT(0.16), "Grey": COAT(0.16), "Black": COAT(0.16), "Eyes": EYE},
     "wolf": {"Main": COAT(0.22), "Main_Light": COAT(0.22), "Eyes_Black": EYE, "Nose": (None, 0, 0.5)},
     "rat": {"Grey": COAT(0.1), "Pink": ("skin", 0.06, 0.7)},
     "rabbit": {"Rabbit-fur": COAT(0.1), "Rabbit-pale": COAT(0.1), "Rabbit-pink": ("skin", 0.06, 0.7), "Rabbit-dark": EYE},
-    "boar": {"Boar-coat": COAT(0.2, 0.95), "Boar-dark": COAT(0.2, 0.95), "Boar-snout": ("skin", 0.12, 0.7), "Boar-tusk": ("horn", 0.06, 0.55),
-             "Boar-eye": EYE},
-    "bear": {"Bear-fur": COAT(0.3, 0.95), "Bear-dark": COAT(0.3, 0.95), "Bear-muzzle": COAT(0.16), "Bear-nose": (None, 0, 0.45),
-             "Bear-claw": ("horn", 0.05, 0.55), "Bear-mouth": ("skin", 0.1, 0.6), "Bear-eye": EYE},
-    "spider": {"Spider-body": ("chitin", 0.16, 0.6), "Spider-dark": ("chitin", 0.16, 0.6), "Spider-band": ("chitin", 0.16, 0.6),
-               "Spider-mark": ("chitin", 0.16, 0.6), "Spider-eye": (None, 0, 0.2), "Spider-fang": ("horn", 0.04, 0.45)},
-    "marsh-lurker": {"MarshLurker-back": ("hide", 0.14, 0.6), "MarshLurker-dark": ("hide", 0.14, 0.6), "MarshLurker-belly": ("skin", 0.1, 0.55),
-                     "MarshLurker-eye": (None, 0, 0.25), "MarshLurker-pupil": EYE, "MarshLurker-mouth": ("skin", 0.06, 0.5),
-                     "MarshLurker-tooth": (None, 0, 0.5)},
     "lynx": {"Lynx-coat": COAT(0.16), "Lynx-pale": COAT(0.16), "Lynx-spot": COAT(0.16), "Lynx-dark": COAT(0.16), "Lynx-eye": EYE,
              "Lynx-mouth": ("skin", 0.06, 0.6), "Lynx-tooth": (None, 0, 0.5)},
     "marsh-adder": {"Adder-scale": ("scales", 0.08, 0.6), "Adder-zig": ("scales", 0.08, 0.6), "Adder-belly": ("scales", 0.08, 0.55),
                     "Adder-eye": (None, 0, 0.25), "Adder-mouth": ("skin", 0.04, 0.5), "Adder-tongue": (None, 0, 0.5), "Adder-fang": (None, 0, 0.45)},
     "highland-ram": {"Ram-wool": ("wool", 0.24, 0.95), "Ram-fringe": ("wool", 0.2, 0.95), "Ram-face": ("hair", 0.16, 0.8),
                      "Ram-muzzle": ("hair", 0.16, 0.8), "Ram-horn": ("horn", 0.08, 0.6), "Ram-hoof": (None, 0, 0.8), "Ram-eye": (None, 0, 0.8)},
-    # #783: a coarse grizzled coat, a dull stone-like crayfish shell and the toad's wet-matte warty hide.
+    # #783: a coarse grizzled coat and the toad's wet-matte warty hide.
     "badger": {"Badger-fur": COAT(0.14, 0.92), "Badger-dark": COAT(0.14, 0.92), "Badger-white": COAT(0.1, 0.85), "Badger-nose": (None, 0, 0.45),
                "Badger-claw": ("horn", 0.04, 0.55), "Badger-mouth": ("skin", 0.06, 0.6)},
-    "river-crayfish": {"Crayfish-shell": ("chitin", 0.14, 0.8), "Crayfish-dark": ("chitin", 0.14, 0.8), "Crayfish-claw": ("chitin", 0.1, 0.75),
-                       "Crayfish-tip": ("horn", 0.05, 0.7), "Crayfish-belly": ("chitin", 0.12, 0.75), "Crayfish-eye": EYE},
     "bog-toad": {"Toad-skin": ("hide", 0.1, 0.6), "Toad-dark": ("hide", 0.1, 0.6), "Toad-belly": ("skin", 0.08, 0.55), "Toad-throat": ("skin", 0.06, 0.5),
                  "Toad-eye": (None, 0, 0.25), "Toad-pupil": EYE, "Toad-mouth": ("skin", 0.05, 0.5)},
     # #784: a soft, dense coat and dull leather wings and ears, finely wrinkled and veined.
@@ -3526,16 +3173,11 @@ def detail_texel(kind, x, y):
         rim = smoothstep(0.7, 0.95, cy + 1.2 * cx * cx)
         b = (0.98 - 0.3 * rim + 0.1 * (tile_noise(x, y, 48, 6, 14) - 0.5)) * (0.9 + 0.16 * tile_noise(x, y, 4, 4, 15))
         return b, b * 0.98, b * 0.95
-    if kind == "hide":  # the lurker's warty amphibian hide: raised pale-topped warts with dark rims over large mottling
+    if kind == "hide":  # the toad's warty amphibian hide: raised pale-topped warts with dark rims over large mottling
         w = 0.65 * tile_noise(x, y, 14, 14, 16) + 0.35 * tile_noise(x, y, 28, 28, 17)
         wart, rim = smoothstep(0.58, 0.7, w), smoothstep(0.5, 0.58, w) - smoothstep(0.58, 0.66, w)
         b = (0.92 + 0.22 * wart - 0.22 * rim) * (0.78 + 0.34 * tile_noise(x, y, 3, 3, 18))
         return b * (1.0 - 0.04 * wart), b, b * (0.92 + 0.06 * wart)
-    if kind == "chitin":  # the spider's segmented plates with dark seams across v, a dull sheen mottle and fine bristles
-        seam = smoothstep(0.82, 0.97, 0.5 + 0.5 * math.cos(2 * math.pi * (6 * y + 0.25 * tile_noise(x, y, 3, 6, 19))))
-        bristle = 0.5 * tile_noise(x, y, 64, 8, 20) + 0.5 * tile_noise(x, y, 128, 16, 21)
-        b = (0.95 - 0.45 * seam + 0.42 * (bristle - 0.5)) * (0.86 + 0.26 * tile_noise(x, y, 4, 4, 22))
-        return b, b * 0.97, b * 0.92
     if kind == "membrane":  # the bat's wing leather: fine elastin wrinkles across x, a faint network of veins and a soft mottle
         wrinkle = 0.5 + 0.5 * math.cos(2 * math.pi * (12 * x + 0.8 * tile_noise(x, y, 3, 6, 24)))
         vein = 1 - smoothstep(0.0, 0.04, abs(tile_noise(x, y, 5, 5, 25) - 0.5))
@@ -3569,6 +3211,13 @@ def detail_image(name, kind):
     return image
 
 
+def shipped_metre(animal, meshes):
+    """Metres per world unit once ``meshes`` ship at the animal's height."""
+    zs = [(obj.matrix_world @ v.co).z for obj in meshes for v in obj.data.vertices]
+    height = ANIMALS[animal]["height"]
+    return height / (max(zs) - min(zs)) if height else 1.0
+
+
 def organic_surface(animal, meshes):
     """UV-map ``meshes`` (box-projected at the shipped size; the ram's horns along their curl), give every material its
     ``ORGANIC`` roughness, metallic 0 and detail texture, and smooth the authored animals' rigid parts."""
@@ -3576,9 +3225,7 @@ def organic_surface(animal, meshes):
     missing = sorted({s.material.name for obj in meshes for s in obj.material_slots if s.material} - set(spec))
     if missing:
         raise ValueError(f"{animal}: ORGANIC lists no surface for {missing}")
-    zs = [(obj.matrix_world @ v.co).z for obj in meshes for v in obj.data.vertices]
-    height = ANIMALS[animal]["height"]
-    metre = height / (max(zs) - min(zs)) if height else 1.0  # metres per world unit once shipped
+    metre = shipped_metre(animal, meshes)
     for obj in meshes:
         mesh = obj.data
         if ANIMALS[animal]["format"] == "authored" and animal != "highland-ram":
@@ -3652,11 +3299,13 @@ def prepare(animal, source_path):
     spec = ANIMALS[animal]
     collection = bpy.context.scene.collection
     if spec["format"] == "authored":
-        armature, meshes, actions = build_authored(animal, collection)
+        armature, meshes, actions = build_authored(animal, collection, source_path)
     else:
         armature, meshes, actions = load_source(animal, source_path)
     if animal in ORGANIC:
         organic_surface(animal, meshes)
+    if animal == "doe" and paint_doe:
+        paint_doe(*meshes, shipped_metre(animal, meshes))
     for name, action in actions.items():
         action.name = name
         action.use_fake_user = True
@@ -3722,6 +3371,8 @@ def generate(output_path, arguments, inputs):
     validate(arguments, inputs)
     use_farm(inputs.load_source("farm"))
     animal = arguments["animal"]
+    if "sculpts" in inputs:
+        use_sculpts(inputs.load_source("sculpts"), inputs.load_source("monsters"), inputs.load_source("bake"))
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for action in list(bpy.data.actions):

@@ -4,6 +4,8 @@
 // at runtime and fills in everything asset-specific.
 // Contract: docs/animation-viewer.md.
 
+import { pageHeadTags } from "./pages-head.js";
+
 export const ANIMATION_VIEWER_PRESETS = ["Front", "Side", "Back", "Gameplay"] as const;
 
 export function renderAnimationViewerHtml(): string {
@@ -17,6 +19,7 @@ export function renderAnimationViewerHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Animation viewer · asset-tooling</title>
   <meta name="description" content="Inspect a pinned rigged catalog source and its animation clips.">
+  ${pageHeadTags({ title: "Animation viewer · asset-tooling", description: "Inspect a pinned rigged catalog source and its animation clips.", path: "viewer/" })}
   <style>
     :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -35,7 +38,7 @@ export function renderAnimationViewerHtml(): string {
     .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
     @media (min-width: 900px) { .workspace { grid-template-columns: minmax(0, 1fr) 340px; } }
     .stage { min-width: 0; }
-    canvas { display: block; width: 100%; height: clamp(280px, calc(100vh - 230px), 760px); border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas); border-radius: 14px; background: color-mix(in srgb, CanvasText 6%, Canvas); touch-action: none; cursor: grab; }
+    canvas { display: block; width: 100%; height: clamp(280px, calc(100vh - 230px), 760px); border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas); border-radius: 14px; background: color-mix(in srgb, CanvasText 6%, Canvas); touch-action: pan-y; cursor: grab; }
     canvas:active { cursor: grabbing; }
     @media (max-width: 899px) { canvas { height: auto; aspect-ratio: 4 / 3; } }
     .hint { margin: 8px 0 0; font-size: .85rem; color: color-mix(in srgb, CanvasText 62%, Canvas); }
@@ -79,7 +82,7 @@ export function renderAnimationViewerHtml(): string {
   <div class="workspace" id="workspace" hidden>
     <div class="stage">
       <canvas id="viewer-canvas" tabindex="0" role="img" aria-label="Animated 3D view of the original source. Drag or use the arrow keys to orbit; use the wheel or + and - to zoom."></canvas>
-      <p class="hint">Drag to orbit, wheel to zoom. With the view focused: arrow keys orbit, + and - zoom.</p>
+      <p class="hint">Drag to orbit, wheel to zoom. On a touch screen, swipe sideways to turn. With the view focused: arrow keys orbit, + and - zoom.</p>
     </div>
     <section class="panel" aria-label="Animation controls">
       <div class="field">
@@ -137,6 +140,7 @@ export function renderRangerComparisonHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ranger comparison · asset-tooling</title>
   <meta name="description" content="The original Ranger source, the clip library's source motion, the processed body in the Ranger's garments and the primitive-built archer, side by side.">
+  ${pageHeadTags({ title: "Ranger comparison · asset-tooling", description: "The original Ranger source, the clip library's source motion, the processed body in the Ranger's garments and the primitive-built archer, side by side.", path: "compare/ranger/" })}
   <style>
     :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -151,12 +155,11 @@ export function renderRangerComparisonHtml(): string {
     .failure p { margin: 4px 0 0; overflow-wrap: anywhere; }
     .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
     @media (min-width: 1100px) { .workspace { grid-template-columns: minmax(0, 1fr) 300px; } }
-    .views { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
-    @media (min-width: 600px) { .views { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
     @media (min-width: 1500px) { .views { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     @media (min-width: 600px) { .views.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     figure { margin: 0; min-width: 0; }
-    canvas { display: block; width: 100%; aspect-ratio: 3 / 4; border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas); border-radius: 12px; background: color-mix(in srgb, CanvasText 6%, Canvas); touch-action: none; cursor: grab; }
+    canvas { display: block; width: 100%; aspect-ratio: 3 / 4; border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas); border-radius: 12px; background: color-mix(in srgb, CanvasText 6%, Canvas); touch-action: pan-y; cursor: grab; }
     figcaption { display: grid; gap: 2px; margin-top: 6px; font-size: .82rem; overflow-wrap: anywhere; }
     figcaption span { color: color-mix(in srgb, CanvasText 62%, Canvas); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .76rem; }
     .panel { display: grid; gap: 14px; min-width: 0; }
@@ -178,12 +181,14 @@ export function renderRangerComparisonHtml(): string {
     fieldset.compose > label.check { margin-top: 2px; }
     .compose-error { margin: 0; padding: 8px 10px; border-radius: 10px; font-size: .88rem; border: 1px solid color-mix(in srgb, #d22 55%, Canvas); background: color-mix(in srgb, #d22 9%, Canvas); overflow-wrap: anywhere; }
     [hidden] { display: none !important; }
-    @media (max-width: 480px) { main { padding-inline: 16px; } }
+    .hint { margin: 0; font-size: .88rem; color: color-mix(in srgb, CanvasText 68%, Canvas); }
+    .back { display: inline-block; padding: 8px 0; }
+    @media (max-width: 480px) { main { padding: 12px 16px 48px; } .views { gap: 8px; } figcaption span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } }
   </style>
 </head>
 <body>
 <main>
-  <a href="../../">← Back to gallery</a>
+  <a class="back" href="../../">← Back to gallery</a>
   <header>
     <p class="eyebrow">Source-versus-processed comparison</p>
     <h1>Ranger: source, motion, dressed body and primitive archer</h1>
@@ -211,6 +216,7 @@ ${panels}
       <div class="field" role="group" aria-labelledby="camera-label">
         <span class="group-label" id="camera-label">Camera (all views)</span>
         <div class="presets">${presets}</div>
+        <p class="hint">Drag a view to turn all of them, wheel to zoom. On a touch screen, swipe sideways to turn. With a view focused: arrow keys turn, + and - zoom.</p>
       </div>
       <fieldset class="field compose" id="compose" disabled>
         <legend class="group-label">Processed character</legend>

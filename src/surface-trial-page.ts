@@ -5,6 +5,7 @@
 import path from "node:path";
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { readAssetBundleTar } from "./asset-bundle-pack.js";
+import { pageHeadTags } from "./pages-head.js";
 
 export const SURFACE_TRIAL_RESULTS = "review/limestone-rocks/surface-trial";
 
@@ -57,6 +58,7 @@ export function renderSurfaceTrialHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Limestone surface trial · asset-tooling</title>
   <meta name="description" content="Baked atlas versus shared materials and masks on the limestone rocks: looks, texture memory, draw calls and frame time.">
+  ${pageHeadTags({ title: "Limestone surface trial · asset-tooling", description: "Baked atlas versus shared materials and masks on the limestone rocks: looks, texture memory, draw calls and frame time.", path: "compare/limestone-surface/" })}
   <style>
     :root { color-scheme: dark; --bench: #1f211c; --panel: #2a2c25; --line: #43463b; --ink: #ece7d8; --muted: #aaa892; --accent: #d9a441; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -67,7 +69,7 @@ export function renderSurfaceTrialHtml(): string {
     #stage { position: relative; min-height: 0; }
     canvas { display: block; width: 100%; height: 100%; }
     #status { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); pointer-events: none; }
-    #gallery { position: absolute; inset: 0; overflow-y: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; align-content: start; }
+    #gallery { position: absolute; inset: 0; overflow-y: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; align-content: start; }
     #gallery figure { margin: 0; }
     #gallery img { width: 100%; display: block; border: 1px solid var(--line); }
     #gallery figcaption { font-size: .85rem; color: var(--muted); padding: 4px 0; }
@@ -85,6 +87,8 @@ export function renderSurfaceTrialHtml(): string {
     th, td { text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); }
     th:first-child, td:first-child { text-align: left; }
     th { color: var(--muted); font-weight: normal; }
+    .back { display: inline-block; margin-bottom: 6px; padding: 8px 0; }
+    @media (pointer: coarse) { button, select, input:not([type="checkbox"]) { min-height: 40px; } }
     @media (max-width: 860px) { body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 50vh minmax(0, 1fr); } aside { border-left: 0; border-top: 1px solid var(--line); } }
   </style>
 </head>
@@ -96,8 +100,9 @@ export function renderSurfaceTrialHtml(): string {
   </main>
   <aside>
     <header>
+      <a class="back" href="../../">← Back to gallery</a>
       <h1>Limestone surface trial</h1>
-      <p class="note">The same rocks two ways: <b>baked</b>, today's kit with one atlas, and <b>layered</b>, the same meshes with per-vertex masks over a shared library of tileable limestone, moss and soil, at three weathering levels. The layered blend is a reference shader for this review, not the game's. <a href="../../">Back to the catalog</a></p>
+      <p class="note">The same rocks two ways: <b>baked</b>, today's kit with one atlas, and <b>layered</b>, the same meshes with per-vertex masks over a shared library of tileable limestone, moss and soil, at three weathering levels. The layered blend is a reference shader for this review, not the game's.</p>
     </header>
     <section id="live" hidden>
       <h2>Surface</h2>

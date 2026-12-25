@@ -3,8 +3,11 @@
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-wildlife.ts --out <directory>
 // Each animal is one external.blender.script@1 run of adapters/blender/wildlife.py, with the farm-animals recipe
 // (adapters/blender/farm_animals.py) as its declared Python input `farm`: the stag, doe, fox, wolf and rat over their hash-pinned
-// CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the rabbit, boar, four birds, bear, spider, marsh lurker, lynx, adder,
-// highland ram, badger, river crayfish, bog toad and cave bat authored by the recipe itself. Each GLB is checked through scene.import.gltf@2 and exported as a gltf-resources-v1
+// CC0 Quaternius catalog payloads (imported offline from hydrated LFS storage), the rabbit, four birds, marsh lurker, lynx, adder,
+// highland ram, badger, river crayfish, bog toad and cave bat authored by the recipe itself, and the spider adapted from its CC0 Quaternius mesh. The
+// spider, marsh lurker, crayfish and doe (#968) also take wildlife_sculpts.py, monsters.py and skinned_bake.py. The boar and the bear (#961) are
+// runs of wildlife_beasts.py on the shared quadruped.py instead. Those six bake their surface into one atlas and ship KTX2 textures
+// and a level-of-detail chain (scripts/creature-lods.ts). Each GLB is checked through scene.import.gltf@2 and exported as a gltf-resources-v1
 // bundle packed to <directory>/greyhaven.wildlife.tar, next to the measured greyhaven-wildlife-descriptor-v1,
 // lineage.json and export.ref.json.
 import path from "node:path";
@@ -19,9 +22,12 @@ import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { executeGltfProductionImportOperation } from "../src/gltf-production-operations.js";
-import { generateAsset } from "../src/index.js";
+import { blenderScriptSpec, runBlenderRecipe } from "../src/blender-recipe-run.js";
+import { ktx2Assets } from "../src/kit-bundle.js";
+import { documentTriangles, KIT_LOD_POLICY } from "../src/kit-lod-policy.js";
 import { parseAssetSpec } from "../src/schema.js";
 import type { AssetOperationResult, AssetRef } from "../src/operations.js";
+import { CREATURE_LOD_VARIANTS, creatureLods, type CreaturePose } from "./creature-lods.js";
 
 type Json = Record<string, any>;
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -62,7 +68,7 @@ export const WILD_ANIMALS = [
   { animal: "wolf", sourceId: "quaternius.ultimate-animated-animals-wolf-glb", member: "Wolf.glb", bird: false, hostile: true, ...UAA, sourceClips: WOLF_CLIPS },
   { animal: "rat", sourceId: "quaternius.easy-enemy-rat-glb", member: "Rat.glb", bird: false, hostile: true, pack: "Quaternius Easy Enemy", file: "source.glb", sourceClips: RAT_CLIPS },
   { animal: "bear", sourceId: null, member: null, bird: false, hostile: true, ...AUTHORED },
-  { animal: "spider", sourceId: null, member: null, bird: false, hostile: true, ...AUTHORED },
+  { animal: "spider", sourceId: "quaternius.easy-enemy-spider-glb", member: "Spider.glb", bird: false, hostile: true, pack: "Quaternius Easy Enemy", file: "source.glb", sourceClips: null },
   { animal: "marsh-lurker", sourceId: null, member: null, bird: false, hostile: true, ...AUTHORED },
   { animal: "lynx", sourceId: null, member: null, bird: false, hostile: true, ...AUTHORED },
   { animal: "marsh-adder", sourceId: null, member: null, bird: false, hostile: true, ...AUTHORED },
@@ -83,6 +89,23 @@ export const COMBAT_CLIPS = ["Run", "Attack_A", "Attack_B", "Hit", "Death", "Ale
 export const REACTION_CLIPS = ["hit_flinch_left", "hit_flinch_right", "hit_stagger", "hit_knockback"] as const;
 /** The beasts mmorpg fights (#889) carry the reactions. */
 export const REACTING: readonly string[] = ["wolf", "rat", "boar", "bear", "spider", "marsh-lurker"];
+/** The beasts wildlife_beasts.py builds on the shared quadruped (#961, #1324), each with the clip poses its levels are weighed
+ * in: one baked material, KTX2 textures and a level-of-detail chain (scripts/creature-lods.ts). */
+export const BEASTS: Partial<Record<string, readonly CreaturePose[]>> = {
+  boar: [{ clip: "Walk", at: 0.3 }, { clip: "Run", at: 0.1667 }, { clip: "Attack_B", at: 0.625 }, { clip: "Death", at: "end" }],
+  bear: [{ clip: "Walk", at: 0.3 }, { clip: "Run", at: 0.1667 }, { clip: "Attack_B", at: 0.625 }, { clip: "Death", at: "end" }],
+};
+/** The animals wildlife_sculpts.py models or paints with the monsters recipe's tools (#968), leveled in the same way. */
+export const BAKED: Partial<Record<string, readonly CreaturePose[]>> = {
+  spider: [{ clip: "Walk", at: 0.125 }, { clip: "Attack_A", at: 0.25 }, { clip: "hit_knockback", at: 0.4 }, { clip: "Death", at: "end" }],
+  "marsh-lurker": [{ clip: "Walk", at: 0.25 }, { clip: "Attack_A", at: 0.25 }, { clip: "Attack_B", at: 0.5833 }, { clip: "Death", at: "end" }],
+  "river-crayfish": [{ clip: "Walk", at: 0.25 }, { clip: "Alert", at: 0.4 }, { clip: "Attack_A", at: 0.75 }, { clip: "Death", at: "end" }],
+  doe: [{ clip: "Walk", at: 0.3 }, { clip: "Walk", at: 0.8 }, { clip: "Eat", at: 2 }],
+};
+/** Every animal with one baked material and a level-of-detail chain, by either recipe. */
+export const LEVELED = { ...BEASTS, ...BAKED };
+/** The kit standard's map size for the beasts' size class (docs/kit-standard.md#creatures-and-characters) and the bake's samples per texel. */
+const BEAST_TEXTURES = { textureSize: 512, bakeSamples: 8 } as const;
 export const ONE_SHOT_CLIPS = [
   "Attack_A", "Attack_B", "Hit", "Death", "Alert", "Pounce_Windup", "Pounce_Lunge", "Pounce_Recover", "Strike", "Strike_Recover",
   "Launch", "Land", "Dive_Windup", "Dive_Contact", "Dive_Recover", ...REACTION_CLIPS,
@@ -112,15 +135,33 @@ function single(result: AssetOperationResult): AssetRef {
   return output;
 }
 
-export function createWildAnimalAssetSpec({ animal, file, sourceSha256, scriptSha256, farmSha256, blenderVersion }:
-  { animal: WildAnimal; file: string | null; sourceSha256: string | null; scriptSha256: string; farmSha256: string; blenderVersion: string }) {
+export function createWildAnimalAssetSpec({ animal, file, sourceSha256, scriptSha256, farmSha256, baking, blenderVersion }: {
+  animal: WildAnimal; file: string | null; sourceSha256: string | null; scriptSha256: string; farmSha256: string;
+  /** The hashes of the BAKED animals' extra recipes. The doe also runs without them, in her source's flat colours (scripts/build-wildlife-coat.ts). */
+  baking?: Record<"sculpts" | "monsters" | "bake", string>;
+  blenderVersion: string;
+}) {
+  const baked = baking && animal in BAKED;
   return parseAssetSpec({
     schemaVersion: 1, assetId: wildKey(animal), generator: { id: "external.blender.script", version: "1" }, randomness: { mode: "none" },
     inputs: {
       script: { path: "wildlife.py", sha256: scriptSha256 }, farm: { path: "farm_animals.py", sha256: farmSha256 },
+      ...(baked ? { sculpts: { path: "wildlife_sculpts.py", sha256: baking.sculpts }, monsters: { path: "monsters.py", sha256: baking.monsters }, bake: { path: "skinned_bake.py", sha256: baking.bake } } : {}),
       ...(file && sourceSha256 ? { source: { path: file, sha256: sourceSha256 } } : {}),
     }, models: {},
-    parameters: { blenderVersion, arguments: { schemaVersion: 1, animal } }, output: { path: `${animal}.glb` }, reproducibility: { expected: "exact" },
+    // Cycles resolves a few rays that graze an edge differently between runs, so a baked texel may come out one level apart
+    // (docs/greyhaven-monsters.md#build); everything else rebuilds byte for byte.
+    parameters: { blenderVersion, arguments: { schemaVersion: 1, animal } }, output: { path: `${animal}.glb` }, reproducibility: { expected: baked ? "approximate" : "exact" },
+  });
+}
+
+/** The spec of a beast on the shared quadruped: its recipe with the rig and the shared bake as declared Python inputs. */
+export function createBeastAssetSpec({ animal, scriptSha256, rigSha256, bakeSha256, blenderVersion }:
+  { animal: WildAnimal; scriptSha256: string; rigSha256: string; bakeSha256: string; blenderVersion: string }) {
+  return blenderScriptSpec({
+    assetId: wildKey(animal), blenderVersion, arguments: { schemaVersion: 1, animal, ...BEAST_TEXTURES }, output: `${animal}.glb`,
+    inputs: { script: { path: "wildlife_beasts.py", sha256: scriptSha256 }, rig: { path: "quadruped.py", sha256: rigSha256 }, bake: { path: "skinned_bake.py", sha256: bakeSha256 } },
+    reproducibility: "approximate", // a few baked texels may differ by some levels between runs (skinned_bake.py)
   });
 }
 
@@ -132,32 +173,47 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
   const catalog = createAssetCatalog({ providers: providers.providers, sources: sources.sources });
   const recipe = await readBlenderRecipeSource("wildlife.py");
   const farm = await readBlenderRecipeSource("farm_animals.py");
+  const [beasts, rig, bake, sculpts, monsters] = await Promise.all(["wildlife_beasts.py", "quadruped.py", "skinned_bake.py", "wildlife_sculpts.py", "monsters.py"].map((file) => readBlenderRecipeSource(file)));
+  const baking = { sculpts: sculpts!.sha256, monsters: monsters!.sha256, bake: bake!.sha256 };
   const io = new NodeIO();
   const built = [];
   for (const entry of WILD_ANIMALS) {
-    log(`generate ${wildKey(entry.animal)} (external.blender.script@1 wildlife recipe${entry.sourceId ? ` over ${entry.sourceId}` : ", authored"})`);
+    const beast = entry.animal in BEASTS;
+    log(`generate ${wildKey(entry.animal)} (external.blender.script@1 ${beast ? "wildlife_beasts" : "wildlife"} recipe${entry.sourceId ? ` over ${entry.sourceId}` : ", authored"})`);
     const workspace = path.join(root, "animals", entry.animal);
-    await mkdir(workspace, { recursive: true });
-    await writeFile(path.join(workspace, "wildlife.py"), recipe.bytes);
-    await writeFile(path.join(workspace, "farm_animals.py"), farm.bytes);
-    let source: AssetRef | null = null;
-    if (entry.sourceId) {
-      source = (await importAssetCatalogStorageSource({ catalog, storage, sourceId: entry.sourceId, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef;
-      await writeFile(path.join(workspace, entry.file!), await resolveAssetObject(root, source));
+    const source = entry.sourceId ? (await importAssetCatalogStorageSource({ catalog, storage, sourceId: entry.sourceId, storageRoot: ROOT, objectStoreRoot: root })).asset as AssetRef : null;
+    const { glb, observations } = await runBlenderRecipe(root, beast ? {
+      workspace, files: { "wildlife_beasts.py": beasts!.bytes, "quadruped.py": rig!.bytes, "skinned_bake.py": bake!.bytes },
+      spec: createBeastAssetSpec({ animal: entry.animal, scriptSha256: beasts!.sha256, rigSha256: rig!.sha256, bakeSha256: bake!.sha256, blenderVersion: beasts!.blenderVersion }),
+    } : {
+      workspace, files: {
+        "wildlife.py": recipe.bytes, "farm_animals.py": farm.bytes, ...(source ? { [entry.file!]: await resolveAssetObject(root, source) } : {}),
+        ...(entry.animal in BAKED ? { "wildlife_sculpts.py": sculpts!.bytes, "monsters.py": monsters!.bytes, "skinned_bake.py": bake!.bytes } : {}),
+      },
+      spec: createWildAnimalAssetSpec({ animal: entry.animal, file: entry.file, sourceSha256: source?.sha256 ?? null, scriptSha256: recipe.sha256, farmSha256: farm.sha256, baking, blenderVersion: recipe.blenderVersion }),
+    });
+    const poses = LEVELED[entry.animal];
+    const importGlb = async (stored: AssetRef) => single(await executeGltfProductionImportOperation(root, { inputs: { source: stored }, parameters: { policy: POLICY } }));
+    const imported = await importGlb(glb);
+    if (poses) {
+      log(`levels of detail for ${wildKey(entry.animal)}`);
+      const lods = await creatureLods(root, imported, { key: wildKey(entry.animal), poses, joints: observations.joints, workspace: path.join(root, "silhouettes", entry.animal), importGlb });
+      built.push({ entry, source, glb, observations, document: lods.document, lods, variants: await ktx2Assets(root, WILD_RELEASE, lods.assets) });
+    } else {
+      const document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, imported)));
+      built.push({ entry, source, glb, observations, document, lods: null, variants: [imported] });
     }
-    const specPath = path.join(workspace, "asset.json");
-    const spec = createWildAnimalAssetSpec({ animal: entry.animal, file: entry.file, sourceSha256: source?.sha256 ?? null, scriptSha256: recipe.sha256, farmSha256: farm.sha256, blenderVersion: recipe.blenderVersion });
-    await writeFile(specPath, `${canonicalJson(spec)}\n`);
-    const generated = await generateAsset(specPath);
-    const observations = (generated.receipt.observations as Json).script as Json;
-    const glb = (await storeAssetObject(root, { bytes: await readFile(path.join(workspace, `${entry.animal}.glb`)), kind: "mesh", mediaType: "model/gltf-binary" })).asset;
-    const imported = single(await executeGltfProductionImportOperation(root, { inputs: { source: glb }, parameters: { policy: POLICY } }));
-    const document = await io.readBinary(new Uint8Array(await resolveAssetObject(root, imported)));
-    built.push({ entry, source, glb, imported, document, observations });
   }
 
   log("measure the wildlife descriptor");
   const recipeRef = { script: "adapters/blender/wildlife.py", sha256: recipe.sha256, farm: { script: "adapters/blender/farm_animals.py", sha256: farm.sha256 } };
+  const bakeRef = { script: "adapters/blender/skinned_bake.py", sha256: bake!.sha256 };
+  const beastRef = { script: "adapters/blender/wildlife_beasts.py", sha256: beasts!.sha256, rig: { script: "adapters/blender/quadruped.py", sha256: rig!.sha256 }, bake: bakeRef };
+  const bakedRef = {
+    ...recipeRef, sculpts: { script: "adapters/blender/wildlife_sculpts.py", sha256: sculpts!.sha256 },
+    monsters: { script: "adapters/blender/monsters.py", sha256: monsters!.sha256 }, bake: bakeRef,
+  };
+  const recipeOf = (animal: WildAnimal) => animal in BEASTS ? beastRef : animal in BAKED ? bakedRef : recipeRef;
   const descriptor = {
     schema: WILD_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", facing: "+Z", handedness: "right", origin: "footprint-ground-center",
     placement: "Cosmetic wildlife and the hostile creatures' presentation. The consumer owns world placement, wandering, flight paths, fleeing, collision, combat and gameplay; none is implied here.",
@@ -167,11 +223,12 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
       reactions: { clips: [...REACTION_CLIPS], animals: [...REACTING], ends: "Idle", rootMotion: "in-place" },
       oneShot: [...ONE_SHOT_CLIPS], rootMotion: "in-place; travelSpeed (m/s) or rootTravel says how far the consumer moves the root", loop: "every clip but the oneShot ones",
     },
-    assets: built.map(({ entry, source, observations, document }) => ({
+    lodPolicy: KIT_LOD_POLICY,
+    assets: built.map(({ entry, source, observations, document, lods }) => ({
       key: wildKey(entry.animal), variant: "default", animal: entry.animal, bird: entry.bird, hostile: entry.hostile, combat: fights(entry),
       idleBounds: observations.idleBounds,
       size: Object.fromEntries((["width", "height", "depth"] as const).map((name, axis) => [name, +(observations.idleBounds.max[axis] - observations.idleBounds.min[axis]).toFixed(5)])),
-      triangles: document.getRoot().listMeshes().reduce((sum, mesh) => sum + mesh.listPrimitives().reduce((n, p) => n + (p.getIndices()?.getCount() ?? 0) / 3, 0), 0),
+      triangles: documentTriangles(document),
       joints: observations.joints,
       clips: Object.fromEntries(document.getRoot().listAnimations().map((a) => [a.getName(), {
         seconds: +Math.max(...a.listSamplers().map((s) => s.getInput()!.getMax([])[0]!)).toFixed(5),
@@ -192,9 +249,14 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
         center: (observations.idleBounds.min as number[]).map((low, axis) => +((low + observations.idleBounds.max[axis]) / 2).toFixed(5)),
         size: (observations.idleBounds.min as number[]).map((low, axis) => +(observations.idleBounds.max[axis] - low).toFixed(5)),
       },
+      // The LEVELED animals (#961, #968) follow the kit LOD policy (#960): lod1-lod3 keep LOD0's vertices, skin and clips.
+      ...(lods ? {
+        lods: lods.variants.slice(1).map(({ variant, triangles, errorM }) => ({ variant, triangles, errorM: +(errorM ?? 0).toFixed(5) })),
+        lodChain: lods.chain,
+      } : {}),
       provenance: source
-        ? { pack: entry.pack, member: entry.member, catalogSource: entry.sourceId, license: "CC0-1.0", source, recipe: recipeRef }
-        : { authored: "original scripted model, rig and clips", license: "original", recipe: recipeRef },
+        ? { pack: entry.pack, member: entry.member, catalogSource: entry.sourceId, license: "CC0-1.0", source, recipe: recipeOf(entry.animal) }
+        : { authored: "original scripted model, rig and clips", license: "original", recipe: recipeOf(entry.animal) },
     })),
   };
   const descriptorBytes = Buffer.from(`${canonicalJson(descriptor)}\n`);
@@ -206,9 +268,11 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
   const exported = await exportAssetBundle(root, bundleDir, {
     parameters: {
       profile: GLTF_RESOURCES_BUNDLE_PROFILE,
-      assets: built.map(({ entry }, index) => ({ key: wildKey(entry.animal), variant: "default", ...(index === 0 ? { attachments: [{ name: WILD_DESCRIPTOR_ATTACHMENT }] } : {}) })),
+      assets: built.flatMap(({ entry, variants }, index) => variants.map((_, v) => ({
+        key: wildKey(entry.animal), variant: CREATURE_LOD_VARIANTS[v]!, ...(index === 0 && v === 0 ? { attachments: [{ name: WILD_DESCRIPTOR_ATTACHMENT }] } : {}),
+      }))),
     },
-    inputs: { assets: built.map(({ imported }) => imported), attachments: [attachment] },
+    inputs: { assets: built.flatMap(({ variants }) => variants), attachments: [attachment] },
   });
   const tar = path.join(root, WILD_TAR_NAME);
   const pack = Bun.spawnSync(["bun", path.join(ROOT, "scripts/pack-asset-bundle.ts"), bundleDir, tar], { stdout: "pipe", stderr: "pipe" });
@@ -219,8 +283,8 @@ export async function buildGreyhavenWildlife({ outDir, log = () => {} }: { outDi
   await writeFile(path.join(root, ASSET_BUNDLE_REF_FILE), ref.bytes);
   const lineage = {
     release: WILD_RELEASE, recipe: { ...recipeRef, blenderVersion: recipe.blenderVersion },
-    animals: Object.fromEntries(built.map(({ entry, source, glb, imported, observations }) => [entry.animal, {
-      key: wildKey(entry.animal), catalogSource: entry.sourceId, license: source ? "CC0-1.0" : "original", source, generated: glb, imported, observations,
+    animals: Object.fromEntries(built.map(({ entry, source, glb, variants, observations }) => [entry.animal, {
+      key: wildKey(entry.animal), catalogSource: entry.sourceId, license: source ? "CC0-1.0" : "original", source, generated: glb, imported: variants[0], observations,
     }])),
   };
   await writeFile(path.join(root, "lineage.json"), `${JSON.stringify(lineage, null, 2)}\n`);

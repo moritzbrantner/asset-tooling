@@ -27,7 +27,7 @@ Never use paid sources or generators, or raw Mixamo (Decisions 6.1.4 and 6.1.7).
 | --- | --- | --- |
 | Modular buildings and hard surfaces | [`sandstone.py`](../adapters/blender/sandstone.py), `scripts/build-sandstone-kit.ts` | Hand-editable `.blend` geometry in `assets/authored/`, procedural atlas (Decision 3.1.3) |
 | Natural rock | [`rock_scan.py`](../adapters/blender/rock_scan.py) and the rock kits ([rock scans](rock-scans.md), #1139) | CC0 photogrammetry scans, single or scattered, fitted to the piece's bounds and baked onto a decimated game mesh, then packed into an atlas |
-| Sculpted natural objects | [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), [`nature_rock.py`](../adapters/blender/nature_rock.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas: for a shape no scan has. These are the high-to-low templates; their bakes are still tangent space until #1029's slice 3 |
+| Sculpted natural objects | The Geometry Nodes [rock steps](geometry-nodes.md#bedded-rock) ([`src/rock-steps.ts`](../src/rock-steps.ts)), or a graph saved in Studio ([limestone](limestone-rocks.md#edit)), [`cliff_outcrop.py`](../adapters/blender/cliff_outcrop.py), and the outcrop steps in `scripts/build-crag-kit.ts` | Dense sculpt baked onto a decimated game mesh, then packed into an atlas: for a shape no scan has. These are the high-to-low templates; their bakes are still tangent space until #1029's slice 3 |
 | Trees and foliage | [`mtree_tree.py`](../adapters/blender/mtree_tree.py) ([MTree](mtree.md), the golden standard since #1138), `conifer_crown.py`, `nature_lod.py` | MTree grows the trunk and branches as one UV-mapped mesh and scatters the leaf cards; the kits shade, cull and level the crown |
 | Creatures that keep a CC0 mesh | [`wildlife_coat.py`](../adapters/blender/wildlife_coat.py) ([the rule](#creatures-and-characters)) | The source's own triangles, rig and clips under a painted, baked coat |
 | Small scripted props | `settlement_props.py` | Blender recipe using the `Builder` from `outpost.py` |
@@ -112,12 +112,16 @@ The numbers are for animals seen from 12 m and come from [the research on #1324]
 
 Shell fur, whole-body cards, strands, tiling detail normals and sheen add nothing at one pixel per centimetre.
 
-**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Two recipes use it:
+**Use the module.** [`adapters/blender/skinned_bake.py`](../adapters/blender/skinned_bake.py) holds the paint, the unwrap, the bake and the weight limit. A recipe declares it as its Python input `bake` and calls `inputs.load_source("bake")`; its header lists the steps. Four recipes use it:
 
 - [`monsters.py`](../adapters/blender/monsters.py) bakes sculpts of its own. Its game meshes are decimated sculpts from before this rule, so take the bake from it and not the mesh.
 - [`wildlife_coat.py`](../adapters/blender/wildlife_coat.py) keeps a CC0 animal's mesh, rig and clips and gives it a painted coat. It is the pattern for an animal whose mesh is already good. Add an animal to its `COATS`.
+- [`wildlife_beasts.py`](../adapters/blender/wildlife_beasts.py) builds a boar and a bear from nothing on the shared quadruped, their halves sharing the atlas. It is the pattern for a new four-legged animal.
+- [`wildlife_sculpts.py`](../adapters/blender/wildlife_sculpts.py) fits a mesh of rings along the bones to a sculpt or a CC0 model (`Skin`, `fitted`) and bakes that source onto it. It is the pattern for a body the quadruped does not fit, such as a salamander or a spider.
 
-**Review** with [`scripts/review-creature.py`](../scripts/review-creature.py), one row per GLB (before and after): the game camera's own pixels, zoomed in, zoomed in without the normal map, and the wireframe. A review script of a kit's own calls `wireframe_tile` from [`scripts/review_wireframe.py`](../scripts/review_wireframe.py) for that last tile.
+**Use the shared quadruped.** [`adapters/blender/quadruped.py`](../adapters/blender/quadruped.py), declared as the input `rig`, holds rules 1 and 2 for four legs: the 26-joint skeleton, the constraint layer, the bake to clips with its foot-slide, joint-jump and ground checks, and the mesh builder. A new animal gives it joint positions, body sections and a coat; [how the boar and bear do it](greyhaven-wildlife.md#bear-and-boar-on-the-shared-quadruped-961).
+
+**Review** with [`scripts/review-creature.py`](../scripts/review-creature.py), one row per GLB (before and after): the game camera's own pixels, zoomed in, zoomed in without the normal map, and the wireframe. A review script of a kit's own calls `wireframe_tile` from [`scripts/review_wireframe.py`](../scripts/review_wireframe.py) for that last tile. `--strips 10` shows every clip as a strip.
 
 **Who draws it today** (read from their code on 2026-12-23):
 

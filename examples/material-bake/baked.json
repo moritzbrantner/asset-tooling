@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "group": "Bake Maps",
+  "values": { "Texture Size": 1024, "Samples": 4 },
+  "geometry": {
+    "Detailed": { "glb": "out/dressed/mesh.glb", "sidecar": "out/dressed/mesh.geometry.json" },
+    "Mesh": { "glb": "out/reduced/mesh.glb", "sidecar": "out/reduced/mesh.geometry.json" }
+  }
+}

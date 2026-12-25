@@ -5,11 +5,11 @@
 // outputs and the port-typing rule. The Blender runs are test/blender/recipes/geometry-nodes.test.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing } from "@gltf-transform/extensions";
 import {
-  checkGeometryInputKind, checkGeometryOutputKind, GEOMETRY_KINDS, geometryInputContent, geometryKindAccepts, geometryNodeDigests,
+  checkGeometryInputKind, checkGeometryMaterials, checkGeometryOutputKind, GEOMETRY_KINDS, geometryInputContent, geometryKindAccepts, geometryMaterials, geometryNodeDigests,
   geometryNodeFamilies, geometryNodesCacheKey, geometryNodesIdentity, geometryNodesSources, normalizeGeometryNodeValues, parseGeometryNodesRequest, parseGeometrySidecar, serializeGeometrySidecar,
   type GeometryKind, type GeometryNodeGroup, type GeometryNodeSocket, type GeometryNodesIdentity, type GeometrySidecar,
 } from "../src/geometry-nodes.ts";
@@ -116,12 +116,12 @@ test("values are checked against the group's interface, with every default fille
 
 test("a group with an unsupported socket is rejected with a diagnostic naming the socket, never run without it", () => {
   const request = parseGeometryNodesRequest({ schemaVersion: 1, group: "Paint" });
-  // What the runner lists for a group with a material input: unsupported, with its diagnostic.
+  // What the runner lists for a group with an object input: unsupported, with its diagnostic.
   const listed: GeometryNodeGroup = {
-    name: "Paint", description: "", supported: false, diagnostics: ["Paint: input socket 'Finish' has unsupported type MATERIAL"],
-    inputs: [socket("Mesh", "GEOMETRY"), socket("Finish", "MATERIAL", { supported: false })], outputs: [socket("Mesh", "GEOMETRY")], ...member,
+    name: "Paint", description: "", supported: false, diagnostics: ["Paint: input socket 'Target' has unsupported type OBJECT"],
+    inputs: [socket("Mesh", "GEOMETRY"), socket("Target", "OBJECT", { supported: false })], outputs: [socket("Mesh", "GEOMETRY")], ...member,
   };
-  assert.throws(() => normalizeGeometryNodeValues(listed, request), /the group 'Paint' cannot run: Paint: input socket 'Finish' has unsupported type MATERIAL/);
+  assert.throws(() => normalizeGeometryNodeValues(listed, request), /the group 'Paint' cannot run: Paint: input socket 'Target' has unsupported type OBJECT/);
   // A building block (asset-tooling#1122) is listed unsupported with its reason and never runs as a step.
   const block: GeometryNodeGroup = {
     name: "Seeded Value", description: "", supported: false, diagnostics: ["Seeded Value: a building block used inside other groups; it does not run as a step"],
@@ -130,7 +130,7 @@ test("a group with an unsupported socket is rejected with a diagnostic naming th
   assert.throws(() => normalizeGeometryNodeValues(block, { schemaVersion: 1, group: "Seeded Value" }), /cannot run: Seeded Value: a building block/);
   // Even a listing that claims support is checked socket by socket, so an unsupported socket is never dropped.
   for (const [inputs, outputs, name, type] of [
-    [[socket("Mesh", "GEOMETRY"), socket("Finish", "MATERIAL")], [socket("Mesh", "GEOMETRY")], "Finish", "MATERIAL"],
+    [[socket("Mesh", "GEOMETRY"), socket("Target", "OBJECT")], [socket("Mesh", "GEOMETRY")], "Target", "OBJECT"],
     [[socket("Mesh", "GEOMETRY"), socket("Turn", "ROTATION")], [socket("Mesh", "GEOMETRY")], "Turn", "ROTATION"],
     [[socket("Mesh", "GEOMETRY")], [socket("Mesh", "GEOMETRY"), socket("Area", "FLOAT", { supported: false })], "Area", "FLOAT"],
   ] as const) {
@@ -178,11 +178,11 @@ function sidecarWith(parts: { points?: number; curves?: number }): GeometrySidec
 }
 
 test("an input's content is read from its GLB (instances realized) and its sidecar", async () => {
-  assert.deepEqual(geometryInputContent(await glb({}), null), { mesh: null, points: null, curve: null }, "an empty scene");
+  assert.deepEqual(geometryInputContent(await glb({}), null), { material: null, mesh: null, points: null, curve: null }, "an empty scene");
   assert.deepEqual(geometryInputContent(await glb({ plain: 12 }), null).mesh, { triangles: 12, instances: 0 });
   assert.deepEqual(geometryInputContent(await glb({ instances: 5 }), null).mesh, { triangles: 5, instances: 5 }, "five instances of one triangle realize five");
   assert.deepEqual(geometryInputContent(await glb({ plain: 2, instances: 3 }), sidecarWith({ points: 4, curves: 3 })), {
-    mesh: { triangles: 5, instances: 3 }, points: { count: 4 }, curve: { count: 3, points: 7 },
+    material: null, mesh: { triangles: 5, instances: 3 }, points: { count: 4 }, curve: { count: 3, points: 7 },
   });
   assert.throws(() => geometryInputContent(new TextEncoder().encode("not a glb at all"), null, "geometry 'Curve'"), /geometry 'Curve' is not a GLB/);
 });
@@ -237,15 +237,75 @@ test("an output must hold only its declared kind", () => {
 });
 
 test("port typing: which output kinds may feed which input kinds", () => {
-  const allowed = new Set(["mesh<mesh", "mesh<instances", "curve<curve", "points<points", "instances<instances"]);
+  const allowed = new Set(["mesh<mesh", "mesh<instances", "curve<curve", "points<points", "instances<instances", "material<material"]);
   for (const input of GEOMETRY_KINDS) {
     for (const output of GEOMETRY_KINDS) {
-      const expected = input === "any" || output === "any" || allowed.has(`${input}<${output}`);
+      const geometry = input !== "material" && output !== "material";
+      const expected = (geometry && (input === "any" || output === "any")) || allowed.has(`${input}<${output}`);
       assert.equal(geometryKindAccepts(input, output), expected, `${output} → ${input}`);
     }
   }
   assert.equal(geometryKindAccepts("curve", "mesh"), false, "a mesh output never feeds a curve input");
   assert.equal(geometryKindAccepts("instances", "mesh"), false);
+});
+
+// --- Materials (asset-tooling#1309) --------------------------------------------------------------------------------
+
+const setMaterial: GeometryNodeGroup = {
+  name: "Set Material", description: "", inputs: [socket("Mesh", "GEOMETRY"), socket("Material", "MATERIAL", { geometryKind: "material" })],
+  outputs: [socket("Mesh", "GEOMETRY")], supported: true, diagnostics: [], ...member, family: "shading",
+};
+const stone: GeometryNodeGroup = {
+  name: "Stone", description: "", inputs: [socket("Color", "RGBA", { default: [1, 1, 1, 1] }), socket("Roughness", "FLOAT", { default: 0.9, min: 0, max: 1 })],
+  outputs: [socket("Material", "MATERIAL", { geometryKind: "material" })], supported: true, diagnostics: [], ...member, family: "materials",
+};
+const record = { group: "Stone", family: "materials", digest: stone.digest, values: { Color: [0.3, 0.2, 0.1, 1], Roughness: 0.8 } };
+
+/** A GLB with one shader-node material: alone, as a material group writes it, or on a triangle. */
+async function materialGlb(shaderGroup: unknown, onMesh = false) {
+  const document = new Document(), material = document.createMaterial("Stone").setExtras({ assetTooling: { shaderGroup } }), scene = document.createScene();
+  if (onMesh) {
+    const position = document.createAccessor().setType("VEC3").setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])).setBuffer(document.createBuffer());
+    scene.addChild(document.createNode("mesh").setMesh(document.createMesh().addPrimitive(document.createPrimitive().setAttribute("POSITION", position).setMaterial(material))));
+  }
+  return new NodeIO().writeBinary(document);
+}
+
+test("a material socket must be bound, and takes a material alone", async () => {
+  const request = (geometry: Record<string, unknown>, values = {}) => parseGeometryNodesRequest({ schemaVersion: 1, group: "Set Material", geometry, values });
+  const Mesh = { glb: "mesh.glb" }, Material = { glb: "material.glb" };
+  assert.deepEqual(normalizeGeometryNodeValues(setMaterial, request({ Mesh, Material })), { values: {}, geometry: ["Mesh", "Material"] });
+  const unbound = /^Error: Set Material: material 'Material' is not bound; connect the output of a material group, such as Stone Material, to it$/;
+  assert.throws(() => normalizeGeometryNodeValues(setMaterial, request({ Mesh })), unbound);
+  assert.throws(() => normalizeGeometryNodeValues(setMaterial, request({ Mesh, Material: null })), unbound);
+  assert.throws(() => normalizeGeometryNodeValues(setMaterial, request({ Mesh }, { Material: "stone" })), /input 'Material' is a material; pass it under geometry/);
+
+  const alone = geometryInputContent(await materialGlb(record), null), worn = geometryInputContent(await materialGlb(record, true), null);
+  assert.deepEqual([alone.material, alone.mesh], [{ group: "Stone" }, null]);
+  assert.deepEqual([worn.material, worn.mesh], [null, { triangles: 1, instances: 0 }], "a mesh's own material is part of the mesh");
+  const input = (geometryKind: GeometryKind) => ({ name: "Input", geometryKind });
+  assert.doesNotThrow(() => checkGeometryInputKind("Group", input("material"), alone));
+  for (const kind of ["mesh", "curve", "points", "any"] as const) {
+    assert.throws(() => checkGeometryInputKind("Group", input(kind), alone), new RegExp(`geometry 'Input' expects ${kind} geometry, but received a material \\(Stone\\)$`));
+  }
+  assert.throws(() => checkGeometryInputKind("Group", input("material"), worn), /input 'Input' expects a material, but received a mesh \(1 triangle\)$/);
+  const empty = geometryInputContent(await glb({}), null);
+  assert.throws(() => checkGeometryInputKind("Group", input("material"), empty), /but received empty geometry$/);
+});
+
+test("a shader-node material is read back from its GLB and refused when this library would bake another", async () => {
+  const read = geometryMaterials(await materialGlb(record, true));
+  assert.deepEqual(read, [record]);
+  assert.deepEqual(geometryMaterials(await glb({ plain: 1 })), []);
+  assert.throws(() => geometryMaterials(new TextEncoder().encode("not a glb at all")), /not a GLB/);
+  const broken = await materialGlb({ group: "Stone" });
+  assert.throws(() => geometryMaterials(broken), /material 'Stone'\.family is required/);
+  const check = (change: object, groups = [setMaterial, stone]) => () => checkGeometryMaterials("Mesh", [{ ...record, ...change }], groups);
+  assert.doesNotThrow(check({}));
+  assert.throws(check({}, [setMaterial]), /geometry 'Mesh': the material Stone is not a material group of this library/);
+  assert.throws(check({ group: "Set Material" }), /Set Material is not a material group/);
+  assert.throws(check({ digest: "1".repeat(64) }), /the material Stone was made by another version of the library/);
+  assert.throws(check({ values: { ...record.values, Roughness: 2 } }), /input 'Roughness' is 2, outside 0..1/);
 });
 
 const digest = (character: string) => character.repeat(64);
@@ -453,5 +513,30 @@ test("a run loads the Infinigen sources only for an Infinigen object generator (
     const { groups, runtime } = await worldSources(name);
     assert.equal(runtime, undefined);
     assert.deepEqual(groups, all.groups.slice(6), "the other groups are the same, digests included");
+  }
+});
+
+/**
+ * The names a Python module binds at its top level, each as often as it binds it: by `def`, by `class`, or as a target
+ * of an assignment, which may be several names and run over lines inside brackets. Text inside docstrings is no code.
+ */
+function topLevelNames(source: string): string[] {
+  const code = source.replace(/("""|''')[\s\S]*?\1/g, "");
+  const defined = [...code.matchAll(/^(?:def|class)\s+(\w+)/gm)].map((found) => found[1]!);
+  // A target starts in the first column, where an indented line is inside a function.
+  const assigned = [...code.matchAll(/^((?:\(\s*)?[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\s*,?\s*\)?)[ \t]*=(?!=)/gm)].flatMap((found) => found[1]!.match(/[A-Za-z_]\w*/g)!);
+  return [...defined, ...assigned];
+}
+
+test("no module of the library binds a name twice at its top level", async () => {
+  // Python lets a later constant take an earlier one's name, and everything that read the first one then reads the
+  // second: the sofa's SEAT_ROUND once became the chair's, and only a comparison against the oracle showed it (#1398).
+  assert.deepEqual(topLevelNames("A, B = 1, 2\n(C,\n D) = 3, 4\ndef made(): pass\nB = 5\n\"\"\"\nA = 0\n\"\"\"\nif A == B: pass\n"), ["made", "A", "B", "C", "D", "B"], "the reading of names");
+  const directory = new URL("../adapters/blender/geometry_nodes/", import.meta.url);
+  const modules = (await readdir(directory)).filter((name) => name.endsWith(".py")).sort();
+  assert.ok(modules.includes("core.py") && modules.includes("furniture.py"), `the library's modules are read: ${modules}`);
+  for (const name of modules) {
+    const names = topLevelNames(await readFile(new URL(name, directory), "utf8"));
+    assert.deepEqual([...new Set(names.filter((one, index) => names.indexOf(one) !== index))], [], `${name} binds a name twice`);
   }
 });

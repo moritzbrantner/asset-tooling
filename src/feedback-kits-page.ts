@@ -6,6 +6,7 @@ import path from "node:path";
 import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { buildFeedbackKits, FEEDBACK_KITS_DESCRIPTOR_FILE } from "../scripts/build-feedback-kits.ts";
+import { pageHeadTags } from "./pages-head.js";
 
 /** Writes the page shell, its client bundle (`app.js`), the descriptor and every kit's atlas, still and cue (`kits/`). */
 export async function writeFeedbackKitsPage({ repositoryRoot, outDir }: { repositoryRoot: string; outDir: string }) {
@@ -39,6 +40,7 @@ export function renderFeedbackKitsHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Feedback kits · asset-tooling</title>
   <meta name="description" content="Play the coordinated feedback kits at an exact time, with their sounds, intensities and reduced-motion stills.">
+  ${pageHeadTags({ title: "Feedback kits · asset-tooling", description: "Play the coordinated feedback kits at an exact time, with their sounds, intensities and reduced-motion stills.", path: "workbench/feedback-kits/" })}
   <style>
     :root { color-scheme: dark; --bench: #1d1f24; --panel: #272a31; --line: #3d414b; --ink: #e9e6dc; --muted: #a3a29a; --accent: #d9a441; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -63,6 +65,8 @@ export function renderFeedbackKitsHtml(): string {
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 0; font-size: .85rem; }
     dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .back { display: inline-block; margin-bottom: 6px; padding: 8px 0; }
+    @media (pointer: coarse) { button, select, input:not([type="checkbox"]) { min-height: 40px; } }
     @media (max-width: 760px) { body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 50vh minmax(0, 1fr); } aside { border-left: 0; border-top: 1px solid var(--line); } }
   </style>
 </head>
@@ -78,8 +82,9 @@ export function renderFeedbackKitsHtml(): string {
   </main>
   <aside>
     <header>
+      <a class="back" href="../../">← Back to gallery</a>
       <h1>Feedback kits</h1>
-      <p class="note">Each kit is a cosmetic response to an event the game or UI has already accepted. Trigger one, scrub to an exact time, or fire a burst to see the kit's concurrency limit. <a href="../../">Back to the catalog</a></p>
+      <p class="note">Each kit is a cosmetic response to an event the game or UI has already accepted. Trigger one, scrub to an exact time, or fire a burst to see the kit's concurrency limit.</p>
     </header>
     <section><h2>Kit</h2><div class="row" id="kits"></div><p class="note" id="consumer"></p></section>
     <section>

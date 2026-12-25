@@ -18,6 +18,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs
 
 import { storeAssetObject } from "./asset-store.js";
 import { sha256Bytes } from "./hash.js";
+import { pageHeadTags } from "./pages-head.js";
 
 export const WARDEN_ABILITIES = [
   { id: "warden.ability.1", abilityId: 1, name: "Heroic Strike" },
@@ -764,6 +765,7 @@ function renderReviewHtml(review: WardenCandidateReview, derivedWith: string, ap
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${approved ? "Warden ability icons" : "Warden ability-icon candidates"}</title>
   <meta name="description" content="Compare generated Warden ability-icon candidates by image model at 512, 64, 48 and 32 px with their ComfyUI provenance.">
+  ${pageHeadTags({ title: approved ? "Warden ability icons" : "Warden ability-icon candidates", description: "Compare generated Warden ability-icon candidates by image model at 512, 64, 48 and 32 px with their ComfyUI provenance.", path: "review/warden-icons/" })}
   <style>
     :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -784,7 +786,7 @@ function renderReviewHtml(review: WardenCandidateReview, derivedWith: string, ap
     .bars { display: grid; gap: 8px; }
     .bar-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
     .bar-label { width: 190px; font-size: .85rem; color: #b9b6ae; }
-    .bar { display: inline-flex; gap: 4px; padding: 6px; border-radius: 8px; background: #0b0c0e; border: 1px solid #2c3038; }
+    .bar { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 4px; padding: 6px; border-radius: 8px; background: #0b0c0e; border: 1px solid #2c3038; }
     .bar img { display: block; }
     .models { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 20px; margin-top: 16px; }
     .set { margin-top: 16px; }
@@ -795,8 +797,8 @@ function renderReviewHtml(review: WardenCandidateReview, derivedWith: string, ap
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
     .model-column h4 { margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
     .candidate { padding: 14px; border: 1px solid #2c3038; border-radius: 14px; background: #1b1e24; }
-    .candidate header { display: flex; align-items: center; gap: 12px; }
-    .candidate h5 { margin: 0 0 8px; font-size: .95rem; }
+    .candidate header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .candidate h5 { min-width: 0; margin: 0 0 8px; font-size: .95rem; overflow-wrap: anywhere; }
     .badge { padding: 2px 8px; border: 1px solid #555a64; border-radius: 999px; font-size: .7rem; font-weight: 400; text-transform: uppercase; letter-spacing: .06em; }
     .badge.supported { border-color: #3f7f5a; color: #9fd8b4; }
     .badge.deprecated, .badge.superseded { border-color: #8a5a3a; color: #e0b08a; }

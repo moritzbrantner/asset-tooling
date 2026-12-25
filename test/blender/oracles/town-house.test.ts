@@ -26,7 +26,7 @@ const SIZES = [
 ];
 type Size = (typeof SIZES)[number];
 /** The oracle's look as settings of the group (docs/geometry-nodes.md#town-house). Its size comes from each oracle house. */
-const FRENCH = { "Window Spacing": 1.55, Jetty: 0.17, Lean: 0.08, "Roof Height": 2.26, "Roof Variation": 0.11, Overhang: 0.55, Reveal: 0.0735 };
+const FRENCH = { "Window Spacing": 1.55, Jetty: 0.17, Lean: 0.08, "Roof Height": 2.26, "Roof Variation": 0.11, Overhang: 0.55, Reveal: 0.08 };
 /** The floor height at which Relief 1 gives the oracle's timbers. They stand as far out on a low floor as on a high one,
  * ours by a share of the floor height, so every house of ours gets the Relief that takes the difference out. */
 const FRENCH_FLOOR = 1.7;
@@ -98,7 +98,7 @@ function against(mine: Measured[], oracle: Measured[], size: Size): ParityMetric
 const report = (title: string, metrics: ParityMetric[]) => console.log([title, ...metrics.map((m) => `  ${m.name}: ${m.value.toFixed(4)}, ${m.bound === "max" ? "at most" : "at least"} ${m.limit.toFixed(4)}`)].join("\n"));
 
 /** Every seed's oracle house, and ours of the same width, depth, ground height and floor height. */
-const pairs = SIZES.map((size) => once(() => Promise.all(size.seeds.map(async (Seed) => {
+const housesOf = (size: Size) => once(() => Promise.all(size.seeds.map(async (Seed) => {
   const oracle = measureHouse(await readHouse((await run("French House", { Seed, Floors: size.up })).glb.path)), { floors, lengths } = oracle;
   assert.equal(floors.length, size.up + 1, `the floor lines of the oracle's seed ${Seed} are found`);
   const ground = (side: number) => lengths[side]![0]!;
@@ -107,10 +107,14 @@ const pairs = SIZES.map((size) => once(() => Promise.all(size.seeds.map(async (S
     "Ground Height": floors[0]!, "Floor Height": (floors.at(-1)! - floors[0]!) / size.up, Relief: (FRENCH_FLOOR * size.up) / (floors.at(-1)! - floors[0]!),
   });
   return { oracle, mine };
-}))));
+})));
+const pairs = SIZES.map(housesOf);
 
-/** Over the limit since the roof has tiles, with how far, rounded up to three digits. */
-const GAPS: KnownGap[] = [{ name: "2 floors up roof most variety", value: 0.0125, issue: "#1288" }];
+/**
+ * Under its limit since windows go by the metre of wall, with how far, rounded down to three digits: the group spreads
+ * a floor's windows evenly, where the oracle gives every window place its own chance.
+ */
+const GAPS: KnownGap[] = [{ name: "3 floors up openings least variety", value: 0.0539, issue: "#1413" }];
 
 test("Town House is within French Houses' own spread, over four sizes", { skip: oracleMissing, timeout: TIMEOUT }, async () => {
   const metrics: ParityMetric[] = [];
@@ -120,6 +124,39 @@ test("Town House is within French Houses' own spread, over four sizes", { skip: 
   }
   report("Town House", metrics);
   assert.deepEqual(parityProblems(metrics, GAPS), []);
+});
+
+/**
+ * Seeds the group was not shaped with (asset-tooling#1283): two more sets of eight for every size, fixed before their
+ * first run. The relief is what showed the group fitted to the seeds above, so these sets hold it to the relief's
+ * limits. Their other numbers are printed and not judged: eight seeds of a right copy miss an average in about one of
+ * five comparisons (relief-measure.ts counted it), and 76 numbers a set would not all hold by chance alone.
+ */
+const FRESH: Size[] = [3000, 4000].flatMap((first) => SIZES.map(({ name, up }, index) => {
+  const seeds = Array.from({ length: 8 }, (_, i) => first + index * 100 + 1 + i);
+  return { name: `${name}, seeds ${seeds[0]} to ${seeds.at(-1)}`, up, seeds };
+}));
+const RELIEF = " relief ";
+/**
+ * What those seeds miss, rounded to the last digit that keeps the gap: one set of four-floor houses differs less from one
+ * another than the least the oracle's do, and one average is 1 % over. The group spreads a floor's windows evenly where
+ * the oracle gives every window place its own chance (asset-tooling#1413), so its houses carry more alike amounts of
+ * window and frame.
+ */
+const FRESH_GAPS: KnownGap[] = [
+  { name: "1 floor up, seeds 4001 to 4008 relief off", value: 0.00363, issue: "#1283" },
+  { name: "4 floors up, seeds 4201 to 4208 relief least variety", value: 0.00063, issue: "#1283" },
+];
+
+test("Town House's relief is within French Houses' own spread on seeds it was not shaped with", { skip: oracleMissing, timeout: 2 * TIMEOUT }, async () => {
+  const metrics: ParityMetric[] = [];
+  for (const size of FRESH) {
+    const houses = await housesOf(size)();
+    metrics.push(...against(houses.map(({ mine }) => measureHouse(mine)), houses.map(({ oracle }) => oracle), size));
+  }
+  report("Town House, fresh seeds", metrics);
+  console.log(["Not judged on fresh seeds:", ...parityProblems(metrics.filter(({ name }) => !name.includes(RELIEF)))].join("\n  "));
+  assert.deepEqual(parityProblems(metrics.filter(({ name }) => name.includes(RELIEF)), FRESH_GAPS), []);
 });
 
 /** The house with every height moved: `at` maps a height to another. */

@@ -4,6 +4,7 @@
 import path from "node:path";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readAssetBundleTar } from "./asset-bundle-pack.js";
+import { pageHeadTags } from "./pages-head.js";
 
 export const YOUNG_PAGE_DESCRIPTOR = "young-residents-descriptor";
 
@@ -40,6 +41,7 @@ export function renderYoungResidentsHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Young resident faces · asset-tooling</title>
   <meta name="description" content="Shape the faces of the young residents kit with live sliders, and play the adult clips on them.">
+  ${pageHeadTags({ title: "Young resident faces · asset-tooling", description: "Shape the faces of the young residents kit with live sliders, and play the adult clips on them.", path: "compare/young/" })}
   <style>
     :root { color-scheme: dark; --bench: #1f211c; --panel: #2a2c25; --line: #43463b; --ink: #ece7d8; --muted: #aaa892; --accent: #d9a441; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -68,6 +70,8 @@ export function renderYoungResidentsHtml(): string {
     .dial output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem; }
     #dials { display: flex; flex-direction: column; gap: 18px; }
     textarea { width: 100%; height: 86px; background: var(--bench); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; font: 12px/1.3 ui-monospace, monospace; padding: 6px; resize: vertical; }
+    .back { display: inline-block; margin-bottom: 6px; padding: 8px 0; }
+    @media (pointer: coarse) { button:not(.swatch), input { min-height: 40px; } .swatch { width: 40px; height: 40px; } }
     @media (max-width: 760px) { body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46vh minmax(0, 1fr); } aside { border-left: 0; border-top: 1px solid var(--line); } }
   </style>
 </head>
@@ -85,8 +89,9 @@ export function renderYoungResidentsHtml(): string {
   </main>
   <aside>
     <header>
+      <a class="back" href="../../">← Back to gallery</a>
       <h1>Young resident faces</h1>
-      <p class="note">Drag a slider and the face changes live. Double-click a slider to put it back. <a href="../../">Back to the catalog</a></p>
+      <p class="note">Drag a slider and the face changes live. Double-click a slider to put it back.</p>
     </header>
     <section><h2>Character</h2><div class="row" id="characters"></div></section>
     <section>
