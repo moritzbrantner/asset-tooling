@@ -18,6 +18,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs
 
 import { storeAssetObject } from "./asset-store.js";
 import { sha256Bytes } from "./hash.js";
+import { pageHeadTags } from "./pages-head.js";
 
 export const WARDEN_ABILITIES = [
   { id: "warden.ability.1", abilityId: 1, name: "Heroic Strike" },
@@ -764,6 +765,7 @@ function renderReviewHtml(review: WardenCandidateReview, derivedWith: string, ap
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${approved ? "Warden ability icons" : "Warden ability-icon candidates"}</title>
   <meta name="description" content="Compare generated Warden ability-icon candidates by image model at 512, 64, 48 and 32 px with their ComfyUI provenance.">
+  ${pageHeadTags({ title: approved ? "Warden ability icons" : "Warden ability-icon candidates", description: "Compare generated Warden ability-icon candidates by image model at 512, 64, 48 and 32 px with their ComfyUI provenance.", path: "review/warden-icons/" })}
   <style>
     :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }

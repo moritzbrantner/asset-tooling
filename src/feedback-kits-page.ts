@@ -6,6 +6,7 @@ import path from "node:path";
 import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { buildFeedbackKits, FEEDBACK_KITS_DESCRIPTOR_FILE } from "../scripts/build-feedback-kits.ts";
+import { pageHeadTags } from "./pages-head.js";
 
 /** Writes the page shell, its client bundle (`app.js`), the descriptor and every kit's atlas, still and cue (`kits/`). */
 export async function writeFeedbackKitsPage({ repositoryRoot, outDir }: { repositoryRoot: string; outDir: string }) {
@@ -39,6 +40,7 @@ export function renderFeedbackKitsHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Feedback kits · asset-tooling</title>
   <meta name="description" content="Play the coordinated feedback kits at an exact time, with their sounds, intensities and reduced-motion stills.">
+  ${pageHeadTags({ title: "Feedback kits · asset-tooling", description: "Play the coordinated feedback kits at an exact time, with their sounds, intensities and reduced-motion stills.", path: "workbench/feedback-kits/" })}
   <style>
     :root { color-scheme: dark; --bench: #1d1f24; --panel: #272a31; --line: #3d414b; --ink: #e9e6dc; --muted: #a3a29a; --accent: #d9a441; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }

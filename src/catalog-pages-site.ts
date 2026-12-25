@@ -1,5 +1,6 @@
 import { createCatalogPagesModel } from "./catalog-pages.js";
 import { CATALOG_PREVIEW_HINTS } from "./catalog-preview-hints.js";
+import { pageHeadTags } from "./pages-head.js";
 import { animationViewerHrefFromAssetPage, isAnimationViewerEligible } from "./animation-viewer-eligibility.js";
 
 export { createCatalogPagesModel };
@@ -13,6 +14,31 @@ function escapeHtml(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+const STATE_MEANINGS = Object.freeze({
+  recipe: "asset-tooling generates it on demand",
+  canonical: "the verified file is stored in this repository",
+  pinned: "downloaded from its provider, with the exact file recorded",
+  candidate: "listed for possible use, exact file not recorded yet",
+});
+
+function cardAnchor(id) {
+  return `asset-${id}`;
+}
+
+const POLY_HAVEN_MAP = /^https:\/\/dl\.polyhaven\.org\/file\/ph-assets\/(?:Textures|Models)\/jpg\/\w+\/([^/]+)\/([^/]+)_\d+k\.jpg$/;
+
+/** Poly Haven serves its texture maps scaled down; the full 2K and 4K files run to several megabytes each. */
+function scaledImageUrl(url, width) {
+  const map = POLY_HAVEN_MAP.exec(url);
+  return map ? `https://cdn.polyhaven.com/asset_img/map_previews/${map[1]}/${map[2]}_1k.jpg?width=${width}` : url;
+}
+
+function previewImage(url, alt, detail) {
+  const scaled = scaledImageUrl(url, detail ? 1024 : 480);
+  const original = scaled === url ? "" : ` data-original-src="${escapeHtml(url)}"`;
+  return `<img src="${escapeHtml(scaled)}"${original} alt="${escapeHtml(alt)}" loading="lazy" decoding="async">`;
 }
 
 function assetPath(asset) {
@@ -72,6 +98,8 @@ function assetHasCarousel(asset) {
 function assetHasHdriPreview(asset) {
   return previewKind(asset) === "hdri" && Boolean(previewConfig(asset).previewUrl);
 }
+
+const NO_PREVIEW = `<small>No preview available</small>`;
 
 function iconFor(kind) {
   if (kind === "audio") {
@@ -140,7 +168,7 @@ function renderHdriPreview(asset, { detail }) {
   const config = previewConfig(asset);
   const className = detail ? "asset-preview hdri-preview" : "thumbnail hdri-preview";
   if (!config.previewUrl) {
-    return `<div class="${className} fallback-preview preview-hdri">${iconFor("hdri")}<span>HDRI</span></div>`;
+    return `<div class="${className} fallback-preview preview-hdri">${iconFor("hdri")}<span>HDRI</span>${NO_PREVIEW}</div>`;
   }
   return `<div class="${className}" data-hdri-preview>
     <img class="hdri-panorama" src="${escapeHtml(config.previewUrl)}" alt="${escapeHtml(asset.title)} tonemapped HDRI preview" loading="lazy">
@@ -159,7 +187,7 @@ function renderPackMember(member, { detail }) {
   const mediaType = typeof member.mediaType === "string" ? member.mediaType : "application/octet-stream";
   const kind = memberKind(member);
   if (kind === "image") {
-    return `<div class="pack-member-preview image-preview"><img src="${escapeHtml(url)}" alt="${escapeHtml(title)}" loading="lazy"></div>`;
+    return `<div class="pack-member-preview image-preview">${previewImage(url, title, detail)}</div>`;
   }
   if (kind === "audio") {
     return renderWaveformPreview(
@@ -187,7 +215,7 @@ function renderPackPreview(asset, { detail }) {
   const members = previewConfig(asset).members;
   const className = detail ? "asset-preview pack-preview" : "thumbnail pack-preview";
   if (!members.length) {
-    return `<div class="${className} fallback-preview preview-archive">${iconFor("archive")}<span>Asset pack</span></div>`;
+    return `<div class="${className} fallback-preview preview-archive">${iconFor("archive")}<span>Asset pack</span>${NO_PREVIEW}</div>`;
   }
   const slides = members
     .map(
@@ -214,11 +242,13 @@ function renderThumbnail(asset, { detail = false } = {}) {
   if (kind === "hdri") return renderHdriPreview(asset, { detail });
   if ((kind === "image" || kind === "archive") && url) {
     const recipeClass = asset.state === "recipe" ? " recipe-preview" : "";
-    return `<div class="${className} image-preview${recipeClass}"><img src="${escapeHtml(url)}" alt="${escapeHtml(asset.title)} preview" loading="lazy"></div>`;
+    // The "off" intensity of an effect is a transparent image, which otherwise looks like a preview that failed to load.
+    const note = asset.state === "recipe" && asset.id.endsWith(".off") ? `<span class="preview-status">Off: draws nothing</span>` : "";
+    return `<div class="${className} image-preview${recipeClass}">${previewImage(url, `${asset.title} preview`, detail)}${note}</div>`;
   }
   if (kind === "audio" && url) return renderWaveformPreview(preview, { detail });
   if (kind === "model" && url) return renderModelPreview(preview, { detail });
-  return `<div class="${className} fallback-preview preview-${kind}">${iconFor(kind)}<span>${escapeHtml(kind === "model" ? "3D model" : kind)}</span></div>`;
+  return `<div class="${className} fallback-preview preview-${kind}">${iconFor(kind)}<span>${escapeHtml(kind === "model" ? "3D model" : kind === "asset" ? asset.kind : kind)}</span>${NO_PREVIEW}</div>`;
 }
 
 function renderTags(tags, limit = tags.length) {
@@ -266,7 +296,7 @@ function renderCard(asset) {
     ? `<p class="purpose">${escapeHtml(asset.metadata.purpose)}</p>`
     : "";
   const tags = asset.tags.length ? `<div class="tags">${renderTags(asset.tags, 4)}</div>` : "";
-  return `<article class="asset-card" data-search="${escapeHtml(searchableText(asset))}" data-state="${escapeHtml(asset.state)}" data-kind="${escapeHtml(asset.kind)}" data-provider="${escapeHtml(asset.provider.id)}">
+  return `<article class="asset-card" id="${escapeHtml(cardAnchor(asset.id))}" data-search="${escapeHtml(searchableText(asset))}" data-state="${escapeHtml(asset.state)}" data-kind="${escapeHtml(asset.kind)}" data-provider="${escapeHtml(asset.provider.id)}">
   ${renderThumbnail(asset)}
   <div class="card-body">
     <div class="card-heading">
@@ -274,7 +304,7 @@ function renderCard(asset) {
         <p class="eyebrow">${escapeHtml(asset.kind)} · ${escapeHtml(asset.provider.label)}</p>
         <h2><a href="${assetPath(asset)}">${escapeHtml(asset.title)}</a></h2>
       </div>
-      <span class="state">${escapeHtml(asset.state)}</span>
+      <span class="state" title="${escapeHtml(STATE_MEANINGS[asset.state] ?? "")}">${escapeHtml(asset.state)}</span>
     </div>
     ${purpose}
     ${tags}
@@ -286,6 +316,54 @@ function renderCard(asset) {
 
 function selectOptions(values) {
   return values.map(({ value, label }) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join("");
+}
+
+/** One filter option per value the gallery's cards use, with the number of cards behind it. */
+function countedOptions(cards, valueOf, labelOf = (value) => value) {
+  const counts = new Map();
+  for (const card of cards) counts.set(valueOf(card), (counts.get(valueOf(card)) ?? 0) + 1);
+  return [...counts]
+    .map(([value, count]) => ({ value, label: `${labelOf(value)} (${count})` }))
+    .sort((left, right) => left.label.localeCompare(right.label, "en"));
+}
+
+/** Loading, failure and reduced-motion states of image and 3D previews. */
+function previewStateScript() {
+  return `<script>
+(() => {
+  function showMissing(image) {
+    const note = document.createElement("p");
+    note.className = "preview-missing";
+    note.textContent = "Preview could not be loaded";
+    image.replaceWith(note);
+  }
+  function imageFailed(image) {
+    const original = image.dataset.originalSrc;
+    if (!original) { showMissing(image); return; }
+    delete image.dataset.originalSrc;
+    image.src = original;
+  }
+  document.addEventListener("error", (event) => {
+    if (event.target instanceof HTMLImageElement) imageFailed(event.target);
+  }, true);
+  for (const image of document.images) if (image.complete && image.currentSrc && !image.naturalWidth) imageFailed(image);
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const models = [...document.querySelectorAll("model-viewer")];
+  for (const model of models) {
+    const status = model.parentElement.querySelector(".preview-status");
+    const ready = still ? (model.hasAttribute("camera-controls") ? "Drag to orbit" : "3D preview") : status.textContent;
+    if (still) { model.removeAttribute("auto-rotate"); model.removeAttribute("autoplay"); }
+    status.textContent = "Loading 3D preview…";
+    model.addEventListener("load", () => { status.textContent = ready; });
+    model.addEventListener("error", () => { status.textContent = "3D preview could not be loaded"; });
+  }
+  addEventListener("load", () => {
+    if (!models.length || customElements.get("model-viewer")) return;
+    for (const model of models) model.parentElement.querySelector(".preview-status").textContent = "3D preview could not be loaded";
+  });
+})();
+</script>`;
 }
 
 function modelViewerModuleScript(enabled) {
@@ -537,6 +615,10 @@ const sharedPreviewCss = `
     .hdri-preview { position: relative; overflow: hidden; background: color-mix(in srgb, CanvasText 5%, Canvas); cursor: ew-resize; }
     .hdri-panorama { display: block; width: 150%; height: 100%; margin-left: -25%; object-fit: cover; object-position: 50% 50%; transition: object-position 90ms linear; }
     .pack-preview { position: relative; overflow: hidden; }
+    .preview-missing { margin: 0; padding: 12px; color: color-mix(in srgb, CanvasText 68%, Canvas); font-size: .85rem; text-align: center; }
+    .fallback-preview small { font-size: .78rem; }
+    :is(a, button, input, select, summary, [tabindex]):focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+    @media (pointer: coarse) { .audio-mute-toggle { width: 44px; height: 44px; } .pack-arrow { width: 44px; height: 52px; } }
     .pack-slides, .pack-slide { position: absolute; inset: 0; }
     .pack-slide { display: grid; place-items: center; }
     .pack-member-preview { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
@@ -550,15 +632,19 @@ const sharedPreviewCss = `
 `;
 
 export function renderCatalogGalleryHtml(model) {
-  const states = [...new Set(model.assets.map((asset) => asset.state))]
-    .sort()
-    .map((value) => ({ value, label: value }));
-  const kinds = [...new Set(model.assets.map((asset) => asset.kind))]
-    .sort()
-    .map((value) => ({ value, label: value }));
-  const providers = model.providers.map((provider) => ({ value: provider.id, label: provider.label }));
   // Archive members are listed on their archive's card rather than as separate cards.
-  const cards = model.assets.filter((asset) => !asset.archive).map(renderCard).join("\n");
+  const listed = model.assets.filter((asset) => !asset.archive);
+  const providerLabels = new Map(model.providers.map((provider) => [provider.id, provider.label]));
+  const states = countedOptions(listed, (asset) => asset.state);
+  const kinds = countedOptions(listed, (asset) => asset.kind);
+  const providers = countedOptions(listed, (asset) => asset.provider.id, (id) => providerLabels.get(id) ?? id);
+  const stateMeanings = [...new Set(listed.map((asset) => asset.state))]
+    .sort()
+    .map((state) => `<dt>${escapeHtml(state)}</dt><dd>${escapeHtml(STATE_MEANINGS[state] ?? "")}</dd>`)
+    .join("");
+  const cards = listed.map(renderCard).join("\n");
+  const title = "Asset gallery · asset-tooling";
+  const description = "Browse the textures, 3D models, sounds and effects that asset-tooling stores or generates, and open its review pages and workbenches.";
   const hasAudio = model.assets.some(assetHasAudioPreview);
   const hasModel = model.assets.some(assetHasModelPreview);
   const hasCarousel = model.assets.some(assetHasCarousel);
@@ -568,29 +654,40 @@ export function renderCatalogGalleryHtml(model) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>asset-tooling gallery</title>
-  <meta name="description" content="Browse generated and reusable asset-tooling assets as a visual gallery.">
+  <title>${title}</title>
+  <meta name="description" content="${description}">
+  ${pageHeadTags({ title, description, path: "" })}
   ${modelViewerModuleScript(hasModel)}
   <style>
     :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
     body { margin: 0; background: Canvas; color: CanvasText; }
     a { color: inherit; }
-    main { max-width: 1240px; margin: 0 auto; padding: 40px 24px 80px; }
-    header { max-width: 760px; margin-bottom: 28px; }
+    main { max-width: 1240px; margin: 0 auto; padding: 32px 24px 80px; }
+    header { max-width: 760px; margin-bottom: 20px; }
     h1 { margin: 0 0 8px; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -0.04em; }
     header p { margin: 0; line-height: 1.55; color: color-mix(in srgb, CanvasText 70%, Canvas); }
-    .review-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 22px 0 28px; }
+    .review-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 22px 0 16px; }
     .review-shortcuts a { display: block; padding: 15px; border: 1px solid color-mix(in srgb, CanvasText 20%, Canvas); border-radius: 12px; text-decoration: none; }
     .review-shortcuts a:hover, .review-shortcuts a:focus-visible { border-color: LinkText; }
     .review-shortcuts strong { display: block; margin-bottom: 5px; }
     .review-shortcuts span { display: block; font-size: .86rem; line-height: 1.45; color: color-mix(in srgb, CanvasText 68%, Canvas); }
-    .controls { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(3, minmax(140px, 1fr)); gap: 12px; margin: 28px 0 16px; }
+    .toolbar { position: sticky; top: 0; z-index: 10; padding: 12px 0; background: Canvas; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
+    .controls { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(3, minmax(140px, 1fr)); gap: 12px; }
     input, select { width: 100%; padding: 11px 12px; border: 1px solid color-mix(in srgb, CanvasText 20%, Canvas); border-radius: 10px; background: Canvas; color: CanvasText; font: inherit; }
-    #summary { margin: 0 0 18px; color: color-mix(in srgb, CanvasText 64%, Canvas); }
+    .summary-row { display: flex; align-items: center; gap: 16px; min-height: 40px; margin-top: 6px; }
+    #summary { margin: 0; color: color-mix(in srgb, CanvasText 70%, Canvas); }
+    #clear { min-height: 36px; padding: 6px 14px; border: 1px solid color-mix(in srgb, CanvasText 24%, Canvas); border-radius: 10px; background: Canvas; color: CanvasText; font: inherit; font-size: .9rem; cursor: pointer; }
+    .to-filters { display: none; }
+    .state-meanings { margin: 4px 0 10px; font-size: .9rem; }
+    .state-meanings summary { padding: 10px 0; cursor: pointer; }
+    .state-meanings dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 10px 0 0; }
+    .state-meanings dt { font-weight: 650; }
+    .state-meanings dd { margin: 0; }
     #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
-    .asset-card { min-width: 0; overflow: hidden; border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas); border-radius: 16px; background: color-mix(in srgb, CanvasText 2%, Canvas); }
-    .thumbnail { position: relative; aspect-ratio: 4 / 3; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); background: color-mix(in srgb, CanvasText 5%, Canvas); overflow: hidden; }
+    .asset-card { min-width: 0; overflow: hidden; scroll-margin-top: 140px; border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas); border-radius: 16px; background: color-mix(in srgb, CanvasText 2%, Canvas); }
+    .asset-card:target { outline: 3px solid Highlight; outline-offset: 3px; }
+    .thumbnail { cursor: pointer; position: relative; aspect-ratio: 4 / 3; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); background: color-mix(in srgb, CanvasText 5%, Canvas); overflow: hidden; }
     .image-preview { display: grid; place-items: center; overflow: hidden; }
     .thumbnail.image-preview img { width: 100%; height: 100%; object-fit: cover; }
     .image-preview.recipe-preview { background: repeating-conic-gradient(from 45deg, color-mix(in srgb, CanvasText 5%, Canvas) 0% 25%, Canvas 0% 50%) 50% / 26px 26px; }
@@ -602,8 +699,9 @@ export function renderCatalogGalleryHtml(model) {
     .fallback-preview span { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
     .card-body { padding: 16px; }
     .card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .card-heading > div { min-width: 0; }
     .eyebrow { margin: 0 0 5px; color: color-mix(in srgb, CanvasText 58%, Canvas); font-size: .76rem; text-transform: uppercase; letter-spacing: .06em; }
-    h2 { margin: 0; font-size: 1.1rem; line-height: 1.25; }
+    h2 { margin: 0; font-size: 1.1rem; line-height: 1.25; overflow-wrap: anywhere; }
     h2 a { text-decoration: none; }
     h2 a:hover, .details-link:hover { text-decoration: underline; }
     .state { flex: 0 0 auto; padding: 3px 7px; border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas); border-radius: 999px; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
@@ -617,34 +715,65 @@ export function renderCatalogGalleryHtml(model) {
     .member-state { color: color-mix(in srgb, CanvasText 58%, Canvas); font-size: .75rem; }
     .empty { grid-column: 1 / -1; padding: 32px 0; color: color-mix(in srgb, CanvasText 62%, Canvas); }
     [hidden] { display: none !important; }
-    @media (max-width: 760px) { .review-shortcuts { grid-template-columns: 1fr; } }
-    @media (max-width: 760px) { .controls { grid-template-columns: 1fr 1fr; } }
-    @media (max-width: 480px) { main { padding-inline: 16px; } .controls { grid-template-columns: 1fr; } #results { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) {
+      main { padding: 20px 16px 64px; }
+      .review-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+      .review-shortcuts a { display: flex; align-items: center; min-height: 48px; padding: 8px 12px; }
+      .review-shortcuts strong { margin: 0; font-size: .9rem; line-height: 1.25; }
+      .review-shortcuts span { display: none; }
+      /* Only the count stays in view while scrolling; the whole filter form would cover a third of the screen. */
+      .toolbar { display: contents; }
+      .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; scroll-margin-top: 12px; }
+      .summary-row { position: sticky; top: 0; z-index: 10; margin: 8px -16px 0; padding: 4px 16px; min-height: 48px; background: Canvas; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
+      #summary { flex: 1; font-size: .9rem; }
+      #clear { min-height: 40px; }
+      .to-filters { display: flex; align-items: center; min-height: 40px; font-size: .9rem; }
+      .asset-card { scroll-margin-top: 64px; }
+    }
+    @media (max-width: 560px) {
+      #results { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .card-body { padding: 10px; }
+      .card-heading { flex-direction: column; gap: 8px; }
+      .eyebrow { font-size: .7rem; letter-spacing: .02em; }
+      h2 { font-size: .95rem; }
+      h2 a { display: inline-block; padding-bottom: 4px; }
+      .purpose, .tags, .details-link { display: none; }
+      .thumbnail .pack-caption { left: 6px; right: 6px; }
+    }
   </style>
 </head>
 <body>
 <main>
   <header>
     <h1>Asset gallery</h1>
-    <p>Browse reusable source assets and built-in asset recipes in one place. Source entries keep provenance and storage evidence; recipe entries show assets that asset-tooling can generate on demand.</p>
+    <p>Textures, 3D models, sounds and effects that <a href="https://github.com/moritzbrantner/asset-tooling">asset-tooling</a> stores or generates for games. Open one for its preview, licence and source.</p>
   </header>
   <section class="review-shortcuts" aria-label="Review generated assets">
-    <a href="compare/ranger/"><strong>Ranger animation comparison</strong><span>Compare sources, motion, equipment and processed poses at a shared camera.</span></a>
+    <a href="compare/ranger/"><strong>Ranger animation comparison</strong><span>See the original character, its motion and the finished character side by side.</span></a>
     <a href="compare/young/"><strong>Young resident faces</strong><span>Shape the faces of the children and teenagers with live sliders.</span></a>
     <a href="review/warden-icons/"><strong>Warden icon review</strong><span>See the selected images and alternatives at 512, 64, 48 and 32 px.</span></a>
-    <a href="workbench/materials/"><strong>Material Studio</strong><span>Play with seeded cloth, leather, metal, wood, stone, ground, roof and paper generators, stack dirt, moss and wear layers through inspectable masks, and export a preset or recipe.</span></a>
-    <a href="workbench/terrain/"><strong>Terrain workbench</strong><span>Adjust terrain patches, keep or reseed height, masks and detail layers, and rebuild only what changed.</span></a>
-    <a href="workbench/feedback-kits/"><strong>Feedback kits</strong><span>Play the reward, harvest, impact and puzzle kits at an exact time, with sound, intensity, reduced-motion and burst controls.</span></a>
+    <a href="workbench/materials/"><strong>Material Studio</strong><span>Adjust cloth, leather, metal, wood, stone and other materials, add dirt, moss or wear, and export the result.</span></a>
+    <a href="workbench/terrain/"><strong>Terrain workbench</strong><span>Change the height, ground cover and details of a terrain patch and export its recipe.</span></a>
+    <a href="workbench/feedback-kits/"><strong>Feedback kits</strong><span>Play the reward, harvest, impact and puzzle effects with their sounds, or stop at an exact time.</span></a>
+    <a href="compare/limestone-surface/"><strong>Limestone surface trial</strong><span>Compare two ways to texture the same rocks, with their memory and frame times.</span></a>
   </section>
-  <section class="controls" aria-label="Asset filters">
-    <input id="search" type="search" placeholder="Search assets…" aria-label="Search assets">
-    <select id="state" aria-label="Filter by state"><option value="">All states</option>${selectOptions(states)}</select>
-    <select id="kind" aria-label="Filter by kind"><option value="">All kinds</option>${selectOptions(kinds)}</select>
-    <select id="provider" aria-label="Filter by provider"><option value="">All providers</option>${selectOptions(providers)}</select>
-  </section>
-  <p id="summary" aria-live="polite"></p>
+  <div class="toolbar">
+    <section class="controls" id="filters" aria-label="Asset filters">
+      <input id="search" type="search" placeholder="Search assets…" aria-label="Search assets" autocomplete="off">
+      <select id="state" aria-label="Filter by state" autocomplete="off"><option value="">All states</option>${selectOptions(states)}</select>
+      <select id="kind" aria-label="Filter by kind" autocomplete="off"><option value="">All kinds</option>${selectOptions(kinds)}</select>
+      <select id="provider" aria-label="Filter by provider" autocomplete="off"><option value="">All providers</option>${selectOptions(providers)}</select>
+    </section>
+    <div class="summary-row">
+      <p id="summary" role="status"></p>
+      <button id="clear" type="button" hidden>Clear filters</button>
+      <a class="to-filters" href="#filters">Filters</a>
+    </div>
+  </div>
+  <details class="state-meanings"><summary>What the states mean</summary><dl>${stateMeanings}</dl></details>
   <section id="results" aria-label="Asset gallery">${cards}</section>
 </main>
+${previewStateScript()}
 ${waveformRuntimeScript(hasAudio)}
 ${interactionRuntimeScript({ carousel: hasCarousel, hdri: hasHdri })}
 <script>
@@ -652,6 +781,25 @@ const controls = ["search", "state", "kind", "provider"].map((id) => document.ge
 const [search, state, kind, provider] = controls;
 const cards = [...document.querySelectorAll(".asset-card")];
 const summary = document.getElementById("summary");
+const clear = document.getElementById("clear");
+// The address holds the filters, so a filtered view can be shared and survives a visit to an asset page.
+function readAddress() {
+  const parameters = new URLSearchParams(location.search);
+  for (const control of controls) {
+    control.value = parameters.get(control.id) ?? "";
+    if (control.selectedIndex === -1) control.value = "";
+  }
+}
+function writeAddress() {
+  const url = new URL(location.href);
+  for (const control of controls) {
+    const value = control.value.trim();
+    if (value) url.searchParams.set(control.id, value);
+    else url.searchParams.delete(control.id);
+  }
+  url.hash = "";
+  history.replaceState(history.state, "", url);
+}
 function render() {
   const query = search.value.trim().toLowerCase();
   let visible = 0;
@@ -663,19 +811,35 @@ function render() {
     card.hidden = !show;
     if (show) visible += 1;
   }
-  summary.textContent = visible + (visible === 1 ? " asset" : " assets") + " shown";
+  const filtered = controls.some((control) => control.value.trim());
+  summary.textContent = filtered ? visible + " of " + cards.length + " assets" : cards.length + (cards.length === 1 ? " asset" : " assets");
+  clear.hidden = !filtered;
   let empty = document.getElementById("empty");
   if (!visible && !empty) {
     empty = document.createElement("p");
     empty.id = "empty";
     empty.className = "empty";
-    empty.textContent = "No assets match these filters.";
+    empty.textContent = "No assets match these filters. Clear the filters to see all of them.";
     document.getElementById("results").append(empty);
-  } else if (empty) {
+  } else if (visible && empty) {
     empty.remove();
   }
 }
-for (const control of controls) control.addEventListener("input", render);
+for (const control of controls) control.addEventListener("input", () => { render(); writeAddress(); });
+clear.addEventListener("click", () => {
+  for (const control of controls) control.value = "";
+  render();
+  writeAddress();
+  search.focus();
+});
+document.getElementById("results").addEventListener("click", (event) => {
+  const thumbnail = event.target.closest(".thumbnail");
+  if (!thumbnail || event.target.closest("button, a")) return;
+  const { href } = thumbnail.closest(".asset-card").querySelector("h2 a");
+  if (event.metaKey || event.ctrlKey) open(href, "_blank", "noopener");
+  else location.assign(href);
+});
+readAddress();
 render();
 </script>
 </body>
@@ -698,7 +862,7 @@ export function renderCatalogAssetHtml(asset) {
     detailRow("Asset id", asset.id, { code: true }),
     detailRow("Kind", asset.kind),
     detailRow("Media type", asset.mediaType, { code: true }),
-    detailRow("State", asset.state),
+    detailRow("State", STATE_MEANINGS[asset.state] ? `${asset.state}: ${STATE_MEANINGS[asset.state]}` : asset.state),
     detailRow("Provider", `${asset.provider.label} · ${asset.provider.distribution}`),
     detailRow("License", asset.license.spdx, { code: true }),
     detailRow("Attribution", asset.license.attribution),
@@ -730,6 +894,8 @@ export function renderCatalogAssetHtml(asset) {
   const description = asset.state === "recipe"
     ? `Preview and generation recipe details for ${asset.title}.`
     : `Preview and provenance details for ${asset.title}.`;
+  const previewUrl = previewConfig(asset).previewUrl || asset.source.url;
+  const image = previewKind(asset) === "image" && previewUrl ? scaledImageUrl(previewUrl, 1024) : null;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -737,6 +903,7 @@ export function renderCatalogAssetHtml(asset) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(asset.title)} · asset-tooling</title>
   <meta name="description" content="${escapeHtml(description)}">
+  ${pageHeadTags({ title: asset.title, description, path: assetPath(asset), image })}
   ${modelViewerModuleScript(hasModel)}
   <style>
     :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
@@ -744,7 +911,7 @@ export function renderCatalogAssetHtml(asset) {
     body { margin: 0; background: Canvas; color: CanvasText; }
     main { max-width: 920px; margin: 0 auto; padding: 36px 24px 80px; }
     a { color: LinkText; }
-    .back { display: inline-block; margin-bottom: 28px; }
+    .back { display: inline-block; margin-bottom: 18px; padding: 10px 0; }
     .page-actions { margin: 18px 0 0; }
     .page-actions a { font-weight: 700; }
     .hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr); gap: 28px; align-items: start; }
@@ -784,7 +951,7 @@ export function renderCatalogAssetHtml(asset) {
 </head>
 <body>
 <main>
-  <a class="back" href="../../">← Back to gallery</a>
+  <a class="back" href="../../#${escapeHtml(encodeURIComponent(cardAnchor(asset.archive?.id ?? asset.id)))}">← Back to gallery</a>
   <section class="hero">
     ${renderThumbnail(asset, { detail: true })}
     <div>
@@ -801,6 +968,17 @@ export function renderCatalogAssetHtml(asset) {
     ${renderMemberList(asset, { detail: true })}
   </section>
 </main>
+<script>
+// Coming from the gallery, "back" returns to the same filters and scroll position; otherwise the link opens this asset's card.
+document.querySelector(".back").addEventListener("click", (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || history.length < 2 || !document.referrer) return;
+  const from = new URL(document.referrer);
+  if (from.origin !== location.origin || from.pathname !== new URL("../../", location.href).pathname) return;
+  event.preventDefault();
+  history.back();
+});
+</script>
+${previewStateScript()}
 ${waveformRuntimeScript(hasAudio)}
 ${interactionRuntimeScript({ carousel: hasCarousel, hdri: hasHdri })}
 </body>
