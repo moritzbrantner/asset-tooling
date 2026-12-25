@@ -236,6 +236,49 @@ What it saves is Blender's start: 0.4 to 1 s, twice for a step that runs and onc
 
 Other work on the machine moved the rock graph's totals by more than the starts it saves. Its time goes into the steps themselves: the Python loop that fills a baked map's margins, the bake, the collapse, building the node trees and the silhouette renders.
 
+### A preview session
+
+A run builds the core's blocks and the group's family before it evaluates the group, and for a large family that is the whole wait: Town House took 32.1 s to build its 2,181 nodes and 0.05 s to evaluate ([#1451](https://github.com/moritzbrantner/asset-tooling/issues/1451) has the reason). A warm Blender does not change that, because it starts every request from Blender's factory state. A preview session keeps the trees instead, so a changed value is answered from them:
+
+```ts
+import { openGeometryPreview } from "asset-tooling/src/geometry-preview.ts"; // beside geometry-nodes.ts
+
+const session = openGeometryPreview({ cacheDirectory });
+const house = await session.run(
+  { schemaVersion: 1, group: "Town House", values: { Windows: 0.2 } },
+  { outputDirectory, baseDirectory, signal, onPhase: (phase) => console.log(phase) },
+);
+await session.close();
+```
+
+- **The same request, checks and files.** `run` takes `runGeometryNodeGroup`'s request and makes its checks: the request's shape, each value against the interface, each input's [geometry kind](#geometry-kinds) and materials before Blender, each output's kind after it. It writes the same `<output>.glb` and `<output>.geometry.json`, and a rejected request writes nothing.
+- **The same bytes.** For the same request the files have the ordinary run's bytes. `test/blender/recipes/geometry-preview.test.ts` compares them for Town House and for a spiral swept into a tube, over changed values and back.
+- **Disposable** (Decision 7.1.4). A preview adds no generation-cache entry and writes no receipt. Its result says `preview: true`, and `geometry-nodes.preview.json` beside the outputs says so too. A directory that holds a run's receipts is refused, so a receipt never sits beside other bytes. Run the group for a verified output.
+- **One Blender per family**, started by the first request for it (`adapters/blender/geometry_nodes_preview.py`). So a request runs in the state an ordinary run has: a factory-startup Blender holding the core's blocks and one family. Everything a request creates there (wrapper trees, host objects, imported inputs, materials) is removed after it; `status()` reports the data blocks each Blender holds, and fifty requests leave the number where it was. `families` (default 4) limits the Blenders kept; the one unused for longest is closed for a new family.
+- **Nothing stale.** A Blender answers for the digests of what it built: the runner, the interchange, the core and the family module. Editing one of them gives the next request another Blender, which builds again. Blender checks each file's bytes against the digest before it executes them.
+- **What a request is doing.** `onPhase` receives `building` (the family's trees are being built, with `expectedSeconds` from the last build when the session has a cache directory), `running`, or `ordinary`. The result carries `built`, `buildSeconds`, `seconds` and `timing`: the seconds spent preparing here, waiting for the Blender, and in Blender reading the inputs, evaluating the group and writing the outputs.
+- **Giving a request up.** Requests for one family take turns. `signal` gives one up: while it waits, at once; while it runs, at once for its caller, and Blender finishes it, because Blender cannot stop an evaluation. The next request then waits for the rest of that evaluation. If the given-up one runs on for as long as the family took to build (at least 2 s; `abandonAfter` sets it), its Blender is replaced, since waiting longer would cost more than building again. `runTimeout` (600 s) replaces the Blender of any request that runs that long.
+- **Other runners.** A [world mesh source](#world-mesh-sources) or a [mesh operation](#mesh-operations) has no kept trees. The session runs it through `runGeometryNodeGroup`, with its cache entry and receipts, and the result says `preview: false` with the reason.
+
+`package.json` does not list the module under `exports`: the release planner takes any edit of that file for a dependency change and republishes every kit ([#1453](https://github.com/moritzbrantner/asset-tooling/issues/1453)). A consumer imports it by its path beside `src/geometry-nodes.ts`.
+
+Seconds from the request to the files, Blender 5.3.0, on a shared 16-core machine at load 33 to 58, 2026-12-25:
+
+| Request | Ordinary run | Preview, first | Preview, later |
+| --- | --- | --- | --- |
+| Town House, `Windows` changed | 84 | 64 (63 building) | 0.10, 0.11, 0.11 |
+| Spiral, `Turns` changed | | 0.84 | 0.01, 0.01 |
+
+A later request's time is the request itself. In a chain, each node also reads its inputs from the files the node before it wrote, and for a mesh the size of a house that read is most of the node ([#1452](https://github.com/moritzbrantner/asset-tooling/issues/1452)). Milliseconds for one node, same day, load 23 to 38:
+
+| Node | Here, before and after | Blender reads the inputs | Evaluates | Writes |
+| --- | --- | --- | --- | --- |
+| Spiral | 6 | 0 | 2 to 3 | 3 to 4 |
+| Curve to Mesh ← the spiral | 7 to 10 | 1 | 3 to 4 | 9 to 13 |
+| Scatter on Surface ← the tube (46 to 76 KiB) | 7 to 10 | 6 to 8 | 4 | 4 to 8 |
+| Town House | 9 to 16 | 0 | 21 to 28 | 46 |
+| Scatter on Surface ← Town House (717 to 786 KiB, 11,000 to 12,000 triangles) | 10 to 11 | 535 to 803 | 5 to 8 | 15 to 18 |
+
 ### A saved graph
 
 A kit can take its pieces from a graph saved in ProcGen Studio ([`src/geometry-graph.ts`](../src/geometry-graph.ts), [#1308](https://github.com/moritzbrantner/asset-tooling/issues/1308)), so the file is their definition. The [limestone rocks](limestone-rocks.md#edit) are the first.
@@ -394,6 +437,8 @@ Point clouds and curves carry their attributes, but not their materials.
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/rock-levels.test.ts` runs a Bedded Rock through its levels, their check and its hull. A level cut in half, a level that saves nothing and a mesh over its budget are refused by name.
 
 `BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/pack-atlas.test.ts` packs ten patches with noise for maps and reads every triangle of the results back from the GLBs: each texel must be the patch's own. Swapped rectangles, a rectangle one pixel off and a missing margin fail that measure. The [oracle](oracle-parity.md) is the limestone kit's own atlas step: `test/blender/limestone-rocks/limestone-rocks.test.ts` packs the pieces of its build at full detail and at the coarsest level. Rectangles, normal and roughness images are identical, and UVs agree within a thousandth of a pixel. The kit also applies its stone grade to the packed colour, which the operation leaves out ([#1264](https://github.com/moritzbrantner/asset-tooling/issues/1264)); with the grade applied, the colours are identical.
+
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/geometry-preview.test.ts` checks a [preview session](#a-preview-session) against the ordinary run: Town House and a spiral swept into a tube have the run's bytes over changed values and back, and the comparison tells one value's house from another's. It also checks that the trees are built once, that a preview leaves no receipt and no cache entry and refuses a run's directory, that fifty requests leave Blender's data blocks where they were, that a given-up request rejects at once while the next is answered (by the same Blender, or a new one when the old one ran on), that an edited family module is built again and its change shows, and that a mesh operation runs as an ordinary step. It runs in a copy of `src` and `adapters` that holds two families, because one test edits a family module.
 
 ## Mesh operations
 
