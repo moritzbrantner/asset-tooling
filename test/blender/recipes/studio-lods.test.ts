@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TorusGeometry } from "three";
 import { Document, NodeIO } from "@gltf-transform/core";
-import { buildStudioLods, packLevel } from "../../../scripts/studio-lods.ts";
+import { buildStudioLods, GROUP_PROFILES, groupProfile, packLevel } from "../../../scripts/studio-lods.ts";
+import { listGeometryOperations, runGeometryNodeGroup } from "../../../src/geometry-nodes.ts";
 import { sha256Bytes } from "../../../src/hash.js";
 
 test("a stale Studio digest fails before Blender and leaves no kit", async () => {
@@ -22,6 +23,160 @@ test("a stale Studio digest fails before Blender and leaves no kit", async () =>
     const kit = join(root, "kit");
     await assert.rejects(buildStudioLods(root, kit), /Changed Studio mesh: rock/);
     await assert.rejects(access(kit), /ENOENT/);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+// --- Which profile a group's mesh gets (#1410) -------------------------------------------------------------------
+
+/** Each outside tool's group with ours that took over from it, by the profile both must get. */
+const TAKEN_OVER = {
+  terrain: [["Infinigen Mountain", "Terrain"], ["Infinigen Mesa", "Mesa"], ["Infinigen River", "River"],
+    ["Infinigen Canyon", "Canyon"], ["Infinigen Volcano", "Volcano"]],
+  foliage: [["Infinigen Plant", "Plant"], ["Infinigen Flower", "Flower"]],
+  "by-materials": [["Infinigen Table", "Table"], ["Infinigen Chair", "Chair"], ["Infinigen Bench", "Bench"], ["Infinigen Sofa", "Sofa"],
+    ["Infinigen Boulder", "Boulder"], ["French House", "Town House"]],
+} as const;
+
+test("an outside tool's group and ours that took over from it have one LOD profile", () => {
+  for (const [row, pairs] of Object.entries(TAKEN_OVER)) {
+    for (const [theirs, ours] of pairs) assert.deepEqual([groupProfile(theirs), groupProfile(ours)], [row, row], `${theirs} and ${ours}`);
+  }
+  assert.deepEqual([groupProfile("MTree"), groupProfile("Rock Field")], ["blade-canopy", "baked"]);
+  // The one pair that differs: Cliff misses the floor under terrain in a run where it passes as a solid piece (#1427).
+  assert.deepEqual([groupProfile("Infinigen Cliff"), groupProfile("Cliff")], ["terrain", "by-materials"], "move Cliff to terrain with the fix of #1427");
+  assert.equal(groupProfile("Tree", "Leaves"), groupProfile("Tree"), "a group's row is for every mesh output it has");
+  assert.equal(groupProfile("A Group Added Later"), undefined);
+});
+
+const blender = (!process.env.ASSET_TOOLING_BLENDER || !process.env.BLENDER_TESTS) && "set BLENDER_TESTS and ASSET_TOOLING_BLENDER";
+
+test("every mesh output of the library has a row in GROUP_PROFILES, and every row names one", { skip: blender, timeout: 300000 }, async () => {
+  const root = await mkdtemp(join(tmpdir(), "studio-rows-"));
+  try {
+    const { groups } = await listGeometryOperations({ cacheDirectory: join(root, "cache") });
+    // What a Studio run can hold as a triangle mesh: every mesh output of a group, an outside tool or a mesh operation.
+    const outputs = groups.filter(group => group.role === "group").flatMap(group => group.outputs
+      .filter(socket => socket.type === "GEOMETRY" && (socket.geometryKind === "mesh" || socket.geometryKind === "any"))
+      .map(socket => ({ group: group.name, socket: socket.name })));
+    const listed = new Set(outputs.flatMap(({ group, socket }) => [group, group + "/" + socket]));
+    for (const name of ["Flower", "Infinigen Flower", "Simplify Mesh", "Tree/Leaves"]) assert.ok(listed.has(name), `${name} is listed`);
+    assert.deepEqual(outputs.filter(({ group, socket }) => !groupProfile(group, socket)).map(({ group, socket }) => group + "/" + socket), [],
+      "a mesh output without a LOD profile: name its group in a row of GROUP_PROFILES in scripts/studio-lods.ts (by-materials when it needs no rule of its own)");
+    assert.deepEqual(Object.values(GROUP_PROFILES).flat().filter(name => !listed.has(name)), [], "a row of GROUP_PROFILES names a group or an output the library does not list with a mesh");
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+/**
+ * A canyon as a GLB the way Studio's are: one sheet of `cells` by `cells` squares, 30 m wide and 8 m high, its floor
+ * and its walls two materials over the same vertices.
+ */
+async function canyonSheet(cells: number) {
+  const positions: number[] = [];
+  for (let j = 0; j <= cells; j++) {
+    for (let i = 0; i <= cells; i++) {
+      const x = -15 + 30 * i / cells, z = -15 + 30 * j / cells;
+      const rise = Math.min(1, Math.max(0, (Math.abs(x) + 1.5 * Math.sin(z * .5) - 4) / 7));
+      positions.push(x, 8 * rise * rise * (3 - 2 * rise) + (rise > 0 ? .3 * Math.sin(x * 1.3) * Math.cos(z * .9) * rise : 0), z);
+    }
+  }
+  const faces: Record<"Canyon Wall" | "Canyon Floor", number[]> = { "Canyon Wall": [], "Canyon Floor": [] };
+  for (let j = 0; j < cells; j++) {
+    for (let i = 0; i < cells; i++) {
+      const a = j * (cells + 1) + i, b = a + 1, c = a + cells + 1, d = c + 1;
+      for (const triangle of [[a, c, b], [b, c, d]]) {
+        faces[triangle.every(vertex => positions[vertex * 3 + 1] === 0) ? "Canyon Floor" : "Canyon Wall"].push(...triangle);
+      }
+    }
+  }
+  const doc = new Document(), buffer = doc.createBuffer();
+  const position = doc.createAccessor().setType("VEC3").setArray(new Float32Array(positions)).setBuffer(buffer);
+  const mesh = doc.createMesh();
+  for (const [name, indices] of Object.entries(faces)) {
+    if (indices.length) mesh.addPrimitive(doc.createPrimitive().setMaterial(doc.createMaterial(name)).setAttribute("POSITION", position)
+      .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices)).setBuffer(buffer)));
+  }
+  doc.createScene().addChild(doc.createNode().setMesh(mesh));
+  return new NodeIO().writeBinary(doc);
+}
+
+/** A mesh's open edges as its sorted border points, and the points both of two materials use. */
+function outline(document: Document) {
+  const edges = new Map<string, number>();
+  const users = new Map<string, Set<number>>();
+  const parts = document.getRoot().listMeshes().flatMap(mesh => mesh.listPrimitives());
+  for (const [slot, part] of parts.entries()) {
+    const positions = part.getAttribute("POSITION")!, indices = part.getIndices()!.getArray()!;
+    for (let i = 0; i < indices.length; i += 3) {
+      const corners = [0, 1, 2].map(corner => positions.getElement(indices[i + corner]!, []).join(","));
+      for (const [index, corner] of corners.entries()) {
+        users.set(corner, (users.get(corner) ?? new Set()).add(slot));
+        const edge = [corner, corners[(index + 1) % 3]!].sort().join("|");
+        edges.set(edge, (edges.get(edge) ?? 0) + 1);
+      }
+    }
+  }
+  const border = new Set([...edges].filter(([, faces]) => faces === 1).flatMap(([edge]) => edge.split("|")));
+  return {
+    border: [...border].sort(), seam: [...users.values()].filter(slots => slots.size > 1).length,
+    materials: parts.map(part => part.getMaterial()!.getName()).sort(),
+  };
+}
+
+test("a run that names our groups builds the levels of a run that names the tools': a sheet's whole border, a flower's cutout floor", {
+  skip: blender, timeout: 900000,
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), "studio-groups-"));
+  try {
+    const io = new NodeIO();
+    // The flower of the issue: Studio's garden with its flower changed to Flower, at the graph's seed and scale.
+    const grown = await runGeometryNodeGroup({ schemaVersion: 1, group: "Flower", values: { Seed: 42, Scale: 1 }, geometry: {} },
+      { outputDirectory: join(root, "flower"), baseDirectory: root, cacheDirectory: join(root, "cache") });
+    const meshes: Record<string, Uint8Array> = {
+      "sheet.glb": await canyonSheet(36), "flower.glb": await readFile(grown.outputs.Mesh!.glb.path),
+      // Too few triangles for a second level: the control costs no Blender run.
+      "top.glb": await canyonSheet(4),
+    };
+    for (const [file, bytes] of Object.entries(meshes)) await writeFile(join(root, file), bytes);
+    const node = (id: string, group: string, file: string) => ({ id, group, outputs: [{
+      socket: "Mesh", key: "mesh", summary: { mesh: { triangles: 1 } },
+      glb: { path: file, sha256: sha256Bytes(meshes[file]!), byteLength: meshes[file]!.length },
+    }] });
+    await writeFile(join(root, "geometry.json"), JSON.stringify({ schema: "procgen-studio.geometry-run.v1", nodes: [
+      node("canyon", "Canyon", "sheet.glb"), node("infinigen-canyon", "Infinigen Canyon", "sheet.glb"),
+      node("infinigen-flower", "Flower", "flower.glb"), node("table", "Table", "top.glb"),
+    ] }));
+    const kit = await buildStudioLods(root, join(root, "lods"));
+    const { assets } = JSON.parse(await readFile(join(kit, "studio.json"), "utf8"));
+    const piece = (key: string) => assets.find((asset: { key: string }) => asset.key === key);
+    const ends = ({ lodChain }: { lodChain: { boundingSphere: { radius: number }; levels: { referenceMaxDistance: number | null }[] } }) =>
+      lodChain.levels.map(level => level.referenceMaxDistance === null ? null : Math.round(level.referenceMaxDistance / lodChain.boundingSphere.radius / 2));
+
+    const ours = piece("canyon"), theirs = piece("infinigen-canyon");
+    assert.deepEqual([ours.profile, ours.lodChain.coverage, ends(ours)], ["terrain", "solid", [3, 6, 18, null]]);
+    assert.deepEqual([theirs.profile, theirs.lodChain], [ours.profile, ours.lodChain], "the same sheet under either name");
+    const source = outline(await io.readBinary(meshes["sheet.glb"]!));
+    assert.deepEqual([source.border.length, source.materials], [4 * 36, ["Canyon Floor", "Canyon Wall"]]);
+    let seam = source.seam;
+    for (const level of ["lod1", "lod2", "lod3"]) {
+      assert.deepEqual(await readFile(join(kit, `canyon.${level}.glb`)), await readFile(join(kit, `infinigen-canyon.${level}.glb`)), level);
+      const reduced = outline(await io.read(join(kit, `canyon.${level}.glb`)));
+      assert.deepEqual(reduced.border, source.border, `${level} keeps every point of the sheet's border, and opens no edge inside it`);
+      assert.deepEqual(reduced.materials, source.materials, `${level} keeps both materials`);
+      // A seam taken for a border would keep every one of its points.
+      assert.ok(reduced.seam < seam, `${level}: the line between floor and wall thins with the sheet, ${reduced.seam} of ${seam} points`);
+      seam = reduced.seam;
+    }
+
+    const flower = piece("infinigen-flower");
+    assert.deepEqual([flower.profile, flower.lodChain.coverage, ends(flower)], ["foliage", "cutout", [6, 16, 60, null]]);
+    // What Worldgen's interior kit takes from a garden run.
+    await access(join(kit, "infinigen-flower.lod2.glb"));
+    const table = piece("table");
+    assert.deepEqual([table.profile, table.lodChain.coverage, table.lodChain.levels.length], ["solid", "solid", 1], "a group with no rule of its own stays solid");
   } finally {
     await rm(root, { force: true, recursive: true });
   }

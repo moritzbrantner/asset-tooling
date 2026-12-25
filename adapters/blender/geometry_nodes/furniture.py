@@ -23,6 +23,11 @@ infinigen2/objects/storage.py with `box` and `metric_box_uv` of util/mesh.py. It
 (asset-tooling#1372). Infinigen neither creases nor subdivides a bench. test/blender/oracles/bench.test.ts measures
 both.
 
+Infinigen ends what a chair or a bench stands on half the seat's thickness below the seat's corners, and where a thin
+seat dips far, a grid's legs, a frame's bar or the top of a thick leg come up through it. Chair and Bench end them
+below the seat's upper face instead (`under_seat`, the owner's decision of 2026-12-24, asset-tooling#1384). Their
+setting Legs Under Seat turns that off, and they are then Infinigen's point for point as before.
+
 Sofa is ported the same way from `sofa_rand` in infinigen2/objects/sofa.py (by Alexander Raistrick, Stamatis
 Alexandropoulos and Yiming Zuo) with the box cushion and its piping of cushion.py and `instances_on_line` of
 util/instance.py: a board under the seat, a board behind it and an arm at either end, square, round or bent by two
@@ -158,6 +163,10 @@ GRID_LEAST, GRID_SHARE, GRID_MARGIN = .02, (0, .15), (.04, .08)
 # Metres between the grid's legs, as a bell curve, and at most MOST_SPACING of the base's longer side. A row has as
 # many legs as fit, from GRID_LEGS[0] to GRID_LEGS[1]. Only the legs within GRID_RIM metres of the grid's rim are built.
 GRID_SPACING, MOST_SPACING, GRID_LEGS, GRID_RIM = (.5, .3, .25, 1.4), .55, (2, 5), 1e-4
+# The setting of Chair and of Bench that ends what a seat stands on below its upper face (`under_seat`); the metres
+# over the floor that a seat is looked down on from, more than any piece is high or wide; and the metres a piece has
+# to be too high by to be made shorter at all, a hundredth of a millimetre.
+FITTED, FAR, SLACK = "Legs Under Seat", 10, 1e-5
 
 # --- What Infinigen draws for one sofa (sofa_rand). Spans are (least, most); the width is a bell curve. ---
 SOFA_DEPTH, SOFA_WIDTH, SOFA_HEIGHT = (.82, 1.08), (1.75, .75, .9, 3), (.76, .98)  # metres
@@ -314,8 +323,9 @@ SEAT_PARTS = ("Seat", "Back", "Slats")  # the parts with a material slot each, w
 
 def seat_and_back(c, b, s, materials, piece, depth, width, height):
     """What Chair and Bench share: a seat `depth` by `width` with its upper face at `height`, and on its rear edge the
-    back the piece's settings and seed say. Returns the seat, the back, and how far below the seat's upper face the
-    back's foot is, which is where the legs start too.
+    back the piece's settings and seed say. Returns the seat, the back, how far below the seat's upper face the
+    back's foot is, which is where the legs start too, and the seat as built, before any rounding, which the legs
+    are fitted under (`under_seat`).
 
     Like a `part` it is a group of its own, built once and used as a node, so that a second piece with a seat costs
     a node and not the seat's 250. Unlike a part it draws from the seed: the piece hands it its Seed, Variety and seat
@@ -328,7 +338,7 @@ def seat_and_back(c, b, s, materials, piece, depth, width, height):
             socket.default_value = materials[f"{piece} {socket.name.removesuffix(' Material')}"]
         else:
             b.feed(socket, sizes[socket.name] if socket.name in sizes else s.source[socket.name])
-    return made.outputs["Seat"], made.outputs["Back"], c.F(b, made.outputs["Sink"])
+    return made.outputs["Seat"], made.outputs["Back"], c.F(b, made.outputs["Sink"]), made.outputs["Pan"]
 
 
 def seat_tree(c):
@@ -344,6 +354,7 @@ def seat_tree(c):
     c.socket(tree, "Seat", "OUTPUT", "NodeSocketGeometry", "The seat.")
     c.socket(tree, "Back", "OUTPUT", "NodeSocketGeometry", "The back, on the seat's rear edge.")
     c.socket(tree, "Sink", "OUTPUT", "NodeSocketFloat", "Metres from the seat's upper face down to the back's foot.")
+    c.socket(tree, "Pan", "OUTPUT", "NodeSocketGeometry", "The seat as built, before any rounding: what its legs are fitted under.")
     b = c.Builder(tree)
     s = Settings(c, b)
     once, (depth, width, height) = s.once, (s.value(name) for name in SEAT_SIZES)
@@ -353,8 +364,8 @@ def seat_tree(c):
         c, b, depth, width * .5, thickness, s.sized("Front Bow", s.bell(FRONT_BOW, C_FRONT), FRONT_BOW[0]) * depth, s.ranged("Rear Bow", BACK_BOW, C_REAR) * depth,
         s.sized("Front Dip", once((0, 1), C_DIP) ** 2 * FRONT_DIP, FRONT_DIP_MIDDLE) * depth,
     )
-    pan = add(b, "GeometryNodeTransform", {"Geometry": pan, "Translation": b.xyz(0, 0, height)}).outputs["Geometry"]
-    pan = switch(b, s.source["Rounded"], pan, rounded(c, b, pan, b.min(.5, s.ranged("Seat Rounding", SEAT_ROUND, C_ROUND)) * thickness))
+    built = add(b, "GeometryNodeTransform", {"Geometry": pan, "Translation": b.xyz(0, 0, height)}).outputs["Geometry"]
+    pan = switch(b, s.source["Rounded"], built, rounded(c, b, built, b.min(.5, s.ranged("Seat Rounding", SEAT_ROUND, C_ROUND)) * thickness))
 
     # The back stands half the seat's thickness deep in it, where no rounding of the seat uncovers its foot.
     sink, over = thickness * .5, s.ranged("Back Height", BACK_HEIGHT, C_BACK_HEIGHT)
@@ -380,7 +391,7 @@ def seat_tree(c):
     # A panel is rounded by a share of its depth; slats and their rail only have their edges broken.
     back = switch(b, s.source["Rounded"], back, rounded(c, b, back, b.mix(solid, EDGE_BREAK, b.min(.5, s.ranged("Panel Rounding", PANEL_ROUND, C_PANEL_ROUND)) * panel_depth)))
     out = b.add("NodeGroupOutput")
-    for name, result in (("Seat", paint(b, pan, materials["Seat"])), ("Back", back), ("Sink", sink)):
+    for name, result in (("Seat", paint(b, pan, materials["Seat"])), ("Back", back), ("Sink", sink), ("Pan", built)):
         b.feed(out.inputs[name], result)
     return tree
 
@@ -396,6 +407,7 @@ def chair(c, materials):
         ("Splay", number, "How far out the legs' feet stand against their tops, both measured from the seat's middle: 1 is upright.", middle(SPLAY), .5, 2),
         ("Stretchers", whole, "Rails between the legs: 1 none, 2 one from each leg to the next, 3 two that cross under the middle. 0 leaves it to the seed, each as often.", 0, 0, 3),
         ("Stretcher Height", number, "Where on a leg its stretcher starts, as a share of the leg from the floor.", middle(RAISED), .05, .95),
+        (FITTED, "NodeSocketBool", "Whether the legs end below the seat's upper face wherever it dips. On, each leg is as much shorter as it takes to end half the seat's thickness below the lowest of the face over it. Off, all four end half the thickness below the seat's corners, as Infinigen builds them, and the top of a thick leg shows on a thin seat that dips far.", True, None, None),
         ("Rounded", "NodeSocketBool", "Whether the edges are rounded as Infinigen rounds them: the seat's and a panel's by their Rounding, a slat's and its rail's by a millimetre. Off leaves every edge as it is built, for about two fifths fewer triangles.", True, None, None),
         ("Subdivision", whole, "How often the surface is subdivided. 0 is the mesh Infinigen hands over: about 1,200 triangles with a panel back, 2,100 to 5,600 with slats. 4 is what Infinigen renders.", 0, 0, 4),
     ]:
@@ -406,12 +418,13 @@ def chair(c, materials):
     once = s.once
 
     depth, width, height = s.ranged("Depth", CHAIR_DEPTH, C_DEPTH), s.ranged("Width", CHAIR_WIDTH, C_WIDTH), s.ranged("Seat Height", SEAT_HEIGHT, C_HEIGHT)
-    seat, back, sink = seat_and_back(c, b, s, materials, CHAIR, depth, width, height)
+    seat, back, sink, pan = seat_and_back(c, b, s, materials, CHAIR, depth, width, height)
     spread = 1 - s.ranged("Leg Inset", CHAIR_INSET, C_INSET) * 2
     legs = four_legs(
         c, b, depth * spread, width * spread, height - sink, s.ranged("Leg Thickness", CHAIR_LEG, C_LEG), 0, s.shifted("Splay", SPLAY, C_SPLAY),
         s.chosen("Stretchers", 1 + b.floor(once((0, STRETCHERS), C_STRETCHERS))) - 1, 1 - s.shifted("Stretcher Height", RAISED, C_RAISED),
     )
+    legs = switch(b, s.source[FITTED], legs, under_seat(c, b, legs, pan, sink))
     # Infinigen creases every sharp edge of the whole chair.
     finished(c, b, s, creased(c, b, join(b, seat, back, paint(b, legs, materials["Chair Legs"]))))
     return tree
@@ -433,6 +446,7 @@ def bench(c, materials):
         ("Grid Leg Thickness", number, "A leg of the grid is 0.02 m plus this share of the base's shorter side across, square and upright.", middle(GRID_SHARE), 0, .5),
         ("Grid Margin", number, "How far in from the base's sides the grid's legs stand, as a share of its depth and of its width.", middle(GRID_MARGIN), 0, .3),
         ("Grid Spacing", number, "Metres between the grid's legs at most: each way as many legs as fit, from 2 to 5, and only those on the grid's rim, so a bench has a row along its front and one along its rear. At most 0.55 of the base's longer side.", GRID_SPACING[0], .05, 3),
+        (FITTED, "NodeSocketBool", "Whether what the seat stands on ends below the seat's upper face wherever it dips. On, each leg and each frame is as much shorter as it takes to end half the seat's thickness below the lowest of the face over it. Off, all end half the thickness below the seat's corners, as Infinigen builds them, and a grid's legs or a frame's bar show on a thin seat that dips far.", True, None, None),
         ("Rounded", "NodeSocketBool", "Whether the edges are rounded as Infinigen rounds them: the seat's and a panel's by their Rounding, a slat's and its rail's by a millimetre. Off leaves every edge as it is built, for fewer triangles.", True, None, None),
         ("Subdivision", whole, "How often the surface is subdivided. 0 is the mesh Infinigen builds and renders: it does not subdivide a bench. More rounds it as a chair is rounded, with about four times the triangles each time.", 0, 0, 4),
     ]:
@@ -443,7 +457,7 @@ def bench(c, materials):
     once = s.once
 
     depth, width, height = s.ranged("Depth", BENCH_DEPTH, C_DEPTH), s.ranged("Width", BENCH_WIDTH, C_WIDTH), s.ranged("Seat Height", BENCH_HEIGHT, C_HEIGHT)
-    seat, back, sink = seat_and_back(c, b, s, materials, BENCH, depth, width, height)
+    seat, back, sink, pan = seat_and_back(c, b, s, materials, BENCH, depth, width, height)
     # A long span needs its legs near its ends: the base takes most of the seat, and nothing of it splays.
     spread = s.ranged("Base Spread", BASE_SPREAD, B_SPREAD)
     long, across, under = depth * spread, width * spread, height - sink
@@ -456,10 +470,14 @@ def bench(c, materials):
         BENCH_FRAME_SPAN, BENCH_FRAME_SPLAY,
     )
     spacing = b.min(s.sized("Grid Spacing", s.bell(GRID_SPACING, B_SPACING), GRID_SPACING[0]), b.max(long, across) * MOST_SPACING)
-    grid = grid_legs(c, b, long, across, under, s.ranged("Grid Margin", GRID_MARGIN, B_MARGIN), spacing, GRID_LEAST + s.ranged("Grid Leg Thickness", GRID_SHARE, B_GRID_LEG) * b.min(long, across))
+    square = GRID_LEAST + s.ranged("Grid Leg Thickness", GRID_SHARE, B_GRID_LEG) * b.min(long, across)
+    grid = grid_legs(c, b, long, across, under, s.ranged("Grid Margin", GRID_MARGIN, B_MARGIN), spacing, square)
     pick = once((0, sum(BENCH_BASES)), B_BASE)
     base = s.chosen("Base", 1 + b.gt(pick, BENCH_BASES[0]) + b.gt(pick, BENCH_BASES[0] + BENCH_BASES[1]))
     stand = switch(b, b.gt(base, 2.5), switch(b, b.gt(base, 1.5), legs, frames), grid)
+    # A grid's legs are mapped in metres, so one that is made shorter is mapped along its new height.
+    fitted = under_seat(c, b, stand, pan, sink)
+    stand = switch(b, s.source[FITTED], stand, switch(b, b.gt(base, 2.5), fitted, upright_uv(c, b, fitted, b.gt(under, square))))
     # Infinigen creases nothing of a bench as a whole, because it does not subdivide it. For Subdivision the sharp
     # edges are creased as a chair's are.
     finished(c, b, s, creased(c, b, join(b, seat, back, paint(b, stand, materials["Bench Legs"]))))
@@ -841,6 +859,60 @@ def grid_legs(c, b, depth, width, height, margin, spacing, thick):
     legs = add(b, "GeometryNodeInstanceOnPoints", {"Points": places, "Instance": leg}).outputs["Instances"]
     legs = add(b, "GeometryNodeRealizeInstances", {"Geometry": legs}).outputs["Geometry"]
     return add(b, "GeometryNodeTransform", {"Geometry": legs, "Translation": b.xyz(depth * -.5, width * -.5, 0)}).outputs["Geometry"]
+
+
+@part("geometry", "geometry", "number")
+def under_seat(c, b, stand, pan, sink):
+    """What a seat stands on, ended below the seat's upper face wherever the face dips: the owner's decision of
+    2026-12-24 (asset-tooling#1384), where Infinigen does otherwise. Infinigen ends every base `sink` below the
+    seat's corners, so where a thin seat dips far, the legs of a grid, the bar of a frame or the top of a thick
+    leg come up through it. Here each connected piece of `stand`, a leg or a frame standing on Z = 0, is made as
+    much shorter as it takes to end `sink` below the lowest of the face over its top. That is the rule Infinigen has
+    for the middle of a chair's wheeled base (`center_bottom = seat_bottom - 0.375 * front_dip`), read off the seat
+    as built (`pan`) where each piece stands, and not from one number for the whole base. A piece is shortened whole,
+    as `standing` stretches a leg to its height: each of its points comes down in proportion to its height over the
+    piece's lowest, so its foot stays where it is. A stretcher ends far below the seat and stays as it is. What is
+    measured is a piece's highest point, so a leg that leans, whose top is tilted, ends a little lower than an
+    upright one even under a seat that does not dip.
+
+    The face is looked down on at nine places over a piece's top, which is the part of it within the seat's
+    thickness of its highest point: at the top's middle, its corners and the middles of its sides, seen from above.
+    A seat is a valley across its width that falls to its front. So its lowest over a leg is at a front corner of
+    the leg, and over a frame, or a leg in the middle of a row, in the middle of the front side."""
+    piece = b.add("GeometryNodeInputMeshIsland").outputs["Island Index"]
+    x, y, z = b.split(b.position())
+
+    def ends(value):
+        """The least and the most of a value within each piece."""
+        made = add(b, "GeometryNodeFieldMinAndMax", {"Value": value, "Group ID": piece}, data_type="FLOAT", domain="POINT").outputs
+        return c.F(b, made["Min"]), c.F(b, made["Max"])
+
+    low, top = ends(z)
+    high = b.gt(z, top - sink * 2)
+    (low_x, _), (_, high_x) = ends(either(c, b, high, FAR, x)), ends(either(c, b, high, -FAR, x))
+    (low_y, _), (_, high_y) = ends(either(c, b, high, FAR, y)), ends(either(c, b, high, -FAR, y))
+    lowest = None
+    for at_x in (low_x, (low_x + high_x) * .5, high_x):
+        for at_y in (low_y, (low_y + high_y) * .5, high_y):
+            ray = add(b, "GeometryNodeRaycast", {"Target Geometry": pan, "Source Position": b.xyz(at_x, at_y, FAR), "Ray Direction": (0, 0, -1), "Ray Length": FAR * 2}).outputs
+            # A place with no seat over it says nothing.
+            face = either(c, b, ray["Is Hit"], FAR, b.split(c.V(b, ray["Hit Position"]))[2])
+            lowest = face if lowest is None else b.min(lowest, face)
+    # A piece that is too high by less than SLACK stays as it is, bit for bit: so does every upright leg under a seat
+    # that does not dip.
+    over = top - (lowest - sink)
+    return b.set_position(stand, b.xyz(x, y, z - (z - low) * either(c, b, b.gt(over, SLACK), 0, over / b.max(top - low, 1e-6))))
+
+
+def upright_uv(c, b, geometry, tall):
+    """Boxes that stand on Z = 0, mapped by `board_uv` and made shorter since: the UVs of their sides run up them in
+    metres again. `tall` says whether a box was higher than wide when it was mapped, so that V was its height."""
+    (_, _, nz), (_, _, z) = b.split(facing(c, b)), b.split(b.position())
+    u, v, _ = b.split(b.attribute(UV, vector=True))
+    made = add(b, "GeometryNodeStoreNamedAttribute", {
+        "Geometry": geometry, "Selection": b.math("LESS_THAN", nz, .5), "Name": UV, "Value": b.xyz(either(c, b, tall, z, u), either(c, b, tall, v, z), 0),
+    }, data_type="FLOAT2", domain="CORNER")
+    return made.outputs["Geometry"]
 
 
 def board_uv(c, b, geometry):

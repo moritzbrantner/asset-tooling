@@ -18,7 +18,10 @@ parts out with `without` (["base"] for a table with nothing under its top), and 
                     are judged by themselves as well: `maps`, the furthest a corner's UV is from the nearest UV among
                     the other mesh's corners within that distance of its place, and `lone`, the corners of either
                     that have none there (none, where `points` is within that distance)
-  metrics          the numbers below
+  through           with `through`, for a piece with a seat: metres that what stands on the floor rises above the
+                    seat's upper face, at the most anywhere; less than 0 where it stays below the face everywhere.
+                    The upper face is the seat's top with the upper half of a rounded edge
+  metrics         the numbers below
 
 Points in the same place are one, so a piece is what is connected. Lengths are metres, in Blender's axes with Z up and
 the floor at the piece's lowest point. A table has a `top` and a `base`:
@@ -95,6 +98,7 @@ from scipy.spatial import cKDTree
 
 NEAR = .01  # metres from the floor or from the top that still count as reaching it
 CUTS = (.25, .9)  # of the base's height: below the lowest stretcher and above the highest
+UP = np.sqrt(.5)  # of a face's normal along Z: more, and the face looks up more than sideways
 COMPONENTS = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -254,25 +258,96 @@ def table(points, faces, part):
     }
 
 
-def chair(points, faces, part):
-    """A chair is taken apart by what is connected, not by its slots: Infinigen gives a chair's parts the same
-    material as often as not."""
+def level(piece):
+    """How much of a piece's surface lies level: a seat's upper and lower faces."""
+    a, b, c = (piece[0][piece[1][:, corner]] for corner in range(3))
+    return float(np.abs(np.cross(b - a, c - a)[:, 2]).sum() / 2)
+
+
+def seated(points, faces):
+    """A piece with a seat taken apart by what is connected: what stands on the floor, the seat, and the rest."""
     floor = points[:, 2].min()
     every = pieces(points, faces)
     legs = [piece for piece in every if piece[0][:, 2].min() < floor + NEAR]
     rest = [piece for piece in every if piece[0][:, 2].min() >= floor + NEAR]
-
-    def level(piece):
-        """How much of a piece's surface lies level: a seat's upper and lower faces."""
-        a, b, c = (piece[0][piece[1][:, corner]] for corner in range(3))
-        return float(np.abs(np.cross(b - a, c - a)[:, 2]).sum() / 2)
-
     if not rest:  # nothing but what stands on the floor: no chair, but it is measured as one
         rest, legs = legs, []
     seat = max(rest, key=level)
+    return legs, seat, [piece for piece in rest if piece is not seat]
+
+
+def merged(pieces_):
+    """Several pieces as one (points, triangles)."""
+    offsets = np.cumsum([0] + [len(piece[0]) for piece in pieces_[:-1]])
+    return np.concatenate([piece[0] for piece in pieces_]), np.concatenate([piece[1] + offset for piece, offset in zip(pieces_, offsets)])
+
+
+def reached(points, faces, at, chunk=1024):
+    """How high some triangles reach over each of the places `at` (x, y), seen from above: NaN where none is over it."""
+    a, b, c = (points[faces[:, corner]] for corner in range(3))
+    first, second = (b - a)[:, :2], (c - a)[:, :2]
+    twice = first[:, 0] * second[:, 1] - first[:, 1] * second[:, 0]
+    seen = np.abs(twice) > 1e-14  # a triangle seen edge-on is over nothing
+    twice = np.where(seen, twice, 1)
+    made = [np.zeros(0)]
+    for start in range(0, len(at), chunk):
+        off = at[start:start + chunk, None] - a[None, :, :2]
+        u = (off[..., 0] * second[:, 1] - off[..., 1] * second[:, 0]) / twice
+        v = (first[:, 0] * off[..., 1] - first[:, 1] * off[..., 0]) / twice
+        over = seen & (u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9)
+        made.append(np.where(over, a[:, 2] + u * (b - a)[:, 2] + v * (c - a)[:, 2], -np.inf).max(axis=1, initial=-np.inf))
+    made = np.concatenate(made)
+    return np.where(np.isfinite(made), made, np.nan)
+
+
+def crossings(points, sides, other, other_sides, chunk=1024):
+    """Where the edges of one mesh cross those of another, seen from above: the height of either's edge there."""
+    q, along = other[other_sides[:, 0]], other[other_sides[:, 1]] - other[other_sides[:, 0]]
+    mine, theirs = [np.zeros(0)], [np.zeros(0)]
+    for start in range(0, len(sides), chunk):
+        p, run = points[sides[start:start + chunk, 0]], points[sides[start:start + chunk, 1]] - points[sides[start:start + chunk, 0]]
+        turn = run[:, None, 0] * along[None, :, 1] - run[:, None, 1] * along[None, :, 0]
+        gap = q[None, :, :2] - p[:, None, :2]
+        crossed = np.abs(turn) > 1e-14
+        turn = np.where(crossed, turn, 1)
+        s = (gap[..., 0] * along[None, :, 1] - gap[..., 1] * along[None, :, 0]) / turn
+        t = (gap[..., 0] * run[:, None, 1] - gap[..., 1] * run[:, None, 0]) / turn
+        i, j = np.nonzero(crossed & (s >= 0) & (s <= 1) & (t >= 0) & (t <= 1))
+        mine.append(p[i, 2] + s[i, j] * run[i, 2])
+        theirs.append(q[j, 2] + t[i, j] * along[j, 2])
+    return np.concatenate(mine), np.concatenate(theirs)
+
+
+def through(points, faces):
+    """How far what a seat stands on rises above the seat's upper face, in metres: the most anywhere that both are
+    over the same place, so less than 0 where it stays below the face everywhere. None where nothing stands under
+    a seat. Both are flat triangles, so the most is at a point of either or where two of their edges cross seen from
+    above, and those are all looked at.
+
+    The seat's upper face is what of it looks up more than sideways: its top, with the upper half of a rounded edge.
+    The lower half is the seat's side. Infinigen makes a bench's frames as deep as its seat or deeper, so a frame's
+    bar stands out of the seat's front side at the corners: that is beside the seat, and not on it."""
+    legs, (seat, seat_faces), _ = seated(points, faces)
+    if not legs:
+        return None
+    base, base_faces = merged(legs)
+    a, b, c = (seat[seat_faces[:, corner]] for corner in range(3))
+    facing = np.cross(b - a, c - a)
+    up = seat_faces[facing[:, 2] > UP * np.maximum(np.linalg.norm(facing, axis=1), 1e-30)]
+    top = np.unique(up)
+    over_base, under_base = crossings(base, edges(base_faces)[0], seat, edges(up)[0])
+    above = np.concatenate([base[:, 2] - reached(seat, up, base[:, :2]), reached(base, base_faces, seat[top, :2]) - seat[top, 2], over_base - under_base])
+    return float(np.nanmax(above)) if np.isfinite(above).any() else None
+
+
+def chair(points, faces, part):
+    """A chair is taken apart by what is connected, not by its slots: Infinigen gives a chair's parts the same
+    material as often as not."""
+    floor = points[:, 2].min()
+    legs, seat, rest = seated(points, faces)
     top, low = seat[0][:, 2].max(), seat[0][:, 2].min()
-    stretchers = [piece for piece in rest if piece is not seat and piece[0][:, 2].max() < top]
-    back = [piece for piece in rest if piece is not seat and piece[0][:, 2].max() >= top]
+    stretchers = [piece for piece in rest if piece[0][:, 2].max() < top]
+    back = [piece for piece in rest if piece[0][:, 2].max() >= top]
     lowest, highest = seat[0][:, :2].min(axis=0), seat[0][:, :2].max(axis=0)
     middle, half = (lowest + highest) / 2, (highest - lowest) / 2
     # The seat's corners are at its sides; its front and rear edges bow out beyond them.
@@ -505,6 +580,8 @@ def measure(job):
     }
     if "same" in job:
         report["same"] = same(job, points, faces, part, maps)
+    if job.get("through"):
+        report["through"] = through(points, faces)
     return report
 
 

@@ -1,18 +1,22 @@
-// Build the Greyhaven Outpost inn bundle (#272, docs/greyhaven-inn.md) from the scripted Blender recipe
+// Build the Greyhaven Outpost inn bundle (#272, #970, docs/greyhaven-inn.md) from the scripted Blender recipe
 // adapters/blender/inn.py:
 //   ASSET_TOOLING_BLENDER=<blender> bun scripts/build-greyhaven-inn.ts --out <directory>
 // Each part (shell, ceiling, roof, door, furniture, collision) is one external.blender.script@1 run,
-// imported through scene.import.gltf@2. The inn-descriptor attachment is measured on the imported GLBs.
-// <directory> becomes the object-store root; the bundle is exported to <directory>/bundle and packed to
-// <directory>/greyhaven.inn.tar (+ .sha256) with scripts/pack-asset-bundle.ts.
+// imported through scene.import.gltf@2. The shell and furniture runs also declare inn_rooms.py, which models them
+// and bakes their maps, and the catalogued CC0 planks photograph their oak is cut from (Git LFS). The inn-descriptor
+// attachment is measured on the imported GLBs. <directory> becomes the object-store root; the bundle is exported to
+// <directory>/bundle and packed to <directory>/greyhaven.inn.tar (+ .sha256) with scripts/pack-asset-bundle.ts.
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
+import type { Document } from "@gltf-transform/core";
 import { GLTF_RESOURCES_BUNDLE_PROFILE } from "../src/asset-bundle.js";
 import { storeAssetObject } from "../src/asset-store.js";
-import { blenderScriptSpec } from "../src/blender-script-spec.js";
+import { blenderScriptSpec, type BlenderSpecInput } from "../src/blender-script-spec.js";
 import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
-import { buildKitPart, documentBounds as bounds, emptyTranslation, exportKitBundle, round, round3, runKitCli, type KitPart, type Vec3 } from "../src/kit-bundle.js";
+import { sha256Bytes } from "../src/hash.js";
+import { buildKitPart, documentBounds as bounds, emptyTranslation, exportKitBundle, ktx2Assets, round, round3, runKitCli, type KitPart, type Vec3 } from "../src/kit-bundle.js";
+import { FITTED_VALIDATOR_WARNINGS, importCatalogSources } from "./fitted-kit.ts";
 
 export const INN_PARTS = ["shell", "ceiling", "roof", "door", "furniture", "collision"] as const;
 export type InnPart = (typeof INN_PARTS)[number];
@@ -21,16 +25,44 @@ export const INN_VARIANT = "default";
 export const INN_DESCRIPTOR_SCHEMA = "greyhaven-inn-descriptor-v1";
 export const INN_DESCRIPTOR_ATTACHMENT = "inn-descriptor";
 export const INN_TAR_NAME = "greyhaven.inn.tar";
+/** One rolling release (Atlas Decision 7.1.5), never numbered; it replaces the immutable `greyhaven-inn-v1`. */
+export const INN_RELEASE = "greyhaven-inn";
+/** The parts inn_rooms.py models and bakes; the others stay factor-only. */
+export const INN_BAKED_PARTS: readonly InnPart[] = ["shell", "furniture"];
+/** The catalogued CC0 photograph the oak is cut from. */
+export const INN_WOOD = "poly-haven.old-planks-02-diff-2k-jpg";
+/** The Python inputs of a baked part's run, by the names inn.py declares (`ROOM_INPUTS`). */
+export const INN_ROOM_RECIPES = { rooms: "inn_rooms.py", garden: "village_garden.py", common: "kit_common.py", lodBake: "lod_bake.py" } as const;
+const WOOD_FILE = "wood.jpg";
 /** mmorpg's Outpost inn collider 101: x 8..22 m, z -5..5 m, 6 m high (crates/mmorpg-core greyhaven_vale.rs). */
 export const INN_PLACEMENT_FOOTPRINT = { width: 14, depth: 10, height: 6 } as const;
 /** The door swings inward: +90 degrees about +Y turns the closed leaf (+X) to -Z, into the room. */
 export const INN_DOOR_OPEN_ANGLE = Math.PI / 2;
 
-export function createInnAssetSpec({ part, scriptSha256, blenderVersion }: { part: InnPart; scriptSha256: string; blenderVersion: string }) {
+export function createInnAssetSpec({ part, scriptSha256, blenderVersion, inputs = {} }: {
+  part: InnPart; scriptSha256: string; blenderVersion: string;
+  /** What a baked part declares besides the script (`roomSources`). */
+  inputs?: Record<string, BlenderSpecInput>;
+}) {
   return blenderScriptSpec({
-    assetId: `${INN_KEY_PREFIX}.${part}`, inputs: { script: { path: "inn.py", sha256: scriptSha256 } },
+    assetId: `${INN_KEY_PREFIX}.${part}`, inputs: { script: { path: "inn.py", sha256: scriptSha256 }, ...inputs },
     blenderVersion, arguments: { schemaVersion: 1, part }, output: "inn.glb",
   });
+}
+
+/** The baked parts' declared inputs with the bytes their files hold, and the lineage a recipe records of them. */
+async function roomSources(root: string) {
+  const { wood } = await importCatalogSources(root, { wood: INN_WOOD });
+  const files: Record<string, Uint8Array> = { [WOOD_FILE]: wood.bytes };
+  const inputs: Record<string, BlenderSpecInput> = { wood: { path: WOOD_FILE, sha256: sha256Bytes(wood.bytes) } };
+  const recipe: Record<string, unknown> = { wood: { id: wood.id, license: wood.license, url: wood.url, sha256: inputs.wood!.sha256 } };
+  for (const [name, file] of Object.entries(INN_ROOM_RECIPES)) {
+    const source = await readBlenderRecipeSource(file);
+    files[file] = source.bytes;
+    inputs[name] = { path: file, sha256: source.sha256 };
+    recipe[name] = { script: `adapters/blender/${file}`, sha256: source.sha256 };
+  }
+  return { files, inputs, recipe };
 }
 
 /** The closed and open AABBs of the door leaf in the shell frame, turned about its hinge. */
@@ -51,12 +83,15 @@ export async function buildGreyhavenInn({ outDir, log = () => {} }: { outDir: st
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const source = await readBlenderRecipeSource("inn.py");
+  const rooms = await roomSources(root);
   const parts = {} as Record<InnPart, KitPart>;
   for (const part of INN_PARTS) {
     log(`generate ${part} (external.blender.script@1 inn recipe, scene.import.gltf@2)`);
+    const own = INN_BAKED_PARTS.includes(part) ? rooms : undefined;
     parts[part] = await buildKitPart(root, {
-      workspace: path.join(root, "inn", part), files: { "inn.py": source.bytes },
-      spec: createInnAssetSpec({ part, scriptSha256: source.sha256, blenderVersion: source.blenderVersion }),
+      workspace: path.join(root, "inn", part), files: { "inn.py": source.bytes, ...own?.files },
+      spec: createInnAssetSpec({ part, scriptSha256: source.sha256, blenderVersion: source.blenderVersion, inputs: own?.inputs }),
+      allowedValidatorWarnings: own ? FITTED_VALIDATOR_WARNINGS : [],
     });
   }
 
@@ -92,13 +127,18 @@ export async function buildGreyhavenInn({ outDir, log = () => {} }: { outDir: st
     tarName: INN_TAR_NAME, log,
     invocation: {
       parameters: { profile: GLTF_RESOURCES_BUNDLE_PROFILE, assets: selections },
-      inputs: { assets: INN_PARTS.map((part) => parts[part].asset), attachments: [descriptorAsset] },
+      inputs: { assets: await ktx2Assets(root, "greyhaven-inn", INN_PARTS.map((part) => parts[part].asset)), attachments: [descriptorAsset] },
     },
   });
   return {
     ...packed, descriptor,
-    lineage: { recipe: { script: "adapters/blender/inn.py", sha256: source.sha256, blenderVersion: source.blenderVersion }, parts: Object.fromEntries(INN_PARTS.map((part) => [part, parts[part].asset])), descriptor: descriptorAsset },
+    documents: Object.fromEntries(INN_PARTS.map((part) => [part, parts[part].document])) as Record<InnPart, Document>,
+    observations: Object.fromEntries(INN_PARTS.map((part) => [part, parts[part].observations])) as Record<InnPart, KitPart["observations"]>,
+    lineage: {
+      recipe: { script: "adapters/blender/inn.py", sha256: source.sha256, blenderVersion: source.blenderVersion, ...rooms.recipe },
+      release: INN_RELEASE, parts: Object.fromEntries(INN_PARTS.map((part) => [part, parts[part].asset])), descriptor: descriptorAsset,
+    },
   };
 }
 
-if (import.meta.main) await runKitCli("scripts/build-greyhaven-inn.ts", "inn", buildGreyhavenInn, { summary: (result) => ({ footprint: result.descriptor.footprint }) });
+if (import.meta.main) await runKitCli("scripts/build-greyhaven-inn.ts", "inn", buildGreyhavenInn, { descriptorFile: true, summary: (result) => ({ footprint: result.descriptor.footprint }) });

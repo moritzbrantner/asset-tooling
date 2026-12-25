@@ -7,6 +7,10 @@
 // chairs have to be as Infinigen's are, every limit taken from the oracle's own seeds (furniture-parity.ts).
 // Infinigen stands one dining chair in four on an office chair's wheels. The group builds legs only, on purpose (the
 // owner's decision of 2026-12-24, asset-tooling#1373), so the comparisons are with Infinigen's chairs on legs.
+// Infinigen ends a chair's legs half the seat's thickness below the seat's corners, where thick legs come up through a
+// thin seat that dips far. The group ends them below the seat's face instead (Legs Under Seat, the owner's decision of
+// 2026-12-24, asset-tooling#1384). A chair rebuilt from Infinigen's numbers has that setting off; the comparison of
+// seeds has it on, as the group ships, and a test of its own shows that no leg is above its seat.
 // Runs with BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER; measuring needs `bun scripts/fetch-world-sources.ts --infinigen`.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +21,8 @@ import { listGeometryNodeGroups } from "../../../src/geometry-nodes.ts";
 import { parityProblems, type KnownGap } from "../../oracle-parity.ts";
 import { mean } from "./plant-parity.ts";
 import {
-  controlsMiss, furthestApart, judgeFurniture, measureFurniture, more, near, once, oracleMissing, rebuiltJob, rebuiltMetrics, roundingControls, runner, runOracle, seatAsDrawn, seatDrawnBy, seatSettingCases,
+  controlsMiss, FITTED, furthestApart, judgeFurniture, measureFurniture, more, near, once, oracleMissing, rebuiltJob, rebuiltMetrics, roundingControls, runner, runOracle, seatAsDrawn, seatDrawnBy, seatSettingCases,
+  THIN_AND_DIPPED, underSeat,
   type Drawn, type Handed, type MeasureJob, type Measured, type Values,
 } from "./furniture-parity.ts";
 
@@ -40,6 +45,11 @@ const SAME = 1e-5;
 const UNJUDGED = ["railLoopX", "railLoopY"];
 /** Numbers over their limit, each with the issue that closes it (docs/oracle-parity.md). */
 const GAPS: KnownGap[] = [];
+/**
+ * How many seeds are built to see that no chair's legs show on its seat (asset-tooling#1384), and two of them whose
+ * legs do with Legs Under Seat off.
+ */
+const FITTED_SEEDS = 200, SHOWN = [1, 40];
 /** The default chair's legs (to half the seat's thickness) and the lowest of its seat's underside (its thickness, and three quarters of its dip, down). */
 const LEGS = 0.475 - 0.03, UNDERSIDE = 0.475 - 0.06 - 0.75 * 0.05 * 0.435;
 
@@ -102,6 +112,10 @@ test("a chair is listed, stands on the floor, has a slot for its seat, its back,
   for (const primitive of primitives) assert.ok(primitive.getAttribute("TEXCOORD_0"), `${primitive.getMaterial()?.getName()} has UVs`);
   const lowest = Math.min(...primitives.map((primitive) => primitive.getAttribute("POSITION")!.getMin([])[1]!));
   assert.ok(Math.abs(lowest) < 1e-6, `the lowest point is at ${lowest}`);
+  // Under a seat that does not dip an upright leg has nothing to be made shorter by: the same bytes with Legs Under
+  // Seat on and off. (A leg that leans has a tilted top, whose upper edge is trimmed.)
+  const level: Values = { Seed: 3, Variety: 0, "Front Dip": 0, Splay: 1 };
+  assert.equal((await run(level)).glb.sha256, (await run({ ...level, [FITTED]: false })).glb.sha256, "under a seat that does not dip");
 }));
 
 test("every setting does what it names", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async () => {
@@ -112,9 +126,11 @@ test("every setting does what it names", { skip: skip || oracleMissing, timeout:
   const sets: Record<string, Values> = {
     ...seat.sets,
     stout: { "Leg Thickness": 0.09 }, inner: { "Leg Inset": 0.15 }, splayed: { Splay: 1.25 }, bare: { Stretchers: 1 }, crossed: { Stretchers: 3 }, raised: { "Stretcher Height": 0.75 },
+    // A thin seat that dips far on thick legs, as the group ships and with its legs as Infinigen ends them.
+    thin: { "Leg Thickness": 0.1, ...THIN_AND_DIPPED }, thinShown: { "Leg Thickness": 0.1, ...THIN_AND_DIPPED, [FITTED]: false },
   };
-  const made = await built(Object.fromEntries(Object.entries(sets).map(([name, values]) => [name, { ...base, ...values }])));
-  const m = (name: keyof typeof sets) => made[name]!.metrics;
+  const made = await built(Object.fromEntries(Object.entries(sets).map(([name, values]) => [name, { ...base, ...values }])), () => ({ through: true }));
+  const m = (name: keyof typeof sets) => made[name]!.metrics, above = (name: keyof typeof sets) => made[name]!.through!;
 
   seat.check(m, drawnBy);
   assert.deepEqual([m("base").legs, m("panel").legs], [4, 4], "four legs");
@@ -127,6 +143,12 @@ test("every setting does what it names", { skip: skip || oracleMissing, timeout:
   // Measured against the seat's underside, which the dip takes below the legs' tops.
   near(m("base").stretcherHeight!, 0.6 * LEGS / UNDERSIDE, 0.01, "Stretcher Height by default");
   near(m("raised").stretcherHeight!, 0.75 * LEGS / UNDERSIDE, 0.01, "Stretcher Height");
+  // The seat's front edge is 0.75 * 0.15 of its depth lower in the middle, five times half its thickness, and thick
+  // legs reach under where it dips: with Legs Under Seat off their tops stand out of it, and on they end below it.
+  // Nothing else moves: the seat is as high, the feet stand where they did and the stretchers are where they were.
+  more(above("thinShown"), 0.01, "Legs Under Seat off: thick legs come up through a thin seat that dips far");
+  more(0, above("thin"), "Legs Under Seat: the legs end below the seat's upper face");
+  for (const name of ["triangles", "open", "legs", "stretchers", "seatHeight", "seatThickness", "standX", "standY", "stretcherHeight"]) near(m("thin")[name]!, m("thinShown")[name]!, 1e-6, `Legs Under Seat leaves ${name} as it is`);
 }));
 
 test("given what Infinigen drew for a chair, the group builds that chair: point for point without the bevels, and with them within the tolerances for rounded edges, which sharp edges, twice the rounding and a slid texture miss", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t: test.TestContext) => {
@@ -222,4 +244,12 @@ test("left to its Seed, chairs are as Infinigen's chairs on legs; a box, a chair
   })) {
     assert.deepEqual(expected.filter((name) => !missed(label).includes(name)), [], `${label} must miss`);
   }
+}));
+
+test(`left to its Seed, no leg of any of ${FITTED_SEEDS} chairs is above its seat's upper face; with Legs Under Seat off the legs of Seeds ${SHOWN.join(" and ")} are`, { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t: test.TestContext) => {
+  t.diagnostic(await underSeat(built, FITTED_SEEDS, SHOWN, "chairs"));
+  // The oracle ends every leg half the seat's thickness below the seat's corners. Whether one of its 48 chairs shows that is said, not required.
+  const { directory, jobs, mesh } = await oracle();
+  const theirs = Object.values(await measureFurniture(directory, jobs.map(({ name }) => ({ name, kind: "chair" as const, mesh: mesh(name), parts: ORACLE_PARTS, through: true })))).map(({ through }) => through!);
+  t.diagnostic(`${theirs.filter((through) => through > 0).length} of the oracle's ${theirs.length} chairs on legs have a leg above the seat's upper face; the highest is ${(Math.max(...theirs) * 1000).toFixed(1)} mm from it`);
 }));

@@ -6,6 +6,10 @@
 // points (ROUNDED_TOLERANCE, asset-tooling#1372) and one for its UVs (ROUNDED_UV_TOLERANCE, asset-tooling#1388); and
 // left to its own Seed its benches have to be as Infinigen's are, every limit taken from the oracle's own seeds
 // (furniture-parity.ts).
+// Infinigen ends every base half the seat's thickness below the seat's corners, where a grid's legs or a frame's bar
+// come up through a thin seat that dips far. The group ends them below the seat's face instead (Legs Under Seat, the
+// owner's decision of 2026-12-24, asset-tooling#1384). A bench rebuilt from Infinigen's numbers has that setting off;
+// the comparison of seeds has it on, as the group ships, and a test of its own shows that nothing is above a seat.
 // Runs with BLENDER_TESTS=1 and ASSET_TOOLING_BLENDER; measuring needs `bun scripts/fetch-world-sources.ts --infinigen`.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +20,8 @@ import { listGeometryNodeGroups } from "../../../src/geometry-nodes.ts";
 import { parityProblems, type KnownGap } from "../../oracle-parity.ts";
 import { mean } from "./plant-parity.ts";
 import {
-  bell, controlsMiss, furthestApart, judgeFurniture, measureFurniture, more, near, once, oracleMissing, rebuiltJob, rebuiltMetrics, roundingControls, runner, runOracle, seatAsDrawn, seatDrawnBy, seatSettingCases,
+  bell, controlsMiss, FITTED, furthestApart, judgeFurniture, measureFurniture, more, near, once, oracleMissing, rebuiltJob, rebuiltMetrics, roundingControls, runner, runOracle, seatAsDrawn, seatDrawnBy, seatSettingCases,
+  THIN_AND_DIPPED, underSeat,
   type Drawn, type Handed, type MeasureJob, type Measured, type Values,
 } from "./furniture-parity.ts";
 
@@ -39,6 +44,11 @@ const SAME = 1e-5;
 const UNJUDGED = ["railLoopX", "railLoopY"];
 /** Numbers over their limit, each with the issue that closes it (docs/oracle-parity.md). */
 const GAPS: KnownGap[] = [];
+/**
+ * How many seeds are built to see that nothing a bench stands on shows on its seat (asset-tooling#1384), and three of
+ * them that show it with Legs Under Seat off: Seed 6 and Seed 23 on a grid of legs, Seed 13 on two frames.
+ */
+const FITTED_SEEDS = 200, SHOWN = [6, 13, 23];
 /** The default bench: its seat, what its base takes of it, its legs (to half the seat's thickness) and the lowest of its seat's underside (its thickness, and three quarters of its dip, down). */
 const DEPTH = 0.44, WIDTH = 1.7, HEIGHT = 0.46, SPREAD = 0.94, LEGS = HEIGHT - 0.03, UNDERSIDE = HEIGHT - 0.06 - 0.75 * 0.05 * DEPTH;
 
@@ -111,6 +121,31 @@ test("a bench is listed, stands on the floor, has a slot for its seat, its back,
   for (const primitive of primitives) assert.ok(primitive.getAttribute("TEXCOORD_0"), `${primitive.getMaterial()?.getName()} has UVs`);
   const lowest = Math.min(...primitives.map((primitive) => primitive.getAttribute("POSITION")!.getMin([])[1]!));
   assert.ok(Math.abs(lowest) < 1e-6, `the lowest point is at ${lowest}`);
+  // Under a seat that does not dip an upright leg has nothing to be made shorter by: four legs and a grid are the
+  // same bytes with Legs Under Seat on and off. (Two frames lean a little, so their bars' upper edges are trimmed.)
+  for (const Base of [1, 3]) {
+    const level: Values = { Seed: 3, Variety: 0, "Front Dip": 0, Base };
+    assert.equal((await run(level)).glb.sha256, (await run({ ...level, [FITTED]: false })).glb.sha256, `Base ${Base} under a seat that does not dip`);
+  }
+  // A grid's legs are mapped in metres up their sides, and those that Legs Under Seat makes shorter still are: V is
+  // the height over the floor at every corner of a side. Under a thin seat that dips far the legs differ in height.
+  const thin = await new NodeIO().readBinary(new Uint8Array(await readFile((await run({ Seed: 3, Variety: 0, Base: 3, ...THIN_AND_DIPPED })).glb.path)));
+  const tops: number[] = [];
+  let sides = 0;
+  for (const primitive of thin.getRoot().listMeshes().flatMap((made) => made.listPrimitives()).filter((made) => made.getMaterial()?.getName() === "Bench Legs")) {
+    const [position, normal, map] = ["POSITION", "NORMAL", "TEXCOORD_0"].map((name) => primitive.getAttribute(name)!);
+    // The parts share their points: the legs' are those their triangles name.
+    for (const i of new Set(primitive.getIndices()!.getArray()!)) {
+      // In a GLB Y is up, and V runs down.
+      const high = position!.getElement(i, [])[1]!, up = normal!.getElement(i, [])[1]!;
+      if (up > 0.5) tops.push(high);
+      if (Math.abs(up) > 0.5) continue;
+      sides += 1;
+      near(1 - map!.getElement(i, [])[1]!, high, 1e-5, "a grid leg's side is mapped in metres up it");
+    }
+  }
+  more(sides, 0, "the corners of the legs' sides");
+  more(Math.max(...tops) - Math.min(...tops), 0.01, "the legs in the middle of the front row end lower than those at the corners");
 }));
 
 test("every setting does what it names", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async () => {
@@ -126,9 +161,12 @@ test("every setting does what it names", { skip: skip || oracleMissing, timeout:
     grid, post: { ...grid, "Grid Leg Thickness": 0.15 }, inset: { ...grid, "Grid Margin": 0.2 }, tight: { ...grid, "Grid Spacing": 0.3 }, sparse: { ...grid, "Grid Spacing": 2 }, gridNarrow: { ...grid, "Base Spread": 0.7 },
     // A seat deep enough for four legs each way: the four in the middle of the grid are not built.
     ring: { ...grid, Depth: 1.4, Width: 1.4, "Grid Spacing": 0.3 },
+    // A thin seat that dips far, on a grid and on frames, as the group ships and with its base as Infinigen ends it.
+    thin: { ...grid, ...THIN_AND_DIPPED }, thinShown: { ...grid, ...THIN_AND_DIPPED, [FITTED]: false },
+    thinBar: { ...frames, ...THIN_AND_DIPPED }, thinBarShown: { ...frames, ...THIN_AND_DIPPED, [FITTED]: false },
   };
-  const made = await built(Object.fromEntries(Object.entries(sets).map(([name, values]) => [name, { ...base, ...values }])));
-  const m = (name: keyof typeof sets) => made[name]!.metrics;
+  const made = await built(Object.fromEntries(Object.entries(sets).map(([name, values]) => [name, { ...base, ...values }])), () => ({ through: true }));
+  const m = (name: keyof typeof sets) => made[name]!.metrics, above = (name: keyof typeof sets) => made[name]!.through!;
 
   seat.check(m, drawnBy);
   assert.deepEqual([m("base").legs, m("frames").legs, m("grid").legs], [4, 2, 6], "Base: four legs, two frames, or a grid of legs, three in a row at the default spacing");
@@ -155,6 +193,16 @@ test("every setting does what it names", { skip: skip || oracleMissing, timeout:
   near(m("gridNarrow").standY!, 0.7 * (1 - 2 * 0.06), 1e-4, "Base Spread, for a grid");
   assert.deepEqual([m("tight").legs, m("sparse").legs], [10, 4], "Grid Spacing: five legs in a row at most, and two at least");
   assert.equal(m("ring").legs, 12, "four legs each way leave out the four in the middle");
+  // The seat's front edge is 0.75 * 0.15 of its depth lower in the middle, five times half its thickness: with Legs
+  // Under Seat off the legs in the middle of the grid's front row and the front frame's bar stand out of it, and on
+  // they end below it. Nothing else moves: the seat is as high and the feet stand where they did.
+  more(above("thinShown"), 0.02, "Legs Under Seat off: a grid's legs come up through a thin seat that dips far");
+  more(above("thinBarShown"), 0.02, "Legs Under Seat off: a frame's bar does");
+  more(0, above("thin"), "Legs Under Seat: a grid's legs end below the seat's upper face");
+  more(0, above("thinBar"), "Legs Under Seat: a frame's bar ends below the seat's upper face");
+  for (const [fitted, plain] of [["thin", "thinShown"], ["thinBar", "thinBarShown"]] as const) {
+    for (const name of ["triangles", "open", "legs", "seatHeight", "seatThickness", "standX", "standY"]) near(m(fitted)[name]!, m(plain)[name]!, 1e-6, `Legs Under Seat leaves ${name} as it is (${fitted})`);
+  }
 }));
 
 test("given what Infinigen drew for a bench, the group builds that bench: point for point without the bevels, and with them within the tolerances for rounded edges, which sharp edges, twice the rounding and a slid texture miss", { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t: test.TestContext) => {
@@ -257,4 +305,14 @@ test("left to its Seed, benches are as Infinigen's; a box, a bench without legs,
   })) {
     assert.deepEqual(expected.filter((name) => !missed(label).includes(name)), [], `${label} must miss`);
   }
+}));
+
+test(`left to its Seed, nothing that any of ${FITTED_SEEDS} benches stands on is above its seat's upper face; with Legs Under Seat off it is on Seeds ${SHOWN.join(", ")} and on benches of Infinigen's own`, { skip: skip || oracleMissing, timeout: TIMEOUT }, warm(async (t: test.TestContext) => {
+  t.diagnostic(await underSeat(built, FITTED_SEEDS, SHOWN, "benches"));
+  // The oracle ends every base half the seat's thickness below the seat's corners: the measure has to find that on its benches.
+  const { directory, jobs, mesh } = await oracle();
+  const theirs = Object.values(await measureFurniture(directory, jobs.map(({ name }) => ({ name, kind: "bench" as const, mesh: mesh(name), parts: ORACLE_PARTS, through: true })))).map(({ through }) => through!);
+  const showing = theirs.filter((through) => through > 0);
+  t.diagnostic(`${showing.length} of the oracle's ${theirs.length} benches have what they stand on above the seat's upper face, by ${(Math.max(...theirs) * 1000).toFixed(1)} mm at the most`);
+  more(showing.length, 0, "the oracle's benches that show what they stand on");
 }));
