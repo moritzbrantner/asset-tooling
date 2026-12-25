@@ -49,6 +49,12 @@ test("a point's distance from a hull", () => {
   assert.ok(Math.abs(outside([0.5, 1.2, 0.5], cube) - 0.2) < 0.005);
 });
 
+test("the review shows every piece", async () => {
+  const review = await readFile("adapters/blender/shade_workshop_review.py", "utf8");
+  // A cord, a rod and a guide are bare sticks: the views of the lamps in a room show them.
+  for (const piece of [...THINGS, ...LAMPS, ...REST]) assert.match(review, new RegExp(`"${piece.replaceAll(".", "\\.")}["\\d.]`), piece);
+});
+
 test("the recipe builds a verified kit whose things are the bodies and the shadows they stand for", {
   skip: process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to a Blender (snap Blender: TMPDIR under $HOME)", timeout: 2_400_000,
 }, async () => {
