@@ -27,7 +27,7 @@ const images = new Map<string, { atlas: HTMLImageElement; still: HTMLImageElemen
 await Promise.all(descriptor.kits.flatMap((kit) => (["strong", "subtle"] as const).map(async (intensity) => {
   const [atlas, still] = await Promise.all([loadImage(file(kit, intensity, "atlas.png")), loadImage(file(kit, intensity, "still.png"))]);
   images.set(`${kit.kit}/${intensity}`, { atlas, still });
-})));
+}))).catch((error) => { accepted.textContent = `Could not load the kits: ${error.message}`; throw error; });
 
 const state = {
   kit: descriptor.kits[0]!, intensity: "strong" as PreviewIntensity, zoom: 4,
@@ -121,7 +121,7 @@ function render() {
   if (document.activeElement !== time || state.playing) time.value = String(Math.round(t));
   timeValue.textContent = `${Math.round(t)} ms`;
   const c = state.counts;
-  accepted.textContent = c.accepted === 0 ? "No event accepted yet."
+  accepted.textContent = c.accepted === 0 ? "Press Trigger to play this kit."
     : `Accepted events: ${c.accepted}. Shown: ${c.shown}, dropped: ${c.dropped}, replaced: ${c.replaced}. Active now: ${state.events.filter((e) => state.now - e.atMs < variantOf(e).endMs).length}.`;
   draw();
 }

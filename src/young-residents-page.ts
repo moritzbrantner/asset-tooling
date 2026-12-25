@@ -68,6 +68,8 @@ export function renderYoungResidentsHtml(): string {
     .dial output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem; }
     #dials { display: flex; flex-direction: column; gap: 18px; }
     textarea { width: 100%; height: 86px; background: var(--bench); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; font: 12px/1.3 ui-monospace, monospace; padding: 6px; resize: vertical; }
+    .back { display: inline-block; margin-bottom: 6px; padding: 8px 0; }
+    @media (pointer: coarse) { button:not(.swatch), input { min-height: 40px; } .swatch { width: 40px; height: 40px; } }
     @media (max-width: 760px) { body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46vh minmax(0, 1fr); } aside { border-left: 0; border-top: 1px solid var(--line); } }
   </style>
 </head>
@@ -85,8 +87,9 @@ export function renderYoungResidentsHtml(): string {
   </main>
   <aside>
     <header>
+      <a class="back" href="../../">← Back to gallery</a>
       <h1>Young resident faces</h1>
-      <p class="note">Drag a slider and the face changes live. Double-click a slider to put it back. <a href="../../">Back to the catalog</a></p>
+      <p class="note">Drag a slider and the face changes live. Double-click a slider to put it back.</p>
     </header>
     <section><h2>Character</h2><div class="row" id="characters"></div></section>
     <section>

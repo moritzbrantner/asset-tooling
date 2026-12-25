@@ -107,6 +107,7 @@ export function renderTerrainWorkbenchHtml(): string {
     label.button { font-size: .88rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 7px; cursor: pointer; }
     canvas[data-view="game"] { image-rendering: auto; }
     #guide-status { margin: 0; }
+    @media (pointer: coarse) { button, select, input:not([type="checkbox"]) { min-height: 40px; } }
     @media (max-width: 960px) {
       body { grid-template-columns: 1fr; }
       aside { border-left: 0; border-top: 1px solid var(--line); max-height: none; position: static; }
@@ -116,7 +117,7 @@ export function renderTerrainWorkbenchHtml(): string {
 </head>
 <body>
 <main id="stage">
-  <nav><a href="../../">Asset gallery</a><a href="../materials/">Material Studio</a><strong>Terrain workbench</strong></nav>
+  <nav><a href="../../">← Back to gallery</a><a href="../materials/">Material Studio</a><strong>Terrain workbench</strong></nav>
   <div class="toolbar" role="toolbar" aria-label="Preview">
     <span id="view-buttons" class="row"></span>
     <button type="button" id="overlay" title="Key D">Detail</button>
