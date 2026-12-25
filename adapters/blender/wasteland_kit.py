@@ -1202,9 +1202,9 @@ def ram(p):
         back = [(x - 0.14, y, z) for x, y, z in blade]
         p.poly(blade if side < 0 else blade[::-1], "rust")
         p.poly(back[::-1] if side < 0 else back, "iron")
-        for a, b in zip(blade, blade[1:] + blade[:1]):
-            p.beam(a, b, 0.14, 0.14, "dark-steel", caps=p.level < 1)
         if p.level < 2:
+            for a, b in zip(blade, blade[1:] + blade[:1]):
+                p.beam(a, b, 0.14, 0.14, "dark-steel", caps=p.level < 1)
             p.beam((2.1, 0.75, side * 0.6), (2.75, 0.75, side * 0.9), 0.16, 0.16, "rusty")
             for t in (0.25, 0.5, 0.75):
                 a, b = v(blade[0]).lerp(v(blade[1]), t), v(blade[3]).lerp(v(blade[2]), t)
@@ -1217,7 +1217,8 @@ def ram(p):
     p.glow()
     for z in (-0.72, 0.72):
         p.box((2.28, 1.36, z - 0.11), (2.42, 1.50, z + 0.11), "lamp-warm")
-        p.box((-2.76, 1.36, z - 0.08), (-2.68, 1.46, z + 0.08), "lamp-red")
+        if p.level < 2:
+            p.box((-2.76, 1.36, z - 0.08), (-2.68, 1.46, z + 0.08), "lamp-red")
     p.plain()
     if p.level < 1:
         # What it takes along: a wheel, chains and tools on the back.
