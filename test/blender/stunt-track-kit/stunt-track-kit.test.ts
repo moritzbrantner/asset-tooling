@@ -31,7 +31,7 @@ test("a spec runs the packaged recipe for exactly one family", () => {
 });
 
 test("only what shines counts as light", () => {
-  assert.deepEqual(["car.light", "gate.check-light", "tower.light-lamp", "tower.light", "gate.check", "car.wheel"].map(shines), [true, true, true, false, false, false]);
+  assert.deepEqual(["car.light", "gate.check-light", "tower.light-lamp", "mark.join", "tower.light", "gate.check", "car.wheel"].map(shines), [true, true, true, true, false, false, false]);
 });
 
 test("a piece's collision mesh lies between its edges and looks up", () => {
@@ -138,6 +138,13 @@ test("the recipe builds a verified kit whose road is what a car stands on", {
       const points = corners(built.documents[`gate.${gate}/default`]!, `gate.${gate}`);
       assert.ok(points.every(([x, y]) => Math.abs(x) > half || y > descriptor.track.gate || y < 0), `the ${gate} gate stands clear`);
     }
+    // The editor's marks keep to the grid: a cell's edge, a storey, and a frame that leaves the road's end open.
+    const bounds = (mark: string) => assets[`stunt.mark.${mark}`].bounds;
+    assert.deepEqual([bounds("cell").min[0], bounds("cell").max[0], bounds("cell").min[2], bounds("cell").max[2]], [-cell / 2, cell / 2, -cell / 2, cell / 2]);
+    assert.deepEqual([bounds("plumb").min[1], bounds("plumb").max[1]], [0, storey]);
+    const frame = corners(built.documents["mark.join/default"]!, "mark.join");
+    assert.ok(frame.every(([x, y]) => Math.abs(x) > half || y < 0 || y > 2.5), "the join's frame stands clear of the road");
+    assert.ok(bounds("open").max[2] < 1, "the arrows lie ahead of the road's end");
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
