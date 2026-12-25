@@ -190,10 +190,11 @@ describe("publish-release", () => {
     try {
       await writeFile(changes, "adapters/blender/monsters.py\nREADME.md\n");
       const matrix = cli("--changed", changes);
-      expect(matrix).toEqual([planEntry(rollingRelease("greyhaven-monsters"))]);
-      expect(cli("--changed", changes, "--explain")).toEqual([{
-        ...matrix[0], reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/monsters.py", source: "adapters/blender/monsters.py", from: expect.any(String) })],
-      }]);
+      // The sculpted wildlife (#968) takes the monsters recipe's tools as a declared input, so both releases read it.
+      expect(matrix).toEqual([planEntry(rollingRelease("greyhaven-monsters")), planEntry(rollingRelease("greyhaven-wildlife"))]);
+      expect(cli("--changed", changes, "--explain")).toEqual(matrix.map((entry: object) => ({
+        ...entry, reasons: [expect.objectContaining({ rule: "path-literal", path: "adapters/blender/monsters.py", source: "adapters/blender/monsters.py", from: expect.any(String) })],
+      })));
 
       await writeFile(changes, "scripts/pack-asset-bundle.ts\n");
       const shared = cli("--changed", changes, "--explain");
