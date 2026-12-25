@@ -273,6 +273,8 @@ The [selected-bundle adoption example](examples/selected-bundle/README.md) consu
 
 [Modular fence pieces](docs/fence-kit.md) supply native end/straight/corner/tee GLBs, declared edge ports with quarter-turn rotation, and a reference layout evaluator for connection checks. The [fence and wall kit](docs/fence-wall-kit.md) (#143) builds rail fences and a stone wall in end, straight, corner, tee and cross pieces. Their ports share one cross-section with an identity, so every joint meets in the same edge loop with matching normals and UVs at any quarter turn. It has a typed manifest, component builds that keep the other pieces when one changes, and a review kit that render-engine draws.
 
+The [household kit](docs/household-kit.md) is a house, its furniture and garden, and a woman and a man with everyday clothes and movements, for Household.
+
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 
 For Maps' bounded, licensed real-world MVT/PMTiles candidates, see
