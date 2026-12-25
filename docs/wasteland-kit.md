@@ -1,6 +1,6 @@
 # Wasteland kit
 
-Survivors, vehicles, bases and resource sites of a post-apocalyptic wasteland for [Dustline](https://github.com/moenarch-games/dustline) ([#1366](https://github.com/moritzbrantner/asset-tooling/issues/1366)), built to the [kit standard](kit-standard.md). It is one rolling release, `wasteland-kit` (`wasteland.kit.tar`): 79 pieces on one opaque material. The recipes are [`wasteland_kit.py`](../adapters/blender/wasteland_kit.py) (the pieces) and [`wasteland_atlas.py`](../adapters/blender/wasteland_atlas.py) (their atlas, painted with numpy). Nothing in it comes from a third party.
+Survivors, vehicles, bases and resource sites of a post-apocalyptic wasteland for [Dustline](https://github.com/moenarch-games/dustline) ([#1366](https://github.com/moritzbrantner/asset-tooling/issues/1366)), built to the [kit standard](kit-standard.md). It is one rolling release, `wasteland-kit` (`wasteland.kit.tar`): 112 pieces on one opaque material. The recipes are [`wasteland_kit.py`](../adapters/blender/wasteland_kit.py) (the pieces) and [`wasteland_atlas.py`](../adapters/blender/wasteland_atlas.py) (their atlas, painted with numpy). Nothing in it comes from a third party.
 
 ## Build
 
@@ -17,8 +17,12 @@ ASSET_TOOLING_BLENDER=<blender> bun scripts/build-wasteland-kit.ts [--textures f
 | `person.<trade>.<woman\|man>` | `hand` (no profession), `soldier`, `farmer`, `driver`, `mechanic`, `medic`, `scout` |
 | `person.<child\|youth>.<girl\|boy>` | children: up to about ten years, 1.12 m tall, and from then on, 1.48 m |
 | `vehicle.truck`, `vehicle.buggy`, `wreck.*` | a six-wheeled hauler and a gun buggy, and what is left of them |
+| `vehicle.ram`, `vehicle.wain` | the Rustmarch's armoured wall-breaker and the Saltwalkers' sail wagon, with their wrecks |
 | `load.<good>`, `pack.<good>` | water, food, fuel and scrap on the truck's bed and on a back |
 | `building.*`, `frame.*`, `ruin.*` | `camp`, `shelter`, `greenhouse`, `condenser`, `workshop`, `storehouse`, `barracks`, `infirmary`, `guard-post`: finished, being built, destroyed |
+| `building.lantern-house`, `building.deep-well`, `building.eyrie` | what only the Lanternfolk, Thornwell and the Kestrels build, with their frames and ruins |
+| `camp.<clan>`, `banner.<clan>` | what a people makes of `building.camp`, drawn over it, and its sign on a pole: `lanternfolk`, `rustmarch`, `saltwalkers`, `thornwell`, `kestrels` |
+| `garb.<clan>.<woman\|man>` | what a people wears over any trade |
 | `deposit.<good>.<full\|half\|low>` | a resource site while it lasts, half gone and nearly used up |
 | `scenery.*` | three rocks, three broken walls, a burnt hulk, two bushes, a stretch of old road |
 
@@ -32,6 +36,20 @@ The player looks from above, from 15 m to 150 m, so outline and colour do the wo
 - **Children** are smaller, with larger heads and bare arms, and carry no profession.
 - **Buildings** each own a silhouette from above: a ribbed hull with a dish and a mast, a low patched tent, a film tunnel, a fan of blades on a tank, an open shed with a gantry crane, three silos, a dark bunker, a white module with a cross, a tower.
 - **A tribe** is told by separate meshes, not by textures: roofs, shoulders, bonnets and flags. The game gives them their colour.
+
+### The five peoples
+
+Each people has one outline that recurs in its camp, its sign, its dress and what only it has, so that it is told without its colour, from the game's height, down to the coarsest level ([in grey](../review/wasteland-kit/camps-grey.jpg)):
+
+| | Camp | Sign | Dress | Its own |
+| --- | --- | --- | --- | --- |
+| Lanternfolk | a mast with a wheel of lamps, lines of light to every corner | a lamp in a ring | a light on a pole over the shoulder, a pale hood | lantern house |
+| Rustmarch | four stacks, a cog, a boom, a fence of bonnets | a cog | shoulder plates, two pipes up the back | ram |
+| Saltwalkers | the hall lies under sails, wheels lean at its side | a sail | a long cloth behind | salt wain |
+| Thornwell | a hedge, a roof that grows, a green arch | a leaf on a wreath | a mantle of leaves and an apron; a woman wears the key of the well | deep well |
+| Kestrels | three spires with wings, a black awning, a perch | two wings | folded wings and a high collar | eyrie |
+
+They are pieces over the shared ones, not copies of them: a camp's dressing goes over the one `building.camp`, a garb over any of the seven trades. Dressing the fourteen grown figures anew for each people would have made 70 more; this is ten small garbs. Their colour is the game's, by the [tribe layer](#layers).
 
 Pieces are modelled directly and not baked [high to low](high-to-low.md). At the closest camera a pixel covers about 2 cm of the ground, so the dents and seams a bake would carry vanish or are painted into the atlas; what can be seen, such as ribs, rails, racks and straps, is modelled. The occlusion of each piece against itself and the ground is computed per corner and ships in `COLOR_0`.
 
@@ -58,6 +76,8 @@ A node may have the children `<node>.tribe` and `<node>.glow`.
 
 - **`.tribe`** is near white. Multiply its base colour by the tribe's colour, per instance.
 - **`.glow`** is a lamp. Draw it unlit or emissive while it burns, and plain when it doesn't.
+
+A **garb**'s nodes are named after limbs. Hang each on the limb of that name of a `person` of the same sex, in whatever pose: its origin is that limb's joint.
 
 They share the kit's one material. A game that cares for neither draws the piece as it is.
 
@@ -103,6 +123,12 @@ images[1].colorspace_settings.name = "Non-Color"
 kit["build"]("vehicle.truck", bpy.context.scene.collection, 0, images)
 ```
 
-**Cost:** the download is 11.8 MB; the two texture pages (0.6 MB of it) take 5.9 MB of GPU memory as BC7 and 23.7 MB as RGBA8, with their mip chains. One material means one texture binding for everything in view.
+**Cost:** the download is 11.8 MB (12.4 million bytes) of a budget of 12 MB, which is there so that a page that plays Dustline does not make its player wait. With the five peoples it would have come to about 15.5 MB. What made room, without a look being lost:
+
+- Occlusion takes a byte a channel and atlas places two bytes, both normalized as core glTF allows: 32 bytes a corner instead of 44.
+- Clips hold no track that never leaves its joint's rest, no key on the line between its neighbours and no key twice, and turns take two bytes a part.
+- A level of detail is an asset only if it spares at least 120 triangles, besides halving them. A bundle holds at most 256 assets; this one has 247, so another people needs a second bundle or fewer levels.
+
+The two texture pages (0.6 MB of it) take 5.9 MB of GPU memory as BC7 and 23.7 MB as RGBA8, with their mip chains. One material means one texture binding for everything in view.
 
 Review images are in [`review/wasteland-kit/`](../review/wasteland-kit/).
