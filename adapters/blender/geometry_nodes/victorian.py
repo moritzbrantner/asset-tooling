@@ -232,6 +232,9 @@ SASH_BACK, PARTING, TIMBER_SILL, TIMBER_SILL_OUT, GLASS_BACK, BAR_LEAST = .016, 
 # and the corbelled course under the eaves; and the hood over a door: past the door, out, thick, and its brackets' height.
 SILL_OUT, SILL_PAST, LINTEL, LINTEL_PAST, LINTEL_OUT, KEY = .045, .05, 3 * COURSE, HALF_BRICK, (.012, .03), (.15, .03)
 STRING_OUT, CORBEL, HOOD = .03, .055, (.2, .32, .09, .28)
+# The pilasters beside a front door (by eye): how far their blocks stand past and before them, and the heights of the block
+# at the foot and of the one at the head.
+PILASTER = (.02, .28, .12)
 
 # The canted bay. Its sides stand at 45 degrees to the wall, 135 inside (Wikipedia, "Bay window": 90, 135 and 150 are
 # the usual angles). By eye: how far it stands out, the brick left beside each
@@ -282,7 +285,7 @@ def terrace(c):
         ("Panes Up", whole_number, "Rows of panes in each sash, with a glazing bar between two rows.", 1, 1, 3),
         ("Arched Heads", yes_no, "Whether the windows and doors of the flat walls have an arch of brick over them, and not a stone lintel. A bay keeps its band of stone.", False, None, None),
         ("Door On Right", yes_no, "Whether the first house's door is on the right, seen from the street. The next house is its mirror image.", False, None, None),
-        ("Ornament", whole_number, "How rich the front is. 0: plain stone lintels and sills. 1: lintels that stand out, with keystones, and a string course. 2: also a corbelled course with dentils under the eaves and a cornice on the bay. 3: also a hood on brackets over the door.", 1, 0, 3),
+        ("Ornament", whole_number, "How rich the front is. 0: plain stone lintels and sills. 1: lintels that stand out, with keystones, a string course, and stone pilasters beside the front door. 2: also a corbelled course with dentils under the eaves and a cornice on the bay. 3: also a hood on brackets over the door.", 1, 0, 3),
         ("Roof Pitch", number, "Degrees the roof rises from the eaves.", 30, 20, 55),
         ("Slate Course", number, "Metres of slope one course of slates shows. 0 leaves a plain slab.", 8 * INCH, 0, .6),
         ("Chimney Height", number, "Metres the stacks stand over the ridge, without their pots. 0 leaves them out.", .9, 0, 2.5),
@@ -453,6 +456,10 @@ def terrace(c):
         (-.11, .11, lock - .03, lock + .03, raised, raised + .008, iron, at_front),
         (-half - LINTEL_PAST, half + LINTEL_PAST, head, head + LINTEL, -.02, proud, stone, 1 - arched),
         (-KEY[0] / 2, KEY[0] / 2, head - .02, head + LINTEL + .025, -.02, proud + KEY[1], stone, at_front * rich),
+        # With Ornament a front door stands between two pilasters of stone, as wide as the lintel reaches past it, each on a block and under one.
+        *((at * half, at * (half + LINTEL_PAST), sill, head, 0, proud, stone, at_front * rich) for at in (-1, 1)),
+        *((at * (half - PILASTER[0]), at * (half + LINTEL_PAST + PILASTER[0]), low, high, 0, proud + PILASTER[0], stone, at_front * rich)
+          for at in (-1, 1) for low, high in ((sill, sill + PILASTER[1]), (head - PILASTER[2], head))),
         (-half - HOOD[0], half + HOOD[0], head + LINTEL, head + LINTEL + HOOD[2], 0, HOOD[1], stone, hooded),
         (-half - HOOD[0] + .03, -half - HOOD[0] + .14, head + LINTEL - HOOD[3], head + LINTEL, 0, HOOD[1] * .75, stone, hooded),
         (half + HOOD[0] - .14, half + HOOD[0] - .03, head + LINTEL - HOOD[3], head + LINTEL, 0, HOOD[1] * .75, stone, hooded),

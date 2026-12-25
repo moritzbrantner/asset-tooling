@@ -901,7 +901,7 @@ The bricks in these pictures are drawn by the review's own shader on the group's
 | **Steps** | 2 | Steps up to the front door; the ground floor is that many risers of 165 mm above the pavement. |
 | **Bay Window** | 1 | 0 none, 1 on the ground floor, 2 through two storeys. One of the [window settings](#windows). |
 | **Door On Right** | off | Which side the first house's door is on, seen from the street. |
-| **Ornament** | 1 | 0: plain stone lintels and sills. 1: lintels that stand out, with keystones, and a string course at the first floor. 2: also a corbelled course with dentils under the eaves and a cornice on the bay. 3: also a hood on brackets over the door. |
+| **Ornament** | 1 | 0: plain stone lintels and sills. 1: lintels that stand out, with keystones, a string course at the first floor, and stone pilasters beside the front door. 2: also a corbelled course with dentils under the eaves and a cornice on the bay. 3: also a hood on brackets over the door. |
 | **Window Width**, **Window Height**, **Sill Height**, **Panes Across**, **Panes Up**, **Arched Heads** | | See [Windows](#windows). |
 | **Roof Pitch** | 30° | Degrees the roof rises from the eaves. |
 | **Slate Course** | 0.203 (8 in) | Slope shown by one course of slates. 0 leaves a plain slab. |
@@ -956,7 +956,7 @@ A wall is made of panels, a blank one or one with an opening, as Town House's ar
 
 The mesh lists all slots whether a part uses them or not, after the one empty slot every library mesh has; the GLB has a primitive for each slot with faces. The UV map `UVMap` is in metres on every face: U runs level along the face and V up it, up the slope on a roof. A brick texture drawn four courses to a foot therefore has level courses all round, and reveals, sills, lintels and stacks are whole bricks and courses. U starts again on every wall, so bricks do not turn a corner in bond.
 
-The mesh is closed: no face is missing where a neighbour is, at the back or underneath, and every part is a closed solid. One house with the defaults has 3,292 triangles (Town House: 12,800), a rich one with three floors and a two-storey bay about 4,500, and the row of six in the pictures 19,564. An arch adds 68 to an opening. No triangle is without area.
+The mesh is closed: no face is missing where a neighbour is, at the back or underneath, and every part is a closed solid. One house with the defaults has 3,364 triangles (Town House: 12,800), a rich one with three floors and a two-storey bay about 4,500, and the row of six in the pictures 19,996. An arch adds 68 to an opening. No triangle is without area.
 
 ### Sizes and their sources
 
