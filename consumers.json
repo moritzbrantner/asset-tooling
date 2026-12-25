@@ -359,6 +359,12 @@
       ]
     },
     {
+      "repo": "moenarch-games/race-master",
+      "release": "stunt-track-kit",
+      "updates": "renovate",
+      "pinFile": "assets/stunt-track-kit.pin.json"
+    },
+    {
       "repo": "moenarch-games/railhead",
       "release": "railway-kit",
       "note": "scripts/fetch-kit.sh checks the rolling tar against the pin",
