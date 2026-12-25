@@ -18,15 +18,15 @@ The `greyhaven-wildlife` rolling release supplies a stag, a doe, a fox, a rabbit
 | `greyhaven.wild.bear` | Original, on the [shared quadruped](#bear-and-boar-on-the-shared-quadruped-961) (brown bear) | – | 0.74 × 1.30 × 2.03 | 1,748 | 26 | 4.00 / 1.33 / 3.00 / – |
 | `greyhaven.wild.spider` | Quaternius *Easy Enemy*, `Spider.glb` (CC0-1.0), its shape on the recipe's rig and clips ([#968](#lurker-spider-and-crayfish-and-the-does-coat-968)) | `quaternius.easy-enemy-spider-glb` | 0.97 × 0.45 × 1.45 | 1,412 (LOD0) | 20 | 2.00 / 0.50 / 2.00 / – |
 | `greyhaven.wild.marsh-lurker` | Original, modelled by the recipe (newt-like marsh predator, #968) | – | 0.81 × 0.30 × 1.51 | 1,292 (LOD0) | 14 | 3.00 / 1.00 / 2.00 / – |
-| `greyhaven.wild.lynx` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (Eurasian lynx) | – | @lynx@ | 26 | 4.00 / 1.00 / – / – |
+| `greyhaven.wild.lynx` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (Eurasian lynx) | – | 0.27 × 0.80 × 0.87 | 1,228 | 26 | 4.00 / 1.00 / – / – |
 | `greyhaven.wild.marsh-adder` | Original, authored by the recipe (common adder), 1.39 m long | – | 0.40 × 0.19 × 0.42 (coiled) | 2,686 | 17 | 4.00 (`Idle_Coil_Loop`) / 1.00 (`Slither_Loop`) / – / – |
-| `greyhaven.wild.highland-ram` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (blackface hill ram) | – | @highland-ram@ | 26 | 4.00 / 1.17 / 3.00 / – |
-| `greyhaven.wild.badger` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (European badger) | – | @badger@ | 26 | 3.00 / 1.00 / 2.00 / – |
+| `greyhaven.wild.highland-ram` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (blackface hill ram) | – | 0.58 × 1.00 × 1.36 | 1,504 | 26 | 4.00 / 1.17 / 3.00 / – |
+| `greyhaven.wild.badger` | Original, on the [shared quadruped](#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298) (European badger) | – | 0.38 × 0.35 × 1.10 | 1,052 | 26 | 3.00 / 1.00 / 2.00 / – |
 | `greyhaven.wild.river-crayfish` | Original, modelled by the recipe (giant river crayfish, #968) | – | 0.70 × 0.32 × 1.45 | 2,628 (LOD0) | 29 | 2.00 / 1.00 / 2.00 / – |
 | `greyhaven.wild.bog-toad` | Original, authored by the recipe (bog toad) | – | 0.54 × 0.35 × 0.82 | 2,256 | 14 | 3.00 / 1.17 / 2.00 / – |
 | `greyhaven.wild.cave-bat` | Original, authored by the recipe (giant cave bat), 1.28 m wingspan | – | 1.00 × 0.38 × 0.45 (hovering) | 1,940 | 26 | 1.00 / – / – / 0.42 |
 
-The numbers are from the builds of 2026-11-16 and, for the wolf, rat and combat clips, 2026-11-17 (the bear, spider and marsh lurker too; the lynx and adder 2026-11-19; the stag's combat clips 2026-11-20, as are the crayfish, toad and cave bat; the badger, lynx and highland ram 2026-12-25); the descriptor carries each build's measurements. The packed tar is about @tar@ MB, mostly sampled animation, which each level of detail carries again (#968).
+The numbers are from the builds of 2026-11-16 and, for the wolf, rat and combat clips, 2026-11-17 (the bear, spider and marsh lurker too; the lynx and adder 2026-11-19; the stag's combat clips 2026-11-20, as are the crayfish, toad and cave bat; the badger, lynx and highland ram 2026-12-25); the descriptor carries each build's measurements. The packed tar is about 29 MB, mostly sampled animation, which each level of detail carries again (#968).
 
 - **Why these sources.** The stag, doe, fox and wolf come from the same Quaternius pack as the farm cow, horse and donkey and the ambient dog, so they share its rig layout and clip names. The wolf is the same `Wolf.glb` bytes mmorpg vendors, and the rat the Easy Enemy `Rat.glb` it vendors (the ambient rodent's source), kept grey and hostile-sized here. Each has an authored `Eating` clip, shipped as `Eat`. The stag's antlers are a separate mesh parented to its head bone in the source; the recipe binds them to that bone as a second skinned mesh, so the stag is still one skin.
 - **The rabbit, boar and birds are original.** No catalogued CC0 Quaternius pack has them. The boar has [its own recipe](#bear-and-boar-on-the-shared-quadruped-961); like the farm goat and chicken, the rabbit and birds are low-poly rigid parts (ellipsoids and tapered tubes, flat-shaded) on a small armature, every vertex weighted fully to one bone, with plain colour materials and scripted loops. The rabbit's `Walk` is one hop and its `Eat` a head-down nibble. Every bird shares one eight-bone rig (body, neck, head, tail, two wings, two legs) and one set of clips: `Idle` looks around, `Walk` steps (the songbird hops), `Eat` pecks, and `Fly` unrolls the folded wings flat, sweeps them out and beats them with the legs tucked back.
@@ -91,9 +91,9 @@ The first two new species toward mmorpg's wider set of opponents ([mmorpg#989](h
 | Clip | Seconds | Motion |
 | --- | --- | --- |
 | `Idle` (loop) | 4.00 | Breathes, looks left then right, flicks an ear and the tail |
-| `Walk` (loop) | 1.00 | A cat's lateral-sequence walk; `travelSpeed` @lw@ m/s |
-| `Run` (loop) | 0.42 | Rotary gallop, the spine gathering and stretching, a suspension after the forepaws leave; `travelSpeed` @lr@ m/s |
-| `Crouch_Stalk_Loop` (loop) | 1.50 | Belly low, head level and forward, ears pricked, a slow deliberate stalk; `travelSpeed` @ls@ m/s |
+| `Walk` (loop) | 1.00 | A cat's lateral-sequence walk; `travelSpeed` 0.59 m/s |
+| `Run` (loop) | 0.42 | Rotary gallop, the spine gathering and stretching, a suspension after the forepaws leave; `travelSpeed` 2.94 m/s |
+| `Crouch_Stalk_Loop` (loop) | 1.50 | Belly low, head level and forward, ears pricked, a slow deliberate stalk; `travelSpeed` 0.21 m/s |
 | `Pounce_Windup` | 0.50 | Sinks back onto its haunches with the chest low and eyes fixed ahead, treads its hind paws under itself and wiggles its rump; ends loaded |
 | `Pounce_Lunge` | 0.50 [0.333] | Springs off its hind paws at 0.125 s, flies with the forelegs reaching and the jaw open, and strikes down with both forepaws and the bite at the contact, landing its hind paws far back. `rootTravel`: the consumer moves the root 1.37 m in a straight line from 0.125 s to the contact |
 | `Pounce_Recover` | 0.83 | Exposed: stays stretched low over the catch with its head down, shaking it, broadside, then gathers its hind paws forward one at a time and rises back into the idle stance |
@@ -283,15 +283,15 @@ The badger, the lynx and the highland ram follow the [boar and bear](#bear-and-b
 
 | | Badger | Lynx | Highland ram |
 | --- | --- | --- | --- |
-| Triangles (`default`, `lod1`, `lod2`, `lod3`) | @t:badger@ | @t:lynx@ | @t:highland-ram@ |
+| Triangles (`default`, `lod1`, `lod2`, `lod3`) | 1,052, 526, 262, 105 | 1,228, 614, 306, 122 | 1,504, 752, 376, 149 |
 | Before | 1,632 | 2,482 | 4,112 |
-| `Walk`, `Run` `travelSpeed` (m/s) | @v:badger@ | @v:lynx@ | @v:highland-ram@ |
+| `Walk`, `Run` `travelSpeed` (m/s) | 0.22, 1.34 | 0.59, 2.94 (0.21 in `Crouch_Stalk_Loop`) | 0.52, 2.63 |
 
 - **Badger**: a low wedge, broadest over the haunches. The grizzled coat, black belly and legs, the head stripes, the eyes and the hind claws are painted; the ears, the tail and the four long digging claws of each forepaw are geometry.
 - **Lynx**: a short body on tall legs, the cheek ruff part of the head's outline. The spots, the barred ruff and the toes are painted. The black ear tufts are the ears' own drawn-out tips, not hair. Its root joint is named `Hips`, as mmorpg knows it (`names` in the recipe).
 - **Highland ram**: a deep barrel of fleece whose curls are in the maps, a bare black face with a pale muzzle, and two horns of six-sided rings, their growth rings painted. Nothing stands up along any of the three backs.
 
-**Joints mmorpg measures** keep their names: `Body` (the lynx's `Hips` and `Chest`), `Neck`, `Head`, `Jaw`, `EarL`/`EarR`, `Tail`, `Leg*`, `Shin*` and `Paw*`. `Body`, `Neck`, `Head` and the shipped `Jaw`s rest where they did, and so do the `Leg*` joints up to 3 cm; the badger's and ram's `Shin*` moved 2 to 9 cm forward or back so the leg has a side to bend to. New on the ram are the `Jaw`, `EarL`/`EarR` and `Paw*`: its shin now ends at the ankle.
+**Joints mmorpg measures** keep their names: `Body` (the lynx's `Hips` and `Chest`), `Neck`, `Head`, `Jaw`, `EarL`/`EarR`, `Tail`, `Leg*`, `Shin*` and `Paw*`. In the recipe's own metres `Body`, `Neck`, `Head`, `Leg*` and the shipped `Jaw`s rest exactly where they did, and all the lynx's legs do; the badger's and ram's `Shin*` moved 2 to 9 cm forward or back so the leg has a side to bend to. In the file the badger is 1.6 % larger and the ram 3.6 %, because the ears and horns are now their highest points, and the badger stands 4 cm further forward over its footprint, whose centre moved with the tail. New on the ram are the `Jaw`, `EarL`/`EarR` and `Paw*`: its shin now ends at the ankle.
 
 **The travelling clips** name how far the consumer moves the root as before: the pounce 1.37 m, the ram's charge 1.6 m, over the same frames. Clip names, lengths and contact times did not change. The build also fails when one clip of the lynx's pounce does not begin where the one before it ends.
 
@@ -331,7 +331,7 @@ Attached as `wildlife-descriptor` to `greyhaven.wild.stag/default` and written b
 
 ## Release
 
-CI publishes the rolling `greyhaven-wildlife` release when the recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). `releases/greyhaven-wildlife.json` holds its budget: @budget@; the badger, lynx and highland ram, #1298, replaced 20 materials with 3 and ship levels the same way; the marsh lurker, spider, river crayfish and doe, #968, replaced 24 materials with 4 and ship levels the same way; the boar and bear, #961, replaced 12 materials with 2, added six KTX2 maps and repeat their clips in three levels each; the hit reactions, #945, add sampled animation only; the cave bat, #784, added 7 materials and the `membrane` texture; the river crayfish and bog toad no texture, #783).
+CI publishes the rolling `greyhaven-wildlife` release when the recipe merges ([Publishing a rolling release](../README.md#publishing-a-rolling-release)). `releases/greyhaven-wildlife.json` holds its budget: 75 materials, 8 MB of textures, 30 MB download (measured 75 materials, 7.3 MB of textures and 28.6 MB; the badger, lynx and highland ram, #1298, replaced 20 materials with 3 and ship levels the same way; the marsh lurker, spider, river crayfish and doe, #968, replaced 24 materials with 4 and ship levels the same way; the boar and bear, #961, replaced 12 materials with 2, added six KTX2 maps and repeat their clips in three levels each; the hit reactions, #945, add sampled animation only; the cave bat, #784, added 7 materials and the `membrane` texture; the river crayfish and bog toad no texture, #783).
 
 `test/blender/greyhaven-wildlife/` builds the real bundle and checks the keys, one skin with every mesh skinned and the expected clips per animal, one-shot attacks that land inside their clip, a death of at least a second, grounded and centred bounds, the +Z facing, the heights (the adder's length), the collision boxes, the lynx's and adder's root motion, the stag's and ram's charges, the toad's hop and the `combat` flag, the bat's centre origin, `flight` and dive, in-place walks, the triangle counts, provenance and a replay that is byte-identical but for a few baked texels of the nine baked animals, on those nine the triangle budget, the maps and the levels, and on the five of the shared quadruped the joints mmorpg measures. It skips without Blender or with unhydrated sources.
 
