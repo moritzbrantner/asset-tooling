@@ -150,6 +150,15 @@ export function renderMaterialPlaygroundHtml(): string {
     #fit th, #fit td { text-align: left; padding: 1px 5px 1px 0; border-bottom: 1px solid var(--line); vertical-align: top; } #fit th { color: var(--muted); font-weight: 500; }
     #fit td.best { color: #8fd27a; font-weight: 650; } #fit .actions { margin-top: 4px; } #fit dl { font-size: .72rem; margin: 4px 0; } #fit dt { color: var(--muted); } #fit dd { margin: 0 0 3px; }
     #seeds-cells button { padding: 0 5px; font-size: .72rem; } #seeds .controls { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 4px 8px; align-items: center; margin-top: 6px; }
+    @media (pointer: coarse) { button, select, input:not([type="checkbox"]) { min-height: 40px; } }
+    @media (max-width: 760px) {
+      body:not(.sheet) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 50vh minmax(0, 1fr); }
+      aside { border-left: 0; border-top: 1px solid var(--line); }
+      nav a { padding: 8px 0; }
+      #stage { grid-template-columns: minmax(0, 1fr); } #flat { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 6px 10px; } #flat canvas { height: 72px; }
+      #flat figcaption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tag { max-width: calc(50% - 14px); }
+    }
   </style>
 </head>
 <body>
@@ -162,7 +171,7 @@ export function renderMaterialPlaygroundHtml(): string {
     </div>
   </main>
   <aside>
-    <div><h1>Material Studio</h1><nav><a href="../../">Gallery</a><a href="../terrain/">Terrain workbench</a></nav></div>
+    <div><h1>Material Studio</h1><nav><a href="../../">← Back to gallery</a><a href="../terrain/">Terrain workbench</a></nav></div>
     <p class="hint">Pick a family and a preset or a layered recipe, move the sliders, and compare the procedural texture with the current one under the same light. Layers stack dirt, moss or wear over the base through masks you can inspect as a flat channel. Nothing here changes a released texture.</p>
     <fieldset id="material"><legend>Material</legend>
       <label for="family">Family</label><select id="family"></select>

@@ -63,6 +63,8 @@ export function renderFeedbackKitsHtml(): string {
     button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 0; font-size: .85rem; }
     dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .back { display: inline-block; margin-bottom: 6px; padding: 8px 0; }
+    @media (pointer: coarse) { button, select, input:not([type="checkbox"]) { min-height: 40px; } }
     @media (max-width: 760px) { body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 50vh minmax(0, 1fr); } aside { border-left: 0; border-top: 1px solid var(--line); } }
   </style>
 </head>
@@ -78,8 +80,9 @@ export function renderFeedbackKitsHtml(): string {
   </main>
   <aside>
     <header>
+      <a class="back" href="../../">← Back to gallery</a>
       <h1>Feedback kits</h1>
-      <p class="note">Each kit is a cosmetic response to an event the game or UI has already accepted. Trigger one, scrub to an exact time, or fire a burst to see the kit's concurrency limit. <a href="../../">Back to the catalog</a></p>
+      <p class="note">Each kit is a cosmetic response to an event the game or UI has already accepted. Trigger one, scrub to an exact time, or fire a burst to see the kit's concurrency limit.</p>
     </header>
     <section><h2>Kit</h2><div class="row" id="kits"></div><p class="note" id="consumer"></p></section>
     <section>
