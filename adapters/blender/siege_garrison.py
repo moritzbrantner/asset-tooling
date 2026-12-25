@@ -323,11 +323,6 @@ def arrow(p):
     shaft(p, 0.95, 0.03, 0.09, 0.055)
 
 
-def rock(p):
-    """A stone to drop, of radius 1."""
-    p.lump((0, 0, 0), (1, 1, 1), 9, 6, "stone", "rock", rough=0.12, sink=-1)
-
-
 def mantlet(p, pierced):
     """A shield on two legs, its face ahead, 2.3 m wide and 1.9 m high about its middle."""
     half, high = 1.15, 0.95
@@ -369,15 +364,16 @@ def hides(p, steps):
             quad = [(x0, hem[0], z + out[0]), (x1, hem[1], z + out[1]), (x1, top, z), (x0, top, z)]
             quad = quad if side > 0 else quad[::-1]
             p.poly(quad, "hide")
-            p.poly(quad[::-1], "hide")
+            p.poly([(x, y, z - side * 0.02) for x, y, z in quad[::-1]], "hide")
         p.beam((-long, top, z), (long, top, z), 0.07, 0.07, "ash-wood")
     for x in (-long, long):
         for i in range(4):
             z0, z1 = -aside + aside / 2 * i, -aside + aside / 2 * (i + 1)
             hem = [end + 0.10 * C["rnd"]("end", x > 0, i + k) for k in (0, 1)]
             quad = [(x, hem[1], z1), (x, hem[0], z0), (x, top, z0), (x, top, z1)]
+            quad = quad if x > 0 else quad[::-1]
             p.poly(quad, "hide")
-            p.poly(quad[::-1], "hide")
+            p.poly([(a - math.copysign(0.02, x), y, z) for a, y, z in quad[::-1]], "hide")
         p.beam((x, top, -aside), (x, top, aside), 0.07, 0.07, "ash-wood")
 
 
@@ -393,7 +389,7 @@ def barricade(p):
         p.beam((-0.10, 1.45, z), (-1.05, 0.03, z), 0.12, 0.12, "oak")
     for i, (x, z) in enumerate(((0.34, -0.8), (0.40, 0.3), (0.32, 1.05), (-0.35, -0.2))):
         size = 0.17 + 0.08 * C["rnd"]("heap", i)
-        p.lump((x, size * 0.6, z), (size, size * 0.8, size), 6, 4, "stone", f"heap{i}")
+        p.lump((x, size * 0.6, z), (size, size * 0.8, size), 5, 3, "stone", f"heap{i}")
 
 
 def prop(p):
@@ -403,10 +399,6 @@ def prop(p):
     p.beam((-2.18, 0.04, -0.34), (-2.18, 0.04, 0.34), 0.14, 0.16, "ash-wood")
     for z in (-0.24, 0.24):
         p.beam((-2.24, 0.0, z), (-2.24, 0.30, z), 0.07, 0.07, "ash-wood", up=(1, 0, 0))
-
-
-def timber(p):
-    p.beam((-1.25, 0.08, 0), (1.25, 0.08, 0), 0.15, 0.15, "oak")
 
 
 def wreck(p):
@@ -421,10 +413,10 @@ def wreck(p):
 PIECES = {
     **{f"person.{who}": (lambda p, who=who: person(p, who)) for who in PEOPLE},
     "thrower.base": thrower_base, "thrower.stock": thrower_stock, "thrower.wreck": wreck,
-    "bolt": bolt, "arrow": arrow, "rock": rock,
+    "bolt": bolt, "arrow": arrow,
     "mantlet.whole": lambda p: mantlet(p, False), "mantlet.pierced": lambda p: mantlet(p, True),
     **{f"hides.{steps}": (lambda p, steps=steps: hides(p, steps)) for steps in (1, 2, 3, 4)},
-    "barricade": barricade, "prop": prop, "timber": timber,
+    "barricade": barricade, "prop": prop,
 }
 # How far occlusion looks and where the ground is, by what stands on it.
 STANDS = {"person": (0.8, 0.0), "thrower": (0.8, 0.0), "mantlet": (0.9, -0.95), "hides": (1.6, 0.0), "barricade": (0.9, 0.0), "prop": (0.8, 0.0)}

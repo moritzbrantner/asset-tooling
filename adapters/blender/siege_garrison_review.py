@@ -144,7 +144,7 @@ def people(s, out):
             s.put(f"person.{who}", (column * 1.1 + row * 5.0, 0, 0), yaw)
         s.put(f"person.{who}", (4 * 1.1 - 1.1 + row * 5.0, 0, 1.6), 120, show=("hurt.head", "hurt.arm"))
         s.put(f"person.{who}", (row * 5.0, 0, 1.6), 100, level=1)
-    s.look((11.5, 4.5, 19), (11.5, 0.7, 0.4), (2000, 560), out, 21)
+    s.look((11.5, 4.5, 19), (11.5, 0.7, 0.4), (2000, 560), out, 23)
 
 
 def clips(who):
@@ -156,7 +156,7 @@ def clips(who):
                 show = {"draw": ("nock",), "carry": ("timber",)}.get(name, ())
                 lift = 1.2 if name == "fall" else 0
                 s.put(f"person.{who}", (x, lift, z), 40, clip=name, share=share, show=show)
-        s.look((12.4, 13, 24), (12.4, 0.3, 4.2), (2000, 1000), out, 27)
+        s.look((12.4, 13, 24), (12.4, 0.3, 4.0), (2000, 1000), out, 31)
     return view
 
 
@@ -173,10 +173,8 @@ def gear(s, out):
         x += wide / 2
     for i in range(1, 5):
         s.put(f"hides.{i}", (i * 4.4 - 1.5, 0, -7), 60)
-    s.put("timber", (0.5, 0, 5), 30)
-    s.put("rock", (0.0, 0.3, 3.6), 0, stretch=(0.3, 0.3, 0.3))
-    s.put("arrow", (0.6, 0.4, 3.2), 0)
-    s.put("bolt", (0.6, 0.4, 3.8), 0)
+    s.put("arrow", (10.0, 0.4, 2.6), 0)
+    s.put("bolt", (10.0, 0.4, 3.3), 0)
     s.look((9.5, 10, 20), (9.5, 0.6, -1.5), (2000, 1000), out, 25)
 
 
@@ -227,7 +225,7 @@ def camp(s, out):
 def far(s, out):
     stretch_of_wall(s, -12, -18)
     crews(s, -6, 14)
-    s.look((8, 36, 58), (0, 2, -2), (1600, 900), out)
+    s.look((8, 36, 58), (0, 2, 0), (1600, 900), out, 26)
 
 
 VIEWS = {"people": people, **{f"clips-{who}": clips(who) for who in PEOPLE}, "gear": gear, "wall": wall, "camp": camp, "far": far}

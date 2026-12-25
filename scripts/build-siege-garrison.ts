@@ -23,10 +23,10 @@ export const GARRISON_PEOPLE = ["archer", "guard", "gunner", "crew-1", "crew-2"]
 export const GARRISON_PIECES: Record<string, readonly number[]> = {
   ...Object.fromEntries(GARRISON_PEOPLE.map((who) => [`person.${who}`, [1300, 460]])),
   "thrower.base": [900], "thrower.stock": [900], "thrower.wreck": [900],
-  "bolt": [120], "arrow": [60], "rock": [120],
+  "bolt": [120], "arrow": [60],
   "mantlet.whole": [600], "mantlet.pierced": [600],
   "hides.1": [400], "hides.2": [400], "hides.3": [400], "hides.4": [400],
-  "barricade": [400], "prop": [200], "timber": [40],
+  "barricade": [400], "prop": [200],
 };
 
 export const GARRISON_PIECE_NAMES = Object.keys(GARRISON_PIECES);
@@ -138,7 +138,7 @@ export async function buildSiegeGarrison({ outDir, log = () => {}, pieces = GARR
   const descriptor = {
     schema: GARRISON_DESCRIPTOR_SCHEMA, units: "metre", up: "+Y", handedness: "right", material: GARRISON_MATERIAL,
     facing: "+X is ahead: where a person looks, the engine shoots and the ram drives. A mantlet's outside, a barricade's and a prop's gate look towards +X.",
-    origin: "On the ground in the middle; a mantlet, a rock and thrower.wreck in their own middle. The hides hang from the eaves of the ram whose wheels stand on the ground.",
+    origin: "On the ground in the middle; a mantlet and thrower.wreck in their own middle. The hides hang from the eaves of the ram whose wheels stand on the ground.",
     movement: "A person's limbs are nodes that turn about their joints; the clips are glTF animations of those nodes in the default variant and fit lod1, whose limbs are the same. hips also moves. stride is the metres one loop of a gait covers. shownWhen names nodes that are left out unless their case holds. thrower.stock turns about Y and tips about Z at its pivot, on thrower.base.",
     placement: "bolt is where a loaded bolt's middle lies in thrower.stock. hides.<n> hang n times 0.4 m down from the eaves.",
     lodSelection: {
