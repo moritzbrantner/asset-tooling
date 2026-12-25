@@ -88,8 +88,8 @@ test("gallery and detail pages explain generated recipe entries without fake pro
   };
 
   const gallery = renderCatalogGalleryHtml(model);
-  assert.match(gallery, /built-in asset recipes/);
-  assert.match(gallery, /<option value="recipe">recipe<\/option>/);
+  assert.match(gallery, /asset-tooling generates it on demand/);
+  assert.match(gallery, /<option value="recipe">recipe \(1\)<\/option>/);
   assert.match(gallery, /Mature/);
   assert.match(gallery, /asset-tooling/);
 
