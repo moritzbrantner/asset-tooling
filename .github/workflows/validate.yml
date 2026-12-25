@@ -279,9 +279,11 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
         env:
           BLENDER_TESTS: "1"
+        # Two files at a time: one Blender does not fill the runner's four cores. With four files, some tests took twice
+        # as long as alone, closer to their own limits, and `recipes` finished only two minutes sooner than with two.
         run: |
           bun install --frozen-lockfile
-          bun test ${{ matrix.tests }}
+          bun test --parallel=2 ${{ matrix.tests }}
       - name: Remember this pass
         if: steps.passed.outputs.hit != 'true'
         uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
