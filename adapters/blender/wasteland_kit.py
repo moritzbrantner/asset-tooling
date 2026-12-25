@@ -2110,7 +2110,7 @@ def eyrie(p, w, h, d):
     deck = h * 0.74
     legs = [(math.cos(a) , math.sin(a)) for a in (math.radians(60), math.radians(180), math.radians(300))]
     for x, z in legs:
-        p.box((x * 1.75 - 0.35, FOOT, z * 1.75 - 0.35), (x * 1.75 + 0.35, 0.14, z * 1.75 + 0.35), "concrete")
+        p.box((x * 1.75 - 0.28, FOOT, z * 1.75 - 0.28), (x * 1.75 + 0.28, 0.14, z * 1.75 + 0.28), "concrete")
         p.beam((x * 1.75, 0, z * 1.75), (x * 0.42, deck, z * 0.42), 0.17, 0.17, "bone")
     p.tube((0, 0, 0), (0, deck, 0), 0.10, p.at(7, 4, 3), "dark-steel")
     if p.level < 2:
@@ -2137,7 +2137,7 @@ def eyrie(p, w, h, d):
         for i in range(count):
             s = i / max(1, count - 1)
             root = v(0.62 - 1.25 * s, top + 0.10 - 0.05 * s, side * 0.05)
-            tip = v(0.35 - 2.15 * s, top + 0.62 - 0.55 * s, side * (2.25 - 0.75 * s))
+            tip = v(0.35 - 2.15 * s, top + 0.62 - 0.55 * s, side * (2.05 - 0.6 * s))
             wide = p.at(0.30, 0.42, 0.75)
             corners = [root + v(wide, 0, 0), tip + v(wide * 0.25, 0, 0), tip - v(wide * 0.5, 0.02, 0), root - v(wide, 0.02, 0)]
             if i < count - (1 if count > 2 else 0):
@@ -2146,13 +2146,13 @@ def eyrie(p, w, h, d):
                 p.poly(around, "flag" if i < count - (1 if count > 2 else 0) else "black")
             p.plain()
         if p.level < 2:
-            p.beam((0.65, top + 0.12, side * 0.05), (0.45, top + 0.66, side * 2.3), 0.07, 0.07, "bone")
+            p.beam((0.65, top + 0.12, side * 0.05), (0.45, top + 0.66, side * 2.08), 0.07, 0.07, "bone")
             p.beam((-0.55, h * 0.86, 0), (0.45, top + 0.36, side * 1.1), 0.05, 0.05, "wood", caps=False)
     p.tube((-0.55, top, 0), (0.75, top + 0.10, 0), 0.06, p.at(6, 4, 3), "bone")
     # Glasses on a swivel, a rest for a long rifle, a small cold lamp.
     if p.level < 2:
         p.box((0.95, deck + 0.78, 0.32), (1.55, deck + 0.90, 0.48), "iron", bottom=True)
-        p.tube((1.45, deck + 0.85, 0.40), (2.55, deck + 0.90, 0.40), 0.03, p.at(6, 3), "iron", caps=True)
+        p.tube((1.45, deck + 0.85, 0.40), (2.20, deck + 0.90, 0.40), 0.03, p.at(6, 3), "iron", caps=True)
         p.tube((1.0, deck + 0.92, -0.42), (1.62, deck + 0.98, -0.42), 0.09, p.at(8, 5), "black", caps="glass")
         p.glow().tube((1.625, deck + 0.98, -0.42), (1.635, deck + 0.98, -0.42), 0.07, p.at(8, 5), "lamp-cold", caps=True)
         p.plain()
@@ -2161,7 +2161,7 @@ def eyrie(p, w, h, d):
         for k in range(15):
             y = 0.5 + 0.38 * k
             p.beam((-0.02, y, -0.24), (-0.02, y, 0.24), 0.04, 0.04, "wood", caps=False)
-    return {"doors": [[w / 2 + 0.4, 0, 0]], "stand": [[0.45, round(deck + 0.05, 3), 0.40], [0.45, round(deck + 0.05, 3), -0.42]], "muzzle": [2.6, round(deck + 0.90, 3), 0.40]}
+    return {"doors": [[w / 2 + 0.4, 0, 0]], "stand": [[0.45, round(deck + 0.05, 3), 0.40], [0.45, round(deck + 0.05, 3), -0.42]], "muzzle": [2.25, round(deck + 0.90, 3), 0.40]}
 
 
 BUILDINGS = {"camp": camp, "shelter": shelter, "greenhouse": greenhouse, "condenser": condenser, "workshop": workshop,
