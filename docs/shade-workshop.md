@@ -28,6 +28,11 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 | `amphora` | 0.4 × 0.62 × 0.4 | 764 | carried |
 | `lamp.stand`, `lamp.low`, `lamp.lantern` | 1.54, 0.54 and 0.43 high | 748–1652 | dragged, dragged, carried |
 | `lamp.head`, `lamp.pole`, `rail.bar`, `rail.hanger`, `crank` | | 36–764 | a lamp on a mast or a rail, and what moves it |
+| `clockwork`, `clockwork.key` | 0.36 × 1 × 0.32 | 1340, 640 | wound by the player to set a lamp going; the key turns while it runs |
+| `trolley.lamp`, `rail.stop` | 0.35 across | 1312, 248 | a lamp on two wheels that runs under `rail.bar`, and the buffers at the ends of its way |
+| `hoist.lamp`, `hoist.weight`, `hoist.pulley`, `hoist.cord`, `hoist.guide`, `hoist.stop` | | 28–1038 | a lamp that sinks as its counterweight rises, down a rod with a collar at each end of the way |
+| `pendulum.lamp`, `pendulum.pivot`, `pendulum.rod` | | 28–652 | a lamp that swings |
+| `lantern.housing` | 0.34 × 0.48 × 0.34 | 1232 | a lantern with one open side, which turns |
 | `turntable` | 2.2 across | 1598 | under a thing that only turns |
 | `door.frame`, `window.frame`, `window.leaf`, `window.pull` | | 240–676 | the way out; a window with its shutters |
 | `floor.board` (4), `ledge.bracket` | | 60, 236 | floors and ledges of any size |
@@ -36,10 +41,18 @@ Keys are `shade-workshop.kit.<piece>`, with `.<variant>` where there are several
 
 - **Things** state their solid boxes in `collisionProxies` and the convex pieces of their shadow in `shadowHull`. The game projects those hulls from its lamps; it does not read a shadow map.
 - **Lamps** state in `light` where they burn. They are slim and cast nothing in the game. The kit draws no flame: the game adds what glows.
+- **Lamps that move** come in parts that move on their own. The game lays rail, cord, rod and guide as long as the way is, and moves the lamp, the counterweight and the key; `placement` says where each part turns or hangs. A buffer or a collar stands at each end, so that the way can be read in the room.
 - **The figure** comes as ten rigid parts, which the game poses with the descriptor's `joints`: standing, walking, jumping, pushing, carrying, and turning into the wall. The same parts pressed flat and black are its shadow, so both forms have one silhouette.
 - **Rooms** are generated in any size, so floors, ledges, masts and rails are laid out and scaled by the game. `placement` says where each such piece has its origin.
 
 ![The figure's poses, and the same parts as a shadow](../review/shade-workshop/figure.jpg)
+
+![Everything that carries a lamp that moves by itself](../review/shade-workshop/pieces-works.jpg)
+
+| | |
+| --- | --- |
+| ![A lamp on a rail with a buffer at each end](../review/shade-workshop/works-trolley.jpg) | ![A lamp on a hoist, its counterweight risen](../review/shade-workshop/works-hoist.jpg) |
+| ![A lamp on a rod, swung out](../review/shade-workshop/works-pendulum.jpg) | ![A lantern with one open side, turned to the wall](../review/shade-workshop/works-lantern.jpg) |
 
 **Levels:** none. A room holds a handful of pieces, all of them within about 15 m of the camera.
 

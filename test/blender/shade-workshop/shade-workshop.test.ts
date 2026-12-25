@@ -16,7 +16,7 @@ type Point = [number, number, number];
 const THINGS = ["amphora", "arch", "crate", "drum", "hand", "steps"];
 const LAMPS = ["lamp.lantern", "lamp.low", "lamp.stand"];
 const FIGURE = ["arm", "chest", "forearm", "hat", "head", "hips", "scarf", "shin", "tail", "thigh"].map((part) => `figure.${part}`);
-const REST = ["crank", "door.frame", "dress.mask", "dress.shelf", "dress.tools", "floor.board", "lamp.head", "lamp.pole", "ledge.bracket", "rail.bar", "rail.hanger", "turntable", "window.frame", "window.leaf", "window.pull"];
+const REST = ["clockwork", "clockwork.key", "crank", "door.frame", "dress.mask", "dress.shelf", "dress.tools", "floor.board", "hoist.cord", "hoist.guide", "hoist.lamp", "hoist.pulley", "hoist.stop", "hoist.weight", "lamp.head", "lamp.pole", "lantern.housing", "ledge.bracket", "pendulum.lamp", "pendulum.pivot", "pendulum.rod", "rail.bar", "rail.hanger", "rail.stop", "trolley.lamp", "turntable", "window.frame", "window.leaf", "window.pull"];
 
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
