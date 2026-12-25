@@ -14,6 +14,28 @@ if (process.argv.includes("--check-infinigen-pins")) {
   process.exit(0);
 }
 
+/** Seconds to wait before each further attempt. */
+const PAUSES = [2, 10, 30];
+
+/** The file's bytes. A server error (5xx), a 429 or a dropped connection is tried again; any other answer, or the last failure, throws. */
+async function download(url: string): Promise<Uint8Array> {
+  for (let attempt = 0; ; attempt++) {
+    let failure: string;
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+      if (response.ok) return new Uint8Array(await response.arrayBuffer());
+      failure = `${url} returned ${response.status}`;
+      if (response.status < 500 && response.status !== 429) attempt = PAUSES.length;
+    } catch (error) {
+      failure = `${url} failed: ${error instanceof Error ? error.message : error}`;
+    }
+    const pause = PAUSES[attempt];
+    if (pause === undefined) throw new Error(failure);
+    console.warn(`${failure}; trying again in ${pause} s`);
+    await Bun.sleep(pause * 1000);
+  }
+}
+
 const directory = new URL("../.asset-tooling/world-sources/", import.meta.url);
 await mkdir(directory, { recursive: true });
 for (const [name, pin] of Object.entries(pins)) {
@@ -23,11 +45,7 @@ for (const [name, pin] of Object.entries(pins)) {
   if (local && sha256Bytes(local) === pin.sha256) {
     continue;
   }
-  const response = await fetch(pin.url, { signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) {
-    throw new Error(`${pin.url} returned ${response.status}`);
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await download(pin.url);
   if (sha256Bytes(bytes) !== pin.sha256) {
     throw new Error(`Unexpected content for ${name}`);
   }
