@@ -4,6 +4,7 @@
 import path from "node:path";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readAssetBundleTar } from "./asset-bundle-pack.js";
+import { pageHeadTags } from "./pages-head.js";
 
 export const YOUNG_PAGE_DESCRIPTOR = "young-residents-descriptor";
 
@@ -40,6 +41,7 @@ export function renderYoungResidentsHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Young resident faces · asset-tooling</title>
   <meta name="description" content="Shape the faces of the young residents kit with live sliders, and play the adult clips on them.">
+  ${pageHeadTags({ title: "Young resident faces · asset-tooling", description: "Shape the faces of the young residents kit with live sliders, and play the adult clips on them.", path: "compare/young/" })}
   <style>
     :root { color-scheme: dark; --bench: #1f211c; --panel: #2a2c25; --line: #43463b; --ink: #ece7d8; --muted: #aaa892; --accent: #d9a441; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }

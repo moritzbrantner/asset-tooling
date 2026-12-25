@@ -3,6 +3,7 @@
 // component build so only affected components rebuild. Contract: docs/terrain-workbench.md.
 import path from "node:path";
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { pageHeadTags } from "./pages-head.js";
 
 /** The road and settlement example's saved guides (#140, #881), served beside the page under `example/guides/`. */
 export const TERRAIN_WORKBENCH_EXAMPLE_GUIDES = ["trail.polyline.json", "clearing.rgba8.json", "meadow.rgba8.json"];
@@ -47,6 +48,7 @@ export function renderTerrainWorkbenchHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Terrain workbench · asset-tooling</title>
   <meta name="description" content="Adjust one terrain patch recipe with exact inputs, keep or reseed its components, rebuild only what changed and export the recipe.">
+  ${pageHeadTags({ title: "Terrain workbench · asset-tooling", description: "Adjust one terrain patch recipe with exact inputs, keep or reseed its components, rebuild only what changed and export the recipe.", path: "workbench/terrain/" })}
   <style>
     :root { color-scheme: dark; --bench: #1b1e1b; --panel: #252923; --line: #40463b; --ink: #ebe8d9; --muted: #a6a893; --accent: #d9a441; --bad: #ef8a6f; --good: #9cc77a; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }

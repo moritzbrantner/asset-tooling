@@ -190,7 +190,7 @@ test("individual audio pages render waveform plus native playback and hidden pro
   assert.match(html, /git-lfs · assets\/canonical\/example\.audio\/audio\.wav/);
   assert.match(html, /<canvas class="waveform" data-waveform-src="https:\/\/example\.com\/audio\.wav"/);
   assert.match(html, /<audio controls preload="none" src="https:\/\/example\.com\/audio\.wav"><\/audio>/);
-  assert.match(html, /href="\.\.\/\.\.\/">← Back to gallery<\/a>/);
+  assert.match(html, /href="\.\.\/\.\.\/#asset-example\.audio">← Back to gallery<\/a>/);
 });
 
 test("individual 3D pages remain interactive while rotating and animating", () => {
@@ -288,4 +288,29 @@ test("generated effect sequences, feedback audio and tile kits use the existing 
   const detail = renderCatalogAssetHtml(feedback);
   assert.match(detail, /data-waveform-src="\.\.\/\.\.\/previews\/feedback\.ui\.reward-pulse\.strong\.wav"/);
   assert.match(detail, /src="\.\.\/\.\.\/previews\/feedback\.ui\.reward-pulse\.strong\.png"/);
+});
+
+test("texture maps load scaled previews and keep the original as the fallback", () => {
+  const original = "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/broken_wall/broken_wall_nor_gl_2k.jpg";
+  const texture = asset({ source: { ...asset().source, url: original } });
+  const scaled = "https://cdn.polyhaven.com/asset_img/map_previews/broken_wall/broken_wall_nor_gl_1k.jpg?width=";
+  assert.ok(renderCatalogGalleryHtml(model([texture])).includes(`<img src="${scaled}480" data-original-src="${original}"`));
+  const detail = renderCatalogAssetHtml(texture);
+  assert.ok(detail.includes(`<img src="${scaled}1024" data-original-src="${original}"`));
+  assert.ok(detail.includes(`<a href="${original}" rel="noreferrer">Open source asset</a>`));
+});
+
+test("every card can be linked to and each filter says how many cards it holds", () => {
+  const html = renderCatalogGalleryHtml(model([asset(), asset({ id: "example.audio", kind: "audio", mediaType: "audio/wav" })]));
+  assert.match(html, /<article class="asset-card" id="asset-example\.texture"/);
+  assert.match(html, /<option value="texture">texture \(1\)<\/option>/);
+  assert.match(html, /<option value="shared">Shared Provider \(2\)<\/option>/);
+});
+
+test("gallery and asset pages carry an icon and link-preview tags", () => {
+  const detail = renderCatalogAssetHtml(asset());
+  for (const html of [renderCatalogGalleryHtml(model()), detail]) assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/);
+  assert.match(detail, /<meta property="og:title" content="Example Texture">/);
+  assert.match(detail, /<meta property="og:url" content="https:\/\/moritzbrantner\.github\.io\/asset-tooling\/assets\/example\.texture\/">/);
+  assert.match(detail, /<meta property="og:image" content="https:\/\/example\.com\/texture\.png">/);
 });

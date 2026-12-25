@@ -4,6 +4,8 @@
 // at runtime and fills in everything asset-specific.
 // Contract: docs/animation-viewer.md.
 
+import { pageHeadTags } from "./pages-head.js";
+
 export const ANIMATION_VIEWER_PRESETS = ["Front", "Side", "Back", "Gameplay"] as const;
 
 export function renderAnimationViewerHtml(): string {
@@ -17,6 +19,7 @@ export function renderAnimationViewerHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Animation viewer · asset-tooling</title>
   <meta name="description" content="Inspect a pinned rigged catalog source and its animation clips.">
+  ${pageHeadTags({ title: "Animation viewer · asset-tooling", description: "Inspect a pinned rigged catalog source and its animation clips.", path: "viewer/" })}
   <style>
     :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
@@ -137,6 +140,7 @@ export function renderRangerComparisonHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ranger comparison · asset-tooling</title>
   <meta name="description" content="The original Ranger source, the clip library's source motion, the processed body in the Ranger's garments and the primitive-built archer, side by side.">
+  ${pageHeadTags({ title: "Ranger comparison · asset-tooling", description: "The original Ranger source, the clip library's source motion, the processed body in the Ranger's garments and the primitive-built archer, side by side.", path: "compare/ranger/" })}
   <style>
     :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }

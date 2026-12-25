@@ -5,6 +5,7 @@
 import path from "node:path";
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { readAssetBundleTar } from "./asset-bundle-pack.js";
+import { pageHeadTags } from "./pages-head.js";
 
 export const SURFACE_TRIAL_RESULTS = "review/limestone-rocks/surface-trial";
 
@@ -57,6 +58,7 @@ export function renderSurfaceTrialHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Limestone surface trial · asset-tooling</title>
   <meta name="description" content="Baked atlas versus shared materials and masks on the limestone rocks: looks, texture memory, draw calls and frame time.">
+  ${pageHeadTags({ title: "Limestone surface trial · asset-tooling", description: "Baked atlas versus shared materials and masks on the limestone rocks: looks, texture memory, draw calls and frame time.", path: "compare/limestone-surface/" })}
   <style>
     :root { color-scheme: dark; --bench: #1f211c; --panel: #2a2c25; --line: #43463b; --ink: #ece7d8; --muted: #aaa892; --accent: #d9a441; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }

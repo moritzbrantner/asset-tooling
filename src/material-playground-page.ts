@@ -10,6 +10,7 @@ import { normalizeFitReferenceDescriptor } from "./procedural-material-fit.ts";
 import { parseRgba8Image } from "./image-rgba8.ts";
 import { sha256Bytes } from "./hash.ts";
 import { encodePngImage } from "../scripts/build-procedural-material.ts";
+import { pageHeadTags } from "./pages-head.js";
 
 /**
  * Writes `index.html`, `app.js`, `worker.js`, `presets.json` (every shipped preset, effective), `preset-documents.json`
@@ -92,6 +93,7 @@ export function renderMaterialPlaygroundHtml(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Material Studio · asset-tooling</title>
   <meta name="description" content="Seeded procedural material textures: adjust a generator, compare it lit beside the current texture and export its preset.">
+  ${pageHeadTags({ title: "Material Studio · asset-tooling", description: "Seeded procedural material textures: adjust a generator, compare it lit beside the current texture and export its preset.", path: "workbench/materials/" })}
   <style>
     :root { color-scheme: dark; --bench: #1b1d1a; --panel: #252722; --line: #3d4038; --ink: #ece7d8; --muted: #a6a492; --accent: #d9a441; --bad: #ef8a6f; font-family: ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing: border-box; }
