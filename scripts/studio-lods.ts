@@ -107,6 +107,48 @@ const profiles = {
 } as const;
 type Profile = keyof typeof profiles;
 
+// What each library group's mesh is, which picks its profile in a Studio run. An outside tool's group and ours that
+// took over from it stand side by side in one row, so a changeover keeps the reduction, the switch distances and the
+// silhouette floor (#1410). "by-materials" is the row of every group with no rule of its own, those that make solid
+// things and those that pass a mesh on: profileFor decides as for a standalone GLB. A group's name stands for all its
+// mesh outputs; "Group/Output" names one that needs another row. test/blender/recipes/studio-lods.test.ts lists the
+// library and fails for a mesh output that no row names, so a new group gets its row with the group and not after a
+// failed run.
+export const GROUP_PROFILES = {
+  terrain: [
+    "Infinigen Mountain", "Terrain", "Infinigen Cliff", "Infinigen Mesa", "Mesa",
+    "Infinigen River", "River", "Infinigen Canyon", "Canyon", "Infinigen Volcano", "Volcano",
+  ],
+  foliage: ["Infinigen Plant", "Plant", "Infinigen Flower", "Flower"],
+  "blade-canopy": ["MTree"],
+  baked: ["Rock Field"],
+  "by-materials": [
+    "Infinigen Table", "Table", "Infinigen Chair", "Chair", "Infinigen Bench", "Bench", "Infinigen Sofa", "Sofa",
+    "Infinigen Boulder", "Boulder", "Bedded Rock", "French House", "Town House", "Street Sweep",
+    // Cliff belongs beside Infinigen Cliff, but its last level misses the floor under terrain where it passes as a
+    // solid piece (0.8649 against 0.9067 in Studio's limestone-cliffs), so it stays here until #1427 is fixed.
+    "Cliff",
+    // No profile builds Tree's levels yet: the wood misses the solid floor at the last level and every reduction
+    // collapses its two-triangle leaf cards (#1426). Give both a row of their own before a graph changes MTree over.
+    "Tree",
+    "Curve to Mesh", "Boolean Cut", "Instance on Points", "Set Material",
+    "Simplify Mesh", "Bake Maps", "Bake Rock Surface", "Collision Mesh", "Levels of Detail", "Check Levels", "Pack Atlas", "Grade Stone",
+  ],
+} as const satisfies Partial<Record<Profile | "by-materials", readonly string[]>>;
+
+const groupRows = new Map<string, keyof typeof GROUP_PROFILES>();
+for (const [row, names] of Object.entries(GROUP_PROFILES)) {
+  for (const name of names) {
+    if (groupRows.has(name)) throw new Error("Two LOD profiles for " + name);
+    groupRows.set(name, row as keyof typeof GROUP_PROFILES);
+  }
+}
+
+/** The row of GROUP_PROFILES for a group's mesh output (`socket`, the output's name), if one names it or its group. */
+export function groupProfile(group: string, socket = "Mesh") {
+  return groupRows.get(group + "/" + socket) ?? groupRows.get(group);
+}
+
 function profileFor(document: Document, requested?: Profile): Profile {
   const materials = document.getRoot().listMaterials();
   if ((!requested || requested === "foliage") && materials.some(m => m.getName().startsWith("Leaves_Core"))
@@ -435,13 +477,6 @@ async function* sources(run: string, requested?: Profile) {
   if (geometry.schema !== "procgen-studio.geometry-run.v1" || !Array.isArray(geometry.nodes)) {
     throw new Error("Expected a Studio Geometry run");
   }
-  const groupProfiles = new Map<string, Profile>([
-    ["Rock Field", "baked"],
-    ["MTree", "blade-canopy"], ["Infinigen Plant", "foliage"], ["Infinigen Flower", "foliage"],
-  ]);
-  for (const landform of ["Cliff", "Mountain", "River", "Mesa", "Canyon", "Volcano"]) {
-    groupProfiles.set("Infinigen " + landform, "terrain");
-  }
   for (const node of geometry.nodes) {
     for (const output of node.outputs) {
       if (!(output.summary?.mesh?.triangles > 0)) {
@@ -456,7 +491,11 @@ async function* sources(run: string, requested?: Profile) {
       if (sha256Bytes(bytes) !== output.glb.sha256 || bytes.length !== output.glb.byteLength) {
         throw new Error("Changed Studio mesh: " + key);
       }
-      yield { key, bytes, profile: requested ?? groupProfiles.get(node.group) };
+      const row = groupProfile(node.group, output.socket);
+      if (!requested && !row && typeof node.group === "string") {
+        console.error(key + ": the group " + node.group + " has no row in GROUP_PROFILES; its profile is picked by its materials");
+      }
+      yield { key, bytes, profile: requested ?? (row === "by-materials" ? undefined : row) };
     }
   }
 }
