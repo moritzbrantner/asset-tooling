@@ -3,7 +3,7 @@ roots, mossy stones, pebbles, mossy branches and two fern species for the floor 
 
 The recipe reuses its siblings rather than copying them. The declared inputs are:
 
-* ``trees``: ``greyhaven_trees.py``. Its seeded branch skeleton, clump crown (metaball core and surface sampling),
+* ``trees``: ``greyhaven_trees.py``. Its MTree skeleton from branch levels, clump crown (metaball core and surface sampling),
   tileable noise, colour helpers, furrowed and beech bark cells and trunk collision tube;
 * ``pines``: ``greyhaven_pines.py``. Its flaky bark cell (the yew) and silver dead-wood cell (the branches);
 * ``deadwood``: ``greyhaven_deadwood.py``. Its moss painting (a ragged, wandering moss cover over coloured wood),
@@ -11,6 +11,8 @@ The recipe reuses its siblings rather than copying them. The declared inputs are
 * ``moss``: ``moss.py``, which ``deadwood``'s moss grading reads;
 * ``bushes``: ``woodland_bushes.py``. Its leaf-cluster painter (the oak and beech leaves);
 * ``lod``: ``nature_lod.py``, for the trees' far levels (card thinning, the inflated core hull and its colour);
+* ``mtree``: ``mtree_tree.py``, the kits' adapter to MTree, and ``mtreeArchive``, the pinned MTree release: the trees
+  grow with it (docs/trees.md);
 * ``bark``: the catalogued CC0 Quaternius ``Bark_NormalTree`` image (the furrowed cells);
 * ``mossColour``: the catalogued CC0 Poly Haven ``mossy_rock`` colour map;
 * ``stone``: the catalogued CC0 Poly Haven ``rock_boulder_dry`` colour map (stones and pebbles).
@@ -51,7 +53,7 @@ from mathutils.bvhtree import BVHTree
 RECIPE = "greyhaven-old-growth-v1"
 BARK_MATERIAL = "Greyhaven_Old_Growth_Bark"
 FOLIAGE_MATERIAL = "Greyhaven_Old_Growth_Foliage"
-INPUTS = {"trees", "pines", "deadwood", "moss", "bushes", "lod", "bark", "mossColour", "stone"}
+INPUTS = {"trees", "pines", "deadwood", "moss", "bushes", "lod", "mtree", "mtreeArchive", "bark", "mossColour", "stone"}
 COLOUR = "Col"  # COLOR_0
 # The wind weights travel as two extra UV maps, TEXCOORD_1 (branch, 1 - flutter after glTF's v flip) and TEXCOORD_2
 # (phase, unused): Blender's exporter cannot write a second colour attribute next to an active one (its "all vertex
@@ -125,7 +127,7 @@ TREES = {
     "ancient-yew": {
         "height": 13.0, "trunk": (1.6, 2.0, 0.04, 0.1, 16, 5), "leader": False, "seed": 9743,
         "levels": [level(5, (0.55, 1.0), (12, 34), (4.0, 4.8), 0.62, 0.14, 0.12, 11, 5),
-                   level(4, (0.25, 1.0), (45, 80), (0.38, 0.5), 0.5, 0.3, -0.02, 6, 3),
+                   level(4, (0.25, 1.0), (40, 66), (0.32, 0.42), 0.5, 0.3, -0.02, 6, 3),
                    level(2, (0.4, 1.0), (35, 60), (0.4, 0.5), 0.5, 0.36, 0.0, 4, 2)],
         "crown": {"fill": 46, "along": 0.12, "leaderFrom": 1.0, "clump": 1.7, "card": 1.05, "cards": 1800, "under": 200, "core": 460, "leaf": "yew", "inset": 0.2,
                   "shade": "#0e1f10", "core_colour": "#0c1a0e"},
@@ -876,10 +878,10 @@ def card_wind(leaves, clumps, axis, reach, height, means):
             col.data[li].color = (*([max(0.7, min(1.0, brightness))] * 3), 1.0)
 
 
-def grow_tree(spec, trees):
-    """A tree's skeleton (``greyhaven_trees.py``'s), crown clumps, buttress roots and burls."""
-    rng = random.Random(spec["seed"])
-    branches = trees["skeleton"](spec, rng)
+def grow_tree(spec, mods, archive):
+    """A tree's MTree skeleton (``greyhaven_trees.py``'s), crown clumps, buttress roots and burls."""
+    trees, rng = mods["trees"], random.Random(spec["seed"])
+    branches = trees["skeleton"](spec, mods["mtree"], archive)
     clumps = trees["crown_clumps"](spec, branches, rng)
     top = max(c.z + r * 1.05 for c, r, _t in clumps) + spec["crown"]["card"] * 0.3
     clumps = trees["scale_tree"](branches, clumps, (spec["height"] + BURY) / (top + BURY))
@@ -890,10 +892,10 @@ def grow_tree(spec, trees):
     return branches, clumps, angles, roots, burls
 
 
-def build_tree(piece, lod, collection, mods, mats, means):
+def build_tree(piece, lod, collection, mods, archive, mats, means):
     trees, lod_mod = mods["trees"], mods["lod"]
     spec = TREES[piece]
-    branches, clumps, angles, roots, burls = grow_tree(spec, trees)
+    branches, clumps, angles, roots, burls = grow_tree(spec, mods, archive)
     bark_mat, leaf_mat = mats
     bark = tree_bark(spec, branches, roots, angles, burls, lod, collection, bark_mat)
     core, leaves = tree_crown(mods, spec, clumps, random.Random(spec["seed"] + 2), collection, bark_mat, leaf_mat, means)
@@ -1300,7 +1302,7 @@ def triangles(obj):
 
 
 def load_mods(inputs):
-    return {name: runpy.run_path(inputs[name]) for name in ("trees", "pines", "deadwood", "moss", "bushes", "lod")}
+    return {name: runpy.run_path(inputs[name]) for name in ("trees", "pines", "deadwood", "moss", "bushes", "lod", "mtree")}
 
 
 def build(piece, lod, collection, inputs):
@@ -1312,7 +1314,7 @@ def build(piece, lod, collection, inputs):
         image, means = foliage_atlas(mods)
         leaf_mat = foliage_material(image)
     if piece in TREES:
-        objects, extra = build_tree(piece, lod, collection, mods, (bark_mat, leaf_mat), means)
+        objects, extra = build_tree(piece, lod, collection, mods, inputs["mtreeArchive"], (bark_mat, leaf_mat), means)
     elif piece in ROOTS:
         objects, extra = build_roots(piece, lod, collection, bark_mat, mods)
     elif piece == "boulder-mossy":

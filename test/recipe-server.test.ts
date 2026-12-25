@@ -309,6 +309,7 @@ describe("recipe server", () => {
     // keys and bytes. Every other piece keeps its runs.
     const hashes = {
       scriptSha256: "a".repeat(64), lodSha256: "b".repeat(64), barkSha256: "c".repeat(64), barkNormalSha256: "d".repeat(64),
+      mtree: { wheel: "1".repeat(64), adapter: "2".repeat(64) }, mtreeTree: { archive: "3".repeat(64), adapter: "4".repeat(64) },
     };
     const edited = structuredClone(before);
     edited.pieces.sapling!.params = { ...edited.pieces.sapling!.params, ...set };

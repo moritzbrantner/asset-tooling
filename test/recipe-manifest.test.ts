@@ -24,6 +24,7 @@ const trees = await readTreesManifest(), pines = await readPinesManifest();
 const edit = (value: unknown, change: (copy: any) => void) => { const copy = structuredClone(value); change(copy); return copy; };
 const TREE_HASHES = {
   scriptSha256: "a".repeat(64), lodSha256: "b".repeat(64), barkSha256: "c".repeat(64), barkNormalSha256: "d".repeat(64),
+  mtree: { wheel: "1".repeat(64), adapter: "2".repeat(64) }, mtreeTree: { archive: "3".repeat(64), adapter: "4".repeat(64) },
 };
 const PINE_HASHES = { script: "a", trees: "b", conifer: "c", lod: "d", mtree: "3", mtreeArchive: "4", bark: "e", barkNormal: "f", needles: "1", needleAlpha: "2" };
 const pineHashes = Object.fromEntries(Object.entries(PINE_HASHES).map(([k, v]) => [k, v.repeat(64)])) as typeof PINE_HASHES;
@@ -43,8 +44,8 @@ test("the trees' and pines' manifests declare every species with its own paramet
   const listing = recipeParameters(trees);
   assert.equal(listing.schema, "recipe-parameters-v1");
   const keys = (piece: string, from = listing) => from.pieces[piece]!.parameters.map((spec) => spec.key);
-  // A grown crown reads its growth and palette, a bare snag its broken limbs and second branch level, never the other's.
-  assert.ok(keys("alder").includes("grow.cards") && !keys("alder").includes("broken") && !keys("alder").some((key) => key.startsWith("branches.")));
+  // A grown crown reads its growth and palette, a bare snag its broken limbs and branch levels, never the other's.
+  assert.ok(keys("alder").includes("grow.cards") && !keys("alder").includes("broken") && !keys("alder").some((key) => key.startsWith("branches.") || (key.startsWith("limbs.") && key !== "limbs.angle")));
   assert.ok(keys("dead-oak").includes("branches.count") && keys("dead-oak").includes("broken") && !keys("dead-oak").some((key) => key.startsWith("grow.")));
   // Values: the piece's own, else the family default; an optional group only where a piece sets it.
   const value = (piece: string, key: string, from = listing) => from.pieces[piece]!.parameters.find((spec) => spec.key === key)?.value;
@@ -56,7 +57,7 @@ test("the trees' and pines' manifests declare every species with its own paramet
   // The pines: five forms, each with its own crown.
   const conifers = recipeParameters(pines);
   assert.ok(keys("spruce", conifers).includes("mtree.limbs.density") && keys("spruce", conifers).includes("foot.flare") && !keys("spruce", conifers).includes("grow.pads"));
-  assert.ok(keys("scots-pine", conifers).includes("grow.pads") && keys("scots-pine", conifers).includes("sway"));
+  assert.ok(keys("scots-pine", conifers).includes("grow.pads") && keys("scots-pine", conifers).includes("sway") && keys("scots-pine", conifers).includes("shoots.count"));
   assert.ok(keys("pine-sapling", conifers).includes("clump.cards"));
   assert.deepEqual(keys("needle-litter", conifers), ["litter.length", "litter.width", "litter.quads", "litter.size"]);
   assert.equal(conifers.pieces["needle-litter"]!.individuals, 1);
@@ -91,10 +92,10 @@ test("a run declares its piece, resolved: every value its form reads and its for
   const input = JSON.parse(new TextDecoder().decode(recipePieceInput(resolved)));
   assert.deepEqual(Object.keys(input).sort(), ["form", "levels", "params", "piece", "recipe", "schema", "seed", "settings", "version"]);
   assert.equal(input.schema, RECIPE_PIECE_SCHEMA);
-  assert.deepEqual([input.piece, input.form, input.seed, input.version, input.levels], ["alder", "grown", 5686, 1, [0, 1, 2]]);
+  assert.deepEqual([input.piece, input.form, input.seed, input.version, input.levels], ["alder", "grown", 5686, 2, [0, 1, 2]]);
   assert.deepEqual(Object.keys(input.params), Object.keys(input.params).sort(), "keys sorted");
-  assert.equal(input.params["grow.cards"], 1350);
-  assert.equal(input.params["grow.tropism"], 0.05, "a default the alder does not set");
+  assert.equal(input.params["grow.cards"], 830);
+  assert.equal(input.params["grow.tip"], 0.006, "a default the alder does not set");
   assert.deepEqual(input.settings["variation.height"], [0.86, 1.12]);
   assert.equal(input.settings["lod1.tube"], 0.045);
   // A snag reads neither a grown crown's levels of detail nor its crown.
@@ -110,7 +111,7 @@ test("an invalid manifest fails with the offending JSON path", () => {
   const trees_ = (change: (copy: any) => void, message: RegExp) => assert.throws(() => validateTreesManifest(edit(treesValue, change)), message);
   trees_((m) => { m.colour = "green"; }, /^RecipeManifestError: \$\.colour: is not a known field/);
   trees_((m) => { m.schema = "recipe-manifest-v2"; }, /\$\.schema: must be recipe-manifest-v1/);
-  trees_((m) => { m.version = 2; }, /\$\.version: is 2; the recipe builds version 1/);
+  trees_((m) => { m.version = 1; }, /\$\.version: is 1; the recipe builds version 2/);
   trees_((m) => { m.recipe = "greyhaven-pines"; }, /\$\.recipe: must be greyhaven-trees/);
   trees_((m) => { m.pieces.oak.params["grow.cards"] = 6000; }, /\$\.pieces\.oak\.params\['grow\.cards'\]: 6000 is above the maximum 5000/);
   trees_((m) => { m.pieces.oak.params["grow.cards"] = 12.5; }, /\$\.pieces\.oak\.params\['grow\.cards'\]: must be an integer/);
@@ -120,12 +121,15 @@ test("an invalid manifest fails with the offending JSON path", () => {
   trees_((m) => { delete m.pieces.birch.params["twigBark.tint"]; }, /\$\.pieces\.birch\.params\['twigBark\.tint'\]: is needed with 'twigBark\.cell'/);
   trees_((m) => { m.pieces.oak.params["bark.cell"] = "flaky"; }, /\$\.pieces\.oak\.params\['bark\.cell'\]: must be one of furrowed, beech, birch/);
   trees_((m) => { m.pieces.oak.params["grow.shade"] = "#1F3D18"; }, /\$\.pieces\.oak\.params\['grow\.shade'\]: must be a lowercase #rrggbb sRGB colour/);
-  trees_((m) => { m.pieces.alder.params["limbs.span"] = [1.0, 0.86]; }, /\$\.pieces\.alder\.params\['limbs\.span'\]: must be \[least, most\]: 1 is above 0\.86/);
+  trees_((m) => { m.pieces["dead-oak"].params["limbs.span"] = [1.0, 0.86]; }, /\$\.pieces\.dead-oak\.params\['limbs\.span'\]: must be \[least, most\]: 1 is above 0\.86/);
   trees_((m) => { m.pieces.alder.params["limbs.angle"] = [58.5, 72]; }, /\$\.pieces\.alder\.params\['limbs\.angle'\]\[0\]: must be an integer/);
-  trees_((m) => { m.pieces.alder.params["grow.profile"] = [[0, 0.4], [0.6, 1], [0.5, 0.8], [1, 0]]; }, /\$\.pieces\.alder\.params\['grow\.profile'\]\[2\]\[0\]: t must rise from point to point/);
+  trees_((m) => {
+    m.parameters.push({ key: "grow.profile", label: "Profile", kind: "curve", component: "structure", forms: ["grown"], min: 0, max: 1, default: [[0, 0], [1, 1]], help: "A curve, a kind no parameter of the kits has." });
+    m.pieces.alder.params["grow.profile"] = [[0, 0.4], [0.6, 1], [0.5, 0.8], [1, 0]];
+  }, /\$\.pieces\.alder\.params\['grow\.profile'\]\[2\]\[0\]: t must rise from point to point/);
   trees_((m) => { m.pieces.oak.form = "whorled"; }, /\$\.pieces\.oak\.form: must be one of grown, bare$/);
   trees_((m) => { m.pieces.oak.seed = -1; }, /\$\.pieces\.oak\.seed: must be an integer seed/);
-  trees_((m) => { m.parameters.find((p: any) => p.key === "grow.tropism").max = 0.01; }, /\$\.parameters\[\d+\]\.default: 0\.05 is above the maximum 0\.01/);
+  trees_((m) => { m.parameters.find((p: any) => p.key === "grow.inner").max = 0.1; }, /\$\.parameters\[\d+\]\.default: 0\.6 is above the maximum 0\.1/);
   trees_((m) => { m.parameters.push({ ...m.parameters[0] }); }, /\$\.parameters\[\d+\]\.key: declares 'height' twice/);
   trees_((m) => { m.parameters[0].component = "crown"; }, /\$\.parameters\[0\]\.component: must be one of structure, bark, foliage, assembly/);
   trees_((m) => { m.seedGroups[0].components = ["roots"]; }, /\$\.seedGroups\[0\]\.components\[0\]: must be one of structure, bark, foliage, assembly/);
@@ -162,11 +166,11 @@ test("an unchanged manifest gives every run of both kits the same spec; an edit 
   assert.equal(birch.length, TREE_INDIVIDUALS * 3);
   assert.ok(birch.every((run) => /^greyhaven-trees\.kit\.birch(-\d)?#/.test(run)), birch.join(", "));
   // The same value written as the default (a piece that sets what it would get anyway) changes nothing.
-  assert.deepEqual(changedRuns("trees", treesValue, edit(treesValue, (m) => { m.pieces.oak.params["grow.tropism"] = 0.05; })), []);
-  // A family default changes every piece that takes it: the birch and the beeches set their own grow.tropism; every
+  assert.deepEqual(changedRuns("trees", treesValue, edit(treesValue, (m) => { m.pieces.oak.params["grow.tip"] = 0.006; })), []);
+  // A family default changes every piece that takes it: the birch and the sapling set their own grow.tip; every
   // piece sets its own grow.cards, so its default reruns nothing.
-  const defaults = changedRuns("trees", treesValue, edit(treesValue, (m) => { m.parameters.find((p: any) => p.key === "grow.tropism").default = 0.06; }));
-  assert.deepEqual([...new Set(defaults.map((run) => run.replace(/^greyhaven-trees\.kit\.|(-\d)?#.*$/g, "")))].sort(), ["alder", "oak", "oak-young", "sapling"]);
+  const defaults = changedRuns("trees", treesValue, edit(treesValue, (m) => { m.parameters.find((p: any) => p.key === "grow.tip").default = 0.007; }));
+  assert.deepEqual([...new Set(defaults.map((run) => run.replace(/^greyhaven-trees\.kit\.|(-\d)?#.*$/g, "")))].sort(), ["alder", "beech", "beech-young", "oak", "oak-young"]);
   assert.deepEqual(changedRuns("trees", treesValue, edit(treesValue, (m) => { m.parameters.find((p: any) => p.key === "grow.cards").default = 1400; })), []);
   // A setting reaches the forms that read it: a grown crown's level of detail never reruns the bare snag.
   const lods = changedRuns("trees", treesValue, edit(treesValue, (m) => { m.settings.find((s: any) => s.key === "lod1.tube").default = 0.05; }));

@@ -16,32 +16,31 @@ import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
 import {
   TREES_DESCRIPTOR_ATTACHMENT, TREES_IMPOSTOR_MATERIAL, TREES_MATERIALS, TREES_RELEASE, TREE_INDIVIDUALS, TREE_IMPOSTOR_DISTANCE, TREE_INDIVIDUAL_NUMBERS, TREE_LOD_DISTANCES, TREE_PIECES, TREE_TRIANGLES,
-  buildGreyhavenTrees, createTreeSpec, readTreesManifest, treeImpostorParameters, treeKey, woodlandManifest, type TreePiece,
+  buildGreyhavenTrees, createTreeSpec, readTreesManifest, treeImpostorParameters, treeKey, type TreePiece,
 } from "../../../scripts/build-greyhaven-trees.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "../../../scripts/report-kit-costs.ts";
 import { OCTAHEDRAL_IMPOSTOR_SCHEMA } from "../../../src/impostor.js";
 
 test("the tree spec runs the packaged recipe for exactly one piece and level", () => {
-  const spec = createTreeSpec({ piece: "birch", level: 2, scriptSha256: "a".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), barkNormalSha256: "e".repeat(64), speciesSha256: "f".repeat(64), blenderVersion: "5.2.2" });
-  assert.deepEqual(spec.parameters, { blenderVersion: "5.2.2", arguments: { schemaVersion: 1, piece: "birch", level: 2 } });
+  const hashes = {
+    scriptSha256: "a".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), barkNormalSha256: "e".repeat(64), speciesSha256: "f".repeat(64),
+    mtree: { wheel: "1".repeat(64), adapter: "2".repeat(64) }, mtreeTree: { archive: "3".repeat(64), adapter: "4".repeat(64) }, blenderVersion: "5.3.0",
+  };
+  const spec = createTreeSpec({ piece: "birch", level: 2, ...hashes });
+  assert.deepEqual(spec.parameters, { blenderVersion: "5.3.0", arguments: { schemaVersion: 1, piece: "birch", level: 2, triangleBudget: TREE_TRIANGLES.birch } });
   assert.equal(spec.assetId, "greyhaven-trees.kit.birch");
+  // A crown grows from MTree's wheel; the bare snag from the pinned release, by its branch levels, with no budget.
+  assert.deepEqual(Object.keys(spec.inputs).sort(), ["bark", "barkNormal", "lod", "mtree", "script", "species", "worldSources"]);
+  const snag = createTreeSpec({ piece: "dead-oak", level: 0, ...hashes });
+  assert.deepEqual(Object.keys(snag.inputs).sort(), ["bark", "barkNormal", "lod", "mtreeArchive", "mtreeTree", "script", "species"]);
+  assert.deepEqual(snag.parameters.arguments, { schemaVersion: 1, piece: "dead-oak", level: 0 });
   // Other individuals (#987): their own key, the individual in the arguments; the first keeps the original's.
-  const second = createTreeSpec({ piece: "oak", individual: 3, level: 0, scriptSha256: "a".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), barkNormalSha256: "e".repeat(64), speciesSha256: "f".repeat(64), blenderVersion: "5.3.0" });
+  const second = createTreeSpec({ piece: "oak", individual: 3, level: 0, ...hashes });
   assert.equal(second.assetId, "greyhaven-trees.kit.oak-3");
-  assert.deepEqual(second.parameters.arguments, { schemaVersion: 1, piece: "oak", level: 0, individual: 3 });
-  assert.throws(() => createTreeSpec({ piece: "oak", individual: TREE_INDIVIDUALS + 1, level: 0, scriptSha256: "a".repeat(64), lodSha256: "c".repeat(64), barkSha256: "d".repeat(64), barkNormalSha256: "e".repeat(64), speciesSha256: "f".repeat(64), blenderVersion: "5.3.0" }));
+  assert.deepEqual(second.parameters.arguments, { schemaVersion: 1, piece: "oak", level: 0, triangleBudget: TREE_TRIANGLES.oak, individual: 3 });
+  assert.throws(() => createTreeSpec({ piece: "oak", individual: TREE_INDIVIDUALS + 1, level: 0, ...hashes }));
   assert.equal(TREES_RELEASE, "greyhaven-trees", "one rolling release, never numbered");
   assert.ok(TREE_LOD_DISTANCES[0] >= 60 && TREE_LOD_DISTANCES[1] >= 180, "full detail to at least 60 m, the last level beyond 180 m");
-});
-
-test("woodland resolves all leafy species to shared crowns without changing the saved recipe", async () => {
-  const saved = await readTreesManifest();
-  const resolved = woodlandManifest(saved);
-  for (const piece of TREE_PIECES) {
-    assert.equal(resolved.pieces[piece]!.form, piece === "dead-oak" ? "bare" : "grown");
-    assert.equal(resolved.pieces[piece]!.seed, saved.pieces[piece]!.seed);
-  }
-  assert.deepEqual(woodlandManifest(resolved), resolved);
 });
 
 test("bark connectivity crosses UV seams and rejects point contacts", () => {
@@ -74,7 +73,7 @@ test("the recipe builds a verified kit on two atlases within its limits", {
       TREE_PIECES.flatMap((piece) => TREE_INDIVIDUAL_NUMBERS.flatMap((individual) => ["default", "lod1", "lod2", "impostor"].map((variant) => `${treeKey(piece, individual)}#${variant}`))).sort());
 
     // Two shared atlases, their normal maps, and three textures for each impostor.
-    const recipe = woodlandManifest(await readTreesManifest());
+    const recipe = await readTreesManifest();
     const resources = await readdir(path.join(built.bundleDir, "resources"));
     assert.equal(resources.filter((name) => name.endsWith(".png")).length, 0);
     // The dead oak has no leaves: its individuals' translucency maps are the same blank map, stored once.
@@ -152,7 +151,7 @@ test("the recipe builds a verified kit on two atlases within its limits", {
           assert.ok(foot.size >= 8, `${stem} ${variant} lost its stem cross-section`);
           assert.equal(barkIslands(points, bark[0]!.getIndices()!.getArray()!), 1, `${stem} ${variant} has disconnected branches`);
         }
-        assert.equal(asset.growth.wheel, built.lineage.recipe.mtree?.wheel);
+        assert.equal(asset.growth.wheel, built.lineage.recipe.mtree.wheel);
         if (["oak", "beech", "alder"].includes(asset.kind)) {
           assert.ok(asset.trunk.foot > 0 && asset.trunk.middle > 0 && asset.trunk.centre.every(Number.isFinite));
         }

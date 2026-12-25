@@ -4,7 +4,7 @@ branches for the floor of the Greyhaven woods and wetland edges, made to lie und
 
 The recipe reuses its siblings rather than copying them. The declared inputs are:
 
-* ``trees``: ``greyhaven_trees.py``. Its furrowed cell (the oak's bark), tileable noise, branch growth and colour
+* ``trees``: ``greyhaven_trees.py``. Its furrowed cell (the oak's bark), tileable noise, root flare and colour
   helpers;
 * ``pines``: ``greyhaven_pines.py``. Its flaky Scots pine cell and silver deadwood cell;
 * ``moss``: ``moss.py``. Its scan grading (the ``mossy_rock`` scan divided by its mean and multiplied by mmorpg's moss

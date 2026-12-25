@@ -48,7 +48,7 @@ import { OUTPOST_HOUSE_MANIFEST, OUTPOST_HOUSE_OPERATIONS, outpostHouseParameter
 import { recipePieceInput, recipeParameters, resolveRecipePiece, type RecipeManifest } from "../src/recipe-manifest.js";
 import { PINES_MANIFEST, PINES_SOURCES, createPineSpec, pineIndividuals, pineVariants, validatePinesManifest, type PinePiece } from "./build-greyhaven-pines.ts";
 import {
-  TREES_MANIFEST, TREE_INDIVIDUALS, TREE_VARIANTS, createTreeSpec, importTreeBarkSources, treeKey, validateTreesManifest, type TreePiece,
+  TREES_MANIFEST, TREE_INDIVIDUALS, TREE_VARIANTS, createTreeSpec, declaredFiles, readTreeRecipeInputs, treeKey, validateTreesManifest, type TreePiece,
 } from "./build-greyhaven-trees.ts";
 import { fenceWallStages } from "./fence-wall-components.ts";
 import { TREE_COMPONENT_RECIPE, greyhavenTreeComponentStages } from "./greyhaven-tree-components.ts";
@@ -228,14 +228,9 @@ const GREYHAVEN_TREES: RecipeFamily = {
     }
     const species = editedSpecies(manifest, piece, request);
     return wholeRuns(work, this.id, `${treeKey(piece, individual)}.${species.sha256.slice(0, 12)}`, TREE_VARIANTS.length, async () => {
-      const [script, lod, barks] = await Promise.all([readBlenderRecipeSource("greyhaven_trees.py"), readBlenderRecipeSource("nature_lod.py"), importTreeBarkSources(work)]);
-      const [bark, barkNormal] = await Promise.all([resolveAssetObject(work, barks.bark), resolveAssetObject(work, barks.barkNormal)]);
-      const files = { "greyhaven_trees.py": script.bytes, "nature_lod.py": lod.bytes, "bark.png": new Uint8Array(bark), "bark-normal.png": new Uint8Array(barkNormal), "species.json": species.bytes };
-      const specs = TREE_VARIANTS.map((_variant, level) => createTreeSpec({
-        piece, individual, level, scriptSha256: script.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(bark), barkNormalSha256: sha256Bytes(barkNormal),
-        speciesSha256: species.sha256, blenderVersion: script.blenderVersion,
-      }));
-      return { files, specs };
+      const { files, hashes, blenderVersion } = await readTreeRecipeInputs(work);
+      const specs = TREE_VARIANTS.map((_variant, level) => createTreeSpec({ piece, individual, level, ...hashes, speciesSha256: species.sha256, blenderVersion }));
+      return { files: declaredFiles({ ...files, "species.json": species.bytes }, specs[0]!), specs };
     });
   },
   accept: acceptPiece,

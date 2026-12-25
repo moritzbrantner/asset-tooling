@@ -3,9 +3,8 @@ Highlands, Greyfang Ridge and Hollowpine Reach, made to stand with the broadleaf
 
 The recipe reuses its siblings rather than copying them. The declared inputs are:
 
-* ``trees``: ``greyhaven_trees.py``. Its seeded trunk skeleton, bark tubes (with the root flare buried below the
-  ground), trunk collision tube and bark material grow every pine here. The Scots pines' crowns are grown with its
-  space colonization (#1015); every crown is shaded with its rays through the cards and bark, and its card mesh, sky
+* ``trees``: ``greyhaven_trees.py``. Its MTree skeleton from branch levels grows the Scots pines, the sapling and the snag, and
+  its bark tubes (with the root flare buried below the ground), trunk collision tube and bark material serve every pine; every crown is shaded with its rays through the cards and bark, and its card mesh, sky
   measure and far hull core (``card_mesh``, ``sky_through``, ``lod2_core``) serve this kit's cards too;
 * ``conifer``: ``conifer_crown.py``, the reworked ``greyhaven-nature`` fir, for its sprig cut-outs of the Poly Haven
   ``fir_tree_01`` twig atlas, which fill four needle cells;
@@ -14,7 +13,7 @@ The recipe reuses its siblings rather than copying them. The declared inputs are
   its normal map, the cell's relief (#1023);
 * ``needles`` and ``needleAlpha``: the catalogued CC0 Poly Haven ``fir_tree_01`` twig colour and alpha maps;
 * ``mtree``: ``mtree_tree.py``, the kits' adapter to MTree (#1138), and ``mtreeArchive``, the pinned MTree release
-  (``src/mtree.ts``): the spruces and firs are grown with it.
+  (``src/mtree.ts``): every tree grows with it.
 
 So the kit has two materials: the opaque bark atlas (furrowed lower bark, flaky orange upper Scots pine bark,
 silvery dead wood and a flat white cell for the far hulls) and the cut-out needle atlas (four fir sprig sprays, two
@@ -26,8 +25,8 @@ The spruces and firs are grown with MTree (#1138), the owner's golden standard f
 and twig functions grow the tree, its manifold mesher makes the trunk and branches one connected, UV-mapped mesh in
 which every branch grows out of its parent, its leaf distribution scatters the fir sprig cards over the twigs, and the
 wind is read from its branch hierarchy. The trunk's foot is displaced under a spherical gradient, as the reference
-video does. The Scots pines (#1016) are grown: a few irregular limbs high on a trunk that is not quite straight, grown out by space
-colonization to shoots that carry needle-tuft clusters, gathered into pads with gaps between them. Their bark turns
+video does. The Scots pines (#1016) grow from their branch levels: a few irregular limbs high on a trunk that is not quite
+straight, their branches and shoots carrying needle-tuft clusters, gathered into pads with gaps between them. Their bark turns
 from grey furrowed at the foot to orange flaking above over a band, along a ragged line. No crown has an opaque core.
 Every card's normal bends towards the crown's overall shape, and its ``COLOR_0`` is the light reaching it through the
 crown (darker deep inside and under the branches), from the species' shade to its sun colour. A crown of cards costs
@@ -36,8 +35,8 @@ dropped and the rest drawn from the crown's outside in.
 
 The cathedral forest's old growth (#844, mmorpg#1302) adds four towering trees, 24 to 38 m, with clean boles, dead
 limb stubs and buttress roots and their crowns high up, and ``needle-litter``, walk-through flat quads of two painted
-litter cells in the needle atlas's top half (scatter levels 0 and 1 only). The sapling and the snag keep the
-random-walk skeleton (the sapling its clump crown); their levels are as before.
+litter cells in the needle atlas's top half (scatter levels 0 and 1 only). The sapling carries a clump
+crown on its branches and the snag none.
 
 ``level`` picks the level of detail, built from the same skeleton in the same frame: ``1`` keeps a seeded share of
 the cards (grown to keep the coverage) and only the thicker bark, with half the sides and rings; ``2`` replaces the
@@ -108,10 +107,12 @@ NEEDLE_RELIEF = {"roll": 0.6, "round": 1.2, "pillow": 1, "depth": 3.0, "detail":
 FLOAT = 0.01  # needle litter above the ground (m); each quad a millimetre above the one before
 LITTER_LOD1 = {"keep": 0.4, "grow": 0.95}
 # The sapling's clump crown: lod1 keeps ``keep`` of its cards and its bark with half the sides and rings; lod2 its
-# hull (``LOD2["hull"]``, also the Scots pines' lod2) or, for a spruce, the tier envelope (``LOD2["envelope"]``).
+# hull (``LOD2["hull"]``, also the Scots pines' lod2) or, for a spruce, the tier envelope (``LOD2["envelope"]``) and
+# its trunk alone (its limbs are under a pixel wide there, and ``lod1`` draws none).
 LOD1 = {"keep": 0.3, "grow": 0.92, "sides": 0.5, "rings": 0.5, "minRadius": 0.045}
-LOD2 = {"sides": 0.4, "maxLevel": 1, "hull": {"inflate": 0.8, "fit": 0.85, "hullTriangles": 440, "neighbours": 8, "coreShare": 0.4, "gain": 0.85, "underside": 0.6},
+LOD2 = {"sides": 0.4, "maxLevel": 0, "hull": {"inflate": 0.8, "fit": 0.85, "hullTriangles": 440, "neighbours": 8, "coreShare": 0.4, "gain": 0.85, "underside": 0.6},
         "envelope": {"bands": 16, "sectors": 12, "fit": 0.8, "neighbours": 8, "coreShare": 0.25, "gain": 0.8, "underside": 0.55}}
+PINE_DETAIL = 3  # a Scots pine grows in steps this many times finer than its segments, so its branches fork where MTree puts them
 BARE_LODS = {1: {"sides": 0.5, "rings": 0.5, "minRadius": 0.06}, 2: {"sides": 0.34, "rings": 0.34, "minRadius": 0.12}}
 # A spruce's or fir's levels (#1138): MTree's same tree meshed with ``radial`` of the trunk's sides, drawing wood to
 # MTree's hierarchy ``depth`` (1: trunk and branches; the twigs only carry the cards) and no thinner than ``minRadius``
@@ -132,11 +133,11 @@ BARK_SHADE = 0.35  # bark this much darker at the crown's heart
 # The species are data (#1042, docs/recipe-manifests.md): the manifest greyhaven-pines.json describes every piece and
 # the family's settings, and each run takes the one piece it builds, resolved, as the declared input ``species``, read
 # with greyhaven_trees.py's ``read_piece`` and ``Values`` (each value once, with its type). Five forms: a Scots pine's
-# grown crown (``grow``: greyhaven_trees.py's growth plus ``pads``, ``crowd`` and ``flat``, ``place_pads``), a spruce or
+# crown (``branches``, ``shoots`` and ``grow``: the needle pads of ``place_pads`` and the far levels), a spruce or
 # fir grown with MTree (``crown`` and ``mtree``, #1138), the sapling's clump crown (``clump``, greyhaven_trees.py's
 # ``build_crown``), the bare snag and the needle litter. The manifest's help says what each value does.
 FAMILY = "greyhaven-pines"
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2
 FORMS = ("grown", "mtree", "clump", "bare", "litter")
 BARK_KINDS = ("furrowed", "flaky", "deadwood")
 NEEDLE_KINDS = ("tuft", "sprig", "short")
@@ -146,6 +147,9 @@ MTREE_TRUNK = ("shape", "up", "randomness", "resolution", "endRadius")
 MTREE_BRANCH = ("density", "radius", "endRadius", "gravity", "stiffness", "up", "flatness", "randomness", "split", "resolution", "phyllotaxis", "start", "end")
 MTREE_FOOT = ("radius", "flare", "relief", "scale")
 MTREE_SHAPES = {"conical": "Conical", "cylindrical": "Cylindrical", "tapered-cylindrical": "TaperedCylindrical", "tend-flame": "TendFlame", "flame": "Flame"}
+# A Scots pine's needles and far levels (greyhaven_trees.py's ``grow_spec``) and its pads (``place_pads``).
+GROW_NUMBERS = ("tip", "tube", "foliage", "cull", "outward", "roll", "crowd", "flat")
+GROW_COUNTS = ("cards", "hull", "pads")
 CLUMP_NUMBERS = ("along", "leaderFrom", "clump", "card", "inset")
 CLUMP_COUNTS = ("hull", "fill", "cards", "core")
 
@@ -166,12 +170,14 @@ def pine_spec(trees, species):
         return spec, None, None
     spec = trees["trunk_spec"](values, species["seed"])
     spec["levels"] = [] if form == "mtree" else [trees["branch_level"](values, "limbs")]
+    if form == "grown":
+        spec["levels"] += [trees["branch_level"](values, group, tubes=False) for group in ("branches", "shoots")]
     lower = (values.choice("bark.lower.cell", BARK_KINDS), values.colour("bark.lower.tint"))
     upper = (values.choice("bark.upper.cell", BARK_KINDS), values.colour("bark.upper.tint"))
     spec["bark"] = (lower, upper, values.number("bark.share")) + ((values.number("bark.band"),) if form in ("grown", "mtree") else ())
     if form == "grown":
-        spec["grow"] = trees["grow_spec"](values, trees["GROW_NUMBERS"] + ("crowd", "flat"), trees["GROW_COUNTS"] + ("pads",), NEEDLE_KINDS)
-        spec.update(sway=values.number("sway"), wind=values.number("wind"), lods=trees["grown_lods"](settings))
+        spec["grow"] = trees["grow_spec"](values, GROW_NUMBERS, GROW_COUNTS, NEEDLE_KINDS)
+        spec.update(sway=values.number("sway"), wind=values.number("wind"), lods=trees["grown_lods"](settings), taper=0.0)
     elif form == "mtree":
         crown = {key: values.number(f"crown.{key}") for key in MTREE_CROWN}
         crown.update(cards=values.integer("crown.cards"), card=values.pair("crown.card"), profile=values.pair("crown.profile", nullable=True),
@@ -229,9 +235,10 @@ def individual_spec(trees, spec, individual, variation, seed_step):
     spec = trees["vary_spec"](spec, individual, variation, seed_step)
     vary = random.Random(spec["seed"] * 31 + 11)
     if spec.get("grow"):
-        spec = dict(spec, grow=dict(spec["grow"]))
         if individual > 1:
-            spec["grow"]["radius"] *= vary.uniform(*variation["crown"])
+            wider = vary.uniform(*variation["crown"])
+            limbs = dict(spec["levels"][0], length=tuple(share * wider for share in spec["levels"][0]["length"]))
+            spec = dict(spec, levels=[limbs, *spec["levels"][1:]])
     elif spec.get("mtree") and individual > 1:
         spec = dict(spec, crown=dict(spec["crown"], reach=spec["crown"]["reach"] * vary.uniform(*variation["crown"])))
     return spec
@@ -732,7 +739,7 @@ def old_growth(trees, spec, trunk, rng):
             d = (side * math.cos(droop) - Vector((0, 0, math.sin(droop)))).normalized()
             r = stubs["radius"] * rng.uniform(0.6, 1.1) * (1.0 - 0.4 * share)
             length = rng.uniform(*stubs["length"]) * (1.0 - 0.3 * share)
-            stub = trees["grow"](at + side * radius * 0.7, d, length + radius * 0.3, r, r * 0.5, 2, 0.08, -0.02, rng)
+            stub = trees["bent_limb"](at + side * radius * 0.7, d, length + radius * 0.3, r, r * 0.5, 2, 0.08, -0.02, rng)
             stub.update(level=1, sides=4, broken=True, extra=True, bark=("deadwood", stubs["tint"]))
             out.append(stub)
     if roots:
@@ -746,7 +753,7 @@ def old_growth(trees, spec, trunk, rng):
             length = rng.uniform(*roots["length"])
             # Half sunk: the root leaves the flare at its own radius above the ground and dives gently as it runs out.
             start = Vector((0, 0, r * rng.uniform(0.3, 0.6))) + side * base * 0.35
-            root = trees["grow"](start, side + Vector((0, 0, -0.1)), length, r, r * 0.3, 4, 0.1, -0.04, rng)
+            root = trees["bent_limb"](start, side + Vector((0, 0, -0.1)), length, r, r * 0.3, 4, 0.1, -0.04, rng)
             # The axis no deeper than 0.4 m, and its underside no deeper than 0.48 m whatever the trunk's size (#987).
             root["points"] = [Vector((p.x, p.y, max(-0.4, -0.48 + rad, p.z))) for p, rad in zip(root["points"], root["radii"])]
             root.update(level=1, sides=5, broken=False, extra=True, bark=lower)
@@ -1257,24 +1264,31 @@ def sway(nodes, spec, rng):
         n["p"] = n["p"] + Vector((dx, dy, 0.0)) * spec.get("sway", 0.0) * height * h
 
 
-def grow_pine(trees, spec, rng):
-    """greyhaven_trees.py's ``grow_tree`` for a Scots pine (#1016): the scaffold sways; a windswept pine's upwind
-    attractors are mostly dropped, so its limbs grow downwind."""
+def grow_pine(trees, spec, inputs):
+    """A Scots pine's tree (#1016), as greyhaven_trees.py's ``grow_tree`` gives it: its limbs, branches and shoots grown with
+    MTree, the trunk swaying with everything on it. A windswept pine loses most of its upwind limbs, so its crown grows
+    downwind."""
     g = spec["grow"]
-    nodes = trees["scaffold"](spec, g, rng)
-    sway(nodes, spec, random.Random(spec["seed"] + 9))
-    trunk_top = [n["p"] for n in nodes if n["trunk"]][-1]
-    envelope = trees["Envelope"](g, spec["height"], trunk_top, rng)
-    points = trees["attractors"](envelope, g, rng)
+    branches = trees["skeleton"](spec, runpy.run_path(inputs["mtree"]), inputs["mtreeArchive"], PINE_DETAIL)
     if spec.get("wind"):
-        keep = random.Random(spec["seed"] + 8)
-        points = [p for p in points if p.x - envelope.axis.x > -0.2 * envelope.radius or keep.random() < 0.15]
-    nodes = trees["colonize"](nodes, points, g)
-    trees["smooth"](nodes, 2)
-    radii = trees["pipe_radii"](nodes, spec, g)
+        branches = downwind(branches, random.Random(spec["seed"] + 8))
+    nodes, radii = trees["branch_nodes"](branches, g["tip"])
+    sway(nodes, spec, random.Random(spec["seed"] + 9))
     tree_chains = trees["chains"](nodes, radii)
     weight, phase = trees["node_wind"](nodes, radii, tree_chains, spec, g)
+    envelope = trees["CrownShape"]([n["p"] for n in nodes if not n["children"] and not n["trunk"]])
     return {"nodes": nodes, "radii": radii, "chains": tree_chains, "weight": weight, "phase": phase, "envelope": envelope}
+
+
+def downwind(branches, rng):
+    """``branches`` without most of the limbs that grow upwind (-X), and without what grows on those."""
+    kept, moved = [], {-1: -1}
+    for index, b in enumerate(branches):
+        upwind = b["level"] == 1 and (b["points"][-1] - b["points"][0]).normalized().x < -0.2 and rng.random() > 0.15
+        if b["parent"] in moved and not upwind:
+            moved[index] = len(kept)
+            kept.append(dict(b, parent=moved[b["parent"]]))
+    return kept
 
 
 def place_pads(spec, tree, boxes, rng):
@@ -1347,7 +1361,7 @@ def build_pine(trees, conifer, needles, piece, spec, lod_level, collection, inpu
     """A Scots pine (#1016): grown limbs high on a swaying trunk, carrying needle-tuft clusters in pads."""
     lod = runpy.run_path(inputs["lod"])
     g = spec["grow"]
-    tree = grow_pine(trees, spec, random.Random(spec["seed"]))
+    tree = grow_pine(trees, spec, inputs)
     needle_image, boxes, needle_normals = needles
     cards = place_pads(spec, tree, boxes, random.Random(spec["seed"] + 2))
     trees["fit_height"](spec, tree, cards)
@@ -1434,7 +1448,7 @@ def build_legacy(trees, conifer, needles, piece, spec, lod_level, collection, in
     """The sapling (a clump crown, greyhaven_trees.py's ``build_crown``) and the snag, as before #1016."""
     crown = spec["crown"]
     rng = random.Random(spec["seed"])
-    branches = trees["skeleton"](spec, rng)
+    branches = trees["skeleton"](spec, runpy.run_path(inputs["mtree"]), inputs["mtreeArchive"])
     clumps = trees["crown_clumps"](spec, branches, rng) if crown else []
     bury = trees["BURY"]
     if clumps:

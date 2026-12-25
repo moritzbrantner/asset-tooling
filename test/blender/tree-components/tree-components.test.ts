@@ -11,11 +11,9 @@ import path from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
 import test from "node:test";
 import { resolveAssetObject } from "../../../src/asset-store.ts";
-import { readBlenderRecipeSource } from "../../../src/blender-recipe-source.ts";
 import { runBlenderRecipe } from "../../../src/blender-recipe-run.ts";
 import { stagesWith, type ComponentBuild } from "../../../src/component-builds.ts";
-import { sha256Bytes } from "../../../src/hash.ts";
-import { createTreeSpec, importTreeBarkSources, readTreesManifest, treeSpecies } from "../../../scripts/build-greyhaven-trees.ts";
+import { createTreeSpec, declaredFiles, readTreeRecipeInputs, readTreesManifest, treeSpecies } from "../../../scripts/build-greyhaven-trees.ts";
 import { buildGreyhavenTreeComponents, compareTreePrimitives, normalizeTreeComponentRequest, type TreeComponentRequest } from "../../../scripts/greyhaven-tree-components.ts";
 
 const skip = process.env.ASSET_TOOLING_BLENDER ? false : "set ASSET_TOOLING_BLENDER to the pinned Blender and BLENDER_TESTS=1";
@@ -50,21 +48,13 @@ test("the sapling's components assemble schema 1, and edits rebuild only what de
   const root = await mkdtemp(path.join(os.tmpdir(), "tree-components-"));
   try {
     // Schema 1, one run per level: the reference the components must reproduce.
-    const script = await readBlenderRecipeSource("greyhaven_trees.py"), lod = await readBlenderRecipeSource("nature_lod.py");
-    const barks = await importTreeBarkSources(root);
-    const [barkBytes, barkNormalBytes] = [new Uint8Array(await resolveAssetObject(root, barks.bark)), new Uint8Array(await resolveAssetObject(root, barks.barkNormal))];
+    const { files, hashes, blenderVersion } = await readTreeRecipeInputs(root);
     const species = treeSpecies(await readTreesManifest(), ["sapling"]).sapling;
-    const files = { "greyhaven_trees.py": script.bytes, "nature_lod.py": lod.bytes, "bark.png": barkBytes, "bark-normal.png": barkNormalBytes, "species.json": species.bytes };
     const first = await buildGreyhavenTreeComponents(root, SAPLING);
     assert.deepEqual(stagesWith(first, "executed"), [...STRUCTURE, "foliage", ...ASSEMBLIES]);
     for (const level of LEVELS) {
-      const { glb } = await runBlenderRecipe(root, {
-        workspace: path.join(root, "schema-1", String(level)), files,
-        spec: createTreeSpec({
-          piece: "sapling", level, scriptSha256: script.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(barkBytes), barkNormalSha256: sha256Bytes(barkNormalBytes),
-          speciesSha256: species.sha256, blenderVersion: script.blenderVersion,
-        }),
-      });
+      const spec = createTreeSpec({ piece: "sapling", level, ...hashes, speciesSha256: species.sha256, blenderVersion });
+      const { glb } = await runBlenderRecipe(root, { workspace: path.join(root, "schema-1", String(level)), files: declaredFiles({ ...files, "species.json": species.bytes }, spec), spec });
       assert.equal(first.outputs[`assembly.lod${level}`]!.sha256, glb.sha256, `level ${level}: the components assemble schema 1's GLB`);
     }
 

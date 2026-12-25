@@ -4,7 +4,7 @@ A Blender recipe's species and pieces as data ([#1042](https://github.com/moritz
 
 | | |
 | --- | --- |
-| Manifests | [`assets/recipes/greyhaven-trees.json`](../assets/recipes/greyhaven-trees.json) (8 pieces, 68 parameters, 18 settings), [`assets/recipes/greyhaven-pines.json`](../assets/recipes/greyhaven-pines.json) (11 pieces, 114 parameters, 18 settings) |
+| Manifests | [`assets/recipes/greyhaven-trees.json`](../assets/recipes/greyhaven-trees.json) (8 pieces, 54 parameters, 18 settings), [`assets/recipes/greyhaven-pines.json`](../assets/recipes/greyhaven-pines.json) (11 pieces, 143 parameters, 18 settings) |
 | Format | `recipe-manifest-v1`: [`schemas/recipe-manifest-v1.schema.json`](../schemas/recipe-manifest-v1.schema.json), validated by `validateRecipeManifest` in [`src/recipe-manifest.ts`](../src/recipe-manifest.ts) (`asset-tooling/recipes/manifests`) |
 | Read side | `bun scripts/recipe-params.ts [<recipe>]` |
 | Recipes | [`greyhaven_trees.py`](../adapters/blender/greyhaven_trees.py) (`read_piece`, `Values`, `tree_spec`), [`greyhaven_pines.py`](../adapters/blender/greyhaven_pines.py) (`pine_spec`) |

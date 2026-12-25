@@ -22,6 +22,7 @@ import { canonicalJson } from "../src/canonical.js";
 import { createAssetCatalog } from "../src/catalog.js";
 import { importAssetCatalogStorageSource } from "../src/catalog-storage.js";
 import { generationCacheStatistics } from "../src/core.js";
+import { MTREE_SOURCE, readMtreeArchive } from "../src/mtree.js";
 import { pinnedWorldSource } from "../src/pinned-world-source.js";
 import { treeTrunkFit } from "./tree-trunk-fit.ts";
 import { sha256Bytes, sha256Text } from "../src/hash.js";
@@ -81,7 +82,7 @@ export const treeKey = (piece: TreePiece, individual = 1) => `${TREES_KEY_PREFIX
 /** The species (#1042): every piece's parameters and the family's settings, repository-relative. */
 export const TREES_MANIFEST = "assets/recipes/greyhaven-trees.json";
 /** The manifest version the recipe builds (its MANIFEST_VERSION). */
-export const TREES_MANIFEST_VERSION = 1;
+export const TREES_MANIFEST_VERSION = 2;
 export const TREE_FORMS = ["grown", "bare"] as const;
 /** A trees manifest, validated against the kit: its recipe, version, forms, pieces and individuals. */
 export function validateTreesManifest(value: unknown): RecipeManifest {
@@ -95,24 +96,6 @@ export async function readTreesManifest(): Promise<RecipeManifest> {
   return validateTreesManifest(JSON.parse(await readFile(path.join(ROOT, TREES_MANIFEST), "utf8")));
 }
 
-/** The manifest as MTree builds it: card counts and crown shapes held within what its joined forks leave of each budget. */
-export function woodlandManifest(source: RecipeManifest) {
-  const manifest = structuredClone(source);
-  // Reserve room for connected branch collars at the existing per-species triangle budgets.
-  const cardLimits = { oak: 875, beech: 875, birch: 760, alder: 830, "oak-young": 511, "beech-young": 455, sapling: 91 };
-  for (const [piece, limit] of Object.entries(cardLimits)) {
-    const params = manifest.pieces[piece]!.params;
-    params["grow.cards"] = Math.min(Number(params["grow.cards"]), limit);
-  }
-  const birch = manifest.pieces.birch!.params;
-  birch["grow.radius"] = Math.max(.25, Number(birch["grow.radius"]));
-  birch["trunk.bend"] = Math.max(.18, Number(birch["trunk.bend"]));
-  const sapling = manifest.pieces.sapling!.params;
-  sapling["grow.tube"] = Math.max(.006, Number(sapling["grow.tube"]));
-  manifest.pieces["oak-young"]!.params["grow.clumping"] ??= .3;
-  return validateTreesManifest(manifest);
-}
-
 /** Each piece's declared `species` input: the piece resolved from the manifest, and its SHA-256. */
 export function treeSpecies(manifest: RecipeManifest, pieces: readonly TreePiece[] = TREE_PIECES) {
   return Object.fromEntries(pieces.map((piece) => {
@@ -121,12 +104,21 @@ export function treeSpecies(manifest: RecipeManifest, pieces: readonly TreePiece
   })) as Record<TreePiece, { bytes: Uint8Array; sha256: string }>;
 }
 
-/** One run of the recipe: one individual of a piece at one level, grown with MTree when `mtree` names its wheel and adapter. */
-export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lodSha256, barkSha256, barkNormalSha256, speciesSha256, blenderVersion, mtree }: {
-  mtree?: { wheel: string; adapter: string };
-  piece: TreePiece; individual?: number; level: number; scriptSha256: string; lodSha256: string; barkSha256: string; barkNormalSha256: string; speciesSha256: string; blenderVersion: string;
+/** The SHA-256 of every file a run declares, but its species: MTree's by how the piece's form grows. */
+export type TreeRecipeHashes = {
+  scriptSha256: string; lodSha256: string; barkSha256: string; barkNormalSha256: string;
+  /** A grown crown: the core's wheel and world_sources.py, which grows and joins its wood. */
+  mtree: { wheel: string; adapter: string };
+  /** The bare snag: the pinned release and mtree_tree.py, which grows it from its branch levels. */
+  mtreeTree: { archive: string; adapter: string };
+};
+
+/** One run of the recipe: one individual of a piece at one level. */
+export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lodSha256, barkSha256, barkNormalSha256, speciesSha256, blenderVersion, mtree, mtreeTree }: TreeRecipeHashes & {
+  piece: TreePiece; individual?: number; level: number; speciesSha256: string; blenderVersion: string;
 }) {
   if (!TREE_INDIVIDUAL_NUMBERS.includes(individual)) throw new Error(`tree individual must be 1..${TREE_INDIVIDUALS}`);
+  const grown = piece !== "dead-oak";
   return blenderScriptSpec({
     assetId: treeKey(piece, individual),
     inputs: {
@@ -135,14 +127,18 @@ export function createTreeSpec({ piece, individual = 1, level, scriptSha256, lod
       bark: { path: "bark.png", sha256: barkSha256 },
       barkNormal: { path: "bark-normal.png", sha256: barkNormalSha256 },
       species: { path: "species.json", sha256: speciesSha256 },
-      ...(mtree ? { mtree: { path: "mtree.whl", sha256: mtree.wheel }, worldSources: { path: "world_sources.py", sha256: mtree.adapter } } : {}),
+      ...(grown
+        ? { mtree: { path: "mtree.whl", sha256: mtree.wheel }, worldSources: { path: "world_sources.py", sha256: mtree.adapter } }
+        : { mtreeTree: { path: "mtree_tree.py", sha256: mtreeTree.adapter }, mtreeArchive: { path: "modular_tree.zip", sha256: mtreeTree.archive } }),
     },
-    blenderVersion, arguments: { schemaVersion: 1, piece, level, ...(mtree ? { triangleBudget: TREE_TRIANGLES[piece] } : {}), ...(individual === 1 ? {} : { individual }) },
+    blenderVersion, arguments: { schemaVersion: 1, piece, level, ...(grown ? { triangleBudget: TREE_TRIANGLES[piece] } : {}), ...(individual === 1 ? {} : { individual }) },
     output: `${TREE_VARIANTS[level]}.glb`,
   });
 }
 
-export type TreeRecipeHashes = { mtree?: { wheel: string; adapter: string }; scriptSha256: string; lodSha256: string; barkSha256: string; barkNormalSha256: string };
+/** Of `files` by name, those a run's spec declares. */
+export const declaredFiles = (files: Record<string, Uint8Array>, spec: { inputs: Record<string, { path: string }> }) =>
+  Object.fromEntries(Object.values(spec.inputs).map(({ path: name }) => [name, files[name]!]));
 
 /**
  * Every run of the kit (or of `pieces` × `individuals`) in build order: its piece, individual, level and spec, known before
@@ -152,11 +148,10 @@ export type TreeRecipeHashes = { mtree?: { wheel: string; adapter: string }; scr
 export function greyhavenTreeRuns(manifest: RecipeManifest, hashes: TreeRecipeHashes,
   blenderVersion: string, { pieces = TREE_PIECES, individuals = TREE_INDIVIDUAL_NUMBERS }: { pieces?: readonly TreePiece[]; individuals?: readonly number[] } = {}) {
   const species = treeSpecies(manifest, pieces);
-  const { mtree, ...base } = hashes;
   return pieces.flatMap((piece) => individuals.flatMap((individual) => {
     const common = { piece, individual, key: treeKey(piece, individual), species: species[piece].bytes };
     return TREE_VARIANTS.map((variant, level) => ({
-      ...common, level, variant, spec: createTreeSpec({ piece, individual, level, ...base, mtree: manifest.pieces[piece]!.form === "grown" ? mtree : undefined, speciesSha256: species[piece].sha256, blenderVersion }),
+      ...common, level, variant, spec: createTreeSpec({ piece, individual, level, ...hashes, speciesSha256: species[piece].sha256, blenderVersion }),
     }));
   }));
 }
@@ -173,21 +168,23 @@ export async function importTreeBarkSources(root: string): Promise<{ bark: Asset
   return { bark: await load(TREES_BARK_SOURCE), barkNormal: await load(TREES_BARK_NORMAL_SOURCE) };
 }
 
-/** Read the kit's declared recipe inputs. */
-async function readTreeRecipeInputs(root: string) {
-  const [source, lod, barks] = await Promise.all([
-    readBlenderRecipeSource("greyhaven_trees.py"), readBlenderRecipeSource("nature_lod.py"),
-    importTreeBarkSources(root),
+/** Every file the recipe's runs declare but their species, by name, with their hashes (hydrated LFS and both MTree pins required). */
+export async function readTreeRecipeInputs(root: string) {
+  const [source, lod, worldSources, mtreeTree, wheel, archive, barks] = await Promise.all([
+    readBlenderRecipeSource("greyhaven_trees.py"), readBlenderRecipeSource("nature_lod.py"), readBlenderRecipeSource("world_sources.py"), readBlenderRecipeSource("mtree_tree.py"),
+    pinnedWorldSource("mtree.whl"), readMtreeArchive(), importTreeBarkSources(root),
   ]);
   const bark = new Uint8Array(await resolveAssetObject(root, barks.bark));
   const barkNormal = new Uint8Array(await resolveAssetObject(root, barks.barkNormal));
-  return {
-    barks, blenderVersion: source.blenderVersion,
-    files: { "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": bark, "bark-normal.png": barkNormal },
-    hashes: {
-      scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(bark), barkNormalSha256: sha256Bytes(barkNormal),
-    },
+  const files: Record<string, Uint8Array> = {
+    "greyhaven_trees.py": source.bytes, "nature_lod.py": lod.bytes, "bark.png": bark, "bark-normal.png": barkNormal,
+    "mtree.whl": wheel, "world_sources.py": worldSources.bytes, "mtree_tree.py": mtreeTree.bytes, "modular_tree.zip": archive,
   };
+  const hashes: TreeRecipeHashes = {
+    scriptSha256: source.sha256, lodSha256: lod.sha256, barkSha256: sha256Bytes(bark), barkNormalSha256: sha256Bytes(barkNormal),
+    mtree: { wheel: sha256Bytes(wheel), adapter: worldSources.sha256 }, mtreeTree: { archive: MTREE_SOURCE.sha256, adapter: mtreeTree.sha256 },
+  };
+  return { barks, blenderVersion: source.blenderVersion, files, hashes };
 }
 
 export interface TreeBuildOptions {
@@ -195,28 +192,21 @@ export interface TreeBuildOptions {
   log?: (line: string) => void;
   /** A manifest to build instead of the committed one (a workbench's saved edit, a test's). */
   manifest?: unknown;
-  /** The kit grows with MTree (docs/trees.md); `authored` runs the recipe without it, as the component builds do (#139). */
-  backend?: "mtree" | "authored";
   /** Only these pieces and individuals (a partial kit, for checks); the whole kit by default. */
   pieces?: readonly TreePiece[];
   individuals?: readonly number[];
 }
 
-export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: given, backend = given === undefined ? "mtree" : "authored", pieces = TREE_PIECES, individuals = TREE_INDIVIDUAL_NUMBERS }: TreeBuildOptions) {
+export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: given, pieces = TREE_PIECES, individuals = TREE_INDIVIDUAL_NUMBERS }: TreeBuildOptions) {
   // The manifest first: an invalid one fails here, naming its JSON path, before anything is imported or run.
-  const source = given === undefined ? await readTreesManifest() : validateTreesManifest(given);
-  const manifest = backend === "mtree" ? woodlandManifest(source) : source;
+  const manifest = given === undefined ? await readTreesManifest() : validateTreesManifest(given);
   for (const piece of pieces) if (!TREE_PIECES.includes(piece)) throw new Error(`${piece} is not a piece of the trees kit`);
   for (const individual of individuals) if (!TREE_INDIVIDUAL_NUMBERS.includes(individual)) throw new Error(`tree individual must be 1..${TREE_INDIVIDUALS}`);
   const root = path.resolve(outDir);
   await mkdir(root, { recursive: true });
   const { files, hashes, blenderVersion, barks: { bark: barkAsset, barkNormal: barkNormalAsset } } = await readTreeRecipeInputs(root);
-  const external = backend === "mtree" ? {
-    "mtree.whl": await pinnedWorldSource("mtree.whl"),
-    "world_sources.py": (await readBlenderRecipeSource("world_sources.py")).bytes,
-  } : undefined;
-  const mtree = external && { wheel: sha256Bytes(external["mtree.whl"]), adapter: sha256Bytes(external["world_sources.py"]) };
-  const runs = greyhavenTreeRuns(manifest, { ...hashes, mtree }, blenderVersion, { pieces, individuals });
+  const { mtree, mtreeTree } = hashes;
+  const runs = greyhavenTreeRuns(manifest, hashes, blenderVersion, { pieces, individuals });
 
   const built: Built[] = [];
   // Executed and reused runs (the generation cache in each run's workspace), counted, never timed (#1042).
@@ -230,7 +220,7 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
   for (const run of runs) {
     log(`generate ${run.key} ${run.variant}`);
     const workspace = path.join(root, "pieces", `${run.key.slice(TREES_KEY_PREFIX.length + 1)}.${run.variant}`);
-    const part = await count(`${run.key}#${run.variant}`, () => buildKitPart(root, { workspace, files: { ...files, ...(run.spec.inputs.mtree ? external : {}), "species.json": run.species }, spec: run.spec }));
+    const part = await count(`${run.key}#${run.variant}`, () => buildKitPart(root, { workspace, files: declaredFiles({ ...files, "species.json": run.species }, run.spec), spec: run.spec }));
     built.push({ piece: run.piece, individual: run.individual, key: run.key, variant: run.variant, ...part });
   }
   // #1060: the last level, an octahedral impostor baked from full detail, its parameters from the species.
@@ -258,10 +248,9 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
       key: treeKey(piece, individual), kind: piece, individual, triangles: triangles(document), bounds,
       footprint: { width: round(bounds.max[0] - bounds.min[0]), depth: round(bounds.max[2] - bounds.min[2]), height: round(bounds.max[1]) },
       collisionMesh: observations.collisionMesh,
-      ...(mtree && observations.crown ? { growth: { generator: "MTree", ...mtree, seed: observations.seed } } : {}),
+      ...(observations.crown ? { growth: { generator: "MTree", ...mtree, seed: observations.seed } } : {}),
       // Omit a wrap site when the sampling bands would cut through the crown.
-      ...(observations.crown && observations.crown.center[1] - observations.crown.radii[1] > 1.6
-        && mtree ? { trunk: treeTrunkFit(document) } : {}),
+      ...(observations.crown && observations.crown.center[1] - observations.crown.radii[1] > 1.6 ? { trunk: treeTrunkFit(document) } : {}),
       ...(observations.crown ? { crown: observations.crown } : {}),
       impostor: impostors[treeKey(piece, individual)]!.descriptor,
       lods: {
@@ -304,12 +293,12 @@ export async function buildGreyhavenTrees({ outDir, log = () => {}, manifest: gi
     ...packed, descriptor, runs: counts,
     lineage: {
       recipe: {
-        ...(mtree ? { mtree } : {}),
+        mtree, mtreeTree,
         script: "adapters/blender/greyhaven_trees.py", sha256: hashes.scriptSha256,
         lod: { script: "adapters/blender/nature_lod.py", sha256: hashes.lodSha256 }, blenderVersion,
         impostor: { operation: "mesh.impostor.octahedral@1", script: "adapters/blender/lod_impostor.py", sha256: (await readBlenderRecipeSource("lod_impostor.py")).sha256 },
         // The species (#1042): the manifest's canonical JSON, and each piece as its runs declared it.
-        manifest: { path: TREES_MANIFEST, version: source.version, canonicalSha256: sha256Text(canonicalJson(source as never)), ...(mtree ? { resolvedSha256: sha256Text(canonicalJson(manifest as never)) } : {}) },
+        manifest: { path: TREES_MANIFEST, version: manifest.version, canonicalSha256: sha256Text(canonicalJson(manifest as never)) },
         species: Object.fromEntries(pieces.map((piece) => [piece, sha256Bytes(runs.find((run) => run.piece === piece)!.species)])),
       },
       sources: {
@@ -329,7 +318,7 @@ if (import.meta.main) {
   const recipePath = takeKitRecipePath(process.argv);
   await runKitCli("scripts/build-greyhaven-trees.ts", "greyhaven-trees", async (options) => {
     const manifest = recipePath ? validateTreesManifest(JSON.parse(await readFile(recipePath, "utf8"))) : await readTreesManifest();
-    const result = await buildGreyhavenTrees({ ...options, manifest, backend: "mtree" });
+    const result = await buildGreyhavenTrees({ ...options, manifest });
     if (recipePath) await writeFile(path.join(options.outDir, "recipe.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     return result;
   }, {

@@ -3,7 +3,7 @@
 // 2 built through runAssetOperation (src/component-builds.ts):
 //
 //   structure                 the grown skeleton and its fit to the species' height   (seed group structure)
-//   bark.lod0 .. bark.lod2    each level's bark tubes, from the structure                (structure)
+//   bark.lod0 .. bark.lod2    each level's bark, from the structure                      (structure)
 //   foliage                   the cards, their light and the crown's light on each bark  (foliage; foliage edits)
 //   assembly.lod0 .. lod2     each level's GLB from them, coloured with the palette      (palette; palette edits)
 //
@@ -18,17 +18,16 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { NodeIO } from "@gltf-transform/core";
 import { resolveAssetObject, storeAssetObject, type AssetOperationRunContext } from "../src/asset-store.js";
 import { blenderScriptSpec } from "../src/blender-script-spec.js";
-import { readBlenderRecipeSource } from "../src/blender-recipe-source.js";
 import { canonicalJson } from "../src/canonical.js";
 import { buildComponents, type ComponentBuildOptions, type ComponentStage } from "../src/component-builds.js";
 import { generateAsset } from "../src/core.js";
 import { createAssetOperationDescriptor, createAssetRef, type AssetOperationResult, type AssetRef, type CanonicalJsonObject } from "../src/operations.js";
 import { editsFor, recipePieceInput, resolveRecipePiece, type RecipeManifest } from "../src/recipe-manifest.js";
-import { TREE_INDIVIDUALS, TREE_VARIANTS, importTreeBarkSources, readTreesManifest, validateTreesManifest, type TreePiece } from "./build-greyhaven-trees.ts";
+import { TREE_INDIVIDUALS, TREE_TRIANGLES, TREE_VARIANTS, readTreeRecipeInputs, readTreesManifest, validateTreesManifest, type TreePiece } from "./build-greyhaven-trees.ts";
 
 export const TREE_COMPONENT_RECIPE = "greyhaven-trees";
 /** Bump when the stage wrapper's semantics change; the recipe's own code identity is its script SHA-256. */
-export const TREE_COMPONENTS_VERSION = 2;
+export const TREE_COMPONENTS_VERSION = 3;
 export const TREE_SEED_GROUPS = ["structure", "foliage", "palette"] as const;
 export const TREE_LEVELS = [0, 1, 2] as const;
 
@@ -86,15 +85,15 @@ export function normalizeTreeComponentRequest(manifest: RecipeManifest, request:
 }
 
 /** One component: write its inputs and spec into a workspace named by its operation cache key, run Blender, store the output. */
-async function runComponent(root: string, component: keyof typeof DESCRIPTORS, files: Record<string, { bytes: Uint8Array; sha256: string }>,
+async function runComponent(root: string, component: keyof typeof DESCRIPTORS, files: Record<string, { name: string; bytes: Uint8Array; sha256: string }>,
   blenderVersion: string, invocation: { parameters: CanonicalJsonObject; inputs: Record<string, unknown> }, run?: AssetOperationRunContext): Promise<AssetOperationResult> {
   const args = invocation.parameters as Record<string, any>;
   const workspace = path.join(root, "work", "greyhaven-tree-components", run?.cacheKey ?? `${args.piece}-${component}`);
   await mkdir(workspace, { recursive: true });
   const inputs: Record<string, { path: string; sha256: string }> = {};
-  for (const [name, file] of Object.entries(files)) {
-    await writeFile(path.join(workspace, name), file.bytes);
-    inputs[name === "greyhaven_trees.py" ? "script" : "lod"] = { path: name, sha256: file.sha256 };
+  for (const [input, file] of Object.entries(files)) {
+    await writeFile(path.join(workspace, file.name), file.bytes);
+    inputs[input] = { path: file.name, sha256: file.sha256 };
   }
   for (const [port, value] of Object.entries(invocation.inputs)) {
     const ref = createAssetRef(value), name = `${port}${ref.mediaType === "image/png" ? ".png" : ".json"}`;
@@ -119,33 +118,37 @@ async function runComponent(root: string, component: keyof typeof DESCRIPTORS, f
 export async function greyhavenTreeComponentStages(root: string, request: TreeComponentRequest): Promise<ComponentStage[]> {
   const manifest = request.manifest === undefined ? await readTreesManifest() : validateTreesManifest(request.manifest);
   const r = normalizeTreeComponentRequest(manifest, request);
-  const script = await readBlenderRecipeSource("greyhaven_trees.py"), lod = await readBlenderRecipeSource("nature_lod.py");
-  const barks = await importTreeBarkSources(root);
+  const { files: bytes, hashes, blenderVersion, barks } = await readTreeRecipeInputs(root);
+  const file = (name: string, sha256: string) => ({ name, bytes: bytes[name]!, sha256 });
+  const script = file("greyhaven_trees.py", hashes.scriptSha256), lod = file("nature_lod.py", hashes.lodSha256);
+  const mtree = file("mtree.whl", hashes.mtree.wheel), worldSources = file("world_sources.py", hashes.mtree.adapter);
   // The piece as the manifest has it, without the request's edits: those go to each stage by ownership (`set`).
   const species = (await storeAssetObject(root, {
     bytes: recipePieceInput(resolveRecipePiece(manifest, r.piece)), kind: "recipe-piece", mediaType: "application/json",
     metadata: { recipe: TREE_COMPONENT_RECIPE, piece: r.piece },
   })).asset;
   const set = (component: keyof typeof DESCRIPTORS) => editsFor(manifest, r.set, component) as CanonicalJsonObject;
+  const triangleBudget = TREE_TRIANGLES[r.piece];
   const base = { schemaVersion: 2, piece: r.piece, individual: r.individual };
   const stage = (id: string, component: keyof typeof DESCRIPTORS, parameters: CanonicalJsonObject, inputs: Record<string, string | AssetRef>,
     elements: (observations: Record<string, any>) => number): ComponentStage => {
-    const files = { "greyhaven_trees.py": script, ...(component === "assembly" ? { "nature_lod.py": lod } : {}) };
+    // Only the structure grows: MTree's wood is in its output, and the later stages read it there.
+    const files = { script, ...(component === "structure" ? { mtree, worldSources } : component === "assembly" ? { lod } : {}) };
     return {
       id, parameters: { ...base, component, ...parameters, set: set(component) }, inputs: { ...inputs, species }, elements: (result) => elements(result.observations),
       registration: {
         descriptor: DESCRIPTORS[component],
         implementation: {
           id: "asset-tooling.greyhaven-tree-components", version: String(TREE_COMPONENTS_VERSION), backend: "external.blender.script@1",
-          blenderVersion: script.blenderVersion, script: script.sha256, ...(component === "assembly" ? { lod: lod.sha256 } : {}),
+          blenderVersion, ...Object.fromEntries(Object.entries(files).map(([input, { sha256 }]) => [input, sha256])),
         },
-        execute: (assetRoot, invocation, _context, run) => runComponent(assetRoot, component, files, script.blenderVersion, invocation as never, run),
+        execute: (assetRoot, invocation, _context, run) => runComponent(assetRoot, component, files, blenderVersion, invocation as never, run),
       },
     };
   };
   return [
-    stage("structure", "structure", { seeds: { structure: r.seeds.structure } }, {}, (o) => o.nodes),
-    ...TREE_LEVELS.map((level) => stage(`bark.lod${level}`, "bark", { level }, { structure: "structure" }, (o) => o.vertices)),
+    stage("structure", "structure", { triangleBudget, seeds: { structure: r.seeds.structure } }, {}, (o) => o.nodes),
+    ...TREE_LEVELS.map((level) => stage(`bark.lod${level}`, "bark", { triangleBudget, level }, { structure: "structure" }, (o) => o.vertices)),
     stage("foliage", "foliage", { seeds: { foliage: r.seeds.foliage } }, { structure: "structure", bark0: "bark.lod0", bark1: "bark.lod1", bark2: "bark.lod2" }, (o) => o.cards),
     ...TREE_LEVELS.map((level) => stage(`assembly.lod${level}`, "assembly", { level, seeds: { foliage: r.seeds.foliage, palette: r.seeds.palette } },
       { structure: "structure", "bark-level": `bark.lod${level}`, foliage: "foliage", bark: barks.bark, "bark-normal": barks.barkNormal }, (o) => o.hullTriangles ?? 0)),
