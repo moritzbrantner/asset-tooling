@@ -988,7 +988,7 @@ By eye, with no source found: storey heights (the sources give rooms from 2.4 to
 
 ### Tests
 
-`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/recipes/victorian-terrace.test.ts` builds the group and reads its GLBs:
+`BLENDER_TESTS=1 ASSET_TOOLING_BLENDER=<blender> bun test test/blender/victorian/victorian-terrace.test.ts` builds the group and reads its GLBs:
 
 - **Listed, and from its seed.** The settings above, the slots, and a default house of the size, floors, bay, door side, pots and ornament its settings name.
 - **Every setting changes what it names and leaves the rest.** Twenty settings are changed in nine houses: settings share a house where no two of them may change the same slot, or where each has a measure of its own. In every house the slots that may change all do, every other slot keeps each of its triangles, and a measure of what each setting names is at the value set. Door On Right gives the mirror image, corner for corner in every slot, but for the downpipe.

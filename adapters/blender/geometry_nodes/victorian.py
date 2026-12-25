@@ -7,7 +7,7 @@ lintel. All parts are first laid out flat on their wall, as (u, v, d): metres al
 One mapping then stands every part on its wall's line.
 
 No outside tool builds such a house, so there is no oracle: the sizes are published measurements, named beside their
-constants, and test/blender/recipes/victorian-terrace.test.ts measures the group against them.
+constants, and test/blender/victorian/victorian-terrace.test.ts measures the group against them.
 
 The family stands apart from `buildings.py`, though Town House is laid out the same way (points with fields, a stamped
 template, a panel with an opening): a run builds every group of its family, and a Town House's tree takes three times
