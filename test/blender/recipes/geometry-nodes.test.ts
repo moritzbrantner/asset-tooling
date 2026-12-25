@@ -556,6 +556,13 @@ test("an input of the wrong geometry kind is rejected before Blender runs, namin
     ["Rock Field", "Terrain", "mesh", "curve"], ["Rock Field", "Rock", "mesh", "points"],
     ["Points to Curve", "Points", "points", "mesh"], ["Set Material", "Mesh", "mesh", "curve"],
     ["Instance on Points", "Points", "points", "curve"], ["Instance on Points", "Instance", "mesh", "points"],
+    // Town House's parts read bays, sills and places as points, the eaves as a curve, and windows and parts as meshes.
+    ["Door", "Bays", "points", "mesh"], ["Windows", "Bays", "points", "curve"], ["Windows", "Gable Bays", "points", "mesh"],
+    ["Windows", "Window", "mesh", "points"], ["Windows", "Wide Window", "mesh", "curve"], ["Windows", "Gable Window", "mesh", "points"],
+    ["Walls", "Bays", "points", "mesh"], ["Timber Frame", "Bays", "points", "curve"], ["Wall Stones", "Bays", "points", "mesh"],
+    ["Flower Boxes", "Sills", "points", "mesh"], ["Roof", "Eaves", "curve", "points"], ["Roof", "Eaves", "curve", "mesh"],
+    ["Dormers", "Places", "points", "curve"], ["Chimneys", "Places", "points", "mesh"],
+    ...Array.from({ length: 10 }, (_, part): [string, string, string, keyof typeof given] => ["Join Parts", `Part ${part + 1}`, "mesh", part % 2 ? "curve" : "points"]),
   ];
   const listing = await listGeometryNodeGroups({ cacheDirectory: cache });
   const inputs = listing.groups.flatMap((group) => group.inputs.filter((socket) => socket.type === "GEOMETRY").map((socket) => `${group.name}.${socket.name}`));
