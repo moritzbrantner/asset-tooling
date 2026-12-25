@@ -175,10 +175,61 @@ export type BlenderSources = { suites: { suite: BlenderSuite; tests: string[] }[
  */
 const STORAGE_ROOT = "assets/canonical";
 
+/** The Geometry Nodes library: a core and one module per family. Joined, so a closure with this file does not include it. */
+const NODE_LIBRARY = path.posix.join("adapters", "blender", "geometry_nodes");
+/** Names Infinigen's own generators, some like the groups that stand in for them; no library group runs through it. */
+const WORLD_SOURCES_FILE = "src/world-sources.ts";
+/** The kind a saved graph gives a group, as in src/geometry-graph.ts, which this file must not import: the plan runs before `bun install`. */
+export const groupKind = (name: string) => "geometry-nodes.group." + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+/** A test that reads the library itself, or lists its groups for more than looking one up by name. */
+const WHOLE_LIBRARY = /\bgeometryNodesSources\(|\bgeometryNodeFamilies\(|\bGEOMETRY_NODES_LIBRARY_PATH\b|\blistGeometry(?:NodeGroups|Operations)\((?!.*\.groups\.find\()/;
+
+/** The groups each family module builds, from its `GROUPS`; undefined for a module whose list cannot be read. */
+export function nodeFamilyGroups(root = ROOT): Map<string, string[] | undefined> {
+  const names = readdirSync(path.join(root, NODE_LIBRARY)).filter((name) => name.endsWith(".py") && name !== "core.py").sort();
+  return new Map(names.map((name) => {
+    const text = readFileSync(path.join(root, NODE_LIBRARY, name), "utf8");
+    const constants = new Map<string, string>();
+    for (const [, left, right] of text.matchAll(/^([A-Z][A-Z0-9_]*(?:, [A-Z][A-Z0-9_]*)*) = (?:GROUPS = )?\(?("[^"\n]+"(?:, "[^"\n]+")*)\)?/gm)) {
+      const values = [...right!.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
+      const keys = left!.split(", ");
+      if (keys.length === values.length) keys.forEach((key, index) => constants.set(key, values[index]!));
+    }
+    const list = /^(?:[A-Z][A-Z0-9_, ]* = )?GROUPS = \(([^()]*)\)/m.exec(text)?.[1]?.split(",").map((each) => each.trim()).filter(Boolean);
+    const groups = list?.map((each) => /^"([^"]+)"$/.exec(each)?.[1] ?? constants.get(each));
+    return [`${NODE_LIBRARY}/${name}`, groups?.length && groups.every((group) => group !== undefined) ? groups as string[] : undefined];
+  }));
+}
+
+/**
+ * A test's closure with the library narrowed to the core and the families of the groups its sources name. A run loads
+ * the core and its group's family only, and a group's digest covers just those two, so another family changes nothing
+ * in it; one new chair used to run every comparison again, the Tree's 50 minutes included. A source names a group as a
+ * string or, in a saved graph, by its kind. The whole library stays when a test reads or lists it, when no group is
+ * named, and for a family whose groups cannot be read. The recipes suite's geometry-nodes test always keeps all of it.
+ */
+export function narrowNodeLibrary(closure: string[], families: Map<string, string[] | undefined>, root = ROOT, read = (file: string) => readFileSync(path.join(root, file), "utf8")): string[] {
+  if (!closure.includes(NODE_LIBRARY)) return closure;
+  const texts = closure.filter((file) => /\.(ts|json)$/.test(file) && file !== WORLD_SOURCES_FILE).flatMap((file) => {
+    try {
+      return [{ file, text: read(file) }];
+    } catch {
+      return [];
+    }
+  });
+  if (texts.some(({ file, text }) => file.startsWith("test/") && WHOLE_LIBRARY.test(text))) return closure;
+  const names = (group: string) => texts.some(({ text }) => [group, groupKind(group)].some((name) => ['"', "'", "`"].some((quote) => text.includes(quote + name + quote))));
+  const named = [...families].filter(([, groups]) => groups?.some(names)).map(([file]) => file);
+  if (named.length === 0) return closure;
+  const unread = [...families].filter(([, groups]) => !groups).map(([file]) => file);
+  return [...new Set([...closure.filter((file) => file !== NODE_LIBRARY), `${NODE_LIBRARY}/core.py`, ...named, ...unread])].sort();
+}
+
 /** Read once per run: the plan picks tests from these closures and the inputs digests hash what they name. */
 export function blenderSources(root = ROOT): BlenderSources {
   const suites = blenderSuites(root).map((suite) => ({ suite, tests: files(`${BLENDER_DIR}/${suite.suite}`, ".test.ts", root) }));
-  const closures = new Map(suites.flatMap(({ tests }) => tests).map((test) => [test, sourceClosure([test], root).filter((source) => source !== STORAGE_ROOT)]));
+  const families = nodeFamilyGroups(root);
+  const closures = new Map(suites.flatMap(({ tests }) => tests).map((test) => [test, narrowNodeLibrary(sourceClosure([test], root).filter((source) => source !== STORAGE_ROOT), families, root)]));
   return { suites, closures, reached: new Set([...closures.values()].flat()) };
 }
 
