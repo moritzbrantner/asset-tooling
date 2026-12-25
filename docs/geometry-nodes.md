@@ -1140,6 +1140,10 @@ A landform is an open sheet with one side, and the three [silhouette views](leve
 
 Under `terrain` such a sheet is handed to the measure turned half round about the vertical, so the same views, sizes and floor judge the side it shows, its face included. The cliffs of Studio's `landforms` and `limestone-cliffs` then have 0.9997, 0.9967, 0.9971 and 0.9997, 0.999, 0.9963. A sheet faces away when, looked at level from where each view stands, its faces would show at least twice the area turned as they show as built (`facesAway`, `FACES_AWAY`). A sheet whose border lies level all round, such as a mesa or a volcano, shows exactly as much either way, and a canyon or a river valley nearly so: they are measured as built and their numbers do not change. Studio's cliffs show 10 to 57 times as much turned. A turned piece says so in `studio.json` (`silhouettesMeasured: "turned half round"`) and on stderr. The delivered meshes are not turned.
 
+![What the three views cover of the landforms cliff where lod2 takes over: as built above, turned half round below. Grey is covered by the full mesh and the level, red by the full mesh only, blue by the level only](../review/cliff/coverage-lod2-behind-above-turned-below.jpg)
+
+![The landforms cliff's four levels from the front: the solid levels that were built and refused above (7,938, 3,809, 1,824 and 793 triangles), the sheet's levels below (7,938, 3,952, 1,968 and 976)](../review/cliff/levels-before-above-after-below.jpg)
+
 This judges a sheet from where it is seen. It does not make a sheet fit to be looked at from behind: no level of a one-sided sheet is.
 
 ### Baked surfaces
