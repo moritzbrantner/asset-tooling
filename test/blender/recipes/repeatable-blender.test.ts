@@ -16,7 +16,7 @@ test.skipIf(process.env.BLENDER_TESTS !== "1" || !blender)("Blender runs with th
     const run = spawnSync(launcher, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", path.join(import.meta.dirname, "repeatable-blender.py")], { encoding: "utf8" });
     expect(run.status, run.stderr).toBe(0);
     const line = run.stdout.split("\n").find((each) => each.startsWith("REPEATABLE "))!;
-    expect(JSON.parse(line.slice("REPEATABLE ".length))).toEqual({ threads: THREADS, avx512: [], blas: "Haswell" });
+    expect(JSON.parse(line.slice("REPEATABLE ".length))).toEqual({ chosen: true, threads: THREADS, avx512: [], blas: "Haswell" });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
