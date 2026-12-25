@@ -24,7 +24,7 @@ export const HOUSEHOLD_TAR_NAME = "household-kit.kit.tar";
 export const HOUSEHOLD_DESCRIPTOR_SCHEMA = "household-kit-descriptor-v1";
 export const HOUSEHOLD_DESCRIPTOR_ATTACHMENT = "household-kit-descriptor";
 /** What the game's rules read of a piece of furniture: footprint, seats, slots and lamps. The pieces are modelled to it. */
-const SHAPES = "household_shapes.json";
+const SHAPES = "adapters/blender/household_shapes.json";
 export const HOUSEHOLD_FIGURES = ["woman", "man"] as const;
 export type HouseholdFigure = (typeof HOUSEHOLD_FIGURES)[number];
 /** The catalogued CC0 bodies the people are made of. */
@@ -97,7 +97,7 @@ export async function buildHouseholdKit({ outDir, log = () => {} }: { outDir: st
   await mkdir(root, { recursive: true });
   const [kit, people, common] = await Promise.all(["household_kit.py", "household_people.py", "kit_common.py"].map((name) => readBlenderRecipeSource(name)));
   const blenderVersion = kit!.blenderVersion;
-  const shapes = JSON.parse(await readFile(path.join(import.meta.dirname, "../adapters/blender", SHAPES), "utf8"));
+  const shapes = JSON.parse(await readFile(path.join(import.meta.dirname, "..", SHAPES), "utf8"));
   const at = (file: string, source: Source): BlenderSpecInput => ({ path: file, sha256: source.sha256 });
 
   const house = async () => {
