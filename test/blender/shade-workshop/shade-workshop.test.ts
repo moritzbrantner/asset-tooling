@@ -16,7 +16,7 @@ type Point = [number, number, number];
 const THINGS = ["amphora", "arch", "crate", "drum", "hand", "steps"];
 const LAMPS = ["lamp.lantern", "lamp.low", "lamp.stand"];
 const FIGURE = ["arm", "chest", "forearm", "hat", "head", "hips", "scarf", "shin", "tail", "thigh"].map((part) => `figure.${part}`);
-const REST = ["crank", "door.frame", "dress.mask", "dress.shelf", "dress.tools", "floor.board", "lamp.head", "lamp.pole", "ledge.bracket", "rail.bar", "rail.hanger", "turntable", "window.frame", "window.leaf", "window.pull"];
+const REST = ["clockwork", "clockwork.key", "crank", "door.frame", "dress.mask", "dress.shelf", "dress.tools", "floor.board", "hoist.cord", "hoist.guide", "hoist.lamp", "hoist.pulley", "hoist.stop", "hoist.weight", "lamp.head", "lamp.pole", "lantern.housing", "ledge.bracket", "pendulum.lamp", "pendulum.pivot", "pendulum.rod", "rail.bar", "rail.hanger", "rail.stop", "trolley.lamp", "turntable", "window.frame", "window.leaf", "window.pull"];
 
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -47,6 +47,12 @@ test("a point's distance from a hull", () => {
   const cube = [0, 1].flatMap((x) => [0, 1].flatMap((y) => [0, 1].map((z) => [x, y, z] as Point)));
   assert.equal(outside([0.5, 0.5, 0.5], cube), 0);
   assert.ok(Math.abs(outside([0.5, 1.2, 0.5], cube) - 0.2) < 0.005);
+});
+
+test("the review shows every piece", async () => {
+  const review = await readFile("adapters/blender/shade_workshop_review.py", "utf8");
+  // A cord, a rod and a guide are bare sticks: the views of the lamps in a room show them.
+  for (const piece of [...THINGS, ...LAMPS, ...REST]) assert.match(review, new RegExp(`"${piece.replaceAll(".", "\\.")}["\\d.]`), piece);
 });
 
 test("the recipe builds a verified kit whose things are the bodies and the shadows they stand for", {

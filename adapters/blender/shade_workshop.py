@@ -60,6 +60,7 @@ PARTS = {
     "lamp.low": dict(boxes=[(-0.2, 0.2, 0, 0.5, -0.2, 0.2)], casts=[], light=[0, 0.6, 0]),
     "lamp.lantern": dict(boxes=[(-0.13, 0.13, 0, 0.36, -0.13, 0.13)], casts=[], light=[0, 0.2, 0]),
     "crank": dict(boxes=[(-0.16, 0.16, 0, 1.1, -0.16, 0.16)], casts=[]),
+    "clockwork": dict(boxes=[(-0.18, 0.18, 0, 1.0, -0.16, 0.16)], casts=[]),
 }
 # The rest is drawn and has no body: rooms are cut to any size, so the game lays these out and scales boards and bars.
 PLACED = {
@@ -67,6 +68,19 @@ PLACED = {
     "lamp.pole": "A mast 1 m high, scaled along Y.",
     "rail.bar": "A rail 1 m long along X, scaled.",
     "rail.hanger": "Holds a rail: the rail runs through the origin along X, the rod goes 1 m up.",
+    "rail.stop": "The buffer at a rail's end: the rail runs through the origin along X.",
+    "trolley.lamp": "A lamp on its trolley, the flame at the origin: the rail runs 0.17 m above it along X, the wheels stand on it.",
+    "clockwork.key": "The key of the clockwork; it turns about Z, and sits at (0, 0.72, 0.17) of the clockwork.",
+    "hoist.pulley": "Hangs from the ceiling at the origin: the lamp's cord runs down from it at x = 0, the counterweight's at x = 0.42.",
+    "hoist.cord": "A cord 1 m long up from the origin, scaled.",
+    "hoist.guide": "The rod behind a hoist's lamp, 1 m up from the origin, scaled: as far as it goes, the lamp goes.",
+    "hoist.stop": "The collar at the lower end of that rod, at the origin.",
+    "hoist.lamp": "The hoist's lamp, the flame at the origin: the cord takes hold 0.17 m above it, a fork runs on the rod 0.12 m behind it.",
+    "hoist.weight": "The hoist's counterweight, hanging from the origin.",
+    "pendulum.pivot": "Hangs from the ceiling 0.2 m above the origin, about which the rod swings along X.",
+    "pendulum.rod": "The rod, 1 m down from the origin, scaled.",
+    "pendulum.lamp": "The pendulum's lamp, the flame at the origin, the rod's end 0.17 m above it.",
+    "lantern.housing": "A lantern with one open side, along +Z, the flame at the origin; it turns about Y and hangs 0.27 m above it.",
     "turntable": "Lies under a thing that turns on the spot.",
     "floor.board": "2 m along X, 0.24 m wide, its top at y = 0.",
     "ledge.bracket": "Carries a ledge: its corner is at the origin, the wall behind it, the arm 0.8 m along +Z.",
@@ -85,7 +99,9 @@ JOINTS = {"hip": 0.70, "hipAside": 0.075, "knee": 0.37, "neck": 1.12, "shoulder"
 GROUPS = {
     "cast": ["drum", "steps", "hand", "arch", "amphora", "dress.mask", "dress.shelf"],
     "wood": ["crate", "floor.board", "ledge.bracket", "door.frame", "window.frame", "window.leaf", "dress.tools"],
-    "metal": ["lamp.stand", "lamp.low", "lamp.lantern", "lamp.head", "lamp.pole", "crank", "rail.bar", "rail.hanger", "turntable", "window.pull"],
+    "metal": ["lamp.stand", "lamp.low", "lamp.lantern", "lamp.head", "lamp.pole", "crank", "rail.bar", "rail.hanger", "turntable", "window.pull",
+              "rail.stop", "trolley.lamp", "clockwork", "clockwork.key", "hoist.pulley", "hoist.cord", "hoist.guide", "hoist.stop", "hoist.lamp", "hoist.weight",
+              "pendulum.pivot", "pendulum.rod", "pendulum.lamp", "lantern.housing"],
     "figure": [f"figure.{part}" for part in FIGURE],
 }
 VARIANTS = {"floor.board": 4, "crate": 1}
@@ -591,6 +607,171 @@ def hanger():
     return [bar((0, 0.02, 0), (0, 1, 0), 0.010, 0.010, 8, iron("rod")), hoop((0, 0, 0), 0.028, 0.009, (1, 0, 0), brass("eye"), 14)]
 
 
+# ---------------------------------------------------------------- lamps that move by themselves
+# Each shows how it goes: wheels on a rail between two buffers, a lamp and its counterweight on one cord, a rod on a knife
+# edge, a drum with one window. Whatever moves is a piece of its own.
+
+HANGS = 0.17
+
+
+def rail_stop():
+    """A turned buffer with a leather face, clamped on the rail."""
+    along = Matrix.Rotation(-math.pi / 2, 4, "Z")
+    solids = [solid(lathe([(0.030, -0.028), (0.036, -0.022), (0.036, 0.022), (0.030, 0.028)], 14), brass("stop-clamp"), along, 0.005)]
+    solids.append(slab((-0.018, 0.0, -0.012), (0.018, 0.075, 0.012), iron("stop-ear"), "stop-ear", (0.001, 0.003), fine=0.006))
+    solids.append(ball((0, 0.082, 0), 0.020, brass("stop-knob"), edge=0.005))
+    return solids
+
+
+def hung_lamp(key):
+    """The reflector over a flame at the origin, its stem up to where it hangs."""
+    cap = [(0.172, 0.022), (0.178, 0.028), (0.166, 0.054), (0.122, 0.092), (0.060, 0.116), (0.030, 0.124), (0.024, 0.150), (0.0, 0.152)]
+    return [solid(lathe(cap, 24), brass(f"{key}-cap"), edge=0.007), solid(lathe([(0.0, 0.056), (0.020, 0.058), (0.022, 0.118)], 12), iron(f"{key}-socket"), edge=0.006)]
+
+
+def trolley_lamp():
+    """Two wheels on the rail between cheeks, the lamp hanging under it."""
+    solids = hung_lamp("trolley")
+    wheel = [(0.030, -0.016), (0.052, -0.014), (0.052, -0.010), (0.040, -0.007), (0.040, 0.007), (0.052, 0.010), (0.052, 0.014), (0.030, 0.016)]
+    across = Matrix.Rotation(math.pi / 2, 4, "X")
+    axles = HANGS + 0.021 + 0.040
+    for x in (-0.095, 0.095):
+        solids.append(solid(lathe(wheel, 20), brass(f"trolley-wheel{x}"), Matrix.Translation((x, axles, 0)) @ across, 0.005))
+        solids.append(bar((x, axles, -0.040), (x, axles, 0.040), 0.010, 0.010, 8, iron(f"trolley-axle{x}"), 0.005))
+    for z in (-0.031, 0.031):
+        cheek = M["hull"]([Vector((x, y, z + dz)) for dz in (-0.005, 0.005) for x, y in ((-0.125, axles + 0.018), (0.125, axles + 0.018), (-0.125, axles - 0.018), (0.125, axles - 0.018), (-0.030, 0.128), (0.030, 0.128))])
+        solids.append(solid(M["wear"](cheek, f"cheek{z}", (0.0008, 0.002), tilt=0.0), iron(f"trolley-cheek{z}"), edge=0.006))
+    solids.append(slab((-0.035, 0.122, -0.036), (0.035, 0.142, 0.036), iron("trolley-yoke"), "trolley-yoke", (0.001, 0.003), fine=0.006))
+    return solids
+
+
+def clockwork():
+    """A tall case with a dial, behind it the spring that moves a lamp. The key is a piece of its own."""
+    boards = M["timber_surface"]("walnut", "clockwork-case", planks=(2, 0.105), amplitude=0.003)
+    upright = Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
+    case = M["wear"](M["hull"](M["box_points"]((0.86, 0.29, 0.25), (0.49, 0, 0))), "clockwork-case", (0.003, 0.008))
+    solids = [solid(case, boards, upright)]
+    timber = lambda key: M["timber_surface"]("walnut", key)
+    solids.append(slab((-0.18, 0, -0.16), (0.18, 0.07, 0.16), timber("clock-foot"), "clock-foot", (0.003, 0.008)))
+    solids.append(slab((-0.165, 0.07, -0.145), (0.165, 0.095, 0.145), timber("clock-foot2"), "clock-foot2", (0.003, 0.006)))
+    solids.append(slab((-0.18, 0.915, -0.16), (0.18, 0.95, 0.16), timber("clock-head"), "clock-head", (0.003, 0.008)))
+    solids.append(slab((-0.155, 0.95, -0.135), (0.155, 0.995, 0.135), timber("clock-top"), "clock-top", (0.004, 0.010)))
+    front = Matrix.Rotation(math.pi / 2, 4, "X")
+    dial = Matrix.Translation((0, 0.72, 0.122))
+    solids.append(solid(lathe([(0.0, 0.0), (0.118, 0.0), (0.118, 0.010), (0.112, 0.016), (0.104, 0.016), (0.100, 0.010), (0.0, 0.010)], 32), brass("dial"), dial @ front, 0.006))
+    for k in range(12):  # an iron mark for each hour
+        out = Vector((math.sin(k * math.tau / 12), math.cos(k * math.tau / 12), 0))
+        solids.append(bar(Vector((0, 0.72, 0.134)) + out * 0.076, Vector((0, 0.72, 0.134)) + out * (0.096 if k % 3 else 0.100), 0.0035 if k % 3 else 0.006, 0.0035 if k % 3 else 0.006, 6, iron(f"dial{k}"), 0.005))
+    solids.append(bar((0, 0.72, 0.12), (0, 0.72, 0.148), 0.020, 0.016, 12, iron("dial-square"), 0.005))
+    # The barrel's plate below, with its screws.
+    solids.append(slab((-0.085, 0.24, 0.120), (0.085, 0.50, 0.130), brass("plate"), "plate", (0.001, 0.003), fine=0.006))
+    for x in (-0.068, 0.068):
+        for y in (0.257, 0.483):
+            solids.append(ball((x, y, 0.131), 0.009, iron(f"screw{x}{y}"), (1, 1, 0.5), 0.004))
+    for side in (-1, 1):  # what it is carried by
+        solids.append(bar((side * 0.150, 0.60, -0.05), (side * 0.150, 0.60, 0.05), 0.010, 0.010, 8, iron(f"clock-handle{side}"), 0.006))
+    return solids
+
+
+def clockwork_key():
+    """A winged key as large as a hand, so that one sees it turn."""
+    solids = [bar((0, 0, -0.045), (0, 0, 0.050), 0.013, 0.013, 10, iron("key-shaft"), 0.005), solid(lathe([(0.018, -0.012), (0.024, 0.0), (0.018, 0.012)], 12), brass("key-hub"), Matrix.Translation((0, 0, 0.050)) @ Matrix.Rotation(math.pi / 2, 4, "X"), 0.005)]
+    for side in (-1, 1):
+        solids.append(hoop((side * 0.068, 0, 0.050), 0.042, 0.010, (0, 0, 1), brass(f"key-wing{side}"), 20))
+        solids.append(bar((side * 0.015, 0, 0.050), (side * 0.032, 0, 0.050), 0.010, 0.010, 8, brass(f"key-neck{side}"), 0.005))
+    return solids
+
+
+def hoist_pulley():
+    """A beam with two sheaves, the cord over both."""
+    solids = [slab((-0.10, -0.045, -0.035), (0.52, 0.0, 0.035), M["timber_surface"]("walnut", "hoist-beam"), "hoist-beam", (0.002, 0.006))]
+    sheave = [(0.030, -0.016), (0.072, -0.014), (0.076, -0.010), (0.062, 0.0), (0.076, 0.010), (0.072, 0.014), (0.030, 0.016)]
+    across = Matrix.Rotation(math.pi / 2, 4, "X")
+    for x, inwards in ((0.0, 1), (0.42, -1)):
+        middle = x + inwards * 0.066
+        solids.append(solid(lathe(sheave, 24), brass(f"sheave{x}"), Matrix.Translation((middle, -0.125, 0)) @ across, 0.005))
+        solids.append(bar((middle, -0.125, -0.030), (middle, -0.125, 0.030), 0.010, 0.010, 8, iron(f"sheave-pin{x}"), 0.005))
+        for z in (-0.026, 0.026):
+            solids.append(slab((middle - 0.018, -0.150, z - 0.004), (middle + 0.018, -0.040, z + 0.004), iron(f"sheave-cheek{x}{z}"), f"cheek{x}{z}", (0.0006, 0.002), fine=0.006))
+    solids.append(bar((0.066, -0.060, 0), (0.354, -0.060, 0), 0.006, 0.006, 6, rope("hoist-over"), 0.006))
+    return solids
+
+
+def rope(key):
+    """Hemp, laid in three strands; along whatever axis it is longest the twist is only a tint."""
+    def surface(p, n, convex):
+        fine = H["fbm"](p, 120.0, 2, seeded("rope", key))
+        twist = 0.5 + 0.5 * np.sin((p[:, 1] + p[:, 0]) * 380.0 + 3 * np.arctan2(n[:, 2], n[:, 0] + n[:, 1]))
+        return 0.0006 * twist, M["mix"]((0.33, 0.24, 0.14), (0.62, 0.49, 0.31), np.clip(0.2 + 0.6 * twist + 0.4 * fine, 0, 1)), np.full(len(p), 0.95), np.zeros(len(p))
+    return surface
+
+
+def hoist_lamp():
+    solids = hung_lamp("hoist")
+    solids.append(hoop((0, HANGS - 0.004, 0), 0.016, 0.005, (0, 0, 1), iron("hoist-eye"), 14))
+    # The fork that keeps it from turning on its cord.
+    solids.append(bar((0, 0.135, 0), (0, 0.135, -0.105), 0.009, 0.008, 8, iron("hoist-arm"), 0.005))
+    solids.append(hoop((0, 0.135, -0.12), 0.018, 0.006, (0, 1, 0), brass("hoist-ring"), 14))
+    return solids
+
+
+def hoist_weight():
+    """A cast iron weight, as heavy as the lamp."""
+    body = [(0.0, -0.30), (0.062, -0.298), (0.072, -0.288), (0.072, -0.110), (0.060, -0.085), (0.026, -0.068), (0.018, -0.040), (0.0, -0.038)]
+    return [solid(lathe(body, 20), iron("weight")), solid(lathe([(0.072, -0.225), (0.0755, -0.221), (0.0755, -0.177), (0.072, -0.173)], 20), brass("weight-band"), edge=0.005), hoop((0, -0.018, 0), 0.018, 0.006, (0, 0, 1), iron("weight-eye"), 14)]
+
+
+def hoist_stop():
+    return [solid(lathe([(0.020, -0.020), (0.034, -0.014), (0.036, 0.0), (0.030, 0.014), (0.016, 0.020)], 16), brass("hoist-stop"), edge=0.005), ball((0, -0.030, 0), 0.017, brass("hoist-stop-knob"), edge=0.005)]
+
+
+def pendulum_pivot():
+    """A bracket from the ceiling, two cheeks and the pin the rod swings on."""
+    solids = [slab((-0.10, 0.165, -0.08), (0.10, 0.20, 0.08), iron("pivot-plate"), "pivot-plate", (0.002, 0.005))]
+    for z in (-0.045, 0.045):
+        cheek = M["hull"]([Vector((x, y, z + dz)) for dz in (-0.007, 0.007) for x, y in ((-0.060, 0.17), (0.060, 0.17), (-0.026, -0.018), (0.026, -0.018), (0, -0.032))])
+        solids.append(solid(M["wear"](cheek, f"pivot-cheek{z}", (0.001, 0.003), tilt=0.0), iron(f"pivot-cheek{z}"), edge=0.006))
+    solids.append(bar((0, 0, -0.068), (0, 0, 0.068), 0.014, 0.014, 12, brass("pivot-pin"), 0.005))
+    for z in (-0.068, 0.068):
+        solids.append(ball((0, 0, z), 0.020, brass(f"pivot-nut{z}"), (1, 1, 0.7), 0.005))
+    return solids
+
+
+def pendulum_lamp():
+    """A heavy ring about the lamp's stem, as a pendulum's bob."""
+    solids = hung_lamp("pendulum")
+    solids.append(solid(lathe([(0.020, 0.112), (0.074, 0.118), (0.086, 0.136), (0.074, 0.154), (0.020, 0.160)], 24), brass("bob"), edge=0.006))
+    solids.append(bar((0, 0.150, 0), (0, HANGS + 0.03, 0), 0.018, 0.013, 10, iron("bob-neck"), 0.005))
+    return solids
+
+
+def lantern_housing():
+    """A drum of sheet iron with one window; inside it is brass, so its open side is seen from afar."""
+    half = 0.95  # what the window is wide to either side (radians)
+    solids = []
+    def wall(radius, thick, y0, y1, surface, key, edge):
+        bm, rows, count = bmesh.new(), [], 24
+        for i in range(count + 1):
+            turn = half + (math.tau - 2 * half) * i / count
+            rows.append([bm.verts.new((r * math.sin(turn), y, r * math.cos(turn))) for r, y in ((radius, y0), (radius, y1), (radius - thick, y1), (radius - thick, y0))])
+        for a, b in zip(rows, rows[1:]):
+            for k in range(4):
+                bm.faces.new((a[k], b[k], b[(k + 1) % 4], a[(k + 1) % 4]))
+        bm.faces.new(rows[0][::-1])
+        bm.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        return solid(bm, surface, edge=edge)
+    solids.append(wall(0.150, 0.006, -0.165, 0.165, iron("housing"), "housing", 0.005))
+    solids.append(wall(0.143, 0.005, -0.160, 0.160, brass("housing-inside"), "housing-inside", 0.005))
+    for side in (-1, 1):  # the window's posts
+        x, z = 0.148 * math.sin(side * half), 0.148 * math.cos(half)
+        solids.append(bar((x, -0.17, z), (x, 0.17, z), 0.010, 0.010, 8, brass(f"housing-post{side}"), 0.005))
+    solids.append(solid(lathe([(0.0, -0.205), (0.060, -0.200), (0.160, -0.182), (0.166, -0.174), (0.160, -0.164), (0.0, -0.164)], 28), brass("housing-floor"), edge=0.006))
+    solids.append(solid(lathe([(0.0, 0.164), (0.160, 0.164), (0.172, 0.172), (0.160, 0.184), (0.085, 0.215), (0.050, 0.222), (0.046, 0.236), (0.022, 0.244), (0.016, 0.275), (0.0, 0.277)], 28), brass("housing-roof"), edge=0.006))
+    solids.append(solid(lathe([(0.0, -0.165), (0.045, -0.160), (0.040, -0.120), (0.020, -0.105), (0.012, -0.065), (0.0, -0.062)], 14), iron("housing-burner"), edge=0.005))
+    return solids
+
+
 def turntable():
     plate = [(1.06, 0.0), (1.10, 0.006), (1.10, 0.022), (1.07, 0.030), (0.0, 0.030)]
     solids = [solid(lathe(plate, 48), iron("turntable"))]
@@ -672,6 +853,9 @@ def figure(part):
 BUILD = {
     "drum": drum, "steps": steps, "hand": hand, "arch": arch, "amphora": amphora, "dress.mask": mask, "dress.shelf": shelf, "crate": crate, "ledge.bracket": bracket, "door.frame": door_frame,
     "window.frame": window_frame, "window.leaf": window_leaf, "window.pull": pull, "dress.tools": tools, "lamp.lantern": lantern, "lamp.head": lamp_head, "lamp.pole": pole, "crank": crank,
+    "rail.stop": rail_stop, "trolley.lamp": trolley_lamp, "clockwork": clockwork, "clockwork.key": clockwork_key, "hoist.pulley": hoist_pulley, "hoist.lamp": hoist_lamp, "hoist.weight": hoist_weight, "hoist.stop": hoist_stop,
+    "hoist.cord": lambda: [bar((0, 0, 0), (0, 1, 0), 0.007, 0.007, 8, rope("cord"))], "hoist.guide": lambda: [bar((0, 0, 0), (0, 1, 0), 0.010, 0.010, 8, iron("guide"))],
+    "pendulum.pivot": pendulum_pivot, "pendulum.rod": lambda: [bar((0, 0, 0), (0, -1, 0), 0.013, 0.011, 8, iron("pendulum-rod"))], "pendulum.lamp": pendulum_lamp, "lantern.housing": lantern_housing,
     "rail.bar": rail_bar, "rail.hanger": hanger, "turntable": turntable, "lamp.stand": lambda: stand(1.6), "lamp.low": lambda: stand(0.6),
 }
 
