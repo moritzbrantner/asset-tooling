@@ -108,7 +108,7 @@ Greyhaven use: **mmorpg** means mmorpg consumes it ([`consumers.json`](../consum
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `settlement-props` | mmorpg | none: procedural bmesh (`settlement_props.py`) | 100 / 466 / 2,136 (53,342) | none | 82/92, the outpost maps (512 px) | 92/92 | 20 / 4 / 6.5 | 6.9 MB |
 | `climbing-kit` | mmorpg | none: procedural ladders and ropes, vine cards (`climbing.py`) | 296 / 1,228 / 7,158 (33,126) | 0.37 / 0.11 | 15/15, tiling numpy wood, rope and stem (512 px) | 15/15 | 6 / 4 / 5 | 4.9 MB |
-| `humanoid-equipment` | mmorpg: held items | none. The #969 items paint a height into unique UVs (`textured_equipment.py`) | 52 / 249 / 1,706 (43,630) | throwables and #969 only | 7/112, painted per item | 0/112 | 35 / 12.6 / 3.6 | 4.3 MB |
+| `humanoid-equipment` | mmorpg: held items | none. The #969 items paint a height into unique UVs (`textured_equipment.py`). Since #1300 the residents' eleven hand tools bake from detailed sources (`hand_tools.py`) | 52 / 249 / 1,706 (43,630) | throwables and #969 only | 7/112, painted per item | 0/112 | 35 / 12.6 / 3.6 | 4.3 MB |
 | `discoveries` | built (mmorpg#913) | none: procedural bmesh (`discoveries.py`) | 66 / 413 / 906 (6,973) | 0.31 / 0.12 | 16/16, painted-height atlas (1024 px) | 16/16 | 1 / 6 / 2 | 2.0 MB |
 | `gatherables` | built | none (`gatherables.py`) | 158 / 640 / 1,480 (3,898) | 0.25 / 0.06 | 5/5, painted-height atlas (1024 px) | 5/5 | 1 / 4.5 / 1.5 | 1.4 MB |
 | `spike-traps` | built | none (`spike_traps.py`) | 705 / 960 / 1,696 (6,612) | 0.35 / 0.13 | 6/6, painted atlas (1024 px) | 6/6 | 1 / 17 / 3 | 1.6 MB |

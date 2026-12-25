@@ -3,7 +3,8 @@
     python3 scripts/review-held-items-sheets.py <tiles dir> <items.json> <out dir>
 
 Writes JPEGs: `lineup-<family>.jpg`, `close-<family>.jpg`, `hand-<family>.jpg` (the man and the woman), `game-<family>.jpg`
-(Greyhaven camera crops at native pixels) and `looks-<family>.jpg`.
+(Greyhaven camera crops at native pixels) and `looks-<family>.jpg`. Items that replace a shipped one (`before` in
+<items.json>) go into `before-after-<family>.jpg` instead: a row each, the shipped item left of its replacement.
 """
 import json
 import os
@@ -63,8 +64,31 @@ def by(kind, **match):
     return [t for t in tiles if t["kind"] == kind and all(t.get(k) == v for k, v in match.items())]
 
 
+def game_crop(tile, half, scale=1):
+    frame = Image.open(tile["game"]).convert("RGB")
+    cx, cy = tile["gameCentre"][0] * frame.width, tile["gameCentre"][1] * frame.height
+    crop = frame.crop((int(cx - half), int(cy - half), int(cx + half), int(cy + half)))
+    return crop.resize((crop.width * scale, crop.height * scale), Image.NEAREST)
+
+
 for family in families:
-    keys = [entry["key"] for entry in items if entry["family"] == family]
+    replaced = [entry["key"] for entry in items if entry["family"] == family and "before" in entry]
+    cells = []
+    for key in replaced:
+        pairs = [by("pair", key=key, state=state)[0] for state in ("before", "after")]
+        hands = [by("hand", key=name)[0] for name in (f"before.{key}", key)]
+        cells += [(Image.open(pair["path"]).convert("RGB"), f"{short(key)}: {pair['state']}") for pair in pairs]
+        cells += [(Image.open(pair["wire"]).convert("RGB"), f"{pair['state']}, wireframe") for pair in pairs]
+        for tile, state in zip(hands, ("before", "after")):
+            near = Image.open(tile["near"]).convert("RGB")
+            cells.append((near.crop((0, (near.height - near.width) // 2, near.width, (near.height + near.width) // 2)), f"{state}, {tile['clip']}"))
+        cells += [(game_crop(tile, 75, 2), f"{state}, game camera, 2x") for tile, state in zip(hands, ("before", "after"))]
+    if cells:
+        save(titled(grid(cells, 8, (300, 300)), f"{family}: shipped (before) and replacement (after); Greyhaven game camera 12 m, 0.42 rad, 50 deg, 1280x720"),
+             f"before-after-{family}.jpg")
+    keys = [entry["key"] for entry in items if entry["family"] == family and "before" not in entry]
+    if not keys:
+        continue
     # The lineup: every item standing on its foot beside the man and a 1.8 m post (0.1 m bands).
     lineup = by("lineup", group=family)[0]
     image = Image.open(lineup["path"]).convert("RGB")
