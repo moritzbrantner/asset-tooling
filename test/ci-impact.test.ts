@@ -4,9 +4,10 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import {
-  BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, inputFiles, osPlan, readCatalog, trackedBlobs,
-  withInputs, WORLD_SOURCES, type BlenderJob, type CatalogTexts,
+  BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, inputFiles, osPlan, readCatalog, groupKind, narrowNodeLibrary, nodeFamilyGroups,
+  trackedBlobs, withInputs, WORLD_SOURCES, type BlenderJob, type CatalogTexts,
 } from "../scripts/ci-plan.ts";
+import { geometryGroupKind } from "../src/geometry-graph.ts";
 
 // Each test shells out to scripts/ci-impact.sh, which walks the tree with git; the slower
 // macOS and Windows runners (and a busy Linux one) take 5-8 s, past bun's 5 s default.
@@ -124,6 +125,40 @@ test("a module in a directory a test names selects that test, not every suite", 
   for (const file of ["adapters/blender/geometry_nodes/starter.py", "adapters/blender/geometry_nodes/core.py"]) {
     expect(blenderTests([file]).recipes).toEqual(expect.arrayContaining(["test/blender/recipes/geometry-nodes.test.ts"]));
     expect(blenderTests([file]).crag).toBeUndefined();
+  }
+});
+
+test("a node family runs the tests that name one of its groups, and those that read the whole library", () => {
+  const library = "adapters/blender/geometry_nodes";
+  const picked = (file: string) => {
+    const suites: Record<string, string[]> = {};
+    for (const { suite, tests } of blenderPlan([file], undefined, SOURCES())) (suites[suite] ??= []).push(...tests.split(" "));
+    return suites;
+  };
+  const oracles = (family: string) => picked(`${library}/${family}.py`).oracles?.map((file) => file.slice("test/blender/oracles/".length, -".test.ts".length));
+  expect(oracles("furniture")).toEqual(["bench", "chair", "sofa", "table"]);
+  expect(oracles("trees")).toEqual(["tree"]);
+  expect(oracles("buildings")).toEqual(["town-house"]);
+  expect(oracles("core")).toEqual(readdirSync("test/blender/oracles").filter((name) => name.endsWith(".test.ts")).map((name) => name.slice(0, -".test.ts".length)).sort());
+  expect(picked(`${library}/rocks.py`)["limestone-rocks"]).toEqual(["test/blender/limestone-rocks/"]);
+  expect(picked(`${library}/furniture.py`)["limestone-rocks"]).toBeUndefined();
+  // Every family, one still to come included, runs the tests that read or list the library.
+  for (const family of [...nodeFamilyGroups().keys(), `${library}/a_family_to_come.py`]) {
+    expect(picked(family).recipes, family).toEqual(expect.arrayContaining(["geometry-nodes", "mesh-operations", "shader-materials", "studio-lods"].map((name) => `test/blender/recipes/${name}.test.ts`)));
+  }
+});
+
+test("a test's node families are read from the group names in its sources, and stay whole in doubt", () => {
+  const library = "adapters/blender/geometry_nodes", families = new Map([["trees", ["Tree"]], ["rocks", ["Bedded Rock"]], ["odd", undefined]].map(([name, groups]) => [`${library}/${name}.py`, groups as string[] | undefined]));
+  const narrow = (text: string, file = "test/a.test.ts") => narrowNodeLibrary([library, file], families, ".", () => text).filter((source) => source.startsWith(library)).map((source) => source.slice(library.length + 1));
+  expect(narrow('run("Tree")')).toEqual(["core.py", "odd.py", "trees.py"]);
+  expect(narrow('{"kind": "geometry-nodes.group.bedded-rock"}', "a.workflow.json")).toEqual(["core.py", "odd.py", "rocks.py"]);
+  expect(narrow('listGeometryNodeGroups(options)).groups.find(({ name }) => name === "Tree")')).toEqual(["core.py", "odd.py", "trees.py"]);
+  for (const text of ["run(name)", 'run("Tree"); listGeometryOperations(options)', 'run("Tree"); geometryNodesSources()']) expect(narrow(text), text).toEqual([""]);
+  // Every module's groups can be read, and a graph's kinds are the ones src/geometry-graph.ts gives them.
+  for (const [file, groups] of nodeFamilyGroups()) {
+    expect(groups, file).toBeDefined();
+    for (const group of groups!) expect(groupKind(group)).toBe(geometryGroupKind(group));
   }
 });
 
