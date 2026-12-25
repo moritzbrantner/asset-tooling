@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TorusGeometry } from "three";
 import { Document, NodeIO } from "@gltf-transform/core";
-import { buildStudioLods, GROUP_PROFILES, groupProfile, packLevel } from "../../../scripts/studio-lods.ts";
+import { buildStudioLods, facesAway, GROUP_PROFILES, groupProfile, packLevel } from "../../../scripts/studio-lods.ts";
 import { listGeometryOperations, runGeometryNodeGroup } from "../../../src/geometry-nodes.ts";
 import { sha256Bytes } from "../../../src/hash.js";
 
@@ -32,7 +32,7 @@ test("a stale Studio digest fails before Blender and leaves no kit", async () =>
 
 /** Each outside tool's group with ours that took over from it, by the profile both must get. */
 const TAKEN_OVER = {
-  terrain: [["Infinigen Mountain", "Terrain"], ["Infinigen Mesa", "Mesa"], ["Infinigen River", "River"],
+  terrain: [["Infinigen Mountain", "Terrain"], ["Infinigen Cliff", "Cliff"], ["Infinigen Mesa", "Mesa"], ["Infinigen River", "River"],
     ["Infinigen Canyon", "Canyon"], ["Infinigen Volcano", "Volcano"]],
   foliage: [["Infinigen Plant", "Plant"], ["Infinigen Flower", "Flower"]],
   "by-materials": [["Infinigen Table", "Table"], ["Infinigen Chair", "Chair"], ["Infinigen Bench", "Bench"], ["Infinigen Sofa", "Sofa"],
@@ -44,8 +44,6 @@ test("an outside tool's group and ours that took over from it have one LOD profi
     for (const [theirs, ours] of pairs) assert.deepEqual([groupProfile(theirs), groupProfile(ours)], [row, row], `${theirs} and ${ours}`);
   }
   assert.deepEqual([groupProfile("MTree"), groupProfile("Rock Field")], ["blade-canopy", "baked"]);
-  // The one pair that differs: Cliff misses the floor under terrain in a run where it passes as a solid piece (#1427).
-  assert.deepEqual([groupProfile("Infinigen Cliff"), groupProfile("Cliff")], ["terrain", "by-materials"], "move Cliff to terrain with the fix of #1427");
   assert.equal(groupProfile("Tree", "Leaves"), groupProfile("Tree"), "a group's row is for every mesh output it has");
   assert.equal(groupProfile("A Group Added Later"), undefined);
 });
@@ -70,38 +68,66 @@ test("every mesh output of the library has a row in GROUP_PROFILES, and every ro
   }
 });
 
+const step = (rise: number) => rise * rise * (3 - 2 * rise);
+const within = (value: number) => Math.min(1, Math.max(0, value));
+
 /**
- * A canyon as a GLB the way Studio's are: one sheet of `cells` by `cells` squares, 30 m wide and 8 m high, its floor
- * and its walls two materials over the same vertices.
+ * A landform as a GLB the way Studio's are: one sheet of `cells` by `cells` squares, 30 m wide and deep, raised to
+ * `height`, front faces up. `slot` names a triangle's material by its corners' heights; the materials share the vertices.
  */
-async function canyonSheet(cells: number) {
+async function sheet(cells: number, height: (x: number, z: number) => number, slot: (heights: number[]) => string = () => "Stone") {
   const positions: number[] = [];
   for (let j = 0; j <= cells; j++) {
     for (let i = 0; i <= cells; i++) {
       const x = -15 + 30 * i / cells, z = -15 + 30 * j / cells;
-      const rise = Math.min(1, Math.max(0, (Math.abs(x) + 1.5 * Math.sin(z * .5) - 4) / 7));
-      positions.push(x, 8 * rise * rise * (3 - 2 * rise) + (rise > 0 ? .3 * Math.sin(x * 1.3) * Math.cos(z * .9) * rise : 0), z);
+      positions.push(x, height(x, z), z);
     }
   }
-  const faces: Record<"Canyon Wall" | "Canyon Floor", number[]> = { "Canyon Wall": [], "Canyon Floor": [] };
+  const faces = new Map<string, number[]>();
   for (let j = 0; j < cells; j++) {
     for (let i = 0; i < cells; i++) {
       const a = j * (cells + 1) + i, b = a + 1, c = a + cells + 1, d = c + 1;
       for (const triangle of [[a, c, b], [b, c, d]]) {
-        faces[triangle.every(vertex => positions[vertex * 3 + 1] === 0) ? "Canyon Floor" : "Canyon Wall"].push(...triangle);
+        const name = slot(triangle.map(vertex => positions[vertex * 3 + 1]!));
+        faces.set(name, [...faces.get(name) ?? [], ...triangle]);
       }
     }
   }
   const doc = new Document(), buffer = doc.createBuffer();
   const position = doc.createAccessor().setType("VEC3").setArray(new Float32Array(positions)).setBuffer(buffer);
   const mesh = doc.createMesh();
-  for (const [name, indices] of Object.entries(faces)) {
-    if (indices.length) mesh.addPrimitive(doc.createPrimitive().setMaterial(doc.createMaterial(name)).setAttribute("POSITION", position)
+  for (const [name, indices] of faces) {
+    mesh.addPrimitive(doc.createPrimitive().setMaterial(doc.createMaterial(name)).setAttribute("POSITION", position)
       .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint32Array(indices)).setBuffer(buffer)));
   }
   doc.createScene().addChild(doc.createNode().setMesh(mesh));
   return new NodeIO().writeBinary(doc);
 }
+
+/** A canyon 8 m deep: walls on the left and the right of a level floor, floor and walls two materials. */
+const canyonSheet = (cells: number) => sheet(cells, (x, z) => {
+  const rise = within((Math.abs(x) + 1.5 * Math.sin(z * .5) - 4) / 7);
+  return 8 * step(rise) + (rise > 0 ? .3 * Math.sin(x * 1.3) * Math.cos(z * .9) * rise : 0);
+}, heights => heights.every(value => value === 0) ? "Canyon Floor" : "Canyon Wall");
+
+/**
+ * A cliff 8 m high, as Cliff builds it: level ground, a face cut by gullies, a level top. `top` is the side its top
+ * lies on: -1 is glTF's -Z, where Cliff has it (Blender's +Y, behind), so the face looks to +Z.
+ */
+const cliffSheet = (cells: number, top: 1 | -1) => sheet(cells, (x, z) => 8 * step(within((top * z + 2 * Math.sin(x * .8)) / 6 + .5)));
+
+test("a sheet whose face looks away from the silhouette views is told from one that shows it and from one with slopes all round", async () => {
+  const io = new NodeIO();
+  const away = async (glb: Uint8Array) => facesAway(await io.readBinary(glb));
+  // The views stand on glTF's -Z side of a piece (Blender's +Y). Cliff has its top there and its face looking to +Z.
+  assert.equal(await away(await cliffSheet(36, -1)), true, "a cliff as Cliff builds it: the views stand behind its face");
+  assert.equal(await away(await cliffSheet(36, 1)), false, "the same cliff the other way round shows the views its face");
+  assert.equal(await away(await canyonSheet(36)), false, "a canyon has a wall looking each way");
+  // Turned by its node and not by its points, the cliff of the second case: what counts is where the faces end up.
+  const turned = await io.readBinary(await cliffSheet(36, -1));
+  for (const node of turned.getRoot().listNodes()) node.setRotation([0, 1, 0, 0]);
+  assert.equal(facesAway(turned), false, "a cliff turned half round by its node");
+});
 
 /** A mesh's open edges as its sorted border points, and the points both of two materials use. */
 function outline(document: Document) {
@@ -158,6 +184,7 @@ test("a run that names our groups builds the levels of a run that names the tool
     const ours = piece("canyon"), theirs = piece("infinigen-canyon");
     assert.deepEqual([ours.profile, ours.lodChain.coverage, ends(ours)], ["terrain", "solid", [3, 6, 18, null]]);
     assert.deepEqual([theirs.profile, theirs.lodChain], [ours.profile, ours.lodChain], "the same sheet under either name");
+    assert.equal(ours.silhouettesMeasured, undefined, "a canyon shows the views a wall and is measured as built");
     const source = outline(await io.readBinary(meshes["sheet.glb"]!));
     assert.deepEqual([source.border.length, source.materials], [4 * 36, ["Canyon Floor", "Canyon Wall"]]);
     let seam = source.seam;
@@ -177,6 +204,36 @@ test("a run that names our groups builds the levels of a run that names the tool
     await access(join(kit, "infinigen-flower.lod2.glb"));
     const table = piece("table");
     assert.deepEqual([table.profile, table.lodChain.coverage, table.lodChain.levels.length], ["solid", "solid", 1], "a group with no rule of its own stays solid");
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("a Cliff builds its levels as a sheet, measured from the side its face shows", { skip: blender, timeout: 600000 }, async () => {
+  const root = await mkdtemp(join(tmpdir(), "studio-cliff-"));
+  try {
+    const io = new NodeIO();
+    // The cliff of Studio's landforms graph, which stopped the graph's levels (#1427): from behind its face a view saw
+    // 0.8 % of its frame, and lod2 had 0.8938 there.
+    const built = await runGeometryNodeGroup({ schemaVersion: 1, group: "Cliff", values: { Seed: 42, Width: 30, Depth: 30, Height: 8, Detail: .4762 }, geometry: {} },
+      { outputDirectory: join(root, "cliff"), baseDirectory: root, cacheDirectory: join(root, "cache") });
+    const bytes = await readFile(built.outputs.Mesh!.glb.path);
+    await writeFile(join(root, "cliff.glb"), bytes);
+    await writeFile(join(root, "geometry.json"), JSON.stringify({ schema: "procgen-studio.geometry-run.v1", nodes: [{ id: "cliff", group: "Cliff", outputs: [{
+      socket: "Mesh", key: "mesh", summary: { mesh: { triangles: 1 } }, glb: { path: "cliff.glb", sha256: sha256Bytes(bytes), byteLength: bytes.length },
+    }] }] }));
+    const kit = await buildStudioLods(root, join(root, "lods"));
+    const { assets: [cliff] } = JSON.parse(await readFile(join(kit, "studio.json"), "utf8"));
+    assert.deepEqual([cliff.profile, cliff.lodChain.coverage, cliff.silhouettesMeasured], ["terrain", "solid", "turned half round"]);
+    // The triangles Infinigen's cliff had at this size, and every silhouette within 0.01 of the full mesh's (0.9997, 0.9967 and
+    // 0.9971 when this was written), which from behind the face none could be held to.
+    assert.deepEqual(cliff.lodChain.levels.map((level: { triangles: number }) => level.triangles), [7938, 3952, 1968, 976]);
+    for (const level of cliff.lodChain.levels.slice(1)) assert.ok(level.silhouette.iou >= .99, `${level.level}: ${level.silhouette.iou}`);
+    const source = outline(await io.readBinary(bytes));
+    assert.equal(source.border.length, 252);
+    for (const level of ["lod1", "lod2", "lod3"]) {
+      assert.deepEqual(outline(await io.read(join(kit, `cliff.${level}.glb`))).border, source.border, `${level} keeps every point of the sheet's border`);
+    }
   } finally {
     await rm(root, { force: true, recursive: true });
   }
