@@ -116,7 +116,7 @@ type Profile = keyof typeof profiles;
 // failed run.
 export const GROUP_PROFILES = {
   terrain: [
-    "Infinigen Mountain", "Terrain", "Infinigen Cliff", "Infinigen Mesa", "Mesa",
+    "Infinigen Mountain", "Terrain", "Infinigen Cliff", "Cliff", "Infinigen Mesa", "Mesa",
     "Infinigen River", "River", "Infinigen Canyon", "Canyon", "Infinigen Volcano", "Volcano",
   ],
   foliage: ["Infinigen Plant", "Plant", "Infinigen Flower", "Flower"],
@@ -125,9 +125,6 @@ export const GROUP_PROFILES = {
   "by-materials": [
     "Infinigen Table", "Table", "Infinigen Chair", "Chair", "Infinigen Bench", "Bench", "Infinigen Sofa", "Sofa",
     "Infinigen Boulder", "Boulder", "Bedded Rock", "French House", "Town House", "Street Sweep",
-    // Cliff belongs beside Infinigen Cliff, but its last level misses the floor under terrain where it passes as a
-    // solid piece (0.8649 against 0.9067 in Studio's limestone-cliffs), so it stays here until #1427 is fixed.
-    "Cliff",
     // No profile builds Tree's levels yet: the wood misses the solid floor at the last level and every reduction
     // collapses its two-triangle leaf cards (#1426). Give both a row of their own before a graph changes MTree over.
     "Tree",
@@ -156,6 +153,60 @@ function profileFor(document: Document, requested?: Profile): Profile {
   if (requested) return requested;
   if (materials.some(m => m.getAlphaMode() === "MASK")) return "foliage";
   return "solid";
+}
+
+// An open sheet has one side, and the silhouette views all stand on one side of a piece: they turn through half a
+// circle, which shows every outline of a closed piece. A sheet whose slopes look the other way is seen from behind.
+// Its faces are culled there, as a game culls them, and what is left to compare is slivers: a cliff 30 m wide covers
+// 0.8 % of the first view's frame, 437 pixels of which 50 differ at lod2 and 33 of which 2 differ at lod3, whatever
+// the reduction (#1427). Such a sheet is handed to the measure turned half round about the vertical, so that the same
+// views see the side it shows, its face among it. A sheet faces away when, looked at level from where each view
+// stands, its faces would show at least this many times the area turned as they show as built. Level, because from
+// above a sheet shows the same ground either way round, and what differs is which way its slopes look. A sheet whose
+// border lies level all round (a mesa, a volcano) has as much slope looking one way as the other, exactly, and one
+// with slopes on both sides (a canyon, a river valley) nearly so: they are measured as built. Studio's cliffs show 10
+// to 57 times as much turned.
+const FACES_AWAY = 2;
+
+/** Whether an open sheet turns its back on the silhouette views (FACES_AWAY). */
+export function facesAway(document: Document) {
+  // Where each view's camera stands, level, in glTF's frame: Blender's (x, y, z) is glTF's (x, z, -y).
+  const bearings = LOD_SILHOUETTE.views.map(([yaw]) => [Math.cos(yaw * Math.PI / 180), -Math.sin(yaw * Math.PI / 180)] as const);
+  let built = 0, turned = 0;
+  for (const node of document.getRoot().listNodes()) {
+    const matrix = node.getWorldMatrix();
+    for (const part of node.getMesh()?.listPrimitives() ?? []) {
+      const positions = part.getAttribute("POSITION"), indices = part.getIndices()?.getArray();
+      if (!positions || !indices || part.getMode() !== 4) continue;
+      const corner = (index: number) => {
+        const point = positions.getElement(index, [0, 0, 0]);
+        return [0, 1, 2].map(row => matrix[row]! * point[0]! + matrix[4 + row]! * point[1]! + matrix[8 + row]! * point[2]! + matrix[12 + row]!);
+      };
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = corner(indices[i]!), b = corner(indices[i + 1]!), c = corner(indices[i + 2]!);
+        const u = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!] as const, v = [c[0]! - a[0]!, c[1]! - a[1]!, c[2]! - a[2]!] as const;
+        // The level part of the face's normal, as long as twice the face's area.
+        const x = u[1] * v[2] - u[2] * v[1], z = u[0] * v[1] - u[1] * v[0];
+        for (const [alongX, alongZ] of bearings) {
+          const shown = x * alongX + z * alongZ;
+          if (shown > 0) built += shown;
+          else turned -= shown;
+        }
+      }
+    }
+  }
+  return turned >= FACES_AWAY * built;
+}
+
+/** A GLB turned half round about the vertical, for the measure only. */
+async function turnHalfRound(glb: Uint8Array) {
+  const document = await io.readBinary(glb);
+  for (const scene of document.getRoot().listScenes()) {
+    const turn = document.createNode("turned").setRotation([0, 1, 0, 0]);
+    for (const child of scene.listChildren()) turn.addChild(child);
+    scene.addChild(turn);
+  }
+  return io.writeBinary(document);
 }
 
 // Reuse the production woodland recipe for the two-part core/card convention.
@@ -435,11 +486,13 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
   }
 
   let chain = lodChain({ bounds, coverage, levels });
+  const turned = profile === "terrain" && levels.length > 1 && facesAway(original);
   if (levels.length > 1) {
-    chain = (await measureLodSilhouettes(chain, glbs, { workspace: join(work, key), assetId: "studio." + key })).chain;
+    const seen = turned ? Object.fromEntries(await Promise.all(Object.entries(glbs).map(async ([variant, glb]) => [variant, await turnHalfRound(glb)]))) : glbs;
+    chain = (await measureLodSilhouettes(chain, seen, { workspace: join(work, key), assetId: "studio." + key })).chain;
   }
   const errors = [...checkLodChain(chain), ...checkLodChainDocuments(chain, documents)];
-  console.error(key, chain.levels.map(l => [l.triangles, l.silhouette?.iou]));
+  console.error(key, chain.levels.map(l => [l.triangles, l.silhouette?.iou]), ...(turned ? ["measured turned half round: the sheet faces away from the silhouette views"] : []));
   if (bake && chain.levels.some(l => l.silhouette && l.silhouette.iou < LOD_SILHOUETTE.minIoU.solid)) {
     throw new CoverageError(key + ": " + errors.join(", "));
   }
@@ -451,7 +504,7 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
     }
     return files;
   };
-  if (!bake) return { files: await publish(), chain, profile };
+  if (!bake) return { files: await publish(), chain, profile, turned };
   // Normal maps cannot repair a lost silhouette. Compare the delivered near
   // mesh with the authoring mesh as well as checking intra-chain switches.
   const comparison = lodChain({ bounds, coverage, levels: [
@@ -521,7 +574,11 @@ export async function buildStudioLods(run: string, destination: string, requeste
         if (!(error instanceof CoverageError)) throw error;
         piece = await buildPiece(await mkdtemp(join(work, "detail-")), stage, key, bytes, profile, .85);
       }
-      pieces.push({ key, profile: piece.profile, lodChain: piece.chain, ...("bake" in piece ? { bake: piece.bake } : {}) });
+      pieces.push({
+        key, profile: piece.profile, lodChain: piece.chain, ...("bake" in piece ? { bake: piece.bake } : {}),
+        // Said only of a sheet that was turned, so every other piece's entry stays as it was.
+        ...("turned" in piece && piece.turned ? { silhouettesMeasured: "turned half round" } : {}),
+      });
       assets.push(...piece.files);
     }
     if (!assets.length) {
