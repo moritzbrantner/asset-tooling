@@ -144,21 +144,34 @@ type Step = {
 };
 
 // Keep the named boxes of a fitted proxy. Its overall min/max alone would close every passage.
-async function proxyGeometry(step: Step, nodes: Step[], run: string, triangles: number) {
-  if (step.group === "Wheel Bounds" && triangles === 44) return { shape: "cylinder-x" };
-  if (step.group === "Part Bounds" && triangles === 12) return { shape: "box" };
-  if (step.group !== "Fit Parts") throw new Error("Unexpected proxy geometry for " + step.id);
+type ContactBox = { id: string; min: number[]; max: number[] };
 
-  const boxes = [];
+async function collectBoxes(step: Step, nodes: Step[], run: string, boxes: ContactBox[], limit: number, ancestors = new Set<string>()) {
+  if (ancestors.has(step.id)) throw new Error("Cyclic proxy assembly " + step.id);
+  ancestors.add(step.id);
+  if (step.group !== "Fit Parts") throw new Error("Unexpected proxy geometry for " + step.id);
   for (const input of Object.values(step.request.geometry)) {
     if (!input) continue;
     const source = nodes.find(node => node.outputs.some(o => o.key === "mesh" && o.glb.path === input.glb));
+    if (source?.group === "Fit Parts") {
+      await collectBoxes(source, nodes, run, boxes, limit, ancestors);
+      continue;
+    }
     if (source?.group !== "Part Bounds") throw new Error(step.id + " expects only Part Bounds inputs");
+    if (boxes.length >= limit) throw new Error(step.id + " exceeds its box count");
     const doc = await io.read(resolve(run, input.glb));
     const { min, max } = getBounds(doc.getRoot().listScenes()[0]!);
     if (min.some((low, axis) => !(low < max[axis]!))) throw new Error(source.id + " has no volume");
     boxes.push({ id: source.id, min, max });
   }
+  ancestors.delete(step.id);
+}
+
+async function proxyGeometry(step: Step, nodes: Step[], run: string, triangles: number) {
+  if (step.group === "Wheel Bounds" && triangles === 44) return { shape: "cylinder-x" };
+  if (step.group === "Part Bounds" && triangles === 12) return { shape: "box" };
+  const boxes: ContactBox[] = [];
+  await collectBoxes(step, nodes, run, boxes, triangles / 12);
   if (triangles !== 12 * boxes.length) throw new Error(step.id + " does not match its box count");
   return { shape: "compound", boxes };
 }
