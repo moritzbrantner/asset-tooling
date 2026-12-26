@@ -8,15 +8,27 @@ export function silhouetteFailure(id: string, log: string) {
   const prefix = "error: " + id + ": ";
   const errors = log.split("\n").filter((line) => line.startsWith("error: "));
   const message = errors[0];
-  if (errors.length !== 1 || !message?.startsWith(prefix) ||
-      !message.slice(prefix.length).split(", ").every((issue) =>
-        /^lod[1-3]: silhouette IoU [0-9.]+ at its switch is below [0-9.]+ \(solid\)$/.test(issue)))
+  if (
+    errors.length !== 1 ||
+    !message?.startsWith(prefix) ||
+    !message
+      .slice(prefix.length)
+      .split(", ")
+      .every((issue) => /^lod[1-3]: silhouette IoU [0-9.]+ at its switch is below [0-9.]+ \(solid\)$/.test(issue))
+  )
     throw new Error(log);
   return message;
 }
 
+export function stockProfile(profile: unknown = "stock") {
+  if (profile !== "stock" && profile !== "stock-fit" && profile !== "facade")
+    throw new Error("Unsupported stock reduction profile");
+  return profile;
+}
+
 export async function buildStock(spec: string, out: string) {
-  const config: { version: number; roots: string[] } = await Bun.file(spec).json();
+  const config: { version: number; roots: string[]; parts: Record<string, { reduction?: string }> } =
+    await Bun.file(spec).json();
   if (config.version !== 1 || !config.roots?.length) throw new Error("Missing stock roots");
   const work = await mkdtemp(out + ".work-");
   try {
@@ -28,7 +40,13 @@ export async function buildStock(spec: string, out: string) {
         if (!/^[a-z0-9_-]+$/.test(id)) throw new Error("Invalid stock ID " + id);
         const src = join(work, id + ".glb");
         await copyFile(join(root, id, "display.glb"), src);
-        const command = [process.execPath, join(import.meta.dir, "studio-lods.ts"), src, join(chains, id), "stock"];
+        const command = [
+          process.execPath,
+          join(import.meta.dir, "studio-lods.ts"),
+          src,
+          join(chains, id),
+          stockProfile(config.parts[id]?.reduction),
+        ];
         const proc = Bun.spawn(Bun.which("heavy") ? ["heavy", "--gpu", ...command] : command, {
           stderr: "pipe",
           stdout: "inherit",

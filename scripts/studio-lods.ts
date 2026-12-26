@@ -1,7 +1,8 @@
 // Derive a separate render-engine kit from the static meshes in a Studio bake.
 import { getBounds, NodeIO, type Document, type Primitive } from "@gltf-transform/core";
 import { joinPrimitives, compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
-import { MeshoptSimplifier } from "meshoptimizer";
+import { coverageScore, facadeFaces } from "./stock-fit.ts";
+import { MeshoptSimplifier, type SimplifierFlags } from "meshoptimizer";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -98,6 +99,8 @@ async function treeCanopy(bytes: Buffer) {
 // Switch distances in source diagonals at the reference field of view.
 // Keep fine, open foliage longer than solid models.
 const profiles = {
+  facade: { coverage: "solid", switches: [3, 6, 12] },
+  "stock-fit": { coverage: "solid", switches: [3, 6, 12] },
   stock: { coverage: "solid", switches: [3, 6, 12] },
   solid: { coverage: "solid", switches: [3, 6, 12] },
   baked: { coverage: "solid", switches: [3, 6, 18] },
@@ -238,8 +241,9 @@ async function bushLevel(work: string, key: string, bytes: Buffer, level: "lod1"
 // A material split is not a terrain border. Follow meshoptimizer's multi-material
 // guidance: split vertices by material, simplify all faces together, then recover
 // each triangle's material from its surviving corners. Studio GLBs share attributes.
-function reduceTerrain(primitives: Primitive[], ratio: number, lock = true) {
-  if (primitives.length < 2) return false;
+type Fit = { axes: number[]; flags: SimplifierFlags[]; weight: number };
+function reduceTerrain(primitives: Primitive[], ratio: number, lock = true, fit?: Fit) {
+  if (primitives.length < 2 && !fit) return false;
   const first = primitives[0]!;
   const positions = first.getAttribute("POSITION")?.getArray();
   const semantics = first.listSemantics();
@@ -264,9 +268,10 @@ function reduceTerrain(primitives: Primitive[], ratio: number, lock = true) {
       indices.push(vertex);
     }
   }
+  if (fit) for (let i=0; i<vertices.length; i++) vertices[i] = vertices[i]! * fit.axes[i%3]!;
   const [cut] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(indices), new Float32Array(vertices), 3,
-    new Float32Array(slots), 1, [.02], null, 3 * Math.max(1, Math.floor(indices.length * ratio / 3)), 1,
-    lock ? ["Permissive", "LockBorder"] : ["Permissive", "Prune"]);
+    new Float32Array(slots), 1, [fit?.weight ?? .02], null, 3 * Math.max(1, Math.floor(indices.length * ratio / 3)), 1,
+    lock ? ["Permissive", "LockBorder"] : fit?.flags ?? ["Permissive", "Prune"]);
   const faces = primitives.map((): number[] => []);
   for (let i = 0; i < cut.length; i += 3) {
     const a = cut[i]!, b = cut[i + 1]!, c = cut[i + 2]!;
@@ -329,12 +334,16 @@ function removeCollapsedPairs(parts: Primitive[]) {
 
 // Stock fittings vary by orders of magnitude in size. Allocate the budget over the whole
 // surface so a bolt does not receive the same reduction ratio as the building behind it.
-async function stockReduction(bytes: Uint8Array, ratio:number) {
+async function stockReduction(bytes: Uint8Array, ratio:number, fit?: Fit) {
   const document = await io.readBinary(bytes);
   await MeshoptSimplifier.ready;
   for (const mesh of document.getRoot().listMeshes()) {
     const parts = mesh.listPrimitives();
-    if (parts.length === 1) return materialReduction(bytes,ratio);
+    if (parts.length === 1) {
+      if (!fit) return materialReduction(bytes,ratio);
+      if (!reduceTerrain(parts,ratio,false,fit)) throw new Error("Cannot reduce stock surface");
+      continue;
+    }
     const semantics = parts[0]!.listSemantics();
     if (parts.some(p => !p.getIndices() || p.listTargets().length || p.getMode()!==4 ||
       p.listSemantics().length!==semantics.length || semantics.some(s=>p.getAttribute(s)?.getType()!==parts[0]!.getAttribute(s)!.getType())))
@@ -348,10 +357,35 @@ async function stockReduction(bytes: Uint8Array, ratio:number) {
       start+=count;
     }
     joined.dispose();
-    if (!reduceTerrain(parts,ratio,false)) throw new Error("Cannot combine stock surfaces");
+    if (!reduceTerrain(parts,ratio,false,fit)) throw new Error("Cannot combine stock surfaces");
   }
   await document.transform(prune());
   return {glb:await io.writeBinary(document),document};
+}
+
+// Compare unscaled and cross-section-aware simplification. Only the cost metric
+// is stretched. Published coordinates, normals and UVs come from the source mesh.
+export async function fitStock(bytes: Uint8Array, original: Document, budget: number, minimum: number) {
+  const count = documentTriangles(original);
+  const score = coverageScore(original);
+  const {min,max} = getBounds(original.getRoot().listScenes()[0]!);
+  const dimensions = max.map((n,i)=>n-min[i]!);
+  const longest = Math.max(...dimensions);
+  let best = await stockReduction(bytes,budget/count);
+  let quality = score(best.document);
+  for (const stretch of [0, .5, 1]) {
+    const axes = dimensions.map(n=>Math.pow(longest/Math.max(longest/16,n),stretch));
+    for (const regular of [false,true]) for (const weight of [0,.02]) {
+      const flags: SimplifierFlags[] = ["Permissive","Prune"];
+      if (regular) flags.push("Regularize");
+      const next = await stockReduction(bytes,budget/count,{axes,flags,weight});
+      const size = documentTriangles(next.document);
+      if (size > budget || size < minimum) continue;
+      const fit = score(next.document);
+      if (fit > quality) { quality = fit; best = next; }
+    }
+  }
+  return {...best, quality};
 }
 
 async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = false, forBake = false) {
@@ -484,6 +518,17 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
     } else if (profile === "bush-cards" && level !== "lod0") {
       glb = await bushLevel(work, key, bytes, level);
       document = await io.readBinary(glb);
+    } else if (profile === "facade" && level !== "lod0") {
+      document = await io.readBinary(bytes);
+      facadeFaces(document, Math.min(LOD_IRREDUCIBLE_TRIANGLES, Math.floor(originalCount/2)));
+      for (const p of document.getRoot().listMeshes()[0]!.listPrimitives()) compactPrimitive(p);
+      await document.transform(prune());
+      glb = await io.writeBinary(document);
+    } else if (profile === "stock-fit" && level !== "lod0") {
+      const budget = Math.floor(levels.at(-1)!.triangles / 2);
+      const minimum = Math.ceil(LOD_LEVEL_SHARES[level].min * originalCount);
+      const cap = budget > 64 && budget < 128 ? LOD_IRREDUCIBLE_TRIANGLES : budget;
+      ({ glb, document } = await fitStock(bytes,original,cap,minimum));
     } else if (profile === "stock" && level !== "lod0") {
       const target = Math.min(Math.floor(levels.at(-1)!.triangles / 2), Math.floor(originalCount * ratio));
       ({ glb, document } = await stockReduction(bytes, target / originalCount));
@@ -675,9 +720,9 @@ if (import.meta.main) {
   const [, , run, target, profile, level] = process.argv;
   if (run && target && profile === "--fixed" && level && process.argv.length === 6) {
     console.log(await packLevel(run, target, Number(level)));
-  } else if (run && target && process.argv.length <= 5 && (profile === undefined || profile === "stock" || profile === "terrain" || profile === "solid" || profile === "baked" || profile === "foliage" || profile === "blade-canopy")) {
+  } else if (run && target && process.argv.length <= 5 && (profile === undefined || profile === "facade" || profile === "stock-fit" || profile === "stock" || profile === "terrain" || profile === "solid" || profile === "baked" || profile === "foliage" || profile === "blade-canopy")) {
     console.log(await buildStudioLods(run, target, profile));
   } else {
-    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|stock|terrain|baked|foliage|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
+    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|stock|stock-fit|facade|terrain|baked|foliage|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
   }
 }

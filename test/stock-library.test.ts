@@ -98,3 +98,41 @@ test("a silhouette fallback cannot hide another build failure", async () => {
   expect(() => silhouetteFailure("bolt", error + ", invalid bounds")).toThrow();
   expect(() => silhouetteFailure("bolt", error + "\nerror: bad texture")).toThrow();
 });
+
+test("stock profiles keep the normal default and reject unrelated generators", async () => {
+  const { stockProfile } = await import("../scripts/stock-build.ts");
+  expect(stockProfile()).toBe("stock");
+  expect(stockProfile("facade")).toBe("facade");
+  expect(stockProfile("stock-fit")).toBe("stock-fit");
+  expect(() => stockProfile("foliage")).toThrow();
+});
+
+test("front details survive facade reduction and an undersized budget fails", async () => {
+  const { Document } = await import("@gltf-transform/core");
+  const { facadeFaces, coverageScore } = await import("../scripts/stock-fit.ts");
+  function panel() {
+    const doc = new Document();
+    const buffer = doc.createBuffer();
+    const positions = doc
+      .createAccessor()
+      .setType("VEC3")
+      .setBuffer(buffer)
+      .setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]));
+    const indices = doc
+      .createAccessor()
+      .setType("SCALAR")
+      .setBuffer(buffer)
+      .setArray(new Uint16Array([0, 1, 2, 1, 3, 2, 2, 1, 0, 2, 3, 1]));
+    const part = doc.createPrimitive().setAttribute("POSITION", positions).setIndices(indices);
+    doc.createScene().addChild(doc.createNode().setMesh(doc.createMesh().addPrimitive(part)));
+    return { doc, indices };
+  }
+  const { doc, indices } = panel();
+  const score = coverageScore(doc);
+  expect(score(doc)).toBe(1);
+  expect(() => facadeFaces(doc, 1)).toThrow("exceeds budget");
+  facadeFaces(doc, 2);
+  expect(Array.from(indices.getArray()!)).toEqual([0, 1, 2, 1, 3, 2]);
+  indices.setArray(new Uint16Array([0, 1, 2]));
+  expect(score(doc)).toBeLessThan(0.75);
+});

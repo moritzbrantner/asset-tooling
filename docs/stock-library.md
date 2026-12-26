@@ -28,3 +28,11 @@ bun scripts/collect-levels.ts /work/combined /work/architecture /work/woodland
 The first input is an array of objects with release and directory fields. Directories are relative to that file and contain extracted bundles. Preserve the verified inputs as immutable files because collection may use hard links. library.json inventories original resources, hashes and measurements. bindings.json resolves descriptor pointers and records differences between declared and delivered counts. Inspect discrepancies before release. Rig checks apply where a level chain declares joints, sockets and clips. Packed scenes are counted separately.
 
 Keep the original category contract for skins, animation, vegetation wind, sprites, maps and sound. An indexed role records the location of existing authored data. It does not generate missing motion, physics or materials. Use collect-levels.ts for compatible Studio level kits only. Add coverage with `bun test test/stock-library.test.ts` before extending the accepted formats.
+
+## Choose a reduction per part
+
+The optional reduction field on a part selects an algorithm. Leave it out to keep the original stock simplifier. Use `stock-fit` on rigid fittings to compare different axis weights, regularization and material weights. A small CPU rasterizer ranks the candidates across five views. It cannot certify coverage, shading or retained detail. Blender still measures each chosen switch and the same chain policy applies. A small piece can finish at 64 triangles when the share and halving requirements allow it.
+
+Use `facade` only for small positive-Z-facing inserts mounted against a wall. It retains front-facing triangles and prioritizes outer edges, then spends the remaining budget on the largest surfaces. The distant version can have open backs. Keep the original display and collision for close inspection and interaction. Check a matching camera in Worldgen before adopting a profile. For example, a grille or a knob can disappear while silhouette coverage stays high.
+
+To check one model, run `heavy --gpu bun scripts/studio-lods.ts door.glb /tmp/door-kit facade`. To package several, use stock-build.ts with parts such as `"door": {"reduction": "facade", "roles": ["collision"]}`. Keep the stock library limits and roots. For cached builds supply the corresponding freshly measured chains.

@@ -23,6 +23,7 @@ export type Placement = {
   floors?: number;
   clearance?: number[];
   family?: string;
+  reduction?: "stock" | "facade" | "stock-fit";
 };
 type Limits = { triangles: number; materials: number };
 type Config = { version: 1; roots: string[]; limits: Limits; parts: Record<string, Placement & { limits?: Limits }> };
@@ -150,6 +151,8 @@ async function packPart(root: string, key: string, stage: string, chains: string
     if (await Bun.file(join(kit, "studio.json")).exists()) {
       const descriptor = await Bun.file(join(kit, "studio.json")).json();
       const manifest = await Bun.file(join(kit, "manifest.json")).json();
+      if (options.reduction && options.reduction !== descriptor.assets[0].profile)
+        throw new Error("Stale reduction profile " + key);
       const candidate: LodChain = descriptor.assets[0].lodChain;
       const docs: Record<string, typeof document> = { default: document };
       for (const level of candidate.levels) {
@@ -228,7 +231,7 @@ export async function packStock(spec: string, output: string, chains: string) {
     if (adaptive.length) {
       await save("studio.json", {
         lodPolicy: KIT_LOD_POLICY,
-        assets: adaptive.map((p) => ({ key: p.key, profile: "stock", lodChain: p.chain })),
+        assets: adaptive.map((p) => ({ key: p.key, profile: p.options.reduction ?? "stock", lodChain: p.chain })),
       });
       Object.assign(assets[0]!, {
         attachments: [{ name: "studio-descriptor", path: "studio.json", mediaType: "application/json" }],
