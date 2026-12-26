@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import {
   BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, inputFiles, osPlan, readCatalog, groupKind, narrowNodeLibrary, nodeFamilyGroups,
-  trackedBlobs, withInputs, WORLD_SOURCES, type BlenderJob, type CatalogTexts,
+  releaseInputFiles, trackedBlobs, withInputs, withReleaseInputs, WORLD_SOURCES, type BlenderJob, type CatalogTexts,
 } from "../scripts/ci-plan.ts";
-import { ROLLING_RELEASES } from "../scripts/publish-release.ts";
+import { planEntry, releaseSources, ROLLING_RELEASES, rollingRelease } from "../scripts/publish-release.ts";
 import { sourceClosure } from "../scripts/source-closure.ts";
 import { geometryGroupKind } from "../src/geometry-graph.ts";
 
@@ -451,6 +451,41 @@ test("the planner hands every Blender job its inputs digest, and validate.yml sk
   for (const step of steps.slice(lookup + 1)) {
     expect(step, step.split("\n")[0]).toContain("if: steps.passed.outputs.hit != 'true'");
   }
+  expect(steps.at(-1)).toContain("mode: record");
+});
+
+test("a release build's inputs digest follows its own sources and its job's steps, and validate.yml skips and records on it", () => {
+  const ivy = planEntry(rollingRelease("ivy"));
+  const digest = (tracked = BLOBS()) => withReleaseInputs([ivy], undefined, tracked, SOURCES())[0]!.inputs!;
+  const before = digest();
+  expect(before).toMatch(/^[0-9a-f]{64}$/);
+  for (const file of [
+    "releases/ivy.json", rollingRelease("ivy").script, "package.json", "bun.lock", "adapters/blender/release.json", ".github/workflows/validate.yml",
+    ".github/actions/build-release/action.yml", "scripts/publish-release.ts", "scripts/check-game-loaders.ts", "scripts/game-loaders/web-check.ts",
+    "consumers/mmorpg-native/Cargo.lock", "scripts/install-ffmpeg.ts",
+  ]) expect(digest(edited(file)), file).not.toBe(before);
+  // Another release, a test and a document change nothing in this build.
+  for (const file of ["releases/moss.json", "test/blender/fortress/suite.json", "docs/cache.md", "adapters/blender/corn.py"]) expect(digest(edited(file)), file).toBe(before);
+
+  // Every file that could pick a release is in its digest, so a skipped build could not have been picked by a new change.
+  for (const name of ["ivy", "stunt-track-kit", "greyhaven-nature", "shooter-sounds"]) {
+    const release = rollingRelease(name);
+    const covered = new Set(releaseInputFiles(planEntry(release), undefined, BLOBS(), SOURCES()));
+    const own = releaseSources(release);
+    const missing = [...BLOBS().keys()].filter((file) => own.some((source) => file === source || file.startsWith(`${source}/`)) && !covered.has(file));
+    expect(missing, name).toEqual([]);
+  }
+
+  // The planner's output carries the digest; the job looks before it builds and records only as its last step.
+  const [planned] = JSON.parse(classify(["releases/ivy.json"]).releases) as { release: string; inputs: string }[];
+  expect(planned).toMatchObject({ release: "ivy", inputs: before });
+  const workflow = readFileSync(".github/workflows/validate.yml", "utf8").replaceAll("\r\n", "\n");
+  const steps = workflow.slice(workflow.indexOf("\n  release-consumer:"), workflow.indexOf("\n  blender-script:")).split(/\n      - /).slice(1);
+  const lookup = steps.findIndex((step) => step.includes("id: passed"));
+  expect(steps[lookup]).toContain("extra: ${{ matrix.inputs }} ${{ steps.live.outputs.digest }}");
+  expect(steps.slice(0, lookup).some((step) => step.includes("build-release"))).toBe(false);
+  // Without always() a step does not run after a failed one, so a failed build records nothing.
+  for (const step of steps.slice(lookup + 1)) expect(step, step.split("\n")[0]).toContain("if: steps.passed.outputs.hit != 'true'\n");
   expect(steps.at(-1)).toContain("mode: record");
 });
 

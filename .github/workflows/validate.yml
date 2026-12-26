@@ -116,8 +116,19 @@ jobs:
         if: steps.passed.outputs.hit != 'true'
         run: bun install --frozen-lockfile
       - name: Test and validate example contract
-        if: steps.passed.outputs.hit != 'true'
+        if: steps.passed.outputs.hit != 'true' && runner.os != 'Windows'
         run: bun run check
+      # package.json's own `check` with 20 seconds as Bun's limit for a test that sets none (owner decision,
+      # 2026-12-26). The default of 5 is too close on the Windows runners, where tests passed it at random. Only the
+      # option reaches every test file: bunfig.toml has no such setting, and the preload file's ends with the first one.
+      - name: Test and validate example contract (Windows)
+        if: steps.passed.outputs.hit != 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $check = (Get-Content package.json -Raw | ConvertFrom-Json).scripts.check
+          $limited = $check.Replace(' bun test ', ' bun test --timeout 20000 ')
+          if ($limited -eq $check) { throw "package.json's check no longer runs bun test" }
+          bun exec $limited
       - name: Remember this pass
         if: steps.passed.outputs.hit != 'true'
         uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
@@ -167,7 +178,36 @@ jobs:
         with:
           lfs: false
           persist-credentials: false
+      # The last step loads the entries that differ from the live release, so a pass counts only against the same one.
+      # Without an answer from GitHub the build runs; a release that does not exist yet (404) is a state of its own.
+      - name: Name the live release's files
+        id: live
+        env:
+          RELEASE: ${{ matrix.release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if files=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE" --jq '[.assets[] | [.name, .digest]] | sort' 2> "$RUNNER_TEMP/live-error"); then
+            live=$(sha256sum <<<"$files" | cut -d' ' -f1)
+          elif grep -q 'HTTP 404' "$RUNNER_TEMP/live-error"; then
+            live=none
+          else
+            cat "$RUNNER_TEMP/live-error" >&2
+            live=
+          fi
+          echo "digest=$live" >> "$GITHUB_OUTPUT"
+      # matrix.inputs is a digest of every file the build and its checks read (scripts/ci-plan.ts, withReleaseInputs).
+      # A second push that leaves them alone reports success in seconds (owner decision, 2026-12-26). The publish job
+      # after the merge always builds.
+      - name: Look for an earlier pass on the same inputs
+        id: passed
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
+        with:
+          check: release-consumer-${{ matrix.release }}
+          extra: ${{ matrix.inputs }} ${{ steps.live.outputs.digest }}
+          enabled: ${{ matrix.inputs != '' && steps.live.outputs.digest != '' }}
       - uses: ./.github/actions/build-release
+        if: steps.passed.outputs.hit != 'true'
         with:
           release: ${{ matrix.release }}
           blender: ${{ matrix.blender }}
@@ -177,10 +217,12 @@ jobs:
           java: ${{ matrix.java }}
       # #732: the publish job's KIT_BUDGETS check on the same tar, so a release publish would refuse fails before merge.
       - name: Check the release budget
+        if: steps.passed.outputs.hit != 'true'
         env:
           RELEASE: ${{ matrix.release }}
         run: bun scripts/publish-release.ts budget "$RELEASE" "$OUT"
       - name: Load the changed entries through the game's loaders
+        if: steps.passed.outputs.hit != 'true'
         env:
           RELEASE: ${{ matrix.release }}
           GH_TOKEN: ${{ github.token }}
@@ -188,6 +230,12 @@ jobs:
           set -euo pipefail
           bunx playwright install --with-deps chromium
           bun scripts/check-game-loaders.ts "$OUT" --live "$RELEASE"
+      - name: Remember this pass
+        if: steps.passed.outputs.hit != 'true'
+        uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
+        with:
+          mode: record
+          key: ${{ steps.passed.outputs.key }}
 
   blender-script:
     needs: impact
