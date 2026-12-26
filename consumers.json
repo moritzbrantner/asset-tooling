@@ -368,6 +368,15 @@
       ]
     },
     {
+      "repo": "moenarch-games/siege",
+      "release": "siege-tower",
+      "note": "scripts/fetch-kits.sh checks the rolling tar against the pin",
+      "pins": [
+        { "type": "tar-sha256", "path": "assets/siege-tower.pin.json", "after": "\"sha256\": \"" },
+        { "type": "manifest-sha256", "path": "assets/siege-tower.pin.json", "after": "\"manifestSha256\": \"" }
+      ]
+    },
+    {
       "repo": "moenarch-games/race-master",
       "release": "stunt-track-kit",
       "updates": "renovate",
