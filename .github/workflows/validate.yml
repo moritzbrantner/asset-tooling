@@ -115,17 +115,20 @@ jobs:
       - name: Install dependencies
         if: steps.passed.outputs.hit != 'true'
         run: bun install --frozen-lockfile
+      # package.json's own `check`, with its test files side by side on the runner's cores.
       - name: Test and validate example contract
-        if: steps.passed.outputs.hit != 'true'
-        # package.json's own `check`, with its test files side by side on the runner's cores. Not on Windows, where
-        # several tests then pass Bun's limit of 5 seconds.
+        if: steps.passed.outputs.hit != 'true' && runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
           check=$(bun -e 'process.stdout.write(require("./package.json").scripts.check)')
           [[ "$check" == *" bun test "* ]] || { echo "::error::package.json's check no longer runs bun test"; exit 1; }
-          if [[ "$RUNNER_OS" != Windows ]]; then check="${check/ bun test / bun test --parallel }"; fi
-          eval "$check"
+          eval "${check/ bun test / bun test --parallel }"
+      # One file at a time on Windows, where several tests otherwise pass Bun's limit of 5 seconds. In the default shell:
+      # Git Bash puts its own tar first, which reads the D: of a path as a remote host.
+      - name: Test and validate example contract (Windows)
+        if: steps.passed.outputs.hit != 'true' && runner.os == 'Windows'
+        run: bun run check
       - name: Remember this pass
         if: steps.passed.outputs.hit != 'true'
         uses: moritzbrantner/reusable-workflows/.github/actions/passed-before@a4b56b147f4d6f1a00771c962d3a8e8c372af035
