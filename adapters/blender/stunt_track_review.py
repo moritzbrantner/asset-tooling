@@ -48,7 +48,7 @@ def model(family, name, level=0):
         obj = objects[f"{name}/{level}"]
         obj.hide_render = True
         KIT["made"][family, name, level] = obj
-        if "light" in name or "lamp" in name:
+        if "light" in name or "lamp" in name or name.startswith("mark."):
             obj.data.materials[0] = shining()
     return KIT["made"][family, name, level]
 
@@ -225,6 +225,20 @@ def show(view):
         put("harbour", "wind.tower", shift((70, 0, -160)))
         put("harbour", "wind.rotor", shift((70, 74, -162.6)))
         look((0, 9, 78), (0, 16, 0))
+    elif view == "marks":
+        stage(1600, 800, 30)
+        end = track("straight-2", shift((0, 16, 0)))
+        put("marks", "mark.join", end)
+        put("marks", "mark.open", end)
+        track("bend-2-r", shift((0, 28, -96)))
+        put("marks", "mark.fault", shift((0, 28, -96)))
+        for i in range(4):
+            put("marks", "mark.plumb", end @ shift((0, 4 * i - 16, 0)))
+        put("marks", "mark.foot", shift((0, 0.2, -64)))
+        for x in range(-1, 2):
+            for z in range(4):
+                put("marks", "mark.cell", shift((32 * x, 0.1, -16 - 32 * z)))
+        look((62, 62, 34), (4, 12, -56))
     else:
         raise SystemExit(f"no view {view}")
 

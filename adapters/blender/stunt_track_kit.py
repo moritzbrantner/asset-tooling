@@ -1271,6 +1271,82 @@ def crane(p):
     p.box((0, 11.5, -26.0), (0.7, 1.2, 0.7), "trim", bevel=0.1)
 
 
+# -- marks for a track editor -----------------------------------------------------------------------------------------------
+
+# What an editor draws over a track that is being built. They are white and drawn unlit, for the editor to tint; the faces
+# that look away from the light are a little darker, so that a solid still reads as one.
+SHADE = (0.55, 0.55, 0.55)
+
+
+def mark_cell(p):
+    """The edge of a grid cell, 32 m by 32 m about the origin, with heavier corners."""
+    half, thin, heavy, long = 16.0, 0.16, 0.5, 5.0
+    for turn in range(4):
+        spin = lambda x, z: [(x, z), (-z, x), (-x, -z), (z, -x)][turn]
+        for a, b, wide in ((-half + long, half - long, thin), (-half, -half + long, heavy), (half - long, half, heavy)):
+            slab_top = [spin(a, half - wide), spin(b, half - wide), spin(b, half), spin(a, half)]
+            p.outward([(x, 0, z) for x, z in slab_top], (0, -1, 0), "light")
+            p.outward([(x, 0, z) for x, z in slab_top], (0, 1, 0), "light", SHADE)
+
+
+def mark_plumb(p):
+    """One storey of a plumb line, 4 m: a rod with a collar at its top, so that storeys can be counted."""
+    sides = p.at(8, 6, 4)
+    p.lathe((0, 0, 0), (0, 4, 0), [(0, 0.13), (3.72, 0.13)], sides, "light")
+    p.lathe((0, 3.7, 0), (0, 4, 0), [(0, 0.5), (0.3, 0.5)], sides, "light", first=True, last=True)
+
+
+def mark_foot(p):
+    """Where a plumb line meets the sea: a ring about the place."""
+    sides = p.at(32, 20, 12)
+    ring = lambda r: [Vector((r * math.cos(2 * math.pi * i / sides), 0, r * math.sin(2 * math.pi * i / sides))) for i in range(sides + 1)]
+    for inner, outer in ((1.0, 1.5), (3.4, 3.8)):
+        for (a, b), (c, d) in zip(zip(ring(inner), ring(inner)[1:]), zip(ring(outer), ring(outer)[1:])):
+            p.outward([a, b, d, c], (0, -1, 0), "light")
+
+
+def mark_join(p):
+    """A frame about the end of a road, open to look through: the edge two pieces share, 14 m wide, and an arrow on it the way
+    a car goes."""
+    half, high, thick, deep = 7.7, 3.2, 0.36, 0.5
+    p.box((0, -0.55, 0), (2 * half + thick, thick, deep), "light", tint=SHADE)
+    p.box((0, high, 0), (2 * half + thick, thick, deep), "light")
+    for side in (-1, 1):
+        p.box((side * half, (high - 0.55) / 2, 0), (thick, high + 0.55 - thick, deep), "light")
+    arrow = [(-1.5, 0.9), (0.0, -1.5), (1.5, 0.9), (0.0, 0.2)]
+    solid(p, arrow, high + 0.45, high + 0.95)
+
+
+def solid(p, outline, low, high):
+    """A flat solid over an outline of (x, z); it may be hollow like an arrow head, so its faces are fans from its last corner."""
+    corners = [outline[-1]] + outline[:-1]
+    middle = lambda y: Vector((0, y, 0))
+    for y, away in ((high, low - 1), (low, high + 1)):
+        for i in range(1, len(corners) - 1):
+            p.outward([(x, y, z) for x, z in (corners[0], corners[i], corners[i + 1])], middle(away), "light", WHITE if y == high else SHADE)
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(corners, corners[1:] + corners[:1]))
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        side = [(a[0], low, a[1]), (b[0], low, b[1]), (b[0], high, b[1]), (a[0], high, a[1])]
+        p.face(side if area < 0 else side[::-1], "light", tint=SHADE)
+
+
+def mark_open(p):
+    """Three arrow heads over the water ahead of a road that ends: here it goes on."""
+    for i, wide in enumerate((5.4, 4.4, 3.4)):
+        front, thick = -4.0 - 5.0 * i, 1.7
+        arrow = [(wide, front + 2.6), (0.0, front - 1.6), (-wide, front + 2.6), (-wide, front + 2.6 + thick), (0.0, front - 1.6 + thick), (wide, front + 2.6 + thick)]
+        for half in (arrow[0:2] + arrow[4:6], arrow[1:5]):
+            solid(p, half, 0.35, 0.85)
+
+
+def mark_fault(p):
+    """An exclamation mark, 7 m high, alike from every side; its point is at the origin."""
+    sides = p.at(16, 10, 6)
+    p.lathe((0, 2.6, 0), (0, 7.4, 0), [(0, 0.42), (4.1, 1.02), (4.55, 0.86), (4.8, 0.0)], sides, "light", first=True)
+    ball = [(0, 0.0)] + [(0.95 - 0.95 * math.cos(math.pi * i / 6), 0.95 * math.sin(math.pi * i / 6)) for i in range(1, 6)] + [(1.9, 0.0)]
+    p.lathe((0, 0.2, 0), (0, 2.1, 0), ball, sides, "light")
+
+
 # family: {piece: (its function, how far occlusion looks, the ground under it or None)}.
 FAMILIES = {
     "car": {**{f"car.body-{skin}": (car_body(skin), 0.7, 0.0) for skin in SKINS}, "car.light": (car_light, 0, None), "car.wheel": (car_wheel, 0.25, None)},
@@ -1290,6 +1366,10 @@ FAMILIES = {
     "harbour": {
         "tower.light": (lighthouse, 4.0, None), "tower.light-lamp": (lighthouse_light, 0, None), "wind.tower": (wind_tower, 5.0, None), "wind.rotor": (wind_rotor, 0, None),
         "sea.buoy": (buoy, 1.5, None), "sea.boat": (boat, 3.0, None), "stand.seats": (stand, 4.0, None), "tower.crane": (crane, 5.0, None),
+    },
+    "marks": {
+        "mark.cell": (mark_cell, 0, None), "mark.plumb": (mark_plumb, 0, None), "mark.foot": (mark_foot, 0, None),
+        "mark.join": (mark_join, 0, None), "mark.open": (mark_open, 0, None), "mark.fault": (mark_fault, 0, None),
     },
 }
 
