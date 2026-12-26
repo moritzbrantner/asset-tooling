@@ -140,6 +140,13 @@ runs:
     - name: Install dependencies
       shell: bash
       run: bun install --frozen-lockfile
+    # Checked against its SHA-256 on a hit too (scripts/fetch-world-sources.ts). validate.yml uses the same key.
+    - name: Cache the pinned Modular Tree
+      if: inputs.release == 'greyhaven-trees' || inputs.release == 'village-garden'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .asset-tooling/world-sources
+        key: world-sources-mtree-${{ hashFiles('adapters/blender/world-sources.json') }}
     - name: Fetch pinned Modular Tree
       if: inputs.release == 'greyhaven-trees' || inputs.release == 'village-garden'
       shell: bash
@@ -163,7 +170,14 @@ runs:
         blender="$(bun scripts/install-blender.ts "$RUNNER_TEMP/blender")"
         # #1282: with the settings Blender would otherwise take from the machine.
         echo "ASSET_TOOLING_BLENDER=$(bun scripts/repeatable-blender.ts "$blender" "$RUNNER_TEMP/repeatable-blender")" >> "$GITHUB_ENV"
-    # #1138: the tree kits grow with MTree; scripts/install-mtree.ts checks the archive against src/mtree.ts's pin.
+    # #1138: the tree kits grow with MTree; scripts/install-mtree.ts checks the archive against src/mtree.ts's pin, on a
+    # cache hit too. validate.yml uses the same key.
+    - name: Cache the pinned MTree archive
+      if: inputs.blender == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/mtree
+        key: mtree-${{ hashFiles('src/mtree.ts') }}
     - name: Acquire pinned MTree
       if: inputs.blender == 'true'
       shell: bash
