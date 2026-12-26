@@ -283,7 +283,14 @@ jobs:
           set -euo pipefail
           CODEC_BIN="$(bun scripts/install-ffmpeg.ts)"
           echo "$CODEC_BIN" >> "$GITHUB_PATH"
-      # #1138: the tree kits grow with MTree; scripts/install-mtree.ts checks the archive against src/mtree.ts's pin.
+      # #1138: the tree kits grow with MTree; scripts/install-mtree.ts checks the archive against src/mtree.ts's pin. It
+      # does so on a cache hit too, and downloads the archive again when the cached one does not match.
+      - name: Cache the pinned MTree archive
+        if: steps.passed.outputs.hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/mtree
+          key: mtree-${{ hashFiles('src/mtree.ts') }}
       - name: Acquire pinned MTree
         if: steps.passed.outputs.hit != 'true'
         run: echo "ASSET_TOOLING_MTREE_ARCHIVE=$(bun scripts/install-mtree.ts "$RUNNER_TEMP/mtree/modular_tree.zip")" >> "$GITHUB_ENV"
@@ -301,6 +308,15 @@ jobs:
         run: git lfs pull --include="${{ matrix.lfs }}"
       # The outside tools of docs/oracle-parity.md, as the suite's suite.json asks with `worldSources`: Modular Tree's
       # wheel alone, every pinned file, or those and the Infinigen environment. Without them their tests would skip.
+      # The cache holds the pinned files, not Infinigen's environment (2.3 GB). scripts/fetch-world-sources.ts checks each
+      # against its SHA-256 on a hit too, and downloads one that does not match again. The key names what the job
+      # fetches, so a job that needs one file never saves its short copy for those that need all.
+      - name: Cache the pinned world sources
+        if: steps.passed.outputs.hit != 'true' && matrix.worldSources
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .asset-tooling/world-sources
+          key: world-sources-${{ matrix.worldSources }}-${{ hashFiles('adapters/blender/world-sources.json') }}
       - name: Fetch pinned world sources
         if: steps.passed.outputs.hit != 'true' && matrix.worldSources
         env:

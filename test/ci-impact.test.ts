@@ -2,9 +2,9 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import {
-  BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, inputFiles, osPlan, readCatalog, groupKind, narrowNodeLibrary, nodeFamilyGroups,
+  BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, HAND_TOOLS, inputFiles, osPlan, readCatalog, groupKind, narrowNodeLibrary, nodeFamilyGroups,
   releaseInputFiles, trackedBlobs, withInputs, withReleaseInputs, WORLD_SOURCES, type BlenderJob, type CatalogTexts,
 } from "../scripts/ci-plan.ts";
 import { planEntry, releaseSources, ROLLING_RELEASES, rollingRelease } from "../scripts/publish-release.ts";
@@ -188,6 +188,26 @@ test("a review script runs its own kit's suite, or none, and nothing else reads 
   // The rule holds because no recipe and no release build loads one.
   const builds = sourceClosure(ROLLING_RELEASES.map((release) => release.script), resolve("."));
   expect(unread.filter((script) => builds.includes(script))).toEqual([]);
+});
+
+test("a hand tool runs no Blender job, and nothing reads one", () => {
+  const { reached } = SOURCES();
+  const builds = sourceClosure(ROLLING_RELEASES.map((release) => release.script), resolve("."));
+  for (const tool of HAND_TOOLS) {
+    expect(BLOBS().has(tool), `${tool} is tracked`).toBe(true);
+    // The rule holds because no test and no release build loads one; one that does belongs off the list.
+    expect(reached.has(tool), `a test reaches ${tool}`).toBe(false);
+    expect(builds, `a release build loads ${tool}`).not.toContain(tool);
+    expect(blenderPlan([tool], undefined, SOURCES())).toEqual([]);
+    expect(blenderPlan("all").filter((job) => inputFiles(job, undefined, new Map([[tool, "100644 0"]]), SOURCES()).length > 0)).toEqual([]);
+  }
+  // No other adapter names one either, which the closures would not show for a script loaded by its file name.
+  const scripts = [...BLOBS().keys()].filter((file) => file.startsWith("adapters/blender/") && file.endsWith(".py") && !HAND_TOOLS.includes(file));
+  const names = HAND_TOOLS.map((tool) => basename(tool, ".py"));
+  expect(scripts.filter((file) => names.some((name) => readFileSync(file, "utf8").includes(name)))).toEqual([]);
+  // What the hair tool writes still runs the kit's suite, and an unlisted script still runs every job.
+  expect(blenderTests(["assets/authored/hair-kit.blend"])).toHaveProperty("hair");
+  expect(blenderPlan(["adapters/blender/no_such_author.py"], undefined, SOURCES())).toEqual(blenderPlan("all"));
 });
 
 test("a suite's canonical payload runs that whole suite", () => {

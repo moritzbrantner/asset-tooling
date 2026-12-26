@@ -167,8 +167,16 @@ function covers(sources: Set<string>, file: string): boolean {
 /** A script that only renders pictures of a kit for people to look at. */
 const REVIEW_SCRIPT = /^adapters\/blender\/([a-z0-9_]+)_review\.py$/;
 
-/** A Blender adapter no test's closure reaches is loaded some other way, so it counts for every job. Not a review script: no build loads one. */
-const countsForAll = (file: string, reached: Set<string>) => file.startsWith("adapters/blender/") && !covers(reached, file) && !REVIEW_SCRIPT.test(file);
+/**
+ * Tools a person runs by hand, whose output is committed: no recipe, build or test loads them, so they run no Blender
+ * job. The hair kit's build and tests read the assets/authored/hair-kit.blend this one wrote, not the script.
+ * Named without their ending: a closure with this file would include a script it names in full.
+ */
+export const HAND_TOOLS = ["hair_kit_author"].map((name) => `adapters/blender/${name}.py`);
+
+/** A Blender adapter no test's closure reaches is loaded some other way, so it counts for every job. Not a review script or a hand tool: no build loads one. */
+const countsForAll = (file: string, reached: Set<string>) =>
+  file.startsWith("adapters/blender/") && !covers(reached, file) && !REVIEW_SCRIPT.test(file) && !HAND_TOOLS.includes(file);
 
 /** Whether `file` is the review script of `suite`'s kit: `stunt_track_review.py` of `stunt-track` or `stunt-track-kit`. One a test reaches counts through its closure instead. */
 function reviews(file: string, suite: string, reached: Set<string>): boolean {
@@ -473,8 +481,9 @@ const unknown = (changed: string[] | "all"): changed is "all" => changed === "al
 /**
  * The Blender jobs `changed` picks. A Blender test runs when its own closure changed (a directory it names covers the
  * files in it). A Blender adapter no test's closure reaches is loaded some other way, so it runs every suite rather
- * than none; a review script runs only its kit's suite, if there is one. A suite's own suite.json or canonical
- * payloads run that whole suite. `catalog` maps a changed catalog manifest to the payload paths of its changed entries.
+ * than none; a review script runs only its kit's suite, if there is one, and a hand tool runs none. A suite's own
+ * suite.json or canonical payloads run that whole suite. `catalog` maps a changed catalog manifest to the payload paths
+ * of its changed entries.
  */
 export function blenderPlan(changed: string[] | "all", root = ROOT, sources?: BlenderSources, catalog?: Map<string, string[]>): BlenderJob[] {
   if (unknown(changed)) {
