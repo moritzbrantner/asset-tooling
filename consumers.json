@@ -34,104 +34,104 @@
     {
       "repo": "moenarch-games/mmorpg",
       "release": "shrine-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-ambient-animals",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "outpost-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-terrain",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "climbing-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "crag-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "settlement-props",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "combat-sounds",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-marshal-house",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json (#158)"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-nature",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "fortress-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "humanoid-clothing",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "redbrand-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "hair-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "textured-hair-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "monuments",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-farm-animals",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
@@ -142,116 +142,116 @@
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-monsters",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "sandstone-kit",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "wolf-den",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "gatherables",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "discoveries",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "limestone-caves",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "limestone-rocks",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "river-stones",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-masonry",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "moss",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "ivy",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-old-growth",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-pines",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-deadwood",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-forest-floor",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "surface-detail",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "greyhaven-meadow",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "strike-effects",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "spell-effects",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh unpacks the live release into a local copy keyed on its export.ref.json"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
