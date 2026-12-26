@@ -214,7 +214,10 @@ runs:
         set -euo pipefail
         date +%s%3N > "$RUNNER_TEMP/build-started"
         ASSET_TOOLING_GENERATION_CACHE_DIR="$GITHUB_WORKSPACE/.asset-tooling/cache" bun scripts/publish-release.ts build "$RELEASE" "$OUT"
-    # Keep only the entries this build read or wrote; a cache whose entries did not change is not saved again.
+    # Keep only the entries this build read or wrote. The name counts the Blender steps only, so a cache whose Blender
+    # steps did not change is not saved again. The other steps' results are in it too, but they rerun in under two
+    # minutes, and those that run FFmpeg change with each of its builds, which stored up to 2.6 GB again under a new
+    # name. The name decides only what is saved: a step reads a result by its own key, which has FFmpeg's version in it.
     - id: generation-cache-prune
       name: Prune the shared generation cache
       if: inputs.blender == 'true'
@@ -225,7 +228,7 @@ runs:
         set -euo pipefail
         bun scripts/generation-cache.ts prune "$GITHUB_WORKSPACE/.asset-tooling/cache" --since "$(cat "$RUNNER_TEMP/build-started")"
         du -sh .asset-tooling/cache
-        entries=$( (find .asset-tooling/cache/v1/builds .asset-tooling/cache/v1/operations -name '*.json' -printf '%P\n' 2>/dev/null || true) | sort | sha256sum | cut -c1-16)
+        entries=$( (find .asset-tooling/cache/v1/builds -name '*.json' -printf '%P\n' 2>/dev/null || true) | sort | sha256sum | cut -c1-16)
         echo "key=$PREFIX$entries" >> "$GITHUB_OUTPUT"
     - name: Save the shared generation cache
       if: inputs.blender == 'true' && inputs.save-cache == 'true' && steps.generation-cache-prune.outputs.key != steps.generation-cache-restore.outputs.cache-matched-key

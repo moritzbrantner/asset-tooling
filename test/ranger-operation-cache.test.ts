@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { resolveAssetObject, runAssetOperation, storeAssetObject } from "../src/asset-store.js";
 import { pruneGenerationCache } from "../src/cache.js";
@@ -204,5 +204,65 @@ test("the cached texture resize is a hit in a fresh store and matches the direct
     if (previous === undefined) delete process.env[GENERATION_CACHE_DIRECTORY_ENV];
     else process.env[GENERATION_CACHE_DIRECTORY_ENV] = previous;
     for (const directory of [cache, first, second]) await rm(directory, { recursive: true, force: true });
+  }
+});
+
+// The build-release action names the cache CI saves after its Blender steps only. The image steps may then find a cache
+// saved with another FFmpeg: their own keys must keep them from using its results.
+test("a new FFmpeg build reruns the image steps and does not rename the saved cache", {
+  skip: process.platform !== "linux" ? "the action runs on Linux" : !codecAvailable, timeout: 120_000,
+}, async () => {
+  const directory = await temporary("op-ffmpeg"), cache = path.join(directory, ".asset-tooling/cache"), builds = path.join(cache, "v1/builds");
+  try {
+    const action = await readFile(".github/actions/build-release/action.yml", "utf8");
+    const naming = action.split("\n").filter((line) => line.trim().startsWith("entries=$("));
+    assert.equal(naming.length, 1, "the action names the saved cache in one line");
+    const name = () => {
+      const result = spawnSync("bash", ["-euo", "pipefail", "-c", `${naming[0]}\necho "$entries"`], { cwd: directory, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /^[0-9a-f]{16}\n$/);
+      return result.stdout.trim();
+    };
+    await mkdir(builds, { recursive: true });
+    await writeFile(path.join(builds, `${"a".repeat(64)}.json`), "{}");
+    await writeFile(path.join(directory, "source.glb"), await texturedGlb(1));
+    await writeFile(path.join(directory, "source.png"), await solidPng(8, 8));
+    await writeFile(path.join(directory, "steps.ts"), `
+      import { readFile, mkdtemp } from "node:fs/promises";
+      import { storeAssetObject } from ${JSON.stringify(path.resolve("src/asset-store.ts"))};
+      import { cachedImageDecode, cachedImageEncodePng, cachedTextureResize, operationCacheStatistics } from ${JSON.stringify(path.resolve("scripts/cached-operations.ts"))};
+      const root = await mkdtemp(${JSON.stringify(path.join(directory, "store-"))});
+      const store = async (file: string, kind: string, mediaType: string) => (await storeAssetObject(root, { bytes: await readFile(file), kind, mediaType })).asset;
+      const decoded = await cachedImageDecode(root, { inputs: { source: await store("source.png", "image", "image/png") }, parameters: {} });
+      await cachedImageEncodePng(root, { inputs: { source: Object.values(decoded.outputs)[0] as any }, parameters: { compressionLevel: 9 } });
+      await cachedTextureResize(root, { inputs: { source: await store("source.glb", "scene", "model/gltf-binary") }, parameters: { maxEdgeBySlot: { baseColor: 8 }, default: 8, policy: { allowedValidatorWarnings: [] } } });
+      console.log(JSON.stringify(operationCacheStatistics()));
+    `);
+    /** The three image steps in a process of their own, as in a new run, with an FFmpeg that reports `version`. */
+    const run = async (version: string) => {
+      const tools = path.join(directory, version);
+      await mkdir(tools, { recursive: true });
+      for (const tool of ["ffmpeg", "ffprobe"]) {
+        const real = spawnSync("bash", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+        await writeFile(path.join(tools, tool), `#!/bin/sh\n[ "$*" = "-version" ] && { echo "${tool} version ${version}"; exit 0; }\nexec "${real}" "$@"\n`);
+        await chmod(path.join(tools, tool), 0o755);
+      }
+      const result = spawnSync(process.execPath, ["steps.ts"], {
+        cwd: directory, encoding: "utf8", timeout: 60_000, env: { ...process.env, PATH: `${tools}${path.delimiter}${process.env.PATH}`, [GENERATION_CACHE_DIRECTORY_ENV]: cache },
+      });
+      assert.equal(result.status, 0, result.stderr);
+      return JSON.parse(result.stdout.trim().split("\n").at(-1)!);
+    };
+
+    assert.deepEqual(await run("n9.1-60"), { hits: 0, misses: 3 });
+    const saved = name();
+    assert.deepEqual(await run("n9.1-60"), { hits: 3, misses: 0 }, "the same FFmpeg reuses the results");
+    assert.deepEqual(await run("n9.1-63"), { hits: 0, misses: 3 }, "another FFmpeg uses none of them");
+    assert.equal((await readdir(path.join(cache, "v1/operations"))).length, 6);
+    assert.equal(name(), saved, "the image steps are not in the name");
+    await writeFile(path.join(builds, `${"b".repeat(64)}.json`), "{}");
+    assert.notEqual(name(), saved, "a Blender step is");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });
