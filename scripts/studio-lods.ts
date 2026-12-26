@@ -1,6 +1,6 @@
 // Derive a separate render-engine kit from the static meshes in a Studio bake.
 import { getBounds, NodeIO, type Document, type Primitive } from "@gltf-transform/core";
-import { compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
+import { joinPrimitives, compactPrimitive, simplifyPrimitive, prune } from "@gltf-transform/functions";
 import { MeshoptSimplifier } from "meshoptimizer";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -98,6 +98,7 @@ async function treeCanopy(bytes: Buffer) {
 // Switch distances in source diagonals at the reference field of view.
 // Keep fine, open foliage longer than solid models.
 const profiles = {
+  stock: { coverage: "solid", switches: [3, 6, 12] },
   solid: { coverage: "solid", switches: [3, 6, 12] },
   baked: { coverage: "solid", switches: [3, 6, 18] },
   terrain: { coverage: "solid", switches: [3, 6, 18] },
@@ -237,7 +238,7 @@ async function bushLevel(work: string, key: string, bytes: Buffer, level: "lod1"
 // A material split is not a terrain border. Follow meshoptimizer's multi-material
 // guidance: split vertices by material, simplify all faces together, then recover
 // each triangle's material from its surviving corners. Studio GLBs share attributes.
-function reduceTerrain(primitives: Primitive[], ratio: number) {
+function reduceTerrain(primitives: Primitive[], ratio: number, lock = true) {
   if (primitives.length < 2) return false;
   const first = primitives[0]!;
   const positions = first.getAttribute("POSITION")?.getArray();
@@ -265,7 +266,7 @@ function reduceTerrain(primitives: Primitive[], ratio: number) {
   }
   const [cut] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(indices), new Float32Array(vertices), 3,
     new Float32Array(slots), 1, [.02], null, 3 * Math.max(1, Math.floor(indices.length * ratio / 3)), 1,
-    ["Permissive", "LockBorder"]);
+    lock ? ["Permissive", "LockBorder"] : ["Permissive", "Prune"]);
   const faces = primitives.map((): number[] => []);
   for (let i = 0; i < cut.length; i += 3) {
     const a = cut[i]!, b = cut[i + 1]!, c = cut[i + 2]!;
@@ -326,6 +327,33 @@ function removeCollapsedPairs(parts: Primitive[]) {
   }
 }
 
+// Stock fittings vary by orders of magnitude in size. Allocate the budget over the whole
+// surface so a bolt does not receive the same reduction ratio as the building behind it.
+async function stockReduction(bytes: Uint8Array, ratio:number) {
+  const document = await io.readBinary(bytes);
+  await MeshoptSimplifier.ready;
+  for (const mesh of document.getRoot().listMeshes()) {
+    const parts = mesh.listPrimitives();
+    if (parts.length === 1) return materialReduction(bytes,ratio);
+    const semantics = parts[0]!.listSemantics();
+    if (parts.some(p => !p.getIndices() || p.listTargets().length || p.getMode()!==4 ||
+      p.listSemantics().length!==semantics.length || semantics.some(s=>p.getAttribute(s)?.getType()!==parts[0]!.getAttribute(s)!.getType())))
+      throw new Error("Stock needs compatible indexed triangles");
+    const joined = joinPrimitives(parts,{skipValidation:true});
+    let start=0;
+    for (const p of parts) {
+      const count=p.getIndices()!.getCount();
+      p.getIndices()!.setArray(new Uint32Array(joined.getIndices()!.getArray()!.slice(start,start+count)));
+      for (const s of semantics) p.setAttribute(s,joined.getAttribute(s));
+      start+=count;
+    }
+    joined.dispose();
+    if (!reduceTerrain(parts,ratio,false)) throw new Error("Cannot combine stock surfaces");
+  }
+  await document.transform(prune());
+  return {glb:await io.writeBinary(document),document};
+}
+
 async function materialReduction(bytes: Uint8Array, ratio: number, lockBorder = false, forBake = false) {
   const document = await io.readBinary(bytes);
   await MeshoptSimplifier.ready;
@@ -376,7 +404,7 @@ async function reduce(work: string, source: AssetRef, label: string, ratio: numb
 
 // render-engine resolves images by URI. Share identical textures and buffers
 // by digest across the kit. Untextured sources can remain byte-exact GLBs.
-async function writeLevel(dir: string, key: string, variant: string, document: Document, glb: Uint8Array) {
+export async function writeLevel(dir: string, key: string, variant: string, document: Document, glb: Uint8Array) {
   const resources = [];
   let bytes = glb;
   let path = key + "." + variant + ".glb";
@@ -456,6 +484,9 @@ async function buildPiece(work: string, dir: string, key: string, bytes: Buffer,
     } else if (profile === "bush-cards" && level !== "lod0") {
       glb = await bushLevel(work, key, bytes, level);
       document = await io.readBinary(glb);
+    } else if (profile === "stock" && level !== "lod0") {
+      const target = Math.min(Math.floor(levels.at(-1)!.triangles / 2), Math.floor(originalCount * ratio));
+      ({ glb, document } = await stockReduction(bytes, target / originalCount));
     } else if (profile === "terrain" && level !== "lod0") {
       ({ glb, document } = await materialReduction(bytes, ratio, true));
     } else if (canopy && level === "lod3") {
@@ -644,9 +675,9 @@ if (import.meta.main) {
   const [, , run, target, profile, level] = process.argv;
   if (run && target && profile === "--fixed" && level && process.argv.length === 6) {
     console.log(await packLevel(run, target, Number(level)));
-  } else if (run && target && process.argv.length <= 5 && (profile === undefined || profile === "terrain" || profile === "solid" || profile === "baked" || profile === "foliage" || profile === "blade-canopy")) {
+  } else if (run && target && process.argv.length <= 5 && (profile === undefined || profile === "stock" || profile === "terrain" || profile === "solid" || profile === "baked" || profile === "foliage" || profile === "blade-canopy")) {
     console.log(await buildStudioLods(run, target, profile));
   } else {
-    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|terrain|baked|foliage|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
+    throw new Error("Usage: bun scripts/studio-lods.ts RUN_DIR|MODEL.glb NEW_KIT_DIR [solid|stock|terrain|baked|foliage|blade-canopy] or KIT_DIR NEW_DIR --fixed 0..3");
   }
 }

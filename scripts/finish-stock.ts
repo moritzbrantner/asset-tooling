@@ -25,7 +25,7 @@ const byte = (value: number) => Math.round(Math.max(0, Math.min(255, value)));
 const fract = (value: number) => value - Math.floor(value);
 
 // Tileable height and colour share the same features. Wrap differences at the tile boundaries.
-function surface(name: string) {
+function surface(name: string, weather:number) {
   const aged = ["Brick", "Smut", "Granite", "Plaster", "Copper", "Oxide", "Pitch", "Tarnish", "Pewter", "Gunmetal",
     "Amber", "Glass", "Walnut", "Slate", "Wine", "Porcelain"].includes(name);
   const metal = ["Copper", "Oxide", "Pitch", "Tarnish", "Pewter", "Gunmetal"].includes(name);
@@ -120,6 +120,17 @@ function surface(name: string) {
         tint -= 54;
       }
     }
+    // A repeating metal trim with recessed joints, a raised lip and flush screw decals.
+    // Encode the bevel in the height field so the fitting costs no geometry.
+    if (metal && weather) {
+      const border = Math.min(v,1-v);
+      const screw = Math.hypot((fract(u*4)-.5)/4,border-.048);
+      relief += border<.008 ? -.43 : border<.02 ? .14 : 0;
+      if (screw<.019) {
+        relief += screw<.014 ? .29 : -.17;
+        tint -= screw<.014 ? 10 : 55;
+      }
+    }
     height[i] = relief;
     colour.set([byte(tint + red), byte(tint), byte(tint + blue)], i * 4);
     orm.set([255, byte(roughness * 255), byte(metallic * 255), 255], i * 4);
@@ -128,10 +139,20 @@ function surface(name: string) {
   for (let y = 0; y < edge; y++) for (let x = 0; x < edge; x++) {
     const dx = height[at(x-1,y)]! - height[at(x+1,y)]!;
     const dy = height[at(x,y+1)]! - height[at(x,y-1)]!;
+    if (weather) {
+      const i = at(x,y)*4;
+      // Signed curvature of the wrapping relief separates convex wear from grime in seams.
+      const curvature = 4*height[at(x,y)]!-height[at(x-1,y)]!-height[at(x+1,y)]!-height[at(x,y-1)]!-height[at(x,y+1)]!;
+      const dirt = weather*(Math.max(0,-curvature)*.24 + Math.max(0,noise(x/edge,y/edge,47,3))*.22);
+      const wear = weather*Math.max(0,curvature)*.16;
+      for(let channel=0;channel<3;channel++) colour[i+channel]=byte(colour[i+channel]!*(1-dirt)+wear*100);
+      orm[i]=byte(255*(1-dirt));
+      orm[i+1]=byte(orm[i+1]! + 32*dirt - 46*wear);
+    }
     const scale = 127 / Math.hypot(dx, dy, 1);
     normal.set([byte(128 + dx * scale), byte(128 + dy * scale), byte(128 + scale), 255], at(x,y)*4);
   }
-  return { orm: aged ? encodeRgbaPng(edge, edge, orm) : null, colour: encodeRgbaPng(edge, edge, colour), normal: encodeRgbaPng(edge, edge, normal) };
+  return { orm: aged || weather ? encodeRgbaPng(edge, edge, orm) : null, colour: encodeRgbaPng(edge, edge, colour), normal: encodeRgbaPng(edge, edge, normal) };
 }
 
 const io = new NodeIO();
@@ -176,7 +197,9 @@ async function proxyGeometry(step: Step, nodes: Step[], run: string, triangles: 
   return { shape: "compound", boxes };
 }
 
-export async function finishStock(run: string, out: string) {
+export async function finishStock(run: string, out: string, {weather=0, triangles=Infinity}={}) {
+  if (!Number.isFinite(weather) || weather<0 || weather>1) throw new Error("Weather must be between zero and one");
+  const budget=triangles;
   const { nodes }: { nodes: Step[] } = JSON.parse(await readFile(resolve(run, "geometry.json"), "utf8"));
   const files = [];
   for (const role of roles) {
@@ -194,6 +217,7 @@ export async function finishStock(run: string, out: string) {
     const triangles = primitives.reduce((total, p) => total + p.getIndices()!.getCount()/3, 0);
     if (!triangles || bounds.min.some((low, axis) => !(low < bounds.max[axis]!))) throw new Error(role + " has no volume");
     if (role === "display") {
+      if (triangles>budget) throw new Error("Display exceeds triangle budget: "+triangles+" > "+budget);
       for (const p of primitives) {
         if (!p.getAttribute("TEXCOORD_0") || !p.getMaterial()) throw new Error("Missing UVs or finish");
         p.setAttribute("_sharp_face", null);
@@ -201,11 +225,16 @@ export async function finishStock(run: string, out: string) {
       for (const mat of root.listMaterials()) mat.setName(mat.getName().replace(/\.\d+$/, ""));
       for (const mat of root.listMaterials()) {
         const name = mat.getName().replace(/^Stock /, "");
-        if (!finishes.has(name)) finishes.set(name, surface(name));
-        const maps = finishes.get(name)!;
+        const id=name+"/"+weather;
+        if (!finishes.has(id)) finishes.set(id, surface(name,weather));
+        const maps = finishes.get(id)!;
         const texture = (key: keyof typeof maps) => doc.createTexture(name + " " + key).setImage(maps[key]!).setMimeType("image/png");
         mat.setBaseColorTexture(texture("colour")).setNormalTexture(texture("normal"));
-        if (maps.orm) mat.setMetallicRoughnessTexture(texture("orm"));
+        if (maps.orm) {
+          const packed=texture("orm");
+          mat.setMetallicRoughnessTexture(packed);
+          if (weather) mat.setOcclusionTexture(packed);
+        }
         if (name === "Amber") mat.setEmissiveTexture(mat.getBaseColorTexture());
       }
       await doc.transform(dedup(), join(), unweld(), tangents({ generateTangents }), weld(), prune());

@@ -1,0 +1,30 @@
+# Build and verify local libraries
+
+Use a fresh output directory for each build. These commands produce local files and do not update a release.
+
+## Reusable rigid parts
+
+Start with the Studio steampunk library.json example. Each root is a directory relative to the specification with one folder per stable key. Each folder needs a parts.json and the GLBs it names. Use metres and glTF Y up. Supply default triangle and material ceilings, expected contact roles for each key, optional per-part ceilings and typed sockets with unit normals. For example, pipes meet at opposed bore sockets. An interior needs entrance position, clearance and storey count. The generated family.json carries size and storey overrides.
+
+```sh
+bun scripts/stock-build.ts /work/library.json /work/kit
+bun scripts/stock-walk.ts /work/kit
+```
+
+Set ASSET_TOOLING_BLENDER to the pinned Blender. Install heavy on shared GPU machines. The builder serializes Blender work per piece. It keeps the original when a reduction misses the silhouette threshold and records the reason in fallback.json. Other errors stop the build. To reuse previously measured levels run `bun scripts/stock-library.ts SPEC NEW_OUTPUT CHAINS` with one Studio kit per key under CHAINS. Missing chains retain the original. Check the source and logs before accepting them.
+
+The renderer reads manifest.json and the Studio descriptor. Keep all adjacent content-addressed textures and buffers. Placement and physics clients read parts.json. Use the individual boxes of compound shapes. Keep hit and hurt sensors separate from solid contacts. The Rapier smoke test checks the stair route and a blocked entrance. Game logic owns damage and traversal rules.
+
+Use stock-district.ts with KIT NEW_OUTPUT LAYOUT to generate a disposable renderer fixture. Set cell to zero for the reference and a positive integer to join static surfaces in spatial cells. Batching increases file size and can increase memory. Keep the modular sources. The Studio review.mjs driver compares matched camera captures and records performance for each lighting case.
+
+## Existing categories
+
+```sh
+bun scripts/collect-library.ts /work/releases.json /work/verified
+bun scripts/library-index.ts /work/verified
+bun scripts/collect-levels.ts /work/combined /work/architecture /work/woodland
+```
+
+The first input is an array of objects with release and directory fields. Directories are relative to that file and contain extracted bundles. Preserve the verified inputs as immutable files because collection may use hard links. library.json inventories original resources, hashes and measurements. bindings.json resolves descriptor pointers and records differences between declared and delivered counts. Inspect discrepancies before release. Rig checks apply where a level chain declares joints, sockets and clips. Packed scenes are counted separately.
+
+Keep the original category contract for skins, animation, vegetation wind, sprites, maps and sound. An indexed role records the location of existing authored data. It does not generate missing motion, physics or materials. Use collect-levels.ts for compatible Studio level kits only. Add coverage with `bun test test/stock-library.test.ts` before extending the accepted formats.
