@@ -1,0 +1,11 @@
+{
+  "script": "scripts/build-siege-tower.ts",
+  "blender": true,
+  "ktx": true,
+  "timeoutMinutes": 30,
+  "budget": {
+    "materials": 1,
+    "textureMemoryMB": 3,
+    "downloadMB": 5
+  }
+}
