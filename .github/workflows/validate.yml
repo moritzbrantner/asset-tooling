@@ -115,19 +115,8 @@ jobs:
       - name: Install dependencies
         if: steps.passed.outputs.hit != 'true'
         run: bun install --frozen-lockfile
-      # package.json's own `check`, with its test files side by side on the runner's cores.
       - name: Test and validate example contract
-        if: steps.passed.outputs.hit != 'true' && runner.os != 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          check=$(bun -e 'process.stdout.write(require("./package.json").scripts.check)')
-          [[ "$check" == *" bun test "* ]] || { echo "::error::package.json's check no longer runs bun test"; exit 1; }
-          eval "${check/ bun test / bun test --parallel }"
-      # One file at a time on Windows, where several tests otherwise pass Bun's limit of 5 seconds. In the default shell:
-      # Git Bash puts its own tar first, which reads the D: of a path as a remote host.
-      - name: Test and validate example contract (Windows)
-        if: steps.passed.outputs.hit != 'true' && runner.os == 'Windows'
+        if: steps.passed.outputs.hit != 'true'
         run: bun run check
       - name: Remember this pass
         if: steps.passed.outputs.hit != 'true'
