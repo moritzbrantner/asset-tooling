@@ -4,32 +4,32 @@
     {
       "repo": "moenarch-games/mmorpg",
       "release": "humanoid-ranger-male",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #866)"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "humanoid-ranger-female",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #866)"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "humanoid-body-male",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #866)"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "humanoid-body-female",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #866)"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
       "release": "humanoid-equipment",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #866)"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/mmorpg",
@@ -256,8 +256,8 @@
     {
       "repo": "moenarch-games/mmorpg",
       "release": "ability-icons",
-      "pinned": false,
-      "note": "scripts/fetch-bundles.sh (fetch_rolling_files) acquires every file of the live release but its tar, refreshing each file whose digest changed (mmorpg #1968)"
+      "updates": "renovate",
+      "pinFile": "scripts/bundles.pin.json"
     },
     {
       "repo": "moenarch-games/zoo",
