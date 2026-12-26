@@ -5,7 +5,7 @@
   "ktx": true,
   "budget": {
     "materials": 8,
-    "textureMemoryMB": 11,
-    "downloadMB": 3
+    "textureMemoryMB": 21,
+    "downloadMB": 5
   }
 }
