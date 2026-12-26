@@ -755,6 +755,11 @@ export class GeometryPreviewSession {
     let taken = prepared;
     let blender: FamilyBlender;
     for (let attempt = 1; ; attempt += 1) {
+      // A request given up while it was prepared takes no Blender: it would start one for nobody, and the next
+      // request would then find that one already there and not say that it was built.
+      if (options.signal?.aborted) {
+        throw abortError("the preview request was given up");
+      }
       const acquired = await this.#blender(group.family, sources, blenderVersion);
       blender = acquired.blender;
       builds ||= acquired.started;
