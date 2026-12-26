@@ -565,6 +565,9 @@ test("an input of the wrong geometry kind is rejected before Blender runs, namin
     ...Array.from({ length: 10 }, (_, part): [string, string, string, keyof typeof given] => ["Join Parts", `Part ${part + 1}`, "mesh", part % 2 ? "curve" : "points"]),
     ["Repeat Part", "Part", "mesh", "curve"], ["Part Bounds", "Part", "mesh", "points"],
     ["Place Part", "Part", "mesh", "points"],
+    ...["Remove Hidden Faces", "Smooth By Angle", "Box Projection UV", "Trim Sheet UV", "Wind Weights",
+      "Rain Streaks", "Soot Deposits", "Edge Wear", "Metal Oxidation", "Surface Scratches", "Raised Trim", "Warning Decal"
+    ].map((name): [string,string,string,keyof typeof given] => [name, "Part", "mesh", "curve"]),
     ["Radial Repeat", "Part", "mesh", "curve"], ["Wheel Bounds", "Part", "mesh", "points"],
     ...Array.from({ length: 12 }, (_, i): [string, string, string, keyof typeof given] => ["Fit Parts", `Piece ${i + 1}`, "mesh", i % 2 ? "curve" : "points"]),
   ];

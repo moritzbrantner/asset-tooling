@@ -135,6 +135,8 @@ export const GROUP_PROFILES = {
     "Door", "Window", "Windows", "Walls", "Timber Frame", "Wall Stones", "Flower Boxes", "Roof", "Dormers", "Chimneys", "Join Parts",
     "Cut Stock", "Turned Stock", "Bored Stock", "Place Part", "Repeat Part", "Radial Repeat", "Fit Parts",
     "Part Bounds", "Wheel Bounds",
+    "Remove Hidden Faces", "Smooth By Angle", "Box Projection UV", "Trim Sheet UV", "Wind Weights",
+    "Rain Streaks", "Soot Deposits", "Edge Wear", "Metal Oxidation", "Surface Scratches", "Raised Trim", "Warning Decal",
     // No profile builds Tree's levels yet: the wood misses the solid floor at the last level and every reduction
     // collapses its two-triangle leaf cards (#1426). Give both a row of their own before a graph changes MTree over.
     "Tree",

@@ -46,7 +46,6 @@ export function verifyAssetBundle(directory:string,manifestValue:unknown,options
 export function verifyAssetBundle(directory:string,manifestValue:unknown,options:{profile:typeof GLTF_RESOURCES_BUNDLE_PROFILE}):Promise<BundleVerification<GltfResourcesBundleManifest>>;
 export function verifyAssetBundle(directory:string,manifestValue:unknown,options:{profile:typeof AUDIO_BUNDLE_PROFILE}):Promise<BundleVerification<AudioBundleManifest>>;
 export function verifyAssetBundle(directory:string,manifestValue:unknown,options:{profile:typeof PNG_WAV_BUNDLE_PROFILE}):Promise<BundleVerification<PngWavBundleManifest>>;
-export function verifyAssetBundle(directory:string,manifestValue:unknown,options:{profile:BundleProfile}):Promise<BundleVerification<AnyAssetBundleManifest>>;
 export async function verifyAssetBundle(directory:string,manifestValue:unknown,options:{profile:BundleProfile}={profile:STATIC_ASSET_BUNDLE_PROFILE}):Promise<BundleVerification<AnyAssetBundleManifest>> {
   const selected=object(options,["profile"],"bundle verification profile");
   assertAbsolute(directory);const ref=createAssetRef(manifestValue);

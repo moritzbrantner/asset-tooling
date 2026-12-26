@@ -50,12 +50,22 @@ export async function collectBundle(directory: string, destination: string, rele
     }
     const ref = { kind: "asset-bundle", mediaType: ASSET_BUNDLE_MEDIA_TYPE, sha256, byteLength: bytes.length };
     const pinned = Bun.file(join(root, "export.ref.json"));
-    if (await pinned.exists()) {
-      const pin = await pinned.bytes();
-      await verifyAssetBundle(stage, JSON.parse(new TextDecoder().decode(pin)), { profile: manifest.profile });
+    const pin = await pinned.exists() ? await pinned.bytes() : undefined;
+    const expected = pin ? JSON.parse(new TextDecoder().decode(pin)) : ref;
+    // The verifier has a distinct overload for each manifest profile.
+    switch (manifest.schemaVersion) {
+      case 1: await verifyAssetBundle(stage, expected, { profile: manifest.profile }); break;
+      case 2: await verifyAssetBundle(stage, expected, { profile: manifest.profile }); break;
+      case 3: await verifyAssetBundle(stage, expected, { profile: manifest.profile }); break;
+      case 4: await verifyAssetBundle(stage, expected, { profile: manifest.profile }); break;
+      case 5: await verifyAssetBundle(stage, expected, { profile: manifest.profile }); break;
+      case 6: await verifyAssetBundle(stage, expected, { profile: manifest.profile }); break;
+      default: throw new Error("Unsupported bundle schema " + (manifest satisfies never));
+    }
+    if (pin) {
       await writeFile(join(stage, "export.ref.json"), pin);
       hashes["export.ref.json"] = sha256Bytes(pin);
-    } else await verifyAssetBundle(stage, ref, { profile: manifest.profile });
+    }
     const cost = manifest.schemaVersion === 4 ? await kitCost(stage) : undefined;
     const budget = release && KIT_BUDGETS[release];
     const violations = cost && budget ? kitBudgetViolations(cost, budget) : [];

@@ -14,7 +14,7 @@ const fract = (value: number) => value - Math.floor(value);
 
 // Orthogonal patina controls, shared by every stock family. The legacy finish
 // stays byte-compatible until a project opts into a layer.
-const layerKeys = ["rain", "soot", "wear", "oxidation", "scratches", "trim", "warning"] as const;
+export const layerKeys = ["rain", "soot", "wear", "oxidation", "scratches", "trim", "warning"] as const;
 type Layer = typeof layerKeys[number];
 type Layers = Record<Layer, number>;
 export type FinishOptions = { weather?: number; layers?: Partial<Layers> };

@@ -1,13 +1,13 @@
 /// <reference path="../src/gltf-validator.d.ts" />
 import { validateBytes } from "gltf-validator";
 // Finish the selected outputs of a Geometry project. Never add proxy meshes to the display scene.
-import { NodeIO, getBounds } from "@gltf-transform/core";
+import { NodeIO, getBounds, type Primitive } from "@gltf-transform/core";
 import { generateTangents } from "mikktspace";
 import { dedup, join, prune, weld, unweld, tangents } from "@gltf-transform/functions";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { encodeRgbaPng } from "../src/effect-flipbook-raster.ts";
-import { surfacePixels, finishLayers, type FinishOptions } from "../src/stock-surface.ts";
+import { layerKeys, surfacePixels, finishLayers, type FinishOptions } from "../src/stock-surface.ts";
 
 function surface(...args: Parameters<typeof surfacePixels>) {
   const { edge, orm, colour, normal } = surfacePixels(...args);
@@ -59,9 +59,40 @@ async function proxyGeometry(step: Step, nodes: Step[], run: string, triangles: 
   return { shape: "compound", boxes };
 }
 
+// The Blender interchange carries face attributes on shared vertex buffers.
+// Inspect only referenced indices. Zero is an unpainted join, one means explicitly off.
+export function stockLayerOverrides(primitives: Primitive[]) {
+  const finishes = new Map<string, NonNullable<FinishOptions["layers"]>>();
+  for (const primitive of primitives) {
+    const name = primitive.getMaterial()!.getName().replace(/\.\d+$/, "");
+    const overrides: NonNullable<FinishOptions["layers"]> = {};
+    for (const key of layerKeys) {
+      const field = "_stock_" + key;
+      const values = primitive.getAttribute(field);
+      if (!values) continue;
+      const indices = primitive.getIndices();
+      let encoded: number | undefined;
+      for (let i=0; i<(indices?.getCount() ?? values.getCount()); i++) {
+        const value = values.getScalar(indices?.getScalar(i) ?? i);
+        if (value !== 0 && !(value>=1 && value<=2)) throw new Error("Invalid stock layer " + key);
+        if (encoded !== undefined && value !== encoded)
+          throw new Error("Conflicting " + key + " for " + name + ". Apply once after joining or use distinct finishes.");
+        encoded = value;
+      }
+      if (encoded) overrides[key] = Math.round((encoded-1)*1e6)/1e6;
+      primitive.setAttribute(field, null);
+    }
+    const previous = finishes.get(name);
+    if (previous && JSON.stringify(previous) !== JSON.stringify(overrides))
+      throw new Error("Conflicting stock layers for " + name + ". Apply once after joining or use distinct finishes.");
+    finishes.set(name, overrides);
+  }
+  return finishes;
+}
+
 export async function finishStock(run: string, out: string, options: FinishOptions & {triangles?:number} = {}) {
   const {weather=0, triangles=Infinity} = options;
-  const layers = finishLayers(options);
+  const defaults = finishLayers(options);
   if (!Number.isFinite(weather) || weather<0 || weather>1) throw new Error("Weather must be between zero and one");
   const budget=triangles;
   const { nodes }: { nodes: Step[] } = JSON.parse(await readFile(resolve(run, "geometry.json"), "utf8"));
@@ -86,9 +117,14 @@ export async function finishStock(run: string, out: string, options: FinishOptio
         if (!p.getAttribute("TEXCOORD_0") || !p.getMaterial()) throw new Error("Missing UVs or finish");
         p.setAttribute("_sharp_face", null);
       }
+      const treatments = stockLayerOverrides(primitives);
       for (const mat of root.listMaterials()) mat.setName(mat.getName().replace(/\.\d+$/, ""));
       for (const mat of root.listMaterials()) {
         const name = mat.getName().replace(/^Stock /, "");
+        const overrides = treatments.get(mat.getName());
+        const authored = overrides && Object.keys(overrides).length;
+        if (authored) mat.setExtras({ ...mat.getExtras(), stockLayers: overrides });
+        const layers = authored ? finishLayers({layers:{...defaults,...overrides}}) : defaults;
         const id=JSON.stringify([name,weather,layers]);
         if (!finishes.has(id)) finishes.set(id, surface(name,weather,layers));
         const maps = finishes.get(id)!;

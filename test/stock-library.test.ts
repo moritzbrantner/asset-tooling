@@ -327,3 +327,23 @@ test("reject a narrow lane, short bridge, missing option or invalid cellar", () 
   broken[0]!.plan!.rooms[0]!.min[0] = -8;
   expect(() => waterfront(broken, 71, quay)).toThrow("basement");
 });
+
+import { stockLayerOverrides } from "../scripts/finish-stock.ts";
+
+test("stock nodes resolve only the referenced faces and keep explicit zero distinct from inheritance", () => {
+  const doc = new Document();
+  const face = (name: string, values: number[], index: number[]) => doc.createPrimitive()
+    .setMaterial(doc.createMaterial(name))
+    .setIndices(doc.createAccessor().setType("SCALAR").setArray(new Uint16Array(index)))
+    .setAttribute("_stock_rain", doc.createAccessor().setType("SCALAR").setArray(new Float32Array(values)));
+  const buffer = [1.73, 1, 0];
+  const primitives = ["Copper", "Teal", "Iron"].map((name, i) => face(name, buffer, [i, i, i]));
+  expect([...stockLayerOverrides(primitives)]).toEqual([
+    ["Copper", {rain: .73}], ["Teal", {rain: 0}], ["Iron", {}],
+  ]);
+  for (const primitive of primitives) expect(primitive.getAttribute("_stock_rain")).toBeNull();
+  expect(() => stockLayerOverrides([face("Teal", buffer, [0, 0, 2])])).toThrow("Conflicting rain");
+  expect(() => stockLayerOverrides([face("Teal", buffer, [1]), face("Teal.001", buffer, [0])]))
+    .toThrow("Conflicting stock layers");
+  expect(() => stockLayerOverrides([face("Iron", [.88], [0])])).toThrow("Invalid stock layer");
+});

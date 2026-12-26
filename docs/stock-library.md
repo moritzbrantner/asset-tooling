@@ -61,3 +61,15 @@ bun scripts/stock-walk.ts /work/kit /work/district/layout.json
 ```
 
 The layout contains one local block in Y-up metres, with angles in radians. The review kit repeats the block on either side of a separate adaptive focus asset. A positive cell size batches nearby lots. A zero value keeps individual meshes for comparison. Regenerate after changing stock. The walk check reconstructs the plan and verifies the default model hashes. It transforms solid boxes and room routes into block coordinates, then walks to every enterable house and over the bridge both ways. A barrier across the deck must stop the same controller. Each test uses a 0.56 m square, 1.8 m high player box. Cylinders, arbitrary yaw and moving residents are outside this district check.
+
+## Use technique nodes
+
+Connect a mesh to **Part** in the [techniques family](../adapters/blender/geometry_nodes/techniques.py). Each group returns **Mesh**. Take collision, hit and hurt branches from the solid shape before any display processing.
+
+- **Remove Hidden Faces** deletes faces whose normals point in a selected local direction within a tolerance. Use this only against permanent backing. It cannot infer occlusion or tell whether the back of a wall is visible from a room. A zero direction keeps all faces.
+- **Smooth By Angle** blends normals through shallow bends and leaves steeper rims sharp. Apply it after the last topology change.
+- **Box Projection UV** maps by dominant face axis with a tile size in metres. **Trim Sheet UV** fits the incoming V extent to a horizontal band with a padded border, shifting the band down if it would cross the top of the sheet. Use an existing UV map or project one first.
+- **Wind Weights** writes BEND, FLUTTER and GUST_PHASE in local Z before placement. The GLB attributes have a leading underscore. Runtime movement needs a compatible vertex shader.
+- **Rain Streaks**, **Soot Deposits**, **Edge Wear**, **Metal Oxidation**, **Surface Scratches**, **Raised Trim** and **Warning Decal** set independent strengths for the stock baker. Hardware accepts the metal effects. The warning stencil uses Teal, Gunmetal, Enamel or Warning. Rebuild with [finish-stock](../scripts/finish-stock.ts) to see new baked maps after editing. Blender's packed textures represent the last build.
+
+Each layer uses the last connected value, including zero, in preference to the finish profile. One named finish maps to one texture set per asset. If two branches share a material, apply the treatment after joining, choose identical values or use distinct finishes. Conflicting strengths fail the build. Private face attributes end at the baker. Material extras keep the requested overrides for repainting in Studio. To extend this family, register the group in GROUPS and the Studio LOD table, update socket coverage and add the effect to the shared stock painter when it needs new texels.
