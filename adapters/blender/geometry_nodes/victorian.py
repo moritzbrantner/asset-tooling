@@ -10,9 +10,9 @@ No outside tool builds such a house, so there is no oracle: the sizes are publis
 constants, and test/blender/victorian/victorian-terrace.test.ts measures the group against them.
 
 The family stands apart from `buildings.py`, though Town House is laid out the same way (points with fields, a stamped
-template, a panel with an opening): a run builds every group of its family, and a Town House's tree takes three times
-as long to build as a terrace's. `Parts` holds those shared ways of working here; the Town House has the first eight as
-its own closures.
+template, a panel with an opening): a run builds every group of its family, and when this was written (2026-12-25) the
+Town House's tree took three times as long to build as a terrace's. `Parts` holds those ways of working here;
+`buildings.py` has the same in its class `Part`.
 """
 import math
 

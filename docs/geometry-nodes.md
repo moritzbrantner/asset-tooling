@@ -938,7 +938,7 @@ A real street keeps its eaves, floor heights and spacing, and varies what its bu
 
 ### Parts, slots and UVs
 
-A wall is made of panels, a blank one or one with an opening, as Town House's are. The group is nevertheless a family of its own, `victorian`, and not a second group of `buildings`: a run builds every group of its family, and a Town House's tree takes three times as long to build as a terrace's, so each would have slowed the other ([#1449](https://github.com/moritzbrantner/asset-tooling/issues/1449)). Every opening is set back in the brick, and what stands in it is built part by part from a list written as a table: a sash window is its box, the upper sash before the lower one with its horns, both meeting rails, the glazing bars, two panes, a stone sill and a lintel. A door is its frame, a fanlight over a bar, a four-panel leaf with a knob and a letter plate, the stone over it and the steps.
+A wall is made of panels, a blank one or one with an opening, as Town House's are. The group is nevertheless a family of its own, `victorian`, and not a second group of `buildings`: a run builds every group of its family, and when this was written the Town House's tree took three times as long to build as a terrace's, so each would have slowed the other ([#1449](https://github.com/moritzbrantner/asset-tooling/issues/1449)). Every opening is set back in the brick, and what stands in it is built part by part from a list written as a table: a sash window is its box, the upper sash before the lower one with its horns, both meeting rails, the glazing bars, two panes, a stone sill and a lintel. A door is its frame, a fanlight over a bar, a four-panel leaf with a knob and a letter plate, the stone over it and the steps.
 
 | Slot | Part |
 | --- | --- |
