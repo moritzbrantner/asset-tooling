@@ -164,6 +164,18 @@ function covers(sources: Set<string>, file: string): boolean {
   return false;
 }
 
+/** A script that only renders pictures of a kit for people to look at. */
+const REVIEW_SCRIPT = /^adapters\/blender\/([a-z0-9_]+)_review\.py$/;
+
+/** A Blender adapter no test's closure reaches is loaded some other way, so it counts for every job. Not a review script: no build loads one. */
+const countsForAll = (file: string, reached: Set<string>) => file.startsWith("adapters/blender/") && !covers(reached, file) && !REVIEW_SCRIPT.test(file);
+
+/** Whether `file` is the review script of `suite`'s kit: `stunt_track_review.py` of `stunt-track` or `stunt-track-kit`. One a test reaches counts through its closure instead. */
+function reviews(file: string, suite: string, reached: Set<string>): boolean {
+  const kit = REVIEW_SCRIPT.exec(file)?.[1]?.replaceAll("_", "-");
+  return kit !== undefined && (suite === kit || suite === `${kit}-kit`) && !covers(reached, file);
+}
+
 /** Each suite's tests, the source closure of every test, and all of those closures' paths together. */
 export type BlenderSources = { suites: { suite: BlenderSuite; tests: string[] }[]; closures: Map<string, string[]>; reached: Set<string> };
 
@@ -319,14 +331,14 @@ function jobSources(job: BlenderJob, root: string, sources: BlenderSources): (fi
   const payloads = job.lfs ? job.lfs.split(",").map((pattern) => new Bun.Glob(pattern)) : [];
   return (file) =>
     covers(named, file) || payloads.some((glob) => glob.match(file)) ||
-    (file.startsWith("adapters/blender/") && !covers(sources.reached, file));
+    countsForAll(file, sources.reached) || reviews(file, job.suite, sources.reached);
 }
 
 /**
  * The tracked files a job's digest covers, in git's order: every file that could pick the job. Those are the files
  * blenderPlan looks at (the validation, runtime and Blender runtime files, the closures of the job's tests, its
- * suite.json and canonical payloads, the Blender adapters no closure reaches) and BLENDER_JOB. A release's data
- * file is in when its build script is, as in the plan.
+ * suite.json and canonical payloads, the Blender adapters no closure reaches, its kit's review script) and BLENDER_JOB.
+ * A release's data file is in when its build script is, as in the plan.
  */
 export function inputFiles(job: BlenderJob, root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root)): string[] {
   const picks = jobSources(job, root, sources);
@@ -424,8 +436,8 @@ const unknown = (changed: string[] | "all"): changed is "all" => changed === "al
 /**
  * The Blender jobs `changed` picks. A Blender test runs when its own closure changed (a directory it names covers the
  * files in it). A Blender adapter no test's closure reaches is loaded some other way, so it runs every suite rather
- * than none. A suite's own suite.json or canonical payloads run that whole suite. `catalog` maps a changed catalog
- * manifest to the payload paths of its changed entries.
+ * than none; a review script runs only its kit's suite, if there is one. A suite's own suite.json or canonical
+ * payloads run that whole suite. `catalog` maps a changed catalog manifest to the payload paths of its changed entries.
  */
 export function blenderPlan(changed: string[] | "all", root = ROOT, sources?: BlenderSources, catalog?: Map<string, string[]>): BlenderJob[] {
   if (unknown(changed)) {
@@ -438,9 +450,10 @@ export function blenderPlan(changed: string[] | "all", root = ROOT, sources?: Bl
   const code = [...new Set(withReleaseScripts(changed, root).filter((file) => !DOCUMENTATION.test(file)).flatMap((file) => catalog?.get(file) ?? [file]))];
   const { suites, closures, reached } = sources ?? blenderSources(root);
   const allBlender = matches(RUNTIME, code) || matches(BLENDER_RUNTIME, code) ||
-    code.some((file) => file.startsWith("adapters/blender/") && !covers(reached, file));
+    code.some((file) => countsForAll(file, reached));
   return suites.flatMap(({ suite, tests }) => {
-    const whole = allBlender || lfsMatches(suite.lfs, code) || code.includes(`${BLENDER_DIR}/${suite.suite}/${SUITE_FILE}`);
+    const whole = allBlender || lfsMatches(suite.lfs, code) || code.includes(`${BLENDER_DIR}/${suite.suite}/${SUITE_FILE}`) ||
+      code.some((file) => reviews(file, suite.suite, reached));
     const selected = whole ? tests : tests.filter((test) => matches(closures.get(test)!, code));
     return jobsOf(suite, tests, selected);
   });

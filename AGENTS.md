@@ -57,6 +57,8 @@ Hosted jobs skip work that already passed on the same content (on trial since 20
 
 A Geometry Nodes family (`adapters/blender/geometry_nodes/<family>.py`) runs the Blender tests whose sources name one of its groups as a string, since a run loads only the core and its group's family; `core.py` runs all of them. A test that lists or reads the whole library counts for every family (`narrowNodeLibrary` in `scripts/ci-plan.ts`). So name a group literally: a test that puts its name together at run time is not seen.
 
+A script under `adapters/blender/` that no test reaches runs every Blender job, because the planner cannot tell who loads it. A review script that no test reaches is the exception: `<kit>_review.py` runs only the suite `test/blender/<kit>` or `<kit>-kit`, or none. So give a script that only renders pictures for people that name, and no script a build loads.
+
 A canonical payload counts for a Blender suite only through the suite's `lfs` globs in `suite.json` and through payload paths a source names one by one; a catalog entry counts through its payload path (#1340). So adding an asset runs the suites that hydrate it and no others. A Blender test that reads a payload must have it in its suite's `lfs` globs: without that the job neither hydrates the payload nor runs when it changes.
 
 Run `bun run catalog:storage:verify` from a Git LFS-hydrated checkout when changing canonical payload storage. Hosted `Validate / canonical-storage` additionally runs `git lfs fsck` and verifies every hydrated payload against its catalog SHA-256 and byte length.

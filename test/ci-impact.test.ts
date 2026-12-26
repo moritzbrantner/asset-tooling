@@ -7,6 +7,8 @@ import {
   BLENDER_SUITES, blenderPlan, blenderSources, blenderSuites, catalogChange, checkJobs, ciPlan, inputFiles, osPlan, readCatalog, groupKind, narrowNodeLibrary, nodeFamilyGroups,
   trackedBlobs, withInputs, WORLD_SOURCES, type BlenderJob, type CatalogTexts,
 } from "../scripts/ci-plan.ts";
+import { ROLLING_RELEASES } from "../scripts/publish-release.ts";
+import { sourceClosure } from "../scripts/source-closure.ts";
 import { geometryGroupKind } from "../src/geometry-graph.ts";
 
 // Each test shells out to scripts/ci-impact.sh, which walks the tree with git; the slower
@@ -166,6 +168,26 @@ test("a Blender adapter no test reaches, or the Blender runtime, runs every suit
   for (const file of ["adapters/blender/script_runner.py", "adapters/blender/release.json"]) {
     expect(Object.keys(blenderTests([file]))).toEqual(BLENDER_SUITES.map(({ suite }) => suite));
   }
+});
+
+test("a review script runs its own kit's suite, or none, and nothing else reads one", () => {
+  const { reached } = SOURCES();
+  const scripts = readdirSync("adapters/blender").filter((name) => name.endsWith("_review.py")).map((name) => `adapters/blender/${name}`);
+  const unread = scripts.filter((script) => !reached.has(script));
+  // The whole suite, by the kit's name with or without "kit".
+  for (const [script, suite] of [["siege_garrison", "siege-garrison"], ["stunt_track", "stunt-track-kit"], ["wasteland_kit", "wasteland-kit"]] as const) {
+    expect(unread).toContain(`adapters/blender/${script}_review.py`);
+    expect(blenderPlan([`adapters/blender/${script}_review.py`], undefined, SOURCES())).toEqual(blenderPlan([`test/blender/${suite}/suite.json`], undefined, SOURCES()));
+  }
+  expect(blenderPlan(["adapters/blender/no_such_kit_review.py"], undefined, SOURCES())).toEqual([]);
+  // One a test reads still runs that test, as grip_review.py does, whose name is no suite's.
+  expect(blenderTests(["adapters/blender/grip_review.py"])).toHaveProperty("anatomical-humans");
+  // Only a job its change picks has it in its digest, so a new review picture leaves the other jobs' passes alone.
+  const digests = (file: string) => blenderPlan("all").filter((job) => inputFiles(job, undefined, new Map([[file, "100644 0"]]), SOURCES()).length > 0).map((job) => job.name);
+  expect(digests("adapters/blender/siege_garrison_review.py")).toEqual(["siege-garrison"]);
+  // The rule holds because no recipe and no release build loads one.
+  const builds = sourceClosure(ROLLING_RELEASES.map((release) => release.script), resolve("."));
+  expect(unread.filter((script) => builds.includes(script))).toEqual([]);
 });
 
 test("a suite's canonical payload runs that whole suite", () => {
