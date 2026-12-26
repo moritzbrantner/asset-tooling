@@ -8,6 +8,7 @@ A sound bundle is a set of CC0 clips, one-shots or loops, packed as one rolling 
 | [`zoo-sounds`](zoo-sounds.md) | [`src/zoo-sounds.ts`](../src/zoo-sounds.ts) | Zoo ([zoo#121](https://github.com/moenarch-games/zoo/issues/121)) |
 | [`zoo-ambience`](zoo-ambience.md) | [`src/zoo-ambience.ts`](../src/zoo-ambience.ts) | made for Zoo: looping beds and music |
 | [`shooter-sounds`](shooter-sounds.md) | [`src/shooter-sounds.ts`](../src/shooter-sounds.ts) | made for Shooter |
+| [`siege-sounds`, `railhead-sounds`, `dustline-sounds`, `shade-sounds`, `race-master-sounds`, `household-sounds`](game-sounds.md) | `src/<release>.ts` | made for the game each is named after |
 
 The bundle owns the clips, their licences and a suggested mix. The game owns playback, which event plays which cue, voice limits at runtime and spatialisation.
 
@@ -20,7 +21,7 @@ The bundle owns the clips, their licences and a suggested mix. The game owns pla
 - `origins`: the archives and single files the clips come from. The build fails if the list doesn't match what the clips use.
 - `cues[]`: the cue kind, what it stands for, its game-audio fields (`bus`, `priority`, `maxVoices`, `cooldownMs`, `gainDb`, `pitchJitter`, `spatial`, optional `variants`), its duration range, optional `fades` that override the rules for that cue, an optional `loop`, and its clips.
 - Optional `attenuation`: the distance fade for spatial cues, written to the SoundManifest.
-- Each clip has one or more `layers`: a catalog source, an optional `regionMs` span of it, an `offsetMs` and a rational `gain`.
+- Each clip has one or more `layers`: a catalog source, an optional `regionMs` span of it, an optional `rate` that runs it faster and higher or slower and lower, an `offsetMs` and a rational `gain`.
 
 ## Processing
 

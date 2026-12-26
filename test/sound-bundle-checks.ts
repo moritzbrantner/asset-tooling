@@ -123,7 +123,9 @@ export async function assertBundleBuild(recipe: SoundBundleRecipe) {
       } else {
         let onset = 0;
         while (Math.abs(audio.samples[onset]!) < rules.peakTarget / rules.onsetDivisor) onset += 1;
-        assert.ok(onset < frames(5), `${clip.id} starts within 5 ms of its transient`);
+        // A cue that swells in on purpose, such as a whistle, says so with a longer fade-in.
+        const swell = recipe.cues.find((entry) => entry.kind === cue.kind)!.fades?.fadeInMs ?? 0;
+        assert.ok(onset < frames(5 + swell), `${clip.id} starts within 5 ms of its transient, or within its fade-in`);
       }
       assert.equal(clip.path, manifest.assets.find((entry) => entry.key === clip.key)!.path);
     }

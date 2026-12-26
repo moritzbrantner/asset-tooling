@@ -34,9 +34,10 @@ const GAIN_DENOMINATOR = 10_000;
 export type SoundSource = { id: string; archive?: string; path: string };
 /**
  * One input of a clip: a source, or its `regionMs` span [start, end) when a longer recording holds several sounds,
- * placed at `offsetMs` and scaled by gain[0] / gain[1] before mixing.
+ * placed at `offsetMs` and scaled by gain[0] / gain[1] before mixing. A `rate` runs it that many times as fast and so as
+ * much higher, as a tape does: below 1, a knock grows heavier. `regionMs` stays in the source's own time.
  */
-export type SoundLayer = { source: SoundSource; regionMs?: readonly [number, number]; offsetMs?: number; gain?: readonly [number, number] };
+export type SoundLayer = { source: SoundSource; regionMs?: readonly [number, number]; rate?: number; offsetMs?: number; gain?: readonly [number, number] };
 /**
  * What a clip of a looping cue repeats: about the span [start, end) of its mixed layers, moved to the nearest zero
  * crossings. The `crossfadeMs` after the end are blended over the start, so the layers must be that much longer.
@@ -101,7 +102,14 @@ export function recipeSources(recipe: SoundBundleRecipe): SoundSource[] {
   return [...new Map(layers.map(({ source }) => [source.id, source])).values()];
 }
 
-export const msToFrames = (ms: number, sampleRate: number) => Math.round((ms * sampleRate) / 1000);
+/** The sample rate to decode a source at so that, played at `sampleRate`, it runs `rate` times as fast. */
+export function decodeRate(rate: number, sampleRate: number): number {
+  const decoded = Math.round(sampleRate / rate);
+  if (!(rate > 0) || decoded < 8_000 || decoded > 192_000) throw new Error(`a layer can't run at rate ${rate}`);
+  return decoded;
+}
+
+export const msToFrames =(ms: number, sampleRate: number) => Math.round((ms * sampleRate) / 1000);
 
 export function peakOf(samples: Int16Array): number {
   let peak = 0;

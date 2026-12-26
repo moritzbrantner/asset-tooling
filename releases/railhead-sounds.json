@@ -1,0 +1,4 @@
+{
+  "script": "scripts/build-railhead-sounds.ts",
+  "lfs": true
+}

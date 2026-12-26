@@ -1,0 +1,4 @@
+{
+  "script": "scripts/build-dustline-sounds.ts",
+  "lfs": true
+}

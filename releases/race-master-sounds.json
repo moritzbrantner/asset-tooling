@@ -1,0 +1,4 @@
+{
+  "script": "scripts/build-race-master-sounds.ts",
+  "lfs": true
+}

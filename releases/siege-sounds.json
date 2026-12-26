@@ -1,0 +1,4 @@
+{
+  "script": "scripts/build-siege-sounds.ts",
+  "lfs": true
+}
