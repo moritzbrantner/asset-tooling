@@ -1,6 +1,6 @@
 // Greyhaven Outpost inn (#272, docs/greyhaven-inn.md): the scripted Blender recipe builds a verified
 // gltf-resources-v1 bundle whose descriptor fits mmorpg's inn collider 101, keeps the doorway open, and
-// gives the door a hinge whose open sweep stays inside the room and clear of the furniture. Its shell and furniture
+// gives the door a hinge whose open sweep stays inside the room and clear of the furniture. Its drawn parts
 // (#970) are simple meshes with baked maps, whose oak photograph needs the kits' Git LFS payloads.
 // The build skips unless ASSET_TOOLING_BLENDER names a Blender (the hosted blender-script job).
 import test from "node:test";
@@ -12,7 +12,7 @@ import type { Mesh, Node } from "@gltf-transform/core";
 import { documentBounds } from "../../../src/kit-bundle.js";
 import { verifyAssetBundleTar } from "../../../src/asset-bundle-pack.js";
 import { GLTF_RESOURCES_BUNDLE_PROFILE, readAssetBundleAttachment, verifyAssetBundle } from "../../../src/asset-bundle.js";
-import { INN_DESCRIPTOR_ATTACHMENT, INN_DESCRIPTOR_SCHEMA, INN_PARTS, INN_PLACEMENT_FOOTPRINT, buildGreyhavenInn, createInnAssetSpec } from "../../../scripts/build-greyhaven-inn.ts";
+import { INN_DESCRIPTOR_ATTACHMENT, INN_DESCRIPTOR_SCHEMA, INN_DRAWN_PARTS, INN_PARTS, INN_PLACEMENT_FOOTPRINT, buildGreyhavenInn, createInnAssetSpec } from "../../../scripts/build-greyhaven-inn.ts";
 
 const meshTriangles = (mesh: Mesh) => mesh.listPrimitives().reduce((sum, primitive) => sum + primitive.getIndices()!.getCount() / 3, 0);
 const triangleCount = (nodes: Node[]) => nodes.reduce((sum, node) => sum + meshTriangles(node.getMesh()!), 0);
@@ -46,8 +46,11 @@ test("the inn recipe builds a verified bundle that fits collider 101 with an ope
     assert.deepEqual([...new Set(colliders.map((c) => c.tag))].sort(), ["door", "floor", "furniture", "wall"]);
     for (const c of colliders) assert.equal(c.node, `collider.${c.tag}.${c.name}`);
     assert.deepEqual(colliders.filter((c) => c.tag === "furniture").map((c) => c.name).sort(), [...d.furniture].sort(), "every furniture node has its collider");
-    // The shell and the furniture are simple meshes with one material of baked maps each (#970), inside their old budgets.
-    for (const [part, drawn, nodes] of [["shell", 1_100, ["inn.floor", "inn.walls"]], ["furniture", 3_400, d.furniture]] as const) {
+    // Every drawn part is a simple mesh with one material of baked maps (#970), inside its budget.
+    const budgets = { shell: 1_100, furniture: 3_400, roof: 250, ceiling: 80, door: 80 };
+    const nodeNames = { shell: ["inn.floor", "inn.walls"], furniture: d.furniture as string[], roof: ["inn.roof"], ceiling: ["inn.ceiling"], door: ["inn.door"] };
+    for (const part of INN_DRAWN_PARTS) {
+      const drawn = budgets[part], nodes = nodeNames[part];
       const root = built.documents[part].getRoot();
       const placed = root.listNodes().filter((node) => node.getMesh());
       assert.deepEqual(placed.map((node) => node.getName()).sort(), [...nodes].sort());
@@ -59,6 +62,9 @@ test("the inn recipe builds a verified bundle that fits collider 101 with an ope
       assert.equal(material.getOcclusionTexture(), material.getMetallicRoughnessTexture(), "occlusion, roughness and metallic share one map");
       assert.ok(built.observations[part].source.triangles > 10 * root.listMeshes().reduce((sum, mesh) => sum + meshTriangles(mesh), 0), "the maps come from a detailed source");
     }
+    // The door hangs by its hinge node and keeps the box, pulls included, that mmorpg's door swings.
+    assert.ok(built.documents.door.getRoot().listNodes().some((node) => node.getName() === "hinge"));
+    assert.deepEqual(d.door.leafBounds, { min: [0.01, 0.02, -0.113287], max: [1.188, 2.19, 0.113287] });
     // Every item stays in its collider, but for the hearth's mantel and breast, which stand out over it as they always have.
     for (const box of colliders.filter((c) => c.tag === "furniture" && c.name !== "hearth")) {
       assert.ok(inside(documentBounds(built.documents.furniture, box.name), box, 0.003), `${box.name} fits its collider`);

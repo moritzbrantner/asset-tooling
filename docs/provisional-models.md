@@ -30,7 +30,7 @@ Shooter). Effects, terrain materials and the authored fort are out of scope: the
 8. **`greyhaven.wild.river-crayfish`**: rigid parts and flat colours, 2,460 triangles; River Crayfish ×2.
 9. **`greyhaven.inn.shell`** and **`greyhaven.inn.furniture`**: the starter hub's inn, factor-only colours with no
    textures or UVs, walls and furniture of loose boxes. Replaced in #970
-   ([the shell and furniture](greyhaven-inn.md#the-shell-and-furniture)); its roof, ceiling and door are still flat.
+   with its roof, ceiling and door ([the drawn parts](greyhaven-inn.md#the-drawn-parts)).
 10. **The other recipe-built beasts** (`badger`, `bog-toad`, `cave-bat`, `highland-ram`, `lynx`, `marsh-adder`): rigid
     parts and flat colours; one spawn each, but fought up close. Replaced in #1298 and #1299
     ([the badger, lynx and ram](greyhaven-wildlife.md#badger-lynx-and-highland-ram-on-the-shared-quadruped-1298),

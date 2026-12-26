@@ -1,7 +1,7 @@
-"""The Greyhaven inn's shell and furniture (docs/greyhaven-inn.md, asset-tooling#970): simple meshes with baked maps.
+"""The Greyhaven inn's drawn parts (docs/greyhaven-inn.md, asset-tooling#970): simple meshes with baked maps.
 
-``inn.py`` owns the inn's layout, its other parts and its colliders. This module, its declared input ``rooms``, builds
-the two parts the player lives in, each as one material on unique UVs, high to low (docs/kit-standard.md#high-to-low):
+``inn.py`` owns the inn's layout and its colliders. This module, its declared input ``rooms``, builds the shell, the
+furniture, the roof, the ceiling and the door, each as one material on unique UVs, high to low (docs/kit-standard.md#high-to-low):
 
 - ``Part`` takes one description of a part and builds it twice. The **game mesh** is a box or a quad per timber, panel
   and item. The **source** is what a joiner and a mason would have made of it: single boards with gaps, laid stones,
@@ -22,7 +22,8 @@ import numpy as np
 
 MATERIAL = "greyhaven-inn"
 # Baked map sizes. The shell is about 400 m2: 2048 px is some 1.2 cm a texel, a pixel of the Greyhaven game camera.
-SIZES = {"shell": 2048, "furniture": 1024}
+# The roof's slopes are 160 m2, seen from above all day; the ceiling is hidden from whoever stands under it.
+SIZES = {"shell": 2048, "furniture": 1024, "roof": 2048, "ceiling": 1024, "door": 512}
 DATA_SHARE = 2              # the normal and packed maps are this many times smaller than the colour
 SAMPLES, MARGIN = 4, 3
 CAGE, REACH = 0.032, 0.09   # metres a bake ray starts out from the game mesh and travels in
@@ -32,6 +33,7 @@ SHARP = math.radians(35)
 # sRGB tones of the oak, by use: the shell's frame sits under the roof's timber and beside the Outpost's.
 TIMBER, FLOOR, BOARD, TOP = (0.37, 0.27, 0.19), (0.46, 0.36, 0.26), (0.47, 0.35, 0.24), (0.53, 0.40, 0.27)
 DADO, SHUTTER, STAVE = (0.43, 0.32, 0.22), (0.34, 0.37, 0.33), (0.49, 0.37, 0.25)
+SHINGLE, MOSS, CEILING, DOOR_OAK = (0.46, 0.39, 0.33), (0.33, 0.35, 0.21), (0.42, 0.32, 0.22), (0.50, 0.37, 0.25)
 PLASTER, STONE, MORTAR = (0.83, 0.78, 0.68), (0.50, 0.485, 0.455), (0.42, 0.40, 0.36)
 WHITE = (1.0, 1.0, 1.0)
 # Plain source materials: (sRGB colour, metallic, roughness, noise frequency per metre, noise depth, bump metres).
@@ -318,6 +320,29 @@ class Part:
                     p[a], p[b] = lo[a] + (hi[a] - lo[a]) * u / counts[0], lo[b] + (hi[b] - lo[b]) * v / counts[1]
                     quad.append(p)
                 self.polygon(quad, outward, kind, [tuple(base * (tint(p) if tint else 1.0)) for p in quad], at=at)
+
+    def prism(self, outline, back_at, front, kind="oak", *, key="", tone=TIMBER, at=IDENTITY, edges=None, back=False, along=(0, 1)):
+        """A flat piece of any ``outline`` in the first two coordinates, from ``back_at`` to ``front`` in the third: its
+        front, the sides whose ``edges`` are named (all, by default) and its ``back``. The oak runs along the outline's
+        corners ``along``."""
+        points = np.array(outline, dtype=float)
+        way = points[along[1]] - points[along[0]]
+        way = way / np.linalg.norm(way)
+        reach, across = points @ way, points @ np.array((-way[1], way[0]))
+        width, start = max(0.2, np.ptp(across)), 3 * rnd(key, "v")
+        cell = G["OAKS"][int(rnd(key, "cell") * 3)]
+        uvs = [G["timber_uv"](cell, float(a - across.min()) / width, start + float(r - reach.min()) / 2) for r, a in zip(reach, across)]
+        tint = self.oak(tone, key) if kind == "oak" else WHITE
+        middle = points.mean(axis=0)
+        for shown, d, outward in ((True, front, 1), (back, back_at, -1)):
+            if shown:
+                self.polygon([(*p, d) for p in points], (0, 0, outward), kind, tint, uvs, at=at)
+        for n in range(len(points)) if edges is None else edges:
+            p, q = points[n], points[(n + 1) % len(points)]
+            outward = np.array((q[1] - p[1], p[0] - q[0]))
+            outward = outward if outward @ ((p + q) / 2 - middle) > 0 else -outward
+            self.polygon([(*p, back_at), (*q, back_at), (*q, front), (*p, front)], (*outward, 0), kind, times(tint, 0.9),
+                         [uvs[n], uvs[(n + 1) % len(points)]] * 2, at=at)
 
     def lathe(self, centre, rows, sides, kind="oak", *, tone=TOP, key="", at=IDENTITY, caps=(True, True), staves=0, turn=0.0, flat=False):
         """Rings of ``rows`` (radius, height) about a vertical axis. The source takes four times the sides, or ``staves``
@@ -671,6 +696,230 @@ def shell(part):
     return walls_end
 
 
+# ---------------------------------------------------------------- the roof, the ceiling and the door
+
+SLAB = 0.12                 # the roof's thickness, plumb
+VERGE = 0.06                # the bargeboards' thickness, at the roof's two ends
+BARGE = 0.19                # their depth, plumb
+COURSES = 24                # shingle courses from the eave to the ridge
+GABLE_PROUD = {"rafter": 0.034, "post": PROUD, "brace": BRACE_PROUD}
+HIDDEN = 0.12               # texel density of a face that only closes the mesh: the roof's underside, the ceiling's top
+
+
+def patches(*keys, size=1.0):
+    """Smooth blotches in [0, 1] over a plane, ``size`` metres apart: rnd at the lattice, eased between."""
+    def value(a, b):
+        a, b = a / size, b / size
+        i, j = math.floor(a), math.floor(b)
+        u, v = smoothstep(0, 1, a - i), smoothstep(0, 1, b - j)
+        row = lambda n: rnd(*keys, i, n) * (1 - u) + rnd(*keys, i + 1, n) * u
+        return row(j) * (1 - v) + row(j + 1) * v
+    return value
+
+
+def pitch():
+    """The roof's run from ridge to eave, the eave's top and the rise over the run."""
+    run = L["HZ"] + L["EAVE_OUT"]
+    under = L["WALL_H"] - (L["RIDGE_Y"] - SLAB - L["WALL_H"]) * L["EAVE_OUT"] / L["HZ"]
+    return run, under + SLAB, (L["RIDGE_Y"] - SLAB - under) / run
+
+
+def shingles(part, sign, half, length, at):
+    """One slope's oak shingles, each lapping the two below, greyed by weather and mossed towards the eave."""
+    show, moss, stain = length / COURSES, patches("moss", sign, size=1.3), patches("stain", sign, size=2.1)
+    green = np.array(part.oak(MOSS, "moss", 0.0))
+    part.rect((-half, 0, -0.024), (half, length, -0.024), "z", 1, "dark", at=at)
+    for course in range(COURSES):
+        x, n = -half - between(0.0, 0.15, "shingle", sign, course), 0
+        while x < half:
+            key = ("shingle", sign, course, n)
+            e = x + between(0.11, 0.23, key, "width")
+            a, b = max(x + 0.003, -half), min(e - 0.003, half)
+            x, n = e, n + 1
+            if b - a < 0.03:
+                continue
+            foot = course * show + (between(-0.014, 0.014, key, "slip") if course else 0.0)
+            head = min(length, foot + show * 1.5)
+            butt, lean = 0.020 + between(-0.004, 0.005, key, "lift"), between(-0.0025, 0.0025, key, "lean")
+            tone = np.array(part.oak(SHINGLE, key, 0.24))
+            middle = ((a + b) / 2, foot + show / 2)
+            grown = 0.42 * smoothstep(0.52, 0.85, moss(*middle) + 0.16 * (1 - foot / length)) * between(0.6, 1.2, key, "grown")
+            tone = (tone * (1 - grown) + green * grown) * (0.80 + 0.34 * stain(*middle))
+            cell, slide, start = G["OAKS"][int(rnd(key, "cell") * 3)], rnd(key, "u"), 3 * rnd(key, "v")
+            uv = lambda s, t: G["timber_uv"](cell, min(1.0, (slide * (0.2 - min(b - a, 0.2)) + s - a) / 0.2), start + t / 2)
+            top = [(a, foot, butt - lean), (b, foot, butt + lean), (b, head, -0.014), (a, head, -0.014)]
+            shades = [tuple(tone * 0.98)] * 2 + [tuple(tone * 0.72)] * 2    # darker up under the next course
+            part.polygon(top, (0, 0, 1), "oak", shades, [uv(p[0], p[1] - foot) for p in top], at=at)
+            for p, q, outward in ((top[0], top[1], (0, -1, 0)), (top[1], top[2], (1, 0, 0)), (top[3], top[0], (-1, 0, 0))):
+                edge = [p, q, (q[0], q[1], -0.022), (p[0], p[1], -0.022)]
+                part.polygon(edge, outward, "oak", tuple(tone * 0.62), [uv(c[0], c[1] - foot) for c in edge], at=at)
+
+
+def gable(part, side, at, top, rise):
+    """The triangle over a side wall: plaster in a frame of rafters, a collar, posts and braces."""
+    under = lambda s: top - SLAB - rise * abs(s)          # the roof's underside over ``s`` along the wall
+    low = lambda s: under(s) - 0.18                       # the rafters' lower edge
+    base, half = L["WALL_H"], L["HZ"]
+    if not part.source:
+        part.polygon([(-half, base, RECESS), (half, base, RECESS), (0, under(0), RECESS)], (0, 0, 1), "plaster", at=at)
+    else:
+        mottle, step = patches(side, "gable", size=0.8), 0.2
+        base_tone = linear(PLASTER)
+        count = round(2 * half / step)
+        for n in range(count):
+            a, b = -half + step * n, -half + step * (n + 1)
+            rows = max(1, math.ceil((max(under(a), under(b)) - base) / step))
+            quads = [[(s, base + (under(s) - base) * t, RECESS) for s, t in ((a, k / rows), (b, k / rows), (b, (k + 1) / rows), (a, (k + 1) / rows))] for k in range(rows)]
+            for quad in quads:
+                def tint(p):
+                    dirt = (0.16 * (1 - smoothstep(0.0, 0.5, under(p[0]) - 0.15 - p[1])) + 0.10 * (1 - smoothstep(0.0, 0.4, p[1] - base)) + 0.12 * mottle(p[0], p[1]))
+                    return tuple(base_tone * np.array((1 - dirt, 1 - 1.08 * dirt, 1 - 1.22 * dirt)))
+                part.polygon(quad, (0, 0, 1), "plaster", [tint(p) for p in quad], at=at)
+    reach = lambda y: (low(0) - y) / rise                 # how far along the wall the rafters' lower edge is at ``y``
+    y0, y1, post, queen = 4.24, 4.38, POST / 2, 1.95
+    for sign in (-1, 1):
+        part.prism([(sign * half, base), (0, under(0)), (0, low(0)), (sign * reach(base), base)], -0.05, GABLE_PROUD["rafter"], key=(side, "rafter", sign), at=at, edges=(2,))
+        part.prism([(sign * queen - post, base), (sign * queen + post, base), (sign * queen + post, y0), (sign * queen - post, y0)], -0.05, GABLE_PROUD["post"], key=(side, "queen", sign), at=at, edges=(1, 3))
+        for name, foot, head in (("outer", (sign * 3.45, base), (sign * (queen + post), 3.98)), ("inner", (sign * (post + 0.02), base), (sign * (queen - post), 4.12))):
+            a, b = np.array(foot), np.array(head)
+            along = (b - a) / np.linalg.norm(b - a)
+            drop = np.array((0.0, 0.14 / abs(along[0])))    # its depth, plumb
+            level = 0.14 / abs(along[1])                    # and along the plate it stands on
+            outline = [a, b, b - drop, a - np.sign(along[0]) * np.array((-level, 0.0))]
+            part.prism([tuple(p) for p in outline], -0.05, GABLE_PROUD["brace"], key=(side, "brace", name, sign), at=at, edges=(0, 2))
+    part.prism([(-reach(y0), y0), (reach(y0), y0), (reach(y1), y1), (-reach(y1), y1)], -0.05, GABLE_PROUD["post"], key=(side, "collar"), at=at, edges=(0, 2))
+    for lo, hi in ((base, y0), (y1, low(0) + 0.05)):
+        part.prism([(-post, lo), (post, lo), (post, hi), (-post, hi)], -0.05, GABLE_PROUD["post"] - 0.003, key=(side, "king", lo), at=at, edges=(1, 3))
+    if part.source:
+        for s, y in ((queen, base + 0.09), (-queen, base + 0.09), (queen, y0 + 0.07), (-queen, y0 + 0.07), (0.0, y0 + 0.07), (0.0, base + 0.09), (0.0, low(0) - 0.02)):
+            for shift in (-0.03, 0.03):
+                part.box((s + shift - 0.011, y - 0.011, 0), (s + shift + 0.011, y + 0.011, PROUD + 0.009), at=at, tone=times(TIMBER, 0.7), key="pin", chamfer=0.004)
+
+
+def roof(part):
+    """Two shingled slopes closed below by their boards, bargeboards, a ridge log and the framed gables."""
+    run, top, rise = pitch()
+    ridge, hx, hz = L["RIDGE_Y"], L["HX"], L["HZ"]
+    end = hx + L["EAVE_OUT"]
+    log, deep = 0.095, BARGE + 0.095 * rise + 0.01        # the ridge log's half width and its depth, past the bargeboards
+    half, length, foot = end - VERGE, math.hypot(run, ridge - top), top - SLAB
+    under = lambda z: ridge - SLAB - rise * abs(z)
+    for sign in (-1, 1):
+        # The slope's own coordinates: along the eave, up the slope, out of it.
+        at = lambda p, sign=sign: (p[0], top + (p[1] * (ridge - top) + p[2] * run) / length, sign * (run + (-p[1] * run + p[2] * (ridge - top)) / length))
+        if not part.source:
+            part.rect((-half, 0, 0), (half, length, 0), "z", 1, "oak", at=at)
+            part.rect((-half, foot, sign * run), (half, top, sign * run), "z", sign > 0, "oak")
+            down = lambda x0, x1, z0, z1: part.polygon([(x, under(z), sign * z) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))], (0, -1, 0))
+            down(-half, half, hz, run)
+            for x in (-1, 1):
+                down(*sorted((x * hx, x * half)), 0.0, hz)
+            part.weight = HIDDEN
+            down(-hx, hx, 0.0, hz)
+            part.weight = 1.0
+        else:
+            shingles(part, sign, half, length, at)
+            z0, z1 = sorted((sign * run, sign * (run - 0.03)))
+            for n, (a, b) in enumerate(zip(np.linspace(-half, half, 5), np.linspace(-half, half, 5)[1:])):
+                part.box((a + 0.002, foot - 0.004, z0), (b - 0.002, top - 0.028, z1), key=("fascia", sign, n), chamfer=0.006)
+            # Below: the boards the shingles are nailed to, and the rafters' tails.
+            below = lambda p, sign=sign: (p[0], under(p[1]) + p[2], sign * p[1])
+            for n in range(9):
+                a, b = run - 0.225 - 0.62 * n + 0.004, run - 0.225 - 0.62 * (n - 1)
+                part.box((-half, max(a, 0.0), 0.002), (half, min(b, run - 0.032), 0.024), at=below, key=("sheathing", sign, n), tone=times(BOARD, 0.8), chamfer=0.003)
+            for n in range(16):
+                x = -half + 0.35 + (2 * half - 0.7) * n / 15
+                part.box((x - 0.045, 0.0, -0.022), (x + 0.045, run - 0.032, 0.01), at=below, key=("tail", sign, n), chamfer=0.006)
+        for x in (-1, 1):
+            # A bargeboard, butted to the ridge log and cut level at the eave.
+            face = lambda p, x=x, sign=sign: (x * (half + p[2]), p[1], sign * p[0])
+            outline = [(run, foot), (run, top), (log, ridge - rise * log), (log, ridge - rise * log - BARGE), (run - (foot - top + BARGE) / rise, foot)]
+            part.prism(outline, 0.0, VERGE, key=("barge", x, sign), at=face, edges=(0, 1, 3, 4), back=True, along=(1, 2))
+            if part.source:
+                for z in (run - 0.12, run - 0.2, log + 0.05):
+                    y = ridge - rise * z - 0.09
+                    part.box((z - 0.012, y - 0.012, VERGE - 0.01), (z + 0.012, y + 0.012, VERGE + 0.006), "iron", at=face, chamfer=0.005)
+    if part.source:
+        cuts = np.linspace(-end, end, 6)
+        for n, (a, b) in enumerate(zip(cuts, cuts[1:])):
+            part.box((a, ridge - deep, -log), (b - (0.004 if n < 4 else 0), ridge, log), key=("ridge", n), chamfer=0.018)
+    else:
+        part.box((-end, ridge - deep, -log), (end, ridge, log), key="ridge")
+    for side in ("left", "right"):
+        gable(part, side, walls()[side][2], ridge, rise)
+
+
+def ceiling(part):
+    """Boards on eight oak beams, smoked over the hearth and the bar."""
+    ix, iz, y = L["IX"], L["IZ"], L["CEILING_Y"]
+    beams = [-ix + 0.8 + 1.6 * n for n in range(8)]
+    smoked = patches("ceiling", size=1.6)
+    def soot(p):
+        hearth = 1 - smoothstep(0.4, 3.2, math.hypot(p[0] + ix, p[2]))
+        bar = 1 - smoothstep(0.5, 2.5, math.hypot((p[0] - 4.2) / 1.8, p[2] + 2.8))
+        return 1.08 - 0.5 * hearth - 0.14 * bar - 0.2 * smoked(p[0], p[2])
+    if not part.source:
+        stops = [-ix, *(x + s * 0.08 for x in beams for s in (-1, 1)), ix]
+        for a, b in zip(stops[::2], stops[1::2]):
+            part.rect((a, y, -iz), (b, y, iz), "y", 0, "oak")
+        part.weight = HIDDEN
+        part.rect((-ix, y + L["CEILING_T"], -iz), (ix, y + L["CEILING_T"], iz), "y", 1, "oak")
+        part.weight = 1.0
+    else:
+        part.box((-ix, y + 0.02, -iz), (ix, y + L["CEILING_T"] - 0.01, iz), "dark", chamfer=0.001)
+        z, row = -iz, 0
+        while z < iz - 1e-6:
+            e = z + between(0.18, 0.27, "ceiling", row)
+            e = iz if iz - e < 0.14 else e
+            joints = [-ix, *(x for n, x in enumerate(beams) if (n + 2 * row) % 5 == 0), ix]    # boards butt over a beam
+            for n, (a, b) in enumerate(zip(joints, joints[1:])):
+                part.box((a + 0.002, y + 0.006 * rnd("ceiling", row, n, "sag"), z + 0.003), (b - 0.002, y + L["CEILING_T"], e - 0.003), grain="x", tone=CEILING, key=("ceiling", row, n), chamfer=0.005, wear=soot, spread=0.16)
+            z, row = e, row + 1
+    for n, x in enumerate(beams):
+        part.box((x - 0.08, y - 0.2, -iz), (x + 0.08, y + (0.0 if not part.source else 0.02), iz), key=("ceiling-beam", n), skip=("y+", "z-", "z+"), chamfer=0.016, wear=lambda p: 0.55 + 0.45 * soot(p))
+
+
+def door(part):
+    """The leaf: planks on ledges and a brace inside, strap hinges and a pull on both faces. Its hinge is the origin."""
+    leaf, foot = L["LEAF"], L["FLOOR_T"]
+    x0, x1, y1, half = leaf["gap"], leaf["gap"] + leaf["width"] - 0.002, foot + leaf["height"], leaf["thickness"] / 2
+    grip = (x1 - 0.138, foot + 1.0)
+    def worn(p):
+        splash = 0.34 * (1 - smoothstep(0.0, 0.5, p[1] - foot))
+        hands = 0.16 * (1 - smoothstep(0.08, 0.4, math.hypot(p[0] - grip[0], (p[1] - grip[1] - 0.05) / 1.4)))
+        return 1.0 - splash + hands
+    part.boards((x0, foot, -half), (x1, y1, half), "x", 6, grain="y", tone=DOOR_OAK, key="door", gap=0.006, chamfer=0.006, wear=worn)
+    straps = (foot + 0.35, foot + leaf["height"] - 0.35)
+    for sign in (-1, 1):   # outside, then inside
+        at = lambda p, sign=sign: (p[0], p[1], -sign * (half + p[2]))
+        ledge = 0.0 if sign < 0 else 0.022
+        if part.source:
+            if ledge:
+                for y in straps:
+                    part.box((x0 + 0.03, y - 0.085, -0.01), (x1 - 0.03, y + 0.085, ledge), at=at, key=("ledge", y), chamfer=0.01, grain="x")
+                a, b = np.array((x0 + 0.1, straps[0] + 0.085)), np.array((x1 - 0.1, straps[1] - 0.085))
+                along = (b - a) / np.linalg.norm(b - a)
+                turned = lambda p: at((*(a + along * p[0] + np.array((-along[1], along[0])) * p[1]), p[2]))
+                part.box((0.03, -0.06, -0.01), (float(np.linalg.norm(b - a)) - 0.03, 0.06, ledge - 0.004), at=turned, key="door-brace", chamfer=0.008, grain="x")
+            for y in straps:
+                reach = x0 + 0.8 * leaf["width"]
+                part.prism([(x0, y - 0.034), (reach - 0.06, y - 0.02), (reach, y), (reach - 0.06, y + 0.02), (x0, y + 0.034)], -0.004, ledge + 0.008, "iron", key="strap", at=at)
+                for n in range(6):
+                    x = x0 + 0.05 + (reach - x0 - 0.14) * n / 5
+                    part.box((x - 0.011, y - 0.011, ledge), (x + 0.011, y + 0.011, ledge + 0.014), "iron", at=at, chamfer=0.005)
+            part.box((grip[0] - 0.032, grip[1] - 0.10, -0.004), (grip[0] + 0.032, grip[1] + 0.20, 0.006), "iron", at=at, chamfer=0.004)
+            part.box((grip[0] - 0.007, grip[1] - 0.075, 0.004), (grip[0] + 0.007, grip[1] - 0.04, 0.0075), "dark", at=at, chamfer=0.001)
+        # The pull stands as far out as the ring handles did, so the leaf keeps its box.
+        out = 0.05 + 0.035 * math.sin(math.radians(72))
+        for y in (grip[1] - 0.02, grip[1] + 0.14):
+            part.box((grip[0] - 0.011, y - 0.011, 0.0), (grip[0] + 0.011, y + 0.011, out - 0.02), "iron", at=at, skip=("z-", "z+"), chamfer=0.004)
+        part.box((grip[0] - 0.013, grip[1] - 0.04, out - 0.022), (grip[0] + 0.013, grip[1] + 0.16, out), "iron", at=at, chamfer=0.006)
+
+
+# The parts that are one object: their node and their builder.
+SINGLE = {"roof": ("inn.roof", roof), "ceiling": ("inn.ceiling", ceiling), "door": ("inn.door", door)}
+
+
 # ---------------------------------------------------------------- the furniture, each item about the middle of its foot
 
 def counter(part, width, depth, height, key, front):
@@ -994,7 +1243,7 @@ def split(obj, name, chosen, collection, offset=(0.0, 0.0)):
 
 
 def build(name, collection, wood, lod_bake=None, detail=False):
-    """The ``shell`` or the ``furniture`` as objects in ``collection``, baked when ``lod_bake`` is given. Without it, the
+    """One of the inn's drawn parts (``SIZES``) as objects in ``collection``, baked when ``lod_bake`` is given. Without it, the
     bare game mesh, or with ``detail`` its source. Returns the objects and the observations."""
     pair, ranges = [], []
     for source in (False, True) if lod_bake else (detail,):
@@ -1003,6 +1252,11 @@ def build(name, collection, wood, lod_bake=None, detail=False):
             cut = shell(part)
             if not source:
                 ranges = [("inn.walls", 0, cut), ("inn.floor", cut, len(part.faces))]
+        elif name in SINGLE:
+            node, make = SINGLE[name]
+            make(part)
+            if not source:
+                ranges = [(node, 0, len(part.faces))]
         else:
             for index, (model, make) in enumerate(models().items()):
                 start = len(part.faces)
@@ -1022,7 +1276,7 @@ def build(name, collection, wood, lod_bake=None, detail=False):
     if len(low.data.polygons) != len(game.faces):
         raise ValueError("the bake changed the inn's faces")
     for index, (label, start, end) in enumerate(ranges):
-        shift = 0.0 if name == "shell" else index * SPACING
+        shift = index * SPACING if name == "furniture" else 0.0
         objects.append(split(low, label, set(range(start, end)), collection, (shift, 0.0)))
     bpy.data.objects.remove(low)
     if name == "furniture":
