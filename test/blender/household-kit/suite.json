@@ -1,0 +1,8 @@
+{
+  "note": "The Household kit: three Blender runs side by side (the house, a woman, a man) and the KTX2 textures.",
+  "timeout": 30,
+  "ktx": true,
+  "lfs": [
+    "assets/canonical/quaternius.universal-base-characters-standard.superhero-*-fullbody-*/**"
+  ]
+}

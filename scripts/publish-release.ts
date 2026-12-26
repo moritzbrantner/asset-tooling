@@ -15,7 +15,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { findConsumers, loadConsumers, pinnedSha256, readArtifacts, type Artifacts, type Consumer, type Pin } from "./prepare-release.ts";
 import { KIT_BUDGETS, kitBudgetViolations, kitCost } from "./report-kit-costs.ts";
 import { verifyMapsShortbreadRelease } from "./build-maps-shortbread-release.ts";
@@ -513,6 +513,30 @@ export function staleVersions(release: string, tags: string[], pinned: string[],
   return newestFirst.slice(keep).filter((tag) => !pinned.includes(tag)).reverse();
 }
 
+/** How the notes of a version this workflow made begin. */
+const VERSION_NOTES = "Immutable build ";
+
+/**
+ * Whether retention may delete a version with these notes. The numbered releases made by hand before the workflow made
+ * versions (humanoid-ranger-male-v1 to -v9) stay while consumers need them (Atlas Decision 7.1.5): the settings
+ * playground downloads one and is not in consumers.json.
+ */
+export const madeByWorkflow = (notes: string) => notes.startsWith(VERSION_NOTES);
+
+/** The checksums of every other file of a version, as `sha256sum` writes them, for consumers that pin files instead of the tar. */
+export const FILE_LIST = "SHA256SUMS";
+/** The list's own checksum, where Renovate finds the one a pin must move to, as in `<archive>.tar.sha256`. */
+export const FILE_LIST_SHA256 = `${FILE_LIST}.sha256`;
+
+/** The FILE_LIST of a version that holds `assets` (name to `sha256:` digest), sorted by name. One changed file changes its checksum. */
+export function fileList(assets: Map<string, string | undefined>): string {
+  return [...assets].filter(([name]) => name !== FILE_LIST && name !== FILE_LIST_SHA256).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, digest]) => {
+    const sha256 = /^sha256:([0-9a-f]{64})$/.exec(digest ?? "")?.[1];
+    if (!sha256) throw new Error(`GitHub reports no sha256 for ${name}`);
+    return `${sha256}  ${name}\n`;
+  }).join("");
+}
+
 function run(command: string, args: string[], options: { allowFailure?: boolean } = {}): { ok: boolean; stdout: string; stderr: string } {
   const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const ok = result.status === 0;
@@ -680,6 +704,25 @@ function pruneRelease(name: string, built: string[], dryRun: boolean): void {
 }
 
 /**
+ * Adds FILE_LIST and then FILE_LIST_SHA256 to version `tag`, once every other file is there: until then Renovate finds
+ * no checksum for a list, so no pin can move to a version that is still being filled. It describes what the version
+ * holds, not what was built, and never replaces a finished list. Versions from before the lists get theirs too.
+ */
+export async function addFileList(tag: string, assets: typeof liveAssets = liveAssets, upload: typeof uploadAssets = uploadAssets): Promise<void> {
+  const live = assets(tag);
+  if (live.has(FILE_LIST_SHA256)) return;
+  const dir = await mkdtemp(path.join(tmpdir(), `${tag}-files-`));
+  try {
+    await writeFile(path.join(dir, FILE_LIST), fileList(live));
+    await writeFile(path.join(dir, FILE_LIST_SHA256), `${await sha256File(path.join(dir, FILE_LIST))}  ${FILE_LIST}\n`);
+    await upload(tag, dir, [FILE_LIST]);
+    await upload(tag, dir, [FILE_LIST_SHA256]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
  * Gives the build its own immutable `<release>-v<N>` release for the consumers Renovate keeps on one version, unless
  * the newest version already holds it (`changedReleaseFiles`: a consumer reads the files beside the tar from its version
  * too, #1312), then deletes the versions retention no longer keeps. A consumer's pinned version is never deleted; when
@@ -691,16 +734,19 @@ async function publishVersion(name: string, dir: string, files: string[], artifa
   const latest = Math.max(0, ...tags.map((tag) => versionOf(name, tag) ?? 0));
   if (latest && !(await changedAgainst(`${name}-v${latest}`, dir, files)).length) {
     console.log(`${name}: ${name}-v${latest} already holds this build of tar ${artifacts.sha256}`);
+    // A run that stopped between the last file and the list left a full version without one.
+    if (!dryRun) await addFileList(`${name}-v${latest}`);
   } else {
     const tag = `${name}-v${latest + 1}`;
     if (dryRun) {
       console.log(`${name}: would create ${tag} with ${files.join(", ")}`);
     } else {
-      const notes = `Immutable build ${latest + 1} of the rolling \`${name}\` release (tar sha256 \`${artifacts.sha256}\`). Renovate moves consumer pins here; retention keeps the newest ${KEPT_VERSIONS} and every pinned version.`;
+      const notes = `${VERSION_NOTES}${latest + 1} of the rolling \`${name}\` release (tar sha256 \`${artifacts.sha256}\`). Renovate moves consumer pins here; retention keeps the newest ${KEPT_VERSIONS} and every pinned version.`;
       const target = process.env.GITHUB_SHA ? ["--target", process.env.GITHUB_SHA] : [];
       // Created empty, then filled in paced batches (#982): one create with every file ran into the same rate limit.
       runWithRetry(["release", "create", tag, "--repo", TOOLING_REPO, "--latest=false", "--title", tag, "--notes", notes, ...target], `${name}: create ${tag}`);
       await uploadAssets(tag, dir, files);
+      await addFileList(tag);
       console.log(`${name}: created ${tag}`);
       tags.push(tag);
     }
@@ -712,6 +758,10 @@ async function publishVersion(name: string, dir: string, files: string[], artifa
   }
   const pinned = pins.map((content) => pinnedVersion(name, content!)).filter((tag): tag is string => tag !== undefined);
   for (const tag of staleVersions(name, tags, pinned)) {
+    if (!madeByWorkflow(JSON.parse(run("gh", ["release", "view", tag, "--repo", TOOLING_REPO, "--json", "body"]).stdout).body)) {
+      console.log(`${name}: keeping ${tag}, which was made by hand`);
+      continue;
+    }
     console.log(`${name}: ${dryRun ? "would delete" : "deleting"} ${tag}, past the newest ${KEPT_VERSIONS} and pinned by no consumer`);
     if (!dryRun) runWithRetry(["release", "delete", tag, "--repo", TOOLING_REPO, "--cleanup-tag", "--yes"], `${name}: delete ${tag}`);
   }

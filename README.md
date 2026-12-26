@@ -56,7 +56,7 @@ It never uploads. Once the release is replaced, the coordinator runs the land li
 
 ### Following a release with Renovate
 
-A consumer can avoid re-pins entirely (Atlas Decision 7.1.8). Its `consumers.json` entry says `"updates": "renovate"` and names its `pinFile`, and nothing else. For such a release, every publish whose tar, or any other file by the rule above, differs from the newest version also creates an immutable `<release>-v<N>` release with the same files (`--latest=false`). A dispatch whose build is already live creates the first version if none exists. Publishing never waits for these consumers. Retention deletes versions past the newest five unless a consumer's pin file on its default branch still downloads them; when a pin file cannot be read, nothing is deleted.
+A consumer can avoid re-pins entirely (Atlas Decision 7.1.8). Its `consumers.json` entry says `"updates": "renovate"` and names its `pinFile`, and nothing else. For such a release, every publish whose tar, or any other file by the rule above, differs from the newest version also creates an immutable `<release>-v<N>` release with the same files (`--latest=false`). A dispatch whose build is already live creates the first version if none exists. Publishing never waits for these consumers. Retention deletes versions this workflow made past the newest five unless a consumer's pin file on its default branch still downloads them; when a pin file cannot be read, nothing is deleted.
 
 The consumer pins one version in its `<release>.pin.json`, with these three keys in this order:
 
@@ -68,7 +68,21 @@ The consumer pins one version in its `<release>.pin.json`, with these three keys
 }
 ```
 
-It reads any other release file it needs (`lineage.json`, descriptors) from the same versioned release and checks it against the tar, so it commits no copies. Its Renovate config extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. Renovate then finds the newer `<release>-v<N>`, reads the new sha256 from its `<release>.tar.sha256`, rewrites the URL and hash, and merges the PR when the consumer's CI is green.
+It reads any other release file it needs (`lineage.json`, descriptors) from the same versioned release and checks it against the tar, so it commits no copies.
+
+A consumer that downloads a release file by file, because it needs files the tar does not hold or only some of them, pins the version's `SHA256SUMS` instead: `filesUrl` and `filesSha256` in place of `tarUrl` and `tarSha256`, in the same order.
+
+```json
+{
+  "release": "humanoid-equipment",
+  "filesUrl": "https://github.com/moritzbrantner/asset-tooling/releases/download/humanoid-equipment-v1/SHA256SUMS",
+  "filesSha256": "<sha256 of SHA256SUMS>"
+}
+```
+
+`SHA256SUMS` lists the sha256 of every other file of its version, so one changed file changes the pin. The consumer checks the list against the pin and each file it downloads against the list. The publisher adds the list and its own `SHA256SUMS.sha256` after every other file, so Renovate cannot move a pin to a version that is still being filled. Only `<release>-v<N>` versions have the list, not the rolling releases. A version made before the lists gets one at the next publish that finds it current.
+
+The consumer's Renovate config extends `github>moritzbrantner/asset-tooling//renovate/asset-releases`. Renovate then finds the newer `<release>-v<N>`, reads the new sha256 from its `<release>.tar.sha256` or `SHA256SUMS.sha256`, rewrites the URL and hash, and merges the PR when the consumer's CI is green.
 
 ### Releases no active consumer fetches
 
@@ -272,6 +286,8 @@ The [selected-bundle adoption example](examples/selected-bundle/README.md) consu
 [Grass/soil corner tiles](docs/transition-tiles.md) provide a complete sixteen-piece 2D transition family, ordered edge ports, selected atlas bundles and independently checked pixel seams. [Field path tiles](docs/field-path-tiles.md) (#143) add the edge family a path network needs: ends, straights, bends, tees and a crossroads. They are textured, with patterns that repeat once per tile in world space, so tiles that agree on an edge continue each other's pixels. Turned pieces are redrawn with the world's furrows and light, mirroring is refused, and a typed manifest and component builds go with them.
 
 [Modular fence pieces](docs/fence-kit.md) supply native end/straight/corner/tee GLBs, declared edge ports with quarter-turn rotation, and a reference layout evaluator for connection checks. The [fence and wall kit](docs/fence-wall-kit.md) (#143) builds rail fences and a stone wall in end, straight, corner, tee and cross pieces. Their ports share one cross-section with an identity, so every joint meets in the same edge loop with matching normals and UVs at any quarter turn. It has a typed manifest, component builds that keep the other pieces when one changes, and a review kit that render-engine draws.
+
+The [household kit](docs/household-kit.md) is a house, its furniture and garden, and a woman and a man with everyday clothes and movements, for Household.
 
 [Weapon recipes](docs/weapon-recipes.md) author an original arming sword and heater shield in the [humanlike style](docs/style-humanlike.md), each with a `grip` node at its origin. The [humanoid-sockets-v1](docs/humanoid-sockets.md) descriptor attaches them to the Ranger's hands, back and hip.
 

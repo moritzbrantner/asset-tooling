@@ -14,7 +14,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { sourceClosure, touches } from "./source-closure.ts";
-import { plan as releasePlan, SHARED_SOURCES, type PlanEntry } from "./publish-release.ts";
+import { plan as releasePlan, releaseSources, rollingRelease, SHARED_SOURCES, type PlanEntry } from "./publish-release.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 
@@ -111,7 +111,7 @@ export type CiPlan = {
    * loaders before merge. A change to the files every release shares (SHARED_SOURCES: the lockfile, the packer)
    * would rebuild all of them, so it is left to the same check in the publish job, which still runs before upload.
    */
-  releases: PlanEntry[];
+  releases: ReleaseJob[];
   "canonical-storage": boolean;
   "processing-contract": boolean;
   stability: boolean;
@@ -162,6 +162,18 @@ function covers(sources: Set<string>, file: string): boolean {
     if (sources.has(file.slice(0, end))) return true;
   }
   return false;
+}
+
+/** A script that only renders pictures of a kit for people to look at. */
+const REVIEW_SCRIPT = /^adapters\/blender\/([a-z0-9_]+)_review\.py$/;
+
+/** A Blender adapter no test's closure reaches is loaded some other way, so it counts for every job. Not a review script: no build loads one. */
+const countsForAll = (file: string, reached: Set<string>) => file.startsWith("adapters/blender/") && !covers(reached, file) && !REVIEW_SCRIPT.test(file);
+
+/** Whether `file` is the review script of `suite`'s kit: `stunt_track_review.py` of `stunt-track` or `stunt-track-kit`. One a test reaches counts through its closure instead. */
+function reviews(file: string, suite: string, reached: Set<string>): boolean {
+  const kit = REVIEW_SCRIPT.exec(file)?.[1]?.replaceAll("_", "-");
+  return kit !== undefined && (suite === kit || suite === `${kit}-kit`) && !covers(reached, file);
 }
 
 /** Each suite's tests, the source closure of every test, and all of those closures' paths together. */
@@ -319,14 +331,14 @@ function jobSources(job: BlenderJob, root: string, sources: BlenderSources): (fi
   const payloads = job.lfs ? job.lfs.split(",").map((pattern) => new Bun.Glob(pattern)) : [];
   return (file) =>
     covers(named, file) || payloads.some((glob) => glob.match(file)) ||
-    (file.startsWith("adapters/blender/") && !covers(sources.reached, file));
+    countsForAll(file, sources.reached) || reviews(file, job.suite, sources.reached);
 }
 
 /**
  * The tracked files a job's digest covers, in git's order: every file that could pick the job. Those are the files
  * blenderPlan looks at (the validation, runtime and Blender runtime files, the closures of the job's tests, its
- * suite.json and canonical payloads, the Blender adapters no closure reaches) and BLENDER_JOB. A release's data
- * file is in when its build script is, as in the plan.
+ * suite.json and canonical payloads, the Blender adapters no closure reaches, its kit's review script) and BLENDER_JOB.
+ * A release's data file is in when its build script is, as in the plan.
  */
 export function inputFiles(job: BlenderJob, root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root)): string[] {
   const picks = jobSources(job, root, sources);
@@ -373,6 +385,43 @@ export function withInputs(jobs: BlenderJob[], root = ROOT, blobs = trackedBlobs
       if (!read.includes(file)) hasher.update(`\0${file}\0${part(file, false, picks) ?? ""}`);
     }
     return { ...job, inputs: hasher.digest("hex") };
+  });
+}
+
+/** A release-consumer job: the release's plan entry and, from the command line, the digest of what its job reads. */
+export type ReleaseJob = PlanEntry & { inputs?: string };
+
+/** What every release-consumer job runs or reads besides the release's own sources: its steps, their scripts and the game's loaders. */
+const RELEASE_JOB = [
+  ".github/workflows/validate.yml", ".github/actions/build-release", "scripts/game-loaders", "consumers/mmorpg-native", "assets/authored",
+  "stability/processors.json", "stability/processor-cargo-patch.toml", "adapters/blender/release.json",
+];
+const RELEASE_SCRIPTS = [
+  "publish-release", "check-game-loaders", "generation-cache", "repeatable-blender", "install-blender", "install-ffmpeg", "install-mtree", "fetch-world-sources",
+].map((name) => `scripts/${name}.ts`);
+
+/**
+ * The tracked files a release-consumer job's digest covers: every file that could pick the job (releaseSources), what
+ * all of these jobs share, and for a Blender build the adapters no test reaches, which may be loaded some other way.
+ */
+export function releaseInputFiles(entry: PlanEntry, root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root), scripts = sourceClosure(RELEASE_SCRIPTS, root)): string[] {
+  // The scripts name the payloads' root for the releases that read payloads; those have it in their own sources.
+  const named = new Set([...RUNTIME, ...RELEASE_JOB, ...scripts.filter((source) => source !== STORAGE_ROOT), ...releaseSources(rollingRelease(entry.release), root)]);
+  return [...blobs.keys()].filter((file) => covers(named, file) || (entry.blender && countsForAll(file, sources.reached)));
+}
+
+/**
+ * Each release with `inputs`, as withInputs does for the Blender jobs, so validate.yml can skip a build whose exact
+ * inputs already passed. The job itself adds the live release it compares with, which is not in the repository.
+ */
+export function withReleaseInputs(entries: PlanEntry[], root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root)): ReleaseJob[] {
+  if (entries.length === 0) return [];
+  const scripts = sourceClosure(RELEASE_SCRIPTS, root);
+  return entries.map((entry) => {
+    const hasher = new Bun.CryptoHasher("sha256");
+    hasher.update(JSON.stringify(entry));
+    for (const file of releaseInputFiles(entry, root, blobs, sources, scripts)) hasher.update(`\0${file}\0${blobs.get(file)}`);
+    return { ...entry, inputs: hasher.digest("hex") };
   });
 }
 
@@ -424,8 +473,8 @@ const unknown = (changed: string[] | "all"): changed is "all" => changed === "al
 /**
  * The Blender jobs `changed` picks. A Blender test runs when its own closure changed (a directory it names covers the
  * files in it). A Blender adapter no test's closure reaches is loaded some other way, so it runs every suite rather
- * than none. A suite's own suite.json or canonical payloads run that whole suite. `catalog` maps a changed catalog
- * manifest to the payload paths of its changed entries.
+ * than none; a review script runs only its kit's suite, if there is one. A suite's own suite.json or canonical
+ * payloads run that whole suite. `catalog` maps a changed catalog manifest to the payload paths of its changed entries.
  */
 export function blenderPlan(changed: string[] | "all", root = ROOT, sources?: BlenderSources, catalog?: Map<string, string[]>): BlenderJob[] {
   if (unknown(changed)) {
@@ -438,9 +487,10 @@ export function blenderPlan(changed: string[] | "all", root = ROOT, sources?: Bl
   const code = [...new Set(withReleaseScripts(changed, root).filter((file) => !DOCUMENTATION.test(file)).flatMap((file) => catalog?.get(file) ?? [file]))];
   const { suites, closures, reached } = sources ?? blenderSources(root);
   const allBlender = matches(RUNTIME, code) || matches(BLENDER_RUNTIME, code) ||
-    code.some((file) => file.startsWith("adapters/blender/") && !covers(reached, file));
+    code.some((file) => countsForAll(file, reached));
   return suites.flatMap(({ suite, tests }) => {
-    const whole = allBlender || lfsMatches(suite.lfs, code) || code.includes(`${BLENDER_DIR}/${suite.suite}/${SUITE_FILE}`);
+    const whole = allBlender || lfsMatches(suite.lfs, code) || code.includes(`${BLENDER_DIR}/${suite.suite}/${SUITE_FILE}`) ||
+      code.some((file) => reviews(file, suite.suite, reached));
     const selected = whole ? tests : tests.filter((test) => matches(closures.get(test)!, code));
     return jobsOf(suite, tests, selected);
   });
@@ -549,5 +599,6 @@ if (import.meta.main) {
     ...planned,
     blender: withInputs(planned.blender, ROOT, blobs, sources, after),
     checks: checkJobs(planned.os, ROOT, blobs),
+    releases: branch ? [] : withReleaseInputs(planned.releases, ROOT, blobs, sources),
   }, { branch }));
 }

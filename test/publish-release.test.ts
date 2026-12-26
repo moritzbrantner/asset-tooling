@@ -12,7 +12,7 @@ import { sourceClosure } from "../scripts/source-closure.ts";
 import { readArtifacts, type Consumer } from "../scripts/prepare-release.ts";
 import { KIT_BUDGETS } from "../scripts/report-kit-costs.ts";
 import {
-  MANUAL_RELEASES, RELEASE_NODE_FAMILIES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, missingOrDifferent, pinnedVersion, plan, planDependencyChanges, planEntry,
+  FILE_LIST, FILE_LIST_SHA256, MANUAL_RELEASES, RELEASE_NODE_FAMILIES, ROLLING_RELEASES, UPLOAD_BACKOFF_MS, UPLOAD_BATCH, addFileList, blockingConsumers, changedDependencyFamilies, changedReleaseFiles, fileList, madeByWorkflow, missingOrDifferent, pinnedVersion, plan, planDependencyChanges, planEntry,
   releaseFiles, releaseSources, retryableGhError, rollingRelease, sameJsonStructure, staleReleaseFiles, staleVersions, touches, typecheckOnlyDependencyChange, uploadBatches, versionOf, type FetchFile,
 } from "../scripts/publish-release.ts";
 
@@ -366,5 +366,61 @@ describe("publish-release", () => {
     expect(staleVersions("kit", tags, ["kit-v2"])).toEqual(["kit-v1", "kit-v3", "kit-v4"]);
     expect(staleVersions("kit", tags, [], 9)).toEqual([]);
     expect(staleVersions("kit", ["kit-v10", "kit-v9"], [], 1)).toEqual(["kit-v9"]);
+    expect(madeByWorkflow("Immutable build 3 of the rolling `kit` release (tar sha256 `aa`).")).toBe(true);
+    expect(madeByWorkflow("v8 plus appearance variants (#116):")).toBe(false);
+  });
+
+  /** A version's assets as GitHub reports them, and an upload that adds to them and records its order. */
+  function version(files: Record<string, string>) {
+    const assets = new Map<string, string | undefined>(Object.entries(files).map(([name, sha256]) => [name, `sha256:${sha256}`]));
+    const uploads: string[][] = [], texts = new Map<string, string>();
+    const upload = async (_tag: string, dir: string, names: string[]) => {
+      uploads.push(names);
+      for (const name of names) {
+        texts.set(name, await readFile(path.join(dir, name), "utf8"));
+        assets.set(name, `sha256:${new Bun.CryptoHasher("sha256").update(texts.get(name)!).digest("hex")}`);
+      }
+    };
+    return { assets, uploads, texts, add: () => addFileList("kit-v1", () => assets, upload) };
+  }
+
+  test("a version lists the checksum of every other file, and one changed file changes the list's own", async () => {
+    const one = version({ "b.gltf": OLD, "kit.tar": NEW, "a.bin": NEW }), other = version({ "b.gltf": NEW, "kit.tar": NEW, "a.bin": NEW });
+    await one.add();
+    await other.add();
+    expect(one.texts.get(FILE_LIST)).toBe(`${NEW}  a.bin\n${OLD}  b.gltf\n${NEW}  kit.tar\n`);
+    expect(`sha256:${one.texts.get(FILE_LIST_SHA256)}`).toBe(`${one.assets.get(FILE_LIST)}  ${FILE_LIST}\n`);
+    expect(other.assets.get(FILE_LIST)).not.toBe(one.assets.get(FILE_LIST));
+    expect(() => fileList(new Map([["a.bin", undefined]]))).toThrow("no sha256 for a.bin");
+  });
+
+  test("the list's checksum goes up last, a finished list stays, and one cut off before it is finished", async () => {
+    const kit = version({ "kit.tar": NEW });
+    await kit.add();
+    expect(kit.uploads).toEqual([[FILE_LIST], [FILE_LIST_SHA256]]);
+    // Someone replaced a file afterwards: pins to the list must fail on that file, not follow it.
+    kit.assets.set("kit.tar", `sha256:${OLD}`);
+    await kit.add();
+    expect(kit.uploads).toHaveLength(2);
+    const cut = version({ "kit.tar": NEW, [FILE_LIST]: OLD });
+    await cut.add();
+    expect(cut.texts.get(FILE_LIST)).toBe(`${NEW}  kit.tar\n`);
+    expect(cut.assets.has(FILE_LIST_SHA256)).toBe(true);
+  });
+
+  test("the Renovate preset reads pins of a tar and of a file list", () => {
+    const [manager] = JSON.parse(readFileSync("renovate/asset-releases.json", "utf8")).customManagers;
+    const base = "https://github.com/moritzbrantner/asset-tooling/releases/download";
+    const tar = { release: "kit", tarUrl: `${base}/kit-v7/kit.tar`, tarSha256: OLD }, files = { release: "loose-kit", filesUrl: `${base}/loose-kit-v10/${FILE_LIST}`, filesSha256: NEW };
+    const read = (pins: unknown) => {
+      const text = JSON.stringify(pins, null, 2);
+      return (manager.matchStrings as string[]).flatMap((match) => [...text.matchAll(new RegExp(match, "g"))].map(({ groups }) => ({ ...groups })));
+    };
+    expect(read({ pins: [files, tar] })).toEqual([
+      { depName: "kit", currentValue: "kit-v7", currentDigest: OLD }, { depName: "loose-kit", currentValue: "loose-kit-v10", currentDigest: NEW },
+    ]);
+    // Not the rolling release, whose files change, and not a file other than the list.
+    expect(read([{ ...files, filesUrl: `${base}/loose-kit/${FILE_LIST}` }, { ...files, filesUrl: `${base}/loose-kit-v10/a.bin` }])).toEqual([]);
+    expect(pinnedVersion("loose-kit", JSON.stringify([tar, files]))).toBe("loose-kit-v10");
   });
 });
