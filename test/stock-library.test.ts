@@ -167,18 +167,44 @@ test("repair a collapsed UV without moving a corner or changing the adjacent tri
   doc.createScene().addChild(doc.createNode().setMesh(mesh));
   const p = doc.createPrimitive().setMaterial(doc.createMaterial().setNormalTexture(doc.createTexture()));
   mesh.addPrimitive(p);
-  p.setIndices(doc.createAccessor().setBuffer(buffer).setType("SCALAR").setArray(new Uint16Array([0,1,2,2,1,3])));
-  p.setAttribute("POSITION", doc.createAccessor().setBuffer(buffer).setType("VEC3")
-    .setArray(new Float32Array([0,0,0, 1,0,0, 0,1,0, 1,1,0])));
-  p.setAttribute("NORMAL", doc.createAccessor().setBuffer(buffer).setType("VEC3")
-    .setArray(new Float32Array([0,0,1, 0,0,1, 0,0,1, 0,0,1])));
-  p.setAttribute("TEXCOORD_0", doc.createAccessor().setBuffer(buffer).setType("VEC2")
-    .setArray(new Float32Array([0,0, 1,0, 0,1, 0,1])));
-  const corners = (key:string) => Array.from(p.getIndices()!.getArray()!, i => p.getAttribute(key)!.getElement(i,[]));
-  const points = corners("POSITION"), before = corners("TEXCOORD_0");
+  p.setIndices(
+    doc
+      .createAccessor()
+      .setBuffer(buffer)
+      .setType("SCALAR")
+      .setArray(new Uint16Array([0, 1, 2, 2, 1, 3])),
+  );
+  p.setAttribute(
+    "POSITION",
+    doc
+      .createAccessor()
+      .setBuffer(buffer)
+      .setType("VEC3")
+      .setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0])),
+  );
+  p.setAttribute(
+    "NORMAL",
+    doc
+      .createAccessor()
+      .setBuffer(buffer)
+      .setType("VEC3")
+      .setArray(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1])),
+  );
+  p.setAttribute(
+    "TEXCOORD_0",
+    doc
+      .createAccessor()
+      .setBuffer(buffer)
+      .setType("VEC2")
+      .setArray(new Float32Array([0, 0, 1, 0, 0, 1, 0, 1])),
+  );
+  const corners = (key: string) =>
+    Array.from(p.getIndices()!.getArray()!, (i) => p.getAttribute(key)!.getElement(i, []));
+  const points = corners("POSITION"),
+    before = corners("TEXCOORD_0");
   expect(await repairStockUVs(doc)).toBe(1);
   expect(corners("POSITION")).toEqual(points);
-  expect(corners("TEXCOORD_0").slice(0,3)).toEqual(before.slice(0,3));
+  expect(corners("TEXCOORD_0").slice(0, 3)).toEqual(before.slice(0, 3));
   expect(corners("TEXCOORD_0").slice(3)).not.toEqual(before.slice(3));
   expect(p.getAttribute("TANGENT")).toBeTruthy();
   expect(await repairStockUVs(doc)).toBe(0);
@@ -186,17 +212,22 @@ test("repair a collapsed UV without moving a corner or changing the adjacent tri
 
 import { roomPlan } from "../scripts/stock-library.ts";
 test("scaled wing and cellar route reaches both sides of each sliding portal", () => {
-  for (const floors of [2,3,5]) {
-    const input = { floors, door: -.78, scale:[1.2,1.1] as [number,number], wing:"loft" as const, cellar:true };
+  for (const floors of [2, 3, 5]) {
+    const input = { floors, door: -0.78, scale: [1.2, 1.1] as [number, number], wing: "loft" as const, cellar: true };
     const plan = roomPlan(input)!;
     const path = navigation(input)!;
     expect(path[0]).toEqual(path.at(-1)!);
-    expect(plan.rooms.length).toBe(floors*2+1);
-    expect(plan.portals.length).toBe(floors*2);
+    expect(plan.rooms.length).toBe(floors * 2 + 1);
+    expect(plan.portals.length).toBe(floors * 2);
     for (const room of plan.rooms)
-      expect(path.some(([x,y,z]) => x>room.min[0]! && x<room.max[0]! && y===room.min[1] && z>room.min[2]! && z<room.max[2]!)).toBe(true);
-    expect(path.some(p => p[1] === -3)).toBe(true);
-    expect(() => navigation({ floors, door: -.65, cellar:true })).toThrow("Invalid connected plan");
+      expect(
+        path.some(
+          ([x, y, z]) =>
+            x > room.min[0]! && x < room.max[0]! && y === room.min[1] && z > room.min[2]! && z < room.max[2]!,
+        ),
+      ).toBe(true);
+    expect(path.some((p) => p[1] === -3)).toBe(true);
+    expect(() => navigation({ floors, door: -0.65, cellar: true })).toThrow("Invalid connected plan");
   }
 });
 
@@ -204,13 +235,95 @@ import { islands } from "../scripts/stock-sliders.ts";
 test("door binding keeps an intersecting rail whole across split normal seams", () => {
   const doc = new Document();
   const buffer = doc.createBuffer();
-  const part = doc.createPrimitive().setIndices(doc.createAccessor().setBuffer(buffer).setType("SCALAR")
-    .setArray(new Uint16Array([0,1,2, 3,4,5, 6,7,8])));
-  part.setAttribute("POSITION", doc.createAccessor().setBuffer(buffer).setType("VEC3")
-    .setArray(new Float32Array([0,0,0, 0,1,0, 1,0,0, 0,0,0, 1,0,0, 0,0,3, .1,.1,.1, .2,.1,.1, .2,.1,.2])));
+  const part = doc.createPrimitive().setIndices(
+    doc
+      .createAccessor()
+      .setBuffer(buffer)
+      .setType("SCALAR")
+      .setArray(new Uint16Array([0, 1, 2, 3, 4, 5, 6, 7, 8])),
+  );
+  part.setAttribute(
+    "POSITION",
+    doc
+      .createAccessor()
+      .setBuffer(buffer)
+      .setType("VEC3")
+      .setArray(
+        new Float32Array([
+          0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1, 0.2, 0.1, 0.2,
+        ]),
+      ),
+  );
   const groups = islands(part);
   expect(groups.length).toBe(2);
   expect(groups[0]!.vertices.size).toBe(6);
-  expect(groups[0]!.bounds.max).toEqual([1,1,3]);
+  expect(groups[0]!.bounds.max).toEqual([1, 1, 3]);
   expect(groups[1]!.vertices.size).toBe(3);
+});
+
+import { waterfront, type Waterfront } from "../scripts/stock-waterfront.ts";
+import { crossing } from "../scripts/stock-crossing.ts";
+
+const plots: Parameters<typeof waterfront>[0] = [
+  {
+    key: "wing",
+    footprint: [-2, -2, 6, 2],
+    options: { door: -1 },
+    plan: { rooms: [{ min: [2, -3, -2], max: [6, 0, 2] }] },
+  },
+  { key: "mill", footprint: [-3, -3, 3, 3], options: {} },
+  { key: "bridge", footprint: [-3, -1, 3, 1], options: {} },
+  { key: "post", footprint: [-0.2, -0.25, 0.2, 0.25], options: {} },
+];
+const quay: Waterfront = {
+  width: 5.8,
+  walk: 3,
+  gap: 0.3,
+  bridge: "bridge",
+  banks: [
+    [["wing"], ["mill", "wing"]],
+    [["mill", "wing"], ["wing"]],
+  ],
+  furniture: ["post"],
+};
+
+test("a waterfront leaves both reflected approaches, bridge ends and basement stairs clear", () => {
+  const plan = waterfront(plots, 71, quay);
+  expect(plan).toEqual(waterfront(plots, 71, quay));
+  expect(plan).not.toEqual(waterfront(plots, 9042, quay));
+  for (const p of plan.placements) {
+    const [x, , z] = p.position;
+    if (p.role === "fitting") {
+      expect(Math.abs(x)).toBeGreaterThanOrEqual(1.59);
+      for (const door of plan.approaches.filter((d) => d.row === p.row))
+        expect(Math.abs(x - door.x)).toBeGreaterThanOrEqual(0.899);
+    }
+    if (p.key === "wing") {
+      const centre = x + (p.row ? -4 : 4);
+      expect(
+        plan.slabs.some(
+          (s) => Math.abs(s.position[0] - centre) < s.size[0] / 2 && Math.abs(s.position[2] - z) < s.size[2] / 2,
+        ),
+      ).toBe(false);
+    }
+  }
+  expect(plan.placements.filter((p) => p.role === "building")).toHaveLength(4);
+  const scene = crossing(
+    plots.map((p) => ({
+      key: p.key,
+      contacts: p.key === "bridge" ? [{ role: "collision", shape: "box", min: [-3, -0.2, -1], max: [3, 0, 1] }] : [],
+    })),
+    plan,
+  );
+  expect(scene.boxes).toContainEqual({ min: [-1, -0.2, -3], max: [1, 0, 3] });
+  expect(scene.path.at(-1)).toEqual(scene.path[0]);
+});
+
+test("reject a narrow lane, short bridge, missing option or invalid cellar", () => {
+  expect(() => waterfront(plots, 71, { ...quay, width: 7 })).toThrow("Bridge");
+  expect(() => waterfront(plots, 71, { ...quay, walk: 1.8 })).toThrow("waterfront");
+  expect(() => waterfront(plots, 71, { ...quay, furniture: ["unknown"] })).toThrow("stock");
+  const broken = structuredClone(plots);
+  broken[0]!.plan!.rooms[0]!.min[0] = -8;
+  expect(() => waterfront(broken, 71, quay)).toThrow("basement");
 });

@@ -49,4 +49,15 @@ Run `bun test test/stock-library.test.ts` and `bun run typecheck`. Inspect the d
 
 An enterable stock part with a door and floor count carries a local route in metres. A connected wing adds named rooms and portals. An optional cellar extends the route below ground and back out. The packing step binds movable leaves to complete connected pieces of the full-detail display, including across UV seams. It rejects missing or welded pieces. The stored primitive and vertex indices belong to this exact level and must be rebuilt after geometry edits. Each travel vector is relative to the exported pose.
 
-Run `bun scripts/stock-walk.ts /work/stock` after packing. The capsule must complete the return route. Each negative check closes one opening at a time and requires the route to stop. The checks cover the sampled path and authored contacts. They do not prove reachability of arbitrary positions or alter a game's rules.
+Run `bun scripts/stock-walk.ts /work/stock` after packing. The player box must complete the return route. Each negative check closes one opening at a time and requires the route to stop. The checks cover the sampled path and authored contacts. They do not prove reachability of arbitrary positions or alter a game's rules.
+
+## Build and check a waterfront
+
+Pass the [Studio waterfront configuration](https://github.com/moritzbrantner/procgen-studio/blob/main/projects/geometry/steampunk/waterfront.json) in place of a rectangular stress layout. Each bank is an ordered list of lots. Each lot can name several stock keys for seeded selection. Use ground-level pivots, a facade facing positive Z, a bridge spanning local X with its deck at zero, and appropriate box contacts. The generator aligns the front of each measured footprint, reserves space for the door and crossing, and cuts paving around underground rooms. Wet paving and water are textured boxes. The water carries no collision or simulation.
+
+```sh
+bun scripts/stock-district.ts /work/kit /work/district /work/waterfront.json
+bun scripts/stock-walk.ts /work/kit /work/district/layout.json
+```
+
+The layout contains one local block in Y-up metres, with angles in radians. The review kit repeats the block on either side of a separate adaptive focus asset. A positive cell size batches nearby lots. A zero value keeps individual meshes for comparison. Regenerate after changing stock. The walk check reconstructs the plan and verifies the default model hashes. It transforms solid boxes and room routes into block coordinates, then walks to every enterable house and over the bridge both ways. A barrier across the deck must stop the same controller. Each test uses a 0.56 m square, 1.8 m high player box. Cylinders, arbitrary yaw and moving residents are outside this district check.

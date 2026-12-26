@@ -1,19 +1,29 @@
+import { waterfront } from "./stock-waterfront.ts";
+import { crossing } from "./stock-crossing.ts";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { join } from "node:path";
 import { navigation, roomPlan, type Placement, type Waypoint } from "./stock-library.ts";
 
 type Box = { min: [number, number, number]; max: [number, number, number] };
 type Slider = Box & { kind: string; travel: number[]; contact?: string };
-type Building = { key: string; sliders?: Slider[]; plan?: ReturnType<typeof roomPlan>; options: Placement; path: Waypoint[]; contacts: (Box & { role: string; shape: string; boxes: Box[] })[] };
+type Building = {
+  key: string;
+  sliders?: Slider[];
+  plan?: ReturnType<typeof roomPlan>;
+  options: Placement;
+  path: Waypoint[];
+  contacts: (Box & { role: string; shape: string; boxes: Box[] })[];
+};
 
-export function traverse(boxes: Box[], path: Waypoint[], sz: number) {
+export function traverse(boxes: Box[], path: Waypoint[], sz?: number) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   try {
     const [entrance, , start] = path[0]!;
+    const ground: Box[] = sz === undefined ? [] : [{ min: [-3, -0.25, 1.9 * sz], max: [3, 0, 4 * sz] }];
     for (const {
       min: [x, y, z],
       max: [u, v, w],
-    } of [...boxes, { min: [-3, -0.25, 1.9 * sz], max: [3, 0, 4 * sz] } as Box]) {
+    } of [...boxes, ...ground]) {
       world.createCollider(
         RAPIER.ColliderDesc.cuboid((u - x) / 2, (v - y) / 2, (w - z) / 2).setTranslation(
           (x + u) / 2,
@@ -32,7 +42,9 @@ export function traverse(boxes: Box[], path: Waypoint[], sz: number) {
     world.step();
     let frames = 0;
     function move(x: number, z: number, y: number) {
-      for (let i = 0; i < 180; i++) {
+      const start = body.translation();
+      const limit = 180 + Math.ceil(Math.hypot(x - start.x, z - start.z) / 0.035);
+      for (let i = 0; i < limit; i++) {
         const p = body.translation(),
           dx = x - p.x,
           dz = z - p.z;
@@ -60,7 +72,9 @@ export function traverse(boxes: Box[], path: Waypoint[], sz: number) {
 
 if (import.meta.main) {
   await RAPIER.init();
-  const { parts }: { parts: Building[] } = await Bun.file(join(process.argv[2]!, "parts.json")).json();
+  const { parts }: { parts: (Building & Parameters<typeof waterfront>[0][number])[] } = await Bun.file(
+    join(process.argv[2]!, "parts.json"),
+  ).json();
   console.log(checkContacts(parts));
   const interiors = parts.filter((p) => p.options.door !== undefined);
   if (!interiors.length) throw new Error("No interiors");
@@ -70,19 +84,21 @@ if (import.meta.main) {
     const run = (shapes: Box[]) => traverse(shapes, path, options.scale?.[1] ?? 1);
     const frames = run(boxes);
     if (JSON.stringify(plan) !== JSON.stringify(roomPlan(options))) throw new Error("Stale room plan for " + key);
-    const barriers: Box[] = [{ min: [-3, 0, 1.9 * (options.scale?.[1] ?? 1)], max: [3, 2.4, 2.1 * (options.scale?.[1] ?? 1)] }];
+    const barriers: Box[] = [
+      { min: [-3, 0, 1.9 * (options.scale?.[1] ?? 1)], max: [3, 2.4, 2.1 * (options.scale?.[1] ?? 1)] },
+    ];
     if (plan) {
-      const doors = sliders?.filter(s=>s.kind==="door") ?? [];
-      if (doors.length !== plan.rooms.filter(r=>r.use==="stair").length) throw new Error("Missing door controls");
+      const doors = sliders?.filter((s) => s.kind === "door") ?? [];
+      if (doors.length !== plan.rooms.filter((r) => r.use === "stair").length) throw new Error("Missing door controls");
       for (const door of doors) {
-        const shift = (p: number[]) => p.map((v,i)=>v+door.travel[i]!) as Box["min"];
-        barriers.push({min:shift(door.min),max:shift(door.max)});
+        const shift = (p: number[]) => p.map((v, i) => v + door.travel[i]!) as Box["min"];
+        barriers.push({ min: shift(door.min), max: shift(door.max) });
       }
     }
     for (const barrier of barriers) {
       let stopped = false;
       try {
-        run([...boxes,barrier]);
+        run([...boxes, barrier]);
       } catch (error) {
         if (!String(error).includes("Cannot reach")) throw error;
         stopped = true;
@@ -90,6 +106,21 @@ if (import.meta.main) {
       if (!stopped) throw new Error("Controller walked through closed door");
     }
     console.log(key, frames, "frames,", barriers.length, "blocked controls stopped");
+  }
+  if (process.argv[3]) {
+    const layout = await Bun.file(process.argv[3]).json();
+    const plan = waterfront(parts, layout.seed, layout.waterfront);
+    if (JSON.stringify(plan) !== JSON.stringify(layout.plan)) throw new Error("Stale waterfront");
+    const { boxes, path } = crossing(parts, plan);
+    const frames = traverse(boxes, path);
+    const closed: Box = { min: [-2, 0, -0.12], max: [2, 2, 0.12] };
+    try {
+      traverse([...boxes, closed], path);
+      throw new Error("Controller crossed a blocked bridge");
+    } catch (error) {
+      if (!String(error).includes("Cannot reach")) throw error;
+    }
+    console.log("Waterfront", frames, "frames, blocked crossing stopped");
   }
 }
 
