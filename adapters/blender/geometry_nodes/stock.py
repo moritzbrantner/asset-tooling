@@ -4,17 +4,24 @@ import math
 import bpy
 
 FAMILY = "stock"
-BOARD, TURN, ROW, JOIN, BOUNDS = GROUPS = ("Cut Stock", "Turned Stock", "Repeat Part", "Fit Parts", "Part Bounds")
+BOARD, TURN, ROW, JOIN, BOUNDS, BORE, PLACE = GROUPS = (
+    "Cut Stock", "Turned Stock", "Repeat Part", "Fit Parts", "Part Bounds", "Bored Stock", "Place Part",
+)
 PORTS = tuple(f"Piece {i}" for i in range(1, 13))
 GEOMETRY_KINDS = {
     name: {"inputs": dict.fromkeys(inputs, "mesh"), "outputs": {"Mesh": "mesh"}}
-    for name, inputs in [(BOARD, ()), (TURN, ()), (ROW, ("Part",)), (JOIN, PORTS), (BOUNDS, ("Part",))]
+    for name, inputs in [(BOARD, ()), (TURN, ()), (ROW, ("Part",)), (JOIN, PORTS), (BOUNDS, ("Part",)), (BORE, ()), (PLACE, ("Part",))]
 }
 FINISHES = {
     "Oak": (.32, .134, .05), "Iron": (.066, .085, .105), "Brass": (.62, .32, .07),
     "Enamel": (.63, .085, .025), "Stone": (.39, .36, .31), "Steel": (.52, .6, .66),
     "Leather": (.105, .036, .019), "Warning": (.98, .54, .04), "Ivory": (.88, .78, .54),
-    "Teal": (.026, .198, .20),
+    "Teal": (.026, .198, .20), "Copper": (.314, .151, .084), "Brick": (.198, .085, .057),
+    "Lamp": (1.0, .426, .105), "Slate": (.049, .061, .073), "Oxide": (.048, .091, .083),
+    "Porcelain": (.48, .416, .304), "Wine": (.114, .029, .017), "Glass": (.026, .043, .054),
+    "Walnut": (.118, .068, .04), "Gunmetal": (.048, .054, .057), "Tarnish": (.393, .239, .096),
+    "Granite": (.22, .201, .172), "Pewter": (.261, .271, .255), "Pitch": (.032, .046, .044),
+    "Smut": (.108, .085, .066), "Amber": (.49, .234, .076), "Plaster": (.289, .247, .208),
 }
 
 
@@ -25,8 +32,13 @@ def build(c):
         mat.diffuse_color = (*colour, 1)
         shader = mat.node_tree.nodes["Principled BSDF"]
         shader.inputs["Base Color"].default_value = mat.diffuse_color
-        shader.inputs["Metallic"].default_value = .82 if name in ("Iron", "Brass", "Steel") else 0
+        shader.inputs["Metallic"].default_value = .82 if name in ("Iron", "Brass", "Steel", "Copper", "Tarnish", "Pewter", "Gunmetal", "Pitch") else 0
         shader.inputs["Roughness"].default_value = .38 if name in ("Brass", "Steel", "Enamel") else .73
+        if name in ("Copper", "Tarnish", "Pewter", "Gunmetal", "Pitch", "Glass"):
+            shader.inputs["Roughness"].default_value = .18 if name == "Glass" else .45
+        if name in ("Lamp", "Amber"):
+            shader.inputs["Emission Color"].default_value = (*colour, 1)
+            shader.inputs["Emission Strength"].default_value = .83 if name == "Lamp" else .51
         finishes.append(mat)
 
     def group(name, description, settings=()):
@@ -48,10 +60,33 @@ def build(c):
             ("Finish", "Int", ", ".join(f"{i} {key}" for i, key in enumerate(FINISHES)), 0, 0, len(finishes)-1),
             ("Tile", "Float", "Metres per texture repeat.", 1, .001, 20),
         ]
-        if name == TURN:
+        if name in (TURN, BORE):
             settings.append(("Sides", "Int", "Facets around the shaft.", 12, 3, 32))
-        b, src, out = group(name, "A tapered round or elliptical shaft." if name == TURN else "A rectangular or tapered board.", settings)
-        if name == TURN:
+        if name == BORE:
+            settings.append(("Bore", "Float", "Hole diameter as a share of the outside diameter.", .62, .025, .985))
+        b, src, out = group(name, {TURN: "A tapered round or elliptical shaft.", BOARD: "A rectangular or tapered board.",
+                                   BORE: "An open sleeve, washer or polygonal ring with a through hole."}[name], settings)
+        if name == BORE:
+            # Wrap a grid around the outside, top, inside and bottom of the sleeve.
+            # The first and last column and row coincide; merge only those seam vertices.
+            blank = b.add("GeometryNodeMeshGrid")
+            sides = c.F(b, src["Sides"])
+            b.feed(blank.inputs["Vertices X"], sides + 1)
+            b.feed(blank.inputs["Vertices Y"], 5)
+            b.feed(blank.inputs["Size X"], 1)
+            b.feed(blank.inputs["Size Y"], 1)
+            a, h, _ = b.split(b.position())
+            theta = (a + .5) * math.tau
+            inner = b.gt(h, -.1) * b.gt(.4, h)
+            radius = .5 * (1 + inner * (c.F(b, src["Bore"]) - 1))
+            height = b.gt(h, -.35) * b.gt(.1, h) - .5
+            bend = b.add("GeometryNodeSetPosition")
+            b.feed(bend.inputs["Geometry"], blank.outputs["Mesh"])
+            b.feed(bend.inputs["Position"], b.xyz(radius * b.cos(theta), radius * b.sin(theta), height))
+            blank = b.add("GeometryNodeMergeByDistance")
+            b.feed(blank.inputs["Geometry"], bend.outputs["Geometry"])
+            b.feed(blank.inputs["Distance"], .00001)
+        elif name == TURN:
             blank = b.add("GeometryNodeMeshCylinder", fill_type="NGON")
             b.feed(blank.inputs["Vertices"], src["Sides"])
             b.feed(blank.inputs["Radius"], .5)
@@ -61,7 +96,7 @@ def build(c):
         x, y, z = b.split(b.position())
         scale = 1 + (z + .5) * (c.F(b, src["Taper"]) - 1)
         shape = b.add("GeometryNodeSetPosition")
-        mesh = blank.outputs["Mesh"]
+        mesh = blank.outputs["Geometry" if name == BORE else "Mesh"]
         if name == TURN:
             # Blender unwraps the cylinder wall across U from 0 to 1, splitting the seam.
             around, _, _ = b.split(blank.outputs["UV Map"])
@@ -102,6 +137,18 @@ def build(c):
         b.feed(out, move.outputs["Geometry"])
         return b.t
 
+    def place():
+        b, src, out = group(PLACE, "Position a finished assembly about its own pivot before joining it.", [
+            ("Offset", "Vector", "Translation in metres.", (0, 0, 0), -1000, 1000),
+            ("Rotation", "Vector", "XYZ Euler angles in radians.", (0, 0, 0), -math.tau, math.tau),
+            ("Scale", "Vector", "Local scale before rotation.", (1, 1, 1), .001, 100),
+        ])
+        move = b.add("GeometryNodeTransform")
+        for key, port in (("Geometry", "Part"), ("Translation", "Offset"), ("Rotation", "Rotation"), ("Scale", "Scale")):
+            b.feed(move.inputs[key], src[port])
+        b.feed(out, move.outputs["Geometry"])
+        return b.t
+
     def row():
         b, src, out = group(ROW, "Repeat the supplied piece in a straight line, including the original.", [
             ("Count", "Int", "Total pieces.", 2, 1, 64),
@@ -133,4 +180,4 @@ def build(c):
         b.feed(out, box.outputs["Bounding Box"])
         return b.t
 
-    return {tree.name: tree for tree in (stock(BOARD), stock(TURN), row(), fit(), bounds())}
+    return {tree.name: tree for tree in (stock(BOARD), stock(TURN), row(), fit(), bounds(), stock(BORE), place())}
