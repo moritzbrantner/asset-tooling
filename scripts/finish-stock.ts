@@ -1,0 +1,120 @@
+/// <reference path="../src/gltf-validator.d.ts" />
+import { validateBytes } from "gltf-validator";
+// Finish the selected outputs of a Geometry project. Never add proxy meshes to the display scene.
+import { NodeIO, getBounds } from "@gltf-transform/core";
+import { generateTangents } from "mikktspace";
+import { dedup, join, prune, weld, unweld, tangents } from "@gltf-transform/functions";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { encodeRgbaPng } from "../src/effect-flipbook-raster.ts";
+
+const edge = 128;
+const tau = Math.PI * 2;
+const byte = (value: number) => Math.round(Math.max(0, Math.min(255, value)));
+const fract = (value: number) => value - Math.floor(value);
+
+// Tileable height and colour share the same features. Wrap differences at the tile boundaries.
+function surface(name: string) {
+  const height = new Float32Array(edge * edge);
+  const colour = new Uint8Array(edge * edge * 4);
+  const normal = new Uint8Array(colour.length);
+  const at = (x: number, y: number) => ((y + edge) % edge) * edge + (x + edge) % edge;
+  for (let y = 0; y < edge; y++) for (let x = 0; x < edge; x++) {
+    const u = x / edge, v = y / edge, i = at(x, y);
+    const grain = fract(Math.sin(13 * x + 157 * y) * 43758.5453);
+    const patina = Math.sin(tau * (u * 3 + v * 2)) * Math.cos(tau * (v * 5 - u));
+    let relief = grain * .11 + patina * .06;
+    let tint = 211 + grain * 29 + patina * 14;
+    if (name === "Oak") {
+      const ring = Math.sin(tau * (16 * u + .48 * Math.sin(tau * v) + .21 * patina));
+      relief += .22 * ring;
+      tint += ring * 25 - 10;
+    } else if (name === "Stone") {
+      const course = Math.floor(v * 6);
+      if (fract(v * 6) < .075 || fract(u * 3 + course / 2) < .04) {
+        relief -= .85;
+        tint -= 89;
+      } else tint += 16 * Math.sin(72 * course + Math.floor(u * 3 + course / 2));
+    } else if (name === "Warning") {
+      if (fract(u + v) < .48) tint *= .13;
+    } else if (name === "Leather") {
+      const wrap = fract(6 * v + u);
+      relief += .32 * Math.sin(tau * wrap);
+      if (wrap < .12) tint -= 65;
+    } else if (name === "Iron" || name === "Teal" || name === "Enamel") {
+      const radius = Math.hypot(u - .5, v - .5);
+      if (radius < .037) {
+        relief += .8;
+        tint += 30;
+      } else if (radius < .05 || u < .012) {
+        relief -= .38;
+        tint -= 54;
+      }
+    }
+    height[i] = relief;
+    colour.fill(byte(tint), i * 4, i * 4 + 3);
+    colour[i * 4 + 3] = 255;
+  }
+  for (let y = 0; y < edge; y++) for (let x = 0; x < edge; x++) {
+    const dx = height[at(x-1,y)]! - height[at(x+1,y)]!;
+    const dy = height[at(x,y+1)]! - height[at(x,y-1)]!;
+    const scale = 127 / Math.hypot(dx, dy, 1);
+    normal.set([byte(128 + dx * scale), byte(128 + dy * scale), byte(128 + scale), 255], at(x,y)*4);
+  }
+  return { colour: encodeRgbaPng(edge, edge, colour), normal: encodeRgbaPng(edge, edge, normal) };
+}
+
+const io = new NodeIO();
+const roles = ["display", "collision", "hit", "hurt"];
+type Step = { id: string; outputs: { key: string; glb: { path: string } }[] };
+
+export async function finishStock(run: string, out: string) {
+  const { nodes }: { nodes: Step[] } = JSON.parse(await readFile(resolve(run, "geometry.json"), "utf8"));
+  const files = [];
+  for (const role of roles) {
+    const source = nodes.find(node => node.id === role)?.outputs.find(o => o.key === "mesh");
+    if (!source) {
+      if (role === "display") throw new Error("Missing display.mesh");
+      continue;
+    }
+    const doc = await io.read(resolve(run, source.glb.path));
+    const root = doc.getRoot();
+    const scene = root.listScenes()[0]!;
+    const bounds = getBounds(scene);
+    const primitives = root.listMeshes().flatMap(mesh => mesh.listPrimitives());
+    const triangles = primitives.reduce((total, p) => total + p.getIndices()!.getCount()/3, 0);
+    if (!triangles || bounds.min.some((low, axis) => !(low < bounds.max[axis]!))) throw new Error(role + " has no volume");
+    if (role === "display") {
+      for (const p of primitives) {
+        if (!p.getAttribute("TEXCOORD_0") || !p.getMaterial()) throw new Error("Missing UVs or finish");
+        p.setAttribute("_sharp_face", null);
+      }
+      for (const mat of root.listMaterials()) mat.setName(mat.getName().replace(/\.\d+$/, ""));
+      for (const mat of root.listMaterials()) {
+        const name = mat.getName().replace(/^Stock /, "");
+        const maps = surface(name);
+        const texture = (key: keyof typeof maps) => doc.createTexture(name + " " + key).setImage(maps[key]).setMimeType("image/png");
+        mat.setBaseColorTexture(texture("colour")).setNormalTexture(texture("normal"));
+      }
+      await doc.transform(dedup(), join(), unweld(), tangents({ generateTangents }), weld(), prune());
+    } else if (triangles !== 12) throw new Error(role + " must be a Part Bounds box");
+    const path = role + ".glb";
+    await mkdir(out, { recursive: true });
+    const bytes = await io.writeBinary(doc);
+    const { issues } = await validateBytes(bytes, {
+      format: "glb", writeTimestamp: false, maxIssues: 20,
+      externalResourceFunction: async uri => { throw new Error("Expected embedded data, got " + uri); },
+    });
+    if (issues.numErrors || issues.numWarnings) throw new Error(path + ": " + JSON.stringify(issues.messages));
+    await writeFile(resolve(out, path), bytes);
+    files.push({ role, path, triangles, ...bounds });
+  }
+  await writeFile(resolve(out, "parts.json"), JSON.stringify({ files }, null, 2) + "\n");
+  return files;
+}
+
+if (import.meta.main) {
+  const [run, out] = process.argv.slice(2);
+  if (!run || !out) throw new Error("Usage: bun scripts/finish-stock.ts STUDIO_RUN OUTPUT");
+  console.log(await finishStock(run, out));
+}
