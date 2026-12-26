@@ -14,7 +14,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { sourceClosure, touches } from "./source-closure.ts";
-import { plan as releasePlan, SHARED_SOURCES, type PlanEntry } from "./publish-release.ts";
+import { plan as releasePlan, releaseSources, rollingRelease, SHARED_SOURCES, type PlanEntry } from "./publish-release.ts";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 
@@ -111,7 +111,7 @@ export type CiPlan = {
    * loaders before merge. A change to the files every release shares (SHARED_SOURCES: the lockfile, the packer)
    * would rebuild all of them, so it is left to the same check in the publish job, which still runs before upload.
    */
-  releases: PlanEntry[];
+  releases: ReleaseJob[];
   "canonical-storage": boolean;
   "processing-contract": boolean;
   stability: boolean;
@@ -388,6 +388,43 @@ export function withInputs(jobs: BlenderJob[], root = ROOT, blobs = trackedBlobs
   });
 }
 
+/** A release-consumer job: the release's plan entry and, from the command line, the digest of what its job reads. */
+export type ReleaseJob = PlanEntry & { inputs?: string };
+
+/** What every release-consumer job runs or reads besides the release's own sources: its steps, their scripts and the game's loaders. */
+const RELEASE_JOB = [
+  ".github/workflows/validate.yml", ".github/actions/build-release", "scripts/game-loaders", "consumers/mmorpg-native", "assets/authored",
+  "stability/processors.json", "stability/processor-cargo-patch.toml", "adapters/blender/release.json",
+];
+const RELEASE_SCRIPTS = [
+  "publish-release", "check-game-loaders", "generation-cache", "repeatable-blender", "install-blender", "install-ffmpeg", "install-mtree", "fetch-world-sources",
+].map((name) => `scripts/${name}.ts`);
+
+/**
+ * The tracked files a release-consumer job's digest covers: every file that could pick the job (releaseSources), what
+ * all of these jobs share, and for a Blender build the adapters no test reaches, which may be loaded some other way.
+ */
+export function releaseInputFiles(entry: PlanEntry, root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root), scripts = sourceClosure(RELEASE_SCRIPTS, root)): string[] {
+  // The scripts name the payloads' root for the releases that read payloads; those have it in their own sources.
+  const named = new Set([...RUNTIME, ...RELEASE_JOB, ...scripts.filter((source) => source !== STORAGE_ROOT), ...releaseSources(rollingRelease(entry.release), root)]);
+  return [...blobs.keys()].filter((file) => covers(named, file) || (entry.blender && countsForAll(file, sources.reached)));
+}
+
+/**
+ * Each release with `inputs`, as withInputs does for the Blender jobs, so validate.yml can skip a build whose exact
+ * inputs already passed. The job itself adds the live release it compares with, which is not in the repository.
+ */
+export function withReleaseInputs(entries: PlanEntry[], root = ROOT, blobs = trackedBlobs(root), sources = blenderSources(root)): ReleaseJob[] {
+  if (entries.length === 0) return [];
+  const scripts = sourceClosure(RELEASE_SCRIPTS, root);
+  return entries.map((entry) => {
+    const hasher = new Bun.CryptoHasher("sha256");
+    hasher.update(JSON.stringify(entry));
+    for (const file of releaseInputFiles(entry, root, blobs, sources, scripts)) hasher.update(`\0${file}\0${blobs.get(file)}`);
+    return { ...entry, inputs: hasher.digest("hex") };
+  });
+}
+
 /** The platforms whose `bun run check` job `changed` needs: all three for the package's own code and tests or the runtime, else Linux. */
 export function osPlan(changed: string[] | "all", root = ROOT): string[] {
   if (unknown(changed)) return ALL_OS;
@@ -562,5 +599,6 @@ if (import.meta.main) {
     ...planned,
     blender: withInputs(planned.blender, ROOT, blobs, sources, after),
     checks: checkJobs(planned.os, ROOT, blobs),
+    releases: branch ? [] : withReleaseInputs(planned.releases, ROOT, blobs, sources),
   }, { branch }));
 }
